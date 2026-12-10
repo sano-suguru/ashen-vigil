@@ -18,7 +18,8 @@ import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
-import { approachers, groanSources } from './audio/sources';
+import { approachers, groanSources, waterSound } from './audio/sources';
+import { riverLooks } from './render/shore';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
@@ -34,6 +35,18 @@ import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
 import * as Report from './report/report';
 import { PerfRecorder, type FrameCtx } from './perf/record';
+
+/** 川の点の流れの速さ（白波の絵と同じ値。水の音に渡す）。世界が変わった時だけ作り直す。 */
+let speedWorld: World | null = null;
+let speedFn: (river: number, i: number) => number = () => 0;
+function waterSpeedOf(w: World): (river: number, i: number) => number {
+  if (w !== speedWorld) {
+    const L = riverLooks(w);
+    speedFn = (r, i) => L.rivers[r]?.speed[i] ?? 0;
+    speedWorld = w;
+  }
+  return speedFn;
+}
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -725,6 +738,8 @@ function frame(dt: number): void {
     threat: threatNear(game, k.x, k.y),
     // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
+    // 近くの水の音（§48）。速さは白波の絵と同じ値で、見た目の早瀬と音の大きい所をそろえる。
+    water: waterSound(game.world, k.x, k.y, panOf, waterSpeedOf(game.world)),
     indoors: !!game.resting || (ui.mode === 'menu' && !ui.panel.startsWith('settings')) || ui.mode === 'notebook',
     paused: document.hidden,
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。

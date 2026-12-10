@@ -30,6 +30,17 @@ const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, cl
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
 export const SHOAL_WALK = 0.5;
+/** 夏の渇水の間は水が引き、これより浅い所まで歩いて入れる（州が広がる。設計書 §48「季節」）。 */
+export const SHOAL_LOW = 0.3;
+/** 夏の渇水の間、水の浅さがこれを超える所は干上がって州になる（足が水に沈まない）。 */
+export const SHOAL_DRY = 0.66;
+/** 川が凍り始めの間、流れの残る真ん中の帯の半分の幅の下限（歩くマスより広く残し、マスの間をすり抜けて渡れないように）。 */
+const ICE_OPEN = 11;
+/** 凍り始めの間、湖が岸から凍る深さ。 */
+const LAKE_ICE = 34;
+/** 凍り始めの間、ほかの川・湖の水がこのマス数の内にある水は凍らない。 */
+const ICE_MEET = 4;
+const NEIGHBORS8 = [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1];
 /** 物の索引のマスの大きさ（World.eachPropNear）。 */
 const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
@@ -46,8 +57,16 @@ export function fieldNoise(x: number, y: number, seed: number): number {
 /** グリッドの通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
-/** 川の様子（設計書 §19）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）。 */
-export type RiverMode = 'normal' | 'flood' | 'frozen';
+/**
+ * 川の様子（設計書 §19・§48）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）・
+ * 渇水（夏。水が引いて浅く入れる所が広がる）・凍り始め（冬の初め。岸の縁だけ凍って歩け、真ん中は流れていて渡れない）。
+ */
+export type RiverMode = 'normal' | 'flood' | 'frozen' | 'low' | 'icing';
+
+/** その川の様子で、歩いて入れる浅さ（water.shoal がこれを超えると入れる）。増水の間はどこも入れない。 */
+function shoalWalk(mode: RiverMode): number {
+  return mode === 'flood' ? Infinity : mode === 'low' ? SHOAL_LOW : SHOAL_WALK;
+}
 /** 焦げた地面に草が戻りきるまでの日数。 */
 export const REGROW_DAYS = 8;
 /** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（塊の境で直線に切れないように）。 */
@@ -463,9 +482,9 @@ export class World {
   /** 足元の水の深さ（絵の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
   wadeDepth(x: number, y: number): number {
     const e = this.water.at(x, y);
-    if (e >= 0 || this.riverMode === 'frozen') return 0;
-    // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。
-    if (this.riverMode !== 'flood' && this.water.shoalAt(x, y) > SHOAL_WALK) return 0;
+    if (e >= 0 || this.riverMode === 'frozen' || this.onIce(x, y, e)) return 0;
+    // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。夏の渇水の間は広がる。
+    if (this.water.shoalAt(x, y) > shoalWalk(this.riverMode)) return 0;
     // 浅瀬と橋のマスと、その隣（浅瀬と橋の両の岸の水際）は渡る所なので、水の上でも深さを数えない。
     const k = this.cellOf(x, y), gr = this.ground;
     for (let dy = -GRID_W; dy <= GRID_W; dy += GRID_W)
@@ -483,11 +502,14 @@ export class World {
   soakAt(x: number, y: number): number {
     if (this.riverMode === 'frozen') return 0;
     const e = this.water.at(x, y);
-    if (e >= 0) return 0;
+    if (e >= 0 || this.onIce(x, y, e)) return 0;
     const g = this.ground[this.cellOf(x, y)];
     if (g === G_BRIDGE) return 0;
-    const s = g === G_FORD ? 0.5 : 1 - Math.max(0, this.water.shoalAt(x, y) - SHOAL_WALK) / (1 - SHOAL_WALK) * 0.5;
-    return Math.min(1, -e / 6) * s;
+    const sw = Math.min(SHOAL_WALK, shoalWalk(this.riverMode)), sa = this.water.shoalAt(x, y);
+    const s = g === G_FORD ? 0.5 : 1 - Math.max(0, sa - sw) / (1 - sw) * 0.5;
+    // 夏に干上がった州の上は濡れない（絵の州の縁の揺れの幅でなじませる：render/shore の dryBarColor）。
+    const dry = this.riverMode === 'low' && g !== G_FORD ? Math.max(0, Math.min(1, (SHOAL_DRY + 0.06 - sa) / 0.12)) : 1;
+    return Math.min(1, -e / 6) * s * dry;
   }
 
   /** 水の中を歩く速さの倍率（膝まで浸かると 7 割。水際に足がかかる程度では落ちない）。 */
@@ -495,11 +517,38 @@ export class World {
     return 1 - 0.3 * Math.min(1, this.soakAt(x, y) * 2);
   }
 
-  /** マス k を水が塞ぐか（浅い水のマスは、増水の時だけ塞ぐ）。 */
+  /** マス k を水が塞ぐか（浅い水のマスは、増水の時だけ塞ぐ。夏の渇水の間は浅い所が広がる。凍り始めの間は岸の縁の氷の上を歩ける）。 */
   cellBlocks(k: number, mode: RiverMode = this.riverMode): boolean {
     const g = this.ground[k];
-    if (g === G_WATER && this.water.shoal[k] > SHOAL_WALK) return mode === 'flood';
+    if (g === G_WATER && this.water.shoal[k] > Math.min(SHOAL_WALK, shoalWalk(mode))) return mode === 'flood';
+    if (g === G_WATER && mode === 'icing' && -this.water.edge[k] < this.iceDepth(k)) return false;
     return this.waterBlocks(g, mode);
+  }
+
+  /**
+   * 凍り始めの間に、マス k の水が岸から凍っている深さ（水際から測る。0 は凍らない）。
+   * 川は川幅の半分まで凍るが、流れの残る真ん中の帯は ICE_OPEN より狭くしない（細い流れは凍らないまま）。湖は岸から LAKE_ICE まで。
+   * 二つの水が出会う所（支流の口・並んで流れる川の寄った所・湖の口）は凍らない（片方の岸の氷が、もう片方の流れを塞いで渡れてしまわないように）。
+   */
+  iceDepth(k: number): number {
+    const nr = this.water.near[k];
+    if (nr === 0x7fffffff) return 0;
+    const id = nr < 0 ? nr : nr >> 16, near = this.water.near, gr = this.ground;
+    for (let r = 1; r <= ICE_MEET; r++)
+      for (const d of NEIGHBORS8) {
+        const j = k + d * r;
+        if (j < 0 || j >= near.length || gr[j] !== G_WATER) continue;
+        const o = near[j];
+        if (o !== 0x7fffffff && (o < 0 ? o : o >> 16) !== id) return 0;
+      }
+    if (nr < 0) return LAKE_ICE;
+    const w = this.rivers[nr >> 16]?.pts[nr & 0xffff]?.w ?? 0;
+    return Math.max(0, Math.min(w * 0.5, w - ICE_OPEN));
+  }
+
+  /** (x, y) の水が、凍り始めの岸の縁の氷か（凍り始めの間だけ。e は水際からの距離で、水の中は負）。 */
+  onIce(x: number, y: number, e = this.water.at(x, y)): boolean {
+    return this.riverMode === 'icing' && e < 0 && -e < this.iceDepth(this.cellOf(x, y));
   }
 
   /**

@@ -6,9 +6,10 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { Ground } from './ground';
+import { Ground, FLOW_STEP } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
+import { Drift } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
@@ -233,6 +234,7 @@ export class Renderer {
   private bubbleCache = new Map<string, string[]>();
   readonly cam = new Camera();
   ground: Ground | null = null;
+  private drift = new Drift();
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
@@ -287,6 +289,10 @@ export class Renderer {
   private lightKey = '';
   /** 夜の水面の照り返しを、灯りの地図へ重ねる前に描く絵。 */
   private sheenCv: HTMLCanvasElement | null = null;
+  /** 水の流れの絵（FLOW_STEP 分の 1 の画面）と、それを作った時のカメラと焼いた地面。 */
+  private flowCv: HTMLCanvasElement | null = null;
+  private flowKey = '';
+  private flowHas = false;
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
@@ -464,6 +470,7 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.drift = new Drift(); // 前の世界の川を流れていた物も
     this.wind = new Wind();
     this.birds = new Birds();
     const w = g.world;
@@ -598,6 +605,11 @@ export class Renderer {
     }
 
     pm('地面');
+    // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
+    const rm = g.world.riverMode;
+    this.drift.update(g.world, Math.min(0.1, dt), view, season === 2 && rm !== 'frozen' && rm !== 'icing', rm === 'flood', g.clock.day);
+    this.drift.draw(ctx, g.world, cam);
+    pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
     this.lookFrame++;
@@ -639,6 +651,8 @@ export class Renderer {
       pm('光る物');
       this.buildLightMap(g, dk);
       pm('灯りの地図');
+      const flow = this.buildFlowMap();
+      pm('水の流れ');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
@@ -663,6 +677,7 @@ export class Renderer {
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
+        flow,
       }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
@@ -743,6 +758,28 @@ export class Renderer {
     const dim = WEATHER_DIM[w] ?? 0;
     if (dim) c = c.map((v) => v * (1 - dim * AMB_DIM_K)) as [number, number, number];
     return c;
+  }
+
+  /**
+   * 水の流れの絵（設計書 §48「流れの動き」）：焼いた地面の流れの絵を、画面に合わせて写す。仕上げがこれで水の模様を下流へ動かす。
+   * 重さの出やすい「低」（GPU のない環境では、ここに落とす）と、画面に水のない時は作らない。カメラと焼いた地面が前と同じなら写し直さない。
+   */
+  private buildFlowMap(): { cv: HTMLCanvasElement; same: boolean } | null {
+    if (this.fx !== 'high' || !this.ground) return null;
+    const cam = this.cam, W = Math.ceil(this.canvas.width / FLOW_STEP), H = Math.ceil(this.canvas.height / FLOW_STEP);
+    const m = cam.matrix().map((v) => v / FLOW_STEP);
+    const key = `${W}x${H}:${m.join(',')}:${this.ground.baked}`;
+    const cv = (this.flowCv ??= document.createElement('canvas'));
+    if (key === this.flowKey) return this.flowHas ? { cv, same: true } : null;
+    this.flowKey = key;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d')!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = 'rgb(128,128,0)';
+    c.fillRect(0, 0, W, H);
+    c.imageSmoothingEnabled = true;
+    this.flowHas = this.ground.drawFlow(c, m, cam.viewRect(120));
+    return this.flowHas ? { cv, same: false } : null;
   }
 
   private buildLightMap(g: Game, dk: number): void {

@@ -1,6 +1,7 @@
 // 水の見た目の値：速さと色の寄り（設計書 §48「見た目」。render/shore.ts）。
 import { describe, expect, test } from 'vitest';
-import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, OUT } from '../../src/render/shore';
+import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, flowTexel, OUT } from '../../src/render/shore';
+import { Ground } from '../../src/render/ground';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
@@ -149,5 +150,57 @@ describe('水の見た目の値', () => {
       if (bankColor(s, x, y, 0.5, seed, 60, 80, 50) && OUT[0] > OUT[1]) dry++;
     }
     expect(wet).toBeGreaterThan(dry);
+  });
+});
+
+describe('水の流れの動き（§48）', () => {
+  const w = newGame(7).world;
+  const L = riverLooks(w);
+  // 川の点の、流れの絵の一画素（R・G を -1..1 の流れに戻す）。
+  const texel = (x: number, y: number) => {
+    const d = new Uint8ClampedArray(4);
+    flowTexel(shoreAt(w, x, y, newShore()), d, 0);
+    return { vx: (d[0] - 128) / 127, vy: (d[1] - 128) / 127, k: d[2] / 255 };
+  };
+  const pts = w.rivers.flatMap((r, ri) => r.pts.map((p, i) => ({ p, ri, i, v: L.rivers[ri].speed[i] }))).filter((o) => o.i > 2 && o.i < w.rivers[o.ri].pts.length - 3 && w.water.nearLake(o.p.x, o.p.y) < 0);
+
+  test('模様は下流へ動き、早瀬ほど速く、澱みはほとんど動かない', () => {
+    const fast = pts.reduce((a, b) => (b.v > a.v ? b : a)), slow = pts.reduce((a, b) => (b.v < a.v ? b : a));
+    for (const o of [fast, slow]) {
+      const t = texel(o.p.x, o.p.y), q = w.rivers[o.ri].pts[o.i + 2], r = w.rivers[o.ri].pts[o.i - 2];
+      expect(t.k).toBe(1);
+      if (o === fast) expect(t.vx * (q.x - r.x) + t.vy * (q.y - r.y)).toBeGreaterThan(0);
+    }
+    const sf = Math.hypot(texel(fast.p.x, fast.p.y).vx, texel(fast.p.x, fast.p.y).vy), ss = Math.hypot(texel(slow.p.x, slow.p.y).vx, texel(slow.p.x, slow.p.y).vy);
+    expect(sf).toBeGreaterThan(0.5);
+    expect(ss).toBeLessThan(0.25);
+  });
+
+  test('湖は動かず、模様もかすか', () => {
+    // 湖は窪みの等高線の形なので、中心が水とは限らない。湖の沖（岸から遠い所）を探す。
+    let at = { x: 0, y: 0, e: 0 };
+    for (const lk of w.lakes)
+      for (let y = lk.y - lk.r; y < lk.y + lk.r; y += 16)
+        for (let x = lk.x - lk.r; x < lk.x + lk.r; x += 16) {
+          const e = w.water.lakeAt(x, y);
+          if (e < at.e) at = { x, y, e };
+        }
+    expect(at.e).toBeLessThan(-40);
+    const t = texel(at.x, at.y);
+    expect(Math.abs(t.vx) + Math.abs(t.vy)).toBeLessThan(0.02);
+    expect(t.k).toBeLessThan(0.5);
+  });
+
+  test('凍った水は動かさない（流れの絵を焼かない）', () => {
+    const p = pts[Math.floor(pts.length / 2)].p, cx = Math.floor(p.x / 256), cy = Math.floor(p.y / 256);
+    const bake = (g: Ground) => (g as unknown as { bakeChunk(w: unknown, cx: number, cy: number): { f: unknown } }).bakeChunk(w, cx, cy);
+    expect(bake(new Ground(w)).f).not.toBeNull();
+    const mode = w.riverMode;
+    w.setRiverMode('frozen');
+    try {
+      expect(bake(new Ground(w)).f).toBeNull();
+    } finally {
+      w.setRiverMode(mode);
+    }
   });
 });
