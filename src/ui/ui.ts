@@ -389,7 +389,7 @@ export class UI {
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
     // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
-    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……　F・Esc：起きる';
+    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……　F：起きる';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
     this.drawMinimap(g);
