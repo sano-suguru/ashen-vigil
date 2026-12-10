@@ -44,11 +44,15 @@ export interface Shore {
   flood: boolean;
   /** 土の運ばれてくる量（湖の口ほど多い。water.shoal。増水の濁りの濃さに使う。増水でも 0 にしない）。 */
   silt: number;
+  /** 湖の中で、川の出入り口から続く川の水の濃さ（0..1。口で 1、湖の奥へ離れるほど 0）。増水の濁りを川から湖へ続ける。 */
+  mouth: number;
+  /** 川の水の続きの中の横の位置（0 真ん中..1 縁）。 */
+  mAcross: number;
 }
 
 /** 繰り返しの中で使い回す Shore を作る。 */
 export function newShore(): Shore {
-  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0, flood: false, silt: 0 };
+  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0, flood: false, silt: 0, mouth: 0, mAcross: 0 };
 }
 
 /** 色の受け渡し（塊を焼く繰り返しの中で物を作らないように）。 */
@@ -101,7 +105,9 @@ export interface RiverLook {
   span: Float64Array;
 }
 
-interface Looks { rivers: RiverLook[]; lakes: Float32Array; /** 川ごとの曲がり（bendOf）。 */ bends: Float32Array[] }
+/** 川が湖に入る口と出る口（x, y は口の点、fx, fy は湖の奥へ向かう向き、w は川の半分の幅）。 */
+interface Mouth { x: number; y: number; fx: number; fy: number; w: number; reach: number }
+interface Looks { rivers: RiverLook[]; lakes: Float32Array; /** 川ごとの曲がり（bendOf）。 */ bends: Float32Array[]; mouths: Mouth[] }
 const looks = new WeakMap<readonly River[], Looks>();
 
 function biomeAt(world: World, x: number, y: number): number {
@@ -121,6 +127,7 @@ export function riverLooks(world: World): Looks {
   const out: RiverLook[] = [];
   const smooth: Float32Array[] = [];
   const all: number[] = [];
+  const mouths: Mouth[] = [];
   for (const r of rivers) {
     const p = r.pts, n = p.length, sm = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -154,6 +161,13 @@ export function riverLooks(world: World): Looks {
       span[i] = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     }
     out.push({ speed, tint: new Float32Array(n * 3), plume: new Float32Array(n * 4), side: new Int8Array(n), ceddy: new Float32Array(n), span });
+    // 湖の出入り口：向きは前後いくつかの点で測る（口の一点の折れで、続きの向きが振れないように）。
+    for (let i = 1; i < n; i++) {
+      if (inLake[i - 1] === inLake[i]) continue;
+      const a = p[Math.max(0, i - 4)], b = p[Math.min(n - 1, i + 3)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, into = inLake[i] ? 1 : -1;
+      const w = (p[i - 1].w + p[i].w) / 2;
+      mouths.push({ x: (p[i - 1].x + p[i].x) / 2, y: (p[i - 1].y + p[i].y) / 2, fx: ((b.x - a.x) / l) * into, fy: ((b.y - a.y) / l) * into, w, reach: w * 6 + 60 });
+    }
   }
   // 色は支流から先に（支流の番号は本流より大きい）。
   for (let ri = rivers.length - 1; ri >= 0; ri--) {
@@ -196,9 +210,31 @@ export function riverLooks(world: World): Looks {
   }
   const lakes = new Float32Array(world.lakes.length * 3);
   world.lakes.forEach((lk, i) => { const t = biomeTint(biomeAt(world, lk.x, lk.y)); lakes[i * 3] = t[0]; lakes[i * 3 + 1] = t[1]; lakes[i * 3 + 2] = t[2]; });
-  L = { rivers: out, lakes, bends: rivers.map((r) => bendOf(r)) };
+  L = { rivers: out, lakes, bends: rivers.map((r) => bendOf(r)), mouths };
   looks.set(rivers, L);
   return L;
+}
+
+/**
+ * 湖の中の、川の出入り口から続く川の水（増水の濁りを、川の口で切らずに湖へ続けるため）。
+ * 口から湖の奥へ、離れるほど広がって薄れる帯。帯の中の横の位置で、川と同じく縁ほど濁り、真ん中は暗い水が続く。
+ * 帯の縁はむらで崩す（まっすぐな縁は、水の中に引いた線に見える）。
+ */
+function mouthAt(mouths: readonly Mouth[], x: number, y: number, o: Shore, seed: number): void {
+  for (let i = 0; i < mouths.length; i++) {
+    const m = mouths[i], dx = x - m.x, dy = y - m.y;
+    if (dx * dx + dy * dy > (m.reach + m.w * 3) ** 2) continue;
+    const along = dx * m.fx + dy * m.fy;
+    if (along < -m.w * 2) continue;
+    const ahead = Math.max(0, along) / m.reach;
+    if (ahead >= 1) continue;
+    const half = m.w * (1 + ahead * 2.5);
+    const across = Math.max(0, Math.abs(-dx * m.fy + dy * m.fx) / half + (valueNoise(x / 19, y / 19, seed + 229) - 0.5) * (0.5 + ahead * 1.5));
+    // 帯の縁の外へなめらかに薄れ、奥へも薄れる（奥ほど早く湖の水に溶ける）。
+    const k = Math.max(0, Math.min(1, (1.6 - across) / 0.6)) * (1 - ahead) * (1 - ahead);
+    if (k <= o.mouth) continue;
+    o.mouth = k; o.mAcross = Math.min(1, across);
+  }
 }
 
 /** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面の塊を焼く間は同じ世界が続く）。 */
@@ -276,6 +312,8 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
     // 湖の縁の線のそば（川が湖へ広がって入る所）は、川から測った深さのまま（湖の縁の線に沿って浅く測ると、水の中に岸のきらめきの筋が出る）。
     if (le < 0) o.e = o.e + (le - o.e) * Math.min(1, lw * 1.5) * Math.min(1, -le / 6);
   }
+  o.mouth = 0;
+  if (lw > 0) mouthAt(L.mouths, x, y, o, world.seed);
   o.pool = a.pool * w0 + b.pool * w1 + c.pool * w2 + d.pool * w3;
   o.eddy = a.eddy * w0 + b.eddy * w1 + c.eddy * w2 + d.eddy * w3;
   o.tr = a.tr * w0 + b.tr * w1 + c.tr * w2 + d.tr * w3;
@@ -299,6 +337,8 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
   const shoal = s.inner > 0 ? s.inner * (1 - v * 0.6) : 0;
   let t = Math.min(1, d / s.deep) * (1 - 0.6 * shoal);
   if (s.inner < 0) t = Math.min(1, t * (1 - s.inner * 0.7));
+  // 増水の時、湖の口の浅い水は濁りに沈んで見えず、川の深い芯がそのまま湖へ続いて見える（口で暗さが切れないように）。
+  if (s.flood && s.lake && s.mouth > 0) t += (Math.min(1, (1 - s.mAcross) * 1.1) - t) * s.mouth;
   if (!s.lake) {
     // 瀬と淵：曲がりの間で流れの速い所は川幅いっぱい浅く明るく、曲がりの頂は深く暗い。川に沿って明るさが入れ替わる。
     const riffle = Math.max(0, 1 - s.pool * 2) * Math.min(1, v * 1.6);
@@ -323,7 +363,9 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
   // 川は岸寄りの浅い所ほど濃く濁り、深い芯は暗い水のまま残す（川じゅうを茶にすると、青と混ざった灰色で道や石に見える）。
   if (s.flood) {
     const plume = valueNoise(x / 46, y / 46, seed + 211);
-    const turb = s.lake ? Math.min(0.85, 0.1 + 0.5 * Math.max(0, 1 - d / 70) * (0.5 + plume) + 0.6 * s.silt) : (0.75 + (plume - 0.5) * 0.3) * Math.max(0, 1 - t * 1.6);
+    let turb = s.lake ? Math.min(0.85, 0.1 + 0.5 * Math.max(0, 1 - d / 70) * (0.5 + plume) + 0.6 * s.silt) : (0.75 + (plume - 0.5) * 0.3) * Math.max(0, 1 - t * 1.6);
+    // 川の口から湖へ続く水は、川と同じ濁り方（縁ほど濁り、真ん中は暗い）から、奥へ離れるほど湖の濁り方へ移る。
+    if (s.lake && s.mouth > 0) turb += ((0.75 + (plume - 0.5) * 0.3) * Math.max(0, Math.min(1, 1.6 * s.mAcross - 0.6)) - turb) * s.mouth;
     const k = Math.max(0, Math.min(1, turb));
     r += (FLOOD[0] - r) * k; g += (FLOOD[1] - g) * k; b += (FLOOD[2] - b) * k;
     // 川は流れに沿った筋で、水だと分かるようにする：泡と流れてきた枯れ草の明るい筋と、波の谷の暗い筋。速いほど多い。
