@@ -4,7 +4,7 @@
 
 import { HEART_BEAT } from '../game/constants';
 import { DUSK_LEAD, Music, type MusicState } from './music';
-import { GROAN_FAR, pickGroan, type Approacher, type GroanSource } from './sources';
+import { GROAN_FAR, pickGroan, type Approacher, type GroanSource, type WaterSound } from './sources';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
@@ -25,6 +25,8 @@ export interface AmbientState {
   threat: number; // 0..1
   /** 夜のうめき声を出せる、闇の中の本物の亡者（sources.ts）。声はこの中の一体の方向・遠さから鳴る。空なら鳴らさない。 */
   groans?: readonly GroanSource[];
+  /** 近くの水の音（sources.ts の waterSound）。なければ鳴らさない。 */
+  water?: WaterSound;
   indoors: boolean;
   paused: boolean;
 }
@@ -112,6 +114,8 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 // 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
 // 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
 // 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
+/** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
+const WATER_VOL = 0.06;
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
 const RAIN_LOOP: readonly [number, number] = [0.1, 26.1];
 const RAIN_REC_GAIN = 0.2;
@@ -157,6 +161,15 @@ export class AudioEngine {
 
   // 環境音の常駐ノード
   private windGain: GainNode | null = null;
+  /** 水の音：ノイズ → バンドパス → ローパス → パン → ゲイン。早瀬ほど高く広い帯で、淀みは低いせせらぎ。 */
+  private waterGain: GainNode | null = null;
+  private waterBand: BiquadFilterNode | null = null;
+  private waterLow: BiquadFilterNode | null = null;
+  private waterPan: StereoPannerNode | null = null;
+  /** 水の音のゆらぎ（せせらぎの粒）。 */
+  private gurgle = 0.5;
+  private gurgleTarget = 0.5;
+  private gurgleTimer = 0;
   private windBand: BiquadFilterNode | null = null;
   private windLow: BiquadFilterNode | null = null;
   private windPan: StereoPannerNode | null = null;
@@ -307,6 +320,25 @@ export class AudioEngine {
     ambSend.connect(this.reverbIn);
 
     const t = ctx.currentTime;
+
+    // 水：ノイズ → バンドパス → ローパス → パン → ゲイン（風と同じ形。帯の高さと広さは update で流れの速さから決める）
+    const water = this.loopNoise(this.noiseBuf);
+    this.waterBand = ctx.createBiquadFilter();
+    this.waterBand.type = 'bandpass';
+    this.waterBand.frequency.value = 700;
+    this.waterBand.Q.value = 0.7;
+    this.waterLow = ctx.createBiquadFilter();
+    this.waterLow.type = 'lowpass';
+    this.waterLow.frequency.value = 3000;
+    this.waterPan = ctx.createStereoPanner();
+    this.waterGain = ctx.createGain();
+    this.waterGain.gain.value = 0;
+    water.connect(this.waterBand);
+    this.waterBand.connect(this.waterLow);
+    this.waterLow.connect(this.waterPan);
+    this.waterPan.connect(this.waterGain);
+    this.waterGain.connect(this.ambBus);
+    water.start(t);
 
     // 風：ノイズ → バンドパス → ローパス → パン → ゲイン
     const wind = this.loopNoise(this.noiseBuf);
@@ -601,6 +633,13 @@ export class AudioEngine {
       this.gustTimer = rand(1.5, 5);
     }
     this.gust += (this.gustTarget - this.gust) * Math.min(1, dt * 0.6);
+    // せせらぎの粒：水の音の大きさと高さを、短い間隔で揺らす。
+    this.gurgleTimer -= dt;
+    if (this.gurgleTimer <= 0) {
+      this.gurgleTarget = rand(0.2, 1);
+      this.gurgleTimer = rand(0.08, 0.35);
+    }
+    this.gurgle += (this.gurgleTarget - this.gurgle) * Math.min(1, dt * 6);
 
     // パラメータ更新は 10Hz 程度で十分
     this.paramTimer -= dt;
@@ -623,6 +662,15 @@ export class AudioEngine {
       this.windBand!.Q.setTargetAtTime(snow ? 0.6 : 0.8 + 0.8 * night, t, 0.5);
       this.windLow!.frequency.setTargetAtTime(snow ? 700 : 1200 + 900 * g, t, 0.5);
       this.windPan!.pan.setTargetAtTime(Math.sin(t * 0.07) * 0.5, t, 1);
+
+      // 水の音（設計書 §48「音」）：早瀬は大きく高く荒く、淀みと湖は低く静かなせせらぎ。近づくほど大きい。
+      // 大きさは風と同じほどに留め、足音とうめき声を埋めない（§37）。
+      const wt = state.water, wl = wt?.loud ?? 0, wr = wt?.rush ?? 0, gu = this.gurgle;
+      this.waterGain!.gain.setTargetAtTime(wl * WATER_VOL * (0.55 + 0.45 * wr) * (1 - (1 - wr) * 0.35 * (1 - gu)), t, 0.25);
+      this.waterBand!.frequency.setTargetAtTime(380 + 1300 * wr + 260 * (gu - 0.5) * (1 - wr), t, 0.15);
+      this.waterBand!.Q.setTargetAtTime(1.4 - 0.9 * wr, t, 0.3);
+      this.waterLow!.frequency.setTargetAtTime(1600 + 4200 * wr, t, 0.3);
+      this.waterPan!.pan.setTargetAtTime((wt?.pan ?? 0) * 0.7, t, 0.4);
 
       // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
       const rainAmt = storm ? 1 : rain ? 0.6 : 0;

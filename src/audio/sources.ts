@@ -87,3 +87,58 @@ export function approachers(undead: readonly Undead[], x: number, y: number, pan
   out.sort((a, b) => a.d - b.d);
   return out.length > MAX_STEPPERS ? out.slice(0, MAX_STEPPERS) : out;
 }
+
+/** 近くの水の音（設計書 §48「音」）：大きさ 0..1、速さ 0..1（早瀬ほど高く荒い音）、左右 -1..1。 */
+export interface WaterSound {
+  loud: number;
+  rush: number;
+  pan: number;
+}
+
+/** これより遠い水の音は届かない。 */
+export const WATER_FAR = 300;
+/** 水を探す向きの数と、外へたどる一歩。 */
+const WATER_DIRS = 16, WATER_STEP = 12;
+/** 湖と淀みの音の強さ（早瀬を 1 として）。止まった水はほとんど鳴らない。 */
+const STILL = 0.15;
+/** 大きさの倍率（太い早瀬の岸で 1 に届くくらい）。 */
+const WATER_K = 2.6;
+
+/** 水の音を読むのに要る、世界の一部。 */
+interface WaterWorld {
+  riverMode: string;
+  rivers: readonly { pts: readonly { w: number }[] }[];
+  water: { edge: ArrayLike<number>; near: ArrayLike<number> };
+  cellOf(x: number, y: number): number;
+}
+
+/**
+ * 主人公のまわりの水の音。向きごとに外へたどって最初に当たった水を、近いほど・流れが速いほど・川が太いほど大きく数える
+ * （水が見込む広さと近さで決まる：岸に立てば半分の向きが水になる）。早瀬は大きく、淀みと湖は静か、凍った水は鳴らない。増水の間は大きく荒い。
+ * panOf は世界の位置を画面の左右（-1..1）に直す。speedOf は川の点の流れの速さ（0..1。白波の絵と同じ値：render/shore の riverLooks）。音を見た目の早瀬にそろえる。
+ */
+export function waterSound(w: WaterWorld, x: number, y: number, panOf: (x: number, y: number) => number, speedOf: (river: number, i: number) => number): WaterSound {
+  if (w.riverMode === 'frozen') return { loud: 0, rush: 0, pan: 0 };
+  const flood = w.riverMode === 'flood';
+  const edge = w.water.edge, near = w.water.near;
+  let sum = 0, rush = 0, px = 0, py = 0;
+  for (let a = 0; a < WATER_DIRS; a++) {
+    const dx = Math.cos((a / WATER_DIRS) * Math.PI * 2), dy = Math.sin((a / WATER_DIRS) * Math.PI * 2);
+    for (let r = 0; r <= WATER_FAR; r += WATER_STEP) {
+      const sx = x + dx * r, sy = y + dy * r, k = w.cellOf(sx, sy);
+      if (!(edge[k] < 0)) continue;
+      const nr = near[k];
+      // 川の点なら、その点の速さと太さ。湖と、川の点の分からない沖は止まった水。
+      const ri = nr >> 16, i = nr & 0xffff;
+      const p = nr >= 0 && nr !== 0x7fffffff ? w.rivers[ri]?.pts[i] : undefined;
+      const v = p ? Math.min(1, speedOf(ri, i) * (flood ? 1.4 : 1)) : 0;
+      const fall = (1 - r / (WATER_FAR + WATER_STEP)) ** 2;
+      const s = fall * (STILL + (1 - STILL) * v) * (p ? Math.min(1, 0.45 + p.w / 30) : 1);
+      sum += s; rush += s * v; px += s * dx * Math.max(r, 1); py += s * dy * Math.max(r, 1);
+      break;
+    }
+  }
+  if (sum <= 0) return { loud: 0, rush: 0, pan: 0 };
+  const loud = Math.min(1, (sum / WATER_DIRS) * WATER_K * (flood ? 1.3 : 1));
+  return { loud, rush: rush / sum, pan: panOf(x + px / sum, y + py / sum) };
+}
