@@ -863,7 +863,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
 // 最初のフレーム（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
-Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki'), document.fonts.load('24px Shinonome12')]).catch(() => undefined)
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki'), document.fonts.load('20px K12x10')]).catch(() => undefined)
   .then(() => {
     // 世界を作る間に音楽の録音を読んでおき、最初に押した時（ブラウザが許していれば開いた時）から鳴らせるようにする。
     // フォントの後にするのは、起動の画面の文字を出すのを、録音の読み込みで遅らせないため。
