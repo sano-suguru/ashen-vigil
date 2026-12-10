@@ -563,17 +563,15 @@ export function flowSpeed(o: Shore): number {
   return Math.min(1, (0.08 + 0.92 * o.v) * (o.flood ? 1.3 : 1));
 }
 
-/** 湖は止まった水なので、模様はほとんど見せない（川の何割か）。 */
-const FLOW_LAKE = 0.3;
-
 /**
  * 流れの絵の一画素（ground.ts の FLOW_STEP 分の 1 の絵）を d[j..j+3] に書く。
- * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は模様の強さ（0 は水でない所）。仕上げ（post.ts の sky）が読む。
+ * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は水か（255 が水、0 は水でない所）。仕上げ（post.ts の final）が読む。
+ * B を水の印だけにするのは、絵を引き伸ばしてぼけた水際を、仕上げが一つの値で切り落とせるように（湖の弱さを B に入れると、ぼけた川の縁と見分けられない）。
  */
 export function flowTexel(o: Shore, d: Uint8ClampedArray, j: number): void {
   const sp = flowSpeed(o);
   d[j] = 128 + 127 * o.fx * sp; d[j + 1] = 128 + 127 * o.fy * sp;
-  d[j + 2] = o.lake ? 255 * FLOW_LAKE : 255; d[j + 3] = 255;
+  d[j + 2] = 255; d[j + 3] = 255;
 }
 
 /**

@@ -11,8 +11,9 @@ import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H_
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
+import { CHUNK, CHUNK_OVER } from './chunk';
 
-export const CHUNK = 256;
+export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
@@ -691,7 +692,7 @@ export class Ground {
         if (!s) continue;
         const ox = cx * CHUNK, oy = cy * CHUNK;
         ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
-        ctx.drawImage(s, 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        ctx.drawImage(s, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
         drew = true;
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -712,7 +713,7 @@ export class Ground {
         if (!f) continue;
         const ox = cx * CHUNK, oy = cy * CHUNK;
         ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
-        ctx.drawImage(f, 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        ctx.drawImage(f, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
         drew = true;
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -780,7 +781,7 @@ export class Ground {
         const ox = cx * CHUNK, oy = cy * CHUNK;
         ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
         // 継ぎ目が見えないよう、ほんの少し大きく描く。
-        ctx.drawImage(this.get(cx, cy), 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        ctx.drawImage(this.get(cx, cy), 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // 少し先の塊を前もって焼いておく（歩いて見えてきた時に引っかからないように）。
