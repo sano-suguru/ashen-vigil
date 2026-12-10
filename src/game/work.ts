@@ -110,9 +110,11 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
+  const yieldAmt = Math.max(1, Math.round(base * m));
+  const amt = Math.min(carryMax(g) - load(g), yieldAmt);
   if (amt <= 0) return;
-  p.amount--;
+  // 持ちきれずに入る分だけ受け取った時は、木（岩）を減らさない（持てなかった分を黙って失わないように）。
+  if (amt === yieldAmt) p.amount--;
   if (p.amount <= 0) {
     if (p.kind === 'tree') p.kind = 'stump';
     const idx = i;

@@ -12,6 +12,7 @@ import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
 import { noRaids, run, toDay, breakAltar } from '../helpers/game';
+import { promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -73,6 +74,26 @@ describe('主人公の仕事（§26 E）', () => {
     run(g, 0.5);
     expect(s.stock.wood).toBeGreaterThan(wood);
     expect(g.body.carrying.wood ?? 0).toBe(0);
+  });
+
+  test('持ちきれない時は入る分だけ受け取り、木は減らさない。満ちていれば伐る前の言葉に出る', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
+    const tree = g.world.props[i];
+    g.body.x = tree.x; g.body.y = tree.y + 10;
+    g.body.carrying.iron = Ex.carryMax(g) - 1;
+    const before = tree.amount;
+    expect(Work.startGather(g, i)).toBeNull();
+    finish(g);
+    expect(g.body.carrying.wood).toBe(1);
+    expect(tree.amount).toBe(before);
+    const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
+    expect(promptText(t, g).text).toBe('F：木を伐る（もう持てない）');
+    expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
+    g.body.carrying.iron = 0;
+    expect(promptText(t, g).text).toBe('F：木を伐る');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
