@@ -536,15 +536,18 @@ export class Renderer {
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
     }
-    // 面の向きの絵は、基準の窓を 2 倍で描いた時に半分の細かさ（毎フレーム GPU へ渡す量を 4 分の 1 に）。
+    // 面の向きの絵（と光る物の絵）は、基準の窓を 2 倍で描いた時に半分の細かさ（毎フレーム GPU へ渡す量を 4 分の 1 に）。
     // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
     // 「低」は軽さを優先して半分のまま。
     this.viewK = this.canvas.height / (VIEW_REF_H * 2);
     this.nrmK = this.fx === 'low' ? 0.5 : clamp(0.5 / Math.max(this.viewK, 1e-6), 0.5, 1);
     this.nrmCv.width = Math.ceil(this.canvas.width * this.nrmK);
     this.nrmCv.height = Math.ceil(this.canvas.height * this.nrmK);
-    this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
-    this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
+    // 光る物の絵（炎・火の粉など細かい形がある）も同じ細かさにする。灯りの地図はなめらかな明暗だけなので、半分のまま。
+    this.emisCv.width = this.nrmCv.width;
+    this.emisCv.height = this.nrmCv.height;
+    this.lightCv.width = Math.ceil(this.canvas.width / 2);
+    this.lightCv.height = Math.ceil(this.canvas.height / 2);
     // 大きさを入れ直すと中身が消えるので、次のフレームは描き直して渡す。
     this.lightKey = '';
     this.emisPrev = true;
