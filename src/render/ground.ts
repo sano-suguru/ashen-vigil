@@ -735,7 +735,10 @@ export class Ground {
     let missing = 0;
     for (let cy = ry0; cy <= ry1; cy++)
       for (let cx = rx0; cx <= rx1; cx++) if (!this.chunks.has(cx + cy * this.cols)) missing++;
-    if (stale.length + missing >= rx1 - rx0 + 1 + ry1 - ry0 + 1) this.hurry = true;
+    // 輪まで覚えておけない広さでは、捨てては焼き直すのが止まず、焼くべき塊がなくならないので延ばさない。
+    const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1;
+    if (rw * rh > KEEP) this.hurry = false;
+    else if (stale.length + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     while (performance.now() < end) {
       if (!this.job) {

@@ -212,6 +212,26 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       clock.mockRestore();
     }
   });
+
+  test('見えている塊と輪が覚えておける数より多い時は、焼く時間を延ばさない（捨てては焼き直すのが止まないので）', () => {
+    const g = newGame(), ground = new Ground(g.world), inner = ground as unknown as Inner;
+    // 横に細長い窓をいちばん引いて 45° 回した時のような、輪まで含めると 100 塊を超える広さ。
+    const view = { x0: 1000, y0: 300, x1: 3300, y1: 2300 };
+    const clock = steppingClock();
+    try {
+      const rows: number[] = [];
+      for (let i = 0; i < 400; i++) {
+        const job = inner.job, py = job?.py ?? 0;
+        ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+        if (job && inner.job === job) rows.push(inner.job.py - py);
+      }
+      const late = rows.slice(-50);
+      expect(late.length).toBeGreaterThan(10);
+      expect(Math.max(...late)).toBeLessThanOrEqual(16);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
 
 describe('負荷対策（§14）', () => {
