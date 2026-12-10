@@ -40,8 +40,8 @@ const CATCH_BANK = 0.5, CATCH_EDDY = 0.35;
 /** 角度の刻み（stack.ts の ANGLE_STEPS）と、刻みを変えるまでの余り（境目で絵が行き来しない）。 */
 const STEPS = 16, STEP = (Math.PI * 2) / STEPS, HYST = 0.15;
 const LEAF_COLORS = ['#d07a2c', '#e2a436', '#b84a24', '#9a6a30', '#d8b048'];
-/** 流れる枝の模型（driftwood の 3〜5）。 */
-export const BRANCH_VARIANT0 = 3, BRANCH_VARIANTS = 3;
+/** 流れる枝の模型：driftwood の 3〜5（art/scatter.ts。0〜2 は岸に打ち上がった流木）。 */
+const BRANCH_VARIANT0 = 3, BRANCH_VARIANTS = 3;
 
 interface Item {
   ri: number;
