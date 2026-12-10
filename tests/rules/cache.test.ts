@@ -97,7 +97,7 @@ describe('調べる', () => {
     }
   });
 
-  test('持てない時と亡骸を担いでいる時は開けない（調べた印も付かない）', () => {
+  test('持てない時は開けない（調べた印も付かない）。亡骸を担いでいても開けられる', () => {
     const g = newGame();
     const i = fullIdx(g, 'pot');
     g.body.carrying.iron = Ex.carryMax(g);
@@ -109,8 +109,8 @@ describe('調べる', () => {
     expect(g.cacheOpen[i]).toBe(false);
     g.body.carrying.iron = 0;
     g.body.corpse = 1;
-    expect(Ex.openCache(g, i)).toContain('亡骸');
-    expect(g.cacheOpen[i]).toBe(false);
+    expect(Ex.openCache(g, i)).not.toContain('亡骸');
+    expect(g.cacheOpen[i]).toBe(true);
   });
 
   test('調べた印は保存して読み込んでも残る', () => {

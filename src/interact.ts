@@ -93,13 +93,20 @@ export function findTarget(g: Game): Target | null {
     || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))) // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
     || (g.night && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop')); // 上で倒れた見張りは梯子の下に落ちる。夜は登るのが先
   if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
-  // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
+  // 亡骸を担いでいる時（設計書 §19）：集落の墓地・灰の碑・聖堂のそばでは、下ろして弔いを頼むのが先。
+  //   ほかの所では目の前の物（拾う・漁る・調べる）が先で、何もなければその場に下ろす。
   if (k.corpse != null) {
-    const s = settlementAt(g, k.x, k.y, 10);
-    const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'cache' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+    const rs = riteAt(g);
+    if (rs || !t) return { kind: 'lower', s: rs ?? undefined };
   }
   return t;
+}
+
+/** 主人公のそばで、担いできた亡骸を弔ってもらえる集落（墓地・灰の碑・聖堂のそば）。 */
+function riteAt(g: Game): Settlement | null {
+  const k = g.body;
+  const s = settlementAt(g, k.x, k.y, 10);
+  return s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50) ? s : null;
 }
 
 function findTargetInner(g: Game): Target | null {
@@ -362,7 +369,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
   const s = g.settlement(c.sid);
   if (c.staged && s) body.push(`（${s.name}の弔いの場に置かれている。司祭が弔うのを待っている。）`);
   const opts: DialogOption[] = [];
-  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
   opts.push({
     label: '亡骸を担ぐ',
     note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
@@ -382,7 +389,7 @@ function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
-  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
   ui.dialog(Miasma.boneName(g, rm), body, [
     {
       label: '骨を担ぐ',

@@ -23,6 +23,7 @@ import { riverLooks } from './render/shore';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
+import * as Funeral from './game/funeral';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
@@ -509,6 +510,8 @@ ui.onClose = () => input.clear();
 
 function startRest(): void {
   if (game.night) return;
+  // 担いできた亡骸は下ろしてから休む（籠もる時と同じ。担いだまま夕暮れを迎えない）。
+  if (game.body.corpse != null) ui.toast(Funeral.lowerCorpse(game));
   game.resting = 'dusk';
 }
 

@@ -637,7 +637,7 @@ export interface Body {
   /** 特別な場所で手に入れた武具と、いま使っている物（設計書 §17）。 */
   relics: RelicId[];
   equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
-  /** 担いでいる亡骸（亡骸 ID）。担いでいる間はほかの物を運べない（設計書 §19）。 */
+  /** 担いでいる亡骸（亡骸 ID）。手作業の間は足元に下ろす（body.ts の laidCorpse）。 */
   corpse?: number | null;
   /** 溺れ屍の泥で足が重い残り秒。 */
   slowT?: number;
