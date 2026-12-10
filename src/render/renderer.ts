@@ -104,6 +104,8 @@ const SUN_ELEV = (40 * Math.PI) / 180;
  * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
  * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
+/** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
+const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
@@ -1641,9 +1643,10 @@ export class Renderer {
         const ux = dx / d, uy = dy / d;
         if (cast) {
           // 姿の形の影：火から遠いほど長く伸びる（高さ 1 あたりの伸び。画面の向きへ回し、縦は SQ でつぶす）。
-          const q = len / (r * 2.2);
-          const c = Math.cos(this.cam.angle), sn = Math.sin(this.cam.angle);
-          const sh = figureShadow(cast.sp, (ux * c - uy * sn) * q, (ux * sn + uy * c) * q * SQ);
+          // 向きは 16 方向、長さは粗い段に丸める（火の揺れと歩く向きで、影の絵を作り直し続けないように）。
+          const q = Math.max(1, Math.round(len / (r * 2.2) / FIRE_SHADOW_STEP)) * FIRE_SHADOW_STEP;
+          const fa = this.cam.angle + Math.round(Math.atan2(uy, ux) / FIRE_SHADOW_ARC) * FIRE_SHADOW_ARC;
+          const sh = figureShadow(cast.sp, Math.cos(fa) * q, Math.sin(fa) * q * SQ);
           const kz = this.cam.zoom * cast.scale;
           ctx.imageSmoothingEnabled = false;
           ctx.globalAlpha = Math.min(0.5, 0.6 * k);
