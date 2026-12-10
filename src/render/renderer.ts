@@ -12,7 +12,7 @@ import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
-import { pileSpot } from './pilespot';
+import { pileFree, pileSpot, type PileSurround, type Spot } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -491,6 +491,7 @@ export class Renderer {
     this.builds.clear();
     this.fallAt.clear();
     this.builtAt.clear();
+    this.piles.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
     this.drift = new Drift(); // 前の世界の川を流れていた物も
@@ -2092,7 +2093,7 @@ export class Renderer {
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = pileSpot(b, SCAFFOLDED.has(b.type) && b.type !== 'house', g.buildings);
+        const pile = this.pileAt(g, b);
         const v = this.pileVariant(b), a = this.cam.angle + b.rot;
         if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
@@ -2448,6 +2449,22 @@ export class Renderer {
     }
     return h;
   }
+
+  /**
+   * 資材の山を置く所（pilespot.ts）。一度決めた所を覚えておき、そこが塞がった時（隣に建物が建った・足場を組み始めた）だけ決め直す。
+   * 毎フレーム決め直すと、近くの建物の出入りで山が建てている途中に跳ぶ。
+   */
+  private pileAt(g: Game, b: Building): Spot {
+    const around: PileSurround = { world: g.world, buildings: g.buildings, scaffolding: (o) => o.type !== 'house' && this.scaffoldOf(o, 0) === 1 };
+    const scaffolded = SCAFFOLDED.has(b.type) && b.type !== 'house';
+    const kept = this.piles.get(b.id);
+    if (kept && (!scaffolded || pileFree(b, kept, around))) return kept;
+    const p = pileSpot(b, scaffolded, around);
+    if (this.piles.size > 64) this.piles.clear();
+    this.piles.set(b.id, p);
+    return p;
+  }
+  private piles = new Map<number, Spot>();
 
   /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
   private pileVariant(b: Building): number | null {
