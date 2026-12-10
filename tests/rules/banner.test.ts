@@ -11,7 +11,11 @@ import { N_FREE } from '../../src/world/world';
 /** 集落の東の、集落から離れた空き地（騎士からも遠い）。集落へ向かう道筋に木や岩がない所（足止めされると追い越しが測れない）。 */
 function field(g: Game): { x: number; y: number } {
   g.body.x = g.home.x - 900; g.body.y = g.home.y;
-  for (let d = 500; d >= 360; d -= 8)
+  // 500 から外へ探し、なければ内へ（集落に近いほど住民や見張りが寄ってくるので、遠い方を先に）。
+  const ds: number[] = [];
+  for (let d = 500; d < 800; d += 8) ds.push(d);
+  for (let d = 492; d >= 360; d -= 8) ds.push(d);
+  for (const d of ds)
     for (const oy of [0, -40, 40, -80, 80, -120, 120]) {
       const x = g.home.x + d, y = g.home.y + oy;
       let open = true;
