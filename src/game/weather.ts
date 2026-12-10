@@ -255,26 +255,29 @@ export function planNight(g: Game, tell = true): void {
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
   // 昼の兆しの出た物（夕方のすぐ後に変わる物）も、日暮れに続いていれば夜の知らせに数える。
   const dusk = dl - g.clock.t;
-  let t = wx.left, worst: Weather | null = null, before: Weather = wx.now, prev: Weather = wx.now;
+  let t = wx.left, worst: Weather | null = null, prev: Weather = wx.now;
   for (const e of wx.plan) {
     if (t >= toDawn) break;
-    if (t + e.dur > dusk && isNews(g, e.w, prev) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) { worst = e.w; before = prev; }
+    if (t + e.dur > dusk && isNews(g, e.w, prev, t) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
     e.told = true;
     t += e.dur;
     prev = e.w;
   }
-  // 直前に降っている物より穏やかな降り物（嵐の後の、夜の雨）は知らせない。
-  if (tell && worst && !(rough(before) && rough(worst) && omenRank(worst) <= omenRank(before))) tellNight(g, worst);
+  if (tell && worst) tellNight(g, worst);
 }
 
 /**
- * 来る天気 w が知らせになるか（prev はその直前の天気）。続く天気と、今見えている天気は知らせにならない。
- * ただし、今の雨や雪が日暮れ前にやんで夜にまた降るなら知らせる（間に晴れ間がある）。
+ * start 秒後に来る天気 w が知らせになるか（prev はその直前の天気）。続く天気と今見えている天気、
+ * それより穏やかな降り物（嵐の中の雨）は知らせにならない。ただし、今の天気が日暮れ前にやんで
+ * 夜に入ってから来る物は、直前の天気とだけ比べる（昼の雨がやんで、夜にまた降る）。
  */
-function isNews(g: Game, w: Weather, prev: Weather): boolean {
-  const wx = g.wx;
-  if (w === prev) return false;
-  return w !== wx.now || (rough(w) && !g.night && wx.left <= dayLen(g.cal, g.clock.day) - g.clock.t);
+function isNews(g: Game, w: Weather, prev: Weather, start: number): boolean {
+  const wx = g.wx, dusk = dayLen(g.cal, g.clock.day) - g.clock.t;
+  const again = !g.night && wx.left <= dusk && start >= dusk;
+  for (const ref of again ? [prev] : [prev, wx.now]) {
+    if (w === ref || (rough(ref) && rough(w) && omenRank(w) <= omenRank(ref))) return false;
+  }
+  return true;
 }
 
 const omenRank = (w: Weather) => (w === 'storm' ? 4 : w === 'fog' ? 3 : w === 'rain' || w === 'snow' ? 2 : w === 'clear' ? 1 : 0);
@@ -383,7 +386,7 @@ export function skip(g: Game, sec: number): void {
   const wx = g.wx, eve = dayLen(g.cal, g.clock.day) - EVENING;
   while (wx.left <= 0) shift(g);
   while (sec > 0) {
-    if (!g.night && wx.nightDay !== g.clock.day && g.clock.t >= eve) { planNight(g, false); continue; }
+    if (wx.nightDay !== g.clock.day && (g.night || g.clock.t >= eve)) { planNight(g, false); continue; }
     let step = Math.min(sec, wx.left);
     if (!g.night && wx.nightDay !== g.clock.day) step = Math.min(step, eve - g.clock.t);
     accrue(g, step);
@@ -448,7 +451,7 @@ export function coming(g: Game): Weather | null {
   let t = wx.left, best: Weather | null = null, prev = wx.now;
   for (const e of wx.plan) {
     if (!e.told || t > horizon) break;
-    if (isNews(g, e.w, prev) && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
+    if (isNews(g, e.w, prev, t) && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
     t += e.dur;
     prev = e.w;
   }

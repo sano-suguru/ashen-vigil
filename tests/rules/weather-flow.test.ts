@@ -564,4 +564,70 @@ describe('レビューで見つかった筋書き', () => {
     expect(g.log.length).toBe(0);
     expect(Wx.coming(g)).toBe(null);
   });
+
+  test('嵐が日暮れの後まで続くなら、夜の短い晴れ間の後の雨は知らせない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('昼の雨の中で、すぐにまた降る雨の兆しは話さない', () => {
+    const g = newGame();
+    g.weather = 'rain';
+    g.clock.t = 100;
+    g.wx.left = 20;
+    g.wx.plan = [{ w: 'cloudy', dur: 30, told: true }, { w: 'rain', dur: 300, told: true }];
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('雨が日暮れ前にまた降り出すなら、夜の知らせにしない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 10;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+  });
+
+  test('嵐の中で、嵐の後の雨は住民も話さない', () => {
+    const g = newGame();
+    g.weather = 'storm';
+    g.clock.t = 100;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: 300, told: true }];
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('夜の天気を決めた後に天気を替えても、知らせを重ねず、夜は決め直す', () => {
+    const g = newGame();
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 60;
+    Wx.planNight(g);
+    g.log.length = 0;
+    g.weather = 'rain';
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+    expect(g.wx.nightDay).toBe(g.clock.day);
+    const planned = g.wx.left + g.wx.plan.reduce((n, e) => n + e.dur, 0);
+    expect(planned).toBeGreaterThanOrEqual(dl + nightLen(g.cal, g.clock.day) - g.clock.t);
+  });
+
+  test('夜の予定のないまま夜を飛ばしても、夜の天気を決める', () => {
+    const g = newGame();
+    const day = g.clock.day;
+    g.clock.t = dayLen(g.cal, day) + 10;
+    g.wx.nightDay = 0;
+    g.passNight();
+    expect(g.wx.nightDay).toBe(day);
+  });
 });
