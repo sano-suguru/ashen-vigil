@@ -360,10 +360,24 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
     n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;
     const before = ironAt(g, ruin.id);
-    let far = 0, carried = false;
-    run(g, 200, { until: () => { far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y)); if (n.haul?.phase === 2 && n.haul.got > 0) carried = true; return carried && !n.haul; } });
+    let far = 0, carried = false, phase = n.haul?.phase, endHit: boolean | null = null;
+    const frames = new Set<number>();
+    run(g, 200, {
+      each: () => { g.sfx.length = 0; },
+      until: () => {
+        far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y));
+        if (Npc.digFrame(n) >= 0) frames.add(Npc.digFrame(n));
+        // 掘り終えて鉄を担ぐのは、つるはしが当たった刻み。
+        if (phase === 1 && n.haul?.phase === 2) endHit = g.sfx.some((e) => e.name === 'mine');
+        phase = n.haul?.phase;
+        if (n.haul?.phase === 2 && n.haul.got > 0) carried = true;
+        return carried && !n.haul;
+      },
+    });
     expect(far).toBeGreaterThan(300);
     expect(carried).toBe(true);
+    expect([...frames].sort()).toEqual([0, 1, 2, 3]); // 掘る間は、つるはしを振る働く姿
+    expect(endHit).toBe(true);
     expect(s.stock.iron).toBeGreaterThan(0);
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
   });

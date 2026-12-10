@@ -16,7 +16,7 @@ import { PileSpots } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
-import { KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
+import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
@@ -3514,7 +3514,11 @@ export class Renderer {
     else if (n.action === 'none' && !n.dead && !torch && Brawl.guarding(g, { kind: 'npc', id: n.id, x: n.x, y: n.y })) pose = 'block'; // 振りかぶりに気づいて盾を構える（弾く・受ける。§44）
     else if (n.action === 'none' && n.moving) pose = 'walk';
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
+    // 廃村の瓦礫を掘る間は、主人公と同じ、つるはしを振る働く姿（打つ瞬間に音と石片。npc.ts）。
+    const dig = pose === 'idle' && !asleep ? digFrame(n) : -1;
+    const sp = dig >= 0
+      ? knightWorkFigure('pick', viewStep(step, this.cam.angle), dig, n.gear)
+      : knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     this.rememberCast(n, sp, pose !== 'down');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。

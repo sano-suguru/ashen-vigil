@@ -34,6 +34,8 @@ import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
+import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
+const BEAT = BEAT_, WORK_RATE = WORK_RATE_, beatHit = beatHit_, workFrame = workFrame_;
 // 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
@@ -783,6 +785,12 @@ const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
 const DIG_TIME = 5;
 
+/** 廃村の瓦礫を掘っている騎士の、働く姿のフレーム（住民の働く姿と同じ 4 フレーム）。掘っていなければ -1。 */
+export function digFrame(n: NpcKnight): number {
+  const h = n.haul;
+  return h && h.phase === 1 && !n.moving && n.action === 'none' ? workFrame(h.t * WORK_RATE) : -1;
+}
+
 /** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
 const GUARDED_TRIPS = new Set(['peddler', 'migrant', 'pioneer']);
 /** 集落からこの遠さまで付き添って、戻る。 */
@@ -895,12 +903,13 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     n.moving = false;
     const was = h.t;
     h.t += dt;
-    // つるはし代わりの剣の柄で瓦礫を崩す：一拍ごとに音と石片。
-    if (Math.floor(was / 0.8) !== Math.floor(h.t / 0.8)) {
+    // つるはしで瓦礫を崩す：住民と同じ拍子で振り（描く姿は digFrame）、打つ瞬間に音と石片。掘り終えるのも打った時。
+    const hit = beatHit(was * WORK_RATE, h.t * WORK_RATE);
+    if (hit) {
       g.play('mine', n.x, n.y, 0.4);
       g.addFx({ kind: 'chips', x: n.x + Math.cos(n.facing) * 8, y: n.y + Math.sin(n.facing) * 8, z: 3, life: 0.5, color: 'stone', angle: n.facing + Math.PI });
     }
-    if (h.t >= DIG_TIME) { h.got = takeIron(g, h.site); h.phase = 2; }
+    if (h.t >= DIG_TIME && (hit || h.t >= DIG_TIME + BEAT / WORK_RATE)) { h.got = takeIron(g, h.site); h.phase = 2; }
     return true;
   }
   // 戻る：倉（なければ聖堂）の戸口へ。
