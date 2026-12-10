@@ -822,7 +822,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) { loose(g, { t: fly, uid: foe.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined }); practice(g, r, 'fight', 1); }
+      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -2294,8 +2294,12 @@ export function landShots(g: Game, dt: number): void {
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
-      if (!foe || foe.deadT > 0) continue;
+      // 狙う時と同じく、燃えている敵には当てない（火に任せる）。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0) continue;
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
+      // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
+      const by = sh.rid != null ? g.resident(sh.rid) : undefined;
+      if (by?.alive) practice(g, by, 'fight', 1);
     }
   }
 }
@@ -2390,8 +2394,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (hit) {
         // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
         const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
-        loose(g, { t: fly, uid: foe.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
-        practice(g, r, 'fight', 1);
+        loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
       }
     }
     return true;
