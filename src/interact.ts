@@ -251,7 +251,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'cache') return { x: t.x, y: t.y, z: 12, text: g.world.caches[t.i]?.kind === 'pot' ? 'F：壺を調べる' : 'F：木箱を調べる' };
   if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' };
-  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + (load(g) >= carryMax(g) ? '（もう持てない）' : '') };
+  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + (load(g) >= carryMax(g) ? '（これ以上は持てない）' : '') };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
   if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: Miasma.altarUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };

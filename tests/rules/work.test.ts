@@ -90,7 +90,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.wood).toBe(1);
     expect(tree.amount).toBe(before);
     const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
-    expect(promptText(t, g).text).toBe('F：木を伐る（もう持てない）');
+    expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
     g.body.carrying.iron = 0;
     expect(promptText(t, g).text).toBe('F：木を伐る');
