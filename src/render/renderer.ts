@@ -159,8 +159,10 @@ interface Drawable {
   shadow?: () => void;
 }
 
-/** 雨の筋の尺度を決めた窓（Mac の 1512×860 を 2 倍で描いた時の見え方に合わせる）。高さは画面の画素、縦横比は窓の比。 */
-const RAIN_REF_H = 860 * 2, RAIN_REF_ASPECT = 1512 / 860;
+/** 雨と雪の尺度を決めた窓（Mac の 1512×860。CSS 画素）。その窓を 2 倍で描くと、尺度 k（画面の画素の高さ ÷ RAIN_REF_H）が前の dpr と同じ 2 になる。 */
+const RAIN_REF_H = 860, RAIN_REF_ASPECT = 1512 / 860;
+/** その窓で降らせる雪の数。 */
+const SNOW_N = 240;
 
 interface Particle {
   x: number;
@@ -242,7 +244,8 @@ export class Renderer {
   private drift = new Drift();
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
-  private particles: Particle[] = [];
+  /** 降る雪（drawSnow）。vx は一片ごとの大きさの割合。 */
+  private snowFlakes: Particle[] = [];
   /** 雨と嵐の筋（drawRain）。 */
   private rainDrops: Particle[] = [];
   /** 血の跡を塗る画面の升目ごとの色（-1 は塗らない）と、血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
@@ -652,7 +655,7 @@ export class Renderer {
       if (!sc) this.emitFx(g, ex.time);
       if (!sc) this.emitMoths();
       pm('効果（光る物）');
-      this.drawWeather(g, dt);
+      this.drawWeather(g);
       pm('天候');
       this.drawGlows(g, ex.time);
       pm('光る物');
@@ -689,7 +692,7 @@ export class Renderer {
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');
-      this.drawWeather(g, dt);
+      this.drawWeather(g);
       pm('天候');
       this.drawDarkness(g);
       if (g.lightning > 0) {
@@ -706,6 +709,7 @@ export class Renderer {
     o.setTransform(1, 0, 0, 1, 0, 0);
     o.clearRect(0, 0, this.overlay.width, this.overlay.height);
     this.drawRain(g, dt);
+    this.drawSnow(g, dt);
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     pm('物の裏の人物');
@@ -4040,7 +4044,7 @@ export class Renderer {
 
   // ---- 天候 ----
 
-  private drawWeather(g: Game, dt: number): void {
+  private drawWeather(g: Game): void {
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
     const w = g.weather;
@@ -4061,25 +4065,7 @@ export class Renderer {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
-    // 雨と嵐は、灯りの暗さと霧のかからない文字の層に描く（drawRain）。
-    const want = w === 'snow' ? 240 : 0;
-    while (this.particles.length < want) {
-      this.particles.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: Math.random() });
-    }
-    if (this.particles.length > want) this.particles.length = want;
-    const d = this.dpr;
-    if (w === 'snow') {
-      ctx.fillStyle = 'rgba(230,232,236,0.8)';
-      for (const p of this.particles) {
-        p.life += dt;
-        p.x += (Math.sin(p.life * 1.3 + p.y * 0.01) * 18 - 10) * dt * d;
-        p.y += 34 * dt * d * (0.6 + (p.life % 1) * 0.6);
-        if (p.y > H) { p.y = -4; p.x = Math.random() * W; }
-        if (p.x < 0) p.x += W;
-        const sz = (1.5 + ((p.x * 7) % 1.5)) * d;
-        ctx.fillRect(p.x, p.y, sz, sz);
-      }
-    }
+    // 雨・嵐・雪は、灯りの暗さと霧のかからない文字の層に描く（drawRain・drawSnow）。
   }
 
   /**
@@ -4113,9 +4099,36 @@ export class Renderer {
       if (p.y > H) { p.y = -m; p.x = Math.random() * (W + 200 * k); }
       if (p.x < -m) p.x += W + 2 * m;
       o.moveTo(p.x, p.y);
-      o.lineTo(p.x - vx * 0.035, p.y - vy * 0.035);
+      o.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
     }
     o.stroke();
+  }
+
+  /**
+   * 降る雪。雨と同じ理由で文字の層に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
+   * 夜は白い粒が光って見えないよう、少し青く薄くする。
+   */
+  private drawSnow(g: Game, dt: number): void {
+    const o = this.octx;
+    const W = this.overlay.width, H = this.overlay.height;
+    if (H <= 0 || W <= 0) return;
+    const k = H / RAIN_REF_H;
+    const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / RAIN_REF_ASPECT) : 0;
+    const flakes = this.snowFlakes;
+    while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, vx: Math.random(), vy: 0, life: Math.random() });
+    if (flakes.length > want) flakes.length = want;
+    if (!want) return;
+    const dk = this.frameDk;
+    o.fillStyle = `rgba(${Math.round(230 - 40 * dk)},${Math.round(232 - 30 * dk)},${Math.round(236 - 6 * dk)},${(0.8 * (1 - 0.35 * dk)).toFixed(3)})`;
+    for (const p of flakes) {
+      p.life += dt;
+      p.x += (Math.sin(p.life * 1.3 + (p.y * 0.02) / k) * 18 - 10) * dt * k;
+      p.y += 34 * dt * k * (0.6 + (p.life % 1) * 0.6);
+      if (p.y > H) { p.y = -4 * k; p.x = Math.random() * W; }
+      if (p.x < 0) p.x += W;
+      const sz = (1.5 + p.vx * 1.5) * k;
+      o.fillRect(p.x, p.y, sz, sz);
+    }
   }
 
   private drawDarkness(g: Game): void {
