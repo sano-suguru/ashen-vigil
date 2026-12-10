@@ -213,9 +213,35 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
+  test('歩いて塊の境を越えても、焼く時間は延ばさない', () => {
+    const g = newGame(), k = g.body;
+    // 標準の寄せと、いちばん引いて 45° 回した時の広さ。
+    for (const [hw, hh] of [[342, 370], [565, 565]]) {
+      const ground = new Ground(g.world), inner = ground as unknown as Inner;
+      let x = k.x, y = k.y;
+      const view = () => ({ x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh });
+      [...ground.warm({ x0: x - hw - 256, y0: y - hh - 256, x1: x + hw + 256, y1: y + hh + 256 })];
+      const clock = steppingClock();
+      try {
+        const rows: number[] = [];
+        for (let i = 0; i < 1500; i++) {
+          x += 0.8; y += 0.5;
+          const job = inner.job, py = job?.py ?? 0;
+          ground.draw(noop, [1, 0, 0, 1, 0, 0], view());
+          if (job && inner.job === job) rows.push(inner.job.py - py);
+        }
+        // 境を何度も越え、そのたびに先の塊を焼いている。
+        expect(ground.baked).toBeGreaterThan(5);
+        expect(Math.max(...rows)).toBeLessThanOrEqual(16);
+      } finally {
+        clock.mockRestore();
+      }
+    }
+  });
+
   test('見えている塊と輪が覚えておける数より多い時は、焼く時間を延ばさない（捨てては焼き直すのが止まないので）', () => {
     const g = newGame(), ground = new Ground(g.world), inner = ground as unknown as Inner;
-    // 横に細長い窓をいちばん引いて 45° 回した時のような、輪まで含めると 100 塊を超える広さ。
+    // 輪まで含めると 12×11 塊になる広さ（5120×1080 の窓をいちばん引いて 45° 回すと、輪は 100 塊になる）。
     const view = { x0: 1000, y0: 300, x1: 3300, y1: 2300 };
     const clock = steppingClock();
     try {
