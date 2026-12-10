@@ -126,6 +126,57 @@ export function crate(v: number): VoxelModel {
   return m;
 }
 
+/** 落とし物の中身の並び（drop の変わり種の番号。Stock の物と同じ名）。 */
+export const DROP_KINDS = ['iron', 'food', 'wood', 'stone', 'herb'] as const;
+
+/**
+ * 落とし物：口を縄で縛って立てた麻袋と、手前にこぼれた中身ひとつ（鉄の棒・包み・薪・石・薬草）。
+ * 拾える物なので、場面の飾りの裂けた麻袋（relic の sack。寝て平たい）と紛れないよう、膨らんで立った姿にする。
+ */
+export function dropSack(v: number): VoxelModel {
+  const m = new VoxelModel(13, 12, 11);
+  const s = 950 + v;
+  const cloth = (x: number, y: number, z: number): number => {
+    let c = pick(HEMP, x, y + z, s);
+    if ((x + z) % 3 === 0) c = shade(c, 0.88); // 織り目
+    return jit(c, x, y, z, 0.05);
+  };
+  // 胴：下が重みで膨らみ、上へすぼまる。
+  const prof = [3.0, 3.7, 4.0, 3.9, 3.6, 3.1, 2.4];
+  for (let z = 0; z < prof.length; z++) m.cyl(5, 5, z, z, prof[z], (x, y, zz) => shade(cloth(x, y, zz), zz === 0 ? 0.72 : 1));
+  // 縛った口の縄と、その上に寄せた布。
+  m.cyl(5, 5, 7, 7, 1.3, (x, y, z) => jit(C.timber[0], x, y, z, 0.06));
+  m.cyl(5, 5, 8, 8, 1.7, (x, y, z) => shade(cloth(x, y, z), 1.1));
+  m.put(6.6, 5, 9, shade(cloth(6, 5, 9), 1.15));
+  m.put(4.2, 4.2, 9, shade(cloth(4, 4, 9), 1.08));
+  m.put(5, 5.8, 10, shade(cloth(5, 6, 10), 1.12));
+  // 手前（南）にこぼれた中身。地面に紛れないよう、袋より明るいか色の違う物にする。
+  const kind = DROP_KINDS[v] ?? 'iron';
+  if (kind === 'iron') {
+    m.beam([7, 10, 0], [12, 8, 0], 0.8, (x, y, z) => (hh(x, y, z, s) < 0.5 ? jit(pick(BRIGHT_RUST, x, y, s), x, y, z, 0.08) : jit(0x74747c, x, y, z, 0.1, s))); // 錆びた鉄の棒
+    m.put(12, 8, 1, 0x9a9aa2);
+  } else if (kind === 'food') {
+    m.ell(9.5, 9.2, 0.8, 2.4, 1.6, 1.4, (x, y, z) => jit(pick(LINEN, x, y, s), x, y, z, 0.05)); // 布の包み
+    m.put(9.5, 9.2, 2, C.timber[0]);
+  } else if (kind === 'wood') {
+    m.beam([6, 10, 1.1], [12, 9, 1.1], 1.1, (x, y, z) => jit(pick(C.wood, x, y, s), x, y, z, 0.06)); // 薪
+    m.put(12, 9, 1, 0xb09468); // 切り口
+    m.put(12, 9, 0, 0xa08a60);
+  } else if (kind === 'stone') {
+    m.ell(9.5, 9, 0.8, 2.2, 1.7, 1.5, (x, y, z) => jit(pick(PALE_STONE, x, y, s), x, y, z, 0.07)); // 割った石
+  } else {
+    for (let i = 0; i < 5; i++) m.beam([7.5, 10, 0], [7.5 + 4 * Math.cos(-0.2 - i * 0.35), 10 + 1.5 * Math.sin(-0.2 - i * 0.35), i % 2], 0.45, (x, y, z) => jit(pick(HERB_GREEN, x, y, i), x, y, z, 0.1)); // 薬草の束
+  }
+  return m;
+}
+
+/** 落とし物の麻袋の色：晒した麻。地面の土や枯れ草より明るく、遠目にも拾える物と分かる。 */
+const HEMP = [0xa8956c, 0x9e8b64, 0xb29f76];
+const LINEN = [0xc4b48e, 0xbaa984];
+const BRIGHT_RUST = [0xa25a34, 0x965230, 0xae6640];
+const PALE_STONE = [0x9a968c, 0x8e8a80, 0xa6a296];
+const HERB_GREEN = [0x5a8a3c, 0x66983f, 0x4e7c36];
+
 // ---- 場面の小物（設計書 §15 の置き場所の決まり 2）----
 // どれも飾り（当たらず、調べられず、保存もしない）。調べられる壺・木箱と紛れないよう、倒れた・壊れた・打ちつけた姿にする。
 

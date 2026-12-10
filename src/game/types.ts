@@ -683,10 +683,10 @@ export interface Drop {
   id: number;
   x: number;
   y: number;
-  res: Resource;
-  amt: number;
-  /** 礼にもらった物なら、くれた集落（拾っても、その集落には納め直せない）。 */
-  giftSid?: number;
+  /** 袋の中身（物ごとの量）。倒れた時の荷のように、幾つもの物が一つの袋に入る。 */
+  load: Partial<Record<Resource, number>>;
+  /** 中身のうち礼にもらった分と、くれた集落（拾っても、その集落には納め直せない。主人公の gifts と同じ形）。 */
+  gifts?: { sid: number; res: Resource; n: number }[];
 }
 
 /** 鍛冶屋が打っている物。 */

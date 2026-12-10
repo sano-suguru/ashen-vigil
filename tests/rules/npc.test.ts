@@ -333,7 +333,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 5 };
     const drops = g.drops.length;
     Npc.fall(g, n, 'テスト');
-    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 5)).toBe(true);
+    expect(g.drops.slice(drops).some((d) => d.load.iron === 5)).toBe(true);
   });
 
   test('鉄を担いだ騎士が、戦い以外（老衰など）で死んでも、鉄はその場に落ちる', () => {
@@ -343,7 +343,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     const drops = g.drops.length;
     Residents.die(g, Npc.residentOf(g, n)!, '老衰');
     expect(n.gone).toBe(true);
-    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 6)).toBe(true);
+    expect(g.drops.slice(drops).some((d) => d.load.iron === 6)).toBe(true);
   });
 
   test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {

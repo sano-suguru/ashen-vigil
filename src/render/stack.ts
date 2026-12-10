@@ -189,6 +189,8 @@ export function setSnow(on: boolean): void {
 }
 
 export function model(name: ModelName, variant: number, snowy = snow): VoxelModel {
+  // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じ模型を使う。
+  if (name === 'drop') snowy = false;
   const key = `${name}:${variant}${snowy ? ':s' : ''}`;
   // 足場は建物ごと・段ごと・向きごとに組む大きな模型なので、決まった模型と分けて、最近使った幾つかだけを持つ。
   const store = name === 'scaffold' ? scaffoldModels : models;
@@ -308,7 +310,7 @@ function ruinOfCode(code: number): number {
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' : ''}`;
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow && name !== 'drop' ? ':s' : ''}`; // 落とし物は冬も同じ模型（model）
 }
 
 /**
