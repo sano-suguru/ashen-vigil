@@ -391,6 +391,37 @@ export function wetGateFronts(w: World): string[] {
   return bad;
 }
 
+/**
+ * 道が集落の一番外の輪の内を、門の線（一番内側の門から一番外の門まで）から外れて通る所（§48「門と道」）。
+ * 輪の内は、輪を広げると柵と家が建つ所で、そこを通る道は柵を門以外で横切る。
+ */
+export function roadsThroughVillages(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const R = RING_RADII[RING_RADII.length - 1];
+  const seg = (x: number, y: number, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+  };
+  const bad: string[] = [];
+  for (const st of w.starts) {
+    const lvs = RING_RADII.map((_, lv) => makeGates(st.x, st.y, lv));
+    const lines = [0, 1].map((j) => lvs.map((g) => g[j]));
+    for (const r of roads)
+      for (let i = 0; i + 1 < r.length; i++) {
+        const a = r[i], b = r[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+        for (let t = 0; t <= n; t++) {
+          const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
+          if (Math.hypot(x - st.x, y - st.y) > R) continue;
+          if (lines.some((l) => l.some((p, k) => k + 1 < l.length && seg(x, y, p, l[k + 1]) < 20))) continue;
+          const s = `集落 ${st.x | 0},${st.y | 0} の輪の内（${x | 0},${y | 0}）を道が通る`;
+          if (!bad.includes(s)) bad.push(s);
+          t = n; i = r.length;
+        }
+      }
+  }
+  return bad;
+}
+
 /** 道の出る門のうち、道が一番内側の門まで届いていない所（届かないと、小さな輪の集落では道が門の手前で切れる）。 */
 export function roadsShortOfGate(w: World): string[] {
   const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;

@@ -185,6 +185,8 @@ export function snapAngle(a: number): number {
 export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
+/** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通る値段。 */
+const RING_ROAD_GAP = 12, RING_ROAD_COST = 400;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
 const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]] as const;
 
@@ -1427,6 +1429,7 @@ export class World {
   private genRoads(): { x: number; y: number }[][] {
     const roads: { x: number; y: number }[][] = [];
     const cost = this.roadCost(), used = new Uint8Array(TW * TH);
+    this.keepRoadsOutOfRings(cost);
     // 道は一番外の門に向けて引き、門から内の輪の門まで延ばす（集落はまだ小さな輪のことがあり、一番外の門で止めると、
     // 道は今の門の手前の野原で切れる）。柵の内に入った分は、集落を開く・輪を広げる時に村の土で塗られる。
     type GateWay = { gate: Gate; inner: { x: number; y: number }[] };
@@ -1487,6 +1490,22 @@ export class World {
         c[i] = v;
       }
     return c;
+  }
+
+  /**
+   * 集落の一番外の輪の内（輪を広げると柵と家が建つ所）を、道がほとんど通れない値段にする。道は門の線から出入りし、
+   * 門の向きと違う行き先へは輪の外を回る。通れなくはしない（湖と輪に挟まれた行き先へも、道が切れずに引ける）。
+   * 道筋を探し始める点は門の外 ROAD_OUT にあり、その点のマスは輪の内に入らない。
+   */
+  private keepRoadsOutOfRings(cost: Float32Array): void {
+    const R = RING_RADII[RING_RADII.length - 1] + RING_ROAD_GAP;
+    for (const st of this.starts) {
+      const x0 = clamp(Math.floor((st.x - R) / TCELL), 0, TW - 1), x1 = clamp(Math.floor((st.x + R) / TCELL), 0, TW - 1);
+      const y0 = clamp(Math.floor((st.y - R) / TCELL), 0, TH - 1), y1 = clamp(Math.floor((st.y + R) / TCELL), 0, TH - 1);
+      for (let ty = y0; ty <= y1; ty++)
+        for (let tx = x0; tx <= x1; tx++)
+          if (dist((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, st.x, st.y) < R) cost[tx + ty * TW] += RING_ROAD_COST;
+    }
   }
 
   /** 高さの粗いマスの上で、(sx, sy) から (tx, ty) への安い道筋（A*）。見つからなければまっすぐ。 */

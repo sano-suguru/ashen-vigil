@@ -5,7 +5,7 @@ import { tier } from '../../src/game/village';
 import { Ground } from '../../src/render/ground';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, teleport, fencedOf, campOf, knightOf, wetGateFronts, roadsShortOfGate } from '../helpers/game';
+import { newGame, run, teleport, fencedOf, campOf, knightOf, wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import { townLabel } from '../../src/world/history';
 import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FOREST, RAGGED_OUT, CACHE_LEAN } from '../../src/world/world';
 import { B_HIGH, B_SWAMP, B_FOREST, B_FARM } from '../../src/world/terrain';
@@ -49,6 +49,11 @@ describe('世界のはじまり', () => {
   test('道は集落の一番内側の門まで届く（§48「門と道」）', () => {
     // シード 2 では、小屋だけの集落の西の門の手前で道が切れていた。
     expect(roadsShortOfGate(new World(2))).toEqual([]);
+  });
+
+  test('道は集落の輪の内を門の線からしか通らない（§48「門と道」）', () => {
+    // シード 1 では、集落の東の門を出た道が門のすぐ外で西へ引き返し、輪の内を通って北の橋へ向かっていた。
+    expect(roadsThroughVillages(new World(1))).toEqual([]);
   });
 
   test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の呼び名（種類つき）を受け継ぐ', () => {

@@ -7,7 +7,7 @@ import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
 import { edgeCoords } from '../../src/world/water';
 import { RING_R } from '../../src/game/constants';
-import { wetGateFronts, roadsShortOfGate } from '../helpers/game';
+import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -197,6 +197,10 @@ describe.each(SEEDS)('シード %i', (sd) => {
 
   test('道は集落の一番内側の門まで届く（§48「門と道」）', () => {
     expect(roadsShortOfGate(world(sd))).toEqual([]);
+  });
+
+  test('道は集落の輪の内を門の線からしか通らない（§48「門と道」）', () => {
+    expect(roadsThroughVillages(world(sd))).toEqual([]);
   });
 
   test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵とマス」）', () => {
