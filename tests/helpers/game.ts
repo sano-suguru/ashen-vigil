@@ -13,8 +13,8 @@ import * as Oath from '../../src/game/oath';
 import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
-import { G_WATER } from '../../src/world/world';
-import { CELL } from '../../src/game/constants';
+import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
+import { CELL, RING_RADII } from '../../src/game/constants';
 import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
@@ -348,4 +348,42 @@ export function overlappingBuildings(g: Game): string[] {
       if (ox > 2 && oy > 2) out.push(`${g.settlement(bs[i].sid)?.name}の${bs[i].type}と${g.settlement(bs[j].sid)?.name}の${bs[j].type}`);
     }
   return out;
+}
+
+// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
+
+/**
+ * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
+ * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出る道の始まり（一番外の門から ROAD_IN の内）を見る。
+ * その先の道は、川を渡るなら橋を架けるので見ない。
+ */
+export function wetGateFronts(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const bad: string[] = [];
+  for (const st of w.starts) {
+    const lvs = RING_RADII.map((_, lv) => makeGates(st.x, st.y, lv));
+    for (let j = 0; j < 2; j++) {
+      const outer = lvs[lvs.length - 1][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
+      const lines = [[...lvs.map((g) => g[j]), { x: outer.x + ox * ROAD_OUT, y: outer.y + oy * ROAD_OUT }]];
+      // 道は一番外の門の ROAD_IN 内から出る。そこから門を出て、門から ROAD_IN 離れるまでの道を見る。
+      for (const r of roads) {
+        if (Math.hypot(r[0].x - (outer.x - ox * ROAD_IN), r[0].y - (outer.y - oy * ROAD_IN)) > 1) continue;
+        const n = r.findIndex((p, i) => i > 0 && Math.hypot(p.x - outer.x, p.y - outer.y) > ROAD_IN);
+        lines.push(r.slice(0, n < 0 ? r.length : n + 1));
+      }
+      for (const line of lines) {
+        let wet: string | null = null;
+        for (let i = 0; i + 1 < line.length && !wet; i++) {
+          const a = line[i], b = line[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+          for (let t = 0; t <= n; t++) {
+            const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
+            if (w.waterEdge(x, y) < 0) { wet = `集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門の前（${x | 0},${y | 0}）が水`; break; }
+          }
+        }
+        if (wet && !bad.includes(wet)) bad.push(wet);
+      }
+    }
+  }
+  return bad;
 }

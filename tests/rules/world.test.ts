@@ -5,7 +5,7 @@ import { tier } from '../../src/game/village';
 import { Ground } from '../../src/render/ground';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
+import { newGame, run, teleport, fencedOf, campOf, knightOf, wetGateFronts } from '../helpers/game';
 import { townLabel } from '../../src/world/history';
 import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FOREST, RAGGED_OUT, CACHE_LEAN } from '../../src/world/world';
 import { B_HIGH, B_SWAMP, B_FOREST, B_FARM } from '../../src/world/terrain';
@@ -39,6 +39,11 @@ describe('世界のはじまり', () => {
     const g = newGame();
     expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves);
     expect([5, 6, 7]).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
+  });
+
+  test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
+    // シード 2 では、プレイヤーの集落の西の門と道の始まりの間を細い川が切っていた。
+    expect(wetGateFronts(new World(2))).toEqual([]);
   });
 
   test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の呼び名（種類つき）を受け継ぐ', () => {
@@ -108,7 +113,7 @@ describe('負荷対策（§14）', () => {
 describe('崩れた大橋の置き場所（§48）', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
     // この三つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い。
-    for (const seed of [7, 12, 16]) {
+    for (const seed of [7, 11, 12]) {
       const w = new World(seed);
       expect(w.brokenBridge, `seed ${seed}`).toBeTruthy();
       const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
