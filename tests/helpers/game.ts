@@ -13,7 +13,7 @@ import * as Oath from '../../src/game/oath';
 import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
-import { G_WATER, makeGates, ROAD_IN, ROAD_OUT, type World } from '../../src/world/world';
+import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
 import { CELL, RING_RADII } from '../../src/game/constants';
 import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
@@ -349,6 +349,9 @@ export function overlappingBuildings(g: Game): string[] {
     }
   return out;
 }
+
+// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**
  * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
