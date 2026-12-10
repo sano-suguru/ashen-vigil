@@ -4090,6 +4090,8 @@ export class Renderer {
   private drawRain(g: Game, dt: number): void {
     const w = g.weather, o = this.octx;
     const W = this.overlay.width, H = this.overlay.height;
+    // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
+    if (H <= 0 || W <= 0) return;
     const k = H / RAIN_REF_H;
     const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / RAIN_REF_ASPECT) : 0;
     const drops = this.rainDrops;
@@ -4099,7 +4101,8 @@ export class Renderer {
     // 暗いほど少し青く、少し薄くする（灯りの層の外なので、暗さで沈みはしない。夜に光って見えない程度に抑える）。
     const dk = this.frameDk, st = w === 'storm';
     const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
-    const a = (st ? 0.46 : 0.38) * (1 - 0.15 * dk);
+    // 稲妻の光では、場面と一緒に雨も白く光る。
+    const a = Math.min(1, (st ? 0.46 : 0.38) * (1 - 0.15 * dk) * (1 + g.lightning * 1.5));
     o.strokeStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
     o.lineWidth = Math.max(1, k);
     o.beginPath();
