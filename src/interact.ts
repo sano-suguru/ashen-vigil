@@ -6,7 +6,7 @@ import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, RES_NAMES, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -69,8 +69,6 @@ export interface InteractHooks {
   shelter: (buildingId: number) => void;
 }
 
-const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
-
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
   return bodyDist(b, k.x, k.y);
@@ -107,7 +105,8 @@ export function findTarget(g: Game): Target | null {
 function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;
-  for (const d of g.drops) {
+  // 満ちていれば落とし物は拾えないので狙わない（持ちきれずに足元へ落とした物が、倉庫・戸口・人や伐りかけの木を隠さないように）。
+  if (load(g) < carryMax(g)) for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
     if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
   }
@@ -238,6 +237,9 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const k = g.body;
     return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
   }
+  // 漁る・摘む・捌く・伐る前に、持てない（満ちている・亡骸を担いでいる）なら言葉に添える（押してから断られないように）。
+  // 亡骸を担いでいる時は、瓦礫・薬草は「下ろす」に替わる（findTarget）ので、亡骸の言葉が出るのは伐る・捌くだけ。
+  const block = (): string => { const why = carryBlock(g); return why ? `（${why}）` : ''; };
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
@@ -246,12 +248,13 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
-    return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
+    return { x: t.x, y: t.y, z: 18, text: (k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る') + block() };
   }
+  // 壺・木箱には添えない（空の物は満ちていても開けられ、添えると中身の有る無しが分かってしまう）。
   if (t.kind === 'cache') return { x: t.x, y: t.y, z: 12, text: g.world.caches[t.i]?.kind === 'pot' ? 'F：壺を調べる' : 'F：木箱を調べる' };
-  if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
-  if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' };
-  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: t.rock ? 'F：石を割る' : 'F：木を伐る' };
+  if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' + block() };
+  if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
+  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
   if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: Miasma.altarUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
