@@ -1084,6 +1084,7 @@ export function onDawn(g: Game): void {
   g.watchStruck.clear();
   g.watchStruckTonight.clear();
   g.watchPlug.clear();
+  g.plugFor.clear();
   g.watchPlugSkip.clear();
   g.watchStruckGoing.clear();
   g.watchFoe.clear();

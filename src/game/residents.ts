@@ -2715,8 +2715,6 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   return true;
 }
 
-/** 住民がいま塞いでいる破れ目（建物の ID）。 */
-const plugFor = new WeakMap<Resident, number>();
 /** 破れ目を塞ぐ：一人で塞ぎ切るまでの秒・使う木材・塞いだ山の強さ・そばに敵がいれば塞がない遠さ。 */
 const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
 /**
@@ -2749,8 +2747,8 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
   // 着いた所と、続けて次の破れ目へ移った所から、振り上げて打つ（前の振りの続きで、一振り目を多く数えない）。
-  if (r.state !== 'work' || plugFor.get(r) !== b.id) r.anim = 0;
-  plugFor.set(r, b.id);
+  if (r.state !== 'work' || g.plugFor.get(r.id) !== b.id) r.anim = 0;
+  g.plugFor.set(r.id, b.id);
   r.state = 'work';
   r.moving = false;
   const hit = strike(r, dt, 3);

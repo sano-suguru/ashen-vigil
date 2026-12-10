@@ -458,6 +458,8 @@ export class Game {
   watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
+  /** 住民がいま塞いでいる破れ目（住民 ID → 建物 ID。次の破れ目へ移ったら振り上げから打つため。保存しない）。 */
+  plugFor = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
   /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
