@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP } from './ground';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -275,6 +275,8 @@ export class Renderer {
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
   private fallAt = new Map<number, number>();
+  /** 建てかけの建物（消えた時に、落ちた集落なら土煙を上げる）。 */
+  private sites = new Map<number, Building>();
   /** フレームごとの建物の姿（lookOf）。建物の写し（これまでの早送り）ごとに別に持つ。 */
   private looks = new WeakMap<Building, { frame: number; lk: ReturnType<typeof buildingLook> }>();
   private lookFrame = 0;
@@ -509,6 +511,7 @@ export class Renderer {
     this.ground = new Ground(g.world);
     this.builds.clear();
     this.fallAt.clear();
+    this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
     this.buildsReady = false;
@@ -2361,6 +2364,13 @@ export class Renderer {
       if (done && !b.broken && !wasDone) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       // これまでの早送りでは建物は崩れない（昔の景色は壊れのない姿で描き、終わりにいまの姿へ戻るだけ）。
       else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
+      if (!done && b.progress > 0) this.sites.set(b.id, b);
+    }
+    // 落ちた集落の建てかけは、崩れずに片付けられて消える（settlement.ts）。消えた所に、崩れた時と同じ土煙を上げる。
+    for (const [id, b] of this.sites) {
+      if (Math.floor((seen.get(id) ?? 0) / 4) === stamp) continue;
+      this.sites.delete(id);
+      if (!this.scenery && g.settlement(b.sid)?.fallen && Math.abs(b.x - cam.x) <= rx && Math.abs(b.y - cam.y) <= ry) this.burst(b, lapse, true);
     }
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
@@ -2369,7 +2379,7 @@ export class Renderer {
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
     for (const b of fall.slice(0, BURST_MAX)) {
       this.fallAt.set(b.id, time);
-      // 初めの間（傷んだ姿のまま立っている間）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
+      // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
       for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
@@ -2395,10 +2405,8 @@ export class Renderer {
     // これまでの早送りでは建物は崩れない（落ちた集落の昔の写しは、壊れた姿のまま）。
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
-    const k = (this.now - t) / FALL_SEC;
-    if (k >= 1) return lk;
-    // 初めはゆっくり、やがて一気に落ちる。
-    return { ...lk, ruin: 1 + Math.max(0.01, k * k) };
+    if (this.now - t >= FALL_SEC) return lk;
+    return { ...lk, ruin: fallingRuin(this.now - t, FALL_SEC) };
   }
 
   /** 建物の足元に土煙の粒を撒く。 */

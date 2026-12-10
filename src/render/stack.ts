@@ -294,6 +294,7 @@ function standalone(px: BakedPixels): Baked {
 /**
  * 傷みを、焼いて持つ段に丸める：0〜3 は傷みの段、4 は瓦礫、5〜7 は崩れ落ちる途中の段。
  * 崩れ落ちる途中は、初めの四半分は傷みのいちばん深い段のまま立っていて、そこから段ごとに沈み、最後に瓦礫になる（高さが等しく刻まれる）。
+ * 時とともにどう沈むかは fallingRuin。
  */
 function ruinCode(ruin: number): number {
   if (ruin > 1) {
@@ -302,6 +303,17 @@ function ruinCode(ruin: number): number {
   }
   return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
 }
+/** 崩れ落ち始めてから、途中の段の絵を焼き上げるまで待つ秒（数フレーム。焼けていない段を描く所で焼くと、引っかかる）。 */
+export const FALL_BAKE = 0.06;
+/**
+ * 崩れ落ちる途中の傷みの値（1 を超える値）。sec は崩れ始めてからの秒、total は崩れ落ちるのにかかる秒。
+ * 破られた一撃のすぐ後に大きく沈み、あとはゆっくり瓦礫に落ち着く（初めにゆっくりだと、破られて通れるのに立って見える）。
+ */
+export function fallingRuin(sec: number, total: number): number {
+  const k = Math.min(1, Math.max(0, (sec - FALL_BAKE) / (total - FALL_BAKE)));
+  return 1 + Math.max(0.01, 1 - (1 - k) * (1 - k));
+}
+
 /** 段から、焼く時の傷みの値へ。 */
 function ruinOfCode(code: number): number {
   return code <= 4 ? code / 4 : 1 + (code - 4) / 4;

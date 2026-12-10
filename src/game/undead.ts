@@ -93,7 +93,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
   // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
-  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。
+  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
   beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
   // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
   armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
