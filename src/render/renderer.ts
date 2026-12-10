@@ -2641,18 +2641,18 @@ export class Renderer {
   }
 
   /** 姿の輪郭の絵（姿ごと・色ごとに一度だけ作る）：姿の外側の縁を XRAY_EDGE、中を XRAY_FILL の濃さで一色に塗る（edgeOnly なら縁だけ）。
-   * 姿の res 倍の細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の画素の 1/res の太さ）。 */
-  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean, res: number): HTMLCanvasElement {
+   * 姿と同じ細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の 1 画素の太さ。絵の画素より細い線は、ドット絵の上に重ねた別の線に見える）。 */
+  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean): HTMLCanvasElement {
     let m = this.xraySprites.get(src);
     if (!m) this.xraySprites.set(src, (m = new Map()));
-    const key = `${col}/${edgeOnly ? 'e' : 'f'}/${res}`;
+    const key = `${col}/${edgeOnly ? 'e' : 'f'}`;
     let c = m.get(key);
     if (c) return c;
-    const W = src.width * res + 2, H = src.height * res + 2;
+    const W = src.width + 2, H = src.height + 2;
     const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; const x = v.getContext('2d')!; x.imageSmoothingEnabled = false; return { v, x }; };
     // 姿の形を一色で。
     const shape = mk();
-    shape.x.drawImage(src, 1, 1, src.width * res, src.height * res);
+    shape.x.drawImage(src, 1, 1);
     shape.x.globalCompositeOperation = 'source-in';
     shape.x.fillStyle = col;
     shape.x.fillRect(0, 0, W, H);
@@ -2676,11 +2676,9 @@ export class Renderer {
   }
 
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
-    // 縁は姿の 1 画素の太さ（絵の画素より細い線は、ドット絵の上に重ねた別の線に見える）。
-    const res = 1;
-    // 輪郭の絵の余白の分だけ広げた四角で覚える。
-    const px = dw / src.width / res, py = dh / src.height / res;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
+    const px = dw / src.width, py = dh / src.height;
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
   private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
@@ -2732,7 +2730,7 @@ export class Renderer {
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
-      x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      x.drawImage(this.xraySprite(p.src, p.tint, p.hero), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
       o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
@@ -4538,7 +4536,7 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
