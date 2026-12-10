@@ -278,11 +278,12 @@ function seamField(world: World): { seam: Float32Array; dry: Float32Array } {
   for (let k = 0; k < N; k++) seam[k] = lake[k] >= 0 ? SEAM_CAP : -SEAM_CAP;
   for (let i = 0; i < n; i++) {
     if (box[i * 4 + 2] < 0) continue;
-    const x0 = Math.max(0, box[i * 4] - M), y0 = Math.max(0, box[i * 4 + 1] - M), x1 = Math.min(GRID_W - 1, box[i * 4 + 2] + M), y1 = Math.min(GRID_H - 1, box[i * 4 + 3] + M);
+    // 測るのは一回り広い四角で、書くのは内の四角だけ（四角の縁のマスには外の水から距離が届かず、境の値が 0 に見える）。
+    const x0 = Math.max(0, box[i * 4] - 2 * M), y0 = Math.max(0, box[i * 4 + 1] - 2 * M), x1 = Math.min(GRID_W - 1, box[i * 4 + 2] + 2 * M), y1 = Math.min(GRID_H - 1, box[i * 4 + 3] + 2 * M);
     // 二回り伝える（くぼんだ水の形でも、測る長さが SEAM_CAP までなので、たいていは二回りで行き渡る）。
     for (let rep = 0; rep < 2; rep++) { pass(dL, false, x0, y0, x1, y1); pass(dR, false, x0, y0, x1, y1); pass(dry, true, x0, y0, x1, y1); }
-    for (let gy = y0; gy <= y1; gy++)
-      for (let gx = x0; gx <= x1; gx++) { const k = gx + gy * GRID_W; seam[k] = Math.min(SEAM_CAP, dR[k]) - Math.min(SEAM_CAP, dL[k]); }
+    for (let gy = Math.max(0, box[i * 4 + 1] - M); gy <= Math.min(GRID_H - 1, box[i * 4 + 3] + M); gy++)
+      for (let gx = Math.max(0, box[i * 4] - M); gx <= Math.min(GRID_W - 1, box[i * 4 + 2] + M); gx++) { const k = gx + gy * GRID_W; seam[k] = Math.min(SEAM_CAP, dR[k]) - Math.min(SEAM_CAP, dL[k]); }
   }
   for (let k = 0; k < N; k++) dry[k] = Math.max(0, dry[k] - CELL / 2);
   return { seam, dry };

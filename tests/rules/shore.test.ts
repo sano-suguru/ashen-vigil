@@ -165,6 +165,21 @@ describe('水の見た目の値', () => {
     expect(ok).toBeGreaterThanOrEqual(seen * 0.7);
   });
 
+  test('湖から離れた川は、湖と川の水の境の扱いを受けない（深さも見え方もそのまま）', () => {
+    // シード 5 には、湖のまわりの測る範囲の縁に川の岸がかかる所がある。
+    const w5 = newGame(5).world, wf = w5.water, s = newShore();
+    let seen = 0, bad = 0;
+    for (let y = 2; y < 3072; y += 2)
+      for (let x = 2; x < 6144; x += 2) {
+        if (wf.lakeAt(x, y) < 63.9 || wf.at(x, y) >= 0) continue;
+        seen++;
+        shoreAt(w5, x, y, s);
+        if (Math.abs(s.e - wf.at(x, y)) > 0.01 || s.lk > 0) bad++;
+      }
+    expect(seen).toBeGreaterThan(1000);
+    expect(bad).toBe(0);
+  });
+
   describe('湖と川の水が、口でなく横で触れる所（川が湖の縁に沿って流れる所）', () => {
     // シード 12345 には、川が湖の縁に沿って流れ、水が横で触れる所がある。
     const w2 = newGame().world;
