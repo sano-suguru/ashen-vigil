@@ -23,7 +23,7 @@ function village(g: Game): Settlement {
 /** 門でない、立っている丸太の柵で、内側に建物のない物。 */
 function openFence(g: Game, s: Settlement): Building {
   return g.bOf(s).find((b) => b.type === 'palisade' && !isGate(b.type) && b.progress >= 1 && !b.broken
-    && !g.bOf(s).some((o) => o !== b && !o.type.startsWith('palisade') && !o.type.startsWith('stonewall') && Math.hypot(o.x - b.x, o.y - b.y) < 60))!;
+    && !g.bOf(s).some((o) => o !== b && !o.type.startsWith('palisade') && !o.type.startsWith('stonewall') && Math.abs(o.x - b.x) < o.w / 2 + 40 && Math.abs(o.y - b.y) < o.d / 2 + 40))!;
 }
 
 /** 柵 f を叩かれた柵にして、大工に踏み台を選ばせる（先に選ぶ建物は建て上げて進める）。建てかけのまま返す。 */
