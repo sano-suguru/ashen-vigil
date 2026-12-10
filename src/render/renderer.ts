@@ -11,6 +11,7 @@ import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetc
 import { treeVariant } from '../art/models';
 import { Drift } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -2083,7 +2084,8 @@ export class Renderer {
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
-        if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
+        const v = this.pileVariant(b), a = this.cam.angle + b.rot;
+        if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
@@ -2443,29 +2445,12 @@ export class Renderer {
     return { x: b.doorX + b.w * 0.32, y: b.doorY + 5 };
   }
 
-  /** 資材の山：丸太と石。建て進むほど使って減る。 */
-  private drawPile(b: Building, x: number, y: number): void {
+  /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
+  private pileVariant(b: Building): number | null {
     const cost = BUILD_DEFS[b.type].cost;
     const left = 1 - b.progress;
-    const logs = cost.wood ? Math.ceil(5 * left) : 0, stones = cost.stone ? Math.ceil(4 * left) : 0;
-    if (!logs && !stones) return;
-    const s = this.cam.toScreen(x, y), z = this.cam.zoom * 1.6, ctx = this.ctx;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - z), Math.round(13 * z), Math.max(1, Math.round(2 * z)));
-    // 丸太は下から 3・2 本と積む。木口は明るい。
-    for (let i = 0; i < logs; i++) {
-      const row = i < 3 ? 0 : 1, col = i < 3 ? i : i - 3;
-      const lx = s.x - 6 * z + (row ? 1 : 0) * z, ly = s.y - (2 + row * 2) * z;
-      ctx.fillStyle = '#6a4b2e';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z), Math.round(ly - col * 0.6 * z), Math.round(7 * z), Math.max(1, Math.round(1.8 * z)));
-      ctx.fillStyle = '#a8814f';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z + 6 * z), Math.round(ly - col * 0.6 * z), Math.max(1, Math.round(z)), Math.max(1, Math.round(1.8 * z)));
-    }
-    for (let i = 0; i < stones; i++) {
-      const sx = s.x + (2 + (i % 2) * 2.4) * z, sy = s.y - (1.6 + Math.floor(i / 2) * 1.6) * z;
-      ctx.fillStyle = i % 2 ? '#8c8880' : '#a29d93';
-      ctx.fillRect(Math.round(sx), Math.round(sy), Math.round(2.4 * z), Math.max(1, Math.round(1.6 * z)));
-    }
+    const logs = cost.wood ? Math.ceil(PILE_LOGS * left) : 0, stones = cost.stone ? Math.ceil(PILE_STONES * left) : 0;
+    return logs || stones ? buildPileVariant(logs, stones, b.id) : null;
   }
 
   /**
