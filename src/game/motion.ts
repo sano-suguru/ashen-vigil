@@ -211,6 +211,17 @@ export function fallenFrame(since: number, left: number): 0 | 1 {
   return (since / period) % 1 < up ? 1 : 0;
 }
 
+/** 屍者が振り下ろす姿を、当たる前に見せる秒数（溜めの短い種類は、溜めの 4 割まで）。 */
+export const UNDEAD_STRIKE = 0.12;
+
+/**
+ * 屍者の振りの姿のフレーム（0 溜め・1 振り下ろす）。wind は当たるまでの秒（USTATS）。当たる少し前に振り下ろす姿へ移る。
+ * 移る時を種類の溜めに合わせる：決まった秒で移すと、溜めの短い者は振り下ろす姿を見せないまま当たり、長い者は振り下ろしたまま待つ。
+ */
+export function undeadSwingFrame(attackT: number, wind: number): 0 | 1 {
+  return attackT < wind - Math.min(UNDEAD_STRIKE, wind * 0.4) ? 0 : 1;
+}
+
 /** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */
 const LOW = new Set(['dog', 'beetle', 'worm']);
 /**

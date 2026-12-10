@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
+import { USTATS } from '../../src/game/undead';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
@@ -346,6 +347,20 @@ describe('攻撃の姿', () => {
     expect([0.1, 0.3, 1].map((s) => Motion.attackFrame(at(0, s), 'bow'))).toEqual([2, 3, -1]);
     expect(Motion.attackFrame(at(0.2), 'stone')).toBe(0);
     expect([0.1, 0.3, 0.5, 1].map((s) => Motion.attackFrame(at(0, s), 'stone'))).toEqual([1, 2, 3, -1]);
+  });
+});
+
+describe('屍者の振りの姿', () => {
+  test('どの種類も、当たる前に振り下ろす姿を見せ、当たるまで溜めの姿を長く保つ', () => {
+    for (const kind of Object.keys(USTATS) as (keyof typeof USTATS)[]) {
+      const wind = USTATS[kind].wind;
+      // 当たる直前の数刻み（1/60 秒）は振り下ろす姿。
+      expect(Motion.undeadSwingFrame(wind - 1 / 60, wind), kind).toBe(1);
+      expect(Motion.undeadSwingFrame(wind - 3 / 60, wind), kind).toBe(1);
+      // 溜めの半ばと、振り下ろす秒より前は、まだ溜めの姿（振り下ろしたまま待たない）。
+      expect(Motion.undeadSwingFrame(wind * 0.5, wind), kind).toBe(0);
+      expect(Motion.undeadSwingFrame(wind - Motion.UNDEAD_STRIKE - 0.01, wind), kind).toBe(0);
+    }
   });
 });
 
