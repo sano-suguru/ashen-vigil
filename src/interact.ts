@@ -111,7 +111,6 @@ function riteAt(g: Game): Settlement | null {
   return s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50) ? s : null;
 }
 
-
 function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;

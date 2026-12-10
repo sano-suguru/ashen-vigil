@@ -166,6 +166,14 @@ describe('亡骸を担ぐ重み（§19）', () => {
     expect(g.body.action).toBe('attack');
   });
 
+  test('家に籠もると下ろす（担いだまま時を越さない）', () => {
+    const { g, c } = carrying();
+    const house = g.bOf(g.home).find((b) => b.type === 'house')!;
+    Hero.shelter(g, house.id);
+    expect(g.body.corpse ?? null).toBeNull();
+    expect(c.carrier).toBeUndefined();
+  });
+
   test('祭壇を打ち始めると下ろす', () => {
     const { g } = carrying();
     Ex.startBreakAltar(g, g.world.sites[0]);

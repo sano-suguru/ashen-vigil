@@ -189,7 +189,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (k.channel) return;
   }
 
-  // 亡骸を担いだまま戦わない：斬る・盾を構えると、その場に下ろす（設計書 §19）。戦いは禁じず、拾い直す手間を負わせる。
+  // 亡骸を担いだまま戦わない：斬る・盾を構えると、その場に下ろす。戦いは禁じず、拾い直す手間を負わせる。
   if (k.corpse != null && (inp.attack || (inp.block && k.offhand === 'shield'))) g.toasts.push(lowerCorpse(g));
 
   if (inp.swap && k.action === 'none') {
@@ -268,7 +268,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。
-  // 亡骸を担いでいる間は跳べない（重みはここと歩みの遅さに集める。§19）。
+  // 亡骸を担いでいる間は跳べない（担ぐ重みは、ここと歩みの遅さだけに集める）。
   if (inp.dodge && k.corpse != null) g.toasts.push('亡骸を担いでいては、跳んでかわせない。');
   const canDodge = k.corpse == null && (k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt');
   if (inp.dodge && canDodge && k.stamina >= STAMINA.min) {
