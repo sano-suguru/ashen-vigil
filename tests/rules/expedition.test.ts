@@ -107,6 +107,24 @@ describe('漁る・拾う・納める', () => {
     expect(g.drops).toHaveLength(0);
   });
 
+  test('倒れて落とした荷は、何種類あっても一つの袋にまとまり、持てる分だけ拾える', () => {
+    const g = newGame();
+    g.body.carrying = { iron: 4, wood: 6 };
+    Ex.dropCarried(g);
+    expect(g.drops).toHaveLength(1);
+    const d = g.drops[0];
+    expect(d.load).toEqual({ iron: 4, wood: 6 });
+    expect(Ex.dropText(d)).toEqual({ what: '荷', amount: '鉄 4・木材 6' });
+    // 袋に空きが少ないと、持てる分だけ拾い、残りはその場に残る。
+    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    Ex.pickDrop(g, d.id);
+    expect(Ex.load(g)).toBe(Ex.carryMax(g));
+    expect(g.body.carrying.iron).toBe(4);
+    expect(g.body.carrying.wood).toBe(1);
+    expect(g.drops[0].load).toEqual({ wood: 5 });
+    expect(Ex.dropText(g.drops[0])).toEqual({ what: '木材', amount: '5' });
+  });
+
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
     const g = newGame();
     g.body.carrying = { iron: Ex.CARRY_MAX };

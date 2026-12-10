@@ -65,7 +65,7 @@ import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
+import { pileLeft, load, carryMax, cacheShown, dropMain } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
@@ -2072,7 +2072,7 @@ export class Renderer {
     // 世界に向きを固めず、いつも見る側へ中身を向ける。
     for (const d of g.drops) {
       if (this.scenery || !inView(d.x, d.y)) continue;
-      const kind = Math.max(0, DROP_KINDS.indexOf(d.res as (typeof DROP_KINDS)[number]));
+      const kind = Math.max(0, DROP_KINDS.indexOf(dropMain(d) as (typeof DROP_KINDS)[number])); // こぼして見せるのは、いちばん多い物
       list.push({
         key: keyOf(d.x, d.y),
         // 日の影のない夜も地に着いて見えるよう、足元の小さな影も敷く。

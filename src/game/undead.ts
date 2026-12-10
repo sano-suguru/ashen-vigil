@@ -2759,7 +2759,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
-    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, res: 'iron', amt: ARMOR.iron });
+    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, load: { iron: ARMOR.iron } });
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
     g.play('guard_break', u.x, u.y, 0.9);
   }

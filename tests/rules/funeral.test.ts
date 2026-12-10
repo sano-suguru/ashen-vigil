@@ -157,7 +157,7 @@ describe('主人公が亡骸を担ぐ', () => {
     g.undead = [];
     expect(Funeral.shoulder(g, c)).toBeNull();
     expect(findTarget(g)?.kind).toBe('lower');
-    g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, res: 'food', amt: 1 });
+    g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, load: { food: 1 } });
     expect(findTarget(g)?.kind).toBe('drop');
     g.drops.pop();
     const gp = Funeral.graveplots(g, g.home)[0];

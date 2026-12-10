@@ -118,7 +118,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(promptText({ kind: 'pile', i: 0, x: 0, y: 0 }, g).text).toMatch(/を漁る（これ以上は持てない）$/);
     // 倒れて落とした薬草も、名前で出る。
     g.body.carrying = {};
-    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, res: 'herb', amt: 2 } }, g).text).toBe('F：落とした薬草を拾う（2）');
+    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, load: { herb: 2 } } }, g).text).toBe('F：落とした薬草を拾う（2）');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
@@ -271,7 +271,7 @@ describe('主人公の仕事（§26 E）', () => {
     g.body.carrying = { food: Ex.carryMax(g) };
     const behind = findTarget(g);
     expect(behind?.kind).toBe('building');
-    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, res: 'iron', amt: 3 });
+    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, load: { iron: 3 } });
     expect(findTarget(g)).toEqual(behind);
     g.body.carrying = {};
     expect(findTarget(g)?.kind).toBe('drop');
