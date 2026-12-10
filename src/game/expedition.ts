@@ -21,6 +21,7 @@ import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/wor
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
+import * as Funeral from './funeral';
 import { CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './motion';
 /** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
@@ -349,7 +350,6 @@ export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const take = Math.min(room, d.amt);
@@ -459,7 +459,6 @@ export function deliver(g: Game, s: Settlement): string {
 /** 主人公の集落の蓄えから食料を受け取る。 */
 export function takeFood(g: Game, s: Settlement, want: number): string {
   if (s.id !== g.homeSid) return '自分の集落の蓄えからしか受け取れない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const n = Math.min(room, want, Math.floor(s.stock.food));
@@ -478,7 +477,6 @@ export function pileLeft(g: Game, i: number): number {
 
 export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   // 山の方を向いて掘る（住民と同じつるはしの姿。updateChannel）。
   const p = g.world.piles[i];
@@ -516,7 +514,6 @@ export function openCache(g: Game, i: number): string {
   if (!c || g.cacheOpen[i] || !cacheShown(g, i)) return '';
   const what = c.kind === 'pot' ? '壺' : '木箱';
   if (c.res) {
-    if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
     // 中身を全部持てる時だけ開ける（一度開けたら戻らないので、持ちきれない分を失わないように）。
     if (carryMax(g) - load(g) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
     const take = c.amt;
@@ -542,6 +539,7 @@ export function canBreakAltar(g: Game, s: Site): boolean {
 }
 
 export function startBreakAltar(g: Game, s: Site): void {
+  if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
   g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ
   g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }
@@ -586,7 +584,6 @@ export const HERB_TIME = 2;
 export function startHerb(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう摘める物がない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x); // 草の方を向いて摘む
   g.body.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };

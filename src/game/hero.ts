@@ -356,6 +356,8 @@ export function shelter(g: Game, buildingId: number): void {
   const r = heroOf(g);
   const b = g.building(buildingId);
   if (!r || !b) return;
+  // 担いできた亡骸は戸口に下ろす（担いだまま時を越さない。肩の上で起き上がらないように）。
+  if (k.corpse != null) g.toasts.push(lowerCorpse(g));
   k.inside = b.id;
   k.channel = null;
   k.moving = false;
