@@ -5,15 +5,16 @@ import {
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
+  SHOAL_WALK, SHOAL_LOW,
 } from '../world/world';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
-import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 
 export const CHUNK = 256;
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
+const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
@@ -340,6 +341,13 @@ class ChunkBake {
   readonly scorches: Scorch[];
   readonly frozen: boolean;
   readonly flood: boolean;
+  /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
+  readonly icing: boolean;
+  /** 夏の渇水：歩いて入れる浅さが下がった分（絵の浅い水の色を、歩ける所にそろえる）。 */
+  readonly lowWalk: number;
+  /** 直前に見たマスと、その氷の深さ（iceDepth はまわりのマスを見るので、同じマスの点で数え直さない）。 */
+  private iceK = -1;
+  private iceD = 0;
   readonly wedge: World['water']['edge'];
   readonly shoreTmp: Shore = newShore();
   /** 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。 */
@@ -374,7 +382,8 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood';
+    this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
+    this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
     this.nCol = new BandNoise(seed + 5, 23, X0, CHUNK); this.nBig = new BandNoise(seed + 9, 140, X0, CHUNK); this.nSpot = new BandNoise(seed + 7, 6, X0, CHUNK);
@@ -449,13 +458,26 @@ class ChunkBake {
         const sh = shoreAt(world, x, y, shoreTmp);
         // 増水の間は浅瀬も深く濁る（歩いて入れない）。
         if (flood) { sh.walk = 0; sh.flood = true; }
+        else if (this.lowWalk) sh.walk += this.lowWalk;
         if (inWater) {
-          if (frozen) iceColor(sh, x, y, h, seed);
-          else waterColor(sh, g === G_FORD && !flood, x, y, h, seed);
+          // 冬の初めは岸から氷の深さまでが氷。氷の縁（流れに接する所）は白く欠ける。
+          let ice = frozen, rim = false;
+          if (this.icing) {
+            if (wk !== this.iceK) { this.iceK = wk; this.iceD = world.iceDepth(wk); }
+            const dd = this.iceD + sh.e;
+            ice = dd > 0; rim = ice && dd < 1.6 + valueNoise(x / 5, y / 5, seed + 227) * 1.2;
+          }
+          // 夏は浅い所が干上がって州になる（州は流れも照り返しもない）。
+          const bar = this.lowWalk > 0 && g === G_WATER && dryBarColor(sh, sh.walk - this.lowWalk, x, y, h, seed);
+          if (!bar) {
+            if (ice) iceColor(sh, x, y, h, seed);
+            else waterColor(sh, g === G_FORD && !flood, x, y, h, seed);
+          }
+          if (rim) { OUT[0] = 176 + h * 10; OUT[1] = 186 + h * 10; OUT[2] = 192 + h * 8; }
           r = OUT[0]; gg = OUT[1]; b = OUT[2];
           // 橋の下は橋の影なので照り返さない。
-          if (g !== G_BRIDGE && !((px | py) & 1)) {
-            const k = moonSheen(sh, x, y, frozen, seed);
+          if (g !== G_BRIDGE && !bar && !((px | py) & 1)) {
+            const k = moonSheen(sh, x, y, ice, seed);
             if (k > 0.02) {
               sheen ??= ctx.createImageData(CHUNK / 2, CHUNK / 2);
               const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
@@ -463,7 +485,7 @@ class ChunkBake {
             }
           }
           // 流れ：凍った水と橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
-          if (!frozen && !(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
+          if (!ice && !bar && !(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
             flow ??= ctx.createImageData(CHUNK / FLOW_STEP, CHUNK / FLOW_STEP);
             const j = (px / FLOW_STEP + (py / FLOW_STEP) * (CHUNK / FLOW_STEP)) * 4;
             flowTexel(sh, flow.data, j);

@@ -110,23 +110,24 @@ interface WaterWorld {
   rivers: readonly { pts: readonly { w: number }[] }[];
   water: { edge: ArrayLike<number>; near: ArrayLike<number> };
   cellOf(x: number, y: number): number;
+  iceDepth(k: number): number;
 }
 
 /**
  * 主人公のまわりの水の音。向きごとに外へたどって最初に当たった水を、近いほど・流れが速いほど・川が太いほど大きく数える
- * （水が見込む広さと近さで決まる：岸に立てば半分の向きが水になる）。早瀬は大きく、淀みと湖は静か、凍った水は鳴らない。増水の間は大きく荒い。
+ * （水が見込む広さと近さで決まる：岸に立てば半分の向きが水になる）。早瀬は大きく、淀みと湖は静か、凍った水は鳴らない（冬の初めの岸の氷は越えて、その先の流れを聞く）。増水の間は大きく荒い。
  * panOf は世界の位置を画面の左右（-1..1）に直す。speedOf は川の点の流れの速さ（0..1。白波の絵と同じ値：render/shore の riverLooks）。音を見た目の早瀬にそろえる。
  */
 export function waterSound(w: WaterWorld, x: number, y: number, panOf: (x: number, y: number) => number, speedOf: (river: number, i: number) => number): WaterSound {
   if (w.riverMode === 'frozen') return { loud: 0, rush: 0, pan: 0 };
-  const flood = w.riverMode === 'flood';
+  const flood = w.riverMode === 'flood', icing = w.riverMode === 'icing';
   const edge = w.water.edge, near = w.water.near;
   let sum = 0, rush = 0, px = 0, py = 0;
   for (let a = 0; a < WATER_DIRS; a++) {
     const dx = Math.cos((a / WATER_DIRS) * Math.PI * 2), dy = Math.sin((a / WATER_DIRS) * Math.PI * 2);
     for (let r = 0; r <= WATER_FAR; r += WATER_STEP) {
       const sx = x + dx * r, sy = y + dy * r, k = w.cellOf(sx, sy);
-      if (!(edge[k] < 0)) continue;
+      if (!(edge[k] < 0) || (icing && -edge[k] < w.iceDepth(k))) continue;
       const nr = near[k];
       // 川の点なら、その点の速さと太さ。湖と、川の点の分からない沖は止まった水。
       const ri = nr >> 16, i = nr & 0xffff;

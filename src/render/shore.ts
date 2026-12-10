@@ -4,7 +4,7 @@
 // 遅い所は曲がりの内と合流の角に澱み（泡と落ち葉が溜まる）。水の色は流れてきた土地の色を帯び（沼の水は茶色い）、
 // 支流の水は合流の後しばらく本流の片側に色を残す。岸は場所で姿を変える（泥・草が水際まで張り出す・石の岸・崩れ）。
 // 流れの動きそのものは第3段階で見せるので、ここでは焼かない。
-import type { World } from '../world/world';
+import { SHOAL_DRY as SHOAL_DRY_, type World } from '../world/world';
 import type { River } from '../world/water';
 import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
 import { hash2 as hash2_, valueNoise as valueNoise_ } from '../core/rng';
@@ -12,6 +12,7 @@ import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/con
 // 地面の塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, hash2 = hash2_, valueNoise = valueNoise_;
 const B_SWAMP = B_SWAMP_, B_FOREST = B_FOREST_, B_HIGH = B_HIGH_, B_ASH = B_ASH_, B_BATTLE = B_BATTLE_;
+const SHOAL_DRY = SHOAL_DRY_;
 
 /** 岸の色を付ける、水の縁からの幅（これより外の地面は元のまま）。 */
 export const SHORE = 18;
@@ -537,6 +538,21 @@ export function iceColor(s: Shore, x: number, y: number, h: number, seed: number
     else if (t > 0.5 && valueNoise(x / 16, y / 16, seed + 226) > 0.66 && h > 0.86) { r += 46; g += 48; b += 46; }
   }
   OUT[0] = r; OUT[1] = g; OUT[2] = b;
+}
+
+/**
+ * 夏に干上がった州の色（OUT に書く。shoal は水の浅さ water.shoal）。流れの速い所は礫、緩い所は砂で、水際に近いほど濡れて暗い。乾ききらない窪みに水たまりが残る。
+ * 色を書いたら true。
+ */
+export function dryBarColor(s: Shore, shoal: number, x: number, y: number, h: number, seed: number): boolean {
+  const dry = (shoal - SHOAL_DRY) / 0.12 + (valueNoise(x / 11, y / 11, seed + 228) - 0.5) * 0.9;
+  if (dry <= 0) return false;
+  const gravel = s.v > 0.5;
+  let cr = gravel ? 98 : 124, cg = gravel ? 96 : 110, cb = gravel ? 88 : 84;
+  if (h > (gravel ? 0.7 : 0.93)) { const k = 0.75 + h * 0.4; cr = 92 * k; cg = 90 * k; cb = 84 * k; } // 小石
+  const wet = Math.max(0, 1 - dry) * 0.28;
+  OUT[0] = cr * (1 - wet); OUT[1] = cg * (1 - wet); OUT[2] = cb * (1 - wet * 0.8);
+  return true;
 }
 
 /**

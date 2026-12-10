@@ -56,4 +56,17 @@ describe('水の音', () => {
       w.setRiverMode(mode);
     }
   });
+  test('冬の初めは、岸の氷を越えた先の流れが聞こえる（凍る前より小さく、凍りきるまでは鳴る）', () => {
+    const wide = pts.filter((p) => p.w > 24).reduce((a, b) => (b.v > a.v ? b : a));
+    const q = bank(wide, 4), before = at(q).loud;
+    const mode = w.riverMode;
+    w.setRiverMode('icing');
+    try {
+      const s = at(q).loud;
+      expect(s).toBeGreaterThan(0);
+      expect(s).toBeLessThan(before);
+    } finally {
+      w.setRiverMode(mode);
+    }
+  });
 });
