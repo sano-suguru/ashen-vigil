@@ -420,6 +420,8 @@ describe('門から聖堂への通り道', () => {
     const g = newGame();
     const s = fencedOf(g);
     const ch = Places.chapelOf(g, s)!;
+    // 門を一つにして、ほかの門からの道に紛れないようにする（道はどれも聖堂の前で一つに集まる）。
+    s.gates = [s.gates[0]];
     const gate = s.gates[0], ex = ch.x, ey = ch.y + ch.d / 2 + 8;
     const dx = ex - gate.x, dy = ey - gate.y, l = Math.hypot(dx, dy), along = Math.atan2(dy, dx);
     // 道の真ん中から、道に直角に 35 離れた所（回さない幅の半分 20 と間 10 より遠く、45° に回した角の届く 28 と間 10 より近い）。
@@ -430,6 +432,10 @@ describe('門から聖堂への通り道', () => {
     expect(Village.onStreet(g, s, x, y, w, d, ch, along)).toBe(false);
     // 道に対して 45° に回すと、角が道へ出る。
     expect(Village.onStreet(g, s, x, y, w, d, ch, along + Math.PI / 4)).toBe(true);
+    // 道の端（聖堂の前）より先の所では、いちばん近いのは端の点なので、面を道に揃えても角の届く長さで離す。
+    const px = ex + (dx / l) * 35, py = ey + (dy / l) * 35;
+    expect(Village.onStreet(g, s, px, py, w, d, ch)).toBe(false);
+    expect(Village.onStreet(g, s, px, py, w, d, ch, along)).toBe(true);
   });
 });
 

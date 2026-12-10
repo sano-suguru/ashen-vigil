@@ -212,9 +212,11 @@ export function onStreet(g: Game, s: Settlement, x: number, y: number, w: number
     const ex = ch.x, ey = ch.y + ch.d / 2 + 8;
     let r = half;
     // 回して建てる物（見張り台）は、道に直角な向きに体が届く長さで測る（斜めに向けば角が道へ出る）。今より近くは許さない。
+    // 道の端より先では、いちばん近いのは端の点なので、どの向きにも届く角の長さで測る。
     if (rot) {
       const dx = ex - gate.x, dy = ey - gate.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
-      r = Math.max(half, (w / 2) * Math.abs(nx * c + ny * sn) + (d / 2) * Math.abs(-nx * sn + ny * c));
+      const t = ((x - gate.x) * dx + (y - gate.y) * dy) / (l * l);
+      r = t < 0 || t > 1 ? Math.hypot(w, d) / 2 : Math.max(half, (w / 2) * Math.abs(nx * c + ny * sn) + (d / 2) * Math.abs(-nx * sn + ny * c));
     }
     if (segDist(x, y, gate.x, gate.y, ex, ey) < r + 10) return true;
   }
@@ -818,7 +820,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (houses < alive) wants.push('house');
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
-  if (ringComplete(g, s) && stepFences(s, own).length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
+  const fences = ring ? stepFences(s, own) : [];
+  if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
   if (farms < Math.ceil(alive / 3)) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
@@ -873,7 +876,6 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       continue;
     }
     if (t === 'step') {
-      const fences = stepFences(s, own);
       const cost = BUILD_DEFS.fencestep.cost.wood ?? 0;
       if (!fences.length || s.stock.wood < cost + fireCount(own) * FIRE_FUEL * 2) continue;
       for (const f of fences) {
