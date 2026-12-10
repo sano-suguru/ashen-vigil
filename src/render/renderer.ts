@@ -106,12 +106,12 @@ const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.
 /** 太陽の高さ（地平からの角度）。 */
 const SUN_ELEV = (40 * Math.PI) / 180;
 /**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
+ * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物の影の濃さ（人物は細く、影も細い線になるので、物の影と同じ濃さでは地面に紛れる）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
  * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.75, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
@@ -1752,13 +1752,22 @@ export class Renderer {
       if (old !== boxes) for (let i = 0; i < old.length; i += 4) wc.clearRect(old[i], old[i + 1], old[i + 2], old[i + 3]);
       this.workBoxes = boxes;
       wc.imageSmoothingEnabled = false;
-      for (let i = 0; i < boxes.length; i += 4) {
-        wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-        wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-      }
-      // 人物の影は不透明な黒なので、物の影と重なっても濃くならない。
+      for (let i = 0; i < boxes.length; i += 4) wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      // 人物の影は物の影より濃く重ねる。写しは人物の濃さで場面に重ねるので、物の影は写しへ薄めて写す。
+      // 物の影の中にいる人物の影は、物の影の分だけ先に抜いておき、物の影と重なっても濃くならないようにする。
       const fr = figs.rect;
       for (let i = 0; i < figs.cvs.length; i++) wc.drawImage(figs.cvs[i], fr[i * 4], fr[i * 4 + 1], fr[i * 4 + 2], fr[i * 4 + 3]);
+      if (figs.cvs.length) {
+        wc.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < figs.cvs.length; i++) {
+          const x = fr[i * 4], y = fr[i * 4 + 1], w = fr[i * 4 + 2], h = fr[i * 4 + 3];
+          wc.drawImage(cv, x, y, w, h, x, y, w, h);
+        }
+        wc.globalCompositeOperation = 'source-over';
+      }
+      wc.globalAlpha = figs.cvs.length ? T.sh / T.figSh : 1;
+      for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
       wc.imageSmoothingEnabled = true;
       if (mask) for (let i = 0; i < boxes.length; i += 4) {
@@ -1773,7 +1782,7 @@ export class Renderer {
       src = wk;
     }
     const ctx = this.ctx;
-    ctx.globalAlpha = T.sh * sun.k;
+    ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
     ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -1823,7 +1832,7 @@ export class Renderer {
   private wading(x: number, y: number): boolean {
     return !!this.game && this.game.world.soakAt(x, y) > 0.04;
   }
-  /** 人物の日の影を、影の絵と同じ濃さで落とす（描くのは drawSunShadows）。木や建物の影と重なっても濃くならない。 */
+  /** 人物の日の影を落とす（描くのは drawSunShadows。物の影より濃く、木や建物の影と重なっても濃くならない）。 */
   private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
     if (!c || this.wading(x, y)) return;
