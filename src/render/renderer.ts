@@ -87,6 +87,8 @@ const XRAY_FOE = 'rgb(200,70,60)';
 const XRAY_EDGE = 0.85;
 const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
+/** 主人公を隠す物を主人公の形に抜く時、主人公の上に残す物の濃さ。 */
+const HERO_VEIL = 0.3;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
@@ -2744,12 +2746,15 @@ export class Renderer {
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
+    // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
+    if (!clear) c.globalAlpha = 1 - HERO_VEIL;
     c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
     for (const p of this.heroParts) {
       const px = p.dw / p.src.width, py = p.dh / p.src.height;
       c.drawImage(this.heroCut(p.src), p.dx - 2 * px, p.dy - 2 * py, p.dw + 4 * px, p.dh + 4 * py);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
     out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
   }
