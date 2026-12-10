@@ -198,7 +198,8 @@ export function model(name: ModelName, variant: number, snowy = snow): VoxelMode
     return m;
   }
   m = buildModel(name, variant);
-  if (snowy) snowCover(m, name.length * 131 + variant);
+  // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。
+  if (snowy && name !== 'drop') snowCover(m, name.length * 131 + variant);
   store.set(key, m);
   if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;

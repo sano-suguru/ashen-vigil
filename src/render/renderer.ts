@@ -2067,13 +2067,16 @@ export class Renderer {
       list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
     });
 
-    // 地面に落ちている物（縛った麻袋と、手前にこぼれた中身）。並んでも揃わないよう落とし物ごとに少し回すが、
-    // 中身が袋の陰に隠れない幅に留める。
+    // 地面に落ちている物（縛った麻袋と、手前にこぼれた中身）。カメラを回しても中身が袋の陰に隠れないよう、
+    // 世界に向きを固めず、いつも見る側へ中身を向ける。
     for (const d of g.drops) {
       if (this.scenery || !inView(d.x, d.y)) continue;
       const kind = Math.max(0, DROP_KINDS.indexOf(d.res as (typeof DROP_KINDS)[number]));
-      const rot = (((d.id * 0.618) % 1) - 0.5) * 0.9;
-      list.push({ key: keyOf(d.x, d.y), draw: () => { this.drawModel('drop', kind, d.x, d.y, cam.angle + rot, 0, 1, 1, 1); this.dropGlint(d.x, d.y, ex.time); } });
+      list.push({
+        key: keyOf(d.x, d.y),
+        draw: () => { this.drawModel('drop', kind, d.x, d.y, 0, 0, 1, 1, 1); this.dropGlint(d.x, d.y, ex.time); },
+        shadow: () => this.castShadow('drop', kind, d.x, d.y, 0, 0, 1, 1),
+      });
     }
 
     // 骨（設計書 §19）。
@@ -2947,13 +2950,14 @@ export class Renderer {
     for (const c of cs) c.restore();
   }
 
-  /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
   /** 落とし物の目印：袋の口のあたりが、ときどき光る（遠目でも拾える物があると分かるように）。 */
   private dropGlint(x: number, y: number, time: number): void {
     const t = Math.sin(time * 3 + x);
     if (t < 0.7) return;
-    const s = this.cam.toScreen(x, y, 10);
-    const ctx = this.ctx, z = this.cam.zoom;
+    const z = this.cam.zoom;
+    // 袋は模型の真ん中より少し左奥に立つ（scatter.ts の dropSack。手前と右に中身をこぼす分）。いつも見る側へ向けて描くので、画面の上でずらす。
+    const p = this.cam.toScreen(x, y, 10), s = { x: p.x - 1.5 * z, y: p.y - 0.5 * z };
+    const ctx = this.ctx;
     ctx.fillStyle = `rgba(240,224,168,${Math.min(1, (t - 0.7) / 0.2)})`;
     ctx.fillRect(Math.round(s.x - z * 0.5), Math.round(s.y - z * 1.5), Math.ceil(z), Math.ceil(z * 3));
     ctx.fillRect(Math.round(s.x - z * 1.5), Math.round(s.y - z * 0.5), Math.ceil(z * 3), Math.ceil(z));

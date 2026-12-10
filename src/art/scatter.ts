@@ -134,7 +134,7 @@ export const DROP_KINDS = ['iron', 'food', 'wood', 'stone', 'herb'] as const;
  * 拾える物なので、場面の飾りの裂けた麻袋（relic の sack。寝て平たい）と紛れないよう、膨らんで立った姿にする。
  */
 export function dropSack(v: number): VoxelModel {
-  const m = new VoxelModel(13, 11, 11);
+  const m = new VoxelModel(13, 12, 11);
   const s = 950 + v;
   const cloth = (x: number, y: number, z: number): number => {
     let c = pick(HEMP, x, y + z, s);
@@ -159,7 +159,7 @@ export function dropSack(v: number): VoxelModel {
     m.ell(9.5, 9.2, 0.8, 2.4, 1.6, 1.4, (x, y, z) => jit(pick(LINEN, x, y, s), x, y, z, 0.05)); // 布の包み
     m.put(9.5, 9.2, 2, C.timber[0]);
   } else if (kind === 'wood') {
-    m.beam([6, 10, 0.8], [12, 9, 0.8], 1.1, (x, y, z) => jit(pick(C.wood, x, y, s), x, y, z, 0.06)); // 薪
+    m.beam([6, 10, 1.1], [12, 9, 1.1], 1.1, (x, y, z) => jit(pick(C.wood, x, y, s), x, y, z, 0.06)); // 薪
     m.put(12, 9, 1, 0xb09468); // 切り口
     m.put(12, 9, 0, 0xa08a60);
   } else if (kind === 'stone') {

@@ -107,6 +107,17 @@ describe('漁る・拾う・納める', () => {
     expect(g.drops).toHaveLength(0);
   });
 
+  test('倒れて落とす袋は、物ごと・礼の分ごとに横へずらして並べる（重ねない）', () => {
+    const g = newGame();
+    g.body.carrying = { iron: 2, wood: 3, herb: 1 };
+    g.body.gifts = [{ sid: 0, res: 'wood', n: 1 }];
+    Ex.dropCarried(g);
+    expect(g.drops).toHaveLength(4);
+    const xs = g.drops.map((d) => d.x);
+    expect(new Set(xs).size).toBe(4);
+    for (const d of g.drops) expect(d.y).toBe(g.body.y);
+  });
+
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
     const g = newGame();
     g.body.carrying = { iron: Ex.CARRY_MAX };

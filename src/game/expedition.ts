@@ -303,17 +303,19 @@ export function carryText(g: Game): string {
 export function dropCarried(g: Game): void {
   const k = g.body;
   trimGifts(g);
+  // 袋ごとに横へずらして落とす（重なると、どの袋に何がこぼれているか見分けられない）。
+  let slot = 0;
+  const x = (): number => k.x + slot++ * 12;
   for (const [res, amt] of Object.entries(k.carrying) as [keyof Stock, number][]) {
     if (!amt) continue;
-    const x = k.x + (res === 'food' ? 6 : 0);
     // 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
     let rest = amt;
     for (const e of k.gifts ?? []) {
       if (e.res !== res) continue;
-      g.drops.push({ id: g.id(), x, y: k.y, res, amt: e.n, giftSid: e.sid });
+      g.drops.push({ id: g.id(), x: x(), y: k.y, res, amt: e.n, giftSid: e.sid });
       rest -= e.n;
     }
-    if (rest > 0) g.drops.push({ id: g.id(), x, y: k.y, res, amt: rest });
+    if (rest > 0) g.drops.push({ id: g.id(), x: x(), y: k.y, res, amt: rest });
   }
   k.carrying = {};
   k.gifts = undefined;
