@@ -236,9 +236,9 @@ export class Renderer {
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
-  /** 血の跡を塗る升目と色・血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
-  private trailCells = new Map<number, number>();
-  private trailRims = new Set<number>();
+  /** 血の跡を塗る画面の升目ごとの色（-1 は塗らない）と、血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
+  private trailGrid = new Int16Array(0);
+  private trailRim = new Uint8Array(0);
   private motes: Mote[] = [];
   /** 建物ごとの、前のフレームの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
@@ -1450,17 +1450,22 @@ export class Renderer {
     const px = Math.max(1, Math.round(z));
     const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
-    // 升目ごとの色を集めてから、色ごとに一度に塗る（升目ごとに塗ると、跡の多い夜に重い）。
-    const cells = this.trailCells, rims = this.trailRims, colors: string[] = [], colorAt = new Map<string, number>();
-    cells.clear(); rims.clear();
+    // 画面の升目ごとの色を表に集めてから、色ごとに横の連なりをまとめて塗る（升目ごとに塗ると、跡の多い夜に重い）。
+    const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), size = gw * gh;
+    if (this.trailGrid.length < size) { this.trailGrid = new Int16Array(size); this.trailRim = new Uint8Array(size); }
+    const grid = this.trailGrid, rims = this.trailRim;
+    grid.fill(-1, 0, size); rims.fill(0, 0, size);
+    const colors: string[] = [], colorAt = new Map<string, number>();
     let color = 0;
     const paint = (c: string) => { let i = colorAt.get(c); if (i == null) { i = colors.length; colors.push(c); colorAt.set(c, i); } color = i; };
     /** 画面の点を含む升目に、今の色を置く。先に置いた升目は残す（新しい跡から置く）。ただし血だまりの縁は、ほかの血だまりの内側で塗り替える（重なった溜まりの間に縁の線を残さない）。 */
     const cell = (sx: number, sy: number, inPool: 'rim' | 'inside' | null = null) => {
-      const key = (Math.floor(sx / px) + 32768) * 65536 + (Math.floor(sy / px) + 32768);
-      if (cells.has(key) && !(inPool === 'inside' && rims.has(key))) return;
-      cells.set(key, color);
-      if (inPool === 'rim') rims.add(key); else rims.delete(key);
+      const gx = Math.floor(sx / px), gy = Math.floor(sy / px);
+      if (gx < 0 || gy < 0 || gx >= gw || gy >= gh) return;
+      const k = gy * gw + gx;
+      if (grid[k] >= 0 && !(inPool === 'inside' && rims[k])) return;
+      grid[k] = color;
+      rims[k] = inPool === 'rim' ? 1 : 0;
     };
 
     /** 血だまり：重なった幾つかの楕円の形を升目で塗る。縁は乾いて黒ずみ、奥に濡れた明るい所。 */
@@ -1554,13 +1559,24 @@ export class Renderer {
         cell(hx + px * 0.5 + ux * 2 * px, hy + px * 0.5 + uy * 2 * px);
       }
     }
-    const byColor: number[][] = colors.map(() => []);
-    cells.forEach((c, key) => byColor[c].push(key));
+    const runs: number[][] = colors.map(() => []);
+    for (let gy = 0; gy < gh; gy++) {
+      const row = gy * gw;
+      for (let gx = 0; gx < gw;) {
+        const c = grid[row + gx];
+        if (c < 0) { gx++; continue; }
+        let e = gx + 1;
+        while (e < gw && grid[row + e] === c) e++;
+        runs[c].push(gx, gy, e - gx);
+        gx = e;
+      }
+    }
     for (let c = 0; c < colors.length; c++) {
-      if (!byColor[c].length) continue;
+      const r = runs[c];
+      if (!r.length) continue;
       ctx.fillStyle = colors[c];
       ctx.beginPath();
-      for (const key of byColor[c]) ctx.rect((Math.floor(key / 65536) - 32768) * px, ((key % 65536) - 32768) * px, px, px);
+      for (let i = 0; i < r.length; i += 3) ctx.rect(r[i] * px, r[i + 1] * px, r[i + 2] * px, px);
       ctx.fill();
     }
   }
