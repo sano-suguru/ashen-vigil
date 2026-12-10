@@ -236,9 +236,11 @@ export class Game {
   get weather(): Weather {
     return this.wx.now;
   }
+  /** 天気をすぐに替える（道具とテスト・思い出の場面）。決めてあった先の天気と兆しは捨てる。 */
   set weather(w: Weather) {
     this.wx.now = this.wx.from = w;
     this.wx.mix = 1;
+    this.wx.plan.length = 0;
   }
   /** 雨のたまり具合で川の様子が変わった（フレームの終わりに applyWeather で川を変える）。 */
   riverDue = false;
