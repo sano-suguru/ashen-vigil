@@ -3133,7 +3133,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.duel = undefined;
     body.assault = undefined;
     // 担いでいた鉄は、倒れた所に落ちる（世界から消さない。npc.ts の fall と同じ）。
-    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, res: 'iron', amt: body.haul.got });
+    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, load: { iron: body.haul.got } });
     body.haul = undefined;
     body.guardRid = undefined;
   }

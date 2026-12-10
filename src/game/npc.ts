@@ -107,7 +107,7 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   n.duel = undefined;
   n.assault = undefined;
   // 担いでいた鉄は、倒れた所に落ちる（世界から消さない）。
-  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
   n.haul = undefined;
   n.guardRid = undefined;
   if (s) s.knightGoneDay = g.clock.day;
