@@ -3,10 +3,10 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
-import { BODY, priestHeal } from '../../src/game/body';
+import { BODY, CARRY_WALK, laidCorpse, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
-import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, fieldSpot } from '../helpers/game';
+import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk } from '../helpers/game';
 
 describe('倒れる（§29：騎士も不死ではない）', () => {
   test('昼に倒れると、運んでいた物をその場に落とし、騎士でもその一生が終わる', () => {
@@ -94,20 +94,100 @@ describe('運ぶ・作業', () => {
     expect(g.body.carrying.herb ?? 0).toBe(1);
   });
 
-  test('亡骸を担いでいる間は、ほかの物を拾えない', () => {
+  test('荷を持ったまま亡骸を担げ、担いだまま漁れる。漁る間だけ足元に下ろし、終われば担ぎ直す', () => {
     const g = newGame();
     toDay(g);
+    const ruin = nearestRuin(g);
+    const pile = g.world.piles.map((p, i) => ({ p, i })).find((o) => o.p.siteId === ruin.id)!;
+    teleport(g, pile.p.x, pile.p.y + 6);
+    g.undead = [];
     const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
     Residents.die(g, v, '屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id)!;
-    const spot = fieldSpot(g, g.home, 600);
-    c.x = spot.x; c.y = spot.y; c.sid = -1;
-    teleport(g, c.x, c.y);
+    c.x = g.body.x; c.y = g.body.y; c.sid = -1;
+    g.body.carrying = { food: 1 };
+    expect(Funeral.shoulder(g, c)).toBeNull(); // 荷があっても担げる
+    expect(Ex.startSalvage(g, pile.i)).toBeNull(); // 担いだまま漁れる
+    run(g, 0.2, { each: () => { g.undead = []; } });
+    expect(laidCorpse(g.body)).not.toBeNull();
+    expect(Math.hypot(c.x - g.body.x, c.y - g.body.y)).toBeGreaterThan(4); // 漁る間は足元に下ろしている
+    run(g, Ex.SALVAGE_TIME + 0.5, { each: () => { g.undead = []; } });
+    expect(Ex.carried(g)).toBeGreaterThan(0);
+    expect(g.body.corpse).toBe(c.id); // 終わっても担いだまま
+    expect(laidCorpse(g.body)).toBeNull();
+    expect(c.x).toBe(g.body.x); // 担ぎ直した
+    expect(c.y).toBe(g.body.y);
+  });
+});
+
+describe('亡骸を担ぐ重み（§19）', () => {
+  /** 野で亡骸を一体担いだ主人公。 */
+  function carrying() {
+    const g = newGame();
+    toDay(g);
+    const ruin = nearestRuin(g);
+    teleport(g, ruin.x - ruin.r - 80, ruin.y);
+    g.undead = [];
+    const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
+    Residents.die(g, v, '屍者に襲われた');
+    const c = g.corpses.find((o) => o.rid === v.id)!;
+    c.x = g.body.x; c.y = g.body.y; c.sid = -1;
     expect(Funeral.shoulder(g, c)).toBeNull();
-    const herbI = g.world.props.findIndex((p) => p.kind === 'herb' && p.amount > 0);
-    expect(Ex.startHerb(g, Math.max(0, herbI))).not.toBeNull();
-    expect(Ex.startSalvage(g, 0)).not.toBeNull();
-    expect(Ex.takeFood(g, g.home, 1)).toContain('亡骸');
+    return { g, c };
+  }
+  const idle = (g: ReturnType<typeof newGame>) => walk(g, 0, 0);
+
+  test('担いでいる間は歩みが遅い', () => {
+    const step = (g: ReturnType<typeof newGame>) => {
+      const x0 = g.body.x;
+      run(g, 0.5, { input: () => walk(g, 1, 0), each: () => { g.undead = []; } });
+      return g.body.x - x0;
+    };
+    const free = carrying().g;
+    Funeral.lowerCorpse(free);
+    const plain = step(free);
+    const loaded = step(carrying().g);
+    expect(plain).toBeGreaterThan(0);
+    expect(loaded / plain).toBeCloseTo(CARRY_WALK, 1);
+  });
+
+  test('担いでいる間は跳んでかわせない', () => {
+    const { g } = carrying();
+    g.update(1 / 60, { ...idle(g), dodge: true });
+    expect(g.body.action).not.toBe('dodge');
+    expect(g.body.corpse).not.toBeNull();
+  });
+
+  test('斬ると、その場に下ろす（斬る振りはそのまま出る）', () => {
+    const { g, c } = carrying();
+    g.update(1 / 60, { ...idle(g), attack: true });
+    expect(g.body.corpse ?? null).toBeNull();
+    expect(c.carrier).toBeUndefined();
+    expect(g.body.action).toBe('attack');
+  });
+
+  test('家に籠もると下ろす（担いだまま時を越さない）', () => {
+    const { g, c } = carrying();
+    const house = g.bOf(g.home).find((b) => b.type === 'house')!;
+    Hero.shelter(g, house.id);
+    expect(g.body.corpse ?? null).toBeNull();
+    expect(c.carrier).toBeUndefined();
+  });
+
+  test('祭壇を打ち始めると下ろす', () => {
+    const { g } = carrying();
+    Ex.startBreakAltar(g, g.world.sites[0]);
+    expect(g.body.corpse ?? null).toBeNull();
+  });
+
+  test('盾を構えると下ろす。松明の手で構えても下ろさない', () => {
+    const { g } = carrying();
+    g.body.offhand = 'torch';
+    g.update(1 / 60, { ...idle(g), block: true });
+    expect(g.body.corpse).not.toBeNull();
+    g.body.offhand = 'shield';
+    g.update(1 / 60, { ...idle(g), block: true });
+    expect(g.body.corpse ?? null).toBeNull();
   });
 });
 

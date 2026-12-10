@@ -70,6 +70,9 @@ export const BODY = {
   shieldLight: 58,
 };
 
+/** 亡骸を担いでいる間の歩みの速さ（担がない時に対して）。 */
+export const CARRY_WALK = 0.7;
+
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
@@ -106,6 +109,17 @@ export function plantedTorch(k: Body): { x: number; y: number } | null {
   return { x: k.x + s * PLANT_SIDE - c * PLANT_BACK, y: k.y - c * PLANT_SIDE - s * PLANT_BACK };
 }
 const PLANT_SIDE = 6, PLANT_BACK = 8;
+
+/**
+ * 担いでいる亡骸も、松明と同じく道具を握る手作業の間だけ足元（松明と反対の脇）に下ろし、作業をやめると担ぎ直す。
+ * 下ろしていなければ null。
+ */
+export function laidCorpse(k: Body): { x: number; y: number } | null {
+  if (k.dead || k.corpse == null || !plantsTorch(k.channel?.kind)) return null;
+  const c = Math.cos(k.facing), s = Math.sin(k.facing);
+  return { x: k.x - s * LAY_SIDE - c * LAY_BACK, y: k.y + c * LAY_SIDE - s * LAY_BACK };
+}
+const LAY_SIDE = 9, LAY_BACK = 4;
 
 /** 主人公の灯りの出る所（手の松明・盾の時は体、立てた松明はその場所）。 */
 export function heroLightAt(k: Body): { x: number; y: number } {
@@ -174,6 +188,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     updateChannel(g, dt, busy);
     if (k.channel) return;
   }
+
+  // 亡骸を担いだまま戦わない：斬る・盾を構えると、その場に下ろす。戦いは禁じず、拾い直す手間を負わせる。
+  if (k.corpse != null && (inp.attack || (inp.block && k.offhand === 'shield'))) g.toasts.push(lowerCorpse(g));
 
   if (inp.swap && k.action === 'none') {
     k.offhand = k.offhand === 'shield' ? 'torch' : 'shield';
@@ -251,7 +268,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。
-  const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
+  // 亡骸を担いでいる間は跳べない（担ぐ重みは、ここと歩みの遅さだけに集める）。
+  if (inp.dodge && k.corpse != null) g.toasts.push('亡骸を担いでいては、跳んでかわせない。');
+  const canDodge = k.corpse == null && (k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt');
   if (inp.dodge && canDodge && k.stamina >= STAMINA.min) {
     let dx = inp.mx, dy = inp.my;
     if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
@@ -277,6 +296,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
       if (k.slowT) sp *= 0.6;
       // 深手（体力 4 割未満）は歩みが重い（§40）。
       if (k.hp < k.maxHp * 0.4) sp *= 0.85;
+      if (k.corpse != null) sp *= CARRY_WALK;
       if (k.action === 'attack') sp *= 0.3;
       const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
       k.moving = moveFriendly(g, k, mx, my);
