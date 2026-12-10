@@ -39,6 +39,10 @@ export interface PostParams {
   cloud: CloudParams;
   /** 水の流れの絵（renderer の buildFlowMap）。same は前のフレームと同じ絵か。null なら水の模様を動かさない。 */
   flow?: { cv: HTMLCanvasElement; same: boolean } | null;
+  /** 人物の縁の光を見る隣の画素までの距離（画面の画素）。人物の大きさに合わせて窓の高さで決める（renderer の VIEW_REF_H）。 */
+  rim: number;
+  /** 画面の粒の濃さの倍率 0..1。粒は 1 画素より細かくできないので、画素の数の少ない画面では薄くして、基準の画面と同じざらつきに見せる。 */
+  grainK: number;
 }
 
 import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
@@ -292,7 +296,7 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN, rim, grainK;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
     uniform vec3 sun;
@@ -341,9 +345,9 @@ ${WATER}
         vec2 step = 1. / res;
         if (ld.a > 0.01 && length(D.xy) > 0.0001) {
           vec2 sd = normalize(vec2(D.x, D.y * 0.5));
-          if (!isFigure(texture2D(nrm, uv + vec2(sd.x, -sd.y) * step * 3.).rgb * 2. - 1.)) lit += max(lm - amb, 0.) * 1.4;
+          if (!isFigure(texture2D(nrm, uv + vec2(sd.x, -sd.y) * step * rim).rgb * 2. - 1.)) lit += max(lm - amb, 0.) * 1.4;
         }
-        if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
+        if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * rim).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
       // 水の模様は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
       vec3 sc0 = texture2D(scene, uv).rgb;
@@ -402,7 +406,7 @@ ${WATER}
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
       HP vec2 fc = floor(gl_FragCoord.xy);
       vec2 cell = mod(fc, ${NOISE_P}.), blk = mod(floor(fc / ${NOISE_P}.), ${NOISE_P}.);
-      c += (h(cell + mod(blk * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018;
+      c += (h(cell + mod(blk * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018 * grainK;
       gl_FragColor = vec4(c, 1.);
     }`,
 };
@@ -626,7 +630,7 @@ export class Post {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
     });
     mark?.('仕上げ：光と霧');
