@@ -1,6 +1,6 @@
 // 一つの世界の生成と負荷対策（設計書 §3・§14・§17）：地図・最初の三つの集落・墓所と廃村・地面は見えている所だけ焼く・
 // 進路は集落の周りだけ・集落の性格と名前・古い記録と目印。いくつものシードでの約束は seeds/worldgen.test.ts。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { tier } from '../../src/game/village';
 import { Ground } from '../../src/render/ground';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
@@ -90,8 +90,62 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
     const baked = ground.baked;
     const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
     ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
-    // 先の塊を一つ前もって焼く（PREFETCH_PER_FRAME）ほかは、焼かない。
+    // 先の塊を決めた時間だけ前もって焼く（BAKE_MS）ほかは、焼かない。
     expect(ground.baked - baked).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('地面の塊を何フレームかに分けて焼く', () => {
+  const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
+  type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
+  /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、壁の時計によらず 1 フレームに数行ぶんになる。 */
+  const frozenClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
+
+  test('先の塊は何フレームかけて焼き、焼き終えるまで覚えない', () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
+    const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
+    [...ground.warm(view)];
+    const clock = frozenClock();
+    try {
+      const n = ground.count;
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      expect(inner.job).not.toBeNull();
+      expect(ground.count).toBe(n);
+      let frames = 1;
+      while (ground.count === n && frames < 1000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      expect(ground.count).toBe(n + 1);
+      expect(frames).toBeGreaterThan(4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('見えている塊の焼き直しは、前の絵を描きながら少しずつ焼き、焼きかけの所が変われば初めから焼き直す', () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    [...ground.warm(view)];
+    const keys = [...inner.chunks.keys()];
+    const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
+    const clock = frozenClock();
+    try {
+      g.world.groundDirty.push({ x0: view.x0, y0: view.y0, x1: view.x1, y1: view.y1 });
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      // 1 フレームでは焼き直し終えず、まだ前の絵のまま。
+      expect(keys.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
+      for (let i = 0; i < 6; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      const job = inner.job!, py = job.py;
+      expect(py).toBeGreaterThan(32);
+      // 焼きかけの塊がまた変わったら、焼きかけを捨てて初めから焼く。
+      g.world.groundDirty.push({ x0: job.cx * 256 + 10, y0: job.cy * 256 + 10, x1: job.cx * 256 + 20, y1: job.cy * 256 + 20 });
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      expect(inner.job).not.toBe(job);
+      expect(inner.job!.py).toBeLessThan(py);
+      let frames = 0;
+      while (keys.some((key) => inner.chunks.get(key)!.stale) && frames < 5000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      expect(keys.every((key) => !inner.chunks.get(key)!.stale && inner.chunks.get(key)!.c !== old.get(key))).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
   G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
+  blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
 } from '../world/world';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
@@ -29,6 +30,8 @@ export const FLOW_STEP = 4;
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
 type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; used: number; stale?: boolean };
+/** 焼きかけの塊：焼く値と、次に焼く行。 */
+type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number };
 
 /** 地面の種類ごとの値を、種類の番号（0..255）でそのまま引ける並びにする（ドットごとに引くので）。表にない種類は none。 */
 function byGround<T>(rec: Record<number, T>, none: T): T[] {
@@ -99,18 +102,34 @@ class MicroShape {
   private readonly tuft: CellRow;
   /** 小石：置くか・置く位置 x・y。 */
   private readonly pebble: CellRow;
-  constructor(private readonly seed: number, x0: number) {
+  /** 塊の列ごとの、草の房と小石の格子の番号（いまの格子の行の欄の中の位置）。 */
+  private readonly tuftK: Int32Array;
+  private readonly pebbleK: Int32Array;
+  private tj = 0;
+  private pj = 0;
+  constructor(private readonly seed: number, private readonly x0: number) {
     this.tuft = new CellRow(6, x0, 4);
     this.pebble = new CellRow(9, x0, 3);
+    this.tuftK = new Int32Array(CHUNK);
+    this.pebbleK = new Int32Array(CHUNK);
+    for (let px = 0; px < CHUNK; px++) {
+      this.tuftK[px] = Math.floor((x0 + px) / 6) - this.tuft.i0;
+      this.pebbleK[px] = Math.floor((x0 + px) / 9) - this.pebble.i0;
+    }
   }
 
-  at(g: number, x: number, y: number): number {
-    const seed = this.seed;
+  /** 行 y に移る。at() の前に、行ごとに一度呼ぶ。 */
+  row(y: number): void {
+    this.tj = Math.floor(y / 6); this.tuft.at(this.tj);
+    this.pj = Math.floor(y / 9); this.pebble.at(this.pj);
+  }
+
+  /** いまの行の、塊の列 px のドット。 */
+  at(g: number, px: number, y: number): number {
+    const seed = this.seed, x = this.x0 + px;
     let td = TUFT_DENSITY[g];
     if (td) {
-      const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
-      const t = this.tuft, v = t.v, n = t.n, k = ci - t.i0;
-      t.at(cj);
+      const t = this.tuft, v = t.v, n = t.n, k = this.tuftK[px], ci = k + t.i0, cj = this.tj;
       if (v[k] !== v[k]) v[k] = hash2(ci, cj, seed + 101);
       // 古い畑の跡は、草が戻ってきた所と、まだ土の多い所のむらがある（一様に散らさない。§15）。
       // 房の形が途中で切れないよう、濃さは房を置くマスごとに一つに決める。
@@ -133,9 +152,7 @@ class MicroShape {
     }
     const pd = PEBBLE_DENSITY[g];
     if (pd) {
-      const ci = Math.floor(x / 9), cj = Math.floor(y / 9);
-      const t = this.pebble, v = t.v, n = t.n, k = ci - t.i0;
-      t.at(cj);
+      const t = this.pebble, v = t.v, n = t.n, k = this.pebbleK[px], ci = k + t.i0, cj = this.pj;
       if (v[k] !== v[k]) v[k] = hash2(ci, cj, seed + 111);
       const hc = v[k];
       if (hc < pd) {
@@ -215,15 +232,16 @@ interface FieldLow {
  */
 function fieldLowTable(x0: number, y0: number, seed: number): Float32Array {
   const t = new Float32Array(LOW_N * LOW_N * 4);
+  const nx = new RowNoise(seed + 161), ny = new RowNoise(seed + 162), nk = new RowNoise(seed + 155), nf = new RowNoise(seed + 156), ns = new RowNoise(seed + 157);
   for (let j = 0; j < LOW_N; j++)
     for (let i = 0; i < LOW_N; i++) {
       const x = x0 + i * LOW_STEP, y = y0 + j * LOW_STEP, o = (i + j * LOW_N) * 4;
-      t[o] = (valueNoise(x / 110, y / 110, seed + 161) - 0.5) * 28;
-      t[o + 1] = (valueNoise(x / 110, y / 110, seed + 162) - 0.5) * 28;
-      t[o + 2] = (0.5 + valueNoise(x / 60, y / 60, seed + 155) * 0.5)
-        * Math.min(1, Math.max(0, (valueNoise(x / 26, y / 26, seed + 156) - 0.12) * 3))
+      t[o] = (nx.at(x / 110, y / 110) - 0.5) * 28;
+      t[o + 1] = (ny.at(x / 110, y / 110) - 0.5) * 28;
+      t[o + 2] = (0.5 + nk.at(x / 60, y / 60) * 0.5)
+        * Math.min(1, Math.max(0, (nf.at(x / 26, y / 26) - 0.12) * 3))
         * Math.min(1, Math.max(0, (fieldNoise(x, y, seed) - FIELD_AT) / 0.06));
-      t[o + 3] = valueNoise(x / 16, y / 16, seed + 157);
+      t[o + 3] = ns.at(x / 16, y / 16);
     }
   return t;
 }
@@ -320,13 +338,12 @@ const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat(
 
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
 const KEEP = 96;
-/** 1 フレームに焼く塊の数（見えているのに焼けていない塊は、この数を超えても焼く）。 */
-const PREFETCH_PER_FRAME = 1;
 /**
- * 焼き直しを待つ塊（夜明けの穢れの広がりの変化など）を、1 フレームに焼き直す数。
- * 焼き直す範囲が広く、見えている塊を一度にすべて焼き直すと引っかかるので、待つ間は前の絵を描いておき、少しずつ焼き直す。
+ * 1 フレームに、先の塊を前もって焼くのと、焼き直しを待つ塊（夜明けの穢れの広がりの変化など）を焼き直すのに使う時間（ms）。
+ * 塊を一つ焼くのは 1 フレームの持ち時間を超えるので、焼きかけの塊を一つ持ち、行ごとに何フレームかに分けて焼く。
+ * 焼き直しを待つ間は前の絵を描いておく。見えているのに焼けていない塊だけは、この時間を超えてもその場で焼く。
  */
-const REBAKE_PER_FRAME = 2;
+const BAKE_MS = 3;
 
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
@@ -363,6 +380,8 @@ class ChunkBake {
   readonly nHeap: RowNoise; readonly nPud: RowNoise; readonly nCrack: RowNoise; readonly nCrackUp: RowNoise;
   readonly nGap: RowNoise; readonly nBand: RowNoise; readonly nFringe: RowNoise; readonly nRot: RowNoise;
   readonly nClump: RowNoise; readonly nBlCrack: RowNoise;
+  /** 穢れの縁と、穢れの入らない所の縁のノイズ。 */
+  readonly nBlight: RowNoise[]; readonly nSafe: RowNoise[];
   readonly micro: MicroShape; readonly ash: AshDrift;
   readonly ground: World['ground']; readonly biome: World['terrain']['biome'];
   /** 境目のぎざぎざは 2 ドット四方ごとに同じなので、2 行に一度、行の分をまとめて引く（[x の揺れ, y の揺れ] の並び）。 */
@@ -391,6 +410,7 @@ class ChunkBake {
     this.nHeap = new RowNoise(seed + 141); this.nPud = new RowNoise(seed + 31); this.nCrack = new RowNoise(seed + 51); this.nCrackUp = new RowNoise(seed + 51);
     this.nGap = new RowNoise(seed + 198); this.nBand = new RowNoise(seed + 197); this.nFringe = new RowNoise(seed + 199); this.nRot = new RowNoise(seed + 201);
     this.nClump = new RowNoise(seed + 202); this.nBlCrack = new RowNoise(seed + 93);
+    this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
   }
@@ -398,14 +418,16 @@ class ChunkBake {
   /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, ctx, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
-    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, micro, ash } = this;
+    const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, nBlight, nSafe, micro, ash } = this;
     let low = this.low, sheen = this.sheen, flow = this.flow;
     const y = cy * CHUNK + py;
     rowBlights.length = rowSafe.length = rowScorches.length = 0;
     for (const bl of blights) if (!(Math.abs(y - bl.y) > bl.reach)) rowBlights.push(bl);
     for (const z of safe) if (Math.abs(y - z.y) < z.r + SAFE_OUT_ + 30) rowSafe.push(z);
     for (const sc of scorches) if (!(Math.abs(y - sc.y) > sc.r * SCORCH_REACH_)) rowScorches.push(sc);
+    const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
+    micro.row(y);
     if (!(py & 1))
       for (let px = 0; px < CHUNK; px += 2) {
         const x = cx * CHUNK + px;
@@ -450,7 +472,7 @@ class ChunkBake {
         }
       }
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
-      const f = micro.at(g, x, y);
+      const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
       // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
@@ -532,7 +554,7 @@ class ChunkBake {
       // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
       // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
       let sd = NaN;
-      if (!wet && g !== G_BRIDGE) {
+      if (marked && !wet && g !== G_BRIDGE) {
         // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
         let dryQ = 0, soiled = false;
         for (const bl of rowBlights) {
@@ -540,13 +562,13 @@ class ChunkBake {
           if (sd !== sd) {
             sd = Infinity;
             for (const z of rowSafe) {
-              if (Math.abs(x - z.x) < z.r + SAFE_OUT_ + 30) sd = Math.min(sd, safeDepth_(x, y, z, seed));
+              if (Math.abs(x - z.x) < z.r + SAFE_OUT_ + 30) sd = Math.min(sd, safeDepth_(x, y, z, seed, nSafe));
             }
           }
           if (sd < 0) break; // 穢れの入らない所の内：穢れた土も草の帯も描かない。
           // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
           // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
-          const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE);
+          const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE, nBlight);
           const depth = own > 0 ? Math.min(own, sd) : own;
           if (depth <= -BAND_MAX) continue;
           // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
@@ -633,8 +655,8 @@ export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
   private chunks = new Map<number, Chunk>();
-  /** このフレームで、まだ焼き直してよい塊の数。 */
-  private rebake = 0;
+  /** 何フレームかに分けて焼いている塊（先の塊か、焼き直しを待つ塊）。 */
+  private job: Bake | null = null;
   private frame = 0;
   /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
@@ -656,26 +678,62 @@ export class Ground {
         for (let cx = cx0; cx <= cx1; cx++) {
           const e = this.chunks.get(cx + cy * this.cols);
           if (e) e.stale = true;
+          // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
+          if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
         }
     }
     d.length = 0;
   }
 
-  private get(cx: number, cy: number): HTMLCanvasElement {
+  /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
+  private get(cx: number, cy: number): Chunk {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
     if (!e) {
-      e = { ...this.bakeChunk(this.world, cx, cy), used: this.frame };
-      this.chunks.set(key, e);
-      this.baked++;
-    } else if (e.stale && this.rebake > 0) {
-      this.rebake--;
-      Object.assign(e, this.bakeChunk(this.world, cx, cy));
-      e.stale = false;
-      this.baked++;
+      const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy);
+      this.bakeRows(job, Infinity);
+      e = this.finishBake(job);
     }
     e.used = this.frame;
-    return e.c;
+    return e;
+  }
+
+  /** 焼きかけの塊を、end（performance.now の時刻）まで焼き進める（少なくとも一行）。焼き終えたら true。 */
+  private bakeRows(job: Bake, end: number): boolean {
+    do job.k.row(job.py++);
+    while (job.py < CHUNK && (job.py & 7 || performance.now() < end));
+    return job.py >= CHUNK;
+  }
+
+  /** 焼き終えた塊を絵にして覚える（焼き直しなら、前の絵と入れ替える）。 */
+  private finishBake(job: Bake): Chunk {
+    if (this.job === job) this.job = null;
+    const out = this.paint(job);
+    let e = this.chunks.get(job.key);
+    if (e) { Object.assign(e, out); e.stale = false; }
+    else this.chunks.set(job.key, (e = { ...out, used: this.frame }));
+    this.baked++;
+    return e;
+  }
+
+  /**
+   * 時間の残るうちに、焼きかけの塊を焼き進める。焼きかけがなければ、見えている焼き直しを待つ塊（stale）、なければ見えている所のまわりのまだない塊を選ぶ。
+   */
+  private bakeAhead(stale: number[], cx0: number, cy0: number, cx1: number, cy1: number): void {
+    const end = performance.now() + BAKE_MS;
+    while (performance.now() < end) {
+      if (!this.job) {
+        let key = stale.find((k) => this.chunks.get(k)?.stale) ?? -1;
+        if (key < 0)
+          for (let cy = Math.max(0, cy0 - 1); cy <= Math.min(this.rows - 1, cy1 + 1) && key < 0; cy++)
+            for (let cx = Math.max(0, cx0 - 1); cx <= Math.min(this.cols - 1, cx1 + 1); cx++)
+              if (!this.chunks.has(cx + cy * this.cols)) { key = cx + cy * this.cols; break; }
+        if (key < 0) return;
+        this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols));
+      }
+      if (!this.bakeRows(this.job, end)) return;
+      this.finishBake(this.job);
+    }
   }
 
   /**
@@ -741,15 +799,26 @@ export class Ground {
     for (let i = 0; i < list.length - KEEP; i++) this.chunks.delete(list[i][0]);
   }
 
-  private bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+  /** 一つの塊を、その場ですべて焼く（テストと道具が使う）。 */
+  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+    const job = this.startBake(world, cx, cy);
+    this.bakeRows(job, Infinity);
+    return this.paint(job);
+  }
+
+  /** 塊を焼き始める（行ごとに分けて焼く：一つの関数の中の大きな繰り返しのままだと、塊を焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
+  private startBake(world: World, cx: number, cy: number): Bake {
     const c = document.createElement('canvas');
     c.width = CHUNK;
     c.height = CHUNK;
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(CHUNK, CHUNK);
-    // 行ごとに分けて焼く（一つの関数の中の大きな繰り返しのままだと、塊を焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。
-    const k = new ChunkBake(world, cx, cy, ctx, img.data);
-    for (let py = 0; py < CHUNK; py++) k.row(py);
+    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, ctx, img.data), c, ctx, img, py: 0 };
+  }
+
+  /** 焼き終えた塊の値を絵にする。 */
+  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+    const { c, ctx, img, k } = job;
     ctx.putImageData(img, 0, 0);
     let s: HTMLCanvasElement | null = null;
     if (k.sheen) {
@@ -771,8 +840,8 @@ export class Ground {
    */
   draw(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     this.frame++;
-    this.rebake = REBAKE_PER_FRAME;
     this.takeDirty();
+    const stale: number[] = [];
     ctx.imageSmoothingEnabled = false;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
@@ -780,18 +849,14 @@ export class Ground {
       for (let cx = cx0; cx <= cx1; cx++) {
         const ox = cx * CHUNK, oy = cy * CHUNK;
         ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
+        const e = this.get(cx, cy);
+        if (e.stale) stale.push(cx + cy * this.cols);
         // 継ぎ目が見えないよう、ほんの少し大きく描く。
-        ctx.drawImage(this.get(cx, cy), 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
+        ctx.drawImage(e.c, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // 少し先の塊を前もって焼いておく（歩いて見えてきた時に引っかからないように）。
-    let budget = PREFETCH_PER_FRAME;
-    for (let cy = Math.max(0, cy0 - 1); cy <= Math.min(this.rows - 1, cy1 + 1) && budget > 0; cy++)
-      for (let cx = Math.max(0, cx0 - 1); cx <= Math.min(this.cols - 1, cx1 + 1) && budget > 0; cx++) {
-        if (this.chunks.has(cx + cy * this.cols)) continue;
-        this.get(cx, cy);
-        budget--;
-      }
+    // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
+    this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
   }
 }
