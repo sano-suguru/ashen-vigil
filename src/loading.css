@@ -9,6 +9,11 @@
   font-display: block;
 }
 @font-face {
+  font-family: 'K12x10';
+  src: url('./assets/fonts/k12x10.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
   font-family: 'CinzelDeco';
   src: url('./assets/fonts/cinzel-decorative-700.woff2') format('woff2');
   font-display: block;
