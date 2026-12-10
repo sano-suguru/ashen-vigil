@@ -118,9 +118,13 @@ describe('川を流れてくる物', () => {
     d.update(w, 1 / 30, view, true, false, 1);
     for (let n = 0; n < 90; n++) d.update(w, 1 / 30, view, false, false, 1);
     expect(d.count).toBe(0);
-    for (let n = 0; n < 20; n++) d.update(w, 1 / 30, view, false, true, 1);
-    expect(d.count).toBeGreaterThan(0);
-    for (const it of items(d)) expect(onScreen(view, where(d, it))).toBe(false);
+    // 足された時の位置で見る（足した後に流れて画面へ入るのはよい）。
+    const known = new Set<Item>();
+    for (let n = 0; n < 20; n++) {
+      d.update(w, 1 / 30, view, false, true, 1);
+      for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(view, where(d, it))).toBe(false); }
+    }
+    expect(known.size).toBeGreaterThan(0);
   });
 
   test('曲がりでは外の岸へ寄せられる', () => {
@@ -162,5 +166,28 @@ describe('川を流れてくる物', () => {
       for (let n = 0; n < 90; n++) d.update(w, 1 / 30, view, false, true, 1);
       expect(it.t).toBeGreaterThan(t1);
     }
+  });
+
+  test('画面の外の縁に足す物は、横へずらした位置でも画面の中に出ない', () => {
+    const d = new Drift(), view = around(best.ri, best.i);
+    d.update(w, 1 / 30, view, false, true, 1);
+    let n = 0;
+    for (let f = 0; f < 600; f++) {
+      items(d).length = 0;
+      d.update(w, 1 / 30, view, false, true, 1);
+      for (const it of items(d)) { n++; expect(onScreen(view, where(d, it))).toBe(false); }
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+
+  test('引いて広く映すようになっても、それまで映っていた水面に一度に湧かせない', () => {
+    const d = new Drift(), near = around(best.ri, best.i), p = w.rivers[best.ri].pts[best.i];
+    for (let f = 0; f < 30; f++) d.update(w, 1 / 30, near, false, true, 1);
+    items(d).length = 0;
+    const far = { x0: p.x - 560, y0: p.y - 560, x1: p.x + 560, y1: p.y + 560 };
+    for (let f = 0; f < 20; f++) d.update(w, 1 / 30, far, false, true, 1);
+    expect(d.count).toBeGreaterThan(0);
+    // 新しく映った所には並ぶが、前から映っていた所（near の画面の中）には湧かない。
+    for (const it of items(d)) expect(onScreen(near, where(d, it))).toBe(false);
   });
 });

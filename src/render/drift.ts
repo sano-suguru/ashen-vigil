@@ -103,6 +103,9 @@ export class Drift {
   private visT = 0;
   /** 前に数えた時の、画面の中の点（画面ごと切り替わったかを見る）。 */
   private seen = new Set<number>();
+  /** 画面の中の四角（x0, y0, x1, y1）と、前に数えた時のそれ（足した物がそこへ出ないように）。 */
+  private screen = [0, 0, -1, -1];
+  private before = [0, 0, -1, -1];
   /** 流れていない間を挟んで、流れ始めたところ（画面ごと切り替わったとは見ない）。 */
   private waking = false;
   private readonly at: Where = { x: 0, y: 0, dir: 0, fx: 1, fy: 0 };
@@ -242,6 +245,10 @@ export class Drift {
     const inner = this.inner, ring = this.ring, load = this.load!, seen = this.seen;
     inner.length = 0; ring.length = 0; this.visLeaf = 0; this.visN = 0;
     const sx0 = view.x0 + EDGE, sy0 = view.y0 + EDGE, sx1 = view.x1 - EDGE, sy1 = view.y1 - EDGE;
+    const scr = this.screen, bef = this.before;
+    // 流れていない間を挟んだ後は、前の画面を覚えていない（seen と同じく忘れる）。
+    if (seen.size) { bef[0] = scr[0]; bef[1] = scr[1]; bef[2] = scr[2]; bef[3] = scr[3]; } else { bef[2] = bef[0] - 1; }
+    scr[0] = sx0; scr[1] = sy0; scr[2] = sx1; scr[3] = sy1;
     let kept = 0, now = 0;
     const next = new Set<number>();
     world.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {
@@ -263,7 +270,7 @@ export class Drift {
 
   /**
    * 一つ足す。葉は運ばれてきた葉の量で重みを付けて点を選び、枝は森の岸を多めに、どこでも。
-   * anywhere でなければ画面の外の縁にだけ足す（画面の中に湧かせない）。anywhere の時は見えきった姿で置く。
+   * anywhere でなければ画面の外の縁にだけ足す（画面の中に湧かせない）。anywhere の時は画面の中にも、見えきった姿で置く。
    */
   private spawn(load: Load, branch: boolean, anywhere: boolean): void {
     const ring = this.ring, inner = this.inner;
@@ -273,7 +280,12 @@ export class Drift {
       const j = Math.floor(Math.random() * nall), list = j < nr ? ring : inner, k = (j < nr ? j : j - nr) * 2;
       const ri = list[k], i = list[k + 1], w = load.leaves[ri][i];
       if (Math.random() >= (branch ? 0.3 + w : w)) continue;
-      this.place(ri, i + Math.random(), (Math.random() * 2 - 1) * 0.75, branch, anywhere ? FADE : 0);
+      // 横へずらした位置で確かめる：ふだんは画面の中に、画面ごと切り替わった時はそれまで映っていた所に出さない
+      // （引いて広く映した時に、見ていた水面へ一度に湧かせない）。
+      const t = i + Math.random(), off = (Math.random() * 2 - 1) * 0.75, r = anywhere ? this.before : this.screen;
+      const p = this.where(this.loadWorld!, { ri, t, off }, this.at);
+      if (p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]) continue;
+      this.place(ri, t, off, branch, anywhere ? FADE : 0);
       return;
     }
   }
