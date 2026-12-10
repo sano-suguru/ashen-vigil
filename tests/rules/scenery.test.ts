@@ -132,6 +132,21 @@ describe('揺れる鐘（§41）', () => {
     expect(g.sfx).toHaveLength(0); // 覚めてからも、その鐘の一打をまとめた音に重ねない
   });
 
+  test('休んでいる間に、揺れている鐘の後に回したひとりでに鳴る鐘も、覚めてから重ねて鳴らない', () => {
+    const g = newGame();
+    const s = g.home;
+    g.body.x = s.x; g.body.y = s.y;
+    g.resting = 'dusk';
+    Places.ringBell(g, s, 'dusk');
+    Places.ringBell(g, s, 'quiet'); // 揺れが収まってから揺らす
+    g.resting = false;
+    g.sfx.length = 0;
+    let sawQuiet = false;
+    for (let i = 0; i < 1200 && g.bells.has(s.id); i++) { Places.stepBells(g, 1 / 60); if (g.bells.get(s.id)?.ring === 'quiet') sawQuiet = true; }
+    expect(sawQuiet).toBe(true);
+    expect(g.sfx).toHaveLength(0);
+  });
+
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {
     const g = newGame();
     const s = g.home;

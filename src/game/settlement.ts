@@ -60,7 +60,7 @@ export function swingBell(g: Game, s: Settlement | undefined, ring: Ring, mute =
   if (!b || b.broken || b.progress < 1) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
-  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = ring; return true; }
+  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = mute ? { ring, mute } : { ring }; return true; }
   g.bells.set(s.id, mute ? { t: 0, ring, mute } : { t: 0, ring });
   return true;
 }
@@ -79,7 +79,7 @@ export function stepBells(g: Game, dt: number): void {
       if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', rg.near ? ch.x : null, rg.near ? ch.y : null, rg.vol);
     }
     if (b.t <= rg.strikes * rg.beat + BELL_SETTLE) continue;
-    if (b.next) g.bells.set(sid, { t: 0, ring: b.next });
+    if (b.next) g.bells.set(sid, { t: 0, ...b.next });
     else g.bells.delete(sid);
   }
 }
