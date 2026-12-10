@@ -1711,14 +1711,14 @@ export class Renderer {
   private shadow(x: number, y: number, r: number, alpha = 0.3, owner?: object): void {
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
-    // 水に浸かった足元の影は、水の底に薄く落ちる（姿の形の影は水面に落とさない）。
+    // 水に浸かった足元の影は、水の底に薄く落ちる（姿の形の影と火の影は水面に落とさない）。
     const wet = this.wading(x, y);
     if (wet) alpha *= 0.35;
     const cast = owner && !wet ? this.castOf(owner) : null;
     // 日の影の濃さ（drawSunShadows で落とした分）。
     let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k) : 0;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
-    if (this.usingPost && this.frameDk > 0.2) {
+    if (this.usingPost && this.frameDk > 0.2 && !wet) {
       for (let i = 0; i < this.frameLights.length; i++) {
         const l = this.frameLights[i];
         if (!l.fire) continue;
@@ -1742,7 +1742,7 @@ export class Renderer {
           lit = Math.max(lit, Math.min(1, k * 1.5));
           continue;
         }
-        const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55);
+        const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55, deckLift(this.bridgesShown, x, y));
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
         ctx.save();
         ctx.translate(ex.x, ex.y);
