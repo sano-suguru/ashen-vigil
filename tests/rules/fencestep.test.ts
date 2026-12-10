@@ -114,6 +114,31 @@ describe('踏み台を据える（§36）', () => {
     expect(overlappingBuildings(g).filter((o) => o.includes('fencestep'))).toEqual([]);
   });
 
+  test('東西の柵の踏み台は、回した向きで空きを見る（南北に長い体を脇の建物に重ねない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    // 門の脇（東西）の柵：踏み台は柵と同じ向きに回るので、長い辺が南北に向く。
+    const f = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken && Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
+    for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b);
+    const at = planStep(g, s, f);
+    const { x, y, w, d } = at, c = Math.abs(Math.cos(at.rot)), sn = Math.abs(Math.sin(at.rot));
+    const hx = (c * w + sn * d) / 2, hy = (sn * w + c * d) / 2;
+    expect(hy).toBeGreaterThan(hx);
+    g.removeBuilding(at);
+    // 踏み台の南北の端に掛かる所に篝火を建てる（回さない幅で見ると、掛からない）。
+    const fire = g.addBuilding(s, 'brazier', x, y - hy - BUILD_DEFS.brazier.d / 2 + 6, 0, true);
+    for (let i = 0; i < 12; i++) {
+      s.stock.wood = 300; s.stock.stone = 0; s.stock.food = 300;
+      const b = chooseConstruction(g, s);
+      if (!b) break;
+      b.progress = 1;
+    }
+    const r = bodyRect(fire);
+    const hit = g.bOf(s).filter((b) => b.type === 'fencestep' && b.x + hx > r.x0 && b.x - hx < r.x1 && b.y + hy > r.y0 && b.y - hy < r.y1);
+    expect(hit).toEqual([]);
+  });
+
   test('前の柵が無くなった（建て直した・輪を広げた）踏み台は片づけ、資材の半分が戻る', () => {
     const g = newGame();
     const s = village(g);
