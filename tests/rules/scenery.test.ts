@@ -35,9 +35,26 @@ describe('倒した屍者の跡（§41）', () => {
     Undead.damageUndead(g, u, 9999, 20, 0); // 東へ押し戻す
     expect(u.kbX ?? 0).toBeGreaterThan(2); // 打たれた向き（東）へ滑る
     const d = g.debris[0];
-    run(g, 0.6);
+    run(g, 0.6, { step: 1 / 60 });
     expect(u.x).toBeGreaterThan(x0 + 2);
     expect(Math.hypot(d.x - u.x, d.y - u.y)).toBeLessThan(1);
+  });
+
+  test('主人公のとどめで倒した空の鎧の鉄くずは、とどめで遠くへ滑った鎧の止まる所に残る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = Undead.spawn(g, 'armor', g.body.x - 40, g.body.y, 0);
+    u.guard = 0;
+    Undead.strikeByHero(g, true, false, true);
+    Undead.damageUndead(g, u, 9999, -20, 0); // 西へ（壁のない向き）
+    Undead.strikeByHero(g, false);
+    const x0 = u.x;
+    const drop = g.drops[g.drops.length - 1];
+    expect(drop.res).toBe('iron');
+    run(g, 0.6, { step: 1 / 60 });
+    expect(u.x).toBeLessThan(x0 - 30); // とどめで、ふつうの押し戻し（20）より遠くへ滑る
+    expect(Math.hypot(drop.x - u.x, drop.y - 2 - u.y)).toBeLessThan(1);
   });
 
   test('焼け崩れた屍者は、焼けて薄れた濃さから消えていく（倒れた時に濃く戻らない）', () => {
@@ -99,6 +116,20 @@ describe('揺れる鐘（§41）', () => {
       }
       expect(strikes, ring).toBe(Places.RINGS[ring].strikes);
     }
+  });
+
+  test('休んで日暮れを待つ間に鳴った鐘も揺れ始め、目を覚ました時に揺れて鳴っている', () => {
+    const g = newGame();
+    const s = g.home;
+    g.resting = 'dusk';
+    g.sfx.length = 0;
+    Places.ringBell(g, s, 'dusk');
+    expect(g.bells.has(s.id)).toBe(true);
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']); // 休んでいる間の一打は鳴らないので、まとめた音
+    g.resting = false;
+    g.sfx.length = 0;
+    for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
+    expect(g.sfx.some((e) => e.name === 'bell_strike')).toBe(true);
   });
 
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {

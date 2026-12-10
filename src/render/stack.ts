@@ -357,6 +357,17 @@ export function prefetchFall(name: ModelName, variant: number, angle: number, ru
   fallPending.push({ key, code: ruinCode(ruin), until: untilMs, fn: () => { if (!fallBaked.has(key) && snowy === snow) getBaked(name, variant, angle, ruin, cut, scale); } });
 }
 
+/**
+ * 崩れ落ちる途中の傷みの値を、もう焼けている段に下げる（まだ焼けていない段は一つ浅い段で描き、描く所で焼いて引っかからない）。
+ * 集落が落ちて一度にいくつも崩れると、焼くのが沈む速さに追いつかないことがある。
+ */
+export function bakedFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): number {
+  const ai = angleIndex(angle);
+  let r = ruin;
+  while (ruinCode(r) > 4 && !fallBaked.has(bakedKey(name, variant, ai, r, cut, scale))) r -= 0.25;
+  return r;
+}
+
 /** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎フレーム）。 */
 export function fallIdle(budgetMs: number): void {
   const t0 = performance.now();

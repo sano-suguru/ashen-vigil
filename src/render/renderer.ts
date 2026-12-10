@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP } from './ground';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -2359,6 +2359,7 @@ export class Renderer {
       const done = b.progress >= 1, code = seen.get(b.id);
       seen.set(b.id, stamp * 4 + (done ? 1 : 0) + (b.broken ? 2 : 0));
       const prev = code != null, wasDone = prev && (code & 1) === 1, wasBroken = prev && (code & 2) === 2;
+      if (done) this.sites.delete(b.id); // 建ち上がった物は、もう建てかけではない（画面の外で建っても。後で片付けられても土煙を上げない）
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
       if (done && !b.broken && !wasDone) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
@@ -2406,7 +2407,7 @@ export class Renderer {
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
     if (this.now - t >= FALL_SEC) return lk;
-    return { ...lk, ruin: fallingRuin(this.now - t, FALL_SEC) };
+    return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
   }
 
   /** 建物の足元に土煙の粒を撒く。 */
@@ -3523,7 +3524,7 @@ export class Renderer {
     else if (n.action === 'none' && n.moving) pose = 'walk';
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
     // 廃村の瓦礫を掘る間は、主人公と同じ、つるはしを振る働く姿（打つ瞬間に音と石片。npc.ts）。
-    const dig = pose === 'idle' && !asleep ? digFrame(n) : -1;
+    const dig = pose === 'idle' && !asleep ? digFrame(g, n) : -1;
     const sp = dig >= 0
       ? knightWorkFigure('pick', viewStep(step, this.cam.angle), dig, n.gear)
       : knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));

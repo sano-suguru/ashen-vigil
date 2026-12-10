@@ -486,6 +486,8 @@ export class Game {
   wolfPressed = new Set<string>();
   /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
   bells = new Map<number, { t: number; ring: Places.Ring; next?: Places.Ring }>();
+  /** 騎士が廃村の瓦礫を最後に掘った刻み（Residents.nowOf。掘る姿を描くため。保存しない）。 */
+  npcDug = new Map<number, number>();
   sfx: SfxEvent[] = [];
   /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
   music: MusicCue[] = [];

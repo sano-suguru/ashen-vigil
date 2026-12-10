@@ -785,10 +785,13 @@ const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
 const DIG_TIME = 5;
 
-/** 廃村の瓦礫を掘っている騎士の、働く姿のフレーム（住民の働く姿と同じ 4 フレーム）。掘っていなければ -1。 */
-export function digFrame(n: NpcKnight): number {
+/**
+ * 廃村の瓦礫を掘っている騎士の、働く姿のフレーム（住民の働く姿と同じ 4 フレーム）。いまの刻みに掘っていなければ -1
+ * （山のそばで敵と戦っている間は、掘る途中のまま手を止めている）。
+ */
+export function digFrame(g: Game, n: NpcKnight): number {
   const h = n.haul;
-  return h && h.phase === 1 && !n.moving && n.action === 'none' ? workFrame(h.t * WORK_RATE) : -1;
+  return h && h.phase === 1 && g.npcDug.get(n.id) === Residents.nowOf(g) ? workFrame(h.t * WORK_RATE) : -1;
 }
 
 /** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
@@ -901,6 +904,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const pp = g.world.piles[pi];
     if (dist(n.x, n.y, pp.x, pp.y + 10) > 24) { h.phase = 0; return false; }
     n.moving = false;
+    g.npcDug.set(n.id, Residents.nowOf(g));
     const was = h.t;
     h.t += dt;
     // つるはしで瓦礫を崩す：住民と同じ拍子で振り（描く姿は digFrame）、打つ瞬間に音と石片。掘り終えるのも打った時。

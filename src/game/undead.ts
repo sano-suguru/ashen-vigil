@@ -2760,15 +2760,19 @@ export function undeadAlpha(u: Undead): number {
  * 跡（骨・欠片・鉄くず・亡骸）はここに置く：打たれた所に置くと、亡骸が滑り去った後ろの地面に、先に跡が出て見える。
  */
 function restSpot(g: Game, u: Undead): { x: number; y: number } {
-  // 滑りと同じく、通れない所の手前で止まる（moveUndead と同じく、横と縦を別々に確かめる）。
-  const kx = u.kbX ?? 0, ky = u.kbY ?? 0, n = Math.ceil(Math.hypot(kx, ky) * 4);
-  let x = u.x, y = u.y;
-  for (let i = 0; i < n; i++) {
-    if (passable(g, u, x + kx / n, y)) x += kx / n;
-    if (passable(g, u, x, y + ky / n)) y += ky / n;
+  // update の押し戻しと同じ減り方で、写しを滑らせる（moveUndead の通れない所・水際・浅瀬で鈍る足も同じに）。
+  const v = { ...u };
+  let kx = u.kbX ?? 0, ky = u.kbY ?? 0;
+  const f = 1 - Math.exp(-KB_STEP * 22);
+  for (let i = 0; i < 240 && Math.abs(kx) + Math.abs(ky) >= 0.15; i++) {
+    const mx = kx * f, my = ky * f;
+    moveUndead(g, v, mx, my);
+    kx -= mx; ky -= my;
   }
-  return { x, y };
+  return { x: v.x, y: v.y };
 }
+/** restSpot が滑りを写す一刻み（秒。ゲームの一刻みと同じ）。 */
+const KB_STEP = 1 / 60;
 
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = g.heroStrike;
@@ -2790,8 +2794,6 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
-    const at = restSpot(g, u);
-    g.drops.push({ id: g.id(), x: at.x, y: at.y + 2, load: { iron: ARMOR.iron } });
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
     g.play('guard_break', u.x, u.y, 0.9);
   }
@@ -2836,8 +2838,10 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('crow_caw', u.x, u.y, 0.7);
   }
   if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
-  const rest = restSpot(g, u);
+  const rest = restSpot(g, u); // とどめの一撃で押し戻しが伸びた後に測る
   leaveDebris(g, u, rest, byHand);
+  // 空の鎧の鉄くずも、崩れた鎧が滑り終えた所に残る。
+  if (u.kind === 'armor' && byHand) g.drops.push({ id: g.id(), x: rest.x, y: rest.y + 2, load: { iron: ARMOR.iron } });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;

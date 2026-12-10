@@ -366,7 +366,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
       each: () => { g.sfx.length = 0; },
       until: () => {
         far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y));
-        if (Npc.digFrame(n) >= 0) frames.add(Npc.digFrame(n));
+        if (Npc.digFrame(g, n) >= 0) frames.add(Npc.digFrame(g, n));
         // 掘り終えて鉄を担ぐのは、つるはしが当たった刻み。
         if (phase === 1 && n.haul?.phase === 2) endHit = g.sfx.some((e) => e.name === 'mine');
         phase = n.haul?.phase;
@@ -380,6 +380,23 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     expect(endHit).toBe(true);
     expect(s.stock.iron).toBeGreaterThan(0);
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+});
+
+describe('掘る姿', () => {
+  test('廃村の山のそばで敵と戦っている騎士は、掘る途中でも、つるはしを振る姿で描かない', () => {
+    const g = newGame(3);
+    noRaids(g);
+    toDay(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 1, t: 1, got: 0 };
+    const u = g.spawnUndead('zombie', n.x + 16, n.y, -1);
+    let dug = 0, ticks = 0;
+    run(g, 3, { each: () => { u.hp = 1e5; n.hp = n.maxHp; }, until: () => { ticks++; if (Npc.digFrame(g, n) >= 0) dug++; return false; } });
+    expect(ticks).toBeGreaterThan(10);
+    expect(dug).toBe(0);
   });
 });
 
