@@ -379,7 +379,7 @@ class ChunkBake {
     this.ground = world.ground; this.biome = world.terrain.biome;
   }
 
-  /** 塊の py 行目を焼く。 */
+  /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, ctx, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
     const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, micro, ash } = this;

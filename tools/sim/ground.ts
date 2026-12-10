@@ -45,6 +45,7 @@ for (const seed of seeds) {
         bake(w, cx, cy);
         ms += performance.now() - a;
         n++;
+        if (!put.length) throw new Error('焼いた画素を受け取れなかった（bakeChunk が putImageData で書かなくなった？）');
         const h = createHash('sha1');
         for (const d of put) h.update(d);
         prints[`${seed}/${mode}/${cx},${cy}`] = h.digest('hex').slice(0, 16);
@@ -60,8 +61,10 @@ if (cmd === 'save') {
   console.log(`指紋を ${file} に書き出した`);
 } else {
   const was = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
-  const diff = Object.keys(prints).filter((k) => k in was && was[k] !== prints[k]);
-  const missing = Object.keys(prints).filter((k) => !(k in was));
-  console.log(diff.length ? `違う塊 ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : '画素はすべて同じ');
-  if (missing.length) console.log(`${name} にない塊 ${missing.length} 個（シードが違う？）`);
+  const both = Object.keys(prints).filter((k) => k in was);
+  const diff = both.filter((k) => was[k] !== prints[k]);
+  const onlyNow = Object.keys(prints).length - both.length, onlyWas = Object.keys(was).length - both.length;
+  if (!both.length) console.log(`${name} と重なる塊がない（シードが違う？）`);
+  else console.log(diff.length ? `違う塊 ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : `重なる塊 ${both.length} 個の画素はすべて同じ`);
+  if (onlyNow || onlyWas) console.log(`片方にしかない塊：今だけ ${onlyNow} 個・${name} だけ ${onlyWas} 個（シードが違う？）`);
 }
