@@ -12,6 +12,7 @@ import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
+import { PileSpots } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -501,6 +502,7 @@ export class Renderer {
     this.builds.clear();
     this.fallAt.clear();
     this.builtAt.clear();
+    this.piles.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
     this.drift = new Drift(); // 前の世界の川を流れていた物も
@@ -2081,7 +2083,8 @@ export class Renderer {
 
     // 建物。
     for (const b of g.buildings) {
-      if (!inView(b.x, b.y, b.evict ? 100 : 60)) continue;
+      // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
+      if (!inView(b.x, b.y, b.evict ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
@@ -2113,7 +2116,7 @@ export class Renderer {
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = this.pileSpot(b);
+        const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
         const v = this.pileVariant(b), a = this.cam.angle + b.rot;
         if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
@@ -2470,13 +2473,8 @@ export class Renderer {
     return h;
   }
 
-  /** 資材の山を置く所（戸口の脇）。戸口は建物の向きに回した正面（模型の南）の外にあるので、同じ向きに回して戸口の少し先の脇に置く。 */
-  private pileSpot(b: Building): { x: number; y: number } {
-    const c = Math.cos(b.rot), s = Math.sin(b.rot);
-    const door = (b.doorY - b.y) * c - (b.doorX - b.x) * s;
-    const lx = b.w * 0.32, ly = door + 5;
-    return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
-  }
+  /** 資材の山の置き場所（pilespot.ts）。 */
+  private piles = new PileSpots();
 
   /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
   private pileVariant(b: Building): number | null {
@@ -4496,6 +4494,8 @@ const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', '
 const SCAFFOLD_ABOVE = 12;
 /** 石を吊り上げる滑車を足場に立てる、大きな建物。 */
 const HOISTED = new Set<string>(['chapel', 'watchtower']);
+/** 足場を組む建物（家ははしごだけなので入れない）。資材の山を足場の外に離す。 */
+const pileScaffolded = (b: Building) => SCAFFOLDED.has(b.type) && b.type !== 'house';
 
 /** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
 function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {
