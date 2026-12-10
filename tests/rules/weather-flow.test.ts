@@ -1,0 +1,336 @@
+// 天気の移り変わり（設計書 §49）。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Weather } from '../../src/game/types';
+import * as Wx from '../../src/game/weather';
+import { dayLen, nightLen, seasonOf } from '../../src/game/time';
+import { lightSources, nextLightFrame } from '../../src/game/light';
+import { newGame, toDusk, run } from '../helpers/game';
+
+/** 天気が移った一つ。at はその日の夜明けからの秒。 */
+interface Change { day: number; at: number; night: boolean; from: Weather; to: Weather; told: boolean }
+
+/** 時計と天気だけを一歩進める（世界の暮らしは動かさない）。 */
+function tick(g: Game, step: number): void {
+  g.clock.t += step;
+  const total = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day);
+  if (g.clock.t >= total) { g.clock.t -= total; g.clock.day++; }
+  Wx.update(g, step);
+}
+
+/**
+ * 時計と天気だけを進める（世界の暮らしは動かさない）。天気が移るたびに記録する。
+ * told は、移る前にその天気の兆しを出してあったか。
+ */
+function spin(g: Game, days: number, step = 2): { changes: Change[]; spells: Map<Weather, number[]> } {
+  const changes: Change[] = [], spells = new Map<Weather, number[]>();
+  const end = g.clock.day + days;
+  let since = 0;
+  while (g.clock.day < end) {
+    const was = g.wx.now, next = g.wx.plan[0];
+    tick(g, step);
+    since += step;
+    if (g.wx.now !== was) {
+      changes.push({ day: g.clock.day, at: g.clock.t, night: g.night, from: was, to: g.wx.now, told: !!next?.told });
+      if (!spells.has(was)) spells.set(was, []);
+      spells.get(was)!.push(since);
+      since = 0;
+    }
+  }
+  return { changes, spells };
+}
+
+const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+
+describe('天気の移り変わり', () => {
+  test('天気は一日の途中でも変わる', () => {
+    const g = newGame();
+    const { changes } = spin(g, 40);
+    const midday = changes.filter((c) => !c.night && c.at > 60 && c.at < dayLen(g.cal, c.day) - 60);
+    expect(midday.length).toBeGreaterThan(10);
+  });
+
+  test('種類ごとに続く長さが違う：嵐は短く、晴れは長い。すぐ変わる時も、日をまたいで続く時もある', () => {
+    const g = newGame();
+    const { spells } = spin(g, 160);
+    const storm = spells.get('storm') ?? [], clear = spells.get('clear') ?? [];
+    expect(storm.length).toBeGreaterThan(3);
+    expect(mean(storm) * 2).toBeLessThan(mean(clear));
+    const all = [...spells.values()].flat();
+    expect(all.some((d) => d < 150)).toBe(true);
+    expect(all.some((d) => d > 600)).toBe(true);
+  });
+
+  test('次の天気は今の天気の隣へ移る：晴れからいきなり嵐になるのは、夏の夕立と春一番だけ', () => {
+    const g = newGame();
+    const { changes } = spin(g, 200);
+    const jumps = changes.filter((c) => c.from === 'clear' && c.to === 'storm');
+    for (const c of jumps) expect([0, 1]).toContain(seasonOf(g.cal, c.day));
+    expect(changes.filter((c) => c.from === 'storm' && c.to === 'clear').length).toBe(0);
+  });
+
+  test('季節に合う天気：冬は雨と嵐がなく、冬のほかは雪がない', () => {
+    const g = newGame();
+    const { changes } = spin(g, 200);
+    for (const c of changes) {
+      const s = seasonOf(g.cal, c.day);
+      // 季節の変わり目に残っていた天気は、すぐ移る（その移った先を見る）。
+      if (s === 3) expect(['rain', 'storm']).not.toContain(c.to);
+      else expect(c.to).not.toBe('snow');
+    }
+  });
+
+  test('夜に変わる天気は、夕方までに兆しが出ている', () => {
+    const g = newGame();
+    const { changes } = spin(g, 120);
+    const night = changes.filter((c) => c.night);
+    expect(night.length).toBeGreaterThan(10);
+    for (const c of night) expect(c.told, `${c.day}日 ${c.from}→${c.to}`).toBe(true);
+  });
+
+  test('雨や嵐の兆しは、できごとの欄にも出る', () => {
+    const g = newGame();
+    g.log.length = 0;
+    spin(g, 40);
+    expect(g.log.some((l) => l.text.includes('雨が来そうだ') || l.text.includes('夜は雨になりそうだ'))).toBe(true);
+  });
+
+  test('霧は夜から明け方に出て、日が高くなる前に消える。季節が霧ばかりにはならない', () => {
+    const g = newGame();
+    const { changes } = spin(g, 200);
+    const into = changes.filter((c) => c.to === 'fog'), out = changes.filter((c) => c.from === 'fog');
+    expect(into.length).toBeGreaterThan(5);
+    for (const c of into) expect(c.night).toBe(true);
+    for (const c of out) { expect(c.night).toBe(false); expect(c.at).toBeLessThan(dayLen(g.cal, c.day) * 0.45); }
+    // 季節ごとの霧は二つまで。
+    const per = new Map<string, number>();
+    for (const c of into) { const k = `${Math.floor((c.day - 1) / g.cal.yearLen)}:${seasonOf(g.cal, c.day)}`; per.set(k, (per.get(k) ?? 0) + 1); }
+    for (const n of per.values()) expect(n).toBeLessThanOrEqual(2);
+  });
+
+  test('明け方に霧の出る夜は、夕方の見張りにも分かっている', () => {
+    const g = newGame();
+    let found = false;
+    for (let i = 0; i < 60 && !found; i++) {
+      spin(g, 1);
+      g.clock.t = dayLen(g.cal, g.clock.day) - 70; // 夕方（夜の天気を決めた後）
+      g.wx.nightDay = 0;
+      Wx.planNight(g);
+      if (g.wx.plan.some((e) => e.w === 'fog')) { found = true; expect(Wx.foggyNight(g)).toBe(true); }
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe('面白さのための手', () => {
+  test('偏りすぎを防ぐ：雨と嵐がいつまでも続かない', () => {
+    const g = newGame();
+    let rough = 0, most = 0;
+    const end = g.clock.day + 200;
+    while (g.clock.day < end) {
+      tick(g, 2);
+      const w = g.wx.now;
+      rough = w === 'rain' || w === 'storm' ? rough + 2 : 0;
+      most = Math.max(most, rough);
+    }
+    expect(most).toBeLessThan(dayLen(g.cal, 1) * 3);
+  });
+
+  test('偏りすぎを防ぐ：季節らしい天気は、たいていその季節のうちに一度は出る', () => {
+    let ok = 0, all = 0;
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const g = newGame(seed);
+      const seen = new Map<string, Set<Weather>>();
+      const end = g.clock.day + g.cal.yearLen * 3;
+      while (g.clock.day < end) {
+        const k = `${Math.floor((g.clock.day - 1) / g.cal.yearLen)}:${seasonOf(g.cal, g.clock.day)}`;
+        if (!seen.has(k)) seen.set(k, new Set());
+        tick(g, 5);
+        seen.get(k)!.add(g.wx.now);
+      }
+      for (const [k, ws] of seen) { all++; if (ws.has((['rain', 'clear', 'rain', 'snow'] as Weather[])[Number(k.split(':')[1])])) ok++; }
+    }
+    expect(ok / all).toBeGreaterThan(0.85);
+  });
+
+  test('流れを見て振る：大きな被害の出た夜の明けは、荒れた天気が上がり、続く天気も穏やかに傾く', () => {
+    const roughShare = (mood: number, deaths: number | null) => {
+      let r = 0, n = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        const g = newGame(seed);
+        spin(g, 2 + (seed % 3)); // 夏の前の、春の終わり
+        g.wx.mood = mood;
+        if (deaths != null) Wx.onDawn(g, deaths);
+        const end = g.clock.day + 2;
+        while (g.clock.day < end) { tick(g, 5); n++; if (g.wx.now === 'rain' || g.wx.now === 'storm') r++; }
+      }
+      return r / n;
+    };
+    expect(roughShare(0, 3)).toBeLessThan(roughShare(1, null));
+  });
+
+  test('被害の出た朝に嵐なら、早めに上がる', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'storm';
+    g.wx.left = 300;
+    Wx.onDawn(g, 3);
+    expect(g.wx.left).toBeLessThanOrEqual(30);
+    expect(g.wx.mood).toBe(-1);
+  });
+
+  test('節目：初雪の一言は、冬ごとに一度だけ', () => {
+    const g = newGame();
+    g.log.length = 0;
+    spin(g, g.cal.yearLen * 2);
+    const n = g.log.filter((l) => l.text.startsWith('初雪')).length;
+    expect(n).toBeGreaterThanOrEqual(1);
+    expect(n).toBeLessThanOrEqual(2);
+  });
+
+  test('節目：長い日照りの後の雨は大雨で、長く降る（長さは決めた時に決まり、決めてある先の天気をずらさない）', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'cloudy';
+    g.wx.dry = 5000;
+    g.wx.left = 1;
+    g.wx.plan = [];
+    for (let i = 0; i < 50 && g.wx.plan[0]?.w !== 'rain'; i++) { g.wx.plan = []; Wx.extend(g); }
+    const e = g.wx.plan[0];
+    expect(e.w).toBe('rain');
+    expect(e.mark).toBe('heavy');
+    const dur = e.dur;
+    g.log.length = 0;
+    Wx.update(g, 2);
+    expect(g.weather).toBe('rain');
+    expect(g.wx.heavy).toBe(true);
+    expect(g.wx.left).toBeCloseTo(dur - 1, 5);
+    expect(g.log.some((l) => l.text.includes('大雨'))).toBe(true);
+  });
+
+  test('節目：春一番は、吹く年の春の初めに、曇りや晴れからいきなり来る長い嵐', () => {
+    let gales = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const g = newGame(seed);
+      g.log.length = 0;
+      spin(g, g.cal.yearLen * 2);
+      gales += g.log.filter((l) => l.text.startsWith('春一番')).length;
+    }
+    // 吹く年も吹かない年もある。
+    expect(gales).toBeGreaterThan(1);
+    expect(gales).toBeLessThan(16);
+  });
+});
+
+describe('見た目と効きは少しずつ移る', () => {
+  test('降り始めは、篝火の弱まりも雨の強さに合わせて間をとる', () => {
+    const g = newGame();
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true);
+    g.weather = 'clear'; nextLightFrame(g);
+    const r0 = lightSources(g).filter((l) => l.fire)[0].r;
+    g.wx.now = 'rain'; g.wx.from = 'clear'; g.wx.mix = 0.5; nextLightFrame(g);
+    const r1 = lightSources(g).filter((l) => l.fire)[0].r;
+    expect(r1 / r0).toBeCloseTo(0.875, 2);
+    expect(Wx.weights(g).rain).toBeCloseTo(0.5, 5);
+  });
+
+  test('荒れる前は、空（雲）が先の天気へ寄る', () => {
+    const g = newGame();
+    g.weather = 'cloudy';
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: 200, told: true }];
+    expect(Wx.sky(g)).toBe('rain');
+    g.wx.left = 500;
+    expect(Wx.sky(g)).toBe('cloudy');
+  });
+});
+
+describe('川は降った雨のたまり具合で増す', () => {
+  const autumn = (g: Game) => { for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 2) { g.clock.day = d; return; } };
+
+  test('にわか雨一つでは増さず、降り続くと増し、やんでもしばらく引かない', () => {
+    const g = newGame();
+    autumn(g);
+    g.clock.t = 30;
+    g.applyWeather();
+    expect(g.world.riverMode).toBe('normal');
+    g.weather = 'rain';
+    g.wx.left = 1e4; g.wx.plan = [];
+    Wx.update(g, 90);
+    expect(g.wx.swollen).toBe(false);
+    for (let i = 0; i < 40; i++) Wx.update(g, 10);
+    expect(g.wx.swollen).toBe(true);
+    expect(g.riverDue).toBe(true);
+    // フレームの終わりに川を変える。
+    g.update(1 / 20, null);
+    expect(g.world.riverMode).toBe('flood');
+    expect(g.log.some((l) => l.text.includes('雨が続いて川が増した'))).toBe(true);
+    // やんでもしばらくは引かない。
+    g.weather = 'clear';
+    for (let i = 0; i < 15; i++) Wx.update(g, 10);
+    expect(g.wx.swollen).toBe(true);
+    for (let i = 0; i < 60; i++) Wx.update(g, 10);
+    expect(g.wx.swollen).toBe(false);
+    g.update(1 / 20, null);
+    expect(g.world.riverMode).toBe('normal');
+  });
+});
+
+describe('保存', () => {
+  test('天気の移り変わりは保存して読み込んでも続く', async () => {
+    const { reload } = await import('../helpers/game');
+    const g = newGame();
+    spin(g, 3);
+    const before = JSON.stringify(g.wx);
+    const h = reload(g);
+    expect(JSON.stringify(h.wx)).toBe(before);
+  });
+});
+
+describe('レビューで見つかった筋書き', () => {
+  test('被害の出た朝に雨なら、兆しの出ていた嵐も来させず、穏やかに上がる', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'rain';
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'storm', dur: 150, told: true }, { w: 'rain', dur: 150, told: true }];
+    Wx.onDawn(g, 3);
+    expect(g.wx.plan.some((e) => e.w === 'storm' || e.w === 'rain')).toBe(false);
+  });
+
+  test('霧へ移り始めたばかりの時は、矢の外れやすさも晴れの時とほとんど同じ（効きも見た目と同じ速さで移る）', async () => {
+    const Residents = await import('../../src/game/residents');
+    const g = newGame();
+    toDusk(g); // 昼（闇の外れを入れない）
+    const foe = { x: g.home.x + 100, y: g.home.y };
+    g.weather = 'clear';
+    const clear = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    g.weather = 'fog';
+    const fog = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    g.wx.from = 'clear'; g.wx.mix = 0.02;
+    const early = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    expect(fog).toBeGreaterThan(clear + 0.05);
+    expect(early - clear).toBeLessThan((fog - clear) * 0.1);
+  });
+
+  test('予定に同じ天気が続けて並ばず、移りきらないほど短い天気も残らない', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'cloudy';
+    g.wx.left = 100;
+    g.wx.plan = [{ w: 'rain', dur: 100, told: false }, { w: 'cloudy', dur: 100, told: false }, { w: 'clear', dur: 5, told: false }, { w: 'cloudy', dur: 100, told: false }];
+    Wx.onDawn(g, 3);
+    expect(g.wx.plan).toHaveLength(0);
+    expect(g.wx.left).toBeCloseTo(405, 5);
+  });
+
+  test('春一番を吹かせる印は、春が過ぎると持ち越さない', () => {
+    const g = newGame();
+    g.wx.galeDue = true;
+    for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 1) { g.clock.day = d; break; }
+    Wx.update(g, 1);
+    expect(g.wx.galeDue).toBe(false);
+  });
+});

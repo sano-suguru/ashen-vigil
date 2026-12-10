@@ -6,7 +6,7 @@ import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
-import { AudioEngine } from './audio/audio';
+import { AudioEngine, WIND_WEATHER } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
 import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
@@ -36,6 +36,15 @@ import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
 import * as Report from './report/report';
 import { PerfRecorder, type FrameCtx } from './perf/record';
+import * as Wx from './game/weather';
+
+/** 風の音の強さの倍率：天気の移る途中は、前の天気との間（§49）。 */
+function windMul(g: Game): number {
+  const w = Wx.weights(g);
+  let m = 0;
+  for (const k in w) m += w[k as keyof typeof w] * (WIND_WEATHER[k as keyof typeof w] ?? 1);
+  return m;
+}
 
 /** 川の点の流れの速さ（白波の絵と同じ値。水の音に渡す）。世界が変わった時だけ作り直す。 */
 let speedWorld: World | null = null;
@@ -584,7 +593,7 @@ function memoryFrame(dt: number): void {
   // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
-  const weather = game.weather, lightning = game.lightning;
+  const wx = game.wx, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
   // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
   // 年が変わった時だけ作り直す（墓の数え直しや写しを、フレームごとにしない）。
@@ -596,6 +605,7 @@ function memoryFrame(dt: number): void {
   try {
     for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
     game.clock = { ...clock, day, t };
+    game.wx = { ...wx, plan: [] };
     game.weather = 'clear';
     game.lightning = 0;
     game.lights.scenery = { day: past, x: cam.x, y: cam.y };
@@ -604,7 +614,7 @@ function memoryFrame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, time });
   } finally {
     game.clock = clock;
-    game.weather = weather;
+    game.wx = wx;
     game.lightning = lightning;
     game.lights.scenery = null;
     game.swapBuildings(buildings);
@@ -736,7 +746,9 @@ function frame(dt: number): void {
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
-    weather: game.weather,
+    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で（§49）
+    rainAmt: Wx.amount(game, 'storm') + 0.6 * Wx.amount(game, 'rain'),
+    windMul: windMul(game),
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.cal, game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,

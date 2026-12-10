@@ -49,6 +49,7 @@ import { swingBell, chapelOf } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
+import * as Wx from './weather';
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
@@ -488,6 +489,8 @@ const OMEN_HEAR = 320;
 export function beginNight(g: Game): void {
   g.killedAtDusk = g.stats.killed;
   g.deathsAtDusk = g.stats.deaths;
+  // 明け方に霧の出る夜も、夕方には分かっている（§49）。
+  const fog = Wx.foggyNight(g);
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
@@ -497,9 +500,9 @@ export function beginNight(g: Game): void {
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
     // 季節の終わりの大群は前もって分かっているので、見えなくても見張りが取り違えることはない（§33 の 13）。
-    const blind = size !== 'horde' && (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
+    const blind = size !== 'horde' && (s.biome === B_FOREST || fog) && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
-      if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
+      if (size !== 'normal') g.addLog(fog ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
       // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
       swingBell(g, s, size === 'restless' ? 3 : 1, true);
