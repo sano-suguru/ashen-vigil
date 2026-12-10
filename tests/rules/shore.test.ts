@@ -2,10 +2,10 @@
 import { describe, expect, test } from 'vitest';
 import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, flowTexel, OUT } from '../../src/render/shore';
 import { Ground } from '../../src/render/ground';
-import { CELL as CELL_, GRID_W as GRID_W_ } from '../../src/game/constants';
+import { CELL as CELL_, GRID_W as GRID_W_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 // マスをすべて見る繰り返しで使うので、読み込んだ値を手元に写す。
-const CELL = CELL_, GRID_W = GRID_W_;
+const CELL = CELL_, GRID_W = GRID_W_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 describe('水の見た目の値', () => {
   const w = newGame(7).world;
@@ -168,9 +168,16 @@ describe('水の見た目の値', () => {
   test('湖から離れた川は、湖と川の水の境の扱いを受けない（深さも見え方もそのまま）', () => {
     // シード 5 には、湖のまわりの測る範囲の縁に川の岸がかかる所がある。
     const w5 = newGame(5).world, wf = w5.water, s = newShore();
+    // 見るのは湖のまわり（湖の外枠から 200 まで。測る範囲の縁はこの中にある）。
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < wf.lake.length; k++) {
+      if (wf.lake[k] < 0) continue;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+      x0 = Math.min(x0, gx * CELL); y0 = Math.min(y0, gy * CELL); x1 = Math.max(x1, gx * CELL); y1 = Math.max(y1, gy * CELL);
+    }
     let seen = 0, bad = 0;
-    for (let y = 2; y < 3072; y += 2)
-      for (let x = 2; x < 6144; x += 2) {
+    for (let y = Math.max(2, y0 - 200); y < Math.min(WORLD_H, y1 + 200); y += 2)
+      for (let x = Math.max(2, x0 - 200); x < Math.min(WORLD_W, x1 + 200); x += 2) {
         if (wf.lakeAt(x, y) < 63.9 || wf.at(x, y) >= 0) continue;
         seen++;
         shoreAt(w5, x, y, s);
