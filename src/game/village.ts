@@ -203,13 +203,20 @@ export function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: num
   return false;
 }
 
-/** 門から聖堂への通り道を空けておく。 */
-function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null): boolean {
+/** 門から聖堂への通り道を空けておく。rot：回して建てる物（見張り台）の向き。 */
+export function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null, rot = 0): boolean {
   const ch = chapel === undefined ? chapelOf(g, s) : chapel;
   if (!ch) return false;
-  const r = Math.max(w, d) / 2 + 10;
+  const half = Math.max(w, d) / 2, c = Math.cos(rot), sn = Math.sin(rot);
   for (const gate of s.gates) {
-    if (segDist(x, y, gate.x, gate.y, ch.x, ch.y + ch.d / 2 + 8) < r) return true;
+    const ex = ch.x, ey = ch.y + ch.d / 2 + 8;
+    let r = half;
+    // 回して建てる物（見張り台）は、道に直角な向きに体が届く長さで測る（斜めに向けば角が道へ出る）。今より近くは許さない。
+    if (rot) {
+      const dx = ex - gate.x, dy = ey - gate.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      r = Math.max(half, (w / 2) * Math.abs(nx * c + ny * sn) + (d / 2) * Math.abs(-nx * sn + ny * c));
+    }
+    if (segDist(x, y, gate.x, gate.y, ex, ey) < r + 10) return true;
   }
   return false;
 }
@@ -312,7 +319,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       let lw = def.w, ld = def.d + 12;
       if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
       if (overlapsAny(g, s, x, y, lw, ld, margin, own) || (others.length && overlapsAny(g, s, x, y, lw, ld, margin, others))) continue;
-      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch, rot)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
