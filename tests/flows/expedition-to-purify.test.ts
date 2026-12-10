@@ -3,9 +3,28 @@
 import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
+import * as Residents from '../../src/game/residents';
+import type { Site } from '../../src/game/types';
+import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse } from '../helpers/game';
 
 const STEP = 1 / 30;
+
+/** a から b の手前（斬りかかれる所）まで、まっすぐ歩いて行ける（間に木や岩がない）。 */
+function clearLine(g: Game, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let d = 0; d < l - 20; d += 2) if (!Residents.canStand(g, a.x + ((b.x - a.x) * d) / l, a.y + ((b.y - a.y) * d) / l)) return false;
+  return true;
+}
+
+/** 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。 */
+function openApproach(g: Game, s: Site): { x: number; y: number } {
+  for (let a = 0; a < 6.3; a += 0.05) {
+    const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
+    if (clearLine(g, at, s) && guardsOf(g, s).every((u) => u.kind !== 'tree' || clearLine(g, at, u))) return at;
+  }
+  throw new Error('廃村へまっすぐ入れる向きがない');
+}
 
 test('遠征から浄化まで、一続きに進められる', () => {
   const g = newGame();
@@ -14,8 +33,12 @@ test('遠征から浄化まで、一続きに進められる', () => {
 
   // 廃村の番人を片付け、瓦礫を漁って鉄を上限まで運ぶ。
   toDay(g);
-  teleport(g, ruin.x - ruin.r - 60, ruin.y);
+  const at0 = openApproach(g, ruin);
+  teleport(g, at0.x, at0.y);
   run(g, 1);
+  // 番人が出てから、樹へもまっすぐ行ける所へ移る。
+  const at = openApproach(g, ruin);
+  teleport(g, at.x, at.y);
   const fight = fighter(g, undefined, STEP);
   run(g, 60, { ...defend(fight), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);

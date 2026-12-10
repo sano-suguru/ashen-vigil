@@ -116,12 +116,21 @@ export function heroLightAt(k: Body): { x: number; y: number } {
 export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
   const w = g.world;
   let moved = false;
+  // 水の中では足が重い。
+  const sp = w.wadeSpeed(o.x, o.y);
+  dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
   const nx = o.x + dx;
-  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { o.x = nx; moved = true; }
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { if (trapped || w.canWade(o.x, o.y, nx, o.y)) { o.x = nx; moved = true; } else wet = true; }
   const ny = o.y + dy;
-  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { o.y = ny; moved = true; }
+  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { if (trapped || w.canWade(o.x, o.y, o.x, ny)) { o.y = ny; moved = true; } else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (!moved && wet) {
+    const s = w.shoreSlide(o.x, o.y, dx, dy);
+    if (s && friendlyPassable(w.nav[w.cellOf(s.x, s.y)])) { o.x = s.x; o.y = s.y; moved = true; }
+  }
   return moved;
 }
 
@@ -400,6 +409,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     } else applyDamage(g, dmg * 0.08, a);
     return;
   }
+  const aloft = Watch.heroAloft(g) != null;
   applyDamage(g, dmg, a);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
@@ -412,6 +422,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     k.action = 'hurt';
     k.actionT = 0;
   }
+  // 高い所から打ち落とされた時は、登り口に倒れ伏したままにする（押し退けると登り口から離れる。§36）。
+  if (aloft && Watch.heroAloft(g) == null) return;
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
 }
 

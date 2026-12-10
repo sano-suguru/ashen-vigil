@@ -160,6 +160,9 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const other = fencedOf(g);
     const npc = knightOf(g, other)!;
+    // 世界の並びによらず、いちばん弱い主の祭壇を集落の届く所へ寄せる。
+    const weakest = g.world.sites.filter((o) => M.altarUp(g, o)).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
+    weakest.x = other.x + 600; weakest.y = other.y;
     const weak = g.world.sites.filter((o) => M.altarUp(g, o) && Math.hypot(o.x - other.x, o.y - other.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
     expect(weak).toBeDefined();
     npc.gear = { sword: 2, armor: 2, shield: 1 };
@@ -179,8 +182,10 @@ describe('誰が浄化するか', () => {
 describe('黒い広がり', () => {
   test('黒い広がりの半径は「場所の半径＋200×穢れ÷100」で、その内側は穢れた地面になる', () => {
     const g = newGame();
-    const s = g.world.sites.find((o) => M.altarUp(g, o))!;
     Funeral.updateBlight(g);
+    // 生きている集落の柵の内には穢れが入らないので、広がりが集落に届かない場所で見る。
+    const s = g.world.sites.find((o) => M.altarUp(g, o) && g.world.blightSafe.every((z) =>
+      Math.hypot(o.x - z.x, o.y - z.y) > z.r + SAFE_OUT + (o.r + 200 * M.miasma(g, o) / 100) * BLIGHT_REACH))!;
     const r = s.r + 200 * M.miasma(g, s) / 100;
     expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1);
     expect(g.world.blightAt(s.x + s.r + 200 * M.miasma(g, s) / 100 * 0.5, s.y)).toBe(true);

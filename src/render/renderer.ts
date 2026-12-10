@@ -66,6 +66,8 @@ import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
+import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece, type LiftBridge } from './bridges';
+import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
 import { hordeEvening, hordeFires } from '../game/horde';
@@ -109,6 +111,12 @@ const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
+/** 夜の水面の照り返しが出はじめる暗さ。 */
+const SHEEN_FROM = 0.25;
+/** 照り返しの強さ。 */
+const SHEEN_GAIN = 0.9;
+/** 天気ごとの照り返しの強さ（月の見え方）。雨と嵐は水面が叩かれて砕けるのでほとんど光らない。 */
+const SHEEN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
 /** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
 const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
 /**
@@ -194,6 +202,9 @@ export interface RenderExtras {
   time: number;
 }
 
+/** 水に浸かり切った時に絵を沈める深さと、水面の線を足元からどれだけ上に引くか（ワールドの単位）。 */
+const WADE_SINK = 5, WADE_LINE = 1;
+
 /**
  * 木の描く姿（模型の番号）。切り株なら -1。切り株から生え直した若木は木として描く（§33 の 32）。
  * 穢れた地面の上の木は枯れて見え（設計書 §19）、広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
@@ -256,6 +267,9 @@ export class Renderer {
   private nctx: CanvasRenderingContext2D;
   /** この 1 フレームで面の向きの絵も描くか（仕上げを使う時だけ）。 */
   private normalsOn = false;
+  /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
+  private bridgesShown: readonly LiftBridge[] = [];
+  private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
@@ -268,6 +282,8 @@ export class Renderer {
   private emisPrev = true;
   /** 灯りの地図が今持っている、灯りのない一様な絵の鍵（同じなら塗り直さず、仕上げへ渡し直さない）。 */
   private lightKey = '';
+  /** 夜の水面の照り返しを、灯りの地図へ重ねる前に描く絵。 */
+  private sheenCv: HTMLCanvasElement | null = null;
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
@@ -583,10 +599,13 @@ export class Renderer {
     const sc = this.scenery;
     this.lookFrame++;
     this.trackBuilds(g, ex.time);
+    this.drawBridges(g, view);
+    pm('橋');
     if (!sc) this.drawGroundMarks(g);
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    this.collectBridges(list);
     if (!sc) this.collectMoths(g, list, ex.time);
     if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
@@ -753,7 +772,11 @@ export class Renderer {
     });
     // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のフレームと同じなら塗り直さない。
     const ambCss = rgbCss(amb, 0.5);
-    const key = lit.length ? '' : `${W}x${H}:${ambCss}`;
+    // 夜の水面の照り返し（設計書 §48）：月が雲に隠れるほど弱い。灯りと同じく明るい方を取る。
+    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * SHEEN_WEATHER[g.weather] * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
+    // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
+    const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.baked}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -779,6 +802,19 @@ export class Renderer {
       lc.arc(0, 0, r, 0, Math.PI * 2);
       lc.fill();
       lc.restore();
+    }
+    if (sheenM) {
+      // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
+      const sv = (this.sheenCv ??= document.createElement('canvas'));
+      if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
+      const sx = sv.getContext('2d')!;
+      sx.clearRect(0, 0, W, H);
+      sx.imageSmoothingEnabled = true;
+      if (this.ground!.drawSheen(sx, sheenM, cam.viewRect(120))) {
+        lc.globalAlpha = sheenK;
+        lc.drawImage(sv, 0, 0);
+        lc.globalAlpha = 1;
+      }
     }
     lc.globalCompositeOperation = 'lighter';
     lc.fillStyle = ambCss;
@@ -934,7 +970,7 @@ export class Renderer {
       if (d2 >= 0) a = Math.max(a, 0.6 * Math.exp(-d2 / 0.14));
     }
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所に（体の場所は立つ所・登り口で、高さを持たない）。
-    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: 0 };
+    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: this.liftAt(g.body.x, g.body.y) };
     const base = cam.toScreen(k0.x, k0.y, k0.z), rx = Math.round(base.x), ry = Math.round(base.y);
     const c = cam.toScreen(k0.x, k0.y, k0.z + WOUND_Z);
     const px = WOUND_SHAPE.map(([dx, dy]) => {
@@ -1316,6 +1352,51 @@ export class Renderer {
 
   // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
 
+  /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
+  private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
+    const cam = this.cam, shown: LiftBridge[] = [], pieces: BridgePiece[][] = [];
+    const seen = (b: { x: number; y: number; half: number }) => {
+      const r = b.half + 40;
+      return !(b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1);
+    };
+    for (const b of g.world.bridges) {
+      if (!seen(b)) continue;
+      shown.push(b);
+      pieces.push(bridgePieces(b));
+    }
+    // 崩れた大橋：落ちた所は、渡れるようになるまで持ち上げない。
+    const bb = g.world.brokenBridge;
+    if (bb && seen(bb)) {
+      const br = brokenBridgeOf(bb), open = g.world.brokenBridgeOpen;
+      shown.push(open ? br.as : br.asShut);
+      pieces.push(open ? br.open : br.shut);
+    }
+    for (const ps of pieces) for (const p of ps) if (p.part === 'pier') this.drawModel('bridge', p.variant, p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
+    this.bridgesShown = shown;
+    this.bridgePiecesShown = pieces;
+  }
+
+  /** 桁・たもと・欄干を、ほかの物と一緒に並べる。桁とたもとは奥の縁、欄干は自分の位置を鍵にする。 */
+  private collectBridges(list: Drawable[]): void {
+    const cam = this.cam;
+    for (const ps of this.bridgePiecesShown) {
+      for (const p of ps) {
+        if (p.part === 'pier') continue;
+        let key = cam.toScreen(p.x, p.y).y;
+        if (p.part !== 'rail') {
+          const ax = Math.cos(p.ang), ay = Math.sin(p.ang);
+          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.toScreen(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w).y);
+        }
+        const a = cam.angle + p.ang;
+        list.push({
+          key,
+          draw: () => this.drawModel('bridge', p.variant, p.x, p.y, a, 0, 1, 1, BRIDGE_SCALE),
+          shadow: p.part === 'rail' ? undefined : () => this.castShadow('bridge', p.variant, p.x, p.y, a, 0, 1, BRIDGE_SCALE),
+        });
+      }
+    }
+  }
+
   private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
@@ -1664,13 +1745,17 @@ export class Renderer {
     const c = this.castBy.get(owner);
     return c && c.frame >= this.lookFrame - 1 ? c : null;
   }
+  /** 足が水に浸かっているか（影を水の底に薄く落とす）。 */
+  private wading(x: number, y: number): boolean {
+    return !!this.game && this.game.world.soakAt(x, y) > 0.04;
+  }
   /** 人物の日の影を、影の絵と同じ濃さで落とす（描くのは drawSunShadows）。木や建物の影と重なっても濃くならない。 */
   private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
-    if (!c) return;
+    if (!c || this.wading(x, y)) return;
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
-    const s = this.cam.toScreen(x + c.ox, y + c.oy), k = this.cam.zoom * c.scale;
+    const s = this.cam.toScreen(x + c.ox, y + c.oy, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * c.scale;
     this.figDraws.cvs.push(sh.canvas);
     this.figDraws.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), sh.canvas.width * k, sh.canvas.height * k);
   }
@@ -1680,13 +1765,16 @@ export class Renderer {
    * （丸い影と形の影が重なって、影が二つに見えないように）。
    */
   private shadow(x: number, y: number, r: number, alpha = 0.3, owner?: object): void {
-    const s = this.cam.toScreen(x, y);
+    const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
-    const cast = owner ? this.castOf(owner) : null;
+    // 水に浸かった足元の影は、水の底に薄く落ちる（姿の形の影と火の影は水面に落とさない）。
+    const wet = this.wading(x, y);
+    if (wet) alpha *= 0.35;
+    const cast = owner && !wet ? this.castOf(owner) : null;
     // 日の影の濃さ（drawSunShadows で落とした分）。
     let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k) : 0;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
-    if (this.usingPost && this.frameDk > 0.2) {
+    if (this.usingPost && this.frameDk > 0.2 && !wet) {
       for (let i = 0; i < this.frameLights.length; i++) {
         const l = this.frameLights[i];
         if (!l.fire) continue;
@@ -1702,7 +1790,7 @@ export class Renderer {
           const q = Math.max(1, Math.round(len / (r * 2.2) / FIRE_SHADOW_STEP)) * FIRE_SHADOW_STEP;
           const fa = this.cam.angle + Math.round(Math.atan2(uy, ux) / FIRE_SHADOW_ARC) * FIRE_SHADOW_ARC;
           const sh = figureShadow(cast.sp, Math.cos(fa) * q, Math.sin(fa) * q * SQ);
-          const kz = this.cam.zoom * cast.scale, fs = this.cam.toScreen(x + cast.ox, y + cast.oy);
+          const kz = this.cam.zoom * cast.scale, fs = this.cam.toScreen(x + cast.ox, y + cast.oy, deckLift(this.bridgesShown, x, y));
           ctx.imageSmoothingEnabled = false;
           ctx.globalAlpha = Math.min(0.5, 0.6 * k);
           ctx.drawImage(sh.canvas, Math.round(fs.x - sh.ax * kz), Math.round(fs.y - sh.ay * kz), sh.canvas.width * kz, sh.canvas.height * kz);
@@ -1710,7 +1798,7 @@ export class Renderer {
           lit = Math.max(lit, Math.min(1, k * 1.5));
           continue;
         }
-        const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55);
+        const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55, deckLift(this.bridgesShown, x, y));
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
         ctx.save();
         ctx.translate(ex.x, ex.y);
@@ -1812,7 +1900,9 @@ export class Renderer {
         for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
-      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
+      // 水の中の大きな物（大岩・倒れ込んだ木）は面の向きも描く。描かないと下の水面の向きで照らされ、水の色に白く透ける。
+      const flat = d.name !== 'boulder' && d.name !== 'snag' && d.name !== 'wetrock';
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
     // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
     g.world.sceneItems.forEach((it, i) => {
@@ -2699,13 +2789,67 @@ export class Renderer {
   }
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
-  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1): void {
-    const s = this.cam.toScreen(x, y, z);
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
+    const s = this.cam.toScreen(x, y, z + deckLift(this.bridgesShown, x, y));
     const k = this.cam.zoom * scale;
+    const ctx = this.ctx;
+    // 水の中に立つ者は、浸かった深さだけ沈めて、水面より下を薄く透かし、水面に輪を描く（world.soakAt）。
+    const soak = wade && z <= 0.01 && this.game ? this.game.world.soakAt(x, y) : 0;
+    if (soak > 0.04) {
+      const sink = Math.round(soak * WADE_SINK * k), wl = Math.round(s.y) - Math.round(WADE_LINE * k);
+      if (sink > 0) {
+        const W = ctx.canvas.width, H = ctx.canvas.height, cx = Math.round(s.x);
+        // 水面の輪（脚のまわりの楕円）：奥の半分は体より先に、手前の半分は後に描く（脚が輪の中に立つ）。
+        const px = Math.max(1, Math.round(k)), rx = Math.round((5 + 2 * soak) * k * Math.min(1, scale)), ry = Math.max(px, Math.round(rx * SQ * 0.55));
+        this.wadeRing(cx, wl, rx, ry, px, alpha, true);
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, wl); ctx.clip();
+        this.drawSpriteAt(sp, s.x, s.y + sink, k, alpha, flash);
+        ctx.restore();
+        // 水面より下は、水の色に沈んで薄く透ける。
+        ctx.save(); ctx.beginPath(); ctx.rect(0, wl, W, H - wl); ctx.clip();
+        this.drawSpriteAt(sp, s.x, s.y + sink, k, alpha * 0.3, false, false);
+        ctx.restore();
+        this.wadeRing(cx, wl, rx, ry, px, alpha, false);
+        return;
+      }
+    }
+    this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
+  }
+
+  /**
+   * 絵の上下のずれ（ワールドの高さ）：橋の桁の上なら持ち上げ、水に浸かっていれば沈める（drawSprite と同じ）。
+   * 絵の上に重ねる物（縁の光・名札・棒・運ぶ荷・傷）も、これだけずらして絵に付いて行かせる。
+   */
+  private liftAt(x: number, y: number, z = 0, wade = true, scale = 1): number {
+    let d = deckLift(this.bridgesShown, x, y);
+    if (wade && z <= 0.01 && this.game) {
+      const soak = this.game.world.soakAt(x, y);
+      if (soak > 0.04) d -= soak * WADE_SINK * scale;
+    }
+    return d;
+  }
+
+  /** 水面の輪の半分（back は奥の上の弧、でなければ手前の下の弧）。点で描く（線を引くとぼやける）。 */
+  private wadeRing(cx: number, cy: number, rx: number, ry: number, px: number, alpha: number, back: boolean): void {
+    const ctx = this.ctx;
+    ctx.globalAlpha = (back ? 0.35 : 0.55) * alpha;
+    ctx.fillStyle = back ? '#9fb4b2' : '#c4d4d0';
+    for (let i = -rx; i <= rx; i += px) {
+      const u = i / rx, o = Math.round((Math.sqrt(Math.max(0, 1 - u * u)) * ry) / px) * px;
+      // 輪は途切れ途切れに（ずっとつながった線は、置いた輪っかに見える）。
+      if (Math.abs(u) > 0.25 && Math.abs(u) < 0.45) continue;
+      ctx.fillRect(cx + i, back ? cy - o : cy + o, px, px);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 絵を、画面の (sx, sy) を足元にして描く（drawSprite の中身）。 */
+  private drawSpriteAt(sp: Sprite, sx: number, sy: number, k: number, alpha: number, flash: boolean | number, extra = true): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
-    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
+    const dx = Math.round(sx - sp.ax * k), dy = Math.round(sy - sp.ay * k);
+    if (!extra) { ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k); ctx.globalAlpha = 1; return; }
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
@@ -2774,7 +2918,7 @@ export class Renderer {
       if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
       return;
     }
-    this.drawOverhead(r, ex, r.x, r.y, 0);
+    this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
   }
 
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
@@ -2910,12 +3054,13 @@ export class Renderer {
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
+    const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
+    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
     this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
-    const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    const top = lz + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -2992,7 +3137,7 @@ export class Renderer {
     this.drawSprite(sp, k.x + jx, k.y + jy, 0, flick, k.action === 'hurt');
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
     this.drawHeroWound(g);
-    const top = spriteTop(sp) + 3;
+    const top = this.liftAt(k.x, k.y) + spriteTop(sp) + 3;
     // 作業の進み具合。
     if (k.channel && !k.dead) {
       const s = this.cam.toScreen(k.x, k.y, top + 3);

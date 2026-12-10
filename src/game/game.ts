@@ -664,14 +664,19 @@ export class Game {
     const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
     if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
     else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
+    // 歩けるマス（nav）は、世界を作った直後はまだ木も岩も建物も入っていない。獣と一日目の朝の様子（設計書 §6）の
+    // 立てる場所を、動く時と同じマスで見るため、置く前に作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
     Wildlife.populate(this);
     this.rollWeather();
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
-    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩けるマスを作っておく。
-    Village.rebuildNav(this);
-    this.navDirty = false;
+    if (this.navDirty) {
+      Village.rebuildNav(this);
+      this.navDirty = false;
+    }
     Residents.openingScene(this);
     Records.arriveFromPast(this);
   }

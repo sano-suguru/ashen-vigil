@@ -10,6 +10,18 @@ import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import { USTATS } from '../../src/game/undead';
 import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
+import { N_FREE } from '../../src/world/world';
+
+/** 集落の北西の斜め（330 から外へ）で、まわりの開けた所（木や岩のマスに置かない）。 */
+function northwestOf(g: Game): { x: number; y: number } {
+  for (let d = 330; d < 480; d += 4) {
+    const x = g.home.x - d, y = g.home.y - d;
+    let open = true;
+    for (let dy = -16; dy <= 16 && open; dy += 8) for (let dx = -16; dx <= 16 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+    if (open) return { x, y };
+  }
+  throw new Error('北西に開けた所がない');
+}
 
 /** 集落から離れた所に骸骨兵を一体置く（主人公は遠くへ）。 */
 function skeletonAt(g: Game): Undead {
@@ -70,7 +82,8 @@ describe('骸骨兵の盾', () => {
     noRaids(g);
     jumpToDusk(g);
     // 集落の斜め（北西）に骸骨兵を置き、夜の集落へ歩かせる。
-    const u = UndeadSys.spawn(g, 'skeleton', g.home.x - 330, g.home.y - 330, -1);
+    const at = northwestOf(g);
+    const u = UndeadSys.spawn(g, 'skeleton', at.x, at.y, -1);
     u.sid = g.home.id;
     let checked = 0, diagonal = 0;
     for (let i = 0; i < 60; i++) {

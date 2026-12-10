@@ -273,17 +273,23 @@ describe('焦げ跡', () => {
   test('地面の塊を焼く時、隣の塊にはみ出した揺れた縁まで拾う（塊の境で直線に切れない）', () => {
     const g = newGame();
     // 塊の境（x = 256k）が、中心から半径の 1.08 倍の所に来るように置く。
-    const r = 100, k = 14, x = CHUNK * k - r * 1.08, y = g.home.y;
-    const sc = { x, y, r };
-    const cy = Math.floor(y / CHUNK);
-    expect(scorchTouches(sc, CHUNK * k, CHUNK * cy, CHUNK * (k + 1), CHUNK * (cy + 1))).toBe(true);
-    // 隣の塊の中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
-    let inside = 0;
-    for (let py = y - r; py <= y + r; py += 2) {
-      const px = CHUNK * k + 1;
-      if (Math.hypot(px - x, py - y) < scorchEdge(px, py, sc, g.world.seed)) inside++;
+    // 縁の揺れは場所で決まるので、縁がその境の側へふくらむ高さを探す。
+    const r = 100, k = 14, x = CHUNK * k - r * 1.08;
+    let found = false;
+    for (let j = 0; j < 40 && !found; j++) {
+      const y = g.home.y + j * 53, sc = { x, y, r };
+      // 隣の塊の中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
+      let inside = 0;
+      for (let py = y - r; py <= y + r; py += 2) {
+        const px = CHUNK * k + 1;
+        if (Math.hypot(px - x, py - y) < scorchEdge(px, py, sc, g.world.seed)) inside++;
+      }
+      if (!inside) continue;
+      found = true;
+      const cy = Math.floor(y / CHUNK);
+      expect(scorchTouches(sc, CHUNK * k, CHUNK * cy, CHUNK * (k + 1), CHUNK * (cy + 1))).toBe(true);
     }
-    expect(inside).toBeGreaterThan(0);
+    expect(found).toBe(true);
   });
 
   test('古い焦げ跡を捨てる時も、その跡を焼き直す', () => {

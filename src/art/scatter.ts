@@ -351,3 +351,122 @@ function flowers(): VoxelModel {
   }
   return m;
 }
+
+// ---- 水辺の飾り（設計書 §48。置き場所は render/scatter.ts の水辺の決まり）----
+
+const REED = [0x4a5230, 0x535a34, 0x42492b, 0x5a5e38];
+const REED_TIP = [0x7a7448, 0x6e6a42, 0x847a4e];
+const CATTAIL = [0x4a3424, 0x553c28];
+
+/** 葦の群れ：細く背の高い茎と、ところどころ穂（蒲の穂）。v で茎の数と背が変わる。 */
+export function reeds(v: number): VoxelModel {
+  const m = new VoxelModel(9, 9, 16);
+  const s = 700 + v;
+  const n = 9 + (v % 3) * 4;
+  for (let i = 0; i < n; i++) {
+    const a = hh(i, 0, 0, s) * Math.PI * 2, rr = hh(i, 1, 0, s) * 3.2;
+    const bx = 4 + Math.cos(a) * rr, by = 4 + Math.sin(a) * rr;
+    const h = 8 + Math.floor(hh(i, 2, 0, s) * (6 + (v % 2) * 2));
+    const lean = (hh(i, 3, 0, s) - 0.5) * 2.2, ld = hh(i, 4, 0, s) * Math.PI * 2;
+    for (let z = 0; z <= h; z++) {
+      const t = z / h;
+      const x = bx + Math.cos(ld) * lean * t * t, y = by + Math.sin(ld) * lean * t * t;
+      const c = z >= h - 1 ? pick(REED_TIP, i, z, s) : pick(REED, i, z, s);
+      m.put(x, y, z, shade(c, z === 0 ? 0.65 : 1));
+    }
+    // 穂：茎の上に、茶色の太い所を二つ。
+    if (hh(i, 5, 0, s) < 0.3) for (let z = h - 3; z <= h - 2; z++) m.put(bx + Math.cos(ld) * lean * 0.6, by + Math.sin(ld) * lean * 0.6, z, pick(CATTAIL, i, z, s));
+  }
+  return m;
+}
+
+/** 水の中の岩：濡れて暗い下の方と、乾いた上、水際を回る白い泡。 */
+export function wetRock(v: number): VoxelModel {
+  const m = new VoxelModel(12, 12, 5);
+  const s = 800 + v;
+  const r = 2.2 + (v % 3) * 0.7;
+  const cx = 6 + (hh(0, 0, 0, s) - 0.5), cy = 6 + (hh(1, 0, 0, s) - 0.5);
+  m.ell(cx, cy, 0, r * 1.25, r, r * 0.85, (x, y, z) => {
+    // 川の石は濡れて暗い（明るい石の色のままだと、水の上で白く浮く）。
+    let c = jit(mix(pick(C.stoneDark, x >> 1, y >> 1, s), 0x2c3432, 0.2), x, y, z, 0.07);
+    if (z < 1.5) c = mix(c, 0x1e2624, 0.5); // 濡れた所
+    else if (hh(x, y, z, s) < 0.25) c = mix(c, pick(C.moss, x, y, z), 0.5);
+    return c;
+  });
+  // 泡：水際を途切れ途切れに回る。
+  for (let k = 0; k < 18; k++) {
+    const a = (k / 18) * Math.PI * 2;
+    if (hh(k, 7, 0, s) < 0.55) continue;
+    const fx = cx + Math.cos(a) * (r * 1.25 + 1), fy = cy + Math.sin(a) * (r + 1);
+    if (m.get(Math.round(fx), Math.round(fy), 0)) continue;
+    m.put(fx, fy, 0, jit(0x88908e, k, 0, 0, 0.05));
+  }
+  return m;
+}
+
+/** 流木：白く晒された幹と、折れた枝。 */
+export function driftwood(v: number): VoxelModel {
+  const m = new VoxelModel(16, 8, 3);
+  const s = 900 + v;
+  const L = 10 + (v % 3) * 2, y0 = 3 + hh(0, 0, 0, s) * 2, tilt = (hh(1, 0, 0, s) - 0.5) * 2;
+  const bleach = (x: number, y: number, z: number) => jit(mix(pick(C.woodGrey, x >> 1, 0, s), 0x9a9284, 0.4), x, y, z, 0.05);
+  m.beam([8 - L / 2, y0 - tilt, 0.6], [8 + L / 2, y0 + tilt, 0.6], 0.9 + (v % 2) * 0.3, bleach);
+  // 根の側の太い所と、折れた枝。
+  m.ell(8 - L / 2, y0 - tilt, 0.6, 1.4, 1.4, 1.2, bleach);
+  m.beam([8 + 1, y0 + tilt * 0.2, 1], [8 + 3, y0 + 3, 1.6], 0.4, bleach);
+  return m;
+}
+
+/** 倒れ込んだ木：岸から水へ斜めに沈む幹と、岸の側に立った根の板。根は土をつけたまま。 */
+export function snag(v: number): VoxelModel {
+  const m = new VoxelModel(30, 14, 9);
+  const s = 950 + v;
+  const L = 20 + (v % 3) * 3, y0 = 7 + (hh(0, 0, 0, s) - 0.5) * 2, bow = (hh(1, 0, 0, s) - 0.5) * 3;
+  const bark = (x: number, y: number, z: number) => jit(mix(pick(C.wood, x >> 1, 0, s), 0x2e2a24, z < 1 ? 0.5 : 0.15), x, y, z, 0.06);
+  // 幹：根の側（x 小）は高く、梢の側は水に沈む。
+  const x0 = 4, x1 = x0 + L;
+  m.beam([x0, y0, 3.2], [x0 + L * 0.55, y0 + bow, 1.6], 1.4, bark);
+  m.beam([x0 + L * 0.55, y0 + bow, 1.6], [x1, y0 + bow * 0.4, 0.3], 1.0, bark);
+  // 折れた太い枝が二、三本、水面から突き出す。
+  for (let k = 0; k < 2 + (v % 2); k++) {
+    const t = 0.45 + k * 0.17, bx = x0 + L * t, by = y0 + bow * (1 - t * 0.6);
+    const side = hh(k, 2, 0, s) < 0.5 ? -1 : 1;
+    m.beam([bx, by, 1.4], [bx + 2, by + side * (3 + hh(k, 3, 0, s) * 2), 3 + hh(k, 4, 0, s) * 3], 0.5, bark);
+  }
+  // 根の板：幹の付け根に立つ平たい円盤。土と根の筋。
+  m.ell(x0 - 1, y0, 4, 1.4, 4.2, 4, (x, y, z) => {
+    const c = hh(x, y, z, s) < 0.4 ? pick(C.soil, x, y, z) : pick(C.wood, x, y, z);
+    return jit(mix(c, 0x3a3026, 0.3), x, y, z, 0.07);
+  });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + hh(k, 5, 0, s);
+    m.beam([x0 - 1, y0, 4], [x0 - 2, y0 + Math.cos(a) * 6, 4 + Math.sin(a) * 4.5], 0.35, (x, y, z) => jit(0x3e342a, x, y, z, 0.08));
+  }
+  return m;
+}
+
+/** 水の中の大岩：早瀬や石の多い岸に、二つ三つ寄り添う。上は苔、下は濡れて黒く、上流の側に泡。 */
+export function boulder(v: number): VoxelModel {
+  const m = new VoxelModel(20, 20, 9);
+  const s = 980 + v;
+  const n = 1 + (v % 3);
+  for (let i = 0; i < n; i++) {
+    const r = (i === 0 ? 4.2 : 2.4) + hh(i, 0, 0, s) * 1.2;
+    const cx = 10 + (i === 0 ? 0 : (hh(i, 1, 0, s) - 0.5) * 10), cy = 10 + (i === 0 ? 0 : (hh(i, 2, 0, s) - 0.5) * 10);
+    m.ell(cx, cy, 0, r * 1.15, r, r * 0.9, (x, y, z) => {
+      // 川の岩は濡れて、岸の岩より暗い。上の乾いた所に苔。
+      let c = jit(mix(pick(C.stoneDark, x >> 1, y >> 1, s), 0x2c3432, 0.25), x, y, z, 0.08);
+      if (z < 1.5) c = mix(c, 0x1e2624, 0.55);
+      else if (z > r * 0.45 && hh(x >> 1, y >> 1, 0, s) < 0.5) c = mix(c, pick(C.moss, x, y, z), 0.6);
+      return c;
+    });
+    for (let k = 0; k < 22; k++) {
+      const a = (k / 22) * Math.PI * 2;
+      if (hh(k, 7, i, s) < 0.6) continue;
+      const fx = cx + Math.cos(a) * (r * 1.15 + 1), fy = cy + Math.sin(a) * (r + 1);
+      if (m.get(Math.round(fx), Math.round(fy), 0)) continue;
+      m.put(fx, fy, 0, jit(0x88908e, k, i, 0, 0.05));
+    }
+  }
+  return m;
+}
