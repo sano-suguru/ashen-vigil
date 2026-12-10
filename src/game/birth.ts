@@ -640,6 +640,11 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   return [...always, ...picked].sort((a, b) => a.age - b.age || a.day - b.day).map(({ age, text, day }) => ({ age: Math.min(cap, age), text, day }));
 }
 
+/** 記録を年の順に（同じ年なら記した順のまま）。生まれを置く時に記した今の暮らしの行（連れ合いなど）より、後から記す思い出の行が幼い年になる。 */
+function byAge(r: Resident): void {
+  r.record.sort((a, b) => (a.age ?? 0) - (b.age ?? 0));
+}
+
 // ---- 世界の一日目に生まれを置く ----
 
 /** 新しい世界の最初の一生（§26 A・B）。くじの年齢（最初の一生は 18〜25 歳）で一日目を迎える。 */
@@ -651,6 +656,7 @@ export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean
   if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
   const r = realize(g, kind, drawAge(rng, first, kind), rng);
   for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
+  byAge(r);
   Hero.possess(g, r);
   g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day, gentle: first || undefined };
   pickPeers(g, r);
@@ -664,6 +670,7 @@ export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resi
   const kind = force ?? draw(g, rng, false);
   const r = realize(g, kind, drawAge(rng, false, kind), rng);
   for (const s of memories(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
+  byAge(r);
   Hero.possess(g, r);
   g.lifeOver = null;
   g.life.interlude = undefined;
