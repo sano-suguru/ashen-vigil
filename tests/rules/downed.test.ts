@@ -208,7 +208,7 @@ describe('助け起こす（§45）', () => {
     expect(d.pool.t).toBeLessThan(Downed.DOWN.stain);
   });
 
-  test.fails('二度目に倒れて這い出した最初の筋は、前に倒れた所ではなく這った向きを向く', () => {
+  test('二度目に倒れて這い出した最初の筋は、前に倒れた所ではなく這った向きを向く', () => {
     const g = setup();
     for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
     const down = () => { g.body.invulnT = 0; g.body.hp = 1; Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie'); };
