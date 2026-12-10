@@ -244,8 +244,10 @@ export class UI {
 
     const miniWrap = el('div', 'minimap iron');
     this.mini = el('canvas');
-    this.mini.width = 240;
-    this.mini.height = 120;
+    // 表示の大きさ（style.css の .minimap canvas）と同じ画素数にして、拡大率の整数倍で描く（1 画素の印が抜けたり太ったりしないように）。
+    // 幅は上の欄が一段に収まる 180 のまま、高さだけ自分の集落の柵の輪が収まるまで取る。
+    this.mini.width = 180;
+    this.mini.height = 106;
     miniWrap.appendChild(this.mini);
     this.root.appendChild(miniWrap);
 
