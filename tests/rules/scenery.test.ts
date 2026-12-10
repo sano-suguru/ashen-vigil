@@ -118,18 +118,18 @@ describe('揺れる鐘（§41）', () => {
     }
   });
 
-  test('休んで日暮れを待つ間に鳴った鐘も揺れ始め、目を覚ました時に揺れて鳴っている', () => {
+  test('休んで日暮れを待つ間に鳴った鐘も揺れ始め、音はまとめて一度だけ鳴る', () => {
     const g = newGame();
     const s = g.home;
     g.resting = 'dusk';
     g.sfx.length = 0;
     Places.ringBell(g, s, 'dusk');
     expect(g.bells.has(s.id)).toBe(true);
-    expect(g.sfx).toHaveLength(0); // まとめた音は重ねない（一打は目を覚ましてから鳴る）
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']); // 休んでいる間の一打は鳴らないので、まとめた音を一度に
     g.resting = false;
     g.sfx.length = 0;
     for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
-    expect(g.sfx.some((e) => e.name === 'bell_strike')).toBe(true);
+    expect(g.sfx).toHaveLength(0); // 覚めてからも、その鐘の一打をまとめた音に重ねない
   });
 
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {

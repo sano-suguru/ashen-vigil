@@ -271,6 +271,20 @@ describe('主人公の仕事（§26 E）', () => {
     expect(t).toBeLessThan(total + 1.3); // 長さを越えた後の、最初の一振り
   });
 
+  test('長さを越えて最後の一振りを待つ間に手を止めても、仕事は失わずに仕上がる', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y;
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const c = g.body.channel!;
+    for (let n = 0; n < 60 * 8 && g.body.channel && c.t < c.total; n++) g.update(1 / 60, null);
+    expect(g.body.channel).toBe(c); // 長さは越えたが、まだ小刀が当たっていない
+    Ex.updateChannel(g, 1 / 60, true); // 動いて手を止める
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+  });
+
   test('捌いた獲物の、持ちきれない食料は置いていく', () => {
     const g = adult('hunter');
     const a = g.animals[0];

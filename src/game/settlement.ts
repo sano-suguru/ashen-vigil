@@ -45,22 +45,23 @@ export type Ring = keyof typeof RINGS;
  */
 export function ringBell(g: Game, s: Settlement | undefined, ring: Ring): void {
   const rg = RINGS[ring];
-  // 休んで日暮れ・夜明けを待つ間も揺らす（その鐘で目を覚まし、一打は覚めてから鳴る）。
-  if (!g.flowing && swingBell(g, s, ring)) return;
+  // 休んでいる間も揺らす（目を覚ました時に揺れている）。休んでいる間の一打は鳴らないので、まとめた音を一度に鳴らし、
+  // その揺れの一打は覚めてからも鳴らさない（まとめた音と重ねない）。
+  if (!g.flowing && swingBell(g, s, ring, !!g.resting) && !g.resting) return;
   const ch = rg.near ? chapelOf(g, s) : undefined;
   if (rg.near && !ch) return;
   g.play(rg.whole, ch?.x ?? null, ch?.y ?? null, rg.vol);
 }
 
 /** 鐘楼の鐘を揺らし始める（主人公の近くの集落だけ）。揺らせたか（後に回したのも含む）。 */
-export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boolean {
+export function swingBell(g: Game, s: Settlement | undefined, ring: Ring, mute = false): boolean {
   if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return false;
   const b = chapelOf(g, s);
   if (!b || b.broken || b.progress < 1) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
   if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = ring; return true; }
-  g.bells.set(s.id, { t: 0, ring });
+  g.bells.set(s.id, mute ? { t: 0, ring, mute } : { t: 0, ring });
   return true;
 }
 /** 打ち終えてから揺れが収まるまで（秒）。 */
@@ -73,7 +74,7 @@ export function stepBells(g: Game, dt: number): void {
     b.t += dt;
     // 鐘の揺れ（bellFrame）は一打の間の半ばで端に着く。
     const i = Math.floor(b.t / rg.beat - 0.5);
-    if (i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
+    if (!b.mute && i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
       const ch = chapelOf(g, g.settlement(sid));
       if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', rg.near ? ch.x : null, rg.near ? ch.y : null, rg.vol);
     }

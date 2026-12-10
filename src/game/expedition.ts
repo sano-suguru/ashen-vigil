@@ -666,7 +666,9 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const c = g.body.channel;
   if (!c) return;
   if (interrupted || g.body.dead) {
-    g.body.channel = null;
+    // 長さを越えて最後の一振りを待つ間に手を止めたら、そこで仕上げる（満ちた仕事を失わない）。
+    if (!g.body.dead && c.t >= c.total && workTarget(g, c)) finishChannel(g);
+    else g.body.channel = null;
     return;
   }
   const prev = c.t;
