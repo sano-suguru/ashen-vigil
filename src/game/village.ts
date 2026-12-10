@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
@@ -23,7 +23,7 @@ import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -291,8 +291,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
-  // 見張り台の足もとは回した敷地で見るので、どの向きでも収まる大きさで先に数えておく。
-  const groundW = tower ? Math.hypot(def.w, def.d) : def.w, groundD = tower ? groundW : def.d;
+  // 見張り台の足もとは回した敷地と梯子の下で見るので、どの向きでも収まる大きさで先に数えておく。
+  const groundW = tower ? Math.hypot(def.w, def.d + DOOR_OUT * 2) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
@@ -332,7 +332,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
       // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
-      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, rot, blocked))) continue;
+      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, DOOR_OUT, rot, blocked))) continue;
       bd = score;
       best = { x, y };
     }
@@ -366,18 +366,19 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 }
 
 /**
- * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d）の下に水や物があるか。
+ * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d に、模型の南の縁から ladder だけ延ばした帯を足したもの）の下に水や物があるか。
  * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
  * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
  * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
  */
-function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
-  const { hw, hd } = turnedHalf(w, d, rot);
+function blockedTurned(g: Game, x: number, y: number, w: number, d: number, ladder: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
+  // 囲む四角は、帯を南北の両側に延ばした大きさで取る（中心をずらさずに済み、帯の側は必ず含む）。
+  const { hw, hd } = turnedHalf(w, d + ladder * 2, rot);
   if (!ground(x, y, hw * 2, hd * 2)) return false;
   const nav = g.world.baseNav, wet = g.world.water.edge;
   const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
   // 縁の線がマスの境に重なる時（回していない向き）に隣のマスを数えないよう、両側とも縁のほんの少し内側まで。
-  const x0 = Math.min(0, EDGE_IN - w / 2), y0 = Math.min(0, EDGE_IN - d / 2), x1 = -x0, y1 = -y0;
+  const x0 = Math.min(0, EDGE_IN - w / 2), y0 = Math.min(0, EDGE_IN - d / 2), x1 = -x0, y1 = -y0 + ladder;
   for (let ly = y0; ly < y1 + step; ly += step)
     for (let lx = x0; lx < x1 + step; lx += step) {
       const px = Math.min(lx, x1), py = Math.min(ly, y1);

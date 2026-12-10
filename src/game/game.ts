@@ -16,7 +16,7 @@ import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall, bodyRect, lotOf } from './buildings';
+import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
@@ -733,7 +733,7 @@ export class Game {
     const b: Building = {
       id: this.id(), sid: s.id, type, x, y, rot, w, d, variant: v,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
-      ring, occupants: [], doorX: x, doorY: y + d / 2 + 6,
+      ring, occupants: [], doorX: x, doorY: y + d / 2 + DOOR_OUT,
     };
     if (type === 'farm') b.growth = 0;
     if (isWall(type)) {
@@ -741,10 +741,10 @@ export class Game {
       b.doorY = y;
     } else if (type === 'watchtower') {
       // 見張り台の梯子の下（模型の南面を、向き rot に回した側。§36）。
-      const r = bodyRect(b).y1 + 6 - y;
+      const r = bodyRect(b).y1 + DOOR_OUT - y;
       b.doorX = x - Math.sin(rot) * r;
       b.doorY = y + Math.cos(rot) * r;
-    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
+    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + DOOR_OUT; // 戸口は体（壁と軒）の南の縁の外
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
