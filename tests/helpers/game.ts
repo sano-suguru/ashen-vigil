@@ -355,7 +355,7 @@ const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**
  * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
- * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出入りする道（一番内側の門から、一番外の門を出て ROAD_IN 離れるまで）を見る。
+ * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出入りする道（一番内側の門から、一番外の門を出て門から ROAD_IN 離れるまで）を見る。
  * その先の道は、川を渡るなら橋を架けるので見ない。
  */
 export function wetGateFronts(w: World): string[] {
@@ -366,16 +366,13 @@ export function wetGateFronts(w: World): string[] {
     for (let j = 0; j < 2; j++) {
       const outer = lvs[lvs.length - 1][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
       const lines = [[...lvs.map((g) => g[j]), { x: outer.x + ox * ROAD_OUT, y: outer.y + oy * ROAD_OUT }]];
-      // 道は一番内側の門から出る（集落どうしの道は、受ける側の一番内側の門で終わる）。そこから一番外の門を出て、ROAD_IN 離れるまでの道を見る。
-      const g0 = lvs[0][j], out = RING_RADII[RING_RADII.length - 1] + ROAD_IN;
+      // 道は一番内側の門から出る（集落どうしの道は、受ける側の一番内側の門で終わる）。そこから一番外の門を通り、門から ROAD_IN 離れるまでの道を見る。
+      const g0 = lvs[0][j], off = (p: { x: number; y: number }) => Math.hypot(p.x - outer.x, p.y - outer.y) > ROAD_IN;
       for (const road of roads)
         for (const r of [road, road.slice().reverse()]) {
           if (Math.hypot(r[0].x - g0.x, r[0].y - g0.y) > 1) continue;
-          // 境を越える区間は境で切る（その先の橋は川を渡る所で、門の前ではない）。
-          const n = r.findIndex((p) => Math.hypot(p.x - st.x, p.y - st.y) > out);
-          if (n < 0) { lines.push(r); continue; }
-          const a = r[n - 1], b = r[n], da = Math.hypot(a.x - st.x, a.y - st.y), db = Math.hypot(b.x - st.x, b.y - st.y), t = (out - da) / (db - da);
-          lines.push([...r.slice(0, n), { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }]);
+          const m = r.findIndex((p) => !off(p)), n = r.findIndex((p, i) => i > m && off(p));
+          lines.push(r.slice(0, n < 0 ? r.length : n + 1));
         }
       for (const line of lines) {
         let wet: string | null = null;
