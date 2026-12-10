@@ -60,7 +60,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, BEAST, threatNear, USTATS } from '../game/undead';
+import { bellSwinging, BEAST, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -3160,9 +3160,11 @@ export class Renderer {
 
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
+    // 討たれた屍騎士は、滑り終えた所に騎士の亡骸（g.corpses）が残るので、滑り終えたら倒れた姿を描かない（二人に見えないように）。
+    if (dead && u.kind === 'deadknight' && u.kbX == null && u.kbY == null && this.game?.corpses.some((c) => c.knight && Math.abs(c.x - u.x) < 2 && Math.abs(c.y - u.y) < 2)) return;
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {
-      const a = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+      const a = undeadAlpha(u);
       for (let i = u.segs.length; i >= 1; i--) {
         const p = u.segs[i - 1], q = i === 1 ? u : u.segs[i - 2];
         const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
@@ -3248,7 +3250,7 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
     }
-    const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+    const alpha = undeadAlpha(u);
     const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;

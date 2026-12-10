@@ -5,7 +5,7 @@ import * as Places from '../../src/game/settlement';
 import { dayLen } from '../../src/game/time';
 import * as Residents from '../../src/game/residents';
 import * as Ex from '../../src/game/expedition';
-import { newGame, noRaids, toDay, jumpToDusk, jumpToDawn } from '../helpers/game';
+import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 describe('倒した屍者の跡（§41）', () => {
   test('手で倒した屍者は骨を残し、次の日のうちに片付いて消える', () => {
@@ -24,6 +24,36 @@ describe('倒した屍者の跡（§41）', () => {
     jumpToDusk(g); jumpToDawn(g);
     jumpToDusk(g); jumpToDawn(g);
     expect(g.debris.length).toBe(0);
+  });
+
+  test('跡は、打たれた亡骸が滑り終えて止まる所に残る（滑り去った後ろの地面に先に出ない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = Undead.spawn(g, 'zombie', g.body.x + 40, g.body.y, 0);
+    const x0 = u.x;
+    Undead.damageUndead(g, u, 9999, 20, 0); // 東へ押し戻す
+    expect(u.kbX ?? 0).toBeGreaterThan(2); // 打たれた向き（東）へ滑る
+    const d = g.debris[0];
+    run(g, 0.6);
+    expect(u.x).toBeGreaterThan(x0 + 2);
+    expect(Math.hypot(d.x - u.x, d.y - u.y)).toBeLessThan(1);
+  });
+
+  test('焼け崩れた屍者は、焼けて薄れた濃さから消えていく（倒れた時に濃く戻らない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = Undead.spawn(g, 'zombie', g.body.x + 40, g.body.y, 0);
+    u.burnT = 0.01;
+    let last = Undead.undeadAlpha(u);
+    for (let i = 0; i < 60 * 6 && g.undead.includes(u); i++) {
+      g.update(1 / 60, null);
+      const a = Undead.undeadAlpha(u);
+      expect(a).toBeLessThanOrEqual(last + 1e-9);
+      last = a;
+    }
+    expect(u.deadT).toBeGreaterThan(0);
   });
 
   test('跡を残しても、ゲームのくじは進まない（同じシードなら同じ成り行き）', () => {

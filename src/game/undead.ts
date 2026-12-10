@@ -2708,13 +2708,13 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 const DEBRIS_CAP = 160;
 
 /** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
-function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
+function leaveDebris(g: Game, u: Undead, at: { x: number; y: number }, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
   const dl = dayLen(g.cal, g.clock.day + 1);
-  g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
+  g.debris.push({ x: at.x, y: at.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }
 
@@ -2739,6 +2739,31 @@ function finishing(g: Game, u: Undead): void {
   if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
 }
 
+/**
+ * 屍者を描く濃さ（0〜1）。焼けている者は焼けるほど薄れ、倒れた者はしばらく倒れた姿を見せてから薄れて消える。
+ * 焼け崩れた者は、焼けて薄れた濃さからさらに薄れる（倒れた時に濃く戻ると、燃え尽きた者がもう一度現れて見える）。
+ */
+export function undeadAlpha(u: Undead): number {
+  const burn = u.burnT > 0 ? Math.min(1, Math.max(0.2, 1 - u.burnT / 2.5)) : 1;
+  if (u.deadT <= 0) return burn;
+  return burn * Math.min(1, Math.max(0, 1 - (u.deadT - 1.2) / 1.3));
+}
+
+/**
+ * 倒れた亡骸が、打たれた向きへ滑り終えて止まる所（押し戻しの残り。とどめなら finishing で伸ばした後）。
+ * 跡（骨・欠片・鉄くず・亡骸）はここに置く：打たれた所に置くと、亡骸が滑り去った後ろの地面に、先に跡が出て見える。
+ */
+function restSpot(g: Game, u: Undead): { x: number; y: number } {
+  // 滑りと同じく、通れない所の手前で止まる（moveUndead と同じく、横と縦を別々に確かめる）。
+  const kx = u.kbX ?? 0, ky = u.kbY ?? 0, n = Math.ceil(Math.hypot(kx, ky) * 4);
+  let x = u.x, y = u.y;
+  for (let i = 0; i < n; i++) {
+    if (passable(g, u, x + kx / n, y)) x += kx / n;
+    if (passable(g, u, x, y + ky / n)) y += ky / n;
+  }
+  return { x, y };
+}
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = g.heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
@@ -2759,7 +2784,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
-    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, load: { iron: ARMOR.iron } });
+    const at = restSpot(g, u);
+    g.drops.push({ id: g.id(), x: at.x, y: at.y + 2, load: { iron: ARMOR.iron } });
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
     g.play('guard_break', u.x, u.y, 0.9);
   }
@@ -2804,7 +2830,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('crow_caw', u.x, u.y, 0.7);
   }
   if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
-  leaveDebris(g, u, byHand);
+  const rest = restSpot(g, u);
+  leaveDebris(g, u, rest, byHand);
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -2821,7 +2848,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
         g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
-      Funeral.addRemains(g, r.id, u.x, u.y);
+      Funeral.addRemains(g, r.id, rest.x, rest.y);
     }
   }
   // 灰被りは倒れる時に灰を撒く。
@@ -2831,7 +2858,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
   if (u.kind === 'deadknight' && byHand) {
-    Funeral.addKnightCorpse(g, u.x, u.y);
+    Funeral.addKnightCorpse(g, rest.x, rest.y);
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);
     g.toasts.push(`騎士${mk?.name ?? ''}の亡骸を F で担ぎ、集落の墓地へ運べ。`);
