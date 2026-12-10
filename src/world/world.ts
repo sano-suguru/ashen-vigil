@@ -1438,15 +1438,16 @@ export class World {
       const gate = from.gate;
       const sx = gate.x + Math.cos(gate.angle) * ROAD_OUT, sy = gate.y + Math.sin(gate.angle) * ROAD_OUT;
       const path = this.roadPath(cost, used, sx, sy, tx, ty);
-      let pts: { x: number; y: number }[] = [...from.inner, { x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
-      pts.push(...path.slice(1, -1), { x: tx, y: ty }, ...tail);
+      let pts: { x: number; y: number }[] = [{ x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
+      pts.push(...path.slice(1, -1), { x: tx, y: ty });
       pts = smoothPath(pts, 3);
       pts = this.bridgeRoad(pts, link);
       for (const p of pts) {
         const tx2 = clamp(Math.floor(p.x / TCELL), 0, TW - 1), ty2 = clamp(Math.floor(p.y / TCELL), 0, TH - 1);
         used[tx2 + ty2 * TW] = 1;
       }
-      roads.push(pts);
+      // 輪の内の分は、橋を架ける・相乗りの道筋には数えない（柵の内に橋を架けたり、ほかの道を輪の内へ引き込んだりしない）。
+      roads.push([...from.inner, ...pts, ...tail]);
     };
     // 集落どうし（門から門へ）を先に：大きな道に、場所への小道が相乗りする。
     for (let i = 0; i < this.starts.length; i++)

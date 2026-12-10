@@ -389,3 +389,17 @@ export function wetGateFronts(w: World): string[] {
   }
   return bad;
 }
+
+/** 道の出る門のうち、道が一番内側の門まで届いていない所（届かないと、小さな輪の集落では道が門の手前で切れる）。 */
+export function roadsShortOfGate(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const bad: string[] = [];
+  for (const st of w.starts)
+    for (let j = 0; j < 2; j++) {
+      const g0 = makeGates(st.x, st.y, 0)[j], outer = makeGates(st.x, st.y)[j];
+      const used = roads.some((r) => r.some((p) => Math.hypot(p.x - outer.x, p.y - outer.y) < ROAD_IN));
+      const reach = roads.some((r) => [r[0], r[r.length - 1]].some((p) => Math.hypot(p.x - g0.x, p.y - g0.y) < 1));
+      if (used && !reach) bad.push(`集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門`);
+    }
+  return bad;
+}
