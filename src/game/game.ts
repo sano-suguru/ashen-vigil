@@ -9,7 +9,7 @@ import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CEL
 // 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
@@ -108,6 +108,8 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 /** 夜明けの仕事の残り（Game.dawnStage）のうち、川の様子を変える段。 */
 const RIVER_STAGE = 3;
+/** 冬のうち、川が岸の縁だけ凍っている初めの日の割合（設計書 §48「季節」）。 */
+export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
 export const SAVE_VERSION = 55;
@@ -1075,7 +1077,10 @@ export class Game {
   applyWeather(): void {
     const s = seasonOf(this.cal, this.clock.day);
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
-    const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
+    // 冬の初めの数日は岸の縁だけが凍り、そのあと全部が凍る。夏は水が引く（嵐の日は増水が勝つ）。設計書 §48「季節」。
+    const icing = s === 3 && seasonDay(this.cal, this.clock.day) < Math.max(1, Math.round(this.cal.plan[3] * ICING_SHARE));
+    const mode = s === 3 ? (icing ? 'icing' : 'frozen') : s === 0 || this.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
+    const was = this.world.riverMode;
     if (this.world.setRiverMode(mode)) {
       // 歩行グリッドは setRiverMode が水のマスだけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
       // 建物・柵・門のマス（持ち主のあるマス）は、作り直しても同じ印になるので触れない。持ち主の印が古い時（壊れた柵など）は、
@@ -1084,8 +1089,10 @@ export class Game {
       // 解けた川の上にいた者を岸へ。
       BodySys.unstick(this);
       if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
+      else if (mode === 'icing') this.addLog('川が岸から凍り始めた。真ん中はまだ流れていて、渡れない。', 'info');
       else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '大雨で川が増した。浅瀬は渡れない。', 'info');
-      else this.addLog('川の水が引いた。浅瀬がまた渡れる。', 'info');
+      else if (mode === 'low') this.addLog(was === 'flood' ? '川の水が引いた。浅瀬がまた渡れる。' : '日照りで川の水が引いた。州が広がり、浅い所を歩ける。', 'info');
+      else this.addLog(was === 'low' ? '川の水かさが戻った。' : '川の水が引いた。浅瀬がまた渡れる。', 'info');
     }
   }
 
