@@ -9,7 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { Ground, FLOW_STEP } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
-import { Drift } from './drift';
+import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
@@ -235,6 +235,8 @@ export class Renderer {
   readonly cam = new Camera();
   ground: Ground | null = null;
   private drift = new Drift();
+  /** 流れてくる枝を、岸の流木と同じ模型で描く（地面に散らした飾りと同じく、面の向きの絵は描かない）。 */
+  private readonly drawDrift: DrawBranch = (variant, x, y, angle, alpha) => this.drawModel('driftwood', variant, x, y, angle, 0, 1, alpha, 1, false, true);
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
@@ -608,7 +610,7 @@ export class Renderer {
     // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
     const rm = g.world.riverMode;
     this.drift.update(g.world, Math.min(0.1, dt), view, season === 2 && rm !== 'frozen' && rm !== 'icing', rm === 'flood', g.clock.day);
-    this.drift.draw(ctx, g.world, cam);
+    this.drift.draw(ctx, g.world, cam, this.drawDrift);
     pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;

@@ -113,7 +113,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   bridge: BRIDGE_VARIANTS,
   reeds: 6,
   wetrock: 3,
-  driftwood: 3,
+  driftwood: 6,
   snag: 3,
   boulder: 3,
 };
