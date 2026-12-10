@@ -115,18 +115,20 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
+/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 8（美咲の数字がちょうど収まる）、スタミナと満腹が 5。
+ * 下の欄の行の高さ 16 を超えないようにする（超えると欄が高くなり、告知の置き場所がずれる）。 */
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
-.bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 12px); }
-.bar.st { width: calc(var(--s) * 110px); height: calc(var(--s) * 8px); }
+.bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 14px); }
+.bar.st { width: calc(var(--s) * 110px); height: calc(var(--s) * 11px); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; }
 .bar .ghost { position: absolute; left: 0; top: 0; bottom: 0; background: #e8dcc0; opacity: 0.55; }
 .bar.hp .fill {
-  background: linear-gradient(180deg, #d87058 0, #d87058 calc(var(--s) * 1px), #a8402e calc(var(--s) * 1px), #a8402e calc(var(--s) * 4px), #7a2a20 calc(var(--s) * 4px));
+  background: linear-gradient(180deg, #d87058 0, #d87058 calc(var(--s) * 1px), #a8402e calc(var(--s) * 1px), #a8402e calc(var(--s) * 5px), #7a2a20 calc(var(--s) * 5px));
 }
 .bar.st .fill {
   background: linear-gradient(180deg, #e0c070 0, #e0c070 calc(var(--s) * 1px), #b0903c calc(var(--s) * 1px), #b0903c calc(var(--s) * 3px), #7a6024 calc(var(--s) * 3px));
 }
-.bar.fd { width: calc(var(--s) * 60px); height: calc(var(--s) * 8px); }
+.bar.fd { width: calc(var(--s) * 60px); height: calc(var(--s) * 11px); }
 .bar.fd .fill {
   background: linear-gradient(180deg, #a8c070 0, #a8c070 calc(var(--s) * 1px), #708c3c calc(var(--s) * 1px), #708c3c calc(var(--s) * 3px), #4a6024 calc(var(--s) * 3px));
 }
