@@ -95,13 +95,25 @@ export function findTarget(g: Game): Target | null {
     || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))) // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
     || (g.night && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop')); // 上で倒れた見張りは梯子の下に落ちる。夜は登るのが先
   if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
-  // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。拾う・掘る・摘むは担いだままできるので、そちらが先。
-  if (k.corpse != null) {
-    const s = settlementAt(g, k.x, k.y, 10);
-    const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'gate') return { kind: 'lower', s: rite ? s : undefined };
-  }
+  // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばでは、F で下ろして弔いを頼める（設計書 §19）。
+  //   ほかの所で下ろすのは G（lowerHere）。F を拾う・漁ると取り合わない。
+  const rs = k.corpse != null ? riteAt(g) : null;
+  if (rs) return { kind: 'lower', s: rs };
   return t;
+}
+
+/** 主人公のそばで、担いできた亡骸を弔ってもらえる集落（墓地・灰の碑・聖堂のそば）。 */
+function riteAt(g: Game): Settlement | null {
+  const k = g.body;
+  const s = settlementAt(g, k.x, k.y, 10);
+  return s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50) ? s : null;
+}
+
+/** G：担いでいる亡骸をその場に下ろす（弔いの場のそばなら、F と同じく弔いを頼める）。 */
+export function lowerHere(g: Game, ui: UI): void {
+  const k = g.body;
+  if (k.corpse == null || k.dead || k.down || k.channel || Watch.heroAloft(g)) return;
+  lowerChoice(g, ui, riteAt(g) ?? undefined);
 }
 
 function findTargetInner(g: Game): Target | null {

@@ -21,6 +21,7 @@ import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/wor
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
+import * as Funeral from './funeral';
 import { CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './motion';
 /** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
@@ -511,6 +512,7 @@ export function canBreakAltar(g: Game, s: Site): boolean {
 }
 
 export function startBreakAltar(g: Game, s: Site): void {
+  if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
   g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ
   g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }

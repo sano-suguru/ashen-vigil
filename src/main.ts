@@ -7,7 +7,7 @@ import { UI } from './ui/ui';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
 import { AudioEngine } from './audio/audio';
-import { findTarget, promptText, interact, type Target } from './interact';
+import { findTarget, promptText, interact, lowerHere, type Target } from './interact';
 import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
@@ -683,6 +683,9 @@ function frame(dt: number): void {
       target = findTarget(game);
       if (input.wasPressed('KeyF') && target) {
         interact(game, ui, target, hooks);
+        input.clear();
+      } else if (input.wasPressed('KeyG') && game.body.corpse != null) {
+        lowerHere(game, ui);
         input.clear();
       }
     }

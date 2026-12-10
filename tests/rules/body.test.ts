@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
-import { BODY, laidCorpse, priestHeal } from '../../src/game/body';
+import { BODY, CARRY_WALK, laidCorpse, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
 import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk } from '../helpers/game';
@@ -117,6 +117,69 @@ describe('運ぶ・作業', () => {
     expect(laidCorpse(g.body)).toBeNull();
     expect(c.x).toBe(g.body.x); // 担ぎ直した
     expect(c.y).toBe(g.body.y);
+  });
+});
+
+describe('亡骸を担ぐ重み（§19）', () => {
+  /** 野で亡骸を一体担いだ主人公。 */
+  function carrying() {
+    const g = newGame();
+    toDay(g);
+    const ruin = nearestRuin(g);
+    teleport(g, ruin.x - ruin.r - 80, ruin.y);
+    g.undead = [];
+    const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
+    Residents.die(g, v, '屍者に襲われた');
+    const c = g.corpses.find((o) => o.rid === v.id)!;
+    c.x = g.body.x; c.y = g.body.y; c.sid = -1;
+    expect(Funeral.shoulder(g, c)).toBeNull();
+    return { g, c };
+  }
+  const idle = (g: ReturnType<typeof newGame>) => walk(g, 0, 0);
+
+  test('担いでいる間は歩みが遅い', () => {
+    const step = (g: ReturnType<typeof newGame>) => {
+      const x0 = g.body.x;
+      run(g, 0.5, { input: () => walk(g, 1, 0), each: () => { g.undead = []; } });
+      return g.body.x - x0;
+    };
+    const free = carrying().g;
+    Funeral.lowerCorpse(free);
+    const plain = step(free);
+    const loaded = step(carrying().g);
+    expect(plain).toBeGreaterThan(0);
+    expect(loaded / plain).toBeCloseTo(CARRY_WALK, 1);
+  });
+
+  test('担いでいる間は跳んでかわせない', () => {
+    const { g } = carrying();
+    g.update(1 / 60, { ...idle(g), dodge: true });
+    expect(g.body.action).not.toBe('dodge');
+    expect(g.body.corpse).not.toBeNull();
+  });
+
+  test('斬ると、その場に下ろす（斬る振りはそのまま出る）', () => {
+    const { g, c } = carrying();
+    g.update(1 / 60, { ...idle(g), attack: true });
+    expect(g.body.corpse ?? null).toBeNull();
+    expect(c.carrier).toBeUndefined();
+    expect(g.body.action).toBe('attack');
+  });
+
+  test('祭壇を打ち始めると下ろす', () => {
+    const { g } = carrying();
+    Ex.startBreakAltar(g, g.world.sites[0]);
+    expect(g.body.corpse ?? null).toBeNull();
+  });
+
+  test('盾を構えると下ろす。松明の手で構えても下ろさない', () => {
+    const { g } = carrying();
+    g.body.offhand = 'torch';
+    g.update(1 / 60, { ...idle(g), block: true });
+    expect(g.body.corpse).not.toBeNull();
+    g.body.offhand = 'shield';
+    g.update(1 / 60, { ...idle(g), block: true });
+    expect(g.body.corpse ?? null).toBeNull();
   });
 });
 

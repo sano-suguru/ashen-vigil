@@ -9,6 +9,7 @@ import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
 import * as Body from '../../src/game/body';
 import { damageUndead } from '../../src/game/undead';
+import { findTarget } from '../../src/interact';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { SCORCH_REACH, RAGGED_OUT, G_RUIN, scorchEdge, scorchTouches, REGROW_DAYS } from '../../src/world/world';
 import { CHUNK } from '../../src/render/ground';
@@ -139,6 +140,24 @@ describe('主人公が亡骸を担ぐ', () => {
     expect(c.sid).toBe(g.home.id);
     expect(c.staged).toBeTruthy();
     expect(g.body.corpse).toBeNull();
+  });
+
+  test('F で下ろすのは弔いの場のそばだけ。野では F は下ろすことにならない（G で下ろす）', () => {
+    const g = village();
+    const v = adultOf(g, g.home)!;
+    Residents.die(g, v, '旅の夜に屍者に襲われた');
+    const c = g.corpses.find((o) => o.rid === v.id)!;
+    const spot = fieldSpot(g, g.home, 600);
+    c.x = spot.x; c.y = spot.y; c.sid = -1;
+    teleport(g, c.x, c.y);
+    g.undead = [];
+    expect(Funeral.shoulder(g, c)).toBeNull();
+    expect(findTarget(g)?.kind).not.toBe('lower');
+    const gp = Funeral.graveplots(g, g.home)[0];
+    teleport(g, gp.x, gp.y + gp.d / 2 + 14);
+    const t = findTarget(g);
+    expect(t?.kind).toBe('lower');
+    expect(t?.kind === 'lower' && t.s?.id).toBe(g.home.id);
   });
 
   test('主人公が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
