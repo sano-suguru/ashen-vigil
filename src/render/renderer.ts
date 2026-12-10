@@ -108,6 +108,12 @@ const SUN_ELEV = (40 * Math.PI) / 180;
 const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
+/** 夜の水面の照り返しが出はじめる暗さ。 */
+const SHEEN_FROM = 0.25;
+/** 照り返しの強さ。 */
+const SHEEN_GAIN = 0.55;
+/** 天気ごとの照り返しの強さ（月の見え方）。雨と嵐は水面が叩かれて砕けるのでほとんど光らない。 */
+const SHEEN_WEATHER: Record<string, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
 /** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
 const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
 /**
@@ -262,6 +268,8 @@ export class Renderer {
   private emisPrev = true;
   /** 灯りの地図が今持っている、灯りのない一様な絵の鍵（同じなら塗り直さず、仕上げへ渡し直さない）。 */
   private lightKey = '';
+  /** 夜の水面の照り返しを、灯りの地図へ重ねる前に描く絵。 */
+  private sheenCv: HTMLCanvasElement | null = null;
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
@@ -746,7 +754,9 @@ export class Renderer {
     });
     // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のフレームと同じなら塗り直さない。
     const ambCss = rgbCss(amb, 0.5);
-    const key = lit.length ? '' : `${W}x${H}:${ambCss}`;
+    // 夜の水面の照り返し（設計書 §48）：月が雲に隠れるほど弱い。灯りと同じく明るい方を取る。
+    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * (SHEEN_WEATHER[g.weather] ?? 0) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
+    const key = lit.length || sheenK > 0.01 ? '' : `${W}x${H}:${ambCss}`;
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -772,6 +782,19 @@ export class Renderer {
       lc.arc(0, 0, r, 0, Math.PI * 2);
       lc.fill();
       lc.restore();
+    }
+    if (sheenK > 0.01) {
+      // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
+      const sv = (this.sheenCv ??= document.createElement('canvas'));
+      if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
+      const sx = sv.getContext('2d')!;
+      sx.clearRect(0, 0, W, H);
+      sx.imageSmoothingEnabled = true;
+      if (this.ground!.drawSheen(sx, cam.matrix().map((v) => v * sc), cam.viewRect(120))) {
+        lc.globalAlpha = sheenK;
+        lc.drawImage(sv, 0, 0);
+        lc.globalAlpha = 1;
+      }
     }
     lc.globalCompositeOperation = 'lighter';
     lc.fillStyle = ambCss;

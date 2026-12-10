@@ -1,6 +1,6 @@
 // 水の見た目の値：速さと色の寄り（設計書 §48「見た目」。render/shore.ts）。
 import { describe, expect, test } from 'vitest';
-import { riverLooks, shoreAt, newShore, waterColor, OUT } from '../../src/render/shore';
+import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, OUT } from '../../src/render/shore';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
@@ -79,5 +79,75 @@ describe('水の見た目の値', () => {
     expect(lakeLeaf).toBeGreaterThan(0);
     expect(fastSeen).toBeGreaterThan(0);
     expect(fastLeaf).toBe(0);
+  });
+
+  /** 湖の沖（深さ 25 より深い）と岸寄り（深さ 3..10）の点。速い川の真ん中の点。 */
+  const at = (x: number, y: number) => shoreAt(w, x, y, newShore());
+  const lakeDeep: { x: number; y: number }[] = [], lakeShallow: { x: number; y: number }[] = [];
+  for (const l of w.lakes)
+    for (let y = l.y - l.r * 1.5; y < l.y + l.r * 1.5; y += 9)
+      for (let x = l.x - l.r * 1.5; x < l.x + l.r * 1.5; x += 9) {
+        const s = at(x, y);
+        if (!s.lake) continue;
+        if (s.e < -25) lakeDeep.push({ x, y });
+        else if (s.e < -3 && s.e > -10) lakeShallow.push({ x, y });
+      }
+  const fastPt = (() => {
+    for (let ri = 0; ri < L.rivers.length; ri++) {
+      const i = L.rivers[ri].speed.findIndex((v) => v > 0.7);
+      if (i >= 0) return w.rivers[ri].pts[i];
+    }
+    throw new Error('速い川がない');
+  })();
+  const lum = () => OUT[0] * 0.3 + OUT[1] * 0.59 + OUT[2] * 0.11;
+  const mean = (ps: { x: number; y: number }[], f: (x: number, y: number) => number) => ps.reduce((t, p) => t + f(p.x, p.y), 0) / ps.length;
+
+  test('凍った水は、深い所ほど暗い氷で、雪より暗い', () => {
+    const seed = w.seed;
+    expect(lakeDeep.length).toBeGreaterThan(20);
+    expect(lakeShallow.length).toBeGreaterThan(20);
+    const ice = (x: number, y: number) => { iceColor(at(x, y), x, y, 0.5, seed); return lum(); };
+    const deep = mean(lakeDeep, ice), shallow = mean(lakeShallow, ice);
+    expect(deep).toBeLessThan(shallow);
+    // 氷の上の雪（SNOW_ON_ICE。地面の雪も同じくらい明るい）より、沖の氷はずっと暗い。
+    expect(deep).toBeLessThan(150);
+  });
+
+  test('夜の照り返しは、静かな湖の沖で強く、岸の際と凍った水で弱い', () => {
+    const seed = w.seed;
+    const open = mean(lakeDeep, (x, y) => moonSheen(at(x, y), x, y, false, seed));
+    const ice = mean(lakeDeep, (x, y) => moonSheen(at(x, y), x, y, true, seed));
+    const edge = mean(lakeDeep, (x, y) => { const s = at(x, y); s.e = -0.5; return moonSheen(s, x, y, false, seed); });
+    expect(open).toBeGreaterThan(ice);
+    expect(open).toBeGreaterThan(edge * 4);
+  });
+
+  test('増水の川は岸寄りほど濁り、深い芯は暗い水のまま残る', () => {
+    const seed = w.seed, p = fastPt;
+    const s = at(p.x, p.y);
+    s.flood = true; s.walk = 0;
+    waterColor(s, false, p.x, p.y, 0.5, seed);
+    const coreBrown = OUT[0] - OUT[2];
+    // 岸の近くの水（深さ 1）。
+    s.e = -1;
+    waterColor(s, false, p.x, p.y, 0.5, seed);
+    const edgeBrown = OUT[0] - OUT[2];
+    expect(edgeBrown).toBeGreaterThan(coreBrown);
+    expect(coreBrown).toBeLessThan(0); // 芯は青みが残る
+  });
+
+  test('増水の間は、岸を越えた泥水が草地へ広がる（ふだんは広がらない）', () => {
+    const seed = w.seed, p = fastPt;
+    const s = at(p.x, p.y);
+    s.inner = 0; s.e = 1.5; s.lake = false;
+    let wet = 0, dry = 0;
+    for (let i = 0; i < 40; i++) {
+      const x = p.x + i * 3, y = p.y;
+      s.flood = true;
+      if (bankColor(s, x, y, 0.5, seed, 60, 80, 50) && OUT[0] > OUT[1]) wet++;
+      s.flood = false;
+      if (bankColor(s, x, y, 0.5, seed, 60, 80, 50) && OUT[0] > OUT[1]) dry++;
+    }
+    expect(wet).toBeGreaterThan(dry);
   });
 });
