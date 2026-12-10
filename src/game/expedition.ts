@@ -319,6 +319,33 @@ export function dropCarried(g: Game): void {
   k.gifts = undefined;
 }
 
+/** 新しく物を持てない理由（亡骸を担いでいる・満ちている）。持てるなら null。伐る・割る・摘む・捌く・漁る前の言葉に添える（interact.ts）。 */
+export function carryBlock(g: Game): string | null {
+  if (g.body.corpse != null) return '亡骸を担いでいる';
+  if (load(g) >= carryMax(g)) return 'これ以上は持てない';
+  return null;
+}
+
+/**
+ * 採った物を持つ。持ちきれない分は足元に落とし（後で拾える）、黙って失わない。持った量を返す。
+ * 足元の同じ物の上に重ねて、伐るたびに袋を増やさない。落としたらトーストで知らせる（浮かぶ言葉は手前の言葉に隠れやすい）。
+ */
+export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
+  const k = g.body;
+  const take = k.corpse != null ? 0 : Math.max(0, Math.min(n, carryMax(g) - load(g))); // 亡骸を担いでいる間は持てない
+  if (take > 0) k.carrying[res] = (k.carrying[res] ?? 0) + take;
+  const rest = n - take;
+  if (rest > 0) {
+    // 体の真下だと姿に隠れて見えないので、少し脇に置く。
+    const x = k.x + 9, y = k.y + 3;
+    const d = g.drops.find((o) => o.res === res && o.giftSid == null && dist(o.x, o.y, x, y) < 12);
+    if (d) d.amt += rest;
+    else g.drops.push({ id: g.id(), x, y, res, amt: rest });
+    g.toasts.push(`持ちきれない${RES_NAMES[res]} ${rest} を足元に置いた。（${carryText(g)}）`);
+  }
+  return take;
+}
+
 /** 落とした物を拾う。拾えた量を返す。 */
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);

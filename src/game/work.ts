@@ -10,7 +10,7 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, takeOrDrop, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
 import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -109,8 +109,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
-  if (amt <= 0) return;
+  const amt = Math.max(1, Math.round(base * m));
   p.amount--;
   if (p.amount <= 0) {
     if (p.kind === 'tree') p.kind = 'stump';
@@ -119,11 +118,17 @@ function finishGather(g: Game, i: number, rock: boolean): void {
     g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
   }
   const res = rock ? 'stone' : 'wood';
-  g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
+  const took = takeOrDrop(g, res, amt);
   practice(g, r, 'gather', 50);
   // 一振りごとに斧・つるはしの音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
-  g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
+  g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: fxText(res, took, amt) });
   first(g, r, rock ? 'mine' : 'chop', rock ? '初めて、自分の手で石を割った。' : '初めて、自分の手で木を伐った。');
+}
+
+/** 採れた量の浮かぶ言葉。持ちきれずに足元へ落とした分があれば添える。 */
+function fxText(res: keyof typeof RES_NAMES, took: number, amt: number): string {
+  if (took >= amt) return `${RES_NAMES[res]} +${amt}`;
+  return took > 0 ? `${RES_NAMES[res]} +${took}・${amt - took} は足元に` : `${RES_NAMES[res]} ${amt} は足元に`;
 }
 
 // ---- 狩る ----
@@ -144,12 +149,12 @@ function finishButcher(g: Game, id: number): void {
   const s = settlementOf(g);
   const base = a.kind === 'boar' ? 10 : a.kind === 'deer' ? 8 : 3;
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
+  const amt = Math.max(1, Math.round(base * m));
   g.animals = g.animals.filter((o) => o !== a);
-  g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
+  const took = takeOrDrop(g, 'food', amt);
   practice(g, r, 'hunt', 60);
   Hero.mark(g, 'hunt');
-  g.addFx({ kind: 'text', x: a.x, y: a.y, z: 20, life: 1.4, text: `食料 +${amt}` });
+  g.addFx({ kind: 'text', x: a.x, y: a.y, z: 20, life: 1.4, text: fxText('food', took, amt) });
   g.play('pick_up', a.x, a.y);
   first(g, r, 'hunt', `初めて、自分の手で獲物を仕留めた。（${a.kind === 'boar' ? '猪' : a.kind === 'deer' ? '鹿' : '兎'}）`);
 }
