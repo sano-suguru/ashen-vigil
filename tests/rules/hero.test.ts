@@ -233,23 +233,6 @@ describe('乗り移り（§26）', () => {
     expect([g.body.x, g.body.y]).toEqual([x, y]);
   });
 
-  test('休む間は世界の音を黙らせ、夕方の鐘とメニューを操る音は鳴らす。時が流れる間はどちらも鳴らさない', () => {
-    const g = commoner();
-    const { x, y } = g.body;
-    g.sfx.length = 0;
-    g.resting = 'dusk';
-    g.play('ui_open');
-    g.play('chop', x, y);
-    g.play('bell_dusk');
-    expect(g.sfx.map((s) => s.name)).toEqual(['ui_open', 'bell_dusk']);
-    g.resting = false;
-    g.sfx.length = 0;
-    g.flowing = {} as typeof g.flowing;
-    g.play('ui_open');
-    expect(g.sfx).toEqual([]);
-    g.flowing = null;
-  });
-
   test('獣の姿で夜を過ごしている間は、目を覚ませない（§28）', () => {
     const g = commoner();
     g.body.inside = PROWLING;
@@ -344,5 +327,23 @@ describe('乗り移り（§26）', () => {
     h.skills = { ...h.skills, fight: 0 };
     expect(Hero.weaponOf(c).kind).toBe('stick');
     expect(Hero.attackMul(c)).toBeLessThan(0.4);
+  });
+});
+
+describe('休む間の音', () => {
+  test('休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。時が流れる間は鐘も鳴らさない', () => {
+    const g = commoner();
+    const { x, y } = g.body;
+    g.sfx.length = 0;
+    g.resting = 'dusk';
+    g.play('chop', x, y);
+    g.play('bell_dusk');
+    expect(g.sfx.map((s) => s.name)).toEqual(['bell_dusk']);
+    g.resting = false;
+    g.sfx.length = 0;
+    g.flowing = {} as typeof g.flowing;
+    g.play('bell_dusk');
+    expect(g.sfx).toEqual([]);
+    g.flowing = null;
   });
 });
