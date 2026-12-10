@@ -248,22 +248,47 @@ describe('面白さのための手', () => {
     g.wx.left = 200;
     g.passNight();
     expect(g.night).toBe(false);
+    tick(g, 0.1); // 明けた朝の一コマ
     expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
   });
 
-  test('節目：年の最後の夜に降った初雪でも、次の冬の初雪をまた話す', () => {
+  test('節目：年の最後の夜に降った初雪は、春になった朝には話さず、次の冬の初雪はまた話す', () => {
     const g = newGame();
     g.clock.day = g.cal.yearLen;
     beforeFirstSnow(g, 0);
     g.clock.t = dayLen(g.cal, g.clock.day) + 50;
     g.wx.nightDay = g.clock.day;
     Wx.update(g, 0.1);
-    expect(g.wx.firstSnowDay).toBe(g.cal.yearLen + 1);
-    g.clock.day = g.cal.yearLen + 1;
+    tick(g, nightLen(g.cal, g.clock.day));
+    expect(seasonOf(g.cal, g.clock.day)).toBe(0);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(false);
     beforeFirstSnow(g, 100);
     g.wx.firstSnowYear = 0; // 去年の冬の初雪は降った
     Wx.update(g, 0.1);
     expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
+  });
+
+  test('節目：時が流れる間に降った初雪は、流れが止まったその日の昼に話す', () => {
+    const g = newGame();
+    beforeFirstSnow(g, 100);
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    Wx.update(g, 0.1);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(false);
+    g.flowing = null;
+    tick(g, 1);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
+  });
+
+  test('夕方の知らせは、日暮れ前に終わる天気を数えない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'cloudy';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 5;
+    g.wx.plan = [{ w: 'storm', dur: 60, told: true }, { w: 'cloudy', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
   });
 
   test('初雪の日でも、これから来る天気の兆しを先に話す', () => {
