@@ -154,16 +154,19 @@ describe('天気の移り変わり', () => {
 
 describe('面白さのための手', () => {
   test('偏りすぎを防ぐ：雨と嵐がいつまでも続かない', () => {
-    const g = newGame();
-    let rough = 0, most = 0;
-    const end = g.clock.day + 200;
-    while (g.clock.day < end) {
-      tick(g, 2);
-      const w = g.wx.now;
-      rough = w === 'rain' || w === 'storm' ? rough + 2 : 0;
-      most = Math.max(most, rough);
+    // 続く長さはくじなので、世界をいくつか見る（荒れた天気を選びにくくするだけで、長さに上限はない）。
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const g = newGame(seed);
+      let rough = 0, most = 0;
+      const end = g.clock.day + 200;
+      while (g.clock.day < end) {
+        tick(g, 2);
+        const w = g.wx.now;
+        rough = w === 'rain' || w === 'storm' ? rough + 2 : 0;
+        most = Math.max(most, rough);
+      }
+      expect(most, `${seed}`).toBeLessThan(dayLen(g.cal, 1) * 3.5);
     }
-    expect(most).toBeLessThan(dayLen(g.cal, 1) * 3);
   });
 
   test('偏りすぎを防ぐ：季節らしい天気は、たいていその季節のうちに一度は出る', () => {
@@ -488,6 +491,34 @@ describe('レビューで見つかった筋書き', () => {
     Wx.onDawn(g, 3);
     expect(g.wx.plan).toHaveLength(0);
     expect(g.wx.left).toBeCloseTo(405, 5);
+  });
+
+  test('明け方の霧を立てても、予定の後ろにあった春一番は、その年のうちに吹かせる', () => {
+    let saw = 0;
+    for (let seed = 1; seed <= 40 && saw < 3; seed++) {
+      const g = newGame(seed);
+      for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 0) { g.clock.day = d; break; }
+      g.wx.season = 0; g.wx.fogs = 0;
+      g.clock.t = dayLen(g.cal, g.clock.day) - 80; // 夜の天気を決める夕方
+      // 夜の予定の後ろに春一番を置き、霧が出たら、その春一番が予定から消えても印が戻る。
+      g.wx.left = 30; g.wx.plan = [{ w: 'clear', dur: 1e4, told: false }, { w: 'storm', dur: 200, told: false, mark: 'gale' }];
+      g.wx.galeDue = false;
+      Wx.planNight(g, false);
+      if (g.wx.plan.some((e) => e.w === 'fog')) {
+        saw++;
+        expect(g.wx.plan.some((e) => e.mark === 'gale') || g.wx.galeDue).toBe(true);
+      }
+    }
+    expect(saw).toBeGreaterThan(0);
+  });
+
+  test('昨夜の死者の数が分からない夜明けは、平和な夜として荒れやすくしない', () => {
+    const g = newGame();
+    g.wx.mood = 0;
+    Wx.onDawn(g, null);
+    expect(g.wx.mood).toBe(0);
+    Wx.onDawn(g, 0);
+    expect(g.wx.mood).toBeGreaterThan(0);
   });
 
   test('春一番を吹かせる印は、春が過ぎると持ち越さない', () => {

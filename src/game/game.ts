@@ -1032,7 +1032,7 @@ export class Game {
     this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
     const own = this.settlement(this.homeSid);
-    const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
+    const known = this.duskDead >= 0, n = known ? this.ownDead() - this.duskDead : 0;
     if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
     this.duskDead = -1;
     Oath.onDawn(this);
@@ -1069,7 +1069,7 @@ export class Game {
     tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
-    Wx.onDawn(this, n);
+    Wx.onDawn(this, known ? n : null);
     Funeral.onDawn(this);
     Events.onDawn(this);
     Events.heroDawn(this);

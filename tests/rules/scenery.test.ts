@@ -51,7 +51,7 @@ describe('倒した屍者の跡（§41）', () => {
     Undead.strikeByHero(g, false);
     const x0 = u.x;
     const drop = g.drops[g.drops.length - 1];
-    expect(drop.res).toBe('iron');
+    expect(drop.load.iron).toBeGreaterThan(0);
     run(g, 0.6, { step: 1 / 60 });
     expect(u.x).toBeLessThan(x0 - 30); // とどめで、ふつうの押し戻し（20）より遠くへ滑る
     expect(Math.hypot(drop.x - u.x, drop.y - 2 - u.y)).toBeLessThan(1);
