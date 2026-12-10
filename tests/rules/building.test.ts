@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey, lotOf } from '../../src/game/buildings';
+import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey, lotOf, turnedHalf } from '../../src/game/buildings';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
@@ -409,6 +409,24 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(third.name).toBe('二度目の村');
     expect(g.buildings.filter((b) => b.type === 'noticeboard' && Math.hypot(b.x - x, b.y - y) < RING_R)).toHaveLength(1);
     expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('斜めに建つ見張り台は、回した自分の敷地で空きを見る（角をほかの建物の敷地に入れない）', () => {
+    const g = newGame(1);
+    const s = g.settlement(2)!;
+    const towers: Building[] = [];
+    for (const t of ['house', 'house', 'house', 'well', 'storehouse', 'house', 'house', 'watchtower', 'watchtower', 'watchtower', 'watchtower'] as const) {
+      const b = Village.plan(g, s, t);
+      if (!b) continue;
+      b.progress = 1;
+      if (t === 'watchtower') towers.push(b);
+    }
+    // 輪の斜めにも建つ（回さない枠と回した枠が食い違う）。
+    expect(towers.some((b) => Math.abs(Math.sin(2 * b.rot)) > 0.5)).toBe(true);
+    for (const b of towers) {
+      const { hw, hd } = turnedHalf(b.w, b.d + 12, b.rot);
+      expect(Village.overlapsAny(g, s, b.x, b.y, hw * 2, hd * 2, 0, g.bOf(s).filter((o) => o !== b)), `${Math.round((b.rot * 180) / Math.PI)}°の見張り台`).toBe(false);
+    }
   });
 });
 

@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
@@ -23,7 +23,7 @@ import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -285,8 +285,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
+  // 見張り台は置く所ごとに向きが変わるので、どの向きでも収まる大きさで届く範囲を見る。
+  const tower = type === 'watchtower', reachW = tower ? Math.hypot(def.w, def.d + 12) : def.w, reachD = tower ? reachW : def.d + 12;
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
-  const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + def.w / 2 + margin && Math.abs(b.y - vy) < land + hd + (def.d + 12) / 2 + margin; });
+  const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
@@ -297,7 +299,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
-      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own) || (others.length && overlapsAny(g, s, x, y, def.w, def.d + 12, margin, others))) continue;
+      // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
+      let lw = def.w, ld = def.d + 12;
+      if (tower) { const t = turnedHalf(def.w, def.d + 12, towerRot(s, x, y)); lw = t.hw * 2; ld = t.hd * 2; }
+      if (overlapsAny(g, s, x, y, lw, ld, margin, own) || (others.length && overlapsAny(g, s, x, y, lw, ld, margin, others))) continue;
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
@@ -569,6 +574,11 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
   return null;
 }
 
+/** (x, y) に建てる見張り台の向き。梯子（模型の南面）を集落の真ん中へ向ける（§36）。 */
+function towerRot(s: Settlement, x: number, y: number): number {
+  return Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
+}
+
 /** 計画を一つ立てる（敷地に置く）。置けたら建物を返す。 */
 export function plan(g: Game, s: Settlement, type: BuildingType): Building | null {
   if (type === 'palisade' || type === 'stonewall') {
@@ -589,8 +599,7 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
   }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
-  // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§36）。
-  const rot = type === 'watchtower' ? Math.atan2(spot.y - s.y, spot.x - s.x) + Math.PI / 2 : 0;
+  const rot = type === 'watchtower' ? towerRot(s, spot.x, spot.y) : 0;
   return g.addBuilding(s, type, spot.x, spot.y, rot, false);
 }
 
