@@ -109,7 +109,7 @@ const LIGHT_REFRESH = 0.1;
 /** 夜明けの仕事の残り（Game.dawnStage）のうち、川の様子を変える段。 */
 const RIVER_STAGE = 3;
 /** 冬のうち、川が岸の縁だけ凍っている初めの日の割合（設計書 §48「季節」）。 */
-const ICING_SHARE = 0.4;
+export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
 export const SAVE_VERSION = 54;

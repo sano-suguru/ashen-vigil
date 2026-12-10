@@ -1,6 +1,6 @@
 // 天候と川・季節・アンデッドの変わり種（設計書 §17・§19）。
 import { describe, expect, test } from 'vitest';
-import type { Game } from '../../src/game/game';
+import { ICING_SHARE, type Game } from '../../src/game/game';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { seasonOf, seasonDay, makeCalendar, dayLen, nightLen } from '../../src/game/time';
 import { variantFor, applyVariant, USTATS } from '../../src/game/undead';
@@ -120,7 +120,7 @@ describe('川', () => {
     expect(g.weatherDay).toBe(d + 1);
     expect(g.animals.length).toBe(10);
     const s = seasonOf(g.cal, g.clock.day);
-    const want = s === 3 ? (seasonDay(g.cal, g.clock.day) === 0 ? 'icing' : 'frozen') : s === 0 || g.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
+    const want = s === 3 ? (seasonDay(g.cal, g.clock.day) < Math.max(1, Math.round(g.cal.plan[3] * ICING_SHARE)) ? 'icing' : 'frozen') : s === 0 || g.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
     // 川を変えるより先に、天候を決めた時に、雪の日の歩みの重さは効いている。
     expect(g.world.snowMul).toBe(g.weather === 'snow' ? 0.85 : 1);
     // 必ず川の様子が変わるように、いまの様子をずらしておく。

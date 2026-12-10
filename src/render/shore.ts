@@ -541,7 +541,7 @@ export function iceColor(s: Shore, x: number, y: number, h: number, seed: number
 }
 
 /**
- * 夏に干上がった州の色（OUT に書く。shoal は水の浅さ water.shoal）。流れの速い所は礫、緩い所は砂で、水際に近いほど濡れて暗い。乾ききらない窪みに水たまりが残る。
+ * 夏に干上がった州の色（OUT に書く。shoal は水の浅さ water.shoal）。流れの速い所は礫、緩い所は砂で、水際に近いほど濡れて暗い。
  * 色を書いたら true。
  */
 export function dryBarColor(s: Shore, shoal: number, x: number, y: number, h: number, seed: number): boolean {

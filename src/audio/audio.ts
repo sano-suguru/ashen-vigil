@@ -111,11 +111,11 @@ const EPS = 0.0001;
 
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
+/** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
+const WATER_VOL = 0.06;
 // 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
 // 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
 // 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
-/** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
-const WATER_VOL = 0.06;
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
 const RAIN_LOOP: readonly [number, number] = [0.1, 26.1];
 const RAIN_REC_GAIN = 0.2;
