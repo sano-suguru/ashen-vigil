@@ -157,4 +157,23 @@ describe('置いた山を覚えておく', () => {
     house.supplied = false;
     expect(new PileSpots().at(b, worldOf(list))).toEqual(first);
   });
+  it('戸口の脇に戻した山も、その上に建物の体が建てば移す', () => {
+    const b = supplied(build('storehouse', 0, 0));
+    // 建物から離れた所（足場の外の四つの所）を道にした世界で、戸口の脇に戻させる。
+    let roads = true;
+    const world = Object.create(open) as World;
+    world.groundAt = (x: number, y: number) => (roads && Math.hypot(x - b.x, y - b.y) > b.d / 2 + 30 ? G_ROAD : 0);
+    const of = (list: Building[]): PileWorld => ({ ...worldOf(list), world });
+    const piles = new PileSpots();
+    const first = piles.at(b, of([b]));
+    expect(pileSpot(b, true, among([b], () => false, world)).fallback).toBe(true);
+    // 足場の外が空いても、戸口の脇の山はそのまま。
+    roads = false;
+    expect(piles.at(b, of([b]))).toEqual(first);
+    // 戸口の脇の山の上に家が建てば、空いた所へ移す。
+    const h = build('house', first.x - b.x, first.y - b.y + 4);
+    const p = piles.at(b, of([b, h]));
+    expect(onBody(h, p)).toBe(false);
+    expect(pileFree(b, p, among([b, h], () => false, world))).toBe(true);
+  });
 });

@@ -23,6 +23,8 @@ export interface PileSurround {
   scaffolding: (o: Building) => boolean;
   /** ほかの建物の山を置いた所（山どうしを重ねない）。 */
   pileOf?: (o: Building) => Spot | undefined;
+  /** 地面（水・木や岩・道）も見るか。省くと見る。 */
+  ground?: boolean;
 }
 
 /** 置き場所を決めるのに描画側から渡す物。 */
@@ -41,7 +43,7 @@ const piled = (o: Building) => o.supplied && o.progress < 1 && !isWall(o.type);
  * 建物ごとの資材の山の置き場所を覚えておく（描画側が一つ持つ）。
  * 一度置いた山は、建て終えるまで動かさない。誰も運んでいないのに山が別の所へ跳ぶと、不具合に見えるため。
  * 後から隣が足場を組み始めて足場の端が山にかぶっても、普請場が混んでいるように読めるので、そのままにする。
- * 動かすのは、山の上に建物の体が建った時だけ（屋根の上に丸太が出る）。
+ * 動かすのは、山の上に建物の体が建った時だけ（屋根の上に丸太が出る）。戸口の脇に戻した山も同じ。
  * 新しく置く山は、隣の足場と、隣の山（家の山・戸口の脇に置いた山も）を避ける。
  */
 export class PileSpots {
@@ -54,8 +56,13 @@ export class PileSpots {
   at(b: Building, w: PileWorld): Spot {
     if (!w.scaffolded(b)) return pileSpot(b, false, { world: w.world, buildings: w.buildings, scaffolding: () => false });
     const kept = this.kept.get(b.id);
-    // 置いた後の確かめは、建物の体と地面だけ（隣の足場や山には動かされない）。
-    if (kept && (kept.fallback || pileFree(b, kept, { world: w.world, buildings: w.buildings, scaffolding: () => false }))) return kept;
+    // 置いた後の確かめは、建物の体だけ（隣の足場や山、増水した水にも動かされない）。
+    if (kept && pileFree(b, kept, { world: w.world, buildings: w.buildings, scaffolding: () => false, ground: false })) return kept;
+    return this.place(b, w);
+  }
+
+  /** 山を新しく置いて覚える。 */
+  private place(b: Building, w: PileWorld): Spot {
     if (this.kept.size > 64)
       for (const id of this.kept.keys()) { const o = w.building(id); if (!o || !piled(o)) this.kept.delete(id); }
     const p = pileSpot(b, true, {
@@ -63,7 +70,8 @@ export class PileSpots {
       scaffolding: (o) => w.scaffolded(o) && (piled(o) || !!o.upgrade),
       pileOf: (o) => {
         if (!piled(o)) return undefined;
-        return w.scaffolded(o) ? this.kept.get(o.id) : pileSpot(o, false, { world: w.world, buildings: w.buildings, scaffolding: () => false });
+        if (!w.scaffolded(o)) return pileSpot(o, false, { world: w.world, buildings: w.buildings, scaffolding: () => false });
+        return this.kept.get(o.id);
       },
     });
     this.kept.set(b.id, p);
@@ -102,14 +110,16 @@ export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround)
 export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
   const pile = { x: p.x, y: p.y, hw: PILE_LENGTH / 2 + GAP, hd: PILE_DEPTH / 2 + GAP, rot: b.rot };
   const c = Math.cos(b.rot), s = Math.sin(b.rot), w = around.world;
-  // 地面は、山と空ける分の上を、マスを飛ばさない間隔の点で見る。
-  const nx = Math.ceil((2 * pile.hw) / CELL), ny = Math.ceil((2 * pile.hd) / CELL);
-  for (let i = 0; i <= nx; i++)
-    for (let j = 0; j <= ny; j++) {
-      const lx = -pile.hw + (2 * pile.hw * i) / nx, ly = -pile.hd + (2 * pile.hd * j) / ny;
-      const x = p.x + lx * c - ly * s, y = p.y + lx * s + ly * c, k = w.cellOf(x, y);
-      if (w.baseNav[k] !== 0 || w.water.edge[k] < 0 || w.groundAt(x, y) === G_ROAD) return false;
-    }
+  if (around.ground !== false) {
+    // 地面は、山と空ける分の上を、マスを飛ばさない間隔の点で見る。
+    const nx = Math.ceil((2 * pile.hw) / CELL), ny = Math.ceil((2 * pile.hd) / CELL);
+    for (let i = 0; i <= nx; i++)
+      for (let j = 0; j <= ny; j++) {
+        const lx = -pile.hw + (2 * pile.hw * i) / nx, ly = -pile.hd + (2 * pile.hd * j) / ny;
+        const x = p.x + lx * c - ly * s, y = p.y + lx * s + ly * c, k = w.cellOf(x, y);
+        if (w.baseNav[k] !== 0 || w.water.edge[k] < 0 || w.groundAt(x, y) === G_ROAD) return false;
+      }
+  }
   for (const o of around.buildings) {
     // 遠い建物は飛ばす（大きな建物の体の半分と、その山を足場の外に離す長さを足しても届かない所）。
     if (o === b || Math.abs(o.x - p.x) > 320 || Math.abs(o.y - p.y) > 320) continue;
