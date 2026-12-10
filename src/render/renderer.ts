@@ -12,7 +12,7 @@ import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
-import { pileFree, pileSpot, type PileSurround, type Spot } from './pilespot';
+import { PileSpots } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -2094,7 +2094,7 @@ export class Renderer {
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = this.pileAt(g, b, ex.time);
+        const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
         const v = this.pileVariant(b), a = this.cam.angle + b.rot;
         if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
@@ -2451,29 +2451,8 @@ export class Renderer {
     return h;
   }
 
-  /**
-   * 資材の山を置く所（pilespot.ts）。一度決めた所を覚えておき、そこが塞がった時（隣に建物が建った・足場を組み始めた）だけ決め直す。
-   * 毎フレーム決め直すと、近くの建物の出入りで山が建てている途中に跳ぶ。どこも塞がって戸口の脇に置いた時は、少しおきに空きを探し直す
-   * （毎フレーム探すと重く、探さないと隣の足場が外れても足場に埋もれたままになる）。
-   */
-  private pileAt(g: Game, b: Building, time: number): Spot {
-    // 足場を組むかは、自分の山と同じく種類と建てている間かで決める（隣が建て始めた時に、こちらの山が跳ばないように）。
-    // 避ける隣の山も、足場の外に離した山だけにする（家と戸口の脇に戻した山は、足場の外に離した山を避けずに置くので、避け合うと跳ぶ）。
-    const around: PileSurround = {
-      world: g.world, buildings: g.buildings,
-      scaffolding: (o) => pileScaffolded(o) && ((o.supplied && o.progress < 1) || !!o.upgrade),
-      pileOf: (o) => { const q = this.piles.get(o.id); return q && !q.fallback && pileScaffolded(o) && o.supplied && o.progress < 1 ? q : undefined; },
-    };
-    const scaffolded = pileScaffolded(b);
-    const kept = this.piles.get(b.id);
-    if (kept && (!scaffolded || (kept.fallback ? time - kept.at < PILE_RETRY : pileFree(b, kept, around)))) return kept;
-    if (this.piles.size > 64)
-      for (const id of this.piles.keys()) { const o = g.building(id); if (!o || !o.supplied || o.progress >= 1) this.piles.delete(id); }
-    const p = { ...pileSpot(b, scaffolded, around), at: time };
-    this.piles.set(b.id, p);
-    return p;
-  }
-  private piles = new Map<number, Spot & { fallback: boolean; at: number }>();
+  /** 資材の山の置き場所（pilespot.ts）。 */
+  private piles = new PileSpots();
 
   /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
   private pileVariant(b: Building): number | null {
@@ -4480,8 +4459,6 @@ const SCAFFOLD_ABOVE = 12;
 const HOISTED = new Set<string>(['chapel', 'watchtower']);
 /** 足場を組む建物（家ははしごだけなので入れない）。資材の山を足場の外に離す。 */
 const pileScaffolded = (b: Building) => SCAFFOLDED.has(b.type) && b.type !== 'house';
-/** 資材の山を戸口の脇に置いた時に、足場の外の空きを探し直す間（秒）。 */
-const PILE_RETRY = 2;
 
 /** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
 function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {

@@ -1,6 +1,6 @@
 // 建てている建物の脇の、資材の山を置く所（設計書 §33 普請の見た目。src/render/pilespot.ts）。
 import { describe, expect, it } from 'vitest';
-import { PILE_GAP, pileFree, pileSpot, type PileSurround } from '../../src/render/pilespot';
+import { PILE_GAP, PileSpots, pileFree, pileSpot, type PileSurround, type PileWorld } from '../../src/render/pilespot';
 import { G_ROAD, type World } from '../../src/world/world';
 import { SCAFFOLD_REACH } from '../../src/art/scaffold';
 import { PILE_DEPTH, PILE_LENGTH } from '../../src/art/buildpile';
@@ -105,5 +105,56 @@ describe('資材の山を置く所', () => {
     // 二つの山は離れていて、どちらの側から確かめても空いている。
     expect(pileFree(b, p, { ...among([b, o]), pileOf: (q) => (q === o ? first : undefined) })).toBe(true);
     expect(pileFree(o, first, { ...among([b, o]), pileOf: (q) => (q === b ? p : undefined) })).toBe(true);
+  });
+});
+
+describe('置いた山を覚えておく', () => {
+  const scaffolded = (o: Building) => o.type !== 'house' && o.type !== 'farm';
+  const worldOf = (buildings: Building[]): PileWorld => ({ world: open, buildings, building: (id) => buildings.find((q) => q.id === id), scaffolded });
+  const supplied = (b: Building, progress = 0.3) => { b.supplied = true; b.progress = progress; return b; };
+
+  it('一度置いた山は、隣が足場を組み始めても動かさない', () => {
+    const b = supplied(build('storehouse', 0, 0));
+    const piles = new PileSpots();
+    const list = [b];
+    const first = piles.at(b, worldOf(list));
+    // 山の右の脇に、体は掛からず足場なら掛かる所へ隣の鍛冶場を置き、資材を届けて足場を組ませる。
+    const o = build('smithy', first.x - b.x + PILE_LENGTH / 2 + PILE_GAP + bodyRect({ ...b, type: 'smithy', x: 0, y: 0, variant: 0 }).x1 + 4, first.y - b.y);
+    list.push(o);
+    expect(piles.at(b, worldOf(list))).toEqual(first);
+    supplied(o);
+    expect(piles.at(b, worldOf(list))).toEqual(first);
+    // 新しく置く山なら、その足場を避ける。
+    expect(new PileSpots().at(b, worldOf(list))).not.toEqual(first);
+  });
+
+  it('山の上に建物の体が建てば、別の所へ移す', () => {
+    const b = supplied(build('storehouse', 0, 0));
+    const piles = new PileSpots();
+    const list = [b];
+    const first = piles.at(b, worldOf(list));
+    const o = build('house', first.x - b.x, first.y - b.y);
+    list.push(o);
+    const p = piles.at(b, worldOf(list));
+    expect([p.x, p.y]).not.toEqual([first.x, first.y]);
+    expect(onBody(o, p)).toBe(false);
+  });
+
+  it('新しく置く山は、建てている家の山を避ける', () => {
+    const b = supplied(build('storehouse', 0, 0));
+    const first = new PileSpots().at(b, worldOf([b]));
+    // 家の戸口の脇の山が、倉庫の山を置く所に来るように家を置く（家の体は掛からない）。
+    const h = build('house', 0, 0);
+    const hp = pileSpot(h, false, among([h]));
+    const house = supplied(build('house', first.x - hp.x, first.y - hp.y));
+    const near = pileSpot(house, false, among([house]));
+    expect(Math.hypot(near.x - first.x, near.y - first.y)).toBeLessThan(1);
+    const list = [b, house];
+    expect(onBody(house, first)).toBe(false);
+    const p = new PileSpots().at(b, worldOf(list));
+    expect([p.x, p.y]).not.toEqual([first.x, first.y]);
+    // 家に資材が届いていなければ（山がなければ）、避けない。
+    house.supplied = false;
+    expect(new PileSpots().at(b, worldOf(list))).toEqual(first);
   });
 });

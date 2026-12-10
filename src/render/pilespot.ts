@@ -25,6 +25,52 @@ export interface PileSurround {
   pileOf?: (o: Building) => Spot | undefined;
 }
 
+/** 置き場所を決めるのに描画側から渡す物。 */
+export interface PileWorld {
+  world: World;
+  buildings: readonly Building[];
+  building: (id: number) => Building | undefined;
+  /** 足場を組む種類の建物か（家ははしごだけなので入れない）。 */
+  scaffolded: (o: Building) => boolean;
+}
+
+/** 資材の山を積んでいる間か。 */
+const piled = (o: Building) => o.supplied && o.progress < 1 && !isWall(o.type);
+
+/**
+ * 建物ごとの資材の山の置き場所を覚えておく（描画側が一つ持つ）。
+ * 一度置いた山は、建て終えるまで動かさない。誰も運んでいないのに山が別の所へ跳ぶと、不具合に見えるため。
+ * 後から隣が足場を組み始めて足場の端が山にかぶっても、普請場が混んでいるように読めるので、そのままにする。
+ * 動かすのは、山の上に建物の体が建った時だけ（屋根の上に丸太が出る）。
+ * 新しく置く山は、隣の足場と、隣の山（家の山・戸口の脇に置いた山も）を避ける。
+ */
+export class PileSpots {
+  private kept = new Map<number, Spot & { fallback: boolean }>();
+
+  clear(): void {
+    this.kept.clear();
+  }
+
+  at(b: Building, w: PileWorld): Spot {
+    if (!w.scaffolded(b)) return pileSpot(b, false, { world: w.world, buildings: w.buildings, scaffolding: () => false });
+    const kept = this.kept.get(b.id);
+    // 置いた後の確かめは、建物の体と地面だけ（隣の足場や山には動かされない）。
+    if (kept && (kept.fallback || pileFree(b, kept, { world: w.world, buildings: w.buildings, scaffolding: () => false }))) return kept;
+    if (this.kept.size > 64)
+      for (const id of this.kept.keys()) { const o = w.building(id); if (!o || !piled(o)) this.kept.delete(id); }
+    const p = pileSpot(b, true, {
+      world: w.world, buildings: w.buildings,
+      scaffolding: (o) => w.scaffolded(o) && (piled(o) || !!o.upgrade),
+      pileOf: (o) => {
+        if (!piled(o)) return undefined;
+        return w.scaffolded(o) ? this.kept.get(o.id) : pileSpot(o, false, { world: w.world, buildings: w.buildings, scaffolding: () => false });
+      },
+    });
+    this.kept.set(b.id, p);
+    return p;
+  }
+}
+
 /**
  * 資材の山を置く所。山は建物の向きに回して描くので、建物の手元の座標（模型の南が正面）で決めて回す。
  *
@@ -34,7 +80,7 @@ export interface PileSurround {
  * どの面に足場を組むかはカメラの向きで替わるが、山はカメラを回しても動かないよう、どの面の足場からも離す。
  * 離すと隣の建物や柵・水・木・道に掛かりやすいので、正面の右・左、右の脇・左の脇の順に、空いている所（pileFree）を選ぶ。
  * どこも塞がっていれば、足場のない建物と同じ戸口の脇に置き、fallback で知らせる（足場に埋もれても、隣の屋根や水の上に積むよりよい）。
- * 足場を組むかは建物の種類で決め、建て始める前（足場をまだ組んでいない間）から離しておく（足場を組み始めた時に山が跳ばないように）。
+ * 足場を組むかは建物の種類で決め、建て始める前（足場をまだ組んでいない間）から離しておく（足場を組み始めた時に山が動かないように）。
  */
 export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround): Spot & { fallback: boolean } {
   const near = turn(b, b.w * 0.32, localY(b, b.doorX, b.doorY) + 5);
