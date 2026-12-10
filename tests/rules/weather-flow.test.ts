@@ -288,3 +288,30 @@ describe('保存', () => {
     expect(JSON.stringify(h.wx)).toBe(before);
   });
 });
+
+describe('レビューで見つかった筋書き', () => {
+  test('被害の出た朝に雨なら、兆しの出ていた嵐も来させず、穏やかに上がる', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'rain';
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'storm', dur: 150, told: true }, { w: 'rain', dur: 150, told: true }];
+    Wx.onDawn(g, 3);
+    expect(g.wx.plan.some((e) => e.w === 'storm' || e.w === 'rain')).toBe(false);
+  });
+
+  test('霧へ移り始めたばかりの時は、矢の外れやすさも晴れの時とほとんど同じ（効きも見た目と同じ速さで移る）', async () => {
+    const Residents = await import('../../src/game/residents');
+    const g = newGame();
+    toDusk(g); // 昼（闇の外れを入れない）
+    const foe = { x: g.home.x + 100, y: g.home.y };
+    g.weather = 'clear';
+    const clear = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    g.weather = 'fog';
+    const fog = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    g.wx.from = 'clear'; g.wx.mix = 0.02;
+    const early = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
+    expect(fog).toBeGreaterThan(clear + 0.05);
+    expect(early - clear).toBeLessThan((fog - clear) * 0.1);
+  });
+});

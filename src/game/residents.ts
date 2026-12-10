@@ -2238,8 +2238,8 @@ export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: {
 /** 狙う所が闇の中か、天気が悪いかで、矢が外れやすくなる分（見張りの矢・狩りの矢で同じ）。 */
 function sightMiss(g: Game, at: { x: number; y: number }): number {
   let p = g.night && lightAt(g, at.x, at.y) < 0.1 ? 0.2 : 0;
-  const w = g.weather;
-  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
+  // 天気の移る途中は、前の天気との間（§49）。
+  p += 0.12 * Wx.amount(g, 'storm') + 0.1 * Wx.amount(g, 'fog') + 0.06 * Wx.amount(g, 'rain');
   return p;
 }
 

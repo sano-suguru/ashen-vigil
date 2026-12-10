@@ -1154,12 +1154,14 @@ export class Game {
   passNight(): void {
     // 負荷の記録の区切りを、ここから測り直す（update を通らないので）。
     this.timing?.begin();
-    Wx.skip(this, dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day) - this.clock.t);
+    // 天気は時計と一緒に進める（夕暮れの仕事が、夕暮れの時の天気と夜の予定を見るように）。
     if (!this.night) {
+      Wx.skip(this, dayLen(this.cal, this.clock.day) - this.clock.t);
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
       this.timing?.mark('夕暮れ');
     }
+    Wx.skip(this, dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day) - this.clock.t);
     this.clock.t = 0;
     this.clock.day++;
     this.onDawn();

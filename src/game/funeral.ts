@@ -27,6 +27,7 @@ import * as Miasma from './miasma';
 import { fullName } from './kin';
 import { tally } from './tally';
 import { townLabel } from '../world/history';
+import * as Wx from './weather';
 
 /** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
 function townOf(g: Game, id: number): string {
@@ -428,7 +429,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
 
 function ageScorches(g: Game): void {
   const w = g.world;
-  const wet = g.weather === 'rain' || g.weather === 'storm';
+  const wet = Wx.wet(g) > 0.5; // 夜明けに一度だけ見るので、移る途中は多い方の天気で
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。

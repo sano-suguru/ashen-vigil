@@ -334,9 +334,10 @@ export function onDawn(g: Game, deaths: number): void {
   const wx = g.wx;
   if (deaths >= 2) {
     wx.mood = -1;
-    // 荒れた天気のまま朝を迎えたら、早めに上がる。決めてある先の荒れた天気も、曇りに替える。
+    // 荒れた天気のまま朝を迎えたら、早めに上がる。決めてある先の荒れた天気も、兆しを出していても曇りに替える
+    // （替えないと、早めた分だけ次の嵐が早く来る）。
     if (rough(wx.now) && wx.now !== 'snow') wx.left = Math.min(wx.left, 30);
-    for (const e of wx.plan) if (!e.told && (e.w === 'storm' || e.w === 'rain')) e.w = 'cloudy';
+    for (const e of wx.plan) if (e.w === 'storm' || e.w === 'rain') { e.w = 'cloudy'; e.mark = undefined; }
   } else if (wx.mood < 0) wx.mood = Math.min(0, wx.mood + 0.5); // 穏やかな傾きは二日ほどで戻る
   else if (deaths === 0) wx.mood = Math.min(1, wx.mood + 0.15);
 }
