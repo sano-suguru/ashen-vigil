@@ -37,6 +37,8 @@ export interface PostParams {
   gradeWarm: number;
   /** 地面に落ちる雲の影（clouds.ts）。 */
   cloud: CloudParams;
+  /** 水の流れの絵（renderer の buildFlowMap）。same は前のフレームと同じ絵か。null なら水の模様を動かさない。 */
+  flow?: { cv: HTMLCanvasElement; same: boolean } | null;
 }
 
 import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
@@ -109,6 +111,15 @@ export function octaves(x: number, y: number): [number[], number[]] {
   return [[w(x * OCT[0]), w(y * OCT[0]), w(x * OCT[1]), w(y * OCT[1])], [w(x * OCT[2]), w(y * OCT[2]), w(x * OCT[3]), w(y * OCT[3])]];
 }
 
+/** 水の模様の一マスの広さ（ワールド単位）。 */
+export const FLOW_SPAN = 13;
+/** 水の模様が、流れの速さ 1 で一秒に動く広さ（ワールド単位）。 */
+export const FLOW_PX = 26;
+/** 水の模様を一つ動かし続ける長さ（秒）。半分ずらした二つの模様を、引き戻す方が見えないよう交互に重ねる。 */
+const FLOW_T = 1.8;
+/** 水の模様の明るさの揺れ（早瀬で、場面の色に掛ける割合の幅）。地面の色の上の薄い揺らぎに留める。 */
+const FLOW_GAIN = 0.12;
+
 /** 霧の模様の一マスの広さ（ワールド単位）。 */
 export const FOG_SPAN = 85;
 
@@ -128,6 +139,16 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
   return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s] };
 }
 
+/**
+ * 水の模様を地面に貼り付けて流すための値：画面の真ん中からのずれを模様のマスへ移す行列（fM）、カメラの位置（fCam。周期に巻き戻す）、
+ * 二つの模様のずれの長さ（fT の x・y。速さ 1 の流れで、模様のマスの数）と、二つ目の重み（z）。
+ */
+export function flowParams(time: number, fm: FogMap): { fM: number[]; fCam: number[]; fT: number[] } {
+  const k = FOG_SPAN / FLOW_SPAN, w = (v: number) => v - Math.floor(v / NOISE_P) * NOISE_P;
+  const ph = (time / FLOW_T) % 1, ph2 = (ph + 0.5) % 1, len = (FLOW_T * FLOW_PX) / FLOW_SPAN;
+  return { fM: fm.m.map((v) => v * k), fCam: [w(fm.x * k), w(fm.y * k)], fT: [ph * len, ph2 * len, Math.abs(2 * ph - 1)] };
+}
+
 /** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置（模様のマス）と流れ（time は巻き戻さない）から。 */
 export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
   const fx = camX + time * 0.03, fy = camY + time * 0.008;
@@ -138,7 +159,8 @@ export function fogOffsets(time: number, camX: number, camY: number): { oG01: nu
 const FS: Record<string, string> = {
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
   // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
-  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
+  // A は水の模様の明るさ（0.5 で変えない）：流れの絵（flow）の速さと向きで、地面に貼り付けた模様を下流へ動かす。
+  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud, flow; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted, flowOn; uniform vec4 fogM, fM; uniform HP vec4 oG01, oG23, oB01, oB23; uniform HP vec2 fCam; uniform vec3 fT;${NOISE}
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
@@ -151,7 +173,24 @@ const FS: Record<string, string> = {
       // 霧：地面に貼り付いて流れる雲の模様。画面の真ん中からのずれを地面の上のずれに移し、カメラと流れのずれ（JS で巻き戻してある oG・oB）を足す。
       vec2 d = sv - 0.5;
       vec2 s = vec2(dot(fogM.xy, d), dot(fogM.zw, d));
-      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 1.);
+      // 水の模様：二つの模様を流れの向きにずらし、一つが引き戻る間はもう一つを見せる（fT の z が二つ目の重み）。
+      // 筋は模様の峰（n が 0.5 の所）。速い所ほど強く、湖はかすか。
+      float wv = 0.5;
+      if (flowOn > 0.) {
+        vec4 fl = texture2D(flow, uv);
+        if (fl.b > 0.01) {
+          vec2 v = (fl.rg - 0.50196) * 2.00787;
+          HP vec2 p = vec2(dot(fM.xy, d), dot(fM.zw, d)) + fCam;
+          // 流れの向きにずらした所と平均して、模様を流れに沿って伸ばす（丸いむらではなく、流れの筋に見えるように）。
+          float sp = length(v);
+          vec2 st = sp > 0.02 ? v / sp * 0.8 : vec2(0.);
+          HP vec2 p0 = p - v * fT.x, p1 = p + vec2(13.7, 5.3) - v * fT.y;
+          float m = mix(n(p0) + n(p0 - st), n(p1) + n(p1 - st), fT.z) * 0.5;
+          float rip = smoothstep(0.6, 0.92, 1. - abs(2. * m - 1.));
+          wv = 0.5 + (rip - 0.3) * ${FLOW_GAIN.toFixed(3)} * fl.b * (0.3 + 0.7 * min(1., sp));
+        }
+      }
+      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., wv);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
   // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
@@ -219,7 +258,7 @@ ${NOISE}
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
       // 空と霧の模様（縮めた絵で先に求めてある：sky）。
-      vec3 sk = texture2D(sky, uv).rgb;
+      vec4 sk = texture2D(sky, uv);
       float cs = sk.r * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
@@ -255,7 +294,10 @@ ${NOISE}
         }
         if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
-      vec3 c = veiled(texture2D(scene, uv).rgb, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
+      // 水の模様（sky の A）は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
+      vec3 sc0 = texture2D(scene, uv).rgb;
+      if (N.z > 0.98) sc0 *= 1. + (sk.a - 0.5) * 2.;
+      vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
@@ -360,10 +402,13 @@ export class Post {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
+    this.flowTex = this.newTex();
     this.noLight = this.newTex();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 0]));
   }
   private cloudTex: WebGLTexture;
+  /** 水の流れの絵（4 分の 1 の画面。流れを動かさない時は noLight を渡す：B が 0 なので水でない所になる）。 */
+  private flowTex: WebGLTexture;
   /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
   private noLight: WebGLTexture;
 
@@ -472,8 +517,13 @@ export class Post {
     // 霧の模様のずれ（カメラと流れ）は、time を巻き戻さずに倍精度で求めてから周期に巻き戻す（時が巻き戻っても模様が跳ばない）。
     const cl = p.cloud;
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
-    this.pass('sky', sky, { cloud: this.cloudTex }, {
+    if (p.flow && !p.flow.same) {
+      gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p.flow.cv);
+    }
+    this.pass('sky', sky, { cloud: this.cloudTex, flow: p.flow ? this.flowTex : this.noLight }, {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
+      flowOn: p.flow ? 1 : 0, ...flowParams(p.time, p.fogMap),
     });
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。

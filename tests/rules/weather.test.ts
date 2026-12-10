@@ -1,12 +1,13 @@
 // 天候と川・季節・アンデッドの変わり種（設計書 §17・§19）。
 import { describe, expect, test } from 'vitest';
-import type { Game } from '../../src/game/game';
+import { ICING_SHARE, type Game } from '../../src/game/game';
 import { lightSources, nextLightFrame } from '../../src/game/light';
-import { seasonOf, makeCalendar, dayLen, nightLen } from '../../src/game/time';
+import { seasonOf, seasonDay, makeCalendar, dayLen, nightLen } from '../../src/game/time';
 import { variantFor, applyVariant, USTATS } from '../../src/game/undead';
 import { B_SWAMP, B_ASH, B_FOREST, B_HIGH } from '../../src/world/terrain';
-import { G_WATER, G_FORD, N_BLOCK } from '../../src/world/world';
-import { GRID_W, GRID_H } from '../../src/game/constants';
+import { G_WATER, G_FORD, G_BRIDGE, N_BLOCK, SHOAL_WALK, SHOAL_LOW, SHOAL_DRY } from '../../src/world/world';
+import type { World, RiverMode } from '../../src/world/world';
+import { GRID_W, GRID_H, CELL } from '../../src/game/constants';
 import * as Village from '../../src/game/village';
 import { newGame, toDusk, run, STEP } from '../helpers/game';
 
@@ -14,6 +15,53 @@ import { newGame, toDusk, run, STEP } from '../helpers/game';
 function riverCells(g: Game): { water: number; ford: number } {
   const inner = (k: number) => { const gx = k % GRID_W, gy = Math.floor(k / GRID_W); return gx > 4 && gy > 4 && gx < GRID_W - 5 && gy < GRID_H - 5; };
   return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k)), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
+}
+
+/** その季節の n 日目（0 始まり）の日。 */
+function dayIn(g: Game, season: number, n: number): number {
+  for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === season && seasonDay(g.cal, d) === n) return d;
+  throw new Error('no day');
+}
+
+/**
+ * 浅瀬と橋から離れた川の点のうち、両の岸の陸から、川のまわりの箱の中だけを歩いて向こう岸へ着けるものの位置。
+ * 川の様子を変えて、渡れる所が増えていないかを比べる。
+ */
+function crossings(w: World, mode: RiverMode): Set<string> {
+  w.setRiverMode(mode);
+  const out = new Set<string>();
+  const D8 = [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1];
+  w.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {
+    if (i % 6 || i < 6 || i > r.pts.length - 7) return;
+    if (w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 160) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 160) || w.water.lakeAt(p.x, p.y) < 60) return;
+    const q = r.pts[i + 3], o = r.pts[i - 3], fl = Math.hypot(q.x - o.x, q.y - o.y) || 1, nx = -(q.y - o.y) / fl, ny = (q.x - o.x) / fl;
+    const bank = (s: number) => {
+      for (let d = p.w + 6; d < p.w + 50; d += 2) { const k = w.cellOf(p.x + nx * s * d, p.y + ny * s * d); if (w.ground[k] !== G_WATER && !w.cellBlocks(k) && w.nav[k] === 0) return k; }
+      return -1;
+    };
+    const a = bank(1), b = bank(-1);
+    if (a < 0 || b < 0) return;
+    const gx0 = Math.floor((p.x - 90) / CELL), gy0 = Math.floor((p.y - 90) / CELL), S = Math.ceil(180 / CELL);
+    const seen = new Set([a]), todo = [a];
+    while (todo.length) {
+      const k = todo.pop()!;
+      for (const d of D8) {
+        const j = k + d, gx = j % GRID_W, gy = Math.floor(j / GRID_W);
+        if (gx < gx0 || gy < gy0 || gx >= gx0 + S || gy >= gy0 + S || seen.has(j)) continue;
+        if (w.ground[j] === G_FORD || w.ground[j] === G_BRIDGE || w.cellBlocks(j) || w.nav[j] !== 0) continue;
+        if (j === b) { out.add(`${ri}:${i}`); return; }
+        seen.add(j); todo.push(j);
+      }
+    }
+  }));
+  return out;
+}
+
+/** 浅さ（water.shoal）が lo〜hi の水のマス。 */
+function shoalCells(w: World, lo: number, hi: number): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < w.ground.length; k++) if (w.ground[k] === G_WATER && w.water.shoal[k] > lo && w.water.shoal[k] <= hi) out.push(k);
+  return out;
 }
 
 describe('天候', () => {
@@ -45,10 +93,10 @@ describe('天候', () => {
 });
 
 describe('川', () => {
-  test('冬は川が凍り、どこでも歩いて渡れる', () => {
+  test('冬は（初めの数日を過ぎると）川が凍り、どこでも歩いて渡れる', () => {
     const g = newGame();
     const { water } = riverCells(g);
-    g.clock.day = 16; g.weather = 'cloudy'; g.applyWeather();
+    g.clock.day = dayIn(g, 3, g.cal.plan[3] - 1); g.weather = 'cloudy'; g.applyWeather();
     expect(g.world.riverMode).toBe('frozen');
     expect(g.world.baseNav[water]).not.toBe(N_BLOCK);
   });
@@ -72,7 +120,7 @@ describe('川', () => {
     expect(g.weatherDay).toBe(d + 1);
     expect(g.animals.length).toBe(10);
     const s = seasonOf(g.cal, g.clock.day);
-    const want = s === 3 ? 'frozen' : s === 0 || g.weather === 'storm' ? 'flood' : 'normal';
+    const want = s === 3 ? (seasonDay(g.cal, g.clock.day) < Math.max(1, Math.round(g.cal.plan[3] * ICING_SHARE)) ? 'icing' : 'frozen') : s === 0 || g.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
     // 川を変えるより先に、天候を決めた時に、雪の日の歩みの重さは効いている。
     expect(g.world.snowMul).toBe(g.weather === 'snow' ? 0.85 : 1);
     // 必ず川の様子が変わるように、いまの様子をずらしておく。
@@ -103,10 +151,63 @@ describe('川', () => {
   test('ふだんは浅瀬が渡れ、川は渡れない', () => {
     const g = newGame();
     const { water, ford } = riverCells(g);
-    g.clock.day = 8; g.weather = 'clear'; g.applyWeather();
+    g.clock.day = dayIn(g, 2, 1); g.weather = 'clear'; g.applyWeather();
     expect(g.world.riverMode).toBe('normal');
     expect(g.world.baseNav[water]).toBe(N_BLOCK);
     if (ford >= 0) expect(g.world.baseNav[ford]).not.toBe(N_BLOCK);
+  });
+});
+
+describe('季節の川（§48）', () => {
+  test('冬の初めの日は岸の縁だけ凍って歩け、川の真ん中は流れていて渡れない', () => {
+    const g = newGame();
+    g.clock.day = dayIn(g, 3, 0); g.weather = 'cloudy'; g.applyWeather();
+    expect(g.world.riverMode).toBe('icing');
+    expect(g.log.some((l) => l.text.includes('岸から凍り始めた'))).toBe(true);
+    const w = g.world;
+    let ice = 0, open = 0;
+    for (const r of w.rivers) for (const p of r.pts) {
+      if (p.w < 24 || w.water.lakeAt(p.x, p.y) < 60) continue;
+      const k = w.cellOf(p.x, p.y);
+      if (w.ground[k] !== G_WATER || w.water.shoal[k] > SHOAL_WALK) continue;
+      if (w.cellBlocks(k)) open++;
+      // 真ん中から岸へ 3/4 の所は、岸の縁の氷。
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const j = w.cellOf(p.x + dx * p.w * 0.75, p.y + dy * p.w * 0.75);
+        if (w.ground[j] === G_WATER && w.water.edge[j] > -p.w * 0.4 && w.water.edge[j] < -2 && w.iceDepth(j) > 0 && !w.cellBlocks(j)) { ice++; break; }
+      }
+    }
+    expect(open).toBeGreaterThan(20);
+    expect(ice).toBeGreaterThan(20);
+  });
+
+  test('冬の初めの岸の氷でも、夏の渇水でも、浅瀬と橋のほかに渡れる所は増えない', () => {
+    for (const seed of [12345, 7]) {
+      const w = newGame(seed).world;
+      const base = crossings(w, 'normal');
+      for (const m of ['icing', 'low'] as const) for (const c of crossings(w, m)) expect(base.has(c), `${seed} ${m} ${c}`).toBe(true);
+      w.setRiverMode('normal');
+    }
+  });
+
+  test('夏は水が引き、浅く入れる所が広がる（渡れる浅瀬はそのまま）', () => {
+    const g = newGame();
+    g.clock.day = dayIn(g, 1, 0); g.weather = 'clear'; g.applyWeather();
+    expect(g.world.riverMode).toBe('low');
+    const w = g.world, more = shoalCells(w, SHOAL_LOW, SHOAL_WALK);
+    expect(more.length).toBeGreaterThan(50);
+    expect(more.filter((k) => !w.cellBlocks(k)).length).toBe(more.length);
+    expect(w.wadeDepth((more[0] % GRID_W + 0.5) * CELL, (Math.floor(more[0] / GRID_W) + 0.5) * CELL)).toBe(0);
+    // 干上がった州の上では足が水に沈まない。
+    const dry = shoalCells(w, SHOAL_DRY + 0.08, 1).map((k) => ({ x: (k % GRID_W + 0.5) * CELL, y: (Math.floor(k / GRID_W) + 0.5) * CELL }))
+      .filter((q) => w.water.shoalAt(q.x, q.y) > SHOAL_DRY + 0.07 && w.waterEdge(q.x, q.y) < -1);
+    expect(dry.length).toBeGreaterThan(10);
+    for (const q of dry) expect(w.soakAt(q.x, q.y)).toBe(0);
+    g.clock.day = dayIn(g, 2, 0); g.applyWeather();
+    expect(g.world.riverMode).toBe('normal');
+    expect(more.filter((k) => w.cellBlocks(k)).length).toBeGreaterThan(more.length / 2);
+    expect(dry.filter((q) => w.soakAt(q.x, q.y) > 0).length).toBeGreaterThan(dry.length / 2);
+    expect(g.log.some((l) => l.text.includes('水かさが戻った'))).toBe(true);
   });
 });
 

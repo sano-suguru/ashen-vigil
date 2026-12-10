@@ -228,7 +228,9 @@ function planStep(g: Game, s: Settlement, f: Building): Building | null {
   const ox = f.x - s.x, oy = f.y - s.y, l = Math.hypot(ox, oy) || 1;
   const back = f.d / 2 + def.d / 2;
   const x = f.x - (ox / l) * back, y = f.y - (oy / l) * back;
-  if (overlapsAny(g, s, x, y, def.d, def.d, 2)) return null;
+  // 踏み台は柵と同じ向きに回して描くので、回した体を囲む枠で空きを見る（東西の柵では長い辺が南北に向く）。
+  const c = Math.abs(Math.cos(f.rot)), sn = Math.abs(Math.sin(f.rot));
+  if (overlapsAny(g, s, x, y, c * def.w + sn * def.d, sn * def.w + c * def.d, 2)) return null;
   const b = g.addBuilding(s, 'fencestep', x, y, f.rot, false);
   b.fence = f.id;
   return b;
