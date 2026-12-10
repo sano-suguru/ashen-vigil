@@ -134,6 +134,7 @@ describe('主人公の仕事（§26 E）', () => {
     g.body.corpse = null;
     g.body.carrying = { iron: Ex.carryMax(g) };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
+    expect(promptText({ kind: 'pile', i: 0, x: 0, y: 0 }, g).text).toMatch(/を漁る（これ以上は持てない）$/);
     // 倒れて落とした薬草も、名前で出る。
     g.body.carrying = {};
     expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, res: 'herb', amt: 2 } }, g).text).toBe('F：落とした薬草を拾う（2）');

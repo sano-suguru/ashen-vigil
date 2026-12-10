@@ -236,7 +236,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const k = g.body;
     return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
   }
-  // 拾う・摘む・捌く・伐る前に、持てない（満ちている・亡骸を担いでいる）なら言葉に添える（押してから断られないように）。
+  // 拾う・漁る・摘む・捌く・伐る前に、持てない（満ちている・亡骸を担いでいる）なら言葉に添える（押してから断られないように）。
   const block = (): string => { const why = carryBlock(g); return why ? `（${why}）` : ''; };
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` + block() };
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
@@ -246,8 +246,9 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
-    return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
+    return { x: t.x, y: t.y, z: 18, text: (k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る') + block() };
   }
+  // 壺・木箱には添えない（空の物は満ちていても開けられ、添えると中身の有る無しが分かってしまう）。
   if (t.kind === 'cache') return { x: t.x, y: t.y, z: 12, text: g.world.caches[t.i]?.kind === 'pot' ? 'F：壺を調べる' : 'F：木箱を調べる' };
   if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' + block() };
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
