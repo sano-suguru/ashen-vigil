@@ -7,6 +7,7 @@ import type { UndeadKind } from '../art/kinds';
 import { darkness } from './time';
 import { lightAt as lightAt_ } from './light';
 import { bodyAloft, onTop } from './height';
+import * as Wx from './weather';
 // 亡者ごとに回る所で使うので、手元に写す（CLAUDE.md）。
 const lightAt = lightAt_;
 
@@ -56,15 +57,12 @@ function cover(g: Game, x: number, y: number): number {
   return n;
 }
 
-/** その場の、見えやすさの掛け目（明るさと天気と木の茂り）。向きと距離は見る者ごとに。 */
-function sightMul(g: Game, u: Undead, dark: number): number {
+/** その場の、見えやすさの掛け目（明るさと天気 sky と木の茂り）。向きと距離は見る者ごとに。 */
+function sightMul(g: Game, u: Undead, dark: number, sky: number): number {
   // 明るさ：昼の明るさか、灯りの照らす明るさの高い方。闇の中では三割ほどまで縮む。
   const lit = Math.max(1 - dark, dark > 0 ? lightAt(g, u.x, u.y) : 0);
   let m = 0.3 + 0.7 * lit;
-  const w = g.weather;
-  if (w === 'fog') m *= 0.5;
-  else if (w === 'storm') m *= 0.65;
-  else if (w === 'rain' || w === 'snow') m *= 0.8;
+  m *= sky;
   m /= 1 + COVER_PER_TREE * cover(g, u.x, u.y);
   m *= LOUD[u.kind] ?? 1;
   // 止まっている者には気づきにくく、駆けてくる者には気づきやすい。
@@ -90,6 +88,8 @@ export function update(g: Game, dt: number): void {
   g.noticeT = 0;
   const k = g.body;
   const dark = darkness(g.cal, g.clock);
+  // 天気の見えにくさ（霧・嵐・雨と雪）。移る途中は、前の天気との間（§49）。
+  const sky = 1 - 0.5 * Wx.amount(g, 'fog') - 0.35 * Wx.amount(g, 'storm') - 0.2 * (Wx.amount(g, 'rain') + Wx.amount(g, 'snow'));
   // 見張り台・石壁の上に立っている見張り（主人公が上にいる時は主人公の目で見る）。
   const eyes: { x: number; y: number }[] = [];
   for (const e of g.watchPerch.values()) if (!e.hero && onTop(e)) eyes.push(e.at);
@@ -108,7 +108,7 @@ export function update(g: Game, dt: number): void {
     }
     // 潜む枝絡み・吊られて待つ吊られ屍は、待ち伏せを明かさない（§28）。
     if (u.lurk || u.hang) { if (left > 0) seen.set(u.id, left - step); continue; }
-    const m = sightMul(g, u, dark);
+    const m = sightMul(g, u, dark, sky);
     let noticed = false, keep = false, byHero = false;
     if (hd < Infinity) {
       const R = HERO_REACH * m * facingMul(k.facing, u.x - k.x, u.y - k.y, hd);

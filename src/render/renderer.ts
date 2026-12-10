@@ -129,6 +129,10 @@ const SHEEN_GAIN = 0.9;
 const SHEEN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
 /** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
 const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
+/** 天気ごとの、霧の濃さの倍率・月の光の強さ（雨・嵐・雪の夜はない）・日の光の強さ。 */
+const FOG_WEATHER: Record<Weather, number> = { clear: 0.9, cloudy: 1.1, rain: 1.35, storm: 1.35, snow: 1.2, fog: 2.4 };
+const MOON_WEATHER: Partial<Record<Weather, number>> = { clear: 1, cloudy: 0.35, fog: 0.3 };
+const SUN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.5, fog: 0.3, snow: 0.4, rain: 0.2, storm: 0.2 };
 /**
  * 仕上げを使う時に、WEATHER_DIM のうち灯りのない所の明るさ（ambient）へかける割合。
  * 暗い膜は暗くするだけでなく膜の色の分だけ暗い所を持ち上げていたので、膜と同じ明るさになるのはこのくらい（膜をやめた時に撮って比べた）。
@@ -137,6 +141,7 @@ const AMB_DIM_K = 0.3;
 import { Camera } from './camera';
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
+import * as Wx from '../game/weather';
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
@@ -360,6 +365,8 @@ export class Renderer {
   /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
   private xraySprites = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
   private frameDk = 0;
+  /** このフレームの天気の重み（移る途中は前の天気と混ぜる。§49）。 */
+  private wxw: Record<Weather, number> = { clear: 1, cloudy: 0, rain: 0, storm: 0, snow: 0, fog: 0 };
   /** 煙を点の粗さで描くグリッド。 */
   private smoke = new SmokeField();
   /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
@@ -593,8 +600,9 @@ export class Renderer {
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
     this.now = ex.time;
+    const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
-    if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    dk = Math.min(1, dk + 0.08 * wxw.storm);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
@@ -607,7 +615,7 @@ export class Renderer {
       const gust = g.fx.find((f) => f.kind === 'wind');
       const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
       // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
-      this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
+      this.wind.step(Wx.sky(g), paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
     }
     // このフレームの灯りの揺れ（flicker.ts）。地面の灯りの輪と光る物の芯で同じ値を使う。
     const wstr = this.wind.strength;
@@ -703,18 +711,18 @@ export class Renderer {
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
         return t.x > -mx && t.y > -my && t.x < this.canvas.width + mx && t.y < this.canvas.height + my;
       });
-      const rainy = g.weather === 'rain' || g.weather === 'storm';
+      const rainy = wxw.rain + wxw.storm;
       const veil = fogVeil(g);
       // 空のままの光る物の絵と、変わらない灯りの地図は、仕上げへ渡し直さない（仕上げのテクスチャが同じ絵を持っている）。
       const emisSame = !this.emisUsed && !emisPrev;
       this.emisPrev = this.emisUsed;
       this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
-        fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
-        fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
+        fog: byWeather(wxw, FOG_WEATHER) * this.atmo.fog * g.world.mods.fogMul,
+        fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : mixRgb([0.8, 0.78, 0.72], [0.66, 0.68, 0.7], rainy), [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
         fogMap: fogMap(cam, this.canvas.width, this.canvas.height), taint, flash: g.lightning * 0.6,
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
-        moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
+        moon: dk * byWeather(wxw, MOON_WEATHER) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
@@ -797,13 +805,13 @@ export class Renderer {
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
     // 深い森は暗く、灰の荒野は昼も灰色にくすむ。
     if (this.atmo.dark > 0) c = mixc(c, [c[0] * 0.55, c[1] * 0.58, c[2] * 0.62], this.atmo.dark * (1 - dk));
-    const w = g.weather;
-    if (w === 'cloudy') c = c.map((v) => v * 0.9) as [number, number, number];
-    if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
-    if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
-    if (w === 'fog') c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk));
+    const w = this.wxw;
+    if (w.cloudy) c = c.map((v) => v * (1 - 0.1 * w.cloudy)) as [number, number, number];
+    if (w.rain) c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk) * w.rain);
+    if (w.storm) c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk) * w.storm);
+    if (w.fog) c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk) * w.fog);
     // 曇り・雨・嵐の空の暗さ。仕上げを使わない時は drawWeather が同じ濃さの暗い膜を重ねる（二重にかけない）。
-    const dim = WEATHER_DIM[w] ?? 0;
+    const dim = byWeather(w, WEATHER_DIM);
     if (dim) c = c.map((v) => v * (1 - dim * AMB_DIM_K)) as [number, number, number];
     return c;
   }
@@ -861,7 +869,7 @@ export class Renderer {
     // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のフレームと同じなら塗り直さない。
     const ambCss = rgbCss(amb, 0.5);
     // 夜の水面の照り返し（設計書 §48）：月が雲に隠れるほど弱い。灯りと同じく明るい方を取る。
-    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * SHEEN_WEATHER[g.weather] * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
+    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * byWeather(this.wxw, SHEEN_WEATHER) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
     // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
     const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
     const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.baked}` : '');
@@ -1118,13 +1126,13 @@ export class Renderer {
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
-    const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
+    const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
     const ashWant = smokeOnly ? 0 : ashK * area / (low ? 2200 : 1100);
     // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
     // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
-    const wx = SMOKE_WEATHER[g.weather];
+    const wx = SMOKE_WEATHER[mw];
     // 煙が寿命のうちに流れる遠さ（と広がり）。これだけ画面の外の煙も出して持つ。
     const smokeReach = 9 * wx.drift * 12 * wx.life + 15, hearthReach = 4 * wx.drift * 8 * wx.life + 10;
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。煙は目印の模型の火の所（館は塔の上、砦は狼煙台）から上る。
@@ -1734,10 +1742,9 @@ export class Renderer {
   }
 
   /** 太陽の向き・強さ（昼の光。設計書 §10）。太陽は世界に決まった向きにあり、カメラを回すと照らされる面と影の向きも回る。 */
-  private sunState(g: Game, dk: number): SunState {
+  private sunState(_g: Game, dk: number): SunState {
     const T = SUN_TUNE;
-    const w = g.weather;
-    const wk = w === 'clear' ? 1 : w === 'cloudy' ? 0.5 : w === 'fog' ? 0.3 : w === 'snow' ? 0.4 : 0.2;
+    const wk = byWeather(this.wxw, SUN_WEATHER);
     const k = Math.max(0, 1 - dk * 1.6) * wk * (1 - this.atmo.dark * 0.6);
     const c = Math.cos(this.cam.angle), s = Math.sin(this.cam.angle);
     const ce = Math.cos(SUN_ELEV), se = Math.sin(SUN_ELEV);
@@ -3552,7 +3559,7 @@ export class Renderer {
     this.mothTime = time;
     const pts = this.mothPts;
     pts.length = 0;
-    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    const season = seasonOf(g.cal, g.clock.day), weather = Wx.main(g), dk = this.frameDk;
     if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
     const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
     for (const l of this.frameLights) {
@@ -3593,7 +3600,7 @@ export class Renderer {
     const birds = this.birds, land = this.birdLand;
     if (!land) return;
     const season = seasonOf(g.cal, g.clock.day);
-    const sky = birdSky({ season, weather: g.weather, dk: this.frameDk });
+    const sky = birdSky({ season, weather: Wx.main(g), dk: this.frameDk });
     const shy = this.birdShy;
     shy.length = 0;
     const m = SHY_UNDEAD + BIRD_CELL;
@@ -4164,9 +4171,8 @@ export class Renderer {
   private drawWeather(g: Game): void {
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
-    const w = g.weather;
     // 曇り・雨・嵐の空の暗さ。仕上げを使う時は、灯りのない所の明るさ（ambient）で暗くするので、ここでは重ねない。
-    const dim = this.usingPost ? 0 : WEATHER_DIM[w] ?? 0;
+    const dim = this.usingPost ? 0 : byWeather(this.wxw, WEATHER_DIM);
     if (dim) {
       ctx.fillStyle = `rgba(30,34,40,${dim})`;
       ctx.fillRect(0, 0, W, H);
@@ -4191,18 +4197,19 @@ export class Renderer {
    * 筋の数・太さ・長さ・速さは窓の高さに合わせる（カメラの寄せ具合と同じ尺度）。画面の画素で測ると、大きな窓や 1 倍の画面で雨がまばらに細くなる。
    */
   private drawRain(g: Game, dt: number): void {
-    const w = g.weather, o = this.octx;
+    const ww = this.wxw, o = this.octx;
     const W = this.overlay.width, H = this.overlay.height;
     // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
     if (H <= 0 || W <= 0) return;
     const k = H / VIEW_REF_H;
-    const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / VIEW_REF_ASPECT) : 0;
+    // 降り始めは少なく、移るにつれて増える（§49）。
+    const want = Math.round((ww.rain * 360 + ww.storm * 640) * (W / H) / VIEW_REF_ASPECT);
     const drops = this.rainDrops;
     while (drops.length < want) drops.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: 0 });
     if (drops.length > want) drops.length = want;
     if (!want) return;
     // 暗いほど少し青く、少し薄くする（灯りの層の外なので、暗さで沈みはしない。夜に光って見えない程度に抑える）。
-    const dk = this.frameDk, st = w === 'storm';
+    const dk = this.frameDk, st = ww.storm > ww.rain;
     const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
     // 稲妻の光では、場面と一緒に雨の筋も濃く浮かぶ。
     const a = Math.min(1, (st ? 0.46 : 0.38) * (1 - 0.15 * dk) * (1 + g.lightning * 1.5));
@@ -4226,12 +4233,12 @@ export class Renderer {
    * 降る雪。雨と同じ理由で文字の層に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
    * 夜は白い粒が光って見えないよう、少し青く薄くする。
    */
-  private drawSnow(g: Game, dt: number): void {
+  private drawSnow(_g: Game, dt: number): void {
     const o = this.octx;
     const W = this.overlay.width, H = this.overlay.height;
     if (H <= 0 || W <= 0) return;
     const k = H / VIEW_REF_H;
-    const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / VIEW_REF_ASPECT) : 0;
+    const want = Math.round(SNOW_N * this.wxw.snow * (W / H) / VIEW_REF_ASPECT);
     const flakes = this.snowFlakes;
     while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, size: Math.random(), life: Math.random() });
     if (flakes.length > want) flakes.length = want;
@@ -4251,7 +4258,7 @@ export class Renderer {
 
   private drawDarkness(g: Game): void {
     let dk = darkness(g.cal, g.clock);
-    if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    dk = Math.min(1, dk + 0.08 * this.wxw.storm);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     if (dk <= 0.01) return;
@@ -4317,16 +4324,24 @@ export class Renderer {
   }
 }
 
+/** 天気ごとの値を、今の天気の重み（移る途中は前の天気と混ぜる。§49）で混ぜる。 */
+function byWeather(w: Record<Weather, number>, t: Partial<Record<Weather, number>>): number {
+  let v = 0;
+  for (const k in w) v += w[k as Weather] * (t[k as Weather] ?? 0);
+  return v;
+}
+
 /**
  * 霧の日の、画面の遠く（上と端）ほど閉ざす白い帳の色（0..1）と、いちばん濃い所の濃さ。霧の日でなければ null。
  * 暗くなるにつれて、明るい灰色から暗い青へなめらかに移す（夕方に一度に切り替わらないように）。
  */
 function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
-  if (g.weather !== 'fog') return null;
+  const f = Wx.amount(g, 'fog');
+  if (f <= 0.01) return null;
   const dk = darkness(g.cal, g.clock);
   const k = Math.min(1, Math.max(0, (dk - 0.4) / 0.2));
   const t = k * k * (3 - 2 * k);
-  return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: 0.62 + (0.5 - 0.62) * t };
+  return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: (0.62 + (0.5 - 0.62) * t) * f };
 }
 
 /** 特別な場所の祭壇の主の見た目。 */
