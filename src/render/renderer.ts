@@ -1358,7 +1358,7 @@ export class Renderer {
 
   /**
    * 血の跡（§45）：引きずった跡は体の幅の途切れがちな太い筋、這った跡は細い筋と手の跡、倒れた所は血だまり。
-   * 倒れている者の足元の血だまりは、倒れてからの秒で広がる。滴は画素にそろえて置く（線で描かない）。
+   * 倒れている者の足元の血だまりは、一つ所に留まった秒で広がる。滴は画素にそろえて置く（線で描かない）。
    */
   private drawTrails(g: Game): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
@@ -1403,10 +1403,10 @@ export class Renderer {
         }
       }
     }
-    // 今倒れている者の足元の血だまり（倒れてからの秒で広がる）。
-    for (const r of g.residents) if (r.down && r.alive && seen(r.x, r.y)) pool(r.x, r.y, poolSize(r.down.since), 1, r.id);
-    const k = g.body;
-    if (k.down && !k.dead) pool(k.x, k.y, poolSize(k.down.since), 1, 7);
+    // 今倒れている者の血の溜まっている所（そこに留まった秒で広がり、動けば足元で溜まり直す）。
+    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, r.id); }
+    const k = g.body, kp = k.down?.pool;
+    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, 7);
   }
 
   /**

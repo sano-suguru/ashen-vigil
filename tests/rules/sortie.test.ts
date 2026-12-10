@@ -303,7 +303,7 @@ describe('連れ帰れなかった（§45）', () => {
     Residents.die(g, a, '屍者に襲われた');
     const first = kin.sortieWord!.text;
     b.x = o.x; b.y = o.y;
-    b.down = { t: 60, by: 'zombie', raise: 0, since: 0, cryT: 5 };
+    b.down = { t: 60, by: 'zombie', raise: 0, since: 0, pool: { x: b.x, y: b.y, t: 0 }, cryT: 5 };
     jumpToDawn(g);
     b.x = o.x; b.y = o.y;
     Residents.die(g, b, '屍者に襲われた');
@@ -358,7 +358,7 @@ describe('夜明けと先頭（§45）', () => {
     const r = g.resident([...g.sorties.get(s.id)!.members][0])!;
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
-    r.down = { t: 60, by: 'zombie', raise: 0, since: 0, cryT: 5 };
+    r.down = { t: 60, by: 'zombie', raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0 }, cryT: 5 };
     Sortie.onDawn(g);
     expect(g.sortieWent.has(r.id)).toBe(true);
     Residents.die(g, r, '屍者に襲われた');
@@ -451,7 +451,7 @@ describe('門（§45 で §31 を直した）', () => {
     expect(b.open).toBe(true);
     const reopen = () => { b.open = true; b.heroOpen = true; };
     // 倒れた者は出て来ないので待たない。
-    r.down = { t: 30, by: 'zombie', raise: 0, since: 0, cryT: 5 };
+    r.down = { t: 30, by: 'zombie', raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0 }, cryT: 5 };
     Sortie.update(g, 0.05);
     expect(b.open).toBe(false);
     r.down = undefined;
@@ -613,7 +613,7 @@ describe('主人公の開けた門だけを閉める（§45）', () => {
     g.body.x = b.x - 20; g.body.y = b.y;
     Sortie.update(g, 0.05);
     expect(b.open).toBe(true);
-    g.body.down = { t: 30, by: 'zombie', raise: 0, since: 0, callT: 0 };
+    g.body.down = { t: 30, by: 'zombie', raise: 0, since: 0, pool: { x: g.body.x, y: g.body.y, t: 0 }, callT: 0 };
     Sortie.update(g, 0.05);
     expect(b.open).toBe(false);
     g.body.down = undefined;

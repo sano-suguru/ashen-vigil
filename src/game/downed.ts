@@ -31,10 +31,11 @@ const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
  * guardR は倒れた者を守る味方の近さ（この内に立つ味方がいれば屍者は倒れた者を狙わない）。
  * foeR は起こしに行かない、倒れた者のそばの敵の近さ。seeR は住民が倒れた者に気づいて起こしに行く遠さ、callR は助けを呼ばれた時。
  * crawl は主人公が這う速さ、drag は引きずる時の歩みの倍率、gap は血の跡を置く間隔。
+ * stain は、動き出した所に血だまりを残すのに要る、そこに留まっていた秒（這い続ける間に血だまりを並べない）。
  */
 export const DOWN = {
   bleed: DOWN_BLEED, heroBleed: DOWN_HERO_BLEED, raise: 3.5, raiseHp: 0.25, herbHp: 0.45, cut: 0.2, minCap: 0.3,
-  guardR: 60, foeR: 55, seeR: 160, callR: 320, callT: 6, crawl: 9, drag: 0.45, gap: 5, tether: 12,
+  guardR: 60, foeR: 55, seeR: 160, callR: 320, callT: 6, crawl: 9, drag: 0.45, gap: 5, stain: 1.5, tether: 12,
 } as const;
 /** 主人公であることを示す、起こしに来ている者の印。 */
 export const HERO = -2;
@@ -69,13 +70,21 @@ function trailStep(g: Game, last: { x: number; y: number } | undefined, x: numbe
 }
 const trailLast = new WeakMap<object, { x: number; y: number }>();
 
-/** 倒れた所の血だまり（起きた・死んだ時に残す。広がりは倒れていた長さから）。 */
-function leavePool(g: Game, x: number, y: number, since: number): void {
-  addTrail(g, { x, y, a: 0, kind: 'pool', size: poolSize(since), alpha: 1 });
+/** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。 */
+function leavePool(g: Game, d: Down): void {
+  addTrail(g, { x: d.pool.x, y: d.pool.y, a: 0, kind: 'pool', size: poolSize(d.pool.t), alpha: 1 });
 }
-/** 倒れてからの秒で広がる血だまりの大きさ（1 で並の大きさ）。 */
-export function poolSize(since: number): number {
-  return Math.min(1.6, 0.4 + since / 40);
+/** 一つ所に留まった秒で広がる血だまりの大きさ（1 で並の大きさ）。 */
+export function poolSize(t: number): number {
+  return Math.min(1.6, 0.4 + t / 40);
+}
+/** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。 */
+function bleed(g: Game, d: Down, x: number, y: number, dt: number): void {
+  if (dist(d.pool.x, d.pool.y, x, y) >= DOWN.gap) {
+    if (d.pool.t >= DOWN.stain) leavePool(g, d);
+    d.pool = { x, y, t: 0 };
+  }
+  d.pool.t += dt;
 }
 
 // ---- 倒れる ----
@@ -94,7 +103,7 @@ export function fall(g: Game, r: Resident, by: string): void {
   Watch.dropResident(g, r); // 高い所で倒れた者は、登り口に落ちる
   r.hp = 0;
   r.cut = Math.min(100 * (1 - DOWN.minCap), (r.cut ?? 0) + 100 * DOWN.cut);
-  r.down = { t: DOWN.bleed, by, raise: 0, since: 0, cryT: g.rng.range(4, 8) };
+  r.down = { t: DOWN.bleed, by, raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0 }, cryT: g.rng.range(4, 8) };
   r.task = null;
   r.attackT = 0;
   r.moving = false;
@@ -117,7 +126,7 @@ export function bodyFall(g: Game, by: string): void {
   Watch.dropHero(g);
   k.hp = 0;
   k.cut = Math.min(k.maxHp * (1 - DOWN.minCap), (k.cut ?? 0) + k.maxHp * DOWN.cut);
-  k.down = { t: DOWN.heroBleed, by, raise: 0, since: 0, callT: 0 };
+  k.down = { t: DOWN.heroBleed, by, raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0 }, callT: 0 };
   k.action = 'none';
   k.actionT = 0;
   k.blocking = false;
@@ -144,7 +153,7 @@ function untarget(g: Game, kind: Undead['targetKind'], id: number): void {
 export function raise(g: Game, r: Resident, by: number, herb = false): void {
   const d = r.down;
   if (!d) return;
-  leavePool(g, r.x, r.y, d.since);
+  leavePool(g, d);
   r.down = undefined;
   r.hp = Math.min(capOf(r), 100 * (herb ? DOWN.herbHp : DOWN.raiseHp));
   r.hurtT = 0;
@@ -163,7 +172,7 @@ export function bodyRaise(g: Game, by: Resident): void {
   const k = g.body;
   const d = k.down;
   if (!d) return;
-  leavePool(g, k.x, k.y, d.since);
+  leavePool(g, d);
   k.down = undefined;
   k.hp = Math.min(bodyCap(g), k.maxHp * DOWN.raiseHp);
   k.invulnT = 1;
@@ -182,14 +191,14 @@ export function bodyRaise(g: Game, by: Resident): void {
 /** 主人公の死（倒れたまま血を流し尽くした・倒れている間に打たれた）。 */
 function bodyDies(g: Game, cause: string): void {
   const k = g.body;
-  if (k.down) leavePool(g, k.x, k.y, k.down.since);
+  if (k.down) leavePool(g, k.down);
   k.down = undefined;
   Body.heroDies(g, cause);
 }
 
 /** 住民の死（倒れたまま）。 */
 function residentDies(g: Game, r: Resident, cause: string): void {
-  if (r.down) leavePool(g, r.x, r.y, r.down.since);
+  if (r.down) leavePool(g, r.down);
   r.down = undefined;
   Residents.die(g, r, cause);
 }
@@ -246,6 +255,7 @@ export function update(g: Game, dt: number): void {
     // 数字で進める集落（主人公が離れた・時が流れる）では、倒れている者は仲間に起こされたことにする。
     if (!g.detailed.has(r.sid) || g.flowing) { r.down = undefined; r.hp = Math.min(capOf(r), 100 * DOWN.raiseHp); continue; }
     d.since += dt;
+    bleed(g, d, r.x, r.y, dt);
     d.t -= dt;
     if (d.t <= 0) { residentDies(g, r, causeOf(d.by, true)); continue; }
     d.safe = guarded(g, r.x, r.y, r.id);
@@ -301,6 +311,7 @@ export function bodyUpdate(g: Game, dt: number, mx: number, my: number): void {
   const k = g.body;
   const d = k.down!;
   d.since += dt;
+  bleed(g, d, k.x, k.y, dt);
   d.t -= dt;
   if (d.callT > 0) d.callT = Math.max(0, d.callT - dt);
   if (d.t <= 0) { bodyDies(g, causeOf(d.by, true)); return; }
