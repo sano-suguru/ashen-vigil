@@ -1,0 +1,34 @@
+// 値ノイズを順に引く道具（RowNoise・BandNoise）：地面の塊を焼く時に、同じ升のくじを引き直さずに引く。
+// 地面の見た目を変えないため、どんな順に引いても valueNoise と寸分違わない値を返すこと。
+import { describe, expect, test } from 'vitest';
+import { valueNoise, RowNoise, BandNoise } from '../../src/core/rng';
+
+// 小さなシードと、ゲームが選び得る大きなシード（くじの計算が 2^53 を超えて丸まる）。
+const SEEDS = [7, 1987654321 + 9];
+
+describe('RowNoise', () => {
+  test('左から右へ走っても、行を変えても、飛び飛びに引いても valueNoise と同じ値', () => {
+    for (const seed of SEEDS) {
+      const n = new RowNoise(seed);
+      // 塊を焼く時と同じ走り方（行ごとに左から右へ。升の右隣へ移る・行が変わる・升の中にとどまる）。
+      for (let y = 300; y < 330; y++)
+        for (let x = 1020; x < 1100; x++) expect(n.at(x / 6, y / 6)).toBe(valueNoise(x / 6, y / 6, seed));
+      // 戻る・飛ぶ・行をまたぐ。
+      for (const [x, y] of [[50, 50], [49, 50], [400, 12], [401, 13], [401, 13], [-3.5, 7.25], [0, 0]])
+        expect(n.at(x / 5, y / 5)).toBe(valueNoise(x / 5, y / 5, seed));
+    }
+  });
+});
+
+describe('BandNoise', () => {
+  test('帯の一行ぶんが、ドットごとの valueNoise と同じ値', () => {
+    for (const seed of SEEDS)
+      for (const scale of [6, 23, 140]) {
+        const x0 = 256 * 23;
+        const n = new BandNoise(seed, scale, x0, 256);
+        // 上から一行ずつ（升の行が変わる所を含む）と、戻った行。
+        for (const y of [0, 1, 5, 6, 7, 139, 140, 141, 2903, 3071, 6])
+          expect([...n.row(y)]).toEqual(Array.from({ length: 256 }, (_, i) => valueNoise((x0 + i) / scale, y / scale, seed)));
+      }
+  });
+});

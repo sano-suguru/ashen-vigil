@@ -31,6 +31,7 @@
     "sim:raid": "node tools/sim/run.mjs --raid",
     "sim:frames": "node tools/sim/run.mjs --frames",
     "sim:map": "node tools/sim/run.mjs --map",
+    "sim:ground": "node tools/sim/run.mjs --ground",
     "gen:footprints": "node tools/sim/run.mjs --footprints",
     "bench:world": "node tools/sim/bench-world.mjs"
   },

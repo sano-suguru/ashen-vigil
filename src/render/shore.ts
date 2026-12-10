@@ -96,6 +96,8 @@ export interface RiverLook {
   side: Int8Array;
   /** 合流の角の澱みの強さ（支流の来た側の、合流の少し下流）。 */
   ceddy: Float32Array;
+  /** 前後の点の間の長さ（流れの向きを測る。地面のドットごとに測り直さないよう、点ごとに一度だけ）。 */
+  span: Float64Array;
 }
 
 interface Looks { rivers: RiverLook[]; lakes: Float32Array; /** 川ごとの曲がり（bendOf）。 */ bends: Float32Array[] }
@@ -145,7 +147,12 @@ export function riverLooks(world: World): Looks {
       for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) if (inLake[j]) still = Math.min(still, Math.abs(j - i));
       speed[i] = Math.max(0, Math.min(1, 0.55 * (sm[i] / p90) + narrow + riffle)) * (still / 6);
     }
-    out.push({ speed, tint: new Float32Array(n * 3), plume: new Float32Array(n * 4), side: new Int8Array(n), ceddy: new Float32Array(n) });
+    const span = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
+      span[i] = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    }
+    out.push({ speed, tint: new Float32Array(n * 3), plume: new Float32Array(n * 4), side: new Int8Array(n), ceddy: new Float32Array(n), span });
   }
   // 色は支流から先に（支流の番号は本流より大きい）。
   for (let ri = rivers.length - 1; ri >= 0; ri--) {
@@ -214,7 +221,7 @@ function cellShore(world: World, L: Looks, nv: number, x: number, y: number, c: 
   if (!r) return;
   const lk = L.rivers[ri];
   const i = nv & 0xffff, p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)];
-  const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const dl = lk.span[i];
   // 川の真ん中からの横の距離。内と外は真ん中で入れ替わるので、真ん中へ寄るほど曲がりの効きを弱め、色が線で切れないようにする。
   const across = ((b.x - a.x) * (y - p.y) - (b.y - a.y) * (x - p.x)) / dl;
   const bk = L.bends[ri][i], k = bk * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
