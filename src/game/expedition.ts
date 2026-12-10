@@ -318,7 +318,7 @@ export function dropCarried(g: Game): void {
   k.gifts = undefined;
 }
 
-/** 新しく物を持てない理由（亡骸を担いでいる・満ちている）。持てるなら null。伐る・摘む・捌く前の言葉に添える。 */
+/** 新しく物を持てない理由（亡骸を担いでいる・満ちている）。持てるなら null。伐る・割る・摘む・捌く・漁る前の言葉に添える（interact.ts）。 */
 export function carryBlock(g: Game): string | null {
   if (g.body.corpse != null) return '亡骸を担いでいる';
   if (load(g) >= carryMax(g)) return 'これ以上は持てない';
@@ -331,7 +331,7 @@ export function carryBlock(g: Game): string | null {
  */
 export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
   const k = g.body;
-  const take = Math.max(0, Math.min(n, carryMax(g) - load(g)));
+  const take = k.corpse != null ? 0 : Math.max(0, Math.min(n, carryMax(g) - load(g))); // 亡骸を担いでいる間は持てない
   if (take > 0) k.carrying[res] = (k.carrying[res] ?? 0) + take;
   const rest = n - take;
   if (rest > 0) {

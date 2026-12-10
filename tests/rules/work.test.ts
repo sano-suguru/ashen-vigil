@@ -91,9 +91,9 @@ describe('主人公の仕事（§26 E）', () => {
     expect(tree.amount).toBe(before - 1);
     const d = g.drops.find((o) => o.res === 'wood')!;
     expect(d.amt).toBeGreaterThan(0); // 一振りの採れ高から、持てた 1 を除いた分
-    // 満ちていれば、足元の落とし物を拾う言葉にも、伐る言葉にも出る（押してから断られない）。
-    expect(promptText(findTarget(g)!, g).text).toBe(`F：落とした木材を拾う（${d.amt}）（これ以上は持てない）`);
-    const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
+    // 満ちていれば、拾えない足元の落とし物は狙わず、伐る言葉に「持てない」と出る（押してから断られない）。
+    const t = findTarget(g)!;
+    expect(t.kind).toBe('gather');
     expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
     // 空ければ、落とした分を拾える。
