@@ -1413,8 +1413,8 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     const h = 8 + p.z, f = u.fly ?? 0;
     // 予兆に舞い上がる高さは、獲物の高さより上（高い所の獲物へも、上から降りてつつく）。
     if (u.diveT < CROW.warn) { const top = Math.max(30, h + 22); if (f < top) u.fly = Math.min(top, f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
-    // 高い所の獲物へは、つつける遠さ（6）に着くまでにその高さへ着くよう上り下りする（遅れて獲物の下をつつかない）。地面の獲物へは今まで通り。
-    const vs = p.z > 0 ? Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1)) : 40;
+    // つつける遠さ（6）に着くまでに獲物の高さへ着くよう上り下りする（高い所の獲物の下や、地面の獲物の頭の上でつつかない）。
+    const vs = Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1));
     const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);
     if (l < 6) {
       p.hit();
@@ -2668,6 +2668,14 @@ export function strikeByHero(g: Game, on: boolean, fire = false, melee = false):
   g.heroMelee = on && melee;
 }
 
+/**
+ * 瘴気の広がり（0〜1。p は寿命のうち経った割合）。破れた所から這い広がり、寿命の 6 分の 1 で広がり切る。
+ * 描く靄の大きさと、病と足止めの届く半径の両方に使う（靄が届く前に病のくじを引かない）。
+ */
+export function gasSpread(p: number): number {
+  return (16 + Math.min(1, p * 6) * 26) / 42;
+}
+
 /** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
 export function burst(g: Game, x: number, y: number): void {
   g.gas.push({ x, y, r: GAS.r, t: 0, life: GAS.life, hit: [] });
@@ -2680,17 +2688,17 @@ export function updateGas(g: Game, dt: number): void {
   if (!g.gas.length) return;
   for (const c of g.gas) {
     c.t += dt;
-    const hero = Hero.heroOf(g);
+    const hero = Hero.heroOf(g), reach = c.r * gasSpread(c.t / c.life);
     for (const r of g.residents) {
       // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
       if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, levelOf(g, r))) continue;
       const at = whereIs(g, r); // 騎士は体の所
-      if (!at || Math.abs(at.x - c.x) > c.r || dist(at.x, at.y, c.x, c.y) > c.r) continue;
+      if (!at || Math.abs(at.x - c.x) > reach || dist(at.x, at.y, c.x, c.y) > reach) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
     const k = g.body;
-    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < c.r) { // 建物の中の主人公には届かない（住民と同じ）
+    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < reach) { // 建物の中の主人公には届かない（住民と同じ）
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
       // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
       if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {

@@ -407,6 +407,9 @@ function stepOf(n: NpcKnight): ComboStep {
   return SWORD[Math.min(SWORD.length - 1, n.combo ?? 0)];
 }
 
+/** 騎士の一振りの拍子（振りの長さに対する割合）：溜めを終えて振り出す所・当たる所。 */
+export const KNIGHT_WIND = 0.2, KNIGHT_HIT = 0.28;
+
 /**
  * 騎士が剣を振り出す（§44）：間が明けてすぐなら連撃の次の段。連撃の中の段は詰め、最後の段の後に長く休む。base は一振りずつの間。
  */
@@ -420,7 +423,6 @@ function startSwing(g: Game, n: NpcKnight, base: number): void {
   n.hitDone = false;
   n.cooldown = chainGap(SWORD, n.combo, base);
   n.comboUntil = n.combo + 1 < SWORD.length ? now + n.cooldown + CHAIN.window : undefined;
-  g.play('swing', n.x, n.y, 0.5);
 }
 
 /**
@@ -483,9 +485,12 @@ export function update(g: Game, dt: number): void {
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
     if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {
+      const was = n.actionT;
       n.actionT += n.action === 'attack' ? dt / stepOf(n).t : dt; // 連撃の段ごとに振りの長さが違う（§44）
       if (n.action === 'attack') {
-        if (!n.hitDone && n.actionT >= 0.28) {
+        // 風を切る音は、溜めの後に振り出す瞬間に（主人公・住民と同じ）。
+        if (was < KNIGHT_WIND && n.actionT >= KNIGHT_WIND) g.play('swing', n.x, n.y, 0.5);
+        if (!n.hitDone && n.actionT >= KNIGHT_HIT) {
           n.hitDone = true;
           swingHit(g, n);
         }

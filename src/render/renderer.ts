@@ -16,6 +16,7 @@ import { PileSpots } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
+import { KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
@@ -60,7 +61,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, BEAST, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, BEAST, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -3505,7 +3506,7 @@ export class Renderer {
     // 倒れた騎士と、夜明けに人へ戻って眠り込んだ呪われた騎士（§28）は、伏せた姿。
     const asleep = !n.dead && n.rid != null && g.resident(n.rid)?.slumberT != null;
     if (n.dead || asleep) pose = 'down';
-    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
+    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < KNIGHT_WIND ? 0 : n.actionT < KNIGHT_HIT + 0.1 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
     const torch = !n.dead && !asleep && holdsTorch(g, 'n' + n.id); // 暗がりでは松明、明るい所で戦う時は盾（hands.ts）
     if (asleep) { /* 伏せたまま */ }
     else if (n.action === 'hurt') pose = 'hurt';
@@ -3805,8 +3806,8 @@ export class Renderer {
           break;
         }
         case 'gas': {
-          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。半径 40）。
-          const r = (16 + Math.min(1, p * 6) * 26) * z;
+          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。病の届く半径と同じ広がり）。
+          const r = 42 * gasSpread(p) * z;
           const a = 0.6 * (1 - p * p);
           for (let i = 0; i < 6; i++) {
             const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;
