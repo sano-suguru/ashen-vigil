@@ -2,10 +2,10 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
+import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -23,7 +23,7 @@ import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -291,7 +291,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
-  const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
+  // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に数えておく。
+  const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
+  const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
+  const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
@@ -300,15 +303,16 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
       // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
+      const rot = tower ? towerRot(s, x, y) : 0;
       let lw = def.w, ld = def.d + 12;
-      if (tower) { const t = turnedHalf(def.w, def.d + 12, towerRot(s, x, y)); lw = t.hw * 2; ld = t.hd * 2; }
+      if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
       if (overlapsAny(g, s, x, y, lw, ld, margin, own) || (others.length && overlapsAny(g, s, x, y, lw, ld, margin, others))) continue;
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
       if (among && own.some((b) => { const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null, hw = t ? t.hw : b.w / 2, hd = t ? t.hd : b.d / 2; return Math.abs(x - b.x) < hw + 12 && y < b.y && y > b.y - hd - BEHIND_CLEAR; })) continue;
-      if (blocked(x, y, def.w, def.d)) continue;
+      if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
@@ -328,7 +332,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
-      if (score < bd) { bd = score; best = { x, y }; }
+      // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
+      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked))) continue;
+      bd = score;
+      best = { x, y };
     }
   return best;
 }
@@ -336,12 +343,21 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
 /** 足場を調べる間隔。groundCheck は、これがマス（CELL）より細かいことを前提にする。 */
 const GROUND_STEP = 6;
 
-/** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに調べ、どれか一点で hit が真なら真。 */
+/** 奥の縁を調べる時に、縁の線から内へずらす幅。線がマスの境に重なると、線の上の点は隣のマスに入るため。 */
+const EDGE_IN = 1e-3;
+
+/** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに、奥の縁（東・南）も含めて調べ、どれか一点で hit が真なら真。 */
 function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: number, yy: number) => boolean): boolean {
-  for (let yy = y - d / 2; yy <= y + d / 2; yy += GROUND_STEP)
-    for (let xx = x - w / 2; xx <= x + w / 2; xx += GROUND_STEP)
-      if (hit(xx, yy)) return true;
+  const x0 = x - w / 2, y0 = y - d / 2, x1 = farEdge(x0, x + w / 2), y1 = farEdge(y0, y + d / 2);
+  for (let yy = y0; yy < y1 + GROUND_STEP; yy += GROUND_STEP)
+    for (let xx = x0; xx < x1 + GROUND_STEP; xx += GROUND_STEP)
+      if (hit(Math.min(xx, x1), Math.min(yy, y1))) return true;
   return false;
+}
+
+/** 手前の縁 a から奥の縁 b まで調べる時の、最後に調べる所（b のほんの少し内側）。 */
+function farEdge(a: number, b: number): number {
+  return Math.max(a, b - EDGE_IN);
 }
 
 /** 足場の下に水や物（木・岩・廃墟）があるか。歩いて入れる浅い水も、建てる所には数える。 */
@@ -351,8 +367,31 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 }
 
 /**
+ * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d に、敷地の南の縁（d / 2）から ladder だけ延ばした帯を足したもの）の下に水や物があるか。
+ * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
+ * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
+ * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
+ */
+function blockedTurned(g: Game, x: number, y: number, w: number, d: number, ladder: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
+  // 囲む四角は、帯を南北の両側に延ばした大きさで取る（中心をずらさずに済み、帯の側は必ず含む）。
+  const { hw, hd } = turnedHalf(w, d + ladder * 2, rot);
+  if (!ground(x, y, hw * 2, hd * 2)) return false;
+  const nav = g.world.baseNav, wet = g.world.water.edge;
+  const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
+  // 縁の線がマスの境に重なる時（回していない向き）に隣のマスを数えないよう、両側とも縁のほんの少し内側まで。
+  const x0 = Math.min(0, EDGE_IN - w / 2), y0 = Math.min(0, EDGE_IN - d / 2), x1 = -x0, y1 = -y0 + ladder;
+  for (let ly = y0; ly < y1 + step; ly += step)
+    for (let lx = x0; lx < x1 + step; lx += step) {
+      const px = Math.min(lx, x1), py = Math.min(ly, y1);
+      const k = g.world.cellOf(x + c * px - sn * py, y + sn * px + c * py);
+      if (nav[k] !== 0 || wet[k] < 0) return true;
+    }
+  return false;
+}
+
+/**
  * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
- * 調べる点（GROUND_STEP おき）はマス（CELL）より細かいので、調べるマスは「最初の点のマスから最後の点のマスまで」の四角になる。
+ * 調べる点（GROUND_STEP おき・奥の縁も）はマス（CELL）より細かいので、調べるマスは「手前の縁のマスから奥の縁のマスまで」の四角になる。
  * そこで、塞がったマスの数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
  * 範囲の外にはみ出す問いは blockedGround に任せる。間隔がマスより粗ければ、マスを飛ばすので、すべて blockedGround に任せる。
  */
@@ -372,15 +411,8 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
       sum[(r - r0 + 1) * W + (c - c0 + 1)] = sum[(r - r0) * W + (c - c0 + 1)] + line;
     }
   }
-  // 調べる最後の点（blockedGround の繰り返しと同じ足し方で、同じ値になる）。
-  const last = (a: number, b: number) => {
-    let v = a;
-    while (v + GROUND_STEP <= b) v += GROUND_STEP;
-    return v;
-  };
   return (x, y, w, d) => {
-    const ax = x - w / 2, ay = y - d / 2;
-    const ca = col(ax), cb = col(last(ax, x + w / 2)), ra = row(ay), rb = row(last(ay, y + d / 2));
+    const ca = col(x - w / 2), cb = col(farEdge(x - w / 2, x + w / 2)), ra = row(y - d / 2), rb = row(farEdge(y - d / 2, y + d / 2));
     if (ca < c0 || cb > c1 || ra < r0 || rb > r1) return blockedGround(g, x, y, w, d);
     const n = sum[(rb - r0 + 1) * W + (cb - c0 + 1)] - sum[(ra - r0) * W + (cb - c0 + 1)] - sum[(rb - r0 + 1) * W + (ca - c0)] + sum[(ra - r0) * W + (ca - c0)];
     return n > 0;
@@ -575,7 +607,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
 }
 
 /** (x, y) に建てる見張り台の向き。梯子（模型の南面）を集落の真ん中へ向ける（§36）。 */
-function towerRot(s: Settlement, x: number, y: number): number {
+export function towerRot(s: Settlement, x: number, y: number): number {
   return Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
 }
 

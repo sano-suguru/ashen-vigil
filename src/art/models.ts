@@ -9,6 +9,7 @@ import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constant
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
+import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -55,6 +56,7 @@ export type ModelName =
   | 'keepsword'
   | 'scaffold'
   | 'ropeline'
+  | 'buildpile'
   | 'bridge'
   | 'reeds'
   | 'wetrock'
@@ -109,11 +111,13 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   scaffold: SCAFFOLD_VARIANTS,
   // 畑の一辺の長さと揃わなさのシードから組む（ropeline.ts）。
   ropeline: ROPE_LINE_VARIANTS,
+  // 資材の山：残った丸太と石の数 × 揃わなさのシード（buildpile.ts の buildPileVariant）。
+  buildpile: BUILD_PILE_VARIANTS,
   // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
   bridge: BRIDGE_VARIANTS,
   reeds: 6,
   wetrock: 3,
-  driftwood: 3,
+  driftwood: 6,
   snag: 3,
   boulder: 3,
 };
@@ -165,6 +169,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'keepsword': return keepSword();
     case 'scaffold': return scaffold(v);
     case 'ropeline': return ropeLine(v);
+    case 'buildpile': return buildPile(v);
     case 'bridge': return buildBridge(v);
     case 'reeds': return reeds(v);
     case 'wetrock': return wetRock(v);

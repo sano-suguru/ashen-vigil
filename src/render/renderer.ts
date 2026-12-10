@@ -9,8 +9,9 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { Ground, FLOW_STEP } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
-import { Drift } from './drift';
+import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -247,6 +248,8 @@ export class Renderer {
   readonly cam = new Camera();
   ground: Ground | null = null;
   private drift = new Drift();
+  /** 流れてくる枝を、岸の流木と同じ模型で描く（地面に散らした飾りと同じく、面の向きの絵は描かない）。 */
+  private readonly drawDrift: DrawBranch = (variant, x, y, angle, alpha) => this.drawModel('driftwood', variant, x, y, angle, 0, 1, alpha, 1, false, true);
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   /** 降る雪（drawSnow）。size は一片ごとの大きさの割合（0..1）。 */
@@ -627,7 +630,7 @@ export class Renderer {
     // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
     const rm = g.world.riverMode;
     this.drift.update(g.world, Math.min(0.1, dt), view, season === 2 && rm !== 'frozen' && rm !== 'icing', rm === 'flood', g.clock.day);
-    this.drift.draw(ctx, g.world, cam);
+    this.drift.draw(ctx, g.world, cam, this.drawDrift);
     pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
@@ -2089,7 +2092,8 @@ export class Renderer {
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
-        if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
+        const v = this.pileVariant(b), a = this.cam.angle + b.rot;
+        if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
@@ -2444,34 +2448,24 @@ export class Renderer {
     return h;
   }
 
-  /** 資材の山を置く所（戸口の脇）。 */
+  /**
+   * 資材の山を置く所（戸口の脇）。建物の向きに回して、建物の正面（模型の南）の外に置く。戸口を向きに合わせて回すのは見張り台だけで、
+   * 踏み台は柵と同じ向きに回るのに戸口は世界の南のままなので、戸口が正面の側にない時は、正面の縁の外を戸口の代わりにする
+   * （南や東の柵の踏み台で、山が柵の上や外に出ないように）。
+   */
   private pileSpot(b: Building): { x: number; y: number } {
-    return { x: b.doorX + b.w * 0.32, y: b.doorY + 5 };
+    const c = Math.cos(b.rot), s = Math.sin(b.rot);
+    const door = (b.doorY - b.y) * c - (b.doorX - b.x) * s;
+    const lx = b.w * 0.32, ly = (door > 0 ? door : b.d / 2 + 6) + 5;
+    return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
   }
 
-  /** 資材の山：丸太と石。建て進むほど使って減る。 */
-  private drawPile(b: Building, x: number, y: number): void {
+  /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
+  private pileVariant(b: Building): number | null {
     const cost = BUILD_DEFS[b.type].cost;
     const left = 1 - b.progress;
-    const logs = cost.wood ? Math.ceil(5 * left) : 0, stones = cost.stone ? Math.ceil(4 * left) : 0;
-    if (!logs && !stones) return;
-    const s = this.cam.toScreen(x, y), z = this.cam.zoom * 1.6, ctx = this.ctx;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - z), Math.round(13 * z), Math.max(1, Math.round(2 * z)));
-    // 丸太は下から 3・2 本と積む。木口は明るい。
-    for (let i = 0; i < logs; i++) {
-      const row = i < 3 ? 0 : 1, col = i < 3 ? i : i - 3;
-      const lx = s.x - 6 * z + (row ? 1 : 0) * z, ly = s.y - (2 + row * 2) * z;
-      ctx.fillStyle = '#6a4b2e';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z), Math.round(ly - col * 0.6 * z), Math.round(7 * z), Math.max(1, Math.round(1.8 * z)));
-      ctx.fillStyle = '#a8814f';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z + 6 * z), Math.round(ly - col * 0.6 * z), Math.max(1, Math.round(z)), Math.max(1, Math.round(1.8 * z)));
-    }
-    for (let i = 0; i < stones; i++) {
-      const sx = s.x + (2 + (i % 2) * 2.4) * z, sy = s.y - (1.6 + Math.floor(i / 2) * 1.6) * z;
-      ctx.fillStyle = i % 2 ? '#8c8880' : '#a29d93';
-      ctx.fillRect(Math.round(sx), Math.round(sy), Math.round(2.4 * z), Math.max(1, Math.round(1.6 * z)));
-    }
+    const logs = cost.wood ? Math.ceil(PILE_LOGS * left) : 0, stones = cost.stone ? Math.ceil(PILE_STONES * left) : 0;
+    return logs || stones ? buildPileVariant(logs, stones, b.id) : null;
   }
 
   /**

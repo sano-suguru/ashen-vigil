@@ -4,7 +4,7 @@
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
-import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
+import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
@@ -100,13 +100,13 @@ export const SAFE_OUT = 110;
  * 重ねたノイズは真ん中寄りの値になりやすく、そのままでは揺れが小さく円に見えるので、0〜1 の全体に引き伸ばす。
  * 揺れの届く所より十分外では、ノイズを振らずにおおよその値を返す（その時は、30 以上であることだけが確か）。
  */
-export function safeDepth(x: number, y: number, z: { x: number; y: number; r: number }, seed: number): number {
+export function safeDepth(x: number, y: number, z: { x: number; y: number; r: number }, seed: number, n?: readonly RowNoise[]): number {
   const dx = x - z.x, dy = y - z.y;
   const d = Math.sqrt(dx * dx + dy * dy) - z.r;
   if (d <= 0) return d;
   if (d >= SAFE_OUT + 30) return d - SAFE_OUT;
   let j = 0;
-  for (let i = 0; i < 3; i++) { const sc = SAFE_OCT[i][0]; j += valueNoise(x / sc, y / sc, seed + 211 + i) * SAFE_OCT[i][1]; }
+  for (let i = 0; i < 3; i++) { const sc = SAFE_OCT[i][0]; j += (n ? n[i].at(x / sc, y / sc) : valueNoise(x / sc, y / sc, seed + 211 + i)) * SAFE_OCT[i][1]; }
   j = Math.min(1, Math.max(0, (j - 0.5) * 2.4 + 0.5));
   return d - j * SAFE_OUT;
 }
@@ -121,24 +121,31 @@ export const BLIGHT_REACH = 1 + BL_OUT;
  * ただし描画は縁の前後 22 で穢れた土と草地を塊ごとにまぜるので、その幅の中では、穢れた土のしみの上の木が生きていたり、草の島の上の木が枯れていたりする（blightAt は depth > 0 で決める）。
  * 深さが lo 以下・hi 以上と決まった所で、残りのノイズを振らずに返す（重い繰り返しの中で使うため）。返す値はその時、lo 以下・hi 以上であることだけが確か。
  */
-export function blightDepth(x: number, y: number, b: { x: number; y: number; r: number }, seed: number, lo: number, hi: number): number {
+export function blightDepth(x: number, y: number, b: { x: number; y: number; r: number }, seed: number, lo: number, hi: number, n?: readonly RowNoise[]): number {
   const r = b.r, dx = x - b.x, dy = y - b.y;
   let d = r - Math.sqrt(dx * dx + dy * dy);
   let up = BL_OUT * r, down = BL_IN * r; // まだ振っていない揺れで、上へ・下へ動ける幅
   for (let i = 0; i < 4; i++) {
     if (d + up <= lo || d - down >= hi) return d;
     const s = BL_OCT[i][0], a = BL_OCT[i][1] * r;
-    d += (valueNoise(x / s, y / s, seed + 191 + i) - 0.5) * a;
+    d += ((n ? n[i].at(x / s, y / s) : valueNoise(x / s, y / s, seed + 191 + i)) - 0.5) * a;
     up -= a / 2; down -= a / 2;
   }
   if (d + up <= lo || d - down >= hi) return d;
   // 飛び地のしみ：ところどころ、縁の外へ小さな塊が飛ぶ。抜けた所：縁の近くで、黒い地面がところどころ抜ける。
   // 一つのノイズの高い所をしみ、低い所を抜けた所にする（負荷を抑えるため）。
-  const sp = valueNoise(x / 22, y / 22, seed + 195);
+  const sp = n ? n[4].at(x / 22, y / 22) : valueNoise(x / 22, y / 22, seed + 195);
   if (sp > 0.64) d += ((sp - 0.64) / 0.36) * BL_SPOT * r;
   else if (sp < 0.34) d -= ((0.34 - sp) / 0.34) * BL_HOLE * r;
   return d;
 }
+
+/**
+ * 穢れの縁（blightDepth）と穢れの入らない所の縁（safeDepth）のノイズを、点を左から右へ順に引く繰り返しで速く引く道具（値は同じ）。
+ * 縁のノイズは穢れごと・場所ごとに変わらないので、一組を同じ帯のすべての穢れ・場所に使ってよい。
+ */
+export const blightNoises = (seed: number): RowNoise[] => [191, 192, 193, 194, 195].map((k) => new RowNoise(seed + k));
+export const safeNoises = (seed: number): RowNoise[] => [211, 212, 213].map((k) => new RowNoise(seed + k));
 
 /** 廃村一つの瓦礫の数と、瓦礫一つの鉄。廃村一つで鉄 30。 */
 export const PILES_PER_RUIN = 10;

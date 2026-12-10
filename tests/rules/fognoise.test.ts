@@ -1,7 +1,8 @@
 // 仕上げの霧のノイズ（src/render/post.ts）：16 ビットの精度の GPU でも崩れないよう、大きなずれは JS で周期に巻き戻してから渡す。
 // シェーダーそのものは確かめられないので、渡すずれの決まりだけを確かめる。
 import { expect, test } from 'vitest';
-import { fogOffsets, fogMap, octaves, NOISE_P, OCT } from '../../src/render/post';
+import { fogOffsets, fogMap, flowParams, octaves, NOISE_P, OCT, FLOW_WRAP, FLOW_SPAN, LAKE_RIPPLE, FLOW_SWAP } from '../../src/render/post';
+import { CHUNK, CHUNK_OVER } from '../../src/render/chunk';
 import { Camera } from '../../src/render/camera';
 
 const P = NOISE_P;
@@ -58,6 +59,38 @@ test('穢れの霧の縁を回す向き（rot）は、画面の向きを地面�
       // シェーダーの dg と同じ式。
       expect(c * x + s * y).toBeCloseTo(w.x, 9);
       expect(c * y - s * x).toBeCloseTo(w.y, 9);
+    }
+  }
+});
+
+test('水の模様は地面のドットに揃う：画面のどの画素からも、そこに描かれた塊のドットの番号が出る（カメラを動かしても回しても寄っても）', () => {
+  // 巻き戻す周期は、塊の区切りとノイズの周期の両方の倍数（巻き戻してもドットの升目も模様も変わらない）。
+  expect(FLOW_WRAP % CHUNK).toBe(0);
+  expect(FLOW_WRAP % (NOISE_P * FLOW_SPAN)).toBe(0);
+  for (const l of [...LAKE_RIPPLE, FLOW_SWAP]) expect(FLOW_WRAP % (NOISE_P * l)).toBe(0);
+  const W = 1600, H = 900, s = CHUNK / (CHUNK + CHUNK_OVER);
+  for (const [x, y, angle, zoom] of [[1260.3, 650.7, 0, 3.6], [5100.2, 2300.9, Math.PI / 4, 3.6], [1180, 720, Math.PI * 1.3, 2.2], [3333.3, 1500.5, 0.4, 7.2]]) {
+    const cam = new Camera();
+    Object.assign(cam, { x, y, angle, zoom, w: W, h: H });
+    const { wM, wI, wCam } = flowParams(12.3, fogMap(cam, W, H));
+    for (const [cx, cy, i, j] of [[Math.floor(x / CHUNK), Math.floor(y / CHUNK), 3, 250], [Math.floor(x / CHUNK) + 1, Math.floor(y / CHUNK), 254, 0], [Math.floor(x / CHUNK), Math.floor(y / CHUNK) - 1, 128, 77]]) {
+      // 塊 (cx, cy) のドット (i, j) の真ん中は、塊を CHUNK_OVER だけ引き伸ばして描くので、ワールドではこの位置に映る。
+      // 最後のドット（255）の真ん中は隣の塊に重なり、後から描く隣の塊に隠れるので、見えるドットだけを試す。
+      const p = cam.toScreen(cx * CHUNK + (i + 0.5) / s, cy * CHUNK + (j + 0.5) / s);
+      const dx = p.x / W - 0.5, dy = p.y / H - 0.5;
+      // シェーダーの waterRipple と同じ式。
+      const wp = [wM[0] * dx + wM[1] * dy + wCam[0], wM[2] * dx + wM[3] * dy + wCam[1]];
+      const dt = wp.map((v) => { const ch = Math.floor(v / CHUNK); return ch * CHUNK + Math.floor((v - ch * CHUNK) * s); });
+      const wrap = (v: number) => ((v % FLOW_WRAP) + FLOW_WRAP) % FLOW_WRAP;
+      expect(dt[0]).toBe(wrap(cx * CHUNK + i));
+      expect(dt[1]).toBe(wrap(cy * CHUNK + j));
+      // 同じドットの中のずれた画素からも、流れの絵はドットの真ん中で引く（シェーダーの e と dc と同じ式）。
+      const q = cam.toScreen(cx * CHUNK + (i + 0.8) / s, cy * CHUNK + (j + 0.25) / s);
+      const ex = q.x / W - 0.5, ey = q.y / H - 0.5;
+      const qp = [wM[0] * ex + wM[1] * ey + wCam[0], wM[2] * ex + wM[3] * ey + wCam[1]];
+      const e = qp.map((v) => { const ch = Math.floor(v / CHUNK); return (Math.floor((v - ch * CHUNK) * s) + 0.5) / s - (v - ch * CHUNK); });
+      expect(ex + wI[0] * e[0] + wI[1] * e[1]).toBeCloseTo(dx, 9);
+      expect(ey + wI[2] * e[0] + wI[3] * e[1]).toBeCloseTo(dy, 9);
     }
   }
 });
