@@ -64,7 +64,12 @@ export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boole
   if (!b || b.broken || b.progress < 1) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
-  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = ring; return true; }
+  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) {
+    // もう後に回してある鐘があれば、それを残し、ひとりでに鳴る鐘はまとめた音で鳴らす（人の鳴らす鐘を消さない）。
+    if (cur.next) wholeBell(g, s, ring);
+    else cur.next = ring;
+    return true;
+  }
   if (cur) {
     const rg = RINGS[cur.ring];
     // 打ち始めた鐘は、打ち終えてから鳴らす（打ち残りを切らない）。後に回してあった鐘は、まとめた音にする。
@@ -96,7 +101,9 @@ export function stepBells(g: Game, dt: number): void {
       if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', near ? ch.x : null, near ? ch.y : null, rg.vol);
     }
     if (b.t <= rg.strikes * rg.beat + BELL_SETTLE) continue;
-    if (b.next) g.bells.set(sid, { t: 0, ring: b.next });
+    // 後に回してあった鐘は、休む・籠もる・時が流れる間なら揺らさず、まとめた音で鳴らす（ringBell と同じ）。
+    if (b.next && (g.resting || g.flowing)) { wholeBell(g, g.settlement(sid), b.next); g.bells.delete(sid); }
+    else if (b.next) g.bells.set(sid, { t: 0, ring: b.next });
     else g.bells.delete(sid);
   }
 }

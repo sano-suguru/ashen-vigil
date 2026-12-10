@@ -195,6 +195,31 @@ describe('揺れる鐘（§41）', () => {
     expect(saw).toBe(true);
   });
 
+  test('後に回してある鐘があれば、ひとりでに鳴る鐘はそれを消さず、まとめた音で鳴る', () => {
+    const g = newGame();
+    const s = g.home;
+    g.body.x = s.x; g.body.y = s.y;
+    Places.ringBell(g, s, 'ring');
+    for (let i = 0; i < 120; i++) Places.stepBells(g, 1 / 60);
+    Places.ringBell(g, s, 'dusk'); // 打ち終えてから
+    g.sfx.length = 0;
+    Places.ringBell(g, s, 'quiet');
+    expect(g.bells.get(s.id)?.next).toBe('dusk');
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
+  });
+
+  test('後に回してあった鐘が休む間に回ってきたら、揺らさずまとめた音で鳴らす', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.ringBell(g, s, 'ring');
+    for (let i = 0; i < 120; i++) Places.stepBells(g, 1 / 60);
+    Places.ringBell(g, s, 'dusk');
+    g.resting = 'dawn';
+    g.sfx.length = 0;
+    for (let i = 0; i < 1200 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
+  });
+
   test('鳴らし直す鐘の後に回してあった、ひとりでに鳴る鐘の音も消えない', () => {
     const g = newGame();
     const s = g.home;
