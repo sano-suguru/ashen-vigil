@@ -511,6 +511,7 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
+    this.optsAt = 0; // 対話の外の窓では待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -560,7 +561,7 @@ export class UI {
     let i = this.cursor;
     for (let n = 0; n < this.opts.length; n++) {
       i += d;
-      // 端で反対側へ回り込まない（「立ち去る」から上下どちらへ一度押しても、取り返しのつかない行に移らないように）。
+      // 端で反対側へ回り込まない（「立ち去る」から下へ押して、いちばん上の取り返しのつかない行へ跳ばないように）。
       if (i < 0 || i >= this.opts.length) return;
       if (!this.opts[i].opt.disabled) break;
     }
@@ -635,7 +636,7 @@ export class UI {
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
   dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
-    this.optsAt = this.mode === 'none' ? performance.now() : 0;
+    const fromPlay = this.mode === 'none';
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
@@ -650,6 +651,7 @@ export class UI {
     }
     p.appendChild(b);
     p.appendChild(this.optionList(options, cursorAt));
+    if (fromPlay) this.optsAt = performance.now();
     p.appendChild(el('div', 'hint small', hint));
     this.startTyping(typed);
   }

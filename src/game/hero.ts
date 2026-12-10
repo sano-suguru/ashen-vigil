@@ -389,7 +389,7 @@ export function unshelter(g: Game): void {
 /**
  * 休む・籠もるを途中でやめて目を覚ます（F・Esc。押し間違えて休み始めても、すぐ戻れるように）。
  * 夜に籠もっていた時は、戸口へ出る（家の中で動く遊びはなく、戸でまた籠もり直せる）。籠もっている間に癒えた分は残る。
- * 獣の姿で夜を過ごしている間は、自分では操れないので起きない（§28）。起きたら true。
+ * 獣の姿で夜を過ごしている間は、自分では操れないので起きない。起きたら true。
  */
 export function wake(g: Game): boolean {
   if (!g.resting || g.body.inside === PROWLING) return false;
