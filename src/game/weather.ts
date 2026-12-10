@@ -239,7 +239,7 @@ export function planNight(g: Game, tell = true): void {
   const s = seasonOf(g.cal, g.clock.day);
   const pFog = FOG_P[s] * (g.world.traits.includes('fog') ? 2.2 : 1);
   if (wx.fogs < FOG_MAX * (g.world.traits.includes('fog') ? 2 : 1) && chance(g, pFog)) {
-    const start = toDawn - range(g, 60, Math.min(160, nightLen(g.cal, g.clock.day) - 20));
+    const start = Math.max(0, toDawn - range(g, 60, Math.min(160, nightLen(g.cal, g.clock.day) - 20)));
     const end = toDawn + dayLen(g.cal, g.clock.day + 1) * range(g, 0.18, 0.38);
     // start の時の天気（予定のどこか）が晴れか曇りなら、そこで霧に替える。
     let t = wx.left, i = -1;
@@ -255,26 +255,24 @@ export function planNight(g: Game, tell = true): void {
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
   // 昼の兆しの出た物（夕方のすぐ後に変わる物）も、日暮れに続いていれば夜の知らせに数える。
   const dusk = dl - g.clock.t;
-  let t = wx.left, worst: Weather | null = null, prev: Weather = wx.now;
+  // いちばん荒れる物が兆しにならない（今の嵐の続きの雨など）なら、それより穏やかな物も知らせない。
+  let t = wx.left, worst: Weather | null = null, news = false, prev: Weather = wx.now;
   for (const e of wx.plan) {
     if (t >= toDawn) break;
-    if (t + e.dur > dusk && isNews(g, e.w, prev, t) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
+    if (t + e.dur > dusk && omenRank(e.w) > (worst ? omenRank(worst) : 0)) { worst = e.w; news = isNews(g, e.w, prev); }
     e.told = true;
     t += e.dur;
     prev = e.w;
   }
-  if (tell && worst) tellNight(g, worst);
+  if (tell && worst && news) tellNight(g, worst);
 }
 
 /**
- * start 秒後に来る天気 w が知らせになるか（prev はその直前の天気）。続く天気と今見えている天気、
- * それより穏やかな降り物（嵐の中の雨）は知らせにならない。ただし、今の天気が日暮れ前にやんで
- * 夜に入ってから来る物は、直前の天気とだけ比べる（昼の雨がやんで、夜にまた降る）。
+ * 来る天気 w が兆しになるか（prev はその直前の天気）。変わる物だけを兆しにする：続く天気・今見えている天気・
+ * それより穏やかな降り物（嵐の中の雨）は兆しにしない。
  */
-function isNews(g: Game, w: Weather, prev: Weather, start: number): boolean {
-  const wx = g.wx, dusk = dayLen(g.cal, g.clock.day) - g.clock.t;
-  const again = !g.night && wx.left <= dusk && start >= dusk;
-  for (const ref of again ? [prev] : [prev, wx.now]) {
+function isNews(g: Game, w: Weather, prev: Weather): boolean {
+  for (const ref of [prev, g.wx.now]) {
     if (w === ref || (rough(ref) && rough(w) && omenRank(w) <= omenRank(ref))) return false;
   }
   return true;
@@ -387,7 +385,7 @@ export function skip(g: Game, sec: number): void {
   while (wx.left <= 0) shift(g);
   while (sec > 0) {
     if (wx.nightDay !== g.clock.day && (g.night || g.clock.t >= eve)) { planNight(g, false); continue; }
-    let step = Math.min(sec, wx.left);
+    let step = Math.max(0, Math.min(sec, wx.left));
     if (!g.night && wx.nightDay !== g.clock.day) step = Math.min(step, eve - g.clock.t);
     accrue(g, step);
     wx.left -= step;
@@ -448,14 +446,14 @@ export function coming(g: Game): Weather | null {
   const wx = g.wx, dl = dayLen(g.cal, g.clock.day);
   // 夕方と夜は、明けるまでの天気が分かっている。昼は、変わる少し前だけ。
   const horizon = g.night || g.clock.t >= dl - EVENING ? dl + nightLen(g.cal, g.clock.day) - g.clock.t : OMEN;
-  let t = wx.left, best: Weather | null = null, prev = wx.now;
+  let t = wx.left, best: Weather | null = null, news = false, prev = wx.now;
   for (const e of wx.plan) {
     if (!e.told || t > horizon) break;
-    if (isNews(g, e.w, prev, t) && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
+    if (omenRank(e.w) > (best ? omenRank(best) : 0)) { best = e.w; news = isNews(g, e.w, prev); }
     t += e.dur;
     prev = e.w;
   }
-  return best;
+  return news ? best : null;
 }
 
 /** 今夜（または今）霧か：夕方の見張りが兆しを掴みにくい（§19）。 */

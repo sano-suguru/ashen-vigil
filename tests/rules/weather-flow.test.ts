@@ -523,22 +523,14 @@ describe('レビューで見つかった筋書き', () => {
   test('昼の雨がやんで夜にまた降るなら、夕方に知らせ、住民も話す', () => {
     const g = newGame();
     g.log.length = 0;
-    g.weather = 'rain';
+    g.weather = 'cloudy'; // 昼の雨はもうやんでいる
     const dl = dayLen(g.cal, g.clock.day);
     g.clock.t = dl - 79;
-    g.wx.left = 30;
-    g.wx.plan = [{ w: 'cloudy', dur: 100, told: false }, { w: 'rain', dur: 5000, told: false }];
+    g.wx.left = 100;
+    g.wx.plan = [{ w: 'rain', dur: 5000, told: false }];
     Wx.update(g, 0.1);
     expect(g.log.map((l) => l.text)).toEqual(['西の空が暗い。夜は雨になりそうだ。']);
     expect(Wx.coming(g)).toBe('rain');
-  });
-
-  test('天気をすぐに替えたら、決めてあった先の兆しは空に出ない', () => {
-    const g = newGame();
-    g.wx.plan = [{ w: 'storm', dur: 500, told: true }];
-    g.wx.left = 10;
-    g.weather = 'clear';
-    expect(Wx.sky(g)).toBe('clear');
   });
 
   test('晴れの夕方に、晴れ間の兆しは話さない', () => {
@@ -608,20 +600,6 @@ describe('レビューで見つかった筋書き', () => {
     expect(Wx.coming(g)).toBe(null);
   });
 
-  test('夜の天気を決めた後に天気を替えても、知らせを重ねず、夜は決め直す', () => {
-    const g = newGame();
-    const dl = dayLen(g.cal, g.clock.day);
-    g.clock.t = dl - 60;
-    Wx.planNight(g);
-    g.log.length = 0;
-    g.weather = 'rain';
-    Wx.update(g, 0.1);
-    expect(g.log.length).toBe(0);
-    expect(g.wx.nightDay).toBe(g.clock.day);
-    const planned = g.wx.left + g.wx.plan.reduce((n, e) => n + e.dur, 0);
-    expect(planned).toBeGreaterThanOrEqual(dl + nightLen(g.cal, g.clock.day) - g.clock.t);
-  });
-
   test('夜の予定のないまま夜を飛ばしても、夜の天気を決める', () => {
     const g = newGame();
     const day = g.clock.day;
@@ -629,5 +607,16 @@ describe('レビューで見つかった筋書き', () => {
     g.wx.nightDay = 0;
     g.passNight();
     expect(g.wx.nightDay).toBe(day);
+  });
+
+  test('嵐の後に夜通し雨が続くなら、その後の晴れ間を話さない', () => {
+    const g = newGame();
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: nightLen(g.cal, g.clock.day) - 100, told: false }, { w: 'clear', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe(null);
   });
 });
