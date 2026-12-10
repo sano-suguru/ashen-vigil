@@ -4101,7 +4101,7 @@ export class Renderer {
     // 暗いほど少し青く、少し薄くする（灯りの層の外なので、暗さで沈みはしない。夜に光って見えない程度に抑える）。
     const dk = this.frameDk, st = w === 'storm';
     const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
-    // 稲妻の光では、場面と一緒に雨も白く光る。
+    // 稲妻の光では、場面と一緒に雨の筋も濃く浮かぶ。
     const a = Math.min(1, (st ? 0.46 : 0.38) * (1 - 0.15 * dk) * (1 + g.lightning * 1.5));
     o.strokeStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
     o.lineWidth = Math.max(1, k);
