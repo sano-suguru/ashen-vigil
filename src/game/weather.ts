@@ -259,7 +259,7 @@ export function planNight(g: Game, tell = true): void {
   let t = wx.left, worst: Weather | null = null, prev: Weather = wx.now;
   for (const e of wx.plan) {
     if (t >= toDawn) break;
-    if (t + e.dur > dusk && isNews(g, e.w, prev) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
+    if (t + e.dur > dusk && isNews(g, e.w, prev, t) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
     e.told = true;
     t += e.dur;
     prev = e.w;
@@ -268,11 +268,13 @@ export function planNight(g: Game, tell = true): void {
 }
 
 /**
- * 来る天気 w が兆しになるか（prev はその直前の天気）。変わる物だけを兆しにする：続く天気・今見えている天気・
- * それより穏やかな降り物（嵐の中の雨）は兆しにしない。
+ * start 秒後に来る天気 w が兆しになるか（prev はその直前の天気）。変わる物だけを兆しにする：続く天気・
+ * 今見えている天気・それより穏やかな降り物（嵐の後の雨）は兆しにしない。ただし降り物は、今の天気の後に
+ * 兆しの間合いより長い切れ間があれば、また降る物として兆しにする（嵐がやんで晴れ、夜中に雨）。
  */
-function isNews(g: Game, w: Weather, prev: Weather): boolean {
-  for (const ref of [prev, g.wx.now]) {
+function isNews(g: Game, w: Weather, prev: Weather, start: number): boolean {
+  const wx = g.wx;
+  for (const ref of rough(w) && start - wx.left >= OMEN ? [prev] : [prev, wx.now]) {
     if (w === ref || (rough(ref) && rough(w) && omenRank(w) <= omenRank(ref))) return false;
   }
   return true;
@@ -450,7 +452,7 @@ export function coming(g: Game): Weather | null {
   let t = wx.left, best: Weather | null = null, prev = wx.now;
   for (const e of wx.plan) {
     if (!e.told || t > horizon) break;
-    const news = isNews(g, e.w, prev);
+    const news = isNews(g, e.w, prev, t);
     if (!news && rough(e.w)) break;
     if (news && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
     t += e.dur;

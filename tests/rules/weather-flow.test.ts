@@ -620,13 +620,13 @@ describe('レビューで見つかった筋書き', () => {
     expect(Wx.coming(g)).toBe(null);
   });
 
-  test('夕方の雨がやんで晴れ、また降る夜は、住民は晴れ間を話す', () => {
+  test('夕方の雨が少しやんで晴れ、すぐまた降る夜は、住民は晴れ間を話す', () => {
     const g = newGame();
     g.weather = 'rain';
     const dl = dayLen(g.cal, g.clock.day);
     g.clock.t = dl - 79;
     g.wx.left = 30;
-    g.wx.plan = [{ w: 'clear', dur: 100, told: false }, { w: 'rain', dur: 5000, told: false }];
+    g.wx.plan = [{ w: 'clear', dur: 30, told: false }, { w: 'rain', dur: 5000, told: false }];
     Wx.update(g, 0.1);
     expect(Wx.coming(g)).toBe('clear');
   });
@@ -643,5 +643,18 @@ describe('レビューで見つかった筋書き', () => {
       Wx.planNight(g, false);
       expect(g.wx.left).toBe(500);
     }
+  });
+
+  test('夕方の嵐がやんで長く晴れ、夜中に雨が来るなら、夕方に知らせ、住民も雨を話す', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'clear', dur: 200, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.map((l) => l.text)).toEqual(['西の空が暗い。夜は雨になりそうだ。']);
+    expect(Wx.coming(g)).toBe('rain');
   });
 });
