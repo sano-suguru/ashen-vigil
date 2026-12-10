@@ -549,15 +549,20 @@ export class WaterField {
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
-      const gx0 = Math.max(0, Math.floor((tx0 * TCELL) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL) / CELL));
-      const gy0 = Math.max(0, Math.floor((ty0 * TCELL) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL) / CELL));
+      // 岸の出入り：高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、マスの並びのまま直線の岸になる
+      // （川の流れ込む口で、川の水と湖の水の境がまっすぐ切れて見える）。高さを測る位置もむらでずらし、傾きによらず岸を曲げる。
+      // 窪みの塊も、高さと同じずらした位置で見る（塊だけずらさずに見ると、塊の粗いマスの辺で岸が切れる）。ずれる分だけ探す範囲も広げる。
+      const WARP = TCELL * 1.5;
+      const gx0 = Math.max(0, Math.floor((tx0 * TCELL - WARP) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL + WARP) / CELL));
+      const gy0 = Math.max(0, Math.floor((ty0 * TCELL - WARP) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL + WARP) / CELL));
       for (let gy = gy0; gy <= gy1; gy++)
         for (let gx = gx0; gx <= gx1; gx++) {
           const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-          const tc = Math.min(TW - 1, Math.floor(x / TCELL)) + Math.min(TH - 1, Math.floor(y / TCELL)) * TW;
+          const wx = x + (valueNoise(x / 37, y / 37, l.seed + 2) - 0.5) * 2 * WARP, wy = y + (valueNoise(x / 37, y / 37, l.seed + 3) - 0.5) * 2 * WARP;
+          const tc = clamp(Math.floor(wx / TCELL), 0, TW - 1) + clamp(Math.floor(wy / TCELL), 0, TH - 1) * TW;
           if (comp[tc] !== l.comp) continue;
-          // 岸の出入り：緩い斜面では等高線がまっすぐになるので、二つの大きさのむらで崩す（緩いほど大きく出入りする）。
-          if (hSample(h, x, y) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) lakeId[gx + gy * GRID_W] = li;
+          // 緩い斜面では位置のずれだけでは岸がほとんど動かないので、高さにも二つの大きさのむらを足す（緩いほど大きく出入りする）。
+          if (hSample(h, wx, wy) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) lakeId[gx + gy * GRID_W] = li;
         }
     });
     if (lakes.length) {

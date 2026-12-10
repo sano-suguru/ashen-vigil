@@ -6,11 +6,19 @@ import * as UndeadSys from '../../src/game/undead';
 import { USTATS, RALLY } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
 import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { N_FREE } from '../../src/world/world';
 
-/** 集落から離れた空き地（騎士からも遠い）。 */
+/** 集落の東の、集落から離れた空き地（騎士からも遠い）。集落へ向かう道筋に木や岩がない所（足止めされると追い越しが測れない）。 */
 function field(g: Game): { x: number; y: number } {
   g.body.x = g.home.x - 900; g.body.y = g.home.y;
-  return { x: g.home.x + 500, y: g.home.y };
+  for (let d = 500; d >= 360; d -= 8)
+    for (const oy of [0, -40, 40, -80, 80, -120, 120]) {
+      const x = g.home.x + d, y = g.home.y + oy;
+      let open = true;
+      for (let dy = -16; dy <= 16 && open; dy += 8) for (let dx = -120; dx <= 16 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+      if (open) return { x, y };
+    }
+  throw new Error('東に開けた所がない');
 }
 
 describe('旗持ちの骸骨', () => {
