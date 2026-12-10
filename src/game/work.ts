@@ -113,8 +113,9 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const yieldAmt = Math.max(1, Math.round(base * m));
   const amt = Math.min(carryMax(g) - load(g), yieldAmt);
   if (amt <= 0) return;
-  // 持ちきれずに入る分だけ受け取った時は、木（岩）を減らさない（持てなかった分を黙って失わないように）。
-  if (amt === yieldAmt) p.amount--;
+  // 持ちきれずに入る分だけ受け取った時は、受け取った分の割合だけ木（岩）を減らす（持てなかった分は木に残し、黙って失わない。
+  // 減らさないと、持ち帰れない食料で袋を埋めたまま同じ木から採り続けられる）。浮動小数の端数で尽きないことがないよう丸める。
+  p.amount = Math.max(0, Math.round((p.amount - amt / yieldAmt) * 1e6) / 1e6);
   if (p.amount <= 0) {
     if (p.kind === 'tree') p.kind = 'stump';
     const idx = i;

@@ -76,7 +76,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.wood ?? 0).toBe(0);
   });
 
-  test('持ちきれない時は入る分だけ受け取り、木は減らさない。満ちていれば伐る前の言葉に出る', () => {
+  test('持ちきれない時は入る分だけ受け取り、木は受け取った分の割合だけ減る。満ちていれば伐る前の言葉に出る', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
@@ -88,12 +88,23 @@ describe('主人公の仕事（§26 E）', () => {
     expect(Work.startGather(g, i)).toBeNull();
     finish(g);
     expect(g.body.carrying.wood).toBe(1);
-    expect(tree.amount).toBe(before);
+    // 一振りの採れ高は 2 以上（でなければ持ちきれない場面にならない）。受け取った 1 の割合だけ減る。
+    expect(tree.amount).toBeLessThan(before);
+    expect(tree.amount).toBeGreaterThan(before - 1);
+    // 満ちていれば、伐る前の言葉に出て、伐れない。
     const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
     expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
-    g.body.carrying.iron = 0;
+    g.body.carrying = {};
     expect(promptText(t, g).text).toBe('F：木を伐る');
+    // 持ちきれないまま伐り続けても、いつかは伐り尽くす（ただで採り続けられない）。
+    for (let n = 0; n < 100 && tree.amount > 0; n++) {
+      g.body.carrying = { iron: Ex.carryMax(g) - 1 };
+      expect(Work.startGather(g, i)).toBeNull();
+      finish(g);
+    }
+    expect(tree.amount).toBe(0);
+    expect(tree.kind).toBe('stump');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
