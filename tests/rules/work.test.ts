@@ -98,7 +98,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(promptText(t, g).text).toBe('F：木を伐る');
   });
 
-  test('亡骸を担いでいる時は、伐る前の言葉に出る。満ちていれば、摘む前の言葉にも出る', () => {
+  test('亡骸を担いでいても伐れるので、伐る前の言葉には何も添えない。満ちていれば、摘む・漁る前の言葉にも出る', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
@@ -108,7 +108,7 @@ describe('主人公の仕事（§26 E）', () => {
     g.body.corpse = 1;
     const t = findTarget(g)!;
     expect(t.kind).toBe('gather');
-    expect(promptText(t, g).text).toBe('F：木を伐る（亡骸を担いでいる）');
+    expect(promptText(t, g).text).toBe('F：木を伐る');
     g.body.corpse = null;
     g.body.carrying = { iron: Ex.carryMax(g) };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
