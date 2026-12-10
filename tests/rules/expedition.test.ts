@@ -125,6 +125,20 @@ describe('漁る・拾う・納める', () => {
     expect(Ex.dropText(g.drops[0])).toEqual({ what: '木材', amount: '5' });
   });
 
+  test('礼の物の混じった袋を一部だけ拾うと、礼でない分から先に取り、礼の分はくれた集落を覚えたまま持つ', () => {
+    const g = newGame();
+    g.body.carrying = { iron: 6 };
+    g.body.gifts = [{ sid: 77, res: 'iron', n: 2 }];
+    Ex.dropCarried(g);
+    const d = g.drops[0];
+    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    expect(Ex.pickDrop(g, d.id)).toContain('鉄 5を拾った');
+    expect(g.body.carrying.iron).toBe(5);
+    expect(g.body.gifts).toEqual([{ sid: 77, res: 'iron', n: 1 }]);
+    expect(g.drops[0].load).toEqual({ iron: 1 });
+    expect(g.drops[0].gifts).toEqual([{ sid: 77, res: 'iron', n: 1 }]);
+  });
+
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
     const g = newGame();
     g.body.carrying = { iron: Ex.CARRY_MAX };

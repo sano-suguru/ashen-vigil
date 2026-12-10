@@ -370,7 +370,7 @@ export function pickDrop(g: Game, id: number): string {
       fromGift -= m;
       (g.body.gifts ??= []).push({ sid: e.sid, res, n: m });
     }
-    took.push(RES_NAMES[res]);
+    took.push(`${RES_NAMES[res]} ${t}`);
   }
   d.gifts = d.gifts?.filter((e) => e.n > 0);
   if (!d.gifts?.length) d.gifts = undefined;
