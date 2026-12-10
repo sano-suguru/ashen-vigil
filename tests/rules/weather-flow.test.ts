@@ -101,7 +101,7 @@ describe('天気の移り変わり', () => {
     expect(g.wx.plan[0].told).toBe(true);
     expect(Wx.coming(g)).toBe('rain');
     expect(g.log.length).toBe(0);
-    // 夕方：夜に入る嵐と雪なら、いちばん荒れる嵐の一行だけ。
+    // 夕方：夜に入る雨と嵐なら、いちばん荒れる嵐の一行だけ。
     g.weather = 'clear';
     g.clock.t = dl - 79;
     g.wx.left = 100;
@@ -214,7 +214,7 @@ describe('面白さのための手', () => {
     while (seasonOf(g.cal, g.clock.day) !== 3) g.clock.day++;
     g.weather = 'cloudy';
     g.wx.season = 3;
-    g.wx.firstSnowDay = -1e9;
+    g.wx.firstSnowYear = -1;
     g.clock.t = t;
     g.wx.left = 0.05;
     g.wx.plan = [{ w: 'snow', dur: 3000, told: true }];
@@ -248,6 +248,21 @@ describe('面白さのための手', () => {
     g.wx.left = 200;
     g.passNight();
     expect(g.night).toBe(false);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
+  });
+
+  test('節目：年の最後の夜に降った初雪でも、次の冬の初雪をまた話す', () => {
+    const g = newGame();
+    g.clock.day = g.cal.yearLen;
+    beforeFirstSnow(g, 0);
+    g.clock.t = dayLen(g.cal, g.clock.day) + 50;
+    g.wx.nightDay = g.clock.day;
+    Wx.update(g, 0.1);
+    expect(g.wx.firstSnowDay).toBe(g.cal.yearLen + 1);
+    g.clock.day = g.cal.yearLen + 1;
+    beforeFirstSnow(g, 100);
+    g.wx.firstSnowYear = 0; // 去年の冬の初雪は降った
+    Wx.update(g, 0.1);
     expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
   });
 
