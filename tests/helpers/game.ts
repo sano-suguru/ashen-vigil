@@ -13,7 +13,7 @@ import * as Oath from '../../src/game/oath';
 import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
-import { G_WATER, makeGates, type World } from '../../src/world/world';
+import { G_WATER, makeGates, ROAD_IN, ROAD_OUT, type World } from '../../src/world/world';
 import { CELL, RING_RADII } from '../../src/game/constants';
 import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
@@ -352,7 +352,7 @@ export function overlappingBuildings(g: Game): string[] {
 
 /**
  * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
- * 輪を広げた先の門を通り、門から出る道の始まりの点（道があればその点、なければ一番外の門の少し先）までを見る。
+ * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出る道の始まり（一番外の門から 60 まで）を見る。
  */
 export function wetGateFronts(w: World): string[] {
   const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
@@ -361,15 +361,23 @@ export function wetGateFronts(w: World): string[] {
     const lvs = RING_RADII.map((_, lv) => makeGates(st.x, st.y, lv));
     for (let j = 0; j < 2; j++) {
       const outer = lvs[lvs.length - 1][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
-      // 道は一番外の門の少し内から出る（その次の点が門の外の始まり）。
-      const rd = roads.find((r) => Math.hypot(r[0].x - (outer.x - ox * 40), r[0].y - (outer.y - oy * 40)) < 1);
-      const line = [...lvs.map((g) => g[j]), rd ? rd[1] : { x: outer.x + ox * 30, y: outer.y + oy * 30 }];
-      for (let i = 0; i + 1 < line.length; i++) {
-        const a = line[i], b = line[i + 1], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4);
-        for (let t = 0; t <= n; t++) {
-          const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
-          if (w.waterEdge(x, y) < 0) { bad.push(`集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門の前（${x | 0},${y | 0}）が水`); i = line.length; break; }
+      const lines = [[...lvs.map((g) => g[j]), { x: outer.x + ox * ROAD_OUT, y: outer.y + oy * ROAD_OUT }]];
+      // 道は一番外の門の ROAD_IN 内から出る。門のそばの道の点を、門の外まで見る。
+      for (const r of roads) {
+        if (Math.hypot(r[0].x - (outer.x - ox * ROAD_IN), r[0].y - (outer.y - oy * ROAD_IN)) > 1) continue;
+        const n = r.findIndex((p) => Math.hypot(p.x - outer.x, p.y - outer.y) > 60);
+        lines.push(r.slice(0, n < 0 ? r.length : n + 1));
+      }
+      for (const line of lines) {
+        let wet: string | null = null;
+        for (let i = 0; i + 1 < line.length && !wet; i++) {
+          const a = line[i], b = line[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+          for (let t = 0; t <= n; t++) {
+            const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
+            if (w.waterEdge(x, y) < 0) { wet = `集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門の前（${x | 0},${y | 0}）が水`; break; }
+          }
         }
+        if (wet && !bad.includes(wet)) bad.push(wet);
       }
     }
   }

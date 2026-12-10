@@ -182,7 +182,7 @@ export function snapAngle(a: number): number {
 }
 
 /** 道は一番外の門の ROAD_IN 内から出て、門の ROAD_OUT 外から道筋を探す。 */
-const ROAD_IN = 40, ROAD_OUT = 30;
+export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
