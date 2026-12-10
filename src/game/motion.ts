@@ -8,8 +8,8 @@ import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
-import { BEAT, WORK_RATE, PRAY_CYCLE, workFrame } from './beat';
-export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, workFrame, beatHit, prayChime } from './beat';
+import { BEAT, WORK_RATE, PRAY_CYCLE, MELEE_WIND, BOW_DRAW, workFrame } from './beat';
+export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, MELEE_WIND, MELEE_HIT, BOW_DRAW, DROP_WIND, workFrame, beatHit, prayChime } from './beat';
 /** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const personAt = personAt_;
 
@@ -95,10 +95,6 @@ export function workFrameOf(r: Resident, hold?: Hold): number {
   return workFrame(r.anim);
 }
 
-/** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃）。 */
-export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
-/** 弓を引き絞る秒数・石を持ち上げる秒数（residents.ts の shoot と同じ）。 */
-export const BOW_DRAW = 0.6, DROP_WIND = 0.5;
 
 /**
  * 攻撃の姿のフレーム。攻撃していなければ -1。

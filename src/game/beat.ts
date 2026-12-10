@@ -1,4 +1,4 @@
-// 働く拍子（振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り）と、道具が当たる瞬間。祈りの一巡りと、癒しの音が鳴る瞬間。
+// 働く拍子（振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り）と、道具が当たる瞬間。祈りの一巡りと、癒しの音が鳴る瞬間。住民の攻撃の溜めの秒。
 // 何も読み込まない：住民の仕事（residents.ts）が読み込んだ時に、motion.ts → brawl.ts → undead.ts → residents.ts の輪の途中で
 // まだ値がない、ということが起きないように（motion.ts は姿を決めるために戦いの側を読み込む）。
 
@@ -49,3 +49,8 @@ export function prayChime(prev: number, now: number, priest: boolean): boolean {
   if (priest) return Math.floor((prev - PRIEST_CHIME) / PRAY_CYCLE) !== Math.floor((now - PRIEST_CHIME) / PRAY_CYCLE);
   return Math.floor(prev / 2) !== Math.floor(now / 2);
 }
+
+/** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃。振りの長さに対する割合）。 */
+export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
+/** 弓を引き絞る秒数・石を持ち上げる秒数（residents.ts の shoot と、主人公の射る・落とす。body.ts）。 */
+export const BOW_DRAW = 0.6, DROP_WIND = 0.5;

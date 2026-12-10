@@ -21,7 +21,8 @@ import * as Residents from './residents';
 import * as Jobs from './jobs';
 import * as Height from './height';
 import * as Downed from './downed';
-import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
+import { plantsTorch } from './motion';
+import { BOW_DRAW, DROP_WIND } from './beat';
 import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 

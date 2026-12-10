@@ -109,7 +109,7 @@ import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
-import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_ } from './beat';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_, BOW_DRAW as BOW_DRAW_, DROP_WIND as DROP_WIND_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
@@ -2246,7 +2246,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */
-const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
+const BOW_DRAW = BOW_DRAW_, BOW_CD = 1.3;
 
 /**
  * 矢の外れる確率（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
@@ -2356,7 +2356,7 @@ export function missSpot(fromX: number, fromY: number, foe: { x: number; y: numb
 /** 外れて地面に刺さった矢が残る秒（最後の 1.5 秒で薄れて消える。§36）。 */
 export const ARROW_STUCK = 8;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
-const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+const DROP_WIND = DROP_WIND_, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 /** 落とした石が着くまでの秒（主人公の落とす石と同じ。body.ts の loose）。 */
 const STONE_FLY = 0.45;
 
