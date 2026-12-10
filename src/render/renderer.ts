@@ -2440,10 +2440,16 @@ export class Renderer {
     return h;
   }
 
-  /** 資材の山を置く所（戸口の脇）。建物の向きに回す（戸口が東西を向いた見張り台で、山が塔に食い込まないように）。 */
+  /**
+   * 資材の山を置く所（戸口の脇）。建物の向きに回して、建物の正面（模型の南）の外に置く。戸口を向きに合わせて回すのは見張り台だけで、
+   * 踏み台は柵と同じ向きに回るのに戸口は世界の南のままなので、戸口が正面の側にない時は、正面の縁の外を戸口の代わりにする
+   * （南や東の柵の踏み台で、山が柵の上や外に出ないように）。
+   */
   private pileSpot(b: Building): { x: number; y: number } {
-    const c = Math.cos(b.rot), s = Math.sin(b.rot), lx = b.w * 0.32, ly = 5;
-    return { x: b.doorX + lx * c - ly * s, y: b.doorY + lx * s + ly * c };
+    const c = Math.cos(b.rot), s = Math.sin(b.rot);
+    const door = (b.doorY - b.y) * c - (b.doorX - b.x) * s;
+    const lx = b.w * 0.32, ly = (door > 0 ? door : b.d / 2 + 6) + 5;
+    return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
   }
 
   /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
