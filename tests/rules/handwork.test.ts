@@ -10,6 +10,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { heroWork, plantsTorch } from '../../src/game/motion';
 import { findSpot } from '../../src/game/village';
+import * as Places from '../../src/game/settlement';
 import { noRaids, run, toDay, teleport, guard } from '../helpers/game';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer'): Game {
@@ -242,7 +243,10 @@ describe('手作業の音と向き', () => {
     expect(Work.startBell(g, s)).toBeNull();
     const n = sounds(g);
     expect(n.has('build')).toBe(false);
-    expect(n.get('bell_dusk')).toBe(1);
+    expect(g.bells.has(s.id)).toBe(true); // 引き終えると鐘が揺れ始め、端に振れるたびに鳴る（settlement.ts の stepBells）
+    g.sfx.length = 0;
+    for (let i = 0; i < 30 * 10 && g.bells.has(s.id); i++) g.update(1 / 30, null);
+    expect(g.sfx.filter((e) => e.name === 'bell_strike')).toHaveLength(Places.RINGS.ring.strikes);
   });
 
   test('祭壇を砕く：祭壇の方を向き、手の武器で打つたびに壁を打つ音と石片', () => {

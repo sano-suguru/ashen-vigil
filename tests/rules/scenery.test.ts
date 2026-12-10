@@ -72,7 +72,7 @@ describe('揺れる鐘（§41）', () => {
   test('自分の集落の聖堂の鐘が鳴ると、鐘が左右へ揺れ、打ち終えたら収まって外れる', () => {
     const g = newGame();
     const s = g.home;
-    Places.swingBell(g, s, 3);
+    Places.swingBell(g, s, 'dusk');
     const frames = new Set<number>();
     for (let i = 0; i < 200 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); frames.add(Places.bellFrame(g, s.id)); }
     // 両側へ大きく傾く（1・2 が片側、3・4 が反対側）。
@@ -81,21 +81,51 @@ describe('揺れる鐘（§41）', () => {
     expect(Places.bellFrame(g, s.id)).toBe(0);
   });
 
+  test('鐘の音は、揺れる鐘が端に振れるたびに一打ずつ鳴る（打つ数も揺れと同じ）', () => {
+    for (const ring of ['dusk', 'dawn', 'ring', 'alarm', 'quiet'] as const) {
+      const g = newGame();
+      const s = g.home;
+      g.body.x = s.x; g.body.y = s.y; // 鐘のそばの音も届く所で
+      g.sfx.length = 0;
+      Places.ringBell(g, s, ring);
+      expect(g.sfx.filter((e) => e.name.startsWith('bell')), ring).toHaveLength(0); // 鳴らし始めは、まっすぐ吊られた鐘で音はまだない
+      let strikes = 0;
+      for (let i = 0; i < 1000 && g.bells.has(s.id); i++) {
+        g.sfx.length = 0;
+        Places.stepBells(g, 1 / 60);
+        if (!g.sfx.some((e) => e.name === 'bell_strike' || e.name === 'bell_strike_dawn')) continue;
+        strikes++;
+        expect([2, 4, 1, 3], ring).toContain(Places.bellFrame(g, s.id)); // 端に振れている
+      }
+      expect(strikes, ring).toBe(Places.RINGS[ring].strikes);
+    }
+  });
+
+  test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const b of g.bOf(s).filter((o) => o.type === 'chapel')) b.broken = true;
+    g.sfx.length = 0;
+    Places.ringBell(g, s, 'dusk');
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
+    expect(g.bells.has(s.id)).toBe(false);
+  });
+
   test('人が鳴らした鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす', () => {
     const g = newGame();
     const s = g.home;
-    Places.swingBell(g, s, 3);
-    Places.swingBell(g, s, 1, true);
-    expect(g.bells.get(s.id)!.cold).toBe(false);
+    Places.swingBell(g, s, 'dusk');
+    Places.swingBell(g, s, 'quiet');
+    expect(g.bells.get(s.id)!.ring).toBe('dusk');
     let sawCold = false;
-    for (let i = 0; i < 400 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); if (g.bells.get(s.id)?.cold) sawCold = true; }
+    for (let i = 0; i < 400 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); if (g.bells.get(s.id)?.ring === 'quiet') sawCold = true; }
     expect(sawCold).toBe(true);
   });
 
   test('ひとりでに鳴る鐘は、小さく揺れる（大きく傾かない）', () => {
     const g = newGame();
     const s = g.home;
-    Places.swingBell(g, s, 3, true);
+    Places.swingBell(g, s, 'restless');
     const frames = new Set<number>();
     for (let i = 0; i < 300 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); frames.add(Places.bellFrame(g, s.id)); }
     expect(frames.has(1) || frames.has(3)).toBe(true);

@@ -45,7 +45,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
-import { swingBell, chapelOf } from './settlement';
+import { ringBell } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
@@ -505,9 +505,7 @@ export function beginNight(g: Game): void {
       if (size !== 'normal') g.addLog(fog ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
       // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
-      swingBell(g, s, size === 'restless' ? 3 : 1, true);
-      const ch = chapelOf(g, s);
-      if (ch) g.play('bell_dusk', ch.x, ch.y, 0.45);
+      ringBell(g, s, size === 'restless' ? 'restless' : 'quiet');
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       omen(g, s, g.rng.pick(OMEN[size]), size === 'quiet' ? 'info' : 'bad');
