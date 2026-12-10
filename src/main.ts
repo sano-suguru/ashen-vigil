@@ -472,7 +472,7 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 }
 
 // ---- キー（UI が開いている時の扱い） ----
-/** メニュー・手帳を開け閉めする音。世界の音（game.play）を通さないので、休む間・時が流れる間でも鳴る。 */
+/** メニュー・手帳を開け閉めする音。世界の音（game.play）を通さないので、休む間でも鳴る。 */
 const uiSound = (name: 'ui_open' | 'ui_close') => audio.play(name);
 input.onKey = (code) => {
   // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。これまでの早送りで 5 歳の問いに答えている間は、選ぶ操作をそのまま通す。
