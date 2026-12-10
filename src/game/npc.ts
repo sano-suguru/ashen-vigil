@@ -893,7 +893,8 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     return false;
   }
   const late = g.night || g.clock.t > dl * 0.92;
-  if (h.phase === 0 && late && h.t <= 0) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば、押し離されても戻って掘り終える）
+  // 日が暮れかける：着く前なら掘らずに戻る（掘り始めていれば、押し離されても戻って掘り終える）。夜になったら、掘りかけでも戻る。
+  if (h.phase === 0 && (g.night || (late && h.t <= 0))) { h.phase = 2; return false; }
   if (h.phase === 0) {
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた

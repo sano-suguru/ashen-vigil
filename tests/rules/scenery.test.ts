@@ -181,6 +181,17 @@ describe('揺れる鐘（§41）', () => {
     expect(g.bells.get(s.id)?.ring).toBe('dawn');
   });
 
+  test('鳴らし直す鐘の後に回してあった、ひとりでに鳴る鐘の音も消えない', () => {
+    const g = newGame();
+    const s = g.home;
+    g.body.x = s.x; g.body.y = s.y;
+    Places.ringBell(g, s, 'dusk');
+    Places.ringBell(g, s, 'quiet'); // 揺れが収まってから揺らす
+    g.sfx.length = 0;
+    Places.ringBell(g, s, 'dawn');
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk', 'bell_dusk']); // 日暮れの鐘と、ひとりでに鳴る鐘
+  });
+
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {
     const g = newGame();
     const s = g.home;

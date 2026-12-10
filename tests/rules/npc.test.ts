@@ -384,6 +384,20 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
 });
 
 describe('掘る姿', () => {
+  test('掘りかけで山から押し離された騎士も、夜になったら廃村へ戻らず集落へ帰る', () => {
+    const g = newGame(3);
+    noRaids(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    jumpToDusk(g);
+    run(g, 2);
+    expect(g.night).toBe(true);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 0, t: 2, got: 0 };
+    run(g, 0.5);
+    expect(n.haul?.phase ?? 2).toBe(2);
+  });
+
   test('廃村の山のそばで敵と戦っている騎士は、掘る途中でも、つるはしを振る姿で描かない', () => {
     const g = newGame(3);
     noRaids(g);
