@@ -2696,6 +2696,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (tookGiveUp(r)) { skip.ids.add(b.id); patching.delete(r); }
     return true;
   }
+  if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
   r.state = 'work';
   r.moving = false;
   const hit = strike(r, dt, 3);
@@ -2744,6 +2745,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
   if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
+  if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
   r.state = 'work';
   r.moving = false;
   const hit = strike(r, dt, 3);
