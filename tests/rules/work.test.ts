@@ -265,10 +265,16 @@ describe('主人公の仕事（§26 E）', () => {
 
   test('満ちている時は、拾えない落とし物を狙わない（倉庫・戸口・人を隠さない）', () => {
     const g = adult('gatherer');
-    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, res: 'iron', amt: 3 });
-    expect(findTarget(g)?.kind).toBe('drop');
+    // 倉庫の戸口に立つ（満ちていても、ここで食料を納められる）。
+    const st = g.bOf(g.home).find((b) => b.type === 'storehouse' && b.progress >= 1)!;
+    g.body.x = st.doorX; g.body.y = st.doorY;
     g.body.carrying = { food: Ex.carryMax(g) };
-    expect(findTarget(g)?.kind).not.toBe('drop');
+    const behind = findTarget(g);
+    expect(behind?.kind).toBe('building');
+    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, res: 'iron', amt: 3 });
+    expect(findTarget(g)).toEqual(behind);
+    g.body.carrying = {};
+    expect(findTarget(g)?.kind).toBe('drop');
   });
 
   test('建てるのを手伝うと建設が進み、壊れた建物も直せる', () => {
