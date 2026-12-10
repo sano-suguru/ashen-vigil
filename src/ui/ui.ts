@@ -44,16 +44,16 @@ const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
 
 /** 遊び方の画面の心得（第1〜第5段階の行動）。 */
-/** 手帳の手引き（Tab で開く最後の頁）。 */
+/** 手帳の手引き（Tab で開く最後のページ）。 */
 const GUIDE: [string, string][] = [
-  ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面の上の印は、いまの季節の日。塗られた印が過ぎた日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
-  ['一生', 'あなたはこの世界に生きる一人。生まれも年も選べない。死は一生の完成で、死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・生まれのくじを引く誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
-  ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。30 と 60 で、できることが増える（手帳の最初の頁）。'],
+  ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面上部の丸は、いまの季節の日。塗られた丸のうち、いちばん右が今日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
+  ['一生', 'あなたはこの世界に生きる一人。生まれも年も選べない。死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・生まれのくじを引く誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
+  ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。技が 30 と 60 に届くと、できることが増える（手帳の最初のページ）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
   ['騎士になる', '騎士の空きのある聖堂で誓いを立てれば、その集落を守る騎士になる。聖堂の剣と鎧を授かり、「戦う」が伸びやすく、皆に敬われる。代わりに、結ばれず子を持たず、夜は籠もらず門に立つ。夜に集落を空けて被害が出れば信頼を失い、重ねれば誓いを解かれる。倒れれば、ほかの人と同じく最期になる。誓いは聖堂で解け（剣と鎧は返す）、ほかの聖堂で立て直せば仕える集落を移せる。'],
   ['戦う', '攻撃・防御・回避はスタミナを使う。体力が尽きればその場で死ぬ（騎士も同じ）。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
-  ['食べる・休む', '腹の具合は下の欄の、パンの印の帯。減ると、自分の集落の中なら蓄えから、外なら運んでいる食料から勝手に食べる。遠出の前は聖堂か倉庫で食料を受け取っておけ。腹が空になると体力が減っていく。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
+  ['食べる・休む', '腹の具合は、画面下のパンのアイコンのゲージ。減ると、自分の集落の中なら蓄えから、外なら運んでいる食料から勝手に食べる。遠出の前は聖堂か倉庫で食料を受け取っておけ。腹が空になると体力が減っていく。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
   ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。'],
   ['建てる', '自分の集落の掲示板で、次に建てる物を一つだけ示せる（15 歳から。ほかの集落では「建てる」60 で）。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
@@ -69,8 +69,8 @@ const GUIDE: [string, string][] = [
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
   ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
   ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
-  ['手帳', '頁は、住民・知っている集落・地図・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
-  ['人物の記録', '住民の頁から、その人の記録を書き出し・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
+  ['手帳', 'ページは、住民・知っている集落・地図・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
+  ['人物の記録', '住民のページから、その人の記録をファイルに保存・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
 ];
 
 export interface DialogOption {
@@ -168,7 +168,7 @@ export class UI {
   private optDesc: HTMLElement | null = null;
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'closing' = 'none';
-  /** 住民手帳の頁（住民・集落）。 */
+  /** 住民手帳のページ（住民・集落）。 */
   notebookPage: 'self' | 'people' | 'places' | 'map' | 'lore' | 'world' | 'guide' = 'people';
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
@@ -180,7 +180,7 @@ export class UI {
   private flowShown = 0;
   /** 早送りを飛ばす（「飛ばす」を押した・Enter）。 */
   onLapseSkip: (() => void) | null = null;
-  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙の頁で見せる。 */
+  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙のページで見せる。 */
   onMemories: ((onStart: () => void) => void) | null = null;
   private lapseHead: HTMLElement;
   private notebookSel: number | null = null;
@@ -486,7 +486,7 @@ export class UI {
     this.onClose?.();
   }
 
-  /** 開いている頁（設定とクレジットを開いている間は音をこもらせない。音量を確かめられるように）。 */
+  /** 開いているページ（設定とクレジットを開いている間は音をこもらせない。音量を確かめられるように）。 */
   panel = '';
 
   private openPanel(cls: string): HTMLElement {
@@ -617,7 +617,7 @@ export class UI {
   }
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
-  dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選ぶ　F/Space：決める　Esc：閉じる'): void {
+  dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
@@ -640,7 +640,7 @@ export class UI {
    * 閉じられない問い（答えるしかない）。'intro' にして Esc で閉じず、一生の終わりの間に main が閉じて振り返りを開き直すこともない。
    * 案内からも Esc を外す。
    */
-  ask(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = 0, hint = 'W/S：選ぶ　F/Space：決める'): void {
+  ask(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = 0, hint = 'W/S：選択　F/Space：決定'): void {
     this.dialog(title, body, options, cursorAt, hint);
     this.mode = 'intro';
   }
@@ -690,10 +690,10 @@ export class UI {
     if (r) this.renderPerson(g, r, detail);
     wrap.append(list, detail);
     p.appendChild(wrap);
-    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F：位置を示す　Tab：集落の頁　Esc：閉じる'));
+    p.appendChild(el('div', 'hint small', 'W/S：選択　F：位置を示す　Tab：集落のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「あなた」の頁：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生（§26）。 */
+  /** 住民手帳の「あなた」のページ：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生（§26）。 */
   self(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'self';
@@ -743,11 +743,11 @@ export class UI {
       for (const o of lives) line(o.alive ? 'いま' : `享年${Math.floor(o.age)}`, `${o.name}　${Birth.birthName(o.birth)}${o.alive ? '' : `・${o.deathCause ?? ''}`}`, o.alive ? 'good' : 'info');
     }
     p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：住民の頁　Esc：閉じる'));
+    p.appendChild(this.optionList([{ label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：住民のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「この世界の記録」の頁：陥落した集落の最後と、遊んでいる間に起きたこと（設計書 §19）。 */
+  /** 住民手帳の「この世界の記録」のページ：陥落した集落の最後と、遊んでいる間に起きたこと（設計書 §19）。 */
   worldRecord(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'world';
@@ -792,11 +792,11 @@ export class UI {
     if (!fallen.length && !dead.length) box.appendChild(el('p', '', 'まだ、何も刻まれていない。'));
     p.appendChild(box);
     p.appendChild(el('div', 'small', '弔われずに起き上がった死者は、近くの場所の穢れを濃くする。穢れが 50 に達すれば、その地にまた祭壇ができる。'));
-    p.appendChild(this.optionList([{ label: '手引きの頁へ', action: () => this.guide(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：手引きの頁　Esc：閉じる'));
+    p.appendChild(this.optionList([{ label: '手引きのページへ', action: () => this.guide(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：手引きのページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「集落」の頁：訪れた集落の、最後に見た時の様子。 */
+  /** 住民手帳の「集落」のページ：訪れた集落の、最後に見た時の様子。 */
   places(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'places';
@@ -836,11 +836,11 @@ export class UI {
     if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));
     p.appendChild(box);
     p.appendChild(el('div', 'small', '数字は最後に訪れた時のもの。いまはもっと増えているかもしれないし、落ちているかもしれない。'));
-    p.appendChild(this.optionList([{ label: '地図の頁へ', action: () => this.mapPage(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：地図の頁　Esc：閉じる'));
+    p.appendChild(this.optionList([{ label: '地図のページへ', action: () => this.mapPage(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：地図のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「地図」の頁：歩いた所だけを、その広さに合わせた縮尺で（§42）。 */
+  /** 住民手帳の「地図」のページ：歩いた所だけを、その広さに合わせた縮尺で（§42）。 */
   mapPage(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'map';
@@ -853,11 +853,11 @@ export class UI {
     drawFullMap(c.getContext('2d')!, g, this.miniBase, this.tracked);
     p.appendChild(c);
     p.appendChild(el('div', 'small', '歩いた所だけが描かれている。遠くまで歩くほど、地図は広がっていく。'));
-    p.appendChild(this.optionList([{ label: '古い記録の頁へ', action: () => this.lore(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：古い記録の頁　Esc：閉じる'));
+    p.appendChild(this.optionList([{ label: '古い記録のページへ', action: () => this.lore(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：古い記録のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「古い記録」の頁：この世界の性格と、訪ねて分かった始まる前の歴史（設計書 §17）。 */
+  /** 住民手帳の「古い記録」のページ：この世界の性格と、訪ねて分かった始まる前の歴史（設計書 §17）。 */
   lore(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'lore';
@@ -878,11 +878,11 @@ export class UI {
     const left = g.world.lore.length - recs.length;
     if (left > 0) box.appendChild(el('p', 'small', `まだ知らない記録が${left}つある。墓所や廃村、遠くに見える場所を訪ねれば、何が起きたのかが分かるかもしれない。`));
     p.appendChild(box);
-    p.appendChild(this.optionList([{ label: 'この世界の記録の頁へ', action: () => this.worldRecord(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
-    p.appendChild(el('div', 'hint small', 'Tab：この世界の記録の頁　Esc：閉じる'));
+    p.appendChild(this.optionList([{ label: 'この世界の記録のページへ', action: () => this.worldRecord(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：この世界の記録のページ　Esc：閉じる'));
   }
 
-  /** 住民手帳の「手引き」の頁：できることを、事柄ごとに（第3〜第5段階）。 */
+  /** 住民手帳の「手引き」のページ：できることを、事柄ごとに（第3〜第5段階）。 */
   guide(g: Game): void {
     this.mode = 'notebook';
     this.notebookPage = 'guide';
@@ -895,7 +895,7 @@ export class UI {
       box.appendChild(line);
     }
     p.appendChild(box);
-    p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(this.optionList([{ label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
     p.appendChild(el('div', 'hint small', 'Tab/Esc：閉じる'));
   }
 
@@ -973,10 +973,10 @@ export class UI {
     d.appendChild(el('h4', '', '人物の記録'));
     // 世界の外へ持ち出せる形で書き出す・読み込む（設計書 §19。第9段階の下準備）。
     const io = el('div', 'rec-io');
-    const ex = el('div', 'track-btn', '記録を書き出す');
-    ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録を書き出した。`); };
-    const im = el('div', 'track-btn', '記録を読み込む');
-    im.onclick = () => Records.pickFile((text) => this.toast(text ? Records.importText(g, text) : '記録が読めなかった。'));
+    const ex = el('div', 'track-btn', 'ファイルに保存');
+    ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録をファイルに保存した。`); };
+    const im = el('div', 'track-btn', 'ファイルから読み込む');
+    im.onclick = () => Records.pickFile((text) => this.toast(text ? Records.importText(g, text) : 'ファイルを読み込めなかった。'));
     io.append(ex, im);
     d.appendChild(io);
     for (const n of r.record.slice().reverse()) {
@@ -1092,17 +1092,17 @@ export class UI {
       volOpt('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); }),
       volOpt('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); }, 'いちばん小さくすると切る'),
       this.fxAvailable
-        ? toggle('画面の効果', () => fxNames[this.fxLevel], () => {
+        ? toggle('画面エフェクト', () => fxNames[this.fxLevel], () => {
           this.fxLevel = order[(order.indexOf(this.fxLevel) + 1) % order.length];
           this.onFx?.(this.fxLevel);
         }, '光・にじみ・箱庭のぼかし・霧')
-        : { label: '画面の効果', value: '切（この環境では使えない）', disabled: true, action: () => {} },
-      toggle('fps の表示', () => (this.showFps ? '出す' : '出さない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
-      toggle('住民の助言', () => (this.tipsOn ? '出す' : '出さない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
+        : { label: '画面エフェクト', value: '切（この環境では使えない）', disabled: true, action: () => {} },
+      toggle('fps の表示', () => (this.showFps ? '表示する' : '表示しない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
+      toggle('住民の助言', () => (this.tipsOn ? '表示する' : '表示しない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
       // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。
-      toggle('開発者への記録', () => (this.reportOn ? '送る' : '送らない'), () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); },
+      toggle('動作レポート', () => (this.reportOn ? '送る' : '送らない'), () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); },
         '動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません'),
-      { label: 'クレジット', note: '（録音と文字）', action: () => this.credits(g) },
+      { label: 'クレジット', note: '（音源とフォント）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
@@ -1115,7 +1115,7 @@ export class UI {
     p.appendChild(this.optionList(opts, -1));
   }
 
-  /** クレジット：借りた録音と文字の作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
+  /** クレジット：借りた音源とフォントの作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
   private credits(g: Game): void {
     this.mode = 'menu';
     const p = this.openPanel('settings credits');
@@ -1123,14 +1123,14 @@ export class UI {
     const box = el('div', 'story parch');
     // どの項目も同じ形：一行目に名前とライセンス（右寄せ）、二行目に中身か作者を短く。
     const sections: [string, [string, string, string][]][] = [
-      ['音楽の録音', [
+      ['音楽', [
         ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
         ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
       ]],
-      ['環境音の録音', [
+      ['環境音', [
         ['Rain (loopable)', 'CC0', '雨・Ylmir'],
       ]],
-      ['文字', [
+      ['フォント', [
         ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
         ['美咲明朝', '自由に利用可', 'Num Kadoma'],
         ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
@@ -1160,14 +1160,14 @@ export class UI {
     for (const t of [
       '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
       'あなたは、この世界に生まれた一人。どこの誰として生まれるかは、選べない。',
-      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
+      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。あなたが倒れても、世は続く。次は、子か、縁者か、見知らぬ誰かとして。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);
     const keys = el('div', 'keys');
     const rows: [string, string][] = [
       ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '身をかわす'],
-      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
+      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
       ['Tab', '手帳（あなた・住民…）'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {
@@ -1176,7 +1176,7 @@ export class UI {
       keys.appendChild(r);
     }
     p.appendChild(keys);
-    p.appendChild(el('div', 'howto-more small', '詳しいことは、住民手帳（Tab）の最後の頁「手引き」に。'));
+    p.appendChild(el('div', 'howto-more small', '詳しいことは、住民手帳（Tab）の最後のページ「手引き」に。'));
     const row = el('div', 'start-row');
     row.appendChild(this.optionList([{
       label: first ? '生まれる' : '戻る',
@@ -1232,7 +1232,7 @@ export class UI {
     this.toMemories(g, onStart);
   }
 
-  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストの道具など）は羊皮紙の頁で。 */
+  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストの道具など）は羊皮紙のページで。 */
   private toMemories(g: Game, onStart: () => void): void {
     if (!this.onMemories) { this.childhoodScreen(g, onStart); return; }
     this.modal.innerHTML = '';
@@ -1251,7 +1251,7 @@ export class UI {
     this.lapseHint.innerHTML = '';
     const skip = el('span', 'lapse-skip', '飛ばす');
     skip.addEventListener('click', () => this.onLapseSkip?.());
-    this.lapseHint.append(el('span', '', 'Space：押している間、速く　Enter：'), skip);
+    this.lapseHint.append(el('span', '', 'Space 長押し：速く　Enter：'), skip);
   }
 
   /** 景色の中の年（「大崩れの二年前・春　七つ」）。 */
@@ -1293,7 +1293,7 @@ export class UI {
         this.mode = 'intro';
         onAnswered();
       },
-    })), 0, 'W/S：選ぶ　F/Enter：決める');
+    })), 0, 'W/S：選択　F/Enter：決定');
     // 取り消せない問いなので、開いた直後は選べなくする（速めたり飛ばしたりするために続けて押した手で答えないように。キーもクリックも）。
     const opts = this.opts;
     for (const o of opts) { o.opt.disabled = true; o.el.classList.add('disabled'); }
@@ -1475,7 +1475,7 @@ export class UI {
       this.closeWorldOption(g, () => this.lifeReview(g, onPick, onFlow)),
     ];
     p.appendChild(this.optionList(opts, 0));
-    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
+    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
   }
 
   /** 「この世界を閉じる」の選び（確かめてから閉じる）。 */
@@ -1515,15 +1515,15 @@ export class UI {
     if (!after) opts.push({ label: '戻る', note: '　（振り返りへ）', action: () => this.lifeReview(g, onPick, onFlow) });
     opts.push(this.closeWorldOption(g, () => this.successorList(g, onPick, onFlow, after)));
     p.appendChild(this.optionList(opts, 0));
-    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
+    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
   }
 
   /**
-   * 人生と人生の間の早送りの景色を始める（§33 の 32）。景色を隠さないよう頁は開かず、画面の下に年代記の行を重ね、
+   * 人生と人生の間の早送りの景色を始める（§33 の 32）。景色を隠さないようページは開かず、画面の下に年代記の行を重ね、
    * 下の欄・記録・地図を隠す（亡くなった人の欄も消える）。画面上部の暦は残す。
    */
   timelapse(): void {
-    // 振り返りの頁を閉じる（intro の間は closeModal が閉じないので、ここで直に）。
+    // 振り返りのページを閉じる（intro の間は closeModal が閉じないので、ここで直に）。
     this.modal.innerHTML = '';
     this.modal.classList.remove('open');
     this.opts = [];
@@ -1534,7 +1534,7 @@ export class UI {
     this.lapseHint.innerHTML = '';
     const skip = el('span', 'lapse-skip', '飛ばす');
     skip.addEventListener('click', () => this.onLapseSkip?.());
-    this.lapseHint.append(el('span', '', 'Space：押している間、速く　Enter：'), skip);
+    this.lapseHint.append(el('span', '', 'Space 長押し：速く　Enter：'), skip);
   }
 
   /** 早送りの間、毎フレーム呼ぶ：新しく流れた行を足す。大きな出来事の行が来たら、その種類を返す（ゆっくりにするため）。 */

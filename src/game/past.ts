@@ -17,6 +17,7 @@ export const PAST_YEARS = 30;
 const AGE_WEIGHT: Record<BuildingType, number> = {
   chapel: -10, graveplot: 0.05, house: 0, well: 0.1, farm: 0.2, noticeboard: 0.3, storehouse: 0.35, smithy: 0.4,
   ashstele: 0.45, watchtower: 0.55, brazier: 0.55, palisade: 0.7, palisade_gate: 0.7, stonewall: 1.1, stonewall_gate: 1.1,
+  fencestep: 1.05, // 柵が叩かれた後に足すので、柵より後（石壁よりは前）
 };
 
 /** 0..1 の揺らぎ（建物ごとに決まる）。 */

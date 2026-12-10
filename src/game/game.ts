@@ -168,7 +168,7 @@ export interface SaveData {
   riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
   incoming: PersonRecord[];
-  /** この世界の記録で開いた頁（陥落した集落の ID）。 */
+  /** この世界の記録で開いたページ（陥落した集落の ID）。 */
   fallSeen: number[];
   /** 住民の助言（§21）：もう聞いた場面と、言う機会を待っている場面。 */
   tipsSeen: string[];
@@ -413,6 +413,8 @@ export class Game {
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 外から叩かれている柵・門（集落ごと。夜番と見張りがその内側へ寄る。保存しない。watch.ts）。 */
   watchStruck = new Map<number, import('./watch').Struck[]>();
+  /** 今夜もう叩かれたと数えた柵（一晩に一度だけ数える。夜明けに空にする。保存しない。watch.ts）。 */
+  watchStruckTonight = new Set<number>();
   /** 叩かれている柵へ寄りに行っている守り手と、その柵（住民ごと。保存しない。residents.ts）。 */
   watchStruckGoing = new Map<number, import('./watch').Struck>();
   /** 夜の守り手がいま狙っている敵（住民 ID → 敵の ID。目移りしないため。§47）。保存しない。 */

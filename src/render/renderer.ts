@@ -2,10 +2,10 @@
 // 3 つの層に分けて描く。
 //   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
-//      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
+//      WebGL が使えない時と「画面エフェクト：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
@@ -32,7 +32,7 @@ import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
-import { Post } from './post';
+import { Post, fogMap } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
@@ -188,7 +188,7 @@ const SMOKE_WEATHER: Record<Weather, { drift: number; rise: number; life: number
   storm: { drift: 3, rise: 0.45, life: 0.5, dens: 0.6 },
 };
 
-/** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
+/** 画面エフェクト：高・低（軽くする）・切（第1段階の描き方）。 */
 export type FxLevel = 'high' | 'low' | 'off';
 
 export interface RenderExtras {
@@ -202,12 +202,23 @@ export interface RenderExtras {
 /** 水に浸かり切った時に絵を沈める深さと、水面の線を足元からどれだけ上に引くか（ワールドの単位）。 */
 const WADE_SINK = 5, WADE_LINE = 1;
 
+/**
+ * 木の描く姿（模型の番号）。切り株なら -1。切り株から生え直した若木は木として描く（§33 の 32）。
+ * 穢れた地面の上の木は枯れて見え（設計書 §19）、広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
+ */
+function treeLook(g: Game, p: Prop, season: number): number {
+  const young = p.grow != null && p.grow < 1;
+  if (p.amount <= 0 && !young) return -1;
+  if (g.world.blights.length && g.world.blightAt(p.x, p.y)) return 7;
+  return treeVariant(p.variant, season);
+}
+
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
-  /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
+  /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
   readonly overlay: HTMLCanvasElement;
@@ -409,7 +420,7 @@ export class Renderer {
     this.pm = p && m ? (name) => { p.mark(name); m.mark(name); } : p ? (name) => p.mark(name) : m ? (name) => m.mark(name) : () => {};
   }
 
-  /** 画面の効果の段階を変える。 */
+  /** 画面エフェクトの段階を変える。 */
   setFx(level: FxLevel): void {
     this.fx = level;
     const usePost = !!this.post && level !== 'off';
@@ -635,7 +646,7 @@ export class Renderer {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
-        camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
+        fogMap: fogMap(cam, this.canvas.width, this.canvas.height), taint, flash: g.lightning * 0.6,
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
         moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
@@ -654,7 +665,7 @@ export class Renderer {
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
       this.drawVignette();
-      pm('闇（効果：切）');
+      pm('闇（エフェクト：切）');
     }
 
     // 画面の上の文字。
@@ -817,9 +828,9 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
-   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。trees で、手前の木に隠れるかも見る（森の中の灯り）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false, trees = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
       if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
@@ -834,7 +845,25 @@ export class Renderer {
       }
       if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) return true;
     }
-    return false;
+    if (!trees) return false;
+    // 手前の木（森の中に立つ灯りの消えない礼拝堂の窓と灯塔の灯だけ。まわりの木に隠れる向きがある）。
+    let hidden = false;
+    const season = seasonOf(g.cal, g.clock.day);
+    g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
+      const t = g.world.props[i];
+      if (hidden || t.kind !== 'tree' || t.hidden || cam.toScreen(t.x, t.y, 0).y <= base) return;
+      const v = treeLook(g, t, season);
+      if (v < 0) return; // 切り株は低く、灯りを隠さない
+      const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
+      const hw = (md.w / 2) * sc, top = this.modelTop('tree', v) / BUILDING_SCALE * sc;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [dx, dy] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) for (const z of [0, top]) {
+        const q = cam.toScreen(t.x + dx, t.y + dy, z);
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) hidden = true;
+    });
+    return hidden;
   }
 
   /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
@@ -858,12 +887,19 @@ export class Renderer {
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
+    // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
+    this.frameLights.forEach((l, i) => {
+      if (!l.core || dk <= 0.05 || this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true, true)) return;
+      const s = cam.toScreen(l.x, l.y, l.z), wv = this.lightWaver[i];
+      const rgb = (l.color ?? [1, 0.8, 0.5]).map((v) => Math.round(Math.min(255, v * 255 + 30))).join(',');
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * l.core * wv, rgb, Math.min(1, dk * wv));
+    });
     // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向き、手前の建物に隠れていない時だけ。
     this.frameLights.forEach((l, i) => {
       const p = l.pane;
       if (!p || !l.color || dk <= 0.05) return;
       const face = this.paneFacing(p);
-      if (face <= 0 || this.paneHidden(g, p)) return;
+      if (face <= 0 || this.paneHidden(g, p, false, !!l.forest)) return;
       const rgb = l.color.map((v) => Math.round(Math.min(255, v * 255 + 40))).join(',');
       const a = dk * 0.9 * face * this.lightWaver[i];
       const r = cam.zoom * sc * 4.5;
@@ -958,13 +994,13 @@ export class Renderer {
 
   /**
    * 火の粉（光る物の層）、煙と灰と昼の塵（場面）を動かして描く。
-   * smokeOnly は画面の効果が切の時：光る物の層がないので、煙だけを動かして描く（煙は人の住む家の合図でもある。§33 の 32）。
+   * smokeOnly は画面エフェクトが切の時：光る物の層がないので、煙だけを動かして描く（煙は人の住む家の合図でもある。§33 の 32）。
    */
   private stepMotes(g: Game, time: number, dt: number, smokeOnly = false): void {
     const cam = this.cam, dk = this.frameDk;
     const view = cam.viewRect(0);
     const rng = Math.random;
-    // 効果が切の時も軽い方に寄せる（煙だけを描く）。
+    // 画面エフェクトが切の時も軽い方に寄せる（煙だけを描く）。
     const low = this.fx !== 'high';
     const W = this.canvas.width, H = this.canvas.height;
     // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
@@ -1140,7 +1176,7 @@ export class Renderer {
         const a = ef * (0.7 + 0.3 * Math.sin(time * 20 + m.max * 30));
         const gch = 150 + Math.round(70 * (1 - m.life / m.max));
         const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.2;
-        // 光の輪は火の粉ごとに毎フレーム作るので、効果が低の時は描かない（芯の点だけ）。
+        // 光の輪は火の粉ごとに毎フレーム作るので、画面エフェクトが低の時は描かない（芯の点だけ）。
         if (!low) {
           const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
           halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
@@ -1233,7 +1269,7 @@ export class Renderer {
     this.fpsT += dt;
     this.fpsN++;
     if (this.fpsT >= 0.5) {
-      this.fpsText = `${Math.round(this.fpsN / this.fpsT)} fps　描画 ${this.frameMs.toFixed(1)}ms　${this.usingPost ? (this.fx === 'low' ? '効果：低' : '効果：高') : this.post ? '効果：切' : 'WebGLなし'}`;
+      this.fpsText = `${Math.round(this.fpsN / this.fpsT)} fps　描画 ${this.frameMs.toFixed(1)}ms　${this.usingPost ? (this.fx === 'low' ? 'エフェクト：低' : 'エフェクト：高') : this.post ? 'エフェクト：切' : 'WebGLなし'}`;
       this.fpsT = 0;
       this.fpsN = 0;
     }
@@ -1249,10 +1285,10 @@ export class Renderer {
     ctx.fillText(this.fpsText, x, y);
   }
 
-  /** ?prof の見出し（大きさと効果の段階）。 */
+  /** ?prof の見出し（大きさとエフェクトの段階）。 */
   private profHead(): string {
     const p = this.prof!;
-    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　効果：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
+    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　エフェクト：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
   }
 
   /** 書き写せる形の内訳（開発時の window.__av.prof()）。 */
@@ -1561,7 +1597,7 @@ export class Renderer {
     }
     const boxes = this.shadowBoxes;
     if (!boxes.length) return;
-    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面の効果が「切」の時は雲の影がないので消さない。
+    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
     let src = cv;
@@ -1708,11 +1744,11 @@ export class Renderer {
       if (p.hidden) continue;
       // 切り株から生え直した若木は、育ちに応じて小さく描く（§33 の 32）。
       const young = p.kind === 'tree' && p.grow != null && p.grow < 1;
-      if (p.kind === 'tree' && p.amount <= 0 && !young) { name = 'stump'; variant = 0; }
-      // 穢れた地面の上の木は枯れて見える（設計書 §19）。
-      else if (p.kind === 'tree' && g.world.blights.length && g.world.blightAt(p.x, p.y)) variant = 7;
-      // 広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
-      else if (p.kind === 'tree') variant = treeVariant(variant, season);
+      if (p.kind === 'tree') {
+        const tv = treeLook(g, p, season);
+        if (tv < 0) { name = 'stump'; variant = 0; }
+        else variant = tv;
+      }
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
@@ -2708,7 +2744,11 @@ export class Renderer {
       const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
-      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
+      const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
+      // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
+      const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
+        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' ? 'attack' : 'idle', frame, undefined, mark, ex.time)
+        : residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, mark);
       if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);
@@ -3842,7 +3882,7 @@ export class Renderer {
     dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
-    // このフレームの灯りと、その揺れ（flicker.ts）。画面の効果が入の時と同じ揺れ方にする。
+    // このフレームの灯りと、その揺れ（flicker.ts）。画面エフェクトが入の時と同じ揺れ方にする。
     const lights = this.frameLights, wvs = this.lightWaver;
     lights.forEach((l, i) => {
       const s = cam.toScreen(l.x, l.y, 0);

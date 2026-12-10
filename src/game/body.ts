@@ -474,7 +474,7 @@ function bodyDown(g: Game): void {
   heroDies(g, DEATH_BY[lastBy] ?? '倒れた');
 }
 
-/** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで完成する。 */
+/** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで閉じる。 */
 export function heroDies(g: Game, cause: string): void {
   const k = g.body;
   // 高い所で倒れたら、登り口に落ちる（亡骸を建物の上に残さない）。

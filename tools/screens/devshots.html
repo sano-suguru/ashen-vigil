@@ -115,7 +115,7 @@ if (view === 'stack') {
 } else if (view === 'models') {
   const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder'];
   const items = [];
-  // 聖堂の積もる物の姿（20 通り）は keepsakes の頁で見る。
+  // 聖堂の積もる物の姿（20 通り）は keepsakes のページで見る。
   for (const n of names) for (let v = 0; v < (n === 'chapel' ? 1 : MODEL_VARIANTS[n]); v++) items.push([n, v]);
   const cols = 9, cw = 165, ch = 190;
   size(cols * cw + 40, Math.ceil(items.length / cols) * ch + 90);
