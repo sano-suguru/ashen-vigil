@@ -101,11 +101,14 @@ export class Drift {
   private visLeaf = 0;
   private visN = 0;
   private visT = 0;
-  /** 前に数えた時の、画面の中の点（画面ごと切り替わったかを見る）。 */
-  private seen = new Set<number>();
-  /** 画面の中の四角（x0, y0, x1, y1）と、前に数えた時のそれ（足した物がそこへ出ないように）。 */
+  /**
+   * 画面の中の四角（x0, y0, x1, y1。x1 < x0 はまだない）と、前に数えた時のそれ（足した物がそこへ出ないように）。
+   * 画面ごと切り替わったかは、川の点ではなく画面の四角の動きで見る（川が縁から入ってきただけの時を切り替えと見ない）。
+   */
   private screen = [0, 0, -1, -1];
   private before = [0, 0, -1, -1];
+  /** このフレームの画面の中の四角（数え直しは時々なので、動いている画面に足す物は、毎フレームこれで確かめる）。 */
+  private now = [0, 0, -1, -1];
   /** 流れていない間を挟んで、流れ始めたところ（画面ごと切り替わったとは見ない）。 */
   private waking = false;
   private readonly at: Where = { x: 0, y: 0, dir: 0, fx: 1, fy: 0 };
@@ -117,14 +120,16 @@ export class Drift {
   update(world: World, dt: number, view: { x0: number; y0: number; x1: number; y1: number }, leaves: boolean, branches: boolean, day: number): void {
     const items = this.items;
     // 世界が変わったら、前の世界の川の番号で流れていた物は捨てる。
-    if (this.loadWorld !== world) { items.length = 0; this.inner.length = 0; this.ring.length = 0; this.seen.clear(); this.waking = false; this.loadDay = -1; }
+    if (this.loadWorld !== world) { items.length = 0; this.inner.length = 0; this.ring.length = 0; this.screen[2] = this.screen[0] - 1; this.waking = false; this.loadDay = -1; }
     if (!leaves && !branches && !items.length) {
       // 流れていない間に覚えていた画面は忘れる。次に流れ始めた時は画面の外から流れ込ませる（目の前の水面に一度に湧かせない）。
-      if (this.seen.size) { this.seen.clear(); this.waking = true; }
+      if (this.screen[2] >= this.screen[0]) { this.screen[2] = this.screen[0] - 1; this.waking = true; }
       return;
     }
     if (this.loadWorld !== world || this.loadDay !== day) { this.load = this.build(world); this.loadWorld = world; this.loadDay = day; this.visT = 0; }
     const load = this.load!, flood = world.riverMode === 'flood', at = this.at, L = riverLooks(world);
+    const cur = this.now;
+    cur[0] = view.x0 + EDGE; cur[1] = view.y0 + EDGE; cur[2] = view.x1 - EDGE; cur[3] = view.y1 - EDGE;
     for (let n = items.length - 1; n >= 0; n--) {
       const it = items[n], pts = world.rivers[it.ri].pts;
       it.age += dt;
@@ -242,29 +247,25 @@ export class Drift {
 
   /** 範囲の中の川の点を、画面の中と外の縁に分けて数え直す。画面ごと切り替わったら true。 */
   private survey(world: World, view: { x0: number; y0: number; x1: number; y1: number }): boolean {
-    const inner = this.inner, ring = this.ring, load = this.load!, seen = this.seen;
+    const inner = this.inner, ring = this.ring, load = this.load!;
     inner.length = 0; ring.length = 0; this.visLeaf = 0; this.visN = 0;
     const sx0 = view.x0 + EDGE, sy0 = view.y0 + EDGE, sx1 = view.x1 - EDGE, sy1 = view.y1 - EDGE;
     const scr = this.screen, bef = this.before;
-    // 流れていない間を挟んだ後は、前の画面を覚えていない（seen と同じく忘れる）。
-    if (seen.size) { bef[0] = scr[0]; bef[1] = scr[1]; bef[2] = scr[2]; bef[3] = scr[3]; } else { bef[2] = bef[0] - 1; }
+    bef[0] = scr[0]; bef[1] = scr[1]; bef[2] = scr[2]; bef[3] = scr[3];
     scr[0] = sx0; scr[1] = sy0; scr[2] = sx1; scr[3] = sy1;
-    let kept = 0, now = 0;
-    const next = new Set<number>();
+    // 前の画面と半分も重ならなければ、画面ごと切り替わった（遠くへ移った・読み込んだ・大きく引いた）。
+    // 流れていない間を挟んで流れ始めた時は、前の画面を忘れているが、切り替わったとは見ない。
+    const ox = Math.min(sx1, bef[2]) - Math.max(sx0, bef[0]), oy = Math.min(sy1, bef[3]) - Math.max(sy0, bef[1]);
+    const overlap = bef[2] >= bef[0] && ox > 0 && oy > 0 ? ox * oy : 0;
+    const cut = !this.waking && overlap < (sx1 - sx0) * (sy1 - sy0) * 0.5;
+    this.waking = false;
     world.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1 || i >= r.pts.length - 2 || load.lake[ri][i]) return;
       this.visLeaf += load.leaves[ri][i];
       this.visN++;
-      if (p.x >= sx0 && p.x <= sx1 && p.y >= sy0 && p.y <= sy1) {
-        inner.push(ri, i);
-        const key = ri * 65536 + i;
-        next.add(key); now++;
-        if (seen.has(key)) kept++;
-      } else ring.push(ri, i);
+      if (p.x >= sx0 && p.x <= sx1 && p.y >= sy0 && p.y <= sy1) inner.push(ri, i);
+      else ring.push(ri, i);
     }));
-    const cut = now > 0 && kept < now * 0.5 && !this.waking;
-    if (now > 0) this.waking = false;
-    this.seen = next;
     return cut;
   }
 
@@ -282,7 +283,7 @@ export class Drift {
       if (Math.random() >= (branch ? 0.3 + w : w)) continue;
       // 横へずらした位置で確かめる：ふだんは画面の中に、画面ごと切り替わった時はそれまで映っていた所に出さない
       // （引いて広く映した時に、見ていた水面へ一度に湧かせない）。
-      const t = i + Math.random(), off = (Math.random() * 2 - 1) * 0.75, r = anywhere ? this.before : this.screen;
+      const t = i + Math.random(), off = (Math.random() * 2 - 1) * 0.75, r = anywhere ? this.before : this.now;
       const p = this.where(this.loadWorld!, { ri, t, off }, this.at);
       if (p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]) continue;
       this.place(ri, t, off, branch, anywhere ? FADE : 0);

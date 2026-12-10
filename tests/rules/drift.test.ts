@@ -190,4 +190,25 @@ describe('川を流れてくる物', () => {
     // 新しく映った所には並ぶが、前から映っていた所（near の画面の中）には湧かない。
     for (const it of items(d)) expect(onScreen(near, where(d, it))).toBe(false);
   });
+
+  test('川が画面の縁から入ってきた時（それまで画面に川がなかった時）も、画面の中に一度に湧かせない', () => {
+    const p = w.rivers[best.ri].pts[best.i];
+    const box = (cx: number, cy: number) => ({ x0: cx - 300, y0: cy - 300, x1: cx + 300, y1: cy + 300 });
+    const riverOn = (v: ReturnType<typeof box>) => w.rivers.some((r) => r.pts.some((q) => onScreen(v, { x: q.x, y: q.y, dir: 0, fx: 0, fy: 0 })));
+    // 画面の中に川がなく、少し寄せると入ってくる所を探す。
+    let cy = p.y;
+    while (riverOn(box(p.x, cy)) && cy < p.y + 600) cy += 5;
+    expect(riverOn(box(p.x, cy))).toBe(false);
+    const away = box(p.x, cy), toward = box(p.x, cy - 40);
+    expect(riverOn(toward)).toBe(true);
+    const d = new Drift();
+    for (let f = 0; f < 30; f++) d.update(w, 1 / 30, away, false, true, 1);
+    // 縁に流れていた物がちょうど出ていった所（足りない分を足す時）。
+    items(d).length = 0;
+    const known = new Set<Item>();
+    for (let f = 0; f < 30; f++) {
+      d.update(w, 1 / 30, toward, false, true, 1);
+      for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(toward, where(d, it))).toBe(false); }
+    }
+  });
 });
