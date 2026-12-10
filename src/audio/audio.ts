@@ -1,6 +1,6 @@
 // 音響エンジン：環境音と効果音は音声ファイルを使わず、すべて WebAudio で合成する（音楽の旋律の楽器だけ録音。music.ts）。
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
-// unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
+// 鳴らせる前（ブラウザが許すまで・AudioContext が無い環境）は、すべての呼び出しが何もしない。
 
 import { HEART_BEAT } from '../game/constants';
 import { DUSK_LEAD, Music, type MusicState } from './music';
@@ -210,30 +210,38 @@ export class AudioEngine {
   private dawn = 0;
 
   constructor() {
-    // AudioContext はユーザー操作（unlock）まで作らない
+    // AudioContext は prepare（起動の時）か unlock（ユーザー操作）で作る
   }
 
-  unlock(): void {
-    if (this.failed) return;
+  /**
+   * 起動の時に AudioContext を作り、音楽の録音を読み始める（起動の画面の間に読み終えるように）。
+   * ブラウザが許していれば、このまま鳴り始める。許していなければ止まったまま（suspended）で、最初の操作の unlock で鳴り出す
+   * （その時 Chrome はコンソールに「許されなかった」と警告を出すが、そういうものとして受け入れる）。
+   * 止まっている間は音を鳴らさない（鳴らす呼び出しは state が running の時だけ働く。音量の変更は鳴り出した時に効く）。
+   */
+  prepare(): void {
+    if (this.failed || this.ctx) return;
     try {
-      if (!this.ctx) {
-        const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
-        const Ctor = (w && ((w.AudioContext as typeof AudioContext | undefined) ??
-          (w.webkitAudioContext as typeof AudioContext | undefined))) || undefined;
-        if (!Ctor) {
-          this.failed = true;
-          return;
-        }
-        this.ctx = new Ctor();
-        this.build();
+      const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+      const Ctor = (w && ((w.AudioContext as typeof AudioContext | undefined) ??
+        (w.webkitAudioContext as typeof AudioContext | undefined))) || undefined;
+      if (!Ctor) {
+        this.failed = true;
+        return;
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => undefined);
-      }
+      this.ctx = new Ctor();
+      this.build();
     } catch {
       this.failed = true;
       this.ctx = null;
     }
+  }
+
+  /** ユーザー操作の時に呼ぶ：まだ作っていなければ作り、止まっていれば鳴らし始める。 */
+  unlock(): void {
+    this.prepare();
+    if (this.ctx?.state !== 'suspended') return;
+    void this.ctx.resume().catch(() => undefined);
   }
 
   /** 音楽の音量（環境音・効果音と分ける。0 で切る。設計書 §35）。 */
