@@ -544,10 +544,10 @@ export class World {
   }
 
   /**
-   * 最初の集落の門の前が水から離れているか。東西の門ごとに、いまの門から輪を広げた先の門を通り、
+   * 集落の門の前が水から離れているか（最初の集落と、開拓で空いた土地に開く集落）。東西の門ごとに、いまの門から輪を広げた先の門を通り、
    * 道の始まり（genRoads が一番外の門から引く最初の二点）まで。道の始まりが水の中だと、道は門とつながらずに水から始まる。
    */
-  private gateFrontDry(x: number, y: number): boolean {
+  gateFrontDry(x: number, y: number): boolean {
     const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
     for (let j = 0; j < 2; j++) {
       const outer = lvs[last][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);

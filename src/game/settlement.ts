@@ -482,7 +482,8 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
     const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     const score = near * 1000 + d;
-    if (score < bs) { bs = score; best = { x, y }; }
+    // 門の前が水に掛かる所には開かない（設計書 §48「門の前」）。土地をなめて一番重いので、選び直す値打ちのある所だけ見る。
+    if (score < bs && g.world.gateFrontDry(x, y)) { bs = score; best = { x, y }; }
   }
   return best;
 }
