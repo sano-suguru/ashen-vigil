@@ -221,7 +221,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       let x = k.x, y = k.y;
       const view = () => ({ x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh });
       [...ground.warm({ x0: x - hw - 256, y0: y - hh - 256, x1: x + hw + 256, y1: y + hh + 256 })];
-      const clock = steppingClock();
+      const baked = ground.baked, clock = steppingClock();
       try {
         const rows: number[] = [];
         for (let i = 0; i < 1500; i++) {
@@ -231,7 +231,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
           if (job && inner.job === job) rows.push(inner.job.py - py);
         }
         // 境を何度も越え、そのたびに先の塊を焼いている。
-        expect(ground.baked).toBeGreaterThan(5);
+        expect(ground.baked - baked).toBeGreaterThan(5);
         expect(Math.max(...rows)).toBeLessThanOrEqual(16);
       } finally {
         clock.mockRestore();
