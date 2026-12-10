@@ -50,11 +50,11 @@ describe('働く拍子', () => {
   });
 
   test('一振りごとに進む仕事の量は、振り始めてから最後に当たった所までの長さ（手を止めた所で振り直しても、多く数えない）', () => {
-    for (const end of [0.5, 1.3, 2.0, 7.7]) {
+    for (const [end, step] of [[0.5, 0.01], [1.3, 0.01], [2.0, 0.01], [7.7, 0.01], [7.7, 1.9], [30, 7]]) { // 大きく時を進めても同じ
       let sum = 0, last = 0;
-      for (let a = 0; a < end; a += 0.01) {
-        const span = beatSpan(a, a + 0.01);
-        if (span) { sum += span; last = a + 0.01; }
+      for (let a = 0; a < end; a += step) {
+        const span = beatSpan(a, a + step);
+        if (span) { sum += span; last = a + step; }
       }
       const lastHit = Math.floor(last / Motion.BEAT - 0.55) * Motion.BEAT + 0.55 * Motion.BEAT;
       expect(sum, `${end}`).toBeCloseTo(last ? lastHit : 0, 6);

@@ -487,7 +487,7 @@ export class Game {
   /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
   wolfPressed = new Set<string>();
   /**
-   * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす、ひとりでに鳴る鐘）。
+   * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす次の鐘）。
    * 見せるだけの物で、保存しない（設計書 §41）。
    */
   bells = new Map<number, { t: number; ring: Places.Ring; next?: Places.Ring }>();

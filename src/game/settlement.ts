@@ -65,10 +65,18 @@ export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boole
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
   if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = ring; return true; }
-  // まだ一打も打っていない鐘と、その後に回したひとりでに鳴る鐘を鳴らし直す時は、それらの音をまとめて鳴らしておく
-  // （夜を一度に飛ばす時の日暮れの鐘など）。
-  if (cur && cur.t < RINGS[cur.ring].beat / 2) wholeBell(g, s, cur.ring);
-  if (cur?.next) wholeBell(g, s, cur.next);
+  if (cur) {
+    const rg = RINGS[cur.ring];
+    // 打ち始めた鐘は、打ち終えてから鳴らす（打ち残りを切らない）。後に回してあった鐘は、まとめた音にする。
+    if (cur.t >= rg.beat / 2 && cur.t < rg.strikes * rg.beat) {
+      if (cur.next) wholeBell(g, s, cur.next);
+      cur.next = ring;
+      return true;
+    }
+    // まだ一打も打っていない鐘（夜を一度に飛ばす時の日暮れの鐘など）と、その後に回してあった鐘は、まとめた音で鳴らしてから替える。
+    if (cur.t < rg.beat / 2) wholeBell(g, s, cur.ring);
+    if (cur.next) wholeBell(g, s, cur.next);
+  }
   g.bells.set(s.id, { t: 0, ring });
   return true;
 }

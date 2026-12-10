@@ -10,13 +10,14 @@ describe('崩れ落ちる建物', () => {
     expect(fallingRuin(0.2, total)).toBeGreaterThan(1.25);
   });
 
-  test('沈み方は止まらず進み、終わりに瓦礫の高さに着く', () => {
+  test('沈み方は止まらず、崩れ落ちる間じゅう進む（途中で沈み切って止まらない）', () => {
     let last = 1;
     for (let t = 0; t <= total; t += 1 / 60) {
       const r = fallingRuin(t, total);
       expect(r).toBeGreaterThanOrEqual(last);
       last = r;
     }
-    expect(fallingRuin(total, total)).toBeCloseTo(2, 5);
+    expect(fallingRuin(total * 0.6, total)).toBeLessThan(1.75); // 半ばを過ぎても、まだ沈み切っていない
+    expect(fallingRuin(total, total)).toBeGreaterThanOrEqual(1.75); // 終わりに、いちばん深い段
   });
 });

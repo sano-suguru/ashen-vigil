@@ -181,6 +181,20 @@ describe('揺れる鐘（§41）', () => {
     expect(g.bells.get(s.id)?.ring).toBe('dawn');
   });
 
+  test('打ち始めた鐘を鳴らし直すと、打ち終えてから次の鐘を鳴らす（打ち残りを切らない）', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.ringBell(g, s, 'ring');
+    g.sfx.length = 0;
+    for (let i = 0; i < 120; i++) Places.stepBells(g, 1 / 60); // 一打目の後
+    Places.ringBell(g, s, 'dusk');
+    expect(g.bells.get(s.id)?.ring).toBe('ring');
+    let saw = false;
+    for (let i = 0; i < 1500 && g.bells.has(s.id); i++) { Places.stepBells(g, 1 / 60); if (g.bells.get(s.id)?.ring === 'dusk') saw = true; }
+    expect(g.sfx.filter((e) => e.name === 'bell_strike')).toHaveLength(Places.RINGS.ring.strikes + Places.RINGS.dusk.strikes);
+    expect(saw).toBe(true);
+  });
+
   test('鳴らし直す鐘の後に回してあった、ひとりでに鳴る鐘の音も消えない', () => {
     const g = newGame();
     const s = g.home;

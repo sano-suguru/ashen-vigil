@@ -307,11 +307,13 @@ function ruinCode(ruin: number): number {
 export const FALL_BAKE = 0.06;
 /**
  * 崩れ落ちる途中の傷みの値（1 を超える値）。sec は崩れ始めてからの秒、total は崩れ落ちるのにかかる秒。
- * 破られた一撃のすぐ後に大きく沈み、あとはゆっくり瓦礫に落ち着く（初めにゆっくりだと、破られて通れるのに立って見える）。
+ * 破られた一撃のすぐ後に一段大きく沈み、あとは崩れ落ちる間じゅうゆっくり沈んで瓦礫に落ち着く
+ * （初めにゆっくりだと、破られて通れるのに立って見える。途中で沈み切ると、終わりまで止まって見える）。
  */
 export function fallingRuin(sec: number, total: number): number {
-  const k = Math.min(1, Math.max(0, (sec - FALL_BAKE) / (total - FALL_BAKE)));
-  return 1 + Math.max(0.01, 1 - (1 - k) * (1 - k));
+  if (sec < FALL_BAKE) return 1.01;
+  const k = Math.min(1, (sec - FALL_BAKE) / (total - FALL_BAKE));
+  return 1.26 + 0.5 * k;
 }
 
 /** 段から、焼く時の傷みの値へ。 */

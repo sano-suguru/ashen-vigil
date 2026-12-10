@@ -26,8 +26,9 @@ export function workFrame(anim: number): number {
  */
 export function struckSpan(prev: number, now: number): number {
   if (!beatHit(prev, now)) return 0;
-  const n = Math.floor(now / BEAT - HIT_AT);
-  return n <= 0 ? HIT_AT * BEAT : BEAT;
+  // 越えた打つ瞬間が幾つあっても（大きく時を進めた時）、前に当たった所から最後に当たった所までの長さを数える。
+  const last = (Math.floor(now / BEAT - HIT_AT) + HIT_AT) * BEAT, before = (Math.floor(prev / BEAT - HIT_AT) + HIT_AT) * BEAT;
+  return last - Math.max(0, before);
 }
 
 /** prev から now へ進む間に、打つ瞬間を越えたか。 */
