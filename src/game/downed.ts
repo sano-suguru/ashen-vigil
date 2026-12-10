@@ -52,8 +52,11 @@ export function bodyCap(g: Game): number {
 
 // ---- 血の跡 ----
 
-/** 引きずった跡・這った跡・倒れた所の血だまり（§45）。見せるだけの物で、保存しない。夜は消えず、朝の光の中で薄れる。 */
-export interface Trail { x: number; y: number; a: number; kind: 'drag' | 'crawl' | 'pool'; size: number; alpha: number }
+/**
+ * 引きずった跡・這った跡・倒れた所の血だまり（§45）。見せるだけの物で、保存しない。夜は消えず、朝の光の中で薄れる。
+ * a は筋が進んだ向き（血だまりでは使わない）。flow は、這い出す・引きずられて血だまりを離れた向き（血だまりがその向きへ尾を引く）。
+ */
+export interface Trail { x: number; y: number; a: number; kind: 'drag' | 'crawl' | 'pool'; size: number; alpha: number; flow?: number }
 const TRAIL_MAX = 600;
 
 function addTrail(g: Game, t: Trail): void {
@@ -71,8 +74,8 @@ function trailStep(g: Game, last: { x: number; y: number } | undefined, x: numbe
 const trailLast = new WeakMap<object, { x: number; y: number }>();
 
 /** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。 */
-function leavePool(g: Game, d: Down): void {
-  addTrail(g, { x: d.pool.x, y: d.pool.y, a: 0, kind: 'pool', size: poolSize(d.pool.t), alpha: 1 });
+function leavePool(g: Game, d: Down, flow?: number): void {
+  addTrail(g, { x: d.pool.x, y: d.pool.y, a: 0, kind: 'pool', size: poolSize(d.pool.t), alpha: 1, flow });
 }
 /** 一つ所に留まった秒で広がる血だまりの大きさ（1 で並の大きさ）。 */
 export function poolSize(t: number): number {
@@ -81,7 +84,7 @@ export function poolSize(t: number): number {
 /** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。 */
 function bleed(g: Game, d: Down, x: number, y: number, dt: number): void {
   if (dist(d.pool.x, d.pool.y, x, y) >= DOWN.gap) {
-    if (d.pool.t >= DOWN.stain) leavePool(g, d);
+    if (d.pool.t >= DOWN.stain) leavePool(g, d, Math.atan2(y - d.pool.y, x - d.pool.x));
     d.pool = { x, y, t: 0 };
   }
   d.pool.t += dt;

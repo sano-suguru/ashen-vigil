@@ -24,7 +24,7 @@ import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
-import { poolSize, DOWN } from '../game/downed';
+import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
@@ -1357,56 +1357,112 @@ export class Renderer {
   }
 
   /**
-   * 血の跡（§45）：引きずった跡は体の幅の途切れがちな太い筋、這った跡は細い筋と手の跡、倒れた所は血だまり。
-   * 倒れている者の足元の血だまりは、一つ所に留まった秒で広がる。滴は画素にそろえて置く（線で描かない）。
+   * 血の跡（§45）：倒れた所は血だまり、這った跡は細い筋と手の跡、引きずった跡は体の幅の途切れがちな太い筋。
+   * すべて画素の升目に塗り（なめらかな線や楕円は、まわりの画素絵から浮く）、一つの升目は一度だけ塗る（重なった所だけ濃くならないように）。
+   * 血だまりの形と滴の散り方は場所から決まり、這い出した向きへ尾を引く。足元の血だまりは、一つ所に留まった秒で広がる。
    */
   private drawTrails(g: Game): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
-    const fract = (v: number) => v - Math.floor(v);
+    const px = Math.max(1, Math.round(z));
     const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
-    const pool = (x: number, y: number, size: number, a: number, seed: number) => {
-      const s = cam.toScreen(x, y, 0);
-      ctx.fillStyle = `rgba(66,12,10,${0.78 * a})`;
-      ctx.beginPath(); ctx.ellipse(s.x, s.y + 1 * z, 6.5 * size * z, 3 * size * z, 0, 0, Math.PI * 2); ctx.fill();
-      // 縁のはねと、明るい赤の濡れた所。
-      for (let i = 0; i < 6; i++) {
-        const h = fract(Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453), b = h * Math.PI * 2, r = (6 + h * 4) * size * z;
-        ctx.fillStyle = i % 2 ? `rgba(112,22,18,${0.75 * a})` : `rgba(74,14,12,${0.75 * a})`;
-        ctx.fillRect(Math.round(s.x + Math.cos(b) * r), Math.round(s.y + Math.sin(b) * r * 0.5), Math.max(1, Math.round(1.4 * z)), Math.max(1, Math.round(z)));
-      }
-      ctx.fillStyle = `rgba(128,26,20,${0.55 * a})`;
-      ctx.fillRect(Math.round(s.x - 2 * size * z), Math.round(s.y - 0.5 * z), Math.max(1, Math.round(2.5 * size * z)), Math.max(1, Math.round(z)));
+    const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
+    const done = new Set<number>();
+    /** 画面の点を含む升目を、まだ塗っていなければ塗る。 */
+    const cell = (sx: number, sy: number) => {
+      const gx = Math.floor(sx / px), gy = Math.floor(sy / px), key = (gx + 32768) * 65536 + (gy + 32768);
+      if (done.has(key)) return;
+      done.add(key);
+      ctx.fillRect(gx * px, gy * px, px, px);
     };
+
+    /** 血だまり：重なった幾つかの楕円の形を升目で塗る。縁は乾いて黒ずみ、奥に濡れた明るい所。 */
+    const pool = (x: number, y: number, size: number, a: number, flow?: number) => {
+      const R = 6 * size;
+      const lobes: { x: number; y: number; r: number }[] = [];
+      const add = (dx: number, dy: number, r: number) => { const s = cam.toScreen(x + dx, y + dy, 0); lobes.push({ x: s.x, y: s.y, r: r * z }); };
+      add(0, 0, R);
+      const n = 2 + Math.floor(hash(x, y, 0) * 3);
+      for (let i = 1; i <= n; i++) {
+        const ang = hash(x, y, i) * Math.PI * 2, d = R * (0.35 + hash(x, y, i + 10) * 0.35);
+        add(Math.cos(ang) * d, Math.sin(ang) * d, R * (0.35 + hash(x, y, i + 20) * 0.3));
+      }
+      // 這い出した・引きずられた向きへ、細くなる尾。
+      if (flow != null) for (const [d, r] of [[0.7, 0.45], [1.1, 0.28]]) add(Math.cos(flow) * R * d, Math.sin(flow) * R * d, R * r);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const l of lobes) { x0 = Math.min(x0, l.x - l.r); x1 = Math.max(x1, l.x + l.r); y0 = Math.min(y0, l.y - l.r * 0.5); y1 = Math.max(y1, l.y + l.r * 0.5); }
+      const gx0 = Math.floor(x0 / px) - 1, gy0 = Math.floor(y0 / px) - 1, w = Math.ceil(x1 / px) - gx0 + 2, h = Math.ceil(y1 / px) - gy0 + 2;
+      const inside = new Uint8Array(w * h);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const cx = (gx0 + i + 0.5) * px, cy = (gy0 + j + 0.5) * px;
+        for (const l of lobes) { const ex = (cx - l.x) / l.r, ey = (cy - l.y) / (l.r * 0.5); if (ex * ex + ey * ey <= 1) { inside[j * w + i] = 1; break; } }
+      }
+      const m = lobes[0], hx = m.x - m.r * 0.3, hy = m.y - m.r * 0.12, hr = m.r * 0.3;
+      const body = `rgba(70,13,11,${0.85 * a})`, rim = `rgba(46,9,8,${0.85 * a})`, wet = `rgba(118,24,19,${0.8 * a})`;
+      for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+        const k = j * w + i;
+        if (!inside[k]) continue;
+        const cx = (gx0 + i + 0.5) * px, cy = (gy0 + j + 0.5) * px;
+        const edge = !inside[k - 1] || !inside[k + 1] || !inside[k - w] || !inside[k + w];
+        const ex = (cx - hx) / hr, ey = (cy - hy) / (hr * 0.5);
+        ctx.fillStyle = edge ? rim : size > 0.55 && ex * ex + ey * ey <= 1 ? wet : body;
+        cell(cx, cy);
+      }
+      // 散った滴：向きがあればその先へ寄せ、なければ縁のあちこちへ（同じ輪に並べない）。
+      const drops = 2 + Math.floor(hash(x, y, 30) * 3);
+      for (let i = 0; i < drops; i++) {
+        const ang = flow != null ? flow + (hash(x, y, 31 + i) - 0.5) * 1.4 : hash(x, y, 31 + i) * Math.PI * 2;
+        const d = R * (1.15 + hash(x, y, 41 + i) * 0.7) + (flow != null ? R * 0.6 : 0);
+        const s = cam.toScreen(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0);
+        ctx.fillStyle = i % 2 ? `rgba(104,20,16,${0.75 * a})` : `rgba(66,12,10,${0.75 * a})`;
+        cell(s.x, s.y);
+        if (hash(x, y, 51 + i) > 0.6) cell(s.x + px, s.y);
+      }
+    };
+
+    /** 前の跡から今の跡までをつなぐ筋。w は升目の幅、broken は所々途切れるか。 */
+    const stroke = (t: Trail, w: number, broken: boolean, inner: string, outer: string) => {
+      const L = DOWN.gap;
+      const b = cam.toScreen(t.x - Math.cos(t.a) * L, t.y - Math.sin(t.a) * L, 0), e = cam.toScreen(t.x, t.y, 0);
+      const dx = e.x - b.x, dy = e.y - b.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      const n = Math.max(1, Math.ceil(len / (px * 0.7)));
+      for (let i = 1; i <= n; i++) {
+        const h = hash(t.x, t.y, i);
+        if (broken && h < 0.12) continue;
+        const ww = Math.max(1, w + (h > 0.8 ? 1 : 0) - (h < 0.25 ? 1 : 0));
+        const cx = b.x + (dx * i) / n, cy = b.y + (dy * i) / n;
+        for (let k = 0; k < ww; k++) {
+          const off = (k - (ww - 1) / 2) * px;
+          ctx.fillStyle = ww > 2 && (k === 0 || k === ww - 1) ? outer : inner;
+          cell(cx + nx * off, cy + ny * off);
+        }
+      }
+    };
+
+    // 血だまりを先に塗る（升目は先に塗った物が残るので、筋が血だまりの上を横切らない）。
+    // 今倒れている者の血の溜まっている所は、そこに留まった秒で広がり、動けば足元で溜まり直す。
+    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1); }
+    const k = g.body, kp = k.down?.pool;
+    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1);
+    for (const t of g.trails) if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.flow);
     for (const t of g.trails) {
-      if (!seen(t.x, t.y)) continue;
-      if (t.kind === 'pool') { pool(t.x, t.y, t.size, t.alpha, t.x * 0.37 + t.y); continue; }
-      const s = cam.toScreen(t.x, t.y, 0);
-      const [ux, uy] = this.screenDir(t.x, t.y, 0, t.a);
-      const nx = -uy, ny = ux, h = fract(Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453);
+      if (t.kind === 'pool' || !seen(t.x, t.y)) continue;
       if (t.kind === 'drag') {
-        // 体の幅の太い筋（ところどころ途切れ、両脇に掠れた滴）。
-        if (h < 0.15) continue;
-        ctx.fillStyle = `rgba(78,15,12,${0.7 * t.alpha})`;
-        for (let j = -2; j <= 2; j++) {
-          if (Math.abs(j) === 2 && h > 0.6) continue;
-          const w = Math.abs(j) === 2 ? 1 : 2.2;
-          ctx.fillRect(Math.round(s.x + nx * j * 1.3 * z - ux * w * z), Math.round(s.y + ny * j * 1.3 * z * 0.6 - uy * w * z), Math.max(1, Math.round(w * 2 * z * Math.abs(ux) + z)), Math.max(1, Math.round(z)));
-        }
-      } else {
-        // 這った跡：細い筋と、ときどき手の跡。
-        ctx.fillStyle = `rgba(84,16,13,${0.7 * t.alpha})`;
-        ctx.fillRect(Math.round(s.x - ux * 2 * z), Math.round(s.y - uy * 2 * z), Math.max(1, Math.round(2 * z)), Math.max(1, Math.round(z)));
-        if (h > 0.6) {
-          const side = h > 0.8 ? 1 : -1;
-          ctx.fillStyle = `rgba(104,20,16,${0.7 * t.alpha})`;
-          ctx.fillRect(Math.round(s.x + nx * side * 3 * z), Math.round(s.y + ny * side * 3 * z * 0.6), Math.max(1, Math.round(1.6 * z)), Math.max(1, Math.round(1.6 * z)));
-        }
+        // 体の幅の太い筋（ところどころ途切れ、両脇は掠れる）。
+        stroke(t, 4, true, `rgba(76,15,12,${0.75 * t.alpha})`, `rgba(70,14,12,${0.4 * t.alpha})`);
+        continue;
+      }
+      // 這った跡：細い筋と、両脇に互い違いに付いた手の跡。
+      stroke(t, 1, false, `rgba(84,16,13,${0.75 * t.alpha})`, `rgba(84,16,13,${0.75 * t.alpha})`);
+      const hh = hash(t.x, t.y, 99);
+      if (hh < 0.5) {
+        const [ux, uy] = this.screenDir(t.x, t.y, 0, t.a), side = hh < 0.25 ? 1 : -1;
+        const s = cam.toScreen(t.x, t.y, 0), hx = s.x - uy * side * 3 * z, hy = s.y + ux * side * 3 * z;
+        ctx.fillStyle = `rgba(100,19,15,${0.75 * t.alpha})`;
+        // 掌（二升目四方）と、進む向きに指の先。
+        cell(hx, hy); cell(hx + px, hy); cell(hx, hy + px); cell(hx + px, hy + px);
+        cell(hx + px * 0.5 + ux * 2 * px, hy + px * 0.5 + uy * 2 * px);
       }
     }
-    // 今倒れている者の血の溜まっている所（そこに留まった秒で広がり、動けば足元で溜まり直す）。
-    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, r.id); }
-    const k = g.body, kp = k.down?.pool;
-    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, 7);
   }
 
   /**
