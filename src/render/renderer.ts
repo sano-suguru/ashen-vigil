@@ -244,8 +244,8 @@ export class Renderer {
   private drift = new Drift();
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
-  /** 降る雪（drawSnow）。vx は一片ごとの大きさの割合。 */
-  private snowFlakes: Particle[] = [];
+  /** 降る雪（drawSnow）。size は一片ごとの大きさの割合（0..1）。 */
+  private snowFlakes: { x: number; y: number; size: number; life: number }[] = [];
   /** 雨と嵐の筋（drawRain）。 */
   private rainDrops: Particle[] = [];
   /** 血の跡を塗る画面の升目ごとの色（-1 は塗らない）と、血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
@@ -4115,7 +4115,7 @@ export class Renderer {
     const k = H / RAIN_REF_H;
     const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / RAIN_REF_ASPECT) : 0;
     const flakes = this.snowFlakes;
-    while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, vx: Math.random(), vy: 0, life: Math.random() });
+    while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, size: Math.random(), life: Math.random() });
     if (flakes.length > want) flakes.length = want;
     if (!want) return;
     const dk = this.frameDk;
@@ -4126,7 +4126,7 @@ export class Renderer {
       p.y += 34 * dt * k * (0.6 + (p.life % 1) * 0.6);
       if (p.y > H) { p.y = -4 * k; p.x = Math.random() * W; }
       if (p.x < 0) p.x += W;
-      const sz = (1.5 + p.vx * 1.5) * k;
+      const sz = (1.5 + p.size * 1.5) * k;
       o.fillRect(p.x, p.y, sz, sz);
     }
   }
