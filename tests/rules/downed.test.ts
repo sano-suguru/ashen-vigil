@@ -187,6 +187,44 @@ describe('助け起こす（§45）', () => {
     expect(g.trails.some((t) => t.kind === 'crawl')).toBe(true);
   });
 
+  test('倒れた所に留まってから這い出すと、血だまりは倒れた所に残り、足元では溜まり直す', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    const from = { x: g.body.x, y: g.body.y };
+    run(g, Downed.DOWN.stain + 2, { keepKnight: false });
+    expect(g.trails.some((t) => t.kind === 'pool')).toBe(false);
+    run(g, 3, { keepKnight: false, input: () => walk(g, 1, 0) });
+    const d = g.body.down!;
+    expect(Math.hypot(g.body.x - from.x, g.body.y - from.y)).toBeGreaterThan(Downed.DOWN.gap * 2);
+    // 倒れた所に一つだけ残り、這い続けた道には並べない。
+    const pools = g.trails.filter((t) => t.kind === 'pool');
+    expect(pools).toHaveLength(1);
+    expect(Math.hypot(pools[0].x - from.x, pools[0].y - from.y)).toBeLessThan(Downed.DOWN.gap);
+    expect(pools[0].size).toBeGreaterThan(Downed.poolSize(0));
+    // 這い出した向き（東）へ尾を引く。
+    expect(Math.cos(pools[0].flow!)).toBeGreaterThan(0.8);
+    expect(Math.hypot(d.pool.x - g.body.x, d.pool.y - g.body.y)).toBeLessThan(Downed.DOWN.gap);
+    expect(d.pool.t).toBeLessThan(Downed.DOWN.stain);
+  });
+
+  test('二度目に倒れて這い出した最初の筋は、前に倒れた所ではなく這った向きを向く', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    const down = () => { g.body.invulnT = 0; g.body.hp = 1; Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie'); };
+    down();
+    run(g, 2, { keepKnight: false, input: () => walk(g, 1, 0) });
+    Downed.bodyRaise(g, g.rOf(g.home).find((o) => o.id !== g.heroRid)!);
+    teleport(g, g.body.x - 60, g.body.y);
+    down();
+    const before = g.trails.length;
+    run(g, 2, { keepKnight: false, input: () => walk(g, 0, 1) });
+    const first = g.trails.slice(before).find((t) => t.kind === 'crawl')!;
+    expect(Math.abs(Math.sin(first.a) - 1)).toBeLessThan(0.3);
+  });
+
   test('倒れた主人公は、誰にも起こされなければ血を流し尽くして死ぬ', () => {
     const g = setup();
     for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
