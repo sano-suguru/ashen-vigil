@@ -540,6 +540,27 @@ export function iceColor(s: Shore, x: number, y: number, h: number, seed: number
 }
 
 /**
+ * 水の模様の流れる速さ（0..1。仕上げで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
+ */
+export function flowSpeed(o: Shore): number {
+  if (o.lake) return 0;
+  return Math.min(1, (0.08 + 0.92 * o.v) * (o.flood ? 1.3 : 1));
+}
+
+/** 湖は止まった水なので、模様はほとんど見せない（川の何割か）。 */
+const FLOW_LAKE = 0.3;
+
+/**
+ * 流れの絵の一画素（ground.ts の FLOW_STEP 分の 1 の絵）を d[j..j+3] に書く。
+ * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は模様の強さ（0 は水でない所）。仕上げ（post.ts の sky）が読む。
+ */
+export function flowTexel(o: Shore, d: Uint8ClampedArray, j: number): void {
+  const sp = flowSpeed(o);
+  d[j] = 128 + 127 * o.fx * sp; d[j + 1] = 128 + 127 * o.fy * sp;
+  d[j + 2] = o.lake ? 255 * FLOW_LAKE : 255; d[j + 3] = 255;
+}
+
+/**
  * 夜、水面が月の光を照り返す強さ（0..1）。水面全体を明るくすると、暗い陸の中で光る板に見えるので、
  * 全体はごく弱く、さざ波の所々が月を拾う小さな光の粒で水と分かるようにする。湖のさざ波は短く横に、川は流れの向きに伸びる。
  * 粒は開けた静かな水ほど多く、多い所と少ない所が大きなむらで分かれる（一様に散らさない）。速い流れは砕けて点々と光り、

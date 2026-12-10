@@ -9,11 +9,11 @@ import {
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
-import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, moonSheen as moonSheen__, newShore, type Shore } from './shore';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 
 export const CHUNK = 256;
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, moonSheen = moonSheen__;
+const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
@@ -21,8 +21,12 @@ const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNois
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
+/** 流れの絵（shore.ts の flowTexel）の細かさ：地面の何ドットに一画素か。仕上げ（post.ts）がこれを画面に合わせた絵で受け取り、水の模様を下流へ動かす。 */
+export const FLOW_STEP = 4;
+/** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
+const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
-type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; used: number; stale?: boolean };
+type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; used: number; stale?: boolean };
 
 /** 地面の種類ごとの値を、種類の番号（0..255）でそのまま引ける並びにする（ドットごとに引くので）。表にない種類は none。 */
 function byGround<T>(rec: Record<number, T>, none: T): T[] {
@@ -342,6 +346,8 @@ class ChunkBake {
   low: Float32Array | null = null;
   /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
   sheen: ImageData | null = null;
+  /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
+  flow: ImageData | null = null;
   readonly lo: FieldLow;
   // ドットを順に走りながら引くノイズと格子ごとの模様（同じ升・格子のくじを引き直さない）。
   readonly nCol: BandNoise; readonly nBig: BandNoise; readonly nSpot: BandNoise;
@@ -383,7 +389,7 @@ class ChunkBake {
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, ctx, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
     const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, micro, ash } = this;
-    let low = this.low, sheen = this.sheen;
+    let low = this.low, sheen = this.sheen, flow = this.flow;
     const y = cy * CHUNK + py;
     rowBlights.length = rowSafe.length = rowScorches.length = 0;
     for (const bl of blights) if (!(Math.abs(y - bl.y) > bl.reach)) rowBlights.push(bl);
@@ -455,6 +461,12 @@ class ChunkBake {
               const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
               sheen.data[j] = SHEEN[0] * k; sheen.data[j + 1] = SHEEN[1] * k; sheen.data[j + 2] = SHEEN[2] * k; sheen.data[j + 3] = 255;
             }
+          }
+          // 流れ：凍った水と橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
+          if (!frozen && !(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
+            flow ??= ctx.createImageData(CHUNK / FLOW_STEP, CHUNK / FLOW_STEP);
+            const j = (px / FLOW_STEP + (py / FLOW_STEP) * (CHUNK / FLOW_STEP)) * 4;
+            flowTexel(sh, flow.data, j);
           }
         } else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
       }
@@ -590,7 +602,7 @@ class ChunkBake {
       const i = (px + py * CHUNK) * 4;
       d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
     }
-    this.low = low; this.sheen = sheen;
+    this.low = low; this.sheen = sheen; this.flow = flow;
   }
 }
 
@@ -664,6 +676,27 @@ export class Ground {
     return drew;
   }
 
+  /**
+   * 流れの絵（FLOW_STEP 分の 1）を、止まった水でも水でもない色（128,128,0）の上に写す。描くのは焼いてある塊だけ。
+   * m は流れの絵の画素へ写す行列。写した物があれば true。
+   */
+  drawFlow(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    let drew = false;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const f = this.chunks.get(cx + cy * this.cols)?.f;
+        if (!f) continue;
+        const ox = cx * CHUNK, oy = cy * CHUNK;
+        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
+        ctx.drawImage(f, 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        drew = true;
+      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return drew;
+  }
+
   /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
     this.takeDirty();
@@ -685,7 +718,7 @@ export class Ground {
     for (let i = 0; i < list.length - KEEP; i++) this.chunks.delete(list[i][0]);
   }
 
-  private bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null } {
+  private bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
     const c = document.createElement('canvas');
     c.width = CHUNK;
     c.height = CHUNK;
@@ -701,7 +734,13 @@ export class Ground {
       s.width = s.height = CHUNK / 2;
       s.getContext('2d')!.putImageData(k.sheen, 0, 0);
     }
-    return { c, s };
+    let f: HTMLCanvasElement | null = null;
+    if (k.flow) {
+      f = document.createElement('canvas');
+      f.width = f.height = CHUNK / FLOW_STEP;
+      f.getContext('2d')!.putImageData(k.flow, 0, 0);
+    }
+    return { c, s, f };
   }
 
   /**
