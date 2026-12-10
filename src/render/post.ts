@@ -43,6 +43,7 @@ export interface PostParams {
 
 import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
 import { SQ } from './stack';
+import { CHUNK, CHUNK_OVER } from './chunk';
 
 const MAX_TAINT = 6;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -81,7 +82,8 @@ const SHADE = `
  * - fbm は、小さな位置 s（霧の模様では画面の真ん中から地面の上のずれ。引くほど大きくなるが数マスに収まる）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
  *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にするとグリッドが揃って筋が出る）。
  * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 マス刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
- *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：崩れはしない）。
+ *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：霧は崩れはしない）。
+ *   水の模様（WATER）は地面のドットの位置（FLOW_WRAP まで）を HP で持つので、highp のない GPU では筋がドットからずれる。
  */
 const HIGH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 #define HP highp
@@ -99,7 +101,8 @@ const NOISE = `
       float c = 1. + 1.5 * fract(dot(p, vec2(0.7, 1.3)));
       return fract(b * c * (b + c));
     }
-    float n(HP vec2 p){ HP vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.-2.*f);
+    // 升の番号は周期で巻き戻してから h に渡す（h の引数は mediump。16 ビットでは 2048 を超える整数を表せず、隣の升が同じくじになる）。
+    float n(HP vec2 p){ HP vec2 i = mod(floor(p), ${NOISE_P}.); vec2 f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
     float fbm(vec2 s, HP vec4 o01, HP vec4 o23){
       return n(s + o01.xy) * 0.5 + n(s * ${OCT[1]} + o01.zw) * 0.25 + n(s * ${OCT[2]} + o23.xy) * 0.125 + n(s * ${OCT[3]} + o23.zw) * 0.0625;
@@ -115,10 +118,28 @@ export function octaves(x: number, y: number): [number[], number[]] {
 export const FLOW_SPAN = 13;
 /** 水の模様が、流れの速さ 1 で一秒に動く広さ（ワールド単位）。 */
 export const FLOW_PX = 26;
-/** 水の模様を一つ動かし続ける長さ（秒）。半分ずらした二つの模様を、引き戻す方が見えないよう交互に重ねる。 */
-const FLOW_T = 1.8;
-/** 水の模様の明るさの揺れ（早瀬で、場面の色に掛ける割合の幅）。地面の色の上の薄い揺らぎに留める。 */
-const FLOW_GAIN = 0.12;
+/** 水の模様を一つ動かし続ける長さ（秒）。半分ずらした二つの模様を、引き戻す方が見えないよう入れ替えて見せる。 */
+const FLOW_T = 3.6;
+/** 二つの模様のどちらを見せるかを決める塊の大きさ（ドット）。ドットごとに決めると筋が欠けてちらつき、大きいほど入れ替わる塊が目立つ。NOISE_P 倍が FLOW_WRAP を割り切る長さにする。 */
+export const FLOW_SWAP = 26;
+/** 波の筋のドットが場面の色を明るくする割合（筋の縁と芯の二段）。焼いた絵の波立ち（shore.ts の waterColor）と同じくらいに留める。 */
+const CREST = 0.16, CREST_HI = 0.26;
+/**
+ * 湖のさざ波の一つの長さと幅（ドット）。流れのない水では川の筋のように伸びる向きがなく、模様の峰が等高線のような長い曲線になるので、
+ * 夜の照り返し（shore.ts の moonSheen）と同じく、短く横に伸びたさざ波の点にする。どちらも NOISE_P 倍が FLOW_WRAP を割り切る長さにする。
+ */
+export const LAKE_RIPPLE: readonly [number, number] = [6.5, 1.625];
+/** 湖のさざ波が風で横へ流れる速さ（ドット毎秒）。 */
+const LAKE_DRIFT = 2;
+/**
+ * 水の模様のカメラの位置を巻き戻す周期（ワールド単位）。地面の塊の大きさ（ドットの升目の区切り）と、
+ * 模様のノイズの周期（NOISE_P マス）の両方の倍数にして、巻き戻してもドットの升目も模様も変わらないようにする。
+ */
+export const FLOW_WRAP = lcm(CHUNK, NOISE_P * FLOW_SPAN);
+function lcm(a: number, b: number): number {
+  const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
+  return (a / gcd(a, b)) * b;
+}
 
 /** 霧の模様の一マスの広さ（ワールド単位）。 */
 export const FOG_SPAN = 85;
@@ -140,14 +161,59 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
 }
 
 /**
- * 水の模様を地面に貼り付けて流すための値：画面の真ん中からのずれを模様のマスへ移す行列（fM）、カメラの位置（fCam。周期に巻き戻す）、
- * 二つの模様のずれの長さ（fT の x・y。速さ 1 の流れで、模様のマスの数）と、二つ目の重み（z）。
+ * 水の模様を地面のドットに貼り付けて流すための値：画面の真ん中からのずれをワールドのずれへ移す行列（wM）とその逆（wI）、
+ * カメラの位置（wCam。ワールド単位を FLOW_WRAP で巻き戻す）、二つの模様のずれの長さ（fT の x・y。速さ 1 の流れで、模様のマスの数）と、
+ * 二つ目の模様を見せる割合（z）、湖のさざ波の横のずれ（lakeOff）。
  */
-export function flowParams(time: number, fm: FogMap): { fM: number[]; fCam: number[]; fT: number[] } {
-  const k = FOG_SPAN / FLOW_SPAN, w = (v: number) => v - Math.floor(v / NOISE_P) * NOISE_P;
+export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number[]; wCam: number[]; fT: number[]; lakeOff: number } {
+  const w = (v: number) => v - Math.floor(v / FLOW_WRAP) * FLOW_WRAP;
   const ph = (time / FLOW_T) % 1, ph2 = (ph + 0.5) % 1, len = (FLOW_T * FLOW_PX) / FLOW_SPAN;
-  return { fM: fm.m.map((v) => v * k), fCam: [w(fm.x * k), w(fm.y * k)], fT: [ph * len, ph2 * len, Math.abs(2 * ph - 1)] };
+  const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN), det = a * d - b * c;
+  // 湖のさざ波のずれ（さざ波の長さを単位とした数）は、ノイズの周期で巻き戻す（周期の分ずれても模様は同じなので跳ばない）。
+  const lake = (time * LAKE_DRIFT) / LAKE_RIPPLE[0], lakeOff = lake - Math.floor(lake / NOISE_P) * NOISE_P;
+  return { wM: [a, b, c, d], wI: [d / det, -b / det, -c / det, a / det], wCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], fT: [ph * len, ph2 * len, Math.abs(2 * ph - 1)], lakeOff };
 }
+
+/**
+ * 水の模様（final の中。WATER_FLOW の時だけ）：波の筋を、地面のドット一つを単位とした点で出す。
+ * 縮めた絵で求めて引き伸ばすと筋がぼけ、画素ごとに求めると一ドットより細い線になり、どちらも水の上だけドットの絵から外れる。
+ * - 画面の画素から、そこに描かれた地面のドット（塊は CHUNK_OVER だけ引き伸ばして描くので、塊ごとにその分を戻す）を求め、ドットの真ん中で模様と流れの絵を引く
+ *   （流れの絵を画素ごとに引くと、一つのドットの中で流れの向きと水の印が変わり、筋の縁が細い曲線になる）。
+ * - 筋は、ある・ないの二段（縁と芯）で、なだらかに明るさを変えない。速い流れほど筋のドットが多く、模様はドット一つずつ進む。
+ * - 二つの模様の入れ替えは、地面に貼り付いた塊（FLOW_SWAP）ごとに見せる方を選ぶ（半透明に重ねると筋がぼけ、ドットごとに選ぶと筋が欠けてちらつく）。
+ * - 湖（流れの速さがほぼ 0）は、短く横に伸びたさざ波の点を、まばらに出してゆっくり横へ流す（LAKE_RIPPLE）。
+ */
+const WATER = `
+    uniform sampler2D flow; uniform float flowOn; uniform vec4 wM, wI; uniform HP vec2 wCam; uniform vec3 fT; uniform HP float lakeOff;
+    float waterRipple(vec2 d){
+      HP vec2 wp = vec2(dot(wM.xy, d), dot(wM.zw, d)) + wCam;
+      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
+      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
+      HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
+      // ドットの真ん中が映る画面の位置で、流れの絵を引く。
+      HP vec2 e = (tx + 0.5) * ${((CHUNK + CHUNK_OVER) / CHUNK).toFixed(6)} - (wp - ch * ${CHUNK.toFixed(1)});
+      vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
+      vec4 fl = texture2D(flow, vec2(dc.x + 0.5, 0.5 - dc.y));
+      // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
+      if (fl.b < 0.85) return 1.;
+      vec2 v = (fl.rg - 0.50196) * 2.00787;
+      float sp = length(v);
+      if (sp < 0.04) {
+        // 湖：さざ波のノイズの山の頂だけを点にする。
+        float l = n((dt + 0.5) / vec2(${LAKE_RIPPLE[0]}, ${LAKE_RIPPLE[1]}) + vec2(lakeOff, 0.));
+        return l < 0.8 ? 1. : 1. + (l > 0.87 ? ${CREST_HI.toFixed(2)} : ${CREST.toFixed(2)});
+      }
+      bool second = n(dt / ${FLOW_SWAP.toFixed(1)} + vec2(7.1, 3.9)) < fT.z;
+      HP vec2 p = (dt + 0.5) / ${FLOW_SPAN.toFixed(1)} - v * (second ? fT.y : fT.x) + (second ? vec2(13.7, 5.3) : vec2(0.));
+      // 流れの向きにずらした所と平均して、模様を流れに沿って伸ばす（丸いむらではなく、流れの筋に見えるように）。
+      vec2 st = sp > 0.02 ? v / sp * 0.8 : vec2(0.);
+      float m = (n(p) + n(p - st)) * 0.5;
+      // 筋は模様の峰（m が 0.5 の所）。速い流れほど筋のドットが多い。
+      float rip = 1. - abs(2. * m - 1.);
+      float th = 0.96 - 0.11 * (0.3 + 0.7 * min(1., sp));
+      if (rip < th) return 1.;
+      return 1. + (rip > th + (1. - th) * 0.55 ? ${CREST_HI.toFixed(2)} : ${CREST.toFixed(2)});
+    }`;
 
 /** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置（模様のマス）と流れ（time は巻き戻さない）から。 */
 export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
@@ -158,9 +224,8 @@ export function fogOffsets(time: number, camX: number, camY: number): { oG01: nu
 
 const FS: Record<string, string> = {
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
-  // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
-  // A は水の模様の明るさ（0.5 で変えない）：流れの絵（flow）の速さと向きで、地面に貼り付けた模様を下流へ動かす。
-  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud, flow; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted, flowOn; uniform vec4 fogM, fM; uniform HP vec4 oG01, oG23, oB01, oB23; uniform HP vec2 fCam; uniform vec3 fT;${NOISE}
+  // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなく仕上げで求める（WATER）。
+  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
@@ -173,24 +238,7 @@ const FS: Record<string, string> = {
       // 霧：地面に貼り付いて流れる雲の模様。画面の真ん中からのずれを地面の上のずれに移し、カメラと流れのずれ（JS で巻き戻してある oG・oB）を足す。
       vec2 d = sv - 0.5;
       vec2 s = vec2(dot(fogM.xy, d), dot(fogM.zw, d));
-      // 水の模様：二つの模様を流れの向きにずらし、一つが引き戻る間はもう一つを見せる（fT の z が二つ目の重み）。
-      // 筋は模様の峰（n が 0.5 の所）。速い所ほど強く、湖はかすか。
-      float wv = 0.5;
-      if (flowOn > 0.) {
-        vec4 fl = texture2D(flow, uv);
-        if (fl.b > 0.01) {
-          vec2 v = (fl.rg - 0.50196) * 2.00787;
-          HP vec2 p = vec2(dot(fM.xy, d), dot(fM.zw, d)) + fCam;
-          // 流れの向きにずらした所と平均して、模様を流れに沿って伸ばす（丸いむらではなく、流れの筋に見えるように）。
-          float sp = length(v);
-          vec2 st = sp > 0.02 ? v / sp * 0.8 : vec2(0.);
-          HP vec2 p0 = p - v * fT.x, p1 = p + vec2(13.7, 5.3) - v * fT.y;
-          float m = mix(n(p0) + n(p0 - st), n(p1) + n(p1 - st), fT.z) * 0.5;
-          float rip = smoothstep(0.6, 0.92, 1. - abs(2. * m - 1.));
-          wv = 0.5 + (rip - 0.3) * ${FLOW_GAIN.toFixed(3)} * fl.b * (0.3 + 0.7 * min(1., sp));
-        }
-      }
-      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., wv);
+      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 0.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
   // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
@@ -252,6 +300,9 @@ const FS: Record<string, string> = {
     uniform vec3 fogDay;
     uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
 ${NOISE}
+#ifdef WATER_FLOW
+${WATER}
+#endif
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
@@ -294,9 +345,11 @@ ${NOISE}
         }
         if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
-      // 水の模様（sky の A）は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
+      // 水の模様は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
       vec3 sc0 = texture2D(scene, uv).rgb;
-      if (N.z > 0.98) sc0 *= 1. + (sk.a - 0.5) * 2.;
+#ifdef WATER_FLOW
+      if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5);
+#endif
       vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
@@ -395,7 +448,9 @@ export class Post {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
+    // 水の模様は仕上げで 9 枚目の絵（流れの絵）を読む。WebGL が保証するのは 8 枚までなので、読めない機械では水を動かさない。
+    this.waterFlow = (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) >= 9;
+    for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(k === 'final' && this.waterFlow ? `#define WATER_FLOW\n${src}` : src);
     this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex() };
     // 雲の模様は一度だけ作り、地面に繰り返して貼る。
     this.cloudTex = this.newTex();
@@ -407,6 +462,8 @@ export class Post {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 0]));
   }
   private cloudTex: WebGLTexture;
+  /** 仕上げで水の模様を動かせるか（読める絵の枚数が足りるか）。 */
+  private waterFlow: boolean;
   /** 水の流れの絵（4 分の 1 の画面。流れを動かさない時は noLight を渡す：B が 0 なので水でない所になる）。 */
   private flowTex: WebGLTexture;
   /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
@@ -517,13 +574,13 @@ export class Post {
     // 霧の模様のずれ（カメラと流れ）は、time を巻き戻さずに倍精度で求めてから周期に巻き戻す（時が巻き戻っても模様が跳ばない）。
     const cl = p.cloud;
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
-    if (p.flow && !p.flow.same) {
+    const flow = this.waterFlow ? p.flow : null;
+    if (flow && !flow.same) {
       gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p.flow.cv);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flow.cv);
     }
-    this.pass('sky', sky, { cloud: this.cloudTex, flow: p.flow ? this.flowTex : this.noLight }, {
+    this.pass('sky', sky, { cloud: this.cloudTex }, {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
-      flowOn: p.flow ? 1 : 0, ...flowParams(p.time, p.fogMap),
     });
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
@@ -564,11 +621,13 @@ export class Post {
       this.pass('ldir', ld, {}, { res: [W, H], la, lb });
       ldTex = ld.tex;
     }
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex }, {
+    const water: Record<string, WebGLTexture> = this.waterFlow ? { flow: flow ? this.flowTex : this.noLight } : {};
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water }, {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
     });
     mark?.('仕上げ：光と霧');
   }

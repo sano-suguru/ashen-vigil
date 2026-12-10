@@ -198,7 +198,7 @@ describe('水の流れの動き（§48）', () => {
     expect(ss).toBeLessThan(0.25);
   });
 
-  test('湖は動かず、模様もかすか', () => {
+  test('湖は動かない（流れの絵では水の印だけ。模様のかすかさは仕上げが速さ 0 から決める）', () => {
     // 湖は窪みの等高線の形なので、中心が水とは限らない。湖の沖（岸から遠い所）を探す。
     let at = { x: 0, y: 0, e: 0 };
     for (const lk of w.lakes)
@@ -210,7 +210,7 @@ describe('水の流れの動き（§48）', () => {
     expect(at.e).toBeLessThan(-40);
     const t = texel(at.x, at.y);
     expect(Math.abs(t.vx) + Math.abs(t.vy)).toBeLessThan(0.02);
-    expect(t.k).toBeLessThan(0.5);
+    expect(t.k).toBe(1);
   });
 
   test('凍った水は動かさない（流れの絵を焼かない）', () => {
