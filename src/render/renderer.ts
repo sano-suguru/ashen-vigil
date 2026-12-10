@@ -2678,7 +2678,6 @@ export class Renderer {
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
     // 縁は姿の 1 画素の太さ（絵の画素より細い線は、ドット絵の上に重ねた別の線に見える）。
     const res = 1;
-    if (this.figHero) this.heroParts.push({ src, dx, dy, dw, dh });
     // 輪郭の絵の余白の分だけ広げた四角で覚える。
     const px = dw / src.width / res, py = dh / src.height / res;
     this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
@@ -2768,16 +2767,33 @@ export class Renderer {
     if (c) return c;
     const sw = src.width, sh = src.height, M = HERO_FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M;
     const a = src.getContext('2d')!.getImageData(0, 0, sw, sh).data;
-    // 姿の画素からのいちばん近い距離。
+    // 姿の画素からのいちばん近い距離（縦横 1・斜め √2 の歩みで測る。行き帰りの 2 回なめる）。
     const d = new Float32Array(W * H).fill(Infinity);
-    for (let y = 0; y < sh; y++)
-      for (let x = 0; x < sw; x++) {
-        if (a[(y * sw + x) * 4 + 3] === 0) continue;
-        for (let oy = -M; oy <= M; oy++)
-          for (let ox = -M; ox <= M; ox++) {
-            const i = (y + M + oy) * W + x + M + ox, k = Math.hypot(ox, oy);
-            if (k < d[i]) d[i] = k;
-          }
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (a[(y * sw + x) * 4 + 3] > 0) d[(y + M) * W + x + M] = 0;
+    const R2 = Math.SQRT2;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        let v = d[i];
+        if (x > 0) v = Math.min(v, d[i - 1] + 1);
+        if (y > 0) {
+          v = Math.min(v, d[i - W] + 1);
+          if (x > 0) v = Math.min(v, d[i - W - 1] + R2);
+          if (x < W - 1) v = Math.min(v, d[i - W + 1] + R2);
+        }
+        d[i] = v;
+      }
+    for (let y = H - 1; y >= 0; y--)
+      for (let x = W - 1; x >= 0; x--) {
+        const i = y * W + x;
+        let v = d[i];
+        if (x < W - 1) v = Math.min(v, d[i + 1] + 1);
+        if (y < H - 1) {
+          v = Math.min(v, d[i + W] + 1);
+          if (x < W - 1) v = Math.min(v, d[i + W + 1] + R2);
+          if (x > 0) v = Math.min(v, d[i + W - 1] + R2);
+        }
+        d[i] = v;
       }
     const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; return v; };
     const fade = mk(), solid = mk();
@@ -3009,6 +3025,11 @@ export class Renderer {
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+    if (this.figHero && ctx === this.sctx) {
+      // 主人公の形に抜くのは体だけ（振りの軌跡・松明の炎まで抜くと、振るたびに物が三日月形に欠ける）。体の絵も足元は同じ。
+      const b = sp.body ?? sp;
+      this.heroParts.push({ src: b.canvas, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.canvas.width * k, dh: b.canvas.height * k });
+    }
     if (typeof flash === 'number' && flash > 0.84) {
       // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
       // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44）。
