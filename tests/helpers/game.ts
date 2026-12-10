@@ -352,7 +352,7 @@ export function overlappingBuildings(g: Game): string[] {
 
 /**
  * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
- * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出る道の始まり（門の外の点まで）を見る。
+ * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出る道の始まり（一番外の門から ROAD_IN の内）を見る。
  * その先の道は、川を渡るなら橋を架けるので見ない。
  */
 export function wetGateFronts(w: World): string[] {
@@ -363,10 +363,10 @@ export function wetGateFronts(w: World): string[] {
     for (let j = 0; j < 2; j++) {
       const outer = lvs[lvs.length - 1][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
       const lines = [[...lvs.map((g) => g[j]), { x: outer.x + ox * ROAD_OUT, y: outer.y + oy * ROAD_OUT }]];
-      // 道は一番外の門の ROAD_IN 内から出る。門のそばの道の点を、門の外まで見る。
+      // 道は一番外の門の ROAD_IN 内から出る。そこから門を出て、門から ROAD_IN 離れるまでの道を見る。
       for (const r of roads) {
         if (Math.hypot(r[0].x - (outer.x - ox * ROAD_IN), r[0].y - (outer.y - oy * ROAD_IN)) > 1) continue;
-        const n = r.findIndex((p) => Math.hypot(p.x - outer.x, p.y - outer.y) > ROAD_OUT);
+        const n = r.findIndex((p, i) => i > 0 && Math.hypot(p.x - outer.x, p.y - outer.y) > ROAD_IN);
         lines.push(r.slice(0, n < 0 ? r.length : n + 1));
       }
       for (const line of lines) {
