@@ -54,9 +54,9 @@ export function bodyCap(g: Game): number {
 
 /**
  * 引きずった跡・這った跡・倒れた所の血だまり（§45）。見せるだけの物で、保存しない。夜は消えず、朝の光の中で薄れる。
- * a は筋が進んだ向き（血だまりでは使わない）。flow は、這い出す・引きずられて血だまりを離れた向き（血だまりがその向きへ尾を引く）。
+ * a は筋が進んだ向き、血だまりでは倒れていた体の向き（血は体に沿って広がる）。len は筋の、前の跡までの長さ。flow は、這い出す・引きずられて血だまりを離れた向き（血だまりがその向きへ尾を引く）。
  */
-export interface Trail { x: number; y: number; a: number; kind: 'drag' | 'crawl' | 'pool'; size: number; alpha: number; flow?: number }
+export interface Trail { x: number; y: number; a: number; kind: 'drag' | 'crawl' | 'pool'; size: number; alpha: number; len?: number; flow?: number }
 const TRAIL_MAX = 600;
 
 function addTrail(g: Game, t: Trail): void {
@@ -68,23 +68,23 @@ function addTrail(g: Game, t: Trail): void {
 function trailStep(g: Game, last: { x: number; y: number } | undefined, x: number, y: number, kind: 'drag' | 'crawl', size: number): { x: number; y: number } {
   if (last && dist(last.x, last.y, x, y) < DOWN.gap) return last;
   const a = last ? Math.atan2(y - last.y, x - last.x) : 0;
-  if (last) addTrail(g, { x, y, a, kind, size, alpha: 1 });
+  if (last) addTrail(g, { x, y, a, kind, size, alpha: 1, len: Math.min(dist(last.x, last.y, x, y), DOWN.gap * 3) });
   return { x, y };
 }
 const trailLast = new WeakMap<object, { x: number; y: number }>();
 
-/** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。 */
-function leavePool(g: Game, d: Down, flow?: number): void {
-  addTrail(g, { x: d.pool.x, y: d.pool.y, a: 0, kind: 'pool', size: poolSize(d.pool.t), alpha: 1, flow });
+/** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。lie は倒れていた体の向き。 */
+function leavePool(g: Game, d: Down, lie: number, flow?: number): void {
+  addTrail(g, { x: d.pool.x, y: d.pool.y, a: lie, kind: 'pool', size: poolSize(d.pool.t), alpha: 1, flow });
 }
 /** 一つ所に留まった秒で広がる血だまりの大きさ（1 で並の大きさ）。 */
 export function poolSize(t: number): number {
   return Math.min(1.6, 0.4 + t / 40);
 }
 /** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。 */
-function bleed(g: Game, d: Down, x: number, y: number, dt: number): void {
+function bleed(g: Game, d: Down, x: number, y: number, lie: number, dt: number): void {
   if (dist(d.pool.x, d.pool.y, x, y) >= DOWN.gap) {
-    if (d.pool.t >= DOWN.stain) leavePool(g, d, Math.atan2(y - d.pool.y, x - d.pool.x));
+    if (d.pool.t >= DOWN.stain) leavePool(g, d, lie, Math.atan2(y - d.pool.y, x - d.pool.x));
     d.pool = { x, y, t: 0 };
   }
   d.pool.t += dt;
@@ -158,7 +158,7 @@ function untarget(g: Game, kind: Undead['targetKind'], id: number): void {
 export function raise(g: Game, r: Resident, by: number, herb = false): void {
   const d = r.down;
   if (!d) return;
-  leavePool(g, d);
+  leavePool(g, d, r.heading);
   r.down = undefined;
   r.hp = Math.min(capOf(r), 100 * (herb ? DOWN.herbHp : DOWN.raiseHp));
   r.hurtT = 0;
@@ -177,7 +177,7 @@ export function bodyRaise(g: Game, by: Resident): void {
   const k = g.body;
   const d = k.down;
   if (!d) return;
-  leavePool(g, d);
+  leavePool(g, d, k.facing);
   k.down = undefined;
   k.hp = Math.min(bodyCap(g), k.maxHp * DOWN.raiseHp);
   k.invulnT = 1;
@@ -196,14 +196,14 @@ export function bodyRaise(g: Game, by: Resident): void {
 /** 主人公の死（倒れたまま血を流し尽くした・倒れている間に打たれた）。 */
 function bodyDies(g: Game, cause: string): void {
   const k = g.body;
-  if (k.down) leavePool(g, k.down);
+  if (k.down) leavePool(g, k.down, k.facing);
   k.down = undefined;
   Body.heroDies(g, cause);
 }
 
 /** 住民の死（倒れたまま）。 */
 function residentDies(g: Game, r: Resident, cause: string): void {
-  if (r.down) leavePool(g, r.down);
+  if (r.down) leavePool(g, r.down, r.heading);
   r.down = undefined;
   Residents.die(g, r, cause);
 }
@@ -260,7 +260,7 @@ export function update(g: Game, dt: number): void {
     // 数字で進める集落（主人公が離れた・時が流れる）では、倒れている者は仲間に起こされたことにする。
     if (!g.detailed.has(r.sid) || g.flowing) { r.down = undefined; r.hp = Math.min(capOf(r), 100 * DOWN.raiseHp); continue; }
     d.since += dt;
-    bleed(g, d, r.x, r.y, dt);
+    bleed(g, d, r.x, r.y, r.heading, dt);
     d.t -= dt;
     if (d.t <= 0) { residentDies(g, r, causeOf(d.by, true)); continue; }
     d.safe = guarded(g, r.x, r.y, r.id);
@@ -316,7 +316,7 @@ export function bodyUpdate(g: Game, dt: number, mx: number, my: number): void {
   const k = g.body;
   const d = k.down!;
   d.since += dt;
-  bleed(g, d, k.x, k.y, dt);
+  bleed(g, d, k.x, k.y, k.facing, dt);
   d.t -= dt;
   if (d.callT > 0) d.callT = Math.max(0, d.callT - dt);
   if (d.t <= 0) { bodyDies(g, causeOf(d.by, true)); return; }

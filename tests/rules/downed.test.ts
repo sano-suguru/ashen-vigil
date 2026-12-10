@@ -204,6 +204,8 @@ describe('助け起こす（§45）', () => {
     expect(pools).toHaveLength(1);
     expect(Math.hypot(pools[0].x - from.x, pools[0].y - from.y)).toBeLessThan(Downed.DOWN.gap);
     expect(pools[0].size).toBeGreaterThan(Downed.poolSize(0));
+    // 這い出した向き（東）へ尾を引く。
+    expect(Math.cos(pools[0].flow!)).toBeGreaterThan(0.8);
     expect(Math.hypot(d.pool.x - g.body.x, d.pool.y - g.body.y)).toBeLessThan(Downed.DOWN.gap);
     expect(d.pool.t).toBeLessThan(Downed.DOWN.stain);
   });

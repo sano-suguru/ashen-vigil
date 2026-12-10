@@ -1451,10 +1451,10 @@ export class Renderer {
     const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
     // 画面の升目ごとの色を表に集めてから、色ごとに横の連なりをまとめて塗る（升目ごとに塗ると、跡の多い夜に重い）。
-    const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), size = gw * gh;
-    if (this.trailGrid.length < size) { this.trailGrid = new Int16Array(size); this.trailRim = new Uint8Array(size); }
+    const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), cellsN = gw * gh;
+    if (this.trailGrid.length < cellsN) { this.trailGrid = new Int16Array(cellsN); this.trailRim = new Uint8Array(cellsN); }
     const grid = this.trailGrid, rims = this.trailRim;
-    grid.fill(-1, 0, size); rims.fill(0, 0, size);
+    grid.fill(-1, 0, cellsN); rims.fill(0, 0, cellsN);
     const colors: string[] = [], colorAt = new Map<string, number>();
     let color = 0;
     const paint = (c: string) => { let i = colorAt.get(c); if (i == null) { i = colors.length; colors.push(c); colorAt.set(c, i); } color = i; };
@@ -1468,15 +1468,15 @@ export class Renderer {
       rims[k] = inPool === 'rim' ? 1 : 0;
     };
 
-    /** 血だまり：重なった幾つかの楕円の形を升目で塗る。縁は乾いて黒ずみ、奥に濡れた明るい所。 */
-    const pool = (x: number, y: number, size: number, a: number, flow?: number) => {
+    /** 血だまり：重なった幾つかの楕円の形を升目で塗る。縁は乾いて黒ずみ、奥に濡れた明るい所。lie は倒れていた体の向き（房は体に沿って伸びる）。 */
+    const pool = (x: number, y: number, size: number, a: number, lie: number, flow?: number) => {
       const R = 6 * size;
       const lobes: { x: number; y: number; r: number }[] = [];
       const add = (dx: number, dy: number, r: number) => { const s = cam.toScreen(x + dx, y + dy, 0); lobes.push({ x: s.x, y: s.y, r: r * z }); };
       add(0, 0, R);
       const n = 2 + Math.floor(hash(x, y, 0) * 3);
       for (let i = 1; i <= n; i++) {
-        const ang = hash(x, y, i) * Math.PI * 2, d = R * (0.35 + hash(x, y, i + 10) * 0.35);
+        const ang = lie + (i % 2 ? Math.PI : 0) + (hash(x, y, i) - 0.5) * 1.2, d = R * (0.35 + hash(x, y, i + 10) * 0.35);
         add(Math.cos(ang) * d, Math.sin(ang) * d, R * (0.35 + hash(x, y, i + 20) * 0.3));
       }
       // 這い出した・引きずられた向きへ、細くなる尾。
@@ -1500,10 +1500,10 @@ export class Renderer {
         paint(edge ? rim : size > 0.55 && ex * ex + ey * ey <= 1 ? wet : body);
         cell(cx, cy, edge ? 'rim' : 'inside');
       }
-      // 散った滴：向きがあればその先へ寄せ、なければ縁のあちこちへ（同じ輪に並べない）。
+      // 散った滴：這い出した向きがあればその先へ、なければ体の脇へ（同じ輪に並べない）。
       const drops = 2 + Math.floor(hash(x, y, 30) * 3);
       for (let i = 0; i < drops; i++) {
-        const ang = flow != null ? flow + (hash(x, y, 31 + i) - 0.5) * 1.4 : hash(x, y, 31 + i) * Math.PI * 2;
+        const ang = flow != null ? flow + (hash(x, y, 31 + i) - 0.5) * 1.4 : lie + (i % 2 ? 0.5 : -0.5) * Math.PI + (hash(x, y, 31 + i) - 0.5) * 1.4;
         const d = R * (1.15 + hash(x, y, 41 + i) * 0.7) + (flow != null ? R * 0.6 : 0);
         const s = cam.toScreen(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0);
         paint(i % 2 ? `rgba(104,20,16,${0.75 * a})` : `rgba(66,12,10,${0.75 * a})`);
@@ -1514,7 +1514,7 @@ export class Renderer {
 
     /** 前の跡から今の跡までをつなぐ筋。w は升目の幅、broken は所々途切れるか。 */
     const stroke = (t: Trail, w: number, broken: boolean, inner: string, outer: string) => {
-      const L = DOWN.gap;
+      const L = t.len ?? DOWN.gap;
       const b = cam.toScreen(t.x - Math.cos(t.a) * L, t.y - Math.sin(t.a) * L, 0), e = cam.toScreen(t.x, t.y, 0);
       const dx = e.x - b.x, dy = e.y - b.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
       const n = Math.max(1, Math.ceil(len / (px * 0.7)));
@@ -1533,12 +1533,12 @@ export class Renderer {
 
     // 血だまりを先に塗る（升目は先に塗った物が残るので、筋が血だまりの上を横切らない）。
     // 今倒れている者の血の溜まっている所は、そこに留まった秒で広がり、動けば足元で溜まり直す。
-    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1); }
+    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, r.heading); }
     const k = g.body, kp = k.down?.pool;
-    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1);
+    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, k.facing);
     // 跡は新しい物から置く（朝に薄れかけた古い跡が、上を通った新しい跡を薄くしないように）。
     const trails = g.trails;
-    for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.flow); }
+    for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.a, t.flow); }
     for (let i = trails.length - 1; i >= 0; i--) {
       const t = trails[i];
       if (t.kind === 'pool' || !seen(t.x, t.y)) continue;
