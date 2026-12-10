@@ -48,4 +48,13 @@ describe('川を流れてくる物', () => {
     expect(d.count).toBeGreaterThan(0);
     expect(d.count).toBeLessThanOrEqual(6);
   });
+
+  test('世界が変わると、前の世界の川を流れていた物は持ち越さない（前の川の番号で新しい世界を引かない）', () => {
+    const d = new Drift(), view = around(best.ri, best.i);
+    for (let n = 0; n < 60; n++) d.update(w, 1 / 30, view, true, false, 1);
+    expect(d.count).toBeGreaterThan(0);
+    const other = newGame(7).world;
+    d.update(other, 1 / 30, { x0: -1, y0: -1, x1: -1, y1: -1 }, true, false, 1);
+    expect(d.count).toBe(0);
+  });
 });

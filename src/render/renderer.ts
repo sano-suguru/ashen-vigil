@@ -470,6 +470,7 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.drift = new Drift(); // 前の世界の川を流れていた物も
     this.wind = new Wind();
     this.birds = new Birds();
     const w = g.world;

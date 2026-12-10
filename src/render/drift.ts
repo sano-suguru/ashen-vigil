@@ -59,6 +59,8 @@ export class Drift {
    */
   update(world: World, dt: number, view: { x0: number; y0: number; x1: number; y1: number }, leaves: boolean, branches: boolean, day: number): void {
     const items = this.items;
+    // 世界が変わったら、前の世界の川の番号で流れていた物は捨てる。
+    if (this.loadWorld !== world) { items.length = 0; this.vis.length = 0; this.loadDay = -1; }
     if (!leaves && !branches && !items.length) return;
     if (this.loadWorld !== world || this.loadDay !== day) { this.load = this.build(world); this.loadWorld = world; this.loadDay = day; this.visT = 0; }
     const L = riverLooks(world), load = this.load!, flood = world.riverMode === 'flood';
