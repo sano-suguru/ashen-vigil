@@ -99,6 +99,8 @@ function propMargin(kind: string): number {
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
+/** 吹き出しの枠（2）の内側の、文字のまわりの余白（UI の 1 倍の px）。横・縦。 */
+const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
 const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
 /** 太陽の高さ（地平からの角度）。 */
@@ -3878,7 +3880,8 @@ export class Renderer {
       const lines = this.bubbleLines(r.text);
       let tw = 0;
       for (const l of lines) tw = Math.max(tw, Math.ceil(ctx.measureText(l).width));
-      const w = tw + 10 * u, h = lines.length * BUBBLE_LH * u + (20 - BUBBLE_LH) * u;
+      // 行の送り 16 のうち字は上の 14 なので、下の余白は送りの残り 2 の分だけ減らす。
+      const w = tw + (2 + BUBBLE_PAD_X) * 2 * u, h = lines.length * BUBBLE_LH * u + (2 + BUBBLE_PAD_Y) * 2 * u - 2 * u;
       const bx = Math.round(s.x - w / 2);
       let by = Math.round(s.y - h - 4 * u);
       if (ps) {
@@ -3896,7 +3899,7 @@ export class Renderer {
       ctx.fillRect(tx - 2 * u, by + h - 2 * u, 4 * u, 2 * u);
       ctx.fillRect(tx - u, by + h, 2 * u, u);
       ctx.fillStyle = '#2a1f16';
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx + 5 * u, by + 3 * u + i * BUBBLE_LH * u);
+      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx + (2 + BUBBLE_PAD_X) * u, by + (2 + BUBBLE_PAD_Y) * u + i * BUBBLE_LH * u);
     }
   }
 
