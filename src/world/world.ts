@@ -30,6 +30,17 @@ const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, cl
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
 export const SHOAL_WALK = 0.5;
+/** 夏の渇水の間は水が引き、これより浅い所まで歩いて入れる（州が広がる。設計書 §48「季節」）。 */
+export const SHOAL_LOW = 0.3;
+/** 夏の渇水の間、水の浅さがこれを超える所は干上がって州になる（足が水に沈まない）。 */
+export const SHOAL_DRY = 0.66;
+/** 川が凍り始めの間、流れの残る真ん中の帯の半分の幅の下限（歩くマスより広く残し、マスの間をすり抜けて渡れないように）。 */
+const ICE_OPEN = 11;
+/** 凍り始めの間、湖が岸から凍る深さ。 */
+const LAKE_ICE = 34;
+/** 凍り始めの間、ほかの川・湖の水がこのマス数の内にある水は凍らない。 */
+const ICE_MEET = 4;
+const NEIGHBORS8 = [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1];
 /** 物の索引のマスの大きさ（World.eachPropNear）。 */
 const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
@@ -46,8 +57,16 @@ export function fieldNoise(x: number, y: number, seed: number): number {
 /** グリッドの通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
-/** 川の様子（設計書 §19）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）。 */
-export type RiverMode = 'normal' | 'flood' | 'frozen';
+/**
+ * 川の様子（設計書 §19・§48）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）・
+ * 渇水（夏。水が引いて浅く入れる所が広がる）・凍り始め（冬の初め。岸の縁だけ凍って歩け、真ん中は流れていて渡れない）。
+ */
+export type RiverMode = 'normal' | 'flood' | 'frozen' | 'low' | 'icing';
+
+/** その川の様子で、歩いて入れる浅さ（water.shoal がこれを超えると入れる）。増水の間はどこも入れない。 */
+function shoalWalk(mode: RiverMode): number {
+  return mode === 'flood' ? Infinity : mode === 'low' ? SHOAL_LOW : SHOAL_WALK;
+}
 /** 焦げた地面に草が戻りきるまでの日数。 */
 export const REGROW_DAYS = 8;
 /** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（塊の境で直線に切れないように）。 */
@@ -181,10 +200,12 @@ export function snapAngle(a: number): number {
   return Math.round(a / st) * st;
 }
 
-/** 道は一番外の門の ROAD_IN 内から出て、門の ROAD_OUT 外から道筋を探す。 */
+/** 道は一番外の門の ROAD_OUT 外から道筋を探す。門の内は、ROAD_IN 内の点を通って内の輪の門まで延ばす。 */
 export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
+/** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通る値段。 */
+const RING_ROAD_GAP = 12, RING_ROAD_COST = 400;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
 const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]] as const;
 
@@ -461,9 +482,9 @@ export class World {
   /** 足元の水の深さ（絵の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
   wadeDepth(x: number, y: number): number {
     const e = this.water.at(x, y);
-    if (e >= 0 || this.riverMode === 'frozen') return 0;
-    // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。
-    if (this.riverMode !== 'flood' && this.water.shoalAt(x, y) > SHOAL_WALK) return 0;
+    if (e >= 0 || this.riverMode === 'frozen' || this.onIce(x, y, e)) return 0;
+    // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。夏の渇水の間は広がる。
+    if (this.water.shoalAt(x, y) > shoalWalk(this.riverMode)) return 0;
     // 浅瀬と橋のマスと、その隣（浅瀬と橋の両の岸の水際）は渡る所なので、水の上でも深さを数えない。
     const k = this.cellOf(x, y), gr = this.ground;
     for (let dy = -GRID_W; dy <= GRID_W; dy += GRID_W)
@@ -481,11 +502,14 @@ export class World {
   soakAt(x: number, y: number): number {
     if (this.riverMode === 'frozen') return 0;
     const e = this.water.at(x, y);
-    if (e >= 0) return 0;
+    if (e >= 0 || this.onIce(x, y, e)) return 0;
     const g = this.ground[this.cellOf(x, y)];
     if (g === G_BRIDGE) return 0;
-    const s = g === G_FORD ? 0.5 : 1 - Math.max(0, this.water.shoalAt(x, y) - SHOAL_WALK) / (1 - SHOAL_WALK) * 0.5;
-    return Math.min(1, -e / 6) * s;
+    const sw = Math.min(SHOAL_WALK, shoalWalk(this.riverMode)), sa = this.water.shoalAt(x, y);
+    const s = g === G_FORD ? 0.5 : 1 - Math.max(0, sa - sw) / (1 - sw) * 0.5;
+    // 夏に干上がった州の上は濡れない（絵の州の縁の揺れの幅でなじませる：render/shore の dryBarColor）。
+    const dry = this.riverMode === 'low' && g !== G_FORD ? Math.max(0, Math.min(1, (SHOAL_DRY + 0.06 - sa) / 0.12)) : 1;
+    return Math.min(1, -e / 6) * s * dry;
   }
 
   /** 水の中を歩く速さの倍率（膝まで浸かると 7 割。水際に足がかかる程度では落ちない）。 */
@@ -493,11 +517,38 @@ export class World {
     return 1 - 0.3 * Math.min(1, this.soakAt(x, y) * 2);
   }
 
-  /** マス k を水が塞ぐか（浅い水のマスは、増水の時だけ塞ぐ）。 */
+  /** マス k を水が塞ぐか（浅い水のマスは、増水の時だけ塞ぐ。夏の渇水の間は浅い所が広がる。凍り始めの間は岸の縁の氷の上を歩ける）。 */
   cellBlocks(k: number, mode: RiverMode = this.riverMode): boolean {
     const g = this.ground[k];
-    if (g === G_WATER && this.water.shoal[k] > SHOAL_WALK) return mode === 'flood';
+    if (g === G_WATER && this.water.shoal[k] > Math.min(SHOAL_WALK, shoalWalk(mode))) return mode === 'flood';
+    if (g === G_WATER && mode === 'icing' && -this.water.edge[k] < this.iceDepth(k)) return false;
     return this.waterBlocks(g, mode);
+  }
+
+  /**
+   * 凍り始めの間に、マス k の水が岸から凍っている深さ（水際から測る。0 は凍らない）。
+   * 川は川幅の半分まで凍るが、流れの残る真ん中の帯は ICE_OPEN より狭くしない（細い流れは凍らないまま）。湖は岸から LAKE_ICE まで。
+   * 二つの水が出会う所（支流の口・並んで流れる川の寄った所・湖の口）は凍らない（片方の岸の氷が、もう片方の流れを塞いで渡れてしまわないように）。
+   */
+  iceDepth(k: number): number {
+    const nr = this.water.near[k];
+    if (nr === 0x7fffffff) return 0;
+    const id = nr < 0 ? nr : nr >> 16, near = this.water.near, gr = this.ground;
+    for (let r = 1; r <= ICE_MEET; r++)
+      for (const d of NEIGHBORS8) {
+        const j = k + d * r;
+        if (j < 0 || j >= near.length || gr[j] !== G_WATER) continue;
+        const o = near[j];
+        if (o !== 0x7fffffff && (o < 0 ? o : o >> 16) !== id) return 0;
+      }
+    if (nr < 0) return LAKE_ICE;
+    const w = this.rivers[nr >> 16]?.pts[nr & 0xffff]?.w ?? 0;
+    return Math.max(0, Math.min(w * 0.5, w - ICE_OPEN));
+  }
+
+  /** (x, y) の水が、凍り始めの岸の縁の氷か（凍り始めの間だけ。e は水際からの距離で、水の中は負）。 */
+  onIce(x: number, y: number, e = this.water.at(x, y)): boolean {
+    return this.riverMode === 'icing' && e < 0 && -e < this.iceDepth(this.cellOf(x, y));
   }
 
   /**
@@ -545,8 +596,8 @@ export class World {
 
   /**
    * 集落の門の前が水から離れているか。始まりの三つの集落は満たす所を先に選び（なければ濡れた所も使う）、開拓で空いた土地に開く集落は満たす所にだけ開く。
-   * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道の始まり（genRoads が一番外の門から引く最初の二点）まで。
-   * 道の始まりが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
+   * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道筋を探し始める一番外の門の外の点まで（genRoads の道もこの線をたどる）。
+   * そこが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
    */
   gateFrontDry(x: number, y: number): boolean {
     const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
@@ -1427,9 +1478,16 @@ export class World {
   private genRoads(): { x: number; y: number }[][] {
     const roads: { x: number; y: number }[][] = [];
     const cost = this.roadCost(), used = new Uint8Array(TW * TH);
-    const nearestGate = (sx: number, sy: number, tx: number, ty: number) =>
-      makeGates(sx, sy).reduce((a, g) => (dist(g.x, g.y, tx, ty) < dist(a.x, a.y, tx, ty) ? g : a));
-    const road = (gate: Gate, tx: number, ty: number, link: boolean) => {
+    this.keepRoadsOutOfRings(cost);
+    // 道は一番外の門に向けて引き、門から内の輪の門まで延ばす（集落はまだ小さな輪のことがあり、一番外の門で止めると、
+    // 道は今の門の手前の野原で切れる）。柵の内に入った分は、集落を開く・輪を広げる時に村の土で塗られる。
+    type GateWay = { gate: Gate; inner: { x: number; y: number }[] };
+    const nearestGate = (cx: number, cy: number, tx: number, ty: number): GateWay => {
+      const gs = makeGates(cx, cy), j = dist(gs[1].x, gs[1].y, tx, ty) < dist(gs[0].x, gs[0].y, tx, ty) ? 1 : 0;
+      return { gate: gs[j], inner: RING_RADII.slice(0, -1).map((_, lv) => makeGates(cx, cy, lv)[j]) };
+    };
+    const road = (from: GateWay, tx: number, ty: number, link: boolean, tail: { x: number; y: number }[] = []) => {
+      const gate = from.gate;
       const sx = gate.x + Math.cos(gate.angle) * ROAD_OUT, sy = gate.y + Math.sin(gate.angle) * ROAD_OUT;
       const path = this.roadPath(cost, used, sx, sy, tx, ty);
       let pts: { x: number; y: number }[] = [{ x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
@@ -1440,14 +1498,16 @@ export class World {
         const tx2 = clamp(Math.floor(p.x / TCELL), 0, TW - 1), ty2 = clamp(Math.floor(p.y / TCELL), 0, TH - 1);
         used[tx2 + ty2 * TW] = 1;
       }
-      roads.push(pts);
+      // 輪の内の分は、橋を架ける・相乗りの道筋には数えない（柵の内に橋を架けたり、ほかの道を輪の内へ引き込んだりしない）。
+      roads.push([...from.inner, ...pts, ...tail]);
     };
     // 集落どうし（門から門へ）を先に：大きな道に、場所への小道が相乗りする。
     for (let i = 0; i < this.starts.length; i++)
       for (let j = i + 1; j < this.starts.length; j++) {
         const a = this.starts[i], b = this.starts[j];
         const ga = nearestGate(a.x, a.y, b.x, b.y), gb = nearestGate(b.x, b.y, a.x, a.y);
-        road(ga, gb.x + Math.cos(gb.angle) * ROAD_OUT, gb.y + Math.sin(gb.angle) * ROAD_OUT, true);
+        const g = gb.gate;
+        road(ga, g.x + Math.cos(g.angle) * ROAD_OUT, g.y + Math.sin(g.angle) * ROAD_OUT, true, [{ x: g.x - Math.cos(g.angle) * ROAD_IN, y: g.y - Math.sin(g.angle) * ROAD_IN }, ...gb.inner.slice().reverse()]);
       }
     this.starts.forEach((st) => {
       for (const s of this.sites) {
@@ -1479,6 +1539,22 @@ export class World {
         c[i] = v;
       }
     return c;
+  }
+
+  /**
+   * 集落の一番外の輪の内（輪を広げると柵と家が建つ所）を、道がほとんど通れない値段にする。道は門の線から出入りし、
+   * 門の向きと違う行き先へは輪の外を回る。通れなくはしない（湖と輪に挟まれた行き先へも、道が切れずに引ける）。
+   * 道筋を探し始める点は門の外 ROAD_OUT にあり、その点のマスは輪の内に入らない。
+   */
+  private keepRoadsOutOfRings(cost: Float32Array): void {
+    const R = RING_RADII[RING_RADII.length - 1] + RING_ROAD_GAP;
+    for (const st of this.starts) {
+      const x0 = clamp(Math.floor((st.x - R) / TCELL), 0, TW - 1), x1 = clamp(Math.floor((st.x + R) / TCELL), 0, TW - 1);
+      const y0 = clamp(Math.floor((st.y - R) / TCELL), 0, TH - 1), y1 = clamp(Math.floor((st.y + R) / TCELL), 0, TH - 1);
+      for (let ty = y0; ty <= y1; ty++)
+        for (let tx = x0; tx <= x1; tx++)
+          if (dist((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, st.x, st.y) < R) cost[tx + ty * TW] += RING_ROAD_COST;
+    }
   }
 
   /** 高さの粗いマスの上で、(sx, sy) から (tx, ty) への安い道筋（A*）。見つからなければまっすぐ。 */

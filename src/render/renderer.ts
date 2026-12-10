@@ -6,9 +6,10 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { Ground } from './ground';
+import { Ground, FLOW_STEP } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
+import { Drift } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
@@ -103,17 +104,19 @@ function propMargin(kind: string): number {
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
+/** 吹き出しの枠（2）の内側の、文字のまわりの余白（UI の 1 倍の px）。横・縦。 */
+const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
 const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
 /** 太陽の高さ（地平からの角度）。 */
 const SUN_ELEV = (40 * Math.PI) / 180;
 /**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
+ * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の濃さ（姿は細く、影も細い線になるので、物の影と同じ濃さでは地面に紛れる）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
  * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.75, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
@@ -160,6 +163,11 @@ interface Drawable {
   /** 昼に地面へ落とす影を描く（影の絵へ。建物・木・岩など）。 */
   shadow?: () => void;
 }
+
+/** 雨と雪の尺度を決めた窓（Mac の 1512×860。CSS 画素）。その窓を 2 倍で描くと、尺度 k（画面の画素の高さ ÷ RAIN_REF_H）が前の dpr と同じ 2 になる。 */
+const RAIN_REF_H = 860, RAIN_REF_ASPECT = 1512 / 860;
+/** その窓で降らせる雪の数。 */
+const SNOW_N = 240;
 
 interface Particle {
   x: number;
@@ -238,9 +246,13 @@ export class Renderer {
   private bubbleCache = new Map<string, string[]>();
   readonly cam = new Camera();
   ground: Ground | null = null;
+  private drift = new Drift();
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
-  private particles: Particle[] = [];
+  /** 降る雪（drawSnow）。size は一片ごとの大きさの割合（0..1）。 */
+  private snowFlakes: { x: number; y: number; size: number; life: number }[] = [];
+  /** 雨と嵐の筋（drawRain）。 */
+  private rainDrops: Particle[] = [];
   /** 血の跡を塗る画面の升目ごとの色（-1 は塗らない）と、血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
   private trailGrid = new Int16Array(0);
   private trailRim = new Uint8Array(0);
@@ -292,6 +304,10 @@ export class Renderer {
   private lightKey = '';
   /** 夜の水面の照り返しを、灯りの地図へ重ねる前に描く絵。 */
   private sheenCv: HTMLCanvasElement | null = null;
+  /** 水の流れの絵（FLOW_STEP 分の 1 の画面）と、それを作った時のカメラと焼いた地面。 */
+  private flowCv: HTMLCanvasElement | null = null;
+  private flowKey = '';
+  private flowHas = false;
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
@@ -473,6 +489,7 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.drift = new Drift(); // 前の世界の川を流れていた物も
     this.wind = new Wind();
     this.birds = new Birds();
     const w = g.world;
@@ -607,6 +624,11 @@ export class Renderer {
     }
 
     pm('地面');
+    // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
+    const rm = g.world.riverMode;
+    this.drift.update(g.world, Math.min(0.1, dt), view, season === 2 && rm !== 'frozen' && rm !== 'icing', rm === 'flood', g.clock.day);
+    this.drift.draw(ctx, g.world, cam);
+    pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
     this.lookFrame++;
@@ -642,12 +664,14 @@ export class Renderer {
       if (!sc) this.emitFx(g, ex.time);
       if (!sc) this.emitMoths();
       pm('効果（光る物）');
-      this.drawWeather(g, dt);
+      this.drawWeather(g);
       pm('天候');
       this.drawGlows(g, ex.time);
       pm('光る物');
       this.buildLightMap(g, dk);
       pm('灯りの地図');
+      const flow = this.buildFlowMap();
+      pm('水の流れ');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
@@ -672,11 +696,12 @@ export class Renderer {
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
+        flow,
       }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');
-      this.drawWeather(g, dt);
+      this.drawWeather(g);
       pm('天候');
       this.drawDarkness(g);
       if (g.lightning > 0) {
@@ -692,6 +717,8 @@ export class Renderer {
     const o = this.octx;
     o.setTransform(1, 0, 0, 1, 0, 0);
     o.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    this.drawRain(g, dt);
+    this.drawSnow(g, dt);
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     pm('物の裏の人物');
@@ -752,6 +779,28 @@ export class Renderer {
     const dim = WEATHER_DIM[w] ?? 0;
     if (dim) c = c.map((v) => v * (1 - dim * AMB_DIM_K)) as [number, number, number];
     return c;
+  }
+
+  /**
+   * 水の流れの絵（設計書 §48「流れの動き」）：焼いた地面の流れの絵を、画面に合わせて写す。仕上げがこれで水の模様を下流へ動かす。
+   * 重さの出やすい「低」（GPU のない環境では、ここに落とす）と、画面に水のない時は作らない。カメラと焼いた地面が前と同じなら写し直さない。
+   */
+  private buildFlowMap(): { cv: HTMLCanvasElement; same: boolean } | null {
+    if (this.fx !== 'high' || !this.ground) return null;
+    const cam = this.cam, W = Math.ceil(this.canvas.width / FLOW_STEP), H = Math.ceil(this.canvas.height / FLOW_STEP);
+    const m = cam.matrix().map((v) => v / FLOW_STEP);
+    const key = `${W}x${H}:${m.join(',')}:${this.ground.baked}`;
+    const cv = (this.flowCv ??= document.createElement('canvas'));
+    if (key === this.flowKey) return this.flowHas ? { cv, same: true } : null;
+    this.flowKey = key;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d')!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = 'rgb(128,128,0)';
+    c.fillRect(0, 0, W, H);
+    c.imageSmoothingEnabled = true;
+    this.flowHas = this.ground.drawFlow(c, m, cam.viewRect(120));
+    return this.flowHas ? { cv, same: false } : null;
   }
 
   private buildLightMap(g: Game, dk: number): void {
@@ -1722,13 +1771,22 @@ export class Renderer {
       if (old !== boxes) for (let i = 0; i < old.length; i += 4) wc.clearRect(old[i], old[i + 1], old[i + 2], old[i + 3]);
       this.workBoxes = boxes;
       wc.imageSmoothingEnabled = false;
-      for (let i = 0; i < boxes.length; i += 4) {
-        wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-        wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-      }
-      // 人物の影は不透明な黒なので、物の影と重なっても濃くならない。
+      for (let i = 0; i < boxes.length; i += 4) wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      // 人物の影は物の影より濃く重ねる。写しは人物の濃さで場面に重ねるので、物の影は写しへ薄めて写す。
+      // 物の影の中にいる人物の影は、物の影の分だけ先に抜いておき、物の影と重なっても濃くならないようにする。
       const fr = figs.rect;
       for (let i = 0; i < figs.cvs.length; i++) wc.drawImage(figs.cvs[i], fr[i * 4], fr[i * 4 + 1], fr[i * 4 + 2], fr[i * 4 + 3]);
+      if (figs.cvs.length) {
+        wc.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < figs.cvs.length; i++) {
+          const x = fr[i * 4], y = fr[i * 4 + 1], w = fr[i * 4 + 2], h = fr[i * 4 + 3];
+          wc.drawImage(cv, x, y, w, h, x, y, w, h);
+        }
+        wc.globalCompositeOperation = 'source-over';
+      }
+      wc.globalAlpha = figs.cvs.length ? T.sh / T.figSh : 1;
+      for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
       wc.imageSmoothingEnabled = true;
       if (mask) for (let i = 0; i < boxes.length; i += 4) {
@@ -1743,7 +1801,7 @@ export class Renderer {
       src = wk;
     }
     const ctx = this.ctx;
-    ctx.globalAlpha = T.sh * sun.k;
+    ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
     ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -1793,7 +1851,7 @@ export class Renderer {
   private wading(x: number, y: number): boolean {
     return !!this.game && this.game.world.soakAt(x, y) > 0.04;
   }
-  /** 人物の日の影を、影の絵と同じ濃さで落とす（描くのは drawSunShadows）。木や建物の影と重なっても濃くならない。 */
+  /** 人物の日の影を落とす（描くのは drawSunShadows。物の影より濃く、木や建物の影と重なっても濃くならない）。 */
   private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
     if (!c || this.wading(x, y)) return;
@@ -3898,7 +3956,8 @@ export class Renderer {
       const lines = this.bubbleLines(r.text);
       let tw = 0;
       for (const l of lines) tw = Math.max(tw, Math.ceil(ctx.measureText(l).width));
-      const w = tw + 10 * u, h = lines.length * BUBBLE_LH * u + (20 - BUBBLE_LH) * u;
+      // 行の送り 16 のうち字は上の 14 なので、下の余白は送りの残り 2 の分だけ減らす。
+      const w = tw + (2 + BUBBLE_PAD_X) * 2 * u, h = lines.length * BUBBLE_LH * u + (2 + BUBBLE_PAD_Y) * 2 * u - 2 * u;
       const bx = Math.round(s.x - w / 2);
       let by = Math.round(s.y - h - 4 * u);
       if (ps) {
@@ -3916,7 +3975,7 @@ export class Renderer {
       ctx.fillRect(tx - 2 * u, by + h - 2 * u, 4 * u, 2 * u);
       ctx.fillRect(tx - u, by + h, 2 * u, u);
       ctx.fillStyle = '#2a1f16';
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx + 5 * u, by + 3 * u + i * BUBBLE_LH * u);
+      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx + (2 + BUBBLE_PAD_X) * u, by + (2 + BUBBLE_PAD_Y) * u + i * BUBBLE_LH * u);
     }
   }
 
@@ -4057,7 +4116,7 @@ export class Renderer {
 
   // ---- 天候 ----
 
-  private drawWeather(g: Game, dt: number): void {
+  private drawWeather(g: Game): void {
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
     const w = g.weather;
@@ -4078,37 +4137,69 @@ export class Renderer {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
-    const want = w === 'rain' ? 260 : w === 'storm' ? 480 : w === 'snow' ? 240 : 0;
-    while (this.particles.length < want) {
-      this.particles.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: Math.random() });
+    // 雨・嵐・雪は、灯りの暗さと霧のかからない文字の層に描く（drawRain・drawSnow）。
+  }
+
+  /**
+   * 雨と嵐の筋。場面の絵に描くと灯りの暗さと霧が重なり、夜や雨雲の下では地面と同じ暗さに沈んで、雨音だけが聞こえることになる。
+   * そのため文字の層（仕上げの後）に描き、暗い時も薄く見える明るさを残す。
+   * 筋の数・太さ・長さ・速さは窓の高さに合わせる（カメラの寄せ具合と同じ尺度）。画面の画素で測ると、大きな窓や 1 倍の画面で雨がまばらに細くなる。
+   */
+  private drawRain(g: Game, dt: number): void {
+    const w = g.weather, o = this.octx;
+    const W = this.overlay.width, H = this.overlay.height;
+    // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
+    if (H <= 0 || W <= 0) return;
+    const k = H / RAIN_REF_H;
+    const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / RAIN_REF_ASPECT) : 0;
+    const drops = this.rainDrops;
+    while (drops.length < want) drops.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: 0 });
+    if (drops.length > want) drops.length = want;
+    if (!want) return;
+    // 暗いほど少し青く、少し薄くする（灯りの層の外なので、暗さで沈みはしない。夜に光って見えない程度に抑える）。
+    const dk = this.frameDk, st = w === 'storm';
+    const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
+    // 稲妻の光では、場面と一緒に雨の筋も濃く浮かぶ。
+    const a = Math.min(1, (st ? 0.46 : 0.38) * (1 - 0.15 * dk) * (1 + g.lightning * 1.5));
+    o.strokeStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
+    o.lineWidth = Math.max(1, k);
+    o.beginPath();
+    const vx = (st ? -160 : -60) * k, vy = 520 * k, m = 20 * k;
+    for (const p of drops) {
+      p.x += vx * dt;
+      p.y += vy * dt;
+      if (p.y > H) { p.y = -m; p.x = Math.random() * (W + 200 * k); }
+      if (p.x < -m) p.x += W + 2 * m;
+      o.moveTo(p.x, p.y);
+      o.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
     }
-    if (this.particles.length > want) this.particles.length = want;
-    const d = this.dpr;
-    if (w === 'snow') {
-      ctx.fillStyle = 'rgba(230,232,236,0.8)';
-      for (const p of this.particles) {
-        p.life += dt;
-        p.x += (Math.sin(p.life * 1.3 + p.y * 0.01) * 18 - 10) * dt * d;
-        p.y += 34 * dt * d * (0.6 + (p.life % 1) * 0.6);
-        if (p.y > H) { p.y = -4; p.x = Math.random() * W; }
-        if (p.x < 0) p.x += W;
-        const sz = (1.5 + ((p.x * 7) % 1.5)) * d;
-        ctx.fillRect(p.x, p.y, sz, sz);
-      }
-    } else if (want > 0) {
-      ctx.strokeStyle = w === 'storm' ? 'rgba(170,180,196,0.42)' : 'rgba(160,170,186,0.34)';
-      ctx.lineWidth = 1 * d;
-      ctx.beginPath();
-      const vx = (w === 'storm' ? -160 : -60) * d, vy = 520 * d;
-      for (const p of this.particles) {
-        p.x += vx * dt;
-        p.y += vy * dt;
-        if (p.y > H) { p.y = -20 * d; p.x = Math.random() * (W + 200 * d); }
-        if (p.x < -20) p.x += W + 40;
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
-      }
-      ctx.stroke();
+    o.stroke();
+  }
+
+  /**
+   * 降る雪。雨と同じ理由で文字の層に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
+   * 夜は白い粒が光って見えないよう、少し青く薄くする。
+   */
+  private drawSnow(g: Game, dt: number): void {
+    const o = this.octx;
+    const W = this.overlay.width, H = this.overlay.height;
+    if (H <= 0 || W <= 0) return;
+    const k = H / RAIN_REF_H;
+    const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / RAIN_REF_ASPECT) : 0;
+    const flakes = this.snowFlakes;
+    while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, size: Math.random(), life: Math.random() });
+    if (flakes.length > want) flakes.length = want;
+    if (!want) return;
+    const dk = this.frameDk;
+    o.fillStyle = `rgba(${Math.round(230 - 40 * dk)},${Math.round(232 - 30 * dk)},${Math.round(236 - 6 * dk)},${(0.8 * (1 - 0.35 * dk)).toFixed(3)})`;
+    for (const p of flakes) {
+      p.life += dt;
+      p.x += (Math.sin(p.life * 1.3 + (p.y * 0.02) / k) * 18 - 10) * dt * k;
+      p.y += 34 * dt * k * (0.6 + (p.life % 1) * 0.6);
+      if (p.y > H) { p.y = -4 * k; p.x = Math.random() * W; }
+      if (p.x < 0) p.x += W;
+      const sz = (1.5 + p.size * 1.5) * k;
+      o.fillRect(p.x, p.y, sz, sz);
     }
   }
 
