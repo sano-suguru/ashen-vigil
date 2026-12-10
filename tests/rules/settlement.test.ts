@@ -247,9 +247,10 @@ describe('開拓と移り住み（§14）', () => {
     const g = newGame();
     const from = fencedOf(g);
     const st = g.rng.state;
-    const first = Places.pickFoundingSpot(g, from)!;
+    const found = Places.pickFoundingSpot(g, from);
     const after = g.rng.state;
-    expect(first).not.toBeNull();
+    expect(found).not.toBeNull();
+    const first = found!;
     // 同じくじで、いちばんよい所だけ門の前が濡れている：ほかの所を選び、くじの進みは変わらない。
     g.rng.state = st;
     const wet = vi.spyOn(g.world, 'gateFrontDry').mockImplementation((x, y) => x !== first.x || y !== first.y);
