@@ -291,7 +291,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
-  // 足もとも回した敷地を囲む枠で見るので、見張り台はどの向きでも収まる大きさで先に数えておく。
+  // 見張り台の足もとは回した敷地で見るので、どの向きでも収まる大きさで先に数えておく。
   const groundW = tower ? Math.hypot(def.w, def.d) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
@@ -301,7 +301,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
-      // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きと足もとを見る。
+      // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
       const rot = tower ? towerRot(s, x, y) : 0;
       let lw = def.w, ld = def.d + 12;
       if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
@@ -311,8 +311,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
       if (among && own.some((b) => { const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null, hw = t ? t.hw : b.w / 2, hd = t ? t.hd : b.d / 2; return Math.abs(x - b.x) < hw + 12 && y < b.y && y > b.y - hd - BEHIND_CLEAR; })) continue;
-      const foot = turnedHalf(def.w, def.d, rot);
-      if (blocked(x, y, foot.hw * 2, foot.hd * 2)) continue;
+      if (tower ? blockedTurned(g, x, y, def.w, def.d, rot, blocked) : blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
@@ -352,6 +351,28 @@ function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: numb
 export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
   const nav = g.world.baseNav, wet = g.world.water.edge;
   return anyFootPoint(x, y, w, d, (xx, yy) => { const k = g.world.cellOf(xx, yy); return nav[k] !== 0 || wet[k] < 0; });
+}
+
+/**
+ * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d）の下に水や物があるか。
+ * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
+ * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
+ * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
+ */
+function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
+  const { hw, hd } = turnedHalf(w, d, rot);
+  if (!ground(x, y, hw * 2, hd * 2)) return false;
+  const nav = g.world.baseNav, wet = g.world.water.edge;
+  const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
+  for (let ly = -d / 2; ; ly = Math.min(ly + step, d / 2)) {
+    for (let lx = -w / 2; ; lx = Math.min(lx + step, w / 2)) {
+      const k = g.world.cellOf(x + c * lx - sn * ly, y + sn * lx + c * ly);
+      if (nav[k] !== 0 || wet[k] < 0) return true;
+      if (lx >= w / 2) break;
+    }
+    if (ly >= d / 2) break;
+  }
+  return false;
 }
 
 /**
@@ -579,7 +600,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
 }
 
 /** (x, y) に建てる見張り台の向き。梯子（模型の南面）を集落の真ん中へ向ける（§36）。 */
-function towerRot(s: Settlement, x: number, y: number): number {
+export function towerRot(s: Settlement, x: number, y: number): number {
   return Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
 }
 
