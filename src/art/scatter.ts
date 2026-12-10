@@ -404,16 +404,29 @@ export function wetRock(v: number): VoxelModel {
   return m;
 }
 
-/** 流木：白く晒された幹と、折れた枝。 */
+/**
+ * 流木。v 0〜2 は岸に打ち上がって白く晒された幹と、折れた枝。
+ * v 3〜5 は川を流れる枝（render/drift.ts）。岸の流木と同じ姿に小枝を一本足し、水に浸かった下の層は水の色に沈む
+ * （浮かんで見え、板に見えない）。v 5 は若葉を付けたまま（増水が岸から持っていったばかり）。
+ */
 export function driftwood(v: number): VoxelModel {
   const m = new VoxelModel(16, 8, 3);
-  const s = 900 + v;
-  const L = 10 + (v % 3) * 2, y0 = 3 + hh(0, 0, 0, s) * 2, tilt = (hh(1, 0, 0, s) - 0.5) * 2;
+  const k = v % 3, float = v >= 3;
+  const s = 900 + k;
+  const L = 10 + k * 2, y0 = 3 + hh(0, 0, 0, s) * 2, tilt = (hh(1, 0, 0, s) - 0.5) * 2;
   const bleach = (x: number, y: number, z: number) => jit(mix(pick(C.woodGrey, x >> 1, 0, s), 0x9a9284, 0.4), x, y, z, 0.05);
-  m.beam([8 - L / 2, y0 - tilt, 0.6], [8 + L / 2, y0 + tilt, 0.6], 0.9 + (v % 2) * 0.3, bleach);
+  // 流れる枝の上は岸の流木と同じ晒された色を少し濡らした色（暗い水の上で形が読める）、水に浸かった下の層は水の色に沈める。
+  const wet = (x: number, y: number, z: number) => (z < 1 ? jit(mix(pick(C.bark, x >> 1, 0, s), 0x1e2c34, 0.45), x, y, z, 0.05) : shade(bleach(x, y, z), 0.9));
+  const c = float ? wet : bleach;
+  m.beam([8 - L / 2, y0 - tilt, 0.6], [8 + L / 2, y0 + tilt, 0.6], 0.9 + (k % 2) * 0.3, c);
   // 根の側の太い所と、折れた枝。
-  m.ell(8 - L / 2, y0 - tilt, 0.6, 1.4, 1.4, 1.2, bleach);
-  m.beam([8 + 1, y0 + tilt * 0.2, 1], [8 + 3, y0 + 3, 1.6], 0.4, bleach);
+  m.ell(8 - L / 2, y0 - tilt, 0.6, 1.4, 1.4, 1.2, c);
+  m.beam([8 + 1, y0 + tilt * 0.2, 1], [8 + 3, y0 + 3, 1.6], 0.4, c);
+  if (float) {
+    // 流れる枝は、もう一本の小枝を反対の側へ。
+    m.beam([8 - 2, y0 - tilt * 0.4, 1], [8, y0 - 3, 1.4], 0.4, c);
+    if (v === 5) for (const [x, y] of [[8 + 3, y0 + 3], [8 + 4, y0 + 3], [8, y0 - 3], [8 + L / 2, y0 + tilt]]) m.put(Math.round(x), Math.round(y), 2, pick(C.leaf, x, y, 2));
+  }
   return m;
 }
 

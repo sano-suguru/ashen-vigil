@@ -9,8 +9,9 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { Ground, FLOW_STEP } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
-import { Drift } from './drift';
+import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -88,6 +89,11 @@ const XRAY_FOE = 'rgb(200,70,60)';
 const XRAY_EDGE = 0.85;
 const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
+/** 主人公を隠す物を主人公の形に抜く時、主人公の上に残す物の濃さ。 */
+const HERO_VEIL = 0.3;
+/** 抜いた形のまわりで、外へ行くほど弱く抜く幅（姿の画素）と、そのいちばん内側で抜く濃さ。 */
+const HERO_FADE_PX = 6;
+const HERO_FADE = 0.6;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
@@ -242,6 +248,8 @@ export class Renderer {
   readonly cam = new Camera();
   ground: Ground | null = null;
   private drift = new Drift();
+  /** 流れてくる枝を、岸の流木と同じ模型で描く（地面に散らした飾りと同じく、面の向きの絵は描かない）。 */
+  private readonly drawDrift: DrawBranch = (variant, x, y, angle, alpha) => this.drawModel('driftwood', variant, x, y, angle, 0, 1, alpha, 1, false, true);
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   /** 降る雪（drawSnow）。size は一片ごとの大きさの割合（0..1）。 */
@@ -318,8 +326,12 @@ export class Renderer {
   private frameLights: LightSource[] = [];
   /** frameLights と同じ並びの、このフレームの灯りの揺れの倍率（flicker.ts）。 */
   private lightWaver: number[] = [];
-  /** 主人公を隠す物に開ける丸い穴（画面の座標）。この 1 フレームで穴を開けない時は null。 */
-  private hole: { x: number; y: number; r: number } | null = null;
+  /** このフレームで、主人公を隠す物から主人公の形を抜くか。 */
+  private cutHero = false;
+  /** このフレームに描いた主人公の絵と画面の四角（抜く形）。 */
+  private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number }[] = [];
+  /** 主人公の姿ごとの抜き型（heroCut）。 */
+  private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
   /** 物の裏に隠れた人物の輪郭（設計書 §10）。このフレームで描いた人物（輪郭を出す者）と、その後に描いた背の高い物で人物にかかった物。 */
   private figs: XrayFig[] = [];
@@ -618,7 +630,7 @@ export class Renderer {
     // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
     const rm = g.world.riverMode;
     this.drift.update(g.world, Math.min(0.1, dt), view, season === 2 && rm !== 'frozen' && rm !== 'icing', rm === 'flood', g.clock.day);
-    this.drift.draw(ctx, g.world, cam);
+    this.drift.draw(ctx, g.world, cam, this.drawDrift);
     pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
@@ -1921,16 +1933,13 @@ export class Renderer {
     const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y);
     // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
-    // 穴を開ける物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
+    // 主人公の形を抜く物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
     const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
-    // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
-    // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
-    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）に開ける。
-    const hs = kp ? cam.toScreen(kp.x, kp.y, kp.z) : kScr;
-    this.hole = kn.inside != null || this.scenery ? null : { x: hs.x, y: hs.y - 9 * cam.zoom, r: 26 * cam.zoom };
+    // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
+    this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
@@ -1971,7 +1980,7 @@ export class Renderer {
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const key = keyOf(p.x, p.y);
-      // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の周りを丸く抜いて見せる。
+      // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
@@ -2083,7 +2092,8 @@ export class Renderer {
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
-        if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
+        const v = this.pileVariant(b), a = this.cam.angle + b.rot;
+        if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
@@ -2419,7 +2429,7 @@ export class Renderer {
 
   private drawScaffold(b: Building, k: number, see: boolean): void {
     const s = this.scaffoldLook(b);
-    // 建物が主人公を透かして見せる時は、手前の足場も同じ穴をあける（板で主人公を隠さないように）。
+    // 建物が主人公を透かして見せる時は、手前の足場も同じ形に抜く（板で主人公を隠さないように）。
     this.drawModel('scaffold', s.variant, s.x, s.y, this.cam.angle + b.rot, 0, 1, k, 1, see);
   }
 
@@ -2438,34 +2448,24 @@ export class Renderer {
     return h;
   }
 
-  /** 資材の山を置く所（戸口の脇）。 */
+  /**
+   * 資材の山を置く所（戸口の脇）。建物の向きに回して、建物の正面（模型の南）の外に置く。戸口を向きに合わせて回すのは見張り台だけで、
+   * 踏み台は柵と同じ向きに回るのに戸口は世界の南のままなので、戸口が正面の側にない時は、正面の縁の外を戸口の代わりにする
+   * （南や東の柵の踏み台で、山が柵の上や外に出ないように）。
+   */
   private pileSpot(b: Building): { x: number; y: number } {
-    return { x: b.doorX + b.w * 0.32, y: b.doorY + 5 };
+    const c = Math.cos(b.rot), s = Math.sin(b.rot);
+    const door = (b.doorY - b.y) * c - (b.doorX - b.x) * s;
+    const lx = b.w * 0.32, ly = (door > 0 ? door : b.d / 2 + 6) + 5;
+    return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
   }
 
-  /** 資材の山：丸太と石。建て進むほど使って減る。 */
-  private drawPile(b: Building, x: number, y: number): void {
+  /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */
+  private pileVariant(b: Building): number | null {
     const cost = BUILD_DEFS[b.type].cost;
     const left = 1 - b.progress;
-    const logs = cost.wood ? Math.ceil(5 * left) : 0, stones = cost.stone ? Math.ceil(4 * left) : 0;
-    if (!logs && !stones) return;
-    const s = this.cam.toScreen(x, y), z = this.cam.zoom * 1.6, ctx = this.ctx;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - z), Math.round(13 * z), Math.max(1, Math.round(2 * z)));
-    // 丸太は下から 3・2 本と積む。木口は明るい。
-    for (let i = 0; i < logs; i++) {
-      const row = i < 3 ? 0 : 1, col = i < 3 ? i : i - 3;
-      const lx = s.x - 6 * z + (row ? 1 : 0) * z, ly = s.y - (2 + row * 2) * z;
-      ctx.fillStyle = '#6a4b2e';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z), Math.round(ly - col * 0.6 * z), Math.round(7 * z), Math.max(1, Math.round(1.8 * z)));
-      ctx.fillStyle = '#a8814f';
-      ctx.fillRect(Math.round(lx + col * 0.3 * z + 6 * z), Math.round(ly - col * 0.6 * z), Math.max(1, Math.round(z)), Math.max(1, Math.round(1.8 * z)));
-    }
-    for (let i = 0; i < stones; i++) {
-      const sx = s.x + (2 + (i % 2) * 2.4) * z, sy = s.y - (1.6 + Math.floor(i / 2) * 1.6) * z;
-      ctx.fillStyle = i % 2 ? '#8c8880' : '#a29d93';
-      ctx.fillRect(Math.round(sx), Math.round(sy), Math.round(2.4 * z), Math.max(1, Math.round(1.6 * z)));
-    }
+    const logs = cost.wood ? Math.ceil(PILE_LOGS * left) : 0, stones = cost.stone ? Math.ceil(PILE_STONES * left) : 0;
+    return logs || stones ? buildPileVariant(logs, stones, b.id) : null;
   }
 
   /**
@@ -2550,7 +2550,7 @@ export class Renderer {
     ctx.fillText(text, Math.round(s.x), Math.round(s.y));
   }
 
-  /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
+  /** see が真なら、主人公にかかる所を主人公の形に抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
@@ -2574,9 +2574,7 @@ export class Renderer {
       ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
       const nOn = this.normalsOn && ctx === this.sctx;
       if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
-      // 主人公のまわりの穴は、傾けた後に主人公の所へ来るよう、傾ける前の座標へ戻して渡す。
-      const h = this.hole;
-      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, h ? { x: h.x - lean * (s.y - h.y), y: h.y, r: h.r } : null);
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
       return;
@@ -2584,12 +2582,12 @@ export class Renderer {
     this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
   }
 
-  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, h = this.hole): void {
+  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0): void {
     const ctx = this.ctx;
-    if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
-      // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
-      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true, b);
-      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h, this.ctx, false, b);
+    if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) {
+      // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
+      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b);
       return;
     }
     if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha, b);
@@ -2633,21 +2631,22 @@ export class Renderer {
   private beginXray(): void {
     this.figs.length = 0;
     this.occs.length = 0;
+    this.heroParts.length = 0;
   }
 
   /** 姿の輪郭の絵（姿ごと・色ごとに一度だけ作る）：姿の外側の縁を XRAY_EDGE、中を XRAY_FILL の濃さで一色に塗る（edgeOnly なら縁だけ）。
-   * 姿の res 倍の細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の画素の 1/res の太さ）。 */
-  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean, res: number): HTMLCanvasElement {
+   * 姿と同じ細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の 1 画素の太さ。絵の画素より細い線は、ドット絵の上に重ねた別の線に見える）。 */
+  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean): HTMLCanvasElement {
     let m = this.xraySprites.get(src);
     if (!m) this.xraySprites.set(src, (m = new Map()));
-    const key = `${col}/${edgeOnly ? 'e' : 'f'}/${res}`;
+    const key = `${col}/${edgeOnly ? 'e' : 'f'}`;
     let c = m.get(key);
     if (c) return c;
-    const W = src.width * res + 2, H = src.height * res + 2;
+    const W = src.width + 2, H = src.height + 2;
     const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; const x = v.getContext('2d')!; x.imageSmoothingEnabled = false; return { v, x }; };
     // 姿の形を一色で。
     const shape = mk();
-    shape.x.drawImage(src, 1, 1, src.width * res, src.height * res);
+    shape.x.drawImage(src, 1, 1);
     shape.x.globalCompositeOperation = 'source-in';
     shape.x.fillStyle = col;
     shape.x.fillRect(0, 0, W, H);
@@ -2656,6 +2655,11 @@ export class Renderer {
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.x.drawImage(shape.v, ox, oy);
     edge.x.globalCompositeOperation = 'destination-out';
     edge.x.drawImage(shape.v, 0, 0);
+    if (edgeOnly) {
+      // 主人公の縁は破線にする（2 画素ずつの市松）。切れ目なく一周する縁は、物の上に貼ったシールの縁取りに見える。
+      edge.x.fillStyle = '#000';
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (((x >> 1) + (y >> 1)) & 1) edge.x.fillRect(x, y, 1, 1);
+    }
     const out = mk();
     if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
     out.x.globalAlpha = XRAY_EDGE;
@@ -2666,11 +2670,9 @@ export class Renderer {
   }
 
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
-    // 縁は姿の画素の半分の太さにする。ただし画面で 1 画素より細くなる（小さく描いている）時は、姿の 1 画素の太さにする（細すぎると間引かれて途切れる）。
-    const res = dw / src.width >= 2 ? 2 : 1;
-    // 輪郭の絵の余白の分だけ広げた四角で覚える。
-    const px = dw / src.width / res, py = dh / src.height / res;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
+    const px = dw / src.width, py = dh / src.height;
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
   private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
@@ -2720,9 +2722,9 @@ export class Renderer {
         any = true;
       }
       if (!any) continue;
-      // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：穴から本当の姿が見えている）。
+      // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
-      x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      x.drawImage(this.xraySprite(p.src, p.tint, p.hero), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
       o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
@@ -2735,13 +2737,81 @@ export class Renderer {
     o.globalAlpha = 1;
   }
 
-  /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
+  /** 傾ける前の座標で dx..dy+dh に描く物が、主人公の抜き型の四角にかかるか（傾きの分だけ横に広く見る）。 */
+  private coversHero(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {
+    const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
+    // 抜き型の余白（まわりを弱く抜く所）の分だけ広げて見る。
+    for (const p of this.heroParts) {
+      const mx = (HERO_FADE_PX + 2) * p.dw / p.src.width, my = (HERO_FADE_PX + 2) * p.dh / p.src.height;
+      if (p.dx - mx < rx && p.dx + p.dw + mx > lx && p.dy - my < dy + dh && p.dy + p.dh + my > dy) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 主人公の姿の抜き型（姿ごとに一度だけ作る。どちらも姿のまわりに HERO_FADE_PX + 2 画素の余白を付ける）。
+   * fade（色の絵に使う）：姿を 1 画素広げた所は 1 - HERO_VEIL、その外は HERO_FADE から外へ行くほど弱く抜く。
+   * 抜いた所のすぐ外で物が元の濃さに戻ると、主人公を物の上に貼ったように見えるので、まわりをなじませる。
+   * solid（面の向きの絵に使う。混ぜない絵なので濃さを持たない）：姿を 1 画素広げた所をすっかり抜く。
+   */
+  private heroCut(src: HTMLCanvasElement): { fade: HTMLCanvasElement; solid: HTMLCanvasElement } {
+    let c = this.heroCuts.get(src);
+    if (c) return c;
+    const sw = src.width, sh = src.height, M = HERO_FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M;
+    const a = src.getContext('2d')!.getImageData(0, 0, sw, sh).data;
+    // 姿の画素からのいちばん近い距離（縦横 1・斜め √2 の歩みで測る。行き帰りの 2 回なめる）。
+    const d = new Float32Array(W * H).fill(Infinity);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (a[(y * sw + x) * 4 + 3] > 0) d[(y + M) * W + x + M] = 0;
+    const R2 = Math.SQRT2;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        let v = d[i];
+        if (x > 0) v = Math.min(v, d[i - 1] + 1);
+        if (y > 0) {
+          v = Math.min(v, d[i - W] + 1);
+          if (x > 0) v = Math.min(v, d[i - W - 1] + R2);
+          if (x < W - 1) v = Math.min(v, d[i - W + 1] + R2);
+        }
+        d[i] = v;
+      }
+    for (let y = H - 1; y >= 0; y--)
+      for (let x = W - 1; x >= 0; x--) {
+        const i = y * W + x;
+        let v = d[i];
+        if (x < W - 1) v = Math.min(v, d[i + 1] + 1);
+        if (y < H - 1) {
+          v = Math.min(v, d[i + W] + 1);
+          if (x < W - 1) v = Math.min(v, d[i + W + 1] + R2);
+          if (x > 0) v = Math.min(v, d[i + W - 1] + R2);
+        }
+        d[i] = v;
+      }
+    const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; return v; };
+    const fade = mk(), solid = mk();
+    const fx = fade.getContext('2d')!, sx = solid.getContext('2d')!;
+    const fi = fx.createImageData(W, H), si = sx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      const k = d[i];
+      // 斜めの隣（√2）までを「1 画素広げた所」に入れる。
+      const near = k < 1.5;
+      fi.data[i * 4 + 3] = Math.round(255 * (near ? 1 - HERO_VEIL : k < HERO_FADE_PX + 1 ? HERO_FADE * (1 - (k - 1) / HERO_FADE_PX) : 0));
+      si.data[i * 4 + 3] = near ? 255 : 0;
+    }
+    fx.putImageData(fi, 0, 0);
+    sx.putImageData(si, 0, 0);
+    c = { fade, solid };
+    this.heroCuts.set(src, c);
+    return c;
+  }
+
+  /** 絵を下書きの canvas に描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
   /** part：src のうち描く所（まとめ絵から切り出す時）。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked): void {
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
-    // 面の向きの絵（clear）は混ぜない（drawNormal と同じ）：薄い物は描かず、濃い物は透けぐあいなしで描き、穴の縁もぼかさない。
+    // 面の向きの絵（clear）は混ぜない（drawNormal と同じ）：薄い物は描かず、濃い物は透けぐあいなしで描く。
     if (clear) {
       if (alpha < 0.5) return;
       alpha = 1;
@@ -2759,14 +2829,15 @@ export class Renderer {
     else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'destination-out';
-    const hx = h.x - ox, hy = h.y - oy;
-    const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
-    // clear なら穴の中をすっかり抜き、縁で切る（面の向きの絵に使う）。切る所は、色の絵で半分より多く抜ける所の外縁（0.75 から 0 へ落ちる途中の 0.5、半径の 0.7）。
-    grad.addColorStop(0, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
-    grad.addColorStop(clear ? 0.7 : 0.55, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
-    grad.addColorStop(clear ? 0.7 : 1, 'rgba(0,0,0,0)');
-    c.fillStyle = grad;
-    c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
+    // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
+    // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
+    c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
+    const M = HERO_FADE_PX + 2;
+    for (const p of this.heroParts) {
+      const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = this.heroCut(p.src);
+      c.drawImage(clear ? cut.solid : cut.fade, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
     out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
   }
@@ -2946,6 +3017,11 @@ export class Renderer {
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+    if (this.figHero && ctx === this.sctx) {
+      // 主人公の形に抜くのは体だけ（振りの軌跡・松明の炎まで抜くと、振るたびに物が三日月形に欠ける）。体の絵も足元は同じ。
+      const b = sp.body ?? sp;
+      this.heroParts.push({ src: b.canvas, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.canvas.width * k, dh: b.canvas.height * k });
+    }
     if (typeof flash === 'number' && flash > 0.84) {
       // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
       // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44）。
@@ -4105,7 +4181,8 @@ export class Renderer {
     for (const p of drops) {
       p.x += vx * dt;
       p.y += vy * dt;
-      if (p.y > H) { p.y = -m; p.x = Math.random() * (W + 200 * k); }
+      // 下へ抜けた分だけ上の縁より上へ戻す。同じ高さへ戻すと、窓が縮んだ時（画面エフェクトの段を変えた時も）下へはみ出していた粒がそろって戻り、一直線に並んで落ちる。
+      if (p.y > H) { p.y = -m - ((p.y - H) % (H + m)); p.x = Math.random() * (W + 200 * k); }
       if (p.x < -m) p.x += W + 2 * m;
       o.moveTo(p.x, p.y);
       o.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
@@ -4133,7 +4210,7 @@ export class Renderer {
       p.life += dt;
       p.x += (Math.sin(p.life * 1.3 + (p.y * 0.02) / k) * 18 - 10) * dt * k;
       p.y += 34 * dt * k * (0.6 + (p.life % 1) * 0.6);
-      if (p.y > H) { p.y = -4 * k; p.x = Math.random() * W; }
+      if (p.y > H) { p.y = -4 * k - ((p.y - H) % (H + 4 * k)); p.x = Math.random() * W; } // 雨と同じく、抜けた分を残して戻す（drawRain）
       if (p.x < 0) p.x += W;
       const sz = (1.5 + p.size * 1.5) * k;
       o.fillRect(p.x, p.y, sz, sz);
@@ -4454,7 +4531,7 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
