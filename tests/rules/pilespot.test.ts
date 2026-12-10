@@ -1,6 +1,6 @@
 // 建てている建物の脇の、資材の山を置く所（設計書 §33 普請の見た目。src/render/pilespot.ts）。
 import { describe, expect, it } from 'vitest';
-import { pileSpot, type PileSurround } from '../../src/render/pilespot';
+import { PILE_GAP, pileFree, pileSpot, type PileSurround } from '../../src/render/pilespot';
 import { G_ROAD, type World } from '../../src/world/world';
 import { SCAFFOLD_REACH } from '../../src/art/scaffold';
 import { PILE_DEPTH, PILE_LENGTH } from '../../src/art/buildpile';
@@ -9,8 +9,6 @@ import type { Building, BuildingType } from '../../src/game/types';
 import { fieldSpot, newGame } from '../helpers/game';
 
 const g = newGame();
-/** pilespot.ts の、山とほかの物の間に空ける長さ。 */
-const GAP_TEST = 3;
 const at = fieldSpot(g, g.home, 700);
 /** 水も木も道もない、開けた地面の世界（建物の避け方だけを見るため）。 */
 const open = (() => {
@@ -82,7 +80,7 @@ describe('資材の山を置く所', () => {
     const b = build('storehouse', 0, 0);
     const first = pileSpot(b, true, among([b]));
     // 山の右の脇に、山の縁から足場の張り出しより近い所に隣の建物の体を置く（体だけなら掛からない）。
-    const o = build('smithy', first.x - b.x + PILE_LENGTH / 2 + GAP_TEST + bodyRect({ ...b, type: 'smithy', x: 0, y: 0, variant: 0 }).x1 + 4, first.y - b.y);
+    const o = build('smithy', first.x - b.x + PILE_LENGTH / 2 + PILE_GAP + bodyRect({ ...b, type: 'smithy', x: 0, y: 0, variant: 0 }).x1 + 4, first.y - b.y);
     expect(pileSpot(b, true, among([b, o]))).toEqual(first);
     const p = pileSpot(b, true, among([b, o], (q) => q === o));
     expect(p).not.toEqual(first);
@@ -101,9 +99,11 @@ describe('資材の山を置く所', () => {
   it('隣の建物の山と重ねない', () => {
     const b = build('storehouse', 0, 0);
     const first = pileSpot(b, true, among([b]));
-    const o = build('storehouse', 300, 0);
+    const o = build('storehouse', 300, 0, 0.5); // 向きの違う隣
     const p = pileSpot(b, true, { ...among([b, o]), pileOf: (q) => (q === o ? first : undefined) });
-    expect([p.x, p.y]).not.toEqual([first.x, first.y]);
     expect(p.fallback).toBe(false);
+    // 二つの山は離れていて、どちらの側から確かめても空いている。
+    expect(pileFree(b, p, { ...among([b, o]), pileOf: (q) => (q === o ? first : undefined) })).toBe(true);
+    expect(pileFree(o, first, { ...among([b, o]), pileOf: (q) => (q === b ? p : undefined) })).toBe(true);
   });
 });

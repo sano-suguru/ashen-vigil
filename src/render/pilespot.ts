@@ -1,12 +1,17 @@
 // 建てている建物の脇に積む資材の山（art/buildpile.ts）を置く所（設計書 §33 普請の見た目）。
-import { SCAFFOLD_REACH } from '../art/scaffold';
-import { PILE_DEPTH, PILE_LENGTH } from '../art/buildpile';
-import { bodyRect, isWall } from '../game/buildings';
+import { SCAFFOLD_REACH as SCAFFOLD_REACH_ } from '../art/scaffold';
+import { PILE_DEPTH as PILE_DEPTH_, PILE_LENGTH as PILE_LENGTH_ } from '../art/buildpile';
+import { bodyRect as bodyRect_, isWall as isWall_ } from '../game/buildings';
+import { CELL as CELL_ } from '../game/constants';
 import type { Building } from '../game/types';
-import { G_ROAD, type World } from '../world/world';
+import { G_ROAD as G_ROAD_, type World } from '../world/world';
+
+// 置き場所の確かめは毎フレーム全部の建物を回るので、読み込んだ値を手元に写す（テストでは読むたびに問い合わせになり重い）。
+const SCAFFOLD_REACH = SCAFFOLD_REACH_, PILE_DEPTH = PILE_DEPTH_, PILE_LENGTH = PILE_LENGTH_, bodyRect = bodyRect_, isWall = isWall_, CELL = CELL_, G_ROAD = G_ROAD_;
 
 /** 山とほかの物の間に空ける長さ。 */
-const GAP = 3;
+export const PILE_GAP = 3;
+const GAP = PILE_GAP;
 
 export type Spot = { x: number; y: number };
 
@@ -51,9 +56,11 @@ export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround)
 export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
   const pile = { x: p.x, y: p.y, hw: PILE_LENGTH / 2 + GAP, hd: PILE_DEPTH / 2 + GAP, rot: b.rot };
   const c = Math.cos(b.rot), s = Math.sin(b.rot), w = around.world;
-  for (let i = -2; i <= 2; i++)
-    for (let j = -1; j <= 1; j++) {
-      const lx = (i / 2) * (PILE_LENGTH / 2), ly = j * (PILE_DEPTH / 2);
+  // 地面は、山と空ける分の上を、マスを飛ばさない間隔の点で見る。
+  const nx = Math.ceil((2 * pile.hw) / CELL), ny = Math.ceil((2 * pile.hd) / CELL);
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= ny; j++) {
+      const lx = -pile.hw + (2 * pile.hw * i) / nx, ly = -pile.hd + (2 * pile.hd * j) / ny;
       const x = p.x + lx * c - ly * s, y = p.y + lx * s + ly * c, k = w.cellOf(x, y);
       if (w.baseNav[k] !== 0 || w.water.edge[k] < 0 || w.groundAt(x, y) === G_ROAD) return false;
     }
@@ -66,7 +73,8 @@ export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
     const box = { x: o.x + oc * ox - os * oy, y: o.y + os * ox + oc * oy, hw: (r.x1 - r.x0) / 2 + grow, hd: (r.y1 - r.y0) / 2 + grow, rot: o.rot };
     if (overlap(pile, box)) return false;
     const q = around.pileOf?.(o);
-    if (q && overlap(pile, { x: q.x, y: q.y, hw: PILE_LENGTH / 2, hd: PILE_DEPTH / 2, rot: o.rot })) return false;
+    // 隣の山にも同じだけ空けて比べる（どちらの側から確かめても同じ答えにし、置いた山が隣の確かめで跳ばないように）。
+    if (q && overlap(pile, { x: q.x, y: q.y, hw: PILE_LENGTH / 2 + GAP, hd: PILE_DEPTH / 2 + GAP, rot: o.rot })) return false;
   }
   return true;
 }
