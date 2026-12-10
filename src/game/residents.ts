@@ -1389,12 +1389,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
           else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
         if (t.t >= 5.5) {
-          // 主人公が持ちきれずに一振り分より少なく残した木（岩）からは、その割合だけ採れる（work.ts の finishGather）。
+          // 主人公が持ちきれずに一振り分より少なく残した木（岩）からは、その割合だけ採れる（少なくとも 1。work.ts の finishGather と同じ）。
           const share = Math.min(1, p.amount);
           p.amount -= share;
           if (p.amount < 1e-3) p.amount = 0;
           const gm = yieldMul(r, 'gather') * share;
-          pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) });
+          pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.max(1, Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm)) } : { res: 'stone', amt: Math.max(1, Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm)) });
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);

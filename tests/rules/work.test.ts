@@ -140,7 +140,7 @@ describe('主人公の仕事（§26 E）', () => {
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
       && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 7));
     const p = g.world.props[i];
-    p.amount = 0.2;
+    p.amount = 0.05;
     const r = g.rOf(s).find((o) => o.age >= 18 && o.id !== g.heroRid && o.job !== 'priest')!;
     r.inside = null;
     r.carrying = null;
@@ -148,7 +148,7 @@ describe('主人公の仕事（§26 E）', () => {
     r.x = p.x; r.y = p.y + 7;
     for (let n = 0; n < 30 * 8 && !r.carrying; n++) g.update(1 / 30, null);
     expect(r.carrying?.res).toBe('wood');
-    expect(r.carrying!.amt).toBeLessThanOrEqual(2); // 一振り分（5 ほど）の 2 割
+    expect(r.carrying!.amt).toBe(1); // 一振り分（5 ほど）の 5 分は丸めて 0 だが、何も持たずに帰らない
     expect(p.amount).toBe(0);
     expect(p.kind).toBe('stump');
   });
