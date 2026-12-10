@@ -8,7 +8,7 @@ import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, SNOW_STEPS, type Warm } from './snow';
-import { SnowPrints, type Walker } from './prints';
+import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
@@ -245,6 +245,8 @@ function treeLook(g: Game, p: Prop, season: number): number {
 const NO_WARM: readonly Warm[] = [];
 /** 足跡を残さない屍者（宙に浮く・地の下を這う・吊られている・根を張って動かない・車輪で動く）。 */
 const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'banner', 'cart']);
+/** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
+const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bird' };
 
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
@@ -1552,11 +1554,11 @@ export class Renderer {
     const near = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const walkers: Walker[] = [];
     const k = g.body;
-    if (!heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y });
-    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && !poseOf(g, r) && near(r.x, r.y)) walkers.push({ key: r, x: r.x, y: r.y });
-    for (const n of g.npcs) if (!n.gone && !n.dead && n.inside == null && near(n.x, n.y)) walkers.push({ key: n, x: n.x, y: n.y });
-    for (const u of g.undead) if (u.deadT <= 0 && !u.hang && !u.lurk && !NO_FEET.has(u.kind) && !(u.fly && u.fly > 0) && near(u.x, u.y)) walkers.push({ key: u, x: u.x, y: u.y, small: u.kind === 'crow' });
-    for (const a of g.animals) if (a.state !== 'down' && near(a.x, a.y)) walkers.push({ key: a, x: a.x, y: a.y, small: a.kind === 'rabbit' });
+    if (!heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y, feet: 'boot' });
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && !poseOf(g, r) && near(r.x, r.y)) walkers.push({ key: r, x: r.x, y: r.y, feet: 'boot' });
+    for (const n of g.npcs) if (!n.gone && !n.dead && n.inside == null && near(n.x, n.y)) walkers.push({ key: n, x: n.x, y: n.y, feet: 'boot' });
+    for (const u of g.undead) if (u.deadT <= 0 && !u.hang && !u.lurk && !NO_FEET.has(u.kind) && !(u.fly && u.fly > 0) && near(u.x, u.y)) walkers.push({ key: u, x: u.x, y: u.y, feet: UNDEAD_FEET[u.kind] ?? 'boot' });
+    for (const a of g.animals) if (a.state !== 'down' && near(a.x, a.y)) walkers.push({ key: a, x: a.x, y: a.y, feet: a.kind === 'rabbit' ? 'hop' : 'hoof' });
     this.prints.update(this.now, walkers, snowAt);
     this.prints.draw(this.ctx, this.cam, this.now, view);
   }

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, SNOW_STEPS } from '../../src/render/snow';
-import { SnowPrints, type Walker } from '../../src/render/prints';
+import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
 import { Ground } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE } from '../../src/world/world';
@@ -145,44 +145,85 @@ describe('地面を焼く', () => {
 });
 
 describe('雪の上の足跡', () => {
-  type Inner = { prints: { x: number; y: number; t: number }[] };
-  const walk = (pr: SnowPrints, w: Walker, to: number, snowAt: (x: number, y: number) => number, t0 = 0) => {
-    for (let i = 0; w.x < to; i++) { w.x += 1; pr.update(t0 + i / 60, [w], snowAt); }
+  type Inner = { prints: { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number }[] };
+  const prints = (pr: SnowPrints) => (pr as unknown as Inner).prints;
+  /** 揺れのないくじ（歩幅・開き・向きを決まった値にする）。 */
+  const even = () => 0.5;
+  /** 一単位ずつ、pace（単位／秒）の速さで x の正の向きへ歩く。 */
+  const walk = (pr: SnowPrints, w: Walker, to: number, snowAt: (x: number, y: number) => number = () => 1, pace = 30, jitter = even) => {
+    for (let i = 0; w.x < to; i++) { w.x += 1; pr.update(i / pace, [w], snowAt, jitter); }
   };
+  const boot = (): Walker => ({ key: {}, x: 0, y: 0, feet: 'boot' });
 
   test('歩いた分だけ、左右交互に残る', () => {
-    const pr = new SnowPrints(), w: Walker = { key: {}, x: 0, y: 0 };
-    walk(pr, w, 45, () => 1);
-    const ps = (pr as unknown as Inner).prints;
-    expect(ps.length).toBe(9); // 初めのフレームで足を覚え、そこから 44 歩いて一歩 4.5 ずつ
+    const pr = new SnowPrints(), w = boot();
+    walk(pr, w, 45);
+    const ps = prints(pr);
+    expect(ps.length).toBe(6); // 初めのフレームで足を覚え、そこから 44 歩いて一歩 7 ずつ
     for (let i = 1; i < ps.length; i++) expect(Math.sign(ps[i].y)).toBe(-Math.sign(ps[i - 1].y));
   });
 
+  test('靴の跡は歩いた向きに沿い、つま先を外へ開く', () => {
+    const pr = new SnowPrints(), w = boot();
+    walk(pr, w, 45);
+    for (const p of prints(pr)) {
+      expect(p.ux).toBeGreaterThan(0.9);
+      // 左の足（y が負）は左へ、右の足は右へ、つま先が開く。
+      expect(Math.sign(p.uy)).toBe(Math.sign(p.y));
+    }
+  });
+
   test('一フレームに何歩も進んでも、歩いた分だけ残る', () => {
-    const pr = new SnowPrints(), w: Walker = { key: {}, x: 0, y: 0 };
-    pr.update(0, [w], () => 1);
+    const pr = new SnowPrints(), w = boot();
+    pr.update(0, [w], () => 1, even);
     w.x = 27;
-    pr.update(0.1, [w], () => 1);
-    expect((pr as unknown as Inner).prints.length).toBe(6);
+    pr.update(0.9, [w], () => 1, even);
+    expect(prints(pr).length).toBe(3);
+  });
+
+  test('走ると歩幅が広がる', () => {
+    const slow = new SnowPrints(), fast = new SnowPrints();
+    // 遅い方も消える前に数えられる長さだけ歩く。
+    walk(slow, boot(), 60, () => 1, 30);
+    walk(fast, boot(), 60, () => 1, 120);
+    expect(prints(fast).length).toBeLessThan(prints(slow).length);
+  });
+
+  test('歩幅と開きは一歩ずつ少し揺れ、ミシン目のように並ばない', () => {
+    const pr = new SnowPrints(), w = boot();
+    walk(pr, w, 200, () => 1, 30, Math.random);
+    const xs = prints(pr).map((p) => p.x), gaps = xs.slice(1).map((x, i) => +(x - xs[i]).toFixed(3));
+    expect(new Set(gaps).size).toBeGreaterThan(3);
+    for (const d of gaps) { expect(d).toBeGreaterThan(6); expect(d).toBeLessThan(8); }
+  });
+
+  test('歩く者で跡が変わる：兎は左右に分けず、屍者は前の一歩からつながる筋を残す', () => {
+    const hop = new SnowPrints(), drag = new SnowPrints();
+    walk(hop, { key: {}, x: 0, y: 0, feet: 'hop' }, 60);
+    walk(drag, { key: {}, x: 0, y: 0, feet: 'drag' }, 60);
+    expect(prints(hop).every((p) => p.y === 0)).toBe(true);
+    expect(prints(hop).every((p) => p.feet === 'hop')).toBe(true);
+    // 筋は同じ足の前の一歩まで届く（左右交互なので二歩ぶん）。
+    for (const p of prints(drag)) expect(p.len).toBeCloseTo(10);
   });
 
   test('雪のない所と、遠くへ移った時には残さない', () => {
-    const pr = new SnowPrints(), w: Walker = { key: {}, x: 0, y: 0 };
+    const pr = new SnowPrints(), w = boot();
     walk(pr, w, 45, (x) => (x < 20 ? 0 : 1));
-    const ps = (pr as unknown as Inner).prints;
+    const ps = prints(pr);
     expect(ps.length).toBeGreaterThan(0);
     expect(ps.every((p) => p.x >= 20)).toBe(true);
     const n = ps.length;
     w.x += 200;
-    pr.update(1, [w], () => 1);
+    pr.update(2, [w], () => 1, even);
     expect(ps.length).toBe(n);
   });
 
   test('すぐに薄れて消える', () => {
-    const pr = new SnowPrints(), w: Walker = { key: {}, x: 0, y: 0 };
-    walk(pr, w, 20, () => 1);
-    expect((pr as unknown as Inner).prints.length).toBeGreaterThan(0);
+    const pr = new SnowPrints(), w = boot();
+    walk(pr, w, 20);
+    expect(prints(pr).length).toBeGreaterThan(0);
     pr.update(10, [], () => 1);
-    expect((pr as unknown as Inner).prints.length).toBe(0);
+    expect(prints(pr).length).toBe(0);
   });
 });
