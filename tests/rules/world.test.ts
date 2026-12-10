@@ -99,13 +99,13 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
   const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
   type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
   /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、壁の時計によらず 1 フレームに数行ぶんになる。 */
-  const frozenClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
+  const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
 
   test('先の塊は何フレームかけて焼き、焼き終えるまで覚えない', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
     const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
     [...ground.warm(view)];
-    const clock = frozenClock();
+    const clock = steppingClock();
     try {
       const n = ground.count;
       ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
@@ -126,7 +126,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     [...ground.warm(view)];
     const keys = [...inner.chunks.keys()];
     const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
-    const clock = frozenClock();
+    const clock = steppingClock();
     try {
       g.world.groundDirty.push({ x0: view.x0, y0: view.y0, x1: view.x1, y1: view.y1 });
       ground.draw(noop, [1, 0, 0, 1, 0, 0], view);

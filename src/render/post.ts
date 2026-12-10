@@ -191,7 +191,7 @@ const WATER = `
       HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
       HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
       // ドットの真ん中が映る画面の位置で、流れの絵を引く。
-      vec2 e = (tx + 0.5) * ${((CHUNK + CHUNK_OVER) / CHUNK).toFixed(6)} - (wp - ch * ${CHUNK.toFixed(1)});
+      HP vec2 e = (tx + 0.5) * ${((CHUNK + CHUNK_OVER) / CHUNK).toFixed(6)} - (wp - ch * ${CHUNK.toFixed(1)});
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
       vec4 fl = texture2D(flow, vec2(dc.x + 0.5, 0.5 - dc.y));
       // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
