@@ -526,20 +526,26 @@ export function iceColor(s: Shore, x: number, y: number, h: number, seed: number
 }
 
 /**
- * 夜、水面が月の光を照り返す強さ（0..1）。開けた静かな水ほど強く（湖・淀み）、速い流れは砕けて途切れ途切れに光る。
- * 岸のすぐ際は岸の影で暗い。月の光の道のように、横に長いむらで強弱をつける（一面に同じ明るさにしない）。凍った水はくすんで光る。
+ * 夜、水面が月の光を照り返す強さ（0..1）。水面全体を明るくすると、暗い陸の中で光る板に見えるので、
+ * 全体はごく弱く、さざ波の所々が月を拾う小さな光の粒で水と分かるようにする。湖のさざ波は短く横に、川は流れの向きに伸びる。
+ * 粒は開けた静かな水ほど多く、多い所と少ない所が大きなむらで分かれる（一様に散らさない）。速い流れは砕けて点々と光り、
+ * 岸のすぐ際は岸の影で暗い。凍った水はさざ波がなく、くすんで鈍く光るだけ。
  */
 export function moonSheen(s: Shore, x: number, y: number, frozen: boolean, seed: number): number {
   const d = Math.max(0, -s.e);
   const shade = Math.min(1, d / 6);
-  const path = 0.45 + 0.55 * valueNoise(x / 90, y / 24, seed + 231);
-  if (frozen) return 0.45 * shade * (0.7 + 0.3 * path);
+  if (frozen) return 0.12 * shade;
   const calm = s.lake ? 1 : Math.max(0.35, 1 - s.v * 0.9);
-  let k = calm * shade * path;
-  // 速い所：流れに沿って砕けた光の欠片。
-  if (!s.lake && s.v > 0.45) {
-    const fu = x * s.fx + y * s.fy, fw = -x * s.fy + y * s.fx;
-    if (valueNoise(fu / 7, fw / 2, seed + 232) > 0.7) k = Math.max(k, 0.8 * shade);
-  }
-  return Math.min(1, k);
+  // 全体のごく弱い明るさ（水面が空を映す）。
+  const base = 0.16 * calm * shade;
+  // さざ波の向きの座標：湖は横、川は流れの向き。
+  const lake = s.lake || (s.fx === 0 && s.fy === 0);
+  const u = lake ? x : x * s.fx + y * s.fy, w = lake ? y : -x * s.fy + y * s.fx;
+  const ripple = valueNoise(u / 5, w / 1.6, seed + 232);
+  // 粒の多い所と少ない所（大きなむら）。静かな水ほど多い。速い流れは筋に沿って砕けた光が出る。
+  const patch = valueNoise(x / 70, y / 70, seed + 231);
+  const fast = !s.lake && s.v > 0.45 ? Math.min(1, (s.v - 0.45) * 2.5) : 0;
+  const th = 0.86 - 0.1 * patch * calm - 0.06 * fast;
+  const glint = ripple > th ? Math.min(1, (ripple - th) * 14) : 0;
+  return Math.min(1, Math.max(base, glint * shade * (0.55 + 0.45 * patch)));
 }

@@ -111,7 +111,7 @@ const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
 const SHEEN_FROM = 0.25;
 /** 照り返しの強さ。 */
-const SHEEN_GAIN = 0.55;
+const SHEEN_GAIN = 0.9;
 /** 天気ごとの照り返しの強さ（月の見え方）。雨と嵐は水面が叩かれて砕けるのでほとんど光らない。 */
 const SHEEN_WEATHER: Record<string, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
 /** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
@@ -961,7 +961,7 @@ export class Renderer {
       if (d2 >= 0) a = Math.max(a, 0.6 * Math.exp(-d2 / 0.14));
     }
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所に（体の場所は立つ所・登り口で、高さを持たない）。
-    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: 0 };
+    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: this.liftAt(g.body.x, g.body.y) };
     const base = cam.toScreen(k0.x, k0.y, k0.z), rx = Math.round(base.x), ry = Math.round(base.y);
     const c = cam.toScreen(k0.x, k0.y, k0.z + WOUND_Z);
     const px = WOUND_SHAPE.map(([dx, dy]) => {
@@ -2691,6 +2691,19 @@ export class Renderer {
     this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
   }
 
+  /**
+   * 絵の上下のずれ（ワールドの高さ）：橋の桁の上なら持ち上げ、水に浸かっていれば沈める（drawSprite と同じ）。
+   * 絵の上に重ねる物（縁の光・名札・棒・運ぶ荷・傷）も、これだけずらして絵に付いて行かせる。
+   */
+  private liftAt(x: number, y: number, z = 0, wade = true, scale = 1): number {
+    let d = deckLift(this.bridgesShown, x, y);
+    if (wade && z <= 0.01 && this.game) {
+      const soak = this.game.world.soakAt(x, y);
+      if (soak > 0.04) d -= soak * WADE_SINK * scale;
+    }
+    return d;
+  }
+
   /** 水面の輪の半分（back は奥の上の弧、でなければ手前の下の弧）。点で描く（線を引くとぼやける）。 */
   private wadeRing(cx: number, cy: number, rx: number, ry: number, px: number, alpha: number, back: boolean): void {
     const ctx = this.ctx;
@@ -2778,7 +2791,7 @@ export class Renderer {
       if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
       return;
     }
-    this.drawOverhead(r, ex, r.x, r.y, 0);
+    this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
   }
 
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
@@ -2914,10 +2927,11 @@ export class Renderer {
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, u.kind !== 'wraith' && u.kind !== 'crow'); // 倒れた者は白で覆わない
+    const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
+    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
-    const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    const top = lz + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -2992,7 +3006,7 @@ export class Renderer {
     const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
     this.drawSprite(sp, k.x + Math.cos(g.startleA) * jolt, k.y + Math.sin(g.startleA) * jolt, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
-    const top = spriteTop(sp) + 3;
+    const top = this.liftAt(k.x, k.y) + spriteTop(sp) + 3;
     // 作業の進み具合。
     if (k.channel && !k.dead) {
       const s = this.cam.toScreen(k.x, k.y, top + 3);
