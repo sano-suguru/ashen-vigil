@@ -2687,7 +2687,7 @@ export class Renderer {
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
     // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false, clip: this.aloftClip });
   }
 
   private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
@@ -2722,7 +2722,13 @@ export class Renderer {
       cv.width = W;
       cv.height = H;
       x.imageSmoothingEnabled = false;
-      // 手前の物の形（この人物より後に描いた物）。
+      // 手前の物の形（この人物より後に描いた物）。胸壁に隠れて描かなかった体の所には、輪郭も出さない。
+      if (p.clip) {
+        x.save();
+        x.setTransform(1, 0, 0, 1, -ox, -oy);
+        x.clip(p.clip);
+        x.setTransform(1, 0, 0, 1, 0, 0);
+      }
       let any = false;
       for (const q of oc) {
         const top = q.lean * (q.by - q.y0);
@@ -2736,6 +2742,7 @@ export class Renderer {
         } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         any = true;
       }
+      if (p.clip) x.restore();
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
@@ -4554,7 +4561,8 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+/** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
