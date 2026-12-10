@@ -15,7 +15,7 @@ import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
 import { CELL, RING_RADII } from '../../src/game/constants';
-import { bodyRect, isWall } from '../../src/game/buildings';
+import { bodyBox, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
@@ -336,10 +336,10 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
   return r;
 }
 
-/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。重なりは縦横とも 2 より深い物。 */
+/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
   const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
-  const rs = bs.map((b) => bodyRect(b));
+  const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)
     for (let j = i + 1; j < bs.length; j++) {

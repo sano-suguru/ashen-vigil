@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
@@ -188,10 +188,17 @@ export function stageRiseText(s: Settlement, from: number, to: number): { head: 
 
 // ---- 建設計画 ----
 
-function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: number, d: number, margin: number, list?: Building[]): boolean {
+/**
+ * 敷地 w×d を (x, y) に置くと、ほかの建物（壁を除く）の敷地に margin 以内まで近づくか。
+ * 回して置いた建物（踏み台・見張り台）は、回した敷地を囲む枠で見る。
+ */
+export function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: number, d: number, margin: number, list?: Building[]): boolean {
   for (const b of list ?? g.bOf(s)) {
     if (isWall(b.type)) continue;
-    if (Math.abs(b.x - x) < (b.w + w) / 2 + margin && Math.abs(b.y - y) < (b.d + d) / 2 + margin) return true;
+    // 置き場所を探す格子の中で回るので、回していない建物（ほとんど）は三角関数を引かない。
+    let bw = b.w, bd = b.d;
+    if (b.rot) { const c = Math.abs(Math.cos(b.rot)), sn = Math.abs(Math.sin(b.rot)); bw = c * b.w + sn * b.d; bd = sn * b.w + c * b.d; }
+    if (Math.abs(b.x - x) < (bw + w) / 2 + margin && Math.abs(b.y - y) < (bd + d) / 2 + margin) return true;
   }
   return false;
 }
@@ -229,8 +236,8 @@ function planStep(g: Game, s: Settlement, f: Building): Building | null {
   const back = f.d / 2 + def.d / 2;
   const x = f.x - (ox / l) * back, y = f.y - (oy / l) * back;
   // 踏み台は柵と同じ向きに回して描くので、回した体を囲む枠で空きを見る（東西の柵では長い辺が南北に向く）。
-  const c = Math.abs(Math.cos(f.rot)), sn = Math.abs(Math.sin(f.rot));
-  if (overlapsAny(g, s, x, y, c * def.w + sn * def.d, sn * def.w + c * def.d, 2)) return null;
+  const { hw, hd } = turnedHalf(def.w, def.d, f.rot);
+  if (overlapsAny(g, s, x, y, hw * 2, hd * 2, 2)) return null;
   const b = g.addBuilding(s, 'fencestep', x, y, f.rot, false);
   b.fence = f.id;
   return b;
@@ -279,7 +286,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
-  const others = g.buildings.filter((b) => b.sid !== s.id && !isWall(b.type) && Math.abs(b.x - vx) < land + (b.w + def.w) / 2 + margin && Math.abs(b.y - vy) < land + (b.d + def.d + 12) / 2 + margin);
+  const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + def.w / 2 + margin && Math.abs(b.y - vy) < land + hd + (def.d + 12) / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
@@ -531,7 +538,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   const sp = siteProps(g, s, reach);
   const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
-  const own = g.buildings.filter((b) => !isWall(b.type) && Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
+  const own = g.buildings.filter((b) => { if (isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - s.x) < reach + hw + def.w / 2 + 10 && Math.abs(b.y - s.y) < reach + hd + (def.d + 12) / 2 + 10; });
   // 安いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
