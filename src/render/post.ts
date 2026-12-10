@@ -114,7 +114,7 @@ export function octaves(x: number, y: number): [number[], number[]] {
 /** 水の模様の一マスの広さ（ワールド単位）。 */
 export const FLOW_SPAN = 13;
 /** 水の模様が、流れの速さ 1 で一秒に動く広さ（ワールド単位）。 */
-const FLOW_PX = 26;
+export const FLOW_PX = 26;
 /** 水の模様を一つ動かし続ける長さ（秒）。半分ずらした二つの模様を、引き戻す方が見えないよう交互に重ねる。 */
 const FLOW_T = 1.8;
 /** 水の模様の明るさの揺れ（早瀬で、場面の色に掛ける割合の幅）。地面の色の上の薄い揺らぎに留める。 */
