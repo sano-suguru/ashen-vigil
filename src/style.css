@@ -115,11 +115,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
-/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 8、スタミナと満腹が 5。
+/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 8（美咲の数字がちょうど収まる）、スタミナと満腹が 5。
  * 下の欄の行の高さ 16 を超えないようにする（超えると欄が高くなり、告知の置き場所がずれる）。 */
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
-.bar.hp { width: calc(var(--s) * 110px); height: calc(var(--s) * 14px); }
-.bar.st { width: calc(var(--s) * 90px); height: calc(var(--s) * 11px); }
+.bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 14px); }
+.bar.st { width: calc(var(--s) * 110px); height: calc(var(--s) * 11px); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; }
 .bar .ghost { position: absolute; left: 0; top: 0; bottom: 0; background: #e8dcc0; opacity: 0.55; }
 .bar.hp .fill {
@@ -137,9 +137,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   position: absolute; inset: 0;
   background: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 10px));
 }
-/* HP の数字は棒の中ではなく右に、本文の大きさで出す。棒の中に収まる美咲では、ほかの欄の文字と比べて小さすぎて読めない。
- * 幅を「000/000」の分だけ取っておき、数字の桁が変わっても右の欄が動かないようにする。 */
-.hp-num { min-width: 7ch; color: #f0e6d0; text-shadow: var(--shadow); }
+.bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f0e6d0; text-shadow: var(--shadow);
+  font-family: 'Misaki', monospace; font-size: var(--fs-small); line-height: var(--fs-small); }
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
 .carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); white-space: nowrap; }

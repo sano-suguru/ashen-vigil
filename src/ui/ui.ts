@@ -219,9 +219,9 @@ export class UI {
     const hp = el('div', 'bar hp thin');
     this.hpGhost = el('div', 'ghost');
     this.hpFill = el('div', 'fill');
-    this.hpText = el('div', 'hp-num');
-    hp.append(this.hpGhost, this.hpFill, el('div', 'ticks'));
-    hpM.append(icon('heart'), hp, this.hpText);
+    this.hpText = el('div', 'bar-text');
+    hp.append(this.hpGhost, this.hpFill, el('div', 'ticks'), this.hpText);
+    hpM.append(icon('heart'), hp);
     const stM = el('div', 'meter');
     const st = el('div', 'bar st thin');
     this.stFill = el('div', 'fill');
