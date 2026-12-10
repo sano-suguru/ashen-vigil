@@ -440,6 +440,19 @@ describe('矢と石（§36）', () => {
     expect(s.arrows).toBeGreaterThan(20);
   });
 
+  test('飛んでいる矢で倒れる見込みの敵には、ほかの射手は射ない（矢を無駄にしない）', () => {
+    const g = newGame();
+    const s = village(g);
+    const { tower } = atTower(g, s);
+    s.arrows = 30;
+    const out = side(s, tower, 60);
+    const u = dummy(g, out);
+    // 着かない（いつまでも飛んでいる）当たり矢を、敵の体力より重くして持たせ続ける。
+    run(g, 8, { each: () => { u.x = out.x; u.y = out.y; g.shots = [{ t: 1, uid: u.id, hit: true, dmg: u.hp + 1, style: 'pierce', fx: u.x, fy: u.y }]; } });
+    expect(s.arrows).toBe(30);
+    g.shots = [];
+  });
+
   test('矢が尽きたら、足元に取りついた敵へ石を落とし、集落の石が減る。遠くの敵には届かない', () => {
     const g = newGame();
     const s = village(g);
