@@ -760,15 +760,20 @@ export function cliff(v: number): VoxelModel {
 
 /** 薬草：淡い花をつけた草の株。 */
 export function herb(v: number): VoxelModel {
-  const m = new VoxelModel(7, 7, 6);
-  const S = 5500 + v;
+  // 沼の草や茂みは暗い緑なので、葉は白っぽい銀緑の株にし、背の高い花穂を立てて形と色の両方で見分けられるようにする。
+  const m = new VoxelModel(11, 11, 10);
+  const R = rng(5500 + v);
+  const flower = v === 0 ? [0xf2ecc4, 0xe4dca8, 0xfaf4d8] : [0xc8b4f0, 0xb49ce0, 0xdccaf8];
   for (let i = 0; i < 9; i++) {
-    const a = i * 0.7, r = 1 + (i % 3);
-    const x = 3 + Math.cos(a) * r, y = 3 + Math.sin(a) * r;
-    m.beam([3, 3, 0], [x, y, 2 + (i % 3)], 0.4, (xx, yy, zz) => jit(0x4a6a3a, xx, yy, zz, 0.1));
-    m.put(x, y, 3 + (i % 3), v === 0 ? 0xd8d0a0 : 0xa898c8);
+    const a = (i / 9) * Math.PI * 2 + R() * 0.4, r = 3 + R() * 1.5;
+    m.beam([5, 5, 0.5], [5 + Math.cos(a) * r, 5 + Math.sin(a) * r, 1 + R()], 0.6, (x, y, z) => jit(z < 1 ? 0x6a8a58 : 0x9cb88a, x, y, z, 0.08));
   }
-  void S;
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + R(), r = i === 0 ? 0 : 1.5;
+    const x = 5 + Math.cos(a) * r, y = 5 + Math.sin(a) * r, h = 5 + R() * 2.5;
+    m.beam([5, 5, 0], [x, y, h], 0.4, (xx, yy, zz) => jit(0x7a9a68, xx, yy, zz, 0.08));
+    m.ell(x, y, h + 0.5, 1.2, 1.2, 1, (xx, yy, zz) => pick(flower, xx, yy, zz));
+  }
   return m;
 }
 

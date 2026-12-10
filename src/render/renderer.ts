@@ -4187,7 +4187,8 @@ export class Renderer {
     for (const p of drops) {
       p.x += vx * dt;
       p.y += vy * dt;
-      if (p.y > H) { p.y = -m; p.x = Math.random() * (W + 200 * k); }
+      // 下へ抜けた分だけ上の縁より上へ戻す。同じ高さへ戻すと、窓が縮んだ時（画面エフェクトの段を変えた時も）下へはみ出していた粒がそろって戻り、一直線に並んで落ちる。
+      if (p.y > H) { p.y = -m - ((p.y - H) % (H + m)); p.x = Math.random() * (W + 200 * k); }
       if (p.x < -m) p.x += W + 2 * m;
       o.moveTo(p.x, p.y);
       o.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
@@ -4215,7 +4216,7 @@ export class Renderer {
       p.life += dt;
       p.x += (Math.sin(p.life * 1.3 + (p.y * 0.02) / k) * 18 - 10) * dt * k;
       p.y += 34 * dt * k * (0.6 + (p.life % 1) * 0.6);
-      if (p.y > H) { p.y = -4 * k; p.x = Math.random() * W; }
+      if (p.y > H) { p.y = -4 * k - ((p.y - H) % (H + 4 * k)); p.x = Math.random() * W; } // 雨と同じく、抜けた分を残して戻す（drawRain）
       if (p.x < 0) p.x += W;
       const sz = (1.5 + p.size * 1.5) * k;
       o.fillRect(p.x, p.y, sz, sz);
