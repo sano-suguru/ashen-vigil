@@ -288,10 +288,11 @@ describe('置き場所探しの足もと', () => {
       const ox = x - bx, oy = y - by, lx = Math.cos(r) * ox + Math.sin(r) * oy, ly = -Math.sin(r) * ox + Math.cos(r) * oy;
       return Math.abs(lx) <= def.w / 2 && Math.abs(ly) <= def.d / 2;
     };
-    /** マス k のどこかが、(bx, by) に向き r で建つ見張り台の体の下か。 */
+    /** マス k の中のどこかが、(bx, by) に向き r で建つ見張り台の体の下か（隣のマスとの境の線は数えない）。 */
+    const C = CELL, GW = GRID_W;
     const touches = (k: number, bx: number, by: number, r: number) => {
-      const x0 = (k % GRID_W) * CELL, y0 = Math.floor(k / GRID_W) * CELL;
-      for (let yy = y0; yy <= y0 + CELL; yy += 1) for (let xx = x0; xx <= x0 + CELL; xx += 1) if (under(bx, by, r, xx, yy)) return true;
+      const x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C;
+      for (let yy = y0 + 0.5; yy < y0 + C; yy += 1) for (let xx = x0 + 0.5; xx < x0 + C; xx += 1) if (under(bx, by, r, xx, yy)) return true;
       return false;
     };
     return { g, s, def, p, rot, spot, under, touches };
@@ -315,6 +316,33 @@ describe('置き場所探しの足もと', () => {
     expect(q).not.toEqual(p);
     // 新しい置き場所の回した体は、塞いだマスに掛からない。
     expect(touches(k, q.x, q.y, Village.towerRot(s, q.x, q.y))).toBe(false);
+  });
+
+  test('斜めに建つ見張り台は、回した体の角が囲む四角の奥の縁にだけ掛かるマスが塞がった所にも建たない', () => {
+    const { g, s, def, spot } = diagonalTower();
+    // 回した体の角が入るマスのうち、囲む四角を 6 おきに調べる点（奥の縁の手前で止まる）が一つも入らないもの。
+    const missed = (p: { x: number; y: number }) => {
+      const rot = Village.towerRot(s, p.x, p.y), { hw, hd } = turnedHalf(def.w, def.d, rot);
+      const box = new Set<number>();
+      for (let yy = p.y - hd; yy <= p.y + hd; yy += 6) for (let xx = p.x - hw; xx <= p.x + hw; xx += 6) box.add(g.world.cellOf(xx, yy));
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const ox = c * (a * def.w) / 2 - sn * (b * def.d) / 2, oy = sn * (a * def.w) / 2 + c * (b * def.d) / 2;
+        const k = g.world.cellOf(p.x + ox * 0.999, p.y + oy * 0.999);
+        if (!box.has(k)) return k;
+      }
+      return -1;
+    };
+    // そういうマスが出る置き場所まで、見張り台を建てていく（どの置き場所でも出るとは限らない）。
+    let p = spot(), k = missed(p);
+    for (let i = 0; i < 12 && k < 0; i++) {
+      g.addBuilding(s, 'watchtower', p.x, p.y, Village.towerRot(s, p.x, p.y), true);
+      p = spot();
+      k = missed(p);
+    }
+    expect(k).toBeGreaterThanOrEqual(0);
+    g.world.baseNav[k] = N_BLOCK;
+    expect(spot()).not.toEqual(p);
   });
 
   test('斜めに建つ見張り台は、回した体の下さえ空いていれば、まわり（柵の外も）が塞がっていても輪の上に建つ', () => {

@@ -292,7 +292,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   // 見張り台の足もとは回した敷地で見るので、どの向きでも収まる大きさで先に数えておく。
-  const groundW = tower ? Math.hypot(def.w, def.d) : def.w, groundD = tower ? groundW : def.d;
+  const groundW = tower ? Math.hypot(def.w, def.d) + 2 * GROUND_STEP : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
@@ -356,12 +356,13 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 /**
  * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d）の下に水や物があるか。
  * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
+ * ground は GROUND_STEP おきの点で奥の縁の手前まで調べるので、囲む四角を一歩ずつ広げて、奥の縁に届く角も拾う。
  * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
  * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
  */
 function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
   const { hw, hd } = turnedHalf(w, d, rot);
-  if (!ground(x, y, hw * 2, hd * 2)) return false;
+  if (!ground(x, y, hw * 2 + 2 * GROUND_STEP, hd * 2 + 2 * GROUND_STEP)) return false;
   const nav = g.world.baseNav, wet = g.world.water.edge;
   const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
   for (let ly = -d / 2; ; ly = Math.min(ly + step, d / 2)) {
