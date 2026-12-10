@@ -372,6 +372,7 @@ export function wetGateFronts(w: World): string[] {
         for (const r of [road, road.slice().reverse()]) {
           if (Math.hypot(r[0].x - g0.x, r[0].y - g0.y) > 1) continue;
           const m = r.findIndex((p) => !off(p)), n = r.findIndex((p, i) => i > m && off(p));
+          if (m < 0) { bad.push(`集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門から出る道が、一番外の門を通らない`); continue; }
           lines.push(r.slice(0, n < 0 ? r.length : n + 1));
         }
       for (const line of lines) {
