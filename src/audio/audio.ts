@@ -11,6 +11,10 @@ export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜
   weather: Weather;
+  /** 雨音の強さ（嵐 1・雨 0.6）。天気の移る途中は、前の天気との間（§49）。省くと weather から決める。 */
+  rainAmt?: number;
+  /** 風の強さの倍率。移る途中は前の天気との間（§49）。省くと weather から決める。 */
+  windMul?: number;
   /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
   biome?: number;
   /** 冬か（凍えた静けさ）。 */
@@ -116,6 +120,8 @@ const WATER_VOL = 0.06;
 // 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
 // 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
 // 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
+/** 天気ごとの風の強さの倍率。 */
+export const WIND_WEATHER: Partial<Record<Weather, number>> = { cloudy: 1.15, storm: 1.9, rain: 1.2, snow: 0.75 };
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
 const RAIN_LOOP: readonly [number, number] = [0.1, 26.1];
 const RAIN_REC_GAIN = 0.2;
@@ -658,10 +664,7 @@ export class AudioEngine {
       const rain = weather === 'rain';
       const g = this.gust;
       let windBase = 0.05 + 0.06 * night;
-      if (weather === 'cloudy') windBase *= 1.15;
-      if (storm) windBase *= 1.9;
-      if (rain) windBase *= 1.2;
-      if (snow) windBase *= 0.75;
+      windBase *= state.windMul ?? WIND_WEATHER[weather] ?? 1;
       const windVol = windBase * (0.35 + 0.95 * g);
       this.windGain!.gain.setTargetAtTime(windVol, t, 0.5);
       // 夜は低く冷たく、突風で上ずる。雪はこもる。
@@ -681,7 +684,7 @@ export class AudioEngine {
       this.waterPan!.pan.setTargetAtTime((wt?.pan ?? 0) * 0.7, t, 0.4);
 
       // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
-      const rainAmt = storm ? 1 : rain ? 0.6 : 0;
+      const rainAmt = state.rainAmt ?? (storm ? 1 : rain ? 0.6 : 0);
       // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
       // 録音が読めていれば録音で、読めるまでは合成の雨で鳴らす。
       // 突風でも「雨音の強さ」で決めた大きさは超えない（1 で止める）。
