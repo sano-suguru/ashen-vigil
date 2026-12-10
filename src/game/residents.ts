@@ -819,9 +819,10 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       home.arrows = (home.arrows ?? 0) - 1;
       const fly = 0.12 + d / 420;
+      const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
+      if (hit) { g.shots.push({ t: fly, uid: foe.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined }); practice(g, r, 'fight', 1); }
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -1528,14 +1529,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const miss = hit ? null : missSpot(r.x, r.y, { x: an.x, y: an.y, heading: an.heading, moving: an.state === 'run' || an.state === 'walk' }, d, HUNT_REACH);
         const tx = miss ? miss.x : an.x, ty = miss ? miss.y : an.y;
         const fly = 0.12 + d / 420;
+        const n = g.fx.length;
         g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
         g.play('bow', r.x, r.y, 0.35);
-        if (hit) {
-          an.hp -= 40;
-          g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
-          if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
-          else { an.state = 'run'; an.t = 3; }
-        } else { an.state = 'run'; an.t = 2; }
+        // 傷・倒れる・驚いて逃げるは、矢が着いた時（landShots）。
+        g.shots.push({ t: fly, aid: an.id, hit, dmg: HUNT_DMG, style: 'pierce', fx: r.x, fy: r.y, fly: hit && g.fx.length > n ? g.fx[n] : undefined });
       }
       return;
     }
@@ -2241,8 +2239,44 @@ function sightMiss(g: Game, at: { x: number; y: number }): number {
   return p;
 }
 
-/** 狩りの一矢を放つ遠さ（これより近づいてから射る）。 */
-const HUNT_REACH = 70;
+/** 狩りの一矢を放つ遠さ（これより近づいてから射る）と、一矢の傷（鹿は一矢、猪は二矢で倒れる）。 */
+export const HUNT_REACH = 70, HUNT_DMG = 40;
+
+/**
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
+ * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなったなら、何も起こさない。
+ */
+export function landShots(g: Game, dt: number): void {
+  if (!g.shots.length) return;
+  let done = false;
+  for (const sh of g.shots) {
+    sh.t -= dt;
+    if (sh.t <= 0) { done = true; continue; }
+    if (!sh.hit || !sh.fly) continue;
+    const to = sh.aid != null ? g.animals.find((a) => a.id === sh.aid) : g.undead.find((u) => u.id === sh.uid);
+    if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
+  }
+  if (!done) return;
+  const land = g.shots.filter((sh) => sh.t <= 0);
+  g.shots = g.shots.filter((sh) => sh.t > 0);
+  for (const sh of land) {
+    if (sh.aid != null) {
+      const an = g.animals.find((a) => a.id === sh.aid);
+      if (!an || an.state === 'down' || an.hp <= 0) continue;
+      if (sh.hit) {
+        an.hp -= sh.dmg;
+        g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
+        if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
+        else { an.state = 'run'; an.t = 3; }
+      } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
+    } else {
+      const foe = g.undead.find((u) => u.id === sh.uid);
+      if (!foe || foe.deadT > 0) continue;
+      strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
+    }
+  }
+}
 /**
  * 狩りの一矢が外れる確率（§15・§36）：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
  * 獲物は人より小さく、気づけば跳ねるので、見張りの矢より外れやすい。小さな兎は外れやすく、大きな猪は当てやすい。
@@ -2269,6 +2303,8 @@ export function missSpot(fromX: number, fromY: number, foe: { x: number; y: numb
 export const ARROW_STUCK = 8;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
 const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+/** 落とした石が着くまでの秒（主人公の落とす石と同じ。body.ts の loose）。 */
+const STONE_FLY = 0.45;
 
 /**
  * 高い所から戦う。射ていれば（構えている間も）true。
@@ -2317,6 +2353,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       // 外れた矢・石は、敵の動きの後ろか、遠ければ手前・近ければ向こうの地面に落ちる。
       const miss = hit ? null : missSpot(p.x, p.y, foe, fd, aim);
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
+      const n = g.fx.length;
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
@@ -2328,7 +2365,9 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
-        strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x), bow ? 'pierce' : 'blunt');
+        // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
+        const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
+        g.shots.push({ t: fly, uid: foe.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
         practice(g, r, 'fight', 1);
       }
     }
