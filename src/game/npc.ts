@@ -895,7 +895,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた
     const p = g.world.piles[i];
-    if (walk(g, n, p.x, p.y + 10, dt, 14)) { h.phase = 1; h.t = 0; }
+    if (walk(g, n, p.x, p.y + 10, dt, 14)) h.phase = 1; // 押し離されて戻った時は、掘った分を続ける（新しく取りに来た時は h.t が 0）
     return true;
   }
   if (h.phase === 1) {
