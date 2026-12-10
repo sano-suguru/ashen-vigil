@@ -42,7 +42,18 @@ def wanted():
     return ''.join(sorted(c for c in chars if c.isprintable() or c == '　'))
 
 
-def build(src, name, text):
+def snap_advances(font, dot):
+    """送り幅を 1 画素（dot 単位）の整数倍にそろえる。
+
+    JFドットk12x10 は、字形は 1024/10 単位の升目にあるのに、送り幅だけ 102 単位の升目（半角 612・全角 1224）で、
+    10px で出すと一字ごとに画素の升目から少しずつずれ、字の線がにじむ。
+    """
+    hmtx = font['hmtx']
+    for g, (adv, lsb) in hmtx.metrics.items():
+        hmtx.metrics[g] = (round(round(adv / 102) * dot), lsb)
+
+
+def build(src, name, text, fix=None):
     opts = subset.Options()
     opts.flavor = 'woff2'
     opts.layout_features = []
@@ -52,6 +63,8 @@ def build(src, name, text):
     sub = subset.Subsetter(opts)
     sub.populate(text=text)
     sub.subset(font)
+    if fix:
+        fix(font)
     dst = OUT / name
     subset.save_font(font, str(dst), opts)
     print(f'{dst.relative_to(ROOT)}  {dst.stat().st_size // 1024} KB')
@@ -65,5 +78,5 @@ if __name__ == '__main__':
     text = wanted()
     print(f'{len(text)} 文字')
     build(sys.argv[1], 'shinonome-min14.woff2', text)
-    build(sys.argv[2], 'k12x10.woff2', text)
+    build(sys.argv[2], 'k12x10.woff2', text, lambda f: snap_advances(f, f['head'].unitsPerEm / 10))
     build(sys.argv[3], 'misaki-mincho.woff2', text)

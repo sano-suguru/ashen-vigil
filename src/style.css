@@ -110,10 +110,12 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* ---- 下部 ---- */
 .hud-bottom {
-  position: absolute; bottom: calc(var(--s) * 4px); left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
+  position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: 0 calc(var(--s) * 3px);
   /* left: 50% で置くと使える幅が画面の右半分になり、「松明」「運ぶ」などが折れて欄が二段になる。中身の幅のまま一段に保つ。 */
-  /* 欄や窓の幅が奇数だと真ん中が半端な画素になり、拡大率 1 で欄の文字がすべてにじむので、置き場所を整数の画素に切り捨てる（告知と年代記の行も同じ）。 */
+  /* 欄や窓の幅が奇数だと真ん中が半端な画素になり、拡大率 1 で欄の文字がすべてにじむので、置き場所を整数の画素に切り捨てる（告知と年代記の行も同じ）。
+   * round() を知らないブラウザでは切り捨ての行が捨てられ、前の行で真ん中に置く。 */
   width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
@@ -179,7 +181,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .b-sub { color: var(--text); margin-top: calc(var(--s) * 4px); }
 .toast {
   /* 下の欄（下から 4・高さ 28）の上に 2 だけ離して載せる。 */
-  position: absolute; bottom: calc(var(--s) * 34px); left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
+  position: absolute; bottom: calc(var(--s) * 34px); left: 50%; transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   padding: 0 calc(var(--s) * 4px); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: var(--shadow);
 }
 /* ---- 狭い画面（UI の幅が 1240 未満。ui.ts の resize で html に narrow を付ける） ----
@@ -345,7 +348,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* 一生が終わってから続ける人を選ぶまで、下の欄は隠す（ui.ts の update で .over を付ける）。 */
 .over .hud-bottom { display: none; }
 .lapse {
-  display: none; position: absolute; left: round(down, 50%, 1px); bottom: calc(var(--s) * 10px); transform: translateX(round(down, -50%, 1px));
+  display: none; position: absolute; left: 50%; bottom: calc(var(--s) * 10px); transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   width: calc(var(--s) * 460px); max-width: calc(100% - var(--s) * 16px);
   text-shadow: var(--shadow); color: var(--text);
 }
