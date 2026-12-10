@@ -318,6 +318,30 @@ export function dropCarried(g: Game): void {
   k.gifts = undefined;
 }
 
+/** 新しく物を持てない理由（亡骸を担いでいる・満ちている）。持てるなら null。伐る・摘む・捌く前の言葉に添える。 */
+export function carryBlock(g: Game): string | null {
+  if (g.body.corpse != null) return '亡骸を担いでいる';
+  if (load(g) >= carryMax(g)) return 'これ以上は持てない';
+  return null;
+}
+
+/**
+ * 採った物を持つ。持ちきれない分は足元に落とし（後で拾える）、黙って失わない。持った量を返す。
+ * 足元の同じ物の上に重ねて、伐るたびに袋を増やさない。
+ */
+export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
+  const k = g.body;
+  const take = Math.max(0, Math.min(n, carryMax(g) - load(g)));
+  if (take > 0) k.carrying[res] = (k.carrying[res] ?? 0) + take;
+  const rest = n - take;
+  if (rest > 0) {
+    const d = g.drops.find((o) => o.res === res && o.giftSid == null && dist(o.x, o.y, k.x, k.y) < 12);
+    if (d) d.amt += rest;
+    else g.drops.push({ id: g.id(), x: k.x, y: k.y, res, amt: rest });
+  }
+  return take;
+}
+
 /** 落とした物を拾う。拾えた量を返す。 */
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);

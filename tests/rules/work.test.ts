@@ -76,81 +76,58 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.wood ?? 0).toBe(0);
   });
 
-  test('持ちきれない時は入る分だけ受け取り、木は受け取った分の割合だけ減る。満ちていれば伐る前の言葉に出る', () => {
+  test('持ちきれない分は足元に落とし（拾える）、木は一振り分減る。満ちていれば伐る前の言葉に出る', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
       && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
     const tree = g.world.props[i];
     g.body.x = tree.x; g.body.y = tree.y + 10;
-    g.body.carrying.iron = Ex.carryMax(g) - 1;
+    g.body.carrying = { iron: Ex.carryMax(g) - 1 };
     const before = tree.amount;
     expect(Work.startGather(g, i)).toBeNull();
     finish(g);
     expect(g.body.carrying.wood).toBe(1);
-    // 一振りの採れ高は 2 以上（でなければ持ちきれない場面にならない）。受け取った 1 の割合だけ減る。
-    expect(tree.amount).toBeLessThan(before);
-    expect(tree.amount).toBeGreaterThan(before - 1);
+    expect(tree.amount).toBe(before - 1);
+    const d = g.drops.find((o) => o.res === 'wood')!;
+    expect(d.amt).toBeGreaterThan(0); // 一振りの採れ高から、持てた 1 を除いた分
     // 満ちていれば、伐る前の言葉に出て、伐れない。
     const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
     expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
+    // 空ければ、落とした分を拾える。
     g.body.carrying = {};
     expect(promptText(t, g).text).toBe('F：木を伐る');
-    // 持ちきれないまま伐り続けても、いつかは伐り尽くす（ただで採り続けられない）。
-    for (let n = 0; n < 100 && tree.amount > 0; n++) {
+    const left = d.amt;
+    Ex.pickDrop(g, d.id);
+    expect(g.body.carrying.wood).toBe(left);
+    expect(g.drops.includes(d)).toBe(false);
+  });
+
+  test('持ちきれずに続けて伐っても、足元の落とし物は一つに重なる', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount >= 2 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
+    const tree = g.world.props[i];
+    g.body.x = tree.x; g.body.y = tree.y + 10;
+    for (let n = 0; n < 2; n++) {
       g.body.carrying = { iron: Ex.carryMax(g) - 1 };
       expect(Work.startGather(g, i)).toBeNull();
       finish(g);
     }
-    expect(tree.amount).toBe(0);
-    expect(tree.kind).toBe('stump');
+    expect(g.drops.filter((o) => o.res === 'wood').length).toBe(1);
   });
 
-  test('持ちきれないまま伐り続けると、一振り分ずつ伐った時と同じ回数で伐り尽くし、採れる量も同じ', () => {
+  test('亡骸を担いでいる時は、伐る・摘む・捌く前の言葉に出る', () => {
     const g = adult('gatherer');
-    const r = Hero.heroOf(g)!;
-    const s = g.settlement(r.sid)!;
-    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
-      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
-    const tree = g.world.props[i];
-    g.body.x = tree.x; g.body.y = tree.y + 10;
-    // 技が育つと採れ高が変わるので、振るたびに同じ技に戻す。
-    const gather = Skills.skill(r, 'gather');
-    const swing = (room: number): number => {
-      r.skills = { ...r.skills, gather };
-      g.body.carrying = { iron: Ex.carryMax(g) - room };
-      expect(Work.startGather(g, i)).toBeNull();
-      finish(g);
-      return g.body.carrying.wood ?? 0;
-    };
-    const full = swing(Ex.carryMax(g));
-    expect(full).toBeGreaterThan(1);
-    tree.amount = 3;
-    let swings = 0, wood = 0;
-    while (tree.amount > 0 && swings < 100) { wood += swing(1); swings++; }
-    expect(swings).toBe(3 * full);
-    expect(wood).toBe(3 * full);
-    expect(tree.kind).toBe('stump');
-  });
-
-  test('主人公が一振り分より少なく残した木からは、住民もその割合だけ採り、残りは負にならない', () => {
-    const g = adult('gatherer');
-    const s = g.home;
-    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
-      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 7));
-    const p = g.world.props[i];
-    p.amount = 0.05;
-    const r = g.rOf(s).find((o) => o.age >= 18 && o.id !== g.heroRid && o.job !== 'priest')!;
-    r.inside = null;
-    r.carrying = null;
-    r.task = { kind: 'chop', phase: 1, t: 0, targetId: i, x: p.x, y: p.y + 6 };
-    r.x = p.x; r.y = p.y + 7;
-    for (let n = 0; n < 30 * 8 && !r.carrying; n++) g.update(1 / 30, null);
-    expect(r.carrying?.res).toBe('wood');
-    expect(r.carrying!.amt).toBe(1); // 一振り分（5 ほど）の 5 分は丸めて 0 だが、何も持たずに帰らない
-    expect(p.amount).toBe(0);
-    expect(p.kind).toBe('stump');
+    g.body.corpse = 1;
+    const tree = { kind: 'gather' as const, i: 0, x: 0, y: 0, rock: false };
+    expect(promptText(tree, g).text).toBe('F：木を伐る（亡骸を担いでいる）');
+    expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（亡骸を担いでいる）');
+    g.body.corpse = null;
+    g.body.carrying = { iron: Ex.carryMax(g) };
+    expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
@@ -281,6 +258,18 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.food).toBeGreaterThan(0);
     expect(Skills.skill(r, 'hunt')).toBeGreaterThan(0);
     expect(g.animals.includes(a)).toBe(false);
+  });
+
+  test('捌いた獲物の、持ちきれない食料は足元に落とす', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    // 柵の内でも納まらない食料で袋を埋める（鉄は柵の内で蓄えに納まってしまう）。
+    g.body.carrying = { food: Ex.carryMax(g) - 1 };
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    finish(g);
+    expect(g.body.carrying.food).toBe(Ex.carryMax(g));
+    expect(g.drops.find((o) => o.res === 'food')?.amt).toBeGreaterThan(0);
   });
 
   test('建てるのを手伝うと建設が進み、壊れた建物も直せる', () => {
