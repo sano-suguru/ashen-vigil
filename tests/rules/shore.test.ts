@@ -2,8 +2,10 @@
 import { describe, expect, test } from 'vitest';
 import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonSheen, flowTexel, OUT } from '../../src/render/shore';
 import { Ground } from '../../src/render/ground';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL as CELL_, GRID_W as GRID_W_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
+// マスをすべて見る繰り返しで使うので、読み込んだ値を手元に写す。
+const CELL = CELL_, GRID_W = GRID_W_;
 
 describe('水の見た目の値', () => {
   const w = newGame(7).world;

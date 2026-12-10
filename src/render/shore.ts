@@ -232,44 +232,59 @@ const SEAM_CAP = 64;
 function seamField(world: World): { seam: Float32Array; dry: Float32Array } {
   const wf = world.water, edge = wf.edge, lake = wf.lake, N = GRID_W * GRID_H;
   const dL = new Float32Array(N).fill(SEAM_CAP), dR = new Float32Array(N).fill(SEAM_CAP), dry = new Float32Array(N).fill(SEAM_CAP), wet = new Uint8Array(N);
+  // 測るのは湖のまわりだけ（湖から SEAM_CAP より遠い所は、川なら -SEAM_CAP のまま。湖のまわりの四角から出る道は SEAM_CAP より長い）。
+  const M = Math.ceil(SEAM_CAP / CELL) + 2, n = world.lakes.length;
+  const box = new Int32Array(n * 4);
+  for (let i = 0; i < n; i++) { box[i * 4] = GRID_W; box[i * 4 + 1] = GRID_H; box[i * 4 + 2] = -1; box[i * 4 + 3] = -1; }
   for (let k = 0; k < N; k++) {
-    if (lake[k] >= 0) { wet[k] = 1; dL[k] = 0; } else if (edge[k] < 0) { wet[k] = 1; dR[k] = 0; } else dry[k] = 0;
+    const li = lake[k];
+    if (li >= 0) {
+      wet[k] = 1; dL[k] = 0;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W, b = li * 4;
+      if (gx < box[b]) box[b] = gx; if (gy < box[b + 1]) box[b + 1] = gy; if (gx > box[b + 2]) box[b + 2] = gx; if (gy > box[b + 3]) box[b + 3] = gy;
+    } else if (edge[k] < 0) { wet[k] = 1; dR[k] = 0; } else dry[k] = 0;
   }
-  // 陸までの距離は陸からどこへでも伝える（ほかの二つは水の中だけを通す）。
-  const ALL = new Uint8Array(N).fill(1), WET = wet;
   const D = CELL * Math.SQRT2;
-  // 前から後ろ、後ろから前の二度ずつ伝える（水の形がくぼんでいても、測る範囲が短いので二回りで足りる）。
-  for (let rep = 0; rep < 2; rep++)
-    for (const [d, wet] of [[dL, WET], [dR, WET], [dry, ALL]] as const) {
-      for (let gy = 0; gy < GRID_H; gy++)
-        for (let gx = 0; gx < GRID_W; gx++) {
-          const k = gx + gy * GRID_W;
-          let v = d[k];
-          if (gx > 0 && wet[k - 1]) v = Math.min(v, d[k - 1] + CELL);
-          if (gy > 0) {
-            const u = k - GRID_W;
-            if (wet[u]) v = Math.min(v, d[u] + CELL);
-            if (gx > 0 && wet[u - 1]) v = Math.min(v, d[u - 1] + D);
-            if (gx < GRID_W - 1 && wet[u + 1]) v = Math.min(v, d[u + 1] + D);
-          }
-          d[k] = v;
+  // 前から後ろ、後ろから前へ伝える。all でなければ水の中だけを通す（陸までの距離は陸からどこへでも伝える）。
+  const pass = (d: Float32Array, all: boolean, x0: number, y0: number, x1: number, y1: number): void => {
+    for (let gy = y0; gy <= y1; gy++)
+      for (let gx = x0; gx <= x1; gx++) {
+        const k = gx + gy * GRID_W;
+        let v = d[k];
+        if (gx > x0 && (all || wet[k - 1])) v = Math.min(v, d[k - 1] + CELL);
+        if (gy > y0) {
+          const u = k - GRID_W;
+          if (all || wet[u]) v = Math.min(v, d[u] + CELL);
+          if (gx > x0 && (all || wet[u - 1])) v = Math.min(v, d[u - 1] + D);
+          if (gx < x1 && (all || wet[u + 1])) v = Math.min(v, d[u + 1] + D);
         }
-      for (let gy = GRID_H - 1; gy >= 0; gy--)
-        for (let gx = GRID_W - 1; gx >= 0; gx--) {
-          const k = gx + gy * GRID_W;
-          let v = d[k];
-          if (gx < GRID_W - 1 && wet[k + 1]) v = Math.min(v, d[k + 1] + CELL);
-          if (gy < GRID_H - 1) {
-            const u = k + GRID_W;
-            if (wet[u]) v = Math.min(v, d[u] + CELL);
-            if (gx < GRID_W - 1 && wet[u + 1]) v = Math.min(v, d[u + 1] + D);
-            if (gx > 0 && wet[u - 1]) v = Math.min(v, d[u - 1] + D);
-          }
-          d[k] = v;
+        d[k] = v;
+      }
+    for (let gy = y1; gy >= y0; gy--)
+      for (let gx = x1; gx >= x0; gx--) {
+        const k = gx + gy * GRID_W;
+        let v = d[k];
+        if (gx < x1 && (all || wet[k + 1])) v = Math.min(v, d[k + 1] + CELL);
+        if (gy < y1) {
+          const u = k + GRID_W;
+          if (all || wet[u]) v = Math.min(v, d[u] + CELL);
+          if (gx < x1 && (all || wet[u + 1])) v = Math.min(v, d[u + 1] + D);
+          if (gx > x0 && (all || wet[u - 1])) v = Math.min(v, d[u - 1] + D);
         }
-    }
+        d[k] = v;
+      }
+  };
   const seam = new Float32Array(N);
-  for (let k = 0; k < N; k++) { seam[k] = Math.min(SEAM_CAP, dR[k]) - Math.min(SEAM_CAP, dL[k]); dry[k] = Math.max(0, dry[k] - CELL / 2); }
+  for (let k = 0; k < N; k++) seam[k] = lake[k] >= 0 ? SEAM_CAP : -SEAM_CAP;
+  for (let i = 0; i < n; i++) {
+    if (box[i * 4 + 2] < 0) continue;
+    const x0 = Math.max(0, box[i * 4] - M), y0 = Math.max(0, box[i * 4 + 1] - M), x1 = Math.min(GRID_W - 1, box[i * 4 + 2] + M), y1 = Math.min(GRID_H - 1, box[i * 4 + 3] + M);
+    // 二回り伝える（くぼんだ水の形でも、測る長さが SEAM_CAP までなので、たいていは二回りで行き渡る）。
+    for (let rep = 0; rep < 2; rep++) { pass(dL, false, x0, y0, x1, y1); pass(dR, false, x0, y0, x1, y1); pass(dry, true, x0, y0, x1, y1); }
+    for (let gy = y0; gy <= y1; gy++)
+      for (let gx = x0; gx <= x1; gx++) { const k = gx + gy * GRID_W; seam[k] = Math.min(SEAM_CAP, dR[k]) - Math.min(SEAM_CAP, dL[k]); }
+  }
+  for (let k = 0; k < N; k++) dry[k] = Math.max(0, dry[k] - CELL / 2);
   return { seam, dry };
 }
 
