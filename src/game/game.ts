@@ -112,7 +112,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 57;
+export const SAVE_VERSION = 58;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -739,12 +739,13 @@ export class Game {
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
-    } else if (type === 'watchtower') {
-      // 見張り台の梯子の下（模型の南面を、向き rot に回した側。§36）。
-      const r = bodyRect(b).y1 + DOOR_OUT - y;
+    } else {
+      // 戸口は模型の南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
+      // 見張り台は梯子の下、柵の踏み台は村の内側になる（南の柵の踏み台を、柵の外から建てさせない）。
+      const r = def.walkable ? d / 2 + DOOR_OUT : bodyRect(b).y1 + DOOR_OUT - y;
       b.doorX = x - Math.sin(rot) * r;
       b.doorY = y + Math.cos(rot) * r;
-    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + DOOR_OUT; // 戸口は体（壁と軒）の南の縁の外
+    }
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
