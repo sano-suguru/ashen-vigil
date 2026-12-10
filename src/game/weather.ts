@@ -132,6 +132,7 @@ export function init(g: Game): void {
   const w: Weather = s === 3 ? (chance(g, 0.5) ? 'snow' : 'cloudy') : chance(g, 0.5) ? 'clear' : 'cloudy';
   wx.now = wx.from = w;
   wx.left = duration(g, w);
+  if (w === 'snow') wx.firstSnowYear = Math.floor((g.clock.day - 1) / g.cal.yearLen);
   enterSeason(g);
   wx.seen |= bit(w);
 }
@@ -252,7 +253,7 @@ export function planNight(g: Game): void {
     }
   }
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
-  // 昼の兆しの出た物（夕方のすぐ後に変わる物）も夜まで続くので、夜の知らせに数える（遠雷はもう鳴らしてある）。
+  // 昼の兆しの出た物（夕方のすぐ後に変わる物）も、日暮れに続いていれば夜の知らせに数える。
   const dusk = dl - g.clock.t;
   let t = wx.left, worst: Weather | null = null;
   for (const e of wx.plan) {
@@ -261,7 +262,8 @@ export function planNight(g: Game): void {
     e.told = true;
     t += e.dur;
   }
-  if (worst && worst !== wx.now) tellNight(g, worst);
+  // 今降っている物より穏やかな降り物（嵐の中の、夜の雨）は知らせない。
+  if (worst && worst !== wx.now && !(rough(wx.now) && rough(worst) && omenRank(worst) <= omenRank(wx.now))) tellNight(g, worst);
 }
 
 const omenRank = (w: Weather) => (w === 'storm' ? 4 : w === 'fog' ? 3 : w === 'rain' || w === 'snow' ? 2 : w === 'clear' ? 1 : 0);
@@ -335,22 +337,23 @@ export function update(g: Game, dt: number): void {
   wx.soak = rain ? Math.min(1.6, wx.soak + rain * dt) : Math.max(0, wx.soak - SOAK_DRAIN * dt);
   if (!wx.swollen && wx.soak >= 1) { wx.swollen = true; g.riverDue = true; }
   else if (wx.swollen && wx.soak <= SOAK_LOW) { wx.swollen = false; g.riverDue = true; }
-  // 夜の天気は夕方までに決める。
   const dl = dayLen(g.cal, g.clock.day);
-  if (!g.night && g.clock.t >= dl - EVENING && wx.nightDay !== g.clock.day) planNight(g);
   // 昼の兆しは、変わる少し前に（空と住民の言葉で。嵐の前だけ遠雷が聞こえる）。
   if (wx.left <= OMEN) {
     if (!wx.plan.length) extend(g);
     const e = wx.plan[0];
-    // 夕方より後に来る嵐の遠雷は、夕方の知らせで鳴らす（二度鳴らさない）。
-    const beforeEvening = g.night || g.clock.t + wx.left < dl - EVENING;
-    if (!e.told) { e.told = true; if (e.w === 'storm' && wx.now !== 'storm' && beforeEvening && !g.flowing) g.play('thunder', null, null, 0.25); }
+    // 夕方より後に来て日暮れまで続く嵐の遠雷は、夕方の知らせで鳴らす（二度鳴らさない）。
+    const start = g.clock.t + wx.left, byNight = !g.night && start >= dl - EVENING && start + e.dur > dl;
+    if (!e.told) { e.told = true; if (e.w === 'storm' && wx.now !== 'storm' && !byNight && !g.flowing) g.play('thunder', null, null, 0.25); }
   }
   while (wx.left <= 0) shift(g);
+  // 夜の天気は夕方までに決める（この時に来た天気は、もう来ている物として見る）。
+  if (!g.night && g.clock.t >= dl - EVENING && wx.nightDay !== g.clock.day) planNight(g);
   // 初雪は、外で見られる冬の昼に住民が話す（夜や時を進める間に降ったら、明けた日に。冬が終わっていたら話さない）。
   if (wx.snowNews && !g.flowing && !g.night) {
     wx.snowNews = false;
-    if (seasonOf(g.cal, g.clock.day) === 3) wx.firstSnowDay = g.clock.day;
+    const year = Math.floor((g.clock.day - 1) / g.cal.yearLen);
+    if (seasonOf(g.cal, g.clock.day) === 3 && year === wx.firstSnowYear) wx.firstSnowDay = g.clock.day;
   }
   g.world.snowMul = 1 - 0.15 * amount(g, 'snow');
 }

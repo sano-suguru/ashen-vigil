@@ -279,6 +279,46 @@ describe('面白さのための手', () => {
     expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
   });
 
+  test('夕方に来て日暮れ前に終わる嵐は、昼の兆しの遠雷で知らせる', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'cloudy';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 145;
+    g.wx.left = 70;
+    g.wx.plan = [{ w: 'storm', dur: 70, told: false }, { w: 'cloudy', dur: 5000, told: false }];
+    g.sfx.length = 0;
+    Wx.update(g, 0.1);
+    expect(g.sfx.some((x) => x.name === 'thunder')).toBe(true);
+  });
+
+  test('夕方に入るのと同じ一コマで嵐が来たら、夕方の知らせを重ねない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'cloudy';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79.95;
+    g.wx.left = -0.05;
+    g.wx.plan = [{ w: 'storm', dur: 500, told: true }, { w: 'cloudy', dur: 5000, told: false }];
+    g.sfx.length = 0;
+    Wx.update(g, 0.1);
+    expect(g.wx.now).toBe('storm');
+    expect(g.log.length).toBe(0);
+    expect(g.sfx.some((x) => x.name === 'thunder')).toBe(false);
+  });
+
+  test('嵐の中で、夜の雨は知らせない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+  });
+
   test('夕方の知らせは、日暮れ前に終わる天気を数えない', () => {
     const g = newGame();
     g.log.length = 0;
@@ -289,6 +329,18 @@ describe('面白さのための手', () => {
     g.wx.plan = [{ w: 'storm', dur: 60, told: true }, { w: 'cloudy', dur: 5000, told: false }];
     Wx.update(g, 0.1);
     expect(g.log.length).toBe(0);
+  });
+
+  test('節目：前の年に降った初雪の知らせを、時が流れた後の冬に持ち越さない', () => {
+    const g = newGame();
+    beforeFirstSnow(g, 100);
+    g.clock.day += g.cal.yearLen * 2;
+    g.wx.plan = [];
+    g.wx.left = 1000;
+    g.wx.firstSnowYear = 0;
+    g.wx.snowNews = true;
+    Wx.update(g, 0.1);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(false);
   });
 
   test('初雪の日でも、これから来る天気の兆しを先に話す', () => {
