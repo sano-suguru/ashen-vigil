@@ -114,9 +114,8 @@ export function hasPerch(g: Game, s: Settlement): boolean {
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
 export function stepFoot(g: Game, b: Building): { x: number; y: number } {
-  // 模型の +y の向き（集落の内側。柵と同じ向きで置く）。
-  const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
-  return standAt(g, b.x + nx * (b.d / 2 + 5), b.y + ny * (b.d / 2 + 5));
+  // 戸口（模型の +y の側の縁の外。柵と同じ向きで置くので、集落の内側）。
+  return standAt(g, b.doorX, b.doorY);
 }
 
 /** (x, y) が踏み台の上り口か（矢も石もなくても、手の武器で戦えるので上がる）。 */

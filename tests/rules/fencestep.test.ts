@@ -199,6 +199,8 @@ describe('踏み台を据える（§36）', () => {
     // 柵の線から外向きに測った遠さ（負なら内側）。
     const outward = (p: { x: number; y: number }) => ((p.x - f.x) * ox + (p.y - f.y) * oy) / l;
     expect(outward({ x: st.doorX, y: st.doorY }), '戸口は柵の内側').toBeLessThan(-f.d / 2);
+    // 建てる者がどこから歩き出すかを世界の成り行きに任せない（柵の外で仕事を取った者を数えない）。
+    for (const r of g.rOf(s)) { r.x = s.x; r.y = s.y; r.inside = null; r.task = null; }
     let far = -Infinity, builders = 0;
     const built = run(g, 90, {
       until: () => st.progress >= 1,

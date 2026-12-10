@@ -741,7 +741,7 @@ export class Game {
       b.doorY = y;
     } else {
       // 戸口は模型の南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
-      // 見張り台は梯子の下、柵の踏み台は村の内側になる（§36。南の柵の踏み台を柵の外から建てさせない）。
+      // 見張り台は梯子の下、柵の踏み台は村の内側になる（南の柵の踏み台を、柵の外から建てさせない）。
       const r = def.walkable ? d / 2 + DOOR_OUT : bodyRect(b).y1 + DOOR_OUT - y;
       b.doorX = x - Math.sin(rot) * r;
       b.doorY = y + Math.cos(rot) * r;
