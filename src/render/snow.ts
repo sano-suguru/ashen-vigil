@@ -1,6 +1,6 @@
 // 冬の地面の雪（設計書 §15・§50）。地面を焼く時（ground.ts）と、雪の上の足跡（renderer.ts）が同じ決まりで雪のある所を見る。
 // 雪は一様に塗らず、原因のある所で深く・薄くする：地面の種類（踏み固めた道と広場・風の払う岩場・湿った沼・燠の残る灰の地は薄い）、
-// 風の吹き溜まりのむら、人の住む家のまわりの暖かさ。冬の進みで、初めはうっすら・真冬は深く・終わりは溶けて地面が増える。
+// 風の吹き溜まりのむら、人の住む家のまわりの暖かさ、建物の陰（日の当たらない側は溶けにくい）。冬の進みで、初めはうっすら・真冬は深く・終わりは溶けて地面が増える。
 import {
   G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD,
 } from '../world/world';
@@ -34,6 +34,9 @@ HOLD[G_VILLAGE] = 0.62; HOLD[G_ROAD] = 0.5;
 // 岩場は風に払われ、沼は湿って溶けやすく、灰の地は燠の熱が残る。
 HOLD[G_ROCK] = 0.45; HOLD[G_SWAMP] = 0.38; HOLD[G_WASTE] = 0.25;
 
+/** 陰の中で、暖かさが雪を溶かさずに済む割合と、陰が足す雪の厚さ。 */
+const SHADE_KEEP = 0.8, SHADE_GAIN = 0.3;
+
 /** 吹き溜まりのむらのノイズの種と大きさ（焼く側は同じ値の RowNoise で引く）。 */
 export const DRIFT_SEED = 311, DRIFT_FINE_SEED = 312;
 export const DRIFT_X = 46, DRIFT_Y = 30, DRIFT_FINE = 9;
@@ -59,12 +62,32 @@ export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
 }
 
 /**
- * 雪の厚さ（0..1。0 は地面が見える）。level は雪の深さの段を 0..1 にした値、drift は吹き溜まりのむら、warm は暖かさ。
+ * 建物が地面に落とす陰の形（建物の中心からの、1 単位ごとの升目。値は 0..1 で、縁はぼかしてある）。
+ * 日の向きは世界に決まっているので、建物の形と向きごとに一度作れば変わらない（stack.ts の shadeMask）。
+ */
+export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Float32Array };
+/** 建物の陰：その建物の中心と、陰の形。 */
+export type Shade = { x: number; y: number; m: ShadeMask };
+
+/** 建物の陰の濃さ（0..1）。 */
+export function shadeAt(shade: readonly Shade[], x: number, y: number): number {
+  let k = 0;
+  for (const s of shade) {
+    const ix = Math.floor(x - s.x) - s.m.x0, iy = Math.floor(y - s.y) - s.m.y0;
+    if (ix < 0 || iy < 0 || ix >= s.m.w || iy >= s.m.h) continue;
+    k = Math.max(k, s.m.k[ix + iy * s.m.w]);
+  }
+  return k;
+}
+
+/**
+ * 雪の厚さ（0..1。0 は地面が見える）。level は雪の深さの段を 0..1 にした値、drift は吹き溜まりのむら、warm は暖かさ、shade は建物の陰。
+ * 陰の中は日に溶かされないので厚く残り、暖かい家の陰の側でも雪が残る（日なたの側だけ地面が出る）。
  * 薄い所は、雪の点と地面の点がまだらに混ざって描かれる（焼く側が、この値とドットごとのくじで選ぶ）。
  */
-export function snowDepth(g: number, level: number, drift: number, warm: number): number {
+export function snowDepth(g: number, level: number, drift: number, warm: number, shade = 0): number {
   const hold = HOLD[g];
   if (!(hold > 0) || level <= 0) return 0;
-  const d = level * (0.35 + 0.75 * hold) + (drift - 0.5) * 1.1 - (1 - hold) * 0.45 - warm * 1.1;
+  const d = level * (0.35 + 0.75 * hold) + (drift - 0.5) * 1.1 - (1 - hold) * 0.45 * (1 - shade) - warm * 1.1 * (1 - shade * SHADE_KEEP) + shade * SHADE_GAIN;
   return Math.max(0, Math.min(1, (d - 0.3) * 2.2));
 }

@@ -2,7 +2,7 @@
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
-import { SNOW_STEPS } from './snow';
+import { SNOW_STEPS, type ShadeMask } from './snow';
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -655,6 +655,71 @@ const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
 const RIM_FAR = 10;
 /** 影の画素の種類：なし・中・根元に近い縁・遠い縁。 */
 const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
+
+const shadeMasks = new Map<string, ShadeMask>();
+/** 陰の縁をぼかす幅（単位）。 */
+const SHADE_BLUR = 2;
+
+/**
+ * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。模型の柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
+ * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
+ */
+export function shadeMask(name: ModelName, variant: number, rot: number, scale: number, dx: number, dy: number): ShadeMask {
+  const key = `${name}:${variant}:${rot.toFixed(3)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
+  const had = shadeMasks.get(key);
+  if (had) return had;
+  const m = model(name, variant, false);
+  const c = Math.cos(rot), s = Math.sin(rot), hw = m.w / 2, hd = m.d / 2;
+  const tops = new Float32Array(m.w * m.d);
+  let maxTop = 0;
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      let z = m.h - 1;
+      while (z >= 0 && !m.get(x, y, z)) z--;
+      tops[x + y * m.w] = (z + 1) * scale;
+      maxTop = Math.max(maxTop, (z + 1) * scale);
+    }
+  const R = Math.hypot(hw, hd) * scale, pad = SHADE_BLUR * 2 + 2;
+  const ex = dx * maxTop, ey = dy * maxTop;
+  const x0 = Math.floor(Math.min(-R, -R + ex)) - pad, y0 = Math.floor(Math.min(-R, -R + ey)) - pad;
+  const w = Math.ceil(Math.max(R, R + ex)) + pad - x0, h = Math.ceil(Math.max(R, R + ey)) + pad - y0;
+  const k = new Float32Array(w * h);
+  const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, sub = Math.max(1, Math.ceil(scale));
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      const top = tops[x + y * m.w];
+      if (top <= 0) continue;
+      const reach = top * len;
+      for (let v = 0; v < sub; v++)
+        for (let u = 0; u < sub; u++) {
+          const X = x + (u + 0.5) / sub - hw, Y = y + (v + 0.5) / sub - hd;
+          const ox = (X * c - Y * s) * scale, oy = (X * s + Y * c) * scale;
+          for (let t = 0; t <= reach; t += 1) {
+            const ix = Math.floor(ox + ux * t) - x0, iy = Math.floor(oy + uy * t) - y0;
+            k[ix + iy * w] = 1;
+          }
+        }
+    }
+  // 縁をぼかす（横と縦に箱で二度ずつ）。陰の縁で雪がくっきり切れず、まだらにほどける。
+  const tmp = new Float32Array(w * h);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const xx = x + i; if (xx >= 0 && xx < w) sum += k[xx + y * w]; }
+        tmp[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
+      }
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const yy = y + i; if (yy >= 0 && yy < h) sum += tmp[x + yy * w]; }
+        k[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
+      }
+  }
+  const out = { key, x0, y0, w, h, k };
+  shadeMasks.set(key, out);
+  return out;
+}
 
 /**
  * 影の絵を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表す鍵で、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素）。

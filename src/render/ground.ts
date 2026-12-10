@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { snowDepth as snowDepth__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm } from './snow';
+import { snowDepth as snowDepth__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -363,8 +363,8 @@ type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
 type Scorch = World['scorches'][number];
 
-/** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所。 */
-export type GroundSnow = { step: number; warm: readonly Warm[] };
+/** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
+export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
 
 /** 一つの塊を焼く間の値と、一行を焼く処理。 */
 class ChunkBake {
@@ -409,6 +409,8 @@ class ChunkBake {
   readonly snow: number;
   readonly warm: Warm[];
   readonly rowWarm: Warm[] = [];
+  readonly shade: Shade[];
+  readonly rowShade: Shade[] = [];
   readonly nDrift: RowNoise; readonly nDriftFine: RowNoise;
 
   constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray, snow: GroundSnow) {
@@ -437,6 +439,7 @@ class ChunkBake {
     this.ground = world.ground; this.biome = world.terrain.biome;
     this.snow = snow.step / SNOW_STEPS;
     this.warm = this.snow > 0 ? snow.warm.filter((w) => hit(w)) : [];
+    this.shade = this.snow > 0 ? snow.shade.filter((s) => shadeTouches(s, X0, Y0, X1, Y1)) : [];
     this.nDrift = new RowNoise(seed + DRIFT_SEED); this.nDriftFine = new RowNoise(seed + DRIFT_FINE_SEED);
   }
 
@@ -453,6 +456,9 @@ class ChunkBake {
     const snow = this.snow, rowWarm = this.rowWarm, nDrift = this.nDrift, nDriftFine = this.nDriftFine;
     rowWarm.length = 0;
     for (const w of this.warm) if (Math.abs(y - w.y) < w.r) rowWarm.push(w);
+    const rowShade = this.rowShade;
+    rowShade.length = 0;
+    for (const s of this.shade) { const iy = Math.floor(y - s.y) - s.m.y0; if (iy >= 0 && iy < s.m.h) rowShade.push(s); }
     const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
     micro.row(y);
@@ -683,7 +689,12 @@ class ChunkBake {
           if (Math.abs(dx) < w.r) { const dd = Math.sqrt(dx * dx + dy * dy); if (dd < w.r) warmK = Math.max(warmK, 1 - dd / w.r); }
         }
         const drift = nDrift.at(x / DRIFT_X, y / DRIFT_Y) * 0.75 + nDriftFine.at(x / DRIFT_FINE, y / DRIFT_FINE) * 0.25;
-        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK);
+        let shadeK = 0;
+        for (const s of rowShade) {
+          const sm = s.m, ix = Math.floor(x - s.x) - sm.x0;
+          if (ix >= 0 && ix < sm.w) { const v = sm.k[ix + (Math.floor(y - s.y) - sm.y0) * sm.w]; if (v > shadeK) shadeK = v; }
+        }
+        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK);
         // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
         const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + 313) < depth * 1.25);
         if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {
@@ -716,29 +727,35 @@ export class Ground {
   /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
   /** いま焼く雪（setSnow で変える）。 */
-  private snow: GroundSnow = { step: 0, warm: [] };
+  private snow: GroundSnow = { step: 0, warm: [], shade: [] };
 
   constructor(private world: World) {}
 
   /**
-   * 地面の雪を決める。深さの段か暖かい所が変わったら、どの塊も焼き直しを待つ（焼き直すまでは前の絵を描く）。
+   * 地面の雪を決める。深さの段が変わったら、どの塊も焼き直しを待つ（焼き直すまでは前の絵を描く）。
    * 段は一日に一度しか変わらないので、焼き直しは夜明けごとに一度で済む。
    */
-  setSnow(step: number, warm: readonly Warm[]): void {
+  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = []): void {
     const was = this.snow;
-    if (was.step === step && (step === 0 || sameWarm(was.warm, warm))) return;
-    this.snow = { step, warm: warm.slice() };
+    if (was.step === step && (step === 0 || (sameWarm(was.warm, warm) && sameShade(was.shade, shade)))) return;
+    this.snow = { step, warm: warm.slice(), shade: shade.slice() };
     if (was.step !== step) {
       for (const e of this.chunks.values()) e.stale = true;
       this.job = null;
       return;
     }
-    // 深さが同じで暖かい所だけが変わった時（家に人が住んだ・空いた）は、増えた所と消えた所にかかる塊だけを焼き直す。
-    const key = (w: Warm) => `${w.x},${w.y},${w.r}`;
-    const before = new Set(was.warm.map(key)), after = new Set(warm.map(key));
-    for (const w of [...was.warm.filter((v) => !after.has(key(v))), ...warm.filter((v) => !before.has(key(v)))]) {
-      const cx0 = Math.max(0, Math.floor((w.x - w.r) / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor((w.x + w.r) / CHUNK));
-      const cy0 = Math.max(0, Math.floor((w.y - w.r) / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor((w.y + w.r) / CHUNK));
+    // 深さが同じで暖かい所か陰だけが変わった時（家に人が住んだ・空いた、建物が建った・崩れた）は、増えた所と消えた所にかかる塊だけを焼き直す。
+    const changed = <T>(a: readonly T[], b: readonly T[], key: (v: T) => string) => {
+      const ka = new Set(a.map(key)), kb = new Set(b.map(key));
+      return [...a.filter((v) => !kb.has(key(v))), ...b.filter((v) => !ka.has(key(v)))];
+    };
+    const boxes = [
+      ...changed(was.warm, warm, warmKey).map((w) => [w.x - w.r, w.y - w.r, w.x + w.r, w.y + w.r]),
+      ...changed(was.shade, shade, shadeKey).map((s) => [s.x + s.m.x0, s.y + s.m.y0, s.x + s.m.x0 + s.m.w, s.y + s.m.y0 + s.m.h]),
+    ];
+    for (const [bx0, by0, bx1, by1] of boxes) {
+      const cx0 = Math.max(0, Math.floor(bx0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(bx1 / CHUNK));
+      const cy0 = Math.max(0, Math.floor(by0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(by1 / CHUNK));
       for (let cy = cy0; cy <= cy1; cy++)
         for (let cx = cx0; cx <= cx1; cx++) {
           const e = this.chunks.get(cx + cy * this.cols);
@@ -954,6 +971,20 @@ export class Ground {
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
   }
+}
+
+const warmKey = (w: Warm) => `${w.x},${w.y},${w.r}`;
+const shadeKey = (s: Shade) => `${s.x},${s.y},${s.m.key}`;
+
+function shadeTouches(s: Shade, X0: number, Y0: number, X1: number, Y1: number): boolean {
+  const x0 = s.x + s.m.x0, y0 = s.y + s.m.y0;
+  return x0 + s.m.w > X0 && x0 < X1 && y0 + s.m.h > Y0 && y0 < Y1;
+}
+
+function sameShade(a: readonly Shade[], b: readonly Shade[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].x !== b[i].x || a[i].y !== b[i].y || a[i].m !== b[i].m) return false;
+  return true;
 }
 
 function sameWarm(a: readonly Warm[], b: readonly Warm[]): boolean {

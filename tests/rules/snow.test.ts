@@ -2,7 +2,9 @@
 // 足跡は雪の上にだけ残り、すぐに消える。
 import { describe, expect, test } from 'vitest';
 import { makeCalendar } from '../../src/game/time';
-import { snowStep, snowDepth, driftAt, warmthAt, SNOW_STEPS } from '../../src/render/snow';
+import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS } from '../../src/render/snow';
+import { shadeMask } from '../../src/render/stack';
+import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
 import { Ground } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
@@ -70,6 +72,26 @@ describe('雪の残り方', () => {
     expect(warmthAt(warm, 100, 100)).toBe(1);
     expect(warmthAt(warm, 110, 100)).toBeCloseTo(0.5);
     expect(warmthAt(warm, 130, 100)).toBe(0);
+  });
+
+  test('建物の陰は日と反対の側に落ち、陰の中は暖かい家のそばでも雪が残る', () => {
+    // 日と反対（東・北）へ、高さ 1 あたり 1 単位伸びる陰。
+    const m = shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6);
+    const shade = [{ x: 0, y: 0, m }];
+    // 陰の重心は建物の中心から陰の向きにずれ、建物の先の陰の側には陰があり、日なたの側にはない。
+    let sx = 0, sy = 0, sk = 0;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const v = m.k[x + y * m.w]; sx += (x + m.x0) * v; sy += (y + m.y0) * v; sk += v; }
+    expect(sx / sk).toBeGreaterThan(5);
+    expect(sy / sk).toBeLessThan(-4);
+    expect(shadeAt(shade, 40, -35)).toBeGreaterThan(0.5);
+    expect(shadeAt(shade, -40, 60)).toBe(0);
+    expect(shadeAt(shade, 500, 500)).toBe(0);
+    // 同じ形と向きなら、作り置きを返す（地面は形が同じかで焼き直しを決める）。
+    expect(shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6)).toBe(m);
+    const depth = (warm: number, sh: number) => snowDepth(G_VILLAGE, 0.75, 0.5, warm, sh);
+    expect(depth(0.6, 0)).toBe(0);
+    expect(depth(0.6, 1)).toBeGreaterThan(0);
+    expect(depth(0, 1)).toBeGreaterThan(depth(0, 0));
   });
 
   test('むらはシードで決まる', () => {
@@ -141,6 +163,12 @@ describe('地面を焼く', () => {
     expect(stale.length).toBeGreaterThanOrEqual(1);
     expect(stale.length).toBeLessThanOrEqual(4);
     expect(stale.length).toBeLessThan(chunks.chunks.size);
+    // 建物の陰が増えた時も同じ。
+    for (const e of chunks.chunks.values()) e.stale = false;
+    ground.setSnow(2, [spot], [{ x: k.x, y: k.y, m: shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6) }]);
+    const shaded = [...chunks.chunks.values()].filter((e) => e.stale).length;
+    expect(shaded).toBeGreaterThanOrEqual(1);
+    expect(shaded).toBeLessThanOrEqual(4);
   });
 });
 
