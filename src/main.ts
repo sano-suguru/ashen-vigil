@@ -579,7 +579,7 @@ function memoryFrame(dt: number): void {
   // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
-  const weather = game.weather, lightning = game.lightning;
+  const wx = game.wx, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
   // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
   // 年が変わった時だけ作り直す（墓の数え直しや写しを、フレームごとにしない）。
@@ -591,6 +591,7 @@ function memoryFrame(dt: number): void {
   try {
     for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
     game.clock = { ...clock, day, t };
+    game.wx = { ...wx, plan: [] };
     game.weather = 'clear';
     game.lightning = 0;
     game.lights.scenery = { day: past, x: cam.x, y: cam.y };
@@ -599,7 +600,7 @@ function memoryFrame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, time });
   } finally {
     game.clock = clock;
-    game.weather = weather;
+    game.wx = wx;
     game.lightning = lightning;
     game.lights.scenery = null;
     game.swapBuildings(buildings);

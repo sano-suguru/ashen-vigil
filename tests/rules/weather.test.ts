@@ -65,12 +65,6 @@ function shoalCells(w: World, lo: number, hi: number): number[] {
 }
 
 describe('天候', () => {
-  test('霧の日がある', () => {
-    const g = newGame();
-    let fogs = 0;
-    for (let i = 0; i < 200; i++) { g.clock.day = 1 + (i % 20); g.rollWeather(); if (g.weather === 'fog') fogs++; }
-    expect(fogs).toBeGreaterThan(4);
-  });
 
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
     const g = newGame();
@@ -101,7 +95,7 @@ describe('川', () => {
     expect(g.world.baseNav[water]).not.toBe(N_BLOCK);
   });
 
-  test('春（と嵐の日）は浅瀬が渡れない', () => {
+  test('春は浅瀬が渡れない', () => {
     const g = newGame();
     const { ford } = riverCells(g);
     g.clock.day = 1; g.weather = 'cloudy'; g.applyWeather();
@@ -109,7 +103,7 @@ describe('川', () => {
     if (ford >= 0) expect(g.world.baseNav[ford]).toBe(N_BLOCK);
   });
 
-  test('夜明けに天候を決め、川の様子は続くフレームで変え、獣はその後に増やす（夜明けのフレームを軽くする）', () => {
+  test('夜明けの川の様子は続くフレームで変え、獣はその後に増やす（夜明けのフレームを軽くする）', () => {
     const g = newGame();
     const d = g.clock.day;
     g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
@@ -117,12 +111,9 @@ describe('川', () => {
     g.animals = g.animals.slice(0, 10);
     g.update(STEP, null);
     expect(g.clock.day).toBe(d + 1);
-    expect(g.weatherDay).toBe(d + 1);
     expect(g.animals.length).toBe(10);
     const s = seasonOf(g.cal, g.clock.day);
-    const want = s === 3 ? (seasonDay(g.cal, g.clock.day) < Math.max(1, Math.round(g.cal.plan[3] * ICING_SHARE)) ? 'icing' : 'frozen') : s === 0 || g.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
-    // 川を変えるより先に、天候を決めた時に、雪の日の歩みの重さは効いている。
-    expect(g.world.snowMul).toBe(g.weather === 'snow' ? 0.85 : 1);
+    const want = s === 3 ? (seasonDay(g.cal, g.clock.day) < Math.max(1, Math.round(g.cal.plan[3] * ICING_SHARE)) ? 'icing' : 'frozen') : s === 0 || g.wx.swollen ? 'flood' : s === 1 ? 'low' : 'normal';
     // 必ず川の様子が変わるように、いまの様子をずらしておく。
     if (g.world.riverMode === want) g.world.setRiverMode(want === 'frozen' ? 'normal' : 'frozen');
     // 次のフレームは木の伐採と育ち。川はまだ変えない。

@@ -48,6 +48,7 @@ import * as Oath from './oath';
 import * as Werewolf from './werewolf';
 import * as Downed from './downed';
 import * as Hands from './hands';
+import * as Wx from './weather';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -112,7 +113,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 58;
+export const SAVE_VERSION = 59;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -136,8 +137,7 @@ export interface SaveData {
   body: Body;
   log: LogEntry[];
   chronicle: LogEntry[];
-  weather: Weather;
-  weatherDay: number;
+  wx: Wx.WxState;
   dawnStage: number;
   explored: string;
   sites: boolean[];
@@ -230,8 +230,18 @@ export class Game {
   body: Body;
   log: LogEntry[] = [];
   chronicle: LogEntry[] = [];
-  weather: Weather = 'cloudy';
-  weatherDay = 1;
+  /** 天気の移り変わり（§49。weather.ts）。 */
+  wx: Wx.WxState = Wx.fresh();
+  /** 今の天気。書き換えると、移る途中を飛ばしてすぐその天気にする（テストと道具のため）。 */
+  get weather(): Weather {
+    return this.wx.now;
+  }
+  set weather(w: Weather) {
+    this.wx.now = this.wx.from = w;
+    this.wx.mix = 1;
+  }
+  /** 雨のたまり具合で川の様子が変わった（フレームの終わりに applyWeather で川を変える）。 */
+  riverDue = false;
   /** ミニマップの踏破（32 単位ごと）。 */
   explored: Uint8Array;
   /** 最後の集落が落ちた日。生き残りの集落が一つもない間だけ持つ（世界は終わらない。§30）。 */
@@ -671,7 +681,8 @@ export class Game {
     Village.rebuildNav(this);
     this.navDirty = false;
     Wildlife.populate(this);
-    this.rollWeather();
+    Wx.init(this);
+    this.applyWeather();
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
@@ -952,7 +963,9 @@ export class Game {
 
     if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
-    if (this.weather === 'storm' && this.rng.chance(dt / 14)) {
+    Wx.update(this, dt);
+    const storm = Wx.amount(this, 'storm');
+    if (storm > 0.3 && this.rng.chance((dt / 14) * storm)) {
       this.lightning = 1;
       this.play('thunder');
     }
@@ -963,6 +976,7 @@ export class Game {
     // 川の様子は、フレームの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、
     // フレームの初めに変えると、同じフレームの住民がすぐに数え直させて、川を変える仕事と数え直しが1 フレームに重なるため。
     if (!busy && this.dawnStage === RIVER_STAGE) this.dawnRest();
+    else if (!busy && this.riverDue) this.applyWeather();
     this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }
@@ -1045,7 +1059,7 @@ export class Game {
     tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
-    this.rollWeather(false);
+    Wx.onDawn(this, n);
     Funeral.onDawn(this);
     Events.onDawn(this);
     Events.heroDawn(this);
@@ -1057,30 +1071,14 @@ export class Game {
     this.dawnStage = 4;
   }
 
-  /** 天候を決める。river が false なら、川の様子は後で applyWeather で変える（雪の歩みの重さはすぐ効かせる）。 */
-  rollWeather(river = true): void {
-    const s = seasonOf(this.cal, this.clock.day);
-    const r = this.rng.next();
-    let w: Weather;
-    if (s === 3) w = r < 0.45 ? 'snow' : r < 0.8 ? 'cloudy' : 'clear';
-    else if (s === 1) w = r < 0.45 ? 'clear' : r < 0.7 ? 'cloudy' : r < 0.88 ? 'rain' : 'storm';
-    else w = r < 0.3 ? 'clear' : r < 0.6 ? 'cloudy' : r < 0.87 ? 'rain' : 'storm';
-    // 霧（第5段階の新しい天候）：春と秋の朝に多く、霧の世界ではさらに多い（設計書 §19）。
-    const pFog = (s === 0 || s === 2 ? 0.14 : s === 3 ? 0.05 : 0.06) * (this.world.traits.includes('fog') ? 2.2 : 1);
-    if (w !== 'storm' && this.rng.chance(pFog)) w = 'fog';
-    this.weather = w;
-    this.weatherDay = this.clock.day;
-    if (river) this.applyWeather();
-    else this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
-  }
-
   /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
   applyWeather(): void {
     const s = seasonOf(this.cal, this.clock.day);
-    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
-    // 冬の初めの数日は岸の縁だけが凍り、そのあと全部が凍る。夏は水が引く（嵐の日は増水が勝つ）。設計書 §48「季節」。
+    this.riverDue = false;
+    this.world.snowMul = 1 - 0.15 * Wx.amount(this, 'snow');
+    // 冬の初めの数日は岸の縁だけが凍り、そのあと全部が凍る。夏は水が引く（雨が続いた後は増水が勝つ。§49）。設計書 §48「季節」。
     const icing = s === 3 && seasonDay(this.cal, this.clock.day) < Math.max(1, Math.round(this.cal.plan[3] * ICING_SHARE));
-    const mode = s === 3 ? (icing ? 'icing' : 'frozen') : s === 0 || this.weather === 'storm' ? 'flood' : s === 1 ? 'low' : 'normal';
+    const mode = s === 3 ? (icing ? 'icing' : 'frozen') : s === 0 || this.wx.swollen ? 'flood' : s === 1 ? 'low' : 'normal';
     const was = this.world.riverMode;
     if (this.world.setRiverMode(mode)) {
       // 歩行グリッドは setRiverMode が水のマスだけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
@@ -1091,7 +1089,7 @@ export class Game {
       BodySys.unstick(this);
       if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
       else if (mode === 'icing') this.addLog('川が岸から凍り始めた。真ん中はまだ流れていて、渡れない。', 'info');
-      else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '大雨で川が増した。浅瀬は渡れない。', 'info');
+      else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '雨が続いて川が増した。浅瀬は渡れない。', 'info');
       else if (mode === 'low') this.addLog(was === 'flood' ? '川の水が引いた。浅瀬がまた渡れる。' : '日照りで川の水が引いた。州が広がり、浅い所を歩ける。', 'info');
       else this.addLog(was === 'low' ? '川の水かさが戻った。' : '川の水が引いた。浅瀬がまた渡れる。', 'info');
     }
@@ -1148,6 +1146,7 @@ export class Game {
   passNight(): void {
     // 負荷の記録の区切りを、ここから測り直す（update を通らないので）。
     this.timing?.begin();
+    Wx.skip(this, dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day) - this.clock.t);
     if (!this.night) {
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
@@ -1195,8 +1194,7 @@ export class Game {
       body: hp ? { ...this.body, x: hp.at.x, y: hp.at.y } : this.body,
       log: this.log.slice(-80),
       chronicle: this.chronicle,
-      weather: this.weather,
-      weatherDay: this.weatherDay,
+      wx: this.wx,
       dawnStage: this.dawnStage,
       explored: encodeBits(this.explored),
       sites: this.world.sites.slice(0, this.world.genSiteCount).map((s) => s.purified),
@@ -1278,8 +1276,7 @@ export class Game {
     this.body = s.body;
     this.log = s.log;
     this.chronicle = s.chronicle;
-    this.weather = s.weather;
-    this.weatherDay = s.weatherDay;
+    this.wx = s.wx;
     this.dawnStage = s.dawnStage;
     decodeBits(s.explored, this.explored);
     this.emptySince = s.emptySince;
@@ -1313,7 +1310,7 @@ export class Game {
     this.body.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
-    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
+    this.world.snowMul = 1 - 0.15 * Wx.amount(this, 'snow');
     this.world.rebuildBaseNav();
     Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;

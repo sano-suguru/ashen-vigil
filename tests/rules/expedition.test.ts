@@ -48,7 +48,12 @@ describe('瓦礫と番人', () => {
     const at = openApproach(g, ruin);
     teleport(g, at.x, at.y);
     const fight = fighter(g, undefined, 1 / 30);
-    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).length === 0 });
+    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).every((u) => u.kind === 'tree') });
+    // 樹は根を張って動かない。ほかの番人と戦って動いた後は、樹へまっすぐ行ける所へ移り直す（試しの操作は回り道を探さない）。
+    const at2 = openApproach(g, ruin);
+    teleport(g, at2.x, at2.y);
+    const fight2 = fighter(g, undefined, 1 / 30);
+    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight2(); }, until: () => guardsOf(g, ruin).length === 0 });
     expect(guardsOf(g, ruin)).toHaveLength(0);
   });
 

@@ -112,6 +112,7 @@ import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
+import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
@@ -517,6 +518,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
   const horde = hordeLines(g);
   if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
+  // 天気の兆し（§49）。
+  const sky = Wx.lines(g);
+  if (sky.length && g.rng.chance(0.35)) return pickFresh(g, sky) ?? g.rng.pick(sky);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;

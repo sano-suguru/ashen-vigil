@@ -20,7 +20,7 @@ const open = (() => {
 })();
 /** 周りの物：建物の一覧と、開けた地面（足場はどれも組んでいない）。 */
 const among = (buildings: Building[], scaffolding: (o: Building) => boolean = () => false, world: World = open): PileSurround => ({ world, buildings, scaffolding });
-const build = (type: BuildingType, dx: number, dy: number, rot = 0): Building => g.addBuilding(g.home, type, at.x + dx, at.y + dy, rot, false);
+const build = (type: BuildingType, dx: number, dy: number, rot = 0, variant?: number): Building => g.addBuilding(g.home, type, at.x + dx, at.y + dy, rot, false, undefined, variant);
 
 /** 山の置き場所を建物の手元の座標（模型の南が正面）に戻す。 */
 const local = (b: Building, p: { x: number; y: number }) => {
@@ -144,9 +144,10 @@ describe('置いた山を覚えておく', () => {
     const b = supplied(build('storehouse', 0, 0));
     const first = new PileSpots().at(b, worldOf([b]));
     // 家の戸口の脇の山が、倉庫の山を置く所に来るように家を置く（家の体は掛からない）。
-    const h = build('house', 0, 0);
+    // 家の形はくじで決まり、形で戸口の位置が変わるので、二軒とも同じ形にする。
+    const h = build('house', 0, 0, 0, 0);
     const hp = pileSpot(h, false, among([h]));
-    const house = supplied(build('house', first.x - hp.x, first.y - hp.y));
+    const house = supplied(build('house', first.x - hp.x, first.y - hp.y, 0, 0));
     const near = pileSpot(house, false, among([house]));
     expect(Math.hypot(near.x - first.x, near.y - first.y)).toBeLessThan(1);
     const list = [b, house];
