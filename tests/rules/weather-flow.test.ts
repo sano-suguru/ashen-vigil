@@ -619,4 +619,29 @@ describe('レビューで見つかった筋書き', () => {
     Wx.update(g, 0.1);
     expect(Wx.coming(g)).toBe(null);
   });
+
+  test('夕方の雨がやんで晴れ、また降る夜は、住民は晴れ間を話す', () => {
+    const g = newGame();
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'clear', dur: 100, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe('clear');
+  });
+
+  test('明け方の近くで夜を決めても、今の天気を霧で断ち切らない', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const g = newGame(seed);
+      g.weather = 'clear';
+      g.clock.t = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - 30;
+      g.wx.left = 500;
+      g.wx.plan = [];
+      g.wx.fogs = 0;
+      g.wx.nightDay = 0;
+      Wx.planNight(g, false);
+      expect(g.wx.left).toBe(500);
+    }
+  });
 });
