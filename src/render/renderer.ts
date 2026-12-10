@@ -18,7 +18,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
-import { RELIC } from '../art/scatter';
+import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
@@ -2067,10 +2067,13 @@ export class Renderer {
       list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
     });
 
-    // 地面に落ちている物（麻袋と鉄）。
+    // 地面に落ちている物（縛った麻袋と、手前にこぼれた中身）。並んでも揃わないよう落とし物ごとに少し回すが、
+    // 中身が袋の陰に隠れない幅に留める。
     for (const d of g.drops) {
       if (this.scenery || !inView(d.x, d.y)) continue;
-      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
+      const kind = Math.max(0, DROP_KINDS.indexOf(d.res as (typeof DROP_KINDS)[number]));
+      const rot = (((d.id * 0.618) % 1) - 0.5) * 0.9;
+      list.push({ key: keyOf(d.x, d.y), draw: () => { this.drawModel('drop', kind, d.x, d.y, cam.angle + rot, 0, 1, 1, 1); this.dropGlint(d.x, d.y, ex.time); } });
     }
 
     // 骨（設計書 §19）。
@@ -2945,20 +2948,15 @@ export class Renderer {
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
-  private drawDrop(x: number, y: number, time: number): void {
-    this.shadow(x, y, 4, 0.3);
-    const s = this.cam.toScreen(x, y, 0);
+  /** 落とし物の目印：袋の口のあたりが、ときどき光る（遠目でも拾える物があると分かるように）。 */
+  private dropGlint(x: number, y: number, time: number): void {
+    const t = Math.sin(time * 3 + x);
+    if (t < 0.7) return;
+    const s = this.cam.toScreen(x, y, 10);
     const ctx = this.ctx, z = this.cam.zoom;
-    const px = (dx: number, dy: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(s.x + dx * z), Math.round(s.y + dy * z), Math.ceil(w * z), Math.ceil(h * z)); };
-    px(-4, -6, 8, 6, '#1d1410');
-    px(-3, -7, 6, 6, '#6e5a3e');
-    px(-3, -7, 6, 1, '#8c7652');
-    px(-2, -8, 4, 1, '#4a3a28');
-    px(2, -2, 3, 2, '#1d1410');
-    px(2, -2, 2, 1, '#7a3b2a');
-    px(-5, -1, 2, 1, '#6a6a70');
-    // ときどき光る（目印）。
-    if (Math.sin(time * 3 + x) > 0.75) px(-1, -9, 1, 1, '#f0e0a8');
+    ctx.fillStyle = `rgba(240,224,168,${Math.min(1, (t - 0.7) / 0.2)})`;
+    ctx.fillRect(Math.round(s.x - z * 0.5), Math.round(s.y - z * 1.5), Math.ceil(z), Math.ceil(z * 3));
+    ctx.fillRect(Math.round(s.x - z * 1.5), Math.round(s.y - z * 0.5), Math.ceil(z * 3), Math.ceil(z));
   }
 
   private flame(x: number, y: number, z: number, t: number, size: number): void {
