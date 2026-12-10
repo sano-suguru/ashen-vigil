@@ -12,6 +12,8 @@ import { VoxelModel, hash3, pick, shade } from '../render/voxel';
 const OUT = 4;
 /** 模型の外周の余白（腕木の先・はしごと支えの根元・滑車の腕が出る分）。 */
 const PAD = OUT + 18;
+/** 足場が壁から外へ張り出す長さ（支えの丸太とはしごの根元・滑車の籠まで）。描画側は、脇に積む物をこの外に置く。 */
+export const SCAFFOLD_REACH = PAD;
 /** 板を渡す段の間。描画側は、組む高さをこの刻みで決める。 */
 export const SCAFFOLD_LEVEL = 16;
 /** 一段目の高さ。 */

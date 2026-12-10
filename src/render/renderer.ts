@@ -12,6 +12,7 @@ import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
+import { pileSpot } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
@@ -2091,7 +2092,7 @@ export class Renderer {
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = this.pileSpot(b);
+        const pile = pileSpot(b, SCAFFOLDED.has(b.type) && b.type !== 'house', g.buildings);
         const v = this.pileVariant(b), a = this.cam.angle + b.rot;
         if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
       }
@@ -2446,14 +2447,6 @@ export class Renderer {
       this.modelTops.set(key, h);
     }
     return h;
-  }
-
-  /** 資材の山を置く所（戸口の脇）。戸口は建物の向きに回した正面（模型の南）の外にあるので、同じ向きに回して戸口の少し先の脇に置く。 */
-  private pileSpot(b: Building): { x: number; y: number } {
-    const c = Math.cos(b.rot), s = Math.sin(b.rot);
-    const door = (b.doorY - b.y) * c - (b.doorX - b.x) * s;
-    const lx = b.w * 0.32, ly = door + 5;
-    return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
   }
 
   /** 資材の山の模型の番号（丸太と石。建て進むほど使って減る）。何も残っていなければ null。 */

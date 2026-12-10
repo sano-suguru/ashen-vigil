@@ -23,6 +23,8 @@ const BARK = [0x5a4632, 0x52402e, 0x634d37, 0x4b3b2b];
 const END = 0x857050, END_RING = 0x6f5b40, END_CORE = 0x5e4b34;
 
 const W = 28, D = 12, H = 9;
+/** 山の長さと奥行き（模型の x と y の長さ）。描画側が、山を足場や隣の建物から離すのに使う。 */
+export const PILE_LENGTH = W, PILE_DEPTH = D;
 /** 丸太の半径と、下の段の丸太の y（真ん中・奥・手前の順に積む）。 */
 const R = 1.5;
 const ROW0 = [6, 3, 9], ROW1 = [4.5, 7.5];
