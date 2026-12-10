@@ -125,7 +125,7 @@ describe('揺れる鐘（§41）', () => {
     g.sfx.length = 0;
     Places.ringBell(g, s, 'dusk');
     expect(g.bells.has(s.id)).toBe(true);
-    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']); // 休んでいる間の一打は鳴らないので、まとめた音
+    expect(g.sfx).toHaveLength(0); // まとめた音は重ねない（一打は目を覚ましてから鳴る）
     g.resting = false;
     g.sfx.length = 0;
     for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);

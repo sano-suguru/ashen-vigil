@@ -45,8 +45,8 @@ export type Ring = keyof typeof RINGS;
  */
 export function ringBell(g: Game, s: Settlement | undefined, ring: Ring): void {
   const rg = RINGS[ring];
-  // 休んでいる間も鐘は揺らす（目を覚ました時に揺れて鳴っている）。休んでいる間の一打は鳴らない（Game.play）ので、まとめた音を鳴らす。
-  if (!g.flowing && swingBell(g, s, ring) && !g.resting) return;
+  // 休んで日暮れ・夜明けを待つ間も揺らす（その鐘で目を覚まし、一打は覚めてから鳴る）。
+  if (!g.flowing && swingBell(g, s, ring)) return;
   const ch = rg.near ? chapelOf(g, s) : undefined;
   if (rg.near && !ch) return;
   g.play(rg.whole, ch?.x ?? null, ch?.y ?? null, rg.vol);

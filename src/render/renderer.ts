@@ -2367,12 +2367,16 @@ export class Renderer {
       else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       if (!done && b.progress > 0) this.sites.set(b.id, b);
     }
-    // 落ちた集落の建てかけは、崩れずに片付けられて消える（settlement.ts）。消えた所に、崩れた時と同じ土煙を上げる。
+    // 落ちた集落の建てかけは、崩れずに片付けられて消える（settlement.ts）。消えた所に、崩れた時と同じ土煙を上げる（崩れと合わせて BURST_MAX まで）。
+    // 建物の並びを替えた時（早送りの出入り）は、覚え直すだけ。
+    let gone = fall.length;
     for (const [id, b] of this.sites) {
       if (Math.floor((seen.get(id) ?? 0) / 4) === stamp) continue;
       this.sites.delete(id);
-      if (!this.scenery && g.settlement(b.sid)?.fallen && Math.abs(b.x - cam.x) <= rx && Math.abs(b.y - cam.y) <= ry) this.burst(b, lapse, true);
+      if (!this.buildsReady || this.scenery || !g.settlement(b.sid)?.fallen || gone >= BURST_MAX) continue;
+      if (Math.abs(b.x - cam.x) <= rx && Math.abs(b.y - cam.y) <= ry) { this.burst(b, lapse, true); gone++; }
     }
+    if (!this.buildsReady) this.sites.clear();
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。

@@ -363,6 +363,8 @@ export function prefetchFall(name: ModelName, variant: number, angle: number, ru
  */
 export function bakedFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): number {
   const ai = angleIndex(angle);
+  // 欲しい段が焼けていなければ、先に焼く物に入れる（崩れ始めた後にカメラを回した時も、すぐ焼ける）。
+  if (ruinCode(ruin) > 4 && !fallBaked.has(bakedKey(name, variant, ai, ruin, cut, scale))) prefetchFall(name, variant, angle, ruin, cut, scale, performance.now() + 1000);
   let r = ruin;
   while (ruinCode(r) > 4 && !fallBaked.has(bakedKey(name, variant, ai, r, cut, scale))) r -= 0.25;
   return r;

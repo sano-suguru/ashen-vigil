@@ -4,6 +4,8 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
 import { USTATS } from '../../src/game/undead';
+import { struckSpan as beatSpan } from '../../src/game/beat';
+import { BUILD_DEFS } from '../../src/game/buildings';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
@@ -45,6 +47,18 @@ describe('働く拍子', () => {
       expect(Motion.workFrame(a + 0.01)).toBe(2); // 打った時は打つ姿
     }
     expect(hits).toBe(6);
+  });
+
+  test('一振りごとに進む仕事の量は、振り始めてから最後に当たった所までの長さ（手を止めた所で振り直しても、多く数えない）', () => {
+    for (const end of [0.5, 1.3, 2.0, 7.7]) {
+      let sum = 0, last = 0;
+      for (let a = 0; a < end; a += 0.01) {
+        const span = beatSpan(a, a + 0.01);
+        if (span) { sum += span; last = a + 0.01; }
+      }
+      const lastHit = Math.floor(last / Motion.BEAT - 0.55) * Motion.BEAT + 0.55 * Motion.BEAT;
+      expect(sum, `${end}`).toBeCloseTo(last ? lastHit : 0, 6);
+    }
   });
 
   test('溜め（振り上げる途中・振り上げ切る）は長く、打つ姿は短い', () => {
@@ -117,6 +131,30 @@ describe('働く拍子', () => {
     }
     expect(steps).toBeGreaterThanOrEqual(3);
     expect(quiet).toBeGreaterThan(steps * 10); // 振り上げている間は進まない
+  });
+
+  test('建てる手を短く止めては始め直しても、働いた時間より多くは建ち進まない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    let worked = 0;
+    for (let bout = 0; bout < 10; bout++) {
+      r.x = b.doorX; r.y = b.doorY + 4;
+      r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+      for (let i = 0; i < 30; i++) { // 0.5 秒ずつ
+        for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null;
+        g.update(1 / 60, null);
+        if (r.task?.kind === 'build' && r.task.phase === 1) worked += 1 / 60;
+      }
+    }
+    const gained = (b.progress - 0.2) * BUILD_DEFS.house.work; // 建ち進んだ分を、働いた秒に直す（技の倍率は 1 前後）
+    expect(gained).toBeGreaterThan(0);
+    expect(gained).toBeLessThanOrEqual(worked * 1.2);
   });
 
   test('石を割る住民は、つるはしの音（金槌の音の使い回しではない）', () => {

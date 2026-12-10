@@ -109,13 +109,13 @@ import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
-import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, prayChime = prayChime_;
+const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, struckSpan = struckSpan_, prayChime = prayChime_;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 
@@ -126,11 +126,11 @@ function beginWork(r: Resident, t: NonNullable<Resident['task']>): void {
   r.anim = 0;
 }
 
-/** 働く拍子を rate で進める。道具が当たった（打つ瞬間を越えた）刻みなら一振りの秒（BEAT / rate）を、ほかは 0 を返す。 */
+/** 働く拍子を rate で進める。道具が当たった刻みなら、前に当たってから（一振り目は振り始めてから）の秒を、ほかは 0 を返す。 */
 function strike(r: Resident, dt: number, rate: number): number {
   const prev = r.anim;
   r.anim += dt * rate;
-  return beatHit(prev, r.anim) ? BEAT / rate : 0;
+  return struckSpan(prev, r.anim) / rate;
 }
 
 /** need 秒を越えた後の、最初に道具が当たった刻みか（物は当たった時に出る）。拍子がどうずれても、一振り分を越えて待たない。 */

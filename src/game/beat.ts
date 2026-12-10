@@ -20,6 +20,16 @@ export function workFrame(anim: number): number {
   return p < 0.25 ? 0 : p < HIT_AT ? 1 : p < 0.68 ? 2 : 3;
 }
 
+/**
+ * prev から now へ進む間に道具が当たったら、前に当たってから（一振り目は振り始めてから）の拍子の長さを、当たらなければ 0 を返す。
+ * 一振りごとに進む仕事は、この分だけ進める（短く手を止めても、当たっていない振りの分は進まず、一振り目の分も多く数えない）。
+ */
+export function struckSpan(prev: number, now: number): number {
+  if (!beatHit(prev, now)) return 0;
+  const n = Math.floor(now / BEAT - HIT_AT);
+  return n <= 0 ? HIT_AT * BEAT : BEAT;
+}
+
 /** prev から now へ進む間に、打つ瞬間を越えたか。 */
 export function beatHit(prev: number, now: number): boolean {
   return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
