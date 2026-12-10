@@ -595,7 +595,7 @@ export class UI {
    * 窓から窓へ移った時は、前の窓で選んだ続きの押し方なので止めない。
    */
   private justOpened(): boolean {
-    return performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
+    return this.optsAt > 0 && performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
   }
 
   /** 数字キーで選ぶ。 */
