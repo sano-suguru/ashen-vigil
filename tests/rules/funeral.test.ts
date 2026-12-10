@@ -142,7 +142,7 @@ describe('主人公が亡骸を担ぐ', () => {
     expect(g.body.corpse).toBeNull();
   });
 
-  test('F で下ろすのは弔いの場のそばだけ。野では F は下ろすことにならない（G で下ろす）', () => {
+  test('担いでいる時の F：野で何もなければ下ろし、拾える物があればそちらが先。弔いの場のそばでは弔いを頼む', () => {
     const g = village();
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '旅の夜に屍者に襲われた');
@@ -152,7 +152,10 @@ describe('主人公が亡骸を担ぐ', () => {
     teleport(g, c.x, c.y);
     g.undead = [];
     expect(Funeral.shoulder(g, c)).toBeNull();
-    expect(findTarget(g)?.kind).not.toBe('lower');
+    expect(findTarget(g)?.kind).toBe('lower');
+    g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, res: 'food', amt: 1 });
+    expect(findTarget(g)?.kind).toBe('drop');
+    g.drops.pop();
     const gp = Funeral.graveplots(g, g.home)[0];
     teleport(g, gp.x, gp.y + gp.d / 2 + 14);
     const t = findTarget(g);
