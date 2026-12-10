@@ -51,6 +51,9 @@ export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def])
   return [t, { ...def, w: Math.round(w * BUILDING_SCALE), d: Math.round(d * BUILDING_SCALE) }];
 })) as Record<BuildingType, BuildDef>;
 
+/** 戸口（人が出入りに立つ所）を、建物の体の縁から外へ出す幅。 */
+export const DOOR_OUT = 6;
+
 /**
  * 型 variant の建物の敷地（ワールドの単位）。家は型ごとに模型の大きさが違うので、その型の模型に合わせる
  * （一つ目の型の大きさで取ると、大きい型が隣に寄りすぎ、戸口が体にめり込む）。ほかは BUILD_DEFS の w・d。
