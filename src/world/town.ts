@@ -101,7 +101,8 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const blocked = (x: number, y: number, m: number): boolean => {
     if ((x - cx) ** 2 + (y - cy) ** 2 > (R * 0.95 - m * 0.4) ** 2) return true;
     if (env.water(x, y) < m) return true;
-    if (Math.hypot(x - Q.x, y - Q.y) < sqR + m) return true;
+    // 家の区画は家の半径（m より広い）だけ広場から離す（m だけだと、家の壁が広場に掛かる）。
+    if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
     if (Math.hypot(x - altar.x, y - altar.y) < 40 + m) return true;
