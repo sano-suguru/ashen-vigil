@@ -147,6 +147,71 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       clock.mockRestore();
     }
   });
+
+  test('焼くべき塊が多い時だけ 1 フレームに焼く行を増やし、それでも塊を丸ごと一つは焼かない', () => {
+    const g = newGame(), k = g.body;
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    const cx = Math.floor(k.x / 256), cy = Math.floor(k.y / 256);
+    /** 一フレーム描いて、焼きかけの塊を何行焼いたか（そのフレームに焼き始めた塊）。 */
+    const rowsOfOneFrame = (ground: Ground) => {
+      const clock = steppingClock();
+      try {
+        const baked = ground.baked;
+        ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+        expect(ground.baked).toBe(baked);
+        return (ground as unknown as Inner).job!.py;
+      } finally {
+        clock.mockRestore();
+      }
+    };
+    // 少ない：まわりの輪まで焼いてあり、見えている塊の一つだけが焼き直しを待つ。
+    const few = new Ground(g.world);
+    [...few.warm({ x0: view.x0 - 256, y0: view.y0 - 256, x1: view.x1 + 256, y1: view.y1 + 256 })];
+    g.world.groundDirty.push({ x0: cx * 256 + 100, y0: cy * 256 + 100, x1: cx * 256 + 110, y1: cy * 256 + 110 });
+    const rowsFew = rowsOfOneFrame(few);
+    // 多い：見えている塊がすべて焼き直しを待ち、まわりの輪はまだない（夜明けに引いて見ていた時のような）。
+    const many = new Ground(g.world);
+    [...many.warm(view)];
+    g.world.groundDirty.push({ ...view });
+    const rowsMany = rowsOfOneFrame(many);
+    expect(rowsFew).toBeGreaterThan(0);
+    expect(rowsMany).toBeGreaterThan(rowsFew * 2);
+    expect(rowsMany).toBeLessThan(256);
+  });
+
+  test('多くなって延ばした時間は、焼くべき塊がなくなるまで延ばしたままにし、なくなれば元に戻す', () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
+    const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
+    // まわりの輪まで焼いておく。
+    [...ground.warm({ x0: view.x0 - 256, y0: view.y0 - 256, x1: view.x1 + 256, y1: view.y1 + 256 })];
+    const cx = Math.floor(k.x / 256), cy = Math.floor(k.y / 256), center = cx + cy * ground.cols;
+    const staleKeys = () => [...inner.chunks.entries()].filter(([, e]) => e.stale).map(([key]) => key);
+    const clock = steppingClock();
+    try {
+      /** 真ん中の塊一つだけを焼き直させ、焼き終えるまでのフレーム数。 */
+      const one = () => {
+        g.world.groundDirty.push({ x0: cx * 256 + 100, y0: cy * 256 + 100, x1: cx * 256 + 110, y1: cy * 256 + 110 });
+        let frames = 0;
+        do { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; } while (inner.chunks.get(center)!.stale && frames < 1000);
+        return frames;
+      };
+      const few = one();
+      // 見えている塊をすべて焼き直させる。残りが一つになってからも、一つだけの時より速く焼く。
+      g.world.groundDirty.push({ ...view });
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      expect(staleKeys().length).toBeGreaterThan(10);
+      let frames = 0;
+      while (staleKeys().length > 1 && frames < 5000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      expect(staleKeys().length).toBe(1);
+      let last = 0;
+      while (staleKeys().length && last < 1000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); last++; }
+      expect(last).toBeLessThan(few / 2);
+      // なくなったら元の時間に戻る。
+      expect(one()).toBe(few);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
 
 describe('負荷対策（§14）', () => {

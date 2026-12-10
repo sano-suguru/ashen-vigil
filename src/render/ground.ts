@@ -344,6 +344,13 @@ const KEEP = 96;
  * 焼き直しを待つ間は前の絵を描いておく。見えているのに焼けていない塊だけは、この時間を超えてもその場で焼く。
  */
 const BAKE_MS = 3;
+/**
+ * 焼くべき塊（見えている焼き直しを待つ塊と、まわりの輪のまだない塊）が多くなったら、1 フレームに焼く時間を延ばし、焼くべき塊がなくなるまで延ばしたままにする。
+ * 引く・回すと輪が一度に空き、夜明けには見えている塊がいくつも焼き直しを待つ。BAKE_MS のままだと輪が追いつかずにその場で焼き切ったり、前の絵と新しい絵の塊が長く並んだりする。
+ * 多いとみるのは、輪の縦と横の塊の数を足した数から。歩いて塊の境を斜めに越えても、空くのは輪の一列と一行（それより一つ少ない）なので、歩いている間は延ばさない。
+ * 延ばした時の時間（ms）は、塊を丸ごと一つ焼くより短くし、延ばしても、その場で焼き切った時ほどには止まらないようにする。
+ */
+const BAKE_HURRY_MS = 8;
 
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
@@ -658,6 +665,8 @@ export class Ground {
   /** 何フレームかに分けて焼いている塊（先の塊か、焼き直しを待つ塊）。 */
   private job: Bake | null = null;
   private frame = 0;
+  /** 焼くべき塊が多くなってから、まだなくなっていない（BAKE_HURRY_MS）。 */
+  private hurry = false;
   /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
 
@@ -718,17 +727,24 @@ export class Ground {
 
   /**
    * 時間の残るうちに、焼きかけの塊を焼き進める。焼きかけがなければ、見えている焼き直しを待つ塊（stale）、なければ見えている所のまわりのまだない塊を選ぶ。
+   * 焼くべき塊が多くなったら、なくなるまで使う時間を延ばす（BAKE_HURRY_MS）。
    */
   private bakeAhead(stale: number[], cx0: number, cy0: number, cx1: number, cy1: number): void {
-    const end = performance.now() + BAKE_MS;
+    const rx0 = Math.max(0, cx0 - 1), rx1 = Math.min(this.cols - 1, cx1 + 1);
+    const ry0 = Math.max(0, cy0 - 1), ry1 = Math.min(this.rows - 1, cy1 + 1);
+    let missing = 0;
+    for (let cy = ry0; cy <= ry1; cy++)
+      for (let cx = rx0; cx <= rx1; cx++) if (!this.chunks.has(cx + cy * this.cols)) missing++;
+    if (stale.length + missing >= rx1 - rx0 + 1 + ry1 - ry0 + 1) this.hurry = true;
+    const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     while (performance.now() < end) {
       if (!this.job) {
         let key = stale.find((k) => this.chunks.get(k)?.stale) ?? -1;
         if (key < 0)
-          for (let cy = Math.max(0, cy0 - 1); cy <= Math.min(this.rows - 1, cy1 + 1) && key < 0; cy++)
-            for (let cx = Math.max(0, cx0 - 1); cx <= Math.min(this.cols - 1, cx1 + 1); cx++)
+          for (let cy = ry0; cy <= ry1 && key < 0; cy++)
+            for (let cx = rx0; cx <= rx1; cx++)
               if (!this.chunks.has(cx + cy * this.cols)) { key = cx + cy * this.cols; break; }
-        if (key < 0) return;
+        if (key < 0) { this.hurry = false; return; }
         this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols));
       }
       if (!this.bakeRows(this.job, end)) return;
