@@ -10,6 +10,7 @@ import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
 import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
+import { N_BLOCK } from '../../src/world/world';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings, STEP } from '../helpers/game';
@@ -269,6 +270,42 @@ describe('置き場所探しの足もと', () => {
     }
     expect(yes).toBeGreaterThan(200);
     expect(no).toBeGreaterThan(200);
+  });
+
+  test('斜めに建つ見張り台は、回した体の角の下だけが塞がった所にも建たない', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const def = BUILD_DEFS.watchtower;
+    const rotAt = (x: number, y: number) => Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
+    // 輪の斜めの置き場所が出るまで、見つけた所に見張り台を建てていく。
+    let p = Village.findSpot(g, s, 'watchtower')!;
+    for (let i = 0; i < 8 && Math.abs(Math.sin(2 * rotAt(p.x, p.y))) < 0.8; i++) {
+      g.addBuilding(s, 'watchtower', p.x, p.y, rotAt(p.x, p.y), true);
+      p = Village.findSpot(g, s, 'watchtower')!;
+    }
+    const rot = rotAt(p.x, p.y);
+    expect(Math.abs(Math.sin(2 * rot))).toBeGreaterThan(0.8);
+    // 回した体の角の下にあって、回さない敷地（の調べる点）からは外れるマスを、いちばん角寄りに一つ選んで塞ぐ。
+    const under = (bx: number, by: number, r: number, x: number, y: number) => {
+      const ox = x - bx, oy = y - by, lx = Math.cos(r) * ox + Math.sin(r) * oy, ly = -Math.sin(r) * ox + Math.cos(r) * oy;
+      return Math.abs(lx) <= def.w / 2 && Math.abs(ly) <= def.d / 2;
+    };
+    const straight = new Set<number>();
+    for (let yy = p.y - def.d / 2; yy <= p.y + def.d / 2; yy += 2) for (let xx = p.x - def.w / 2; xx <= p.x + def.w / 2; xx += 2) straight.add(g.world.cellOf(xx, yy));
+    let k = -1, far = 0;
+    for (let cy = Math.floor((p.y - def.d) / CELL); cy <= Math.floor((p.y + def.d) / CELL); cy++)
+      for (let cx = Math.floor((p.x - def.w) / CELL); cx <= Math.floor((p.x + def.w) / CELL); cx++) {
+        const mx = cx * CELL + CELL / 2, my = cy * CELL + CELL / 2, key = cx + cy * GRID_W;
+        if (straight.has(key) || !under(p.x, p.y, rot, mx, my)) continue;
+        if (Math.hypot(mx - p.x, my - p.y) > far) { far = Math.hypot(mx - p.x, my - p.y); k = key; }
+      }
+    expect(k).toBeGreaterThanOrEqual(0);
+    g.world.baseNav[k] = N_BLOCK;
+    const q = Village.findSpot(g, s, 'watchtower')!;
+    expect(q).not.toEqual(p);
+    // 新しい置き場所の回した体は、塞いだマスに掛からない。
+    const qr = rotAt(q.x, q.y), x0 = (k % GRID_W) * CELL, y0 = Math.floor(k / GRID_W) * CELL;
+    for (let yy = y0; yy <= y0 + CELL; yy += 2) for (let xx = x0; xx <= x0 + CELL; xx += 2) expect(under(q.x, q.y, qr, xx, yy)).toBe(false);
   });
 });
 
