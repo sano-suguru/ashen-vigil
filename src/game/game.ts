@@ -1321,6 +1321,8 @@ export class Game {
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
     this.world.snowMul = 1 - 0.15 * Wx.amount(this, 'snow');
+    // 雨のたまり具合で川を変える前に保存されていても、最初のフレームの終わりで合わせる。
+    this.riverDue = true;
     this.world.rebuildBaseNav();
     Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;

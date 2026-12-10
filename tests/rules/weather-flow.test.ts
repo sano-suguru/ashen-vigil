@@ -314,4 +314,23 @@ describe('レビューで見つかった筋書き', () => {
     expect(fog).toBeGreaterThan(clear + 0.05);
     expect(early - clear).toBeLessThan((fog - clear) * 0.1);
   });
+
+  test('予定に同じ天気が続けて並ばず、移りきらないほど短い天気も残らない', () => {
+    const g = newGame();
+    g.clock.day = 3;
+    g.weather = 'cloudy';
+    g.wx.left = 100;
+    g.wx.plan = [{ w: 'rain', dur: 100, told: false }, { w: 'cloudy', dur: 100, told: false }, { w: 'clear', dur: 5, told: false }, { w: 'cloudy', dur: 100, told: false }];
+    Wx.onDawn(g, 3);
+    expect(g.wx.plan).toHaveLength(0);
+    expect(g.wx.left).toBeCloseTo(405, 5);
+  });
+
+  test('春一番を吹かせる印は、春が過ぎると持ち越さない', () => {
+    const g = newGame();
+    g.wx.galeDue = true;
+    for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 1) { g.clock.day = d; break; }
+    Wx.update(g, 1);
+    expect(g.wx.galeDue).toBe(false);
+  });
 });

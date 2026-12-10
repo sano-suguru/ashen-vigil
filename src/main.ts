@@ -741,7 +741,7 @@ function frame(dt: number): void {
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
-    weather: game.weather,
+    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で（§49）
     rainAmt: Wx.amount(game, 'storm') + 0.6 * Wx.amount(game, 'rain'),
     windMul: windMul(game),
     biome: game.world.biomeAt(k.x, k.y),

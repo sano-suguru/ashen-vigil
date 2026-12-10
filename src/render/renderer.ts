@@ -1126,13 +1126,13 @@ export class Renderer {
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
-    const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
+    const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
     const ashWant = smokeOnly ? 0 : ashK * area / (low ? 2200 : 1100);
     // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
     // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
-    const wx = SMOKE_WEATHER[g.weather];
+    const wx = SMOKE_WEATHER[mw];
     // 煙が寿命のうちに流れる遠さ（と広がり）。これだけ画面の外の煙も出して持つ。
     const smokeReach = 9 * wx.drift * 12 * wx.life + 15, hearthReach = 4 * wx.drift * 8 * wx.life + 10;
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。煙は目印の模型の火の所（館は塔の上、砦は狼煙台）から上る。
@@ -3558,7 +3558,7 @@ export class Renderer {
     this.mothTime = time;
     const pts = this.mothPts;
     pts.length = 0;
-    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    const season = seasonOf(g.cal, g.clock.day), weather = Wx.main(g), dk = this.frameDk;
     if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
     const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
     for (const l of this.frameLights) {
@@ -3599,7 +3599,7 @@ export class Renderer {
     const birds = this.birds, land = this.birdLand;
     if (!land) return;
     const season = seasonOf(g.cal, g.clock.day);
-    const sky = birdSky({ season, weather: g.weather, dk: this.frameDk });
+    const sky = birdSky({ season, weather: Wx.main(g), dk: this.frameDk });
     const shy = this.birdShy;
     shy.length = 0;
     const m = SHY_UNDEAD + BIRD_CELL;

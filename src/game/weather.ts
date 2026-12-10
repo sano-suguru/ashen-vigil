@@ -141,8 +141,8 @@ function enterSeason(g: Game): void {
   wx.season = s;
   wx.seen = 0;
   wx.fogs = 0;
-  // 春一番は、毎年ではなく、吹く年だけ。
-  if (s === 0) wx.galeDue = chance(g, 0.5);
+  // 春一番は、毎年ではなく、吹く年だけ。吹かずに春が過ぎたら、次の春まで持ち越さない。
+  wx.galeDue = s === 0 ? chance(g, 0.5) : false;
 }
 
 function duration(g: Game, w: Weather): number {
@@ -178,6 +178,20 @@ function choose(g: Game, cur: Weather, at: number): Weather {
   let r = rnd(g) * sum;
   for (const [w, p] of ws) if ((r -= p) <= 0) return w;
   return ws[ws.length - 1][0];
+}
+
+/** 移りきらないほど短い天気は前の天気に含め、続けて並んだ同じ天気は一つにする（見た目が跳ばず、何も変わらない移りもない）。 */
+const SHORTEST = 15;
+function tidy(wx: WxState): void {
+  const out: Spell[] = [];
+  for (const e of wx.plan) {
+    const prev = out.length ? out[out.length - 1] : null;
+    const same = prev ? prev.w === e.w : wx.now === e.w;
+    if (same || e.dur < SHORTEST) {
+      if (prev) { prev.dur += e.dur; prev.told ||= e.told; } else wx.left += e.dur;
+    } else out.push(e);
+  }
+  wx.plan = out;
 }
 
 /** 予定の終わり（今から何秒先まで決まっているか）。 */
@@ -229,6 +243,7 @@ export function planNight(g: Game): void {
       if (i < 0) { wx.left = start; wx.plan.length = 0; }
       else { wx.plan[i].dur -= t - start; wx.plan.length = i + 1; }
       wx.plan.push({ w: 'fog', dur: end - start, told: false });
+      tidy(wx);
     }
   }
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
@@ -298,6 +313,7 @@ export function update(g: Game, dt: number): void {
     // 季節に合わない天気は早めに終わらせ、決めてある先の天気も季節に合わせて選び直す。
     if (offSeason(wx.now, s)) wx.left = Math.min(wx.left, 20);
     wx.plan = wx.plan.filter((e) => !offSeason(e.w, s));
+    tidy(wx);
   }
   wx.mix = Math.min(1, wx.mix + dt / TRANS);
   wx.left -= dt;
@@ -338,6 +354,7 @@ export function onDawn(g: Game, deaths: number): void {
     // （替えないと、早めた分だけ次の嵐が早く来る）。
     if (rough(wx.now) && wx.now !== 'snow') wx.left = Math.min(wx.left, 30);
     for (const e of wx.plan) if (e.w === 'storm' || e.w === 'rain') { e.w = 'cloudy'; e.mark = undefined; }
+    tidy(wx);
   } else if (wx.mood < 0) wx.mood = Math.min(0, wx.mood + 0.5); // 穏やかな傾きは二日ほどで戻る
   else if (deaths === 0) wx.mood = Math.min(1, wx.mood + 0.15);
 }
@@ -349,6 +366,11 @@ export function amount(g: Game, w: Weather): number {
   if (wx.mix >= 1 || wx.from === wx.now) return a;
   const b = wx.from === w ? 1 : 0;
   return b + (a - b) * wx.mix;
+}
+
+/** 今の見た目で勝っている天気（移る途中の前半は前の天気）。混ぜられない見た目と音の切り替えに使う。 */
+export function main(g: Game): Weather {
+  return g.wx.mix < 0.5 ? g.wx.from : g.wx.now;
 }
 
 /** 雨と嵐の強さ（0..1）。 */
