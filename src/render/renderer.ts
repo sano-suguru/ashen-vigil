@@ -1533,9 +1533,9 @@ export class Renderer {
 
     // 血だまりを先に塗る（升目は先に塗った物が残るので、筋が血だまりの上を横切らない）。
     // 今倒れている者の血の溜まっている所は、そこに留まった秒で広がり、動けば足元で溜まり直す。
-    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, r.heading); }
+    for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, p.lie); }
     const k = g.body, kp = k.down?.pool;
-    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, k.facing);
+    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, kp.lie);
     // 跡は新しい物から置く（朝に薄れかけた古い跡が、上を通った新しい跡を薄くしないように）。
     const trails = g.trails;
     for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.a, t.flow); }

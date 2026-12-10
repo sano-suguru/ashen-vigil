@@ -581,7 +581,7 @@ describe('出立する騎士を見送る人（§41）', () => {
     for (const o of g.rOf(s)) { o.x = n.x + 2000; o.y = n.y; }
     const [a, b] = near;
     for (const o of [a, b]) { o.x = n.x + 30; o.y = n.y; o.inside = null; o.sayT = 0; }
-    a.down = { t: 99, by: 'zombie', raise: 0, since: 0, pool: { x: a.x, y: a.y, t: 0 } };
+    a.down = { t: 99, by: 'zombie', raise: 0, since: 0, pool: { x: a.x, y: a.y, t: 0, lie: 0 } };
     expect(Npc.seerOff(g, s, n)).toBe(b);
     // 騎士の住民（体がなくても）は描かれないので見送らない。
     b.job = 'knight';

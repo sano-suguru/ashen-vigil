@@ -73,19 +73,19 @@ function trailStep(g: Game, last: { x: number; y: number } | undefined, x: numbe
 }
 const trailLast = new WeakMap<object, { x: number; y: number }>();
 
-/** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。lie は倒れていた体の向き。 */
-function leavePool(g: Game, d: Down, lie: number, flow?: number): void {
-  addTrail(g, { x: d.pool.x, y: d.pool.y, a: lie, kind: 'pool', size: poolSize(d.pool.t), alpha: 1, flow });
+/** 血の溜まっていた所に血だまりを残す（起きた・死んだ時と、そこから動いた時）。広がりはそこに留まっていた長さから。 */
+function leavePool(g: Game, d: Down, flow?: number): void {
+  addTrail(g, { x: d.pool.x, y: d.pool.y, a: d.pool.lie, kind: 'pool', size: poolSize(d.pool.t), alpha: 1, flow });
 }
 /** 一つ所に留まった秒で広がる血だまりの大きさ（1 で並の大きさ）。 */
 export function poolSize(t: number): number {
   return Math.min(1.6, 0.4 + t / 40);
 }
-/** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。 */
+/** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。lie は今の体の向き（溜まり直す時に覚え、這う間に形が回らないように）。 */
 function bleed(g: Game, d: Down, x: number, y: number, lie: number, dt: number): void {
   if (dist(d.pool.x, d.pool.y, x, y) >= DOWN.gap) {
-    if (d.pool.t >= DOWN.stain) leavePool(g, d, lie, Math.atan2(y - d.pool.y, x - d.pool.x));
-    d.pool = { x, y, t: 0 };
+    if (d.pool.t >= DOWN.stain) leavePool(g, d, Math.atan2(y - d.pool.y, x - d.pool.x));
+    d.pool = { x, y, t: 0, lie };
   }
   d.pool.t += dt;
 }
@@ -106,7 +106,7 @@ export function fall(g: Game, r: Resident, by: string): void {
   Watch.dropResident(g, r); // 高い所で倒れた者は、登り口に落ちる
   r.hp = 0;
   r.cut = Math.min(100 * (1 - DOWN.minCap), (r.cut ?? 0) + 100 * DOWN.cut);
-  r.down = { t: DOWN.bleed, by, raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0 }, cryT: g.rng.range(4, 8) };
+  r.down = { t: DOWN.bleed, by, raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) };
   trailLast.delete(r); // 前に倒れた時の跡から筋をつながない
   r.task = null;
   r.attackT = 0;
@@ -130,7 +130,7 @@ export function bodyFall(g: Game, by: string): void {
   Watch.dropHero(g);
   k.hp = 0;
   k.cut = Math.min(k.maxHp * (1 - DOWN.minCap), (k.cut ?? 0) + k.maxHp * DOWN.cut);
-  k.down = { t: DOWN.heroBleed, by, raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0 }, callT: 0 };
+  k.down = { t: DOWN.heroBleed, by, raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0, lie: k.facing }, callT: 0 };
   trailLast.delete(k); // 前に倒れた時の跡から筋をつながない
   k.action = 'none';
   k.actionT = 0;
@@ -158,7 +158,7 @@ function untarget(g: Game, kind: Undead['targetKind'], id: number): void {
 export function raise(g: Game, r: Resident, by: number, herb = false): void {
   const d = r.down;
   if (!d) return;
-  leavePool(g, d, r.heading);
+  leavePool(g, d);
   r.down = undefined;
   r.hp = Math.min(capOf(r), 100 * (herb ? DOWN.herbHp : DOWN.raiseHp));
   r.hurtT = 0;
@@ -177,7 +177,7 @@ export function bodyRaise(g: Game, by: Resident): void {
   const k = g.body;
   const d = k.down;
   if (!d) return;
-  leavePool(g, d, k.facing);
+  leavePool(g, d);
   k.down = undefined;
   k.hp = Math.min(bodyCap(g), k.maxHp * DOWN.raiseHp);
   k.invulnT = 1;
@@ -196,14 +196,14 @@ export function bodyRaise(g: Game, by: Resident): void {
 /** 主人公の死（倒れたまま血を流し尽くした・倒れている間に打たれた）。 */
 function bodyDies(g: Game, cause: string): void {
   const k = g.body;
-  if (k.down) leavePool(g, k.down, k.facing);
+  if (k.down) leavePool(g, k.down);
   k.down = undefined;
   Body.heroDies(g, cause);
 }
 
 /** 住民の死（倒れたまま）。 */
 function residentDies(g: Game, r: Resident, cause: string): void {
-  if (r.down) leavePool(g, r.down, r.heading);
+  if (r.down) leavePool(g, r.down);
   r.down = undefined;
   Residents.die(g, r, cause);
 }

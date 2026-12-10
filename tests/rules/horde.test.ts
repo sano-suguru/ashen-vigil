@@ -242,7 +242,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     addAdults(g, s, 6);
     const all = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15);
     expect(all.length).toBeGreaterThanOrEqual(1);
-    for (const r of all) r.down = { t: 99, by: 'zombie', raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0 } };
+    for (const r of all) r.down = { t: 99, by: 'zombie', raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: 0 } };
     expect(Undead.omenWatch(g, s)).toBeUndefined();
     const w = all[0];
     w.down = undefined;
