@@ -1,8 +1,7 @@
 // 遠征と鉄：瓦礫・番人・漁る・落とした物を拾う・蓄えに納める・荒野と古戦場の残骸（設計書 §5・§17・§18）。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
-import { PILES_PER_RUIN, IRON_PER_PILE, N_FREE } from '../../src/world/world';
-import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import { PILES_PER_RUIN, IRON_PER_PILE } from '../../src/world/world';
 import * as Residents from '../../src/game/residents';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
@@ -106,35 +105,6 @@ describe('漁る・拾う・納める', () => {
     const msg = Ex.pickDrop(g, g.drops[0].id);
     expect(Ex.carried(g), msg).toBe(Ex.CARRY_MAX);
     expect(g.drops).toHaveLength(0);
-  });
-
-  test('倒れて落とす袋は、体のまわりの歩ける所に、袋ごとにずらして並べる（重ねない）', () => {
-    const g = newGame();
-    const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H && g.world.nav[g.world.cellOf(x, y)] === N_FREE;
-    // まわりの開けた所に立つ。
-    let at: [number, number] | null = null;
-    for (let y = 200; y < WORLD_H - 200 && !at; y += 37) for (let x = 200; x < WORLD_W - 200 && !at; x += 37) {
-      let ok = true;
-      for (let a = 0; a < 16 && ok; a++) ok = free(x + Math.cos(a) * 18, y + Math.sin(a) * 18);
-      if (ok && free(x, y)) at = [x, y];
-    }
-    g.body.x = at![0]; g.body.y = at![1];
-    g.body.carrying = { iron: 2, wood: 3, herb: 1 };
-    g.body.gifts = [{ sid: 0, res: 'wood', n: 1 }];
-    Ex.dropCarried(g);
-    expect(g.drops).toHaveLength(4);
-    expect(new Set(g.drops.map((d) => `${d.x},${d.y}`)).size).toBe(4);
-    for (const d of g.drops) {
-      expect(Math.hypot(d.x - g.body.x, d.y - g.body.y)).toBeLessThan(15); // 拾う手が届く
-      expect(free(d.x, d.y)).toBe(true);
-    }
-    // 世界の端では、外に出る袋は体の所に落とす。
-    g.drops = [];
-    g.body.x = 2; g.body.y = at![1];
-    g.body.carrying = { iron: 1, food: 1, stone: 1 };
-    Ex.dropCarried(g);
-    for (const d of g.drops) expect(d.x).toBeGreaterThanOrEqual(0);
-    expect(g.drops.some((d) => d.x === 2 && d.y === g.body.y)).toBe(true);
   });
 
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {

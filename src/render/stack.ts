@@ -310,7 +310,7 @@ function ruinOfCode(code: number): number {
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' : ''}`;
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow && name !== 'drop' ? ':s' : ''}`; // 落とし物は冬も同じ模型（model）
 }
 
 /**
