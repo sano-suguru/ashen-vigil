@@ -7,6 +7,7 @@ import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
 import { edgeCoords } from '../../src/world/water';
 import { RING_R } from '../../src/game/constants';
+import { wetGateFronts } from '../helpers/game';
 import type { Site } from '../../src/game/types';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -188,6 +189,10 @@ describe.each(SEEDS)('シード %i', (sd) => {
     } finally {
       w.setRiverMode('normal');
     }
+  });
+
+  test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
+    expect(wetGateFronts(world(sd))).toEqual([]);
   });
 
   test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵とマス」）', () => {

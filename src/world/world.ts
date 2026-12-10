@@ -181,6 +181,10 @@ export function snapAngle(a: number): number {
   return Math.round(a / st) * st;
 }
 
+/** 道は一番外の門の ROAD_IN 内から出て、門の ROAD_OUT 外から道筋を探す。 */
+const ROAD_IN = 40, ROAD_OUT = 30;
+/** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
+const GATE_DRY = 10;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
 const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]] as const;
 
@@ -539,6 +543,24 @@ export class World {
     return this.waterEdge(x, y) > r0 + 40;
   }
 
+  /**
+   * 最初の集落の門の前が水から離れているか。東西の門ごとに、いまの門から輪を広げた先の門を通り、
+   * 道の始まり（genRoads が一番外の門から引く最初の二点）まで。道の始まりが水の中だと、道は門とつながらずに水から始まる。
+   */
+  private gateFrontDry(x: number, y: number): boolean {
+    const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
+    for (let j = 0; j < 2; j++) {
+      const outer = lvs[last][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
+      const line = [...lvs.map((g) => g[j]), { x: outer.x + ox * (ROAD_OUT + GATE_DRY), y: outer.y + oy * (ROAD_OUT + GATE_DRY) }];
+      line.splice(last, 0, { x: outer.x - ox * ROAD_IN, y: outer.y - oy * ROAD_IN });
+      for (let i = 0; i + 1 < line.length; i++) {
+        const a = line[i], b = line[i + 1], n = Math.ceil(dist(a.x, a.y, b.x, b.y) / 8);
+        for (let t = 0; t <= n; t++) if (this.waterEdge(a.x + ((b.x - a.x) * t) / n, a.y + ((b.y - a.y) * t) / n) < GATE_DRY) return false;
+      }
+    }
+    return true;
+  }
+
   // ---- 最初の集落 ----
 
   /**
@@ -566,6 +588,8 @@ export class World {
         if (!edge && this.terrain.biomeAround(x, y, RING_R + 80) !== b) continue;
         if (edge && share < 0.6) continue;
         let s = rng.range(0, 1);
+        // 門の前は、くじを引いてから見る（見る前に除くと、くじの進みが変わってほかの世界まで変わる）。
+        if (!this.gateFrontDry(x, y)) continue;
         const rd = this.waterEdge(x, y);
         if (rd < 1100) s += 1.5;
         s -= dist(x, y, WORLD_W / 2, WORLD_H / 2) / 900;
@@ -600,6 +624,7 @@ export class World {
         if (this.starts.some((s) => dist(s.x, s.y, x, y) < 1050 * spread)) continue;
         const b = this.terrain.biomeAround(x, y, RING_R);
         let s = rng.range(0, 1);
+        if (!this.gateFrontDry(x, y)) continue;
         if (!this.starts.some((o) => o.biome === b)) s += 3;
         if (b === B_BATTLE) s -= 10;
         if (s > bs) { bs = s; best = { x, y, biome: b }; }
@@ -1400,9 +1425,9 @@ export class World {
     const nearestGate = (sx: number, sy: number, tx: number, ty: number) =>
       makeGates(sx, sy).reduce((a, g) => (dist(g.x, g.y, tx, ty) < dist(a.x, a.y, tx, ty) ? g : a));
     const road = (gate: Gate, tx: number, ty: number, link: boolean) => {
-      const sx = gate.x + Math.cos(gate.angle) * 30, sy = gate.y + Math.sin(gate.angle) * 30;
+      const sx = gate.x + Math.cos(gate.angle) * ROAD_OUT, sy = gate.y + Math.sin(gate.angle) * ROAD_OUT;
       const path = this.roadPath(cost, used, sx, sy, tx, ty);
-      let pts: { x: number; y: number }[] = [{ x: gate.x - Math.cos(gate.angle) * 40, y: gate.y - Math.sin(gate.angle) * 40 }, { x: sx, y: sy }];
+      let pts: { x: number; y: number }[] = [{ x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
       pts.push(...path.slice(1, -1), { x: tx, y: ty });
       pts = smoothPath(pts, 3);
       pts = this.bridgeRoad(pts, link);
@@ -1417,7 +1442,7 @@ export class World {
       for (let j = i + 1; j < this.starts.length; j++) {
         const a = this.starts[i], b = this.starts[j];
         const ga = nearestGate(a.x, a.y, b.x, b.y), gb = nearestGate(b.x, b.y, a.x, a.y);
-        road(ga, gb.x + Math.cos(gb.angle) * 30, gb.y + Math.sin(gb.angle) * 30, true);
+        road(ga, gb.x + Math.cos(gb.angle) * ROAD_OUT, gb.y + Math.sin(gb.angle) * ROAD_OUT, true);
       }
     this.starts.forEach((st) => {
       for (const s of this.sites) {
