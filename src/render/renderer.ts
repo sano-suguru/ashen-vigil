@@ -61,7 +61,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, BEAST, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -3175,7 +3175,7 @@ export class Renderer {
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
     // 討たれた屍騎士は、滑り終えた所に騎士の亡骸（g.corpses）が残るので、滑り終えたら倒れた姿を描かない（二人に見えないように）。
-    if (dead && u.kind === 'deadknight' && u.kbX == null && u.kbY == null && this.game?.corpses.some((c) => c.knight && Math.abs(c.x - u.x) < 2 && Math.abs(c.y - u.y) < 2)) return;
+    if (dead && u.corpse && u.kbX == null && u.kbY == null) return;
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {
       const a = undeadAlpha(u);
@@ -3824,7 +3824,7 @@ export class Renderer {
         }
         case 'gas': {
           // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。病の届く半径と同じ広がり）。
-          const r = 42 * gasSpread(p) * z;
+          const r = GAS.r * gasSpread(p) * z;
           const a = 0.6 * (1 - p * p);
           for (let i = 0; i < 6; i++) {
             const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;

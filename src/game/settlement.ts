@@ -75,8 +75,9 @@ export function stepBells(g: Game, dt: number): void {
     // 鐘の揺れ（bellFrame）は一打の間の半ばで端に着く。
     const i = Math.floor(b.t / rg.beat - 0.5);
     if (!b.mute && i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
-      const ch = chapelOf(g, g.settlement(sid));
-      if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', rg.near ? ch.x : null, rg.near ? ch.y : null, rg.vol);
+      // 自分の集落の鐘はどこにいても聞こえ、ほかの集落の鐘はそのそばでだけ聞こえる（離れると聞こえなくなる）。
+      const ch = chapelOf(g, g.settlement(sid)), near = rg.near || sid !== g.homeSid;
+      if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', near ? ch.x : null, near ? ch.y : null, rg.vol);
     }
     if (b.t <= rg.strikes * rg.beat + BELL_SETTLE) continue;
     if (b.next) g.bells.set(sid, { t: 0, ...b.next });

@@ -2685,6 +2685,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (!b) { patching.delete(r); return false; }
     m = { id: b.id, owed: 0 };
     patching.set(r, m);
+    r.anim = 0; // 次の柵へ移ったら、振り上げる所から（前の柵の振りの続きで、一振り目を多く数えない）
   }
   if (climbDown(g, r, dt)) return true;
   // 柵の内側に立つ。
@@ -2714,6 +2715,8 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   return true;
 }
 
+/** 住民がいま塞いでいる破れ目（建物の ID）。 */
+const plugFor = new WeakMap<Resident, number>();
 /** 破れ目を塞ぐ：一人で塞ぎ切るまでの秒・使う木材・塞いだ山の強さ・そばに敵がいれば塞がない遠さ。 */
 const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
 /**
@@ -2745,7 +2748,9 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
   if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
-  if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
+  // 着いた所と、続けて次の破れ目へ移った所から、振り上げて打つ（前の振りの続きで、一振り目を多く数えない）。
+  if (r.state !== 'work' || plugFor.get(r) !== b.id) r.anim = 0;
+  plugFor.set(r, b.id);
   r.state = 'work';
   r.moving = false;
   const hit = strike(r, dt, 3);

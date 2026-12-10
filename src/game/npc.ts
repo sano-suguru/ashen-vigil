@@ -150,6 +150,7 @@ export function onDusk(g: Game): void {
 }
 
 export function onDawn(g: Game): void {
+  g.npcDug.clear(); // 掘る途中で止めた騎士（倒れた・戻った）の分も残さない
   for (const n of g.npcs) {
     if (n.dead || n.gone) continue;
     n.assault = undefined;
@@ -913,7 +914,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
       g.play('mine', n.x, n.y, 0.4);
       g.addFx({ kind: 'chips', x: n.x + Math.cos(n.facing) * 8, y: n.y + Math.sin(n.facing) * 8, z: 3, life: 0.5, color: 'stone', angle: n.facing + Math.PI });
     }
-    if (h.t >= DIG_TIME && (hit || h.t >= DIG_TIME + BEAT / WORK_RATE)) { h.got = takeIron(g, h.site); h.phase = 2; }
+    if (h.t >= DIG_TIME && (hit || h.t >= DIG_TIME + BEAT / WORK_RATE)) { h.got = takeIron(g, h.site); h.phase = 2; g.npcDug.delete(n.id); }
     return true;
   }
   // 戻る：倉（なければ聖堂）の戸口へ。

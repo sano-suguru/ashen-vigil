@@ -57,6 +57,22 @@ describe('倒した屍者の跡（§41）', () => {
     expect(Math.hypot(drop.x - u.x, drop.y - 2 - u.y)).toBeLessThan(1);
   });
 
+  test('討った屍騎士は、残した騎士の亡骸と結んでおく（倒れた姿と亡骸が二人に見えないよう、描く側が隠す）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = Undead.spawn(g, 'deadknight', g.body.x - 40, g.body.y, 0);
+    u.guard = 0;
+    Undead.damageUndead(g, u, 99999, -20, 0);
+    expect(g.corpses.some((c) => c.knight)).toBe(true);
+    expect(u.corpse).toBe(true);
+    // 亡骸がもうある時に倒れた屍騎士は、亡骸を残さないので結ばない。
+    const v = Undead.spawn(g, 'deadknight', g.body.x - 40, g.body.y + 30, 0);
+    v.guard = 0;
+    Undead.damageUndead(g, v, 99999, -20, 0);
+    expect(v.corpse).toBeUndefined();
+  });
+
   test('焼け崩れた屍者は、焼けて薄れた濃さから消えていく（倒れた時に濃く戻らない）', () => {
     const g = newGame();
     noRaids(g);
@@ -145,6 +161,22 @@ describe('揺れる鐘（§41）', () => {
     for (let i = 0; i < 1200 && g.bells.has(s.id); i++) { Places.stepBells(g, 1 / 60); if (g.bells.get(s.id)?.ring === 'quiet') sawQuiet = true; }
     expect(sawQuiet).toBe(true);
     expect(g.sfx).toHaveLength(0);
+  });
+
+  test('ほかの集落の鐘の一打は、その聖堂のそばでだけ聞こえる（自分の集落の鐘はどこでも）', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.ringBell(g, s, 'ring');
+    const other = g.settlements.find((o) => o.id !== s.id)!;
+    g.sfx.length = 0;
+    for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
+    expect(g.sfx.find((e) => e.name === 'bell_strike')?.x).toBeNull();
+    g.homeSid = other.id; // 自分の集落でなくなった鐘
+    g.sfx.length = 0;
+    g.body.x = s.x; g.body.y = s.y;
+    Places.ringBell(g, s, 'ring');
+    for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
+    expect(g.sfx.find((e) => e.name === 'bell_strike')?.x).not.toBeNull();
   });
 
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {

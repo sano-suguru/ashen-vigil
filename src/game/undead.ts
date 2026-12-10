@@ -2714,13 +2714,14 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 const DEBRIS_CAP = 160;
 
 /** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
-function leaveDebris(g: Game, u: Undead, at: { x: number; y: number }, byHand: boolean): void {
+function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
   const dl = dayLen(g.cal, g.clock.day + 1);
-  g.debris.push({ x: at.x, y: at.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
+  const p = at();
+  g.debris.push({ x: p.x, y: p.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }
 
@@ -2838,10 +2839,12 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('crow_caw', u.x, u.y, 0.7);
   }
   if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
-  const rest = restSpot(g, u); // とどめの一撃で押し戻しが伸びた後に測る
+  // 跡を置く所（とどめの一撃で押し戻しが伸びた後に測る）。跡を残す時だけ測る（滑りを写すのは軽くない）。
+  let restAt: { x: number; y: number } | undefined;
+  const rest = () => (restAt ??= restSpot(g, u));
   leaveDebris(g, u, rest, byHand);
   // 空の鎧の鉄くずも、崩れた鎧が滑り終えた所に残る。
-  if (u.kind === 'armor' && byHand) g.drops.push({ id: g.id(), x: rest.x, y: rest.y + 2, load: { iron: ARMOR.iron } });
+  if (u.kind === 'armor' && byHand) g.drops.push({ id: g.id(), x: rest().x, y: rest().y + 2, load: { iron: ARMOR.iron } });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -2858,7 +2861,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
         g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
-      Funeral.addRemains(g, r.id, rest.x, rest.y);
+      Funeral.addRemains(g, r.id, rest().x, rest().y);
     }
   }
   // 灰被りは倒れる時に灰を撒く。
@@ -2868,7 +2871,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
   if (u.kind === 'deadknight' && byHand) {
-    Funeral.addKnightCorpse(g, rest.x, rest.y);
+    if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);
     g.toasts.push(`騎士${mk?.name ?? ''}の亡骸を F で担ぎ、集落の墓地へ運べ。`);
