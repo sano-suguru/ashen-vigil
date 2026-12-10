@@ -112,6 +112,7 @@ import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
+import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
@@ -517,6 +518,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
   const horde = hordeLines(g);
   if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
+  // 天気の兆し（§49）。
+  const sky = Wx.lines(g);
+  if (sky.length && g.rng.chance(0.35)) return pickFresh(g, sky) ?? g.rng.pick(sky);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
@@ -2234,8 +2238,8 @@ export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: {
 /** 狙う所が闇の中か、天気が悪いかで、矢が外れやすくなる分（見張りの矢・狩りの矢で同じ）。 */
 function sightMiss(g: Game, at: { x: number; y: number }): number {
   let p = g.night && lightAt(g, at.x, at.y) < 0.1 ? 0.2 : 0;
-  const w = g.weather;
-  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
+  // 天気の移る途中は、前の天気との間（§49）。
+  p += 0.12 * Wx.amount(g, 'storm') + 0.1 * Wx.amount(g, 'fog') + 0.06 * Wx.amount(g, 'rain');
   return p;
 }
 

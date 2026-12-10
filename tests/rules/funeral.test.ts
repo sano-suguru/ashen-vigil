@@ -82,7 +82,11 @@ describe('墓地と亡骸', () => {
     teleport(g, other.x, other.y + 40);
     toDay(g);
     other.stock.wood = 30;
-    const noPriest = () => { for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer'; };
+    // 司祭がいないまま、火葬の薪も切らさない（大工が建てるのに薪を使い、くじしだいで火葬に足りなくなるため）。
+    const noPriest = () => {
+      for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer';
+      other.stock.wood = Math.max(other.stock.wood, 30);
+    };
     noPriest();
     const v = adultOf(g, other)!;
     Residents.die(g, v, '屍者に襲われた');

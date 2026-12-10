@@ -19,6 +19,7 @@ import * as Body from './body';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
+import * as Wx from './weather';
 
 // 毎フレーム使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
@@ -302,7 +303,7 @@ export function claim(d: Down, rid: number): void {
 /** 血の跡：夜のうちは消さず、朝の光の中で薄れて昼のうちに消える。雨の日は早く流れる。 */
 function fadeTrails(g: Game, dt: number): void {
   if (!g.trails.length || g.night) return;
-  const wet = g.weather === 'rain' || g.weather === 'storm' ? 2.5 : 1;
+  const wet = 1 + 1.5 * Wx.wet(g); // 降り始めは、前の天気との間（§49）
   const rate = (dt * wet) / (dayLen(g.cal, g.clock.day) * 0.45);
   let n = 0;
   for (const t of g.trails) { t.alpha -= rate; if (t.alpha > 0) g.trails[n++] = t; }

@@ -7,6 +7,7 @@ import type { Weather } from '../game/types';
 import type { Camera } from './camera';
 import { seasonOf, dayLen } from '../game/time';
 import { SQ } from './stack';
+import * as Wx from '../game/weather';
 
 /** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
 export const CLOUD_TEX = 128;
@@ -93,11 +94,13 @@ export class Clouds {
       this.drift(dt);
       return;
     }
-    const base = SKY[g.weather] ?? SKY.clear;
+    // 荒れる前は先の天気の空へ寄せる（雲が厚くなる。§49）。
+    const w = Wx.sky(g);
+    const base = SKY[w] ?? SKY.clear;
     const season = seasonOf(g.cal, g.clock.day);
     // 冬は日が弱いので影も淡い。
     const k = base.k * (season === 3 ? 0.7 : 1);
-    const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
+    const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
     const a = gust ?? windAngle(g.world.seed, g.clock.day);
