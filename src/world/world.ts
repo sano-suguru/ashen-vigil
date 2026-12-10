@@ -181,7 +181,7 @@ export function snapAngle(a: number): number {
   return Math.round(a / st) * st;
 }
 
-/** 道は一番外の門の ROAD_IN 内から出て、門の ROAD_OUT 外から道筋を探す。 */
+/** 道は一番外の門の ROAD_OUT 外から道筋を探す。門の内は、ROAD_IN 内の点を通って内の輪の門まで延ばす。 */
 export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
@@ -545,8 +545,8 @@ export class World {
 
   /**
    * 集落の門の前が水から離れているか。始まりの三つの集落は満たす所を先に選び（なければ濡れた所も使う）、開拓で空いた土地に開く集落は満たす所にだけ開く。
-   * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道の始まり（genRoads が一番外の門から引く最初の二点）まで。
-   * 道の始まりが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
+   * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道筋を探し始める一番外の門の外の点まで（genRoads の道もこの線をたどる）。
+   * そこが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
    */
   gateFrontDry(x: number, y: number): boolean {
     const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
@@ -1427,13 +1427,19 @@ export class World {
   private genRoads(): { x: number; y: number }[][] {
     const roads: { x: number; y: number }[][] = [];
     const cost = this.roadCost(), used = new Uint8Array(TW * TH);
-    const nearestGate = (sx: number, sy: number, tx: number, ty: number) =>
-      makeGates(sx, sy).reduce((a, g) => (dist(g.x, g.y, tx, ty) < dist(a.x, a.y, tx, ty) ? g : a));
-    const road = (gate: Gate, tx: number, ty: number, link: boolean) => {
+    // 道は一番外の門に向けて引き、門から内の輪の門まで延ばす（集落はまだ小さな輪のことがあり、一番外の門で止めると、
+    // 道は今の門の手前の野原で切れる）。柵の内に入った分は、集落を開く・輪を広げる時に村の土で塗られる。
+    type GateWay = { gate: Gate; inner: { x: number; y: number }[] };
+    const nearestGate = (cx: number, cy: number, tx: number, ty: number): GateWay => {
+      const gs = makeGates(cx, cy), j = dist(gs[1].x, gs[1].y, tx, ty) < dist(gs[0].x, gs[0].y, tx, ty) ? 1 : 0;
+      return { gate: gs[j], inner: RING_RADII.slice(0, -1).map((_, lv) => makeGates(cx, cy, lv)[j]) };
+    };
+    const road = (from: GateWay, tx: number, ty: number, link: boolean, tail: { x: number; y: number }[] = []) => {
+      const gate = from.gate;
       const sx = gate.x + Math.cos(gate.angle) * ROAD_OUT, sy = gate.y + Math.sin(gate.angle) * ROAD_OUT;
       const path = this.roadPath(cost, used, sx, sy, tx, ty);
-      let pts: { x: number; y: number }[] = [{ x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
-      pts.push(...path.slice(1, -1), { x: tx, y: ty });
+      let pts: { x: number; y: number }[] = [...from.inner, { x: gate.x - Math.cos(gate.angle) * ROAD_IN, y: gate.y - Math.sin(gate.angle) * ROAD_IN }, { x: sx, y: sy }];
+      pts.push(...path.slice(1, -1), { x: tx, y: ty }, ...tail);
       pts = smoothPath(pts, 3);
       pts = this.bridgeRoad(pts, link);
       for (const p of pts) {
@@ -1447,7 +1453,8 @@ export class World {
       for (let j = i + 1; j < this.starts.length; j++) {
         const a = this.starts[i], b = this.starts[j];
         const ga = nearestGate(a.x, a.y, b.x, b.y), gb = nearestGate(b.x, b.y, a.x, a.y);
-        road(ga, gb.x + Math.cos(gb.angle) * ROAD_OUT, gb.y + Math.sin(gb.angle) * ROAD_OUT, true);
+        const g = gb.gate;
+        road(ga, g.x + Math.cos(g.angle) * ROAD_OUT, g.y + Math.sin(g.angle) * ROAD_OUT, true, [{ x: g.x - Math.cos(g.angle) * ROAD_IN, y: g.y - Math.sin(g.angle) * ROAD_IN }, ...gb.inner.slice().reverse()]);
       }
     this.starts.forEach((st) => {
       for (const s of this.sites) {
