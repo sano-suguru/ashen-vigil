@@ -113,7 +113,7 @@ const SHEEN_FROM = 0.25;
 /** 照り返しの強さ。 */
 const SHEEN_GAIN = 0.9;
 /** 天気ごとの照り返しの強さ（月の見え方）。雨と嵐は水面が叩かれて砕けるのでほとんど光らない。 */
-const SHEEN_WEATHER: Record<string, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
+const SHEEN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
 /** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
 const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
 /**
@@ -766,8 +766,10 @@ export class Renderer {
     // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のフレームと同じなら塗り直さない。
     const ambCss = rgbCss(amb, 0.5);
     // 夜の水面の照り返し（設計書 §48）：月が雲に隠れるほど弱い。灯りと同じく明るい方を取る。
-    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * (SHEEN_WEATHER[g.weather] ?? 0) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
-    const key = lit.length || sheenK > 0.01 ? '' : `${W}x${H}:${ambCss}`;
+    const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * SHEEN_WEATHER[g.weather] * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
+    // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
+    const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.baked}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -794,14 +796,14 @@ export class Renderer {
       lc.fill();
       lc.restore();
     }
-    if (sheenK > 0.01) {
+    if (sheenM) {
       // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
       const sv = (this.sheenCv ??= document.createElement('canvas'));
       if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
       const sx = sv.getContext('2d')!;
       sx.clearRect(0, 0, W, H);
       sx.imageSmoothingEnabled = true;
-      if (this.ground!.drawSheen(sx, cam.matrix().map((v) => v * sc), cam.viewRect(120))) {
+      if (this.ground!.drawSheen(sx, sheenM, cam.viewRect(120))) {
         lc.globalAlpha = sheenK;
         lc.drawImage(sv, 0, 0);
         lc.globalAlpha = 1;
