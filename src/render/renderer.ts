@@ -89,6 +89,9 @@ const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
 /** 主人公を隠す物を主人公の形に抜く時、主人公の上に残す物の濃さ。 */
 const HERO_VEIL = 0.3;
+/** 抜いた形のまわりで、外へ行くほど弱く抜く幅（姿の画素）と、そのいちばん内側で抜く濃さ。 */
+const HERO_FADE_PX = 6;
+const HERO_FADE = 0.6;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
@@ -309,7 +312,7 @@ export class Renderer {
   /** このフレームに描いた主人公の絵と画面の四角（抜く形）。 */
   private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number }[] = [];
   /** 主人公の姿ごとの抜き型（heroCut）。 */
-  private heroCuts = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
   /** 物の裏に隠れた人物の輪郭（設計書 §10）。このフレームで描いた人物（輪郭を出す者）と、その後に描いた背の高い物で人物にかかった物。 */
   private figs: XrayFig[] = [];
@@ -2600,6 +2603,11 @@ export class Renderer {
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.x.drawImage(shape.v, ox, oy);
     edge.x.globalCompositeOperation = 'destination-out';
     edge.x.drawImage(shape.v, 0, 0);
+    if (edgeOnly) {
+      // 主人公の縁は破線にする（2 画素ずつの市松）。切れ目なく一周する縁は、物の上に貼ったシールの縁取りに見える。
+      edge.x.fillStyle = '#000';
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (((x >> 1) + (y >> 1)) & 1) edge.x.fillRect(x, y, 1, 1);
+    }
     const out = mk();
     if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
     out.x.globalAlpha = XRAY_EDGE;
@@ -2680,43 +2688,53 @@ export class Renderer {
     o.globalAlpha = 1;
   }
 
-  /** 傾ける前の座標で dx..dy+dh に描く物が、主人公の絵の四角にかかるか（傾きの分だけ横に広く見る）。 */
+  /** 傾ける前の座標で dx..dy+dh に描く物が、主人公の抜き型の四角にかかるか（傾きの分だけ横に広く見る）。 */
   private coversHero(dx: number, dy: number, dw: number, dh: number, lean: number, by: number): boolean {
     const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
-    for (const p of this.heroParts) if (p.dx < rx && p.dx + p.dw > lx && p.dy < dy + dh && p.dy + p.dh > dy) return true;
+    // 抜き型の余白（まわりを弱く抜く所）の分だけ広げて見る。
+    for (const p of this.heroParts) {
+      const mx = (HERO_FADE_PX + 2) * p.dw / p.src.width, my = (HERO_FADE_PX + 2) * p.dh / p.src.height;
+      if (p.dx - mx < rx && p.dx + p.dw + mx > lx && p.dy - my < dy + dh && p.dy + p.dh + my > dy) return true;
+    }
     return false;
   }
 
   /**
-   * 主人公の姿の抜き型（姿ごとに一度だけ作る）：姿を 1 画素広げた所はすっかり、その外の 1 画素は市松に抜く。
-   * 形に沿って抜くので、主人公にかからない所の物は崩さない。縁を市松にして、抜いた跡がくっきりした切り絵に見えないようにする。
+   * 主人公の姿の抜き型（姿ごとに一度だけ作る。どちらも姿のまわりに HERO_FADE_PX + 2 画素の余白を付ける）。
+   * fade（色の絵に使う）：姿を 1 画素広げた所は 1 - HERO_VEIL、その外は HERO_FADE から外へ行くほど弱く抜く。
+   * 抜いた所のすぐ外で物が元の濃さに戻ると、主人公を物の上に貼ったように見えるので、まわりをなじませる。
+   * solid（面の向きの絵に使う。混ぜない絵なので濃さを持たない）：姿を 1 画素広げた所をすっかり抜く。
    */
-  private heroCut(src: HTMLCanvasElement): HTMLCanvasElement {
+  private heroCut(src: HTMLCanvasElement): { fade: HTMLCanvasElement; solid: HTMLCanvasElement } {
     let c = this.heroCuts.get(src);
     if (c) return c;
-    const sw = src.width, sh = src.height, W = sw + 4, H = sh + 4;
+    const sw = src.width, sh = src.height, M = HERO_FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M;
     const a = src.getContext('2d')!.getImageData(0, 0, sw, sh).data;
-    // 姿の画素からのいちばん近い距離（縦横斜めとも 1 歩）。2 歩より遠い所は 3。
-    const d = new Uint8Array(W * H).fill(3);
+    // 姿の画素からのいちばん近い距離。
+    const d = new Float32Array(W * H).fill(Infinity);
     for (let y = 0; y < sh; y++)
       for (let x = 0; x < sw; x++) {
         if (a[(y * sw + x) * 4 + 3] === 0) continue;
-        for (let oy = -2; oy <= 2; oy++)
-          for (let ox = -2; ox <= 2; ox++) {
-            const i = (y + 2 + oy) * W + x + 2 + ox, k = Math.max(Math.abs(ox), Math.abs(oy));
+        for (let oy = -M; oy <= M; oy++)
+          for (let ox = -M; ox <= M; ox++) {
+            const i = (y + M + oy) * W + x + M + ox, k = Math.hypot(ox, oy);
             if (k < d[i]) d[i] = k;
           }
       }
-    c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const x = c.getContext('2d')!;
-    x.fillStyle = '#000';
-    for (let y = 0; y < H; y++)
-      for (let xx = 0; xx < W; xx++) {
-        const k = d[y * W + xx];
-        if (k <= 1 || (k === 2 && ((xx + y) & 1) === 0)) x.fillRect(xx, y, 1, 1);
-      }
+    const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; return v; };
+    const fade = mk(), solid = mk();
+    const fx = fade.getContext('2d')!, sx = solid.getContext('2d')!;
+    const fi = fx.createImageData(W, H), si = sx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      const k = d[i];
+      // 斜めの隣（√2）までを「1 画素広げた所」に入れる。
+      const near = k < 1.5;
+      fi.data[i * 4 + 3] = Math.round(255 * (near ? 1 - HERO_VEIL : k < HERO_FADE_PX + 1 ? HERO_FADE * (1 - (k - 1) / HERO_FADE_PX) : 0));
+      si.data[i * 4 + 3] = near ? 255 : 0;
+    }
+    fx.putImageData(fi, 0, 0);
+    sx.putImageData(si, 0, 0);
+    c = { fade, solid };
     this.heroCuts.set(src, c);
     return c;
   }
@@ -2747,14 +2765,13 @@ export class Renderer {
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
     // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
-    if (!clear) c.globalAlpha = 1 - HERO_VEIL;
     c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
+    const M = HERO_FADE_PX + 2;
     for (const p of this.heroParts) {
-      const px = p.dw / p.src.width, py = p.dh / p.src.height;
-      c.drawImage(this.heroCut(p.src), p.dx - 2 * px, p.dy - 2 * py, p.dw + 4 * px, p.dh + 4 * py);
+      const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = this.heroCut(p.src);
+      c.drawImage(clear ? cut.solid : cut.fade, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
     out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
   }
