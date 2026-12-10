@@ -487,6 +487,11 @@ input.onKey = (code) => {
     if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
   }
   if (!started) return menuLike;
+  // 休んでいる・籠もっている間は、F と Esc で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。
+  if (game.resting && ui.mode === 'none' && (code === 'KeyF' || code === 'Escape') && Hero.wake(game)) {
+    game.sfx.length = 0;
+    return true;
+  }
   if (code === 'Escape') {
     if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
     else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }

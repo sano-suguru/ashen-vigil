@@ -164,6 +164,9 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
+  /** 選択肢を並べた時刻（開いた直後の決定を受けないため）。 */
+  private optsAt = 0;
+  private static readonly OPEN_GUARD_MS = 250;
   /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
   private optDesc: HTMLElement | null = null;
   /** 開いている画面の種類。 */
@@ -386,7 +389,7 @@ export class UI {
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
     // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
-    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……';
+    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……　F・Esc：起きる';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
     this.drawMinimap(g);
@@ -508,6 +511,7 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
+    this.optsAt = performance.now();
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -556,7 +560,9 @@ export class UI {
     if (!this.opts.length) return;
     let i = this.cursor;
     for (let n = 0; n < this.opts.length; n++) {
-      i = (i + d + this.opts.length) % this.opts.length;
+      i += d;
+      // 端で反対側へ回り込まない（「立ち去る」から上下どちらへ一度押しても、取り返しのつかない行に移らないように）。
+      if (i < 0 || i >= this.opts.length) return;
       if (!this.opts[i].opt.disabled) break;
     }
     this.setCursor(i);
@@ -570,6 +576,8 @@ export class UI {
     }
     const o = this.opts[this.cursor];
     if (!o || o.opt.disabled || o.opt.adjust) return false;
+    // 開いた直後の決定は受けない（窓を開いた押し方や、身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
+    if (performance.now() - this.optsAt < UI.OPEN_GUARD_MS) return true;
     this.onSound?.('select');
     o.opt.action();
     return true;
