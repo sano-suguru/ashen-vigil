@@ -64,6 +64,16 @@ describe('年齢の問い（§26 K1）', () => {
     expect(ages).toEqual(ages.slice().sort((a, b) => a - b));
     expect(r.record.some((n) => n.text.includes('5歳の問い'))).toBe(true);
   });
+
+  test('答えの行も、記録の上限を超えない（最初の行は残す）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const first = r.record[0];
+    while (r.record.length < 60) r.record.push({ day: g.clock.day, age: Math.floor(r.age), text: '暮らした。' });
+    Milestones.answer(g, r, Milestones.questionFor(g, r, 5), 0);
+    expect(r.record.length).toBe(60);
+    expect(r.record[0]).toBe(first);
+  });
 });
 
 describe('15 歳の分かれ道（§26 K2）', () => {

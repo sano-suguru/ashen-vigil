@@ -77,6 +77,8 @@ export function answer(g: Game, r: Resident, q: Question, i: number): void {
   let at = r.record.length;
   while (at > 0 && (r.record[at - 1].age ?? -Infinity) > q.age) at--;
   r.record.splice(at, 0, { day: g.clock.day, age: q.age, text: `（${q.age}歳の問い）${q.q}――${c.label}。` });
+  // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
+  if (r.record.length > 60) r.record.splice(1, r.record.length - 60);
 }
 
 /** いちばん大事にしていること（なければ undefined）。 */
