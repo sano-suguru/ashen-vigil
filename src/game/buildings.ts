@@ -103,9 +103,14 @@ export function bodyBox(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'vari
   return { x0: x - hw, y0: y - hd, x1: x + hw, y1: y + hd };
 }
 
-/** 点から建物の体の縁までの距離（中なら 0）。 */
-export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant'>, x: number, y: number): number {
+/** 点から建物の体の縁までの距離（中なら 0）。回して建てた建物は、点を建物の向きに戻してから測る。 */
+export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant' | 'rot'>, x: number, y: number): number {
   const r = bodyRect(b);
+  if (b.rot) {
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot), dx = x - b.x, dy = y - b.y;
+    x = b.x + c * dx + sn * dy;
+    y = b.y - sn * dx + c * dy;
+  }
   const dx = Math.max(0, r.x0 - x, x - r.x1), dy = Math.max(0, r.y0 - y, y - r.y1);
   return Math.hypot(dx, dy);
 }

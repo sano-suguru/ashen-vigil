@@ -215,6 +215,19 @@ describe('建物の体', () => {
     expect(g.body.y).toBeLessThan(b.y + b.d / 2);
   });
 
+  test('回して建てた建物（斜めの見張り台）も、触る・叩く距離は回した体の縁から測る', () => {
+    const g = newGame();
+    const s = g.home;
+    const rot = Math.PI / 4;
+    const b = g.addBuilding(s, 'watchtower', s.x + 2000, s.y, rot, true);
+    const r = bodyRect(b), c = Math.cos(rot), sn = Math.sin(rot);
+    // 体の手元の角のすぐ内と、その角から外へ 5 出た所（建物の向きに回してワールドへ）。
+    const at = (lx: number, ly: number) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly });
+    const inside = at(r.x1 - b.x - 1, r.y1 - b.y - 1), out = at(r.x1 - b.x + 5, (r.y0 + r.y1) / 2 - b.y);
+    expect(bodyDist(b, inside.x, inside.y)).toBe(0);
+    expect(bodyDist(b, out.x, out.y)).toBeCloseTo(5);
+  });
+
   test('触る・叩く距離は体の縁から測り、戸口は体の南の外の通れる所にある', () => {
     const g = newGame();
     const b = buildIn(g, 'house', 0);
