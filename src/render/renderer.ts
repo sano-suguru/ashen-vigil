@@ -165,8 +165,12 @@ interface Drawable {
   shadow?: () => void;
 }
 
-/** 雨と雪の尺度を決めた窓（Mac の 1512×860。CSS 画素）。その窓を 2 倍で描くと、尺度 k（画面の画素の高さ ÷ RAIN_REF_H）が前の dpr と同じ 2 になる。 */
-const RAIN_REF_H = 860, RAIN_REF_ASPECT = 1512 / 860;
+/**
+ * 画面の画素で大きさを決める描き物（雨と雪・人物の縁の光・画面の粒・面の向きの絵）の尺度を決めた窓（Mac の 1512×860。CSS 画素）。
+ * カメラは窓の高さで寄せるので、これらも画面の画素の高さに比べて決めると、窓の大きさや画面の細かさによらず人物や景色との割合が揃う。
+ * 雨と雪の尺度 k（画面の画素の高さ ÷ VIEW_REF_H）は、この窓を 2 倍で描くと 2 になる。
+ */
+const VIEW_REF_H = 860, VIEW_REF_ASPECT = 1512 / 860;
 /** その窓で降らせる雪の数。 */
 const SNOW_N = 240;
 
@@ -287,6 +291,10 @@ export class Renderer {
   private emisCv: HTMLCanvasElement;
   /** 面の向きの絵（場面の半分の細かさ。場面と同じ順に描く）。仕上げで、灯りに向いた面だけを照らす（post.ts）。 */
   private nrmCv: HTMLCanvasElement;
+  /** 面の向きの絵の細かさ（場面の絵に対する倍率。resize で決める）。 */
+  private nrmK = 0.5;
+  /** 基準の窓を 2 倍で描いた時を 1 とした、画面の画素の高さ（VIEW_REF_H。resize で決める）。 */
+  private viewK = 1;
   private nctx: CanvasRenderingContext2D;
   /** この 1 フレームで面の向きの絵も描くか（仕上げを使う時だけ）。 */
   private normalsOn = false;
@@ -523,9 +531,13 @@ export class Renderer {
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
     }
-    // 面の向きの絵は半分の細かさ（毎フレーム GPU へ渡す量を 4 分の 1 に）。
-    this.nrmCv.width = Math.ceil(this.canvas.width / 2);
-    this.nrmCv.height = Math.ceil(this.canvas.height / 2);
+    // 面の向きの絵は、基準の窓を 2 倍で描いた時に半分の細かさ（毎フレーム GPU へ渡す量を 4 分の 1 に）。
+    // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
+    // 「低」は軽さを優先して半分のまま。
+    this.viewK = this.canvas.height / (VIEW_REF_H * 2);
+    this.nrmK = this.fx === 'low' ? 0.5 : clamp(0.5 / Math.max(this.viewK, 1e-6), 0.5, 1);
+    this.nrmCv.width = Math.ceil(this.canvas.width * this.nrmK);
+    this.nrmCv.height = Math.ceil(this.canvas.height * this.nrmK);
     this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
     this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
     // 大きさを入れ直すと中身が消えるので、次のフレームは描き直して渡す。
@@ -610,7 +622,7 @@ export class Renderer {
       this.nctx.fillStyle = 'rgb(128,128,255)';
       this.nctx.fillRect(0, 0, this.nrmCv.width, this.nrmCv.height);
       this.nctx.imageSmoothingEnabled = false;
-      this.nctx.setTransform(0.5, 0, 0, 0.5, 0, 0); // 場面の座標で描く
+      this.nctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     }
     const view = cam.viewRect(120);
     pm('下ごしらえ');
@@ -700,6 +712,10 @@ export class Renderer {
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
         flow,
+        // 縁の光は基準の窓の 2 倍で 3 画素（人物に対して同じ太さ）。面の向きの絵の 1 画素より近くは見ない（同じ画素を見て縁にならない）。
+        rim: Math.max(3 * this.viewK, 1 / this.nrmK),
+        // 粒の大きさは画面の 1 画素のまま。基準より画素の粗い画面では、粗くなった分だけ薄くする。
+        grainK: Math.min(1, this.viewK),
       }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
@@ -4159,8 +4175,8 @@ export class Renderer {
     const W = this.overlay.width, H = this.overlay.height;
     // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
     if (H <= 0 || W <= 0) return;
-    const k = H / RAIN_REF_H;
-    const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / RAIN_REF_ASPECT) : 0;
+    const k = H / VIEW_REF_H;
+    const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / VIEW_REF_ASPECT) : 0;
     const drops = this.rainDrops;
     while (drops.length < want) drops.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: 0 });
     if (drops.length > want) drops.length = want;
@@ -4194,8 +4210,8 @@ export class Renderer {
     const o = this.octx;
     const W = this.overlay.width, H = this.overlay.height;
     if (H <= 0 || W <= 0) return;
-    const k = H / RAIN_REF_H;
-    const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / RAIN_REF_ASPECT) : 0;
+    const k = H / VIEW_REF_H;
+    const want = g.weather === 'snow' ? Math.round(SNOW_N * (W / H) / VIEW_REF_ASPECT) : 0;
     const flakes = this.snowFlakes;
     while (flakes.length < want) flakes.push({ x: Math.random() * W, y: Math.random() * H, size: Math.random(), life: Math.random() });
     if (flakes.length > want) flakes.length = want;
