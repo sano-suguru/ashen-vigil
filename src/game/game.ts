@@ -861,8 +861,9 @@ export class Game {
   }
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
-    if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
+    // 休む間は世界の音を黙らせる。夕方の鐘と、メニューや手帳を操る音（ui_）は鳴らす。
+    if (this.resting && name !== 'bell_dusk' && !name.startsWith('ui_')) return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
     this.sfx.push({ name, x, y, volume, delay });
   }
