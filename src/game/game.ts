@@ -241,6 +241,7 @@ export class Game {
     this.wx.now = this.wx.from = w;
     this.wx.mix = 1;
     this.wx.plan.length = 0;
+    this.wx.nightDay = 0; // 夕方の後なら、夜の天気を決め直す
   }
   /** 雨のたまり具合で川の様子が変わった（フレームの終わりに applyWeather で川を変える）。 */
   riverDue = false;

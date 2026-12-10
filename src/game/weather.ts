@@ -255,17 +255,26 @@ export function planNight(g: Game, tell = true): void {
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
   // 昼の兆しの出た物（夕方のすぐ後に変わる物）も、日暮れに続いていれば夜の知らせに数える。
   const dusk = dl - g.clock.t;
-  // 比べるのは、その天気の直前の天気（昼の雨がやんで、夜にまた降るなら知らせる）。
   let t = wx.left, worst: Weather | null = null, before: Weather = wx.now, prev: Weather = wx.now;
   for (const e of wx.plan) {
     if (t >= toDawn) break;
-    if (t + e.dur > dusk && omenRank(e.w) > (worst ? omenRank(worst) : 0)) { worst = e.w; before = prev; }
+    if (t + e.dur > dusk && isNews(g, e.w, prev) && omenRank(e.w) > (worst ? omenRank(worst) : 0)) { worst = e.w; before = prev; }
     e.told = true;
     t += e.dur;
     prev = e.w;
   }
   // 直前に降っている物より穏やかな降り物（嵐の後の、夜の雨）は知らせない。
-  if (tell && worst && worst !== before && !(rough(before) && rough(worst) && omenRank(worst) <= omenRank(before))) tellNight(g, worst);
+  if (tell && worst && !(rough(before) && rough(worst) && omenRank(worst) <= omenRank(before))) tellNight(g, worst);
+}
+
+/**
+ * 来る天気 w が知らせになるか（prev はその直前の天気）。続く天気と、今見えている天気は知らせにならない。
+ * ただし、今の雨や雪が日暮れ前にやんで夜にまた降るなら知らせる（間に晴れ間がある）。
+ */
+function isNews(g: Game, w: Weather, prev: Weather): boolean {
+  const wx = g.wx;
+  if (w === prev) return false;
+  return w !== wx.now || (rough(w) && !g.night && wx.left <= dayLen(g.cal, g.clock.day) - g.clock.t);
 }
 
 const omenRank = (w: Weather) => (w === 'storm' ? 4 : w === 'fog' ? 3 : w === 'rain' || w === 'snow' ? 2 : w === 'clear' ? 1 : 0);
@@ -431,7 +440,7 @@ export function sky(g: Game): Weather {
   return e && e.told && wx.left <= OMEN && e.w !== 'fog' ? e.w : wx.now;
 }
 
-/** これから（明けるまでに）来ると兆しの出ている天気。直前の天気と同じもの（続く天気）は返さない。 */
+/** これから（明けるまでに）来ると兆しの出ている天気。知らせにならない物（isNews）は返さない。 */
 export function coming(g: Game): Weather | null {
   const wx = g.wx, dl = dayLen(g.cal, g.clock.day);
   // 夕方と夜は、明けるまでの天気が分かっている。昼は、変わる少し前だけ。
@@ -439,7 +448,7 @@ export function coming(g: Game): Weather | null {
   let t = wx.left, best: Weather | null = null, prev = wx.now;
   for (const e of wx.plan) {
     if (!e.told || t > horizon) break;
-    if (e.w !== prev && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
+    if (isNews(g, e.w, prev) && omenRank(e.w) > (best ? omenRank(best) : 0)) best = e.w;
     t += e.dur;
     prev = e.w;
   }

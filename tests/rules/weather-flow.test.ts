@@ -540,4 +540,28 @@ describe('レビューで見つかった筋書き', () => {
     g.weather = 'clear';
     expect(Wx.sky(g)).toBe('clear');
   });
+
+  test('晴れの夕方に、晴れ間の兆しは話さない', () => {
+    const g = newGame();
+    g.weather = 'clear';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 100, told: false }, { w: 'clear', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('日暮れの後まで続く雨の中では、夜の短い晴れ間の後の雨を知らせない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+    expect(Wx.coming(g)).toBe(null);
+  });
 });
