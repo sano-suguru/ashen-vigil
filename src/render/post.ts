@@ -101,7 +101,8 @@ const NOISE = `
       float c = 1. + 1.5 * fract(dot(p, vec2(0.7, 1.3)));
       return fract(b * c * (b + c));
     }
-    float n(HP vec2 p){ HP vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.-2.*f);
+    // 升の番号は周期で巻き戻してから h に渡す（h の引数は mediump。16 ビットでは 2048 を超える整数を表せず、隣の升が同じくじになる）。
+    float n(HP vec2 p){ HP vec2 i = mod(floor(p), ${NOISE_P}.); vec2 f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
     float fbm(vec2 s, HP vec4 o01, HP vec4 o23){
       return n(s + o01.xy) * 0.5 + n(s * ${OCT[1]} + o01.zw) * 0.25 + n(s * ${OCT[2]} + o23.xy) * 0.125 + n(s * ${OCT[3]} + o23.zw) * 0.0625;
