@@ -97,7 +97,9 @@ describe('踏み台を据える（§36）', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
-    const f = openFence(g, s);
+    // 南北の柵：踏み台は柵と同じ向きなので、長い辺が東西に向く。
+    const f = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken && Math.abs(Math.sin(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
+    for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b);
     // 据える所を確かめてから、踏み台の端に掛かる（細い向きの幅だけ見ると掛からない）所に篝火を建てておく。
     const at = planStep(g, s, f);
     const { x, y } = at, body = bodyRect(at);
