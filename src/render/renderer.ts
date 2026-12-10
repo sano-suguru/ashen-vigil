@@ -82,8 +82,6 @@ import { HEART_BEAT, PROWLING } from '../game/constants';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
-/** 同じ所に落ちていると見なす隔たりと、扇に並べる袋の間（袋の模型の幅ほど）。 */
-const DROP_NEAR = 8, DROP_GAP = 13;
 /** 物の裏に隠れた人物の輪郭の色（設計書 §10）：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
 const XRAY_HERO = 'rgb(150,190,220)';
 const XRAY_ALLY = 'rgb(220,206,170)';
@@ -1855,9 +1853,10 @@ export class Renderer {
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
     // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline' && name !== 'drop') { // 落とし物はいつも同じ向きで描く
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
-      const step = (Math.PI * 2) / ANGLE_STEPS;
+      // 落とし物はカメラを回しても同じ向きで描くので、日の向きだけがずれる。
+      const step = name === 'drop' ? 0 : (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) {
         const [ux, uy] = sunUnit(sun.idx + d);
         prefetchShadow(name, variant, angle + d * step, ruin, cut, scale, sun.idx + d, ux, uy);
@@ -2071,26 +2070,15 @@ export class Renderer {
 
     // 地面に落ちている物（縛った麻袋と、手前にこぼれた中身）。カメラを回しても中身が袋の陰に隠れないよう、
     // 世界に向きを固めず、いつも見る側へ中身を向ける。
-    // 倒れた時の荷のように同じ所に幾つも落ちていれば、画面の横へ扇のように並べて描く（重なると、どの袋に何がこぼれているか
-    // 見分けられない）。置き場所そのものは動かさない（拾いに戻れる体の所のまま）。画面の横に並べるので、カメラを回しても前後に重ならない。
-    if (!this.scenery) {
-      const sideX = Math.cos(cam.angle), sideY = -Math.sin(cam.angle); // 画面の右へ向かう、ワールドの向き
-      const shown: { x: number; y: number }[] = [];
-      for (const d of g.drops) {
-        if (!inView(d.x, d.y)) continue;
-        let n = 0;
-        for (const o of shown) if (Math.abs(o.x - d.x) < DROP_NEAR && Math.abs(o.y - d.y) < DROP_NEAR) n++;
-        shown.push(d);
-        const off = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * DROP_GAP; // 0, +1, -1, +2, -2 … 袋ひとつ分ずつ
-        const x = d.x + sideX * off, y = d.y + sideY * off;
-        const kind = Math.max(0, DROP_KINDS.indexOf(d.res as (typeof DROP_KINDS)[number]));
-        list.push({
-          key: keyOf(x, y),
-          // 日の影のない夜も地に着いて見えるよう、足元の小さな影も敷く。
-          draw: () => { this.shadow(x, y, 4, 0.3); this.drawModel('drop', kind, x, y, 0, 0, 1, 1, 1); this.dropGlint(x, y, ex.time); },
-          shadow: () => this.castShadow('drop', kind, x, y, 0, 0, 1, 1),
-        });
-      }
+    for (const d of g.drops) {
+      if (this.scenery || !inView(d.x, d.y)) continue;
+      const kind = Math.max(0, DROP_KINDS.indexOf(d.res as (typeof DROP_KINDS)[number]));
+      list.push({
+        key: keyOf(d.x, d.y),
+        // 日の影のない夜も地に着いて見えるよう、足元の小さな影も敷く。
+        draw: () => { this.shadow(d.x, d.y, 4, 0.3); this.drawModel('drop', kind, d.x, d.y, 0, 0, 1, 1, 1); this.dropGlint(d.x, d.y, ex.time); },
+        shadow: () => this.castShadow('drop', kind, d.x, d.y, 0, 0, 1, 1),
+      });
     }
 
     // 骨（設計書 §19）。
@@ -2599,8 +2587,8 @@ export class Renderer {
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline' && name !== 'drop') { // 落とし物はいつも同じ向きで描く
-      // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
+    // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
