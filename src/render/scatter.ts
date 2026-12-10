@@ -7,14 +7,14 @@
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
 import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
-import { Rng, hash2, valueNoise } from '../core/rng';
+import { Rng, hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
 import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 import { B_FOREST, B_HIGH } from '../world/terrain';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
-const near_ = near;
+const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
 
 export type DecorName = 'tuft' | 'stones' | 'bonebits' | 'reeds' | 'wetrock' | 'driftwood' | 'snag' | 'boulder';
 

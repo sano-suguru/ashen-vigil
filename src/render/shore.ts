@@ -98,7 +98,7 @@ export interface RiverLook {
   ceddy: Float32Array;
 }
 
-interface Looks { rivers: RiverLook[]; lakes: Float32Array }
+interface Looks { rivers: RiverLook[]; lakes: Float32Array; /** 川ごとの曲がり（bendOf）。 */ bends: Float32Array[] }
 const looks = new WeakMap<readonly River[], Looks>();
 
 function biomeAt(world: World, x: number, y: number): number {
@@ -188,9 +188,16 @@ export function riverLooks(world: World): Looks {
   }
   const lakes = new Float32Array(world.lakes.length * 3);
   world.lakes.forEach((lk, i) => { const t = biomeTint(biomeAt(world, lk.x, lk.y)); lakes[i * 3] = t[0]; lakes[i * 3 + 1] = t[1]; lakes[i * 3 + 2] = t[2]; });
-  L = { rivers: out, lakes };
+  L = { rivers: out, lakes, bends: rivers.map((r) => bendOf(r)) };
   looks.set(rivers, L);
   return L;
+}
+
+/** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面の塊を焼く間は同じ世界が続く）。 */
+let lastRivers: readonly River[] | null = null, lastLooks: Looks | null = null;
+function looksOf(world: World): Looks {
+  if (world.rivers !== lastRivers) { lastLooks = riverLooks(world); lastRivers = world.rivers; }
+  return lastLooks!;
 }
 
 /** 一つのマスの近くの川の点（か湖）から見た、(x, y) の曲がり・速さ・深さ。cell に入れて返す。 */
@@ -210,7 +217,7 @@ function cellShore(world: World, L: Looks, nv: number, x: number, y: number, c: 
   const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   // 川の真ん中からの横の距離。内と外は真ん中で入れ替わるので、真ん中へ寄るほど曲がりの効きを弱め、色が線で切れないようにする。
   const across = ((b.x - a.x) * (y - p.y) - (b.y - a.y) * (x - p.x)) / dl;
-  const bk = bendOf(r)[i], k = bk * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
+  const bk = L.bends[ri][i], k = bk * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
   c.pool = Math.min(1, Math.abs(bk) / 0.55);
   c.inner = Math.max(-1, Math.min(1, (across > 0 ? k : -k) / 0.55));
   c.v = lk.speed[i]; c.deep = p.w * 0.85 + 3;
@@ -241,7 +248,7 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   o.flood = false;
   const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
-  const near = wf.near, lake = wf.lake, L = riverLooks(world);
+  const near = wf.near, lake = wf.lake, L = looksOf(world);
   // 湖の中のマスは、川が抜けていても湖として描く（湖の中に川の筋が見えないように）。
   const k1 = k0 + 1, k2 = k0 + GRID_W, k3 = k0 + GRID_W + 1;
   cellShore(world, L, lake[k0] >= 0 ? -lake[k0] - 1 : near[k0], x, y, CELLS[0]);
