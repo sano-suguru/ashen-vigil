@@ -221,20 +221,26 @@ export function riverLooks(world: World): Looks {
  * 帯の縁はむらで崩す（まっすぐな縁は、水の中に引いた線に見える）。
  */
 function mouthAt(mouths: readonly Mouth[], x: number, y: number, o: Shore, seed: number): void {
+  // 帯が重なる所（口が近くに並ぶ所）は、濃い方だけを選ぶと境で片方の縁から片方の芯へ切り替わり、線が出る。
+  // 濃さは重ねて足し（1 を超えない形で）、横の位置は濃さで重みをつけて混ぜる。
+  let keep = 1, wsum = 0, asum = 0;
   for (let i = 0; i < mouths.length; i++) {
     const m = mouths[i], dx = x - m.x, dy = y - m.y;
     if (dx * dx + dy * dy > (m.reach + m.w * 3) ** 2) continue;
     const along = dx * m.fx + dy * m.fy;
-    if (along < -m.w * 2) continue;
+    if (along <= -m.w * 2) continue;
     const ahead = Math.max(0, along) / m.reach;
     if (ahead >= 1) continue;
     const half = m.w * (1 + ahead * 2.5);
     const across = Math.max(0, Math.abs(-dx * m.fy + dy * m.fx) / half + (valueNoise(x / 19, y / 19, seed + 229) - 0.5) * (0.5 + ahead * 1.5));
-    // 帯の縁の外へなめらかに薄れ、奥へも薄れる（奥ほど早く湖の水に溶ける）。
-    const k = Math.max(0, Math.min(1, (1.6 - across) / 0.6)) * (1 - ahead) * (1 - ahead);
-    if (k <= o.mouth) continue;
-    o.mouth = k; o.mAcross = Math.min(1, across);
+    // 帯の縁の外へなめらかに薄れ、奥へも薄れる（奥ほど早く湖の水に溶ける）。口より手前（川の側）でも切らずに薄れる。
+    const back = Math.min(1, (along + m.w * 2) / m.w);
+    const k = Math.max(0, Math.min(1, (1.6 - across) / 0.6)) * (1 - ahead) * (1 - ahead) * back;
+    if (k <= 0) continue;
+    keep *= 1 - k; wsum += k; asum += k * Math.min(1, across);
   }
+  o.mouth = 1 - keep;
+  o.mAcross = wsum > 0 ? asum / wsum : 0;
 }
 
 /** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面の塊を焼く間は同じ世界が続く）。 */
