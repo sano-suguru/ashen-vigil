@@ -8,6 +8,10 @@
 - TrueType 化：自家製フォント工房「JFドットフォント」（http://jikasei.me/font/jf-dotfont/ 、jfdotfont-20150527）
 - ライセンス：パブリックドメイン
 
+## shinonome-min12.woff2 — JFドット東雲明朝12
+
+- 原版・TrueType 化・ライセンスは東雲明朝14と同じ（同じ jfdotfont-20150527 に入っている `JF-Dot-ShinonomeMin12.ttf`）
+
 ## misaki-mincho.woff2 — 美咲明朝
 
 - Copyright(C) 2002-2021 Num Kadoma（https://littlelimit.net/misaki.htm 、misaki_ttf_2021-05-05）

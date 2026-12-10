@@ -1,7 +1,7 @@
 /*
  * ドット絵の UI。
  * --s は UI の拡大率（整数）。寸法はすべて「UI の 1 画素 × --s」で書き、文字も枠も同じ升目にそろえる。
- * 文字：本文は JFドット東雲明朝14（14px の整数倍）、小さな数字や注記は美咲明朝（8px の整数倍）。
+ * 文字：本文は JFドット東雲明朝14（14px の整数倍）、HP の数字は東雲明朝12、小さな数字や注記は美咲明朝（8px の整数倍）。
  * 色は鈍色・錆・くすんだ金に絞る。
  */
 /* 文字の形（@font-face）は、起動の画面と共通なので src/loading.css で決める。 */
@@ -11,6 +11,7 @@
   --u: calc(var(--s) * 1px);
   --fs: calc(var(--s) * 14px);
   --lh: calc(var(--s) * 16px);
+  --fs-mid: calc(var(--s) * 12px);
   --fs-small: calc(var(--s) * 8px);
   --ink: #2a1f16;
   --ink-soft: #5a4632;
@@ -109,13 +110,14 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* ---- 下部 ---- */
 .hud-bottom {
-  position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(var(--s) * 4px); left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: 0 calc(var(--s) * 3px);
   /* left: 50% で置くと使える幅が画面の右半分になり、「松明」「運ぶ」などが折れて欄が二段になる。中身の幅のまま一段に保つ。 */
+  /* 欄や窓の幅が奇数だと真ん中が半端な画素になり、拡大率 1 で欄の文字がすべてにじむので、置き場所を整数の画素に切り捨てる（告知と年代記の行も同じ）。 */
   width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
-/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 10（1.5 倍の美咲の数字がちょうど収まる）、スタミナと満腹が 5。
+/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 10（東雲明朝12の数字が収まる）、スタミナと満腹が 5。
  * 下の欄の行の高さ 16 を超えないようにする（超えると欄が高くなり、告知の置き場所がずれる）。 */
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
 .bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 16px); }
@@ -139,9 +141,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 }
 .bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f0e6d0; text-shadow: var(--shadow);
   font-family: 'Misaki', monospace; font-size: var(--fs-small); line-height: var(--fs-small); }
-/* HP の数字は、等倍の美咲ではほかの欄の文字より小さすぎ、東雲では棒に収まらない。美咲を 1.5 倍にし、
- * 美咲の 1 画素が画面の整数の画素になるよう切り捨てる（拡大率 1 では等倍のまま）。 */
-.bar.hp .bar-text { --dot: round(down, calc(var(--s) * 1.5), 1); font-size: calc(var(--dot) * 8px); line-height: calc(var(--dot) * 8px); }
+/* HP の数字は、美咲ではほかの欄の文字より小さすぎるので、東雲明朝の 12 で出す（数字は 9 画素の高さで、棒の中身に収まる）。 */
+.bar.hp .bar-text { font-family: 'Shinonome12', monospace; font-size: var(--fs-mid); line-height: var(--fs-mid); }
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
 .carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); white-space: nowrap; }
@@ -177,7 +178,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .b-sub { color: var(--text); margin-top: calc(var(--s) * 4px); }
 .toast {
   /* 下の欄（下から 4・高さ 28）の上に 2 だけ離して載せる。 */
-  position: absolute; bottom: calc(var(--s) * 34px); left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(var(--s) * 34px); left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   padding: 0 calc(var(--s) * 4px); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: var(--shadow);
 }
 /* ---- 狭い画面（UI の幅が 1240 未満。ui.ts の resize で html に narrow を付ける） ----
@@ -343,7 +344,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* 一生が終わってから続ける人を選ぶまで、下の欄は隠す（ui.ts の update で .over を付ける）。 */
 .over .hud-bottom { display: none; }
 .lapse {
-  display: none; position: absolute; left: 50%; bottom: calc(var(--s) * 10px); transform: translateX(-50%);
+  display: none; position: absolute; left: round(down, 50%, 1px); bottom: calc(var(--s) * 10px); transform: translateX(round(down, -50%, 1px));
   width: calc(var(--s) * 460px); max-width: calc(100% - var(--s) * 16px);
   text-shadow: var(--shadow); color: var(--text);
 }
