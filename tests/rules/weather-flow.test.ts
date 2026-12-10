@@ -497,4 +497,164 @@ describe('レビューで見つかった筋書き', () => {
     Wx.update(g, 1);
     expect(g.wx.galeDue).toBe(false);
   });
+
+  test('夜を飛ばす間に降り続いた雨も、川へたまる', () => {
+    const g = newGame();
+    g.weather = 'rain';
+    g.wx.left = 1e5;
+    g.wx.soak = 0;
+    g.clock.t = dayLen(g.cal, g.clock.day) + 1;
+    Wx.skip(g, nightLen(g.cal, g.clock.day) - 2);
+    expect(g.wx.soak).toBeGreaterThan(0);
+    expect(g.wx.dry).toBe(0);
+  });
+
+  test('昼から夜を飛ばしても、夜の天気は夕方に決まる（知らせは出さない）', () => {
+    const g = newGame();
+    g.log.length = 0;
+    const day = g.clock.day;
+    g.clock.t = dayLen(g.cal, day) * 0.6;
+    g.wx.nightDay = 0;
+    g.passNight();
+    expect(g.wx.nightDay).toBe(day);
+    expect(g.log.some((l) => /夜は|今夜|明け方は/.test(l.text))).toBe(false);
+  });
+
+  test('昼の雨がやんで夜にまた降るなら、夕方に知らせ、住民も話す', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'cloudy'; // 昼の雨はもうやんでいる
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 100;
+    g.wx.plan = [{ w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.map((l) => l.text)).toEqual(['西の空が暗い。夜は雨になりそうだ。']);
+    expect(Wx.coming(g)).toBe('rain');
+  });
+
+  test('晴れの夕方に、晴れ間の兆しは話さない', () => {
+    const g = newGame();
+    g.weather = 'clear';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 100, told: false }, { w: 'clear', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('日暮れの後まで続く雨の中では、夜の短い晴れ間の後の雨を知らせない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('嵐が日暮れの後まで続くなら、夜の短い晴れ間の後の雨は知らせない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 200;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('昼の雨の中で、すぐにまた降る雨の兆しは話さない', () => {
+    const g = newGame();
+    g.weather = 'rain';
+    g.clock.t = 100;
+    g.wx.left = 20;
+    g.wx.plan = [{ w: 'cloudy', dur: 30, told: true }, { w: 'rain', dur: 300, told: true }];
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('雨が日暮れ前にまた降り出すなら、夜の知らせにしない', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 10;
+    g.wx.plan = [{ w: 'cloudy', dur: 20, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.length).toBe(0);
+  });
+
+  test('嵐の中で、嵐の後の雨は住民も話さない', () => {
+    const g = newGame();
+    g.weather = 'storm';
+    g.clock.t = 100;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: 300, told: true }];
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('夜の予定のないまま夜を飛ばしても、夜の天気を決める', () => {
+    const g = newGame();
+    const day = g.clock.day;
+    g.clock.t = dayLen(g.cal, day) + 10;
+    g.wx.nightDay = 0;
+    g.passNight();
+    expect(g.wx.nightDay).toBe(day);
+  });
+
+  test('嵐の後に夜通し雨が続くなら、その後の晴れ間を話さない', () => {
+    const g = newGame();
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: nightLen(g.cal, g.clock.day) - 100, told: false }, { w: 'clear', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe(null);
+  });
+
+  test('夕方の雨が少しやんで晴れ、すぐまた降る夜は、住民は晴れ間を話す', () => {
+    const g = newGame();
+    g.weather = 'rain';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'clear', dur: 30, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(Wx.coming(g)).toBe('clear');
+  });
+
+  test('明け方の近くで夜を決めても、今の天気を霧で断ち切らない', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const g = newGame(seed);
+      g.weather = 'clear';
+      g.clock.t = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - 30;
+      g.wx.left = 500;
+      g.wx.plan = [];
+      g.wx.fogs = 0;
+      g.wx.nightDay = 0;
+      Wx.planNight(g, false);
+      expect(g.wx.left).toBe(500);
+    }
+  });
+
+  test('夕方の嵐がやんで長く晴れ、夜中に雨が来るなら、夕方に知らせ、住民も雨を話す', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'storm';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 79;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'clear', dur: 200, told: false }, { w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.map((l) => l.text)).toEqual(['西の空が暗い。夜は雨になりそうだ。']);
+    expect(Wx.coming(g)).toBe('rain');
+  });
 });
