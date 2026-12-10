@@ -228,7 +228,7 @@ function planStep(g: Game, s: Settlement, f: Building): Building | null {
   const ox = f.x - s.x, oy = f.y - s.y, l = Math.hypot(ox, oy) || 1;
   const back = f.d / 2 + def.d / 2;
   const x = f.x - (ox / l) * back, y = f.y - (oy / l) * back;
-  if (overlapsAny(g, s, x, y, def.d, def.d, 2)) return null;
+  if (overlapsAny(g, s, x, y, def.w, def.d, 2)) return null;
   const b = g.addBuilding(s, 'fencestep', x, y, f.rot, false);
   b.fence = f.id;
   return b;
