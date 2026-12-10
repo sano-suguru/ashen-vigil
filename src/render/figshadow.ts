@@ -38,10 +38,12 @@ function boundsOf(src: HTMLCanvasElement): [number, number, number, number] {
 }
 
 /**
- * 姿 sp の、高さ 1 あたり (ux, uy)（絵の画素。y は画面の下向き）だけ伸びる影。
+ * 姿 fig の、高さ 1 あたり (ux, uy)（絵の画素。y は画面の下向き）だけ伸びる影。
  * 返す絵は不透明な黒で、濃さは重ねる側で決める。
  */
-export function figureShadow(sp: Sprite, ux: number, uy: number): FigShadow {
+export function figureShadow(fig: Sprite, ux: number, uy: number): FigShadow {
+  // 振りの軌跡と松明の炎は光なので影にしない。
+  const sp = fig.body ?? fig;
   const qx = Math.round(ux / Q), qy = Math.round(uy / Q);
   const key = `${qx}:${qy}`;
   let m = cache.get(sp.canvas);

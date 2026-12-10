@@ -1609,8 +1609,7 @@ export class Renderer {
     return c && c.frame >= this.lookFrame - 1 ? c : null;
   }
   /** 人物の日の影を、影の絵と同じ濃さで落とす（描くのは drawSunShadows）。木や建物の影と重なっても濃くならない。 */
-  private castFigure(owner: object, x: number, y: number, alpha = 1): void {
-    if (alpha < 0.5) return;
+  private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
     if (!c) return;
     const sun = this.frameSun;
@@ -1931,7 +1930,7 @@ export class Renderer {
       const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
       // 敵の赤い輪郭は、主人公か見張りが気づいている間だけ（設計書 §10。notice.ts）。
       const tint = u.deadT > 0 || u.lurk || fa <= 0 || !Notice.known(g, u) ? null : XRAY_FOE;
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; }, shadow: () => this.castFigure(u, u.x, u.y, fa) });
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; }, shadow: () => this.castFigure(u, u.x, u.y) });
     }
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
@@ -4036,7 +4035,7 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
     if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
   }
   ctx.putImageData(img, 0, 0);
-  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay };
+  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay, body: sp.body };
   m.set(key, out);
   return out;
 }
