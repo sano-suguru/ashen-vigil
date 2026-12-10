@@ -16,6 +16,8 @@ export interface PileSurround {
   buildings: readonly Building[];
   /** いま足場を組んでいる建物か（足場の分も避ける）。 */
   scaffolding: (o: Building) => boolean;
+  /** ほかの建物の山を置いた所（山どうしを重ねない）。 */
+  pileOf?: (o: Building) => Spot | undefined;
 }
 
 /**
@@ -26,11 +28,12 @@ export interface PileSurround {
  * 足場を組む建物では、足場が壁の外へ張り出して戸口の前まで来るので、山を足場の外まで離す（柱と板の間に埋もれて見えないように）。
  * どの面に足場を組むかはカメラの向きで替わるが、山はカメラを回しても動かないよう、どの面の足場からも離す。
  * 離すと隣の建物や柵・水・木・道に掛かりやすいので、正面の右・左、右の脇・左の脇の順に、空いている所（pileFree）を選ぶ。
- * どこも塞がっていれば、足場のない建物と同じ戸口の脇に置く（足場に埋もれても、隣の屋根や水の上に積むよりよい）。
+ * どこも塞がっていれば、足場のない建物と同じ戸口の脇に置き、fallback で知らせる（足場に埋もれても、隣の屋根や水の上に積むよりよい）。
+ * 足場を組むかは建物の種類で決め、建て始める前（足場をまだ組んでいない間）から離しておく（足場を組み始めた時に山が跳ばないように）。
  */
-export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround): Spot {
+export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround): Spot & { fallback: boolean } {
   const near = turn(b, b.w * 0.32, localY(b, b.doorX, b.doorY) + 5);
-  if (!scaffolded) return near;
+  if (!scaffolded) return { ...near, fallback: false };
   const body = bodyRect(b);
   const x0 = body.x0 - b.x, x1 = body.x1 - b.x, y1 = body.y1 - b.y;
   const front = y1 + SCAFFOLD_REACH + PILE_DEPTH / 2 + 1;
@@ -39,12 +42,12 @@ export function pileSpot(b: Building, scaffolded: boolean, around: PileSurround)
   const tries: [number, number][] = [[b.w * 0.32, front], [-b.w * 0.32, front], [x1 + side, beside], [x0 - side, beside]];
   for (const [lx, ly] of tries) {
     const p = turn(b, lx, ly);
-    if (pileFree(b, p, around)) return p;
+    if (pileFree(b, p, around)) return { ...p, fallback: false };
   }
-  return near;
+  return { ...near, fallback: true };
 }
 
-/** 建物 b の山を p に置いて、ほかの建物の体（足場を組んでいればその分も）・水・木や岩・道に掛からないか。 */
+/** 建物 b の山を p に置いて、ほかの建物の体（足場を組んでいればその分も）とその山・水・木や岩・道に掛からないか。 */
 export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
   const pile = { x: p.x, y: p.y, hw: PILE_LENGTH / 2 + GAP, hd: PILE_DEPTH / 2 + GAP, rot: b.rot };
   const c = Math.cos(b.rot), s = Math.sin(b.rot), w = around.world;
@@ -55,12 +58,15 @@ export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
       if (w.baseNav[k] !== 0 || w.water.edge[k] < 0 || w.groundAt(x, y) === G_ROAD) return false;
     }
   for (const o of around.buildings) {
-    if (o === b || Math.abs(o.x - p.x) > 200 || Math.abs(o.y - p.y) > 200) continue;
+    // 遠い建物は飛ばす（大きな建物の体の半分と、その山を足場の外に離す長さを足しても届かない所）。
+    if (o === b || Math.abs(o.x - p.x) > 320 || Math.abs(o.y - p.y) > 320) continue;
     if (isWall(o.type) && o.progress <= 0) continue; // 建て始める前の壁は描かない
     const r = bodyRect(o), grow = around.scaffolding(o) ? SCAFFOLD_REACH : 0;
     const oc = Math.cos(o.rot), os = Math.sin(o.rot), ox = (r.x0 + r.x1) / 2 - o.x, oy = (r.y0 + r.y1) / 2 - o.y;
     const box = { x: o.x + oc * ox - os * oy, y: o.y + os * ox + oc * oy, hw: (r.x1 - r.x0) / 2 + grow, hd: (r.y1 - r.y0) / 2 + grow, rot: o.rot };
     if (overlap(pile, box)) return false;
+    const q = around.pileOf?.(o);
+    if (q && overlap(pile, { x: q.x, y: q.y, hw: PILE_LENGTH / 2, hd: PILE_DEPTH / 2, rot: o.rot })) return false;
   }
   return true;
 }

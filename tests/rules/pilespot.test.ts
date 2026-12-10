@@ -75,7 +75,8 @@ describe('資材の山を置く所', () => {
       if (p.x === pileSpot(b, false, among(all)).x && p.y === pileSpot(b, false, among(all)).y) break;
       all.push(build('house', p.x - b.x, p.y - b.y));
     }
-    expect(pileSpot(b, true, among(all))).toEqual(pileSpot(b, false, among(all)));
+    const p = pileSpot(b, true, among(all)), near = pileSpot(b, false, among(all));
+    expect([p.x, p.y, p.fallback]).toEqual([near.x, near.y, true]);
   });
   it('隣の建物が足場を組んでいれば、その足場の分も避ける', () => {
     const b = build('storehouse', 0, 0);
@@ -96,5 +97,13 @@ describe('資材の山を置く所', () => {
     const p = pileSpot(b, true, among([b], () => false, world));
     expect(p).not.toEqual(first);
     expect(p.y).toBeLessThan(first.y - PILE_DEPTH);
+  });
+  it('隣の建物の山と重ねない', () => {
+    const b = build('storehouse', 0, 0);
+    const first = pileSpot(b, true, among([b]));
+    const o = build('storehouse', 300, 0);
+    const p = pileSpot(b, true, { ...among([b, o]), pileOf: (q) => (q === o ? first : undefined) });
+    expect([p.x, p.y]).not.toEqual([first.x, first.y]);
+    expect(p.fallback).toBe(false);
   });
 });
