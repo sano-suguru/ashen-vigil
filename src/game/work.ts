@@ -95,7 +95,6 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
 export function startGather(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう何も取れない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   // 幹（岩）の方を向いて振る。
   g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
@@ -132,7 +131,6 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 export function startButcher(g: Game, id: number): string | null {
   const a = g.animals.find((o) => o.id === id);
   if (!a || a.state !== 'down') return '獲物はもうない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   face(g, a.x, a.y);
   start(g, 'butcher', id);

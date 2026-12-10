@@ -17,9 +17,10 @@ import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
-import { load, relicName, grantRelic } from './expedition';
+import { relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
+import { laidCorpse } from './body';
 import * as Jobs from './jobs';
 import { whereIs } from './whereabouts';
 import { B_SWAMP } from '../world/terrain';
@@ -201,7 +202,6 @@ export const BODY_CARRIER = -2;
 export function shoulder(g: Game, c: Corpse): string | null {
   const k = g.body;
   if (k.corpse != null) return 'もう一人を担いでいる。';
-  if (load(g) > 0) return '運んでいる物を納めてからでなければ、亡骸は担げない。';
   if (c.carrier != null && c.carrier !== BODY_CARRIER) return null;
   k.corpse = c.id;
   c.carrier = BODY_CARRIER;
@@ -240,7 +240,8 @@ export function update(g: Game): void {
     if (c.carrier == null) continue;
     if (c.carrier === BODY_CARRIER) {
       if (k.dead || k.corpse !== c.id) { c.carrier = undefined; if (k.corpse === c.id) k.corpse = null; continue; }
-      c.x = k.x; c.y = k.y;
+      const at = laidCorpse(k) ?? k;
+      c.x = at.x; c.y = at.y;
       continue;
     }
     const r = g.resident(c.carrier);

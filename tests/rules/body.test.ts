@@ -3,10 +3,10 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
-import { BODY, priestHeal } from '../../src/game/body';
+import { BODY, laidCorpse, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
-import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, fieldSpot } from '../helpers/game';
+import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk } from '../helpers/game';
 
 describe('倒れる（§29：騎士も不死ではない）', () => {
   test('昼に倒れると、運んでいた物をその場に落とし、騎士でもその一生が終わる', () => {
@@ -94,20 +94,29 @@ describe('運ぶ・作業', () => {
     expect(g.body.carrying.herb ?? 0).toBe(1);
   });
 
-  test('亡骸を担いでいる間は、ほかの物を拾えない', () => {
+  test('荷を持ったまま亡骸を担げ、担いだまま漁れる。漁る間だけ足元に下ろし、終われば担ぎ直す', () => {
     const g = newGame();
     toDay(g);
+    const ruin = nearestRuin(g);
+    const pile = g.world.piles.map((p, i) => ({ p, i })).find((o) => o.p.siteId === ruin.id)!;
+    teleport(g, pile.p.x, pile.p.y + 6);
+    g.undead = [];
     const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
     Residents.die(g, v, '屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id)!;
-    const spot = fieldSpot(g, g.home, 600);
-    c.x = spot.x; c.y = spot.y; c.sid = -1;
-    teleport(g, c.x, c.y);
-    expect(Funeral.shoulder(g, c)).toBeNull();
-    const herbI = g.world.props.findIndex((p) => p.kind === 'herb' && p.amount > 0);
-    expect(Ex.startHerb(g, Math.max(0, herbI))).not.toBeNull();
-    expect(Ex.startSalvage(g, 0)).not.toBeNull();
-    expect(Ex.takeFood(g, g.home, 1)).toContain('亡骸');
+    c.x = g.body.x; c.y = g.body.y; c.sid = -1;
+    g.body.carrying = { food: 1 };
+    expect(Funeral.shoulder(g, c)).toBeNull(); // 荷があっても担げる
+    expect(Ex.startSalvage(g, pile.i)).toBeNull(); // 担いだまま漁れる
+    run(g, 0.2, { each: () => { g.undead = []; } });
+    expect(laidCorpse(g.body)).not.toBeNull();
+    expect(Math.hypot(c.x - g.body.x, c.y - g.body.y)).toBeGreaterThan(4); // 漁る間は足元に下ろしている
+    run(g, Ex.SALVAGE_TIME + 0.5, { each: () => { g.undead = []; } });
+    expect(Ex.carried(g)).toBeGreaterThan(0);
+    expect(g.body.corpse).toBe(c.id); // 終わっても担いだまま
+    expect(laidCorpse(g.body)).toBeNull();
+    expect(c.x).toBe(g.body.x); // 担ぎ直した
+    expect(c.y).toBe(g.body.y);
   });
 });
 

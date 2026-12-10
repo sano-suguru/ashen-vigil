@@ -107,6 +107,17 @@ export function plantedTorch(k: Body): { x: number; y: number } | null {
 }
 const PLANT_SIDE = 6, PLANT_BACK = 8;
 
+/**
+ * 担いでいる亡骸も、松明と同じく道具を握る手作業の間だけ足元（松明と反対の脇）に下ろし、作業をやめると担ぎ直す。
+ * 下ろしていなければ null。
+ */
+export function laidCorpse(k: Body): { x: number; y: number } | null {
+  if (k.dead || k.corpse == null || !plantsTorch(k.channel?.kind)) return null;
+  const c = Math.cos(k.facing), s = Math.sin(k.facing);
+  return { x: k.x - s * LAY_SIDE - c * LAY_BACK, y: k.y + c * LAY_SIDE - s * LAY_BACK };
+}
+const LAY_SIDE = 9, LAY_BACK = 4;
+
 /** 主人公の灯りの出る所（手の松明・盾の時は体、立てた松明はその場所）。 */
 export function heroLightAt(k: Body): { x: number; y: number } {
   return plantedTorch(k) ?? k;

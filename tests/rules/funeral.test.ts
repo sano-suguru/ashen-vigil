@@ -141,17 +141,6 @@ describe('主人公が亡骸を担ぐ', () => {
     expect(g.body.corpse).toBeNull();
   });
 
-  test('運んでいる物がある時は担げない', () => {
-    const g = village();
-    const v = adultOf(g, g.home)!;
-    Residents.die(g, v, '屍者に襲われた');
-    const c = g.corpses.find((o) => o.rid === v.id)!;
-    teleport(g, c.x, c.y);
-    g.body.carrying = { iron: 3 };
-    expect(Funeral.shoulder(g, c)).not.toBeNull();
-    expect(g.body.corpse ?? null).toBeNull();
-  });
-
   test('主人公が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
     const g = village();
     g.home.stock.wood = 40;

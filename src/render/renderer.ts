@@ -43,7 +43,7 @@ import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
-import { BODY, comboStep, plantedTorch } from '../game/body';
+import { BODY, comboStep, laidCorpse, plantedTorch } from '../game/body';
 import type { KnWork, KnPose } from '../art/stack/knight';
 /** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
@@ -2072,12 +2072,13 @@ export class Renderer {
       list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle)), r.x, r.y) });
     }
 
-    // 亡骸（運ばれている物は運び手の肩に）。
+    // 亡骸（運ばれている物は運び手の肩に。主人公が手作業の間は足元に下ろしている）。
+    const laid = laidCorpse(kn) != null;
     for (const c of g.corpses) {
       // 早送りの景色では、亡骸（亡くなった主人公も）を描かない。人を描かないのと同じく、時が流れる間そこに残り続けて見えないように。
       if (this.scenery || g.flowing?.between || !inView(c.x, c.y)) continue;
       if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
-      const carried = c.carrier != null;
+      const carried = c.carrier != null && !(laid && c.carrier === BODY_CARRIER);
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
     }
 
