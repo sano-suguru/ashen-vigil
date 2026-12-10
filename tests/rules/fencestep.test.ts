@@ -7,7 +7,8 @@ import { chooseConstruction, damageBuilding, overlapsAny, tidySteps } from '../.
 import * as Watch from '../../src/game/watch';
 import * as Height from '../../src/game/height';
 import * as Work from '../../src/game/work';
-import { standCell } from '../../src/world/nav';
+import { standCell, N_BLOCK } from '../../src/world/nav';
+import { CELL, GRID_W } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, overlappingBuildings, run, teleport, toDay } from '../helpers/game';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）。 */
@@ -226,6 +227,43 @@ describe('踏み台を据える（§36）', () => {
     run(g, 6, { until: () => g.body.channel == null });
     expect(st.progress).toBeGreaterThan(p0);
   });
+
+  test.each(['体', '戸口'] as const)('踏み台は、%sの下が水や物で塞がった柵には据えず、次に多く叩かれた柵に据える', (part) => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    // 東西の柵（踏み台を回して据える）と、離れたもう一つの柵。
+    const standing = g.bOf(s).filter((b) => b.type === 'palisade' && !isGate(b.type) && b.progress >= 1 && !b.broken);
+    const f1 = standing.find((b) => Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
+    const f2 = standing.find((b) => Math.hypot(b.x - f1.x, b.y - f1.y) > 200)!;
+    for (const f of [f1, f2]) for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b);
+    // f1 に据える所を確かめてから、体の真ん中か戸口のマスを塞ぐ。
+    const at = planStep(g, s, f1);
+    const { x, y, w, d, rot, doorX, doorY } = at;
+    g.removeBuilding(at);
+    const k = part === '体' ? g.world.cellOf(x, y) : g.world.cellOf(doorX, doorY);
+    if (part === '戸口') {
+      // 戸口のマスは、踏み台の体には掛からない（体だけを見ても塞がって見えない）。
+      const C = CELL, GW = GRID_W, x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C, c = Math.cos(rot), sn = Math.sin(rot);
+      for (let yy = y0 + 0.5; yy < y0 + C; yy++) for (let xx = x0 + 0.5; xx < x0 + C; xx++) {
+        const lx = c * (xx - x) + sn * (yy - y), ly = -sn * (xx - x) + c * (yy - y);
+        expect(Math.abs(lx) <= w / 2 && Math.abs(ly) <= d / 2).toBe(false);
+      }
+    }
+    g.world.baseNav[k] = N_BLOCK;
+    f1.struckNights = 3;
+    f2.struckNights = 1;
+    let st: Building | null = null;
+    for (let i = 0; i < 12 && !st; i++) {
+      s.stock.wood = 300; s.stock.stone = 0; s.stock.food = 300;
+      const b = chooseConstruction(g, s);
+      if (!b) break;
+      if (b.type === 'fencestep') st = b;
+      else b.progress = 1;
+    }
+    expect(st?.fence).toBe(f2.id);
+  });
+
 });
 
 describe('踏み台の上から戦う（§36）', () => {

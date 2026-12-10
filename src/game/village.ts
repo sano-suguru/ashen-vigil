@@ -203,13 +203,22 @@ export function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: num
   return false;
 }
 
-/** 門から聖堂への通り道を空けておく。 */
-function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null): boolean {
+/** 門から聖堂への通り道を空けておく。rot：回して建てる物（見張り台）の向き。 */
+export function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null, rot = 0): boolean {
   const ch = chapel === undefined ? chapelOf(g, s) : chapel;
   if (!ch) return false;
-  const r = Math.max(w, d) / 2 + 10;
+  const half = Math.max(w, d) / 2, c = Math.cos(rot), sn = Math.sin(rot);
   for (const gate of s.gates) {
-    if (segDist(x, y, gate.x, gate.y, ch.x, ch.y + ch.d / 2 + 8) < r) return true;
+    const ex = ch.x, ey = ch.y + ch.d / 2 + 8;
+    let r = half;
+    // 回して建てる物（見張り台）は、道に直角な向きに体が届く長さで測る（斜めに向けば角が道へ出る）。今より近くは許さない。
+    // 道の端より先では、いちばん近いのは端の点なので、どの向きにも届く角の長さで測る。
+    if (rot) {
+      const dx = ex - gate.x, dy = ey - gate.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      const t = ((x - gate.x) * dx + (y - gate.y) * dy) / (l * l);
+      r = t < 0 || t > 1 ? Math.hypot(w, d) / 2 : Math.max(half, (w / 2) * Math.abs(nx * c + ny * sn) + (d / 2) * Math.abs(-nx * sn + ny * c));
+    }
+    if (segDist(x, y, gate.x, gate.y, ex, ey) < r + 10) return true;
   }
   return false;
 }
@@ -217,19 +226,22 @@ function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: nu
 /** 輪の段ごとの、踏み台の数の上限（木材を家・修繕・夜の火と取り合うので、少なく）。 */
 const STEP_CAP = [1, 2, 3];
 
-/** 踏み台を据える柵：いちばん多く叩かれた・破られた、今の輪の丸太の柵（門でない・立っている・まだ踏み台のない物）。 */
-function stepFence(s: Settlement, own: Building[]): Building | null {
-  let best: Building | null = null;
+/**
+ * 踏み台を据えうる柵：叩かれた・破られた、今の輪の丸太の柵（門でない・立っている・まだ踏み台のない物）を、多く叩かれた順に。
+ * 内側が塞がった柵（planStep が置けない）は飛ばして次の柵に据えるので、一つに絞らず並べて返す。
+ */
+function stepFences(s: Settlement, own: Building[]): Building[] {
+  const list: Building[] = [];
   for (const b of own) {
     if (b.type !== 'palisade' || !(b.struckNights ?? 0) || b.progress < 1 || b.broken || b.plug || wallLv(b, s) !== ringLv(s)) continue;
-    if (best && (b.struckNights ?? 0) <= (best.struckNights ?? 0)) continue;
     if (own.some((o) => o.type === 'fencestep' && o.fence === b.id)) continue;
-    best = b;
+    list.push(b);
   }
-  return best;
+  // 同じ数なら、並びの先の柵から（sort は並びを崩さない）。
+  return list.sort((p, q) => (q.struckNights ?? 0) - (p.struckNights ?? 0));
 }
 
-/** 柵 f の内側に踏み台を置く（柵と同じ向き。ほかの建物に重なれば置かない）。 */
+/** 柵 f の内側に踏み台を置く（柵と同じ向き。ほかの建物に重なる・体か戸口の下が水や物で塞がっていれば置かない）。 */
 function planStep(g: Game, s: Settlement, f: Building): Building | null {
   const def = BUILD_DEFS.fencestep;
   const ox = f.x - s.x, oy = f.y - s.y, l = Math.hypot(ox, oy) || 1;
@@ -238,6 +250,8 @@ function planStep(g: Game, s: Settlement, f: Building): Building | null {
   // 踏み台は柵と同じ向きに回して描くので、回した体を囲む枠で空きを見る（東西の柵では長い辺が南北に向く）。
   const { hw, hd } = turnedHalf(def.w, def.d, f.rot);
   if (overlapsAny(g, s, x, y, hw * 2, hd * 2, 2)) return null;
+  // 戸口（村の内側。Game.addBuilding）は、体の縁から DOOR_OUT 外。
+  if (blockedTurned(g, x, y, def.w, def.d, DOOR_OUT, f.rot, (gx, gy, gw, gd) => blockedGround(g, gx, gy, gw, gd))) return null;
   const b = g.addBuilding(s, 'fencestep', x, y, f.rot, false);
   b.fence = f.id;
   return b;
@@ -307,7 +321,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       let lw = def.w, ld = def.d + 12;
       if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
       if (overlapsAny(g, s, x, y, lw, ld, margin, own) || (others.length && overlapsAny(g, s, x, y, lw, ld, margin, others))) continue;
-      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch, rot)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
@@ -806,7 +820,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (houses < alive) wants.push('house');
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
-  if (ringComplete(g, s) && stepFence(s, own) && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
+  const fences = ring ? stepFences(s, own) : [];
+  if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
   if (farms < Math.ceil(alive / 3)) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
@@ -861,11 +876,12 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       continue;
     }
     if (t === 'step') {
-      const f = stepFence(s, own);
       const cost = BUILD_DEFS.fencestep.cost.wood ?? 0;
-      if (!f || s.stock.wood < cost + fireCount(own) * FIRE_FUEL * 2) continue;
-      const b = planStep(g, s, f);
-      if (b) return b;
+      if (!fences.length || s.stock.wood < cost + fireCount(own) * FIRE_FUEL * 2) continue;
+      for (const f of fences) {
+        const b = planStep(g, s, f);
+        if (b) return b;
+      }
       g.planFail.set(key, day);
       continue;
     }

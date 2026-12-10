@@ -337,7 +337,10 @@ export class Renderer {
   /** このフレームで、主人公を隠す物から主人公の形を抜くか。 */
   private cutHero = false;
   /** このフレームに描いた主人公の絵と画面の四角（抜く形）。 */
-  private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number }[] = [];
+  /** clip：描いた時に場面を切り抜いていた形（台・壁の上で胸壁より下を描かない時。clipAloft）。抜く形にも同じ切り抜きを当てる。 */
+  private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
+  /** clipAloft で場面を切り抜いている間の形（unclipAloft で外す）。 */
+  private aloftClip: Path2D | null = null;
   /** 主人公の姿ごとの抜き型（heroCut）。 */
   private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
@@ -2687,7 +2690,7 @@ export class Renderer {
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
     // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false, clip: this.aloftClip });
   }
 
   private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
@@ -2722,7 +2725,13 @@ export class Renderer {
       cv.width = W;
       cv.height = H;
       x.imageSmoothingEnabled = false;
-      // 手前の物の形（この人物より後に描いた物）。
+      // 手前の物の形（この人物より後に描いた物）。胸壁に隠れて描かなかった体の所には、輪郭も出さない。
+      if (p.clip) {
+        x.save();
+        x.setTransform(1, 0, 0, 1, -ox, -oy);
+        x.clip(p.clip);
+        x.setTransform(1, 0, 0, 1, 0, 0);
+      }
       let any = false;
       for (const q of oc) {
         const top = q.lean * (q.by - q.y0);
@@ -2736,6 +2745,7 @@ export class Renderer {
         } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         any = true;
       }
+      if (p.clip) x.restore();
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
@@ -2850,7 +2860,10 @@ export class Renderer {
     const M = HERO_FADE_PX + 2;
     for (const p of this.heroParts) {
       const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = this.heroCut(p.src);
+      // 胸壁に隠れて描かなかった体の所は抜かない（抜くと、見えない脚の形に手前の物が欠ける）。
+      if (p.clip) { c.save(); c.clip(p.clip); }
       c.drawImage(clear ? cut.solid : cut.fade, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
+      if (p.clip) c.restore();
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
@@ -3035,7 +3048,7 @@ export class Renderer {
     if (this.figHero && ctx === this.sctx) {
       // 主人公の形に抜くのは体だけ（振りの軌跡・松明の炎まで抜くと、振るたびに物が三日月形に欠ける）。体の絵も足元は同じ。
       const b = sp.body ?? sp;
-      this.heroParts.push({ src: b.canvas, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.canvas.width * k, dh: b.canvas.height * k });
+      this.heroParts.push({ src: b.canvas, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.canvas.width * k, dh: b.canvas.height * k, clip: this.aloftClip });
     }
     if (typeof flash === 'number' && flash > 0.84) {
       // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
@@ -3075,7 +3088,7 @@ export class Renderer {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);
         this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
-        for (const c of cs) c.restore();
+        this.unclipAloft(cs);
       } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
       // 頭上の物（運ぶ荷・体力・見守りの印）は、上でも描く所の頭の上に。
       this.drawOverhead(r, ex, pr.x, pr.y, pr.z);
@@ -3381,13 +3394,13 @@ export class Renderer {
       const cs = this.clipAloft(g, pr, e.perch);
       this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
       this.drawHeroWound(g); // 胸壁より下に隠れる所は、体と同じく描かない
-      for (const c of cs) c.restore();
+      this.unclipAloft(cs);
     } else { this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt'); this.drawHeroWound(g); }
     // 運んでいる物は、上でも描く所の頭の上に（地面と同じ）。
     this.drawLoad(g, pr.x, pr.y, pr.z + spriteTop(sp) + 3);
   }
   /**
-   * 台・壁の上に立つ者の、胸壁より下を描かないように切る（§36）。呼んだ側で restore する。
+   * 台・壁の上に立つ者の、胸壁より下を描かないように切る（§36）。呼んだ側で unclipAloft する。
    * 見張り台は、手前の胸壁の上の縁の線で切る（立つ所の高さで切ると、立つ所と手前の胸壁の間の床の分だけ脚が消え、宙に浮いて見える）。
    * 手前の胸壁の切れ目（梯子の口・見張り口）は、そこから脚が見えるよう、描く所に足す。
    * 石壁の通路は幅が狭いので、立つ所の高さで切る。
@@ -3430,31 +3443,36 @@ export class Renderer {
         if (hole.length >= 3) holes.push(hole);
       }
     }
+    const path = new Path2D();
+    if (pts) {
+      path.moveTo(-1e5, -1e5);
+      path.lineTo(-1e5, pts[0].y);
+      for (const p of pts) path.lineTo(p.x, p.y);
+      path.lineTo(1e5, pts[pts.length - 1].y);
+      path.lineTo(1e5, -1e5);
+      path.closePath();
+      // 切れ目は上の縁の道と同じ回りで足す（重なっても打ち消さないように。塗りは nonzero）。
+      const turn = area([{ x: -1e5, y: -1e5 }, { x: -1e5, y: pts[0].y }, ...pts, { x: 1e5, y: pts[pts.length - 1].y }, { x: 1e5, y: -1e5 }]) > 0;
+      for (const h of holes) {
+        const o = area(h) > 0 === turn ? h : [...h].reverse();
+        path.moveTo(o[0].x, o[0].y);
+        for (let k = 1; k < o.length; k++) path.lineTo(o[k].x, o[k].y);
+        path.closePath();
+      }
+    } else {
+      const cut = this.cam.toScreen(pr.x, pr.y, pr.z + perch.cover).y;
+      path.rect(-1e5, -1e5, 2e5, cut + 1e5);
+    }
     for (const ctx of cs) {
       ctx.save();
-      ctx.beginPath();
-      if (pts) {
-        ctx.moveTo(-1e5, -1e5);
-        ctx.lineTo(-1e5, pts[0].y);
-        for (const p of pts) ctx.lineTo(p.x, p.y);
-        ctx.lineTo(1e5, pts[pts.length - 1].y);
-        ctx.lineTo(1e5, -1e5);
-        ctx.closePath();
-        // 切れ目は上の縁の道と同じ回りで足す（重なっても打ち消さないように。塗りは nonzero）。
-        const turn = area([{ x: -1e5, y: -1e5 }, { x: -1e5, y: pts[0].y }, ...pts, { x: 1e5, y: pts[pts.length - 1].y }, { x: 1e5, y: -1e5 }]) > 0;
-        for (const h of holes) {
-          const o = area(h) > 0 === turn ? h : [...h].reverse();
-          ctx.moveTo(o[0].x, o[0].y);
-          for (let k = 1; k < o.length; k++) ctx.lineTo(o[k].x, o[k].y);
-          ctx.closePath();
-        }
-      } else {
-        const cut = this.cam.toScreen(pr.x, pr.y, pr.z + perch.cover).y;
-        ctx.rect(-1e5, -1e5, 2e5, cut + 1e5);
-      }
-      ctx.clip();
+      ctx.clip(path);
     }
+    this.aloftClip = path;
     return cs;
+  }
+  private unclipAloft(cs: CanvasRenderingContext2D[]): void {
+    for (const c of cs) c.restore();
+    this.aloftClip = null;
   }
   /** 武器を手に立つ住民の姿（主人公と同じ組み立て）：連撃の段ごとの振り、気づいた振りかぶりには盾を構える。 */
   private armedFigure(g: Game, r: Resident, step: number, pose: 'idle' | 'walk' | 'attack', frame: number, aim: -1 | 1 | undefined, mark: { hurt: boolean; bandage: boolean }, time: number): Sprite {
@@ -4546,7 +4564,8 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+/** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
