@@ -6,7 +6,7 @@ import { riverLooks } from '../../src/render/shore';
 import { newGame } from '../helpers/game';
 
 /** テストから触る、流れている物の中身。 */
-interface Item { ri: number; t: number; off: number; branch: boolean; head: number; vel: number; hold: number; eddy: boolean; cool: number; seed: number; age: number }
+interface Item { ri: number; t: number; off: number; branch: boolean; head: number; vel: number; hold: number; eddy: boolean; cool: number; seed: number; age: number; gone: number }
 
 describe('川を流れてくる物', () => {
   const w = newGame(6).world;
@@ -56,8 +56,10 @@ describe('川を流れてくる物', () => {
   test('増水の間は枝が流れる（数は少ない）', () => {
     const d = new Drift(), view = around(best.ri, best.i);
     for (let n = 0; n < 300; n++) d.update(w, 1 / 30, view, false, true, 1);
-    expect(d.count).toBeGreaterThan(0);
-    expect(d.count).toBeLessThanOrEqual(6);
+    // 上限は流れている物の数。湖や川の終わりに着いて薄れていく物は数えない（足すかどうかも、それを除いて数える）。
+    const flowing = items(d).filter((it) => it.gone < 0).length;
+    expect(flowing).toBeGreaterThan(0);
+    expect(flowing).toBeLessThanOrEqual(6);
   });
 
   test('世界が変わると、前の世界の川を流れていた物は持ち越さない（前の川の番号で新しい世界を引かない）', () => {
@@ -185,10 +187,16 @@ describe('川を流れてくる物', () => {
     for (let f = 0; f < 30; f++) d.update(w, 1 / 30, near, false, true, 1);
     items(d).length = 0;
     const far = { x0: p.x - 560, y0: p.y - 560, x1: p.x + 560, y1: p.y + 560 };
-    for (let f = 0; f < 20; f++) d.update(w, 1 / 30, far, false, true, 1);
-    expect(d.count).toBeGreaterThan(0);
     // 新しく映った所には並ぶが、前から映っていた所（near の画面の中）には湧かない。
-    for (const it of items(d)) expect(onScreen(near, where(d, it))).toBe(false);
+    // 湧いた時の位置で見る（near の画面のすぐ外に並んだ物が、その後に流れて入ってくるのは湧いたのではない）。
+    const known = new Set<Item>();
+    for (let f = 0; f < 20; f++) {
+      d.update(w, 1 / 30, far, false, true, 1);
+      // 引いたフレームのうちに、新しく映った所へ並べる（縁に足して流れ込むのを待たない）。
+      if (f === 0) expect(items(d).some((it) => onScreen(far, where(d, it)) && !onScreen(near, where(d, it)))).toBe(true);
+      for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(near, where(d, it))).toBe(false); }
+    }
+    expect(d.count).toBeGreaterThan(0);
   });
 
   test('川が画面の縁から入ってきた時（それまで画面に川がなかった時）も、画面の中に一度に湧かせない', () => {
