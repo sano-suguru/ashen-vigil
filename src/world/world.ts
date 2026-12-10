@@ -544,10 +544,11 @@ export class World {
   }
 
   /**
-   * 最初の集落の門の前が水から離れているか。東西の門ごとに、いまの門から輪を広げた先の門を通り、
-   * 道の始まり（genRoads が一番外の門から引く最初の二点）まで。道の始まりが水の中だと、道は門とつながらずに水から始まる。
+   * 集落の門の前が水から離れているか。始まりの三つの集落は満たす所を先に選び（なければ濡れた所も使う）、開拓で空いた土地に開く集落は満たす所にだけ開く。
+   * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道の始まり（genRoads が一番外の門から引く最初の二点）まで。
+   * 道の始まりが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
    */
-  private gateFrontDry(x: number, y: number): boolean {
+  gateFrontDry(x: number, y: number): boolean {
     const lvs = RING_RADII.map((_, lv) => makeGates(x, y, lv)), last = lvs.length - 1;
     for (let j = 0; j < 2; j++) {
       const outer = lvs[last][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
