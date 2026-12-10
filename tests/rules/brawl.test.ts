@@ -478,12 +478,17 @@ describe('道の見つからない敵（§46）', () => {
       for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (!residentPassable(w, w.cellOf(x + dx, y + dy))) return false;
       return true;
     };
+    // 夜番から敵への道筋の上も、ひとマスずつ立てる所（寄る先が家にかからないように）。
+    const clear = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      for (let t = 0; t <= 1; t += 0.05) if (!residentPassable(w, w.cellOf(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))) return false;
+      return !wallBetween(w, a.x, a.y, b.x, b.y);
+    };
     let f1 = null as { x: number; y: number } | null, f2 = f1, f0 = f1;
     for (let a = 0; a < Math.PI * 2 && !f1; a += 0.1) for (const sg of [1, -1]) {
       if (f1) break;
       const cx = Math.cos(a), cy = Math.sin(a);
       const q1 = { x: at.x + cx * 60, y: at.y + cy * 60 }, q2 = { x: at.x - sg * cy * 60, y: at.y + sg * cx * 60 }, q0 = { x: at.x - cx * 40, y: at.y - cy * 40 };
-      if (open(q1.x, q1.y) && open(q2.x, q2.y) && open(q0.x, q0.y) && !wallBetween(w, q0.x, q0.y, q1.x, q1.y) && !wallBetween(w, q0.x, q0.y, q2.x, q2.y)) { f1 = q1; f2 = q2; f0 = q0; }
+      if (open(q1.x, q1.y) && open(q2.x, q2.y) && open(q0.x, q0.y) && clear(q0, q1) && clear(q0, q2)) { f1 = q1; f2 = q2; f0 = q0; }
     }
     expect(f1, '持ち場のそばの開けた所').toBeTruthy();
     r.x = f0!.x; r.y = f0!.y;
@@ -537,16 +542,24 @@ describe('道の見つからない敵（§46）', () => {
     // 囲みが解け、届く敵がいなくなっても、間が過ぎるまでは狙わず、過ぎた後にまた狙って向かう。
     const until = g.watchFoeSkip.get(r.id)!.get(z1.id)!;
     g.undead.splice(g.undead.indexOf(z2), 1);
-    let early = false;
+    // 間の内でも、槍の間合いまで来た敵は狙う（§46）。持ち場へ戻る道筋がたまたま敵のそばを通ると、そこで狙うことがある。
+    let early = false, aimedNear = false;
     run(g, 8, {
       each: () => {
         z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000;
-        if (Residents.nowOf(g) < until && g.watchFoe.get(r.id) === z1.id) early = true;
+        if (Residents.nowOf(g) < until && g.watchFoe.get(r.id) === z1.id && !aimedNear) {
+          if (Math.hypot(r.x - q1.x, r.y - q1.y) < 34) aimedNear = true;
+          else early = true;
+        }
       },
-      until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40,
+      until: () => {
+        const near = g.watchFoe.get(r.id) === z1.id && Math.hypot(r.x - q1.x, r.y - q1.y) < 40;
+        if (near && Residents.nowOf(g) < until && !early) aimedNear = true;
+        return near;
+      },
     });
     expect(early).toBe(false);
-    expect(Residents.nowOf(g)).toBeGreaterThan(until);
+    if (!aimedNear) expect(Residents.nowOf(g)).toBeGreaterThan(until);
     expect(g.watchFoe.get(r.id)).toBe(z1.id);
     expect(Math.hypot(r.x - q1.x, r.y - q1.y)).toBeLessThan(40);
     jumpToDawn(g);
@@ -802,11 +815,16 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
       g.watchDuty.set(s.id, { day: g.clock.day, rids: [o.id] });
       const at = Watch.postOf(g, s, o);
       if (Watch.perchAt(g, s, at.x, at.y)) continue;
-      const ix = s.x - at.x, iy = s.y - at.y, l = Math.hypot(ix, iy);
-      const x = at.x + (ix / l) * 100, y = at.y + (iy / l) * 100;
-      // 通り道とその両脇が開けている所（物に当たって逸れた突進でなく、まっすぐの突進をよけるかを見る）。
-      let open = !wallBetween(g.world, at.x, at.y, x, y);
-      for (let t = 0; t <= 1 && open; t += 0.1) for (let w = -50; w <= 50 && open; w += 10) open = residentPassable(g.world, g.world.cellOf(at.x + (x - at.x) * t - (iy / l) * w, at.y + (y - at.y) * t + (ix / l) * w));
+      // 通り道とその両脇が開けている所（物に当たって逸れた突進でなく、まっすぐの突進をよけるかを見る）。柵の内へ向かう向きから少しずつ振り、突進の長さも少し縮めて探す。
+      const a0 = Math.atan2(s.y - at.y, s.x - at.x);
+      let x = 0, y = 0, open = false;
+      for (const len of [100, 90, 80]) for (const da of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6]) {
+        if (open) break;
+        const ix = Math.cos(a0 + da), iy = Math.sin(a0 + da);
+        x = at.x + ix * len; y = at.y + iy * len;
+        open = !wallBetween(g.world, at.x, at.y, x, y);
+        for (let t = 0; t <= 1 && open; t += 0.1) for (let w = -50; w <= 50 && open; w += 10) open = residentPassable(g.world, g.world.cellOf(at.x + (x - at.x) * t - iy * w, at.y + (y - at.y) * t + ix * w));
+      }
       if (!open) continue;
       r = o; hx = x; hy = y;
       o.x = at.x; o.y = at.y;
@@ -817,6 +835,8 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     if (r.inside != null) Residents.leave(g, r);
     const post = Watch.postOf(g, s, r);
     r.x = post.x; r.y = post.y; r.hp = 100; r.skills = { ...r.skills, fight: 100 };
+    // ほかの者は聖堂へ入れる（突進の通り道に立って、先に当たらないように）。
+    for (const o of g.rOf(s)) if (o !== r && o.inside == null) Residents.enter(g, o, chapelOf(g, s)!);
     const horse = UndeadSys.spawn(g, 'horse', hx, hy, -1);
     horse.hp = horse.maxHp = 9999;
     horse.targetKind = 'resident'; horse.targetId = r.id;

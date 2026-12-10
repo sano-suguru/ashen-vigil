@@ -637,9 +637,11 @@ describe('警鐘（§36）', () => {
     damageBuilding(g, b, b.hp + 1);
     expect(Watch.onWatch(g, r)).toBe(true);
     expect(Watch.onWatch(g, mate)).toBe(false);
-    run(g, 4);
-    // 起きた大人と破れ目の間（どちらにも近い所）に屍者を置く。屍者は攻め返さず動かない（斬りかかるかだけを見る）。
-    const at = { x: (r.x + b.x) / 2, y: (r.y + b.y) / 2 };
+    // 起きた大人が破れ目のそばまで来たら、破れ目の方へ間合いの少し内（下がって待つ遠さより近い所）に屍者を置く。
+    //   屍者は攻め返さず動かない（斬りかかるかだけを見る）。
+    expect(run(g, 15, { until: () => Math.hypot(r.x - b.x, r.y - b.y) < 100 })).toBe(true);
+    const l0 = Math.hypot(b.x - r.x, b.y - r.y);
+    const at = { x: r.x + ((b.x - r.x) / l0) * 45, y: r.y + ((b.y - r.y) / l0) * 45 };
     const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     z.hp = z.maxHp = 9999;
     const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
@@ -649,10 +651,48 @@ describe('警鐘（§36）', () => {
     // もう一人起きた大人が屍者のそばに来れば、二人で囲んで叩く。
     mate.hp = 100;
     if (mate.inside != null) Residents.leave(g, mate);
-    mate.x = at.x + 20; mate.y = at.y;
+    // 屍者の、待っている大人の側に置く。
+    const l = Math.hypot(r.x - at.x, r.y - at.y);
+    mate.x = at.x + ((r.x - at.x) / l) * 20; mate.y = at.y + ((r.y - at.y) / l) * 20;
     g.watchRoused.get(s.id)!.set(mate.id, false);
     run(g, 6, hold);
     expect(z.hp).toBeLessThan(9999);
+  });
+
+  test('警鐘で起きた大人が二人、動かない屍者の前で間合いの外に待っていれば、互いを加勢と見て一緒に寄って叩く（待ち合ったままにならない）', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    setDuty(g, s, []);
+    g.undead.length = 0;
+    run(g, 1);
+    // 見張りはいなくし、騎士は遠ざけ、主人公は聖堂に入れる。起きた大人は二人だけ。
+    for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
+    const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
+    expect(pair.length).toBe(2);
+    for (const o of g.rOf(s)) if (!pair.includes(o) && o.age >= 15) o.hp = 40;
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    damageBuilding(g, b, b.hp + 1);
+    const roused = g.watchRoused.get(s.id)!;
+    for (const o of pair) {
+      if (o.inside != null) Residents.leave(g, o);
+      roused.set(o.id, false);
+      expect(Watch.onWatch(g, o)).toBe(true);
+    }
+    // 柵の内側に動かない屍者を置き、二人をその内側に、屍者から待つ遠さ（FRIEND_R の外）に並べる。
+    const at = side(s, b, -40);
+    const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
+    z.hp = z.maxHp = 9999;
+    const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
+    const a0 = Math.atan2(s.y - at.y, s.x - at.x);
+    pair.forEach((o, i) => {
+      const a = a0 + (i ? 0.5 : -0.5);
+      o.x = at.x + Math.cos(a) * 62; o.y = at.y + Math.sin(a) * 62;
+      expect(wallBetween(g.world, o.x, o.y, z.x, z.y)).toBe(false);
+    });
+    expect(run(g, 4, { ...hold, until: () => z.hp < 9999 })).toBe(true);
   });
 
   test('警鐘を鳴らした人は、破られた柵の方角や家の主の名を叫び、続けて鳴っても同じ叫びばかりにならない', () => {

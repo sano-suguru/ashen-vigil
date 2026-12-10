@@ -41,11 +41,16 @@ export function buildGround(g: Game): Ground {
   const h = new Float32Array(GRID_W * GRID_H);
   for (let gy = 0; gy < GRID_H; gy++)
     for (let gx = 0; gx < GRID_W; gx++) h[gx + gy * GRID_W] = terrain.hAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
+  const water = g.world.water.edge;
   for (let i = 0; i < GRID_W * GRID_H; i++) {
     const gr = g.world.ground[i];
     let col = [70, 74, 56];
-    if (gr === G_WATER) col = [36, 48, 56];
-    else if (gr === G_FORD || gr === G_BRIDGE) col = [80, 76, 64];
+    if (gr === G_WATER) {
+      // 深い所ほど暗く（川の真ん中・湖の奥）。
+      const t = Math.min(1, Math.max(0, -water[i] / 18));
+      col = [50 - 20 * t, 66 - 22 * t, 74 - 20 * t];
+    } else if (gr === G_FORD) col = [86, 92, 86]; // 浅瀬：明るい水と石
+    else if (gr === G_BRIDGE) col = [126, 104, 74]; // 橋：板の色
     else if (gr === G_ROAD) col = [104, 96, 78];
     else if (gr === G_FOREST) col = [48, 56, 42];
     else if (gr === G_GRAVE) col = [84, 78, 70];

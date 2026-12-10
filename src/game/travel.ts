@@ -423,6 +423,12 @@ function advance(g: Game, r: Resident, dt: number): boolean {
       moved = true;
       continue;
     }
+    // 道はマスの真ん中をつなぐので、水際では角を切って水の上を通ることがある。水際に沿って回る（回れなければそのまま進む）。
+    if (!w.canWade(r.x, r.y, r.x + dx * step, r.y + dy * step)) {
+      const s = w.shoreSlide(r.x, r.y, dx * step, dy * step);
+      // 沿った先が塞がっている（岸の木・建物）なら沿わない（ほかの歩く者の水際の沿い方と同じ）。
+      if (s && open(w.cellOf(s.x, s.y))) { r.x = s.x; r.y = s.y; budget -= step; moved = true; continue; }
+    }
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;
@@ -464,7 +470,7 @@ function roadOpen(g: Game, r: Resident): boolean {
       t.stuck = undefined;
       g.note(r, '川を渡れるようになり、また歩き出した。');
       planLater(r);
-    } else if (r.path.some((k) => w.waterBlocks(w.ground[k]))) {
+    } else if (r.path.some((k) => w.cellBlocks(k))) {
       // 経路の浅瀬が渡れなくなったが、橋で回り道できる。
       planLater(r);
     }

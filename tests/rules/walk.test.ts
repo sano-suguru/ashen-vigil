@@ -32,9 +32,10 @@ function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
   const f = fieldSpot(g, g.home, far);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
   const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
-  for (let r = 0; r < 60; r++)
+  for (let r = 0; r < 140; r++)
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // 内側の輪はもう見た
         const gx = fx + dx, gy = fy + dy;
         let ok = true;
         for (let y = -rad; y <= rad && ok; y++) for (let x = -rad; x <= rad && ok; x++) ok = open(gx + x + (gy + y) * GRID_W);

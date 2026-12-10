@@ -8,7 +8,7 @@ import { rmSync } from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 第2引数が --world などなら、それぞれの道具を走らせる。
-const modes = { '--world': 'world', '--worlds': 'worlds', '--variety': 'variety', '--infection': 'infection', '--lives': 'lives', '--footprints': 'footprints', '--walk': 'walk', '--stock': 'stock', '--raid': 'raid', '--frames': 'frames' };
+const modes = { '--world': 'world', '--worlds': 'worlds', '--variety': 'variety', '--infection': 'infection', '--lives': 'lives', '--footprints': 'footprints', '--walk': 'walk', '--stock': 'stock', '--raid': 'raid', '--frames': 'frames', '--map': 'map' };
 const mode = modes[process.argv[2]] ?? 'entry';
 if (mode !== 'entry') process.argv.splice(2, 1);
 // 同時に走らせても書き出しがぶつからないよう、プロセスごとに別の名前にし、終わったら消す。

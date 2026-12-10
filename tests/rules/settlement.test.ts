@@ -63,6 +63,9 @@ describe('NPC の騎士（§14）', () => {
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;
+    // 世界の並びによらず、いちばん近い祭壇を、番人を減らしに行ける所へ寄せる。
+    const altar = g.world.sites.filter((o) => !o.purified).sort((a, b) => Math.hypot(a.x - vs.x, a.y - vs.y) - Math.hypot(b.x - vs.x, b.y - vs.y))[0];
+    altar.x = vs.x + 500; altar.y = vs.y;
     teleport(g, vs.x, vs.y + 80);
     jumpToDusk(g);
     expect(g.night).toBe(true);
@@ -86,6 +89,9 @@ describe('NPC の騎士（§14）', () => {
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;
+    // 世界の並びによらず、いちばん近い祭壇を、番人を減らしに行ける所へ寄せる。
+    const altar = g.world.sites.filter((o) => !o.purified).sort((a, b) => Math.hypot(a.x - vs.x, a.y - vs.y) - Math.hypot(b.x - vs.x, b.y - vs.y))[0];
+    altar.x = vs.x + 500; altar.y = vs.y;
     teleport(g, vs.x, vs.y + 80);
     jumpToDawn(g);
     npc.assaultDay = g.clock.day; // 祭壇に挑む日ではない（挑む方は rules/miasma.test.ts）

@@ -2,7 +2,26 @@
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { PILES_PER_RUIN, IRON_PER_PILE } from '../../src/world/world';
+import * as Residents from '../../src/game/residents';
+import type { Site } from '../../src/game/types';
+import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, toDawn, guard, fighter, nearestRuin, guardsOf } from '../helpers/game';
+
+/** a から b の手前（斬りかかれる所）まで、まっすぐ歩いて行ける（間に木や岩がない）。 */
+function clearLine(g: Game, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let d = 0; d < l - 20; d += 2) if (!Residents.canStand(g, a.x + ((b.x - a.x) * d) / l, a.y + ((b.y - a.y) * d) / l)) return false;
+  return true;
+}
+
+/** 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。 */
+function openApproach(g: Game, s: Site): { x: number; y: number } {
+  for (let a = 0; a < 6.3; a += 0.05) {
+    const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
+    if (clearLine(g, at, s) && guardsOf(g, s).every((u) => u.kind !== 'tree' || clearLine(g, at, u))) return at;
+  }
+  throw new Error('廃村へまっすぐ入れる向きがない');
+}
 
 describe('瓦礫と番人', () => {
   test('瓦礫は廃村ごとに 6〜15 置かれ、プレイヤーの近くの廃村は多め', () => {
@@ -21,9 +40,13 @@ describe('瓦礫と番人', () => {
     const g = newGame();
     toDay(g);
     const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
-    teleport(g, ruin.x - ruin.r - 60, ruin.y);
+    const at0 = openApproach(g, ruin);
+    teleport(g, at0.x, at0.y);
     run(g, 1);
     expect(guardsOf(g, ruin).length).toBeGreaterThanOrEqual(2);
+    // 番人が出てから、樹へもまっすぐ行ける所へ移る。
+    const at = openApproach(g, ruin);
+    teleport(g, at.x, at.y);
     const fight = fighter(g, undefined, 1 / 30);
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).length === 0 });
     expect(guardsOf(g, ruin)).toHaveLength(0);

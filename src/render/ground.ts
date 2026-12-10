@@ -4,9 +4,15 @@ import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorc
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, moonSheen as moonSheen__, newShore, type Shore } from './shore';
 
 export const CHUNK = 256;
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, moonSheen = moonSheen__;
+/** 水面が照り返す月の光の色。 */
+const SHEEN: RGB = [150, 170, 215];
+/** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
+type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; used: number; stale?: boolean };
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 
 /**
@@ -236,7 +242,7 @@ const REBAKE_PER_FRAME = 2;
 export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
-  private chunks = new Map<number, { c: HTMLCanvasElement; used: number; stale?: boolean }>();
+  private chunks = new Map<number, Chunk>();
   /** このフレームで、まだ焼き直してよい塊の数。 */
   private rebake = 0;
   private frame = 0;
@@ -269,17 +275,38 @@ export class Ground {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
     if (!e) {
-      e = { c: this.bakeChunk(this.world, cx, cy), used: this.frame };
+      e = { ...this.bakeChunk(this.world, cx, cy), used: this.frame };
       this.chunks.set(key, e);
       this.baked++;
     } else if (e.stale && this.rebake > 0) {
       this.rebake--;
-      e.c = this.bakeChunk(this.world, cx, cy);
+      Object.assign(e, this.bakeChunk(this.world, cx, cy));
       e.stale = false;
       this.baked++;
     }
     e.used = this.frame;
     return e.c;
+  }
+
+  /**
+   * 夜の水面の照り返し（moonSheen）を、灯りの地図へ明るい方を取って重ねる。描くのは焼いてある塊だけ（この時のために焼かない）。
+   * m は灯りの地図の画素へ写す行列。
+   */
+  drawSheen(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    let drew = false;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const s = this.chunks.get(cx + cy * this.cols)?.s;
+        if (!s) continue;
+        const ox = cx * CHUNK, oy = cy * CHUNK;
+        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
+        ctx.drawImage(s, 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        drew = true;
+      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return drew;
   }
 
   /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
@@ -303,7 +330,7 @@ export class Ground {
     for (let i = 0; i < list.length - KEEP; i++) this.chunks.delete(list[i][0]);
   }
 
-  private bakeChunk(world: World, cx: number, cy: number): HTMLCanvasElement {
+  private bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null } {
     const c = document.createElement('canvas');
     c.width = CHUNK;
     c.height = CHUNK;
@@ -323,8 +350,11 @@ export class Ground {
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     const scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
+    const wedge = world.water.edge, shoreTmp: Shore = newShore();
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
     let low: Float32Array | null = null;
+    // 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。
+    let sheen: ImageData | null = null;
     const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0 };
     for (let py = 0; py < CHUNK; py++) {
       const y = cy * CHUNK + py;
@@ -368,15 +398,28 @@ export class Ground {
         // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
         const f = microShape(g, x, y, seed);
         if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND.has(g)) { gg += 4; b -= 3; } }
-        if (g === G_WATER || g === G_FORD) {
-          // 岸に近いほど明るく、流れの筋。
-          const rv = world.riverAt(x, y), rd = rv.d, w = rv.w;
-          const edge = Math.max(0, 1 - (w - rd) / 6);
-          r += edge * 22; gg += edge * 20; b += edge * 14;
-          const streak = Math.sin(y * 0.22 + valueNoise(x / 9, y / 30, seed) * 6);
-          if (streak > 0.93) { r += 14; gg += 16; b += 16; }
+        // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
+        const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
+        const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
+        if (inWater || wedge[wk] < SHORE) {
+          const sh = shoreAt(world, x, y, shoreTmp);
+          // 増水の間は浅瀬も深く濁る（歩いて入れない）。
+          if (flood) { sh.walk = 0; sh.flood = true; }
+          if (inWater) {
+            if (frozen) iceColor(sh, x, y, h, seed);
+            else waterColor(sh, g === G_FORD && !flood, x, y, h, seed);
+            r = OUT[0]; gg = OUT[1]; b = OUT[2];
+            // 橋の下は橋の影なので照り返さない。
+            if (g !== G_BRIDGE && !((px | py) & 1)) {
+              const k = moonSheen(sh, x, y, frozen, seed);
+              if (k > 0.02) {
+                sheen ??= ctx.createImageData(CHUNK / 2, CHUNK / 2);
+                const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
+                sheen.data[j] = SHEEN[0] * k; sheen.data[j + 1] = SHEEN[1] * k; sheen.data[j + 2] = SHEEN[2] * k; sheen.data[j + 3] = 255;
+              }
+            }
+          } else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
         }
-        if (g === G_BRIDGE && (y % 6 === 0)) { r *= 0.7; gg *= 0.7; b *= 0.7; }
         if (g === G_GRASS || g === G_FOREST || g === G_VILLAGE) {
           if (h > 0.985) { r += 18; gg += 16; b += 6; } // 枯れ草
           else if (h < 0.012) { r *= 0.7; gg *= 0.75; b *= 0.7; }
@@ -392,7 +435,8 @@ export class Ground {
         if (g === G_SWAMP) {
           // 水たまりと、泥の濃淡。
           const pud = valueNoise(x / 22, y / 22, seed + 31);
-          if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8); r = r * (1 - t) + 30 * t; gg = gg * (1 - t) + 42 * t; b = b * (1 - t) + 44 * t; if (h > 0.9 && t > 0.8) { r += 18; gg += 22; b += 22; } }
+          // 水たまりは川の水（青い）と見分けがつくよう、濁った緑がかった泥水の色にする。光る粒は散らさない。
+          if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8) * 0.85; r = r * (1 - t) + 40 * t; gg = gg * (1 - t) + 48 * t; b = b * (1 - t) + 36 * t; }
         }
         if (g === G_WASTE) {
           // 風で寄った灰の吹きだまり（短い明るい筋と、その下の影）と、ところどころの燠火の赤。
@@ -411,27 +455,14 @@ export class Ground {
           else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
         }
         const wet = g === G_WATER || g === G_FORD;
-        if (wet && frozen) {
-          // 凍った川：青白い氷と、ひびの筋。
-          const ice = 0.9 + valueNoise(x / 20, y / 20, seed + 61) * 0.2;
-          r = 150 * ice; gg = 166 * ice; b = 180 * ice;
-          if (Math.abs(valueNoise(x / 11, y / 11, seed + 63) - 0.5) < 0.02) { r *= 0.78; gg *= 0.8; b *= 0.84; }
-          if (h > 0.992) { r = 214; gg = 224; b = 230; }
-        } else if (g === G_FORD && flood) {
-          // 増した浅瀬：濁った深い水。
-          r = 46 + h * 6; gg = 52 + h * 6; b = 52 + h * 4;
-          const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
-          if (streak > 0.9) { r += 18; gg += 16; b += 10; }
-        }
         // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
-        // 穢れのかからない塊・水・橋の板の上では、ノイズを振らずに済ませる。
+        // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
         // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
         let sd = NaN;
-        if (!wet) {
+        if (!wet && g !== G_BRIDGE) {
           // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
           let dryQ = 0, soiled = false;
-          // 橋の板の上は穢れた土にしない。
-          for (const bl of g === G_BRIDGE ? [] : blights) {
+          for (const bl of blights) {
             const dx = x - bl.x, dy = y - bl.y;
             if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
             if (sd !== sd) {
@@ -526,7 +557,13 @@ export class Ground {
       }
     }
     ctx.putImageData(img, 0, 0);
-    return c;
+    let s: HTMLCanvasElement | null = null;
+    if (sheen) {
+      s = document.createElement('canvas');
+      s.width = s.height = CHUNK / 2;
+      s.getContext('2d')!.putImageData(sheen, 0, 0);
+    }
+    return { c, s };
   }
 
   /**

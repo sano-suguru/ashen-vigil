@@ -22,7 +22,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   rich: { id: 'rich', name: '豊かだが穢れの濃い世界', desc: '土は肥えて獣も多い。だが墓所が多く、死者の群れは強い。', conflicts: ['quiet', 'ashfall'] },
   ashfall: { id: 'ashfall', name: '灰の降り続く世界', desc: '大火の灰がいまも降る。荒野が広く鉄は拾えるが、実りは乏しい。', conflicts: ['water', 'fog', 'rich', 'longwinter'] },
   legion: { id: 'legion', name: '骸の兵団の世界', desc: '大きな戦いの死者が眠らない。古戦場が広く、骸骨兵が多い。', conflicts: [] },
-  water: { id: 'water', name: '水の世界', desc: '川が三本流れ、浅瀬と橋が多い。湿った土地が広がる。', conflicts: ['ashfall'] },
+  water: { id: 'water', name: '水の世界', desc: '幾筋もの流れが集まり、湖が多い。浅瀬と橋が多く、湿った土地が広がる。', conflicts: ['ashfall'] },
   quiet: { id: 'quiet', name: '静かな世界', desc: '死者の襲撃は穏やかだ。だが人の火は遠く、流れ者も少ない。', conflicts: ['wraiths', 'rich'] },
 };
 
@@ -35,7 +35,8 @@ export interface WorldMods {
   swampShare: number;
   ashShare: number;
   forestShare: number;
-  rivers: number;
+  /** 支流・湖・浅瀬の多さの倍率（1 = ふつう。設計書 §48）。 */
+  wet: number;
   /** 古戦場の半径。 */
   battleR: number;
   graves: number;
@@ -57,14 +58,13 @@ export interface WorldMods {
   winterDays: number;
   /** 雨でも灰が降る。 */
   ashAlways: boolean;
-  fords: number;
 }
 
 export function modsOf(traits: TraitId[]): WorldMods {
   const m: WorldMods = {
-    highShare: 0, swampShare: 0, ashShare: 0, forestShare: 0, rivers: 2, battleR: 430, graves: 4,
+    highShare: 0, swampShare: 0, ashShare: 0, forestShare: 0, wet: 1, battleR: 430, graves: 4,
     raidMul: 1, largeMul: 1, wraithMul: 1, skeletonMul: 1, earlyWraith: 0, earlySkeleton: 0,
-    farmMul: 1, animalMul: 1, fogMul: 1, wandererMul: 1, startSpread: 1, scrapMul: 1, winterDays: DAYS_PER_SEASON, ashAlways: false, fords: 7,
+    farmMul: 1, animalMul: 1, fogMul: 1, wandererMul: 1, startSpread: 1, scrapMul: 1, winterDays: DAYS_PER_SEASON, ashAlways: false,
   };
   for (const t of traits) {
     switch (t) {
@@ -74,7 +74,7 @@ export function modsOf(traits: TraitId[]): WorldMods {
       case 'rich': m.farmMul *= 1.3; m.animalMul *= 1.5; m.raidMul *= 1.2; m.graves = 6; break;
       case 'ashfall': m.ashShare += 0.1; m.scrapMul *= 1.2; m.farmMul *= 0.85; m.ashAlways = true; m.swampShare -= 0.03; break;
       case 'legion': m.battleR = 640; m.skeletonMul *= 1.6; m.earlySkeleton = 2; break;
-      case 'water': m.rivers = 3; m.swampShare += 0.04; m.ashShare -= 0.04; m.fords = 11; break;
+      case 'water': m.wet = 1.6; m.swampShare += 0.04; m.ashShare -= 0.04; break;
       case 'quiet': m.raidMul *= 0.8; m.largeMul *= 0.5; m.wandererMul *= 0.5; m.startSpread = 1.25; break;
     }
   }

@@ -20,8 +20,8 @@ function horseFacingBody(g: Game, gap: number): ReturnType<Game['spawnUndead']> 
   noRaids(g);
   toDay(g);
   // ひらけた横一列を探す（屍馬から主人公までの間に何もない所）
-  for (let x = g.home.x + 500; x < g.home.x + 1500; x += 40) {
-    const y = g.home.y;
+  // 集落の外の、まわりの行を順に見る（世界ごとに水や森の場所が違うので、決まった一列だけを見ない）。
+  for (const [x, y] of [-1, 1].flatMap((sx) => [0, -120, 120, -240, 240, -360, 360].flatMap((dy) => Array.from({ length: 25 }, (_, i) => [g.home.x + sx * (500 + i * 40), g.home.y + dy])))) {
     let ok = true;
     for (let s = -20; s <= gap + 20; s += 4) if (g.world.nav[g.world.cellOf(x + s, y)] !== 0) { ok = false; break; }
     if (!ok) continue;

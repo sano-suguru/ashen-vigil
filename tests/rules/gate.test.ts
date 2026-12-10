@@ -211,7 +211,9 @@ describe('門の開け閉め（§31）', () => {
     // 主人公が門のそばの内にいる間は開いたまま（離れれば見張りが閉める。§45）。門の戸口からはどいて立つ。
     const by = side(s, b, -40);
     g.body.x = by.x; g.body.y = by.y;
-    run(g, 6, { until: () => Math.hypot(u.x - s.x, u.y - s.y) < ringR(s) - 12, each: () => { g.body.x = by.x; g.body.y = by.y; g.body.hp = g.body.maxHp; } });
+    // 門のそばの見張りは真ん中へどける（屍者が戸口で見張りと斬り合って止まらず、通り抜けるかを見る）。
+    const clearGate = () => { for (const r of g.rOf(s)) if (Math.hypot(r.x - b.x, r.y - b.y) < 80) { r.x = s.x; r.y = s.y; } };
+    run(g, 6, { until: () => Math.hypot(u.x - s.x, u.y - s.y) < ringR(s) - 12, each: () => { g.body.x = by.x; g.body.y = by.y; g.body.hp = g.body.maxHp; clearGate(); } });
     expect(Math.hypot(u.x - s.x, u.y - s.y)).toBeLessThan(ringR(s) - 12);
     expect(b.hp).toBe(hp);
     // 閉めると、また壊さないと通れない。

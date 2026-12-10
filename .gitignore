@@ -2,6 +2,7 @@
 node_modules/
 dist/
 tools/sim/.out/
+tools/sim/out/
 tools/screens/out/
 tools/atmos/out/
 tools/compare/out/
