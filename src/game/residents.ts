@@ -109,13 +109,13 @@ import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
-import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_ } from './beat';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_;
+const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, prayChime = prayChime_;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 
@@ -1788,7 +1788,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 2;
         const prev = t.t;
         t.t += dt;
-        if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', r.x, r.y, 0.25);
+        if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', r.x, r.y, 0.25);
         if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
         if (!bone && t.t >= 8) {
           Miasma.cleanse(g, site, r);
@@ -1841,7 +1841,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, c.x, c.y);
       const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', c.x, c.y, 0.25);
+      if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', c.x, c.y, 0.25);
       const total = (Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2)) / yieldMul(r, 'rite');
       if (t.t >= total) {
         if (!Funeral.finishRite(g, home, c, r)) idleFor(g, r);

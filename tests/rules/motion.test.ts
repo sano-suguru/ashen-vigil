@@ -288,6 +288,19 @@ describe('弔いの祈りの姿', () => {
   });
 });
 
+describe('祈りの音', () => {
+  test('司祭の癒しの音は、両手を天へ掲げている時にだけ、祈りの一巡りに一度鳴る', () => {
+    const dt = 1 / 60;
+    let n = 0;
+    for (let t = 0; t < Motion.PRAY_CYCLE * 5; t += dt) {
+      if (!Motion.prayChime(t, t + dt, true)) continue;
+      n++;
+      expect(Motion.priestFrame(t + dt)).toBe(0);
+    }
+    expect(n).toBe(5);
+  });
+});
+
 describe('墓地・聖堂で祈る姿', () => {
   test('祈りに行く墓守・祓い手は、着くまでは歩き、着いたら片膝をついて手を合わせる（立ち尽くさない）', () => {
     const g = newGame();

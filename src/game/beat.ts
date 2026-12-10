@@ -1,4 +1,4 @@
-// 働く拍子（振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り）と、道具が当たる瞬間。
+// 働く拍子（振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り）と、道具が当たる瞬間。祈りの一巡りと、癒しの音が鳴る瞬間。
 // 何も読み込まない：住民の仕事（residents.ts）が読み込んだ時に、motion.ts → brawl.ts → undead.ts → residents.ts の輪の途中で
 // まだ値がない、ということが起きないように（motion.ts は姿を決めるために戦いの側を読み込む）。
 
@@ -23,4 +23,19 @@ export function workFrame(anim: number): number {
 /** prev から now へ進む間に、打つ瞬間を越えたか。 */
 export function beatHit(prev: number, now: number): boolean {
   return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
+}
+
+/** 祈る姿の一巡りの秒数（motion.ts の prayFrame・priestFrame）。 */
+export const PRAY_CYCLE = 4;
+
+/** 司祭の祈りの一巡りのうち、癒しの音が鳴る所（両手を天へ掲げている間。priestFrame）。 */
+const PRIEST_CHIME = 0.3;
+
+/**
+ * 祈りの間に、prev から now の秒へ進む間に癒しの音を鳴らすか。司祭は祈りの一巡りごとに、両手を天へ掲げた時に鳴らす（手を合わせた姿で鳴らさない）。
+ * ほかの者は、手を合わせたまま 2 秒ごとに静かに鳴らす。
+ */
+export function prayChime(prev: number, now: number, priest: boolean): boolean {
+  if (priest) return Math.floor((prev - PRIEST_CHIME) / PRAY_CYCLE) !== Math.floor((now - PRIEST_CHIME) / PRAY_CYCLE);
+  return Math.floor(prev / 2) !== Math.floor(now / 2);
 }

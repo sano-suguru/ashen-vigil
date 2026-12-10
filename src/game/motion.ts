@@ -7,8 +7,8 @@ import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
-import { BEAT, WORK_RATE, workFrame } from './beat';
-export { BEAT, WORK_RATE, CHANNEL_RATE, workFrame, beatHit } from './beat';
+import { BEAT, WORK_RATE, PRAY_CYCLE, workFrame } from './beat';
+export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, workFrame, beatHit, prayChime } from './beat';
 /** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const personAt = personAt_;
 
@@ -67,9 +67,6 @@ export function huntFrame(t: { t: number; n?: number }): number {
   }
   return s < 1.1 ? 0 : 1;
 }
-
-/** 祈る姿の一巡りの秒数。 */
-export const PRAY_CYCLE = 4;
 
 /**
  * 祈る姿のフレーム（0 手を合わせる・1 頭を垂れていく・2 深く頭を垂れる・3 頭を上げていく）。打つ拍子より遅く、

@@ -22,9 +22,9 @@ const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
-import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './beat';
+import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
 /** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
+const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_, prayChime = prayChime_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -702,7 +702,9 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', k.x, k.y, 0.5);
   } else if (c.kind === 'tendwound' || c.kind === 'bury' || c.kind === 'cleanse' || c.kind === 'keep') {
-    if (Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
+    // 司祭の弔い・清めは、司祭の祈りの姿（motion.ts の heroWork）で両手を掲げた時に鳴らす。
+    const priest = (c.kind === 'bury' || c.kind === 'cleanse') && heroOfGame(g)?.job === 'priest';
+    if (priest ? prayChime(prev, c.t, true) : Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
   }
   // 鐘は、綱を引いて揺れを付けてから、終わりに鳴る（work.ts の finishBell）。
   // 道具を振る作業は、長さを越えた後の最初の打つ瞬間に仕上がる（振り上げた姿のまま、木が倒れたり品が出たりしない）。
