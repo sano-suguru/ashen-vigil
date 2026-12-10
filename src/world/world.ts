@@ -10,7 +10,7 @@ import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
-import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
+import { rollTraits, rollStartSeason, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townLabel, townKindFor, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
@@ -300,6 +300,8 @@ export class World {
   readonly seed: number;
   readonly traits!: TraitId[];
   readonly mods!: WorldMods;
+  /** 世界が始まる季節（0＝春〜3＝冬）。初めて遊ぶプレイヤーの最初の世界では使わず春から（Game）。 */
+  readonly startSeason!: number;
   readonly terrain!: Terrain;
   readonly history!: History;
   readonly lore!: LoreRecord[];
@@ -411,6 +413,8 @@ export class World {
     yield 'land';
     self.traits = rollTraits(new Rng(seed ^ 0x7a1c3));
     self.mods = modsOf(this.traits);
+    // 別のくじで引き、ほかの生成の流れを変えない。
+    self.startSeason = rollStartSeason(new Rng(seed ^ 0x3e45d1), this.traits);
     // 2. 高さ → 川 → 湿り気 → 土地の種類。
     self.terrain = new Terrain(seed, this.mods);
     yield 'rivers';

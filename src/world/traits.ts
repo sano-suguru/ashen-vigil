@@ -92,6 +92,22 @@ export function rollTraits(rng: Rng): TraitId[] {
   return out;
 }
 
+/** 季節（春・夏・秋・冬）ごとの、世界が始まる季節の重み。ふつうの世界は冬からの始まりを少し控える。 */
+const START_SEASON_W = [3, 3, 3, 2];
+
+/**
+ * 世界が始まる季節（0＝春〜3＝冬）。性格で傾ける（§15。一様に引かない）：長い冬の世界は冬から、
+ * 霧の世界は霧の多い春か秋から始まりやすい。初めて遊ぶプレイヤーの最初の世界は春から（Game が決める）。
+ */
+export function rollStartSeason(rng: Rng, traits: TraitId[]): number {
+  const w = START_SEASON_W.slice();
+  if (traits.includes('longwinter')) w[3] += 5;
+  if (traits.includes('fog')) { w[0] += 2; w[2] += 2; }
+  let r = rng.next() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 4; i++) if ((r -= w[i]) < 0) return i;
+  return 3;
+}
+
 export function traitsText(traits: TraitId[]): string {
   return traits.map((t) => TRAITS[t].name).join('、そして');
 }

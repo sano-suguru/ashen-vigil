@@ -1,7 +1,7 @@
 // テストの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
 // 主人公の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
 // 画面なしの道具（tools/sim）からも使える。
-import { Game, type SaveData } from '../../src/game/game';
+import { Game, type GameOpts, type SaveData } from '../../src/game/game';
 import type { BodyInput } from '../../src/game/body';
 import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
@@ -24,9 +24,13 @@ export const SEED = 12345;
 /** 1 フレームの長さ（秒）。 */
 export const STEP = 1 / 20;
 
-export function newGame(seed = SEED): Game {
-  return new Game(seed);
+/** `opts.season` を省くと、世界のくじの季節から始まる。春に決まっている前提の試しは `SPRING` を渡す。 */
+export function newGame(seed = SEED, opts: GameOpts = {}): Game {
+  return new Game(seed, undefined, opts);
 }
+
+/** 春の一日目から始まる世界（暦が春から並ぶ前提の試し）。 */
+export const SPRING: GameOpts = { season: 0 };
 
 /** 保存して、JSON を通して読み込み直す。 */
 export function reload(g: Game): Game {

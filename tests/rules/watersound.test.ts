@@ -2,10 +2,10 @@
 import { describe, expect, test } from 'vitest';
 import { waterSound, WATER_FAR } from '../../src/audio/sources';
 import { riverLooks } from '../../src/render/shore';
-import { newGame } from '../helpers/game';
+import { newGame, SPRING } from '../helpers/game';
 
 describe('水の音', () => {
-  const w = newGame(7).world;
+  const w = newGame(7, SPRING).world;
   const L = riverLooks(w);
   const speedOf = (r: number, i: number) => L.rivers[r].speed[i];
   // 川の点から、水際からの距離が want ほどの陸の点を探す。

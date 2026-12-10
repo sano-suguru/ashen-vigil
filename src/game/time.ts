@@ -13,23 +13,28 @@ export interface Clock {
 
 /**
  * 世界の暦。季節ごとの日数（春・夏・秋・冬。世界の性格「長い冬」では冬が長い。設計書 §17・§33 の 35）と、
- * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。§27。世界の一日目は春の一日目）。
+ * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。§27）と、一日目がどの季節の一日目か。
  * 世界ごとに違うので Game が持つ（g.cal）。モジュールに置くと、同時にある別のシードのゲームと食い違う。
  */
 export interface WorldCalendar {
   readonly plan: readonly number[];
   readonly yearLen: number;
   readonly eraBase: number;
+  /** 一日目が、年の初め（春の一日目）から何日目か（0 始まり）。一日目の季節の一日目に当たる。 */
+  readonly offset: number;
 }
 
-export function makeCalendar(plan: readonly number[], eraBase: number): WorldCalendar {
+/** `startSeason` は一日目の季節（0＝春〜3＝冬）。一日目はその季節の一日目。 */
+export function makeCalendar(plan: readonly number[], eraBase: number, startSeason = 0): WorldCalendar {
   const p = plan.slice(0, 4);
-  return { plan: p, yearLen: p.reduce((x, y) => x + y, 0), eraBase };
+  let offset = 0;
+  for (let s = 0; s < startSeason; s++) offset += p[s];
+  return { plan: p, yearLen: p.reduce((x, y) => x + y, 0), eraBase, offset };
 }
 
 /** 日（1 始まり）が、年の中の何日目か（0 始まり）と季節。 */
 function locate(cal: WorldCalendar, day: number): { season: number; inSeason: number } {
-  let d = (((day - 1) % cal.yearLen) + cal.yearLen) % cal.yearLen;
+  let d = (((day - 1 + cal.offset) % cal.yearLen) + cal.yearLen) % cal.yearLen;
   for (let s = 0; s < 4; s++) {
     if (d < cal.plan[s]) return { season: s, inSeason: d };
     d -= cal.plan[s];
@@ -69,9 +74,9 @@ export function yearStart(cal: WorldCalendar, day: number): boolean {
   return l.season === 0 && l.inSeason === 0;
 }
 
-/** 世界の一日目から、年が何度変わったか（一年＝四季）。一日目より前は負。 */
+/** 世界の一日目から、年が何度変わったか（年は春に変わる）。一日目の年より前は負。 */
 export function yearsSinceStart(cal: WorldCalendar, day: number): number {
-  return Math.floor((day - 1) / cal.yearLen);
+  return Math.floor((day - 1 + cal.offset) / cal.yearLen);
 }
 
 /** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。§27。 */

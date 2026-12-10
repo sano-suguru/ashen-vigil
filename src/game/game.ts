@@ -96,6 +96,8 @@ export interface GameOpts {
   birth?: BirthKind | 'lottery' | 'knight';
   /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
   first?: boolean;
+  /** 世界が始まる季節（0＝春〜3＝冬）。開発とテストで決める時だけ。省略時は、最初の世界なら春、ほかは世界のくじ。 */
+  season?: number;
 }
 
 /** 一生が終わった（振り返りを待っている）。 */
@@ -113,13 +115,15 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 59;
+export const SAVE_VERSION = 60;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
 export interface SaveData {
   version: number;
   seed: number;
+  /** 世界が始まった季節（暦の一日目。最初の世界だけ世界のくじによらず春なので、世界からは決まらない）。 */
+  startSeason: number;
   clock: Clock;
   rng: number;
   nextId: number;
@@ -569,7 +573,9 @@ export class Game {
     resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
-    this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
+    // 初めて遊ぶプレイヤーの最初の世界は春から（穏やかな最初の一生。§33 の 30）。
+    const start = save ? save.startSeason : (opts.season ?? (opts.first ? 0 : this.world.startSeason));
+    this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo, start);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.noticeRng = new Rng(seed ^ 0x2c1b3c6d);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
@@ -1185,6 +1191,7 @@ export class Game {
     return {
       version: SAVE_VERSION,
       seed: this.world.seed,
+      startSeason: seasonOf(this.cal, 1),
       clock: { ...this.clock },
       rng: this.rng.state,
       nextId: this.nextId,

@@ -2,7 +2,7 @@
 // 気象を写すのではなく、それらしく見えて面白い流れにする。
 import type { Game } from './game';
 import type { Weather } from './types';
-import { dayLen, nightLen, seasonOf, seasonDay, seasonDays } from './time';
+import { dayLen, nightLen, seasonOf, seasonDay, seasonDays, yearsSinceStart } from './time';
 import { Rng } from '../core/rng';
 
 /** 先の天気の一つ。told は兆しを出したか。mark は節目のまれな天気（春一番・長い晴れの後の大雨）。 */
@@ -293,7 +293,7 @@ function shift(g: Game): void {
 
 /** 節目のまれな天気（初雪・春一番・長い晴れの後の大雨）。覚えている場面になるよう、できごとの欄で一言添える。 */
 function milestone(g: Game, e: Spell): void {
-  const wx = g.wx, year = Math.floor((g.clock.day - 1) / g.cal.yearLen);
+  const wx = g.wx, year = yearsSinceStart(g.cal, g.clock.day);
   const say = (t: string) => { if (!g.flowing) g.addLog(t, 'info'); };
   if (e.w === 'snow' && wx.firstSnowYear !== year) {
     wx.firstSnowYear = year;

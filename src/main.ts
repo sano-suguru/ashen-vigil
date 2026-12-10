@@ -392,7 +392,11 @@ async function boot(): Promise<void> {
     // 知らない生まれは止める（通すと、手帳の「あなた」のページで落ちる）。空なら既定の騎士。
     const birth = b && Birth.isStartBirth(b) ? b : undefined;
     if (b && !birth) throw new Error(`?birth=${b} は知らない生まれ。使えるのは ${Birth.START_BIRTHS.join('・')}`);
-    game = new Game(Number(devSeed), undefined, birth ? { birth } : {});
+    // ?season=0〜3（春・夏・秋・冬）で始まる季節を決める。
+    const sv = new URLSearchParams(location.search).get('season');
+    const season = sv != null && /^[0-3]$/.test(sv) ? Number(sv) : undefined;
+    if (sv != null && season == null) throw new Error(`?season=${sv} は使えない。0（春）〜3（冬）`);
+    game = new Game(Number(devSeed), undefined, { ...(birth ? { birth } : {}), season });
     renderer.setWorld(game);
     Loading.dismiss();
     started = true;

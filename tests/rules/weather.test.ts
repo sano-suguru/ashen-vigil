@@ -98,7 +98,7 @@ describe('川', () => {
   test('春は浅瀬が渡れない', () => {
     const g = newGame();
     const { ford } = riverCells(g);
-    g.clock.day = 1; g.weather = 'cloudy'; g.applyWeather();
+    g.clock.day = dayIn(g, 0, 0); g.weather = 'cloudy'; g.applyWeather();
     expect(g.world.riverMode).toBe('flood');
     if (ford >= 0) expect(g.world.baseNav[ford]).toBe(N_BLOCK);
   });
@@ -214,7 +214,7 @@ describe('季節', () => {
 
 describe('アンデッドの変わり種', () => {
   const count = (g: Game, b: number, winter = false) => {
-    g.clock.day = winter ? 16 : 8;
+    g.clock.day = dayIn(g, winter ? 3 : 1, 2);
     const m = new Map<string, number>();
     for (let i = 0; i < 300; i++) { const v = variantFor(g, b, 0, 0) ?? 'なし'; m.set(v, (m.get(v) ?? 0) + 1); }
     return m;
