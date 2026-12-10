@@ -761,7 +761,7 @@ export function cliff(v: number): VoxelModel {
 /** 薬草：淡い花をつけた草の株。 */
 export function herb(v: number): VoxelModel {
   // 沼の草や茂みは暗い緑なので、葉は白っぽい銀緑の株にし、背の高い花穂を立てて形と色の両方で見分けられるようにする。
-  const m = new VoxelModel(11, 11, 9);
+  const m = new VoxelModel(11, 11, 10);
   const R = rng(5500 + v);
   const flower = v === 0 ? [0xf2ecc4, 0xe4dca8, 0xfaf4d8] : [0xc8b4f0, 0xb49ce0, 0xdccaf8];
   for (let i = 0; i < 9; i++) {
