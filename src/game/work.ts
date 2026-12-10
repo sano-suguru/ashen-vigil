@@ -128,7 +128,8 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 
 /** 採れた量の浮かぶ言葉。持ちきれずに足元へ落とした分があれば添える。 */
 function fxText(res: keyof typeof RES_NAMES, took: number, amt: number): string {
-  return took < amt ? `${RES_NAMES[res]} +${took}・${amt - took} は足元に` : `${RES_NAMES[res]} +${amt}`;
+  if (took >= amt) return `${RES_NAMES[res]} +${amt}`;
+  return took > 0 ? `${RES_NAMES[res]} +${took}・${amt - took} は足元に` : `${RES_NAMES[res]} ${amt} は足元に`;
 }
 
 // ---- 狩る ----

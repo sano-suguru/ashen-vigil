@@ -12,7 +12,7 @@ import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
 import { noRaids, run, toDay, breakAltar } from '../helpers/game';
-import { promptText } from '../../src/interact';
+import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -91,13 +91,14 @@ describe('主人公の仕事（§26 E）', () => {
     expect(tree.amount).toBe(before - 1);
     const d = g.drops.find((o) => o.res === 'wood')!;
     expect(d.amt).toBeGreaterThan(0); // 一振りの採れ高から、持てた 1 を除いた分
-    // 満ちていれば、伐る前の言葉に出て、伐れない。
+    // 満ちていれば、足元の落とし物を拾う言葉にも、伐る言葉にも出る（押してから断られない）。
+    expect(promptText(findTarget(g)!, g).text).toBe(`F：落とした木材を拾う（${d.amt}）（これ以上は持てない）`);
     const t = { kind: 'gather' as const, i, x: tree.x, y: tree.y, rock: false };
     expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
     // 空ければ、落とした分を拾える。
     g.body.carrying = {};
-    expect(promptText(t, g).text).toBe('F：木を伐る');
+    expect(promptText(findTarget(g)!, g).text).toBe(`F：落とした木材を拾う（${d.amt}）`);
     const left = d.amt;
     Ex.pickDrop(g, d.id);
     expect(g.body.carrying.wood).toBe(left);
@@ -119,15 +120,23 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.drops.filter((o) => o.res === 'wood').length).toBe(1);
   });
 
-  test('亡骸を担いでいる時は、伐る・摘む・捌く前の言葉に出る', () => {
+  test('亡骸を担いでいる時は、伐る前の言葉に出る。満ちていれば、摘む前の言葉にも出る', () => {
     const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
+    const tree = g.world.props[i];
+    g.body.x = tree.x; g.body.y = tree.y + 10;
     g.body.corpse = 1;
-    const tree = { kind: 'gather' as const, i: 0, x: 0, y: 0, rock: false };
-    expect(promptText(tree, g).text).toBe('F：木を伐る（亡骸を担いでいる）');
-    expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（亡骸を担いでいる）');
+    const t = findTarget(g)!;
+    expect(t.kind).toBe('gather');
+    expect(promptText(t, g).text).toBe('F：木を伐る（亡骸を担いでいる）');
     g.body.corpse = null;
     g.body.carrying = { iron: Ex.carryMax(g) };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
+    // 倒れて落とした薬草も、名前で出る。
+    g.body.carrying = {};
+    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, res: 'herb', amt: 2 } }, g).text).toBe('F：落とした薬草を拾う（2）');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
