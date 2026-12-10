@@ -148,7 +148,8 @@ describe('誰が浄化するか', () => {
     const target = M.cleanseTarget(g, home);
     expect(target).toBe(site);
     const bones0 = M.bonesOf(g, site).length, m0 = M.miasma(g, site);
-    const went = run(g, 300, { until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day) });
+    // 住民は腹が減ると仕事を置いて食べに戻るので、満腹にしておく（着いた時刻しだいで清める前に戻ると、出向くことを確かめられない）。
+    const went = run(g, 300, { each: () => { for (const r of g.rOf(home)) r.satiety = 100; }, until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day) });
     expect(went).toBe(true);
     expect(M.miasma(g, site)).toBeLessThan(m0);
     expect(M.bonesOf(g, site).length).toBeLessThanOrEqual(bones0);

@@ -403,6 +403,18 @@ function resample(pts: { x: number; y: number }[], step: number): { x: number; y
 
 const STEP = 12;
 
+/**
+ * 湖の岸の線を決める高さを測る位置（WARPED に入れる）。高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、
+ * マスの並びのまま直線の岸になる（川の流れ込む口で、川の水と湖の水の境がまっすぐ切れて見える）。測る位置もむらでずらし、傾きによらず岸を曲げる。
+ * 窪みの塊も同じ位置で見る（塊だけずらさずに見ると、塊の粗いマスの辺で岸が切れる）。
+ */
+const WARP = TCELL * 1.5;
+const WARPED = [0, 0];
+function lakeWarp(x: number, y: number, seed: number): void {
+  WARPED[0] = x + (valueNoise(x / 37, y / 37, seed + 2) - 0.5) * 2 * WARP;
+  WARPED[1] = y + (valueNoise(x / 37, y / 37, seed + 3) - 0.5) * 2 * WARP;
+}
+
 function hSample(h: Float32Array, x: number, y: number): number {
   const fx = clamp(x / TCELL - 0.5, 0, TW - 1.001), fy = clamp(y / TCELL - 0.5, 0, TH - 1.001);
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * TW;
@@ -549,16 +561,14 @@ export class WaterField {
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
-      // 岸の出入り：高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、マスの並びのまま直線の岸になる
-      // （川の流れ込む口で、川の水と湖の水の境がまっすぐ切れて見える）。高さを測る位置もむらでずらし、傾きによらず岸を曲げる。
-      // 窪みの塊も、高さと同じずらした位置で見る（塊だけずらさずに見ると、塊の粗いマスの辺で岸が切れる）。ずれる分だけ探す範囲も広げる。
-      const WARP = TCELL * 1.5;
+      // 高さと窪みの塊は、むらでずらした位置で見る（lakeWarp）。ずれる分だけ探す範囲も広げる。
       const gx0 = Math.max(0, Math.floor((tx0 * TCELL - WARP) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL + WARP) / CELL));
       const gy0 = Math.max(0, Math.floor((ty0 * TCELL - WARP) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL + WARP) / CELL));
       for (let gy = gy0; gy <= gy1; gy++)
         for (let gx = gx0; gx <= gx1; gx++) {
           const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-          const wx = x + (valueNoise(x / 37, y / 37, l.seed + 2) - 0.5) * 2 * WARP, wy = y + (valueNoise(x / 37, y / 37, l.seed + 3) - 0.5) * 2 * WARP;
+          lakeWarp(x, y, l.seed);
+          const wx = WARPED[0], wy = WARPED[1];
           const tc = clamp(Math.floor(wx / TCELL), 0, TW - 1) + clamp(Math.floor(wy / TCELL), 0, TH - 1) * TW;
           if (comp[tc] !== l.comp) continue;
           // 緩い斜面では位置のずれだけでは岸がほとんど動かないので、高さにも二つの大きさのむらを足す（緩いほど大きく出入りする）。
@@ -617,7 +627,9 @@ export class WaterField {
       const li = lakeId[k];
       if (li < 0) continue;
       const gx = k % GRID_W, gy = (k - gx) / GRID_W, x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2, l = lakes[li];
-      const d = l.level - hSample(h, x, y) + (valueNoise(x / 31, y / 31, l.seed + 7) - 0.5) * 0.004;
+      // 深さは岸の線を決めた所と同じ、ずらした位置の高さで測る（ずらさずに測ると、岸が内へ寄った所で縁から深くなり、なだらかな岸に入れない）。
+      lakeWarp(x, y, l.seed);
+      const d = l.level - hSample(h, WARPED[0], WARPED[1]) + (valueNoise(x / 31, y / 31, l.seed + 7) - 0.5) * 0.004;
       sh[k] = clamp((LAKE_SHALLOW - d) / LAKE_SOFT + 0.5, 0, 1);
     }
     // 曲がりの強さ（前後 3 点の折れ角の和。左に曲がると正）。
