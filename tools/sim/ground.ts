@@ -2,7 +2,7 @@
 // 使い方：npm run sim:ground -- save <名前> [シード...]   … 指紋を tools/sim/out/ground/<名前>.json に書き出す
 //        npm run sim:ground -- compare <名前> [シード...] … いまの指紋を、書き出してある <名前> と比べ、違う塊を並べる
 // シードを省くと 1 2 3 12345 1987654321。最後のシードでは、穢れ・穢れの入らない所・焦げ跡を集落のそばに置き、凍った川と増水でも焼く。
-import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Game } from '../../src/game/game';
 import { Ground } from '../../src/render/ground';
@@ -13,6 +13,11 @@ if ((cmd !== 'save' && cmd !== 'compare') || !name) {
   process.exit(1);
 }
 const seeds = rest.length ? rest.map(Number) : [1, 2, 3, 12345, 1987654321];
+const file = `tools/sim/out/ground/${name}.json`;
+if (cmd === 'compare' && !existsSync(file)) {
+  console.log(`${file} がない。先に npm run sim:ground -- save ${name} で書き出す`);
+  process.exit(1);
+}
 
 // 焼いた画素を受け取る（run.mjs の土台は putImageData を捨てるので、ここで差し替える）。
 let put: Uint8ClampedArray[] = [];
@@ -54,7 +59,6 @@ for (const seed of seeds) {
 }
 console.log(`塊 ${n} 個を ${Math.round(ms)}ms で焼いた（1 個 ${(ms / n).toFixed(1)}ms）`);
 
-const file = `tools/sim/out/ground/${name}.json`;
 if (cmd === 'save') {
   mkdirSync('tools/sim/out/ground', { recursive: true });
   writeFileSync(file, JSON.stringify(prints));
