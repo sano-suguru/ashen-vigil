@@ -577,7 +577,7 @@ export class World {
     }
     if (lands[lands.length - 1] !== B_FARM) lands.push(B_FARM);
     // 門の前が水に掛かる所は、どの土地にも置けなかった時だけ使う（世界の真ん中へ何も見ずに置くよりよい）。
-    let wet: { x: number; y: number; biome: Biome } | null = null;
+    let wet: { x: number; y: number; biome: Biome } | null = null, ws = -1e9;
     for (const want of lands) {
       let best: { x: number; y: number; biome: Biome } | null = null, bs = -1e9;
       const edge = want === B_HIGH || want === B_SWAMP;
@@ -590,8 +590,6 @@ export class World {
         if (!edge && this.terrain.biomeAround(x, y, RING_R + 80) !== b) continue;
         if (edge && share < 0.6) continue;
         let s = rng.range(0, 1);
-        // 門の前は、くじを引いてから見る（見る前に除くと、くじの進みが変わってほかの世界まで変わる）。
-        if (!this.gateFrontDry(x, y)) { wet ??= { x, y, biome: b }; continue; }
         const rd = this.waterEdge(x, y);
         if (rd < 1100) s += 1.5;
         s -= dist(x, y, WORLD_W / 2, WORLD_H / 2) / 900;
@@ -604,6 +602,8 @@ export class World {
           const out = this.terrain.biomeAround(x, y, 640);
           if (out === B_FARM || out === B_FOREST) s += 1;
         }
+        // 門の前はくじの後に見る（前に除くとくじの進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
+        if (!this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
         if (s > bs) { bs = s; best = { x, y, biome: b }; }
       }
       if (best) return best;
