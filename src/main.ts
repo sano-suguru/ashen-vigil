@@ -202,6 +202,8 @@ ui.onMusicVolume = (v) => {
   try { localStorage.setItem('lychgate-music', String(v)); } catch { /* なし */ }
 };
 input.onGesture = () => audio.unlock();
+// 起動の画面の間に音楽の録音を読んでおき、最初に押した時（ブラウザが許していれば開いた時）から鳴らせるようにする。
+audio.prepare();
 
 // 画面エフェクト（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
@@ -629,6 +631,8 @@ function frame(dt: number): void {
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, time });
+    // ui.update は遊び始めてから呼ぶので、生まれの場面の本文は、ここで打ち進める（呼ばないと空の羊皮紙のまま止まる）。
+    ui.typingTick(dt);
     // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
