@@ -2,6 +2,7 @@
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
+import { SNOW_STEPS } from './snow';
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -182,14 +183,19 @@ const MAX_PENDING = 600;
 /** これまでに焼いた数（テストの道具が、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
 
-/** 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32。renderer が毎フレーム決める）。 */
-let snow = false;
-export function setSnow(on: boolean): void {
-  snow = on;
+/**
+ * 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32）。値は地面と同じ雪の深さの段（0 は雪がない。snow.ts）で、
+ * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
+ */
+let snow = 0;
+export function setSnow(step: number): void {
+  snow = step;
 }
 
-export function model(name: ModelName, variant: number, snowy = snow): VoxelModel {
-  const key = `${name}:${variant}${snowy ? ':s' : ''}`;
+/** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
+export function model(name: ModelName, variant: number, snowy: number | false = snow): VoxelModel {
+  const sn = snowy || 0;
+  const key = `${name}:${variant}${sn ? ':s' + sn : ''}`;
   // 足場は建物ごと・段ごと・向きごとに組む大きな模型なので、決まった模型と分けて、最近使った幾つかだけを持つ。
   const store = name === 'scaffold' ? scaffoldModels : models;
   let m = store.get(key);
@@ -198,7 +204,7 @@ export function model(name: ModelName, variant: number, snowy = snow): VoxelMode
     return m;
   }
   m = buildModel(name, variant);
-  if (snowy) snowCover(m, name.length * 131 + variant);
+  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
   store.set(key, m);
   if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;
@@ -308,7 +314,7 @@ function ruinOfCode(code: number): number {
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' : ''}`;
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' + snow : ''}`;
 }
 
 /**

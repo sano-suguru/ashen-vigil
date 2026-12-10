@@ -7,6 +7,8 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP } from './ground';
+import { snowStep, snowDepth, driftAt, warmthAt, SNOW_STEPS, type Warm } from './snow';
+import { SnowPrints, type Walker } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
@@ -17,7 +19,7 @@ import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -240,11 +242,21 @@ function treeLook(g: Game, p: Prop, season: number): number {
   return treeVariant(p.variant, season);
 }
 
+const NO_WARM: readonly Warm[] = [];
+/** 足跡を残さない屍者（宙に浮く・地の下を這う・吊られている・根を張って動かない・車輪で動く）。 */
+const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'banner', 'cart']);
+
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
+  /** 雪の溶ける暖かい所と、それを数えた時の様子（warmSpots）。 */
+  private warmList: readonly Warm[] = NO_WARM;
+  private warmKey = '';
+  /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
+  private snowNow = 0;
+  private readonly prints = new SnowPrints();
   /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -506,6 +518,10 @@ export class Renderer {
 
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
+    // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
+    this.warmKey = '';
+    const snow = snowStep(g.cal, g.clock.day);
+    this.ground.setSnow(snow, snow ? this.warmSpots(g, snow) : NO_WARM);
     this.builds.clear();
     this.fallAt.clear();
     this.builtAt.clear();
@@ -572,8 +588,10 @@ export class Renderer {
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったまとめ絵は、空けない
-    // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
-    setSnow(seasonOf(g.cal, g.clock.day) === 3);
+    // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
+    const snow = snowStep(g.cal, g.clock.day);
+    setSnow(snow);
+    this.snowNow = snow;
     this.prof?.begin();
     this.marks?.begin();
     const pm = this.pm;
@@ -642,14 +660,14 @@ export class Renderer {
     }
     const view = cam.viewRect(120);
     pm('下ごしらえ');
-    this.ground?.draw(ctx, cam.matrix(), view);
+    if (this.ground) {
+      this.ground.setSnow(snow, snow ? this.warmSpots(g, snow) : NO_WARM);
+      this.ground.draw(ctx, cam.matrix(), view);
+    }
 
-    // 季節の色合い。
+    // 季節の色合い（冬の白さは、地面を焼く時に雪として描く）。
     const season = seasonOf(g.cal, g.clock.day);
-    if (season === 3) {
-      ctx.fillStyle = 'rgba(205,210,218,0.34)';
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    } else if (season === 2) {
+    if (season === 2) {
       ctx.fillStyle = 'rgba(120,80,30,0.08)';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
@@ -1493,6 +1511,56 @@ export class Renderer {
     }
   }
 
+  /**
+   * 雪が溶けて地面の見える暖かい所（§50）：人の住む家と鍛冶場のまわり、篝火のそば。
+   * 建物の数・住む家・日が変わった時だけ数え直す（地面は暖かい所が変わると焼き直すので、同じ値なら同じ並びを返す）。
+   */
+  private warmSpots(g: Game, step: number): readonly Warm[] {
+    let lived = 0;
+    for (const r of g.residents) if (r.alive && r.homeId != null) lived += r.homeId + 1;
+    const key = `${g.clock.day}:${step}:${g.buildings.length}:${lived}:${this.scenery ? this.sceneryDay : -1}`;
+    if (key === this.warmKey) return this.warmList;
+    this.warmKey = key;
+    const homes = new Set<number>();
+    for (const r of g.residents) if (r.alive && r.homeId != null) homes.add(r.homeId);
+    const out: Warm[] = [];
+    for (const b of g.buildings) {
+      if (!isStanding(b) || b.progress < 1) continue;
+      const half = Math.max(b.w, b.d) / 2;
+      if (b.type === 'house') {
+        if (this.scenery ? fellBy(g, b, this.sceneryDay) : !homes.has(b.id)) continue;
+        out.push({ x: b.x, y: b.y, r: half + 10 });
+      } else if (b.type === 'smithy') out.push({ x: b.x, y: b.y, r: half + 20 });
+      else if (b.type === 'brazier') out.push({ x: b.x, y: b.y, r: 16 });
+    }
+    return (this.warmList = out);
+  }
+
+  /** 雪の上の足跡（§50）：歩いている者の足元に残し、すぐに薄れる。雪のない日は何もしない。 */
+  private drawPrints(g: Game): void {
+    // 時の流れる間（人を描かない）は足跡も残さない。
+    if (!this.snowNow || g.flowing?.between) return;
+    const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, seed = w.seed;
+    // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
+    const snowAt = (x: number, y: number) => {
+      const d = snowDepth(w.groundAt(x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y));
+      if (d <= 0 || w.blightAt(x, y)) return 0;
+      for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
+      return d;
+    };
+    const view = this.cam.viewRect(40);
+    const near = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
+    const walkers: Walker[] = [];
+    const k = g.body;
+    if (!heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y });
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && !poseOf(g, r) && near(r.x, r.y)) walkers.push({ key: r, x: r.x, y: r.y });
+    for (const n of g.npcs) if (!n.gone && !n.dead && n.inside == null && near(n.x, n.y)) walkers.push({ key: n, x: n.x, y: n.y });
+    for (const u of g.undead) if (u.deadT <= 0 && !u.hang && !u.lurk && !NO_FEET.has(u.kind) && !(u.fly && u.fly > 0) && near(u.x, u.y)) walkers.push({ key: u, x: u.x, y: u.y, small: u.kind === 'crow' });
+    for (const a of g.animals) if (a.state !== 'down' && near(a.x, a.y)) walkers.push({ key: a, x: a.x, y: a.y, small: a.kind === 'rabbit' });
+    this.prints.update(this.now, walkers, snowAt);
+    this.prints.draw(this.ctx, this.cam, this.now, view);
+  }
+
   private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
@@ -1516,6 +1584,7 @@ export class Renderer {
       }
     }
     this.drawTrails(g);
+    this.drawPrints(g);
     const ha = heroAloft(g);
     if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
     // 計画中の柵の区画（薄い線）。
