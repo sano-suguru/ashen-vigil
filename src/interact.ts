@@ -112,7 +112,7 @@ function riteAt(g: Game): Settlement | null {
 function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;
-  // 満ちていれば落とし物は拾えないので狙わない（持ちきれずに足元へ落とした物が、倉庫・戸口・人や伐りかけの木を隠さないように）。
+  // 満ちていれば落とし物は拾えないので狙わない（拾えない落とし物が、倉庫・戸口・人を隠さないように）。
   if (load(g) < carryMax(g)) for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
     if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
@@ -244,8 +244,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const k = g.body;
     return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
   }
-  // 漁る・摘む・捌く・伐る前に、持てない（満ちている・亡骸を担いでいる）なら言葉に添える（押してから断られないように）。
-  // 亡骸を担いでいる時は、瓦礫・薬草は「下ろす」に替わる（findTarget）ので、亡骸の言葉が出るのは伐る・捌くだけ。
+  // 漁る・摘む・捌く・伐る前に、満ちていて持てないなら言葉に添える（押してから断られないように）。
   const block = (): string => { const why = carryBlock(g); return why ? `（${why}）` : ''; };
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
