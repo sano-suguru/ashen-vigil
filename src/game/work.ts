@@ -146,6 +146,7 @@ function finishButcher(g: Game, id: number): void {
   const base = a.kind === 'boar' ? 10 : a.kind === 'deer' ? 8 : 3;
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
   const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m))); // 持ちきれない分は置いていく
+  if (amt <= 0) return;
   g.animals = g.animals.filter((o) => o !== a);
   g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
   practice(g, r, 'hunt', 60);

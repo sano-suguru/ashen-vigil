@@ -109,6 +109,9 @@ describe('主人公の仕事（§26 E）', () => {
     const t = findTarget(g)!;
     expect(t.kind).toBe('gather');
     expect(promptText(t, g).text).toBe('F：木を伐る');
+    expect(Work.startGather(g, i)).toBeNull();
+    finish(g);
+    expect(g.body.carrying.wood).toBeGreaterThan(0);
     g.body.corpse = null;
     g.body.carrying = { iron: Ex.carryMax(g) };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
@@ -246,6 +249,26 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.food).toBeGreaterThan(0);
     expect(Skills.skill(r, 'hunt')).toBeGreaterThan(0);
     expect(g.animals.includes(a)).toBe(false);
+  });
+
+  test('捌いた獲物の、持ちきれない食料は置いていく', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    // 柵の内でも納まらない食料で袋を埋める（鉄は柵の内で蓄えに納まってしまう）。
+    g.body.carrying = { food: Ex.carryMax(g) - 1 };
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    finish(g);
+    expect(g.body.carrying.food).toBe(Ex.carryMax(g));
+    expect(g.drops.length).toBe(0);
+  });
+
+  test('満ちている時は、拾えない落とし物を狙わない（倉庫・戸口・人を隠さない）', () => {
+    const g = adult('gatherer');
+    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, res: 'iron', amt: 3 });
+    expect(findTarget(g)?.kind).toBe('drop');
+    g.body.carrying = { food: Ex.carryMax(g) };
+    expect(findTarget(g)?.kind).not.toBe('drop');
   });
 
   test('建てるのを手伝うと建設が進み、壊れた建物も直せる', () => {
