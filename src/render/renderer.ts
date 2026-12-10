@@ -2457,12 +2457,14 @@ export class Renderer {
    * （毎フレーム探すと重く、探さないと隣の足場が外れても足場に埋もれたままになる）。
    */
   private pileAt(g: Game, b: Building, time: number): Spot {
+    // 足場を組むかは、自分の山と同じく種類と建てている間かで決める（隣が建て始めた時に、こちらの山が跳ばないように）。
+    // 避ける隣の山も、足場の外に離した山だけにする（家と戸口の脇に戻した山は、足場の外に離した山を避けずに置くので、避け合うと跳ぶ）。
     const around: PileSurround = {
       world: g.world, buildings: g.buildings,
-      scaffolding: (o) => o.type !== 'house' && this.scaffoldOf(o, 0) === 1,
-      pileOf: (o) => this.piles.get(o.id),
+      scaffolding: (o) => pileScaffolded(o) && ((o.supplied && o.progress < 1) || !!o.upgrade),
+      pileOf: (o) => { const q = this.piles.get(o.id); return q && !q.fallback && pileScaffolded(o) && o.supplied && o.progress < 1 ? q : undefined; },
     };
-    const scaffolded = SCAFFOLDED.has(b.type) && b.type !== 'house';
+    const scaffolded = pileScaffolded(b);
     const kept = this.piles.get(b.id);
     if (kept && (!scaffolded || (kept.fallback ? time - kept.at < PILE_RETRY : pileFree(b, kept, around)))) return kept;
     if (this.piles.size > 64)
@@ -4476,6 +4478,8 @@ const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', '
 const SCAFFOLD_ABOVE = 12;
 /** 石を吊り上げる滑車を足場に立てる、大きな建物。 */
 const HOISTED = new Set<string>(['chapel', 'watchtower']);
+/** 足場を組む建物（家ははしごだけなので入れない）。資材の山を足場の外に離す。 */
+const pileScaffolded = (b: Building) => SCAFFOLDED.has(b.type) && b.type !== 'house';
 /** 資材の山を戸口の脇に置いた時に、足場の外の空きを探し直す間（秒）。 */
 const PILE_RETRY = 2;
 
