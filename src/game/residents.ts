@@ -109,14 +109,34 @@ import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
+const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
+
+/** 仕事の場に着いて手を動かし始める。拍子を振り上げる所から回す（着いた途端に打ったり、振り上げたまま仕上がったりしない）。 */
+function beginWork(r: Resident, t: NonNullable<Resident['task']>): void {
+  t.phase = 1;
+  t.t = 0;
+  r.anim = 0;
+}
+
+/** 働く拍子を rate で進める。道具が当たった（打つ瞬間を越えた）刻みなら一振りの秒（BEAT / rate）を、ほかは 0 を返す。 */
+function strike(r: Resident, dt: number, rate: number): number {
+  const prev = r.anim;
+  r.anim += dt * rate;
+  return beatHit(prev, r.anim) ? BEAT / rate : 0;
+}
+
+/** need 秒を越えた後の、最初に道具が当たった刻みか（物は当たった時に出る）。拍子がどうずれても、一振り分を越えて待たない。 */
+function struckDone(t: { t: number }, need: number, hit: number, rate: number): boolean {
+  return t.t >= need && (hit > 0 || t.t >= need + BEAT / rate);
+}
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -1373,7 +1393,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const p = g.world.props[t.targetId];
       if (t.phase === 0) {
         if (!p || p.amount <= 0) { r.task = null; return; }
-        if (walkTo(g, r, t.x, t.y, dt, 7)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 7)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
@@ -1381,11 +1401,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * WORK_RATE;
+        const hit = strike(r, dt, WORK_RATE);
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」フレーム）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
+        if (hit) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
@@ -1393,7 +1413,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
           else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
-        if (t.t >= 5.5) {
+        if (struckDone(t, 5.2, hit, WORK_RATE)) {
           p.amount--;
           const gm = yieldMul(r, 'gather');
           pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) });
@@ -1415,13 +1435,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || b.progress < 1) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 10)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * 2.5;
+        const hit = strike(r, dt, 2.5);
         // 畝に沿って、畑の真ん中の側を向く（畝は畑の模型の横の向き。歩いてきた向きのまま鍬を振らない）。
         const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
         const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
@@ -1429,7 +1449,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」フレーム）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
-        if (beatHit(r.anim - dt * 2.5, r.anim)) {
+        if (hit) {
           if (b.growth! >= 1) {
             g.play('reap', r.x, r.y, 0.3);
             g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
@@ -1439,7 +1459,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           }
         }
         if (b.growth! >= 1) {
-          if (t.t >= 6) {
+          if (struckDone(t, 6, hit, 2.5)) {
             const harvest = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             harvestFx(g, b.x, b.y);
@@ -1451,7 +1471,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
             Village.afterHarvest(g, b);
           }
-        } else if (t.t >= 9) {
+        } else if (struckDone(t, 9, hit, 2.5)) {
           // 穢れた地面の上の畑は実らない（設計書 §19）。
           if (seasonOf(g.cal, g.clock.day) !== 3 && !g.world.blightAt(b.x, b.y)) b.growth = Math.min(1, b.growth! + 0.06);
           r.task = null;
@@ -1545,19 +1565,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || !home.forge || g.night) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkToDoor(g, r, b, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkToDoor(g, r, b, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
-      if (forgeWork(g, home, dt)) {
+      // 槌が金床に当たるたびに、一振り分ずつ打ち進める（打ち上がるのも槌の当たった時）。
+      if (hit && forgeWork(g, home, hit)) {
         g.note(r, `${Hero.heroCall(g)}のために武具を打ち上げた。`);
         r.task = null;
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
@@ -1595,19 +1616,19 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       if (!s || !s.purified || st.wood + st.stone <= 0) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('mine', r.x, r.y, 0.4);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
       }
-      if (t.t >= 6) {
+      if (struckDone(t, 6, hit, 3)) {
         const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
@@ -1628,18 +1649,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (short) { r.task = null; idleFor(g, r); return; }
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      // 槌が当たるたびに、一振り分ずつ建ち・直る（出来上がるのも槌の当たった時）。
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+      if (!hit) return;
+      g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
-        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
+        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * hit);
         if (b.hp >= b.maxHp) {
           b.hp = b.maxHp;
           if (b.broken) {
@@ -1652,7 +1675,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           r.task = null;
         }
       } else {
-        b.progress = Math.min(1, b.progress + (dt / work) * yieldMul(r, 'build'));
+        b.progress = Math.min(1, b.progress + (hit / work) * yieldMul(r, 'build'));
         if (b.progress >= 1) {
           completed(g, b, r);
           r.task = null;
@@ -1877,16 +1900,17 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const home = sOf(g, r)!;
   if (!payUpgrade(home, b)) { r.task = null; idleFor(g, r); return; }
   if (t.phase === 0) {
-    if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+    if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
     return;
   }
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
   t.t += dt;
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
-  up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
+  if (!hit) return;
+  g.play('hammer', b.x, b.y, 0.45);
+  up.progress = Math.min(1, up.progress + hit / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     tierUp(g, b);
     g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier ?? 1]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
@@ -2674,15 +2698,17 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   }
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
+  if (!hit) return true;
+  g.play('hammer', b.x, b.y, 0.35);
+  // 槌が当たるたびに、一振り分ずつ直る。
   const def = BUILD_DEFS[b.type];
-  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * dt);
+  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * hit);
   b.hp += gain;
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
 }
@@ -2720,12 +2746,13 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (!arrived) return true;
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
-  const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
+  if (hit) g.play('hammer', b.x, b.y, 0.4);
+  // 槌が当たるたびに一振り分ずつ積み、塞ぎ終えるのも槌の当たった時。
+  const t = (g.watchPlug.get(b.id) ?? 0) + hit * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
-  if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  if (t < PLUG_WORK || !hit || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;

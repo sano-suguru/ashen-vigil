@@ -11,7 +11,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
-import { noRaids, run, toDay, breakAltar } from '../helpers/game';
+import { noRaids, run, toDay, breakAltar, workOff } from '../helpers/game';
 import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -33,7 +33,7 @@ function nearRock(g: Game, s: { x: number; y: number }): number {
 
 /** 作業を終わるまで進める（動かずに）。 */
 function finish(g: Game): void {
-  run(g, (g.body.channel?.total ?? 0) + 0.3);
+  workOff(g);
 }
 
 describe('主人公の仕事（§26 E）', () => {
@@ -249,6 +249,26 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.food).toBeGreaterThan(0);
     expect(Skills.skill(r, 'hunt')).toBeGreaterThan(0);
     expect(g.animals.includes(a)).toBe(false);
+  });
+
+  test('捌き終えて食料を持つのは、小刀が当たった刻み（振り上げた姿のまま、獲物が消えない）', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y; // 音が届く所で
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const total = g.body.channel!.total;
+    let t = 0;
+    for (let n = 0; n < 60 * 8 && g.body.channel; n++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+    }
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+    expect(g.sfx.some((e) => e.name === 'whittle')).toBe(true); // 仕上がった刻みに、小刀の当たる音
+    expect(t).toBeGreaterThanOrEqual(total);
+    expect(t).toBeLessThan(total + 1.3); // 長さを越えた後の、最初の一振り
   });
 
   test('捌いた獲物の、持ちきれない食料は置いていく', () => {

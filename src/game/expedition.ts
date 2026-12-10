@@ -22,9 +22,9 @@ const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
-import { CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './motion';
+import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './beat';
 /** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
+const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -49,7 +49,7 @@ export function carryMax(g: Game): number {
 export const FORGE_TIME = 180;
 /** 祭壇を壊す・瓦礫を漁るのにかかる秒。 */
 export const ALTAR_TIME = 4;
-export const SALVAGE_TIME = 3;
+export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
 
@@ -676,7 +676,8 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const at = workTarget(g, c);
   if (!at) { g.body.channel = null; return; }
   const k = g.body, rate = CHANNEL_RATE[c.kind];
-  if (rate != null && beatHit(prev * rate, c.t * rate)) {
+  const hit = rate != null && beatHit(prev * rate, c.t * rate);
+  if (hit) {
     const back = Math.atan2(k.y - at.y, k.x - at.x);
     const ahead = (d: number) => ({ x: k.x + Math.cos(k.facing) * d, y: k.y + Math.sin(k.facing) * d });
     switch (c.kind) {
@@ -704,7 +705,10 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
     if (Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
   }
   // 鐘は、綱を引いて揺れを付けてから、終わりに鳴る（work.ts の finishBell）。
-  if (c.t >= c.total) finishChannel(g);
+  // 道具を振る作業は、長さを越えた後の最初の打つ瞬間に仕上がる（振り上げた姿のまま、木が倒れたり品が出たりしない）。
+  // 拍子がどうずれても一振り分を越えて待たない。
+  const strikes = rate != null && c.kind !== 'tendwound'; // 手当ては手をかざすだけで、打つ瞬間がない
+  if (c.t >= c.total && (!strikes || hit || c.t >= c.total + BEAT / rate)) finishChannel(g);
 }
 
 // ---- 番人と祭壇の主 ----

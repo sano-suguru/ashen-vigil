@@ -73,6 +73,52 @@ describe('働く拍子', () => {
     expect(chips.size).toBe(chops);
   });
 
+  test('木の前に着いた住民は振り上げてから打ち、切り終えて木材を持つのは斧が当たった刻み', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const tree = g.world.props[atWork(g, s, r, 'chop')];
+    r.task!.phase = 0; // 着いた所から（歩いた拍子のまま打ち始めない）
+    r.anim = 1.2; // 歩いてきた拍子は、打つ瞬間の手前
+    let first = -1, t = 0, endHit = false;
+    for (let i = 0; i < 60 * 9; i++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+      const hit = g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y);
+      if (hit && first < 0) first = t;
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) { endHit = hit; break; }
+    }
+    expect(r.carrying?.res).toBe('wood');
+    expect(first).toBeGreaterThan(0.3); // 振り上げる姿を見せてから、一振り目が当たる
+    expect(endHit).toBe(true);
+  });
+
+  test('住民が建てる時は、槌が当たった刻みにだけ建ち進む', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    r.x = b.doorX; r.y = b.doorY + 4;
+    r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+    let steps = 0, quiet = 0;
+    for (let i = 0; i < 60 * 3; i++) {
+      for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null; // ほかの者の槌と混ざらないように
+      const before = b.progress;
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      const hammer = g.sfx.some((e) => e.name === 'hammer' && e.x === b.x && e.y === b.y);
+      if (b.progress > before) { steps++; expect(hammer).toBe(true); } else if (r.task?.kind === 'build' && r.task.phase === 1) quiet++;
+    }
+    expect(steps).toBeGreaterThanOrEqual(3);
+    expect(quiet).toBeGreaterThan(steps * 10); // 振り上げている間は進まない
+  });
+
   test('石を割る住民は、つるはしの音（金槌の音の使い回しではない）', () => {
     const g = newGame();
     const s = village(g);

@@ -7,21 +7,14 @@ import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
+import { BEAT, WORK_RATE, workFrame } from './beat';
+export { BEAT, WORK_RATE, CHANNEL_RATE, workFrame, beatHit } from './beat';
 /** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const personAt = personAt_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
 
-/** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
-export const BEAT = 2.4;
-/** 木を切る・石を割る間に r.anim が 1 秒に進む量（住民と、木を伐る主人公で同じ）。 */
-export const WORK_RATE = 3;
-/** 主人公の手作業ごとの拍子の速さ（作業の秒数に掛けて、働く姿の拍子 BEAT の単位にする。住民の同じ仕事の r.anim と同じ速さ）。 */
-export const CHANNEL_RATE: Record<string, number> = {
-  chop: WORK_RATE, mine: WORK_RATE, salvage: WORK_RATE, build: WORK_RATE, forge: WORK_RATE, herb: WORK_RATE, altar: WORK_RATE,
-  tend: 2.5, harvest: 2.5, butcher: 2, tendwound: 2,
-};
 /** 鐘の綱を一度引く秒数（大きな鐘は、何度か引いて揺れを付けてから鳴る）。 */
 export const ROPE_PULL = 1.5;
 
@@ -57,20 +50,6 @@ export function heroWork(c: { kind: string; t: number } | null | undefined, job:
 /** 道具を握る手作業か（松明を地面に立てる。祭壇は手の武器で打つので、松明は手に持ったまま）。 */
 export function plantsTorch(kind: string | undefined): boolean {
   return kind != null && kind !== 'altar';
-}
-
-/** 拍子の中で打つ所（0〜1）。ここで「打つ」のフレームに入り、音と木屑が出る。 */
-const HIT_AT = 0.55;
-
-/** 働く姿のフレーム（0 振り上げる途中・1 振り上げ切る・2 打つ・3 跳ね返り）。溜めを長く、打つのは一瞬。 */
-export function workFrame(anim: number): number {
-  const p = (((anim / BEAT) % 1) + 1) % 1;
-  return p < 0.25 ? 0 : p < HIT_AT ? 1 : p < 0.68 ? 2 : 3;
-}
-
-/** prev から now へ進む間に、打つ瞬間を越えたか。 */
-export function beatHit(prev: number, now: number): boolean {
-  return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
 }
 
 /** 狩り：一矢ごとの秒数（弓を上げてから放つまで）と、放った後に弓を下ろすまでその場に立つ秒数（residents.ts の hunt）。 */
