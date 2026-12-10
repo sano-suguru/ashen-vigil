@@ -332,7 +332,7 @@ export class Renderer {
   /** このフレームに落とす人物の影（影の絵・画面の四角）。人物は動くので、影の絵には残さず、毎フレーム写しの上に描く。 */
   private figDraws: ShadowDraws = { cvs: [], rect: [] };
   /** 人物ごとの、前のフレームで描いた姿（影はその形から作る。姿は描く時に決まり、影は描く前に落とすので、一つ前の姿を使う）。 */
-  private castBy = new WeakMap<object, { sp: Sprite; scale: number; frame: number }>();
+  private castBy = new WeakMap<object, { sp: Sprite; scale: number; frame: number; ox: number; oy: number }>();
   /** 昼の光の強さ（見比べの道具が書き換える）。 */
   readonly sunTune = SUN_TUNE;
   /** このフレームで、先に焼く物を積むか。 */
@@ -1597,14 +1597,14 @@ export class Renderer {
 
   /**
    * 人物（立っている者）が描いた姿を覚える。stand でない時（倒れ伏す・眠る・跳んで宙にいる）は、立った姿の影を落とさない。
-   * 影は描く前に落とすので、次のフレームの影はこの姿から作る。
+   * 影は描く前に落とすので、次のフレームの影はこの姿から作る。(ox, oy) は、足元からずらして描いた分（ワールドの単位）。
    */
-  private rememberCast(owner: object, sp: Sprite, stand: boolean, scale = 1): void {
-    if (stand) this.castBy.set(owner, { sp, scale, frame: this.lookFrame });
+  private rememberCast(owner: object, sp: Sprite, stand: boolean, scale = 1, ox = 0, oy = 0): void {
+    if (stand) this.castBy.set(owner, { sp, scale, frame: this.lookFrame, ox, oy });
     else this.castBy.delete(owner);
   }
   /** 前のフレームに立っていた人物の、覚えた姿（なければ null）。 */
-  private castOf(owner: object): { sp: Sprite; scale: number } | null {
+  private castOf(owner: object): { sp: Sprite; scale: number; ox: number; oy: number } | null {
     const c = this.castBy.get(owner);
     return c && c.frame >= this.lookFrame - 1 ? c : null;
   }
@@ -1614,7 +1614,7 @@ export class Renderer {
     if (!c) return;
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
-    const s = this.cam.toScreen(x, y), k = this.cam.zoom * c.scale;
+    const s = this.cam.toScreen(x + c.ox, y + c.oy), k = this.cam.zoom * c.scale;
     this.figDraws.cvs.push(sh.canvas);
     this.figDraws.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), sh.canvas.width * k, sh.canvas.height * k);
   }
@@ -1646,10 +1646,10 @@ export class Renderer {
           const q = Math.max(1, Math.round(len / (r * 2.2) / FIRE_SHADOW_STEP)) * FIRE_SHADOW_STEP;
           const fa = this.cam.angle + Math.round(Math.atan2(uy, ux) / FIRE_SHADOW_ARC) * FIRE_SHADOW_ARC;
           const sh = figureShadow(cast.sp, Math.cos(fa) * q, Math.sin(fa) * q * SQ);
-          const kz = this.cam.zoom * cast.scale;
+          const kz = this.cam.zoom * cast.scale, fs = this.cam.toScreen(x + cast.ox, y + cast.oy);
           ctx.imageSmoothingEnabled = false;
           ctx.globalAlpha = Math.min(0.5, 0.6 * k);
-          ctx.drawImage(sh.canvas, Math.round(s.x - sh.ax * kz), Math.round(s.y - sh.ay * kz), sh.canvas.width * kz, sh.canvas.height * kz);
+          ctx.drawImage(sh.canvas, Math.round(fs.x - sh.ax * kz), Math.round(fs.y - sh.ay * kz), sh.canvas.width * kz, sh.canvas.height * kz);
           ctx.globalAlpha = 1;
           lit = Math.max(lit, Math.min(1, k * 1.5));
           continue;
@@ -2932,8 +2932,9 @@ export class Renderer {
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
     const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
-    this.drawSprite(sp, k.x + Math.cos(g.startleA) * jolt, k.y + Math.sin(g.startleA) * jolt, 0, flick, k.action === 'hurt');
-    this.rememberCast(k, sp, !k.dead && !k.down);
+    const jx = Math.cos(g.startleA) * jolt, jy = Math.sin(g.startleA) * jolt;
+    this.drawSprite(sp, k.x + jx, k.y + jy, 0, flick, k.action === 'hurt');
+    this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
     this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
     // 作業の進み具合。
