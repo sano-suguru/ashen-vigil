@@ -336,8 +336,9 @@ describe('倒れ伏した姿の向き', () => {
   // 立った姿は前（鼻の側）が +y で、倒れ伏した姿も立った姿と同じ向きで描く（renderer.ts）。頭が +y なら、頭から這い進む。
   test('頭を立った姿の前（+y）の側に置く', async () => {
     const { resident } = await import('../../src/art/stack/resident');
+    const { Part } = await import('../../src/art/stack/kit');
     const l = { sex: 'm', age: 'adult', job: 'farmer', hair: 0, skin: 0, cloth: 0 } as never;
-    // 部位ごとの y の平均（Part.Head = 2・Part.LegR = 5・Part.LegL = 6）。
+    // 部位ごとの y の平均。
     const meanY = (m: ReturnType<typeof resident>, parts: number[]) => {
       let s = 0, n = 0;
       for (let i = 0; i < m.part.length; i++) if (m.mat[i] && parts.includes(m.part[i])) { s += Math.floor(i / m.w) % m.d; n++; }
@@ -345,7 +346,7 @@ describe('倒れ伏した姿の向き', () => {
     };
     for (const f of [0, 1]) {
       const m = resident(l, 'fallen', f);
-      expect(meanY(m, [2])).toBeGreaterThan(meanY(m, [5, 6]) + 10);
+      expect(meanY(m, [Part.Head])).toBeGreaterThan(meanY(m, [Part.LegR, Part.LegL]) + 10);
     }
   });
 });
