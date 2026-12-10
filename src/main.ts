@@ -13,6 +13,7 @@ import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
 import * as Watch from './game/watch';
+import * as Places from './game/settlement';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
@@ -523,6 +524,7 @@ function startRest(): void {
   if (game.night) return;
   // 担いできた亡骸は下ろしてから休む（籠もる時と同じ。担いだまま夕暮れを迎えない）。
   if (game.body.corpse != null) ui.toast(Funeral.lowerCorpse(game));
+  Places.hushBells(game);
   game.resting = 'dusk';
 }
 
@@ -530,6 +532,7 @@ function startRest(): void {
 function startShelter(buildingId: number): void {
   if (!game.night) return;
   Hero.shelter(game, buildingId);
+  Places.hushBells(game);
   game.resting = 'dawn';
 }
 

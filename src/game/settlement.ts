@@ -61,9 +61,27 @@ export function swingBell(g: Game, s: Settlement | undefined, ring: Ring, mute =
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
   if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = mute ? { ring, mute } : { ring }; return true; }
+  // 打ち終えていない鐘を新しく鳴らし直す時は、前の鐘の打ち残りを、まとめた音で鳴らしておく（夜を一度に飛ばす時の日暮れの鐘など）。
+  if (cur) hush(g, s.id);
   g.bells.set(s.id, mute ? { t: 0, ring, mute } : { t: 0, ring });
   return true;
 }
+/** 打ち終えていない鐘の打ち残りを、まとめた音で一度に鳴らし、揺れの一打は鳴らさなくする。 */
+function hush(g: Game, sid: number): void {
+  const b = g.bells.get(sid);
+  if (!b || b.mute) return;
+  const rg = RINGS[b.ring];
+  if (b.t >= (rg.strikes - 0.5) * rg.beat) return; // もう打ち終えた
+  b.mute = true;
+  const ch = chapelOf(g, g.settlement(sid)), near = rg.near || sid !== g.homeSid;
+  if (ch) g.play(rg.whole, near ? ch.x : null, near ? ch.y : null, rg.vol);
+}
+
+/** 休み始める時：揺れている鐘の打ち残りは、休む間は鳴らないので、まとめた音で先に鳴らす（main.ts）。 */
+export function hushBells(g: Game): void {
+  for (const sid of g.bells.keys()) hush(g, sid);
+}
+
 /** 打ち終えてから揺れが収まるまで（秒）。 */
 const BELL_SETTLE = 2.4;
 

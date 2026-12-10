@@ -179,6 +179,29 @@ describe('揺れる鐘（§41）', () => {
     expect(g.sfx.find((e) => e.name === 'bell_strike')?.x).not.toBeNull();
   });
 
+  test('打ち終えていない鐘を鳴らし直すと、前の鐘の打ち残りはまとめた音で鳴る（夜を一度に飛ばすと日暮れの鐘が消えない）', () => {
+    const g = newGame();
+    const s = g.home;
+    g.sfx.length = 0;
+    Places.ringBell(g, s, 'dusk');
+    Places.ringBell(g, s, 'dawn');
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
+    expect(g.bells.get(s.id)?.ring).toBe('dawn');
+  });
+
+  test('鐘が揺れている間に休み始めると、打ち残りをまとめた音で先に鳴らし、休む間の一打は鳴らさない', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.ringBell(g, s, 'dusk');
+    for (let i = 0; i < 60; i++) Places.stepBells(g, 1 / 60); // 一打目を打った後
+    g.sfx.length = 0;
+    Places.hushBells(g);
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
+    g.sfx.length = 0;
+    for (let i = 0; i < 600 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
+    expect(g.sfx).toHaveLength(0);
+  });
+
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {
     const g = newGame();
     const s = g.home;
