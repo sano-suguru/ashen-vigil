@@ -41,8 +41,13 @@ export interface WxState {
   season: number;
   seen: number;
   fogs: number;
-  /** 初雪を知らせた年と、今年の春一番を吹かせるか（節目のまれな天気）。 */
+  /**
+   * 初雪の降った年と、住民が初雪を話す日。snowNews は降ったがまだ話す日の決まっていない時
+   * （夜や時を進める間に降ったら、次に見られる冬の昼に話す）。今年の春一番を吹かせるか（節目のまれな天気）。
+   */
   firstSnowYear: number;
+  firstSnowDay: number;
+  snowNews: boolean;
   galeDue: boolean;
   /** 今の雨が大雨（長い晴れの後）か。 */
   heavy: boolean;
@@ -116,7 +121,7 @@ export function fresh(seed = 1): WxState {
   return {
     rs: (seed ^ 0x2c1b3c6d) >>> 0 || 1,
     now: 'cloudy', from: 'cloudy', mix: 1, left: 300, plan: [], soak: 0, swollen: false, rough: 0, dry: 0, mood: 0,
-    season: -1, seen: 0, fogs: 0, firstSnowYear: -1, galeDue: false, heavy: false, nightDay: 0,
+    season: -1, seen: 0, fogs: 0, firstSnowYear: -1, firstSnowDay: -1e9, snowNews: false, galeDue: false, heavy: false, nightDay: 0,
   };
 }
 
@@ -127,6 +132,7 @@ export function init(g: Game): void {
   const w: Weather = s === 3 ? (chance(g, 0.5) ? 'snow' : 'cloudy') : chance(g, 0.5) ? 'clear' : 'cloudy';
   wx.now = wx.from = w;
   wx.left = duration(g, w);
+  if (w === 'snow') wx.firstSnowYear = Math.floor((g.clock.day - 1) / g.cal.yearLen);
   enterSeason(g);
   wx.seen |= bit(w);
 }
@@ -247,29 +253,33 @@ export function planNight(g: Game): void {
     }
   }
   // 夜のうちに変わる天気の兆しを、今出す。知らせは、いちばん荒れる一つだけ。
+  // 昼の兆しの出た物（夕方のすぐ後に変わる物）も、日暮れに続いていれば夜の知らせに数える。
+  const dusk = dl - g.clock.t;
   let t = wx.left, worst: Weather | null = null;
   for (const e of wx.plan) {
     if (t >= toDawn) break;
-    if (!e.told) {
-      e.told = true;
-      if (omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
-    }
+    if (t + e.dur > dusk && omenRank(e.w) > (worst ? omenRank(worst) : 0)) worst = e.w;
+    e.told = true;
     t += e.dur;
   }
-  if (worst && worst !== wx.now) tellOmen(g, worst, true);
+  // 今降っている物より穏やかな降り物（嵐の中の、夜の雨）は知らせない。
+  if (worst && worst !== wx.now && !(rough(wx.now) && rough(worst) && omenRank(worst) <= omenRank(wx.now))) tellNight(g, worst);
 }
 
 const omenRank = (w: Weather) => (w === 'storm' ? 4 : w === 'fog' ? 3 : w === 'rain' || w === 'snow' ? 2 : w === 'clear' ? 1 : 0);
 
-/** 兆しの知らせ（できごとの欄）。夜の分は「今夜は」と添える。晴れ間と曇りは知らせず、空の様子だけで見せる。 */
-function tellOmen(g: Game, w: Weather, tonight: boolean): void {
-  // 休んで夕方まで時を進める間に出た兆しも、起きた時に読めるよう欄に残す（音は休む間は鳴らない）。
+/**
+ * 夜の天気の兆しの知らせ。夜の備え（松明・見張り）を変えるので、できごとの欄に出す。
+ * 昼の兆しは欄に出さず、雲と風と住民の言葉で見せる（できごとの欄は判断を変える物だけ）。晴れ間と曇りは空の様子だけで見せる。
+ */
+function tellNight(g: Game, w: Weather): void {
+  // 休んで夕方まで時を進める間に出た兆しも、起きた時に読めるよう欄に残す（音は休む間は鳴らない）。時が流れる間は出さない。
   if (g.flowing) return;
   if (w === 'storm') {
-    g.addLog(tonight ? '遠くで雷が鳴っている。今夜は荒れる。' : '遠くで雷が鳴っている。嵐が来る。', 'info');
+    g.addLog('遠くで雷が鳴っている。今夜は荒れる。', 'info');
     g.play('thunder', null, null, 0.25);
-  } else if (w === 'rain') g.addLog(tonight ? '西の空が暗い。夜は雨になりそうだ。' : '西の空が暗い。雨が来そうだ。', 'info');
-  else if (w === 'snow') g.addLog(tonight ? '空気が重く冷たい。夜は雪になりそうだ。' : '空気が重く冷たい。雪になりそうだ。', 'info');
+  } else if (w === 'rain') g.addLog('西の空が暗い。夜は雨になりそうだ。', 'info');
+  else if (w === 'snow') g.addLog('空気が重く冷たい。夜は雪になりそうだ。', 'info');
   else if (w === 'fog') g.addLog('川の上に靄が這い始めた。明け方は霧になりそうだ。', 'info');
 }
 
@@ -291,14 +301,18 @@ function shift(g: Game): void {
   milestone(g, e);
 }
 
-/** 節目のまれな天気（初雪・春一番・長い晴れの後の大雨）。覚えている場面になるよう、できごとの欄で一言添える。 */
+/**
+ * 節目の天気（初雪・春一番・長い晴れの後の大雨）。まれで遊びに効く春一番と大雨は、できごとの欄で一言添える。
+ * 初雪は毎冬来るので欄には出さず、雪の景色と住民の言葉で見せる。
+ */
 function milestone(g: Game, e: Spell): void {
   const wx = g.wx, year = Math.floor((g.clock.day - 1) / g.cal.yearLen);
   const say = (t: string) => { if (!g.flowing) g.addLog(t, 'info'); };
   if (e.w === 'snow' && wx.firstSnowYear !== year) {
     wx.firstSnowYear = year;
-    say('初雪だ。白いものが舞い始めた。');
-  } else if (e.mark === 'gale') say('春一番だ。生ぬるい風が吹き荒れる。');
+    wx.snowNews = true;
+  }
+  else if (e.mark === 'gale') say('春一番だ。生ぬるい風が吹き荒れる。');
   else if (e.mark === 'heavy') {
     wx.heavy = true;
     say('長い日照りの後の大雨だ。');
@@ -323,16 +337,24 @@ export function update(g: Game, dt: number): void {
   wx.soak = rain ? Math.min(1.6, wx.soak + rain * dt) : Math.max(0, wx.soak - SOAK_DRAIN * dt);
   if (!wx.swollen && wx.soak >= 1) { wx.swollen = true; g.riverDue = true; }
   else if (wx.swollen && wx.soak <= SOAK_LOW) { wx.swollen = false; g.riverDue = true; }
-  // 夜の天気は夕方までに決める。
   const dl = dayLen(g.cal, g.clock.day);
-  if (!g.night && g.clock.t >= dl - EVENING && wx.nightDay !== g.clock.day) planNight(g);
-  // 昼の兆しは、変わる少し前に。
+  // 昼の兆しは、変わる少し前に（空と住民の言葉で。嵐の前だけ遠雷が聞こえる）。
   if (wx.left <= OMEN) {
     if (!wx.plan.length) extend(g);
     const e = wx.plan[0];
-    if (!e.told) { e.told = true; if (e.w !== wx.now) tellOmen(g, e.w, false); }
+    // 夕方より後に来て日暮れまで続く嵐の遠雷は、夕方の知らせで鳴らす（二度鳴らさない）。
+    const start = g.clock.t + wx.left, byNight = !g.night && start >= dl - EVENING && start + e.dur > dl;
+    if (!e.told) { e.told = true; if (e.w === 'storm' && wx.now !== 'storm' && !byNight && !g.flowing) g.play('thunder', null, null, 0.25); }
   }
   while (wx.left <= 0) shift(g);
+  // 夜の天気は夕方までに決める（この時に来た天気は、もう来ている物として見る）。
+  if (!g.night && g.clock.t >= dl - EVENING && wx.nightDay !== g.clock.day) planNight(g);
+  // 初雪は、外で見られる冬の昼に住民が話す（夜や時を進める間に降ったら、明けた日に。冬が終わっていたら話さない）。
+  if (wx.snowNews && !g.flowing && !g.night) {
+    wx.snowNews = false;
+    const year = Math.floor((g.clock.day - 1) / g.cal.yearLen);
+    if (seasonOf(g.cal, g.clock.day) === 3 && year === wx.firstSnowYear) wx.firstSnowDay = g.clock.day;
+  }
   g.world.snowMul = 1 - 0.15 * amount(g, 'snow');
 }
 
@@ -425,7 +447,12 @@ const OMEN_LINES: Partial<Record<Weather, string[]>> = {
   clear: ['雲が切れてきた。じきに晴れる。'],
 };
 
+/** 初雪の日の、住民の言葉。 */
+const FIRST_SNOW_LINES = ['初雪だ。今年も冬が来た。', '初雪が来たね。薪は足りるかね。', '初雪か。川が凍れば、死者も渡ってくる。'];
+
+/** 住民の天気の言葉。これから来る天気の兆しを先に話し（備えが変わる）、なければ初雪の日の話。 */
 export function lines(g: Game): string[] {
   const w = coming(g);
-  return (w && OMEN_LINES[w]) || [];
+  if (w && OMEN_LINES[w]) return OMEN_LINES[w]!;
+  return g.wx.firstSnowDay === g.clock.day ? FIRST_SNOW_LINES : [];
 }
