@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
@@ -291,8 +291,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
-  // 見張り台の足もとは回した敷地と梯子の下で見るので、どの向きでも収まる大きさで先に数えておく。
-  const groundW = tower ? Math.hypot(def.w, def.d + DOOR_OUT * 2) : def.w, groundD = tower ? groundW : def.d;
+  // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に数えておく。
+  const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
+  const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
@@ -332,7 +333,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
       // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
-      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, DOOR_OUT, rot, blocked))) continue;
+      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked))) continue;
       bd = score;
       best = { x, y };
     }
