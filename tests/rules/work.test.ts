@@ -107,6 +107,52 @@ describe('主人公の仕事（§26 E）', () => {
     expect(tree.kind).toBe('stump');
   });
 
+  test('持ちきれないまま伐り続けると、一振り分ずつ伐った時と同じ回数で伐り尽くし、採れる量も同じ', () => {
+    const g = adult('gatherer');
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
+    const tree = g.world.props[i];
+    g.body.x = tree.x; g.body.y = tree.y + 10;
+    // 技が育つと採れ高が変わるので、振るたびに同じ技に戻す。
+    const gather = Skills.skill(r, 'gather');
+    const swing = (room: number): number => {
+      r.skills = { ...r.skills, gather };
+      g.body.carrying = { iron: Ex.carryMax(g) - room };
+      expect(Work.startGather(g, i)).toBeNull();
+      finish(g);
+      return g.body.carrying.wood ?? 0;
+    };
+    const full = swing(Ex.carryMax(g));
+    expect(full).toBeGreaterThan(1);
+    tree.amount = 3;
+    let swings = 0, wood = 0;
+    while (tree.amount > 0 && swings < 100) { wood += swing(1); swings++; }
+    expect(swings).toBe(3 * full);
+    expect(wood).toBe(3 * full);
+    expect(tree.kind).toBe('stump');
+  });
+
+  test('主人公が一振り分より少なく残した木からは、住民もその割合だけ採り、残りは負にならない', () => {
+    const g = adult('gatherer');
+    const s = g.home;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 7));
+    const p = g.world.props[i];
+    p.amount = 0.2;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.id !== g.heroRid && o.job !== 'priest')!;
+    r.inside = null;
+    r.carrying = null;
+    r.task = { kind: 'chop', phase: 1, t: 0, targetId: i, x: p.x, y: p.y + 6 };
+    r.x = p.x; r.y = p.y + 7;
+    for (let n = 0; n < 30 * 8 && !r.carrying; n++) g.update(1 / 30, null);
+    expect(r.carrying?.res).toBe('wood');
+    expect(r.carrying!.amt).toBeLessThanOrEqual(2); // 一振り分（5 ほど）の 2 割
+    expect(p.amount).toBe(0);
+    expect(p.kind).toBe('stump');
+  });
+
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;

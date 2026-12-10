@@ -110,12 +110,15 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
-  const yieldAmt = Math.max(1, Math.round(base * m));
+  // 木（岩）に一振り分より少なく残っていれば、その割合だけ採れる（住民と同じ。residents.ts）。
+  const share = Math.min(1, p.amount);
+  const yieldAmt = Math.max(1, Math.round(base * m * share));
   const amt = Math.min(carryMax(g) - load(g), yieldAmt);
   if (amt <= 0) return;
   // 持ちきれずに入る分だけ受け取った時は、受け取った分の割合だけ木（岩）を減らす（持てなかった分は木に残し、黙って失わない。
-  // 減らさないと、持ち帰れない食料で袋を埋めたまま同じ木から採り続けられる）。浮動小数の端数で尽きないことがないよう丸める。
-  p.amount = Math.max(0, Math.round((p.amount - amt / yieldAmt) * 1e6) / 1e6);
+  // 減らさないと、持ち帰れない食料で袋を埋めたまま同じ木から採り続けられる）。浮動小数の端数が残って尽きないことがないよう、ごく小さな残りは尽きたとする。
+  p.amount -= share * amt / yieldAmt;
+  if (p.amount < 1e-3) p.amount = 0;
   if (p.amount <= 0) {
     if (p.kind === 'tree') p.kind = 'stump';
     const idx = i;
