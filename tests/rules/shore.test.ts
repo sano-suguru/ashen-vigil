@@ -43,12 +43,16 @@ describe('水の見た目の値', () => {
   });
 
   test('湖の中を抜ける川は、湖の中では水の深さに筋を残さない（湖の岸からの深さだけで決まる）', () => {
+    // 口から離れた所まで川が湖の中を抜ける、大きな湖のある世界で見る。
+    const w = newGame().world, L = riverLooks(w);
     const s = newShore();
     let seen = 0;
     for (const r of w.rivers)
       for (const p of r.pts) {
         const k = Math.floor(p.x / CELL) + Math.floor(p.y / CELL) * GRID_W;
         if (w.water.lake[k] < 0 || w.water.lakeAt(p.x, p.y) > -12) continue; // 岸から離れた湖の中だけ
+        // 川の口の近くは、湖と川の水が触れる所として陸までの距離で測る（湖と川の水が触れる所の試し）。
+        if (L.mouths.some((m) => Math.hypot(p.x - m.x, p.y - m.y) < 80)) continue;
         seen++;
         shoreAt(w, p.x, p.y, s);
         expect(s.lake).toBe(true);
@@ -157,6 +161,66 @@ describe('水の見た目の値', () => {
     }
     expect(seen).toBeGreaterThan(3);
     expect(ok).toBeGreaterThanOrEqual(seen * 0.7);
+  });
+
+  describe('湖と川の水が、口でなく横で触れる所（川が湖の縁に沿って流れる所）', () => {
+    // シード 12345 には、川が湖の縁に沿って流れ、水が横で触れる所がある。
+    const w2 = newGame().world;
+    const lk = w2.water.lake, ed = w2.water.edge;
+    const s = newShore();
+    // 湖のマスと、隣の川の水のマス（湖の外の水）の境の点。口から続く川の水の中の点は除く。
+    const pts: { x: number; y: number; dx: number; dy: number }[] = [];
+    for (let k = 0; k < lk.length; k++) {
+      if (lk[k] < 0) continue;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k2 = k + dx + dy * GRID_W;
+        if (k2 < 0 || k2 >= lk.length || lk[k2] >= 0 || ed[k2] >= -4) continue;
+        const x = (gx + 0.5 + dx * 0.5) * CELL, y = (gy + 0.5 + dy * 0.5) * CELL;
+        if (shoreAt(w2, x - dx * 4, y - dy * 4, s).mouth >= 0.3) continue;
+        pts.push({ x, y, dx, dy });
+      }
+    }
+    // 増水の水の茶色さ（赤から青を引く）。水面の模様に左右されないよう、まわりのドットで均す。
+    const brown = (x: number, y: number) => {
+      let a = 0, c = 0;
+      for (let j = -4; j <= 4; j += 2)
+        for (let i = -4; i <= 4; i += 2) {
+          shoreAt(w2, x + i, y + j, s);
+          if (s.e >= -3) continue;
+          s.flood = true; s.walk = 0;
+          waterColor(s, false, x + i, y + j, 0.5, w2.seed);
+          a += OUT[0] - OUT[2]; c++;
+        }
+      return c >= 12 ? a / c : NaN;
+    };
+
+    test('触れる所の水は、両側の水より浅くならない（水の中に浅い筋ができない）', () => {
+      expect(pts.length).toBeGreaterThan(5);
+      let ok = 0;
+      for (const p of pts) {
+        const e = (t: number) => shoreAt(w2, p.x + p.dx * t, p.y + p.dy * t, s).e;
+        if (e(-4) <= Math.max(e(-16), e(14))) ok++;
+      }
+      expect(ok).toBeGreaterThanOrEqual(pts.length * 0.8);
+    });
+
+    test('増水の時、色は境の線で切れず、湖の側へなめらかに移る', () => {
+      let seen = 0, ok = 0;
+      for (const p of pts) {
+        let prev = brown(p.x - p.dx * 12, p.y - p.dy * 12), step = 0;
+        for (let t = -8; t <= 12; t += 4) {
+          const b = brown(p.x + p.dx * t, p.y + p.dy * t);
+          step = Math.max(step, Math.abs(b - prev));
+          prev = b;
+        }
+        if (step !== step) continue;
+        seen++;
+        if (step <= 20) ok++;
+      }
+      expect(seen).toBeGreaterThan(5);
+      expect(ok).toBeGreaterThanOrEqual(seen * 0.9);
+    });
   });
 
   test('増水の間は、岸を越えた泥水が草地へ広がる（ふだんは広がらない）', () => {
