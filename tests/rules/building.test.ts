@@ -284,6 +284,14 @@ describe('置き場所探しの足もと', () => {
       expect(Village.groundCheck(g, x - 100, y - 100, x + 100, y + 100)(x, y, w, w)).toBe(true);
       g.world.baseNav[k] = N_FREE;
     }
+    // 縁がマスの境にぴったり重なる時（幅 16）は、境の向こうのマスに触れるだけなので数えない。
+    const x16 = cx * CELL + 8, y16 = cy * CELL + 8;
+    for (const k of [cx + 2 + cy * GRID_W, cx + (cy + 2) * GRID_W]) {
+      g.world.baseNav[k] = N_BLOCK;
+      expect(Village.blockedGround(g, x16, y16, 16, 16)).toBe(false);
+      expect(Village.groundCheck(g, x16 - 100, y16 - 100, x16 + 100, y16 + 100)(x16, y16, 16, 16)).toBe(false);
+      g.world.baseNav[k] = N_FREE;
+    }
   });
 
   /** 輪の斜めに次の見張り台が建つまで、見つけた所に見張り台を建てていく。under：点が (bx, by) に向き r で建つ見張り台の体の下か。 */
@@ -335,7 +343,8 @@ describe('置き場所探しの足もと', () => {
 
   test('斜めに建つ見張り台は、回した体の角が囲む四角の奥の縁にだけ掛かるマスが塞がった所にも建たない', () => {
     const { g, s, def, spot } = diagonalTower();
-    // 回した体の角が入るマスのうち、囲む四角を 6 おきに調べる点（奥の縁の手前で止まる）が一つも入らないもの。
+    // 回した体の角が入るマスのうち、囲む四角を 6 おきに奥の縁の手前まで調べる点が一つも入らないもの
+    // （囲む四角を縁まで調べないと、ここの角を見落として、回した足場で調べ直す所へ進まない）。
     /** p に建つ見張り台の、回した体の四つの角が入るマス。 */
     const corners = (p: { x: number; y: number }) => {
       const rot = Village.towerRot(s, p.x, p.y), c = Math.cos(rot), sn = Math.sin(rot);

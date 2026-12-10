@@ -311,6 +311,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
       if (among && own.some((b) => { const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null, hw = t ? t.hw : b.w / 2, hd = t ? t.hd : b.d / 2; return Math.abs(x - b.x) < hw + 12 && y < b.y && y > b.y - hd - BEHIND_CLEAR; })) continue;
+      if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
@@ -330,8 +331,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
-      // 足もとは調べるのが重いので、今までの一番より良い候補だけ調べる。
-      if (score >= bd || (tower ? blockedTurned(g, x, y, def.w, def.d, rot, blocked) : blocked(x, y, def.w, def.d))) continue;
+      // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
+      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, rot, blocked))) continue;
       bd = score;
       best = { x, y };
     }
@@ -341,17 +342,21 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
 /** 足場を調べる間隔。groundCheck は、これがマス（CELL）より細かいことを前提にする。 */
 const GROUND_STEP = 6;
 
+/** 奥の縁を調べる時に、縁の線から内へずらす幅。線がマスの境に重なると、線の上の点は隣のマスに入るため。 */
+const EDGE_IN = 1e-3;
+
 /** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに、奥の縁（東・南）も含めて調べ、どれか一点で hit が真なら真。 */
 function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: number, yy: number) => boolean): boolean {
-  const x1 = x + w / 2, y1 = y + d / 2;
-  for (let yy = y - d / 2; ; yy = Math.min(yy + GROUND_STEP, y1)) {
-    for (let xx = x - w / 2; ; xx = Math.min(xx + GROUND_STEP, x1)) {
-      if (hit(xx, yy)) return true;
-      if (xx >= x1) break;
-    }
-    if (yy >= y1) break;
-  }
+  const x0 = x - w / 2, y0 = y - d / 2, x1 = farEdge(x0, x + w / 2), y1 = farEdge(y0, y + d / 2);
+  for (let yy = y0; yy < y1 + GROUND_STEP; yy += GROUND_STEP)
+    for (let xx = x0; xx < x1 + GROUND_STEP; xx += GROUND_STEP)
+      if (hit(Math.min(xx, x1), Math.min(yy, y1))) return true;
   return false;
+}
+
+/** 手前の縁 a から奥の縁 b まで調べる時の、最後に調べる所（b のほんの少し内側）。 */
+function farEdge(a: number, b: number): number {
+  return Math.max(a, b - EDGE_IN);
 }
 
 /** 足場の下に水や物（木・岩・廃墟）があるか。歩いて入れる浅い水も、建てる所には数える。 */
@@ -371,14 +376,14 @@ function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot:
   if (!ground(x, y, hw * 2, hd * 2)) return false;
   const nav = g.world.baseNav, wet = g.world.water.edge;
   const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
-  for (let ly = -d / 2; ; ly = Math.min(ly + step, d / 2)) {
-    for (let lx = -w / 2; ; lx = Math.min(lx + step, w / 2)) {
-      const k = g.world.cellOf(x + c * lx - sn * ly, y + sn * lx + c * ly);
+  // 縁の線がマスの境に重なる時（回していない向き）に隣のマスを数えないよう、両側とも縁のほんの少し内側まで。
+  const x0 = Math.min(0, EDGE_IN - w / 2), y0 = Math.min(0, EDGE_IN - d / 2), x1 = -x0, y1 = -y0;
+  for (let ly = y0; ly < y1 + step; ly += step)
+    for (let lx = x0; lx < x1 + step; lx += step) {
+      const px = Math.min(lx, x1), py = Math.min(ly, y1);
+      const k = g.world.cellOf(x + c * px - sn * py, y + sn * px + c * py);
       if (nav[k] !== 0 || wet[k] < 0) return true;
-      if (lx >= w / 2) break;
     }
-    if (ly >= d / 2) break;
-  }
   return false;
 }
 
@@ -405,7 +410,7 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
     }
   }
   return (x, y, w, d) => {
-    const ca = col(x - w / 2), cb = col(x + w / 2), ra = row(y - d / 2), rb = row(y + d / 2);
+    const ca = col(x - w / 2), cb = col(farEdge(x - w / 2, x + w / 2)), ra = row(y - d / 2), rb = row(farEdge(y - d / 2, y + d / 2));
     if (ca < c0 || cb > c1 || ra < r0 || rb > r1) return blockedGround(g, x, y, w, d);
     const n = sum[(rb - r0 + 1) * W + (cb - c0 + 1)] - sum[(ra - r0) * W + (cb - c0 + 1)] - sum[(rb - r0 + 1) * W + (ca - c0)] + sum[(ra - r0) * W + (ca - c0)];
     return n > 0;
