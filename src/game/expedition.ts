@@ -299,7 +299,7 @@ export function carryText(g: Game): string {
   return `${parts.join('・') || 'なし'}（${load(g)}/${carryMax(g)}）`;
 }
 
-/** 一つの物を詰めた袋を落とす（倒した鎧の鉄・倒れた運び手の鉄・地下蔵の食料）。 */
+/** 一つの物を詰めた袋を落とす（地下蔵の食料）。 */
 export function dropAt(g: Game, x: number, y: number, res: keyof Stock, amt: number): void {
   g.drops.push({ id: g.id(), x, y, load: { [res]: amt } });
 }
