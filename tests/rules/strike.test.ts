@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
-import { BODY, comboStep } from '../../src/game/body';
+import { BODY, comboStep, hurtBody } from '../../src/game/body';
+import { hurtResident } from '../../src/game/residents';
 import { noRaids, toDay } from '../helpers/game';
 
 function hero(job: 'watchman' | 'farmer'): Game {
@@ -113,5 +114,37 @@ describe('当たりの手応え（§38）', () => {
     expect(g.hitStop).toBeGreaterThan(0);
     g.update(1 / 30, null);
     expect(g.clock.t).toBeGreaterThan(t);
+  });
+});
+
+describe('打たれた人の血', () => {
+  test('主人公・住民・騎士の血は打った者から離れる向きへ飛び、地面に少し残る。打った者が分からない血は残さない', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.hp = k.maxHp; k.blocking = false; k.invulnT = 0;
+    g.fx.length = 0;
+    hurtBody(g, 5, k.x + 20, k.y, 1, 'zombie', true); // 右から打たれる
+    const blood = g.fx.find((f) => f.kind === 'blood')!;
+    expect(Math.abs(Math.abs(blood.angle!) - Math.PI)).toBeLessThan(0.01); // 左へ飛ぶ
+    expect(g.fx.find((f) => f.kind === 'stain')?.angle).toBeCloseTo(blood.angle!, 5);
+
+    const r = g.residents.find((o) => o.alive && !o.inside && o.id !== g.heroRid && o.age >= 16)!;
+    g.fx.length = 0;
+    hurtResident(g, r, 1, 'zombie', false, { x: r.x, y: r.y - 20 }); // 上から打たれる
+    expect(g.fx.find((f) => f.kind === 'blood')?.angle).toBeCloseTo(Math.PI / 2, 5);
+    expect(g.fx.some((f) => f.kind === 'stain')).toBe(true);
+
+    g.fx.length = 0;
+    hurtResident(g, r, 1, 'wraith'); // 壁越しに啜られた傷のように、打った者が分からない
+    expect(g.fx.some((f) => f.kind === 'blood')).toBe(true);
+    expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
+  });
+
+  test('見張り台の上で打たれた血は、地面には残さない', () => {
+    const g = hero('farmer');
+    g.fx.length = 0;
+    g.addBlood(g.body.x, g.body.y, 30, 0.5, 0, true);
+    expect(g.fx.some((f) => f.kind === 'blood')).toBe(true);
+    expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
   });
 });

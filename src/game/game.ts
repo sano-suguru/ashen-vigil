@@ -895,6 +895,15 @@ export class Game {
     this.fx.push({ ...f, t: 0 });
   }
 
+  /**
+   * 打たれた体から血が散る（§38）。向き（angle）が分かれば、その先へ飛び、幾粒かは地面に落ちて少し残る。
+   * 見張り台・石壁の上（aloft）で打たれた血は、台の上に落ちるので地面には残さない。
+   */
+  addBlood(x: number, y: number, z: number, life: number, angle?: number, aloft = false): void {
+    this.addFx({ kind: 'blood', x, y, z, life, angle });
+    if (angle != null && !aloft) this.addFx({ kind: 'stain', x, y, z: 0, life: 3.5, angle });
+  }
+
   spawnUndead(kind: UndeadKind, x: number, y: number, siteId: number): Undead {
     return UndeadSys.spawn(this, kind, x, y, siteId);
   }

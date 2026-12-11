@@ -2368,7 +2368,7 @@ export function landShots(g: Game, dt: number): void {
       if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
       if (sh.hit) {
         an.hp -= sh.dmg;
-        g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5, angle: Math.atan2(an.y - sh.fy, an.x - sh.fx) });
+        g.addBlood(an.x, an.y, 5, 0.5, Math.atan2(an.y - sh.fy, an.x - sh.fx));
         if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
         else { an.state = 'run'; an.t = 3; }
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
@@ -3104,7 +3104,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   if (roused?.has(r.id)) roused.set(r.id, true);
   // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（体の場所は立つ所・登り口で、高さは持たない。§36）。
   const pose = Watch.poseOf(g, r);
-  g.addFx({ kind: 'blood', x: pose?.x ?? r.x, y: pose?.y ?? r.y, z: (pose?.z ?? 0) + 8, life: 0.5, angle: from && Math.atan2(r.y - from.y, r.x - from.x) });
+  g.addBlood(pose?.x ?? r.x, pose?.y ?? r.y, (pose?.z ?? 0) + 8, 0.5, from && Math.atan2(r.y - from.y, r.x - from.x), (pose?.z ?? 0) > 0);
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
   if (r.hp <= 0 && Downed.canFall(g, r, by)) {

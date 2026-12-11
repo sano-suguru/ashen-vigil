@@ -125,7 +125,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5, angle: from && Math.atan2(n.y - from.y, n.x - from.x) });
+  g.addBlood(n.x, n.y, 10, 0.5, from && Math.atan2(n.y - from.y, n.x - from.x));
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);
