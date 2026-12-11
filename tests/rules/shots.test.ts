@@ -133,4 +133,37 @@ describe('住民の矢・石', () => {
     expect(g.shots.length).toBe(0);
     g.undead = g.undead.filter((o) => o !== crow && o !== z);
   });
+
+  test('届かなくなって当たらなかった矢は、外れた矢と同じく地面に刺さって残る', () => {
+    const g = newGame();
+    const x = g.body.x + 40, y = g.body.y; // addFx が置く、主人公のそば
+    const crow = g.spawnUndead('crow', x, y, -1);
+    crow.fly = 5;
+    g.addFx({ kind: 'arrow', x: x - 40, y, z: 14, tx: x, ty: y, tz: 8, life: 0.45, fly: 0.3 });
+    const f = g.fx[g.fx.length - 1];
+    g.shots.push({ t: 0.3, uid: crow.id, w: W_BOW, hit: true, dmg: 5, style: 'pierce', fx: x - 40, fy: y, fly: f });
+    crow.fly = 20;
+    f.t = 0.3;
+    Residents.landShots(g, 0.4);
+    expect(f.life, '飛んでいた矢はそこで消える').toBe(f.t);
+    const stuck = g.fx.find((o) => o.kind === 'arrow' && o !== f && o.life === Residents.ARROW_STUCK);
+    expect(stuck, '刺さった矢').toBeDefined();
+    expect(stuck!.tz).toBe(0);
+    expect([stuck!.tx, stuck!.ty]).toEqual([x, y]);
+    g.undead = g.undead.filter((o) => o !== crow);
+  });
+
+  test('飛んでいる当たり矢の的が届かない所へ移れば、その矢で倒れる見込みには数えない（ほかの射手がまた狙える）', () => {
+    const g = newGame();
+    const crow = g.spawnUndead('crow', g.home.x + 900, g.home.y + 900, -1);
+    crow.fly = 5;
+    g.shots.push({ t: 1, uid: crow.id, w: W_BOW, hit: true, dmg: crow.hp, style: 'pierce', fx: crow.x - 40, fy: crow.y });
+    g.frame++;
+    expect(Residents.doomed(g, crow)).toBe(true);
+    crow.fly = 20;
+    g.frame++;
+    expect(Residents.doomed(g, crow), '台の弓は届かない').toBe(false);
+    g.shots = [];
+    g.undead = g.undead.filter((o) => o !== crow);
+  });
 });

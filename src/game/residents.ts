@@ -2262,13 +2262,17 @@ function loose(g: Game, sh: Game['shots'][number] & { uid: number; w: Weapon }):
  * 飛んでいる当たり矢・石で倒れる見込みの敵か。効き目を着くまで待たせると、その間は敵が立っているので、
  * ほかの射手が同じ敵を射て矢を無駄にする。そういう敵は狙いから外す（構えで受けられて倒れなければ、着いた後にまた狙う）。
  */
-function doomed(g: Game, u: { id: number; hp: number }): boolean {
+export function doomed(g: Game, u: { id: number; hp: number }): boolean {
   if (!g.shots.length) return false;
   const c = g.shotsIn;
   if (c.frame !== g.frame) {
     c.frame = g.frame;
     c.dmg.clear();
-    for (const sh of g.shots) if (sh.hit && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+    for (const sh of g.shots) {
+      if (!sh.hit || sh.uid == null) continue;
+      const u = g.undead.find((o) => o.id === sh.uid);
+      if (u && reachable(sh, u)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
+    }
   }
   return (c.dmg.get(u.id) ?? 0) >= u.hp;
 }
@@ -2306,7 +2310,15 @@ export function landShots(g: Game, dt: number): void {
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
       // 狙う時と同じく、燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・吊られた屍）には当てない。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !reachable(sh, foe)) continue;
+      if (!foe || foe.deadT > 0 || foe.burnT > 0) continue;
+      if (!reachable(sh, foe)) {
+        // 外れた矢と同じく、狙っていた所の地面に刺さって残る（§36。主人公の外れ矢と同じ形。body.ts の updateShots）。
+        if (sh.style === 'pierce' && sh.fly) {
+          sh.fly.life = sh.fly.t;
+          g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx!, ty: sh.fly.ty!, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+        }
+        continue;
+      }
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
       // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
       const by = sh.rid != null ? g.resident(sh.rid) : undefined;
