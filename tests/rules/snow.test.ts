@@ -318,6 +318,14 @@ describe('雪の上の足跡', () => {
     expect(prints(turn).length).toBeGreaterThan(0);
     // 筋はまっすぐ後ろへ引くので、歩いた道のりではなく、現れた所（1.5, 0.5）からのまっすぐな距離までにする（左右の開きの分だけ見逃す）。
     for (const p of prints(turn)) expect(p.len).toBeLessThanOrEqual(Math.hypot(p.x - 1.5, p.y - 0.5) + 2);
+    // 離れた後に、現れた所へ戻ってきて通る時は、筋を短くしない（途切れない筋のまま）。
+    const ret = new SnowPrints(), rw: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
+    walk(ret, rw, 30);
+    const r0 = prints(ret).length;
+    for (let i = 0; i < 40; i++) { rw.x -= 1; ret.update((30 + i) / 30, [rw], () => 1, even); }
+    const back2 = prints(ret).slice(r0 + 1);
+    expect(back2.some((p) => Math.abs(p.x - 1.5) < 5)).toBe(true);
+    for (const p of back2) expect(p.len).toBeCloseTo(10);
     // 遠くへ移った直後。
     const jump = new SnowPrints(), w: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
     let t = 0;
