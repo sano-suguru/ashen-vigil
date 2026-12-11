@@ -182,4 +182,36 @@ describe('住民の矢・石', () => {
     expect(g.fx.some((o) => o.kind === 'arrow' && o !== f && o.life === Residents.ARROW_STUCK && o.tz === 0)).toBe(true);
     g.undead = g.undead.filter((o) => o !== z);
   });
+
+  test('飛ぶ間に一度届かない所へ上がり、着く前に戻った鴉には、矢がその高さで当たる（地面に落ちる絵にしない）', () => {
+    const g = newGame();
+    const x = g.body.x + 40, y = g.body.y;
+    const crow = g.spawnUndead('crow', x, y, -1);
+    crow.fly = 5;
+    const hp = crow.hp;
+    g.addFx({ kind: 'arrow', x: x - 40, y, z: 14, tx: x, ty: y, tz: 8, life: 0.45, fly: 0.3 });
+    const f = g.fx[g.fx.length - 1];
+    g.shots.push({ t: 0.3, uid: crow.id, w: W_BOW, hit: true, dmg: 1, style: 'pierce', fx: x - 40, fy: y, fly: f });
+    crow.fly = 20;
+    Residents.landShots(g, 0.1);
+    crow.fly = 5;
+    Residents.landShots(g, 0.3);
+    expect(crow.hp).toBeLessThan(hp);
+    expect(f.tz).toBe(8);
+    g.undead = g.undead.filter((o) => o !== crow);
+  });
+
+  test('着く前に倒れた獣へ飛んだ当たり矢も、地面に刺さって残る', () => {
+    const g = newGame();
+    const an = deer(g, g.body.x + 40, g.body.y);
+    an.state = 'down'; an.hp = 0;
+    g.addFx({ kind: 'arrow', x: an.x - 40, y: an.y, z: 14, tx: an.x, ty: an.y, tz: 5, life: 0.45, fly: 0.3 });
+    const f = g.fx[g.fx.length - 1];
+    g.shots.push({ t: 0.3, aid: an.id, hit: true, dmg: 40, style: 'pierce', fx: an.x - 40, fy: an.y, fly: f });
+    f.t = 0.3;
+    Residents.landShots(g, 0.4);
+    expect(f.life).toBe(f.t);
+    expect(g.fx.some((o) => o.kind === 'arrow' && o !== f && o.life === Residents.ARROW_STUCK && o.tz === 0)).toBe(true);
+    g.animals = g.animals.filter((a) => a !== an);
+  });
 });

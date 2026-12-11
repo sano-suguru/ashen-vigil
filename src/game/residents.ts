@@ -2250,7 +2250,7 @@ export const HUNT_REACH = 70, HUNT_DMG = 40;
 function loose(g: Game, sh: Shot & { uid: number }): void {
   g.shots.push(sh);
   const c = g.shotsIn;
-  if (c.frame === g.frame && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+  if (c.frame === g.frame) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
 }
 
 /**
@@ -2272,6 +2272,13 @@ export function doomed(g: Game, u: { id: number; hp: number }): boolean {
   return (c.dmg.get(u.id) ?? 0) >= u.hp;
 }
 
+/** 当たらずに着いた当たり矢は、外れた矢と同じく着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。石はそのまま消える。 */
+function stick(g: Game, sh: Shot): void {
+  if (sh.style !== 'pierce' || !sh.fly) return;
+  sh.fly.life = sh.fly.t;
+  g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+}
+
 /**
  * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
  * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
@@ -2287,11 +2294,7 @@ export function landShots(g: Game, dt: number): void {
     if (!sh.hit || !sh.fly) continue;
     let to: { x: number; y: number } | undefined;
     if (sh.aid != null) to = g.animals.find((a) => a.id === sh.aid);
-    else {
-      const u = g.undead.find((o) => o.id === sh.uid);
-      if (u && hits(sh.w, u)) to = u;
-      else if (u) sh.fly.tz = 0; // 届かなくなった的は追わず、地面へ落ちる（着けば刺さって残る）
-    }
+    else { const u = g.undead.find((o) => o.id === sh.uid); if (u && hits(sh.w, u)) to = u; } // 届かなくなった的は追わない
     if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
   }
   if (!done) return;
@@ -2300,7 +2303,7 @@ export function landShots(g: Game, dt: number): void {
   for (const sh of land) {
     if (sh.aid != null) {
       const an = g.animals.find((a) => a.id === sh.aid);
-      if (!an || an.state === 'down' || an.hp <= 0) continue;
+      if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
       if (sh.hit) {
         an.hp -= sh.dmg;
         g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
@@ -2310,14 +2313,8 @@ export function landShots(g: Game, dt: number): void {
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
       // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
-      // 吊られた屍）には当てない。矢は外れた矢と同じく、着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) {
-        if (sh.style === 'pierce' && sh.fly) {
-          sh.fly.life = sh.fly.t;
-          g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
-        }
-        continue;
-      }
+      // 吊られた屍）には当てない。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) { stick(g, sh); continue; }
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
       // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
       const by = sh.rid != null ? g.resident(sh.rid) : undefined;
