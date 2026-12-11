@@ -73,16 +73,22 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     const t = (v - top) / (bot - top);
     const along = -x * map.ny + y * map.nx;
     const streak = valueNoise(along / 2.2, (v + along * 0.15) / 14, seed + 613);
-    const back = Math.max(0, Math.min(1, (map.nx * AWAY_X + map.ny * AWAY_Y + 0.4) / 0.8));
-    const base = 0.95 - t * 0.1 + (0.74 - t * 0.2 - (0.95 - t * 0.1)) * back;
-    k = 1 - (1 - base * (0.8 + streak * 0.4)) * Math.min(1, f * 1.5);
+    // 日を向いた岩肌は地面より少し明るく、筋も淡い（暗い帯にすると、薄い影に見えた）。
+    const back = backOf(map);
+    const lit = (1.04 - t * 0.06) * (0.92 + streak * 0.16), dark = (0.74 - t * 0.2) * (0.8 + streak * 0.4);
+    k = 1 - (1 - (lit + (dark - lit) * back)) * Math.min(1, f * 1.5);
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.2;
   } else if (v < bot + SHADOW) {
-    // 足元の暗がり（窪みに光が届きにくい分。日の影ではない）。
+    // 足元の暗がり（窪みに光が届きにくい分）。日を向いた崖の足元には付けない（日の側へ落ちた薄い影に見えた）。
     const t = (v - bot) / SHADOW;
-    k = 1 - 0.28 * (1 - t) * f;
+    k = 1 - 0.28 * (1 - t) * f * backOf(map);
   } else return;
   rgb[0] *= k; rgb[1] *= k; rgb[2] *= k;
+}
+
+/** 測った点の岩肌が日に背を向けている度合い（0 は日を向く、1 は背を向く。cliffShade が影を落とすのは背を向けた崖）。 */
+function backOf(map: CliffMap): number {
+  return Math.max(0, Math.min(1, (map.nx * AWAY_X + map.ny * AWAY_Y + 0.15) / 0.3));
 }
 
 /** 日へ向かってたどる刻み（ワールドの単位）。 */
