@@ -3,7 +3,7 @@
 import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement, Resident } from './types';
-import { clamp, angleDiff, dist as dist_ } from '../core/math';
+import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
@@ -384,7 +384,7 @@ function swingHit(g: Game): void {
     an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     onHuntHit(g);
     hitAny = true;
-    g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
+    g.addBlood(an.x, an.y, 6, 0.6, awayFrom(an.x, an.y, k));
     if (an.hp <= 0) {
       an.state = 'down';
       an.t = 0;
@@ -404,8 +404,11 @@ function swingHit(g: Game): void {
   }
 }
 
-/** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true): void {
+/**
+ * 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。
+ * bleedFrom は血が離れる元（既定は攻撃者の位置。盾の向きのために攻撃者の位置をずらして渡す時は、本当の位置を渡す）。
+ */
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true, bleedFrom: { x: number; y: number } = { x: fromX, y: fromY }): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.invulnT > 0 || g.flowing) return;
@@ -428,12 +431,12 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
       k.action = 'stagger';
       k.actionT = 0;
       g.play('guard_break', k.x, k.y);
-      applyDamage(g, dmg * 0.5, a);
-    } else applyDamage(g, dmg * 0.08, a);
+      applyDamage(g, dmg * 0.5, a, bleedFrom);
+    } else applyDamage(g, dmg * 0.08, a, bleedFrom);
     return;
   }
   const aloft = Watch.heroAloft(g) != null;
-  applyDamage(g, dmg, a);
+  applyDamage(g, dmg, a, bleedFrom);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
@@ -472,16 +475,16 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   return true;
 }
 
-/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。 */
-function applyDamage(g: Game, dmg: number, from: number): void {
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元。 */
+function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number }): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
   g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
-    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。
-    const pose = Watch.heroPose(g);
-    g.addFx({ kind: 'blood', x: pose?.x ?? k.x, y: pose?.y ?? k.y, z: (pose?.z ?? 0) + 10, life: 0.5 });
+    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
+    const at = Watch.heroBleed(g);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot);
   }
   if (k.hp <= 0) bodyDown(g);
 }

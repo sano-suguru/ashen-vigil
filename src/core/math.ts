@@ -20,3 +20,10 @@ export function segDist(px: number, py: number, ax: number, ay: number, bx: numb
   const t = l2 > 0 ? clamp(((px - ax) * vx + (py - ay) * vy) / l2, 0, 1) : 0;
   return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
 }
+
+/** 打った者 from から x・y へ離れる向き。打った者が分からない・同じ所にいる（足元から来た）なら undefined（向きのない血になる）。 */
+export function awayFrom(x: number, y: number, from?: { x: number; y: number }): number | undefined {
+  if (!from) return undefined;
+  const dx = x - from.x, dy = y - from.y;
+  return dx * dx + dy * dy > 0.25 ? Math.atan2(dy, dx) : undefined;
+}

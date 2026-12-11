@@ -1729,8 +1729,19 @@ export class Renderer {
       // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44）。
       const n = f.big ? 10 : 6, reach = f.big ? 1.6 : 1;
       if (f.big) {
+        // 溜まりは楕円でなく、画素の升目で、打った向きへ寄った幾つかの房の形に塗る（なめらかな楕円は画素絵から浮く）。
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
-        ctx.beginPath(); ctx.ellipse(s.x + ux * 3 * z, s.y + uy * 2 * z, 5 * z, 2.6 * z, 0, 0, Math.PI * 2); ctx.fill();
+        const px = Math.max(1, Math.round(z)), cx = s.x + ux * 3 * z, cy = s.y + uy * 2 * z;
+        // 房は三つ：真ん中・打った向きの先・後ろへ少しずれた所（半径 4.5・3・2.5。縦は 0.55 倍につぶす）。
+        const l1x = ux * 3, l1y = uy * 1.8, l2x = -ux * 2 + (fxHash(f, 20) - 0.5) * 4, l2y = -uy * 1.2 + (fxHash(f, 21) - 0.5) * 2;
+        const inLobe = (qx: number, qy: number, lx: number, ly: number, r: number) => { const ex = (qx - lx) / r, ey = (qy - ly) / (r * 0.55); return ex * ex + ey * ey <= 1; };
+        // 升目の範囲は房の広がり（横に 7、縦に 4 まで）から、寄せ具合に合わせて決める（固定にすると、寄せによって房の端が切れる）。
+        const nx = Math.ceil((7 * z) / px), ny = Math.ceil((4 * z) / px), step = px / z;
+        for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
+          const qx = gx * step, qy = gy * step;
+          if (!inLobe(qx, qy, 0, 0, 4.5) && !inLobe(qx, qy, l1x, l1y, 3) && !inLobe(qx, qy, l2x, l2y, 2.5)) continue;
+          ctx.fillRect(Math.round(cx) + gx * px, Math.round(cy) + gy * px, px, px);
+        }
       }
       for (let i = 0; i < n; i++) {
         const h = fxHash(f, i), a = base + (h - 0.5) * 1.2, r = (5 + fxHash(f, i + 5) * 10) * z * reach;
@@ -4118,18 +4129,22 @@ export class Renderer {
         }
         case 'blood': {
           if (f.angle == null) {
-            for (let i = 0; i < 6; i++) {
-              const a = i * 1.1 + f.y;
-              const r = (0.3 + p) * 7 * z;
-              ctx.fillStyle = `rgba(90,24,20,${1 - p})`;
-              ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 + p * p * 10 * z, z * 1.2, z * 1.2);
+            // 真下・真上から来た一撃（打った者が打たれた者と同じ所）や、打った者の分からない傷：横から打たれていないので、血は体の
+            // 両脇へ分かれて跳ね、落ちる（輪に並べない）。粒ごとに速さ・大きさを変える。
+            const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
+            for (let i = 0; i < 8; i++) {
+              const h = fxHash(f, i), a = (i % 2 ? 0 : Math.PI) + (h - 0.5) * 1.4, sp = (3 + fxHash(f, i + 5) * 8) * z;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
+              const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
+              ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
+              ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);
             }
             break;
           }
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = f.z * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          const base = Math.atan2(uy, ux), fall = (f.fall ?? f.z) * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
             const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;
