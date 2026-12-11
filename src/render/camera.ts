@@ -204,13 +204,14 @@ export class Camera {
   }
 
   /**
-   * 見えている範囲のワールド矩形。地面が持ち上がっていると、画面の下の外の高い地面も写り込むので、
-   * その分（liftMax を画面の縦に写した分）広げる。
+   * 見えている範囲のワールド矩形（まわりに margin を足す）。地面の見た目の高さ L の所は、平らな地面の位置より (L − gz) だけ
+   * 画面の上に写るので、高い地面は画面の下の外からも写り込み、真ん中より低い地面は画面の上の外からも写り込む。
+   * その分は画面の下と上へだけ広げる（四方に広げると、画面の外の物まで描くことになる）。
    */
   viewRect(margin = 80): { x0: number; y0: number; x1: number; y1: number } {
-    const up = this.ground ? (this.liftMax + Math.abs(this.gz)) / SQ : 0;
-    margin += up;
-    const pts = [this.flatWorld(0, 0), this.flatWorld(this.w, 0), this.flatWorld(0, this.h), this.flatWorld(this.w, this.h)];
+    const top = this.ground ? -Math.max(0, this.gz) * this.zoom : 0;
+    const bot = this.h + (this.ground ? Math.max(0, this.liftMax - this.gz) * this.zoom : 0);
+    const pts = [this.flatWorld(0, top), this.flatWorld(this.w, top), this.flatWorld(0, bot), this.flatWorld(this.w, bot)];
     return {
       x0: Math.min(...pts.map((p) => p.x)) - margin,
       y0: Math.min(...pts.map((p) => p.y)) - margin,

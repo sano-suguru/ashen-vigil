@@ -11,6 +11,13 @@ import { SUN_DIR } from './sun';
 const MESH = 2, MN = CHUNK / MESH + 1;
 /** 壁の上と下の折れ目（等高線からの距離）。そこから SNAP より近い網の点を折れ目へ寄せる（立ち具合が SNAP_A より大きい壁だけ）。 */
 const WALL_TOP = -CLIFF_WALL / 2, WALL_BOT = CLIFF_WALL / 2, SNAP = MESH * 0.5, SNAP_A = 0.05;
+/**
+ * 平らな所をまとめる区画の目の数。区画の網の点がどれも同じ高さで壁でもなければ、区画の縁の点を、真ん中の点から扇のように
+ * 結んだ三角だけで描く（世界のおよそ九割が平らで、そこを目ごとの細かい三角で描くと、GPU が同じ平面を何万もの三角で描くことになる）。
+ * 縁の点を一つも飛ばさないので、隣の細かい網とのあいだに隙間はできない。塊がまるごと平らなら、塊を一つの扇にする。
+ */
+const BLOCK = 16;
+
 /** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
 const STRIDE = 8;
 
@@ -123,7 +130,8 @@ export interface GlChunk {
 }
 
 type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
-type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number; seen: number };
+/** n：三角の頂点の番号の数（平らな所を大きな三角でまとめるので、塊ごとに違う）。 */
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number; seen: number; n: number };
 
 /**
  * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
@@ -135,7 +143,6 @@ export class GroundGL {
   readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
-  private readonly nIdx = (MN - 1) * (MN - 1) * 6;
   /** 網を作る時の下書き（塊ごとに作り直すので使い回す）。 */
   private readonly vtx = new Float32Array(MN * MN * STRIDE);
   private readonly ix = new Uint32Array((MN - 1) * (MN - 1) * 6);
@@ -220,7 +227,7 @@ export class GroundGL {
       gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
-      gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_INT, 0);
+      gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
     }
   }
 
@@ -258,27 +265,34 @@ export class GroundGL {
         }
         v[n++] = x; v[n++] = y; v[n++] = z; v[n++] = gx; v[n++] = gy; v[n++] = w.v; v[n++] = w.a; v[n++] = w.hard;
       }
-    // 目ごとの二つの三角は、高さの差の小さい方の対角線で分ける（壁では等高線に沿う向き）。
-    // 等高線を横切る対角線で分けると、三角が壁の折れ目をまたいで、縁が歯のようにぎざぎざになる。
     const ix = this.ix;
     let m = 0;
-    for (let j = 0; j < MN - 1; j++)
-      for (let i = 0; i < MN - 1; i++) {
-        const a = i + j * MN, b = a + 1, c2 = a + MN, d = c2 + 1;
-        if (Math.abs(v[a * STRIDE + 2] - v[d * STRIDE + 2]) < Math.abs(v[b * STRIDE + 2] - v[c2 * STRIDE + 2])) {
-          ix[m++] = a; ix[m++] = b; ix[m++] = d;
-          ix[m++] = a; ix[m++] = d; ix[m++] = c2;
-        } else {
-          ix[m++] = a; ix[m++] = b; ix[m++] = c2;
-          ix[m++] = b; ix[m++] = d; ix[m++] = c2;
+    if (flatBlock(v, 0, 0, MN - 1)) m = fan(ix, m, 0, 0, MN - 1);
+    else
+      for (let bj = 0; bj < MN - 1; bj += BLOCK)
+        for (let bi = 0; bi < MN - 1; bi += BLOCK) {
+          if (flatBlock(v, bi, bj, BLOCK)) { m = fan(ix, m, bi, bj, BLOCK); continue; }
+          // 目ごとの二つの三角は、高さの差の小さい方の対角線で分ける（壁では等高線に沿う向き）。
+          // 等高線を横切る対角線で分けると、三角が壁の折れ目をまたいで、縁が歯のようにぎざぎざになる。
+          for (let j = bj; j < bj + BLOCK; j++)
+            for (let i = bi; i < bi + BLOCK; i++) {
+              const a = i + j * MN, b = a + 1, c2 = a + MN, d = c2 + 1;
+              if (Math.abs(v[a * STRIDE + 2] - v[d * STRIDE + 2]) < Math.abs(v[b * STRIDE + 2] - v[c2 * STRIDE + 2])) {
+                ix[m++] = a; ix[m++] = b; ix[m++] = d;
+                ix[m++] = a; ix[m++] = d; ix[m++] = c2;
+              } else {
+                ix[m++] = a; ix[m++] = b; ix[m++] = c2;
+                ix[m++] = b; ix[m++] = d; ix[m++] = c2;
+              }
+            }
         }
-      }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen, seen: this.frame }));
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen, seen: this.frame, n: 0 }));
     mm.gen = c.gen;
+    mm.n = m;
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix.subarray(0, m), gl.STATIC_DRAW);
     return mm;
   }
 
@@ -302,4 +316,34 @@ export class GroundGL {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     return t.tex;
   }
+}
+
+/**
+ * 網の (i0, j0) から n 目四方の区画が平らか：どの点も同じ高さで、壁の立ち具合が折れ目へ寄せる値（SNAP_A）以下。
+ * そこでは、壁の塗り（立ち具合 0.15 より上）も寄せた点もないので、大きな三角で描いても絵は同じになる。
+ */
+export function flatBlock(v: Float32Array, i0: number, j0: number, n: number): boolean {
+  const z = v[(i0 + j0 * MN) * STRIDE + 2];
+  for (let j = j0; j <= j0 + n; j++)
+    for (let i = i0; i <= i0 + n; i++) {
+      const o = (i + j * MN) * STRIDE;
+      if (v[o + 2] !== z || v[o + 6] > SNAP_A) return false;
+    }
+  return true;
+}
+
+/** (i0, j0) から n 目四方の区画を、真ん中の点と縁の点を順に結ぶ扇の三角で ix の m から書き、書き終えた所を返す。 */
+export function fan(ix: Uint32Array, m: number, i0: number, j0: number, n: number): number {
+  const ctr = i0 + n / 2 + (j0 + n / 2) * MN;
+  let prev = i0 + j0 * MN;
+  const step = (i: number, j: number): void => {
+    const cur = i + j * MN;
+    ix[m++] = ctr; ix[m++] = prev; ix[m++] = cur;
+    prev = cur;
+  };
+  for (let i = i0 + 1; i <= i0 + n; i++) step(i, j0);
+  for (let j = j0 + 1; j <= j0 + n; j++) step(i0 + n, j);
+  for (let i = i0 + n - 1; i >= i0; i--) step(i, j0 + n);
+  for (let j = j0 + n - 1; j >= j0; j--) step(i0, j);
+  return m;
 }

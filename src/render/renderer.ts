@@ -2600,6 +2600,10 @@ export class Renderer {
     const k = this.cam.zoom;
     const ctx = this.ctx;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k;
+    // 画面に一画素もかからない物は描かない。描く物を集める範囲（viewRect）は、画面の外から落ちる影や持ち上がった地面のために
+    // 画面より広く、そこに入る物の多くは画面の外にある（傾ける時は、上ほど横へずれる分だけ広く見る）。
+    const sl = Math.abs(lean) * dh;
+    if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
     ctx.imageSmoothingEnabled = false;
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
     if (lean !== 0) {

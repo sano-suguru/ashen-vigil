@@ -87,3 +87,34 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   expect(n).toBeGreaterThan(400);
   expect(hid).toBeGreaterThan(20);
 });
+
+test('画面に写る地面の点は、どれも見えている範囲（viewRect）の中にある（持ち上がった地面・低い地面・どの向きでも）', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.w = 1600; cam.h = 900;
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  let n = 0, high = 0;
+  const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
+  for (let k = 0; k < 24; k++) {
+    const o = cliffs[Math.floor((k * cliffs.length) / 24)];
+    for (const rot of [0, 1, 3, 6]) {
+      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
+      const v = cam.viewRect(0);
+      // 地面の点を広く取り、画面に写るものだけ確かめる。
+      for (let dy = -700; dy <= 700; dy += 9)
+        for (let dx = -700; dx <= 700; dx += 9) {
+          const x = o.x + dx, y = o.y + dy, s = cam.toScreen(x, y);
+          if (s.x < 0 || s.y < 0 || s.x > cam.w || s.y > cam.h) continue;
+          n++;
+          if (lift.at(x, y) > cam.gz + 10) high++;
+          expect(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+        }
+    }
+  }
+  expect(n).toBeGreaterThan(100000);
+  expect(high).toBeGreaterThan(1000);
+});
