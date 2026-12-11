@@ -2,13 +2,13 @@
 // 足跡は雪の上にだけ残り、すぐに消える。
 import { describe, expect, test } from 'vitest';
 import { makeCalendar } from '../../src/game/time';
-import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS } from '../../src/render/snow';
+import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
-import { Ground, bakedGroundAt } from '../../src/render/ground';
+import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
-import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE } from '../../src/world/world';
+import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
@@ -142,6 +142,60 @@ describe('地面を焼く', () => {
     expect(water).toBeGreaterThan(0);
   });
 
+  test('焼く時の外で引いた草の房と小石（足跡が見る）は、焼く時と同じ', () => {
+    const seed = 4242, x0 = CHUNK * 3, ms = new MicroShape(seed, x0);
+    let shaped = 0;
+    for (let g = 0; g < 32; g++) {
+      for (let y = 500; y < 560; y++) {
+        ms.row(y);
+        for (let px = 0; px < 80; px++) {
+          const a = ms.at(g, px, y);
+          expect(microAt(seed, g, x0 + px, y)).toBe(a);
+          if (a !== 1) shaped++;
+        }
+      }
+    }
+    expect(shaped).toBeGreaterThan(0);
+  });
+
+  test('焦げ跡は、焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる', () => {
+    const g = newGame(), w = g.world;
+    // 草のマスが続く所を探して、真ん中に焦げ跡を置く。
+    let at = -1;
+    for (let k = GRID_W * 4; k < w.ground.length - GRID_W * 4 && at < 0; k++)
+      if ([-3, 0, 3].every((dy) => [-3, 0, 3].every((dx) => w.ground[k + dx + dy * GRID_W] === G_GRASS))) at = k;
+    expect(at).toBeGreaterThanOrEqual(0);
+    const x = (at % GRID_W) * CELL + CELL / 2, y = Math.floor(at / GRID_W) * CELL + CELL / 2;
+    const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), had = w.scorches;
+    const snowyIn = (age: number) => {
+      w.scorches = [{ x, y, r: 20, age }];
+      const ground = new Ground(w);
+      ground.setSnow(SNOW_STEPS, []);
+      const d = bake(ground, w, cx, cy);
+      let n = 0, all = 0;
+      for (let py = -10; py <= 10; py++)
+        for (let px = -10; px <= 10; px++) {
+          const qx = Math.floor(x) + px - cx * CHUNK, qy = Math.floor(y) + py - cy * CHUNK;
+          if (qx < 0 || qy < 0 || qx >= CHUNK || qy >= CHUNK) continue;
+          const i = (qx + qy * CHUNK) * 4;
+          all++;
+          if (d[i] > 140 && d[i + 2] > d[i + 1] - 4) n++;
+        }
+      return n / all;
+    };
+    try {
+      expect(snowyIn(0)).toBe(0);
+      expect(snowyIn(REGROW_DAYS * 0.5)).toBeGreaterThan(0);
+      expect(snowyIn(REGROW_DAYS * 0.95)).toBeGreaterThan(snowyIn(REGROW_DAYS * 0.5));
+      expect(snowyIn(REGROW_DAYS * 0.95)).toBeGreaterThan(0.4);
+      // 浄めた集落の跡（焦げを描かず、草が戻るのを待つ所）は、焼いたばかりでも雪を溶かさない。
+      expect(scorchMelt({ age: 0, regrow: true })).toBe(0);
+      expect(scorchMelt({ age: 0 })).toBe(1);
+    } finally {
+      w.scorches = had;
+    }
+  });
+
   test('雪の深さか暖かい所が変わった時だけ、塊を焼き直す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world);
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
@@ -183,7 +237,7 @@ describe('地面を焼く', () => {
 });
 
 describe('雪の上の足跡', () => {
-  type Inner = { prints: { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number }[] };
+  type Inner = { prints: { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] }[] };
   const prints = (pr: SnowPrints) => (pr as unknown as Inner).prints;
   /** 揺れのないくじ（歩幅・開き・向きを決まった値にする）。 */
   const even = () => 0.5;
@@ -259,11 +313,26 @@ describe('雪の上の足跡', () => {
     walk(pr, w, 45, (x) => (x < 20 ? 0 : 1));
     const ps = prints(pr);
     expect(ps.length).toBeGreaterThan(0);
-    expect(ps.every((p) => p.x >= 20)).toBe(true);
+    // 跡の中心ではなく、描く点のどれもが雪のある所にある（形の端が雪のない所にはみ出さない）。
+    for (const p of ps) for (let i = 0; i < p.dots.length; i += 4) expect(p.dots[i]).toBeGreaterThanOrEqual(20);
+    // 引きずった筋の尾も、雪のない所で切れる。
+    const drag = new SnowPrints();
+    walk(drag, { key: {}, x: 0, y: 0, feet: 'drag' }, 45, (x) => (x < 20 ? 0 : 1));
+    const ds = prints(drag);
+    expect(ds.some((p) => p.x - p.len < 20)).toBe(true);
+    for (const p of ds) for (let i = 0; i < p.dots.length; i += 4) expect(p.dots[i]).toBeGreaterThanOrEqual(20);
     const n = ps.length;
     w.x += 200;
     pr.update(2, [w], () => 1, even);
     expect(ps.length).toBe(n);
+  });
+
+  test('ごく薄い雪のまだらには残さない', () => {
+    const pr = new SnowPrints();
+    walk(pr, boot(), 60, () => 0.15);
+    expect(prints(pr).length).toBe(0);
+    walk(pr, boot(), 60, () => 0.5);
+    expect(prints(pr).length).toBeGreaterThan(0);
   });
 
   test('すぐに薄れて消える', () => {
