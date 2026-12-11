@@ -2850,9 +2850,9 @@ export class Renderer {
     const sl = Math.abs(lean) * dh;
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
     const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clipAbove(edge);
     if (lean !== 0) {
       // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
@@ -2961,7 +2961,7 @@ export class Renderer {
     this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, clip: this.aloftClip, bury });
   }
 
-  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
+  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0, cut: number[] | null = null): void {
     const f = this.figs;
     let hit = false;
     // 傾いた物は、上の端のずれの分だけ横に広く見る。
@@ -2973,7 +2973,7 @@ export class Renderer {
       hit = true;
     }
     // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
-    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
+    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by, cut });
   }
 
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
@@ -3004,6 +3004,8 @@ export class Renderer {
       for (const q of oc) {
         const top = q.lean * (q.by - q.y0);
         if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        // 台に隠れて描かなかった下の方は、人物を隠さない（場面で切ったのと同じ折れ線の上だけ）。
+        if (q.cut) { x.save(); x.clip(edgeRegion(q.cut, -1e5, -ox, -oy)); }
         if (q.lean !== 0) {
           // 場面に描いた時と同じだけ傾ける。
           x.save();
@@ -3011,6 +3013,7 @@ export class Renderer {
           x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
           x.restore();
         } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        if (q.cut) x.restore();
         any = true;
       }
       if (p.clip) x.restore();
@@ -3927,6 +3930,7 @@ export class Renderer {
     for (let i = 0; i < f.n; i++) {
       if (s.st === 'ground') {
         const b = birdOnGround(f, i, time);
+        if (cam.buried(b.x, b.y) > 0.5) continue; // 手前の持ち上がった台に隠れた鳥は、台の上に描かない
         const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
         const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx || 1);
         // 一粒を、右向きの絵のマス (cx, cy) に置く（左向きは裏返す）。
@@ -3943,9 +3947,12 @@ export class Renderer {
         const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx);
         const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
         // 高く上がるほど、地面の影は薄く。
+        const hid = cam.buried(b.x, b.y);
         ctx.globalAlpha = b.alpha * Math.max(0, 0.22 - b.z * 0.003);
         ctx.fillStyle = '#000';
-        ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        if (hid <= 0.5) ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        // 飛ぶ鳥も、手前の台より低ければ隠れる。
+        if (hid > b.z) { ctx.globalAlpha = 1; continue; }
         ctx.globalAlpha = b.alpha;
         dot(-1, 0, pal.back); dot(0, 0, pal.breast); dot(1, 0, pal.head);
         if (b.wing) { dot(-1, -1, pal.body); dot(0, -2, pal.body); } else dot(0, 1, pal.body);
@@ -4932,7 +4939,8 @@ function edgeRegion(edge: number[], far: number, ox: number, oy: number): Path2D
 }
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
-type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
+/** cut は手前の持ち上がった台に隠れた所の上の端（buryEdge の折れ線。その下は描いていないので、人物を隠さない）。 */
+type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
 function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
   if (typeof OffscreenCanvas !== 'undefined') {
