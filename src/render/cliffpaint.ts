@@ -1,5 +1,6 @@
 // 崖の段差を地面の絵に描き込む（設計書 §17）。モデルは立てない：壁を立てると、どちらが高いかが形から読めなかった。
-// 段差は崖の物（world の cliff）の帯に描く。高い側の縁を明るく、帯は岩肌の面として暗く縦の筋を入れ、低い側の足元に影を落とす。
+// 段差は崖の物（world の cliff）の帯に描く。高い側の縁を明るく、帯は岩肌の面として暗く縦の筋を入れ、低い側の足元を薄く暗くする。
+// 日の影は焼かない：日の向き・時刻・天気で変わるので、ほかの物の影と同じく描く時に落とす（renderer.ts の cliffShadows）。
 // 帯の形は塞ぐマス（world.ts の eachCliffCell）と同じなので、描いた岩肌の所だけが通れない。
 // 絵は地面に焼くので、カメラを回すと一緒に回る。崖の面がこちらを向く向きでは段に、奥を向く向きでは縁と溝に見えるが、
 // どの向きでも明るい縁の側が高いと読める。
@@ -9,8 +10,10 @@ import { CLIFF_HALF_LEN, CLIFF_HALF_W } from '../game/constants';
 const hash2 = hash2__, valueNoise = valueNoise__;
 
 const HL = CLIFF_HALF_LEN, HT = CLIFF_HALF_W;
-/** 足元の影の幅。 */
-const SHADOW = 11;
+/** 足元の暗がりの幅。 */
+const SHADOW = 5;
+/** 崖の高さ（日の影の長さを決める。ワールドの単位）。 */
+export const CLIFF_RISE = 22;
 /** 帯にかかるかを見る広さ。 */
 export const CLIFF_REACH = HL + SHADOW + 4;
 
@@ -18,13 +21,16 @@ export interface CliffSeg { x: number; y: number; ax: number; ay: number; nx: nu
 
 /** 世界ごとの崖の物（物の並びは作った後に増えるが、崖は増えないので一度だけ拾う）。 */
 const cliffsOf = new WeakMap<readonly Prop[], Prop[]>();
+export function cliffProps(props: readonly Prop[]): readonly Prop[] {
+  let all = cliffsOf.get(props);
+  if (!all) cliffsOf.set(props, (all = props.filter((p) => p.kind === 'cliff')));
+  return all;
+}
 
 /** 塊にかかる崖の帯（集落を開いて片付けた崖は描かない）。 */
 export function cliffSegs(props: readonly Prop[], x0: number, y0: number, x1: number, y1: number): CliffSeg[] {
-  let all = cliffsOf.get(props);
-  if (!all) cliffsOf.set(props, (all = props.filter((p) => p.kind === 'cliff')));
   const out: CliffSeg[] = [];
-  for (const p of all) {
+  for (const p of cliffProps(props)) {
     if (p.hidden) continue;
     if (p.x < x0 - CLIFF_REACH || p.x > x1 + CLIFF_REACH || p.y < y0 - CLIFF_REACH || p.y > y1 + CLIFF_REACH) continue;
     const r = p.rot ?? 0;
@@ -65,16 +71,16 @@ export function paintCliff(segs: readonly CliffSeg[], x: number, y: number, seed
   } else if (bv < top + 2) {
     k = 1.45; // 縁の明るい線
   } else if (bv < bot) {
-    // 岩肌：下ほど暗く、帯を横切る向きの縦の筋。向きで明るさを少し変える（光は画面の上から）。
+    // 岩肌：下ほど暗く、帯を横切る向きの縦の筋。日の当たり方は描く時の影で変わるので、ここでは向きで変えない。
     const t = (bv - top) / (bot - top);
     const along = bu + s.x * s.ax + s.y * s.ay;
     const streak = valueNoise(along / 2.2, (bv + along * 0.15) / 14, seed + 613);
-    k = (0.62 - t * 0.26) * (0.8 + streak * 0.4) * (0.94 + s.ny * 0.1);
+    k = (0.66 - t * 0.22) * (0.8 + streak * 0.4);
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.2;
   } else if (bv < bot + SHADOW) {
-    // 足元の影。
+    // 足元の暗がり（窪みに光が届きにくい分。日の影ではない）。
     const t = (bv - bot) / SHADOW;
-    k = 0.5 + 0.5 * t * t;
+    k = 0.72 + 0.28 * t;
   } else return;
   rgb[0] *= k; rgb[1] *= k; rgb[2] *= k;
 }
