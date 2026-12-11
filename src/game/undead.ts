@@ -1029,8 +1029,8 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
-    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'zombie', { x, y });
+    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
     return;
   }
   u.rootT = (u.rootT ?? 0) - dt;
@@ -1930,7 +1930,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は真下なら向きがない
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
     strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
@@ -2506,7 +2506,7 @@ function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: numbe
   // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
   const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
   if (!b) { hurtNpc(g, n, dmg, u.kind, u); return; }
-  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
+  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind, u);
   if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
 }
 
@@ -2514,7 +2514,7 @@ function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: n
   const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
   if (!b) { hurtResident(g, r, dmg, u.kind, false, u); return; }
   // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
-  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind); return; }
+  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind, u); return; }
   hurtResident(g, r, dmg * 0.5, u.kind, true, u);
   if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }

@@ -404,8 +404,11 @@ function swingHit(g: Game): void {
   }
 }
 
-/** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true): void {
+/**
+ * 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。
+ * bleedFrom は血が離れる元（既定は攻撃者の位置。真上から落ちてくる一撃のように向きのない時は null）。
+ */
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true, bleedFrom: { x: number; y: number } | null = { x: fromX, y: fromY }): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.invulnT > 0 || g.flowing) return;
@@ -428,12 +431,12 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
       k.action = 'stagger';
       k.actionT = 0;
       g.play('guard_break', k.x, k.y);
-      applyDamage(g, dmg * 0.5, a, fromX, fromY);
-    } else applyDamage(g, dmg * 0.08, a, fromX, fromY);
+      applyDamage(g, dmg * 0.5, a, bleedFrom);
+    } else applyDamage(g, dmg * 0.08, a, bleedFrom);
     return;
   }
   const aloft = Watch.heroAloft(g) != null;
-  applyDamage(g, dmg, a, fromX, fromY);
+  applyDamage(g, dmg, a, bleedFrom);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
@@ -472,18 +475,16 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   return true;
 }
 
-/** from は打った者の向き、fromX・fromY は打った者の場所。画面は打った者から離れる向きへ押される（§44）。 */
-function applyDamage(g: Game, dmg: number, from: number, fromX: number, fromY: number): void {
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元（null なら向きのない血）。 */
+function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number } | null): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
   g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
-    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。
-    const pose = Watch.heroPose(g);
-    // 血は、描く所から、打った者から離れる向きへ飛ぶ（§38）。梯子の途中なら地面まで落ちる。
-    const bx = pose?.x ?? k.x, by = pose?.y ?? k.y, z = pose?.z ?? 0;
-    g.addBlood(bx, by, z + 10, 0.5, awayFrom(bx, by, { x: fromX, y: fromY }), Watch.heroLook(g)?.ladder != null ? 0 : z);
+    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
+    const at = Watch.heroBleed(g);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, bleedFrom ? awayFrom(at.x, at.y, bleedFrom) : undefined, at.surface, at.foot);
   }
   if (k.hp <= 0) bodyDown(g);
 }

@@ -139,9 +139,9 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
 }
 
 /** 盾で受けて通った傷（§44。主人公が盾で受けた時と同じく、噛まれても感染せず、怯まない）。これで倒れるなら、ふつうの傷として倒れる。 */
-export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string): void {
+export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: { x: number; y: number }): void {
   const x = dmg * (GEAR.armor[n.gear.armor]?.take ?? 1);
-  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by);
+  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by, from);
   else n.hp -= x;
 }
 

@@ -3079,9 +3079,9 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
  * 盾で受けきれた一撃の、少しだけ通った傷（§44）：踏みとどまるので、退く印も逃げ出しもしない（NPC の騎士の chipNpc と同じ）。
  * その傷で体力が尽きるなら、打たれた時と同じに倒れる。
  */
-export function chipResident(g: Game, r: Resident, dmg: number, by: string): void {
+export function chipResident(g: Game, r: Resident, dmg: number, by: string, from?: { x: number; y: number }): void {
   const x = dmg * 100 / bodyOf(r.job, r.age).hp;
-  if (r.hp - x <= 0) hurtResident(g, r, dmg, by, true);
+  if (r.hp - x <= 0) hurtResident(g, r, dmg, by, true, from);
   else r.hp -= x;
 }
 
@@ -3103,9 +3103,8 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
   if (roused?.has(r.id)) roused.set(r.id, true);
   // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（体の場所は立つ所・登り口で、高さは持たない。§36）。
-  const pose = Watch.poseOf(g, r);
-  const at = pose ?? r, z = pose?.z ?? 0;
-  g.addBlood(at.x, at.y, z + 8, 0.5, awayFrom(at.x, at.y, from), Watch.climbLook(g, r)?.ladder != null ? 0 : z);
+  const at = Watch.bleedOf(g, r);
+  g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
   if (r.hp <= 0 && Downed.canFall(g, r, by)) {

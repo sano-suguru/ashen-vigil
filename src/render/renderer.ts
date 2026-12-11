@@ -4119,7 +4119,7 @@ export class Renderer {
             const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             for (let i = 0; i < 8; i++) {
               const h = fxHash(f, i), a = h * Math.PI * 2, sp = (3 + fxHash(f, i + 5) * 8) * z;
-              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z * 0.6;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
               const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
               ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
               ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);

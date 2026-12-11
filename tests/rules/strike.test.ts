@@ -3,8 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import { BODY, comboStep, hurtBody } from '../../src/game/body';
-import { hurtResident } from '../../src/game/residents';
-import { noRaids, toDay } from '../helpers/game';
+import { hurtResident, chipResident } from '../../src/game/residents';
+import * as Watch from '../../src/game/watch';
+import { newGame, noRaids, toDay, fencedOf, teleport, addAdults } from '../helpers/game';
 
 function hero(job: 'watchman' | 'farmer'): Game {
   const g = new Game(12345, undefined, { birth: 'farmer' });
@@ -129,6 +130,7 @@ describe('打たれた人の血', () => {
     expect(g.fx.find((f) => f.kind === 'stain')?.angle).toBeCloseTo(blood.angle!, 5);
 
     const r = g.residents.find((o) => o.alive && !o.inside && o.id !== g.heroRid && o.age >= 16)!;
+    r.x = k.x + 10; r.y = k.y; r.dodge = undefined; g.watchPerch.delete(r.id);
     g.fx.length = 0;
     hurtResident(g, r, 1, 'zombie', false, { x: r.x, y: r.y - 20 }); // 上から打たれる
     expect(g.fx.find((f) => f.kind === 'blood')?.angle).toBeCloseTo(Math.PI / 2, 5);
@@ -150,11 +152,44 @@ describe('打たれた人の血', () => {
     expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
   });
 
-  test('見張り台の上で打たれた血は、地面には残さない', () => {
+  test('見張り台の上で打たれた血は台の面まで落ちて地面に残さず、梯子の途中なら地面まで落ちて梯子の下に残す', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 2);
+    teleport(g, s.x, s.y);
+    toDay(g);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    expect(rp.ladder, '見張り台には梯子がある').toBeTruthy();
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 16 && o.id !== g.heroRid)!;
+    r.inside = null; r.dodge = undefined;
+    const hitAt = (h: number) => {
+      const e = { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h, up: true };
+      g.watchPerch.set(r.id, e); Watch.placeAloft(r, e);
+      const pose = Watch.poseOf(g, r)!;
+      g.fx.length = 0;
+      r.hp = 100;
+      hurtResident(g, r, 1, 'crow', false, { x: pose.x + 20, y: pose.y }); // 台の上に届くのは鴉
+      return { pose, blood: g.fx.find((f) => f.kind === 'blood')!, stain: g.fx.find((f) => f.kind === 'stain') };
+    };
+    const top = hitAt(1);
+    expect(top.pose.z).toBeGreaterThan(10);
+    expect(top.blood.fall).toBeCloseTo(8, 5); // 胸の高さから台の面まで
+    expect(top.stain).toBeUndefined();
+    const mid = hitAt(0.45); // 梯子にしがみついている
+    expect(mid.blood.fall).toBeCloseTo(mid.blood.z, 5); // 地面まで
+    expect(mid.stain).toBeDefined();
+    expect(Math.hypot(mid.stain!.x - rp.ladder!.lo.x, mid.stain!.y - rp.ladder!.lo.y)).toBeLessThan(0.01);
+  });
+
+  test('盾で受けきれずにとどめになった一撃も、打った者から離れる向きへ血が飛ぶ', () => {
     const g = hero('farmer');
+    const r = g.residents.find((o) => o.alive && !o.inside && o.id !== g.heroRid && o.age >= 16)!;
+    r.x = g.body.x + 10; r.y = g.body.y; r.dodge = undefined; g.watchPerch.delete(r.id);
+    r.hp = 0.01;
     g.fx.length = 0;
-    g.addBlood(g.body.x, g.body.y, 40, 0.5, 0, 30);
-    expect(g.fx.some((f) => f.kind === 'blood')).toBe(true);
-    expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
+    chipResident(g, r, 50, 'zombie', { x: r.x + 20, y: r.y });
+    expect(g.fx.find((f) => f.kind === 'blood')?.angle).toBeCloseTo(Math.PI, 5);
   });
 });
