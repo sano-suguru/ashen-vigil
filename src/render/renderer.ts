@@ -1754,7 +1754,8 @@ export class Renderer {
   private drawTrails(g: Game): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
     const px = Math.max(1, Math.round(z));
-    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
+    // 見える範囲の外と、手前の持ち上がった台に隠れた所の跡は描かない（台の上に描かれる）。
+    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1 && cam.buried(x, y) <= 0.5;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
     // 画面の升目ごとの色を表に集めてから、色ごとに横の連なりをまとめて塗る（升目ごとに塗ると、跡の多い夜に重い）。
     const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), cellsN = gw * gh;
@@ -1841,7 +1842,7 @@ export class Renderer {
     // 今倒れている者の血の溜まっている所は、そこに留まった秒で広がり、動けば足元で溜まり直す。
     for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, p.lie); }
     const k = g.body, kp = k.down?.pool;
-    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, kp.lie);
+    if (kp && !k.dead && seen(kp.x, kp.y)) pool(kp.x, kp.y, poolSize(kp.t), 1, kp.lie);
     // 跡は新しい物から置く（朝に薄れかけた古い跡が、上を通った新しい跡を薄くしないように）。
     const trails = g.trails;
     for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.a, t.flow); }
