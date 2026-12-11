@@ -1930,7 +1930,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は真下なら向きがない
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は落ちてきた者から離れる向きへ（真下なら向きがない）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
     strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）

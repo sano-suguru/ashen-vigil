@@ -406,9 +406,9 @@ function swingHit(g: Game): void {
 
 /**
  * 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。
- * bleedFrom は血が離れる元（既定は攻撃者の位置。真上から落ちてくる一撃のように向きのない時は null）。
+ * bleedFrom は血が離れる元（既定は攻撃者の位置。盾の向きのために攻撃者の位置をずらして渡す時は、本当の位置を渡す）。
  */
-export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true, bleedFrom: { x: number; y: number } | null = { x: fromX, y: fromY }): void {
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true, bleedFrom: { x: number; y: number } = { x: fromX, y: fromY }): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.invulnT > 0 || g.flowing) return;
@@ -475,8 +475,8 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   return true;
 }
 
-/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元（null なら向きのない血）。 */
-function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number } | null): void {
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。bleedFrom は血が離れる元。 */
+function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number; y: number }): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
   g.kick(0.3, from + Math.PI);
@@ -484,7 +484,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
     const at = Watch.heroBleed(g);
-    g.addBlood(at.x, at.y, at.z + 10, 0.5, bleedFrom ? awayFrom(at.x, at.y, bleedFrom) : undefined, at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot);
   }
   if (k.hp <= 0) bodyDown(g);
 }

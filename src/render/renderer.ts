@@ -1732,12 +1732,14 @@ export class Renderer {
         // 溜まりは楕円でなく、画素の升目で、打った向きへ寄った幾つかの房の形に塗る（なめらかな楕円は画素絵から浮く）。
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
         const px = Math.max(1, Math.round(z)), cx = s.x + ux * 3 * z, cy = s.y + uy * 2 * z;
-        const lobes = [[0, 0, 4.5], [ux * 3, uy * 1.8, 3], [-ux * 2 + (fxHash(f, 20) - 0.5) * 4, -uy * 1.2 + (fxHash(f, 21) - 0.5) * 2, 2.5]];
+        // 房は三つ：真ん中・打った向きの先・後ろへ少しずれた所（半径 4.5・3・2.5。縦は 0.55 倍につぶす）。
+        const l1x = ux * 3, l1y = uy * 1.8, l2x = -ux * 2 + (fxHash(f, 20) - 0.5) * 4, l2y = -uy * 1.2 + (fxHash(f, 21) - 0.5) * 2;
+        const inLobe = (qx: number, qy: number, lx: number, ly: number, r: number) => { const ex = (qx - lx) / r, ey = (qy - ly) / (r * 0.55); return ex * ex + ey * ey <= 1; };
         // 升目の範囲は房の広がり（横に 7、縦に 4 まで）から、寄せ具合に合わせて決める（固定にすると、寄せによって房の端が切れる）。
-        const nx = Math.ceil((7 * z) / px), ny = Math.ceil((4 * z) / px);
+        const nx = Math.ceil((7 * z) / px), ny = Math.ceil((4 * z) / px), step = px / z;
         for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
-          const qx = gx * px / z, qy = gy * px / z;
-          if (!lobes.some(([lx, ly, r]) => ((qx - lx) / r) ** 2 + ((qy - ly) / (r * 0.55)) ** 2 <= 1)) continue;
+          const qx = gx * step, qy = gy * step;
+          if (!inLobe(qx, qy, 0, 0, 4.5) && !inLobe(qx, qy, l1x, l1y, 3) && !inLobe(qx, qy, l2x, l2y, 2.5)) continue;
           ctx.fillRect(Math.round(cx) + gx * px, Math.round(cy) + gy * px, px, px);
         }
       }
@@ -4114,11 +4116,11 @@ export class Renderer {
         }
         case 'blood': {
           if (f.angle == null) {
-            // 打った者の向きが分からない傷（壁越しに啜られた・盾で受けて通った）：輪に並べず、粒ごとに向き・速さ・大きさを変えて、
-            // 上へ跳ねてから落ちる。
+            // 真下・真上から来た一撃（打った者が打たれた者と同じ所）や、打った者の分からない傷：横から打たれていないので、血は体の
+            // 両脇へ分かれて跳ね、落ちる（輪に並べない）。粒ごとに速さ・大きさを変える。
             const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             for (let i = 0; i < 8; i++) {
-              const h = fxHash(f, i), a = h * Math.PI * 2, sp = (3 + fxHash(f, i + 5) * 8) * z;
+              const h = fxHash(f, i), a = (i % 2 ? 0 : Math.PI) + (h - 0.5) * 1.4, sp = (3 + fxHash(f, i + 5) * 8) * z;
               const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
               const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
               ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
