@@ -2089,20 +2089,18 @@ export class Renderer {
         }
         const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55, deckLift(this.bridgesShown, x, y));
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
-        ctx.save();
-        ctx.translate(ex.x, ex.y);
-        ctx.rotate(ang);
-        ctx.fillStyle = `rgba(6,6,10,${0.32 * k})`;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, len * 0.6 * this.cam.zoom, r * 0.55 * this.cam.zoom, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // 足元の影と同じく、人物の絵と同じ粗さの画素で描く。
+        const dot = dotEllipse(len * 0.6, r * 0.55, ang), z = this.cam.zoom;
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = 0.32 * k;
+        ctx.drawImage(dot, Math.round(ex.x - (dot.width / 2) * z), Math.round(ex.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+        ctx.globalAlpha = 1;
       }
     }
     const a = alpha * (1 - lit);
     if (a < 0.01) return;
     // 人物の絵と同じ粗さの画素で描く（形の影・物の影と同じく、縁は角ばったまま）。
-    const dot = dotEllipse(r);
+    const dot = dotEllipse(r, r * SQ, 0);
     const z = this.cam.zoom;
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = a;
@@ -4522,27 +4520,34 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
 }
 
 /** 特別な場所の祭壇の主の見た目。 */
-/** 足元の丸い影の絵（半径ごと）。 */
-const dotEllipses = new Map<number, HTMLCanvasElement>();
+/** 足元の影と火の影の楕円の絵（半径と傾きごと）。 */
+const dotEllipses = new Map<string, HTMLCanvasElement>();
+/** 火の影の楕円の傾きを丸める刻み（火の揺れと歩く向きで、絵を作り直し続けないように）。 */
+const DOT_ELLIPSE_ARC = Math.PI / 16;
 /**
- * 半径 r（ワールドの単位。縦は SQ でつぶれる）の、1 単位＝1 画素の楕円の絵（色は足元の影の色、濃さは重ねる側で決める）。
- * 幅と高さは偶数にして、足元が画素の境目に来るようにする（人物の絵の画素と並びがそろう）。
+ * 半径 rx・ry（画面の向きで、寄せ具合 1 の画素）を、画面の上で ang だけ傾けた楕円の、1 単位＝1 画素の絵（濃さは重ねる側で決める）。
+ * 傾けても画素は画面の縦横に並べたまま塗る（絵を回すと画素が斜めになる）。幅と高さは偶数にして、中心が画素の境目に来るようにする（人物の絵の画素と並びがそろう）。
  */
-function dotEllipse(r: number): HTMLCanvasElement {
-  const key = Math.round(r * 2) / 2;
+function dotEllipse(rx: number, ry: number, ang: number): HTMLCanvasElement {
+  rx = Math.max(0.5, Math.round(rx * 2) / 2); ry = Math.max(0.5, Math.round(ry * 2) / 2);
+  const q = ((Math.round(ang / DOT_ELLIPSE_ARC) % 16) + 16) % 16; // 楕円は半回りで同じ形
+  const key = `${rx}:${ry}:${q}`;
   let cv = dotEllipses.get(key);
   if (cv) return cv;
-  const rx = key, ry = key * SQ;
-  const w = Math.max(2, Math.ceil(rx) * 2), h = Math.max(2, Math.ceil(ry) * 2);
+  const a = q * DOT_ELLIPSE_ARC, ca = Math.cos(a), sa = Math.sin(a);
+  // 傾けた楕円を囲む四角の半分の幅と高さ。
+  const hw = Math.hypot(rx * ca, ry * sa), hh = Math.hypot(rx * sa, ry * ca);
+  const w = Math.max(2, Math.ceil(hw) * 2), h = Math.max(2, Math.ceil(hh) * 2);
   cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   const c = cv.getContext('2d')!;
-  c.fillStyle = 'rgb(10,10,12)';
+  c.fillStyle = 'rgb(8,8,11)';
   for (let y = 0; y < h; y++) {
-    const dy = (y + 0.5 - h / 2) / ry;
+    const py = y + 0.5 - h / 2;
     for (let x = 0; x < w; x++) {
-      const dx = (x + 0.5 - w / 2) / rx;
-      if (dx * dx + dy * dy <= 1) c.fillRect(x, y, 1, 1);
+      const px = x + 0.5 - w / 2;
+      const u = (px * ca + py * sa) / rx, v = (-px * sa + py * ca) / ry;
+      if (u * u + v * v <= 1) c.fillRect(x, y, 1, 1);
     }
   }
   dotEllipses.set(key, cv);
