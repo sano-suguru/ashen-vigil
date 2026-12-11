@@ -206,8 +206,9 @@ describe('行商人の主人公', () => {
     const got = g.body.carrying.iron ?? 0;
     Ex.dropCarried(g);
     expect(g.body.gifts).toBeUndefined();
-    const d = g.drops.find((o) => o.res === 'iron')!;
-    expect(d.giftSid).toBe(vs.id);
+    const d = g.drops[g.drops.length - 1];
+    expect(d.load.iron).toBe(got);
+    expect(d.gifts).toEqual([{ sid: vs.id, res: 'iron', n: got }]);
     Ex.pickDrop(g, d.id);
     expect(g.body.carrying.iron).toBe(got);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);

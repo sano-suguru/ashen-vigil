@@ -6,7 +6,7 @@
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
-import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
+import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
@@ -52,6 +52,7 @@ export type ModelName =
   | 'bonebits'
   | 'pot'
   | 'crate'
+  | 'drop'
   | 'relic'
   | 'keepsword'
   | 'scaffold'
@@ -105,6 +106,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   bonebits: 3,
   pot: 2,
   crate: 2,
+  drop: DROP_KINDS.length,
   relic: RELIC_COUNT,
   keepsword: 1,
   // 建物ごとに大きさから組む（番号に大きさ・高さ・向きを詰める。scaffold.ts）。
@@ -165,6 +167,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'bonebits': return bonebits(v);
     case 'pot': return pot(v);
     case 'crate': return crateModel(v);
+    case 'drop': return dropSack(v);
     case 'relic': return relic(v);
     case 'keepsword': return keepSword();
     case 'scaffold': return scaffold(v);

@@ -6,7 +6,7 @@
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
-import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
+import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
@@ -22,9 +22,9 @@ const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
-import { CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './motion';
+import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
 /** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
+const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_, prayChime = prayChime_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -49,7 +49,7 @@ export function carryMax(g: Game): number {
 export const FORGE_TIME = 180;
 /** 祭壇を壊す・瓦礫を漁るのにかかる秒。 */
 export const ALTAR_TIME = 4;
-export const SALVAGE_TIME = 3;
+export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
 
@@ -299,22 +299,43 @@ export function carryText(g: Game): string {
   return `${parts.join('・') || 'なし'}（${load(g)}/${carryMax(g)}）`;
 }
 
-/** 倒れた時：運んでいた物をその場に落とす。 */
+/** 一つの物を詰めた袋を落とす（地下蔵の食料）。 */
+export function dropAt(g: Game, x: number, y: number, res: keyof Stock, amt: number): void {
+  g.drops.push({ id: g.id(), x, y, load: { [res]: amt } });
+}
+
+/** 落とし物の中身の量（物を合わせて）。 */
+export function dropAmount(d: Drop): number {
+  let n = 0;
+  for (const res of RES_ORDER) n += d.load[res] ?? 0;
+  return n;
+}
+
+/** 落とし物でいちばん多い物（袋の脇にこぼして見せる物。同じなら運ぶ欄の並びで先の物）。 */
+export function dropMain(d: Drop): keyof Stock {
+  let best: keyof Stock = 'iron', n = 0;
+  for (const res of RES_ORDER) if ((d.load[res] ?? 0) > n) { n = d.load[res]!; best = res; }
+  return best;
+}
+
+/** 落とし物を拾う言葉の中身（一つの物なら「鉄」と量、幾つもなら「荷」と内訳）。 */
+export function dropText(d: Drop): { what: string; amount: string } {
+  const parts = RES_ORDER.filter((res) => d.load[res]).map((res) => `${RES_NAMES[res]} ${d.load[res]}`);
+  if (parts.length === 1) { const res = dropMain(d); return { what: RES_NAMES[res], amount: String(d.load[res]) }; }
+  return { what: '荷', amount: parts.join('・') };
+}
+
+/**
+ * 倒れた時：運んでいた物を、その場に一つの袋にまとめて落とす（物ごとに袋を分けると、同じ所に重なって何が落ちているか見分けられない）。
+ * 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
+ */
 export function dropCarried(g: Game): void {
   const k = g.body;
   trimGifts(g);
-  for (const [res, amt] of Object.entries(k.carrying) as [keyof Stock, number][]) {
-    if (!amt) continue;
-    const x = k.x + (res === 'food' ? 6 : 0);
-    // 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
-    let rest = amt;
-    for (const e of k.gifts ?? []) {
-      if (e.res !== res) continue;
-      g.drops.push({ id: g.id(), x, y: k.y, res, amt: e.n, giftSid: e.sid });
-      rest -= e.n;
-    }
-    if (rest > 0) g.drops.push({ id: g.id(), x, y: k.y, res, amt: rest });
-  }
+  const bag: Drop = { id: g.id(), x: k.x, y: k.y, load: {} };
+  for (const res of RES_ORDER) if (k.carrying[res]) bag.load[res] = k.carrying[res];
+  if (k.gifts?.length) bag.gifts = k.gifts.map((e) => ({ ...e }));
+  if (dropAmount(bag) > 0) g.drops.push(bag);
   k.carrying = {};
   k.gifts = undefined;
 }
@@ -325,19 +346,37 @@ export function carryBlock(g: Game): string | null {
   return null;
 }
 
-/** 落とした物を拾う。拾えた量を返す。 */
+/** 落とした物を拾う（運ぶ欄の並びで、持てるだけ。持ちきれない分は袋に残る）。 */
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
-  const room = carryMax(g) - load(g);
+  let room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
-  const take = Math.min(room, d.amt);
-  d.amt -= take;
-  g.body.carrying[d.res] = (g.body.carrying[d.res] ?? 0) + take;
-  if (d.giftSid != null) (g.body.gifts ??= []).push({ sid: d.giftSid, res: d.res, n: take });
-  if (d.amt <= 0) g.drops = g.drops.filter((o) => o !== d);
+  const took: string[] = [];
+  for (const res of RES_ORDER) {
+    const have = d.load[res] ?? 0;
+    if (!have || room <= 0) continue;
+    const t = Math.min(room, have);
+    room -= t;
+    if (have - t > 0) d.load[res] = have - t; else delete d.load[res];
+    g.body.carrying[res] = (g.body.carrying[res] ?? 0) + t;
+    // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を覚えたまま持つ）。
+    const giftN = (d.gifts ?? []).reduce((a, e) => a + (e.res === res ? e.n : 0), 0);
+    let fromGift = Math.max(0, t - (have - giftN));
+    for (const e of d.gifts ?? []) {
+      if (e.res !== res || fromGift <= 0) continue;
+      const m = Math.min(e.n, fromGift);
+      e.n -= m;
+      fromGift -= m;
+      (g.body.gifts ??= []).push({ sid: e.sid, res, n: m });
+    }
+    took.push(`${RES_NAMES[res]} ${t}`);
+  }
+  d.gifts = d.gifts?.filter((e) => e.n > 0);
+  if (!d.gifts?.length) d.gifts = undefined;
+  if (dropAmount(d) <= 0) g.drops = g.drops.filter((o) => o !== d);
   g.play('pick_up', d.x, d.y);
-  return `${RES_NAMES[d.res]}を拾った。（運んでいる物 ${carryText(g)}）`;
+  return `${took.join('・')}を拾った。（運んでいる物 ${carryText(g)}）`;
 }
 
 /** 主人公の集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
@@ -549,7 +588,7 @@ export function rewardOf(g: Game, s: Site): string | null {
   } else {
     if (rw.food) {
       // 宿の地下蔵の食料：袋にして置く（運べる分ずつ拾える）。
-      for (let i = 0; i < Math.ceil(rw.food / 10); i++) g.drops.push({ id: g.id(), x: s.x + (i - 1) * 14, y: s.y + 30, res: 'food', amt: 10 });
+      for (let i = 0; i < Math.ceil(rw.food / 10); i++) dropAt(g, s.x + (i - 1) * 14, s.y + 30, 'food', 10);
     }
     g.addLog(`${s.name}の記録：${def.rewardText}`, 'good', true);
   }
@@ -627,7 +666,9 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const c = g.body.channel;
   if (!c) return;
   if (interrupted || g.body.dead) {
-    g.body.channel = null;
+    // 長さを越えて最後の一振りを待つ間に手を止めたら、そこで仕上げる（満ちた仕事を失わない）。
+    if (!g.body.dead && c.t >= c.total && workTarget(g, c)) finishChannel(g);
+    else g.body.channel = null;
     return;
   }
   const prev = c.t;
@@ -637,7 +678,8 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const at = workTarget(g, c);
   if (!at) { g.body.channel = null; return; }
   const k = g.body, rate = CHANNEL_RATE[c.kind];
-  if (rate != null && beatHit(prev * rate, c.t * rate)) {
+  const hit = rate != null && beatHit(prev * rate, c.t * rate);
+  if (hit) {
     const back = Math.atan2(k.y - at.y, k.x - at.x);
     const ahead = (d: number) => ({ x: k.x + Math.cos(k.facing) * d, y: k.y + Math.sin(k.facing) * d });
     switch (c.kind) {
@@ -662,10 +704,15 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', k.x, k.y, 0.5);
   } else if (c.kind === 'tendwound' || c.kind === 'bury' || c.kind === 'cleanse' || c.kind === 'keep') {
-    if (Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
+    // 司祭の弔い・清めは、司祭の祈りの姿（motion.ts の heroWork）で両手を掲げた時に鳴らす。
+    const priest = (c.kind === 'bury' || c.kind === 'cleanse') && heroOfGame(g)?.job === 'priest';
+    if (priest ? prayChime(prev, c.t, true) : Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
   }
   // 鐘は、綱を引いて揺れを付けてから、終わりに鳴る（work.ts の finishBell）。
-  if (c.t >= c.total) finishChannel(g);
+  // 道具を振る作業は、長さを越えた後の最初の打つ瞬間に仕上がる（振り上げた姿のまま、木が倒れたり品が出たりしない）。
+  // 拍子がどうずれても一振り分を越えて待たない。
+  const strikes = rate != null && c.kind !== 'tendwound'; // 手当ては手をかざすだけで、打つ瞬間がない
+  if (c.t >= c.total && (!strikes || hit || c.t >= c.total + BEAT / rate)) finishChannel(g);
 }
 
 // ---- 番人と祭壇の主 ----

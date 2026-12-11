@@ -79,7 +79,7 @@ describe('空の鎧', () => {
     UndeadSys.strikeArmor(g, u, 999);
     expect(u.deadT).toBeGreaterThan(0);
     expect(g.drops.length).toBe(n + 1);
-    expect(g.drops[g.drops.length - 1]).toMatchObject({ res: 'iron', amt: ARMOR.iron });
+    expect(g.drops[g.drops.length - 1]).toMatchObject({ load: { iron: ARMOR.iron } });
     const v = g.spawnUndead('armor', g.home.x + 950, g.home.y, -1);
     UndeadSys.endNight(g);
     run(g, 7);

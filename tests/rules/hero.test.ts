@@ -329,3 +329,21 @@ describe('乗り移り（§26）', () => {
     expect(Hero.attackMul(c)).toBeLessThan(0.4);
   });
 });
+
+describe('休む間の音', () => {
+  test('休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。時が流れる間は鐘も鳴らさない', () => {
+    const g = commoner();
+    const { x, y } = g.body;
+    g.sfx.length = 0;
+    g.resting = 'dusk';
+    g.play('chop', x, y);
+    g.play('bell_dusk');
+    expect(g.sfx.map((s) => s.name)).toEqual(['bell_dusk']);
+    g.resting = false;
+    g.sfx.length = 0;
+    g.flowing = {} as typeof g.flowing;
+    g.play('bell_dusk');
+    expect(g.sfx).toEqual([]);
+    g.flowing = null;
+  });
+});

@@ -1,5 +1,5 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
-import type { Game, Strike } from './game';
+import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
@@ -47,7 +47,7 @@ function rallied(g: Game, at: { x: number; y: number }): boolean {
   return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, W_HUNT = W_HUNT_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
 // 毎フレーム住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -107,16 +107,36 @@ import * as Downed from './downed';
 import * as Sortie from './sortie';
 import { capOf } from './downed';
 import * as Height from './height';
-import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, W_HUNT as W_HUNT_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_, BOW_DRAW as BOW_DRAW_, DROP_WIND as DROP_WIND_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
+const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, struckSpan = struckSpan_, prayChime = prayChime_;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
+
+/** 仕事の場に着いて手を動かし始める。拍子を振り上げる所から回す（着いた途端に打ったり、振り上げたまま仕上がったりしない）。 */
+function beginWork(r: Resident, t: NonNullable<Resident['task']>): void {
+  t.phase = 1;
+  t.t = 0;
+  r.anim = 0;
+}
+
+/** 働く拍子を rate で進める。道具が当たった刻みなら、前に当たってから（一振り目は振り始めてから）の秒を、ほかは 0 を返す。 */
+function strike(r: Resident, dt: number, rate: number): number {
+  const prev = r.anim;
+  r.anim += dt * rate;
+  return struckSpan(prev, r.anim) / rate;
+}
+
+/** need 秒を越えた後の、最初に道具が当たった刻みか（物は当たった時に出る）。拍子がどうずれても、一振り分を越えて待たない。 */
+function struckDone(t: { t: number }, need: number, hit: number, rate: number): boolean {
+  return t.t >= need && (hit > 0 || t.t >= need + BEAT / rate);
+}
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -826,7 +846,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
+      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_HUNT, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -1373,7 +1393,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const p = g.world.props[t.targetId];
       if (t.phase === 0) {
         if (!p || p.amount <= 0) { r.task = null; return; }
-        if (walkTo(g, r, t.x, t.y, dt, 7)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 7)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
@@ -1381,11 +1401,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * WORK_RATE;
+        const hit = strike(r, dt, WORK_RATE);
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」フレーム）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
+        if (hit) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
@@ -1393,7 +1413,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
           else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
-        if (t.t >= 5.5) {
+        if (struckDone(t, 5.2, hit, WORK_RATE)) {
           p.amount--;
           const gm = yieldMul(r, 'gather');
           pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) });
@@ -1415,13 +1435,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || b.progress < 1) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 10)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * 2.5;
+        const hit = strike(r, dt, 2.5);
         // 畝に沿って、畑の真ん中の側を向く（畝は畑の模型の横の向き。歩いてきた向きのまま鍬を振らない）。
         const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
         const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
@@ -1429,7 +1449,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」フレーム）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
-        if (beatHit(r.anim - dt * 2.5, r.anim)) {
+        if (hit) {
           if (b.growth! >= 1) {
             g.play('reap', r.x, r.y, 0.3);
             g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
@@ -1439,7 +1459,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           }
         }
         if (b.growth! >= 1) {
-          if (t.t >= 6) {
+          if (struckDone(t, 6, hit, 2.5)) {
             const harvest = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             harvestFx(g, b.x, b.y);
@@ -1451,7 +1471,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
             Village.afterHarvest(g, b);
           }
-        } else if (t.t >= 9) {
+        } else if (struckDone(t, 9, hit, 2.5)) {
           // 穢れた地面の上の畑は実らない（設計書 §19）。
           if (seasonOf(g.cal, g.clock.day) !== 3 && !g.world.blightAt(b.x, b.y)) b.growth = Math.min(1, b.growth! + 0.06);
           r.task = null;
@@ -1545,19 +1565,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || !home.forge || g.night) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkToDoor(g, r, b, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkToDoor(g, r, b, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
-      if (forgeWork(g, home, dt)) {
+      // 槌が金床に当たるたびに、一振り分ずつ打ち進める（打ち上がるのも槌の当たった時）。
+      if (hit && forgeWork(g, home, hit)) {
         g.note(r, `${Hero.heroCall(g)}のために武具を打ち上げた。`);
         r.task = null;
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
@@ -1595,19 +1616,19 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       if (!s || !s.purified || st.wood + st.stone <= 0) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('mine', r.x, r.y, 0.4);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
       }
-      if (t.t >= 6) {
+      if (struckDone(t, 6, hit, 3)) {
         const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
@@ -1628,18 +1649,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (short) { r.task = null; idleFor(g, r); return; }
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      // 槌が当たるたびに、一振り分ずつ建ち・直る（出来上がるのも槌の当たった時）。
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+      if (!hit) return;
+      g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
-        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
+        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * hit);
         if (b.hp >= b.maxHp) {
           b.hp = b.maxHp;
           if (b.broken) {
@@ -1652,7 +1675,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           r.task = null;
         }
       } else {
-        b.progress = Math.min(1, b.progress + (dt / work) * yieldMul(r, 'build'));
+        b.progress = Math.min(1, b.progress + (hit / work) * yieldMul(r, 'build'));
         if (b.progress >= 1) {
           completed(g, b, r);
           r.task = null;
@@ -1765,7 +1788,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 2;
         const prev = t.t;
         t.t += dt;
-        if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', r.x, r.y, 0.25);
+        if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', r.x, r.y, 0.25);
         if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
         if (!bone && t.t >= 8) {
           Miasma.cleanse(g, site, r);
@@ -1818,7 +1841,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, c.x, c.y);
       const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', c.x, c.y, 0.25);
+      if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', c.x, c.y, 0.25);
       const total = (Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2)) / yieldMul(r, 'rite');
       if (t.t >= total) {
         if (!Funeral.finishRite(g, home, c, r)) idleFor(g, r);
@@ -1877,16 +1900,17 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const home = sOf(g, r)!;
   if (!payUpgrade(home, b)) { r.task = null; idleFor(g, r); return; }
   if (t.phase === 0) {
-    if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+    if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
     return;
   }
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
   t.t += dt;
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
-  up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
+  if (!hit) return;
+  g.play('hammer', b.x, b.y, 0.45);
+  up.progress = Math.min(1, up.progress + hit / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     tierUp(g, b);
     g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier ?? 1]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
@@ -2222,7 +2246,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */
-const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
+const BOW_DRAW = BOW_DRAW_, BOW_CD = 1.3;
 
 /**
  * 矢の外れる確率（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
@@ -2246,33 +2270,45 @@ function sightMiss(g: Game, at: { x: number; y: number }): number {
 /** 狩りの一矢を放つ遠さ（これより近づいてから射る）と、一矢の傷（鹿は一矢、猪は二矢で倒れる）。 */
 export const HUNT_REACH = 70, HUNT_DMG = 40;
 
-/**
- * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
- * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
- * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなったなら、何も起こさない。
- */
-/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。 */
-function loose(g: Game, sh: Game['shots'][number]): void {
+/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。w は狙う時に届くかを確かめた攻撃（着く時にも同じ問いで確かめる）。 */
+function loose(g: Game, sh: Shot & { uid: number }): void {
   g.shots.push(sh);
   const c = g.shotsIn;
-  if (c.frame === g.frame && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+  if (c.frame === g.frame) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
 }
 
 /**
  * 飛んでいる当たり矢・石で倒れる見込みの敵か。効き目を着くまで待たせると、その間は敵が立っているので、
  * ほかの射手が同じ敵を射て矢を無駄にする。そういう敵は狙いから外す（構えで受けられて倒れなければ、着いた後にまた狙う）。
  */
-function doomed(g: Game, u: { id: number; hp: number }): boolean {
+export function doomed(g: Game, u: { id: number; hp: number }): boolean {
   if (!g.shots.length) return false;
   const c = g.shotsIn;
   if (c.frame !== g.frame) {
     c.frame = g.frame;
     c.dmg.clear();
-    for (const sh of g.shots) if (sh.hit && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+    for (const sh of g.shots) {
+      if (!sh.hit || sh.uid == null) continue;
+      const to = g.undead.find((o) => o.id === sh.uid);
+      if (to && hits(sh.w, to)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
+    }
   }
   return (c.dmg.get(u.id) ?? 0) >= u.hp;
 }
 
+/** 当たらずに着いた当たり矢は、外れた矢と同じく着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。石はそのまま消える。 */
+function stick(g: Game, sh: Shot): void {
+  if (sh.style !== 'pierce' || !sh.fly) return;
+  sh.fly.life = sh.fly.t;
+  g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+}
+
+/**
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
+ * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなった・届かない所へ移ったなら、
+ * 傷は与えない（狙う時と同じく、届くかを確かめ直す）。
+ */
 export function landShots(g: Game, dt: number): void {
   if (!g.shots.length) return;
   let done = false;
@@ -2280,7 +2316,9 @@ export function landShots(g: Game, dt: number): void {
     sh.t -= dt;
     if (sh.t <= 0) { done = true; continue; }
     if (!sh.hit || !sh.fly) continue;
-    const to = sh.aid != null ? g.animals.find((a) => a.id === sh.aid) : g.undead.find((u) => u.id === sh.uid);
+    let to: { x: number; y: number } | undefined;
+    if (sh.aid != null) to = g.animals.find((a) => a.id === sh.aid);
+    else { const u = g.undead.find((o) => o.id === sh.uid); if (u && hits(sh.w, u)) to = u; } // 届かなくなった的は追わない
     if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
   }
   if (!done) return;
@@ -2289,7 +2327,7 @@ export function landShots(g: Game, dt: number): void {
   for (const sh of land) {
     if (sh.aid != null) {
       const an = g.animals.find((a) => a.id === sh.aid);
-      if (!an || an.state === 'down' || an.hp <= 0) continue;
+      if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
       if (sh.hit) {
         an.hp -= sh.dmg;
         g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
@@ -2298,8 +2336,9 @@ export function landShots(g: Game, dt: number): void {
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
-      // 狙う時と同じく、燃えている敵には当てない（火に任せる）。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0) continue;
+      // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
+      // 吊られた屍）には当てない。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) { stick(g, sh); continue; }
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
       // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
       const by = sh.rid != null ? g.resident(sh.rid) : undefined;
@@ -2332,7 +2371,7 @@ export function missSpot(fromX: number, fromY: number, foe: { x: number; y: numb
 /** 外れて地面に刺さった矢が残る秒（最後の 1.5 秒で薄れて消える。§36）。 */
 export const ARROW_STUCK = 8;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
-const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+const DROP_WIND = DROP_WIND_, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 /** 落とした石が着くまでの秒（主人公の落とす石と同じ。body.ts の loose）。 */
 const STONE_FLY = 0.45;
 
@@ -2398,7 +2437,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (hit) {
         // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
         const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
-        loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
+        loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_BOW, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
       }
     }
     return true;
@@ -2661,6 +2700,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (!b) { patching.delete(r); return false; }
     m = { id: b.id, owed: 0 };
     patching.set(r, m);
+    r.anim = 0; // 次の柵へ移ったら、振り上げる所から（前の柵の振りの続きで、一振り目を多く数えない）
   }
   if (climbDown(g, r, dt)) return true;
   // 柵の内側に立つ。
@@ -2672,17 +2712,21 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (tookGiveUp(r)) { skip.ids.add(b.id); patching.delete(r); }
     return true;
   }
+  if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
+  if (g.plugFor.delete(r.id)) r.anim = 0; // 破れ目から柵直しへ移ったら、振り上げから打ち直す（破れ目へ戻った時も）
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
+  if (!hit) return true;
+  g.play('hammer', b.x, b.y, 0.35);
+  // 槌が当たるたびに、一振り分ずつ直る。
   const def = BUILD_DEFS[b.type];
-  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * dt);
+  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * hit);
   b.hp += gain;
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
 }
@@ -2718,14 +2762,18 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
   if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
+  // 着いた所と、続けて次の破れ目へ移った所から、振り上げて打つ（前の振りの続きで、一振り目を多く数えない）。
+  if (r.state !== 'work' || g.plugFor.get(r.id) !== b.id) r.anim = 0;
+  g.plugFor.set(r.id, b.id);
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
-  const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
+  if (hit) g.play('hammer', b.x, b.y, 0.4);
+  // 槌が当たるたびに一振り分ずつ積み、塞ぎ終えるのも槌の当たった時。
+  const t = (g.watchPlug.get(b.id) ?? 0) + hit * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
-  if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  if (t < PLUG_WORK || !hit || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;
@@ -3133,7 +3181,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.duel = undefined;
     body.assault = undefined;
     // 担いでいた鉄は、倒れた所に落ちる（世界から消さない。npc.ts の fall と同じ）。
-    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, res: 'iron', amt: body.haul.got });
+    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, load: { iron: body.haul.got } });
     body.haul = undefined;
     body.guardRid = undefined;
   }

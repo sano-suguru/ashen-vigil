@@ -472,6 +472,8 @@ export interface Undead {
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
+  /** 討たれて騎士の亡骸（g.corpses）を残した屍騎士。滑り終えたら倒れた姿を描かない（亡骸と二人に見えないように）。 */
+  corpse?: boolean;
   /** 直進で追っていて詰まった時間。 */
   stuckT: number;
   /** 場所の番人（その場所の周りから離れない）。番人の場所 ID。 */
@@ -683,10 +685,10 @@ export interface Drop {
   id: number;
   x: number;
   y: number;
-  res: Resource;
-  amt: number;
-  /** 礼にもらった物なら、くれた集落（拾っても、その集落には納め直せない）。 */
-  giftSid?: number;
+  /** 袋の中身（物ごとの量）。倒れた時の荷のように、幾つもの物が一つの袋に入る。 */
+  load: Partial<Record<Resource, number>>;
+  /** 中身のうち礼にもらった分と、くれた集落（拾っても、その集落には納め直せない。主人公の gifts と同じ形）。 */
+  gifts?: { sid: number; res: Resource; n: number }[];
 }
 
 /** 鍛冶屋が打っている物。 */
