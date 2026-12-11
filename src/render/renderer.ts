@@ -634,7 +634,7 @@ export class Renderer {
     }
     const view = cam.viewRect(120);
     pm('下ごしらえ');
-    this.ground?.draw(ctx, cam.matrix(), view);
+    this.ground?.draw(ctx, cam.matrix(), view, cam.angle);
 
     // 季節の色合い。
     const season = seasonOf(g.cal, g.clock.day);
