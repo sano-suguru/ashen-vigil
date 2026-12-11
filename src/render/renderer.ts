@@ -2101,10 +2101,13 @@ export class Renderer {
     }
     const a = alpha * (1 - lit);
     if (a < 0.01) return;
-    ctx.fillStyle = `rgba(10,10,12,${a})`;
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y, r * this.cam.zoom, r * this.cam.zoom * SQ, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 人物の絵と同じ粗さの画素で描く（形の影・物の影と同じく、縁は角ばったまま）。
+    const dot = dotEllipse(r);
+    const z = this.cam.zoom;
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = a;
+    ctx.drawImage(dot, Math.round(s.x - (dot.width / 2) * z), Math.round(s.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+    ctx.globalAlpha = 1;
   }
 
   // ---- 奥行き順に並べる物 ----
@@ -4519,6 +4522,33 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
 }
 
 /** 特別な場所の祭壇の主の見た目。 */
+/** 足元の丸い影の絵（半径ごと）。 */
+const dotEllipses = new Map<number, HTMLCanvasElement>();
+/**
+ * 半径 r（ワールドの単位。縦は SQ でつぶれる）の、1 単位＝1 画素の楕円の絵（色は足元の影の色、濃さは重ねる側で決める）。
+ * 幅と高さは偶数にして、足元が画素の境目に来るようにする（人物の絵の画素と並びがそろう）。
+ */
+function dotEllipse(r: number): HTMLCanvasElement {
+  const key = Math.round(r * 2) / 2;
+  let cv = dotEllipses.get(key);
+  if (cv) return cv;
+  const rx = key, ry = key * SQ;
+  const w = Math.max(2, Math.ceil(rx) * 2), h = Math.max(2, Math.ceil(ry) * 2);
+  cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = 'rgb(10,10,12)';
+  for (let y = 0; y < h; y++) {
+    const dy = (y + 0.5 - h / 2) / ry;
+    for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - w / 2) / rx;
+      if (dx * dx + dy * dy <= 1) c.fillRect(x, y, 1, 1);
+    }
+  }
+  dotEllipses.set(key, cv);
+  return cv;
+}
+
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
 const topCache = new WeakMap<HTMLCanvasElement, number>();
 /** 呪われた傷の形（絵の画素で、傷の真ん中からのずれ）と、傷の高さ（胴）。 */
