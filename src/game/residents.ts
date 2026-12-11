@@ -1,5 +1,5 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
-import type { Game, Strike } from './game';
+import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
@@ -47,7 +47,7 @@ function rallied(g: Game, at: { x: number; y: number }): boolean {
   return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, W_HUNT = W_HUNT_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
 // 毎フレーム住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -107,7 +107,7 @@ import * as Downed from './downed';
 import * as Sortie from './sortie';
 import { capOf } from './downed';
 import * as Height from './height';
-import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, W_HUNT as W_HUNT_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
 import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_, BOW_DRAW as BOW_DRAW_, DROP_WIND as DROP_WIND_ } from './beat';
 import { tally } from './tally';
@@ -846,7 +846,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
+      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_HUNT, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -2270,33 +2270,45 @@ function sightMiss(g: Game, at: { x: number; y: number }): number {
 /** 狩りの一矢を放つ遠さ（これより近づいてから射る）と、一矢の傷（鹿は一矢、猪は二矢で倒れる）。 */
 export const HUNT_REACH = 70, HUNT_DMG = 40;
 
-/**
- * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
- * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
- * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなったなら、何も起こさない。
- */
-/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。 */
-function loose(g: Game, sh: Game['shots'][number]): void {
+/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。w は狙う時に届くかを確かめた攻撃（着く時にも同じ問いで確かめる）。 */
+function loose(g: Game, sh: Shot & { uid: number }): void {
   g.shots.push(sh);
   const c = g.shotsIn;
-  if (c.frame === g.frame && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+  if (c.frame === g.frame) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
 }
 
 /**
  * 飛んでいる当たり矢・石で倒れる見込みの敵か。効き目を着くまで待たせると、その間は敵が立っているので、
  * ほかの射手が同じ敵を射て矢を無駄にする。そういう敵は狙いから外す（構えで受けられて倒れなければ、着いた後にまた狙う）。
  */
-function doomed(g: Game, u: { id: number; hp: number }): boolean {
+export function doomed(g: Game, u: { id: number; hp: number }): boolean {
   if (!g.shots.length) return false;
   const c = g.shotsIn;
   if (c.frame !== g.frame) {
     c.frame = g.frame;
     c.dmg.clear();
-    for (const sh of g.shots) if (sh.hit && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+    for (const sh of g.shots) {
+      if (!sh.hit || sh.uid == null) continue;
+      const to = g.undead.find((o) => o.id === sh.uid);
+      if (to && hits(sh.w, to)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
+    }
   }
   return (c.dmg.get(u.id) ?? 0) >= u.hp;
 }
 
+/** 当たらずに着いた当たり矢は、外れた矢と同じく着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。石はそのまま消える。 */
+function stick(g: Game, sh: Shot): void {
+  if (sh.style !== 'pierce' || !sh.fly) return;
+  sh.fly.life = sh.fly.t;
+  g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+}
+
+/**
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
+ * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなった・届かない所へ移ったなら、
+ * 傷は与えない（狙う時と同じく、届くかを確かめ直す）。
+ */
 export function landShots(g: Game, dt: number): void {
   if (!g.shots.length) return;
   let done = false;
@@ -2304,7 +2316,9 @@ export function landShots(g: Game, dt: number): void {
     sh.t -= dt;
     if (sh.t <= 0) { done = true; continue; }
     if (!sh.hit || !sh.fly) continue;
-    const to = sh.aid != null ? g.animals.find((a) => a.id === sh.aid) : g.undead.find((u) => u.id === sh.uid);
+    let to: { x: number; y: number } | undefined;
+    if (sh.aid != null) to = g.animals.find((a) => a.id === sh.aid);
+    else { const u = g.undead.find((o) => o.id === sh.uid); if (u && hits(sh.w, u)) to = u; } // 届かなくなった的は追わない
     if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
   }
   if (!done) return;
@@ -2313,7 +2327,7 @@ export function landShots(g: Game, dt: number): void {
   for (const sh of land) {
     if (sh.aid != null) {
       const an = g.animals.find((a) => a.id === sh.aid);
-      if (!an || an.state === 'down' || an.hp <= 0) continue;
+      if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
       if (sh.hit) {
         an.hp -= sh.dmg;
         g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
@@ -2322,8 +2336,9 @@ export function landShots(g: Game, dt: number): void {
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
-      // 狙う時と同じく、燃えている敵には当てない（火に任せる）。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0) continue;
+      // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
+      // 吊られた屍）には当てない。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) { stick(g, sh); continue; }
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
       // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
       const by = sh.rid != null ? g.resident(sh.rid) : undefined;
@@ -2422,7 +2437,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (hit) {
         // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
         const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
-        loose(g, { t: fly, uid: foe.id, rid: r.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
+        loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_BOW, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
       }
     }
     return true;
