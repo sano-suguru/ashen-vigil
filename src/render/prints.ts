@@ -114,11 +114,12 @@ export class SnowPrints {
     const o = cam.toScreen(0, 0, 0), ex = cam.toScreen(1, 0, 0), ey = cam.toScreen(0, 1, 0);
     const pw = Math.max(1, Math.round(Math.max(Math.abs(ex.x - o.x), Math.abs(ey.x - o.x))));
     const ph = Math.max(1, Math.round(Math.max(Math.abs(ex.y - o.y), Math.abs(ey.y - o.y))));
+    // 点は世界の地面のドット（1 単位）に合わせて置く（画面の升目に合わせると、カメラを少し動かした時に地面の上を這って見える）。
     const dot = (wx: number, wy: number, tone: number, a: number) => {
-      const s = cam.toScreen(wx, wy, 0);
+      const s = cam.toScreen(Math.floor(wx) + 0.5, Math.floor(wy) + 0.5, 0);
       const [rgb, k] = TONE[tone];
       ctx.fillStyle = `rgba(${rgb},${k * a})`;
-      ctx.fillRect(Math.round(s.x / pw) * pw, Math.round(s.y / ph) * ph, pw, ph);
+      ctx.fillRect(Math.round(s.x - pw / 2), Math.round(s.y - ph / 2), pw, ph);
     };
     for (const p of ps) {
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;

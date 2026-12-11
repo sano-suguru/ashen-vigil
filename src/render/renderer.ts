@@ -291,6 +291,7 @@ export class Renderer {
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
   private prints = new SnowPrints();
+  private printClock = 0;
   /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -655,6 +656,8 @@ export class Renderer {
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
     this.now = ex.time;
+    // 足跡の時計は止めている間は進めない（止めて戻ると、足跡が消えていないように）。
+    this.printClock += dt;
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
     dk = Math.min(1, dk + 0.08 * wxw.storm);
@@ -1618,13 +1621,13 @@ export class Renderer {
     const near = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const walkers: Walker[] = [];
     const k = g.body;
-    if (!heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y, feet: 'boot' });
+    if (k.inside == null && !k.dead && !heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y, feet: 'boot' });
     for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && !poseOf(g, r) && near(r.x, r.y)) walkers.push({ key: r, x: r.x, y: r.y, feet: 'boot' });
     for (const n of g.npcs) if (!n.gone && !n.dead && n.inside == null && near(n.x, n.y)) walkers.push({ key: n, x: n.x, y: n.y, feet: 'boot' });
     for (const u of g.undead) if (u.deadT <= 0 && !u.hang && !u.lurk && !NO_FEET.has(u.kind) && !(u.fly && u.fly > 0) && near(u.x, u.y)) walkers.push({ key: u, x: u.x, y: u.y, feet: UNDEAD_FEET[u.kind] ?? 'boot' });
     for (const a of g.animals) if (a.state !== 'down' && near(a.x, a.y)) walkers.push({ key: a, x: a.x, y: a.y, feet: a.kind === 'rabbit' ? 'hop' : 'hoof' });
-    this.prints.update(this.now, walkers, snowAt);
-    this.prints.draw(this.ctx, this.cam, this.now, view);
+    this.prints.update(this.printClock, walkers, snowAt);
+    this.prints.draw(this.ctx, this.cam, this.printClock, view);
   }
 
   private drawGroundMarks(g: Game): void {
