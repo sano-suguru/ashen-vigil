@@ -953,6 +953,7 @@ export class Ground {
     if (!d.length) return;
     for (const r of d) {
       this.lift.forget(r.x0, r.y0, r.x1, r.y1);
+      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
       const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
       const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
       for (let cy = cy0; cy <= cy1; cy++)

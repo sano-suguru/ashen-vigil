@@ -90,6 +90,34 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   expect(hid).toBeGreaterThan(20);
 });
 
+test('足元より高い所（橋の床の上など）から測ると、台に隠れる高さはその分だけ減り、隠れる所の上の端は足元から測った時と同じ所に来る', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  cam.groundMax = (x0, y0, x1, y1) => lift.maxIn(x0, y0, x1, y1);
+  let n = 0;
+  for (const p of g.world.props) {
+    if (p.kind !== 'cliff' || p.hidden || n >= 200) continue;
+    for (const rot of [0, 3, 5]) {
+      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5]]) {
+        const x = p.x + dx, y = p.y + dy, h = cam.buried(x, y);
+        if (h < 8) continue;
+        n++;
+        // 6 だけ高い所から測ると、隠れる高さは 6 減る（隠す地面は同じなので、上の端は画面で同じ高さ）。
+        expect(cam.buried(x, y, 6)).toBeCloseTo(h - 6, 0);
+        const e0 = cam.buryEdge(x, y, 0, 0), e1 = cam.buryEdge(x, y, 6, 0);
+        expect(e1).not.toBeNull();
+        expect(e1![1]).toBeCloseTo(e0![1], 0);
+      }
+    }
+  }
+  expect(n).toBeGreaterThan(20);
+});
+
 test('画面に写る地面の点は、どれも見えている範囲（viewRect）の中にある（持ち上がった地面・低い地面・どの向きでも）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
