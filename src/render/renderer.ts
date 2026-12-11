@@ -63,8 +63,8 @@ import { holdsTorch } from '../game/hands';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
-import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE, CLIFF_HALF_LEN, CLIFF_HALF_W } from '../game/constants';
-import { cliffProps, CLIFF_RISE } from './cliffpaint';
+import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
+import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 import type { ModelName } from '../art/models';
 import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
@@ -109,17 +109,8 @@ const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
 /** 吹き出しの枠（2）の内側の、文字のまわりの余白（UI の 1 倍の px）。横・縦。 */
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
-/** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
-const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
-/** 太陽の高さ（地平からの角度）。 */
-const SUN_ELEV = (40 * Math.PI) / 180;
-/**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の濃さ（姿は細く、影も細い線になるので、物の影と同じ濃さでは地面に紛れる）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
- * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
- */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.75, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
@@ -387,8 +378,8 @@ export class Renderer {
   /** 影の絵に雲の影を引いた写し（雲は毎フレーム流れるので、影の絵は残したまま、こちらで引く）。 */
   private shadowWork: HTMLCanvasElement | null = null;
   /** このフレームに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
-  private shadowDraws: ShadowDraws = { cvs: [], rect: [], poly: [] };
-  private shadowDrawn: ShadowDraws = { cvs: [], rect: [], poly: [] };
+  private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
+  private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   /** 影の絵の描き方（大きさ・縁の濃さ）。 */
   private shadowLook = '';
   /** 影の絵の中で、影のある所を囲む四角（x, y, w, h の並び）。雲を引く・場面に重ねるのはここだけ。 */
@@ -397,7 +388,7 @@ export class Renderer {
   private workBoxes: number[] = [];
   private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
   /** このフレームに落とす人物の影（影の絵・画面の四角）。人物は動くので、影の絵には残さず、毎フレーム写しの上に描く。 */
-  private figDraws: ShadowDraws = { cvs: [], rect: [], poly: [] };
+  private figDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   /** 人物ごとの、前のフレームで描いた姿（影はその形から作る。姿は描く時に決まり、影は描く前に落とすので、一つ前の姿を使う）。 */
   private castBy = new WeakMap<object, { sp: Sprite; scale: number; frame: number; ox: number; oy: number }>();
   /** 昼の光の強さ（見比べの道具が書き換える）。 */
@@ -1771,10 +1762,12 @@ export class Renderer {
     const cv = (this.shadowCv ??= document.createElement('canvas'));
     const sc = (this.shadowCtx ??= cv.getContext('2d')!);
     const draws = this.shadowDraws, figs = this.figDraws;
-    draws.cvs.length = draws.rect.length = draws.poly.length = 0;
+    draws.cvs.length = draws.rect.length = draws.crect.length = 0;
     figs.cvs.length = figs.rect.length = 0;
     for (const d of list) d.shadow?.();
-    this.cliffShadows(g);
+    // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
+    const cliffView = this.cam.viewRect(40);
+    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.baked}` : '';
     const W = this.canvas.width, H = this.canvas.height;
     const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
     if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
@@ -1784,24 +1777,15 @@ export class Renderer {
       sc.imageSmoothingEnabled = false;
       const r = draws.rect;
       for (let i = 0; i < draws.cvs.length; i++) sc.drawImage(draws.cvs[i], r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
-      const pq = draws.poly;
-      if (pq.length) {
-        // 影の絵と同じく真っ黒で塗る（濃さは重ねる時に決まる）。重なっても濃くならない。
-        sc.fillStyle = '#000';
-        for (let i = 0; i < pq.length; i += 8) {
-          sc.beginPath();
-          sc.moveTo(pq[i], pq[i + 1]); sc.lineTo(pq[i + 2], pq[i + 3]); sc.lineTo(pq[i + 4], pq[i + 5]); sc.lineTo(pq[i + 6], pq[i + 7]);
-          sc.fill();
-        }
-      }
-      this.shadowBoxes = shadowBoxes(r, W, H, SHADOW_TILE * this.dpr);
+      if (draws.cliff) this.ground!.drawCliffShade(sc, this.cam.matrix(), cliffView, draws.crect);
+      this.shadowBoxes = shadowBoxes(draws.crect.length ? r.concat(draws.crect) : r, W, H, SHADOW_TILE * this.dpr);
       this.shadowLook = look;
       // 描いた物を覚える（次のフレームはもう一方の入れ物に集める）。
       this.shadowDraws = this.shadowDrawn;
       this.shadowDrawn = draws;
     }
     // 人物の影の四角も足す（動くので毎フレーム）。
-    const boxes = figs.cvs.length ? shadowBoxes(this.shadowDrawn.rect.concat(figs.rect), W, H, SHADOW_TILE * this.dpr) : this.shadowBoxes;
+    const boxes = figs.cvs.length ? shadowBoxes(this.shadowDrawn.rect.concat(this.shadowDrawn.crect, figs.rect), W, H, SHADOW_TILE * this.dpr) : this.shadowBoxes;
     if (!boxes.length) return;
     // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
@@ -1850,38 +1834,6 @@ export class Renderer {
     ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
     ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
-  }
-
-  /**
-   * 崖の日の影（設計書 §17）。崖は地面の絵なので、高い側の縁の線を、日と反対の向きへ崖の高さの分だけ伸ばした四角を影にする。
-   * 日に背を向けた崖だけが、岩肌と足元の低い地面に影を落とす（日を向いた崖の影は高い側の台に落ちるので、見えない）。
-   * ほかの物の影と同じ層に描くので、時刻・天気・雲で同じように濃さが変わり、重なっても二重に濃くならない。
-   */
-  private cliffShadows(g: Game): void {
-    const all = cliffProps(g.world.props);
-    if (!all.length) return;
-    const len = (CLIFF_RISE * SUN_TUNE.len) / Math.tan(SUN_ELEV);
-    const dx = -SUN_DIR[0] * len, dy = -SUN_DIR[1] * len;
-    const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
-    const m = (CLIFF_HALF_LEN + len) * cam.zoom;
-    const d = this.shadowDraws;
-    for (const p of all) {
-      if (p.hidden) continue;
-      const r = p.rot ?? 0, ax = Math.cos(r), ay = Math.sin(r), nx = -ay, ny = ax;
-      // 低い側（n）が日と反対の向きにある崖だけ。
-      if (nx * dx + ny * dy <= 0) continue;
-      const c = cam.toScreen(p.x, p.y);
-      if (c.x < -m || c.y < -m || c.x > W + m || c.y > H + m) continue;
-      // 高い側の縁の線の両端と、そこから日と反対へ伸ばした点。
-      const rx = p.x - nx * CLIFF_HALF_W, ry = p.y - ny * CLIFF_HALF_W;
-      const a = cam.toScreen(rx - ax * CLIFF_HALF_LEN, ry - ay * CLIFF_HALF_LEN), b = cam.toScreen(rx + ax * CLIFF_HALF_LEN, ry + ay * CLIFF_HALF_LEN);
-      const e = cam.toScreen(rx + ax * CLIFF_HALF_LEN + dx, ry + ay * CLIFF_HALF_LEN + dy), f = cam.toScreen(rx - ax * CLIFF_HALF_LEN + dx, ry - ay * CLIFF_HALF_LEN + dy);
-      const q = [a.x, a.y, b.x, b.y, e.x, e.y, f.x, f.y].map(Math.round);
-      d.poly.push(...q);
-      const x0 = Math.min(q[0], q[2], q[4], q[6]), y0 = Math.min(q[1], q[3], q[5], q[7]);
-      // 影のある四角（shadowBoxes）に入れる。絵の四角の後ろに足すので、絵を描く繰り返し（cvs の数まで）には響かない。
-      d.rect.push(x0 - 1, y0 - 1, Math.max(q[0], q[2], q[4], q[6]) - x0 + 2, Math.max(q[1], q[3], q[5], q[7]) - y0 + 2);
-    }
   }
 
   /** 影の絵の、前に影を描いた四角だけを消す（ほかは透明のまま）。 */
@@ -4641,11 +4593,15 @@ function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCa
   return { cv, x: cv.getContext('2d')!, off: false };
 }
 
-/** 影を描く物の並び：影の絵と、画面の四角（x, y, w, h を 4 つずつ。絵の数の後ろに、崖の影の四角が続く）、崖の影の四角形（画面の 4 点を 8 つずつ）。 */
+/**
+ * 影を描く物の並び：影の絵と、画面の四角（x, y, w, h を 4 つずつ）。
+ * cliff は崖の影を写す時の様子（カメラの行列と焼いた塊の数。崖の影がなければ空）、crect は崖の影を写した塊の画面の四角。
+ */
 interface ShadowDraws {
   cvs: HTMLCanvasElement[];
   rect: number[];
-  poly: number[];
+  cliff: string;
+  crect: number[];
 }
 
 /** 影のある所を囲むマスの一辺（画面の 1 倍の画素）。 */
@@ -4654,9 +4610,8 @@ const SHADOW_TILE = 64;
 function sameDraws(a: ShadowDraws, b: ShadowDraws): boolean {
   if (a.cvs.length !== b.cvs.length) return false;
   for (let i = 0; i < a.cvs.length; i++) if (a.cvs[i] !== b.cvs[i]) return false;
-  if (a.rect.length !== b.rect.length || a.poly.length !== b.poly.length) return false;
+  if (a.rect.length !== b.rect.length || a.cliff !== b.cliff) return false;
   for (let i = 0; i < a.rect.length; i++) if (a.rect[i] !== b.rect[i]) return false;
-  for (let i = 0; i < a.poly.length; i++) if (a.poly[i] !== b.poly[i]) return false;
   return true;
 }
 

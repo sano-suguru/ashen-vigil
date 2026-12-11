@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { cliffSegs, paintCliff as paintCliff__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
+import { cliffSegs, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -22,7 +22,7 @@ const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_O
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
-const paintCliff = paintCliff__, CLIFF_REACH_ = CLIFF_REACH;
+const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
@@ -31,7 +31,7 @@ export const FLOW_STEP = 4;
 /** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
-type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; used: number; stale?: boolean };
+type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; used: number; stale?: boolean };
 /** 焼きかけの塊：焼く値と、次に焼く行。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number };
 
@@ -381,6 +381,8 @@ class ChunkBake {
   low: Float32Array | null = null;
   /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
   sheen: ImageData | null = null;
+  /** 崖の日の影の形（影の所だけ不透明。cliffpaint.ts の cliffShade）。影のない塊では null。 */
+  shade: ImageData | null = null;
   /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
   flow: ImageData | null = null;
   readonly lo: FieldLow;
@@ -659,7 +661,10 @@ class ChunkBake {
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
       }
-      if (rowCliffs.length && !wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(rowCliffs, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
+      if (rowCliffs.length) {
+        if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(rowCliffs, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
+        if (cliffShade(rowCliffs, x, y, seed)) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = 255;
+      }
       const i = (px + py * CHUNK) * 4;
       d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
     }
@@ -806,6 +811,40 @@ export class Ground {
     return drew;
   }
 
+  /** 見える所に、崖の日の影を焼いた塊があるか。 */
+  hasCliffShade(view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (this.chunks.get(cx + cy * this.cols)?.h) return true;
+    return false;
+  }
+
+  /**
+   * 崖の日の影の形を、影の絵（renderer.ts の drawSunShadows）へ写す。描くのは焼いてある塊だけ。m はワールド→画面の行列。
+   * 写した塊の画面の四角（x, y, w, h）を rect に足す。
+   */
+  drawCliffShade(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    const S = CHUNK + CHUNK_OVER;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const h = this.chunks.get(cx + cy * this.cols)?.h;
+        if (!h) continue;
+        const ox = cx * CHUNK, oy = cy * CHUNK;
+        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
+        ctx.drawImage(h, 0, 0, S, S);
+        // 回した塊の四隅を囲む四角。
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [a, b] of [[ox, oy], [ox + S, oy], [ox, oy + S], [ox + S, oy + S]]) {
+          const sx = m[0] * a + m[2] * b + m[4], sy = m[1] * a + m[3] * b + m[5];
+          x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+        }
+        rect.push(Math.floor(x0), Math.floor(y0), Math.ceil(x1 - x0) + 1, Math.ceil(y1 - y0) + 1);
+      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
   /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
     this.takeDirty();
@@ -828,7 +867,7 @@ export class Ground {
   }
 
   /** 一つの塊を、その場ですべて焼く（テストと道具が使う）。 */
-  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null } {
     const job = this.startBake(world, cx, cy);
     this.bakeRows(job, Infinity);
     return this.paint(job);
@@ -845,7 +884,7 @@ export class Ground {
   }
 
   /** 焼き終えた塊の値を絵にする。 */
-  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null } {
     const { c, ctx, img, k } = job;
     ctx.putImageData(img, 0, 0);
     let s: HTMLCanvasElement | null = null;
@@ -860,7 +899,13 @@ export class Ground {
       f.width = f.height = CHUNK / FLOW_STEP;
       f.getContext('2d')!.putImageData(k.flow, 0, 0);
     }
-    return { c, s, f };
+    let h: HTMLCanvasElement | null = null;
+    if (k.shade) {
+      h = document.createElement('canvas');
+      h.width = h.height = CHUNK;
+      h.getContext('2d')!.putImageData(k.shade, 0, 0);
+    }
+    return { c, s, f, h };
   }
 
   /**
