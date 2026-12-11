@@ -726,8 +726,9 @@ export class Renderer {
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のフレームが残る）。
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const corners = [cam.toWorld(0, 0), cam.toWorld(cam.w, 0), cam.toWorld(0, cam.h), cam.toWorld(cam.w, cam.h)];
-    if (corners.some((c) => c.x < 0 || c.y < 0 || c.x > WORLD_W || c.y > WORLD_H)) {
+    // 持ち上がった地面は平らな位置より上に写るので、世界の端の地面が画面の端まで届かないことがある。見える範囲（持ち上がる分を含む）で見る。
+    const vr = cam.viewRect(0);
+    if (vr.x0 < 0 || vr.y0 < 0 || vr.x1 > WORLD_W || vr.y1 > WORLD_H) {
       ctx.fillStyle = '#0c0d0f';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
@@ -2197,13 +2198,12 @@ export class Renderer {
     const keyOf = (x: number, y: number) => cam.flatY(x, y);
 
     const kn = g.body;
-    const kScr = cam.toScreen(kn.x, kn.y);
     // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
     // 主人公の形を抜く物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
-    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
     // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
     this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。

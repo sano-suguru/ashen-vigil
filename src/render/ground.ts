@@ -1208,8 +1208,8 @@ export class Ground {
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
-    // 前のフレームに使い、このフレームに使わなかった絵と網を捨てる。
-    if (gl) this.gl!.sweep();
+    // しばらく使わなかった絵と網を捨てる。覚えた地面の絵を写している間は WebGL で描かないので、数えない（動き出した時に全部作り直さない）。
+    if (gl && !this.still.held) this.gl!.sweep();
   }
 }
 
