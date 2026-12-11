@@ -3222,7 +3222,9 @@ export class Renderer {
    * 四角は建物の真ん中からの（回す前の）x0..x1・y0..y1 で、out だけ外へ離す（畑は縁の編み垣と重ならないように離す）。
    */
   private ropeSides(b: Building, out: number, x0: number, y0: number, x1: number, y1: number): { x: number; y: number; rot: number; len: number; seed: number }[] {
-    const hw = (x1 - x0) / 2 + out, hd = (y1 - y0) / 2 + out, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    // 角は整数に丸める：辺の長さは模型を組む時に整数に丸まるので、丸めないと辺の端が隣の辺の角の杭からずれる（建物の体は 2.5 刻みで端数が出る）。
+    x0 = Math.round(x0 - out); y0 = Math.round(y0 - out); x1 = Math.round(x1 + out); y1 = Math.round(y1 + out);
+    const hw = (x1 - x0) / 2, hd = (y1 - y0) / 2, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
