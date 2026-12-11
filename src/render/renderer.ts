@@ -208,7 +208,7 @@ interface Mote {
   kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust' | 'build';
   /**
    * 立ち上った所の地面の見た目の高さ（火や煙突から上る粒だけ。初めて動かす時に測る。ほかの粒は NaN）。上る粒は z をここから測る：
-   * その場の地面から測ると、風に流されて崖の縁を越える所で、煙の柱が崖の高さだけ跳ぶ。地を這う粒（風の葉・塵）と降る灰は、その場の地面から測る。
+   * その場の地面から測ると、風に流されて崖の縁を越える所で、煙の柱が崖の高さだけ跳ぶ。地を這う粒（風の葉・塵・穢れの靄・土煙）と降る灰は、その場の地面から測る。
    */
   g?: number;
   /** 煙の根元が火に照らされるか（狼煙の煙）。 */
@@ -1368,7 +1368,7 @@ export class Renderer {
     // 場面に灰の色を入れたままか（灰のほかの粒が色を変えたら入れ直す）。
     let ashStyle = false;
     for (const m of this.motes) {
-      if (m.g === undefined) m.g = m.kind === 'gust' || m.kind === 'dust' || m.kind === 'ash' ? NaN : cam.groundAt(m.x, m.y);
+      if (m.g === undefined) m.g = m.kind === 'gust' || m.kind === 'dust' || m.kind === 'ash' || m.kind === 'miasma' || m.kind === 'build' ? NaN : cam.groundAt(m.x, m.y);
       m.life += dt;
       m.x += m.vx * dt + (m.kind === 'ember' ? Math.sin(time * 3 + m.max * 9) * 6 * dt : Math.sin(time * 0.7 + m.max) * 3 * dt);
       m.y += m.vy * dt;
@@ -3273,12 +3273,13 @@ export class Renderer {
   }
 
   /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。 */
-  private drawRim(sp: Sprite, x: number, y: number, z: number, scale: number, alpha = 1): void {
+  /** bz は台に隠れる切り口を測る高さ（drawSprite と同じ、水に沈めない高さ）。 */
+  private drawRim(sp: Sprite, x: number, y: number, z: number, bz: number, scale: number, alpha = 1): void {
     const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
     const rim = rimOf(sp.canvas), o = Math.max(1, Math.round(k));
     // 手前の持ち上がった台に隠れた下の方には、縁も描かない（drawSprite と同じ切り口で。縁は一画素外へはみ出すので、その分広く測る）。
-    const edge = this.cam.buryEdge(x, y, z, Math.max(sp.ax, sp.canvas.width - sp.ax) * k + o);
+    const edge = this.cam.buryEdge(x, y, bz, Math.max(sp.ax, sp.canvas.width - sp.ax) * k + o);
     if (edge) this.clipAbove(edge);
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 0.7 * alpha;
@@ -3588,7 +3589,7 @@ export class Renderer {
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
     this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);

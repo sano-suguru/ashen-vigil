@@ -28,7 +28,7 @@ const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFo
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
-const cliffBlocks = CliffMap.blocks, cliffInWall = CliffMap.inWall, CLIFF_WALL = CLIFF_WALL_;
+const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
 /** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
@@ -2477,7 +2477,7 @@ export class World {
   }
 
   /**
-   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマスと、角が壁の中にかかるマス（CliffMap.inWall）。地面の絵と同じ測り方なので、
+   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマスと、角が壁の中にかかるマス。地面の絵と同じ測り方なので、
    * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
    */
   eachCliffCell(p: Prop, each: (k: number) => void): void {
@@ -2495,7 +2495,7 @@ export class World {
       let lo = Infinity, hi = -Infinity, tall = false;
       for (let c = 0; c < 4; c++) {
         if (!m.at(x0 + (c & 1) * CELL, y0 + (c >> 1) * CELL, CLIFF_CELL_REACH) || m.li !== p.level) continue;
-        if (cliffInWall(0, m.f, m.rise)) tall = true;
+        if (cliffTall(m.f, m.rise)) tall = true;
         if (m.v < lo) lo = m.v;
         if (m.v > hi) hi = m.v;
       }
