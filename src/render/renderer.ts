@@ -117,12 +117,22 @@ const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.
 /** 太陽の高さ（地平からの角度）。 */
 const SUN_ELEV = (40 * Math.PI) / 180;
 /**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の濃さ（姿は細く、影も細い線になるので、物の影と同じ濃さでは地面に紛れる）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
+ * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の、真昼の濃さ（姿は細く、影も細い線になるので、物の影より少し濃くしないと地面に紛れる。日が弱まっても物の影ほど薄れない：figShade）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
  * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.75, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.45, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+/**
+ * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・跳ぶ・倒れる・宙の者）に地に着いて見せるための物で、
+ * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
+ */
+const ROUND_FADE_SUN = 0.15;
+/**
+ * 日の強さ k での、人物の姿の形の影の濃さ。物の影（sh × k）と同じ割合で薄めると、夕方や曇りで細い影が地面に紛れるので、
+ * 日の強さの平方根で薄める（真昼は物の影に近く、日が弱いほど物の影より濃く残る）。
+ */
+function figShade(k: number): number { return SUN_TUNE.figSh * Math.sqrt(Math.max(0, k)); }
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
@@ -1960,7 +1970,7 @@ export class Renderer {
         }
         wc.globalCompositeOperation = 'source-over';
       }
-      wc.globalAlpha = figs.cvs.length ? T.sh / T.figSh : 1;
+      wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
       for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
@@ -1977,7 +1987,7 @@ export class Renderer {
       src = wk;
     }
     const ctx = this.ctx;
-    ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
+    ctx.globalAlpha = figs.cvs.length ? figShade(sun.k) : T.sh * sun.k;
     ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -2050,8 +2060,8 @@ export class Renderer {
     const wet = this.wading(x, y);
     if (wet) alpha *= 0.35;
     const cast = owner && !wet ? this.castOf(owner) : null;
-    // 日の影の濃さ（drawSunShadows で落とした分）。
-    let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k) : 0;
+    // 形の日の影が出ている分だけ、丸い影を薄める。
+    let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k / ROUND_FADE_SUN) : 0;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2 && !wet) {
       for (let i = 0; i < this.frameLights.length; i++) {
