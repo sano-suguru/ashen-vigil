@@ -70,10 +70,10 @@ export class SnowPrints {
   private steps = new WeakMap<object, Step>();
 
   /**
-   * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は雪の厚さ（0 なら雪がない）。
+   * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は地面のドット（整数の座標）の雪の厚さ（0 なら雪がない）。
    * jitter は 0..1 のくじ（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。
    */
-  update(now: number, walkers: Iterable<Walker>, snowAt: (x: number, y: number) => number, jitter: () => number = Math.random): void {
+  update(now: number, walkers: Iterable<Walker>, snowAt: (dotX: number, dotY: number) => number, jitter: () => number = Math.random): void {
     const ps = this.prints;
     let drop = 0;
     while (drop < ps.length && now - ps[drop].t > LIFE) drop++;
@@ -147,13 +147,15 @@ export class SnowPrints {
  * （跡の中心だけで見ると、形の端や筋の尾が氷や橋、地面の見える所にはみ出す）。置く時に一度だけ見て覚え、描く時は見ない。
  */
 function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len: number, snowAt: (x: number, y: number) => number): number[] {
-  const out: number[] = [];
-  let tried = 0;
+  const out: number[] = [], seen: number[] = [];
   const put = (wx: number, wy: number, tone: number, k: number) => {
     const dx = Math.floor(wx), dy = Math.floor(wy);
-    // 同じドットに二つの点が落ちたら、二度描かずに深い方（濃さの番号の小さい方）を残す。
-    for (let i = 0; i < out.length; i += 4) if (out[i] === dx && out[i + 1] === dy) { if (tone < out[i + 2]) out[i + 2] = tone; return; }
-    tried++;
+    // 同じドットに二つの点が落ちたら、二度見ずに深い方（濃さの番号の小さい方）を残す（雪のないドットも一度だけ数える）。
+    for (let i = 0; i < seen.length; i += 2) if (seen[i] === dx && seen[i + 1] === dy) {
+      for (let j = 0; j < out.length; j += 4) if (out[j] === dx && out[j + 1] === dy && tone < out[j + 2]) out[j + 2] = tone;
+      return;
+    }
+    seen.push(dx, dy);
     if (snowAt(dx, dy) > MIN_DEPTH) out.push(dx, dy, tone, k);
   };
   if (feet === 'drag') {
@@ -163,10 +165,10 @@ function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len
       const b = -len * (i / n);
       put(x + ux * b, y + uy * b, i < 2 ? 0 : 1, DRAG_ALPHA);
     }
-    return out.length >= tried * MIN_SHARE * 4 ? out : NO_DOTS;
+    return out.length * 2 >= seen.length * MIN_SHARE * 4 ? out : NO_DOTS;
   }
   // 横の向き（歩いた向きの左）。
   const sx = -uy, sy = ux;
   for (const [f, sd, tone] of SHAPE[feet]) put(x + ux * f + sx * sd, y + uy * f + sy * sd, tone, 1);
-  return out.length >= tried * MIN_SHARE * 4 ? out : NO_DOTS;
+  return out.length * 2 >= seen.length * MIN_SHARE * 4 ? out : NO_DOTS;
 }

@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge, blightDepth, safeDepth, SCORCH_REACH } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -244,6 +244,8 @@ function treeLook(g: Game, p: Prop, season: number): number {
   return treeVariant(p.variant, season);
 }
 
+// 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -1614,8 +1616,8 @@ export class Renderer {
     if (!this.snowNow || g.flowing?.between) return;
     const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
     // 地面を焼く時と同じ決まりで、ドット (x, y) の雪の厚さを見る（穢れた土にはない。焦げ跡は草が戻るにつれて雪がかぶる）。
-    const snowAt = (x: number, y: number) => {
-      const gr = bakedGroundAt(w, x, y);
+    const snowAt = (fx: number, fy: number) => {
+      const x = Math.floor(fx), y = Math.floor(fy), gr = bakedGroundAt(w, x, y);
       let d = snowDepth(gr, level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
       if (d <= 0) return 0;
       let melt = 0;

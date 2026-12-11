@@ -145,7 +145,7 @@ describe('地面を焼く', () => {
   test('焼く時の外で引いた草の房と小石（足跡が見る）は、焼く時と同じ', () => {
     const seed = 4242, x0 = CHUNK * 3, ms = new MicroShape(seed, x0);
     let shaped = 0;
-    for (const g of [G_GRASS, G_FIELD, G_ROCK, G_VILLAGE]) {
+    for (let g = 0; g < 32; g++) {
       for (let y = 500; y < 560; y++) {
         ms.row(y);
         for (let px = 0; px < 80; px++) {
