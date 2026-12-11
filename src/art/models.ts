@@ -2076,8 +2076,11 @@ export function treeVariant(base: number, season: number): number {
   return base <= 2 ? 8 + base + season * 8 : base;
 }
 
-/** 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。 */
-export function snowCover(m: VoxelModel, seed: number): void {
+/**
+ * 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。
+ * level は雪の深さ（0..1）で、浅いほど地の覗く所が多い。
+ */
+export function snowCover(m: VoxelModel, seed: number, level = 1): void {
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       for (let z = m.h - 1; z >= 0; z--) {
@@ -2087,7 +2090,7 @@ export function snowCover(m: VoxelModel, seed: number): void {
         const rgb = v & 0xffffff;
         if (rgb === C.ember || rgb === C.emberHot || rgb === C.forgeHot || rgb === C.forgeCore) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
-        if (hh(x, y, 0, seed) < 0.2 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
+        if (hh(x, y, 0, seed) < 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
         m.put(x, y, z, c);
         break;
