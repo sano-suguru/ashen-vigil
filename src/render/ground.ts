@@ -13,7 +13,9 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { cliffSegs, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
+import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
+import type { CliffMap } from '../world/cliffs';
+import type { Prop } from '../game/types';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -22,7 +24,7 @@ const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_O
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
-const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH;
+const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
@@ -399,8 +401,8 @@ class ChunkBake {
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
-  /** 地面に描く崖の段差（cliffpaint.ts）。 */
-  readonly cliffs: CliffSeg[]; readonly rowCliffs: CliffSeg[] = []; readonly rgb = [0, 0, 0];
+  /** 地面に描く崖の段差（cliffpaint.ts）：塊にかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
+  readonly cliffs: Prop[]; readonly rowCliffs: Prop[] = []; readonly cliffMap: CliffMap; readonly rgb = [0, 0, 0];
 
   constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray) {
     const seed = (this.seed = world.seed);
@@ -426,7 +428,8 @@ class ChunkBake {
     this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
-    this.cliffs = cliffSegs(world.props, X0, Y0, X1, Y1);
+    this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
+    this.cliffMap = world.cliffs;
   }
 
   /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
@@ -662,8 +665,13 @@ class ChunkBake {
         }
       }
       if (rowCliffs.length) {
-        if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(rowCliffs, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
-        if (cliffShade(rowCliffs, x, y, seed)) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = 255;
+        let near = false;
+        for (let ci = 0; ci < rowCliffs.length; ci++) if (Math.abs(x - rowCliffs[ci].x) < CLIFF_REACH_) { near = true; break; }
+        const cm = this.cliffMap;
+        if (near && cm.at(x, y, CLIFF_VMAX_, true)) {
+          if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
+          if (cliffShade(cm, x, y, seed)) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = 255;
+        }
       }
       const i = (px + py * CHUNK) * 4;
       d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;

@@ -8,7 +8,7 @@ import { FOOTPRINT_DATA, MODEL_DATA } from '../../src/game/footprint-data';
 import { footprintTable, modelTable } from '../helpers/footprint';
 import type { Game } from '../../src/game/game';
 import type { Prop } from '../../src/game/types';
-import { CELL, GRID_W, CLIFF_HALF_LEN } from '../../src/game/constants';
+import { CELL, GRID_W } from '../../src/game/constants';
 import { G_GRASS, N_BLOCK, N_FREE, N_WALL, propRot } from '../../src/world/world';
 import { friendlyPassable, residentPassable } from '../../src/world/nav';
 import { hasStair, stairOf } from '../../src/game/watch';
@@ -91,34 +91,34 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
       }
   });
 
-  test('崖は、地面に描く岩肌の帯（等高線に沿う四角）を塞ぎ、帯は斜めにもすり抜けられない（§17）', () => {
+  test('崖は、地面に描く岩肌の帯（等高線に沿う）を塞ぎ、崖の物のそばでは帯を斜めにもすり抜けられない（§17）', () => {
     const g = newGame();
     const w = g.world;
-    const at = clearField(g);
-    for (const rot of [0, 0.6, 1.2, 2.3, Math.PI / 4]) {
-      w.props.push({ kind: 'cliff', variant: 0, x: at.x, y: at.y, r: 9, amount: 0, rot });
-      w.rebuildBaseNav();
-      const ax = Math.cos(rot), ay = Math.sin(rot);
-      // 帯の真ん中あたり（端の丸めを除く）で、高い側の空いたマスと低い側の空いたマスが、斜めにも隣り合わない。
+    const levels = w.terrain.cliffLevels;
+    const cliffs = w.props.filter((p) => p.kind === 'cliff' && !p.hidden);
+    expect(cliffs.length, '崖がある').toBeGreaterThan(20);
+    let checked = 0;
+    for (const p of cliffs.slice(0, 60)) {
+      // 崖の物のそば（崖の高さがいっぱいの所）で、高い側の空いたマスと低い側の空いたマスが、斜めにも隣り合わない。
+      const L = levels[p.level!];
       const side = new Map<number, number>();
-      const R = Math.ceil(CLIFF_HALF_LEN / CELL) + 3;
-      for (let gy = Math.floor(at.y / CELL) - R; gy <= Math.floor(at.y / CELL) + R; gy++)
-        for (let gx = Math.floor(at.x / CELL) - R; gx <= Math.floor(at.x / CELL) + R; gx++) {
-          const dx = gx * CELL + CELL / 2 - at.x, dy = gy * CELL + CELL / 2 - at.y;
-          if (Math.abs(dx * ax + dy * ay) > CLIFF_HALF_LEN - CELL) continue;
-          const k = gx + gy * GRID_W;
-          if (w.baseNav[k] === N_FREE) side.set(k, Math.sign(-dx * ay + dy * ax));
-        }
       let blocked = 0;
+      const R = 2;
+      for (let gy = Math.floor(p.y / CELL) - R; gy <= Math.floor(p.y / CELL) + R; gy++)
+        for (let gx = Math.floor(p.x / CELL) - R; gx <= Math.floor(p.x / CELL) + R; gx++) {
+          const k = gx + gy * GRID_W;
+          if (w.baseNav[k] !== N_FREE) { blocked++; continue; }
+          side.set(k, Math.sign(w.terrain.hAt(gx * CELL + CELL / 2, gy * CELL + CELL / 2) - L));
+        }
+      expect(blocked, '塞ぐマスがある').toBeGreaterThan(3);
       for (const [k, s] of side)
         for (const d of [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1]) {
           const o = side.get(k + d);
-          expect(o === undefined || o === s, `rot ${rot}`).toBe(true);
+          expect(o === undefined || o === s, `崖 (${p.x.toFixed(0)},${p.y.toFixed(0)})`).toBe(true);
         }
-      for (let k = 0; k < w.baseNav.length; k++) if (w.baseNav[k] === N_BLOCK && Math.hypot((k % GRID_W) * CELL - at.x, Math.floor(k / GRID_W) * CELL - at.y) < 40) blocked++;
-      expect(blocked, '塞ぐマスがある').toBeGreaterThan(8);
-      w.props.pop();
+      checked++;
     }
+    expect(checked).toBeGreaterThan(20);
   });
 
   test('宿屋の跡は、建物の形いっぱいに塞ぐ（以前は真ん中の丸 r = 30 だけを塞ぎ、壁の辺りをすり抜けた）', () => {
@@ -226,8 +226,9 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
   test('崖に重なる岩は、崖のマスに物の番号を付けない（住民がすり抜けず、岩を取っても穴が開かない）', () => {
     const g = newGame();
     const w = g.world;
-    const at = clearField(g);
-    w.props.push({ kind: 'cliff', variant: 0, x: at.x, y: at.y, r: 9, amount: 0, rot: 0 });
+    // 世界にある崖の帯のマス（崖の形は地形の等高線から取るので、平らな所には作れない）。
+    const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && w.baseNav[w.cellOf(p.x, p.y)] === N_BLOCK)!;
+    const at = { x: Math.floor(c.x / CELL) * CELL + CELL / 2, y: Math.floor(c.y / CELL) * CELL + CELL / 2 };
     w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
     const i = w.props.length - 1;
     w.rebuildBaseNav();
