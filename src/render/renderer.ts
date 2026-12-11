@@ -10,7 +10,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -266,6 +266,11 @@ function nearSoil(w: Game['world'], x: number, y: number): boolean {
   }
   return false;
 }
+/** 建物の陰の伸び（高さ 1 あたり）：昼の影と同じ向きと長さ（日は世界に決まった向きにある）。 */
+function shadeReach(): [number, number] {
+  const len = SUN_TUNE.len / Math.tan(SUN_ELEV);
+  return [-SUN_DIR[0] * len, -SUN_DIR[1] * len];
+}
 /** 冬の地面に雪の陰を落とさない建物（地面に伏せた物と、雪の陰が見えないほど小さい物）。 */
 const NO_SHADE_TYPES = new Set<string>(['farm', 'graveplot', 'fencestep', 'brazier', 'noticeboard', 'ashstele']);
 /** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）は絵と同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
@@ -291,6 +296,8 @@ export class Renderer {
   private warmKey = '';
   private warmQuick = '';
   private warmTick = 0;
+  /** 冬の前に陰の形を作っておく間合い（prepareShade。0 は作っていない形があるかもしれない）。 */
+  private shadeTick = 0;
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
   private prints = new SnowPrints();
@@ -562,6 +569,7 @@ export class Renderer {
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
     clearShadeMasks();
+    this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
@@ -708,6 +716,7 @@ export class Renderer {
     pm('下ごしらえ');
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
+      else this.prepareShade(g);
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
       this.ground.draw(ctx, cam.matrix(), view);
     }
@@ -1601,14 +1610,32 @@ export class Renderer {
       else if (b.type === 'brazier' && !b.unlit && !(this.scenery && fellBy(g, b, this.sceneryDay))) out.push({ x: b.x, y: b.y, r: 16 });
     }
     this.warmList = out;
-    // 陰は昼の影と同じ向きと長さ（日は世界に決まった向きにある）。
-    const len = SUN_TUNE.len / Math.tan(SUN_ELEV), dx = -SUN_DIR[0] * len, dy = -SUN_DIR[1] * len;
+    const [dx, dy] = shadeReach();
     const shade: Shade[] = [];
     for (const b of g.buildings) {
       if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
       shade.push({ x: b.x, y: b.y, m: shadeMask(BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy) });
     }
     this.shadeList = shade;
+  }
+
+  /**
+   * 冬でない間に、建物の陰の形を一フレームに一つずつ作っておく（§50）。
+   * 作っていないと、冬に入った最初のフレームにすべての建物の形を一度に作り、画面が止まる。陰の形は雪の深さによらない。
+   * みな作ってある間は、建つ・姿が変わるのを WARM_EVERY フレームごとに見る。
+   */
+  private prepareShade(g: Game): void {
+    if (this.shadeTick > 0 && ++this.shadeTick < WARM_EVERY) return;
+    const [dx, dy] = shadeReach();
+    for (const b of g.buildings) {
+      if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
+      const name = BUILD_DEFS[b.type].model, v = shadeVariant(b);
+      if (hasShadeMask(name, v, b.rot, BUILDING_SCALE, dx, dy)) continue;
+      shadeMask(name, v, b.rot, BUILDING_SCALE, dx, dy);
+      this.shadeTick = 0;
+      return;
+    }
+    this.shadeTick = 1;
   }
 
   /** 雪の上の足跡（§50）：歩いている者の足元に残し、すぐに薄れる。雪のない日は何もしない。 */
