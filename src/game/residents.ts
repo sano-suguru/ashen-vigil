@@ -223,7 +223,7 @@ export const GIVE_UP_SEC = 12;
 /** 諦めた歩みの数（仕事の種類ごと。仕事のない歩みは「なし」）。数字を見る道具（tools/sim/walk.ts）のためだけに数え、ゲームは読まない。 */
 export const giveUps: Record<string, number> = {};
 
-/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す）。 */
+/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す。walkTo を呼ぶたびに消すので、読まない呼ぶ側の印は残らない）。 */
 const gaveUp = new WeakSet<Resident>();
 
 /** 直前の walkTo が、近づけずに諦めたか（読んだら消す）。 */
@@ -281,6 +281,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
   g.walkNoPath = false;
+  gaveUp.delete(r);
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -325,7 +326,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       g.walkNodes = searched.nodes;
       g.walkNoPath = !p;
       r.path = p ?? [];
-      r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+      r.pathFail = p ? 0 : 1;
       // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
       if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
     }
@@ -346,15 +347,10 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   } else {
     m.t += dt;
     if (m.t > GIVE_UP_SEC) {
-      const kind = m.task?.kind ?? 'なし';
-      giveUps[kind] = (giveUps[kind] ?? 0) + 1;
-      gaveUp.add(r);
-      walkMem.delete(r);
-      if (r.task === m.task) r.task = null;
+      quitWalk(r, m);
       r.path = [];
       r.pathFor = '';
       r.pathFail = 0;
-      r.moving = false;
       return false;
     }
   }
@@ -390,12 +386,29 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
-  // 道が見つからないまま遠い時は諦める。
-  if ((r.pathFail ?? 0) > 3 && d > 30) {
-    r.pathFail = 0;
-    return true;
+  // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
+  //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（見張りの持ち場へ・
+  //   手負いが聖堂へ退く・旅人が聖堂へ逃げる）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
+  //   同じ行き先と地面のうちは、また探しても見つからず、重いだけ。諦めた数は、最初の一度だけ数える（数えたら pathFail を一つ進める）。
+  if ((r.pathFail ?? 0) > 3 && d > 30 && !r.task) {
+    const first = r.pathFail === 4;
+    if (first) r.pathFail!++;
+    quitWalk(r, m, first);
+    return false;
   }
   return false;
+}
+
+/** 近づけずに諦める：呼ぶ側に知らせ（tookGiveUp）、仕事を空にする。 */
+function quitWalk(r: Resident, m: WalkMem, count = true): void {
+  if (count) {
+    const kind = m.task?.kind ?? 'なし';
+    giveUps[kind] = (giveUps[kind] ?? 0) + 1;
+  }
+  gaveUp.add(r);
+  walkMem.delete(r);
+  if (r.task === m.task) r.task = null;
+  r.moving = false;
 }
 
 export function enter(g: Game, r: Resident, b: Building): void {
@@ -700,6 +713,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
+  if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
@@ -709,11 +723,35 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
+  if (walkInside(g, r, b, dt)) deposit(g, r);
+}
+
+/**
+ * 籠もる所（家・聖堂）へ歩いて着けないと分かった夜（夜番明けの朝のうち）なら、止まった所で待たせて true（§31。着けない戸口へ
+ * 向かい直し続けない）。その夜（その朝）のうちは、地面の版が変わっても向かい直さない（門が開け閉めされるたびに版が変わり、
+ * そのたびに着けない戸口へ歩き直していた）。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
+ */
+function waitOutside(g: Game, r: Resident): boolean {
+  const hold = g.homeHold.get(r.id);
+  if (!hold || hold.day !== g.clock.day || hold.night !== g.night || r.task?.kind === 'flee') return false;
+  r.moving = false;
+  r.state = 'idle';
+  return true;
+}
+
+/** 籠もる所の戸口へ歩いて入る（入ったら true）。着けずに諦めたら覚えて（waitOutside）、止まった所で立つ。 */
+function walkInside(g: Game, r: Resident, b: Building, dt: number): boolean {
+  tookGiveUp(r);
   if (walkToDoor(g, r, b, dt, 5)) {
-    if (r.carrying) deposit(g, r);
     enter(g, r, b);
     r.task = null;
+    return true;
   }
+  if (tookGiveUp(r)) {
+    g.homeHold.set(r.id, { day: g.clock.day, night: g.night });
+    r.state = 'idle';
+  }
+  return false;
 }
 
 function dayBehaviour(g: Game, r: Resident, dt: number): void {
@@ -1291,8 +1329,8 @@ function boneSpot(g: Game, r: Resident, bone: { x: number; y: number }): { x: nu
 }
 
 /**
- * 倒れた獲物をやめて、その日のうちは狙わない（r.huntGaveUp。夜明けに忘れる）。近づけずに諦めた・道がなく遠くで着いたことに
- * された獲物（柵の囲いの中・川の向こう）を、選び直して一日じゅう拾いに行き続けないように。
+ * 倒れた獲物をやめて、その日のうちは狙わない（r.huntGaveUp。夜明けに忘れる）。近づけずに諦めた獲物
+ * （柵の囲いの中・川の向こう）を、選び直して一日じゅう拾いに行き続けないように。
  */
 function quitHunt(r: Resident, id: number): void {
   (r.huntGaveUp ??= []).push(id);
@@ -1499,8 +1537,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
-        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、その日のうちは狙わない。
-        if ((reached && dist(r.x, r.y, at.x, at.y) > 6) || tookGiveUp(r)) { quitHunt(r, an.id); return; }
+        // 拾うのは、拾う所に着いた時だけ。近づけずに諦めたら（川や柵の向こうで道がない時も）、その日のうちは狙わない。
+        if (tookGiveUp(r)) { quitHunt(r, an.id); return; }
         if (reached) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
@@ -1759,8 +1797,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 祈っていた骨がなくなった（ほかの者が弔った）ら、祈った時を清めに持ち越さない。
         if (!bone && g.boneAim.delete(r.id)) t.t = 0;
         // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
-        //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた・道がなく
-        //   遠くで着いたことにされた骨は、今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
+        //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた骨は、
+        //   今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && (dist(bone.x, bone.y, r.x, r.y) > 10 || wallBetween(g.world, r.x, r.y, bone.x, bone.y) || !sameLand(g.world, r.x, r.y, bone.x, bone.y))) {
           const sp = boneSpot(g, r, bone);
           if (!sp) { skipB.add(bone.id); return; }
@@ -1770,15 +1808,14 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (tookGiveUp(r)) { skipB.add(bone.id); r.task = t; }
             return;
           }
-          if (dist(sp.x, sp.y, r.x, r.y) > 8) { skipB.add(bone.id); return; }
         }
-        // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。戻れなければ
-        //   （近づけずに諦めた・道がなく遠くで着いたことにされた）、今日の清めはやめる（離れた所から清めない）。
+        // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。戻れずに
+        //   諦めたら（walkTo は仕事を空にする）、今日の清めはやめる（離れた所から清めない）。
         if (!bone) {
           const back = standPoint(g, t.x, t.y);
           if (dist(r.x, r.y, back.x, back.y) > 14) {
             tookGiveUp(r);
-            if (walkTo(g, r, back.x, back.y, dt, 14) && dist(r.x, r.y, back.x, back.y) > 14) { r.task = null; r.moving = false; }
+            walkTo(g, r, back.x, back.y, dt, 14);
             tookGiveUp(r);
             return;
           }
@@ -2018,10 +2055,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     if (climbDown(g, r, dt)) return true;
     // 朝は眠り、昼過ぎから持ち場の近くで過ごす。
     if (g.clock.t < dayLen(g.cal, g.clock.day) * 0.4) {
-      if (r.inside == null) {
+      if (r.inside == null && !waitOutside(g, r)) {
         const s = shelterOf(g, r);
         if (s && (!r.task || r.task.kind !== 'home')) setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-        if (s && walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+        if (s) walkInside(g, r, s, dt);
       }
       return true;
     }
@@ -2039,6 +2076,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
       if (walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+      else if (tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     }
     return true;
   }
@@ -2586,30 +2624,27 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     return;
   }
   if (held) g.watchPostHold.delete(r.id);
-  if (!alarm) tookGiveUp(r);
-  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
-  //   本当に着いたかを確かめる（持ち場へも同じ）。
+  tookGiveUp(r);
+  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。
   const sp = alarm ? at : standPoint(g, at.x, at.y);
   const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
-  // 道のないまま遠くで着いたことにされたか。
-  const far = arrived && Math.hypot(r.x - sp.x, r.y - sp.y) > 20;
-  if (toStruck && (arrived ? far : tookGiveUp(r))) {
+  const quit = !arrived && tookGiveUp(r);
+  if (toStruck && quit) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });
     g.watchStruckSkip.set(r.id, sk);
     return;
   }
-  if (toPost && (far || (!arrived && tookGiveUp(r)))) {
-    // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
-    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のフレームから向かい直す。
+  if (quit) {
+    // 近づけずに諦めたら、止まった所で立つ。道がない時は探し直さずに毎フレーム諦めるので、そこで立ち続ける
+    //   （歩く姿のまま柵に向かい続けない）。近づけずに長く経って諦めた時は、次のフレームから向かい直す。
+    //   柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ覚えを付ける（柵の外や遠くでは付けない）。
     const hold = fixed && dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
     if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day, nav: g.world.navVersion });
-    if (hold || far) {
-      r.state = 'idle';
-      r.moving = false;
-      faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
-    }
+    r.state = 'idle';
+    r.moving = false;
+    faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
     return;
   }
   if (arrived) {
@@ -2759,8 +2794,8 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
-  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
-  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
+  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない。
+  if (!arrived && tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
   // 着いた所と、続けて次の破れ目へ移った所から、振り上げて打つ（前の振りの続きで、一振り目を多く数えない）。
   if (r.state !== 'work' || g.plugFor.get(r.id) !== b.id) r.anim = 0;
@@ -2881,6 +2916,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+    else if (s && tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     return true;
   }
   g.watchFalling.delete(r.id);
@@ -2967,10 +3003,11 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { id: number; x: 
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.cal, g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
+  if (waitOutside(g, r)) return true;
   const s = shelterOf(g, r);
   if (!s) return false;
   if (!r.task || r.task.kind !== 'home') setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-  if (walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+  walkInside(g, r, s, dt);
   return true;
 }
 
@@ -3235,6 +3272,7 @@ export function onDawn(g: Game): void {
     r.huntGaveUp = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
   }
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
+  g.homeHold.clear();
   for (const s of g.settlements) {
     if (s.fallen) continue;
     assignHomes(g, s);
