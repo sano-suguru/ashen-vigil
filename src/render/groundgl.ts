@@ -155,6 +155,15 @@ export class GroundGL {
   /** sweep を呼んだ回数（フレームの番号）。 */
   private frame = 0;
 
+  /** WebGL の文脈を失った（GPU の立て直しなど）。失った文脈では何も描けないので、呼ぶ側は平らな地面に戻す。 */
+  lost = false;
+
+  /** 文脈を手放す（世界を替えて地面を作り直す時。ブラウザが一度に持てる文脈の数には限りがある）。 */
+  dispose(): void {
+    this.lost = true;
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   static create(lift: LiftField): GroundGL | null {
     try {
       const cv = document.createElement('canvas');
@@ -169,6 +178,7 @@ export class GroundGL {
   private constructor(cv: HTMLCanvasElement, gl: WebGL2RenderingContext, private readonly lift: LiftField) {
     this.canvas = cv;
     this.gl = gl;
+    cv.addEventListener('webglcontextlost', () => { this.lost = true; });
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);

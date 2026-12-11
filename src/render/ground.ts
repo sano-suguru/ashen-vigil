@@ -833,7 +833,15 @@ export class Ground {
   /** 地面を高さに持ち上げて描けるか（WebGL2 が使えるか）。使えなければ地面は平らに描く。 */
   get lifted(): boolean {
     if (this.gl === undefined) this.gl = GroundGL.create(this.lift);
+    // 文脈を失ったら、この地面はそれからずっと平らに 2D で描く。
+    if (this.gl?.lost) this.gl = null;
     return !!this.gl;
+  }
+
+  /** WebGL の文脈を手放す（この地面をもう描かない時）。 */
+  dispose(): void {
+    this.gl?.dispose();
+    this.gl = null;
   }
 
   /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */

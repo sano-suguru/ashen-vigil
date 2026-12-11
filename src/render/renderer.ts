@@ -582,6 +582,7 @@ export class Renderer {
   }
 
   setWorld(g: Game): void {
+    this.ground?.dispose();
     this.ground = new Ground(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
@@ -612,7 +613,7 @@ export class Renderer {
       this.cam.liftMax = CLIFF_LIFT_MAX;
       this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1);
       this.cam.gz = ground.lift.at(g.body.x, g.body.y);
-    } else { this.cam.ground = null; this.cam.groundMax = null; }
+    } else { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
   }
 
   /** 起動の画面で、最初のフレームに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */
@@ -666,6 +667,8 @@ export class Renderer {
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったまとめ絵は、空けない
+    // 地面の WebGL の文脈を失ったら、地面は平らに描くので、画面に写す点も持ち上げない（持ち上げたままだと物が宙に浮く）。
+    if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
     setSnow(snow);
@@ -2848,6 +2851,9 @@ export class Renderer {
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
     ctx.imageSmoothingEnabled = false;
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
+    // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
+    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    if (edge) this.clipAbove(edge);
     if (lean !== 0) {
       // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
       ctx.save();
@@ -2857,17 +2863,8 @@ export class Renderer {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
-      return;
-    }
-    // 手前の持ち上がった台に隠れる下の方は描かない。
-    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x));
-    if (edge) {
-      this.clipAbove(edge);
-      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
-      this.unclip();
-      return;
-    }
-    this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    if (edge) this.unclip();
   }
 
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0): void {

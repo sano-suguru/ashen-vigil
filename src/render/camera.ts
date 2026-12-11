@@ -77,6 +77,13 @@ export class Camera {
     this.rotIndex = (this.rotIndex + d + 8) % 8;
   }
 
+  /** 目当てへ一度に跳ぶ。見ている地面の高さ（gz）も合わせる（残すと、画面全体が上下へ滑って追いつく）。 */
+  jump(x: number, y: number): void {
+    this.x = x;
+    this.y = y;
+    if (this.ground) this.gz = this.ground(x, y);
+  }
+
   update(dt: number, tx: number, ty: number): void {
     const k = 1 - Math.exp(-dt * 8);
     // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置で覚えた絵を、止まっていても毎フレーム描き直す）。

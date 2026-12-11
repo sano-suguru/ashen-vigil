@@ -169,3 +169,26 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
   expect(high).toBeGreaterThan(1000);
   expect(shadeBox(new Uint8ClampedArray(CHUNK * CHUNK * 4), 0, 0)).toBeNull();
 });
+
+test('カメラを一度に跳ばすと、見ている地面の高さも跳んだ先に合い、続けて動かしても画面は上下に滑らない', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden);
+  // 持ち上がった所と、平らな所。
+  let hi: { x: number; y: number } | null = null;
+  for (const c of cliffs) for (const [dx, dy] of [[0, -40], [0, 40], [-40, 0], [40, 0]]) if (!hi && lift.at(c.x + dx, c.y + dy) > 30) hi = { x: c.x + dx, y: c.y + dy };
+  expect(hi).not.toBeNull();
+  const lo = { x: 300, y: 300 };
+  expect(lift.at(lo.x, lo.y)).toBeLessThan(1);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.jump(hi!.x, hi!.y);
+  expect(cam.gz).toBe(lift.at(hi!.x, hi!.y));
+  cam.jump(lo.x, lo.y);
+  expect(cam.gz).toBe(lift.at(lo.x, lo.y));
+  const before = cam.toScreen(lo.x + 10, lo.y + 10);
+  cam.update(1 / 60, lo.x, lo.y);
+  const after = cam.toScreen(lo.x + 10, lo.y + 10);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(0.01);
+});
