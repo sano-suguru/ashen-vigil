@@ -2368,7 +2368,7 @@ export function landShots(g: Game, dt: number): void {
       if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
       if (sh.hit) {
         an.hp -= sh.dmg;
-        g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
+        g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5, angle: Math.atan2(an.y - sh.fy, an.x - sh.fx) });
         if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
         else { an.state = 'run'; an.t = 3; }
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
@@ -3087,9 +3087,9 @@ export function chipResident(g: Game, r: Resident, dmg: number, by: string): voi
 
 /**
  * 住民が傷を受ける。blocked は盾で受けて通った傷（§44）：主人公が盾で受けた時と同じく、噛まれても感染せず、呪われない。
- * 構えが崩れて受けた傷は、打たれた時と同じく退く・逃げ出す（受けきれた傷は chipResident）。
+ * 構えが崩れて受けた傷は、打たれた時と同じく退く・逃げ出す（受けきれた傷は chipResident）。from は打った者の場所（血はそこから離れる向きへ飛ぶ）。
  */
-export function hurtResident(g: Game, r: Resident, dmg: number, by: string, blocked = false): void {
+export function hurtResident(g: Game, r: Resident, dmg: number, by: string, blocked = false, from?: { x: number; y: number }): void {
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   // 跳び退いた始めの間は打たれない（主人公の回避と同じ。arms.ts の DODGE）。
@@ -3104,7 +3104,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   if (roused?.has(r.id)) roused.set(r.id, true);
   // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（体の場所は立つ所・登り口で、高さは持たない。§36）。
   const pose = Watch.poseOf(g, r);
-  g.addFx({ kind: 'blood', x: pose?.x ?? r.x, y: pose?.y ?? r.y, z: (pose?.z ?? 0) + 8, life: 0.5 });
+  g.addFx({ kind: 'blood', x: pose?.x ?? r.x, y: pose?.y ?? r.y, z: (pose?.z ?? 0) + 8, life: 0.5, angle: from && Math.atan2(r.y - from.y, r.x - from.x) });
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
   if (r.hp <= 0 && Downed.canFall(g, r, by)) {

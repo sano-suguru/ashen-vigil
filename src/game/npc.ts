@@ -118,13 +118,14 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   if (s) s.knightGoneDay = g.clock.day;
 }
 
-export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
+/** from は打った者の場所（血はそこから離れる向きへ飛ぶ）。 */
+export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?: { x: number; y: number }): void {
   // 眠り込んだ騎士も傷を負う。跳び退いた始めの間は打たれない（主人公の回避と同じ）。
   if (!npcPresent(n) || dodgeSafe(n.dodge)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
+  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5, angle: from && Math.atan2(n.y - from.y, n.x - from.x) });
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);

@@ -895,10 +895,10 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
   const k = g.body;
   if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg, 'zombie', u) };
   for (const r of g.residents) {
     if (Math.abs(r.x - u.x) > BEETLE.bite || !preyResident(g, GROUND, r)) continue;
-    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
+    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle', false, u) }; // 噛んでも感染しない
   }
   return null;
 }
@@ -1029,8 +1029,8 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
-    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'zombie', { x, y });
+    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
     return;
   }
   u.rootT = (u.rootT ?? 0) - dt;
@@ -1364,11 +1364,11 @@ function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: num
     if (d < bd) { bd = d; best = { x: px, y: py, z: at ? at.z : 0, hit }; }
   };
   if (preyBody(g, AIR)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
-  for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
+  for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow', u));
   for (const r of g.residents) {
     // 亡骸から遠い人は take でも外れるので、先に外す（鴉ごとに、毎歩すべての人の高さを見ない）。
     if (Math.abs(r.x - c.x) > CROW.r || Math.abs(r.y - c.y) > CROW.r || !preyResident(g, AIR, r)) continue;
-    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)); // 噛まないので感染しない
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow', false, u), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;
 }
@@ -2505,17 +2505,17 @@ export function strikeResident(g: Game, u: Undead, r: Resident, dmg: number, blo
 function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
   // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
   const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
-  if (!b) { hurtNpc(g, n, dmg, u.kind); return; }
+  if (!b) { hurtNpc(g, n, dmg, u.kind, u); return; }
   chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
   if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
 }
 
 function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
   const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
-  if (!b) { hurtResident(g, r, dmg, u.kind); return; }
+  if (!b) { hurtResident(g, r, dmg, u.kind, false, u); return; }
   // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
   if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind); return; }
-  hurtResident(g, r, dmg * 0.5, u.kind, true);
+  hurtResident(g, r, dmg * 0.5, u.kind, true, u);
   if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 

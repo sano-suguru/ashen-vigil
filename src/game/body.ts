@@ -384,7 +384,7 @@ function swingHit(g: Game): void {
     an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     onHuntHit(g);
     hitAny = true;
-    g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
+    g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6, angle: a });
     if (an.hp <= 0) {
       an.state = 'down';
       an.t = 0;
@@ -481,7 +481,8 @@ function applyDamage(g: Game, dmg: number, from: number): void {
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。
     const pose = Watch.heroPose(g);
-    g.addFx({ kind: 'blood', x: pose?.x ?? k.x, y: pose?.y ?? k.y, z: (pose?.z ?? 0) + 10, life: 0.5 });
+    // 血は、打った者から離れる向きへ飛ぶ（§38）。
+    g.addFx({ kind: 'blood', x: pose?.x ?? k.x, y: pose?.y ?? k.y, z: (pose?.z ?? 0) + 10, life: 0.5, angle: from + Math.PI });
   }
   if (k.hp <= 0) bodyDown(g);
 }
