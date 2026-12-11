@@ -1366,13 +1366,16 @@ function gateAngles(look: number, fullL: number, fullR: number, ajarR: number): 
   return i < GATE_FRAMES ? [Math.max(0.02, fullL * f), Math.max(0.02, fullR * f)] : [0.02, Math.max(0.02, ajarR * f)];
 }
 
+/** 柵の門の門柱の位置（模型の端から。もう一本は反対の端から同じだけ）。描画側が、建てる前の門の区画の縄を門柱の間で切るのに使う。 */
+export const GATE_POST = 5;
+
 function palisadeGate(look: number): VoxelModel {
   let m = new VoxelModel(32, 6, 19);
   const S = 511;
   // 両端の杭（隣の柵とつながる）
   for (const [cx, top] of [[0.75, 13], [2.75, 12], [29.25, 12], [31.25, 13]] as const) stake(m, cx, 2.5, top, 1.15, Math.round(cx * 7) + S);
   // 太い門柱
-  for (const cx of [5, 27]) {
+  for (const cx of [GATE_POST, 32 - GATE_POST]) {
     m.box(cx - 1, 1, 0, cx + 1, 4, 16, (x, y, z) => {
       let c = jit(mix(C.timber[2], pick(C.bark, x, y, z), 0.3), x, y, z, 0.07);
       if (z < 2) c = mix(c, C.soil[0], 0.4);
@@ -1386,7 +1389,7 @@ function palisadeGate(look: number): VoxelModel {
   m.beam([6.5, 2.5, 12], [9, 2.5, 14.5], 0.5, C.timber[1]);
   m.beam([25.5, 2.5, 12], [23, 2.5, 14.5], 0.5, C.timber[1]);
   // 門柱の松明受け（外側）
-  for (const cx of [5, 27]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
+  for (const cx of [GATE_POST, 32 - GATE_POST]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
   if (look !== 0) {
     // 開いた門：板戸は内側へ振れ、閂は外してある。
     const off = 8;
