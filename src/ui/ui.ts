@@ -457,6 +457,7 @@ export class UI {
   }
 
   toast(text: string): void {
+    if (!text) return; // 知らせることのない時（下ろす亡骸が見つからない時など）
     this.toastEl.textContent = text;
     this.toastT = 3.5;
     this.toastEl.style.opacity = '1';

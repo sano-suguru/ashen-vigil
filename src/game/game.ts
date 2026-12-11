@@ -118,7 +118,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 61;
+export const SAVE_VERSION = 62;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -465,6 +465,8 @@ export class Game {
   watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
+  /** 住民がいま塞いでいる破れ目（住民 ID → 建物 ID。次の破れ目へ移ったら振り上げから打つため。保存しない）。 */
+  plugFor = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
   /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
@@ -491,8 +493,13 @@ export class Game {
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
   /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
   wolfPressed = new Set<string>();
-  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
-  bells = new Map<number, { t: number; strikes: number; cold: boolean; next?: { strikes: number; cold: boolean } }>();
+  /**
+   * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす次の鐘）。
+   * 見せるだけの物で、保存しない（設計書 §41）。
+   */
+  bells = new Map<number, { t: number; ring: Places.Ring; next?: Places.Ring }>();
+  /** 騎士が廃村の瓦礫を最後に掘った刻み（Residents.nowOf。掘る姿を描くため。保存しない）。 */
+  npcDug = new Map<number, number>();
   sfx: SfxEvent[] = [];
   /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
   music: MusicCue[] = [];
@@ -999,8 +1006,7 @@ export class Game {
 
   private onDusk(): void {
     this.duskDead = this.ownDead();
-    this.play('bell_dusk');
-    Places.swingBell(this, this.home, 3);
+    Places.ringBell(this, this.home, 'dusk');
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -1026,8 +1032,7 @@ export class Game {
   private onDawn(): void {
     // 前の夜明けの仕事が残っていれば（フレームを挟まずに夜明けが続いた時など）、先に済ませる。
     while (this.dawnStage > 0) this.dawnRest();
-    this.play('bell_dawn');
-    Places.swingBell(this, this.home, 2);
+    Places.ringBell(this, this.home, 'dawn');
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const tm = this.timing;
@@ -1038,7 +1043,7 @@ export class Game {
     this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
     const own = this.settlement(this.homeSid);
-    const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
+    const known = this.duskDead >= 0, n = known ? this.ownDead() - this.duskDead : 0;
     if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
     this.duskDead = -1;
     Oath.onDawn(this);
@@ -1075,7 +1080,7 @@ export class Game {
     tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
-    Wx.onDawn(this, n);
+    Wx.onDawn(this, known ? n : null);
     Funeral.onDawn(this);
     Events.onDawn(this);
     Events.heroDawn(this);

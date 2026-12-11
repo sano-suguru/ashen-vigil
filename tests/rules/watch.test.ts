@@ -229,7 +229,7 @@ describe('荷を担いだまま（§36）', () => {
     r.task = { kind: 'chop', phase: 1, t: 5.4, targetId: best, x: p.x, y: p.y + 6 };
     r.carrying = { res: 'stone', amt: 3 }; // 昨日の荷
     const stone = s.stock.stone;
-    run(g, 0.5, { until: () => r.carrying?.res === 'wood' });
+    run(g, 1, { until: () => r.carrying?.res === 'wood' }); // 切り終えるのは、次に斧が当たった時（一振りは 0.8 秒）
     expect(r.carrying?.res).toBe('wood');
     expect(s.stock.stone).toBe(stone + 3);
   });
