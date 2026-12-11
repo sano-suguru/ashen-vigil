@@ -462,6 +462,8 @@ export class Game {
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 歩いて着けなかった持ち場と、着けずに止まった所・その時の地面の版（住民ごと・その夜だけ。そこで立つ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPostHold = new Map<number, { x: number; y: number; sx: number; sy: number; day: number; nav: number }>();
+  /** 夜に家（籠もる所）へ歩いて着けないと分かった住民と、その夜・その時の地面の版（止まった所で朝を待つ。夜明けに空にする。保存しない。residents.ts）。 */
+  homeHold = new Map<number, { day: number; nav: number }>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
   /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44。保存しない。residents.ts）。 */

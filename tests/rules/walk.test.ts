@@ -11,7 +11,7 @@ import * as Residents from '../../src/game/residents';
 import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
-import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
+import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP } from '../helpers/game';
 
 const GIVE_UP = Residents.GIVE_UP_SEC;
 
@@ -161,6 +161,32 @@ describe('人の歩き方（§31）', () => {
     expect(arrived).toBe(false);
     expect(searches).toBeLessThanOrEqual(1);
     expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
+  });
+
+  test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、一晩じゅう戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    const { gx, gy } = openCell(g, 18, 300);
+    jumpToDusk(g);
+    const r = someone(g);
+    // 囲いの中に閉じ込める（家への道がない）。
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    // 諦めるまでは戸口へ向かう。
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    run(g, 30, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(Math.hypot(r.x - p.x, r.y - p.y)).toBeLessThan(2 * CELL);
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
+    // 地面が変われば（囲いが取り払われたなど）、また家へ向かう。夜が明ければ覚えを捨てる。
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) g.world.nav[gx + x + (gy + y) * GRID_W] = 0;
+    g.world.navVersion++;
+    expect(run(g, 60, { step: STEP, until: () => r.inside != null })).toBe(true);
   });
 
   test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない', () => {

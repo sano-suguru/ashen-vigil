@@ -712,6 +712,10 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
+  // 家へ歩いて着けないと分かった夜は、止まった所で朝を待つ（§31。着けない戸口へ一晩じゅう向かい直さない）。
+  //   地面が変われば（塞いでいた物が取り払われたなど）、また向かう。
+  const hold = g.homeHold.get(r.id);
+  if (hold && hold.day === g.clock.day && hold.nav === g.world.navVersion) { r.moving = false; r.state = 'idle'; return; }
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
@@ -721,10 +725,14 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
+  tookGiveUp(r);
   if (walkToDoor(g, r, b, dt, 5)) {
     if (r.carrying) deposit(g, r);
     enter(g, r, b);
     r.task = null;
+  } else if (tookGiveUp(r)) {
+    g.homeHold.set(r.id, { day: g.clock.day, nav: g.world.navVersion });
+    r.state = 'idle';
   }
 }
 
@@ -3243,6 +3251,7 @@ export function onDawn(g: Game): void {
     r.huntGaveUp = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
   }
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
+  g.homeHold.clear();
   for (const s of g.settlements) {
     if (s.fallen) continue;
     assignHomes(g, s);
