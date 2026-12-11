@@ -685,6 +685,8 @@ class ChunkBake {
   }
 }
 
+let groundIds = 0;
+
 export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
@@ -696,6 +698,14 @@ export class Ground {
   private hurry = false;
   /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
+  /** 世界ごとの地面の番号（世界を入れ替えると、焼いた数が同じでも別の地面）。 */
+  private readonly id = ++groundIds;
+  /** ここまでに焼いた地面の印。同じなら、同じ所を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。 */
+  get stamp(): string {
+    return `${this.id}:${this.baked}`;
+  }
+  /** 地面の絵（layer 'c'）を写した、場面の大きさの絵と、その時の見る所と塊（同じなら WebGL で描き直さずに写す）。 */
+  private still: { cv: HTMLCanvasElement | null; key: string; held: boolean } = { cv: null, key: '', held: false };
   /** 塊を焼くたびに増やす番号（WebGL に渡した絵と網を作り直す）。 */
   private gens = 0;
   /** 地面の見た目の高さ（崖の高い側が持ち上がる）。 */
@@ -746,6 +756,38 @@ export class Ground {
     ctx.drawImage(gl.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
     return true;
+  }
+
+  /**
+   * 地面の絵（layer 'c'）を写す。見る所・大きさ・塊（焼き直した番号）が前のフレームと同じなら、覚えた絵を写すだけにする。
+   * 動いている間は覚えない（覚える写しの分だけ重くなる）。二フレーム続けて同じだった時に、一度だけ覚える。
+   */
+  private drawStill(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
+    const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
+    let key = `${W}x${H}:${m.join(',')}`;
+    for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
+    const same = key === st.key;
+    st.key = key;
+    if (same && st.held) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(st.cv!, 0, 0);
+      ctx.restore();
+      return;
+    }
+    st.held = false;
+    if (!same) { this.glDraw(ctx, 'c', chunks, m); return; }
+    // 二フレーム目：WebGL の絵（ほかの層の描き込みで消えている）を描き直し、覚えてから写す。
+    const cv = (st.cv ??= document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const sc = cv.getContext('2d')!;
+    sc.clearRect(0, 0, W, H);
+    if (!this.glDraw(sc, 'c', chunks, m)) { this.glDraw(ctx, 'c', chunks, m); return; }
+    st.held = true;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
   }
 
   get count(): number {
@@ -1009,7 +1051,7 @@ export class Ground {
         ctx.drawImage(e.c, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (gl) this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m);
+    if (gl) this.drawStill(ctx, m, view);
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
