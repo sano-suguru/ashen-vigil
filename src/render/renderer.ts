@@ -4525,8 +4525,10 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
   return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: (0.62 + (0.5 - 0.62) * t) * f };
 }
 
-/** 足元の影と火の影の楕円の絵（半径と傾きごと）。 */
+/** 足元の影と火の影の楕円の絵（半径と傾きごと。使った順に並べ、古い物から捨てる）。 */
 const dotEllipses = new Map<string, HTMLCanvasElement>();
+/** 覚えておく楕円の絵の数。火の影の長さは火との隔たりと揺れで変わるので、組がいくらでも増える。 */
+const MAX_DOT_ELLIPSES = 256;
 /** 火の影の楕円の傾きを丸める刻み（火の揺れと歩く向きで、絵を作り直し続けないように）。 */
 const DOT_ELLIPSE_ARC = Math.PI / 16;
 /**
@@ -4538,7 +4540,7 @@ function dotEllipse(rx: number, ry: number, ang: number): HTMLCanvasElement {
   const q = ((Math.round(ang / DOT_ELLIPSE_ARC) % 16) + 16) % 16; // 楕円は半回りで同じ形
   const key = `${rx}:${ry}:${q}`;
   let cv = dotEllipses.get(key);
-  if (cv) return cv;
+  if (cv) { dotEllipses.delete(key); dotEllipses.set(key, cv); return cv; }
   const a = q * DOT_ELLIPSE_ARC, ca = Math.cos(a), sa = Math.sin(a);
   // 傾けた楕円を囲む四角の半分の幅と高さ。
   const hw = Math.hypot(rx * ca, ry * sa), hh = Math.hypot(rx * sa, ry * ca);
@@ -4556,6 +4558,7 @@ function dotEllipse(rx: number, ry: number, ang: number): HTMLCanvasElement {
     }
   }
   dotEllipses.set(key, cv);
+  if (dotEllipses.size > MAX_DOT_ELLIPSES) dotEllipses.delete(dotEllipses.keys().next().value!);
   return cv;
 }
 
