@@ -275,7 +275,7 @@ function shadeVariant(b: Building): number {
 /** 足跡を残さない屍者（宙に浮く・地の下を這う・吊られている・根を張って動かない・車輪で動く）。 */
 const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'cart']);
 /** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
-const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bird' };
+const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bug' };
 
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */

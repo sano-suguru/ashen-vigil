@@ -91,6 +91,7 @@ let ahead = false;
 let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
+  swapMs = 0;
   // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
@@ -189,13 +190,14 @@ export let bakeCount = 0;
  */
 let snow = 0;
 /** 一つ前の雪の段と、段が変わったフレーム（変わった直後の SNOW_SWAP_FRAMES の間は、新しい段の絵が焼けるまで前の段の絵を描く）。 */
-let snowWas = 0, snowSwapAt = -Infinity;
-const SNOW_SWAP_FRAMES = 600;
+let snowWas = 0;
+/** 雪の段が変わった後、前の段の絵があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
+const SNOW_SWAP_MS = 3;
+let swapMs = 0, swapBaking = false;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
   snow = step;
-  snowSwapAt = frameNo;
   // 今の段と前の段のほかの、雪の模型は捨てる（冬のうちに段が上下して、同じ模型を幾つも持たないように）。
   for (const key of models.keys()) {
     const m = /:s(\d+)$/.exec(key);
@@ -252,20 +254,26 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.set(key, f);
     return f;
   }
-  // 雪の段が変わった直後は、見えている物がみな一度に焼き直しになる。前の段の絵があればそれを描き、新しい段は時間の余った時に焼く。
-  if (!ahead && snowWas !== snow && frameNo - snowSwapAt < SNOW_SWAP_FRAMES) {
+  // 雪の段が変わった後は、見えている物がみな焼き直しになる。前の段の絵がある物は、一フレームに SNOW_SWAP_MS まで焼き、
+  // 越えた分は前の段の絵を描いて次のフレームへ回す（一度に焼いて画面が止まらないように。時間で打ち切らないので、いつかは焼き終わる）。
+  // 崩れ落ちる途中の絵は短い間しか描かないので、そのまま焼く。
+  if (!ahead && !swapBaking && snowWas !== snow && rq <= 4) {
     const oldKey = bakedKey(name, variant, ai, ruin, cut, scale, snowWas);
-    const old = baked.get(oldKey);
-    if (old) {
-      touch(old.page);
-      prefetchBaked(name, variant, angle, ruin, cut, scale);
-      return old.b;
-    }
-    // まとめ絵より大きな絵も同じ（崩れ落ちる途中の絵は短い間しか描かないので、そのまま焼く）。
-    const big = rq <= 4 ? bigBaked.get(oldKey) : undefined;
-    if (big) {
-      prefetchBaked(name, variant, angle, ruin, cut, scale);
-      return big;
+    const old = baked.get(oldKey), big = old ? undefined : bigBaked.get(oldKey);
+    if (old || big) {
+      if (swapMs >= SNOW_SWAP_MS) {
+        if (old) touch(old.page);
+        prefetchBaked(name, variant, angle, ruin, cut, scale);
+        return old ? old.b : big!;
+      }
+      const t0 = performance.now();
+      swapBaking = true;
+      try {
+        return lookupOrBake(name, variant, angle, ruin, cut, scale);
+      } finally {
+        swapBaking = false;
+        swapMs += performance.now() - t0;
+      }
     }
   }
   // 先に焼く場所がない（ないと分かっている）間は、焼かない（焼いてから置き場がないと分かると、焼いた分が無駄になる）。

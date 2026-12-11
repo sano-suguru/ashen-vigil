@@ -245,6 +245,15 @@ describe('雪の上の足跡', () => {
     for (const p of prints(drag)) expect(p.len).toBeCloseTo(10);
   });
 
+  test('虫は細かい点を、人より狭い歩幅で左右二列に残す', () => {
+    const bug = new SnowPrints(), man = new SnowPrints();
+    walk(bug, { key: {}, x: 0, y: 0, feet: 'bug' }, 40);
+    walk(man, boot(), 40);
+    const ps = prints(bug);
+    expect(ps.length).toBeGreaterThan(prints(man).length * 2);
+    expect(ps.some((p) => p.y > 0) && ps.some((p) => p.y < 0)).toBe(true);
+  });
+
   test('雪のない所と、遠くへ移った時には残さない', () => {
     const pr = new SnowPrints(), w = boot();
     walk(pr, w, 45, (x) => (x < 20 ? 0 : 1));

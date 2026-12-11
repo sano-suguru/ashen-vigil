@@ -13,8 +13,8 @@ const JUMP = 30;
 /** これより速く動く者は走っているとみて、速いほど一歩を長くする（走った跡は歩幅が広い）。 */
 const WALK_PACE = 40, RUN_PACE = 90, RUN_STRIDE = 1.5;
 
-/** 跡の種類：人の靴・二つに割れた蹄・肉球・兎の跳ね跡・鳥の三本指・足を引きずった筋。 */
-export type Feet = 'boot' | 'hoof' | 'paw' | 'hop' | 'bird' | 'drag';
+/** 跡の種類：人の靴・二つに割れた蹄・肉球・兎の跳ね跡・鳥の三本指・虫の細かい点・足を引きずった筋。 */
+export type Feet = 'boot' | 'hoof' | 'paw' | 'hop' | 'bird' | 'bug' | 'drag';
 
 /** 種類ごとの一歩の長さと左右の開き（地面の単位）。兎は四つ足をそろえて跳ぶので、左右に分けない。 */
 const GAIT: Record<Feet, { stride: number; spread: number }> = {
@@ -23,6 +23,7 @@ const GAIT: Record<Feet, { stride: number; spread: number }> = {
   paw: { stride: 5, spread: 1.6 },
   hop: { stride: 8, spread: 0 },
   bird: { stride: 3, spread: 0.8 },
+  bug: { stride: 2, spread: 1.5 },
   drag: { stride: 5, spread: 1.6 },
 };
 
@@ -42,6 +43,8 @@ const SHAPE: Record<Exclude<Feet, 'drag'>, readonly (readonly [number, number, n
   hop: [[0, -1, 0], [1, -1, 1], [0, 1, 0], [1, 1, 1], [-2.5, 0, 1], [-4, 0.3, 1]],
   // 鳥：後ろの一点から、前へ開いた三本の指。
   bird: [[0, 0, 0], [1, -1, 1], [1.5, 0, 1], [1, 1, 1]],
+  // 虫：細かい点が、狭い歩幅で左右二列に並ぶ。
+  bug: [[0, 0, 1]],
 };
 /** 濃さごとの色と、不透明さ。 */
 const TONE: readonly (readonly [string, number])[] = [['84,96,124', 0.85], ['104,116,142', 0.7], ['230,236,244', 0.4]];
