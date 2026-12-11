@@ -325,7 +325,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       g.walkNodes = searched.nodes;
       g.walkNoPath = !p;
       r.path = p ?? [];
-      r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+      r.pathFail = p ? 0 : 1;
       // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
       if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
     }
@@ -385,10 +385,11 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
-  // 道が見つからず、まっすぐ歩いても進めない時も、近づけずに諦めたのと同じにする（着いたことにはしない。§31）。
-  // 道は引き直さない（pathFor と pathFail を残す）。同じ行き先と地面のうちは、また探しても見つからず、重いだけ。
-  // 呼び続ける人（仕事のない歩み）は、そのたびに探さずに諦める。諦めた数は、最初の一度だけ数える（数えたら pathFail を一つ進める）。
-  if ((r.pathFail ?? 0) > 3 && d > 30) {
+  // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
+  //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（夜に家へ・持ち場へ・
+  //   聖堂へ）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
+  //   同じ行き先と地面のうちは、また探しても見つからず、重いだけ。諦めた数は、最初の一度だけ数える（数えたら pathFail を一つ進める）。
+  if ((r.pathFail ?? 0) > 3 && d > 30 && !r.task) {
     const first = r.pathFail === 4;
     if (first) r.pathFail!++;
     quitWalk(r, m, first);
