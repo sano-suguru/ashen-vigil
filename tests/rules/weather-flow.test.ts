@@ -683,6 +683,7 @@ describe('レビューで見つかった筋書き', () => {
       g.wx.left = 50;
       g.wx.plan = [{ w: mark === 'gale' ? 'storm' : 'rain', dur: 1e5, told: true, mark }];
       g.passNight();
+      expect(g.wx.now).toBe(mark === 'gale' ? 'storm' : 'rain'); // 飛ばす間に来ている
       expect(g.log.some((l) => /春一番|大雨/.test(l.text))).toBe(false);
       expect(g.wx.heavy).toBe(mark === 'heavy'); // 大雨の降り方（川へのたまり）は変わらない
     }
