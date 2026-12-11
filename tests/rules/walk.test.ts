@@ -138,7 +138,32 @@ describe('人の歩き方（§31）', () => {
     expect(res.passedWall, '囲いをすり抜けない').toBe(false);
   });
 
-  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない（着いたことにされても拾わない）', () => {
+  test('道のない遠くの行き先へは、着いたことにせずに諦め、呼び続けても道を探し直さない', () => {
+    // 以前は、道がないまま進めなくなると着いたことにして返し（呼ぶ側は離れた所から働き、戸口なら中へ飛んで入った）、
+    //   呼び続けると数フレームごとに道を探し直していた。
+    const g = newGame();
+    const { gx, gy } = openCell(g, 18);
+    moat(g, gx, gy, 6);
+    const r = someone(g);
+    const from = at(gx - 10, gy);
+    r.x = from.x; r.y = from.y;
+    const goal = at(gx, gy);
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    const res = walkFor(g, r, goal.x, goal.y, Residents.GIVE_UP_SEC + 3);
+    expect(res.end, '仕事を諦める').toBe('gave-up');
+    expect(res.passedWall).toBe(false);
+    // 仕事のない歩み（夜に家へ・持ち場へ）のように呼び続けても、着いたことにならず、道も探し直さない。
+    let arrived = false, searches = 0;
+    for (let t = 0; t < 10; t += STEP) {
+      if (Residents.walkTo(g, r, goal.x, goal.y, STEP)) arrived = true;
+      if (g.walkNodes > 0) searches++;
+    }
+    expect(arrived).toBe(false);
+    expect(searches).toBeLessThanOrEqual(1);
+    expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
+  });
+
+  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);

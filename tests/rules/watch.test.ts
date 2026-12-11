@@ -1346,7 +1346,7 @@ describe('着けない持ち場（§36）', () => {
     run(g, Residents.GIVE_UP_SEC + 10);
     const out = Math.hypot(r.x - s.x, r.y - s.y) > ringR(s) - 4;
     expect(out && g.watchPostHold.has(r.id), '柵の外で立つ覚えを付けない').toBe(false);
-    // 道のないまま遠くで着いたことにされる間は、今までどおり立つ姿になる（歩く姿のまま柵に向かい続けない）。
+    // 道がなくて諦め続ける間は、立つ姿になる（歩く姿のまま柵に向かい続けない）。
     let walking = 0, n = 0;
     run(g, 10, { each: () => { n++; if (r.state === 'walk') walking++; } });
     expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.5);

@@ -6,7 +6,7 @@ import * as Travel from '../../src/game/travel';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
-import { cellCenter } from '../../src/world/nav';
+import { cellCenter, N_BLOCK } from '../../src/world/nav';
 import { CELL, GRID_W, DETAIL_NEAR, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame, run, teleport, toDay, jumpToDusk, place, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
@@ -368,6 +368,26 @@ describe('旅に出る', () => {
     });
     expect(replanned).toBe(false);
     expect(['flee', 'inside']).toContain(a.state);
+  });
+
+  test('夜に逃げ込む聖堂の戸口へ道のない旅人は、離れた所から聖堂の中へ飛んで入らない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    // 集落から離れた所まで歩かせる（聖堂のそばでは、すぐ逃げ込んでしまう）。
+    expect(run(g, 60, { step: STEP, until: () => Math.hypot(a.x - g.home.x, a.y - g.home.y) > 500 })).toBe(true);
+    jumpToDusk(g);
+    run(g, 2, { step: STEP, until: () => a.state === 'flee' });
+    expect(a.state).toBe('flee');
+    // 旅人のまわりを塞ぐ（囲いの中は空いているが、外へは出られない）。
+    const w = g.world, c = w.cellOf(a.x, a.y);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) w.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    w.navVersion++;
+    const x0 = a.x, y0 = a.y;
+    run(g, 10, { step: STEP });
+    expect(a.trip!.shelter).toBeUndefined();
+    expect(Math.hypot(a.x - x0, a.y - y0)).toBeLessThan(3 * CELL);
   });
 
   test('道を引きかけの旅人が聖堂に入る（道を待つ所まで来ない）と、引きかけの道を放し、ほかの旅人が引ける', () => {
