@@ -1830,20 +1830,21 @@ export class Renderer {
       wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
       wc.imageSmoothingEnabled = true;
-      if (mask) for (let i = 0; i < boxes.length; i += 4) {
-        wc.save();
-        wc.beginPath();
-        wc.rect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-        wc.clip();
-        wc.drawImage(mask, 0, 0, W, H);
-        wc.restore();
+      // 雲の影の絵は画面いっぱいに引き伸ばす。四角ごとに、その四角に写る所だけを引き伸ばして引く。
+      if (mask) {
+        const kx = mask.width / W, ky = mask.height / H;
+        for (let i = 0; i < boxes.length; i += 4) {
+          const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
+          wc.drawImage(mask, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
+        }
       }
       wc.globalCompositeOperation = 'source-over';
       src = wk;
     }
     const ctx = this.ctx;
     ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
-    ctx.drawImage(src, 0, 0);
+    // 影のない所は透明なので、影のある四角だけを重ねる（画面いっぱいに重ねると、影の少ない画面でも全体を塗る）。
+    for (let i = 0; i < boxes.length; i += 4) ctx.drawImage(src, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
     ctx.globalAlpha = 1;
   }
 
@@ -1871,9 +1872,12 @@ export class Renderer {
     }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
     const cv = sh.canvas(sun.nearA, sun.farA);
+    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = cv.width * k, rh = cv.height * k;
+    // 物を集める範囲は画面より広く、その影の多くは画面にかからない（描くと影の絵を描き直すたびに重い）。
+    if (this.offCanvas(rx, ry, rw, rh)) return;
     const d = this.shadowDraws;
     d.cvs.push(cv);
-    d.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), cv.width * k, cv.height * k);
+    d.rect.push(rx, ry, rw, rh);
   }
 
   /**
@@ -1900,8 +1904,15 @@ export class Renderer {
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
     const s = this.cam.toScreen(x + c.ox, y + c.oy, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * c.scale;
+    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = sh.canvas.width * k, rh = sh.canvas.height * k;
+    if (this.offCanvas(rx, ry, rw, rh)) return;
     this.figDraws.cvs.push(sh.canvas);
-    this.figDraws.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), sh.canvas.width * k, sh.canvas.height * k);
+    this.figDraws.rect.push(rx, ry, rw, rh);
+  }
+
+  /** 画面の四角が、場面の絵に一画素もかからないか。 */
+  private offCanvas(x: number, y: number, w: number, h: number): boolean {
+    return x + w <= 0 || y + h <= 0 || x >= this.canvas.width || y >= this.canvas.height;
   }
 
   /**

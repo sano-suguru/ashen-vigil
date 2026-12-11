@@ -36,7 +36,8 @@ export const FLOW_STEP = 4;
 /** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
-type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; used: number; stale?: boolean; gen: number };
+/** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のない塊では null）。 */
+type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number };
 /** 焼きかけの塊：焼く値と、次に焼く行。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number };
 
@@ -715,7 +716,7 @@ export class Ground {
   }
 
   /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */
-  private glChunks(view: { x0: number; y0: number; x1: number; y1: number }, pick: (e: Chunk) => HTMLCanvasElement | null): GlChunk[] {
+  private glChunks(view: { x0: number; y0: number; x1: number; y1: number }, pick: (e: Chunk) => HTMLCanvasElement | null): (GlChunk & { e: Chunk })[] {
     const out = this.glList;
     out.length = 0;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
@@ -729,13 +730,20 @@ export class Ground {
   }
 
   /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
-  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[]): boolean {
+  /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
+  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[]): boolean {
     const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
-    gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H);
+    let x0 = 0, y0 = 0, x1 = W, y1 = H;
+    if (box) {
+      x0 = Math.max(0, Math.floor(box[0])); y0 = Math.max(0, Math.floor(box[1]));
+      x1 = Math.min(W, Math.ceil(box[2])); y1 = Math.min(H, Math.ceil(box[3]));
+      if (x1 <= x0 || y1 <= y0) return true;
+    }
+    gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1]);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(gl.canvas, 0, 0, W, H, 0, 0, W, H);
+    ctx.drawImage(gl.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
     return true;
   }
@@ -882,7 +890,16 @@ export class Ground {
    */
   drawCliffShade(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
     if (this.gl) {
-      if (this.glDraw(ctx, 'h', this.glChunks(view, (e) => e.h), m)) rect.push(0, 0, ctx.canvas.width, ctx.canvas.height);
+      // 影のある所を持ち上げて写る画面の四角だけを写す（影の絵の、影のある四角を狭く保つ。広いと雲の影を引く所も広くなる）。
+      const chunks = this.glChunks(view, (e) => e.h), n0 = rect.length;
+      for (const c of chunks) if (c.img && c.e.hb) liftedBox(c.e.hb, m, this.lift, rect);
+      if (rect.length === n0) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = n0; i < rect.length; i += 4) {
+        x0 = Math.min(x0, rect[i]); y0 = Math.min(y0, rect[i + 1]);
+        x1 = Math.max(x1, rect[i] + rect[i + 2]); y1 = Math.max(y1, rect[i + 1] + rect[i + 3]);
+      }
+      this.glDraw(ctx, 'h', chunks, m, [x0, y0, x1, y1]);
       return;
     }
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
@@ -928,7 +945,7 @@ export class Ground {
   }
 
   /** 一つの塊を、その場ですべて焼く（テストと道具が使う）。 */
-  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null } {
+  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null } {
     const job = this.startBake(world, cx, cy);
     this.bakeRows(job, Infinity);
     return this.paint(job);
@@ -945,7 +962,7 @@ export class Ground {
   }
 
   /** 焼き終えた塊の値を絵にする。 */
-  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null } {
+  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null } {
     const { c, ctx, img, k } = job;
     ctx.putImageData(img, 0, 0);
     let s: HTMLCanvasElement | null = null;
@@ -960,13 +977,14 @@ export class Ground {
       f.width = f.height = CHUNK / FLOW_STEP;
       f.getContext('2d')!.putImageData(k.flow, 0, 0);
     }
-    let h: HTMLCanvasElement | null = null;
+    let h: HTMLCanvasElement | null = null, hb: number[] | null = null;
     if (k.shade) {
       h = document.createElement('canvas');
       h.width = h.height = CHUNK;
       h.getContext('2d')!.putImageData(k.shade, 0, 0);
+      hb = shadeBox(k.shade.data, job.cx * CHUNK, job.cy * CHUNK);
     }
-    return { c, s, f, h };
+    return { c, s, f, h, hb };
   }
 
   /**
@@ -998,4 +1016,37 @@ export class Ground {
     // 前のフレームに使い、このフレームに使わなかった絵と網を捨てる。
     if (gl) this.gl!.sweep();
   }
+}
+
+/** 崖の日の影の四角を広げる幅（ワールドの単位）。持ち上げる網の点の間隔（2）と、絵を引き伸ばす時のにじみより広く。 */
+const LIFT_PAD = 4;
+
+/** 影の濃さ（不透明さ）の絵で、影のある画素を囲むワールドの四角（x0, y0, x1, y1）。ox, oy は塊の左上。 */
+export function shadeBox(d: Uint8ClampedArray, ox: number, oy: number): number[] | null {
+  let x0 = CHUNK, y0 = CHUNK, x1 = -1, y1 = -1;
+  for (let py = 0; py < CHUNK; py++)
+    for (let px = 0; px < CHUNK; px++)
+      if (d[(px + py * CHUNK) * 4 + 3]) {
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+  return x1 < 0 ? null : [ox + x0, oy + y0, ox + x1 + 1, oy + y1 + 1];
+}
+
+/**
+ * ワールドの四角 hb の地面を持ち上げて写した時に、画面で覆う四角（x, y, w, h）を out に足す。m はワールド→画面の行列（真ん中の高さ gz を含む）。
+ * 高さ L の地面は、平らに写した所より L だけ上に写る（L は 0 から四角の中の上限まで）。網の点の間隔と絵の画素のにじみの分だけ広げる。
+ */
+export function liftedBox(hb: number[], m: readonly number[], lift: LiftField, out: number[]): void {
+  const P = LIFT_PAD;
+  const ax = hb[0] - P, ay = hb[1] - P, bx = hb[2] + P, by = hb[3] + P;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [a, b] of [[ax, ay], [bx, ay], [ax, by], [bx, by]]) {
+    const sx = m[0] * a + m[2] * b + m[4], sy = m[1] * a + m[3] * b + m[5];
+    x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+  }
+  y0 -= Math.max(0, lift.maxIn(ax, ay, bx, by)) * Math.hypot(m[0], m[2]);
+  out.push(Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1 - x0) + 3, Math.ceil(y1 - y0) + 3);
 }

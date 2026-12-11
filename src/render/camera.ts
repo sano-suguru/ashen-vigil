@@ -17,6 +17,8 @@ const FRAME_WHEEL = 0.0075;
  */
 export const FRAME_PERCH = 0.075;
 const LIFT_RATE = 2.5;
+/** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 画素ほど。 */
+const SETTLE = 0.002;
 
 export class Camera {
   x = 0;
@@ -77,9 +79,10 @@ export class Camera {
 
   update(dt: number, tx: number, ty: number): void {
     const k = 1 - Math.exp(-dt * 8);
-    this.x = lerp(this.x, tx, k);
-    this.y = lerp(this.y, ty, k);
-    if (this.ground) this.gz = lerp(this.gz, this.ground(tx, ty), k);
+    // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置で覚えた絵を、止まっていても毎フレーム描き直す）。
+    this.x = settle(this.x, tx, k);
+    this.y = settle(this.y, ty, k);
+    if (this.ground) this.gz = settle(this.gz, this.ground(tx, ty), k);
     const target = (this.rotIndex * Math.PI) / 4;
     let d = target - this.angle;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -219,4 +222,9 @@ export class Camera {
       y1: Math.max(...pts.map((p) => p.y)) + margin,
     };
   }
+}
+
+/** a から b へ k だけ寄せる。残りが SETTLE より小さければ b にする。 */
+function settle(a: number, b: number, k: number): number {
+  return Math.abs(b - a) < SETTLE ? b : lerp(a, b, k);
 }

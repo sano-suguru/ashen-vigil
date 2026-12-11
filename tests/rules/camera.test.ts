@@ -5,6 +5,8 @@ import { LiftField } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX } from '../../src/world/cliffs';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
+import { liftedBox, shadeBox } from '../../src/render/ground';
+import { CHUNK } from '../../src/render/chunk';
 
 /** 騎士（背丈 30）の頭と足の、画面での高さの差。 */
 function knightOnScreen(cam: Camera): number {
@@ -117,4 +119,53 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   }
   expect(n).toBeGreaterThan(100000);
   expect(high).toBeGreaterThan(1000);
+});
+
+test('カメラは目当てに近づき切ると、目当てに合って止まる（止まった画面で、画面の位置で覚えた絵を描き直さない）', () => {
+  const cam = new Camera();
+  cam.x = 100; cam.y = 200;
+  let n = 0;
+  while ((cam.x !== 130.37 || cam.y !== 180.11) && n < 400) { cam.update(1 / 60, 130.37, 180.11); n++; }
+  expect(cam.x).toBe(130.37);
+  expect(cam.y).toBe(180.11);
+  expect(n).toBeLessThan(150);
+});
+
+test('崖の日の影を写す四角（liftedBox）は、影のある地面を持ち上げて写した所をすべて囲む（どの向きでも）', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.w = 1600; cam.h = 900;
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
+  let n = 0, high = 0;
+  for (let k = 0; k < 12; k++) {
+    const o = cliffs[Math.floor((k * cliffs.length) / 12)];
+    // 崖のある塊の、影があるとみなす四角（塊の中の一部）。
+    const cx = Math.floor(o.x / CHUNK), cy = Math.floor(o.y / CHUNK);
+    const d = new Uint8ClampedArray(CHUNK * CHUNK * 4);
+    const ax = 40 + k * 5, ay = 30 + k * 7, bx = ax + 120, by = ay + 90;
+    for (let py = ay; py < by; py++) for (let px = ax; px < bx; px++) d[(px + py * CHUNK) * 4 + 3] = 200;
+    const hb = shadeBox(d, cx * CHUNK, cy * CHUNK)!;
+    expect(hb).toEqual([cx * CHUNK + ax, cy * CHUNK + ay, cx * CHUNK + bx, cy * CHUNK + by]);
+    for (const rot of [0, 1, 3, 6]) {
+      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
+      const rect: number[] = [];
+      liftedBox(hb, cam.matrix(), lift, rect);
+      const [rx, ry, rw, rh] = rect;
+      for (let y = hb[1]; y <= hb[3]; y += 1.5)
+        for (let x = hb[0]; x <= hb[2]; x += 1.5) {
+          const s = cam.toScreen(x, y);
+          n++;
+          if (lift.at(x, y) > 10) high++;
+          expect(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+        }
+    }
+  }
+  expect(n).toBeGreaterThan(20000);
+  expect(high).toBeGreaterThan(1000);
+  expect(shadeBox(new Uint8ClampedArray(CHUNK * CHUNK * 4), 0, 0)).toBeNull();
 });

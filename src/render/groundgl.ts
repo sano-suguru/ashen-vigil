@@ -192,12 +192,16 @@ export class GroundGL {
    * 塊の絵（layer ごとに chunks[i].img）を、網に貼って w×h の大きさで描く。m はワールド→描く先の画素の行列、zk は高さ 1 を何画素に写すか。
    * 描いた絵は canvas の左上 w×h にある。
    */
-  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number): void {
+  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[]): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
     gl.viewport(0, cv.height - h, w, h);
-    gl.disable(gl.SCISSOR_TEST);
+    // box（画面の画素の x0, y0, x1, y1）を渡されたら、その中だけを消して描く（写す側もその中しか読まない）。
+    if (box) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(box[0], cv.height - box[3], box[2] - box[0], box[3] - box[1]);
+    } else gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
