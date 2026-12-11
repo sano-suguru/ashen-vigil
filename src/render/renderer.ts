@@ -4275,7 +4275,7 @@ export class Renderer {
   private emitFx(g: Game, time: number): void {
     const cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
     for (const f of g.fx) {
-      if (f.kind !== 'heal') continue;
+      if (f.kind !== 'heal' || cam.buried(f.x, f.y) > f.z + 2) continue; // 場面の粒（drawFx）と同じく、台に隠れた所では光らせない
       const p = f.t / f.life, s = cam.toScreen(f.x, f.y, f.z);
       e.fillStyle = `rgba(255,220,140,${0.8 * (1 - p)})`;
       for (let i = 0; i < 6; i++) {
