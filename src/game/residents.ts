@@ -1,5 +1,5 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
-import type { Game, Strike } from './game';
+import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
@@ -107,7 +107,7 @@ import * as Downed from './downed';
 import * as Sortie from './sortie';
 import { capOf } from './downed';
 import * as Height from './height';
-import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, W_HUNT as W_HUNT_, type Weapon, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, W_HUNT as W_HUNT_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
@@ -2246,13 +2246,8 @@ function sightMiss(g: Game, at: { x: number; y: number }): number {
 /** 狩りの一矢を放つ遠さ（これより近づいてから射る）と、一矢の傷（鹿は一矢、猪は二矢で倒れる）。 */
 export const HUNT_REACH = 70, HUNT_DMG = 40;
 
-/**
- * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
- * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
- * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなったなら、何も起こさない。
- */
 /** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。w は狙う時に届くかを確かめた攻撃（着く時にも同じ問いで確かめる）。 */
-function loose(g: Game, sh: Game['shots'][number] & { uid: number; w: Weapon }): void {
+function loose(g: Game, sh: Shot & { uid: number }): void {
   g.shots.push(sh);
   const c = g.shotsIn;
   if (c.frame === g.frame && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
@@ -2270,18 +2265,19 @@ export function doomed(g: Game, u: { id: number; hp: number }): boolean {
     c.dmg.clear();
     for (const sh of g.shots) {
       if (!sh.hit || sh.uid == null) continue;
-      const u = g.undead.find((o) => o.id === sh.uid);
-      if (u && reachable(sh, u)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
+      const to = g.undead.find((o) => o.id === sh.uid);
+      if (to && hits(sh.w, to)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
     }
   }
   return (c.dmg.get(u.id) ?? 0) >= u.hp;
 }
 
-/** 飛んでいる矢・石が、今も的に届くか（狙う時と同じ問い。height.ts）。 */
-function reachable(sh: Game['shots'][number], u: Game['undead'][number]): boolean {
-  return hits(sh.w ?? W_BOW, u);
-}
-
+/**
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
+ * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなった・届かない所へ移ったなら、
+ * 傷は与えない（狙う時と同じく、届くかを確かめ直す）。
+ */
 export function landShots(g: Game, dt: number): void {
   if (!g.shots.length) return;
   let done = false;
@@ -2291,7 +2287,11 @@ export function landShots(g: Game, dt: number): void {
     if (!sh.hit || !sh.fly) continue;
     let to: { x: number; y: number } | undefined;
     if (sh.aid != null) to = g.animals.find((a) => a.id === sh.aid);
-    else { const u = g.undead.find((o) => o.id === sh.uid); if (u && reachable(sh, u)) to = u; } // 届かなくなった的は追わない
+    else {
+      const u = g.undead.find((o) => o.id === sh.uid);
+      if (u && hits(sh.w, u)) to = u;
+      else if (u) sh.fly.tz = 0; // 届かなくなった的は追わず、地面へ落ちる（着けば刺さって残る）
+    }
     if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
   }
   if (!done) return;
@@ -2311,7 +2311,7 @@ export function landShots(g: Game, dt: number): void {
       const foe = g.undead.find((u) => u.id === sh.uid);
       // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
       // 吊られた屍）には当てない。矢は外れた矢と同じく、着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !reachable(sh, foe)) {
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) {
         if (sh.style === 'pierce' && sh.fly) {
           sh.fly.life = sh.fly.t;
           g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });

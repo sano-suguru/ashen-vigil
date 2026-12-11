@@ -57,6 +57,10 @@ import { TRAITS } from '../world/traits';
 /** 当たり方（当たりの閃きの形を分ける。§38）。 */
 export type Strike = 'cut' | 'pierce' | 'blunt';
 
+/** 住民の放った矢・石（Game.shots）。 */
+export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: number; w: Weapon; aid?: undefined })
+  & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
+
 export interface Fx {
   kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat';
   x: number;
@@ -381,9 +385,11 @@ export class Game {
   heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
    * 住民の放った矢・石で、まだ着いていない物（保存しない。residents.ts の landShots）。当たり外れは放つ時に決め、
-   * 傷・倒れる・逃げるは着いた時に出す。的は獣（aid）か敵（uid）、rid は敵を射た者（当てた時に技が伸びる）、fx・fy は放った所、fly は飛んでいる矢・石の見た目。
+   * 傷・倒れる・逃げるは着いた時に出す（敵が飛ぶ間に届かない所へ移っていれば、当たる矢・石も効かない）。
+   * 的は獣（aid）か敵（uid）。w は敵を狙った攻撃（届くかを測る。height.ts）、rid は敵を射た者（当てた時に技が伸びる）、
+   * fx・fy は放った所、fly は飛んでいる矢・石の見た目。
    */
-  shots: { t: number; aid?: number; uid?: number; rid?: number; w?: Weapon; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx }[] = [];
+  shots: Shot[] = [];
   /** 飛んでいる当たり矢・石が敵ごとに与える傷の合計と、数えたフレーム（保存しない。residents.ts の doomed）。 */
   shotsIn = { frame: -1, dmg: new Map<number, number>() };
   /**

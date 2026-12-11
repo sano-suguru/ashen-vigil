@@ -1,4 +1,5 @@
 // 住民の矢・石（設計書 §36）：当たり外れは放つ時に決め、傷・倒れる・逃げるは矢・石が着いた時に出す（矢より先に獲物が倒れて見えないように）。
+// 敵が飛ぶ間に届かない所へ移れば、当たる矢・石も効かない（狙う時と同じ届くかの問い）。
 import { describe, expect, test } from 'vitest';
 import type { Game, Fx } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
@@ -82,14 +83,14 @@ describe('住民の矢・石', () => {
     const g = newGame();
     const u = g.spawnUndead('zombie', g.home.x + 900, g.home.y + 900, -1);
     const hp = u.hp;
-    g.shots.push({ t: 0.3, uid: u.id, hit: true, dmg: 5, style: 'pierce', fx: u.x - 40, fy: u.y });
+    g.shots.push({ t: 0.3, uid: u.id, w: W_BOW, hit: true, dmg: 5, style: 'pierce', fx: u.x - 40, fy: u.y });
     Residents.landShots(g, 0.2);
     expect(u.hp).toBe(hp);
     Residents.landShots(g, 0.2);
     expect(u.hp).toBeLessThan(hp);
     const before = u.hp;
     u.deadT = 1;
-    g.shots.push({ t: 0.1, uid: u.id, hit: true, dmg: 5, style: 'blunt', fx: u.x - 40, fy: u.y });
+    g.shots.push({ t: 0.1, uid: u.id, w: W_BOW, hit: true, dmg: 5, style: 'blunt', fx: u.x - 40, fy: u.y });
     Residents.landShots(g, 0.2);
     expect(u.hp).toBe(before);
     g.undead = g.undead.filter((o) => o !== u);
