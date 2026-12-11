@@ -600,8 +600,9 @@ class ChunkBake {
       // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
       // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
       let sd = NaN;
-      // 穢れた土と焦げ跡には雪を積もらせない（危ない所が雪の下に隠れないように）。
-      let bare = false;
+      // 穢れた土には雪を積もらせない（危ない所が雪の下に隠れないように）。焦げ跡は、焦げの残るうちは積もらず、草が戻るにつれて
+      // 雪がかぶる（scorchMelt。焦げが消えたのに、丸く雪のない所だけが残らないように）。
+      let bare = false, scorchMelt = 0;
       if (marked && !wet && g !== G_BRIDGE) {
         // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
         let dryQ = 0, soiled = false;
@@ -684,7 +685,7 @@ class ChunkBake {
           const edge = scorchEdge_(x, y, sc, seed);
           if (dd >= edge) continue;
           const grown = Math.min(1, sc.age / REGROW_DAYS);
-          bare = true;
+          if (1 - grown > scorchMelt) scorchMelt = 1 - grown;
           if (!sc.regrow) {
             // 焦げた地面：日がたつほど薄れ、草の芽が増える。
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
@@ -706,7 +707,7 @@ class ChunkBake {
           const sm = s.m, ix = Math.floor(x - s.x) - sm.x0;
           if (ix >= 0 && ix < sm.w) { const v = sm.k[ix + (Math.floor(y - s.y) - sm.y0) * sm.w]; if (v > shadeK) shadeK = v; }
         }
-        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255);
+        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255) * (1 - scorchMelt);
         // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
         const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + SNOW_DOT_SEED_) < depth * 1.25);
         if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {

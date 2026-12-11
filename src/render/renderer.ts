@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge, blightDepth, safeDepth } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge, blightDepth, safeDepth, REGROW_DAYS } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -1615,10 +1615,14 @@ export class Renderer {
     const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
     // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
     const snowAt = (x: number, y: number) => {
-      const d = snowDepth(bakedGroundAt(w, x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
+      let d = snowDepth(bakedGroundAt(w, x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
+      if (d <= 0) return 0;
+      // 焦げ跡は、草が戻るにつれて雪がかぶる（地面を焼く時と同じ）。
+      let melt = 0;
+      for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) melt = Math.max(melt, 1 - Math.min(1, sc.age / REGROW_DAYS));
+      d *= 1 - melt;
       // 薄い所は、焼く時と同じくじでドットごとに雪か地面かが分かれるので、地面のドットには残さない。
       if (d <= 0 || (d < 1 && seedHash(Math.floor(x), Math.floor(y), seed + SNOW_DOT_SEED) >= d * 1.25) || nearSoil(w, x, y)) return 0;
-      for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
       return d;
     };
     const view = this.cam.viewRect(40);

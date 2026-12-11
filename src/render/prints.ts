@@ -51,7 +51,8 @@ const TONE: readonly (readonly [string, number])[] = [['84,96,124', 0.85], ['104
 /** 引きずった筋は浅いので、足跡より淡い。 */
 const DRAG_ALPHA = 0.55;
 
-type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number };
+/** 足跡：置いた所と時刻・形・向き・引きずった筋の長さと、描く点（地面のドットの x, y, 濃さ, 不透明さの倍率を並べたもの。雪のある点だけ）。 */
+type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
 /** 歩く者ごとの覚え：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ。 */
 type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number };
 
@@ -101,7 +102,8 @@ export class SnowPrints {
         const vx = ux * c - uy * sn, vy = ux * sn + uy * c;
         if (g.spread) s.side = -s.side;
         // 引きずった筋は、同じ足の前の一歩からつなぐ（左右交互に置くので、一本の筋は二歩ぶん）。
-        if (snowAt(px, py) > 0.2) ps.push({ x: px, y: py, t: now, feet: w.feet, ux: vx, uy: vy, len: step * 2 });
+        const len = step * 2, dots = shapeDots(px, py, w.feet, vx, vy, len, snowAt);
+        if (dots.length) ps.push({ x: px, y: py, t: now, feet: w.feet, ux: vx, uy: vy, len, dots });
       }
       s.x += ux * gone; s.y += uy * gone;
     }
@@ -119,7 +121,7 @@ export class SnowPrints {
     const ph = Math.max(1, Math.round(Math.max(Math.abs(ex.y - o.y), Math.abs(ey.y - o.y))));
     // 点は世界の地面のドット（1 単位）に合わせて置く（画面の升目に合わせると、カメラを少し動かした時に地面の上を這って見える）。
     const dot = (wx: number, wy: number, tone: number, a: number) => {
-      const s = cam.toScreen(Math.floor(wx) + 0.5, Math.floor(wy) + 0.5, 0);
+      const s = cam.toScreen(wx + 0.5, wy + 0.5, 0);
       const [rgb, k] = TONE[tone];
       ctx.fillStyle = `rgba(${rgb},${k * a})`;
       ctx.fillRect(Math.round(s.x - pw / 2), Math.round(s.y - ph / 2), pw, ph);
@@ -128,18 +130,34 @@ export class SnowPrints {
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
       const age = now - p.t, a = age < LIFE - FADE ? 1 : Math.max(0, (LIFE - age) / FADE);
       if (a <= 0) continue;
-      // 横の向き（歩いた向きの左）。
-      const sx = -p.uy, sy = p.ux;
-      if (p.feet === 'drag') {
-        // 足を引きずった筋：一歩前の所から、いまの所までつながった浅い溝。前の端ほど深い。
-        const n = Math.max(1, Math.round(p.len));
-        for (let i = 0; i <= n; i++) {
-          const b = -p.len * (i / n);
-          dot(p.x + p.ux * b, p.y + p.uy * b, i < 2 ? 0 : 1, a * DRAG_ALPHA);
-        }
-        continue;
-      }
-      for (const [f, sd, tone] of SHAPE[p.feet]) dot(p.x + p.ux * f + sx * sd, p.y + p.uy * f + sy * sd, tone, a);
+      const d = p.dots;
+      for (let i = 0; i < d.length; i += 4) dot(d[i], d[i + 1], d[i + 2], a * d[i + 3]);
     }
   }
+}
+
+/**
+ * 一つの足跡の点を、雪のある点だけ並べる（x, y, 濃さ, 不透明さの倍率）。点は地面のドットに丸め、雪の有無もそのドットで見る
+ * （跡の中心だけで見ると、形の端や筋の尾が氷や橋、地面の見える所にはみ出す）。置く時に一度だけ見て覚え、描く時は見ない。
+ */
+function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len: number, snowAt: (x: number, y: number) => number): number[] {
+  const out: number[] = [];
+  const put = (wx: number, wy: number, tone: number, k: number) => {
+    const dx = Math.floor(wx), dy = Math.floor(wy);
+    for (let i = 0; i < out.length; i += 4) if (out[i] === dx && out[i + 1] === dy) return; // 同じドットに二度描かない
+    if (snowAt(dx, dy) > 0) out.push(dx, dy, tone, k);
+  };
+  if (feet === 'drag') {
+    // 足を引きずった筋：一歩前の所から、いまの所までつながった浅い溝。前の端ほど深い。
+    const n = Math.max(1, Math.round(len));
+    for (let i = 0; i <= n; i++) {
+      const b = -len * (i / n);
+      put(x + ux * b, y + uy * b, i < 2 ? 0 : 1, DRAG_ALPHA);
+    }
+    return out;
+  }
+  // 横の向き（歩いた向きの左）。
+  const sx = -uy, sy = ux;
+  for (const [f, sd, tone] of SHAPE[feet]) put(x + ux * f + sx * sd, y + uy * f + sy * sd, tone, 1);
+  return out;
 }
