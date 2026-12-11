@@ -11,6 +11,8 @@ export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
   /** 壁（CliffWall の d, a, v, nx, ny, hard を並べる）。描く網を作る時だけ使うので、別に覚える。 */
   private readonly walls = new Map<number, Float32Array>();
+  /** 一枚ごとの、覚えた点のいちばん高い所（at は点の間を直線でつなぐので、一枚の中の at はこれを超えない）。 */
+  private readonly tops = new Map<number, number>();
   private readonly cols: number;
 
   constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
@@ -30,6 +32,21 @@ export class LiftField {
     const u = fx - i, v = fy - j, k = i + j * N;
     const a = t[k] + (t[k + 1] - t[k]) * u, b = t[k + N] + (t[k + N + 1] - t[k + N]) * u;
     return a + (b - a) * v;
+  }
+
+  /** 矩形 (x0, y0)〜(x1, y1) の中の at のいちばん高い所（一枚ごとの上限をまとめた、それ以上にはならない値）。 */
+  maxIn(x0: number, y0: number, x1: number, y1: number): number {
+    const tx0 = Math.floor(clampTo(x0, this.w) / TILE), tx1 = Math.floor(clampTo(x1, this.w) / TILE);
+    const ty0 = Math.floor(clampTo(y0, this.h) / TILE), ty1 = Math.floor(clampTo(y1, this.h) / TILE);
+    let top = -Infinity;
+    for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const key = tx + ty * this.cols;
+        let m = this.tops.get(key);
+        if (m === undefined) { this.tile(tx, ty); m = this.tops.get(key)!; }
+        if (m > top) top = m;
+      }
+    return top;
   }
 
   /** 測る間隔の点の上の高さ（x, y は STEP の倍数）。塊の網の頂点に使う。 */
@@ -73,7 +90,7 @@ export class LiftField {
   /** 範囲にかかる覚えた所を捨てる（崖を片付けた時）。 */
   forget(x0: number, y0: number, x1: number, y1: number): void {
     for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
-      for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); }
+      for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); this.tops.delete(tx + ty * this.cols); }
   }
 
   private tile(tx: number, ty: number): Float32Array {
@@ -82,8 +99,18 @@ export class LiftField {
     if (t) return t;
     t = new Float32Array(N * N);
     const m = this.map, x0 = tx * TILE, y0 = ty * TILE;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t[i + j * N] = m.lift(x0 + i * STEP, y0 + j * STEP);
+    let top = -Infinity;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = i + j * N;
+      t[k] = m.lift(x0 + i * STEP, y0 + j * STEP);
+      if (t[k] > top) top = t[k];
+    }
     this.tiles.set(key, t);
+    this.tops.set(key, top);
     return t;
   }
+}
+
+function clampTo(v: number, hi: number): number {
+  return v < 0 ? 0 : v > hi ? hi : v;
 }

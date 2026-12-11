@@ -519,8 +519,9 @@ export class Renderer {
     if (ground.lifted) {
       this.cam.ground = (x, y) => ground.lift.at(x, y);
       this.cam.liftMax = CLIFF_LIFT_MAX;
+      this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1);
       this.cam.gz = ground.lift.at(g.body.x, g.body.y);
-    } else this.cam.ground = null;
+    } else { this.cam.ground = null; this.cam.groundMax = null; }
   }
 
   /** 起動の画面で、最初のフレームに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */

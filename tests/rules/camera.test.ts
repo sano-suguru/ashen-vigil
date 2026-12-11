@@ -1,6 +1,10 @@
 // カメラの寄せ具合（設計書 §10）：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
 import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from '../../src/render/camera';
+import { LiftField } from '../../src/render/lift';
+import { CLIFF_LIFT_MAX } from '../../src/world/cliffs';
+import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import { newGame } from '../helpers/game';
 
 /** 騎士（背丈 30）の頭と足の、画面での高さの差。 */
 function knightOnScreen(cam: Camera): number {
@@ -55,4 +59,31 @@ describe('寄せ具合', () => {
     cam.frame = (FRAME_STD + FRAME_MIN) / 2;
     expect(cam.miniature()).toBeCloseTo(0.5, 5);
   });
+});
+
+test('台に隠れる所は、地面の高さの上限で測り飛ばしても、たどって測った時と同じ（崖のそばでは隠れる）', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  let n = 0, hid = 0;
+  for (const p of g.world.props) {
+    if (p.kind !== 'cliff' || p.hidden || n >= 600) continue;
+    for (const rot of [0, 3, 5]) {
+      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5], [40, 30]]) {
+        const x = p.x + dx, y = p.y + dy;
+        cam.groundMax = null;
+        const slow = [cam.buried(x, y), cam.buryEdge(x, y, 0, 20)];
+        cam.groundMax = (x0, y0, x1, y1) => lift.maxIn(x0, y0, x1, y1);
+        expect([cam.buried(x, y), cam.buryEdge(x, y, 0, 20)]).toEqual(slow);
+        if (slow[1]) hid++;
+        n++;
+      }
+    }
+  }
+  expect(n).toBeGreaterThan(400);
+  expect(hid).toBeGreaterThan(20);
 });

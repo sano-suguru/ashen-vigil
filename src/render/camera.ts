@@ -39,6 +39,8 @@ export class Camera {
   ground: ((x: number, y: number) => number) | null = null;
   /** 地面の見た目の高さの上限。 */
   liftMax = 0;
+  /** 矩形 (x0, y0)〜(x1, y1) の中の地面の見た目の高さの上限（ground を超えない値）。null なら liftMax を使う。 */
+  groundMax: ((x0: number, y0: number, x1: number, y1: number) => number) | null = null;
   /** 画面の真ん中に写す地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
   gz = 0;
 
@@ -114,8 +116,17 @@ export class Camera {
   buryEdge(x: number, y: number, z: number, half: number): number[] | null {
     const lift = this.ground;
     if (!lift) return null;
-    const z0 = lift(x, y) + z, base = this.toScreen(x, y, z);
+    const z0 = lift(x, y) + z;
     const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    // 物の幅とカメラの方へたどる道をまとめた所の地面がどこも足元より低ければ、どの列も隠れない（列ごとに確かめずに終える）。
+    const room = this.liftMax - z0;
+    if (room <= 0) return null;
+    if (this.groundMax) {
+      const hx = Math.abs(c * half) / this.zoom, hy = Math.abs(s * half) / this.zoom, rx = (s * room) / SQ, ry = (c * room) / SQ;
+      const pad = BURY_STEP;
+      if (this.groundMax(x - hx + Math.min(0, rx) - pad, y - hy + Math.min(0, ry) - pad, x + hx + Math.max(0, rx) + pad, y + hy + Math.max(0, ry) + pad) <= z0) return null;
+    }
+    const base = this.toScreen(x, y, z);
     const out: number[] = [];
     let any = false;
     for (let i = 0; i <= BURY_COLS; i++) {
@@ -130,9 +141,16 @@ export class Camera {
   /** 高さ z0 の点から、カメラの方の地面がその点より上に写る分（ワールドの単位）。粗くたどってから、いちばん高い所の前後を細かく見る。 */
   private hiddenAt(x: number, y: number, z0: number): number {
     const lift = this.ground!;
-    const room = this.liftMax - z0;
+    let room = this.liftMax - z0;
     if (room <= 0) return 0;
     const s = Math.sin(this.angle), c = Math.cos(this.angle);
+    // たどる道の上の地面がどこも足元より低ければ、隠す物はない。高い所までしか届かないので、たどる長さもそこまでに詰める。
+    // ほとんどの物は崖から遠い平らな所に立つので、ここで終わる。
+    if (this.groundMax) {
+      const ex = x + (s * room) / SQ, ey = y + (c * room) / SQ;
+      room = Math.min(room, this.groundMax(Math.min(x, ex) - BURY_STEP, Math.min(y, ey) - BURY_STEP, Math.max(x, ex) + BURY_STEP, Math.max(y, ey) + BURY_STEP) - z0); // 細かく見る所は、粗い道の先へ一刻み出る
+      if (room <= 0) return 0;
+    }
     let best = 0, bt = 0;
     for (let t = BURY_STEP; t * SQ < room; t += BURY_STEP) {
       const h = lift(x + s * t, y + c * t) - z0 - t * SQ;

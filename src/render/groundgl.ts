@@ -122,8 +122,14 @@ export interface GlChunk {
   img: HTMLCanvasElement | null;
 }
 
-type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement };
-type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number };
+type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number; seen: number };
+
+/**
+ * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
+ * 一フレーム使わないだけで捨てると、描くたびに GPU へ送り直すことになる。
+ */
+const KEEP_FRAMES = 120;
 
 export class GroundGL {
   readonly canvas: HTMLCanvasElement;
@@ -139,8 +145,8 @@ export class GroundGL {
   private readonly aW: number;
   private readonly meshes = new Map<number, Mesh>();
   private readonly texes = new Map<string, Tex>();
-  private used = new Set<string>();
-  private usedMesh = new Set<number>();
+  /** sweep を呼んだ回数（フレームの番号）。 */
+  private frame = 0;
 
   static create(lift: LiftField): GroundGL | null {
     try {
@@ -218,18 +224,17 @@ export class GroundGL {
     }
   }
 
-  /** このフレームに使わなかった塊の絵と網を捨てる（呼ぶ側が一フレームに一度）。 */
+  /** しばらく（KEEP_FRAMES）使わなかった塊の絵と網を捨てる（呼ぶ側が一フレームに一度）。 */
   sweep(): void {
-    const gl = this.gl;
-    for (const [k, t] of this.texes) if (!this.used.has(k)) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (!this.usedMesh.has(k)) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); this.meshes.delete(k); }
-    this.used.clear();
-    this.usedMesh.clear();
+    const gl = this.gl, old = this.frame - KEEP_FRAMES;
+    for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
+    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); this.meshes.delete(k); }
+    this.frame++;
   }
 
   private mesh(key: number, c: GlChunk): Mesh {
-    this.usedMesh.add(key);
     let mm = this.meshes.get(key);
+    if (mm) mm.seen = this.frame;
     if (mm && mm.gen === c.gen) return mm;
     const gl = this.gl;
     const v = this.vtx, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
@@ -268,7 +273,7 @@ export class GroundGL {
           ix[m++] = b; ix[m++] = d; ix[m++] = c2;
         }
       }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen }));
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen, seen: this.frame }));
     mm.gen = c.gen;
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -278,9 +283,9 @@ export class GroundGL {
   }
 
   private texture(key: string, gen: number, img: HTMLCanvasElement): WebGLTexture {
-    this.used.add(key);
     const gl = this.gl;
     let t = this.texes.get(key);
+    if (t) t.seen = this.frame;
     if (t && t.gen === gen && t.src === img) return t.tex;
     if (!t) {
       const tex = gl.createTexture()!;
@@ -289,7 +294,7 @@ export class GroundGL {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.texes.set(key, (t = { tex, gen, src: img }));
+      this.texes.set(key, (t = { tex, gen, src: img, seen: this.frame }));
     }
     t.gen = gen; t.src = img;
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
