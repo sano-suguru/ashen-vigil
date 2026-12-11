@@ -38,6 +38,20 @@ const CLIFF_BEHIND = 80, CLIFF_DEPTH_LO = 0.008, CLIFF_DEPTH_HI = 0.045;
 const HARD_BIG = 150, HARD_FINE = 45, FALL_LO = 0.22, FALL_HI = 0.4, FALL_DIP = 0.35;
 /** 切り立った壁の厚み（等高線をはさむ幅）。通れない帯（幅 HT の 2 倍）の真ん中に収める。 */
 export const CLIFF_WALL = 6;
+/**
+ * 柔らかさ（SOFT_LO〜HI の硬さを、柔らかい〜硬いに当てる。崩れた所はいちばん柔らかい）。柔らかい崖ほど、落ちた土と石が足元に
+ * 裾（壁の下の端から低い側への、なだらかな坂）を作る。硬い崖には裾がなく、壁がそのまま地面に立つ。裾は塞いだ帯の中に収める
+ * （CLIFF_APRON が壁の下の端からの長さのいちばん長い所、APRON_H が壁の高さに対する裾の高さのいちばん高い所）。
+ */
+const SOFT_LO = 0.36, SOFT_HI = 0.5, APRON_H = 0.14;
+/**
+ * 縁の小さな凸凹（崖ごとの大きな形とは別に、数単位ごとの乱れ。一本のきれいな線では定規で引いたように見えた）：
+ * 壁の上の端は所々で欠けて低くなり（NOTCH_D〜NOTCH_D_SOFT が硬い〜柔らかい岩の深さのいちばん深い所、欠けは台の方へ NOTCH_BACK で消える）、
+ * 足元には所々に落ちた土と石の小山ができる（硬い崖にもまばらに、柔らかい崖ほど多く。小山は裾と同じ形）。
+ * NOTCH_SCALE・CONE_SCALE は欠けと小山の大きさ。
+ */
+const NOTCH_SCALE = 6, NOTCH_D = 5, NOTCH_D_SOFT = 9, NOTCH_BACK = 4, CONE_SCALE = 9;
+export const CLIFF_APRON = HT - CLIFF_WALL / 2 - 0.5;
 /** 崖のない所の坂の、等高線から片側の長さ。 */
 export const CLIFF_RAMP = 48;
 /** これより低い壁は、人がまたいで見えるので塞がない。 */
@@ -61,7 +75,9 @@ export class CliffMap {
   /** 測った所の、壁が等高線から台の方へ下がる幅（張り出す所は負）・壁の高さ（ワールドの単位。崩れた分を引いた）・崩れ具合（0〜1。足元に石が溜まる）。 */
   jut = 0; rise = CLIFF_RISE; fall = 0;
   /** shape の結果（at・lift の途中で使う。呼んだ側は at の後の jut・rise・fall を見る）。 */
-  sJut = 0; sRise = CLIFF_RISE; sFall = 0;
+  sJut = 0; sRise = CLIFF_RISE; sFall = 0; sHard = 0.5; sSoft = 0; sNotch = 0; sApron = 0;
+  /** 測った所の岩の硬さ（0〜1）・柔らかさ（0〜1）・裾の大きさ（0〜1。柔らかい崖の裾と、足元の小山）。 */
+  hard = 0.5; soft = 0; apron = 0;
   private readonly seed: number;
   /** 測った等高線の番号（崖の物の level と同じ）。 */
   li = -1;
@@ -115,14 +131,14 @@ export class CliffMap {
     const al = Math.sqrt(ax * ax + ay * ay);
     this.fx = al > 0 ? ax / al : nx; this.fy = al > 0 ? ay / al : ny;
     this.fg = al > 0 ? al / (FACE_GRAD * 2) : g;
-    this.jut = this.sJut; this.rise = this.sRise; this.fall = this.sFall;
+    this.jut = this.sJut; this.rise = this.sRise; this.fall = this.sFall; this.hard = this.sHard; this.soft = this.sSoft; this.apron = this.sApron;
     this.v = ve; this.f = f; this.nx = nx; this.ny = ny; this.g = g; this.level = this.levels[li]; this.li = li;
     return true;
   }
 
   /**
    * 等高線 li の上の点 (rx, ry) での崖の形を、sJut（壁が台の方へ下がる幅。張り出す所は負）・sRise（壁の高さ。崩れた分を引いた）・
-   * sFall（崩れ具合）に入れる。
+   * sFall（崩れ具合）・sHard（硬さ）・sSoft（柔らかさ。崩れた所を含む）・sNotch（壁の上の端の欠けの深さ）・sApron（裾の大きさ）に入れる。
    * (ux, uy) は台の奥へ向かう単位ベクトル。
    */
   shape(rx: number, ry: number, li: number, ux: number, uy: number): void {
@@ -134,6 +150,13 @@ export class CliffMap {
     const depth = smooth((t.hAt(rx + ux * CLIFF_BEHIND, ry + uy * CLIFF_BEHIND) - this.levels[li] - CLIFF_DEPTH_LO) / (CLIFF_DEPTH_HI - CLIFF_DEPTH_LO));
     this.sRise = (CLIFF_RISE_LO + (CLIFF_RISE_HI - CLIFF_RISE_LO) * depth) * (1 - FALL_DIP * fall);
     this.sFall = fall;
+    this.sHard = hard;
+    const soft = Math.max(fall, smooth((SOFT_HI - hard) / (SOFT_HI - SOFT_LO)));
+    this.sSoft = soft;
+    const nn = fbm(rx / NOTCH_SCALE, ry / NOTCH_SCALE, this.seed + 8805, 2);
+    this.sNotch = smooth((nn - 0.55) / 0.3) * (NOTCH_D + (NOTCH_D_SOFT - NOTCH_D) * soft);
+    const cn = fbm(rx / CONE_SCALE, ry / CONE_SCALE, this.seed + 8807, 2);
+    this.sApron = Math.max(soft, 0.7 * smooth((cn - 0.62 + 0.2 * soft) / 0.15));
   }
 
   /** 等高線 li の上の点 (x, y) での崖の高さ（1 がいっぱい。物の並びの途切れる先で 0 まで下がる）。 */
@@ -185,7 +208,7 @@ export class CliffMap {
    */
   lift(x: number, y: number, wall?: CliffWall): number {
     const t = this.terrain;
-    if (wall) { wall.d = -CLIFF_RAMP; wall.a = 0; wall.v = CLIFF_RAMP; wall.nx = 0; wall.ny = 0; }
+    if (wall) { wall.d = -CLIFF_RAMP; wall.a = 0; wall.v = CLIFF_RAMP; wall.nx = 0; wall.ny = 0; wall.hard = 0.5; }
     const h = t.hAt(x, y);
     let gx = 0, gy = 0, g = -1, out = 0;
     for (let i = 0; i < this.levels.length; i++) {
@@ -205,15 +228,19 @@ export class CliffMap {
       if (v >= CLIFF_RAMP) continue;
       if (v <= -CLIFF_RAMP) { out += CLIFF_RISE; continue; }
       // 崖の高さ f の所は、壁のある形 cliff と、壁のない坂を f の 2 乗で混ぜる（崖の消える先で、壁が坂へなだらかに変わる）。
-      // 壁のある形：低い側は 0、壁、台は壁の高さから奥の CLIFF_RISE へなだらかに戻る。
-      const W = this.sRise, top = -CLIFF_WALL / 2;
-      const cliff = v >= -top ? 0 : v > top ? (W * (-top - v)) / CLIFF_WALL : W + (CLIFF_RISE - W) * smooth((top - v) / (CLIFF_RAMP + top));
+      // 壁のある形：低い側は 0（柔らかい崖は足元に裾）、壁、台は壁の高さから奥の CLIFF_RISE へなだらかに戻る。
+      const W = this.sRise, top = -CLIFF_WALL / 2, bot = CLIFF_WALL / 2;
+      const ap = this.sApron, al = CLIFF_APRON * ap, wb = al > 0.05 ? W * APRON_H * ap : 0, nt = this.sNotch;
+      let cliff: number;
+      if (v >= bot) { const u = al > 0.05 ? 1 - (v - bot) / al : 0; cliff = u > 0 ? wb * u * Math.sqrt(u) : 0; }
+      else if (v > top) cliff = wb + ((W - nt - wb) * (bot - v)) / CLIFF_WALL;
+      else cliff = W + (CLIFF_RISE - W) * smooth((top - v) / (CLIFF_RAMP + top)) - nt * Math.max(0, 1 - (top - v) / NOTCH_BACK);
       const ramp = 0.5 - v / (2 * CLIFF_RAMP);
       const f = Math.max(0, this.cover(rx, ry, i)), a = f * f;
       out += a * cliff + (1 - a) * CLIFF_RISE * ramp;
       // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描く網の上で直線に近く、縁がまっすぐ引ける）。
       const d = CLIFF_WALL / 2 - Math.abs(v);
-      if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; }
+      if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; wall.hard = this.sHard; }
     }
     return out;
   }
@@ -221,7 +248,7 @@ export class CliffMap {
 
 /**
  * lift が添えて返す、いちばん近い壁：d は壁の内側からの近さ（壁の中が正）、a は壁の立ち具合（0〜1）、
- * v はその等高線からの距離（台の上が負）、(nx, ny) は台の方へ向かう向き（v が減る向き）。
+ * v はその等高線からの距離（台の上が負）、(nx, ny) は台の方へ向かう向き（v が減る向き）、hard はその崖の岩の硬さ。
  */
 export interface CliffWall {
   d: number;
@@ -229,6 +256,7 @@ export interface CliffWall {
   v: number;
   nx: number;
   ny: number;
+  hard: number;
 }
 
 /** 0〜1 に収めて、両端をなだらかにする。 */

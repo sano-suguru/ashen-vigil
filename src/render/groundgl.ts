@@ -11,13 +11,13 @@ import { SUN_DIR } from './sun';
 const MESH = 2, MN = CHUNK / MESH + 1;
 /** 壁の上と下の折れ目（等高線からの距離）。そこから SNAP より近い網の点を折れ目へ寄せる（立ち具合が SNAP_A より大きい壁だけ）。 */
 const WALL_TOP = -CLIFF_WALL / 2, WALL_BOT = CLIFF_WALL / 2, SNAP = MESH * 0.5, SNAP_A = 0.05;
-/** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の近さと立ち具合（CliffWall）。 */
-const STRIDE = 7;
+/** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
+const STRIDE = 8;
 
 const VS = `#version 300 es
 in vec3 a_p;
 in vec2 a_g;
-in vec2 a_wall;
+in vec3 a_wall;
 uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
@@ -26,7 +26,7 @@ uniform vec2 u_org;
 out vec2 v_uv;
 out vec3 v_w;
 out vec2 v_g;
-out vec2 v_wall;
+out vec3 v_wall;
 void main() {
   v_w = a_p;
   v_g = a_g;
@@ -41,16 +41,23 @@ void main() {
 }`;
 
 // 壁（高さが急に変わる所）は、焼いた地面の絵を引き伸ばすと柵のような縦縞になったので、ここで岩として塗る：
-// 縦の筋（壁の上下で変わらない、場所ごとの明るさ）と横の岩の層（高さごと）、日の向きで明るさを変える。
+// 縦の筋（壁の上下で変わらない、場所ごとの明るさ）と横の岩の層、日の向きで明るさを変える。
+// 壁かどうかは、等高線からの距離（網の上で直線に近い）で決める。傾きで決めると、縁が網の三角に沿ってのこぎりの歯になった。
+// ただ、その境をそのまま使うと定規で引いた線になったので、上と下の縁を岩の硬さに合わせて細かく崩す（柔らかいほど大きく）：
+// 壁の色が平らな所へはみ出し（欠けた岩・落ちた欠片）、平らな所の色が壁へ垂れ込む（縁の土・足元に寄った土）。
+// 垂れ込んだ所は、引き伸ばした壁の絵でなく、すぐそばの平らな所の絵を写す。
+// 岩の層は、高さで一本の濃い線にすると壁を横切る黒い帯に見えたので、薄い層を何枚も重ね、層ごとに濃さを変え、所々で途切れさせ、
+// 丘ごとに少し傾ける。硬い岩ほど層がはっきり出る。
 const FS = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 in vec3 v_w;
 in vec2 v_g;
-in vec2 v_wall;
+in vec3 v_wall;
 uniform sampler2D u_tex;
 uniform float u_wall;
 uniform vec2 u_sun;
+uniform vec2 u_org;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -58,26 +65,50 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
 void main() {
   vec4 c = texture(u_tex, v_uv);
-  // 壁かどうかは、壁の内側からの近さ（等高線からの距離で、網の上で直線に近い）で決め、縁を一画素で切る。
-  // 傾きで決めると、縁が網の三角に沿ってのこぎりの歯になる。
   float s = length(v_g);
-  float aa = max(fwidth(v_wall.x), 1e-3);
-  float wall = u_wall * smoothstep(-aa, aa, v_wall.x) * smoothstep(0.15, 0.45, v_wall.y);
-  if (wall > 0.0 && s > 1e-4) {
-    vec2 n = -v_g / s;
-    // 壁の上下で変わらない場所の値（ドット絵に合わせて 1 単位ごとに区切る）。
+  if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
+    float v = v_wall.x, hard = v_wall.z;
+    float soft = clamp((0.5 - hard) / 0.14, 0.0, 1.0);
+    // ドット絵に合わせて 1 単位ごとに区切った場所。
     vec2 cell = floor(v_w.xy);
-    float col = noise(cell / 2.6);
-    float streak = hash(cell);
-    float zq = floor(v_w.z / 1.0);
-    float layer = noise(vec2(zq / 3.2 + noise(cell / 23.0) * 4.0, 7.0));
-    float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
-    vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
-    float k = mix(0.58, 0.96, lit) * (col > 0.56 ? 1.12 : col > 0.36 ? 1.0 : 0.82) * (0.92 + streak * 0.12) * (layer < 0.2 ? 0.8 : 1.0);
-    vec3 w = mix(c.rgb, rock, 0.75) * k;
-    c.rgb = mix(c.rgb, w, wall);
+    // 縁の細かい崩れ（壁の内側からの近さを揺らす。大きな欠けと小山は形で作る：CliffMap.lift）。壁の上では 1 が高さの数倍に
+    // 引き伸ばされるので、壁へ垂れる側は小さく（大きくすると、つららのような縦の歯になった）、平らな所へはみ出す側は大きく揺らす。
+    // 岩らしく、なめらかな揺れに 1 単位ごとのばらつきを混ぜる。
+    float amp = 0.15 + 0.25 * soft;
+    vec2 off = v < 0.0 ? vec2(11.0) : vec2(37.0);
+    float e = (0.7 * noise(cell / 2.2 + off) + 0.3 * hash(cell + off) - 0.5) * 2.0 * amp;
+    if (e > 0.0) e *= 4.0;
+    float d = HALF - abs(v) + e;
+    float aa = max(fwidth(v), 1e-3);
+    float wall = smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
+    vec2 up = v_g / s;
+    if (abs(v) < HALF && wall < 1.0) {
+      // 壁へ垂れ込んだ所：すぐそばの平らな所（上の縁なら台の上、下の縁なら足元）の絵を写す。
+      vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
+      c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
+    }
+    if (wall > 0.0) {
+      vec2 n = -up;
+      float col = noise(cell / 2.6);
+      float streak = hash(cell);
+      // 岩の層：丘ごとの傾き（大きなむらで高さをずらす）、薄い層ごとの濃さ、層の途切れ、層の境の細い割れ目。
+      float sl = v_w.z + noise(v_w.xy / 300.0) * 40.0;
+      float li = floor(sl / 2.5);
+      float lh = hash(vec2(li, 3.7));
+      float brk = step(0.35, noise(v_w.xy / 14.0 + li * 3.1));
+      float band = lh > 0.55 ? (lh - 0.55) / 0.45 : 0.0;
+      float seam = fract(sl / 2.5) < 0.2 && hash(vec2(li, 9.1)) > 0.6 ? 1.0 : 0.0;
+      float strong = 0.3 + 0.7 * smoothstep(0.42, 0.6, hard);
+      float strata = 1.0 - strong * brk * (0.14 * band + 0.1 * seam);
+      float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
+      vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
+      float k = mix(0.58, 0.96, lit) * (col > 0.56 ? 1.12 : col > 0.36 ? 1.0 : 0.82) * (0.92 + streak * 0.12) * strata;
+      vec3 w = mix(c.rgb, rock, 0.75) * k;
+      c.rgb = mix(c.rgb, w, wall);
+    }
   }
   o = vec4(c.rgb * c.a, c.a);
 }`;
@@ -180,7 +211,7 @@ export class GroundGL {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
       gl.vertexAttribPointer(this.aP, 3, gl.FLOAT, false, STRIDE * 4, 0);
       gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, STRIDE * 4, 12);
-      gl.vertexAttribPointer(this.aW, 2, gl.FLOAT, false, STRIDE * 4, 20);
+      gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_INT, 0);
@@ -201,7 +232,7 @@ export class GroundGL {
     let mm = this.meshes.get(key);
     if (mm && mm.gen === c.gen) return mm;
     const gl = this.gl;
-    const v = this.vtx, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
+    const v = this.vtx, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
     const x0 = c.cx * CHUNK, y0 = c.cy * CHUNK, lift = this.lift;
     let n = 0;
     for (let j = 0; j < MN; j++)
@@ -220,7 +251,7 @@ export class GroundGL {
             z = lift.exact(x, y, w);
           }
         }
-        v[n++] = x; v[n++] = y; v[n++] = z; v[n++] = gx; v[n++] = gy; v[n++] = w.d; v[n++] = w.a;
+        v[n++] = x; v[n++] = y; v[n++] = z; v[n++] = gx; v[n++] = gy; v[n++] = w.v; v[n++] = w.a; v[n++] = w.hard;
       }
     // 目ごとの二つの三角は、高さの差の小さい方の対角線で分ける（壁では等高線に沿う向き）。
     // 等高線を横切る対角線で分けると、三角が壁の折れ目をまたいで、縁が歯のようにぎざぎざになる。

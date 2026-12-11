@@ -105,7 +105,7 @@ test('地面の見た目の高さは、通れる所では跳ばない（跳ぶ�
 test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {
   const g = newGame();
   const m = g.world.cliffs;
-  const w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 }, w2: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
+  const w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 }, w2: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
   let n = 0, worst = 0;
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden) continue;
@@ -147,4 +147,22 @@ test('崖の高さと形は崖ごとに違い、違いには原因がある（�
   const fallen = rows.filter((r) => r.fall > 0.5).length / rows.length;
   expect(fallen).toBeGreaterThan(0);
   expect(fallen).toBeLessThan(0.4);
+});
+
+test('裾は柔らかい崖の足元にだけあり、硬い崖の足元は平らなまま（全部の崖に付けない。§17）', () => {
+  const g = newGame();
+  const m = g.world.cliffs;
+  let withApron = 0, bare = 0, n = 0;
+  for (const p of g.world.props) {
+    if (p.kind !== 'cliff' || p.hidden || !m.at(p.x, p.y, 20) || m.f < 0.99) continue;
+    n++;
+    // 壁の下の端の少し先（低い側）の、裾より先の地面からの高さ（下の段の崖の台の上にある崖もあるので、差で見る）。
+    const apron = m.apron, soft = m.soft, nx = m.nx, ny = m.ny, d = CLIFF_WALL / 2 + 1 - m.v;
+    const z = m.lift(p.x + nx * d, p.y + ny * d) - m.lift(p.x + nx * (d + 10), p.y + ny * (d + 10));
+    if (apron < 0.01) { bare++; expect(z, `硬い崖 (${p.x | 0},${p.y | 0}) の足元`).toBeLessThan(1); }
+    if (soft > 0.9) { withApron++; expect(z, `柔らかい崖 (${p.x | 0},${p.y | 0}) の足元`).toBeGreaterThan(m.rise * 0.05); }
+  }
+  expect(n).toBeGreaterThan(50);
+  expect(withApron).toBeGreaterThan(0);
+  expect(bare / n).toBeGreaterThan(0.2);
 });

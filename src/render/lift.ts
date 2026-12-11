@@ -4,12 +4,12 @@ import type { CliffMap, CliffWall } from '../world/cliffs';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
-/** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny）。 */
-const WS = 5;
+/** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
+const WS = 6;
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
-  /** 壁（CliffWall の d, a, v, nx, ny を並べる）。描く網を作る時だけ使うので、別に覚える。 */
+  /** 壁（CliffWall の d, a, v, nx, ny, hard を並べる）。描く網を作る時だけ使うので、別に覚える。 */
   private readonly walls = new Map<number, Float32Array>();
   private readonly cols: number;
 
@@ -51,17 +51,17 @@ export class LiftField {
     let t = this.walls.get(key);
     if (!t) {
       t = new Float32Array(N * N * WS);
-      const m = this.map, x0 = tx * TILE, y0 = ty * TILE, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
+      const m = this.map, x0 = tx * TILE, y0 = ty * TILE, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         m.lift(x0 + i * STEP, y0 + j * STEP, w);
         const o = (i + j * N) * WS;
-        t[o] = w.d; t[o + 1] = w.a; t[o + 2] = w.v; t[o + 3] = w.nx; t[o + 4] = w.ny;
+        t[o] = w.d; t[o + 1] = w.a; t[o + 2] = w.v; t[o + 3] = w.nx; t[o + 4] = w.ny; t[o + 5] = w.hard;
       }
       this.walls.set(key, t);
     }
     const k = Math.min(N - 1, Math.round((x - tx * TILE) / STEP)) + Math.min(N - 1, Math.round((y - ty * TILE) / STEP)) * N;
     const o = k * WS;
-    out.d = t[o]; out.a = t[o + 1]; out.v = t[o + 2]; out.nx = t[o + 3]; out.ny = t[o + 4];
+    out.d = t[o]; out.a = t[o + 1]; out.v = t[o + 2]; out.nx = t[o + 3]; out.ny = t[o + 4]; out.hard = t[o + 5];
     return out;
   }
 
