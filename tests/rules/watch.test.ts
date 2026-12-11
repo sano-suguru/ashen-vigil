@@ -14,6 +14,7 @@ import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
 import * as UndeadSys from '../../src/game/undead';
+import { W_BOW } from '../../src/game/height';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。大人を足し（五人目からは見張りが混じる）、夜の襲撃は止める。 */
 function village(g: Game, adults = 4): Settlement {
@@ -228,7 +229,7 @@ describe('荷を担いだまま（§36）', () => {
     r.task = { kind: 'chop', phase: 1, t: 5.4, targetId: best, x: p.x, y: p.y + 6 };
     r.carrying = { res: 'stone', amt: 3 }; // 昨日の荷
     const stone = s.stock.stone;
-    run(g, 0.5, { until: () => r.carrying?.res === 'wood' });
+    run(g, 1, { until: () => r.carrying?.res === 'wood' }); // 切り終えるのは、次に斧が当たった時（一振りは 0.8 秒）
     expect(r.carrying?.res).toBe('wood');
     expect(s.stock.stone).toBe(stone + 3);
   });
@@ -448,7 +449,7 @@ describe('矢と石（§36）', () => {
     const out = side(s, tower, 60);
     const u = dummy(g, out);
     // 着かない（いつまでも飛んでいる）当たり矢を、敵の体力より重くして持たせ続ける。
-    run(g, 8, { each: () => { u.x = out.x; u.y = out.y; g.shots = [{ t: 1, uid: u.id, hit: true, dmg: u.hp + 1, style: 'pierce', fx: u.x, fy: u.y }]; } });
+    run(g, 8, { each: () => { u.x = out.x; u.y = out.y; g.shots = [{ t: 1, uid: u.id, w: W_BOW, hit: true, dmg: u.hp + 1, style: 'pierce', fx: u.x, fy: u.y }]; } });
     expect(s.arrows).toBe(30);
     g.shots = [];
   });
@@ -1345,7 +1346,7 @@ describe('着けない持ち場（§36）', () => {
     run(g, Residents.GIVE_UP_SEC + 10);
     const out = Math.hypot(r.x - s.x, r.y - s.y) > ringR(s) - 4;
     expect(out && g.watchPostHold.has(r.id), '柵の外で立つ覚えを付けない').toBe(false);
-    // 道のないまま遠くで着いたことにされる間は、今までどおり立つ姿になる（歩く姿のまま柵に向かい続けない）。
+    // 道がなくて諦め続ける間は、立つ姿になる（歩く姿のまま柵に向かい続けない）。
     let walking = 0, n = 0;
     run(g, 10, { each: () => { n++; if (r.state === 'walk') walking++; } });
     expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.5);

@@ -38,6 +38,26 @@ function swings(g: Game, sec: number): number[] {
   return out;
 }
 
+describe('振りの音', () => {
+  test('主人公の風を切る音は、溜めの後に振り出す瞬間に鳴る（押した瞬間ではない）', () => {
+    for (const [job, sword] of [['farmer', true], ['watchman', false]] as const) {
+      const g = hero(job, sword);
+      const k = g.body;
+      g.sfx.length = 0;
+      g.update(1 / 60, still(g, { attack: true }));
+      expect(k.action).toBe('attack');
+      let at = -1;
+      for (let i = 0; i < 60 && k.action === 'attack'; i++) {
+        const t = k.actionT;
+        if (g.sfx.some((e) => e.name === 'swing' || e.name === 'thrust')) { at = t; break; }
+        g.update(1 / 60, still(g));
+      }
+      expect(at).toBeGreaterThanOrEqual(BODY.attackWind);
+      expect(at).toBeLessThanOrEqual(BODY.attackHit);
+    }
+  });
+});
+
 describe('武器ごとの連撃（§44）', () => {
   test('剣は三連撃で、三段目は広く重い。三段の後は初めに戻る', () => {
     const g = hero('farmer', true);

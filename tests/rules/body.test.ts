@@ -23,7 +23,7 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
     // 運んでいた鉄を落とした
     expect(Ex.carried(g)).toBe(0);
     expect(g.drops).toHaveLength(1);
-    expect(g.drops[0].amt).toBe(Ex.CARRY_MAX);
+    expect(g.drops[0].load.iron).toBe(Ex.CARRY_MAX);
     expect(Math.hypot(g.drops[0].x - x, g.drops[0].y - y)).toBeLessThan(40);
     // 騎士も、その場で死ぬ（振り返りを待つ）。
     expect(r.alive).toBe(false);

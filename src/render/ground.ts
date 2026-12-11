@@ -19,6 +19,7 @@ import { GroundGL, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
 import type { Prop } from '../game/types';
+import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -29,6 +30,12 @@ const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
+const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
+/** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
+const SNOW_LIT: RGB = [192, 198, 208];
+const SNOW_SHADE: RGB = [150, 160, 180];
+/** 冬の雪のない地面：色が抜けて枯れた色へ寄せる強さと、暗くする倍率。 */
+const WINTER_DULL = 0.45, WINTER_DARK = 0.9;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
 /** 流れの絵（shore.ts の flowTexel）の細かさ：地面の何ドットに一画素か。仕上げ（post.ts）がこれを画面に合わせた絵で受け取り、水の模様を下流へ動かす。 */
@@ -50,7 +57,7 @@ function byGround<T>(rec: Record<number, T>, none: T): T[] {
  * 穢れた土と草地が混ざり合う帯の、縁から片側の幅。縁の外には小さな穢れのしみが散り（縁に近いほど多い）、縁の内には枯れかけた草の島が残る（奥ほど少ない）。
  * 色はくっきりした塊のまま、塊の多い少ないで移り変わる（影のようにぼかさない）。
  */
-const FRINGE = 22;
+export const FRINGE = 22;
 /** 穢れた土の色（病んだ紫黒。灰の荒野の土と見分けられるように）と、その上で枯れた草の房の色。 */
 const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
 const WITHER: RGB = [76, 66, 54];
@@ -105,7 +112,7 @@ class CellRow {
  * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
  * 格子ごとのくじは、同じ格子の行を走る間は引き直さない（塊を焼く間、ドットを上の行から順に走りながら使う）。
  */
-class MicroShape {
+export class MicroShape {
   /** 草の房：置くか・畑の跡の濃さの倍率・置く位置 x・y。 */
   private readonly tuft: CellRow;
   /** 小石：置くか・置く位置 x・y。 */
@@ -364,6 +371,60 @@ type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
 type Scorch = World['scorches'][number];
 
+/** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
+export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
+
+/**
+ * 地面の 1 ドットの、草の房と小石の明るさの倍率（MicroShape.at と同じ値。格子のくじを覚えずに一つだけ引く）。
+ * 足跡が、薄い雪から顔を出す房と小石の上に乗らないように、焼く時の外で引く。
+ */
+export function microAt(seed: number, g: number, x: number, y: number): number {
+  let td = TUFT_DENSITY[g];
+  if (td) {
+    const ci = Math.floor(x / 6), cj = Math.floor(y / 6), hc = hash2(ci, cj, seed + 101);
+    if (g === G_FIELD) td *= 0.3 + valueNoise(ci / 9, cj / 9, seed + 163) * 1.4;
+    if (hc < td) {
+      const lx = x - (ci * 6 + ((hash2(ci, cj, seed + 102) * 3) | 0)), ly = y - (cj * 6 + ((hash2(ci, cj, seed + 103) * 4) | 0));
+      if (lx >= 0 && lx < 4 && ly >= 0 && ly < 3) {
+        const sh = TUFTS[((hc / td) * 3) | 0][ly][lx];
+        if (sh > 0) return TUFT_F[sh];
+        if (sh < 0) return 0.72;
+      }
+    }
+  }
+  const pd = PEBBLE_DENSITY[g];
+  if (pd) {
+    const ci = Math.floor(x / 9), cj = Math.floor(y / 9), hc = hash2(ci, cj, seed + 111);
+    if (hc < pd) {
+      const w = hc < pd * 0.5 ? 3 : 2;
+      const lx = x - (ci * 9 + ((hash2(ci, cj, seed + 112) * 5) | 0)), ly = y - (cj * 9 + ((hash2(ci, cj, seed + 113) * 5) | 0));
+      if (lx >= 0 && lx <= w && ly >= 0 && ly <= 2) {
+        if (ly === 2) return lx === 0 ? 1 : 0.62;
+        if (lx === w) return ly === 0 ? 1 : 0.7;
+        return ly === 0 ? 1.34 : 1.08;
+      }
+    }
+  }
+  return 1;
+}
+
+/** 薄い雪から、房や小石の明るい縁が顔を出す（雪を置かない）ドットか（焼く時と同じ決まり）。 */
+export function pokesThrough(seed: number, g: number, x: number, y: number, depth: number): boolean {
+  return depth < 0.7 && TUFT_GROUND[g] && microAt(seed, g, x, y) > 1;
+}
+
+/**
+ * 焼いた地面のドット (x, y) の地面の種類（境目のぎざぎざと、灰の荒野の跡を灰の地面で描くのを、焼く時と同じに入れる）。
+ * 足跡が、焼いた地面で雪のない所（水・氷・灰の地）に乗らないように、焼く時の外で同じ種類を引く。
+ */
+export function bakedGroundAt(world: World, x: number, y: number): number {
+  const X = Math.floor(x), Y = Math.floor(y), seed = world.seed;
+  const jx = X + (hash2(X >> 1, Y >> 1, seed + 1) - 0.5) * 9, jy = Y + (hash2(X >> 1, Y >> 1, seed + 2) - 0.5) * 9;
+  const gx = Math.min(GRID_W - 1, Math.max(0, Math.floor(jx / CELL))), gy = Math.min(GRID_H - 1, Math.max(0, Math.floor(jy / CELL)));
+  const g0 = world.ground[gx + gy * GRID_W];
+  return g0 === G_RUIN && world.terrain.biome[gx + gy * GRID_W] === B_ASH ? G_WASTE : g0;
+}
+
 /** 一つの塊を焼く間の値と、一行を焼く処理。 */
 class ChunkBake {
   readonly seed: number;
@@ -388,7 +449,7 @@ class ChunkBake {
   /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
   sheen: ImageData | null = null;
   /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のない塊では null。 */
-  shade: ImageData | null = null;
+  shadeImg: ImageData | null = null;
   /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
   flow: ImageData | null = null;
   readonly lo: FieldLow;
@@ -407,8 +468,15 @@ class ChunkBake {
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
   /** 地面に描く崖の段差（cliffpaint.ts）：塊にかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
   readonly cliffs: Prop[]; readonly rowCliffs: Prop[] = []; readonly cliffMap: CliffMap; readonly rgb = [0, 0, 0];
+  /** 雪の深さ（0..1。0 なら冬ではない）と、この塊・この行にかかる暖かい所。 */
+  readonly snow: number;
+  readonly warm: Warm[];
+  readonly rowWarm: Warm[] = [];
+  readonly shade: Shade[];
+  readonly rowShade: Shade[] = [];
+  readonly nDrift: RowNoise; readonly nDriftFine: RowNoise;
 
-  constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray) {
+  constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray, snow: GroundSnow) {
     const seed = (this.seed = world.seed);
     // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。この塊にかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
@@ -434,6 +502,10 @@ class ChunkBake {
     this.ground = world.ground; this.biome = world.terrain.biome;
     this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
     this.cliffMap = world.cliffs;
+    this.snow = snow.step / SNOW_STEPS;
+    this.warm = this.snow > 0 ? snow.warm.filter((w) => hit(w)) : [];
+    this.shade = this.snow > 0 ? snow.shade.filter((s) => shadeTouches(s, X0, Y0, X1, Y1)) : [];
+    this.nDrift = new RowNoise(seed + DRIFT_SEED); this.nDriftFine = new RowNoise(seed + DRIFT_FINE_SEED);
   }
 
   /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
@@ -449,6 +521,12 @@ class ChunkBake {
     const rowCliffs = this.rowCliffs, rgb = this.rgb;
     rowCliffs.length = 0;
     for (const c of this.cliffs) if (Math.abs(y - c.y) < CLIFF_REACH_) rowCliffs.push(c);
+    const snow = this.snow, rowWarm = this.rowWarm, nDrift = this.nDrift, nDriftFine = this.nDriftFine;
+    rowWarm.length = 0;
+    for (const w of this.warm) if (Math.abs(y - w.y) < w.r) rowWarm.push(w);
+    const rowShade = this.rowShade;
+    rowShade.length = 0;
+    for (const s of this.shade) { const iy = Math.floor(y - s.y) - s.m.y0; if (iy >= 0 && iy < s.m.h) rowShade.push(s); }
     const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
     micro.row(y);
@@ -578,6 +656,9 @@ class ChunkBake {
       // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
       // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
       let sd = NaN;
+      // 穢れた土には雪を積もらせない（危ない所が雪の下に隠れないように）。焦げ跡は、焦げの残るうちは積もらず、草が戻るにつれて
+      // 雪がかぶる（scorchMelt。焦げが消えたのに、丸く雪のない所だけが残らないように）。
+      let bare = false, scorchMelt = 0;
       if (marked && !wet && g !== G_BRIDGE) {
         // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
         let dryQ = 0, soiled = false;
@@ -646,7 +727,7 @@ class ChunkBake {
             }
           } else if (f !== 1) { r *= f; gg *= f; b *= f; }
           if (crack(nBlCrack, x, y)) { r = r * 0.5 + 62 * 0.5; gg = gg * 0.5 + 34 * 0.5; b = b * 0.5 + 58 * 0.5; }
-          soiled = true;
+          soiled = bare = true;
           break;
         }
         if (!soiled && dryQ > 0) {
@@ -660,6 +741,7 @@ class ChunkBake {
           const edge = scorchEdge_(x, y, sc, seed);
           if (dd >= edge) continue;
           const grown = Math.min(1, sc.age / REGROW_DAYS);
+          scorchMelt = Math.max(scorchMelt, scorchMelt_(sc));
           if (!sc.regrow) {
             // 焦げた地面：日がたつほど薄れ、草の芽が増える。
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
@@ -675,7 +757,34 @@ class ChunkBake {
         if (near && cm.at(x, y, CLIFF_VMAX_, true)) {
           if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
           const sh = cliffShade(cm, x, y, seed);
-          if (sh > 0) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = sh * 255;
+          if (sh > 0) (this.shadeImg ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = sh * 255;
+        }
+      }
+      // 冬：雪のある所は雪の色、ない所は色の抜けた枯れた地面。水と氷は水の色のまま（凍った川が雪原に紛れないように）。
+      if (snow > 0 && !inWater) {
+        let warmK = 0;
+        for (const w of rowWarm) {
+          const dx = x - w.x, dy = y - w.y;
+          if (Math.abs(dx) < w.r) { const dd = Math.sqrt(dx * dx + dy * dy); if (dd < w.r) warmK = Math.max(warmK, 1 - dd / w.r); }
+        }
+        const drift = nDrift.at(x / DRIFT_X, y / DRIFT_Y) * 0.75 + nDriftFine.at(x / DRIFT_FINE, y / DRIFT_FINE) * 0.25;
+        let shadeK = 0;
+        for (const s of rowShade) {
+          const sm = s.m, ix = Math.floor(x - s.x) - sm.x0;
+          if (ix >= 0 && ix < sm.w) { const v = sm.k[ix + (Math.floor(y - s.y) - sm.y0) * sm.w]; if (v > shadeK) shadeK = v; }
+        }
+        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255) * (1 - scorchMelt);
+        // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
+        const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + SNOW_DOT_SEED_) < depth * 1.25);
+        if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {
+          // 深い所ほど明るく、吹き溜まりの低い所は青い陰。地面と同じ斑のむらを残して、平らな白い板に見えないようにする。
+          const t = Math.min(1, 0.3 + depth * 0.5 + (drift - 0.5) * 0.6) * m;
+          r = (SNOW_SHADE[0] + (SNOW_LIT[0] - SNOW_SHADE[0]) * t); gg = (SNOW_SHADE[1] + (SNOW_LIT[1] - SNOW_SHADE[1]) * t); b = (SNOW_SHADE[2] + (SNOW_LIT[2] - SNOW_SHADE[2]) * t);
+          // 小石と房の根元の影は、薄い雪の上にだけ淡く残る。
+          if (f < 1 && depth < 0.9) { r *= 0.9; gg *= 0.91; b *= 0.93; }
+        } else {
+          const l = r * 0.3 + gg * 0.59 + b * 0.11;
+          r = (r + (l * 1.03 - r) * WINTER_DULL) * WINTER_DARK; gg = (gg + (l * 0.99 - gg) * WINTER_DULL) * WINTER_DARK; b = (b + (l * 0.95 - b) * WINTER_DULL) * WINTER_DARK;
         }
       }
       const i = (px + py * CHUNK) * 4;
@@ -714,6 +823,8 @@ export class Ground {
   private gl: GroundGL | null | undefined;
   /** このフレームに描く塊（WebGL に渡す）。 */
   private glList: (GlChunk & { e: Chunk })[] = [];
+  /** いま焼く雪（setSnow で変える）。 */
+  private snow: GroundSnow = { step: 0, warm: [], shade: [] };
 
   constructor(private world: World) {
     this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
@@ -788,6 +899,40 @@ export class Ground {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(cv, 0, 0);
     ctx.restore();
+  }
+
+  /**
+   * 地面の雪を決める。深さの段が変わったら、どの塊も焼き直しを待つ（焼き直すまでは前の絵を描く）。
+   * 段は一日に一度しか変わらないので、焼き直しは夜明けごとに一度で済む。
+   */
+  setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = []): void {
+    const was = this.snow;
+    if (was.step === step && (step === 0 || (sameWarm(was.warm, warm) && sameShade(was.shade, shade)))) return;
+    this.snow = { step, warm: warm.slice(), shade: shade.slice() };
+    if (was.step !== step) {
+      for (const e of this.chunks.values()) e.stale = true;
+      this.job = null;
+      return;
+    }
+    // 深さが同じで暖かい所か陰だけが変わった時（家に人が住んだ・空いた、建物が建った・崩れた）は、増えた所と消えた所にかかる塊だけを焼き直す。
+    const changed = <T>(a: readonly T[], b: readonly T[], key: (v: T) => string) => {
+      const ka = new Set(a.map(key)), kb = new Set(b.map(key));
+      return [...a.filter((v) => !kb.has(key(v))), ...b.filter((v) => !ka.has(key(v)))];
+    };
+    const boxes = [
+      ...changed(was.warm, warm, warmKey).map((w) => [w.x - w.r, w.y - w.r, w.x + w.r, w.y + w.r]),
+      ...changed(was.shade, shade, shadeKey).map((s) => [s.x + s.m.x0, s.y + s.m.y0, s.x + s.m.x0 + s.m.w, s.y + s.m.y0 + s.m.h]),
+    ];
+    for (const [bx0, by0, bx1, by1] of boxes) {
+      const cx0 = Math.max(0, Math.floor(bx0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(bx1 / CHUNK));
+      const cy0 = Math.max(0, Math.floor(by0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(by1 / CHUNK));
+      for (let cy = cy0; cy <= cy1; cy++)
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const e = this.chunks.get(cx + cy * this.cols);
+          if (e) e.stale = true;
+          if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
+        }
+    }
   }
 
   get count(): number {
@@ -1000,7 +1145,7 @@ export class Ground {
     c.height = CHUNK;
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(CHUNK, CHUNK);
-    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, ctx, img.data), c, ctx, img, py: 0 };
+    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, ctx, img.data, this.snow), c, ctx, img, py: 0 };
   }
 
   /** 焼き終えた塊の値を絵にする。 */
@@ -1020,11 +1165,11 @@ export class Ground {
       f.getContext('2d')!.putImageData(k.flow, 0, 0);
     }
     let h: HTMLCanvasElement | null = null, hb: number[] | null = null;
-    if (k.shade) {
+    if (k.shadeImg) {
       h = document.createElement('canvas');
       h.width = h.height = CHUNK;
-      h.getContext('2d')!.putImageData(k.shade, 0, 0);
-      hb = shadeBox(k.shade.data, job.cx * CHUNK, job.cy * CHUNK);
+      h.getContext('2d')!.putImageData(k.shadeImg, 0, 0);
+      hb = shadeBox(k.shadeImg.data, job.cx * CHUNK, job.cy * CHUNK);
     }
     return { c, s, f, h, hb };
   }
@@ -1091,4 +1236,24 @@ export function liftedBox(hb: number[], m: readonly number[], lift: LiftField, o
   }
   y0 -= Math.max(0, lift.maxIn(ax, ay, bx, by)) * Math.hypot(m[0], m[2]);
   out.push(Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1 - x0) + 3, Math.ceil(y1 - y0) + 3);
+}
+
+const warmKey = (w: Warm) => `${w.x},${w.y},${w.r}`;
+const shadeKey = (s: Shade) => `${s.x},${s.y},${s.m.key}`;
+
+function shadeTouches(s: Shade, X0: number, Y0: number, X1: number, Y1: number): boolean {
+  const x0 = s.x + s.m.x0, y0 = s.y + s.m.y0;
+  return x0 + s.m.w > X0 && x0 < X1 && y0 + s.m.h > Y0 && y0 < Y1;
+}
+
+function sameShade(a: readonly Shade[], b: readonly Shade[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].x !== b[i].x || a[i].y !== b[i].y || a[i].m !== b[i].m) return false;
+  return true;
+}
+
+function sameWarm(a: readonly Warm[], b: readonly Warm[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].x !== b[i].x || a[i].y !== b[i].y || a[i].r !== b[i].r) return false;
+  return true;
 }

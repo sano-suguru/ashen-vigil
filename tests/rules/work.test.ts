@@ -11,7 +11,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
-import { noRaids, run, toDay, breakAltar } from '../helpers/game';
+import { noRaids, run, toDay, breakAltar, workOff } from '../helpers/game';
 import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -33,7 +33,7 @@ function nearRock(g: Game, s: { x: number; y: number }): number {
 
 /** 作業を終わるまで進める（動かずに）。 */
 function finish(g: Game): void {
-  run(g, (g.body.channel?.total ?? 0) + 0.3);
+  workOff(g);
 }
 
 describe('主人公の仕事（§26 E）', () => {
@@ -118,7 +118,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(promptText({ kind: 'pile', i: 0, x: 0, y: 0 }, g).text).toMatch(/を漁る（これ以上は持てない）$/);
     // 倒れて落とした薬草も、名前で出る。
     g.body.carrying = {};
-    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, res: 'herb', amt: 2 } }, g).text).toBe('F：落とした薬草を拾う（2）');
+    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, load: { herb: 2 } } }, g).text).toBe('F：落とした薬草を拾う（2）');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
@@ -251,6 +251,40 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.animals.includes(a)).toBe(false);
   });
 
+  test('捌き終えて食料を持つのは、小刀が当たった刻み（振り上げた姿のまま、獲物が消えない）', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y; // 音が届く所で
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const total = g.body.channel!.total;
+    let t = 0;
+    for (let n = 0; n < 60 * 8 && g.body.channel; n++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+    }
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+    expect(g.sfx.some((e) => e.name === 'whittle')).toBe(true); // 仕上がった刻みに、小刀の当たる音
+    expect(t).toBeGreaterThanOrEqual(total);
+    expect(t).toBeLessThan(total + 1.3); // 長さを越えた後の、最初の一振り
+  });
+
+  test('長さを越えて最後の一振りを待つ間に手を止めても、仕事は失わずに仕上がる', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y;
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const c = g.body.channel!;
+    for (let n = 0; n < 60 * 8 && g.body.channel && c.t < c.total; n++) g.update(1 / 60, null);
+    expect(g.body.channel).toBe(c); // 長さは越えたが、まだ小刀が当たっていない
+    Ex.updateChannel(g, 1 / 60, true); // 動いて手を止める
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+  });
+
   test('捌いた獲物の、持ちきれない食料は置いていく', () => {
     const g = adult('hunter');
     const a = g.animals[0];
@@ -271,7 +305,7 @@ describe('主人公の仕事（§26 E）', () => {
     g.body.carrying = { food: Ex.carryMax(g) };
     const behind = findTarget(g);
     expect(behind?.kind).toBe('building');
-    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, res: 'iron', amt: 3 });
+    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, load: { iron: 3 } });
     expect(findTarget(g)).toEqual(behind);
     g.body.carrying = {};
     expect(findTarget(g)?.kind).toBe('drop');
