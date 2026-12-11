@@ -125,6 +125,9 @@ export class SnowPrints {
     if (ps.length > MAX) ps.splice(0, ps.length - MAX);
   }
 
+  /** 足跡を残さないフレーム（雪のない日・時の流れる間・景色だけを描く間）。その間に動いた者は、次に残す時に初めて現れたとみる。 */
+  skip(): void { this.frame++; }
+
   /** 描く（地面の上、人物より下）。足跡は地面のドットを単位にした点で描く。 */
   draw(ctx: CanvasRenderingContext2D, cam: Camera, now: number, view: { x0: number; y0: number; x1: number; y1: number }): void {
     const ps = this.prints;

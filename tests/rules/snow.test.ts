@@ -312,7 +312,7 @@ describe('雪の上の足跡', () => {
     // 遠くへ移った直後。
     const jump = new SnowPrints(), w: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
     let t = 0;
-    const go = (pr: SnowPrints, to: number, list: () => Walker[] = () => [w]) => { while (w.x < to) { w.x += 1; t += 1 / 30; pr.update(t, list(), () => 1, even); } };
+    const go = (pr: SnowPrints, to: number) => { while (w.x < to) { w.x += 1; t += 1 / 30; pr.update(t, [w], () => 1, even); } };
     go(jump, 20);
     w.x += 100;
     jump.update(t += 1 / 30, [w], () => 1, even);
@@ -329,6 +329,16 @@ describe('雪の上の足跡', () => {
     const m = prints(back).length, from = w.x;
     go(back, 60);
     ahead(prints(back).slice(m), from);
+    // 足跡を残さない間（雪のない日・時の流れる間・景色だけを描く間）を挟んで、近くでまた残し始めた直後。
+    const skip = new SnowPrints();
+    w.x = 0.5;
+    go(skip, 20);
+    skip.skip();
+    w.x += 4;
+    skip.update(t += 1 / 30, [w], () => 1, even);
+    const k = prints(skip).length, at = w.x;
+    go(skip, 60);
+    ahead(prints(skip).slice(k), at);
   });
 
   test('虫は細かい点を、人より狭い歩幅で左右二列に残す', () => {
