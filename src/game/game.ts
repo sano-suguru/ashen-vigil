@@ -244,6 +244,11 @@ export class Game {
   set weather(w: Weather) {
     this.wx.now = this.wx.from = w;
     this.wx.mix = 1;
+    // 決めてあった先の天気は前の天気から決めたので捨てる（兆しの空が残らないように）。決め直しはしない
+    // （思い出の場面が毎フレーム書き換えるので、くじを引き直さない）。夕方に決めた夜の天気（明け方の霧も）も
+    // 捨てるので、その夜は兆しも霧もない天気になる（道具とテストのためだけの近道）。捨てた春一番は、まだ吹かせる。
+    if (this.wx.plan.some((e) => e.mark === 'gale')) this.wx.galeDue = true;
+    this.wx.plan = [];
   }
   /** 雨のたまり具合で川の様子が変わった（フレームの終わりに applyWeather で川を変える）。 */
   riverDue = false;
@@ -1032,6 +1037,7 @@ export class Game {
   private onDawn(): void {
     // 前の夜明けの仕事が残っていれば（フレームを挟まずに夜明けが続いた時など）、先に済ませる。
     while (this.dawnStage > 0) this.dawnRest();
+    Wx.turnSeason(this); // 夜明けの仕事が、新しい季節の天気の予定を読むように
     Places.ringBell(this, this.home, 'dawn');
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
