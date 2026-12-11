@@ -895,7 +895,7 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
   const k = g.body;
   if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg, 'zombie', u) };
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg, 'beetle', u) };
   for (const r of g.residents) {
     if (Math.abs(r.x - u.x) > BEETLE.bite || !preyResident(g, GROUND, r)) continue;
     if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle', false, u) }; // 噛んでも感染しない
@@ -1029,7 +1029,7 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'zombie', { x, y });
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'tree', { x, y });
     for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
     return;
   }

@@ -496,6 +496,21 @@ describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
     expect(kr.infectedDay).not.toBeUndefined();
   });
 
+  test('甲虫に噛まれても、NPC の騎士は感染しない（住民・主人公と同じ）', () => {
+    const g = newGame();
+    noRaids(g);
+    const n = knightOf(g, fencedOf(g))!;
+    const kr = Npc.residentOf(g, n)!;
+    teleport(g, n.x + 200, n.y);
+    n.maxHp = n.hp = 1e9;
+    const u = g.spawnUndead('beetle', n.x + 3, n.y, -1);
+    u.hp = 1e9;
+    let bites = 0;
+    run(g, 20, { each: () => { if (n.hp < 1e9) { bites++; n.hp = 1e9; } u.x = n.x + 3; u.y = n.y; } });
+    expect(bites, '甲虫が騎士を噛んだ').toBeGreaterThan(5);
+    expect(kr.infectedDay).toBeUndefined();
+  });
+
   test('祭壇の主に負けた騎士は、半ばは斃れ、残りは深手で戻る（もう聖堂では目覚めない）', () => {
     let died = 0, back = 0;
     for (let i = 0; i < 12; i++) {
