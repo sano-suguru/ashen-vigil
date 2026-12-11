@@ -183,6 +183,17 @@ describe('打たれた人の血', () => {
     expect(Math.hypot(mid.stain!.x - rp.ladder!.lo.x, mid.stain!.y - rp.ladder!.lo.y)).toBeLessThan(0.01);
   });
 
+  test('家の中で壁越しに啜られた住民の血は、外に描かない', () => {
+    const g = hero('farmer');
+    const b = g.buildings.find((o) => o.type === 'house')!;
+    const r = g.residents.find((o) => o.alive && o.id !== g.heroRid && o.age >= 16)!;
+    r.inside = b.id; r.x = g.body.x + 10; r.y = g.body.y; g.watchPerch.delete(r.id);
+    g.fx.length = 0;
+    hurtResident(g, r, 1, 'wraith');
+    expect(r.hp).toBeLessThan(100);
+    expect(g.fx.some((f) => f.kind === 'blood' || f.kind === 'stain')).toBe(false);
+  });
+
   test('盾で受けきれずにとどめになった一撃も、打った者から離れる向きへ血が飛ぶ', () => {
     const g = hero('farmer');
     const r = g.residents.find((o) => o.alive && !o.inside && o.id !== g.heroRid && o.age >= 16)!;

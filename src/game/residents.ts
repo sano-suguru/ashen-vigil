@@ -3103,8 +3103,11 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
   if (roused?.has(r.id)) roused.set(r.id, true);
   // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（体の場所は立つ所・登り口で、高さは持たない。§36）。
-  const at = Watch.bleedOf(g, r);
-  g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
+  // 家の中で壁越しに啜られた血は、外からは見えない（描けば屋根の上に出る）。
+  if (r.inside == null) {
+    const at = Watch.bleedOf(g, r);
+    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
+  }
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
   if (r.hp <= 0 && Downed.canFall(g, r, by)) {
