@@ -65,6 +65,16 @@ describe('資材の山を置く所', () => {
     expect(clearOfScaffold(b, p)).toBe(true);
   });
 
+  it('建て始める前の柵の区画（杭と縄を張った線）にも掛けない', () => {
+    const b = build('storehouse', 0, 0);
+    const first = pileSpot(b, true, among([b]));
+    const fence = build('palisade', first.x - b.x, first.y - b.y);
+    expect(fence.progress).toBe(0);
+    const p = pileSpot(b, true, among([b, fence]));
+    expect(p).not.toEqual(first);
+    expect(onBody(fence, p)).toBe(false);
+  });
+
   it('どこも塞がっていれば、戸口の脇に置く', () => {
     const b = build('storehouse', 0, 0);
     const all = [b];

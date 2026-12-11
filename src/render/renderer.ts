@@ -2370,7 +2370,8 @@ export class Renderer {
       // まだ建て始めていない建物：立つ建物は柵と同じく敷地の四辺に杭を打って縄を張り、ほかは何も描かない
       // （透けた模型の下書きは世界の外の印で、地面の染みにしか見えなかった。畑の縄は取り払う印（§6）なので、作る前の畑や墓地には張らない）。
       if (b.progress <= 0) {
-        if (SCAFFOLDED.has(b.type)) for (const r of this.ropeSides(b, 0)) this.pushRopeLine(list, r, false);
+        // 敷地の縁ではなく建物の体（壁の立つ所）を囲む：敷地の縁は戸口と資材の山の所を通り、縄が山や戸口に立つ人に掛かった。
+        if (SCAFFOLDED.has(b.type)) { const r = bodyRect(b); for (const side of this.ropeSides(b, 0, r.x0 - b.x, r.y0 - b.y, r.x1 - b.x, r.y1 - b.y)) this.pushRopeLine(list, side, false); }
         pushPile(b);
         continue;
       }
@@ -2394,7 +2395,7 @@ export class Renderer {
       // 畑は地面と同じく誰よりも先に描くので、ほかの置き方では編み垣の上に杭が立って見えた）。
       // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
       if (b.type === 'farm' && b.evict)
-        for (const r of this.ropeSides(b, ROPE_OUT)) {
+        for (const r of this.ropeSides(b, ROPE_OUT, -b.w / 2, -b.d / 2, b.w / 2, b.d / 2)) {
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) {
             const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
@@ -3217,15 +3218,15 @@ export class Renderer {
   }
 
   /**
-   * 敷地の四辺に打った杭と縄。一辺ずつの模型（art/ropeline.ts）。新しい柵の線にかかる畑（設計書 §6）と、建て始める前の建物に張る。
-   * out だけ敷地の外へ離す（畑は縁の編み垣と重ならないように離す）。
+   * 四角の四辺に打った杭と縄。一辺ずつの模型（art/ropeline.ts）。新しい柵の線にかかる畑（設計書 §6）と、建て始める前の建物に張る。
+   * 四角は建物の真ん中からの（回す前の）x0..x1・y0..y1 で、out だけ外へ離す（畑は縁の編み垣と重ならないように離す）。
    */
-  private ropeSides(b: Building, out: number): { x: number; y: number; rot: number; len: number; seed: number }[] {
-    const hw = b.w / 2 + out, hd = b.d / 2 + out;
+  private ropeSides(b: Building, out: number, x0: number, y0: number, x1: number, y1: number): { x: number; y: number; rot: number; len: number; seed: number }[] {
+    const hw = (x1 - x0) / 2 + out, hd = (y1 - y0) / 2 + out, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
-    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * (mx + lx) - sn * (my + ly), y: b.y + sn * (mx + lx) + c * (my + ly), rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
   }
 
   /**

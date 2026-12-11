@@ -123,7 +123,6 @@ export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
   for (const o of around.buildings) {
     // 遠い建物は飛ばす（大きな建物の体の半分と、その山を足場の外に離す長さを足しても届かない所）。
     if (o === b || Math.abs(o.x - p.x) > 320 || Math.abs(o.y - p.y) > 320) continue;
-    if (isWall(o.type) && o.progress <= 0) continue; // 建て始める前の壁は描かない
     const r = bodyRect(o), grow = around.scaffolding(o) ? SCAFFOLD_REACH : 0;
     const oc = Math.cos(o.rot), os = Math.sin(o.rot), ox = (r.x0 + r.x1) / 2 - o.x, oy = (r.y0 + r.y1) / 2 - o.y;
     const box = { x: o.x + oc * ox - os * oy, y: o.y + os * ox + oc * oy, hw: (r.x1 - r.x0) / 2 + grow, hd: (r.y1 - r.y0) / 2 + grow, rot: o.rot };
