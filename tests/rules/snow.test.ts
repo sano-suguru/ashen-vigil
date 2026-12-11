@@ -296,7 +296,66 @@ describe('雪の上の足跡', () => {
     expect(prints(hop).every((p) => p.y === 0)).toBe(true);
     expect(prints(hop).every((p) => p.feet === 'hop')).toBe(true);
     // 筋は同じ足の前の一歩まで届く（左右交互なので二歩ぶん）。
-    for (const p of prints(drag)) expect(p.len).toBeCloseTo(10);
+    // 最初の一歩の筋は、現れた所（初めのフレームの x = 1）まで届く。
+    expect(prints(drag)[0].len).toBeCloseTo(prints(drag)[0].x - 1);
+    for (const p of prints(drag).slice(1)) expect(p.len).toBeCloseTo(10);
+  });
+
+  test('引きずった筋は、現れた所より後ろへ伸びない（起き上がった・見え始めた・遠くへ移った直後）', () => {
+    /** 筋の点のどれもが from より前にある。 */
+    const ahead = (ps: ReturnType<typeof prints>, from: number) => {
+      expect(ps.length).toBeGreaterThan(0);
+      for (const p of ps) for (let i = 0; i < p.dots.length; i += 4) expect(p.dots[i]).toBeGreaterThanOrEqual(Math.floor(from));
+    };
+    // 現れた直後（初めのフレームの所は 1.5）。
+    const first = new SnowPrints();
+    walk(first, { key: {}, x: 0.5, y: 0, feet: 'drag' }, 30);
+    ahead(prints(first), 1.5);
+    // 現れてすぐ曲がった時（x = 6.5 まで東へ歩き、北へ曲がる）。
+    const turn = new SnowPrints(), tw: Walker = { key: {}, x: 0.5, y: 0.5, feet: 'drag' };
+    walk(turn, tw, 6.5);
+    for (let i = 0; i < 10; i++) { tw.y -= 1; turn.update((7 + i) / 30, [tw], () => 1, even); }
+    expect(prints(turn).length).toBeGreaterThan(0);
+    // 筋はまっすぐ後ろへ引くので、歩いた道のりではなく、現れた所（1.5, 0.5）からのまっすぐな距離までにする（左右の開きの分だけ見逃す）。
+    for (const p of prints(turn)) expect(p.len).toBeLessThanOrEqual(Math.hypot(p.x - 1.5, p.y - 0.5) + 2);
+    // 離れた後に、現れた所へ戻ってきて通る時は、筋を短くしない（途切れない筋のまま）。
+    const ret = new SnowPrints(), rw: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
+    walk(ret, rw, 30);
+    const r0 = prints(ret).length;
+    for (let i = 0; i < 40; i++) { rw.x -= 1; ret.update((30 + i) / 30, [rw], () => 1, even); }
+    const back2 = prints(ret).slice(r0 + 1);
+    expect(back2.some((p) => Math.abs(p.x - 1.5) < 5)).toBe(true);
+    for (const p of back2) expect(p.len).toBeCloseTo(10);
+    // 遠くへ移った直後。
+    const jump = new SnowPrints(), w: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
+    let t = 0;
+    const go = (pr: SnowPrints, to: number) => { while (w.x < to) { w.x += 1; t += 1 / 30; pr.update(t, [w], () => 1, even); } };
+    go(jump, 20);
+    w.x += 100;
+    jump.update(t += 1 / 30, [w], () => 1, even);
+    const n = prints(jump).length;
+    go(jump, 150);
+    ahead(prints(jump).slice(n), 120.5);
+    // 見えない間（起き上がる前・門の内・画面の外）を挟んで、近くでまた見え始めた直後。
+    const back = new SnowPrints();
+    w.x = 0.5;
+    go(back, 20);
+    for (let i = 0; i < 5; i++) back.update(t += 1 / 30, [], () => 1, even);
+    w.x += 4;
+    back.update(t += 1 / 30, [w], () => 1, even);
+    const m = prints(back).length, from = w.x;
+    go(back, 60);
+    ahead(prints(back).slice(m), from);
+    // 足跡を残さない間（雪のない日・時の流れる間・景色だけを描く間）を挟んで、近くでまた残し始めた直後。
+    const skip = new SnowPrints();
+    w.x = 0.5;
+    go(skip, 20);
+    skip.skip();
+    w.x += 4;
+    skip.update(t += 1 / 30, [w], () => 1, even);
+    const k = prints(skip).length, at = w.x;
+    go(skip, 60);
+    ahead(prints(skip).slice(k), at);
   });
 
   test('虫は細かい点を、人より狭い歩幅で左右二列に残す', () => {

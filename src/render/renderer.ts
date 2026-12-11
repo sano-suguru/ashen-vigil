@@ -732,6 +732,7 @@ export class Renderer {
     this.drawBridges(g, view);
     pm('橋');
     if (!sc) this.drawGroundMarks(g);
+    else this.prints.skip();
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
@@ -1613,7 +1614,7 @@ export class Renderer {
   /** 雪の上の足跡（§50）：歩いている者の足元に残し、すぐに薄れる。雪のない日は何もしない。 */
   private drawPrints(g: Game): void {
     // 時の流れる間（人を描かない）は足跡も残さない。
-    if (!this.snowNow || g.flowing?.between) return;
+    if (!this.snowNow || g.flowing?.between) { this.prints.skip(); return; }
     const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
     // 地面を焼く時と同じ決まりで、ドット (x, y) の雪の厚さを見る（穢れた土にはない。焦げ跡は草が戻るにつれて雪がかぶる）。
     const snowAt = (fx: number, fy: number) => {

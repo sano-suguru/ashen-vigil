@@ -59,8 +59,11 @@ const NO_DOTS: number[] = [];
 
 /** 足跡：置いた所と時刻・形・向き・引きずった筋の長さと、描く点（地面のドットの x, y, 濃さ, 不透明さの倍率を並べたもの。雪のある点だけ）。 */
 type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
-/** 歩く者ごとの覚え：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ。 */
-type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number };
+/**
+ * 歩く者ごとの覚え：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ・
+ * 見え始めた（または遠くへ移った）所と、そこから筋が二歩ぶん届くまで離れていないか・最後に見えた更新の番号。
+ */
+type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number; ox: number; oy: number; fresh: boolean; seen: number };
 
 /** 足跡を残す者：位置と、跡の種類。 */
 export type Walker = { key: object; x: number; y: number; feet: Feet };
@@ -68,6 +71,7 @@ export type Walker = { key: object; x: number; y: number; feet: Feet };
 export class SnowPrints {
   private prints: Print[] = [];
   private steps = new WeakMap<object, Step>();
+  private frame = 0;
 
   /**
    * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は地面のドット（整数の座標）の雪の厚さ（0 なら雪がない）。
@@ -78,12 +82,16 @@ export class SnowPrints {
     let drop = 0;
     while (drop < ps.length && now - ps[drop].t > LIFE) drop++;
     if (drop) ps.splice(0, drop);
+    const frame = ++this.frame;
     for (const w of walkers) {
       const s = this.steps.get(w.key);
-      if (!s) { this.steps.set(w.key, { x: w.x, y: w.y, side: 1, lx: w.x, ly: w.y, t: now, pace: 0 }); continue; }
+      // 前の更新で見えていなかった者（起き上がった・門から出た・画面に入った）は、ここで初めて現れたとみる
+      // （見えない間の覚えのままだと、まだ歩いていない所から足跡がつながる）。
+      if (!s || s.seen !== frame - 1) { this.steps.set(w.key, { x: w.x, y: w.y, side: 1, lx: w.x, ly: w.y, t: now, pace: 0, ox: w.x, oy: w.y, fresh: true, seen: frame }); continue; }
+      s.seen = frame;
       const moved = Math.hypot(w.x - s.lx, w.y - s.ly), dt = now - s.t;
       s.lx = w.x; s.ly = w.y; s.t = now;
-      if (moved > JUMP) { s.x = w.x; s.y = w.y; s.pace = 0; continue; }
+      if (moved > JUMP) { s.x = w.x; s.y = w.y; s.pace = 0; s.ox = w.x; s.oy = w.y; s.fresh = true; continue; }
       // 歩く速さはならして見る（フレームごとの揺れで歩幅が跳ねないように）。
       if (dt > 0) s.pace += (moved / dt - s.pace) * Math.min(1, dt * 4);
       const dx = w.x - s.x, dy = w.y - s.y, d = Math.hypot(dx, dy);
@@ -108,13 +116,24 @@ export class SnowPrints {
         const vx = ux * c - uy * sn, vy = ux * sn + uy * c;
         if (g.spread) s.side = -s.side;
         // 引きずった筋は、同じ足の前の一歩からつなぐ（左右交互に置くので、一本の筋は二歩ぶん）。
-        const len = step * 2, dots = shapeDots(px, py, w.feet, vx, vy, len, snowAt);
+        // 現れた所からまだそれだけ離れていない時は、そこまでにする（まだ通っていない後ろの雪に筋を引かない。
+        // 筋はまっすぐ後ろへ引くので、歩いた道のりではなく、現れた所からのまっすぐな距離で抑える）。
+        // 一度二歩ぶん離れたら、もう抑えない（戻ってきて現れた所を通る時に、筋が途切れないように）。
+        let len = step * 2;
+        if (s.fresh) {
+          const far = Math.hypot(fx - s.ox, fy - s.oy);
+          if (far < len) len = far; else s.fresh = false;
+        }
+        const dots = shapeDots(px, py, w.feet, vx, vy, len, snowAt);
         if (dots.length) ps.push({ x: px, y: py, t: now, feet: w.feet, ux: vx, uy: vy, len, dots });
       }
       s.x += ux * gone; s.y += uy * gone;
     }
     if (ps.length > MAX) ps.splice(0, ps.length - MAX);
   }
+
+  /** 足跡を残さないフレーム（雪のない日・時の流れる間・景色だけを描く間）。その間に動いた者は、次に残す時に初めて現れたとみる。 */
+  skip(): void { this.frame++; }
 
   /** 描く（地面の上、人物より下）。足跡は地面のドットを単位にした点で描く。 */
   draw(ctx: CanvasRenderingContext2D, cam: Camera, now: number, view: { x0: number; y0: number; x1: number; y1: number }): void {
