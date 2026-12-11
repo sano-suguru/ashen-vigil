@@ -15,7 +15,7 @@ export const CLIFF_ALONG = CLIFF_FULL + CLIFF_FADE;
 /** 一つの崖の物が形にかかわる遠さ（塞ぐマスを探す広さ）。 */
 export const CLIFF_CELL_REACH = CLIFF_FULL + CLIFF_FADE + HT * 3 + CELL;
 /** 崖の影が低い側へ落ちる長さの上限（render/cliffpaint.ts の影の長さがこれに収まる。片付けた崖を描き直す広さに使う）。 */
-export const CLIFF_SHADE_REACH = 40;
+export const CLIFF_SHADE_REACH = 56;
 /** 勾配を測る幅の半分（地形の高さは粗いマスの間を直線でつないでいて、狭く測るとマスの境で折れる）。 */
 const GRAD = 8;
 /** 崖の向き（日の当たり方を決める）を測る幅の半分。縁の上で、粗いマスより広く測る（狭いと、マスの境で向きが跳ね、
@@ -27,9 +27,9 @@ const BIN = 64;
 export class CliffMap {
   /**
    * 測った値：等高線から低い側への距離（台の上が負）・崖の高さ（1 がいっぱい）・低い側の向き（単位）・高さの勾配の大きさ・等高線の高さ・
-   * 崖の面の向き（低い側。縁の上でなめらかに測った単位ベクトル。日の当たり方に使う）。
+   * 崖の面の向き（低い側。縁の上でなめらかに測った単位ベクトル）と、同じ所でなめらかに測った勾配の大きさ（日の当たり方と影に使う）。
    */
-  v = 0; f = 0; nx = 0; ny = 0; g = 0; level = 0; fx = 0; fy = 0;
+  v = 0; f = 0; nx = 0; ny = 0; g = 0; level = 0; fx = 0; fy = 0; fg = 0;
   /** 測った等高線の番号（崖の物の level と同じ）。 */
   li = -1;
   private readonly bins = new Map<number, number[]>();
@@ -76,6 +76,7 @@ export class CliffMap {
     const ax = t.hAt(rx - FACE_GRAD, ry) - t.hAt(rx + FACE_GRAD, ry), ay = t.hAt(rx, ry - FACE_GRAD) - t.hAt(rx, ry + FACE_GRAD);
     const al = Math.sqrt(ax * ax + ay * ay);
     this.fx = al > 0 ? ax / al : nx; this.fy = al > 0 ? ay / al : ny;
+    this.fg = al > 0 ? al / (FACE_GRAD * 2) : g;
     this.v = bv; this.f = f; this.nx = nx; this.ny = ny; this.g = g; this.level = this.levels[li]; this.li = li;
     return true;
   }
@@ -106,7 +107,7 @@ export class CliffMap {
     return best;
   }
 
-  /** 崖の岩肌の帯：高い側の縁（等高線から HT 上）から、崖の高さに応じた幅だけ下まで。 */
+  /** 崖の通れない帯：高い側の縁（等高線から HT 上）から、崖の高さに応じた幅だけ下まで（描く岩肌とその足元）。 */
   static inBand(v: number, f: number): boolean {
     return v >= -HT && v <= -HT + 2 * HT * f;
   }

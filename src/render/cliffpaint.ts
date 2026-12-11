@@ -14,15 +14,21 @@ import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 const hash2 = hash2__, valueNoise = valueNoise__;
 
 const HT = CLIFF_HALF_W;
+/**
+ * 岩肌（縁から足元までの斜面）を地面に描く幅。崖を切り立った壁に近く見せるため、通れない帯（幅 HT の 2 倍）より細くし、
+ * 帯の残りは足元の影になる。岩肌を太く描くと、奥を向いた崖では縁の向こうに暗い帯が見えて日の側の影に見え、
+ * 崖の影もほとんど岩肌の上に落ちて、足元から先へ伸びなかった。
+ */
+const FACE = HT;
 /** 足元の暗がりの幅。 */
 const SHADOW = 5;
 /** 崖の高さ（日の影の長さを決める。ワールドの単位）。 */
-const RISE = 22;
+const RISE = 34;
 /** 日と反対の向き（世界の単位ベクトル）と、縁から影が伸びる長さ（ほかの物の影と同じ長さの倍率で）。 */
 const AWAY_X = -SUN_DIR[0], AWAY_Y = -SUN_DIR[1];
 const SHADE_LEN = Math.min(CLIFF_SHADE_REACH, (RISE * SUN_TUNE.len) / Math.tan(SUN_ELEV));
 /** 等高線から測る遠さ（高い側は縁の明るみまで、低い側は影の先まで）。 */
-export const CLIFF_VMAX = HT * 2 + SHADE_LEN + 4;
+export const CLIFF_VMAX = FACE + SHADE_LEN + 4;
 /** 崖の物から、段差か影がかかりうる遠さ。 */
 export const CLIFF_REACH = CLIFF_ALONG + CLIFF_VMAX + 4;
 
@@ -58,7 +64,7 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
   const v = map.v, f = map.f;
   if (f <= 0.01) return;
   const wob = wobAt(x, y, seed);
-  const top = -HT + wob, bot = top + (HT * 2 - wob * 0.4) * f;
+  const top = -HT + wob, bot = top + (FACE - wob * 0.4) * f;
   let k: number;
   if (v < top - 10) return;
   if (v < top) {
@@ -122,14 +128,16 @@ export function cliffShade(map: CliffMap, x: number, y: number, seed: number): n
   const away = map.fx * AWAY_X + map.fy * AWAY_Y;
   if (away <= 0.01) return 0;
   const k = shadeOf(away);
-  const v = map.v, f = map.f, g = map.g, level = map.level, li = map.li, nx = map.nx, ny = map.ny;
+  // たどる間の等高線からの距離は、縁の上でなめらかに測った勾配で測る（その点の勾配だと、地形の粗いマスの境で跳ね、
+  // 影の先がマスの境でまっすぐ切れた）。
+  const v = map.v, f = map.f, g = map.fg, level = map.level, li = map.li, nx = map.nx, ny = map.ny;
   const wob = wobAt(x, y, seed);
   const top = -HT + wob;
   if (v <= top + 1) return 0;
-  const span = HT * 2 - wob * 0.4;
+  const span = FACE - wob * 0.4;
   const bot = top + span * f;
   // 日の方へ SHADE_LEN たどっても岩肌に届かない遠さなら、影はない（等高線をまっすぐとみなして、少し余して見る）。
-  if (v - SHADE_LEN * away > HT * 2 + 6) return 0;
+  if (v - SHADE_LEN * away > FACE + 6) return 0;
   // 岩肌は、日に背を向ける度合いのとおり自分の影に入る（日の方へたどって決めると、日を向く側へ曲がる所で、
   // 遮られる点と遮られない点が入り混じって斑になった）。
   if (v < bot) return k;
@@ -137,13 +145,14 @@ export function cliffShade(map: CliffMap, x: number, y: number, seed: number): n
   for (let t = SHADE_STEP; t <= SHADE_LEN; t += SHADE_STEP) {
     const qx = x - AWAY_X * t, qy = y - AWAY_Y * t;
     const vq = (level - map.hAt(qx, qy)) / g;
-    if (vq > HT * 2 + 2) continue;
+    if (vq > -HT + FACE + 4) continue;
     const qt = -HT + wobAt(qx, qy, seed);
     // 遮る所の崖の高さ（物の並びの途切れる先では低く、影も短くなって、端が日の向きに斜めに切れる）。
     const fq = map.cover(qx - nx * vq, qy - ny * vq, li);
     // 台の上まで来たら、その先は同じ高さなので、遮るかどうかはここで決まる。
-    if (vq < qt) return fq - t / SHADE_LEN > h0 ? k : 0;
-    const qb = qt + (HT * 2 - (qt + HT) * 0.4) * fq;
+    // 縁の高さは岩らしく少しずつ違う（揃えると、崖の低くなる端で影の先がまっすぐに切れた）。
+    if (vq < qt) return fq * (0.82 + 0.36 * valueNoise((qy * nx - qx * ny) / 9, level * 50, seed + 621)) - t / SHADE_LEN > h0 ? k : 0;
+    const qb = qt + (FACE - (qt + HT) * 0.4) * fq;
     if (vq < qb && (fq * (qb - vq)) / (qb - qt) - t / SHADE_LEN > h0) return k;
   }
   return 0;
