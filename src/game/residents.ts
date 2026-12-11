@@ -223,7 +223,7 @@ export const GIVE_UP_SEC = 12;
 /** 諦めた歩みの数（仕事の種類ごと。仕事のない歩みは「なし」）。数字を見る道具（tools/sim/walk.ts）のためだけに数え、ゲームは読まない。 */
 export const giveUps: Record<string, number> = {};
 
-/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す）。 */
+/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す。walkTo を呼ぶたびに消すので、読まない呼ぶ側の印は残らない）。 */
 const gaveUp = new WeakSet<Resident>();
 
 /** 直前の walkTo が、近づけずに諦めたか（読んだら消す）。 */
@@ -281,6 +281,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
   g.walkNoPath = false;
+  gaveUp.delete(r);
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -386,8 +387,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
   // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
-  //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（夜に家へ・持ち場へ・
-  //   聖堂へ）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
+  //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（見張りの持ち場へ・
+  //   手負いが聖堂へ退く・旅人が聖堂へ逃げる）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
   //   同じ行き先と地面のうちは、また探しても見つからず、重いだけ。諦めた数は、最初の一度だけ数える（数えたら pathFail を一つ進める）。
   if ((r.pathFail ?? 0) > 3 && d > 30 && !r.task) {
     const first = r.pathFail === 4;
@@ -2075,6 +2076,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
       if (walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+      else if (tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     }
     return true;
   }
@@ -2914,6 +2916,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+    else if (s && tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     return true;
   }
   g.watchFalling.delete(r.id);
