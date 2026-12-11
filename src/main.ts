@@ -148,7 +148,7 @@ function endMemory(): void {
   renderer.cam.frame = frame0;
   renderer.cam.fit(window.innerHeight);
   const hero = Hero.heroOf(game);
-  if (hero) { renderer.cam.x = game.body.x; renderer.cam.y = game.body.y; }
+  if (hero) renderer.cam.jump(game.body.x, game.body.y);
   ui.memoryEnd(onStart);
 }
 
@@ -360,8 +360,7 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   const g = make(world);
   renderer.setWorld(g);
   const at = follow(g);
-  renderer.cam.x = at.x;
-  renderer.cam.y = at.y;
+  renderer.cam.jump(at.x, at.y);
   // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
   const sinkDelay = beat();
   map?.sink(at.x, at.y, sinkDelay);

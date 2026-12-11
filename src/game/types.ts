@@ -788,6 +788,8 @@ export interface Prop {
   hidden?: boolean;
   /** 向き（崖など、向きのある物）。 */
   rot?: number;
+  /** 崖の物の、等高線の番号（terrain.cliffLevels の何番目か）。 */
+  level?: number;
   /** 切り株から生え直した木の育ち（0..1。1 で育ちきり、また切れる）。育つ間は amount が 0（切れない）。 */
   grow?: number;
 }

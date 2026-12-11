@@ -66,8 +66,10 @@ import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
 import { bellSwinging, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
+import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
+import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 import type { ModelName } from '../art/models';
 import { pileLeft, load, carryMax, cacheShown, dropMain } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
@@ -112,17 +114,8 @@ const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
 /** 吹き出しの枠（2）の内側の、文字のまわりの余白（UI の 1 倍の px）。横・縦。 */
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
-/** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
-const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
-/** 太陽の高さ（地平からの角度）。 */
-const SUN_ELEV = (40 * Math.PI) / 180;
-/**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の、真昼の濃さ（姿は細く、影も細い線になるので、物の影より少し濃くしないと地面に紛れる。日が弱まっても物の影ほど薄れない：figShade）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
- * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
- */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.45, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /**
  * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
@@ -398,6 +391,9 @@ export class Renderer {
   private lightKey = '';
   /** 夜の水面の照り返しを、灯りの地図へ重ねる前に描く絵。 */
   private sheenCv: HTMLCanvasElement | null = null;
+  /** 照り返しの絵を描いた時の、見る所と焼いた地面（同じなら描き直さない）と、写した物があったか。 */
+  private sheenKey = '';
+  private sheenHas = false;
   /** 水の流れの絵（FLOW_STEP 分の 1 の画面）と、それを作った時のカメラと焼いた地面。 */
   private flowCv: HTMLCanvasElement | null = null;
   private flowKey = '';
@@ -424,6 +420,8 @@ export class Renderer {
   private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
   /** clipAloft で場面を切り抜いている間の形（unclipAloft で外す）。 */
   private aloftClip: Path2D | null = null;
+  /** いま描いている人物の、手前の台に隠れた所の上の端（buryEdge の折れ線）。隠れていなければ null。 */
+  private buryCut: number[] | null = null;
   /** 主人公の姿ごとの抜き型（heroCut）。 */
   private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
@@ -463,8 +461,8 @@ export class Renderer {
   /** 影の絵に雲の影を引いた写し（雲は毎フレーム流れるので、影の絵は残したまま、こちらで引く）。 */
   private shadowWork: HTMLCanvasElement | null = null;
   /** このフレームに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
-  private shadowDraws: ShadowDraws = { cvs: [], rect: [] };
-  private shadowDrawn: ShadowDraws = { cvs: [], rect: [] };
+  private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
+  private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   /** 影の絵の描き方（大きさ・縁の濃さ）。 */
   private shadowLook = '';
   /** 影の絵の中で、影のある所を囲む四角（x, y, w, h の並び）。雲を引く・場面に重ねるのはここだけ。 */
@@ -475,7 +473,7 @@ export class Renderer {
   private frameCloudMask = false;
   private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
   /** このフレームに落とす人物の影（影の絵・画面の四角）。人物は動くので、影の絵には残さず、毎フレーム写しの上に描く。 */
-  private figDraws: ShadowDraws = { cvs: [], rect: [] };
+  private figDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   /** 人物ごとの、前のフレームで描いた姿（影はその形から作る。姿は描く時に決まり、影は描く前に落とすので、一つ前の姿を使う）。 */
   private castBy = new WeakMap<object, { sp: Sprite; scale: number; frame: number; ox: number; oy: number }>();
   /** 昼の光の強さ（見比べの道具が書き換える）。 */
@@ -584,6 +582,7 @@ export class Renderer {
   }
 
   setWorld(g: Game): void {
+    this.ground?.dispose();
     this.ground = new Ground(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
@@ -607,6 +606,14 @@ export class Renderer {
     this.birdLand = { groundAt: (x, y) => w.groundAt(x, y), biomeAt: (x, y) => w.biomeAt(x, y), blightAt: (x, y) => w.blightAt(x, y), freeAt: (x, y) => w.nav[w.cellOf(x, y)] === N_FREE };
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
+    // 崖の高い側を持ち上げて描けるなら、画面に写す点もすべてその場所の地面の高さだけ持ち上げる（§17）。
+    const ground = this.ground;
+    if (ground.lifted) {
+      this.cam.ground = (x, y) => ground.lift.at(x, y);
+      this.cam.liftMax = CLIFF_LIFT_MAX;
+      this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1);
+      this.cam.gz = ground.lift.at(g.body.x, g.body.y);
+    } else { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
   }
 
   /** 起動の画面で、最初のフレームに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */
@@ -660,6 +667,8 @@ export class Renderer {
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったまとめ絵は、空けない
+    // 地面の WebGL の文脈を失ったら、地面は平らに描くので、画面に写す点も持ち上げない（持ち上げたままだと物が宙に浮く）。
+    if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
     setSnow(snow);
@@ -717,8 +726,9 @@ export class Renderer {
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のフレームが残る）。
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const corners = [cam.toWorld(0, 0), cam.toWorld(cam.w, 0), cam.toWorld(0, cam.h), cam.toWorld(cam.w, cam.h)];
-    if (corners.some((c) => c.x < 0 || c.y < 0 || c.x > WORLD_W || c.y > WORLD_H)) {
+    // 持ち上がった地面は平らな位置より上に写るので、世界の端の地面が画面の端まで届かないことがある。見える範囲（持ち上がる分を含む）で見る。
+    const vr = cam.viewRect(0);
+    if (vr.x0 < 0 || vr.y0 < 0 || vr.x1 > WORLD_W || vr.y1 > WORLD_H) {
       ctx.fillStyle = '#0c0d0f';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
@@ -919,7 +929,7 @@ export class Renderer {
     if (this.fx !== 'high' || !this.ground) return null;
     const cam = this.cam, W = Math.ceil(this.canvas.width / FLOW_STEP), H = Math.ceil(this.canvas.height / FLOW_STEP);
     const m = cam.matrix().map((v) => v / FLOW_STEP);
-    const key = `${W}x${H}:${m.join(',')}:${this.ground.baked}`;
+    const key = `${W}x${H}:${m.join(',')}:${this.ground.stamp}`;
     const cv = (this.flowCv ??= document.createElement('canvas'));
     if (key === this.flowKey) return this.flowHas ? { cv, same: true } : null;
     this.flowKey = key;
@@ -967,7 +977,7 @@ export class Renderer {
     const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * byWeather(this.wxw, SHEEN_WEATHER) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
     // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
     const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
-    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.baked}` : '');
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.stamp}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -996,12 +1006,18 @@ export class Renderer {
     }
     if (sheenM) {
       // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
+      // 照り返しの絵は、見る所と焼いた地面が前と同じなら描き直さない（灯りが揺れて灯りの地図を描き直す夜も）。
       const sv = (this.sheenCv ??= document.createElement('canvas'));
-      if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
-      const sx = sv.getContext('2d')!;
-      sx.clearRect(0, 0, W, H);
-      sx.imageSmoothingEnabled = true;
-      if (this.ground!.drawSheen(sx, sheenM, cam.viewRect(120))) {
+      const skey = `${W}x${H}:${sheenM.join(',')}:${this.ground!.stamp}`;
+      if (skey !== this.sheenKey) {
+        this.sheenKey = skey;
+        if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
+        const sx = sv.getContext('2d')!;
+        sx.clearRect(0, 0, W, H);
+        sx.imageSmoothingEnabled = true;
+        this.sheenHas = this.ground!.drawSheen(sx, sheenM, cam.viewRect(120));
+      }
+      if (this.sheenHas) {
         lc.globalAlpha = sheenK;
         lc.drawImage(sv, 0, 0);
         lc.globalAlpha = 1;
@@ -1031,11 +1047,11 @@ export class Renderer {
    * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。trees で、手前の木に隠れるかも見る（森の中の灯り）。
    */
   private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false, trees = false): boolean {
-    const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
+    const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.flatY(p.x, p.y);
     for (const b of g.buildings) {
       if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
-      if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
+      if (cam.flatY(b.x, b.y) <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
       const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.d / 2;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1051,7 +1067,7 @@ export class Renderer {
     const season = seasonOf(g.cal, g.clock.day);
     g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
       const t = g.world.props[i];
-      if (hidden || t.kind !== 'tree' || t.hidden || cam.toScreen(t.x, t.y, 0).y <= base) return;
+      if (hidden || t.kind !== 'tree' || t.hidden || cam.flatY(t.x, t.y) <= base) return;
       const v = treeLook(g, t, season);
       if (v < 0) return; // 切り株は低く、灯りを隠さない
       const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
@@ -1573,10 +1589,10 @@ export class Renderer {
     for (const ps of this.bridgePiecesShown) {
       for (const p of ps) {
         if (p.part === 'pier') continue;
-        let key = cam.toScreen(p.x, p.y).y;
+        let key = cam.flatY(p.x, p.y);
         if (p.part !== 'rail') {
           const ax = Math.cos(p.ang), ay = Math.sin(p.ang);
-          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.toScreen(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w).y);
+          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.flatY(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w));
         }
         const a = cam.angle + p.ang;
         list.push({
@@ -1694,7 +1710,7 @@ export class Renderer {
     this.drawDebris(g);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
-      if (f.kind !== 'stain') continue;
+      if (f.kind !== 'stain' || cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面の跡は、台の上に描かない
       const s = cam.toScreen(f.x, f.y, 0), z = cam.zoom;
       // 地面に落ちた血の跡：打った向きの先に数滴。終わりの 1 秒で薄れる（§38）。
       const [ux, uy] = this.screenDir(f.x, f.y, 0, f.angle ?? 0);
@@ -1738,7 +1754,8 @@ export class Renderer {
   private drawTrails(g: Game): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
     const px = Math.max(1, Math.round(z));
-    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
+    // 見える範囲の外と、手前の持ち上がった台に隠れた所の跡は描かない（台の上に描かれる）。
+    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1 && cam.buried(x, y) <= 0.5;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
     // 画面の升目ごとの色を表に集めてから、色ごとに横の連なりをまとめて塗る（升目ごとに塗ると、跡の多い夜に重い）。
     const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), cellsN = gw * gh;
@@ -1825,7 +1842,7 @@ export class Renderer {
     // 今倒れている者の血の溜まっている所は、そこに留まった秒で広がり、動けば足元で溜まり直す。
     for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1, p.lie); }
     const k = g.body, kp = k.down?.pool;
-    if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1, kp.lie);
+    if (kp && !k.dead && seen(kp.x, kp.y)) pool(kp.x, kp.y, poolSize(kp.t), 1, kp.lie);
     // 跡は新しい物から置く（朝に薄れかけた古い跡が、上を通った新しい跡を薄くしないように）。
     const trails = g.trails;
     for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.a, t.flow); }
@@ -1968,9 +1985,12 @@ export class Renderer {
     const cv = (this.shadowCv ??= document.createElement('canvas'));
     const sc = (this.shadowCtx ??= cv.getContext('2d')!);
     const draws = this.shadowDraws, figs = this.figDraws;
-    draws.cvs.length = draws.rect.length = 0;
+    draws.cvs.length = draws.rect.length = draws.crect.length = 0;
     figs.cvs.length = figs.rect.length = 0;
     for (const d of list) d.shadow?.();
+    // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
+    const cliffView = this.cam.viewRect(40);
+    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.stamp}` : '';
     const W = this.canvas.width, H = this.canvas.height;
     const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
     if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
@@ -1980,14 +2000,15 @@ export class Renderer {
       sc.imageSmoothingEnabled = false;
       const r = draws.rect;
       for (let i = 0; i < draws.cvs.length; i++) sc.drawImage(draws.cvs[i], r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
-      this.shadowBoxes = shadowBoxes(r, W, H, SHADOW_TILE * this.dpr);
+      if (draws.cliff) this.ground!.drawCliffShade(sc, this.cam.matrix(), cliffView, draws.crect);
+      this.shadowBoxes = shadowBoxes(draws.crect.length ? r.concat(draws.crect) : r, W, H, SHADOW_TILE * this.dpr);
       this.shadowLook = look;
       // 描いた物を覚える（次のフレームはもう一方の入れ物に集める）。
       this.shadowDraws = this.shadowDrawn;
       this.shadowDrawn = draws;
     }
     // 人物の影の四角も足す（動くので毎フレーム）。
-    const boxes = figs.cvs.length ? shadowBoxes(this.shadowDrawn.rect.concat(figs.rect), W, H, SHADOW_TILE * this.dpr) : this.shadowBoxes;
+    const boxes = figs.cvs.length ? shadowBoxes(this.shadowDrawn.rect.concat(this.shadowDrawn.crect, figs.rect), W, H, SHADOW_TILE * this.dpr) : this.shadowBoxes;
     if (!boxes.length) return;
     // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
@@ -2022,20 +2043,21 @@ export class Renderer {
       wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
       wc.imageSmoothingEnabled = true;
-      if (mask) for (let i = 0; i < boxes.length; i += 4) {
-        wc.save();
-        wc.beginPath();
-        wc.rect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
-        wc.clip();
-        wc.drawImage(mask, 0, 0, W, H);
-        wc.restore();
+      // 雲の影の絵は画面いっぱいに引き伸ばす。四角ごとに、その四角に写る所だけを引き伸ばして引く。
+      if (mask) {
+        const kx = mask.width / W, ky = mask.height / H;
+        for (let i = 0; i < boxes.length; i += 4) {
+          const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
+          wc.drawImage(mask, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
+        }
       }
       wc.globalCompositeOperation = 'source-over';
       src = wk;
     }
     const ctx = this.ctx;
     ctx.globalAlpha = figs.cvs.length ? figShade(sun.k) : T.sh * sun.k;
-    ctx.drawImage(src, 0, 0);
+    // 影のない所は透明なので、影のある四角だけを重ねる（画面いっぱいに重ねると、影の少ない画面でも全体を塗る）。
+    for (let i = 0; i < boxes.length; i += 4) ctx.drawImage(src, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
     ctx.globalAlpha = 1;
   }
 
@@ -2048,7 +2070,8 @@ export class Renderer {
 
   /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
-    if (alpha < 0.5) return;
+    // 足元が手前の持ち上がった台に隠れた物の影は、台の上に落ちて見えるので落とさない（影の落ちる低い所も、たいてい隠れている）。
+    if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
     // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
@@ -2063,9 +2086,12 @@ export class Renderer {
     }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
     const cv = sh.canvas(sun.nearA, sun.farA);
+    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = cv.width * k, rh = cv.height * k;
+    // 物を集める範囲は画面より広く、その影の多くは画面にかからない（描くと影の絵を描き直すたびに重い）。
+    if (this.offCanvas(rx, ry, rw, rh)) return;
     const d = this.shadowDraws;
     d.cvs.push(cv);
-    d.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), cv.width * k, cv.height * k);
+    d.rect.push(rx, ry, rw, rh);
   }
 
   /**
@@ -2088,12 +2114,19 @@ export class Renderer {
   /** 人物の日の影を落とす（描くのは drawSunShadows。物の影より濃く、木や建物の影と重なっても濃くならない）。 */
   private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
-    if (!c || this.wading(x, y)) return;
+    if (!c || this.wading(x, y) || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
     const s = this.cam.toScreen(x + c.ox, y + c.oy, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * c.scale;
+    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = sh.canvas.width * k, rh = sh.canvas.height * k;
+    if (this.offCanvas(rx, ry, rw, rh)) return;
     this.figDraws.cvs.push(sh.canvas);
-    this.figDraws.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), sh.canvas.width * k, sh.canvas.height * k);
+    this.figDraws.rect.push(rx, ry, rw, rh);
+  }
+
+  /** 画面の四角が、場面の絵に一画素もかからないか。 */
+  private offCanvas(x: number, y: number, w: number, h: number): boolean {
+    return x + w <= 0 || y + h <= 0 || x >= this.canvas.width || y >= this.canvas.height;
   }
 
   /**
@@ -2101,6 +2134,7 @@ export class Renderer {
    * （丸い影と形の影が重なって、影が二つに見えないように）。
    */
   private shadow(x: number, y: number, r: number, alpha = 0.3, owner?: object): void {
+    if (this.cam.buried(x, y) > 1) return; // 手前の台に隠れた足元の影は、台の上に描かない
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
     // 水に浸かった足元の影は、水の底に薄く落ちる（姿の形の影と火の影は水面に落とさない）。
@@ -2162,16 +2196,15 @@ export class Renderer {
   private collect(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[], ex: RenderExtras): void {
     const cam = this.cam;
     const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
-    const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
+    const keyOf = (x: number, y: number) => cam.flatY(x, y);
 
     const kn = g.body;
-    const kScr = cam.toScreen(kn.x, kn.y);
     // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
     // 主人公の形を抜く物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
-    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
     // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
     this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。
@@ -2209,13 +2242,14 @@ export class Renderer {
       }
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
+      if (p.kind === 'cliff') continue; // 崖は地面の絵に描く（cliffpaint.ts）
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       // 向きは歩けるマスで塞ぐ形と同じ（world.ts の propRot）。
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
-      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
+      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
       // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。
@@ -2328,7 +2362,7 @@ export class Renderer {
         for (const r of this.ropeSides(b)) {
           const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
           const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
-          const out = cam.toScreen(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)).y - cam.toScreen(r.x, r.y).y; // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか
+          const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) { list.push({ key: key - 1, draw, shadow }); continue; }
           for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
         }
@@ -2669,7 +2703,7 @@ export class Renderer {
     const ox = (body.x0 + body.x1) / 2 - b.x, oy = (body.y0 + body.y1) / 2 - b.y;
     const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy;
     // 手前の二面：壁の真ん中が画面のいちばん下に来る面と、その隣で次に下に来る面。
-    const mids = [[0, -hd], [hw, 0], [0, hd], [-hw, 0]].map(([lx, ly]) => this.cam.toScreen(x + c * lx - sn * ly, y + sn * lx + c * ly).y);
+    const mids = [[0, -hd], [hw, 0], [0, hd], [-hw, 0]].map(([lx, ly]) => this.cam.flatY(x + c * lx - sn * ly, y + sn * lx + c * ly)); // 面の向きなので、地面の高さを足さずに比べる
     let near = 0;
     for (let i = 1; i < 4; i++) if (mids[i] > mids[near]) near = i;
     const corner = mids[(near + 1) % 4] >= mids[(near + 3) % 4] ? near : (near + 3) % 4;
@@ -2753,7 +2787,7 @@ export class Renderer {
     for (const d of g.debris) {
       if (d.x < view.x0 - 20 || d.x > view.x1 + 20 || d.y < view.y0 - 20 || d.y > view.y1 + 20) continue;
       const k = g.clock.day > d.day ? clamp((d.clear - g.clock.t) / 6, 0, 1) : 1;
-      if (k <= 0) continue;
+      if (k <= 0 || cam.buried(d.x, d.y) > 0.5) continue; // 手前の台に隠れた欠片は、台の上に描かない
       const s = cam.toScreen(d.x, d.y, 0);
       const n = d.bone ? 7 : 5;
       for (let i = 0; i < n; i++) {
@@ -2812,8 +2846,15 @@ export class Renderer {
     const k = this.cam.zoom;
     const ctx = this.ctx;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k;
+    // 画面に一画素もかからない物は描かない。描く物を集める範囲（viewRect）は、画面の外から落ちる影や持ち上がった地面のために
+    // 画面より広く、そこに入る物の多くは画面の外にある（傾ける時は、上ほど横へずれる分だけ広く見る）。
+    const sl = Math.abs(lean) * dh;
+    if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
+    // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
+    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
+    if (edge) this.clipAbove(edge);
     if (lean !== 0) {
       // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
       ctx.save();
@@ -2823,9 +2864,8 @@ export class Renderer {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
-      return;
-    }
-    this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    if (edge) this.unclip();
   }
 
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0): void {
@@ -2918,10 +2958,11 @@ export class Renderer {
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
     // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false, clip: this.aloftClip });
+    const bury = this.buryCut;
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, clip: this.aloftClip, bury });
   }
 
-  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
+  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0, cut: number[] | null = null): void {
     const f = this.figs;
     let hit = false;
     // 傾いた物は、上の端のずれの分だけ横に広く見る。
@@ -2933,13 +2974,13 @@ export class Renderer {
       hit = true;
     }
     // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
-    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
+    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by, cut });
   }
 
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
   private endXray(o: CanvasRenderingContext2D): void {
     const f = this.figs, oc = this.occs;
-    if (!oc.length) return;
+    if (!oc.length && !f.some((p) => p.bury != null)) return;
     // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
     const xc = (this.xcv ??= xrayCanvas());
     const { cv, x, off } = xc;
@@ -2964,6 +3005,8 @@ export class Renderer {
       for (const q of oc) {
         const top = q.lean * (q.by - q.y0);
         if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        // 台に隠れて描かなかった下の方は、人物を隠さない（場面で切ったのと同じ折れ線の上だけ）。
+        if (q.cut) { x.save(); x.clip(edgeRegion(q.cut, -1e5, -ox, -oy)); }
         if (q.lean !== 0) {
           // 場面に描いた時と同じだけ傾ける。
           x.save();
@@ -2971,9 +3014,16 @@ export class Renderer {
           x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
           x.restore();
         } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        if (q.cut) x.restore();
         any = true;
       }
       if (p.clip) x.restore();
+      // 手前の持ち上がった台に隠れた所（足元から上へ）。
+      if (p.bury) {
+        x.fillStyle = '#000';
+        x.fill(edgeRegion(p.bury, 1e5, -ox, -oy));
+        any = true;
+      }
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
@@ -3169,7 +3219,7 @@ export class Renderer {
   /** 落とし物の目印：袋の口のあたりが、ときどき光る（遠目でも拾える物があると分かるように）。 */
   private dropGlint(x: number, y: number, time: number): void {
     const t = Math.sin(time * 3 + x);
-    if (t < 0.7) return;
+    if (t < 0.7 || this.cam.buried(x, y) > 2) return; // 手前の台に隠れた落とし物は、台の上で光らせない
     const z = this.cam.zoom;
     // 袋は模型の真ん中より少し左奥に立つ（scatter.ts の dropSack。手前と右に中身をこぼす分）。いつも見る側へ向けて描くので、画面の上でずらす。
     const p = this.cam.toScreen(x, y, 10), s = { x: p.x - 1.5 * z, y: p.y - 0.5 * z };
@@ -3206,6 +3256,32 @@ export class Renderer {
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
+    // 手前の持ち上がった台に隠れる下の方は描かず、隠れた所は輪郭で見せる（xrayFigure）。
+    const edge = this.cam.buryEdge(x, y, z, (sp.canvas.width - sp.ax > sp.ax ? sp.canvas.width - sp.ax : sp.ax) * this.cam.zoom * scale);
+    if (edge) {
+      this.buryCut = edge;
+      this.clipAbove(edge);
+      this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
+      this.unclip();
+      this.buryCut = null;
+      return;
+    }
+    this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
+  }
+
+  /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
+  private clipAbove(edge: number[]): void {
+    const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
+    ctx.save(); ctx.clip(path);
+    if (this.normalsOn && ctx === this.sctx) { this.nctx.save(); this.nctx.clip(path); }
+  }
+
+  private unclip(): void {
+    if (this.normalsOn && this.ctx === this.sctx) this.nctx.restore();
+    this.ctx.restore();
+  }
+
+  private drawSpriteIn(sp: Sprite, x: number, y: number, z: number, alpha: number, flash: boolean | number, scale: number, wade: boolean): void {
     const s = this.cam.toScreen(x, y, z + deckLift(this.bridgesShown, x, y));
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;
@@ -3797,7 +3873,7 @@ export class Renderer {
       if (n <= 0) continue;
       // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
       const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
-      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
+      list.push({ key: cam.flatY(l.x, l.y) + 0.5, draw: () => this.drawMoths(l, n, glint) });
     }
   }
 
@@ -3841,7 +3917,7 @@ export class Renderer {
       const s = birds.visit(iy * 4096 + ix, flockAt(land, ix, iy, season, sky), shy);
       if (!s || !s.flock) continue;
       const f = s.flock;
-      list.push({ key: cam.toScreen(f.x, f.y).y, draw: () => this.drawFlock(f, s) });
+      list.push({ key: cam.flatY(f.x, f.y), draw: () => this.drawFlock(f, s) });
     }
     birds.sweep();
   }
@@ -3855,6 +3931,7 @@ export class Renderer {
     for (let i = 0; i < f.n; i++) {
       if (s.st === 'ground') {
         const b = birdOnGround(f, i, time);
+        if (cam.buried(b.x, b.y) > 0.5) continue; // 手前の持ち上がった台に隠れた鳥は、台の上に描かない
         const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
         const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx || 1);
         // 一粒を、右向きの絵のマス (cx, cy) に置く（左向きは裏返す）。
@@ -3871,9 +3948,12 @@ export class Renderer {
         const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx);
         const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
         // 高く上がるほど、地面の影は薄く。
+        const hid = cam.buried(b.x, b.y);
         ctx.globalAlpha = b.alpha * Math.max(0, 0.22 - b.z * 0.003);
         ctx.fillStyle = '#000';
-        ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        if (hid <= 0.5) ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        // 飛ぶ鳥も、手前の台より低ければ隠れる。
+        if (hid > b.z) { ctx.globalAlpha = 1; continue; }
         ctx.globalAlpha = b.alpha;
         dot(-1, 0, pal.back); dot(0, 0, pal.breast); dot(1, 0, pal.head);
         if (b.wing) { dot(-1, -1, pal.body); dot(0, -2, pal.body); } else dot(0, 1, pal.body);
@@ -4841,10 +4921,27 @@ export function clampCam(cam: Camera): void {
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
 /** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null };
+/** bury：手前の持ち上がった台に隠れた所の上の端（buryEdge の折れ線。その下が隠れている）。隠れていなければ null。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number[] | null };
+
+/**
+ * 折れ線 edge（x, y, x, y, … を左から右へ）と、画面の縦の far（上なら負の大きな数、下なら正の大きな数）の間の形。
+ * 両端の外へは端の高さのまま延ばす。ox, oy だけずらして作る。
+ */
+function edgeRegion(edge: number[], far: number, ox: number, oy: number): Path2D {
+  const p = new Path2D(), n = edge.length;
+  p.moveTo(-1e5, far);
+  p.lineTo(-1e5, edge[1] + oy);
+  for (let i = 0; i < n; i += 2) p.lineTo(edge[i] + ox, edge[i + 1] + oy);
+  p.lineTo(1e5, edge[n - 1] + oy);
+  p.lineTo(1e5, far);
+  p.closePath();
+  return p;
+}
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
-type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
+/** cut は手前の持ち上がった台に隠れた所の上の端（buryEdge の折れ線。その下は描いていないので、人物を隠さない）。 */
+type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number; cut: number[] | null };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
 function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -4856,10 +4953,15 @@ function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCa
   return { cv, x: cv.getContext('2d')!, off: false };
 }
 
-/** 影を描く物の並び：影の絵と、画面の四角（x, y, w, h を 4 つずつ）。 */
+/**
+ * 影を描く物の並び：影の絵と、画面の四角（x, y, w, h を 4 つずつ）。
+ * cliff は崖の影を写す時の様子（カメラの行列と焼いた塊の数。崖の影がなければ空）、crect は崖の影を写した塊の画面の四角。
+ */
 interface ShadowDraws {
   cvs: HTMLCanvasElement[];
   rect: number[];
+  cliff: string;
+  crect: number[];
 }
 
 /** 影のある所を囲むマスの一辺（画面の 1 倍の画素）。 */
@@ -4868,6 +4970,7 @@ const SHADOW_TILE = 64;
 function sameDraws(a: ShadowDraws, b: ShadowDraws): boolean {
   if (a.cvs.length !== b.cvs.length) return false;
   for (let i = 0; i < a.cvs.length; i++) if (a.cvs[i] !== b.cvs[i]) return false;
+  if (a.rect.length !== b.rect.length || a.cliff !== b.cliff) return false;
   for (let i = 0; i < a.rect.length; i++) if (a.rect[i] !== b.rect[i]) return false;
   return true;
 }

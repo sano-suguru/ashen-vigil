@@ -13,6 +13,12 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
+import { LiftField } from './lift';
+import { GroundGL, type GlChunk } from './groundgl';
+import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
+import type { CliffMap } from '../world/cliffs';
+import type { Prop } from '../game/types';
 import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
@@ -22,6 +28,7 @@ const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_O
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
+const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
@@ -36,7 +43,8 @@ export const FLOW_STEP = 4;
 /** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
-type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; used: number; stale?: boolean };
+/** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のない塊では null）。 */
+type Chunk = { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number };
 /** 焼きかけの塊：焼く値と、次に焼く行。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number };
 
@@ -440,6 +448,8 @@ class ChunkBake {
   low: Float32Array | null = null;
   /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
   sheen: ImageData | null = null;
+  /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のない塊では null。 */
+  shadeImg: ImageData | null = null;
   /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
   flow: ImageData | null = null;
   readonly lo: FieldLow;
@@ -456,6 +466,8 @@ class ChunkBake {
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
+  /** 地面に描く崖の段差（cliffpaint.ts）：塊にかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
+  readonly cliffs: Prop[]; readonly rowCliffs: Prop[] = []; readonly cliffMap: CliffMap; readonly rgb = [0, 0, 0];
   /** 雪の深さ（0..1。0 なら冬ではない）と、この塊・この行にかかる暖かい所。 */
   readonly snow: number;
   readonly warm: Warm[];
@@ -488,6 +500,8 @@ class ChunkBake {
     this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
+    this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
+    this.cliffMap = world.cliffs;
     this.snow = snow.step / SNOW_STEPS;
     this.warm = this.snow > 0 ? snow.warm.filter((w) => hit(w)) : [];
     this.shade = this.snow > 0 ? snow.shade.filter((s) => shadeTouches(s, X0, Y0, X1, Y1)) : [];
@@ -504,6 +518,9 @@ class ChunkBake {
     for (const bl of blights) if (!(Math.abs(y - bl.y) > bl.reach)) rowBlights.push(bl);
     for (const z of safe) if (Math.abs(y - z.y) < z.r + SAFE_OUT_ + 30) rowSafe.push(z);
     for (const sc of scorches) if (!(Math.abs(y - sc.y) > sc.r * SCORCH_REACH_)) rowScorches.push(sc);
+    const rowCliffs = this.rowCliffs, rgb = this.rgb;
+    rowCliffs.length = 0;
+    for (const c of this.cliffs) if (Math.abs(y - c.y) < CLIFF_REACH_) rowCliffs.push(c);
     const snow = this.snow, rowWarm = this.rowWarm, nDrift = this.nDrift, nDriftFine = this.nDriftFine;
     rowWarm.length = 0;
     for (const w of this.warm) if (Math.abs(y - w.y) < w.r) rowWarm.push(w);
@@ -733,6 +750,16 @@ class ChunkBake {
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
       }
+      if (rowCliffs.length) {
+        let near = false;
+        for (let ci = 0; ci < rowCliffs.length; ci++) if (Math.abs(x - rowCliffs[ci].x) < CLIFF_REACH_) { near = true; break; }
+        const cm = this.cliffMap;
+        if (near && cm.at(x, y, CLIFF_VMAX_, true)) {
+          if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
+          const sh = cliffShade(cm, x, y, seed);
+          if (sh > 0) (this.shadeImg ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = sh * 255;
+        }
+      }
       // 冬：雪のある所は雪の色、ない所は色の抜けた枯れた地面。水と氷は水の色のまま（凍った川が雪原に紛れないように）。
       if (snow > 0 && !inWater) {
         let warmK = 0;
@@ -767,6 +794,8 @@ class ChunkBake {
   }
 }
 
+let groundIds = 0;
+
 export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
@@ -778,10 +807,107 @@ export class Ground {
   private hurry = false;
   /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
+  /** 世界ごとの地面の番号（世界を入れ替えると、焼いた数が同じでも別の地面）。 */
+  private readonly id = ++groundIds;
+  /** ここまでに焼いた地面の印。同じなら、同じ所を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。 */
+  get stamp(): string {
+    return `${this.id}:${this.baked}`;
+  }
+  /** 地面の絵（layer 'c'）を写した、場面の大きさの絵と、その時の見る所と塊（同じなら WebGL で描き直さずに写す）。 */
+  private still: { cv: HTMLCanvasElement | null; key: string; held: boolean } = { cv: null, key: '', held: false };
+  /** 塊を焼くたびに増やす番号（WebGL に渡した絵と網を作り直す）。 */
+  private gens = 0;
+  /** 地面の見た目の高さ（崖の高い側が持ち上がる）。 */
+  readonly lift: LiftField;
+  /** 持ち上げた網に貼って描く WebGL（使えなければ null、まだ作っていなければ undefined）。 */
+  private gl: GroundGL | null | undefined;
+  /** このフレームに描く塊（WebGL に渡す）。 */
+  private glList: (GlChunk & { e: Chunk })[] = [];
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
 
-  constructor(private world: World) {}
+  constructor(private world: World) {
+    this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
+  }
+
+  /** 地面を高さに持ち上げて描けるか（WebGL2 が使えるか）。使えなければ地面は平らに描く。 */
+  get lifted(): boolean {
+    if (this.gl === undefined) this.gl = GroundGL.create(this.lift);
+    // 文脈を失ったら、この地面はそれからずっと平らに 2D で描く。
+    if (this.gl?.lost) this.gl = null;
+    return !!this.gl;
+  }
+
+  /** WebGL の文脈を手放す（この地面をもう描かない時）。 */
+  dispose(): void {
+    this.gl?.dispose();
+    this.gl = null;
+  }
+
+  /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */
+  private glChunks(view: { x0: number; y0: number; x1: number; y1: number }, pick: (e: Chunk) => HTMLCanvasElement | null): (GlChunk & { e: Chunk })[] {
+    const out = this.glList;
+    out.length = 0;
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        if (e) out.push({ cx, cy, gen: e.gen, img: pick(e), e });
+      }
+    return out;
+  }
+
+  /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
+  /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
+  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[]): boolean {
+    const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
+    if (!chunks.some((c) => c.img)) return false;
+    let x0 = 0, y0 = 0, x1 = W, y1 = H;
+    if (box) {
+      x0 = Math.max(0, Math.floor(box[0])); y0 = Math.max(0, Math.floor(box[1]));
+      x1 = Math.min(W, Math.ceil(box[2])); y1 = Math.min(H, Math.ceil(box[3]));
+      if (x1 <= x0 || y1 <= y0) return true;
+    }
+    gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1]);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(gl.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * 地面の絵（layer 'c'）を写す。見る所・大きさ・塊（焼き直した番号）が前のフレームと同じなら、覚えた絵を写すだけにする。
+   * 動いている間は覚えない（覚える写しの分だけ重くなる）。二フレーム続けて同じだった時に、一度だけ覚える。
+   */
+  private drawStill(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
+    const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
+    let key = `${W}x${H}:${m.join(',')}`;
+    for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
+    const same = key === st.key;
+    st.key = key;
+    if (same && st.held) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(st.cv!, 0, 0);
+      ctx.restore();
+      return;
+    }
+    st.held = false;
+    if (!same) { this.glDraw(ctx, 'c', chunks, m); return; }
+    // 二フレーム目：WebGL の絵（ほかの層の描き込みで消えている）を描き直し、覚えてから写す。
+    const cv = (st.cv ??= document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const sc = cv.getContext('2d')!;
+    sc.clearRect(0, 0, W, H);
+    if (!this.glDraw(sc, 'c', chunks, m)) { this.glDraw(ctx, 'c', chunks, m); return; }
+    st.held = true;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+  }
 
   /**
    * 地面の雪を決める。深さの段が変わったら、どの塊も焼き直しを待つ（焼き直すまでは前の絵を描く）。
@@ -826,6 +952,7 @@ export class Ground {
     const d = this.world.groundDirty;
     if (!d.length) return;
     for (const r of d) {
+      this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
       const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
       for (let cy = cy0; cy <= cy1; cy++)
@@ -864,8 +991,8 @@ export class Ground {
     if (this.job === job) this.job = null;
     const out = this.paint(job);
     let e = this.chunks.get(job.key);
-    if (e) { Object.assign(e, out); e.stale = false; }
-    else this.chunks.set(job.key, (e = { ...out, used: this.frame }));
+    if (e) { Object.assign(e, out); e.stale = false; e.gen = ++this.gens; }
+    else this.chunks.set(job.key, (e = { ...out, used: this.frame, gen: ++this.gens }));
     this.baked++;
     return e;
   }
@@ -905,6 +1032,7 @@ export class Ground {
    * m は灯りの地図の画素へ写す行列。
    */
   drawSheen(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    if (this.gl) return this.glDraw(ctx, 's', this.glChunks(view, (e) => e.s), m);
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     let drew = false;
@@ -926,6 +1054,7 @@ export class Ground {
    * m は流れの絵の画素へ写す行列。写した物があれば true。
    */
   drawFlow(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    if (this.gl) return this.glDraw(ctx, 'f', this.glChunks(view, (e) => e.f), m);
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     let drew = false;
@@ -940,6 +1069,53 @@ export class Ground {
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     return drew;
+  }
+
+  /** 見える所に、崖の日の影を焼いた塊があるか。 */
+  hasCliffShade(view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (this.chunks.get(cx + cy * this.cols)?.h) return true;
+    return false;
+  }
+
+  /**
+   * 崖の日の影の形を、影の絵（renderer.ts の drawSunShadows）へ写す。描くのは焼いてある塊だけ。m はワールド→画面の行列。
+   * 写した塊の画面の四角（x, y, w, h）を rect に足す。
+   */
+  drawCliffShade(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
+    if (this.gl) {
+      // 影のある所を持ち上げて写る画面の四角だけを写す（影の絵の、影のある四角を狭く保つ。広いと雲の影を引く所も広くなる）。
+      const chunks = this.glChunks(view, (e) => e.h), n0 = rect.length;
+      for (const c of chunks) if (c.img && c.e.hb) liftedBox(c.e.hb, m, this.lift, rect);
+      if (rect.length === n0) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = n0; i < rect.length; i += 4) {
+        x0 = Math.min(x0, rect[i]); y0 = Math.min(y0, rect[i + 1]);
+        x1 = Math.max(x1, rect[i] + rect[i + 2]); y1 = Math.max(y1, rect[i + 1] + rect[i + 3]);
+      }
+      this.glDraw(ctx, 'h', chunks, m, [x0, y0, x1, y1]);
+      return;
+    }
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    const S = CHUNK + CHUNK_OVER;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const h = this.chunks.get(cx + cy * this.cols)?.h;
+        if (!h) continue;
+        const ox = cx * CHUNK, oy = cy * CHUNK;
+        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
+        ctx.drawImage(h, 0, 0, S, S);
+        // 回した塊の四隅を囲む四角。
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [a, b] of [[ox, oy], [ox + S, oy], [ox, oy + S], [ox + S, oy + S]]) {
+          const sx = m[0] * a + m[2] * b + m[4], sy = m[1] * a + m[3] * b + m[5];
+          x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+        }
+        rect.push(Math.floor(x0), Math.floor(y0), Math.ceil(x1 - x0) + 1, Math.ceil(y1 - y0) + 1);
+      }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
@@ -964,7 +1140,7 @@ export class Ground {
   }
 
   /** 一つの塊を、その場ですべて焼く（テストと道具が使う）。 */
-  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+  bakeChunk(world: World, cx: number, cy: number): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null } {
     const job = this.startBake(world, cx, cy);
     this.bakeRows(job, Infinity);
     return this.paint(job);
@@ -981,7 +1157,7 @@ export class Ground {
   }
 
   /** 焼き終えた塊の値を絵にする。 */
-  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null } {
+  private paint(job: Bake): { c: HTMLCanvasElement; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null } {
     const { c, ctx, img, k } = job;
     ctx.putImageData(img, 0, 0);
     let s: HTMLCanvasElement | null = null;
@@ -996,7 +1172,14 @@ export class Ground {
       f.width = f.height = CHUNK / FLOW_STEP;
       f.getContext('2d')!.putImageData(k.flow, 0, 0);
     }
-    return { c, s, f };
+    let h: HTMLCanvasElement | null = null, hb: number[] | null = null;
+    if (k.shadeImg) {
+      h = document.createElement('canvas');
+      h.width = h.height = CHUNK;
+      h.getContext('2d')!.putImageData(k.shadeImg, 0, 0);
+      hb = shadeBox(k.shadeImg.data, job.cx * CHUNK, job.cy * CHUNK);
+    }
+    return { c, s, f, h, hb };
   }
 
   /**
@@ -1009,20 +1192,58 @@ export class Ground {
     ctx.imageSmoothingEnabled = false;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    const gl = this.lifted;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
-        const ox = cx * CHUNK, oy = cy * CHUNK;
-        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
         const e = this.get(cx, cy);
         if (e.stale) stale.push(cx + cy * this.cols);
+        if (gl) continue;
+        const ox = cx * CHUNK, oy = cy * CHUNK;
+        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
         // 継ぎ目が見えないよう、ほんの少し大きく描く。
         ctx.drawImage(e.c, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (gl) this.drawStill(ctx, m, view);
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
+    // しばらく使わなかった絵と網を捨てる。覚えた地面の絵を写している間は WebGL で描かないので、数えない（動き出した時に全部作り直さない）。
+    if (gl && !this.still.held) this.gl!.sweep();
   }
+}
+
+/** 崖の日の影の四角を広げる幅（ワールドの単位）。持ち上げる網の点の間隔（2）と、絵を引き伸ばす時のにじみより広く。 */
+const LIFT_PAD = 4;
+
+/** 影の濃さ（不透明さ）の絵で、影のある画素を囲むワールドの四角（x0, y0, x1, y1）。ox, oy は塊の左上。 */
+export function shadeBox(d: Uint8ClampedArray, ox: number, oy: number): number[] | null {
+  let x0 = CHUNK, y0 = CHUNK, x1 = -1, y1 = -1;
+  for (let py = 0; py < CHUNK; py++)
+    for (let px = 0; px < CHUNK; px++)
+      if (d[(px + py * CHUNK) * 4 + 3]) {
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+  return x1 < 0 ? null : [ox + x0, oy + y0, ox + x1 + 1, oy + y1 + 1];
+}
+
+/**
+ * ワールドの四角 hb の地面を持ち上げて写した時に、画面で覆う四角（x, y, w, h）を out に足す。m はワールド→画面の行列（真ん中の高さ gz を含む）。
+ * 高さ L の地面は、平らに写した所より L だけ上に写る（L は 0 から四角の中の上限まで）。網の点の間隔と絵の画素のにじみの分だけ広げる。
+ */
+export function liftedBox(hb: number[], m: readonly number[], lift: LiftField, out: number[]): void {
+  const P = LIFT_PAD;
+  const ax = hb[0] - P, ay = hb[1] - P, bx = hb[2] + P, by = hb[3] + P;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [a, b] of [[ax, ay], [bx, ay], [ax, by], [bx, by]]) {
+    const sx = m[0] * a + m[2] * b + m[4], sy = m[1] * a + m[3] * b + m[5];
+    x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+  }
+  y0 -= Math.max(0, lift.maxIn(ax, ay, bx, by)) * Math.hypot(m[0], m[2]);
+  out.push(Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1 - x0) + 3, Math.ceil(y1 - y0) + 3);
 }
 
 const warmKey = (w: Warm) => `${w.x},${w.y},${w.r}`;

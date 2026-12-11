@@ -8,6 +8,7 @@ import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/r
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
+import { CliffMap, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
@@ -25,7 +26,14 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
-const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
+const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
+// 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
+const cliffBlocks = CliffMap.blocks;
+/** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
+export const CLIFF_PROP_GAP = 8;
+/** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
+export const CLIFF_MIN_HILL = 150, CLIFF_MIN_CHAIN = 6;
+interface CliffCand { x: number; y: number; li: number; variant: number; cell: number; }
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
@@ -301,6 +309,8 @@ export class World {
   readonly traits!: TraitId[];
   readonly mods!: WorldMods;
   readonly terrain!: Terrain;
+  /** 崖の形（どこが段差か）。崖の物を置いた後に作る。 */
+  cliffs!: CliffMap;
   readonly history!: History;
   readonly lore!: LoreRecord[];
   /** 場所 ID → 言い伝え。 */
@@ -1872,6 +1882,8 @@ export class World {
       if (g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (nearStart(x, y, clear)) return false;
+      // 崖の縁から足元までには置かない（崖の上に木や岩が乗って見え、通れない帯の中に物が埋もれる）。
+      if (this.cliffs?.onBand(x, y, CLIFF_PROP_GAP)) return false;
       return true;
     };
     // 物の重なりは、粗いマスで引く。
@@ -1954,6 +1966,7 @@ export class World {
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
     const levels = this.terrain.cliffLevels;
+    const cand: CliffCand[] = [];
     for (let ty = 1; ty < TH - 1; ty++)
       for (let tx = 1; tx < TW - 1; tx++) {
         const i = tx + ty * TW;
@@ -1967,12 +1980,23 @@ export class World {
           if (valueNoise(x / 230, y / 230, this.seed + 77) < 0.42) continue; // 峠（通り道）
           if (nearStart(x, y, 240) || nearSite(x, y, 120) || onRoad(x, y, 34)) continue;
           if (this.waterEdge(x, y) < 30) continue;
-          // 向きは等高線に沿って（高さの勾配に直角）。
-          const gxh = this.terrain.h[i + 1] - this.terrain.h[i - 1], gyh = this.terrain.h[i + TW] - this.terrain.h[i - TW];
-          const rot = Math.atan2(gyh, gxh) + Math.PI / 2;
-          addProp({ kind: 'cliff', variant: rng.int(0, 2), x: x + rng.range(-2, 2), y: y + rng.range(-2, 2), r: 9, amount: 0, rot });
+          // 物は等高線の上に寄せ、どの等高線の崖かを持たせる（崖の形は等高線から取る。src/world/cliffs.ts）。
+          const li = levels.indexOf(L);
+          let px = x + rng.range(-2, 2), py = y + rng.range(-2, 2);
+          for (let k = 0; k < 3; k++) {
+            const hh = this.terrain.hAt(px, py);
+            const gx = (this.terrain.hAt(px + 8, py) - this.terrain.hAt(px - 8, py)) / 16, gy = (this.terrain.hAt(px, py + 8) - this.terrain.hAt(px, py - 8)) / 16;
+            const g2 = gx * gx + gy * gy;
+            if (g2 < 1e-12) break;
+            const d = (L - hh) / g2;
+            px += gx * d; py += gy * d;
+          }
+          if (Math.abs(px - x) > TCELL || Math.abs(py - y) > TCELL) continue;
+          cand.push({ x: px, y: py, li, variant: rng.int(0, 2), cell: i });
         }
       }
+    for (const c of this.keepCliffs(cand)) addProp({ kind: 'cliff', variant: c.variant, x: c.x, y: c.y, r: 9, amount: 0, level: c.li });
+    this.cliffs = new CliffMap(this.terrain, levels, this.props, WORLD_W);
     // 森の中の水辺の開け（設計書 §48・§15）：曲がりの内側の州は増水のたびに洗われて木が根づかず、
     //   ほかにも獣が水を飲みに降りる所が、大きなむらで所々に開く。開けていない所は森が水際まで来る。
     const waterOpen = (x: number, y: number): boolean => {
@@ -2185,12 +2209,12 @@ export class World {
     for (const i of gone) {
       const p = this.props[i];
       if (p.kind !== 'cliff') { this.openCells(i, opened); continue; }
-      const f = footprint(`${p.kind}:${p.variant}`);
-      if (!f) continue;
-      eachFootCell(f, p.x, p.y, propRot(p, i), (k) => {
-        const gx = k % GRID_W, gy = (k - gx) / GRID_W;
-        if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.cellBlocks(k)) return;
-        this.propCell[k] = -1;
+      // 崖は地面の絵なので、描き直す（低い側へ落ちる日の影の分も）。
+      const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
+      this.groundDirty.push({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R });
+      // 片付けた崖のそばでは、隣の崖も低くなって形が変わるので、届く所の崖のマスをすべて開けて塞ぎ直す。
+      this.eachCliffReach(p, (k) => {
+        if (this.propCell[k] !== -1 || this.baseNav[k] !== N_BLOCK || this.cellBlocks(k)) return;
         this.baseNav[k] = N_FREE;
         if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
         opened.add(k);
@@ -2330,6 +2354,7 @@ export class World {
         }
     }
     // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵とマス」）。
+    if (p.kind === 'cliff') { this.eachCliffCell(p, mark); return; }
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
   }
@@ -2400,6 +2425,69 @@ export class World {
   }
 
   /**
+   * 崖の候補のうち、高地の大きな縁に続く物だけを残す。小さな丘の頂を囲む崖や、短くしか続かない崖は、段差より飾りの縁取りに見え、
+   * 途切れる端ばかりが目立ったので置かない。丘の大きさは、その等高線より高いマスのひとかたまりの広さで測る。
+   */
+  private keepCliffs(cand: CliffCand[]): CliffCand[] {
+    const t = this.terrain, levels = t.cliffLevels;
+    // 等高線ごとに、その高さ以上のマスのかたまり（上下左右でつながる）の広さ。
+    const area = levels.map((L) => {
+      const lab = new Int32Array(TW * TH).fill(-1), size: number[] = [];
+      for (let s0 = 0; s0 < TW * TH; s0++) {
+        if (lab[s0] >= 0 || t.h[s0] < L) continue;
+        const id = size.length, stack = [s0];
+        lab[s0] = id;
+        let n = 0;
+        while (stack.length) {
+          const k = stack.pop()!;
+          n++;
+          const kx = k % TW;
+          for (const j of [kx > 0 ? k - 1 : -1, kx < TW - 1 ? k + 1 : -1, k - TW, k + TW]) {
+            if (j < 0 || j >= TW * TH || lab[j] >= 0 || t.h[j] < L) continue;
+            lab[j] = id;
+            stack.push(j);
+          }
+        }
+        size.push(n);
+      }
+      return { lab, size };
+    });
+    const big = cand.filter((c) => { const a = area[c.li]; return a.size[a.lab[c.cell]] >= CLIFF_MIN_HILL; });
+    // 同じ等高線で隣り合う候補をつないだ並びの長さ。
+    const root = big.map((_, i) => i);
+    const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+    for (let i = 0; i < big.length; i++)
+      for (let j = i + 1; j < big.length; j++) {
+        const a = big[i], b = big[j];
+        if (a.li !== b.li || Math.abs(a.x - b.x) > TCELL * 1.6 || Math.abs(a.y - b.y) > TCELL * 1.6) continue;
+        if (dist(a.x, a.y, b.x, b.y) < TCELL * 1.6) root[find(i)] = find(j);
+      }
+    const count = new Map<number, number>();
+    for (let i = 0; i < big.length; i++) count.set(find(i), (count.get(find(i)) ?? 0) + 1);
+    return big.filter((_, i) => count.get(find(i))! >= CLIFF_MIN_CHAIN);
+  }
+
+  /** 崖の物 p から形の届く所のマス（外周を除く）。 */
+  private eachCliffReach(p: Prop, each: (k: number) => void): void {
+    const R = CLIFF_CELL_REACH;
+    for (let gy = Math.max(1, Math.floor((p.y - R) / CELL)); gy <= Math.min(GRID_H - 2, Math.floor((p.y + R) / CELL)); gy++)
+      for (let gx = Math.max(1, Math.floor((p.x - R) / CELL)); gx <= Math.min(GRID_W - 2, Math.floor((p.x + R) / CELL)); gx++) each(gx + gy * GRID_W);
+  }
+
+  /**
+   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマス。地面の絵と同じ測り方なので、
+   * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
+   */
+  eachCliffCell(p: Prop, each: (k: number) => void): void {
+    const m = this.cliffs;
+    this.eachCliffReach(p, (k) => {
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+      if (!m.at(gx * CELL + CELL / 2, gy * CELL + CELL / 2, CLIFF_CELL_REACH)) return;
+      if (m.li === p.level && cliffBlocks(m.v, m.f, m.rise)) each(k);
+    });
+  }
+
+  /**
    * 開けたマスに、ほかの物（重なって立つ木の幹など。skip は除く）や祭壇がかかっていれば、塞ぎ直す。
    * マスには物の番号を一つしか持てないので、後から置いた物を取ると、前の物にも穴が開く。番号の若い順に塞ぎ直し、
    * 地図全体を作り直した時と同じマス・同じ番号にする。かかりそうな物は、開けたマスの粗いマス（8 マス四方）で選ぶ。
@@ -2427,7 +2515,7 @@ export class World {
     // 開けたマスの粗いマスのまわりにある物だけを、番号の若い順に見る（川の様子を変えた時など、開けた所が地図に散らばっていても、
     // 世界じゅうの物をなめない）。どの形でも届かない遠さ（物の丸のいちばん大きなもの・形の届く長さ）より外の物は見ない。
     const { start, items, maxR } = this.propIndex();
-    const reach = maxR + maxFootReach() + CELL * 2, PB = PROP_BIN;
+    const reach = Math.max(maxR + maxFootReach(), CLIFF_CELL_REACH) + CELL * 2, PB = PROP_BIN;
     const near = new Uint8Array(PROP_COLS * PROP_ROWS);
     for (let by = 0; by < BH; by++)
       for (let bx = 0; bx < BW; bx++) {
@@ -2441,11 +2529,11 @@ export class World {
     cand.sort((a, b) => a - b);
     for (const j of cand) {
       const q = this.props[j];
-      const qr = q.r + far;
+      const qr = (q.kind === 'cliff' ? CLIFF_CELL_REACH : q.r) + far;
       if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
       if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
       const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-      if (touches(q.x, q.y, Math.max(q.r, fq ? fq.reach : 0) + CELL)) this.markProp(j, opened);
+      if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
     }
     const altar = footprint('altar:0')!;
     for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
