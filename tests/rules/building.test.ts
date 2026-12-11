@@ -4,12 +4,12 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey, lotOf } from '../../src/game/buildings';
+import { BUILD_DEFS, DOOR_OUT, bodyRect, bodyDist, bodyFootKey, lotOf, turnedHalf } from '../../src/game/buildings';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
 import * as Places from '../../src/game/settlement';
-import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
+import { N_FREE, N_BLOCK, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings, STEP } from '../helpers/game';
@@ -215,6 +215,19 @@ describe('建物の体', () => {
     expect(g.body.y).toBeLessThan(b.y + b.d / 2);
   });
 
+  test('回して建てた建物（斜めの見張り台）も、触る・叩く距離は回した体の縁から測る', () => {
+    const g = newGame();
+    const s = g.home;
+    const rot = Math.PI / 4;
+    const b = g.addBuilding(s, 'watchtower', s.x + 2000, s.y, rot, true);
+    const r = bodyRect(b), c = Math.cos(rot), sn = Math.sin(rot);
+    // 体の手元の角のすぐ内と、その角から外へ 5 出た所（建物の向きに回してワールドへ）。
+    const at = (lx: number, ly: number) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly });
+    const inside = at(r.x1 - b.x - 1, r.y1 - b.y - 1), out = at(r.x1 - b.x + 5, (r.y0 + r.y1) / 2 - b.y);
+    expect(bodyDist(b, inside.x, inside.y)).toBe(0);
+    expect(bodyDist(b, out.x, out.y)).toBeCloseTo(5);
+  });
+
   test('触る・叩く距離は体の縁から測り、戸口は体の南の外の通れる所にある', () => {
     const g = newGame();
     const b = buildIn(g, 'house', 0);
@@ -256,6 +269,173 @@ describe('置き場所探しの足もと', () => {
     }
     expect(yes).toBeGreaterThan(200);
     expect(no).toBeGreaterThan(200);
+  });
+
+  test('足もとのチェックは、足場の東と南の縁の下のマスも見る（調べる点が縁の手前で止まっても）', () => {
+    const g = newGame();
+    const p = fieldSpot(g, g.home);
+    // 西の縁をマスの境に合わせ、幅 17：点は 0・6・12 で止まり、東の縁 17 だけが二つ先のマスに入る。南も同じ。
+    const cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL), w = 17, x = cx * CELL + w / 2, y = cy * CELL + w / 2;
+    for (let gy = cy - 2; gy <= cy + 4; gy++) for (let gx = cx - 2; gx <= cx + 4; gx++) { g.world.baseNav[gx + gy * GRID_W] = N_FREE; g.world.water.edge[gx + gy * GRID_W] = Math.max(0, g.world.water.edge[gx + gy * GRID_W]); }
+    expect(Village.blockedGround(g, x, y, w, w)).toBe(false);
+    for (const k of [cx + 2 + cy * GRID_W, cx + (cy + 2) * GRID_W]) {
+      g.world.baseNav[k] = N_BLOCK;
+      expect(Village.blockedGround(g, x, y, w, w)).toBe(true);
+      expect(Village.groundCheck(g, x - 100, y - 100, x + 100, y + 100)(x, y, w, w)).toBe(true);
+      g.world.baseNav[k] = N_FREE;
+    }
+    // 縁がマスの境にぴったり重なる時（幅 16）は、境の向こうのマスに触れるだけなので数えない。
+    const x16 = cx * CELL + 8, y16 = cy * CELL + 8;
+    for (const k of [cx + 2 + cy * GRID_W, cx + (cy + 2) * GRID_W]) {
+      g.world.baseNav[k] = N_BLOCK;
+      expect(Village.blockedGround(g, x16, y16, 16, 16)).toBe(false);
+      expect(Village.groundCheck(g, x16 - 100, y16 - 100, x16 + 100, y16 + 100)(x16, y16, 16, 16)).toBe(false);
+      g.world.baseNav[k] = N_FREE;
+    }
+  });
+
+  /** 輪の斜めに次の見張り台が建つまで、見つけた所に見張り台を建てていく。under：点が (bx, by) に向き r で建つ見張り台の体の下か。 */
+  function diagonalTower() {
+    const g = newGame();
+    const s = fencedOf(g);
+    const def = BUILD_DEFS.watchtower;
+    const spot = () => { const p = Village.findSpot(g, s, 'watchtower'); expect(p).not.toBeNull(); return p!; };
+    let p = spot();
+    for (let i = 0; i < 8 && Math.abs(Math.sin(2 * Village.towerRot(s, p.x, p.y))) < 0.8; i++) {
+      g.addBuilding(s, 'watchtower', p.x, p.y, Village.towerRot(s, p.x, p.y), true);
+      p = spot();
+    }
+    const rot = Village.towerRot(s, p.x, p.y);
+    expect(Math.abs(Math.sin(2 * rot))).toBeGreaterThan(0.8);
+    /** 点が、(bx, by) に向き r で建つ見張り台の体の下か。ladder を渡すと、梯子側（模型の南）へその幅だけ延ばした所まで。 */
+    const under = (bx: number, by: number, r: number, x: number, y: number, ladder = 0) => {
+      const ox = x - bx, oy = y - by, lx = Math.cos(r) * ox + Math.sin(r) * oy, ly = -Math.sin(r) * ox + Math.cos(r) * oy;
+      return Math.abs(lx) <= def.w / 2 && ly >= -def.d / 2 && ly <= def.d / 2 + ladder;
+    };
+    /** マス k の中のどこかが、under の内か（隣のマスとの境の線は数えない）。 */
+    const C = CELL, GW = GRID_W;
+    const touches = (k: number, bx: number, by: number, r: number, ladder = 0) => {
+      const x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C;
+      for (let yy = y0 + 0.5; yy < y0 + C; yy += 1) for (let xx = x0 + 0.5; xx < x0 + C; xx += 1) if (under(bx, by, r, xx, yy, ladder)) return true;
+      return false;
+    };
+    return { g, s, def, p, rot, spot, under, touches };
+  }
+
+  test('斜めに建つ見張り台は、回した体の角の下だけが塞がった所にも建たない', () => {
+    const { g, s, def, p, rot, spot, under } = diagonalTower();
+    // 回した体の角の下にあって、回さない敷地（の調べる点）からは外れるマスを、いちばん角寄りに一つ選んで塞ぐ。
+    const straight = new Set<number>();
+    for (let yy = p.y - def.d / 2; yy <= p.y + def.d / 2; yy += 2) for (let xx = p.x - def.w / 2; xx <= p.x + def.w / 2; xx += 2) straight.add(g.world.cellOf(xx, yy));
+    let k = -1, far = 0;
+    for (let cy = Math.floor((p.y - def.d) / CELL); cy <= Math.floor((p.y + def.d) / CELL); cy++)
+      for (let cx = Math.floor((p.x - def.w) / CELL); cx <= Math.floor((p.x + def.w) / CELL); cx++) {
+        const mx = cx * CELL + CELL / 2, my = cy * CELL + CELL / 2, key = cx + cy * GRID_W;
+        if (straight.has(key) || !under(p.x, p.y, rot, mx, my)) continue;
+        if (Math.hypot(mx - p.x, my - p.y) > far) { far = Math.hypot(mx - p.x, my - p.y); k = key; }
+      }
+    expect(k).toBeGreaterThanOrEqual(0);
+    g.world.baseNav[k] = N_BLOCK;
+    const q = spot();
+    expect(q).not.toEqual(p);
+    // 新しい置き場所の回した体は、塞いだマスの真ん中に掛からない。
+    expect(under(q.x, q.y, Village.towerRot(s, q.x, q.y), ((k % GRID_W) + 0.5) * CELL, (Math.floor(k / GRID_W) + 0.5) * CELL)).toBe(false);
+  });
+
+  test('斜めに建つ見張り台は、回した体の角が囲む四角の奥の縁にだけ掛かるマスが塞がった所にも建たない', () => {
+    const { g, s, def, spot } = diagonalTower();
+    // 回した体の角が入るマスのうち、囲む四角を 6 おきに奥の縁の手前まで調べる点が一つも入らないもの
+    // （囲む四角を縁まで調べないと、ここの角を見落として、回した足場で調べ直す所へ進まない）。
+    /** p に建つ見張り台の、回した体の四つの角が入るマス。 */
+    const corners = (p: { x: number; y: number }) => {
+      const rot = Village.towerRot(s, p.x, p.y), c = Math.cos(rot), sn = Math.sin(rot);
+      return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => {
+        const ox = c * (a * def.w) / 2 - sn * (b * def.d) / 2, oy = sn * (a * def.w) / 2 + c * (b * def.d) / 2;
+        return g.world.cellOf(p.x + ox * 0.999, p.y + oy * 0.999);
+      });
+    };
+    const missed = (p: { x: number; y: number }) => {
+      const { hw, hd } = turnedHalf(def.w, def.d, Village.towerRot(s, p.x, p.y));
+      const box = new Set<number>();
+      for (let yy = p.y - hd; yy <= p.y + hd; yy += 6) for (let xx = p.x - hw; xx <= p.x + hw; xx += 6) box.add(g.world.cellOf(xx, yy));
+      return corners(p).find((k) => !box.has(k)) ?? -1;
+    };
+    // そういうマスが出る置き場所まで、見張り台を建てていく（どの置き場所でも出るとは限らない）。
+    let p = spot(), k = missed(p);
+    for (let i = 0; i < 12 && k < 0; i++) {
+      g.addBuilding(s, 'watchtower', p.x, p.y, Village.towerRot(s, p.x, p.y), true);
+      p = spot();
+      k = missed(p);
+    }
+    expect(k).toBeGreaterThanOrEqual(0);
+    g.world.baseNav[k] = N_BLOCK;
+    const q = spot();
+    expect(q).not.toEqual(p);
+    // 新しい置き場所の回した体の角は、塞いだマスに入らない。
+    expect(corners(q)).not.toContain(k);
+  });
+
+  test('斜めに建つ見張り台は、梯子の下だけが塞がった所にも建たない', () => {
+    const { g, s, def, p, rot, spot, under, touches } = diagonalTower();
+    // 置いた時の梯子の下（戸口）は、体から DOOR_OUT 外。
+    const t = g.addBuilding(s, 'watchtower', p.x, p.y, rot, true);
+    const door = { x: t.doorX, y: t.doorY };
+    g.removeBuilding(t);
+    expect(under(p.x, p.y, rot, door.x, door.y, DOOR_OUT + 0.01)).toBe(true);
+    expect(under(p.x, p.y, rot, door.x, door.y)).toBe(false);
+    // 梯子側の帯にあって、体には掛からないマスを塞ぐ（戸口のマスが体にも掛かる時は、帯のほかのマス）。
+    let k = g.world.cellOf(door.x, door.y);
+    if (touches(k, p.x, p.y, rot)) {
+      k = -1;
+      const c = Math.cos(rot), sn = Math.sin(rot), ly = def.d / 2 + DOOR_OUT - 0.5;
+      for (let lx = -def.w / 2; lx <= def.w / 2 && k < 0; lx += 1) {
+        const kk = g.world.cellOf(p.x + c * lx - sn * ly, p.y + sn * lx + c * ly);
+        if (!touches(kk, p.x, p.y, rot)) k = kk;
+      }
+    }
+    expect(k).toBeGreaterThanOrEqual(0);
+    g.world.baseNav[k] = N_BLOCK;
+    const q = spot();
+    expect(q).not.toEqual(p);
+    expect(under(q.x, q.y, Village.towerRot(s, q.x, q.y), ((k % GRID_W) + 0.5) * CELL, (Math.floor(k / GRID_W) + 0.5) * CELL, DOOR_OUT)).toBe(false);
+  });
+
+  test('斜めに建つ見張り台は、回した体と梯子の下さえ空いていれば、まわり（柵の外も）が塞がっていても輪の上に建つ', () => {
+    const { g, p, rot, spot, touches } = diagonalTower();
+    let n = 0;
+    for (let cy = Math.floor((p.y - 60) / CELL); cy <= Math.floor((p.y + 60) / CELL); cy++)
+      for (let cx = Math.floor((p.x - 60) / CELL); cx <= Math.floor((p.x + 60) / CELL); cx++) {
+        const k = cx + cy * GRID_W;
+        if (touches(k, p.x, p.y, rot, DOOR_OUT)) continue;
+        g.world.baseNav[k] = N_BLOCK;
+        n++;
+      }
+    expect(n).toBeGreaterThan(100);
+    expect(spot()).toEqual(p);
+  });
+});
+
+describe('門から聖堂への通り道', () => {
+  test('斜めに向けて建てる見張り台は、道に直角な向きに体が届く長さで道から離す（角が道へ出ない）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const ch = Places.chapelOf(g, s)!;
+    // 門を一つにして、ほかの門からの道に紛れないようにする（道はどれも聖堂の前で一つに集まる）。
+    s.gates = [s.gates[0]];
+    const gate = s.gates[0], ex = ch.x, ey = ch.y + ch.d / 2 + 8;
+    const dx = ex - gate.x, dy = ey - gate.y, l = Math.hypot(dx, dy), along = Math.atan2(dy, dx);
+    // 道の真ん中から、道に直角に 35 離れた所（回さない幅の半分 20 と間 10 より遠く、45° に回した角の届く 28 と間 10 より近い）。
+    const { w, d } = BUILD_DEFS.watchtower;
+    const x = (gate.x + ex) / 2 - (dy / l) * 35, y = (gate.y + ey) / 2 + (dx / l) * 35;
+    expect(Village.onStreet(g, s, x, y, w, d, ch)).toBe(false);
+    // 面を道に揃えれば届くのは幅の半分なので、空いている。
+    expect(Village.onStreet(g, s, x, y, w, d, ch, along)).toBe(false);
+    // 道に対して 45° に回すと、角が道へ出る。
+    expect(Village.onStreet(g, s, x, y, w, d, ch, along + Math.PI / 4)).toBe(true);
+    // 道の端（聖堂の前）より先の所では、いちばん近いのは端の点なので、面を道に揃えても角の届く長さで離す。
+    const px = ex + (dx / l) * 35, py = ey + (dy / l) * 35;
+    expect(Village.onStreet(g, s, px, py, w, d, ch)).toBe(false);
+    expect(Village.onStreet(g, s, px, py, w, d, ch, along)).toBe(true);
   });
 });
 
@@ -409,6 +589,24 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(third.name).toBe('二度目の村');
     expect(g.buildings.filter((b) => b.type === 'noticeboard' && Math.hypot(b.x - x, b.y - y) < RING_R)).toHaveLength(1);
     expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('斜めに建つ見張り台は、回した自分の敷地で空きを見る（角をほかの建物の敷地に入れない）', () => {
+    const g = newGame(1);
+    const s = g.settlement(2)!;
+    const towers: Building[] = [];
+    for (const t of ['house', 'house', 'house', 'well', 'storehouse', 'house', 'house', 'watchtower', 'watchtower', 'watchtower', 'watchtower'] as const) {
+      const b = Village.plan(g, s, t);
+      if (!b) continue;
+      b.progress = 1;
+      if (t === 'watchtower') towers.push(b);
+    }
+    // 輪の斜めにも建つ（回さない枠と回した枠が食い違う）。
+    expect(towers.some((b) => Math.abs(Math.sin(2 * b.rot)) > 0.5)).toBe(true);
+    for (const b of towers) {
+      const { hw, hd } = turnedHalf(b.w, b.d + 12, b.rot);
+      expect(Village.overlapsAny(g, s, b.x, b.y, hw * 2, hd * 2, 0, g.bOf(s).filter((o) => o !== b)), `${Math.round((b.rot * 180) / Math.PI)}°の見張り台`).toBe(false);
+    }
   });
 });
 

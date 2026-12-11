@@ -381,11 +381,13 @@ describe('主人公が上から射る（§36）', () => {
       const u = dummy(g, at);
       // 台から見て横へ走る（速い敵）。
       const ox = at.x - p.x, oy = at.y - p.y, l = Math.hypot(ox, oy), hx = -oy / l, hy = ox / l, v = 45;
-      u.heading = Math.atan2(hy, hx);
+      // 向きも毎フレーム決める（屍者は止まっていても、まわりの物へ向きを変えることがある）。
+      const head = Math.atan2(hy, hx);
+      u.heading = head;
       let t = 0;
-      const each = () => { u.x = at.x + hx * v * t; u.y = at.y + hy * v * t; u.moving = true; t += 1 / 60; };
-      run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true), each: () => { u.x = at.x; u.y = at.y; u.moving = true; } });
-      run(g, 1 / 60, { input: () => aimAt(u.x + hx * lead, u.y + hy * lead, false), each: () => { u.moving = true; } });
+      const each = () => { u.x = at.x + hx * v * t; u.y = at.y + hy * v * t; u.moving = true; u.heading = head; t += 1 / 60; };
+      run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true), each: () => { u.x = at.x; u.y = at.y; u.moving = true; u.heading = head; } });
+      run(g, 1 / 60, { input: () => aimAt(u.x + hx * lead, u.y + hy * lead, false), each: () => { u.moving = true; u.heading = head; } });
       const sh = g.heroShots[0];
       expect(sh?.uid).toBe(u.id);
       run(g, 1, { each, step: 1 / 60 });

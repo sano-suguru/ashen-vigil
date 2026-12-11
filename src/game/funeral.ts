@@ -17,9 +17,10 @@ import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
-import { load, relicName, grantRelic } from './expedition';
+import { relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
+import { laidCorpse } from './body';
 import * as Jobs from './jobs';
 import { whereIs } from './whereabouts';
 import { B_SWAMP } from '../world/terrain';
@@ -27,6 +28,7 @@ import * as Miasma from './miasma';
 import { fullName } from './kin';
 import { tally } from './tally';
 import { townLabel } from '../world/history';
+import * as Wx from './weather';
 
 /** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
 function townOf(g: Game, id: number): string {
@@ -201,7 +203,6 @@ export const BODY_CARRIER = -2;
 export function shoulder(g: Game, c: Corpse): string | null {
   const k = g.body;
   if (k.corpse != null) return 'もう一人を担いでいる。';
-  if (load(g) > 0) return '運んでいる物を納めてからでなければ、亡骸は担げない。';
   if (c.carrier != null && c.carrier !== BODY_CARRIER) return null;
   k.corpse = c.id;
   c.carrier = BODY_CARRIER;
@@ -240,7 +241,8 @@ export function update(g: Game): void {
     if (c.carrier == null) continue;
     if (c.carrier === BODY_CARRIER) {
       if (k.dead || k.corpse !== c.id) { c.carrier = undefined; if (k.corpse === c.id) k.corpse = null; continue; }
-      c.x = k.x; c.y = k.y;
+      const at = laidCorpse(k) ?? k;
+      c.x = at.x; c.y = at.y;
       continue;
     }
     const r = g.resident(c.carrier);
@@ -428,7 +430,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
 
 function ageScorches(g: Game): void {
   const w = g.world;
-  const wet = g.weather === 'rain' || g.weather === 'storm';
+  const wet = Wx.wet(g) > 0.5; // 夜明けに一度だけ見るので、移る途中は多い方の天気で
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。
@@ -538,11 +540,12 @@ function missingLaidToRest(g: Game, s: Settlement): void {
 }
 
 /** 行方知れずの騎士の亡骸を置く（屍騎士を討った時・出どころを浄化した時）。 */
-export function addKnightCorpse(g: Game, x: number, y: number): void {
-  if (g.missingRest || g.corpses.some((c) => c.knight)) return;
+export function addKnightCorpse(g: Game, x: number, y: number): boolean {
+  if (g.missingRest || g.corpses.some((c) => c.knight)) return false;
   // 起き上がった騎士は翌晩また野営地で起き上がる。出どころの騎士は、もう起き上がらない。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   g.corpses.push({ id: g.id(), rid: -1, x, y, sid: -1, riseDay: mk?.end === 'risen' ? g.clock.day + 1 : 1e9, knight: true });
+  return true;
 }
 
 /** 一日のうちに、集落の死者がどれだけ弔われずに残っているか（手帳・掲示板の一言）。 */

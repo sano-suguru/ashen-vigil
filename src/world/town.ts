@@ -101,7 +101,8 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const blocked = (x: number, y: number, m: number): boolean => {
     if ((x - cx) ** 2 + (y - cy) ** 2 > (R * 0.95 - m * 0.4) ** 2) return true;
     if (env.water(x, y) < m) return true;
-    if (Math.hypot(x - Q.x, y - Q.y) < sqR + m) return true;
+    // 家の区画は家の半径（m より広い）だけ広場から離す（m だけだと、家の壁が広場に掛かる）。
+    if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
     if (Math.hypot(x - altar.x, y - altar.y) < 40 + m) return true;
@@ -149,10 +150,11 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     }
     l.door = Math.atan2(by - l.y, bx - l.x);
   }
-  // 区画の三割ほど（少なくとも一つ）は焼け落ちた跡。町の真ん中ほど家が残りやすい。
+  // 区画の三割ほどは焼け落ちた跡（区画が四つ以上なら少なくとも一つ）。町の真ん中ほど家が残りやすい。
+  // 立っている家は三つは残す（区画の少ない狭い町で、二つだけでは町の跡に見えない）。
   const far2 = new Map(cand.map((l) => [l, Math.hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
   cand.sort((a, b) => far2.get(a)! - far2.get(b)!);
-  const burned = cand.length >= 3 ? Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38))) : 0;
+  const burned = cand.length >= 3 ? Math.min(cand.length - 3, Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38)))) : 0;
   cand.forEach((l, i) => (l.house = i < cand.length - burned));
   const lots = cand;
   // 瓦礫の置き場所：焼け落ちた区画の真ん中と、そのまわり → 立っている家の脇（壁ぎわ。戸口の前は空ける）→ 通りの上。

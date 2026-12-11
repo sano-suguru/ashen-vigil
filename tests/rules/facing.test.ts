@@ -7,6 +7,20 @@ import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
 import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
+import type { Game } from '../../src/game/game';
+import { N_FREE } from '../../src/world/world';
+
+/** 集落の北西の斜め（330 から外へ）で、まわりの開けた所（木や岩のマスに置かない）。 */
+// 広く開けた所を選ぶ（木の脇を回り込む本当の曲がりではなく、斜めに歩く時の揺れを見るため）。
+function northwestOf(g: Game): { x: number; y: number } {
+  for (let d = 330; d < 600; d += 4) {
+    const x = g.home.x - d, y = g.home.y - d;
+    let open = true;
+    for (let dy = -40; dy <= 40 && open; dy += 8) for (let dx = -40; dx <= 40 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+    if (open) return { x, y };
+  }
+  throw new Error('北西に開けた所がない');
+}
 
 /** 向きの並びを描く向きへ通す。frameOf(t) は歩きのフレーム。返すのは描く向きの並び。 */
 function shown(dirs: Dir[], dt: number, walking = true, frameOf = (t: number) => Math.floor(t * 4)): Dir[] {
@@ -77,7 +91,8 @@ describe('描く向き', () => {
     noRaids(g);
     jumpToDusk(g);
     // 集落の斜め（北西）に屍者を置き、歩かせる（書いた時は、u.dir は 12 秒で 10 回切り替わり、5 回すぐ戻っていた）。
-    const u = UndeadSys.spawn(g, 'zombie', g.home.x - 330, g.home.y - 330, -1);
+    const at = northwestOf(g);
+    const u = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     u.sid = g.home.id;
     const raw: Dir[] = [], out: Dir[] = [];
     let st: FaceState | undefined, t = 0;

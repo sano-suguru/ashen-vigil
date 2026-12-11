@@ -2,6 +2,7 @@
 // 動く的は少し動いただけでは道を引き直さない。
 // アンデッドの進路（フローフィールド）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
+import { CLIFF_CELL_REACH, CLIFF_SHADE_REACH } from '../../src/world/cliffs';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
@@ -191,7 +192,7 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
       expect(i, '引き終える').toBeLessThan(10000);
       job.step(300);
       findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
-      if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す
+      if (i % 3 === 0 && i < 30) other.step(300); // 途中の値を取られたら、次は初めから引き直す（取られ続ければ長い道は引き終えないので、初めの間だけ）
     }
     expect(job.result).toEqual(whole);
   });
@@ -243,6 +244,8 @@ describe('アンデッドの進路（フローフィールド）', () => {
     const g = newGame();
     const w = g.world, s = g.home;
     const cx = Math.floor(s.x / CELL), cy = Math.floor(s.y / CELL);
+    // 輪の内とすぐ外は、もとの家や物を除いて開けた地面にする（門の内へ寄る道が、集落の家の並びで塞がらないように）。
+    for (let y = -15; y <= 15; y++) for (let x = -15; x <= 15; x++) w.nav[cx + x + (cy + y) * GRID_W] = N_FREE;
     for (let a = 0; a < 360; a += 1) {
       const t = (a * Math.PI) / 180;
       const k = Math.round(cx + Math.cos(t) * 12) + Math.round(cy + Math.sin(t) * 12) * GRID_W;
@@ -564,8 +567,13 @@ describe('地図の部分的な直し', () => {
     const w = g.world;
     const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400 && p.x < GRID_W * CELL - 400 && p.y < GRID_H * CELL - 400);
     expect(c, '崖がある').toBeDefined();
-    w.openSettlement(c!.x, c!.y);
+    w.groundDirty.length = 0;
+    // 村の土を塗る輪（描き直しを伴う）の外、片付ける輪の内に崖が来るよう、少し離して開く。
+    w.openSettlement(c!.x + 300, c!.y);
     expect(c!.hidden).toBe(true);
+    // 崖は地面の絵なので、片付けた崖の所を、低い側へ落ちる日の影の先まで描き直す（描いた岩肌や影が残ると、通れるのに崖に見える）。
+    const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
+    expect(w.groundDirty.some((d) => d.x0 <= c!.x - R && d.x1 >= c!.x + R && d.y0 <= c!.y - R && d.y1 >= c!.y + R)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
   });
 

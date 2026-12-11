@@ -151,8 +151,9 @@ export function laid(m: Model, height = 12): Model {
 }
 
 /**
- * 立った姿を、うつ伏せに寝かせた新しい立体にする（背が上、頭が -y の側）。laid を体の長い軸まわりに半回転した形
- * （左右も入れ替わるので、鏡に映した姿にはならない）。倒れ伏して這う者（§45）。
+ * 立った姿を、うつ伏せに寝かせた新しい立体にする（背が上、頭が +y の側）。倒れ伏して這う者（§45）。
+ * 頭を立った姿の前（+y）の側に置くので、立った姿と同じ向きで描けば、頭が向き（這う向き）の先に来る。
+ * laid を体の長い軸まわりに半回転し、さらに鉛直の軸まわりに半回転した形（鏡に映した姿にはならない）。
  */
 export function laidProne(m: Model, height = 12): Model {
   const out = new Model(m.r, m.mats, m.w / 2 / m.r, height);
@@ -164,14 +165,14 @@ export function laidProne(m: Model, height = 12): Model {
       for (let i = 0; i < m.w; i++) {
         const at = m.idx(i, j, k);
         if (!m.mat[at]) continue;
-        const ni = m.w - 1 - i, nj = out.d / 2 + (mid - k), nk = ymax - j;
+        const ni = i, nj = out.d / 2 + (k - mid), nk = ymax - j;
         if (ni < 0 || ni >= out.w || nj < 0 || nj >= out.d || nk >= out.h) continue;
         const to = out.idx(ni, nj, nk);
         out.mat[to] = m.mat[at]; out.thin[to] = m.thin[at]; out.part[to] = m.part[at];
       }
   for (const f of m.features) {
     const [x, y, z] = f.p;
-    out.features.push({ p: [-x, (mid - z * m.r) / m.r, (ymax - m.c) / m.r - y], n: [-f.n[0], -f.n[2], -f.n[1]], mat: f.mat });
+    out.features.push({ p: [x, (z * m.r - mid) / m.r, (ymax - m.c) / m.r - y], n: [f.n[0], f.n[2], -f.n[1]], mat: f.mat });
   }
   return out;
 }

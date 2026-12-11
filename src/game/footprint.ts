@@ -93,7 +93,7 @@ export function footSources(): [string, string, number[], number][] {
   for (let v = 0; v < 7; v++) out.push([`house:${v}`, 'house', [v], B]);
   for (const [m, n] of [['chapel', 100], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 1], ['noticeboard', 1], ['smithy', 6], ['ashstele', 7], ['wallstair', 1]] as const)
     out.push([m, m, range(n), B]);
-  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['cliff', 3, 1.5], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['camp', 1, 1], ['altar', 1, 2.5]] as const)
+  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['camp', 1, 1], ['altar', 1, 2.5]] as const)
     for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
   return out;
 }

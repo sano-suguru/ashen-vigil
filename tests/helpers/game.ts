@@ -13,9 +13,9 @@ import * as Oath from '../../src/game/oath';
 import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
-import { G_WATER } from '../../src/world/world';
-import { CELL } from '../../src/game/constants';
-import { bodyRect, isWall } from '../../src/game/buildings';
+import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
+import { CELL, RING_RADII } from '../../src/game/constants';
+import { bodyBox, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
@@ -57,6 +57,14 @@ export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
     if (opts.until?.()) return true;
   }
   return !!opts.until?.();
+}
+
+/**
+ * 主人公の手作業（g.body.channel）を終えるまで進める。道具を振る作業は、長さを越えた後の最初の打つ瞬間に仕上がるので、
+ * 長さちょうどでは終わらない（一振り分まで延びる）。
+ */
+export function workOff(g: Game, opts: RunOpts = {}): boolean {
+  return run(g, (g.body.channel?.total ?? 0) + 2, { ...opts, until: () => !g.body.channel || !!opts.until?.() });
 }
 
 /** 主人公を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
@@ -336,10 +344,10 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
   return r;
 }
 
-/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。重なりは縦横とも 2 より深い物。 */
+/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
   const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
-  const rs = bs.map((b) => bodyRect(b));
+  const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)
     for (let j = i + 1; j < bs.length; j++) {
@@ -348,4 +356,90 @@ export function overlappingBuildings(g: Game): string[] {
       if (ox > 2 && oy > 2) out.push(`${g.settlement(bs[i].sid)?.name}の${bs[i].type}と${g.settlement(bs[j].sid)?.name}の${bs[j].type}`);
     }
   return out;
+}
+
+// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
+
+/**
+ * 最初の集落の門の前が水に掛かっている所（設計書 §48「門の前」）。東西の門ごとに、いまの門（一番内側の輪）から
+ * 輪を広げた先の門を通り、道を探し始める門の外の点までと、門から出入りする道（一番内側の門から、一番外の門を出て門から ROAD_IN 離れるまで）を見る。
+ * その先の道は、川を渡るなら橋を架けるので見ない。
+ */
+export function wetGateFronts(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const bad: string[] = [];
+  for (const st of w.starts) {
+    const lvs = RING_RADII.map((_, lv) => makeGates(st.x, st.y, lv));
+    for (let j = 0; j < 2; j++) {
+      const outer = lvs[lvs.length - 1][j], ox = Math.cos(outer.angle), oy = Math.sin(outer.angle);
+      const lines = [[...lvs.map((g) => g[j]), { x: outer.x + ox * ROAD_OUT, y: outer.y + oy * ROAD_OUT }]];
+      // 道は一番内側の門から出る（集落どうしの道は、受ける側の一番内側の門で終わる）。そこから一番外の門を通り、門から ROAD_IN 離れるまでの道を見る。
+      const g0 = lvs[0][j], off = (p: { x: number; y: number }) => Math.hypot(p.x - outer.x, p.y - outer.y) > ROAD_IN;
+      for (const road of roads)
+        for (const r of [road, road.slice().reverse()]) {
+          if (Math.hypot(r[0].x - g0.x, r[0].y - g0.y) > 1) continue;
+          const m = r.findIndex((p) => !off(p)), n = r.findIndex((p, i) => i > m && off(p));
+          if (m < 0) { bad.push(`集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門から出る道が、一番外の門を通らない`); continue; }
+          lines.push(r.slice(0, n < 0 ? r.length : n + 1));
+        }
+      for (const line of lines) {
+        let wet: string | null = null;
+        for (let i = 0; i + 1 < line.length && !wet; i++) {
+          const a = line[i], b = line[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+          for (let t = 0; t <= n; t++) {
+            const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
+            if (w.waterEdge(x, y) < 0) { wet = `集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門の前（${x | 0},${y | 0}）が水`; break; }
+          }
+        }
+        if (wet && !bad.includes(wet)) bad.push(wet);
+      }
+    }
+  }
+  return bad;
+}
+
+/**
+ * 道が集落の一番外の輪の内を、門の線（一番内側の門から一番外の門まで）から外れて通る所（§48「門と道」）。
+ * 輪の内は、輪を広げると柵と家が建つ所で、そこを通る道は柵を門以外で横切る。
+ */
+export function roadsThroughVillages(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const R = RING_RADII[RING_RADII.length - 1];
+  const seg = (x: number, y: number, a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+  };
+  const bad: string[] = [];
+  for (const st of w.starts) {
+    const lvs = RING_RADII.map((_, lv) => makeGates(st.x, st.y, lv));
+    const lines = [0, 1].map((j) => lvs.map((g) => g[j]));
+    for (const r of roads)
+      for (let i = 0; i + 1 < r.length; i++) {
+        const a = r[i], b = r[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+        for (let t = 0; t <= n; t++) {
+          const x = a.x + ((b.x - a.x) * t) / n, y = a.y + ((b.y - a.y) * t) / n;
+          if (Math.hypot(x - st.x, y - st.y) > R) continue;
+          if (lines.some((l) => l.some((p, k) => k + 1 < l.length && seg(x, y, p, l[k + 1]) < 20))) continue;
+          const s = `集落 ${st.x | 0},${st.y | 0} の輪の内（${x | 0},${y | 0}）を道が通る`;
+          if (!bad.includes(s)) bad.push(s);
+          t = n; i = r.length;
+        }
+      }
+  }
+  return bad;
+}
+
+/** 道の出る門のうち、道が一番内側の門まで届いていない所（届かないと、小さな輪の集落では道が門の手前で切れる）。 */
+export function roadsShortOfGate(w: World): string[] {
+  const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+  const bad: string[] = [];
+  for (const st of w.starts)
+    for (let j = 0; j < 2; j++) {
+      const g0 = makeGates(st.x, st.y, 0)[j], outer = makeGates(st.x, st.y)[j];
+      const used = roads.some((r) => r.some((p) => Math.hypot(p.x - outer.x, p.y - outer.y) < ROAD_IN));
+      const reach = roads.some((r) => [r[0], r[r.length - 1]].some((p) => Math.hypot(p.x - g0.x, p.y - g0.y) < 1));
+      if (used && !reach) bad.push(`集落 ${st.x | 0},${st.y | 0} の${j ? '西' : '東'}の門`);
+    }
+  return bad;
 }

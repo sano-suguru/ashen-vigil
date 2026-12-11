@@ -95,7 +95,8 @@ function compose(layers: Layer[]): Sprite {
   const ctx = cv.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   for (const { b, dx, dy } of layers) ctx.drawImage(b.canvas, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
-  return { canvas: cv, ax: -x0, ay: -y0 };
+  const b = layers[0].b;
+  return { canvas: cv, ax: -x0, ay: -y0, body: { canvas: b.canvas, ax: b.ax, ay: b.ay } };
 }
 
 /** 立体ひとつ（と、軌跡・炎）の層。 */

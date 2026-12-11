@@ -62,7 +62,7 @@ const GUIDE: [string, string][] = [
   ['浄化', '主を討ったその日のうちに祭壇を砕けば、穢れが 40 減り、死者は湧かなくなる（鎮まりかけ）。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
   ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
   ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
-  ['担ぐ', '何も運んでいない時、亡骸を F で担げる。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろし、そこで弔ってもらえる。'],
+  ['担ぐ', '亡骸と骨は F で担げる。担いでいる間は歩みが遅く、跳んでかわせない。斬る・盾を構えるとその場に下ろす。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろして弔ってもらえる。周りに何もない所で F を押すと、その場に下ろす。'],
   ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
   ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れて始まる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
   ['運ぶ・案内', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「ついて来い」で 3 人まで連れていける。'],
@@ -164,6 +164,9 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
+  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。窓から窓へ移った時は 0）。 */
+  private optsAt = 0;
+  private static readonly OPEN_GUARD_MS = 250;
   /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
   private optDesc: HTMLElement | null = null;
   /** 開いている画面の種類。 */
@@ -244,8 +247,10 @@ export class UI {
 
     const miniWrap = el('div', 'minimap iron');
     this.mini = el('canvas');
-    this.mini.width = 240;
-    this.mini.height = 120;
+    // 表示の大きさ（style.css の .minimap canvas）と同じ画素数にして、拡大率の整数倍で描く（1 画素の印が抜けたり太ったりしないように）。
+    // 幅は上の欄が一段に収まる 180 のまま、高さだけ自分の集落の柵の輪が収まるまで取る。
+    this.mini.width = 180;
+    this.mini.height = 106;
     miniWrap.appendChild(this.mini);
     this.root.appendChild(miniWrap);
 
@@ -309,8 +314,9 @@ export class UI {
     this.hpFill.style.width = `${hpF * 100}%`;
     this.hpGhost.style.width = `${this.ghostHp * 100}%`;
     // 倒れて減った最大体力は、夜明けまで戻らない（§45）。減っている間は、元の最大を括弧に残す。
+    // 倒れている間は何も書かない。倒れたことは画面の闇と鼓動ともがく姿で伝わり、棒の文字は読まれない。
     const cap = Math.round(k.maxHp - (k.cut ?? 0));
-    this.hpText.textContent = k.dead ? '倒れている' : k.down ? '倒れ伏している' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
+    this.hpText.textContent = k.dead || k.down ? '' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
     this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
     // 主人公（名・年齢・生き方）と、空腹と感染（§26）。
     const hr = Hero.heroOf(g);
@@ -383,7 +389,8 @@ export class UI {
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
     // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
-    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……';
+    // メニューを開いている間の F は選ぶ方なので、起きる案内は出さない。
+    const restText = g.body.inside === PROWLING ? '……' : this.mode === 'none' ? '休んでいる……　F：起きる' : '休んでいる……';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
     this.drawMinimap(g);
@@ -450,6 +457,7 @@ export class UI {
   }
 
   toast(text: string): void {
+    if (!text) return; // 知らせることのない時（下ろす亡骸が見つからない時など）
     this.toastEl.textContent = text;
     this.toastT = 3.5;
     this.toastEl.style.opacity = '1';
@@ -505,6 +513,7 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
+    this.optsAt = 0; // 対話の外の窓では待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -553,7 +562,9 @@ export class UI {
     if (!this.opts.length) return;
     let i = this.cursor;
     for (let n = 0; n < this.opts.length; n++) {
-      i = (i + d + this.opts.length) % this.opts.length;
+      i += d;
+      // 端で反対側へ回り込まない（「立ち去る」から下へ押して、いちばん上の取り返しのつかない行へ跳ばないように）。
+      if (i < 0 || i >= this.opts.length) return;
       if (!this.opts[i].opt.disabled) break;
     }
     this.setCursor(i);
@@ -567,6 +578,7 @@ export class UI {
     }
     const o = this.opts[this.cursor];
     if (!o || o.opt.disabled || o.opt.adjust) return false;
+    if (this.justOpened()) return true;
     this.onSound?.('select');
     o.opt.action();
     return true;
@@ -580,10 +592,18 @@ export class UI {
     return true;
   }
 
+  /**
+   * 遊んでいる最中から対話を開いた直後か。その間の決定は受けない（身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
+   * 窓から窓へ移った時は、前の窓で選んだ続きの押し方なので止めない。
+   */
+  private justOpened(): boolean {
+    return this.optsAt > 0 && performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
+  }
+
   /** 数字キーで選ぶ。 */
   pickOption(n: number): boolean {
     const o = this.opts[n - 1];
-    if (!o || o.opt.disabled) return false;
+    if (!o || o.opt.disabled || this.justOpened()) return false;
     this.setCursor(n - 1, true);
     return this.confirm();
   }
@@ -618,6 +638,7 @@ export class UI {
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
   dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
+    const fromPlay = this.mode === 'none';
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
@@ -632,6 +653,7 @@ export class UI {
     }
     p.appendChild(b);
     p.appendChild(this.optionList(options, cursorAt));
+    if (fromPlay) this.optsAt = performance.now();
     p.appendChild(el('div', 'hint small', hint));
     this.startTyping(typed);
   }
@@ -1132,6 +1154,7 @@ export class UI {
       ]],
       ['フォント', [
         ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
+        ['JFドットk12x10', 'パブリックドメイン', 'ぞろよし・自家製フォント工房'],
         ['美咲明朝', '自由に利用可', 'Num Kadoma'],
         ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
       ]],

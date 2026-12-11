@@ -23,6 +23,9 @@ const BARE: RGB = [86, 80, 66];
 const WATER: RGB = [44, 66, 82];
 const WATER_HI: RGB = [92, 124, 140];
 const ROAD: RGB = [138, 120, 90];
+const WOOD_BRIDGE: RGB = [150, 122, 84];
+const STONE_BRIDGE: RGB = [160, 156, 144];
+const FORD_STONE: RGB = [120, 126, 118];
 const EMBER: RGB = [118, 64, 46];
 
 export const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
@@ -49,7 +52,8 @@ export class Atlas {
   paint(img: ImageData, rivers: boolean, typed: boolean, roads: boolean): void {
     const world = this.world;
     if (!this.shade) this.shade = this.makeShade();
-    if (rivers && !this.water) this.water = this.sample((x, y) => { const r = world.riverAt(x, y); return r.d < r.w + 10 ? 1 : 0; });
+    // 水：1 は水の縁のあたり、2 は深い所（川の真ん中・湖の奥）。
+    if (rivers && !this.water) this.water = this.sample((x, y) => { const e = world.waterEdge(x, y); return e < -10 ? 2 : e < 10 ? 1 : 0; });
     if (typed && !this.biome) this.biome = this.sample((x, y) => world.biomeAt(x, y));
     if (roads && !this.road) this.road = this.roads();
     const W = img.width, H = img.height, d = img.data;
@@ -66,13 +70,14 @@ export class Atlas {
     for (let cy = 0; cy < FH; cy++)
       for (let cx = 0; cx < FW; cx++) {
         const i = cx + cy * FW, b = biomeAt(cx, cy);
-        const wet = water?.[i] === 1;
+        const wv = water?.[i] ?? 0, wet = wv > 0;
         const base = mul(b >= 0 ? BIOME[b] ?? BARE : BARE, level(shade[i]));
         const h = hash2(cx, cy, 77);
         for (let sy = 0; sy < D; sy++)
           for (let sx = 0; sx < D; sx++) {
             let c: RGB = base;
-            if (wet) c = sx === 1 ? ((cy + (h > 0.5 ? 1 : 0)) % 3 === 0 ? WATER_HI : WATER) : mul(WATER, 0.78);
+            // 水は深い所ほど暗く、光は筋ではなく、ところどころの一点（流れの向きの筋に見えないように）。
+            if (wet) c = wv === 2 ? mul(WATER, 0.72) : hash2(cx * D + sx, cy * D + sy, 79) > 0.93 ? WATER_HI : WATER;
             else if (b === B_SWAMP && sy === 1 && sx !== (h > 0.5 ? 0 : 2)) c = mul(WATER, 0.85);
             else if (b === B_ASH && h > 0.6 && sx === Math.floor(h * 7) % 3 && sy === Math.floor(h * 13) % 3) c = EMBER;
             else if (b === B_BATTLE && h > 0.65 && sx === 1 && sy === 1) c = [64, 46, 36];
@@ -132,6 +137,23 @@ export class Atlas {
             put(cx * D + 1 + Math.trunc((dx * D) / 2), cy * D + 1 + Math.trunc((dy * D) / 2), mul(ROAD, 0.72));
           }
         }
+      this.crossings(put);
+    }
+  }
+
+  /** 橋と浅瀬の印（道の層で、道と一緒に描く）。橋は川に直角の短い板の線、浅瀬は川を横切る石の点。 */
+  private crossings(put: (x: number, y: number, c: RGB) => void): void {
+    for (const b of this.world.bridges) {
+      const c: RGB = b.kind === 'stone' ? STONE_BRIDGE : WOOD_BRIDGE;
+      const ax = Math.cos(b.ang), ay = Math.sin(b.ang), n = Math.max(2, Math.round(((b.half + 6) * 2 * D) / PX));
+      for (let k = 0; k <= n; k++) {
+        const t = (k / n - 0.5) * 2 * (b.half + 6);
+        put(Math.round(((b.x + ax * t) / PX) * D), Math.round(((b.y + ay * t) / PX) * D), c);
+      }
+    }
+    for (const f of this.world.fords) {
+      const ax = Math.cos(f.ang), ay = Math.sin(f.ang);
+      for (const t of [-12, 0, 12]) put(Math.round(((f.x + ax * t) / PX) * D), Math.round(((f.y + ay * t) / PX) * D), FORD_STONE);
     }
   }
 

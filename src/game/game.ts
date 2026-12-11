@@ -9,14 +9,15 @@ import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CEL
 // 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall, bodyRect, lotOf } from './buildings';
+import type { Weapon } from './height';
+import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
@@ -48,12 +49,17 @@ import * as Oath from './oath';
 import * as Werewolf from './werewolf';
 import * as Downed from './downed';
 import * as Hands from './hands';
+import * as Wx from './weather';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 /** 当たり方（当たりの閃きの形を分ける。§38）。 */
 export type Strike = 'cut' | 'pierce' | 'blunt';
+
+/** 住民の放った矢・石（Game.shots）。 */
+export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: number; w: Weapon; aid?: undefined })
+  & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
   kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat';
@@ -108,9 +114,11 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 /** 夜明けの仕事の残り（Game.dawnStage）のうち、川の様子を変える段。 */
 const RIVER_STAGE = 3;
+/** 冬のうち、川が岸の縁だけ凍っている初めの日の割合（設計書 §48「季節」）。 */
+export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 51;
+export const SAVE_VERSION = 64;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -134,8 +142,7 @@ export interface SaveData {
   body: Body;
   log: LogEntry[];
   chronicle: LogEntry[];
-  weather: Weather;
-  weatherDay: number;
+  wx: Wx.WxState;
   dawnStage: number;
   explored: string;
   sites: boolean[];
@@ -228,8 +235,23 @@ export class Game {
   body: Body;
   log: LogEntry[] = [];
   chronicle: LogEntry[] = [];
-  weather: Weather = 'cloudy';
-  weatherDay = 1;
+  /** 天気の移り変わり（§49。weather.ts）。 */
+  wx: Wx.WxState = Wx.fresh();
+  /** 今の天気。書き換えると、移る途中を飛ばしてすぐその天気にする（テストと道具のため）。 */
+  get weather(): Weather {
+    return this.wx.now;
+  }
+  set weather(w: Weather) {
+    this.wx.now = this.wx.from = w;
+    this.wx.mix = 1;
+    // 決めてあった先の天気は前の天気から決めたので捨てる（兆しの空が残らないように）。決め直しはしない
+    // （思い出の場面が毎フレーム書き換えるので、くじを引き直さない）。夕方に決めた夜の天気（明け方の霧も）も
+    // 捨てるので、その夜は兆しも霧もない天気になる（道具とテストのためだけの近道）。捨てた春一番は、まだ吹かせる。
+    if (this.wx.plan.some((e) => e.mark === 'gale')) this.wx.galeDue = true;
+    this.wx.plan = [];
+  }
+  /** 雨のたまり具合で川の様子が変わった（フレームの終わりに applyWeather で川を変える）。 */
+  riverDue = false;
   /** ミニマップの踏破（32 単位ごと）。 */
   explored: Uint8Array;
   /** 最後の集落が落ちた日。生き残りの集落が一つもない間だけ持つ（世界は終わらない。§30）。 */
@@ -367,6 +389,15 @@ export class Game {
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
   heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
+   * 住民の放った矢・石で、まだ着いていない物（保存しない。residents.ts の landShots）。当たり外れは放つ時に決め、
+   * 傷・倒れる・逃げるは着いた時に出す（敵が飛ぶ間に届かない所へ移っていれば、当たる矢・石も効かない）。
+   * 的は獣（aid）か敵（uid）。w は敵を狙った攻撃（届くかを測る。height.ts）、rid は敵を射た者（当てた時に技が伸びる）、
+   * fx・fy は放った所、fly は飛んでいる矢・石の見た目。
+   */
+  shots: Shot[] = [];
+  /** 飛んでいる当たり矢・石が敵ごとに与える傷の合計と、数えたフレーム（保存しない。residents.ts の doomed）。 */
+  shotsIn = { frame: -1, dmg: new Map<number, number>() };
+  /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
    */
@@ -431,6 +462,8 @@ export class Game {
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 歩いて着けなかった持ち場と、着けずに止まった所・その時の地面の版（住民ごと・その夜だけ。そこで立つ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPostHold = new Map<number, { x: number; y: number; sx: number; sy: number; day: number; nav: number }>();
+  /** 夜（夜番明けの朝）に家（籠もる所）へ歩いて着けないと分かった住民と、その日・夜か（その間は止まった所で待つ。夜明けに空にする。保存しない。residents.ts）。 */
+  homeHold = new Map<number, { day: number; night: boolean }>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
   /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44。保存しない。residents.ts）。 */
@@ -439,6 +472,8 @@ export class Game {
   watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
+  /** 住民がいま塞いでいる破れ目（住民 ID → 建物 ID。次の破れ目へ移ったら振り上げから打つため。保存しない）。 */
+  plugFor = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
   /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
@@ -465,8 +500,13 @@ export class Game {
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
   /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
   wolfPressed = new Set<string>();
-  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
-  bells = new Map<number, { t: number; strikes: number; cold: boolean; next?: { strikes: number; cold: boolean } }>();
+  /**
+   * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす次の鐘）。
+   * 見せるだけの物で、保存しない（設計書 §41）。
+   */
+  bells = new Map<number, { t: number; ring: Places.Ring; next?: Places.Ring }>();
+  /** 騎士が廃村の瓦礫を最後に掘った刻み（Residents.nowOf。掘る姿を描くため。保存しない）。 */
+  npcDug = new Map<number, number>();
   sfx: SfxEvent[] = [];
   /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
   music: MusicCue[] = [];
@@ -664,14 +704,20 @@ export class Game {
     const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
     if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
     else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
+    // 歩けるマス（nav）は、世界を作った直後はまだ木も岩も建物も入っていない。獣と一日目の朝の様子（設計書 §6）の
+    // 立てる場所を、動く時と同じマスで見るため、置く前に作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
     Wildlife.populate(this);
-    this.rollWeather();
+    Wx.init(this);
+    this.applyWeather();
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
-    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩けるマスを作っておく。
-    Village.rebuildNav(this);
-    this.navDirty = false;
+    if (this.navDirty) {
+      Village.rebuildNav(this);
+      this.navDirty = false;
+    }
     Residents.openingScene(this);
     Records.arriveFromPast(this);
   }
@@ -726,18 +772,19 @@ export class Game {
     const b: Building = {
       id: this.id(), sid: s.id, type, x, y, rot, w, d, variant: v,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
-      ring, occupants: [], doorX: x, doorY: y + d / 2 + 6,
+      ring, occupants: [], doorX: x, doorY: y + d / 2 + DOOR_OUT,
     };
     if (type === 'farm') b.growth = 0;
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
-    } else if (type === 'watchtower') {
-      // 見張り台の梯子の下（模型の南面を、向き rot に回した側。§36）。
-      const r = bodyRect(b).y1 + 6 - y;
+    } else {
+      // 戸口は模型の南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
+      // 見張り台は梯子の下、柵の踏み台は村の内側になる（南の柵の踏み台を、柵の外から建てさせない）。
+      const r = def.walkable ? d / 2 + DOOR_OUT : bodyRect(b).y1 + DOOR_OUT - y;
       b.doorX = x - Math.sin(rot) * r;
       b.doorY = y + Math.cos(rot) * r;
-    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
+    }
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
@@ -835,8 +882,9 @@ export class Game {
   }
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
-    if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
+    // 休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。休む間にも開ける Esc のメニューと Tab の手帳の音は、画面の側が世界を通さずに鳴らす（main.ts の uiSound）。
+    if (this.resting && name !== 'bell_dusk') return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
     this.sfx.push({ name, x, y, volume, delay });
   }
@@ -914,6 +962,7 @@ export class Game {
     Village.update(this, dt);
     tm?.mark('集落');
     Residents.update(this, dt);
+    Residents.landShots(this, dt);
     Downed.update(this, dt);
     Hands.update(this, dt);
     tm?.mark('住民');
@@ -944,7 +993,9 @@ export class Game {
 
     if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
-    if (this.weather === 'storm' && this.rng.chance(dt / 14)) {
+    Wx.update(this, dt);
+    const storm = Wx.amount(this, 'storm');
+    if (storm > 0.3 && this.rng.chance((dt / 14) * storm)) {
       this.lightning = 1;
       this.play('thunder');
     }
@@ -955,14 +1006,14 @@ export class Game {
     // 川の様子は、フレームの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、
     // フレームの初めに変えると、同じフレームの住民がすぐに数え直させて、川を変える仕事と数え直しが1 フレームに重なるため。
     if (!busy && this.dawnStage === RIVER_STAGE) this.dawnRest();
+    else if (!busy && this.riverDue) this.applyWeather();
     this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }
 
   private onDusk(): void {
     this.duskDead = this.ownDead();
-    this.play('bell_dusk');
-    Places.swingBell(this, this.home, 3);
+    Places.ringBell(this, this.home, 'dusk');
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -988,8 +1039,8 @@ export class Game {
   private onDawn(): void {
     // 前の夜明けの仕事が残っていれば（フレームを挟まずに夜明けが続いた時など）、先に済ませる。
     while (this.dawnStage > 0) this.dawnRest();
-    this.play('bell_dawn');
-    Places.swingBell(this, this.home, 2);
+    Wx.turnSeason(this); // 夜明けの仕事が、新しい季節の天気の予定を読むように
+    Places.ringBell(this, this.home, 'dawn');
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const tm = this.timing;
@@ -1000,7 +1051,7 @@ export class Game {
     this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
     const own = this.settlement(this.homeSid);
-    const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
+    const known = this.duskDead >= 0, n = known ? this.ownDead() - this.duskDead : 0;
     if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
     this.duskDead = -1;
     Oath.onDawn(this);
@@ -1037,7 +1088,7 @@ export class Game {
     tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
-    this.rollWeather(false);
+    Wx.onDawn(this, known ? n : null);
     Funeral.onDawn(this);
     Events.onDawn(this);
     Events.heroDawn(this);
@@ -1049,28 +1100,15 @@ export class Game {
     this.dawnStage = 4;
   }
 
-  /** 天候を決める。river が false なら、川の様子は後で applyWeather で変える（雪の歩みの重さはすぐ効かせる）。 */
-  rollWeather(river = true): void {
-    const s = seasonOf(this.cal, this.clock.day);
-    const r = this.rng.next();
-    let w: Weather;
-    if (s === 3) w = r < 0.45 ? 'snow' : r < 0.8 ? 'cloudy' : 'clear';
-    else if (s === 1) w = r < 0.45 ? 'clear' : r < 0.7 ? 'cloudy' : r < 0.88 ? 'rain' : 'storm';
-    else w = r < 0.3 ? 'clear' : r < 0.6 ? 'cloudy' : r < 0.87 ? 'rain' : 'storm';
-    // 霧（第5段階の新しい天候）：春と秋の朝に多く、霧の世界ではさらに多い（設計書 §19）。
-    const pFog = (s === 0 || s === 2 ? 0.14 : s === 3 ? 0.05 : 0.06) * (this.world.traits.includes('fog') ? 2.2 : 1);
-    if (w !== 'storm' && this.rng.chance(pFog)) w = 'fog';
-    this.weather = w;
-    this.weatherDay = this.clock.day;
-    if (river) this.applyWeather();
-    else this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
-  }
-
   /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
   applyWeather(): void {
     const s = seasonOf(this.cal, this.clock.day);
-    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
-    const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
+    this.riverDue = false;
+    this.world.snowMul = 1 - 0.15 * Wx.amount(this, 'snow');
+    // 冬の初めの数日は岸の縁だけが凍り、そのあと全部が凍る。夏は水が引く（雨が続いた後は増水が勝つ。§49）。設計書 §48「季節」。
+    const icing = s === 3 && seasonDay(this.cal, this.clock.day) < Math.max(1, Math.round(this.cal.plan[3] * ICING_SHARE));
+    const mode = s === 3 ? (icing ? 'icing' : 'frozen') : s === 0 || this.wx.swollen ? 'flood' : s === 1 ? 'low' : 'normal';
+    const was = this.world.riverMode;
     if (this.world.setRiverMode(mode)) {
       // 歩行グリッドは setRiverMode が水のマスだけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
       // 建物・柵・門のマス（持ち主のあるマス）は、作り直しても同じ印になるので触れない。持ち主の印が古い時（壊れた柵など）は、
@@ -1079,8 +1117,10 @@ export class Game {
       // 解けた川の上にいた者を岸へ。
       BodySys.unstick(this);
       if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
-      else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '大雨で川が増した。浅瀬は渡れない。', 'info');
-      else this.addLog('川の水が引いた。浅瀬がまた渡れる。', 'info');
+      else if (mode === 'icing') this.addLog('川が岸から凍り始めた。真ん中はまだ流れていて、渡れない。', 'info');
+      else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '雨が続いて川が増した。浅瀬は渡れない。', 'info');
+      else if (mode === 'low') this.addLog(was === 'flood' ? '川の水が引いた。浅瀬がまた渡れる。' : '日照りで川の水が引いた。州が広がり、浅い所を歩ける。', 'info');
+      else this.addLog(was === 'low' ? '川の水かさが戻った。' : '川の水が引いた。浅瀬がまた渡れる。', 'info');
     }
   }
 
@@ -1135,11 +1175,14 @@ export class Game {
   passNight(): void {
     // 負荷の記録の区切りを、ここから測り直す（update を通らないので）。
     this.timing?.begin();
+    // 天気は時計と一緒に進める（夕暮れの仕事が、夕暮れの時の天気と夜の予定を見るように）。
     if (!this.night) {
+      Wx.skip(this, dayLen(this.cal, this.clock.day) - this.clock.t);
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
       this.timing?.mark('夕暮れ');
     }
+    Wx.skip(this, dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day) - this.clock.t);
     this.clock.t = 0;
     this.clock.day++;
     this.onDawn();
@@ -1182,8 +1225,7 @@ export class Game {
       body: hp ? { ...this.body, x: hp.at.x, y: hp.at.y } : this.body,
       log: this.log.slice(-80),
       chronicle: this.chronicle,
-      weather: this.weather,
-      weatherDay: this.weatherDay,
+      wx: this.wx,
       dawnStage: this.dawnStage,
       explored: encodeBits(this.explored),
       sites: this.world.sites.slice(0, this.world.genSiteCount).map((s) => s.purified),
@@ -1265,8 +1307,7 @@ export class Game {
     this.body = s.body;
     this.log = s.log;
     this.chronicle = s.chronicle;
-    this.weather = s.weather;
-    this.weatherDay = s.weatherDay;
+    this.wx = s.wx;
     this.dawnStage = s.dawnStage;
     decodeBits(s.explored, this.explored);
     this.emptySince = s.emptySince;
@@ -1300,7 +1341,9 @@ export class Game {
     this.body.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
-    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
+    this.world.snowMul = 1 - 0.15 * Wx.amount(this, 'snow');
+    // 雨のたまり具合で川を変える前に保存されていても、最初のフレームの終わりで合わせる。
+    this.riverDue = true;
     this.world.rebuildBaseNav();
     Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;

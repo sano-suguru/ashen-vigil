@@ -1,16 +1,20 @@
 // 音響エンジン：環境音と効果音は音声ファイルを使わず、すべて WebAudio で合成する（音楽の旋律の楽器だけ録音。music.ts）。
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
-// unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
+// 鳴らせる前（ブラウザが許すまで・AudioContext が無い環境）は、すべての呼び出しが何もしない。
 
 import { HEART_BEAT } from '../game/constants';
 import { DUSK_LEAD, Music, type MusicState } from './music';
-import { GROAN_FAR, pickGroan, type Approacher, type GroanSource } from './sources';
+import { GROAN_FAR, pickGroan, type Approacher, type GroanSource, type WaterSound } from './sources';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜
   weather: Weather;
+  /** 雨音の強さ（嵐 1・雨 0.6）。天気の移る途中は、前の天気との間（§49）。省くと weather から決める。 */
+  rainAmt?: number;
+  /** 風の強さの倍率。移る途中は前の天気との間（§49）。省くと weather から決める。 */
+  windMul?: number;
   /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
   biome?: number;
   /** 冬か（凍えた静けさ）。 */
@@ -25,6 +29,8 @@ export interface AmbientState {
   threat: number; // 0..1
   /** 夜のうめき声を出せる、闇の中の本物の亡者（sources.ts）。声はこの中の一体の方向・遠さから鳴る。空なら鳴らさない。 */
   groans?: readonly GroanSource[];
+  /** 近くの水の音（sources.ts の waterSound）。なければ鳴らさない。 */
+  water?: WaterSound;
   indoors: boolean;
   paused: boolean;
 }
@@ -46,6 +52,8 @@ export type SfxName =
   | 'knight_down'
   | 'bell_dawn'
   | 'bell_dusk'
+  | 'bell_strike'
+  | 'bell_strike_dawn'
   | 'bell_alarm'
   | 'door_break'
   | 'gate_open'
@@ -109,9 +117,13 @@ const EPS = 0.0001;
 
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
+/** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
+const WATER_VOL = 0.06;
 // 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
 // 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
 // 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
+/** 天気ごとの風の強さの倍率。 */
+export const WIND_WEATHER: Partial<Record<Weather, number>> = { cloudy: 1.15, storm: 1.9, rain: 1.2, snow: 0.75 };
 const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
 const RAIN_LOOP: readonly [number, number] = [0.1, 26.1];
 const RAIN_REC_GAIN = 0.2;
@@ -157,6 +169,15 @@ export class AudioEngine {
 
   // 環境音の常駐ノード
   private windGain: GainNode | null = null;
+  /** 水の音：ノイズ → バンドパス → ローパス → パン → ゲイン。早瀬ほど高く広い帯で、淀みは低いせせらぎ。 */
+  private waterGain: GainNode | null = null;
+  private waterBand: BiquadFilterNode | null = null;
+  private waterLow: BiquadFilterNode | null = null;
+  private waterPan: StereoPannerNode | null = null;
+  /** 水の音のゆらぎ（せせらぎの粒）。 */
+  private gurgle = 0.5;
+  private gurgleTarget = 0.5;
+  private gurgleTimer = 0;
   private windBand: BiquadFilterNode | null = null;
   private windLow: BiquadFilterNode | null = null;
   private windPan: StereoPannerNode | null = null;
@@ -197,30 +218,38 @@ export class AudioEngine {
   private dawn = 0;
 
   constructor() {
-    // AudioContext はユーザー操作（unlock）まで作らない
+    // AudioContext は prepare（起動の時）か unlock（ユーザー操作）で作る
   }
 
-  unlock(): void {
-    if (this.failed) return;
+  /**
+   * 起動の時に AudioContext を作り、音楽の録音を読み始める（起動の画面の間に読み終えるように）。
+   * ブラウザが許していれば、このまま鳴り始める。許していなければ止まったまま（suspended）で、最初の操作の unlock で鳴り出す
+   * （その時 Chrome はコンソールに「許されなかった」と警告を出すが、そういうものとして受け入れる）。
+   * 止まっている間は音を鳴らさない（鳴らす呼び出しは state が running の時だけ働く。音量の変更は鳴り出した時に効く）。
+   */
+  prepare(): void {
+    if (this.failed || this.ctx) return;
     try {
-      if (!this.ctx) {
-        const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
-        const Ctor = (w && ((w.AudioContext as typeof AudioContext | undefined) ??
-          (w.webkitAudioContext as typeof AudioContext | undefined))) || undefined;
-        if (!Ctor) {
-          this.failed = true;
-          return;
-        }
-        this.ctx = new Ctor();
-        this.build();
+      const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+      const Ctor = (w && ((w.AudioContext as typeof AudioContext | undefined) ??
+        (w.webkitAudioContext as typeof AudioContext | undefined))) || undefined;
+      if (!Ctor) {
+        this.failed = true;
+        return;
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => undefined);
-      }
+      this.ctx = new Ctor();
+      this.build();
     } catch {
       this.failed = true;
       this.ctx = null;
     }
+  }
+
+  /** ユーザー操作の時に呼ぶ：まだ作っていなければ作り、止まっていれば鳴らし始める。 */
+  unlock(): void {
+    this.prepare();
+    if (this.ctx?.state !== 'suspended') return;
+    void this.ctx.resume().catch(() => undefined);
   }
 
   /** 音楽の音量（環境音・効果音と分ける。0 で切る。設計書 §35）。 */
@@ -307,6 +336,25 @@ export class AudioEngine {
     ambSend.connect(this.reverbIn);
 
     const t = ctx.currentTime;
+
+    // 水：ノイズ → バンドパス → ローパス → パン → ゲイン（風と同じ形。帯の高さと広さは update で流れの速さから決める）
+    const water = this.loopNoise(this.noiseBuf);
+    this.waterBand = ctx.createBiquadFilter();
+    this.waterBand.type = 'bandpass';
+    this.waterBand.frequency.value = 700;
+    this.waterBand.Q.value = 0.7;
+    this.waterLow = ctx.createBiquadFilter();
+    this.waterLow.type = 'lowpass';
+    this.waterLow.frequency.value = 3000;
+    this.waterPan = ctx.createStereoPanner();
+    this.waterGain = ctx.createGain();
+    this.waterGain.gain.value = 0;
+    water.connect(this.waterBand);
+    this.waterBand.connect(this.waterLow);
+    this.waterLow.connect(this.waterPan);
+    this.waterPan.connect(this.waterGain);
+    this.waterGain.connect(this.ambBus);
+    water.start(t);
 
     // 風：ノイズ → バンドパス → ローパス → パン → ゲイン
     const wind = this.loopNoise(this.noiseBuf);
@@ -601,6 +649,13 @@ export class AudioEngine {
       this.gustTimer = rand(1.5, 5);
     }
     this.gust += (this.gustTarget - this.gust) * Math.min(1, dt * 0.6);
+    // せせらぎの粒：水の音の大きさと高さを、短い間隔で揺らす。
+    this.gurgleTimer -= dt;
+    if (this.gurgleTimer <= 0) {
+      this.gurgleTarget = rand(0.2, 1);
+      this.gurgleTimer = rand(0.08, 0.35);
+    }
+    this.gurgle += (this.gurgleTarget - this.gurgle) * Math.min(1, dt * 6);
 
     // パラメータ更新は 10Hz 程度で十分
     this.paramTimer -= dt;
@@ -611,10 +666,7 @@ export class AudioEngine {
       const rain = weather === 'rain';
       const g = this.gust;
       let windBase = 0.05 + 0.06 * night;
-      if (weather === 'cloudy') windBase *= 1.15;
-      if (storm) windBase *= 1.9;
-      if (rain) windBase *= 1.2;
-      if (snow) windBase *= 0.75;
+      windBase *= state.windMul ?? WIND_WEATHER[weather] ?? 1;
       const windVol = windBase * (0.35 + 0.95 * g);
       this.windGain!.gain.setTargetAtTime(windVol, t, 0.5);
       // 夜は低く冷たく、突風で上ずる。雪はこもる。
@@ -624,8 +676,17 @@ export class AudioEngine {
       this.windLow!.frequency.setTargetAtTime(snow ? 700 : 1200 + 900 * g, t, 0.5);
       this.windPan!.pan.setTargetAtTime(Math.sin(t * 0.07) * 0.5, t, 1);
 
+      // 水の音（設計書 §48「音」）：早瀬は大きく高く荒く、淀みと湖は低く静かなせせらぎ。近づくほど大きい。
+      // 大きさは風と同じほどに留め、足音とうめき声を埋めない（§37）。
+      const wt = state.water, wl = wt?.loud ?? 0, wr = wt?.rush ?? 0, gu = this.gurgle;
+      this.waterGain!.gain.setTargetAtTime(wl * WATER_VOL * (0.55 + 0.45 * wr) * (1 - (1 - wr) * 0.35 * (1 - gu)), t, 0.25);
+      this.waterBand!.frequency.setTargetAtTime(380 + 1300 * wr + 260 * (gu - 0.5) * (1 - wr), t, 0.15);
+      this.waterBand!.Q.setTargetAtTime(1.4 - 0.9 * wr, t, 0.3);
+      this.waterLow!.frequency.setTargetAtTime(1600 + 4200 * wr, t, 0.3);
+      this.waterPan!.pan.setTargetAtTime((wt?.pan ?? 0) * 0.7, t, 0.4);
+
       // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
-      const rainAmt = storm ? 1 : rain ? 0.6 : 0;
+      const rainAmt = state.rainAmt ?? (storm ? 1 : rain ? 0.6 : 0);
       // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
       // 録音が読めていれば録音で、読めるまでは合成の雨で鳴らす。
       // 突風でも「雨音の強さ」で決めた大きさは超えない（1 で止める）。
@@ -1010,6 +1071,17 @@ export class AudioEngine {
         const v = this.voice(bus, o, rv(0.75), lp);
         const f = 155 * r;
         for (let i = 0; i < 2; i++) this.bell(v, i * 3.0, f, 7.5, 0.6);
+        break;
+      }
+      // 聖堂の鐘の一打（揺れる鐘が端に振れるたびに鳴る。game/settlement.ts の stepBells）。音色は夕暮れ・夜明けの鐘と同じ。
+      case 'bell_strike': {
+        const v = this.voice(bus, o, rv(0.75), lp);
+        this.bell(v, 0, 155 * r, 7.5, 0.6);
+        break;
+      }
+      case 'bell_strike_dawn': {
+        const v = this.voice(bus, o, rv(0.7), lp);
+        this.bell(v, 0, 220 * r, 6, 0.55);
         break;
       }
       case 'bell_alarm': {

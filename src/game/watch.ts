@@ -111,14 +111,13 @@ export function armed(s: Settlement): boolean {
 
 /** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
 export function hasPerch(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || b.type === 'fencestep'));
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || (b.type === 'fencestep' && fenceUp(g, b))));
 }
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
 export function stepFoot(g: Game, b: Building): { x: number; y: number } {
-  // 模型の +y の向き（集落の内側。柵と同じ向きで置く）。
-  const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
-  return standAt(g, b.x + nx * (b.d / 2 + 5), b.y + ny * (b.d / 2 + 5));
+  // 戸口（模型の +y の側の縁の外。柵と同じ向きで置くので、集落の内側）。
+  return standAt(g, b.doorX, b.doorY);
 }
 
 /** (x, y) が踏み台の上り口か（矢も石もなくても、手の武器で戦えるので上がる）。 */
@@ -126,9 +125,16 @@ export function stepAt(g: Game, s: Settlement, at: { x: number; y: number }): bo
   return perchAt(g, s, at.x, at.y)?.fence != null;
 }
 
-/** 立っている踏み台（夜番・主人公が上がる所）。 */
+/** 立っている踏み台（夜番・主人公が上がる所）。前の柵が破れた・塞がれた台は、上がっても使えない（perchStanding）ので数えない。 */
 function steps(g: Game, s: Settlement): Building[] {
-  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b));
+  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b) && fenceUp(g, b));
+}
+
+/** 踏み台の前の柵が立っていて、塞がれていないか。 */
+function fenceUp(g: Game, b: Building): boolean {
+  if (b.fence == null) return true;
+  const f = g.building(b.fence);
+  return !!f && isStanding(f) && !f.plug;
 }
 
 /**
@@ -1089,6 +1095,7 @@ export function onDawn(g: Game): void {
   g.watchStruck.clear();
   g.watchStruckTonight.clear();
   g.watchPlug.clear();
+  g.plugFor.clear();
   g.watchPlugSkip.clear();
   g.watchStruckGoing.clear();
   g.watchFoe.clear();

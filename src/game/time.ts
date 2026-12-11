@@ -48,6 +48,10 @@ export function seasonStart(cal: WorldCalendar, day: number): boolean {
 export function seasonName(cal: WorldCalendar, day: number): string {
   return SEASON_NAMES[seasonOf(cal, day)];
 }
+/** その日が、季節の何日目か（0 始まり）。 */
+export function seasonDay(cal: WorldCalendar, day: number): number {
+  return locate(cal, day).inSeason;
+}
 /** その日の季節の日数（長い冬の世界では冬だけ長い）。 */
 export function seasonDays(cal: WorldCalendar, day: number): number {
   return cal.plan[seasonOf(cal, day)];

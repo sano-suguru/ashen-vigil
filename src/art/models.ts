@@ -6,10 +6,12 @@
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
-import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
+import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
-import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
+import { buildBridge, BRIDGE_VARIANTS } from './bridges';
+import { herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
   | 'chapel'
@@ -38,7 +40,6 @@ export type ModelName =
   | 'ruin'
   | 'altar'
   | 'rubble'
-  | 'cliff'
   | 'herb'
   | 'landmark'
   | 'townmark'
@@ -50,10 +51,18 @@ export type ModelName =
   | 'bonebits'
   | 'pot'
   | 'crate'
+  | 'drop'
   | 'relic'
   | 'keepsword'
   | 'scaffold'
-  | 'ropeline';
+  | 'ropeline'
+  | 'buildpile'
+  | 'bridge'
+  | 'reeds'
+  | 'wetrock'
+  | 'driftwood'
+  | 'snag'
+  | 'boulder';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -84,7 +93,6 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   ruin: 6,
   altar: 1,
   rubble: 2,
-  cliff: 3,
   herb: 2,
   landmark: 14,
   townmark: 10,
@@ -96,12 +104,22 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   bonebits: 3,
   pot: 2,
   crate: 2,
+  drop: DROP_KINDS.length,
   relic: RELIC_COUNT,
   keepsword: 1,
   // 建物ごとに大きさから組む（番号に大きさ・高さ・向きを詰める。scaffold.ts）。
   scaffold: SCAFFOLD_VARIANTS,
   // 畑の一辺の長さと揃わなさのシードから組む（ropeline.ts）。
   ropeline: ROPE_LINE_VARIANTS,
+  // 資材の山：残った丸太と石の数 × 揃わなさのシード（buildpile.ts の buildPileVariant）。
+  buildpile: BUILD_PILE_VARIANTS,
+  // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
+  bridge: BRIDGE_VARIANTS,
+  reeds: 6,
+  wetrock: 3,
+  driftwood: 6,
+  snag: 3,
+  boulder: 3,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -135,7 +153,6 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'ruin': return v >= 3 ? ruinExtra(v) : ruin(v);
     case 'altar': return altar();
     case 'rubble': return salvagePile(v);
-    case 'cliff': return cliff(v);
     case 'herb': return herb(v);
     case 'landmark': return landmark(v);
     case 'townmark': return townmark(v);
@@ -147,10 +164,18 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'bonebits': return bonebits(v);
     case 'pot': return pot(v);
     case 'crate': return crateModel(v);
+    case 'drop': return dropSack(v);
     case 'relic': return relic(v);
     case 'keepsword': return keepSword();
     case 'scaffold': return scaffold(v);
     case 'ropeline': return ropeLine(v);
+    case 'buildpile': return buildPile(v);
+    case 'bridge': return buildBridge(v);
+    case 'reeds': return reeds(v);
+    case 'wetrock': return wetRock(v);
+    case 'driftwood': return driftwood(v);
+    case 'snag': return snag(v);
+    case 'boulder': return boulder(v);
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -1341,13 +1366,16 @@ function gateAngles(look: number, fullL: number, fullR: number, ajarR: number): 
   return i < GATE_FRAMES ? [Math.max(0.02, fullL * f), Math.max(0.02, fullR * f)] : [0.02, Math.max(0.02, ajarR * f)];
 }
 
+/** 柵の門の門柱の位置（模型の端から。もう一本は反対の端から同じだけ）。描画側が、建てる前の門の区画の縄を門柱の間で切るのに使う。 */
+export const GATE_POST = 5;
+
 function palisadeGate(look: number): VoxelModel {
   let m = new VoxelModel(32, 6, 19);
   const S = 511;
   // 両端の杭（隣の柵とつながる）
   for (const [cx, top] of [[0.75, 13], [2.75, 12], [29.25, 12], [31.25, 13]] as const) stake(m, cx, 2.5, top, 1.15, Math.round(cx * 7) + S);
   // 太い門柱
-  for (const cx of [5, 27]) {
+  for (const cx of [GATE_POST, 32 - GATE_POST]) {
     m.box(cx - 1, 1, 0, cx + 1, 4, 16, (x, y, z) => {
       let c = jit(mix(C.timber[2], pick(C.bark, x, y, z), 0.3), x, y, z, 0.07);
       if (z < 2) c = mix(c, C.soil[0], 0.4);
@@ -1361,7 +1389,7 @@ function palisadeGate(look: number): VoxelModel {
   m.beam([6.5, 2.5, 12], [9, 2.5, 14.5], 0.5, C.timber[1]);
   m.beam([25.5, 2.5, 12], [23, 2.5, 14.5], 0.5, C.timber[1]);
   // 門柱の松明受け（外側）
-  for (const cx of [5, 27]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
+  for (const cx of [GATE_POST, 32 - GATE_POST]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
   if (look !== 0) {
     // 開いた門：板戸は内側へ振れ、閂は外してある。
     const off = 8;
@@ -2048,8 +2076,11 @@ export function treeVariant(base: number, season: number): number {
   return base <= 2 ? 8 + base + season * 8 : base;
 }
 
-/** 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。 */
-export function snowCover(m: VoxelModel, seed: number): void {
+/**
+ * 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。
+ * level は雪の深さ（0..1）で、浅いほど地の覗く所が多い。
+ */
+export function snowCover(m: VoxelModel, seed: number, level = 1): void {
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       for (let z = m.h - 1; z >= 0; z--) {
@@ -2059,7 +2090,7 @@ export function snowCover(m: VoxelModel, seed: number): void {
         const rgb = v & 0xffffff;
         if (rgb === C.ember || rgb === C.emberHot || rgb === C.forgeHot || rgb === C.forgeCore) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
-        if (hh(x, y, 0, seed) < 0.2 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
+        if (hh(x, y, 0, seed) < 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
         m.put(x, y, z, c);
         break;

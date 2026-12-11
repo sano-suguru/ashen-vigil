@@ -16,12 +16,14 @@ import { Atlas, PX as A_PX, D as A_D, AW, AH, shadeOf, level } from './atlas';
 /** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
 export const MAP_BG = '#1d1a16';
 const BG = [29, 26, 22];
-/** ミニマップの 1 画素が表す広さ（地面の格子 1 つ）。240×120 で、画面のおよそ 4 倍の広さが見える。 */
+/** ミニマップの 1 画素が表す広さ（地面の格子 1 つ）。180×106 で、画面のおよそ 2.6 倍の広さが見える。 */
 export const MINI_UNIT = CELL;
 /** 手帳の地図を、ドット絵の地図の何倍で描くか（大きい順に、収まる物を選ぶ。2 倍で横およそ 3000 の広さ）。 */
 const MAP_ZOOMS = [2, 1];
-/** 縁を下地の色へ溶かす帯の幅（画素）。 */
+/** 縁を下地の色へ溶かす帯の幅（画素。3 の倍数）。 */
 const FADE_W = 18;
+/** ミニマップの溶かす帯は細くする。高さ 106 で、自分の集落の真ん中に立った時に柵の輪（RING_R）が帯の内に収まるように。 */
+const MINI_FADE_W = 12;
 /** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -41,11 +43,16 @@ export function buildGround(g: Game): Ground {
   const h = new Float32Array(GRID_W * GRID_H);
   for (let gy = 0; gy < GRID_H; gy++)
     for (let gx = 0; gx < GRID_W; gx++) h[gx + gy * GRID_W] = terrain.hAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
+  const water = g.world.water.edge;
   for (let i = 0; i < GRID_W * GRID_H; i++) {
     const gr = g.world.ground[i];
     let col = [70, 74, 56];
-    if (gr === G_WATER) col = [36, 48, 56];
-    else if (gr === G_FORD || gr === G_BRIDGE) col = [80, 76, 64];
+    if (gr === G_WATER) {
+      // 深い所ほど暗く（川の真ん中・湖の奥）。
+      const t = Math.min(1, Math.max(0, -water[i] / 18));
+      col = [50 - 20 * t, 66 - 22 * t, 74 - 20 * t];
+    } else if (gr === G_FORD) col = [86, 92, 86]; // 浅瀬：明るい水と石
+    else if (gr === G_BRIDGE) col = [126, 104, 74]; // 橋：板の色
     else if (gr === G_ROAD) col = [104, 96, 78];
     else if (gr === G_FOREST) col = [48, 56, 42];
     else if (gr === G_GRAVE) col = [84, 78, 70];
@@ -310,8 +317,8 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
 }
 
 /** 縁を下地の色へ段々に溶かす（四角い枠の端で世界が切れて見えないように）。 */
-function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const steps = FADE_W / 3, band = 3;
+function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number, fadeW = FADE_W): void {
+  const steps = fadeW / 3, band = 3;
   ctx.fillStyle = MAP_BG;
   for (let i = 0; i < steps; i++) {
     ctx.globalAlpha = 1 - i / steps;
@@ -336,7 +343,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Grou
   const fx = Math.round((g.body.x - x0) / MINI_UNIT), fy = Math.round((g.body.y - y0) / MINI_UNIT);
   viewFan(ctx, fx, fy, camAngle);
   drawMarks(ctx, g, v, tracked, true);
-  fadeEdges(ctx, w, h);
+  fadeEdges(ctx, w, h, MINI_FADE_W);
   edgeStars(ctx, g, v);
 }
 

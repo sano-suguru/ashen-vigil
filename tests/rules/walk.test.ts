@@ -11,7 +11,8 @@ import * as Residents from '../../src/game/residents';
 import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
-import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
+import { dayLen } from '../../src/game/time';
+import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP } from '../helpers/game';
 
 const GIVE_UP = Residents.GIVE_UP_SEC;
 
@@ -32,9 +33,10 @@ function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
   const f = fieldSpot(g, g.home, far);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
   const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
-  for (let r = 0; r < 60; r++)
+  for (let r = 0; r < 140; r++)
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // 内側の輪はもう見た
         const gx = fx + dx, gy = fy + dy;
         let ok = true;
         for (let y = -rad; y <= rad && ok; y++) for (let x = -rad; x <= rad && ok; x++) ok = open(gx + x + (gy + y) * GRID_W);
@@ -137,7 +139,95 @@ describe('人の歩き方（§31）', () => {
     expect(res.passedWall, '囲いをすり抜けない').toBe(false);
   });
 
-  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない（着いたことにされても拾わない）', () => {
+  test('道のない遠くの行き先へは、着いたことにせずに諦め、呼び続けても道を探し直さない', () => {
+    // 以前は、道がないまま進めなくなると着いたことにして返し（呼ぶ側は離れた所から働き、戸口なら中へ飛んで入った）、
+    //   呼び続けると数フレームごとに道を探し直していた。
+    const g = newGame();
+    const { gx, gy } = openCell(g, 18);
+    moat(g, gx, gy, 6);
+    const r = someone(g);
+    const from = at(gx - 10, gy);
+    r.x = from.x; r.y = from.y;
+    const goal = at(gx, gy);
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    const res = walkFor(g, r, goal.x, goal.y, Residents.GIVE_UP_SEC + 3);
+    expect(res.end, '仕事を諦める').toBe('gave-up');
+    expect(res.passedWall).toBe(false);
+    // 仕事のない歩み（夜に家へ・持ち場へ）のように呼び続けても、着いたことにならず、道も探し直さない。
+    let arrived = false, searches = 0;
+    for (let t = 0; t < 10; t += STEP) {
+      if (Residents.walkTo(g, r, goal.x, goal.y, STEP)) arrived = true;
+      if (g.walkNodes > 0) searches++;
+    }
+    expect(arrived).toBe(false);
+    expect(searches).toBeLessThanOrEqual(1);
+    expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
+  });
+
+  test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    const { gx, gy } = openCell(g, 18, 300);
+    jumpToDusk(g);
+    const r = someone(g);
+    // 囲いの中に閉じ込める（家への道がない）。
+    const w = g.world, ring: [number, number, number][] = [];
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const k = gx + x + (gy + y) * GRID_W; ring.push([k, w.baseNav[k], w.nav[k]]); }
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    // 諦めるまでは戸口へ向かう。
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    run(g, 30, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(Math.hypot(r.x - p.x, r.y - p.y)).toBeLessThan(2 * CELL);
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
+    // 朝を待っていても、逃げる時は逃げる（逃げる先へ向かう）。
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel' && isStanding(b))!;
+    Residents.setTask(g, r, 'flee', ch.doorX, ch.doorY, ch.id);
+    const f = r.task;
+    g.update(STEP, null);
+    expect(r.task === f && r.moving, '逃げる先へ歩き出す').toBe(true);
+    r.task = null;
+    // 囲いが取り払われても、その夜は待ち、次の夜は家へ向かう。
+    for (const [k, b, n] of ring) { w.baseNav[k] = b; w.nav[k] = n; }
+    w.baseVersion++;
+    w.navVersion++;
+    run(g, 5, { step: STEP });
+    expect(r.inside).toBeNull();
+    toDay(g);
+    jumpToDusk(g);
+    expect(run(g, 60, { step: STEP, until: () => r.inside != null })).toBe(true);
+  });
+
+  test('夜番明けの朝に家へ歩いて着けない人も、止まった所で待つ（昼まで戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    g.clock.t = 1;
+    const { gx, gy } = openCell(g, 18, 300);
+    const r = someone(g);
+    if (r.job === 'watchman') r.job = 'farmer';
+    g.watchServed.set(r.id, { n: 1, last: g.clock.day - 1 });
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    // 朝のうち（眠る間）だけ見る。
+    const noon = dayLen(g.cal, g.clock.day) * 0.4;
+    expect(g.clock.t + 10).toBeLessThan(noon);
+    run(g, noon - g.clock.t - 1, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
+  });
+
+  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);

@@ -7,6 +7,7 @@ import type { Weather } from '../game/types';
 import type { Camera } from './camera';
 import { seasonOf, dayLen } from '../game/time';
 import { SQ } from './stack';
+import * as Wx from '../game/weather';
 
 /** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
 export const CLOUD_TEX = 128;
@@ -93,11 +94,13 @@ export class Clouds {
       this.drift(dt);
       return;
     }
-    const base = SKY[g.weather] ?? SKY.clear;
+    // 荒れる前は先の天気の空へ寄せる（雲が厚くなる。§49）。
+    const w = Wx.sky(g);
+    const base = SKY[w] ?? SKY.clear;
     const season = seasonOf(g.cal, g.clock.day);
     // 冬は日が弱いので影も淡い。
     const k = base.k * (season === 3 ? 0.7 : 1);
-    const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
+    const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
     const a = gust ?? windAngle(g.world.seed, g.clock.day);
@@ -152,10 +155,22 @@ export class Clouds {
       }
     }
     cx.putImageData(img, 0, 0);
+    this.maskW = W; this.maskH = H;
     return cv;
+  }
+  /** 最後に作った sunMask の、画面の (x, y)（sunMask に渡した W・H の画素）で日の影を薄める量 0..1。 */
+  coverAt(x: number, y: number): number {
+    const img = this.maskImg;
+    if (!img || this.maskW <= 0 || this.maskH <= 0) return 0;
+    const mx = Math.min(img.width - 1, Math.max(0, Math.floor((x / this.maskW) * img.width)));
+    const my = Math.min(img.height - 1, Math.max(0, Math.floor((y / this.maskH) * img.height)));
+    return img.data[(my * img.width + mx) * 4 + 3] / 255;
   }
   private maskCv: HTMLCanvasElement | null = null;
   private maskImg: ImageData | null = null;
+  /** 最後に作った sunMask の、画面の大きさ。 */
+  private maskW = 0;
+  private maskH = 0;
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {

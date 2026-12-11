@@ -19,6 +19,7 @@ const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元�
 import { forging, hasBlacksmith } from './expedition';
 import { fellBy as fellBy_ } from './past';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
+import * as Wx from './weather';
 const npcAfoot = npcAfoot_;
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
@@ -223,9 +224,11 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
     else if (s.special === 'manor') out.push({ x: s.x - 4, y: s.y + 16, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
   }
-  // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍。設計書 §19）。
-  if (g.weather === 'rain' || g.weather === 'storm') {
-    for (const l of out) if (l.fire) { l.r *= 0.75; l.power *= 0.75; }
+  // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍。設計書 §19）。降り始めと上がりぎわは、その間（§49）。
+  const wet = Wx.wet(g);
+  if (wet > 0) {
+    const k = 1 - 0.25 * wet;
+    for (const l of out) if (l.fire) { l.r *= k; l.power *= k; }
   }
   c.out = out;
   return out;

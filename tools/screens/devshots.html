@@ -113,7 +113,7 @@ if (view === 'stack') {
   text('④ 角度ごとに焼いてキャッシュ（カメラは 45° 刻みで回る）', 760, 760, INK);
   for (let i = 0; i < 8; i++) drawBaked(name, 0, (i * Math.PI) / 4, 800 + i * 88, 960, 0.45);
 } else if (view === 'models') {
-  const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump'];
+  const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder'];
   const items = [];
   // 聖堂の積もる物の姿（20 通り）は keepsakes のページで見る。
   for (const n of names) for (let v = 0; v < (n === 'chapel' ? 1 : MODEL_VARIANTS[n]); v++) items.push([n, v]);
@@ -159,7 +159,7 @@ if (view === 'stack') {
   const items = [];
   LM.forEach((n, v) => items.push(['landmark', v, n, 0.9]));
   TM.forEach((n, v) => items.push(['townmark', v, n, 1.3]));
-  for (const [n, v, l] of [['house', 4, '丸太小屋'], ['house', 5, '高床の家'], ['house', 6, '継ぎ当ての小屋'], ['cliff', 0, '崖'], ['cliff', 2, '崖'], ['rock', 3, '岩山'], ['tree', 7, '焼けた木'], ['bush', 2, '葦'], ['bush', 3, '枯れ藪'], ['herb', 0, '薬草'], ['herb', 1, '薬草'], ['gravestone', 4, '沈んだ墓'], ['gravestone', 6, '焼けた十字'], ['ruin', 3, '石の廃屋'], ['ruin', 4, '高床の廃屋'], ['scrap', 0, '錆びた残骸'], ['arms', 0, '武具の残骸'], ['wreck', 0, '荷車'], ['wreck', 1, '剣'], ['wreck', 2, '盾と槍'], ['wreck', 3, '骨'], ['wreck', 4, '兜']]) items.push([n, v, l, 1.4]);
+  for (const [n, v, l] of [['house', 4, '丸太小屋'], ['house', 5, '高床の家'], ['house', 6, '継ぎ当ての小屋'], ['rock', 3, '岩山'], ['tree', 7, '焼けた木'], ['bush', 2, '葦'], ['bush', 3, '枯れ藪'], ['herb', 0, '薬草'], ['herb', 1, '薬草'], ['gravestone', 4, '沈んだ墓'], ['gravestone', 6, '焼けた十字'], ['ruin', 3, '石の廃屋'], ['ruin', 4, '高床の廃屋'], ['scrap', 0, '錆びた残骸'], ['arms', 0, '武具の残骸'], ['wreck', 0, '荷車'], ['wreck', 1, '剣'], ['wreck', 2, '盾と槍'], ['wreck', 3, '骨'], ['wreck', 4, '兜']]) items.push([n, v, l, 1.4]);
   const cols = 8, cw = 220, ch = 250;
   size(cols * cw + 40, Math.ceil(items.length / cols) * ch + 90);
   text(`第4段階のモデル（特別な場所・町の目印・土地の物・集落の家）`, 20, 18, GOLD, 2);

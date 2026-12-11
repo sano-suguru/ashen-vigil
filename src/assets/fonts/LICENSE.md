@@ -8,6 +8,12 @@
 - TrueType 化：自家製フォント工房「JFドットフォント」（http://jikasei.me/font/jf-dotfont/ 、jfdotfont-20150527）
 - ライセンス：パブリックドメイン
 
+## k12x10.woff2 — JFドットk12x10
+
+- 原版：漢字12x10ドットフォント k12x10（ぞろよし）
+- TrueType 化：自家製フォント工房「JFドットフォント」（東雲明朝14と同じ jfdotfont-20150527 に入っている `JF-Dot-k12x10.ttf`）
+- ライセンス：パブリックドメイン
+
 ## misaki-mincho.woff2 — 美咲明朝
 
 - Copyright(C) 2002-2021 Num Kadoma（https://littlelimit.net/misaki.htm 、misaki_ttf_2021-05-05）

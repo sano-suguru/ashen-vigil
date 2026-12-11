@@ -1,6 +1,6 @@
 // 穢れ（設計書 §20）：最初の濃さ・骨・夜ごとに育つ・砕くと鎮まりかけ・起き上がった死者で増える・祭壇が戻る・
 // 骨と清めで減る・浄化・近くの集落で減る・司祭が出向く・NPC の騎士が挑む・黒い広がり。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
@@ -148,11 +148,37 @@ describe('誰が浄化するか', () => {
     const target = M.cleanseTarget(g, home);
     expect(target).toBe(site);
     const bones0 = M.bonesOf(g, site).length, m0 = M.miasma(g, site);
-    const went = run(g, 300, { until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day) });
+    // 住民は腹が減ると仕事を置いて食べに戻るので、満腹にしておく（着いた時刻しだいで清める前に戻ると、出向くことを確かめられない）。
+    const went = run(g, 300, { each: () => { for (const r of g.rOf(home)) r.satiety = 100; }, until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day) });
     expect(went).toBe(true);
     expect(M.miasma(g, site)).toBeLessThan(m0);
     expect(M.bonesOf(g, site).length).toBeLessThanOrEqual(bones0);
     expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.altarUp(g, g.world.sites[d.site]))).toBe(false);
+  });
+
+  it('清めに出向いた司祭が、腹が減って食べに戻っても、食べた後にもう一度出向いて清める', () => {
+    const g = newGame();
+    const home = g.home;
+    const site = g.world.sites
+      .filter((o) => M.altarUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    g.siteState[site.id].lordDownDay = g.clock.day;
+    Ex.purify(g, site);
+    g.siteState[site.id].miasma = 45;
+    teleport(g, home.x, home.y + 40);
+    toDawn(g);
+    toDay(g);
+    // 出向いた司祭を、道の途中で一度だけ腹ぺこにする。
+    let hungry = false;
+    const went = run(g, 300, {
+      each: () => {
+        const pr = g.rOf(home).find((r) => r.task?.kind === 'cleanse');
+        if (!hungry && pr) { pr.satiety = 40; hungry = true; }
+      },
+      until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day),
+    });
+    expect(hungry).toBe(true);
+    expect(went).toBe(true);
   });
 
   test('NPC の騎士は、近くの弱い祭壇に挑んで砕き（負けることもある）、自分より強い主には挑まない', () => {
@@ -160,6 +186,9 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const other = fencedOf(g);
     const npc = knightOf(g, other)!;
+    // 世界の並びによらず、いちばん弱い主の祭壇を集落の届く所へ寄せる。
+    const weakest = g.world.sites.filter((o) => M.altarUp(g, o)).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
+    weakest.x = other.x + 600; weakest.y = other.y;
     const weak = g.world.sites.filter((o) => M.altarUp(g, o) && Math.hypot(o.x - other.x, o.y - other.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
     expect(weak).toBeDefined();
     npc.gear = { sword: 2, armor: 2, shield: 1 };
@@ -179,8 +208,10 @@ describe('誰が浄化するか', () => {
 describe('黒い広がり', () => {
   test('黒い広がりの半径は「場所の半径＋200×穢れ÷100」で、その内側は穢れた地面になる', () => {
     const g = newGame();
-    const s = g.world.sites.find((o) => M.altarUp(g, o))!;
     Funeral.updateBlight(g);
+    // 生きている集落の柵の内には穢れが入らないので、広がりが集落に届かない場所で見る。
+    const s = g.world.sites.find((o) => M.altarUp(g, o) && g.world.blightSafe.every((z) =>
+      Math.hypot(o.x - z.x, o.y - z.y) > z.r + SAFE_OUT + (o.r + 200 * M.miasma(g, o) / 100) * BLIGHT_REACH))!;
     const r = s.r + 200 * M.miasma(g, s) / 100;
     expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1);
     expect(g.world.blightAt(s.x + s.r + 200 * M.miasma(g, s) / 100 * 0.5, s.y)).toBe(true);

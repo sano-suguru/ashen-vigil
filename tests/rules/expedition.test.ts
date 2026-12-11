@@ -2,7 +2,26 @@
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { PILES_PER_RUIN, IRON_PER_PILE } from '../../src/world/world';
+import * as Residents from '../../src/game/residents';
+import type { Site } from '../../src/game/types';
+import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, toDawn, guard, fighter, nearestRuin, guardsOf } from '../helpers/game';
+
+/** a から b の手前（斬りかかれる所）まで、まっすぐ歩いて行ける（間に木や岩がない）。 */
+function clearLine(g: Game, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let d = 0; d < l - 20; d += 2) if (!Residents.canStand(g, a.x + ((b.x - a.x) * d) / l, a.y + ((b.y - a.y) * d) / l)) return false;
+  return true;
+}
+
+/** 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。 */
+function openApproach(g: Game, s: Site): { x: number; y: number } {
+  for (let a = 0; a < 6.3; a += 0.05) {
+    const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
+    if (clearLine(g, at, s) && guardsOf(g, s).every((u) => u.kind !== 'tree' || clearLine(g, at, u))) return at;
+  }
+  throw new Error('廃村へまっすぐ入れる向きがない');
+}
 
 describe('瓦礫と番人', () => {
   test('瓦礫は廃村ごとに 6〜15 置かれ、プレイヤーの近くの廃村は多め', () => {
@@ -21,11 +40,20 @@ describe('瓦礫と番人', () => {
     const g = newGame();
     toDay(g);
     const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
-    teleport(g, ruin.x - ruin.r - 60, ruin.y);
+    const at0 = openApproach(g, ruin);
+    teleport(g, at0.x, at0.y);
     run(g, 1);
     expect(guardsOf(g, ruin).length).toBeGreaterThanOrEqual(2);
+    // 番人が出てから、樹へもまっすぐ行ける所へ移る。
+    const at = openApproach(g, ruin);
+    teleport(g, at.x, at.y);
     const fight = fighter(g, undefined, 1 / 30);
-    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).length === 0 });
+    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).every((u) => u.kind === 'tree') });
+    // 樹は根を張って動かない。ほかの番人と戦って動いた後は、樹へまっすぐ行ける所へ移り直す（試しの操作は回り道を探さない）。
+    const at2 = openApproach(g, ruin);
+    teleport(g, at2.x, at2.y);
+    const fight2 = fighter(g, undefined, 1 / 30);
+    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight2(); }, until: () => guardsOf(g, ruin).length === 0 });
     expect(guardsOf(g, ruin)).toHaveLength(0);
   });
 
@@ -77,6 +105,38 @@ describe('漁る・拾う・納める', () => {
     const msg = Ex.pickDrop(g, g.drops[0].id);
     expect(Ex.carried(g), msg).toBe(Ex.CARRY_MAX);
     expect(g.drops).toHaveLength(0);
+  });
+
+  test('倒れて落とした荷は、何種類あっても一つの袋にまとまり、持てる分だけ拾える', () => {
+    const g = newGame();
+    g.body.carrying = { iron: 4, wood: 6 };
+    Ex.dropCarried(g);
+    expect(g.drops).toHaveLength(1);
+    const d = g.drops[0];
+    expect(d.load).toEqual({ iron: 4, wood: 6 });
+    expect(Ex.dropText(d)).toEqual({ what: '荷', amount: '鉄 4・木材 6' });
+    // 袋に空きが少ないと、持てる分だけ拾い、残りはその場に残る。
+    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    Ex.pickDrop(g, d.id);
+    expect(Ex.load(g)).toBe(Ex.carryMax(g));
+    expect(g.body.carrying.iron).toBe(4);
+    expect(g.body.carrying.wood).toBe(1);
+    expect(g.drops[0].load).toEqual({ wood: 5 });
+    expect(Ex.dropText(g.drops[0])).toEqual({ what: '木材', amount: '5' });
+  });
+
+  test('礼の物の混じった袋を一部だけ拾うと、礼でない分から先に取り、礼の分はくれた集落を覚えたまま持つ', () => {
+    const g = newGame();
+    g.body.carrying = { iron: 6 };
+    g.body.gifts = [{ sid: 77, res: 'iron', n: 2 }];
+    Ex.dropCarried(g);
+    const d = g.drops[0];
+    g.body.carrying = { food: Ex.carryMax(g) - 5 };
+    expect(Ex.pickDrop(g, d.id)).toContain('鉄 5を拾った');
+    expect(g.body.carrying.iron).toBe(5);
+    expect(g.body.gifts).toEqual([{ sid: 77, res: 'iron', n: 1 }]);
+    expect(g.drops[0].load).toEqual({ iron: 1 });
+    expect(g.drops[0].gifts).toEqual([{ sid: 77, res: 'iron', n: 1 }]);
   });
 
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {

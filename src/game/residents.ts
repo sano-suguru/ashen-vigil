@@ -1,5 +1,5 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
-import type { Game, Strike } from './game';
+import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
@@ -47,7 +47,7 @@ function rallied(g: Game, at: { x: number; y: number }): boolean {
   return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, W_HUNT = W_HUNT_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
 // 毎フレーム住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -107,15 +107,36 @@ import * as Downed from './downed';
 import * as Sortie from './sortie';
 import { capOf } from './downed';
 import * as Height from './height';
-import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, W_HUNT as W_HUNT_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
+import { WORK_RATE as WORK_RATE_, BEAT as BEAT_, beatHit as beatHit_, struckSpan as struckSpan_, prayChime as prayChime_, BOW_DRAW as BOW_DRAW_, DROP_WIND as DROP_WIND_ } from './beat';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
+import * as Wx from './weather';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
+const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, struckSpan = struckSpan_, prayChime = prayChime_;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
+
+/** 仕事の場に着いて手を動かし始める。拍子を振り上げる所から回す（着いた途端に打ったり、振り上げたまま仕上がったりしない）。 */
+function beginWork(r: Resident, t: NonNullable<Resident['task']>): void {
+  t.phase = 1;
+  t.t = 0;
+  r.anim = 0;
+}
+
+/** 働く拍子を rate で進める。道具が当たった刻みなら、前に当たってから（一振り目は振り始めてから）の秒を、ほかは 0 を返す。 */
+function strike(r: Resident, dt: number, rate: number): number {
+  const prev = r.anim;
+  r.anim += dt * rate;
+  return struckSpan(prev, r.anim) / rate;
+}
+
+/** need 秒を越えた後の、最初に道具が当たった刻みか（物は当たった時に出る）。拍子がどうずれても、一振り分を越えて待たない。 */
+function struckDone(t: { t: number }, need: number, hit: number, rate: number): boolean {
+  return t.t >= need && (hit > 0 || t.t >= need + BEAT / rate);
+}
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -156,12 +177,22 @@ export function canStand(g: Game, x: number, y: number): boolean {
 
 export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 0): void {
   const w = g.world;
+  // 水の中では足が重い。
+  const sp = w.wadeSpeed(r.x, r.y);
+  dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
-  if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) r.x += dx;
-  if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) r.y += dy;
+  const x0 = r.x, y0 = r.y;
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) { if (trapped || w.canWade(r.x, r.y, r.x + dx, r.y)) r.x += dx; else wet = true; }
+  if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) { if (trapped || w.canWade(r.x, r.y, r.x, r.y + dy)) r.y += dy; else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (wet && r.x === x0 && r.y === y0) {
+    const s = w.shoreSlide(r.x, r.y, dx, dy);
+    if (s && residentPassable(w, w.cellOf(s.x, s.y))) { r.x = s.x; r.y = s.y; }
+  }
 }
 
 /**
@@ -192,7 +223,7 @@ export const GIVE_UP_SEC = 12;
 /** 諦めた歩みの数（仕事の種類ごと。仕事のない歩みは「なし」）。数字を見る道具（tools/sim/walk.ts）のためだけに数え、ゲームは読まない。 */
 export const giveUps: Record<string, number> = {};
 
-/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す）。 */
+/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す。walkTo を呼ぶたびに消すので、読まない呼ぶ側の印は残らない）。 */
 const gaveUp = new WeakSet<Resident>();
 
 /** 直前の walkTo が、近づけずに諦めたか（読んだら消す）。 */
@@ -250,6 +281,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
   g.walkNoPath = false;
+  gaveUp.delete(r);
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -294,7 +326,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       g.walkNodes = searched.nodes;
       g.walkNoPath = !p;
       r.path = p ?? [];
-      r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+      r.pathFail = p ? 0 : 1;
       // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
       if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
     }
@@ -315,15 +347,10 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   } else {
     m.t += dt;
     if (m.t > GIVE_UP_SEC) {
-      const kind = m.task?.kind ?? 'なし';
-      giveUps[kind] = (giveUps[kind] ?? 0) + 1;
-      gaveUp.add(r);
-      walkMem.delete(r);
-      if (r.task === m.task) r.task = null;
+      quitWalk(r, m);
       r.path = [];
       r.pathFor = '';
       r.pathFail = 0;
-      r.moving = false;
       return false;
     }
   }
@@ -359,12 +386,29 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
-  // 道が見つからないまま遠い時は諦める。
-  if ((r.pathFail ?? 0) > 3 && d > 30) {
-    r.pathFail = 0;
-    return true;
+  // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
+  //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（見張りの持ち場へ・
+  //   手負いが聖堂へ退く・旅人が聖堂へ逃げる）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
+  //   同じ行き先と地面のうちは、また探しても見つからず、重いだけ。諦めた数は、最初の一度だけ数える（数えたら pathFail を一つ進める）。
+  if ((r.pathFail ?? 0) > 3 && d > 30 && !r.task) {
+    const first = r.pathFail === 4;
+    if (first) r.pathFail!++;
+    quitWalk(r, m, first);
+    return false;
   }
   return false;
+}
+
+/** 近づけずに諦める：呼ぶ側に知らせ（tookGiveUp）、仕事を空にする。 */
+function quitWalk(r: Resident, m: WalkMem, count = true): void {
+  if (count) {
+    const kind = m.task?.kind ?? 'なし';
+    giveUps[kind] = (giveUps[kind] ?? 0) + 1;
+  }
+  gaveUp.add(r);
+  walkMem.delete(r);
+  if (r.task === m.task) r.task = null;
+  r.moving = false;
 }
 
 export function enter(g: Game, r: Resident, b: Building): void {
@@ -507,6 +551,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
   const horde = hordeLines(g);
   if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
+  // 天気の兆し（§49）。
+  const sky = Wx.lines(g);
+  if (sky.length && g.rng.chance(0.35)) return pickFresh(g, sky) ?? g.rng.pick(sky);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
@@ -666,6 +713,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
+  if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
@@ -675,11 +723,35 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
+  if (walkInside(g, r, b, dt)) deposit(g, r);
+}
+
+/**
+ * 籠もる所（家・聖堂）へ歩いて着けないと分かった夜（夜番明けの朝のうち）なら、止まった所で待たせて true（§31。着けない戸口へ
+ * 向かい直し続けない）。その夜（その朝）のうちは、地面の版が変わっても向かい直さない（門が開け閉めされるたびに版が変わり、
+ * そのたびに着けない戸口へ歩き直していた）。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
+ */
+function waitOutside(g: Game, r: Resident): boolean {
+  const hold = g.homeHold.get(r.id);
+  if (!hold || hold.day !== g.clock.day || hold.night !== g.night || r.task?.kind === 'flee') return false;
+  r.moving = false;
+  r.state = 'idle';
+  return true;
+}
+
+/** 籠もる所の戸口へ歩いて入る（入ったら true）。着けずに諦めたら覚えて（waitOutside）、止まった所で立つ。 */
+function walkInside(g: Game, r: Resident, b: Building, dt: number): boolean {
+  tookGiveUp(r);
   if (walkToDoor(g, r, b, dt, 5)) {
-    if (r.carrying) deposit(g, r);
     enter(g, r, b);
     r.task = null;
+    return true;
   }
+  if (tookGiveUp(r)) {
+    g.homeHold.set(r.id, { day: g.clock.day, night: g.night });
+    r.state = 'idle';
+  }
+  return false;
 }
 
 function dayBehaviour(g: Game, r: Resident, dt: number): void {
@@ -696,7 +768,11 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   const s = sOf(g, r)!;
   if (r.satiety < 45 && s.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
     const st = storeFor(g, r);
-    if (st) setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
+    if (st) {
+      // 清めに出向く途中なら、食べた後にもう一度出向けるよう、その日に出向いた印を消す（清める前に戻ると、その日は清められない）。
+      if (r.task?.kind === 'cleanse') r.cleanseDay = undefined;
+      setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
+    }
   }
   if (r.job === 'hunter' && shootCrows(g, r, s, dt)) return;
   // 鴉の群がる亡骸を避けて仕事をやめた後は、少しその場で様子を見る（同じ仕事を選び直し続けないように）。
@@ -788,7 +864,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   // 射ている間は、射に向かう前の仕事を古くしない（射終えたら戻す）。
   const prev = shotPrev.get(r);
   if (prev) prev.until = nowOf(g) + CROW_SHOT.giveUp;
-  const foe = lowCrows(g, c)[0];
+  const foe = lowCrows(g, c).find((u) => !doomed(g, u));
   if (!foe) { faceToward(r, c.x, c.y); return true; }
   r.state = 'fight';
   faceToward(r, foe.x, foe.y);
@@ -805,9 +881,10 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       home.arrows = (home.arrows ?? 0) - 1;
       const fly = 0.12 + d / 420;
+      const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
+      if (hit) loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_HUNT, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined });
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -1252,8 +1329,8 @@ function boneSpot(g: Game, r: Resident, bone: { x: number; y: number }): { x: nu
 }
 
 /**
- * 倒れた獲物をやめて、その日のうちは狙わない（r.huntGaveUp。夜明けに忘れる）。近づけずに諦めた・道がなく遠くで着いたことに
- * された獲物（柵の囲いの中・川の向こう）を、選び直して一日じゅう拾いに行き続けないように。
+ * 倒れた獲物をやめて、その日のうちは狙わない（r.huntGaveUp。夜明けに忘れる）。近づけずに諦めた獲物
+ * （柵の囲いの中・川の向こう）を、選び直して一日じゅう拾いに行き続けないように。
  */
 function quitHunt(r: Resident, id: number): void {
   (r.huntGaveUp ??= []).push(id);
@@ -1354,7 +1431,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const p = g.world.props[t.targetId];
       if (t.phase === 0) {
         if (!p || p.amount <= 0) { r.task = null; return; }
-        if (walkTo(g, r, t.x, t.y, dt, 7)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 7)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
@@ -1362,11 +1439,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * WORK_RATE;
+        const hit = strike(r, dt, WORK_RATE);
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」フレーム）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
+        if (hit) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
@@ -1374,7 +1451,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
           else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
-        if (t.t >= 5.5) {
+        if (struckDone(t, 5.2, hit, WORK_RATE)) {
           p.amount--;
           const gm = yieldMul(r, 'gather');
           pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) });
@@ -1396,13 +1473,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || b.progress < 1) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 10)) beginWork(r, t);
         return;
       }
       if (t.phase === 1) {
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * 2.5;
+        const hit = strike(r, dt, 2.5);
         // 畝に沿って、畑の真ん中の側を向く（畝は畑の模型の横の向き。歩いてきた向きのまま鍬を振らない）。
         const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
         const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
@@ -1410,7 +1487,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」フレーム）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
-        if (beatHit(r.anim - dt * 2.5, r.anim)) {
+        if (hit) {
           if (b.growth! >= 1) {
             g.play('reap', r.x, r.y, 0.3);
             g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
@@ -1420,7 +1497,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           }
         }
         if (b.growth! >= 1) {
-          if (t.t >= 6) {
+          if (struckDone(t, 6, hit, 2.5)) {
             const harvest = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             harvestFx(g, b.x, b.y);
@@ -1432,7 +1509,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
             Village.afterHarvest(g, b);
           }
-        } else if (t.t >= 9) {
+        } else if (struckDone(t, 9, hit, 2.5)) {
           // 穢れた地面の上の畑は実らない（設計書 §19）。
           if (seasonOf(g.cal, g.clock.day) !== 3 && !g.world.blightAt(b.x, b.y)) b.growth = Math.min(1, b.growth! + 0.06);
           r.task = null;
@@ -1460,8 +1537,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
-        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、その日のうちは狙わない。
-        if ((reached && dist(r.x, r.y, at.x, at.y) > 6) || tookGiveUp(r)) { quitHunt(r, an.id); return; }
+        // 拾うのは、拾う所に着いた時だけ。近づけずに諦めたら（川や柵の向こうで道がない時も）、その日のうちは狙わない。
+        if (tookGiveUp(r)) { quitHunt(r, an.id); return; }
         if (reached) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
@@ -1491,8 +1568,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
             return;
           }
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
-          // このフレームに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
+          // このフレームに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）か、まったくない（水や塞がりに
+          //   囲まれている）獲物は、あきらめて、もう狙わない。道がない時は walkTo が数えるのを打ち切って歩き続けるので、ここで見る。
+          //   立っているマスが歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない。
+          if (g.walkNodes > HUNT_PATH || (g.walkNoPath && residentPassable(g.world, g.world.cellOf(r.x, r.y)))) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }
@@ -1512,14 +1591,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const miss = hit ? null : missSpot(r.x, r.y, { x: an.x, y: an.y, heading: an.heading, moving: an.state === 'run' || an.state === 'walk' }, d, HUNT_REACH);
         const tx = miss ? miss.x : an.x, ty = miss ? miss.y : an.y;
         const fly = 0.12 + d / 420;
+        const n = g.fx.length;
         g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
         g.play('bow', r.x, r.y, 0.35);
-        if (hit) {
-          an.hp -= 40;
-          g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
-          if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
-          else { an.state = 'run'; an.t = 3; }
-        } else { an.state = 'run'; an.t = 2; }
+        // 傷・倒れる・驚いて逃げるは、矢が着いた時（landShots）。
+        g.shots.push({ t: fly, aid: an.id, hit, dmg: HUNT_DMG, style: 'pierce', fx: r.x, fy: r.y, fly: hit && g.fx.length > n ? g.fx[n] : undefined });
       }
       return;
     }
@@ -1527,19 +1603,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || !home.forge || g.night) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkToDoor(g, r, b, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkToDoor(g, r, b, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
-      if (forgeWork(g, home, dt)) {
+      // 槌が金床に当たるたびに、一振り分ずつ打ち進める（打ち上がるのも槌の当たった時）。
+      if (hit && forgeWork(g, home, hit)) {
         g.note(r, `${Hero.heroCall(g)}のために武具を打ち上げた。`);
         r.task = null;
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
@@ -1577,19 +1654,19 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       if (!s || !s.purified || st.wood + st.stone <= 0) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      const hit = strike(r, dt, 3);
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) {
+      if (hit) {
         g.play('mine', r.x, r.y, 0.4);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
       }
-      if (t.t >= 6) {
+      if (struckDone(t, 6, hit, 3)) {
         const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
@@ -1610,18 +1687,20 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (short) { r.task = null; idleFor(g, r); return; }
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
         return;
       }
       r.state = 'work';
       r.moving = false;
-      r.anim += dt * 3;
+      // 槌が当たるたびに、一振り分ずつ建ち・直る（出来上がるのも槌の当たった時）。
+      const hit = strike(r, dt, 3);
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
       t.t += dt;
-      if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+      if (!hit) return;
+      g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
-        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
+        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * hit);
         if (b.hp >= b.maxHp) {
           b.hp = b.maxHp;
           if (b.broken) {
@@ -1634,7 +1713,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           r.task = null;
         }
       } else {
-        b.progress = Math.min(1, b.progress + (dt / work) * yieldMul(r, 'build'));
+        b.progress = Math.min(1, b.progress + (hit / work) * yieldMul(r, 'build'));
         if (b.progress >= 1) {
           completed(g, b, r);
           r.task = null;
@@ -1718,8 +1797,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 祈っていた骨がなくなった（ほかの者が弔った）ら、祈った時を清めに持ち越さない。
         if (!bone && g.boneAim.delete(r.id)) t.t = 0;
         // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
-        //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた・道がなく
-        //   遠くで着いたことにされた骨は、今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
+        //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた骨は、
+        //   今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && (dist(bone.x, bone.y, r.x, r.y) > 10 || wallBetween(g.world, r.x, r.y, bone.x, bone.y) || !sameLand(g.world, r.x, r.y, bone.x, bone.y))) {
           const sp = boneSpot(g, r, bone);
           if (!sp) { skipB.add(bone.id); return; }
@@ -1729,15 +1808,14 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (tookGiveUp(r)) { skipB.add(bone.id); r.task = t; }
             return;
           }
-          if (dist(sp.x, sp.y, r.x, r.y) > 8) { skipB.add(bone.id); return; }
         }
-        // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。戻れなければ
-        //   （近づけずに諦めた・道がなく遠くで着いたことにされた）、今日の清めはやめる（離れた所から清めない）。
+        // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。戻れずに
+        //   諦めたら（walkTo は仕事を空にする）、今日の清めはやめる（離れた所から清めない）。
         if (!bone) {
           const back = standPoint(g, t.x, t.y);
           if (dist(r.x, r.y, back.x, back.y) > 14) {
             tookGiveUp(r);
-            if (walkTo(g, r, back.x, back.y, dt, 14) && dist(r.x, r.y, back.x, back.y) > 14) { r.task = null; r.moving = false; }
+            walkTo(g, r, back.x, back.y, dt, 14);
             tookGiveUp(r);
             return;
           }
@@ -1747,7 +1825,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 2;
         const prev = t.t;
         t.t += dt;
-        if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', r.x, r.y, 0.25);
+        if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', r.x, r.y, 0.25);
         if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
         if (!bone && t.t >= 8) {
           Miasma.cleanse(g, site, r);
@@ -1800,7 +1878,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, c.x, c.y);
       const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', c.x, c.y, 0.25);
+      if (prayChime(prev, t.t, r.job === 'priest')) g.play('heal', c.x, c.y, 0.25);
       const total = (Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2)) / yieldMul(r, 'rite');
       if (t.t >= total) {
         if (!Funeral.finishRite(g, home, c, r)) idleFor(g, r);
@@ -1859,16 +1937,17 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const home = sOf(g, r)!;
   if (!payUpgrade(home, b)) { r.task = null; idleFor(g, r); return; }
   if (t.phase === 0) {
-    if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
+    if (walkTo(g, r, t.x, t.y, dt, 8)) beginWork(r, t);
     return;
   }
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
   t.t += dt;
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
-  up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
+  if (!hit) return;
+  g.play('hammer', b.x, b.y, 0.45);
+  up.progress = Math.min(1, up.progress + hit / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     tierUp(g, b);
     g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier ?? 1]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
@@ -1976,10 +2055,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     if (climbDown(g, r, dt)) return true;
     // 朝は眠り、昼過ぎから持ち場の近くで過ごす。
     if (g.clock.t < dayLen(g.cal, g.clock.day) * 0.4) {
-      if (r.inside == null) {
+      if (r.inside == null && !waitOutside(g, r)) {
         const s = shelterOf(g, r);
         if (s && (!r.task || r.task.kind !== 'home')) setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-        if (s && walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+        if (s) walkInside(g, r, s, dt);
       }
       return true;
     }
@@ -1997,6 +2076,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
       if (walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+      else if (tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     }
     return true;
   }
@@ -2083,7 +2163,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
       if (backOff(g, r, foe, dt)) { r.state = 'idle'; return true; }
       // 下がれない所で、槍の間合いまで詰め寄られたら、斬り返す（下の、ふつうの戦い方へ）。
       if (fd >= SPEAR_FAR) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
-    } else if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
+    } else if (fd < WAIT_R) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
     else { r.attackT = 0; return false; }
   }
   r.state = 'fight';
@@ -2204,7 +2284,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */
-const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
+const BOW_DRAW = BOW_DRAW_, BOW_CD = 1.3;
 
 /**
  * 矢の外れる確率（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
@@ -2220,13 +2300,90 @@ export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: {
 /** 狙う所が闇の中か、天気が悪いかで、矢が外れやすくなる分（見張りの矢・狩りの矢で同じ）。 */
 function sightMiss(g: Game, at: { x: number; y: number }): number {
   let p = g.night && lightAt(g, at.x, at.y) < 0.1 ? 0.2 : 0;
-  const w = g.weather;
-  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
+  // 天気の移る途中は、前の天気との間（§49）。
+  p += 0.12 * Wx.amount(g, 'storm') + 0.1 * Wx.amount(g, 'fog') + 0.06 * Wx.amount(g, 'rain');
   return p;
 }
 
-/** 狩りの一矢を放つ遠さ（これより近づいてから射る）。 */
-const HUNT_REACH = 70;
+/** 狩りの一矢を放つ遠さ（これより近づいてから射る）と、一矢の傷（鹿は一矢、猪は二矢で倒れる）。 */
+export const HUNT_REACH = 70, HUNT_DMG = 40;
+
+/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。w は狙う時に届くかを確かめた攻撃（着く時にも同じ問いで確かめる）。 */
+function loose(g: Game, sh: Shot & { uid: number }): void {
+  g.shots.push(sh);
+  const c = g.shotsIn;
+  if (c.frame === g.frame) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+}
+
+/**
+ * 飛んでいる当たり矢・石で倒れる見込みの敵か。効き目を着くまで待たせると、その間は敵が立っているので、
+ * ほかの射手が同じ敵を射て矢を無駄にする。そういう敵は狙いから外す（構えで受けられて倒れなければ、着いた後にまた狙う）。
+ */
+export function doomed(g: Game, u: { id: number; hp: number }): boolean {
+  if (!g.shots.length) return false;
+  const c = g.shotsIn;
+  if (c.frame !== g.frame) {
+    c.frame = g.frame;
+    c.dmg.clear();
+    for (const sh of g.shots) {
+      if (!sh.hit || sh.uid == null) continue;
+      const to = g.undead.find((o) => o.id === sh.uid);
+      if (to && hits(sh.w, to)) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg); // 届かなくなった的には着いても効かない
+    }
+  }
+  return (c.dmg.get(u.id) ?? 0) >= u.hp;
+}
+
+/** 当たらずに着いた当たり矢は、外れた矢と同じく着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。石はそのまま消える。 */
+function stick(g: Game, sh: Shot): void {
+  if (sh.style !== 'pierce' || !sh.fly) return;
+  sh.fly.life = sh.fly.t;
+  g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+}
+
+/**
+ * 住民の放った矢・石が着く（主人公の矢は body.ts の updateShots）。当たり外れは放つ時に決めてあり、ここでは効き目だけを出す。
+ * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
+ * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなった・届かない所へ移ったなら、
+ * 傷は与えない（狙う時と同じく、届くかを確かめ直す）。
+ */
+export function landShots(g: Game, dt: number): void {
+  if (!g.shots.length) return;
+  let done = false;
+  for (const sh of g.shots) {
+    sh.t -= dt;
+    if (sh.t <= 0) { done = true; continue; }
+    if (!sh.hit || !sh.fly) continue;
+    let to: { x: number; y: number } | undefined;
+    if (sh.aid != null) to = g.animals.find((a) => a.id === sh.aid);
+    else { const u = g.undead.find((o) => o.id === sh.uid); if (u && hits(sh.w, u)) to = u; } // 届かなくなった的は追わない
+    if (to) { sh.fly.tx = to.x; sh.fly.ty = to.y; }
+  }
+  if (!done) return;
+  const land = g.shots.filter((sh) => sh.t <= 0);
+  g.shots = g.shots.filter((sh) => sh.t > 0);
+  for (const sh of land) {
+    if (sh.aid != null) {
+      const an = g.animals.find((a) => a.id === sh.aid);
+      if (!an || an.state === 'down' || an.hp <= 0) { stick(g, sh); continue; }
+      if (sh.hit) {
+        an.hp -= sh.dmg;
+        g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
+        if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
+        else { an.state = 'run'; an.t = 3; }
+      } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
+    } else {
+      const foe = g.undead.find((u) => u.id === sh.uid);
+      // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
+      // 吊られた屍）には当てない。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !hits(sh.w, foe)) { stick(g, sh); continue; }
+      strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - sh.fy, foe.x - sh.fx), sh.style);
+      // 当てた者の戦いの技が伸びる（着く前に的が倒れた矢では伸びない）。
+      const by = sh.rid != null ? g.resident(sh.rid) : undefined;
+      if (by?.alive) practice(g, by, 'fight', 1);
+    }
+  }
+}
 /**
  * 狩りの一矢が外れる確率（§15・§36）：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
  * 獲物は人より小さく、気づけば跳ねるので、見張りの矢より外れやすい。小さな兎は外れやすく、大きな猪は当てやすい。
@@ -2252,7 +2409,9 @@ export function missSpot(fromX: number, fromY: number, foe: { x: number; y: numb
 /** 外れて地面に刺さった矢が残る秒（最後の 1.5 秒で薄れて消える。§36）。 */
 export const ARROW_STUCK = 8;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
-const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+const DROP_WIND = DROP_WIND_, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+/** 落とした石が着くまでの秒（主人公の落とす石と同じ。body.ts の loose）。 */
+const STONE_FLY = 0.45;
 
 /**
  * 高い所から戦う。射ていれば（構えている間も）true。
@@ -2272,6 +2431,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
+    if (d < reach && doomed(g, u)) continue; // ほかの射手の飛んでいる矢で倒れる見込みの敵は狙わない
     if (d >= reach || (only && !only(u))) continue;
     if (bow) {
       allies ??= alliesOutside(g, home);
@@ -2301,6 +2461,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       // 外れた矢・石は、敵の動きの後ろか、遠ければ手前・近ければ向こうの地面に落ちる。
       const miss = hit ? null : missSpot(p.x, p.y, foe, fd, aim);
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
+      const n = g.fx.length;
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
@@ -2312,8 +2473,9 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
-        strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x), bow ? 'pierce' : 'blunt');
-        practice(g, r, 'fight', 1);
+        // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
+        const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
+        loose(g, { t: fly, uid: foe.id, rid: r.id, w: W_BOW, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
       }
     }
     return true;
@@ -2354,6 +2516,8 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
 const SPEAR_FAR = 30;
 /** 起きた大人が、一人で敵に向かわず下がって待つ遠さ。 */
 const HOLD_R = 60;
+/** 起きた大人が、敵を向いて立ち止まって待つ遠さの上限（これより遠ければ破れ目の方へ寄る）。 */
+const WAIT_R = HOLD_R + 30;
 const SPEAR_NEAR = 24;
 /**
  * 夜の戦いで、敵へ寄る経路探索のマスの上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと 1 フレームが重く、
@@ -2460,30 +2624,27 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     return;
   }
   if (held) g.watchPostHold.delete(r.id);
-  if (!alarm) tookGiveUp(r);
-  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
-  //   本当に着いたかを確かめる（持ち場へも同じ）。
+  tookGiveUp(r);
+  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。
   const sp = alarm ? at : standPoint(g, at.x, at.y);
   const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
-  // 道のないまま遠くで着いたことにされたか。
-  const far = arrived && Math.hypot(r.x - sp.x, r.y - sp.y) > 20;
-  if (toStruck && (arrived ? far : tookGiveUp(r))) {
+  const quit = !arrived && tookGiveUp(r);
+  if (toStruck && quit) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });
     g.watchStruckSkip.set(r.id, sk);
     return;
   }
-  if (toPost && (far || (!arrived && tookGiveUp(r)))) {
-    // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
-    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のフレームから向かい直す。
+  if (quit) {
+    // 近づけずに諦めたら、止まった所で立つ。道がない時は探し直さずに毎フレーム諦めるので、そこで立ち続ける
+    //   （歩く姿のまま柵に向かい続けない）。近づけずに長く経って諦めた時は、次のフレームから向かい直す。
+    //   柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ覚えを付ける（柵の外や遠くでは付けない）。
     const hold = fixed && dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
     if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day, nav: g.world.navVersion });
-    if (hold || far) {
-      r.state = 'idle';
-      r.moving = false;
-      faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
-    }
+    r.state = 'idle';
+    r.moving = false;
+    faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
     return;
   }
   if (arrived) {
@@ -2574,6 +2735,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (!b) { patching.delete(r); return false; }
     m = { id: b.id, owed: 0 };
     patching.set(r, m);
+    r.anim = 0; // 次の柵へ移ったら、振り上げる所から（前の柵の振りの続きで、一振り目を多く数えない）
   }
   if (climbDown(g, r, dt)) return true;
   // 柵の内側に立つ。
@@ -2585,17 +2747,21 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     if (tookGiveUp(r)) { skip.ids.add(b.id); patching.delete(r); }
     return true;
   }
+  if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
+  if (g.plugFor.delete(r.id)) r.anim = 0; // 破れ目から柵直しへ移ったら、振り上げから打ち直す（破れ目へ戻った時も）
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
+  if (!hit) return true;
+  g.play('hammer', b.x, b.y, 0.35);
+  // 槌が当たるたびに、一振り分ずつ直る。
   const def = BUILD_DEFS[b.type];
-  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * dt);
+  const gain = Math.min(b.maxHp - b.hp, (b.maxHp / (def.work * 0.8)) * NIGHT_PATCH * hit);
   b.hp += gain;
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
 }
@@ -2628,17 +2794,21 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
-  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
-  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
+  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない。
+  if (!arrived && tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
+  // 着いた所と、続けて次の破れ目へ移った所から、振り上げて打つ（前の振りの続きで、一振り目を多く数えない）。
+  if (r.state !== 'work' || g.plugFor.get(r.id) !== b.id) r.anim = 0;
+  g.plugFor.set(r.id, b.id);
   r.state = 'work';
   r.moving = false;
-  r.anim += dt * 3;
+  const hit = strike(r, dt, 3);
   faceToward(r, b.x, b.y);
-  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
-  const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
+  if (hit) g.play('hammer', b.x, b.y, 0.4);
+  // 槌が当たるたびに一振り分ずつ積み、塞ぎ終えるのも槌の当たった時。
+  const t = (g.watchPlug.get(b.id) ?? 0) + hit * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
-  if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  if (t < PLUG_WORK || !hit || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;
@@ -2746,6 +2916,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
+    else if (s && tookGiveUp(r)) r.state = 'idle'; // 着けずに止まったら、戦う姿のまま立たない
     return true;
   }
   g.watchFalling.delete(r.id);
@@ -2804,9 +2975,11 @@ function rescue(g: Game, r: Resident, dt: number): boolean {
 /**
  * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）の地面に、自分のほかの守り手（見張り・今夜の夜番・ほかの起きた大人・騎士・主人公）がいる。
  * 数で囲んで叩く（ユーザーと決めた）。退く体力を切った人・一撃受けた起きた大人・高い所から射ている人・壁の向こうの人は数えない。
+ * 同じ敵を狙って間合いの外で待っている守り手も数える。待つ遠さは FRIEND_R の外なので、数えないと、動かない敵の前で
+ * 起きた大人どうしが互いを加勢と見ずに、いつまでも待ち合う。
  */
 const FRIEND_R = 55;
-function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: number }): boolean {
+function backedUp(g: Game, r: Resident, home: Settlement, foe: { id: number; x: number; y: number }): boolean {
   const cur = g.watchDuty.get(home.id);
   const duty = cur && cur.day === g.clock.day ? cur.rids : undefined;
   const roused = g.watchRoused.get(home.id);
@@ -2814,7 +2987,9 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
     // 主人公は下でまとめて見る（高い所の主人公は数えない）。
     if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id) || o.id === g.heroRid) continue;
-    if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
+    if (Math.abs(o.x - foe.x) >= WAIT_R) continue;
+    const d = Math.hypot(o.x - foe.x, o.y - foe.y);
+    if (d > FRIEND_R && !(d < WAIT_R && g.watchFoe.get(o.id) === foe.id)) continue;
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)) || roused?.get(o.id) === false)) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
@@ -2828,10 +3003,11 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.cal, g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
+  if (waitOutside(g, r)) return true;
   const s = shelterOf(g, r);
   if (!s) return false;
   if (!r.task || r.task.kind !== 'home') setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-  if (walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+  walkInside(g, r, s, dt);
   return true;
 }
 
@@ -3042,7 +3218,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.duel = undefined;
     body.assault = undefined;
     // 担いでいた鉄は、倒れた所に落ちる（世界から消さない。npc.ts の fall と同じ）。
-    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, res: 'iron', amt: body.haul.got });
+    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, load: { iron: body.haul.got } });
     body.haul = undefined;
     body.guardRid = undefined;
   }
@@ -3096,6 +3272,7 @@ export function onDawn(g: Game): void {
     r.huntGaveUp = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
   }
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
+  g.homeHold.clear();
   for (const s of g.settlements) {
     if (s.fallen) continue;
     assignHomes(g, s);

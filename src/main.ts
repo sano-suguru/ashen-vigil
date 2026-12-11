@@ -6,7 +6,7 @@ import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
-import { AudioEngine } from './audio/audio';
+import { AudioEngine, WIND_WEATHER } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
 import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
@@ -18,10 +18,12 @@ import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
-import { approachers, groanSources } from './audio/sources';
+import { approachers, groanSources, waterSound } from './audio/sources';
+import { riverLooks } from './render/shore';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
+import * as Funeral from './game/funeral';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
@@ -34,6 +36,27 @@ import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
 import * as Report from './report/report';
 import { PerfRecorder, type FrameCtx } from './perf/record';
+import * as Wx from './game/weather';
+
+/** 風の音の強さの倍率：天気の移る途中は、前の天気との間（§49）。 */
+function windMul(g: Game): number {
+  const w = Wx.weights(g);
+  let m = 0;
+  for (const k in w) m += w[k as keyof typeof w] * (WIND_WEATHER[k as keyof typeof w] ?? 1);
+  return m;
+}
+
+/** 川の点の流れの速さ（白波の絵と同じ値。水の音に渡す）。世界が変わった時だけ作り直す。 */
+let speedWorld: World | null = null;
+let speedFn: (river: number, i: number) => number = () => 0;
+function waterSpeedOf(w: World): (river: number, i: number) => number {
+  if (w !== speedWorld) {
+    const L = riverLooks(w);
+    speedFn = (r, i) => L.rivers[r]?.speed[i] ?? 0;
+    speedWorld = w;
+  }
+  return speedFn;
+}
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -125,7 +148,7 @@ function endMemory(): void {
   renderer.cam.frame = frame0;
   renderer.cam.fit(window.innerHeight);
   const hero = Hero.heroOf(game);
-  if (hero) { renderer.cam.x = game.body.x; renderer.cam.y = game.body.y; }
+  if (hero) renderer.cam.jump(game.body.x, game.body.y);
   ui.memoryEnd(onStart);
 }
 
@@ -337,8 +360,7 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   const g = make(world);
   renderer.setWorld(g);
   const at = follow(g);
-  renderer.cam.x = at.x;
-  renderer.cam.y = at.y;
+  renderer.cam.jump(at.x, at.y);
   // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
   const sinkDelay = beat();
   map?.sink(at.x, at.y, sinkDelay);
@@ -449,6 +471,8 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 }
 
 // ---- キー（UI が開いている時の扱い） ----
+/** メニュー・手帳を開け閉めする音。世界の音（game.play）を通さないので、休む間でも鳴る。 */
+const uiSound = (name: 'ui_open' | 'ui_close') => audio.play(name);
 input.onKey = (code) => {
   // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。これまでの早送りで 5 歳の問いに答えている間は、選ぶ操作をそのまま通す。
   if (memory && !memory.m.waiting) {
@@ -473,20 +497,22 @@ input.onKey = (code) => {
     if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
   }
   if (!started) return menuLike;
+  // 休んでいる・籠もっている間は、F で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。Esc はいつもどおりメニューを開いて止める。
+  if (game.resting && ui.mode === 'none' && code === 'KeyF' && Hero.wake(game)) return true;
   if (code === 'Escape') {
-    if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
-    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.menu(game); uiSound('ui_open'); }
+    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   if (code === 'Tab') {
-    if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.self(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   return ui.blocking;
@@ -496,6 +522,8 @@ ui.onClose = () => input.clear();
 
 function startRest(): void {
   if (game.night) return;
+  // 担いできた亡骸は下ろしてから休む（籠もる時と同じ。担いだまま夕暮れを迎えない）。
+  if (game.body.corpse != null) ui.toast(Funeral.lowerCorpse(game));
   game.resting = 'dusk';
 }
 
@@ -566,7 +594,7 @@ function memoryFrame(dt: number): void {
   // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
-  const weather = game.weather, lightning = game.lightning;
+  const wx = game.wx, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
   // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
   // 年が変わった時だけ作り直す（墓の数え直しや写しを、フレームごとにしない）。
@@ -578,6 +606,7 @@ function memoryFrame(dt: number): void {
   try {
     for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
     game.clock = { ...clock, day, t };
+    game.wx = { ...wx, plan: [] };
     game.weather = 'clear';
     game.lightning = 0;
     game.lights.scenery = { day: past, x: cam.x, y: cam.y };
@@ -586,7 +615,7 @@ function memoryFrame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, time });
   } finally {
     game.clock = clock;
-    game.weather = weather;
+    game.wx = wx;
     game.lightning = lightning;
     game.lights.scenery = null;
     game.swapBuildings(buildings);
@@ -616,6 +645,8 @@ function frame(dt: number): void {
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, time });
+    // ui.update は遊び始めてから呼ぶので、生まれの場面の本文は、ここで打ち進める（呼ばないと空の羊皮紙のまま止まる）。
+    ui.typingTick(dt);
     // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
@@ -716,7 +747,9 @@ function frame(dt: number): void {
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
-    weather: game.weather,
+    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で（§49）
+    rainAmt: Wx.amount(game, 'storm') + 0.6 * Wx.amount(game, 'rain'),
+    windMul: windMul(game),
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.cal, game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
@@ -725,6 +758,8 @@ function frame(dt: number): void {
     threat: threatNear(game, k.x, k.y),
     // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
+    // 近くの水の音（§48）。速さは白波の絵と同じ値で、見た目の早瀬と音の大きい所をそろえる。
+    water: waterSound(game.world, k.x, k.y, panOf, waterSpeedOf(game.world)),
     indoors: !!game.resting || (ui.mode === 'menu' && !ui.panel.startsWith('settings')) || ui.mode === 'notebook',
     paused: document.hidden,
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
@@ -846,8 +881,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
 // 最初のフレーム（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
-Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
-  .then(() => boot())
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki'), document.fonts.load('20px K12x10')]).catch(() => undefined)
+  .then(() => {
+    // 世界を作る間に音楽の録音を読んでおき、最初に押した時（ブラウザが許していれば開いた時）から鳴らせるようにする。
+    // フォントの後にするのは、起動の画面の文字を出すのを、録音の読み込みで遅らせないため。
+    audio.prepare();
+    return boot();
+  })
   .then(() => requestAnimationFrame((t) => {
     try {
       last = t;

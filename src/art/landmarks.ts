@@ -129,35 +129,32 @@ function gallows(): VoxelModel {
 
 /** 崩れた大橋：両岸の橋脚とアーチ、真ん中が落ちている（x の向きに長い）。 */
 function brokenBridge(): VoxelModel {
-  const m = new VoxelModel(96, 24, 34);
+  // 崩れた大橋の、落ちた真ん中の区間の跡（橋そのものは石のアーチ橋の部品で描く：render/bridges.ts の brokenBridgeOf）。
+  // 落ちた石は水の中に低く積もるだけにする（桁より高いと、橋の形と落ちた所が石の山に埋もれて読めない）。
+  // x が橋の向き（落ちた所は真ん中の x 8..16）、y が流れの向き（+y が下流）。渡る道（真ん中の y 8..16）の上は膝より低い石だけ。
+  const m = new VoxelModel(24, 24, 10);
   const S = 3300;
-  const deck = 22;
-  const pier = (x0: number, x1: number, top: number) => m.box(x0, 5, 0, x1, 18, top, (x, y, z) => masonry(x + y, z, S, x, y, { moss: z < 6 ? 1 : 0.4 }));
-  pier(0, 9, deck);
-  pier(86, 95, deck);
-  pier(26, 32, deck - 2);
-  pier(63, 69, deck - 4);
-  // アーチと橋桁（真ん中は落ちている）
-  const arch = (x0: number, x1: number) => {
-    for (let x = x0; x <= x1; x++) {
-      const t = (x - x0) / (x1 - x0);
-      const zb = deck - 2 - Math.round(Math.sin(t * Math.PI) * -0) - Math.round((1 - Math.sin(t * Math.PI)) * 8);
-      for (let z = zb; z <= deck; z++) for (let y = 5; y <= 18; y++) if (y === 5 || y === 18 || z >= deck - 1) m.put(x, y, z, masonry(x, z, S + 1, x, y, { moss: 0.3 }));
-    }
+  const wetStone = (x: number, y: number, z: number) => {
+    const c = masonry(x + y, z, S, x, y, { moss: 0.5 });
+    return z < 2 ? mix(c, 0x2a3230, 0.45) : c;
   };
-  arch(9, 26);
-  arch(69, 86);
-  // 落ちた所のぎざぎざの端
-  for (let x = 33; x <= 40; x++) for (let y = 5; y <= 18; y++) if (hh(x, y, 0, S) < 0.6 - (x - 33) * 0.08) m.put(x, y, deck - 1, masonry(x, deck, S, x, y));
-  for (let x = 56; x <= 62; x++) for (let y = 5; y <= 18; y++) if (hh(x, y, 1, S) < 0.6 - (62 - x) * 0.08) m.put(x, y, deck - 3, masonry(x, deck, S, x, y));
-  // 欄干
-  for (let x = 0; x <= 95; x++) for (const y of [5, 18]) if (m.get(x, y, deck) && hh(x, y, 2, S) < 0.85) m.put(x, y, deck + 1, jit(C.stoneLight[1], x, y, deck + 1));
-  // 川の中の落ちた石
-  rubble(m, 47, 12, 6, 4, 3, S, 0.05);
-  // 橋の端の門柱と、倒れた旗
-  m.box(2, 4, deck + 1, 4, 6, deck + 9, (x, y, z) => masonry(x, z, S + 2, x, y));
-  m.box(2, 17, deck + 1, 4, 19, deck + 7, (x, y, z) => masonry(x, z, S + 3, x, y));
-  m.beam([3, 5, deck + 9], [12, 9, deck + 1], 0.4, C.ironDark);
+  // 渡る道の下：水から頭を出す石（落ちた所に固まる）。
+  for (let i = 0; i < 12; i++) {
+    const x = 8 + hh(i, 0, 0, S) * 8, y = 8 + hh(i, 1, 0, S) * 8, r = 0.8 + hh(i, 2, 0, S) * 1.2;
+    m.ell(x, y, 0, r * 1.2, r, Math.min(1.5, r), wetStone);
+  }
+  // 流れに押されて下流へ寄った石の山（上流の側は小さい）。
+  rubble(m, 12, 5, 3, 2, 2, S, 0);
+  rubble(m, 17, 19, 3, 2, 3, S + 1, 0);
+  // 下流に落ちて傾いた桁の塊：敷石の面が斜めに見え、上の縁は桁の高さに届かない。
+  for (let x = 7; x <= 13; x++)
+    for (let y = 18; y <= 22; y++) {
+      const top = 1 + Math.round((x - 7) * 0.5);
+      for (let z = 0; z <= top; z++) m.put(x, y, z, z === top ? jit(mix(pick(C.stoneLight, x >> 1, y >> 1, 9), 0x8c826e, 0.55), x, y, z, 0.05) : wetStone(x, y, z));
+    }
+  // 折れた旗竿と、水に垂れた旗（下流の石の山に刺さり、渡る道にはかからない）。
+  m.beam([16, 21, 2], [21, 18, 9], 0.4, C.ironDark);
+  m.box(19, 19, 3, 21, 21, 6, (x, y, z) => jit(0x4a2a24, x, y, z, 0.08));
   return m;
 }
 
@@ -743,35 +740,22 @@ function ossuary(): VoxelModel {
 // 土地の物
 // ---------------------------------------------------------------------------
 
-/** 崖：x の向きに長い岩の壁。 */
-export function cliff(v: number): VoxelModel {
-  const m = new VoxelModel(22, 12, 20);
-  const S = 5400 + v;
-  for (let x = 0; x < 22; x++)
-    for (let y = 0; y < 12; y++) {
-      const edge = Math.min(x, 21 - x) / 4, mid = 1 - Math.abs(y - 5.5) / 6;
-      const top = Math.round((10 + vn(x, 0, 0, 4, S) * 9 + v * 1.5) * Math.min(1, edge + 0.3) * Math.min(1, mid * 1.6));
-      for (let z = 0; z <= top; z++) {
-        let c = vn(x, y, z, 4, S + 1) < 0.4 ? C.stoneDark[(z >> 2) % 4] : C.stone[(z >> 1) % 6];
-        if (z % 4 === 0) c = shade(c, 0.88);
-        m.put(x, y, z, jit(c, x, y, z, 0.05));
-      }
-    }
-  mossTops(m, 0.25, S + 2);
-  return m;
-}
-
 /** 薬草：淡い花をつけた草の株。 */
 export function herb(v: number): VoxelModel {
-  const m = new VoxelModel(7, 7, 6);
-  const S = 5500 + v;
+  // 沼の草や茂みは暗い緑なので、葉は白っぽい銀緑の株にし、背の高い花穂を立てて形と色の両方で見分けられるようにする。
+  const m = new VoxelModel(11, 11, 10);
+  const R = rng(5500 + v);
+  const flower = v === 0 ? [0xf2ecc4, 0xe4dca8, 0xfaf4d8] : [0xc8b4f0, 0xb49ce0, 0xdccaf8];
   for (let i = 0; i < 9; i++) {
-    const a = i * 0.7, r = 1 + (i % 3);
-    const x = 3 + Math.cos(a) * r, y = 3 + Math.sin(a) * r;
-    m.beam([3, 3, 0], [x, y, 2 + (i % 3)], 0.4, (xx, yy, zz) => jit(0x4a6a3a, xx, yy, zz, 0.1));
-    m.put(x, y, 3 + (i % 3), v === 0 ? 0xd8d0a0 : 0xa898c8);
+    const a = (i / 9) * Math.PI * 2 + R() * 0.4, r = 3 + R() * 1.5;
+    m.beam([5, 5, 0.5], [5 + Math.cos(a) * r, 5 + Math.sin(a) * r, 1 + R()], 0.6, (x, y, z) => jit(z < 1 ? 0x6a8a58 : 0x9cb88a, x, y, z, 0.08));
   }
-  void S;
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + R(), r = i === 0 ? 0 : 1.5;
+    const x = 5 + Math.cos(a) * r, y = 5 + Math.sin(a) * r, h = 5 + R() * 2.5;
+    m.beam([5, 5, 0], [x, y, h], 0.4, (xx, yy, zz) => jit(0x7a9a68, xx, yy, zz, 0.08));
+    m.ell(x, y, h + 0.5, 1.2, 1.2, 1, (xx, yy, zz) => pick(flower, xx, yy, zz));
+  }
   return m;
 }
 

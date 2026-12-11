@@ -423,6 +423,12 @@ function advance(g: Game, r: Resident, dt: number): boolean {
       moved = true;
       continue;
     }
+    // 道はマスの真ん中をつなぐので、水際では角を切って水の上を通ることがある。水際に沿って回る（回れなければそのまま進む）。
+    if (!w.canWade(r.x, r.y, r.x + dx * step, r.y + dy * step)) {
+      const s = w.shoreSlide(r.x, r.y, dx * step, dy * step);
+      // 沿った先が塞がっている（岸の木・建物）なら沿わない（ほかの歩く者の水際の沿い方と同じ）。
+      if (s && open(w.cellOf(s.x, s.y))) { r.x = s.x; r.y = s.y; budget -= step; moved = true; continue; }
+    }
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;
@@ -464,7 +470,7 @@ function roadOpen(g: Game, r: Resident): boolean {
       t.stuck = undefined;
       g.note(r, '川を渡れるようになり、また歩き出した。');
       planLater(r);
-    } else if (r.path.some((k) => w.waterBlocks(w.ground[k]))) {
+    } else if (r.path.some((k) => w.cellBlocks(k))) {
       // 経路の浅瀬が渡れなくなったが、橋で回り道できる。
       planLater(r);
     }
@@ -554,13 +560,16 @@ export function update(g: Game, dt: number): void {
       if (advance(g, r, dt)) camp(g, r);
       continue;
     }
-    const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
-    if (g.night && near && t.waitAt == null) {
+    // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
+    // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
+    if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR) && t.waitAt == null) {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
+        t.flee = true;
         if (Residents.walkToDoor(g, r, ch, dt, 6)) {
+          t.flee = undefined;
           if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
@@ -569,6 +578,8 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
+    // 夜が明けた・逃げ込める聖堂がなくなった：逃げるのをやめて旅に戻る。
+    t.flee = undefined;
     if (t.follow) {
       if (k.dead || dist(r.x, r.y, k.x, k.y) > 600) {
         g.addLog(`${r.name}は${Hero.heroCall(g)}を見失い、一人で旅を続ける。`, 'bad');

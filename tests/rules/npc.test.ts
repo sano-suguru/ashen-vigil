@@ -91,6 +91,7 @@ describe('騎士の傷の癒え方（§39）', () => {
     const g = newGame();
     noRaids(g);
     const { s, n } = village(g);
+    n.assaultDay = 1e9; // 祭壇へ挑みに出ず、集落に留まる
     teleport(g, s.x, s.y + 60);
     toDay(g);
     n.hp = 30;
@@ -219,10 +220,12 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
   test('挑む祭壇は、自分の集落へ死者を送ってくる所を先に選ぶ', () => {
     const g = newGame();
     const { s } = village(g);
+    // 世界の並びによらず、いちばん近い祭壇を、死者を送ってくる所（1000 以内）へ寄せる。
+    const altars = g.world.sites.filter((o) => Miasma.altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+    altars[0].x = s.x + 600; altars[0].y = s.y;
     const t = Miasma.assaultTarget(g, s, 99);
     expect(t).toBeDefined();
-    const near = g.world.sites.filter((o) => Miasma.altarUp(g, o) && Math.hypot(o.x - s.x, o.y - s.y) < 1000);
-    if (near.length) expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
+    expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
   });
 
   test('前の晩に人を失った・感染者がいる時は、集落を留守にしない', () => {
@@ -273,6 +276,8 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
 });
 
 describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
+  /** 騎士の集落から、騎士が往き来できる近さ（RAID_RANGE の内）に廃村のある世界。 */
+  const ironGame = () => newGame(3);
   /** 騎士の集落に鍛冶場と鍛冶屋を置き、鉄を空にし、近くに鉄の残る鎮まった廃村を作る。 */
   function needsIron(g: Game) {
     const { s, n } = village(g);
@@ -290,7 +295,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   const ironAt = (g: Game, site: number) => g.world.piles.reduce((a, q, i) => a + (q.siteId === site ? g.piles[i] : 0), 0);
 
   test('数字で進める集落の騎士は、武具を打つ鉄が足りなければ、鎮まった廃村から持ち帰ったことにする', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, ruin } = needsIron(g);
     expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
     g.detailed.delete(s.id);
@@ -301,7 +306,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鉄が足りていれば、取りに行かない', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s } = needsIron(g);
     s.stock.iron = 500;
     expect(Npc.ironWanted(g, s)).toBe(0);
@@ -311,7 +316,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鍛冶場で武具を打っている最中は、鉄を取りに行かない（打ち上がるまで待つ）', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, n } = needsIron(g);
     expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
     s.forge = { npc: n.id, slot: 'sword', level: n.gear.sword + 1, t: 0, total: 100 };
@@ -319,7 +324,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鉄を担いだ騎士が倒れると、鉄はその場に落ちる。集落が畳まれる時は、担いでいた分を納めて鉄取りを終える', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, n, ruin } = needsIron(g);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 7 };
     Npc.fold(g, s);
@@ -328,21 +333,21 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 5 };
     const drops = g.drops.length;
     Npc.fall(g, n, 'テスト');
-    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 5)).toBe(true);
+    expect(g.drops.slice(drops).some((d) => d.load.iron === 5)).toBe(true);
   });
 
   test('鉄を担いだ騎士が、戦い以外（老衰など）で死んでも、鉄はその場に落ちる', () => {
-    const g = newGame();
+    const g = ironGame();
     const { n, ruin } = needsIron(g);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 6 };
     const drops = g.drops.length;
     Residents.die(g, Npc.residentOf(g, n)!, '老衰');
     expect(n.gone).toBe(true);
-    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 6)).toBe(true);
+    expect(g.drops.slice(drops).some((d) => d.load.iron === 6)).toBe(true);
   });
 
   test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {
-    const g = newGame();
+    const g = ironGame();
     noRaids(g);
     toDay(g);
     const { s, n, ruin } = needsIron(g);
@@ -355,12 +360,57 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
     n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;
     const before = ironAt(g, ruin.id);
-    let far = 0, carried = false;
-    run(g, 200, { until: () => { far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y)); if (n.haul?.phase === 2 && n.haul.got > 0) carried = true; return carried && !n.haul; } });
+    let far = 0, carried = false, phase = n.haul?.phase, endHit: boolean | null = null;
+    const frames = new Set<number>();
+    run(g, 200, {
+      each: () => { g.sfx.length = 0; },
+      until: () => {
+        far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y));
+        if (Npc.digFrame(g, n) >= 0) frames.add(Npc.digFrame(g, n));
+        // 掘り終えて鉄を担ぐのは、つるはしが当たった刻み。
+        if (phase === 1 && n.haul?.phase === 2) endHit = g.sfx.some((e) => e.name === 'mine');
+        phase = n.haul?.phase;
+        if (n.haul?.phase === 2 && n.haul.got > 0) carried = true;
+        return carried && !n.haul;
+      },
+    });
     expect(far).toBeGreaterThan(300);
     expect(carried).toBe(true);
+    expect([...frames].sort()).toEqual([0, 1, 2, 3]); // 掘る間は、つるはしを振る働く姿
+    expect(endHit).toBe(true);
     expect(s.stock.iron).toBeGreaterThan(0);
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+});
+
+describe('掘る姿', () => {
+  test('掘りかけで山から押し離された騎士も、夜になったら廃村へ戻らず集落へ帰る', () => {
+    const g = newGame(3);
+    noRaids(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    jumpToDusk(g);
+    run(g, 2);
+    expect(g.night).toBe(true);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 0, t: 2, got: 0 };
+    run(g, 0.5);
+    expect(n.haul?.phase ?? 2).toBe(2);
+  });
+
+  test('廃村の山のそばで敵と戦っている騎士は、掘る途中でも、つるはしを振る姿で描かない', () => {
+    const g = newGame(3);
+    noRaids(g);
+    toDay(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 1, t: 1, got: 0 };
+    const u = g.spawnUndead('zombie', n.x + 16, n.y, -1);
+    let dug = 0, ticks = 0;
+    run(g, 3, { each: () => { u.hp = 1e5; n.hp = n.maxHp; }, until: () => { ticks++; if (Npc.digFrame(g, n) >= 0) dug++; return false; } });
+    expect(ticks).toBeGreaterThan(10);
+    expect(dug).toBe(0);
   });
 });
 
@@ -576,7 +626,7 @@ describe('出立する騎士を見送る人（§41）', () => {
     for (const o of g.rOf(s)) { o.x = n.x + 2000; o.y = n.y; }
     const [a, b] = near;
     for (const o of [a, b]) { o.x = n.x + 30; o.y = n.y; o.inside = null; o.sayT = 0; }
-    a.down = { t: 99, by: 'zombie', raise: 0, since: 0 };
+    a.down = { t: 99, by: 'zombie', raise: 0, since: 0, pool: { x: a.x, y: a.y, t: 0, lie: 0 } };
     expect(Npc.seerOff(g, s, n)).toBe(b);
     // 騎士の住民（体がなくても）は描かれないので見送らない。
     b.job = 'knight';

@@ -11,7 +11,7 @@ import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
 import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
-import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
+import { chapelOf, chapelStanding, settlementAt, ringBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -95,7 +95,6 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
 export function startGather(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう何も取れない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   // 幹（岩）の方を向いて振る。
   g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
@@ -110,6 +109,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
+  // 持ちきれない分は置いていく（木は一振り分減る）。満ちていれば伐り始められない（startGather）。
   const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
   if (amt <= 0) return;
   p.amount--;
@@ -132,7 +132,6 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 export function startButcher(g: Game, id: number): string | null {
   const a = g.animals.find((o) => o.id === id);
   if (!a || a.state !== 'down') return '獲物はもうない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   face(g, a.x, a.y);
   start(g, 'butcher', id);
@@ -146,7 +145,8 @@ function finishButcher(g: Game, id: number): void {
   const s = settlementOf(g);
   const base = a.kind === 'boar' ? 10 : a.kind === 'deer' ? 8 : 3;
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
+  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m))); // 持ちきれない分は置いていく
+  if (amt <= 0) return;
   g.animals = g.animals.filter((o) => o !== a);
   g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
   practice(g, r, 'hunt', 60);
@@ -426,8 +426,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   s.belledDay = g.clock.day;
   Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
-  g.play('bell_dusk');
-  swingBell(g, s, 4);
+  ringBell(g, s, 'ring');
 }
 
 // ---- 誓いを立てる・立て直す・解く（§29） ----

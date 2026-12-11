@@ -21,7 +21,8 @@ import * as Residents from './residents';
 import * as Jobs from './jobs';
 import * as Height from './height';
 import * as Downed from './downed';
-import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
+import { plantsTorch } from './motion';
+import { BOW_DRAW, DROP_WIND } from './beat';
 import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
@@ -70,6 +71,9 @@ export const BODY = {
   shieldLight: 58,
 };
 
+/** 亡骸を担いでいる間の歩みの速さ（担がない時に対して）。 */
+export const CARRY_WALK = 0.7;
+
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
@@ -107,6 +111,17 @@ export function plantedTorch(k: Body): { x: number; y: number } | null {
 }
 const PLANT_SIDE = 6, PLANT_BACK = 8;
 
+/**
+ * 担いでいる亡骸も、松明と同じく道具を握る手作業の間だけ足元（松明と反対の脇）に下ろし、作業をやめると担ぎ直す。
+ * 下ろしていなければ null。
+ */
+export function laidCorpse(k: Body): { x: number; y: number } | null {
+  if (k.dead || k.corpse == null || !plantsTorch(k.channel?.kind)) return null;
+  const c = Math.cos(k.facing), s = Math.sin(k.facing);
+  return { x: k.x - s * LAY_SIDE - c * LAY_BACK, y: k.y + c * LAY_SIDE - s * LAY_BACK };
+}
+const LAY_SIDE = 9, LAY_BACK = 4;
+
 /** 主人公の灯りの出る所（手の松明・盾の時は体、立てた松明はその場所）。 */
 export function heroLightAt(k: Body): { x: number; y: number } {
   return plantedTorch(k) ?? k;
@@ -116,12 +131,21 @@ export function heroLightAt(k: Body): { x: number; y: number } {
 export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
   const w = g.world;
   let moved = false;
+  // 水の中では足が重い。
+  const sp = w.wadeSpeed(o.x, o.y);
+  dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
   const nx = o.x + dx;
-  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { o.x = nx; moved = true; }
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { if (trapped || w.canWade(o.x, o.y, nx, o.y)) { o.x = nx; moved = true; } else wet = true; }
   const ny = o.y + dy;
-  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { o.y = ny; moved = true; }
+  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { if (trapped || w.canWade(o.x, o.y, o.x, ny)) { o.y = ny; moved = true; } else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (!moved && wet) {
+    const s = w.shoreSlide(o.x, o.y, dx, dy);
+    if (s && friendlyPassable(w.nav[w.cellOf(s.x, s.y)])) { o.x = s.x; o.y = s.y; moved = true; }
+  }
   return moved;
 }
 
@@ -166,6 +190,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (k.channel) return;
   }
 
+  // 亡骸を担いだまま戦わない：斬る・盾を構えると、その場に下ろす。戦いは禁じず、拾い直す手間を負わせる。
+  if (k.corpse != null && (inp.attack || (inp.block && k.offhand === 'shield'))) g.toasts.push(lowerCorpse(g));
+
   if (inp.swap && k.action === 'none') {
     k.offhand = k.offhand === 'shield' ? 'torch' : 'shield';
     g.play('torch_swap');
@@ -177,8 +204,11 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 行動の進行。
   if (k.action !== 'none') {
     // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44）。
+    const was = k.actionT;
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
+      // 風を切る音は、溜めの後に振り出す瞬間に（住民の振りと同じ）。
+      if (was < BODY.attackWind && k.actionT >= BODY.attackWind) g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, comboStep(g).heavy ? 1.25 : 1);
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
         swingHit(g);
@@ -238,11 +268,12 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.staminaDelay = STAMINA.delay;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
-    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
   } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。
-  const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
+  // 亡骸を担いでいる間は跳べない（担ぐ重みは、ここと歩みの遅さだけに集める）。
+  if (inp.dodge && k.corpse != null) g.toasts.push('亡骸を担いでいては、跳んでかわせない。');
+  const canDodge = k.corpse == null && (k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt');
   if (inp.dodge && canDodge && k.stamina >= STAMINA.min) {
     let dx = inp.mx, dy = inp.my;
     if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
@@ -268,6 +299,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
       if (k.slowT) sp *= 0.6;
       // 深手（体力 4 割未満）は歩みが重い（§40）。
       if (k.hp < k.maxHp * 0.4) sp *= 0.85;
+      if (k.corpse != null) sp *= CARRY_WALK;
       if (k.action === 'attack') sp *= 0.3;
       const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
       k.moving = moveFriendly(g, k, mx, my);
@@ -400,6 +432,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     } else applyDamage(g, dmg * 0.08, a);
     return;
   }
+  const aloft = Watch.heroAloft(g) != null;
   applyDamage(g, dmg, a);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
@@ -412,6 +445,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     k.action = 'hurt';
     k.actionT = 0;
   }
+  // 高い所から打ち落とされた時は、登り口に倒れ伏したままにする（押し退けると登り口から離れる。§36）。
+  if (aloft && Watch.heroAloft(g) == null) return;
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
 }
 
