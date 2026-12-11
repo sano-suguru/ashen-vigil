@@ -117,12 +117,22 @@ const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.
 /** 太陽の高さ（地平からの角度）。 */
 const SUN_ELEV = (40 * Math.PI) / 180;
 /**
- * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の濃さ（姿は細く、影も細い線になるので、物の影と同じ濃さでは地面に紛れる）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
+ * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、figSh 人物・アンデッド・動物の姿の形の影の、真昼の濃さ（姿は細く、影も細い線になるので、物の影より少し濃くしないと地面に紛れる。日が弱まっても物の影ほど薄れない：figShade）、len 影の長さの倍率（1 で日の高さどおり。影が物の絵に隠れすぎないよう少し長めにした。ユーザーと案を見比べて決めた）。
  * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
-const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.75, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.45, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
+/**
+ * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
+ * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
+ */
+const ROUND_FADE_SUN = 0.15;
+/**
+ * 日の強さ k での、人物の姿の形の影の濃さ。物の影（sh × k）と同じ割合で薄めると、夕方や曇りで細い影が地面に紛れるので、
+ * 日の強さの平方根で薄める（真昼は物の影に近く、日が弱いほど物の影より濃く残る）。
+ */
+function figShade(k: number): number { return SUN_TUNE.figSh * Math.sqrt(Math.max(0, k)); }
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 /** 夜の水面の照り返しが出はじめる暗さ。 */
@@ -461,6 +471,8 @@ export class Renderer {
   private shadowBoxes: number[] = [];
   /** 雲を引いた写しに、影の絵を写してある四角。 */
   private workBoxes: number[] = [];
+  /** このフレームの日の影に、雲の影を引いたか（足元の丸い影を、雲が日の影を消した分だけ戻す）。 */
+  private frameCloudMask = false;
   private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
   /** このフレームに落とす人物の影（影の絵・画面の四角）。人物は動くので、影の絵には残さず、毎フレーム写しの上に描く。 */
   private figDraws: ShadowDraws = { cvs: [], rect: [] };
@@ -1951,6 +1963,7 @@ export class Renderer {
     const T = SUN_TUNE;
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
+    this.frameCloudMask = false;
     if (sun.k <= 0.02 || T.sh <= 0) return;
     const cv = (this.shadowCv ??= document.createElement('canvas'));
     const sc = (this.shadowCtx ??= cv.getContext('2d')!);
@@ -1979,6 +1992,7 @@ export class Renderer {
     // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
+    this.frameCloudMask = !!mask;
     let src = cv;
     if (mask || figs.cvs.length) {
       const wk = (this.shadowWork ??= document.createElement('canvas'));
@@ -2003,7 +2017,7 @@ export class Renderer {
         }
         wc.globalCompositeOperation = 'source-over';
       }
-      wc.globalAlpha = figs.cvs.length ? T.sh / T.figSh : 1;
+      wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
       for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
       if (mask) wc.globalCompositeOperation = 'destination-out';
@@ -2020,7 +2034,7 @@ export class Renderer {
       src = wk;
     }
     const ctx = this.ctx;
-    ctx.globalAlpha = (figs.cvs.length ? T.figSh : T.sh) * sun.k;
+    ctx.globalAlpha = figs.cvs.length ? figShade(sun.k) : T.sh * sun.k;
     ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
   }
@@ -2093,8 +2107,10 @@ export class Renderer {
     const wet = this.wading(x, y);
     if (wet) alpha *= 0.35;
     const cast = owner && !wet ? this.castOf(owner) : null;
-    // 日の影の濃さ（drawSunShadows で落とした分）。
-    let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k) : 0;
+    // 形の日の影が出ている分だけ、丸い影を薄める。
+    let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k / ROUND_FADE_SUN) : 0;
+    // 雲の影の中では形の影も消えるので、消えた分だけ丸い影を残す（影がどちらもなくなって、宙に浮いて見えないように）。
+    if (lit > 0 && this.frameCloudMask) lit *= 1 - this.clouds.coverAt(s.x, s.y);
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2 && !wet) {
       for (let i = 0; i < this.frameLights.length; i++) {
@@ -2122,22 +2138,23 @@ export class Renderer {
         }
         const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55, deckLift(this.bridgesShown, x, y));
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
-        ctx.save();
-        ctx.translate(ex.x, ex.y);
-        ctx.rotate(ang);
-        ctx.fillStyle = `rgba(6,6,10,${0.32 * k})`;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, len * 0.6 * this.cam.zoom, r * 0.55 * this.cam.zoom, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // 足元の影と同じく、人物の絵と同じ粗さの画素で描く。
+        const dot = dotEllipse(len * 0.6, r * 0.55, ang), z = this.cam.zoom;
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = 0.32 * k;
+        ctx.drawImage(dot, Math.round(ex.x - (dot.width / 2) * z), Math.round(ex.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+        ctx.globalAlpha = 1;
       }
     }
     const a = alpha * (1 - lit);
     if (a < 0.01) return;
-    ctx.fillStyle = `rgba(10,10,12,${a})`;
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y, r * this.cam.zoom, r * this.cam.zoom * SQ, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 人物の絵と同じ粗さの画素で描く（形の影・物の影と同じく、縁は角ばったまま）。
+    const dot = dotEllipse(r, r * SQ, 0);
+    const z = this.cam.zoom;
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = a;
+    ctx.drawImage(dot, Math.round(s.x - (dot.width / 2) * z), Math.round(s.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+    ctx.globalAlpha = 1;
   }
 
   // ---- 奥行き順に並べる物 ----
@@ -4551,7 +4568,43 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
   return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: (0.62 + (0.5 - 0.62) * t) * f };
 }
 
-/** 特別な場所の祭壇の主の見た目。 */
+/** 足元の影と火の影の楕円の絵（半径と傾きごと。使った順に並べ、古い物から捨てる）。 */
+const dotEllipses = new Map<string, HTMLCanvasElement>();
+/** 覚えておく楕円の絵の数。火の影の長さは火との隔たりと揺れで変わるので、組がいくらでも増える。 */
+const MAX_DOT_ELLIPSES = 256;
+/** 火の影の楕円の傾きを丸める刻み（火の揺れと歩く向きで、絵を作り直し続けないように）。 */
+const DOT_ELLIPSE_ARC = Math.PI / 16;
+/**
+ * 半径 rx・ry（画面の向きで、寄せ具合 1 の画素）を、画面の上で ang だけ傾けた楕円の、1 単位＝1 画素の絵（濃さは重ねる側で決める）。
+ * 傾けても画素は画面の縦横に並べたまま塗る（絵を回すと画素が斜めになる）。幅と高さは偶数にして、中心が画素の境目に来るようにする（人物の絵の画素と並びがそろう）。
+ */
+function dotEllipse(rx: number, ry: number, ang: number): HTMLCanvasElement {
+  rx = Math.max(0.5, Math.round(rx * 2) / 2); ry = Math.max(0.5, Math.round(ry * 2) / 2);
+  const q = ((Math.round(ang / DOT_ELLIPSE_ARC) % 16) + 16) % 16; // 楕円は半回りで同じ形
+  const key = `${rx}:${ry}:${q}`;
+  let cv = dotEllipses.get(key);
+  if (cv) { dotEllipses.delete(key); dotEllipses.set(key, cv); return cv; }
+  const a = q * DOT_ELLIPSE_ARC, ca = Math.cos(a), sa = Math.sin(a);
+  // 傾けた楕円を囲む四角の半分の幅と高さ。
+  const hw = Math.hypot(rx * ca, ry * sa), hh = Math.hypot(rx * sa, ry * ca);
+  const w = Math.max(2, Math.ceil(hw) * 2), h = Math.max(2, Math.ceil(hh) * 2);
+  cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = 'rgb(8,8,11)';
+  for (let y = 0; y < h; y++) {
+    const py = y + 0.5 - h / 2;
+    for (let x = 0; x < w; x++) {
+      const px = x + 0.5 - w / 2;
+      const u = (px * ca + py * sa) / rx, v = (-px * sa + py * ca) / ry;
+      if (u * u + v * v <= 1) c.fillRect(x, y, 1, 1);
+    }
+  }
+  dotEllipses.set(key, cv);
+  if (dotEllipses.size > MAX_DOT_ELLIPSES) dotEllipses.delete(dotEllipses.keys().next().value!);
+  return cv;
+}
+
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
 const topCache = new WeakMap<HTMLCanvasElement, number>();
 /** 呪われた傷の形（絵の画素で、傷の真ん中からのずれ）と、傷の高さ（胴）。 */

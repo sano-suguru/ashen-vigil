@@ -155,10 +155,22 @@ export class Clouds {
       }
     }
     cx.putImageData(img, 0, 0);
+    this.maskW = W; this.maskH = H;
     return cv;
+  }
+  /** 最後に作った sunMask の、画面の (x, y)（sunMask に渡した W・H の画素）で日の影を薄める量 0..1。 */
+  coverAt(x: number, y: number): number {
+    const img = this.maskImg;
+    if (!img || this.maskW <= 0 || this.maskH <= 0) return 0;
+    const mx = Math.min(img.width - 1, Math.max(0, Math.floor((x / this.maskW) * img.width)));
+    const my = Math.min(img.height - 1, Math.max(0, Math.floor((y / this.maskH) * img.height)));
+    return img.data[(my * img.width + mx) * 4 + 3] / 255;
   }
   private maskCv: HTMLCanvasElement | null = null;
   private maskImg: ImageData | null = null;
+  /** 最後に作った sunMask の、画面の大きさ。 */
+  private maskW = 0;
+  private maskH = 0;
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {
