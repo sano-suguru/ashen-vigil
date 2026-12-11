@@ -687,6 +687,16 @@ describe('レビューで見つかった筋書き', () => {
       expect(g.log.some((l) => /春一番|大雨/.test(l.text))).toBe(false);
       expect(g.wx.heavy).toBe(mark === 'heavy'); // 大雨の降り方（川へのたまり）は変わらない
     }
+    // 昼から飛ばした時、夕方までに来た物も出さない。
+    g.log.length = 0;
+    g.clock.t = dayLen(g.cal, g.clock.day) * 0.6;
+    g.weather = 'cloudy';
+    g.wx.nightDay = g.clock.day;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: 1e5, told: true, mark: 'heavy' }];
+    g.passNight();
+    expect(g.wx.now).toBe('rain');
+    expect(g.log.some((l) => /大雨/.test(l.text))).toBe(false);
   });
 
   test('天気を直接替えたら、兆しの出ていた先の天気は来ず、空も替えた天気のまま', () => {
