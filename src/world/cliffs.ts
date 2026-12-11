@@ -111,4 +111,10 @@ export class CliffMap {
   static inBand(v: number, f: number): boolean {
     return v >= -HT && v <= -HT + 2 * HT * f;
   }
+
+  /** (x, y) が崖の帯（縁から足元まで。崖が低くなって消える先も含む）から m より近いか。崖の上に物を置かないために使う。 */
+  onBand(x: number, y: number, m: number): boolean {
+    if (!this.at(x, y, HT * 3 + m)) return false;
+    return this.v > -HT - m && this.v < -HT + 2 * HT * this.f + m;
+  }
 }

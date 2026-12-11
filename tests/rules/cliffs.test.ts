@@ -1,8 +1,8 @@
 // 崖の置き方と形（設計書 §17）：崖は高地の大きな縁にだけ続き、形は地形の等高線に沿う。
 import { describe, expect, test } from 'vitest';
-import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL } from '../../src/world/world';
+import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP } from '../../src/world/world';
 import { TCELL, TW, TH } from '../../src/world/terrain';
-import { newGame } from '../helpers/game';
+import { newGame, SEED } from '../helpers/game';
 import { Ground } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { faceLayer, type FaceSrc } from '../../src/render/cliffpaint';
@@ -58,6 +58,16 @@ describe('崖（§17）', () => {
         expect(m.f, '隣の崖との間').toBeCloseTo(1, 5);
       }
   });
+});
+
+test('崖の縁から足元までの帯には、ほかの物（木・岩・茂みなど）を置かない', () => {
+  for (const seed of [SEED, SEED + 1, SEED + 2]) {
+    const w = newGame(seed).world;
+    for (const p of w.props) {
+      if (p.kind === 'cliff') continue;
+      expect(w.cliffs.onBand(p.x, p.y, CLIFF_PROP_GAP - 0.5), `シード ${seed} の ${p.kind} (${p.x | 0},${p.y | 0})`).toBe(false);
+    }
+  }
 });
 
 describe('崖の岩肌はカメラから見える向きでだけ描く（§17）', () => {

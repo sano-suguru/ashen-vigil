@@ -28,6 +28,8 @@ const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFo
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 /** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
+/** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
+export const CLIFF_PROP_GAP = 8;
 export const CLIFF_MIN_HILL = 150, CLIFF_MIN_CHAIN = 6;
 interface CliffCand { x: number; y: number; li: number; variant: number; cell: number; }
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
@@ -1878,6 +1880,8 @@ export class World {
       if (g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (nearStart(x, y, clear)) return false;
+      // 崖の縁から足元までには置かない（崖の上に木や岩が乗って見え、通れない帯の中に物が埋もれる）。
+      if (this.cliffs?.onBand(x, y, CLIFF_PROP_GAP)) return false;
       return true;
     };
     // 物の重なりは、粗いマスで引く。
