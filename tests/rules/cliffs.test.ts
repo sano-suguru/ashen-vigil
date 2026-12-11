@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { CLIFF_JUT, CLIFF_RISE, CLIFF_RISE_HI, CLIFF_RISE_LO, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
+import { CliffMap, CLIFF_JUT, CLIFF_RISE, CLIFF_RISE_HI, CLIFF_RISE_LO, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import { newGame, SEED } from '../helpers/game';
 
@@ -69,37 +69,38 @@ test('崖の縁から足元までの帯には、ほかの物（木・岩・茂�
   }
 });
 
-test('地面の見た目の高さは、通れる所では跳ばない（跳ぶのは崖の塞いだ帯の中だけ）', () => {
-  const g = newGame();
-  const w = g.world, m = w.cliffs;
-  const seen = new Set<number>();
-  let worst = 0, cells = 0, tall = 0;
-  for (const p of w.props) {
-    if (p.kind !== 'cliff' || p.hidden) continue;
-    const gx0 = Math.floor((p.x - 70) / CELL), gy0 = Math.floor((p.y - 70) / CELL);
-    for (let gy = gy0; gy < gy0 + 18; gy++)
-      for (let gx = gx0; gx < gx0 + 18; gx++) {
-        const k = gx + gy * GRID_W;
-        if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H || seen.has(k)) continue;
-        seen.add(k);
-        if (w.nav[k] !== N_FREE) continue;
-        cells++;
-        // 人の体はマスの中のどこにでも立つので、マスの隅まで見る。
-        const x = gx * CELL, y = gy * CELL;
-        let lo = Infinity, hi = -Infinity;
-        for (const [dx, dy] of [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL], [CELL / 2, CELL / 2]]) {
-          const z = m.lift(x + dx, y + dy);
-          lo = Math.min(lo, z); hi = Math.max(hi, z);
+test('通れるマスは、どこも崖の壁にかからない（壁の途中に人が浮いて描かれない。跳ぶのは崖の塞いだ帯の中だけ）', () => {
+  // 等高線からの距離は高さと勾配からの見積もりで、勾配の変わる所や崖の消える先では、真ん中が帯の外でもマスの角が壁にかかっていた。
+  // そうなりやすいシードも含めて見る。
+  for (const seed of [SEED, SEED + 2, SEED + 5]) {
+    const w = newGame(seed).world, m = w.cliffs;
+    const seen = new Set<number>();
+    let cells = 0, tall = 0;
+    for (const p of w.props) {
+      if (p.kind !== 'cliff' || p.hidden) continue;
+      const gx0 = Math.floor((p.x - 70) / CELL), gy0 = Math.floor((p.y - 70) / CELL);
+      for (let gy = gy0; gy < gy0 + 18; gy++)
+        for (let gx = gx0; gx < gx0 + 18; gx++) {
+          const k = gx + gy * GRID_W;
+          if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H || seen.has(k)) continue;
+          seen.add(k);
+          if (w.nav[k] !== N_FREE) continue;
+          cells++;
+          // 人の体はマスの中のどこにでも立つので、隅と縁まで細かく見る。
+          let hi = -Infinity;
+          for (let j = 0; j <= 4; j++)
+            for (let i = 0; i <= 4; i++) {
+              const x = gx * CELL + (i * CELL) / 4, y = gy * CELL + (j * CELL) / 4;
+              hi = Math.max(hi, m.lift(x, y));
+              const wall = m.at(x, y, CLIFF_WALL) && CliffMap.inWall(m.v, m.f, m.rise);
+              expect(wall, `シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`).toBe(false);
+            }
+          if (hi > CLIFF_RISE * 0.9) tall++;
         }
-        worst = Math.max(worst, hi - lo);
-        if (hi > CLIFF_RISE * 0.9) tall++;
-      }
+    }
+    expect(cells).toBeGreaterThan(1000);
+    expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
   }
-  expect(cells).toBeGreaterThan(1000);
-  expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
-  // 坂の傾き（マスの対角で）と、塞がない低い壁の分まで（いちばん高い壁の 3 分の 1）。崖の消える先では、マスが低くなりかけた壁にかかることがあるが、
-  // 高い壁の途中には誰も立たない。
-  expect(worst).toBeLessThan(CLIFF_RISE_HI / 3);
 });
 
 test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {
