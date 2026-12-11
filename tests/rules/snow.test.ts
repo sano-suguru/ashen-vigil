@@ -6,7 +6,7 @@ import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS } from '../
 import { shadeMask } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
-import { Ground, bakedGroundAt } from '../../src/render/ground';
+import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
@@ -140,6 +140,22 @@ describe('地面を焼く', () => {
         for (let c = 0; c < 3; c++) expect(after[i + c]).toBe(before[i + c]);
       }
     expect(water).toBeGreaterThan(0);
+  });
+
+  test('焼く時の外で引いた草の房と小石（足跡が見る）は、焼く時と同じ', () => {
+    const seed = 4242, x0 = CHUNK * 3, ms = new MicroShape(seed, x0);
+    let shaped = 0;
+    for (const g of [G_GRASS, G_FIELD, G_ROCK, G_VILLAGE]) {
+      for (let y = 500; y < 560; y++) {
+        ms.row(y);
+        for (let px = 0; px < 80; px++) {
+          const a = ms.at(g, px, y);
+          expect(microAt(seed, g, x0 + px, y)).toBe(a);
+          if (a !== 1) shaped++;
+        }
+      }
+    }
+    expect(shaped).toBeGreaterThan(0);
   });
 
   test('焦げ跡は、焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる', () => {
@@ -305,6 +321,14 @@ describe('雪の上の足跡', () => {
     w.x += 200;
     pr.update(2, [w], () => 1, even);
     expect(ps.length).toBe(n);
+  });
+
+  test('ごく薄い雪のまだらには残さない', () => {
+    const pr = new SnowPrints();
+    walk(pr, boot(), 60, () => 0.15);
+    expect(prints(pr).length).toBe(0);
+    walk(pr, boot(), 60, () => 0.5);
+    expect(prints(pr).length).toBeGreaterThan(0);
   });
 
   test('すぐに薄れて消える', () => {

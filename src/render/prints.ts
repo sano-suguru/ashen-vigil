@@ -50,6 +50,8 @@ const SHAPE: Record<Exclude<Feet, 'drag'>, readonly (readonly [number, number, n
 const TONE: readonly (readonly [string, number])[] = [['84,96,124', 0.85], ['104,116,142', 0.7], ['230,236,244', 0.4]];
 /** 引きずった筋は浅いので、足跡より淡い。 */
 const DRAG_ALPHA = 0.55;
+/** 足跡を残す雪の厚さの下限（ごく薄い雪のまだらには残さない。地面の見える所に、跡の点だけが散らばって見える）。 */
+const MIN_DEPTH = 0.2;
 
 /** 足跡：置いた所と時刻・形・向き・引きずった筋の長さと、描く点（地面のドットの x, y, 濃さ, 不透明さの倍率を並べたもの。雪のある点だけ）。 */
 type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
@@ -145,7 +147,7 @@ function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len
   const put = (wx: number, wy: number, tone: number, k: number) => {
     const dx = Math.floor(wx), dy = Math.floor(wy);
     for (let i = 0; i < out.length; i += 4) if (out[i] === dx && out[i + 1] === dy) return; // 同じドットに二度描かない
-    if (snowAt(dx, dy) > 0) out.push(dx, dy, tone, k);
+    if (snowAt(dx, dy) > MIN_DEPTH) out.push(dx, dy, tone, k);
   };
   if (feet === 'drag') {
     // 足を引きずった筋：一歩前の所から、いまの所までつながった浅い溝。前の端ほど深い。

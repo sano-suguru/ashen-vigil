@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { snowDepth as snowDepth__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
+import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -23,7 +23,7 @@ const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
-const snowDepth = snowDepth__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
+const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
 const SNOW_SHADE: RGB = [150, 160, 180];
@@ -104,7 +104,7 @@ class CellRow {
  * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
  * 格子ごとのくじは、同じ格子の行を走る間は引き直さない（塊を焼く間、ドットを上の行から順に走りながら使う）。
  */
-class MicroShape {
+export class MicroShape {
   /** 草の房：置くか・畑の跡の濃さの倍率・置く位置 x・y。 */
   private readonly tuft: CellRow;
   /** 小石：置くか・置く位置 x・y。 */
@@ -365,6 +365,45 @@ type Scorch = World['scorches'][number];
 
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
+
+/**
+ * 地面の 1 ドットの、草の房と小石の明るさの倍率（MicroShape.at と同じ値。格子のくじを覚えずに一つだけ引く）。
+ * 足跡が、薄い雪から顔を出す房と小石の上に乗らないように、焼く時の外で引く。
+ */
+export function microAt(seed: number, g: number, x: number, y: number): number {
+  let td = TUFT_DENSITY[g];
+  if (td) {
+    const ci = Math.floor(x / 6), cj = Math.floor(y / 6), hc = hash2(ci, cj, seed + 101);
+    if (g === G_FIELD) td *= 0.3 + valueNoise(ci / 9, cj / 9, seed + 163) * 1.4;
+    if (hc < td) {
+      const lx = x - (ci * 6 + ((hash2(ci, cj, seed + 102) * 3) | 0)), ly = y - (cj * 6 + ((hash2(ci, cj, seed + 103) * 4) | 0));
+      if (lx >= 0 && lx < 4 && ly >= 0 && ly < 3) {
+        const sh = TUFTS[((hc / td) * 3) | 0][ly][lx];
+        if (sh > 0) return TUFT_F[sh];
+        if (sh < 0) return 0.72;
+      }
+    }
+  }
+  const pd = PEBBLE_DENSITY[g];
+  if (pd) {
+    const ci = Math.floor(x / 9), cj = Math.floor(y / 9), hc = hash2(ci, cj, seed + 111);
+    if (hc < pd) {
+      const w = hc < pd * 0.5 ? 3 : 2;
+      const lx = x - (ci * 9 + ((hash2(ci, cj, seed + 112) * 5) | 0)), ly = y - (cj * 9 + ((hash2(ci, cj, seed + 113) * 5) | 0));
+      if (lx >= 0 && lx <= w && ly >= 0 && ly <= 2) {
+        if (ly === 2) return lx === 0 ? 1 : 0.62;
+        if (lx === w) return ly === 0 ? 1 : 0.7;
+        return ly === 0 ? 1.34 : 1.08;
+      }
+    }
+  }
+  return 1;
+}
+
+/** 薄い雪から、房や小石の明るい縁が顔を出す（雪を置かない）ドットか（焼く時と同じ決まり）。 */
+export function pokesThrough(seed: number, g: number, x: number, y: number, depth: number): boolean {
+  return depth < 0.7 && TUFT_GROUND[g] && microAt(seed, g, x, y) > 1;
+}
 
 /**
  * 焼いた地面のドット (x, y) の地面の種類（境目のぎざぎざと、灰の荒野の跡を灰の地面で描くのを、焼く時と同じに入れる）。
@@ -685,7 +724,7 @@ class ChunkBake {
           const edge = scorchEdge_(x, y, sc, seed);
           if (dd >= edge) continue;
           const grown = Math.min(1, sc.age / REGROW_DAYS);
-          if (1 - grown > scorchMelt) scorchMelt = 1 - grown;
+          scorchMelt = Math.max(scorchMelt, scorchMelt_(sc));
           if (!sc.regrow) {
             // 焦げた地面：日がたつほど薄れ、草の芽が増える。
             const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
