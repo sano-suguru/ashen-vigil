@@ -27,6 +27,9 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
+/** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
+export const CLIFF_MIN_HILL = 150, CLIFF_MIN_CHAIN = 6;
+interface CliffCand { x: number; y: number; li: number; variant: number; cell: number; }
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
@@ -1957,6 +1960,7 @@ export class World {
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
     const levels = this.terrain.cliffLevels;
+    const cand: CliffCand[] = [];
     for (let ty = 1; ty < TH - 1; ty++)
       for (let tx = 1; tx < TW - 1; tx++) {
         const i = tx + ty * TW;
@@ -1982,9 +1986,10 @@ export class World {
             px += gx * d; py += gy * d;
           }
           if (Math.abs(px - x) > TCELL || Math.abs(py - y) > TCELL) continue;
-          addProp({ kind: 'cliff', variant: rng.int(0, 2), x: px, y: py, r: 9, amount: 0, level: li });
+          cand.push({ x: px, y: py, li, variant: rng.int(0, 2), cell: i });
         }
       }
+    for (const c of this.keepCliffs(cand)) addProp({ kind: 'cliff', variant: c.variant, x: c.x, y: c.y, r: 9, amount: 0, level: c.li });
     this.cliffs = new CliffMap(this.terrain, levels, this.props, WORLD_W);
     // 森の中の水辺の開け（設計書 §48・§15）：曲がりの内側の州は増水のたびに洗われて木が根づかず、
     //   ほかにも獣が水を飲みに降りる所が、大きなむらで所々に開く。開けていない所は森が水際まで来る。
@@ -2411,6 +2416,49 @@ export class World {
           opened.add(k);
         }
       }
+  }
+
+  /**
+   * 崖の候補のうち、高地の大きな縁に続く物だけを残す。小さな丘の頂を囲む崖や、短くしか続かない崖は、段差より飾りの縁取りに見え、
+   * 途切れる端ばかりが目立ったので置かない。丘の大きさは、その等高線より高いマスのひとかたまりの広さで測る。
+   */
+  private keepCliffs(cand: CliffCand[]): CliffCand[] {
+    const t = this.terrain, levels = t.cliffLevels;
+    // 等高線ごとに、その高さ以上のマスのかたまり（上下左右でつながる）の広さ。
+    const area = levels.map((L) => {
+      const lab = new Int32Array(TW * TH).fill(-1), size: number[] = [];
+      for (let s0 = 0; s0 < TW * TH; s0++) {
+        if (lab[s0] >= 0 || t.h[s0] < L) continue;
+        const id = size.length, stack = [s0];
+        lab[s0] = id;
+        let n = 0;
+        while (stack.length) {
+          const k = stack.pop()!;
+          n++;
+          const kx = k % TW;
+          for (const j of [kx > 0 ? k - 1 : -1, kx < TW - 1 ? k + 1 : -1, k - TW, k + TW]) {
+            if (j < 0 || j >= TW * TH || lab[j] >= 0 || t.h[j] < L) continue;
+            lab[j] = id;
+            stack.push(j);
+          }
+        }
+        size.push(n);
+      }
+      return { lab, size };
+    });
+    const big = cand.filter((c) => { const a = area[c.li]; return a.size[a.lab[c.cell]] >= CLIFF_MIN_HILL; });
+    // 同じ等高線で隣り合う候補をつないだ並びの長さ。
+    const root = big.map((_, i) => i);
+    const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+    for (let i = 0; i < big.length; i++)
+      for (let j = i + 1; j < big.length; j++) {
+        const a = big[i], b = big[j];
+        if (a.li !== b.li || Math.abs(a.x - b.x) > TCELL * 1.6 || Math.abs(a.y - b.y) > TCELL * 1.6) continue;
+        if (dist(a.x, a.y, b.x, b.y) < TCELL * 1.6) root[find(i)] = find(j);
+      }
+    const count = new Map<number, number>();
+    for (let i = 0; i < big.length; i++) count.set(find(i), (count.get(find(i)) ?? 0) + 1);
+    return big.filter((_, i) => count.get(find(i))! >= CLIFF_MIN_CHAIN);
   }
 
   /** 崖の物 p から形の届く所のマス（外周を除く）。 */
