@@ -2361,7 +2361,7 @@ export class Renderer {
         for (const r of this.ropeSides(b)) {
           const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
           const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
-          const out = cam.toScreen(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)).y - cam.toScreen(r.x, r.y).y; // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか
+          const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) { list.push({ key: key - 1, draw, shadow }); continue; }
           for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
         }
@@ -2702,7 +2702,7 @@ export class Renderer {
     const ox = (body.x0 + body.x1) / 2 - b.x, oy = (body.y0 + body.y1) / 2 - b.y;
     const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy;
     // 手前の二面：壁の真ん中が画面のいちばん下に来る面と、その隣で次に下に来る面。
-    const mids = [[0, -hd], [hw, 0], [0, hd], [-hw, 0]].map(([lx, ly]) => this.cam.toScreen(x + c * lx - sn * ly, y + sn * lx + c * ly).y);
+    const mids = [[0, -hd], [hw, 0], [0, hd], [-hw, 0]].map(([lx, ly]) => this.cam.flatY(x + c * lx - sn * ly, y + sn * lx + c * ly)); // 面の向きなので、地面の高さを足さずに比べる
     let near = 0;
     for (let i = 1; i < 4; i++) if (mids[i] > mids[near]) near = i;
     const corner = mids[(near + 1) % 4] >= mids[(near + 3) % 4] ? near : (near + 3) % 4;

@@ -19,6 +19,8 @@ export const FRAME_PERCH = 0.075;
 const LIFT_RATE = 2.5;
 /** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 画素ほど。 */
 const SETTLE = 0.002;
+/** 画面の点に写る地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
+const TO_WORLD_STEP = 2;
 
 export class Camera {
   x = 0;
@@ -187,9 +189,22 @@ export class Camera {
     let p = this.flatWorld(sx, sy);
     const lift = this.ground;
     if (!lift) return p;
-    // 写る点の高さで、平らな地面の上の点を直していく（崖の所では、より手前の地面に落ち着く）。
-    for (let i = 0; i < 6; i++) p = this.flatWorld(sx, sy + (lift(p.x, p.y) - this.gz) * this.zoom);
-    return p;
+    // 高さ L の地面がこの画面の点に写るなら、その地面の点は平らに写した点から L の分だけ手前にある（at(L)）。
+    // 地面の高さがちょうど L になる所が写る点で、いくつもあれば、いちばん手前（L の大きい方）が見えている。
+    // 崖の壁では高さが急に変わるので、点を直していく繰り返しは台と足元の間を行き来して落ち着かない。上から順に探し、挟んで詰める。
+    const at = (L: number) => this.flatWorld(sx, sy + (L - this.gz) * this.zoom);
+    const f = (L: number) => { const q = at(L); return lift(q.x, q.y) - L; };
+    let hi = this.liftMax;
+    if (f(hi) >= 0) return at(hi);
+    for (let lo = hi - TO_WORLD_STEP; ; lo -= TO_WORLD_STEP) {
+      if (lo <= 0) lo = 0;
+      if (f(lo) >= 0) {
+        for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (f(m) >= 0) lo = m; else hi = m; }
+        return at(lo);
+      }
+      if (lo === 0) return at(0);
+      hi = lo;
+    }
   }
 
   /** 画面→ワールド（真ん中の地面の高さの平らな地面とみなして）。 */

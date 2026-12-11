@@ -155,6 +155,7 @@ export class SnowPrints {
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
       const age = now - p.t, a = age < LIFE - FADE ? 1 : Math.max(0, (LIFE - age) / FADE);
       if (a <= 0) continue;
+      if (cam.buried(p.x, p.y) > 0.5) continue; // 手前の持ち上がった台に隠れた足跡は、台の上に描かない
       const d = p.dots;
       for (let i = 0; i < d.length; i += 4) dot(d[i], d[i + 1], d[i + 2], a * d[i + 3]);
     }

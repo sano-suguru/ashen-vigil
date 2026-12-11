@@ -192,3 +192,36 @@ test('カメラを一度に跳ばすと、見ている地面の高さも跳ん�
   const after = cam.toScreen(lo.x + 10, lo.y + 10);
   expect(Math.abs(after.y - before.y)).toBeLessThan(0.01);
 });
+
+test('画面の点から地面の点へ戻すと、そこに写っている地面の点になる（崖の壁の面・台の上・どの向きでも）', () => {
+  const g = newGame();
+  const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
+  const cam = new Camera();
+  cam.fit(900);
+  cam.w = 1600; cam.h = 900;
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.groundMax = (x0, y0, x1, y1) => lift.maxIn(x0, y0, x1, y1);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
+  let n = 0, wall = 0;
+  for (let k = 0; k < 12; k++) {
+    const o = cliffs[Math.floor((k * cliffs.length) / 12)];
+    for (const rot of [0, 2, 5]) {
+      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
+      for (let dy = -60; dy <= 60; dy += 1.5)
+        for (let dx = -60; dx <= 60; dx += 1.5) {
+          const x = o.x + dx, y = o.y + dy;
+          if (cam.buried(x, y) > 0.2) continue; // 手前の地面に隠れた点は写っていない
+          const s = cam.toScreen(x, y), p = cam.toWorld(s.x, s.y);
+          n++;
+          if (Math.abs(lift.at(x + 1, y) - lift.at(x - 1, y)) + Math.abs(lift.at(x, y + 1) - lift.at(x, y - 1)) > 4) wall++;
+          // 写る位置が同じ点（壁の面では、画面の 1 画素に写る地面の幅は狭い）。
+          const b = cam.toScreen(p.x, p.y);
+          expect(Math.hypot(b.x - s.x, b.y - s.y), `(${x}, ${y}) 向き ${rot}`).toBeLessThan(1.5);
+        }
+    }
+  }
+  expect(n).toBeGreaterThan(50000);
+  expect(wall).toBeGreaterThan(500);
+});

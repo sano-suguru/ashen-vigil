@@ -368,7 +368,7 @@ export class Drift {
         if (it.shown < 0 || Math.abs(wrap(a - it.shown * STEP)) > STEP * (0.5 + HYST)) it.shown = ((want % STEPS) + STEPS) % STEPS;
         branch(BRANCH_VARIANT0 + it.variant, at.x, at.y, it.shown * STEP, k);
         // 岸に引っかかっている間は、せき止められた水が上流の側で白く泡立つ。
-        if (it.hold > 0 && !it.eddy && it.vel < 2) {
+        if (it.hold > 0 && !it.eddy && it.vel < 2 && cam.buried(at.x, at.y) <= 0.5) {
           const s = cam.toScreen(at.x - at.fx * 5, at.y - at.fy * 5, 0);
           ctx.globalAlpha = k * Math.min(1, it.hold) * 0.4;
           ctx.fillStyle = '#c4d2d8';
@@ -377,8 +377,8 @@ export class Drift {
           ctx.fillRect(X + px * 2, Y - px, px, px);
           ctx.globalAlpha = 1;
         }
-      } else {
-        // 葉：3×2 ドットの小片と、光の当たった角。回るにつれて、縦横の向きが変わる。
+      } else if (cam.buried(at.x, at.y) <= 0.5) {
+        // 葉：3×2 ドットの小片と、光の当たった角。回るにつれて、縦横の向きが変わる（手前の持ち上がった台に隠れた葉は描かない）。
         ctx.globalAlpha = k;
         const s = cam.toScreen(at.x, at.y, 0);
         const flat = Math.abs(Math.cos(a)) > 0.5, X = Math.round(s.x), Y = Math.round(s.y);
