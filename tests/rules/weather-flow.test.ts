@@ -664,11 +664,12 @@ describe('レビューで見つかった筋書き', () => {
     g.weather = 'cloudy';
     Wx.update(g, 0.01); // 秋の見立てに合わせる
     g.wx.nightDay = d;
-    g.wx.left = nightLen(g.cal, d) - 10;
+    g.wx.left = nightLen(g.cal, d) + 200; // 曇りのまま明け、明けた後に秋の見立ての雨が来る予定
     g.wx.plan = [{ w: 'rain', dur: 600, told: true }, { w: 'cloudy', dur: 600, told: false }];
-    g.passNight();
+    g.passNight(); // 夜明けの仕事（onDawn）までで止まり、update は通らない
     expect(seasonOf(g.cal, g.clock.day)).toBe(3);
     expect(g.wx.season).toBe(3);
+    expect(g.wx.now).toBe('cloudy');
     expect(g.wx.plan.some((e) => e.w === 'rain' || e.w === 'storm')).toBe(false);
   });
 
@@ -697,6 +698,14 @@ describe('レビューで見つかった筋書き', () => {
     g.weather = 'clear';
     expect(Wx.sky(g)).toBe('clear');
     expect(g.wx.plan.some((e) => e.w === 'storm')).toBe(false);
+  });
+
+  test('天気を直接替えて捨てた春一番は、まだ吹かせる', () => {
+    const g = newGame();
+    g.wx.galeDue = false; // 春一番を決めた時に印は使った
+    g.wx.plan = [{ w: 'storm', dur: 300, told: true, mark: 'gale' }];
+    g.weather = 'clear';
+    expect(g.wx.galeDue).toBe(true);
   });
 
   test('夕方の嵐がやんで長く晴れ、夜中に雨が来るなら、夕方に知らせ、住民も雨を話す', () => {
