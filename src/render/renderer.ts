@@ -6,7 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { Ground, FLOW_STEP } from './ground';
+import { Ground, FLOW_STEP, FRINGE } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, type Warm, type Shade } from './snow';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
@@ -19,7 +19,7 @@ import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge, blightDepth, safeDepth } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -244,6 +244,22 @@ function treeLook(g: Game, p: Prop, season: number): number {
 
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
+/**
+ * 穢れた土になっているかもしれない所（足跡を残さない）。地面を焼く時は、穢れの縁の前後 FRINGE を細かいノイズで穢れた土か草地かに
+ * 振り分けるので、縁の帯の中は雪があっても足跡を残さない（足跡が穢れた土の上に乗らないように。帯の中の雪の上に残らないことは許す）。
+ * 穢れの入らない所の内は穢れた土にならない（焼く時と同じ）。
+ */
+function nearSoil(w: Game['world'], x: number, y: number): boolean {
+  for (const bl of w.blights) {
+    const own = blightDepth(x, y, bl, w.seed, -FRINGE, FRINGE);
+    if (own <= -FRINGE) continue;
+    let sd = Infinity;
+    for (const z of w.blightSafe) sd = Math.min(sd, safeDepth(x, y, z, w.seed));
+    if (sd < 0) continue;
+    if ((own > 0 ? Math.min(own, sd) : own) > -FRINGE) return true;
+  }
+  return false;
+}
 /** 冬の地面に雪の陰を落とさない建物（地面に伏せた物と、雪の陰が見えないほど小さい物）。 */
 const NO_SHADE_TYPES = new Set<string>(['farm', 'graveplot', 'fencestep', 'brazier', 'noticeboard', 'ashstele']);
 /** 姿（variant）で形の変わらない建物（buildingLook が別の意味の数を入れる物）は、陰の形を一つの姿で取る。 */
@@ -1540,7 +1556,10 @@ export class Renderer {
       const st = g.settlement(b.sid);
       if (sc ? !fellBy(g, b, sc.day) : !!st && (forgingAt(g, st) || hasBlacksmith(g, st))) forges.add(b.id);
     }
-    const key = `${g.clock.day}:${step}:${g.buildings.length}:${standing}:${lived}:${[...forges].join(',')}:${this.scenery ? this.sceneryDay : -1}`;
+    // 火の入っていない篝火も暖かくない（薪の足りない夜）。
+    let unlit = 0;
+    for (const b of g.buildings) if (b.type === 'brazier' && b.unlit) unlit = (unlit + Math.imul(b.id + 1, 0xc2b2ae35)) | 0;
+    const key = `${g.clock.day}:${step}:${g.buildings.length}:${standing}:${lived}:${unlit}:${[...forges].join(',')}:${this.scenery ? this.sceneryDay : -1}`;
     if (key === this.warmKey) return;
     this.warmKey = key;
     const homes = new Set<number>();
@@ -1553,7 +1572,7 @@ export class Renderer {
         if (this.scenery ? fellBy(g, b, this.sceneryDay) : !homes.has(b.id)) continue;
         out.push({ x: b.x, y: b.y, r: half + 10 });
       } else if (b.type === 'smithy' && forges.has(b.id)) out.push({ x: b.x, y: b.y, r: half + 20 });
-      else if (b.type === 'brazier') out.push({ x: b.x, y: b.y, r: 16 });
+      else if (b.type === 'brazier' && !b.unlit && !(this.scenery && fellBy(g, b, this.sceneryDay))) out.push({ x: b.x, y: b.y, r: 16 });
     }
     this.warmList = out;
     // 陰は昼の影と同じ向きと長さ（日は世界に決まった向きにある）。
@@ -1575,7 +1594,7 @@ export class Renderer {
     // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
     const snowAt = (x: number, y: number) => {
       const d = snowDepth(w.groundAt(x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
-      if (d <= 0 || w.blightAt(x, y)) return 0;
+      if (d <= 0 || nearSoil(w, x, y)) return 0;
       for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
       return d;
     };

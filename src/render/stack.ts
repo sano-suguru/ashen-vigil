@@ -188,12 +188,14 @@ export let bakeCount = 0;
  * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
  */
 let snow = 0;
-/** 一つ前の雪の段（段が変わった直後は、新しい段の絵が焼けるまで前の段の絵を描く）。 */
-let snowWas = 0;
+/** 一つ前の雪の段と、段が変わったフレーム（変わった直後の SNOW_SWAP_FRAMES の間は、新しい段の絵が焼けるまで前の段の絵を描く）。 */
+let snowWas = 0, snowSwapAt = -Infinity;
+const SNOW_SWAP_FRAMES = 600;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
   snow = step;
+  snowSwapAt = frameNo;
   // 今の段と前の段のほかの、雪の模型は捨てる（冬のうちに段が上下して、同じ模型を幾つも持たないように）。
   for (const key of models.keys()) {
     const m = /:s(\d+)$/.exec(key);
@@ -251,7 +253,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     return f;
   }
   // 雪の段が変わった直後は、見えている物がみな一度に焼き直しになる。前の段の絵があればそれを描き、新しい段は時間の余った時に焼く。
-  if (!ahead && snowWas !== snow) {
+  if (!ahead && snowWas !== snow && frameNo - snowSwapAt < SNOW_SWAP_FRAMES) {
     const old = baked.get(bakedKey(name, variant, ai, ruin, cut, scale, snowWas));
     if (old) {
       touch(old.page);
