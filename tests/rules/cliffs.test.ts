@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { CLIFF_RISE, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
+import { CLIFF_JUT, CLIFF_RISE, CLIFF_RISE_HI, CLIFF_RISE_LO, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import { newGame, SEED } from '../helpers/game';
 
@@ -45,7 +45,7 @@ describe('崖（§17）', () => {
     for (const p of cliffs) {
       expect(m.at(p.x, p.y, 20), `崖 (${p.x | 0},${p.y | 0})`).toBe(true);
       expect(m.li).toBe(p.level);
-      expect(Math.abs(m.v)).toBeLessThan(2);
+      expect(Math.abs(m.v - m.jut)).toBeLessThan(2);
       expect(m.f).toBeCloseTo(1, 5);
     }
     for (const a of cliffs)
@@ -97,9 +97,9 @@ test('地面の見た目の高さは、通れる所では跳ばない（跳ぶ�
   }
   expect(cells).toBeGreaterThan(1000);
   expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
-  // 坂の傾き（マスの対角で）と、塞がない低い壁の分まで。崖の消える先では、マスが低くなりかけた壁にかかることがあるが、
+  // 坂の傾き（マスの対角で）と、塞がない低い壁の分まで（いちばん高い壁の 3 分の 1）。崖の消える先では、マスが低くなりかけた壁にかかることがあるが、
   // 高い壁の途中には誰も立たない。
-  expect(worst).toBeLessThan(CLIFF_RISE / 3);
+  expect(worst).toBeLessThan(CLIFF_RISE_HI / 3);
 });
 
 test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {
@@ -123,4 +123,28 @@ test('壁の向きと等高線からの距離で、壁の上と下の折れ目�
   }
   expect(n).toBeGreaterThan(50);
   expect(worst).toBeLessThan(0.25);
+});
+
+test('崖の高さと形は崖ごとに違い、違いには原因がある（奥の盛り上がり・岩の硬さ。§17）', () => {
+  const g = newGame();
+  const m = g.world.cliffs, t = m.terrain;
+  const rows: { rise: number; jut: number; fall: number; behind: number }[] = [];
+  for (const p of g.world.props) {
+    if (p.kind !== 'cliff' || p.hidden || !m.at(p.x, p.y, 20) || m.f < 0.99) continue;
+    // 奥の盛り上がり（台の奥の方の地形の高さ）。
+    rows.push({ rise: m.rise, jut: m.jut, fall: m.fall, behind: t.hAt(p.x - m.nx * 80, p.y - m.ny * 80) - m.level });
+  }
+  expect(rows.length).toBeGreaterThan(50);
+  const rises = rows.map((r) => r.rise);
+  // 高さは幅いっぱいに散らばる（どこも同じ高さにしない）。
+  expect(Math.max(...rises) - Math.min(...rises)).toBeGreaterThan((CLIFF_RISE_HI - CLIFF_RISE_LO) / 2);
+  // 崩れていない崖では、奥の盛り上がりの高い半分の方が、低い半分より壁が高い。
+  const whole = rows.filter((r) => r.fall < 0.05).sort((a, b) => a.behind - b.behind);
+  const half = Math.floor(whole.length / 2), mean = (a: typeof whole) => a.reduce((s, r) => s + r.rise, 0) / a.length;
+  expect(mean(whole.slice(half))).toBeGreaterThan(mean(whole.slice(0, half)) + 4);
+  // 張り出す所と下がる所があり、崩れた所は一部だけ。
+  expect(rows.some((r) => r.jut > CLIFF_JUT / 2) && rows.some((r) => r.jut < -CLIFF_JUT / 2)).toBe(true);
+  const fallen = rows.filter((r) => r.fall > 0.5).length / rows.length;
+  expect(fallen).toBeGreaterThan(0);
+  expect(fallen).toBeLessThan(0.4);
 });

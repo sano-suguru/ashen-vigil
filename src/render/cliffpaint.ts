@@ -7,7 +7,7 @@
 import type { Prop } from '../game/types';
 import type { CliffMap } from '../world/cliffs';
 import { hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
-import { CLIFF_ALONG, CLIFF_SHADE_REACH, CLIFF_RISE, CLIFF_WALL } from '../world/cliffs';
+import { CLIFF_ALONG, CLIFF_JUT, CLIFF_SHADE_REACH, CLIFF_RISE_HI, CLIFF_WALL } from '../world/cliffs';
 import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 const hash2 = hash2__, valueNoise = valueNoise__;
 
@@ -17,9 +17,11 @@ const TOP = -CLIFF_WALL / 2, BOT = CLIFF_WALL / 2;
 const ROCK = [150, 148, 140], RIM = [206, 203, 192];
 /** 足元の暗がりの幅。 */
 const SHADOW = 6;
-/** 日と反対の向き（世界の単位ベクトル）と、壁から影が伸びる長さ（ほかの物の影と同じ長さの倍率で）。 */
+/** 日と反対の向き（世界の単位ベクトル）と、いちばん高い壁から影が伸びる長さ（ほかの物の影と同じ長さの倍率で）。 */
 const AWAY_X = -SUN_DIR[0], AWAY_Y = -SUN_DIR[1];
-const SHADE_LEN = Math.min(CLIFF_SHADE_REACH, (CLIFF_RISE * SUN_TUNE.len) / Math.tan(SUN_ELEV));
+const SHADE_LEN = Math.min(CLIFF_SHADE_REACH, (CLIFF_RISE_HI * SUN_TUNE.len) / Math.tan(SUN_ELEV));
+/** 崩れた崖の足元に石が溜まる幅（壁の下の端から）と、石の大きさの目安。 */
+const RUBBLE = 18, STONE = 2.4;
 /** 等高線から測る遠さ（高い側は縁の明るみまで、低い側は影の先まで）。 */
 export const CLIFF_VMAX = BOT + SHADE_LEN + 4;
 /** 崖の物から、段差か影がかかりうる遠さ。 */
@@ -85,12 +87,35 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     // 岩の層の割れ目（壁を横切る、ところどころの暗い線）。
     if (Math.abs(t - 0.45 - (valueNoise(along / 9, 3, seed + 627) - 0.5) * 0.5) < 0.07) k *= 1 - 0.25 * fk;
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.15;
-  } else if (v < BOT + SHADOW) {
+  } else {
+    if (map.fall > 0.01 && v < BOT + RUBBLE && rubble(map, x, y, v, seed, fk, rgb)) return;
+    if (v >= BOT + SHADOW) return;
     // 足元の暗がり（窪みに光が届きにくい分）。日を向いた崖の足元には付けない（日の側へ落ちた薄い影に見えた）。
     const t = (v - BOT) / SHADOW;
     k = 1 - 0.3 * (1 - t) * fk * backOf(map);
-  } else return;
+  }
   rgb[0] *= k; rgb[1] *= k; rgb[2] *= k;
+}
+
+/**
+ * 崩れた崖の足元に溜まった石（壁の下ほど多く、離れるほどまばら）。石の上の点なら rgb を石の色にして true。
+ * 石は小さな塊で、上の面を明るく、下の縁を暗くする。
+ */
+function rubble(map: CliffMap, x: number, y: number, v: number, seed: number, fk: number, rgb: number[]): boolean {
+  const dens = map.fall * fk * (1 - (v - BOT) / RUBBLE);
+  const th = 1 - 0.62 * dens;
+  const n = valueNoise(x / STONE, y / STONE, seed + 631);
+  // 石の影（石の下の縁）。
+  const below = valueNoise(x / STONE, (y - 1.2) / STONE, seed + 631);
+  if (n < th) {
+    if (below >= th) { rgb[0] *= 0.55; rgb[1] *= 0.55; rgb[2] *= 0.55; return true; }
+    return false;
+  }
+  // 石の上ほど明るく、縁ほど暗い。
+  const k = 0.82 + 0.4 * Math.min(1, (n - th) / 0.12);
+  const c = 0.85;
+  rgb[0] += (RIM[0] * 0.8 * k - rgb[0]) * c; rgb[1] += (RIM[1] * 0.8 * k - rgb[1]) * c; rgb[2] += (RIM[2] * 0.8 * k - rgb[2]) * c;
+  return true;
 }
 
 /** 測った点の壁が日に背を向けている度合い（0 は日を向く、1 は背を向く。cliffShade が影を落とすのは背を向けた崖）。 */
@@ -133,12 +158,17 @@ export function cliffShade(map: CliffMap, x: number, y: number, seed: number): n
   if (v < BOT) return map.f > 0.01 ? k : 0;
   for (let t = SHADE_STEP; t <= SHADE_LEN; t += SHADE_STEP) {
     const qx = x - AWAY_X * t, qy = y - AWAY_Y * t;
-    const vq = (level - map.hAt(qx, qy)) / g;
-    if (vq > BOT) continue;
+    const vq0 = (level - map.hAt(qx, qy)) / g;
+    if (vq0 - CLIFF_JUT > BOT) continue;
+    // 壁は岩の硬さで張り出し・下がり、高さも崖ごとに違う（CliffMap.shape）。
+    const rx = qx - nx * vq0, ry = qy - ny * vq0;
+    map.shape(rx, ry, li, -nx, -ny);
+    if (vq0 + map.sJut > BOT) continue;
     // 遮る壁の高さ（物の並びの途切れる先では低く、影も短くなって、端が日の向きに斜めに切れる）。
     // 壁の高さは岩らしく少しずつ違う（揃えると、崖の低くなる端で影の先がまっすぐに切れた）。
-    const fq = map.cover(qx - nx * vq, qy - ny * vq, li);
-    return fq * fq * (0.82 + 0.36 * valueNoise((qy * nx - qx * ny) / 9, level * 50, seed + 621)) - t / SHADE_LEN > 0 ? k : 0;
+    const fq = map.cover(rx, ry, li);
+    const hq = (fq * fq * map.sRise) / CLIFF_RISE_HI;
+    return hq * (0.82 + 0.36 * valueNoise((qy * nx - qx * ny) / 9, level * 50, seed + 621)) - t / SHADE_LEN > 0 ? k : 0;
   }
   return 0;
 }

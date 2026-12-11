@@ -2481,7 +2481,7 @@ export class World {
     this.eachCliffReach(p, (k) => {
       const gx = k % GRID_W, gy = (k - gx) / GRID_W;
       if (!m.at(gx * CELL + CELL / 2, gy * CELL + CELL / 2, CLIFF_CELL_REACH)) return;
-      if (m.li === p.level && CliffMap.blocks(m.v, m.f)) each(k);
+      if (m.li === p.level && CliffMap.blocks(m.v, m.f, m.rise)) each(k);
     });
   }
 
