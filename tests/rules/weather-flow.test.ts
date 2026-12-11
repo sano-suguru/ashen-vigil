@@ -664,17 +664,91 @@ describe('レビューで見つかった筋書き', () => {
   });
 
   test('明け方の近くで夜を決めても、今の天気を霧で断ち切らない', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const g = newGame(seed);
+    const g = newGame();
+    const toDawnAt = (sec: number, rs: number) => {
       g.weather = 'clear';
-      g.clock.t = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - 30;
-      g.wx.left = 500;
+      g.clock.t = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - sec;
+      g.wx.left = 1e5; // 夜の予定を足さず、霧のくじが最初のくじになるように
       g.wx.plan = [];
       g.wx.fogs = 0;
-      g.wx.nightDay = 0;
+      g.wx.rs = rs;
       Wx.planNight(g, false);
-      expect(g.wx.left).toBe(500);
+    };
+    // 日暮れに決めれば霧の出るくじの状態を探す（霧のくじが当たる状態）。
+    let rs = 1;
+    for (; rs < 1000; rs++) {
+      toDawnAt(nightLen(g.cal, g.clock.day), rs);
+      if (g.wx.plan.some((e) => e.w === 'fog')) break;
     }
+    expect(rs).toBeLessThan(1000);
+    // 同じくじで明け方の近くに決めると、霧は置かず、今の晴れも断ち切らない。
+    toDawnAt(30, rs);
+    expect(g.wx.left).toBe(1e5);
+    expect(g.wx.plan).toEqual([]);
+  });
+
+  test('夜を飛ばして季節が替わったら、夜明けの仕事の前に、季節に合わない先の天気を外す', () => {
+    const g = newGame();
+    let d = 1;
+    while (!(seasonOf(g.cal, d) === 2 && seasonOf(g.cal, d + 1) === 3)) d++;
+    g.clock.day = d;
+    g.clock.t = dayLen(g.cal, d) + 1;
+    g.weather = 'cloudy';
+    Wx.update(g, 0.01); // 秋の見立てに合わせる
+    g.wx.nightDay = d;
+    g.wx.left = nightLen(g.cal, d) + 200; // 曇りのまま明け、明けた後に秋の見立ての雨が来る予定
+    g.wx.plan = [{ w: 'rain', dur: 600, told: true }, { w: 'cloudy', dur: 600, told: false }];
+    g.passNight(); // 夜明けの仕事（onDawn）までで止まり、update は通らない
+    expect(seasonOf(g.cal, g.clock.day)).toBe(3);
+    expect(g.wx.season).toBe(3);
+    expect(g.wx.now).toBe('cloudy');
+    expect(g.wx.plan.some((e) => e.w === 'rain' || e.w === 'storm')).toBe(false);
+  });
+
+  test('夜を飛ばす間に来た春一番と大雨は、できごとの欄に出さない', () => {
+    const g = newGame();
+    for (const mark of ['gale', 'heavy'] as const) {
+      g.log.length = 0;
+      g.clock.t = dayLen(g.cal, g.clock.day) + 1;
+      g.weather = 'cloudy';
+      g.wx.nightDay = g.clock.day;
+      g.wx.left = 50;
+      g.wx.plan = [{ w: mark === 'gale' ? 'storm' : 'rain', dur: 1e5, told: true, mark }];
+      g.passNight();
+      expect(g.wx.now).toBe(mark === 'gale' ? 'storm' : 'rain'); // 飛ばす間に来ている
+      expect(g.log.some((l) => /春一番|大雨/.test(l.text))).toBe(false);
+      expect(g.wx.heavy).toBe(mark === 'heavy'); // 大雨の降り方（川へのたまり）は変わらない
+    }
+    // 昼から飛ばした時、夕方までに来た物も出さない。
+    g.log.length = 0;
+    g.clock.t = dayLen(g.cal, g.clock.day) * 0.6;
+    g.weather = 'cloudy';
+    g.wx.nightDay = g.clock.day;
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'rain', dur: 1e5, told: true, mark: 'heavy' }];
+    g.passNight();
+    expect(g.wx.now).toBe('rain');
+    expect(g.log.some((l) => /大雨/.test(l.text))).toBe(false);
+  });
+
+  test('天気を直接替えたら、兆しの出ていた先の天気は来ず、空も替えた天気のまま', () => {
+    const g = newGame();
+    g.clock.t = 100;
+    g.weather = 'cloudy';
+    g.wx.left = 30;
+    g.wx.plan = [{ w: 'storm', dur: 200, told: true }];
+    expect(Wx.sky(g)).toBe('storm');
+    g.weather = 'clear';
+    expect(Wx.sky(g)).toBe('clear');
+    expect(g.wx.plan.some((e) => e.w === 'storm')).toBe(false);
+  });
+
+  test('天気を直接替えて捨てた春一番は、まだ吹かせる', () => {
+    const g = newGame();
+    g.wx.galeDue = false; // 春一番を決めた時に印は使った
+    g.wx.plan = [{ w: 'storm', dur: 300, told: true, mark: 'gale' }];
+    g.weather = 'clear';
+    expect(g.wx.galeDue).toBe(true);
   });
 
   test('夕方の嵐がやんで長く晴れ、夜中に雨が来るなら、夕方に知らせ、住民も雨を話す', () => {
