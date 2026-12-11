@@ -6,7 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { Ground, FLOW_STEP, FRINGE } from './ground';
+import { Ground, FLOW_STEP, FRINGE, bakedGroundAt } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, type Warm, type Shade } from './snow';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
@@ -244,6 +244,8 @@ function treeLook(g: Game, p: Prop, season: number): number {
 
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
+/** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
+const WARM_EVERY = 30;
 /**
  * 穢れた土になっているかもしれない所（足跡を残さない）。地面を焼く時は、穢れの縁の前後 FRINGE を細かいノイズで穢れた土か草地かに
  * 振り分けるので、縁の帯の中は雪があっても足跡を残さない（足跡が穢れた土の上に乗らないように。帯の中の雪の上に残らないことは許す）。
@@ -262,8 +264,13 @@ function nearSoil(w: Game['world'], x: number, y: number): boolean {
 }
 /** 冬の地面に雪の陰を落とさない建物（地面に伏せた物と、雪の陰が見えないほど小さい物）。 */
 const NO_SHADE_TYPES = new Set<string>(['farm', 'graveplot', 'fencestep', 'brazier', 'noticeboard', 'ashstele']);
-/** 姿（variant）で形の変わらない建物（buildingLook が別の意味の数を入れる物）は、陰の形を一つの姿で取る。 */
-const SHADE_PLAIN_VARIANT = new Set<string>(['chapel', 'smithy', 'palisade', 'stonewall', 'palisade_gate', 'stonewall_gate']);
+/** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）は絵と同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
+function shadeVariant(b: Building): number {
+  if (b.type === 'smithy') return Math.min(2, Math.max(0, (b.tier ?? 1) - 1));
+  if (b.type === 'palisade' || b.type === 'stonewall') return b.plug ? 2 : b.patched ? 1 : 0;
+  if (b.type === 'chapel' || isGate(b.type)) return 0;
+  return b.variant;
+}
 /** 足跡を残さない屍者（宙に浮く・地の下を這う・吊られている・根を張って動かない・車輪で動く）。 */
 const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'banner', 'cart']);
 /** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
@@ -278,6 +285,8 @@ export class Renderer {
   private warmList: readonly Warm[] = NO_WARM;
   private shadeList: readonly Shade[] = NO_SHADE;
   private warmKey = '';
+  private warmQuick = '';
+  private warmTick = 0;
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
   private prints = new SnowPrints();
@@ -543,7 +552,7 @@ export class Renderer {
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
-    this.warmKey = '';
+    this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
     clearShadeMasks();
     const snow = snowStep(g.cal, g.clock.day);
@@ -1544,10 +1553,16 @@ export class Renderer {
    * 建物の数・建っている数・住む家・日が変わった時だけ数え直す（地面は暖かい所か陰が変わると焼き直すので、同じ値なら同じ並びを返す）。
    */
   private warmSpots(g: Game, step: number): void {
+    // 日・段・建物の数・早送りの日が変わった時はすぐに、ほかの変わり目（住む家・鍛冶屋・篝火の火・建物の姿）は WARM_EVERY フレームごとに見る。
+    // 全員と全建物を見るので、毎フレームは見ない（家に人が住んで地面が溶けるのが少し遅れても目立たない）。
+    const quick = `${g.clock.day}:${step}:${g.buildings.length}:${this.scenery ? this.sceneryDay : -1}`;
+    if (quick === this.warmQuick && ++this.warmTick < WARM_EVERY) return;
+    this.warmQuick = quick;
+    this.warmTick = 0;
     let lived = 0, standing = 0;
     // 住む家と建っている建物の組を、並びによらない混ぜた和で見る（素の和では、違う組が同じ値になる）。
     for (const r of g.residents) if (r.alive && r.homeId != null) lived = (lived + Math.imul(r.homeId + 1, 0x9e3779b1)) | 0;
-    for (const b of g.buildings) if (isStanding(b)) standing = (standing + Math.imul(b.id + 1, 0x85ebca6b)) | 0;
+    for (const b of g.buildings) if (isStanding(b)) standing = (standing + Math.imul(b.id + 1 + shadeVariant(b) * 0x10000, 0x85ebca6b)) | 0;
     // 火の落ちた鍛冶場は暖かくない（炉の姿と同じ決まり。buildingLook）。
     const sc = this.scenery ? g.lights.scenery : null;
     const forges = new Set<number>();
@@ -1559,7 +1574,7 @@ export class Renderer {
     // 火の入っていない篝火も暖かくない（薪の足りない夜）。
     let unlit = 0;
     for (const b of g.buildings) if (b.type === 'brazier' && b.unlit) unlit = (unlit + Math.imul(b.id + 1, 0xc2b2ae35)) | 0;
-    const key = `${g.clock.day}:${step}:${g.buildings.length}:${standing}:${lived}:${unlit}:${[...forges].join(',')}:${this.scenery ? this.sceneryDay : -1}`;
+    const key = `${quick}:${standing}:${lived}:${unlit}:${[...forges].join(',')}`;
     if (key === this.warmKey) return;
     this.warmKey = key;
     const homes = new Set<number>();
@@ -1580,8 +1595,7 @@ export class Renderer {
     const shade: Shade[] = [];
     for (const b of g.buildings) {
       if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
-      const v = SHADE_PLAIN_VARIANT.has(b.type) ? 0 : b.variant;
-      shade.push({ x: b.x, y: b.y, m: shadeMask(BUILD_DEFS[b.type].model, v, b.rot, BUILDING_SCALE, dx, dy) });
+      shade.push({ x: b.x, y: b.y, m: shadeMask(BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy) });
     }
     this.shadeList = shade;
   }
@@ -1593,7 +1607,7 @@ export class Renderer {
     const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
     // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
     const snowAt = (x: number, y: number) => {
-      const d = snowDepth(w.groundAt(x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
+      const d = snowDepth(bakedGroundAt(w, x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
       if (d <= 0 || nearSoil(w, x, y)) return 0;
       for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
       return d;

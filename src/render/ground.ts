@@ -366,6 +366,18 @@ type Scorch = World['scorches'][number];
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
 
+/**
+ * 焼いた地面のドット (x, y) の地面の種類（境目のぎざぎざと、灰の荒野の跡を灰の地面で描くのを、焼く時と同じに入れる）。
+ * 足跡が、焼いた地面で雪のない所（水・氷・灰の地）に乗らないように、焼く時の外で同じ種類を引く。
+ */
+export function bakedGroundAt(world: World, x: number, y: number): number {
+  const X = Math.floor(x), Y = Math.floor(y), seed = world.seed;
+  const jx = X + (hash2(X >> 1, Y >> 1, seed + 1) - 0.5) * 9, jy = Y + (hash2(X >> 1, Y >> 1, seed + 2) - 0.5) * 9;
+  const gx = Math.min(GRID_W - 1, Math.max(0, Math.floor(jx / CELL))), gy = Math.min(GRID_H - 1, Math.max(0, Math.floor(jy / CELL)));
+  const g0 = world.ground[gx + gy * GRID_W];
+  return g0 === G_RUIN && world.terrain.biome[gx + gy * GRID_W] === B_ASH ? G_WASTE : g0;
+}
+
 /** 一つの塊を焼く間の値と、一行を焼く処理。 */
 class ChunkBake {
   readonly seed: number;

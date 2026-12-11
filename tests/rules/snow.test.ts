@@ -6,7 +6,7 @@ import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS } from '../
 import { shadeMask } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
-import { Ground } from '../../src/render/ground';
+import { Ground, bakedGroundAt } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
@@ -130,6 +130,16 @@ describe('地面を焼く', () => {
       }
     expect(land).toBeGreaterThan(0);
     expect(snowy / land).toBeGreaterThan(0.5);
+    // 焼く時の外で引いた地面の種類（足跡が見る）は、ぎざぎざの境目でも焼いた地面と同じ：水と引いたドットは、冬でも色が変わらない。
+    let water = 0;
+    for (let py = 0; py < CHUNK; py++)
+      for (let px = 0; px < CHUNK; px++) {
+        if (bakedGroundAt(w, cx * CHUNK + px, cy * CHUNK + py) !== G_WATER) continue;
+        water++;
+        const i = (px + py * CHUNK) * 4;
+        for (let c = 0; c < 3; c++) expect(after[i + c]).toBe(before[i + c]);
+      }
+    expect(water).toBeGreaterThan(0);
   });
 
   test('雪の深さか暖かい所が変わった時だけ、塊を焼き直す', () => {
