@@ -2081,8 +2081,9 @@ export class Renderer {
     if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
-    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
+    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。
+    // 杭と縄は先に作る（建てる前の建物や柵の区画で、何日も張られたままになる）。
+    if (this.prefetchNow && name !== 'scaffold') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
       // 落とし物はカメラを回しても同じ向きで描くので、日の向きだけがずれる。
       const step = name === 'drop' ? 0 : (Math.PI * 2) / ANGLE_STEPS;
@@ -2869,7 +2870,7 @@ export class Renderer {
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline' && name !== 'drop') {
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
