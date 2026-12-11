@@ -712,10 +712,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
-  // 家へ歩いて着けないと分かった夜は、止まった所で朝を待つ（§31。着けない戸口へ一晩じゅう向かい直さない）。
-  //   地面が変われば（塞いでいた物が取り払われたなど）、また向かう。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
-  const hold = g.homeHold.get(r.id);
-  if (hold && hold.day === g.clock.day && hold.nav === g.world.navVersion && r.task?.kind !== 'flee') { r.moving = false; r.state = 'idle'; return; }
+  if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
@@ -725,15 +722,35 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
+  if (walkInside(g, r, b, dt)) deposit(g, r);
+}
+
+/**
+ * 籠もる所（家・聖堂）へ歩いて着けないと分かった夜（夜番明けの朝のうち）なら、止まった所で待たせて true（§31。着けない戸口へ
+ * 向かい直し続けない）。その夜（その朝）のうちは、地面の版が変わっても向かい直さない（門が開け閉めされるたびに版が変わり、
+ * そのたびに着けない戸口へ歩き直していた）。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
+ */
+function waitOutside(g: Game, r: Resident): boolean {
+  const hold = g.homeHold.get(r.id);
+  if (!hold || hold.day !== g.clock.day || hold.night !== g.night || r.task?.kind === 'flee') return false;
+  r.moving = false;
+  r.state = 'idle';
+  return true;
+}
+
+/** 籠もる所の戸口へ歩いて入る（入ったら true）。着けずに諦めたら覚えて（waitOutside）、止まった所で立つ。 */
+function walkInside(g: Game, r: Resident, b: Building, dt: number): boolean {
   tookGiveUp(r);
   if (walkToDoor(g, r, b, dt, 5)) {
-    if (r.carrying) deposit(g, r);
     enter(g, r, b);
     r.task = null;
-  } else if (tookGiveUp(r)) {
-    g.homeHold.set(r.id, { day: g.clock.day, nav: g.world.navVersion });
+    return true;
+  }
+  if (tookGiveUp(r)) {
+    g.homeHold.set(r.id, { day: g.clock.day, night: g.night });
     r.state = 'idle';
   }
+  return false;
 }
 
 function dayBehaviour(g: Game, r: Resident, dt: number): void {
@@ -2037,10 +2054,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     if (climbDown(g, r, dt)) return true;
     // 朝は眠り、昼過ぎから持ち場の近くで過ごす。
     if (g.clock.t < dayLen(g.cal, g.clock.day) * 0.4) {
-      if (r.inside == null) {
+      if (r.inside == null && !waitOutside(g, r)) {
         const s = shelterOf(g, r);
         if (s && (!r.task || r.task.kind !== 'home')) setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-        if (s && walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+        if (s) walkInside(g, r, s, dt);
       }
       return true;
     }
@@ -2983,10 +3000,11 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { id: number; x: 
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.cal, g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
+  if (waitOutside(g, r)) return true;
   const s = shelterOf(g, r);
   if (!s) return false;
   if (!r.task || r.task.kind !== 'home') setTask(g, r, 'home', s.doorX, s.doorY, s.id);
-  if (walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
+  walkInside(g, r, s, dt);
   return true;
 }
 

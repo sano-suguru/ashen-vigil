@@ -11,6 +11,7 @@ import * as Residents from '../../src/game/residents';
 import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
+import { dayLen } from '../../src/game/time';
 import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP } from '../helpers/game';
 
 const GIVE_UP = Residents.GIVE_UP_SEC;
@@ -163,7 +164,7 @@ describe('人の歩き方（§31）', () => {
     expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
   });
 
-  test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、一晩じゅう戸口へ向かい直さない）', () => {
+  test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
     const g = newGame();
     noRaids(g);
     teleport(g, g.home.x, g.home.y + 30);
@@ -171,8 +172,9 @@ describe('人の歩き方（§31）', () => {
     jumpToDusk(g);
     const r = someone(g);
     // 囲いの中に閉じ込める（家への道がない）。
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
-    g.world.navVersion++;
+    const w = g.world, ring: [number, number, number][] = [];
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const k = gx + x + (gy + y) * GRID_W; ring.push([k, w.baseNav[k], w.nav[k]]); }
+    moat(g, gx, gy, 2);
     const p = at(gx, gy);
     r.x = p.x; r.y = p.y; r.task = null;
     // 諦めるまでは戸口へ向かう。
@@ -190,10 +192,39 @@ describe('人の歩き方（§31）', () => {
     g.update(STEP, null);
     expect(r.task === f && r.moving, '逃げる先へ歩き出す').toBe(true);
     r.task = null;
-    // 地面が変われば（囲いが取り払われたなど）、また家へ向かう。
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) g.world.nav[gx + x + (gy + y) * GRID_W] = 0;
-    g.world.navVersion++;
+    // 囲いが取り払われても、その夜は待ち、次の夜は家へ向かう。
+    for (const [k, b, n] of ring) { w.baseNav[k] = b; w.nav[k] = n; }
+    w.baseVersion++;
+    w.navVersion++;
+    run(g, 5, { step: STEP });
+    expect(r.inside).toBeNull();
+    toDay(g);
+    jumpToDusk(g);
     expect(run(g, 60, { step: STEP, until: () => r.inside != null })).toBe(true);
+  });
+
+  test('夜番明けの朝に家へ歩いて着けない人も、止まった所で待つ（昼まで戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    g.clock.t = 1;
+    const { gx, gy } = openCell(g, 18, 300);
+    const r = someone(g);
+    if (r.job === 'watchman') r.job = 'farmer';
+    g.watchServed.set(r.id, { n: 1, last: g.clock.day - 1 });
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    // 朝のうち（眠る間）だけ見る。
+    const noon = dayLen(g.cal, g.clock.day) * 0.4;
+    expect(g.clock.t + 10).toBeLessThan(noon);
+    run(g, noon - g.clock.t - 1, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
   });
 
   test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない', () => {
