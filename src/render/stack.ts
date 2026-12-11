@@ -728,6 +728,15 @@ export function clearShadeMasks(): void {
   shadeMasks.clear();
 }
 
+function shadeMaskKey(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): string {
+  return `${name}:${variant}:${Math.round(rotIn / SHADE_ROT)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
+}
+
+/** その陰の形をもう作ってあるか（冬の前に一つずつ作っておく時に、作っていない物を探す）。 */
+export function hasShadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): boolean {
+  return shadeMasks.has(shadeMaskKey(name, variant, rotIn, scale, dx, dy));
+}
+
 /**
  * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。模型の柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
  * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
@@ -735,7 +744,7 @@ export function clearShadeMasks(): void {
 export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
   // 向きは刻みに丸める（柵と壁は一本ずつ向きが違うので、丸めないと本数だけ形を作って持つことになる）。
   const rot = Math.round(rotIn / SHADE_ROT) * SHADE_ROT;
-  const key = `${name}:${variant}:${Math.round(rotIn / SHADE_ROT)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
+  const key = shadeMaskKey(name, variant, rotIn, scale, dx, dy);
   const had = shadeMasks.get(key);
   if (had) return had;
   const m = model(name, variant, false);

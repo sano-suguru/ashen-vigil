@@ -6,11 +6,11 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { Ground, FLOW_STEP, FRINGE, bakedGroundAt } from './ground';
-import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
+import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
+import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge, blightDepth, safeDepth } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -254,6 +254,8 @@ function treeLook(g: Game, p: Prop, season: number): number {
   return treeVariant(p.variant, season);
 }
 
+// 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -274,8 +276,21 @@ function nearSoil(w: Game['world'], x: number, y: number): boolean {
   }
   return false;
 }
+/** 建物の陰の伸び（高さ 1 あたり）：昼の影と同じ向きと長さ（日は世界に決まった向きにある）。 */
+function shadeReach(): [number, number] {
+  const len = SUN_TUNE.len / Math.tan(SUN_ELEV);
+  return [-SUN_DIR[0] * len, -SUN_DIR[1] * len];
+}
 /** 冬の地面に雪の陰を落とさない建物（地面に伏せた物と、雪の陰が見えないほど小さい物）。 */
 const NO_SHADE_TYPES = new Set<string>(['farm', 'graveplot', 'fencestep', 'brazier', 'noticeboard', 'ashstele']);
+/** 冬の地面に雪の陰を落とす建物か。 */
+function castsShade(b: Building): boolean {
+  return isStanding(b) && !NO_SHADE_TYPES.has(b.type);
+}
+/** 建物の陰の形を頼む時の引数（雪の季節に使う形と、冬の前に作っておく形が同じになるよう、ここだけで決める）。 */
+function shadeArgs(b: Building, dx: number, dy: number): Parameters<typeof shadeMask> {
+  return [BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy];
+}
 /** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）は絵と同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
 function shadeVariant(b: Building): number {
   if (b.type === 'smithy') return Math.min(2, Math.max(0, (b.tier ?? 1) - 1));
@@ -299,6 +314,8 @@ export class Renderer {
   private warmKey = '';
   private warmQuick = '';
   private warmTick = 0;
+  /** 冬の前に陰の形を作っておく間合い（prepareShade。0 は作っていない形があるかもしれない）。 */
+  private shadeTick = 0;
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
   private prints = new SnowPrints();
@@ -572,6 +589,7 @@ export class Renderer {
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
     clearShadeMasks();
+    this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
@@ -718,6 +736,7 @@ export class Renderer {
     pm('下ごしらえ');
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
+      else if (this.camStill) this.prepareShade(g);
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
       this.ground.draw(ctx, cam.matrix(), view);
     }
@@ -742,6 +761,7 @@ export class Renderer {
     this.drawBridges(g, view);
     pm('橋');
     if (!sc) this.drawGroundMarks(g);
+    else this.prints.skip();
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
@@ -1610,27 +1630,50 @@ export class Renderer {
       else if (b.type === 'brazier' && !b.unlit && !(this.scenery && fellBy(g, b, this.sceneryDay))) out.push({ x: b.x, y: b.y, r: 16 });
     }
     this.warmList = out;
-    // 陰は昼の影と同じ向きと長さ（日は世界に決まった向きにある）。
-    const len = SUN_TUNE.len / Math.tan(SUN_ELEV), dx = -SUN_DIR[0] * len, dy = -SUN_DIR[1] * len;
+    const [dx, dy] = shadeReach();
     const shade: Shade[] = [];
-    for (const b of g.buildings) {
-      if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
-      shade.push({ x: b.x, y: b.y, m: shadeMask(BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy) });
-    }
+    for (const b of g.buildings) if (castsShade(b)) shade.push({ x: b.x, y: b.y, m: shadeMask(...shadeArgs(b, dx, dy)) });
     this.shadeList = shade;
+  }
+
+  /**
+   * 冬でない間、カメラが止まっているフレームに、建物の陰の形を一つずつ作っておく（回している間は絵を焼くので重ねない）。
+   * 作っていないと、冬に入った最初のフレームにすべての建物の形を一度に作り、画面が止まる。陰の形は雪の深さによらない。
+   * みな作ってある間は、建つ・姿が変わるのを WARM_EVERY フレームごとに見る。
+   */
+  private prepareShade(g: Game): void {
+    if (this.shadeTick > 0 && ++this.shadeTick < WARM_EVERY) return;
+    const [dx, dy] = shadeReach();
+    for (const b of g.buildings) {
+      if (!castsShade(b)) continue;
+      const args = shadeArgs(b, dx, dy);
+      if (hasShadeMask(...args)) continue;
+      shadeMask(...args);
+      this.shadeTick = 0;
+      return;
+    }
+    this.shadeTick = 1;
   }
 
   /** 雪の上の足跡（§50）：歩いている者の足元に残し、すぐに薄れる。雪のない日は何もしない。 */
   private drawPrints(g: Game): void {
     // 時の流れる間（人を描かない）は足跡も残さない。
-    if (!this.snowNow || g.flowing?.between) return;
+    if (!this.snowNow || g.flowing?.between) { this.prints.skip(); return; }
     const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
-    // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
-    const snowAt = (x: number, y: number) => {
-      const d = snowDepth(bakedGroundAt(w, x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
-      // 薄い所は、焼く時と同じくじでドットごとに雪か地面かが分かれるので、地面のドットには残さない。
-      if (d <= 0 || (d < 1 && seedHash(Math.floor(x), Math.floor(y), seed + SNOW_DOT_SEED) >= d * 1.25) || nearSoil(w, x, y)) return 0;
-      for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
+    // 地面を焼く時と同じ決まりで、ドット (x, y) の雪の厚さを見る（穢れた土にはない。焦げ跡は草が戻るにつれて雪がかぶる）。
+    const snowAt = (fx: number, fy: number) => {
+      const x = Math.floor(fx), y = Math.floor(fy), gr = bakedGroundAt(w, x, y);
+      let d = snowDepth(gr, level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
+      if (d <= 0) return 0;
+      let melt = 0;
+      for (const sc of w.scorches) {
+        const reach = sc.r * SCORCH_REACH;
+        if (Math.abs(x - sc.x) > reach || Math.abs(y - sc.y) > reach) continue;
+        if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) melt = Math.max(melt, scorchMelt(sc));
+      }
+      d *= 1 - melt;
+      // 薄い所は、焼く時と同じくじでドットごとに雪か地面かが分かれ、房と小石が顔を出す。地面のドットには残さない。
+      if (d <= 0 || (d < 1 && seedHash(x, y, seed + SNOW_DOT_SEED) >= d * 1.25) || pokesThrough(seed, gr, x, y, d) || nearSoil(w, x, y)) return 0;
       return d;
     };
     const view = this.cam.viewRect(40);
