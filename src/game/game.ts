@@ -876,8 +876,8 @@ export class Game {
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if (this.flowing) return;
-    // 休む間は世界の音を黙らせる。夕方の鐘と、メニューや手帳を操る音（ui_）は鳴らす。
-    if (this.resting && name !== 'bell_dusk' && !name.startsWith('ui_')) return;
+    // 休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。休む間にも開ける Esc のメニューと Tab の手帳の音は、画面の側が世界を通さずに鳴らす（main.ts の uiSound）。
+    if (this.resting && name !== 'bell_dusk') return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
     this.sfx.push({ name, x, y, volume, delay });
   }

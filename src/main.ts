@@ -472,6 +472,8 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 }
 
 // ---- キー（UI が開いている時の扱い） ----
+/** メニュー・手帳を開け閉めする音。世界の音（game.play）を通さないので、休む間でも鳴る。 */
+const uiSound = (name: 'ui_open' | 'ui_close') => audio.play(name);
 input.onKey = (code) => {
   // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。これまでの早送りで 5 歳の問いに答えている間は、選ぶ操作をそのまま通す。
   if (memory && !memory.m.waiting) {
@@ -499,19 +501,19 @@ input.onKey = (code) => {
   // 休んでいる・籠もっている間は、F で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。Esc はいつもどおりメニューを開いて止める。
   if (game.resting && ui.mode === 'none' && code === 'KeyF' && Hero.wake(game)) return true;
   if (code === 'Escape') {
-    if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
-    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.menu(game); uiSound('ui_open'); }
+    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   if (code === 'Tab') {
-    if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.self(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   return ui.blocking;
