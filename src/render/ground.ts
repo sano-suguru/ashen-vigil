@@ -13,6 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { cliffLook, cliffSegs, paintCliff as paintCliff__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -21,6 +22,7 @@ const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_O
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
+const paintCliff = paintCliff__, CLIFF_REACH_ = CLIFF_REACH;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
@@ -395,6 +397,8 @@ class ChunkBake {
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
+  /** 地面に描く崖の段差（開発中の見比べ。cliffpaint.ts）。 */
+  readonly cliffs: CliffSeg[]; readonly rowCliffs: CliffSeg[] = []; readonly rgb = [0, 0, 0];
 
   constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray) {
     const seed = (this.seed = world.seed);
@@ -420,6 +424,7 @@ class ChunkBake {
     this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
+    this.cliffs = cliffLook() === 'voxel' ? [] : cliffSegs(world.props, X0, Y0, X1, Y1);
   }
 
   /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
@@ -432,6 +437,9 @@ class ChunkBake {
     for (const bl of blights) if (!(Math.abs(y - bl.y) > bl.reach)) rowBlights.push(bl);
     for (const z of safe) if (Math.abs(y - z.y) < z.r + SAFE_OUT_ + 30) rowSafe.push(z);
     for (const sc of scorches) if (!(Math.abs(y - sc.y) > sc.r * SCORCH_REACH_)) rowScorches.push(sc);
+    const rowCliffs = this.rowCliffs, rgb = this.rgb;
+    rowCliffs.length = 0;
+    for (const c of this.cliffs) if (Math.abs(y - c.y) < CLIFF_REACH_) rowCliffs.push(c);
     const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
     micro.row(y);
@@ -651,6 +659,7 @@ class ChunkBake {
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
       }
+      if (rowCliffs.length && !wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(rowCliffs, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
       const i = (px + py * CHUNK) * 4;
       d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
     }
