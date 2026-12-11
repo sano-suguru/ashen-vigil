@@ -2,6 +2,7 @@
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
+import { SNOW_STEPS, type ShadeMask } from './snow';
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -90,6 +91,7 @@ let ahead = false;
 let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
+  swapMs = 0;
   // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
@@ -182,16 +184,32 @@ const MAX_PENDING = 600;
 /** これまでに焼いた数（テストの道具が、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
 
-/** 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32。renderer が毎フレーム決める）。 */
-let snow = false;
-export function setSnow(on: boolean): void {
-  snow = on;
+/**
+ * 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32）。値は地面と同じ雪の深さの段（0 は雪がない。snow.ts）で、
+ * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
+ */
+let snow = 0;
+/** 一つ前の雪の段（段が変わった後、新しい段の絵が焼けるまでは前の段の絵を描く。焼くのは一フレーム SNOW_SWAP_MS まで）。 */
+let snowWas = 0;
+/** 雪の段が変わった後、前の段の絵があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
+const SNOW_SWAP_MS = 3;
+let swapMs = 0, swapBaking = false;
+export function setSnow(step: number): void {
+  if (step === snow) return;
+  snowWas = snow;
+  snow = step;
+  // 今の段と前の段のほかの、雪の模型は捨てる（冬のうちに段が上下して、同じ模型を幾つも持たないように）。
+  for (const key of models.keys()) {
+    const m = /:s(\d+)$/.exec(key);
+    if (m && +m[1] !== snow && +m[1] !== snowWas) models.delete(key);
+  }
 }
 
-export function model(name: ModelName, variant: number, snowy = snow): VoxelModel {
+/** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
+export function model(name: ModelName, variant: number, snowy: number | false = snow): VoxelModel {
   // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じ模型を使う。
-  if (name === 'drop') snowy = false;
-  const key = `${name}:${variant}${snowy ? ':s' : ''}`;
+  const sn = name === 'drop' ? 0 : snowy || 0;
+  const key = `${name}:${variant}${sn ? ':s' + sn : ''}`;
   // 足場は建物ごと・段ごと・向きごとに組む大きな模型なので、決まった模型と分けて、最近使った幾つかだけを持つ。
   const store = name === 'scaffold' ? scaffoldModels : models;
   let m = store.get(key);
@@ -200,7 +218,7 @@ export function model(name: ModelName, variant: number, snowy = snow): VoxelMode
     return m;
   }
   m = buildModel(name, variant);
-  if (snowy) snowCover(m, name.length * 131 + variant);
+  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
   store.set(key, m);
   if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;
@@ -236,6 +254,28 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.delete(key);
     store.set(key, f);
     return f;
+  }
+  // 雪の段が変わった後は、見えている物がみな焼き直しになる。前の段の絵がある物は、一フレームに SNOW_SWAP_MS まで焼き、
+  // 越えた分は前の段の絵を描いて次のフレームへ回す（一度に焼いて画面が止まらないように。時間で打ち切らないので、いつかは焼き終わる）。
+  // 崩れ落ちる途中の絵は短い間しか描かないので、そのまま焼く。
+  if (!ahead && !swapBaking && snowWas !== snow && rq <= 4) {
+    const oldKey = bakedKey(name, variant, ai, ruin, cut, scale, snowWas);
+    const old = baked.get(oldKey), big = old ? undefined : bigBaked.get(oldKey);
+    if (old || big) {
+      if (swapMs >= SNOW_SWAP_MS) {
+        if (old) touch(old.page);
+        prefetchBaked(name, variant, angle, ruin, cut, scale);
+        return old ? old.b : big!;
+      }
+      const t0 = performance.now();
+      swapBaking = true;
+      try {
+        return lookupOrBake(name, variant, angle, ruin, cut, scale);
+      } finally {
+        swapBaking = false;
+        swapMs += performance.now() - t0;
+      }
+    }
   }
   // 先に焼く場所がない（ないと分かっている）間は、焼かない（焼いてから置き場がないと分かると、焼いた分が無駄になる）。
   if (ahead && rq <= 4 && (frameNo < aheadBlockedUntil || !roomAhead())) {
@@ -321,10 +361,10 @@ function ruinOfCode(code: number): number {
   return code <= 4 ? code / 4 : 1 + (code - 4) / 4;
 }
 
-function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
+function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sn = snow): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow && name !== 'drop' ? ':s' : ''}`; // 落とし物は冬も同じ模型（model）
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${sn && name !== 'drop' ? ':s' + sn : ''}`; // 落とし物は冬も同じ模型（model）
 }
 
 /**
@@ -679,6 +719,80 @@ const RIM_FAR = 10;
 /** 影の画素の種類：なし・中・根元に近い縁・遠い縁。 */
 const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
 
+const shadeMasks = new Map<string, ShadeMask>();
+/** 陰の縁をぼかす幅（単位）と、陰の形を作り分ける向きの刻み。 */
+const SHADE_BLUR = 2, SHADE_ROT = (Math.PI * 2) / 64;
+
+/** 作った陰の形を捨てる（世界が変わった時。建物の形と向きは世界ごとに違う）。 */
+export function clearShadeMasks(): void {
+  shadeMasks.clear();
+}
+
+/**
+ * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。模型の柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
+ * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
+ */
+export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
+  // 向きは刻みに丸める（柵と壁は一本ずつ向きが違うので、丸めないと本数だけ形を作って持つことになる）。
+  const rot = Math.round(rotIn / SHADE_ROT) * SHADE_ROT;
+  const key = `${name}:${variant}:${Math.round(rotIn / SHADE_ROT)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
+  const had = shadeMasks.get(key);
+  if (had) return had;
+  const m = model(name, variant, false);
+  const c = Math.cos(rot), s = Math.sin(rot), hw = m.w / 2, hd = m.d / 2;
+  const tops = new Float32Array(m.w * m.d);
+  let maxTop = 0;
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      let z = m.h - 1;
+      while (z >= 0 && !m.get(x, y, z)) z--;
+      tops[x + y * m.w] = (z + 1) * scale;
+      maxTop = Math.max(maxTop, (z + 1) * scale);
+    }
+  const R = Math.hypot(hw, hd) * scale, pad = SHADE_BLUR * 2 + 2;
+  const ex = dx * maxTop, ey = dy * maxTop;
+  const x0 = Math.floor(Math.min(-R, -R + ex)) - pad, y0 = Math.floor(Math.min(-R, -R + ey)) - pad;
+  const w = Math.ceil(Math.max(R, R + ex)) + pad - x0, h = Math.ceil(Math.max(R, R + ey)) + pad - y0;
+  const k = new Float32Array(w * h);
+  const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, sub = Math.max(1, Math.ceil(scale));
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      const top = tops[x + y * m.w];
+      if (top <= 0) continue;
+      const reach = top * len;
+      for (let v = 0; v < sub; v++)
+        for (let u = 0; u < sub; u++) {
+          const X = x + (u + 0.5) / sub - hw, Y = y + (v + 0.5) / sub - hd;
+          const ox = (X * c - Y * s) * scale, oy = (X * s + Y * c) * scale;
+          for (let t = 0; t <= reach; t += 1) {
+            const ix = Math.floor(ox + ux * t) - x0, iy = Math.floor(oy + uy * t) - y0;
+            k[ix + iy * w] = 1;
+          }
+        }
+    }
+  // 縁をぼかす（横と縦に箱で二度ずつ）。陰の縁で雪がくっきり切れず、まだらにほどける。
+  const tmp = new Float32Array(w * h);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const xx = x + i; if (xx >= 0 && xx < w) sum += k[xx + y * w]; }
+        tmp[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
+      }
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let i = -SHADE_BLUR; i <= SHADE_BLUR; i++) { const yy = y + i; if (yy >= 0 && yy < h) sum += tmp[x + yy * w]; }
+        k[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
+      }
+  }
+  const k8 = new Uint8Array(w * h);
+  for (let i = 0; i < k.length; i++) k8[i] = Math.round(k[i] * 255);
+  const out = { key, x0, y0, w, h, k: k8 };
+  shadeMasks.set(key, out);
+  return out;
+}
+
 /**
  * 影の絵を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表す鍵で、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素）。
  */
@@ -702,7 +816,7 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
 
 /** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale).replace(/:s$/, '')}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return `${bakedKey(name, variant, ai, ruin, cut, scale, 0)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
