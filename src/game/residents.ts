@@ -2309,13 +2309,12 @@ export function landShots(g: Game, dt: number): void {
       } else { an.state = 'run'; an.t = 2; } // 外れた矢がそばに刺さって驚く
     } else {
       const foe = g.undead.find((u) => u.id === sh.uid);
-      // 狙う時と同じく、燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・吊られた屍）には当てない。
-      if (!foe || foe.deadT > 0 || foe.burnT > 0) continue;
-      if (!reachable(sh, foe)) {
-        // 外れた矢と同じく、狙っていた所の地面に刺さって残る（§36。主人公の外れ矢と同じ形。body.ts の updateShots）。
+      // 着く前に倒れた・いなくなった敵、狙う時と同じく燃えている敵・届かない敵（飛ぶ間に高く上がった鴉・潜んだ敵・
+      // 吊られた屍）には当てない。矢は外れた矢と同じく、着いた所の地面に刺さって残る（§36。body.ts の updateShots と同じ形）。
+      if (!foe || foe.deadT > 0 || foe.burnT > 0 || !reachable(sh, foe)) {
         if (sh.style === 'pierce' && sh.fly) {
           sh.fly.life = sh.fly.t;
-          g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx!, ty: sh.fly.ty!, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+          g.addFx({ kind: 'arrow', x: sh.fx, y: sh.fy, z: 30, tx: sh.fly.tx ?? sh.fx, ty: sh.fly.ty ?? sh.fy, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
         }
         continue;
       }

@@ -166,4 +166,19 @@ describe('住民の矢・石', () => {
     g.shots = [];
     g.undead = g.undead.filter((o) => o !== crow);
   });
+
+  test('着く前に的が倒れた当たり矢も、地面に刺さって残る', () => {
+    const g = newGame();
+    const x = g.body.x + 40, y = g.body.y;
+    const z = g.spawnUndead('zombie', x, y, -1);
+    g.addFx({ kind: 'arrow', x: x - 40, y, z: 14, tx: x, ty: y, tz: 8, life: 0.45, fly: 0.3 });
+    const f = g.fx[g.fx.length - 1];
+    g.shots.push({ t: 0.3, uid: z.id, w: W_BOW, hit: true, dmg: 5, style: 'pierce', fx: x - 40, fy: y, fly: f });
+    z.deadT = 1;
+    f.t = 0.3;
+    Residents.landShots(g, 0.4);
+    expect(f.life).toBe(f.t);
+    expect(g.fx.some((o) => o.kind === 'arrow' && o !== f && o.life === Residents.ARROW_STUCK && o.tz === 0)).toBe(true);
+    g.undead = g.undead.filter((o) => o !== z);
+  });
 });
