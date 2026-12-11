@@ -17,7 +17,6 @@ import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { cliffLook } from './cliffpaint';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -1991,7 +1990,6 @@ export class Renderer {
     });
     for (const i of tp.idx) pick.push(i);
     pick.sort((a, b) => a - b);
-    const paintOnly = cliffLook() === 'paint';
     for (let j = 0; j < pick.length; j++) {
       const i = pick[j];
       const p = props[i];
@@ -2008,15 +2006,14 @@ export class Renderer {
       }
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
-      // 開発中の見比べ：崖を地面の絵だけで描く時は、モデルも影も裏の輪郭も出さない（cliffpaint.ts）。
-      if (p.kind === 'cliff' && import.meta.env.DEV && paintOnly) continue;
+      if (p.kind === 'cliff') continue; // 崖は地面の絵に描く（cliffpaint.ts）
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       // 向きは歩けるマスで塞ぐ形と同じ（world.ts の propRot）。
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
-      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
+      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
       // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。

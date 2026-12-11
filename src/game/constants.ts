@@ -15,7 +15,13 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, cliff: 1.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+
+/**
+ * 崖の帯（一つの崖の物が受け持つ所）の、等高線に沿う長さの半分と、等高線を横切る幅の半分。
+ * 崖は地面の絵に描き（render/cliffpaint.ts）、同じ帯のマスを塞ぐ（world.ts の eachCliffCell）。隣の崖の帯とは重ねてつなぐ。
+ */
+export const CLIFF_HALF_LEN = 19.5, CLIFF_HALF_W = 9;
 
 /** 集落の土地の広さ（柵の輪が最も広がった時の半径）。世界の置き方はこれで決める。 */
 export const RING_R = 330;

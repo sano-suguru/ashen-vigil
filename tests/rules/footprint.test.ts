@@ -8,8 +8,8 @@ import { FOOTPRINT_DATA, MODEL_DATA } from '../../src/game/footprint-data';
 import { footprintTable, modelTable } from '../helpers/footprint';
 import type { Game } from '../../src/game/game';
 import type { Prop } from '../../src/game/types';
-import { CELL, GRID_W } from '../../src/game/constants';
-import { G_GRASS, N_BLOCK, N_WALL, propRot } from '../../src/world/world';
+import { CELL, GRID_W, CLIFF_HALF_LEN } from '../../src/game/constants';
+import { G_GRASS, N_BLOCK, N_FREE, N_WALL, propRot } from '../../src/world/world';
 import { friendlyPassable, residentPassable } from '../../src/world/nav';
 import { hasStair, stairOf } from '../../src/game/watch';
 import * as Village from '../../src/game/village';
@@ -68,11 +68,11 @@ describe('模型の上から見た形', () => {
 });
 
 describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス」）', () => {
-  test('廃墟・目印・町の印・崖・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
+  test('廃墟・目印・町の印・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
-    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['cliff', 3, 9], ['camp', 1, 10]];
+    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['camp', 1, 10]];
     for (const [kind, n, r] of kinds)
       for (let v = 0; v < n; v++) {
         if (kind === 'landmark' && v === 2) continue; // 大橋は川の上にかかる物で、当たりがない（r = 0）
@@ -89,6 +89,36 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
           }
         w.props.pop();
       }
+  });
+
+  test('崖は、地面に描く岩肌の帯（等高線に沿う四角）を塞ぎ、帯は斜めにもすり抜けられない（§17）', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    for (const rot of [0, 0.6, 1.2, 2.3, Math.PI / 4]) {
+      w.props.push({ kind: 'cliff', variant: 0, x: at.x, y: at.y, r: 9, amount: 0, rot });
+      w.rebuildBaseNav();
+      const ax = Math.cos(rot), ay = Math.sin(rot);
+      // 帯の真ん中あたり（端の丸めを除く）で、高い側の空いたマスと低い側の空いたマスが、斜めにも隣り合わない。
+      const side = new Map<number, number>();
+      const R = Math.ceil(CLIFF_HALF_LEN / CELL) + 3;
+      for (let gy = Math.floor(at.y / CELL) - R; gy <= Math.floor(at.y / CELL) + R; gy++)
+        for (let gx = Math.floor(at.x / CELL) - R; gx <= Math.floor(at.x / CELL) + R; gx++) {
+          const dx = gx * CELL + CELL / 2 - at.x, dy = gy * CELL + CELL / 2 - at.y;
+          if (Math.abs(dx * ax + dy * ay) > CLIFF_HALF_LEN - CELL) continue;
+          const k = gx + gy * GRID_W;
+          if (w.baseNav[k] === N_FREE) side.set(k, Math.sign(-dx * ay + dy * ax));
+        }
+      let blocked = 0;
+      for (const [k, s] of side)
+        for (const d of [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1]) {
+          const o = side.get(k + d);
+          expect(o === undefined || o === s, `rot ${rot}`).toBe(true);
+        }
+      for (let k = 0; k < w.baseNav.length; k++) if (w.baseNav[k] === N_BLOCK && Math.hypot((k % GRID_W) * CELL - at.x, Math.floor(k / GRID_W) * CELL - at.y) < 40) blocked++;
+      expect(blocked, '塞ぐマスがある').toBeGreaterThan(8);
+      w.props.pop();
+    }
   });
 
   test('宿屋の跡は、建物の形いっぱいに塞ぐ（以前は真ん中の丸 r = 30 だけを塞ぎ、壁の辺りをすり抜けた）', () => {

@@ -566,8 +566,12 @@ describe('地図の部分的な直し', () => {
     const w = g.world;
     const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400 && p.x < GRID_W * CELL - 400 && p.y < GRID_H * CELL - 400);
     expect(c, '崖がある').toBeDefined();
-    w.openSettlement(c!.x, c!.y);
+    w.groundDirty.length = 0;
+    // 村の土を塗る輪（描き直しを伴う）の外、片付ける輪の内に崖が来るよう、少し離して開く。
+    w.openSettlement(c!.x + 300, c!.y);
     expect(c!.hidden).toBe(true);
+    // 崖は地面の絵なので、片付けた崖の所を描き直す（描いた岩肌が残ると、通れるのに崖に見える）。
+    expect(w.groundDirty.some((d) => d.x0 <= c!.x - 30 && d.x1 >= c!.x + 30 && d.y0 <= c!.y - 30 && d.y1 >= c!.y + 30)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
   });
 

@@ -7,7 +7,7 @@
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, CLIFF_HALF_LEN as CLIFF_HALF_LEN_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
@@ -25,7 +25,7 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
-const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
+const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_HALF_LEN = CLIFF_HALF_LEN_, CLIFF_HALF_W = CLIFF_HALF_W_;
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
@@ -2185,9 +2185,10 @@ export class World {
     for (const i of gone) {
       const p = this.props[i];
       if (p.kind !== 'cliff') { this.openCells(i, opened); continue; }
-      const f = footprint(`${p.kind}:${p.variant}`);
-      if (!f) continue;
-      eachFootCell(f, p.x, p.y, propRot(p, i), (k) => {
+      // 崖は地面の絵なので、描き直す（帯の外の影の分も）。
+      const R = CLIFF_HALF_LEN + 20;
+      this.groundDirty.push({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R });
+      eachCliffCell(p, (k) => {
         const gx = k % GRID_W, gy = (k - gx) / GRID_W;
         if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.cellBlocks(k)) return;
         this.propCell[k] = -1;
@@ -2330,6 +2331,7 @@ export class World {
         }
     }
     // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵とマス」）。
+    if (p.kind === 'cliff') { eachCliffCell(p, mark); return; }
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
   }
@@ -2480,6 +2482,20 @@ function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
     if (r <= 0) return v;
   }
   return items[items.length - 1][0];
+}
+
+/**
+ * 崖の帯のマス：真ん中が帯（等高線に沿う長さ CLIFF_HALF_LEN・幅 CLIFF_HALF_W の四角）に入るマス。
+ * 地面の絵の岩肌（render/cliffpaint.ts）と同じ形なので、描いた段差の所だけが通れない。帯は二マスより厚く、斜めにすり抜けない。
+ */
+export function eachCliffCell(p: Prop, each: (k: number) => void): void {
+  const r = p.rot ?? 0, ax = Math.cos(r), ay = Math.sin(r);
+  const R = CLIFF_HALF_LEN + CELL;
+  for (let gy = Math.max(1, Math.floor((p.y - R) / CELL)); gy <= Math.min(GRID_H - 2, Math.floor((p.y + R) / CELL)); gy++)
+    for (let gx = Math.max(1, Math.floor((p.x - R) / CELL)); gx <= Math.min(GRID_W - 2, Math.floor((p.x + R) / CELL)); gx++) {
+      const dx = gx * CELL + CELL / 2 - p.x, dy = gy * CELL + CELL / 2 - p.y;
+      if (Math.abs(dx * ax + dy * ay) <= CLIFF_HALF_LEN && Math.abs(-dx * ay + dy * ax) <= CLIFF_HALF_W) each(gx + gy * GRID_W);
+    }
 }
 
 /**

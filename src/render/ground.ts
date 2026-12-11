@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { cliffLook, cliffSegs, paintCliff as paintCliff__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
+import { cliffSegs, paintCliff as paintCliff__, CLIFF_REACH, type CliffSeg } from './cliffpaint';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -397,7 +397,7 @@ class ChunkBake {
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
-  /** 地面に描く崖の段差（開発中の見比べ。cliffpaint.ts）。 */
+  /** 地面に描く崖の段差（cliffpaint.ts）。 */
   readonly cliffs: CliffSeg[]; readonly rowCliffs: CliffSeg[] = []; readonly rgb = [0, 0, 0];
 
   constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly ctx: CanvasRenderingContext2D, readonly d: Uint8ClampedArray) {
@@ -424,7 +424,7 @@ class ChunkBake {
     this.nBlight = blightNoises(seed); this.nSafe = safeNoises(seed);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
     this.ground = world.ground; this.biome = world.terrain.biome;
-    this.cliffs = cliffLook() === 'voxel' ? [] : cliffSegs(world.props, X0, Y0, X1, Y1);
+    this.cliffs = cliffSegs(world.props, X0, Y0, X1, Y1);
   }
 
   /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
