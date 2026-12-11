@@ -124,7 +124,7 @@ const SUN_ELEV = (40 * Math.PI) / 180;
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const SUN_TUNE = { face: 0.5, sh: 0.35, figSh: 0.45, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /**
- * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・跳ぶ・倒れる・宙の者）に地に着いて見せるための物で、
+ * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
  */
 const ROUND_FADE_SUN = 0.15;
@@ -454,6 +454,8 @@ export class Renderer {
   private shadowBoxes: number[] = [];
   /** 雲を引いた写しに、影の絵を写してある四角。 */
   private workBoxes: number[] = [];
+  /** このフレームの日の影に、雲の影を引いたか（足元の丸い影を、雲が日の影を消した分だけ戻す）。 */
+  private frameCloudMask = false;
   private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
   /** このフレームに落とす人物の影（影の絵・画面の四角）。人物は動くので、影の絵には残さず、毎フレーム写しの上に描く。 */
   private figDraws: ShadowDraws = { cvs: [], rect: [] };
@@ -1918,6 +1920,7 @@ export class Renderer {
     const T = SUN_TUNE;
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
+    this.frameCloudMask = false;
     if (sun.k <= 0.02 || T.sh <= 0) return;
     const cv = (this.shadowCv ??= document.createElement('canvas'));
     const sc = (this.shadowCtx ??= cv.getContext('2d')!);
@@ -1946,6 +1949,7 @@ export class Renderer {
     // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
+    this.frameCloudMask = !!mask;
     let src = cv;
     if (mask || figs.cvs.length) {
       const wk = (this.shadowWork ??= document.createElement('canvas'));
@@ -2062,6 +2066,8 @@ export class Renderer {
     const cast = owner && !wet ? this.castOf(owner) : null;
     // 形の日の影が出ている分だけ、丸い影を薄める。
     let lit = cast && this.frameSun.k > 0.02 && SUN_TUNE.sh > 0 ? Math.min(1, this.frameSun.k / ROUND_FADE_SUN) : 0;
+    // 雲の影の中では形の影も消えるので、消えた分だけ丸い影を残す（影がどちらもなくなって、宙に浮いて見えないように）。
+    if (lit > 0 && this.frameCloudMask) lit *= 1 - this.clouds.coverAt(s.x, s.y);
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2 && !wet) {
       for (let i = 0; i < this.frameLights.length; i++) {
@@ -4519,7 +4525,6 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
   return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: (0.62 + (0.5 - 0.62) * t) * f };
 }
 
-/** 特別な場所の祭壇の主の見た目。 */
 /** 足元の影と火の影の楕円の絵（半径と傾きごと）。 */
 const dotEllipses = new Map<string, HTMLCanvasElement>();
 /** 火の影の楕円の傾きを丸める刻み（火の揺れと歩く向きで、絵を作り直し続けないように）。 */
