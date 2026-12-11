@@ -11,7 +11,7 @@ import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
-import { treeVariant } from '../art/models';
+import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -1558,7 +1558,7 @@ export class Renderer {
     void time;
   }
 
-  // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
+  // ---- 地面に描くもの（血の跡・落ち先など） ----
 
   /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
   private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
@@ -2328,7 +2328,15 @@ export class Renderer {
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
-        if (!this.wallOnLine(g, b)) this.pushRopeLine(list, { x: b.x, y: b.y, rot: b.rot, len: b.w, seed: b.id & 15 }, true);
+        // 門の区画は門柱の所まで張り、間は空ける（門へは先に道が着いているので、縄を渡すと人が縄を抜けて通る）。
+        if (!this.wallOnLine(g, b)) {
+          const seed = b.id & 15;
+          if (!isGate(b.type)) this.pushRopeLine(list, { x: b.x, y: b.y, rot: b.rot, len: b.w, seed }, true);
+          else {
+            const post = (16 - GATE_POST) / 32 * b.w, len = b.w / 2 - post, ux = Math.cos(b.rot), uy = Math.sin(b.rot);
+            for (const k of [-1, 1]) { const t = k * (post + len / 2); this.pushRopeLine(list, { x: b.x + ux * t, y: b.y + uy * t, rot: b.rot, len, seed: (seed + k + 16) & 15 }, true); }
+          }
+        }
         continue;
       }
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
