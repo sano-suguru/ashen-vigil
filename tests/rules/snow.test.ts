@@ -2,7 +2,7 @@
 // 足跡は雪の上にだけ残り、すぐに消える。
 import { describe, expect, test } from 'vitest';
 import { makeCalendar } from '../../src/game/time';
-import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS } from '../../src/render/snow';
+import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
@@ -164,6 +164,7 @@ describe('地面を焼く', () => {
     let at = -1;
     for (let k = GRID_W * 4; k < w.ground.length - GRID_W * 4 && at < 0; k++)
       if ([-3, 0, 3].every((dy) => [-3, 0, 3].every((dx) => w.ground[k + dx + dy * GRID_W] === G_GRASS))) at = k;
+    expect(at).toBeGreaterThanOrEqual(0);
     const x = (at % GRID_W) * CELL + CELL / 2, y = Math.floor(at / GRID_W) * CELL + CELL / 2;
     const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK), had = w.scorches;
     const snowyIn = (age: number) => {
@@ -187,6 +188,9 @@ describe('地面を焼く', () => {
       expect(snowyIn(REGROW_DAYS * 0.5)).toBeGreaterThan(0);
       expect(snowyIn(REGROW_DAYS * 0.95)).toBeGreaterThan(snowyIn(REGROW_DAYS * 0.5));
       expect(snowyIn(REGROW_DAYS * 0.95)).toBeGreaterThan(0.4);
+      // 浄めた集落の跡（焦げを描かず、草が戻るのを待つ所）は、焼いたばかりでも雪を溶かさない。
+      expect(scorchMelt({ age: 0, regrow: true })).toBe(0);
+      expect(scorchMelt({ age: 0 })).toBe(1);
     } finally {
       w.scorches = had;
     }

@@ -50,8 +50,12 @@ const SHAPE: Record<Exclude<Feet, 'drag'>, readonly (readonly [number, number, n
 const TONE: readonly (readonly [string, number])[] = [['84,96,124', 0.85], ['104,116,142', 0.7], ['230,236,244', 0.4]];
 /** 引きずった筋は浅いので、足跡より淡い。 */
 const DRAG_ALPHA = 0.55;
-/** 足跡を残す雪の厚さの下限（ごく薄い雪のまだらには残さない。地面の見える所に、跡の点だけが散らばって見える）。 */
-const MIN_DEPTH = 0.2;
+/**
+ * 足跡を残す雪の厚さの下限と、残す点の割合の下限（ごく薄い雪やまだらな雪には残さない。地面の見える所に、跡の点だけが散らばって見える）。
+ * 雪のない点だけを落とすので、雪の縁では跡の一部が欠ける。
+ */
+const MIN_DEPTH = 0.2, MIN_SHARE = 0.5;
+const NO_DOTS: number[] = [];
 
 /** 足跡：置いた所と時刻・形・向き・引きずった筋の長さと、描く点（地面のドットの x, y, 濃さ, 不透明さの倍率を並べたもの。雪のある点だけ）。 */
 type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
@@ -144,9 +148,12 @@ export class SnowPrints {
  */
 function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len: number, snowAt: (x: number, y: number) => number): number[] {
   const out: number[] = [];
+  let tried = 0;
   const put = (wx: number, wy: number, tone: number, k: number) => {
     const dx = Math.floor(wx), dy = Math.floor(wy);
-    for (let i = 0; i < out.length; i += 4) if (out[i] === dx && out[i + 1] === dy) return; // 同じドットに二度描かない
+    // 同じドットに二つの点が落ちたら、二度描かずに深い方（濃さの番号の小さい方）を残す。
+    for (let i = 0; i < out.length; i += 4) if (out[i] === dx && out[i + 1] === dy) { if (tone < out[i + 2]) out[i + 2] = tone; return; }
+    tried++;
     if (snowAt(dx, dy) > MIN_DEPTH) out.push(dx, dy, tone, k);
   };
   if (feet === 'drag') {
@@ -156,10 +163,10 @@ function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len
       const b = -len * (i / n);
       put(x + ux * b, y + uy * b, i < 2 ? 0 : 1, DRAG_ALPHA);
     }
-    return out;
+    return out.length >= tried * MIN_SHARE * 4 ? out : NO_DOTS;
   }
   // 横の向き（歩いた向きの左）。
   const sx = -uy, sy = ux;
   for (const [f, sd, tone] of SHAPE[feet]) put(x + ux * f + sx * sd, y + uy * f + sy * sd, tone, 1);
-  return out;
+  return out.length >= tried * MIN_SHARE * 4 ? out : NO_DOTS;
 }

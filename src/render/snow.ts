@@ -3,10 +3,12 @@
 // 風の吹き溜まりのむら、人の住む家のまわりの暖かさ、建物の陰（日の当たらない側は溶けにくい）。冬の進みで、初めはうっすら・真冬は深く・終わりは溶けて地面が増える。
 import {
   G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD,
+  REGROW_DAYS as REGROW_DAYS__,
 } from '../world/world';
 import { valueNoise } from '../core/rng';
-import { REGROW_DAYS } from '../world/world';
 import { seasonOf, seasonDay, type WorldCalendar } from '../game/time';
+// 焼く時の重い繰り返しから呼ぶので、world.ts の値は手元に写す（CLAUDE.md）。
+const REGROW_DAYS = REGROW_DAYS__;
 
 /** 雪の深さの段の数（地面と物の絵は段が変わった時だけ焼き直す）。 */
 export const SNOW_STEPS = 4;
@@ -50,9 +52,12 @@ export function driftAt(x: number, y: number, seed: number): number {
   return valueNoise(x / DRIFT_X, y / DRIFT_Y, seed + DRIFT_SEED) * 0.75 + valueNoise(x / DRIFT_FINE, y / DRIFT_FINE, seed + DRIFT_FINE_SEED) * 0.25;
 }
 
-/** 焦げ跡が雪を溶かす強さ（0..1）：焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる（焼く側と足跡が同じ値を使う）。 */
-export function scorchMelt(sc: { age: number }): number {
-  return 1 - Math.min(1, sc.age / REGROW_DAYS);
+/**
+ * 焦げ跡が雪を溶かす強さ（0..1）：焦げの残るうちは雪がなく、草が戻るにつれて雪がかぶる（焼く側と足跡が同じ値を使う）。
+ * 浄めた集落の跡に草が戻るのを待つ所（regrow）は、焦げを描かないので雪も溶かさない（理由の見えない丸い穴にしない）。
+ */
+export function scorchMelt(sc: { age: number; regrow?: boolean }): number {
+  return sc.regrow ? 0 : 1 - Math.min(1, sc.age / REGROW_DAYS);
 }
 
 /** 暖かい所（人の住む家・炉）：そのまわりは雪が溶けて地面が見える。 */
