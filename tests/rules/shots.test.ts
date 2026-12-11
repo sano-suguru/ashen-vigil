@@ -1,10 +1,11 @@
 // 住民の矢・石（設計書 §36）：当たり外れは放つ時に決め、傷・倒れる・逃げるは矢・石が着いた時に出す（矢より先に獲物が倒れて見えないように）。
 import { describe, expect, test } from 'vitest';
-import type { Game } from '../../src/game/game';
+import type { Game, Fx } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
 import { newGame, STEP, teleport, toDay, noRaids, standSpot } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 import * as Motion from '../../src/game/motion';
+import { W_BOW, W_HUNT } from '../../src/game/height';
 
 function deer(g: Game, x: number, y: number, hp = 40): Animal {
   const an: Animal = { id: g.id(), kind: 'deer', x, y, dir: 0, heading: 0, hp, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: x, homeY: y };
@@ -92,5 +93,44 @@ describe('住民の矢・石', () => {
     Residents.landShots(g, 0.2);
     expect(u.hp).toBe(before);
     g.undead = g.undead.filter((o) => o !== u);
+  });
+
+  test('飛んでいる間に届かなくなった敵（弓の届かない高さへ上がった鴉・潜んだ敵・吊られた屍）には、着いても当たらない', () => {
+    const g = newGame();
+    const x = g.home.x + 900, y = g.home.y + 900;
+    const crow = g.spawnUndead('crow', x, y, -1);
+    const hp = crow.hp;
+    crow.fly = 5; // 見張りの矢が届く低さで射られる
+    const f: Fx = { kind: 'arrow', x: x - 40, y, z: 14, tx: x, ty: y, tz: 8, life: 1, fly: 0.3, t: 0 }; // 主人公から遠く、addFx では置かれないので手で作る
+    g.shots.push({ t: 0.3, uid: crow.id, w: W_BOW, hit: true, dmg: 5, style: 'pierce', fx: x - 40, fy: y, fly: f });
+    crow.fly = 20; // 矢が飛ぶ間に、台の上の弓の届かない高さへ上がる
+    crow.x += 6;
+    Residents.landShots(g, 0.1);
+    expect(f.tx, '届かなくなった的を矢は追わない').toBe(x);
+    Residents.landShots(g, 0.3);
+    expect(crow.hp, '高く上がった鴉').toBe(hp);
+    // 狩人の弓（地上から鴉を射る）はもっと高くまで届く：同じ高さなら当たり、それより上がれば当たらない。
+    g.shots.push({ t: 0.3, uid: crow.id, w: W_HUNT, hit: true, dmg: 5, style: 'pierce', fx: x - 40, fy: y });
+    Residents.landShots(g, 0.4);
+    expect(crow.hp, '狩人の矢は届く').toBeLessThan(hp);
+    const h1 = crow.hp;
+    g.shots.push({ t: 0.3, uid: crow.id, w: W_HUNT, hit: true, dmg: 5, style: 'pierce', fx: x - 40, fy: y });
+    crow.fly = 60;
+    Residents.landShots(g, 0.4);
+    expect(crow.hp, '狩人の矢も届かない高さ').toBe(h1);
+    // 潜んだ敵・吊られた屍にも当たらない（石も同じ）。
+    const z = g.spawnUndead('zombie', x + 30, y, -1);
+    const zh = z.hp;
+    g.shots.push({ t: 0.3, uid: z.id, w: W_BOW, hit: true, dmg: 5, style: 'blunt', fx: x - 40, fy: y });
+    z.lurk = true;
+    Residents.landShots(g, 0.4);
+    expect(z.hp, '潜んだ敵').toBe(zh);
+    z.lurk = false;
+    g.shots.push({ t: 0.3, uid: z.id, w: W_BOW, hit: true, dmg: 5, style: 'blunt', fx: x - 40, fy: y });
+    z.hang = true;
+    Residents.landShots(g, 0.4);
+    expect(z.hp, '吊られた屍').toBe(zh);
+    expect(g.shots.length).toBe(0);
+    g.undead = g.undead.filter((o) => o !== crow && o !== z);
   });
 });
