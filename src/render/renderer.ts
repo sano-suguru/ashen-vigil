@@ -11,7 +11,7 @@ import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
-import { treeVariant } from '../art/models';
+import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -24,6 +24,7 @@ import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
+import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
 import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
@@ -1557,7 +1558,7 @@ export class Renderer {
     void time;
   }
 
-  // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
+  // ---- 地面に描くもの（血の跡・落ち先など） ----
 
   /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
   private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
@@ -1731,19 +1732,6 @@ export class Renderer {
     this.drawPrints(g);
     const ha = heroAloft(g);
     if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
-    // 計画中の柵の区画（薄い線）。
-    for (const b of g.buildings) {
-      if (b.progress > 0 || !isWall(b.type)) continue;
-      const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
-      const a = cam.toScreen(b.x - ca * b.w / 2, b.y - sa * b.w / 2), c = cam.toScreen(b.x + ca * b.w / 2, b.y + sa * b.w / 2);
-      ctx.strokeStyle = 'rgba(156,128,64,0.5)';
-      ctx.setLineDash([4 * this.dpr, 4 * this.dpr]);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
   }
 
   /**
@@ -2337,7 +2325,20 @@ export class Renderer {
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
       if (!inView(b.x, b.y, b.evict ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
-      if (b.progress <= 0 && isWall(b.type)) continue;
+      if (b.progress <= 0 && isWall(b.type)) {
+        // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
+        // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
+        // 門の区画は門柱の所まで張り、間は空ける（門へは先に道が着いているので、縄を渡すと人が縄を抜けて通る）。
+        if (!this.wallOnLine(g, b)) {
+          const seed = b.id & 15;
+          if (!isGate(b.type)) this.pushRopeLine(list, { x: b.x, y: b.y, rot: b.rot, len: b.w, seed }, true);
+          else {
+            const post = (16 - GATE_POST) / 32 * b.w, len = b.w / 2 - post, ux = Math.cos(b.rot), uy = Math.sin(b.rot);
+            for (const k of [-1, 1]) { const t = k * (post + len / 2); this.pushRopeLine(list, { x: b.x + ux * t, y: b.y + uy * t, rot: b.rot, len, seed: (seed + k + 16) & 15 }, true); }
+          }
+        }
+        continue;
+      }
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
@@ -2360,11 +2361,13 @@ export class Renderer {
       // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
       if (b.type === 'farm' && b.evict)
         for (const r of this.ropeSides(b)) {
-          const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
-          const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
-          if (out < 0) { list.push({ key: key - 1, draw, shadow }); continue; }
-          for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
+          if (out < 0) {
+            const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
+            list.push({ key: key - 1, draw: () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1) });
+            continue;
+          }
+          this.pushRopeLine(list, r, false);
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
@@ -3164,6 +3167,21 @@ export class Renderer {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
     }
+  }
+
+  /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
+  private pushRopeLine(list: Drawable[], r: { x: number; y: number; rot: number; len: number; seed: number }, bothEnds: boolean): void {
+    const a = this.cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed, bothEnds);
+    const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
+    for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
+  }
+
+  /** 建て始める前の柵・石壁 b の区画に、ほかの柵・石壁（建て替えられる前の柵や、その瓦礫）があるか。 */
+  private wallOnLine(g: Game, b: Building): boolean {
+    const s = g.settlement(b.sid);
+    if (!s || b.ring == null) return false;
+    const lv = wallLv(b, s);
+    return g.bOf(s).some((o) => o !== b && o.ring === b.ring && o.progress > 0 && isWall(o.type) && wallLv(o, s) === lv);
   }
 
   /**
