@@ -65,7 +65,7 @@ export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
  * 建物が地面に落とす陰の形（建物の中心からの、1 単位ごとの升目。値は 0..1 で、縁はぼかしてある）。
  * 日の向きは世界に決まっているので、建物の形と向きごとに一度作れば変わらない（stack.ts の shadeMask）。
  */
-export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Float32Array };
+export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Uint8Array };
 /** 建物の陰：その建物の中心と、陰の形。 */
 export type Shade = { x: number; y: number; m: ShadeMask };
 
@@ -75,7 +75,7 @@ export function shadeAt(shade: readonly Shade[], x: number, y: number): number {
   for (const s of shade) {
     const ix = Math.floor(x - s.x) - s.m.x0, iy = Math.floor(y - s.y) - s.m.y0;
     if (ix < 0 || iy < 0 || ix >= s.m.w || iy >= s.m.h) continue;
-    k = Math.max(k, s.m.k[ix + iy * s.m.w]);
+    k = Math.max(k, s.m.k[ix + iy * s.m.w] / 255);
   }
   return k;
 }

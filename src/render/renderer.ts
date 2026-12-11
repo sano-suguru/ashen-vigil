@@ -9,7 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { Ground, FLOW_STEP } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, type Warm, type Shade } from './snow';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -264,7 +264,7 @@ export class Renderer {
   private warmKey = '';
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
-  private readonly prints = new SnowPrints();
+  private prints = new SnowPrints();
   /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -528,6 +528,8 @@ export class Renderer {
     this.ground = new Ground(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = '';
+    this.prints = new SnowPrints();
+    clearShadeMasks();
     const snow = snowStep(g.cal, g.clock.day);
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
@@ -1527,9 +1529,18 @@ export class Renderer {
    */
   private warmSpots(g: Game, step: number): void {
     let lived = 0, standing = 0;
-    for (const r of g.residents) if (r.alive && r.homeId != null) lived += r.homeId + 1;
-    for (const b of g.buildings) if (isStanding(b)) standing += b.id + 1;
-    const key = `${g.clock.day}:${step}:${g.buildings.length}:${standing}:${lived}:${this.scenery ? this.sceneryDay : -1}`;
+    // 住む家と建っている建物の組を、並びによらない混ぜた和で見る（素の和では、違う組が同じ値になる）。
+    for (const r of g.residents) if (r.alive && r.homeId != null) lived = (lived + Math.imul(r.homeId + 1, 0x9e3779b1)) | 0;
+    for (const b of g.buildings) if (isStanding(b)) standing = (standing + Math.imul(b.id + 1, 0x85ebca6b)) | 0;
+    // 火の落ちた鍛冶場は暖かくない（炉の姿と同じ決まり。buildingLook）。
+    const sc = this.scenery ? g.lights.scenery : null;
+    const forges = new Set<number>();
+    for (const b of g.buildings) {
+      if (b.type !== 'smithy' || !isStanding(b)) continue;
+      const st = g.settlement(b.sid);
+      if (sc ? !fellBy(g, b, sc.day) : !!st && (forgingAt(g, st) || hasBlacksmith(g, st))) forges.add(b.id);
+    }
+    const key = `${g.clock.day}:${step}:${g.buildings.length}:${standing}:${lived}:${[...forges].join(',')}:${this.scenery ? this.sceneryDay : -1}`;
     if (key === this.warmKey) return;
     this.warmKey = key;
     const homes = new Set<number>();
@@ -1541,7 +1552,7 @@ export class Renderer {
       if (b.type === 'house') {
         if (this.scenery ? fellBy(g, b, this.sceneryDay) : !homes.has(b.id)) continue;
         out.push({ x: b.x, y: b.y, r: half + 10 });
-      } else if (b.type === 'smithy') out.push({ x: b.x, y: b.y, r: half + 20 });
+      } else if (b.type === 'smithy' && forges.has(b.id)) out.push({ x: b.x, y: b.y, r: half + 20 });
       else if (b.type === 'brazier') out.push({ x: b.x, y: b.y, r: 16 });
     }
     this.warmList = out;

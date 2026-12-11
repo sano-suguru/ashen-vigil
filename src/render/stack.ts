@@ -188,8 +188,17 @@ export let bakeCount = 0;
  * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
  */
 let snow = 0;
+/** 一つ前の雪の段（段が変わった直後は、新しい段の絵が焼けるまで前の段の絵を描く）。 */
+let snowWas = 0;
 export function setSnow(step: number): void {
+  if (step === snow) return;
+  snowWas = snow;
   snow = step;
+  // 今の段と前の段のほかの、雪の模型は捨てる（冬のうちに段が上下して、同じ模型を幾つも持たないように）。
+  for (const key of models.keys()) {
+    const m = /:s(\d+)$/.exec(key);
+    if (m && +m[1] !== snow && +m[1] !== snowWas) models.delete(key);
+  }
 }
 
 /** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
@@ -240,6 +249,15 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.delete(key);
     store.set(key, f);
     return f;
+  }
+  // 雪の段が変わった直後は、見えている物がみな一度に焼き直しになる。前の段の絵があればそれを描き、新しい段は時間の余った時に焼く。
+  if (!ahead && snowWas !== snow) {
+    const old = baked.get(bakedKey(name, variant, ai, ruin, cut, scale, snowWas));
+    if (old) {
+      touch(old.page);
+      prefetchBaked(name, variant, angle, ruin, cut, scale);
+      return old.b;
+    }
   }
   // 先に焼く場所がない（ないと分かっている）間は、焼かない（焼いてから置き場がないと分かると、焼いた分が無駄になる）。
   if (ahead && rq <= 4 && (frameNo < aheadBlockedUntil || !roomAhead())) {
@@ -311,10 +329,10 @@ function ruinOfCode(code: number): number {
   return code <= 4 ? code / 4 : 1 + (code - 4) / 4;
 }
 
-function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
+function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sn = snow): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' + snow : ''}`;
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${sn ? ':s' + sn : ''}`;
 }
 
 /**
@@ -657,15 +675,22 @@ const RIM_FAR = 10;
 const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
 
 const shadeMasks = new Map<string, ShadeMask>();
-/** 陰の縁をぼかす幅（単位）。 */
-const SHADE_BLUR = 2;
+/** 陰の縁をぼかす幅（単位）と、陰の形を作り分ける向きの刻み。 */
+const SHADE_BLUR = 2, SHADE_ROT = (Math.PI * 2) / 64;
+
+/** 作った陰の形を捨てる（世界が変わった時。建物の形と向きは世界ごとに違う）。 */
+export function clearShadeMasks(): void {
+  shadeMasks.clear();
+}
 
 /**
  * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。模型の柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
  * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
  */
-export function shadeMask(name: ModelName, variant: number, rot: number, scale: number, dx: number, dy: number): ShadeMask {
-  const key = `${name}:${variant}:${rot.toFixed(3)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
+export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
+  // 向きは刻みに丸める（柵と壁は一本ずつ向きが違うので、丸めないと本数だけ形を作って持つことになる）。
+  const rot = Math.round(rotIn / SHADE_ROT) * SHADE_ROT;
+  const key = `${name}:${variant}:${Math.round(rotIn / SHADE_ROT)}:${scale}:${dx.toFixed(3)}:${dy.toFixed(3)}`;
   const had = shadeMasks.get(key);
   if (had) return had;
   const m = model(name, variant, false);
@@ -716,7 +741,9 @@ export function shadeMask(name: ModelName, variant: number, rot: number, scale: 
         k[x + y * w] = sum / (SHADE_BLUR * 2 + 1);
       }
   }
-  const out = { key, x0, y0, w, h, k };
+  const k8 = new Uint8Array(w * h);
+  for (let i = 0; i < k.length; i++) k8[i] = Math.round(k[i] * 255);
+  const out = { key, x0, y0, w, h, k: k8 };
   shadeMasks.set(key, out);
   return out;
 }
@@ -744,7 +771,7 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
 
 /** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale).replace(/:s$/, '')}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return `${bakedKey(name, variant, ai, ruin, cut, scale, 0)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */

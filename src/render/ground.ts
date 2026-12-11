@@ -694,7 +694,7 @@ class ChunkBake {
           const sm = s.m, ix = Math.floor(x - s.x) - sm.x0;
           if (ix >= 0 && ix < sm.w) { const v = sm.k[ix + (Math.floor(y - s.y) - sm.y0) * sm.w]; if (v > shadeK) shadeK = v; }
         }
-        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK);
+        const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255);
         // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
         const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + 313) < depth * 1.25);
         if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {
