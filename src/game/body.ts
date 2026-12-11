@@ -21,7 +21,8 @@ import * as Residents from './residents';
 import * as Jobs from './jobs';
 import * as Height from './height';
 import * as Downed from './downed';
-import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
+import { plantsTorch } from './motion';
+import { BOW_DRAW, DROP_WIND } from './beat';
 import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
@@ -203,8 +204,11 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 行動の進行。
   if (k.action !== 'none') {
     // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44）。
+    const was = k.actionT;
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
+      // 風を切る音は、溜めの後に振り出す瞬間に（住民の振りと同じ）。
+      if (was < BODY.attackWind && k.actionT >= BODY.attackWind) g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, comboStep(g).heavy ? 1.25 : 1);
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
         swingHit(g);
@@ -264,7 +268,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.staminaDelay = STAMINA.delay;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
-    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
   } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。

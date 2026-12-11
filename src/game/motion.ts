@@ -1,4 +1,5 @@
-// 住民の動きの拍子（描く姿のフレームと、打つ音・木屑が出る瞬間をそろえる）。ゲームの規則には響かない。
+// 住民の動きの拍子（描く姿のフレームと、打つ音・木屑が出る瞬間をそろえる）。姿を決めるだけで規則には響かないが、
+// 仕事の結果（物が出る・建ち進む・仕上がる）は、拍子の打つ瞬間（beat.ts の beatHit）に出す（residents.ts・expedition.ts・npc.ts）。
 // 働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り を、拍子ひとつ（r.anim で BEAT）で回す。打つ瞬間に音と木屑・石片を出す。
 // 攻撃：溜め → 打つ（ここで当たる） → 振り抜く → 戻る。当たった後の姿は r.strikeT（当てて・放ってからの秒数）で決める。
 import { DOWN_BLEED } from './constants';
@@ -7,21 +8,14 @@ import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
+import { BEAT, WORK_RATE, PRAY_CYCLE, MELEE_WIND, BOW_DRAW, workFrame } from './beat';
+export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, MELEE_WIND, MELEE_HIT, BOW_DRAW, DROP_WIND, workFrame, beatHit, prayChime } from './beat';
 /** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const personAt = personAt_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
 
-/** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
-export const BEAT = 2.4;
-/** 木を切る・石を割る間に r.anim が 1 秒に進む量（住民と、木を伐る主人公で同じ）。 */
-export const WORK_RATE = 3;
-/** 主人公の手作業ごとの拍子の速さ（作業の秒数に掛けて、働く姿の拍子 BEAT の単位にする。住民の同じ仕事の r.anim と同じ速さ）。 */
-export const CHANNEL_RATE: Record<string, number> = {
-  chop: WORK_RATE, mine: WORK_RATE, salvage: WORK_RATE, build: WORK_RATE, forge: WORK_RATE, herb: WORK_RATE, altar: WORK_RATE,
-  tend: 2.5, harvest: 2.5, butcher: 2, tendwound: 2,
-};
 /** 鐘の綱を一度引く秒数（大きな鐘は、何度か引いて揺れを付けてから鳴る）。 */
 export const ROPE_PULL = 1.5;
 
@@ -59,20 +53,6 @@ export function plantsTorch(kind: string | undefined): boolean {
   return kind != null && kind !== 'altar';
 }
 
-/** 拍子の中で打つ所（0〜1）。ここで「打つ」のフレームに入り、音と木屑が出る。 */
-const HIT_AT = 0.55;
-
-/** 働く姿のフレーム（0 振り上げる途中・1 振り上げ切る・2 打つ・3 跳ね返り）。溜めを長く、打つのは一瞬。 */
-export function workFrame(anim: number): number {
-  const p = (((anim / BEAT) % 1) + 1) % 1;
-  return p < 0.25 ? 0 : p < HIT_AT ? 1 : p < 0.68 ? 2 : 3;
-}
-
-/** prev から now へ進む間に、打つ瞬間を越えたか。 */
-export function beatHit(prev: number, now: number): boolean {
-  return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
-}
-
 /** 狩り：一矢ごとの秒数（弓を上げてから放つまで）と、放った後に弓を下ろすまでその場に立つ秒数（residents.ts の hunt）。 */
 export const HUNT_SHOT = 2.2, HUNT_FOLLOW = 0.4;
 
@@ -88,9 +68,6 @@ export function huntFrame(t: { t: number; n?: number }): number {
   }
   return s < 1.1 ? 0 : 1;
 }
-
-/** 祈る姿の一巡りの秒数。 */
-export const PRAY_CYCLE = 4;
 
 /**
  * 祈る姿のフレーム（0 手を合わせる・1 頭を垂れていく・2 深く頭を垂れる・3 頭を上げていく）。打つ拍子より遅く、
@@ -118,10 +95,6 @@ export function workFrameOf(r: Resident, hold?: Hold): number {
   return workFrame(r.anim);
 }
 
-/** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃）。 */
-export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
-/** 弓を引き絞る秒数・石を持ち上げる秒数（residents.ts の shoot と同じ）。 */
-export const BOW_DRAW = 0.6, DROP_WIND = 0.5;
 
 /**
  * 攻撃の姿のフレーム。攻撃していなければ -1。
@@ -209,6 +182,17 @@ export function fallenFrame(since: number, left: number): 0 | 1 {
   const l = Math.max(0, Math.min(1, left));
   const period = 1.6 + (1 - l) * 2.2, up = 0.5 * l + 0.15;
   return (since / period) % 1 < up ? 1 : 0;
+}
+
+/** 屍者が振り下ろす姿を、当たる前に見せる秒数（溜めの短い種類は、溜めの 4 割まで）。 */
+export const UNDEAD_STRIKE = 0.12;
+
+/**
+ * 屍者の振りの姿のフレーム（0 溜め・1 振り下ろす）。wind は当たるまでの秒（USTATS）。当たる少し前に振り下ろす姿へ移る。
+ * 移る時を種類の溜めに合わせる：決まった秒で移すと、溜めの短い者は振り下ろす姿を見せないまま当たり、長い者は振り下ろしたまま待つ。
+ */
+export function undeadSwingFrame(attackT: number, wind: number): 0 | 1 {
+  return attackT < wind - Math.min(UNDEAD_STRIKE, wind * 0.4) ? 0 : 1;
 }
 
 /** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */

@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP } from './ground';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -16,6 +16,7 @@ import { PileSpots } from './pilespot';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
+import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
@@ -60,7 +61,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, BEAST, threatNear } from '../game/undead';
+import { bellSwinging, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -274,6 +275,8 @@ export class Renderer {
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
   private fallAt = new Map<number, number>();
+  /** 建てかけの建物（消えた時に、落ちた集落なら土煙を上げる）。 */
+  private sites = new Map<number, Building>();
   /** フレームごとの建物の姿（lookOf）。建物の写し（これまでの早送り）ごとに別に持つ。 */
   private looks = new WeakMap<Building, { frame: number; lk: ReturnType<typeof buildingLook> }>();
   private lookFrame = 0;
@@ -508,6 +511,7 @@ export class Renderer {
     this.ground = new Ground(g.world);
     this.builds.clear();
     this.fallAt.clear();
+    this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
     this.buildsReady = false;
@@ -2272,6 +2276,8 @@ export class Renderer {
 
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
   private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
+    // 討たれた屍騎士がまだ滑っている間は、その亡骸を描かない（滑り終えたら、倒れた姿と入れ替わる。drawUndead）。
+    if (c.knight && g.undead.some((u) => u.corpse && u.deadT > 0 && (u.kbX != null || u.kbY != null))) return;
     const r = g.resident(c.rid);
     const sp = c.bones ? bonesFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
     if (!sp) return;
@@ -2355,12 +2361,24 @@ export class Renderer {
       const done = b.progress >= 1, code = seen.get(b.id);
       seen.set(b.id, stamp * 4 + (done ? 1 : 0) + (b.broken ? 2 : 0));
       const prev = code != null, wasDone = prev && (code & 1) === 1, wasBroken = prev && (code & 2) === 2;
+      if (done) this.sites.delete(b.id); // 建ち上がった物は、もう建てかけではない（画面の外で建っても。後で片付けられても土煙を上げない）
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
       if (done && !b.broken && !wasDone) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       // これまでの早送りでは建物は崩れない（昔の景色は壊れのない姿で描き、終わりにいまの姿へ戻るだけ）。
       else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
+      if (!done && b.progress > 0) this.sites.set(b.id, b);
     }
+    // 落ちた集落の建てかけは、崩れずに片付けられて消える（settlement.ts）。消えた所に、崩れた時と同じ土煙を上げる（崩れと合わせて BURST_MAX まで）。
+    // 建物の並びを替えた時（早送りの出入り）は、覚え直すだけ。
+    let gone = fall.length;
+    for (const [id, b] of this.sites) {
+      if (Math.floor((seen.get(id) ?? 0) / 4) === stamp) continue;
+      this.sites.delete(id);
+      if (!this.buildsReady || this.scenery || !g.settlement(b.sid)?.fallen || gone >= BURST_MAX) continue;
+      if (Math.abs(b.x - cam.x) <= rx && Math.abs(b.y - cam.y) <= ry) { this.burst(b, lapse, true); gone++; }
+    }
+    if (!this.buildsReady) this.sites.clear();
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
@@ -2368,7 +2386,7 @@ export class Renderer {
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
     for (const b of fall.slice(0, BURST_MAX)) {
       this.fallAt.set(b.id, time);
-      // 初めの間（傷んだ姿のまま立っている間）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
+      // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
       for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
@@ -2394,10 +2412,8 @@ export class Renderer {
     // これまでの早送りでは建物は崩れない（落ちた集落の昔の写しは、壊れた姿のまま）。
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
-    const k = (this.now - t) / FALL_SEC;
-    if (k >= 1) return lk;
-    // 初めはゆっくり、やがて一気に落ちる。
-    return { ...lk, ruin: 1 + Math.max(0.01, k * k) };
+    if (this.now - t >= FALL_SEC) return lk;
+    return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
   }
 
   /** 建物の足元に土煙の粒を撒く。 */
@@ -3160,9 +3176,11 @@ export class Renderer {
 
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
+    // 討たれた屍騎士は、滑り終えた所に騎士の亡骸（g.corpses）が残るので、滑り終えたら倒れた姿を描かない（二人に見えないように）。
+    if (dead && u.corpse && u.kbX == null && u.kbY == null) return;
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {
-      const a = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+      const a = undeadAlpha(u);
       for (let i = u.segs.length; i >= 1; i--) {
         const p = u.segs[i - 1], q = i === 1 ? u : u.segs[i - 2];
         const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
@@ -3187,7 +3205,7 @@ export class Renderer {
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
     else if (u.staggerT > 0 && !(u.kind === 'armor' && u.guard > 0)) pose = 'stagger';
-    else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
+    else if (u.winding) { pose = 'attack'; frame = Motion.undeadSwingFrame(u.attackT, USTATS[u.kind].wind); }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
@@ -3248,7 +3266,7 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
     }
-    const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+    const alpha = undeadAlpha(u);
     const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
@@ -3348,7 +3366,7 @@ export class Renderer {
     // 作業の進み具合。
     if (k.channel && !k.dead) {
       const s = this.cam.toScreen(k.x, k.y, top + 3);
-      this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
+      this.bar(s.x, s.y, 16 * this.cam.zoom, Math.min(1, k.channel.t / k.channel.total), '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
     }
     if (!k.dead) this.drawLoad(g, k.x, k.y, top);
   }
@@ -3503,7 +3521,7 @@ export class Renderer {
     // 倒れた騎士と、夜明けに人へ戻って眠り込んだ呪われた騎士（§28）は、伏せた姿。
     const asleep = !n.dead && n.rid != null && g.resident(n.rid)?.slumberT != null;
     if (n.dead || asleep) pose = 'down';
-    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
+    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < KNIGHT_WIND ? 0 : n.actionT < KNIGHT_HIT + 0.1 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
     const torch = !n.dead && !asleep && holdsTorch(g, 'n' + n.id); // 暗がりでは松明、明るい所で戦う時は盾（hands.ts）
     if (asleep) { /* 伏せたまま */ }
     else if (n.action === 'hurt') pose = 'hurt';
@@ -3511,7 +3529,11 @@ export class Renderer {
     else if (n.action === 'none' && !n.dead && !torch && Brawl.guarding(g, { kind: 'npc', id: n.id, x: n.x, y: n.y })) pose = 'block'; // 振りかぶりに気づいて盾を構える（弾く・受ける。§44）
     else if (n.action === 'none' && n.moving) pose = 'walk';
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
+    // 廃村の瓦礫を掘る間は、主人公と同じ、つるはしを振る働く姿（打つ瞬間に音と石片。npc.ts）。
+    const dig = pose === 'idle' && !asleep ? digFrame(g, n) : -1;
+    const sp = dig >= 0
+      ? knightWorkFigure('pick', viewStep(step, this.cam.angle), dig, n.gear)
+      : knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     this.rememberCast(n, sp, pose !== 'down');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
@@ -3803,8 +3825,8 @@ export class Renderer {
           break;
         }
         case 'gas': {
-          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。半径 40）。
-          const r = (16 + Math.min(1, p * 6) * 26) * z;
+          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。病の届く半径と同じ広がり）。
+          const r = GAS.r * gasSpread(p) * z;
           const a = 0.6 * (1 - p * p);
           for (let i = 0; i < 6; i++) {
             const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;

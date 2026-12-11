@@ -44,6 +44,20 @@ describe('膨れ屍', () => {
     expect(g.gas).toHaveLength(0);
   });
 
+  test('瘴気の縁にいる住民には、靄が広がって届いてから、病のくじを引く', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = bloatedAt(g);
+    const [r] = addAdults(g, g.home, 1);
+    r.x = u.x + GAS.r - 4; r.y = u.y; r.task = null; r.infectedDay = undefined;
+    UndeadSys.damageUndead(g, u, 999, 0, 0);
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).not.toContain(r.id); // 破れた所に湧いた靄は、まだ縁まで来ていない
+    UndeadSys.updateGas(g, GAS.life / 6);
+    expect(g.gas[0].hit).toContain(r.id);
+  });
+
   test('瘴気の外の住民は感染しない', () => {
     const g = newGame();
     noRaids(g);

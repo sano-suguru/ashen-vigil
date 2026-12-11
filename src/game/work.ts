@@ -11,7 +11,7 @@ import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
 import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
-import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
+import { chapelOf, chapelStanding, settlementAt, ringBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -426,8 +426,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   s.belledDay = g.clock.day;
   Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
-  g.play('bell_dusk');
-  swingBell(g, s, 4);
+  ringBell(g, s, 'ring');
 }
 
 // ---- 誓いを立てる・立て直す・解く（§29） ----
