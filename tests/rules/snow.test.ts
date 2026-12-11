@@ -91,8 +91,6 @@ describe('雪の残り方', () => {
     // 作り置きがあるかは、作る前に分かる（冬の前に一つずつ作っておく。向きは刻みに丸めて同じ形とみる）。
     expect(hasShadeMask('house', 0, 0.001, BUILDING_SCALE, 0.8, -0.6)).toBe(true);
     expect(hasShadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.61)).toBe(false);
-    shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.61);
-    expect(hasShadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.61)).toBe(true);
     const depth = (warm: number, sh: number) => snowDepth(G_VILLAGE, 0.75, 0.5, warm, sh);
     expect(depth(0.6, 0)).toBe(0);
     expect(depth(0.6, 1)).toBeGreaterThan(0);

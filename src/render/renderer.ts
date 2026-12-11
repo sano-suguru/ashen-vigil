@@ -273,6 +273,14 @@ function shadeReach(): [number, number] {
 }
 /** 冬の地面に雪の陰を落とさない建物（地面に伏せた物と、雪の陰が見えないほど小さい物）。 */
 const NO_SHADE_TYPES = new Set<string>(['farm', 'graveplot', 'fencestep', 'brazier', 'noticeboard', 'ashstele']);
+/** 冬の地面に雪の陰を落とす建物か。 */
+function castsShade(b: Building): boolean {
+  return isStanding(b) && !NO_SHADE_TYPES.has(b.type);
+}
+/** 建物の陰の形を頼む時の引数（雪の季節に使う形と、冬の前に作っておく形が同じになるよう、ここだけで決める）。 */
+function shadeArgs(b: Building, dx: number, dy: number): Parameters<typeof shadeMask> {
+  return [BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy];
+}
 /** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）は絵と同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
 function shadeVariant(b: Building): number {
   if (b.type === 'smithy') return Math.min(2, Math.max(0, (b.tier ?? 1) - 1));
@@ -716,7 +724,7 @@ export class Renderer {
     pm('下ごしらえ');
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
-      else this.prepareShade(g);
+      else if (this.camStill) this.prepareShade(g);
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
       this.ground.draw(ctx, cam.matrix(), view);
     }
@@ -1612,15 +1620,12 @@ export class Renderer {
     this.warmList = out;
     const [dx, dy] = shadeReach();
     const shade: Shade[] = [];
-    for (const b of g.buildings) {
-      if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
-      shade.push({ x: b.x, y: b.y, m: shadeMask(BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy) });
-    }
+    for (const b of g.buildings) if (castsShade(b)) shade.push({ x: b.x, y: b.y, m: shadeMask(...shadeArgs(b, dx, dy)) });
     this.shadeList = shade;
   }
 
   /**
-   * 冬でない間に、建物の陰の形を一フレームに一つずつ作っておく（§50）。
+   * 冬でない間、カメラが止まっているフレームに、建物の陰の形を一つずつ作っておく（§50。回している間は絵を焼くので重ねない）。
    * 作っていないと、冬に入った最初のフレームにすべての建物の形を一度に作り、画面が止まる。陰の形は雪の深さによらない。
    * みな作ってある間は、建つ・姿が変わるのを WARM_EVERY フレームごとに見る。
    */
@@ -1628,10 +1633,10 @@ export class Renderer {
     if (this.shadeTick > 0 && ++this.shadeTick < WARM_EVERY) return;
     const [dx, dy] = shadeReach();
     for (const b of g.buildings) {
-      if (!isStanding(b) || NO_SHADE_TYPES.has(b.type)) continue;
-      const name = BUILD_DEFS[b.type].model, v = shadeVariant(b);
-      if (hasShadeMask(name, v, b.rot, BUILDING_SCALE, dx, dy)) continue;
-      shadeMask(name, v, b.rot, BUILDING_SCALE, dx, dy);
+      if (!castsShade(b)) continue;
+      const args = shadeArgs(b, dx, dy);
+      if (hasShadeMask(...args)) continue;
+      shadeMask(...args);
       this.shadeTick = 0;
       return;
     }
