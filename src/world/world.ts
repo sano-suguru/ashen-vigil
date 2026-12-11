@@ -7,7 +7,7 @@
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { CliffMap, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -27,9 +27,11 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
-/** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
+// 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
+const cliffBlocks = CliffMap.blocks;
 /** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
 export const CLIFF_PROP_GAP = 8;
+/** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
 export const CLIFF_MIN_HILL = 150, CLIFF_MIN_CHAIN = 6;
 interface CliffCand { x: number; y: number; li: number; variant: number; cell: number; }
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
@@ -2481,7 +2483,7 @@ export class World {
     this.eachCliffReach(p, (k) => {
       const gx = k % GRID_W, gy = (k - gx) / GRID_W;
       if (!m.at(gx * CELL + CELL / 2, gy * CELL + CELL / 2, CLIFF_CELL_REACH)) return;
-      if (m.li === p.level && CliffMap.blocks(m.v, m.f, m.rise)) each(k);
+      if (m.li === p.level && cliffBlocks(m.v, m.f, m.rise)) each(k);
     });
   }
 

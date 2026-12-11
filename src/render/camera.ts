@@ -1,6 +1,8 @@
 // カメラ：見下ろしの位置・向き（45° 刻み）・寄せ具合。ワールドと画面の座標を行き来する。
 import { clamp, lerp } from '../core/math';
-import { SQ } from './stack';
+import { SQ as SQ_ } from './stack';
+// 台に隠れる所をたどる繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const SQ = SQ_;
 
 /** 隠れる高さを測る時に、カメラの方へたどる刻み（ワールドの単位）。 */
 const BURY_STEP = 3;

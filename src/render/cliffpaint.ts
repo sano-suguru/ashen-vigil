@@ -7,9 +7,10 @@
 import type { Prop } from '../game/types';
 import type { CliffMap } from '../world/cliffs';
 import { hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
-import { CLIFF_ALONG, CLIFF_APRON, CLIFF_JUT, CLIFF_SHADE_REACH, CLIFF_RISE_HI, CLIFF_WALL } from '../world/cliffs';
+import { CLIFF_ALONG, CLIFF_APRON as CLIFF_APRON__, CLIFF_JUT as CLIFF_JUT__, CLIFF_SHADE_REACH, CLIFF_RISE_HI as CLIFF_RISE_HI__, CLIFF_WALL } from '../world/cliffs';
 import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
-const hash2 = hash2__, valueNoise = valueNoise__;
+// 地面のドットごとの重い繰り返しで使うので、読み込んだ値を手元に写す（CLAUDE.md「テストを書く時」）。
+const hash2 = hash2__, valueNoise = valueNoise__, CLIFF_APRON = CLIFF_APRON__, CLIFF_JUT = CLIFF_JUT__, CLIFF_RISE_HI = CLIFF_RISE_HI__;
 
 /** 壁の上の端と下の端（等高線から低い側への距離）。 */
 const TOP = -CLIFF_WALL / 2, BOT = CLIFF_WALL / 2;
