@@ -369,4 +369,20 @@ describe('踏み台の上から戦う（§36）', () => {
     run(g, 1);
     expect(Watch.perchOf(g, r)).toBeNull();
   });
+
+  test('前の柵が破れた・塞がれた踏み台は、上がる所に数えない（上がっては降ろされるを繰り返さない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const f = openFence(g, s);
+    const st = buildStep(g, s, f);
+    const foot = Watch.stepFoot(g, st);
+    expect(Watch.stepAt(g, s, foot)).toBe(true);
+    f.plug = true;
+    expect(Watch.stepAt(g, s, foot)).toBe(false);
+    expect(Watch.perchAt(g, s, foot.x, foot.y)).toBeNull();
+    f.plug = undefined;
+    damageBuilding(g, f, f.hp + 1);
+    expect(Watch.stepAt(g, s, foot)).toBe(false);
+  });
 });

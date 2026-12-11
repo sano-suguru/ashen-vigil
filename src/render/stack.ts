@@ -294,6 +294,7 @@ function standalone(px: BakedPixels): Baked {
 /**
  * 傷みを、焼いて持つ段に丸める：0〜3 は傷みの段、4 は瓦礫、5〜7 は崩れ落ちる途中の段。
  * 崩れ落ちる途中は、初めの四半分は傷みのいちばん深い段のまま立っていて、そこから段ごとに沈み、最後に瓦礫になる（高さが等しく刻まれる）。
+ * 時とともにどう沈むかは fallingRuin。
  */
 function ruinCode(ruin: number): number {
   if (ruin > 1) {
@@ -302,6 +303,19 @@ function ruinCode(ruin: number): number {
   }
   return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
 }
+/** 崩れ落ち始めてから、途中の段の絵を焼き上げるまで待つ秒（数フレーム。焼けていない段を描く所で焼くと、引っかかる）。 */
+export const FALL_BAKE = 0.06;
+/**
+ * 崩れ落ちる途中の傷みの値（1 を超える値）。sec は崩れ始めてからの秒、total は崩れ落ちるのにかかる秒。
+ * 破られた一撃のすぐ後に一段大きく沈み、あとは崩れ落ちる間じゅうゆっくり沈んで瓦礫に落ち着く
+ * （初めにゆっくりだと、破られて通れるのに立って見える。途中で沈み切ると、終わりまで止まって見える）。
+ */
+export function fallingRuin(sec: number, total: number): number {
+  if (sec < FALL_BAKE) return 1.01;
+  const k = Math.min(1, (sec - FALL_BAKE) / (total - FALL_BAKE));
+  return 1.26 + 0.5 * k;
+}
+
 /** 段から、焼く時の傷みの値へ。 */
 function ruinOfCode(code: number): number {
   return code <= 4 ? code / 4 : 1 + (code - 4) / 4;
@@ -343,6 +357,19 @@ export function prefetchFall(name: ModelName, variant: number, angle: number, ru
   if (fallBaked.has(key) || fallPending.some((p) => p.key === key)) return;
   const snowy = snow;
   fallPending.push({ key, code: ruinCode(ruin), until: untilMs, fn: () => { if (!fallBaked.has(key) && snowy === snow) getBaked(name, variant, angle, ruin, cut, scale); } });
+}
+
+/**
+ * 崩れ落ちる途中の傷みの値を、もう焼けている段に下げる（まだ焼けていない段は一つ浅い段で描き、描く所で焼いて引っかからない）。
+ * 集落が落ちて一度にいくつも崩れると、焼くのが沈む速さに追いつかないことがある。
+ */
+export function bakedFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): number {
+  const ai = angleIndex(angle);
+  // 欲しい段が焼けていなければ、先に焼く物に入れる（崩れ始めた後にカメラを回した時も、すぐ焼ける）。
+  if (ruinCode(ruin) > 4 && !fallBaked.has(bakedKey(name, variant, ai, ruin, cut, scale))) prefetchFall(name, variant, angle, ruin, cut, scale, performance.now() + 1000);
+  let r = ruin;
+  while (ruinCode(r) > 4 && !fallBaked.has(bakedKey(name, variant, ai, r, cut, scale))) r = Math.max(1.01, r - 0.25); // 1 ちょうどは瓦礫の段
+  return r;
 }
 
 /** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎フレーム）。 */

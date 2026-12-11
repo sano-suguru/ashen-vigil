@@ -118,6 +118,29 @@ describe('屍喰い鴉', () => {
     expect(r.infectedDay).toBeUndefined();
   });
 
+  test('地面の者へは、胸の高さまで降りてつつく（頭の上の宙でつつかない）', () => {
+    for (const d of [20, 40]) {
+      const g = newGame();
+      noRaids(g);
+      toDay(g);
+      const c = bareCorpse(g);
+      const [u] = UndeadSys.spawnFlock(g, c, 1);
+      u.cooldown = 0; u.x = c.x; u.y = c.y - 10; u.fly = 30; // 高く舞っていた所から
+      const [r] = addAdults(g, g.home, 1);
+      r.hp = 100;
+      let fly = -1;
+      run(g, 4, {
+        each: () => {
+          r.x = c.x + d; r.y = c.y - 10; r.task = null; r.inside = null;
+          if (fly < 0 && r.hp < 100) fly = u.fly ?? 0;
+        },
+        until: () => fly >= 0,
+      });
+      expect(fly, `${d}`).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(fly - 8), `${d}`).toBeLessThan(4); // 胸の高さ（足元 + 8）
+    }
+  });
+
   test('亡骸から離れた者は襲わない', () => {
     const g = newGame();
     noRaids(g);

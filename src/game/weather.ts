@@ -247,6 +247,8 @@ export function planNight(g: Game, tell = true): void {
     while (t <= start && i + 1 < wx.plan.length) t += wx.plan[++i].dur;
     const at = i < 0 ? wx.now : wx.plan[i].w;
     if (start > 0 && (at === 'clear' || at === 'cloudy') && t > start) {
+      // 霧の後ろの予定は決め直す。そこに春一番があれば、まだ吹いていないので、吹かせる年のまま残す。
+      if (wx.plan.slice(i + 1).some((e) => e.mark === 'gale')) wx.galeDue = true;
       if (i < 0) { wx.left = start; wx.plan.length = 0; }
       else { wx.plan[i].dur -= t - start; wx.plan.length = i + 1; }
       wx.plan.push({ w: 'fog', dur: end - start, told: false });
@@ -407,10 +409,11 @@ export function skip(g: Game, sec: number): void {
   g.world.snowMul = wx.now === 'snow' ? 0.85 : 1;
 }
 
-/** 夜明け：夜の被害を見て、天気の傾きを変える（流れを見て振る）。deaths は自分の集落で昨夜死んだ人の数。 */
-export function onDawn(g: Game, deaths: number): void {
+/** 夜明け：夜の被害を見て、天気の傾きを変える（流れを見て振る）。deaths は自分の集落で昨夜死んだ人の数（分からなければ null）。 */
+export function onDawn(g: Game, deaths: number | null): void {
   const wx = g.wx;
-  if (deaths >= 2) {
+  // 昨夜の死者の数が分からない（日暮れの後に読み込んだ・始まりの夜）時は、穏やかな傾きを戻すだけにする。
+  if (deaths != null && deaths >= 2) {
     wx.mood = -1;
     // 荒れた天気のまま朝を迎えたら、早めに上がる。決めてある先の荒れた天気も、兆しを出していても曇りに替える
     // （替えないと、早めた分だけ次の嵐が早く来る）。

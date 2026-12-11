@@ -360,12 +360,57 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
     n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;
     const before = ironAt(g, ruin.id);
-    let far = 0, carried = false;
-    run(g, 200, { until: () => { far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y)); if (n.haul?.phase === 2 && n.haul.got > 0) carried = true; return carried && !n.haul; } });
+    let far = 0, carried = false, phase = n.haul?.phase, endHit: boolean | null = null;
+    const frames = new Set<number>();
+    run(g, 200, {
+      each: () => { g.sfx.length = 0; },
+      until: () => {
+        far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y));
+        if (Npc.digFrame(g, n) >= 0) frames.add(Npc.digFrame(g, n));
+        // 掘り終えて鉄を担ぐのは、つるはしが当たった刻み。
+        if (phase === 1 && n.haul?.phase === 2) endHit = g.sfx.some((e) => e.name === 'mine');
+        phase = n.haul?.phase;
+        if (n.haul?.phase === 2 && n.haul.got > 0) carried = true;
+        return carried && !n.haul;
+      },
+    });
     expect(far).toBeGreaterThan(300);
     expect(carried).toBe(true);
+    expect([...frames].sort()).toEqual([0, 1, 2, 3]); // 掘る間は、つるはしを振る働く姿
+    expect(endHit).toBe(true);
     expect(s.stock.iron).toBeGreaterThan(0);
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+});
+
+describe('掘る姿', () => {
+  test('掘りかけで山から押し離された騎士も、夜になったら廃村へ戻らず集落へ帰る', () => {
+    const g = newGame(3);
+    noRaids(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    jumpToDusk(g);
+    run(g, 2);
+    expect(g.night).toBe(true);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 0, t: 2, got: 0 };
+    run(g, 0.5);
+    expect(n.haul?.phase ?? 2).toBe(2);
+  });
+
+  test('廃村の山のそばで敵と戦っている騎士は、掘る途中でも、つるはしを振る姿で描かない', () => {
+    const g = newGame(3);
+    noRaids(g);
+    toDay(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day;
+    n.haul = { site: 0, phase: 1, t: 1, got: 0 };
+    const u = g.spawnUndead('zombie', n.x + 16, n.y, -1);
+    let dug = 0, ticks = 0;
+    run(g, 3, { each: () => { u.hp = 1e5; n.hp = n.maxHp; }, until: () => { ticks++; if (Npc.digFrame(g, n) >= 0) dug++; return false; } });
+    expect(ticks).toBeGreaterThan(10);
+    expect(dug).toBe(0);
   });
 });
 
