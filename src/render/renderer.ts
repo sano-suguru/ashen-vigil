@@ -340,6 +340,8 @@ export class Renderer {
   private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
   /** clipAloft で場面を切り抜いている間の形（unclipAloft で外す）。 */
   private aloftClip: Path2D | null = null;
+  /** いま描いている人物の、手前の台に隠れた所の上の端（画面の y）。隠れていなければ null。 */
+  private buryCut: number | null = null;
   /** 主人公の姿ごとの抜き型（heroCut）。 */
   private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
@@ -1498,7 +1500,7 @@ export class Renderer {
     this.drawDebris(g);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
-      if (f.kind !== 'stain') continue;
+      if (f.kind !== 'stain' || cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面の跡は、台の上に描かない
       const s = cam.toScreen(f.x, f.y, 0), z = cam.zoom;
       // 地面に落ちた血の跡：打った向きの先に数滴。終わりの 1 秒で薄れる（§38）。
       const [ux, uy] = this.screenDir(f.x, f.y, 0, f.angle ?? 0);
@@ -1853,7 +1855,8 @@ export class Renderer {
 
   /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
-    if (alpha < 0.5) return;
+    // 足元が手前の持ち上がった台に隠れた物の影は、台の上に落ちて見えるので落とさない（影の落ちる低い所も、たいてい隠れている）。
+    if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
     // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
@@ -1892,7 +1895,7 @@ export class Renderer {
   /** 人物の日の影を落とす（描くのは drawSunShadows。物の影より濃く、木や建物の影と重なっても濃くならない）。 */
   private castFigure(owner: object, x: number, y: number): void {
     const c = this.castOf(owner);
-    if (!c || this.wading(x, y)) return;
+    if (!c || this.wading(x, y) || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
     const s = this.cam.toScreen(x + c.ox, y + c.oy, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * c.scale;
@@ -1905,6 +1908,7 @@ export class Renderer {
    * （丸い影と形の影が重なって、影が二つに見えないように）。
    */
   private shadow(x: number, y: number, r: number, alpha = 0.3, owner?: object): void {
+    if (this.cam.buried(x, y) > 1) return; // 手前の台に隠れた足元の影は、台の上に描かない
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
     // 水に浸かった足元の影は、水の底に薄く落ちる（姿の形の影と火の影は水面に落とさない）。
@@ -2536,7 +2540,7 @@ export class Renderer {
     for (const d of g.debris) {
       if (d.x < view.x0 - 20 || d.x > view.x1 + 20 || d.y < view.y0 - 20 || d.y > view.y1 + 20) continue;
       const k = g.clock.day > d.day ? clamp((d.clear - g.clock.t) / 6, 0, 1) : 1;
-      if (k <= 0) continue;
+      if (k <= 0 || cam.buried(d.x, d.y) > 0.5) continue; // 手前の台に隠れた欠片は、台の上に描かない
       const s = cam.toScreen(d.x, d.y, 0);
       const n = d.bone ? 7 : 5;
       for (let i = 0; i < n; i++) {
@@ -2606,6 +2610,14 @@ export class Renderer {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
+      return;
+    }
+    // 手前の持ち上がった台に隠れる下の方は描かない。
+    const bur = this.cam.buried(x, y);
+    if (bur > 0.5) {
+      this.clipAbove(Math.round(s.y - bur * k));
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+      this.unclip();
       return;
     }
     this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
@@ -2701,7 +2713,8 @@ export class Renderer {
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
     // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
     const px = dw / src.width, py = dh / src.height;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false, clip: this.aloftClip });
+    const bury = this.buryCut;
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: bury != null, clip: this.aloftClip, bury });
   }
 
   private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
@@ -2722,7 +2735,7 @@ export class Renderer {
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
   private endXray(o: CanvasRenderingContext2D): void {
     const f = this.figs, oc = this.occs;
-    if (!oc.length) return;
+    if (!oc.length && !f.some((p) => p.bury != null)) return;
     // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
     const xc = (this.xcv ??= xrayCanvas());
     const { cv, x, off } = xc;
@@ -2757,6 +2770,12 @@ export class Renderer {
         any = true;
       }
       if (p.clip) x.restore();
+      // 手前の持ち上がった台に隠れた所（足元から上へ）。
+      if (p.bury != null && p.bury < p.y1) {
+        x.fillStyle = '#000';
+        x.fillRect(0, p.bury - oy, W, H);
+        any = true;
+      }
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
@@ -2951,6 +2970,7 @@ export class Renderer {
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
   private drawDrop(x: number, y: number, time: number): void {
+    if (this.cam.buried(x, y) > 2) return; // 手前の台に隠れた落とし物は、台の上に描かない
     this.shadow(x, y, 4, 0.3);
     const s = this.cam.toScreen(x, y, 0);
     const ctx = this.ctx, z = this.cam.zoom;
@@ -2993,6 +3013,33 @@ export class Renderer {
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
+    // 手前の持ち上がった台に隠れる下の方は描かず、隠れた所は輪郭で見せる（xrayFigure）。
+    const bur = this.cam.buried(x, y) - z;
+    if (bur > 0.5) {
+      const cut = Math.round(this.cam.toScreen(x, y, bur).y);
+      this.buryCut = cut;
+      this.clipAbove(cut);
+      this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
+      this.unclip();
+      this.buryCut = null;
+      return;
+    }
+    this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
+  }
+
+  /** 画面の cut より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
+  private clipAbove(cut: number): void {
+    const ctx = this.ctx;
+    ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, cut + 1e5); ctx.clip();
+    if (this.normalsOn && ctx === this.sctx) { const n = this.nctx; n.save(); n.beginPath(); n.rect(-1e5, -1e5, 2e5, cut + 1e5); n.clip(); }
+  }
+
+  private unclip(): void {
+    if (this.normalsOn && this.ctx === this.sctx) this.nctx.restore();
+    this.ctx.restore();
+  }
+
+  private drawSpriteIn(sp: Sprite, x: number, y: number, z: number, alpha: number, flash: boolean | number, scale: number, wade: boolean): void {
     const s = this.cam.toScreen(x, y, z + deckLift(this.bridgesShown, x, y));
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;
@@ -4586,7 +4633,8 @@ export function clampCam(cam: Camera): void {
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
 /** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null };
+/** bury：手前の持ち上がった台に隠れた所の上の端（画面の y。その下が隠れている）。隠れていなければ null。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number | null };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };

@@ -62,8 +62,8 @@ void main() {
     float zq = floor(v_w.z / 1.0);
     float layer = noise(vec2(zq / 3.2 + noise(cell / 23.0) * 4.0, 7.0));
     float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
-    vec3 rock = vec3(150.0, 148.0, 140.0) / 255.0;
-    float k = mix(0.62, 1.08, lit) * (col > 0.56 ? 1.12 : col > 0.36 ? 1.0 : 0.82) * (0.92 + streak * 0.12) * (layer < 0.2 ? 0.8 : 1.0);
+    vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
+    float k = mix(0.58, 0.96, lit) * (col > 0.56 ? 1.12 : col > 0.36 ? 1.0 : 0.82) * (0.92 + streak * 0.12) * (layer < 0.2 ? 0.8 : 1.0);
     vec3 w = mix(c.rgb, rock, 0.75) * k;
     c.rgb = mix(c.rgb, w, wall);
   }

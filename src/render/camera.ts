@@ -2,6 +2,8 @@
 import { clamp, lerp } from '../core/math';
 import { SQ } from './stack';
 
+/** 隠れる高さを測る時に、カメラの方へたどる刻み（ワールドの単位）。 */
+const BURY_STEP = 3;
 /** 騎士の背丈（単位）。寄せ具合の目安にする。 */
 const KNIGHT_TALL = 30;
 /** 寄せ具合：騎士の背丈が画面の高さに占める割合の標準・下限・上限と、ホイール 1 目盛りの変化（設計書 §10）。 */
@@ -89,6 +91,25 @@ export class Camera {
     const rx = dx * c - dy * s, ry = dx * s + dy * c;
     const gz = this.ground ? this.ground(x, y) - this.gz : 0;
     return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - (z + gz) * this.zoom };
+  }
+
+  /**
+   * (x, y) に立つ物の、足元から手前の地面に隠れる高さ（ワールドの単位。0 は隠れない）。奥を向いた崖では、
+   * 手前の持ち上がった台が、その向こうの低い所に立つ物の下の方を隠す。カメラの方へたどり、手前の地面の画面の高さが
+   * 足元より上に来る分を測る。
+   */
+  buried(x: number, y: number): number {
+    const lift = this.ground;
+    if (!lift) return 0;
+    const z0 = lift(x, y), room = this.liftMax - z0;
+    if (room <= 0) return 0;
+    const s = Math.sin(this.angle), c = Math.cos(this.angle);
+    let best = 0;
+    for (let t = BURY_STEP; t * SQ < room; t += BURY_STEP) {
+      const h = lift(x + s * t, y + c * t) - z0 - t * SQ;
+      if (h > best) best = h;
+    }
+    return best;
   }
 
   /**
