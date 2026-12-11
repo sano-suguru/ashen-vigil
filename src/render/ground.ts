@@ -383,7 +383,7 @@ class ChunkBake {
   low: Float32Array | null = null;
   /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
   sheen: ImageData | null = null;
-  /** 崖の日の影の形（影の所だけ不透明。cliffpaint.ts の cliffShade）。影のない塊では null。 */
+  /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のない塊では null。 */
   shade: ImageData | null = null;
   /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
   flow: ImageData | null = null;
@@ -670,7 +670,8 @@ class ChunkBake {
         const cm = this.cliffMap;
         if (near && cm.at(x, y, CLIFF_VMAX_, true)) {
           if (!wet) { rgb[0] = r; rgb[1] = gg; rgb[2] = b; paintCliff(cm, x, y, seed, rgb); r = rgb[0]; gg = rgb[1]; b = rgb[2]; }
-          if (cliffShade(cm, x, y, seed)) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = 255;
+          const sh = cliffShade(cm, x, y, seed);
+          if (sh > 0) (this.shade ??= ctx.createImageData(CHUNK, CHUNK)).data[(px + py * CHUNK) * 4 + 3] = sh * 255;
         }
       }
       const i = (px + py * CHUNK) * 4;

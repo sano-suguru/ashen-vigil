@@ -71,12 +71,19 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     // （向きで変えないと、日を向いた岩肌の暗い帯が、日の側へ落ちた影に見え、木や人の影と向きが食い違った）。
     // 日に背を向けた岩肌には、描く時に日の影も重なる（cliffShade）。
     const t = (v - top) / (bot - top);
-    const along = -x * map.ny + y * map.nx;
+    const along = -x * map.fy + y * map.fx;
     const streak = valueNoise(along / 2.2, (v + along * 0.15) / 14, seed + 613);
     // 日を向いた岩肌は地面より少し明るく、筋も淡い（暗い帯にすると、薄い影に見えた）。
     const back = backOf(map);
     const lit = (1.04 - t * 0.06) * (0.92 + streak * 0.16), dark = (0.74 - t * 0.2) * (0.8 + streak * 0.4);
     k = 1 - (1 - (lit + (dark - lit) * back)) * Math.min(1, f * 1.5);
+    // 日を向いた岩肌には、日の当たる岩棚の明るい線を縁に沿って何本か入れる（明るい縁の線だけでは段差に見えにくかった。
+    // 暗い筋で岩肌らしくすると、薄い影に見える）。
+    if (back < 1) {
+      const lv = (v - top + (valueNoise(along / 11, v / 30, seed + 619) - 0.5) * 5) / 4.5;
+      const ledge = lv - Math.floor(lv);
+      if (ledge < 0.22 && t > 0.15) k += 0.18 * (1 - back) * Math.min(1, f * 1.5) * (0.6 + streak * 0.8);
+    }
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.2;
   } else if (v < bot + SHADOW) {
     // 足元の暗がり（窪みに光が届きにくい分）。日を向いた崖の足元には付けない（日の側へ落ちた薄い影に見えた）。
@@ -88,30 +95,45 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
 
 /** 測った点の岩肌が日に背を向けている度合い（0 は日を向く、1 は背を向く。cliffShade が影を落とすのは背を向けた崖）。 */
 function backOf(map: CliffMap): number {
-  return Math.max(0, Math.min(1, (map.nx * AWAY_X + map.ny * AWAY_Y + 0.15) / 0.3));
+  return Math.max(0, Math.min(1, (map.fx * AWAY_X + map.fy * AWAY_Y + 0.15) / 0.3));
 }
+
+/**
+ * 日に背を向けた崖の影の濃さ（0..1）。背を向ける度合いでなだらかに濃くする（向きで入れる・入れないを切り替えると、
+ * 崖が日を向く側へ曲がる所で、影がすぱっと切れた。曲がった岩の面は、日を向くにつれて少しずつ明るくなる）。
+ */
+function shadeOf(away: number): number {
+  const t = Math.max(0, Math.min(1, away / SHADE_RAMP));
+  return t * t * (3 - 2 * t);
+}
+/** 影が濃さいっぱいになる、背を向ける度合い。 */
+const SHADE_RAMP = 0.4;
 
 /** 日へ向かってたどる刻み（ワールドの単位）。 */
 const SHADE_STEP = 1.5;
 
 /**
- * 測った点（map.at の後）が崖の日の影に入るか。日の方へたどり、崖の高さ（縁と岩肌）に遮られるかで決める。
+ * 測った点（map.at の後）の崖の日の影の濃さ（0 は影なし）。日の方へたどり、崖の高さ（縁と岩肌）に遮られるかで決める。
  * 崖を区切りごとの四角い影にすると、曲がった所で区切りの角が飛び出して縁がぎざぎざになったので、ドットごとに求める。
  * たどる間は、等高線からの距離をその点の高さだけで測り直す（勾配と向きは出発点のまま。近い所では変わらない）。
  * 台の上の点と、日を向いた崖の低い側は影にしない。
  */
-export function cliffShade(map: CliffMap, x: number, y: number, seed: number): boolean {
-  const away = map.nx * AWAY_X + map.ny * AWAY_Y;
-  if (away <= 0.02) return false;
+export function cliffShade(map: CliffMap, x: number, y: number, seed: number): number {
+  const away = map.fx * AWAY_X + map.fy * AWAY_Y;
+  if (away <= 0.01) return 0;
+  const k = shadeOf(away);
   const v = map.v, f = map.f, g = map.g, level = map.level, li = map.li, nx = map.nx, ny = map.ny;
   const wob = wobAt(x, y, seed);
   const top = -HT + wob;
-  if (v <= top + 1) return false;
+  if (v <= top + 1) return 0;
   const span = HT * 2 - wob * 0.4;
   const bot = top + span * f;
   // 日の方へ SHADE_LEN たどっても岩肌に届かない遠さなら、影はない（等高線をまっすぐとみなして、少し余して見る）。
-  if (v - SHADE_LEN * away > HT * 2 + 6) return false;
-  const h0 = v < bot ? (f * (bot - v)) / (bot - top) : 0;
+  if (v - SHADE_LEN * away > HT * 2 + 6) return 0;
+  // 岩肌は、日に背を向ける度合いのとおり自分の影に入る（日の方へたどって決めると、日を向く側へ曲がる所で、
+  // 遮られる点と遮られない点が入り混じって斑になった）。
+  if (v < bot) return k;
+  const h0 = 0;
   for (let t = SHADE_STEP; t <= SHADE_LEN; t += SHADE_STEP) {
     const qx = x - AWAY_X * t, qy = y - AWAY_Y * t;
     const vq = (level - map.hAt(qx, qy)) / g;
@@ -120,9 +142,9 @@ export function cliffShade(map: CliffMap, x: number, y: number, seed: number): b
     // 遮る所の崖の高さ（物の並びの途切れる先では低く、影も短くなって、端が日の向きに斜めに切れる）。
     const fq = map.cover(qx - nx * vq, qy - ny * vq, li);
     // 台の上まで来たら、その先は同じ高さなので、遮るかどうかはここで決まる。
-    if (vq < qt) return fq - t / SHADE_LEN > h0;
+    if (vq < qt) return fq - t / SHADE_LEN > h0 ? k : 0;
     const qb = qt + (HT * 2 - (qt + HT) * 0.4) * fq;
-    if (vq < qb && (fq * (qb - vq)) / (qb - qt) - t / SHADE_LEN > h0) return true;
+    if (vq < qb && (fq * (qb - vq)) / (qb - qt) - t / SHADE_LEN > h0) return k;
   }
-  return false;
+  return 0;
 }
