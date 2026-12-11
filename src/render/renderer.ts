@@ -2341,11 +2341,18 @@ export class Renderer {
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
     }
 
+    // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。資材を運び込んでから建て始めるまでの間も積んでおく。
+    const pushPile = (b: Building) => {
+      if (!b.supplied || b.progress >= 1 || isWall(b.type)) return;
+      const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
+      const v = this.pileVariant(b), a = this.cam.angle + b.rot;
+      if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
+    };
     // 建物。
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
       // 建てる前の縄張りは敷地の四辺に張るので、敷地の端まで見えるうちは描く。
-      if (!inView(b.x, b.y, b.evict || b.progress <= 0 ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
+      if (!inView(b.x, b.y, b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
@@ -2364,6 +2371,7 @@ export class Renderer {
       // （透けた模型の下書きは世界の外の印で、地面の染みにしか見えなかった。畑の縄は取り払う印（§6）なので、作る前の畑や墓地には張らない）。
       if (b.progress <= 0) {
         if (SCAFFOLDED.has(b.type)) for (const r of this.ropeSides(b, 0)) this.pushRopeLine(list, r, false);
+        pushPile(b);
         continue;
       }
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
@@ -2395,12 +2403,7 @@ export class Renderer {
           }
           this.pushRopeLine(list, r, false);
         }
-      // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
-      if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
-        const v = this.pileVariant(b), a = this.cam.angle + b.rot;
-        if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
-      }
+      pushPile(b);
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
         const st = stairOf(b).mid;
