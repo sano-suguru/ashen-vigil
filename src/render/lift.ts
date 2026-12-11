@@ -1,0 +1,57 @@
+// 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
+// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
+import type { CliffMap } from '../world/cliffs';
+
+/** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
+const TILE = 64, STEP = 2, N = TILE / STEP + 1;
+
+export class LiftField {
+  private readonly tiles = new Map<number, Float32Array>();
+  private readonly cols: number;
+
+  constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
+    this.cols = Math.ceil(w / TILE) + 1;
+  }
+
+  /** (x, y) の地面の高さ（覚えた点の間は直線でつなぐ）。 */
+  at(x: number, y: number): number {
+    if (x < 0) x = 0; else if (x > this.w) x = this.w;
+    if (y < 0) y = 0; else if (y > this.h) y = this.h;
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const t = this.tile(tx, ty);
+    const fx = (x - tx * TILE) / STEP, fy = (y - ty * TILE) / STEP;
+    let i = Math.floor(fx), j = Math.floor(fy);
+    if (i >= N - 1) i = N - 2;
+    if (j >= N - 1) j = N - 2;
+    const u = fx - i, v = fy - j, k = i + j * N;
+    const a = t[k] + (t[k + 1] - t[k]) * u, b = t[k + N] + (t[k + N + 1] - t[k + N]) * u;
+    return a + (b - a) * v;
+  }
+
+  /** 測る間隔の点の上の高さ（x, y は STEP の倍数）。塊の網の頂点に使う。 */
+  atGrid(x: number, y: number): number {
+    if (x < 0) x = 0; else if (x > this.w) x = this.w;
+    if (y < 0) y = 0; else if (y > this.h) y = this.h;
+    const tx = Math.min(Math.floor(x / TILE), Math.floor(this.w / TILE)), ty = Math.min(Math.floor(y / TILE), Math.floor(this.h / TILE));
+    const t = this.tile(tx, ty);
+    const i = Math.round((x - tx * TILE) / STEP), j = Math.round((y - ty * TILE) / STEP);
+    return t[Math.min(N - 1, i) + Math.min(N - 1, j) * N];
+  }
+
+  /** 範囲にかかる覚えた所を捨てる（崖を片付けた時）。 */
+  forget(x0: number, y0: number, x1: number, y1: number): void {
+    for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
+      for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) this.tiles.delete(tx + ty * this.cols);
+  }
+
+  private tile(tx: number, ty: number): Float32Array {
+    const key = tx + ty * this.cols;
+    let t = this.tiles.get(key);
+    if (t) return t;
+    t = new Float32Array(N * N);
+    const m = this.map, x0 = tx * TILE, y0 = ty * TILE;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t[i + j * N] = m.lift(x0 + i * STEP, y0 + j * STEP);
+    this.tiles.set(key, t);
+    return t;
+  }
+}

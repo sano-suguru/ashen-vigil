@@ -28,6 +28,15 @@ export class Camera {
   h = 600;
   /** 高い所に登って引いている度合い 0..1（§45）。 */
   lift = 0;
+  /**
+   * 地面の見た目の高さ（崖の高い側が持ち上がる。world/cliffs.ts の lift）。null なら地面は平ら。
+   * 画面に写す点は、どれもその場所の地面の高さだけ持ち上げる。
+   */
+  ground: ((x: number, y: number) => number) | null = null;
+  /** 地面の見た目の高さの上限。 */
+  liftMax = 0;
+  /** 画面の真ん中に写す地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
+  gz = 0;
 
   /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
   fit(viewH: number): void {
@@ -61,8 +70,10 @@ export class Camera {
   }
 
   update(dt: number, tx: number, ty: number): void {
-    this.x = lerp(this.x, tx, 1 - Math.exp(-dt * 8));
-    this.y = lerp(this.y, ty, 1 - Math.exp(-dt * 8));
+    const k = 1 - Math.exp(-dt * 8);
+    this.x = lerp(this.x, tx, k);
+    this.y = lerp(this.y, ty, k);
+    if (this.ground) this.gz = lerp(this.gz, this.ground(tx, ty), k);
     const target = (this.rotIndex * Math.PI) / 4;
     let d = target - this.angle;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -71,16 +82,36 @@ export class Camera {
     if (Math.abs(d) < 0.002) this.angle = target;
   }
 
-  /** ワールド→画面。 */
+  /** ワールド→画面。z は足元の地面からの高さ（地面の見た目の高さを足して写す）。 */
   toScreen(x: number, y: number, z = 0): { x: number; y: number } {
     const c = Math.cos(this.angle), s = Math.sin(this.angle);
     const dx = x - this.x, dy = y - this.y;
     const rx = dx * c - dy * s, ry = dx * s + dy * c;
-    return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - z * this.zoom };
+    const gz = this.ground ? this.ground(x, y) - this.gz : 0;
+    return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - (z + gz) * this.zoom };
   }
 
-  /** 画面→ワールド（地面の高さ 0）。 */
+  /**
+   * 地面を平らとみなした時の画面の縦の位置。描く順（奥から手前）はこれで決める：持ち上げた位置で決めると、
+   * 奥を向いた崖では、手前の台の上の物が、台の向こうの低い所の物より先に描かれてしまう。
+   */
+  flatY(x: number, y: number): number {
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    return this.h / 2 + ((x - this.x) * s + (y - this.y) * c) * this.zoom * SQ;
+  }
+
+  /** 画面→ワールド（地面の上の点。地面の見た目の高さに合わせて、画面の点に写る地面の点を探す）。 */
   toWorld(sx: number, sy: number): { x: number; y: number } {
+    let p = this.flatWorld(sx, sy);
+    const lift = this.ground;
+    if (!lift) return p;
+    // 写る点の高さで、平らな地面の上の点を直していく（崖の所では、より手前の地面に落ち着く）。
+    for (let i = 0; i < 6; i++) p = this.flatWorld(sx, sy + (lift(p.x, p.y) - this.gz) * this.zoom);
+    return p;
+  }
+
+  /** 画面→ワールド（真ん中の地面の高さの平らな地面とみなして）。 */
+  private flatWorld(sx: number, sy: number): { x: number; y: number } {
     const rx = (sx - this.w / 2) / this.zoom, ry = (sy - this.h / 2) / (this.zoom * SQ);
     const c = Math.cos(this.angle), s = Math.sin(this.angle);
     return { x: this.x + rx * c + ry * s, y: this.y - rx * s + ry * c };
@@ -96,13 +127,18 @@ export class Camera {
     const c = Math.cos(this.angle), s = Math.sin(this.angle), z = this.zoom;
     const a = z * c, b = z * SQ * s, cc = -z * s, d = z * SQ * c;
     const e = this.w / 2 - (a * this.x + cc * this.y);
-    const f = this.h / 2 - (b * this.x + d * this.y);
+    const f = this.h / 2 - (b * this.x + d * this.y) + this.gz * z;
     return [a, b, cc, d, e, f];
   }
 
-  /** 見えている範囲のワールド矩形。 */
+  /**
+   * 見えている範囲のワールド矩形。地面が持ち上がっていると、画面の下の外の高い地面も写り込むので、
+   * その分（liftMax を画面の縦に写した分）広げる。
+   */
   viewRect(margin = 80): { x0: number; y0: number; x1: number; y1: number } {
-    const pts = [this.toWorld(0, 0), this.toWorld(this.w, 0), this.toWorld(0, this.h), this.toWorld(this.w, this.h)];
+    const up = this.ground ? (this.liftMax + Math.abs(this.gz)) / SQ : 0;
+    margin += up;
+    const pts = [this.flatWorld(0, 0), this.flatWorld(this.w, 0), this.flatWorld(0, this.h), this.flatWorld(this.w, this.h)];
     return {
       x0: Math.min(...pts.map((p) => p.x)) - margin,
       y0: Math.min(...pts.map((p) => p.y)) - margin,

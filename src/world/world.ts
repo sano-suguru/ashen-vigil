@@ -2473,7 +2473,7 @@ export class World {
   }
 
   /**
-   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.inBand。描く岩肌とその足元）に入るマス。地面の絵と同じ測り方なので、
+   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマス。地面の絵と同じ測り方なので、
    * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
    */
   eachCliffCell(p: Prop, each: (k: number) => void): void {
@@ -2481,7 +2481,7 @@ export class World {
     this.eachCliffReach(p, (k) => {
       const gx = k % GRID_W, gy = (k - gx) / GRID_W;
       if (!m.at(gx * CELL + CELL / 2, gy * CELL + CELL / 2, CLIFF_CELL_REACH)) return;
-      if (m.li === p.level && m.f > 0.3 && CliffMap.inBand(m.v, m.f)) each(k);
+      if (m.li === p.level && CliffMap.blocks(m.v, m.f)) each(k);
     });
   }
 

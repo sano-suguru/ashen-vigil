@@ -1,11 +1,10 @@
 // 崖の置き方と形（設計書 §17）：崖は高地の大きな縁にだけ続き、形は地形の等高線に沿う。
 import { describe, expect, test } from 'vitest';
-import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP } from '../../src/world/world';
+import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { CLIFF_RISE } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import { newGame, SEED } from '../helpers/game';
-import { Ground } from '../../src/render/ground';
-import { CHUNK } from '../../src/render/chunk';
-import { faceLayer, type FaceSrc } from '../../src/render/cliffpaint';
 
 describe('崖（§17）', () => {
   const g = newGame();
@@ -70,32 +69,35 @@ test('崖の縁から足元までの帯には、ほかの物（木・岩・茂�
   }
 });
 
-describe('崖の岩肌はカメラから見える向きでだけ描く（§17）', () => {
+test('地面の見た目の高さは、通れる所では跳ばない（跳ぶのは崖の塞いだ帯の中だけ）', () => {
   const g = newGame();
-  const w = g.world;
-  const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden)!;
-  const cx = Math.floor(c.x / CHUNK), cy = Math.floor(c.y / CHUNK);
-  const src = (new Ground(w) as unknown as { bakeChunk(w: unknown, cx: number, cy: number): { face: FaceSrc | null } }).bakeChunk(w, cx, cy).face!;
-
-  test('こちらを向く崖には岩肌の壁を描き、奥を向く崖には描かない', () => {
-    expect(src?.size, '岩肌を描くかもしれない点がある').toBeGreaterThan(50);
-    const bw = src.x1 - src.x0 + 1, bh = src.y1 - src.y0 + 1;
-    const out = { data: new Uint8ClampedArray(bw * bh * 4), width: bw, height: bh } as ImageData;
-    let near = 0, far = 0;
-    for (let rot = 0; rot < 8; rot++) {
-      faceLayer(src, rot, CHUNK, cx * CHUNK, cy * CHUNK, w.seed, out);
-      const a = (rot * Math.PI) / 4, dX = Math.sin(a), dY = Math.cos(a);
-      for (let i = 0; i < src.size; i++) {
-        // 縁のすぐ下（岩肌の上の方）だけを見る。
-        if (src.f[i] < 0.9 || src.dv[i] < 4 || src.dv[i] > 6) continue;
-        const facing = src.fx[i] * dX + src.fy[i] * dY;
-        const px = src.idx[i] % CHUNK, py = (src.idx[i] - px) / CHUNK;
-        const alpha = out.data[(px - src.x0 + (py - src.y0) * bw) * 4 + 3];
-        if (facing > 0.6) { near++; expect(alpha, `向き ${rot} でこちらを向く点`).toBe(255); }
-        if (facing < -0.2) { far++; expect(alpha, `向き ${rot} で奥を向く点`).toBe(0); }
+  const w = g.world, m = w.cliffs;
+  const seen = new Set<number>();
+  let worst = 0, cells = 0, tall = 0;
+  for (const p of w.props) {
+    if (p.kind !== 'cliff' || p.hidden) continue;
+    const gx0 = Math.floor((p.x - 70) / CELL), gy0 = Math.floor((p.y - 70) / CELL);
+    for (let gy = gy0; gy < gy0 + 18; gy++)
+      for (let gx = gx0; gx < gx0 + 18; gx++) {
+        const k = gx + gy * GRID_W;
+        if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H || seen.has(k)) continue;
+        seen.add(k);
+        if (w.nav[k] !== N_FREE) continue;
+        cells++;
+        // 人の体はマスの中のどこにでも立つので、マスの隅まで見る。
+        const x = gx * CELL, y = gy * CELL;
+        let lo = Infinity, hi = -Infinity;
+        for (const [dx, dy] of [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL], [CELL / 2, CELL / 2]]) {
+          const z = m.lift(x + dx, y + dy);
+          lo = Math.min(lo, z); hi = Math.max(hi, z);
+        }
+        worst = Math.max(worst, hi - lo);
+        if (hi > CLIFF_RISE * 0.9) tall++;
       }
-    }
-    expect(near).toBeGreaterThan(20);
-    expect(far).toBeGreaterThan(20);
-  });
+  }
+  expect(cells).toBeGreaterThan(1000);
+  expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
+  // 坂の傾き（マスの対角で）と、塞がない低い壁の分まで。崖の消える先では、マスが低くなりかけた壁にかかることがあるが、
+  // 高い壁の途中には誰も立たない。
+  expect(worst).toBeLessThan(CLIFF_RISE / 3);
 });

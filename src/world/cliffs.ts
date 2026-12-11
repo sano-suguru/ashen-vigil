@@ -16,6 +16,16 @@ export const CLIFF_ALONG = CLIFF_FULL + CLIFF_FADE;
 export const CLIFF_CELL_REACH = CLIFF_FULL + CLIFF_FADE + HT * 3 + CELL;
 /** 崖の影が低い側へ落ちる長さの上限（render/cliffpaint.ts の影の長さがこれに収まる。片付けた崖を描き直す広さに使う）。 */
 export const CLIFF_SHADE_REACH = 56;
+/** 崖の高さ（ワールドの単位。騎士の背丈くらい）。高い側の地面を、等高線ごとにこれだけ持ち上げて描く。 */
+export const CLIFF_RISE = 34;
+/** 切り立った壁の厚み（等高線をはさむ幅）。通れない帯（幅 HT の 2 倍）の真ん中に収める。 */
+export const CLIFF_WALL = 6;
+/** 崖のない所の坂の、等高線から片側の長さ。 */
+export const CLIFF_RAMP = 48;
+/** これより低い壁は、人がまたいで見えるので塞がない。 */
+export const CLIFF_STEP = 4;
+/** 地面の見た目の高さの上限（等高線の数だけ持ち上がる）。 */
+export const CLIFF_LIFT_MAX = CLIFF_RISE * 2;
 /** 勾配を測る幅の半分（地形の高さは粗いマスの間を直線でつないでいて、狭く測るとマスの境で折れる）。 */
 const GRAD = 8;
 /** 崖の向き（日の当たり方を決める）を測る幅の半分。縁の上で、粗いマスより広く測る（狭いと、マスの境で向きが跳ね、
@@ -107,14 +117,45 @@ export class CliffMap {
     return best;
   }
 
-  /** 崖の通れない帯：高い側の縁（等高線から HT 上）から、崖の高さに応じた幅だけ下まで（描く岩肌とその足元）。 */
-  static inBand(v: number, f: number): boolean {
-    return v >= -HT && v <= -HT + 2 * HT * f;
+  /**
+   * 崖の通れない帯：等高線を真ん中に、両側へ HT まで（壁とその上下の縁）。壁の高さ（崖の高さ f の 2 乗に比例。崖の消える先で、壁が坂へなだらかに変わる）が、
+   * 人がまたいで見える高さ（CLIFF_STEP）より高い所だけ塞ぐ。壁は帯の真ん中に立つので、帯の外に立つ人は壁にかからない。
+   */
+  static blocks(v: number, f: number): boolean {
+    return f * f * CLIFF_RISE > CLIFF_STEP && v >= -HT && v <= HT;
   }
 
-  /** (x, y) が崖の帯（縁から足元まで。崖が低くなって消える先も含む）から m より近いか。崖の上に物を置かないために使う。 */
+  /** (x, y) が崖の帯（崖が低くなって消える先も含む）から m より近いか。崖の上に物を置かないために使う。 */
   onBand(x: number, y: number, m: number): boolean {
-    if (!this.at(x, y, HT * 3 + m)) return false;
-    return this.v > -HT - m && this.v < -HT + 2 * HT * this.f + m;
+    if (!this.at(x, y, HT + m)) return false;
+    return this.f > 0.01 && this.v > -HT - m && this.v < HT + m;
+  }
+
+  /**
+   * 地面の見た目の高さ（ワールドの単位。描くだけで、歩く・当たるは平らなまま）。等高線ごとに、高い側を CLIFF_RISE 持ち上げる。
+   * 崖のある所は等高線の上で切り立った壁（幅 CLIFF_WALL）、崖のない所（峠・崖の消える先・片付けた崖）は等高線をまたぐ
+   * なだらかな坂（幅 CLIFF_RAMP の 2 倍）にし、その間は崖の高さで混ぜる。通れる所どうしで高さが跳ばないように、
+   * 跳ぶのは塞いだ帯の中だけにする（blocks）。
+   */
+  lift(x: number, y: number): number {
+    const t = this.terrain;
+    const h = t.hAt(x, y);
+    let gx = 0, gy = 0, g = -1, out = 0;
+    for (let i = 0; i < this.levels.length; i++) {
+      const dh = this.levels[i] - h;
+      if (g < 0) {
+        gx = (t.hAt(x + GRAD, y) - t.hAt(x - GRAD, y)) / (GRAD * 2); gy = (t.hAt(x, y + GRAD) - t.hAt(x, y - GRAD)) / (GRAD * 2);
+        g = Math.sqrt(gx * gx + gy * gy);
+      }
+      // 等高線から低い側への距離（台の上が負）。勾配のない所は、高い側か低い側かだけ。
+      const v = g > 1e-9 ? dh / g : dh > 0 ? Infinity : -Infinity;
+      if (v >= CLIFF_RAMP) continue;
+      if (v <= -CLIFF_RAMP) { out += CLIFF_RISE; continue; }
+      const step = Math.max(0, Math.min(1, (CLIFF_WALL / 2 - v) / CLIFF_WALL));
+      const ramp = 0.5 - v / (2 * CLIFF_RAMP);
+      const f = Math.max(0, this.cover(x + (gx / g) * v, y + (gy / g) * v, i)), a = f * f;
+      out += CLIFF_RISE * (a * step + (1 - a) * ramp);
+    }
+    return out;
   }
 }

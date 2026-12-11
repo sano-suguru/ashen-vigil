@@ -62,6 +62,7 @@ import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { undeadZ } from '../game/height';
+import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
@@ -511,6 +512,13 @@ export class Renderer {
     this.birdLand = { groundAt: (x, y) => w.groundAt(x, y), biomeAt: (x, y) => w.biomeAt(x, y), blightAt: (x, y) => w.blightAt(x, y), freeAt: (x, y) => w.nav[w.cellOf(x, y)] === N_FREE };
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
+    // 崖の高い側を持ち上げて描けるなら、画面に写す点もすべてその場所の地面の高さだけ持ち上げる（§17）。
+    const ground = this.ground;
+    if (ground.lifted) {
+      this.cam.ground = (x, y) => ground.lift.at(x, y);
+      this.cam.liftMax = CLIFF_LIFT_MAX;
+      this.cam.gz = ground.lift.at(g.body.x, g.body.y);
+    } else this.cam.ground = null;
   }
 
   /** 起動の画面で、最初のフレームに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */
@@ -634,7 +642,7 @@ export class Renderer {
     }
     const view = cam.viewRect(120);
     pm('下ごしらえ');
-    this.ground?.draw(ctx, cam.matrix(), view, cam.angle);
+    this.ground?.draw(ctx, cam.matrix(), view);
 
     // 季節の色合い。
     const season = seasonOf(g.cal, g.clock.day);
@@ -928,11 +936,11 @@ export class Renderer {
    * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。trees で、手前の木に隠れるかも見る（森の中の灯り）。
    */
   private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false, trees = false): boolean {
-    const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
+    const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.flatY(p.x, p.y);
     for (const b of g.buildings) {
       if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
-      if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
+      if (cam.flatY(b.x, b.y) <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
       const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.d / 2;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -948,7 +956,7 @@ export class Renderer {
     const season = seasonOf(g.cal, g.clock.day);
     g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
       const t = g.world.props[i];
-      if (hidden || t.kind !== 'tree' || t.hidden || cam.toScreen(t.x, t.y, 0).y <= base) return;
+      if (hidden || t.kind !== 'tree' || t.hidden || cam.flatY(t.x, t.y) <= base) return;
       const v = treeLook(g, t, season);
       if (v < 0) return; // 切り株は低く、灯りを隠さない
       const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
@@ -1470,10 +1478,10 @@ export class Renderer {
     for (const ps of this.bridgePiecesShown) {
       for (const p of ps) {
         if (p.part === 'pier') continue;
-        let key = cam.toScreen(p.x, p.y).y;
+        let key = cam.flatY(p.x, p.y);
         if (p.part !== 'rail') {
           const ax = Math.cos(p.ang), ay = Math.sin(p.ang);
-          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.toScreen(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w).y);
+          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.flatY(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w));
         }
         const a = cam.angle + p.ang;
         list.push({
@@ -1955,7 +1963,7 @@ export class Renderer {
   private collect(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[], ex: RenderExtras): void {
     const cam = this.cam;
     const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
-    const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
+    const keyOf = (x: number, y: number) => cam.flatY(x, y);
 
     const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y);
@@ -3570,7 +3578,7 @@ export class Renderer {
       if (n <= 0) continue;
       // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
       const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
-      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
+      list.push({ key: cam.flatY(l.x, l.y) + 0.5, draw: () => this.drawMoths(l, n, glint) });
     }
   }
 
@@ -3614,7 +3622,7 @@ export class Renderer {
       const s = birds.visit(iy * 4096 + ix, flockAt(land, ix, iy, season, sky), shy);
       if (!s || !s.flock) continue;
       const f = s.flock;
-      list.push({ key: cam.toScreen(f.x, f.y).y, draw: () => this.drawFlock(f, s) });
+      list.push({ key: cam.flatY(f.x, f.y), draw: () => this.drawFlock(f, s) });
     }
     birds.sweep();
   }
