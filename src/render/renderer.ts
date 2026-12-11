@@ -3272,8 +3272,7 @@ export class Renderer {
     ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
   }
 
-  /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。 */
-  /** bz は台に隠れる切り口を測る高さ（drawSprite と同じ、水に沈めない高さ）。 */
+  /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。bz は台に隠れる切り口を測る高さ（drawSprite と同じ、水に沈めない高さ）。 */
   private drawRim(sp: Sprite, x: number, y: number, z: number, bz: number, scale: number, alpha = 1): void {
     const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
