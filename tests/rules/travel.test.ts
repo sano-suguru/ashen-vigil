@@ -7,8 +7,8 @@ import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
 import { cellCenter } from '../../src/world/nav';
-import { CELL, GRID_W } from '../../src/game/constants';
-import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
+import { CELL, GRID_W, DETAIL_NEAR, WORLD_W, WORLD_H } from '../../src/game/constants';
+import { newGame, run, teleport, toDay, jumpToDusk, place, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
 import { dayLen, nightLen } from '../../src/game/time';
 import { PathJob } from '../../src/world/nav';
@@ -343,6 +343,29 @@ describe('旅に出る', () => {
     g.update(STEP, null);
     expect(['trip?', 'trip']).toContain(a.pathFor);
     expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' && a.path.length > 0 })).toBe(true);
+  });
+
+  test('夜に聖堂へ逃げ始めた旅人は、主人公の近さの境目の外へ出ても逃げ続ける（境目で逃げると旅を行き来して、道を引き直し続けない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
+    jumpToDusk(g);
+    run(g, 2, { step: STEP, until: () => a.state === 'flee' });
+    expect(a.state).toBe('flee');
+    // 主人公を、旅人からちょうど近さの境目の外に置き続ける（世界の真ん中の向きに）。
+    const toward = Math.atan2(WORLD_H / 2 - a.y, WORLD_W / 2 - a.x);
+    let replanned = false;
+    run(g, 3, {
+      step: STEP,
+      each: () => {
+        place(g, a.x + Math.cos(toward) * (DETAIL_NEAR + 50), a.y + Math.sin(toward) * (DETAIL_NEAR + 50));
+        if (a.pathFor === 'trip?' || a.pathFor === 'trip') replanned = true;
+      },
+    });
+    expect(replanned).toBe(false);
+    expect(['flee', 'inside']).toContain(a.state);
   });
 
   test('道を引きかけの旅人が聖堂に入る（道を待つ所まで来ない）と、引きかけの道を放し、ほかの旅人が引ける', () => {

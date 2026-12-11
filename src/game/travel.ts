@@ -560,8 +560,10 @@ export function update(g: Game, dt: number): void {
       if (advance(g, r, dt)) camp(g, r);
       continue;
     }
-    const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
+    // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
+    // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
+    const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR || r.state === 'flee';
     if (g.night && near && t.waitAt == null) {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
