@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
-import { shadeMask } from '../../src/render/stack';
+import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
@@ -75,6 +75,8 @@ describe('雪の残り方', () => {
   });
 
   test('建物の陰は日と反対の側に落ち、陰の中は暖かい家のそばでも雪が残る', () => {
+    // 作り置きはモジュールに持つので、このテストの中だけで使う。
+    clearShadeMasks();
     // 日と反対（東・北）へ、高さ 1 あたり 1 単位伸びる陰。
     const m = shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6);
     const shade = [{ x: 0, y: 0, m }];
@@ -88,6 +90,10 @@ describe('雪の残り方', () => {
     expect(shadeAt(shade, 500, 500)).toBe(0);
     // 同じ形と向きなら、作り置きを返す（地面は形が同じかで焼き直しを決める）。
     expect(shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6)).toBe(m);
+    // 作り置きがあるかは、作る前に分かる（冬の前に一つずつ作っておく。向きは刻みに丸めて同じ形とみる）。
+    expect(hasShadeMask('house', 0, 0.001, BUILDING_SCALE, 0.8, -0.6)).toBe(true);
+    expect(hasShadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.61)).toBe(false);
+    clearShadeMasks();
     const depth = (warm: number, sh: number) => snowDepth(G_VILLAGE, 0.75, 0.5, warm, sh);
     expect(depth(0.6, 0)).toBe(0);
     expect(depth(0.6, 1)).toBeGreaterThan(0);
