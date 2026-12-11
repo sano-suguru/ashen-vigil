@@ -191,7 +191,20 @@ export class CliffMap {
    * v・f・rise は at で測った値。
    */
   static blocks(v: number, f: number, rise: number): boolean {
-    return f * f * rise > CLIFF_STEP && v >= -HT && v <= HT;
+    return CliffMap.tall(f, rise) && v >= -HT && v <= HT;
+  }
+
+  /** 描く壁の高さ（rise に崖の高さ f の 2 乗をかける）が、人がまたいで見える高さ（CLIFF_STEP）より高いか。 */
+  static tall(f: number, rise: number): boolean {
+    return f * f * rise > CLIFF_STEP;
+  }
+
+  /**
+   * 塞ぐ高さの壁（blocks と同じ高さの決まり）の中か。等高線からの距離 v は高さと勾配からの見積もりで、勾配の変わる所では
+   * 本当の距離とずれるので、帯（±HT）の外と測った所でも壁にかかることがある。通れるマスが壁にかからないかを確かめるのに使う（world.ts の eachCliffCell は、角の距離の幅で同じことを見る）。
+   */
+  static inWall(v: number, f: number, rise: number): boolean {
+    return CliffMap.tall(f, rise) && v > -CLIFF_WALL / 2 && v < CLIFF_WALL / 2;
   }
 
   /** (x, y) が崖の帯（崖が低くなって消える先も含む）から m より近いか。崖の上に物を置かないために使う。 */

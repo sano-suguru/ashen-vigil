@@ -245,6 +245,21 @@ export class GroundGL {
     }
   }
 
+  /**
+   * 範囲にかかる塊の網を、次に描く時に作り直させる（崖を片付けて高さが変わった時）。網は塊の絵を焼き直すまで待たない：
+   * 待つと、人物は新しい高さに立つのに、地面は数フレーム古い高さのまま描かれる。
+   */
+  forget(x0: number, y0: number, x1: number, y1: number): void {
+    // 網の点の傾きは隣の点（MESH 先）の高さからも測るので、その分広く見る。
+    const cx0 = Math.floor((x0 - MESH) / CHUNK), cx1 = Math.floor((x1 + MESH) / CHUNK);
+    const cy0 = Math.floor((y0 - MESH) / CHUNK), cy1 = Math.floor((y1 + MESH) / CHUNK);
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const mm = this.meshes.get(cx + cy * 4096);
+        if (mm) mm.gen = NaN;
+      }
+  }
+
   /** しばらく（KEEP_FRAMES）使わなかった塊の絵と網を捨てる（呼ぶ側が一フレームに一度）。 */
   sweep(): void {
     const gl = this.gl, old = this.frame - KEEP_FRAMES;

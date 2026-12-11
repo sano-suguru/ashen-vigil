@@ -823,6 +823,8 @@ export class Ground {
   private gl: GroundGL | null | undefined;
   /** このフレームに描く塊（WebGL に渡す）。 */
   private glList: (GlChunk & { e: Chunk })[] = [];
+  /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
+  private netGen = 0;
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
 
@@ -883,7 +885,8 @@ export class Ground {
    */
   private drawStill(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
-    let key = `${W}x${H}:${m.join(',')}`;
+    // 網の高さは塊を焼き直す前に変わる（takeDirty）ので、その数も鍵に入れる（入れないと、止まった画面では古い高さの覚えた絵を写し続ける）。
+    let key = `${W}x${H}:${this.netGen}:${m.join(',')}`;
     for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
     const same = key === st.key;
     st.key = key;
@@ -951,8 +954,10 @@ export class Ground {
   private takeDirty(): void {
     const d = this.world.groundDirty;
     if (!d.length) return;
+    this.netGen++;
     for (const r of d) {
       this.lift.forget(r.x0, r.y0, r.x1, r.y1);
+      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
       const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
       const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
       for (let cy = cy0; cy <= cy1; cy++)

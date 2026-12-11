@@ -111,15 +111,20 @@ export class Camera {
     return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - (z + gz) * this.zoom };
   }
 
+  /** (x, y) の地面の見た目の高さ（地面が平らなら 0）。 */
+  groundAt(x: number, y: number): number {
+    return this.ground ? this.ground(x, y) : 0;
+  }
+
   /**
    * (x, y) に立つ物の、足元から手前の地面に隠れる高さ（ワールドの単位。0 は隠れない）。奥を向いた崖では、
    * 手前の持ち上がった台が、その向こうの低い所に立つ物の下の方を隠す。カメラの方へたどり、手前の地面の画面の高さが
-   * 足元より上に来る分を測る。
+   * 足元より上に来る分を測る。z は足元の地面からの高さ（橋の床の上など）。
    */
-  buried(x: number, y: number): number {
+  buried(x: number, y: number, z = 0): number {
     const lift = this.ground;
     if (!lift) return 0;
-    return this.hiddenAt(x, y, lift(x, y));
+    return this.hiddenAt(x, y, lift(x, y) + z);
   }
 
   /**
