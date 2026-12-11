@@ -20,6 +20,8 @@ const HT = CLIFF_HALF_W;
  * 崖の影もほとんど岩肌の上に落ちて、足元から先へ伸びなかった。
  */
 const FACE = HT;
+/** 崖の岩の色（岩肌）と、縁の白っぽい岩の色。高地の土の色より冷たい灰色にして、土の色の道と分ける。 */
+const ROCK = [150, 148, 140], RIM = [206, 203, 192];
 /** 足元の暗がりの幅。 */
 const SHADOW = 5;
 /** 崖の高さ（日の影の長さを決める。ワールドの単位）。 */
@@ -71,25 +73,28 @@ export function paintCliff(map: CliffMap, x: number, y: number, seed: number, rg
     // 高い側の地面：縁に向かって少し明るく（台地の上に光が当たる）。
     k = 1 + 0.06 * f * (1 - (top - v) / 10);
   } else if (v < top + 2) {
-    k = 1 + 0.45 * f; // 縁の明るい線
+    // 縁の明るい線。地面の色を明るくするのでなく、白っぽい岩の色に寄せる（地面の色のまま明るくすると、土の色の細い線になり、道に見えた）。
+    const a = 0.6 * Math.min(1, f * 1.5);
+    rgb[0] += (RIM[0] - rgb[0]) * a; rgb[1] += (RIM[1] - rgb[1]) * a; rgb[2] += (RIM[2] - rgb[2]) * a;
+    return;
   } else if (v < bot) {
-    // 岩肌：下ほど暗く、等高線を横切る向きの縦の筋。日を向いた岩肌は明るく、日に背を向けた岩肌は暗い
+    // 岩肌：地面の色を岩の色に寄せ、下ほど暗く、等高線を横切る向きの縦の筋を入れる。日を向いた岩肌は明るく、日に背を向けた岩肌は暗い
     // （向きで変えないと、日を向いた岩肌の暗い帯が、日の側へ落ちた影に見え、木や人の影と向きが食い違った）。
     // 日に背を向けた岩肌には、描く時に日の影も重なる（cliffShade）。
     const t = (v - top) / (bot - top);
     const along = -x * map.fy + y * map.fx;
     const streak = valueNoise(along / 2.2, (v + along * 0.15) / 14, seed + 613);
-    // 日を向いた岩肌は地面より少し明るく、筋も淡い（暗い帯にすると、薄い影に見えた）。
+    const fk = Math.min(1, f * 1.5);
+    const a = 0.55 * fk;
+    rgb[0] += (ROCK[0] - rgb[0]) * a; rgb[1] += (ROCK[1] - rgb[1]) * a; rgb[2] += (ROCK[2] - rgb[2]) * a;
+    // 日を向いた岩肌は、縁を横切る向きの岩の柱（明るい面と暗い割れ目が並ぶ）にして、足元を細い暗い線で切る。
+    // 縁に沿った明るい帯にすると土の道に見え（道に縁を横切る模様はない）、なめらかな暗い帯にすると薄い影に見えた。
     const back = backOf(map);
-    const lit = (1.04 - t * 0.06) * (0.92 + streak * 0.16), dark = (0.74 - t * 0.2) * (0.8 + streak * 0.4);
-    k = 1 - (1 - (lit + (dark - lit) * back)) * Math.min(1, f * 1.5);
-    // 日を向いた岩肌には、日の当たる岩棚の明るい線を縁に沿って何本か入れる（明るい縁の線だけでは段差に見えにくかった。
-    // 暗い筋で岩肌らしくすると、薄い影に見える）。
-    if (back < 1) {
-      const lv = (v - top + (valueNoise(along / 11, v / 30, seed + 619) - 0.5) * 5) / 4.5;
-      const ledge = lv - Math.floor(lv);
-      if (ledge < 0.22 && t > 0.15) k += 0.18 * (1 - back) * Math.min(1, f * 1.5) * (0.6 + streak * 0.8);
-    }
+    const col = valueNoise(along / 2.4, v / 16, seed + 625);
+    const lit = (col > 0.56 ? 1.2 : col > 0.38 ? 1.02 : 0.76) * (1 - t * 0.08) * (0.96 + hash2(x, y, seed + 623) * 0.08);
+    const dark = (0.74 - t * 0.2) * (0.8 + streak * 0.4);
+    k = 1 - (1 - (lit + (dark - lit) * back)) * fk;
+    if (v > bot - 1.6) k *= 1 - 0.38 * fk; // 足元の割れ目
     if (hash2(x, y, seed + 617) > 0.97) k *= 1.2;
   } else if (v < bot + SHADOW) {
     // 足元の暗がり（窪みに光が届きにくい分）。日を向いた崖の足元には付けない（日の側へ落ちた薄い影に見えた）。
