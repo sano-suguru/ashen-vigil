@@ -2344,7 +2344,8 @@ export class Renderer {
     // 建物。
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
-      if (!inView(b.x, b.y, b.evict ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
+      // 建てる前の縄張りは敷地の四辺に張るので、敷地の端まで見えるうちは描く。
+      if (!inView(b.x, b.y, b.evict || b.progress <= 0 ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
@@ -2359,10 +2360,15 @@ export class Renderer {
         }
         continue;
       }
+      // まだ建て始めていない建物：立つ建物は柵と同じく敷地の四辺に杭を打って縄を張り、ほかは何も描かない
+      // （透けた模型の下書きは世界の外の印で、地面の染みにしか見えなかった。畑の縄は取り払う印（§6）なので、作る前の畑や墓地には張らない）。
+      if (b.progress <= 0) {
+        if (SCAFFOLDED.has(b.type)) for (const r of this.ropeSides(b, 0)) this.pushRopeLine(list, r, false);
+        continue;
+      }
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
-      // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
-      const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
+      const occ = !BUILD_DEFS[b.type].walkable;
       const scaffold = this.scaffoldOf(b, ex.time);
       list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
@@ -2380,7 +2386,7 @@ export class Renderer {
       // 畑は地面と同じく誰よりも先に描くので、ほかの置き方では編み垣の上に杭が立って見えた）。
       // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
       if (b.type === 'farm' && b.evict)
-        for (const r of this.ropeSides(b)) {
+        for (const r of this.ropeSides(b, ROPE_OUT)) {
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) {
             const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
@@ -3208,11 +3214,11 @@ export class Renderer {
   }
 
   /**
-   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）。
-   * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
+   * 敷地の四辺に打った杭と縄。一辺ずつの模型（art/ropeline.ts）。新しい柵の線にかかる畑（設計書 §6）と、建て始める前の建物に張る。
+   * out だけ敷地の外へ離す（畑は縁の編み垣と重ならないように離す）。
    */
-  private ropeSides(b: Building): { x: number; y: number; rot: number; len: number; seed: number }[] {
-    const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
+  private ropeSides(b: Building, out: number): { x: number; y: number; rot: number; len: number; seed: number }[] {
+    const hw = b.w / 2 + out, hd = b.d / 2 + out;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
@@ -4931,7 +4937,7 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
   const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
-  const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
+  const alpha = b.progress >= 1 ? 1 : 0.85;
   return { model: def.model as ModelName, variant, ruin, cut, alpha };
 }
 
