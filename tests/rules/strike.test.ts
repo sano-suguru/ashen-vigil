@@ -140,10 +140,20 @@ describe('打たれた人の血', () => {
     expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
   });
 
+  test('打った者が打たれた者と同じ場所にいる（足元から来た）時は、向きのない血にして、地面に残さない', () => {
+    const g = hero('farmer');
+    const r = g.residents.find((o) => o.alive && !o.inside && o.id !== g.heroRid && o.age >= 16)!;
+    r.x = g.body.x + 10; r.y = g.body.y; r.dodge = undefined;
+    g.fx.length = 0;
+    hurtResident(g, r, 1, 'beetle', false, { x: r.x, y: r.y });
+    expect(g.fx.find((f) => f.kind === 'blood')?.angle).toBeUndefined();
+    expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
+  });
+
   test('見張り台の上で打たれた血は、地面には残さない', () => {
     const g = hero('farmer');
     g.fx.length = 0;
-    g.addBlood(g.body.x, g.body.y, 30, 0.5, 0, true);
+    g.addBlood(g.body.x, g.body.y, 30, 10, 0.5, 0);
     expect(g.fx.some((f) => f.kind === 'blood')).toBe(true);
     expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
   });

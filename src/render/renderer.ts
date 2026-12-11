@@ -1733,7 +1733,9 @@ export class Renderer {
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
         const px = Math.max(1, Math.round(z)), cx = s.x + ux * 3 * z, cy = s.y + uy * 2 * z;
         const lobes = [[0, 0, 4.5], [ux * 3, uy * 1.8, 3], [-ux * 2 + (fxHash(f, 20) - 0.5) * 4, -uy * 1.2 + (fxHash(f, 21) - 0.5) * 2, 2.5]];
-        for (let gy = -4; gy <= 4; gy++) for (let gx = -9; gx <= 9; gx++) {
+        // 升目の範囲は房の広がり（横に 7、縦に 4 まで）から、寄せ具合に合わせて決める（固定にすると、寄せによって房の端が切れる）。
+        const nx = Math.ceil((7 * z) / px), ny = Math.ceil((4 * z) / px);
+        for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
           const qx = gx * px / z, qy = gy * px / z;
           if (!lobes.some(([lx, ly, r]) => ((qx - lx) / r) ** 2 + ((qy - ly) / (r * 0.55)) ** 2 <= 1)) continue;
           ctx.fillRect(Math.round(cx) + gx * px, Math.round(cy) + gy * px, px, px);
@@ -4117,7 +4119,7 @@ export class Renderer {
             const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             for (let i = 0; i < 8; i++) {
               const h = fxHash(f, i), a = h * Math.PI * 2, sp = (3 + fxHash(f, i + 5) * 8) * z;
-              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * f.z * z * 0.6;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z * 0.6;
               const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
               ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
               ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);
@@ -4127,7 +4129,7 @@ export class Renderer {
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = f.z * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          const base = Math.atan2(uy, ux), fall = (f.fall ?? f.z) * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
             const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;

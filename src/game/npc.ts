@@ -3,7 +3,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
-import { dist, angleDiff } from '../core/math';
+import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
@@ -125,7 +125,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addBlood(n.x, n.y, 10, 0.5, from && Math.atan2(n.y - from.y, n.x - from.x));
+  g.addBlood(n.x, n.y, 0, 10, 0.5, awayFrom(n.x, n.y, from));
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);

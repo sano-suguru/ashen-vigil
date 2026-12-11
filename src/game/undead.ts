@@ -1029,8 +1029,8 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'zombie', { x, y });
-    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
+    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
     return;
   }
   u.rootT = (u.rootT ?? 0) - dt;
@@ -2632,7 +2632,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
   if (bone) g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 10, life: 0.5, angle });
-  else g.addBlood(u.x, u.y, 10, 0.5, angle);
+  else g.addBlood(u.x, u.y, 0, 10, 0.5, angle);
   // 火の粉は、打った者の側の、体の縁（当たった所）から散る。
   const ix = angle != null ? u.x - Math.cos(angle) * 4 : u.x, iy = angle != null ? u.y - Math.sin(angle) * 4 : u.y;
   g.addFx({ kind: 'impact', x: ix, y: iy, z: 12, life: 0.32, angle, style: strikeStyle });
