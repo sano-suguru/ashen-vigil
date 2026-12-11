@@ -713,9 +713,9 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
   // 家へ歩いて着けないと分かった夜は、止まった所で朝を待つ（§31。着けない戸口へ一晩じゅう向かい直さない）。
-  //   地面が変われば（塞いでいた物が取り払われたなど）、また向かう。
+  //   地面が変われば（塞いでいた物が取り払われたなど）、また向かう。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
   const hold = g.homeHold.get(r.id);
-  if (hold && hold.day === g.clock.day && hold.nav === g.world.navVersion) { r.moving = false; r.state = 'idle'; return; }
+  if (hold && hold.day === g.clock.day && hold.nav === g.world.navVersion && r.task?.kind !== 'flee') { r.moving = false; r.state = 'idle'; return; }
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。

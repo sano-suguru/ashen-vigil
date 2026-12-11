@@ -183,7 +183,14 @@ describe('人の歩き方（§31）', () => {
     expect(Math.hypot(r.x - p.x, r.y - p.y)).toBeLessThan(2 * CELL);
     expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
     expect(replans, '道を探し直さない').toBe(0);
-    // 地面が変われば（囲いが取り払われたなど）、また家へ向かう。夜が明ければ覚えを捨てる。
+    // 朝を待っていても、逃げる時は逃げる（逃げる先へ向かう）。
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel' && isStanding(b))!;
+    Residents.setTask(g, r, 'flee', ch.doorX, ch.doorY, ch.id);
+    const f = r.task;
+    g.update(STEP, null);
+    expect(r.task === f && r.moving, '逃げる先へ歩き出す').toBe(true);
+    r.task = null;
+    // 地面が変われば（囲いが取り払われたなど）、また家へ向かう。
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) g.world.nav[gx + x + (gy + y) * GRID_W] = 0;
     g.world.navVersion++;
     expect(run(g, 60, { step: STEP, until: () => r.inside != null })).toBe(true);
