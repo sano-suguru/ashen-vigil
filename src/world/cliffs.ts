@@ -137,8 +137,9 @@ export class CliffMap {
    * なだらかな坂（幅 CLIFF_RAMP の 2 倍）にし、その間は崖の高さで混ぜる。通れる所どうしで高さが跳ばないように、
    * 跳ぶのは塞いだ帯の中だけにする（blocks）。
    */
-  lift(x: number, y: number): number {
+  lift(x: number, y: number, wall?: CliffWall): number {
     const t = this.terrain;
+    if (wall) { wall.d = -CLIFF_RAMP; wall.a = 0; wall.v = CLIFF_RAMP; wall.nx = 0; wall.ny = 0; }
     const h = t.hAt(x, y);
     let gx = 0, gy = 0, g = -1, out = 0;
     for (let i = 0; i < this.levels.length; i++) {
@@ -155,7 +156,22 @@ export class CliffMap {
       const ramp = 0.5 - v / (2 * CLIFF_RAMP);
       const f = Math.max(0, this.cover(x + (gx / g) * v, y + (gy / g) * v, i)), a = f * f;
       out += CLIFF_RISE * (a * step + (1 - a) * ramp);
+      // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描く網の上で直線に近く、縁がまっすぐ引ける）。
+      const d = CLIFF_WALL / 2 - Math.abs(v);
+      if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; }
     }
     return out;
   }
+}
+
+/**
+ * lift が添えて返す、いちばん近い壁：d は壁の内側からの近さ（壁の中が正）、a は壁の立ち具合（0〜1）、
+ * v はその等高線からの距離（台の上が負）、(nx, ny) は台の方へ向かう向き（v が減る向き）。
+ */
+export interface CliffWall {
+  d: number;
+  a: number;
+  v: number;
+  nx: number;
+  ny: number;
 }

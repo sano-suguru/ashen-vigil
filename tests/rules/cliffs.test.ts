@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { CLIFF_RISE } from '../../src/world/cliffs';
+import { CLIFF_RISE, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import { newGame, SEED } from '../helpers/game';
 
@@ -100,4 +100,27 @@ test('地面の見た目の高さは、通れる所では跳ばない（跳ぶ�
   // 坂の傾き（マスの対角で）と、塞がない低い壁の分まで。崖の消える先では、マスが低くなりかけた壁にかかることがあるが、
   // 高い壁の途中には誰も立たない。
   expect(worst).toBeLessThan(CLIFF_RISE / 3);
+});
+
+test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {
+  const g = newGame();
+  const m = g.world.cliffs;
+  const w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 }, w2: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
+  let n = 0, worst = 0;
+  for (const p of g.world.props) {
+    if (p.kind !== 'cliff' || p.hidden) continue;
+    for (const [dx, dy] of [[3, 1], [-2, 4], [1, -3]]) {
+      const x = p.x + dx, y = p.y + dy;
+      expect(m.lift(x, y, w)).toBe(m.lift(x, y));
+      if (w.a < 0.3) continue;
+      for (const crease of [-CLIFF_WALL / 2, CLIFF_WALL / 2]) {
+        if (Math.abs(w.v - crease) > 1) continue;
+        m.lift(x + w.nx * (w.v - crease), y + w.ny * (w.v - crease), w2);
+        worst = Math.max(worst, Math.abs(w2.v - crease));
+        n++;
+      }
+    }
+  }
+  expect(n).toBeGreaterThan(50);
+  expect(worst).toBeLessThan(0.25);
 });

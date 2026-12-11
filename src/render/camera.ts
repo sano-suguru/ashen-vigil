@@ -4,6 +4,8 @@ import { SQ } from './stack';
 
 /** 隠れる高さを測る時に、カメラの方へたどる刻み（ワールドの単位）。 */
 const BURY_STEP = 3;
+/** 隠れる所の上の端を測る列の数（物の幅を何等分するか）。 */
+const BURY_COLS = 6;
 /** 騎士の背丈（単位）。寄せ具合の目安にする。 */
 const KNIGHT_TALL = 30;
 /** 寄せ具合：騎士の背丈が画面の高さに占める割合の標準・下限・上限と、ホイール 1 目盛りの変化（設計書 §10）。 */
@@ -101,11 +103,42 @@ export class Camera {
   buried(x: number, y: number): number {
     const lift = this.ground;
     if (!lift) return 0;
-    const z0 = lift(x, y), room = this.liftMax - z0;
+    return this.hiddenAt(x, y, lift(x, y));
+  }
+
+  /**
+   * (x, y, z) に立つ物の、手前の地面に隠れる所の上の端を、画面の横に並べた点（x, y, x, y, …）で返す。隠れる所がなければ null。
+   * 崖の縁は画面で斜めに走るので、一点で測って水平に切ると、縁と切り口が食い違う。物の幅（画面で左右 half）の何列かで測る。
+   * 物は足元に縦に立つ板とみなし、どの列も足元の高さから測る。
+   */
+  buryEdge(x: number, y: number, z: number, half: number): number[] | null {
+    const lift = this.ground;
+    if (!lift) return null;
+    const z0 = lift(x, y) + z, base = this.toScreen(x, y, z);
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    const out: number[] = [];
+    let any = false;
+    for (let i = 0; i <= BURY_COLS; i++) {
+      const u = (i / BURY_COLS * 2 - 1) * half;
+      const h = this.hiddenAt(x + (c * u) / this.zoom, y - (s * u) / this.zoom, z0);
+      if (h > 0.5) any = true;
+      out.push(base.x + u, base.y - Math.max(0, h) * this.zoom);
+    }
+    return any ? out : null;
+  }
+
+  /** 高さ z0 の点から、カメラの方の地面がその点より上に写る分（ワールドの単位）。粗くたどってから、いちばん高い所の前後を細かく見る。 */
+  private hiddenAt(x: number, y: number, z0: number): number {
+    const lift = this.ground!;
+    const room = this.liftMax - z0;
     if (room <= 0) return 0;
     const s = Math.sin(this.angle), c = Math.cos(this.angle);
-    let best = 0;
+    let best = 0, bt = 0;
     for (let t = BURY_STEP; t * SQ < room; t += BURY_STEP) {
+      const h = lift(x + s * t, y + c * t) - z0 - t * SQ;
+      if (h > best) { best = h; bt = t; }
+    }
+    if (bt) for (let t = Math.max(0.5, bt - BURY_STEP); t <= bt + BURY_STEP; t += 0.5) {
       const h = lift(x + s * t, y + c * t) - z0 - t * SQ;
       if (h > best) best = h;
     }

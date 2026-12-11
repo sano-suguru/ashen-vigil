@@ -3,15 +3,21 @@
 // 隠れて見えない（近さの絵で、カメラに近い面を残す）。焼いた塊の絵（地面・崖の日の影・照り返し・流れ）を同じ網に貼る。
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
+import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
 import type { LiftField } from './lift';
 import { SUN_DIR } from './sun';
 
 /** 網の目の間隔（ワールドの単位）。崖の壁（幅 6）を二目以上で受ける。 */
 const MESH = 2, MN = CHUNK / MESH + 1;
+/** 壁の上と下の折れ目（等高線からの距離）。そこから SNAP より近い網の点を折れ目へ寄せる（立ち具合が SNAP_A より大きい壁だけ）。 */
+const WALL_TOP = -CLIFF_WALL / 2, WALL_BOT = CLIFF_WALL / 2, SNAP = MESH * 0.5, SNAP_A = 0.05;
+/** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の近さと立ち具合（CliffWall）。 */
+const STRIDE = 7;
 
 const VS = `#version 300 es
 in vec3 a_p;
 in vec2 a_g;
+in vec2 a_wall;
 uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
@@ -20,9 +26,11 @@ uniform vec2 u_org;
 out vec2 v_uv;
 out vec3 v_w;
 out vec2 v_g;
+out vec2 v_wall;
 void main() {
   v_w = a_p;
   v_g = a_g;
+  v_wall = a_wall;
   float sx = u_r0.x * a_p.x + u_r0.y * a_p.y + u_r0.z;
   float sf = u_r1.x * a_p.x + u_r1.y * a_p.y + u_r1.z;
   float sy = sf - u_zk * a_p.z;
@@ -39,6 +47,7 @@ precision highp float;
 in vec2 v_uv;
 in vec3 v_w;
 in vec2 v_g;
+in vec2 v_wall;
 uniform sampler2D u_tex;
 uniform float u_wall;
 uniform vec2 u_sun;
@@ -51,9 +60,12 @@ float noise(vec2 p) {
 }
 void main() {
   vec4 c = texture(u_tex, v_uv);
+  // 壁かどうかは、壁の内側からの近さ（等高線からの距離で、網の上で直線に近い）で決め、縁を一画素で切る。
+  // 傾きで決めると、縁が網の三角に沿ってのこぎりの歯になる。
   float s = length(v_g);
-  float wall = u_wall * smoothstep(1.2, 2.4, s);
-  if (wall > 0.0) {
+  float aa = max(fwidth(v_wall.x), 1e-3);
+  float wall = u_wall * smoothstep(-aa, aa, v_wall.x) * smoothstep(0.15, 0.45, v_wall.y);
+  if (wall > 0.0 && s > 1e-4) {
     vec2 n = -v_g / s;
     // 壁の上下で変わらない場所の値（ドット絵に合わせて 1 単位ごとに区切る）。
     vec2 cell = floor(v_w.xy);
@@ -80,17 +92,20 @@ export interface GlChunk {
 }
 
 type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement };
-type Mesh = { buf: WebGLBuffer; gen: number };
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number };
 
 export class GroundGL {
   readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
-  private readonly idx: WebGLBuffer;
-  private readonly nIdx: number;
+  private readonly nIdx = (MN - 1) * (MN - 1) * 6;
+  /** 網を作る時の下書き（塊ごとに作り直すので使い回す）。 */
+  private readonly vtx = new Float32Array(MN * MN * STRIDE);
+  private readonly ix = new Uint32Array((MN - 1) * (MN - 1) * 6);
   private readonly loc: Record<string, WebGLUniformLocation | null> = {};
   private readonly aP: number;
   private readonly aG: number;
+  private readonly aW: number;
   private readonly meshes = new Map<number, Mesh>();
   private readonly texes = new Map<string, Tex>();
   private used = new Set<string>();
@@ -126,19 +141,7 @@ export class GroundGL {
     for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
-    // どの塊も同じ並びの網なので、三角の頂点の並びは一つを使い回す。
-    const ix = new Uint32Array((MN - 1) * (MN - 1) * 6);
-    let n = 0;
-    for (let j = 0; j < MN - 1; j++)
-      for (let i = 0; i < MN - 1; i++) {
-        const a = i + j * MN, b = a + 1, c = a + MN, d = c + 1;
-        ix[n++] = a; ix[n++] = b; ix[n++] = c;
-        ix[n++] = b; ix[n++] = d; ix[n++] = c;
-      }
-    this.nIdx = n;
-    this.idx = gl.createBuffer()!;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idx);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+    this.aW = gl.getAttribLocation(p, 'a_wall');
   }
 
   /**
@@ -164,17 +167,20 @@ export class GroundGL {
     gl.uniform2f(this.loc.u_size, w, h);
     gl.uniform1i(this.loc.u_tex, 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idx);
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
+    gl.enableVertexAttribArray(this.aW);
     gl.uniform1f(this.loc.u_wall, layer === 'c' ? 1 : 0);
     gl.uniform2f(this.loc.u_sun, SUN_DIR[0], SUN_DIR[1]);
     for (const c of chunks) {
       if (!c.img) continue;
       const key = c.cx + c.cy * 4096;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh(key, c).buf);
-      gl.vertexAttribPointer(this.aP, 3, gl.FLOAT, false, 20, 0);
-      gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, 20, 12);
+      const mm = this.mesh(key, c);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
+      gl.vertexAttribPointer(this.aP, 3, gl.FLOAT, false, STRIDE * 4, 0);
+      gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, STRIDE * 4, 12);
+      gl.vertexAttribPointer(this.aW, 2, gl.FLOAT, false, STRIDE * 4, 20);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_INT, 0);
@@ -185,7 +191,7 @@ export class GroundGL {
   sweep(): void {
     const gl = this.gl;
     for (const [k, t] of this.texes) if (!this.used.has(k)) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (!this.usedMesh.has(k)) { gl.deleteBuffer(mm.buf); this.meshes.delete(k); }
+    for (const [k, mm] of this.meshes) if (!this.usedMesh.has(k)) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); this.meshes.delete(k); }
     this.used.clear();
     this.usedMesh.clear();
   }
@@ -195,21 +201,48 @@ export class GroundGL {
     let mm = this.meshes.get(key);
     if (mm && mm.gen === c.gen) return mm;
     const gl = this.gl;
-    const v = new Float32Array(MN * MN * 5);
+    const v = this.vtx, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
     const x0 = c.cx * CHUNK, y0 = c.cy * CHUNK, lift = this.lift;
     let n = 0;
     for (let j = 0; j < MN; j++)
       for (let i = 0; i < MN; i++) {
-        const x = x0 + i * MESH, y = y0 + j * MESH;
-        v[n++] = x; v[n++] = y; v[n++] = lift.atGrid(x, y);
-        // 高さの傾き（壁かどうかと、壁の向き）。
-        v[n++] = (lift.atGrid(x + MESH, y) - lift.atGrid(x - MESH, y)) / (MESH * 2);
-        v[n++] = (lift.atGrid(x, y + MESH) - lift.atGrid(x, y - MESH)) / (MESH * 2);
+        let x = x0 + i * MESH, y = y0 + j * MESH, z = lift.atGrid(x, y);
+        // 高さの傾き（壁の向き）。
+        const gx = (lift.atGrid(x + MESH, y) - lift.atGrid(x - MESH, y)) / (MESH * 2);
+        const gy = (lift.atGrid(x, y + MESH) - lift.atGrid(x, y - MESH)) / (MESH * 2);
+        lift.wallGrid(x, y, w);
+        // 壁の上と下の折れ目の近くの点は、折れ目の上へ寄せる。網の三角が折れ目をまたぐと、壁の縁がのこぎりの歯になる。
+        // 寄せるのは等高線に直角に、目の間隔の半分より短く：並びは入れ替わらず、三角は裏返らない。
+        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A) {
+          const crease = Math.abs(w.v - WALL_TOP) < SNAP ? WALL_TOP : Math.abs(w.v - WALL_BOT) < SNAP ? WALL_BOT : NaN;
+          if (crease === crease) {
+            x += w.nx * (w.v - crease); y += w.ny * (w.v - crease);
+            z = lift.exact(x, y, w);
+          }
+        }
+        v[n++] = x; v[n++] = y; v[n++] = z; v[n++] = gx; v[n++] = gy; v[n++] = w.d; v[n++] = w.a;
       }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, gen: c.gen }));
+    // 目ごとの二つの三角は、高さの差の小さい方の対角線で分ける（壁では等高線に沿う向き）。
+    // 等高線を横切る対角線で分けると、三角が壁の折れ目をまたいで、縁が歯のようにぎざぎざになる。
+    const ix = this.ix;
+    let m = 0;
+    for (let j = 0; j < MN - 1; j++)
+      for (let i = 0; i < MN - 1; i++) {
+        const a = i + j * MN, b = a + 1, c2 = a + MN, d = c2 + 1;
+        if (Math.abs(v[a * STRIDE + 2] - v[d * STRIDE + 2]) < Math.abs(v[b * STRIDE + 2] - v[c2 * STRIDE + 2])) {
+          ix[m++] = a; ix[m++] = b; ix[m++] = d;
+          ix[m++] = a; ix[m++] = d; ix[m++] = c2;
+        } else {
+          ix[m++] = a; ix[m++] = b; ix[m++] = c2;
+          ix[m++] = b; ix[m++] = d; ix[m++] = c2;
+        }
+      }
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen }));
     mm.gen = c.gen;
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
     return mm;
   }
 

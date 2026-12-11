@@ -340,8 +340,8 @@ export class Renderer {
   private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
   /** clipAloft で場面を切り抜いている間の形（unclipAloft で外す）。 */
   private aloftClip: Path2D | null = null;
-  /** いま描いている人物の、手前の台に隠れた所の上の端（画面の y）。隠れていなければ null。 */
-  private buryCut: number | null = null;
+  /** いま描いている人物の、手前の台に隠れた所の上の端（buryEdge の折れ線）。隠れていなければ null。 */
+  private buryCut: number[] | null = null;
   /** 主人公の姿ごとの抜き型（heroCut）。 */
   private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
   private holeCv: HTMLCanvasElement | null = null;
@@ -2613,9 +2613,9 @@ export class Renderer {
       return;
     }
     // 手前の持ち上がった台に隠れる下の方は描かない。
-    const bur = this.cam.buried(x, y);
-    if (bur > 0.5) {
-      this.clipAbove(Math.round(s.y - bur * k));
+    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x));
+    if (edge) {
+      this.clipAbove(edge);
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
       this.unclip();
       return;
@@ -2771,9 +2771,9 @@ export class Renderer {
       }
       if (p.clip) x.restore();
       // 手前の持ち上がった台に隠れた所（足元から上へ）。
-      if (p.bury != null && p.bury < p.y1) {
+      if (p.bury) {
         x.fillStyle = '#000';
-        x.fillRect(0, p.bury - oy, W, H);
+        x.fill(edgeRegion(p.bury, 1e5, -ox, -oy));
         any = true;
       }
       if (!any) continue;
@@ -3014,11 +3014,10 @@ export class Renderer {
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
     // 手前の持ち上がった台に隠れる下の方は描かず、隠れた所は輪郭で見せる（xrayFigure）。
-    const bur = this.cam.buried(x, y) - z;
-    if (bur > 0.5) {
-      const cut = Math.round(this.cam.toScreen(x, y, bur).y);
-      this.buryCut = cut;
-      this.clipAbove(cut);
+    const edge = this.cam.buryEdge(x, y, z, (sp.canvas.width - sp.ax > sp.ax ? sp.canvas.width - sp.ax : sp.ax) * this.cam.zoom * scale);
+    if (edge) {
+      this.buryCut = edge;
+      this.clipAbove(edge);
       this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
       this.unclip();
       this.buryCut = null;
@@ -3027,11 +3026,11 @@ export class Renderer {
     this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
   }
 
-  /** 画面の cut より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
-  private clipAbove(cut: number): void {
-    const ctx = this.ctx;
-    ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, cut + 1e5); ctx.clip();
-    if (this.normalsOn && ctx === this.sctx) { const n = this.nctx; n.save(); n.beginPath(); n.rect(-1e5, -1e5, 2e5, cut + 1e5); n.clip(); }
+  /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
+  private clipAbove(edge: number[]): void {
+    const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
+    ctx.save(); ctx.clip(path);
+    if (this.normalsOn && ctx === this.sctx) { this.nctx.save(); this.nctx.clip(path); }
   }
 
   private unclip(): void {
@@ -4633,8 +4632,23 @@ export function clampCam(cam: Camera): void {
 
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
 /** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
-/** bury：手前の持ち上がった台に隠れた所の上の端（画面の y。その下が隠れている）。隠れていなければ null。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number | null };
+/** bury：手前の持ち上がった台に隠れた所の上の端（buryEdge の折れ線。その下が隠れている）。隠れていなければ null。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number[] | null };
+
+/**
+ * 折れ線 edge（x, y, x, y, … を左から右へ）と、画面の縦の far（上なら負の大きな数、下なら正の大きな数）の間の形。
+ * 両端の外へは端の高さのまま延ばす。ox, oy だけずらして作る。
+ */
+function edgeRegion(edge: number[], far: number, ox: number, oy: number): Path2D {
+  const p = new Path2D(), n = edge.length;
+  p.moveTo(-1e5, far);
+  p.lineTo(-1e5, edge[1] + oy);
+  for (let i = 0; i < n; i += 2) p.lineTo(edge[i] + ox, edge[i + 1] + oy);
+  p.lineTo(1e5, edge[n - 1] + oy);
+  p.lineTo(1e5, far);
+  p.closePath();
+  return p;
+}
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
 type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };

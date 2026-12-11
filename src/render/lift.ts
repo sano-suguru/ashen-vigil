@@ -1,12 +1,16 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
 // 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
-import type { CliffMap } from '../world/cliffs';
+import type { CliffMap, CliffWall } from '../world/cliffs';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
+/** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny）。 */
+const WS = 5;
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
+  /** 壁（CliffWall の d, a, v, nx, ny を並べる）。描く網を作る時だけ使うので、別に覚える。 */
+  private readonly walls = new Map<number, Float32Array>();
   private readonly cols: number;
 
   constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
@@ -38,10 +42,38 @@ export class LiftField {
     return t[Math.min(N - 1, i) + Math.min(N - 1, j) * N];
   }
 
+  /** 測る間隔の点の上の壁（x, y は STEP の倍数）。out に入れて返す。 */
+  wallGrid(x: number, y: number, out: CliffWall): CliffWall {
+    if (x < 0) x = 0; else if (x > this.w) x = this.w;
+    if (y < 0) y = 0; else if (y > this.h) y = this.h;
+    const tx = Math.min(Math.floor(x / TILE), Math.floor(this.w / TILE)), ty = Math.min(Math.floor(y / TILE), Math.floor(this.h / TILE));
+    const key = tx + ty * this.cols;
+    let t = this.walls.get(key);
+    if (!t) {
+      t = new Float32Array(N * N * WS);
+      const m = this.map, x0 = tx * TILE, y0 = ty * TILE, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0 };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        m.lift(x0 + i * STEP, y0 + j * STEP, w);
+        const o = (i + j * N) * WS;
+        t[o] = w.d; t[o + 1] = w.a; t[o + 2] = w.v; t[o + 3] = w.nx; t[o + 4] = w.ny;
+      }
+      this.walls.set(key, t);
+    }
+    const k = Math.min(N - 1, Math.round((x - tx * TILE) / STEP)) + Math.min(N - 1, Math.round((y - ty * TILE) / STEP)) * N;
+    const o = k * WS;
+    out.d = t[o]; out.a = t[o + 1]; out.v = t[o + 2]; out.nx = t[o + 3]; out.ny = t[o + 4];
+    return out;
+  }
+
+  /** 覚えずに測る（網の点を壁の折れ目へ寄せた所の高さ）。 */
+  exact(x: number, y: number, wall?: CliffWall): number {
+    return this.map.lift(x, y, wall);
+  }
+
   /** 範囲にかかる覚えた所を捨てる（崖を片付けた時）。 */
   forget(x0: number, y0: number, x1: number, y1: number): void {
     for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
-      for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) this.tiles.delete(tx + ty * this.cols);
+      for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); }
   }
 
   private tile(tx: number, ty: number): Float32Array {
