@@ -153,7 +153,7 @@ describe('打たれた人の血', () => {
   test('見張り台の上で打たれた血は、地面には残さない', () => {
     const g = hero('farmer');
     g.fx.length = 0;
-    g.addBlood(g.body.x, g.body.y, 30, 10, 0.5, 0);
+    g.addBlood(g.body.x, g.body.y, 40, 0.5, 0, 30);
     expect(g.fx.some((f) => f.kind === 'blood')).toBe(true);
     expect(g.fx.some((f) => f.kind === 'stain')).toBe(false);
   });

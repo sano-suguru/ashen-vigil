@@ -898,12 +898,13 @@ export class Game {
   }
 
   /**
-   * 打たれた体から血が散る（§38）。x・y は体を描く所、base は立っている面の高さ（見張り台・石壁の上なら台の高さ）、h は面から血の出る高さ。
-   * 向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る。台の上の血は台の上に落ちるので、地面には残さない。
+   * 打たれた体から血が散る（§38）。x・y・z は体を描く所と血の出る高さ、surface は血の落ちる面の高さ（見張り台・石壁の上や石段なら、その面。
+   * 梯子にしがみついている間は面がないので地面の 0）。向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る。
+   * 台の上に落ちた血は、地面には残さない。
    */
-  addBlood(x: number, y: number, base: number, h: number, life: number, angle?: number): void {
-    this.addFx({ kind: 'blood', x, y, z: base + h, fall: h, life, angle });
-    if (angle != null && base <= 0) this.addFx({ kind: 'stain', x, y, z: 0, life: 3.5, angle });
+  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0): void {
+    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle });
+    if (angle != null && surface <= 0) this.addFx({ kind: 'stain', x, y, z: 0, life: 3.5, angle });
   }
 
   spawnUndead(kind: UndeadKind, x: number, y: number, siteId: number): Undead {
