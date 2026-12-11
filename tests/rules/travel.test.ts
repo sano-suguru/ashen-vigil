@@ -346,14 +346,16 @@ describe('旅に出る', () => {
   });
 
   test('夜に聖堂へ逃げ始めた旅人は、主人公の近さの境目の外へ出ても逃げ続ける（境目で逃げると旅を行き来して、道を引き直し続けない）', () => {
-    const g = newGame();
-    noRaids(g);
-    toDay(g);
-    const [a] = twoTravellers(g);
-    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
-    jumpToDusk(g);
-    run(g, 2, { step: STEP, until: () => a.state === 'flee' });
-    expect(a.state).toBe('flee');
+    const g0 = newGame();
+    noRaids(g0);
+    toDay(g0);
+    const [a0] = twoTravellers(g0);
+    expect(run(g0, 5, { step: STEP, until: () => a0.pathFor === 'trip' })).toBe(true);
+    jumpToDusk(g0);
+    run(g0, 2, { step: STEP, until: () => a0.state === 'flee' });
+    expect(a0.state).toBe('flee');
+    // 逃げている途中は、保存して読み込んでも逃げ続ける。
+    const g = reload(g0), a = g.resident(a0.id)!;
     // 主人公を、旅人からちょうど近さの境目の外に置き続ける（世界の真ん中の向きに）。
     const toward = Math.atan2(WORLD_H / 2 - a.y, WORLD_W / 2 - a.x);
     let replanned = false;

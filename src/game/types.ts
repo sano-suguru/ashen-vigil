@@ -396,6 +396,8 @@ export interface Trip {
   waitAt?: number;
   /** 夜をしのいでいる集落。 */
   shelter?: number;
+  /** 夜に聖堂へ逃げている途中（逃げ始めたら、主人公から離れても聖堂まで逃げ切る）。 */
+  flee?: boolean;
   /** 経路をたどった位置（経路の何番目か）。 */
   step?: number;
   /** 旅立った日。 */
