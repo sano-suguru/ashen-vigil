@@ -297,8 +297,8 @@ function tellNight(g: Game, w: Weather): void {
   else if (w === 'fog') g.addLog('川の上に靄が這い始めた。明け方は霧になりそうだ。', 'info');
 }
 
-/** 次の天気へ移る。 */
-function shift(g: Game): void {
+/** 次の天気へ移る。tell は節目の天気を欄に出すか（夜を飛ばす間は出さない）。 */
+function shift(g: Game, tell = true): void {
   const wx = g.wx;
   if (!wx.plan.length) extend(g);
   const e = wx.plan.shift()!;
@@ -312,16 +312,16 @@ function shift(g: Game): void {
   wx.seen |= bit(e.w);
   // 荒れた天気が来たら、平和が続いて溜まった荒れやすさは使い切る。
   if (rough(e.w)) wx.mood = Math.min(wx.mood, 0);
-  milestone(g, e);
+  milestone(g, e, tell);
 }
 
 /**
  * 節目の天気（初雪・春一番・長い晴れの後の大雨）。まれで遊びに効く春一番と大雨は、できごとの欄で一言添える。
- * 初雪は毎冬来るので欄には出さず、雪の景色と住民の言葉で見せる。
+ * 初雪は毎冬来るので欄には出さず、雪の景色と住民の言葉で見せる。時が流れる間と夜を飛ばす間（飛ばした夜の兆しと同じ）は欄に出さない。
  */
-function milestone(g: Game, e: Spell): void {
+function milestone(g: Game, e: Spell, tell: boolean): void {
   const wx = g.wx, year = Math.floor((g.clock.day - 1) / g.cal.yearLen);
-  const say = (t: string) => { if (!g.flowing) g.addLog(t, 'info'); };
+  const say = (t: string) => { if (tell && !g.flowing) g.addLog(t, 'info'); };
   if (e.w === 'snow' && wx.firstSnowYear !== year) {
     wx.firstSnowYear = year;
     wx.snowNews = true;
@@ -344,16 +344,24 @@ function accrue(g: Game, dt: number): void {
   else if (wx.swollen && wx.soak <= SOAK_LOW) { wx.swollen = false; g.riverDue = true; }
 }
 
+/**
+ * 季節が替わっていたら、天気を新しい季節に合わせる。夜明けの仕事が新しい季節の予定を読むよう、
+ * 夜明け（Game.onDawn の初め。夜を飛ばした時も）に呼ぶ。update でも見る（日を直接替えた時のため）。
+ */
+export function turnSeason(g: Game): void {
+  const wx = g.wx, s = seasonOf(g.cal, g.clock.day);
+  if (wx.season === s) return;
+  enterSeason(g);
+  // 季節に合わない天気は早めに終わらせ、決めてある先の天気も季節に合わせて選び直す。
+  if (offSeason(wx.now, s)) wx.left = Math.min(wx.left, 20);
+  wx.plan = wx.plan.filter((e) => !offSeason(e.w, s));
+  tidy(wx);
+}
+
 /** 1 フレーム進める（Game.update から）。 */
 export function update(g: Game, dt: number): void {
-  const wx = g.wx, s = seasonOf(g.cal, g.clock.day);
-  if (wx.season !== s) {
-    enterSeason(g);
-    // 季節に合わない天気は早めに終わらせ、決めてある先の天気も季節に合わせて選び直す。
-    if (offSeason(wx.now, s)) wx.left = Math.min(wx.left, 20);
-    wx.plan = wx.plan.filter((e) => !offSeason(e.w, s));
-    tidy(wx);
-  }
+  const wx = g.wx;
+  turnSeason(g);
   wx.mix = Math.min(1, wx.mix + dt / TRANS);
   wx.left -= dt;
   accrue(g, dt);
@@ -384,7 +392,7 @@ export function update(g: Game, dt: number): void {
  */
 export function skip(g: Game, sec: number): void {
   const wx = g.wx, eve = dayLen(g.cal, g.clock.day) - EVENING;
-  while (wx.left <= 0) shift(g);
+  while (wx.left <= 0) shift(g, false);
   while (sec > 0) {
     if (wx.nightDay !== g.clock.day && (g.night || g.clock.t >= eve)) { planNight(g, false); continue; }
     let step = Math.max(0, Math.min(sec, wx.left));
@@ -393,7 +401,7 @@ export function skip(g: Game, sec: number): void {
     wx.left -= step;
     g.clock.t += step;
     sec -= step;
-    while (wx.left <= 0) shift(g);
+    while (wx.left <= 0) shift(g, false);
   }
   wx.mix = 1;
   g.world.snowMul = wx.now === 'snow' ? 0.85 : 1;
