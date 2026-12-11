@@ -7,7 +7,8 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt } from './ground';
-import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, type Warm, type Shade } from './snow';
+import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
+import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, clearShadeMasks } from './stack';
 import { treeVariant } from '../art/models';
@@ -272,9 +273,9 @@ function shadeVariant(b: Building): number {
   return b.variant;
 }
 /** 足跡を残さない屍者（宙に浮く・地の下を這う・吊られている・根を張って動かない・車輪で動く）。 */
-const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'banner', 'cart']);
+const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'cart']);
 /** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
-const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bird' };
+const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bird' };
 
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
@@ -1608,7 +1609,8 @@ export class Renderer {
     // 穢れた土と焦げ跡には雪がない（地面を焼く時と同じ）。
     const snowAt = (x: number, y: number) => {
       const d = snowDepth(bakedGroundAt(w, x, y), level, driftAt(x, y, seed), warmthAt(warm, x, y), shadeAt(shade, x, y));
-      if (d <= 0 || nearSoil(w, x, y)) return 0;
+      // 薄い所は、焼く時と同じくじでドットごとに雪か地面かが分かれるので、地面のドットには残さない。
+      if (d <= 0 || (d < 1 && seedHash(Math.floor(x), Math.floor(y), seed + SNOW_DOT_SEED) >= d * 1.25) || nearSoil(w, x, y)) return 0;
       for (const sc of w.scorches) if (Math.hypot(x - sc.x, y - sc.y) < scorchEdge(x, y, sc, seed)) return 0;
       return d;
     };

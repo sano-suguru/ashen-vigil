@@ -254,11 +254,18 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   }
   // 雪の段が変わった直後は、見えている物がみな一度に焼き直しになる。前の段の絵があればそれを描き、新しい段は時間の余った時に焼く。
   if (!ahead && snowWas !== snow && frameNo - snowSwapAt < SNOW_SWAP_FRAMES) {
-    const old = baked.get(bakedKey(name, variant, ai, ruin, cut, scale, snowWas));
+    const oldKey = bakedKey(name, variant, ai, ruin, cut, scale, snowWas);
+    const old = baked.get(oldKey);
     if (old) {
       touch(old.page);
       prefetchBaked(name, variant, angle, ruin, cut, scale);
       return old.b;
+    }
+    // まとめ絵より大きな絵も同じ（崩れ落ちる途中の絵は短い間しか描かないので、そのまま焼く）。
+    const big = rq <= 4 ? bigBaked.get(oldKey) : undefined;
+    if (big) {
+      prefetchBaked(name, variant, angle, ruin, cut, scale);
+      return big;
     }
   }
   // 先に焼く場所がない（ないと分かっている）間は、焼かない（焼いてから置き場がないと分かると、焼いた分が無駄になる）。

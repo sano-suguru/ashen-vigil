@@ -37,6 +37,9 @@ HOLD[G_ROCK] = 0.45; HOLD[G_SWAMP] = 0.38; HOLD[G_WASTE] = 0.25;
 /** 陰の中で、暖かさが雪を溶かさずに済む割合と、陰が足す雪の厚さ。 */
 const SHADE_KEEP = 0.8, SHADE_GAIN = 0.3;
 
+/** 薄い所で、ドットごとに雪か地面かを選ぶくじの種（焼く側と足跡が同じくじを引く）。 */
+export const SNOW_DOT_SEED = 313;
+
 /** 吹き溜まりのむらのノイズの種と大きさ（焼く側は同じ値の RowNoise で引く）。 */
 export const DRIFT_SEED = 311, DRIFT_FINE_SEED = 312;
 export const DRIFT_X = 46, DRIFT_Y = 30, DRIFT_FINE = 9;

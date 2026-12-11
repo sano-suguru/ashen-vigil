@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { snowDepth as snowDepth__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
+import { snowDepth as snowDepth__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -23,7 +23,7 @@ const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G
 const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
-const snowDepth = snowDepth__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
+const snowDepth = snowDepth__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
 const SNOW_SHADE: RGB = [150, 160, 180];
@@ -708,7 +708,7 @@ class ChunkBake {
         }
         const depth = bare ? 0 : snowDepth(g, snow, drift, warmK, shadeK / 255);
         // 薄い所は、雪の点と地面の点がまだらに混ざる（くっきりした点のまま。ぼかして灰色にしない）。草の房は薄い雪から顔を出す。
-        const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + 313) < depth * 1.25);
+        const lay = depth >= 1 || (depth > 0 && hash2(x, y, seed + SNOW_DOT_SEED_) < depth * 1.25);
         if (lay && !(f > 1 && TUFT_GROUND[g] && depth < 0.7)) {
           // 深い所ほど明るく、吹き溜まりの低い所は青い陰。地面と同じ斑のむらを残して、平らな白い板に見えないようにする。
           const t = Math.min(1, 0.3 + depth * 0.5 + (drift - 0.5) * 0.6) * m;
