@@ -296,6 +296,8 @@ describe('雪の上の足跡', () => {
     expect(prints(hop).every((p) => p.y === 0)).toBe(true);
     expect(prints(hop).every((p) => p.feet === 'hop')).toBe(true);
     // 筋は同じ足の前の一歩まで届く（左右交互なので二歩ぶん）。
+    // 最初の一歩の筋は、現れた所（初めのフレームの x = 1）まで届く。
+    expect(prints(drag)[0].len).toBeCloseTo(prints(drag)[0].x - 1);
     for (const p of prints(drag).slice(1)) expect(p.len).toBeCloseTo(10);
   });
 
@@ -309,6 +311,13 @@ describe('雪の上の足跡', () => {
     const first = new SnowPrints();
     walk(first, { key: {}, x: 0.5, y: 0, feet: 'drag' }, 30);
     ahead(prints(first), 1.5);
+    // 現れてすぐ曲がった時（x = 6.5 まで東へ歩き、北へ曲がる）。
+    const turn = new SnowPrints(), tw: Walker = { key: {}, x: 0.5, y: 0.5, feet: 'drag' };
+    walk(turn, tw, 6.5);
+    for (let i = 0; i < 10; i++) { tw.y -= 1; turn.update((7 + i) / 30, [tw], () => 1, even); }
+    expect(prints(turn).length).toBeGreaterThan(0);
+    // 筋はまっすぐ後ろへ引くので、歩いた道のりではなく、現れた所（1.5, 0.5）からのまっすぐな距離までにする（左右の開きの分だけ見逃す）。
+    for (const p of prints(turn)) expect(p.len).toBeLessThanOrEqual(Math.hypot(p.x - 1.5, p.y - 0.5) + 2);
     // 遠くへ移った直後。
     const jump = new SnowPrints(), w: Walker = { key: {}, x: 0.5, y: 0, feet: 'drag' };
     let t = 0;

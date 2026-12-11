@@ -61,9 +61,9 @@ const NO_DOTS: number[] = [];
 type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
 /**
  * 歩く者ごとの覚え：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ・
- * 見え始めて（または遠くへ移って）から足を置いた所までに歩いた道のり・最後に見えた更新の番号。
+ * 見え始めた（または遠くへ移った）所・最後に見えた更新の番号。
  */
-type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number; walked: number; seen: number };
+type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number; ox: number; oy: number; seen: number };
 
 /** 足跡を残す者：位置と、跡の種類。 */
 export type Walker = { key: object; x: number; y: number; feet: Feet };
@@ -87,11 +87,11 @@ export class SnowPrints {
       const s = this.steps.get(w.key);
       // 前の更新で見えていなかった者（起き上がった・門から出た・画面に入った）は、ここで初めて現れたとみる
       // （見えない間の覚えのままだと、まだ歩いていない所から足跡がつながる）。
-      if (!s || s.seen !== frame - 1) { this.steps.set(w.key, { x: w.x, y: w.y, side: 1, lx: w.x, ly: w.y, t: now, pace: 0, walked: 0, seen: frame }); continue; }
+      if (!s || s.seen !== frame - 1) { this.steps.set(w.key, { x: w.x, y: w.y, side: 1, lx: w.x, ly: w.y, t: now, pace: 0, ox: w.x, oy: w.y, seen: frame }); continue; }
       s.seen = frame;
       const moved = Math.hypot(w.x - s.lx, w.y - s.ly), dt = now - s.t;
       s.lx = w.x; s.ly = w.y; s.t = now;
-      if (moved > JUMP) { s.x = w.x; s.y = w.y; s.pace = 0; s.walked = 0; continue; }
+      if (moved > JUMP) { s.x = w.x; s.y = w.y; s.pace = 0; s.ox = w.x; s.oy = w.y; continue; }
       // 歩く速さはならして見る（フレームごとの揺れで歩幅が跳ねないように）。
       if (dt > 0) s.pace += (moved / dt - s.pace) * Math.min(1, dt * 4);
       const dx = w.x - s.x, dy = w.y - s.y, d = Math.hypot(dx, dy);
@@ -116,11 +116,12 @@ export class SnowPrints {
         const vx = ux * c - uy * sn, vy = ux * sn + uy * c;
         if (g.spread) s.side = -s.side;
         // 引きずった筋は、同じ足の前の一歩からつなぐ（左右交互に置くので、一本の筋は二歩ぶん）。
-        // 現れてからまだそれだけ歩いていない時は、歩いた所までにする（まだ通っていない後ろの雪に筋を引かない）。
-        const len = Math.min(step * 2, s.walked + gone), dots = shapeDots(px, py, w.feet, vx, vy, len, snowAt);
+        // 現れた所からまだそれだけ離れていない時は、そこまでにする（まだ通っていない後ろの雪に筋を引かない。
+        // 筋はまっすぐ後ろへ引くので、歩いた道のりではなく、現れた所からのまっすぐな距離で抑える）。
+        const len = Math.min(step * 2, Math.hypot(fx - s.ox, fy - s.oy)), dots = shapeDots(px, py, w.feet, vx, vy, len, snowAt);
         if (dots.length) ps.push({ x: px, y: py, t: now, feet: w.feet, ux: vx, uy: vy, len, dots });
       }
-      s.x += ux * gone; s.y += uy * gone; s.walked += gone;
+      s.x += ux * gone; s.y += uy * gone;
     }
     if (ps.length > MAX) ps.splice(0, ps.length - MAX);
   }
