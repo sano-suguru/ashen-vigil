@@ -818,7 +818,7 @@ function longhouseThatch(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1:
   let ridgeX0 = x1, ridgeX1 = x0;
   for (let x = x0; x <= x1; x++) if (r.top(x, Math.floor(cy)) === peak) { ridgeX0 = Math.min(ridgeX0, x); ridgeX1 = Math.max(ridgeX1, x); }
   // 隅棟へ下がる端の一つ手前までに収める。
-  const sagTo = Math.min(ridgeX1 - 1, Math.round(cx) + 11 + (hh(x0, 0, 2, s) < 0.5 ? 1 : 0)), sagFrom = Math.max(ridgeX0 + 1, sagTo - 5);
+  const sagTo = Math.min(ridgeX1 - 1, Math.round(cx) + 11), sagFrom = Math.max(ridgeX0 + 1, sagTo - 5 - (hh(x0, 0, 2, s) < 0.5 ? 1 : 0));
   for (let y = y0; y <= y1; y++)
     for (let x = sagFrom; x <= sagTo; x++) {
       if (r.top(x, y) !== peak) continue;
@@ -950,15 +950,16 @@ function house(v: number): VoxelModel {
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
     const chim: Box = { x0: 11, y0: 10, x1: 12, y1: 11 };
-    longhouseThatch(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, chim, [11, 21]);
+    const northWin = [11, 21];
+    longhouseThatch(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, chim, northWin);
     const door: HomeDoor = { face: 's', top: 6 };
     doorAt(m, 's', 15, 16, 0, 3, 6, { step: C.stoneDark[0] });
     // 戸口の上の鹿の角（狩りの印）
     for (const [dx, dz] of [[-1, 0], [-2, 1], [-2, 2], [1, 0], [2, 1], [2, 2], [0, 0]] as const) m.put(16 + dx, 17, 7 + dz, C.bone);
     homeWindow(m, door, 's', 8, 16, 3, { w: 2, h: 2, shutter: true });
     homeWindow(m, door, 's', 23, 16, 3, { w: 2, h: 2, shutter: true });
-    homeWindow(m, door, 'n', 11, 5, 3, { w: 2, h: 2, shutter: true, lit: false });
-    homeWindow(m, door, 'n', 21, 5, 3, { w: 2, h: 2, shutter: true });
+    homeWindow(m, door, 'n', northWin[0], 5, 3, { w: 2, h: 2, shutter: true, lit: false });
+    homeWindow(m, door, 'n', northWin[1], 5, 3, { w: 2, h: 2, shutter: true });
     homeWindow(m, door, 'e', 29, 10, 3, { w: 2, h: 2, lit: false });
     homeWindow(m, door, 'w', 4, 10, 3, { w: 2, h: 2, lit: false });
     chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 6, r.top(chim.x0, chim.y0) + 2, 38);
