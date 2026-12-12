@@ -169,6 +169,42 @@ describe('坂に建てた物の土台', () => {
     expect(lift.at(500, 465)).toBe(0);
   });
 
+  test('平らにならした所には、石積みを塗らない（近くの高い土台の土手が、低い物の庭に塗られない）', () => {
+    const slope = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false }, { id: 2, x: 500, y: 500 - D - 14, rot: 0.2, w: W, d: D, field: false }]);
+    const w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+    let flat = 0, bad = 0;
+    for (let y = 400; y <= 560; y += 2) for (let x = 440; x <= 560; x += 2) {
+      const h = lift.exact(x, y);
+      if ([[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]].some(([dx, dy]) => Math.abs(lift.exact(x + dx, y + dy) - h) > 1e-6)) continue;
+      flat++;
+      lift.wallGrid(x, y, w);
+      if (w.d > 0 && w.a > 0.15) bad++;
+    }
+    expect(flat).toBeGreaterThan(100);
+    expect(bad).toBe(0);
+  });
+
+  test('崖の上の際の物の土台は、崖の壁を越えて崖の下へ広がらない', () => {
+    // y < 440 は高さ 40 の台、その縁 437〜443 が崖の壁。物は台の上で、縁が崖の等高線から 9 の所。
+    const map4 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        if (Math.abs(y - 440) < 3) { if (w) { w.d = 3 - Math.abs(y - 440); w.a = 1; } return 20 + (440 - y) * 6; }
+        return y < 440 ? 40 + (440 - y) * 0.3 : 0;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map4, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 416, rot: 0, w: W, d: D, field: false }]);
+    for (let y = 444; y <= 470; y += 1) expect(lift.at(500, y)).toBe(0);
+  });
+
   test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {
     let raise = 0;
     const map2 = { lift: (_x: number, y: number) => y * 0.3 + (y < 500 ? raise : 0) } as unknown as CliffMap;

@@ -230,18 +230,20 @@ function wobble(x: number, y: number): number {
 /**
  * 土台をならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
  * 世界の建物すべての土台を一度に測ると重いので、その土台にかかる所を初めて描く時に測る。
+ * 土台か下ろす所が崖の壁にかかる物は、土台を据えない（-Infinity。土台は崖のない坂のためのもので、崖の際では
+ * 崖の上の物の土台が崖の壁を越えて下へ広がったり、崖の下の物が崖の高さまで上がったりする）。
  */
 const LW: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
 function levelOf(p: Pad): number {
   if (p.level === p.level) return p.level;
   let hi = -Infinity;
-  for (let v = -p.hd; v <= p.hd + 1e-6; v += STEP) for (let u = -p.hw; u <= p.hw + 1e-6; u += STEP) {
+  const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
+  for (let v = -p.hd - R; v <= p.hd + R + 1e-6; v += STEP) for (let u = -p.hw - R; u <= p.hw + R + 1e-6; u += STEP) {
+    LW.d = -1; LW.a = 0;
     const l = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, LW);
-    // 崖の壁の中は測らない（物は崖の塞いだ帯の際まで建つので、まわりの PAD_MARGIN が壁にかかると、崖の高さまで上げてしまう）。
-    if (LW.d > 0 && LW.a > 0.02) continue;
-    if (l > hi) hi = l;
+    if (LW.d > 0 && LW.a > 0.15) return (p.level = -Infinity);
+    if (l > hi && Math.abs(u) <= p.hw + 1e-6 && Math.abs(v) <= p.hd + 1e-6) hi = l;
   }
-  if (hi === -Infinity) hi = p.map.lift(p.x, p.y);
   return (p.level = hi);
 }
 
@@ -288,7 +290,7 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
     const e = ES[i];
     if (e !== e) continue;
     const q = list[i], l = levelOf(q);
-    if (l >= h) continue;
+    if (l >= h || l === -Infinity) continue;
     // e は縁の揺れを除いた距離。
     const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;
     if (k < c) { c = k; cq = q; ce = ee; }
@@ -331,8 +333,8 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
     const e = padDist(p, x, y, PN);
-    // ほかの土台が上に被さって見えない石積みは塗らない。
-    if (padHeight(p, x, y, base, e) < top - 0.01) continue;
+    // 高さを決めた土台の石積みだけを塗る（ほかの土台が上に被さった所や、擁壁で押さえた所では、その土台は見えない）。
+    if (Math.abs(padHeight(p, x, y, base, e) - top) > 0.01) continue;
     const step = levelOf(p) - base;
     if (step <= 0) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
