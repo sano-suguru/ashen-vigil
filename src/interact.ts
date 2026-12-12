@@ -134,7 +134,7 @@ function findTargetInner(g: Game): Target | null {
   });
   if (best) return best;
   for (const s of g.world.sites) {
-    // 穢れの元の芯は大きいので、芯の前の立てる所からも調べられる。
+    // 穢れの元は大きいので、その前の立てる所からも調べられる。
     const f = s.source ? g.world.altarFront(s) : null;
     if (dist(k.x, k.y, s.altarX, s.altarY) > 34 && (!f || dist(k.x, k.y, f.x, f.y) > 30)) continue;
     return { kind: 'altar', s };

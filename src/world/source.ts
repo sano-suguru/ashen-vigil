@@ -1,6 +1,6 @@
 // 穢れの元（設計書 §51）：祭壇に代わり、その場所がもともと持つ物を穢れた姿にする。
-// 廃村は、芯を町の種類の目印から、穢し方を落ち方から決める（二つに分けると、作るのは芯と穢し方の数だけで済む）。
-// 遊んでいる間に落ちた集落の跡には町の種類がないので、最後に人が籠もる聖堂の跡を芯にする。
+// 廃村は、穢れの元を町の種類の目印から、穢し方を落ち方から決める（二つに分けると、作るのは目印と穢し方の数だけで済む）。
+// 遊んでいる間に落ちた集落の跡には町の種類がないので、最後に人が籠もる聖堂の跡を穢れの元にする。
 import type { FallCause, TownKind } from './history';
 
 export type SourceCore = TownKind | 'chapel';
@@ -12,7 +12,7 @@ export interface MiasmaSource {
   name: string;
 }
 
-/** 芯の名（町の種類の目印の姿に合わせる。art/landmarks.ts の townmark）。 */
+/** 穢れの元になる物の名（町の種類の目印の姿に合わせる。art/landmarks.ts の townmark）。 */
 const CORE_NAME: Record<SourceCore, string> = {
   mill: '水車', inn: '宿', smith: '炉', market: '市の泉', abbey: '鐘楼', fort: '物見の塔',
   quarry: '滑車の櫓', charcoal: '炭焼き窯', ferry: '渡し舟', chapel: '聖堂',

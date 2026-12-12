@@ -2346,7 +2346,7 @@ export class Renderer {
 
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
     for (const s of g.world.sites) {
-      if (s.source || !inView(s.altarX, s.altarY, 40)) continue; // 穢れの元の芯は、目印や聖堂の跡そのもの
+      if (s.source || !inView(s.altarX, s.altarY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
       list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : altarUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
     }
 

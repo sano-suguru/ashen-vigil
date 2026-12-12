@@ -86,7 +86,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const cd = sqR + 30;
   const chapel = { ...dir(far + rng.range(-0.2, 0.2), cd, Q.x, Q.y), door: 0 };
   chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
-  // 町の目印。穢れの元の芯になる（設計書 §51）。
+  // 町の目印。穢れて、穢れの元になる（設計書 §51）。
   const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [

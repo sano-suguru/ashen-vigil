@@ -62,7 +62,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花は芯の縁に咲く
+        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
   });

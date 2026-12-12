@@ -2251,7 +2251,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (!s) return null;
   const lord = u.kind === 'altarlord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
-  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元の芯は大きく、その上には立てない
+  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
 

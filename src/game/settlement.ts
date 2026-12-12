@@ -466,7 +466,7 @@ export function fall(g: Game, s: Settlement): void {
   Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
-  // 穢れの元の芯は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
+  // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
   const ch = g.bOf(s).find((b) => b.type === 'chapel');
   const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);

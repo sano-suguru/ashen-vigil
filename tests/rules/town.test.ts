@@ -10,7 +10,7 @@ const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.sit
 const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
 
 describe('町の跡の骨組み', () => {
-  test('どの町の跡にも骨組みがあり、聖堂の跡は奥の広場に、穢れの元の芯は町の種類の目印に立つ（§51）', () => {
+  test('どの町の跡にも骨組みがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印（§51）', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
     for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);

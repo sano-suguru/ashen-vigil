@@ -195,7 +195,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
       for (let gx = 0; gx < 11; gx++) expect(w.baseNav[k0 + gx + gy * GRID_W]).toBe(0);
   });
 
-  test('場所の祭壇と穢れの元の芯は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
+  test('場所の祭壇と穢れの元は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
     const g = newGame();
     const w = g.world;
     const altar = w.sites.find((s) => !s.source)!;
@@ -205,7 +205,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     let near = false;
     for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(altar.altarX + Math.cos(a) * 28, altar.altarY + Math.sin(a) * 28)])) near = true;
     expect(near).toBe(true);
-    // 穢れの元の芯（町の目印）は目印の形のとおりに塞ぎ（祭壇の台は足さない）、芯の前に立てる所がある。
+    // 穢れの元（町の目印）は目印の形のとおりに塞ぎ（祭壇の台は足さない）、その前に立てる所がある。
     const sources = w.sites.filter((s) => s.source);
     expect(sources.length).toBeGreaterThan(0);
     for (const s of sources) {
