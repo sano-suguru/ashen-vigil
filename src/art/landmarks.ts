@@ -1061,17 +1061,17 @@ function logCabin(): VoxelModel {
 /**
  * 高床の家（家の型 5）の葦葺き。沼の上で乾く間がなく、葦は重く湿っている。
  * - 棟：束ねた葦を棟に載せ、縄で一定の間に縛る。
- * - 軒：湿った葦が四方で所々垂れる（日の当たらない北ほど）。戸口と窓の上（cutSouth の x の範囲）は、出入りと明かりのために刈ってある。
- * - 軒に近い所：水の照り返しで乾かず、黒い黴の斑が出る。
+ * - 軒：湿った葦が南北の軒で所々垂れる（日の当たらない北ほど）。戸口と窓の上（cutSouth の x の範囲）は、出入りと明かりのために刈ってある。
+ * - 軒に近い所：水の照り返しで乾かず、黒い黴の斑が出る（家の葦の色付け tint は黴に掛けない）。
  * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
  */
-function stiltReeds(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][]): void {
+function stiltReeds(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][], tint: (c: number) => number): void {
   const T = (c: number): number => withMat(c, MAT.thatch);
   const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
   for (let x = x0; x <= x1; x++) {
     const tie = (x - x0) % 4 === 1;
-    for (const y of [ridgeY - 1, ridgeY + 1]) m.put(x, y, peak, ridgeCapC(x, y, peak, s, tie));
-    m.put(x, ridgeY, peak + 1, ridgeCapC(x, ridgeY, peak + 1, s, tie));
+    for (const y of [ridgeY - 1, ridgeY + 1]) m.put(x, y, peak, tint(ridgeCapC(x, y, peak, s, tie)));
+    m.put(x, ridgeY, peak + 1, tint(ridgeCapC(x, ridgeY, peak + 1, s, tie)));
   }
   for (const [y, north] of [[y0, true], [y1, false]] as const)
     for (let x = x0; x <= x1; ) {
@@ -1081,7 +1081,7 @@ function stiltReeds(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: numb
         const x_ = x + i;
         if (!droop || (!north && cutSouth.some(([a, b]) => x_ >= a - 1 && x_ <= b + 1))) continue;
         const z = r.top(x_, y) - r.thick;
-        m.put(x_, y, z, T(jit(shade(pick(C.thatch, x_, 3, s), 0.6), x_, y, z, 0.06, s)));
+        m.put(x_, y, z, tint(T(jit(shade(pick(C.thatch, x_, 3, s), 0.6), x_, y, z, 0.06, s))));
       }
       x += len;
     }
@@ -1104,14 +1104,21 @@ function stiltHouse(): VoxelModel {
   // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
   const wallH = 11;
   const r = buildHouseBody(tmp, { ...s, wallH });
-  stiltReeds(tmp, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]]);
+  // 葦は明るい黄土色に（素材で選ぶ。高さで選ぶと、軒の葦が残り板の妻壁が染まる）。黴は染めずに暗く残すので、葦を足す前に染める。
+  const ochre = (c: number): number => mix(c, 0x7a7040, 0.35);
+  for (let z = 0; z < tmp.h; z++)
+    for (let y = 0; y < tmp.d; y++)
+      for (let x = 0; x < tmp.w; x++) {
+        const v = tmp.get(x, y, z);
+        if (v && matOf(v) === MAT.thatch) tmp.put(x, y, z, ochre(v));
+      }
+  stiltReeds(tmp, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]], ochre);
+  // 素材は保って写す（落とすと葦と板の模様が描かれない）。
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
         const v = tmp.vox[tmp.idx(x, y, z)];
-        if (!v) continue;
-        // 葦は明るい黄土色に（素材は保つ。落とすと葦と板の模様が描かれない。高さで選ぶと、軒の葦が残り板の妻壁が染まる）
-        m.put(x, y, z + lift + 1, matOf(v) === MAT.thatch ? mix(v, 0x7a7040, 0.35) : v);
+        if (v) m.put(x, y, z + lift + 1, v);
       }
   const door: HomeDoor = { face: 's', top: lift + 6 };
   doorAt(m, 's', 12, 18, lift + 1, 3, 5);
@@ -1133,10 +1140,11 @@ function patchedShack(): VoxelModel {
   // 低い石積みの腰壁
   walls(m, 5, 5, 22, 18, 0, 3, (u, z, _l, face, x, y) => (face === 's' && u >= 7 && u <= 9 ? 0 : masonry(u, z, S, x, y, { moss: 0, soot: 0.4 })));
   // 天幕の屋根（つぎはぎの布と鉄板）
-  // 鉄板は固く、まっすぐ張る。布は支えの柱（13〜14, 11〜12）から離れた所で一段たるみ、軒では裾がほつれて続けて垂れる。
+  // 鉄板は固く、まっすぐ張る。布は棟に沿って支えの柱（x 13〜14）から離れた所で一段たるみ、軒では裾がほつれて続けて垂れる。
   // 鉄板は縁から風にあおられるので、縁（隣が鉄板でない所）に石を載せる。軒の高さは変えない（下げると当たりの形が変わる）。
   const zAt = (d: number): number => 4 + Math.round(d * 0.9);
-  const isIron = (x: number, y: number): boolean => vn(x, y, 0, 4, S) < 0.35;
+  // 屋根の外は鉄板でない（外周の鉄板は縁として石を載せる）。
+  const isIron = (x: number, y: number): boolean => x >= 3 && x <= 24 && y >= 3 && y <= 20 && vn(x, y, 0, 4, S) < 0.35;
   const dOf = (y: number): number => Math.min(y - 3, 20 - y);
   const sagOf = (x: number, y: number): number => {
     const p = vn(x, y, 0, 4, S);
