@@ -13,7 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
-import { burntTowns, BURNT_OUT } from './burnt';
+import { burntTowns, BURNT_OUT, EMBER_SOOT } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
@@ -780,7 +780,7 @@ class ChunkBake {
         if (bt.purified) continue;
         const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
         if (dx * dx + dy * dy > R * R) continue;
-        if (valueNoise(x / 16, y / 16, seed + 311) > 0.55) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
+        if (valueNoise(x / 16, y / 16, seed + 311) > EMBER_SOOT) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
         break;
       }
       if (rowCliffs.length) {

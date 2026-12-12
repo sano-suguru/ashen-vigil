@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { burntAt, burntTowns } from './burnt';
+import { burntAt, burntTowns, emberPoints } from './burnt';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -124,6 +124,8 @@ const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 /** 火で落ちた廃村の家の跡の傷み。目印・壺・木箱・瓦礫の山は、何の物か分かるように崩さず焦げだけにする（burntProps）。 */
 const BURNT_RUIN = 0.75;
+/** 熾火が灯り始める暗さ（frameDk）。 */
+const EMBER_DARK = 0.05;
 /**
  * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
@@ -862,6 +864,7 @@ export class Renderer {
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
       if (!sc) this.emitMoths();
+      if (!sc) this.emitEmbers(g, ex.time);
       pm('効果（光る物）');
       this.drawWeather(g);
       pm('天候');
@@ -4242,6 +4245,47 @@ export class Renderer {
   private mothTime = 0;
   /** このフレームの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
   private mothPts: number[] = [];
+
+  /**
+   * 火で落ちた廃村の熾火と、燻る家の跡の根元は、浄められるまで夜にほのかに灯り、ゆっくり明滅する（§51）。
+   * 夜は煤も煙も闇に沈むので、灯らないと燻っている町に見えない。昼は火の色が日に紛れるので灯さない。
+   */
+  private emitEmbers(g: Game, time: number): void {
+    const dk = this.frameDk;
+    if (dk < EMBER_DARK) return;
+    const world = g.world, cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    const W = this.canvas.width, H = this.canvas.height, low = this.fx !== 'high';
+    const seen = (x: number, y: number, m: number) => x > -m && y > -m && x < W + m && y < H + m;
+    const px = Math.max(1, z * esc);
+    e.fillStyle = 'rgb(255,128,44)';
+    for (const m of emberPoints(world)) {
+      if (world.sites[m.site]?.purified) continue;
+      const s = cam.toScreen(m.x, m.y, m.z);
+      if (!seen(s.x, s.y, 4)) continue;
+      e.globalAlpha = 0.8 * dk * (0.55 + 0.45 * Math.sin(time * 1.3 + m.ph));
+      e.fillRect(s.x * esc - px / 2, s.y * esc - px / 2, px, px);
+    }
+    // 燻る所の根元：煙の出る所の下の、ぼんやりした赤い照り。
+    const hr = 10 * z * esc;
+    for (const v of this.burntVents(world)) {
+      if (world.sites[v.site]?.purified) continue;
+      const s = cam.toScreen(v.x, v.y, 1);
+      if (!seen(s.x, s.y, hr / esc)) continue;
+      const a = dk * (0.7 + 0.3 * Math.sin(time * 0.9 + v.x));
+      if (low) {
+        e.globalAlpha = 0.35 * a;
+        e.fillRect(s.x * esc - px, s.y * esc - px, px * 2, px * 2);
+        continue;
+      }
+      const glow = e.createRadialGradient(s.x * esc, s.y * esc, 0, s.x * esc, s.y * esc, hr);
+      glow.addColorStop(0, `rgba(255,110,40,${0.6 * a})`);
+      glow.addColorStop(1, 'rgba(255,90,30,0)');
+      e.globalAlpha = 1;
+      e.fillStyle = glow;
+      e.fillRect(s.x * esc - hr, s.y * esc - hr, hr * 2, hr * 2);
+    }
+    e.globalAlpha = 1;
+  }
 
   /** 羽を開いた蛾は、火の光を白く返して瞬く（火の粉の橙と見分けがつく）。 */
   private emitMoths(): void {
