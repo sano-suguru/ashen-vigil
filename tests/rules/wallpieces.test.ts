@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { buildModel, pieceSpan, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
 import { pieceBase, wallPieces, PIECE_RISE } from '../../src/render/pieces';
 import { BUILDING_SCALE } from '../../src/game/constants';
+import { model as stackModel } from '../../src/render/stack';
 
 describe('切れの模型', () => {
   test('切れを並べ直すと、元の模型とボクセルが一つずつ同じになる', () => {
@@ -50,6 +51,18 @@ describe('切れの模型', () => {
     expect(Math.max(...seen)).toBe(MODEL_VARIANTS.wallpiece - 1);
   });
 
+  test('雪は元の模型に積もらせてから切る（吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）', () => {
+    for (const n of [2, 8]) {
+      const whole = stackModel('stonewall', 1, 3);
+      for (let p = 0; p < n; p++) {
+        const m = stackModel('wallpiece', pieceVariant('stonewall', 1, n, p), 3), [a] = pieceSpan(whole.w, n, p);
+        expect(m.src).toBe(whole);
+        for (let z = 0; z < m.h; z++) for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++)
+          expect(m.vox[m.idx(x, y, z)]).toBe(whole.vox[whole.idx(x + a, y, z)]);
+      }
+    }
+  });
+
   test('門は切らない', () => {
     expect(pieceBase('palisade_gate')).toBeNull();
     expect(pieceBase('stonewall_gate')).toBeNull();
@@ -82,6 +95,18 @@ describe('切り方', () => {
           const rise = slope * L * Math.abs(Math.cos(rot - dir));
           if (n > 1) expect(rise / (n / 2)).toBeGreaterThan(PIECE_RISE);
         }
+  });
+
+  test('段のある地面では、段のかかる切れの中で差が収まるまで切る', () => {
+    // 長さの 4 分の 3 は平らで、残りで 8 上がる（土台の縁や崖の台の縁）。端から端の差で数を決めると、段が一つの切れに寄る。
+    const lift = (x: number) => (x < 300 + L / 4 ? 0 : Math.min(8, (x - 300 - L / 4) * 8 / (L / 4)));
+    const { n, at } = wallPieces('palisade', lift, 300, 200, 0, W, BUILDING_SCALE);
+    const piece = L / n;
+    for (const p of at) {
+      let lo = Infinity, hi = -Infinity;
+      for (let t = -piece / 2; t <= piece / 2 + 1e-9; t += piece / 8) { lo = Math.min(lo, lift(p.x + t)); hi = Math.max(hi, lift(p.x + t)); }
+      expect(hi - lo).toBeLessThanOrEqual(PIECE_RISE + 1e-9);
+    }
   });
 
   test('踏み台は、脚と踏み段を割らない数でしか切らない', () => {

@@ -1,7 +1,7 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade, matOf as matOf_, MAT, LIT_PANE_HI } from './voxel';
-import { buildModel, snowCover, type ModelName } from '../art/models';
+import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
 // 焼く処理の画素ごとの繰り返しで使うので、手元に写す（テストでは読み込んだ値を使うたびに問い合わせになる）。
 const hash3 = hash3_, matOf = matOf_;
@@ -58,7 +58,7 @@ const MAX_SCAFFOLD_MODELS = 12;
 const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
-const MAX_FALL = 48;
+export const MAX_FALL = 48;
 /** まとめ絵より大きな絵（今の模型にはない）は、一枚ずつ別に持つ。 */
 const bigBaked = new Map<string, Baked>();
 const MAX_BIG = 64;
@@ -277,8 +277,14 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
     if (store === scaffoldModels) { store.delete(key); store.set(key, m); }
     return m;
   }
-  m = buildModel(name, variant);
-  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
+  if (name === 'wallpiece') {
+    // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
+    const pc = pieceOf(variant);
+    m = cutPiece(model(pc.base, pc.v, snowy), pc.n, pc.p);
+  } else {
+    m = buildModel(name, variant);
+    if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
+  }
   store.set(key, m);
   if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;
@@ -633,7 +639,14 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   };
 
   // 隣のボクセル（モデルの外は空）。
-  const near = (x: number, y: number, z: number): number => (x >= 0 && y >= 0 && x < m.w && y < m.d ? present(x, y, z) : 0);
+  // 切れの切り口の向こうは、元の模型の隣を見る（元の模型の雑音は ox だけずらして同じなので、同じ傷み方の隣になる）。
+  const src = m.src, srcPresent = src ? presence(src, ruin, topZ, keepH) : null;
+  const near = (x: number, y: number, z: number): number => {
+    if (y < 0 || y >= m.d) return 0;
+    if (x >= 0 && x < m.w) return present(x, y, z);
+    const sx = x + m.ox;
+    return srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
+  };
   /** ボクセルの色（傷みの焦げを含む、0xRRGGBB）。 */
   const colOf = (v: number, x: number, y: number, z: number): number => {
     let col = v & 0xffffff;
@@ -858,14 +871,15 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     let base = o32[o];
     if (PCU === PCU) {
       // 一つの石・板・瓦の中は、その中心のボクセルの色で塗る（ボクセルのマスでなく、模様の形で色が変わる）。
+      // 模様の横の座標は、x に沿う時は元の模型の x（切れの ox を足してある）なので、切れの中の x に戻す。
       const cu = Math.floor(PCU / res);
       let tx = vx, ty = vy, tz = z;
       if (face) {
-        tx = cu;
+        tx = cu - m.ox;
         ty = Math.floor(-PCV / res);
       } else {
         if (ay) ty = cu;
-        else tx = cu;
+        else tx = cu - m.ox;
         if (PCV === PCV) tz = Math.floor(PCV / res);
       }
       if (tx !== vx || ty !== vy || tz !== z) {

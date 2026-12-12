@@ -26,6 +26,8 @@ export class VoxelModel {
   readonly vox: Uint32Array;
   /** 元の模型を切った一切れの時、元の模型の中の x のずれ。傷みの欠け方・焦げ・模様を、元の模型のその所と揃える（切れごとに同じ雑音を繰り返さない）。 */
   ox = 0;
+  /** 切る前の元の模型（切れの時）。切り口の向こうの隣を、空ではなく元の模型から見る（切り口が壁の端のように照らされない）。 */
+  src?: VoxelModel;
   /** 南北に棟の通る板屋根。焼く時に表面をボクセルより細かく削る。 */
   shingleRoof?: { ridgeX: number; peak: number; slope: number; halfWidth: number; yMin: number; yMax: number; slipEast: [number, number]; slipWest: [number, number] };
   /** 小ぶりな切石を互い違いに積む。 */

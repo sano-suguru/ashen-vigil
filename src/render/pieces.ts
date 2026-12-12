@@ -18,15 +18,21 @@ export function pieceBase(t: BuildingType): PieceBase | null {
  * 選べる数で収まらない急な坂では、いちばん細かく切る）。
  */
 export function wallPieces(base: PieceBase, lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): { n: number; at: { x: number; y: number }[] } {
-  const c = Math.cos(rot), s = Math.sin(rot), half = (w * scale) / 2;
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 0; i <= 16; i++) {
-    const t = -half + (i / 16) * 2 * half, h = lift(x + c * t, y + s * t);
-    if (h < lo) lo = h;
-    if (h > hi) hi = h;
-  }
-  const rise = hi - lo;
-  const counts = PIECE_COUNTS[base], n = counts.find((k) => rise / k <= PIECE_RISE) ?? counts[counts.length - 1];
+  const c = Math.cos(rot), s = Math.sin(rot);
+  // 地面の高さを、切れ目の上と切れの中で測る（どの数で切っても切れ目に点が来るよう、ボクセルの列ごとに）。
+  const h: number[] = [];
+  for (let i = 0; i <= w; i++) { const t = (i - w / 2) * scale; h.push(lift(x + c * t, y + s * t)); }
+  // 段のある所（土台の縁・崖の台の縁）では、高さの差が一つの切れに寄るので、切れごとに確かめる。
+  const fits = (n: number) => {
+    for (let p = 0; p < n; p++) {
+      const [x0, x1] = pieceSpan(w, n, p);
+      let lo = Infinity, hi = -Infinity;
+      for (let i = x0; i <= x1; i++) { lo = Math.min(lo, h[i]); hi = Math.max(hi, h[i]); }
+      if (hi - lo > PIECE_RISE) return false;
+    }
+    return true;
+  };
+  const counts = PIECE_COUNTS[base], n = counts.find(fits) ?? counts[counts.length - 1];
   const at: { x: number; y: number }[] = [];
   for (let p = 0; p < n; p++) {
     const [x0, x1] = pieceSpan(w, n, p), t = ((x0 + x1) / 2 - w / 2) * scale;

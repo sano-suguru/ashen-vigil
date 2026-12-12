@@ -12,7 +12,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
+import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -2581,21 +2581,24 @@ export class Renderer {
       const pieces = this.piecesOf(b);
       if (pieces) {
         // 坂に立つ柵・石壁・踏み台は、切れごとにその所の地面に立て、その所の前後で並べる（render/pieces.ts）。
-        const base = pieceBase(b.type)!, mid = pieces.n >> 1;
+        const base = pieceBase(b.type)!;
+        let top = -Infinity;
         pieces.at.forEach((at, p) => {
           const pk = keyOf(at.x, at.y), pv = (lk: { variant: number }) => pieceVariant(base, lk.variant, pieces.n, p);
+          top = Math.max(top, pk);
           list.push({ key: pk, draw: () => {
             const lk = this.lookOf(g, b), v = pv(lk), a = this.cam.angle + b.rot;
             const ruin = bakedFall('wallpiece', v, a, lk.ruin, lk.cut, BUILDING_SCALE);
             this.occluding = occ;
             this.drawModel('wallpiece', v, at.x, at.y, a, ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
             this.occluding = false;
-            if (p === mid) this.buildingExtras(g, b, ex.time);
           }, shadow: () => {
             const lk = this.lookOf(g, b);
             this.castShadow('wallpiece', pv(lk), at.x, at.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
           } });
         });
+        // 体力の棒は、どの切れよりも後に描く（間の切れと一緒に描くと、手前の切れに隠れた）。
+        list.push({ key: top + 0.5, draw: () => this.buildingExtras(g, b, ex.time) });
       } else list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, see);
@@ -2872,10 +2875,11 @@ export class Renderer {
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
       const pieces = this.piecesOf(b);
-      // 切って立てる物は切れごとに焼く。崩れの絵の置き場（stack.ts の MAX_FALL）を切れで溢れさせないよう、切れの数で数えて BURST_MAX の壁の分まで。
+      // 切って立てる物は切れごとに焼く。崩れの絵の置き場（stack.ts の MAX_FALL）を溢れさせないよう、切れの数で数えて置き場に収まる分まで
+      // （収まらない壁は、沈む姿を見せずに瓦礫になる）。
       if (pieces) {
+        if (fallPieces + pieces.n > MAX_FALL / FALL_STEPS.length) continue;
         fallPieces += pieces.n;
-        if (fallPieces > BURST_MAX) continue;
         for (let p = 0; p < pieces.n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, pieces.n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
         this.fallAt.set(b.id, time);
         continue;

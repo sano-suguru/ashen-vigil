@@ -197,7 +197,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
-    case 'wallpiece': return wallPiece(v);
+    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.n, pc.p); }
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -212,9 +212,15 @@ export function pieceVariant(base: PieceBase, v: number, n: number, p: number): 
   return (PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
 }
 
-function wallPiece(code: number): VoxelModel {
-  const bv = Math.floor(code / PIECE_CODES.length), [n, p] = PIECE_CODES[code % PIECE_CODES.length];
-  const src = buildModel(PIECE_BASES[Math.floor(bv / 3)], bv % 3);
+/** wallpiece の番号から、元の物・型・切る数・何番目の切れ。 */
+export function pieceOf(code: number): { base: PieceBase; v: number; n: number; p: number } {
+  const all = MODEL_VARIANTS.wallpiece, c = ((Math.trunc(code) % all) + all) % all;
+  const bv = Math.floor(c / PIECE_CODES.length), [n, p] = PIECE_CODES[c % PIECE_CODES.length];
+  return { base: PIECE_BASES[Math.floor(bv / 3)], v: bv % 3, n, p };
+}
+
+/** 元の模型 src を n 等分した p 番目の切れ。 */
+export function cutPiece(src: VoxelModel, n: number, p: number): VoxelModel {
   const [x0, x1] = pieceSpan(src.w, n, p);
   const m = new VoxelModel(x1 - x0, src.d, src.h);
   for (let z = 0; z < src.h; z++)
@@ -222,6 +228,7 @@ function wallPiece(code: number): VoxelModel {
       for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
   m.smallStones = src.smallStones;
   m.ox = x0;
+  m.src = src;
   return m;
 }
 
