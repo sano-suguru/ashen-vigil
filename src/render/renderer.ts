@@ -3221,9 +3221,10 @@ export class Renderer {
     else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
     // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
+    // 透けぐあいは本体の画素にもう入っていて、場面へ写す時に効くので、ガラスには掛けない（掛けると二重になる）。
     if (panes) {
       c.globalCompositeOperation = 'source-atop';
-      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, alpha, part!.sw, part!.sh);
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1, part!.sw, part!.sh);
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
