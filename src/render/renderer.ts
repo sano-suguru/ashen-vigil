@@ -693,7 +693,7 @@ export class Renderer {
     if (!this.ground?.lifted || (p.list === list && p.n === list.length && p.last === last)) return;
     p.list = list; p.n = list.length; p.last = last;
     const spots: PadSpot[] = [];
-    for (const b of list) if (!isWall(b.type) && b.type !== 'fencestep') spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d });
+    for (const b of list) if (!isWall(b.type) && b.type !== 'fencestep') spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
     this.ground.setPads(spots);
   }
 

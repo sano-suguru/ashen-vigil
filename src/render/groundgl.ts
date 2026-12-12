@@ -99,21 +99,45 @@ void main() {
       c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
     }
     if (wall > 0.0 && hard > ${(PAD_HARD - 0.5).toFixed(1)}) {
-      // 土台の石積み（render/lift.ts）：崖の岩より暗い石を段に積む。ドット絵に合わせて 1 単位ごとに区切り、段の境の 1 単位を目地にする。
-      // 石の継ぎ目は、段ごとにずらした升で石ごとに明るさを変えて見せる（線で引くと、斜めの網の上で細かい縞になった）。
-      // 石の長さは段ごとに変え、ところどころ石が抜けて暗く、上の縁の近くには苔と草が垂れる（揃った石垣は作り物に見えた）。
+      // 土台の下ろす所（render/lift.ts）。硬さの PAD_HARD を超えた分が石積みらしさ（0 は草の土手、1 は石積み）。
+      // 模様は面の上の二つの向き（面に沿う横の向きと高さ）で区切る。面に沿う横の向きは、面が向く軸に直角な軸の座標で取る
+      // （三次元の升で区切ると、斜めの土手の面が升を細かく切って、砂嵐のようになった。面の傾きから向きを出すと、網の上で揺れて縞になった）。
+      // 土手：すぐ上の平らな所の土と草の色を、1 単位ごとの点に崩して塗る（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
+      // 石積み：畑から掘り出した形の違う石を、漆喰なしで組んだ空積み。石の間の隙間を暗くする。
+      // 石を同じ高さの段に揃えると、整いすぎた横縞に見えた（段に揃えるのは聖堂や城の切り石）。石の形は、升ごとの石の芯からの近さで決める。
+      // 石積みらしさが低い所では、土から石が所々のぞく。
       vec2 n = -up;
-      float zc = floor(v_w.z), row = floor(zc / 3.0);
-      float len = 3.0 + floor(hash(vec2(row, 5.3)) * 3.0);
-      vec2 st = floor((floor(v_w.xy) + vec2(mod(row, 2.0) * 2.0)) / len);
-      float stone = hash(st + vec2(row * 7.1, row * 3.3));
-      float joint = mod(zc, 3.0) < 0.5 ? 1.0 : 0.0;
+      float sAmt = clamp(hard - ${PAD_HARD.toFixed(1)}, 0.0, 1.0);
+      float t = clamp((v + HALF) / (2.0 * HALF), 0.0, 1.0);
+      vec2 f = vec2(abs(up.x) > abs(up.y) ? v_w.y : v_w.x, v_w.z);
+      vec2 cw = floor(f);
+      vec2 q = (cw + 0.5) / 2.6;
+      vec2 ip = floor(q), fp = fract(q), id = ip;
+      float f1 = 9.0, f2 = 9.0;
+      for (int k = 0; k < 9; k++) {
+        vec2 o = vec2(float(k % 3) - 1.0, float(k / 3) - 1.0);
+        vec2 h = vec2(hash(ip + o), hash(ip + o + 17.3));
+        vec2 r = o + 0.1 + h * 0.8 - fp;
+        float dd = dot(r, r);
+        if (dd < f1) { f2 = f1; f1 = dd; id = ip + o; } else if (dd < f2) f2 = dd;
+      }
+      float gap = sqrt(f2) - sqrt(f1);
+      float stone = hash(id + 5.9);
       float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
-      float k = mix(0.6, 0.9, lit) * (0.8 + stone * 0.32) * (1.0 - joint * 0.18) * (stone < 0.07 ? 0.55 : 1.0);
-      vec3 w = mix(c.rgb, vec3(118.0, 112.0, 103.0) / 255.0, 0.85) * k;
-      float moss = smoothstep(0.55, 0.8, noise(cell / 3.0 + 4.1) + clamp(-v / HALF, 0.0, 1.0) * 0.35);
-      w = mix(w, vec3(70.0, 82.0, 48.0) / 255.0 * k * 1.1, moss * 0.6);
-      c.rgb = mix(c.rgb, w, wall);
+      float ks = mix(0.6, 0.92, lit) * (0.76 + stone * 0.36) * (gap < 0.16 ? 0.5 : gap < 0.32 ? 0.88 : 1.0);
+      vec3 rockc = mix(vec3(112.0, 108.0, 100.0), vec3(122.0, 106.0, 86.0), hash(id + 3.1)) / 255.0;
+      vec3 sw = rockc * ks;
+      float moss = smoothstep(0.5, 0.85, noise(cw / 3.0 + 4.1) + (1.0 - t) * 0.4);
+      sw = mix(sw, vec3(70.0, 82.0, 48.0) / 255.0 * ks * 1.1, moss * 0.55);
+      // 土の色は、すぐ上の平らな所の数か所をならした色（一か所を写すと、面を下りる間その色が続いて縦の縞になった）。
+      vec2 top = up * (HALF + 1.0) + v_w.xy, tg = vec2(-up.y, up.x);
+      vec3 earth = vec3(0.0);
+      for (int k = 0; k < 6; k++) earth += texture(u_tex, (top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2) * 2.0 - u_org) / ${CHUNK.toFixed(1)}).rgb;
+      earth /= 6.0;
+      float dots = hash(cw + 41.0);
+      vec3 ew = earth * mix(0.6, 0.92, lit) * (0.86 + dots * 0.22);
+      float show = step(hash(id + 1.7), sAmt * 1.15);
+      c.rgb = mix(c.rgb, mix(ew, sw, show), wall);
     } else if (wall > 0.0) {
       vec2 n = -up;
       float col = noise(cell / 2.6);

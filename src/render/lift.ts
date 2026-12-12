@@ -13,19 +13,20 @@ const valueNoise = valueNoise_;
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
  * （高い所と低い所の真ん中に合わせて高い側を削ると、削った側がカメラの手前に来た時、その縁で物の手前が隠れた）。
- * 下ろす所は、段の高い所ほど石積み、低い所ほど土手にする（高い段は土では支えられない）。土手と石積みの替わり目は場所ごとになだらかに揺らす。
- * 石積みは幅 PAD_BANK の切り立った壁で、崖の壁と同じ網の作りで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD を、石積みの印にする）ため、
- * 幅は崖の壁の厚み（CLIFF_WALL）に合わせる。土手はそれより PAD_EARTH 倍まで広いなだらかな坂で、地面の絵のままにする。
+ * 下ろす所は、段の高い所ほど石積み、低い所ほど草の土手にする（高い段は土では支えられない）。土手と石積みの替わり目は場所ごとになだらかに揺らす。
+ * 畑と墓地は、長く耕すうちに土がずれてできる段（リンチェット）なので、よほど高い段のほかは土手にする（PAD_STONE_FIELD）。
+ * 石積みは幅 PAD_BANK の切り立った壁で、崖の壁と同じ網の作りで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD〜PAD_HARD + 1 を、土台の印にする）ため、
+ * 幅は崖の壁の厚み（CLIFF_WALL）に合わせる。土手はそれより PAD_EARTH 倍まで広いなだらかな坂にする。
  * 定規で引いた四角に見えないよう、角を PAD_ROUND で丸め、縁を PAD_WOBBLE だけ場所ごとになだらかに出入りさせる。PAD_STEP より低い段は石を積まない。
  */
 const PAD_MARGIN = 9, PAD_BANK = CLIFF_WALL, PAD_EARTH = 3, PAD_STEP = 2, PAD_ROUND = 7, PAD_WOBBLE = 3.5, PAD_WOBBLE_SIZE = 11;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
-const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22;
+const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
-export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number }
-interface Pad { x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
+export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
+interface Pad { tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -123,7 +124,7 @@ export class LiftField {
     const seen = new Set<number>();
     for (const sp of spots) {
       seen.add(sp.id);
-      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d}`;
+      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field}`;
       const had = this.pads.get(sp.id);
       if (had && had.key === key) continue;
       if (had) { this.unindex(had); out.push(had); }
@@ -148,7 +149,7 @@ export class LiftField {
     const level = hi;
     const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
     const ex = Math.abs(c) * hw + Math.abs(s) * hd + R, ey = Math.abs(s) * hw + Math.abs(c) * hd + R;
-    return { x: sp.x, y: sp.y, c, s, hw, hd, level, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
+    return { tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
   }
 
   private keyOf(x: number, y: number): number {
@@ -215,9 +216,9 @@ function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): nu
   return e;
 }
 
-/** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄る。 */
-function stoniness(x: number, y: number, step: number): number {
-  const m = (valueNoise(x / PAD_STONE_SIZE, y / PAD_STONE_SIZE, 929) - 0.5) * 0.9 + step / PAD_STONE_TALL;
+/** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄り、tall の高さで石積みになりきる。 */
+function stoniness(x: number, y: number, step: number, tall: number): number {
+  const m = (valueNoise(x / PAD_STONE_SIZE, y / PAD_STONE_SIZE, 929) - 0.5) * 0.9 + step / tall;
   return m < 0 ? 0 : m > 1 ? 1 : m;
 }
 
@@ -234,11 +235,11 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number): numb
     const e = padDist(p, x, y);
     if (e >= best) continue;
     if (e <= 0) { best = e; out = p.level; continue; }
-    const W = bankOf(stoniness(x, y, p.level - base));
+    const m = stoniness(x, y, p.level - base, p.tall), W = bankOf(m);
     if (e >= W) continue;
     best = e;
     // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
-    const t = e / W, m = stoniness(x, y, p.level - base), k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
+    const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
     out = p.level + (base - p.level) * k;
   }
   return out;
@@ -247,21 +248,20 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number): numb
 const PN = { x: 0, y: 0 };
 /**
  * 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
- * v は崖と同じく高い側（土台の側）が負。土手は立ち具合（a）を下げて、石を塗らない。
+ * v は崖と同じく高い側（土台の側）が負。硬さには、PAD_HARD に石積みらしさを足して入れる（groundgl.ts が土手と石積みを塗り分ける）。
  */
 function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
     const step = p.level - base;
     if (step < PAD_STEP) continue;
-    const m = stoniness(x, y, step), W = bankOf(m);
+    const m = stoniness(x, y, step, p.tall), W = bankOf(m);
     const e = padDist(p, x, y, PN);
     if (e <= -PAD_BANK || e >= W + PAD_BANK / 2) continue;
     const v = (e / W) * PAD_BANK - PAD_BANK / 2, d = CLIFF_WALL / 2 - Math.abs(v);
     if (d <= w.d) continue;
-    const stone = m < 0.35 ? 0 : m > 0.65 ? 1 : (m - 0.35) / 0.3;
-    w.d = d; w.v = v; w.a = stone * Math.min(1, (step - PAD_STEP) / 6 + 0.3);
-    w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD;
+    w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+    w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD + m;
   }
 }
 
