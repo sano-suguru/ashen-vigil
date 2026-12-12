@@ -540,7 +540,7 @@ export function lineFor(g: Game, r: Resident): string {
   const peril = Watch.inPeril(g, sOf(g, r), r.x, r.y);
   if (fleeing || peril) {
     // 鴉から逃げている時と、そばにいるのが鴉だけの時は、鴉のことを叫ぶ。
-    const crows = peril === 'crow' || (!peril && r.task!.targetId < 0);
+    const crows = peril === 'crow' || (!peril && r.task!.targetId === -1);
     const list = perilLines(r.job, r.age, fleeing, crows);
     return pickFresh(g, list) ?? g.rng.pick(list);
   }
@@ -701,7 +701,14 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     if (s) { const p = Events.shedOf(g, s); if (walkToSpot(g, r, p.x, p.y, dt, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
-  if (r.task?.kind === 'flee') {
+  // 運んでいた物は、帰りがけに置いていく。
+  if (r.carrying) {
+    const st = storeFor(g, r);
+    if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
+  }
+  // 敵から離れている途中（runFromFoes）は、逃げる先を籠もる所へ替えない（着けずに諦めた戸口へ戻らない）。
+  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT;
+  if (r.task?.kind === 'flee' && !running) {
     const b = r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
     if (!b || !isStanding(b)) {
       const s = nightShelter(g, r);
@@ -709,13 +716,8 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     }
   }
   // 籠もる所がない（どこも崩された）か、着けずに諦めた夜は、そばの敵から離れる（その場で立ち尽くして襲われない）。
-  if ((r.task?.kind === 'flee' && r.task.targetId < 0) || ((!nightShelter(g, r) || heldOutside(g, r)) && foeNear(g, r.x, r.y, FOE_SEE))) {
+  if (running || ((!nightShelter(g, r) || heldOutside(g, r)) && foeNear(g, r.x, r.y, FOE_SEE))) {
     if (runFromFoes(g, r, dt)) return;
-  }
-  // 運んでいた物は、帰りがけに置いていく。
-  if (r.carrying) {
-    const st = storeFor(g, r);
-    if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
   if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
@@ -750,12 +752,14 @@ function heldOutside(g: Game, r: Resident): boolean {
 
 /** 籠もる所のない住民が、敵に気づいて離れ始める遠さと、一度に逃げる長さ。 */
 const FOE_SEE = 120, FOE_RUN = 90;
+/** 敵から離れる逃げの行き先の番号（建物ではない。鴉から逃げる -1 と分ける：叫ぶ言葉が違う）。 */
+const FOE_FLIGHT = -2;
 
 /** (x, y) から d の内にいる、地面の住民を襲える敵（いちばん近いもの）。 */
 function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
   let best: Undead | undefined, bd = d;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
+    if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない
     const e = dist(u.x, u.y, x, y);
     if (e < bd) { bd = e; best = u; }
   }
@@ -764,24 +768,38 @@ function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
 
 /**
  * 籠もる所のない住民が、そばの敵から離れる向きへ逃げる（着いたら、まだ近ければ次の所を選ぶ）。逃げていれば true。
- * 敵が見えなくなったら止まる（夜の外を走り回らない）。
+ * 敵が見えなくなったら止まる（夜の外を走り回らない）。行き先は、輪の内にいれば輪の内の、柵越しでない所から選ぶ（門を叩いて夜の外へ
+ * 出ない）。真っすぐ離れる向きが塞がっていれば、斜めへ逃げる。
  */
 function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   const u = foeNear(g, r.x, r.y, FOE_SEE);
-  const t = r.task?.kind === 'flee' && r.task.targetId < 0 ? r.task : null;
+  const t = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT ? r.task : null;
   if (!u && !t) return false;
   if (!t || (u && dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2)) {
-    if (!u) return false;
-    let dx = r.x - u.x, dy = r.y - u.y;
-    if (Math.hypot(dx, dy) < 1) { const s = sOf(g, r); dx = s ? s.x - u.x : 1; dy = s ? s.y - u.y : 0; }
-    const l = Math.hypot(dx, dy) || 1;
-    const p = standPoint(g, r.x + (dx / l) * FOE_RUN, r.y + (dy / l) * FOE_RUN);
-    setTask(g, r, 'flee', p.x, p.y, -1);
+    if (!u) { r.task = null; return false; }
+    const p = runSpot(g, r, u);
+    if (!p) { r.task = null; return false; }
+    setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
   }
   const f = r.task!;
   r.state = 'flee';
-  if (walkTo(g, r, f.x, f.y, dt, 8)) r.task = null;
+  if (walkTo(g, r, f.x, f.y, dt, 8, false) || tookGiveUp(r)) r.task = null;
   return true;
+}
+
+/** 敵 u から離れる逃げ先：真っすぐ離れる向きから、斜め・横の順に、立てて柵越しでなく、輪の内にいれば輪の内の所。 */
+function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | null {
+  const s = sOf(g, r);
+  const inRing = !!s && dist(r.x, r.y, s.x, s.y) < ringR(s);
+  let a = Math.atan2(r.y - u.y, r.x - u.x);
+  if (dist(r.x, r.y, u.x, u.y) < 1) a = s ? Math.atan2(s.y - u.y, s.x - u.x) : 0;
+  for (const da of [0, 0.7, -0.7, 1.4, -1.4]) {
+    const p = standPoint(g, r.x + Math.cos(a + da) * FOE_RUN, r.y + Math.sin(a + da) * FOE_RUN);
+    if (inRing && dist(p.x, p.y, s!.x, s!.y) > ringR(s!) - 20) continue;
+    if (wallBetween(g.world, r.x, r.y, p.x, p.y)) continue;
+    return p;
+  }
+  return null;
 }
 
 /** 籠もる所の戸口へ歩いて入る（入ったら true）。着けずに諦めたら覚えて（waitOutside）、止まった所で立つ。 */

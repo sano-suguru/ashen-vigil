@@ -24,4 +24,23 @@ describe('籠もる所のない夜', () => {
     expect(r.alive).toBe(true);
     expect(Math.hypot(r.x - u.x, r.y - u.y)).toBeGreaterThan(d0 + 30);
   });
+
+  test('籠もる所がなくても、鴉からは逃げ回らない（鴉は亡骸についばみに来るだけ）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 2);
+    for (const b of g.bOf(s)) if (b.type === 'house' || b.type === 'storehouse' || b.type === 'chapel') { b.hp = 0; b.broken = true; b.occupants = []; }
+    g.navDirty = true;
+    for (const o of g.rOf(s)) if (o.inside != null) o.inside = null;
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.job === 'farmer')!;
+    const at = standSpot(g, s.x, s.y, 80)!;
+    r.task = null; r.x = at.x; r.y = at.y;
+    const c = g.spawnUndead('crow', at.x + 40, at.y, -1);
+    c.hp = 1e6; c.spd = 0;
+    let fled = 0;
+    run(g, 3, { each: () => { if (r.task?.kind === 'flee') fled++; } });
+    expect(fled).toBe(0);
+  });
 });
