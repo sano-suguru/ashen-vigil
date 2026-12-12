@@ -761,7 +761,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           let hang = false;
           if (course > 0 && v === 0 && !slipped) {
             const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
-            if (hash3(upPlank, up * 2 + sideIdx, 76 + roof.seed) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
+            if (hash3(upPlank, up * 2 + sideIdx, 76 + roof.seed * 101) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
           }
           dMat[o] = 0;
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
@@ -1213,8 +1213,8 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
   // 東西の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
   const row = course * 2 + (side > 0 ? 1 : 0);
-  const grain = 1 + Math.floor(hash3(plank, row, 71 + seed) * 4);
-  const split = u === grain && hash3(plank, row, 72 + seed) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
+  const grain = 1 + Math.floor(hash3(plank, row, 71 + seed * 101) * 4);
+  const split = u === grain && hash3(plank, row, 72 + seed * 101) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
   // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
   if (v === 3) return split ? 0.62 : 0.81;
   if (u === 0) return 0.86;
@@ -1222,7 +1222,7 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   if (u === grain && v > 0) f *= split ? 0.72 : 1.24;
   else if (u === grain + 1 && v < 2) f *= 0.88;
   // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
-  if (course >= 3 && hash3(along, side, 73 + seed) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
+  if (course >= 3 && hash3(along, side, 73 + seed * 101) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
   return f;
 }
 
@@ -1239,7 +1239,7 @@ export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res
   return [0, 1].map((side) => {
     const of = new Int16Array(len), top: number[] = [], pitch: number[] = [];
     for (let y = 0, c = 0; y < len; c++) {
-      const h = hash3(c, side, 74 + roof.seed), odd = Math.min(0.3, 0.06 + 0.04 * c);
+      const h = hash3(c, side, 74 + roof.seed * 101), odd = Math.min(0.3, 0.06 + 0.04 * c);
       const p = c === 0 ? 4 : h < odd ? 3 : h > 1 - odd ? 5 : 4;
       top.push(y);
       pitch.push(p);

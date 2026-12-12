@@ -1287,6 +1287,7 @@ function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: num
  * 形は変えず、色だけを塗る（板屋根は焼く時に斜面へ削るので、模型の形を足し引きすると削る形とぶつかる）。
  */
 function storehouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
+  const slipLo = m.shingleRoof?.slipLo;
   const ridgeY = (r.y0 + r.y1) / 2;
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++)
@@ -1300,7 +1301,7 @@ function storehouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): 
         // 東のけらば（滑車の下）：綱の擦れと荷の当たり。
         if (x >= r.x1 - 1 && y >= 7 && y <= 14) col = shade(col, 0.72 + 0.1 * hh(x, y, 2, s));
         // ずり下がった板の隣は差し替えてある（日焼けが浅く、隣の古い板より明るい）。
-        if (x >= 15 && x <= 17 && y <= r.y0 + 2 && hh(x, y, 3, s) < 0.7) col = 0x63503d;
+        if (slipLo && x >= slipLo[0] - 3 && x < slipLo[0] && y <= r.y0 + 2 && hh(x, y, 3, s) < 0.7) col = 0x63503d;
         m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), MAT.shingle));
       }
 }
@@ -1325,8 +1326,8 @@ function storehouse(): VoxelModel {
   });
   const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: wallH - 1, axis: 'x', slope: 0.9, color: roofColor('shingle', S, 0) };
   const ri = roof(m, rs);
-  // 北の斜面の軒は、乾かずに傷んで、荷揚げ口の下あたりの数枚がずり下がる。
-  m.shingleRoof = fineShingleRoof(rs, ri, [19, 23], [6, 8], 5);
+  // 北の斜面は乾かずに傷んで、軒寄りの数枚がずり下がる。日の当たる南の斜面はずれない。
+  m.shingleRoof = fineShingleRoof(rs, ri, [19, 23], [0, 0], 5);
   storehouseRoof(m, rs, ri, S);
   gables(m, rs, ri, x0, y0, x1, y1, wallH + 1, (u, z, x, y) => boards(u, z, S + 3, x, y, C.woodGrey), 1);
   // 両開きの扉

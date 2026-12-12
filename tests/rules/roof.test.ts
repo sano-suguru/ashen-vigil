@@ -22,6 +22,8 @@ describe('斜面に削って焼く板屋根', () => {
             const below = m.vox[m.idx(x, y, z - 1)], here = m.vox[m.idx(x, y, z)];
             // 屋根の板のすぐ下の壁（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
             if (!below || (matOf(below) !== MAT.stone && matOf(below) !== MAT.board) || !here || matOf(here) !== MAT.shingle) continue;
+            // 倉庫の板壁は軒の下にもあるので、妻壁（東西の端の列）だけを数える。
+            if (name === 'storehouse' && x !== 4 && x !== 27) continue;
             gable++;
             expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${name}:${v} ${x},${y},${z}`).toBe(MAT.shingle);
           }
@@ -38,7 +40,7 @@ describe('斜面に削って焼く板屋根', () => {
     let top = -1;
     for (let z = m.h - 1; z >= 0; z--) if (matOf(m.vox[m.idx(Math.floor((r.lo + r.hi) / 2), ra, z)]) === MAT.shingle) { top = z; break; }
     expect(top + 1).toBe(r.peak);
-    // 家ごとに板の並びを変える（初めの家と同じ並びの屋根が村に並ばない）。
+    // 倉庫の板の並びは民家と別にする（民家と同じ並びの屋根が隣に並ばない）。
     const house = buildModel('house', 1).shingleRoof!;
     expect(r.seed).not.toBe(house.seed);
     expect(Array.from(shingleCourses(r, BUILDING_SCALE)[0].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[0].pitch.slice(0, 8)));
