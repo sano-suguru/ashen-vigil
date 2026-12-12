@@ -401,8 +401,10 @@ if (view === 'stack') {
   const k = Number(q.get('k') ?? 3), snow = Number(q.get('snow') ?? 0);
   setSnow(snow);
   const sc = PROP_SCALE[name] ?? BUILDING_SCALE;
+  // 一つのフレームで焼く（フレームを進めると、先に焼いた絵のまとめ絵が描く前に空けられる）。
+  beginBakeFrame();
   const rows = vs.map((v) => {
-    const bs = [...Array(16).keys()].map((i) => { beginBakeFrame(); return getBaked(name, v, (i / 16) * Math.PI * 2, 0, 1, sc); });
+    const bs = [...Array(16).keys()].map((i) => getBaked(name, v, (i / 16) * Math.PI * 2, 0, 1, sc));
     return { v, bs, lit: bs.some((b) => b.panes?.length) };
   });
   const cw = Math.max(...rows.flatMap((r) => r.bs.map((b) => b.sw))) * k + 12;
