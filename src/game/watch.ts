@@ -311,7 +311,7 @@ function stairPerch(g: Game, b: Building): Perch {
  * 丸太の柵と門には上がる所がない。
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
-  const S = BUILDING_SCALE;
+  const S = BUILDING_SCALE_;
   for (const b of towers(g, s)) {
     const p = towerSpot(g, b);
     if (dist(p.x, p.y, x, y) >= 8) continue;
@@ -415,9 +415,9 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   let i = 1;
   while (i < ks.length - 1 && h > ks[i][0]) i++;
   const a = ks[i - 1][1], up = e.up !== false;
-  // 真上へ上がる・降りるだけの所（石段の横の面）は、登りも降りも石段の方（次に横へ動く向き）を向く。
-  const b = ks[i][1];
-  if (b.x === a.x && b.y === a.y && i + 1 < ks.length) { const c = ks[i + 1][1]; return { ladder: null, face: Math.atan2(c.y - a.y, c.x - a.x) }; }
+  // 石段の横の面をよじ登る・降りる間は、登りも降りも石段の方を向く。
+  const b = ks[i][1], sd = p.side;
+  if (sd && h > sd.at[0] && h <= sd.at[1]) return { ladder: null, face: Math.atan2(sd.onto.y - sd.edge.y, sd.onto.x - sd.edge.x) };
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
