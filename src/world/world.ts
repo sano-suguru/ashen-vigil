@@ -1378,10 +1378,13 @@ export class World {
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
       const free = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
-      const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: f.reach * 0.7 }));
+      // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
+      const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
-      const over = stackShrouds(out.slice(from));
+      // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
+      for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
+      const over = stackBodies(out.slice(from));
       if (over.size) { const kept = out.splice(from).filter((it) => !over.has(it)); out.push(...kept); }
     }
     // 町の跡：戸口と通りの脇に 2〜3。
@@ -2687,20 +2690,21 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 布の亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
-const SHROUD_LAYER = 5, SHROUD_LAYERS = 3;
+/** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。骨は布の亡骸より薄く、高く積もる。 */
+const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 }, skeleton: { layer: 3, layers: 4 } };
 /**
- * 運んで積んだ亡骸（疫病の穢れの元。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
- * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、恐れて投げ積んだ山に見えない。
+ * 積み重なった亡骸（疫病の運んで積んだ布の亡骸・群れに破られて折り重なった骨。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
+ * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、投げ積んだ・折り重なった山に見えない。
  */
-function stackShrouds(items: SceneItem[]): Set<SceneItem> {
+function stackBodies(items: SceneItem[]): Set<SceneItem> {
   const done: SceneItem[] = [], over = new Set<SceneItem>();
   for (const it of items) {
-    if (it.thing !== 'shrouded') continue;
+    const pl = PILE[it.thing];
+    if (!pl) continue;
     let z = 0;
-    for (const o of done) if (Math.hypot(o.x - it.x, o.y - it.y) < 9) z = Math.max(z, (o.z ?? 0) + SHROUD_LAYER);
+    for (const o of done) if (o.thing === it.thing && Math.hypot(o.x - it.x, o.y - it.y) < 9) z = Math.max(z, (o.z ?? 0) + pl.layer);
     // 段を超える物は置かない（地に置くと山の下に潜り、上に置くと同じ段で重なって浮く）。
-    if (z >= SHROUD_LAYER * SHROUD_LAYERS) { over.add(it); continue; }
+    if (z >= pl.layer * pl.layers) { over.add(it); continue; }
     if (z > 0) it.z = z;
     done.push(it);
   }

@@ -33,6 +33,30 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
+  test('死者の群れで落ちた廃村は、穢れの元の前に骨が折り重なり、その外に破られた囲いがある', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'horde')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('skeleton').length, s.name).toBeGreaterThanOrEqual(5);
+        expect(near('skeleton').some((it) => (it.z ?? 0) > 0), s.name).toBe(true);
+        expect(near('breach').length, s.name).toBe(1);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('目印の大きさにかかわらず、疫病と群れのどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
+    const scene = { plague: 'plagueHeap', horde: 'hordeBreach' } as const;
+    for (const w of worlds)
+      for (const s of w.sites) {
+        const c = s.source?.cause;
+        if (c !== 'plague' && c !== 'horde' || s.source?.core === 'chapel') continue;
+        expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
+      }
+  });
+
   test('疫病の亡骸は、並べずに上へ積んである', () => {
     const shrouds = worlds.flatMap((w) => w.sceneItems.filter((it) => it.thing === 'shrouded' && it.scene === 'plagueHeap'));
     expect(shrouds.some((it) => (it.z ?? 0) > 0)).toBe(true);

@@ -46,6 +46,8 @@ const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
 const SHROUD_TINT: [number, number, boolean] = [0x6e6a5e, 0.25, true];
+/** 折り重なって古びた骨の色（弔える骨の白と見分ける。雨と土に褪せて、黒ずむ）。 */
+const OLD_BONES_TINT: [number, number, boolean] = [0x4a4236, 0.5, true];
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
@@ -258,6 +260,11 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
 export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
+}
+
+/** 群れに破られて折り重なった、古い骨（場面の飾り。弔える骨 bonesFigure と見分けるよう、黒ずませる）。 */
+export function oldBonesFigure(step: number): Sprite {
+  return figure('oldbones', step, (a) => layers('oldbones', bones(), a, { tint: OLD_BONES_TINT }));
 }
 
 /** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */

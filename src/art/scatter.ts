@@ -196,9 +196,10 @@ export const RELIC = {
   candles: 11, // 燃え尽きた蝋燭
   flowers: 12, // 花の咲いた草むら
   blackwater: 13, // 亡骸の山からにじむ黒い水
+  breach: 14, // 戸口に積んで破られた家具（倒れた卓・腰掛け・砕けた木箱）
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 14;
+export const RELIC_COUNT = 15;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -225,6 +226,7 @@ export function relic(v: number): VoxelModel {
     case RELIC.bouquet: return bouquet();
     case RELIC.candles: return candles();
     case RELIC.blackwater: return blackWater();
+    case RELIC.breach: return breach();
     default: return flowers();
   }
 }
@@ -394,6 +396,53 @@ function blackWater(): VoxelModel {
       const c = r > 0.8 ? 0x4a5a32 : hh(x >> 1, y, 0, s + 1) < 0.14 ? 0x5e7046 : jit(0x0c0e0a, x, y, 0, 0.1);
       m.put(x, y, 0, c);
     }
+  return m;
+}
+
+/**
+ * 破られた囲い：戸口の前に人の背丈ほど積んだ家具が、外から押し破られて内へ倒れ散った跡。真ん中が割れて通り道になり、
+ * 左に横倒しの卓（天板が立ち、脚が内へ突き出す）と腰掛け、右に積んだ木箱の崩れた山と転がった樽、間に折れた板が散る。
+ * 人と並ぶ物なので、人と同じ粒（1 ボクセル＝1 単位）で人の胸から頭ほどの高さに作る（低いと小物に見える）。
+ */
+function breach(): VoxelModel {
+  const W = 50, D = 22, H = 20;
+  const m = new VoxelModel(W, D, H);
+  const s = 960;
+  // 雨風に褪せた灰色の板（暗い穢れた地面に沈まないよう、生きた家の木より明るく）。板の継ぎ目は暗く。
+  const board = (x: number, y: number, z: number): number => jit(shade(pick(C.woodGrey, (x >> 2) + (z >> 2), y >> 2, s), 1.3 + ((z >> 2) % 2) * 0.12), x, y, z, 0.06);
+  const dark = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, y, s + 1), 0.85), x, y, z, 0.06);
+  const frame = (x: number, y: number, z: number): number => jit(C.timber[2], x, y, z, 0.06);
+  // 左：横倒しの卓。天板が立ち（板目は横）、四本の脚が内（+y）へ突き出す。天板の上の端は割れている。
+  for (let x = 2; x <= 19; x++)
+    for (let z = 0; z <= 15 - (x > 15 ? (x - 15) * 2 : 0); z++) {
+      const c = z % 4 === 3 ? shade(board(x, 6, z), 0.7) : board(x, 6, z);
+      m.put(x, 6, z, c);
+      m.put(x, 7, z, shade(c, 0.85));
+    }
+  for (const [x, z] of [[3, 1], [17, 1], [3, 13], [14, 13]]) m.box(x, 8, z, x + 1, 15, z + 1, dark);
+  // 左手前：転がった腰掛け（座板と脚）。
+  m.box(4, 1, 3, 15, 3, 3, board);
+  m.box(5, 2, 0, 5, 2, 2, dark);
+  m.box(14, 2, 0, 14, 2, 2, dark);
+  // 右：積んだ木箱の山が崩れ、上の箱は傾いて落ちかけ、横板が抜けて中が暗い。
+  const crate = (x0: number, y0: number, z0: number, w: number, d: number, h: number) =>
+    m.box(x0, y0, z0, x0 + w, y0 + d, z0 + h, (x, y, z) =>
+      x === x0 || x === x0 + w || z === z0 || z === z0 + h || y === y0 || y === y0 + d ? (x === x0 || x === x0 + w || z === z0 || z === z0 + h ? frame(x, y, z) : hh(x >> 1, y, z >> 1, s + 2) < 0.22 ? 0x1a1612 : board(x, y, z)) : 0x1a1612);
+  crate(30, 4, 0, 9, 8, 8);
+  crate(40, 5, 0, 8, 7, 7);
+  crate(33, 6, 9, 8, 7, 7);
+  // 転がった樽（横倒し）。
+  for (let x = 23; x <= 29; x++)
+    for (let y = 12; y <= 18; y++)
+      for (let z = 0; z <= 6; z++) if (Math.hypot(y - 15, z - 3) <= 3 - (x === 23 || x === 29 ? 0.6 : 0)) m.put(x, y, z, x === 24 || x === 28 ? shade(C.iron, 1.2) : dark(x, y, z));
+  // 真ん中の割れ目に、内へ倒れた板と折れた板が散る。
+  m.beam([21, 3, 0], [27, 17, 0], 0.7, board);
+  m.beam([22, 19, 0], [29, 12, 1], 0.6, board);
+  m.beam([24, 2, 0], [25, 10, 0], 0.6, dark);
+  m.beam([42, 15, 0], [48, 20, 0], 0.6, board);
+  // 打ちつけた横木（引き剥がされて斜めに垂れる）と釘。
+  m.beam([1, 5, 10], [20, 5, 4], 0.6, frame);
+  for (const [x, y, z] of [[4, 5, 9], [12, 5, 7], [31, 3, 4], [43, 4, 3]]) m.put(x, y, z, shade(C.iron, 1.5));
   return m;
 }
 

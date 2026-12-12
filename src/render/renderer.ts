@@ -31,7 +31,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, oldBonesFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -2350,14 +2350,21 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       const gi = g.world.cellOf(it.x, it.y);
       if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
-      if (it.thing === 'shrouded') {
-        // 布の亡骸は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。三人に一人は子ども。
-        const sp = shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle)); // 積んだ物ほど向きが乱れる
+      if (it.thing === 'shrouded' || it.thing === 'skeleton') {
+        // 積む亡骸は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
+        const step = viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle); // 積んだ物ほど向きが乱れる
+        const sp = it.thing === 'skeleton' ? oldBonesFigure(step) : shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       const variant = it.thing === 'bones' ? i % 3 : RELIC[it.thing];
+      if (it.thing === 'breach') {
+        // 破られた囲いは人の背丈ほど立つ物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+        const a = cam.angle + it.rot;
+        list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, a, 0, 1), shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
+        return;
+      }
       list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });
     });
     g.world.caches.forEach((c, i) => {
