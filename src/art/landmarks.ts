@@ -1,7 +1,7 @@
 // 第4段階（設計書 §17）のボクセルモデル：特別な場所と歴史の場所の目印、滅んだ町の目印、
 // 土地の種類ごとの物（崖・薬草・葦・焼けた木・古戦場の残骸）、集落の性格ごとの家。
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
-import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
+import { VoxelModel, shade, pick, MAT, withMat, matOf } from '../render/voxel';
 import { LAMP_CHAPEL } from '../game/constants';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
@@ -1027,7 +1027,8 @@ function logCabinRoof(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: nu
   for (let y = y0; y < ridgeY; y++)
     for (let x = x0; x <= x1; x++) {
       const z = r.top(x, y), c = m.get(x, y, z);
-      if (c && vn(x, y, 0, 4, s + 9) > 0.62 - 0.04 * (ridgeY - y)) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.5), MAT.shingle));
+      // 棟木（いちばん高い段）には苔を付けない。
+      if (c && z < r.top(x, ridgeY) && vn(x, y, 0, 4, s + 9) > 0.62 - 0.04 * (ridgeY - y)) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.5), MAT.shingle));
     }
 }
 
@@ -1103,15 +1104,15 @@ function stiltHouse(): VoxelModel {
   // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
   const wallH = 11;
   const r = buildHouseBody(tmp, { ...s, wallH });
+  stiltReeds(tmp, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]]);
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
         const v = tmp.vox[tmp.idx(x, y, z)];
         if (!v) continue;
-        // 葦葺きは明るい黄土色に（素材は保つ。落とすと葦と板の模様が描かれない）
-        m.put(x, y, z + lift + 1, z > wallH ? mix(v, 0x7a7040, 0.35) : v);
+        // 葦は明るい黄土色に（素材は保つ。落とすと葦と板の模様が描かれない。高さで選ぶと、軒の葦が残り板の妻壁が染まる）
+        m.put(x, y, z + lift + 1, matOf(v) === MAT.thatch ? mix(v, 0x7a7040, 0.35) : v);
       }
-  stiltReeds(m, { top: (x, y) => r.top(x, y) + lift + 1, thick: r.thick }, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]]);
   const door: HomeDoor = { face: 's', top: lift + 6 };
   doorAt(m, 's', 12, 18, lift + 1, 3, 5);
   homeWindow(m, door, 's', 17, 18, lift + 3, { w: 2, h: 2 });
@@ -1132,19 +1133,30 @@ function patchedShack(): VoxelModel {
   // 低い石積みの腰壁
   walls(m, 5, 5, 22, 18, 0, 3, (u, z, _l, face, x, y) => (face === 's' && u >= 7 && u <= 9 ? 0 : masonry(u, z, S, x, y, { moss: 0, soot: 0.4 })));
   // 天幕の屋根（つぎはぎの布と鉄板）
-  // 鉄板は固く、まっすぐ張る。布は支えの柱（13〜14, 11〜12）から離れた所で一段たるみ、軒では裾がほつれて垂れる。
-  // 鉄板には、風で飛ばないよう石を載せる。軒の高さは変えない（下げると当たりの形が変わる）。
+  // 鉄板は固く、まっすぐ張る。布は支えの柱（13〜14, 11〜12）から離れた所で一段たるみ、軒では裾がほつれて続けて垂れる。
+  // 鉄板は縁から風にあおられるので、縁（隣が鉄板でない所）に石を載せる。軒の高さは変えない（下げると当たりの形が変わる）。
+  const zAt = (d: number): number => 4 + Math.round(d * 0.9);
+  const isIron = (x: number, y: number): boolean => vn(x, y, 0, 4, S) < 0.35;
+  const dOf = (y: number): number => Math.min(y - 3, 20 - y);
+  const sagOf = (x: number, y: number): number => {
+    const p = vn(x, y, 0, 4, S);
+    return p >= 0.35 && p < 0.6 && dOf(y) >= 2 && Math.abs(x - 13.5) > 4 && hh(x >> 1, y >> 1, 3, S) < 0.7 ? 1 : 0;
+  };
   for (let y = 3; y <= 20; y++)
     for (let x = 3; x <= 24; x++) {
-      const d = Math.min(y - 3, 20 - y);
+      const d = dOf(y);
       const patch = vn(x, y, 0, 4, S);
       const iron = patch < 0.35, cloth = !iron && patch < 0.6;
-      const sag = cloth && d >= 2 && Math.abs(x - 13.5) > 4 && hh(x >> 1, y >> 1, 3, S) < 0.7 ? 1 : 0;
-      const z = 4 + Math.round(d * 0.9) - sag;
+      const sag = sagOf(x, y);
+      const z = zAt(d) - sag;
       const c = iron ? jit(mix(C.rust, C.ironDark, hh(x, y, 0, S)), x, y, z, 0.08) : cloth ? jit(pick(CLOTH, x, y, 0), x, y, z, 0.08) : jit(0x5a5246, x, y, z, 0.08);
       m.put(x, y, z, c);
-      if (cloth && d === 0 && hh(x, y, 4, S) < 0.4) m.put(x, y, z - 1, shade(c, 0.8));
-      if (iron && d >= 1 && hh(x, y, 5, S) < 0.06) m.put(x, y, z + 1, jit(pick(C.stoneDark, x, y, 0), x, y, z + 1, 0.06));
+      // たるんだ所と棟側の隣の段の差が 2 になる所は、隣の下に布の折れ目を足して隙間を塞ぐ（屋根は一層なので、塞がないと中が透ける）。
+      const yUp = y < 12 ? y + 1 : y - 1;
+      if (sag && zAt(dOf(yUp)) - sagOf(x, yUp) - z >= 2) m.put(x, yUp, z + 1, shade(c, 0.75));
+      if (cloth && d === 0 && hh(x >> 2, y, 4, S) < 0.5) m.put(x, y, z - 1, shade(c, 0.8));
+      const edge = iron && (!isIron(x - 1, y) || !isIron(x + 1, y) || !isIron(x, y - 1) || !isIron(x, y + 1));
+      if (edge && d >= 1 && hh(x >> 1, y >> 1, 5, S) < 0.3 && hh(x, y, 6, S) < 0.35) m.put(x, y, z + 1, jit(pick(C.stoneDark, x, y, 0), x, y, z + 1, 0.06));
     }
   m.box(13, 11, 0, 14, 12, 14, timberC);
   doorAt(m, 's', 12, 18, 0, 3, 4);
