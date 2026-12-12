@@ -815,7 +815,10 @@ function longhouseThatch(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1:
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) peak = Math.max(peak, r.top(x, y));
   // たわむ所は棟の表の層を抜いて、棟の線を一段沈める。端では北の列だけ抜き、なだらかにする。
   // 寄棟の棟は短く両端が隅棟へ下がるので、棟押さえを積み上げると屋根の上に立てた柵に見える。棟押さえは屋根の色の帯（roofColor）に任せる。
-  const sagFrom = Math.round(cx) + 6, sagTo = sagFrom + 5 + (hh(x0, 0, 2, s) < 0.5 ? 1 : 0);
+  let ridgeX0 = x1, ridgeX1 = x0;
+  for (let x = x0; x <= x1; x++) if (r.top(x, Math.floor(cy)) === peak) { ridgeX0 = Math.min(ridgeX0, x); ridgeX1 = Math.max(ridgeX1, x); }
+  // 隅棟へ下がる端の一つ手前までに収める。
+  const sagTo = Math.min(ridgeX1 - 1, Math.round(cx) + 11 + (hh(x0, 0, 2, s) < 0.5 ? 1 : 0)), sagFrom = Math.max(ridgeX0 + 1, sagTo - 5);
   for (let y = y0; y <= y1; y++)
     for (let x = sagFrom; x <= sagTo; x++) {
       if (r.top(x, y) !== peak) continue;
@@ -829,11 +832,12 @@ function longhouseThatch(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1:
     m.put(x + dx, y, r.top(x + dx, y), 0);
     m.put(x, y + dy, r.top(x, y + dy), 0);
   }
-  // 北の軒：湿って垂れる所を、くじの長さの続きで。窓の上（とその両隣）は刈ってある。
-  const trimmed = (x: number): boolean => northWindows.some((wx) => Math.abs(x - wx) <= 2);
+  // 北の軒：湿って垂れる所を、くじの長さの続きで。煙突の温もりが届かない所ほど湿って、よく垂れる。
+  // 窓の上（窓は左の列 wx から幅 2、両脇に鎧戸）は刈ってある。
+  const trimmed = (x: number): boolean => northWindows.some((wx) => x >= wx - 1 && x <= wx + 2);
   for (let x = x0 + 2; x <= x1 - 2; ) {
     const len = 2 + Math.floor(hh(x, 1, 0, s) * 4);
-    const droop = hh(x, 2, 0, s) < 0.6;
+    const droop = hh(x, 2, 0, s) < 0.35 + 0.4 * Math.min(1, Math.abs(x - cx) / 12);
     for (let i = 0; i < len && x + i <= x1 - 2; i++) {
       const x_ = x + i;
       if (!droop || trimmed(x_)) continue;
@@ -845,7 +849,7 @@ function longhouseThatch(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1:
   // 煤：煙突に近いほど濃く、縁はくじでぼかす。北の斜面の苔。
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
-      // 表の層（棟のたわみと隅で抜いた所は、その下の層）。
+      // 表の層（棟のたわみで抜いた所は、その下の層。隅は下の層しか残っていないので塗らない）。
       const z = m.get(x, y, r.top(x, y)) ? r.top(x, y) : r.top(x, y) - 1;
       const c = m.get(x, y, z);
       if (!c) continue;
@@ -957,7 +961,7 @@ function house(v: number): VoxelModel {
     homeWindow(m, door, 'n', 21, 5, 3, { w: 2, h: 2, shutter: true });
     homeWindow(m, door, 'e', 29, 10, 3, { w: 2, h: 2, lit: false });
     homeWindow(m, door, 'w', 4, 10, 3, { w: 2, h: 2, lit: false });
-    chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 6, r.top(11, 10) + 2, 38);
+    chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 6, r.top(chim.x0, chim.y0) + 2, 38);
     woodpile(m, 31, 6, 10, 2, 4, 'y');
     barrel(m, 2, 18, 0, 3, 1.4);
     crate(m, 1, 13, 0, 2, 2, 2);
