@@ -595,6 +595,26 @@ describe('石段の登り口（§36）', () => {
     expect(Watch.heroClimbAt(g, at(25).x, at(25).y)?.perch.bid).not.toBe(tower.id);
   });
 
+  test('見張り台の梯子の下との間が建物で塞がれていれば登れない（体が建物を抜けて寄らない）', () => {
+    const g = newGame();
+    const { tower } = atTowerFoot(g);
+    toDay(g);
+    const f = Watch.heroClimbAt(g, tower.doorX, tower.doorY)!.perch.foot;
+    const ix = tower.doorX - tower.x, iy = tower.doorY - tower.y, l = Math.hypot(ix, iy);
+    const at = { x: f.x + (ix / l) * 14, y: f.y + (iy / l) * 14 };
+    expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).toBe(tower.id);
+    const ends = [g.world.cellOf(at.x, at.y), g.world.cellOf(f.x, f.y)];
+    const k = [0.3, 0.4, 0.5, 0.6, 0.7].map((q) => g.world.cellOf(at.x + (f.x - at.x) * q, at.y + (f.y - at.y) * q)).find((c) => !ends.includes(c))!;
+    expect(k).toBeDefined();
+    const was = g.world.nav[k];
+    g.world.nav[k] = N_BUILDING;
+    try {
+      expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).not.toBe(tower.id);
+    } finally {
+      g.world.nav[k] = was;
+    }
+  });
+
   test('石段の下に見張り台が建っていても、石段の横からは石段を登る（台の梯子へ取り違えない）', () => {
     const { g, s, tower, w, st, beside } = stairVillage();
     // 台の梯子の下（戸口で決まる）を、石段の下の端に重ねる。

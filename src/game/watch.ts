@@ -227,7 +227,7 @@ const STAIR_FACE = 6 * BUILDING_SCALE;
 const SCRAMBLE = 2;
 /** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
-  const S = BUILDING_SCALE;
+  const S = BUILDING_SCALE_;
   const ax = Math.cos(b.rot), ay = Math.sin(b.rot);
   // 模型の +y の向き（輪の内側。柵・石壁は rot が「向き + 90°」で置かれる）。
   const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
@@ -1189,7 +1189,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
     for (const b of towers(g, s)) {
       if (!near(b)) continue;
       const f = towerSpot(g, b), d = dist(f.x, f.y, x, y);
-      if (d >= HERO_CLIMB_R || d >= bk || wallBetween(g.world, x, y, f.x, f.y)) continue; // 柵・石壁の向こうの登り口からは登れない
+      if (d >= HERO_CLIMB_R || d >= bk || !openLine(g, x, y, f.x, f.y)) continue; // 柵・石壁・建物の向こうの登り口からは登れない（体が登り口へ寄る時に抜ける）
       const p = perchAt(g, s, f.x, f.y);
       if (p) take(s.id, p, d);
     }
@@ -1199,7 +1199,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       if (!hasStair(b) || !near(b) || !isStanding(b)) continue;
       const p = stairPerch(g, b);
       const d0 = dist(p.foot.x, p.foot.y, x, y);
-      if (d0 < HERO_CLIMB_R && d0 < bk && !wallBetween(g.world, x, y, p.foot.x, p.foot.y)) take(s.id, p, d0);
+      if (d0 < HERO_CLIMB_R && d0 < bk && openLine(g, x, y, p.foot.x, p.foot.y)) take(s.id, p, d0);
       const nx = -Math.sin(b.rot), ny = Math.cos(b.rot), ux = Math.cos(b.rot), uy = Math.sin(b.rot);
       const t = (x - b.x) * ux + (y - b.y) * uy;
       if (t < -STAIR_LEN || t > -STAIR_LEN / 2 || (x - b.x) * nx + (y - b.y) * ny < STAIR_SIDE) continue;
