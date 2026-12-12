@@ -172,7 +172,8 @@ const SUN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.5, fog: 0.3, 
  * 暗い膜は暗くするだけでなく膜の色の分だけ暗い所を持ち上げていたので、膜と同じ明るさになるのはこのくらい（膜をやめた時に撮って比べた）。
  */
 const AMB_DIM_K = 0.3;
-import { Camera } from './camera';
+import { Camera, inView as inView_, type ViewRect } from './camera';
+const viewHas = inView_;
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
 import * as Wx from '../game/weather';
@@ -1339,10 +1340,12 @@ export class Renderer {
     }
     // 手当ての光の粒（§40）：受ける者の体から、金の粒がゆっくり少しずつ昇る。
     for (const t of Motion.tendings(g)) {
-      if (t.px < view.x0 - 40 || t.px > view.x1 + 40 || t.py < view.y0 - 40 || t.py > view.y1 + 40) continue;
+      if (!viewHas(view, t.px, t.py, 40)) continue;
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
     }
-    const area = (view.x1 - view.x0) * (view.y1 - view.y0);
+    // 画面に写る地面の広さ（回した画面そのもの。囲む軸の四角で数えると、斜めの時に画面の外の隅の分まで粒を出す）。
+    // 持ち上がった地面のために上下へ広げた分（viewRect）は、そこに出した粒の多くが画面の外に写るので数えない。
+    const area = 2 * view.hx * (cam.h / (cam.zoom * SQ));
     const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
@@ -1455,7 +1458,8 @@ export class Renderer {
       // 粒は画面の風上の縁の外から吹き込み、風ごとに決めた七本の筋（吹き寄せる帯）に沿って画面を横切る（一様には散らさない。§15）。
       const cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2;
       const reach = Math.max(view.x1 - view.x0, view.y1 - view.y0) * 0.6;
-      let want = dt * 120 * gs * (area / 600000) * (low ? 0.5 : 1);
+      // 筋の長さと幅は囲む軸の四角（reach）で決めるので、数もその広さで決める（画面の広さで決めると、斜めの時に筋が薄まる）。
+      let want = dt * 120 * gs * (((view.x1 - view.x0) * (view.y1 - view.y0)) / 600000) * (low ? 0.5 : 1);
       for (; want > 0; want--) {
         if (rng() >= Math.min(1, want)) break;
         const lane = Math.floor(rng() * 7);
@@ -1468,9 +1472,22 @@ export class Renderer {
     const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
-    const rx = () => view.x0 + rng() * (view.x1 - view.x0), ry = () => view.y0 + rng() * (view.y1 - view.y0);
-    for (; ash < ashWant; ash++) this.motes.push({ x: rx(), y: ry(), z: 40 + rng() * 120, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
-    for (; dust < dustWant; dust++) this.motes.push({ x: rx(), y: ry(), z: 6 + rng() * 30, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' });
+    // 回した画面の範囲（持ち上がった地面の分も含む）からくじで点を選び、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。
+    // 高さ h の粒は h だけ画面の上に写るので、その分だけ手前（画面の下）に置く。地面の高さで写る所がずれるので、
+    // 写る所が画面の外になった点は選び直す（数は画面の広さで決めたので、画面の外に出すと見える粒が薄まる）。
+    let px = 0, py = 0;
+    // 選び直しても画面に入らなければ、このフレームは出さない（出してもすぐ消えて、毎フレーム出し直すことになる）。
+    const spot = (h: number): boolean => {
+      for (let t = 0; t < 4; t++) {
+        const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
+        px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
+        const q = cam.toScreen(px, py, h);
+        if (q.y > 0 && q.y < H) return true;
+      }
+      return false;
+    };
+    for (; ash < ashWant; ash++) { const h = 40 + rng() * 120; if (!spot(h)) break; this.motes.push({ x: px, y: py, z: h, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' }); }
+    for (; dust < dustWant; dust++) { const h = 6 + rng() * 30; if (!spot(h)) break; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。
     const origin = cam.toScreen(0, 0);
@@ -1506,7 +1523,7 @@ export class Renderer {
         const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : m.kind === 'idle' || m.kind === 'forge' ? Math.max(pad, (hearthReach + 20) * z) : pad;
         const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
-      } else if (m.kind !== 'gust' && (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60)) continue; // 風の粒は画面の外から吹き込むので、寿命で消す
+      } else if (m.kind !== 'gust' && (s.x < -pad || s.x > W + pad || s.y < -pad || s.y > H + pad)) continue; // 宙の粒は写る所で消す。風の粒は画面の外から吹き込むので、寿命で消す
       this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
       if (m.kind === 'ember') {
@@ -1819,6 +1836,7 @@ export class Renderer {
       return d;
     };
     const view = this.cam.viewRect(40);
+    // 足跡は描くだけでなく残るので、回せば見えてくる隅の者も歩かせておく（囲む軸の四角で選ぶ）。
     const near = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const walkers: Walker[] = [];
     const k = g.body;
@@ -1879,7 +1897,7 @@ export class Renderer {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
     const px = Math.max(1, Math.round(z));
     // 見える範囲の外と、手前の持ち上がった台に隠れた所の跡は描かない（台の上に描かれる）。
-    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1 && cam.buried(x, y) <= 0.5;
+    const seen = (x: number, y: number) => viewHas(view, x, y) && cam.buried(x, y) <= 0.5;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
     // 画面の升目ごとの色を表に集めてから、色ごとに横の連なりをまとめて塗る（升目ごとに塗ると、跡の多い夜に重い）。
     const gw = Math.ceil(cam.w / px), gh = Math.ceil(cam.h / px), cellsN = gw * gh;
@@ -2372,9 +2390,10 @@ export class Renderer {
 
   // ---- 奥行き順に並べる物 ----
 
-  private collect(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[], ex: RenderExtras): void {
+  private collect(g: Game, view: ViewRect, list: Drawable[], ex: RenderExtras): void {
     const cam = this.cam;
-    const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
+    // 回した画面そのもので選ぶ（囲む軸の四角で選ぶと、斜めの時に画面の外の隅の物まで影と絵を用意する）。
+    const inView = (x: number, y: number, m = 0) => viewHas(view, x, y, m);
     const keyOf = (x: number, y: number) => cam.flatY(x, y);
 
     const kn = g.body;
@@ -3023,7 +3042,7 @@ export class Renderer {
     if (!g.debris.length) return;
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(0);
     for (const d of g.debris) {
-      if (d.x < view.x0 - 20 || d.x > view.x1 + 20 || d.y < view.y0 - 20 || d.y > view.y1 + 20) continue;
+      if (!viewHas(view, d.x, d.y, 20)) continue;
       const k = g.clock.day > d.day ? clamp((d.clear - g.clock.t) / 6, 0, 1) : 1;
       if (k <= 0 || cam.buried(d.x, d.y) > 0.5) continue; // 手前の台に隠れた欠片は、台の上に描かない
       const s = cam.toScreen(d.x, d.y, 0);
