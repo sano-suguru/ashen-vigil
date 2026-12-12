@@ -51,7 +51,7 @@ void main() {
 }`;
 
 // 壁（高さが急に変わる所）は、焼いた地面の絵を引き伸ばすと柵のような縦縞になったので、ここで岩として塗る：
-// 縦の筋（壁の上下で変わらない、場所ごとの明るさ）と横の岩の層、日の向きで明るさを変える。
+// 縦の筋（列ごとに長さの違う筋）と横の岩の層、日の向きで明るさを数段に変える。
 // 壁かどうかは、等高線からの距離（網の上で直線に近い）で決める。傾きで決めると、縁が網の三角に沿ってのこぎりの歯になった。
 // ただ、その境をそのまま使うと定規で引いた線になったので、上と下の縁を岩の硬さに合わせて細かく崩す（柔らかいほど大きく）：
 // 壁の色が平らな所へはみ出し（欠けた岩・落ちた欠片）、平らな所の色が壁へ垂れ込む（縁の土・足元に寄った土）。
@@ -148,21 +148,40 @@ void main() {
       c.rgb = mix(c.rgb, mix(ew, sw, show), wall);
     } else if (wall > 0.0) {
       vec2 n = -up;
-      float col = noise(cell / 2.6);
-      float streak = hash(cell);
+      // 模様は面の上の升（面に沿う横の向きと高さ）で区切る。地面の升で区切ると、斜めの網の三角が升を斜めに切って、三角の面に見えた。
+      vec2 fc = floor(vec2(abs(up.x) > abs(up.y) ? v_w.y : v_w.x, v_w.z));
+      // hash に入れる升の番号は小さく丸める（世界の座標の大きさのまま sin に入れると、GPU によっては精度が落ちて規則的な模様になる）。
+      // 丸める幅は、下の noise の 3 で割り切れ、同じ模様の繰り返しが目に付かない広さにする。
+      vec2 hc = mod(fc, 1536.0);
+      // 縦の筋：列ごとに長さとずれの違う筋。大きなむらは縦に長く。
+      float run = floor((fc.y + hash(vec2(hc.x, 1.3)) * 6.0) / 5.0);
+      float streak = hash(vec2(hc.x, run));
+      float col = noise(vec2(hc.x / 3.0, fc.y / 8.0));
       // 岩の層：丘ごとの傾き（大きなむらで高さをずらす）、薄い層ごとの濃さ、層の途切れ、層の境の細い割れ目。
-      float sl = v_w.z + noise(v_w.xy / 300.0) * 40.0;
-      float li = floor(sl / 2.5);
+      // 傾きは壁の上の端で測る（壁の点で測ると、壁の厚みの中で一段ずれる所が出る）。層の番号は割り算の誤差で段を取り違えないよう、半分ずらして切る。
+      float sl = fc.y + floor(noise((v_w.xy + up * (v + HALF)) / 300.0) * 40.0);
+      float li = floor((sl + 0.5) / 3.0);
       float lh = hash(vec2(li, 3.7));
-      float brk = step(0.35, noise(v_w.xy / 14.0 + li * 3.1));
+      float brk = step(0.35, noise(vec2(fc.x / 14.0, li * 3.1)));
       float band = lh > 0.55 ? (lh - 0.55) / 0.45 : 0.0;
-      float seam = fract(sl / 2.5) < 0.2 && hash(vec2(li, 9.1)) > 0.6 ? 1.0 : 0.0;
+      float seam = sl - li * 3.0 < 0.5 && hash(vec2(li, 9.1)) > 0.6 ? 1.0 : 0.0;
       float strong = 0.3 + 0.7 * smoothstep(0.42, 0.6, hard);
-      float strata = 1.0 - strong * brk * (0.14 * band + 0.1 * seam);
-      float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
+      float strata = 1.0 - strong * brk * (0.14 * band + 0.16 * seam);
+      // 日の当たり方は数段に分け、段の境は升ごとにばらす（土台の石積みと同じ）。
+      float lit = floor(clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(hc + 9.7)) / 4.0;
       vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
-      float k = mix(0.58, 0.96, lit) * (col > 0.56 ? 1.12 : col > 0.36 ? 1.0 : 0.82) * (0.92 + streak * 0.12) * strata;
-      vec3 w = mix(c.rgb, rock, 0.75) * k;
+      float k = mix(0.58, 0.96, lit) * (col > 0.6 ? 1.1 : col > 0.38 ? 1.0 : 0.86) * (streak > 0.85 ? 1.1 : streak < 0.2 ? 0.86 : 1.0) * strata;
+      // 岩に混ぜる土の色は、台の上の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
+      // 拾うのは壁の上の端から、縁の白っぽい帯（cliffpaint.ts の rimAt）を越えたすぐ先：遠くで拾うと、段々に重なる崖では上の段の壁を拾う。
+      // 縁が台の上へはみ出した所（v が -HALF より小さい）は、その点から測る（端から測ると縁の帯にかかる）。塊の外に出た所は、塊の絵の端を引き伸ばした色になるので、自分の点の色にする。
+      vec2 top = up * (max(v + HALF, 0.0) + 3.0) + v_w.xy, tg = vec2(-up.y, up.x);
+      vec3 earth = vec3(0.0);
+      for (int q = 0; q < 6; q++) {
+        vec2 uv = (top + tg * (float(q) * 2.0 - 5.0) + up * float(q % 2) - u_org) / ${CHUNK.toFixed(1)};
+        earth += uv == clamp(uv, 0.0, 1.0) ? texture(u_tex, uv).rgb : c.rgb;
+      }
+      earth /= 6.0;
+      vec3 w = mix(earth, rock, 0.75) * k;
       c.rgb = mix(c.rgb, w, wall);
     }
   }
