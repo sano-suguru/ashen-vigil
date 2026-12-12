@@ -4,8 +4,21 @@ import { riverLooks, shoreAt, newShore, waterColor, bankColor, iceColor, moonShe
 import { Ground } from '../../src/render/ground';
 import { CELL as CELL_, GRID_W as GRID_W_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
+import { World } from '../../src/world/world';
 // マスをすべて見る繰り返しで使うので、読み込んだ値を手元に写す。
 const CELL = CELL_, GRID_W = GRID_W_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
+
+/**
+ * ok を満たす世界を、first のシードから順に探す（川と湖の並びは作り方の調整で変わるので、シードを決め打ちしない）。
+ * first は前に見つかったシードで、世界を作る数を減らすためだけに先に見る。
+ */
+function findWorld(ok: (w: World) => boolean, first: number[] = []): World {
+  for (const seed of new Set([...first, 12345, ...Array.from({ length: 30 }, (_, i) => i + 1)])) {
+    const w = new World(seed);
+    if (ok(w)) return w;
+  }
+  throw new Error('見本の世界が見つからない');
+}
 
 describe('水の見た目の値', () => {
   const w = newGame(7).world;
@@ -144,16 +157,19 @@ describe('水の見た目の値', () => {
   });
 
   test('増水の川の暗い芯は、湖に入っても口で切れずに続き、縁ほど濁る', () => {
-    const seed = w.seed;
+    // 川が湖へ流れ込む口の多い世界。
+    const inLake = (wm: World, m: { x: number; y: number; fx: number; fy: number; w: number }) => shoreAt(wm, m.x + m.fx * m.w * 1.5, m.y + m.fy * m.w * 1.5, newShore()).lake;
+    const wm = findWorld((o) => riverLooks(o).mouths.filter((m) => inLake(o, m)).length > 3);
+    const seed = wm.seed;
     const brown = (x: number, y: number) => {
-      const s = shoreAt(w, x, y, newShore());
+      const s = shoreAt(wm, x, y, newShore());
       s.flood = true; s.walk = 0;
       waterColor(s, false, x, y, 0.5, seed);
       return { lake: s.lake, b: OUT[0] - OUT[2] };
     };
     // 口のすぐ内（川幅の 1.5 倍入った所）の真ん中と、帯の縁。口が近くに並ぶ所では別の川の帯が重なるので、多くの口で見る。
     let seen = 0, ok = 0;
-    for (const m of L.mouths) {
+    for (const m of riverLooks(wm).mouths) {
       const x = m.x + m.fx * m.w * 1.5, y = m.y + m.fy * m.w * 1.5;
       const core = brown(x, y);
       if (!core.lake) continue;
@@ -188,36 +204,45 @@ describe('水の見た目の値', () => {
   });
 
   describe('湖と川の水が、口でなく横で触れる所（川が湖の縁に沿って流れる所）', () => {
-    // シード 12345 には、川が湖の縁に沿って流れ、水が横で触れる所がある。
-    const w2 = newGame().world;
-    const lk = w2.water.lake, ed = w2.water.edge;
     const s = newShore();
     // 湖のマスと、隣の川の水のマス（湖の外の水）の境の点。口から続く川の水の中の点は除く。
-    const pts: { x: number; y: number; dx: number; dy: number }[] = [];
-    for (let k = 0; k < lk.length; k++) {
-      if (lk[k] < 0) continue;
-      const gx = k % GRID_W, gy = (k - gx) / GRID_W;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const k2 = k + dx + dy * GRID_W;
-        if (k2 < 0 || k2 >= lk.length || lk[k2] >= 0 || ed[k2] >= -4) continue;
-        const x = (gx + 0.5 + dx * 0.5) * CELL, y = (gy + 0.5 + dy * 0.5) * CELL;
-        if (shoreAt(w2, x - dx * 4, y - dy * 4, s).mouth >= 0.3) continue;
-        pts.push({ x, y, dx, dy });
+    const sidePts = (o: World) => {
+      const lk = o.water.lake, ed = o.water.edge, out: { x: number; y: number; dx: number; dy: number }[] = [];
+      for (let k = 0; k < lk.length; k++) {
+        if (lk[k] < 0) continue;
+        const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k2 = k + dx + dy * GRID_W;
+          if (k2 < 0 || k2 >= lk.length || lk[k2] >= 0 || ed[k2] >= -4) continue;
+          const x = (gx + 0.5 + dx * 0.5) * CELL, y = (gy + 0.5 + dy * 0.5) * CELL;
+          if (shoreAt(o, x - dx * 4, y - dy * 4, s).mouth >= 0.3) continue;
+          out.push({ x, y, dx, dy });
+        }
       }
-    }
+      return out;
+    };
     // 増水の水の茶色さ（赤から青を引く）。水面の模様に左右されないよう、まわりのドットで均す。
-    const brown = (x: number, y: number) => {
+    const brownIn = (o: World, x: number, y: number) => {
       let a = 0, c = 0;
       for (let j = -4; j <= 4; j += 2)
         for (let i = -4; i <= 4; i += 2) {
-          shoreAt(w2, x + i, y + j, s);
+          shoreAt(o, x + i, y + j, s);
           if (s.e >= -3) continue;
           s.flood = true; s.walk = 0;
-          waterColor(s, false, x + i, y + j, 0.5, w2.seed);
+          waterColor(s, false, x + i, y + j, 0.5, o.seed);
           a += OUT[0] - OUT[2]; c++;
         }
       return c >= 12 ? a / c : NaN;
     };
+    /** 境をまたいで、湖の側の手前（-12）から川の側（12）まで色を測れる点か（水が細くて、まわりのドットが水の外へ出る所は測れない）。 */
+    const across = (o: World, p: { x: number; y: number; dx: number; dy: number }) => {
+      for (let t = -12; t <= 12; t += 4) if (Number.isNaN(brownIn(o, p.x + p.dx * t, p.y + p.dy * t))) return false;
+      return true;
+    };
+    // 川が湖の縁に沿って流れ、水が横で触れる所が多く、そこで色も測れる世界。
+    const w2 = findWorld((o) => { const ps = sidePts(o); return ps.length > 5 && ps.filter((p) => across(o, p)).length > 5; }, [24]);
+    const pts = sidePts(w2);
+    const brown = (x: number, y: number) => brownIn(w2, x, y);
 
     test('触れる所の水は、両側の水より浅くならない（水の中に浅い筋ができない）', () => {
       expect(pts.length).toBeGreaterThan(5);

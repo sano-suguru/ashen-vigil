@@ -121,6 +121,8 @@ describe('屍馬', () => {
     const u = g.spawnUndead('horse', w.x + (ox / l) * 30, w.y + (oy / l) * 30, -1);
     u.sid = g.home.id;
     g.body.x = g.home.x - 2000;
+    // 門のそばを通る住民がいれば集落の真ん中へ移す（通り道の住民に当たると、柵の手前で止まる）。
+    for (const r of g.rOf(g.home)) if (Math.hypot(r.x - u.x, r.y - u.y) < 80 || Math.hypot(r.x - w.x, r.y - w.y) < 80) { r.x = g.home.x; r.y = g.home.y; r.task = null; }
     const hp = w.hp;
     u.dashX = -ox / l; u.dashY = -oy / l; u.dashT = CHARGE.time;
     run(g, 0.5, { each: keepNight(g) });

@@ -14,7 +14,8 @@ import { newGame, toDusk, run, STEP } from '../helpers/game';
 /** 世界の端から離れた、川と浅瀬のグリッド。 */
 function riverCells(g: Game): { water: number; ford: number } {
   const inner = (k: number) => { const gx = k % GRID_W, gy = Math.floor(k / GRID_W); return gx > 4 && gy > 4 && gx < GRID_W - 5 && gy < GRID_H - 5; };
-  return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k)), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
+  // 水は、浅くて歩いて入れる所でない（ふだん塞ぐ）マス。
+  return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k) && g.world.cellBlocks(k, 'normal')), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
 }
 
 /** その季節の n 日目（0 始まり）の日。 */

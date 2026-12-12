@@ -203,25 +203,36 @@ describe('川を流れてくる物', () => {
     const p = w.rivers[best.ri].pts[best.i];
     const box = (cx: number, cy: number) => ({ x0: cx - 300, y0: cy - 300, x1: cx + 300, y1: cy + 300 });
     const riverOn = (v: ReturnType<typeof box>) => w.rivers.some((r) => r.pts.some((q) => onScreen(v, { x: q.x, y: q.y, dir: 0, fx: 0, fy: 0 })));
-    // 画面の中に川がなく、少し寄せると入ってくる所を探す。
-    let cy = p.y;
-    while (riverOn(box(p.x, cy)) && cy < p.y + 600) cy += 5;
-    expect(riverOn(box(p.x, cy))).toBe(false);
-    const away = box(p.x, cy), toward = box(p.x, cy - 40);
-    expect(riverOn(toward)).toBe(true);
+    // 画面の中に川がなく、少し寄せると入ってくる所を探す（川から離れる向きを、いくつか試す。川の流れる向きによっては、一つの向きでは離れられない）。
+    let away: ReturnType<typeof box> | null = null, toward: ReturnType<typeof box> | null = null;
+    for (let k = 0; k < 16 && !away; k++) {
+      const ux = Math.cos((k / 16) * Math.PI * 2), uy = Math.sin((k / 16) * Math.PI * 2);
+      let s = 0;
+      while (riverOn(box(p.x + ux * s, p.y + uy * s)) && s < 600) s += 5;
+      if (s >= 600) continue;
+      away = box(p.x + ux * s, p.y + uy * s);
+      toward = box(p.x + ux * (s - 40), p.y + uy * (s - 40));
+    }
+    expect(away).not.toBeNull();
+    expect(riverOn(away!)).toBe(false);
+    expect(riverOn(toward!)).toBe(true);
     const d = new Drift();
-    for (let f = 0; f < 30; f++) d.update(w, 1 / 30, away, false, true, 1);
+    for (let f = 0; f < 30; f++) d.update(w, 1 / 30, away!, false, true, 1);
     // 縁に流れていた物がちょうど出ていった所（足りない分を足す時）。
     items(d).length = 0;
     const known = new Set<Item>();
     for (let f = 0; f < 30; f++) {
-      d.update(w, 1 / 30, toward, false, true, 1);
-      for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(toward, where(d, it))).toBe(false); }
+      d.update(w, 1 / 30, toward!, false, true, 1);
+      for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(toward!, where(d, it))).toBe(false); }
     }
   });
 
   test('画面が遠くへ切り替わったフレームのうちに並べる（数え直しの間を待って、遅れて一度に湧かせない）', () => {
-    const d = new Drift(), far = around(bare.ri, bare.i), view = around(best.ri, best.i);
+    // 遠くの画面：葉の多い所からいちばん遠い川の点。
+    const b = w.rivers[best.ri].pts[best.i];
+    let fr = { ri: 0, i: 0, d: -1 };
+    w.rivers.forEach((r, ri) => r.pts.forEach((q, i) => { const dd = Math.hypot(q.x - b.x, q.y - b.y); if (dd > fr.d) fr = { ri, i, d: dd }; }));
+    const d = new Drift(), far = around(fr.ri, fr.i), view = around(best.ri, best.i);
     expect(Math.hypot(far.x0 - view.x0, far.y0 - view.y0)).toBeGreaterThan(600);
     for (let f = 0; f < 5; f++) d.update(w, 1 / 30, far, true, false, 1);
     d.update(w, 1 / 30, view, true, false, 1);

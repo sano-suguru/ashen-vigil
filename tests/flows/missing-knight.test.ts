@@ -4,15 +4,20 @@
 // 40 の世界でこの二つが出ることは seeds/history-gen5.test.ts で確かめる。ここでは、その結末の出るシードで遊びの流れを見る。
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import { World } from '../../src/world/world';
 import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
 import { damageUndead } from '../../src/game/undead';
 import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../helpers/game';
 
-/** 行方知れずの騎士が「道半ばで起き上がった」シードと「出どころで息絶えた」シード（シード 1〜40 で最初の物）。 */
-const RISEN_SEED = 3;
-const ORIGIN_SEED = 13;
+/** 行方知れずの騎士の結末が end のシード（シード 1〜40 で最初の物。世界の作りが変わると入れ替わるので、決め打ちにしない）。 */
+function seedWith(end: 'risen' | 'origin'): number {
+  for (let s = 1; s <= 40; s++) if (new World(s).history.knights.find((k) => k.fate === 'missing')?.end === end) return s;
+  throw new Error(`結末が ${end} のシードがない`);
+}
+const RISEN_SEED = seedWith('risen');
+const ORIGIN_SEED = seedWith('origin');
 
 test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、亡骸を弔うと結末の記録と盾が手に入る', () => {
   const g = new Game(RISEN_SEED);
