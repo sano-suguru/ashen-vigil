@@ -91,6 +91,20 @@ describe('町の跡の骨組み', () => {
     }
   });
 
+  test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
+    let n = 0;
+    for (const { w, t } of towns) {
+      if (t.kind !== 'mill') continue;
+      const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
+      const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
+      const wheel = w.waterEdge(m.x + dx * 60, m.y + dy * 60), door = w.waterEdge(m.x - dx * 60, m.y - dy * 60);
+      if (Math.min(wheel, door) > 120) continue; // 川のない町
+      n++;
+      expect(wheel).toBeLessThan(door);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('町の跡の壺・木箱は通りの上に置かない', () => {
     for (const { w, t, s } of towns) {
       for (const c of w.caches) {

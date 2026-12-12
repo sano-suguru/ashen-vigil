@@ -54,6 +54,16 @@ export const doorRot = (phi: number): number => phi - Math.PI / 2;
 /** 水車小屋の回転：水車のある面（模型の南）を向き φ へ向ける。戸口は反対の北の面にある。 */
 const millRot = (phi: number): number => doorRot(phi);
 
+/** 近くに川があれば、水車をいちばん近い水へ向ける回転（通りを避けて寄せた先で、川の向きを測り直す）。 */
+function towardWater(x: number, y: number, env: TownEnv): number | null {
+  let best = env.water(x, y), phi: number | null = null;
+  for (let i = 0; i < 16; i++) {
+    const a = i * (TAU / 16), e = env.water(x + Math.cos(a) * 60, y + Math.sin(a) * 60);
+    if (e < best) { best = e; phi = a; }
+  }
+  return phi == null || best > 60 ? null : millRot(phi);
+}
+
 /**
  * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
  */
@@ -248,7 +258,7 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
         // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
-        if (kind === 'mill') return { x, y, rot: m.rot };
+        if (kind === 'mill') return { x, y, rot: towardWater(x, y, env) ?? m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
