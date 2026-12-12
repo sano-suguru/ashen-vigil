@@ -4,9 +4,9 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, 
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
@@ -722,7 +722,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const toShelter = r.task?.kind === 'flee' && r.task.targetId >= 0 && !!g.building(r.task.targetId) && isStanding(g.building(r.task.targetId)!);
   if (running || (homeless && !toShelter && foeNear(g, r.x, r.y, FOE_SEE))) {
     if (runFromFoes(g, r, dt)) return;
-  } else if (r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT) r.task = null;
+  }
   if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
@@ -780,8 +780,10 @@ function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   const t = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT ? r.task : null;
   if (!u) { if (t) { r.task = null; r.moving = false; } return false; } // 見えなくなったら止まる
   if (!t || dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2) {
+    // 逃げ先が見つからなかった直後は探し直さない（追い詰められた人が毎フレーム探さない）。
+    if ((noRunUntil.get(r) ?? 0) > nowOf(g)) { r.task = null; return false; }
     const p = runSpot(g, r, u);
-    if (!p) { r.task = null; return false; }
+    if (!p) { noRunUntil.set(r, nowOf(g) + NO_RUN_WAIT); r.task = null; return false; }
     setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
   }
   const f = r.task!;
@@ -790,30 +792,43 @@ function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
+/** 逃げ先が見つからなかった住民と、また探してよい時刻（保存しない）。 */
+const noRunUntil = new WeakMap<Resident, number>();
+const NO_RUN_WAIT = 0.5;
+
 /**
- * 敵 u から離れる逃げ先：真っすぐ離れる向きから、斜め・横の順に、今より敵から遠く、真っすぐ歩いて着けて（回り道で門へ出ない）、
- * 輪の内にいれば輪の内の所。
+ * 敵 u から離れる逃げ先：まわりの向きのうち、真っすぐ歩いて着けて（回り道で門へ出ない・深い水を渡らない）、ほかの敵のそばでなく、
+ * 敵からいちばん遠くなる所。輪の内にいれば輪の内（縁の手前まで寄せる）。輪の縁へ追い詰められても、縁に沿って逃げられる。
+ * 今より敵に近づく所へは逃げない。
  */
 function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | null {
   const s = sOf(g, r);
-  const inRing = !!s && dist(r.x, r.y, s.x, s.y) < ringR(s);
+  const lim = s && dist(r.x, r.y, s.x, s.y) < ringR(s) ? Math.max(ringR(s) - 20, dist(r.x, r.y, s.x, s.y)) : Infinity;
   let a = Math.atan2(r.y - u.y, r.x - u.x);
   if (dist(r.x, r.y, u.x, u.y) < 1) a = s ? Math.atan2(s.y - u.y, s.x - u.x) : 0;
-  for (const da of [0, 0.7, -0.7, 1.4, -1.4]) {
-    const p = standPoint(g, r.x + Math.cos(a + da) * FOE_RUN, r.y + Math.sin(a + da) * FOE_RUN);
-    if (inRing && dist(p.x, p.y, s!.x, s!.y) > ringR(s!) - 20) continue;
-    if (dist(p.x, p.y, u.x, u.y) <= dist(r.x, r.y, u.x, u.y) + FOE_RUN / 3 || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
-    return p;
+  const now = dist(r.x, r.y, u.x, u.y);
+  let best: { x: number; y: number } | null = null, bd = now - 2; // 縁に沿う横へは、敵からの遠さがほぼ変わらない
+  for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+    let x = r.x + Math.cos(a + da) * FOE_RUN, y = r.y + Math.sin(a + da) * FOE_RUN;
+    if (s && lim < Infinity) {
+      const e = dist(x, y, s.x, s.y);
+      if (e > lim) { x = s.x + ((x - s.x) / e) * lim; y = s.y + ((y - s.y) / e) * lim; }
+    }
+    const p = standPoint(g, x, y), d = dist(p.x, p.y, u.x, u.y);
+    if (d <= bd || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
+    if (g.undead.some((o) => o !== u && o.deadT <= 0 && o.hp > 0 && o.kind !== 'crow' && hits(W_FOOT, o) && dist(o.x, o.y, p.x, p.y) < FOE_SEE / 2)) continue;
+    best = p; bd = d;
   }
-  return null;
+  return best;
 }
 
-/** (x0, y0) から (x1, y1) まで、間のマスがどれも住民の通れるマスか（建物・柵・門を回り込まずに着ける）。 */
+/** (x0, y0) から (x1, y1) まで、間のマスがどれも住民の通れるマスで、深い水を渡らないか（建物・柵・門・水を回り込まずに着ける）。 */
 function straightWalk(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
   const w = g.world, k0 = w.cellOf(x0, y0), n = Math.ceil(dist(x0, y0, x1, y1) / (CELL / 3));
   for (let i = 1; i <= n; i++) {
-    const k = w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n, k = w.cellOf(x, y);
     if (k !== k0 && !residentPassable(w, k)) return false;
+    if (!w.canWade(x0 + ((x1 - x0) * (i - 1)) / n, y0 + ((y1 - y0) * (i - 1)) / n, x, y)) return false;
   }
   return true;
 }

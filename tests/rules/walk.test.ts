@@ -180,7 +180,7 @@ describe('人の歩き方（§31）', () => {
     u.hp = 1e6; u.spd = 0;
     let searches = 0, ran = 0, door = 0;
     run(g, 30, { step: STEP, each: () => { if (g.walkNodes > 0) searches++; if (r.task?.kind === 'flee') ran++; if (r.task && r.task.targetId >= 0) door++; } });
-    void ran;
+    expect(ran, '囲いの中に離れる先はない').toBe(0);
     expect(door, '着けない戸口へ向かい直さない').toBe(0);
     expect(searches, '道を探し続けない').toBeLessThanOrEqual(6);
     expect(r.inside).toBeNull();
