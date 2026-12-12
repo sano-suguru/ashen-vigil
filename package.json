@@ -21,6 +21,7 @@
     "shots:atmos": "node tools/atmos/capture.mjs",
     "shots:compare": "node tools/compare/capture.mjs",
     "shots:place": "node tools/screens/capture-place.mjs",
+    "shots:turn": "node tools/screens/capture-turn.mjs",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
