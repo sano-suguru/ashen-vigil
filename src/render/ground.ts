@@ -1048,23 +1048,27 @@ export class Ground {
     if (!d.length) return;
     this.netGen++;
     for (const r of d) {
-      this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.stale(r);
+      // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
+      const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
+      this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
     }
     d.length = 0;
   }
 
-  /** 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。高さの変わった所を焼き直す。 */
+  /**
+   * 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。変わるのは高さだけなので、網だけを作り直す
+   * （塊の絵は高さを使わないので焼き直さない）。
+   */
   setPads(spots: readonly PadSpot[]): void {
     const changed = this.lift.setPads(spots);
     if (!changed.length) return;
     this.netGen++;
-    for (const r of changed) this.stale(r);
+    for (const r of changed) this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
   }
 
-  /** 範囲にかかる塊の絵と網を焼き直す。 */
+  /** 範囲にかかる塊の絵を焼き直す。 */
   private stale(r: { x0: number; y0: number; x1: number; y1: number }): void {
-    this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
     const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
     for (let cy = cy0; cy <= cy1; cy++)

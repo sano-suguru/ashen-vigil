@@ -103,4 +103,39 @@ describe('坂に建てた物の土台', () => {
     expect(lift.setPads([]).length).toBe(spots.length);
     for (const sp of spots) for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBe(bare.at(x, y));
   });
+
+  test('近くに並んだ土台の間でも、地面の高さは跳ばず、どの敷地もその土台の高さより沈まない', () => {
+    const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    // 坂の下の家と上の家（間は 12）、横に並んだ家。
+    const near: PadSpot[] = [
+      { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false },
+      { id: 2, x: 500, y: 500 - D - 12, rot: 0.2, w: W, d: D, field: false },
+      { id: 3, x: 500 + W + 10, y: 505, rot: 0, w: W, d: D, field: true },
+    ];
+    lift.setPads(near);
+    for (const sp of near) {
+      const pts = footprint(sp), hi = Math.max(...pts.map(([x, y]) => slope.lift(x, y)));
+      for (const [x, y] of pts) expect(lift.exact(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+    }
+    let jump = 0;
+    for (let y = 380; y <= 580; y += 1.5) for (let x = 420; x <= 640; x += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x + 0.05, y) - lift.exact(x, y)));
+    for (let x = 420; x <= 640; x += 1.5) for (let y = 380; y <= 580; y += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x, y + 0.05) - lift.exact(x, y)));
+    // 石積みの面の傾き（高さ÷石積みの幅）で 0.05 進んだぶんより大きく変われば、跳んでいる。
+    expect(jump).toBeLessThan(0.6);
+  });
+
+  test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {
+    let raise = 0;
+    const map2 = { lift: (_x: number, y: number) => y * 0.3 + (y < 500 ? raise : 0) } as unknown as CliffMap;
+    const lift = new LiftField(map2, 2000, 2000);
+    const sp: PadSpot = { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false };
+    lift.setPads([sp]);
+    const before = lift.at(500, 500);
+    raise = 20;
+    lift.forget(0, 0, 2000, 2000);
+    const hi = Math.max(...footprint(sp).map(([x, y]) => map2.lift(x, y)));
+    expect(hi).toBeGreaterThan(before);
+    for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
 });

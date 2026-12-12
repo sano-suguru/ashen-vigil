@@ -135,8 +135,7 @@ export class LiftField {
       out.push(p);
     }
     for (const [id, p] of this.pads) if (!seen.has(id)) { this.pads.delete(id); this.unindex(p); out.push(p); }
-    for (const r of out) this.forget(r.x0, r.y0, r.x1, r.y1);
-    return out.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }));
+    return out.map((r) => this.forget(r.x0, r.y0, r.x1, r.y1));
   }
 
   private makePad(sp: PadSpot, key: string): Pad {
@@ -168,8 +167,21 @@ export class LiftField {
     }
   }
 
-  /** 範囲にかかる覚えた所を捨てる（崖を片付けた時）。 */
-  forget(x0: number, y0: number, x1: number, y1: number): void {
+  /**
+   * 範囲にかかる覚えた所と、範囲にかかる土台のならす高さを捨てる（崖を片付けた時）。
+   * 測り直す土台が範囲の外までかかっていれば、その所も捨て、高さの変わりうる範囲（範囲と土台を囲む四角）を返す。
+   */
+  forget(x0: number, y0: number, x1: number, y1: number): { x0: number; y0: number; x1: number; y1: number } {
+    const r = { x0, y0, x1, y1 };
+    for (const p of this.pads.values()) if (p.x1 >= x0 && p.x0 <= x1 && p.y1 >= y0 && p.y0 <= y1 && p.level === p.level) {
+      p.level = NaN;
+      r.x0 = Math.min(r.x0, p.x0); r.y0 = Math.min(r.y0, p.y0); r.x1 = Math.max(r.x1, p.x1); r.y1 = Math.max(r.y1, p.y1);
+    }
+    this.drop(r.x0, r.y0, r.x1, r.y1);
+    return r;
+  }
+
+  private drop(x0: number, y0: number, x1: number, y1: number): void {
     for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
       for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); this.tops.delete(tx + ty * this.cols); }
   }
@@ -235,34 +247,45 @@ function bankOf(m: number): number {
   return PAD_BANK * (1 + (PAD_EARTH - 1) * (1 - m));
 }
 
-/** 土台にならした高さ（base は崖だけの高さ）。土台が重なる所は、いちばん内側にいる土台の高さにする。 */
+/**
+ * 土台にならした高さ（base は崖だけの高さ）。土台が重なる所は、いちばん高い土台にする（どの土台の高さも途切れずにつながり、
+ * 地面を上げるだけなので、いちばん高い物をとれば、土台の間で高さが跳ばず、どの敷地も自分の土台より沈まない）。
+ */
 function padLift(list: readonly Pad[], x: number, y: number, base: number): number {
-  let best = Infinity, out = base;
+  let out = base;
   for (const p of list) {
-    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
-    const level = levelOf(p);
-    if (level <= base) continue;
-    const e = padDist(p, x, y);
-    if (e >= best) continue;
-    if (e <= 0) { best = e; out = level; continue; }
-    const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
-    if (e >= W) continue;
-    best = e;
-    // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
-    const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
-    out = level + (base - level) * k;
+    const h = padHeight(p, x, y, base);
+    if (h > out) out = h;
   }
   return out;
+}
+
+/** 一つの土台だけでならした高さ（土台の外は base）。 */
+function padHeight(p: Pad, x: number, y: number, base: number): number {
+  if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) return base;
+  const level = levelOf(p);
+  if (level <= base) return base;
+  const e = padDist(p, x, y);
+  if (e <= 0) return level;
+  const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
+  if (e >= W) return base;
+  // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
+  const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
+  return level + (base - level) * k;
 }
 
 const PN = { x: 0, y: 0 };
 /**
  * 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
+ * 土台が重なる所は、高さを決めた（いちばん高い）土台の石積みだけを塗る。
  * v は崖と同じく高い側（土台の側）が負。硬さには、PAD_HARD に石積みらしさを足して入れる（groundgl.ts が土手と石積みを塗り分ける）。
  */
 function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
+  const top = padLift(list, x, y, base);
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
+    // ほかの土台が上に被さって見えない石積みは塗らない。
+    if (padHeight(p, x, y, base) < top - 0.01) continue;
     const step = levelOf(p) - base;
     if (step < PAD_STEP) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
