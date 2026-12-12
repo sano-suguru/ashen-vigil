@@ -310,7 +310,7 @@ describe('務めの割り当て', () => {
     }
   });
 
-  test('見張りが欠けたら、夜明けに一人ずつ採集人を見張りに回し、目安より多くなれば採集人に戻す', () => {
+  test('見張りが欠けたら、夜明けに一人ずつ採集人を見張りに回す（見張りを採集人には戻さない）', () => {
     const g = newGame();
     const s = g.home, hero = g.resident(g.heroRid)!;
     addAdults(g, s, 8);
@@ -329,20 +329,20 @@ describe('務めの割り当て', () => {
     expect(watch().length, '一度に一人').toBe(1);
     for (let i = 0; i < want + 2; i++) Residents.assignJobs(g, s, true);
     expect(watch().length).toBe(want);
-    // 感染した見張りは治るまで立たないので、代わりを回す。治って多くなれば、一人を採集人に戻す。
+    // 感染した見張りは治るまで立たないので、代わりを回す。治っても見張りは採集人に戻さない（目安より一人多くなるだけ）。
     const sick = watch()[0];
     sick.infectedDay = g.clock.day;
     Residents.assignJobs(g, s, true);
     expect(watch().filter((r) => r.infectedDay == null).length).toBe(want);
     sick.infectedDay = undefined;
     Residents.assignJobs(g, s, true);
-    expect(watch().length).toBe(want);
+    expect(watch().length).toBe(want + 1);
     // 眠っている・倒れている見張りは、すぐ戻るので数える（夜明けごとに回しては戻さない）。
     const sleepy = watch()[0];
     sleepy.down = { t: 0 } as NonNullable<typeof sleepy.down>;
     try {
       Residents.assignJobs(g, s, true);
-      expect(watch().length).toBe(want);
+      expect(watch().length).toBe(want + 1);
     } finally {
       sleepy.down = undefined;
     }
