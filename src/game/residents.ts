@@ -3382,7 +3382,7 @@ export function assignJobs(g: Game, s: Settlement): void {
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
   const want = (): Job => {
-    const n = adults.length;
+    const n = adults.length + (g.rOf(s).some((r) => r.id === g.heroRid && r.age >= 15) ? 1 : 0); // 集落の大きさには主人公も入れる
     if (count('priest') < 1) return 'priest';
     if (count('carpenter') < 1) return 'carpenter';
     // 集落の得意な仕事（設計書 §17）。
@@ -3418,10 +3418,10 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
-  // 食べ物を稼ぐ者（農夫・狩人）が誰もいなければ、出来上がった畑のある集落では採集人を一人、農夫に回す。農夫が開拓や移り住みで
-  //   出ていった後に誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人がいれば食べ物は入るので回さない。
-  if (count('farmer') === 0 && count('hunter') === 0 && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken)) {
-    const c = adults.filter((r) => r.job === 'gatherer').sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
+  // 出来上がった畑があるのに農夫がいなければ、採集人を一人農夫に回す（感染していない人から）。農夫が開拓や移り住みで出ていった後に
+  //   誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人一人では集落を養えない。狩人は回さない（狩りが止まる）。
+  if (count('farmer') === 0 && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken)) {
+    const c = adults.filter((r) => r.job === 'gatherer').sort((a, b) => (a.infectedDay != null ? 1 : 0) - (b.infectedDay != null ? 1 : 0) || skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
 }
