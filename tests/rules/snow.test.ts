@@ -1,6 +1,8 @@
 // 冬の地面の雪と、雪の上の足跡（設計書 §50）：冬の進みで深さが変わる・原因のある所で薄い・水と氷には積もらない・
 // 足跡は雪の上にだけ残り、すぐに消える。
 import { describe, expect, test } from 'vitest';
+import { buildModel, snowCover } from '../../src/art/models';
+import { MAT, matOf } from '../../src/render/voxel';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
@@ -453,4 +455,17 @@ describe('雪の上の足跡', () => {
     pr.update(10, [], () => 1);
     expect(prints(pr).length).toBe(0);
   });
+});
+
+test('積雪後も石の小屋の板屋根を斜面として描ける', () => {
+  const m = buildModel('house', 1);
+  const before = m.vox.slice();
+  snowCover(m, 42);
+  let covered = 0;
+  for (let i = 0; i < before.length; i++) {
+    if (matOf(before[i]) !== MAT.shingle || before[i] === m.vox[i]) continue;
+    expect(matOf(m.vox[i])).toBe(MAT.snowShingle);
+    covered++;
+  }
+  expect(covered).toBeGreaterThan(0);
 });
