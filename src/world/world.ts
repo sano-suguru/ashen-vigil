@@ -713,6 +713,8 @@ export class World {
           if (out === B_FARM || out === B_FOREST) s += 1;
         }
         // 平らな所を少し好む（坂の一段が、中心から 900 遠いのと同じくらい）。土地は先に引いたので、土地の出やすさは変わらない。
+        // 測るのが重いので、引く前でも今までの一番（濡れた所の一番も）に届かない所は測らない。
+        if (s <= bs && s <= ws) continue;
         s -= this.slopeCost(x, y);
         // 門の前はくじの後に見る（前に除くとくじの進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
         if (!this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
