@@ -1403,3 +1403,46 @@ describe('着けない持ち場（§36）', () => {
     expect(Math.hypot(r.x - p0.x, r.y - p0.y), '持ち場の方へ戻る').toBeLessThan(Math.hypot(q.x - p0.x, q.y - p0.y) - 15);
   });
 });
+
+describe('囲まれた見張り（§36）', () => {
+  /** 夜の柵の村の、地面に立つ見張りと、その足元の立てる所。 */
+  function nightWatchman(g: Game) {
+    const s = village(g, 6);
+    jumpToDusk(g);
+    run(g, 3);
+    const w = g.rOf(s).find((r) => r.job === 'watchman' && !g.watchPerch.has(r.id))!;
+    expect(w, '地面の見張り').toBeTruthy();
+    const ch = chapelOf(g, s)!;
+    // 聖堂から離れた、輪の内の立てる所。
+    const p = openCell(g.world, s.x + (s.x - ch.x) * 0.5, s.y + (s.y - ch.y) * 0.5 + 60);
+    const at = cellCenter(p);
+    w.x = at.x; w.y = at.y; w.hp = 100;
+    return { s, w, ch, at };
+  }
+  /** 動かない、倒れない屍者を (x, y) のまわりに n 体。 */
+  function ring(g: Game, x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, u = g.spawnUndead('zombie', x + Math.cos(a) * 28, y + Math.sin(a) * 28, -1);
+      u.hp = 1e6; u.spd = 0;
+    }
+  }
+
+  test('体力が残っていても、何体もの屍者に囲まれたら聖堂へ退く', () => {
+    const g = newGame();
+    const { w, ch, at } = nightWatchman(g);
+    ring(g, at.x, at.y, 4);
+    const d0 = Math.hypot(at.x - ch.doorX, at.y - ch.doorY);
+    run(g, 2);
+    expect(w.hp, 'まだ体力が残っている').toBeGreaterThan(30);
+    expect(Math.hypot(w.x - ch.doorX, w.y - ch.doorY), '聖堂の方へ退く').toBeLessThan(d0 - 20);
+  });
+
+  test('屍者一体なら、退かずにその場で戦う', () => {
+    const g = newGame();
+    const { w, ch, at } = nightWatchman(g);
+    ring(g, at.x, at.y, 1);
+    const d0 = Math.hypot(at.x - ch.doorX, at.y - ch.doorY);
+    run(g, 2);
+    expect(Math.hypot(w.x - ch.doorX, w.y - ch.doorY)).toBeGreaterThan(d0 - 20);
+  });
+});

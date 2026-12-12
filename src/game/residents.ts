@@ -2170,9 +2170,14 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   }
   const home = sOf(g, r)!;
   dropDayTask(r);
-  const hold = g.heroFightT > 0 && rallied(g, postOf(g, home, r)) ? STAND.watch : 30;
-  if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
-  if (r.hp < hold) {
+  const rally = g.heroFightT > 0 && rallied(g, postOf(g, home, r));
+  const hold = rally ? STAND.watch : 30;
+  // 地面で何体もの屍者に囲まれたら、体力が残っていても聖堂へ退き、しばらく休む（主人公がそばで戦っていれば踏みとどまる）。
+  //   体力が減るのを待つと、囲まれて数秒で倒れ伏し、起こしに来る者もいないまま殺される。
+  if (!rally && !Watch.aloft(g, r) && swarmed(g, r)) swarmRest.set(r, nowOf(g) + SWARM_REST);
+  const resting = (swarmRest.get(r) ?? 0) > nowOf(g);
+  if (r.inside != null) { if ((r.hp < 30 || resting) && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
+  if (r.hp < hold || resting) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
@@ -2190,6 +2195,23 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
   return settled(g, r);
+}
+
+/** 見張りが囲まれたとみなす、そばの屍者の数と遠さ。囲まれて退いた見張りが聖堂で休む秒。 */
+const SWARM_N = 3, SWARM_R = 50, SWARM_REST = 20;
+/** 囲まれて退いた見張りと、また持ち場へ出てよい時刻（保存しない）。 */
+const swarmRest = new WeakMap<Resident, number>();
+
+/** r が地面で、柵越しでないそばの屍者 SWARM_N 体以上に囲まれているか（鴉は数えない）。 */
+function swarmed(g: Game, r: Resident): boolean {
+  let n = 0;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue;
+    if (Math.abs(u.x - r.x) > SWARM_R || Math.abs(u.y - r.y) > SWARM_R || dist(u.x, u.y, r.x, r.y) > SWARM_R) continue;
+    if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
+    if (++n >= SWARM_N) return true;
+  }
+  return false;
 }
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
