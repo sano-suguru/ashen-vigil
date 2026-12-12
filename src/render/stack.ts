@@ -1,8 +1,10 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
-import { VoxelModel, hash3, shade, matOf, MAT, LIT_PANE_HI } from './voxel';
+import { VoxelModel, hash3 as hash3_, shade, matOf as matOf_, MAT, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
+// 焼く処理の画素ごとの繰り返しで使うので、手元に写す（テストでは読み込んだ値を使うたびに問い合わせになる）。
+const hash3 = hash3_, matOf = matOf_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -693,22 +695,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           const slipped = worn && across >= cs.top[3];
           const boardY = slipped ? Math.max(cs.top[3], across - 1) : across;
           let course = cs.of[Math.min(last, Math.floor(boardY))];
-          let v = Math.floor(boardY) - cs.top[course];
+          const v = Math.floor(boardY) - cs.top[course];
           let plank = Math.floor((alongRoof + (course & 1) * SHINGLE_W / 2) / SHINGLE_W);
-          // 雪の載った所は、雪の形を残す（板だけを削る。屋根の下の層も削る）。
-          const bare = mat === MAT.shingle && (!cov[si] || matOf(present(vx, vy, z + 1)) !== MAT.snowShingle);
-          // 棟の板は反りで高さが揃わず、低い板の所は棟の線が一画素下がる。反りは棟のたわむ妻壁の間ほど大きい。
-          if (bare && course === 0 && v === 0 && hash3(plank, sideIdx, 79) < 0.12 + 0.4 * (1 - t * t)) continue;
-          // 軒先の板は欠けて端が揃わない。傷んだ所（ずり下がった板のある所）ほど欠けが多い。
-          // 欠けは軒先の段の板ごとに決め、その板の表と切り口に同じ欠けを使う（板の継ぎ目で区切る）。
-          // 切り口の画素は軒の外へ投げ出されて別の段に入るので、軒先の段の板から引き直す（上の段の板の垂れより前に、この画素の段で決める）。
-          const eaveOut = across - roof.halfWidth * res;
-          let eaveChip = 0;
-          if (eaveOut > -3 && course >= cs.eave) {
-            const ePlank = Math.floor((alongRoof + (cs.eave & 1) * SHINGLE_W / 2) / SHINGLE_W);
-            const he = hash3(ePlank, cs.eave * 2 + sideIdx, 77);
-            eaveChip = he < (worn ? 0.4 : 0.18) ? 1 : he < (worn ? 0.55 : 0.24) ? 2 : 0;
-          }
           // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
           // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
           let hang = false;
@@ -716,14 +704,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
             const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
             if (hash3(upPlank, up * 2 + sideIdx, 76) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
           }
-          // 欠けた軒先の板の所は、軒の切り口の下側を描かず、軒の線を板ごとにがたつかせる（奥の壁が覗く）。
-          if (bare && eaveChip && eaveOut > EAVE_KEEP / eaveChip) continue;
           dMat[o] = 0;
-          // 妻の端は段ごとに板の長さが違い、短い板の所は切り口が引っ込む（描き抜くと奥の妻壁や屋根裏が覗くので、切り口の色で引っ込める）。
-          const vergeN = vergeCut(cs.hN[course], course), vergeS = vergeCut(cs.hS[course], course);
-          const fromN = alongRoof - roof.yMin * res - vergeN, fromS = roof.yMax * res - vergeS - alongRoof;
-          // 斜面との交点が軒や妻の端の外に出る時と、引っ込んだ端に、切り口の影を付ける。
-          const edge = eaveOut >= -eaveChip || fromN < 0 || fromS <= 0;
+          // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
+          const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
           n32[o] = edge ? sn[si] : dx < 0 ? west : east;
           // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
           if (!edge && mat === MAT.shingle && cov[si]) {
@@ -1184,37 +1167,28 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   return f;
 }
 
-/** 欠けた軒先の板で、切り口を描き残す深さ（画素。欠けの大きさで割る）。 */
-const EAVE_KEEP = 2;
-
-/** 妻の端で板が引っ込む画素。雨が流れ下る軒寄りの段ほど、端が朽ちて短い板が多い。 */
-function vergeCut(h: number, course: number): number {
-  const p = Math.min(0.45, 0.1 + 0.05 * course);
-  return h < p ? 1 : h < p * 1.4 ? 2 : 0;
-}
 /** 板屋根の板の幅（画素）。 */
 const SHINGLE_W = 6;
 
 /**
  * 板屋根の段（東西の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
- * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。棟の段だけは揃える。
- * hN・hS：段ごとの妻の端（北・南）の板の長さのくじ、eave：軒先の段。
+ * 雨を受けて傷み、葺き直した軒寄りの段ほど揃わない。棟の段だけは揃える。
+ * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。
  */
-export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): { of: Int16Array; top: Int16Array; pitch: Int8Array; hN: Float32Array; hS: Float32Array; eave: number }[] {
+export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): { of: Int16Array; top: Int16Array; pitch: Int8Array }[] {
   const len = Math.ceil((roof.halfWidth + 1) * res) + 8;
   return [0, 1].map((side) => {
     const of = new Int16Array(len), top: number[] = [], pitch: number[] = [];
     for (let y = 0, c = 0; y < len; c++) {
-      const h = hash3(c, side, 74);
-      const p = c === 0 ? 4 : h < 0.22 ? 3 : h > 0.78 ? 5 : 4;
+      const h = hash3(c, side, 74), odd = Math.min(0.3, 0.06 + 0.04 * c);
+      const p = c === 0 ? 4 : h < odd ? 3 : h > 1 - odd ? 5 : 4;
       top.push(y);
       pitch.push(p);
       for (let i = 0; i < p && y < len; i++) of[y++] = c;
     }
     // 段が足りなくならないよう、ずり下がった板の基準（三段目）まではいつもある。
     while (top.length < 4) { top.push(len); pitch.push(4); }
-    const hN = Float32Array.from(top, (_, c) => hash3(c, side, 78)), hS = Float32Array.from(top, (_, c) => hash3(c, side, 80));
-    return { of, top: Int16Array.from(top), pitch: Int8Array.from(pitch), hN, hS, eave: of[Math.min(len - 1, Math.floor(roof.halfWidth * res) - 1)] };
+    return { of, top: Int16Array.from(top), pitch: Int8Array.from(pitch) };
   });
 }
 
