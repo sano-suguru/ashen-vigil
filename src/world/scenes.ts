@@ -6,7 +6,7 @@ import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
@@ -17,7 +17,7 @@ export interface SceneCtx {
   knightFell?: boolean;
 }
 
-export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh';
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore';
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -105,6 +105,18 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
       { item: 'charred', rel: 'front', d: [36, 64], n: [1, 2], optional: true },
     ],
     fit: (c) => (c.where === 'source' && c.cause === 'fire' ? 1 : 0),
+  },
+  {
+    // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵と穢れの元の間に集まり、そこで一人ずつ力尽きた。
+    // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。外へ、食べ物を探して空けた麻袋と、遠くで倒れた骸が少し。
+    id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'granary', rel: 'front', d: [36, 42], n: [1, 1] },
+      { item: 'starved', rel: 'front', d: [2, 30], n: [5, 7] },
+      { item: 'emptysack', rel: 'around', d: [22, 44], n: [1, 3], optional: true },
+      { item: 'starved', rel: 'around', d: [50, 80], n: [1, 1], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'famine' ? 1 : 0),
   },
   {
     // 戸口に出されたまま、運ばれずに残った布の亡骸（疫病で落ちた町。穢れの元から遠い、薄い跡）。

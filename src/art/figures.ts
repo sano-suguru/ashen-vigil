@@ -6,7 +6,7 @@
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
-import { resident, corpse, shroud, charred, resTrail, RES_POSES, type Hold } from './stack/resident';
+import { resident, corpse, shroud, charred, starved, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
@@ -209,6 +209,13 @@ export function charredFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', 
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `charred:${sex}${age}`;
   return figure(name, step, (a) => layers(name, charred(l), a));
+}
+
+/** 飢えて死んだ骸（飢えの穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
+export function starvedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
+  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
+  const name = `starved:${sex}${age}`;
+  return figure(name, step, (a) => layers(name, starved(l), a));
 }
 
 /** 起き上がった住民（屍者の姿・その人の見た目に屍者の傷み）。 */

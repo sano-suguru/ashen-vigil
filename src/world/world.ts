@@ -1376,7 +1376,10 @@ export class World {
       if (!s?.source || !a || !mark) continue;
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
-      const free = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
+      const free1 = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
+      // 空の蔵は人の背丈ほどの建物なので、真ん中だけでなく四隅も空いた所に建てる（家の跡や目印に食い込ませない）。
+      const free = (x: number, y: number, thing?: SceneThing) =>
+        free1(x, y) && (thing !== 'granary' || [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([dx, dy]) => free1(x + dx * GRANARY_R, y + dy * GRANARY_R)));
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
       // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
@@ -1384,6 +1387,35 @@ export class World {
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
+      // 空の蔵は戸口を穢れの元へ向ける（骸は蔵と穢れの元の間で力尽きている）。蔵の床の下にかかった骸と袋は置かない。
+      const granary = out.slice(from).find((it) => it.thing === 'granary');
+      if (granary) {
+        granary.rot = Math.atan2(granary.y - s.altarY, granary.x - s.altarX) + Math.PI / 2;
+        const kept = out.splice(from).filter((it) => it === granary || Math.hypot(it.x - granary.x, it.y - granary.y) > GRANARY_R * 1.3);
+        out.push(...kept);
+      }
+      // 飢えた骸は一人ずつ力尽きたので、重ねずに間をあけて残す（重なると積んだ山に見え、疫病の跡と紛れる）。
+      const lain: SceneItem[] = [];
+      const apart = out.splice(from).filter((it) => {
+        if (it.thing !== 'starved') return true;
+        if (lain.some((o) => Math.hypot(o.x - it.x, o.y - it.y) < STARVED_GAP)) return false;
+        lain.push(it);
+        return true;
+      });
+      out.push(...apart);
+      // 飢えた骸には鴉が群がる（§51。骸ごとに一〜三羽、骸の方を向いてついばむ）。数と場所は骸の向きから決め、くじを引かない
+      // （引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'starved') continue;
+        const h = frac(Math.sin(it.rot * 12.9898 + it.x * 0.731) * 43758.5453);
+        const n = 1 + Math.floor(h * 3);
+        for (let k = 0; k < n; k++) {
+          const ang = it.rot + h * 6.28 + k * 2.1, d = 5 + frac(h * 7.3 + k * 0.37) * 3;
+          const x = it.x + Math.cos(ang) * d, y = it.y + Math.sin(ang) * d;
+          if (!free(x, y) || out.slice(from).some((o) => o.thing !== 'starved' && Math.hypot(o.x - x, o.y - y) < (o.thing === 'granary' ? GRANARY_R * 1.3 : 3))) continue;
+          out.push({ thing: 'crow', x, y, rot: Math.atan2(it.y - y, it.x - x), scene: it.scene, site: it.site });
+        }
+      }
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
       // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
@@ -2698,6 +2730,11 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
+/** 空の蔵の半ばの幅（四隅を見る所と、床の下にかかる物を除く所）。 */
+const GRANARY_R = 13;
+/** 飢えた骸どうしの間（体の長さほど）。 */
+const STARVED_GAP = 11;
+function frac(v: number): number { return v - Math.floor(v); }
 /** 寄り添って焼けた骸の、二人の間（体の横幅ほど）。 */
 const PAIR_GAP = 5;
 /** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */

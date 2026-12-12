@@ -6,7 +6,16 @@ import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { burntAt } from '../../src/render/burnt';
 
-const worlds = [12345, 7, 99].map((sd) => new World(sd));
+const made = new Map<number, World>();
+/** シードの世界を一度だけ作って使い回す。 */
+function worldOf(sd: number): World {
+  let w = made.get(sd);
+  if (!w) made.set(sd, (w = new World(sd)));
+  return w;
+}
+const worlds = [12345, 7, 99].map(worldOf);
+/** 飢えで落ちた廃村のある世界（12345・7・99 にはない）。 */
+const famineWorlds = () => [1, 3].map(worldOf);
 
 describe('穢れの元', () => {
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
@@ -66,7 +75,7 @@ describe('穢れの元', () => {
   test('寄り添わせた焼けた骸は、ほかの骸と重ならない', () => {
     let n = 0;
     for (const sd of [1, 2, 3, 7, 11, 99, 123, 12345, 4242, 777]) {
-      const w = sd === 12345 || sd === 7 || sd === 99 ? worlds[[12345, 7, 99].indexOf(sd)] : new World(sd);
+      const w = worldOf(sd);
       const ch = w.sceneItems.filter((it) => it.scene === 'fireAsh' && it.thing === 'charred');
       n += ch.length;
       for (const a of ch) for (const b of ch) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(3.9);
@@ -86,12 +95,50 @@ describe('穢れの元', () => {
     }
   });
 
-  test('目印の大きさにかかわらず、疫病・群れ・大火のどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
-    const scene = { plague: 'plagueHeap', horde: 'hordeBreach', fire: 'fireAsh' } as const;
-    for (const w of worlds)
+  test('飢えで落ちた廃村は、穢れの元の前に空の蔵が戸口をこちらへ向けて建ち、その間に痩せた骸が横たわる', () => {
+    let n = 0;
+    for (const w of famineWorlds()) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'famine')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const [granary] = near('granary');
+        expect(near('granary').length, s.name).toBe(1);
+        // 戸口（模型の +y）は穢れの元の方を向く。
+        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
+        expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
+        const bodies = near('starved');
+        expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
+        // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
+        const dg = Math.hypot(granary.x - s.altarX, granary.y - s.altarY);
+        expect(bodies.some((b) => Math.hypot(b.x - s.altarX, b.y - s.altarY) < dg), s.name).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('飢えた骸は重ならずに間をあけ、蔵の床の下に物はなく、鴉は骸のそばで骸の方を向く', () => {
+    let crows = 0;
+    for (const w of famineWorlds()) {
+      const items = w.sceneItems.filter((it) => it.scene === 'famineStore');
+      const bodies = items.filter((it) => it.thing === 'starved');
+      for (const a of bodies) for (const b of bodies) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(10);
+      for (const g of items.filter((it) => it.thing === 'granary'))
+        for (const it of items) if (it !== g && it.site === g.site) expect(Math.hypot(it.x - g.x, it.y - g.y), `${w.sites[g.site].name} の ${it.thing}`).toBeGreaterThan(16);
+      for (const c of items.filter((it) => it.thing === 'crow')) {
+        crows++;
+        const facing = bodies.some((b) => Math.hypot(b.x - c.x, b.y - c.y) <= 8.5 && Math.cos(c.rot - Math.atan2(b.y - c.y, b.x - c.x)) > 0.99);
+        expect(facing, w.sites[c.site].name).toBe(true);
+      }
+    }
+    expect(crows).toBeGreaterThan(0);
+  });
+
+  test('目印の大きさにかかわらず、疫病・群れ・大火・飢えのどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
+    const scene = { plague: 'plagueHeap', horde: 'hordeBreach', fire: 'fireAsh', famine: 'famineStore' } as const;
+    for (const w of [...worlds, ...famineWorlds()])
       for (const s of w.sites) {
         const c = s.source?.cause;
-        if (c !== 'plague' && c !== 'horde' && c !== 'fire' || s.source?.core === 'chapel') continue;
+        if (c !== 'plague' && c !== 'horde' && c !== 'fire' && c !== 'famine' || s.source?.core === 'chapel') continue;
         expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
       }
   });

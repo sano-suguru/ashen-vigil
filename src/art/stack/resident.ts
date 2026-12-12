@@ -375,6 +375,57 @@ export function charred(l: Look, r = 1): Model {
   cache.set(key, m);
   return m;
 }
+/**
+ * 飢えて死んだ骸（飢えで落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形から胴の両脇を削って痩せさせ、腹をへこませ、
+ * 服は色の抜けたぼろにして、胸の裂け目から肋の浮いた肌を覗かせる。人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
+ */
+export function starved(l: Look, r = 1): Model {
+  const key = `starved:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
+  // 胴の幅と長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。
+  let ilo = 1e9, ihi = -1, jlo = 1e9, jhi = -1;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++)
+        if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo = Math.min(ilo, i); ihi = Math.max(ihi, i); jlo = Math.min(jlo, j); jhi = Math.max(jhi, j); }
+  const thin = ihi - ilo >= 5; // 子どもの細い胴は削ると途切れる
+  const jmid = (jlo + jhi) / 2;
+  const open = (i: number, j: number, k: number) => k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++) {
+        const at = c.idx(i, j, k), src = c.mat[at];
+        if (!src) continue;
+        const body = c.part[at] === Part.Body;
+        if (body && thin && (i === ilo || i === ihi)) continue;
+        // 腹（胴の下半分）の上の面を一段削って、へこませる。
+        if (body && j > jmid && k > 1 && open(i, j, k)) continue;
+        const to = m.idx(i, j, k);
+        m.part[to] = c.part[at];
+        if (src === SKIN || src === SKIN_SH) m.mat[to] = src === SKIN ? ST_SKIN : ST_SKIN_D;
+        else if (src === HAIR) m.mat[to] = ST_HAIR;
+        // 胸（胴の上半分）の上の面は、ぼろが裂けて肌が覗き、肋が横の筋になって浮く。
+        else if (body && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
+        else m.mat[to] = hsh(i * 0.4, j * 0.4, k * 0.5, 84) < 0.3 ? ST_RAG_D : ST_RAG;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 飢えた骸の色：血の気の失せた黄ばんだ肌と、肋の影、灰色の髪、色の抜けたぼろ（暗い穢れの地に沈まないよう、生きた住民の服より淡く）。 */
+const ST_SKIN = 1, ST_SKIN_D = 2, ST_RIB = 3, ST_HAIR = 4, ST_RAG = 5, ST_RAG_D = 6;
+const STARVED_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0xa89c7e, 0.18, 0.34) },
+  { r: ramp(0x8a7e62, 0.16, 0.34) },
+  { r: ramp(0x5e5442, 0.12, 0.3) },
+  { r: ramp(0x6a665e, 0.16, 0.34) },
+  { r: ramp(0x6e6450, 0.16, 0.34) },
+  { r: ramp(0x564c3c, 0.14, 0.32) },
+];
+
 /** 焼けた骸の色：炭の黒と焦げ茶、上に積もった灰、ひびの残り火（夜に光る）。 */
 const CH_CHAR = 1, CH_CHAR2 = 2, CH_ASH = 3, CH_EMBER = 4;
 const CHAR_MATS: Mat[] = [

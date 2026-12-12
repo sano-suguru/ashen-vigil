@@ -69,8 +69,9 @@ describe('場面の置き場所', () => {
     expect(flowers).toBeGreaterThan(0);
   });
 
-  test('六つの場面が、いくつもの世界のどこかに出る', () => {
-    const ids = new Set(worlds.flatMap((w) => w.scenes.map((s) => s.id)));
+  test('どの場面も、いくつもの世界のどこかに出る', () => {
+    // 飢えで落ちた廃村はまれで、12345・7・99 にはないので、ある世界（3）を足す。
+    const ids = new Set([...worlds, new World(3)].flatMap((w) => w.scenes.map((s) => s.id)));
     for (const b of SCENES) expect(ids.has(b.id)).toBe(true);
   });
 });
