@@ -738,6 +738,162 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
   return info;
 }
 
+interface Box { x0: number; y0: number; x1: number; y1: number }
+
+/** 茅葺きの棟押さえの藁。縛った横木（tie）の所は締まって少し暗い（濃くしすぎると、棟の上が欠けて見える）。 */
+function ridgeCapC(x: number, y: number, z: number, s: number, tie: boolean): number {
+  return withMat(jit(shade(pick(C.thatch, x >> 1, 98, s), tie ? 0.68 : 0.84), x, y, z, 0.06, s), MAT.thatch);
+}
+
+/**
+ * 木骨の茅葺き（家の型 0）の屋根。棟は東西に通り、煙突は東の妻にある。揺らぎはどれもこの家の事情から付ける。
+ * - 棟押さえ：束ねた藁を棟に厚く載せ、縛った横木が一定の間で締める。棟木は東の煙突の石組みに支えられ、支えのない西寄りの半ばがたわむ。
+ * - 北の軒：日が当たらず湿って重く、苔を抱えて所々垂れる。南の軒は戸口の前なので刈り揃えてある（灯る窓も隠さない）。
+ * - けらば：端を巻いた藁で押さえる。西は古くて巻きが痩せた所がある。煙突のまわりは火の粉を嫌って最近葺き替え、明るく揃っている。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
+ */
+function thatchCottage(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, chim: Box): void {
+  const T = (c: number): number => withMat(c, MAT.thatch);
+  const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
+  // 葺き替えた所（煙突のまわり）：縁はくじでぼかす。
+  const fresh = (x: number, y: number): boolean => {
+    const dx = (x - (chim.x0 + chim.x1) / 2) / 6.5, dy = (y - (chim.y0 + chim.y1) / 2) / 5;
+    return dx * dx + dy * dy < 0.75 + 0.5 * hh(x, y, 0, s + 3);
+  };
+  const freshC = (x: number, y: number, z: number): number => T(jit(mix(pick(C.thatch, x, z, s), 0x9c8752, 0.45), x, y, z, 0.05, s));
+  // 棟がたわむ所：煙突から離れた西寄りの半ば。
+  const sag = (x: number): boolean => x >= x0 + 6 && x <= x0 + 14 + (hh(x0, 0, 1, s) < 0.5 ? 1 : 0);
+  for (let x = x0; x <= x1; x++) {
+    const tie = (x - x0) % 4 === 1;
+    const capC = (z: number): number => ridgeCapC(x, ridgeY, z, s, tie);
+    for (const y of [ridgeY - 1, ridgeY + 1]) m.put(x, y, peak, fresh(x, y) ? freshC(x, y, peak) : capC(peak));
+    if (!sag(x)) m.put(x, ridgeY, peak + 1, capC(peak + 1));
+  }
+  // 北の軒：湿って垂れる所を、くじの長さの続きで（一つずつのでこぼこにしない）。西ほど古く、よく垂れる。
+  for (let x = x0; x <= x1; ) {
+    const len = 2 + Math.floor(hh(x, 1, 0, s) * 4);
+    const droop = hh(x, 2, 0, s) < 0.65 - 0.25 * ((x - x0) / (x1 - x0));
+    for (let i = 0; i < len && x + i <= x1; i++) {
+      const x_ = x + i;
+      if (!droop || fresh(x_, y0)) continue;
+      const z = r.top(x_, y0) - r.thick;
+      m.put(x_, y0, z, T(jit(mix(shade(pick(C.thatch, x_, 3, s), 0.62), pick(C.moss, x_, 0, z), 0.4), x_, y0, z, 0.06, s)));
+    }
+    x += len;
+  }
+  // 南の軒は戸口と窓の前を刈り揃え、西の角だけ少し垂れる。
+  for (let x = x0; x <= x0 + 2; x++) m.put(x, y1, r.top(x, y1) - r.thick, T(shade(pick(C.thatch, x, 4, s), 0.6)));
+  // けらば：巻いた藁を一段下に足す。西は巻きの痩せた所を抜く。
+  for (const x of [x0, x1])
+    for (let y = y0 + 1; y < y1; y++) {
+      if (x === x0 && hh(y >> 1, 5, 0, s) < 0.3) continue;
+      const z = r.top(x, y) - r.thick;
+      m.put(x, y, z, fresh(x, y) ? freshC(x, y, z) : T(jit(shade(pick(C.thatch, y, 5, s), 0.7), x, y, z, 0.05, s)));
+    }
+  // 葺き替えた所の表と、北の斜面の苔。
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const z = r.top(x, y);
+      if (fresh(x, y)) m.put(x, y, z, freshC(x, y, z));
+      else if (y < ridgeY - 1 && vn(x, y, 0, 4, s + 7) > 0.6 - 0.04 * (ridgeY - y)) m.put(x, y, z, T(mix(m.get(x, y, z) & 0xffffff, pick(C.moss, x, y, z), 0.5)));
+    }
+}
+
+/**
+ * 寄棟の茅葺きの長屋（家の型 2）の屋根。棟は東西に長く、煙突は棟の西寄りを突き抜ける。揺らぎはどれもこの家の事情から付ける。
+ * - 棟：長い棟木は、煙突の石組みから離れた東寄りでたわむ。
+ * - 煙突のまわり：煙を浴び続けて藁が煤け、煙突に近いほど黒い。
+ * - 隅：寄棟の四つの隅は雨が集まって傷みが早く、丸く痩せている。
+ * - 北の軒：日が当たらず湿って所々垂れる。窓の上だけは、明かりを取るために住人が刈っている。南の軒は戸口の前なので刈り揃えてある。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
+ */
+function longhouseThatch(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, chim: Box, northWindows: number[]): void {
+  const T = (c: number): number => withMat(c, MAT.thatch);
+  const cx = (chim.x0 + chim.x1) / 2, cy = (chim.y0 + chim.y1) / 2;
+  // 棟：屋根のいちばん高い段（寄棟なので、両端は隅棟へ下がる）。
+  let peak = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) peak = Math.max(peak, r.top(x, y));
+  // たわむ所は棟の表の層を抜いて、棟の線を一段沈める。端では北の列だけ抜き、なだらかにする。
+  // 寄棟の棟は短く両端が隅棟へ下がるので、棟押さえを積み上げると屋根の上に立てた柵に見える。棟押さえは屋根の色の帯（roofColor）に任せる。
+  let ridgeX0 = x1, ridgeX1 = x0;
+  for (let x = x0; x <= x1; x++) if (r.top(x, Math.floor(cy)) === peak) { ridgeX0 = Math.min(ridgeX0, x); ridgeX1 = Math.max(ridgeX1, x); }
+  // 隅棟へ下がる端の一つ手前までに収める。
+  const sagTo = Math.min(ridgeX1 - 1, Math.round(cx) + 11), sagFrom = Math.max(ridgeX0 + 1, sagTo - 5 - (hh(x0, 0, 2, s) < 0.5 ? 1 : 0));
+  for (let y = y0; y <= y1; y++)
+    for (let x = sagFrom; x <= sagTo; x++) {
+      if (r.top(x, y) !== peak) continue;
+      const deep = x > sagFrom + 1 && x < sagTo - 1;
+      if (deep || y < cy) m.put(x, y, peak, 0);
+    }
+  // 隅：角の柱は一番下の層だけ残し、その両隣は表の一層を抜いて丸める（下の層が残るので屋根裏は見えない。
+  // 角の柱をまるごと抜くと、上から見た形と当たりが変わる）。
+  for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+    for (let k = 0; k < r.thick - 1; k++) m.put(x, y, r.top(x, y) - k, 0);
+    m.put(x + dx, y, r.top(x + dx, y), 0);
+    m.put(x, y + dy, r.top(x, y + dy), 0);
+  }
+  // 北の軒：湿って垂れる所を、くじの長さの続きで。煙突の温もりが届かない所ほど湿って、よく垂れる。
+  // 窓の上（窓は左の列 wx から幅 2、両脇に鎧戸）は刈ってある。
+  const trimmed = (x: number): boolean => northWindows.some((wx) => x >= wx - 1 && x <= wx + 2);
+  for (let x = x0 + 2; x <= x1 - 2; ) {
+    const len = 2 + Math.floor(hh(x, 1, 0, s) * 4);
+    const droop = hh(x, 2, 0, s) < 0.35 + 0.4 * Math.min(1, Math.abs(x - cx) / 12);
+    for (let i = 0; i < len && x + i <= x1 - 2; i++) {
+      const x_ = x + i;
+      if (!droop || trimmed(x_)) continue;
+      const z = r.top(x_, y0) - r.thick;
+      m.put(x_, y0, z, T(jit(mix(shade(pick(C.thatch, x_, 3, s), 0.62), pick(C.moss, x_, 0, z), 0.4), x_, y0, z, 0.06, s)));
+    }
+    x += len;
+  }
+  // 煤：煙突に近いほど濃く、縁はくじでぼかす。北の斜面の苔。
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      // 表の層（棟のたわみで抜いた所は、その下の層。隅は下の層しか残っていないので塗らない）。
+      const z = m.get(x, y, r.top(x, y)) ? r.top(x, y) : r.top(x, y) - 1;
+      const c = m.get(x, y, z);
+      if (!c) continue;
+      const d = Math.hypot((x - cx) / 1.3, y - cy) - 1.5 * hh(x, y, 0, s + 5);
+      if (d < 4) m.put(x, y, z, T(mix(c & 0xffffff, pick(C.char, x, y, z), 0.6 * (1 - d / 4))));
+      else if (y < cy - 1 && vn(x, y, 0, 4, s + 7) > 0.6 - 0.05 * (cy - y)) m.put(x, y, z, T(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.5)));
+    }
+}
+
+/**
+ * 二階建てのスレート葺き（家の型 3）の屋根。棟は東西に通り、西の妻が風を受ける。揺らぎはどれもこの家の事情から付ける。
+ * - 棟瓦：棟に丸い瓦を並べる。風上の西の端は瓦が飛んでいる。
+ * - 西の軒の角：風に煽られてスレートがずれ、一枚ずつ下へ垂れている。
+ * - 煙突の根元：雨仕舞いの漆喰で縁取る。
+ * - 北の斜面：乾かないので地衣が付く（軒に近いほど多い）。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
+ */
+function slateHouse(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, chim: Box): void {
+  const S = (c: number): number => withMat(c, MAT.slate);
+  const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
+  for (let x = x0 + 2; x <= x1; x++) m.put(x, ridgeY, peak + 1, S(jit(shade(0x3a3f45, (x - x0) % 2 ? 0.9 : 1.05), x, ridgeY, peak + 1, 0.05, s)));
+  // 西の軒の角：表のスレートがずれ落ち、下に一枚ずつ垂れる。
+  for (const [y, dy] of [[y0, 1], [y1, -1]])
+    for (let i = 0; i < 3; i++) {
+      const x = x0 + i, yy = y + (i === 2 ? dy : 0);
+      if (hh(x, yy, 3, s) < 0.25) continue;
+      const z = r.top(x, yy);
+      m.put(x, yy, z, 0);
+      m.put(x, yy, z - r.thick, S(jit(pick(C.slate, x, yy, z), x, yy, z, 0.05, s)));
+    }
+  // 煙突の根元の漆喰（煙突は後で置くので、内側は煙突が上書きする）。
+  for (let y = chim.y0 - 1; y <= chim.y1 + 1; y++)
+    for (let x = chim.x0 - 1; x <= chim.x1 + 1; x++) {
+      const z = r.top(x, y);
+      m.put(x, y, z, jit(0x7d7a72, x, y, z, 0.06, s));
+    }
+  // 北の斜面の地衣。
+  for (let y = y0; y < ridgeY; y++)
+    for (let x = x0; x <= x1; x++) {
+      const z = r.top(x, y), c = m.get(x, y, z);
+      if (c && matOf(c) === MAT.slate && vn(x, y, 0, 3, s + 9) > 0.66 - 0.03 * (ridgeY - y)) m.put(x, y, z, S(mix(c & 0xffffff, 0x7f8055, 0.35)));
+    }
+}
+
 /** 石の小屋。傷んだ西の軒と、差し替えた東の板。 */
 function mendCottage(m: VoxelModel, roof: RoofInfo): void {
   // 軒の裏板が落ちた所と、下から当て木をした所。
@@ -774,6 +930,8 @@ function house(v: number): VoxelModel {
     const s: HouseSpec = { w: 30, d: 24, h: 28, bx0: 4, by0: 5, bx1: 25, by1: 19, wallH: 11, base: 2, style: 'timber', roof: 'thatch', ridge: 'x', slope: 1.0, over: 2, seed: 11 };
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
+    const chim: Box = { x0: 26, y0: 13, x1: 27, y1: 15 };
+    thatchCottage(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, chim);
     const door: HomeDoor = { face: 's', top: 6 };
     doorAt(m, 's', 8, 19, 0, 3, 6, { step: C.stoneDark[0] });
     homeWindow(m, door, 's', 14, 19, 5, { shutter: true });
@@ -782,7 +940,7 @@ function house(v: number): VoxelModel {
     homeWindow(m, door, 'n', 18, 5, 5, { shutter: true });
     homeWindow(m, door, 'w', 4, 11, 13, { w: 2, h: 2, lit: false });
     homeWindow(m, door, 'e', 25, 9, 5, { w: 2, h: 3, shutter: true, lit: false });
-    chimney(m, 26, 13, 27, 15, 0, r.top(27, 14) + 3, 12);
+    chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 0, r.top(27, 14) + 3, 12);
     woodpile(m, 1, 7, 10, 2, 4, 'y');
     barrel(m, 13, 21, 0);
     // 長椅子
@@ -826,17 +984,20 @@ function house(v: number): VoxelModel {
     const s: HouseSpec = { w: 34, d: 22, h: 26, bx0: 4, by0: 5, bx1: 29, by1: 16, wallH: 8, base: 1, style: 'plank', roof: 'thatch', ridge: 'x', slope: 1.15, over: 2, hip: 1.0, seed: 37 };
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
+    const chim: Box = { x0: 11, y0: 10, x1: 12, y1: 11 };
+    const northWin = [11, 21];
+    longhouseThatch(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, chim, northWin);
     const door: HomeDoor = { face: 's', top: 6 };
     doorAt(m, 's', 15, 16, 0, 3, 6, { step: C.stoneDark[0] });
     // 戸口の上の鹿の角（狩りの印）
     for (const [dx, dz] of [[-1, 0], [-2, 1], [-2, 2], [1, 0], [2, 1], [2, 2], [0, 0]] as const) m.put(16 + dx, 17, 7 + dz, C.bone);
     homeWindow(m, door, 's', 8, 16, 3, { w: 2, h: 2, shutter: true });
     homeWindow(m, door, 's', 23, 16, 3, { w: 2, h: 2, shutter: true });
-    homeWindow(m, door, 'n', 11, 5, 3, { w: 2, h: 2, shutter: true, lit: false });
-    homeWindow(m, door, 'n', 21, 5, 3, { w: 2, h: 2, shutter: true });
+    homeWindow(m, door, 'n', northWin[0], 5, 3, { w: 2, h: 2, shutter: true, lit: false });
+    homeWindow(m, door, 'n', northWin[1], 5, 3, { w: 2, h: 2, shutter: true });
     homeWindow(m, door, 'e', 29, 10, 3, { w: 2, h: 2, lit: false });
     homeWindow(m, door, 'w', 4, 10, 3, { w: 2, h: 2, lit: false });
-    chimney(m, 11, 10, 12, 11, 6, r.top(11, 10) + 2, 38);
+    chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 6, r.top(chim.x0, chim.y0) + 2, 38);
     woodpile(m, 31, 6, 10, 2, 4, 'y');
     barrel(m, 2, 18, 0, 3, 1.4);
     crate(m, 1, 13, 0, 2, 2, 2);
@@ -864,6 +1025,8 @@ function house(v: number): VoxelModel {
   const spec: RoofSpec = { x0: 3, y0: 3, x1: 24, y1: 23, z0: s.wallH + 1 - 2, axis: 'x', slope: s.slope, color: roofColor('slate', s.seed, 0.35) };
   const r = roof(m, spec);
   gables(m, spec, r, s.bx0, s.by0, s.bx1, s.by1, s.wallH + 1, (u, z, x, y) => (Math.abs(u - 8) < 0.6 || z === s.wallH + 1 ? timberC(x, y, z) : plaster(x, y, z, 0, 5)));
+  const chim: Box = { x0: 17, y0: 9, x1: 18, y1: 10 };
+  slateHouse(m, r, spec.x0, spec.y0, spec.x1, spec.y1, s.seed, chim);
   const door: HomeDoor = { face: 's', top: 6 };
   doorAt(m, 's', 12, 20, 0, 3, 6, { frame: C.stoneLight[0], step: C.stoneDark[1] });
   homeWindow(m, door, 's', 7, 20, 3, { w: 2, h: 3, sill: C.stoneLight[1], lit: false });
@@ -876,7 +1039,7 @@ function house(v: number): VoxelModel {
   homeWindow(m, door, 'w', 5, 11, 12, { w: 2, h: 3, shutter: true, lit: false });
   homeWindow(m, door, 'e', 23, 12, 21, { w: 2, h: 2, lit: false });
   homeWindow(m, door, 'w', 5, 12, 21, { w: 2, h: 2, lit: false });
-  chimney(m, 17, 9, 18, 10, 18, r.top(17, 9) + 3, 50);
+  chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 18, r.top(chim.x0, chim.y0) + 3, 50);
   // 軒先の吊りランタンの腕木
   m.box(15, 21, 6, 15, 23, 6, C.ironDark);
   lantern(m, 15, 23, 3);
@@ -2719,5 +2882,5 @@ function altar(): VoxelModel {
 
 // 第4段階の目印・新しい形（landmarks.ts）が使う部品。
 export type { HomeDoor };
-export { C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
+export { C, hh, jit, mix, vn, rng, ridgeCapC, type RoofInfo, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
 export type { HouseSpec, RoofSpec };
