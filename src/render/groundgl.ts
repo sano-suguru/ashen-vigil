@@ -264,7 +264,9 @@ export class GroundGL {
   /** 塊の layer の絵を、描く前に渡しておく。まだ渡していなかった（いま渡した）なら true。 */
   prime(layer: string, c: GlChunk): boolean {
     const t = this.texes.get(`${layer}:${c.cx + c.cy * 4096}`);
-    if (!c.img || (t && t.gen === c.gen && t.src === c.img)) return false;
+    if (!c.img) return false;
+    // 渡してある絵は、溶かし始めるまで捨てられないよう、使った印を付ける（待つ間は n の層を描かないので）。
+    if (t && t.gen === c.gen && t.src === c.img) { t.seen = this.frame; return false; }
     this.texture(`${layer}:${c.cx + c.cy * 4096}`, c.gen, c.img);
     return true;
   }

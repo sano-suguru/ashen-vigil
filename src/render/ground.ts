@@ -1089,11 +1089,11 @@ export class Ground {
         const key = cx + cy * this.cols, e = this.chunks.get(key);
         if (!e) missing++;
         else if (this.swap && e.stale && (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1)) ring.push(key);
-    // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
       }
     // 輪まで覚えておけない広さでは、捨てては焼き直すのが止まず、焼くべき塊がなくならないので延ばさない。
     const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1;
     if (rw * rh > KEEP) this.hurry = false;
+    // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
     else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     while (performance.now() < end) {
@@ -1358,8 +1358,8 @@ export class Ground {
       // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
       this.still.key = ''; this.still.held = false;
       this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m);
-      // 新しい絵のない塊は重ねない（同じ絵を n の層にも渡さない）。
-      this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? null), m, undefined, fade);
+      // 新しい絵のない塊も前の絵で描く（飛ばすと、持ち上げた地面の奥の崖や地面が、その塊越しに透けて重なる）。
+      this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else this.drawStill(ctx, m, view);
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
