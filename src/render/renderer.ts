@@ -34,7 +34,7 @@ import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkF
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
-import { darkness, dayArc, seasonOf } from '../game/time';
+import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z } from '../game/constants';
@@ -319,6 +319,10 @@ export class Renderer {
   private snowNow = 0;
   private prints = new SnowPrints();
   private printClock = 0;
+  /** 前の描画の時のゲームの時刻と、そこからゲームが進んだ秒数（休む間の早送りでは、一回の描画の間に何秒も進む）。 */
+  private printDay = 0;
+  private printT = 0;
+  private printGameDt = 0;
   /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -595,6 +599,7 @@ export class Renderer {
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
+    this.printDay = g.clock.day; this.printT = g.clock.t;
     clearShadeMasks();
     this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
@@ -709,6 +714,13 @@ export class Renderer {
     this.now = ex.time;
     // 足跡の時計は止めている間は進めない（止めて戻ると、足跡が消えていないように）。
     this.printClock += dt;
+    // 景色だけの時（これまでの早送り）は、時計が仮の過去の物なので覚えない（終わった後の一回は、前に覚えた所から測って早送りとみる）。
+    if (!this.scenery) {
+      // 日をまたいだ時は、前の日の残りを足す。二日以上進んだ時は、測るまでもなく早送り。
+      const pd = this.printDay, days = g.clock.day - pd;
+      this.printGameDt = days > 1 ? Infinity : g.clock.t - this.printT + (days === 1 ? dayLen(g.cal, pd) + nightLen(g.cal, pd) : 0);
+      this.printDay = g.clock.day; this.printT = g.clock.t;
+    }
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
     // 石の小屋。夜半に脇の部屋を消し、明け方に残った一灯も弱める。
@@ -1728,7 +1740,7 @@ export class Renderer {
     for (const n of g.npcs) if (!n.gone && !n.dead && n.inside == null && near(n.x, n.y)) walkers.push({ key: n, x: n.x, y: n.y, feet: 'boot' });
     for (const u of g.undead) if (u.deadT <= 0 && !u.hang && !u.lurk && !NO_FEET.has(u.kind) && !(u.fly && u.fly > 0) && near(u.x, u.y)) walkers.push({ key: u, x: u.x, y: u.y, feet: UNDEAD_FEET[u.kind] ?? 'boot' });
     for (const a of g.animals) if (a.state !== 'down' && near(a.x, a.y)) walkers.push({ key: a, x: a.x, y: a.y, feet: a.kind === 'rabbit' ? 'hop' : 'hoof' });
-    this.prints.update(this.printClock, walkers, snowAt);
+    this.prints.update(this.printClock, walkers, snowAt, Math.random, this.printGameDt);
     this.prints.draw(this.ctx, this.cam, this.printClock, view);
   }
 
