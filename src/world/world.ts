@@ -1452,8 +1452,14 @@ export class World {
     if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
     if (this.waterEdge(x, y) < 10) return false;
     if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 60)) return false;
-    if (this.props.some((p) => !p.hidden && p.r > 0 && Math.abs(p.x - x) < m + p.r && Math.abs(p.y - y) < m + p.r && dist(p.x, p.y, x, y) < m * 0.5 + p.r)) return false;
-    return true;
+    // 物は索引で近くだけを見る（世界じゅうの物を候補ごとになめると、置く所を何百も探す時に重い）。かかりうるのは真ん中が m + 当たりの大きさより近い物だけ。
+    const props = this.props, R = m + this.propIndex().maxR;
+    let hit = false;
+    this.eachPropNear(x - R, y - R, x + R, y + R, (i) => {
+      const p = props[i];
+      if (!hit && !p.hidden && p.r > 0 && Math.abs(p.x - x) < m + p.r && Math.abs(p.y - y) < m + p.r && dist(p.x, p.y, x, y) < m * 0.5 + p.r) hit = true;
+    });
+    return !hit;
   }
 
   /**
