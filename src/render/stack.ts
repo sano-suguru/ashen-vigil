@@ -1370,9 +1370,11 @@ function roofPat(U: number, z: number, k: number, face: boolean, mat: number): v
   PUP = false;
   const course = 0.93 + 0.12 * hash3(z, 0, 64);
   if (mat === MAT.thatch) {
-    let f = (0.88 + 0.2 * hash3(U, z, 61)) * course;
+    // 藁は二、三本ずつの束で揃って並ぶので、一本ずつの明るさに束の幅の揺れを重ねる。
+    let f = (0.88 + 0.2 * hash3(U, z, 61)) * (0.94 + 0.12 * hash3(U >> 1, z, 66)) * course;
     if (face) f *= 1.1;
-    else if (k === 0) f *= 0.52;
+    // 段の下の縁は、束の先が房になって不揃いに垂れるので、影の濃さが束ごとに途切れる（揃った濃い線は板の継ぎ目に見える）。
+    else if (k === 0) f *= hash3(U >> 1, z, 67) < 0.45 ? 0.54 : 0.76;
     else if (k === 1 && hash3(U, z, 62) < 0.35) f *= 0.72;
     PF = f;
     PCU = NaN;
