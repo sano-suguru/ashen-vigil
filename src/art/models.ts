@@ -4,7 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { GATE_FRAMES } from './kinds';
-import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
+import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
@@ -2148,7 +2148,8 @@ export function snowCover(m: VoxelModel, seed: number, level = 1): void {
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
         if (hh(x, y, 0, seed) < 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
-        m.put(x, y, z, c);
+        // 雪を載せても板屋根の傾きは残す。
+        m.put(x, y, z, m.shingleRoof && matOf(v) === MAT.shingle ? withMat(c, MAT.snowShingle) : c);
         break;
       }
     }

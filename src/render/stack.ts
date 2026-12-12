@@ -640,7 +640,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         if (o < 0) continue;
         const si = mapSrc[j], vx = si % m.w, vy = (si / m.w) | 0, lx = mapLx[j], ly = mapLy[j];
         const mat = mt[si];
-        if (mat === MAT.shingle && roof) {
+        if (roof && (mat === MAT.shingle || mat === MAT.snowShingle)) {
           // 層の上端を斜面で切る。棟からの距離で板の段を決め、層の厚みの違いを隠す。
           const dx = lx - roof.ridgeX;
           // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
@@ -660,7 +660,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
           const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
           n32[o] = edge ? sn[si] : dx < 0 ? west : east;
-          if (edge || span < 0.25) {
+          if (mat === MAT.snowShingle || edge || span < 0.25) {
             o32[o] = mulRgba(td[si], edge ? 0.62 : 0.94);
             continue;
           }
@@ -1090,7 +1090,7 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
 
 /** 屋根の素材か。 */
 function roofMat(mat: number): boolean {
-  return mat === MAT.slate || mat === MAT.shingle || mat === MAT.thatch;
+  return mat === MAT.slate || mat === MAT.shingle || mat === MAT.snowShingle || mat === MAT.thatch;
 }
 
 /** 屋根の段の側面の明るさ（壁の側面は 0.66）。 */

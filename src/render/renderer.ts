@@ -2923,35 +2923,33 @@ export class Renderer {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
-    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
-    if (b.panes && homeId != null && this.litHomes.has(homeId)) {
-      const hole = see && this.cutHero && this.coversHero(dx, dy, dw, dh, 0, 0);
-      b.panes.forEach((pane, i) => {
-        const a = alpha * this.paneLight[i];
-        if (a <= 0) return;
-        if (hole) this.drawHoled(pane, dx, dy, dw, dh, a, 0, 0);
-        else {
-          ctx.globalAlpha = a;
-          ctx.drawImage(pane, dx, dy, dw, dh);
-          ctx.globalAlpha = 1;
-        }
-      });
-    }
+    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
     if (edge) this.unclip();
   }
 
-  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0): void {
+  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
     const ctx = this.ctx;
+    const panes = b.panes && homeId != null && this.litHomes.has(homeId) ? b.panes : undefined;
     if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
-      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b);
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b, panes);
       return;
     }
     if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha, b);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
+    if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha);
+  }
+
+  private drawPanes(ctx: CanvasRenderingContext2D, panes: HTMLCanvasElement[], dx: number, dy: number, dw: number, dh: number, alpha: number): void {
+    panes.forEach((pane, i) => {
+      if (this.paneLight[i] <= 0) return;
+      ctx.globalAlpha = alpha * this.paneLight[i];
+      ctx.drawImage(pane, dx, dy, dw, dh);
+    });
+    ctx.globalAlpha = 1;
   }
 
   /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。
@@ -3185,7 +3183,7 @@ export class Renderer {
 
   /** 絵を下書きの canvas に描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
   /** part：src のうち描く所（まとめ絵から切り出す時）。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked): void {
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked, panes?: HTMLCanvasElement[]): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -3206,6 +3204,11 @@ export class Renderer {
     if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
     else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
+    // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
+    if (panes) {
+      c.globalCompositeOperation = 'source-atop';
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1);
+    }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
     // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
