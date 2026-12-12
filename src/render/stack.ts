@@ -473,7 +473,7 @@ export function bakeIdle(budgetMs: number): void {
 }
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
-interface BakedPixels {
+export interface BakedPixels {
   /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
   panes?: { group: number; row: number; w: number; h: number; ox: number; oy: number }[];
   color: ImageData;
@@ -483,6 +483,11 @@ interface BakedPixels {
   ax: number;
   ay: number;
   h: number;
+}
+
+/** まとめ絵にも作り置きにも入れずに焼いた画素（テストが、焼いた絵そのものを確かめるため）。 */
+export function bakePixels(m: VoxelModel, angle: number, res: number): BakedPixels {
+  return bake(m, angle, 0, 1, res);
 }
 
 /** res：1 ボクセルを何画素で焼くか（ボクセルの大きさ＝ワールドの単位数）。 */

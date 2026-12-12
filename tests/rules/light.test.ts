@@ -5,7 +5,7 @@ import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
 import { homeWindowLight } from '../../src/render/windows';
-import { getBaked, ANGLE_STEPS } from '../../src/render/stack';
+import { bakePixels, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -297,18 +297,23 @@ describe('人の住む家の窓の灯り（§10）', () => {
     G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
     try {
       for (let v = 0; v < MODEL_VARIANTS.house; v++) {
-        if (v === 6) continue;
+        const m = buildModel('house', v);
+        if (!m.litPanes) continue;
         let seen = 0;
         for (let i = 0; i < ANGLE_STEPS; i++) {
-          // 一つのボクセルを数画素で焼く大きさ（建物の模様とガラスを描き込む大きさ）。
-          const b = getBaked('house', v, (i / ANGLE_STEPS) * Math.PI * 2, 0, 1, 3);
-          let below = b.sy + b.sh;
-          for (const p of b.panes ?? []) {
-            // 絵の下に一行あけて、重ならずに並ぶ。
-            expect(p.src, `${v}`).toBe(b.canvas);
-            expect(p.sy, `${v}`).toBeGreaterThan(below);
-            below = p.sy + p.h;
-            if (p.group === 0) seen += p.w * p.h;
+          // ゲームで建物を描く大きさで焼く。
+          const px = bakePixels(m, (i / ANGLE_STEPS) * Math.PI * 2, BUILDING_SCALE);
+          const c32 = new Uint32Array(px.color.data.buffer);
+          let below = px.H;
+          for (const p of px.panes ?? []) {
+            // 絵の下に一行あけて、重ならずに並び、色の絵の中に収まる。
+            expect(p.row, `${v}`).toBeGreaterThan(below);
+            below = p.row + p.h;
+            expect(below, `${v}`).toBeLessThanOrEqual(px.color.height);
+            let lit = 0;
+            for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (c32[(p.row + y) * px.W + x]) lit++;
+            expect(lit, `${v}`).toBeGreaterThan(0);
+            if (p.group === 0) seen += lit;
           }
         }
         expect(seen, `${v}`).toBeGreaterThan(0);
