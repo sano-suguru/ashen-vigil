@@ -494,15 +494,19 @@ describe('石段の登り口（§36）', () => {
     expect(Math.hypot(at.x - end.x, at.y - end.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
   });
 
-  test('石段の横から登る時は、横から石段の上へ踏み上がり、石段の面より下を通らない。登る秒数は残りの長さの分', () => {
+  test('石段の横から登る時は、横の面まで歩いて面に沿って上がり、石段に乗る。宙に浮かず、石段の面より下を通らない', () => {
     const { g, w, beside } = stairVillage();
     const at = beside(0.3, SIDE);
     g.body.x = at.x; g.body.y = at.y;
     const c = Watch.heroClimbAt(g, at.x, at.y)!;
     const full = Watch.perchAt(g, g.settlements.find((q) => q.id === c.sid)!, Watch.stairOf(w).foot.x, Watch.stairOf(w).foot.y)!;
     expect(full.bid).toBe(w.id);
-    expect(c.perch.time).toBeLessThan(full.time);
-    expect(c.perch.onto, '石段の上へ踏み上がる点').toBeTruthy();
+    // 上がり切った後の歩みは下の端からと同じ速さ。横の面をよじ登る間は、目で追える長さがある。
+    expect(c.perch.time).toBe(full.time);
+    const side = c.perch.side!;
+    expect(side, '石段の上へ踏み上がる点').toBeTruthy();
+    expect((side.at[1] - side.at[0]) * c.perch.time).toBeGreaterThan(0.15);
+    expect(side.at[0] * c.perch.time).toBeGreaterThan(0.05);
     expect(Watch.heroClimb(g)).toBe(true);
     const st = Watch.stairOf(w), len = Math.hypot(st.top.x - st.foot.x, st.top.y - st.foot.y), ux = (st.top.x - st.foot.x) / len, uy = (st.top.y - st.foot.y) / len;
     const zTop = c.perch.top.z;
@@ -512,12 +516,11 @@ describe('石段の登り口（§36）', () => {
       const q = Watch.heroPose(g);
       if (!q) continue;
       // 石段の横の面まで歩いて石段の高さまで上がる間は、血は地面に落ち、上がる間は石段の方を向く。
-      const e = Watch.heroAloft(g)!, o = c.perch.onto!;
-      if (e.h > 0 && e.h < 0.14) expect(Watch.heroBleed(g).surface).toBe(0);
-      if (e.h > 0.07 && e.h < 0.13) {
+      const e = Watch.heroAloft(g)!, o = side.onto, edge = side.edge;
+      if (e.h > 0 && e.h < side.at[1]) expect(Watch.heroBleed(g).surface).toBe(0);
+      if (e.h > side.at[0] + 0.005 && e.h < side.at[1] - 0.005) {
         // 石段の横の面に沿って上がる（宙に浮かない）。
         rising = true;
-        const edge = c.perch.edge!;
         expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(o.y - edge.y, o.x - edge.x)))).toBeLessThan(0.01);
         expect(Math.hypot(q.x - edge.x, q.y - edge.y)).toBeLessThan(0.01);
       }
@@ -528,6 +531,17 @@ describe('石段の登り口（§36）', () => {
     expect(onStair, '石段の線の上を通る').toBe(true);
     expect(rising, '石段の高さまで上がる間を見た').toBe(true);
     expect(Watch.heroPerchOf(g)).not.toBeNull();
+    // 降りる時も、横の面を降りる間は石段の方を向く。
+    Watch.heroDescend(g);
+    let falling = false;
+    for (let i = 0; i < 90 && Watch.heroAloft(g); i++) {
+      run(g, c.perch.time / 30);
+      const e = Watch.heroAloft(g);
+      if (!e || e.up !== false || !(e.h > side.at[0] + 0.005 && e.h < side.at[1] - 0.005)) continue;
+      falling = true;
+      expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(side.onto.y - side.edge.y, side.onto.x - side.edge.x)))).toBeLessThan(0.01);
+    }
+    expect(falling, '横の面を降りる間を見た').toBe(true);
   });
 
   test('石段の上半分の横からは登らない（横から見れば壁ほどの高さ）', () => {

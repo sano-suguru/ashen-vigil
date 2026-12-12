@@ -9,7 +9,7 @@ import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildin
 import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBetween_ } from '../world/nav';
-import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_ } from './constants';
+import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
 import { N_FREE as N_FREE_ } from '../world/world';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
@@ -22,7 +22,7 @@ export { onTop };
 // 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
-const CELL = CELL_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
+const CELL = CELL_, GRID_W = GRID_W_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
@@ -199,8 +199,11 @@ export interface Perch {
   cover: number;
   /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
   ladder?: { lo: Pt; hi: Pt };
-  /** 石段の横から登る時、横から踏み上がる石段の上の点（そこからは石段に沿って上がる）と、その真横の石段の横の面の下（地面）。 */
-  onto?: Pt; edge?: Pt;
+  /**
+   * 石段の横から登る時：横から踏み上がる石段の上の点（そこからは石段に沿って上がる）と、その真横の石段の横の面の下（地面）、
+   * 横の面に着く・上がり切る・石段に乗るまでの道のりの割合（長さと高さで割り振る）。
+   */
+  side?: { onto: Pt; edge: Pt; at: [number, number, number] };
   /** 踏み台：前の柵（建物 ID）。上から柵越しに、この柵に取りついた敵を手の武器で突ける（§36）。 */
   fence?: number;
 }
@@ -220,6 +223,8 @@ export function stairWall(b: Building): boolean {
 const STAIR_OFF = 4.5 * BUILDING_SCALE, STAIR_LEN = 17 * BUILDING_SCALE;
 /** 石段の内の横の面（壁の線から。石段の模型は幅 3 で、真ん中が STAIR_OFF）。 */
 const STAIR_FACE = 6 * BUILDING_SCALE;
+/** 石段の横の面をよじ登る遅さ（同じ長さを歩くのの何倍か）。 */
+const SCRAMBLE = 2;
 /** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
   const S = BUILDING_SCALE;
@@ -355,13 +360,13 @@ export function aloft(g: Game, r: Resident): boolean {
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
  * 登り切った所に着くのは h = 0.85（描画側が胸壁で体を隠し始める所）。
  */
-const LADDER_ON = 0.1, LADDER_OFF = 0.78, EDGE_AT = 0.06, RISEN_AT = 0.14, ONTO_AT = 0.2, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
     ? [[0, p.foot], [LADDER_ON, p.ladder.lo], [LADDER_OFF, p.ladder.hi], [TOP_AT, p.top], [1, end]]
     // 石段の横から：石段の横の面まで歩き、その所の石段の高さまで上がって、横へ石段の上に乗る（宙に浮かず、横の面を抜けない）。
-    : p.onto && p.edge ? [[0, p.foot], [EDGE_AT, p.edge], [RISEN_AT, { ...p.edge, z: p.onto.z }], [ONTO_AT, p.onto], [TOP_AT, p.top], [1, end]]
+    : p.side ? [[0, p.foot], [p.side.at[0], p.side.edge], [p.side.at[1], { ...p.side.edge, z: p.side.onto.z }], [p.side.at[2], p.side.onto], [TOP_AT, p.top], [1, end]]
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
@@ -410,9 +415,9 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   let i = 1;
   while (i < ks.length - 1 && h > ks[i][0]) i++;
   const a = ks[i - 1][1], up = e.up !== false;
-  // 真上へ上がるだけの所（石段の横で石段の高さまで上がる）は、次に横へ動く向きを向く。
-  let b = ks[i][1];
-  if (b.x === a.x && b.y === a.y && i + 1 < ks.length) b = ks[i + 1][1];
+  // 真上へ上がる・降りるだけの所（石段の横の面）は、登りも降りも石段の方（次に横へ動く向き）を向く。
+  const b = ks[i][1];
+  if (b.x === a.x && b.y === a.y && i + 1 < ks.length) { const c = ks[i + 1][1]; return { ladder: null, face: Math.atan2(c.y - a.y, c.x - a.x) }; }
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
@@ -425,7 +430,7 @@ function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   const p = poseAt(e), lad = e.perch.ladder;
   if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
   // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面）。
-  if (e.perch.onto && e.h < RISEN_AT) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
+  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
   return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
 }
 
@@ -1200,25 +1205,38 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       if (t < -STAIR_LEN || t > -STAIR_LEN / 2 || (x - b.x) * nx + (y - b.y) * ny < STAIR_SIDE) continue;
       // 横の登り口：立っている所と同じ高さの、石段の内の縁の立てる所。そこまで柵・石壁・建物を抜けない。
       //   石段の縁のそばに立てる所がなければ（建物が縁に接しているなど）、横からは登らない（離れた所から縁へ抜けない）。
-      const ex = b.x + ux * t + nx * STAIR_CLEAR, ey = b.y + uy * t + ny * STAIR_CLEAR, f = standAt(g, ex, ey), d = dist(f.x, f.y, x, y);
+      const ex = b.x + ux * t + nx * STAIR_CLEAR, ey = b.y + uy * t + ny * STAIR_CLEAR;
+      if (dist(ex, ey, x, y) - CELL >= Math.min(HERO_CLIMB_R, bk - STAIR_BIAS)) continue; // 登り口を求める前に、遠いものを外す（毎フレーム呼ぶ）
+      const f = standAt(g, ex, ey), d = dist(f.x, f.y, x, y);
       if (dist(f.x, f.y, ex, ey) > CELL || d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
-      // 横から石段の上へ踏み上がり、残りを石段に沿って上がる（登る秒数は、石段の上の分だけ残りの長さに縮める）。
-      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。
+      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。登り口から石段の横の面までも塞がれていない。
       const tf = (f.x - b.x) * ux + (f.y - b.y) * uy;
       if (tf < -STAIR_LEN || tf > -STAIR_LEN / 2) continue;
-      const left = -tf / STAIR_LEN, z = p.z * (1 - left);
-      take(s.id, { ...p, time: p.time * (ONTO_AT + (1 - ONTO_AT) * left), onto: { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z }, edge: { x: b.x + ux * tf + nx * STAIR_FACE, y: b.y + uy * tf + ny * STAIR_FACE, z: 0 } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
+      const edge = { x: b.x + ux * tf + nx * STAIR_FACE, y: b.y + uy * tf + ny * STAIR_FACE, z: 0 };
+      if (!openLine(g, f.x, f.y, edge.x, edge.y)) continue;
+      // 横の面まで歩き、面に沿ってその所の石段の高さまで上がり、横へ石段に乗って、残りを石段に沿って上がる。
+      //   登る秒数は下の端からと同じ（上がり切った後の歩みを同じ速さにする）。上がり切るまでの割り振りは、道のりの長さと高さ（よじ登るのは歩くより遅い）で決める。
+      const z = p.z * (1 + tf / STAIR_LEN), onto = { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z };
+      const w1 = dist(f.x, f.y, edge.x, edge.y), w2 = z * SCRAMBLE, w3 = dist(edge.x, edge.y, onto.x, onto.y), w4 = Math.hypot(dist(onto.x, onto.y, p.top.x, p.top.y), p.z - z);
+      const at = TOP_AT / (w1 + w2 + w3 + w4);
+      take(s.id, { ...p, side: { onto, edge, at: [w1 * at, (w1 + w2) * at, (w1 + w2 + w3) * at] } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;
 }
 
-/** 二点の間のマスが、柵・石壁・建物などで塞がれていないか（両端のマスは見ない）。 */
+/** 二点の間のマスが、柵・石壁・建物などで塞がれていないか（両端のマスは見ない）。斜めに角を抜ける所は、両脇のマスも空いていなければ通さない（歩いても角は抜けない）。 */
 function openLine(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
-  const w = g.world, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
-  for (let i = 1; i < n; i++) {
-    const k = w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
-    if (k !== k0 && k !== k1 && w.nav[k] !== N_FREE) return false;
+  const w = g.world, nav = w.nav, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
+  const open = (k: number) => k === k0 || k === k1 || nav[k] === N_FREE;
+  let prev = k0;
+  for (let i = 1; i <= n; i++) {
+    const k = i === n ? k1 : w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    if (k === prev) continue;
+    if (!open(k)) return false;
+    const px = prev % GRID_W, py = (prev - px) / GRID_W, kx = k % GRID_W, ky = (k - kx) / GRID_W;
+    if (px !== kx && py !== ky && !open(py * GRID_W + kx) && !open(ky * GRID_W + px)) return false;
+    prev = k;
   }
   return true;
 }
