@@ -5,7 +5,7 @@ import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
-import { SnowPrints, RUSH_TICKS, type Walker, type Feet } from '../../src/render/prints';
+import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
@@ -279,36 +279,48 @@ describe('雪の上の足跡', () => {
     expect(prints(pr).length).toBe(3);
   });
 
-  test('重い画面で一フレームにゲームを数回進めても、歩いた分だけ残る（早送りとみるのは、ふだんのループが届かない回数から）', () => {
-    // ふだんのループは 1/60 秒刻みで、フレームを 0.05 秒で切るので、一フレームに 4 回まで進む。
-    expect(RUSH_TICKS).toBeGreaterThanOrEqual(4);
+  test('重い画面で一フレームにゲームを数回進めても、歩いた分だけ残る', () => {
+    // ふだんのループは 1/60 秒刻みで、フレームを 0.05 秒で切るので、一フレームに 4 回（4/60 秒）まで進む。
     const pr = new SnowPrints(), w = boot();
     pr.update(0, [w], () => 1, even);
     w.x = 27;
-    pr.update(0.9, [w], () => 1, even, RUSH_TICKS);
+    pr.update(0.9, [w], () => 1, even, 4 / 60);
     expect(prints(pr).length).toBe(3);
-    const rush = new SnowPrints(), r = boot();
-    rush.update(0, [r], () => 1, even);
-    r.x = 27;
-    rush.update(0.9, [r], () => 1, even, RUSH_TICKS + 1);
-    expect(prints(rush).length).toBe(0);
   });
 
-  test('休む間の早送りで一フレームにゲームを何百回も進めた時は、その間の道を一直線の跡で埋めない', () => {
+  describe('休む間の早送りで一フレームにゲームを何秒も進めた時は、その間の道を一直線の跡で埋めない', () => {
     // 建物を回り込んで戻ってきても、描く側には前の所と今の所しか見えない。
-    const pr = new SnowPrints(), w = boot();
-    pr.update(0, [w], () => 1, even);
-    w.x = 27;
-    pr.update(1 / 30, [w], () => 1, even, 360);
-    expect(prints(pr).length).toBe(0);
-    // 次に残す時は、早送りの後の所から歩き始める（早送りの前の所からつながない）。
-    w.x = 41;
-    pr.update(2 / 30, [w], () => 1, even);
-    expect(prints(pr).length).toBe(0);
-    w.x = 50;
-    pr.update(3 / 30, [w], () => 1, even);
-    expect(prints(pr).length).toBe(1);
-    expect(prints(pr)[0].x).toBeGreaterThan(41);
+    test('夕方まで早送りする間（一フレームに 1/30 秒を 360 回）', () => {
+      const pr = new SnowPrints(), w = boot();
+      pr.update(0, [w], () => 1, even);
+      w.x = 27;
+      pr.update(1 / 30, [w], () => 1, even, 360 / 30);
+      expect(prints(pr).length).toBe(0);
+      // 次に残す時は、早送りの後の所から歩き始める（早送りの前の所からつながない）。
+      w.x = 41;
+      pr.update(2 / 30, [w], () => 1, even, 1 / 60);
+      expect(prints(pr).length).toBe(0);
+      w.x = 50;
+      pr.update(3 / 30, [w], () => 1, even, 1 / 60);
+      expect(prints(pr).length).toBe(1);
+      expect(prints(pr)[0].x).toBeGreaterThan(41);
+    });
+
+    test('夕方の間際に休み、数回で起きた時も（休む間の一回はふだんより長い）', () => {
+      const pr = new SnowPrints(), w = boot();
+      pr.update(0, [w], () => 1, even);
+      w.x = 27;
+      pr.update(1 / 60, [w], () => 1, even, 5 / 30);
+      expect(prints(pr).length).toBe(0);
+    });
+
+    test('早送りの前に残した足跡も消す（歩いた者はとうに離れている）', () => {
+      const pr = new SnowPrints(), w = boot();
+      walk(pr, w, 45);
+      expect(prints(pr).length).toBeGreaterThan(0);
+      pr.update(2, [w], () => 1, even, 360 / 30);
+      expect(prints(pr).length).toBe(0);
+    });
   });
 
   test('走ると歩幅が広がる', () => {
