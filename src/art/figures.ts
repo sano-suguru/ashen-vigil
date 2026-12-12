@@ -4,9 +4,9 @@
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
-import { resident, corpse, shroud, resTrail, RES_POSES, type Hold } from './stack/resident';
+import { resident, corpse, shroud, charred, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
@@ -204,6 +204,13 @@ export function shroudFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', s
   return figure(name, step, (a) => layers(name, shroud(l), a, { tint: SHROUD_TINT }));
 }
 
+/** 焼けた骸（大火の穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
+export function charredFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
+  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
+  const name = `charred:${sex}${age}`;
+  return figure(name, step, (a) => layers(name, charred(l), a));
+}
+
 /** 起き上がった住民（屍者の姿・その人の見た目に屍者の傷み）。 */
 export function risenFigure(look: ResidentLook, step: number, pose: string, frame: number): Sprite {
   const l = toLook(look, { risen: true }), f = wrap(frame, frames(UNDEAD_POSES, pose));
@@ -258,6 +265,11 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
 export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
+}
+
+/** 折り重なった骨の山（死者の群れで落ちた町。場面の飾りで弔えない）。 */
+export function boneHeapFigure(step: number): Sprite {
+  return figure('boneheap', step, (a) => layers('boneheap', boneHeap(), a));
 }
 
 /** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */

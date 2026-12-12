@@ -13,6 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
@@ -30,6 +31,7 @@ const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
+const BURNT_OUT = BURNT_OUT__, EMBER_SOOT = EMBER_SOOT__;
 const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
@@ -444,6 +446,8 @@ class ChunkBake {
   readonly blights: Blight[];
   readonly safe: Safe[];
   readonly scorches: Scorch[];
+  /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
+  readonly burnt: { x: number; y: number; r: number; purified?: boolean }[];
   readonly frozen: boolean;
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
@@ -500,6 +504,7 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
+    this.burnt = burntTowns(world).filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
     this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
@@ -587,6 +592,15 @@ class ChunkBake {
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
       const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
+      // 火で落ちた廃村の荒れた土：煤の固まりと、その間の灰（焦げ跡と違って草は戻らない。浄めて緑が戻れば荒れた土ではなくなる）。
+      if (g === G_RUIN && this.burnt.length) for (const bt of this.burnt) {
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        const n = valueNoise(x / 16, y / 16, seed + 311);
+        if (n > 0.4) { const k = Math.min(0.7, (n - 0.4) * 3.5); r = r * (1 - k) + 34 * k; gg = gg * (1 - k) + 30 * k; b = b * (1 - k) + 27 * k; }
+        else if (n < 0.22 && h > 0.6) { r = r * 0.6 + 43; gg = gg * 0.6 + 42; b = b * 0.6 + 40; }
+        break;
+      }
       // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
       const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
@@ -760,6 +774,15 @@ class ChunkBake {
           }
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
+      }
+      // 火で落ちた廃村の煤の濃い所には、浄められるまで熾火の粒が残る（§51。燻るのは穢れのせい）。穢れた土の上にも見えるよう、穢れの後に描く。
+      // 浄めると穢れが消えて地面が焼き直され、粒も消える。
+      if (g === G_RUIN && h < 0.03 && this.burnt.length) for (const bt of this.burnt) {
+        if (bt.purified) continue;
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        if (valueNoise(x / 16, y / 16, seed + 311) > EMBER_SOOT) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
+        break;
       }
       if (rowCliffs.length) {
         let near = false;

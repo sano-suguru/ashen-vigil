@@ -291,7 +291,8 @@ export function angleIndex(angle: number): number {
 
 /**
  * 焼き込み済みの画像を返す。
- * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。cut: 0..1 建設の進み具合（1 で完成）。
+ * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。SCORCHED は崩さず焦げだけ。
+ * cut: 0..1 建設の進み具合（1 で完成）。
  */
 export function getBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): Baked {
   return lookupOrBake(name, variant, angle, ruin, cut, scale)!;
@@ -424,6 +425,14 @@ export function fallingRuin(sec: number, total: number): number {
   const k = Math.min(1, (sec - FALL_BAKE) / (total - FALL_BAKE));
   return 1.26 + 0.5 * k;
 }
+
+/**
+ * 崩さずに焦げだけをかける傷み（火で落ちた町の目印・壺・木箱など。崩すと何の物か分からなくなる物に）。
+ * 負の値なので崩れの決まり（正の傷みだけを見る）にかからず、段も 0〜4 と重ならない。
+ */
+export const SCORCHED = -1;
+/** 焦げだけの時の、焦げの広さ（傷みの段の焦げと同じ式に入れる値）。 */
+const SCORCH_BURN = 0.8;
 
 /** 段から、焼く時の傷みの値へ。 */
 function ruinOfCode(code: number): number {
@@ -628,11 +637,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   /** ボクセルの色（傷みの焦げを含む、0xRRGGBB）。 */
   const colOf = (v: number, x: number, y: number, z: number): number => {
     let col = v & 0xffffff;
-    if (ruin > 0) {
+    if (ruin !== 0) {
       // 焦げも斑ではなく、煤けた広がりとして。
       const n = noise3(x / 7, y / 7, (z + drop) / 6, 29);
       // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
-      const rb = ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
+      const rb = ruin < 0 ? SCORCH_BURN : ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
       const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
       if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z + drop)));
     }

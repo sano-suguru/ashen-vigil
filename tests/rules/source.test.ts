@@ -4,6 +4,7 @@ import { World } from '../../src/world/world';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
+import { burntAt } from '../../src/render/burnt';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 
@@ -31,6 +32,68 @@ describe('穢れの元', () => {
       }
     }
     expect(n).toBeGreaterThan(0);
+  });
+
+  test('死者の群れで落ちた廃村は、穢れの元の前に骨が折り重なり、その外に破られた囲いがある', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'horde')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('boneheap').length, s.name).toBe(1);
+        expect(near('breach').length, s.name).toBe(1);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('大火で落ちた廃村は、穢れの元の前に燻る灰が広がり、焼けた骸が二人ずつ寄り添い、焼け落ちた梁が倒れている', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'fire')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'fireAsh' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('ashbed').length, s.name).toBe(1);
+        expect(near('charbeam').length, s.name).toBe(1);
+        const ch = near('charred');
+        // 寄り添う相手が体の横にいる骸がある。
+        expect(ch.some((a) => ch.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 6)), s.name).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('寄り添わせた焼けた骸は、ほかの骸と重ならない', () => {
+    let n = 0;
+    for (const sd of [1, 2, 3, 7, 11, 99, 123, 12345, 4242, 777]) {
+      const w = sd === 12345 || sd === 7 || sd === 99 ? worlds[[12345, 7, 99].indexOf(sd)] : new World(sd);
+      const ch = w.sceneItems.filter((it) => it.scene === 'fireAsh' && it.thing === 'charred');
+      n += ch.length;
+      for (const a of ch) for (const b of ch) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(3.9);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('大火で落ちた廃村だけが、家の跡と目印まで煤ける町に数えられる（ほかの落ち方の町は煤けない）', () => {
+    for (const w of worlds) {
+      for (const s of w.sites) {
+        const fire = s.source?.cause === 'fire';
+        expect(burntAt(w, s.x, s.y) === s, s.name).toBe(fire);
+        // 目印は場所の中に立つので、煤ける町なら目印も煤ける所にある。
+        const mark = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r);
+        if (mark) expect(burntAt(w, mark.x, mark.y) === s, s.name).toBe(fire);
+      }
+    }
+  });
+
+  test('目印の大きさにかかわらず、疫病・群れ・大火のどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
+    const scene = { plague: 'plagueHeap', horde: 'hordeBreach', fire: 'fireAsh' } as const;
+    for (const w of worlds)
+      for (const s of w.sites) {
+        const c = s.source?.cause;
+        if (c !== 'plague' && c !== 'horde' && c !== 'fire' || s.source?.core === 'chapel') continue;
+        expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
+      }
   });
 
   test('疫病の亡骸は、並べずに上へ積んである', () => {
