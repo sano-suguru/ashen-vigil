@@ -199,8 +199,8 @@ export interface Perch {
   cover: number;
   /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
   ladder?: { lo: Pt; hi: Pt };
-  /** 石段の横から登る時、横から踏み上がる石段の上の点（そこからは石段に沿って上がる）。 */
-  onto?: Pt;
+  /** 石段の横から登る時、横から踏み上がる石段の上の点（そこからは石段に沿って上がる）と、その真横の石段の横の面の下（地面）。 */
+  onto?: Pt; edge?: Pt;
   /** 踏み台：前の柵（建物 ID）。上から柵越しに、この柵に取りついた敵を手の武器で突ける（§36）。 */
   fence?: number;
 }
@@ -218,6 +218,8 @@ export function stairWall(b: Building): boolean {
 
 /** 石段は壁の内へ STAIR_OFF 寄り、壁の真ん中（上の端）から STAIR_LEN だけ下る。 */
 const STAIR_OFF = 4.5 * BUILDING_SCALE, STAIR_LEN = 17 * BUILDING_SCALE;
+/** 石段の内の横の面（壁の線から。石段の模型は幅 3 で、真ん中が STAIR_OFF）。 */
+const STAIR_FACE = 6 * BUILDING_SCALE;
 /** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
   const S = BUILDING_SCALE;
@@ -353,13 +355,13 @@ export function aloft(g: Game, r: Resident): boolean {
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
  * 登り切った所に着くのは h = 0.85（描画側が胸壁で体を隠し始める所）。
  */
-const LADDER_ON = 0.1, LADDER_OFF = 0.78, ONTO_AT = 0.2, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, EDGE_AT = 0.06, RISEN_AT = 0.14, ONTO_AT = 0.2, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
     ? [[0, p.foot], [LADDER_ON, p.ladder.lo], [LADDER_OFF, p.ladder.hi], [TOP_AT, p.top], [1, end]]
-    // 石段の横から：登り口でその所の石段の高さまで上がり、横へ石段の上に乗る（石段の横の面を抜けない）。
-    : p.onto ? [[0, p.foot], [ONTO_AT / 2, { x: p.foot.x, y: p.foot.y, z: p.onto.z }], [ONTO_AT, p.onto], [TOP_AT, p.top], [1, end]]
+    // 石段の横から：石段の横の面まで歩き、その所の石段の高さまで上がって、横へ石段の上に乗る（宙に浮かず、横の面を抜けない）。
+    : p.onto && p.edge ? [[0, p.foot], [EDGE_AT, p.edge], [RISEN_AT, { ...p.edge, z: p.onto.z }], [ONTO_AT, p.onto], [TOP_AT, p.top], [1, end]]
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
@@ -422,8 +424,8 @@ function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
   const p = poseAt(e), lad = e.perch.ladder;
   if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
-  // 石段の横で、石段の高さまで上がっている途中（足の下は石段でなく地面）。
-  if (e.perch.onto && e.h < ONTO_AT / 2) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
+  // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面）。
+  if (e.perch.onto && e.h < RISEN_AT) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
   return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
 }
 
@@ -1205,7 +1207,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       const tf = (f.x - b.x) * ux + (f.y - b.y) * uy;
       if (tf < -STAIR_LEN || tf > -STAIR_LEN / 2) continue;
       const left = -tf / STAIR_LEN, z = p.z * (1 - left);
-      take(s.id, { ...p, time: p.time * (ONTO_AT + (1 - ONTO_AT) * left), onto: { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
+      take(s.id, { ...p, time: p.time * (ONTO_AT + (1 - ONTO_AT) * left), onto: { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z }, edge: { x: b.x + ux * tf + nx * STAIR_FACE, y: b.y + uy * tf + ny * STAIR_FACE, z: 0 } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;

@@ -511,16 +511,19 @@ describe('石段の登り口（§36）', () => {
       run(g, c.perch.time / 30);
       const q = Watch.heroPose(g);
       if (!q) continue;
-      // 石段の横で石段の高さまで上がっている間は、石段の方を向き、血は地面に落ちる。
-      const e = Watch.heroAloft(g)!, o = c.perch.onto!, foot = c.perch.foot;
-      if (e.h > 0 && e.h < 0.1) {
+      // 石段の横の面まで歩いて石段の高さまで上がる間は、血は地面に落ち、上がる間は石段の方を向く。
+      const e = Watch.heroAloft(g)!, o = c.perch.onto!;
+      if (e.h > 0 && e.h < 0.14) expect(Watch.heroBleed(g).surface).toBe(0);
+      if (e.h > 0.07 && e.h < 0.13) {
+        // 石段の横の面に沿って上がる（宙に浮かない）。
         rising = true;
-        expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(o.y - foot.y, o.x - foot.x)))).toBeLessThan(0.01);
-        expect(Watch.heroBleed(g).surface).toBe(0);
+        const edge = c.perch.edge!;
+        expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(o.y - edge.y, o.x - edge.x)))).toBeLessThan(0.01);
+        expect(Math.hypot(q.x - edge.x, q.y - edge.y)).toBeLessThan(0.01);
       }
-      // 石段の幅の内（横の面から乗る所も含めて）では、その所の石段の面より下にいない。
+      // 石段の幅の内では、その所の石段の面より下にいない（横の面を抜けない）。
       const k = ((q.x - st.foot.x) * ux + (q.y - st.foot.y) * uy) / len, off = Math.abs((q.x - st.foot.x) * -uy + (q.y - st.foot.y) * ux);
-      if (off < 3.5 * BUILDING_SCALE && k > 0 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
+      if (off < 1.5 * BUILDING_SCALE - 0.5 && k > 0 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
     }
     expect(onStair, '石段の線の上を通る').toBe(true);
     expect(rising, '石段の高さまで上がる間を見た').toBe(true);
