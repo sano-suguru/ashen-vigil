@@ -1335,9 +1335,8 @@ export class Renderer {
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
     }
     // 画面に写る地面の広さ（回した画面そのもの。囲む軸の四角で数えると、斜めの時に画面の外の隅の分まで粒を出す）。
-    // 持ち上がった地面のために上下へ広げた分（viewRect）は、粒が画面の外になるので数えない。sy は画面の縦の半分（回した向きの世界の単位）。
-    const sy = cam.h / 2 / (cam.zoom * SQ);
-    const area = 2 * view.hx * 2 * sy;
+    // 持ち上がった地面のために上下へ広げた分（viewRect）は、そこに出した粒の多くが画面の外に写るので数えない。
+    const area = 2 * view.hx * (cam.h / (cam.zoom * SQ));
     const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
@@ -1464,12 +1463,17 @@ export class Renderer {
     const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
-    // 回した画面の中のくじの点を、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。高さ h の粒は h だけ画面の上に写るので、
-    // その分だけ手前（画面の下）に置き、写る所が画面に収まるようにする。
+    // 回した画面の範囲（持ち上がった地面の分も含む）からくじで点を選び、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。
+    // 高さ h の粒は h だけ画面の上に写るので、その分だけ手前（画面の下）に置く。地面の高さで写る所がずれるので、
+    // 写る所が画面の外になった点は選び直す（数は画面の広さで決めたので、画面の外に出すと見える粒が薄まる）。
     let px = 0, py = 0;
     const spot = (h: number) => {
-      const u = (rng() * 2 - 1) * view.hx, v = (rng() * 2 - 1) * sy + h / SQ;
-      px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
+      for (let t = 0; t < 4; t++) {
+        const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
+        px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
+        const q = cam.toScreen(px, py, h);
+        if (q.y > 0 && q.y < H) break;
+      }
       return h;
     };
     for (; ash < ashWant; ash++) { const h = spot(40 + rng() * 120); this.motes.push({ x: px, y: py, z: h, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' }); }
@@ -1822,7 +1826,8 @@ export class Renderer {
       return d;
     };
     const view = this.cam.viewRect(40);
-    const near = (x: number, y: number) => viewHas(view, x, y);
+    // 足跡は描くだけでなく残るので、回せば見えてくる隅の者も歩かせておく（囲む軸の四角で選ぶ）。
+    const near = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const walkers: Walker[] = [];
     const k = g.body;
     if (k.inside == null && !k.dead && !heroAloft(g) && near(k.x, k.y)) walkers.push({ key: k, x: k.x, y: k.y, feet: 'boot' });
