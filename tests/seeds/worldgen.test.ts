@@ -5,7 +5,7 @@ import { TRAITS, type TraitId } from '../../src/world/traits';
 import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../../src/world/terrain';
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
-import { edgeCoords } from '../../src/world/water';
+import { edgeCoords, waterLimit } from '../../src/world/water';
 import { RING_R } from '../../src/game/constants';
 import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
@@ -233,6 +233,15 @@ describe.each(SEEDS)('シード %i', (sd) => {
       expect(ok).toBeGreaterThan(20);
       expect(bad / (ok + bad)).toBeLessThan(0.05);
     }
+  });
+
+  test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない（§48「水の量に上限を置く」）', () => {
+    const w = world(sd);
+    let area = w.lakes.reduce((a, l) => a + Math.PI * l.r * l.r, 0);
+    for (const r of w.rivers) for (let i = 1; i < r.pts.length; i++) { const p = r.pts[i - 1], q = r.pts[i]; area += Math.hypot(q.x - p.x, q.y - p.y) * (p.w + q.w); }
+    const limit = waterLimit(w.mods.wet);
+    expect(area).toBeLessThanOrEqual(limit);
+    expect(area).toBeGreaterThan(limit * 0.5);
   });
 
   test('川は交わらず、合流の口のほかで岸が重ならない（§48「源と合流」）', () => {
