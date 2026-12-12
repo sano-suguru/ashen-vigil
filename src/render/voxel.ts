@@ -25,7 +25,7 @@ export class VoxelModel {
   readonly h: number;
   readonly vox: Uint32Array;
   /** 南北に棟の通る板屋根。焼く時に表面をボクセルより細かく削る。 */
-  shingleRoof?: { ridgeX: number; peak: number; slope: number; halfWidth: number; yMin: number; yMax: number };
+  shingleRoof?: { ridgeX: number; peak: number; slope: number; halfWidth: number; yMin: number; yMax: number; slipEast: [number, number]; slipWest: [number, number] };
   /** 小ぶりな切石を互い違いに積む。 */
   smallStones = false;
   /** 点灯する窓のガラス（各ボクセル。下の 2 ビットが 1 なら夜明けまで、2 なら夜半まで灯る。LIT_PANE_HI は一番明るく照る一枚）。 */

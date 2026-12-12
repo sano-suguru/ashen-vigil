@@ -725,11 +725,11 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     this.litHomes.clear();
     // 深夜は戸口の光も狭める。ゲームの判定に使う灯りの広さは変えない。
-    if (this.paneLight[0] > 0) this.frameLights = this.frameLights.map(l => {
-      if (l.cottageId == null) return l;
-      this.litHomes.add(l.cottageId);
-      return dimDoor ? { ...l, r: l.r * (1 - 0.22 * dimDoor) } : l;
-    });
+    if (this.paneLight[0] > 0) {
+      for (const l of this.frameLights) if (l.cottageId != null) this.litHomes.add(l.cottageId);
+      // 灯りの並びは毎フレーム作り直さず、狭める灯りがある時だけ写す。
+      if (dimDoor && this.litHomes.size) this.frameLights = this.frameLights.map(l => l.cottageId == null ? l : { ...l, r: l.r * (1 - 0.22 * dimDoor) });
+    }
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
@@ -3209,7 +3209,7 @@ export class Renderer {
     // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
     if (panes) {
       c.globalCompositeOperation = 'source-atop';
-      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1);
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, alpha);
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。

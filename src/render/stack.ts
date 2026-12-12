@@ -675,7 +675,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 一枚の中で層ごとの色や影が混じらないよう、板の中央から色を取る。
           const pitch = 4, width = 6;
           // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
-          const slipped = across >= 3 * pitch && (side > 0 ? alongRoof >= 15 * res && alongRoof < 17 * res : alongRoof >= 7 * res && alongRoof < 10 * res);
+          const slip = side > 0 ? roof.slipEast : roof.slipWest;
+          const slipped = across >= 3 * pitch && alongRoof >= slip[0] * res && alongRoof < slip[1] * res;
           const boardY = slipped ? Math.max(3 * pitch, across - 1) : across;
           const course = Math.floor(boardY / pitch), offset = (course & 1) * width / 2;
           const plank = Math.floor((alongRoof + offset) / width);
@@ -733,22 +734,16 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
   }
   // 最後まで見えているガラスだけを拾い、窓の桟や手前の壁には灯りを重ねない。
-  const panes: HTMLCanvasElement[] | undefined = m.litPanes ? [] : undefined;
+  // 灯るガラスの型。組ごとに画素を集め、終わりに一度だけ canvas に書く。
+  const paneData: (Uint32Array | undefined)[] | undefined = m.litPanes ? [] : undefined;
   // 素材の模様（座標はワールドの単位＝焼いた絵の画素で、モデルに結びつける）。
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
     if (!mat) continue;
-    if (mat === MAT.pane && panes) {
+    if (mat === MAT.pane && paneData) {
       const group = (dFlag[o] & 3) - 1;
-      let mask = panes[group];
-      if (!mask) {
-        mask = panes[group] = document.createElement('canvas');
-        mask.width = W;
-        mask.height = H;
-      }
-      const ctx = mask.getContext('2d')!;
-      ctx.fillStyle = dFlag[o] & LIT_PANE_HI ? '#ffbc67' : '#e69249';
-      ctx.fillRect(o % W, Math.floor(o / W), 1, 1);
+      const px = paneData[group] ??= new Uint32Array(W * H);
+      px[o] = dFlag[o] & LIT_PANE_HI ? PANE_HI : PANE_LO;
       continue;
     }
     const fl = dFlag[o], face = (fl & 1) !== 0, ay = (fl & 2) !== 0, top = (fl & 4) !== 0;
@@ -780,6 +775,13 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
+  const panes = paneData?.map((px) => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    if (px) c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), W, H), 0, 0);
+    return c;
+  });
   return { panes, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
@@ -1079,6 +1081,9 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
   }
   return f;
 }
+
+/** 灯るガラスの色（RGBA を小さい桁から並べた 32 ビット）。一番明るい一枚と、ほかの窓。 */
+const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
 
 /** 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。 */
 function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number): number {

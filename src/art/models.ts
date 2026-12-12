@@ -625,6 +625,8 @@ interface HouseSpec {
   over: number;
   hip?: number;
   seed: number;
+  /** 板屋根を焼く時に斜面として細かく削る（南北に棟の通る切妻だけ）。軒に近い板がずり下がった所（y の範囲）を東西で持つ。 */
+  fineShingles?: { east: [number, number]; west: [number, number] };
 }
 
 function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
@@ -680,11 +682,13 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
     // 寄棟は端も同じだけ張り出す
   }
   const info = roof(m, spec);
-  if (s.roof === 'shingle' && s.ridge === 'y' && !s.hip) {
-    const ridge = (spec.x0 + spec.x1) / 2;
+  if (s.fineShingles && s.roof === 'shingle' && s.ridge === 'y' && !s.hip) {
+    // 棟は x0..x1 の幅の真ん中（ボクセルの境に来ることもある）。
+    const ridgeX = (spec.x0 + spec.x1 + 1) / 2;
     m.shingleRoof = {
-      ridgeX: ridge + 0.5, peak: info.top(ridge, spec.y0) + 1, slope: spec.slope,
-      halfWidth: ridge + 0.5 - spec.x0, yMin: spec.y0, yMax: spec.y1 + 1,
+      ridgeX, peak: info.top(Math.floor(ridgeX - 0.5), spec.y0) + 1, slope: spec.slope,
+      halfWidth: ridgeX - spec.x0, yMin: spec.y0, yMax: spec.y1 + 1,
+      slipEast: s.fineShingles.east, slipWest: s.fineShingles.west,
     };
   }
   if (!s.hip) {
@@ -755,7 +759,7 @@ function house(v: number): VoxelModel {
   }
   if (v === 1) {
     // 石造りの小屋・板葺き。妻側が南を向く
-    const s: HouseSpec = { w: 28, d: 26, h: 28, bx0: 5, by0: 5, bx1: 23, by1: 21, wallH: 10, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 2, seed: 23 };
+    const s: HouseSpec = { w: 28, d: 26, h: 28, bx0: 5, by0: 5, bx1: 23, by1: 21, wallH: 10, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 2, seed: 23, fineShingles: { east: [15, 17], west: [7, 10] } };
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
     m.smallStones = true;
