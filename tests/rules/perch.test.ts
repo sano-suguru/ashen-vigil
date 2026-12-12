@@ -550,8 +550,11 @@ describe('石段の登り口（§36）', () => {
     const { g, w, beside } = stairVillage();
     const at = beside(0.3, SIDE);
     const side = Watch.heroClimbAt(g, at.x, at.y)!.perch.side!;
-    const k = g.world.cellOf(side.edge.x, side.edge.y), was = [g.world.nav[k], g.world.navOwner[k]];
-    expect(g.world.navOwner[k], '横の面のマスは石段').toBe(w.id);
+    // 横の面の点のマスは、石段のマスか、石段のマスのすぐ隣（面がマスの境のどちらに入るかは、マスとの位置合わせによる）。
+    const k = g.world.cellOf(side.edge.x, side.edge.y), nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
+    const stairNear = [0, 1, 2, 3, 4, 5, 6, 7, 8].some((r) => g.world.navOwner[g.world.cellOf(side.edge.x - nx * r, side.edge.y - ny * r)] === w.id);
+    expect(stairNear, '横の面のマスは石段か、その隣').toBe(true);
+    const was = [g.world.nav[k], g.world.navOwner[k]];
     g.world.nav[k] = N_BUILDING; g.world.navOwner[k] = w.id + 100000;
     try {
       expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.side).toBeUndefined();

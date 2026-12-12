@@ -11,7 +11,7 @@ import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
-import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, altarApproach } from '../helpers/game';
 
 /** 崩れた大橋のあるシード（シード 1〜8 で最初の物）。 */
 const BRIDGE_SEED = 6;
@@ -20,9 +20,10 @@ describe('祭壇の主', () => {
   /** 昼に祭壇へ歩いて近づき、主を起こす。 */
   function wake(g: Game, site: Site) {
     toDay(g);
-    teleport(g, site.altarX, site.altarY + Ex.LORD_WAKE + 10);
+    const at = altarApproach(g, site, Ex.LORD_WAKE + 10);
+    teleport(g, at.x, at.y);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
-    run(g, 3, { step: 1 / 30, input: () => walk(g, 0, -1, { x: site.altarX, y: site.altarY }), until: () => !!Ex.lordOf(g, site.id) });
+    run(g, 3, { step: 1 / 30, input: () => walk(g, at.dx, at.dy, { x: site.altarX, y: site.altarY }), until: () => !!Ex.lordOf(g, site.id) });
     return Ex.lordOf(g, site.id);
   }
 

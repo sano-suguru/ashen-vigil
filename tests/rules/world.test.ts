@@ -287,8 +287,8 @@ describe('負荷対策（§14）', () => {
 
 describe('崩れた大橋の置き場所（§48）', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
-    // この三つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い。
-    for (const seed of [7, 11, 12]) {
+    // この二つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い（川の形を変えたら選び直す）。
+    for (const seed of [24, 36]) {
       const w = new World(seed);
       expect(w.brokenBridge, `seed ${seed}`).toBeTruthy();
       const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
