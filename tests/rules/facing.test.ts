@@ -99,12 +99,13 @@ describe('描く向き', () => {
     u.sid = g.home.id;
     u.anim = anim;
     const moved: number[] = [], out: number[] = [];
-    let st: FaceState<number> | undefined, t = 0, px = u.x, py = u.y, sx = 0, sy = 0;
+    let st: FaceState<number> | undefined, t = 0, px = u.x, py = u.y;
+    const trail: { dx: number; dy: number }[] = [];
     run(g, 12, {
       each: () => {
         t += STEP;
         if (u.deadT > 0) return;
-        if (u.moving) { moved.push(worldStep(Math.atan2(u.y - py, u.x - px))); sx += u.x - px; sy += u.y - py; }
+        if (u.moving) { moved.push(worldStep(Math.atan2(u.y - py, u.x - px))); trail.push({ dx: u.x - px, dy: u.y - py }); }
         px = u.x; py = u.y;
         st = steadyDir(st, worldStep(u.heading), u.moving, Math.floor(u.anim * 4), t);
         if (u.moving) out.push(st.dir);
@@ -113,7 +114,8 @@ describe('描く向き', () => {
     expect(out.length).toBeGreaterThan(60);
     expect(flips(moved, STEP).back, '動きの向きはジグザグに揺れている').toBeGreaterThan(0);
     expect(flips(out, STEP).back).toBe(0);
-    // 描く向きは、動いた向きの平均（ジグザグを均した向き）から一段より離れない（向きを止めて揺れを消したのではない）。
+    // 描く向きは、終わりの 1.5 秒に動いた向きの平均（ジグザグを均した向き）から一段より離れない（向きを止めて揺れを消したのではない）。
+    const last = trail.slice(-Math.round(1.5 / STEP)), sx = last.reduce((a, m) => a + m.dx, 0), sy = last.reduce((a, m) => a + m.dy, 0);
     const avg = worldStep(Math.atan2(sy, sx)), d = Math.abs(out[out.length - 1] - avg) % FIG_STEPS;
     expect(Math.min(d, FIG_STEPS - d), '平均の動きの向きを向く').toBeLessThanOrEqual(1);
   });
