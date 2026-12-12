@@ -8,7 +8,7 @@
 <body><canvas id="c"></canvas>
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
-import { getBaked, beginBakeFrame, SQ } from '/src/render/stack.ts';
+import { getBaked, beginBakeFrame, setSnow, SQ } from '/src/render/stack.ts';
 import { BUILDING_SCALE, PROP_SCALE } from '/src/game/constants.ts';
 import * as F from '/src/art/figures.ts';
 // 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
@@ -392,6 +392,42 @@ if (view === 'stack') {
     }
     text(`seed ${seed}`, x0 + 6, y0 + 4, INK);
   });
+} else if (view === 'turn') {
+  // 一つの模型を 16 の向きで並べる（capture-turn.mjs）。ゲームと同じ大きさで焼き、k 倍に拡大する。
+  // 灯る窓のある模型は、夜に暗くして窓を灯した姿も並べる（夜の光の当たり方そのものではない）。
+  const q = new URLSearchParams(location.search);
+  const name = q.get('model') ?? 'house';
+  const vs = !q.get('v') || q.get('v') === 'all' ? [...Array(MODEL_VARIANTS[name] ?? 1).keys()] : q.get('v').split(',').map(Number);
+  const k = Number(q.get('k') ?? 3), snow = Number(q.get('snow') ?? 0);
+  setSnow(snow);
+  const sc = PROP_SCALE[name] ?? BUILDING_SCALE;
+  const rows = vs.map((v) => {
+    const bs = [...Array(16).keys()].map((i) => { beginBakeFrame(); return getBaked(name, v, (i / 16) * Math.PI * 2, 0, 1, sc); });
+    return { v, bs, lit: bs.some((b) => b.panes?.length) };
+  });
+  const cw = Math.max(...rows.flatMap((r) => r.bs.map((b) => b.sw))) * k + 12;
+  const ch = Math.max(...rows.flatMap((r) => r.bs.map((b) => b.sh))) * k + 26;
+  const blockH = (r) => 30 + ch * 2 * (r.lit ? 2 : 1);
+  size(cw * 8 + 24, rows.reduce((h, r) => h + blockH(r), 70));
+  text(`${name} を 16 の向きで（ゲームと同じ ${sc} 倍で焼き、${k} 倍に拡大${snow ? `・雪の段 ${snow}` : ''}）`, 12, 14, GOLD, 1.4);
+  let y = 60;
+  for (const r of rows) {
+    text(`${name}:${r.v}${r.lit ? '　上：昼の色　下：夜に窓を灯した姿' : ''}`, 12, y, INK);
+    y += 26;
+    for (const night of r.lit ? [false, true] : [false])
+      for (let i = 0; i < 16; i++) {
+        const b = r.bs[i], x = 12 + (i % 8) * cw, top = y + Math.floor(i / 8) * ch;
+        const dy = top + ch - 26 - b.sh * k;
+        ctx.filter = night ? 'brightness(0.4) saturate(0.7)' : 'none';
+        ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, x, dy, b.sw * k, b.sh * k);
+        ctx.filter = 'none';
+        if (night) for (const p of b.panes ?? []) ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, x + p.ox * k, dy + p.oy * k, p.w * k, p.h * k);
+        text(`${i}`, x, top + ch - 20, DIM);
+        if (i === 15) y += ch * 2;
+      }
+    y += 4;
+  }
+  setSnow(0);
 } else if (view === 'flow') {
   const g = new Game(20241);
   const home = g.home;
