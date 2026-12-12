@@ -567,20 +567,41 @@ export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome
   return 'banner';
 }
 
-export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
+/** 群れの一体を選ぶくじの重み：死霊・骸骨兵（死霊の分を含めた上限まで）・屍者の枠のうちの膨れ屍。 */
+function planOdds(g: Game, s: Settlement, site?: { biome?: number }): { w: number; sk: number; bl: number } {
   const age = ageOf(g, s);
   const mods = g.world.mods;
-  const r = g.rng.next();
   // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
   let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
   if (blessed(g, s, 'lamp')) pW *= 0.15;
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
-  if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
-  if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';
+  const w = age >= 6 - mods.earlyWraith ? Math.min(0.6, pW) : 0;
+  const sk = age >= 4 - mods.earlySkeleton ? Math.min(0.85, Math.min(0.6, pW) + pS) : w;
   // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに（設計書 §28）。
-  const pB = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
-  if (pB > 0 && g.rng.chance(pB)) return 'bloated';
+  const bl = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
+  return { w, sk: Math.max(w, sk), bl };
+}
+
+export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
+  const o = planOdds(g, s, site);
+  const r = g.rng.next();
+  if (r < o.w) return 'wraith';
+  if (r < o.sk) return 'skeleton';
+  if (o.bl > 0 && g.rng.chance(o.bl)) return 'bloated';
   return 'zombie';
+}
+
+/** 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜ける死霊の分を数える。§36）。 */
+export function wraithsOf(g: Game, s: Settlement, power: number): number {
+  const sites = raidSites(g, s);
+  if (!sites.length || power <= 0) return 0;
+  let n = 0;
+  for (const st of sites) {
+    const o = planOdds(g, s, st);
+    const cost = o.w * USTATS.wraith.cost + (o.sk - o.w) * USTATS.skeleton.cost + (1 - o.sk) * ((1 - o.bl) * USTATS.zombie.cost + o.bl * USTATS.bloated.cost);
+    n += (power / cost) * o.w;
+  }
+  return n / sites.length;
 }
 
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {

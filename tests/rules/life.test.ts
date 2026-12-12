@@ -11,6 +11,8 @@ import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
 import { noRaids, jumpToDusk, jumpToDawn, toDawn, toDay, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
 import * as Life from '../../src/game/life';
+import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import * as UndeadSys from '../../src/game/undead';
 
 /** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
 function knockDown(g: Game): void {
@@ -277,5 +279,32 @@ describe('数字で進める集落の働き手', () => {
     farmer.job = 'farmer';
     Life.abstractTick(g, s, 60);
     expect(farms.some((f) => f.growth! > 0)).toBe(true);
+  });
+});
+
+describe('数字の夜襲の死霊（§36）', () => {
+  test('死霊は柵を抜けるので、守りが強さを上回る夜でも、籠もった人を啜り殺すことがある。火が灯るほど少ない', () => {
+    const deaths = (lit: boolean) => {
+      const g = newGame();
+      noRaids(g);
+      const s = fencedOf(g);
+      teleport(g, WORLD_W - 50, WORLD_H - 50);
+      s.foundedDay = g.clock.day - 20; // 死霊の来る頃
+      const fires = g.bOf(s).filter((b) => b.type === 'brazier' || b.type === 'watchtower');
+      for (const b of fires) b.unlit = !lit;
+      const power = Life.defenseOf(g, s) - 1; // 守りは破られない
+      expect(UndeadSys.wraithsOf(g, s, power), '群れに死霊が入る').toBeGreaterThan(0);
+      let n = 0;
+      for (let i = 0; i < 40; i++) {
+        const before = g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length;
+        Life.resolveRaid(g, s, power, 'normal');
+        n += g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length - before;
+        if (s.fallen) break;
+      }
+      return { n, fires: fires.length };
+    };
+    const dark = deaths(false), lit = deaths(true);
+    expect(dark.n, '火のない夜は啜り殺される').toBeGreaterThan(0);
+    if (lit.fires > 0) expect(lit.n).toBeLessThan(dark.n);
   });
 });
