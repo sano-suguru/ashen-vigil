@@ -151,8 +151,12 @@ describe('穢れの元', () => {
       for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
         n++;
         const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
-        expect(w.baseNav[at(-5)], w.sites[it.site].name).toBe(N_BLOCK);
-        expect(w.baseNav[at(9)], w.sites[it.site].name).not.toBe(N_BLOCK);
+        // 奥の壁から戸口の壁まで、どの向きの蔵でも壁の下は塞ぐ。
+        for (const v of [-10.5, -5, 0, 2.5]) for (const u of [-11.5, 0, 11.5]) {
+          const k = w.cellOf(it.x + u * Math.cos(it.rot) - v * Math.sin(it.rot), it.y + u * Math.sin(it.rot) + v * Math.cos(it.rot));
+          expect(w.baseNav[k], `${w.sites[it.site].name} (${u}, ${v})`).toBe(N_BLOCK);
+        }
+        expect(w.baseNav[at(12)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は壁と同じマスにかかることがある）
         const f = w.altarFront(w.sites[it.site]);
         expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
       }

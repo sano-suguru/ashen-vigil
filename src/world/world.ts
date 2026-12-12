@@ -2499,16 +2499,19 @@ export class World {
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
     const c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
-    for (let u = -SHED_HALF_W; u <= SHED_HALF_W; u += CELL / 2)
-      for (let v = SHED_BACK; v <= SHED_FRONT; v += CELL / 2) {
+    // 端の値も必ず見て、マスの四分の一で刻む（粗く刻むと、向きによって壁の端の下のマスを飛ばして開いてしまう）。
+    const steps = (lo: number, hi: number) => { const o: number[] = []; for (let t = lo; t < hi; t += CELL / 4) o.push(t); o.push(hi); return o; };
+    for (const u of steps(-SHED_HALF_W, SHED_HALF_W))
+      for (const v of steps(SHED_BACK, SHED_FRONT)) {
         const k = this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c);
         if (!seen.has(k)) { seen.add(k); fn(k); }
       }
   }
 
-  /** 空の蔵の縁のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない。描く側も同じ決まりで隠す）。 */
+  /** 空の蔵のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない。描く側も同じ決まりで隠す）。 */
   shedCovered(it: SceneItem): boolean {
-    return shedOutline(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
+    // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。
+    return shedArea(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
   }
 
   /** 物が塞ぐか（描かない物・取り尽くした木と岩・当たりのない物は塞がない）。 */
@@ -2815,7 +2818,7 @@ function shedArea(x: number, y: number, rot: number): [number, number][] {
   return out;
 }
 /** 空の蔵の壁の立つ所（模型の真ん中から。横の半ば・奥・戸口の側。戸口は +y）。 */
-const SHED_HALF_W = 12, SHED_BACK = -11, SHED_FRONT = 2;
+const SHED_HALF_W = 12, SHED_BACK = -11, SHED_FRONT = 3;
 /** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
 const SHED_CLEAR = GRANARY_R * 1.42;
 /** 飢えた骸どうしの間（体の長さほど）。 */
