@@ -2205,8 +2205,9 @@ export class Renderer {
   }
 
   /**
-   * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。人の絵は 16 の向きしか持たないので、カメラを回している間は
-   * 家（向きを刻まずに描く）と骸の向きが少しずれる。止まれば揃う（家の向きは world.ts で 16 の向きに揃えてある）。
+   * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。家の模型も人の絵も、カメラの回りを含めて同じ 16 の向きに丸めて
+   * 焼くので、家の向きを 16 の向きに揃えておけば（world.ts）、カメラを回している間も骸は寝床に沿う。
+   * 家の後ろに主人公がいる時、骸は主人公の上に描かれるが、隠れた主人公の輪郭は家の形の所に一番上の層で描く（endXray）ので、骸の上にも出る。
    */
   private bedOf(it: { x: number; y: number; rot: number }, i: number): { sp: ReturnType<typeof abedFigure>; x: number; y: number } {
     const c = Math.cos(it.rot), sn = Math.sin(it.rot);
