@@ -4,6 +4,8 @@
 // 規則（骸骨兵の盾など）は動きの角度（u.heading。間合いの中では狙う者の方）をそのまま使い、ここでは「描く向き」だけを遅らせる。
 //   - 歩いている間は、新しい向きが FACE_MIN 秒続き、かつ歩きのフレームが変わった時に切り替える
 //     （向きの変化を足の動きに紛れさせる）。フレームが変わらなくても FACE_HOLD 秒続けば切り替える。
+//   - 切り替えた直後は、元の向きへは FACE_BACK 秒たつまで戻さない。境目に沿ってジグザグに歩くと、本当の向きが
+//     二つの向きに何分の一秒ずつ交互に留まり、FACE_MIN・FACE_HOLD を越えるので、留まりだけ見ていると行き来が残る。
 //   - 歩いていない時（立ち止まる・攻撃・よろめくなど）は、すぐその向きにする。
 import type { Dir } from '../art/kinds';
 
@@ -11,6 +13,8 @@ import type { Dir } from '../art/kinds';
 export const FACE_MIN = 0.1;
 /** 歩きのフレームが変わらなくても、これだけ続けば切り替える。 */
 export const FACE_HOLD = 0.3;
+/** 切り替えてから、元の向きへ戻せるまでの秒数。 */
+export const FACE_BACK = 0.6;
 
 export interface FaceState<T extends number = Dir> {
   /** 描いている向き。 */
@@ -21,6 +25,9 @@ export interface FaceState<T extends number = Dir> {
   since: number;
   /** 最後に見た歩きのフレーム。 */
   frame: number;
+  /** 最後の切り替えの前に描いていた向きと、切り替えた時刻（歩いている間の切り替えだけ）。 */
+  prev?: T;
+  switchedAt?: number;
 }
 
 /** 描く向きを返す（st は描くたびに引き継ぐ。初めは undefined）。now は秒。 */
@@ -32,7 +39,11 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
   st.want = want;
   const held = now - st.since;
   if (!walking) st.dir = want;
-  else if (st.dir !== want && ((frame !== st.frame && held >= FACE_MIN) || held >= FACE_HOLD)) st.dir = want;
+  else if (st.dir !== want && ((frame !== st.frame && held >= FACE_MIN) || held >= FACE_HOLD) && !(want === st.prev && now - (st.switchedAt ?? -Infinity) < FACE_BACK)) {
+    st.prev = st.dir;
+    st.switchedAt = now;
+    st.dir = want;
+  }
   st.frame = frame;
   return st;
 }
