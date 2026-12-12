@@ -171,6 +171,30 @@ describe('穢れの元', () => {
     expect(w.baseNav[inside]).not.toBe(N_BLOCK);
   });
 
+  test('集落の輪を広げて塗り足した土が空の蔵にかかっても、蔵は片付いて歩けるようになる（片付けの前に塗った所だけでなく）', () => {
+    const w = new World(3);
+    const it = w.sceneItems.find((o) => o.thing === 'granary')!;
+    const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
+    w.paintVillage(it.x, it.y, 40);
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+  });
+
+  test('空の蔵の中に、木や岩などの当たる物は立っていない', () => {
+    let n = 0;
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
+        n++;
+        for (const p of w.props) {
+          if (p.hidden || p.r <= 0 || Math.hypot(p.x - it.x, p.y - it.y) > 30) continue;
+          const dx = p.x - it.x, dy = p.y - it.y;
+          const u = dx * Math.cos(it.rot) + dy * Math.sin(it.rot), v = -dx * Math.sin(it.rot) + dy * Math.cos(it.rot);
+          expect(Math.abs(u) < 14 && Math.abs(v) < 14, `${w.sites[it.site].name} の ${p.kind}`).toBe(false);
+        }
+      }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {
     for (const sex of ['m', 'f'] as const) {
       const l = { sex, age: 'adult' as const, job: 'none' as const, hair: 0, skin: 0, cloth: 0 };

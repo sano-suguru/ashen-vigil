@@ -1389,7 +1389,7 @@ export class World {
         if (thing === 'granary') {
           famine.shed = null; famine.lain.length = 0;
           // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
-          if (shedOutline(x, y, shedRot(x, y)).some(([px, py]) => !free1(px, py))) return false;
+          if (shedArea(x, y, shedRot(x, y)).some(([px, py]) => !free1(px, py))) return false;
           famine.shed = { x, y };
           return true;
         }
@@ -2256,6 +2256,13 @@ export class World {
   /** 村の土だけを塗り足す（柵の輪を広げた時。物の片付けや通行の作り直しはしない）。 */
   paintVillage(x: number, y: number, r: number): void {
     this.paintDisc(x, y, r, G_VILLAGE, true);
+    // 輪を広げて塗り足した土が空の蔵にかかれば、蔵は片付く（描かず、塞がない）。
+    const opened = new Set<number>();
+    this.openCoveredSheds(x, y, r * RAGGED_OUT, opened);
+    if (!opened.size) return;
+    this.remark(opened);
+    this.navVersion++;
+    this.noteLand(this.landOpened, opened);
   }
 
   /** r は村の土を塗る広さ（柵の輪のすぐ外まで）。縁はぼかし、輪を広げたら塗り足す。 */
@@ -2316,15 +2323,7 @@ export class World {
       });
     }
     // 集落の地面に覆われた空の蔵も片付く（描く側も同じく隠す）。
-    for (const it of this.sceneItems) {
-      if (it.thing !== 'granary' || dist(it.x, it.y, x, y) > r + SHED_CLEAR || !this.shedCovered(it)) continue;
-      this.eachShedCell(it, (k) => {
-        if (this.baseNav[k] !== N_BLOCK || this.propCell[k] !== -1 || this.cellBlocks(k)) return;
-        this.baseNav[k] = N_FREE;
-        if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
-        opened.add(k);
-      });
-    }
+    this.openCoveredSheds(x, y, r, opened);
     this.remark(opened, gone);
     this.navVersion++;
     this.noteLand(this.landOpened, opened);
@@ -2468,11 +2467,30 @@ export class World {
       this.cliffMemoOn = false;
     }
     for (const s of this.sites) this.blockAltar(s);
-    for (const it of this.sceneItems) if (it.thing === 'granary' && !this.shedCovered(it)) this.eachShedCell(it, (k) => {
+    for (const it of this.sceneItems) if (it.thing === 'granary') this.blockShed(it);
+  }
+
+  /** 空の蔵の壁の内を塞ぐ（集落に覆われて片付いた蔵は塞がない）。重なった物を取っても開かないよう、物の番号を外す。 */
+  private blockShed(it: SceneItem): void {
+    if (this.shedCovered(it)) return;
+    this.eachShedCell(it, (k) => {
       this.baseNav[k] = N_BLOCK;
       this.propCell[k] = -1;
       if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
     });
+  }
+
+  /** (x, y) から r の内で、集落の地面に覆われて片付いた空の蔵の壁の内を開け、開けたマスを opened に足す。 */
+  private openCoveredSheds(x: number, y: number, r: number, opened: Set<number>): void {
+    for (const it of this.sceneItems) {
+      if (it.thing !== 'granary' || dist(it.x, it.y, x, y) > r + SHED_CLEAR || !this.shedCovered(it)) continue;
+      this.eachShedCell(it, (k) => {
+        if (this.baseNav[k] !== N_BLOCK || this.propCell[k] !== -1 || this.cellBlocks(k)) return;
+        this.baseNav[k] = N_FREE;
+        if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
+        opened.add(k);
+      });
+    }
   }
 
   /**
@@ -2488,7 +2506,7 @@ export class World {
       }
   }
 
-  /** 空の蔵の縁のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない）。 */
+  /** 空の蔵の縁のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない。描く側も同じ決まりで隠す）。 */
   shedCovered(it: SceneItem): boolean {
     return shedOutline(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
   }
@@ -2735,6 +2753,7 @@ export class World {
     }
     const altar = footprint('altar:0')!;
     for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
+    for (const it of this.sceneItems) if (it.thing === 'granary' && touches(it.x, it.y, SHED_CLEAR + CELL)) this.blockShed(it);
   }
 }
 
@@ -2786,6 +2805,13 @@ export function shedOutline(x: number, y: number, rot: number): [number, number]
   for (let u = -GRANARY_R; u <= GRANARY_R; u += GRANARY_R / 2)
     for (let v = -GRANARY_R; v <= GRANARY_R; v += GRANARY_R / 2)
       if (Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R) out.push([x + u * c - v * sn, y + u * sn + v * c]);
+  return out;
+}
+/** 空の蔵の軒と倒れた戸までの四角の内を、マスの半分おきに埋める点（建てる所を選ぶ時に、間の小さな物も見落とさない）。 */
+function shedArea(x: number, y: number, rot: number): [number, number][] {
+  const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [];
+  for (let u = -GRANARY_R; u <= GRANARY_R; u += CELL / 2)
+    for (let v = -GRANARY_R; v <= GRANARY_R; v += CELL / 2) out.push([x + u * c - v * sn, y + u * sn + v * c]);
   return out;
 }
 /** 空の蔵の壁の立つ所（模型の真ん中から。横の半ば・奥・戸口の側。戸口は +y）。 */
