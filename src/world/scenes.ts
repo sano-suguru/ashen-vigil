@@ -144,6 +144,8 @@ export interface SceneItem {
   purified?: boolean;
   /** 下の物に積んだ高さ（積み上げた亡骸の山）。 */
   z?: number;
+  /** 集落の土に覆われて片付いた（空の蔵だけ。後で集落が落ちて土が荒れ地に変わっても、片付いたまま）。 */
+  cleared?: boolean;
 }
 
 export interface PlacedScene {

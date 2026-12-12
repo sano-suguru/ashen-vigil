@@ -2509,10 +2509,16 @@ export class World {
       }
   }
 
-  /** 空の蔵のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない。描く側も同じ決まりで隠す）。 */
+  /**
+   * 空の蔵が片付いたか：どこかに集落の土が広がれば片付き、描かず、塞がない（描く側も同じ決まりで隠す）。
+   * 一度片付けば、後で集落が落ちて土が荒れ地に変わっても戻さない（燃えた集落の中に蔵が建ち直って見えてしまう）。
+   */
   shedCovered(it: SceneItem): boolean {
+    if (it.cleared) return true;
     // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。
-    return shedArea(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
+    if (!shedArea(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE)) return false;
+    it.cleared = true;
+    return true;
   }
 
   /** 物が塞ぐか（描かない物・取り尽くした木と岩・当たりのない物は塞がない）。 */

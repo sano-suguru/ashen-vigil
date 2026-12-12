@@ -5,7 +5,7 @@
 // 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
-import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE, SHED_CLEAR } from '../world/world';
+import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE, SHED_CLEAR as SHED_CLEAR__ } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
 import { Rng, hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
@@ -13,7 +13,7 @@ import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 import { B_FOREST, B_HIGH } from '../world/terrain';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
-const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
+const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__, SHED_CLEAR_ = SHED_CLEAR__;
 const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
 
 export type DecorName = 'tuft' | 'stones' | 'bonebits' | 'reeds' | 'wetrock' | 'driftwood' | 'snag' | 'boulder';
@@ -106,7 +106,7 @@ class Field {
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);
-    for (const it of w.sceneItems) if (it.thing === 'granary') c.add(it.x, it.y, SHED_CLEAR); // 空の蔵は場面の空ける丸の外まで広がる
+    for (const it of w.sceneItems) if (it.thing === 'granary') c.add(it.x, it.y, SHED_CLEAR_); // 空の蔵は場面の空ける丸の外まで広がる
     for (const p of w.props) {
       if (p.kind === 'townmark' || p.kind === 'landmark') c.add(p.x, p.y, p.r + 16);
       // 崩れた家は、壁の内側だけ（壁の足元は石の濃い所なので空けない）。

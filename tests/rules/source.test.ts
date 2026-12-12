@@ -167,6 +167,11 @@ describe('穢れの元', () => {
     expect(w.baseNav[inside]).not.toBe(N_BLOCK);
     w.rebuildBaseNav(); // 読み込み直しても塞ぎ直さない
     expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+    // その集落が落ちて土が荒れ地に変わっても、蔵は戻らない（読み込み直す時も、建てた後で落ちた跡に塗り直す）。
+    w.burnSettlement(it.x, it.y);
+    w.rebuildBaseNav();
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
   });
 
   test('集落の輪を広げて塗り足した土が空の蔵にかかっても、蔵は片付いて歩けるようになる（片付けの前に塗った所だけでなく）', () => {
@@ -200,7 +205,7 @@ describe('穢れの元', () => {
       let neck = -1;
       for (let at = 0; at < c.mat.length; at++) if (c.mat[at] && c.part[at] === Part.Head) neck = Math.max(neck, Math.floor(at / c.w) % c.d);
       const row = (x: typeof c, j: number) => { let n = 0; for (let k = 0; k < x.h; k++) for (let i = 0; i < x.w; i++) if (x.mat[x.idx(i, j, k)]) n++; return n; };
-      const torsoEnd = neck + 9;
+      const torsoEnd = neck + (sex === 'f' ? 7 : 8); // 削るのは首から胴の長さ（女 7.3・男 8.2）の段まで
       let torso = 0;
       for (let j = neck + 1; j <= torsoEnd; j++) torso += row(c, j) - row(m, j);
       expect(torso, sex).toBeGreaterThan(0);
