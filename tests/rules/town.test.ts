@@ -92,9 +92,14 @@ describe('町の跡の骨組み', () => {
   });
 
   test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
+    // 川のそばの水車村がある世界を探す（決めた世界に川のそばの水車村があるとは限らない）。
+    const mills: { w: World; t: (typeof towns)[number]['t'] }[] = [];
+    for (let sd = 1; sd <= 40 && mills.length < 3; sd++) {
+      const w = new World(sd);
+      for (const t of w.towns) if (t.kind === 'mill' && w.waterEdge(t.mark.x, t.mark.y) < 120) mills.push({ w, t });
+    }
     let n = 0;
-    for (const { w, t } of towns) {
-      if (t.kind !== 'mill') continue;
+    for (const { w, t } of mills) {
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
       const wheel = w.waterEdge(m.x + dx * 60, m.y + dy * 60), door = w.waterEdge(m.x - dx * 60, m.y - dy * 60);

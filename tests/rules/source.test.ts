@@ -110,15 +110,18 @@ describe('穢れの元', () => {
     let n = 0;
     for (const w of famineWorlds()) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'famine')) {
-        n++;
         const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
-        const [granary] = near('granary');
-        expect(near('granary').length, s.name).toBe(1);
+        const bodies = near('starved');
+        expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
+        // 蔵は脇にも前にも建たなければ、骸と鴉だけが残る（scenes.ts）。建った所だけ確かめる。
+        const sheds = near('granary');
+        expect(sheds.length, s.name).toBeLessThanOrEqual(1);
+        if (!sheds.length) continue;
+        n++;
+        const [granary] = sheds;
         // 戸口（模型の +y）は穢れの元の方を向く。
         const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
         expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
-        const bodies = near('starved');
-        expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
         // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
         const dg = Math.hypot(granary.x - s.altarX, granary.y - s.altarY);
         expect(bodies.some((b) => Math.hypot(b.x - s.altarX, b.y - s.altarY) < dg), s.name).toBe(true);
