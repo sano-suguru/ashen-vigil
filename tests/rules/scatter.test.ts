@@ -145,7 +145,14 @@ describe('飾りの置き場所', () => {
 
   test('焦げ跡で草むらが消えるかは、地面の絵と同じ揺れた縁で決まる', () => {
     const g = newGame();
-    const cx = g.home.x + 600, cy = g.home.y + 200;
+    // 焦げ跡の縁の揺れる帯（半径の 0.7〜1.3 倍）に草むらの多い所（水や森の多い所では草むらが少なく、縁の揺れを確かめられない）。
+    const ring = (x: number, y: number) => around(g, x, y, 300).filter((d) => d.name === 'tuft' && Math.abs(Math.hypot(d.x - x, d.y - y) - 120) < 36).length;
+    let cx = g.home.x + 600, cy = g.home.y + 200, most = ring(cx, cy);
+    for (let a = 0; a < 6.28 && most < 30; a += 0.5)
+      for (const d of [500, 700, 900]) {
+        const x = g.home.x + Math.cos(a) * d, y = g.home.y + Math.sin(a) * d, n = ring(x, y);
+        if (n > most) { most = n; cx = x; cy = y; }
+      }
     const before = around(g, cx, cy, 300).filter((d) => d.name === 'tuft');
     const sc = { x: cx, y: cy, r: 120, age: 0 };
     g.world.scorches.push(sc);
