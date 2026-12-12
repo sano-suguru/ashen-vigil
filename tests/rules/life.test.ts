@@ -261,5 +261,10 @@ describe('数字で進める集落の働き手', () => {
     for (const f of farms) f.growth = 0;
     Life.abstractTick(g, s, 60);
     for (const f of farms) expect(f.growth).toBe(0);
+    // 同じ所で、ほかの住民が農夫なら育つ（季節や穢れのせいで育たないのではない）。
+    const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15)!;
+    farmer.job = 'farmer';
+    Life.abstractTick(g, s, 60);
+    expect(farms.some((f) => f.growth! > 0)).toBe(true);
   });
 });

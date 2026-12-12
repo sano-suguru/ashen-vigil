@@ -268,18 +268,33 @@ describe('祓い手', () => {
 });
 
 describe('務めの割り当て', () => {
-  test('畑があるのに農夫が欠けたら、採集人か狩人を農夫に回す（主人公は農夫に数えない）', () => {
+  test('食べ物を稼ぐ者（農夫・狩人）がいなければ、出来上がった畑のある集落では採集人を農夫に回す（主人公は数えない）', () => {
     const g = newGame();
     const s = g.home, hero = g.resident(g.heroRid)!;
-    expect(g.bOf(s).some((b) => b.type === 'farm'), '始まりの集落に畑がある').toBe(true);
-    hero.job = 'farmer';
-    for (const r of g.rOf(s)) if (r !== hero && r.job === 'farmer') r.job = 'gatherer';
-    expect(g.rOf(s).some((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')).toBe(true);
+    const farms = g.bOf(s).filter((b) => b.type === 'farm');
+    expect(farms.some((b) => b.progress >= 1 && !b.broken), '始まりの集落に出来上がった畑がある').toBe(true);
+    const others = () => g.rOf(s).filter((r) => r !== hero);
+    const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
+    reset();
+    expect(others().some((r) => r.age >= 15 && r.job === 'gatherer')).toBe(true);
     Residents.assignJobs(g, s);
-    expect(g.rOf(s).filter((r) => r !== hero && r.job === 'farmer').length).toBeGreaterThan(0);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
     expect(hero.job).toBe('farmer');
+    // 狩人がいれば食べ物は入るので、回さない（狩人も農夫にしない）。
+    reset();
+    const hunter = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    hunter.job = 'hunter';
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(0);
+    expect(hunter.job).toBe('hunter');
+    // 畑がまだ縄張りだけなら回さない（刈る畑がない）。
+    reset();
+    const was = farms.map((b) => b.progress);
+    for (const b of farms) b.progress = 0;
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(0);
+    farms.forEach((b, k) => { b.progress = was[k]; });
   });
-
 
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();

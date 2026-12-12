@@ -150,7 +150,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     if (r.alive) Residents.eatFromStock(g, r);
   }
   if (g.night || s.fallen) return;
-  // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。
+  // 主人公は自分の体で動き（時が流れる間は家に籠もる。§33 の 7）、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
