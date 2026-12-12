@@ -144,7 +144,8 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     if (r.alive) Residents.eatFromStock(g, r);
   }
   if (g.night || s.fallen) return;
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
