@@ -86,6 +86,8 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
  * 表に入れる形：[形の名前, 模型の名前, 型（いくつかなら重ねた形）, 模型のマス一つの大きさ]。
  * 建物は BUILDING_SCALE、地形の物は PROP_SCALE（constants.ts）で描くのと同じ大きさ。
  */
+/** 歩けるマスを塞ぐ場面の物の模型（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
+export const SCENE_SOLIDS = [17, 20, 21] as const;
 export function footSources(): [string, string, number[], number][] {
   const range = (n: number) => Array.from({ length: n }, (_, i) => i);
   const B = 2.5;
@@ -95,5 +97,7 @@ export function footSources(): [string, string, number[], number][] {
     out.push([m, m, range(n), B]);
   for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['camp', 1, 1], ['altar', 1, 2.5]] as const)
     for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
+  // 人の背丈ほどある場面の物（空の蔵・鐘の台・閉ざした家。art/scatter.ts の RELIC の番号）。人と同じ粒（1 ボクセル＝1 単位）。
+  for (const v of SCENE_SOLIDS) out.push([`relic:${v}`, 'relic', [v], 1]);
   return out;
 }

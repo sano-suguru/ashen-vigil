@@ -24,7 +24,7 @@ import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
-import { RELIC, DROP_KINDS } from '../art/scatter';
+import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
@@ -2204,6 +2204,26 @@ export class Renderer {
   }
 
   /**
+   * 閉ざした家の寝床の骸を、家の内の形（壁のいちばん低い上の縁の高さで見た、壁の内側の四角）で切って描く。
+   * 骸は家の後に重ねるので、切らないと手前の壁の上に骸がかかる。壁の内の形の中なら、手前の壁より奥で、奥の壁より手前にある。
+   */
+  private drawBed(it: { x: number; y: number; rot: number }, bed: { sp: ReturnType<typeof abedFigure>; x: number; y: number }): void {
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot), ctx = this.ctx;
+    const path = new Path2D();
+    [[-HUT_IN_U, -HUT_IN_V], [HUT_IN_U, -HUT_IN_V], [HUT_IN_U, HUT_IN_V], [-HUT_IN_U, HUT_IN_V]].forEach(([u, v], k) => {
+      const p = this.cam.toScreen(it.x + u * c - v * sn, it.y + u * sn + v * c, HUT_WALL_Z);
+      if (k) path.lineTo(p.x, p.y); else path.moveTo(p.x, p.y);
+    });
+    path.closePath();
+    ctx.save(); ctx.clip(path);
+    const nOn = this.normalsOn && ctx === this.sctx;
+    if (nOn) { this.nctx.save(); this.nctx.clip(path); }
+    this.drawSprite(bed.sp, bed.x, bed.y, BED_Z);
+    if (nOn) this.nctx.restore();
+    ctx.restore();
+  }
+
+  /**
    * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。家の模型も人の絵も、カメラの回りを含めて同じ 16 の向きに丸めて
    * 焼くので、家の向きを 16 の向きに揃えておけば（world.ts）、カメラを回している間も骸は寝床に沿う。
    * 家の後ろに主人公がいる時、骸は主人公の上に描かれるが、隠れた主人公の輪郭は家の形の所に一番上の層で描く（endXray）ので、骸の上にも出る。
@@ -2508,7 +2528,7 @@ export class Renderer {
           this.occluding = shed;
           this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, sc, see);
           this.occluding = false;
-          if (bed) this.drawSprite(bed.sp, bed.x, bed.y, BED_Z);
+          if (bed) this.drawBed(it, bed);
         }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, sc) });
         return;
       }

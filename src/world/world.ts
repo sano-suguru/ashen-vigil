@@ -2543,21 +2543,12 @@ export class World {
   }
 
   /**
-   * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：壁・柱・脚の立つ所（SOLID_SCENE の walls）。
-   * 地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
+   * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：模型の膝より高い壁・柱・脚の立つ所
+   * （ほかの物と同じ足あとの表。設計書 §31「絵とマス」）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
-    const solid = SOLID_SCENE[it.thing];
-    if (!solid) return;
-    const c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
-    // 端の値も必ず見て、マスの四分の一で刻む（粗く刻むと、向きによって壁の端の下のマスを飛ばして開いてしまう）。
-    const steps = (lo: number, hi: number) => { const o: number[] = []; for (let t = lo; t < hi; t += CELL / 4) o.push(t); o.push(hi); return o; };
-    for (const [u0, u1, v0, v1] of solid.walls)
-      for (const u of steps(u0, u1))
-        for (const v of steps(v0, v1)) {
-          const k = this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c);
-          if (!seen.has(k)) { seen.add(k); fn(k); }
-        }
+    const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
+    if (f) eachFootCell(f, it.x, it.y, it.rot, fn);
   }
 
   /**
@@ -2873,13 +2864,13 @@ export function propRot(p: Prop, i: number): number {
 }
 
 /**
- * 人の背丈ほどある場面の物（建物）の形：r は軒・倒れた戸・綱まで含めた半ばの幅、walls は歩けるマスを塞ぐ四角
- * （模型の真ん中から、向きに沿った横 u と前後 v の範囲。+v が戸口の側）。模型（art/scatter.ts）の壁・柱の立つ所に合わせる。
+ * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
+ * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
  */
-export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; walls: [number, number, number, number][] }>> = {
-  granary: { r: 14, walls: [[-12, 12, -11, 3]] },
-  barredhut: { r: 19, walls: [[-17, 17, -13, 13]] },
-  bellframe: { r: 13, walls: [[-9, -7, -1, 1], [7, 9, -1, 1]] }, // r は柱の外へ斜めに張った支えの先まで
+export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
+  granary: { r: 14, foot: 'relic:17' },
+  barredhut: { r: 20, foot: 'relic:21' },
+  bellframe: { r: 13, foot: 'relic:20' }, // r は柱の外へ斜めに張った支えの先まで
 };
 /** 建物のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
 export function solidClear(thing: SceneThing): number {
