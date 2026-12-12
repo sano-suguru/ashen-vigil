@@ -609,7 +609,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     const G = globalThis as unknown as { ImageData?: unknown };
     const had = G.ImageData;
     const st = snowState();
-    G.ImageData ??= class { data: Uint8ClampedArray; constructor(public width: number, public height: number) { this.data = new Uint8ClampedArray(width * height * 4); } };
+    G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
     setObjectSnow(1);
     try {
       beginBakeFrame();
