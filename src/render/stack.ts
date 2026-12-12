@@ -239,7 +239,7 @@ export function bakedFor(name: ModelName, variant: number, angle: number, ruin: 
   const e = baked.get(key);
   if (e) { touch(e.page); return e.b; }
   const big = bigBaked.get(key);
-  if (big) return big;
+  if (big) { bigBaked.delete(key); bigBaked.set(key, big); return big; }
   if (overlayMs >= SNOW_SWAP_MS) return null;
   // いまの段を一時 sn にして焼く（焼く時の鍵と模型が sn になる）。前の段の絵を探す分かれ道には入らない。
   const t0 = performance.now(), keep = snow;

@@ -924,7 +924,8 @@ export class Renderer {
     this.ctx = this.sctx;
     pm('文字の層');
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 フレームに 3ms まで）。
-    if (this.camStill) bakeIdle(3);
+    // 雪の段の替わり目の間は、先に焼く待ち行列（前の段の絵）を焼かない（終われば要らない絵で、重ねる絵の置き場と時間を取る）。
+    if (this.camStill && !this.snowFade) bakeIdle(3);
     // 崩れ落ちる途中の絵は、カメラが動いていても焼く（崩れ始めてから使うまでが短い）。
     fallIdle(4);
     pm('先に焼く絵');
@@ -2977,12 +2978,15 @@ export class Renderer {
   }
 
   /**
-   * 雪の段の替わり目に、新しい段の絵を前の段の絵の上に重ねる。灯った窓は、重ねた絵で覆った分だけ描き足す
+   * 雪の段の替わり目に、新しい段の絵を前の段の絵の上に重ねる。灯った窓は、重ねた絵で覆った分を描き足して、前の明るさに戻す
    * （窓ごと重ねると、窓の灯りが二重になって明るくなる。窓を描かずに重ねると、覆った分だけ暗くなる）。
+   * 主人公にかかって形に抜く物は、抜いた所に窓の灯りがはみ出さないよう、描き足さない。
    */
   private drawOverlay(nb: Baked, dx: number, dy: number, dw: number, dh: number, a: number, see: boolean, flat: boolean, lean: number, by: number, homeId?: number): void {
     this.drawModelAt(nb, dx, dy, dw, dh, a, see, flat, lean, by);
-    if (nb.panes && homeId != null && this.litHomes.has(homeId)) this.drawPanes(this.ctx, nb.panes, dx, dy, dw, dh, a, nb.sw, nb.sh);
+    if (!nb.panes || homeId == null || !this.litHomes.has(homeId)) return;
+    if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) return;
+    this.drawPanes(this.ctx, nb.panes, dx, dy, dw, dh, 1, nb.sw, nb.sh, a);
   }
 
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
@@ -3001,12 +3005,13 @@ export class Renderer {
     if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha, b.sw, b.sh);
   }
 
-  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number): void {
+  /** over：窓の上を濃さ over の絵で覆った後に描き足す（覆う前の明るさに戻る濃さで描く。覆った絵の窓が暗ければ、ほぼ元に戻る）。 */
+  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number, over?: number): void {
     const kx = dw / sw, ky = dh / sh;
     for (const p of panes) {
       const light = this.paneLight[p.group];
       if (light <= 0) continue;
-      ctx.globalAlpha = alpha * light;
+      ctx.globalAlpha = over == null ? alpha * light : over / (1 - light + light * over);
       ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
     }
     ctx.globalAlpha = 1;
