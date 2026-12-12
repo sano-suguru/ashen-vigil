@@ -443,24 +443,41 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かし始めたら、前の段の雪で焼きかけていた塊は焼き直す', () => {
+  test('溶かす間に見えてきた塊も、前の段の絵で焼いて一緒に溶かす', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const had = new Set(inner.chunks.keys());
+      const wide = { x0: view.x0, y0: view.y0, x1: view.x1 + 3 * CHUNK, y1: view.y1 };
+      ground.draw(ctx, M, wide, 10);
+      const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
+      expect(fresh.length).toBeGreaterThan(0);
+      // 新しい段の雪でいきなり描かず、前の段の絵で新しい絵を待つ。
+      expect(fresh.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
+      frames = 0;
+      while (inner.swap && frames < 20000) { ground.draw(ctx, M, wide, SNOW_FADE_MS); frames++; }
+      expect(fresh.every((key) => !inner.chunks.get(key)!.stale && !inner.chunks.get(key)!.n)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かす途中でまた替わったら、新しい絵のなかった塊は前の段の絵も焼き直す', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
     try {
-      const k = g.body, cx = Math.floor(view.x1 / CHUNK) + 1, cy = Math.floor(k.y / CHUNK);
-      inner.chunks.delete(cx + cy * inner.cols);
       let frames = 0;
-      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) {
-        // 見えている塊が揃う前のフレームに、輪の塊を前の段の雪で焼き始めておく。
-        const x = inner as unknown as { job: { old: boolean; key: number } | null; startBake: (w: unknown, cx: number, cy: number, old: boolean) => { old: boolean; key: number } };
-        const holdStale = [...inner.chunks.values()].filter((e) => e.stale).length;
-        if (holdStale && !x.job) x.job = x.startBake(g.world, cx, cy, true);
-        ground.draw(ctx, M, view, 0);
-        frames++;
-      }
-      const job = (inner as unknown as { job: { old: boolean } | null }).job;
-      expect(job?.old ?? false).toBe(false);
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+      const e = inner.chunks.get(key)! as Pic & { redo?: boolean };
+      e.stale = true; e.n = undefined;
+      ground.setSnow(4, []);
+      expect(inner.swap!.from).toBe(3);
+      expect(e.redo).toBe(true);
     } finally {
       clock.mockRestore();
     }
@@ -507,8 +524,13 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     const k = g.body, wide = { x0: k.x - 6 * CHUNK, y0: k.y - 5 * CHUNK, x1: k.x + 6 * CHUNK, y1: k.y + 5 * CHUNK };
     const clock = steppingClock();
     try {
+      const had = new Set(inner.chunks.keys());
       ground.draw(ctx, M, wide, 0);
       expect(inner.swap).toBeNull();
+      // 前の段の雪で焼いてから焼き直すことはしない。
+      const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
+      expect(fresh.length).toBeGreaterThan(0);
+      expect(fresh.every((key) => !inner.chunks.get(key)!.stale)).toBe(true);
     } finally {
       clock.mockRestore();
     }

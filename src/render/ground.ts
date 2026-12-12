@@ -943,9 +943,15 @@ export class Ground {
     if (was.step !== step) {
       // 溶かしている途中でまた替わったら、溶かしている先の絵まで替え終えてから、次の段を待つ。
       // 新しい絵が揃うのを待つ間なら、前の絵のまま待ち続ける（焼いた新しい絵は古くなったので、焼き直して置き換える）。
-      if (this.swap && (instant || this.swap.fade === this.swap.fade)) this.endSwap(this.swap.fade === this.swap.fade);
+      // 溶かしている途中で終えた時、新しい絵のなかった塊は、二つ前の段の絵のまま残るので、前の段（いま溶かしていた先）の雪で焼き直す。
+      let behind: Chunk[] = [];
+      if (this.swap && (instant || this.swap.fade === this.swap.fade)) {
+        if (!instant) behind = [...this.chunks.values()].filter((e) => !e.n);
+        this.endSwap(this.swap.fade === this.swap.fade);
+      }
       if (this.chunks.size && !instant) this.swap ??= { from: was.step, old: was, fade: NaN };
       for (const e of this.chunks.values()) { e.stale = true; e.n = undefined; }
+      if (this.swap) for (const e of behind) e.redo = true;
       this.job = null;
       return;
     }
@@ -1037,7 +1043,7 @@ export class Ground {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
     if (!e) {
-      const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, this.holding);
+      const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, !!this.swap);
       this.bakeRows(job, Infinity);
       e = this.finishBake(job);
     }
@@ -1106,7 +1112,7 @@ export class Ground {
         if (key < 0) key = ring.find((k) => this.chunks.get(k)?.stale) ?? -1;
         if (key < 0) { this.hurry = false; return; }
         const e = this.chunks.get(key);
-        this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols), this.holding && (!e || !!e.redo));
+        this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols), !!this.swap && (!e || (this.holding && !!e.redo)));
       }
       if (!this.bakeRows(this.job, end)) return;
       this.finishBake(this.job);
@@ -1319,6 +1325,12 @@ export class Ground {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const gl = this.lifted;
+    // 覚えておける数より多くの塊が見えていると、焼いた塊を捨てては焼き直すので、新しい絵が揃わない。替わり目を待たずに焼けた所から替える。
+    // 見えてきた塊を前の段の雪で焼いてしまう前に（下の get より先に）終える。
+    if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) {
+      this.endSwap(this.swap.fade === this.swap.fade);
+      if (this.job?.old) this.job = null;
+    }
     const shown = this.drawList;
     shown.length = 0;
     for (let cy = cy0; cy <= cy1; cy++)
@@ -1329,14 +1341,10 @@ export class Ground {
       }
     // 雪の段の替わり目：見えている塊の新しい絵が揃ったら溶かし始め、溶かし終えたら新しい絵に替える。
     let fade = 0;
-    // 覚えておける数より多くの塊が見えていると、焼いた塊を捨てては焼き直すので、新しい絵が揃わない。替わり目を待たずに焼けた所から替える。
-    if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) this.endSwap(this.swap.fade === this.swap.fade);
     const sw = this.swap;
     if (sw) {
       if (sw.fade !== sw.fade && !stale.length) {
         sw.fade = now;
-        // 前の段の雪で焼きかけの塊は、焼き上がっても前の段の絵のまま取り残されるので、新しい段で焼き直す。
-        if (this.job?.old) this.job = null;
       }
       if (sw.fade === sw.fade) {
         fade = Math.max(0, (now - sw.fade) / SNOW_FADE_MS);
