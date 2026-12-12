@@ -10,7 +10,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
+import { getBaked, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -723,7 +723,7 @@ export class Renderer {
     }
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
-    // 石の小屋。夜半に脇の部屋を消し、明け方に残った一灯も弱める。
+    // 人の住む家の窓。夜半に脇の部屋を消し、明け方に表の部屋の灯も弱める。
     const arc = dayArc(g.cal, g.clock);
     const late = arc.night ? clamp((arc.at - 0.36) / 0.18, 0, 1) : arc.at < 0.5 ? 1 : 0;
     // 嵐で昼も暗い日は、戸口の光の範囲が正午に急に広がらないよう夜明けに戻す。
@@ -738,9 +738,11 @@ export class Renderer {
     this.litHomes.clear();
     // 深夜は戸口の光も狭める。ゲームの判定に使う灯りの広さは変えない。
     if (this.paneLight[0] > 0) {
-      for (const l of this.frameLights) if (l.cottageId != null) this.litHomes.add(l.cottageId);
+      for (const l of this.frameLights) if (l.homeId != null) this.litHomes.add(l.homeId);
       // 戸口の光を狭める夜半過ぎだけ、灯りの並びを写す（それまでは作り直さない）。
-      if (dimDoor && this.litHomes.size) this.frameLights = this.frameLights.map(l => l.cottageId == null ? l : { ...l, r: l.r * (1 - 0.22 * dimDoor) });
+      // 早送りの引いた眺めでは狭めない（人影のない景色で、人の住む家を大きな灯りで見せるため。light.ts）。
+      const far = this.scenery || !!g.flowing?.between;
+      if (dimDoor && !far && this.litHomes.size) this.frameLights = this.frameLights.map(l => l.homeId == null ? l : { ...l, r: l.r * (1 - 0.22 * dimDoor) });
     }
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
@@ -2954,15 +2956,17 @@ export class Renderer {
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
-    if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha);
+    if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha, b.sw, b.sh);
   }
 
-  private drawPanes(ctx: CanvasRenderingContext2D, panes: HTMLCanvasElement[], dx: number, dy: number, dw: number, dh: number, alpha: number): void {
-    panes.forEach((pane, i) => {
-      if (this.paneLight[i] <= 0) return;
-      ctx.globalAlpha = alpha * this.paneLight[i];
-      ctx.drawImage(pane, dx, dy, dw, dh);
-    });
+  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number): void {
+    const kx = dw / sw, ky = dh / sh;
+    for (const p of panes) {
+      const light = this.paneLight[p.group];
+      if (light <= 0) continue;
+      ctx.globalAlpha = alpha * light;
+      ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -3197,7 +3201,7 @@ export class Renderer {
 
   /** 絵を下書きの canvas に描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
   /** part：src のうち描く所（まとめ絵から切り出す時）。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked, panes?: HTMLCanvasElement[]): void {
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked, panes?: PaneMask[]): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -3221,7 +3225,7 @@ export class Renderer {
     // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
     if (panes) {
       c.globalCompositeOperation = 'source-atop';
-      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, alpha);
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, alpha, part!.sw, part!.sh);
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。

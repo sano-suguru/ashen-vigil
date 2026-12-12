@@ -66,8 +66,8 @@ export interface LightSource {
   pulse?: boolean;
   /** 人の住む家の灯り（描画用。蛾が寄る）。 */
   home?: boolean;
-  /** 灯るガラスを持つ石の小屋（house の variant 1）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。 */
-  cottageId?: number;
+  /** 人の住む家（倉庫は除く）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。 */
+  homeId?: number;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
   /** 灯そのものが光って見える芯の大きさ（描画用。世界の長さ）。火の芯と違い、火の粉も影も出さない（礼拝堂の灯塔の灯）。手前の建物や木に隠れた時は描かない。 */
@@ -187,7 +187,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
       const far = !!g.flowing?.between || scenery;
-      out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35, home: true, cottageId: b.type === 'house' && b.variant === 1 ? b.id : undefined });
+      out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35, home: true, homeId: b.type === 'house' ? b.id : undefined });
     }
   }
   // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。

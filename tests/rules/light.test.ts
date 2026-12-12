@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
+import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -264,4 +265,41 @@ test('石の小屋の煙は、平らな笠石の上の面から出る', () => {
   for (let z = 0; z < m.h; z++) if (m.get(x, y, z)) top = z;
   // 煙の点はボクセルの下の面の高さで数える。笠石のボクセルの上に来れば、口から立つ。
   expect(ch.z).toBe(top + 1);
+});
+
+describe('人の住む家の窓の灯り（§10）', () => {
+  test('どの家も、表の部屋に夜明けまで灯る窓を持ち、灯るのはガラスだけ（継ぎはぎの小屋は窓がない）', () => {
+    for (let v = 0; v < MODEL_VARIANTS.house; v++) {
+      const m = buildModel('house', v);
+      if (v === 6) {
+        expect(m.litPanes, `${v}`).toBeUndefined();
+        continue;
+      }
+      const rooms = new Set<number>();
+      let hi = 0;
+      m.litPanes!.forEach((p, i) => {
+        if (!p) return;
+        rooms.add(p & 3);
+        if (p & LIT_PANE_HI) hi++;
+        expect([MAT.pane, MAT.sash], `${v}`).toContain(matOf(m.vox[i]));
+      });
+      expect(rooms.has(1), `${v}`).toBe(true);
+      expect(hi, `${v}`).toBeGreaterThan(0);
+    }
+  });
+
+  test('人の住む家の戸口の灯りには家の id が付き、倉庫の灯りには付かない', () => {
+    const g = newGame();
+    run(g, 0.1);
+    const house = g.bOf(g.home).find((b) => b.type === 'house')!;
+    let store = g.bOf(g.home).find((b) => b.type === 'storehouse');
+    if (!store) { const sp = findSpot(g, g.home, 'storehouse')!; store = g.addBuilding(g.home, 'storehouse', sp.x, sp.y, 0, true); }
+    house.occupants.push(g.rOf(g.home)[0].id);
+    store.occupants.push(g.rOf(g.home)[1].id);
+    const homes = fresh(g).filter((l) => l.home);
+    expect(homes.find((l) => l.homeId === house.id)).toBeDefined();
+    const storeLight = homes.find((l) => Math.hypot(l.x - store.doorX, l.y - (store.doorY - 8)) < 1);
+    expect(storeLight).toBeDefined();
+    expect(storeLight!.homeId).toBeUndefined();
+  });
 });

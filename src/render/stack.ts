@@ -11,8 +11,22 @@ export const SQ = 0.5;
 // こうして、建物・木・人物のドットの太さを画面の上でそろえる（設計書 §10）。
 export const ANGLE_STEPS = 16;
 
+/** 灯るガラスの型の一枚（灯る画素を囲む四角）。src の (sx, sy) から w × h の所を、絵の左上から (ox, oy) ずらして重ねる。 */
+export interface PaneMask {
+  /** 夜明けまで灯る窓は 0、夜半までの窓は 1。 */
+  group: number;
+  src: HTMLCanvasElement;
+  sx: number;
+  sy: number;
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+}
+
 export interface Baked {
-  panes?: HTMLCanvasElement[];
+  /** 灯るガラスの型（灯る窓のある家だけ）。まとめ絵では、絵の真下に並べて同じまとめ絵に入れ、一緒に空ける。 */
+  panes?: PaneMask[];
   /**
    * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
    * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
@@ -284,7 +298,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     return null;
   }
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
-  if (rq > 4 || px.W > PAGE || px.H > PAGE) {
+  if (rq > 4 || px.W > PAGE || px.H + paneRoom(px) > PAGE) {
     bakeCount++;
     // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
@@ -292,7 +306,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) store.delete(store.keys().next().value!);
     return one;
   }
-  const at = allocate(px.W, px.H);
+  const at = allocate(px.W, px.H + paneRoom(px));
   if (!at) return null;
   bakeCount++;
   const { page, x, y } = at;
@@ -300,7 +314,14 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   page.nctx.putImageData(px.normal, x, y);
   page.keys.push(key);
   touch(page);
-  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
+  let py = y + px.H + GAP;
+  const panes = px.panes?.map((p) => {
+    page.ctx.putImageData(p.img, x, py);
+    const mask: PaneMask = { group: p.group, src: page.canvas, sx: x, sy: py, w: p.img.width, h: p.img.height, ox: p.ox, oy: p.oy };
+    py += p.img.height + GAP;
+    return mask;
+  });
+  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -329,7 +350,21 @@ function standalone(px: BakedPixels): Baked {
     c.getContext('2d')!.putImageData(img, 0, 0);
     return c;
   };
-  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
+  const panes = px.panes?.map((p): PaneMask => {
+    const c = document.createElement('canvas');
+    c.width = p.img.width;
+    c.height = p.img.height;
+    c.getContext('2d')!.putImageData(p.img, 0, 0);
+    return { group: p.group, src: c, sx: 0, sy: 0, w: c.width, h: c.height, ox: p.ox, oy: p.oy };
+  });
+  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+}
+
+/** 灯るガラスの型を、絵の下に並べるのに要る高さ。 */
+function paneRoom(px: BakedPixels): number {
+  let h = 0;
+  for (const p of px.panes ?? []) h += p.img.height + GAP;
+  return h;
 }
 
 /**
@@ -451,7 +486,8 @@ export function bakeIdle(budgetMs: number): void {
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
 interface BakedPixels {
-  panes?: HTMLCanvasElement[];
+  /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。 */
+  panes?: { group: number; img: ImageData; ox: number; oy: number }[];
   color: ImageData;
   normal: ImageData;
   W: number;
@@ -687,7 +723,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           const base = color < 0 ? td[si] : rgba(color);
           const u = Math.floor(alongRoof + offset - plank * width);
           const v = Math.floor(boardY - course * pitch);
-          o32[o] = mulRgba(base, shingleShade(u, v, course, plank, side, Math.floor(alongRoof)));
+          o32[o] = mulRgba(base, shingleShade(u, v, course, plank, side, Math.floor(alongRoof), slipped));
           continue;
         }
         n32[o] = top ? tn[si] : sn[si];
@@ -734,8 +770,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
   }
   // 最後まで見えているガラスだけを拾い、窓の桟や手前の壁には灯りを重ねない。
-  // 灯るガラスの型。組ごとに画素を集め、終わりに一度だけ canvas に書く。
+  // 灯るガラスの型。組ごとに画素と、それを囲む四角を集める。
   const paneData: (Uint32Array | undefined)[] | undefined = m.litPanes ? [] : undefined;
+  const paneBox = [[W, H, -1, -1], [W, H, -1, -1]];
   // 素材の模様（座標はワールドの単位＝焼いた絵の画素で、モデルに結びつける）。
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
@@ -744,6 +781,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       const group = (dFlag[o] & 3) - 1;
       const px = paneData[group] ??= new Uint32Array(W * H);
       px[o] = dFlag[o] & LIT_PANE_HI ? PANE_HI : PANE_LO;
+      const bx = paneBox[group], ox = o % W, oy = (o / W) | 0;
+      if (ox < bx[0]) bx[0] = ox;
+      if (oy < bx[1]) bx[1] = oy;
+      if (ox > bx[2]) bx[2] = ox;
+      if (oy > bx[3]) bx[3] = oy;
       continue;
     }
     const fl = dFlag[o], face = (fl & 1) !== 0, ay = (fl & 2) !== 0, top = (fl & 4) !== 0;
@@ -775,14 +817,15 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  const panes = paneData?.map((px) => {
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    if (px) c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), W, H), 0, 0);
-    return c;
+  const panes: BakedPixels['panes'] = [];
+  paneData?.forEach((px, group) => {
+    if (!px) return;
+    const [x0, y0, x1, y1] = paneBox[group];
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, cut = new Uint32Array(w * h);
+    for (let y = 0; y < h; y++) cut.set(px.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + w), y * w);
+    panes.push({ group, img: new ImageData(new Uint8ClampedArray(cut.buffer), w, h), ox: x0, oy: y0 });
   });
-  return { panes, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
+  return { panes: m.litPanes ? panes : undefined, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
 /**
@@ -1085,13 +1128,16 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
 /** 灯るガラスの色（RGBA を小さい桁から並べた 32 ビット）。一番明るい一枚と、ほかの窓。 */
 const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
 
-/** 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。 */
-function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number): number {
+/**
+ * 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。
+ * 割れと雨だれは、雨水と日を長く受ける所に寄せる（§15）：軒に近い段ほど、ずり下がった板（すき間から水が回る）ほど多い。
+ */
+function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
   // 東西の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
   const row = course * 2 + (side > 0 ? 1 : 0);
   const grain = 1 + Math.floor(hash3(plank, row, 71) * 4);
-  const split = u === grain && hash3(plank, row, 72) < 0.3;
+  const split = u === grain && hash3(plank, row, 72) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
   // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
   if (v === 3) return split ? 0.62 : 0.81;
   if (u === 0) return 0.86;
@@ -1099,7 +1145,7 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   if (u === grain && v > 0) f *= split ? 0.72 : 1.24;
   else if (u === grain + 1 && v < 2) f *= 0.88;
   // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
-  if (course >= 3 && hash3(along, side, 73) < 0.22) f *= 1 - 0.035 * (course - 2);
+  if (course >= 3 && hash3(along, side, 73) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
   return f;
 }
 
@@ -1152,6 +1198,8 @@ function stonePat(U: number, V: number): void {
 }
 /** 小屋の切石。目地を浅くし、窓まわりの短い壁にも数枚の石を見せる。 */
 function smallStonePat(u: number, v: number): void {
+  // 欠けと継ぎ直した石は、泥はねや物の当たる足元に寄せる（§15）。上を向いた面（v が負）は足元に数えない。
+  const low = v > 0 ? Math.max(0, 1 - v / 24) : 0;
   // 積む段ごとに目地をずらし、幅の広い石の一部だけ小石二つで継ぐ。
   // 12画素を高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。
   const group = Math.floor(v / 12), h = v - group * 12;
@@ -1162,14 +1210,14 @@ function smallStonePat(u: number, v: number): void {
   if (u < joint(col)) col--;
   else if (u >= joint(col + 1)) col++;
   let left = joint(col), right = joint(col + 1);
-  const patched = right - left >= 9 && hash3(col, row, 55) < 0.46;
+  const patched = right - left >= 9 && hash3(col, row, 55) < 0.2 + 0.5 * low;
   if (patched) {
     const split = left + 4;
     if (u < split) right = split;
     else left = split;
   }
   const x = u - left, top = h === 4 || h === 7 || h === 11;
-  const chip = x === 1 && top && hash3(left, row, 56) < 0.38;
+  const chip = x === 1 && top && hash3(left, row, 56) < 0.15 + 0.55 * low;
   PUP = top && x > 0 && !chip;
   PF = h === 0 || h === 5 || h === 8 || chip ? 0.73 : x === 0 ? 0.76 : PUP ? 1.16 : patched ? 1.1 : 1;
   PCU = (left + right) / 2;
