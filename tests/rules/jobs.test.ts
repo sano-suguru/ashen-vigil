@@ -337,6 +337,15 @@ describe('務めの割り当て', () => {
     sick.infectedDay = undefined;
     Residents.assignJobs(g, s, true);
     expect(watch().length).toBe(want);
+    // 眠っている・倒れている見張りは、すぐ戻るので数える（夜明けごとに回しては戻さない）。
+    const sleepy = watch()[0];
+    sleepy.down = { t: 0 } as NonNullable<typeof sleepy.down>;
+    try {
+      Residents.assignJobs(g, s, true);
+      expect(watch().length).toBe(want);
+    } finally {
+      sleepy.down = undefined;
+    }
     // 採集人は一人は残す。
     for (let i = 0; i < 20; i++) { for (const r of watch()) r.job = 'farmer'; Residents.assignJobs(g, s, true); }
     expect(others().filter((r) => r.job === 'gatherer').length).toBeGreaterThanOrEqual(1);

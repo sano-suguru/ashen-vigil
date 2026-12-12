@@ -3499,7 +3499,7 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';
     if (sp === 'gatherer' && n >= 4 && count('gatherer') < Math.ceil(n / 4)) return 'gatherer';
     if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
-    if (count('watchman') < watchWant(n)) return 'watchman';
+    if (adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
     if (smithyUp && count('blacksmith') < 1) return 'blacksmith';
@@ -3536,16 +3536,22 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   }
   // 見張りが目安（watchWant。新しい大人に割り振る時と同じ）より欠けていれば、夜明けに、持ち場に立てる採集人を一人見張りに回す（戦う
   //   技の高い人から）。見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと
-  //   殺される。数えるのは持ち場に立てる見張りだけ（感染した・柵の外へ出された見張りは、治るまで立たない）。治って戻り目安より多く
-  //   なれば、立てる見張りのうち戦う技のいちばん低い人を採集人に戻す。採集人は一人は残す（木と石が止まると柵を直せない）。
+  //   殺される。数えるのは長く持ち場を離れていない見張り（感染した・柵の外へ出された・隠れた見張りは、治るまで・戻るまで立たない。
+  //   眠っている・倒れている・旅に出ているのは、すぐ戻るので数える。数えないと、夜明けごとに回しては戻すことになる）。治って戻り目安より
+  //   多くなれば、戦う技のいちばん低い人を採集人に戻す。回すのは、今すぐ持ち場に立てる採集人。採集人は一人は残す（木と石が止まると
+  //   柵を直せない）。
   if (dawn) {
-    const stand = (r: Resident) => r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null && r.slumberT == null && !r.down;
-    const guards = adults.filter((r) => r.job === 'watchman' && stand(r));
-    const pick = adults.filter((r) => r.job === 'gatherer' && stand(r));
+    const pick = adults.filter((r) => r.job === 'gatherer' && onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50);
+    const guards = adults.filter((r) => r.job === 'watchman' && onPost(r));
     const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
     if (guards.length < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort(byFight)[0], 'watchman');
     else if (guards.length > watchWant(n)) setJob(g, s, guards.sort(byFight)[guards.length - 1], 'gatherer');
   }
+}
+
+/** 長く持ち場を離れていない（感染していない・柵の外へ出されていない・隠れていない）か。見張りの数を数える時に使う。 */
+function onPost(r: Resident): boolean {
+  return r.infectedDay == null && r.exiled == null && !r.hidden;
 }
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
