@@ -385,34 +385,44 @@ export function starved(l: Look, r = 1): Model {
   if (m) return m;
   const c = corpse({ ...l, hold: undefined }, r);
   m = new Model(c.r, STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
-  // 胴の幅と長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。
-  let ilo = 1e9, ihi = -1, jlo = 1e9, jhi = -1;
+  // 胴の長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。胴は首（頭の下の端）から肩と腰の間の長さまで。
+  // 帯から下のスカートと子どもの衣も胴と同じ部位なので、部位だけで測ると裾まで胴に数えてしまう。
+  let neck = -1;
   for (let k = 0; k < c.h; k++)
     for (let j = 0; j < c.d; j++)
-      for (let i = 0; i < c.w; i++)
-        if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo = Math.min(ilo, i); ihi = Math.max(ihi, i); jlo = Math.min(jlo, j); jhi = Math.max(jhi, j); }
-  const thin = ihi - ilo >= 5; // 子どもの細い胴は削ると途切れる
-  const jmid = (jlo + jhi) / 2;
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Head) neck = Math.max(neck, j);
+  const jlo = neck + 1, jhi = jlo + Math.round(torsoLen(l) * r) - 1, jmid = (jlo + jhi) / 2;
+  const inTorso = (j: number) => j >= jlo && j <= jhi;
+  // 胴の幅は段（j）ごとに測る（肩と腰で幅が違う）。
+  const ilo = new Int16Array(c.d).fill(9999), ihi = new Int16Array(c.d).fill(-1);
+  for (let k = 0; k < c.h; k++)
+    for (let j = jlo; j <= Math.min(jhi, c.d - 1); j++)
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo[j] = Math.min(ilo[j], i); ihi[j] = Math.max(ihi[j], i); }
   const open = (i: number, j: number, k: number) => k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
   for (let k = 0; k < c.h; k++)
     for (let j = 0; j < c.d; j++)
       for (let i = 0; i < c.w; i++) {
         const at = c.idx(i, j, k), src = c.mat[at];
         if (!src) continue;
-        const body = c.part[at] === Part.Body;
-        if (body && thin && (i === ilo || i === ihi)) continue;
+        const torso = c.part[at] === Part.Body && inTorso(j);
+        // 胴の両脇を削る（子どもの細い胴は削ると途切れるので削らない）。
+        if (torso && ihi[j] - ilo[j] >= 5 && (i === ilo[j] || i === ihi[j])) continue;
         // 腹（胴の下半分）の上の面を一段削って、へこませる。
-        if (body && j > jmid && k > 1 && open(i, j, k)) continue;
+        if (torso && j > jmid && k > 1 && open(i, j, k)) continue;
         const to = m.idx(i, j, k);
         m.part[to] = c.part[at];
         if (src === SKIN || src === SKIN_SH) m.mat[to] = src === SKIN ? ST_SKIN : ST_SKIN_D;
         else if (src === HAIR) m.mat[to] = ST_HAIR;
         // 胸（胴の上半分）の上の面は、ぼろが裂けて肌が覗き、肋が横の筋になって浮く。
-        else if (body && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
+        else if (torso && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
         else m.mat[to] = hsh(i * 0.4, j * 0.4, k * 0.5, 84) < 0.3 ? ST_RAG_D : ST_RAG;
       }
   cache.set(key, m);
   return m;
+}
+/** 肩から腰までの長さ（build の sho − hip と同じ）。 */
+function torsoLen(l: Look): number {
+  return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
 }
 /** 飢えた骸の色：血の気の失せた黄ばんだ肌と、肋の影、灰色の髪、色の抜けたぼろ（暗い穢れの地に沈まないよう、生きた住民の服より淡く）。 */
 const ST_SKIN = 1, ST_SKIN_D = 2, ST_RIB = 3, ST_HAIR = 4, ST_RAG = 5, ST_RAG_D = 6;

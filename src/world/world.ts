@@ -1354,8 +1354,11 @@ export class World {
     const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
     const out = this.sceneItems, placed = this.scenes;
     const near = (x: number, y: number, m: number) => this.props.filter((p) => !p.hidden && Math.abs(p.x - x) < m + 30 && Math.abs(p.y - y) < m + 30);
+    // 建てた空の蔵（飢えの穢れの元）。蔵は場面の空ける丸の外まで広がるので、後で置く場面の物も蔵の床の下には置かない。
+    const sheds: { x: number; y: number }[] = [];
     const ok = (x: number, y: number): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
+      if (sheds.some((o) => Math.abs(o.x - x) < SHED_CLEAR && dist(o.x, o.y, x, y) < SHED_CLEAR)) return false;
       const g = this.groundAt(x, y);
       if (g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
@@ -1377,9 +1380,32 @@ export class World {
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
       const free1 = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
-      // 空の蔵は人の背丈ほどの建物なので、真ん中だけでなく四隅も空いた所に建てる（家の跡や目印に食い込ませない）。
-      const free = (x: number, y: number, thing?: SceneThing) =>
-        free1(x, y) && (thing !== 'granary' || [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([dx, dy]) => free1(x + dx * GRANARY_R, y + dy * GRANARY_R)));
+      // 空の蔵は戸口を穢れの元へ向ける（骸は蔵と穢れの元の間で力尽きている）。
+      const shedRot = (x: number, y: number) => Math.atan2(y - s.altarY, x - s.altarX) + Math.PI / 2;
+      // 飢えの場面を置く途中の蔵と骸。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の骸の間合いに使う
+      // （置いた後で除くと、骸が設計図の数より減る）。蔵は設計図の最初の物なので、蔵を試すたびに覚えを空にする。
+      const famine = { shed: null as { x: number; y: number } | null, lain: [] as { x: number; y: number }[] };
+      const free = (x: number, y: number, thing?: SceneThing): boolean => {
+        if (thing === 'granary') {
+          famine.shed = null; famine.lain.length = 0;
+          // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
+          const r = shedRot(x, y), c = Math.cos(r), sn = Math.sin(r);
+          for (let u = -GRANARY_R; u <= GRANARY_R; u += GRANARY_R / 2)
+            for (let v = -GRANARY_R; v <= GRANARY_R; v += GRANARY_R / 2)
+              if ((Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R || (u === 0 && v === 0)) && !free1(x + u * c - v * sn, y + u * sn + v * c)) return false;
+          famine.shed = { x, y };
+          return true;
+        }
+        if (!free1(x, y)) return false;
+        const sh = famine.shed;
+        if (sh && (thing === 'starved' || thing === 'emptysack') && dist(sh.x, sh.y, x, y) < SHED_CLEAR) return false;
+        if (thing === 'starved') {
+          // 一人ずつ力尽きたので、重ねずに間をあける（重なると積んだ山に見え、疫病の跡と紛れる）。
+          if (famine.lain.some((o) => dist(o.x, o.y, x, y) < STARVED_GAP)) return false;
+          famine.lain.push({ x, y });
+        }
+        return true;
+      };
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
       // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
@@ -1387,32 +1413,24 @@ export class World {
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
-      // 空の蔵は戸口を穢れの元へ向ける（骸は蔵と穢れの元の間で力尽きている）。蔵の床の下にかかった骸と袋は置かない。
-      const granary = out.slice(from).find((it) => it.thing === 'granary');
-      if (granary) {
-        granary.rot = Math.atan2(granary.y - s.altarY, granary.x - s.altarX) + Math.PI / 2;
-        const kept = out.splice(from).filter((it) => it === granary || Math.hypot(it.x - granary.x, it.y - granary.y) > GRANARY_R * 1.3);
-        out.push(...kept);
-      }
-      // 飢えた骸は一人ずつ力尽きたので、重ねずに間をあけて残す（重なると積んだ山に見え、疫病の跡と紛れる）。
-      const lain: SceneItem[] = [];
-      const apart = out.splice(from).filter((it) => {
-        if (it.thing !== 'starved') return true;
-        if (lain.some((o) => Math.hypot(o.x - it.x, o.y - it.y) < STARVED_GAP)) return false;
-        lain.push(it);
-        return true;
-      });
-      out.push(...apart);
-      // 飢えた骸には鴉が群がる（§51。骸ごとに一〜三羽、骸の方を向いてついばむ）。数と場所は骸の向きから決め、くじを引かない
-      // （引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
       for (const it of out.slice(from)) {
-        if (it.thing !== 'starved') continue;
-        const h = frac(Math.sin(it.rot * 12.9898 + it.x * 0.731) * 43758.5453);
-        const n = 1 + Math.floor(h * 3);
+        if (it.thing !== 'granary') continue;
+        it.rot = shedRot(it.x, it.y);
+        sheds.push({ x: it.x, y: it.y });
+        // 戸口の通りの場面と地面の小物も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。
+        placed.push({ id: it.scene, x: it.x, y: it.y, clear: SHED_CLEAR, site: it.site });
+      }
+      // 飢えた骸には鴉が群がる（§51。骸ごとに一〜三羽、骸の方を向いてついばむ）。数と場所は場所ごとの別のくじで振る
+      // （世界のくじから引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
+      const crowRng = new Rng((this.seed * 7919 + s.id * 104729) >>> 0);
+      const bodies = out.slice(from).filter((it) => it.thing === 'starved');
+      for (const it of bodies) {
+        const n = crowRng.int(1, 3), a0 = crowRng.range(0, Math.PI * 2);
         for (let k = 0; k < n; k++) {
-          const ang = it.rot + h * 6.28 + k * 2.1, d = 5 + frac(h * 7.3 + k * 0.37) * 3;
+          const ang = a0 + k * 2.1 + crowRng.range(-0.4, 0.4), d = crowRng.range(5, 8);
           const x = it.x + Math.cos(ang) * d, y = it.y + Math.sin(ang) * d;
-          if (!free(x, y) || out.slice(from).some((o) => o.thing !== 'starved' && Math.hypot(o.x - x, o.y - y) < (o.thing === 'granary' ? GRANARY_R * 1.3 : 3))) continue;
+          // ほかの骸の上と、蔵の床の下にはとまらせない。
+          if (!free(x, y) || bodies.some((o) => o !== it && dist(o.x, o.y, x, y) < 6) || out.slice(from).some((o) => o.thing !== 'starved' && dist(o.x, o.y, x, y) < (o.thing === 'granary' ? SHED_CLEAR : 3))) continue;
           out.push({ thing: 'crow', x, y, rot: Math.atan2(it.y - y, it.x - x), scene: it.scene, site: it.site });
         }
       }
@@ -2730,11 +2748,12 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 空の蔵の半ばの幅（四隅を見る所と、床の下にかかる物を除く所）。 */
-const GRANARY_R = 13;
+/** 空の蔵の半ばの幅（軒と倒れた戸まで）。 */
+const GRANARY_R = 14;
+/** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
+const SHED_CLEAR = GRANARY_R * 1.42;
 /** 飢えた骸どうしの間（体の長さほど）。 */
 const STARVED_GAP = 11;
-function frac(v: number): number { return v - Math.floor(v); }
 /** 寄り添って焼けた骸の、二人の間（体の横幅ほど）。 */
 const PAIR_GAP = 5;
 /** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */

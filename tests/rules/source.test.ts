@@ -5,6 +5,8 @@ import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { burntAt } from '../../src/render/burnt';
+import { corpse, starved } from '../../src/art/stack/resident';
+import { Part } from '../../src/art/stack/kit';
 
 const made = new Map<number, World>();
 /** シードの世界を一度だけ作って使い回す。 */
@@ -131,6 +133,21 @@ describe('穢れの元', () => {
       }
     }
     expect(crows).toBeGreaterThan(0);
+  });
+
+  test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {
+    for (const sex of ['m', 'f'] as const) {
+      const l = { sex, age: 'adult' as const, job: 'none' as const, hair: 0, skin: 0, cloth: 0 };
+      const c = corpse(l), m = starved(l);
+      let neck = -1;
+      for (let at = 0; at < c.mat.length; at++) if (c.mat[at] && c.part[at] === Part.Head) neck = Math.max(neck, Math.floor(at / c.w) % c.d);
+      const row = (x: typeof c, j: number) => { let n = 0; for (let k = 0; k < x.h; k++) for (let i = 0; i < x.w; i++) if (x.mat[x.idx(i, j, k)]) n++; return n; };
+      const torsoEnd = neck + 9;
+      let torso = 0;
+      for (let j = neck + 1; j <= torsoEnd; j++) torso += row(c, j) - row(m, j);
+      expect(torso, sex).toBeGreaterThan(0);
+      for (let j = torsoEnd + 1; j < c.d; j++) expect(row(m, j), `${sex} ${j}`).toBe(row(c, j));
+    }
   });
 
   test('目印の大きさにかかわらず、疫病・群れ・大火・飢えのどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {

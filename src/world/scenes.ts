@@ -111,8 +111,8 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。外へ、食べ物を探して空けた麻袋と、遠くで倒れた骸が少し。
     id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
-      { item: 'granary', rel: 'front', d: [36, 42], n: [1, 1] },
-      { item: 'starved', rel: 'front', d: [2, 30], n: [5, 7] },
+      { item: 'granary', rel: 'front', d: [32, 50], n: [1, 1], optional: true }, // 建つ所がなければ、骸と鴉だけでも残す
+      { item: 'starved', rel: 'front', d: [2, 30], n: [3, 5] },
       { item: 'emptysack', rel: 'around', d: [22, 44], n: [1, 3], optional: true },
       { item: 'starved', rel: 'around', d: [50, 80], n: [1, 1], optional: true },
     ],

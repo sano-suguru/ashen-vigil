@@ -2455,8 +2455,13 @@ export class Renderer {
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
       if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary') {
         // 破られた囲い・焼け落ちた梁・空の蔵は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
-        const a = cam.angle + it.rot;
-        list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, a, 0, 1), shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
+        // 空の蔵は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
+        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), occ = it.thing === 'granary', see = occ && key > kKey;
+        list.push({ key, draw: () => {
+          this.occluding = occ;
+          this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, 1, see);
+          this.occluding = false;
+        }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
         return;
       }
       list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });
