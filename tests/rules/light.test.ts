@@ -254,3 +254,14 @@ describe('灯りの一覧の作り置き', () => {
     expect(lightSources(a, true), '自分の刻みでは作り直す').not.toBe(mine);
   });
 });
+
+test('石の小屋の煙は、平らな笠石の上の面から出る', () => {
+  const m = buildModel('house', 1);
+  expect(m.chimneys.length).toBe(1);
+  const ch = m.chimneys[0];
+  const x = Math.floor(ch.x), y = Math.floor(ch.y);
+  let top = -1;
+  for (let z = 0; z < m.h; z++) if (m.get(x, y, z)) top = z;
+  // 煙の点はボクセルの下の面の高さで数える。笠石のボクセルの上に来れば、口から立つ。
+  expect(ch.z).toBe(top + 1);
+});

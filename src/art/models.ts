@@ -516,7 +516,7 @@ function roofColor(kind: RoofKind, s: number, mossy = 0.5): RoofSpec['color'] {
 
 /** 煙突。屋根の上 3 まで伸ばす。 */
 function chimney(m: VoxelModel, x0: number, y0: number, x1: number, y1: number, zFrom: number, zTop: number, s: number, flatCap = false): void {
-  m.chimneys.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: zTop + (flatCap ? 1 : 2) });
+  m.chimneys.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: zTop + 2 });
   m.box(x0, y0, zFrom, x1, y1, zTop, (x, y, z) => {
     let c = masonry(x + y, z, s, x, y, { moss: 0.2 });
     if (z > zTop - 4) c = mix(c, C.char[0], (z - (zTop - 4)) / (flatCap ? 8 : 5));
