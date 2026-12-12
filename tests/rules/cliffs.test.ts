@@ -8,7 +8,7 @@ import type { Prop } from '../../src/game/types';
 import { Misses } from '../helpers/misses';
 
 // 百万に近い点を見る繰り返しで使う、読み込んだ値（手元に写す）。
-const CELL_ = CELL, CLIFF_WALL_ = CLIFF_WALL, inWall = CliffMap.inWall;
+const CELL_ = CELL, CLIFF_WALL_ = CLIFF_WALL, inWall = CliffMap.inWall, N_FREE_ = N_FREE, GRID_W_ = GRID_W, GRID_H_ = GRID_H, CLIFF_RISE_ = CLIFF_RISE;
 import { newGame, SEED } from '../helpers/game';
 
 describe('崖（§17）', () => {
@@ -88,10 +88,10 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
       const gx0 = Math.floor((p.x - 70) / CELL), gy0 = Math.floor((p.y - 70) / CELL);
       for (let gy = gy0; gy < gy0 + 18; gy++)
         for (let gx = gx0; gx < gx0 + 18; gx++) {
-          const k = gx + gy * GRID_W;
-          if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H || seen.has(k)) continue;
+          const k = gx + gy * GRID_W_;
+          if (gx < 0 || gy < 0 || gx >= GRID_W_ || gy >= GRID_H_ || seen.has(k)) continue;
           seen.add(k);
-          if (w.nav[k] !== N_FREE) continue;
+          if (w.nav[k] !== N_FREE_) continue;
           cells++;
           // 人の体はマスの中のどこにでも立つので、隅と縁まで細かく見る。
           let hi = -Infinity;
@@ -102,7 +102,7 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
               const wall = m.at(x, y, CLIFF_WALL_) && inWall(m.v, m.f, m.rise);
               if (wall) bad.add(`シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`);
             }
-          if (hi > CLIFF_RISE * 0.9) tall++;
+          if (hi > CLIFF_RISE_ * 0.9) tall++;
         }
     }
     bad.expectNone('崖の壁にかかる通れるマスの点');
@@ -124,8 +124,11 @@ test('地図全体を作り直す時の崖の帯のマスは、崖の物ごと�
       seen.set(p, ks);
       real(p, (k) => { ks.push(k); each(k); });
     });
-    w.rebuildBaseNav();
-    spy.mockRestore();
+    try {
+      w.rebuildBaseNav();
+    } finally {
+      spy.mockRestore();
+    }
     return seen;
   };
   const check = (when: string): number => {

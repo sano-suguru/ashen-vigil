@@ -31,7 +31,7 @@ const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, cl
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
-/** 崖の帯のマスを、まだ測っていない印（World.cliffMemo）。 */
+/** 崖の帯のマスを、まだ測っていない印（World.cliffMemo。等高線の番号は Int8Array に入れるので、等高線の数はこれより少なくなければならない。いまは二つ）。 */
 const CLIFF_UNMEASURED = 0x7f;
 /** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
 export const CLIFF_PROP_GAP = 8;
