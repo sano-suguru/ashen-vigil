@@ -167,10 +167,15 @@ void main() {
       float lit = floor(clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(fc + 9.7)) / 4.0;
       vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
       float k = mix(0.58, 0.96, lit) * (col > 0.6 ? 1.1 : col > 0.38 ? 1.0 : 0.86) * (streak > 0.85 ? 1.1 : streak < 0.2 ? 0.86 : 1.0) * strata;
-      // 岩に混ぜる土の色は、台の上（縁の白っぽい帯の先）の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
-      vec2 top = up * (v + HALF + 4.0) + v_w.xy, tg = vec2(-up.y, up.x);
+      // 岩に混ぜる土の色は、台の上の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
+      // 拾うのは壁の上の端から、縁の白っぽい帯（cliffpaint.ts の rimAt）を越えたすぐ先：遠くで拾うと、段々に重なる崖では上の段の壁を拾う。
+      // 縁が台の上へはみ出した所（v が -HALF より小さい）でも、端から測る。塊の外に出た所は、塊の絵の端を引き伸ばした色になるので、自分の点の色にする。
+      vec2 top = up * (max(v + HALF, 0.0) + 3.0) + v_w.xy, tg = vec2(-up.y, up.x);
       vec3 earth = vec3(0.0);
-      for (int q = 0; q < 6; q++) earth += texture(u_tex, (top + tg * (float(q) * 2.0 - 5.0) + up * float(q % 2) * 2.0 - u_org) / ${CHUNK.toFixed(1)}).rgb;
+      for (int q = 0; q < 6; q++) {
+        vec2 uv = (top + tg * (float(q) * 2.0 - 5.0) + up * float(q % 2) - u_org) / ${CHUNK.toFixed(1)};
+        earth += uv == clamp(uv, 0.0, 1.0) ? texture(u_tex, uv).rgb : c.rgb;
+      }
       earth /= 6.0;
       vec3 w = mix(earth, rock, 0.75) * k;
       c.rgb = mix(c.rgb, w, wall);
