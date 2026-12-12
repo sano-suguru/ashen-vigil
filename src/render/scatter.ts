@@ -107,6 +107,7 @@ class Field {
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);
     for (const it of w.sceneItems) if (SOLID_SCENE_[it.thing] && !it.cleared) c.add(it.x, it.y, solidClear_(it.thing)); // 建物の場面の物は場面の空ける丸の外まで広がる
+    for (const it of w.sceneItems) if (it.thing === 'forsaken' && !it.cleared) c.add(it.x, it.y, 14); // 鐘の台の外に倒れた骸も、場面の空ける丸の外に出る
     for (const p of w.props) {
       if (p.kind === 'townmark' || p.kind === 'landmark') c.add(p.x, p.y, p.r + 16);
       // 崩れた家は、壁の内側だけ（壁の足元は石の濃い所なので空けない）。

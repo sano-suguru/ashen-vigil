@@ -2567,9 +2567,13 @@ export class World {
   shedCovered(it: SceneItem): boolean {
     // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。覚えるのは世界の側（markShedCleared）だけで、描く側は読むだけ。
     if (it.cleared) return true;
-    const c = Math.cos(it.rot), sn = Math.sin(it.rot), R = SOLID_SCENE[it.thing]?.r ?? 0; // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む（shedArea と同じ点）
-    for (let u = -R; u <= R; u += CELL / 2)
-      for (let v = -R; v <= R; v += CELL / 2) if (this.ground[this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c)] === G_VILLAGE) return true;
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot), R = SOLID_SCENE[it.thing]?.r ?? 0; // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む
+    // 端の値も必ず見る（r が刻みの倍でないと、+ の側の縁の帯を見落とす）。
+    for (let u = -R; u <= R + CELL / 2 - 1e-9; u += CELL / 2)
+      for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) {
+        const uu = Math.min(u, R), vv = Math.min(v, R);
+        if (this.ground[this.cellOf(it.x + uu * c - vv * sn, it.y + uu * sn + vv * c)] === G_VILLAGE) return true;
+      }
     return false;
   }
 
@@ -2892,8 +2896,8 @@ export function shedOutline(x: number, y: number, rot: number, R: number): [numb
 /** 建物の四角の内を、マスの半分おきに埋める点（建てる所を選ぶ時に、間の小さな物も見落とさない）。 */
 function shedArea(x: number, y: number, rot: number, R: number): [number, number][] {
   const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [];
-  for (let u = -R; u <= R; u += CELL / 2)
-    for (let v = -R; v <= R; v += CELL / 2) out.push([x + u * c - v * sn, y + u * sn + v * c]);
+  for (let u = -R; u <= R + CELL / 2 - 1e-9; u += CELL / 2)
+    for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */

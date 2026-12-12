@@ -565,9 +565,9 @@ function bellFrame(): VoxelModel {
       }
   }
   // 綱：鐘の内から真っすぐ地へ垂れ、端は前へ這って擦り切れる。
-  for (let z = 0; z <= 16; z++) m.put(cx, cy, z, jit(C.rope, cx, cy, z, 0.08));
-  for (let y = cy; y <= cy + 7; y++) m.put(cx + ((y >> 1) % 2), y, 0, jit(C.rope, cx, y, 0, 0.1));
-  m.put(cx + 1, cy + 8, 0, shade(C.rope, 0.8));
+  // 綱は二つの太さ（一つだと、1 単位を 1 画素で焼く時に落ちて見えなくなる）。
+  for (let z = 0; z <= 16; z++) for (const [x, y] of [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx - 1, cy - 1]]) m.put(x, y, z, jit(C.rope, x, y, z, 0.08));
+  for (let y = cy; y <= cy + 7; y++) for (const x of [cx - 1, cx]) m.put(x + ((y >> 1) % 2), y, 0, jit(C.rope, x, y, 0, 0.1));
   return m;
 }
 
@@ -598,12 +598,13 @@ function barredHut(): VoxelModel {
       const top = 4 + Math.floor(hh(x, y >> 1, 1, s) * 2.5);
       for (let z = 1; z <= top; z++) { m.put(x, y, z, stone(x, y, z)); m.put(xi, y, z, stone(xi, y, z)); }
     }
-  // 閉じた板戸：崩れた壁より高く残る戸の枠と、明るい茶の板、鉄の帯（崩れた家なのに戸だけが閉じたまま立っていると、一目で分かるように）。
+  // 閉じた板戸：崩れた壁より少し高く残る戸の枠と、明るい茶の板、鉄の帯（崩れた家なのに戸だけが閉じたまま立っていると、一目で分かるように）。
+  // 高くしすぎると、戸の側から見た時に、後から重ねて描く寝床の骸の上に戸がかかる。
   const door = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, z >> 2, s + 5), x % 2 ? 1.55 : 1.35), x, y, z, 0.06); // 灰色の石と色で分かれる茶の板
   for (const y of [y1, y1 - 1]) {
-    for (let z = 1; z <= 10; z++) for (const x of [dx0 - 1, dx1 + 1]) m.put(x, y, z, jit(C.timber[1], x, y, z, 0.06));
-    for (let x = dx0 - 1; x <= dx1 + 1; x++) m.put(x, y, 11, jit(C.timber[1], x, y, 11, 0.06));
-    for (let x = dx0; x <= dx1; x++) for (let z = 1; z <= 10; z++) m.put(x, y, z, z === 3 || z === 8 ? shade(C.iron, 1.3) : door(x, y, z));
+    for (let z = 1; z <= 7; z++) for (const x of [dx0 - 1, dx1 + 1]) m.put(x, y, z, jit(C.timber[1], x, y, z, 0.06));
+    for (let x = dx0 - 1; x <= dx1 + 1; x++) m.put(x, y, 8, jit(C.timber[1], x, y, 8, 0.06));
+    for (let x = dx0; x <= dx1; x++) for (let z = 1; z <= 7; z++) m.put(x, y, z, z === 2 || z === 6 ? shade(C.iron, 1.3) : door(x, y, z));
   }
   // 内から渡した閂と、押し当てた長持。
   m.box(dx0 - 2, y1 - 2, 4, dx1 + 2, y1 - 2, 4, dark);

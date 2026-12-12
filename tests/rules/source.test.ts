@@ -162,7 +162,7 @@ describe('穢れの元', () => {
     expect(crows).toBeGreaterThan(0);
   });
 
-  test('見捨てられた廃村は、穢れの元の脇に鐘の台が綱を外へ垂らして立ち、綱の先に鳴らし続けた者が倒れ、まわりに戸を閉ざした家が残る', () => {
+  test('見捨てられた廃村は、穢れの元の脇に鐘の台が綱を外へ垂らして立ち、綱の先に鳴らし続けた者が倒れ、まわりに戸を閉ざした家が残る（骸の向きは撮って確かめる）', () => {
     let bells = 0, huts = 0;
     for (const w of forsakenWorlds())
       for (const s of w.sites.filter((o) => o.source?.cause === 'abandoned')) {
@@ -170,7 +170,7 @@ describe('穢れの元', () => {
         expect(near('bellframe').length, s.name).toBeLessThanOrEqual(1);
         for (const b of near('bellframe')) {
           bells++;
-          // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に、頭を台の側にして倒れている。
+          // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
           const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.altarX - b.x, y: s.altarY - b.y };
           expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
           for (const r of near('forsaken')) {

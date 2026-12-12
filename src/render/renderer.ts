@@ -2204,7 +2204,10 @@ export class Renderer {
     for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
   }
 
-  /** 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。 */
+  /**
+   * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。人の絵は 16 の向きしか持たないので、カメラを回している間は
+   * 家（向きを刻まずに描く）と骸の向きが少しずれる。止まれば揃う（家の向きは world.ts で 16 の向きに揃えてある）。
+   */
   private bedOf(it: { x: number; y: number; rot: number }, i: number): { sp: ReturnType<typeof abedFigure>; x: number; y: number } {
     const c = Math.cos(it.rot), sn = Math.sin(it.rot);
     const step = viewStep(worldStep(it.rot), this.cam.angle);
