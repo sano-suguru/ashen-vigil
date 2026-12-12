@@ -375,6 +375,8 @@ const BAKE_HURRY_MS = 8;
 export const SNOW_FADE_MS = 2500;
 /** 雪の段の替わり目を待つ間に、新しい地面の絵を WebGL へ渡す、1 フレームの塊の数。 */
 const PRIME_PER_FRAME = 2;
+/** 地面の新しい絵が揃ってから、物の新しい段の絵が揃うのを待つ長さの上限（ms）。 */
+const SNOW_OBJECTS_WAIT_MS = 1500;
 
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
@@ -843,6 +845,10 @@ export class Ground {
   private swap: { from: number; old: GroundSnow; fade: number } | null = null;
   /** 替わり目を終えて新しい絵を描き始めた回数（塊の番号は変えずに絵を入れ替えるので、覚えた地面の絵の鍵に入れる）。 */
   private swaps = 0;
+  /** 替わり目に、物に重ねる新しい段の絵の濃さ（draw で決める）。 */
+  private fadeA = 0;
+  /** 替わり目に、見えている塊の新しい絵が揃った時刻（物の絵を待ち始めた時刻。NaN はまだ）。 */
+  private readyAt = NaN;
 
   constructor(private world: World) {
     this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
@@ -985,10 +991,26 @@ export class Ground {
     return this.swap ? Math.min(this.swap.from, this.snow.step) : this.snow.step;
   }
 
-  /** 物（屋根・柵など）に積もらせる雪の段：新しい段の地面の絵が揃うまでは前の段、溶かし始めたら新しい段（地面と物の雪を食い違わせない）。 */
+  /**
+   * 物（屋根・柵など）に積もらせる雪の段：替わり目の間は前の段（新しい段の絵は snowFade で重ねる）。
+   * 物も地面と一緒に溶かして替え、地面と物の雪を食い違わせない。
+   */
   get snowObjects(): number {
-    return this.holding ? this.swap!.from : this.snow.step;
+    return this.swap ? this.swap.from : this.snow.step;
   }
+
+  /**
+   * 替わり目の間の、物に重ねる新しい段（to）と、その濃さ（a。新しい絵が揃うのを待つ間は 0 で、重ねずに焼いておくだけ）。替わり目でなければ null。
+   */
+  get snowFade(): { to: number; a: number } | null {
+    return this.swap ? { to: this.snow.step, a: this.fadeA } : null;
+  }
+
+  /**
+   * 物の新しい段の絵がまだ焼けていない（renderer が前のフレームに数えて渡す）。地面の絵が揃っても、これが揃うまで溶かし始めない。
+   * 物の絵を焼く置き場が足りずに揃わない時に止まらないよう、地面が揃ってから SNOW_OBJECTS_WAIT_MS までしか待たない。
+   */
+  objectsPending = false;
 
   /** 雪の段の替わり目に、見えている塊の新しい絵が揃うのを待っている（まだ溶かし始めていない）。 */
   private get holding(): boolean {
@@ -1014,6 +1036,8 @@ export class Ground {
     }
     this.swap = null;
     this.swaps++;
+    this.readyAt = NaN;
+    this.fadeA = 0;
     // 前の段の雪で焼きかけの塊は、焼き上がると前の段の絵のまま残るので捨てる（替わり目の外では、輪の焼き直し待ちは焼かない）。
     if (this.job?.old) this.job = null;
   }
@@ -1345,8 +1369,10 @@ export class Ground {
     const sw = this.swap;
     if (sw) {
       if (sw.fade !== sw.fade && !stale.length) {
-        sw.fade = now;
-      }
+        if (this.readyAt !== this.readyAt) this.readyAt = now;
+        // 物の新しい段の絵も揃ってから、地面と物を一緒に溶かし始める。
+        if (!this.objectsPending || now - this.readyAt >= SNOW_OBJECTS_WAIT_MS) sw.fade = now;
+      } else if (sw.fade !== sw.fade) this.readyAt = NaN;
       if (sw.fade === sw.fade) {
         fade = Math.max(0, (now - sw.fade) / SNOW_FADE_MS);
         // 見えている塊がまだ焼き直しを待っていれば、焼けるまで終えない（終えると、その塊だけ前の段の絵で残る）。
@@ -1354,6 +1380,7 @@ export class Ground {
         else fade = Math.min(1, Math.max(fade, 1e-3));
       }
     }
+    this.fadeA = fade;
     // 待つ間に、焼けた新しい絵を少しずつ WebGL へ渡しておく（溶かし始めのフレームに、見えている塊の分をまとめて渡さない）。
     if (gl && this.holding) {
       const w = cx1 - cx0 + 1;

@@ -220,6 +220,35 @@ export function setSnow(step: number): void {
   }
 }
 
+/**
+ * 雪の段 sn の絵（いまの段の絵と同じ鍵の、雪だけ違う絵）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
+ * 重ねない物（崩れ落ちる途中）は false。
+ * 地面の雪の段の替わり目に、前の段の絵の上へ新しい段の絵を重ねて溶かす時と、溶かし始める前に新しい段の絵を焼いておく時に使う（ground.ts の setSnow）。
+ * 雪は色だけで形を変えないので、二つの絵は同じ所に重なる。
+ */
+export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
+  if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
+  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。
+  if (ruinCode(ruin) > 4) return false;
+  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
+  const e = baked.get(key);
+  if (e) { touch(e.page); return e.b; }
+  const big = bigBaked.get(key);
+  if (big) return big;
+  if (swapMs >= SNOW_SWAP_MS) return null;
+  // いまの段を一時 sn にして焼く（焼く時の鍵と模型が sn になる）。前の段の絵を探す分かれ道には入らない。
+  const t0 = performance.now(), keep = snow;
+  snow = sn;
+  swapBaking = true;
+  try {
+    return lookupOrBake(name, variant, angle, ruin, cut, scale);
+  } finally {
+    snow = keep;
+    swapBaking = false;
+    swapMs += performance.now() - t0;
+  }
+}
+
 /** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
 export function model(name: ModelName, variant: number, snowy: number | false = snow): VoxelModel {
   // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じ模型を使う。

@@ -10,7 +10,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
+import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -318,6 +318,10 @@ export class Renderer {
   private shadeTick = 0;
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
+  /** 雪の段の替わり目に、物に重ねる新しい段とその濃さ（Ground.snowFade。替わり目でなければ null）。 */
+  private snowFade: { to: number; a: number } | null = null;
+  /** このフレームに描いた物のうち、新しい雪の段の絵がまだ焼けていなかった数。 */
+  private snowFadeMissing = 0;
   private prints = new SnowPrints();
   private printClock = 0;
   /** 前の描画の時のゲームの時刻と、そこからゲームが進んだ秒数（休む間の早送りでは、一回の描画の間に何秒も進む）。 */
@@ -600,6 +604,8 @@ export class Renderer {
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
+    this.snowFade = null;
+    this.snowFadeMissing = 0;
     this.printDay = g.clock.day; this.printT = g.clock.t;
     clearShadeMasks();
     this.shadeTick = 0;
@@ -785,7 +791,11 @@ export class Renderer {
       else if (this.camStill) this.prepareShade(g);
       // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery);
+      // 前のフレームに、物の新しい雪の段の絵が焼けていなかったか（揃うまで、地面も物も溶かし始めない）。
+      this.ground.objectsPending = this.snowFadeMissing > 0;
+      this.snowFadeMissing = 0;
       this.ground.draw(ctx, cam.matrix(), view);
+      this.snowFade = this.ground.snowFade;
     }
 
     // 季節の色合い（冬の白さは、地面を焼く時に雪として描く）。
@@ -2913,6 +2923,14 @@ export class Renderer {
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
+    // 雪の段の替わり目には、新しい段の絵を、地面と同じ濃さで前の段の絵に重ねる（溶かし始める前は焼いておくだけ）。
+    const sf = this.snowFade;
+    let nb: Baked | null = null;
+    if (sf && name !== 'drop') {
+      const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
+      if (got === null) this.snowFadeMissing++;
+      if (got && got !== b && sf.a) nb = got;
+    }
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
@@ -2940,9 +2958,13 @@ export class Renderer {
       const nOn = this.normalsOn && ctx === this.sctx;
       if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y, homeId);
+      if (nb) this.drawModelAt(nb, dx, dy, dw, dh, alpha * sf!.a, see, flat, lean, s.y, homeId);
       if (nOn) this.nctx.restore();
       ctx.restore();
-    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
+    } else {
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
+      if (nb) this.drawModelAt(nb, dx, dy, dw, dh, alpha * sf!.a, see, flat, 0, 0, homeId);
+    }
     if (edge) this.unclip();
   }
 
