@@ -5,7 +5,7 @@ import { buildModel, snowCover } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
-import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
+import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow, snowState, restoreSnow } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS } from '../../src/render/ground';
@@ -563,17 +563,80 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('物の雪の段は、新しい段の絵が揃うまで前の段で、溶かし始めたら新しい段', () => {
+  test('物は替わり目の間は前の段で、新しい段の絵を地面と同じ濃さで重ねる', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     expect(ground.snowObjects).toBe(1);
+    expect(ground.snowFade).toEqual({ to: 3, a: 0 });
     const clock = steppingClock();
     try {
       let frames = 0;
       while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      ground.draw(ctx, M, view, SNOW_FADE_MS / 2);
+      expect(ground.snowObjects).toBe(1);
+      expect(ground.snowFade!.to).toBe(3);
+      expect(ground.snowFade!.a).toBeCloseTo(0.5, 1);
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
       expect(ground.snowObjects).toBe(3);
+      expect(ground.snowFade).toBeNull();
     } finally {
       clock.mockRestore();
+    }
+  });
+
+  test('物の新しい段の絵が揃うまで溶かし始めず、揃わなくても長くは待たない', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      ground.objectsPending = true;
+      while ([...inner.chunks.values()].some((e) => e.stale) && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      ground.draw(ctx, M, view, 100);
+      expect(inner.swap!.fade).toBeNaN();
+      ground.objectsPending = false;
+      ground.draw(ctx, M, view, 200);
+      expect(inner.swap!.fade).toBe(200);
+      // 揃わないままでも、待つ長さには上限がある。
+      ground.setSnow(4, []);
+      ground.objectsPending = true;
+      frames = 0;
+      while ([...inner.chunks.values()].some((e) => e.stale) && frames < 20000) { ground.draw(ctx, M, view, 1000); frames++; }
+      ground.draw(ctx, M, view, 1000);
+      expect(inner.swap!.fade).toBeNaN();
+      ground.draw(ctx, M, view, 1000 + 60_000);
+      expect(inner.swap!.fade).toBe(61_000);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('物の新しい段の絵は、前の段の絵と別に焼いて覚え、崩れ落ちる途中の物には重ねない', () => {
+    // 焼いた絵の入れ物（ブラウザにしかない）を、この試しの間だけ用意する。
+    const G = globalThis as unknown as { ImageData?: unknown };
+    const had = G.ImageData;
+    const st = snowState();
+    G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
+    setObjectSnow(1);
+    try {
+      beginBakeFrame();
+      const old = getBaked('house', 0, 0, 0, 1, 1);
+      beginBakeFrame();
+      const next = bakedFor('house', 0, 0, 0, 1, 1, 3);
+      expect(next).toBeTruthy();
+      expect(next).not.toBe(old);
+      beginBakeFrame();
+      expect(bakedFor('house', 0, 0, 0, 1, 1, 3)).toBe(next);
+      // いまの段と同じなら、いまの絵。
+      expect(bakedFor('house', 0, 0, 0, 1, 1, 1)).toBe(old);
+      expect(bakedFor('house', 0, 0, 1.6, 1, 1, 3)).toBe(false);
+      // 新しい段に替えると、前もって焼いた絵をそのまま使う。
+      setObjectSnow(3);
+      expect(getBaked('house', 0, 0, 0, 1, 1)).toBe(next);
+    } finally {
+      restoreSnow(st);
+      if (had === undefined) delete G.ImageData;
+      else G.ImageData = had;
     }
   });
 
