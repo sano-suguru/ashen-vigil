@@ -1462,14 +1462,16 @@ export class Renderer {
     const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
-    // 回した画面の中のくじの点を、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。
+    // 回した画面の中のくじの点を、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。高さ h の粒は h だけ画面の上に写るので、
+    // その分だけ手前（画面の下）に置き、写る所が画面に収まるようにする。
     let px = 0, py = 0;
-    const spot = () => {
-      const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0);
+    const spot = (h: number) => {
+      const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
       px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
+      return h;
     };
-    for (; ash < ashWant; ash++) spot(), this.motes.push({ x: px, y: py, z: 40 + rng() * 120, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
-    for (; dust < dustWant; dust++) spot(), this.motes.push({ x: px, y: py, z: 6 + rng() * 30, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' });
+    for (; ash < ashWant; ash++) { const h = spot(40 + rng() * 120); this.motes.push({ x: px, y: py, z: h, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' }); }
+    for (; dust < dustWant; dust++) { const h = spot(6 + rng() * 30); this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。
     const origin = cam.toScreen(0, 0);
@@ -1505,7 +1507,7 @@ export class Renderer {
         const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : m.kind === 'idle' || m.kind === 'forge' ? Math.max(pad, (hearthReach + 20) * z) : pad;
         const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
-      } else if (m.kind !== 'gust' && !viewHas(view, m.x, m.y, 60)) continue; // 風の粒は画面の外から吹き込むので、寿命で消す
+      } else if (m.kind !== 'gust' && (s.x < -pad || s.x > W + pad || s.y < -pad || s.y > H + pad)) continue; // 宙の粒は写る所で消す。風の粒は画面の外から吹き込むので、寿命で消す
       this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
       if (m.kind === 'ember') {

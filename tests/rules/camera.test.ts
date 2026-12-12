@@ -323,16 +323,21 @@ describe('見えている範囲', () => {
     }
   });
 
-  test('囲む軸の四角は、画面の四隅を世界へ戻した点を囲み、まわりに margin を足したもの', () => {
+  test('囲む軸の四角は、inView が入れる所の四隅をちょうど囲む（角度が軸に沿えば、画面の四隅に margin を足した四角）', () => {
     const cam = new Camera();
     cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
     for (const angle of restAndTurning([0, 3, 6])) {
       cam.angle = angle;
-      const v = cam.viewRect(50), pts = [cam.toWorld(0, 0), cam.toWorld(cam.w, 0), cam.toWorld(0, cam.h), cam.toWorld(cam.w, cam.h)];
-      expect(v.x0).toBeCloseTo(Math.min(...pts.map((p) => p.x)) - 50, 6);
-      expect(v.x1).toBeCloseTo(Math.max(...pts.map((p) => p.x)) + 50, 6);
-      expect(v.y0).toBeCloseTo(Math.min(...pts.map((p) => p.y)) - 50, 6);
-      expect(v.y1).toBeCloseTo(Math.max(...pts.map((p) => p.y)) + 50, 6);
+      const v = cam.viewRect(50);
+      const pts = [[v.hx, v.ry0], [-v.hx, v.ry0], [v.hx, v.ry1], [-v.hx, v.ry1]].map(([u, w]) => ({ x: v.cx + u * v.c + w * v.s, y: v.cy - u * v.s + w * v.c }));
+      for (const p of pts) expect(inView(v, p.x * 0.999 + v.cx * 0.001, p.y * 0.999 + v.cy * 0.001)).toBe(true);
+      expect(v.x0).toBeCloseTo(Math.min(...pts.map((p) => p.x)), 6);
+      expect(v.x1).toBeCloseTo(Math.max(...pts.map((p) => p.x)), 6);
+      expect(v.y0).toBeCloseTo(Math.min(...pts.map((p) => p.y)), 6);
+      expect(v.y1).toBeCloseTo(Math.max(...pts.map((p) => p.y)), 6);
     }
+    cam.angle = 0;
+    const v = cam.viewRect(50), a = cam.toWorld(0, 0), b = cam.toWorld(cam.w, cam.h);
+    expect([v.x0, v.y0, v.x1, v.y1].map((n) => Math.round(n))).toEqual([a.x - 50, a.y - 50, b.x + 50, b.y + 50].map((n) => Math.round(n)));
   });
 });

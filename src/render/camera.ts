@@ -249,7 +249,7 @@ export class Camera {
    * 見えている範囲（まわりに margin を足す）。地面の見た目の高さ L の所は、平らな地面の位置より (L − gz) だけ
    * 画面の上に写るので、高い地面は画面の下の外からも写り込み、真ん中より低い地面は画面の上の外からも写り込む。
    * その分は画面の下と上へだけ広げる（四方に広げると、画面の外の物まで描くことになる）。
-   * x0〜y1 は、回した画面を囲む世界の軸に沿った四角（格子を選ぶ時に使う）。カメラが斜めだと画面の外の隅を多く含むので、
+   * x0〜y1 は、それを囲む世界の軸に沿った四角（格子を選ぶ時に使う）。カメラが斜めだと画面の外の隅を多く含むので、
    * 一つずつ確かめる物は inView で、回した画面そのもので選ぶ。
    */
   viewRect(margin = 80): ViewRect {
@@ -259,13 +259,15 @@ export class Camera {
     // 画面を回した向きで測った広がり（世界の単位）。横は真ん中から左右へ、縦は真ん中から上（負）と下（正）へ。
     const hx = this.w / 2 / this.zoom;
     const ry0 = (top - this.h / 2) / (this.zoom * SQ), ry1 = (bot - this.h / 2) / (this.zoom * SQ);
-    // 四隅を世界へ戻した点の、中心からの広がり（flatWorld と同じ戻し方：x = rx·c + ry·s、y = −rx·s + ry·c）。
-    const ex = hx * Math.abs(c), ey = hx * Math.abs(s);
-    const xa = ry0 * s, xb = ry1 * s, ya = ry0 * c, yb = ry1 * c;
+    // まわりに margin を足した回した範囲の四隅を世界へ戻した点の、中心からの広がり（flatWorld と同じ戻し方：x = rx·c + ry·s、y = −rx·s + ry·c）。
+    // 囲む四角は inView が入れる所をすべて含む（四角で候補を拾ってから inView で選ぶ所が、隅の物を落とさないように）。
+    const mx = hx + margin, m0 = ry0 - margin, m1 = ry1 + margin;
+    const ex = mx * Math.abs(c), ey = mx * Math.abs(s);
+    const xa = m0 * s, xb = m1 * s, ya = m0 * c, yb = m1 * c;
     return {
-      x0: this.x - ex + Math.min(xa, xb) - margin, x1: this.x + ex + Math.max(xa, xb) + margin,
-      y0: this.y - ey + Math.min(ya, yb) - margin, y1: this.y + ey + Math.max(ya, yb) + margin,
-      cx: this.x, cy: this.y, c, s, hx: hx + margin, ry0: ry0 - margin, ry1: ry1 + margin,
+      x0: this.x - ex + Math.min(xa, xb), x1: this.x + ex + Math.max(xa, xb),
+      y0: this.y - ey + Math.min(ya, yb), y1: this.y + ey + Math.max(ya, yb),
+      cx: this.x, cy: this.y, c, s, hx: mx, ry0: m0, ry1: m1,
     };
   }
 }
