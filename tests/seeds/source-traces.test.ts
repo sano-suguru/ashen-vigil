@@ -31,9 +31,13 @@ test('疫病・群れ・大火・飢え・見捨てられたで落ちた廃村�
       }
     }
   }
-  console.log('abandoned', abandoned, 'bells', bells, 'ringers', ringers, 'huts', huts);
   expect(missing).toEqual([]);
   expect(famine).toBeGreaterThan(2);
+  // 見捨てられた町は、たいてい鐘の台と綱を握る骸があり、閉ざした家は一つの町に一軒以上。
+  expect(abandoned).toBeGreaterThan(2);
+  expect(bells).toBeGreaterThanOrEqual(abandoned * 0.8);
+  expect(ringers).toBeGreaterThanOrEqual(bells * 0.8);
+  expect(huts).toBeGreaterThanOrEqual(abandoned);
   expect(bodies).toBeGreaterThan(famine * 2);
   // 空の蔵は建つ所がなければ省くが、たいていの町には建つ。
   expect(sheds).toBeGreaterThanOrEqual(famine * 0.85);

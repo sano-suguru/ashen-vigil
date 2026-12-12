@@ -510,7 +510,7 @@ function granary(): VoxelModel {
       m.put(x, y0, z, board(x, y0, z)); m.put(x, y0 + 1, z, board(x, y0 + 1, z));
       if (x < dx0 || x > dx1 || z > dtop) for (const y of [y1, y1 - 1]) m.put(x, y, z, z === dtop + 1 && x >= dx0 - 1 && x <= dx1 + 1 ? frame(x, y, z) : board(x, y, z));
     }
-    for (let y = y0 + 1; y < y1; y++) { m.put(x0, y, z, board(x0, y, z)); m.put(x1, y, z, board(x1, y, z)); }
+    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x0 + 1, x1 - 1, x1]) m.put(x, y, z, board(x, y, z));
   }
   for (let x = dx0; x <= dx1; x++) for (let z = floor + 1; z <= dtop; z++) m.put(x, y0 + 1, z, 0x16120e);
   for (let x = dx0; x <= dx1; x++) for (let y = y0 + 1; y < y1; y++) m.put(x, y, floor, 0x1e1914);
@@ -539,20 +539,20 @@ function granary(): VoxelModel {
  * 人と同じ粒で、人の背丈より高く作る（鐘を見上げる高さ）。雨風に褪せた灰色の木。
  */
 function bellFrame(): VoxelModel {
-  const W = 22, D = 18, H = 33, cx = 11, cy = 9;
+  const W = 28, D = 18, H = 33, cx = 14, cy = 9;
   const m = new VoxelModel(W, D, H);
   const s = 995;
   const wood = (x: number, y: number, z: number): number => jit(shade(pick(C.woodGrey, x >> 1, z >> 2, s), 1.25), x, y, z, 0.06);
-  for (const x of [2, 19]) {
+  for (const x of [6, 22]) {
     m.box(x - 1, cy - 1, 0, x, cy, 25, wood); // 柱
     m.beam([x - 4, cy, 0], [x - 0.5, cy, 6], 0.6, wood); // 支え
     m.beam([x + 3, cy, 0], [x + 0.5, cy, 6], 0.6, wood);
   }
-  m.box(0, cy - 1, 25, W - 1, cy, 26, wood); // 横木
+  m.box(3, cy - 1, 25, W - 4, cy, 26, wood); // 横木
   // 鐘を雨から守る小さな切妻の屋根（屋根がないと、柱と横木だけの台が絞首台に見える）。
   for (let z = 27; z <= 31; z++) {
     const half = 31 - z + 1;
-    for (let x = 1; x < W - 1; x++) for (const y of [cy - half, cy + half - 1]) m.put(x, y, z, jit(shade(pick(C.shingle, x >> 1, z, s + 1), 1.2), x, y, z, 0.06));
+    for (let x = 4; x < W - 4; x++) for (const y of [cy - half, cy + half - 1]) m.put(x, y, z, jit(shade(pick(C.shingle, x >> 1, z, s + 1), 1.2), x, y, z, 0.06));
   }
   // 鐘：口が下へ開いた青銅の椀。縁は緑青。遠くからも鐘と分かる大きさ。
   for (let z = 15; z <= 24; z++) {
@@ -586,17 +586,17 @@ function barredHut(): VoxelModel {
   const x0 = 2, x1 = 35, y0 = 3, y1 = 28, dx0 = 16, dx1 = 21;
   // 土の床。
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.put(x, y, 0, jit(pick(C.soil, x, y, s + 3), x, y, 0, 0.08));
-  // 低い石壁（上の縁は不揃い）。戸口だけ抜く。カメラに向き合う壁は二つの厚みにする（一つだと、1 単位を 1 画素で焼く時に、
-  // 前後に縮めた行から落ちて壁が消える）。
+  // 膝ほどの低い石壁（上の縁は不揃い）。戸口だけ抜く。寝床の骸の絵は家の後に重ねて描くので、壁が高いと手前の壁の上に骸がかかる。
+  // 壁は二つの厚みにする（一つだと、1 単位を 1 画素で焼く時に、縮めた行から落ちて壁が消える）。
   for (let x = x0; x <= x1; x++)
     for (const [y, yi] of [[y0, y0 + 1], [y1, y1 - 1]]) {
-      const top = 6 + Math.floor(hh(x >> 1, y, 0, s) * 2.5);
+      const top = 4 + Math.floor(hh(x >> 1, y, 0, s) * 2.5);
       for (let z = 1; z <= top; z++) if (!(y === y1 && x >= dx0 && x <= dx1)) { m.put(x, y, z, stone(x, y, z)); m.put(x, yi, z, stone(x, yi, z)); }
     }
   for (let y = y0; y <= y1; y++)
-    for (const x of [x0, x1]) {
-      const top = 6 + Math.floor(hh(x, y >> 1, 1, s) * 2.5);
-      for (let z = 1; z <= top; z++) m.put(x, y, z, stone(x, y, z));
+    for (const [x, xi] of [[x0, x0 + 1], [x1, x1 - 1]]) {
+      const top = 4 + Math.floor(hh(x, y >> 1, 1, s) * 2.5);
+      for (let z = 1; z <= top; z++) { m.put(x, y, z, stone(x, y, z)); m.put(xi, y, z, stone(xi, y, z)); }
     }
   // 閉じた板戸：崩れた壁より高く残る戸の枠と、明るい茶の板、鉄の帯（崩れた家なのに戸だけが閉じたまま立っていると、一目で分かるように）。
   const door = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, z >> 2, s + 5), x % 2 ? 1.55 : 1.35), x, y, z, 0.06); // 灰色の石と色で分かれる茶の板
@@ -608,9 +608,9 @@ function barredHut(): VoxelModel {
   // 内から渡した閂と、押し当てた長持。
   m.box(dx0 - 2, y1 - 2, 4, dx1 + 2, y1 - 2, 4, dark);
   m.box(dx0 - 1, y1 - 6, 1, dx1 + 1, y1 - 3, 4, (x, y, z) => (z === 4 || x === dx0 - 1 || x === dx1 + 1 ? dark(x, y, z) : plank(x, y, z)));
-  // 寝床（木の枠に藁）。壁から離して置く（壁ぎわだと、寝床の骸の絵が奥の壁の上にかかる）。
-  m.box(5, y0 + 7, 1, 31, y0 + 13, 2, dark);
-  m.box(6, y0 + 8, 3, 30, y0 + 12, 3, (x, y, z) => jit(pick(C.thatch, x, y, s + 4), x, y, z, 0.08));
+  // 寝床（木の枠に藁）。家の真ん中に置く（壁ぎわだと、寝床の骸の絵がその壁の上にかかる）。
+  m.box(6, 13, 1, 32, 19, 2, dark);
+  m.box(7, 14, 3, 31, 18, 3, (x, y, z) => jit(pick(C.thatch, x, y, s + 4), x, y, z, 0.08));
   // 隅の冷えた炉。
   m.box(x1 - 5, y1 - 7, 1, x1 - 2, y1 - 4, 2, stone);
   m.box(x1 - 4, y1 - 6, 2, x1 - 3, y1 - 5, 2, jit(C.char[0], 0, 0, 0, 0));

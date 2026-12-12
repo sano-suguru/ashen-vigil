@@ -193,7 +193,7 @@ export function placeScenes(
     if (placed.some((p) => Math.hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
     begin?.(); // 設計図を一つ試す前に（ok が試しの途中で覚える物を空にする）
     const items = placeBlueprint(bp as Blueprint<SceneThing, never>, a, rng, ok);
-    if (!items) continue;
+    if (!items?.length) continue; // 何も置けなかった設計図は置いたと数えない（どの部分も省ける設計図が、空のまま場所を取らないように）
     for (const it of items) out.push({ thing: it.item, x: it.x, y: it.y, rot: it.rot, scene: bp.id, site: a.site, ...(purified ? { purified: true } : {}) });
     placed.push({ id: bp.id, x: a.x, y: a.y, clear: bp.clear, site: a.site });
     made++;

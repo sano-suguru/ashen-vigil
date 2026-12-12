@@ -181,9 +181,10 @@ describe('穢れの元', () => {
         }
         for (const h of near('barredhut')) {
           huts++;
-          // 閉ざした戸（模型の +y）は穢れの元の方を向く。
+          // 閉ざした戸（模型の +y）は穢れの元の方を向く（寝床の骸と合わせて描く 16 の向きに揃えるので、ずれは刻みの半ばまで）。
           const door = { x: -Math.sin(h.rot), y: Math.cos(h.rot) }, to = { x: s.altarX - h.x, y: s.altarY - h.y };
-          expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
+          expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(Math.cos(Math.PI / 16) - 1e-9);
+          expect(Math.abs(Math.round(h.rot / (Math.PI / 8)) * (Math.PI / 8) - h.rot)).toBeLessThan(1e-9);
         }
         expect(near('barredhut').length, s.name).toBeLessThanOrEqual(3);
       }
@@ -211,7 +212,7 @@ describe('穢れの元', () => {
   test('空の蔵は、建てた時には縁のどこも集落や建物にかからない（かかると描く時に隠される）', () => {
     for (const w of famineWorlds())
       for (const it of w.sceneItems.filter((o) => o.thing === 'granary'))
-        for (const [x, y] of shedOutline(it.x, it.y, it.rot, 14)) {
+        for (const [x, y] of shedOutline(it.x, it.y, it.rot, SOLID_SCENE.granary!.r)) {
           const gi = w.cellOf(x, y);
           expect(w.ground[gi] === G_VILLAGE || w.nav[gi] === N_BUILDING || w.nav[gi] === N_WALL, w.sites[it.site].name).toBe(false);
         }

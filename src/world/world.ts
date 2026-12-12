@@ -1382,7 +1382,11 @@ export class World {
       const free1 = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
       // 鐘の台だけは綱の垂れる側（+y）を外へ向ける（綱を握った骸は台の外に倒れ、穢れの元の側には横たわる場所がない）。
-      const solidRot = (x: number, y: number, thing?: SceneThing) => Math.atan2(y - s.altarY, x - s.altarX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
+      // 閉ざした家は、寝床の骸の絵と向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
+      const solidRot = (x: number, y: number, thing?: SceneThing) => {
+        const r = Math.atan2(y - s.altarY, x - s.altarX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
+        return thing === 'barredhut' ? Math.round(r / BODY_STEP) * BODY_STEP : r;
+      };
       // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
       // （置いた後で除くと、骸が設計図の数より減る）。設計図を一つ試すたびに空にする。
       const scene = {
@@ -1448,7 +1452,8 @@ export class World {
       for (const it of out.slice(from)) {
         if (it.thing !== 'bellframe') continue;
         const fx = -Math.sin(it.rot), fy = Math.cos(it.rot), d = ROPE_END + STARVED_HALF; // 台の前（+y）へ、綱の端から体の長さの半ば
-        const x = it.x + fx * d, y = it.y + fy * d, rot = it.rot + Math.PI / 2, ax = bodyAxis(x, y, rot);
+        // 向きは描く 16 の向きに揃えてから確かめる（揃える前の向きで確かめると、描いた時に端がずれて物にかかる）。
+        const x = it.x + fx * d, y = it.y + fy * d, rot = Math.round((it.rot + Math.PI / 2) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
         if (free1(x, y) && free1(ax[0], ax[1]) && free1(ax[2], ax[3]) && !out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing)))
           out.push({ thing: 'forsaken', x, y, rot, scene: it.scene, site: it.site });
       }
@@ -1473,6 +1478,8 @@ export class World {
       }
       // 後で置く戸口と通りの場面も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
+      // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
+      for (const it of out.slice(from)) if (it.thing === 'forsaken') sheds.push({ x: it.x, y: it.y, clear: STARVED_HALF + 2 });
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
       // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
@@ -2570,6 +2577,8 @@ export class World {
   private markShedCleared(it: SceneItem): boolean {
     if (!this.shedCovered(it)) return false;
     it.cleared = true;
+    // 鐘の台が片付けば、綱を握った骸も一緒に片付く（台だけが消えて、綱のない所で何かを握る骸が残らない）。
+    if (it.thing === 'bellframe') for (const o of this.sceneItems) if (o.thing === 'forsaken' && o.site === it.site && dist(o.x, o.y, it.x, it.y) < ROPE_END + STARVED_HALF + 2) o.cleared = true;
     return true;
   }
 
@@ -2865,7 +2874,7 @@ export function propRot(p: Prop, i: number): number {
  */
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; walls: [number, number, number, number][] }>> = {
   granary: { r: 14, walls: [[-12, 12, -11, 3]] },
-  barredhut: { r: 19, walls: [[-17, 16, -13, 13]] },
+  barredhut: { r: 19, walls: [[-17, 17, -13, 13]] },
   bellframe: { r: 10, walls: [[-9, -7, -1, 1], [7, 9, -1, 1]] },
 };
 /** 建物のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
