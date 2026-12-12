@@ -15,6 +15,7 @@ import { findTarget } from '../../src/interact';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 import { ringSegs, wallLv } from '../../src/game/ring';
 import { BUILDING_SCALE } from '../../src/game/constants';
+import { angleDiff } from '../../src/core/math';
 import { wallBetween } from '../../src/world/nav';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
@@ -505,16 +506,24 @@ describe('石段の登り口（§36）', () => {
     expect(Watch.heroClimb(g)).toBe(true);
     const st = Watch.stairOf(w), len = Math.hypot(st.top.x - st.foot.x, st.top.y - st.foot.y), ux = (st.top.x - st.foot.x) / len, uy = (st.top.y - st.foot.y) / len;
     const zTop = c.perch.top.z;
-    let onStair = false;
+    let onStair = false, rising = false;
     for (let i = 0; i < 60 && Watch.heroPerchOf(g) == null; i++) {
       run(g, c.perch.time / 30);
       const q = Watch.heroPose(g);
       if (!q) continue;
+      // 石段の横で石段の高さまで上がっている間は、石段の方を向き、血は地面に落ちる。
+      const e = Watch.heroAloft(g)!, o = c.perch.onto!, foot = c.perch.foot;
+      if (e.h > 0 && e.h < 0.1) {
+        rising = true;
+        expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(o.y - foot.y, o.x - foot.x)))).toBeLessThan(0.01);
+        expect(Watch.heroBleed(g).surface).toBe(0);
+      }
       // 石段の幅の内（横の面から乗る所も含めて）では、その所の石段の面より下にいない。
       const k = ((q.x - st.foot.x) * ux + (q.y - st.foot.y) * uy) / len, off = Math.abs((q.x - st.foot.x) * -uy + (q.y - st.foot.y) * ux);
       if (off < 3.5 * BUILDING_SCALE && k > 0 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
     }
     expect(onStair, '石段の線の上を通る').toBe(true);
+    expect(rising, '石段の高さまで上がる間を見た').toBe(true);
     expect(Watch.heroPerchOf(g)).not.toBeNull();
   });
 

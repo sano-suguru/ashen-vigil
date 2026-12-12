@@ -407,7 +407,10 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   const ks = knots(p);
   let i = 1;
   while (i < ks.length - 1 && h > ks[i][0]) i++;
-  const a = ks[i - 1][1], b = ks[i][1], up = e.up !== false;
+  const a = ks[i - 1][1], up = e.up !== false;
+  // 真上へ上がるだけの所（石段の横で石段の高さまで上がる）は、次に横へ動く向きを向く。
+  let b = ks[i][1];
+  if (b.x === a.x && b.y === a.y && i + 1 < ks.length) b = ks[i + 1][1];
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
@@ -419,6 +422,8 @@ function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
   const p = poseAt(e), lad = e.perch.ladder;
   if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
+  // 石段の横で、石段の高さまで上がっている途中（足の下は石段でなく地面）。
+  if (e.perch.onto && e.h < ONTO_AT / 2) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
   return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
 }
 
@@ -1196,8 +1201,11 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       const ex = b.x + ux * t + nx * STAIR_CLEAR, ey = b.y + uy * t + ny * STAIR_CLEAR, f = standAt(g, ex, ey), d = dist(f.x, f.y, x, y);
       if (dist(f.x, f.y, ex, ey) > CELL || d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
       // 横から石段の上へ踏み上がり、残りを石段に沿って上がる（登る秒数は、石段の上の分だけ残りの長さに縮める）。
-      const left = -t / STAIR_LEN, z = p.z * (1 - left);
-      take(s.id, { ...p, time: p.time * (ONTO_AT + (1 - ONTO_AT) * left), onto: { x: b.x + ux * t + nx * STAIR_OFF, y: b.y + uy * t + ny * STAIR_OFF, z } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
+      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。
+      const tf = (f.x - b.x) * ux + (f.y - b.y) * uy;
+      if (tf < -STAIR_LEN || tf > -STAIR_LEN / 2) continue;
+      const left = -tf / STAIR_LEN, z = p.z * (1 - left);
+      take(s.id, { ...p, time: p.time * (ONTO_AT + (1 - ONTO_AT) * left), onto: { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;
