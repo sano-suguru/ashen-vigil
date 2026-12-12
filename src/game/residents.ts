@@ -3418,13 +3418,13 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
-  // 実る畑（出来上がって、穢れた地面の上でない）があるのに農夫がいなければ、感染していない採集人を一人農夫に回す。農夫が開拓や
+  // 実る畑（出来上がって、穢れた地面の上でない）があるのに農夫がいなければ、感染していない・柵の外に出されていない採集人を一人農夫に回す。農夫が開拓や
   //   移り住みで出ていった後に誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人一人では集落を養えない。
   //   狩人は回さない（狩りが止まる）。
   //   感染した・柵の外へ出された農夫は畑に出ないので、いないものとして数える。
   const farming = adults.some((r) => r.job === 'farmer' && r.infectedDay == null && r.exiled == null);
   if (!farming && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y))) {
-    const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
+    const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
 }
