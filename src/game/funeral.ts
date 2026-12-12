@@ -456,7 +456,8 @@ export function abstractRites(g: Game, s: Settlement, dt: number): void {
   if (g.night) return;
   const list = corpsesOf(g, s);
   if (!list.length) return;
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分の体で弔うので、数字の働き手に数えない。時が流れる間は自分の集落で暮らしているので数える（life.ts の abstractTick と同じ）。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && (r.id !== g.heroRid || g.flowing != null));
   const priests = adults.filter((r) => r.job === 'priest').length;
   if (!adults.length) return;
   const c = list[0];

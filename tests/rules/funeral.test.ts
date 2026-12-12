@@ -361,3 +361,29 @@ describe('弔いの音楽（§35）', () => {
     expect(g.music).toEqual(['lament']);
   });
 });
+
+describe('数字で進める集落の弔い', () => {
+  test('主人公はその場にいないので弔い手に数えない。時が流れる間は自分の集落で暮らしているので数える', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = g.home, hero = Hero.heroOf(g)!;
+    hero.job = 'priest';
+    for (const r of g.rOf(s)) if (r !== hero && r.job === 'priest') r.job = 'gatherer';
+    const dead = g.makeResident(s.id, 'm', 30, 'hunter', 'founder', s.x, s.y);
+    dead.alive = false;
+    const c = Funeral.addCorpse(g, dead, false);
+    c.riseDay = g.clock.day + 5;
+    expect(Funeral.corpsesOf(g, s)[0]).toBe(c);
+    // 司祭がいなければ、ほかの大人が半分の速さで弔う。
+    Funeral.abstractRites(g, s, 2);
+    expect(c.work).toBeCloseTo(1);
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    try {
+      Funeral.abstractRites(g, s, 2);
+      expect(c.work).toBeCloseTo(3);
+    } finally {
+      g.flowing = null;
+    }
+  });
+});

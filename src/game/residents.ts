@@ -3378,10 +3378,11 @@ export function births(g: Game, s: Settlement): void {
 
 /** 空いた役目を埋める。 */
 export function assignJobs(g: Game, s: Settlement): void {
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
   const want = (): Job => {
-    const n = adults.length;
+    const n = adults.length + (g.rOf(s).some((r) => r.id === g.heroRid && r.age >= 15) ? 1 : 0); // 集落の大きさには主人公も入れる
     if (count('priest') < 1) return 'priest';
     if (count('carpenter') < 1) return 'carpenter';
     // 集落の得意な仕事（設計書 §17）。
@@ -3402,20 +3403,29 @@ export function assignJobs(g: Game, s: Settlement): void {
   };
   const smithyUp = !!smithy(g, s);
   for (const r of adults) {
-    if (r.job === 'none' && r.id !== g.heroRid) {
+    if (r.job === 'none') {
       const j = want();
       setJob(g, s, r, j);
     }
   }
-  // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
+  // 欠けた大事な役目は、採集人か狩人から回す（鍛冶屋は鍛冶場ができてから）。
   for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
     if (count(j) === 0) {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;
-      const pool = adults.filter((r) => (r.job === 'gatherer' || r.job === 'hunter') && r.id !== g.heroRid).sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
+      const pool = adults.filter((r) => r.job === 'gatherer' || r.job === 'hunter').sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
       const c = pool[0];
       if (c) setJob(g, s, c, j);
     }
+  }
+  // 実る畑（出来上がって、穢れた地面の上でない）があるのに農夫がいなければ、感染していない・柵の外に出されていない採集人を一人農夫に回す。農夫が開拓や
+  //   移り住みで出ていった後に誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人一人では集落を養えない。
+  //   狩人は回さない（狩りが止まる）。
+  //   感染した・柵の外へ出された農夫は畑に出ないので、いないものとして数える。
+  const farming = adults.some((r) => r.job === 'farmer' && r.infectedDay == null && r.exiled == null);
+  if (!farming && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y))) {
+    const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
+    if (c) setJob(g, s, c, 'farmer');
   }
 }
 

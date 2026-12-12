@@ -35,6 +35,12 @@ import * as Watch from './watch';
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
+/**
+ * 数字で進める集落の稼ぎ（1 秒あたり）。一人ずつ働く集落で、昼に農夫一人が手入れで畑を育てた量と狩人一人が倉へ持ち帰った食べ物を、いくつものシードで測った平均に合わせる：
+ * 農夫一人の手入れで畑が育つ量（手入れしなくても育つ分は village.ts で、どちらの集落も同じ）と、狩人一人が持ち帰る食べ物。
+ * 一人ずつ働く時は畑・獲物と倉の間を歩く手間があり、数字の稼ぎがそれより多いと、遠くの集落だけ豊かになる。
+ */
+const FARM_TEND = 0.0015, HUNT_FOOD = 0.031;
 
 // ---- LOD ----
 
@@ -144,7 +150,10 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     if (r.alive) Residents.eatFromStock(g, r);
   }
   if (g.night || s.fallen) return;
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。時が流れる間は、自分の集落で
+  //   暮らしている（家に籠もって死なないだけ。§33 の 7）ので、務めの分だけ働く。数えないと、主人公のほかに働ける大人のいない家は、
+  //   早送りが明けると飢えている。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && (r.id !== g.heroRid || g.flowing != null));
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
@@ -159,13 +168,13 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
-      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * FARM_TEND * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
+  s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
