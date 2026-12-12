@@ -131,7 +131,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(lake).toBeLessThanOrEqual(share * 0.6);
   });
 
-  test('川はどれも、支流なら本流へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
+  test('川はどれも、支流なら本流へ、湖へ注ぐ川なら湖の水の中へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
     const w = world(sd);
     const o = w.outlet;
     for (const r of w.rivers) {
@@ -139,6 +139,10 @@ describe.each(SEEDS)('シード %i', (sd) => {
       if (r.parent >= 0) {
         const pa = w.rivers[r.parent];
         expect(pa.pts.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < q.w + 12)).toBe(true);
+        continue;
+      }
+      if (!r.mouth) {
+        expect(w.water.lakeAt(end.x, end.y)).toBeLessThan(0);
         continue;
       }
       const { a, d } = edgeCoords(o.edge, end.x, end.y);
@@ -233,6 +237,13 @@ describe.each(SEEDS)('シード %i', (sd) => {
       expect(ok).toBeGreaterThan(20);
       expect(bad / (ok + bad)).toBeLessThan(0.05);
     }
+  });
+
+  test('川の注がない湖はない（§48「湖」）', () => {
+    const w = world(sd);
+    const fed = w.lakes.map(() => false);
+    for (const r of w.rivers) for (const p of r.pts) { const li = w.water.lake[w.cellOf(p.x, p.y)]; if (li >= 0) fed[li] = true; }
+    expect(fed).toEqual(w.lakes.map(() => true));
   });
 
   test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない（§48「水の量に上限を置く」）', () => {
