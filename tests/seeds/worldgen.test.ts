@@ -234,6 +234,35 @@ describe.each(SEEDS)('シード %i', (sd) => {
       expect(bad / (ok + bad)).toBeLessThan(0.05);
     }
   });
+
+  test('川は交わらず、合流の口のほかで岸が重ならない（§48「源と合流」）', () => {
+    const R = world(sd).rivers;
+    const arc = R.map((r) => { const s = [0]; for (let i = 1; i < r.pts.length; i++) s.push(s[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y)); return s; });
+    const len = (i: number) => arc[i][arc[i].length - 1];
+    type Pt = { x: number; y: number };
+    const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+      const d1 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), d2 = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+      const d3 = (d.x - c.x) * (a.y - c.y) - (d.y - c.y) * (a.x - c.x), d4 = (d.x - c.x) * (b.y - c.y) - (d.y - c.y) * (b.x - c.x);
+      return d1 * d2 < 0 && d3 * d4 < 0;
+    };
+    const bad: string[] = [];
+    R.forEach((r, i) => R.forEach((q, j) => {
+      if (j < i) return;
+      // 合流の口のそば（流れ込む川の終わりと、同じ川へ並んで流れ込む二本の終わり）は、岸が触れて当たり前。
+      const atMouth = (a: number, b: number, need: number) =>
+        (r.parent === j && len(i) - arc[i][a] < 2.5 * need + 40) || (q.parent === i && len(j) - arc[j][b] < 2.5 * need + 40) ||
+        (i !== j && r.parent === q.parent && r.parent >= 0 && len(i) - arc[i][a] < 3 * need + 60 && len(j) - arc[j][b] < 3 * need + 60);
+      for (let a = 0; a < r.pts.length - 1; a++)
+        for (let b = i === j ? a + 2 : 0; b < q.pts.length - 1; b++) {
+          const p = r.pts[a], o = q.pts[b], need = p.w + o.w + 4;
+          if (Math.abs(p.x - o.x) > need + 30 || Math.abs(p.y - o.y) > need + 30) continue;
+          if (atMouth(a, b, need)) continue;
+          const touch = Math.hypot(p.x - o.x, p.y - o.y) < need && (i !== j || Math.abs(arc[i][a] - arc[i][b]) > Math.PI * need);
+          if (touch || crosses(p, r.pts[a + 1], o, q.pts[b + 1])) { bad.push(`川${i}と川${j}（${Math.round(p.x)}, ${Math.round(p.y)}）`); return; }
+        }
+    }));
+    expect(bad).toEqual([]);
+  });
 });
 
 describe('並べた世界', () => {
