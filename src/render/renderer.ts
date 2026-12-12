@@ -596,6 +596,7 @@ export class Renderer {
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
+    this.printFrame = g.frame;
     clearShadeMasks();
     this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
