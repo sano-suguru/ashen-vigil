@@ -425,15 +425,17 @@ function homeWindow(m: VoxelModel, door: HomeDoor, face: Face, x: number, y: num
   const f = FACE[face];
   const w = o.w ?? 2, h = o.h ?? 3;
   const sash = h >= 3 ? Math.floor(h / 2) : -1;
+  // 外から見て左の列（北と東の面は、模型の軸と左右が逆になる）。
+  const left = face === 'n' || face === 'e' ? w - 1 : 0;
   if (o.lit !== false) {
     const panes = (m.litPanes ??= new Uint8Array(m.vox.length));
     const room = face === door.face && z < door.top ? 1 : 2;
     for (let i = 0; i < w; i++)
-      for (let j = 0; j < h; j++) panes[m.idx(x + i * f.ax, y + i * f.ay, z + j)] = room | (i === 0 && j === h - 1 ? LIT_PANE_HI : 0);
+      for (let j = 0; j < h; j++) panes[m.idx(x + i * f.ax, y + i * f.ay, z + j)] = room | (i === left && j === h - 1 ? LIT_PANE_HI : 0);
   }
   windowAt(m, face, x, y, z, {
     ...o,
-    glass: (i, j) => withMat(shade(0x526068, (i ? 0.88 : 1) * (j === h - 1 ? 1.12 : 1)), j === sash ? MAT.sash : MAT.pane),
+    glass: (i, j) => withMat(shade(0x526068, (i === left ? 1 : 0.88) * (j === h - 1 ? 1.12 : 1)), j === sash ? MAT.sash : MAT.pane),
   });
 }
 

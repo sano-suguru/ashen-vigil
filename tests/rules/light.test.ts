@@ -4,6 +4,7 @@ import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, 
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
+import { homeWindowLight } from '../../src/render/windows';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -301,5 +302,27 @@ describe('人の住む家の窓の灯り（§10）', () => {
     const storeLight = homes.find((l) => Math.hypot(l.x - store.doorX, l.y - (store.doorY - 8)) < 1);
     expect(storeLight).toBeDefined();
     expect(storeLight!.homeId).toBeUndefined();
+  });
+});
+
+describe('人の住む家の窓の明るさ（§10）', () => {
+  test('ほかの部屋は夜半に消え、表の部屋は夜半を過ぎても灯り続けて明け方に弱まる', () => {
+    const early = homeWindowLight({ night: true, at: 0.2 }, 1);
+    const mid = homeWindowLight({ night: true, at: 0.6 }, 1);
+    const dawn = homeWindowLight({ night: true, at: 1 }, 1);
+    expect(early.side).toBe(1);
+    expect(mid.side).toBe(0);
+    expect(early.front).toBe(1);
+    expect(mid.front).toBe(1);
+    expect(dawn.front).toBeLessThan(1);
+    expect(dawn.front).toBeGreaterThan(0);
+    // 夜明けをまたいでも、表の部屋の明るさは跳ばない（朝は暗さと一緒に消えていく）。
+    expect(homeWindowLight({ night: false, at: 0 }, 1).front).toBeCloseTo(dawn.front);
+  });
+
+  test('夜半を過ぎると戸口の光を狭め、暗さが引いた昼は狭めない', () => {
+    expect(homeWindowLight({ night: true, at: 0.2 }, 1).dimDoor).toBe(0);
+    expect(homeWindowLight({ night: true, at: 0.7 }, 1).dimDoor).toBe(1);
+    expect(homeWindowLight({ night: false, at: 0.3 }, 0).dimDoor).toBe(0);
   });
 });

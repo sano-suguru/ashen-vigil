@@ -69,6 +69,7 @@ import { bellSwinging, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } 
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
+import { homeWindowLight } from './windows';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import { SUN_DIR, SUN_ELEV, SUN_TUNE } from './sun';
 import type { ModelName } from '../art/models';
@@ -724,12 +725,9 @@ export class Renderer {
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
     // 人の住む家の窓。夜半に脇の部屋を消し、明け方に表の部屋の灯も弱める。
-    const arc = dayArc(g.cal, g.clock);
-    const late = arc.night ? clamp((arc.at - 0.36) / 0.18, 0, 1) : arc.at < 0.5 ? 1 : 0;
-    // 嵐で昼も暗い日は、戸口の光の範囲が正午に急に広がらないよう夜明けに戻す。
-    const dimDoor = late * Math.min(1, dk / 0.6);
-    this.paneLight[0] = dk * (1 - 0.4 * late);
-    this.paneLight[1] = dk * (1 - late);
+    const { front, side, dimDoor } = homeWindowLight(dayArc(g.cal, g.clock), dk);
+    this.paneLight[0] = front;
+    this.paneLight[1] = side;
     dk = Math.min(1, dk + 0.08 * wxw.storm);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
