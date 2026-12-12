@@ -9,6 +9,12 @@ import { liftedBox, shadeBox } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { Misses } from '../helpers/misses';
 
+/** 止まる向き（aim）と、回る途中に通る世界の軸・斜めの向き（rotIndex × 45°）。 */
+function restAndTurning(rots: number[]): number[] {
+  const cam = new Camera();
+  return rots.flatMap((r) => { cam.rotIndex = r; return [cam.aim(), (r * Math.PI) / 4]; });
+}
+
 /** 騎士（背丈 30）の頭と足の、画面での高さの差。 */
 function knightOnScreen(cam: Camera): number {
   return cam.toScreen(cam.x, cam.y, 0).y - cam.toScreen(cam.x, cam.y, 30).y;
@@ -98,8 +104,8 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   let n = 0, hid = 0;
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 600) continue;
-    for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = cam.aim();
+    for (const angle of restAndTurning([0, 3, 5])) {
+      cam.angle = angle;
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5], [40, 30]]) {
         const x = p.x + dx, y = p.y + dy;
         cam.groundMax = null;
@@ -126,8 +132,8 @@ test('足元より高い所（橋の床の上など）から測ると、台に�
   let n = 0;
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 200) continue;
-    for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = cam.aim();
+    for (const angle of restAndTurning([0, 3, 5])) {
+      cam.angle = angle;
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5]]) {
         const x = p.x + dx, y = p.y + dy, h = cam.buried(x, y);
         if (h < 8) continue;
@@ -157,8 +163,8 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   for (let k = 0; k < 24; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 24)];
-    for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = cam.aim();
+    for (const angle of restAndTurning([0, 1, 3, 6])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const v = cam.viewRect(0);
       // 地面の点を広く取り、画面に写るものだけ確かめる。
@@ -168,7 +174,7 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
           if (s.x < 0 || s.y < 0 || s.x > cam.w || s.y > cam.h) continue;
           n++;
           if (lift.at(x, y) > cam.gz + 10) high++;
-          if (!(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1)) bad.add(`(${x}, ${y}) 向き ${rot}`);
+          if (!(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}`);
         }
     }
   }
@@ -208,8 +214,8 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
     for (let py = ay; py < by; py++) for (let px = ax; px < bx; px++) d[(px + py * CHUNK) * 4 + 3] = 200;
     const hb = shadeBox(d, cx * CHUNK, cy * CHUNK)!;
     expect(hb).toEqual([cx * CHUNK + ax, cy * CHUNK + ay, cx * CHUNK + bx, cy * CHUNK + by]);
-    for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = cam.aim();
+    for (const angle of restAndTurning([0, 1, 3, 6])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const rect: number[] = [];
       liftedBox(hb, cam.matrix(), lift, rect);
@@ -219,7 +225,7 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
           const s = cam.toScreen(x, y);
           n++;
           if (lift.at(x, y) > 10) high++;
-          if (!(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh)) bad.add(`(${x}, ${y}) 向き ${rot}`);
+          if (!(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}`);
         }
     }
   }
@@ -267,8 +273,8 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   const bad = new Misses();
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
-    for (const rot of [0, 2, 5]) {
-      cam.rotIndex = rot; cam.angle = cam.aim();
+    for (const angle of restAndTurning([0, 2, 5])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       for (let dy = -60; dy <= 60; dy += 1.5)
         for (let dx = -60; dx <= 60; dx += 1.5) {
@@ -280,7 +286,7 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
           // 写る位置が同じ点（壁の面では、画面の 1 画素に写る地面の幅は狭い）。
           const b = cam.toScreen(p.x, p.y);
           const off = Math.hypot(b.x - s.x, b.y - s.y);
-          if (!(off < 1.5)) bad.add(`(${x}, ${y}) 向き ${rot}：${off}`);
+          if (!(off < 1.5)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}：${off}`);
         }
     }
   }
