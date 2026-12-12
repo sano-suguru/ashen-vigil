@@ -91,7 +91,8 @@ describe('骸骨兵の盾', () => {
     for (let i = 0; i < 24; i++) {
       const x0 = u.x, y0 = u.y;
       run(g, 0.5);
-      if (u.deadT > 0) break;
+      // 狙う者を見つけたら、向きは狙う者の方になる（ここで見るのは、流れに沿って歩く間の向き）。
+      if (u.deadT > 0 || u.targetKind !== 'none') break;
       const dx = u.x - x0, dy = u.y - y0;
       if (Math.hypot(dx, dy) < 5) continue;
       // 木や岩に沿って滑った歩みは、向き（進もうとした向き）と動いた向きがずれるので数えない。
