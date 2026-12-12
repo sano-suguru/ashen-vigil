@@ -197,7 +197,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
-    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.n, pc.p); }
+    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.base, pc.n, pc.p); }
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -219,9 +219,32 @@ export function pieceOf(code: number): { base: PieceBase; v: number; n: number; 
   return { base: PIECE_BASES[Math.floor(bv / 3)], v: bv % 3, n, p };
 }
 
-/** 元の模型 src を n 等分した p 番目の切れ。 */
-export function cutPiece(src: VoxelModel, n: number, p: number): VoxelModel {
-  const [x0, x1] = pieceSpan(src.w, n, p);
+/**
+ * base を n 等分した p 番目の切れの、焼く模型の x の範囲（x0 から x1 の手前まで）。切れ目ごとに片側の切れを一列だけ隣へ延ばして重ねる：
+ * 切れごとに焼いた絵は画素の揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（杭・脚・踏み段）のない列の側
+ * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
+ */
+export function pieceRange(base: PieceBase, n: number, p: number): [number, number] {
+  const key = `${base}:${n}:${p}`;
+  let r = ranges.get(key);
+  if (!r) {
+    const m = buildModel(base, 0);
+    const stands = (x: number) => { for (let y = 0; y < m.d; y++) if (m.vox[m.idx(x, y, 0)]) return true; return false; };
+    /** 切れ目 x（左の切れの終わり）を、左の切れが右へ延ばして覆うか（でなければ右の切れが左へ延ばす）。 */
+    const leftCovers = (x: number) => !stands(x) || stands(x - 1);
+    let [x0, x1] = pieceSpan(m.w, n, p);
+    if (p > 0 && !leftCovers(x0)) x0--;
+    if (p < n - 1 && leftCovers(x1)) x1++;
+    r = [x0, x1];
+    ranges.set(key, r);
+  }
+  return r;
+}
+const ranges = new Map<string, [number, number]>();
+
+/** 元の模型 src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
+export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number): VoxelModel {
+  const [x0, x1] = pieceRange(base, n, p);
   const m = new VoxelModel(x1 - x0, src.d, src.h);
   for (let z = 0; z < src.h; z++)
     for (let y = 0; y < src.d; y++)

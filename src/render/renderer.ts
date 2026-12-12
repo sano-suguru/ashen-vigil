@@ -652,7 +652,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
     this.builds.clear();
-    this.fallAt.clear(); this.fallSets.clear(); this.pieceCache = new WeakMap();
+    this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap();
     this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
@@ -724,11 +724,16 @@ export class Renderer {
 
   /** 沈んでいる途中の物ごとの、崩れの絵を焼く組の数（一枚絵は 1、切って立てる物は切れの数）。 */
   private fallSets = new Map<number, number>();
+  /** 沈んでいる途中の物ごとの、崩れ始めた時の切り方（切らない物は null）。 */
+  private fallPieces = new Map<number, { n: number; at: { x: number; y: number }[] } | null>();
   /** 切って立てる物の切り方。地面の高さが変わったら（土台を据え直した・崖を片付けた：Ground.liftGen）測り直す。 */
   private pieceCache = new WeakMap<Building, { ver: number; n: number; at: { x: number; y: number }[] }>();
 
   /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
   private piecesOf(b: Building): { n: number; at: { x: number; y: number }[] } | null {
+    // 崩れ落ちている間は、崩れ始めた時の切り方のまま（途中で地面が測り直されて切る数が変わると、焼いた段の絵が合わなくなる）。
+    const falling = this.fallPieces.get(b.id);
+    if (falling !== undefined) return falling;
     const lift = this.cam.ground, base = pieceBase(b.type);
     if (!lift || !base || !this.ground) return null;
     let e = this.pieceCache.get(b);
@@ -2687,10 +2692,7 @@ export class Renderer {
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
         //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
         const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
-        // 切って立てた石壁では、石段の上の端が通路に着くよう、上の端の手前の切れと同じ高さに立てる（石段は壁の真ん中で通路に着く）。
-        const pc = this.piecesOf(b), lift = this.cam.ground;
-        const dz = pc && lift ? lift(pc.at[(pc.n >> 1) - 1].x, pc.at[(pc.n >> 1) - 1].y) - lift(st.x, st.y) : 0;
-        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false, false, 0, undefined, dz) });
+        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
 
@@ -2928,7 +2930,7 @@ export class Renderer {
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
-    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) { this.fallAt.delete(id); this.fallSets.delete(id); }
+    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) { this.fallAt.delete(id); this.fallSets.delete(id); this.fallPieces.delete(id); }
     // 崩れ落ちる途中の絵の置き場（stack.ts の MAX_FALL）を溢れさせないよう、沈んでいる途中の物も含めて、焼く組（一枚絵か一切れ）の数で数える。
     // 収まらない物は、沈む姿を見せずに瓦礫になる（溢れると、まだ使う段の絵が押し出され、焼き直しを繰り返して沈まない）。
     let sets = 0;
@@ -2942,6 +2944,7 @@ export class Renderer {
       sets += n;
       this.fallAt.set(b.id, time);
       this.fallSets.set(b.id, n);
+      this.fallPieces.set(b.id, pieces);
       // 切って立てる物は切れごとに焼く。
       if (pieces) for (let p = 0; p < n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
       else for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
@@ -3179,7 +3182,7 @@ export class Renderer {
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number, dz = 0): void {
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
     let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     // 雪の段の替わり目の間は、先に焼くと終われば要らない前の段の絵になるので、焼かない。
@@ -3188,7 +3191,7 @@ export class Renderer {
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
     }
-    const s = this.cam.toScreen(x, y, dz);
+    const s = this.cam.toScreen(x, y);
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
     const ctx = this.ctx;
@@ -3211,7 +3214,7 @@ export class Renderer {
     }
     ctx.imageSmoothingEnabled = false;
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
-    const edge = this.cam.buryEdge(x, y, dz, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clipAbove(edge);
     if (lean !== 0) {

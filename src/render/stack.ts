@@ -280,7 +280,7 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   if (name === 'wallpiece') {
     // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
     const pc = pieceOf(variant);
-    m = cutPiece(model(pc.base, pc.v, snowy), pc.n, pc.p);
+    m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p);
   } else {
     m = buildModel(name, variant);
     if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
@@ -663,7 +663,12 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   /** 模様の一つ（石・板・瓦）の中心のボクセルの色。同じ素材でなければ -1。 */
   let colMemo: Int32Array | null = null;
   const cellCol = (x: number, y: number, z: number, mat: number): number => {
-    if (x < 0 || y < 0 || z < 0 || x >= m.w || y >= m.d || z >= m.h) return -1;
+    if (y < 0 || z < 0 || y >= m.d || z >= m.h) return -1;
+    if (x < 0 || x >= m.w) {
+      // 切れの切り口をまたぐ石・板は、元の模型の隣の切れのボクセルの色で塗る（切り口の両側で一つの石の色が割れない）。
+      const sx = x + m.ox, v = srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
+      return v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
+    }
     if (!colMemo) colMemo = new Int32Array(m.w * m.d * m.h).fill(-2);
     const key = m.idx(x, y, z);
     let c = colMemo[key];
