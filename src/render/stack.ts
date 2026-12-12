@@ -310,17 +310,12 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   if (!at) return null;
   bakeCount++;
   const { page, x, y } = at;
+  // 灯るガラスの型は色の絵の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
   page.ctx.putImageData(px.color, x, y);
   page.nctx.putImageData(px.normal, x, y);
   page.keys.push(key);
   touch(page);
-  let py = y + px.H + GAP;
-  const panes = px.panes?.map((p) => {
-    page.ctx.putImageData(p.img, x, py);
-    const mask: PaneMask = { group: p.group, src: page.canvas, sx: x, sy: py, w: p.img.width, h: p.img.height, ox: p.ox, oy: p.oy };
-    py += p.img.height + GAP;
-    return mask;
-  });
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.canvas, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
   const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
@@ -345,26 +340,19 @@ function touch(p: Page): void {
 function standalone(px: BakedPixels): Baked {
   const mk = (img: ImageData): HTMLCanvasElement => {
     const c = document.createElement('canvas');
-    c.width = px.W;
-    c.height = px.H;
+    c.width = img.width;
+    c.height = img.height;
     c.getContext('2d')!.putImageData(img, 0, 0);
     return c;
   };
-  const panes = px.panes?.map((p): PaneMask => {
-    const c = document.createElement('canvas');
-    c.width = p.img.width;
-    c.height = p.img.height;
-    c.getContext('2d')!.putImageData(p.img, 0, 0);
-    return { group: p.group, src: c, sx: 0, sy: 0, w: c.width, h: c.height, ox: p.ox, oy: p.oy };
-  });
-  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  const canvas = mk(px.color);
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: canvas, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
+  return { canvas, normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
-/** 灯るガラスの型を、絵の下に並べるのに要る高さ。 */
+/** 色の絵の下に並べた、灯るガラスの型の行の高さ。 */
 function paneRoom(px: BakedPixels): number {
-  let h = 0;
-  for (const p of px.panes ?? []) h += p.img.height + GAP;
-  return h;
+  return px.color.height - px.H;
 }
 
 /**
@@ -486,8 +474,8 @@ export function bakeIdle(budgetMs: number): void {
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
 interface BakedPixels {
-  /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。 */
-  panes?: { group: number; img: ImageData; ox: number; oy: number }[];
+  /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
+  panes?: { group: number; row: number; w: number; h: number; ox: number; oy: number }[];
   color: ImageData;
   normal: ImageData;
   W: number;
@@ -817,15 +805,26 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  const panes: BakedPixels['panes'] = [];
+  // 灯るガラスの型は、色の絵の下に一行あけて並べる（まとめ絵へ色と一度に書き、一緒に空ける）。
+  const panes: NonNullable<BakedPixels['panes']> = [];
+  let rows = H;
   paneData?.forEach((px, group) => {
     if (!px) return;
     const [x0, y0, x1, y1] = paneBox[group];
-    const w = x1 - x0 + 1, h = y1 - y0 + 1, cut = new Uint32Array(w * h);
-    for (let y = 0; y < h; y++) cut.set(px.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + w), y * w);
-    panes.push({ group, img: new ImageData(new Uint8ClampedArray(cut.buffer), w, h), ox: x0, oy: y0 });
+    panes.push({ group, row: rows + GAP, w: x1 - x0 + 1, h: y1 - y0 + 1, ox: x0, oy: y0 });
+    rows += GAP + y1 - y0 + 1;
   });
-  return { panes: m.litPanes ? panes : undefined, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
+  let color = od;
+  if (rows > H) {
+    color = new Uint8ClampedArray(W * rows * 4);
+    color.set(od);
+    const c32 = new Uint32Array(color.buffer);
+    for (const p of panes) {
+      const src = paneData![p.group]!;
+      for (let y = 0; y < p.h; y++) c32.set(src.subarray((p.oy + y) * W + p.ox, (p.oy + y) * W + p.ox + p.w), (p.row + y) * W);
+    }
+  }
+  return { panes: m.litPanes ? panes : undefined, color: new ImageData(color, W, rows), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
 /**

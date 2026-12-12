@@ -5,6 +5,7 @@ import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
 import { homeWindowLight } from '../../src/render/windows';
+import { getBaked, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -286,6 +287,34 @@ describe('人の住む家の窓の灯り（§10）', () => {
       });
       expect(rooms.has(1), `${v}`).toBe(true);
       expect(hi, `${v}`).toBeGreaterThan(0);
+    }
+  });
+
+  test('表の部屋の灯る窓は、どの家もどこかの向きから軒に隠れずに見え、灯るガラスの型は焼いた絵の下の行に並ぶ', () => {
+    // node には ImageData がないので、焼く間だけ形だけの物を置く。
+    const G = globalThis as { ImageData?: unknown };
+    const had = G.ImageData;
+    G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
+    try {
+      for (let v = 0; v < MODEL_VARIANTS.house; v++) {
+        if (v === 6) continue;
+        let seen = 0;
+        for (let i = 0; i < ANGLE_STEPS; i++) {
+          // 一つのボクセルを数画素で焼く大きさ（建物の模様とガラスを描き込む大きさ）。
+          const b = getBaked('house', v, (i / ANGLE_STEPS) * Math.PI * 2, 0, 1, 3);
+          let below = b.sy + b.sh;
+          for (const p of b.panes ?? []) {
+            // 絵の下に一行あけて、重ならずに並ぶ。
+            expect(p.src, `${v}`).toBe(b.canvas);
+            expect(p.sy, `${v}`).toBeGreaterThan(below);
+            below = p.sy + p.h;
+            if (p.group === 0) seen += p.w * p.h;
+          }
+        }
+        expect(seen, `${v}`).toBeGreaterThan(0);
+      }
+    } finally {
+      G.ImageData = had;
     }
   });
 
