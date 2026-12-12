@@ -15,7 +15,7 @@ describe('斜面に削って焼く板屋根', () => {
         for (let x = 0; x < m.w; x++)
           for (let z = 1; z < m.h - 1; z++) {
             const below = m.vox[m.idx(x, y, z - 1)], here = m.vox[m.idx(x, y, z)];
-            // 屋根の板のすぐ下の石（妻壁の上端）は、屋根の一番下の層に入り込まない：上に板が二層ある。
+            // 屋根の板のすぐ下の石（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
             if (!below || matOf(below) !== MAT.stone || !here || matOf(here) !== MAT.shingle) continue;
             gable++;
             expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${v} ${x},${y},${z}`).toBe(MAT.shingle);
