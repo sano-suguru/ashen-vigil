@@ -106,7 +106,7 @@ class Field {
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);
-    for (const it of w.sceneItems) if (it.thing === 'granary') c.add(it.x, it.y, SHED_CLEAR_); // 空の蔵は場面の空ける丸の外まで広がる
+    for (const it of w.sceneItems) if (it.thing === 'granary' && !it.cleared) c.add(it.x, it.y, SHED_CLEAR_); // 空の蔵は場面の空ける丸の外まで広がる
     for (const p of w.props) {
       if (p.kind === 'townmark' || p.kind === 'landmark') c.add(p.x, p.y, p.r + 16);
       // 崩れた家は、壁の内側だけ（壁の足元は石の濃い所なので空けない）。

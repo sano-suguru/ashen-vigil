@@ -2544,7 +2544,11 @@ export class World {
    */
   shedCovered(it: SceneItem): boolean {
     // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。覚えるのは世界の側（markShedCleared）だけで、描く側は読むだけ。
-    return !!it.cleared || shedArea(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
+    if (it.cleared) return true;
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot); // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む（shedArea と同じ点）
+    for (let u = -GRANARY_R; u <= GRANARY_R; u += CELL / 2)
+      for (let v = -GRANARY_R; v <= GRANARY_R; v += CELL / 2) if (this.ground[this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c)] === G_VILLAGE) return true;
+    return false;
   }
 
   /** 覆われた蔵を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */

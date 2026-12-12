@@ -5,14 +5,15 @@ import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
-import { worldOf, worldsWithCause } from '../helpers/worlds';
+import { worldsWithCause } from '../helpers/worlds';
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
 
-const worlds = [12345, 7, 99].map(worldOf);
+const worlds = [12345, 7, 99].map((sd) => new World(sd));
 /** 飢えで落ちた廃村のある世界（まれで、12345・7・99 にはない）。 */
-const famineWorlds = () => worldsWithCause('famine', 2);
+let famineMemo: World[] | null = null;
+const famineWorlds = () => (famineMemo ??= worldsWithCause('famine', 2));
 type Seg = [number, number, number, number];
 /** 飢えた骸の体の軸（描く向きに沿って、頭から足まで）。 */
 const bodyAxis = (it: { x: number; y: number; rot: number }): Seg => [it.x - Math.cos(it.rot) * 11, it.y - Math.sin(it.rot) * 11, it.x + Math.cos(it.rot) * 11, it.y + Math.sin(it.rot) * 11];
@@ -85,7 +86,7 @@ describe('穢れの元', () => {
   test('寄り添わせた焼けた骸は、ほかの骸と重ならない', () => {
     let n = 0;
     for (const sd of [1, 2, 3, 7, 11, 99, 123, 12345, 4242, 777]) {
-      const w = worldOf(sd);
+      const w = new World(sd);
       const ch = w.sceneItems.filter((it) => it.scene === 'fireAsh' && it.thing === 'charred');
       n += ch.length;
       for (const a of ch) for (const b of ch) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(3.9);
