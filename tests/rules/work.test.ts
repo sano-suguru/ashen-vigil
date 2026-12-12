@@ -11,7 +11,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
-import { noRaids, run, toDay, breakAltar } from '../helpers/game';
+import { noRaids, run, toDay, breakAltar, workOff } from '../helpers/game';
 import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -33,7 +33,7 @@ function nearRock(g: Game, s: { x: number; y: number }): number {
 
 /** 作業を終わるまで進める（動かずに）。 */
 function finish(g: Game): void {
-  run(g, (g.body.channel?.total ?? 0) + 0.3);
+  workOff(g);
 }
 
 describe('主人公の仕事（§26 E）', () => {
@@ -76,7 +76,7 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.wood ?? 0).toBe(0);
   });
 
-  test('持ちきれない分は足元に落とし（拾える）、木は一振り分減る。満ちていれば伐る前の言葉に出る', () => {
+  test('持ちきれない分は置いていき、木は一振り分減る。満ちていれば伐る前の言葉に出て、伐れない', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
@@ -89,39 +89,16 @@ describe('主人公の仕事（§26 E）', () => {
     finish(g);
     expect(g.body.carrying.wood).toBe(1);
     expect(tree.amount).toBe(before - 1);
-    const d = g.drops.find((o) => o.res === 'wood')!;
-    expect(d.amt).toBeGreaterThan(0); // 一振りの採れ高から、持てた 1 を除いた分
-    expect(g.toasts.some((m) => m.startsWith(`持ちきれない木材 ${d.amt} を足元に置いた`))).toBe(true);
-    // 満ちていれば、拾えない足元の落とし物は狙わず、伐る言葉に「持てない」と出る（押してから断られない）。
+    expect(g.drops.length).toBe(0);
     const t = findTarget(g)!;
     expect(t.kind).toBe('gather');
     expect(promptText(t, g).text).toBe('F：木を伐る（これ以上は持てない）');
     expect(Work.startGather(g, i)).toMatch(/^これ以上は持てない/);
-    // 空ければ、落とした分を拾える。
     g.body.carrying = {};
-    expect(promptText(findTarget(g)!, g).text).toBe(`F：落とした木材を拾う（${d.amt}）`);
-    const left = d.amt;
-    Ex.pickDrop(g, d.id);
-    expect(g.body.carrying.wood).toBe(left);
-    expect(g.drops.includes(d)).toBe(false);
+    expect(promptText(t, g).text).toBe('F：木を伐る');
   });
 
-  test('持ちきれずに続けて伐っても、足元の落とし物は一つに重なる', () => {
-    const g = adult('gatherer');
-    const s = g.settlement(Hero.heroOf(g)!.sid)!;
-    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount >= 2 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
-      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
-    const tree = g.world.props[i];
-    g.body.x = tree.x; g.body.y = tree.y + 10;
-    for (let n = 0; n < 2; n++) {
-      g.body.carrying = { iron: Ex.carryMax(g) - 1 };
-      expect(Work.startGather(g, i)).toBeNull();
-      finish(g);
-    }
-    expect(g.drops.filter((o) => o.res === 'wood').length).toBe(1);
-  });
-
-  test('亡骸を担いでいる時は、伐る前の言葉に出る。満ちていれば、摘む前の言葉にも出る', () => {
+  test('亡骸を担いでいても伐れるので、伐る前の言葉には何も添えない。満ちていれば、摘む・漁る前の言葉にも出る', () => {
     const g = adult('gatherer');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
@@ -131,14 +108,17 @@ describe('主人公の仕事（§26 E）', () => {
     g.body.corpse = 1;
     const t = findTarget(g)!;
     expect(t.kind).toBe('gather');
-    expect(promptText(t, g).text).toBe('F：木を伐る（亡骸を担いでいる）');
+    expect(promptText(t, g).text).toBe('F：木を伐る');
+    expect(Work.startGather(g, i)).toBeNull();
+    finish(g);
+    expect(g.body.carrying.wood).toBeGreaterThan(0);
     g.body.corpse = null;
     g.body.carrying = { iron: Ex.carryMax(g) };
     expect(promptText({ kind: 'herb', i: 0, x: 0, y: 0 }, g).text).toBe('F：薬草を摘む（これ以上は持てない）');
     expect(promptText({ kind: 'pile', i: 0, x: 0, y: 0 }, g).text).toMatch(/を漁る（これ以上は持てない）$/);
     // 倒れて落とした薬草も、名前で出る。
     g.body.carrying = {};
-    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, res: 'herb', amt: 2 } }, g).text).toBe('F：落とした薬草を拾う（2）');
+    expect(promptText({ kind: 'drop', d: { id: 0, x: 0, y: 0, load: { herb: 2 } } }, g).text).toBe('F：落とした薬草を拾う（2）');
   });
 
   test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
@@ -271,7 +251,41 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.animals.includes(a)).toBe(false);
   });
 
-  test('捌いた獲物の、持ちきれない食料は足元に落とす', () => {
+  test('捌き終えて食料を持つのは、小刀が当たった刻み（振り上げた姿のまま、獲物が消えない）', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y; // 音が届く所で
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const total = g.body.channel!.total;
+    let t = 0;
+    for (let n = 0; n < 60 * 8 && g.body.channel; n++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+    }
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+    expect(g.sfx.some((e) => e.name === 'whittle')).toBe(true); // 仕上がった刻みに、小刀の当たる音
+    expect(t).toBeGreaterThanOrEqual(total);
+    expect(t).toBeLessThan(total + 1.3); // 長さを越えた後の、最初の一振り
+  });
+
+  test('長さを越えて最後の一振りを待つ間に手を止めても、仕事は失わずに仕上がる', () => {
+    const g = adult('hunter');
+    const a = g.animals[0];
+    a.state = 'down';
+    g.body.x = a.x + 8; g.body.y = a.y;
+    expect(Work.startButcher(g, a.id)).toBeNull();
+    const c = g.body.channel!;
+    for (let n = 0; n < 60 * 8 && g.body.channel && c.t < c.total; n++) g.update(1 / 60, null);
+    expect(g.body.channel).toBe(c); // 長さは越えたが、まだ小刀が当たっていない
+    Ex.updateChannel(g, 1 / 60, true); // 動いて手を止める
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.food).toBeGreaterThan(0);
+  });
+
+  test('捌いた獲物の、持ちきれない食料は置いていく', () => {
     const g = adult('hunter');
     const a = g.animals[0];
     a.state = 'down';
@@ -280,7 +294,21 @@ describe('主人公の仕事（§26 E）', () => {
     expect(Work.startButcher(g, a.id)).toBeNull();
     finish(g);
     expect(g.body.carrying.food).toBe(Ex.carryMax(g));
-    expect(g.drops.find((o) => o.res === 'food')?.amt).toBeGreaterThan(0);
+    expect(g.drops.length).toBe(0);
+  });
+
+  test('満ちている時は、拾えない落とし物を狙わない（倉庫・戸口・人を隠さない）', () => {
+    const g = adult('gatherer');
+    // 倉庫の戸口に立つ（満ちていても、ここで食料を納められる）。
+    const st = g.bOf(g.home).find((b) => b.type === 'storehouse' && b.progress >= 1)!;
+    g.body.x = st.doorX; g.body.y = st.doorY;
+    g.body.carrying = { food: Ex.carryMax(g) };
+    const behind = findTarget(g);
+    expect(behind?.kind).toBe('building');
+    g.drops.push({ id: g.id(), x: g.body.x, y: g.body.y, load: { iron: 3 } });
+    expect(findTarget(g)).toEqual(behind);
+    g.body.carrying = {};
+    expect(findTarget(g)?.kind).toBe('drop');
   });
 
   test('建てるのを手伝うと建設が進み、壊れた建物も直せる', () => {

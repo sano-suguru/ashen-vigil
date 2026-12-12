@@ -2,6 +2,7 @@
 // 動く的は少し動いただけでは道を引き直さない。
 // アンデッドの進路（フローフィールド）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
+import { CLIFF_CELL_REACH, CLIFF_SHADE_REACH } from '../../src/world/cliffs';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
@@ -566,8 +567,13 @@ describe('地図の部分的な直し', () => {
     const w = g.world;
     const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400 && p.x < GRID_W * CELL - 400 && p.y < GRID_H * CELL - 400);
     expect(c, '崖がある').toBeDefined();
-    w.openSettlement(c!.x, c!.y);
+    w.groundDirty.length = 0;
+    // 村の土を塗る輪（描き直しを伴う）の外、片付ける輪の内に崖が来るよう、少し離して開く。
+    w.openSettlement(c!.x + 300, c!.y);
     expect(c!.hidden).toBe(true);
+    // 崖は地面の絵なので、片付けた崖の所を、低い側へ落ちる日の影の先まで描き直す（描いた岩肌や影が残ると、通れるのに崖に見える）。
+    const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
+    expect(w.groundDirty.some((d) => d.x0 <= c!.x - R && d.x1 >= c!.x + R && d.y0 <= c!.y - R && d.y1 >= c!.y + R)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
   });
 

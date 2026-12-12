@@ -45,7 +45,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
-import { swingBell, chapelOf } from './settlement';
+import { ringBell } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
@@ -93,7 +93,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
   // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
-  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。
+  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
   beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
   // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
   armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
@@ -505,9 +505,7 @@ export function beginNight(g: Game): void {
       if (size !== 'normal') g.addLog(fog ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
       // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
-      swingBell(g, s, size === 'restless' ? 3 : 1, true);
-      const ch = chapelOf(g, s);
-      if (ch) g.play('bell_dusk', ch.x, ch.y, 0.45);
+      ringBell(g, s, size === 'restless' ? 'restless' : 'quiet');
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       omen(g, s, g.rng.pick(OMEN[size]), size === 'quiet' ? 'info' : 'bad');
@@ -897,10 +895,10 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
   const k = g.body;
   if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg, 'beetle', u) };
   for (const r of g.residents) {
     if (Math.abs(r.x - u.x) > BEETLE.bite || !preyResident(g, GROUND, r)) continue;
-    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
+    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle', false, u) }; // 噛んでも感染しない
   }
   return null;
 }
@@ -1031,8 +1029,8 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
-    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'tree', { x, y });
+    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
     return;
   }
   u.rootT = (u.rootT ?? 0) - dt;
@@ -1366,11 +1364,11 @@ function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: num
     if (d < bd) { bd = d; best = { x: px, y: py, z: at ? at.z : 0, hit }; }
   };
   if (preyBody(g, AIR)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
-  for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
+  for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow', u));
   for (const r of g.residents) {
     // 亡骸から遠い人は take でも外れるので、先に外す（鴉ごとに、毎歩すべての人の高さを見ない）。
     if (Math.abs(r.x - c.x) > CROW.r || Math.abs(r.y - c.y) > CROW.r || !preyResident(g, AIR, r)) continue;
-    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)); // 噛まないので感染しない
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow', false, u), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;
 }
@@ -1413,8 +1411,8 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     const h = 8 + p.z, f = u.fly ?? 0;
     // 予兆に舞い上がる高さは、獲物の高さより上（高い所の獲物へも、上から降りてつつく）。
     if (u.diveT < CROW.warn) { const top = Math.max(30, h + 22); if (f < top) u.fly = Math.min(top, f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
-    // 高い所の獲物へは、つつける遠さ（6）に着くまでにその高さへ着くよう上り下りする（遅れて獲物の下をつつかない）。地面の獲物へは今まで通り。
-    const vs = p.z > 0 ? Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1)) : 40;
+    // つつける遠さ（6）に着くまでに獲物の高さへ着くよう上り下りする（高い所の獲物の下や、地面の獲物の頭の上でつつかない）。
+    const vs = Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1));
     const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);
     if (l < 6) {
       p.hit();
@@ -1932,7 +1930,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は落ちてきた者から離れる向きへ（真下なら向きがない）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
     strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
@@ -2507,17 +2505,17 @@ export function strikeResident(g: Game, u: Undead, r: Resident, dmg: number, blo
 function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
   // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
   const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
-  if (!b) { hurtNpc(g, n, dmg, u.kind); return; }
-  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
+  if (!b) { hurtNpc(g, n, dmg, u.kind, u); return; }
+  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind, u);
   if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
 }
 
 function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
   const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
-  if (!b) { hurtResident(g, r, dmg, u.kind); return; }
+  if (!b) { hurtResident(g, r, dmg, u.kind, false, u); return; }
   // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
-  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind); return; }
-  hurtResident(g, r, dmg * 0.5, u.kind, true);
+  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind, u); return; }
+  hurtResident(g, r, dmg * 0.5, u.kind, true, u);
   if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
@@ -2633,8 +2631,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
-  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5, angle });
-  if (!bone && angle != null) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 3.5, angle });
+  if (bone) g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 10, life: 0.5, angle });
+  else g.addBlood(u.x, u.y, 10, 0.5, angle);
   // 火の粉は、打った者の側の、体の縁（当たった所）から散る。
   const ix = angle != null ? u.x - Math.cos(angle) * 4 : u.x, iy = angle != null ? u.y - Math.sin(angle) * 4 : u.y;
   g.addFx({ kind: 'impact', x: ix, y: iy, z: 12, life: 0.32, angle, style: strikeStyle });
@@ -2668,6 +2666,14 @@ export function strikeByHero(g: Game, on: boolean, fire = false, melee = false):
   g.heroMelee = on && melee;
 }
 
+/**
+ * 瘴気の広がり（0〜1。p は寿命のうち経った割合）。破れた所から這い広がり、寿命の 6 分の 1 で広がり切る。
+ * 描く靄の大きさと、病と足止めの届く半径の両方に使う（靄が届く前に病のくじを引かない）。
+ */
+export function gasSpread(p: number): number {
+  return (16 + Math.min(1, p * 6) * 26) / 42;
+}
+
 /** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
 export function burst(g: Game, x: number, y: number): void {
   g.gas.push({ x, y, r: GAS.r, t: 0, life: GAS.life, hit: [] });
@@ -2680,17 +2686,17 @@ export function updateGas(g: Game, dt: number): void {
   if (!g.gas.length) return;
   for (const c of g.gas) {
     c.t += dt;
-    const hero = Hero.heroOf(g);
+    const hero = Hero.heroOf(g), reach = c.r * gasSpread(c.t / c.life);
     for (const r of g.residents) {
       // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
       if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, levelOf(g, r))) continue;
       const at = whereIs(g, r); // 騎士は体の所
-      if (!at || Math.abs(at.x - c.x) > c.r || dist(at.x, at.y, c.x, c.y) > c.r) continue;
+      if (!at || Math.abs(at.x - c.x) > reach || dist(at.x, at.y, c.x, c.y) > reach) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
     const k = g.body;
-    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < c.r) { // 建物の中の主人公には届かない（住民と同じ）
+    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < reach) { // 建物の中の主人公には届かない（住民と同じ）
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
       // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
       if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {
@@ -2708,13 +2714,14 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 const DEBRIS_CAP = 160;
 
 /** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
-function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
+function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
   const dl = dayLen(g.cal, g.clock.day + 1);
-  g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
+  const p = at();
+  g.debris.push({ x: p.x, y: p.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }
 
@@ -2739,6 +2746,35 @@ function finishing(g: Game, u: Undead): void {
   if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
 }
 
+/**
+ * 屍者を描く濃さ（0〜1）。焼けている者は焼けるほど薄れ、倒れた者はしばらく倒れた姿を見せてから薄れて消える。
+ * 焼け崩れた者は、焼けて薄れた濃さからさらに薄れる（倒れた時に濃く戻ると、燃え尽きた者がもう一度現れて見える）。
+ */
+export function undeadAlpha(u: Undead): number {
+  const burn = u.burnT > 0 ? Math.min(1, Math.max(0.2, 1 - u.burnT / 2.5)) : 1;
+  if (u.deadT <= 0) return burn;
+  return burn * Math.min(1, Math.max(0, 1 - (u.deadT - 1.2) / 1.3));
+}
+
+/**
+ * 倒れた亡骸が、打たれた向きへ滑り終えて止まる所（押し戻しの残り。とどめなら finishing で伸ばした後）。
+ * 跡（骨・欠片・鉄くず・亡骸）はここに置く：打たれた所に置くと、亡骸が滑り去った後ろの地面に、先に跡が出て見える。
+ */
+function restSpot(g: Game, u: Undead): { x: number; y: number } {
+  // update の押し戻しと同じ減り方で、写しを滑らせる（moveUndead の通れない所・水際・浅瀬で鈍る足も同じに）。
+  const v = { ...u };
+  let kx = u.kbX ?? 0, ky = u.kbY ?? 0;
+  const f = 1 - Math.exp(-KB_STEP * 22);
+  for (let i = 0; i < 240 && Math.abs(kx) + Math.abs(ky) >= 0.15; i++) {
+    const mx = kx * f, my = ky * f;
+    moveUndead(g, v, mx, my);
+    kx -= mx; ky -= my;
+  }
+  return { x: v.x, y: v.y };
+}
+/** restSpot が滑りを写す一刻み（秒。ゲームの一刻みと同じ）。 */
+const KB_STEP = 1 / 60;
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = g.heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
@@ -2759,7 +2795,6 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
-    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, res: 'iron', amt: ARMOR.iron });
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
     g.play('guard_break', u.x, u.y, 0.9);
   }
@@ -2804,7 +2839,12 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('crow_caw', u.x, u.y, 0.7);
   }
   if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
-  leaveDebris(g, u, byHand);
+  // 跡を置く所（とどめの一撃で押し戻しが伸びた後に測る）。跡を残す時だけ測る（滑りを写すのは軽くない）。
+  let restAt: { x: number; y: number } | undefined;
+  const rest = () => (restAt ??= restSpot(g, u));
+  leaveDebris(g, u, rest, byHand);
+  // 空の鎧の鉄くずも、崩れた鎧が滑り終えた所に残る。
+  if (u.kind === 'armor' && byHand) g.drops.push({ id: g.id(), x: rest().x, y: rest().y + 2, load: { iron: ARMOR.iron } });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -2821,7 +2861,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
         g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
-      Funeral.addRemains(g, r.id, u.x, u.y);
+      Funeral.addRemains(g, r.id, rest().x, rest().y);
     }
   }
   // 灰被りは倒れる時に灰を撒く。
@@ -2831,7 +2871,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
   if (u.kind === 'deadknight' && byHand) {
-    Funeral.addKnightCorpse(g, u.x, u.y);
+    if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);
     g.toasts.push(`騎士${mk?.name ?? ''}の亡骸を F で担ぎ、集落の墓地へ運べ。`);

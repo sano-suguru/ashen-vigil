@@ -109,7 +109,7 @@ export function armed(s: Settlement): boolean {
 
 /** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
 export function hasPerch(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || b.type === 'fencestep'));
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || (b.type === 'fencestep' && fenceUp(g, b))));
 }
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
@@ -123,9 +123,16 @@ export function stepAt(g: Game, s: Settlement, at: { x: number; y: number }): bo
   return perchAt(g, s, at.x, at.y)?.fence != null;
 }
 
-/** 立っている踏み台（夜番・主人公が上がる所）。 */
+/** 立っている踏み台（夜番・主人公が上がる所）。前の柵が破れた・塞がれた台は、上がっても使えない（perchStanding）ので数えない。 */
 function steps(g: Game, s: Settlement): Building[] {
-  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b));
+  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b) && fenceUp(g, b));
+}
+
+/** 踏み台の前の柵が立っていて、塞がれていないか。 */
+function fenceUp(g: Game, b: Building): boolean {
+  if (b.fence == null) return true;
+  const f = g.building(b.fence);
+  return !!f && isStanding(f) && !f.plug;
 }
 
 /**
@@ -391,6 +398,29 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   while (i < ks.length - 1 && h > ks[i][0]) i++;
   const a = ks[i - 1][1], b = ks[i][1], up = e.up !== false;
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
+}
+
+/** 打たれた体から血の出る所：描く所（x・y・z）、血の落ちる面の高さ（surface）、地面に跡の残る所（foot）。 */
+export interface Bleed { x: number; y: number; z: number; surface: number; foot: { x: number; y: number } }
+
+/** 台の上・石段なら血はその面に落ち、梯子にしがみついている間は面がないので梯子の下の地面に落ちる（跡も梯子の下に残す。体の下の地面は台に隠れる）。 */
+function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
+  if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
+  const p = poseAt(e), lad = e.perch.ladder;
+  if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
+  return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
+}
+
+/** 主人公の血の出る所（登り降りの途中も）。 */
+export function heroBleed(g: Game): Bleed {
+  const e = heroAloft(g);
+  return bleedAt(e && !g.body.dead && g.body.inside == null ? e : null, g.body.x, g.body.y);
+}
+
+/** 住民の血の出る所（登り降りの途中も）。 */
+export function bleedOf(g: Game, r: Resident): Bleed {
+  const e = g.watchPerch.get(r.id);
+  return bleedAt(e && r.inside == null ? e : null, r.x, r.y);
 }
 
 /** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
@@ -1077,6 +1107,7 @@ export function onDawn(g: Game): void {
   g.watchStruck.clear();
   g.watchStruckTonight.clear();
   g.watchPlug.clear();
+  g.plugFor.clear();
   g.watchPlugSkip.clear();
   g.watchStruckGoing.clear();
   g.watchFoe.clear();

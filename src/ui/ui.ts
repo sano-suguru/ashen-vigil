@@ -164,6 +164,9 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
+  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。窓から窓へ移った時は 0）。 */
+  private optsAt = 0;
+  private static readonly OPEN_GUARD_MS = 250;
   /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
   private optDesc: HTMLElement | null = null;
   /** 開いている画面の種類。 */
@@ -386,7 +389,8 @@ export class UI {
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
     // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
-    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……';
+    // メニューを開いている間の F は選ぶ方なので、起きる案内は出さない。
+    const restText = g.body.inside === PROWLING ? '……' : this.mode === 'none' ? '休んでいる……　F：起きる' : '休んでいる……';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
     this.drawMinimap(g);
@@ -453,6 +457,7 @@ export class UI {
   }
 
   toast(text: string): void {
+    if (!text) return; // 知らせることのない時（下ろす亡骸が見つからない時など）
     this.toastEl.textContent = text;
     this.toastT = 3.5;
     this.toastEl.style.opacity = '1';
@@ -508,6 +513,7 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
+    this.optsAt = 0; // 対話の外の窓では待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -556,7 +562,9 @@ export class UI {
     if (!this.opts.length) return;
     let i = this.cursor;
     for (let n = 0; n < this.opts.length; n++) {
-      i = (i + d + this.opts.length) % this.opts.length;
+      i += d;
+      // 端で反対側へ回り込まない（「立ち去る」から下へ押して、いちばん上の取り返しのつかない行へ跳ばないように）。
+      if (i < 0 || i >= this.opts.length) return;
       if (!this.opts[i].opt.disabled) break;
     }
     this.setCursor(i);
@@ -570,6 +578,7 @@ export class UI {
     }
     const o = this.opts[this.cursor];
     if (!o || o.opt.disabled || o.opt.adjust) return false;
+    if (this.justOpened()) return true;
     this.onSound?.('select');
     o.opt.action();
     return true;
@@ -583,10 +592,18 @@ export class UI {
     return true;
   }
 
+  /**
+   * 遊んでいる最中から対話を開いた直後か。その間の決定は受けない（身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
+   * 窓から窓へ移った時は、前の窓で選んだ続きの押し方なので止めない。
+   */
+  private justOpened(): boolean {
+    return this.optsAt > 0 && performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
+  }
+
   /** 数字キーで選ぶ。 */
   pickOption(n: number): boolean {
     const o = this.opts[n - 1];
-    if (!o || o.opt.disabled) return false;
+    if (!o || o.opt.disabled || this.justOpened()) return false;
     this.setCursor(n - 1, true);
     return this.confirm();
   }
@@ -621,6 +638,7 @@ export class UI {
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
   dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
+    const fromPlay = this.mode === 'none';
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
@@ -635,6 +653,7 @@ export class UI {
     }
     p.appendChild(b);
     p.appendChild(this.optionList(options, cursorAt));
+    if (fromPlay) this.optsAt = performance.now();
     p.appendChild(el('div', 'hint small', hint));
     this.startTyping(typed);
   }

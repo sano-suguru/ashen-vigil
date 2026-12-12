@@ -1,4 +1,5 @@
 // 新しい柵の線にかかる畑に張る、杭と縄のボクセルモデル（設計書 §6）。畑の一辺ぶんを一つの模型にし、描画側が四辺を回して並べる。
+// まだ建て始めていない建物の体の四辺と、柵の一区画の線にも張る（柵の区画は一つずつ置かれるので、その時は両端の杭をこの模型が打つ）。
 // 前後の順は描画側が、焼いた一辺の絵を画面の帯に切り分けて、帯ごとに決める（一辺を一つで並べると、辺が画面の奥へ向いた時に
 // 縄の遠い端の手前にいる人が縄の下になる。模型を切れに分けて別々に焼くと、切れごとに画素の揃い方が違い、継ぎ目で縄が途切れた）。
 // 線や四角を画面に描き足すと、光も影も厚みもなく、畑を選んだ時の枠に見えた。足場と同じく模型にして影を落とす。
@@ -47,22 +48,26 @@ function layout(len: number, seed: number) {
   return { stakes, rnd };
 }
 
-/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさのシード 0..15）。 */
-export function ropeLineVariant(len: number, seed: number): number {
-  return lenOf(len) * 16 + (seed & 15);
+/** 終わりの角の杭も打つ模型の番号の足し分。 */
+const BOTH_ENDS = (MAX_LEN + 1) * 16;
+
+/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさのシード 0..15・bothEnds：終わりの角の杭も打つか）。 */
+export function ropeLineVariant(len: number, seed: number, bothEnds = false): number {
+  return lenOf(len) * 16 + (seed & 15) + (bothEnds ? BOTH_ENDS : 0);
 }
 
-export const ROPE_LINE_VARIANTS = (MAX_LEN + 1) * 16;
+export const ROPE_LINE_VARIANTS = BOTH_ENDS * 2;
 
 /** 縄を結ぶ高さのおおよそ（描画側が、帯の境を縄の高さで測るのに使う）。 */
 export const ROPE_TIE = STAKE_H - 2;
 
 export function ropeLine(variant: number): VoxelModel {
-  return side(Math.max(8, Math.floor(variant / 16)), variant % 16);
+  const both = variant >= BOTH_ENDS, v = variant % BOTH_ENDS;
+  return side(Math.max(8, Math.floor(v / 16)), v % 16, both);
 }
 
 /** 一辺まるごとの模型。 */
-function side(len: number, seed: number): VoxelModel {
+function side(len: number, seed: number, bothEnds: boolean): VoxelModel {
   const w = len + 2 * PAD, d = 2 * PAD + 2, H = STAKE_H + 4;
   const m = new VoxelModel(w, d, H);
   const x0 = PAD, cy = Math.floor(d / 2);
@@ -72,8 +77,8 @@ function side(len: number, seed: number): VoxelModel {
     const s = stakes[j];
     return [x0 + s.a + Math.round((s.lx * z) / s.top), cy + Math.round((s.ly * z) / s.top)];
   };
-  // 杭（終わりの角の杭は次の辺が打つので、縄を結ぶ位置にだけ使う）。2 × 2 の太さで、頭を削って明るく。
-  for (let j = 0; j < stakes.length - 1; j++) {
+  // 杭（終わりの角の杭は、ふつうは次の辺が打つので、縄を結ぶ位置にだけ使う）。2 × 2 の太さで、頭を削って明るく。
+  for (let j = 0; j < stakes.length - (bothEnds ? 0 : 1); j++) {
     const s = stakes[j];
     for (let z = 0; z <= s.top; z++) {
       const [x, y] = lean(j, z);

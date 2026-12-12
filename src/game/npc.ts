@@ -3,7 +3,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
-import { dist, angleDiff } from '../core/math';
+import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
@@ -34,6 +34,11 @@ import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
+import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
+const BEAT = BEAT_, WORK_RATE = WORK_RATE_, beatHit = beatHit_, workFrame = workFrame_;
+/** いまの刻み（residents.ts。騎士ごと・フレームごとに呼ぶので手元に写す。読み込みの輪の途中で写さないよう、初めて使う時に）。 */
+let nowOfL: typeof Residents.nowOf | undefined;
+const nowOf = (g: Game): number => (nowOfL ??= Residents.nowOf)(g);
 // 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
@@ -107,19 +112,20 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   n.duel = undefined;
   n.assault = undefined;
   // 担いでいた鉄は、倒れた所に落ちる（世界から消さない）。
-  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
   n.haul = undefined;
   n.guardRid = undefined;
   if (s) s.knightGoneDay = g.clock.day;
 }
 
-export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
+/** from は打った者の場所（血はそこから離れる向きへ飛ぶ）。 */
+export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?: { x: number; y: number }): void {
   // 眠り込んだ騎士も傷を負う。跳び退いた始めの間は打たれない（主人公の回避と同じ）。
   if (!npcPresent(n) || dodgeSafe(n.dodge)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
+  g.addBlood(n.x, n.y, 10, 0.5, awayFrom(n.x, n.y, from));
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);
@@ -133,9 +139,9 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
 }
 
 /** 盾で受けて通った傷（§44。主人公が盾で受けた時と同じく、噛まれても感染せず、怯まない）。これで倒れるなら、ふつうの傷として倒れる。 */
-export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string): void {
+export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: { x: number; y: number }): void {
   const x = dmg * (GEAR.armor[n.gear.armor]?.take ?? 1);
-  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by);
+  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by, from);
   else n.hp -= x;
 }
 
@@ -148,6 +154,7 @@ export function onDusk(g: Game): void {
 }
 
 export function onDawn(g: Game): void {
+  g.npcDug.clear(); // 掘る途中で止めた騎士（倒れた・戻った）の分も残さない
   for (const n of g.npcs) {
     if (n.dead || n.gone) continue;
     n.assault = undefined;
@@ -407,6 +414,9 @@ function stepOf(n: NpcKnight): ComboStep {
   return SWORD[Math.min(SWORD.length - 1, n.combo ?? 0)];
 }
 
+/** 騎士の一振りの拍子（振りの長さに対する割合）：溜めを終えて振り出す所・当たる所。 */
+export const KNIGHT_WIND = 0.2, KNIGHT_HIT = 0.28;
+
 /**
  * 騎士が剣を振り出す（§44）：間が明けてすぐなら連撃の次の段。連撃の中の段は詰め、最後の段の後に長く休む。base は一振りずつの間。
  */
@@ -420,7 +430,6 @@ function startSwing(g: Game, n: NpcKnight, base: number): void {
   n.hitDone = false;
   n.cooldown = chainGap(SWORD, n.combo, base);
   n.comboUntil = n.combo + 1 < SWORD.length ? now + n.cooldown + CHAIN.window : undefined;
-  g.play('swing', n.x, n.y, 0.5);
 }
 
 /**
@@ -483,9 +492,12 @@ export function update(g: Game, dt: number): void {
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
     if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {
+      const was = n.actionT;
       n.actionT += n.action === 'attack' ? dt / stepOf(n).t : dt; // 連撃の段ごとに振りの長さが違う（§44）
       if (n.action === 'attack') {
-        if (!n.hitDone && n.actionT >= 0.28) {
+        // 風を切る音は、溜めの後に振り出す瞬間に（主人公・住民と同じ）。
+        if (was < KNIGHT_WIND && n.actionT >= KNIGHT_WIND) g.play('swing', n.x, n.y, 0.5);
+        if (!n.hitDone && n.actionT >= KNIGHT_HIT) {
           n.hitDone = true;
           swingHit(g, n);
         }
@@ -778,6 +790,15 @@ const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
 const DIG_TIME = 5;
 
+/**
+ * 廃村の瓦礫を掘っている騎士の、働く姿のフレーム（住民の働く姿と同じ 4 フレーム）。いまの刻みに掘っていなければ -1
+ * （山のそばで敵と戦っている間は、掘る途中のまま手を止めている）。
+ */
+export function digFrame(g: Game, n: NpcKnight): number {
+  const h = n.haul;
+  return h && h.phase === 1 && g.npcDug.get(n.id) === nowOf(g) ? workFrame(h.t * WORK_RATE) : -1;
+}
+
 /** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
 const GUARDED_TRIPS = new Set(['peddler', 'migrant', 'pioneer']);
 /** 集落からこの遠さまで付き添って、戻る。 */
@@ -873,12 +894,13 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     return false;
   }
   const late = g.night || g.clock.t > dl * 0.92;
-  if (h.phase === 0 && late) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば掘り終える）
+  // 日が暮れかける：着く前なら掘らずに戻る（掘り始めていれば、押し離されても戻って掘り終える）。夜になったら、掘りかけでも戻る。
+  if (h.phase === 0 && (g.night || (late && h.t <= 0))) { h.phase = 2; return false; }
   if (h.phase === 0) {
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた
     const p = g.world.piles[i];
-    if (walk(g, n, p.x, p.y + 10, dt, 14)) { h.phase = 1; h.t = 0; }
+    if (walk(g, n, p.x, p.y + 10, dt, 14)) h.phase = 1; // 押し離されて戻った時は、掘った分を続ける（新しく取りに来た時は h.t が 0）
     return true;
   }
   if (h.phase === 1) {
@@ -888,14 +910,16 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const pp = g.world.piles[pi];
     if (dist(n.x, n.y, pp.x, pp.y + 10) > 24) { h.phase = 0; return false; }
     n.moving = false;
+    g.npcDug.set(n.id, nowOf(g));
     const was = h.t;
     h.t += dt;
-    // つるはし代わりの剣の柄で瓦礫を崩す：一拍ごとに音と石片。
-    if (Math.floor(was / 0.8) !== Math.floor(h.t / 0.8)) {
+    // つるはしで瓦礫を崩す：住民と同じ拍子で振り（描く姿は digFrame）、打つ瞬間に音と石片。掘り終えるのも打った時。
+    const hit = beatHit(was * WORK_RATE, h.t * WORK_RATE);
+    if (hit) {
       g.play('mine', n.x, n.y, 0.4);
       g.addFx({ kind: 'chips', x: n.x + Math.cos(n.facing) * 8, y: n.y + Math.sin(n.facing) * 8, z: 3, life: 0.5, color: 'stone', angle: n.facing + Math.PI });
     }
-    if (h.t >= DIG_TIME) { h.got = takeIron(g, h.site); h.phase = 2; }
+    if (h.t >= DIG_TIME && (hit || h.t >= DIG_TIME + BEAT / WORK_RATE)) { h.got = takeIron(g, h.site); h.phase = 2; g.npcDug.delete(n.id); }
     return true;
   }
   // 戻る：倉（なければ聖堂）の戸口へ。

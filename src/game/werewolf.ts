@@ -235,7 +235,7 @@ export function turn(g: Game, r: Resident): Undead {
     n.duel = undefined;
     n.guardRid = undefined;
     // 担いでいた鉄は、変わった所に落ちる（世界から消さない。npc.ts の fall と同じ）。
-    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
     n.haul = undefined;
   }
   if (b) {
@@ -432,7 +432,7 @@ function leaveOath(g: Game, r: Resident, s: Settlement): void {
     // 居場所と傷は体から写す（騎士の記録は誓った時のまま動かない）。
     r.x = n.x; r.y = n.y;
     r.hp = Math.max(1, (n.hp / Math.max(1, n.maxHp)) * 100);
-    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
     // 体の武具は本人の物として持っていく（鍛冶場が打った物も。乗り移る時と同じく、聖堂の物は下で返す）。
     r.kit = { gear: { ...n.gear }, relics: r.kit?.relics ?? [], equip: r.kit?.equip ?? { sword: null, armor: null, shield: null } };
     r.oathGear ??= { sword: 0, armor: 0 };

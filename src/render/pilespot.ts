@@ -43,7 +43,7 @@ const piled = (o: Building) => o.supplied && o.progress < 1 && !isWall(o.type);
  * 建物ごとの資材の山の置き場所を覚えておく（描画側が一つ持つ）。
  * 一度置いた山は、建て終えるまで動かさない。誰も運んでいないのに山が別の所へ跳ぶと、不具合に見えるため。
  * 後から隣が足場を組み始めて足場の端が山にかぶっても、普請場が混んでいるように読めるので、そのままにする。
- * 動かすのは、山の上に建物の体が建った時だけ（屋根の上に丸太が出る）。戸口の脇に戻した山も同じ。
+ * 動かすのは、山の上に建物の体が建った時と、建てる前の縄が張られた時だけ（屋根の上に丸太が出る・縄の内や縄の上に山が残る）。戸口の脇に戻した山も同じ。
  * 新しく置く山は、隣の足場と、隣の山（家の山・戸口の脇に置いた山も）を避ける。
  */
 export class PileSpots {
@@ -123,7 +123,6 @@ export function pileFree(b: Building, p: Spot, around: PileSurround): boolean {
   for (const o of around.buildings) {
     // 遠い建物は飛ばす（大きな建物の体の半分と、その山を足場の外に離す長さを足しても届かない所）。
     if (o === b || Math.abs(o.x - p.x) > 320 || Math.abs(o.y - p.y) > 320) continue;
-    if (isWall(o.type) && o.progress <= 0) continue; // 建て始める前の壁は描かない
     const r = bodyRect(o), grow = around.scaffolding(o) ? SCAFFOLD_REACH : 0;
     const oc = Math.cos(o.rot), os = Math.sin(o.rot), ox = (r.x0 + r.x1) / 2 - o.x, oy = (r.y0 + r.y1) / 2 - o.y;
     const box = { x: o.x + oc * ox - os * oy, y: o.y + os * ox + oc * oy, hw: (r.x1 - r.x0) / 2 + grow, hd: (r.y1 - r.y0) / 2 + grow, rot: o.rot };

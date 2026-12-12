@@ -740,24 +740,6 @@ function ossuary(): VoxelModel {
 // 土地の物
 // ---------------------------------------------------------------------------
 
-/** 崖：x の向きに長い岩の壁。 */
-export function cliff(v: number): VoxelModel {
-  const m = new VoxelModel(22, 12, 20);
-  const S = 5400 + v;
-  for (let x = 0; x < 22; x++)
-    for (let y = 0; y < 12; y++) {
-      const edge = Math.min(x, 21 - x) / 4, mid = 1 - Math.abs(y - 5.5) / 6;
-      const top = Math.round((10 + vn(x, 0, 0, 4, S) * 9 + v * 1.5) * Math.min(1, edge + 0.3) * Math.min(1, mid * 1.6));
-      for (let z = 0; z <= top; z++) {
-        let c = vn(x, y, z, 4, S + 1) < 0.4 ? C.stoneDark[(z >> 2) % 4] : C.stone[(z >> 1) % 6];
-        if (z % 4 === 0) c = shade(c, 0.88);
-        m.put(x, y, z, jit(c, x, y, z, 0.05));
-      }
-    }
-  mossTops(m, 0.25, S + 2);
-  return m;
-}
-
 /** 薬草：淡い花をつけた草の株。 */
 export function herb(v: number): VoxelModel {
   // 沼の草や茂みは暗い緑なので、葉は白っぽい銀緑の株にし、背の高い花穂を立てて形と色の両方で見分けられるようにする。

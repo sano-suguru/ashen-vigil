@@ -5,6 +5,7 @@ import * as Hero from '../../src/game/hero';
 import * as Residents from '../../src/game/residents';
 import { hurtBody, eat } from '../../src/game/body';
 import { isStanding } from '../../src/game/buildings';
+import { PROWLING } from '../../src/game/constants';
 import { newGame, run, jumpToDusk, jumpToDawn, knockDown, addAdults, noRaids, fieldSpot, teleport } from '../helpers/game';
 
 function commoner(seed = 12345): Game {
@@ -202,6 +203,45 @@ describe('乗り移り（§26）', () => {
     expect(house.occupants).not.toContain(r.id);
   });
 
+  test('籠もっている途中で目を覚ますと、戸口に出て、それまでに癒えた分は残る。昼に休む途中ならその場で止まる', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    addAdults(g, s, 0);
+    const house = g.bOf(s).find((b) => b.type === 'house' && isStanding(b))!;
+    jumpToDusk(g);
+    Hero.shelter(g, house.id);
+    g.resting = 'dawn';
+    r.satiety = 100;
+    g.body.hp = g.body.maxHp * 0.2;
+    run(g, 60, { keepKnight: false });
+    const healed = g.body.hp;
+    expect(healed).toBeGreaterThan(g.body.maxHp * 0.2);
+    expect(Hero.wake(g)).toBe(true);
+    expect(g.resting).toBe(false);
+    expect(g.body.inside).toBeNull();
+    expect(house.occupants).not.toContain(r.id);
+    expect(Math.hypot(g.body.x - house.doorX, g.body.y - house.doorY)).toBeLessThan(10);
+    expect(g.body.hp).toBe(healed);
+    expect(Hero.wake(g)).toBe(false); // もう休んでいない
+
+    jumpToDawn(g);
+    const { x, y } = g.body;
+    g.resting = 'dusk';
+    expect(Hero.wake(g)).toBe(true);
+    expect(g.resting).toBe(false);
+    expect([g.body.x, g.body.y]).toEqual([x, y]);
+  });
+
+  test('獣の姿で夜を過ごしている間は、目を覚ませない（§28）', () => {
+    const g = commoner();
+    g.body.inside = PROWLING;
+    g.resting = 'dawn';
+    expect(Hero.wake(g)).toBe(false);
+    expect(g.resting).toBe('dawn');
+    expect(g.body.inside).toBe(PROWLING);
+  });
+
   test('剣を振りかけたまま家に籠もっても、朝に家を出た時に振りの続きを始めない（攻撃・守りの構えは籠もる時に解く）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
@@ -287,5 +327,23 @@ describe('乗り移り（§26）', () => {
     h.skills = { ...h.skills, fight: 0 };
     expect(Hero.weaponOf(c).kind).toBe('stick');
     expect(Hero.attackMul(c)).toBeLessThan(0.4);
+  });
+});
+
+describe('休む間の音', () => {
+  test('休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。時が流れる間は鐘も鳴らさない', () => {
+    const g = commoner();
+    const { x, y } = g.body;
+    g.sfx.length = 0;
+    g.resting = 'dusk';
+    g.play('chop', x, y);
+    g.play('bell_dusk');
+    expect(g.sfx.map((s) => s.name)).toEqual(['bell_dusk']);
+    g.resting = false;
+    g.sfx.length = 0;
+    g.flowing = {} as typeof g.flowing;
+    g.play('bell_dusk');
+    expect(g.sfx).toEqual([]);
+    g.flowing = null;
   });
 });
