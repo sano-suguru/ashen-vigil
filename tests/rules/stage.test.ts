@@ -128,12 +128,15 @@ describe('集落の名前の決まり（§32）', () => {
 
   test('すぐそばに滅んだ町があれば、その町の名を借りることがある（「◯◯外れの里」）', () => {
     const g = newGame();
-    // 滅んだ町の外（町の跡の輪にかからない）で、町のそば。
+    // 滅んだ町の外（町の跡の輪にかからない）で、いちばん近い町が、まだ名前を借りられていない（「◯◯外れの里」がない）町の所。
     const towns = g.world.history.towns;
+    const nearest = (p: { x: number; y: number }) => towns.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const borrowed = (o: (typeof towns)[number]) => g.settlements.some((s) => s.name.startsWith(`${o.name}外れ`));
     const spot = towns.filter((o) => !o.home).flatMap((o) => [0, 1, 2, 3, 4, 5].map((i) => ({ x: o.x + Math.cos(i) * 700, y: o.y + Math.sin(i) * 700 })))
-      .find((p) => towns.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > RING_R + 60))!;
+      .find((p) => towns.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > RING_R + 60) && !nearest(p).home && !borrowed(nearest(p)))!;
+    expect(spot).toBeDefined();
     const { x, y } = spot;
-    const t = g.world.history.towns.slice().sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    const t = nearest(spot);
     const name = Places.makeName(g, always, x, y, 'farm', B_FARM);
     expect(name).toBe(`${t.name}外れ${KIND_SUFFIX.farm.find((x) => x.startsWith('の'))}`);
     // くじに外れれば、和語の名前のまま。

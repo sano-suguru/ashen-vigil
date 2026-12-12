@@ -525,11 +525,12 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);
     g.undead = g.undead.filter((u) => u.leash !== st.id);
-    n.x = st.altarX; n.y = st.altarY + 40;
+    // 騎士は、祭壇から自分の集落の側へ 40 の所まで歩いてから挑む。その所に置く（祭壇のまわりの瓦礫を回り込ませない）。
+    const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
+    n.x = st.altarX + Math.cos(a) * 40; n.y = st.altarY + Math.sin(a) * 40;
     n.assault = st.id;
     run(g, 2);
     expect(n.duel).toBe(st.id);
-    void s;
     run(g, 4);
     expect(Ex.lordOf(g, st.id)).toBeDefined();
   });

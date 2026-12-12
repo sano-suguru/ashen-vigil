@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
 import { riverLooks } from '../../src/render/shore';
-import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
+import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, IRON_PER_PILE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { valueNoise } from '../../src/core/rng';
 import { B_FOREST, B_HIGH } from '../../src/world/terrain';
@@ -238,20 +238,23 @@ describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の�
   test('石は崩れた家の脇の瓦礫のまわりに、骨は祭壇の跡と残された壺・木箱のまわりに寄る', () => {
     const g = newGame();
     const s = fencedOf(g);
-    s.stock.food = 60; s.stock.wood = 60;
+    // 蓄えの鉄の分だけ瓦礫の山が増える。山が一つ二つだと、そのまわりの石が数えるほどしかなく、寄り方が読めない。
+    s.stock.food = 60; s.stock.wood = 60; s.stock.iron = 7 * IRON_PER_PILE;
     Places.fall(g, s);
     const site = g.world.sites[s.ruinSiteId!];
     const piles = g.world.piles.filter((p) => p.siteId === site.id);
     const caches = g.world.caches.slice(g.world.genCacheCount);
     expect(piles.length).toBeGreaterThan(0);
-    const all = around(g, s.x, s.y, 150).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < 100);
+    // 跡の円の全体で数える（祭壇は真ん中から跡の半径の半分の所にくじで立ち、瓦礫は祭壇から離して置くので、真ん中の近くだけでは瓦礫が一つ二つしか入らないことがある）。
+    const R = site.r;
+    const all = around(g, s.x, s.y, R + 20).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);
     const stones = all.filter((d) => d.name === 'stones'), bones = all.filter((d) => d.name === 'bonebits');
     expect(stones.length + bones.length).toBeGreaterThan(5);
     const nearPile = (d: { x: number; y: number }) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
     const nearDeath = (d: { x: number; y: number }) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
     // 跡の中の一様な点と比べる。
     const pts: { x: number; y: number }[] = [];
-    for (let y = s.y - 100; y < s.y + 100; y += 9) for (let x = s.x - 100; x < s.x + 100; x += 9) if (Math.hypot(x - s.x, y - s.y) < 100 && g.world.groundAt(x, y) === G_RUIN) pts.push({ x, y });
+    for (let y = s.y - R; y < s.y + R; y += 9) for (let x = s.x - R; x < s.x + R; x += 9) if (Math.hypot(x - s.x, y - s.y) < R && g.world.groundAt(x, y) === G_RUIN) pts.push({ x, y });
     const rate = (a: { x: number; y: number }[], f: (d: { x: number; y: number }) => boolean) => a.filter(f).length / Math.max(1, a.length);
     expect(rate(stones, nearPile)).toBeGreaterThan(rate(pts, nearPile));
     expect(bones.length).toBeGreaterThanOrEqual(3);

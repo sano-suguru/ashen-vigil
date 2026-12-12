@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
-import { BUILD_DEFS, bodyRect, isGate, turnedHalf } from '../../src/game/buildings';
+import { BUILD_DEFS, bodyRect, isGate, turnedHalf, DOOR_OUT } from '../../src/game/buildings';
 import { chooseConstruction, damageBuilding, overlapsAny, tidySteps } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Height from '../../src/game/height';
@@ -241,14 +241,29 @@ describe('踏み台を据える（§36）', () => {
     const at = planStep(g, s, f1);
     const { x, y, w, d, rot, doorX, doorY } = at;
     g.removeBuilding(at);
-    const k = part === '体' ? g.world.cellOf(x, y) : g.world.cellOf(doorX, doorY);
+    let k = part === '体' ? g.world.cellOf(x, y) : g.world.cellOf(doorX, doorY);
     if (part === '戸口') {
-      // 戸口のマスは、踏み台の体には掛からない（体だけを見ても塞がって見えない）。
-      const C = CELL, GW = GRID_W, x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C, c = Math.cos(rot), sn = Math.sin(rot);
-      for (let yy = y0 + 0.5; yy < y0 + C; yy++) for (let xx = x0 + 0.5; xx < x0 + C; xx++) {
-        const lx = c * (xx - x) + sn * (yy - y), ly = -sn * (xx - x) + c * (yy - y);
-        expect(Math.abs(lx) <= w / 2 && Math.abs(ly) <= d / 2).toBe(false);
+      // 塞ぐのは、踏み台の体には掛からない戸口の側のマス（体だけを見ても塞がって見えない）。
+      // 戸口のマスが体にも掛かるか（マスとの位置合わせによる）の時は、戸口の側の帯のほかのマス。
+      const c = Math.cos(rot), sn = Math.sin(rot), side = Math.sign(-sn * (doorX - x) + c * (doorY - y)) || 1;
+      const touchesBody = (kk: number) => {
+        const x0 = (kk % GRID_W) * CELL, y0 = Math.floor(kk / GRID_W) * CELL;
+        const cell = [[x0, y0], [x0 + CELL, y0], [x0 + CELL, y0 + CELL], [x0, y0 + CELL]];
+        const body = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + c * a - sn * b, y + sn * a + c * b]);
+        return [[1, 0], [0, 1], [c, sn], [-sn, c]].every(([ax, ay]) => {
+          const pa = cell.map(([px, py]) => px * ax + py * ay), pb = body.map(([px, py]) => px * ax + py * ay);
+          return Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) > 1e-6;
+        });
+      };
+      if (touchesBody(k)) {
+        k = -1;
+        const ly = side * (d / 2 + DOOR_OUT - 0.5);
+        for (let lx = -w / 2; lx <= w / 2 && k < 0; lx += 1) {
+          const kk = g.world.cellOf(x + c * lx - sn * ly, y + sn * lx + c * ly);
+          if (!touchesBody(kk)) k = kk;
+        }
       }
+      expect(k).toBeGreaterThanOrEqual(0);
     }
     g.world.baseNav[k] = N_BLOCK;
     f1.struckNights = 3;
