@@ -121,6 +121,8 @@ const BUBBLE_LH = 16;
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
+/** 火で落ちた廃村の家の跡の傷みと、目印の傷み（目印は形が分かるように軽く。burntProps）。 */
+const BURNT_RUIN = 0.75, BURNT_MARK = 0.5;
 /**
  * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
@@ -467,6 +469,8 @@ export class Renderer {
   /** 燻る灰の床（大火の穢れの元の前。煙を上げる所）。世界ごとに場面の物から拾う。 */
   private ashBeds: { x: number; y: number; site: number }[] = [];
   private ashBedsWorld: unknown = null;
+  /** 火で落ちた廃村の家の跡と目印の、焼けた傷み（物の番号から）。世界が変わるか物が増えると数え直す。 */
+  private burnt: { of: unknown; count: number; ruin: Map<number, number> } | null = null;
   /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
   private vents = new Map<number, { x: number; y: number; z: number }>();
   private ventsWorld: unknown = null;
@@ -2149,6 +2153,25 @@ export class Renderer {
   }
 
   /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
+  /**
+   * 火で落ちた廃村の家の跡と目印は、生きた集落の建物が焼け落ちる時と同じ傷みで煤けさせて描く（模型は作り直さない）。
+   * 家の跡はもとから崩れた形なので崩れも焦げも中ほどに、目印は形が分かるように軽く、ほぼ焦げだけにする。
+   */
+  private burntProps(world: Game['world']): Map<number, number> {
+    const props = world.props;
+    if (this.burnt && this.burnt.of === props && this.burnt.count === props.length) return this.burnt.ruin;
+    const ruin = new Map<number, number>();
+    const fires = world.sites.filter((s) => s.source?.cause === 'fire');
+    if (fires.length)
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
+        if (fires.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r)) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : BURNT_MARK);
+      }
+    this.burnt = { of: props, count: props.length, ruin };
+    return ruin;
+  }
+
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
     // 足元が手前の持ち上がった台に隠れた物の影は、台の上に落ちて見えるので落とさない（影の落ちる低い所も、たいてい隠れている）。
     if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
@@ -2308,6 +2331,7 @@ export class Renderer {
     });
     for (const i of tp.idx) pick.push(i);
     pick.sort((a, b) => a - b);
+    const burnt = this.burntProps(g.world);
     for (let j = 0; j < pick.length; j++) {
       const i = pick[j];
       const p = props[i];
@@ -2329,6 +2353,7 @@ export class Renderer {
       // 向きは歩けるマスで塞ぐ形と同じ（world.ts の propRot）。
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
+      const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
@@ -2338,10 +2363,10 @@ export class Renderer {
       const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
       list.push({ key, draw: () => {
         this.occluding = occ;
-        this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.drawModel(name, variant, p.x, p.y, angle, ruin, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
         this.occluding = false;
-      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
-      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey);
+      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, ruin, 1, sc) : undefined });
+      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey, ruin);
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -2960,16 +2985,16 @@ export class Renderer {
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
    * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
    */
-  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number): void {
+  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number): void {
     const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
     const ca = Math.cos(rot), sa = Math.sin(rot);
     const wx = x + u * ca - v * sa, wy = y + u * sa + v * ca, a = this.cam.angle + rot, key = keyOf(wx, wy);
     const see = occ && key > kKey;
     list.push({ key, draw: () => {
       this.occluding = occ;
-      this.drawModel('millwheel', 0, wx, wy, a, 0, 1, 1, 1, see);
+      this.drawModel('millwheel', 0, wx, wy, a, ruin, 1, 1, 1, see);
       this.occluding = false;
-    }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, 0, 1, 1) });
+    }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {

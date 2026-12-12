@@ -381,6 +381,8 @@ const SNOW_OBJECTS_WAIT_MS = 1500;
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
 type Scorch = World['scorches'][number];
+/** 火で落ちた廃村の煤は、荒れた土の揺れた縁（場所の半径の外まで）まで描く。 */
+const BURNT_OUT = 1.2;
 
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
@@ -444,6 +446,8 @@ class ChunkBake {
   readonly blights: Blight[];
   readonly safe: Safe[];
   readonly scorches: Scorch[];
+  /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
+  readonly burnt: { x: number; y: number; r: number }[];
   readonly frozen: boolean;
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
@@ -500,6 +504,7 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
+    this.burnt = world.sites.filter((s) => s.source?.cause === 'fire' && hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
     this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
@@ -587,6 +592,15 @@ class ChunkBake {
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
       const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
+      // 火で落ちた廃村の荒れた土：煤の固まりと、その間の灰（焦げ跡と違って草は戻らない。浄めて緑が戻れば荒れた土ではなくなる）。
+      if (g === G_RUIN && this.burnt.length) for (const bt of this.burnt) {
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        const n = valueNoise(x / 16, y / 16, seed + 311);
+        if (n > 0.4) { const k = Math.min(0.7, (n - 0.4) * 3.5); r = r * (1 - k) + 34 * k; gg = gg * (1 - k) + 30 * k; b = b * (1 - k) + 27 * k; }
+        else if (n < 0.22 && h > 0.6) { r = r * 0.6 + 43; gg = gg * 0.6 + 42; b = b * 0.6 + 40; }
+        break;
+      }
       // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
       const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
