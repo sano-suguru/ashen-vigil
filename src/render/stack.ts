@@ -695,26 +695,26 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           let course = cs.of[Math.min(last, Math.floor(boardY))];
           let v = Math.floor(boardY) - cs.top[course];
           let plank = Math.floor((alongRoof + (course & 1) * SHINGLE_W / 2) / SHINGLE_W);
+          // 雪の載った所は、雪の形を残す（板だけを削る。屋根の下の層も削る）。
+          const bare = mat === MAT.shingle && (!cov[si] || matOf(present(vx, vy, z + 1)) !== MAT.snowShingle);
           // 棟の板は反りで高さが揃わず、低い板の所は棟の線が一画素下がる。反りは棟のたわむ妻壁の間ほど大きい。
-          // 雪の載った所は、雪の形を残す（板だけを削る）。
-          const bare = mat === MAT.shingle && !cov[si];
           if (bare && course === 0 && v === 0 && hash3(plank, sideIdx, 79) < 0.12 + 0.4 * (1 - t * t)) continue;
-          // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
-          // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
-          let hang = false;
-          if (course > 0 && v === 0 && !slipped) {
-            const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
-            if (hash3(upPlank, up * 2 + sideIdx, 76) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
-          }
           // 軒先の板は欠けて端が揃わない。傷んだ所（ずり下がった板のある所）ほど欠けが多い。
           // 欠けは軒先の段の板ごとに決め、その板の表と切り口に同じ欠けを使う（板の継ぎ目で区切る）。
-          // 切り口の画素は軒の外へ投げ出されて別の段に入るので、軒先の段の板から引き直す。
+          // 切り口の画素は軒の外へ投げ出されて別の段に入るので、軒先の段の板から引き直す（上の段の板の垂れより前に、この画素の段で決める）。
           const eaveOut = across - roof.halfWidth * res;
           let eaveChip = 0;
           if (eaveOut > -3 && course >= cs.eave) {
             const ePlank = Math.floor((alongRoof + (cs.eave & 1) * SHINGLE_W / 2) / SHINGLE_W);
             const he = hash3(ePlank, cs.eave * 2 + sideIdx, 77);
             eaveChip = he < (worn ? 0.4 : 0.18) ? 1 : he < (worn ? 0.55 : 0.24) ? 2 : 0;
+          }
+          // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
+          // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
+          let hang = false;
+          if (course > 0 && v === 0 && !slipped) {
+            const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
+            if (hash3(upPlank, up * 2 + sideIdx, 76) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
           }
           // 欠けた軒先の板の所は、軒の切り口の下側を描かず、軒の線を板ごとにがたつかせる（奥の壁が覗く）。
           if (bare && eaveChip && eaveOut > EAVE_KEEP / eaveChip) continue;
