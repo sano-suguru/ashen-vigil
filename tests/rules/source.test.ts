@@ -39,8 +39,7 @@ describe('穢れの元', () => {
       for (const s of w.sites.filter((o) => o.source?.cause === 'horde')) {
         n++;
         const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
-        expect(near('skeleton').length, s.name).toBeGreaterThanOrEqual(5);
-        expect(near('skeleton').some((it) => (it.z ?? 0) > 0), s.name).toBe(true);
+        expect(near('boneheap').length, s.name).toBe(1);
         expect(near('breach').length, s.name).toBe(1);
       }
     }

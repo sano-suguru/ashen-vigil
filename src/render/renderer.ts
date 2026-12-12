@@ -31,7 +31,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, oldBonesFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -2350,10 +2350,11 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       const gi = g.world.cellOf(it.x, it.y);
       if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
-      if (it.thing === 'shrouded' || it.thing === 'skeleton') {
-        // 積む亡骸は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
-        const step = viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle); // 積んだ物ほど向きが乱れる
-        const sp = it.thing === 'skeleton' ? oldBonesFigure(step) : shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', step);
+      if (it.thing === 'shrouded' || it.thing === 'boneheap') {
+        // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
+        // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
+        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }

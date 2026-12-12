@@ -6,7 +6,7 @@ import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'skeleton' | 'breach';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
@@ -86,7 +86,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     // 内には立て籠もった者の骨が折り重なり、破られた囲いの外へ、逃げ出そうとした者の骨と折れた武器が散る。
     id: 'hordeBreach', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
-      { item: 'skeleton', rel: 'front', d: [2, 10], n: [9, 12] },
+      { item: 'boneheap', rel: 'front', d: [2, 6], n: [1, 1] },
       { item: 'breach', rel: 'front', d: [14, 20], n: [1, 1] },
       { item: 'bones', rel: 'front', d: [38, 70], n: [2, 4], optional: true },
       { item: 'spear', rel: 'front', d: [36, 60], n: [1, 2], optional: true },

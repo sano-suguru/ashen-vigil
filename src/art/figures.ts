@@ -4,7 +4,7 @@
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
+import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { resident, corpse, shroud, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
@@ -46,8 +46,6 @@ const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
 const SHROUD_TINT: [number, number, boolean] = [0x6e6a5e, 0.25, true];
-/** 折り重なって古びた骨の色（弔える骨の白と見分ける。雨と土に褪せて、黒ずむ）。 */
-const OLD_BONES_TINT: [number, number, boolean] = [0x4a4236, 0.5, true];
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
@@ -262,9 +260,9 @@ export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
 }
 
-/** 群れに破られて折り重なった、古い骨（場面の飾り。弔える骨 bonesFigure と見分けるよう、黒ずませる）。 */
-export function oldBonesFigure(step: number): Sprite {
-  return figure('oldbones', step, (a) => layers('oldbones', bones(), a, { tint: OLD_BONES_TINT }));
+/** 折り重なった骨の山（死者の群れで落ちた町。場面の飾りで弔えない）。 */
+export function boneHeapFigure(step: number): Sprite {
+  return figure('boneheap', step, (a) => layers('boneheap', boneHeap(), a));
 }
 
 /** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */

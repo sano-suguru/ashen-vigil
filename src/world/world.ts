@@ -2690,11 +2690,11 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。骨は布の亡骸より薄く、高く積もる。 */
-const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 }, skeleton: { layer: 3, layers: 4 } };
+/** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
+const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 } };
 /**
- * 積み重なった亡骸（疫病の運んで積んだ布の亡骸・群れに破られて折り重なった骨。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
- * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、投げ積んだ・折り重なった山に見えない。
+ * 運んで積んだ亡骸（疫病の穢れの元。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
+ * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、恐れて投げ積んだ山に見えない。
  */
 function stackBodies(items: SceneItem[]): Set<SceneItem> {
   const done: SceneItem[] = [], over = new Set<SceneItem>();
