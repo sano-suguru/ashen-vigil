@@ -3,6 +3,8 @@
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
+import { isWall } from '../game/buildings';
+import type { Building } from '../game/types';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
@@ -26,6 +28,19 @@ const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
+
+/**
+ * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えない。
+ * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
+ */
+export function padSpots(list: readonly Building[]): PadSpot[] {
+  const out: PadSpot[] = [];
+  for (const b of list) {
+    if (b.progress <= 0 || isWall(b.type) || b.type === 'fencestep') continue;
+    out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
+  }
+  return out;
+}
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
