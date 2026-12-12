@@ -76,6 +76,8 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
   for (const seed of [SEED, SEED + 2, SEED + 5]) {
     const w = newGame(seed).world, m = w.cliffs;
     const seen = new Set<number>();
+    // 百万に近い点を見るので、点ごとに expect を呼ばず、壁にかかった点を集めて一度に確かめる（expect は一回が重い）。
+    const bad: string[] = [];
     let cells = 0, tall = 0;
     for (const p of w.props) {
       if (p.kind !== 'cliff' || p.hidden) continue;
@@ -94,11 +96,12 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
               const x = gx * CELL + (i * CELL) / 4, y = gy * CELL + (j * CELL) / 4;
               hi = Math.max(hi, m.lift(x, y));
               const wall = m.at(x, y, CLIFF_WALL) && CliffMap.inWall(m.v, m.f, m.rise);
-              expect(wall, `シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`).toBe(false);
+              if (wall) bad.push(`シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`);
             }
           if (hi > CLIFF_RISE * 0.9) tall++;
         }
     }
+    expect(bad, '崖の壁にかかる通れるマスの点').toEqual([]);
     expect(cells).toBeGreaterThan(1000);
     expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
   }

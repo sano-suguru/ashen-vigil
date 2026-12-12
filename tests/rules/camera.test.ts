@@ -127,6 +127,8 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   cam.ground = (x, y) => lift.at(x, y);
   cam.liftMax = CLIFF_LIFT_MAX;
   let n = 0, high = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad: string[] = [];
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   for (let k = 0; k < 24; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 24)];
@@ -141,10 +143,11 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
           if (s.x < 0 || s.y < 0 || s.x > cam.w || s.y > cam.h) continue;
           n++;
           if (lift.at(x, y) > cam.gz + 10) high++;
-          expect(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+          if (!(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1)) bad.push(`(${x}, ${y}) 向き ${rot}`);
         }
     }
   }
+  expect(bad, '見えている範囲の外に写る地面の点').toEqual([]);
   expect(n).toBeGreaterThan(100000);
   expect(high).toBeGreaterThan(1000);
 });
@@ -169,6 +172,8 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, high = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad: string[] = [];
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
     // 崖のある塊の、影があるとみなす四角（塊の中の一部）。
@@ -189,10 +194,11 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
           const s = cam.toScreen(x, y);
           n++;
           if (lift.at(x, y) > 10) high++;
-          expect(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+          if (!(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh)) bad.push(`(${x}, ${y}) 向き ${rot}`);
         }
     }
   }
+  expect(bad, '四角の外に写る、影のある地面の点').toEqual([]);
   expect(n).toBeGreaterThan(20000);
   expect(high).toBeGreaterThan(1000);
   expect(shadeBox(new Uint8ClampedArray(CHUNK * CHUNK * 4), 0, 0)).toBeNull();
@@ -232,6 +238,8 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, wall = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad: string[] = [];
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
     for (const rot of [0, 2, 5]) {
@@ -246,10 +254,12 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
           if (Math.abs(lift.at(x + 1, y) - lift.at(x - 1, y)) + Math.abs(lift.at(x, y + 1) - lift.at(x, y - 1)) > 4) wall++;
           // 写る位置が同じ点（壁の面では、画面の 1 画素に写る地面の幅は狭い）。
           const b = cam.toScreen(p.x, p.y);
-          expect(Math.hypot(b.x - s.x, b.y - s.y), `(${x}, ${y}) 向き ${rot}`).toBeLessThan(1.5);
+          const off = Math.hypot(b.x - s.x, b.y - s.y);
+          if (!(off < 1.5)) bad.push(`(${x}, ${y}) 向き ${rot}：${off}`);
         }
     }
   }
+  expect(bad, '戻した点が違う所に写る地面の点').toEqual([]);
   expect(n).toBeGreaterThan(50000);
   expect(wall).toBeGreaterThan(500);
 });

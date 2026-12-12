@@ -201,13 +201,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('道の上と、祭壇・瓦礫・壺・場面のまわりには置かない', () => {
     const all = w.sites.flatMap((s) => around(W, s.x, s.y, s.r + 60));
+    // 飾りは百万を超える組を見るので、組ごとに expect を呼ばず、外れた組を集めて一度に確かめる（expect は一回が重い）。
+    const bad: string[] = [];
     for (const d of [...big, ...all]) {
-      expect(w.groundAt(d.x, d.y)).not.toBe(G_ROAD);
-      for (const s of w.sites) expect(Math.hypot(s.altarX - d.x, s.altarY - d.y)).toBeGreaterThanOrEqual(40);
-      for (const p of w.piles) expect(Math.hypot(p.x - d.x, p.y - d.y)).toBeGreaterThanOrEqual(20);
-      for (const c of w.caches) expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeGreaterThanOrEqual(14);
-      for (const sc of w.scenes) expect(Math.hypot(sc.x - d.x, sc.y - d.y)).toBeGreaterThanOrEqual(sc.clear);
+      const at = `${d.name} (${d.x | 0},${d.y | 0})`;
+      if (w.groundAt(d.x, d.y) === G_ROAD) bad.push(`${at} が道の上`);
+      for (const s of w.sites) if (!(Math.hypot(s.altarX - d.x, s.altarY - d.y) >= 40)) bad.push(`${at} が祭壇 ${s.id} のそば`);
+      for (const p of w.piles) if (!(Math.hypot(p.x - d.x, p.y - d.y) >= 20)) bad.push(`${at} が瓦礫 (${p.x | 0},${p.y | 0}) のそば`);
+      for (const c of w.caches) if (!(Math.hypot(c.x - d.x, c.y - d.y) >= 14)) bad.push(`${at} が壺・木箱 (${c.x | 0},${c.y | 0}) のそば`);
+      for (const sc of w.scenes) if (!(Math.hypot(sc.x - d.x, sc.y - d.y) >= sc.clear)) bad.push(`${at} が場面 (${sc.x | 0},${sc.y | 0}) のそば`);
     }
+    expect(bad).toEqual([]);
   });
 
   test('骨は戦いと死のあった所に濃い（古戦場の真ん中の方が、野より多い）', () => {

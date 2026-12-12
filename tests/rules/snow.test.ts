@@ -152,17 +152,20 @@ describe('地面を焼く', () => {
 
   test('焼く時の外で引いた草の房と小石（足跡が見る）は、焼く時と同じ', () => {
     const seed = 4242, x0 = CHUNK * 3, ms = new MicroShape(seed, x0);
+    // 点ごとに expect を呼ばず、違う点を集めて一度に確かめる（十万を超える点を見るので、expect の一回ごとの重さが効く）。
+    const diff: string[] = [];
     let shaped = 0;
     for (let g = 0; g < 32; g++) {
       for (let y = 500; y < 560; y++) {
         ms.row(y);
         for (let px = 0; px < 80; px++) {
-          const a = ms.at(g, px, y);
-          expect(microAt(seed, g, x0 + px, y)).toBe(a);
+          const a = ms.at(g, px, y), b = microAt(seed, g, x0 + px, y);
+          if (!Object.is(b, a)) diff.push(`房 ${g} (${x0 + px},${y})：${b}（焼く時は ${a}）`);
           if (a !== 1) shaped++;
         }
       }
     }
+    expect(diff).toEqual([]);
     expect(shaped).toBeGreaterThan(0);
   });
 
