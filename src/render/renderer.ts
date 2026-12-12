@@ -714,6 +714,8 @@ export class Renderer {
     // 石の小屋。夜半に脇の部屋を消し、明け方に残った一灯も弱める。
     const arc = dayArc(g.cal, g.clock);
     const late = arc.night ? clamp((arc.at - 0.36) / 0.18, 0, 1) : arc.at < 0.5 ? 1 : 0;
+    // 嵐で昼も暗い日は、戸口の光の範囲が正午に急に広がらないよう夜明けに戻す。
+    const dimDoor = late * Math.min(1, dk / 0.6);
     this.paneLight[0] = dk * (1 - 0.4 * late);
     this.paneLight[1] = dk * (1 - late);
     dk = Math.min(1, dk + 0.08 * wxw.storm);
@@ -723,10 +725,10 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     this.litHomes.clear();
     // 深夜は戸口の光も狭める。ゲームの判定に使う灯りの広さは変えない。
-    if (dk > 0) this.frameLights = this.frameLights.map(l => {
+    if (this.paneLight[0] > 0) this.frameLights = this.frameLights.map(l => {
       if (l.cottageId == null) return l;
       this.litHomes.add(l.cottageId);
-      return late ? { ...l, r: l.r * (1 - 0.22 * late) } : l;
+      return dimDoor ? { ...l, r: l.r * (1 - 0.22 * dimDoor) } : l;
     });
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
