@@ -351,19 +351,47 @@ function traceRivers(h: Float32Array, acc: Float32Array, rec: Int32Array, accMax
   // 折れ線にする：親を先に作り、支流の口を親の線の上に合わせる。
   const idx = new Map<number, number>();
   const rivers: River[] = [];
+  const built = new PtHash();
   const depth = (i: number): number => { let d = 0, c = i; while (!raws[c].mouth && owner[raws[c].end] >= 0 && d < 50) { c = owner[raws[c].end]; d++; } return d; };
   const list = raws.map((_, i) => i).filter((i) => alive[i]).sort((a, b) => depth(a) - depth(b));
   for (const i of list) {
     const rw = raws[i];
     const parentRaw = rw.mouth ? -1 : owner[rw.end];
     const parent = parentRaw >= 0 ? idx.get(parentRaw) ?? -1 : -1;
-    if (!rw.mouth && parent < 0) continue; // 落とした川へ流れ込む川（起きないはずだが、念のため）
-    const r = shapeRiver(rw.cells, h, acc, accMax, seed + 31 + i * 57, rw.mouth, outlet, parent >= 0 ? rivers[parent] : null);
-    if (r.pts.length < 3) continue;
+    if (!rw.mouth && parent < 0) continue; // 落とした川へ流れ込む川（短すぎて作れなかった川へ流れ込む物）
+    const r = shapeRiver(rw.cells, h, acc, accMax, seed + 31 + i * 57, rw.mouth, outlet, parent, rivers, built);
+    if (!r) continue;
     idx.set(i, rivers.length);
-    rivers.push({ ...r, parent });
+    built.add(rivers.length, r.pts);
+    rivers.push(r);
   }
   return rivers;
+}
+
+/** 川の点を近くから引くための区画の表（値は 川の番号 << 16 | 点の番号）。 */
+class PtHash {
+  static readonly B = 64;
+  private readonly nx = Math.ceil(WORLD_W / PtHash.B) + 1;
+  private readonly cells = new Map<number, number[]>();
+  add(ri: number, pts: readonly { x: number; y: number }[]): void {
+    const B = PtHash.B;
+    pts.forEach((p, i) => {
+      const k = clamp(Math.floor(p.x / B), 0, this.nx - 1) + Math.max(0, Math.floor(p.y / B)) * this.nx;
+      let a = this.cells.get(k);
+      if (!a) this.cells.set(k, (a = []));
+      a.push((ri << 16) | i);
+    });
+  }
+  /** (x, y) から r の内にありうる点の値を、f に一つずつ渡す。f が true を返したらそこで止めて true。 */
+  some(x: number, y: number, r: number, f: (v: number) => boolean): boolean {
+    const B = PtHash.B, x0 = Math.floor((x - r) / B), x1 = Math.floor((x + r) / B), y0 = Math.floor((y - r) / B), y1 = Math.floor((y + r) / B);
+    for (let by = Math.max(0, y0); by <= y1; by++)
+      for (let bx = Math.max(0, x0); bx <= Math.min(this.nx - 1, x1); bx++) {
+        const a = this.cells.get(bx + by * this.nx);
+        if (a) for (const v of a) if (f(v)) return true;
+      }
+    return false;
+  }
 }
 
 /** 折れ線を角を落としてなめらかにする（両端は動かさない）。 */
@@ -422,11 +450,26 @@ function hSample(h: Float32Array, x: number, y: number): number {
   return a + (b - a) * ty;
 }
 
+/** 線分 ab と cd が交わるか（端で触れるだけなら交わらない）。 */
+function crosses(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }): boolean {
+  const d1 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), d2 = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+  if (d1 * d2 >= 0) return false;
+  const d3 = (d.x - c.x) * (a.y - c.y) - (d.y - c.y) * (a.x - c.x), d4 = (d.x - c.x) * (b.y - c.y) - (d.y - c.y) * (b.x - c.x);
+  return d3 * d4 < 0;
+}
+
+/** 岸の揺らぎ（幅の揺らぎと岸の線の出入り）でいちばん広がる割合。重なりを見る時は、まだ揺らしていない幅にこれを掛ける。 */
+const WOB = 1.5;
+/** 二つの川の岸と岸の間に残す隙間。 */
+const GAP = 8 * SCALE;
+
 /**
  * マスの列から、川の折れ線を作る：なめらかにして、平らな所ほど大きく蛇行させる（急な所はまっすぐで速い）。
- * 支流の口は親の線の上に合わせ、河口は世界の外まで延ばす。
+ * 蛇行は川ごとに勝手にずらすので、そのままでは近くの川や自分の別の所に掛かり、川が交わって見える。
+ * 掛かる所だけ振れを弱める。蛇行させる前の筋（流れの木の上の線なので交わらない）でも触れる川は、触れた所で合流させる。
+ * 支流の口は親の線の上に合わせ、河口は世界の外まで延ばす。作れないほど短ければ null。
  */
-function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax: number, seed: number, mouth: boolean, outlet: Outlet, parent: River | null): Omit<River, 'parent'> {
+function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax: number, seed: number, mouth: boolean, outlet: Outlet, parent: number, rivers: readonly River[], built: PtHash): River | null {
   const raw = cells.map((c) => ({ x: (c % TW + 0.5) * TCELL, y: (Math.floor(c / TW) + 0.5) * TCELL }));
   if (mouth) {
     // 河口は世界の外まで。
@@ -437,7 +480,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   }
   const wRaw = cells.map((c) => widthOf(acc[c], accMax));
   const base = resample(chaikin(raw, 3), STEP);
-  const L = base[base.length - 1].s || 1;
+  const L = base[base.length - 1].s || 1, nb = base.length;
   // 幅：マスの幅を、長さの割合で写して前後でならす。
   const wAt = (s: number) => {
     const f = clamp((s / L) * (wRaw.length - 1), 0, wRaw.length - 1);
@@ -452,10 +495,12 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     return Math.max(0, hSample(h, a.x, a.y) - hSample(h, b.x, b.y)) / ds;
   };
   // 蛇行：流れに直角にずらす。波長は川幅に比例し、振れ幅は平らなほど大きい。端（源・合流・河口）では 0 へ。
+  // 点ごとの、ずらす向き（nx, ny）と、いっぱいに振った時のずれ（off）。実際のずれは off に振れの割合 k を掛ける。
+  const nx = new Float32Array(nb), ny = new Float32Array(nb), off = new Float32Array(nb), lam = new Float32Array(nb);
+  const ws = new Float32Array(nb), vs = new Float32Array(nb);
   let phase = valueNoise(seed, 1, seed) * Math.PI * 2;
-  const pts: RiverPt[] = [];
-  for (let i = 0; i < base.length; i++) {
-    const p = base[i], prev = base[Math.max(0, i - 2)], next = base[Math.min(base.length - 1, i + 2)];
+  for (let i = 0; i < nb; i++) {
+    const p = base[i], prev = base[Math.max(0, i - 2)], next = base[Math.min(nb - 1, i + 2)];
     let tx = next.x - prev.x, ty = next.y - prev.y;
     const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
     const w = wAt(p.s);
@@ -465,28 +510,97 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     phase += (Math.PI * 2 * STEP) / lambda;
     const amp = lambda * 0.3 * (0.25 + 0.75 * flat);
     const endFade = Math.min(1, p.s / lambda, (L - p.s) / lambda);
-    const off = amp * Math.max(0, endFade) * (0.75 * Math.sin(phase) + 0.5 * (fbm(p.s / lambda, 7, seed, 2) - 0.5));
-    pts.push({ x: p.x - ty * off, y: p.y + tx * off, w, v: clamp(sl / 0.0012, 0, 1) });
+    off[i] = amp * Math.max(0, endFade) * (0.75 * Math.sin(phase) + 0.5 * (fbm(p.s / lambda, 7, seed, 2) - 0.5));
+    nx[i] = -ty; ny[i] = tx; lam[i] = lambda; ws[i] = w; vs[i] = clamp(sl / 0.0012, 0, 1);
   }
-  // 支流の口を、親の線のいちばん近い点に合わせる。
-  if (parent) {
-    const end = pts[pts.length - 1];
-    let best = parent.pts[0], bd = Infinity;
-    for (const q of parent.pts) { const d = (q.x - end.x) ** 2 + (q.y - end.y) ** 2; if (d < bd) { bd = d; best = q; } }
+  // 振れの割合 k で線を作る：ずらして、もう一度ならして等間隔に取り直す（幅と速さは近い元の点から。src はその元の点の番号）。
+  const k = new Float32Array(nb).fill(1);
+  const build = (): { pts: RiverPt[]; src: Int32Array } => {
+    const pts = base.map((p, i) => ({ x: p.x + nx[i] * off[i] * k[i], y: p.y + ny[i] * off[i] * k[i] }));
+    const smooth = resample(chaikin(pts, 2), STEP);
+    const Ls = Math.max(1, smooth[smooth.length - 1].s), src = new Int32Array(smooth.length);
+    const out = smooth.map((p, i) => {
+      const j = (src[i] = clamp(Math.round((p.s / Ls) * (nb - 1)), 0, nb - 1));
+      return { x: p.x, y: p.y, w: ws[j], v: vs[j] };
+    });
+    return { pts: out, src };
+  };
+  // 作り終えたほかの川に、岸が触れる点か（触れた川の番号。なければ -1）。
+  const touch = (p: RiverPt): number => {
+    let hit = -1;
+    const reach = p.w * WOB + GAP + 40 * SCALE * 2;
+    built.some(p.x, p.y, reach, (v) => {
+      const q = rivers[v >> 16].pts[v & 0xffff];
+      const need = p.w * WOB + q.w + GAP;
+      if ((q.x - p.x) ** 2 + (q.y - p.y) ** 2 >= need * need) return false;
+      hit = v >> 16;
+      return true;
+    });
+    return hit;
+  };
+  // 蛇行させない筋で初めて触れる所（そこで合流させるので、その先の重なりは振れを弱めても消えない）。
+  const flatLine = (k.fill(0), build());
+  let cutAt = nb;
+  for (let i = 0; i < flatLine.pts.length; i++) if (touch(flatLine.pts[i]) >= 0) { cutAt = flatLine.src[i]; break; }
+  k.fill(1);
+  // 掛かる所の振れを弱めて作り直す。最後の回は振れを 0 にする（筋そのものは掛からない）。
+  const TRIES = 6;
+  let line = build();
+  for (let t = 0; t < TRIES; t++) {
+    const own = new PtHash();
+    own.add(0, line.pts);
+    const S = new Float32Array(line.pts.length);
+    for (let i = 1; i < S.length; i++) S[i] = S[i - 1] + Math.hypot(line.pts[i].x - line.pts[i - 1].x, line.pts[i].y - line.pts[i - 1].y);
+    const bad: number[] = [];
+    line.pts.forEach((p, i) => {
+      const j = line.src[i];
+      if (j >= cutAt - 4) return;
+      // 自分の別の所：岸と岸が触れて、そこまで川に沿って遠い（曲がりの内側どうしは近くて当たり前なので見ない）。
+      // 近い所でも、線が自分と交わる所（曲がりの内側へ、曲がりの半径より大きくずらした所の小さな輪）。
+      const nxt = line.pts[i + 1];
+      const self = own.some(p.x, p.y, p.w * WOB * 2 + GAP + STEP, (v) => {
+        const m = v & 0xffff, q = line.pts[m];
+        const need = (p.w + q.w) * WOB + GAP;
+        if (Math.abs(S[m] - S[i]) > 2 * need && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < need * need) return true;
+        return !!nxt && m > i + 1 && m < line.pts.length - 1 && crosses(p, nxt, q, line.pts[m + 1]);
+      });
+      if (self || touch(p) >= 0) bad.push(j);
+    });
+    if (!bad.length) break;
+    const last = t === TRIES - 1;
+    for (const j of bad) {
+      const kj = last ? 0 : k[j] * 0.5, W = Math.max(2, Math.round(lam[j] / STEP));
+      for (let m = Math.max(0, j - W); m <= Math.min(nb - 1, j + W); m++) {
+        const u = Math.abs(m - j) / W, sm = u * u * (3 - 2 * u);
+        k[m] = Math.min(k[m], kj + (1 - kj) * sm);
+      }
+    }
+    line = build();
+  }
+  let out = line.pts;
+  // 合流：初めてほかの川に触れた所で切り、その川へ流れ込ませる。触れなければ、もとの流れ込む先（本流なら世界の外へ）。
+  let into = parent, isMouth = mouth;
+  for (let i = 0; i < out.length; i++) {
+    const o = touch(out[i]);
+    if (o < 0) continue;
+    out = out.slice(0, i + 1);
+    into = o; isMouth = false;
+    break;
+  }
+  if (out.length < 3) return null;
+  // 支流の口を、流れ込む川の線のいちばん近い点に合わせる。口の手前から少しずつ寄せる。
+  if (into >= 0) {
+    const end = out[out.length - 1];
+    let best = rivers[into].pts[0], bd = Infinity;
+    for (const q of rivers[into].pts) { const d = (q.x - end.x) ** 2 + (q.y - end.y) ** 2; if (d < bd) { bd = d; best = q; } }
     const dx = best.x - end.x, dy = best.y - end.y;
-    // 口の手前から少しずつ寄せる。
-    const span = Math.min(pts.length - 1, 12);
-    for (let k = 0; k <= span; k++) {
-      const t = 1 - k / span, q = pts[pts.length - 1 - k];
+    const span = Math.min(out.length - 1, 12);
+    out = out.map((p) => ({ ...p }));
+    for (let j = 0; j <= span; j++) {
+      const t = 1 - j / span, q = out[out.length - 1 - j];
       q.x += dx * t * t; q.y += dy * t * t;
     }
   }
-  // 蛇行でずらした線をもう一度ならして、等間隔に取り直す（幅と速さは近い元の点から）。
-  const smooth = resample(chaikin(pts, 2), STEP);
-  const out: RiverPt[] = smooth.map((p) => {
-    const j = clamp(Math.round((p.s / Math.max(1, smooth[smooth.length - 1].s)) * (pts.length - 1)), 0, pts.length - 1);
-    return { x: p.x, y: p.y, w: pts[j].w, v: pts[j].v };
-  });
   // 川幅の揺らぎ：曲がりの頂は外の岸が削られて広く（淵）、ほかもゆっくり広がったり狭まったりする（同じ幅の管が続かないように）。
   // 幅そのものを変えるので、橋の長さ・浅瀬・岸の色はこの幅に従う。
   const n = out.length, turn = new Float32Array(n);
@@ -496,14 +610,14 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     turn[i] = (ax * by - ay * bx) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
   }
   for (let i = 0; i < n; i++) {
-    let k = 0;
-    for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) k += turn[j];
+    let kk = 0;
+    for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) kk += turn[j];
     // 端（源・合流・河口）ではもとの幅に戻す（合流の口と、親の川の幅がずれないように）。
     const fade = Math.min(1, i / 6, (n - 1 - i) / 6);
-    const f = (0.86 + 0.28 * valueNoise(i / 9, 3, seed + 17)) * (1 + 0.3 * Math.min(1, Math.abs(k) / 0.5));
+    const f = (0.86 + 0.28 * valueNoise(i / 9, 3, seed + 17)) * (1 + 0.3 * Math.min(1, Math.abs(kk) / 0.5));
     out[i].w *= 1 + (f - 1) * fade;
   }
-  return { pts: out, mouth, seed };
+  return { pts: out, parent: into, mouth: isMouth, seed };
 }
 
 /** 水辺の表で、ほかの物まで正確に測る幅（それより遠い所は、水のマスからの距離で埋める）。 */
