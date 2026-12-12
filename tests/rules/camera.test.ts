@@ -1,6 +1,6 @@
 // カメラの寄せ具合（設計書 §10）：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
-import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from '../../src/render/camera';
+import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX, inView } from '../../src/render/camera';
 import { SUN_DIR } from '../../src/render/sun';
 import { LiftField } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX } from '../../src/world/cliffs';
@@ -304,4 +304,35 @@ test('既定の向きのカメラから見た太陽の向きは、カメラの�
   const l = Math.hypot(0.75, 0.45);
   expect(sx).toBeCloseTo(-0.75 / l, 9);
   expect(sy).toBeCloseTo(0.45 / l, 9);
+});
+
+describe('見えている範囲', () => {
+  test('画面に写る地面の点はどの向きでも inView に入り、斜めの時に囲む四角の隅は入らない', () => {
+    const cam = new Camera();
+    cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
+    for (const angle of restAndTurning([0, 1, 2, 5])) {
+      cam.angle = angle;
+      const v = cam.viewRect(0);
+      for (let i = 0; i <= 10; i++)
+        for (let j = 0; j <= 10; j++) {
+          const p = cam.toWorld((cam.w * i) / 10, (cam.h * j) / 10);
+          expect(inView(v, p.x, p.y, 0.01)).toBe(true);
+        }
+      const tilted = Math.abs(Math.sin(4 * angle)) > 0.1 || Math.abs(Math.sin(2 * angle)) > 0.1;
+      if (tilted) expect([[v.x0, v.y0], [v.x1, v.y0], [v.x0, v.y1], [v.x1, v.y1]].some(([x, y]) => !inView(v, x + Math.sign(cam.x - x), y + Math.sign(cam.y - y)))).toBe(true);
+    }
+  });
+
+  test('囲む軸の四角は、画面の四隅を世界へ戻した点を囲み、まわりに margin を足したもの', () => {
+    const cam = new Camera();
+    cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
+    for (const angle of restAndTurning([0, 3, 6])) {
+      cam.angle = angle;
+      const v = cam.viewRect(50), pts = [cam.toWorld(0, 0), cam.toWorld(cam.w, 0), cam.toWorld(0, cam.h), cam.toWorld(cam.w, cam.h)];
+      expect(v.x0).toBeCloseTo(Math.min(...pts.map((p) => p.x)) - 50, 6);
+      expect(v.x1).toBeCloseTo(Math.max(...pts.map((p) => p.x)) + 50, 6);
+      expect(v.y0).toBeCloseTo(Math.min(...pts.map((p) => p.y)) - 50, 6);
+      expect(v.y1).toBeCloseTo(Math.max(...pts.map((p) => p.y)) + 50, 6);
+    }
+  });
 });
