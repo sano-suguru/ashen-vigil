@@ -5,7 +5,7 @@ import { buildModel, snowCover } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
-import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow } from '../../src/render/stack';
+import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow, resetSnow as resetObjectSnow } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS } from '../../src/render/ground';
@@ -626,7 +626,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       setObjectSnow(3);
       expect(getBaked('house', 0, 0, 0, 1, 1)).toBe(next);
     } finally {
-      setObjectSnow(0);
+      resetObjectSnow();
       G.ImageData = had;
     }
   });

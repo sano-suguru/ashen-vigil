@@ -796,6 +796,8 @@ export class Renderer {
       this.snowFadeMissing = 0;
       this.ground.draw(ctx, cam.matrix(), view);
       this.snowFade = this.ground.snowFade;
+      // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
+      setSnow(this.ground.snowObjects);
     }
 
     // 季節の色合い（冬の白さは、地面を焼く時に雪として描く）。
@@ -2922,15 +2924,7 @@ export class Renderer {
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
-    const b = getBaked(name, variant, angle, ruin, cut, scale);
-    // 雪の段の替わり目には、新しい段の絵を、地面と同じ濃さで前の段の絵に重ねる（溶かし始める前は焼いておくだけ）。
-    const sf = this.snowFade;
-    let nb: Baked | null = null;
-    if (sf && name !== 'drop') {
-      const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
-      if (got === null) this.snowFadeMissing++;
-      if (got && got !== b && sf.a) nb = got;
-    }
+    let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
@@ -2946,6 +2940,18 @@ export class Renderer {
     // 画面より広く、そこに入る物の多くは画面の外にある（傾ける時は、上ほど横へずれる分だけ広く見る）。
     const sl = Math.abs(lean) * dh;
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
+    // 雪の段の替わり目には、新しい段の絵を、地面と同じ濃さで前の段の絵に重ねる（溶かし始める前は焼いておくだけ）。画面にかかる物だけ。
+    const sf = this.snowFade;
+    let nb: Baked | null = null;
+    if (sf && name !== 'drop') {
+      const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
+      if (got === null) this.snowFadeMissing++;
+      if (got && got !== b && sf.a) {
+        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。
+        if (alpha < 1) { if (sf.a >= 0.5) b = got; }
+        else nb = got;
+      }
+    }
     ctx.imageSmoothingEnabled = false;
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
     const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
