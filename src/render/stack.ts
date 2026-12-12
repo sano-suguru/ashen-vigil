@@ -660,6 +660,14 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
           const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
           n32[o] = edge ? sn[si] : dx < 0 ? west : east;
+          // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
+          if (!edge && mat === MAT.shingle && cov[si]) {
+            const above = present(vx, vy, z + 1);
+            if (matOf(above) === MAT.snowShingle) {
+              o32[o] = rgba(colOf(above, vx, vy, z + 1));
+              continue;
+            }
+          }
           if (mat === MAT.snowShingle || edge || span < 0.25) {
             o32[o] = mulRgba(td[si], edge ? 0.62 : 0.94);
             continue;
