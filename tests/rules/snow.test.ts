@@ -5,7 +5,7 @@ import { buildModel, snowCover } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
-import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow, resetSnow as resetObjectSnow } from '../../src/render/stack';
+import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow, snowState, restoreSnow } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS } from '../../src/render/ground';
@@ -608,6 +608,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     // 焼いた絵の入れ物（ブラウザにしかない）を、この試しの間だけ用意する。
     const G = globalThis as unknown as { ImageData?: unknown };
     const had = G.ImageData;
+    const st = snowState();
     G.ImageData ??= class { data: Uint8ClampedArray; constructor(public width: number, public height: number) { this.data = new Uint8ClampedArray(width * height * 4); } };
     setObjectSnow(1);
     try {
@@ -626,8 +627,9 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       setObjectSnow(3);
       expect(getBaked('house', 0, 0, 0, 1, 1)).toBe(next);
     } finally {
-      resetObjectSnow();
-      G.ImageData = had;
+      restoreSnow(st);
+      if (had === undefined) delete G.ImageData;
+      else G.ImageData = had;
     }
   });
 

@@ -232,8 +232,9 @@ export function setSnow(step: number): void {
  */
 export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
   if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
-  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。
-  if (ruinCode(ruin) > 4) return false;
+  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。足場は模型を最近使った幾つかしか持たず、
+  // 二つの段の模型を交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
+  if (ruinCode(ruin) > 4 || name === 'scaffold') return false;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
   const e = baked.get(key);
   if (e) { touch(e.page); return e.b; }
@@ -253,10 +254,13 @@ export function bakedFor(name: ModelName, variant: number, angle: number, ruin: 
   }
 }
 
-/** 雪の段を、雪のない始めの様子に戻す（雪の段を変えたテストが、終わりに戻す）。 */
-export function resetSnow(): void {
-  snow = 0;
-  snowWas = 0;
+/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに覚えて終わりに restoreSnow で戻す）。 */
+export function snowState(): { snow: number; was: number } {
+  return { snow, was: snowWas };
+}
+export function restoreSnow(st: { snow: number; was: number }): void {
+  snow = st.snow;
+  snowWas = st.was;
 }
 
 /** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
