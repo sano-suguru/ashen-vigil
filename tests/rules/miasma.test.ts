@@ -222,8 +222,8 @@ describe('黒い広がり', () => {
     const g = newGame();
     Funeral.updateBlight(g);
     g.world.blightSafe = [];
-    // 縁の形はノイズのくじなので、一つの穢れの当たり外れに頼らず、世界のすべての穢れで確かめる。
-    let swing = 0, out = 0;
+    // 世界のすべての穢れで確かめる。
+    let out = 0;
     const all = g.world.blights.slice();
     for (const b of all) {
       g.world.blights = [b];
@@ -246,13 +246,13 @@ describe('黒い広がり', () => {
         if (back) { if (first < b.r) holes++; else islands++; }
       }
       edges.sort((p, q) => p - q);
-      expect(edges[edges.length - 1]).toBeGreaterThan(b.r);
+      // 縁の半径は、向きによって半径の 3 割以上の幅で揺れる（ほぼきれいな円にしない）。
+      expect((edges[edges.length - 1] - edges[0]) / b.r).toBeGreaterThan(0.3);
+      expect(edges[edges.length - 1]).toBeGreaterThan(b.r * 1.05);
       expect(islands + holes).toBeGreaterThan(10);
-      swing += (edges[edges.length - 1] - edges[0]) / b.r;
       out += edges[edges.length - 1] / b.r;
     }
-    // 縁の半径は、向きによって半径の 3 割以上の幅で揺れ（ほぼきれいな円にしない）、半径の 1.1 倍より外まで張り出す（どちらもならして）。
-    expect(swing / all.length).toBeGreaterThan(0.3);
+    // どれも半径より外へ張り出し、ならすと半径の 1.1 倍より外まで（張り出し方はノイズのくじで、一つだけ見ると 1.1 倍に届かない穢れもある）。
     expect(out / all.length).toBeGreaterThan(1.1);
   });
   test('生きている集落の柵の内側（輪 +40）には穢れが入らず、その外の境はきれいな円の弧ではなく揺れている', () => {
