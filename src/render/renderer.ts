@@ -924,8 +924,7 @@ export class Renderer {
     this.ctx = this.sctx;
     pm('文字の層');
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 フレームに 3ms まで）。
-    // 雪の段の替わり目の間は、先に焼く待ち行列（前の段の絵）を焼かない（終われば要らない絵で、重ねる絵の置き場と時間を取る）。
-    if (this.camStill && !this.snowFade) bakeIdle(3);
+    if (this.camStill) bakeIdle(3);
     // 崩れ落ちる途中の絵は、カメラが動いていても焼く（崩れ始めてから使うまでが短い）。
     fallIdle(4);
     pm('先に焼く絵');
