@@ -10,7 +10,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
+import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -318,6 +318,10 @@ export class Renderer {
   private shadeTick = 0;
   /** いまの雪の深さの段（0 は雪がない）と、雪の上の足跡（§50）。 */
   private snowNow = 0;
+  /** 雪の段の替わり目に、物に重ねる新しい段とその濃さ（Ground.snowFade。替わり目でなければ null）。 */
+  private snowFade: { to: number; a: number } | null = null;
+  /** このフレームに描いた物のうち、新しい雪の段の絵がまだ焼けていなかった数。 */
+  private snowFadeMissing = 0;
   private prints = new SnowPrints();
   private printClock = 0;
   /** 前の描画の時のゲームの時刻と、そこからゲームが進んだ秒数（休む間の早送りでは、一回の描画の間に何秒も進む）。 */
@@ -600,6 +604,8 @@ export class Renderer {
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
+    this.snowFade = null;
+    this.snowFadeMissing = 0;
     this.printDay = g.clock.day; this.printT = g.clock.t;
     clearShadeMasks();
     this.shadeTick = 0;
@@ -685,7 +691,7 @@ export class Renderer {
     if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
-    // 物の雪は、地面の雪の段の替わり目に合わせる（新しい段の地面が溶け始めるまでは、物の上も前の段）。
+    // 物の雪は、地面の雪の段の替わり目に合わせる（替わり目の間は前の段で、新しい段の絵を地面と同じ濃さで重ねる：drawModel）。
     // 地面が段の替わりを受け取るのはこの後なので、替わった日の最初のフレームも前の段になる。
     setSnow(this.ground ? this.ground.snowObjects : snow);
     this.snowNow = snow;
@@ -785,7 +791,14 @@ export class Renderer {
       else if (this.camStill) this.prepareShade(g);
       // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery);
+      // 前のフレームに、物の新しい雪の段の絵が焼けていなかったか（揃うまで、地面も物も溶かし始めない）。
+      // 前のフレームが替わり目の外なら、まだ物を数えていないので、揃っていないとみる。
+      this.ground.objectsPending = !this.snowFade || this.snowFadeMissing > 0;
+      this.snowFadeMissing = 0;
       this.ground.draw(ctx, cam.matrix(), view);
+      this.snowFade = this.ground.snowFade;
+      // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
+      setSnow(this.ground.snowObjects);
     }
 
     // 季節の色合い（冬の白さは、地面を焼く時に雪として描く）。
@@ -2912,9 +2925,10 @@ export class Renderer {
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
-    const b = getBaked(name, variant, angle, ruin, cut, scale);
+    let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
+    // 雪の段の替わり目の間は、先に焼くと終われば要らない前の段の絵になるので、焼かない。
+    if (this.prefetchNow && !this.snowFade && name !== 'scaffold' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
@@ -2928,6 +2942,18 @@ export class Renderer {
     // 画面より広く、そこに入る物の多くは画面の外にある（傾ける時は、上ほど横へずれる分だけ広く見る）。
     const sl = Math.abs(lean) * dh;
     if (dx + dw + sl < 0 || dy + dh < 0 || dx - sl > ctx.canvas.width || dy > ctx.canvas.height) return;
+    // 雪の段の替わり目には、新しい段の絵を、地面と同じ濃さで前の段の絵に重ねる（溶かし始める前は焼いておくだけ）。画面にかかる物だけ。
+    const sf = this.snowFade;
+    let nb: Baked | null = null;
+    if (sf && name !== 'drop') {
+      const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
+      if (got === null) this.snowFadeMissing++;
+      if (got && got !== b && sf.a) {
+        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。
+        if (alpha < 1) { if (sf.a >= 0.5) b = got; }
+        else nb = got;
+      }
+    }
     ctx.imageSmoothingEnabled = false;
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
     const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
@@ -2940,10 +2966,26 @@ export class Renderer {
       const nOn = this.normalsOn && ctx === this.sctx;
       if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y, homeId);
+      if (nb) this.drawOverlay(nb, dx, dy, dw, dh, alpha * sf!.a, see, flat, lean, s.y, homeId);
       if (nOn) this.nctx.restore();
       ctx.restore();
-    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
+    } else {
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
+      if (nb) this.drawOverlay(nb, dx, dy, dw, dh, alpha * sf!.a, see, flat, 0, 0, homeId);
+    }
     if (edge) this.unclip();
+  }
+
+  /**
+   * 雪の段の替わり目に、新しい段の絵を前の段の絵の上に重ねる。灯った窓は、重ねた絵で覆った分を描き足して、前の明るさに戻す
+   * （窓ごと重ねると、窓の灯りが二重になって明るくなる。窓を描かずに重ねると、覆った分だけ暗くなる）。
+   * 主人公にかかって形に抜く物は、抜いた所に窓の灯りがはみ出さないよう、描き足さない。
+   */
+  private drawOverlay(nb: Baked, dx: number, dy: number, dw: number, dh: number, a: number, see: boolean, flat: boolean, lean: number, by: number, homeId?: number): void {
+    this.drawModelAt(nb, dx, dy, dw, dh, a, see, flat, lean, by);
+    if (!nb.panes || homeId == null || !this.litHomes.has(homeId)) return;
+    if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) return;
+    this.drawPanes(this.ctx, nb.panes, dx, dy, dw, dh, 1, nb.sw, nb.sh, a);
   }
 
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
@@ -2962,12 +3004,13 @@ export class Renderer {
     if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha, b.sw, b.sh);
   }
 
-  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number): void {
+  /** over：窓の上を濃さ over の絵で覆った後に描き足す（覆う前の明るさに戻る濃さで描く。覆った絵の窓が暗ければ、ほぼ元に戻る）。 */
+  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number, over?: number): void {
     const kx = dw / sw, ky = dh / sh;
     for (const p of panes) {
       const light = this.paneLight[p.group];
       if (light <= 0) continue;
-      ctx.globalAlpha = alpha * light;
+      ctx.globalAlpha = over == null ? alpha * light : (light * over) / (1 - light + light * over);
       ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
     }
     ctx.globalAlpha = 1;
@@ -3252,7 +3295,7 @@ export class Renderer {
     const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see, false, 0, b.id);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
-    if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
+    if (b.type === 'chapel' && this.camStill && !this.snowFade && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       // 見張り台の火は、台の角に立てた柱の先の火籠から上がる（台の床からではない）。灯りの点は籠の上の縁なので、炎の根元を少し下げて籠に沈める。
