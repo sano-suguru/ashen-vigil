@@ -40,3 +40,34 @@ export function wallPieces(base: PieceBase, lift: (x: number, y: number) => numb
   }
   return { n, at };
 }
+
+/**
+ * 杭と縄の一辺（真ん中 (x, y)・向き rot・長さ len）を、坂では短い辺に分ける数。どの短い辺の中でも地面の高さの差が PIECE_RISE に
+ * 収まる、いちばん少ない数（短い辺の長さが ROPE_MIN を切るほどの急な坂では、そこで止める）。分けた辺は、それぞれの真ん中の地面に描く。
+ * 縄の模型は辺の長さに合わせて組むので、柵と違って模型を切らずに、短い辺として組み直す。
+ */
+export function ropeSplit(lift: (x: number, y: number) => number, x: number, y: number, rot: number, len: number): number {
+  const c = Math.cos(rot), s = Math.sin(rot), m = Math.max(1, Math.ceil(len / 2.5));
+  const h: number[] = [];
+  for (let i = 0; i <= m; i++) { const t = (i / m - 0.5) * len; h.push(lift(x + c * t, y + s * t)); }
+  const most = Math.max(1, Math.floor(len / ROPE_MIN));
+  for (let k = 1; k < most; k++) {
+    let ok = true;
+    for (let p = 0; p < k && ok; p++) {
+      const i0 = Math.floor((m * p) / k), i1 = Math.ceil((m * (p + 1)) / k);
+      let lo = Infinity, hi = -Infinity;
+      for (let i = i0; i <= i1; i++) { lo = Math.min(lo, h[i]); hi = Math.max(hi, h[i]); }
+      ok = hi - lo <= PIECE_RISE;
+    }
+    if (ok) return k;
+  }
+  return most;
+}
+
+/** 分けた短い辺の長さの下限（杭の間ほど。これより短く分けると杭ばかりが並ぶ）。 */
+export const ROPE_MIN = 12;
+
+/** 長さ len（整数）の辺を k に分けた、それぞれの辺の始めと終わり（辺の始めからの長さ。整数にして、継ぎ目に隙間を作らない）。 */
+export function ropeSpans(len: number, k: number): [number, number][] {
+  return Array.from({ length: k }, (_, i) => [Math.round((len * i) / k), Math.round((len * (i + 1)) / k)]);
+}

@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { padSpots, padsKey } from './lift';
-import { pieceBase, wallPieces } from './pieces';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -178,6 +178,9 @@ const viewHas = inView_;
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
 import * as Wx from '../game/weather';
+
+/** 杭と縄の一辺（真ん中・向き・長さ・杭の揃わなさのシード）。 */
+type RopeSide = { x: number; y: number; rot: number; len: number; seed: number };
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
@@ -649,7 +652,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
     this.builds.clear();
-    this.fallAt.clear(); this.fallSets.clear();
+    this.fallAt.clear(); this.fallSets.clear(); this.pieceCache = new WeakMap();
     this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
@@ -2421,9 +2424,15 @@ export class Renderer {
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
-    // 上っている物の奥行き（切って立てる物は、いちばん手前の切れ。立っている切れより手前の切れに隠れないように）。
-    const onKey = (b: Building) => { const pc = this.piecesOf(b); return pc ? Math.max(...pc.at.map((a) => keyOf(a.x, a.y))) : keyOf(b.x, b.y); };
-    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? onKey(kOn) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
+    // 上っている物の奥行き（切って立てる物は、立っている所のいちばん近い切れ。手前の家や木に隠れる所では隠れる）。
+    const onKey = (b: Building, x: number, y: number) => {
+      const pc = this.piecesOf(b);
+      if (!pc) return keyOf(b.x, b.y);
+      let best = pc.at[0];
+      for (const a of pc.at) if (Math.hypot(a.x - x, a.y - y) < Math.hypot(best.x - x, best.y - y)) best = a;
+      return keyOf(best.x, best.y);
+    };
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? onKey(kOn, kp.x, kp.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
     // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
     this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。
@@ -2633,10 +2642,9 @@ export class Renderer {
           const pk = keyOf(at.x, at.y), pv = (lk: { variant: number }) => pieceVariant(base, lk.variant, pieces.n, p);
           top = Math.max(top, pk);
           list.push({ key: pk, draw: () => {
-            const lk = this.lookOf(g, b), v = pv(lk), a = this.cam.angle + b.rot;
-            const ruin = bakedFall('wallpiece', v, a, lk.ruin, lk.cut, BUILDING_SCALE);
+            const lk = this.lookOf(g, b);
             this.occluding = occ;
-            this.drawModel('wallpiece', v, at.x, at.y, a, ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
+            this.drawModel('wallpiece', pv(lk), at.x, at.y, this.cam.angle + b.rot, lk.ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
             this.occluding = false;
           }, shadow: () => {
             const lk = this.lookOf(g, b);
@@ -2664,8 +2672,10 @@ export class Renderer {
         for (const r of this.ropeSides(b, ROPE_OUT, -b.w / 2, -b.d / 2, b.w / 2, b.d / 2)) {
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) {
-            const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
-            list.push({ key: key - 1, draw: () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1) });
+            for (const q of this.ropeParts(r)) {
+              const a = cam.angle + q.rot, v = ropeLineVariant(q.len, q.seed);
+              list.push({ key: key - 1, draw: () => this.drawModel('ropeline', v, q.x, q.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, q.x, q.y, a, 0, 1, 1) });
+            }
             continue;
           }
           this.pushRopeLine(list, r, false);
@@ -2677,7 +2687,10 @@ export class Renderer {
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
         //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
         const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
-        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
+        // 切って立てた石壁では、石段の上の端が通路に着くよう、上の端の手前の切れと同じ高さに立てる（石段は壁の真ん中で通路に着く）。
+        const pc = this.piecesOf(b), lift = this.cam.ground;
+        const dz = pc && lift ? lift(pc.at[(pc.n >> 1) - 1].x, pc.at[(pc.n >> 1) - 1].y) - lift(st.x, st.y) : 0;
+        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false, false, 0, undefined, dz) });
       }
     }
 
@@ -2736,7 +2749,7 @@ export class Renderer {
       const pr = poseOf(g, r);
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
       const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
-      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? onKey(on) + 1 : -Infinity) : keyOf(r.x, r.y);
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? onKey(on, pr.x, pr.y) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; }, shadow: pr ? undefined : () => this.castFigure(r, r.x, r.y) });
     }
 
@@ -2925,7 +2938,7 @@ export class Renderer {
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
       const pieces = this.piecesOf(b), n = pieces ? pieces.n : 1;
-      if (sets + n > MAX_FALL / FALL_STEPS.length) continue;
+      if (sets + n > FALL_SETS) continue;
       sets += n;
       this.fallAt.set(b.id, time);
       this.fallSets.set(b.id, n);
@@ -2954,8 +2967,14 @@ export class Renderer {
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
     if (this.now - t >= FALL_SEC) return lk;
-    // 切って立てる物は、切れごとに焼けた段へ下げる（描く所で）。
-    if (this.piecesOf(b)) return { ...lk, ruin: fallingRuin(this.now - t, FALL_SEC) };
+    // 切って立てる物は、どの切れも焼けている段まで下げる（切れ・影・石段が同じ段で沈む）。
+    const pieces = this.piecesOf(b);
+    if (pieces) {
+      const base = pieceBase(b.type)!, a = this.cam.angle + b.rot;
+      let r = fallingRuin(this.now - t, FALL_SEC);
+      for (let p = 0; p < pieces.n; p++) r = Math.min(r, bakedFall('wallpiece', pieceVariant(base, lk.variant, pieces.n, p), a, r, lk.cut, BUILDING_SCALE));
+      return { ...lk, ruin: r };
+    }
     return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
   }
 
@@ -3160,7 +3179,7 @@ export class Renderer {
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number, dz = 0): void {
     let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     // 雪の段の替わり目の間は、先に焼くと終われば要らない前の段の絵になるので、焼かない。
@@ -3169,7 +3188,7 @@ export class Renderer {
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
     }
-    const s = this.cam.toScreen(x, y);
+    const s = this.cam.toScreen(x, y, dz);
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
     const ctx = this.ctx;
@@ -3192,7 +3211,7 @@ export class Renderer {
     }
     ctx.imageSmoothingEnabled = false;
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
-    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    const edge = this.cam.buryEdge(x, y, dz, Math.max(s.x - dx, dx + dw - s.x) + sl);
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clipAbove(edge);
     if (lean !== 0) {
@@ -3552,7 +3571,27 @@ export class Renderer {
   }
 
   /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
-  private pushRopeLine(list: Drawable[], r: { x: number; y: number; rot: number; len: number; seed: number }, bothEnds: boolean): void {
+  private pushRopeLine(list: Drawable[], r: RopeSide, bothEnds: boolean): void {
+    const parts = this.ropeParts(r);
+    parts.forEach((q, i) => this.pushRopePart(list, q, bothEnds && i === parts.length - 1));
+  }
+
+  /**
+   * 杭と縄の一辺を、坂では短い辺に分ける（render/pieces.ts の ropeSplit）。一辺を一枚の絵で辺の真ん中の地面に描くと、坂の上では
+   * 高い側が地面に沈み、低い側が浮いた。分けた辺は、それぞれ始めの角に杭を打ち、次の辺の杭に縄を結ぶ。
+   */
+  private ropeParts(r: RopeSide): RopeSide[] {
+    const lift = this.cam.ground;
+    const k = lift ? ropeSplit(lift, r.x, r.y, r.rot, r.len) : 1;
+    if (k === 1) return [r];
+    const ux = Math.cos(r.rot), uy = Math.sin(r.rot);
+    return ropeSpans(r.len, k).map(([a, b], i) => {
+      const t = (a + b) / 2 - r.len / 2;
+      return { x: r.x + ux * t, y: r.y + uy * t, rot: r.rot, len: b - a, seed: (r.seed + i * 5) & 15 };
+    });
+  }
+
+  private pushRopePart(list: Drawable[], r: RopeSide, bothEnds: boolean): void {
     const a = this.cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed, bothEnds);
     const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
     for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
@@ -5293,6 +5332,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 const SWORD_SCALE = 2.2;
 /** 崩れ落ちるのにかかる秒と、沈んでいく途中の段（stack.ts の傷みの値。1 を超える値）。 */
 const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
+/** 同時に沈ませる組（一枚絵か一切れ）の数。崩れの途中でカメラを一度回して、隣の向きの段を焼いても置き場（MAX_FALL）に収まる分。 */
+const FALL_SETS = MAX_FALL / (FALL_STEPS.length * 2);
 /** 一つのフレームで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */

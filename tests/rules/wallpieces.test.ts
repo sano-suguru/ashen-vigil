@@ -1,7 +1,7 @@
 // 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の cutPiece）。
 import { describe, expect, test } from 'vitest';
 import { buildModel, pieceSpan, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
-import { pieceBase, wallPieces, PIECE_RISE } from '../../src/render/pieces';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans, PIECE_RISE, ROPE_MIN } from '../../src/render/pieces';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { model as stackModel } from '../../src/render/stack';
 
@@ -124,5 +124,37 @@ describe('切り方', () => {
       expect(p.x).toBeCloseTo(500 + Math.cos(rot) * t, 6);
       expect(p.y).toBeCloseTo(400 + Math.sin(rot) * t, 6);
     });
+  });
+});
+
+describe('杭と縄の一辺', () => {
+  test('平らな所では分けない', () => {
+    expect(ropeSplit(() => 3, 100, 100, 0.5, 80)).toBe(1);
+  });
+
+  test('坂では、どの短い辺の中でも地面の高さの差が PIECE_RISE に収まるまで分ける', () => {
+    for (const slope of [0.05, 0.15, 0.3])
+      for (const rot of [0, 0.9, 2.2])
+        for (const len of [40, 64, 101]) {
+          const lift = (x: number, y: number) => slope * (x + 0.4 * y);
+          const k = ropeSplit(lift, 300, 200, rot, len), c = Math.cos(rot), s = Math.sin(rot);
+          if (len / (k + 1) < ROPE_MIN) continue; // 短くなりすぎる所では、そこで止める
+          for (const [a, b] of ropeSpans(len, k)) {
+            const h = [a, b].map((t) => lift(300 + c * (t - len / 2), 200 + s * (t - len / 2)));
+            expect(Math.abs(h[1] - h[0])).toBeLessThanOrEqual(PIECE_RISE + 1e-6);
+          }
+        }
+  });
+
+  test('分けた辺は、隙間も重なりもなく一辺を埋め、杭の間より短くしない', () => {
+    for (const len of [37, 64, 120])
+      for (let k = 1; k <= Math.floor(len / ROPE_MIN); k++) {
+        const sp = ropeSpans(len, k);
+        expect(sp[0][0]).toBe(0);
+        expect(sp[k - 1][1]).toBe(len);
+        for (let i = 1; i < k; i++) expect(sp[i][0]).toBe(sp[i - 1][1]);
+        for (const [a, b] of sp) { expect(Number.isInteger(a) && Number.isInteger(b)).toBe(true); expect(b - a).toBeGreaterThanOrEqual(ROPE_MIN - 1); }
+      }
+    expect(ropeSplit((x) => x * 2, 0, 0, 0, 60)).toBe(Math.floor(60 / ROPE_MIN)); // とても急な坂
   });
 });
