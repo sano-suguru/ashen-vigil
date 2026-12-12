@@ -3,7 +3,7 @@
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
-import { isWall } from '../game/buildings';
+import { isWall as isWall_ } from '../game/buildings';
 import type { Building } from '../game/types';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
@@ -11,7 +11,7 @@ const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
 // 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_;
+const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, isWall = isWall_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
@@ -29,7 +29,7 @@ const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
 
-/** 土台を据える物か（padSpots の選び方。renderer.ts も変わったかを見るのに使う）。 */
+/** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
   return b.progress > 0 && !isWall(b.type) && b.type !== 'fencestep';
 }

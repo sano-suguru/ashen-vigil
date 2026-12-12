@@ -6,7 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { padSpots, padded } from './lift';
+import { padSpots } from './lift';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -708,16 +708,18 @@ export class Renderer {
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
 
-  /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号・土台を据える物の数（変わった時だけ合わせ直す）。 */
+  /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号・建て始めた物の番号の和（変わった時だけ合わせ直す）。 */
   private padsOf: { list: Building[] | null; n: number; last: number; started: number } = { list: null, n: -1, last: -1, started: -1 };
+  /** 建て始めた物の番号（+1）の和。trackBuilds が建物を見る繰り返しのついでに数える（syncPads はそれを一フレーム遅れで使う）。 */
+  private startedSum = -1;
 
-  /** 坂に建てた物の下を土台にならす（render/lift.ts の padSpots）。 */
+  /**
+   * 坂に建てた物の下を土台にならす（render/lift.ts の padSpots）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには
+   * 位置も大きさも変わらないので、一覧と、建て始めた物の番号の和だけを見る。
+   */
   private syncPads(g: Game): void {
     if (!this.ground?.lifted) return;
-    const list = g.buildings, p = this.padsOf, last = list.length ? list[list.length - 1].id : -1;
-    // 建て始めは一覧を替えずに進み具合だけが変わるので、土台を据える物の数も見る。
-    let started = 0;
-    for (const b of list) if (padded(b)) started++;
+    const list = g.buildings, p = this.padsOf, last = list.length ? list[list.length - 1].id : -1, started = this.startedSum;
     if (p.list === list && p.n === list.length && p.last === last && p.started === started) return;
     p.list = list; p.n = list.length; p.last = last; p.started = started;
     this.ground.setPads(padSpots(list));
@@ -2805,8 +2807,9 @@ export class Renderer {
     const stamp = ++this.buildStamp, seen = this.builds;
     // 柵と石壁は輪ごとに一度に建つので、数を軽く数える。
     const rise: Building[] = [], fall: Building[] = [];
-    let weight = 0;
+    let weight = 0, started = 0;
     for (const b of g.buildings) {
+      if (b.progress > 0) started += b.id + 1;
       const done = b.progress >= 1, code = seen.get(b.id);
       seen.set(b.id, stamp * 4 + (done ? 1 : 0) + (b.broken ? 2 : 0));
       const prev = code != null, wasDone = prev && (code & 1) === 1, wasBroken = prev && (code & 2) === 2;
@@ -2818,6 +2821,7 @@ export class Renderer {
       else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       if (!done && b.progress > 0) this.sites.set(b.id, b);
     }
+    this.startedSum = started;
     // 落ちた集落の建てかけは、崩れずに片付けられて消える（settlement.ts）。消えた所に、崩れた時と同じ土煙を上げる（崩れと合わせて BURST_MAX まで）。
     // 建物の並びを替えた時（早送りの出入り）は、覚え直すだけ。
     let gone = fall.length;
