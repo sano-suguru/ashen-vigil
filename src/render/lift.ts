@@ -1,11 +1,21 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
 // 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
-import type { CliffMap, CliffWall } from '../world/cliffs';
+import { CLIFF_WALL, type CliffMap, type CliffWall } from '../world/cliffs';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
+/**
+ * 坂に建てた物の土台（段畑の土手も）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、
+ * 低い側へ幅 PAD_BANK の石積みで下ろす。高い側に合わせるので、物が足元の地面に沈んで、手前の地面に隠れることがない。
+ * 石積みは崖の壁と同じ塗り（groundgl.ts）にするため、幅は崖の壁の厚み（CLIFF_WALL）に合わせる。PAD_STEP より低い段は塗らない。
+ */
+const PAD_MARGIN = 8, PAD_BANK = CLIFF_WALL, PAD_STEP = 2, PAD_HARD = 0.62;
+
+/** 土台を据える物（中心・向き・幅と奥行き）。 */
+export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number }
+interface Pad { x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -14,6 +24,9 @@ export class LiftField {
   /** 一枚ごとの、覚えた点のいちばん高い所（at は点の間を直線でつなぐので、一枚の中の at はこれを超えない）。 */
   private readonly tops = new Map<number, number>();
   private readonly cols: number;
+  /** 土台（物の番号ごと）と、一枚ごとにかかる土台。 */
+  private readonly pads = new Map<number, Pad>();
+  private readonly padTiles = new Map<number, Pad[]>();
 
   constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
     this.cols = Math.ceil(w / TILE) + 1;
@@ -68,9 +81,10 @@ export class LiftField {
     let t = this.walls.get(key);
     if (!t) {
       t = new Float32Array(N * N * WS);
-      const m = this.map, x0 = tx * TILE, y0 = ty * TILE, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
+      const m = this.map, x0 = tx * TILE, y0 = ty * TILE, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 }, pads = this.padTiles.get(key);
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        m.lift(x0 + i * STEP, y0 + j * STEP, w);
+        const x = x0 + i * STEP, y = y0 + j * STEP, base = m.lift(x, y, w);
+        if (pads) padWall(pads, x, y, base, w);
         const o = (i + j * N) * WS;
         t[o] = w.d; t[o + 1] = w.a; t[o + 2] = w.v; t[o + 3] = w.nx; t[o + 4] = w.ny; t[o + 5] = w.hard;
       }
@@ -84,7 +98,67 @@ export class LiftField {
 
   /** 覚えずに測る（網の点を壁の折れ目へ寄せた所の高さ）。 */
   exact(x: number, y: number, wall?: CliffWall): number {
-    return this.map.lift(x, y, wall);
+    const base = this.map.lift(x, y, wall);
+    const list = this.padTiles.get(this.keyOf(x, y));
+    if (!list) return base;
+    if (wall) padWall(list, x, y, base, wall);
+    return padLift(list, x, y, base);
+  }
+
+  /**
+   * 土台を据える物の一覧に合わせる。増えた・消えた・動いた物の土台を直し、高さの変わる範囲を返す（呼ぶ側が地面を焼き直す）。
+   */
+  setPads(spots: readonly PadSpot[]): { x0: number; y0: number; x1: number; y1: number }[] {
+    const out: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const seen = new Set<number>();
+    for (const sp of spots) {
+      seen.add(sp.id);
+      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d}`;
+      const had = this.pads.get(sp.id);
+      if (had && had.key === key) continue;
+      if (had) { this.unindex(had); out.push(had); }
+      const p = this.makePad(sp, key);
+      this.pads.set(sp.id, p);
+      this.index(p);
+      out.push(p);
+    }
+    for (const [id, p] of this.pads) if (!seen.has(id)) { this.pads.delete(id); this.unindex(p); out.push(p); }
+    for (const r of out) this.forget(r.x0, r.y0, r.x1, r.y1);
+    return out.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }));
+  }
+
+  private makePad(sp: PadSpot, key: string): Pad {
+    const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN;
+    // ならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
+    let level = 0;
+    for (let v = -hd; v <= hd + 1e-6; v += STEP) for (let u = -hw; u <= hw + 1e-6; u += STEP) {
+      const l = this.map.lift(sp.x + u * c - v * s, sp.y + u * s + v * c);
+      if (l > level) level = l;
+    }
+    const ex = Math.abs(c) * hw + Math.abs(s) * hd + PAD_BANK, ey = Math.abs(s) * hw + Math.abs(c) * hd + PAD_BANK;
+    return { x: sp.x, y: sp.y, c, s, hw, hd, level, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
+  }
+
+  private keyOf(x: number, y: number): number {
+    return Math.floor(clampTo(x, this.w) / TILE) + Math.floor(clampTo(y, this.h) / TILE) * this.cols;
+  }
+
+  private index(p: Pad): void {
+    for (let ty = Math.floor(clampTo(p.y0, this.h) / TILE); ty <= Math.floor(clampTo(p.y1, this.h) / TILE); ty++)
+      for (let tx = Math.floor(clampTo(p.x0, this.w) / TILE); tx <= Math.floor(clampTo(p.x1, this.w) / TILE); tx++) {
+        const k = tx + ty * this.cols;
+        const l = this.padTiles.get(k);
+        if (l) l.push(p); else this.padTiles.set(k, [p]);
+      }
+  }
+
+  private unindex(p: Pad): void {
+    for (const [k, l] of this.padTiles) {
+      const i = l.indexOf(p);
+      if (i < 0) continue;
+      l.splice(i, 1);
+      if (!l.length) this.padTiles.delete(k);
+    }
   }
 
   /** 範囲にかかる覚えた所を捨てる（崖を片付けた時）。 */
@@ -98,16 +172,57 @@ export class LiftField {
     let t = this.tiles.get(key);
     if (t) return t;
     t = new Float32Array(N * N);
-    const m = this.map, x0 = tx * TILE, y0 = ty * TILE;
+    const m = this.map, x0 = tx * TILE, y0 = ty * TILE, pads = this.padTiles.get(key);
     let top = -Infinity;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = i + j * N;
-      t[k] = m.lift(x0 + i * STEP, y0 + j * STEP);
+      const k = i + j * N, x = x0 + i * STEP, y = y0 + j * STEP;
+      t[k] = m.lift(x, y);
+      if (pads) t[k] = padLift(pads, x, y, t[k]);
       if (t[k] > top) top = t[k];
     }
     this.tiles.set(key, t);
     this.tops.set(key, top);
     return t;
+  }
+}
+
+/** 土台からの外への距離（土台の上は 0 以下）と、土台へ向かう向き。 */
+function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): number {
+  const dx = x - p.x, dy = y - p.y, u = dx * p.c + dy * p.s, v = -dx * p.s + dy * p.c;
+  const ou = Math.abs(u) - p.hw, ov = Math.abs(v) - p.hd;
+  const e = ou > 0 || ov > 0 ? Math.hypot(Math.max(0, ou), Math.max(0, ov)) : Math.max(ou, ov);
+  if (n) {
+    // 土台へ向かう向き（外の点から、土台のいちばん近い点へ）。
+    const gu = ou > 0 ? -Math.sign(u) * Math.max(0, ou) : 0, gv = ov > 0 ? -Math.sign(v) * Math.max(0, ov) : 0, l = Math.hypot(gu, gv) || 1;
+    n.x = (gu * p.c - gv * p.s) / l; n.y = (gu * p.s + gv * p.c) / l;
+  }
+  return e;
+}
+
+/** 土台にならした高さ（base は崖だけの高さ）。土台は地面を持ち上げるだけで、下げない。 */
+function padLift(list: readonly Pad[], x: number, y: number, base: number): number {
+  let out = base;
+  for (const p of list) {
+    if (p.level <= base) continue;
+    const e = padDist(p, x, y);
+    if (e >= PAD_BANK) continue;
+    const h = e <= 0 ? p.level : p.level + (base - p.level) * (e / PAD_BANK);
+    if (h > out) out = h;
+  }
+  return out;
+}
+
+const PN = { x: 0, y: 0 };
+/** 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。 */
+function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
+  for (const p of list) {
+    const step = p.level - base;
+    if (step < PAD_STEP) continue;
+    const e = padDist(p, x, y, PN);
+    if (e <= -PAD_BANK || e >= PAD_BANK * 1.5) continue;
+    const v = e - PAD_BANK / 2, d = CLIFF_WALL / 2 - Math.abs(v);
+    if (d <= w.d) continue;
+    w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3); w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD;
   }
 }
 

@@ -14,7 +14,7 @@ import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
-import { LiftField } from './lift';
+import { LiftField, type PadSpot } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
@@ -1049,19 +1049,32 @@ export class Ground {
     this.netGen++;
     for (const r of d) {
       this.lift.forget(r.x0, r.y0, r.x1, r.y1);
-      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
-      const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
-      const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
-      for (let cy = cy0; cy <= cy1; cy++)
-        for (let cx = cx0; cx <= cx1; cx++) {
-          const e = this.chunks.get(cx + cy * this.cols);
-          // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
-          if (e) { e.stale = true; if (this.holding) e.redo = true; }
-          // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
-          if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
-        }
+      this.stale(r);
     }
     d.length = 0;
+  }
+
+  /** 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。高さの変わった所を焼き直す。 */
+  setPads(spots: readonly PadSpot[]): void {
+    const changed = this.lift.setPads(spots);
+    if (!changed.length) return;
+    this.netGen++;
+    for (const r of changed) this.stale(r);
+  }
+
+  /** 範囲にかかる塊の絵と網を焼き直す。 */
+  private stale(r: { x0: number; y0: number; x1: number; y1: number }): void {
+    this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+    const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
+        if (e) { e.stale = true; if (this.holding) e.redo = true; }
+        // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
+        if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
+      }
   }
 
   /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
