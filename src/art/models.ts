@@ -738,6 +738,8 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
   return info;
 }
 
+interface Box { x0: number; y0: number; x1: number; y1: number }
+
 /**
  * 木骨の茅葺き（家の型 0）の屋根。棟は東西に通り、煙突は東の妻にある。揺らぎはどれもこの家の事情から付ける。
  * - 棟押さえ：束ねた藁を棟に厚く載せ、縛った横木が一定の間で締める。棟木は東の煙突の石組みに支えられ、支えのない西寄りの半ばがたわむ。
@@ -745,12 +747,12 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
  * - けらば：端を巻いた藁で押さえる。西は古くて巻きが痩せた所がある。煙突のまわりは火の粉を嫌って最近葺き替え、明るく揃っている。
  * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
  */
-function thatchCottage(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number): void {
+function thatchCottage(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, chim: Box): void {
   const T = (c: number): number => withMat(c, MAT.thatch);
   const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
   // 葺き替えた所（煙突のまわり）：縁はくじでぼかす。
   const fresh = (x: number, y: number): boolean => {
-    const dx = (x - 26.5) / 6.5, dy = (y - 14) / 5;
+    const dx = (x - (chim.x0 + chim.x1) / 2) / 6.5, dy = (y - (chim.y0 + chim.y1) / 2) / 5;
     return dx * dx + dy * dy < 0.75 + 0.5 * hh(x, y, 0, s + 3);
   };
   const freshC = (x: number, y: number, z: number): number => T(jit(mix(pick(C.thatch, x, z, s), 0x9c8752, 0.45), x, y, z, 0.05, s));
@@ -828,7 +830,8 @@ function house(v: number): VoxelModel {
     const s: HouseSpec = { w: 30, d: 24, h: 28, bx0: 4, by0: 5, bx1: 25, by1: 19, wallH: 11, base: 2, style: 'timber', roof: 'thatch', ridge: 'x', slope: 1.0, over: 2, seed: 11 };
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
-    thatchCottage(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed);
+    const chim: Box = { x0: 26, y0: 13, x1: 27, y1: 15 };
+    thatchCottage(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, chim);
     const door: HomeDoor = { face: 's', top: 6 };
     doorAt(m, 's', 8, 19, 0, 3, 6, { step: C.stoneDark[0] });
     homeWindow(m, door, 's', 14, 19, 5, { shutter: true });
@@ -837,7 +840,7 @@ function house(v: number): VoxelModel {
     homeWindow(m, door, 'n', 18, 5, 5, { shutter: true });
     homeWindow(m, door, 'w', 4, 11, 13, { w: 2, h: 2, lit: false });
     homeWindow(m, door, 'e', 25, 9, 5, { w: 2, h: 3, shutter: true, lit: false });
-    chimney(m, 26, 13, 27, 15, 0, r.top(27, 14) + 3, 12);
+    chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, 0, r.top(27, 14) + 3, 12);
     woodpile(m, 1, 7, 10, 2, 4, 'y');
     barrel(m, 13, 21, 0);
     // 長椅子
