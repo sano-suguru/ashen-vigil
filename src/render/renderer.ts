@@ -512,6 +512,8 @@ export class Renderer {
   private shadowCtx: CanvasRenderingContext2D | null = null;
   /** 影の絵に雲の影を引いた写し（雲は毎フレーム流れるので、影の絵は残したまま、こちらで引く）。 */
   private shadowWork: HTMLCanvasElement | null = null;
+  /** 雲の影がかかる、日の影の四角（boxes の中の位置）。毎フレーム使い回す。 */
+  private veiled: number[] = [];
   /** このフレームに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
   private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
@@ -2165,8 +2167,12 @@ export class Renderer {
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
     this.frameCloudMask = !!mask;
+    // 雲の影がかかっていない四角は引かない（引いても変わらない。晴れて雲の少ない日は、写しを作らずに済むことも多い）。
+    const veiled = this.veiled;
+    veiled.length = 0;
+    if (mask) for (let i = 0; i < boxes.length; i += 4) if (this.clouds.coversIn(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3])) veiled.push(i);
     let src = cv;
-    if (mask || figs.cvs.length) {
+    if (veiled.length || figs.cvs.length) {
       const wk = (this.shadowWork ??= document.createElement('canvas'));
       const wc = wk.getContext('2d')!;
       wc.setTransform(1, 0, 0, 1, 0, 0);
@@ -2192,15 +2198,17 @@ export class Renderer {
       wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
       for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
-      if (mask) wc.globalCompositeOperation = 'destination-out';
-      wc.imageSmoothingEnabled = true;
-      // 雲の影の絵は画面いっぱいに引き伸ばす。四角ごとに、その四角に写る所だけを引き伸ばして引く。
-      if (mask) {
-        const kx = mask.width / W, ky = mask.height / H;
-        for (let i = 0; i < boxes.length; i += 4) {
+      // 雲の影の絵は画面いっぱいに引き伸ばす。雲のかかる四角ごとに、その四角に写る所だけを引き伸ばして引く。
+      if (mask && veiled.length) {
+        wc.globalCompositeOperation = 'destination-out';
+        wc.imageSmoothingEnabled = true;
+        wc.globalAlpha = mask.fade;
+        const { kx, ky, x0, y0 } = mask;
+        for (const i of veiled) {
           const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
-          wc.drawImage(mask, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
+          wc.drawImage(mask.cv, (x - x0) * kx, (y - y0) * ky, w * kx, h * ky, x, y, w, h);
         }
+        wc.globalAlpha = 1;
       }
       wc.globalCompositeOperation = 'source-over';
       src = wk;

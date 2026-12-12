@@ -14,6 +14,12 @@ export const CLOUD_TEX = 128;
 const SPAN = 1500, SPAN2 = SPAN * 0.61;
 /** 二枚の模様を重ねる割合（一枚目の分。二枚目は残り）。仕上げのシェーダーも同じ値を使う。 */
 export const CLOUD_MIX = 0.68;
+/** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
+const MASK_PAD = 0.1;
+/** 雲が流れた量に対する、二枚の模様の流れの食い違い（params の二枚目は、一枚目の 1.13 倍と 0.2 倍の横向き）。 */
+const MIX_SPREAD = Math.hypot(0.13, 0.2);
+/** 雲の影の絵と、画面への当て方。画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
+export type SunMask = { cv: HTMLCanvasElement; x0: number; y0: number; kx: number; ky: number; fade: number };
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
  * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。
@@ -127,50 +133,92 @@ export class Clouds {
   }
 
   /**
-   * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を 8 分の 1 に縮めた絵の透けぐあいで返す（雲がなければ null）。
+   * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を縮めた絵の透けぐあいで返す（雲がなければ null）。
    * 雲が日を遮る所では、物の影もぼやけて消える。仕上げのシェーダーと同じ模様を、同じ写しで CPU で求める。
+   * 画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky) の所。濃さには fade を掛けて使う（絵には入れない）。
+   *
+   * 毎フレーム作り直すと重いので、画面より MASK_PAD だけ広く作り、カメラと雲が動いた分は x0・y0 をずらして使い回す。
+   * カメラが動いても二枚の模様は同じだけずれるが、雲が流れると二枚目は少し別の向きへ流れるので、二枚の重みで均した分だけずらし、
+   * 残る食い違いが絵の 1 点の 4 分の 1 を超えたら作り直す。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
    */
-  sunMask(cam: Camera, W: number, H: number): HTMLCanvasElement | null {
-    if (this.shown <= 0.002) return null;
-    const p = this.params(cam, W, H);
+  sunMask(cam: Camera, W: number, H: number): SunMask | null {
+    if (this.shown <= 0.002) { this.mask = null; return null; }
+    const mix = CLOUD_MIX, z = cam.zoom, c = Math.cos(cam.angle), s = Math.sin(cam.angle);
+    // 二枚の模様を流した量（params の row に渡す ox・oy）を、重みで均したもの。カメラの位置と同じ働きをする。
+    const o2x = this.offX * 1.13 + this.offY * 0.2, o2y = this.offY * 1.13 - this.offX * 0.2;
+    const ex = cam.x + mix * this.offX + (1 - mix) * o2x, ey = cam.y + mix * this.offY + (1 - mix) * o2y;
+    const cut = coverCut(this.cov);
     // 雲は画面より大きな形なので、細かさは画面の大きさ（と画素の細かさ）によらず、長い辺 160 点ほどで足りる。
     const sc = Math.min(1 / 8, 160 / Math.max(W, H));
-    const w = Math.max(1, Math.ceil(W * sc)), h = Math.max(1, Math.ceil(H * sc));
-    const cv = (this.maskCv ??= document.createElement('canvas'));
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.maskImg = null; }
-    const cx = cv.getContext('2d')!;
-    const img = (this.maskImg ??= cx.createImageData(w, h));
-    const tex = texData(), d = img.data, lo = p.cut - 0.05, mix = CLOUD_MIX;
-    // 影の濃さに比べて、日の影をどれだけ消すか（濃い雲ほど、物の影はほとんど消える）。
-    const fade = Math.min(1, this.shown / 0.3) * 255;
-    for (let y = 0; y < h; y++) {
-      const sy = (y + 0.5) / h;
-      for (let x = 0; x < w; x++) {
-        const sx = (x + 0.5) / w;
-        const a = sample(tex, 0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
-        const b = sample(tex, 1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
-        let t = (b + (a - b) * mix - lo) * 10;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        d[(y * w + x) * 4 + 3] = t * t * (3 - 2 * t) * fade; // 色は黒のまま（透けぐあいだけを使う）
-      }
+    const M = Math.ceil(Math.max(W, H) * MASK_PAD);
+    let m = this.maskAt;
+    if (m) {
+      // 均した位置が動いた分だけ、模様は画面の上で逆へずれる（toScreen と同じ回し方）。
+      const dx = ex - m.ex, dy = ey - m.ey;
+      const sx = -(dx * c - dy * s) * z, sy = -(dx * s + dy * c) * z * SQ;
+      // 二枚それぞれの、均した位置からの食い違い（ワールド）。二枚目は一枚目より 0.24 倍ほど別の向きへ流れる。
+      const fx = this.offX - m.offX, fy = this.offY - m.offY;
+      const off = Math.hypot(fx, fy) * MIX_SPREAD * Math.max(mix, 1 - mix) * z;
+      if (m.W !== W || m.H !== H || m.angle !== cam.angle || m.zoom !== z || Math.abs(m.cut - cut) > 0.002 ||
+        Math.abs(sx) > M || Math.abs(sy) > M || off * sc > 0.25) m = null;
+      else this.mask = { cv: m.cv, x0: -M + sx, y0: -M + sy, kx: m.kx, ky: m.ky, fade: Math.min(1, this.shown / 0.3) };
     }
-    cx.putImageData(img, 0, 0);
-    this.maskW = W; this.maskH = H;
-    return cv;
+    if (!m) {
+      const p = this.params(cam, W, H);
+      const w = Math.max(1, Math.ceil((W + 2 * M) * sc)), h = Math.max(1, Math.ceil((H + 2 * M) * sc));
+      const cv = (this.maskCv ??= document.createElement('canvas'));
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.maskImg = null; }
+      const cx = cv.getContext('2d')!;
+      const img = (this.maskImg ??= cx.createImageData(w, h));
+      const tex = texData(), d = img.data, lo = cut - 0.05;
+      // 絵の点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
+      const ux = (W + 2 * M) / w / W, uy = (H + 2 * M) / h / H, bx = -M / W, by = -M / H;
+      for (let y = 0; y < h; y++) {
+        const sy = by + (y + 0.5) * uy;
+        for (let x = 0; x < w; x++) {
+          const sx = bx + (x + 0.5) * ux;
+          const a = sample(tex, 0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
+          const b = sample(tex, 1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
+          let t = (b + (a - b) * mix - lo) * 10;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          d[(y * w + x) * 4 + 3] = t * t * (3 - 2 * t) * 255; // 色は黒のまま（透けぐあいだけを使う）
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      this.maskAt = { cv, W, H, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY, kx: w / (W + 2 * M), ky: h / (H + 2 * M) };
+      this.mask = { cv, x0: -M, y0: -M, kx: w / (W + 2 * M), ky: h / (H + 2 * M), fade: Math.min(1, this.shown / 0.3) };
+      this.maskBuilds++;
+    }
+    return this.mask;
   }
-  /** 最後に作った sunMask の、画面の (x, y)（sunMask に渡した W・H の画素）で日の影を薄める量 0..1。 */
+  /** 最後に返した sunMask の、画面の (x, y) で日の影を薄める量 0..1。 */
   coverAt(x: number, y: number): number {
-    const img = this.maskImg;
-    if (!img || this.maskW <= 0 || this.maskH <= 0) return 0;
-    const mx = Math.min(img.width - 1, Math.max(0, Math.floor((x / this.maskW) * img.width)));
-    const my = Math.min(img.height - 1, Math.max(0, Math.floor((y / this.maskH) * img.height)));
-    return img.data[(my * img.width + mx) * 4 + 3] / 255;
+    const img = this.maskImg, mk = this.mask;
+    if (!img || !mk) return 0;
+    const iw = mk.cv.width, ih = mk.cv.height;
+    const mx = Math.min(iw - 1, Math.max(0, Math.floor((x - mk.x0) * mk.kx)));
+    const my = Math.min(ih - 1, Math.max(0, Math.floor((y - mk.y0) * mk.ky)));
+    return (img.data[(my * iw + mx) * 4 + 3] / 255) * mk.fade;
+  }
+  /** 最後に返した sunMask が、画面の四角 (x, y, w, h) のどこかで日の影を薄めるか（引き伸ばしてにじむ 1 点も含めて見る）。 */
+  coversIn(x: number, y: number, w: number, h: number): boolean {
+    const img = this.maskImg, mk = this.mask;
+    if (!img || !mk) return false;
+    const iw = mk.cv.width, ih = mk.cv.height;
+    const x0 = Math.max(0, Math.floor((x - mk.x0) * mk.kx) - 1), x1 = Math.min(iw - 1, Math.ceil((x + w - mk.x0) * mk.kx) + 1);
+    const y0 = Math.max(0, Math.floor((y - mk.y0) * mk.ky) - 1), y1 = Math.min(ih - 1, Math.ceil((y + h - mk.y0) * mk.ky) + 1);
+    const d = img.data;
+    for (let my = y0; my <= y1; my++) for (let mx = x0; mx <= x1; mx++) if (d[(my * iw + mx) * 4 + 3]) return true;
+    return false;
   }
   private maskCv: HTMLCanvasElement | null = null;
   private maskImg: ImageData | null = null;
-  /** 最後に作った sunMask の、画面の大きさ。 */
-  private maskW = 0;
-  private maskH = 0;
+  /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。 */
+  private maskAt: { cv: HTMLCanvasElement; W: number; H: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number; kx: number; ky: number } | null = null;
+  /** 最後に返した sunMask。 */
+  private mask: SunMask | null = null;
+  /** 雲の影の絵を作った数（使い回しの試しが数える）。 */
+  maskBuilds = 0;
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {
