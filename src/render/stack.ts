@@ -12,6 +12,7 @@ export const SQ = 0.5;
 export const ANGLE_STEPS = 16;
 
 export interface Baked {
+  panes?: HTMLCanvasElement[];
   /**
    * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
    * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
@@ -299,7 +300,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   page.nctx.putImageData(px.normal, x, y);
   page.keys.push(key);
   touch(page);
-  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h };
+  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -328,7 +329,7 @@ function standalone(px: BakedPixels): Baked {
     c.getContext('2d')!.putImageData(img, 0, 0);
     return c;
   };
-  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h };
+  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
 }
 
 /**
@@ -450,6 +451,7 @@ export function bakeIdle(budgetMs: number): void {
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
 interface BakedPixels {
+  panes?: HTMLCanvasElement[];
   color: ImageData;
   normal: ImageData;
   W: number;
@@ -503,6 +505,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // 1 層ぶんの対応（書く画素の位置と、層の中の位置）。層の厚み（lift の差、res が端数なら層ごとに 1 画素違う）は、これを縦にずらして書く。
   // ボクセルの中の細かさ：1 ボクセルを 2 画素以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
   const detail = res >= 2;
+  const roof = m.shingleRoof;
+  const tilt = roof ? Math.atan(roof.slope) : 0;
+  const nx = c * Math.sin(tilt), ny = s * Math.sin(tilt);
+  const west = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
+  const east = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
   const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   // 層の中の位置（ボクセル単位の小数）。ボクセルより細かい模様に使う。
   const mapLx = new Float32Array(W * H), mapLy = new Float32Array(W * H);
@@ -579,7 +586,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const v = present(x, y, z);
-        if (!v) continue;
+        if (!v) { mt[x + y * m.w] = 0; continue; }
         any = true;
         const col = colOf(v, x, y, z);
         const covered = z + 1 < m.h && present(x, y, z + 1) !== 0;
@@ -632,8 +639,72 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const o = mapDst[j] - shift;
         if (o < 0) continue;
         const si = mapSrc[j], vx = si % m.w, vy = (si / m.w) | 0, lx = mapLx[j], ly = mapLy[j];
-        n32[o] = top ? tn[si] : sn[si];
         const mat = mt[si];
+        if (roof && (mat === MAT.shingle || mat === MAT.snowShingle)) {
+          // 層の上端を斜面で切る。棟からの距離で板の段を決め、層の厚みの違いを隠す。
+          const dx = lx - roof.ridgeX;
+          // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
+          const t = 2 * (ly - roof.yMin) / (roof.yMax - roof.yMin) - 1;
+          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dx) / roof.halfWidth);
+          const height = (roof.peak - sag - drop - Math.abs(dx) * roof.slope) * res;
+          const depth = height - lz;
+          if (depth < 0) continue;
+          dMat[o] = 0;
+          // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
+          // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
+          const side = dx < 0 ? -1 : 1;
+          const span = SQ + side * s * roof.slope;
+          const travel = span < 0.25 ? 0 : depth / span;
+          const across = Math.max(0, side * (dx * res + s * travel));
+          const alongRoof = ly * res + c * travel;
+          // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
+          const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
+          n32[o] = edge ? sn[si] : dx < 0 ? west : east;
+          // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
+          if (!edge && mat === MAT.shingle && cov[si]) {
+            const above = present(vx, vy, z + 1);
+            if (matOf(above) === MAT.snowShingle) {
+              o32[o] = rgba(colOf(above, vx, vy, z + 1));
+              continue;
+            }
+          }
+          if (mat === MAT.snowShingle || edge || span < 0.25) {
+            o32[o] = mulRgba(td[si], edge ? 0.62 : 0.94);
+            continue;
+          }
+          // 一枚の中で層ごとの色や影が混じらないよう、板の中央から色を取る。
+          const pitch = 4, width = 6;
+          // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
+          const slipped = across >= 3 * pitch && (side > 0 ? alongRoof >= 15 * res && alongRoof < 17 * res : alongRoof >= 7 * res && alongRoof < 10 * res);
+          const boardY = slipped ? Math.max(3 * pitch, across - 1) : across;
+          const course = Math.floor(boardY / pitch), offset = (course & 1) * width / 2;
+          const plank = Math.floor((alongRoof + offset) / width);
+          const tx = Math.floor(roof.ridgeX + side * (course + 0.5) * pitch / res);
+          const ty = Math.max(roof.yMin, Math.min(roof.yMax - 1, Math.floor(((plank + 0.5) * width - offset) / res)));
+          const tz = Math.floor(roof.peak - Math.abs(tx + 0.5 - roof.ridgeX) * roof.slope) - 1 - drop;
+          const color = cellCol(tx, ty, tz, mat);
+          const base = color < 0 ? td[si] : rgba(color);
+          const u = Math.floor(alongRoof + offset - plank * width);
+          const v = Math.floor(boardY - course * pitch);
+          o32[o] = mulRgba(base, shingleShade(u, v, course, plank, side, Math.floor(alongRoof)));
+          continue;
+        }
+        n32[o] = top ? tn[si] : sn[si];
+        if (mat === MAT.pane || mat === MAT.sash) {
+          // 隣り合うガラスの境と中央の段に、幅1画素の桟を通す。
+          // 境が画素の間に来ても、両側で同じ列を選ぶ。
+          const u = Math.floor(lx * res), v = Math.floor(ly * res);
+          const bar = (mat === MAT.sash && k === (thick >> 1)) ||
+            (mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
+            (mt[si - 1] === mat && u === Math.floor(vx * res)) ||
+            (mt[si + m.w] === mat && v === Math.floor((vy + 1) * res)) ||
+            (mt[si - m.w] === mat && v === Math.floor(vy * res));
+          const group = bar ? 0 : m.litPanes?.[si] ?? 0;
+          dMat[o] = group ? MAT.pane : 0;
+          dFlag[o] = group;
+          o32[o] = bar ? mulRgba(td[si], 0.39) : td[si];
+          continue;
+        }
         if (!mat) {
           const fu = lx - vx, fv = ly - vy;
           const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
@@ -661,14 +732,32 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       }
     }
   }
+  // 最後まで見えているガラスだけを拾い、窓の桟や手前の壁には灯りを重ねない。
+  const panes: HTMLCanvasElement[] | undefined = m.litPanes ? [] : undefined;
   // 素材の模様（座標はワールドの単位＝焼いた絵の画素で、モデルに結びつける）。
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
     if (!mat) continue;
+    if (mat === MAT.pane && panes) {
+      const group = dFlag[o] - 1;
+      let mask = panes[group];
+      if (!mask) {
+        mask = panes[group] = document.createElement('canvas');
+        mask.width = W;
+        mask.height = H;
+      }
+      const ctx = mask.getContext('2d')!;
+      // 窓枠の影が掛かった後の赤成分は、明るい上段が 75、ほかは 67 以下。
+      ctx.fillStyle = (o32[o] & 255) >= 70 ? '#ffbc67' : '#e69249';
+      ctx.fillRect(o % W, Math.floor(o / W), 1, 1);
+      continue;
+    }
     const fl = dFlag[o], face = (fl & 1) !== 0, ay = (fl & 2) !== 0, top = (fl & 4) !== 0;
     const vp = dVox[o], vx = vp & 1023, vy = (vp >> 10) & 1023, z = vp >> 20;
-    if (mat === MAT.stone) stonePat(dU[o], dV[o]);
-    else if (mat === MAT.board) boardPat(dU[o], dV[o]);
+    if (mat === MAT.stone) {
+      if (m.smallStones) smallStonePat(dU[o], dV[o]);
+      else stonePat(dU[o], dV[o]);
+    } else if (mat === MAT.board) boardPat(dU[o], dV[o]);
     else if (mat === MAT.beam) beamPat(dU[o], dV[o], (fl & 8) === 0);
     else roofPat(dU[o], z, dV[o], face, mat);
     let base = o32[o];
@@ -692,7 +781,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  return { color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
+  return { panes, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
 /**
@@ -992,9 +1081,25 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
   return f;
 }
 
+/** 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。 */
+function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number): number {
+  if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
+  const grain = 1 + Math.floor(hash3(plank, course * side, 71) * 4);
+  const split = u === grain && hash3(plank, course * side, 72) < 0.3;
+  // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
+  if (v === 3) return split ? 0.62 : 0.81;
+  if (u === 0) return 0.86;
+  let f = v === 2 ? 1.12 : 1;
+  if (u === grain && v > 0) f *= split ? 0.72 : 1.24;
+  else if (u === grain + 1 && v < 2) f *= 0.88;
+  // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
+  if (course >= 3 && hash3(along, side, 73) < 0.22) f *= 1 - 0.035 * (course - 2);
+  return f;
+}
+
 /** 屋根の素材か。 */
 function roofMat(mat: number): boolean {
-  return mat === MAT.slate || mat === MAT.shingle || mat === MAT.thatch;
+  return mat === MAT.slate || mat === MAT.shingle || mat === MAT.snowShingle || mat === MAT.thatch;
 }
 
 /** 屋根の段の側面の明るさ（壁の側面は 0.66）。 */
@@ -1039,6 +1144,32 @@ function stonePat(U: number, V: number): void {
   PCU = (ul + ur) / 2;
   PCV = (vb + vt) / 2;
 }
+/** 小屋の切石。目地を浅くし、窓まわりの短い壁にも数枚の石を見せる。 */
+function smallStonePat(u: number, v: number): void {
+  // 積む段ごとに目地をずらし、幅の広い石の一部だけ小石二つで継ぐ。
+  // 12画素を高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。
+  const group = Math.floor(v / 12), h = v - group * 12;
+  const row = group * 3 + (h < 5 ? 0 : h < 8 ? 1 : 2);
+  const shift = (row & 1) * 4;
+  const joint = (i: number) => i * 8 - shift + Math.floor(hash3(i, row, 57) * 5) - 2;
+  let col = Math.floor((u + shift) / 8);
+  if (u < joint(col)) col--;
+  else if (u >= joint(col + 1)) col++;
+  let left = joint(col), right = joint(col + 1);
+  const patched = right - left >= 9 && hash3(col, row, 55) < 0.46;
+  if (patched) {
+    const split = left + 4;
+    if (u < split) right = split;
+    else left = split;
+  }
+  const x = u - left, top = h === 4 || h === 7 || h === 11;
+  const chip = x === 1 && top && hash3(left, row, 56) < 0.38;
+  PUP = top && x > 0 && !chip;
+  PF = h === 0 || h === 5 || h === 8 || chip ? 0.73 : x === 0 ? 0.76 : PUP ? 1.16 : patched ? 1.1 : 1;
+  PCU = (left + right) / 2;
+  PCV = group * 12 + (h < 5 ? 2 : h < 8 ? 6 : 10);
+}
+
 const RH = 6, SW = 11;
 /** 石積みの段 q の下の縁。 */
 function rowB(q: number): number {

@@ -34,7 +34,7 @@ import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkF
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
-import { darkness, seasonOf } from '../game/time';
+import { darkness, dayArc, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z } from '../game/constants';
@@ -417,6 +417,8 @@ export class Renderer {
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  private litHomes = new Set<number>();
+  private paneLight = [0, 0];
   /** frameLights と同じ並びの、このフレームの灯りの揺れの倍率（flicker.ts）。 */
   private lightWaver: number[] = [];
   /** このフレームで、主人公を隠す物から主人公の形を抜くか。 */
@@ -709,11 +711,25 @@ export class Renderer {
     this.printClock += dt;
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
+    // 石の小屋。夜半に脇の部屋を消し、明け方に残った一灯も弱める。
+    const arc = dayArc(g.cal, g.clock);
+    const late = arc.night ? clamp((arc.at - 0.36) / 0.18, 0, 1) : arc.at < 0.5 ? 1 : 0;
+    // 嵐で昼も暗い日は、戸口の光の範囲が正午に急に広がらないよう夜明けに戻す。
+    const dimDoor = late * Math.min(1, dk / 0.6);
+    this.paneLight[0] = dk * (1 - 0.4 * late);
+    this.paneLight[1] = dk * (1 - late);
     dk = Math.min(1, dk + 0.08 * wxw.storm);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = this.lightsOf(g);
+    this.litHomes.clear();
+    // 深夜は戸口の光も狭める。ゲームの判定に使う灯りの広さは変えない。
+    if (this.paneLight[0] > 0) this.frameLights = this.frameLights.map(l => {
+      if (l.cottageId == null) return l;
+      this.litHomes.add(l.cottageId);
+      return dimDoor ? { ...l, r: l.r * (1 - 0.22 * dimDoor) } : l;
+    });
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
@@ -2878,7 +2894,7 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を主人公の形に抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
@@ -2909,22 +2925,33 @@ export class Renderer {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
       if (nOn) this.nctx.restore();
       ctx.restore();
-    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
     if (edge) this.unclip();
   }
 
-  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0): void {
+  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
     const ctx = this.ctx;
+    const panes = b.panes && homeId != null && this.litHomes.has(homeId) ? b.panes : undefined;
     if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
-      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b);
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b, panes);
       return;
     }
     if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha, b);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
+    if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha);
+  }
+
+  private drawPanes(ctx: CanvasRenderingContext2D, panes: HTMLCanvasElement[], dx: number, dy: number, dw: number, dh: number, alpha: number): void {
+    panes.forEach((pane, i) => {
+      if (this.paneLight[i] <= 0) return;
+      ctx.globalAlpha = alpha * this.paneLight[i];
+      ctx.drawImage(pane, dx, dy, dw, dh);
+    });
+    ctx.globalAlpha = 1;
   }
 
   /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。
@@ -3158,7 +3185,7 @@ export class Renderer {
 
   /** 絵を下書きの canvas に描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
   /** part：src のうち描く所（まとめ絵から切り出す時）。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked): void {
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked, panes?: HTMLCanvasElement[]): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -3179,6 +3206,11 @@ export class Renderer {
     if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
     else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
+    // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
+    if (panes) {
+      c.globalCompositeOperation = 'source-atop';
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1);
+    }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
     // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
@@ -3198,7 +3230,7 @@ export class Renderer {
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
-    this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
+    this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see, false, 0, b.id);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
