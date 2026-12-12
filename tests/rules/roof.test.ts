@@ -40,3 +40,25 @@ describe('斜面に削って焼く板屋根', () => {
     expect(Array.from(sides[0].pitch.slice(0, 8))).not.toEqual(Array.from(sides[1].pitch.slice(0, 8)));
   });
 });
+
+describe('一層の屋根', () => {
+  test('継ぎ当ての小屋の天幕は、たるんだ所でも隣の段との間に透ける隙間がない', () => {
+    const m = buildModel('house', 6);
+    // 屋根の高さの範囲（腰壁と支えの柱は除く）で、柱ごとに置かれた段の下端と上端。
+    const span = (x: number, y: number): [number, number] | null => {
+      if (x >= 13 && x <= 14 && y >= 11 && y <= 12) return null;
+      let lo = 99, hi = -1;
+      for (let z = 4; z <= 12; z++) if (m.get(x, y, z)) { lo = Math.min(lo, z); hi = Math.max(hi, z); }
+      return hi < 0 ? null : [lo, hi];
+    };
+    for (let y = 3; y <= 20; y++)
+      for (let x = 3; x <= 24; x++)
+        for (const [nx, ny] of [[x + 1, y], [x, y + 1]]) {
+          if (nx > 24 || ny > 20) continue; // 屋根の外（炉）
+          const a = span(x, y), b = span(nx, ny);
+          if (!a || !b) continue;
+          // 低い方の上端と高い方の下端の間が 2 以上空くと、その段の側面から中が透ける。
+          expect(Math.max(a[0], b[0]) - Math.min(a[1], b[1]), `${x},${y} と ${nx},${ny}`).toBeLessThanOrEqual(1);
+        }
+  });
+});
