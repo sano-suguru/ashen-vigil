@@ -282,7 +282,7 @@ export type ViewRect = {
 export function inView(v: ViewRect, x: number, y: number, m = 0): boolean {
   const dx = x - v.cx, dy = y - v.cy;
   const rx = dx * v.c - dy * v.s;
-  if (rx < -v.hx - m || rx > v.hx + m) return false;
+  if (rx <= -v.hx - m || rx >= v.hx + m) return false;
   const ry = dx * v.s + dy * v.c;
   return ry > v.ry0 - m && ry < v.ry1 + m;
 }

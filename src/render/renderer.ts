@@ -1467,17 +1467,18 @@ export class Renderer {
     // 高さ h の粒は h だけ画面の上に写るので、その分だけ手前（画面の下）に置く。地面の高さで写る所がずれるので、
     // 写る所が画面の外になった点は選び直す（数は画面の広さで決めたので、画面の外に出すと見える粒が薄まる）。
     let px = 0, py = 0;
-    const spot = (h: number) => {
+    // 選び直しても画面に入らなければ、このフレームは出さない（出してもすぐ消えて、毎フレーム出し直すことになる）。
+    const spot = (h: number): boolean => {
       for (let t = 0; t < 4; t++) {
         const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
         px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
         const q = cam.toScreen(px, py, h);
-        if (q.y > 0 && q.y < H) break;
+        if (q.y > 0 && q.y < H) return true;
       }
-      return h;
+      return false;
     };
-    for (; ash < ashWant; ash++) { const h = spot(40 + rng() * 120); this.motes.push({ x: px, y: py, z: h, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' }); }
-    for (; dust < dustWant; dust++) { const h = spot(6 + rng() * 30); this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
+    for (; ash < ashWant; ash++) { const h = 40 + rng() * 120; if (!spot(h)) break; this.motes.push({ x: px, y: py, z: h, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' }); }
+    for (; dust < dustWant; dust++) { const h = 6 + rng() * 30; if (!spot(h)) break; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。
     const origin = cam.toScreen(0, 0);
