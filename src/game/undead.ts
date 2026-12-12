@@ -1166,7 +1166,11 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
   for (let i = 0; i < n; i++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
     const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
-    if (!passable(g, z, z.x, z.y)) { z.x = u.x + 14; z.y = u.y + 6; }
+    if (!passable(g, z, z.x, z.y)) {
+      // 外れたら鐘の脇へ。そこも水や壁なら、通れるマスに置いた鐘の足もとから這い出す（水の中で立ち往生させない）。
+      z.x = u.x + 14; z.y = u.y + 6;
+      if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
+    }
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
