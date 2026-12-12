@@ -20,14 +20,19 @@ const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_;
  * 定規で引いた四角に見えないよう、角を PAD_ROUND で丸め、縁を PAD_WOBBLE だけ場所ごとになだらかに出入りさせる。PAD_STEP より低い段は石を積まない。
  */
 const PAD_MARGIN = 9, PAD_BANK = CLIFF_WALL, PAD_EARTH = 3, PAD_STEP = 2, PAD_ROUND = 7, PAD_WOBBLE = 3.5, PAD_WOBBLE_SIZE = 11;
+/** 土台の四角（物と PAD_MARGIN）から、下ろす所が届くいちばん外まで。 */
+const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
-/** level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。 */
-interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
+/**
+ * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
+ * tiles はかかる一枚の番号（padTiles から外す時に使う）。
+ */
+interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -135,14 +140,16 @@ export class LiftField {
       out.push(p);
     }
     for (const [id, p] of this.pads) if (!seen.has(id)) { this.pads.delete(id); this.unindex(p); out.push(p); }
-    return out.map((r) => this.forget(r.x0, r.y0, r.x1, r.y1));
+    // ほかの土台のならす高さは崖だけで測るので、覚えた高さを捨てるだけで、測り直さない。
+    for (const r of out) this.drop(r.x0, r.y0, r.x1, r.y1);
+    return out.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }));
   }
 
   private makePad(sp: PadSpot, key: string): Pad {
     const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN;
-    const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
-    const ex = Math.abs(c) * hw + Math.abs(s) * hd + R, ey = Math.abs(s) * hw + Math.abs(c) * hd + R;
-    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level: NaN, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
+    // 囲む四角は、levelOf が崖の壁を探す四角（土台の四角を下ろす所の届くまで広げ、向きに合わせて回した物）を囲む。
+    const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + PAD_REACH), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + PAD_REACH);
+    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
   }
 
   private keyOf(x: number, y: number): number {
@@ -155,16 +162,19 @@ export class LiftField {
         const k = tx + ty * this.cols;
         const l = this.padTiles.get(k);
         if (l) l.push(p); else this.padTiles.set(k, [p]);
+        p.tiles.push(k);
       }
   }
 
   private unindex(p: Pad): void {
-    for (const [k, l] of this.padTiles) {
-      const i = l.indexOf(p);
+    for (const k of p.tiles) {
+      const l = this.padTiles.get(k);
+      const i = l ? l.indexOf(p) : -1;
       if (i < 0) continue;
-      l.splice(i, 1);
-      if (!l.length) this.padTiles.delete(k);
+      l!.splice(i, 1);
+      if (!l!.length) this.padTiles.delete(k);
     }
+    p.tiles.length = 0;
   }
 
   /**
@@ -228,23 +238,24 @@ function wobble(x: number, y: number): number {
 }
 
 /**
- * 土台をならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
+ * 土台をならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない。崖の壁の中は測らない）。
  * 世界の建物すべての土台を一度に測ると重いので、その土台にかかる所を初めて描く時に測る。
- * 土台か下ろす所が崖の壁にかかる物は、土台を据えない（-Infinity。土台は崖のない坂のためのもので、崖の際では
+ * 土台か下ろす所が崖の壁にかかる物は、土台を据えない（off。土台は崖のない坂のためのもので、崖の際では
  * 崖の上の物の土台が崖の壁を越えて下へ広がったり、崖の下の物が崖の高さまで上がったりする）。
+ * それでも高さは測っておき、近くの高い土台の土手をその高さで押さえる（padLift）。
  */
 const LW: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
 function levelOf(p: Pad): number {
   if (p.level === p.level) return p.level;
-  let hi = -Infinity;
-  const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
-  for (let v = -p.hd - R; v <= p.hd + R + 1e-6; v += STEP) for (let u = -p.hw - R; u <= p.hw + R + 1e-6; u += STEP) {
+  let hi = -Infinity, off = false;
+  for (let v = -p.hd - PAD_REACH; v <= p.hd + PAD_REACH + 1e-6; v += STEP) for (let u = -p.hw - PAD_REACH; u <= p.hw + PAD_REACH + 1e-6; u += STEP) {
     LW.d = -1; LW.a = 0;
     const l = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, LW);
-    if (LW.d > 0 && LW.a > 0.15) return (p.level = -Infinity);
+    if (LW.d > 0 && LW.a > 0.15) { off = true; continue; }
     if (l > hi && Math.abs(u) <= p.hw + 1e-6 && Math.abs(v) <= p.hd + 1e-6) hi = l;
   }
-  return (p.level = hi);
+  p.off = off;
+  return (p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi);
 }
 
 /** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄り、tall の高さで石積みになりきる。 */
@@ -290,7 +301,7 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
     const e = ES[i];
     if (e !== e) continue;
     const q = list[i], l = levelOf(q);
-    if (l >= h || l === -Infinity) continue;
+    if (l >= h) continue;
     // e は縁の揺れを除いた距離。
     const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;
     if (k < c) { c = k; cq = q; ce = ee; }
@@ -303,7 +314,7 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
 /** 一つの土台だけでならした高さ（土台の外は base。e は padDist）。 */
 function padHeight(p: Pad, x: number, y: number, base: number, e: number): number {
   const level = levelOf(p);
-  if (level <= base) return base;
+  if (p.off || level <= base) return base;
   if (e <= 0) return level;
   const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
   if (e >= W) return base;
@@ -336,7 +347,7 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
     // 高さを決めた土台の石積みだけを塗る（ほかの土台が上に被さった所や、擁壁で押さえた所では、その土台は見えない）。
     if (Math.abs(padHeight(p, x, y, base, e) - top) > 0.01) continue;
     const step = levelOf(p) - base;
-    if (step <= 0) continue;
+    if (step <= 0 || p.off) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
     if (e >= W + half) continue;
     // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖の覚えの既定 v = CLIFF_RAMP のままだと、

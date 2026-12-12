@@ -139,7 +139,8 @@ void main() {
       earth /= 6.0;
       float dots = hash(cw + 41.0);
       vec3 ew = earth * mix(0.6, 0.92, lit) * (0.86 + dots * 0.22);
-      float show = step(hash(id + 1.7), sAmt * 1.15);
+      // 土手から覗く石は、崩れて土の流れた下の方ほど多い。
+      float show = step(hash(id + 1.7) * 0.7 + (1.0 - t) * 0.3, sAmt * 1.15);
       c.rgb = mix(c.rgb, mix(ew, sw, show), wall);
     } else if (wall > 0.0) {
       vec2 n = -up;
@@ -350,7 +351,8 @@ export class GroundGL {
         lift.wallGrid(x, y, w);
         // 壁の上と下の折れ目の近くの点は、折れ目の上へ寄せる。網の三角が折れ目をまたぐと、壁の縁がのこぎりの歯になる。
         // 寄せるのは等高線に直角に、目の間隔の半分より短く：並びは入れ替わらず、三角は裏返らない。
-        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A) {
+        // 土台の石積み（硬さ PAD_HARD から）は v を土手の幅で縮めて入れているので、距離として寄せられない。寄せない。
+        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A && w.hard < PAD_HARD - 0.5) {
           const crease = Math.abs(w.v - WALL_TOP) < SNAP ? WALL_TOP : Math.abs(w.v - WALL_BOT) < SNAP ? WALL_BOT : NaN;
           if (crease === crease) {
             x += w.nx * (w.v - crease); y += w.ny * (w.v - crease);

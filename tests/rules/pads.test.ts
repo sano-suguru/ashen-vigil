@@ -205,6 +205,43 @@ describe('坂に建てた物の土台', () => {
     for (let y = 444; y <= 470; y += 1) expect(lift.at(500, y)).toBe(0);
   });
 
+  test('崖の際で土台を据えない物も、近くの高い土台の土手に埋もれない', () => {
+    // y 297〜303 に崖の壁の印（高さは坂のまま）。下の家は崖の壁が下ろす所にかかるので土台を据えない。上の家とは 10 離れる。
+    const map5 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; if (Math.abs(y - 300) < 3) { w.d = 3 - Math.abs(y - 300); w.a = 1; w.v = y - 300; } }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map5, 2000, 2000);
+    const low: PadSpot = { id: 1, x: 500, y: 345, rot: 0, w: W, d: D, field: false };
+    lift.setPads([low, { id: 2, x: 500, y: 345 + D + 10, rot: 0, w: W, d: D, field: false }]);
+    const hi = (low.y + D / 2 + 9) * 0.3;
+    for (const [x, y] of footprint(low)) expect(lift.exact(x, y)).toBeLessThanOrEqual(hi + 1e-6);
+    expect(lift.exact(500, 330)).toBe(330 * 0.3); // 土台は据えない
+  });
+
+  test('向きの付いた土台は、崖の壁を探す所のどこで崖を片付けても、据え直す', () => {
+    let wall = true;
+    const sp: PadSpot = { id: 1, x: 500, y: 500, rot: 0.4, w: W, d: D, field: false };
+    // 崖の壁を探す四角の角（土台の四角から下ろす所の届くまで広げ、回した所）にだけ、崖の壁の印を置く。
+    const R = 6 * 3 + 3.5, hw = W / 2 + 9 + R, hd = D / 2 + 9 + R, c = Math.cos(sp.rot), s = Math.sin(sp.rot);
+    const cx = sp.x + hw * c - hd * s, cy = sp.y + hw * s + hd * c;
+    const map6 = {
+      lift: (x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; if (wall && Math.hypot(x - cx, y - cy) < 3) { w.d = 1; w.a = 1; w.v = 0; } }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map6, 2000, 2000);
+    lift.setPads([sp]);
+    expect(lift.at(sp.x, sp.y)).toBeCloseTo(sp.y * 0.3, 6); // 据えない
+    wall = false;
+    lift.forget(cx - 3, cy - 3, cx + 3, cy + 3);
+    const hi = Math.max(...footprint(sp).map(([x, y]) => map6.lift(x, y)));
+    for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
+
   test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {
     let raise = 0;
     const map2 = { lift: (_x: number, y: number) => y * 0.3 + (y < 500 ? raise : 0) } as unknown as CliffMap;

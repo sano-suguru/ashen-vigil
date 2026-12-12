@@ -632,6 +632,9 @@ export class Renderer {
     this.cam.y = g.body.y;
     // 崖の高い側を持ち上げて描けるなら、画面に写す点もすべてその場所の地面の高さだけ持ち上げる（§17）。
     const ground = this.ground;
+    // 土台も前もって据える（最初のフレームで据えると、起動の画面で焼いた網と、ここで測る足元の高さが捨てられる）。
+    this.padsOf = { list: null, n: -1, last: -1 };
+    this.syncPads(g);
     if (ground.lifted) {
       this.cam.ground = (x, y) => ground.lift.at(x, y);
       this.cam.liftMax = CLIFF_LIFT_MAX;
