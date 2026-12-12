@@ -499,16 +499,19 @@ function roof(m: VoxelModel, r: RoofSpec): RoofInfo {
   return { top, thick };
 }
 
-/** 切妻の三角壁。 */
-function gables(m: VoxelModel, r: RoofSpec, info: RoofInfo, bx0: number, by0: number, bx1: number, by1: number, zFrom: number, col: (u: number, z: number, x: number, y: number) => number): void {
+/**
+ * 切妻の三角壁。under：屋根の一番下の層より何段下で止めるか（板屋根を斜面に削って焼く家は、削った板の間から妻壁の角が段ごとに覗かないよう 1。
+ * 削らずに焼く小さな大きさでは、その段は屋根の板になる）。
+ */
+function gables(m: VoxelModel, r: RoofSpec, info: RoofInfo, bx0: number, by0: number, bx1: number, by1: number, zFrom: number, col: (u: number, z: number, x: number, y: number) => number, under = 0): void {
   if (r.axis === 'x') {
     for (const x of [bx0, bx1])
       for (let y = by0; y <= by1; y++)
-        for (let z = zFrom; z <= info.top(x, y) - info.thick + 1; z++) m.put(x, y, z, col(y - by0, z, x, y));
+        for (let z = zFrom; z <= info.top(x, y) - info.thick + 1 - under; z++) m.put(x, y, z, col(y - by0, z, x, y));
   } else {
     for (const y of [by0, by1])
       for (let x = bx0; x <= bx1; x++)
-        for (let z = zFrom; z <= info.top(x, y) - info.thick + 1; z++) m.put(x, y, z, col(x - bx0, z, x, y));
+        for (let z = zFrom; z <= info.top(x, y) - info.thick + 1 - under; z++) m.put(x, y, z, col(x - bx0, z, x, y));
   }
 }
 
@@ -727,7 +730,7 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
       if (Math.abs(u - span / 2) < 0.6 || z === wallH + 1) return timberC(x, y, z);
       return plaster(x, y, z, 0, s.seed);
     };
-    gables(m, spec, info, bx0, by0, bx1, by1, wallH + 1, gc);
+    gables(m, spec, info, bx0, by0, bx1, by1, wallH + 1, gc, m.shingleRoof ? 1 : 0);
   }
   return info;
 }

@@ -1,8 +1,10 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
-import { VoxelModel, hash3, shade, matOf, MAT, LIT_PANE_HI } from './voxel';
+import { VoxelModel, hash3 as hash3_, shade, matOf as matOf_, MAT, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
+// 焼く処理の画素ごとの繰り返しで使うので、手元に写す（テストでは読み込んだ値を使うたびに問い合わせになる）。
+const hash3 = hash3_, matOf = matOf_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -578,6 +580,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // ボクセルの中の細かさ：1 ボクセルを 2 画素以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
   const detail = res >= 2;
   const roof = m.shingleRoof;
+  const courses = roof && res >= 2 ? shingleCourses(roof, res) : null;
   const tilt = roof ? Math.atan(roof.slope) : 0;
   const nx = c * Math.sin(tilt), ny = s * Math.sin(tilt);
   const west = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
@@ -721,14 +724,30 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           const height = (roof.peak - sag - drop - Math.abs(dx) * roof.slope) * res;
           const depth = height - lz;
           if (depth < 0) continue;
-          dMat[o] = 0;
           // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
-          const side = dx < 0 ? -1 : 1;
+          const side = dx < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
           const span = SQ + side * s * roof.slope;
           const travel = span < 0.25 ? 0 : depth / span;
           const across = Math.max(0, side * (dx * res + s * travel));
           const alongRoof = ly * res + c * travel;
+          const cs = courses![sideIdx], last = cs.of.length - 1;
+          // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
+          const slip = side > 0 ? roof.slipEast : roof.slipWest;
+          const worn = alongRoof >= slip[0] * res && alongRoof < slip[1] * res;
+          const slipped = worn && across >= cs.top[3];
+          const boardY = slipped ? Math.max(cs.top[3], across - 1) : across;
+          let course = cs.of[Math.min(last, Math.floor(boardY))];
+          const v = Math.floor(boardY) - cs.top[course];
+          let plank = Math.floor((alongRoof + (course & 1) * SHINGLE_W / 2) / SHINGLE_W);
+          // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
+          // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
+          let hang = false;
+          if (course > 0 && v === 0 && !slipped) {
+            const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
+            if (hash3(upPlank, up * 2 + sideIdx, 76) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
+          }
+          dMat[o] = 0;
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
           const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
           n32[o] = edge ? sn[si] : dx < 0 ? west : east;
@@ -745,21 +764,16 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
             continue;
           }
           // 一枚の中で層ごとの色や影が混じらないよう、板の中央から色を取る。
-          const pitch = 4, width = 6;
-          // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
-          const slip = side > 0 ? roof.slipEast : roof.slipWest;
-          const slipped = across >= 3 * pitch && alongRoof >= slip[0] * res && alongRoof < slip[1] * res;
-          const boardY = slipped ? Math.max(3 * pitch, across - 1) : across;
-          const course = Math.floor(boardY / pitch), offset = (course & 1) * width / 2;
-          const plank = Math.floor((alongRoof + offset) / width);
-          const tx = Math.floor(roof.ridgeX + side * (course + 0.5) * pitch / res);
-          const ty = Math.max(roof.yMin, Math.min(roof.yMax - 1, Math.floor(((plank + 0.5) * width - offset) / res)));
+          const pitch = cs.pitch[course], offset = (course & 1) * SHINGLE_W / 2;
+          const tx = Math.floor(roof.ridgeX + side * (cs.top[course] + pitch / 2) / res);
+          const ty = Math.max(roof.yMin, Math.min(roof.yMax - 1, Math.floor(((plank + 0.5) * SHINGLE_W - offset) / res)));
           const tz = Math.floor(roof.peak - Math.abs(tx + 0.5 - roof.ridgeX) * roof.slope) - 1 - drop;
           const color = cellCol(tx, ty, tz, mat);
           const base = color < 0 ? td[si] : rgba(color);
-          const u = Math.floor(alongRoof + offset - plank * width);
-          const v = Math.floor(boardY - course * pitch);
-          o32[o] = mulRgba(base, shingleShade(u, v, course, plank, side, Math.floor(alongRoof), slipped));
+          const u = Math.floor(alongRoof + offset - plank * SHINGLE_W);
+          // 段の高さが違っても、板の上端・明るい縁・下端の並びは同じにする。
+          const row = hang || v >= pitch - 1 ? 3 : v === pitch - 2 ? 2 : v === 0 ? 0 : 1;
+          o32[o] = mulRgba(base, shingleShade(u, row, course, plank, side, Math.floor(alongRoof), slipped));
           continue;
         }
         n32[o] = top ? tn[si] : sn[si];
@@ -1194,6 +1208,31 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
   if (course >= 3 && hash3(along, side, 73) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
   return f;
+}
+
+/** 板屋根の板の幅（画素）。 */
+const SHINGLE_W = 6;
+
+/**
+ * 板屋根の段（東西の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
+ * 雨を受けて傷み、葺き直した軒寄りの段ほど揃わない。棟の段だけは揃える。
+ * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。
+ */
+export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): { of: Int16Array; top: Int16Array; pitch: Int8Array }[] {
+  const len = Math.ceil((roof.halfWidth + 1) * res) + 8;
+  return [0, 1].map((side) => {
+    const of = new Int16Array(len), top: number[] = [], pitch: number[] = [];
+    for (let y = 0, c = 0; y < len; c++) {
+      const h = hash3(c, side, 74), odd = Math.min(0.3, 0.06 + 0.04 * c);
+      const p = c === 0 ? 4 : h < odd ? 3 : h > 1 - odd ? 5 : 4;
+      top.push(y);
+      pitch.push(p);
+      for (let i = 0; i < p && y < len; i++) of[y++] = c;
+    }
+    // 段が足りなくならないよう、ずり下がった板の基準（三段目）まではいつもある。
+    while (top.length < 4) { top.push(len); pitch.push(4); }
+    return { of, top: Int16Array.from(top), pitch: Int8Array.from(pitch) };
+  });
 }
 
 /** 屋根の素材か。 */
