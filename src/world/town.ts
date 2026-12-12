@@ -52,6 +52,12 @@ const TAU = Math.PI * 2;
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
 
 /**
+ * 水車小屋の向き：水車のある面を、いつものカメラの向き（画面の下）へ向ける。水車は平たい輪なので、横から見ると板一枚になり、
+ * 水車だと分からない。真正面にそろえると並んだ町がみな同じに見えるので、場所から少し傾ける（くじは引かない。ほかの物の並びを変えないように）。
+ */
+const millRot = (x: number, y: number): number => doorRot(Math.PI / 2) + ((Math.abs(x * 0.37 + y * 0.11) % 1) - 0.5) * 0.7;
+
+/**
  * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
  */
 export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, cy: number, R: number, entry: number, env: TownEnv): TownPlan {
@@ -247,7 +253,7 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         // 向きは、いちばん近い通りへ正面を向ける。
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
-        return { x, y, rot: doorRot(phi) };
+        return { x, y, rot: kind === 'mill' ? millRot(x, y) : doorRot(phi) };
       }
     }
   }
@@ -282,7 +288,7 @@ function markSpot(
         for (let d = w.d; d >= R * 0.2; d -= 8) {
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
-          if (e >= 26) return { ...p, rot: doorRot(w.a + Math.PI) };
+          if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(p.x, p.y) : doorRot(w.a + Math.PI) };
         }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
@@ -294,7 +300,7 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      return { ...best, rot: facing(best.x, best.y) };
+      return { ...best, rot: kind === 'mill' ? millRot(best.x, best.y) : facing(best.x, best.y) };
     }
     case 'inn': {
       // 通りの入口の脇。

@@ -618,19 +618,29 @@ function townMill(): VoxelModel {
   // 戸口は南。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
   for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 16, z, 0);
   m.box(8, 16, 6, 12, 16, 6, withMat(C.wood[2], MAT.beam));
-  // 水車：南の壁ぎわ、東寄り。軸は壁へ通り、羽根は一枚折れている。
-  const wx = 21, wz = 8, wr = 8;
-  for (let a = 0; a < Math.PI * 2; a += 0.04)
-    for (const y of [18, 20]) m.put(Math.round(wx + Math.cos(a) * wr), y, Math.round(wz + Math.sin(a) * wr), withMat(jit(pick(C.woodGrey, a * 9, y, 4505), Math.round(a * 9), y, 0, 0.06), MAT.beam)); // 水に晒されて灰色に褪せた輪
-  for (let k = 0; k < 10; k++) {
-    if (k === 3) continue; // 折れた羽根
-    const a = (k / 10) * Math.PI * 2, c = withMat(pick(C.woodGrey, k, 0, 4504), MAT.board);
-    m.beam([wx, 19, wz], [wx + Math.cos(a) * wr, 19, wz + Math.sin(a) * wr], 0.5, c);
-    m.box(Math.round(wx + Math.cos(a) * wr), 18, Math.round(wz + Math.sin(a) * wr), Math.round(wx + Math.cos(a) * wr), 20, Math.round(wz + Math.sin(a) * wr), c);
+  // 水車：南の壁ぎわ、東寄り。軸は壁へ通り、羽根は一枚折れている。輪は棟の高さまであり、戸口の脇に立つ（戸口の光を隠さない）。
+  const wx = 20, wz = 9, wr = 9;
+  // 輪は二枚の側板を厚く（細い輪は暗い地面に溶けて見えない）。水に晒されて灰色に褪せ、上ほど日に焼けて明るい。
+  const rim = (a: number, y: number, z: number) => withMat(shade(jit(pick(C.woodGrey, a * 9, y, 4505), Math.round(a * 9), y, 0, 0.06), 1.15 + z * 0.012), MAT.beam);
+  for (let a = 0; a < Math.PI * 2; a += 0.03)
+    for (const y of [17, 18, 20, 21])
+      for (const rr of [wr, wr - 1]) {
+        const z = Math.round(wz + Math.sin(a) * rr);
+        m.put(Math.round(wx + Math.cos(a) * rr), y, z, rim(a, y, z));
+      }
+  // 羽根板は輪の幅いっぱいに渡す。一枚は折れて失せている。
+  for (let k = 0; k < 12; k++) {
+    if (k === 4) continue;
+    const a = (k / 12) * Math.PI * 2, c = withMat(shade(pick(C.woodGrey, k, 0, 4504), 1.1), MAT.board);
+    m.beam([wx, 19, wz], [wx + Math.cos(a) * (wr - 1), 19, wz + Math.sin(a) * (wr - 1)], 0.5, c);
+    for (let t = wr - 3; t <= wr; t++) {
+      const x = Math.round(wx + Math.cos(a) * t), z = Math.round(wz + Math.sin(a) * t);
+      m.box(x, 17, z, x, 21, z, c);
+    }
   }
-  m.box(wx - 1, 16, wz - 1, wx + 1, 21, wz + 1, C.ironDark);
+  m.box(wx - 1, 16, wz - 1, wx + 1, 22, wz + 1, C.ironDark);
   // 折れた羽根は足もとに落ちている。
-  m.beam([wx + 9, 21, 0], [wx + 4, 22, 1], 0.5, withMat(C.wood[1], MAT.board));
+  m.beam([wx + 8, 23, 0], [wx + 3, 23, 1], 0.5, withMat(C.wood[1], MAT.board));
   return m;
 }
 function townInn(): VoxelModel {

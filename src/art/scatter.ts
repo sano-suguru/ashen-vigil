@@ -384,11 +384,11 @@ function bouquet(): VoxelModel {
 
 /** 亡骸の山からにじむ黒い水：平たい溜まりで、縁が濁った緑に、ところどころ鈍く光る。 */
 function blackWater(): VoxelModel {
-  const m = new VoxelModel(28, 18, 1);
+  const m = new VoxelModel(40, 26, 1);
   const s = 940;
-  for (let y = 0; y < 18; y++)
-    for (let x = 0; x < 28; x++) {
-      const dx = (x - 13.5) / 13.5, dy = (y - 8.5) / 8.5, r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
+  for (let y = 0; y < 26; y++)
+    for (let x = 0; x < 40; x++) {
+      const dx = (x - 19.5) / 19.5, dy = (y - 12.5) / 12.5, r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
       if (r > 1) continue;
       // 黒い面に、油の浮いたような鈍い緑の照りと、濁った緑の縁（穢れた暗い地面の上でも溜まりと読めるように）。
       const c = r > 0.8 ? 0x4a5a32 : hh(x >> 1, y, 0, s + 1) < 0.14 ? 0x5e7046 : jit(0x0c0e0a, x, y, 0, 0.1);

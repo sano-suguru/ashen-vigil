@@ -75,7 +75,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     id: 'plagueHeap', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
       { item: 'shrouded', rel: 'front', d: [2, 16], n: [4, 7] },
-      { item: 'blackwater', rel: 'front', d: [0, 12], n: [1, 2], optional: true },
+      { item: 'blackwater', rel: 'front', d: [16, 26], n: [1, 2], optional: true }, // 山の下から手前へにじみ出る（山の真下だと亡骸に隠れる）
       { item: 'shrouded', rel: 'around', d: [18, 40], n: [2, 3], optional: true },
       { item: 'shrouded', rel: 'front', d: [40, 80], n: [1, 2], optional: true },
     ],
