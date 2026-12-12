@@ -486,6 +486,34 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
+  test('新しい絵が揃う前にまた替わったら、焼いてあった新しい絵は捨てる', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (![...inner.chunks.values()].some((e) => e.n) && frames < 5000) { ground.draw(ctx, M, view, 0); frames++; }
+      expect(inner.swap!.fade).toBeNaN();
+      ground.setSnow(4, []);
+      expect([...inner.chunks.values()].some((e) => e.n)).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('覚えておける数より多くの塊が見えている時は、替わり目を待たない', () => {
+    const { g, ground, inner } = setup();
+    ground.setSnow(3, []);
+    const k = g.body, wide = { x0: k.x - 6 * CHUNK, y0: k.y - 5 * CHUNK, x1: k.x + 6 * CHUNK, y1: k.y + 5 * CHUNK };
+    const clock = steppingClock();
+    try {
+      ground.draw(ctx, M, wide, 0);
+      expect(inner.swap).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('物の雪の段は、新しい段の絵が揃うまで前の段で、溶かし始めたら新しい段', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);

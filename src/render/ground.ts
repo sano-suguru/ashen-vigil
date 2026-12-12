@@ -943,7 +943,7 @@ export class Ground {
       // 新しい絵が揃うのを待つ間なら、前の絵のまま待ち続ける（焼いた新しい絵は古くなったので、焼き直して置き換える）。
       if (this.swap && (instant || this.swap.fade === this.swap.fade)) this.endSwap(this.swap.fade === this.swap.fade);
       if (this.chunks.size && !instant) this.swap ??= { from: was.step, old: was, fade: NaN };
-      for (const e of this.chunks.values()) e.stale = true;
+      for (const e of this.chunks.values()) { e.stale = true; e.n = undefined; }
       this.job = null;
       return;
     }
@@ -1322,6 +1322,8 @@ export class Ground {
       }
     // 雪の段の替わり目：見えている塊の新しい絵が揃ったら溶かし始め、溶かし終えたら新しい絵に替える。
     let fade = 0;
+    // 覚えておける数より多くの塊が見えていると、焼いた塊を捨てては焼き直すので、新しい絵が揃わない。替わり目を待たずに焼けた所から替える。
+    if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) this.endSwap(this.swap.fade === this.swap.fade);
     const sw = this.swap;
     if (sw) {
       if (sw.fade !== sw.fade && !stale.length) {
