@@ -35,6 +35,12 @@ import * as Watch from './watch';
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
+/**
+ * 数字で進める集落の稼ぎ（1 秒あたり）。一人ずつ働く集落で測った平均に合わせる（tools/sim の sim:raid で近くと遠くを比べて）：
+ * 農夫一人の手入れで畑が育つ量（手入れしなくても育つ分は village.ts で、どちらの集落も同じ）と、狩人一人が持ち帰る食べ物。
+ * 一人ずつ働く時は畑・獲物と倉の間を歩く手間があり、数字の稼ぎがそれより多いと、遠くの集落だけ豊かになる。
+ */
+const FARM_TEND = 0.0015, HUNT_FOOD = 0.031;
 
 // ---- LOD ----
 
@@ -160,13 +166,13 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
-      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * FARM_TEND * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
+  s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
