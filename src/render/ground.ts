@@ -373,6 +373,8 @@ const BAKE_HURRY_MS = 8;
  * 夜明けの光が変わる間に、画面全体で同時に溶けて替わるように、明るさの移りより短くしない。
  */
 export const SNOW_FADE_MS = 2500;
+/** 雪の段の替わり目を待つ間に、新しい地面の絵を WebGL へ渡す、1 フレームの塊の数。 */
+const PRIME_PER_FRAME = 2;
 
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
@@ -995,6 +997,7 @@ export class Ground {
     for (const [key, e] of this.chunks) {
       e.redo = false;
       // いま描いていない塊で新しい段の絵がまだないものは捨てる（前の段の絵のまま、見えてきた所で一つだけ替わらないように）。
+      // 雪のほかの訳で焼き直しを待っていた塊も捨てるが、どのみち焼き直す塊で、輪の内ならまだない塊として前もって焼く。
       if (keep && !e.n && e.stale && e.used !== this.frame) { this.chunks.delete(key); continue; }
       if (!e.n) continue;
       if (!keep) { e.n = undefined; continue; }
@@ -1086,11 +1089,12 @@ export class Ground {
         const key = cx + cy * this.cols, e = this.chunks.get(key);
         if (!e) missing++;
         else if (this.swap && e.stale && (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1)) ring.push(key);
+    // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
       }
     // 輪まで覚えておけない広さでは、捨てては焼き直すのが止まず、焼くべき塊がなくならないので延ばさない。
     const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1;
     if (rw * rh > KEEP) this.hurry = false;
-    else if (stale.length + ring.length + missing >= rw + rh) this.hurry = true;
+    else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     while (performance.now() < end) {
       if (!this.job) {
@@ -1276,13 +1280,15 @@ export class Ground {
    * 塊は継ぎ目が出ないよう少し重ねて描くので、新しい絵は一度別の絵に並べてから薄めて重ねる（塊ごとに薄めて重ねると、重なりが線になる）。
    */
   private draw2d(ctx: CanvasRenderingContext2D, m: number[], shown: readonly Chunk[], cx0: number, cy0: number, cx1: number, fade: number): void {
-    const put = (to: CanvasRenderingContext2D, pick: (e: Chunk) => HTMLCanvasElement) => {
+    const put = (to: CanvasRenderingContext2D, pick: (e: Chunk) => HTMLCanvasElement | undefined) => {
       const w = cx1 - cx0 + 1;
       for (let i = 0; i < shown.length; i++) {
+        const img = pick(shown[i]);
+        if (!img) continue;
         const ox = (cx0 + (i % w)) * CHUNK, oy = (cy0 + Math.floor(i / w)) * CHUNK;
         to.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
         // 継ぎ目が見えないよう、ほんの少し大きく描く。
-        to.drawImage(pick(shown[i]), 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
+        to.drawImage(img, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
       }
       to.setTransform(1, 0, 0, 1, 0, 0);
     };
@@ -1294,7 +1300,8 @@ export class Ground {
     const fc = cv.getContext('2d')!;
     fc.imageSmoothingEnabled = false;
     fc.clearRect(0, 0, W, H);
-    put(fc, (e) => e.n ?? e.c);
+    // 新しい絵のない塊は重ねない（下の前の絵がそのまま見える）。
+    put(fc, (e) => e.n);
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.drawImage(cv, 0, 0);
@@ -1338,12 +1345,21 @@ export class Ground {
         else fade = Math.min(1, Math.max(fade, 1e-3));
       }
     }
+    // 待つ間に、焼けた新しい絵を少しずつ WebGL へ渡しておく（溶かし始めのフレームに、見えている塊の分をまとめて渡さない）。
+    if (gl && this.holding) {
+      const w = cx1 - cx0 + 1;
+      for (let i = 0, sent = 0; i < shown.length && sent < PRIME_PER_FRAME; i++) {
+        const e = shown[i];
+        if (e.n && this.gl!.prime('n', { cx: cx0 + (i % w), cy: cy0 + Math.floor(i / w), gen: e.gen, img: e.n })) sent++;
+      }
+    }
     if (!gl) this.draw2d(ctx, m, shown, cx0, cy0, cx1, fade);
     else if (fade) {
       // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
       this.still.key = ''; this.still.held = false;
       this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m);
-      this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
+      // 新しい絵のない塊は重ねない（同じ絵を n の層にも渡さない）。
+      this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? null), m, undefined, fade);
     } else this.drawStill(ctx, m, view);
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);

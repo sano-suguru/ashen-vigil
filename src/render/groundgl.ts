@@ -261,6 +261,14 @@ export class GroundGL {
       }
   }
 
+  /** 塊の layer の絵を、描く前に渡しておく。まだ渡していなかった（いま渡した）なら true。 */
+  prime(layer: string, c: GlChunk): boolean {
+    const t = this.texes.get(`${layer}:${c.cx + c.cy * 4096}`);
+    if (!c.img || (t && t.gen === c.gen && t.src === c.img)) return false;
+    this.texture(`${layer}:${c.cx + c.cy * 4096}`, c.gen, c.img);
+    return true;
+  }
+
   /** 塊 (cx, cy) の layer from の絵を、layer to の絵として使う（同じ絵を渡し直さない）。to にあった絵は捨てる。 */
   retag(from: string, to: string, cx: number, cy: number): void {
     const key = cx + cy * 4096, t = this.texes.get(`${from}:${key}`);
