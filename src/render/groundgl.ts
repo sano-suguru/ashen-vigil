@@ -4,7 +4,7 @@
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
-import type { LiftField } from './lift';
+import { PAD_HARD, type LiftField } from './lift';
 import { SUN_DIR } from './sun';
 
 /** 網の目の間隔（ワールドの単位）。崖の壁（幅 6）を二目以上で受ける。 */
@@ -97,7 +97,19 @@ void main() {
       vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
       c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
     }
-    if (wall > 0.0) {
+    if (wall > 0.0 && hard > ${(PAD_HARD - 0.5).toFixed(1)}) {
+      // 土台の石積み（render/lift.ts）：崖の岩より暗い石を段に積む。ドット絵に合わせて 1 単位ごとに区切り、段の境の 1 単位を目地にする。
+      // 石の継ぎ目は、段ごとにずらした升で石ごとに明るさを変えて見せる（線で引くと、斜めの網の上で細かい縞になった）。
+      vec2 n = -up;
+      float zc = floor(v_w.z), row = floor(zc / 3.0);
+      vec2 st = floor((floor(v_w.xy) + vec2(mod(row, 2.0) * 2.0)) / 4.0);
+      float stone = hash(st + vec2(row * 7.1, row * 3.3));
+      float joint = mod(zc, 3.0) < 0.5 ? 1.0 : 0.0;
+      float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
+      float k = mix(0.6, 0.9, lit) * (0.84 + stone * 0.26) * (1.0 - joint * 0.18);
+      vec3 w = mix(c.rgb, vec3(118.0, 112.0, 103.0) / 255.0, 0.85) * k;
+      c.rgb = mix(c.rgb, w, wall);
+    } else if (wall > 0.0) {
       vec2 n = -up;
       float col = noise(cell / 2.6);
       float streak = hash(cell);
