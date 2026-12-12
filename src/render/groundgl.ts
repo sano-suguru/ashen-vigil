@@ -167,8 +167,8 @@ void main() {
       float lit = floor(clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(fc + 9.7)) / 4.0;
       vec3 rock = vec3(132.0, 132.0, 128.0) / 255.0;
       float k = mix(0.58, 0.96, lit) * (col > 0.6 ? 1.1 : col > 0.38 ? 1.0 : 0.86) * (streak > 0.85 ? 1.1 : streak < 0.2 ? 0.86 : 1.0) * strata;
-      // 岩に混ぜる土の色は、台の上（壁の上の端の一つ先）の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
-      vec2 top = up * (v + HALF + 1.0) + v_w.xy, tg = vec2(-up.y, up.x);
+      // 岩に混ぜる土の色は、台の上（縁の白っぽい帯の先）の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
+      vec2 top = up * (v + HALF + 4.0) + v_w.xy, tg = vec2(-up.y, up.x);
       vec3 earth = vec3(0.0);
       for (int q = 0; q < 6; q++) earth += texture(u_tex, (top + tg * (float(q) * 2.0 - 5.0) + up * float(q % 2) * 2.0 - u_org) / ${CHUNK.toFixed(1)}).rgb;
       earth /= 6.0;
