@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Shot, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -702,11 +702,15 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     return;
   }
   if (r.task?.kind === 'flee') {
-    const b = g.building(r.task.targetId);
+    const b = r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
     if (!b || !isStanding(b)) {
       const s = nightShelter(g, r);
       if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; }
     }
+  }
+  // 籠もる所がない（どこも崩された）か、着けずに諦めた夜は、そばの敵から離れる（その場で立ち尽くして襲われない）。
+  if ((r.task?.kind === 'flee' && r.task.targetId < 0) || ((!nightShelter(g, r) || heldOutside(g, r)) && foeNear(g, r.x, r.y, FOE_SEE))) {
+    if (runFromFoes(g, r, dt)) return;
   }
   // 運んでいた物は、帰りがけに置いていく。
   if (r.carrying) {
@@ -732,10 +736,51 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
  * そのたびに着けない戸口へ歩き直していた）。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
  */
 function waitOutside(g: Game, r: Resident): boolean {
-  const hold = g.homeHold.get(r.id);
-  if (!hold || hold.day !== g.clock.day || hold.night !== g.night || r.task?.kind === 'flee') return false;
+  if (!heldOutside(g, r) || r.task?.kind === 'flee') return false;
   r.moving = false;
   r.state = 'idle';
+  return true;
+}
+
+/** 籠もる所へ着けないと分かった夜（夜番明けの朝のうち）か。 */
+function heldOutside(g: Game, r: Resident): boolean {
+  const hold = g.homeHold.get(r.id);
+  return !!hold && hold.day === g.clock.day && hold.night === g.night;
+}
+
+/** 籠もる所のない住民が、敵に気づいて離れ始める遠さと、一度に逃げる長さ。 */
+const FOE_SEE = 120, FOE_RUN = 90;
+
+/** (x, y) から d の内にいる、地面の住民を襲える敵（いちばん近いもの）。 */
+function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
+  let best: Undead | undefined, bd = d;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
+    const e = dist(u.x, u.y, x, y);
+    if (e < bd) { bd = e; best = u; }
+  }
+  return best;
+}
+
+/**
+ * 籠もる所のない住民が、そばの敵から離れる向きへ逃げる（着いたら、まだ近ければ次の所を選ぶ）。逃げていれば true。
+ * 敵が見えなくなったら止まる（夜の外を走り回らない）。
+ */
+function runFromFoes(g: Game, r: Resident, dt: number): boolean {
+  const u = foeNear(g, r.x, r.y, FOE_SEE);
+  const t = r.task?.kind === 'flee' && r.task.targetId < 0 ? r.task : null;
+  if (!u && !t) return false;
+  if (!t || (u && dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2)) {
+    if (!u) return false;
+    let dx = r.x - u.x, dy = r.y - u.y;
+    if (Math.hypot(dx, dy) < 1) { const s = sOf(g, r); dx = s ? s.x - u.x : 1; dy = s ? s.y - u.y : 0; }
+    const l = Math.hypot(dx, dy) || 1;
+    const p = standPoint(g, r.x + (dx / l) * FOE_RUN, r.y + (dy / l) * FOE_RUN);
+    setTask(g, r, 'flee', p.x, p.y, -1);
+  }
+  const f = r.task!;
+  r.state = 'flee';
+  if (walkTo(g, r, f.x, f.y, dt, 8)) r.task = null;
   return true;
 }
 
