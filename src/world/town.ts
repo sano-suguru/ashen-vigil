@@ -51,11 +51,8 @@ const TAU = Math.PI * 2;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
 
-/**
- * 水車小屋の向き：水車のある面を、いつものカメラの向き（画面の下）へ向ける。水車は平たい輪なので、横から見ると板一枚になり、
- * 水車だと分からない。真正面にそろえると並んだ町がみな同じに見えるので、場所から少し傾ける（くじは引かない。ほかの物の並びを変えないように）。
- */
-const millRot = (x: number, y: number): number => doorRot(Math.PI / 2) + ((Math.abs(x * 0.37 + y * 0.11) % 1) - 0.5) * 0.7;
+/** 水車小屋の回転：水車のある面（模型の南）を向き φ へ向ける。戸口は反対の北の面にある。 */
+const millRot = (phi: number): number => doorRot(phi);
 
 /**
  * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
@@ -250,10 +247,11 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // 向きは、いちばん近い通りへ正面を向ける。
+        // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
+        if (kind === 'mill') return { x, y, rot: m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
-        return { x, y, rot: kind === 'mill' ? millRot(x, y) : doorRot(phi) };
+        return { x, y, rot: doorRot(phi) };
       }
     }
   }
@@ -288,7 +286,8 @@ function markSpot(
         for (let d = w.d; d >= R * 0.2; d -= 8) {
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
-          if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(p.x, p.y) : doorRot(w.a + Math.PI) };
+          // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
+          if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
@@ -300,7 +299,8 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      return { ...best, rot: kind === 'mill' ? millRot(best.x, best.y) : facing(best.x, best.y) };
+      // 水車小屋は戸口を通りへ向け、水車をその反対（低い外れ）へ向ける。
+      return { ...best, rot: kind === 'mill' ? facing(best.x, best.y) + Math.PI : facing(best.x, best.y) };
     }
     case 'inn': {
       // 通りの入口の脇。

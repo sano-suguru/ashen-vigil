@@ -600,7 +600,7 @@ function originWell(): VoxelModel {
 // 滅んだ町の目印（TOWN_KINDS の並び：mill, inn, smith, market, abbey, fort, quarry, charcoal, ferry, ＋墓所の納骨堂）
 // ---------------------------------------------------------------------------
 
-/** 水車の軸の位置（水車小屋の模型のボクセル）。水車は南の壁ぎわ、戸口の東に立つ。 */
+/** 水車の軸の位置（水車小屋の模型のボクセル）。水車は南（川の側）の壁ぎわに立つ。 */
 export const MILL_WHEEL = { x: 20, y: 19, z: 9 } as const;
 /** 水車の半径（ワールドの単位）。棟の高さまで届く。 */
 const WHEEL_R = 21;
@@ -648,7 +648,7 @@ export function millWheel(): VoxelModel {
 }
 
 function townMill(): VoxelModel {
-  // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南の壁ぎわに羽根の折れた水車が残る。
+  // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南（川の側）の壁ぎわに羽根の折れた水車が残る。
   const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
   const m = new VoxelModel(spec.w, spec.d, spec.h);
   buildHouseBody(m, spec);
@@ -662,9 +662,9 @@ function townMill(): VoxelModel {
     }
   for (let x = 4; x <= 16; x++)
     for (let y = 4; y <= 8; y++) if (hh(x, y, 2, 4503) < 0.45) m.put(x, y, hh(x, y, 3, 4503) < 0.5 ? 0 : 1, withMat(pick(C.char, x, y, 0), MAT.board));
-  // 戸口は南。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
-  for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 16, z, 0);
-  m.box(8, 16, 6, 12, 16, 6, withMat(C.wood[2], MAT.beam));
+  // 戸口は北（町の側。水車のある南は川に向く）。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
+  for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 3, z, 0);
+  m.box(8, 3, 6, 12, 3, 6, withMat(C.wood[2], MAT.beam));
   // 水車の下の、石で組んだ水路（水車そのものは細かい粒の別の部品 millWheel。描くのは renderer の townmark）。
   for (let x = MILL_WHEEL.x - 9; x <= MILL_WHEEL.x + 9; x++) {
     for (const y of [MILL_WHEEL.y - 2, MILL_WHEEL.y + 2]) for (let z = 0; z <= 2; z++) m.put(x, y, z, masonry(x, z, 4506, x, y, { moss: 0.9, dark: true }));
