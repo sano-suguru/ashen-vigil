@@ -35,12 +35,13 @@ export function padded(b: Building): boolean {
 }
 
 /**
- * 土台を据える物の印（番号の和と数を混ぜた物）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
+ * 土台を据える物の印（かき混ぜた番号の和と、数）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
  * 位置も大きさも変わらないので、これが変わらなければ padSpots の答えも変わらない（renderer.ts が毎フレーム見る）。
  */
 export function padsKey(list: readonly Building[]): number {
+  // 番号をかき混ぜてから足す（番号をそのまま足すと、除いた物と建て始めた物の番号の和が同じ時に見落とす）。
   let sum = 0, n = 0;
-  for (const b of list) if (padded(b)) { sum += b.id + 1; n++; }
+  for (const b of list) if (padded(b)) { sum = (sum + Math.imul(b.id ^ 0x5bd1e995, 0x9e3779b1)) | 0; n++; }
   return sum * 4099 + n;
 }
 
