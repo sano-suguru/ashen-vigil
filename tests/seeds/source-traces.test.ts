@@ -17,9 +17,9 @@ test('疫病・群れ・大火・飢えで落ちた廃村は、どの世界で�
       if (!near.length) missing.push(`${sd}:${s.name}（${c}/${s.source!.core}）`);
       if (c === 'famine') {
         famine++;
-        // 穢れの元のまわりに、二人以上が力尽きている。
+        // 穢れの元のまわりに、三人以上が力尽きている（重なる向きしかない骸を除いて、数を減らさない）。
         const n = near.filter((it) => it.thing === 'starved').length;
-        if (n < 2) missing.push(`${sd}:${s.name} の骸が ${n}`);
+        if (n < 3) missing.push(`${sd}:${s.name} の骸が ${n}`);
         bodies += n;
         if (near.some((it) => it.thing === 'granary')) sheds++;
       }

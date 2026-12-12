@@ -15,8 +15,11 @@ export function worldOf(sd: number): World {
 export function worldsWithCause(cause: FallCause, n: number): World[] {
   const out: World[] = [];
   for (let sd = 1; out.length < n && sd <= 60; sd++) {
-    const w = worldOf(sd);
-    if (w.sites.some((s) => s.source?.cause === cause)) out.push(w);
+    // 合わなかった世界は持ち続けない（作り置きを膨らませない）。
+    const w = made.get(sd) ?? new World(sd);
+    if (!w.sites.some((s) => s.source?.cause === cause)) continue;
+    made.set(sd, w);
+    out.push(w);
   }
   return out;
 }

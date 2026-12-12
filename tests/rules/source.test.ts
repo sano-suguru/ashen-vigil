@@ -131,7 +131,14 @@ describe('穢れの元', () => {
     for (const w of famineWorlds()) {
       const items = w.sceneItems.filter((it) => it.scene === 'famineStore');
       const bodies = items.filter((it) => it.thing === 'starved');
-      for (const a of bodies) for (const b of bodies) if (a !== b && a.site === b.site) expect(axisGap(bodyAxis(a), bodyAxis(b)), w.sites[a.site].name).toBeGreaterThanOrEqual(11.9);
+      // 体どうしは、描く絵の縁の揺れの分のゆとりを足して離れる。向きは描く 16 の向きのどれか。
+      for (const a of bodies) for (const b of bodies) if (a !== b && a.site === b.site) expect(axisGap(bodyAxis(a), bodyAxis(b)), w.sites[a.site].name).toBeGreaterThanOrEqual(13.9);
+      for (const a of bodies) expect(Math.abs(Math.round(a.rot / (Math.PI / 8)) * (Math.PI / 8) - a.rot)).toBeLessThan(1e-9);
+      // 空けた麻袋は骸の上にない。
+      for (const k of items.filter((it) => it.thing === 'emptysack')) expect(bodies.every((b) => b.site !== k.site || segPoint(k.x, k.y, bodyAxis(b)) >= 12), w.sites[k.site].name).toBe(true);
+      // 後で置いたほかの場面の物も、蔵にかからない。
+      for (const g of items.filter((it) => it.thing === 'granary'))
+        for (const o of w.sceneItems) if (o.scene !== 'famineStore') expect(Math.hypot(o.x - g.x, o.y - g.y), `${w.sites[g.site].name} の ${o.thing}`).toBeGreaterThan(30);
       for (const g of items.filter((it) => it.thing === 'granary'))
         for (const it of items) if (it !== g && it.site === g.site) expect(Math.hypot(it.x - g.x, it.y - g.y), `${w.sites[g.site].name} の ${it.thing}`).toBeGreaterThan(16);
       for (const c of items.filter((it) => it.thing === 'crow')) {
