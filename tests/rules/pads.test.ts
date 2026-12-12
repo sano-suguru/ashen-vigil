@@ -3,8 +3,11 @@ import { describe, expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
 import { LiftField, type PadSpot } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX, type CliffMap } from '../../src/world/cliffs';
-import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
+
+// 敷地を探す繰り返しで使うので、手元に写す。
+const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 家ほどの大きさの敷地。 */
 const W = 40, D = 30;
@@ -104,19 +107,22 @@ describe('坂に建てた物の土台', () => {
     for (const sp of spots) for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBe(bare.at(x, y));
   });
 
-  test('近くに並んだ土台の間でも、地面の高さは跳ばず、どの敷地もその土台の高さより沈まない', () => {
+  test('近くに並んだ土台の間でも、地面の高さは跳ばず、どの敷地も近くの土台に埋もれない', () => {
     const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
     const lift = new LiftField(slope, 2000, 2000);
-    // 坂の下の家と上の家（間は 12）、横に並んだ家。
+    // 坂の下の家と上の家（間は角で 14 ほど。村の家はこれより離れて建つ）、横に並んだ畑。
     const near: PadSpot[] = [
       { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false },
-      { id: 2, x: 500, y: 500 - D - 12, rot: 0.2, w: W, d: D, field: false },
-      { id: 3, x: 500 + W + 10, y: 505, rot: 0, w: W, d: D, field: true },
+      { id: 2, x: 500, y: 500 - D - 18, rot: 0.2, w: W, d: D, field: false },
+      { id: 3, x: 500 + W + 16, y: 505, rot: 0, w: W, d: D, field: true },
     ];
     lift.setPads(near);
+    // どの敷地も、自分の土台の高さ（敷地のいちばん高い所）で平ら（近くの高い土台の土手に埋もれない）。
     for (const sp of near) {
       const pts = footprint(sp), hi = Math.max(...pts.map(([x, y]) => slope.lift(x, y)));
-      for (const [x, y] of pts) expect(lift.exact(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+      const h0 = lift.exact(sp.x, sp.y);
+      expect(h0).toBeGreaterThanOrEqual(hi - 1e-6);
+      for (const [x, y] of pts) expect(lift.exact(x, y)).toBeCloseTo(h0, 6);
     }
     let jump = 0;
     for (let y = 380; y <= 580; y += 1.5) for (let x = 420; x <= 640; x += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x + 0.05, y) - lift.exact(x, y)));

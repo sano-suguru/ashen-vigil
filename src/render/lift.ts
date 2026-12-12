@@ -1,6 +1,6 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
 // 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けた時と、坂に物を建てた・取り払った時（土台。下）は高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
-import { CLIFF_WALL, type CliffMap, type CliffWall } from '../world/cliffs';
+import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
@@ -8,7 +8,7 @@ const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
 // 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const valueNoise = valueNoise_;
+const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
@@ -247,25 +247,46 @@ function bankOf(m: number): number {
   return PAD_BANK * (1 + (PAD_EARTH - 1) * (1 - m));
 }
 
+/** 土台の高さが物の敷地へ届かないよう押さえる所：低い土台の物の縁から、揺れを見込んで少し外に、幅 PAD_BANK の石積みで切る。 */
+const PAD_GAP = PAD_MARGIN - PAD_WOBBLE - 1.5;
+/** padLift が石積みで押さえた所（押さえた土台、押さえる前の高さ、押さえの石積みの下の縁からの距離）。 */
+interface Cap { q: Pad | null; h: number; e: number }
+const NO_CAP: Cap = { q: null, h: 0, e: 0 };
+const ES = new Float64Array(64);
+
 /**
  * 土台にならした高さ（base は崖だけの高さ）。土台が重なる所は、いちばん高い土台にする（どの土台の高さも途切れずにつながり、
- * 地面を上げるだけなので、いちばん高い物をとれば、土台の間で高さが跳ばず、どの敷地も自分の土台より沈まない）。
+ * 地面を上げるだけなので、土台の間で高さが跳ばない）。
+ * ただ、高い土台の土手は広いので、そのままでは近くの低い物の敷地まで上げて物を沈める。低い土台の物のまわりは、物の縁の少し外から
+ * 低い土台の高さへ急に下ろす（物の裏に石積みの擁壁が立つ。cap に押さえた所を返し、padWall が石積みに塗る）。
  */
-function padLift(list: readonly Pad[], x: number, y: number, base: number): number {
-  let out = base;
-  for (const p of list) {
-    const h = padHeight(p, x, y, base);
-    if (h > out) out = h;
+function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: Cap = NO_CAP): number {
+  let h = base;
+  const n = Math.min(list.length, ES.length);
+  for (let i = 0; i < n; i++) {
+    const p = list[i];
+    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) { ES[i] = NaN; continue; }
+    const e = (ES[i] = padDist(p, x, y)), l = padHeight(p, x, y, base, e);
+    if (l > h) h = l;
   }
+  let c = Infinity, cq: Pad | null = null, ce = 0;
+  for (let i = 0; i < n; i++) {
+    const e = ES[i];
+    if (e !== e) continue;
+    const q = list[i], l = levelOf(q);
+    if (l >= h) continue;
+    const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;
+    if (k < c) { c = k; cq = q; ce = ee; }
+  }
+  const out = c < h ? (c > base ? c : base) : h;
+  if (cap !== NO_CAP) { cap.q = c < h && out > base ? cq : null; cap.h = h; cap.e = ce; }
   return out;
 }
 
-/** 一つの土台だけでならした高さ（土台の外は base）。 */
-function padHeight(p: Pad, x: number, y: number, base: number): number {
-  if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) return base;
+/** 一つの土台だけでならした高さ（土台の外は base。e は padDist）。 */
+function padHeight(p: Pad, x: number, y: number, base: number, e: number): number {
   const level = levelOf(p);
   if (level <= base) return base;
-  const e = padDist(p, x, y);
   if (e <= 0) return level;
   const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
   if (e >= W) return base;
@@ -274,24 +295,34 @@ function padHeight(p: Pad, x: number, y: number, base: number): number {
   return level + (base - level) * k;
 }
 
-const PN = { x: 0, y: 0 };
+const PN = { x: 0, y: 0 }, CAP: Cap = { q: null, h: 0, e: 0 };
 /**
  * 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
- * 土台が重なる所は、高さを決めた（いちばん高い）土台の石積みだけを塗る。
- * v は崖と同じく高い側（土台の側）が負。硬さには、PAD_HARD に石積みらしさを足して入れる（groundgl.ts が土手と石積みを塗り分ける）。
+ * 土台が重なる所は、高さを決めた（いちばん高い）土台の石積みだけを塗り、低い物の裏で押さえた所は擁壁の石積みに塗る。
+ * v は崖と同じく高い側が負。硬さには、PAD_HARD に石積みらしさを足して入れる（groundgl.ts が土手と石積みを塗り分ける）。
  */
 function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
-  const top = padLift(list, x, y, base);
+  const top = padLift(list, x, y, base, CAP);
+  const half = PAD_BANK / 2;
+  if (CAP.q) {
+    const q = CAP.q, step = CAP.h - levelOf(q);
+    const v = half - CAP.e, d = half - Math.abs(v);
+    if (step >= PAD_STEP && d > w.d) {
+      padDist(q, x, y, PN);
+      w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+      w.nx = -PN.x; w.ny = -PN.y; w.hard = PAD_HARD + 1;
+    }
+  }
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
+    const e = padDist(p, x, y, PN);
     // ほかの土台が上に被さって見えない石積みは塗らない。
-    if (padHeight(p, x, y, base) < top - 0.01) continue;
+    if (padHeight(p, x, y, base, e) < top - 0.01) continue;
     const step = levelOf(p) - base;
     if (step < PAD_STEP) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
-    const e = padDist(p, x, y, PN);
-    if (e <= -PAD_BANK || e >= W + PAD_BANK / 2) continue;
-    const v = (e / W) * PAD_BANK - PAD_BANK / 2, d = CLIFF_WALL / 2 - Math.abs(v);
+    if (e <= -PAD_BANK || e >= W + half) continue;
+    const v = (e / W) * PAD_BANK - half, d = half - Math.abs(v);
     if (d <= w.d) continue;
     w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3);
     w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD + m;
