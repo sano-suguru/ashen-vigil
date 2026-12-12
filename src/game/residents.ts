@@ -1,12 +1,12 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Shot, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
@@ -540,7 +540,7 @@ export function lineFor(g: Game, r: Resident): string {
   const peril = Watch.inPeril(g, sOf(g, r), r.x, r.y);
   if (fleeing || peril) {
     // 鴉から逃げている時と、そばにいるのが鴉だけの時は、鴉のことを叫ぶ。
-    const crows = peril === 'crow' || (!peril && r.task!.targetId < 0);
+    const crows = peril === 'crow' || (!peril && r.task!.targetId === -1);
     const list = perilLines(r.job, r.age, fleeing, crows);
     return pickFresh(g, list) ?? g.rng.pick(list);
   }
@@ -701,17 +701,30 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     if (s) { const p = Events.shedOf(g, s); if (walkToSpot(g, r, p.x, p.y, dt, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
-  if (r.task?.kind === 'flee') {
-    const b = g.building(r.task.targetId);
-    if (!b || !isStanding(b)) {
-      const s = nightShelter(g, r);
-      if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; }
-    }
-  }
   // 運んでいた物は、帰りがけに置いていく。
   if (r.carrying) {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
+  }
+  // 敵から離れている途中（runFromFoes）は、逃げる先を籠もる所へ替えない（着けずに諦めた戸口へ戻らない）。籠もる所が戻って
+  //   着けるなら、そちらへ向かう。
+  const held = heldOutside(g, r);
+  const homeless = () => held || !nightShelter(g, r);
+  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT && homeless();
+  if (r.task?.kind === 'flee' && !running) {
+    const b = r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
+    if (!b || !isStanding(b)) {
+      // 着けずに諦めた夜は、諦めた籠もる所へ逃げ先を替えない（逃げをやめ、下で敵から離れるか待つ）。
+      const s = held ? undefined : nightShelter(g, r);
+      if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; } else if (held) r.task = null;
+    }
+  }
+  // 籠もる所がない（どこも崩された）か、着けずに諦めた夜は、そばの敵から離れる（その場で立ち尽くして襲われない）。
+  //   鐘や家を崩された時の、立っている建物への逃げ（flee・evacuate）は、その建物へ向かう方を先にする。
+  const tb = r.task?.kind === 'flee' && r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
+  const toShelter = !!tb && isStanding(tb);
+  if (running || (!toShelter && foeNear(g, r.x, r.y, FOE_SEE) && homeless())) {
+    if (runFromFoes(g, r, dt)) return;
   }
   if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
@@ -732,10 +745,101 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
  * そのたびに着けない戸口へ歩き直していた）。逃げる時（叫び・警鐘）は、待たずに逃げる先へ向かう。
  */
 function waitOutside(g: Game, r: Resident): boolean {
-  const hold = g.homeHold.get(r.id);
-  if (!hold || hold.day !== g.clock.day || hold.night !== g.night || r.task?.kind === 'flee') return false;
+  if (!heldOutside(g, r) || r.task?.kind === 'flee') return false;
   r.moving = false;
   r.state = 'idle';
+  return true;
+}
+
+/** 籠もる所へ着けないと分かった夜（夜番明けの朝のうち）か。 */
+function heldOutside(g: Game, r: Resident): boolean {
+  const hold = g.homeHold.get(r.id);
+  return !!hold && hold.day === g.clock.day && hold.night === g.night;
+}
+
+/** 籠もる所のない住民が、敵に気づいて離れ始める遠さと、一度に逃げる長さ。 */
+const FOE_SEE = 120, FOE_RUN = 90;
+/** 敵から離れる逃げの行き先の番号（建物ではない。鴉から逃げる -1 と分ける：叫ぶ言葉が違う）。 */
+const FOE_FLIGHT = -2;
+
+/** (x, y) から d の内にいる、地面の住民を襲える敵（いちばん近いもの）。 */
+function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
+  let best: Undead | undefined, bd = d;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない
+    const e = dist(u.x, u.y, x, y);
+    if (e < bd && !wallBetween(g.world, x, y, u.x, u.y)) { bd = e; best = u; } // 柵の向こうの敵は届かない
+  }
+  return best;
+}
+
+/**
+ * 籠もる所のない住民が、そばの敵から離れる向きへ逃げる（着いたら、まだ近ければ次の所を選ぶ）。逃げていれば true。
+ * 敵が見えなくなったら止まる（夜の外を走り回らない）。行き先は、輪の内にいれば輪の内の、柵越しでない所から選ぶ（門を叩いて夜の外へ
+ * 出ない）。真っすぐ離れる向きが塞がっていれば、斜めへ逃げる。
+ */
+function runFromFoes(g: Game, r: Resident, dt: number): boolean {
+  const u = foeNear(g, r.x, r.y, FOE_SEE);
+  const t = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT ? r.task : null;
+  if (!u) { if (t) { r.task = null; r.moving = false; } return false; } // 見えなくなったら止まる
+  if (!t || dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2) {
+    // 今の逃げ先がまだ今の所より敵から遠ければ、新しい所が見つからなくてもそこへ逃げ続ける（途中で立ち止まらない）。
+    const keep = t && dist(t.x, t.y, u.x, u.y) > dist(r.x, r.y, u.x, u.y);
+    // 逃げ先が見つからなかった直後は探し直さない（追い詰められた人が毎フレーム探さない）。
+    const p = (noRunUntil.get(r) ?? 0) > nowOf(g) ? null : runSpot(g, r, u);
+    if (p) setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
+    else {
+      if ((noRunUntil.get(r) ?? 0) <= nowOf(g)) noRunUntil.set(r, nowOf(g) + NO_RUN_WAIT);
+      if (!keep) { r.task = null; return false; }
+    }
+  }
+  const f = r.task!;
+  r.state = 'flee';
+  if (walkTo(g, r, f.x, f.y, dt, 8, false) || tookGiveUp(r)) r.task = null;
+  return true;
+}
+
+/** 逃げ先が見つからなかった住民と、また探してよい時刻（保存しない）。 */
+const noRunUntil = new WeakMap<Resident, number>();
+const NO_RUN_WAIT = 0.5;
+/** 逃げ先として選ぶ、今の所からのいちばん短い離れ（walkTo の着いたとみなす遠さより先）。 */
+const RUN_MIN = 16;
+
+/**
+ * 敵 u から離れる逃げ先：まわりの向きのうち、真っすぐ歩いて着けて（回り道で門へ出ない・深い水を渡らない）、ほかの敵のそばでなく、
+ * 敵からいちばん遠くなる所。輪の内にいれば輪の内（縁の手前まで寄せる）。輪の縁へ追い詰められても、縁に沿って逃げられる。
+ * 今より敵に近づく所へは逃げない。
+ */
+function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | null {
+  const s = sOf(g, r);
+  const lim = s && dist(r.x, r.y, s.x, s.y) < ringR(s) ? Math.max(ringR(s) - 20, dist(r.x, r.y, s.x, s.y)) : Infinity;
+  let a = Math.atan2(r.y - u.y, r.x - u.x);
+  if (dist(r.x, r.y, u.x, u.y) < 1) a = s ? Math.atan2(s.y - u.y, s.x - u.x) : 0;
+  const now = dist(r.x, r.y, u.x, u.y);
+  let best: { x: number; y: number } | null = null, bd = now - 2; // 縁に沿う横へは、敵からの遠さがほぼ変わらない
+  for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+    let x = r.x + Math.cos(a + da) * FOE_RUN, y = r.y + Math.sin(a + da) * FOE_RUN;
+    if (s && lim < Infinity) {
+      const e = dist(x, y, s.x, s.y);
+      if (e > lim) { x = s.x + ((x - s.x) / e) * lim; y = s.y + ((y - s.y) / e) * lim; }
+    }
+    const p = standPoint(g, x, y), d = dist(p.x, p.y, u.x, u.y);
+    // 一歩も動かない所（縁へ寄せた・立てる所へ寄せた結果が今の所）は逃げ先にしない。
+    if (d <= bd || dist(p.x, p.y, r.x, r.y) < RUN_MIN || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
+    if (g.undead.some((o) => o !== u && o.deadT <= 0 && o.hp > 0 && o.kind !== 'crow' && hits(W_FOOT, o) && dist(o.x, o.y, p.x, p.y) < FOE_SEE / 2 && !wallBetween(g.world, p.x, p.y, o.x, o.y))) continue;
+    best = p; bd = d;
+  }
+  return best;
+}
+
+/** (x0, y0) から (x1, y1) まで、間のマスがどれも住民の通れるマスで、深い水を渡らないか（建物・柵・門・水を回り込まずに着ける）。 */
+function straightWalk(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+  const w = g.world, k0 = w.cellOf(x0, y0), n = Math.ceil(dist(x0, y0, x1, y1) / (CELL / 3));
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n, k = w.cellOf(x, y);
+    if (k !== k0 && !residentPassable(w, k)) return false;
+    if (!w.canWade(x0 + ((x1 - x0) * (i - 1)) / n, y0 + ((y1 - y0) * (i - 1)) / n, x, y)) return false;
+  }
   return true;
 }
 
