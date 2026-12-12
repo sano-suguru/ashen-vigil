@@ -399,10 +399,14 @@ export class World {
    */
   private riverCells: Int32Array | null = null;
   /**
-   * 地図全体を作り直す間だけ持つ、崖の帯のマスを測った結果（マスごとに、塞ぐ等高線の番号。0x7f はまだ測っていない、-1 は塞がない）。
-   * 隣り合う崖の物の届く所は大きく重なり、同じマスを物の数だけ測り直していた。測る値は崖の物の並びと片付けで決まり、作り直す間は変わらない。
+   * 地図全体を作り直す時に使う、崖の帯のマスを測った結果（マスごとに、塞ぐ等高線の番号。0x7f はまだ測っていない、-1 は塞がない）。
+   * 隣り合う崖の物の届く所は大きく重なり、同じマスを物の数だけ測り直していた。測る値は地形（作った後は変わらない）と、
+   * 崖の物の場所・等高線・片付けだけで決まるので、それが前に作り直した時と同じ（cliffMemoKey）なら、次に作り直す時も使い回す。
+   * 作り直す間（cliffMemoOn）のほかは使わない（片付けた直後のまわりだけの直しは、変わった崖のそばを測り直す）。
    */
   private cliffMemo: Int8Array | null = null;
+  private cliffMemoKey = '';
+  private cliffMemoOn = false;
 
   /**
    * シードから世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
@@ -2334,9 +2338,18 @@ export class World {
       this.baseNav[GRID_W - 1 + gy * GRID_W] = N_BLOCK;
     }
     this.propCell.fill(-1);
-    this.cliffMemo = new Int8Array(this.ground.length).fill(CLIFF_UNMEASURED);
+    let key = '';
+    for (let i = 0; i < this.props.length; i++) {
+      const p = this.props[i];
+      if (p.kind === 'cliff') key += `${i},${p.x},${p.y},${p.level},${p.hidden ? 1 : 0};`;
+    }
+    if (!this.cliffMemo || key !== this.cliffMemoKey) {
+      this.cliffMemo = new Int8Array(this.ground.length).fill(CLIFF_UNMEASURED);
+      this.cliffMemoKey = key;
+    }
+    this.cliffMemoOn = true;
     for (let i = 0; i < this.props.length; i++) this.markProp(i);
-    this.cliffMemo = null;
+    this.cliffMemoOn = false;
     for (const s of this.sites) this.blockAltar(s);
   }
 
@@ -2496,7 +2509,7 @@ export class World {
    * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
    */
   eachCliffCell(p: Prop, each: (k: number) => void): void {
-    const memo = this.cliffMemo;
+    const memo = this.cliffMemoOn ? this.cliffMemo : null;
     this.eachCliffReach(p, (k) => {
       if (!memo) { if (this.cliffCellLevel(k) === p.level) each(k); return; }
       let li = memo[k];

@@ -105,7 +105,8 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
 });
 
 test('地図全体を作り直す時の崖の帯のマスは、崖の物ごとに一つずつ測った時と同じ（崖を片付けた後も）', () => {
-  // 作り直す間は、重なる崖の物どうしでマスを測った結果を使い回す（world.ts の cliffMemo）。使い回しても、物ごとに測り直した時とマスが変わらない。
+  // 作り直す時は、重なる崖の物どうしで、また崖が変わらなければ前に作り直した時と、マスを測った結果を使い回す（world.ts の cliffMemo）。
+  // 使い回しても、物ごとに測り直した時とマスが変わらない。
   const g = newGame();
   const w = g.world;
   const marked = (): Map<Prop, number[]> => {
@@ -135,11 +136,13 @@ test('地図全体を作り直す時の崖の帯のマスは、崖の物ごと�
     return n;
   };
   const n0 = check('始まり');
+  expect(check('崖が変わらないまま作り直した時')).toBe(n0);
   const shown = () => w.props.filter((p) => p.kind === 'cliff' && !p.hidden);
   for (const p of shown().slice(0, 3)) w.openSettlement(p.x, p.y, 120);
   const n1 = check('集落を開いた後');
   for (const p of shown().slice(10, 25)) p.hidden = true;
   const n2 = check('崖を片付けた後');
+  expect(check('片付けた後にもう一度作り直した時')).toBe(n2);
   expect(n1, '集落を開くと崖が減る').toBeLessThan(n0);
   expect(n2, '片付けると崖が減る').toBeLessThan(n1);
 });
