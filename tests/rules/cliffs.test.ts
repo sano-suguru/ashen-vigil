@@ -1,9 +1,10 @@
 // 崖の置き方と形（設計書 §17）：崖は高地の大きな縁にだけ続き、形は地形の等高線に沿う。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { CLIFF_MIN_CHAIN, CLIFF_MIN_HILL, CLIFF_PROP_GAP, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { CliffMap, CLIFF_JUT, CLIFF_RISE, CLIFF_RISE_HI, CLIFF_RISE_LO, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
+import type { Prop } from '../../src/game/types';
 import { newGame, SEED } from '../helpers/game';
 
 describe('崖（§17）', () => {
@@ -101,6 +102,46 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
     expect(cells).toBeGreaterThan(1000);
     expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
   }
+});
+
+test('地図全体を作り直す時の崖の帯のマスは、崖の物ごとに一つずつ測った時と同じ（崖を片付けた後も）', () => {
+  // 作り直す間は、重なる崖の物どうしでマスを測った結果を使い回す（world.ts の cliffMemo）。使い回しても、物ごとに測り直した時とマスが変わらない。
+  const g = newGame();
+  const w = g.world;
+  const marked = (): Map<Prop, number[]> => {
+    const seen = new Map<Prop, number[]>();
+    const real = w.eachCliffCell.bind(w);
+    const spy = vi.spyOn(w, 'eachCliffCell').mockImplementation((p, each) => {
+      const ks: number[] = [];
+      seen.set(p, ks);
+      real(p, (k) => { ks.push(k); each(k); });
+    });
+    w.rebuildBaseNav();
+    spy.mockRestore();
+    return seen;
+  };
+  const check = (when: string): number => {
+    const seen = marked();
+    expect(seen.size, `${when}：崖がある`).toBeGreaterThan(20);
+    const bad: string[] = [];
+    let n = 0;
+    for (const [p, ks] of seen) {
+      const one: number[] = [];
+      w.eachCliffCell(p, (k) => one.push(k));
+      if (one.join() !== ks.join()) bad.push(`(${p.x | 0},${p.y | 0})`);
+      n += ks.length;
+    }
+    expect(bad, `${when}：使い回して測ったマスが違う崖`).toEqual([]);
+    return n;
+  };
+  const n0 = check('始まり');
+  const shown = () => w.props.filter((p) => p.kind === 'cliff' && !p.hidden);
+  for (const p of shown().slice(0, 3)) w.openSettlement(p.x, p.y, 120);
+  const n1 = check('集落を開いた後');
+  for (const p of shown().slice(10, 25)) p.hidden = true;
+  const n2 = check('崖を片付けた後');
+  expect(n1, '集落を開くと崖が減る').toBeLessThan(n0);
+  expect(n2, '片付けると崖が減る').toBeLessThan(n1);
 });
 
 test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {

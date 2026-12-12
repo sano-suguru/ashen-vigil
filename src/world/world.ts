@@ -31,6 +31,8 @@ const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, cl
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
+/** 崖の帯のマスを、まだ測っていない印（World.cliffMemo）。 */
+const CLIFF_UNMEASURED = 0x7f;
 /** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
 export const CLIFF_PROP_GAP = 8;
 /** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
@@ -396,6 +398,11 @@ export class World {
    * 初めて要った時に作り、水のマスが変わったら（大橋を直す・崩す）捨てる。
    */
   private riverCells: Int32Array | null = null;
+  /**
+   * 地図全体を作り直す間だけ持つ、崖の帯のマスを測った結果（マスごとに、塞ぐ等高線の番号。0x7f はまだ測っていない、-1 は塞がない）。
+   * 隣り合う崖の物の届く所は大きく重なり、同じマスを物の数だけ測り直していた。測る値は崖の物の並びと片付けで決まり、作り直す間は変わらない。
+   */
+  private cliffMemo: Int8Array | null = null;
 
   /**
    * シードから世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
@@ -2321,7 +2328,9 @@ export class World {
       this.baseNav[GRID_W - 1 + gy * GRID_W] = N_BLOCK;
     }
     this.propCell.fill(-1);
+    this.cliffMemo = new Int8Array(this.ground.length).fill(CLIFF_UNMEASURED);
     for (let i = 0; i < this.props.length; i++) this.markProp(i);
+    this.cliffMemo = null;
     for (const s of this.sites) this.blockAltar(s);
   }
 
@@ -2481,26 +2490,39 @@ export class World {
    * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
    */
   eachCliffCell(p: Prop, each: (k: number) => void): void {
-    const m = this.cliffs;
+    const memo = this.cliffMemo;
     this.eachCliffReach(p, (k) => {
-      const gx = k % GRID_W, gy = (k - gx) / GRID_W, x0 = gx * CELL, y0 = gy * CELL;
-      if (!m.at(x0 + CELL / 2, y0 + CELL / 2, CLIFF_CELL_REACH) || m.li !== p.level) return;
-      if (cliffBlocks(m.v, m.f, m.rise)) { each(k); return; }
-      // 角を測るのは、真ん中が帯の近くのマスだけ（勾配の変わる所でも、真ん中から角までの距離の見積もりは数倍にしか伸びない。遠いマスの角は壁にかからない）。
-      if (m.v > CORNER_NEAR || m.v < -CORNER_NEAR) return;
-      // 人はマスの中のどこにでも立つ。等高線からの距離の見積もりがずれる所では、真ん中が帯の外でも壁がマスにかかるので、角も見る
-      // （壁にかかるマスを通すと、そこに立つ人は壁の途中に浮いて描かれる）。壁が角と角の間を通ることもあるので、
-      // 角の距離の幅が壁にかかるかで見る（距離はマスの中ではほぼまっすぐに変わる）。崖の消える先では壁の高さもマスの中で変わるので、
-      // 壁の高さはいちばん高い角で見る。
-      let lo = Infinity, hi = -Infinity, tall = false;
-      for (let c = 0; c < 4; c++) {
-        if (!m.at(x0 + (c & 1) * CELL, y0 + (c >> 1) * CELL, CLIFF_CELL_REACH) || m.li !== p.level) continue;
-        if (cliffTall(m.f, m.rise)) tall = true;
-        if (m.v < lo) lo = m.v;
-        if (m.v > hi) hi = m.v;
-      }
-      if (tall && lo < CLIFF_WALL / 2 && hi > -CLIFF_WALL / 2) each(k);
+      if (!memo) { if (this.cliffCellLevel(k) === p.level) each(k); return; }
+      let li = memo[k];
+      if (li === CLIFF_UNMEASURED) memo[k] = li = this.cliffCellLevel(k);
+      if (li === p.level) each(k);
     });
+  }
+
+  /**
+   * マス k が崖の帯のマスなら、その等高線の番号（どの崖の物の帯かは、物の level がこれと同じかで決まる）。帯のマスでなければ -1。
+   * 真ん中に近い等高線の崖だけを見る（真ん中の等高線と違う崖の物は、このマスを塞がない）。
+   */
+  private cliffCellLevel(k: number): number {
+    const m = this.cliffs;
+    const gx = k % GRID_W, gy = (k - gx) / GRID_W, x0 = gx * CELL, y0 = gy * CELL;
+    if (!m.at(x0 + CELL / 2, y0 + CELL / 2, CLIFF_CELL_REACH)) return -1;
+    const level = m.li;
+    if (cliffBlocks(m.v, m.f, m.rise)) return level;
+    // 角を測るのは、真ん中が帯の近くのマスだけ（勾配の変わる所でも、真ん中から角までの距離の見積もりは数倍にしか伸びない。遠いマスの角は壁にかからない）。
+    if (m.v > CORNER_NEAR || m.v < -CORNER_NEAR) return -1;
+    // 人はマスの中のどこにでも立つ。等高線からの距離の見積もりがずれる所では、真ん中が帯の外でも壁がマスにかかるので、角も見る
+    // （壁にかかるマスを通すと、そこに立つ人は壁の途中に浮いて描かれる）。壁が角と角の間を通ることもあるので、
+    // 角の距離の幅が壁にかかるかで見る（距離はマスの中ではほぼまっすぐに変わる）。崖の消える先では壁の高さもマスの中で変わるので、
+    // 壁の高さはいちばん高い角で見る。
+    let lo = Infinity, hi = -Infinity, tall = false;
+    for (let c = 0; c < 4; c++) {
+      if (!m.at(x0 + (c & 1) * CELL, y0 + (c >> 1) * CELL, CLIFF_CELL_REACH) || m.li !== level) continue;
+      if (cliffTall(m.f, m.rise)) tall = true;
+      if (m.v < lo) lo = m.v;
+      if (m.v > hi) hi = m.v;
+    }
+    return tall && lo < CLIFF_WALL / 2 && hi > -CLIFF_WALL / 2 ? level : -1;
   }
 
   /**
