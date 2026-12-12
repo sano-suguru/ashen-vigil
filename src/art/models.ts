@@ -63,8 +63,15 @@ export type ModelName =
   | 'wetrock'
   | 'driftwood'
   | 'snag'
-  | 'boulder';
+  | 'boulder'
+  | 'wallpiece';
 
+/**
+ * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
+ * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
+ */
+export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep'] as const;
+export type PieceBase = (typeof PIECE_BASES)[number];
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
   chapel: 20 * 5,
@@ -122,6 +129,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   driftwood: 6,
   snag: 3,
   boulder: 3,
+  // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
+  wallpiece: PIECE_BASES.length * 3 * 16,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -179,8 +188,35 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
+    case 'wallpiece': return wallPiece(v);
   }
   return new VoxelModel(1, 1, 1);
+}
+
+/** 切る数（1 は切らない）。 */
+export const PIECE_COUNTS = [1, 2, 4, 8] as const;
+
+/** n 等分した p 番目の切れの、模型の x の範囲（x0 から x1 の手前まで）。 */
+export function pieceSpan(w: number, n: number, p: number): [number, number] {
+  return [Math.round((w * p) / n), Math.round((w * (p + 1)) / n)];
+}
+
+/** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。 */
+export function pieceVariant(base: PieceBase, v: number, n: number, p: number): number {
+  return ((PIECE_BASES.indexOf(base) * 3 + v) << 4) | (n + p);
+}
+
+function wallPiece(code: number): VoxelModel {
+  const bv = code >> 4, k = code & 15;
+  const n = k >= 8 ? 8 : k >= 4 ? 4 : 2;
+  const src = buildModel(PIECE_BASES[Math.floor(bv / 3)], bv % 3);
+  const [x0, x1] = pieceSpan(src.w, n, k - n);
+  const m = new VoxelModel(x1 - x0, src.d, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = 0; y < src.d; y++)
+      for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
+  m.smallStones = src.smallStones;
+  return m;
 }
 
 // ---------------------------------------------------------------------------

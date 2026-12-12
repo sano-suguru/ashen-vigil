@@ -7,12 +7,13 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import type { PadSpot } from './lift';
+import { pieceBase, wallPieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
-import { treeVariant, GATE_POST } from '../art/models';
+import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -708,16 +709,33 @@ export class Renderer {
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
 
+  /** 土台を据え直した回数（切って立てる物の切り方を、据え直した地面で測り直す）。 */
+  private padVer = 0;
+  private pieceCache = new WeakMap<Building, { ver: number; n: number; at: { x: number; y: number }[] }>();
+
+  /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
+  private piecesOf(b: Building): { n: number; at: { x: number; y: number }[] } | null {
+    const lift = this.cam.ground;
+    if (!lift || !pieceBase(b.type)) return null;
+    let e = this.pieceCache.get(b);
+    if (!e || e.ver !== this.padVer) {
+      e = { ver: this.padVer, ...wallPieces(lift, b.x, b.y, b.rot, Math.round(b.w / BUILDING_SCALE), BUILDING_SCALE) };
+      this.pieceCache.set(b, e);
+    }
+    return e.n > 1 ? e : null;
+  }
+
   /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号（変わった時だけ合わせ直す）。 */
   private padsOf: { list: Building[] | null; n: number; last: number } = { list: null, n: -1, last: -1 };
 
-  /** 坂に建てた物の下を土台にならす（render/lift.ts）。柵・石壁と柵の踏み台は輪に沿って並ぶので、土台を据えない。 */
+  /** 坂に建てた物の下を土台にならす（render/lift.ts）。柵・石壁と柵の踏み台は輪に沿って長く並ぶので、土台を据えずに切って立てる（piecesOf）。 */
   private syncPads(g: Game): void {
     const list = g.buildings, p = this.padsOf, last = list.length ? list[list.length - 1].id : -1;
     if (!this.ground?.lifted || (p.list === list && p.n === list.length && p.last === last)) return;
     p.list = list; p.n = list.length; p.last = last;
     const spots: PadSpot[] = [];
-    for (const b of list) if (!isWall(b.type) && b.type !== 'fencestep') spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
+    this.padVer++;
+    for (const b of list) if (!pieceBase(b.type)) spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
     this.ground.setPads(spots);
   }
 
@@ -2561,7 +2579,25 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       const occ = !BUILD_DEFS[b.type].walkable;
       const scaffold = this.scaffoldOf(b, ex.time);
-      list.push({ key, draw: () => {
+      const pieces = this.piecesOf(b);
+      if (pieces) {
+        // 坂に立つ柵・石壁・踏み台は、切れごとにその所の地面に立て、その所の前後で並べる（render/pieces.ts）。
+        const base = pieceBase(b.type)!, mid = pieces.n >> 1;
+        pieces.at.forEach((at, p) => {
+          const pk = keyOf(at.x, at.y), pv = (lk: { variant: number }) => pieceVariant(base, lk.variant, pieces.n, p);
+          list.push({ key: pk, draw: () => {
+            const lk = this.lookOf(g, b), v = pv(lk), a = this.cam.angle + b.rot;
+            const ruin = bakedFall('wallpiece', v, a, lk.ruin, lk.cut, BUILDING_SCALE);
+            this.occluding = occ;
+            this.drawModel('wallpiece', v, at.x, at.y, a, ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
+            this.occluding = false;
+            if (p === mid) this.buildingExtras(g, b, ex.time);
+          }, shadow: () => {
+            const lk = this.lookOf(g, b);
+            this.castShadow('wallpiece', pv(lk), at.x, at.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
+          } });
+        });
+      } else list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, see);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
@@ -2860,6 +2896,8 @@ export class Renderer {
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
     if (this.now - t >= FALL_SEC) return lk;
+    // 切って立てる物は、切れごとに焼けた段へ下げる（描く所で）。
+    if (this.piecesOf(b)) return { ...lk, ruin: fallingRuin(this.now - t, FALL_SEC) };
     return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
   }
 
@@ -3434,6 +3472,12 @@ export class Renderer {
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see, false, 0, b.id);
+    this.buildingExtras(g, b, time);
+  }
+
+  /** 建物の模型の上に描き足す物（鐘を先に焼く・炎・傷んだ時の体力）。 */
+  private buildingExtras(g: Game, b: Building, time: number): void {
+    const { model, variant, ruin, cut } = this.lookOf(g, b);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
     if (b.type === 'chapel' && this.camStill && !this.snowFade && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
