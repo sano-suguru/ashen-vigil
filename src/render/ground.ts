@@ -13,6 +13,7 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { burntTowns, BURNT_OUT } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
@@ -381,8 +382,6 @@ const SNOW_OBJECTS_WAIT_MS = 1500;
 type Blight = World['blights'][number] & { reach: number };
 type Safe = World['blightSafe'][number];
 type Scorch = World['scorches'][number];
-/** 火で落ちた廃村の煤は、荒れた土の揺れた縁（場所の半径の外まで）まで描く。 */
-const BURNT_OUT = 1.2;
 
 /** 地面に焼く雪：深さの段（0 は雪がない）と、まわりの雪が溶ける暖かい所と、雪の残る建物の陰。 */
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
@@ -447,7 +446,7 @@ class ChunkBake {
   readonly safe: Safe[];
   readonly scorches: Scorch[];
   /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
-  readonly burnt: { x: number; y: number; r: number }[];
+  readonly burnt: { x: number; y: number; r: number; purified?: boolean }[];
   readonly frozen: boolean;
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
@@ -504,7 +503,7 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.burnt = world.sites.filter((s) => s.source?.cause === 'fire' && hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
+    this.burnt = burntTowns(world).filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
     this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
@@ -774,6 +773,15 @@ class ChunkBake {
           }
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
+      }
+      // 火で落ちた廃村の煤の濃い所には、浄められるまで熾火の粒が残る（§51。燻るのは穢れのせい）。穢れた土の上にも見えるよう、穢れの後に描く。
+      // 浄めると穢れが消えて地面が焼き直され、粒も消える。
+      if (g === G_RUIN && h < 0.03 && this.burnt.length) for (const bt of this.burnt) {
+        if (bt.purified) continue;
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        if (valueNoise(x / 16, y / 16, seed + 311) > 0.55) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
+        break;
       }
       if (rowCliffs.length) {
         let near = false;

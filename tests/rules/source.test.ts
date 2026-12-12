@@ -4,6 +4,7 @@ import { World } from '../../src/world/world';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
+import { burntAt } from '../../src/render/burnt';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 
@@ -60,6 +61,18 @@ describe('穢れの元', () => {
       }
     }
     expect(n).toBeGreaterThan(0);
+  });
+
+  test('大火で落ちた廃村だけが、家の跡と目印まで煤ける町に数えられる（ほかの落ち方の町は煤けない）', () => {
+    for (const w of worlds) {
+      for (const s of w.sites) {
+        const fire = s.source?.cause === 'fire';
+        expect(burntAt(w, s.x, s.y) === s, s.name).toBe(fire);
+        // 目印は場所の中に立つので、煤ける町なら目印も煤ける所にある。
+        const mark = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r);
+        if (mark) expect(burntAt(w, mark.x, mark.y) === s, s.name).toBe(fire);
+      }
+    }
   });
 
   test('目印の大きさにかかわらず、疫病・群れ・大火のどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
