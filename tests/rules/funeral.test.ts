@@ -155,6 +155,8 @@ describe('主人公が亡骸を担ぐ', () => {
     c.x = spot.x; c.y = spot.y; c.sid = -1;
     teleport(g, c.x, c.y);
     g.undead = [];
+    // 野で何もない所にする（そばの木・岩は伐り尽くしたことに）。
+    for (const p of g.world.props) if ((p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - c.x, p.y - c.y) < 60) p.amount = 0;
     expect(Funeral.shoulder(g, c)).toBeNull();
     expect(findTarget(g)?.kind).toBe('lower');
     g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, load: { food: 1 } });

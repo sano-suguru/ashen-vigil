@@ -61,13 +61,19 @@ describe('水の見た目の値', () => {
     // 口から離れた所まで川が湖の中を抜ける、大きな湖のある世界で見る。
     const w = newGame().world, L = riverLooks(w);
     const s = newShore();
+    // 湖と川の水が触れる所：湖のマスで、隣に湖の外の水のマスがある所（川の口だけでなく、川が湖の縁に沿って流れる所も）。
+    const touch: { x: number; y: number }[] = [];
+    for (let k = GRID_W; k < w.water.lake.length - GRID_W; k++) {
+      if (w.water.lake[k] < 0) continue;
+      if ([1, -1, GRID_W, -GRID_W].some((d) => w.water.lake[k + d] < 0 && w.water.edge[k + d] < 0)) touch.push({ x: (k % GRID_W) * CELL + CELL / 2, y: Math.floor(k / GRID_W) * CELL + CELL / 2 });
+    }
     let seen = 0;
     for (const r of w.rivers)
       for (const p of r.pts) {
         const k = Math.floor(p.x / CELL) + Math.floor(p.y / CELL) * GRID_W;
         if (w.water.lake[k] < 0 || w.water.lakeAt(p.x, p.y) > -12) continue; // 岸から離れた湖の中だけ
-        // 川の口の近くは、湖と川の水が触れる所として陸までの距離で測る（湖と川の水が触れる所の試し）。
-        if (L.mouths.some((m) => Math.hypot(p.x - m.x, p.y - m.y) < 80)) continue;
+        // 湖と川の水が触れる所の近くは、陸までの距離で測る（湖と川の水が触れる所の試し）。
+        if (L.mouths.some((m) => Math.hypot(p.x - m.x, p.y - m.y) < 80) || touch.some((t) => Math.hypot(p.x - t.x, p.y - t.y) < 80)) continue;
         seen++;
         shoreAt(w, p.x, p.y, s);
         expect(s.lake).toBe(true);
