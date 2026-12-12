@@ -3378,7 +3378,8 @@ export function births(g: Game, s: Settlement): void {
 
 /** 空いた役目を埋める。 */
 export function assignJobs(g: Game, s: Settlement): void {
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
   const want = (): Job => {
     const n = adults.length;
@@ -3407,8 +3408,10 @@ export function assignJobs(g: Game, s: Settlement): void {
       setJob(g, s, r, j);
     }
   }
-  // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
-  for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
+  // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから。農夫は畑があれば：農夫が開拓や移り住みで出ていくと、
+  //   実った畑を誰も刈らずに飢える）。
+  const farms = g.bOf(s).some((b) => b.type === 'farm');
+  for (const j of ['priest', 'carpenter', ...(farms ? ['farmer'] : []), ...(smithyUp ? ['blacksmith'] : [])] as Job[]) {
     if (count(j) === 0) {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;

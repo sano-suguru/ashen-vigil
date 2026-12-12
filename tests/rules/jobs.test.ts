@@ -268,6 +268,19 @@ describe('祓い手', () => {
 });
 
 describe('務めの割り当て', () => {
+  test('畑があるのに農夫が欠けたら、採集人か狩人を農夫に回す（主人公は農夫に数えない）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    expect(g.bOf(s).some((b) => b.type === 'farm'), '始まりの集落に畑がある').toBe(true);
+    hero.job = 'farmer';
+    for (const r of g.rOf(s)) if (r !== hero && r.job === 'farmer') r.job = 'gatherer';
+    expect(g.rOf(s).some((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')).toBe(true);
+    Residents.assignJobs(g, s);
+    expect(g.rOf(s).filter((r) => r !== hero && r.job === 'farmer').length).toBeGreaterThan(0);
+    expect(hero.job).toBe('farmer');
+  });
+
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;
