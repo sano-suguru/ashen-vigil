@@ -1,6 +1,6 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { footprint, eachFootCell } from '../../src/game/footprint';
+import { footprint, footBox } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
 import { World, shedOutline, SOLID_SCENE, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
@@ -202,8 +202,11 @@ describe('穢れの元', () => {
         const solid = SOLID_SCENE[it.thing];
         if (!solid) continue;
         n++;
-        // 模型から作った足あと（膝より高い壁・柱）のマスは、どれも塞がる。
-        eachFootCell(footprint(solid.foot)!, it.x, it.y, it.rot, (k) => expect(w.baseNav[k], `${w.sites[it.site].name} の ${it.thing}`).toBe(N_BLOCK));
+        // 模型から作った足あとを囲む四角の内は、壁の上も中も、どこを 2 単位おきに踏んでも塞がっている（壁が薄くても飛ばさない）。
+        const [u0, u1, v0, v1] = footBox(footprint(solid.foot)!);
+        for (let u = u0; u <= u1; u += 2)
+          for (let v = v0; v <= v1; v += 2)
+            expect(w.baseNav[w.cellOf(it.x + u * Math.cos(it.rot) - v * Math.sin(it.rot), it.y + u * Math.sin(it.rot) + v * Math.cos(it.rot))], `${w.sites[it.site].name} の ${it.thing} (${u}, ${v})`).toBe(N_BLOCK);
         const base = w.cliffs.lift(it.x, it.y);
         for (let d = 0; d <= solid.r + 30; d += 8) for (let k = 0; k < 12; k++) expect(w.cliffs.lift(it.x + Math.cos(k * Math.PI / 6) * d, it.y + Math.sin(k * Math.PI / 6) * d)).toBeLessThanOrEqual(base + 1);
       }
@@ -234,7 +237,7 @@ describe('穢れの元', () => {
         const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
         // 蔵の真ん中と奥は塞ぐ（壁と屋根の下。塞ぐマスの形そのものは、模型の足あとと突き合わせるテストで見る）。
         for (const v of [-5, 0]) expect(w.baseNav[at(v)], `${w.sites[it.site].name} (${v})`).toBe(N_BLOCK);
-        expect(w.baseNav[at(12)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は壁と同じマスにかかることがある）
+        expect(w.baseNav[at(18)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
         const f = w.altarFront(w.sites[it.site]);
         expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
       }

@@ -63,6 +63,16 @@ export function maxFootReach(): number {
  * (x, y) に向き rot で置いた形が覆うマスを、一つずつ渡す。マスの真ん中が膝より高い柱の上にあるマスだけ
  * （建物の体と同じ決まり。マスより細い物は、マスの真ん中にかかった時だけ塞ぐ）。渡した数を返す。
  */
+/**
+ * 足あとの形を囲む四角（模型の真ん中から、向きに沿った横 u と前後 v の範囲。ワールドの単位）。
+ * 人と同じ粒の小さな模型（壁が 2 単位ほど）は、マスの真ん中だけで見ると壁の行を飛ばすので、この四角で塞ぐ（world.ts の場面の建物）。
+ */
+export function footBox(f: Footprint): [number, number, number, number] {
+  let x0 = f.w, x1 = -1, y0 = f.d, y1 = -1;
+  for (let y = 0; y < f.d; y++) for (let x = 0; x < f.w; x++) if (f.bits[x + y * f.w]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return [(x0 - f.w / 2) * f.s, (x1 + 1 - f.w / 2) * f.s, (y0 - f.d / 2) * f.s, (y1 + 1 - f.d / 2) * f.s];
+}
+
 export function eachFootCell(f: Footprint, x: number, y: number, rot: number, each: (k: number) => void): number {
   const ca = Math.cos(rot), sa = Math.sin(rot);
   const R = f.reach + CELL;
@@ -82,12 +92,13 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
   return n;
 }
 
+/** 歩けるマスを塞ぐ場面の物の模型（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
+export const SCENE_SOLIDS = [17, 20, 21] as const;
+
 /**
  * 表に入れる形：[形の名前, 模型の名前, 型（いくつかなら重ねた形）, 模型のマス一つの大きさ]。
  * 建物は BUILDING_SCALE、地形の物は PROP_SCALE（constants.ts）で描くのと同じ大きさ。
  */
-/** 歩けるマスを塞ぐ場面の物の模型（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
-export const SCENE_SOLIDS = [17, 20, 21] as const;
 export function footSources(): [string, string, number[], number][] {
   const range = (n: number) => Array.from({ length: n }, (_, i) => i);
   const B = 2.5;

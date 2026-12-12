@@ -2208,11 +2208,12 @@ export class Renderer {
    * 骸は家の後に重ねるので、切らないと手前の壁の上に骸がかかる。壁の内の形の中なら、手前の壁より奥で、奥の壁より手前にある。
    */
   private drawBed(it: { x: number; y: number; rot: number }, bed: { sp: ReturnType<typeof abedFigure>; x: number; y: number }): void {
-    const c = Math.cos(it.rot), sn = Math.sin(it.rot), ctx = this.ctx;
-    const path = new Path2D();
-    [[-HUT_IN_U, -HUT_IN_V], [HUT_IN_U, -HUT_IN_V], [HUT_IN_U, HUT_IN_V], [-HUT_IN_U, HUT_IN_V]].forEach(([u, v], k) => {
-      const p = this.cam.toScreen(it.x + u * c - v * sn, it.y + u * sn + v * c, HUT_WALL_Z);
-      if (k) path.lineTo(p.x, p.y); else path.moveTo(p.x, p.y);
+    // 家の模型は 16 の向きに丸めて焼くので、切る形も同じ向きで、焼いた絵と同じ写し方（stack.ts の bake）で画面に置く（カメラを回している間もずれない）。
+    const A = angleIndex(this.cam.angle + it.rot) * ((Math.PI * 2) / ANGLE_STEPS), c = Math.cos(A), sn = Math.sin(A), k = this.cam.zoom, ctx = this.ctx;
+    const o = this.cam.toScreen(it.x, it.y, HUT_WALL_Z), path = new Path2D();
+    [[-HUT_IN_U, -HUT_IN_V], [HUT_IN_U, -HUT_IN_V], [HUT_IN_U, HUT_IN_V], [-HUT_IN_U, HUT_IN_V]].forEach(([u, v], i) => {
+      const px = o.x + (u * c - v * sn) * k, py = o.y + (u * sn + v * c) * SQ * k;
+      if (i) path.lineTo(px, py); else path.moveTo(px, py);
     });
     path.closePath();
     ctx.save(); ctx.clip(path);

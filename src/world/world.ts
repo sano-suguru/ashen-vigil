@@ -6,7 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
-import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
+import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { CliffMap, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
@@ -25,7 +25,7 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 import { makeSource, type SourceCore } from './source';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
-const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
+const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
@@ -1454,7 +1454,7 @@ export class World {
         const fx = -Math.sin(it.rot), fy = Math.cos(it.rot), d = ROPE_END + STARVED_HALF; // 台の前（+y）へ、綱の端から体の長さの半ば
         // 向きは描く 16 の向きに揃えてから確かめる（揃える前の向きで確かめると、描いた時に端がずれて物にかかる）。
         const x = it.x + fx * d, y = it.y + fy * d, rot = Math.round((it.rot + Math.PI / 2) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
-        if (free1(x, y) && free1(ax[0], ax[1]) && free1(ax[2], ax[3]) && !out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing)))
+        if (free1(x, y) && free1(ax[0], ax[1]) && free1(ax[2], ax[3]) && !out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing) + STARVED_W / 2))
           out.push({ thing: 'forsaken', x, y, rot, scene: it.scene, site: it.site });
       }
       // 飢えた骸は、置く時に選んだ向きで横たわる。
@@ -1479,7 +1479,11 @@ export class World {
       // 後で置く戸口と通りの場面も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
       // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
-      for (const it of out.slice(from)) if (it.thing === 'forsaken') sheds.push({ x: it.x, y: it.y, clear: STARVED_HALF + 2 });
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'forsaken') continue;
+        const ax = bodyAxis(it.x, it.y, it.rot); // 体の軸の両端と真ん中から、体の幅の半ばまで
+        for (const [x, y] of [[ax[0], ax[1]], [it.x, it.y], [ax[2], ax[3]]]) sheds.push({ x, y, clear: STARVED_W / 2 + 2 });
+      }
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
       // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
@@ -2548,7 +2552,16 @@ export class World {
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
     const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
-    if (f) eachFootCell(f, it.x, it.y, it.rot, fn);
+    if (!f) return;
+    // 足あとを囲む四角を、中も含めて塞ぐ。壁は 2 単位ほどの厚みなので、マスの真ん中だけで見ると壁の行を飛ばして通り抜けられ、
+    // 壁に囲まれた中だけを開けると、入れない所に死者が湧く。端の値も必ず見て、マスの四分の一で刻む。
+    const [u0, u1, v0, v1] = footBox(f), c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
+    const steps = (lo: number, hi: number) => { const o: number[] = []; for (let t = lo; t < hi; t += CELL / 4) o.push(t); o.push(hi); return o; };
+    for (const u of steps(u0, u1))
+      for (const v of steps(v0, v1)) {
+        const k = this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c);
+        if (!seen.has(k)) { seen.add(k); fn(k); }
+      }
   }
 
   /**
