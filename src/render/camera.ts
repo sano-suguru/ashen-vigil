@@ -33,7 +33,7 @@ export class Camera {
   /** 0..7（45° 刻み）。 */
   rotIndex = 0;
   /** 向きの基準のずれ（ラジアン）。rotIndex 0 の時に見る向き。 */
-  base = CAM_BASE;
+  readonly base = CAM_BASE;
   angle = this.base;
   /** 1 単位を何 CSS 画素で描くか。frame と窓の高さから fit で決める。 */
   zoom = 2.6;
