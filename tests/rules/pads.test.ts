@@ -244,9 +244,9 @@ describe('坂に建てた物の土台', () => {
 
   test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない', () => {
     const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
-    const wall = g.buildings.find((b) => b.type === 'palisade' || b.type === 'stonewall');
     const plan = { ...house, id: -1, progress: 0 }, begun = { ...house, id: -2, progress: 0.1 };
-    const ids = padSpots([house, plan, begun, ...(wall ? [wall] : [])]).map((s) => s.id);
+    const wall = { ...house, id: -3, type: 'palisade' as const }, step = { ...house, id: -4, type: 'fencestep' as const };
+    const ids = padSpots([house, plan, begun, wall, step]).map((s) => s.id);
     expect(ids).toEqual([house.id, -2]);
   });
 

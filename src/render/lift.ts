@@ -29,6 +29,11 @@ const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
 
+/** 土台を据える物か（padSpots の選び方。renderer.ts も変わったかを見るのに使う）。 */
+export function padded(b: Building): boolean {
+  return b.progress > 0 && !isWall(b.type) && b.type !== 'fencestep';
+}
+
 /**
  * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えない。
  * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
@@ -36,7 +41,7 @@ export const PAD_HARD = 2;
 export function padSpots(list: readonly Building[]): PadSpot[] {
   const out: PadSpot[] = [];
   for (const b of list) {
-    if (b.progress <= 0 || isWall(b.type) || b.type === 'fencestep') continue;
+    if (!padded(b)) continue;
     out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
   }
   return out;

@@ -6,7 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { padSpots } from './lift';
+import { padSpots, padded } from './lift';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -708,16 +708,16 @@ export class Renderer {
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
 
-  /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号・建て始めた物の数（変わった時だけ合わせ直す）。 */
+  /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号・土台を据える物の数（変わった時だけ合わせ直す）。 */
   private padsOf: { list: Building[] | null; n: number; last: number; started: number } = { list: null, n: -1, last: -1, started: -1 };
 
   /** 坂に建てた物の下を土台にならす（render/lift.ts の padSpots）。 */
   private syncPads(g: Game): void {
     if (!this.ground?.lifted) return;
     const list = g.buildings, p = this.padsOf, last = list.length ? list[list.length - 1].id : -1;
-    // 建て始めは一覧を替えずに進み具合だけが変わるので、建て始めた物の数も見る。
+    // 建て始めは一覧を替えずに進み具合だけが変わるので、土台を据える物の数も見る。
     let started = 0;
-    for (const b of list) if (b.progress > 0) started++;
+    for (const b of list) if (padded(b)) started++;
     if (p.list === list && p.n === list.length && p.last === last && p.started === started) return;
     p.list = list; p.n = list.length; p.last = last; p.started = started;
     this.ground.setPads(padSpots(list));
