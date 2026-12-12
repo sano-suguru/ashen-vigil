@@ -1729,8 +1729,19 @@ export class Renderer {
       // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44）。
       const n = f.big ? 10 : 6, reach = f.big ? 1.6 : 1;
       if (f.big) {
+        // 溜まりは楕円でなく、画素の升目で、打った向きへ寄った幾つかの房の形に塗る（なめらかな楕円は画素絵から浮く）。
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
-        ctx.beginPath(); ctx.ellipse(s.x + ux * 3 * z, s.y + uy * 2 * z, 5 * z, 2.6 * z, 0, 0, Math.PI * 2); ctx.fill();
+        const px = Math.max(1, Math.round(z)), cx = s.x + ux * 3 * z, cy = s.y + uy * 2 * z;
+        // 房は三つ：真ん中・打った向きの先・後ろへ少しずれた所（半径 4.5・3・2.5。縦は 0.55 倍につぶす）。
+        const l1x = ux * 3, l1y = uy * 1.8, l2x = -ux * 2 + (fxHash(f, 20) - 0.5) * 4, l2y = -uy * 1.2 + (fxHash(f, 21) - 0.5) * 2;
+        const inLobe = (qx: number, qy: number, lx: number, ly: number, r: number) => { const ex = (qx - lx) / r, ey = (qy - ly) / (r * 0.55); return ex * ex + ey * ey <= 1; };
+        // 升目の範囲は房の広がり（横に 7、縦に 4 まで）から、寄せ具合に合わせて決める（固定にすると、寄せによって房の端が切れる）。
+        const nx = Math.ceil((7 * z) / px), ny = Math.ceil((4 * z) / px), step = px / z;
+        for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
+          const qx = gx * step, qy = gy * step;
+          if (!inLobe(qx, qy, 0, 0, 4.5) && !inLobe(qx, qy, l1x, l1y, 3) && !inLobe(qx, qy, l2x, l2y, 2.5)) continue;
+          ctx.fillRect(Math.round(cx) + gx * px, Math.round(cy) + gy * px, px, px);
+        }
       }
       for (let i = 0; i < n; i++) {
         const h = fxHash(f, i), a = base + (h - 0.5) * 1.2, r = (5 + fxHash(f, i + 5) * 10) * z * reach;
@@ -2081,8 +2092,9 @@ export class Renderer {
     if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
-    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
+    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。
+    // 杭と縄は先に作る（建てる前の建物や柵の区画で、何日も張られたままになる）。
+    if (this.prefetchNow && name !== 'scaffold') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
       // 落とし物はカメラを回しても同じ向きで描くので、日の向きだけがずれる。
       const step = name === 'drop' ? 0 : (Math.PI * 2) / ANGLE_STEPS;
@@ -2341,10 +2353,18 @@ export class Renderer {
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
     }
 
+    // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。資材を運び込んでから建て始めるまでの間も積んでおく。
+    const pushPile = (b: Building) => {
+      if (!b.supplied || b.progress >= 1 || isWall(b.type)) return;
+      const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
+      const v = this.pileVariant(b), a = this.cam.angle + b.rot;
+      if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
+    };
     // 建物。
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
-      if (!inView(b.x, b.y, b.evict ? 100 : b.supplied && b.progress < 1 ? 130 : 60)) continue;
+      // 建てる前の縄張りは建物の体の周りに張るので、体の端まで見えるうちは描く。
+      if (!inView(b.x, b.y, b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
@@ -2359,10 +2379,17 @@ export class Renderer {
         }
         continue;
       }
+      // まだ建て始めていない建物：立つ建物は柵と同じく建物の体（壁の立つ所）の四辺に杭を打って縄を張り、ほかは何も描かない
+      // （透けた模型の下書きは世界の外の印で、地面の染みにしか見えなかった。畑の縄は取り払う印（§6）なので、作る前の畑や墓地には張らない）。
+      if (b.progress <= 0) {
+        // 敷地の縁ではなく建物の体（壁の立つ所）を囲む：敷地の縁は戸口と資材の山の所を通り、縄が山や戸口に立つ人に掛かった。
+        if (SCAFFOLDED.has(b.type)) { const r = bodyRect(b); for (const side of this.ropeSides(b, 0, r.x0 - b.x, r.y0 - b.y, r.x1 - b.x, r.y1 - b.y)) this.pushRopeLine(list, side, false); }
+        pushPile(b);
+        continue;
+      }
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
-      // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
-      const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
+      const occ = !BUILD_DEFS[b.type].walkable;
       const scaffold = this.scaffoldOf(b, ex.time);
       list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
@@ -2380,7 +2407,7 @@ export class Renderer {
       // 畑は地面と同じく誰よりも先に描くので、ほかの置き方では編み垣の上に杭が立って見えた）。
       // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
       if (b.type === 'farm' && b.evict)
-        for (const r of this.ropeSides(b)) {
+        for (const r of this.ropeSides(b, ROPE_OUT, -b.w / 2, -b.d / 2, b.w / 2, b.d / 2)) {
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) {
             const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
@@ -2389,12 +2416,7 @@ export class Renderer {
           }
           this.pushRopeLine(list, r, false);
         }
-      // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
-      if (b.supplied && b.progress < 1 && !isWall(b.type)) {
-        const pile = this.piles.at(b, { world: g.world, buildings: g.buildings, building: (id) => g.building(id), scaffolded: pileScaffolded });
-        const v = this.pileVariant(b), a = this.cam.angle + b.rot;
-        if (v != null && inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawModel('buildpile', v, pile.x, pile.y, a, 0, 1), shadow: () => this.castShadow('buildpile', v, pile.x, pile.y, a, 0, 1, 1) });
-      }
+      pushPile(b);
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
         const st = stairOf(b).mid;
@@ -2859,7 +2881,7 @@ export class Renderer {
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
-    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline' && name !== 'drop') {
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
       // 積むのは 20 フレームに 1 度（描く物は多いので、毎フレーム鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
@@ -3208,15 +3230,17 @@ export class Renderer {
   }
 
   /**
-   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）。
-   * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
+   * 四角の四辺に打った杭と縄。一辺ずつの模型（art/ropeline.ts）。新しい柵の線にかかる畑（設計書 §6）と、建て始める前の建物に張る。
+   * 四角は建物の真ん中からの（回す前の）x0..x1・y0..y1 で、out だけ外へ離す（畑は縁の編み垣と重ならないように離す）。
    */
-  private ropeSides(b: Building): { x: number; y: number; rot: number; len: number; seed: number }[] {
-    const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
+  private ropeSides(b: Building, out: number, x0: number, y0: number, x1: number, y1: number): { x: number; y: number; rot: number; len: number; seed: number }[] {
+    // 角は整数に丸める：辺の長さは模型を組む時に整数に丸まるので、丸めないと辺の端が隣の辺の角の杭からずれる（建物の体は 2.5 刻みで端数が出る）。
+    x0 = Math.round(x0 - out); y0 = Math.round(y0 - out); x1 = Math.round(x1 + out); y1 = Math.round(y1 + out);
+    const hw = (x1 - x0) / 2, hd = (y1 - y0) / 2, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
-    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * (mx + lx) - sn * (my + ly), y: b.y + sn * (mx + lx) + c * (my + ly), rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
   }
 
   /**
@@ -4105,18 +4129,22 @@ export class Renderer {
         }
         case 'blood': {
           if (f.angle == null) {
-            for (let i = 0; i < 6; i++) {
-              const a = i * 1.1 + f.y;
-              const r = (0.3 + p) * 7 * z;
-              ctx.fillStyle = `rgba(90,24,20,${1 - p})`;
-              ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 + p * p * 10 * z, z * 1.2, z * 1.2);
+            // 真下・真上から来た一撃（打った者が打たれた者と同じ所）や、打った者の分からない傷：横から打たれていないので、血は体の
+            // 両脇へ分かれて跳ね、落ちる（輪に並べない）。粒ごとに速さ・大きさを変える。
+            const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
+            for (let i = 0; i < 8; i++) {
+              const h = fxHash(f, i), a = (i % 2 ? 0 : Math.PI) + (h - 0.5) * 1.4, sp = (3 + fxHash(f, i + 5) * 8) * z;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
+              const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
+              ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
+              ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);
             }
             break;
           }
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = f.z * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          const base = Math.atan2(uy, ux), fall = (f.fall ?? f.z) * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
             const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;
@@ -4931,7 +4959,7 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
   const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
-  const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
+  const alpha = b.progress >= 1 ? 1 : 0.85;
   return { model: def.model as ModelName, variant, ruin, cut, alpha };
 }
 

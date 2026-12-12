@@ -3,7 +3,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
-import { dist, angleDiff } from '../core/math';
+import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
@@ -118,13 +118,14 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   if (s) s.knightGoneDay = g.clock.day;
 }
 
-export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
+/** from は打った者の場所（血はそこから離れる向きへ飛ぶ）。 */
+export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?: { x: number; y: number }): void {
   // 眠り込んだ騎士も傷を負う。跳び退いた始めの間は打たれない（主人公の回避と同じ）。
   if (!npcPresent(n) || dodgeSafe(n.dodge)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
+  g.addBlood(n.x, n.y, 10, 0.5, awayFrom(n.x, n.y, from));
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);
@@ -138,9 +139,9 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
 }
 
 /** 盾で受けて通った傷（§44。主人公が盾で受けた時と同じく、噛まれても感染せず、怯まない）。これで倒れるなら、ふつうの傷として倒れる。 */
-export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string): void {
+export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: { x: number; y: number }): void {
   const x = dmg * (GEAR.armor[n.gear.armor]?.take ?? 1);
-  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by);
+  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by, from);
   else n.hp -= x;
 }
 

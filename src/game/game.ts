@@ -73,6 +73,8 @@ export interface Fx {
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
   style?: Strike;
+  /** 血が落ちる高さ（立っている面まで）。なければ z（地面まで）。 */
+  fall?: number;
   /** とどめの一撃の火の粉・血（§44）：多く、遠くまで散る。 */
   big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
@@ -893,6 +895,15 @@ export class Game {
     if (this.resting || this.flowing) return;
     if (dist(f.x, f.y, this.body.x, this.body.y) > 900) return;
     this.fx.push({ ...f, t: 0 });
+  }
+
+  /**
+   * 打たれた体から血が散る（§44）。x・y・z は体を描く所と血の出る高さ、surface は血の落ちる面の高さ（Watch.heroBleed・bleedOf）。
+   * 向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る（foot。なければ x・y）。台の上に落ちた血は、地面には残さない。
+   */
+  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }): void {
+    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle });
+    if (angle != null && surface <= 0) this.addFx({ kind: 'stain', x: foot?.x ?? x, y: foot?.y ?? y, z: 0, life: 3.5, angle });
   }
 
   spawnUndead(kind: UndeadKind, x: number, y: number, siteId: number): Undead {

@@ -411,6 +411,29 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
+/** 打たれた体から血の出る所：描く所（x・y・z）、血の落ちる面の高さ（surface）、地面に跡の残る所（foot）。 */
+export interface Bleed { x: number; y: number; z: number; surface: number; foot: { x: number; y: number } }
+
+/** 台の上・石段なら血はその面に落ち、梯子にしがみついている間は面がないので梯子の下の地面に落ちる（跡も梯子の下に残す。体の下の地面は台に隠れる）。 */
+function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
+  if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
+  const p = poseAt(e), lad = e.perch.ladder;
+  if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
+  return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
+}
+
+/** 主人公の血の出る所（登り降りの途中も）。 */
+export function heroBleed(g: Game): Bleed {
+  const e = heroAloft(g);
+  return bleedAt(e && !g.body.dead && g.body.inside == null ? e : null, g.body.x, g.body.y);
+}
+
+/** 住民の血の出る所（登り降りの途中も）。 */
+export function bleedOf(g: Game, r: Resident): Bleed {
+  const e = g.watchPerch.get(r.id);
+  return bleedAt(e && r.inside == null ? e : null, r.x, r.y);
+}
+
 /** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
 export function poseOf(g: Game, r: Resident): Pt | null {
   const e = g.watchPerch.get(r.id);
