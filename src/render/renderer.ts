@@ -1335,7 +1335,9 @@ export class Renderer {
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
     }
     // 画面に写る地面の広さ（回した画面そのもの。囲む軸の四角で数えると、斜めの時に画面の外の隅の分まで粒を出す）。
-    const area = 2 * view.hx * (view.ry1 - view.ry0);
+    // 持ち上がった地面のために上下へ広げた分（viewRect）は、粒が画面の外になるので数えない。sy は画面の縦の半分（回した向きの世界の単位）。
+    const sy = cam.h / 2 / (cam.zoom * SQ);
+    const area = 2 * view.hx * 2 * sy;
     const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
@@ -1466,7 +1468,7 @@ export class Renderer {
     // その分だけ手前（画面の下）に置き、写る所が画面に収まるようにする。
     let px = 0, py = 0;
     const spot = (h: number) => {
-      const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
+      const u = (rng() * 2 - 1) * view.hx, v = (rng() * 2 - 1) * sy + h / SQ;
       px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
       return h;
     };
