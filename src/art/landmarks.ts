@@ -6,6 +6,7 @@ import { LAMP_CHAPEL } from '../game/constants';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
   barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec, type HomeDoor,
+  ridgeCapC, type RoofInfo,
 } from './models';
 
 type V3 = [number, number, number];
@@ -1007,11 +1008,35 @@ function chapelRuin(): VoxelModel {
 // 集落の性格ごとの家（house の 4・5・6）
 // ---------------------------------------------------------------------------
 
+/**
+ * 丸太小屋（家の型 4）の板葺きの屋根。森の中の小屋で、板は斧で割った手割り。
+ * - 軒先：手割りの板は長さが揃わず、所々の板が一枚ずつ下へ長く出る。戸口と窓の上（cutSouth の x の範囲）だけは、雨垂れが当たらないよう切り詰めてある。
+ * - 北の斜面：森の陰で乾かず、苔が厚い（軒に近いほど）。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
+ */
+function logCabinRoof(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][]): void {
+  const B = (c: number, x: number, y: number, z: number): number => withMat(jit(c, x, y, z, 0.06, s), MAT.shingle);
+  const ridgeY = Math.round((y0 + y1) / 2);
+  for (const [y, south] of [[y0, false], [y1, true]] as const)
+    for (let x = x0; x <= x1; x++) {
+      if (south && cutSouth.some(([a, b]) => x >= a - 1 && x <= b + 1)) continue;
+      if (hh(x >> 1, y, 4, s) > 0.4 || hh(x, y, 5, s) < 0.3) continue;
+      const z = r.top(x, y) - r.thick;
+      m.put(x, y, z, B(shade(pick(C.shingle, x, 7, s), 0.7), x, y, z));
+    }
+  for (let y = y0; y < ridgeY; y++)
+    for (let x = x0; x <= x1; x++) {
+      const z = r.top(x, y), c = m.get(x, y, z);
+      if (c && vn(x, y, 0, 4, s + 9) > 0.62 - 0.04 * (ridgeY - y)) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.5), MAT.shingle));
+    }
+}
+
 /** 黒い丸太小屋（森の狩人・木こり）。 */
 function logCabin(): VoxelModel {
   const s: HouseSpec = { w: 28, d: 24, h: 26, bx0: 5, by0: 5, bx1: 22, by1: 18, wallH: 8, base: 0, style: 'plank', roof: 'shingle', ridge: 'x', slope: 1.1, over: 2, seed: 71 };
   const m = new VoxelModel(s.w, s.d, s.h);
   const r = buildHouseBody(m, s);
+  logCabinRoof(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[9, 11], [16, 17]]);
   // 丸太の段（壁を横縞の黒い丸太に塗り直す）
   for (let z = 0; z <= s.wallH; z++)
     for (let y = s.by0; y <= s.by1; y++)
@@ -1032,6 +1057,40 @@ function logCabin(): VoxelModel {
   return m;
 }
 
+/**
+ * 高床の家（家の型 5）の葦葺き。沼の上で乾く間がなく、葦は重く湿っている。
+ * - 棟：束ねた葦を棟に載せ、縄で一定の間に縛る。
+ * - 軒：湿った葦が四方で所々垂れる（日の当たらない北ほど）。戸口と窓の上（cutSouth の x の範囲）は、出入りと明かりのために刈ってある。
+ * - 軒に近い所：水の照り返しで乾かず、黒い黴の斑が出る。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
+ */
+function stiltReeds(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][]): void {
+  const T = (c: number): number => withMat(c, MAT.thatch);
+  const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
+  for (let x = x0; x <= x1; x++) {
+    const tie = (x - x0) % 4 === 1;
+    for (const y of [ridgeY - 1, ridgeY + 1]) m.put(x, y, peak, ridgeCapC(x, y, peak, s, tie));
+    m.put(x, ridgeY, peak + 1, ridgeCapC(x, ridgeY, peak + 1, s, tie));
+  }
+  for (const [y, north] of [[y0, true], [y1, false]] as const)
+    for (let x = x0; x <= x1; ) {
+      const len = 2 + Math.floor(hh(x, y, 1, s) * 3);
+      const droop = hh(x, y, 2, s) < (north ? 0.7 : 0.45);
+      for (let i = 0; i < len && x + i <= x1; i++) {
+        const x_ = x + i;
+        if (!droop || (!north && cutSouth.some(([a, b]) => x_ >= a - 1 && x_ <= b + 1))) continue;
+        const z = r.top(x_, y) - r.thick;
+        m.put(x_, y, z, T(jit(shade(pick(C.thatch, x_, 3, s), 0.6), x_, y, z, 0.06, s)));
+      }
+      x += len;
+    }
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const d = Math.min(y - y0, y1 - y), z = r.top(x, y), c = m.get(x, y, z);
+      if (c && d < 4 && vn(x, y, 0, 3, s + 11) > 0.55 + 0.06 * d) m.put(x, y, z, T(mix(c & 0xffffff, 0x34372a, 0.45)));
+    }
+}
+
 /** 高床の家（沼地）：杭の上の床と、葦葺きの屋根、梯子。 */
 function stiltHouse(): VoxelModel {
   const m = new VoxelModel(28, 26, 30);
@@ -1043,17 +1102,16 @@ function stiltHouse(): VoxelModel {
   const tmp = new VoxelModel(28, 26, 30 - lift);
   // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
   const wallH = 11;
-  buildHouseBody(tmp, { ...s, wallH });
+  const r = buildHouseBody(tmp, { ...s, wallH });
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
         const v = tmp.vox[tmp.idx(x, y, z)];
         if (!v) continue;
-        let c = v & 0xffffff;
-        // 葦葺きは明るい黄土色に
-        if (z > wallH) c = mix(c, 0x7a7040, 0.35);
-        m.put(x, y, z + lift + 1, c);
+        // 葦葺きは明るい黄土色に（素材は保つ。落とすと葦と板の模様が描かれない）
+        m.put(x, y, z + lift + 1, z > wallH ? mix(v, 0x7a7040, 0.35) : v);
       }
+  stiltReeds(m, { top: (x, y) => r.top(x, y) + lift + 1, thick: r.thick }, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]]);
   const door: HomeDoor = { face: 's', top: lift + 6 };
   doorAt(m, 's', 12, 18, lift + 1, 3, 5);
   homeWindow(m, door, 's', 17, 18, lift + 3, { w: 2, h: 2 });
@@ -1074,13 +1132,19 @@ function patchedShack(): VoxelModel {
   // 低い石積みの腰壁
   walls(m, 5, 5, 22, 18, 0, 3, (u, z, _l, face, x, y) => (face === 's' && u >= 7 && u <= 9 ? 0 : masonry(u, z, S, x, y, { moss: 0, soot: 0.4 })));
   // 天幕の屋根（つぎはぎの布と鉄板）
+  // 鉄板は固く、まっすぐ張る。布は支えの柱（13〜14, 11〜12）から離れた所で一段たるみ、軒では裾がほつれて垂れる。
+  // 鉄板には、風で飛ばないよう石を載せる。軒の高さは変えない（下げると当たりの形が変わる）。
   for (let y = 3; y <= 20; y++)
     for (let x = 3; x <= 24; x++) {
       const d = Math.min(y - 3, 20 - y);
-      const z = 4 + Math.round(d * 0.9);
       const patch = vn(x, y, 0, 4, S);
-      const c = patch < 0.35 ? jit(mix(C.rust, C.ironDark, hh(x, y, 0, S)), x, y, z, 0.08) : patch < 0.6 ? jit(pick(CLOTH, x, y, 0), x, y, z, 0.08) : jit(0x5a5246, x, y, z, 0.08);
+      const iron = patch < 0.35, cloth = !iron && patch < 0.6;
+      const sag = cloth && d >= 2 && Math.abs(x - 13.5) > 4 && hh(x >> 1, y >> 1, 3, S) < 0.7 ? 1 : 0;
+      const z = 4 + Math.round(d * 0.9) - sag;
+      const c = iron ? jit(mix(C.rust, C.ironDark, hh(x, y, 0, S)), x, y, z, 0.08) : cloth ? jit(pick(CLOTH, x, y, 0), x, y, z, 0.08) : jit(0x5a5246, x, y, z, 0.08);
       m.put(x, y, z, c);
+      if (cloth && d === 0 && hh(x, y, 4, S) < 0.4) m.put(x, y, z - 1, shade(c, 0.8));
+      if (iron && d >= 1 && hh(x, y, 5, S) < 0.06) m.put(x, y, z + 1, jit(pick(C.stoneDark, x, y, 0), x, y, z + 1, 0.06));
     }
   m.box(13, 11, 0, 14, 12, 14, timberC);
   doorAt(m, 's', 12, 18, 0, 3, 4);
