@@ -263,6 +263,15 @@ describe('数字で進める集落の働き手', () => {
     for (const f of farms) f.growth = 0;
     Life.abstractTick(g, s, 60);
     for (const f of farms) expect(f.growth).toBe(0);
+    // 時が流れる間は、主人公は自分の集落で暮らしているので、務めの分だけ働く。
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    try {
+      Life.abstractTick(g, s, 60);
+      expect(farms.some((f) => f.growth! > 0)).toBe(true);
+    } finally {
+      g.flowing = null;
+    }
+    for (const f of farms) f.growth = 0;
     // 同じ所で、ほかの住民が農夫なら育つ（季節や穢れのせいで育たないのではない）。
     const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')!;
     farmer.job = 'farmer';
