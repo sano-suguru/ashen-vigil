@@ -309,9 +309,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
   const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
-  // 建物は平らな所を少し好む（坂に建てた物は見た目だけ土台にならすが、多いと村が段々に見える。設計書 §17「平らな所を少し好む」）。
-  // 畑と墓地は坂にも広がる（坂の草の段は、耕すうちにできた景色）。輪の中に坂のない集落（大半）は測らない。
-  const sloped = !field && slopedLand(g, vx, vy, land);
+  // 建物は平らな所を少し好む（坂に建てた物は見た目だけ土台にならすが、多いと村が段々に見える）。
+  // 畑と墓地は坂にも広がる（坂の草の段は、耕すうちにできた景色）。見張り台は輪の線に沿って建つので好みを足さない。
+  // 輪の中に坂のない集落（大半）は測らない。
+  const sloped = !field && !tower && slopedLand(g, vx, vy, land);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。

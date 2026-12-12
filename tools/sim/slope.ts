@@ -4,6 +4,7 @@
 import { Game } from '../../src/game/game';
 import * as Flow from '../../src/game/flow';
 import { RING_RADII } from '../../src/game/constants';
+import { isWall } from '../../src/game/buildings';
 import { BIOME_NAMES } from '../../src/world/terrain';
 import { gameOpts } from './opts';
 
@@ -51,7 +52,7 @@ for (const seed of seeds) {
   const per = new Map<string, [number, number]>();
   for (const b of g.buildings) {
     const r = footRise(g, b.x, b.y, b.w, b.d, b.rot);
-    const k = ['wall', 'palisade', 'fence', 'fencestep', 'gate'].includes(b.type) ? '石壁と柵' : b.type;
+    const k = isWall(b.type) || b.type === 'fencestep' ? '石壁と柵' : b.type;
     for (const m of [per, total]) { const v = m.get(k) ?? [0, 0]; v[1]++; if (r > STEP) v[0]++; m.set(k, v); }
   }
   for (const s of g.settlements) {

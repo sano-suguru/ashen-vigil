@@ -30,6 +30,8 @@ const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
+// 集落の置き場を選ぶ時に、候補ごとに何百回も坂を測る。
+const rampLift = rampLift_, CLIFF_RISE = CLIFF_RISE_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
 /** 崖の帯のマスを、まだ測っていない印（World.cliffMemo。等高線の番号は Int8Array に入れるので、等高線の数はこれより少なくなければならない。いまは二つ）。 */
@@ -224,8 +226,8 @@ export function snapAngle(a: number): number {
 export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
-/** 集落の真ん中（聖堂は中心の 45 北、掲示板は 20 南。settlement.ts）を囲む円の、中心からのずれと半径。slopeCost で坂を測る。 */
-const SLOPE_CORE_DY = -15, SLOPE_CORE_R = 90;
+/** 集落を開く時に決まった所に建つ物（聖堂・掲示板・井戸・最初の家。settlement.ts）を囲む円の、中心からのずれと半径。slopeCost で坂を測る。 */
+const SLOPE_CORE_DX = -15, SLOPE_CORE_DY = 15, SLOPE_CORE_R = 140;
 /** slopeCost で、輪の中の坂を真ん中の坂より軽く見る重み。 */
 const SLOPE_RING_W = 0.3;
 /** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通る値段。 */
@@ -630,8 +632,8 @@ export class World {
   }
 
   /**
-   * 集落をここに開くと、どれだけ坂にかかるか（等高線一本ぶんの段が 1。設計書 §17「平らな所を少し好む」）。置き場の点から引く、ゆるい好みに使う。
-   * 聖堂と掲示板の建つ真ん中は置き場でしか坂から外せないので重く、輪の縁は建物の置き場（findSpot）でも避けられるので軽く見る。
+   * 集落をここに開くと、どれだけ坂にかかるか（等高線一本ぶんの段が 1）。置き場の点から引く、ゆるい好みに使う。
+   * 開く時に決まった所に建つ物（聖堂・掲示板・井戸・最初の家）は置き場でしか坂から外せないので重く、輪の縁は建物の置き場（findSpot）でも避けられるので軽く見る。
    * 高地には輪がまるごと平らな所がほとんどないので、平らでない所を除くのではなく、坂の少ない所へ寄せるだけにする。
    */
   slopeCost(x: number, y: number): number {
@@ -641,13 +643,13 @@ export class World {
       for (let dy = -r; dy <= r; dy += step)
         for (let dx = -r; dx <= r; dx += step) {
           if (dx * dx + dy * dy > r * r) continue;
-          const h = rampLift_(t, levels, cx + dx, cy + dy);
+          const h = rampLift(t, levels, cx + dx, cy + dy);
           if (h < lo) lo = h;
           if (h > hi) hi = h;
         }
       return hi - lo;
     };
-    return (rise(x, y + SLOPE_CORE_DY, SLOPE_CORE_R, 15) + rise(x, y, RING_RADII[0], 25) * SLOPE_RING_W) / CLIFF_RISE_;
+    return (rise(x + SLOPE_CORE_DX, y + SLOPE_CORE_DY, SLOPE_CORE_R, 20) + rise(x, y, RING_RADII[0], 25) * SLOPE_RING_W) / CLIFF_RISE;
   }
 
   /**
