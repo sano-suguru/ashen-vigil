@@ -2875,7 +2875,7 @@ export function propRot(p: Prop, i: number): number {
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; walls: [number, number, number, number][] }>> = {
   granary: { r: 14, walls: [[-12, 12, -11, 3]] },
   barredhut: { r: 19, walls: [[-17, 17, -13, 13]] },
-  bellframe: { r: 10, walls: [[-9, -7, -1, 1], [7, 9, -1, 1]] },
+  bellframe: { r: 13, walls: [[-9, -7, -1, 1], [7, 9, -1, 1]] }, // r は柱の外へ斜めに張った支えの先まで
 };
 /** 建物のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
 export function solidClear(thing: SceneThing): number {

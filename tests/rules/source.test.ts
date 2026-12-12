@@ -277,6 +277,17 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
+  test('鐘の台が集落の土に覆われて片付くと、綱を握った骸も一緒に片付く', () => {
+    const w = new World(forsakenWorlds()[0].seed); // 地面を塗り替えるので、使い回す世界とは別に作る
+    const bell = w.sceneItems.find((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site))!;
+    const ringer = w.sceneItems.find((r) => r.thing === 'forsaken' && r.site === bell.site)!;
+    // 台だけにかかる小さな村の土（骸の所には届かない）。
+    w.paintVillage(bell.x, bell.y, 6);
+    expect(w.shedCovered(bell)).toBe(true);
+    expect(bell.cleared).toBe(true);
+    expect(ringer.cleared).toBe(true);
+  });
+
   test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {
     for (const sex of ['m', 'f'] as const) {
       const l = { sex, age: 'adult' as const, job: 'none' as const, hair: 0, skin: 0, cloth: 0 };
