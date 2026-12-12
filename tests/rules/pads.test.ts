@@ -1,0 +1,258 @@
+// 坂に建てた物の土台（render/lift.ts）：物の下を平らにならし、物が手前の地面に一直線に切り落とされないようにする。
+import { describe, expect, test } from 'vitest';
+import { Camera } from '../../src/render/camera';
+import { LiftField, type PadSpot } from '../../src/render/lift';
+import { CLIFF_LIFT_MAX, type CliffMap } from '../../src/world/cliffs';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
+import { newGame } from '../helpers/game';
+
+// 敷地を探す繰り返しで使うので、手元に写す。
+const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
+
+/** 家ほどの大きさの敷地。 */
+const W = 40, D = 30;
+
+/** 敷地の上の点（縁まで）。 */
+function footprint(sp: PadSpot): [number, number][] {
+  const out: [number, number][] = [];
+  const c = Math.cos(sp.rot), s = Math.sin(sp.rot);
+  for (let v = -sp.d / 2; v <= sp.d / 2; v += 5) for (let u = -sp.w / 2; u <= sp.w / 2; u += 5) out.push([sp.x + u * c - v * s, sp.y + u * s + v * c]);
+  return out;
+}
+
+/**
+ * 崖の壁から離れた坂の上の敷地を探す（敷地の上で高さが騎士の背丈の 3 分の 1 より大きく変わり、まわりに崖の壁ほど急な所がない）。
+ * 崖の壁は本当に手前の物を隠すので、ここでは除く。
+ */
+function slopeSpots(map: CliffMap, n: number): PadSpot[] {
+  const out: PadSpot[] = [];
+  for (let y = 300; y < WORLD_H - 300 && out.length < n; y += 47)
+    for (let x = 300; x < WORLD_W - 300 && out.length < n; x += 43) {
+      // ほかの敷地の土台が届かないくらい離す。
+      if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 260)) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (let v = -D / 2; v <= D / 2; v += 5) for (let u = -W / 2; u <= W / 2; u += 5) { const l = map.lift(x + u, y + v); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+      if (hi - lo < 10) continue;
+      let steep = false;
+      for (let v = -90; v <= 90 && !steep; v += 3) for (let u = -90; u <= 90 && !steep; u += 3) {
+        const a = map.lift(x + u, y + v), b = map.lift(x + u + 3, y + v), c = map.lift(x + u, y + v + 3);
+        if (Math.hypot(b - a, c - a) / 3 > 0.5) steep = true;
+      }
+      if (!steep) out.push({ id: out.length + 1, x, y, rot: out.length % 2 ? 0.4 : 0, w: W, d: D, field: out.length % 3 === 0 });
+    }
+  return out;
+}
+
+function cameraOn(lift: LiftField): Camera {
+  const cam = new Camera();
+  cam.fit(900);
+  cam.ground = (x, y) => lift.at(x, y);
+  cam.liftMax = CLIFF_LIFT_MAX;
+  cam.groundMax = (x0, y0, x1, y1) => lift.maxIn(x0, y0, x1, y1);
+  return cam;
+}
+
+/**
+ * 敷地の点のうち、どれかの向きのカメラで、手前の地面に隠れる点の数。物は敷地の真ん中の地面の高さに据えた一枚の絵なので、
+ * 敷地の点は、真ん中の高さにある点として測る（その点の地面がそれより高ければ、物はそこで地面に沈んでいる）。
+ */
+function buriedCount(cam: Camera, lift: LiftField, spots: PadSpot[]): number {
+  let n = 0;
+  for (let k = 0; k < 16; k++) {
+    cam.angle = (k * Math.PI) / 8;
+    for (const sp of spots) {
+      const z0 = lift.at(sp.x, sp.y);
+      for (const [x, y] of footprint(sp)) {
+        const z = z0 - lift.at(x, y);
+        if (z < -0.5 || cam.buried(x, y, z) > 0.5) n++;
+      }
+    }
+  }
+  return n;
+}
+
+describe('坂に建てた物の土台', () => {
+  const g = newGame();
+  const map = g.world.cliffs;
+  const spots = slopeSpots(map, 4);
+
+  test('土台がなければ坂の上の物は手前の地面に隠れ、土台があれば、どの向きから見ても隠れない', () => {
+    expect(spots.length).toBeGreaterThanOrEqual(3);
+    const bare = new LiftField(map, WORLD_W, WORLD_H);
+    expect(buriedCount(cameraOn(bare), bare, spots)).toBeGreaterThan(0);
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    lift.setPads(spots);
+    expect(buriedCount(cameraOn(lift), lift, spots)).toBe(0);
+  });
+
+  test('物の下は、敷地のいちばん高い所の高さで平ら', () => {
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    lift.setPads(spots);
+    for (const sp of spots) {
+      const pts = footprint(sp);
+      const hi = Math.max(...pts.map(([x, y]) => map.lift(x, y)));
+      for (const [x, y] of pts) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+      const h0 = lift.at(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts) expect(lift.at(x, y)).toBeCloseTo(h0, 6);
+    }
+  });
+
+  test('土台から離れた所の高さは変えず、物がなくなれば土台も消える', () => {
+    const bare = new LiftField(map, WORLD_W, WORLD_H);
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    expect(lift.setPads(spots).length).toBe(spots.length);
+    for (const sp of spots) for (const [dx, dy] of [[90, 0], [-90, 0], [0, 80], [0, -80]]) expect(lift.at(sp.x + dx, sp.y + dy)).toBe(bare.at(sp.x + dx, sp.y + dy));
+    expect(lift.setPads(spots)).toEqual([]); // 変わらなければ焼き直さない
+    expect(lift.setPads([]).length).toBe(spots.length);
+    for (const sp of spots) for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBe(bare.at(x, y));
+  });
+
+  test('近くに並んだ土台の間でも、地面の高さは跳ばず、どの敷地も近くの土台に埋もれない', () => {
+    const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    // 坂の下の家と上の家（間は角で 10 ほど。村の物はここまで寄って建つ。village.ts の findSpot）、横に並んだ畑。
+    const near: PadSpot[] = [
+      { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false },
+      { id: 2, x: 500, y: 500 - D - 14, rot: 0.2, w: W, d: D, field: false },
+      { id: 3, x: 500 + W + 10, y: 505, rot: 0, w: W, d: D, field: true },
+    ];
+    lift.setPads(near);
+    // どの敷地も、自分の土台の高さ（敷地のいちばん高い所）で平ら（近くの高い土台の土手に埋もれない）。
+    for (const sp of near) {
+      const pts = footprint(sp), hi = Math.max(...pts.map(([x, y]) => slope.lift(x, y)));
+      const h0 = lift.exact(sp.x, sp.y);
+      expect(h0).toBeGreaterThanOrEqual(hi - 1e-6);
+      for (const [x, y] of pts) expect(lift.exact(x, y)).toBeCloseTo(h0, 6);
+    }
+    let jump = 0;
+    for (let y = 380; y <= 580; y += 1.5) for (let x = 420; x <= 640; x += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x + 0.05, y) - lift.exact(x, y)));
+    for (let x = 420; x <= 640; x += 1.5) for (let y = 380; y <= 580; y += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x, y + 0.05) - lift.exact(x, y)));
+    // 石積みの面の傾き（高さ÷石積みの幅）で 0.05 進んだぶんより大きく変われば、跳んでいる。
+    expect(jump).toBeLessThan(0.6);
+  });
+
+  test('石積みの覚えは、網の隣り合う頂点の間で石積みの幅を横切らない（土台の上に石積みの線が出ない）', () => {
+    // 壁のない所の覚えは、CliffMap.lift の既定（d = -48, a = 0, v = 48, hard = 0.5）。
+    const slope = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 500, rot: 0.3, w: 80, d: 60, field: false }, { id: 2, x: 500, y: 430, rot: 0, w: W, d: D, field: false }]);
+    const a = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 }, b = { ...a };
+    let bad = 0;
+    for (let y = 360; y <= 580; y += 2) for (let x = 400; x <= 600; x += 2)
+      for (const [dx, dy] of [[2, 0], [0, 2]]) {
+        lift.wallGrid(x, y, a); lift.wallGrid(x + dx, y + dy, b);
+        // 網の三角の中で補われる値で、v が 0 になる所に石積みが塗られるか（groundgl.ts：立ち具合 0.15 以上、硬さ PAD_HARD - 0.5 より上）。
+        // 石積みの縁の頂点どうし（v の差が石積みの幅ほど）は本当の石積みなので、遠く跳ぶ v の間だけを見る。
+        if (Math.abs(a.v) < 3 || Math.abs(b.v) < 3 || Math.sign(a.v) === Math.sign(b.v) || Math.abs(a.v - b.v) < 20) continue;
+        const t = a.v / (a.v - b.v), at = a.a + (b.a - a.a) * t, ht = a.hard + (b.hard - a.hard) * t;
+        if (at > 0.15 && ht > 1.5) bad++;
+      }
+    expect(bad).toBe(0);
+  });
+
+  test('崖の壁は土台の高さに数えない（崖の際の物を崖の高さまで上げない）', () => {
+    // y < 440 は高さ 40 の台、その縁 437〜443 が崖の壁。物の敷地は y 450 から（まわりの PAD_MARGIN が壁にかかる）。
+    const map3 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number }) => {
+        if (w) { w.d = -48; w.a = 0; }
+        if (Math.abs(y - 440) < 3) { if (w) { w.d = 3 - Math.abs(y - 440); w.a = 1; } return 20 + (440 - y) * 6; }
+        return y < 440 ? 40 : 0;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map3, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 465, rot: 0, w: W, d: D, field: false }]);
+    expect(lift.at(500, 465)).toBe(0);
+  });
+
+  test('平らにならした所には、石積みを塗らない（近くの高い土台の土手が、低い物の庭に塗られない）', () => {
+    const slope = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false }, { id: 2, x: 500, y: 500 - D - 14, rot: 0.2, w: W, d: D, field: false }]);
+    const w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+    let flat = 0, bad = 0;
+    for (let y = 400; y <= 560; y += 2) for (let x = 440; x <= 560; x += 2) {
+      const h = lift.exact(x, y);
+      if ([[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]].some(([dx, dy]) => Math.abs(lift.exact(x + dx, y + dy) - h) > 1e-6)) continue;
+      flat++;
+      lift.wallGrid(x, y, w);
+      if (w.d > 0 && w.a > 0.15) bad++;
+    }
+    expect(flat).toBeGreaterThan(100);
+    expect(bad).toBe(0);
+  });
+
+  test('崖の上の際の物の土台は、崖の壁を越えて崖の下へ広がらない', () => {
+    // y < 440 は高さ 40 の台、その縁 437〜443 が崖の壁。物は台の上で、縁が崖の等高線から 9 の所。
+    const map4 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        if (Math.abs(y - 440) < 3) { if (w) { w.d = 3 - Math.abs(y - 440); w.a = 1; } return 20 + (440 - y) * 6; }
+        return y < 440 ? 40 + (440 - y) * 0.3 : 0;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map4, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 416, rot: 0, w: W, d: D, field: false }]);
+    for (let y = 444; y <= 470; y += 1) expect(lift.at(500, y)).toBe(0);
+  });
+
+  test('崖の際で土台を据えない物も、近くの高い土台の土手に埋もれない', () => {
+    // y 297〜303 に崖の壁の印（高さは坂のまま）。下の家は崖の壁が下ろす所にかかるので土台を据えない。上の家とは 10 離れる。
+    const map5 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; if (Math.abs(y - 300) < 3) { w.d = 3 - Math.abs(y - 300); w.a = 1; w.v = y - 300; } }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map5, 2000, 2000);
+    const low: PadSpot = { id: 1, x: 500, y: 345, rot: 0, w: W, d: D, field: false };
+    lift.setPads([low, { id: 2, x: 500, y: 345 + D + 10, rot: 0, w: W, d: D, field: false }]);
+    const hi = (low.y + D / 2 + 9) * 0.3;
+    for (const [x, y] of footprint(low)) expect(lift.exact(x, y)).toBeLessThanOrEqual(hi + 1e-6);
+    expect(lift.exact(500, 330)).toBe(330 * 0.3); // 土台は据えない
+  });
+
+  test('向きの付いた土台は、崖の壁を探す所のどこで崖を片付けても、据え直す', () => {
+    let wall = true;
+    const sp: PadSpot = { id: 1, x: 500, y: 500, rot: 0.4, w: W, d: D, field: false };
+    // 崖の壁を探す四角の角（土台の四角から下ろす所の届くまで広げ、回した所）にだけ、崖の壁の印を置く。
+    const R = 6 * 3 + 3.5, hw = W / 2 + 9 + R, hd = D / 2 + 9 + R, c = Math.cos(sp.rot), s = Math.sin(sp.rot);
+    const cx = sp.x + hw * c - hd * s, cy = sp.y + hw * s + hd * c;
+    const map6 = {
+      lift: (x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; if (wall && Math.hypot(x - cx, y - cy) < 3) { w.d = 1; w.a = 1; w.v = 0; } }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map6, 2000, 2000);
+    lift.setPads([sp]);
+    expect(lift.at(sp.x, sp.y)).toBeCloseTo(sp.y * 0.3, 6); // 据えない
+    wall = false;
+    lift.forget(cx - 3, cy - 3, cx + 3, cy + 3);
+    const hi = Math.max(...footprint(sp).map(([x, y]) => map6.lift(x, y)));
+    for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
+
+  test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {
+    let raise = 0;
+    const map2 = { lift: (_x: number, y: number) => y * 0.3 + (y < 500 ? raise : 0) } as unknown as CliffMap;
+    const lift = new LiftField(map2, 2000, 2000);
+    const sp: PadSpot = { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false };
+    lift.setPads([sp]);
+    const before = lift.at(500, 500);
+    raise = 20;
+    lift.forget(0, 0, 2000, 2000);
+    const hi = Math.max(...footprint(sp).map(([x, y]) => map2.lift(x, y)));
+    expect(hi).toBeGreaterThan(before);
+    for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
+});
