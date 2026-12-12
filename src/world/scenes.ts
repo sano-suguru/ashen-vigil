@@ -1,12 +1,12 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
 // どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
-// 場面の物はどれも飾り（当たらず、調べられず、保存もしない）。シードから毎回同じに決まる。
+// 場面の物はどれも飾り（調べられず、保存もしない）。シードから毎回同じに決まる。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
@@ -17,7 +17,7 @@ export interface SceneCtx {
   knightFell?: boolean;
 }
 
-export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh';
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore';
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -107,6 +107,21 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'fire' ? 1 : 0),
   },
   {
+    // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵のそばの穢れの元に集まり、そこで一人ずつ力尽きた。
+    // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。食べ物を探しに出て倒れた骸と空けた麻袋が、外へ行くほどまばらに残る。
+    // 蔵は穢れの元の脇に寄せ（穢れの元の光の内に入れ、夜も見えるように）、建たなければ前の奥に建てる。
+    id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true },
+      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
+      { item: 'starved', rel: 'front', d: [4, 40], n: [3, 5] },
+      { item: 'emptysack', rel: 'around', d: [20, 50], n: [1, 3], optional: true },
+      { item: 'starved', rel: 'around', d: [40, 75], n: [2, 3], optional: true },
+      { item: 'starved', rel: 'around', d: [75, 110], n: [1, 2], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'famine' ? 1 : 0),
+  },
+  {
     // 戸口に出されたまま、運ばれずに残った布の亡骸（疫病で落ちた町。穢れの元から遠い、薄い跡）。
     id: 'shroudedDoor', rarity: 'common', anchors: ['door'], clear: 20,
     parts: [{ item: 'shrouded', rel: 'front', d: [3, 8], n: [1, 1] }],
@@ -132,6 +147,8 @@ export interface SceneItem {
   purified?: boolean;
   /** 下の物に積んだ高さ（積み上げた亡骸の山）。 */
   z?: number;
+  /** 集落の土に覆われて片付いた（空の蔵だけ。後で集落が落ちて土が荒れ地に変わっても、片付いたまま）。 */
+  cleared?: boolean;
 }
 
 export interface PlacedScene {
