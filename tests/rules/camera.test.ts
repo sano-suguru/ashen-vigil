@@ -1,6 +1,7 @@
 // カメラの寄せ具合（設計書 §10）：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
 import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from '../../src/render/camera';
+import { SUN_DIR } from '../../src/render/sun';
 import { LiftField } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX } from '../../src/world/cliffs';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
@@ -293,4 +294,14 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   bad.expectNone('戻した点が違う所に写る地面の点');
   expect(n).toBeGreaterThan(50000);
   expect(wall).toBeGreaterThan(500);
+});
+
+test('既定の向きのカメラから見た太陽の向きは、カメラのずれによらず画面の左手前', () => {
+  const cam = new Camera();
+  // 画面の向き＝ワールドの向きをカメラの angle だけ回したもの（toScreen と同じ回し方）。
+  const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
+  const sx = SUN_DIR[0] * c - SUN_DIR[1] * s, sy = SUN_DIR[0] * s + SUN_DIR[1] * c;
+  const l = Math.hypot(0.75, 0.45);
+  expect(sx).toBeCloseTo(-0.75 / l, 9);
+  expect(sy).toBeCloseTo(0.45 / l, 9);
 });

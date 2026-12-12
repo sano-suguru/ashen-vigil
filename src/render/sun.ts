@@ -1,6 +1,13 @@
 // 昼の光の決まった値（renderer.ts の影と面の明暗、cliffpaint.ts の崖の影が読む）。
-/** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
-export const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
+import { CAM_BASE } from './camera';
+/**
+ * 太陽へ向かう向き（世界。x 東・y 南）。既定の向き（rotIndex 0）のカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。
+ * 画面での向きを先に決め、カメラの止まる向きのずれ（CAM_BASE）だけ回して世界の向きにする（ずれを変えても画面での光は変わらない）。
+ */
+export const SUN_DIR = (() => {
+  const l = Math.hypot(0.75, 0.45), x = -0.75 / l, y = 0.45 / l, c = Math.cos(CAM_BASE), s = Math.sin(CAM_BASE);
+  return [x * c + y * s, -x * s + y * c] as const;
+})();
 /** 太陽の高さ（地平からの角度）。 */
 export const SUN_ELEV = (40 * Math.PI) / 180;
 /**
