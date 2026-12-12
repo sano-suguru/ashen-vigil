@@ -1,6 +1,6 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { World, shedOutline, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -12,7 +12,9 @@ import { Part } from '../../src/art/stack/kit';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 /** 飢えで落ちた廃村のある世界（まれで、12345・7・99 にはない）。 */
-let famineMemo: World[] | null = null;
+let famineMemo: World[] | null = null, forsakenMemo: World[] | null = null;
+/** 見捨てられて落ちた廃村のある世界。 */
+const forsakenWorlds = () => (forsakenMemo ??= worldsWithCause('abandoned', 2));
 const famineWorlds = () => (famineMemo ??= worldsWithCause('famine', 2));
 type Seg = [number, number, number, number];
 /** 飢えた骸の体の軸（描く向きに沿って、頭から足まで）。 */
@@ -107,23 +109,26 @@ describe('穢れの元', () => {
   });
 
   test('飢えで落ちた廃村は、穢れの元の前に空の蔵が戸口をこちらへ向けて建ち、その間に痩せた骸が横たわる', () => {
-    let n = 0;
+    let n = 0, sheds = 0;
     for (const w of famineWorlds()) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'famine')) {
         n++;
         const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
-        const [granary] = near('granary');
-        expect(near('granary').length, s.name).toBe(1);
-        // 戸口（模型の +y）は穢れの元の方を向く。
-        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
-        expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
         const bodies = near('starved');
         expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
+        // 蔵は建つ所（平らで、そばに高い地面のない所）がなければ建たない。建てば一つで、戸口（模型の +y）は穢れの元の方を向く。
+        expect(near('granary').length, s.name).toBeLessThanOrEqual(1);
+        const [granary] = near('granary');
+        if (!granary) continue;
+        sheds++;
+        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
+        expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
         // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
         const dg = Math.hypot(granary.x - s.altarX, granary.y - s.altarY);
         expect(bodies.some((b) => Math.hypot(b.x - s.altarX, b.y - s.altarY) < dg), s.name).toBe(true);
       }
     }
+    expect(sheds).toBeGreaterThan(0);
     expect(n).toBeGreaterThan(0);
   });
 
@@ -157,10 +162,56 @@ describe('穢れの元', () => {
     expect(crows).toBeGreaterThan(0);
   });
 
+  test('見捨てられた廃村は、穢れの元の脇に鐘の台が綱を外へ垂らして立ち、綱の先に鳴らし続けた者が倒れ、まわりに戸を閉ざした家が残る', () => {
+    let bells = 0, huts = 0;
+    for (const w of forsakenWorlds())
+      for (const s of w.sites.filter((o) => o.source?.cause === 'abandoned')) {
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'forsakenBell' && it.site === s.id);
+        expect(near('bellframe').length, s.name).toBeLessThanOrEqual(1);
+        for (const b of near('bellframe')) {
+          bells++;
+          // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に、頭を台の側にして倒れている。
+          const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.altarX - b.x, y: s.altarY - b.y };
+          expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
+          for (const r of near('forsaken')) {
+            const d = Math.hypot(r.x - b.x, r.y - b.y);
+            expect(d, s.name).toBeGreaterThan(15); expect(d, s.name).toBeLessThan(21);
+            expect(((r.x - b.x) * out.x + (r.y - b.y) * out.y) / d, s.name).toBeGreaterThan(0.99);
+          }
+        }
+        for (const h of near('barredhut')) {
+          huts++;
+          // 閉ざした戸（模型の +y）は穢れの元の方を向く。
+          const door = { x: -Math.sin(h.rot), y: Math.cos(h.rot) }, to = { x: s.altarX - h.x, y: s.altarY - h.y };
+          expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
+        }
+        expect(near('barredhut').length, s.name).toBeLessThanOrEqual(3);
+      }
+    expect(bells).toBeGreaterThan(0);
+    expect(huts).toBeGreaterThan(0);
+  });
+
+  test('建物の場面の物（蔵・鐘の台・閉ざした家）は壁と柱の下を塞ぎ、そばに足もとより高い地面がない（手前の高い地面に下が隠れない）', () => {
+    let n = 0;
+    for (const w of [...famineWorlds(), ...forsakenWorlds()])
+      for (const it of w.sceneItems) {
+        const solid = SOLID_SCENE[it.thing];
+        if (!solid) continue;
+        n++;
+        for (const [u0, u1, v0, v1] of solid.walls) {
+          const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+          expect(w.baseNav[w.cellOf(it.x + u * Math.cos(it.rot) - v * Math.sin(it.rot), it.y + u * Math.sin(it.rot) + v * Math.cos(it.rot))], `${w.sites[it.site].name} の ${it.thing}`).toBe(N_BLOCK);
+        }
+        const base = w.cliffs.lift(it.x, it.y);
+        for (let d = 0; d <= solid.r + 30; d += 8) for (let k = 0; k < 12; k++) expect(w.cliffs.lift(it.x + Math.cos(k * Math.PI / 6) * d, it.y + Math.sin(k * Math.PI / 6) * d)).toBeLessThanOrEqual(base + 1);
+      }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('空の蔵は、建てた時には縁のどこも集落や建物にかからない（かかると描く時に隠される）', () => {
     for (const w of famineWorlds())
       for (const it of w.sceneItems.filter((o) => o.thing === 'granary'))
-        for (const [x, y] of shedOutline(it.x, it.y, it.rot)) {
+        for (const [x, y] of shedOutline(it.x, it.y, it.rot, 14)) {
           const gi = w.cellOf(x, y);
           expect(w.ground[gi] === G_VILLAGE || w.nav[gi] === N_BUILDING || w.nav[gi] === N_WALL, w.sites[it.site].name).toBe(false);
         }
