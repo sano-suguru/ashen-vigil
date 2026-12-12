@@ -34,7 +34,7 @@ import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkF
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
-import { darkness, seasonOf } from '../game/time';
+import { darkness, dayArc, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z } from '../game/constants';
@@ -417,6 +417,8 @@ export class Renderer {
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  private litHomes = new Set<number>();
+  private paneLight = [0, 0];
   /** frameLights と同じ並びの、このフレームの灯りの揺れの倍率（flicker.ts）。 */
   private lightWaver: number[] = [];
   /** このフレームで、主人公を隠す物から主人公の形を抜くか。 */
@@ -709,11 +711,23 @@ export class Renderer {
     this.printClock += dt;
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
+    // 石の小屋。夜半に脇の部屋を消し、明け方に残った一灯も弱める。
+    const arc = dayArc(g.cal, g.clock);
+    const late = arc.night ? clamp((arc.at - 0.36) / 0.18, 0, 1) : arc.at < 0.5 ? 1 : 0;
+    this.paneLight[0] = dk * (1 - 0.4 * late);
+    this.paneLight[1] = dk * (1 - late);
     dk = Math.min(1, dk + 0.08 * wxw.storm);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = this.lightsOf(g);
+    this.litHomes.clear();
+    // 深夜は戸口の光も狭める。ゲームの判定に使う灯りの広さは変えない。
+    if (dk > 0) this.frameLights = this.frameLights.map(l => {
+      if (l.cottageId == null) return l;
+      this.litHomes.add(l.cottageId);
+      return late ? { ...l, r: l.r * (1 - 0.22 * late) } : l;
+    });
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
@@ -2878,7 +2892,7 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を主人公の形に抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     if (this.prefetchNow && name !== 'scaffold' && name !== 'drop') {
@@ -2910,6 +2924,19 @@ export class Renderer {
       if (nOn) this.nctx.restore();
       ctx.restore();
     } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+    if (b.panes && homeId != null && this.litHomes.has(homeId)) {
+      const hole = see && this.cutHero && this.coversHero(dx, dy, dw, dh, 0, 0);
+      b.panes.forEach((pane, i) => {
+        const a = alpha * this.paneLight[i];
+        if (a <= 0) return;
+        if (hole) this.drawHoled(pane, dx, dy, dw, dh, a, 0, 0);
+        else {
+          ctx.globalAlpha = a;
+          ctx.drawImage(pane, dx, dy, dw, dh);
+          ctx.globalAlpha = 1;
+        }
+      });
+    }
     if (edge) this.unclip();
   }
 
@@ -3198,7 +3225,7 @@ export class Renderer {
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
-    this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
+    this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see, false, 0, b.id);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
