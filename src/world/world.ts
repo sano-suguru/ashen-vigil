@@ -2348,8 +2348,11 @@ export class World {
       this.cliffMemoKey = key;
     }
     this.cliffMemoOn = true;
-    for (let i = 0; i < this.props.length; i++) this.markProp(i);
-    this.cliffMemoOn = false;
+    try {
+      for (let i = 0; i < this.props.length; i++) this.markProp(i);
+    } finally {
+      this.cliffMemoOn = false;
+    }
     for (const s of this.sites) this.blockAltar(s);
   }
 

@@ -5,6 +5,10 @@ import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { CliffMap, CLIFF_JUT, CLIFF_RISE, CLIFF_RISE_HI, CLIFF_RISE_LO, CLIFF_WALL, type CliffWall } from '../../src/world/cliffs';
 import { TCELL, TW, TH } from '../../src/world/terrain';
 import type { Prop } from '../../src/game/types';
+import { Misses } from '../helpers/misses';
+
+// 百万に近い点を見る繰り返しで使う、読み込んだ値（手元に写す）。
+const CELL_ = CELL, CLIFF_WALL_ = CLIFF_WALL, inWall = CliffMap.inWall;
 import { newGame, SEED } from '../helpers/game';
 
 describe('崖（§17）', () => {
@@ -77,7 +81,7 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
     const w = newGame(seed).world, m = w.cliffs;
     const seen = new Set<number>();
     // 百万に近い点を見るので、点ごとに expect を呼ばず、壁にかかった点を集めて一度に確かめる（expect は一回が重い）。
-    const bad: string[] = [];
+    const bad = new Misses();
     let cells = 0, tall = 0;
     for (const p of w.props) {
       if (p.kind !== 'cliff' || p.hidden) continue;
@@ -93,15 +97,15 @@ test('通れるマスは、どこも崖の壁にかからない（壁の途中�
           let hi = -Infinity;
           for (let j = 0; j <= 4; j++)
             for (let i = 0; i <= 4; i++) {
-              const x = gx * CELL + (i * CELL) / 4, y = gy * CELL + (j * CELL) / 4;
+              const x = gx * CELL_ + (i * CELL_) / 4, y = gy * CELL_ + (j * CELL_) / 4;
               hi = Math.max(hi, m.lift(x, y));
-              const wall = m.at(x, y, CLIFF_WALL) && CliffMap.inWall(m.v, m.f, m.rise);
-              if (wall) bad.push(`シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`);
+              const wall = m.at(x, y, CLIFF_WALL_) && inWall(m.v, m.f, m.rise);
+              if (wall) bad.add(`シード ${seed} の通れるマス (${gx},${gy}) の (${x},${y})`);
             }
           if (hi > CLIFF_RISE * 0.9) tall++;
         }
     }
-    expect(bad, '崖の壁にかかる通れるマスの点').toEqual([]);
+    bad.expectNone('崖の壁にかかる通れるマスの点');
     expect(cells).toBeGreaterThan(1000);
     expect(tall, '高い側に立てるマスがある').toBeGreaterThan(100);
   }
