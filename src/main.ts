@@ -6,29 +6,57 @@ import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
-import { AudioEngine } from './audio/audio';
+import { AudioEngine, WIND_WEATHER } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
 import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
+import * as Watch from './game/watch';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
-import type { Resident } from './game/types';
+import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
-import { approachers, groanSources } from './audio/sources';
+import { approachers, groanSources, waterSound } from './audio/sources';
+import { riverLooks } from './render/shore';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
+import * as Funeral from './game/funeral';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
+import * as Memory from './game/memorylapse';
+import * as Past from './game/past';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
+import * as Report from './report/report';
+import { PerfRecorder, type FrameCtx } from './perf/record';
+import * as Wx from './game/weather';
+
+/** 風の音の強さの倍率：天気の移る途中は、前の天気との間（§49）。 */
+function windMul(g: Game): number {
+  const w = Wx.weights(g);
+  let m = 0;
+  for (const k in w) m += w[k as keyof typeof w] * (WIND_WEATHER[k as keyof typeof w] ?? 1);
+  return m;
+}
+
+/** 川の点の流れの速さ（白波の絵と同じ値。水の音に渡す）。世界が変わった時だけ作り直す。 */
+let speedWorld: World | null = null;
+let speedFn: (river: number, i: number) => number = () => 0;
+function waterSpeedOf(w: World): (river: number, i: number) => number {
+  if (w !== speedWorld) {
+    const L = riverLooks(w);
+    speedFn = (r, i) => L.rivers[r]?.speed[i] ?? 0;
+    speedWorld = w;
+  }
+  return speedFn;
+}
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -42,7 +70,6 @@ const audio = new AudioEngine();
 
 let game: Game;
 let started = false;
-let placing: Resident | null = null;
 let saveT = 0;
 let lifeT = 0;
 
@@ -66,22 +93,63 @@ function startInterlude(): void {
 const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
 let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; r: number; frame0: number } | null = null;
 
-/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎コマ測り直す）。 */
+/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎フレーム測り直す）。 */
 function lapseFrame(r: number): number {
   const zoom = 0.92 * Math.min(window.innerWidth / (2 * r), window.innerHeight / (2 * r * SQ));
   return (zoom * 30) / window.innerHeight;
 }
 
-function beginLapse(years: number): void {
-  Flow.startBetween(game, years);
-  // 亡くなった人の集落を、家と墓地が入る引きの絵で映す（落ちていても、その場所を映したまま）。
-  const s = game.settlement(game.flowing!.snap.sid);
+/** 集落を、家と墓地が入る引きの絵で映す時の真ん中と半径。 */
+function lapseView(sid: number | null): { x: number; y: number; r: number } {
+  const s = game.settlement(sid);
   const cx = s ? s.x : game.body.x, cy = s ? s.y : game.body.y;
   let r = RING_R;
   if (s) for (const b of game.bOf(s)) r = Math.max(r, dist(cx, cy, b.x, b.y) + 30);
-  const cam = renderer.cam;
-  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), x: cx, y: cy, r, frame0: cam.frame };
+  return { x: cx, y: cy, r };
+}
+
+function beginLapse(years: number): void {
+  Flow.startBetween(game, years);
+  // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
+  const v = lapseView(game.flowing!.snap.sid);
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
+}
+
+/**
+ * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
+ * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
+ */
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
+
+
+function beginMemory(onStart: () => void): void {
+  const hero = Hero.heroOf(game);
+  const m = hero ? Memory.start(game, hero) : null;
+  if (!hero || !m) { ui.memoryEnd(onStart); return; }
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
+  ui.memoryLapse();
+  ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
+}
+
+function showMemory(res: { lines: Birth.StoryLine[]; ask: boolean }): void {
+  if (res.lines.length) ui.memoryLines(res.lines);
+  if (res.ask) ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
+}
+
+function endMemory(): void {
+  if (!memory) return;
+  const { onStart, frame0 } = memory;
+  memory = null;
+  renderer.scenery = false;
+  input.clear();
+  renderer.cam.frame = frame0;
+  renderer.cam.fit(window.innerHeight);
+  const hero = Hero.heroOf(game);
+  if (hero) renderer.cam.jump(game.body.x, game.body.y);
+  ui.memoryEnd(onStart);
 }
 
 function endLapse(): void {
@@ -112,16 +180,17 @@ function pickSuccessor(c: Review.Successor): void {
   const o = game.resident(c.rid);
   if (!o) return;
   const text = Review.continueAs(game, dead, o);
-  if (text) ui.toast(text);
   ui.tracked = null;
   lifeT = 0;
-  lifeBanner(game);
-  game.persist();
+  // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。知らせは、早送りが終わって遊び始める時に出す。
+  ui.memoryScreen(game, () => { if (text) ui.toast(text); lifeBanner(game); game.persist(); });
 }
 let time = 0;
 let acc = 0;
 /** ヒットストップの間に押された攻撃・身かわし・持ち替え（§38）。 */
-let held = { attack: false, dodge: false, swap: false };
+let held = { attack: false, dodge: false, swap: false, blockTap: false };
+/** 前のフレームに構えのボタンが押されていたか（止まりの間に押した瞬間を見つけるため）。 */
+let lastBlock = false;
 const STEP = 1 / 60;
 
 try {
@@ -144,8 +213,11 @@ ui.onMusicVolume = (v) => {
 };
 input.onGesture = () => audio.unlock();
 
-// 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
+// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
+// 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める（設計書 §10）。
+// 道具（Playwright のスクショ・測り）が動かす時は除く（「高」の見た目で撮る・比べるため）。
+if (renderer.post?.software && !navigator.webdriver) ui.fxLevel = 'low';
 try {
   const fx = localStorage.getItem('lychgate-fx');
   if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
@@ -168,6 +240,30 @@ ui.onFps = (on) => {
   renderer.showFps = on;
   try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
+// 開発者に送る記録（§43）。送るのはステージングの組み立てだけ（report/report.ts）。いまは負荷の記録（perf/record.ts）だけ。
+let perf: PerfRecorder | null = null;
+function setReport(on: boolean): void {
+  if (on && Report.available && !perf) {
+    const rec = new PerfRecorder({
+      screen: () => ({ gpu: renderer.gpuName, fx: renderer.usingPost ? renderer.fxLevel : 'off', w: innerWidth, h: innerHeight, dpr: renderer.scale }),
+      now: () => performance.now(),
+    });
+    perf = rec;
+    renderer.setMarks(rec.render);
+    Report.start({ perf: () => rec.take() });
+  } else if (!on && perf) {
+    Report.stop();
+    renderer.setMarks(null);
+    perf = null;
+  }
+}
+ui.reportOn = Report.loadSetting();
+ui.onReport = (on) => { Report.saveSetting(on); setReport(on); };
+setReport(ui.reportOn);
+// 隠れていた間は、次のフレームとの間を負荷に数えない。
+document.addEventListener('visibilitychange', () => perf?.skip());
+/** 最後にカメラを回した時刻・保存を数えた回数と時刻・前のフレームのカメラの位置（負荷の記録が読む）。 */
+const perfSeen = { rotate: -1e9, game: null as Game | null, persists: 0, save: -1e9, camX: NaN, camY: NaN };
 
 /** 始まりの画面の、この世界の一言（性格と、滅びの始まり）。 */
 function worldIntro(g: Game): string {
@@ -180,7 +276,7 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
-/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶプレイヤーの最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
 function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
@@ -198,7 +294,7 @@ function lifeBanner(g: Game): void {
 
 /**
  * 起動の画面の進み具合：その段に入る時の割合。段ごとにかかる時を測って割り振った
- * （世界を作るのが 6 割、最初のコマに見える地面を焼くのが 3 割ほど、残りが最初のコマ）。
+ * （世界を作るのが 6 割、最初のフレームに見える地面を焼くのが 3 割ほど、残りが最初のフレーム）。
  */
 const PROGRESS: Record<WorldStage | 'people' | 'light' | 'lamp', number> = {
   land: 0.04, rivers: 0.1, biomes: 0.12, settle: 0.22, history: 0.28, roads: 0.34, things: 0.46, dead: 0.56, people: 0.6, light: 0.68, lamp: 0.94,
@@ -220,10 +316,10 @@ const RESUME_LINE = '眠っていた世界を、ふたたび起こす……';
 const SINK_HOLD = 1000;
 
 /**
- * 世界を作り、最初のコマに見える地面を焼く。段ごとに進み具合を描き直す（画面が固まって見えないように）。
+ * 世界を作り、最初のフレームに見える地面を焼く。段ごとに進み具合を描き直す（画面が固まって見えないように）。
  * 地図の層と語りは、出来た時に用意し、拍（BEAT）ごとに一つずつ現れるよう遅れを付ける。作るのが速くても見せ場は拍の分だけ見せ、
  * 遅ければ出来た順にすぐ出す。返すのは、作った Game と、起動の画面を閉じてよい時刻。
- * 作る物と順は、一気に作る時と同じ（同じ種なら同じ世界）。
+ * 作る物と順は、一気に作る時と同じ（同じシードなら同じ世界）。
  */
 /** カメラが映す所。倒れている間は聖堂を映す（起動の画面で前もって焼く範囲も、これに合わせる）。 */
 function follow(g: Game): { x: number; y: number } {
@@ -264,8 +360,7 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   const g = make(world);
   renderer.setWorld(g);
   const at = follow(g);
-  renderer.cam.x = at.x;
-  renderer.cam.y = at.y;
+  renderer.cam.jump(at.x, at.y);
   // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
   const sinkDelay = beat();
   map?.sink(at.x, at.y, sinkDelay);
@@ -289,11 +384,14 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
 let closeAt = 0;
 
 async function boot(): Promise<void> {
-  // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
+  // 開発時だけ：?seed=N で、そのシードの新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
-    game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
+    // 知らない生まれは止める（通すと、手帳の「あなた」のページで落ちる）。空なら既定の騎士。
+    const birth = b && Birth.isStartBirth(b) ? b : undefined;
+    if (b && !birth) throw new Error(`?birth=${b} は知らない生まれ。使えるのは ${Birth.START_BIRTHS.join('・')}`);
+    game = new Game(Number(devSeed), undefined, birth ? { birth } : {});
     renderer.setWorld(game);
     Loading.dismiss();
     started = true;
@@ -311,7 +409,7 @@ async function boot(): Promise<void> {
   } else {
     // 版の違う保存は捨てた（§29：開発中は古い保存との互換を持たない）。
     // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
-    if (loaded.discarded) void Loading.closed.then(() => ui.toast('世界の作りが変わったので、新しい世界から始める。'));
+    if (loaded.discarded) void Loading.closed.then(() => ui.toast('ゲームの更新で前のセーブデータが使えなくなったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
     ui.howto(true, () => ui.birth(game, () => {
       started = true;
@@ -325,15 +423,19 @@ if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
     get game() { return game; }, renderer, ui, audio,
 
-    /** 別の種の世界に切り替える（並べる試し用）。 */
+    /** 別のシードの世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
-    /** 早送りの景色の状態（確かめの道具が速さを測る）。 */
+    /** 早送りの景色の状態（テストの道具が速さを測る）。 */
     get lapse() { return lapse; },
+    /** これまでの早送りの状態。 */
+    get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
+    /** 1 フレームの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
+    prof() { return renderer.profText(); },
   };
 }
 
@@ -344,7 +446,6 @@ function newWorld(): void {
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
-  placing = null;
   started = false;
   ui.worldIntro = worldIntro(game);
   ui.birth(game, () => {
@@ -354,7 +455,11 @@ function newWorld(): void {
   });
 }
 ui.onNewWorld = newWorld;
-ui.onLapseSkip = () => { if (lapse && !lapse.skip) { lapse.skip = true; ui.timelapseSkipping(); } };
+ui.onLapseSkip = () => {
+  if (memory) { if (!memory.m.waiting) showMemory(Memory.skip(memory.m)); return; }
+  if (lapse && !lapse.skip) { lapse.skip = true; ui.timelapseSkipping(); }
+};
+ui.onMemories = beginMemory;
 
 function screenToWorld(cx: number, cy: number): { x: number; y: number } {
   const cam = renderer.cam;
@@ -366,8 +471,16 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 }
 
 // ---- キー（UI が開いている時の扱い） ----
+/** メニュー・手帳を開け閉めする音。世界の音（game.play）を通さないので、休む間でも鳴る。 */
+const uiSound = (name: 'ui_open' | 'ui_close') => audio.play(name);
 input.onKey = (code) => {
-  // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。
+  // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。これまでの早送りで 5 歳の問いに答えている間は、選ぶ操作をそのまま通す。
+  if (memory && !memory.m.waiting) {
+    if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
+    return code !== 'Space';
+  }
+  // 5 歳の問いは取り消せないので、速めるために押していた Space では答えない（開いた直後に選べないのは ui.memoryAsk）。
+  if (memory?.m.waiting && code === 'Space') return true;
   if (lapse) {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
@@ -378,24 +491,28 @@ input.onKey = (code) => {
     if (code === 'KeyW' || code === 'ArrowUp') { ui.moveCursor(-1); ui.notebookCursorChanged(); return true; }
     if (code === 'KeyS' || code === 'ArrowDown') { ui.moveCursor(1); ui.notebookCursorChanged(); return true; }
     if (code === 'KeyF' || code === 'Space' || code === 'Enter') { ui.confirm(); return true; }
+    // ←→（A/D）：選んでいる行の値を上げ下げする（設定の音量）。
+    if ((code === 'ArrowLeft' || code === 'KeyA') && ui.adjust(-1)) return true;
+    if ((code === 'ArrowRight' || code === 'KeyD') && ui.adjust(1)) return true;
     if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
   }
   if (!started) return menuLike;
+  // 休んでいる・籠もっている間は、F で目を覚ます（F をゲームに渡さないので、起きた所で戸にもう一度触れない）。Esc はいつもどおりメニューを開いて止める。
+  if (game.resting && ui.mode === 'none' && code === 'KeyF' && Hero.wake(game)) return true;
   if (code === 'Escape') {
-    if (placing) { placing = null; ui.toast('持ち場の指示をやめた。'); return true; }
-    if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
-    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.menu(game); uiSound('ui_open'); }
+    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   if (code === 'Tab') {
-    if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
+    if (ui.mode === 'none') { ui.self(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); uiSound('ui_open'); }
+    else if (ui.mode === 'notebook') { ui.closeModal(); uiSound('ui_close'); }
     return true;
   }
   return ui.blocking;
@@ -405,6 +522,8 @@ ui.onClose = () => input.clear();
 
 function startRest(): void {
   if (game.night) return;
+  // 担いできた亡骸は下ろしてから休む（籠もる時と同じ。担いだまま夕暮れを迎えない）。
+  if (game.body.corpse != null) ui.toast(Funeral.lowerCorpse(game));
   game.resting = 'dusk';
 }
 
@@ -418,10 +537,6 @@ function startShelter(buildingId: number): void {
 const hooks = {
   rest: startRest,
   shelter: startShelter,
-  beginPlacing: (r: Resident) => {
-    placing = r;
-    ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
-  },
 };
 
 function bodyInput(): BodyInput {
@@ -438,7 +553,8 @@ function bodyInput(): BodyInput {
     my: l > 0 ? w.y / l : 0,
     aimX: aim.x,
     aimY: aim.y,
-    attack: input.lmbPressed && !placing,
+    attack: input.lmbPressed,
+    draw: input.lmb, cancelDraw: input.lmbLost,
     block: input.rmb,
     dodge: input.wasPressed('Space'),
     swap: input.wasPressed('KeyR'),
@@ -451,8 +567,10 @@ let target: Target | null = null;
 function musicState(): MusicState {
   return {
     started,
-    time: !game.flowing && !game.lifeOver && !game.resting,
-    between: !!game.flowing?.between,
+    time: !game.flowing && !game.lifeOver && !game.resting && !memory,
+    // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。いまの時刻の音楽は鳴らさない。
+    // 新しい世界の最初の一生（題字の間）では、題字の一曲のまま。
+    between: !!game.flowing?.between || (!!memory && started),
     paused: document.hidden,
     day: game.clock.day,
     t: game.clock.t,
@@ -462,11 +580,73 @@ function musicState(): MusicState {
   };
 }
 
+/**
+ * これまでの早送りの 1 フレーム：集落を引きで映し、その年の建物を景色の季節と時刻（昼と夜が巡る）で描き（世界の時は進めない）、思い出の行を進める。
+ */
+function memoryFrame(dt: number): void {
+  const mem = memory!;
+  const cam = renderer.cam;
+  const k = 1 - Math.exp(-dt * 1.5);
+  cam.frame += (lapseFrame(mem.r) - cam.frame) * k;
+  cam.fit(window.innerHeight);
+  cam.x += (mem.x - cam.x) * k;
+  cam.y += (mem.y - cam.y) * k;
+  // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
+  const clock = game.clock;
+  const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
+  const wx = game.wx, lightning = game.lightning;
+  const past = Memory.dayAt(game, mem.m);
+  // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
+  // 年が変わった時だけ作り直す（墓の数え直しや写しを、フレームごとにしない）。
+  if (mem.pastDay !== past || !mem.pastList) { mem.pastDay = past; mem.pastList = Past.buildingsAt(game, mem.plan, past); }
+  const pastBuildings = mem.pastList;
+  const t = Memory.clockT(game, mem.m, day);
+  const swords = game.settlements.map((s) => s.swords);
+  const buildings = game.swapBuildings(pastBuildings);
+  try {
+    for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
+    game.clock = { ...clock, day, t };
+    game.wx = { ...wx, plan: [] };
+    game.weather = 'clear';
+    game.lightning = 0;
+    game.lights.scenery = { day: past, x: cam.x, y: cam.y };
+    renderer.scenery = true;
+    renderer.sceneryDay = past;
+    renderer.render(game, dt, { prompt: null, tracked: null, time });
+  } finally {
+    game.clock = clock;
+    game.wx = wx;
+    game.lightning = lightning;
+    game.lights.scenery = null;
+    game.swapBuildings(buildings);
+    game.settlements.forEach((s, i) => { s.swords = swords[i]; });
+  }
+  const now = performance.now();
+  const realDt = Math.min(0.25, (now - mem.last) / 1000);
+  mem.last = now;
+  showMemory(Memory.step(mem.m, realDt, input.isDown('Space')));
+  ui.typingTick(dt);
+  if (!memory) return;
+  ui.memoryHead(Memory.eraAt(game, mem.m), Memory.seasonAt(game, mem.m), Math.floor(mem.m.age));
+  if (mem.m.done) endMemory();
+}
+
 function frame(dt: number): void {
   time += dt;
+  if (memory) {
+    memoryFrame(dt);
+    // 新しい世界の始まり（題字の間）なら、環境音は消したまま（§35）。
+    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: !started }, dt);
+    audio.updateMusic(musicState());
+    // 早送りの間のキーやクリックを、遊び始めた時に持ち越さない（Space の回避・クリックの攻撃）。
+    input.endFrame();
+    return;
+  }
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
-    renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+    renderer.render(game, dt, { prompt: null, tracked: null, time });
+    // ui.update は遊び始めてから呼ぶので、生まれの場面の本文は、ここで打ち進める（呼ばないと空の羊皮紙のまま止まる）。
+    ui.typingTick(dt);
     // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
@@ -474,11 +654,13 @@ function frame(dt: number): void {
   }
   // 起動の画面が覆っている間（続きから始めて、薄れ終えるまで）は、時を進めない（操作できないまま襲われないように）。
   const paused = ui.blocking || document.hidden || Loading.isOpen();
+  // 止まっている間に離されたボタンは見えないので、引いていた弓は放たずにやめる（次に押すまで）。
+  if (paused) input.lmbLost = true;
 
   if (!paused) {
-    if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
-    if (input.wasPressed('KeyE')) renderer.cam.rotate(-1);
-    if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
+    if (input.wasPressed('KeyQ')) { renderer.cam.rotate(1); perfSeen.rotate = performance.now(); }
+    if (input.wasPressed('KeyE')) { renderer.cam.rotate(-1); perfSeen.rotate = performance.now(); }
+    if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールで寄せない（§45）
 
     if (game.resting) {
       // 夕方まで早送り。
@@ -496,36 +678,26 @@ function frame(dt: number): void {
       }
     } else {
       const inp = bodyInput();
-      if (placing && input.lmbPressed) {
-        const p = screenToWorld(input.mouseX, input.mouseY);
-        if (dist(p.x, p.y, game.home.x, game.home.y) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
-        else {
-          placing.postX = p.x;
-          placing.postY = p.y;
-          ui.toast(`${placing.name}の持ち場を定めた。`);
-          game.play('ui_select');
-          placing = null;
-        }
-      }
-      // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわしは、動き出す時に使う。
+      // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわし・構え（§44）は、動き出す時に使う。
       if (game.hitStop > 0) {
         game.hitStop -= dt;
-        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap };
+        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap, blockTap: held.blockTap || (inp.block && !lastBlock) };
       } else {
         acc += dt;
         let first = true;
         while (acc >= STEP) {
-          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap } : { ...inp, attack: false, dodge: false, swap: false };
+          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, blockTap: held.blockTap } : { ...inp, attack: false, dodge: false, swap: false };
           game.update(STEP, now);
-          if (first) held = { attack: false, dodge: false, swap: false };
+          if (first) held = { attack: false, dodge: false, swap: false, blockTap: false };
           first = false;
           acc -= STEP;
-          if (game.hitStop > 0) { acc = 0; break; } // 当たったコマで止める
+          if (game.hitStop > 0) { acc = 0; break; } // 当たったフレームで止める
         }
       }
+      lastBlock = inp.block;
       clampToWorld(game.body, WORLD_W, WORLD_H);
       target = findTarget(game);
-      if (input.wasPressed('KeyF') && target && !placing) {
+      if (input.wasPressed('KeyF') && target) {
         interact(game, ui, target, hooks);
         input.clear();
       }
@@ -542,23 +714,32 @@ function frame(dt: number): void {
     cam.fit(window.innerHeight);
     cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
     cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));
-  } else renderer.cam.update(dt, fx, fy);
+  } else {
+    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
+    const hp = Watch.heroPose(game);
+    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
+    renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
+    if (hp && !k.dead) {
+      const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
+      renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
+    } else renderer.cam.update(dt, fx, fy);
+  }
 
   let prompt = null;
   if (target && !paused && !game.resting) {
     const p = promptText(target, game);
     prompt = p;
   }
-  const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
-  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
+  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
   ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);
 
   // 音。
   const panOf = (x: number, y: number) => clamp((renderer.cam.toScreen(x, y).x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
   for (const s of game.sfx) {
-    if (s.x == null || s.y == null) { audio.play(s.name, { volume: s.volume }); continue; }
-    audio.play(s.name, { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) });
+    const opts = s.x == null || s.y == null ? { volume: s.volume } : { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) };
+    if (s.delay) setTimeout(() => audio.play(s.name, opts), s.delay * 1000);
+    else audio.play(s.name, opts);
   }
   const night = darkness(game.cal, game.clock);
   game.sfx.length = 0;
@@ -566,7 +747,9 @@ function frame(dt: number): void {
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
-    weather: game.weather,
+    weather: Wx.main(game), // 音色・滴る音・こもりは、見た目で勝っている天気で（§49）
+    rainAmt: Wx.amount(game, 'storm') + 0.6 * Wx.amount(game, 'rain'),
+    windMul: windMul(game),
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.cal, game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
@@ -575,6 +758,8 @@ function frame(dt: number): void {
     threat: threatNear(game, k.x, k.y),
     // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
+    // 近くの水の音（§48）。速さは白波の絵と同じ値で、見た目の早瀬と音の大きい所をそろえる。
+    water: waterSound(game.world, k.x, k.y, panOf, waterSpeedOf(game.world)),
     indoors: !!game.resting || (ui.mode === 'menu' && !ui.panel.startsWith('settings')) || ui.mode === 'notebook',
     paused: document.hidden,
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
@@ -600,7 +785,7 @@ function frame(dt: number): void {
   // 人生と人生の間に時が流れている（§33 の 20・32）：景色を見せながら、一日 1 秒ほどで進める。
   if (game.flowing?.between && lapse) {
     const f = game.flowing;
-    // 一コマの長さは 0.05 秒で切られている（loop）ので、遅い機械でも一日 1 秒になるよう、本当に過ぎた時間で測る。
+    // 1 フレームの長さは 0.05 秒で切られている（loop）ので、遅い機械でも一日 1 秒になるよう、本当に過ぎた時間で測る。
     const now = performance.now();
     const realDt = Math.min(0.25, (now - lapse.last) / 1000);
     lapse.last = now;
@@ -609,7 +794,7 @@ function frame(dt: number): void {
       else {
         const speed = lapse.slowT > 0 ? LAPSE.slow : input.isDown('Space') ? LAPSE.fast : LAPSE.daysPerSec;
         const day = game.clock.day;
-        // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、一コマぶんの上限を置く。
+        // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、1 フレームぶんの上限を置く。
         const daySec = dayLen(game.cal, day) + nightLen(game.cal, day);
         lapse.credit = Math.min(lapse.credit + realDt * speed * daySec, daySec * 0.5);
         if (lapse.credit > 0) lapse.credit -= Flow.advance(game, LAPSE.budget, lapse.credit);
@@ -634,7 +819,7 @@ function frame(dt: number): void {
     lifeT += dt;
     if (lifeT > 3 && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
       ui.closeModal();
-      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのコマで流し切ると画面が長く固まるので、毎コマ少しずつ）。
+      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのフレームで流し切ると画面が長く固まるので、毎フレーム少しずつ）。
       const pending = game.life.interlude;
       if (pending && !pending.done) beginLapse(pending.years);
       else ui.lifeReview(game, pickSuccessor, startInterlude);
@@ -653,9 +838,32 @@ let last = performance.now();
 function loop(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  perf?.frameStart(now);
+  if (game) game.timing = perf ? perf.game : null;
   frame(dt);
   input.endFrame();
+  if (perf) perf.frameEnd(perfCtx());
   requestAnimationFrame(loop);
+}
+
+/** 負荷の記録に添える、このフレームの状況。隠れている間は数えない（null）。 */
+function perfCtx(): FrameCtx | null {
+  if (document.hidden || !game) return null;
+  const now = performance.now(), cam = renderer.cam;
+  // 世界を作り直した時は、数え直しを保存と見なさない。
+  if (perfSeen.game !== game) perfSeen.game = game;
+  else if (game.persists !== perfSeen.persists) perfSeen.save = now;
+  perfSeen.persists = game.persists;
+  const moving = Math.abs(cam.x - perfSeen.camX) + Math.abs(cam.y - perfSeen.camY) > 0.5;
+  perfSeen.camX = cam.x;
+  perfSeen.camY = cam.y;
+  return {
+    phase: memory ? 'memory' : !started ? 'title' : game.flowing ? 'lapse' : game.resting ? 'rest' : ui.blocking ? 'menu' : 'play',
+    night: game.night,
+    sinceRotate: Math.min(600, (now - perfSeen.rotate) / 1000),
+    sinceSave: Math.min(600, (now - perfSeen.save) / 1000),
+    moving,
+  };
 }
 
 function onResize(): void {
@@ -665,15 +873,21 @@ function onResize(): void {
 }
 window.addEventListener('resize', onResize);
 onResize();
-const saveNow = () => { if (game && started && !game.flowing && ui.mode !== 'closing') game.persist(); };
+// これまでの早送りの間は保存しない（続ける人の知らせと、これまでを見せる前の世界を保存しないように。始まる時に保存する）。
+const saveNow = () => { if (game && started && !game.flowing && !memory && ui.mode !== 'closing') game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
-// 最初のコマ（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
-Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
-  .then(() => boot())
+// 最初のフレーム（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki'), document.fonts.load('20px K12x10')]).catch(() => undefined)
+  .then(() => {
+    // 世界を作る間に音楽の録音を読んでおき、最初に押した時（ブラウザが許していれば開いた時）から鳴らせるようにする。
+    // フォントの後にするのは、起動の画面の文字を出すのを、録音の読み込みで遅らせないため。
+    audio.prepare();
+    return boot();
+  })
   .then(() => requestAnimationFrame((t) => {
     try {
       last = t;
@@ -681,7 +895,7 @@ Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Mi
       // 閉じる時は、題名と添え書きが遊び方の画面の題名の所へ動いて重なる（続きからの時は、全体が薄れる）。
       Loading.finish(closeAt, { logo: document.querySelector<HTMLElement>('.howto .logo'), sub: document.querySelector<HTMLElement>('.howto .subtitle') });
     } catch (e) {
-      // 最初のコマで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
+      // 最初のフレームで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
       Loading.fail();
       throw e;
     }

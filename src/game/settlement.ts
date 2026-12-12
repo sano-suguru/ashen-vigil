@@ -1,5 +1,6 @@
 // 集落：誕生（最初の三つ・開拓者が開く集落・再入植）と陥落。設計書 §3・§14。
 import type { Game } from './game';
+import type { SfxName } from '../audio/audio';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
@@ -21,31 +22,89 @@ import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
+import { causeOfFall } from '../world/source';
 
 /**
- * 聖堂の鐘が鳴った：鐘楼の鐘が、打つ拍子ごとに左右へ揺れる（設計書 §41）。strikes は打つ数。
- * cold は、引き上げた鐘がひとりでに鳴った時（誰も触れないのに、ゆっくり小さく揺れる）。主人公の近くの集落だけ。
+ * 鐘の鳴らし方（設計書 §41）：打つ数・一打の間（秒。左右の端で一度ずつ打つ）・音の高さ・音量。
+ * cold は、引き上げた鐘がひとりでに鳴った時（誰も触れないのに、ゆっくり小さく揺れる）。near は、鐘のそばでだけ聞こえる音。
+ * whole は、揺らす鐘が見えない時（聖堂がない・壊れた・遠い集落・休んでいる間）に、代わりに鳴らす音。
  */
-export function swingBell(g: Game, s: Settlement | undefined, strikes: number, cold = false): void {
-  if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return;
+export const RINGS = {
+  dusk: { strikes: 3, beat: 1.5, tone: 'dusk', vol: 1, cold: false, near: false, whole: 'bell_dusk' },
+  dawn: { strikes: 2, beat: 1.15, tone: 'dawn', vol: 1, cold: false, near: false, whole: 'bell_dawn' },
+  ring: { strikes: 4, beat: 1.5, tone: 'dusk', vol: 1, cold: false, near: false, whole: 'bell_dusk' },
+  /** 季節の終わりの大群の夜の早鐘。 */
+  alarm: { strikes: 8, beat: 0.5, tone: 'dusk', vol: 1, cold: false, near: false, whole: 'bell_dusk' },
+  quiet: { strikes: 1, beat: 1.4, tone: 'dusk', vol: 0.45, cold: true, near: true, whole: 'bell_dusk' },
+  restless: { strikes: 3, beat: 1.4, tone: 'dusk', vol: 0.45, cold: true, near: true, whole: 'bell_dusk' },
+} as const satisfies Record<string, { strikes: number; beat: number; tone: 'dusk' | 'dawn'; vol: number; cold: boolean; near: boolean; whole: SfxName }>;
+export type Ring = keyof typeof RINGS;
+
+/**
+ * 聖堂の鐘を鳴らす：鐘楼の鐘を左右へ揺らし、端に振れるたびに一打ずつ鳴らす（stepBells）。音と揺れを別に作ると、打つ数も間も食い違う。
+ * 揺らす鐘が見えない時（聖堂がない・壊れた・遠い集落）と、休む・籠もる・時が流れる間（一打の音は鳴らない）は、揺らさずに、
+ * 鳴らし方の音（whole）を一度に鳴らす（日暮れ・夜明けの合図は、聖堂がなくても聞こえる）。
+ */
+export function ringBell(g: Game, s: Settlement | undefined, ring: Ring): void {
+  if (!g.resting && !g.flowing && swingBell(g, s, ring)) return;
+  wholeBell(g, s, ring);
+}
+
+/** 鳴らし方の音を一度に鳴らす。自分の集落の鐘はどこにいても、ほかの集落の鐘とひとりでに鳴る鐘はそのそばでだけ聞こえる。 */
+function wholeBell(g: Game, s: Settlement | undefined, ring: Ring): void {
+  const rg = RINGS[ring];
+  const near = rg.near || !s || s.id !== g.homeSid, ch = near ? chapelOf(g, s) : undefined;
+  if (near && !ch) return;
+  g.play(rg.whole, ch?.x ?? null, ch?.y ?? null, rg.vol);
+}
+
+/** 鐘楼の鐘を揺らし始める（主人公の近くの集落だけ）。揺らせたか（後に回したのも含む）。 */
+export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boolean {
+  if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return false;
   const b = chapelOf(g, s);
-  if (!b || b.broken || b.progress < 1) return;
+  if (!b || b.broken || b.progress < 1) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
-  if (cur && cold && !cur.cold) { cur.next = { strikes, cold }; return; }
-  g.bells.set(s.id, { t: 0, strikes, cold });
+  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) {
+    // もう後に回してある鐘があれば、それを残し、ひとりでに鳴る鐘はまとめた音で鳴らす（人の鳴らす鐘を消さない）。
+    if (cur.next) wholeBell(g, s, ring);
+    else cur.next = ring;
+    return true;
+  }
+  if (cur) {
+    const rg = RINGS[cur.ring];
+    // 打ち始めた鐘は、打ち終えてから鳴らす（打ち残りを切らない）。後に回してあった鐘は、まとめた音にする。
+    if (cur.t >= rg.beat / 2 && cur.t < rg.strikes * rg.beat) {
+      if (cur.next) wholeBell(g, s, cur.next);
+      cur.next = ring;
+      return true;
+    }
+    // まだ一打も打っていない鐘（夜を一度に飛ばす時の日暮れの鐘など）と、その後に回してあった鐘は、まとめた音で鳴らしてから替える。
+    if (cur.t < rg.beat / 2) wholeBell(g, s, cur.ring);
+    if (cur.next) wholeBell(g, s, cur.next);
+  }
+  g.bells.set(s.id, { t: 0, ring });
+  return true;
 }
-/** 鐘が一度打つ間（秒。左右の端で一度ずつ打つ）。ひとりでに鳴る鐘はゆっくり。 */
-const BELL_BEAT = 0.8, BELL_BEAT_COLD = 1.4;
 /** 打ち終えてから揺れが収まるまで（秒）。 */
 const BELL_SETTLE = 2.4;
 
-/** 鐘の揺れを進める。収まったら外す。Game.update から。 */
+/** 鐘の揺れを進め、端に振れた所で一打ずつ鳴らす。収まったら外す。Game.update から。 */
 export function stepBells(g: Game, dt: number): void {
   for (const [sid, b] of g.bells) {
+    const rg = RINGS[b.ring], prev = b.t;
     b.t += dt;
-    if (b.t <= b.strikes * (b.cold ? BELL_BEAT_COLD : BELL_BEAT) + BELL_SETTLE) continue;
-    if (b.next) g.bells.set(sid, { t: 0, ...b.next });
+    // 鐘の揺れ（bellFrame）は一打の間の半ばで端に着く。
+    const i = Math.floor(b.t / rg.beat - 0.5);
+    if (i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
+      // 自分の集落の鐘はどこにいても聞こえ、ほかの集落の鐘はそのそばでだけ聞こえる（離れると聞こえなくなる）。
+      const ch = chapelOf(g, g.settlement(sid)), near = rg.near || sid !== g.homeSid;
+      if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', near ? ch.x : null, near ? ch.y : null, rg.vol);
+    }
+    if (b.t <= rg.strikes * rg.beat + BELL_SETTLE) continue;
+    // 後に回してあった鐘は、休む・籠もる・時が流れる間なら揺らさず、まとめた音で鳴らす（ringBell と同じ）。
+    if (b.next && (g.resting || g.flowing)) { wholeBell(g, g.settlement(sid), b.next); g.bells.delete(sid); }
+    else if (b.next) g.bells.set(sid, { t: 0, ring: b.next });
     else g.bells.delete(sid);
   }
 }
@@ -54,9 +113,9 @@ export function stepBells(g: Game, dt: number): void {
 export function bellFrame(g: Game, sid: number): number {
   const b = g.bells.get(sid);
   if (!b) return 0;
-  const beat = b.cold ? BELL_BEAT_COLD : BELL_BEAT, end = b.strikes * beat;
+  const { beat, strikes, cold } = RINGS[b.ring], end = strikes * beat;
   // 振り始めは大きくなっていき、打ち終えたら小さくなって止まる。
-  const amp = (b.cold ? 0.6 : 1) * (b.t < end ? Math.min(1, (b.t + 0.2) / beat) : Math.exp(-(b.t - end) / 0.9));
+  const amp = (cold ? 0.6 : 1) * (b.t < end ? Math.min(1, (b.t + 0.2) / beat) : Math.exp(-(b.t - end) / 0.9));
   const q = amp * Math.sin((Math.PI * b.t) / beat);
   const a = Math.abs(q);
   const step = a > 0.7 ? 2 : a > 0.25 ? 1 : 0;
@@ -134,7 +193,7 @@ export function beaconNews(g: Game): void {
 
 /** 滅んだ町の名を借りる近さ（町の跡のすぐそば。§32）。 */
 export const NEAR_TOWN = 1100;
-/** 近くの滅んだ町の名を借りる見込み（和語の名前が多いままにする）。 */
+/** 近くの滅んだ町の名を借りる確率（和語の名前が多いままにする）。 */
 const NEAR_TOWN_CHANCE = 0.4;
 
 /**
@@ -340,9 +399,8 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。
-  Funeral.ensureGraveplot(g, s);
-  Village.plan(g, s, 'farm');
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くフレームで一つずつ（Village.update）。
+  s.startPlans = ['graveplot', 'farm'];
   s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
     r.sid = s.id;
@@ -391,6 +449,7 @@ export function fall(g: Game, s: Settlement): void {
   s.raid = null;
   s.forge = null;
   s.priority = null;
+  const fell: Building[] = [];
   for (const b of g.bOf(s)) {
     if (b.maxHp >= 9000) continue;
     for (const id of b.occupants) {
@@ -399,12 +458,18 @@ export function fall(g: Game, s: Settlement): void {
     }
     b.occupants = [];
     if (b.progress < 1) { g.removeBuilding(b); continue; }
+    if (!b.broken) fell.push(b);
     b.broken = true;
+    b.plug = undefined;
     b.hp = 0;
   }
+  Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
-  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
+  // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
+  const ch = g.bOf(s).find((b) => b.type === 'chapel');
+  const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
+  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);
   // 陥落の跡は穢れて始まる（§20）。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;
@@ -416,11 +481,14 @@ export function fall(g: Game, s: Settlement): void {
   }
   g.world.placePiles(rng, site, pileCount, 'rubble', undefined, spots);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
-  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。
+  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。壺か木箱か・中身が残るかは、落ちた時の蓄えから（§15 の 5）：
+  //   食料の尽きて落ちた集落の壺は空で、蓄えを抱えたまま破られた集落には残る。
+  const { food, wood } = s.stock;
+  const lean = { pot: food >= wood ? 0.65 : 0.4, food: Math.min(0.8, food / 30), wood: Math.min(0.8, wood / 40), amt: [1, food + wood > 40 ? 3 : 2] as const };
   for (const b of g.bOf(s)) {
     if (!b.broken || isWall(b.type) || isGate(b.type) || !rng.chance(0.6)) continue;
     const a = rng.range(0, Math.PI * 2), d = rng.range(22, 34);
-    const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true);
+    const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
@@ -442,7 +510,7 @@ export function fall(g: Game, s: Settlement): void {
 
 /** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
 export function roomFor(g: Game, x: number, y: number): boolean {
-  if (!g.world.settlementRoom(x, y)) return false;
+  // 軽い遠さのチェックを先に、土地をなめるチェック（settlementRoom）は後に（開拓の行き先探しは夜明けのフレームに何十か所も問う）。
   for (const s of g.settlements) {
     const d = dist(x, y, s.x, s.y);
     if (!s.fallen && d < 760) return false;
@@ -453,7 +521,7 @@ export function roomFor(g: Game, x: number, y: number): boolean {
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
     if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }
-  return true;
+  return g.world.settlementRoom(x, y);
 }
 
 /** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */
@@ -476,7 +544,8 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
     const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     const score = near * 1000 + d;
-    if (score < bs) { bs = score; best = { x, y }; }
+    // 門の前が水に掛かる所には開かない（設計書 §48「門の前」）。いまの一番を置き換える所だけ見ればよい。
+    if (score < bs && g.world.gateFrontDry(x, y)) { bs = score; best = { x, y }; }
   }
   return best;
 }

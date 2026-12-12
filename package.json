@@ -15,12 +15,13 @@
     "test:slow": "vitest run --project slow",
     "test:all": "npm run typecheck && vitest run",
     "sim": "node tools/sim/run.mjs",
-    "shots:dev": "node tools/screens/capture-dev.cjs",
-    "shots:game": "node tools/screens/capture-game.cjs",
-    "shots:sizes": "node tools/screens/capture-sizes.cjs",
-    "shots:atmos": "node tools/atmos/capture.cjs",
-    "shots:compare": "node tools/compare/capture.cjs",
-    "shots:place": "node tools/screens/capture-place.cjs",
+    "shots:dev": "node tools/screens/capture-dev.mjs",
+    "shots:game": "node tools/screens/capture-game.mjs",
+    "shots:sizes": "node tools/screens/capture-sizes.mjs",
+    "shots:atmos": "node tools/atmos/capture.mjs",
+    "shots:compare": "node tools/compare/capture.mjs",
+    "shots:place": "node tools/screens/capture-place.mjs",
+    "shots:turn": "node tools/screens/capture-turn.mjs",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
@@ -29,12 +30,16 @@
     "sim:walk": "node tools/sim/run.mjs --walk",
     "sim:stock": "node tools/sim/run.mjs --stock",
     "sim:raid": "node tools/sim/run.mjs --raid",
+    "sim:frames": "node tools/sim/run.mjs --frames",
+    "sim:map": "node tools/sim/run.mjs --map",
+    "sim:ground": "node tools/sim/run.mjs --ground",
     "gen:footprints": "node tools/sim/run.mjs --footprints",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261202.1",
     "esbuild": "0.28.2",
+    "playwright": "1.63.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.1",
@@ -42,6 +47,7 @@
   },
   "allowScripts": {
     "esbuild": true,
-    "workerd": true
+    "workerd": true,
+    "fsevents": false
   }
 }

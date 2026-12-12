@@ -14,6 +14,6 @@ npm run dev
 ## どこを読むか
 
 - 仕様：[docs/DESIGN.md](docs/DESIGN.md)
-- 確かめ（テスト）と開発用の道具：[tools/README.md](tools/README.md)
+- テストと開発用の道具：[tools/README.md](tools/README.md)
 - 作業の決まりと仕組みの大きな形：[CLAUDE.md](CLAUDE.md)
 - `main` に入るとステージング（Cloudflare Workers の `lychgate-staging`）に公開される。招待リンクを開いた人だけが入れる：[worker/index.ts](worker/index.ts)

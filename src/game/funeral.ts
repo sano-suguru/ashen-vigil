@@ -1,7 +1,7 @@
 // 弔いと記憶（設計書 §19）。
 //   - 死んだ住民は、死んだ場所に亡骸として残る。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに起き上がる。
 //   - 司祭（いなければ大人が火葬だけ）が埋葬（墓地の区画）か火葬（木材 10）で弔う。感染で死んだ人は必ず火葬。
-//   - 弔われずに起き上がった死者は、近くの浄化した場所に「穢れの溜まり」を積む。5 に達すると再び穢れる。
+//   - 弔われずに起き上がった死者は、近くの場所の穢れを増やす。浄化した場所の穢れが祭壇の境目に戻ると、再び穢れる（§20）。
 //   - 噛まれた住民は 4 割で感染し、3 日目の夕暮れに死んで、その夜のうちに起き上がる。司祭と薬草で治る。
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
 //   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の荒れた跡）は、日がたつと草が戻る。
@@ -17,15 +17,18 @@ import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
-import { load, relicName, grantRelic } from './expedition';
+import { relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
+import { laidCorpse } from './body';
 import * as Jobs from './jobs';
+import { whereIs } from './whereabouts';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 import { fullName } from './kin';
 import { tally } from './tally';
 import { townLabel } from '../world/history';
+import * as Wx from './weather';
 
 /** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
 function townOf(g: Game, id: number): string {
@@ -37,7 +40,7 @@ function townOf(g: Game, id: number): string {
 export const RITE_SECONDS = 8;
 /** 火葬に使う木材。 */
 export const BURN_WOOD = 10;
-/** 屍者に傷を負わされた時に感染する見込み。 */
+/** 屍者に傷を負わされた時に感染する確率。 */
 export const INFECT_CHANCE = 0.4;
 /** 数字で進める集落で、一人を弔うのにかかる秒（歩く手間の分だけ長い）。 */
 const ABSTRACT_RITE = 30;
@@ -135,7 +138,7 @@ export function riteSpot(g: Game, s: Settlement, kind: RiteKind): { x: number; y
 export function ensureGraveplot(g: Game, s: Settlement): void {
   if (s.fallen || g.bOf(s).some((b) => b.type === 'graveplot')) return;
   const b = Village.plan(g, s, 'graveplot');
-  if (b) { b.progress = 1; b.supplied = true; b.graves = []; }
+  if (b) { b.progress = 1; b.supplied = true; b.graves = []; if (g.clock.day > 1) b.builtDay = g.clock.day; }
 }
 
 /** 弔いを終える。できなければ false。 */
@@ -157,7 +160,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     let st = ashStele(g, s);
     if (!st) {
       st = Village.plan(g, s, 'ashstele') ?? undefined;
-      if (st) { st.progress = 1; st.supplied = true; }
+      if (st) { st.progress = 1; st.supplied = true; st.builtDay = g.clock.day; } // 世界の始まりにはなかった物（これまでの早送りで、建った日から見せる）
     }
     if (st) (st.names ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
     const p = riteSpot(g, s, 'cremation');
@@ -200,7 +203,6 @@ export const BODY_CARRIER = -2;
 export function shoulder(g: Game, c: Corpse): string | null {
   const k = g.body;
   if (k.corpse != null) return 'もう一人を担いでいる。';
-  if (load(g) > 0) return '運んでいる物を納めてからでなければ、亡骸は担げない。';
   if (c.carrier != null && c.carrier !== BODY_CARRIER) return null;
   k.corpse = c.id;
   c.carrier = BODY_CARRIER;
@@ -239,7 +241,8 @@ export function update(g: Game): void {
     if (c.carrier == null) continue;
     if (c.carrier === BODY_CARRIER) {
       if (k.dead || k.corpse !== c.id) { c.carrier = undefined; if (k.corpse === c.id) k.corpse = null; continue; }
-      c.x = k.x; c.y = k.y;
+      const at = laidCorpse(k) ?? k;
+      c.x = at.x; c.y = at.y;
       continue;
     }
     const r = g.resident(c.carrier);
@@ -295,14 +298,20 @@ export function rise(g: Game, c: Corpse): void {
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
+    // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
+    //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
+    u.adds = RISEN_POWER;
     g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `屍者となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {
     // 数字で進む所：その夜の襲撃が強まり、朝には骨だけが残る。
-    if (target?.raid) target.raid.budget += 2;
+    if (target?.raid) target.raid.budget += RISEN_POWER;
     addRemains(g, r.id, c.x, c.y);
   }
 }
+
+/** 弔われずに起き上がった屍者一体が、その夜の襲撃に足す強さ。 */
+const RISEN_POWER = 2;
 
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
@@ -312,11 +321,19 @@ export function addRemains(g: Game, rid: number, x: number, y: number): void {
 
 // ---- 感染 ----
 
-/** 屍者に傷を負わされた。4 割で感染する。 */
-export function maybeInfect(g: Game, r: Resident): void {
+/**
+ * 屍者に傷を負わされた。何も着ていなければ 4 割で感染する。鎧を着ていれば、牙が肌まで通りにくく、
+ * 受ける傷の減り（take）に合わせて確率が下がる（板金鎧で半分の 2 割）。盾で受けた一撃は噛まれていないので感染しない（body.ts）。
+ */
+export function maybeInfect(g: Game, r: Resident, take = 1): void {
   if (!r.alive || r.infectedDay != null) return;
-  if (!g.rng.chance(INFECT_CHANCE)) return;
+  if (!g.rng.chance(infectChance(take))) return;
   infect(g, r);
+}
+
+/** 鎧の受ける傷の倍率 take（1 は何も着ていない）から、噛まれて感染する確率。take 0.65（板金鎧）で半分になり、それより下がらない。 */
+export function infectChance(take = 1): number {
+  return INFECT_CHANCE * Math.max(0.5, Math.min(1, 1 - (1 - take) / 0.7));
 }
 
 export function infect(g: Game, r: Resident): void {
@@ -346,9 +363,10 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     // 傷に包帯を巻き、薬草の緑の湯気を見せる（§40）。
     if (g.detailed.has(s.id)) {
       g.bandaged.set(r.id, g.clock.day);
-      g.addFx({ kind: 'herb', x: r.x, y: r.y, z: 10, life: 1.6 });
+      const at = whereIs(g, r) ?? r; // 主人公・騎士は体の所
+      g.addFx({ kind: 'herb', x: at.x, y: at.y, z: 10, life: 1.6 });
     }
-    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
+    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -${cost}）`, 'good');
     return 'cured';
   }
   if (r.treatedDay != null) return 'none';
@@ -359,7 +377,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
   return 'delayed';
 }
 
-// ---- 穢れの溜まりと、再び穢れること ----
+// ---- 再び穢れること ----
 
 // ---- 夜明け：穢れが育つ・引く（§20）・草が戻る ----
 
@@ -412,7 +430,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
 
 function ageScorches(g: Game): void {
   const w = g.world;
-  const wet = g.weather === 'rain' || g.weather === 'storm';
+  const wet = Wx.wet(g) > 0.5; // 夜明けに一度だけ見るので、移る途中は多い方の天気で
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。
@@ -502,7 +520,7 @@ export function restText(g: Game, r: Resident): string {
 
 // ---- 行方知れずの騎士（設計書 §19） ----
 
-/** 弔った：結末の記録と報い。 */
+/** 弔った：結末の記録と報酬。 */
 function missingLaidToRest(g: Game, s: Settlement): void {
   const h = g.world.history;
   const mk = h.knights.find((k) => k.fate === 'missing');
@@ -522,11 +540,12 @@ function missingLaidToRest(g: Game, s: Settlement): void {
 }
 
 /** 行方知れずの騎士の亡骸を置く（屍騎士を討った時・出どころを浄化した時）。 */
-export function addKnightCorpse(g: Game, x: number, y: number): void {
-  if (g.missingRest || g.corpses.some((c) => c.knight)) return;
+export function addKnightCorpse(g: Game, x: number, y: number): boolean {
+  if (g.missingRest || g.corpses.some((c) => c.knight)) return false;
   // 起き上がった騎士は翌晩また野営地で起き上がる。出どころの騎士は、もう起き上がらない。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   g.corpses.push({ id: g.id(), rid: -1, x, y, sid: -1, riseDay: mk?.end === 'risen' ? g.clock.day + 1 : 1e9, knight: true });
+  return true;
 }
 
 /** 一日のうちに、集落の死者がどれだけ弔われずに残っているか（手帳・掲示板の一言）。 */

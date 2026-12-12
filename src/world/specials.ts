@@ -1,6 +1,6 @@
 // 手で作った特別な場所（設計書 §16・§17）。12 か所のうち、世界ごとに 3 か所（ときどき 2 か所か 4 か所）を置く。
 // ほかに、始まる前の歴史から必ず置く場所が 2 つ（名のある騎士の墓・疫病の出どころ）。
-// それぞれ固有の形（目印のモデル）・祭壇の主・言い伝え・報いを持つ。
+// それぞれ固有の形（目印のモデル）・祭壇の主・言い伝え・報酬を持つ。
 import type { UndeadKind } from '../art/kinds';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 
@@ -41,7 +41,7 @@ export interface SpecialDef {
   r: number;
   boss: BossDef;
   reward: { kind: 'gear'; relic: RelicId } | { kind: 'blessing'; id: BlessingId } | { kind: 'record'; iron?: number; food?: number; stars?: boolean };
-  /** 報いの一言（手帳と浄化の時に出す）。 */
+  /** 報酬の一言（手帳と浄化の時に出す）。 */
   rewardText: string;
   /** 言い伝え。{town} は近くの滅んだ町、{knight} は名のある騎士。 */
   lore: string;
@@ -74,7 +74,7 @@ export const SPECIALS: Record<Exclude<SpecialId, 'knightgrave' | 'origin'>, Spec
   giant: {
     id: 'giant', name: '巨人の骨の谷', biomes: [B_HIGH], rarity: 'rare', r: 150,
     boss: { name: '骨を纏う者', hp: 1.6, dmg: 1.2, speed: 0.8, summon: 'skeleton', summonN: 3, scale: 1.35, tint: [1.2, 1.15, 1.0] },
-    reward: { kind: 'gear', relic: 'ribshield' }, rewardText: '巨人の肋の盾：どんな打撃も受け止めるが、重くて転がりにくい。',
+    reward: { kind: 'gear', relic: 'ribshield' }, rewardText: '巨人の肋の盾：どんな打撃も受け止めるが、重くて身をかわしにくい。',
     lore: '崩れる前の世より古い、巨人の骨が谷に横たわっている。{town}の者は骨に触れることを禁じていた。死者は、その禁を知らない。',
     after: '肋骨の一本が、ちょうど盾ほどの形に欠け落ちていた。古い骨は鉄より固い。',
   },
@@ -164,7 +164,7 @@ export interface RelicDef {
 
 export const RELICS: Record<RelicId, RelicDef> = {
   headsman: { id: 'headsman', slot: 'sword', name: '処刑人の大剣', desc: '攻撃 +80%。振りが遅い。', dmg: 1.8, guardDmg: 1.6, slow: 1.4 },
-  ribshield: { id: 'ribshield', slot: 'shield', name: '巨人の肋の盾', desc: '盾で受けた時のスタミナの減りがとても少ない。転がるとスタミナを多く使う。', block: 0.35, dodgeCost: 1.6 },
+  ribshield: { id: 'ribshield', slot: 'shield', name: '巨人の肋の盾', desc: '盾で受けた時のスタミナの減りがとても少ない。回避するとスタミナを多く使う。', block: 0.35, dodgeCost: 1.6 },
   bannermail: { id: 'bannermail', slot: 'armor', name: '旗手の鎧', desc: '受ける傷 -30%。スタミナが早く戻る。', take: 0.7, regen: 1.3 },
   knightsword: { id: 'knightsword', slot: 'sword', name: '騎士の剣', desc: '攻撃 +40%。骸骨兵の構えを大きく崩し、死霊を深く斬る。', dmg: 1.4, guardDmg: 1.9, wraith: 1.8 },
   lostshield: { id: 'lostshield', slot: 'shield', name: '騎士の盾', desc: '盾で受けた時のスタミナの減りが少なく、スタミナが早く戻る。（行方知れずの騎士の形見）', block: 0.55, regen: 1.15 },

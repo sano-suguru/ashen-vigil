@@ -3,7 +3,7 @@
 /** 世界の広さ（元ゲームと同じ。設計書 §3）。 */
 export const WORLD_W = 6144;
 export const WORLD_H = 3072;
-/** 経路探索の格子の大きさ。 */
+/** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
@@ -15,7 +15,10 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, cliff: 1.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+
+/** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
+export const CLIFF_HALF_W = 9;
 
 /** 集落の土地の広さ（柵の輪が最も広がった時の半径）。世界の置き方はこれで決める。 */
 export const RING_R = 330;
@@ -38,12 +41,12 @@ export const LONG_WINTER_DAYS = 8;
 export const OLD_AGE_MIN = 38;
 export const OLD_AGE_MAX = 42;
 
-/** ミニマップの踏破の升目（32 単位ごと）。 */
+/** ミニマップの踏破のマス（32 単位ごと）。 */
 export const EXPLORE_CELL = 32;
 export const EXPLORE_W = WORLD_W / EXPLORE_CELL;
 export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
 
-/** 詳しさの切り替え（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
+/** LOD（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
 export const DETAIL_NEAR = 900;
 export const DETAIL_FAR = 1100;
 /** 集落の数の上限。 */
@@ -63,7 +66,47 @@ export const PROWLING = -9;
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
+/**
+ * 聖堂の模型で、夜に内から灯る色ガラスの尖頭窓（模型の左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
+ * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ */
+export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
+/**
+ * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と
+ * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、lampCap は灯から灯室の天井までの高さ、
+ * rose は正面の丸窓の真ん中のマス（x・壁の y・高さ）、walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 3）、
+ * windowZ は尖頭窓の下の高さ（高さ 6 で、その上に尖頭）、front は正面の壁の y。
+ */
+export const LAMP_CHAPEL = {
+  size: [40, 36] as const,
+  lamp: [32, 15, 33] as const,
+  lampCap: 4,
+  rose: [13, 26, 13] as const,
+  walls: [6, 20] as const,
+  buttresses: [9, 15, 21] as const,
+  sideWindows: [11, 17, 23] as const,
+  windowZ: 4,
+  graves: [[27, 24], [31, 25], [35, 23]] as const,
+  front: 26,
+};
 /** 呪われた傷の鼓動の間（秒。設計書 §28）。音の鼓動と、描画の脈打ちを合わせる。 */
 export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
+
+/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */
+export const WATCH_RETREAT = 60;
+/**
+ * 主人公がそばで戦っていると、夜の守り手が踏みとどまる（§44）。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
+ * retreat は夜番・起きた大人の退く体力、watch は見張りの退く体力（ふだんは WATCH_RETREAT と 30）。
+ */
+export const STAND = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
+
+/** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
+export const PLANTED_Z = 11;
+
+/** 人狼が獣の姿のまま討たれた死に方（werewolf.ts。守って倒れた騎士の剣を立てない。residents.ts の die）。 */
+export const BEAST_SLAIN = '獣の姿のまま討たれた';
+
+/** 倒れ伏した住民・主人公が、起こされずに血を流し尽くすまでの秒（§45。downed.ts と、もがく姿の motion.ts が使う）。 */
+export const DOWN_BLEED = 70, DOWN_HERO_BLEED = 60;

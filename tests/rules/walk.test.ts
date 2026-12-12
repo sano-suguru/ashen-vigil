@@ -5,11 +5,16 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
+import { N_WALL, N_BLOCK } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
-import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
+import { dayLen } from '../../src/game/time';
+import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP } from '../helpers/game';
+
+const GIVE_UP = Residents.GIVE_UP_SEC;
 
 /** 主人公でない、集落の大人を一人。外に出して、腹を満たしておく。 */
 function someone(g: Game): Resident {
@@ -20,17 +25,18 @@ function someone(g: Game): Resident {
 }
 
 /**
- * 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。木や岩は誰も通れないので、
+ * 野で、まわり（半径 rad グリッド）がすべて人の通れるマスの、真ん中のグリッド。木や岩は誰も通れないので、
  * 木と岩のほかは開けた所を探し、そこの木と岩を片付ける。
  */
-function openCell(g: Game, rad = 14): { gx: number; gy: number } {
+function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
   const w = g.world;
-  const f = fieldSpot(g, g.home, 700);
+  const f = fieldSpot(g, g.home, far);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
   const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
-  for (let r = 0; r < 60; r++)
+  for (let r = 0; r < 140; r++)
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // 内側の輪はもう見た
         const gx = fx + dx, gy = fy + dy;
         let ok = true;
         for (let y = -rad; y <= rad && ok; y++) for (let x = -rad; x <= rad && ok; x++) ok = open(gx + x + (gy + y) * GRID_W);
@@ -48,12 +54,24 @@ function block(g: Game, gx: number, gy: number): void {
   g.world.nav[gx + gy * GRID_W] = N_BUILDING;
 }
 
+/** マスの輪（半径 rad マス）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
+function moat(g: Game, gx: number, gy: number, rad: number): void {
+  const w = g.world;
+  for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
+    if (Math.abs(x) !== rad && Math.abs(y) !== rad) continue;
+    const k = gx + x + (gy + y) * GRID_W;
+    w.baseNav[k] = N_BLOCK; w.nav[k] = N_BLOCK;
+  }
+  w.baseVersion++;
+  w.navVersion++;
+}
+
 /** 格子の中心の座標。 */
 const at = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
 
 /**
  * walkTo を直に呼んで歩かせる。着いたら 'arrived'、仕事を諦めたら 'gave-up'、時間内にどちらもなければ 'walking'。
- * 歩いている間、一度でも通れない格子に入ったら passedWall を立てる。
+ * 歩いている間、一度でも通れないグリッドに入ったら passedWall を立てる。
  */
 function walkFor(g: Game, r: Resident, x: number, y: number, sec: number, near = 4) {
   const task = r.task;
@@ -121,6 +139,256 @@ describe('人の歩き方（§31）', () => {
     expect(res.passedWall, '囲いをすり抜けない').toBe(false);
   });
 
+  test('道のない遠くの行き先へは、着いたことにせずに諦め、呼び続けても道を探し直さない', () => {
+    // 以前は、道がないまま進めなくなると着いたことにして返し（呼ぶ側は離れた所から働き、戸口なら中へ飛んで入った）、
+    //   呼び続けると数フレームごとに道を探し直していた。
+    const g = newGame();
+    const { gx, gy } = openCell(g, 18);
+    moat(g, gx, gy, 6);
+    const r = someone(g);
+    const from = at(gx - 10, gy);
+    r.x = from.x; r.y = from.y;
+    const goal = at(gx, gy);
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    const res = walkFor(g, r, goal.x, goal.y, Residents.GIVE_UP_SEC + 3);
+    expect(res.end, '仕事を諦める').toBe('gave-up');
+    expect(res.passedWall).toBe(false);
+    // 仕事のない歩み（夜に家へ・持ち場へ）のように呼び続けても、着いたことにならず、道も探し直さない。
+    let arrived = false, searches = 0;
+    for (let t = 0; t < 10; t += STEP) {
+      if (Residents.walkTo(g, r, goal.x, goal.y, STEP)) arrived = true;
+      if (g.walkNodes > 0) searches++;
+    }
+    expect(arrived).toBe(false);
+    expect(searches).toBeLessThanOrEqual(1);
+    expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
+  });
+
+  test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    const { gx, gy } = openCell(g, 18, 300);
+    jumpToDusk(g);
+    const r = someone(g);
+    // 囲いの中に閉じ込める（家への道がない）。
+    const w = g.world, ring: [number, number, number][] = [];
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const k = gx + x + (gy + y) * GRID_W; ring.push([k, w.baseNav[k], w.nav[k]]); }
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    // 諦めるまでは戸口へ向かう。
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    run(g, 30, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(Math.hypot(r.x - p.x, r.y - p.y)).toBeLessThan(2 * CELL);
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
+    // 朝を待っていても、逃げる時は逃げる（逃げる先へ向かう）。
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel' && isStanding(b))!;
+    Residents.setTask(g, r, 'flee', ch.doorX, ch.doorY, ch.id);
+    const f = r.task;
+    g.update(STEP, null);
+    expect(r.task === f && r.moving, '逃げる先へ歩き出す').toBe(true);
+    r.task = null;
+    // 囲いが取り払われても、その夜は待ち、次の夜は家へ向かう。
+    for (const [k, b, n] of ring) { w.baseNav[k] = b; w.nav[k] = n; }
+    w.baseVersion++;
+    w.navVersion++;
+    run(g, 5, { step: STEP });
+    expect(r.inside).toBeNull();
+    toDay(g);
+    jumpToDusk(g);
+    expect(run(g, 60, { step: STEP, until: () => r.inside != null })).toBe(true);
+  });
+
+  test('夜番明けの朝に家へ歩いて着けない人も、止まった所で待つ（昼まで戸口へ向かい直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    g.clock.t = 1;
+    const { gx, gy } = openCell(g, 18, 300);
+    const r = someone(g);
+    if (r.job === 'watchman') r.job = 'farmer';
+    g.watchServed.set(r.id, { n: 1, last: g.clock.day - 1 });
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    let moving = 0, n = 0, pf = r.pathFor, replans = 0;
+    // 朝のうち（眠る間）だけ見る。
+    const noon = dayLen(g.cal, g.clock.day) * 0.4;
+    expect(g.clock.t + 10).toBeLessThan(noon);
+    run(g, noon - g.clock.t - 1, { step: STEP, each: () => { n++; if (r.moving) moving++; if (r.pathFor !== pf) { replans++; pf = r.pathFor; } } });
+    expect(r.inside, '中へ飛ばない').toBeNull();
+    expect(moving / n, '歩く姿のコマの割合').toBeLessThan(0.1);
+    expect(replans, '道を探し直さない').toBe(0);
+  });
+
+  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 18);
+    moat(g, gx, gy, 10);
+    const c = at(gx, gy);
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    const r = someone(g);
+    r.job = 'hunter';
+    r.carrying = null as Resident['carrying'];
+    const from = at(gx - 12, gy);
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    for (let t = 0; t < GIVE_UP + 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, '諦める').not.toBe(task);
+    expect(r.carrying?.res, '拾わない').not.toBe('food');
+    expect(g.animals.includes(an), '獲物は残る').toBe(true);
+    expect(r.huntGaveUp?.includes(an.id), 'その日のうちは拾いに行かない').toBe(true);
+  });
+
+  test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日のうちは選ばずに追い続けない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    // 囲いは、外から矢の届かない広さ（囲いの外から射て仕留めることはできる）。
+    const { gx, gy } = openCell(g, 18, 400);
+    moat(g, gx, gy, 10);
+    const c = at(gx, gy);
+    // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
+    const r = someone(g);
+    r.job = 'hunter';
+    const from = at(gx - 16, gy);
+    r.x = from.x; r.y = from.y;
+    Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    let chasing = 0;
+    for (let t = 0; t < 45; t += STEP) {
+      r.satiety = 100;
+      g.animals = g.animals.filter((a) => a === an);
+      an.x = c.x; an.y = c.y;
+      g.update(STEP, null);
+      if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
+    }
+    // 一度追って（近づけずに諦めるまで）諦めたら、選び直さない（以前は 45 秒じゅう追い続けた）。
+    expect(chasing, '一度で諦め、選び直さない').toBeLessThan(GIVE_UP + 3);
+  });
+
+  /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */
+  function priestAtBone(g: Game, bone: { x: number; y: number }, from: { x: number; y: number }) {
+    const site = g.world.sites.find((o) => o.kind === 'ruin')!;
+    g.siteState[site.id].calming = true;
+    g.remains = g.remains.filter((o) => o.site !== site.id);
+    const b = { id: g.id(), rid: -1, x: bone.x, y: bone.y, site: site.id };
+    g.remains.push(b);
+    const r = someone(g);
+    r.job = 'priest';
+    r.cleanseDay = g.clock.day;
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'cleanse', bone.x, bone.y, site.id);
+    // 清める所は、司祭の出た所（骨のそば。骨のない時はここへ戻って清める）。
+    task.phase = 1; task.t = 0; task.n = 0; task.x = from.x; task.y = from.y;
+    return { r, b, task, site };
+  }
+
+  test('清めに出た司祭は、骨のそばの立つ所に着いたら弔う（骨から 10 より離れて着いても、歩く姿のまま止まらない）', () => {
+    // 以前は骨との距離（10）で着いたかを見ていて、立つ所（骨の 6 下）の手前 8 で止まると、歩く姿のまま止まり続けた。
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    const c = at(gx, gy);
+    const { r, b } = priestAtBone(g, c, at(gx, gy + 6));
+    let stood = 0;
+    for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (g.remains.includes(b) && r.state === 'walk' && !r.moving) stood += STEP;
+    }
+    expect(g.remains.includes(b), '骨を弔った').toBe(false);
+    expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
+  });
+
+  test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b, task, site } = priestAtBone(g, at(gx, gy), at(gx - 5, gy));
+    const open = at(gx - 11, gy);
+    const far = { id: g.id(), rid: -1, x: open.x, y: open.y, site: site.id };
+    g.remains.push(far);
+    for (let t = 0; t < 20 && g.remains.includes(far) && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(far), '手の届く骨を弔った').toBe(false);
+    expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
+  });
+
+  test('清めに出た司祭は、囲いの中の骨へ近づけずに諦めても、その骨だけを外して清めを続ける', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b } = priestAtBone(g, at(gx, gy), at(gx - 3, gy));
+    for (let t = 0; t < GIVE_UP + 15 && !g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '囲いの外から弔わない').toBe(true);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めを続ける').toBe(true);
+  });
+
+  test('清めに出た司祭は、骨のすぐ下が柵でも、ほかの側に立って弔う（骨の下の立つ所が柵の向こうにずれても、その骨を外さない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    // 骨を家のマスの下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
+    for (let x = -6; x <= 6; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    block(g, gx, gy);
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, at(gx, gy - 4));
+    for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵の手前（骨の側）から').toBeLessThan((gy + 1) * CELL);
+  });
+
+  test('清めに出た司祭は、柵越しにすぐそばの骨も外さず、柵を回り込んで骨の側から弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let x = -4; x <= 4; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, { x: bone.x, y: (gy + 2) * CELL + 0.5 });
+    expect(Math.hypot(r.x - bone.x, r.y - bone.y)).toBeLessThan(10);
+    for (let t = 0; t < 30 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵のこちら側（骨の側）から').toBeLessThan((gy + 1) * CELL);
+  });
+
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    // 骨のまわり 5×5 マスを塞ぎ、立つ所を骨から 3 マス（手の届かない所）にずらす。
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const c = at(gx, gy);
+    const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
+    for (let t = 0; t < 30 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, '向かい続けない').not.toBe(task);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めへ移る').toBe(true);
+    expect(g.remains.includes(b), '離れた所から弔わない').toBe(true);
+  });
+
   test('行き先が壁のすぐ向こうでも、壁をすり抜けずに回り込んで着く（回り道の間は諦めない）', () => {
     const g = newGame();
     const { gx, gy } = openCell(g);
@@ -162,7 +430,7 @@ describe('人の歩き方（§31）', () => {
     for (let y = 0; y <= 3; y++) for (let x = 0; x <= 3; x++) block(g, gx + x, gy + y);
     g.world.navVersion++;
     const r = someone(g);
-    // 角（左上）のすぐ左下から、角のすぐ右上へ。まっすぐ行けば角の升目を横切る。
+    // 角（左上）のすぐ左下から、角のすぐ右上へ。まっすぐ行けば角のマスを横切る。
     r.x = gx * CELL - 3; r.y = gy * CELL + 5;
     const goal = { x: gx * CELL + 5, y: gy * CELL - 3 };
     expect(Math.hypot(goal.x - r.x, goal.y - r.y)).toBeLessThan(14);
@@ -283,8 +551,8 @@ describe('人の歩き方（§31）', () => {
   });
 });
 
-describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
-  /** 木を一本立てて、歩ける升目を作り直す。物の番号を返す。 */
+describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
+  /** 木を一本立てて、歩けるマスを作り直す。物の番号を返す。 */
   function addTree(g: Game, x: number, y: number): number {
     g.world.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });
     g.world.rebuildBaseNav();
@@ -347,7 +615,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
     addTree(g, c.x, c.y);
-    // 獲物は幹の升目の下の端に倒れている。一番近い立てる升目（上）からは、幹の升目をまたいで 6 より遠い。
+    // 獲物は幹のマスの下の端に倒れている。一番近い立てるマス（上）からは、幹のマスをまたいで 6 より遠い。
     const w = g.world;
     const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
@@ -373,7 +641,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const c = at(gx, gy);
     const blocked: number[] = [], field: number[] = [];
     const stump = (x: number, y: number, list: number[]) => { w.props.push({ kind: 'stump', variant: 0, x, y, r: 4, amount: 0 }); list.push(w.props.length - 1); };
-    // 建てかけの畑（歩ける建物で、歩ける升目の上では建物の印がない）。
+    // 建てかけの畑（歩ける建物で、歩けるマスの上では建物の印がない）。
     const farm = g.addBuilding(g.home, 'farm', c.x - 60, c.y - 60, 0, false);
     expect(farm.progress).toBeLessThan(1);
     // 人が立っている所。
@@ -399,7 +667,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     toDay(g);
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
-    // 獲物のまわり 5 升を、誰も立てない所にする。
+    // 獲物のまわり 5 マスを、誰も立てない所にする。
     const w = g.world;
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
     w.baseVersion++;
@@ -422,7 +690,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const i = Residents.nearestProp(g, r, 'tree')!;
     expect(i).not.toBeNull();
     const p = w.props[i];
-    // 木のまわりの空いた升目を、建物で塞いだことにする（歩ける所の版だけが変わる）。
+    // 木のまわりの空いたマスを、建物で塞いだことにする（歩ける所の版だけが変わる）。
     const k0 = w.cellOf(p.x, p.y), gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
     for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
       const k = gx0 + dx + (gy0 + dy) * GRID_W;
@@ -442,7 +710,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const g = newGame();
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
-    // 14 ずつ（木どうしの一番狭い間）の 3×3 に並べると、真ん中の木のまわりの升目はすべて幹で塞がる。
+    // 14 ずつ（木どうしの一番狭い間）の 3×3 に並べると、真ん中の木のまわりのマスはすべて幹で塞がる。
     let mid = -1;
     for (let dy = -14; dy <= 14; dy += 14) for (let dx = -14; dx <= 14; dx += 14) {
       const i = addTree(g, c.x + dx, c.y + dy);

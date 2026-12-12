@@ -1,5 +1,5 @@
 // 描く向きを落ち着かせる（src/render/facing.ts）。
-// 流れ場に沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 コマだけ跳ねる。
+// フローフィールドに沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 フレームだけ跳ねる。
 // 規則の向き（u.dir）はそのまま変わってよいが、描く向きが左と背中を細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/kinds';
@@ -7,8 +7,22 @@ import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
 import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
+import type { Game } from '../../src/game/game';
+import { N_FREE } from '../../src/world/world';
 
-/** 向きの並びを描く向きへ通す。frameOf(t) は歩きのコマ。返すのは描く向きの並び。 */
+/** 集落の北西の斜め（330 から外へ）で、まわりの開けた所（木や岩のマスに置かない）。 */
+// 広く開けた所を選ぶ（木の脇を回り込む本当の曲がりではなく、斜めに歩く時の揺れを見るため）。
+function northwestOf(g: Game): { x: number; y: number } {
+  for (let d = 330; d < 600; d += 4) {
+    const x = g.home.x - d, y = g.home.y - d;
+    let open = true;
+    for (let dy = -40; dy <= 40 && open; dy += 8) for (let dx = -40; dx <= 40 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+    if (open) return { x, y };
+  }
+  throw new Error('北西に開けた所がない');
+}
+
+/** 向きの並びを描く向きへ通す。frameOf(t) は歩きのフレーム。返すのは描く向きの並び。 */
 function shown(dirs: Dir[], dt: number, walking = true, frameOf = (t: number) => Math.floor(t * 4)): Dir[] {
   let st: FaceState | undefined;
   return dirs.map((d, i) => (st = steadyDir(st, d, walking, frameOf(i * dt), i * dt)).dir);
@@ -30,8 +44,8 @@ function flips(seq: Dir[], dt: number): { switches: number; back: number } {
 describe('描く向き', () => {
   const dt = 1 / 60;
 
-  test('斜めに歩いて 1 コマだけ向きが跳ねても、描く向きは変わらない', () => {
-    // 左（1）へ歩きながら、0.3 秒ごとに 1 コマだけ背中（3）へ跳ねる。5 秒。
+  test('斜めに歩いて 1 フレームだけ向きが跳ねても、描く向きは変わらない', () => {
+    // 左（1）へ歩きながら、0.3 秒ごとに 1 フレームだけ背中（3）へ跳ねる。5 秒。
     const dirs = Array.from({ length: 300 }, (_, i) => (i % 18 === 9 ? 3 : 1) as Dir);
     expect(flips(dirs, dt).back).toBeGreaterThan(10);
     const out = shown(dirs, dt);
@@ -40,7 +54,7 @@ describe('描く向き', () => {
   });
 
   test('本当に向きを変えたら、少し遅れて描く向きも変わる', () => {
-    // 1 秒で左から背中へ向きを変える。歩きのコマが変わらなくても FACE_HOLD 秒で追いつく。
+    // 1 秒で左から背中へ向きを変える。歩きのフレームが変わらなくても FACE_HOLD 秒で追いつく。
     const dirs = Array.from({ length: 180 }, (_, i) => (i < 60 ? 1 : 3) as Dir);
     for (const frameOf of [(t: number) => Math.floor(t * 4), () => 0]) {
       const out = shown(dirs, dt, true, frameOf);
@@ -51,8 +65,8 @@ describe('描く向き', () => {
     }
   });
 
-  test('新しい向きが隣り合う二つの間で毎コマ揺れても、描く向きは古い向きに残らない', () => {
-    // 16 方向：東（0）へ歩いていた者が南へ曲がり、向きが 3 と 4 の境目で毎コマ入れ替わる。
+  test('新しい向きが隣り合う二つの間で毎フレーム揺れても、描く向きは古い向きに残らない', () => {
+    // 16 方向：東（0）へ歩いていた者が南へ曲がり、向きが 3 と 4 の境目で毎フレーム入れ替わる。
     let st: FaceState<number> | undefined;
     const out: number[] = [];
     for (let i = 0; i < 120; i++) {
@@ -77,7 +91,8 @@ describe('描く向き', () => {
     noRaids(g);
     jumpToDusk(g);
     // 集落の斜め（北西）に屍者を置き、歩かせる（書いた時は、u.dir は 12 秒で 10 回切り替わり、5 回すぐ戻っていた）。
-    const u = UndeadSys.spawn(g, 'zombie', g.home.x - 330, g.home.y - 330, -1);
+    const at = northwestOf(g);
+    const u = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     u.sid = g.home.id;
     const raw: Dir[] = [], out: Dir[] = [];
     let st: FaceState | undefined, t = 0;

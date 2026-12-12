@@ -3,13 +3,12 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
-import { dist, angleDiff } from '../core/math';
+import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
-import { RING_R } from './constants';
+import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
-import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
@@ -24,11 +23,32 @@ import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Brawl from './brawl';
+import { knightBody, npcPresent as npcPresent_ } from './whereabouts';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, GUARD_BITE, type ComboStep } from './arms';
+// 騎士ごとに毎フレーム使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
+/** 騎士の体（主人公の騎士と同じ。§44）。 */
+const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
+import type { Fighter } from './brawl';
+import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
+/** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
+const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
+import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
+const BEAT = BEAT_, WORK_RATE = WORK_RATE_, beatHit = beatHit_, workFrame = workFrame_;
+/** いまの刻み（residents.ts。騎士ごと・フレームごとに呼ぶので手元に写す。読み込みの輪の途中で写さないよう、初めて使う時に）。 */
+let nowOfL: typeof Residents.nowOf | undefined;
+const nowOf = (g: Game): number => (nowOfL ??= Residents.nowOf)(g);
+// 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
+let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
 const DAMAGE = 34;
-const REACH = 30;
+export const REACH = 30;
+/** 一振りが敵に届く距離。狙う敵を選ぶ時も、振った剣が届くかを決める時も、これを使う（ずれると、選んだ敵に空振りする）。 */
+const SWING_REACH = REACH + 8;
 
 /**
  * 騎士が誓いを立てる。from を渡せば、その住民が誓って騎士になる（§26 I・§29）。渡さなければ、世界の始まる前から誓っていた騎士
@@ -48,8 +68,12 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   r.job = 'knight';
   r.look = { ...r.look, job: 'knight' };
   r.task = null;
+  // 夜明けの誓いは、家や聖堂・見張り台で夜を明かした人が立てる。騎士の住民は体が動き、住民の規則では動かさないので、
+  // 中にいる・高い所にいる記録を残すと、ずっとそこにいることになる。
+  Residents.leave(g, r);
+  Watch.dropResident(g, r);
   g.residentsChanged();
-  const body = 70;
+  const body = KNIGHT_BODY.hp;
   const n: NpcKnight = {
     id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2, dir: 0,
     hp: body, maxHp: body, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
@@ -58,6 +82,16 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   };
   g.npcs.push(n);
   return n;
+}
+
+/** 騎士の住民の、NPC の騎士の体（主人公が離れた時に集落が落ちていた騎士などは、体を持たない。騎士の住民は描かないので、体のない騎士は見えない）。 */
+export function npcOf(g: Game, r: Resident): NpcKnight | undefined {
+  return knightBody(g, r);
+}
+
+/** 出立する騎士を見送る住民（そばで外に立ち、話していない大人。主人公・騎士（騎士の住民は描かない）・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は見送らない）。 */
+export function seerOff(g: Game, s: Settlement, n: NpcKnight): Resident | undefined {
+  return g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && o.job !== 'knight' && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
 }
 
 /** 騎士の住民。 */
@@ -78,21 +112,23 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   n.duel = undefined;
   n.assault = undefined;
   // 担いでいた鉄は、倒れた所に落ちる（世界から消さない）。
-  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
   n.haul = undefined;
   n.guardRid = undefined;
   if (s) s.knightGoneDay = g.clock.day;
 }
 
-export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
-  if (n.dead || n.gone) return;
+/** from は打った者の場所（血はそこから離れる向きへ飛ぶ）。 */
+export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?: { x: number; y: number }): void {
+  // 眠り込んだ騎士も傷を負う。跳び退いた始めの間は打たれない（主人公の回避と同じ）。
+  if (!npcPresent(n) || dodgeSafe(n.dodge)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
-  g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
+  g.addBlood(n.x, n.y, 10, 0.5, awayFrom(n.x, n.y, from));
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
-  if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r);
+  if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);
   // 獣の姿の人狼に裂かれると、3 割で呪われる（設計書 §28）。
   if (r && by === 'werewolf') Werewolf.maybeCurse(g, r);
   if (n.hp <= 0) {
@@ -100,6 +136,13 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
     const s = g.settlement(n.sid);
     fall(g, n, DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`);
   }
+}
+
+/** 盾で受けて通った傷（§44。主人公が盾で受けた時と同じく、噛まれても感染せず、怯まない）。これで倒れるなら、ふつうの傷として倒れる。 */
+export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: { x: number; y: number }): void {
+  const x = dmg * (GEAR.armor[n.gear.armor]?.take ?? 1);
+  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by, from);
+  else n.hp -= x;
 }
 
 const DEATH_BY: Record<string, string> = {
@@ -111,6 +154,7 @@ export function onDusk(g: Game): void {
 }
 
 export function onDawn(g: Game): void {
+  g.npcDug.clear(); // 掘る途中で止めた騎士（倒れた・戻った）の分も残さない
   for (const n of g.npcs) {
     if (n.dead || n.gone) continue;
     n.assault = undefined;
@@ -155,7 +199,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   // 連れていった見張りは、負ければ 4 人に 1 人、勝っても 20 人に 1 人が戻らない。
   for (const w of escort) {
     practice(g, w, 'fight', 120);
-    if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `騎士${n.name}と${st.name}の祭壇に挑み、斃れた`);
+    if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `騎士${n.name}と${st.name}の主に挑み、斃れた`);
   }
   const r = residentOf(g, n);
   if (r) practice(g, r, 'fight', 200);
@@ -163,7 +207,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
     Miasma.breakAltar(g, st, n.name, n.rid);
-    if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+    if (r) g.note(r, `${Miasma.altarAt(st)}を${Miasma.quell(st).did}。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
 
@@ -178,7 +222,7 @@ export function lostAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./
   }
 }
 
-/** 負けた時に斃れる見込み（§29 で作る時に決めた。残りは深手で戻る）。 */
+/** 負けた時に斃れる確率（§29 で作る時に決めた。残りは深手で戻る）。 */
 export const LOSS_DEATH = 0.5;
 /** 見張りが率いて祭壇に挑める「戦う」の技（§29：騎士のいない集落）。 */
 export const WATCH_LEAD = 60;
@@ -208,12 +252,12 @@ export function watchAssault(g: Game): void {
     const win = Miasma.assaultWins(g, power, st);
     for (const w of others) {
       practice(g, w, 'fight', 120);
-      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の祭壇に挑み、斃れた`);
+      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の主に挑み、斃れた`);
     }
     practice(g, lead, 'fight', 200);
     if (win) {
       Miasma.breakAltar(g, st, lead.name, lead.id, true);
-      g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
+      g.note(lead, `見張りを率いて、${Miasma.altarAt(st)}を${Miasma.quell(st).did}。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
     } else {
@@ -241,6 +285,8 @@ export function fold(g: Game, s: Settlement): void {
     if (n.haul?.got) s.stock.iron += n.haul.got;
     n.haul = undefined;
     n.guardRid = undefined;
+    // 止まる騎士は、歩く姿・振りかけの剣のまま立たせない（挑みに出ている騎士は、主人公の近くでは歩き続けるので触らない）。
+    if (!n.dead && n.assault == null && n.duel == null) { n.moving = false; n.action = 'none'; n.actionT = 0; }
   }
 }
 
@@ -256,6 +302,7 @@ export function unfold(g: Game, s: Settlement): void {
     n.path = [];
     n.pathFor = '';
     n.action = 'none';
+    n.moving = false;
   }
 }
 
@@ -300,7 +347,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
     n.pathFor = key;
     const p = findPath(g.world, n.x, n.y, x, y, -1, 20000);
     n.path = p ?? [];
-    // 立っている升目が歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
+    // 立っているマスが歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
     const cm = chaseOf(n);
     cm.noPath = !p && residentPassable(g.world, g.world.cellOf(n.x, n.y));
     cm.bestLen = Infinity; // 引き直した道の長さから、進みを測り直す
@@ -323,10 +370,23 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   return false;
 }
 
-function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undead | null {
+/** 騎士の「戦う」の技（§47：予兆への応じ方と回り込みは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
+function knightSkill(g: Game, n: NpcKnight): { skill: number; wits: number } {
+  const skill = skillOf(residentOf(g, n), 'fight');
+  return { skill, wits: Math.max(skill, brawl().flank) };
+}
+
+/**
+ * 騎士が狙う敵：近さに加えて、倒れた者・仲間を襲う敵や構えの崩れた敵を先に（§47）。追っている敵は目移りしない。
+ * 騎士は剣で構えを崩せるので、盾の向きでは後回しにしない（回り込める技として測る）。
+ */
+function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: number): Undead | null {
+  const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+  const cur = chaseMem.get(n)?.foe ?? -1;
+  const aimScore = brawl().aim;
   let best: Undead | null = null, bd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang) continue; // 吊られている屍には届かない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_KNIGHT, u)) continue; // 吊られている屍・潜む枝絡みには届かない（height.ts）
     const dn = dist(u.x, u.y, n.x, n.y);
     const near = dn < (n.patrol >= 0 || n.duel != null ? 170 : 120) || (night && u.sid === s.id && dist(u.x, u.y, s.x, s.y) < RING_R + 160);
     if (!near) continue;
@@ -334,22 +394,54 @@ function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undea
     if (u.kind === 'altarlord' && !(n.duel != null && u.leash === n.duel)) continue;
     // 近づけずに諦めた敵は、しばらく追わない。
     if (chaseMem.get(n)?.skip.has(u.id)) continue;
-    if (dn < bd) { bd = dn; best = u; }
+    const sc = aimScore(g, u, me, wits, cur, dn);
+    if (sc < bd) { bd = sc; best = u; }
   }
   return best;
 }
 
-function swing(g: Game, n: NpcKnight, u: Undead): void {
-  const a = Math.atan2(u.y - n.y, u.x - n.x);
-  if (dist(n.x, n.y, u.x, u.y) > REACH + 6 || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
-  if (u.kind === 'armor') { strikeArmor(g, u, DAMAGE); return; } // 空の鎧（設計書 §28）
-  if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
-    u.guard -= DAMAGE;
-    g.play('block', u.x, u.y, 0.6);
-    if (u.guard <= 0) { u.guard = 0; u.staggerT = 2.2; u.winding = false; g.play('guard_break', u.x, u.y); }
-    return;
+/** 騎士の一振りが敵に届く（テストからも呼ぶ）。st は連撃の段（§44。省けば一段目の重さのない一振り）。 */
+export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): void {
+  if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
+  // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る・押し戻し）は、誰の手の武器でも同じ（§28）。
+  const sw = GEAR.sword[n.gear.sword]; // 持っている剣で傷と構えを削る強さが変わる（主人公と同じ）
+  Residents.strikeFoe(g, u, DAMAGE * (sw?.dmg ?? 1) * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', { st, hit: HIT.melee, guardMul: GUARD_BITE.sword * (sw?.guardDmg ?? 1), torch: brawl().torch(g, { kind: 'npc', id: n.id, x: n.x, y: n.y }) });
+}
+const PLAIN: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
+
+/** 騎士の剣の連撃の段（§44）。 */
+function stepOf(n: NpcKnight): ComboStep {
+  return SWORD[Math.min(SWORD.length - 1, n.combo ?? 0)];
+}
+
+/** 騎士の一振りの拍子（振りの長さに対する割合）：溜めを終えて振り出す所・当たる所。 */
+export const KNIGHT_WIND = 0.2, KNIGHT_HIT = 0.28;
+
+/**
+ * 騎士が剣を振り出す（§44）：間が明けてすぐなら連撃の次の段。連撃の中の段は詰め、最後の段の後に長く休む。base は一振りずつの間。
+ */
+function startSwing(g: Game, n: NpcKnight, base: number): void {
+  if (!fresh(n)) return; // スタミナが尽きていれば振れない（主人公と同じ）
+  const now = Residents.nowOf(g);
+  n.combo = nextStep(SWORD, n.combo, n.comboUntil, now);
+  spend(n, KNIGHT_BODY.stamina, ATTACK_COST * SWORD[n.combo].cost);
+  n.action = 'attack';
+  n.actionT = 0;
+  n.hitDone = false;
+  n.cooldown = chainGap(SWORD, n.combo, base);
+  n.comboUntil = n.combo + 1 < SWORD.length ? now + n.cooldown + CHAIN.window : undefined;
+}
+
+/**
+ * 騎士の一振りが当たる（§44）。剣の三段目は広く重い薙ぎで、主人公の三段目と同じく、届く所の正面の敵をまとめて斬る。ほかの段は正面の一体だけ。
+ */
+function swingHit(g: Game, n: NpcKnight): void {
+  const st = stepOf(n), reach = SWING_REACH + st.range, arc = 1.2 * st.arc;
+  for (const o of g.undead) {
+    if (o.deadT > 0 || o.burnT > 0 || dist(o.x, o.y, n.x, n.y) > reach || Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) >= arc || wallBetween(g.world, n.x, n.y, o.x, o.y)) continue;
+    swing(g, n, o, st);
+    if (st.arc <= 1) return;
   }
-  damageUndead(g, u, DAMAGE, Math.cos(a) * 8, Math.sin(a) * 8);
 }
 
 /** 深手：これより浅い体力の騎士は、聖堂の前に退く。 */
@@ -374,6 +466,7 @@ export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
     if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
+    if (n.inside === PROWLING) continue; // 獣の姿で出ている（§28）。体はどこにもいない
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -389,16 +482,24 @@ export function update(g: Game, dt: number): void {
       }
     }
     if (n.dead) { n.actionT += dt; continue; }
+    // 夜明けに人へ戻った騎士は、ほかの人狼と同じくその場で眠り込む（werewolf.ts の unturn）。
+    if (residentOf(g, n)?.slumberT != null) { n.moving = false; n.action = 'none'; n.dodge = undefined; continue; }
     const cm = chaseOf(n);
     for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);
+    // スタミナは主人公の騎士と同じ速さで戻る。
+    if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt, brawl().braced(g, { kind: 'npc', id: n.id, x: n.x, y: n.y }) ? STAMINA.guard : 1);
+    // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
+    if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {
-      n.actionT += dt;
+      const was = n.actionT;
+      n.actionT += n.action === 'attack' ? dt / stepOf(n).t : dt; // 連撃の段ごとに振りの長さが違う（§44）
       if (n.action === 'attack') {
-        if (!n.hitDone && n.actionT >= 0.28) {
+        // 風を切る音は、溜めの後に振り出す瞬間に（主人公・住民と同じ）。
+        if (was < KNIGHT_WIND && n.actionT >= KNIGHT_WIND) g.play('swing', n.x, n.y, 0.5);
+        if (!n.hitDone && n.actionT >= KNIGHT_HIT) {
           n.hitDone = true;
-          const u = g.undead.find((o) => o.deadT <= 0 && o.burnT <= 0 && dist(o.x, o.y, n.x, n.y) < REACH + 8 && Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) < 1.2 && !wallBetween(g.world, n.x, n.y, o.x, o.y));
-          if (u) swing(g, n, u);
+          swingHit(g, n);
         }
         if (n.actionT >= 0.7) n.action = 'none';
         continue;
@@ -420,7 +521,18 @@ export function update(g: Game, dt: number): void {
       walk(g, n, home.x, home.y, dt, 8);
       continue;
     }
-    const foe = nearestFoe(g, n, s, night);
+    const ks = knightSkill(g, n);
+    const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+    const B = brawl();
+    // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（住民と同じ。§44・§47）。
+    //   狙う敵を選ぶ前に見る（遠くで嘶いた屍馬のように、まだ狙っていない敵の一撃も自分に来る）。
+    const th = B.answer(g, me, n, ks.wits, n.hp < n.maxHp * 0.4, KNIGHT_BODY.stamina);
+    if (th) {
+      n.moving = false;
+      n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+      continue;
+    }
+    const foe = aimFoe(g, n, s, night, ks.wits);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
       // 柵の外の敵には、門を開けさせて打って出る（見張りが少し開けて通し、すぐ閉める。§31）。
@@ -438,15 +550,13 @@ export function update(g: Game, dt: number): void {
         if (cm.noPath || cm.t > CHASE_STUCK) { cm.skip.set(foe.id, CHASE_SKIP); cm.foe = -1; cm.t = 0; n.path = []; n.pathFor = ''; }
       }
       else {
+        // 狙われていない構えの敵には、盾の向いていない側へ回り込む。同じ敵に寄るほかの者のいない向きへ寄る（§47）。
+        const ap = B.approach(foe, me, ks.wits, B.mates(g, s, foe, me), REACH - 8);
+        const apOk = residentPassable(g.world, g.world.cellOf(ap.x, ap.y)) && !wallBetween(g.world, n.x, n.y, ap.x, ap.y);
+        if (apOk && (ap.flank || ((n.cooldown > 0.2 || !fresh(n)) && dist(n.x, n.y, ap.x, ap.y) > 8))) { walk(g, n, ap.x, ap.y, dt, 3, false); continue; }
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);
-        if (n.cooldown <= 0) {
-          n.action = 'attack';
-          n.actionT = 0;
-          n.hitDone = false;
-          n.cooldown = 1.0;
-          g.play('swing', n.x, n.y, 0.5);
-        }
+        if (n.cooldown <= 0) startSwing(g, n, B.gap(1.0, ks.skill, n.hp < n.maxHp * 0.4)); // 技が高いほど短く、深手で長い（§47）
       }
       continue;
     }
@@ -459,13 +569,13 @@ export function update(g: Game, dt: number): void {
         n.assaultDay = g.clock.day;
         n.patrol = -1;
         // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
-        n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
+        n.sayText = `${target.name}の主を討ってくる。門を頼む。`;
         n.sayT = 5;
-        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && dist(o.x, o.y, n.x, n.y) < 160);
+        const by = seerOff(g, s, n);
         if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
-          g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
+          g.toasts.push(`騎士${n.name}が${target.name}の主に挑みに出る。後を追えば、共に戦える。`);
         }
       }
     }
@@ -475,7 +585,8 @@ export function update(g: Game, dt: number): void {
       if (!st || night || g.clock.t > dl * 0.7 || !altarUp(g, st)) { n.assault = undefined; }
       else {
         const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
-        if (walk(g, n, st.altarX + Math.cos(a) * 40, st.altarY + Math.sin(a) * 40, dt, 16)) {
+        const f = st.source ? g.world.altarFront(st) : { x: st.altarX + Math.cos(a) * 40, y: st.altarY + Math.sin(a) * 40 };
+        if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
           if (!g.body.dead && dist(g.body.x, g.body.y, st.altarX, st.altarY) < 400) {
             n.duel = st.id;
@@ -542,24 +653,26 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     else {
       n.moving = false;
       n.facing = Math.atan2(lord.y - n.y, lord.x - n.x);
-      if (n.cooldown <= 0) { n.action = 'attack'; n.actionT = 0; n.hitDone = false; n.cooldown = 1.0; g.play('swing', n.x, n.y, 0.5); }
+      if (n.cooldown <= 0) startSwing(g, n, 1.0);
     }
     return true;
   }
   if (!down) {
     // 主がまだ起きていない：祭壇へ近づいて起こす。
-    walk(g, n, st.altarX, st.altarY + 20, dt, 10);
+    const f = g.world.altarFront(st);
+    walk(g, n, f.x, f.y + 6, dt, 10);
     return true;
   }
   // 主を討った：その日のうちに祭壇を砕く。
-  if (walk(g, n, st.altarX, st.altarY + 18, dt, 10)) {
+  const front = g.world.altarFront(st);
+  if (walk(g, n, front.x, front.y + 4, dt, 10)) {
     n.breakT = (n.breakT ?? 0) + dt;
     if (n.breakT >= ALTAR_TIME) {
       n.duel = undefined;
       n.breakT = 0;
       Miasma.breakAltar(g, st, n.name, n.rid);
       const r = residentOf(g, n);
-      if (r) { practice(g, r, 'fight', 200); g.note(r, `${st.name}の祭壇を、共に戦った者と砕いた。`); }
+      if (r) { practice(g, r, 'fight', 200); g.note(r, `${Miasma.altarAt(st)}を、共に戦った者と${Miasma.quell(st).did}。`); }
       const h = Hero.heroOf(g);
       if (h) { Hero.mark(g, 'altarWith'); g.note(h, `騎士${n.name}と共に、${st.name}の主を討った。`); }
     }
@@ -669,7 +782,7 @@ function takeIron(g: Game, site: number): number {
 /** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
 const IRON_CHECK = 8;
 const ironChecked = new WeakMap<NpcKnight, number>();
-/** 道の長さ（升目の真ん中を順にたどる。斜めの歩みも数える）。 */
+/** 道の長さ（マスの真ん中を順にたどる。斜めの歩みも数える）。 */
 function pathLength(x: number, y: number, path: number[]): number {
   let d = 0;
   for (const k of path) { const c = cellCenter(k); d += Math.hypot(c.x - x, c.y - y); x = c.x; y = c.y; }
@@ -679,6 +792,15 @@ function pathLength(x: number, y: number, path: number[]): number {
 const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
 const DIG_TIME = 5;
+
+/**
+ * 廃村の瓦礫を掘っている騎士の、働く姿のフレーム（住民の働く姿と同じ 4 フレーム）。いまの刻みに掘っていなければ -1
+ * （山のそばで敵と戦っている間は、掘る途中のまま手を止めている）。
+ */
+export function digFrame(g: Game, n: NpcKnight): number {
+  const h = n.haul;
+  return h && h.phase === 1 && g.npcDug.get(n.id) === nowOf(g) ? workFrame(h.t * WORK_RATE) : -1;
+}
 
 /** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
 const GUARDED_TRIPS = new Set(['peddler', 'migrant', 'pioneer']);
@@ -723,7 +845,7 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
     n.guardRid = undefined;
     return false;
   }
-  // 旅人の少し後ろ、横に並んで歩く。行き先は粗い升目に丸めて、旅人が少し動くたびに道を引き直さない。
+  // 旅人の少し後ろ、横に並んで歩く。行き先は粗いマスに丸めて、旅人が少し動くたびに道を引き直さない。
   const a = Math.atan2(r!.y - s.y, r!.x - s.x);
   const tx = r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, ty = r!.y - Math.sin(a) * 14 - Math.cos(a) * 12;
   if (dist(n.x, n.y, tx, ty) > 18) walk(g, n, Math.round(tx / 40) * 40, Math.round(ty / 40) * 40, dt, 10);
@@ -775,12 +897,13 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     return false;
   }
   const late = g.night || g.clock.t > dl * 0.92;
-  if (h.phase === 0 && late) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば掘り終える）
+  // 日が暮れかける：着く前なら掘らずに戻る（掘り始めていれば、押し離されても戻って掘り終える）。夜になったら、掘りかけでも戻る。
+  if (h.phase === 0 && (g.night || (late && h.t <= 0))) { h.phase = 2; return false; }
   if (h.phase === 0) {
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた
     const p = g.world.piles[i];
-    if (walk(g, n, p.x, p.y + 10, dt, 14)) { h.phase = 1; h.t = 0; }
+    if (walk(g, n, p.x, p.y + 10, dt, 14)) h.phase = 1; // 押し離されて戻った時は、掘った分を続ける（新しく取りに来た時は h.t が 0）
     return true;
   }
   if (h.phase === 1) {
@@ -790,14 +913,16 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const pp = g.world.piles[pi];
     if (dist(n.x, n.y, pp.x, pp.y + 10) > 24) { h.phase = 0; return false; }
     n.moving = false;
+    g.npcDug.set(n.id, nowOf(g));
     const was = h.t;
     h.t += dt;
-    // つるはし代わりの剣の柄で瓦礫を崩す：一拍ごとに音と石片。
-    if (Math.floor(was / 0.8) !== Math.floor(h.t / 0.8)) {
+    // つるはしで瓦礫を崩す：住民と同じ拍子で振り（描く姿は digFrame）、打つ瞬間に音と石片。掘り終えるのも打った時。
+    const hit = beatHit(was * WORK_RATE, h.t * WORK_RATE);
+    if (hit) {
       g.play('mine', n.x, n.y, 0.4);
       g.addFx({ kind: 'chips', x: n.x + Math.cos(n.facing) * 8, y: n.y + Math.sin(n.facing) * 8, z: 3, life: 0.5, color: 'stone', angle: n.facing + Math.PI });
     }
-    if (h.t >= DIG_TIME) { h.got = takeIron(g, h.site); h.phase = 2; }
+    if (h.t >= DIG_TIME && (hit || h.t >= DIG_TIME + BEAT / WORK_RATE)) { h.got = takeIron(g, h.site); h.phase = 2; g.npcDug.delete(n.id); }
     return true;
   }
   // 戻る：倉（なければ聖堂）の戸口へ。

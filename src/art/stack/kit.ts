@@ -150,6 +150,33 @@ export function laid(m: Model, height = 12): Model {
   return out;
 }
 
+/**
+ * 立った姿を、うつ伏せに寝かせた新しい立体にする（背が上、頭が +y の側）。倒れ伏して這う者（§45）。
+ * 頭を立った姿の前（+y）の側に置くので、立った姿と同じ向きで描けば、頭が向き（這う向き）の先に来る。
+ * laid を体の長い軸まわりに半回転し、さらに鉛直の軸まわりに半回転した形（鏡に映した姿にはならない）。
+ */
+export function laidProne(m: Model, height = 12): Model {
+  const out = new Model(m.r, m.mats, m.w / 2 / m.r, height);
+  let zmax = 0, ymax = -1;
+  for (let k = 0; k < m.h; k++) for (let j = 0; j < m.d; j++) for (let i = 0; i < m.w; i++) if (m.mat[m.idx(i, j, k)]) { zmax = Math.max(zmax, k); ymax = Math.max(ymax, j); }
+  const len = zmax + 1, mid = Math.floor(len / 2);
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = m.idx(i, j, k);
+        if (!m.mat[at]) continue;
+        const ni = i, nj = out.d / 2 + (k - mid), nk = ymax - j;
+        if (ni < 0 || ni >= out.w || nj < 0 || nj >= out.d || nk >= out.h) continue;
+        const to = out.idx(ni, nj, nk);
+        out.mat[to] = m.mat[at]; out.thin[to] = m.thin[at]; out.part[to] = m.part[at];
+      }
+  for (const f of m.features) {
+    const [x, y, z] = f.p;
+    out.features.push({ p: [x, (z * m.r - mid) / m.r, (ymax - m.c) / m.r - y], n: [f.n[0], f.n[2], -f.n[1]], mat: f.mat });
+  }
+  return out;
+}
+
 /** 決まった揺らぎ（0..1）。 */
 export function hsh(x: number, y: number, z: number, n = 0): number {
   return hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2) * 31 + n);
@@ -372,7 +399,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
 
 /**
  * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 画素の小さな絵で、根元が (ax, ay)。
- * 炎は立体にせず、画面の上に描く（揺らぎが 4 コマで、向きによらない）。
+ * 炎は立体にせず、画面の上に描く（揺らぎが 4 フレームで、向きによらない）。
  */
 export function flameSprite(phase: number): Baked {
   const p = ((phase % 4) + 4) % 4, ck = `flame:${p}`;

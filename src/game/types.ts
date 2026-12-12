@@ -2,6 +2,7 @@
 import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/kinds';
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
+import type { MiasmaSource } from '../world/source';
 
 export type Resource = 'food' | 'wood' | 'stone' | 'iron' | 'herb';
 export type Stock = Record<Resource, number>;
@@ -9,7 +10,7 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep';
 
 export interface Building {
   id: number;
@@ -38,6 +39,8 @@ export interface Building {
   broken: boolean;
   /** 門が開いているか（門のみ。夜明けに開き、日暮れに閉まる。主人公も開け閉めできる。§31）。 */
   open?: boolean;
+  /** 夜に主人公が開けた門（離れれば見張りが閉める。夜明けに忘れる。§45）。保存する（読み込み直しても閉める）。 */
+  heroOpen?: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
   /** 柵・石壁がどの段の輪の物か。 */
@@ -56,16 +59,30 @@ export interface Building {
   tier?: number;
   /** 増築中（鍛冶場）。to は増築後の段階。 */
   upgrade?: { to: number; progress: number; supplied: boolean };
+  /** 段が上がった日（鍛冶場。これまでの早送りで、その年の段で描く。past.ts）。 */
+  tierDays?: number[];
   doorX: number;
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
+  plug?: boolean;
+  /** 踏み台：前にある柵（建物 ID）。柵が破れたり塞がれたりしている間は、上から柵越しに戦えない（§36）。 */
+  fence?: number;
+  /** 柵：外から叩かれた・破られた夜の数（大工が踏み台を作る所を選ぶ。§36）。 */
+  struckNights?: number;
+  /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
+  patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
   names?: number[];
   /** 戸が内から破られた日（人狼が家の中で獣になって出ていった。設計書 §28）。 */
   clawedDay?: number;
+  /** 建ち上がった日（世界が始まってから建った物だけ。これまでの早送りで、昔の集落の姿を見せる。past.ts）。 */
+  builtDay?: number;
+  /** 取り払われた日（Game.gone に残した、昔の景色のための写しだけ）。 */
+  goneDay?: number;
 }
 
 export type ResidentState =
@@ -76,6 +93,26 @@ export interface LifeNote {
   text: string;
   /** その時の年齢（第6段階から。始まる前の歴史の出来事は年齢だけで示す）。 */
   age?: number;
+}
+
+/** 倒れ伏している間の記録（§45）。t は血を流し尽くすまでの秒、raise は起こす手当ての進み（0..1）、who は起こしに来ている者（主人公は -2）。 */
+export interface Down {
+  t: number;
+  by: string;
+  raise: number;
+  who?: number;
+  /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎フレーム downed.ts が求める。 */
+  safe?: boolean;
+  /** 倒れてからの秒（もがく姿と、倒れた主人公の鼓動の間合い）。 */
+  since: number;
+  /** 血の溜まっている所と、そこに留まっている秒、溜まり始めた時の体の向き（這う・引きずられると、その所に血だまりを残して足元から溜まり直す）。 */
+  pool: { x: number; y: number; t: number; lie: number };
+  /** 弱く呼ぶまでの秒。 */
+  cryT?: number;
+  /** 起こしに来ている住民が、まだこちらへ向かっている間の残り秒（向かうのをやめたら印を外す）。 */
+  claimT?: number;
+  /** 起こしに来た住民が、そばで傷を縛っている間の残り秒（その間だけ、主人公はつかめず、倒れた主人公は這わない）。 */
+  tendT?: number;
 }
 
 export interface Resident {
@@ -104,6 +141,8 @@ export interface Resident {
   energy: number;
   homeId: number | null;
   spouseId: number | null;
+  /** 打って出て柵の外で斃れた家族のことで、翌朝から主人公に話しかけられた時に最初に言う言葉（§45）。day は斃れた日。 */
+  sortieWord?: { text: string; day: number; /** 先に立った者の名 */ lead: string; /** 先に立ったのが主人公なら、その時の主人公（言う時に、今の主人公と同じなら「あんた」） */ rid?: number };
   parents: [number | null, number | null];
   children: number[];
   alive: boolean;
@@ -118,13 +157,23 @@ export interface Resident {
   task: Task | null;
   path: number[];
   carrying: { res: Resource; amt: number } | null;
-  postX: number | null;
-  postY: number | null;
   cooldown: number;
   attackT: number;
+  /** 地面での連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
+  /** 跳び退いている間（回避。主人公と同じ決まり。arms.ts の DODGE）。 */
+  dodge?: import('./arms').Dodge;
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
   strikeT?: number;
   hurtT: number;
+  /** 体力が尽きて倒れ伏している（§45）。起こされなければ血を流し尽くして死ぬ。 */
+  down?: Down;
+  /** 倒れるたびに減った最大体力（夜明けに戻る。§45）。 */
+  cut?: number;
   sayText: string | null;
   sayT: number;
   thinkT: number;
@@ -132,6 +181,8 @@ export interface Resident {
   /** 経路の一時記憶。 */
   pathFor?: string;
   pathFail?: number;
+  /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。夜明けに忘れる。residents.ts の HUNT_PATH）。 */
+  huntGaveUp?: number[];
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;
   /** 薬草なしで感染を診てもらった日（一度の感染につき一度だけ、死を一日遅らせる）。 */
@@ -322,7 +373,7 @@ export interface PersonRecord {
   events: string[];
   /** 亡くなっていれば、その日と理由。 */
   death?: { day: number; cause: string };
-  /** 中身の確かめ（書き換えを見分ける）。 */
+  /** 中身のチェック（書き換えを見分ける）。 */
   check: string;
 }
 
@@ -346,6 +397,8 @@ export interface Trip {
   waitAt?: number;
   /** 夜をしのいでいる集落。 */
   shelter?: number;
+  /** 夜に聖堂へ逃げている途中（逃げ始めたら、主人公から離れても聖堂まで逃げ切る）。 */
+  flee?: boolean;
   /** 経路をたどった位置（経路の何番目か）。 */
   step?: number;
   /** 旅立った日。 */
@@ -404,21 +457,33 @@ export interface Undead {
   anim: number;
   moving: boolean;
   hurtT: number;
-  /** 押し戻しの残り（打たれた向きへ、数コマかけて滑る。§38）。 */
+  /** 押し戻しの残り（打たれた向きへ、数フレームかけて滑る。§38）。 */
   kbX?: number; kbY?: number;
   siteId: number;
   /** 襲いに向かっている集落（番人は -1）。 */
   sid: number;
+  /** パリィで崩れる前の構え（よろめきから立ち直る時に戻す。§44）。 */
+  parryGuard?: number;
+  /** 湧いた時に払った一晩の強さ（数字の夜襲に畳む時に返す分）。 */
+  paid?: number;
+  /** 襲撃の枠の外から加わった者（そばで起き上がった屍者）が、数字の夜襲に畳む時に足す強さ。 */
+  adds?: number;
+  /** 夜の何番目の波で湧いたか（0〜2。§44）。番人・群れの外で湧いた物にはない。 */
+  wave?: number;
+  /** 波の別働隊（本隊と別の方角の場所から来た。§44）。前線は本隊にだけ作り、押し返した判定にも数えない。 */
+  flank?: boolean;
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
+  /** 討たれて騎士の亡骸（g.corpses）を残した屍騎士。滑り終えたら倒れた姿を描かない（亡骸と二人に見えないように）。 */
+  corpse?: boolean;
   /** 直進で追っていて詰まった時間。 */
   stuckT: number;
   /** 場所の番人（その場所の周りから離れない）。番人の場所 ID。 */
   leash?: number;
   /** 強さの倍率（祭壇の主は場所によって違う）。 */
   power?: number;
-  /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎コマ数え直す。 */
+  /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎フレーム数え直す。 */
   rally?: boolean;
   /** 吊られ屍が枝に吊られて待っている（設計書 §28）。dropT は落ちる予兆の残り。 */
   hang?: boolean;
@@ -471,6 +536,9 @@ export interface Undead {
   rootY?: number;
   spikeT?: number;
   fireT?: number;
+  /** 穢れの樹：物の裏の輪郭を出し続ける残りの秒（予兆が始まるたびに満たす）と、いまの輪郭の濃さ（0〜1。薄れて現れ、薄れて消える）。 */
+  seenT?: number;
+  shown?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -517,6 +585,8 @@ export interface Animal {
   anim: number;
   homeX: number;
   homeY: number;
+  /** 主人公から遠くて、まだ動かしていない時間（秒）。遠い獣は何フレームかぶんをまとめて動かす（wildlife.ts の FAR_STEP）。 */
+  lag?: number;
 }
 
 export type BodyAction = 'none' | 'attack' | 'dodge' | 'hurt' | 'down' | 'stagger';
@@ -537,7 +607,20 @@ export interface Body {
   actionT: number;
   /** 攻撃が当たったか（1 振りに 1 回）。 */
   hitDone: boolean;
+  /** 連撃の何段目か（0 から。§44）。comboQ は振っている間に次を押した、comboGapT は振り終えてから次の段へつなげる残り秒。 */
+  combo?: number;
+  comboQ?: boolean;
+  comboGapT?: number;
+  /** 連撃を始めた武器の種類（持ち替えたら一段目から）。 */
+  comboW?: string;
   blocking: boolean;
+  /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§44）。 */
+  parryT?: number;
+  parryCd?: number;
+  /** 構えを押した瞬間を覚えておく残り秒（振っている途中・当たりの止まりの間に押しても、構えられるようになった時に弾ける）。 */
+  parryBuf?: number;
+  /** 前のフレームに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
+  blockIn?: boolean;
   staminaDelay: number;
   invulnT: number;
   dodgeVx: number;
@@ -559,10 +642,18 @@ export interface Body {
   /** 特別な場所で手に入れた武具と、いま使っている物（設計書 §17）。 */
   relics: RelicId[];
   equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
-  /** 担いでいる亡骸（亡骸 ID）。担いでいる間はほかの物を運べない（設計書 §19）。 */
+  /** 担いでいる亡骸（亡骸 ID）。手作業の間は足元に下ろす（body.ts の laidCorpse）。 */
   corpse?: number | null;
   /** 溺れ屍の泥で足が重い残り秒。 */
   slowT?: number;
+  /** 体力が尽きて倒れ伏している（§45）。 */
+  down?: Down & { callT: number };
+  /** 倒れるたびに減った最大体力（夜明けに戻る。§45）。 */
+  cut?: number;
+  /** つかんでいる倒れた住民（その場で傷を縛る・引きずる。§45）。 */
+  grip?: number | null;
+  /** 傷を縛っているか（つかんだまま立ち止まっている。描く姿のため）。 */
+  binding?: boolean;
   // ---- 第6段階（設計書 §26）：主人公の体 ----
   /** 乗り移っている住民 ID。 */
   rid?: number;
@@ -586,8 +677,12 @@ export interface Channel {
   level?: number;
   /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
+  /** 穢れの元を鎮める（altar。打ち砕かず、ひざまずいて祈る。設計書 §51）。 */
+  quell?: boolean;
   t: number;
   total: number;
+  /** 弔う亡骸（bury。弔い始めに弔いの場へ下ろす）。 */
+  corpse?: number;
 }
 
 /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
@@ -595,10 +690,10 @@ export interface Drop {
   id: number;
   x: number;
   y: number;
-  res: Resource;
-  amt: number;
-  /** 礼にもらった物なら、くれた集落（拾っても、その集落には納め直せない）。 */
-  giftSid?: number;
+  /** 袋の中身（物ごとの量）。倒れた時の荷のように、幾つもの物が一つの袋に入る。 */
+  load: Partial<Record<Resource, number>>;
+  /** 中身のうち礼にもらった分と、くれた集落（拾っても、その集落には納め直せない。主人公の gifts と同じ形）。 */
+  gifts?: { sid: number; res: Resource; n: number }[];
 }
 
 /** 鍛冶屋が打っている物。 */
@@ -620,15 +715,11 @@ export interface SiteState {
   guardDay: number;
   /** 祭壇の主を倒した日（その日のうちに祭壇を壊せる。翌日にはまた現れる）。 */
   lordDownDay: number;
-  /** 穢れの溜まり（浄化した場所。5 で再び穢れる。設計書 §19）。 */
-  taint?: number;
-  /** 穢れの溜まりが最後に減った日。 */
-  taintDay?: number;
   /** 穢れの広がり（祭壇からの半径）。 */
   blight?: number;
   /** 穢れの樹を倒した（二度と生えない。設計書 §28）。 */
   treeDown?: boolean;
-  /** 特別な場所の報いを受け取った（二度はもらえない）。 */
+  /** 特別な場所の報酬を受け取った（二度はもらえない）。 */
   rewarded?: boolean;
   /** 再び穢れた回数。 */
   defiled?: number;
@@ -636,7 +727,7 @@ export interface SiteState {
   miasma?: number;
   /** 鎮まりかけ（祭壇は砕かれたが、穢れが 25 以上残る）。 */
   calming?: boolean;
-  /** 報いが祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
+  /** 報酬が祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
   rewardLeft?: boolean;
   /** 一度でも浄化された（拾える資材は最初の一度だけ置く）。 */
   everPurified?: boolean;
@@ -683,6 +774,8 @@ export interface Site {
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
+  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが altarX/altarY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇）。 */
+  source?: MiasmaSource;
 }
 
 export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck' | 'camp';
@@ -700,6 +793,8 @@ export interface Prop {
   hidden?: boolean;
   /** 向き（崖など、向きのある物）。 */
   rot?: number;
+  /** 崖の物の、等高線の番号（terrain.cliffLevels の何番目か）。 */
+  level?: number;
   /** 切り株から生え直した木の育ち（0..1。1 で育ちきり、また切れる）。育つ間は amount が 0（切れない）。 */
   grow?: number;
 }
@@ -754,6 +849,11 @@ export interface SettlementSeen {
 /** 生き残りの集落。どれも聖堂を中心にする。設計書 §3・§14。 */
 export interface Settlement {
   id: number;
+  /**
+   * 開いた後に、続くフレームで一つずつ縄を張る物（墓地・最初の畑。village.ts の update）。開いた 1 フレームが重くならないように
+   * （置き場所探しは候補が数千あり、集落を開く 1 フレームで全部探すと重い）。
+   */
+  startPlans?: ('graveplot' | 'farm')[];
   /** 数字で進める間に採った木材の、まだ木を切った形にしていない分（growth.ts が木を切り株にする）。 */
   woodCut?: number;
   name: string;
@@ -783,7 +883,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number; /** 屍者を引いた時に借りた、まだ湧いていない屍者の数（§44） */ owed?: number } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];
@@ -793,6 +893,9 @@ export interface Settlement {
   swords: { rid: number; name: string; day: number; where: string }[];
   /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
   bellNights: number;
+  /** 聖堂の灯が一つ増えた日と、祈りの帯が一段増えた日（これまでの早送りで、その年までの分だけ描く。keepsakes.ts）。 */
+  lampDays?: number[];
+  ribbonDays?: number[];
   /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
   duskBellDay?: number;
   /** 次に開拓者・移り住む人を出せる日。 */
@@ -867,6 +970,14 @@ export interface NpcKnight {
   actionT: number;
   hitDone: boolean;
   cooldown: number;
+  /** 剣の連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
+  /** 跳び退いている間（回避。主人公と同じ決まり。arms.ts の DODGE）。 */
+  dodge?: import('./arms').Dodge;
   anim: number;
   moving: boolean;
   /** 倒れた（その場で死ぬ。§29：もう目覚めない）。 */
@@ -900,4 +1011,6 @@ export interface NpcKnight {
   ironDay?: number;
   /** 付き添っている旅人の住民 ID（§26 I）。 */
   guardRid?: number;
+  /** 呪われた騎士が獣の姿で外にいる間は PROWLING（住民・主人公と同じ。その間、体はどこにもいない。§28）。 */
+  inside?: number | null;
 }

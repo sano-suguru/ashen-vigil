@@ -1,4 +1,4 @@
-// 多くの種での約束：町と跡の土地が食い違わない（設計書 §15 の 5・§18：一つの歴史から全部を導く）。種 1〜10。
+// 多くのシードでの約束：町と跡の土地が食い違わない（設計書 §15 の 5・§18：一つの歴史から全部を導く）。シード 1〜10。
 //   歴史の町「◯◯」と、場所の一覧の跡「◯◯◯◯跡」を名前で結んで（一番長く合う町に結ぶ）土地を比べる。
 //   プレイヤーの町は、自分の集落の土地と比べる。
 import { expect, test } from 'vitest';
@@ -7,7 +7,7 @@ import { BIOME_NAMES } from '../../src/world/terrain';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-test.each(SEEDS)('種 %i：町の土地と、その跡の土地が同じ', (sd) => {
+test.each(SEEDS)('シード %i：町の土地と、その跡の土地が同じ', (sd) => {
   const g = new Game(sd);
   const w = g.world;
   const towns = w.history.towns;

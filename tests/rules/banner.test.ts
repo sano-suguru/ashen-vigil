@@ -6,11 +6,23 @@ import * as UndeadSys from '../../src/game/undead';
 import { USTATS, RALLY } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
 import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { N_FREE } from '../../src/world/world';
 
-/** 集落から離れた空き地（騎士からも遠い）。 */
+/** 集落の東の、集落から離れた空き地（騎士からも遠い）。集落へ向かう道筋に木や岩がない所（足止めされると追い越しが測れない）。 */
 function field(g: Game): { x: number; y: number } {
   g.body.x = g.home.x - 900; g.body.y = g.home.y;
-  return { x: g.home.x + 500, y: g.home.y };
+  // 500 から外へ探し、なければ内へ（集落に近いほど住民や見張りが寄ってくるので、遠い方を先に）。
+  const ds: number[] = [];
+  for (let d = 500; d < 800; d += 8) ds.push(d);
+  for (let d = 492; d >= 360; d -= 8) ds.push(d);
+  for (const d of ds)
+    for (const oy of [0, -40, 40, -80, 80, -120, 120]) {
+      const x = g.home.x + d, y = g.home.y + oy;
+      let open = true;
+      for (let dy = -16; dy <= 16 && open; dy += 8) for (let dx = -120; dx <= 16 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+      if (open) return { x, y };
+    }
+  throw new Error('東に開けた所がない');
 }
 
 describe('旗持ちの骸骨', () => {
@@ -102,6 +114,20 @@ describe('旗持ちの骸骨', () => {
     const k0 = Math.hypot(bn.x - g.body.x, bn.y - g.body.y);
     run(g, 1, { each: () => { for (const u of g.undead) u.burnT = 0; } });
     expect(Math.hypot(bn.x - g.body.x, bn.y - g.body.y)).toBeGreaterThanOrEqual(k0 - 1);
+  });
+
+  test('打ちかかる構えの途中で騎士に寄られた旗持ちは、構えた姿のまま下がらない（構えを解いて下がる）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const bn = g.spawnUndead('banner', p.x, p.y, -1);
+    bn.sid = g.home.id;
+    bn.winding = true; bn.attackT = 0.1;
+    g.body.x = bn.x + 30; g.body.y = bn.y;
+    let moved = 0;
+    run(g, 1, { each: () => { for (const u of g.undead) u.burnT = 0; }, until: () => { if (bn.moving) { moved++; expect(bn.winding).toBe(false); } return false; } });
+    expect(moved).toBeGreaterThan(0);
   });
 
   test('骸骨兵の枠から、古戦場の群れでは 15% ほど、ほかでは 5% ほどが旗持ちになり、一つの群れに二体まで', () => {

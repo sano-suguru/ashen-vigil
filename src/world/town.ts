@@ -1,7 +1,7 @@
 // 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
 //   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
-// 骨は戸口・広場・祭壇のまわりに寄せる（錨として返し、場面と地面の小物が使う）。
+// 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
 import { Rng } from '../core/rng';
 import type { TownKind } from './history';
 import { type Anchor, type Seg, segDistance } from './place';
@@ -31,13 +31,12 @@ export interface TownPlan {
   market: { x: number; y: number; r: number } | null;
   /** 聖堂の跡（修道院の町では、修道院の目印がここに立つ）。door は広場へ向く。 */
   chapel: { x: number; y: number; door: number };
-  altar: { x: number; y: number };
   /** 町の目印の置き場所と向き。 */
   mark: { x: number; y: number; rot: number };
   lots: Lot[];
   /** 瓦礫の置き場所の候補（よい順）。 */
   pileSpots: { x: number; y: number }[];
-  /** 場面と小物を寄せる錨（戸口・広場・祭壇・聖堂・壁ぎわ・通り）。 */
+  /** 場面と小物を寄せるアンカー（戸口・広場・祭壇・聖堂・壁ぎわ・通り）。 */
   anchors: Anchor[];
 }
 
@@ -51,6 +50,19 @@ export interface TownEnv {
 const TAU = Math.PI * 2;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
+
+/** 水車小屋の回転：水車のある面（模型の南）を向き φ へ向ける。戸口は反対の北の面にある。 */
+const millRot = (phi: number): number => doorRot(phi);
+
+/** 近くに川があれば、水車をいちばん近い水へ向ける回転（通りを避けて寄せた先で、川の向きを測り直す）。 */
+function towardWater(x: number, y: number, env: TownEnv): number | null {
+  let best = env.water(x, y), phi: number | null = null;
+  for (let i = 0; i < 16; i++) {
+    const a = i * (TAU / 16), e = env.water(x + Math.cos(a) * 60, y + Math.sin(a) * 60);
+    if (e < best) { best = e; phi = a; }
+  }
+  return phi == null || best > 60 ? null : millRot(phi);
+}
 
 /**
  * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
@@ -83,17 +95,16 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     streets.push({ ax: B.x, ay: B.y, bx: A.x, by: A.y });
     if (kind === 'market') market = { x: M.x, y: M.y, r: rng.range(30, 36) };
   }
-  // 聖堂の跡：広場の奥。祭壇は広場の中、聖堂の前。
+  // 聖堂の跡：広場の奥。
   const cd = sqR + 30;
   const chapel = { ...dir(far + rng.range(-0.2, 0.2), cd, Q.x, Q.y), door: 0 };
   chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
-  const altar = dir(chapel.door + Math.PI, sqR * 0.35, Q.x, Q.y);
-  // 町の目印。
+  // 町の目印。穢れて、穢れの元になる（設計書 §51）。
   const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
-    { kind: 'altar', x: altar.x, y: altar.y, dir: chapel.door, r: 10, site: siteId },
+    { kind: 'altar', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
     { kind: 'chapel', x: chapel.x, y: chapel.y, dir: chapel.door, r: HOUSE_R, site: siteId },
   ];
   if (market) anchors.push({ kind: 'square', x: market.x, y: market.y, dir: entry, r: 0, site: siteId });
@@ -101,10 +112,10 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const blocked = (x: number, y: number, m: number): boolean => {
     if ((x - cx) ** 2 + (y - cy) ** 2 > (R * 0.95 - m * 0.4) ** 2) return true;
     if (env.water(x, y) < m) return true;
-    if (Math.hypot(x - Q.x, y - Q.y) < sqR + m) return true;
+    // 家の区画は家の半径（m より広い）だけ広場から離す（m だけだと、家の壁が広場に掛かる）。
+    if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
-    if (Math.hypot(x - altar.x, y - altar.y) < 40 + m) return true;
     if (Math.hypot(x - mark.x, y - mark.y) < 66 + m) return true;
     for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
     return false;
@@ -149,10 +160,11 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     }
     l.door = Math.atan2(by - l.y, bx - l.x);
   }
-  // 区画の三割ほど（少なくとも一つ）は焼け落ちた跡。町の真ん中ほど家が残りやすい。
+  // 区画の三割ほどは焼け落ちた跡（区画が四つ以上なら少なくとも一つ）。町の真ん中ほど家が残りやすい。
+  // 立っている家は三つは残す（区画の少ない狭い町で、二つだけでは町の跡に見えない）。
   const far2 = new Map(cand.map((l) => [l, Math.hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
   cand.sort((a, b) => far2.get(a)! - far2.get(b)!);
-  const burned = cand.length >= 3 ? Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38))) : 0;
+  const burned = cand.length >= 3 ? Math.min(cand.length - 3, Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38)))) : 0;
   cand.forEach((l, i) => (l.house = i < cand.length - burned));
   const lots = cand;
   // 瓦礫の置き場所：焼け落ちた区画の真ん中と、そのまわり → 立っている家の脇（壁ぎわ。戸口の前は空ける）→ 通りの上。
@@ -190,7 +202,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   }
   edge.sort((a, b) => a.w - b.w);
   for (const e of edge) pileSpots.push({ x: e.x, y: e.y });
-  // 錨：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
+  // アンカー：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
   for (const l of lots) {
     if (l.house) {
       anchors.push({ kind: 'door', x: l.x + Math.cos(l.door) * 24, y: l.y + Math.sin(l.door) * 24, dir: l.door, r: 4, site: siteId });
@@ -204,7 +216,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     const t = rng.range(0.3, 0.7), x = s.ax + (s.bx - s.ax) * t + Math.cos(n) * (STREET_HALF + 4), y = s.ay + (s.by - s.ay) * t + Math.sin(n) * (STREET_HALF + 4);
     anchors.push({ kind: 'road', x, y, dir: n, r: 0, site: siteId });
   }
-  return { siteId, kind, streets, square, market, chapel, altar, mark, lots, pileSpots, anchors };
+  return { siteId, kind, streets, square, market, chapel, mark, lots, pileSpots, anchors };
 }
 
 function closest(x: number, y: number, s: Seg): { x: number; y: number } {
@@ -245,7 +257,8 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // 向きは、いちばん近い通りへ正面を向ける。
+        // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
+        if (kind === 'mill') return { x, y, rot: towardWater(x, y, env) ?? m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
@@ -283,7 +296,8 @@ function markSpot(
         for (let d = w.d; d >= R * 0.2; d -= 8) {
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
-          if (e >= 26) return { ...p, rot: doorRot(w.a + Math.PI) };
+          // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
+          if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
@@ -295,7 +309,8 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      return { ...best, rot: facing(best.x, best.y) };
+      // 水車小屋は戸口を通りへ向け、水車をその反対（低い外れ）へ向ける。
+      return { ...best, rot: kind === 'mill' ? facing(best.x, best.y) + Math.PI : facing(best.x, best.y) };
     }
     case 'inn': {
       // 通りの入口の脇。

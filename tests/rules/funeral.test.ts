@@ -7,7 +7,9 @@ import * as Records from '../../src/game/records';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
 import { damageUndead } from '../../src/game/undead';
+import { findTarget } from '../../src/interact';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { SCORCH_REACH, RAGGED_OUT, G_RUIN, scorchEdge, scorchTouches, REGROW_DAYS } from '../../src/world/world';
 import { CHUNK } from '../../src/render/ground';
@@ -80,7 +82,11 @@ describe('墓地と亡骸', () => {
     teleport(g, other.x, other.y + 40);
     toDay(g);
     other.stock.wood = 30;
-    const noPriest = () => { for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer'; };
+    // 司祭がいないまま、火葬の薪も切らさない（大工が建てるのに薪を使い、くじしだいで火葬に足りなくなるため）。
+    const noPriest = () => {
+      for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer';
+      other.stock.wood = Math.max(other.stock.wood, 30);
+    };
     noPriest();
     const v = adultOf(g, other)!;
     Residents.die(g, v, '屍者に襲われた');
@@ -140,15 +146,25 @@ describe('主人公が亡骸を担ぐ', () => {
     expect(g.body.corpse).toBeNull();
   });
 
-  test('運んでいる物がある時は担げない', () => {
+  test('担いでいる時の F：野で何もなければ下ろし、拾える物があればそちらが先。弔いの場のそばでは弔いを頼む', () => {
     const g = village();
     const v = adultOf(g, g.home)!;
-    Residents.die(g, v, '屍者に襲われた');
+    Residents.die(g, v, '旅の夜に屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id)!;
+    const spot = fieldSpot(g, g.home, 600);
+    c.x = spot.x; c.y = spot.y; c.sid = -1;
     teleport(g, c.x, c.y);
-    g.body.carrying = { iron: 3 };
-    expect(Funeral.shoulder(g, c)).not.toBeNull();
-    expect(g.body.corpse ?? null).toBeNull();
+    g.undead = [];
+    expect(Funeral.shoulder(g, c)).toBeNull();
+    expect(findTarget(g)?.kind).toBe('lower');
+    g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, load: { food: 1 } });
+    expect(findTarget(g)?.kind).toBe('drop');
+    g.drops.pop();
+    const gp = Funeral.graveplots(g, g.home)[0];
+    teleport(g, gp.x, gp.y + gp.d / 2 + 14);
+    const t = findTarget(g);
+    expect(t?.kind).toBe('lower');
+    expect(t?.kind === 'lower' && t.s?.id).toBe(g.home.id);
   });
 
   test('主人公が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
@@ -186,6 +202,31 @@ describe('感染', () => {
       if (r.infectedDay != null) infected++;
     }
     expect(Math.abs(infected / hits - 0.4)).toBeLessThan(0.08);
+  });
+
+  test('鎧を着た主人公は噛まれても感染しにくい（板金鎧で半分の約 2 割）。盾で受けた一撃では感染しない', () => {
+    const rate = (armor: number, block: boolean) => {
+      const g = newGame();
+      toDay(g);
+      const k = g.body, r = Hero.heroOf(g)!;
+      k.gear.armor = armor; k.equip.armor = null;
+      let infected = 0;
+      for (let i = 0; i < 400; i++) {
+        r.infectedDay = undefined;
+        k.hp = k.maxHp; k.invulnT = 0; k.stamina = k.maxStamina; k.action = 'none'; k.dead = false;
+        k.blocking = block; k.facing = 0;
+        Body.hurtBody(g, 1, k.x + 5, k.y, 1, 'zombie');
+        if (r.infectedDay != null) infected++;
+      }
+      return infected / 400;
+    };
+    expect(Math.abs(rate(0, false) - 0.4)).toBeLessThan(0.08);
+    expect(Math.abs(rate(2, false) - 0.2)).toBeLessThan(0.07);
+    expect(rate(0, true)).toBe(0);
+    expect(Funeral.infectChance(1)).toBeCloseTo(0.4);
+    expect(Funeral.infectChance(0.8)).toBeLessThan(0.4);
+    expect(Funeral.infectChance(0.65)).toBeCloseTo(0.2);
+    expect(Funeral.infectChance(0.3)).toBeCloseTo(0.2); // 半分より下がらない
   });
 
   test('感染すると残り日数が出て、薬草がなければ治療しても一日延びるだけ（一度の感染につき一度）、薬草があれば司祭が治す', () => {
@@ -247,17 +288,23 @@ describe('焦げ跡', () => {
   test('地面の塊を焼く時、隣の塊にはみ出した揺れた縁まで拾う（塊の境で直線に切れない）', () => {
     const g = newGame();
     // 塊の境（x = 256k）が、中心から半径の 1.08 倍の所に来るように置く。
-    const r = 100, k = 14, x = CHUNK * k - r * 1.08, y = g.home.y;
-    const sc = { x, y, r };
-    const cy = Math.floor(y / CHUNK);
-    expect(scorchTouches(sc, CHUNK * k, CHUNK * cy, CHUNK * (k + 1), CHUNK * (cy + 1))).toBe(true);
-    // 隣の塊の中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
-    let inside = 0;
-    for (let py = y - r; py <= y + r; py += 2) {
-      const px = CHUNK * k + 1;
-      if (Math.hypot(px - x, py - y) < scorchEdge(px, py, sc, g.world.seed)) inside++;
+    // 縁の揺れは場所で決まるので、縁がその境の側へふくらむ高さを探す。
+    const r = 100, k = 14, x = CHUNK * k - r * 1.08;
+    let found = false;
+    for (let j = 0; j < 40 && !found; j++) {
+      const y = g.home.y + j * 53, sc = { x, y, r };
+      // 隣の塊の中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
+      let inside = 0;
+      for (let py = y - r; py <= y + r; py += 2) {
+        const px = CHUNK * k + 1;
+        if (Math.hypot(px - x, py - y) < scorchEdge(px, py, sc, g.world.seed)) inside++;
+      }
+      if (!inside) continue;
+      found = true;
+      const cy = Math.floor(y / CHUNK);
+      expect(scorchTouches(sc, CHUNK * k, CHUNK * cy, CHUNK * (k + 1), CHUNK * (cy + 1))).toBe(true);
     }
-    expect(inside).toBeGreaterThan(0);
+    expect(found).toBe(true);
   });
 
   test('古い焦げ跡を捨てる時も、その跡を焼き直す', () => {

@@ -1,7 +1,7 @@
 /*
  * ドット絵の UI。
  * --s は UI の拡大率（整数）。寸法はすべて「UI の 1 画素 × --s」で書き、文字も枠も同じ升目にそろえる。
- * 文字：本文は JFドット東雲明朝14（14px の整数倍）、小さな数字や注記は美咲明朝（8px の整数倍）。
+ * 文字：本文は JFドット東雲明朝14（14px の整数倍）、HP の数字は k12x10（10px）、小さな数字や注記は美咲明朝（8px の整数倍）。
  * 色は鈍色・錆・くすんだ金に絞る。
  */
 /* 文字の形（@font-face）は、起動の画面と共通なので src/loading.css で決める。 */
@@ -11,6 +11,7 @@
   --u: calc(var(--s) * 1px);
   --fs: calc(var(--s) * 14px);
   --lh: calc(var(--s) * 16px);
+  --fs-mid: calc(var(--s) * 10px);
   --fs-small: calc(var(--s) * 8px);
   --ink: #2a1f16;
   --ink-soft: #5a4632;
@@ -110,34 +111,46 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* ---- 下部 ---- */
 .hud-bottom {
   position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: 0 calc(var(--s) * 3px);
   /* left: 50% で置くと使える幅が画面の右半分になり、「松明」「運ぶ」などが折れて欄が二段になる。中身の幅のまま一段に保つ。 */
+  /* 欄や窓の幅が奇数だと真ん中が半端な画素になり、拡大率 1 で欄の文字がすべてにじむので、置き場所を整数の画素に切り捨てる（告知と年代記の行も同じ）。
+   * round() を知らないブラウザでは切り捨ての行が捨てられ、前の行で真ん中に置く。 */
   width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
+/* 高さは枠（.thin の上下 3 ずつ）を含む。中身は HP が 10（k12x10 の数字の上下に 1 ずつ余白が残る）、スタミナと満腹が 5。
+ * 下の欄の行の高さ 16 を超えないようにする（超えると欄が高くなり、告知の置き場所がずれる）。 */
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
-.bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 12px); }
-.bar.st { width: calc(var(--s) * 110px); height: calc(var(--s) * 8px); }
+.bar.hp { width: calc(var(--s) * 160px); height: calc(var(--s) * 16px); }
+.bar.st { width: calc(var(--s) * 110px); height: calc(var(--s) * 11px); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; }
 .bar .ghost { position: absolute; left: 0; top: 0; bottom: 0; background: #e8dcc0; opacity: 0.55; }
 .bar.hp .fill {
-  background: linear-gradient(180deg, #d87058 0, #d87058 calc(var(--s) * 1px), #a8402e calc(var(--s) * 1px), #a8402e calc(var(--s) * 4px), #7a2a20 calc(var(--s) * 4px));
+  background: linear-gradient(180deg, #d87058 0, #d87058 calc(var(--s) * 1px), #a8402e calc(var(--s) * 1px), #a8402e calc(var(--s) * 5px), #7a2a20 calc(var(--s) * 5px));
 }
 .bar.st .fill {
   background: linear-gradient(180deg, #e0c070 0, #e0c070 calc(var(--s) * 1px), #b0903c calc(var(--s) * 1px), #b0903c calc(var(--s) * 3px), #7a6024 calc(var(--s) * 3px));
 }
+.bar.fd { width: calc(var(--s) * 60px); height: calc(var(--s) * 11px); }
+.bar.fd .fill {
+  background: linear-gradient(180deg, #a8c070 0, #a8c070 calc(var(--s) * 1px), #708c3c calc(var(--s) * 1px), #708c3c calc(var(--s) * 3px), #4a6024 calc(var(--s) * 3px));
+}
+.bar.fd.low .fill { background: #8a4a32; }
 .bar .ticks {
   position: absolute; inset: 0;
   background: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 10px));
 }
 .bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f0e6d0; text-shadow: var(--shadow);
   font-family: 'Misaki', monospace; font-size: var(--fs-small); line-height: var(--fs-small); }
+/* HP の数字は、美咲ではほかの欄の文字より小さすぎ、東雲明朝12では棒の中身いっぱいで窮屈なので、k12x10 で出す。
+ * 線の細い明朝寄りの形で、本文の東雲と並べても浮かない。 */
+.bar.hp .bar-text { font-family: 'K12x10', monospace; font-size: var(--fs-mid); line-height: var(--fs-mid); }
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
 .carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); white-space: nowrap; }
 .who { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 4px) 0 calc(var(--s) * 2px); color: var(--gold); text-shadow: var(--shadow); white-space: nowrap; }
 .who .warn { color: #c87a5a; }
-.set-val { color: var(--gold, #c8a860); margin-left: auto; }
 
 /* ---- 記録（できごと） ---- */
 .log {
@@ -156,7 +169,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* ---- ミニマップ ---- */
 .minimap { position: absolute; top: calc(var(--s) * 4px); right: calc(var(--s) * 4px); }
 .panel .nb-map { display: block; width: calc(var(--s) * 560px); height: calc(var(--s) * 280px); margin: 0 auto calc(var(--s) * 4px); image-rendering: pixelated; }
-.minimap canvas { display: block; width: calc(var(--s) * 180px); height: calc(var(--s) * 90px); image-rendering: pixelated; }
+.minimap canvas { display: block; width: calc(var(--s) * 180px); height: calc(var(--s) * 106px); image-rendering: pixelated; }
 
 /* ---- 演出 ---- */
 .banner {
@@ -169,6 +182,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .toast {
   /* 下の欄（下から 4・高さ 28）の上に 2 だけ離して載せる。 */
   position: absolute; bottom: calc(var(--s) * 34px); left: 50%; transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   padding: 0 calc(var(--s) * 4px); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: var(--shadow);
 }
 /* ---- 狭い画面（UI の幅が 1240 未満。ui.ts の resize で html に narrow を付ける） ----
@@ -292,7 +306,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* メニュー・年代記・設定 */
 .panel.menu { width: calc(var(--s) * 240px); }
-.panel.settings { width: calc(var(--s) * 300px); }
+.panel.settings { width: calc(var(--s) * 560px); }
 .panel.chronicle { width: calc(var(--s) * 480px); }
 .panel.settings.credits { width: calc(var(--s) * 440px); }
 .credit-head { color: #6a4a20 !important; margin: calc(var(--s) * 4px) 0 calc(var(--s) * 2px); }
@@ -306,7 +320,13 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .chron-line { display: flex; gap: calc(var(--s) * 4px); }
 .chron-line .d { color: var(--ink-soft); flex: none; }
 .chron-line.death { color: #7a2418; }
-.set-row { display: flex; gap: calc(var(--s) * 6px); align-items: center; margin: calc(var(--s) * 2px) 0 calc(var(--s) * 6px); }
+/* 設定の一覧：名前のすぐ右に今の値を並べる（値が名前から離れないよう、名前の欄の幅をそろえる）。 */
+.opt.has-val { flex-wrap: nowrap; align-items: center; }
+.opt.has-val .lbl { min-width: calc(var(--s) * 126px); }
+.opt-val { color: var(--gold); white-space: nowrap; }
+.opt.disabled .opt-val { color: #5c5852; }
+/* 選んでいる行の説明。いつも一行ぶんの高さにする（高さが変わると窓が上下に動き、マウスの下の行が入れ替わってしまう）。 */
+.opt-desc { height: var(--lh); white-space: nowrap; margin-top: calc(var(--s) * 4px); padding-left: calc(var(--s) * 10px); }
 .vol { display: flex; gap: var(--u); }
 .vol i { width: calc(var(--s) * 5px); height: calc(var(--s) * 8px); background: #2a2729; display: block; cursor: pointer; }
 .vol i.on { background: var(--gold-dim); }
@@ -323,16 +343,22 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .sk-row .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }
 
 /* ---- 人生と人生の間の早送りの景色（§33 の 32） ----
- * 景色を隠さないよう、頁は開かず、画面の下に年代記の行を重ねる。下の欄・記録・地図・告知は隠す。 */
+ * 景色を隠さないよう、ページは開かず、画面の下に年代記の行を重ねる。下の欄・記録・地図・告知は隠す。 */
 .lapsing .hud-bottom, .lapsing .log, .lapsing .minimap, .lapsing .toast { display: none; }
 /* 一生が終わってから続ける人を選ぶまで、下の欄は隠す（ui.ts の update で .over を付ける）。 */
 .over .hud-bottom { display: none; }
 .lapse {
   display: none; position: absolute; left: 50%; bottom: calc(var(--s) * 10px); transform: translateX(-50%);
+  left: round(down, 50%, 1px); transform: translateX(round(down, -50%, 1px));
   width: calc(var(--s) * 460px); max-width: calc(100% - var(--s) * 16px);
   text-shadow: var(--shadow); color: var(--text);
 }
 .lapsing .lapse { display: block; }
+/* これまでの早送り（§33 の 31）：いまの暦は過去の景色と合わないので隠し、景色の中の年を行の上に出す。 */
+.remembering .hud-top { display: none; }
+.lapse-head { display: none; text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
+.remembering .lapse-head { display: block; }
+.remembering .lapse-line .d { width: calc(var(--s) * 56px); }
 .lapse-lines { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--lh) * 5); }
 .lapse-line { display: flex; gap: calc(var(--s) * 6px); }
 .lapse-line .d { color: var(--text-dim); flex: none; width: calc(var(--s) * 44px); text-align: right; }

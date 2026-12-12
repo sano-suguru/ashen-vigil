@@ -1,4 +1,4 @@
-"""capture.cjs が撮った画像を、場面ごとに「効果：切 / 低 / 高」と並べる。
+"""capture.mjs が撮った画像を、場面ごとに「エフェクト：切 / 低 / 高」と並べる。
 python3 compose.py <出力フォルダ>
 """
 import sys
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 out = Path(sys.argv[1])
 FONT = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
-LABELS = {"off": "効果：切（第1段階の描き方）", "low": "効果：低", "high": "効果：高"}
+LABELS = {"off": "エフェクト：切（第1段階の描き方）", "low": "エフェクト：低", "high": "エフェクト：高"}
 SCENES = {"1_day": "昼の村", "2_dusk": "夕暮れ", "3_night": "夜の村", "4_raid": "夜の襲撃（近く）"}
 W = 1100  # 1 枚の幅
 

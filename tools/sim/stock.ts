@@ -1,5 +1,5 @@
-// 資源の流れを数える。npm run sim:stock -- <日数> <種…>
-//   主人公は立っているだけ。資源ごとに、蓄え（自分の集落／NPC の集落）の移り変わりと、入った量・出た量を種ごとに表で出す。
+// 資源の流れを数える。npm run sim:stock -- <日数> <シード…>
+//   主人公は立っているだけ。資源ごとに、蓄え（自分の集落／NPC の集落）の移り変わりと、入った量・出た量をシードごとに表で出す。
 //   入った・出たは、集落ごとの蓄えの増減を足したもの（採る・届く・作るは入る、食べる・建てる・打つ・運び出すは出る。集落の間の受け渡しは両方に数える）。
 //   鉄は村では採れないので、世界の鉄の山の合計・NPC の騎士が持ち帰った量・陥落の跡で増えた量も出す。
 //   通る・通らないはない。資源の量や出どころを変えた時に前後を比べる。
@@ -64,7 +64,7 @@ for (const seed of seeds) {
     }
   }
   const fallen = g.settlements.filter((s) => s.fallen).length;
-  console.log(`\n種 ${seed}（落ちた集落 ${fallen}）　蓄えは「自分の集落／NPC の集落の合計」`);
+  console.log(`\nシード ${seed}（落ちた集落 ${fallen}）　蓄えは「自分の集落／NPC の集落の合計」`);
   console.log(`| 資源 | 始め | ${marks.map((d) => `${d}日目`).join(' | ')} | 入った | 出た |`);
   console.log(`|${'---|'.repeat(4 + marks.length)}`);
   RES.forEach((res, i) => console.log(`| ${NAMES[res]} | ${cols.map((c) => c[i]).join(' | ')} | ${r0(inflow[res])} | ${r0(outflow[res])} |`));

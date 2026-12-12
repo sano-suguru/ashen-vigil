@@ -84,6 +84,47 @@ describe('行商人', () => {
       expect(p.trip).toBeNull();
     }
   });
+
+  test('届けそびれた荷を担いだまま行商に出ても、その荷は集落の蓄えに戻る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    addAdults(g, s, 3);
+    const p = withJob(g, 'peddler');
+    s.stock.wood = 200;
+    const other = g.settlements.find((o) => o !== s && !o.fallen)!;
+    other.stock.wood = 0;
+    other.stock.food = 400;
+    s.stock.stone = 50;
+    p.carrying = { res: 'stone', amt: 7 };
+    for (let i = 0; i < 6 && !p.trip; i++) { g.clock.day++; Travel.peddle(g); }
+    expect(p.trip?.kind).toBe('peddler');
+    expect(p.carrying?.res).toBe('wood');
+    // ほかの行商人が石材を運び出していれば、その分は差し引く。
+    const out = g.residents.filter((o) => o.trip?.kind === 'peddler' && o.trip.from === s.id && o.carrying?.res === 'stone')
+      .reduce((n, o) => n + o.carrying!.amt, 0);
+    expect(s.stock.stone).toBe(57 - out);
+  });
+
+  test('着いた集落で礼の荷を担ぎ直しても、届けた荷はその集落の蓄えに残る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = withJob(g, 'peddler');
+    const other = g.settlements.find((o) => o !== g.home && !o.fallen)!;
+    other.stock.wood = 0;
+    other.stock.food = 400;
+    Travel.startTrip(g, p, 'peddler', other, other.x, other.y);
+    p.carrying = { res: 'wood', amt: 10 };
+    // 行き先の中に置いて、1 フレームで着かせる（道中の世界の成り行きを待たない）。
+    p.x = other.x;
+    p.y = other.y;
+    p.path = [];
+    Travel.update(g, 0.1);
+    expect(p.trip?.back).toBe(true);
+    expect(other.stock.wood).toBe(10);
+    expect(p.carrying?.res).toBe('food');
+  });
 });
 
 describe('行商人の主人公', () => {
@@ -109,7 +150,7 @@ describe('行商人の主人公', () => {
     const got = g.body.carrying.iron ?? 0;
     expect(got).toBeGreaterThan(0);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
-    // 札は出ず、納めても何も起こらない。
+    // 表示は出ず、納めても何も起こらない。
     expect(canDeliverAt(g, store)).toBe(false);
     const iron0 = vs.stock.iron;
     const skills0 = { ...hr.skills };
@@ -150,7 +191,7 @@ describe('行商人の主人公', () => {
     expect(g.body.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
   });
 
-  test('納める札の文には、くれた集落にもらった物を出さない', () => {
+  test('納める表示の文には、くれた集落にもらった物を出さない', () => {
     const { g, vs } = peddlerHero();
     g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
@@ -165,8 +206,9 @@ describe('行商人の主人公', () => {
     const got = g.body.carrying.iron ?? 0;
     Ex.dropCarried(g);
     expect(g.body.gifts).toBeUndefined();
-    const d = g.drops.find((o) => o.res === 'iron')!;
-    expect(d.giftSid).toBe(vs.id);
+    const d = g.drops[g.drops.length - 1];
+    expect(d.load.iron).toBe(got);
+    expect(d.gifts).toEqual([{ sid: vs.id, res: 'iron', n: got }]);
     Ex.pickDrop(g, d.id);
     expect(g.body.carrying.iron).toBe(got);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);

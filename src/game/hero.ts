@@ -5,8 +5,8 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Kit, DeedHero } from './types';
 import { skill } from './skills';
-import { nearestSettlement, inRing, settlementAt } from './settlement';
-import { isKnight, AWAY_RANGE } from './oath';
+import { nearestSettlement, inRing, settlementAt, canReach } from './settlement';
+import { isKnight, AWAY_RANGE, returnGear } from './oath';
 import { dist } from '../core/math';
 import { seasonOf, mendRate } from './time';
 import { winterHunger } from './character';
@@ -14,8 +14,14 @@ import { die, assignHomes, assignJobs } from './residents';
 import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
+import * as Travel from './travel';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
+import * as Werewolf from './werewolf';
+import { dropResident, dropHero } from './watch';
+import { bodyCap } from './downed';
+import { personAt } from './whereabouts';
+import { armsOf, bodyOf as bodyOf_, type WeaponKind } from './arms';
 
 
 
@@ -86,24 +92,19 @@ export function stamp(g: Game): DeedHero | undefined {
   return r ? { rid: r.id, name: r.name, knight: isKnight(r) } : undefined;
 }
 
-/** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。 */
+/** 体の大きさ（arms.ts。住民・騎士と同じ）。 */
 export function bodyOf(r: Resident): { hp: number; stamina: number } {
-  if (r.age < 15) return { hp: 40, stamina: 60 };
-  if (r.job === 'watchman' || r.job === 'knight') return { hp: 70, stamina: 85 };
-  return { hp: 60, stamina: 80 };
+  return bodyOf_(r.job, r.age);
 }
 
-export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
+export type { WeaponKind };
 
-/** 手にしている物（§26 F）：棒 0.4・仕事道具 0.7・槍 0.8・剣 1.0。 */
+/** 手にしている物（§26 F）：剣 1.0。剣がなければ、生まれと務めで決まる物（arms.ts）。 */
 export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
   const k = g.body;
   const r = heroOf(g);
   if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
-  if (!r || r.age < 15) return { kind: 'stick', mul: 0.4 };
-  if (r.job === 'watchman') return { kind: 'spear', mul: 0.8 };
-  if (r.job === 'none' || r.job === 'priest' || r.job === 'bellringer') return { kind: 'stick', mul: 0.5 };
-  return { kind: 'tool', mul: 0.7 };
+  return armsOf(r?.job ?? 'none', r?.age ?? 0);
 }
 
 /** 攻撃の倍率（剣の出来は別に掛ける）。見張りと騎士は 1.15（§29：騎士の上乗せは見張りと同じ）。 */
@@ -129,17 +130,48 @@ export function stashKit(g: Game, r: Resident): void {
   r.kit = { gear: { ...k.gear }, relics: [...k.relics], equip: { ...k.equip } };
 }
 
+/**
+ * 仕える集落が落ちた騎士の誓いを終える：授かった聖堂の剣と鎧を手放し、務めのない人に戻り、流れ者として生き残りの集落へ向かう
+ * （落ちた集落の住民のままでは、住民の 1 フレームが走らず動かないので）。
+ */
+function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
+  const granted = r.oathGear?.sword != null || r.oathGear?.armor != null;
+  if (r.kit) returnGear(r.kit.gear, r.oathGear);
+  r.oathGear = undefined;
+  r.job = 'none';
+  r.look = { ...r.look, job: 'none' };
+  const where = s ? `仕えた${s.name}は落ち` : '仕える集落はなく';
+  g.note(r, `${where}、誓いは終わった。${granted ? '聖堂の剣と鎧を手放し、' : ''}流れ者として、生き残りの集落へ向かった。`);
+  g.addLog(`${r.name}の${where}、誓いは終わった。`, 'info');
+  // 歩いて行ける生き残りの集落（なければ、いちばん近い集落）。
+  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
+  Travel.startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
+  r.trip!.from = -1;
+  r.origin = 'wanderer';
+}
+
 /** 住民に乗り移る。place なら体をその人の位置に置く。 */
 export function possess(g: Game, r: Resident, place = true): void {
   const k = g.body;
   // 死んだ後に続ける人として始まる：継ぐ人の主題（§35）。
   if (g.lifeOver) g.music.push('heir');
   const old = heroOf(g);
+  // 高い所の上から別の人に移るなら、前の体は登り口に下ろす（主人公の高い所の記録は、主人公である住民の ID の所にあるため。§36）。
+  if (old !== r) dropHero(g);
   if (old && old !== r && old.alive) {
     stashKit(g, old);
-    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。
-    if (old.job === 'knight') { const s = g.settlement(old.sid); if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear); }
+    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。仕える集落がもう落ちていれば、誓いは終わり、ふつうの人に戻る
+    // （騎士の住民は描かず動かさないので、体のない騎士を残さない）。
+    if (old.job === 'knight') {
+      const s = g.settlement(old.sid);
+      if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear);
+      else endOath(g, old, s);
+    }
   }
+  // 獣の姿で出ている人を継ぐなら、獣のいた所で人へ戻して引き継ぐ（候補から外すと、顔ぶれで正体が漏れる。§28）。
+  if (r.beast != null) Werewolf.wake(g, r);
+  // 夜明けに眠り込んでいた人なら、目を覚まして始まる（主人公は眠り込まない。眠ったままだと自分の寝姿を見て正体が知られる）。
+  r.slumberT = undefined;
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
   if (npcBody) {
@@ -147,6 +179,7 @@ export function possess(g: Game, r: Resident, place = true): void {
     r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
     r.x = npcBody.x;
     r.y = npcBody.y;
+    r.hp = Math.max(1, (npcBody.hp / Math.max(1, npcBody.maxHp)) * 100); // 傷は体から写す（騎士の記録は誓った時のまま動かない）
     g.npcs = g.npcs.filter((n) => n !== npcBody);
   }
   k.rid = r.id;
@@ -175,6 +208,8 @@ export function possess(g: Game, r: Resident, place = true): void {
       r.inside = null;
       if (b) { r.x = b.doorX; r.y = b.doorY + 6; }
     }
+    // 高い所の上の見張りに移るなら、登り口に下ろしてから（体を建物の上に置かない。§36）。
+    dropResident(g, r);
     k.x = r.x;
     k.y = r.y;
   }
@@ -186,6 +221,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.task = null;
   r.path = [];
   r.sayText = null;
+  r.sayT = 0;
   if (r.sid >= 0) g.homeSid = r.sid;
   g.residentsChanged();
 }
@@ -200,11 +236,11 @@ export function refreshBody(g: Game): void {
   const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
   k.maxHp = body.hp;
   k.maxStamina = body.stamina;
-  k.hp = Math.max(1, Math.round(body.hp * f));
+  if (!k.down) k.hp = Math.max(1, Math.round(body.hp * f));
   k.stamina = Math.min(k.stamina, body.stamina);
 }
 
-/** 毎コマ：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
+/** 毎フレーム：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
 export function update(g: Game, dt: number): void {
   const k = g.body;
   const r = heroOf(g);
@@ -239,24 +275,33 @@ export function update(g: Game, dt: number): void {
   if (r.satiety <= 0) {
     k.hp -= dt * 0.035 * (k.maxHp / 100);
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
-  } else if (r.satiety >= 30 && k.hp < k.maxHp && !k.dead) {
-    // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
+  } else if (r.satiety >= 30 && k.hp < bodyCap(g) && !k.dead && !k.down) {
+    // 食べていれば、少しずつ傷が癒える（倒れて減った最大体力までしか戻らない。§45）。
+    k.hp = Math.min(bodyCap(g), k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }
 }
 
-/** 自分の集落の中にいて、蓄えに食料があれば、勝手に食べる（運んでいる食料でもよい）。 */
+/** 運んでいる食料か、自分の集落の中にいれば蓄えから、勝手に食べる。 */
 function autoEat(g: Game, r: Resident): void {
   const k = g.body;
+  let from: string;
   if ((k.carrying.food ?? 0) >= 1) {
     k.carrying.food! -= 1;
+    from = '持っていた食料';
   } else {
     const s = g.settlement(r.sid);
     if (!s || s.fallen || !inRing(s, k.x, k.y, 20) || s.stock.food < 1) return;
     s.stock.food -= 1;
+    from = `${s.name}の蓄え`;
   }
   r.satiety = Math.min(100, r.satiety + 55);
   r.lastAte = g.clock.day;
+  // 勝手に食べたことをプレイヤーに見せる（減った食料がどこへ行ったか分かるように）。時が流れる間と、休んで飛ばす間は
+  // 黙って食べる（知らせが溜まって、後でまとめて出ないように）。
+  if (!g.flowing && !g.resting) {
+    g.toasts.push(`腹が減り、${from}から一つ食べた。`);
+    g.play('eat', k.x, k.y);
+  }
 }
 
 function diedOf(g: Game, r: Resident, cause: string): void {
@@ -303,7 +348,7 @@ export function ended(g: Game, r: Resident, cause: string): void {
   g.play('knight_down', k.x, k.y);
 }
 
-// ---- 家で夜を明かす（騎士でない主人公。§26 の作る中で決めた細かいこと） ----
+// ---- 家で夜を明かす（騎士でない主人公。§26） ----
 
 /** 家に籠もる（夜は朝まで）。 */
 export function shelter(g: Game, buildingId: number): void {
@@ -311,9 +356,15 @@ export function shelter(g: Game, buildingId: number): void {
   const r = heroOf(g);
   const b = g.building(buildingId);
   if (!r || !b) return;
+  // 担いできた亡骸は戸口に下ろす（担いだまま時を越さない。肩の上で起き上がらないように）。
+  if (k.corpse != null) g.toasts.push(lowerCorpse(g));
   k.inside = b.id;
   k.channel = null;
   k.moving = false;
+  // 振りかけの剣・避けの途中・守りの構えは解く（籠もる間は体を動かさないので、朝に家を出た所で振りの続きから始めないように）。
+  k.action = 'none';
+  k.actionT = 0;
+  k.blocking = false;
   r.inside = b.id;
   if (!b.occupants.includes(r.id)) b.occupants.push(r.id);
   g.flowDirty = true;
@@ -333,6 +384,19 @@ export function unshelter(g: Game): void {
   if (r) r.inside = null;
   k.inside = null;
   g.flowDirty = true;
+}
+
+/**
+ * 休む・籠もるを途中でやめて目を覚ます（F。押し間違えて休み始めても、すぐ戻れるように）。
+ * 夜に籠もっていた時は、戸口へ出る（家の中で動く遊びはなく、戸でまた籠もり直せる）。籠もっている間に癒えた分は残る。
+ * 獣の姿で夜を過ごしている間は、自分では操れないので起きない。起きたら true。
+ */
+export function wake(g: Game): boolean {
+  if (!g.resting || g.body.inside === PROWLING) return false;
+  const until = g.resting;
+  g.resting = false;
+  if (until === 'dawn') unshelter(g);
+  return true;
 }
 
 /** 籠もっている家が破られたら、外へ放り出される。 */
@@ -372,7 +436,8 @@ function notice(g: Game, r: Resident): void {
   for (const id of g.life.peers) {
     if (id === r.id || marked(r, `p${id}`)) continue;
     const p = g.resident(id);
-    if (!p || !p.alive || p.sid === r.sid || Math.abs(p.x - k.x) > 60 || Math.hypot(p.x - k.x, p.y - k.y) > 60) continue;
+    const at = p && personAt(g, p); // 騎士は体の所。獣の姿で出ている人には出会わない
+    if (!p || !at || p.sid === r.sid || Math.abs(at.x - k.x) > 60 || Math.hypot(at.x - k.x, at.y - k.y) > 60) continue;
     mark(g, `p${id}`);
     mark(g, 'peers');
     g.note(r, `同じ季節に生まれた${p.name}と、${g.settlement(p.sid)?.name ?? '旅の途中'}で出会った。`);

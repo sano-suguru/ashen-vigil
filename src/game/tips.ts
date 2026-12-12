@@ -7,6 +7,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen, seasonEnd } from './time';
 import { sworn, youCall } from './hero';
+import { inPeril } from './watch';
 
 export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry' | 'horde';
 
@@ -54,7 +55,7 @@ const TIPS: Record<TipId, TipDef> = {
     note: '（瓦礫を F で調べる：鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで）',
   },
   altar: {
-    lines: ['穢れた祭壇を見たのですか。', 'あれがある限り、その地から死者が湧きます。', '祭壇の主を討ち、その日のうちに', '祭壇を砕けば、死者は湧かなくなります。'],
+    lines: ['穢れた祭壇や、穢れの元を見たのですか。', 'あれが穢れている限り、その地から死者が湧きます。', 'その地の主を討ち、その日のうちに', '祭壇を砕くか穢れの元を鎮めれば、死者は湧かなくなります。'],
   },
   town: {
     lines: (g) => ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士の空きのある聖堂で誓いを立てれば、', commoner(g) ? 'その集落を守る騎士にもなれます。' : '仕える集落を移すこともできます。'],
@@ -76,7 +77,7 @@ const TIPS: Record<TipId, TipDef> = {
   // 第6段階（§26）。
   work: {
     lines: ['手が空いているなら、手伝っておくれ。', '畑の世話でも、薪割りでもいい。', '手を動かせば、腕は上がる。', '上がるほど、上がりにくくなるがね。'],
-    note: '（畑・木・岩・建てかけの建物を F で調べる。技は手帳の最初の頁で見られる）',
+    note: '（畑・木・岩・建てかけの建物を F で調べる。技は手帳の最初のページで見られる）',
   },
 };
 
@@ -160,7 +161,14 @@ export function update(g: Game, dt: number): void {
   const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
+    // 話の途中でやめたら（非常時・話し手が家に入った・死んだ・話し手に乗り移った・主人公が死んだ）、収まってから初めから話し直す。
+    if (!r || !r.alive || r.inside != null || g.body.dead || r.id === g.heroRid || inPeril(g, g.settlement(r.sid), r.x, r.y)) {
+      if (r && r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
+      g.tipsSeen = g.tipsSeen.filter((x) => x !== speaking.id);
+      if (!g.tipsPending.includes(speaking.id)) g.tipsPending.unshift(speaking.id);
+      if (!g.tipsCut.includes(speaking.id)) g.tipsCut.push(speaking.id);
+      g.tipSpeaking = null; g.tipRestT = 20; return;
+    }
     speaking.t -= dt;
     r.thinkT = Math.max(r.thinkT, 10);
     if (speaking.t <= 0) {
@@ -185,15 +193,21 @@ export function update(g: Game, dt: number): void {
     const def = TIPS[id];
     const r = speakerFor(g, def);
     if (!r) continue;
+    // 非常時は話さず、収まるまで待つ。
+    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) return;
     // ほかの住民のつぶやきと重ならないよう、近くで誰かが話していれば待つ。
     if (g.residents.some((o) => o !== r && o.alive && o.sayT > 0.5 && dist(o.x, o.y, r.x, r.y) < 260)) return;
     g.tipsPending = g.tipsPending.filter((x) => x !== id);
     g.tipsSeen.push(id);
     const lines = linesOf(g, def);
-    g.addLog(`${r.name}「${lines.join('')}」`, 'info');
-    const note = noteOf(g, def);
-    if (note) g.addLog(note, 'info');
-    g.tipSpeaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
+    // 途中でやめた手引きの話し直しは、できごとに二度残さない。
+    if (g.tipsCut.includes(id)) g.tipsCut = g.tipsCut.filter((x) => x !== id);
+    else {
+      g.addLog(`${r.name}「${lines.join('')}」`, 'info');
+      const note = noteOf(g, def);
+      if (note) g.addLog(note, 'info');
+    }
+    g.tipSpeaking = { id, rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
     r.sayText = lines[0];
     r.sayT = g.tipSpeaking.t;
     r.thinkT = Math.max(r.thinkT, 10);

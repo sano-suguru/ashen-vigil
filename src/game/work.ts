@@ -2,6 +2,7 @@
 //   耕す（畑の世話・刈り入れ）・集める（木を伐る・石を割る）・狩る（獲物を捌く）・建てる（建てる・直す）・
 //   鍛える（自分で武具を打つ）・治す（手当て）・弔う（自分で弔う・清める）・墓守の見守り・鐘つきの鐘。
 //   誓いを立てる・立て直す・解く（§29）もここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
+import { capOf } from './downed';
 import type { Game } from './game';
 import type { Building, Settlement, Corpse, GearSlot, Resident, Site } from './types';
 import { dist } from '../core/math';
@@ -9,8 +10,8 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge } from './expedition';
-import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
+import { chapelOf, chapelStanding, settlementAt, ringBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -34,6 +35,11 @@ function hero(g: Game): Resident | undefined {
   return Hero.heroOf(g);
 }
 
+/** 打つ先・向かう先の方を向く（手作業の姿は、住民と同じく相手の方へ振る）。 */
+function face(g: Game, x: number, y: number): void {
+  if (Math.hypot(x - g.body.x, y - g.body.y) > 0.5) g.body.facing = Math.atan2(y - g.body.y, x - g.body.x);
+}
+
 function start(g: Game, kind: NonNullable<Game['body']['channel']>['kind'], id: number, extra: Partial<NonNullable<Game['body']['channel']>> = {}): void {
   g.body.channel = { kind, id, t: 0, total: WORK_TIME[kind] ?? 4, ...extra };
 }
@@ -53,6 +59,10 @@ export function farmBlocker(g: Game, b: Building): string | null {
 export function startFarm(g: Game, b: Building): string | null {
   const why = farmBlocker(g, b);
   if (why) return why;
+  // 住民と同じく、畝に沿って畑の真ん中の側を向く（畝は畑の模型の横の向き）。
+  const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+  const side = (b.x - g.body.x) * ca + (b.y - g.body.y) * sa >= 0 ? 1 : -1;
+  g.body.facing = Math.atan2(sa * side, ca * side);
   start(g, (b.growth ?? 0) >= 1 ? 'harvest' : 'tend', b.id);
   return null;
 }
@@ -77,7 +87,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
   }
   b.growth = Math.min(1, (b.growth ?? 0) + 0.07 * (1 + skill(r, 'farm') / 200));
   practice(g, r, 'farm', 40);
-  g.play('build', b.x, b.y, 0.3);
+  // 鍬の音は一振りごとに鳴っている（expedition.ts の updateChannel）ので、終わりには重ねない。
 }
 
 // ---- 集める ----
@@ -85,8 +95,9 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
 export function startGather(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう何も取れない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  // 幹（岩）の方を向いて振る。
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
   return null;
 }
@@ -98,6 +109,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const s = settlementOf(g);
   const base = rock ? 3 : 5;
   const m = (s ? workMul(g, s, rock ? 'stone' : 'wood') : 1) * yieldMul(r, 'gather') * (skill(r, 'gather') >= 30 ? 1.5 : 1);
+  // 持ちきれない分は置いていく（木は一振り分減る）。満ちていれば伐り始められない（startGather）。
   const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
   if (amt <= 0) return;
   p.amount--;
@@ -110,7 +122,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const res = rock ? 'stone' : 'wood';
   g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
   practice(g, r, 'gather', 50);
-  g.play(rock ? 'build' : 'chop', p.x, p.y, 0.6);
+  // 一振りごとに斧・つるはしの音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
   first(g, r, rock ? 'mine' : 'chop', rock ? '初めて、自分の手で石を割った。' : '初めて、自分の手で木を伐った。');
 }
@@ -120,8 +132,8 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 export function startButcher(g: Game, id: number): string | null {
   const a = g.animals.find((o) => o.id === id);
   if (!a || a.state !== 'down') return '獲物はもうない。';
-  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  face(g, a.x, a.y);
   start(g, 'butcher', id);
   return null;
 }
@@ -133,7 +145,8 @@ function finishButcher(g: Game, id: number): void {
   const s = settlementOf(g);
   const base = a.kind === 'boar' ? 10 : a.kind === 'deer' ? 8 : 3;
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
-  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
+  const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m))); // 持ちきれない分は置いていく
+  if (amt <= 0) return;
   g.animals = g.animals.filter((o) => o !== a);
   g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
   practice(g, r, 'hunt', 60);
@@ -168,6 +181,8 @@ export function buildBlocker(g: Game, b: Building): string | null {
 export function startBuild(g: Game, b: Building): string | null {
   const why = buildBlocker(g, b);
   if (why != null) return why || '手が出せない。';
+  // 建物の方を向いて槌を振る（住民と同じ。updateChannel）。
+  g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
   start(g, 'build', b.id);
   return null;
 }
@@ -192,10 +207,12 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); kindle(g, b); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); kindle(g, b); }
+    // 急ごしらえで塞いだ破れ目は、直し切れば建て直した壁（継ぎはぎ）になる。
+    if (b.hp >= b.maxHp && b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
   }
   practice(g, r, 'build', 50);
-  g.play('build', b.x, b.y, 0.5);
+  // 一振りごとに槌の音が鳴っている（updateChannel）ので、終わりには重ねない。
 }
 
 // ---- 鍛える ----
@@ -220,6 +237,8 @@ export function selfIron(g: Game, s: Settlement, slot: GearSlot, level: number):
 export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const why = selfForgeBlocker(g, s, slot, level);
   if (why) return why;
+  const sm = smithy(g, s);
+  if (sm) face(g, sm.x, sm.y);
   start(g, 'forge', s.id, { slot, level, total: WORK_TIME.forge * (1.2 - skill(hero(g), 'smith') / 250) });
   return null;
 }
@@ -262,6 +281,7 @@ export function tendBlocker(g: Game, o: Resident): string | null {
 export function startTend(g: Game, o: Resident): string | null {
   const why = tendBlocker(g, o);
   if (why) return why;
+  face(g, o.x, o.y);
   start(g, 'tendwound', o.id);
   return null;
 }
@@ -281,7 +301,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
     Hero.mark(g, 'healed');
     practice(g, r, 'heal', 80);
   } else {
-    o.hp = Math.min(100, o.hp + 30 * yieldMul(r, 'heal'));
+    o.hp = Math.min(capOf(o), o.hp + 30 * yieldMul(r, 'heal'));
     practice(g, r, 'heal', 40);
   }
   g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
@@ -293,9 +313,8 @@ function finishTend(g: Game, o: Resident | undefined): void {
 // ---- 弔う ----
 
 /** 担いできた亡骸を、自分で弔えるか（「弔う」30、司祭・墓守なら誰でも）。 */
-export function buryBlocker(g: Game, s: Settlement | undefined): string | null {
+export function buryBlocker(g: Game, s: Settlement | undefined, c = Funeral.corpseOf(g, g.body.corpse)): string | null {
   const r = hero(g);
-  const c = Funeral.corpseOf(g, g.body.corpse);
   if (!r || !c || !s) return '';
   if (r.job !== 'priest' && r.job !== 'gravekeeper' && skill(r, 'rite') < 30) return need('rite', 30, '弔う');
   if (!Funeral.riteKind(g, s, c, r.job === 'priest')) return '墓地は埋まり、焼く木材もない';
@@ -305,18 +324,20 @@ export function buryBlocker(g: Game, s: Settlement | undefined): string | null {
 export function startBury(g: Game, s: Settlement): string | null {
   const why = buryBlocker(g, s);
   if (why != null) return why || 'できない。';
-  start(g, 'bury', s.id);
+  // 弔いの場に下ろしてから、亡骸の前で祈る（担いだまま膝をつかない）。途中でやめれば、下ろした亡骸は集落の者が弔う。
+  const id = g.body.corpse!;
+  Funeral.lowerCorpse(g, s);
+  const c = Funeral.corpseOf(g, id);
+  if (c) face(g, c.x, c.y);
+  start(g, 'bury', s.id, { corpse: id });
   return null;
 }
 
-function finishBury(g: Game, s: Settlement | undefined): void {
+function finishBury(g: Game, s: Settlement | undefined, id: number | undefined): void {
   const r = hero(g);
-  const c = Funeral.corpseOf(g, g.body.corpse);
-  if (!r || !c || !s || buryBlocker(g, s)) return;
-  // 弔いの場に下ろしてから、自分で弔う。
-  Funeral.lowerCorpse(g, s);
-  const placed = Funeral.corpseOf(g, c.id);
-  if (placed && Funeral.finishRite(g, s, placed, r)) {
+  const c = Funeral.corpseOf(g, id ?? null);
+  if (!r || !c || !s || c.carrier != null || buryBlocker(g, s, c)) return;
+  if (Funeral.finishRite(g, s, c, r)) {
     practice(g, r, 'rite', 80);
     Hero.mark(g, 'buried');
     first(g, r, 'bury', `初めて、自分の手で死者を弔った。（${Funeral.corpseName(g, c)}）`);
@@ -327,7 +348,7 @@ function finishBury(g: Game, s: Settlement | undefined): void {
 export function cleanseBlocker(g: Game, site: Site): string | null {
   const r = hero(g);
   if (!r) return '';
-  if (Miasma.altarUp(g, site)) return '祭壇がある間は清められない';
+  if (Miasma.altarUp(g, site)) return site.source ? '穢れの元が鎮まるまでは清められない' : '祭壇がある間は清められない';
   if (!Miasma.calming(g, site) && Miasma.miasma(g, site) <= 0) return '清める穢れはない';
   if (r.job !== 'priest' && r.job !== 'exorcist' && skill(r, 'rite') < 60) return need('rite', 60, '弔う');
   if (g.night) return '夜は清められない';
@@ -366,6 +387,7 @@ export function keepBlocker(g: Game, c: Corpse): string | null {
 export function startKeep(g: Game, c: Corpse): string | null {
   const why = keepBlocker(g, c);
   if (why != null) return why || 'できない。';
+  face(g, c.x, c.y);
   start(g, 'keep', c.id);
   return null;
 }
@@ -392,6 +414,8 @@ export function bellBlocker(g: Game, s: Settlement): string | null {
 export function startBell(g: Game, s: Settlement): string | null {
   const why = bellBlocker(g, s);
   if (why != null) return why || 'できない。';
+  const ch = chapelOf(g, s);
+  if (ch) face(g, ch.x, ch.y);
   start(g, 'bell', s.id);
   return null;
 }
@@ -402,8 +426,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   s.belledDay = g.clock.day;
   Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
-  g.play('bell_dusk');
-  swingBell(g, s, 4);
+  ringBell(g, s, 'ring');
 }
 
 // ---- 誓いを立てる・立て直す・解く（§29） ----
@@ -424,6 +447,8 @@ export function swearBlocker(g: Game, s: Settlement): string | null {
 export function startSwear(g: Game, s: Settlement): string | null {
   const why = swearBlocker(g, s);
   if (why != null) return why || 'できない。';
+  const ch = chapelOf(g, s);
+  if (ch) face(g, ch.doorX, ch.doorY);
   start(g, 'swear', s.id);
   return null;
 }
@@ -477,6 +502,8 @@ export function unbindBlocker(g: Game): string | null {
 export function startUnbind(g: Game): string | null {
   const why = unbindBlocker(g);
   if (why) return why;
+  const ch = chapelOf(g, g.home);
+  if (ch) face(g, ch.doorX, ch.doorY);
   start(g, 'unbind', g.homeSid);
   return null;
 }
@@ -505,7 +532,7 @@ export function finish(g: Game, c: NonNullable<Game['body']['channel']>): boolea
     case 'build': finishBuild(g, g.building(c.id)); return true;
     case 'forge': finishForge(g, g.settlement(c.id), c.slot, c.level); return true;
     case 'tendwound': finishTend(g, g.resident(c.id)); return true;
-    case 'bury': finishBury(g, g.settlement(c.id)); return true;
+    case 'bury': finishBury(g, g.settlement(c.id), c.corpse); return true;
     case 'cleanse': finishCleanse(g, g.world.sites[c.id]); return true;
     case 'keep': finishKeep(g, Funeral.corpseOf(g, c.id)); return true;
     case 'bell': finishBell(g, g.settlement(c.id)); return true;
@@ -515,7 +542,7 @@ export function finish(g: Game, c: NonNullable<Game['body']['channel']>): boolea
   }
 }
 
-/** 作業の名前（手を動かしている間の札）。 */
+/** 作業の名前（手を動かしている間の表示）。 */
 export const WORK_NAMES: Record<string, string> = {
   tend: '畑の世話', harvest: '刈り入れ', chop: '木を伐る', mine: '石を割る', butcher: '獲物を捌く', build: '建てる', forge: '鉄を打つ',
   tendwound: '手当て', bury: '弔い', cleanse: '清め', keep: '見守り', bell: '鐘', swear: '誓い', unbind: '誓いを解く',

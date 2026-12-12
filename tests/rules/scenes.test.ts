@@ -1,5 +1,5 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：倒れた騎士・逃げ遅れた者・最後の守り・倒れた荷車・手向けの跡・花の咲いた草むら。
-// 錨のそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない。
+// アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない。
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD } from '../../src/world/world';
 import { SCENES, type SceneCtx } from '../../src/world/scenes';
@@ -28,7 +28,7 @@ describe('場面の選び方', () => {
 });
 
 describe('場面の置き場所', () => {
-  test('同じ種なら同じ場面が同じ所に出る', () => {
+  test('同じシードなら同じ場面が同じ所に出る', () => {
     expect(new World(7).sceneItems).toEqual(worlds[1].sceneItems);
   });
 
@@ -53,7 +53,7 @@ describe('場面の置き場所', () => {
     }
   });
 
-  test('場面どうしは重ならず、浄めた後だけ見える花は祭壇のまわりにある', () => {
+  test('場面どうしは重ならず、浄めた後だけ見える花は祭壇か穢れの元のまわりにある', () => {
     for (const w of worlds) {
       const sc = w.scenes;
       for (let i = 0; i < sc.length; i++) for (let j = i + 1; j < sc.length; j++) expect(Math.hypot(sc[i].x - sc[j].x, sc[i].y - sc[j].y)).toBeGreaterThan(Math.min(sc[i].clear, sc[j].clear) * 0.5);
@@ -62,7 +62,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(40);
+        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
   });

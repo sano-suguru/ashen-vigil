@@ -1,18 +1,22 @@
 // 地面に散らす飾りの小物（草むら・石・骨。設計書 §10・§15 の置き場所の決まり 3〜5）。当たらず、調べられず、保存もしない。
-// 置き場所は世界の種と座標だけで決まり、一様には散らさない：
+// 置き場所は世界のシードと座標だけで決まり、一様には散らさない：
 //   原因の層（水辺・木の根元・壁ぎわ・崖や岩の足元・戦いと死のあった所）から密度を作り、大きなうねりで濃い所と何もない所を分け、
-//   種の点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
-// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る重さに響かないように）。
+//   シード点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
+// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
 import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
-import { Rng, hash2 } from '../core/rng';
+import { Rng, hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
+import { bendOf, riverLooks } from './shore';
+import { bridgePieces } from './bridges';
+import { B_FOREST, B_HIGH } from '../world/terrain';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
+const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
 
-export type DecorName = 'tuft' | 'stones' | 'bonebits';
+export type DecorName = 'tuft' | 'stones' | 'bonebits' | 'reeds' | 'wetrock' | 'driftwood' | 'snag' | 'boulder';
 
 export interface Decor {
   name: DecorName;
@@ -23,16 +27,16 @@ export interface Decor {
   rot: number;
 }
 
-/** 飾りを引く升目の大きさ（描く時はこの升目ごとに引く）。 */
+/** 飾りを引くマスの大きさ（描く時はこのマスごとに引く）。 */
 export const DECOR_CELL = 48;
 /** 飾りを作る区画の大きさ。 */
 const CHUNK = 256;
-/** 群れが種の点から広がる遠さの上限（区画の縁をまたぐ分）。 */
+/** 群れがシード点から広がる遠さの上限（区画の縁をまたぐ分）。 */
 const REACH = 48;
 
 /**
  * 濃さ（設計書 §15 の置き場所の決まり。前の置き方のおよそ 1/2。三つの案を見比べてユーザーが選んだ）。
- * seeds：区画ごとの種の点の数、grow：群れの大きさの倍率。
+ * seeds：区画ごとのシード点の数、grow：群れの大きさの倍率。
  */
 export const DECOR_DENSITY = { seeds: 44, grow: 1.1 } as const;
 
@@ -58,10 +62,12 @@ const BASE: Record<number, [number, number, number]> = {
 const GRASSY = new Set([G_GRASS, G_FOREST, G_SWAMP, G_FIELD, G_GRAVE, G_BATTLE, G_ROCK]);
 
 interface Item extends Decor {
+  /** 0 草むら・1 石・2 骨・3 水辺の物（水の上にも置く）。 */
   cls: number;
 }
+const WATERSIDE = 3;
 
-/** 世界ごとの飾りの畑（作った区画と、升目ごとの飾り）。 */
+/** 世界ごとの飾りの畑（作った区画と、マスごとの飾り）。 */
 class Field {
   readonly done = new Set<number>();
   readonly cells = new Map<number, Item[]>();
@@ -69,7 +75,7 @@ class Field {
   private clear: Clearing | null = null;
   constructor(readonly world: World) {}
 
-  /** 物を粗い升目（64）に入れる（原因の層を引くため）。 */
+  /** 物を粗いマス（64）に入れる（原因の層を引くため）。 */
   private props(): Map<number, number[]> {
     if (this.propBins) return this.propBins;
     const bins = new Map<number, number[]>();
@@ -96,7 +102,7 @@ class Field {
   private focus(): Clearing {
     if (this.clear) return this.clear;
     const w = this.world, c = new Clearing();
-    for (const s of w.sites) c.add(s.altarX, s.altarY, 40);
+    for (const s of w.sites) if (!s.source) c.add(s.altarX, s.altarY, 40); // 穢れの元は目印・聖堂の跡で、それぞれが空ける
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);
@@ -120,7 +126,7 @@ class Field {
     const graves = w.sites.filter((s) => s.kind === 'graveyard' || s.kind === 'knightgrave');
     const deathSpots = w.anchors.filter((a) => a.kind === 'door' || a.kind === 'altar' || a.kind === 'square');
     // 原因の層。
-    const water: Layer = { w: 0.7, at: (x, y) => { const rv = w.riverAt(x, y); return near(rv.d - rv.w, 0, 70); } };
+    const water: Layer = { w: 0.7, at: (x, y) => near(w.waterEdge(x, y), 0, 70) };
     const nearKind = (x: number, y: number, kinds: string[], d0: number, d1: number): number => {
       let best = 0;
       this.around(x, y, d1 + 30, (i) => {
@@ -186,12 +192,125 @@ class Field {
         list.push(item);
       }
     }
+    this.waterside(qx, qy, rng, focus);
+  }
+
+  private put(it: Item): void {
+    const ck = Math.floor(it.x / DECOR_CELL) * 4096 + Math.floor(it.y / DECOR_CELL);
+    let list = this.cells.get(ck);
+    if (!list) this.cells.set(ck, (list = []));
+    list.push(it);
+  }
+
+  /**
+   * 水辺の物を原因から置く（設計書 §48・§15）：
+   *   葦は流れの緩い曲がりの内側の水際と、湖・沼の岸に群れる。早瀬（速い所）には水の中に岩が転がり、橋脚の上流側にも岩が溜まる。
+   *   流木は強く曲がる所の内側の州（流れが運んで置いていく所）に、ときどき一本。
+   *   大岩は山の川（速い所ほど多い）と、石の多い岸の沖（川も湖も）に、二つ三つ固まって転がる。
+   *   森の中の川では、外側の曲がり（岸が削られる所）に木が根ごと倒れ込み、梢を下流へ向けて沈む。
+   * 川の点ごとに見るので、川から遠い区画では何もしない。
+   */
+  private waterside(qx: number, qy: number, rng: Rng, focus: Clearing): void {
+    const w = this.world, X0 = qx * CHUNK, Y0 = qy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
+    const seed = w.seed;
+    const add = (name: DecorName, x: number, y: number, n: number, rot?: number): void => {
+      if (x < X0 || y < Y0 || x >= X1 || y >= Y1 || x < 16 || y < 16 || x > WORLD_W - 16 || y > WORLD_H - 16) return;
+      if (focus.has(x, y)) return;
+      const g = w.ground[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
+      if (g === G_ROAD || g === G_BRIDGE || g === G_VILLAGE) return;
+      // 川の幅は点ごとの値なので、置いた所が本当に水の中か州の上かを見て確かめる。
+      const e = w.waterEdge(x, y);
+      if (name === 'wetrock' ? e > -2 : name === 'boulder' ? e > -4 : name === 'snag' ? e > -1 : name === 'driftwood' ? e < -1 || e > 6 : false) return;
+      const h = hash2(Math.round(x * 3), Math.round(y * 3), seed + 7013);
+      this.put({ cls: WATERSIDE, name, variant: (h * n) | 0, x, y, rot: rot ?? hash2(Math.round(y), Math.round(x), seed + 7014) * Math.PI * 2 });
+    };
+    // 葦の群れ：水際（水の中の浅い所から岸の少し上まで）に沿って広げる。
+    const reedOk = (x: number, y: number): boolean => {
+      const e = w.waterEdge(x, y);
+      return e > -5 && e < 4;
+    };
+    const reedClump = (x: number, y: number, max: number): void => {
+      for (const p of growCluster(rng, x, y, { step: 6, p0: 0.85, decay: 0.55, gens: 3, branch: 3, max }, reedOk)) add('reeds', p.x, p.y, 6);
+    };
+    // 大岩の固まり：一つ置いたら、そばの水の中に二つ三つ寄せる。
+    const boulderOk = (x: number, y: number): boolean => w.waterEdge(x, y) < -4;
+    const boulders = (x: number, y: number, max: number): void => {
+      for (const p of growCluster(rng, x, y, { step: 9, p0: 0.7, decay: 0.5, gens: 2, branch: 2, max }, boulderOk)) add('boulder', p.x, p.y, 3);
+    };
+    // 岸の種類（shore.ts の bankColor と同じむら）：石の多い岸の沖には大岩が転がる。
+    const stony = (x: number, y: number): boolean => valueNoise(x / 70, y / 70, seed + 90) < 0.32;
+    const biome = (x: number, y: number): number => w.terrain.biome[Math.max(0, Math.min(GRID_W - 1, Math.floor(x / CELL))) + Math.max(0, Math.min(GRID_H - 1, Math.floor(y / CELL))) * GRID_W];
+    const looks = riverLooks(w);
+    for (let ri = 0; ri < w.rivers.length; ri++) {
+      const r = w.rivers[ri], pts = r.pts, bend = bendOf(r), speed = looks.rivers[ri].speed;
+      for (let i = 1; i < pts.length - 1; i += 2) {
+        const p = pts[i];
+        if (p.x < X0 - 30 || p.y < Y0 - 30 || p.x >= X1 + 30 || p.y >= Y1 + 30) continue;
+        const a = pts[i - 1], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const fx = (b.x - a.x) / l, fy = (b.y - a.y) / l, k = bend[i];
+        // 曲がりの内側への向き（外積が正の側が (-fy, fx)）。
+        const sx = k > 0 ? -fy : fy, sy = k > 0 ? fx : -fx, bk = Math.abs(k), v = speed[i];
+        if (v < 0.45 && bk > 0.2 && rng.chance(0.25 + bk * 0.5)) reedClump(p.x + sx * (p.w + 1), p.y + sy * (p.w + 1), 4 + Math.round(bk * 8));
+        if (v > 0.62 && rng.chance((v - 0.62) * 1.8)) {
+          const n = 1 + Math.floor(rng.range(0, 3));
+          for (let j = 0; j < n; j++) {
+            const off = rng.range(-0.7, 0.7) * p.w, along = rng.range(-6, 6);
+            add('wetrock', p.x - fy * off + fx * along, p.y + fx * off + fy * along, 3);
+          }
+        }
+        // 山の川と石の多い岸：速い所ほど大岩が多い。山の川は緩い所にもときどき転がる。
+        const high = biome(p.x, p.y) === B_HIGH, stone = stony(p.x, p.y);
+        if ((high || stone) && rng.chance((high ? 0.1 : 0.04) + Math.max(0, v - 0.4) * (high ? 1.2 : 0.6))) {
+          const off = rng.range(-0.6, 0.6) * p.w;
+          boulders(p.x - fy * off, p.y + fx * off, 2 + Math.floor(rng.range(0, 2)));
+        }
+        // 倒れ込んだ木：森の中の川の外側の曲がり（岸が削られる所）で、木が根ごと水へ倒れる。梢は下流へ流される。
+        if (bk > 0.25 && rng.chance(0.04 + bk * 0.16)) {
+          const rx = p.x - sx * (p.w + 3), ry = p.y - sy * (p.w + 3);
+          const gi = Math.floor(rx / CELL) + Math.floor(ry / CELL) * GRID_W;
+          if ((biome(rx, ry) === B_FOREST || w.ground[gi] === G_FOREST) && w.waterEdge(rx, ry) > 0) {
+            const dx = sx * 0.75 + fx * 0.65, dy = sy * 0.75 + fy * 0.65, dl = Math.hypot(dx, dy);
+            add('snag', rx + (dx / dl) * 12, ry + (dy / dl) * 12, 3, Math.atan2(dy, dx));
+          }
+        }
+        if (bk > 0.45 && rng.chance(0.14)) {
+          const d = p.w + rng.range(1, 4);
+          add('driftwood', p.x + sx * d, p.y + sy * d, 3);
+        }
+      }
+    }
+    // 湖と沼の岸：水際の点を探して葦を群れさせる（岸の長さに比べて少なく、固まりで）。
+    // 岸のうち葦の茂る所と茂らない所は、大きなむらで分ける。
+    for (let k = 0; k < 40; k++) {
+      const x = X0 + rng.range(0, CHUNK), y = Y0 + rng.range(0, CHUNK);
+      const e = w.waterEdge(x, y);
+      // 石の多い湖岸：岸から少し沖に大岩が寄り集まる。
+      if (e < -4) {
+        if (e > -16 && stony(x, y) && w.water.lake[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W] >= 0 && rng.chance(0.3)) boulders(x, y, 3);
+        continue;
+      }
+      if (e > 6) continue;
+      const lake = w.water.nearLake(x, y) >= 0, swamp = w.ground[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W] === G_SWAMP;
+      if (!lake && !swamp) continue;
+      if (valueNoise(x / 90, y / 90, seed + 7015) < 0.45) continue;
+      reedClump(x, y, 10);
+    }
+    // 橋脚の上流側に溜まる岩（流れが当たる所）。
+    for (const br of w.bridges) {
+      if (br.x < X0 - 80 || br.y < Y0 - 80 || br.x >= X1 + 80 || br.y >= Y1 + 80) continue;
+      const r = w.rivers[br.river], i = Math.max(1, Math.min(r.pts.length - 2, br.i));
+      const a = r.pts[i - 1], b = r.pts[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, fx = (b.x - a.x) / l, fy = (b.y - a.y) / l;
+      for (const pc of bridgePieces(br)) {
+        if (pc.part !== 'pier' || !rng.chance(0.6)) continue;
+        add('wetrock', pc.x - fx * rng.range(14, 18), pc.y - fy * rng.range(14, 18), 3);
+      }
+    }
   }
 }
 
 const fields = new WeakMap<World, Field>();
 
-/** 開発中の見比べ用に、地面の飾りを描かないか（window.__decorLevel = 'off'。tools/screens/capture-place.cjs）。 */
+/** 開発中の見比べ用に、地面の飾りを描かないか（window.__decorLevel = 'off'。tools/screens/capture-place.mjs）。 */
 export function decorOff(): boolean {
   return (globalThis as { __decorLevel?: string }).__decorLevel === 'off';
 }
@@ -203,9 +322,9 @@ function fieldOf(world: World): Field {
 }
 
 /**
- * 升目 (cx, cy) の飾りを out に足す。
+ * マス (cx, cy) の飾りを out に足す。
  * 野では、原因の層と群れで作った飾りのうち、いまの地面・建物・焦げ跡・穢れに合う物を見せる。
- * 生きている集落の中（村の地面）では、建物・柵の際（2 升以内）の空いた所だけに置き、門のそば・開けた真ん中・道には置かない。
+ * 生きている集落の中（村の地面）では、建物・柵の際（2 マス以内）の空いた所だけに置き、門のそば・開けた真ん中・道には置かない。
  * 壺・木箱・骨は置かない（調べられる壺・木箱と紛れないように）。
  */
 export function decorIn(world: World, cx: number, cy: number, out: Decor[]): void {
@@ -215,6 +334,14 @@ export function decorIn(world: World, cx: number, cy: number, out: Decor[]): voi
     for (let qx = Math.floor((x0 - REACH) / CHUNK); qx <= Math.floor((x0 + DECOR_CELL + REACH) / CHUNK); qx++) f.build(qx, qy);
   for (const it of f.cells.get(cx * 4096 + cy) ?? []) {
     const gi = Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W;
+    if (it.cls === WATERSIDE) {
+      // 水辺の物は水の上にも置く。建物・柵が建てば消え、焦げ跡では葦が消える。
+      const n = world.nav[gi];
+      if (n === N_BUILDING || n === N_WALL || n === N_GATE) continue;
+      if (it.name === 'reeds' && scorched(world, it.x, it.y)) continue;
+      out.push({ name: it.name, variant: it.variant, x: it.x, y: it.y, rot: it.rot });
+      continue;
+    }
     if (world.nav[gi] !== N_FREE) continue;
     const g = world.ground[gi];
     if (g === G_VILLAGE || g === G_ROAD || g === G_WATER) continue;
@@ -269,9 +396,19 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
     if (g === G_VILLAGE) {
       if (!byWall(world, gx, gy)) continue;
       name = r < 0.5 ? 'tuft' : r < 0.7 ? 'stones' : null;
-    } else if (g === G_RUIN && fallenAt(world, x, y)) {
-      // 落ちて荒れ地になった集落の跡：まばらな石と骨。
-      name = r < 0.08 ? 'stones' : r < 0.13 ? 'bonebits' : null;
+    } else if (g === G_RUIN) {
+      // 落ちて荒れ地になった集落の跡：石は崩れた家の脇（瓦礫の山のまわり）に、骨は人の倒れた所（祭壇の跡・残された壺と木箱のまわり）に寄せる
+      //   （§15 の置き場所の決まり 1・3。一様に撒かない）。
+      const site = fallenAt(world, x, y);
+      if (!site) continue;
+      let rub = 0, dead = near_(Math.hypot(x - site.altarX, y - site.altarY), 10, 60);
+      for (const p of pilesOf(world, site.id)) rub = Math.max(rub, near_(Math.hypot(p.x - x, p.y - y), 8, 46));
+      for (let i = world.genCacheCount; i < world.caches.length; i++) {
+        const c = world.caches[i];
+        if (Math.abs(c.x - x) < 30 && Math.abs(c.y - y) < 30) dead = Math.max(dead, 0.7 * near_(Math.hypot(c.x - x, c.y - y), 6, 30));
+      }
+      const ps = 0.03 + 0.55 * rub, pb = 0.02 + 0.4 * dead;
+      name = r < ps ? 'stones' : r < ps + pb ? 'bonebits' : null;
     }
     if (!name) continue;
     const v = (hash2(k, cx + cy * 7, seed + 3) * 12) | 0;
@@ -279,16 +416,28 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
   }
 }
 
-/** 遊んでいる間に落ちた集落の跡（あとから増えた廃村）の中か。 */
-function fallenAt(world: World, x: number, y: number): boolean {
-  for (let i = world.genSiteCount; i < world.sites.length; i++) {
-    const s = world.sites[i];
-    if (Math.abs(s.x - x) < RING_R && Math.hypot(s.x - x, s.y - y) < RING_R) return true;
+/** 落ちた集落の跡ごとの瓦礫の山（毎フレーム、世界じゅうの山をなめ直さない。山の数が変われば作り直す）。 */
+const sitePiles = new WeakMap<World, { n: number; by: Map<number, World['piles']> }>();
+function pilesOf(world: World, siteId: number): World['piles'] {
+  let c = sitePiles.get(world);
+  if (!c || c.n !== world.piles.length) {
+    c = { n: world.piles.length, by: new Map() };
+    for (const p of world.piles) { let a = c.by.get(p.siteId); if (!a) c.by.set(p.siteId, (a = [])); a.push(p); }
+    sitePiles.set(world, c);
   }
-  return false;
+  return c.by.get(siteId) ?? [];
 }
 
-/** 建物・柵の際（2 升以内）で、門のそばではないか。 */
+/** 遊んでいる間に落ちた集落の跡（あとから増えた廃村）の中なら、その跡。 */
+function fallenAt(world: World, x: number, y: number): World['sites'][number] | null {
+  for (let i = world.genSiteCount; i < world.sites.length; i++) {
+    const s = world.sites[i];
+    if (Math.abs(s.x - x) < RING_R && Math.hypot(s.x - x, s.y - y) < RING_R) return s;
+  }
+  return null;
+}
+
+/** 建物・柵の際（2 マス以内）で、門のそばではないか。 */
 function byWall(world: World, gx: number, gy: number): boolean {
   let wall = false;
   for (let dy = -2; dy <= 2; dy++)

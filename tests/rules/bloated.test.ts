@@ -4,7 +4,9 @@ import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, GAS } from '../../src/game/undead';
 import { B_SWAMP, B_FARM } from '../../src/world/terrain';
-import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, fencedOf, knightOf } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
+import { chapelOf } from '../../src/game/settlement';
 
 /** 集落から離れた空き地に膨れ屍を一体置く。 */
 function bloatedAt(g: Game): ReturnType<Game['spawnUndead']> {
@@ -42,6 +44,20 @@ describe('膨れ屍', () => {
     expect(g.gas).toHaveLength(0);
   });
 
+  test('瘴気の縁にいる住民には、靄が広がって届いてから、病のくじを引く', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const u = bloatedAt(g);
+    const [r] = addAdults(g, g.home, 1);
+    r.x = u.x + GAS.r - 4; r.y = u.y; r.task = null; r.infectedDay = undefined;
+    UndeadSys.damageUndead(g, u, 999, 0, 0);
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).not.toContain(r.id); // 破れた所に湧いた靄は、まだ縁まで来ていない
+    UndeadSys.updateGas(g, GAS.life / 6);
+    expect(g.gas[0].hit).toContain(r.id);
+  });
+
   test('瘴気の外の住民は感染しない', () => {
     const g = newGame();
     noRaids(g);
@@ -57,9 +73,9 @@ describe('膨れ屍', () => {
   test('松明を持った騎士がとどめを刺すと、破れずに焼け崩れる', () => {
     const g = newGame();
     const u = bloatedAt(g);
-    UndeadSys.strikeByHero(true, true);
+    UndeadSys.strikeByHero(g, true, true);
     UndeadSys.damageUndead(g, u, 999, 0, 0);
-    UndeadSys.strikeByHero(false);
+    UndeadSys.strikeByHero(g, false);
     expect(u.hp).toBeLessThanOrEqual(0);
     expect(g.gas).toHaveLength(0);
   });
@@ -67,9 +83,9 @@ describe('膨れ屍', () => {
   test('盾を持った騎士のとどめでは破れる', () => {
     const g = newGame();
     const u = bloatedAt(g);
-    UndeadSys.strikeByHero(true, false);
+    UndeadSys.strikeByHero(g, true, false);
     UndeadSys.damageUndead(g, u, 999, 0, 0);
-    UndeadSys.strikeByHero(false);
+    UndeadSys.strikeByHero(g, false);
     expect(g.gas).toHaveLength(1);
   });
 
@@ -80,6 +96,25 @@ describe('膨れ屍', () => {
     run(g, 4);
     expect(u.deadT).toBeGreaterThan(0);
     expect(g.gas).toHaveLength(0);
+  });
+
+  test('NPC の騎士は、住民の記録の所ではなく体の所で瘴気を受ける', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    // 記録が建物の中に残っていても、体の所で受ける。
+    Residents.enter(g, kr, chapelOf(g, s)!); kr.infectedDay = undefined;
+    // 記録は瘴気の中、体は遠く：届かない。
+    kr.x = s.x; kr.y = s.y; n.x = s.x + 400; n.y = s.y;
+    g.gas = [{ x: s.x, y: s.y, r: GAS.r, t: 0, life: 5, hit: [] }];
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).not.toContain(kr.id);
+    // 体が瘴気の中：届く。
+    n.x = s.x + 5;
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).toContain(kr.id);
   });
 
   test('騎士は瘴気の中で足が遅くなるが、感染しない', () => {

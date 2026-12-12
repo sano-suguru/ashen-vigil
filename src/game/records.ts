@@ -2,6 +2,7 @@
 //   - 世界を閉じる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る（§30）。
 //   - 生き残りがいなければ、亡くなった人の一人が新しい世界の「古い記録」に言い伝えとして残る。
 //   - 記録は世界の外へ持ち出せる形（小さな JSON）。書き出し・読み込みができる。第9段階でそのままサーバーへ送る。
+import * as Miasma from './miasma';
 import type { Game } from './game';
 import type { Resident, PersonRecord, Settlement, Deed, DeedHero } from './types';
 import { RECORDS_KEY, RING_R, WORLD_W, WORLD_H } from './constants';
@@ -21,7 +22,7 @@ interface Bequest {
 
 // ---- 記録の形 ----
 
-/** 中身の確かめ（書き換えや壊れを見分けるための、簡単な指紋）。 */
+/** 中身のチェック（書き換えや壊れを見分けるための、簡単な指紋）。 */
 export function checksum(r: Omit<PersonRecord, 'check'>): string {
   const body = JSON.stringify([r.format, r.v, r.name, r.house, r.sex, r.age, r.job, r.look, r.world, r.events, r.death ?? null]);
   let h = 2166136261;
@@ -117,7 +118,7 @@ export function pickFile(onLoad: (text: string) => void): void {
 /** 記録を読み込んで、今の世界に流れ者として迎える（次の朝、門に来る）。結果の一言を返す。 */
 export function importText(g: Game, text: string): string {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return '記録が読めなかった。'; }
+  try { raw = JSON.parse(text); } catch { return 'ファイルを読み込めなかった。'; }
   const rec = validate(raw);
   if (typeof rec === 'string') return rec;
   if (rec.death) return `${rec.name}はもう亡くなっている。亡き人は流れ者にはなれない。`;
@@ -243,13 +244,13 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (s) out.push({ key: `fell:${s.id}`, text: `${s.name}が落ちたのは${d.day}日目だった。${s.fallRecord?.last ? `最後まで残ったのは${s.fallRecord.last}だったそうだ。` : ''}私はその前の日に出ていた。` });
         break;
       case 'defiled':
-        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。祭壇に、黒いものが戻っていた。` });
+        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。${site.source ? site.source.name : '祭壇'}に、黒いものが戻っていた。` });
         break;
       case 'purified':
         if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });
         break;
       case 'altar':
-        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、見張りを率いて${site.name}の祭壇を砕いたのを見た。` : `騎士${d.by}様が、${site.name}の祭壇を一人で砕いたのを見た。`) : d.hero && !d.hero.knight ? `${d.hero.name}という人が${site.name}の祭壇を砕いたと聞いた。` : `どこかの騎士が${site.name}の祭壇を砕いたと聞いた。` });
+        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、見張りを率いて${Miasma.altarAt(site)}を${Miasma.quell(site).did}のを見た。` : `騎士${d.by}様が、${Miasma.altarAt(site)}を一人で${Miasma.quell(site).did}のを見た。`) : d.hero && !d.hero.knight ? `${d.hero.name}という人が${Miasma.altarAt(site)}を${Miasma.quell(site).did}と聞いた。` : `どこかの騎士が${Miasma.altarAt(site)}を${Miasma.quell(site).did}と聞いた。` });
         break;
       case 'bones':
         if (site && d.by) out.push({ key: `bones:${site.id}`, text: `${site.name}で、${d.by}が名もない骨を弔っていた。あの骨にも、名前はあったはずだ。` });
@@ -319,7 +320,7 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
     }
     if (d.kind === 'altar' && d.site != null && d.by) {
       const site = g.world.sites[d.site];
-      if (site && dist(site.x, site.y, s.x, s.y) < 2000) out.push(`${d.byWatch ? `見張りの${d.by}` : `騎士${d.by}様`}が${site.name}の祭壇を砕いた。あとは弔いで鎮めるだけだ。`);
+      if (site && dist(site.x, site.y, s.x, s.y) < 2000) out.push(`${d.byWatch ? `見張りの${d.by}` : `騎士${d.by}様`}が${Miasma.altarAt(site)}を${Miasma.quell(site).did}。あとは弔いで鎮めるだけだ。`);
     }
     if ((d.kind === 'bones' || d.kind === 'cleanse') && d.site != null && d.by && d.day >= g.clock.day - 4) {
       const site = g.world.sites[d.site];

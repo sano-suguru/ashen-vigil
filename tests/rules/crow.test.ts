@@ -1,6 +1,7 @@
 // 屍喰い鴉（設計書 §28）：弔われない亡骸が 30 秒ほど野ざらしになると、三〜五羽の群れが降りてくる（昼でも夜でも）。
 // 亡骸をついばむと、その晩に起き上がる。亡骸のまわりに来た者へ急降下してつつく（感染しない）。
 // 一羽は一太刀で落ち、斬られると残りは散って舞う。亡骸が弔われると飛び去る。
+import { bodyOf } from '../../src/game/arms';
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Corpse, Undead } from '../../src/game/types';
@@ -9,7 +10,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
-import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot, fencedOf, teleport } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
 
 /** 集落から離れた野に、弔われていない亡骸を置く（主人公は少し離れた所に）。 */
@@ -98,7 +99,7 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
     // 舞い降りてくる遠さはくじで決まるので、亡骸の上まで来た所から始める。
     for (const u of flock) { u.cooldown = 0; u.x = c.x; u.y = c.y - 20; }
@@ -113,8 +114,31 @@ describe('屍喰い鴉', () => {
     });
     expect(r.hp).toBeLessThan(100);
     expect(r.alive).toBe(true);
-    expect(worst).toBeLessThanOrEqual(CROW.hit);
+    expect(worst).toBeLessThanOrEqual(CROW.hit * 100 / bodyOf(r.job, r.age).hp + 1e-9); // 健康は体の大きさに対する割合（§44）
     expect(r.infectedDay).toBeUndefined();
+  });
+
+  test('地面の者へは、胸の高さまで降りてつつく（頭の上の宙でつつかない）', () => {
+    for (const d of [20, 40]) {
+      const g = newGame();
+      noRaids(g);
+      toDay(g);
+      const c = bareCorpse(g);
+      const [u] = UndeadSys.spawnFlock(g, c, 1);
+      u.cooldown = 0; u.x = c.x; u.y = c.y - 10; u.fly = 30; // 高く舞っていた所から
+      const [r] = addAdults(g, g.home, 1);
+      r.hp = 100;
+      let fly = -1;
+      run(g, 4, {
+        each: () => {
+          r.x = c.x + d; r.y = c.y - 10; r.task = null; r.inside = null;
+          if (fly < 0 && r.hp < 100) fly = u.fly ?? 0;
+        },
+        until: () => fly >= 0,
+      });
+      expect(fly, `${d}`).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(fly - 8), `${d}`).toBeLessThan(4); // 胸の高さ（足元 + 8）
+    }
   });
 
   test('亡骸から離れた者は襲わない', () => {
@@ -122,7 +146,7 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
     for (const u of flock) u.cooldown = 0;
     const [r] = addAdults(g, g.home, 1);
@@ -244,7 +268,7 @@ describe('住民が鴉から身を守る（§28）', () => {
     g.home.arrows = 40;
     const crows = () => g.undead.filter((u) => u.kind === 'crow' && u.flock === c.id && u.deadT <= 0).length;
     const n0 = crows();
-    // 鴉が狩人を襲わないよう、急降下だけ止める（射る確かめに絞る）。
+    // 鴉が狩人を襲わないよう、急降下だけ止める（射るテストに絞る）。
     run(g, 12, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
     expect(g.home.arrows).toBeLessThan(40);
     expect(crows()).toBeLessThan(n0);
@@ -266,4 +290,44 @@ describe('住民が鴉から身を守る（§28）', () => {
     run(g, 6, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
     expect(g.home.arrows).toBe(Watch.ARROW_LOW);
   });
+});
+
+describe('高い所の者をつつく（§36）', () => {
+  // 登り切って立つ者（h = 1）と、梯子の途中の者（h = 0.5。体は登り口、描く所は梯子の途中）。
+  for (const h of [1, 0.5]) {
+    test(`鴉は、見張り台の${h >= 1 ? '上に立つ' : '梯子を登る途中の'}者の描く所とその高さまで降りてつつく`, () => {
+      const g = newGame();
+      noRaids(g);
+      const s = fencedOf(g);
+      addAdults(g, s, 4);
+      teleport(g, s.x, s.y);
+      run(g, 1);
+      toDay(g);
+      const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+      expect(tower, '柵の村に見張り台がある').toBeTruthy();
+      const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+      const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+      const e = { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h, up: true };
+      // 登り口のそばに弔われていない亡骸を置き、その上に鴉を一羽。
+      const [d] = addAdults(g, s, 1);
+      d.x = rp.foot.x; d.y = rp.foot.y; d.alive = false; d.task = null; d.inside = null;
+      const c = Funeral.addCorpse(g, d, false);
+      const [u] = UndeadSys.spawnFlock(g, c, 1);
+      u.cooldown = 0; u.x = c.x; u.y = c.y - 20;
+      g.body.x = s.x - 2000; g.body.y = s.y;
+      r.hp = 100;
+      let hit: { x: number; y: number; fly: number; pose: { x: number; y: number; z: number } } | null = null;
+      run(g, 4, {
+        each: () => {
+          // 朝の降りる決まりに動かされないよう、同じ所に留め続ける。
+          e.h = h; e.up = true; g.watchPerch.set(r.id, e); Watch.placeAloft(r, e); r.task = null;
+          if (!hit && r.hp < 100) hit = { x: u.x, y: u.y, fly: u.fly ?? 0, pose: Watch.poseOf(g, r)! };
+        },
+        until: () => hit != null,
+      });
+      expect(hit, 'つついた').not.toBeNull();
+      expect(Math.hypot(hit!.x - hit!.pose.x, hit!.y - hit!.pose.y)).toBeLessThan(8);
+      expect(hit!.fly).toBeGreaterThan(hit!.pose.z + 4); // 獲物の胸の高さ（足元 + 8）の近くでつつく
+    });
+  }
 });

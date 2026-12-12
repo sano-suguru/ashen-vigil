@@ -1,9 +1,9 @@
 // 第3段階：世界を画面なしで何日分も流し、集落が生まれる・育つ・人が行き来する・落ちる様子を日ごとに出す。
 // 世界は終わらない（§30）ので、いつも指定の日数まで流し、すべて落ちた日と住み直しの数を最後に出す。
-// 使い方：npm run sim:world -- [種] [日数] [fight|idle|roam|away]
+// 使い方：npm run sim:world -- [シード] [日数] [fight|idle|roam|away]
 //   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
 //   idle：主人公は自分の集落の中に立っているだけ。
-//   roam：主人公は何日かごとに別の集落へ瞬間移動する（詳しさの切り替えが何度も起きる）。
+//   roam：主人公は何日かごとに別の集落へ瞬間移動する（LODが何度も起きる）。
 //   away：主人公は世界の隅に立ち、すべての集落を数字で進める。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
@@ -40,7 +40,7 @@ const seed = Number(args[0] ?? 12345);
 const days = Number(args[1] ?? 30);
 const mode = args[2] ?? 'fight';
 const g = new Game(seed, undefined, gameOpts);
-/** 自動操作の乱数。ゲームの g.rng とは別の種から作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
+/** 自動操作の乱数。ゲームの g.rng とは別のシードから作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
 const pilot = new Rng(seed ^ 0x5eed);
 const t0 = Date.now();
 let lastDay = 1;

@@ -1,6 +1,6 @@
 // 時が流れる（設計書 §26 D）。一人の人生の中で年を飛ばすことはやめた（§33 の 1）。ここに残るのは、数年を流す仕組みそのもの
-//   （確かめと道具が使う。人生と人生の間の早送り（§33 の 7・20）の土台になる）と、結婚の申し出・申し込み・務めの決まり。
-//   - 流れる間は、どの集落も数字で進める（詳しさの切り替えで、すべてを畳む）。主人公は自分の家に籠もっている（騎士も同じ。§29）。
+//   （テストと道具が使う。人生と人生の間の早送り（§33 の 7・20）の土台になる）と、結婚の申し出・申し込み・務めの決まり。
+//   - 流れる間は、どの集落も数字で進める（LODで、すべてを畳む）。主人公は自分の家に籠もっている（騎士も同じ。§29）。
 //   - 代償：流れる間に起きることに立ち会えない。親の死・集落の陥落・夜襲の被害は止めずに、後でまとめて知る。
 //   - 自分の人生の分かれ目（子の誕生・結婚の申し出・年齢の問い・騎士の儀式の機会・老いの最期）では必ず止めて見せる。
 //   - 流れる間、主人公は死なない。自分の集落が落ちたら、逃げ延びた一人として近くの集落で戻る。
@@ -20,7 +20,7 @@ import { Rng } from '../core/rng';
 import * as Hero from './hero';
 import * as Residents from './residents';
 
-/** 流れる間の一コマの長さ（秒）。遠くの集落を数字で進める間隔と同じ。 */
+/** 流れる間の 1 フレームの長さ（秒）。遠くの集落を数字で進める間隔と同じ。 */
 const FLOW_DT = 5;
 
 export type StopKind = 'milestone' | 'birth' | 'proposal' | 'rite' | 'oldage' | 'infected';
@@ -124,7 +124,7 @@ function snap(g: Game, r: Resident): Snap {
 
 /**
  * 人生と人生の間に流れる年数（§33 の 20）：3〜8 年、4〜5 年が出やすい（§15：一様にしない）。
- * 亡くなった人と世界の種から決まる（同じ死なら同じ年数）。
+ * 亡くなった人と世界のシードから決まる（同じ死なら同じ年数）。
  */
 const BETWEEN_YEARS: [number, number][] = [[3, 12], [4, 25], [5, 25], [6, 17], [7, 12], [8, 9]];
 export function betweenYears(g: Game, deadRid: number): number {
@@ -151,7 +151,7 @@ export function startBetween(g: Game, years: number): FlowState {
   return g.flowing;
 }
 
-/** 人生と人生の間の時を、止まらずに一気に流す（読み込み直した時と、確かめのため）。 */
+/** 人生と人生の間の時を、止まらずに一気に流す（読み込み直した時と、テストのため）。 */
 export function runBetween(g: Game, years: number): FlowState {
   const f = startBetween(g, years);
   while (!step(g, 1e9)) { /* 進める */ }
@@ -174,7 +174,7 @@ export function start(g: Game, years: number): FlowState {
   return g.flowing;
 }
 
-/** budgetMs のあいだ進める（画面が止まらないように、毎コマ少しずつ）。終わったか止まったら true。 */
+/** budgetMs のあいだ進める（画面が止まらないように、毎フレーム少しずつ）。終わったか止まったら true。 */
 export function step(g: Game, budgetMs = 12): boolean {
   const f = g.flowing;
   if (!f || f.done) return true;
@@ -198,7 +198,7 @@ export function step(g: Game, budgetMs = 12): boolean {
 
 /**
  * 早送りの景色の速さで進める（§33 の 32）：世界の時を、およそ gameSec 秒ぶんだけ（budgetMs の内で）進め、進めた秒を返す。
- * 一コマの長さは世界の状態だけで決まる（step と同じ）ので、画面の速さが変わっても、流れた結果は同じになる。
+ * 1 フレームの長さは世界の状態だけで決まる（step と同じ）ので、画面の速さが変わっても、流れた結果は同じになる。
  */
 export function advance(g: Game, budgetMs: number, gameSec: number): number {
   const f = g.flowing;
@@ -223,7 +223,7 @@ export function advance(g: Game, budgetMs: number, gameSec: number): number {
   return spent;
 }
 
-/** 止まるまで一気に流す（確かめと道具のため）。 */
+/** 止まるまで一気に流す（テストと道具のため）。 */
 export function run(g: Game, years: number): FlowState {
   const f = start(g, years);
   while (!step(g, 1e9)) { /* 進める */ }
@@ -287,6 +287,9 @@ function onDusk(g: Game, f: FlowState): void {
 }
 
 function onDawn(g: Game, f: FlowState): void {
+  // 狩人が諦めた獲物・司祭が諦めた骨と向かう骨は、その日の内だけ（Game.onDawn・Residents.onDawn と同じ）。
+  g.boneSkip.clear(); g.boneAim.clear();
+  for (const r of g.residents) r.huntGaveUp = undefined;
   // 人生と人生の間は、主人公がいないので、年を数えるだけ（§33 の 20）。
   if (f.between) {
     if (yearStart(g.cal, g.clock.day)) f.left--;

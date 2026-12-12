@@ -8,41 +8,50 @@ import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../worl
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
-/** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+/** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
-const perchOf = perchOf_;
+const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
+// 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
+const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
+const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
+const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
-import { hurtBody } from './body';
+import { hurtBody, heroLightAt } from './body';
+import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
+import { torchOf } from './hands';
+import { GEAR } from './expedition';
+import * as Brawl from './brawl';
 import * as Hero from './hero';
-import type { Body } from './types';
 
-/** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
-function gone(k: Body): boolean {
-  return k.dead || k.inside != null;
-}
-import { hurtResident, evacuate } from './residents';
-import { perchOf as perchOf_ } from './watch';
+import { hurtResident, chipResident, evacuate } from './residents';
+import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
+import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
+import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, PROWLING } from './constants';
-import { hurtNpc } from './npc';
-import { resolveRaid } from './life';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
+import { hurtNpc, chipNpc } from './npc';
+import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
-import { swingBell, chapelOf } from './settlement';
+import { ringBell } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
+import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
+import * as Wx from './weather';
+/** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
+const whereIs = whereIs_, levelOf = levelOf_;
 
 interface UStat {
   name: string;
@@ -58,7 +67,8 @@ interface UStat {
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  zombie: { name: '屍者', hp: 64, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  // 屍者は柔らかく、多く来る（§44）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
+  zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
   altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
@@ -69,7 +79,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
-  hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
   // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
   // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
   dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
@@ -83,7 +93,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
   // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
-  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。
+  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは溜めずに噛むので、wind は使わない（beetleBehaviour）。
   beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
   // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
   armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
@@ -101,7 +111,7 @@ export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0
  * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った主人公の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
-/** 弔い鐘（設計書 §28）。chance はその夜に出る見込み、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
+/** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
 
@@ -112,9 +122,11 @@ export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, 
 /** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
  * hold は根に当たった主人公が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
+/** 穢れの樹の、物の裏の輪郭（設計書 §28）：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
+export const TREE_SEEN = { hold: TREE.warn + TREE.every + 2, fade: 0.4 };
 
-/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
- * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
+/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる確率、from は何日目から、max は一つの襲撃の群れの数、
+ * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と確率、after は夕暮れから湧くまでの秒、
  * gnaw は一匹が一秒に建物へ与える傷、bite は人に噛みつく間合い。 */
 export const BEETLE = { chance: 0.1, from: 4, max: 2, min: 6, most: 10, graves: 6, night: 1 / 3, after: 20, gnaw: 1, bite: 14 };
 
@@ -142,6 +154,8 @@ export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 /** 膨れ屍の瘴気（設計書 §28）。 */
 export const GAS = { r: 40, life: 8, infect: 0.4 };
 
+/** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での負荷。 */
+const THORN_COST = 1;
 /** 変わり種の名前（設計書 §19）。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
 
@@ -176,8 +190,18 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
 
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
-  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { u.x += dx; moved = true; }
-  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { u.y += dy; moved = true; }
+  // 飛ぶ者のほかは、絵の水際を越えて水へ踏み込まない（world.canWade）。
+  const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
+  // 水の中では足が重い（飛ぶ者のほか）。
+  if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { if (fly || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { if (fly || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (!moved && wet) {
+    const s = w.shoreSlide(u.x, u.y, dx, dy);
+    if (s && passable(g, u, s.x, s.y)) { u.x = s.x; u.y = s.y; moved = true; }
+  }
   return moved;
 }
 
@@ -192,50 +216,155 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
   return b ?? null;
 }
 
-/** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
+/** フローフィールドの窓の半径（襲いに来る場所の遠さより少し広く）。 */
 const FLOW_HALF = RAID_RANGE + 60;
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す。 */
+/**
+ * 一から計算するフローフィールドを、ゲームの 1 歩でどこまで進めるか（取り出すマスの数。集落一つの窓を一から計算し切るのに 7〜8 万マスほど）。
+ * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにフレームが落ちていた。
+ */
+const FLOW_BUDGET = 8000;
+
+/**
+ * 夕暮れの何秒前から、フローフィールドを前もって計算し始めるか。夕暮れには、弔われずにいた死者が柵の内で起き上がり、すぐにフローフィールドを使う。
+ * 夕暮れに一から計算し切るとフレームが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つで、
+ * 近づいている集落の先回りと 1 フレームの量を分け合っていても、30 Hz で 4 倍ほどの余裕がある長さ）。
+ */
+const PRE_DUSK = 8;
+
+/** 夕暮れの少し前（PRE_DUSK 秒）か。 */
+function nearDusk(g: Game): boolean {
+  return !g.night && dayLen(g.cal, g.clock.day) - g.clock.t <= PRE_DUSK;
+}
+
+/**
+ * 詳しさの境目（DETAIL_NEAR）の外の、この幅の内まで主人公が来ていれば、住民を一人ずつ動かし始める前からフローフィールドを計算し始める（夜と、夕暮れの少し前だけ）。
+ * 夜に近づいて切り替えると、数字で進めていた襲撃がすぐに屍者になってフローフィールドを使うので、答えがないとその場で計算し切ることになり、フレームが落ちていた。
+ * 歩いて幅を越える間に出来上がる幅で、DETAIL_FAR より狭い（数字に畳んだ直後に、また計算し始めない）。
+ */
+const PRE_NEAR = 150;
+const APPROACH_R = DETAIL_NEAR + PRE_NEAR;
+
+/** 夜（か夕暮れの少し前）に、まだ数字で進めている集落のそばまで主人公が来ていて、もうすぐ住民を一人ずつ動かし始めるか（時が流れる間は、どの集落も動かさない）。 */
+function approaching(g: Game, s: Settlement, focus: { x: number; y: number }, dusk: boolean): boolean {
+  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
+}
+
+/** 襲撃を受けている、住民一人ずつ動かしている集落のフローフィールドを計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
-  for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
+  const dusk = nearDusk(g);
+  const focus = detailFocus(g);
+  // 一人ずつ動かしていない集落のフローフィールドは捨てる（もうすぐ動かし始める集落の分は残す。stepFlows）。
+  for (const id of [...g.flows.keys()]) {
+    if (g.detailed.has(id)) continue;
+    const s = g.settlement(id);
+    if (!s || !approaching(g, s, focus, dusk)) g.flows.delete(id);
+  }
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id)) continue;
-    if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
-    computeFlow(g, s);
+    if (!g.detailed.has(s.id)) continue;
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落のフローフィールドを持たない（夕暮れの少し前からは持つ）。
+    // 夜明けに焼け崩れていく屍者はフローフィールドを使わないので、数えない（夜明けのフレームに、使わないフローフィールドを計算し直さないように）。
+    if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0 && u.burnT <= 0))) { g.flows.delete(s.id); continue; }
+    computeFlow(g, s, false);
   }
 }
 
-/** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
+/**
+ * 途中のフローフィールドの計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
+ * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
+ *
+ * もうすぐ一人ずつ動かし始める集落（approaching）のフローフィールドも、ここで始めて、同じ 1 フレームの量を分けて進める。
+ * 出来上がっても計算し直しは頼まない（使う屍者がいない。一人ずつ動かし始めた時に、間に変わった物を入れて計算し直す。life.ts の unfold）。
+ */
+export function stepFlows(g: Game): void {
+  const dusk = nearDusk(g);
+  // 夕暮れが近いのにフローフィールドのない集落があれば、計算し始めるよう頼む（computeFlows）。
+  if (!g.flowDirty && dusk) {
+    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
+  }
+  let n = 0, pre = 0;
+  const focus = detailFocus(g);
+  for (const s of g.settlements) {
+    if (g.detailed.has(s.id)) continue;
+    const near = approaching(g, s, focus, dusk);
+    if (near && !g.flows.has(s.id)) computeFlow(g, s, false);
+    else if (!near && g.flows.has(s.id)) g.flows.delete(s.id);
+  }
+  for (const [id, f] of g.flows) if (f.pending) { if (g.detailed.has(id)) n++; else pre++; }
+  if (!n && !pre) return;
+  // 1 フレームの量は、計算しているすべてのフローフィールドで分ける（近づいている集落の分を別の量で進めると、1 フレームに倍の量が重なるため）。
+  // 両方ある時は半分ずつ。近づいている集落の分は、一人ずつ動かしている集落がいくつあっても半分を受け取り、
+  // 主人公が境目までの幅（PRE_NEAR）を歩く間に、4 倍ほどの余裕で出来上がる（切り替えた時に計算し切るコマ落ちを出さない）。
+  // 一人ずつ動かしている集落の分は出来上がりが遅れるが、それまでは前の答えを使う。
+  const half = n && pre ? FLOW_BUDGET / 2 : FLOW_BUDGET;
+  const share = Math.ceil(half / Math.max(1, n)), preShare = Math.ceil(half / Math.max(1, pre));
+  for (const [id, f] of g.flows) {
+    if (!f.pending) continue;
+    f.step(g.world, g.detailed.has(id) ? share : preShare);
+    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+    if (!f.pending && g.detailed.has(id)) g.flowDirty = true;
+  }
+}
+
+/**
+ * 屍者が使う、集落のフローフィールド。まだ答えがなく計算の途中なら、ここで計算し切る（答えのないまま、柵へまっすぐ向かわないように）。
+ * 出来上がった時は stepFlows と同じく、計算の間に変わった物を入れるよう計算し直しを頼む。
+ * まだ数字で進めている集落の分（近づいている時に先に計算している分。approaching）は渡さない。
+ * そうした集落へ向かう屍者（主人公のそばで起き上がった死者など）は、前と同じく集落へまっすぐ向かう。
+ */
+function flowOf(g: Game, sid: number): FlowField | undefined {
+  if (!g.detailed.has(sid)) return undefined;
+  const f = g.flows.get(sid);
+  if (f && f.empty && f.pending) {
+    f.step(g.world, Infinity);
+    g.flowDirty = true;
+  }
+  return f;
+}
+
+/** フローフィールドを最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
   /** 門の開け閉めの版（開いた門は通れる）。 */
   gateVersion: number;
   targets: string;
-  /** 計算の途中で通った柵・門と、その時の体力。 */
-  walls: Map<number, number>;
 }
 const flowInputs = new WeakMap<FlowField, FlowInput>();
 
-export function computeFlow(g: Game, s: Settlement): void {
-  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
-  if (!targets.length) targets.push({ x: s.x, y: s.y });
+/** 柵・門を越える手間（体力が多いほど手間）。 */
+function wallCostOf(g: Game, owner: number): number {
+  const b = g.building(owner);
+  return b ? 4 + b.hp / 12 : 10;
+}
+
+/**
+ * 集落のフローフィールドを計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
+ * まだ答えのないフローフィールド（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始める時）も、ほかと同じく何歩かに分けて進め、
+ * 出来上がる前に屍者が使おうとした時だけ、そこで計算し切る（flowOf。出来上がるまで屍者が柵へまっすぐ向かわないように）。
+ * 夕暮れの分はその少し前から（PRE_DUSK）、夜に近づいた集落の分は一人ずつ動かし始める前から（PRE_NEAR）計算し始めるので、たいていは使う時までに出来上がっている。
+ */
+export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
-  // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
+  // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
+  // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
+  if (f.pending) {
+    if (!now) return;
+    f.step(g.world, Infinity);
+  }
+  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: s.x, y: s.y });
+  const wallCost = (owner: number) => wallCostOf(g, owner);
+  // 通行のグリッド・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
+  // 手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
-  if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
-    let same = true;
-    for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
-    if (same) return;
+  const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;
+  if (!same || !f.lower(g.world, wallCost)) {
+    f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
+    flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   }
-  const walls = new Map<number, number>();
-  f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
-    const b = g.building(owner);
-    if (b) walls.set(owner, b.hp);
-    return b ? 4 + b.hp / 12 : 10;
-  });
-  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key, walls });
+  if (now) f.step(g.world, Infinity);
 }
 
 // ---- 夜の始まりと終わり ----
@@ -262,20 +391,20 @@ export function growth(age: number): number {
 const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
 /** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
-/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の見込みは、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
+/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の確率は、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
 const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
 export function hordeMul(g: Game, s: Settlement): number {
   const day = g.clock.day;
   let m: number = seasonOf(g.cal, day) === 3 ? HORDE.yearEnd : HORDE.season;
-  // 初めて遊ぶ人の最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
+  // 初めて遊ぶプレイヤーの最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
   if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);
   // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける。§33 の 13）。
   if (s.lossDay != null && day - s.lossDay <= 1) m = Math.max(1, m * HORDE.afterLoss);
-  // 鐘の恵みは、群れを和らげる（§17：前は大きな群れの見込みを半分にした）。
+  // 鐘の恵みは、群れを和らげる（§17：前は大きな群れの確率を半分にした）。
   if (blessed(g, s, 'bell')) m = Math.max(1, m * HORDE.bell);
   return m;
 }
@@ -290,11 +419,11 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   if (near === 0) return { budget: 0, size: 'quiet' };
   const age = ageOf(g, s);
   // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
-  // （一生は何百日にもなるので、強さが際限なく伸びないように。§26 の作る中で決めた細かいこと）。
+  // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
   const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
-  // 騒がしい夜の見込み（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
+  // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
   // 世界の性格・疫病の出どころ・鐘の恵み（設計書 §17）。
@@ -325,12 +454,17 @@ const OMEN: Record<RaidSize, string[]> = {
   horde: [],
 };
 
+/** 夕方の兆しを言う見張り（主人公のいちばん近く。主人公・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は言わない）。 */
+export function omenWatch(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.id !== g.heroRid && r.beast == null && r.slumberT == null && !r.down && !r.hidden && r.infectedDay == null && r.exiled == null).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+}
+
 /** 見張りが夕方の兆しを知らせる。台詞は見張りの頭の上で言い、主人公がそばで聞けない時だけできごとに残す。 */
 function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void {
   const where = s.id === g.homeSid ? '' : s.name + 'で、';
   if (text.startsWith('遠くで鴉')) crowOmen(g, s);
   if (!text.startsWith('「')) { g.report(s, where + text, kind); return; }
-  const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+  const w = omenWatch(g, s);
   if (w) { w.sayText = text.slice(1, -1); w.sayT = 6; }
   const heard = w && w.inside == null && !g.body.dead && dist(w.x, w.y, g.body.x, g.body.y) < OMEN_HEAR;
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
@@ -355,6 +489,8 @@ const OMEN_HEAR = 320;
 export function beginNight(g: Game): void {
   g.killedAtDusk = g.stats.killed;
   g.deathsAtDusk = g.stats.deaths;
+  // 明け方に霧の出る夜も、夕方には分かっている（§49）。
+  const fog = Wx.foggyNight(g);
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
@@ -364,14 +500,12 @@ export function beginNight(g: Game): void {
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
     // 季節の終わりの大群は前もって分かっているので、見えなくても見張りが取り違えることはない（§33 の 13）。
-    const blind = size !== 'horde' && (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
+    const blind = size !== 'horde' && (s.biome === B_FOREST || fog) && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
-      if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
+      if (size !== 'normal') g.addLog(fog ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
       // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
-      swingBell(g, s, size === 'restless' ? 3 : 1, true);
-      const ch = chapelOf(g, s);
-      if (ch) g.play('bell_dusk', ch.x, ch.y, 0.45);
+      ringBell(g, s, size === 'restless' ? 'restless' : 'quiet');
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       omen(g, s, g.rng.pick(OMEN[size]), size === 'quiet' ? 'info' : 'bad');
@@ -461,6 +595,84 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
   return u;
 }
 
+/**
+ * 波の出方（§44）。rate は波の間に一秒あたり湧かせる確率（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
+ * flank は波の枠のうち別働隊に回す割合、apart は別働隊の場所が本隊の場所から離れているべき向きの差（集落から見て）。
+ */
+export const WAVE = { rate: 14, spread: 0.3, near: 2, flank: 0.2, apart: Math.PI / 3 } as const;
+
+/**
+ * 波 w が来る場所を一つ選ぶ（§44。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
+ * 選んだ場所は raid.waves に覚え、その波の間は変えない。
+ */
+function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>): (typeof sites)[number] | null {
+  if (w < 0) return null;
+  const waves = raid.waves ?? (raid.waves = []);
+  const had = sites.find((o) => o.id === waves[w]);
+  if (had) return had;
+  const br = g.watchBreach.get(st.id);
+  const ba = br ? Math.atan2(br.y - st.y, br.x - st.x) : null;
+  let sum = 0;
+  const ws = sites.map((o) => {
+    let v = o.r;
+    if (ba != null && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ba)) < Math.PI / 4) v *= WAVE.near;
+    sum += v;
+    return v;
+  });
+  let r = g.rng.next() * sum, pick = sites[sites.length - 1];
+  for (let i = 0; i < sites.length; i++) { r -= ws[i]; if (r <= 0) { pick = sites[i]; break; } }
+  waves[w] = pick.id;
+  return pick;
+}
+
+/**
+ * 波 w の別働隊が来る場所を一つ選ぶ（§44）。本隊の場所 main と集落から見て向きの離れた、まわりの別の場所から（§15：眠る場所が
+ * ほかになければ来ない）。大きな場所ほど選ばれやすい。選んだ場所は raid.flanks に覚える（来ない波は -1）。
+ */
+function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>, main: (typeof sites)[number]): (typeof sites)[number] | null {
+  const flanks = raid.flanks ?? (raid.flanks = []);
+  const ma = Math.atan2(main.y - st.y, main.x - st.x);
+  const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
+  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
+  //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（選んだ時の本隊の場所は raid.flankOf に覚える）。
+  const had = flanks[w];
+  if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
+  else if (had != null && raid.flankOf?.[w] === main.id) return null;
+  const far = sites.filter(apart);
+  let pick: (typeof sites)[number] | null = null;
+  if (far.length) {
+    let r = g.rng.next() * far.reduce((a, o) => a + o.r, 0);
+    pick = far[far.length - 1];
+    for (const o of far) { r -= o.r; if (r <= 0) { pick = o; break; } }
+  }
+  flanks[w] = pick ? pick.id : -1;
+  (raid.flankOf ??= [])[w] = main.id;
+  return pick;
+}
+
+/** 打たれて血でなく骨の火花が散る者。 */
+const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
+
+/** 場所 s の中で湧く所。集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
+function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number }, anywhere: boolean): { x: number; y: number } {
+  const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
+  const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+  return anywhere || g.world.nav[g.world.cellOf(x, y)] === N_FREE ? { x, y } : { x: s.x, y: s.y };
+}
+
+/** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
+function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
+  for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
+}
+
+/** n0 番目から後に湧いた者に、払った一晩の強さ cost を分けて持たせる（数字に畳む時に、払った分だけ返す）。 */
+function payFor(g: Game, n0: number, cost: number): void {
+  const n = g.undead.length - n0;
+  if (n <= 0) return;
+  for (let i = n0; i < g.undead.length; i++) g.undead[i].paid = cost / n;
+}
+
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
   const nl = nightLen(g.cal, g.clock.day);
@@ -478,67 +690,123 @@ function updateSpawning(g: Game, dt: number): void {
     const gp = graveSwarmAt(g, st);
     if (gp) spawnSwarm(g, st, gp, g.rng.int(BEETLE.min, BEETLE.most));
   }
+  // 今の波（0〜2）。
+  let wave = -1;
+  waveTimes.forEach((t, i) => { if (sinceDusk >= t) wave = i; });
   for (const st of g.settlements) {
     const raid = st.raid;
+    if (raid) raid.now = wave; // 枠を使い切った後も、今の波は進む（鐘が呼んだ屍者が加わる）
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
-    if (!g.rng.chance(dt * 4)) continue;
-    const sites = raidSites(g, st);
-    if (!sites.length) continue;
+    // 波は一つの場所からまとめて出る（§44）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
+    if (!g.rng.chance(dt * WAVE.rate)) continue;
+    const all = raidSites(g, st);
+    if (!all.length) continue;
+    const ws = waveSite(g, st, raid, wave, all);
+    // 別働隊（§44）：本隊は一つの場所から濃く来るが、まわりに別の眠る場所があれば、そこから少しだけ同じ頃に来る。
+    const fs = ws ? flankSite(g, st, raid, wave, all, ws) : null;
+    const flank = !!fs && g.rng.chance(WAVE.flank);
+    const sites = flank ? [fs!] : ws ? [ws] : all;
+    const s = g.rng.pick(sites);
+    // 屍者を引いた時に借りた一体（下の、屍者の数を倍にする分）は、次に湧く拍子に一体だけで出す（連れ立たせない。§44）。
+    if (raid.owed && USTATS.zombie.cost <= raid.budget - raid.spawned) {
+      raid.owed--;
+      const at = spawnSpot(g, st, s, false);
+      let v = variantFor(g, s.biome, at.x, at.y);
+      if (v === 'thorn') v = undefined; // 枝絡みは木のそばで待つ者で、ここでは道に湧く一体なので、ふつうの屍者
+      const m = spawn(g, 'zombie', at.x, at.y, s.id);
+      m.sid = st.id;
+      m.wave = wave;
+      if (flank) m.flank = true;
+      applyVariant(g, m, v);
+      raid.spawned += USTATS.zombie.cost;
+      m.paid = USTATS.zombie.cost;
+      continue;
+    }
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
-      const gy = bellRoll(g, raid, sites, ageOf(g, st));
+      const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
       if (gy && USTATS.bell.cost <= raid.budget - raid.spawned) {
+        const n0 = g.undead.length;
         spawnBell(g, st, gy);
+        payFor(g, n0, USTATS.bell.cost);
         raid.spawned += USTATS.bell.cost;
         continue;
       }
     }
-    const s = g.rng.pick(sites);
+    if (raid.owed) raid.owed = 0; // 枠に収まらなかった借りは捨てる
     let kind = spawnPlan(g, st, s);
     kind = promoteBanner(g, raid, s, kind);
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
     kind = promoteArmor(g, raid, s, ageOf(g, st), kind);
-    if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
-    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
-    let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    if (USTATS[kind].cost > raid.budget - raid.spawned) {
+      // 枠に収まらず屍者に戻した物は、今夜の数に入れない（一晩に一つまでの物が、出ないまま尽きないように）。
+      if (kind === 'banner') raid.banners = (raid.banners ?? 1) - 1;
+      if (kind === 'worm') raid.worms = (raid.worms ?? 1) - 1;
+      if (kind === 'armor') raid.armors = (raid.armors ?? 1) - 1;
+      kind = 'zombie';
+    }
+    let { x, y } = spawnSpot(g, st, s, kind === 'wraith');
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
+      const n0 = g.undead.length;
       spawnCart(g, st, s);
+      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（§44。鐘はその場を動かないので波に数えない）
+      payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
     }
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
+    if (USTATS[kind].cost > raid.budget - raid.spawned) { if (kind === 'horse') raid.horses = (raid.horses ?? 1) - 1; kind = 'zombie'; } // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
+    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§44）。
+    const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
-    if (swarmN > 0) {
+    if (swarmN > 0 && room < 1) raid.swarms = (raid.swarms ?? 1) - 1; // 枠に収まらず湧かせなかった群れは、今夜の数に入れない
+    if (swarmN > 0 && room >= 1) {
+      const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
+      tagWave(g, n0, wave, flank);
+      payFor(g, n0, 1);
       raid.spawned += 1;
       continue;
     }
     const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
-    if (packN > 0) {
+    if (packN > 0 && packN * USTATS.dog.cost > room) raid.packs = (raid.packs ?? 1) - 1;
+    if (packN > 0 && packN * USTATS.dog.cost <= room) {
+      const n0 = g.undead.length;
       spawnPack(g, st, s, packN);
+      tagWave(g, n0, wave, flank);
+      payFor(g, n0, packN * USTATS.dog.cost);
       raid.spawned += packN * USTATS.dog.cost;
       continue;
     }
-    const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    let hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    if (hangAt && USTATS.hanged.cost > room) hangAt = null;
     if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
     // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。
     if (v === 'thorn') {
-      const at = treeOnRoute(g, s, st);
+      const at = THORN_COST <= room ? treeOnRoute(g, s, st) : null;
       if (at) { x = at.x; y = at.y; } else v = undefined;
     }
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
+    u.wave = wave;
+    if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
-    raid.spawned += USTATS[kind].cost;
+    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
+    const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
+    raid.spawned += cost;
+    u.paid = cost;
+    // 屍者は前の倍の数で来る（§44）：屍者を一体引くたびに、もう一体を借りておく（一体で前の半分と数える）。種類のくじの割合を変えずに、
+    //   屍者の数だけを倍にする。借りた一体は、その場に並べず、次に湧く拍子に別の所から一体で出す（二体ずつ連れ立って見えないように）。
+    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) raid.owed = (raid.owed ?? 0) + 1; // 借りる一体も、その波の分の内で
+
   }
 }
 
@@ -548,10 +816,12 @@ export function foldRaid(g: Game, s: Settlement): void {
   let back = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
-    back += USTATS[u.kind].cost;
+    back += u.paid ?? 0; // 払った分だけ返す（荷車の引き手・墓虫の一匹ずつ・鐘が呼んだ屍者・降ろされた亡骸で返し過ぎない）
+    s.raid.budget += u.adds ?? 0; // 襲撃の枠の外から加わった者（そばで起き上がった屍者）は、その分だけ襲撃を強める
     u.deadT = 2.5;
   }
-  s.raid.spawned = Math.max(0, s.raid.spawned - back);
+  // 墓虫の一匹ずつ（強さの目安の何分の一）を足し合わせた端数で、目安に届かないまま湧き続けないように丸める。
+  s.raid.spawned = Math.max(0, Math.round((s.raid.spawned - back) * 1e6) / 1e6);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
 }
 
@@ -569,8 +839,8 @@ export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?:
 /** 空の鎧を斬る：構えが残る間は傷が 1 割しか通らず構えが削れる（前からでも横からでも）。構えが尽きると膝をつき、その間は倍で通る。 */
 export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
   if (u.deadT > 0) return;
-  if (u.staggerT > 0) {
-    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る。
+  if (u.staggerT > 0 && u.guard <= 0) {
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§44）。
     g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
     damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
     return;
@@ -624,11 +894,11 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 /** 墓虫が噛みつく相手（すぐそばの者）。 */
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
+  if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg, 'beetle', u) };
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > BEETLE.bite) continue;
-    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
+    if (Math.abs(r.x - u.x) > BEETLE.bite || !preyResident(g, GROUND, r)) continue;
+    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle', false, u) }; // 噛んでも感染しない
   }
   return null;
 }
@@ -724,9 +994,9 @@ function rootPrey(g: Game, u: Undead): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = TREE.r;
   const k = g.body;
   const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (d < bd) { bd = d; best = { x, y }; } };
-  if (!gone(k)) take(k.x, k.y);
-  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
-  for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < TREE.r) take(r.x, r.y);
+  if (preyBody(g, GROUND)) take(k.x, k.y);
+  for (const n of g.npcs) if (preyNpc(GROUND, n)) take(n.x, n.y);
+  for (const r of g.residents) if (Math.abs(r.x - u.x) < TREE.r && preyResident(g, GROUND, r)) take(r.x, r.y);
   return best;
 }
 
@@ -734,6 +1004,10 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.moving = false;
   u.anim += dt;
   if (u.spikeT) u.spikeT = Math.max(0, u.spikeT - dt);
+  // 物の裏の輪郭：予兆が始まってから出し、根が狙う相手がいなくなって少しすると薄れて消える。
+  if (u.seenT) u.seenT = Math.max(0, u.seenT - dt);
+  const shown = u.shown ?? 0, want = u.seenT ? 1 : 0;
+  if (shown !== want) u.shown = want > shown ? Math.min(1, shown + dt / TREE_SEEN.fade) : Math.max(0, shown - dt / TREE_SEEN.fade);
   // 幹に移った火：少しずつ焼ける。
   if ((u.fireT ?? 0) > 0) {
     u.fireT! -= dt;
@@ -750,13 +1024,13 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
     const x = u.rootX!, y = u.rootY!, k = g.body;
     g.play('hit_bone', x, y, 0.8);
     g.addFx({ kind: 'dust', x, y, z: 4, life: 0.5 });
-    if (!gone(k) && dist(k.x, k.y, x, y) < TREE.spike) {
+    if (preyBody(g, GROUND) && dist(k.x, k.y, x, y) < TREE.spike) {
       const hp = k.hp;
       hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
-    for (const n of g.npcs) if (!n.dead && !n.gone && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
-    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
+    for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg, 'tree', { x, y });
+    for (const r of g.residents) if (preyResident(g, GROUND, r) && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree', false, { x, y });
     return;
   }
   u.rootT = (u.rootT ?? 0) - dt;
@@ -767,6 +1041,7 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.rootT = TREE.every;
   u.rootWarn = TREE.warn;
   u.rootX = p.x; u.rootY = p.y;
+  u.seenT = TREE_SEEN.hold;
   g.addFx({ kind: 'dust', x: p.x, y: p.y, z: 1, life: TREE.warn });
   g.play('wall_hit', p.x, p.y, 0.3);
 }
@@ -825,7 +1100,7 @@ export function strikeWorm(g: Game, u: Undead, dmg: number, i: number): Undead |
   const total = u.hp, keep = Math.max(1, Math.round((total * i) / n));
   u.hp = keep; u.maxHp = i * WORM.segHp;
   o.hp = Math.max(1, total - keep); o.maxHp = (n - i) * WORM.segHp;
-  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId;
+  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId; o.wave = u.wave; o.flank = u.flank; // 分かれた半分も同じ波・同じ隊（前線の残りに数える）
   o.staggerT = 0.5; // 新しい頭を持ち上げる
   faceTo(o, head.x - (o.segs[0]?.x ?? head.x + 1), head.y - (o.segs[0]?.y ?? head.y));
   g.play('hit_bone', head.x, head.y, 1);
@@ -893,6 +1168,8 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
     if (!passable(g, z, z.x, z.y)) { z.x = u.x + 14; z.y = u.y + 6; }
     z.sid = u.sid;
+    const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
+    if (now != null && now >= 0) z.wave = now;
     z.rising = true;
     z.staggerT = BELL.rise;
     g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
@@ -954,6 +1231,7 @@ function unloadOne(g: Game, u: Undead): Undead {
   const z = spawn(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
   z.sid = u.sid;
+  z.wave = u.wave; z.flank = u.flank; // 荷車から降ろされた亡骸も、荷車と同じ波・同じ隊
   z.rising = true;
   z.staggerT = CART.rise;
   u.load = (u.load ?? 1) - 1;
@@ -976,9 +1254,9 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
     return;
   }
   if (u.halted || !st || st.fallen) { harness(g, u); return; }
-  // 進む：流れ場に沿って集落へ（引き手が歩いている間だけ）。引き手が攻撃している間は止まる。
+  // 進む：フローフィールドに沿って集落へ（引き手が歩いている間だけ）。引き手が攻撃している間は止まる。
   if (pullers.some((z) => z.winding)) { harness(g, u); return; }
-  const flow = g.flows.get(st.id);
+  const flow = flowOf(g, st.id);
   const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
   const c = nk >= 0 ? cellCenter(nk) : st;
   const mx = c.x - u.x, my = c.y - u.y, l = Math.hypot(mx, my);
@@ -1022,7 +1300,7 @@ export function hasFlock(g: Game, c: Corpse): boolean {
 
 /** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
 export function lowCrows(g: Game, c: Corpse): Undead[] {
-  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);
+  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && hits(W_HUNT, u)); // 狩人の弓が届く高さ（height.ts）
 }
 
 /** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
@@ -1030,7 +1308,7 @@ export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1):
   const R = CROW.r + pad;
   for (const c of g.corpses) {
     if (c.id === skip) continue;
-    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎コマ住民ごとに呼ぶので、読み込んだ関数を使わない
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎フレーム住民ごとに呼ぶので、読み込んだ関数を使わない
     if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
   }
   return null;
@@ -1071,30 +1349,37 @@ export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
 }
 
 /** 鴉の獲物：亡骸のまわり（半径 70）にいる生きた者のうち、鴉に一番近い者。 */
-function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; hit: () => void } | null {
-  let best: { x: number; y: number; hit: () => void } | null = null, bd = 1e9;
+/**
+ * 鴉がつつく獲物。z は獲物の立つ高さ（見張り台・石壁の上や梯子の途中なら、その高さ。地面なら 0）。
+ * 体の場所（x, y）は上の立つ所なので、高さも合わせないと、塔の中ほどをつつくように見える（§36）。
+ */
+function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: number; hit: () => void } | null {
+  let best: { x: number; y: number; z: number; hit: () => void } | null = null, bd = 1e9;
   const k = g.body;
-  const take = (x: number, y: number, hit: () => void) => {
+  // 亡骸からの遠さは体の場所で測り、降りる先は描く所（梯子・石段の途中なら、その途中の点と高さ）にする。
+  const take = (x: number, y: number, hit: () => void, at: { x: number; y: number; z: number } | null = null) => {
     if (Math.abs(x - c.x) > CROW.r || dist(x, y, c.x, c.y) > CROW.r) return;
-    const d = dist(u.x, u.y, x, y);
-    if (d < bd) { bd = d; best = { x, y, hit }; }
+    const px = at ? at.x : x, py = at ? at.y : y;
+    const d = dist(u.x, u.y, px, py);
+    if (d < bd) { bd = d; best = { x: px, y: py, z: at ? at.z : 0, hit }; }
   };
-  if (!gone(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'));
-  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
+  if (preyBody(g, AIR)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
+  for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow', u));
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
-    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow')); // 噛まないので感染しない
+    // 亡骸から遠い人は take でも外れるので、先に外す（鴉ごとに、毎歩すべての人の高さを見ない）。
+    if (Math.abs(r.x - c.x) > CROW.r || Math.abs(r.y - c.y) > CROW.r || !preyResident(g, AIR, r)) continue;
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow', false, u), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;
 }
 
-/** 鴉を一歩、(tx, ty) の高さ h へ向けて飛ばす。 */
-function flyTo(u: Undead, tx: number, ty: number, h: number, sp: number, dt: number): number {
+/** 鴉を一歩、(tx, ty) の高さ h へ向けて飛ばす。vs は上り下りの速さ。 */
+function flyTo(u: Undead, tx: number, ty: number, h: number, sp: number, dt: number, vs = 40): number {
   const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
   const m = Math.min(l, sp * dt);
   if (l > 0.01) { u.x += (dx / l) * m; u.y += (dy / l) * m; faceTo(u, dx, dy); }
   const f = u.fly ?? 0;
-  u.fly = f + Math.sign(h - f) * Math.min(Math.abs(h - f), 40 * dt);
+  u.fly = f + Math.sign(h - f) * Math.min(Math.abs(h - f), vs * dt);
   u.moving = l > 1;
   return l;
 }
@@ -1123,8 +1408,12 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     u.diveT += dt;
     const p = crowPrey(g, u, c);
     if (!p || u.diveT > CROW.warn + 1.2) { u.diveT = undefined; u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]); return; }
-    if (u.diveT < CROW.warn) { u.fly = Math.min(30, (u.fly ?? 0) + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
-    const l = flyTo(u, p.x, p.y, 8, CROW.dive, dt);
+    const h = 8 + p.z, f = u.fly ?? 0;
+    // 予兆に舞い上がる高さは、獲物の高さより上（高い所の獲物へも、上から降りてつつく）。
+    if (u.diveT < CROW.warn) { const top = Math.max(30, h + 22); if (f < top) u.fly = Math.min(top, f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
+    // つつける遠さ（6）に着くまでに獲物の高さへ着くよう上り下りする（高い所の獲物の下や、地面の獲物の頭の上でつつかない）。
+    const vs = Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1));
+    const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);
     if (l < 6) {
       p.hit();
       u.diveT = undefined;
@@ -1193,10 +1482,10 @@ export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: num
 
 /** 屍犬の的（主人公・住民）の位置。 */
 function dogTarget(g: Game, u: Undead): { x: number; y: number; body: boolean; r?: Resident } | null {
-  if (u.targetKind === 'body' && !gone(g.body)) return { x: g.body.x, y: g.body.y, body: true };
+  if (u.targetKind === 'body' && preyBody(g, GROUND)) return { x: g.body.x, y: g.body.y, body: true };
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, body: false, r };
+    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, body: false, r }; // 登り切った者には地上から届かない
   }
   return null;
 }
@@ -1239,7 +1528,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite && reaches(g, u, t.x, t.y)) {
       const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
       if (t.body) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
-      else if (t.r) hurtResident(g, t.r, dmg, u.kind);
+      else if (t.r) strikeResident(g, u, t.r, dmg);
       u.leapT = 0;
       u.cooldown = USTATS.dog.cd;
       u.flankT = 0;
@@ -1256,11 +1545,11 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   }
   const t = dogTarget(g, u);
   if (!t) return false; // 的がなければ、ふつうに集落へ向かう
-  // 火を怖がる：灯りの中に入らず、松明を持った主人公には近づかない。
-  const k = g.body;
-  const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
+  // 火を怖がる：灯りの中に入らず、松明を持った主人公（作業の間は地面に立てた松明）には近づかない。
+  const k = g.body, fire = heroLightAt(k);
+  const torch = preyBody(g, GROUND) && heroTorchLit(g) && dist(u.x, u.y, fire.x, fire.y) < PACK.torchKeep;
   if (lightAt(g, u.x, u.y) > PACK.light || torch) {
-    const fx = torch ? k.x : t.x, fy = torch ? k.y : t.y;
+    const fx = torch ? fire.x : t.x, fy = torch ? fire.y : t.y;
     const dx = u.x - fx, dy = u.y - fy, l = Math.hypot(dx, dy) || 1;
     step(u.x + (dx / l) * 20, u.y + (dy / l) * 20, speed);
     faceTo(u, fx - u.x, fy - u.y);
@@ -1294,17 +1583,17 @@ interface WolfPrey { x: number; y: number; name: string; hit: (dmg: number) => v
 /** 人狼の獲物：狙っている者（主人公・NPC の騎士・外にいる住民）。いなくなっていれば null。 */
 function wolfPrey(g: Game, u: Undead): WolfPrey | null {
   const k = g.body;
-  if (u.targetKind === 'body' && !gone(k)) {
+  if (u.targetKind === 'body' && preyBody(g, GROUND)) {
     const hr = Hero.heroOf(g);
     return { x: k.x, y: k.y, name: hr?.name ?? '', hit: (d) => hurtBody(g, d, u.x, u.y, 1, 'werewolf') };
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && !n.dead && !n.gone) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => hurtNpc(g, n, d, 'werewolf') };
+    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => strikeNpc(g, u, n, d) };
   }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
+    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => strikeResident(g, u, r, d) };
   }
   return null;
 }
@@ -1313,9 +1602,9 @@ function wolfPrey(g: Game, u: Undead): WolfPrey | null {
 function crowdAt(g: Game, x: number, y: number, not: unknown): number {
   let n = 0;
   const k = g.body;
-  if (!gone(k) && k !== not && dist(x, y, k.x, k.y) < BEAST.crowd) n++;
-  for (const o of g.npcs) if (!o.dead && !o.gone && o !== not && dist(x, y, o.x, o.y) < BEAST.crowd) n++;
-  for (const r of g.residents) if (r.alive && r.inside == null && r !== not && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - x) < BEAST.crowd && dist(x, y, r.x, r.y) < BEAST.crowd) n++;
+  if (preyBody(g, NEAR) && k !== not && dist(x, y, k.x, k.y) < BEAST.crowd) n++; // 上にいても、そばにいる者として数える（住民と同じ）
+  for (const o of g.npcs) if (preyNpc(NEAR, o) && o !== not && dist(x, y, o.x, o.y) < BEAST.crowd) n++;
+  for (const r of g.residents) if (r !== not && Math.abs(r.x - x) < BEAST.crowd && preyResident(g, NEAR, r) && dist(x, y, r.x, r.y) < BEAST.crowd) n++;
   return n;
 }
 
@@ -1324,14 +1613,14 @@ function chooseWolfPrey(g: Game, u: Undead): void {
   const k = g.body;
   let best = Infinity, kind: Undead['targetKind'] = 'none', id = -1;
   const score = (x: number, y: number, who: unknown) => dist(u.x, u.y, x, y) + crowdAt(g, x, y, who) * 60;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEAST.hunt) { const s = score(k.x, k.y, k); if (s < best) { best = s; kind = 'body'; } }
+  if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < BEAST.hunt) { const s = score(k.x, k.y, k); if (s < best) { best = s; kind = 'body'; } }
   for (const n of g.npcs) {
-    if (n.dead || n.gone || dist(u.x, u.y, n.x, n.y) > BEAST.hunt) continue;
+    if (!preyNpc(GROUND, n) || dist(u.x, u.y, n.x, n.y) > BEAST.hunt) continue;
     const s = score(n.x, n.y, n);
     if (s < best) { best = s; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || r.id === u.wolf || !preyOf(u, r)) continue;
+    if (r.id === u.wolf || !preyOf(u, r) || !preyResident(g, GROUND, r)) continue;
     if (Math.abs(r.x - u.x) > BEAST.hunt || dist(u.x, u.y, r.x, r.y) > BEAST.hunt) continue;
     const s = score(r.x, r.y, r);
     if (s < best) { best = s; kind = 'resident'; id = r.id; }
@@ -1380,9 +1669,9 @@ function wolfThreat(g: Game, u: Undead): { x: number; y: number; d: number } | n
   let best: { x: number; y: number; d: number } | null = null;
   const k = g.body;
   const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (!best || d < best.d) best = { x, y, d }; };
-  if (!gone(k)) take(k.x, k.y);
-  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
-  for (const r of g.residents) if (r.alive && r.inside == null && r.job === 'watchman' && r.age >= 15 && Math.abs(r.x - u.x) < 400) take(r.x, r.y);
+  if (preyBody(g, NEAR)) take(k.x, k.y); // 上にいても怖れる（見張りと同じ）
+  for (const n of g.npcs) if (preyNpc(NEAR, n)) take(n.x, n.y);
+  for (const r of g.residents) if (r.job === 'watchman' && r.age >= 15 && Math.abs(r.x - u.x) < 400 && preyResident(g, NEAR, r)) take(r.x, r.y);
   if (best) return best;
   const st = g.settlement(u.sid);
   return st && !st.fallen ? { x: st.x, y: st.y, d: dist(u.x, u.y, st.x, st.y) } : null;
@@ -1508,10 +1797,10 @@ function clearLine(g: Game, ax: number, ay: number, bx: number, by: number): boo
 
 /** 屍馬の突進の的（主人公か住民）。 */
 function chargeTarget(g: Game, u: Undead): { x: number; y: number } | null {
-  if (u.targetKind === 'body' && !gone(g.body)) return g.body;
+  if (u.targetKind === 'body' && preyBody(g, GROUND)) return g.body;
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return r;
+    if (r && preyResident(g, GROUND, r)) return r; // 登り切った者には地上から届かない
   }
   return null;
 }
@@ -1543,7 +1832,8 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
       // 突っ込む：柵・石壁・建物なら大きな傷を与え、自分も倒れて起き上がれない。物や水なら止まるだけ。
       const b = g.building(g.world.navOwner[k]);
       if (b && isStanding(b)) {
-        damageBuilding(g, b, CHARGE.wallDmg);
+        // 家・聖堂を破ったら、中の者を外へ出す（ほかの破る道と同じ）。
+        if (damageBuilding(g, b, CHARGE.wallDmg) && b.occupants.length) evacuate(g, b);
         u.staggerT = CHARGE.down;
         g.play('wall_hit', u.x, u.y, 1.2);
         g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
@@ -1573,14 +1863,15 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
 function chargeHit(g: Game, u: Undead): boolean {
   const dmg = USTATS.horse.dmg * CHARGE.dmgMul * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit && reaches(g, u, k.x, k.y)) {
+  if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit && reaches(g, u, k.x, k.y)) {
     if (k.invulnT > 0) return false; // 回避の最中はすり抜ける
     hurtBody(g, dmg, u.x, u.y, CHARGE.blockMul, u.kind);
     return true;
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !reaches(g, u, r.x, r.y)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !preyResident(g, GROUND, r) || !reaches(g, u, r.x, r.y)) continue;
+    if (dodgeSafe(r.dodge)) continue; // 跳んでいる最中はすり抜ける（主人公と同じ）
+    strikeResident(g, u, r, dmg, CHARGE.blockMul);
     // はね飛ばす（通れる所までだけ）。手前から一歩ずつ進め、柵や建物に当たったらそこで止める（向こうへ飛び越さない）。
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
     const x0 = r.x, y0 = r.y;
@@ -1591,7 +1882,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     }
     return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); return true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && !dodgeSafe(n.dodge) && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { strikeNpc(g, u, n, dmg, CHARGE.blockMul); return true; }
   return false;
 }
 
@@ -1622,9 +1913,9 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
   }
   const k = g.body;
   const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
-  const someone = (!gone(k) && near(k.x, k.y))
-    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && near(r.x, r.y))
-    || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
+  const someone = (preyBody(g, GROUND) && near(k.x, k.y))
+    || g.residents.some((r) => near(r.x, r.y) && preyResident(g, GROUND, r))
+    || g.npcs.some((n) => preyNpc(GROUND, n) && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
   g.play('creak', u.x, u.y, 0.4); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
@@ -1639,13 +1930,13 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false, u); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）。血は落ちてきた者から離れる向きへ（真下なら向きがない）
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !under(r.x, r.y)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
+    strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
     hit = true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && under(n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); hit = true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && under(n.x, n.y) && !dodgeSafe(n.dodge)) { strikeNpc(g, u, n, dmg); hit = true; }
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
   g.play('door_break', u.x, u.y, 0.5);
   if (!hit) {
@@ -1671,7 +1962,7 @@ export function updateRally(g: Game): void {
 /** 旗持ちの骸骨の歩き方：主人公が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
 function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
+  if (preyBody(g, NEAR) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
     const dx = u.x - k.x, dy = u.y - k.y, l = Math.hypot(dx, dy) || 1;
     moveUndead(g, u, (dx / l) * speed * dt, (dy / l) * speed * dt);
     faceTo(u, k.x - u.x, k.y - u.y);
@@ -1704,7 +1995,7 @@ export function update(g: Game, dt: number): void {
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
-    // 押し戻し：残りの多くを始めの数コマで滑り、0.2 秒ほどで止まる。
+    // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
@@ -1736,13 +2027,18 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
       u.staggerT -= dt;
-      if (u.staggerT <= 0) { u.guard = u.kind === 'armor' ? u.maxGuard : u.maxGuard * 0.5; u.rising = undefined; } // 空の鎧は立ち直ると構えも戻る
+      if (u.staggerT <= 0) {
+        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。
+        u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
+        u.parryGuard = undefined;
+        u.rising = undefined;
+      }
       continue;
     }
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (preyBody(g, NEAR) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => Math.abs(r.x - u.x) < 70 && preyResident(g, NEAR, r) && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
@@ -1760,11 +2056,14 @@ export function update(g: Game, dt: number): void {
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
-    if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) continue;
+    // 群れの動き（回り込む・跳ぶ・火から退く・逃げる）に移ったら、ふつうの攻撃の構え（建物をかじる時など）は解く
+    //   （構えた姿のまま走らず、後で古い的へ打ちかからないように）。
+    if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) { u.winding = false; continue; }
     // 人狼：一人でいる者を狙い、柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。
     if (u.kind === 'werewolf') { wolfBehaviour(g, u, dt, speed); continue; }
     // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。主人公が近づくと下がる。
-    if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
+    //   下がる・待つ間は、打ちかかる構えを解く（構えた姿のまま下がらないように）。
+    if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) { u.winding = false; continue; }
     // 死霊は灯りの近くで弱る。
     if (u.kind === 'wraith') {
       const light = lightAt(g, u.x, u.y);
@@ -1803,12 +2102,12 @@ export function update(g: Game, dt: number): void {
     }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
-    if (u.targetKind === 'body' && !gone(k)) {
+    if (u.targetKind === 'body' && preyBody(g, reachOf(u.kind))) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range && reaches(g, u, k.x, k.y);
     } else if (u.targetKind === 'npc') {
       const n = g.npc(u.targetId);
-      if (n && !n.dead && !n.gone) {
+      if (n && preyNpc(GROUND, n)) {
         tx = n.x; ty = n.y;
         inRange = dist(u.x, u.y, n.x, n.y) < USTATS[u.kind].range && reaches(g, u, n.x, n.y);
       } else u.targetKind = 'none';
@@ -1818,6 +2117,9 @@ export function update(g: Game, dt: number): void {
         if (r.inside != null) {
           const b = g.building(r.inside);
           if (b) { tx = b.doorX; ty = b.doorY; inRange = dist(u.x, u.y, b.doorX, b.doorY) < 16; }
+        } else if (!preyResident(g, reachOf(u.kind), r)) {
+          // 高い所に登り切った者には地上から届かないので、狙いを捨てて選び直す（§36）。
+          u.targetKind = 'none';
         } else {
           tx = r.x; ty = r.y;
           inRange = dist(u.x, u.y, r.x, r.y) < USTATS[u.kind].range && reaches(g, u, r.x, r.y);
@@ -1846,7 +2148,8 @@ export function update(g: Game, dt: number): void {
       if (u.kind === 'altarlord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
-    if (inRange) { u.moving = false; continue; }
+    // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き。回り込まれても、待つ間に向き直る）。
+    if (inRange) { u.moving = false; if (tx != null && ty != null) faceTo(u, tx - u.x, ty - u.y); continue; }
     // 荷車の引き手：轅に繋がれているので、自分では歩かない（荷車が動かす）。
     if (u.hitch != null && hitchedTo(g, u)) continue;
 
@@ -1856,16 +2159,16 @@ export function update(g: Game, dt: number): void {
       mx = tx - u.x; my = ty - u.y;
     } else {
       const st = g.settlement(u.sid);
-      const flow = st && !st.fallen ? g.flows.get(st.id) : undefined;
+      const flow = st && !st.fallen ? flowOf(g, st.id) : undefined;
       const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
       if (nk >= 0) {
         const c = cellCenter(nk);
         mx = c.x - u.x; my = c.y - u.y;
       } else if (st && !st.fallen && (!flow || flow.costAt(g.world, u.x, u.y) >= 1e9)) {
-        // 流れ場の外（まだ遠い・計算前）：集落へまっすぐ向かう。
+        // フローフィールドの外（まだ遠い・計算前）：集落へまっすぐ向かう。
         mx = st.x - u.x; my = st.y - u.y;
       } else {
-        // 流れ場の終点：扉の前。近くの建物を叩く。
+        // フローフィールドの終点：扉の前。近くの建物を叩く。
         const b = nearestTargetBuilding(g, u);
         if (b) { u.targetKind = 'building'; u.targetId = b.id; }
       }
@@ -1899,7 +2202,7 @@ function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
-  if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
+  if (!preyBody(g, NEAR) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
   g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
@@ -1947,7 +2250,9 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const s = g.world.sites[u.leash!];
   if (!s) return null;
   const lord = u.kind === 'altarlord';
-  return { hx: lord ? s.altarX : s.x, hy: lord ? s.altarY : s.y, R: lord ? 150 : leashRadius(s), lord };
+  if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
+  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
+  return { hx: f.x, hy: f.y, R: 150, lord };
 }
 
 function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
@@ -1956,14 +2261,14 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const { hx, hy, R } = home;
   const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
   const k = g.body;
-  if (u.targetKind === 'body' && (gone(k) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  if (u.targetKind === 'body' && (!preyBody(g, GROUND) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (!n || n.dead || n.gone || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
+    if (!n || !preyNpc(GROUND, n) || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
   }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (!r || !r.alive || r.inside != null || dist(r.x, r.y, hx, hy) > R + 30) u.targetKind = 'none';
+    if (!r || !preyResident(g, GROUND, r) || dist(r.x, r.y, hx, hy) > R + 30) u.targetKind = 'none';
   }
   if (u.targetKind === 'building') u.targetKind = 'none';
   if (u.targetKind !== 'none') return false;
@@ -2002,17 +2307,17 @@ function chooseTarget(g: Game, u: Undead): void {
     const { hx, hy, R, lord } = home;
     u.targetKind = 'none';
     let bd = lord ? 200 : 150;
-    if (!gone(k) && dist(k.x, k.y, hx, hy) < R) {
+    if (preyBody(g, GROUND) && dist(k.x, k.y, hx, hy) < R) {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < bd) { bd = d; u.targetKind = 'body'; }
     }
     for (const n of g.npcs) {
-      if (n.dead || n.gone || dist(n.x, n.y, hx, hy) > R) continue;
+      if (!preyNpc(GROUND, n) || dist(n.x, n.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, n.x, n.y);
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R || perchOf(g, r)) continue;
+      if (Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R || !preyResident(g, GROUND, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -2020,32 +2325,32 @@ function chooseTarget(g: Game, u: Undead): void {
   }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
-    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'body'; return; }
+    if (preyBody(g, SPIRIT) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'body'; return; }
     const n = nearNpc(g, u, 26);
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
       // 獣の姿で外にいる人狼（人の体はどこにもいない）は狙えない。
-      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || r.inside === PROWLING || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      if (Math.abs(r.x - u.x) > 900 || !preyOf(u, r) || !preyResident(g, SPIRIT, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
     if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
-    else if (!gone(k)) u.targetKind = 'body';
+    else if (preyBody(g, SPIRIT)) u.targetKind = 'body';
     return;
   }
   let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;
-  if (!gone(k)) {
+  if (preyBody(g, GROUND)) {
     const d = dist(u.x, u.y, k.x, k.y);
     if (d < bestD) { bestD = d; kind = 'body'; }
   }
   for (const n of g.npcs) {
-    if (n.dead || n.gone) continue;
+    if (!preyNpc(GROUND, n)) continue;
     const d = dist(u.x, u.y, n.x, n.y);
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r) || perchOf(g, r)) continue;
+    if (Math.abs(r.x - u.x) > 150 || !preyOf(u, r) || !preyResident(g, GROUND, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -2073,7 +2378,7 @@ function chooseTarget(g: Game, u: Undead): void {
 }
 
 function nearNpc(g: Game, u: Undead, r: number): NpcKnight | undefined {
-  return g.npcs.find((n) => !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < r);
+  return g.npcs.find((n) => preyNpc(SPIRIT, n) && dist(u.x, u.y, n.x, n.y) < r);
 }
 
 /** 柵・石壁・閉じた門の向こうには、爪も刃も届かない（§31）。死霊だけは壁を抜けて命を啜る。 */
@@ -2107,21 +2412,21 @@ function resolveAttack(g: Game, u: Undead): void {
     g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
     g.play('door_break', u.x, u.y, 0.7);
     g.shake = Math.max(g.shake, 0.3);
-    if (!gone(k)) {
+    if (preyBody(g, GROUND)) {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 2.2, u.kind);
     }
     for (const n of g.npcs) {
-      if (n.dead || n.gone) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+      if (!preyNpc(GROUND, n)) continue;
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) strikeNpc(g, u, n, dmg, 2.2);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
-      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) hurtResident(g, r, dmg, u.kind);
+      if (!preyResident(g, GROUND, r)) continue;
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) strikeResident(g, u, r, dmg, 2.2);
     }
     return;
   }
-  if (u.targetKind === 'body' && !gone(k)) {
+  if (u.targetKind === 'body' && preyBody(g, reachOf(u.kind))) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
@@ -2129,7 +2434,10 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+    if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
+      // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
+      strikeNpc(g, u, n, dmg);
+    }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
   }
@@ -2148,7 +2456,8 @@ function resolveAttack(g: Game, u: Undead): void {
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
-      hurtResident(g, r, dmg, u.kind);
+      // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す（§44）。
+      strikeResident(g, u, r, dmg);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
     return;
@@ -2157,6 +2466,59 @@ function resolveAttack(g: Game, u: Undead): void {
     const b = g.building(u.targetId);
     if (b) hitBuilding(g, u, b);
   }
+}
+
+/**
+ * 気づいていた一撃を、盾で受ける（§44。主人公の盾と同じ決まり）：受けた傷の重さだけスタミナが減り、傷は少しだけ通る。
+ * スタミナが尽きると構えが崩れ、半分の傷を受けてよろめく。松明を持つ手・気づかなかった一撃・横や後ろからの一撃・下から来る長虫は受けられない。
+ * blockMul は重い一撃ほど大きい（祭壇の主のなぎ払い）。受ければ 'held'、崩れれば 'broke'、受けなければ null。
+ */
+function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Tiring, max: number, dmg: number, blockMul: number, shield: number): 'held' | 'broke' | null {
+  if (u.kind === 'worm' || (o.stamina ?? max) <= 0 || torchOf(g, me) || !Brawl.noticed(g, u, me)) return null;
+  const a = Math.atan2(u.y - me.y, u.x - me.x);
+  if (Math.abs(angleDiff(facing, a)) >= 1.25) return null;
+  o.stamina = (o.stamina ?? max) - dmg * 1.4 * blockMul * (GEAR.shield[shield]?.block ?? 1);
+  o.staminaDelay = 0.6;
+  g.play('block', me.x, me.y, 0.6);
+  g.addFx({ kind: 'spark', x: me.x + Math.cos(a) * 8, y: me.y + Math.sin(a) * 8, z: 12, life: 0.25 });
+  if (o.stamina > 0) return 'held';
+  o.stamina = 0;
+  g.play('guard_break', me.x, me.y, 0.6);
+  return 'broke';
+}
+/** 盾が崩れてよろめく秒（主人公のよろめきと同じくらい）。 */
+const GUARD_BROKE = 1;
+
+/**
+ * 人の側（騎士・住民）に届いた敵の一撃（§44）：跳び退いている間は当たらず、弾こうと構えていれば弾き（すぐ打ち返せる）、
+ * 予兆に気づいていれば盾で受け、どれでもなければそのまま受ける。blockMul は盾で受けた時のスタミナの減りの倍率。主人公の hurtBody と同じ順。
+ */
+export function strikeNpc(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(n.dodge)) return;
+  if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) { n.cooldown = 0; return; }
+  npcTakes(g, u, n, dmg, blockMul);
+}
+export function strikeResident(g: Game, u: Undead, r: Resident, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(r.dodge)) return;
+  if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
+  residentTakes(g, u, r, dmg, blockMul);
+}
+
+function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
+  // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
+  const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
+  if (!b) { hurtNpc(g, n, dmg, u.kind, u); return; }
+  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind, u);
+  if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
+}
+
+function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
+  const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
+  if (!b) { hurtResident(g, r, dmg, u.kind, false, u); return; }
+  // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
+  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind, u); return; }
+  hurtResident(g, r, dmg * 0.5, u.kind, true, u);
+  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
 function hitBuilding(g: Game, u: Undead, b: Building): void {
@@ -2190,10 +2552,53 @@ function separate(g: Game): void {
   }
 }
 
+/**
+ * 構え（盾）で一撃を受ける者か：骸骨兵・屍騎士・構えを持つ主で、構えが残り、よろめいていない。
+ * toward は受ける者から打った者への向き。盾は向いている側（u.heading。描く向きと同じ）の左右およそ 69° から来る一撃だけを受ける（§28）。
+ * 向きは、歩けば動きの向き、間合いの中では狙う者の方、振りかぶれば振る先。
+ * 打つ者が主人公でも住民・騎士でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
+ */
+export function guardsFrom(u: Undead, toward: number): boolean {
+  if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) || u.guard <= 0 || u.staggerT > 0) return false;
+  return Math.abs(angleDiff(u.heading, toward)) < 1.2;
+}
+
+/**
+ * 棒の二打目（§44）：構えのない敵を sec 秒よろめかせる（主人公・住民・騎士とも）。よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など
+ * 重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
+ */
+export function dazeFoe(u: Undead, sec: number): void {
+  if (u.hp <= 0 || u.maxGuard > 0 || u.boss || u.segs || !PARRIABLE.has(u.kind)) return;
+  u.staggerT = Math.max(u.staggerT, sec);
+  u.winding = false; u.attackT = 0;
+  if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+  u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
+}
+
+/**
+ * 弾かれた（§44。主人公・住民・騎士とも）：敵はよろめいて構えも崩れ、弾いた者（x, y）から押し離される。
+ * 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
+ * 空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+ */
+export function parried(g: Game, u: Undead, x: number, y: number): void {
+  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
+  u.winding = false;
+  u.attackT = 0;
+  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
+  const a = Math.atan2(u.y - y, u.x - x);
+  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
+  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
+  g.play('guard_break', u.x, u.y);
+  // 火花は盾（武器）の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
+}
+
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
   u.hp -= dmg;
   u.hurtT = 0.2;
+  // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
+  if (Math.hypot(u.x - g.body.x, u.y - g.body.y) < SEEN_HIT_R) g.foeSeen.set(u.id, SEEN_HOLD);
   if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
   if (u.kind === 'tree') {
     // 幹は斬られても動かない。乾いた木の裂ける音と木屑。
@@ -2217,20 +2622,22 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
-  // 人狼：松明を持った主人公の一撃で負った傷は、闇へ退いても癒えない（設計書 §28）。
-  if (u.kind === 'werewolf' && heroStrike && heroFire) {
+  // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
+  if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
-  // 押し戻しは一度に動かさず、打たれた向きへ数コマかけて滑らせる（§38）。
+  // 押し戻しは一度に動かさず、打たれた向きへ数フレームかけて滑らせる（§38）。
   if (kx || ky) { u.kbX = (u.kbX ?? 0) + kx; u.kbY = (u.kbY ?? 0) + ky; }
-  const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
+  const bone = boneOf(u);
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
-  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5, angle });
-  if (!bone && angle != null) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 3.5, angle });
-  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.2, angle, style: strikeStyle });
+  if (bone) g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 10, life: 0.5, angle });
+  else g.addBlood(u.x, u.y, 10, 0.5, angle);
+  // 火の粉は、打った者の側の、体の縁（当たった所）から散る。
+  const ix = angle != null ? u.x - Math.cos(angle) * 4 : u.x, iy = angle != null ? u.y - Math.sin(angle) * 4 : u.y;
+  g.addFx({ kind: 'impact', x: ix, y: iy, z: 12, life: 0.32, angle, style: strikeStyle });
   if (u.hp <= 0) kill(g, u, true);
 }
 
@@ -2238,11 +2645,35 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
 let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
-/** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
-let heroStrike = false, heroFire = false;
-export function strikeByHero(on: boolean, fire = false): void {
-  heroStrike = on;
-  heroFire = on && fire;
+/**
+ * 手の武器の一撃が、松明を持つ手か（torch）で変わる倍率。主人公・住民・騎士で同じ（設計書 §28・§19）：死霊・死者の荷車（木）・
+ * 穢れの樹（枯れ木。火が幹に移る）には火が効き、凍え屍は火に弱く、火のない刃は通りにくい。矢・石には掛けない。
+ */
+export function torchBlow(u: Undead, torch: boolean): number {
+  let m = 1;
+  if (torch) {
+    if (u.kind === 'wraith') m = 1.6;
+    else if (u.kind === 'cart') m = CART.torch;
+    else if (u.kind === 'tree') { m = TREE.torch; u.fireT = TREE.burn; }
+  }
+  if (u.variant === 'frost') m *= torch ? 1.6 : 0.8;
+  return m;
+}
+
+/** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。テストがファイルをまたいでも漏れないように）。
+ *  fire は松明を持っている（膨れ屍が破れない）、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
+export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
+  g.heroStrike = on;
+  g.strikeFire = on && fire;
+  g.heroMelee = on && melee;
+}
+
+/**
+ * 瘴気の広がり（0〜1。p は寿命のうち経った割合）。破れた所から這い広がり、寿命の 6 分の 1 で広がり切る。
+ * 描く靄の大きさと、病と足止めの届く半径の両方に使う（靄が届く前に病のくじを引かない）。
+ */
+export function gasSpread(p: number): number {
+  return (16 + Math.min(1, p * 6) * 26) / 42;
 }
 
 /** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
@@ -2252,20 +2683,22 @@ export function burst(g: Game, x: number, y: number): void {
   g.play('door_break', x, y, 0.5);
 }
 
-/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。主人公は中で足が遅くなる。 */
+/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の確率を引く。主人公は中で足が遅くなる。 */
 export function updateGas(g: Game, dt: number): void {
   if (!g.gas.length) return;
   for (const c of g.gas) {
     c.t += dt;
-    const hero = Hero.heroOf(g);
+    const hero = Hero.heroOf(g), reach = c.r * gasSpread(c.t / c.life);
     for (const r of g.residents) {
-      if (!r.alive || r === hero || r.inside != null || r.infectedDay != null || c.hit.includes(r.id)) continue;
-      if (Math.abs(r.x - c.x) > c.r || dist(r.x, r.y, c.x, c.y) > c.r) continue;
+      // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
+      if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, levelOf(g, r))) continue;
+      const at = whereIs(g, r); // 騎士は体の所
+      if (!at || Math.abs(at.x - c.x) > reach || dist(at.x, at.y, c.x, c.y) > reach) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
     const k = g.body;
-    if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
+    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < reach) { // 建物の中の主人公には届かない（住民と同じ）
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
       // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
       if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {
@@ -2283,37 +2716,87 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 const DEBRIS_CAP = 160;
 
 /** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
-function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
+function leaveDebris(g: Game, u: Undead, at: () => { x: number; y: number }, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
   const dl = dayLen(g.cal, g.clock.day + 1);
-  g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
+  const p = at();
+  g.debris.push({ x: p.x, y: p.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }
 
+/**
+ * 主人公のとどめの一撃（§44）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
+ * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
+ */
+export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
+function finishing(g: Game, u: Undead): void {
+  const k = g.body, a = Math.atan2(u.y - k.y, u.x - k.x);
+  // 一振りで何体も倒した時は、とどめの見せ方は一体目だけ（二体目からはふつうに倒れる）。
+  const now = g.clock.day * 1e5 + g.clock.t;
+  if (g.finishAt === now) return;
+  g.finishAt = now;
+  g.hitStop = Math.max(g.hitStop, FINISH.stop);
+  g.kick(FINISH.shake, a);
+  g.play('finish', u.x, u.y);
+  if (u.kbX != null || u.kbY != null) { u.kbX = (u.kbX ?? 0) * FINISH.knock; u.kbY = (u.kbY ?? 0) * FINISH.knock; }
+  const bone = boneOf(u);
+  g.addFx({ kind: 'impact', x: u.x - Math.cos(a) * 4, y: u.y - Math.sin(a) * 4, z: 12, life: 0.5, angle: a, style: strikeStyle, big: true });
+  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.7, angle: a, big: true });
+  if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
+}
+
+/**
+ * 屍者を描く濃さ（0〜1）。焼けている者は焼けるほど薄れ、倒れた者はしばらく倒れた姿を見せてから薄れて消える。
+ * 焼け崩れた者は、焼けて薄れた濃さからさらに薄れる（倒れた時に濃く戻ると、燃え尽きた者がもう一度現れて見える）。
+ */
+export function undeadAlpha(u: Undead): number {
+  const burn = u.burnT > 0 ? Math.min(1, Math.max(0.2, 1 - u.burnT / 2.5)) : 1;
+  if (u.deadT <= 0) return burn;
+  return burn * Math.min(1, Math.max(0, 1 - (u.deadT - 1.2) / 1.3));
+}
+
+/**
+ * 倒れた亡骸が、打たれた向きへ滑り終えて止まる所（押し戻しの残り。とどめなら finishing で伸ばした後）。
+ * 跡（骨・欠片・鉄くず・亡骸）はここに置く：打たれた所に置くと、亡骸が滑り去った後ろの地面に、先に跡が出て見える。
+ */
+function restSpot(g: Game, u: Undead): { x: number; y: number } {
+  // update の押し戻しと同じ減り方で、写しを滑らせる（moveUndead の通れない所・水際・浅瀬で鈍る足も同じに）。
+  const v = { ...u };
+  let kx = u.kbX ?? 0, ky = u.kbY ?? 0;
+  const f = 1 - Math.exp(-KB_STEP * 22);
+  for (let i = 0; i < 240 && Math.abs(kx) + Math.abs(ky) >= 0.15; i++) {
+    const mx = kx * f, my = ky * f;
+    moveUndead(g, v, mx, my);
+    kx -= mx; ky -= my;
+  }
+  return { x: v.x, y: v.y };
+}
+/** restSpot が滑りを写す一刻み（秒。ゲームの一刻みと同じ）。 */
+const KB_STEP = 1 / 60;
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
-  const byHero = heroStrike;
+  const byHero = g.heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
   if (u.kind === 'banner') {
     for (const o of g.undead) {
       if (o === u || !o.rally || o.deadT > 0 || dist(o.x, o.y, u.x, u.y) > RALLY.r) continue;
       o.staggerT = Math.max(o.staggerT, RALLY.shaken);
       o.winding = false;
-      if (o.maxGuard > 0) o.guard = 0;
+      if (o.maxGuard > 0) { o.guard = 0; o.parryGuard = undefined; } // 弾かれてよろめいている間に崩れても、構えを返さない
       o.rally = false;
     }
     // 旗が倒れる：竿の倒れる音と土埃（まわりの者が足を止める姿で分かる）
     g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
     g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
-  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った主人公のとどめ・夜明けの光）なら焼け崩れる。
-  if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った手のとどめ・夜明けの光）なら焼け崩れる。
+  if (u.kind === 'bloated' && byHand && !g.strikeFire) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
-    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, res: 'iron', amt: ARMOR.iron });
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
     g.play('guard_break', u.x, u.y, 0.9);
   }
@@ -2357,7 +2840,13 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
-  leaveDebris(g, u, byHand);
+  if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
+  // 跡を置く所（とどめの一撃で押し戻しが伸びた後に測る）。跡を残す時だけ測る（滑りを写すのは軽くない）。
+  let restAt: { x: number; y: number } | undefined;
+  const rest = () => (restAt ??= restSpot(g, u));
+  leaveDebris(g, u, rest, byHand);
+  // 空の鎧の鉄くずも、崩れた鎧が滑り終えた所に残る。
+  if (u.kind === 'armor' && byHand) g.drops.push({ id: g.id(), x: rest().x, y: rest().y + 2, load: { iron: ARMOR.iron } });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -2374,7 +2863,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
         g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
-      Funeral.addRemains(g, r.id, u.x, u.y);
+      Funeral.addRemains(g, r.id, rest().x, rest().y);
     }
   }
   // 灰被りは倒れる時に灰を撒く。
@@ -2384,7 +2873,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
   if (u.kind === 'deadknight' && byHand) {
-    Funeral.addKnightCorpse(g, u.x, u.y);
+    if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);
     g.toasts.push(`騎士${mk?.name ?? ''}の亡骸を F で担ぎ、集落の墓地へ運べ。`);

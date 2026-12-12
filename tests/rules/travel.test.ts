@@ -6,9 +6,13 @@ import * as Travel from '../../src/game/travel';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
-import { cellCenter } from '../../src/world/nav';
-import { CELL, GRID_W } from '../../src/game/constants';
-import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf } from '../helpers/game';
+import { cellCenter, N_BLOCK } from '../../src/world/nav';
+import { CELL, GRID_W, DETAIL_NEAR, WORLD_W, WORLD_H } from '../../src/game/constants';
+import { newGame, run, teleport, toDay, jumpToDusk, place, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
+import * as Watch from '../../src/game/watch';
+import { dayLen, nightLen } from '../../src/game/time';
+import { PathJob } from '../../src/world/nav';
+import { STEP } from '../helpers/game';
 
 describe('届ける', () => {
   test('ほかの集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
@@ -179,7 +183,8 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     g.navDirty = true;
     run(g, 0.2);
     expect(r.trip!.stuck).toBeUndefined();
-    expect(r.path.length).toBeGreaterThan(0);
+    // 道は何フレームかに分けて引く。
+    expect(run(g, 5, { until: () => r.pathFor === 'trip' && r.path.length > 0 })).toBe(true);
   });
 
   test('旅の途中で道の上に建った家はすり抜けず、回り道をする', () => {
@@ -252,3 +257,153 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     expect(Math.hypot(r2.x - b.x, r2.y - b.y)).toBeGreaterThan(inner);
   });
 });
+
+describe('旅に出る', () => {
+  test('見張り台の上の住民が旅に出れば、登り口に下りてから出る（台の上に描かれ続けない。§36）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 4);
+    teleport(g, s.x, s.y);
+    run(g, 1);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    expect(tower, '柵の村に見張り台がある').toBeTruthy();
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    const to = g.settlements.find((o) => o !== s && !o.fallen)!;
+    Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
+    expect(g.watchPerch.has(r.id)).toBe(false);
+    expect(Watch.poseOf(g, r)).toBeNull();
+    expect(Math.hypot(r.x - rp.foot.x, r.y - rp.foot.y)).toBeLessThan(0.01);
+  });
+
+  /** 自分の集落の大人を二人、ほかの集落への旅に出す。 */
+  const twoTravellers = (g: ReturnType<typeof newGame>) => {
+    const to = g.settlements.find((o) => o !== g.home && !o.fallen && canReach(g, g.home.x, g.home.y, o))!;
+    const rs = g.rOf(g.home).filter((o) => o.id !== g.heroRid && o.age >= 15).slice(0, 2);
+    expect(rs.length).toBe(2);
+    for (const r of rs) Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
+    return rs;
+  };
+
+  test('旅の道はその場では引かず、旅人のフレームで一人ずつ（何フレームかかけて）引く。引き終えるまではその場で待つ', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a, b] = twoTravellers(g);
+    expect(a.pathFor).toBe('trip?');
+    expect(b.pathFor).toBe('trip?');
+    const bx = b.x, by = b.y;
+    // 先の人の道を引き終えるまで、後の人は道を探してもらえず、動かない（先の人が引き終えたフレームに量が余れば、後の人も引き始める）。
+    let waited = true;
+    expect(run(g, 5, { step: STEP, each: () => { if (b.pathFor !== 'trip?' || b.x !== bx || b.y !== by) waited = false; }, until: () => a.pathFor === 'trip' })).toBe(true);
+    expect(waited).toBe(true);
+    expect(a.path.length).toBeGreaterThan(0);
+    expect(run(g, 5, { step: STEP, until: () => b.pathFor === 'trip' })).toBe(true);
+    expect(b.path.length).toBeGreaterThan(0);
+  });
+
+  test('夜が明けた 1 フレームでは道を引かず、次のフレームから引く', () => {
+    const g = newGame();
+    noRaids(g);
+    const d = g.clock.day;
+    g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
+    const [a] = twoTravellers(g);
+    g.update(STEP, null);
+    expect(g.clock.day).toBe(d + 1);
+    expect(a.pathFor).toBe('trip?');
+    g.update(STEP, null);
+    expect(a.pathFor).toBe('trip');
+  });
+
+  test('道を待っている旅人は、保存して読み込んでも、続きのフレームで道を引く', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    const g2 = reload(g);
+    const a2 = g2.resident(a.id)!;
+    expect(a2.pathFor).toBe('trip?');
+    g2.update(STEP, null);
+    expect(a2.pathFor).toBe('trip');
+    expect(a2.path.length).toBeGreaterThan(0);
+  });
+
+  test('聖堂へ逃げかけて別の道（聖堂への道）を持ったままの旅人は、旅の道を引き直す（聖堂への道の続きで、まっすぐ歩かない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
+    // 聖堂へ逃げかけた時の、住民の歩みの道（行き先と地面の版の印）。
+    a.pathFor = `${Math.round(a.x)},${Math.round(a.y - 50)},${g.world.navVersion}`;
+    a.path = [];
+    g.update(STEP, null);
+    expect(['trip?', 'trip']).toContain(a.pathFor);
+    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' && a.path.length > 0 })).toBe(true);
+  });
+
+  test('夜に聖堂へ逃げ始めた旅人は、主人公の近さの境目の外へ出ても逃げ続ける（境目で逃げると旅を行き来して、道を引き直し続けない）', () => {
+    const g0 = newGame();
+    noRaids(g0);
+    toDay(g0);
+    const [a0] = twoTravellers(g0);
+    expect(run(g0, 5, { step: STEP, until: () => a0.pathFor === 'trip' })).toBe(true);
+    jumpToDusk(g0);
+    run(g0, 2, { step: STEP, until: () => a0.state === 'flee' });
+    expect(a0.state).toBe('flee');
+    // 逃げている途中は、保存して読み込んでも逃げ続ける。
+    const g = reload(g0), a = g.resident(a0.id)!;
+    // 主人公を、旅人からちょうど近さの境目の外に置き続ける（世界の真ん中の向きに）。
+    const toward = Math.atan2(WORLD_H / 2 - a.y, WORLD_W / 2 - a.x);
+    let replanned = false;
+    run(g, 3, {
+      step: STEP,
+      each: () => {
+        place(g, a.x + Math.cos(toward) * (DETAIL_NEAR + 50), a.y + Math.sin(toward) * (DETAIL_NEAR + 50));
+        if (a.pathFor === 'trip?' || a.pathFor === 'trip') replanned = true;
+      },
+    });
+    expect(replanned).toBe(false);
+    expect(['flee', 'inside']).toContain(a.state);
+  });
+
+  test('夜に逃げ込む聖堂の戸口へ道のない旅人は、離れた所から聖堂の中へ飛んで入らない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    // 集落から離れた所まで歩かせる（聖堂のそばでは、すぐ逃げ込んでしまう）。
+    expect(run(g, 60, { step: STEP, until: () => Math.hypot(a.x - g.home.x, a.y - g.home.y) > 500 })).toBe(true);
+    jumpToDusk(g);
+    run(g, 2, { step: STEP, until: () => a.state === 'flee' });
+    expect(a.state).toBe('flee');
+    // 旅人のまわりを塞ぐ（囲いの中は空いているが、外へは出られない）。
+    const w = g.world, c = w.cellOf(a.x, a.y);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) w.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    w.navVersion++;
+    const x0 = a.x, y0 = a.y;
+    run(g, 10, { step: STEP });
+    expect(a.trip!.shelter).toBeUndefined();
+    expect(Math.hypot(a.x - x0, a.y - y0)).toBeLessThan(3 * CELL);
+  });
+
+  test('道を引きかけの旅人が聖堂に入る（道を待つ所まで来ない）と、引きかけの道を放し、ほかの旅人が引ける', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a, b] = twoTravellers(g);
+    // 引きかけの道を作る（少しだけ探した経路探索）。
+    const job = new PathJob(g.world, a.x, a.y, a.trip!.tx, a.trip!.ty, -1, 400000);
+    job.step(1);
+    expect(job.done).toBe(false);
+    g.tripPlan = { rid: a.id, tx: a.trip!.tx, ty: a.trip!.ty, job };
+    a.trip!.shelter = g.home.id;
+    g.update(STEP, null);
+    expect(g.tripPlan?.rid).not.toBe(a.id);
+    expect(run(g, 5, { step: STEP, until: () => b.pathFor === 'trip' })).toBe(true);
+  });
+});
+

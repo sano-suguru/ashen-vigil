@@ -1,6 +1,6 @@
-// 長く流す確かめ：時が流れる仕組み（設計書 §26 D。人生の中では使わなくなったが、道具と人生の間の早送りの土台。§33）。
-//   一生をまたいで何十日も流しても壊れず、重さの上限を超えない。
-//   重さの上限：流す一日あたり 1.5 秒（決めた時の値 30〜170 ms。人口の多い世界ほど重い）。
+// 長く流すテスト：時が流れる仕組み（設計書 §26 D。人生の中では使わなくなったが、道具と人生の間の早送りの土台。§33）。
+//   一生をまたいで何十日も流しても壊れず、負荷の上限を超えない。
+//   負荷の上限：流す一日あたり 1.5 秒（決めた時の値 30〜170 ms。人口の多い世界ほど重い）。
 //              一年（20 日。§33）を一度に流す 30 秒（一日あたりの上限の 20 日分）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -11,11 +11,12 @@ import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import { broken } from './long-run';
 import { jumpToDusk, run } from '../helpers/game';
+import { cpuMs } from '../helpers/cpu';
 
 const LIMIT = { flowDayMs: 1500, oneYearMs: 30000 };
 
-describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
-  test('一生をまたいで 120 日流しても壊れず、重さの上限を超えない', () => {
+describe.each([777, 4242])('時を流し続ける（シード %i）', (seed) => {
+  test('一生をまたいで 120 日流しても壊れず、負荷の上限を超えない', () => {
     const g = new Game(seed, undefined, { birth: 'farmer' });
     let worst = 0, flowDays = 0, flowMs = 0, lives = 1;
     const problems: string[] = [];
@@ -32,9 +33,9 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       const p = Hero.restPlace(g);
       if (p) { g.body.x = p.x; g.body.y = p.y; }
       g.life.flowDay = -99;
-      const d0 = g.clock.day, t0 = performance.now();
+      const d0 = g.clock.day, t0 = cpuMs();
       const f = Flow.run(g, 1);
-      const ms = performance.now() - t0;
+      const ms = cpuMs() - t0;
       flowMs += ms;
       flowDays += g.clock.day - d0;
       worst = Math.max(worst, ms);

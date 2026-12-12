@@ -1,4 +1,5 @@
 // 通しの流れ：屍者に襲われて死ぬ → 亡骸 → 司祭が弔う／弔えなければ翌晩に起き上がる → 騎士が討つ → 骨と墓碑（設計書 §19）。
+import * as Downed from '../../src/game/downed';
 import { expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -12,7 +13,8 @@ function killedByZombie(g: Game, r: Resident): void {
   r.hp = 5;
   const z = g.spawnUndead('zombie', r.x + 6, r.y, -1);
   z.sid = r.sid;
-  run(g, 60, { each: () => { if (r.alive) { z.x = r.x + 6; z.y = r.y; } }, until: () => !r.alive });
+  // 体力が尽きた大人は倒れ伏す（§45）。そばに味方が立っていれば屍者は狙わないので、倒れたらとどめを刺す。
+  run(g, 60, { each: () => { if (r.down) Downed.struckDown(g, r); if (r.alive) { z.x = r.x + 6; z.y = r.y; } }, until: () => !r.alive });
   g.undead = g.undead.filter((u) => u !== z);
 }
 
@@ -46,7 +48,7 @@ test('弔えなかった亡骸は翌晩その人の姿で起き上がり、主�
   // 噛まれて感染していれば同じ晩に起き上がるので、感染していない亡骸にする（翌晩に起き上がる）。
   const c = g.corpses.find((o) => o.rid === v.id)!;
   c.infected = undefined; c.riseDay = g.clock.day + 1;
-  // 屍喰い鴉についばまれると同じ晩に起き上がるので、この確かめでは鴉を寄せつけない（§28）。
+  // 屍喰い鴉についばまれると同じ晩に起き上がるので、このテストでは鴉を寄せつけない（§28）。
   const keepCrowsOff = () => { each(); c.bareT = 0; };
   toDusk(g, { each: keepCrowsOff });
   toDawn(g, { each: keepCrowsOff });

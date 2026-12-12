@@ -1,10 +1,10 @@
-// 主人公の集落の夜襲と人の出入りを、夜ごとに並べる。npm run sim:raid -- <日数> <種…> [--away] [--birth=farmer]
-//   主人公は何もしない（倒れないよう毎コマ体を戻す）。--away なら主人公を世界の隅に置き、主人公の集落も数字で進める。
+// 主人公の集落の夜襲と人の出入りを、夜ごとに並べる。npm run sim:raid -- <日数> <シード…> [--away] [--birth=farmer]
+//   主人公は何もしない（倒れないよう毎フレーム体を戻す）。--away なら主人公を世界の隅に置き、主人公の集落も数字で進める。
 //   夜ごとに：襲撃の大きさと強さ・守りの数字（life.ts の defenseOf）・人の数・見張りと騎士の数・出た敵と討った数・
-//   数字の夜襲（resolveRaid）なら出たはずの死者の見込みと、実際にその夜に死んだ人（死因ごと）。集落が落ちた夜も一行に出す。
+//   数字の夜襲（resolveRaid）なら出たはずの死者の期待値と、実際にその夜に死んだ人（死因ごと）。集落が落ちた夜も一行に出す。
 //   最後に、人の出入り（夜と昼の死と死因・出ていった・移ってきた・生まれた）をまとめる。
 //   一人ずつ動かす時と数字で進める時の夜襲の重さを比べ、守り手や人の出入りを変えた時に前後を比べる。通る・通らないはない。
-//   種を並べると前の種の覚えが残って成り行きが変わることがあるので、前後を比べる時は種ごとに別に走らせる。
+//   シードを並べると前のシードの覚えが残って成り行きが変わることがあるので、前後を比べる時はシードごとに別に走らせる。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
 import { defenseOf } from '../../src/game/life';
@@ -19,7 +19,7 @@ const r1 = (v: number) => v.toFixed(1);
 const CORNER = 150;
 
 /**
- * 数字の夜襲の死者の見込み（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均。鐘と大群の騎士の決まりは入れない）。
+ * 数字の夜襲の死者の期待値（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均。鐘と大群の騎士の決まりは入れない）。
  * 夕方の強さのすべてと夕方の守りで数える（一人ずつ動かす夜に、その夜を丸ごと数字で決めたらどうだったか）。
  */
 function numericDeaths(budget: number, def: number): number {
@@ -62,7 +62,7 @@ for (const seed of seeds) {
     g.body.hp = g.body.maxHp;
     g.body.dead = false;
     place();
-    // 夜の始まり（日暮れの一コマの死も、その夜に数えるよう、人の出入りより先に開く）。
+    // 夜の始まり（日暮れの 1 フレームの死も、その夜に数えるよう、人の出入りより先に開く）。
     if (g.night && !wasNight && home.raid && !home.fallen) {
       night = {
         day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), pop: g.rOf(home).length,
@@ -78,7 +78,7 @@ for (const seed of seeds) {
       if (!p) { if (r.alive && h) add('生まれた・来た'); prev.set(r.id, { alive: r.alive, home: h }); continue; }
       if (p.alive && !r.alive && p.home) {
         const k = causeOf(r.deathCause);
-        // 夜の死は、夜の間の死と、夜明けの一コマで数字で決まった襲撃の死（数字の夜襲・人狼など）。
+        // 夜の死は、夜の間の死と、夜明けの 1 フレームで数字で決まった襲撃の死（数字の夜襲・人狼など）。
         const ofNight = !!night && (g.night || RAID_DEATH.test(r.deathCause ?? ''));
         add(`死（${ofNight ? '夜' : '昼'}）${k}`);
         // その夜の列には、襲撃の死（死者・獣に殺された・数字の夜襲）だけを数える。感染・老衰・飢えなどは入れない。
@@ -95,7 +95,7 @@ for (const seed of seeds) {
     if (home.fallen) { fellDay = g.clock.day; break; }
     wasNight = g.night;
   }
-  console.log(`== 種 ${seed}${away ? '（主人公は世界の隅）' : ''}　${fellDay ? `${fellDay}日目に落ちた` : `${days}日まで残った`}　人 ${pop0}→${g.rOf(home).length}　夜の死者：数字なら≈${r1(sumPred)}・実際 ${sumReal}`);
+  console.log(`== シード ${seed}${away ? '（主人公は世界の隅）' : ''}　${fellDay ? `${fellDay}日目に落ちた` : `${days}日まで残った`}　人 ${pop0}→${g.rOf(home).length}　夜の死者：数字なら≈${r1(sumPred)}・実際 ${sumReal}`);
   for (const r of rows) console.log(r);
   console.log(`  人の出入り：${Object.entries(flow).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('・') || 'なし'}`);
 }

@@ -1,10 +1,10 @@
 // 門の開け閉め（設計書 §31「門は昼に開き、夜に閉ざす」）。
-// 門は夜明けに開き、日暮れに閉まる。開いている門の升目は誰でも通れる（N_FREE。アンデッドも）。
-// 閉じた門の升目は N_GATE：住民も主人公も通れず、アンデッドには壊さないと通れない物。
+// 門は夜明けに開き、日暮れに閉まる。開いている門のマスは誰でも通れる（N_FREE。アンデッドも）。
+// 閉じた門のマスは N_GATE：住民も主人公も通れず、アンデッドには壊さないと通れない物。
 // 夜に門を通りたい住民・旅人・NPC の騎士が閉じた門に突き当たると、見張り（いなければ誰か）が少しだけ開けて通し、
 // 通ったらすぐ閉める（少し開いている間は、近くのアンデッドも通れる）。主人公は門の外からは叩いて開けてもらう。
 // 門は重く、戸は時間をかけて動く（g.gateSwing）。開き切るまでは通れず、閉め始めたらもう通れない。
-// 開け閉めでは歩ける升目を作り直さず、門の升目だけを書き換える。
+// 開け閉めでは歩けるマスを作り直さず、門のマスだけを書き換える。
 import type { Game } from './game';
 import type { Building } from './types';
 import { isGate, type GateType } from './buildings';
@@ -12,11 +12,13 @@ import { N_FREE as N_FREE_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_GATE = N_GATE_;
 import { GATE_FRAMES } from '../art/kinds';
+import { npcPresent as npcPresent_ } from './whereabouts';
+const npcPresent = npcPresent_;
 
 /**
- * 戸の升目を選ぶ半幅（門の真ん中から、門の向きに）。中心がこの内にある升目だけが開け閉めされ、外は柵と同じく塞がる。
+ * 戸のマスを選ぶ半幅（門の真ん中から、門の向きに）。中心がこの内にあるマスだけが開け閉めされ、外は柵と同じく塞がる。
  * 木の門は二本の門柱の間（模型の x 6〜26、半幅 10）、石の門はアーチの内（模型の x 9〜22、半幅 7）を、
- * 升目の並びに関わらず細くなりすぎないよう少し広く取る（まっすぐな門で、木は 3 升目ほど、石は 2 升目）。
+ * マスの並びに関わらず細くなりすぎないよう少し広く取る（まっすぐな門で、木は 3 マスほど、石は 2 マス）。
  */
 export const DOOR_HALF: Record<GateType, number> = { palisade_gate: 11, stonewall_gate: 8 };
 
@@ -74,12 +76,12 @@ function wantOpen(g: Game, b: Building): boolean {
   return !!b.open || (g.gateAjar.get(b.id) ?? 0) > 0;
 }
 
-/** 歩ける升目の上で、その門が開いているか（通れるか）。 */
+/** 歩けるマスの上で、その門が開いているか（通れるか）。 */
 export function passableNow(g: Game, b: Building): boolean {
   return g.gateNavOpen.get(b.id) ?? !!b.open;
 }
 
-/** 門の升目に誰か（人・アンデッド・獣）が立っているか。立っている間は閉めない（閉じ込めない）。 */
+/** 門のマスに誰か（人・アンデッド・獣）が立っているか。立っている間は閉めない（閉じ込めない）。 */
 function occupied(g: Game, cells: number[]): boolean {
   const w = g.world;
   const on = (x: number, y: number) => cells.includes(w.cellOf(x, y));
@@ -93,13 +95,13 @@ function occupied(g: Game, cells: number[]): boolean {
     if (!r.trip && !g.detailed.has(r.sid)) continue;
     return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && on(n.x, n.y)) return true;
+  for (const n of g.npcs) if (npcPresent(n) && on(n.x, n.y)) return true;
   for (const u of g.undead) if (u.deadT <= 0 && on(u.x, u.y)) return true;
   for (const a of g.animals) if (on(a.x, a.y)) return true;
   return false;
 }
 
-/** 門の升目を書き換える。 */
+/** 門のマスを書き換える。 */
 function write(g: Game, b: Building, open: boolean): void {
   const cells = g.gateCells.get(b.id);
   g.gateNavOpen.set(b.id, open);
@@ -107,12 +109,12 @@ function write(g: Game, b: Building, open: boolean): void {
   const nav = g.world.nav;
   for (const k of cells) nav[k] = open ? N_FREE : N_GATE;
   // 住民の道は門の開け閉めに関わらず引ける（閉じた門は突き当たれば開けてもらえる）ので、道は引き直させない。
-  // アンデッドの流れ場だけ計算し直す。
+  // アンデッドのフローフィールドだけ計算し直す。
   g.world.gateVersion++;
   g.flowDirty = true;
 }
 
-/** 開けておきたい状態に、升目を合わせる。閉める時に誰かが門の中にいれば、出るまで待つ。 */
+/** 開けておきたい状態に、マスを合わせる。閉める時に誰かが門の中にいれば、出るまで待つ。 */
 export function sync(g: Game, b: Building): void {
   if (!g.gateCells.has(b.id)) return;
   const want = wantOpen(g, b);
@@ -130,7 +132,7 @@ export function sync(g: Game, b: Building): void {
   }
   if (now === false) {
     g.gatePending.delete(b.id);
-    // 開き切る前に閉めた：戸は開きかけから合わさる（升目はまだ閉じたまま）。
+    // 開き切る前に閉めた：戸は開きかけから合わさる（マスはまだ閉じたまま）。
     const sw = g.gateSwing.get(b.id);
     if (g.gateOpening.delete(b.id) && sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
     return;
@@ -144,19 +146,19 @@ export function sync(g: Game, b: Building): void {
   if (sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
 }
 
-/** 歩ける升目を作り直す間：門の升目を覚える（village.ts の rebuildNav から）。 */
+/** 歩けるマスを作り直す間：門のマスを覚える（village.ts の rebuildNav から）。 */
 export function register(g: Game, b: Building, cells: number[]): void {
   if (b.open == null) b.open = !g.night;
   g.gateCells.set(b.id, cells);
 }
 
-/** 作り直す前に、覚えていた門の升目を忘れる（壊れた・取り払った門を残さない）。 */
+/** 作り直す前に、覚えていた門のマスを忘れる（壊れた・取り払った門を残さない）。 */
 export function forgetCells(g: Game): void {
   g.gateCells.clear();
 }
 
 /**
- * 作り直した後：門の升目を今の開け閉めの状態で書く（後から隣の柵に上書きされた升目は柵のまま）。
+ * 作り直した後：門のマスを今の開け閉めの状態で書く（後から隣の柵に上書きされたマスは柵のまま）。
  * もう門でなくなった物の覚えを消し、閉め待ちの門を合わせる。
  */
 export function afterRebuild(g: Game): void {
@@ -216,9 +218,9 @@ export function called(g: Game, b: Building): boolean {
 }
 
 /**
- * 閉じた門に突き当たった（住民・旅人・NPC の騎士。毎コマ呼ぶ）。見張り（いなければ誰か）が閂を外し、少しだけ開けて通す。
+ * 閉じた門に突き当たった（住民・旅人・NPC の騎士。毎フレーム呼ぶ）。見張り（いなければ誰か）が閂を外し、少しだけ開けて通す。
  * 集落に生きている住民が一人もいなければ、開ける者はいない。
- * 何人が同時に突き当たっても待つ時間は同じ（このコマに突き当たったことだけを覚え、待った時間は update が足す）。
+ * 何人が同時に突き当たっても待つ時間は同じ（このフレームに突き当たったことだけを覚え、待った時間は update が足す）。
  */
 export function knock(g: Game, id: number): void {
   const b = g.building(id);
@@ -264,9 +266,9 @@ export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number
   }
 }
 
-/** 毎コマ：突き当たられた門を開ける・少し開けた門を閉める・閉め待ちの門を閉める。 */
+/** 毎フレーム：突き当たられた門を開ける・少し開けた門を閉める・閉め待ちの門を閉める。 */
 export function update(g: Game, dt: number): void {
-  // 前のコマに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待ちを忘れる。
+  // 前のフレームに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待ちを忘れる。
   for (const id of [...g.gateKnock.keys()]) if (!g.gateKnocked.has(id)) g.gateKnock.delete(id);
   for (const id of g.gateKnocked) {
     const b = g.building(id);

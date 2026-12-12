@@ -88,7 +88,7 @@ function family() {
   return { g, r, sp, kid, stranger, s };
 }
 
-// つながりのある人の弔いで哀歌が鳴ることは、弔いの確かめ（funeral.test.ts）にある。
+// つながりのある人の弔いで哀歌が鳴ることは、弔いのテスト（funeral.test.ts）にある。
 describe('人生の出来事の音楽（§35）', () => {
   test('つながりのある人：家族（連れ合い・子・親・孫・兄弟姉妹）だけ', () => {
     const { g, r, sp, kid, stranger, s } = family();

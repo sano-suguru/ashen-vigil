@@ -8,8 +8,8 @@ import * as Residents from '../../src/game/residents';
 import { buildModel, snowCover, treeVariant } from '../../src/art/models';
 import { RING_R } from '../../src/game/constants';
 import * as Life from '../../src/game/life';
-import { newGame, reload, run, toDay } from '../helpers/game';
-import { seasonOf } from '../../src/game/time';
+import { newGame, reload, run, toDay, STEP } from '../helpers/game';
+import { seasonOf, dayLen, nightLen } from '../../src/game/time';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 
@@ -18,7 +18,7 @@ function farTree(g: Game): number {
   return g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
 }
 
-/** 春の夜明けの直前まで（冬は木が育たないので、確かめを季節に振り回されないように）。 */
+/** 春の夜明けの直前まで（冬は木が育たないので、テストを季節に振り回されないように）。 */
 function notWinter(g: Game): void {
   while (seasonOf(g.cal, g.clock.day) === 3 || seasonOf(g.cal, g.clock.day + 1) === 3) g.clock.day++;
 }
@@ -32,7 +32,7 @@ describe('木は切り株から生えて育つ', () => {
     p.kind = 'stump';
     p.amount = 0;
     g.world.clearProp(i);
-    // 生えるまで夜明けを重ねる（見込みは一日 5%）。
+    // 生えるまで夜明けを重ねる（確率は一日 5%）。
     for (let k = 0; k < 400 && p.kind === 'stump'; k++) Growth.onDawn(g);
     expect(p.kind).toBe('tree');
     expect(p.amount).toBe(0);
@@ -48,7 +48,7 @@ describe('木は切り株から生えて育つ', () => {
     expect(Growth.growScale(p.grow)).toBe(1);
   });
 
-  test('育ちきった木は、その升目だけを塞ぎ（建物を含めた通行も）、屍者の進路を計算し直させる', () => {
+  test('育ちきった木は、そのマスだけを塞ぎ（建物を含めた通行も）、屍者の進路を計算し直させる', () => {
     const g = newGame();
     notWinter(g);
     const w = g.world;
@@ -69,7 +69,7 @@ describe('木は切り株から生えて育つ', () => {
     expect(w.baseNav[k]).not.toBe(0);
     expect(w.nav[k]).not.toBe(0);
     expect(g.flowDirty).toBe(true);
-    // 地図全体は作り直さない（塞いだ升目は塊分けの覚えに書いてある）。
+    // 地図全体は作り直さない（塞いだマスは塊分けの覚えに書いてある）。
     expect(w.baseVersion).toBeGreaterThan(base);
     expect(w.landNoted).toBe(w.baseVersion);
   });
@@ -142,7 +142,7 @@ describe('木は切り株から生えて育つ', () => {
     expect(h.world.props[i].grow).toBe(0.5);
   });
 
-  test('屍者や騎士の立っている所では、若木は育ちきらない（塞がった升目に閉じ込めない）。離れれば育ちきる', () => {
+  test('屍者や騎士の立っている所では、若木は育ちきらない（塞がったマスに閉じ込めない）。離れれば育ちきる', () => {
     const g = newGame();
     notWinter(g);
     const p = g.world.props[farTree(g)];
@@ -256,6 +256,33 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     expect((r.carrying as Resident['carrying'])?.res).not.toBe('wood');
     run(g, 8);
     expect(p.amount).toBe(0);
+  });
+
+  test('木を切る・育てるのは、夜が明けた 1 フレームではなく次のフレーム（夜明けのフレームを軽くする）。読み込んでも続きのフレームで切る', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    const d = g.clock.day;
+    g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    g.update(STEP, null);
+    expect(g.clock.day).toBe(d + 1);
+    expect(s.woodCut).toBe(Growth.WOOD_PER_TREE * 5);
+    const g2 = reload(g);
+    for (const x of [g, g2]) {
+      x.update(STEP, null);
+      expect(x.settlement(s.id)!.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
+    }
+  });
+
+  test('フレームを挟まずに夜明けが続いても（夜を飛ばす時）、前の夜明けの木切りを済ませてから次の夜明けに進む', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    toDay(g);
+    g.passNight();
+    expect(g.dawnStage).toBeGreaterThan(0);
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    g.passNight();
+    expect(s.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
   });
 
   test('主人公の近くで一人ずつ動かしている集落では切らない（住民が実際に切る）', () => {

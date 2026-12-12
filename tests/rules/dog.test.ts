@@ -24,7 +24,7 @@ function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'
   return pack;
 }
 
-/** 群れが的を見失わないように、毎コマ的を主人公に保つ（ほかの者を狙わせない）。 */
+/** 群れが的を見失わないように、毎フレーム的を主人公に保つ（ほかの者を狙わせない）。 */
 const holdTarget = (g: Game) => () => { for (const u of g.undead) { u.burnT = 0; if (u.kind === 'dog' && u.flee == null) u.targetKind = 'body'; } };
 
 describe('屍犬', () => {
@@ -82,6 +82,17 @@ describe('屍犬', () => {
     expect(pack[3].flee).toBeDefined();
     run(g, PACK.fleeTime + 0.5, { each: () => { for (const u of g.undead) u.burnT = 0; } });
     expect(pack[2].deadT).toBeGreaterThan(0);
+  });
+
+  test('噛みつく構えの途中で群れが崩れた犬は、構えた姿のまま逃げない（構えを解いて逃げる）', () => {
+    const g = newGame();
+    const pack = packNearBody(g, 4);
+    pack[2].winding = true; pack[2].attackT = 0.1;
+    UndeadSys.damageUndead(g, pack[0], 999, 0, 0);
+    UndeadSys.damageUndead(g, pack[1], 999, 0, 0);
+    let moved = 0;
+    run(g, 1, { each: () => { for (const u of g.undead) u.burnT = 0; }, until: () => { if (pack[2].moving) { moved++; expect(pack[2].winding).toBe(false); } return false; } });
+    expect(moved).toBeGreaterThan(0);
   });
 
   test('廃村と古戦場から来る群れの屍者の枠の 6% ほどが、三〜四匹の群れになる。5 日目から、一つの襲撃に二つまで', () => {

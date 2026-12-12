@@ -1,11 +1,16 @@
-// 住民の動きの拍子（src/game/motion.ts）：描く姿のコマと、打つ音・木屑が出る瞬間がそろうこと。持ち替える物。攻撃の姿のコマ。
+// 住民の動きの拍子（src/game/motion.ts）：描く姿のフレームと、打つ音・木屑が出る瞬間がそろうこと。持ち替える物。攻撃の姿のフレーム。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
+import { USTATS } from '../../src/game/undead';
+import { struckSpan as beatSpan } from '../../src/game/beat';
+import { BUILD_DEFS } from '../../src/game/buildings';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
-import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { dayLen } from '../../src/game/time';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { leave as leaveOf } from '../../src/game/residents';
 
 function village(g: Game): Settlement {
   noRaids(g);
@@ -33,7 +38,7 @@ function atWork(g: Game, s: Settlement, r: Resident, kind: 'chop' | 'mine'): num
 }
 
 describe('働く拍子', () => {
-  test('打つ瞬間（音と木屑が出る所）は、いつも「打つ」コマに入る所', () => {
+  test('打つ瞬間（音と木屑が出る所）は、いつも「打つ」フレームに入る所', () => {
     let hits = 0;
     for (let a = 0; a < Motion.BEAT * 6; a += 0.01) {
       if (!Motion.beatHit(a, a + 0.01)) continue;
@@ -42,6 +47,18 @@ describe('働く拍子', () => {
       expect(Motion.workFrame(a + 0.01)).toBe(2); // 打った時は打つ姿
     }
     expect(hits).toBe(6);
+  });
+
+  test('一振りごとに進む仕事の量は、振り始めてから最後に当たった所までの長さ（手を止めた所で振り直しても、多く数えない）', () => {
+    for (const [end, step] of [[0.5, 0.01], [1.3, 0.01], [2.0, 0.01], [7.7, 0.01], [7.7, 1.9], [30, 7]]) { // 大きく時を進めても同じ
+      let sum = 0, last = 0;
+      for (let a = 0; a < end; a += step) {
+        const span = beatSpan(a, a + step);
+        if (span) { sum += span; last = a + step; }
+      }
+      const lastHit = Math.floor(last / Motion.BEAT - 0.55) * Motion.BEAT + 0.55 * Motion.BEAT;
+      expect(sum, `${end}`).toBeCloseTo(last ? lastHit : 0, 6);
+    }
   });
 
   test('溜め（振り上げる途中・振り上げ切る）は長く、打つ姿は短い', () => {
@@ -68,6 +85,76 @@ describe('働く拍子', () => {
     expect(chops).toBeGreaterThanOrEqual(4);
     expect(chops).toBeLessThanOrEqual(6);
     expect(chips.size).toBe(chops);
+  });
+
+  test('木の前に着いた住民は振り上げてから打ち、切り終えて木材を持つのは斧が当たった刻み', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const tree = g.world.props[atWork(g, s, r, 'chop')];
+    r.task!.phase = 0; // 着いた所から（歩いた拍子のまま打ち始めない）
+    r.anim = 1.2; // 歩いてきた拍子は、打つ瞬間の手前
+    let first = -1, t = 0, endHit = false;
+    for (let i = 0; i < 60 * 9; i++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+      const hit = g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y);
+      if (hit && first < 0) first = t;
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) { endHit = hit; break; }
+    }
+    expect(r.carrying?.res).toBe('wood');
+    expect(first).toBeGreaterThan(0.3); // 振り上げる姿を見せてから、一振り目が当たる
+    expect(endHit).toBe(true);
+  });
+
+  test('住民が建てる時は、槌が当たった刻みにだけ建ち進む', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    r.x = b.doorX; r.y = b.doorY + 4;
+    r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+    let steps = 0, quiet = 0;
+    for (let i = 0; i < 60 * 3; i++) {
+      for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null; // ほかの者の槌と混ざらないように
+      const before = b.progress;
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      const hammer = g.sfx.some((e) => e.name === 'hammer' && e.x === b.x && e.y === b.y);
+      if (b.progress > before) { steps++; expect(hammer).toBe(true); } else if (r.task?.kind === 'build' && r.task.phase === 1) quiet++;
+    }
+    expect(steps).toBeGreaterThanOrEqual(3);
+    expect(quiet).toBeGreaterThan(steps * 10); // 振り上げている間は進まない
+  });
+
+  test('建てる手を短く止めては始め直しても、働いた時間より多くは建ち進まない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    let worked = 0;
+    for (let bout = 0; bout < 10; bout++) {
+      r.x = b.doorX; r.y = b.doorY + 4;
+      r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+      for (let i = 0; i < 30; i++) { // 0.5 秒ずつ
+        for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null;
+        g.update(1 / 60, null);
+        if (r.task?.kind === 'build' && r.task.phase === 1) worked += 1 / 60;
+      }
+    }
+    const gained = (b.progress - 0.2) * BUILD_DEFS.house.work; // 建ち進んだ分を、働いた秒に直す（技の倍率は 1 前後）
+    expect(gained).toBeGreaterThan(0);
+    expect(gained).toBeLessThanOrEqual(worked * 1.2);
   });
 
   test('石を割る住民は、つるはしの音（金槌の音の使い回しではない）', () => {
@@ -165,6 +252,7 @@ describe('薬草を摘む姿', () => {
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
     r.inside = null;
     r.x = p.x; r.y = p.y + 7;
+    g.body.x = p.x + 40; g.body.y = p.y; // 音は主人公の近くでだけ鳴る
     const pick = () => { r.task = { kind: 'chop', phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 }; };
     for (const job of ['farmer', 'carpenter', 'hunter', 'watchman'] as const) {
       r.job = job; pick();
@@ -235,6 +323,19 @@ describe('弔いの祈りの姿', () => {
       }
       expect(seen, kind).toEqual([0, 1, 0, 1]);
     }
+  });
+});
+
+describe('祈りの音', () => {
+  test('司祭の癒しの音は、両手を天へ掲げている時にだけ、祈りの一巡りに一度鳴る', () => {
+    const dt = 1 / 60;
+    let n = 0;
+    for (let t = 0; t < Motion.PRAY_CYCLE * 5; t += dt) {
+      if (!Motion.prayChime(t, t + dt, true)) continue;
+      n++;
+      expect(Motion.priestFrame(t + dt)).toBe(0);
+    }
+    expect(n).toBe(5);
   });
 });
 
@@ -346,6 +447,20 @@ describe('攻撃の姿', () => {
   });
 });
 
+describe('屍者の振りの姿', () => {
+  test('どの種類も、当たる前に振り下ろす姿を見せ、当たるまで溜めの姿を長く保つ', () => {
+    for (const kind of Object.keys(USTATS) as (keyof typeof USTATS)[]) {
+      const wind = USTATS[kind].wind;
+      // 当たる直前の数刻み（1/60 秒）は振り下ろす姿。
+      expect(Motion.undeadSwingFrame(wind - 1 / 60, wind), kind).toBe(1);
+      expect(Motion.undeadSwingFrame(wind - 3 / 60, wind), kind).toBe(1);
+      // 溜めの半ばと、振り下ろす秒より前は、まだ溜めの姿（振り下ろしたまま待たない）。
+      expect(Motion.undeadSwingFrame(wind * 0.5, wind), kind).toBe(0);
+      expect(Motion.undeadSwingFrame(wind - Motion.UNDEAD_STRIKE - 0.01, wind), kind).toBe(0);
+    }
+  });
+});
+
 describe('狩りの姿', () => {
   test('弓を上げる → 引き絞って狙う → 放つ → 弓を下ろす。初めの一矢は放つ姿から始めない', () => {
     expect([0.1, 0.9, 1.5, 2.1].map((t) => Motion.huntFrame({ t, n: 0 }))).toEqual([0, 0, 1, 1]);
@@ -429,6 +544,30 @@ describe('剣の弧（騎士・主人公）', () => {
   });
 });
 
+describe('騎士が木を伐る・石を割る姿', () => {
+  test('住民と同じ 4 フレーム：溜めで右の肩の後ろへ引き（斧は胴をひねる）、打つ姿は体の前。両手とも柄を握る', async () => {
+    const { rigWork, knWorkTrail } = await import('../../src/art/stack/knight');
+    for (const hold of ['axe', 'pick'] as const) {
+      const up = rigWork(hold, 1), hit = rigWork(hold, 2);
+      expect(hit.handR[1]).toBeGreaterThan(3); // 打つ時は体の前
+      expect(up.handR[1]).toBeLessThan(hit.handR[1] - 3); // 溜めは後ろへ引く
+      if (hold === 'axe') { expect(up.twist!).toBeGreaterThan(0.5); expect(hit.handR[2]).toBeLessThan(20); } // 腰の高さを横へ
+      else expect(up.handR[2]).toBeGreaterThan(24); // 頭の上から
+      for (let f = 0; f < 4; f++) {
+        const r = rigWork(hold, f), d = [r.handL[0] - r.handR[0], r.handL[1] - r.handR[1], r.handL[2] - r.handR[2]];
+        const len = Math.hypot(d[0], d[1], d[2]), t = r.tool!, along = -(d[0] * t[0] + d[1] * t[1] + d[2] * t[2]) / Math.hypot(t[0], t[1], t[2]);
+        expect(along).toBeCloseTo(len, 3); // 左手は柄の上（右手から柄の尻の側）
+      }
+      expect(knWorkTrail(hold, 2)).not.toBeNull();
+      expect(knWorkTrail(hold, 1)).toBeNull();
+    }
+    // 槌は片手で振り上げて打ち下ろす。
+    const up = rigWork('hammer', 1), hit = rigWork('hammer', 2);
+    expect(up.handR[2]).toBeGreaterThan(hit.handR[2] + 6);
+    expect(hit.handR[1]).toBeGreaterThan(3);
+  });
+});
+
 describe('槍の突き（§38）', () => {
   const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };
@@ -480,5 +619,106 @@ describe('槍の突き（§38）', () => {
     const end = tr[tr.length - 1].p;
     expect(near(end, tip(b.handR, b.tool, 12.6))).toBeGreaterThan(4); // 穂先より先まで
     expect(end[1]).toBeGreaterThan(b.handR[1] + 12.6);
+  });
+});
+
+describe('仕事から帰る姿', () => {
+  test('夕暮れに木を伐っていた住民は、家へ帰る者も夜番の持ち場へ行く者も、斧を振る姿のまま歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const rs = g.rOf(s).filter((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight');
+    // 夕暮れの直前へ飛ばし、皆を木を伐る最中にして、帰り道・持ち場への道を見る。
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
+    for (const r of rs) { atWork(g, s, r, 'chop'); r.state = 'work'; r.moving = false; }
+    let walked = 0, bad = 0;
+    run(g, 20, {
+      each: () => {
+        for (const r of rs) if (r.inside == null && r.moving) { walked++; if (r.state === 'work') bad++; }
+      },
+    });
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+});
+
+describe('前の行動の姿を引きずらない', () => {
+  /** 歩いている間に描かれた姿（攻撃・働く姿で歩いたら、その数を返す）。 */
+  const watchWalk = (g: Game, rs: Resident[], sec: number, also?: () => void) => {
+    let walked = 0, bad = 0;
+    // 1 フレーム進めた後の姿を見る（until は進めた後に呼ばれる）。
+    run(g, sec, {
+      each: also,
+      until: () => {
+        for (const r of rs) {
+          if (r.inside != null || !r.alive || !r.moving) continue;
+          walked++;
+          const p = Motion.groundPose(g, r).pose;
+          if (p === 'attack' || p === 'work') bad++;
+        }
+        return false;
+      },
+    });
+    return { walked, bad };
+  };
+
+  test('槍を引きかけたまま夜が明けた夜番は、構えた姿のまま家へ歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const duty = Watch.dutyOf(g, s).map((id) => g.resident(id)!).filter((r) => r && r.alive);
+    expect(duty.length).toBeGreaterThan(0);
+    // 敵と打ち合う最中に夜が明けた所（構えの途中・溜め）にする。
+    jumpToDawn(g);
+    for (const r of duty) { if (r.inside != null) leaveOf(g, r); r.state = 'fight'; r.attackT = 0.2; r.moving = false; }
+    const { walked, bad } = watchWalk(g, duty, 15);
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('深手で聖堂へ退く見張りは、槍を構えた姿のまま歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    run(g, 1);
+    const w = g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15 && r.alive)!;
+    expect(w).toBeDefined();
+    if (w.inside != null) w.inside = null;
+    g.watchPerch.delete(w.id);
+    w.x = s.x + 20; w.y = s.y + 20;
+    w.state = 'fight'; w.attackT = 0.2; w.hp = 25;
+    const { walked, bad } = watchWalk(g, [w], 6, () => { w.hp = Math.min(w.hp, 25); });
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('鴉へ弓を引きかけたまま日が暮れた狩人は、引いた姿のまま家へ歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    // 夜番に当たらない狩人（夜番は持ち場で敵がいなければ構えを解く）。
+    const duty = Watch.dutyOf(g, s);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.job !== 'watchman' && !duty.includes(o.id))!;
+    r.job = 'hunter'; r.inside = null;
+    r.x = s.x + 30; r.y = s.y + 30;
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
+    r.state = 'fight'; r.attackT = 0.3; r.moving = false;
+    g.crowShot.set(r.id, g.clock.day * 1e4 + g.clock.t + 0.5);
+    const { walked, bad } = watchWalk(g, [r], 15);
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('集落が数字に畳まれて止まった住民は、働く姿・構えた姿のまま立っていない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const [a, b] = g.rOf(s).filter((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid);
+    atWork(g, s, a, 'chop'); a.state = 'work'; a.moving = false;
+    b.inside = null; b.state = 'fight'; b.attackT = 0.2; b.moving = false;
+    teleport(g, s.x + 5000, s.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(Motion.groundPose(g, a).pose).toBe('idle');
+    expect(Motion.groundPose(g, b).pose).toBe('idle');
   });
 });

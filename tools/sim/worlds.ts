@@ -1,5 +1,5 @@
-// 第4段階：いくつもの種で世界を作り、性格・土地の割合・集落・場所・歴史を文字で並べる（並べる試しの文字版）。
-// 使い方：npm run sim:worlds -- [種...]（省略時は 1〜6）
+// 第4段階：いくつものシードで世界を作り、性格・土地の割合・集落・場所・歴史を文字で並べる（並べる試しの文字版）。
+// 使い方：npm run sim:worlds -- [シード...]（省略時は 1〜6）
 import { Game } from '../../src/game/game';
 import { BIOME_NAMES } from '../../src/world/terrain';
 import { TRAITS } from '../../src/world/traits';
@@ -13,7 +13,7 @@ for (const seed of seeds) {
   const g = new Game(seed);
   const w = g.world;
   const ms = Date.now() - t0;
-  console.log(`\n■ 種 ${seed}（${ms}ms）　${w.traits.map((t) => TRAITS[t].name).join('・')}`);
+  console.log(`\n■ シード ${seed}（${ms}ms）　${w.traits.map((t) => TRAITS[t].name).join('・')}`);
   console.log(`  土地：${w.terrain.shares().map((v, i) => `${BIOME_NAMES[i]} ${Math.round(v * 100)}%`).join('　')}　川 ${w.rivers.length}本`);
   for (const s of g.settlements) console.log(`  集落：${s.name}（${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome]}）${s.id === g.homeSid ? '◆' : ''}`);
   const h = w.history;

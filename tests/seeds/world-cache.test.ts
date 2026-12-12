@@ -1,4 +1,4 @@
-// 確かめの道具の確かめ：世界の作り置き（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
+// テストの道具のテスト：世界の作り置き（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
 // 写しが元とまったく同じ中身・同じ形（クラス）で、写しを書き換えても作り置きに響かなければ、
 // 世界の関数は中身だけを見て動くので、遊びの結果も作り直した時と同じになる。
 import { expect, test, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { newGame, run, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
-test.each([12345, 1, 2])('種 %i：写しは作り直した世界と同じ中身と形を持つ', (seed) => {
+test.each([12345, 1, 2])('シード %i：写しは作り直した世界と同じ中身と形を持つ', (seed) => {
   new WorldMod.World(seed); // 作り置きを作る
   const copy = new WorldMod.World(seed);
   const fresh = new RealWorld(seed);
@@ -40,7 +40,7 @@ test('写しの世界で始めたゲームは、作り直した世界で始め�
   expect(second).toBe(first);
 });
 
-// ゲームの作り置き（tests/setup.ts）：同じ種・同じ始め方の新しいゲームは、写しを渡す。
+// ゲームの作り置き（tests/setup.ts）：同じシード・同じ始め方の新しいゲームは、写しを渡す。
 const RealGame = (GameMod as unknown as { RealGame: typeof Game }).RealGame;
 
 /** 作り置きの写しを受け取ったことを確かめて返す（ゲームの始まりを置く手間 setupNew が呼ばれない）。 */
@@ -55,7 +55,7 @@ function fromCache(make: () => Game): Game {
   }
 }
 
-test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
+test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('シード %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
   new Game(seed, undefined, opts); // 作り置きを作る
   const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
@@ -63,7 +63,7 @@ test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hun
   expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
   // 進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。写しは、モジュールが物ごとに覚える
   // 作り置き（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
-  // 一つずつ最後まで進める（交互に進めると、モジュールがコマごとに覚える物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
+  // 一つずつ最後まで進める（交互に進めると、モジュールがフレームごとに覚える物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
   const story = (g: Game): string[] => {
     const out: string[] = [];
     run(g, 20, { keepKnight: false });

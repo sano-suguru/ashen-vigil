@@ -1,4 +1,4 @@
-"""capture.cjs が撮った場所の画面を、種ごとに一列に並べて 1 枚にする（並べる試し）。
+"""capture.mjs が撮った場所の画面を、シードごとに一列に並べて 1 枚にする（並べる試し）。
 python3 compose.py <出力フォルダ>
 """
 import json
@@ -15,10 +15,10 @@ TW, TH = 480, 300
 cols = max(len(m["row"]) for m in meta)
 sheet = Image.new("RGB", (40 + cols * (TW + 8), 60 + len(meta) * (TH + 50)), (22, 21, 26))
 d = ImageDraw.Draw(sheet)
-d.text((20, 12), "並べる試し：場所の画面（種ごとに一列。左から プレイヤーの集落・ほかの集落・特別な場所・廃村・墓所）", font=big, fill=(200, 168, 96))
+d.text((20, 12), "並べる試し：場所の画面（シードごとに一列。左から プレイヤーの集落・ほかの集落・特別な場所・廃村・墓所）", font=big, fill=(200, 168, 96))
 for r, m in enumerate(meta):
     y = 60 + r * (TH + 50)
-    d.text((20, y), f"種 {m['seed']}", font=font, fill=(224, 192, 112))
+    d.text((20, y), f"シード {m['seed']}", font=font, fill=(224, 192, 112))
     for c, s in enumerate(m["row"]):
         im = Image.open(s["file"]).convert("RGB")
         im = im.resize((TW, TH), Image.LANCZOS)

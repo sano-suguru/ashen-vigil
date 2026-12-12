@@ -1,10 +1,11 @@
-// 集落（設計書 §3・§6・§14・§19）：詳しさの切り替え・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
+// 集落（設計書 §3・§6・§14・§19）：LOD・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
 // 住み直し・世界の終わり・集落の性格。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Residents from '../../src/game/residents';
 import * as Records from '../../src/game/records';
+import * as Places from '../../src/game/settlement';
 import { resolveRaid, onDawn as lifeDawn } from '../../src/game/life';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
@@ -30,7 +31,7 @@ function skipTrip(r: Resident): void {
   r.x = t.tx; r.y = t.ty + 1; r.path = [];
 }
 
-describe('詳しさの切り替え（§14）', () => {
+describe('LOD（§14）', () => {
   test('はじめは近くの集落だけが一人ずつ動き、遠くの集落は住民が止まったまま数字で暮らしが進む', () => {
     const g = newGame();
     const vs = fenced(g), camp = campOf(g);
@@ -63,6 +64,9 @@ describe('NPC の騎士（§14）', () => {
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;
+    // 世界の並びによらず、いちばん近い祭壇を、番人を減らしに行ける所へ寄せる。
+    const altar = g.world.sites.filter((o) => !o.purified).sort((a, b) => Math.hypot(a.x - vs.x, a.y - vs.y) - Math.hypot(b.x - vs.x, b.y - vs.y))[0];
+    altar.x = vs.x + 500; altar.y = vs.y;
     teleport(g, vs.x, vs.y + 80);
     jumpToDusk(g);
     expect(g.night).toBe(true);
@@ -86,6 +90,9 @@ describe('NPC の騎士（§14）', () => {
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;
+    // 世界の並びによらず、いちばん近い祭壇を、番人を減らしに行ける所へ寄せる。
+    const altar = g.world.sites.filter((o) => !o.purified).sort((a, b) => Math.hypot(a.x - vs.x, a.y - vs.y) - Math.hypot(b.x - vs.x, b.y - vs.y))[0];
+    altar.x = vs.x + 500; altar.y = vs.y;
     teleport(g, vs.x, vs.y + 80);
     jumpToDawn(g);
     npc.assaultDay = g.clock.day; // 祭壇に挑む日ではない（挑む方は rules/miasma.test.ts）
@@ -180,17 +187,13 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 1);
     expect(g.detailed.has(from.id)).toBe(true);
     fill(g, from, 14);
-    // 主人公が持ち場を指した見張りは出ていかない（主人公の手の中で急に消えない）。一人だけ何もない人を残す。
+    // 主人公の家族（ここでは子）は自分からは出ていかない（主人公の手の中で急に消えない）。一人だけ何もない人を残す。
     const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null && r.job !== 'knight' && r.job !== 'priest' && r.job !== 'carpenter' && r.id !== g.heroRid);
     const free = single.pop()!;
-    // 主人公の家族（ここでは子）も、自分からは出ていかない。
     const hero = g.resident(g.heroRid)!;
-    const kin = single.shift()!;
-    hero.children = [...hero.children, kin.id];
-    for (const r of single) { r.job = 'watchman'; r.postX = from.x; r.postY = from.y; }
+    hero.children = [...hero.children, ...single.map((r) => r.id)];
     for (let i = 0; i < 20 && !free.trip; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
     expect(free.trip?.kind).toBe('migrant');
-    expect(kin.trip).toBeFalsy();
     expect(single.some((r) => r.trip)).toBe(false);
   });
 
@@ -239,6 +242,27 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 600 * 8, { each, until: () => tier(g, camp).index > t0 || camp.fallen });
     expect(tier(g, camp).index).toBeGreaterThan(t0);
   });
+
+  test('開拓で空いた土地に開く時は、門の前が水に掛かる所を選ばない（§48「門の前」）', () => {
+    const g = newGame();
+    const from = fencedOf(g);
+    const st = g.rng.state;
+    const found = Places.pickFoundingSpot(g, from);
+    const after = g.rng.state;
+    expect(found).not.toBeNull();
+    const first = found!;
+    // 同じくじで、いちばんよい所だけ門の前が濡れている：ほかの所を選び、くじの進みは変わらない。
+    g.rng.state = st;
+    const wet = vi.spyOn(g.world, 'gateFrontDry').mockImplementation((x, y) => x !== first.x || y !== first.y);
+    const next = Places.pickFoundingSpot(g, from);
+    expect(next).not.toBeNull();
+    expect(next).not.toEqual(first);
+    expect(g.rng.state).toBe(after);
+    // どこも門の前が濡れている：空いた土地には開かない。
+    wet.mockReturnValue(false);
+    expect(Places.pickFoundingSpot(g, from)).toBeNull();
+    wet.mockRestore();
+  });
 });
 
 describe('陥落と跡（§14・§19）', () => {
@@ -281,6 +305,18 @@ describe('陥落と跡（§14・§19）', () => {
     toDusk(g); toDawn(g); toDusk(g);
     expect(g.corpses.some((c) => c.sid === camp.id)).toBe(false);
     expect(g.residents.some((r) => r.restSid === camp.id && (r.rest === 'risen' || r.rest === 'slain'))).toBe(true);
+  });
+
+  test('浄化した廃村へは、門の前が水に掛かっていても入植する（場所が決まっているので）', () => {
+    const g = newGame();
+    const camp = campOf(g);
+    killAll(g, camp);
+    const ruin = g.world.sites[camp.ruinSiteId!];
+    ruin.purified = true;
+    const from = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - ruin.x, a.y - ruin.y) - Math.hypot(b.x - ruin.x, b.y - ruin.y))[0];
+    const dry = vi.spyOn(g.world, 'gateFrontDry').mockReturnValue(false);
+    expect(Places.pickFoundingSpot(g, from)?.siteId).toBe(ruin.id);
+    dry.mockRestore();
   });
 
   test('浄化された廃村に開拓者が着くと、同じ名で住み直す', () => {

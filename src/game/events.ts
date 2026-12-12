@@ -1,5 +1,5 @@
 // 人生の節目と小さな出来事（設計書 §26 K）。
-//   - 年齢の問い（5・15・30・45・60）：時が流れていない時も、年を取ったら立ち止まって問う。
+//   - 年齢の問い（問う年齢は milestones.ts の MILESTONE_AGES）：時が流れていない時も、年を取ったら立ち止まって問う。
 //   - 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。
 //   - 感染した家族を匿うか：蓄えに薬草がない時、住民は感染者を「外の小屋へ移せ」と求める（どの集落でも）。
 //   - 「初めて」の出来事：主人公にも住民にも、記録に残る。
@@ -14,6 +14,7 @@ import { JOB_NAMES } from './lines';
 import { MILESTONE_AGES, mainValue } from './milestones';
 import { practice, JOB_SKILL } from './skills';
 import { inRing, chapelOf, nearestSettlement } from './settlement';
+import { inPeril } from './watch';
 import { altarUp } from './miasma';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -244,7 +245,9 @@ export function heroDawn(g: Game): void {
   }
   if (g.body.inside != null) return;
   const s = g.settlement(r.sid);
-  if (s && !inRing(s, g.body.x, g.body.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
+  // 見張り台・石壁の上で夜を越した時は、登り口（輪の内）にいたものとして数える（石壁の上の立つ所は輪の線の上にある）。
+  const at = Watch.heroAloft(g)?.at ?? g.body;
+  if (s && !inRing(s, at.x, at.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
 }
 
 /** まだ答えていない結婚の申し出（申し出た人がまだ申し出られる時だけ）。 */
@@ -318,6 +321,8 @@ export function daily(g: Game): void {
   if (!r || !r.alive || g.flowing || g.night || g.body.dead) return;
   const s = g.settlement(r.sid);
   if (!s || !inRing(s, g.body.x, g.body.y, 40)) return;
+  // 非常時は起きない（その日のうちに収まれば、まだ起きうる）。
+  if (inPeril(g, s, g.body.x, g.body.y)) return;
   const dl = dayLen(g.cal, g.clock.day);
   if (g.clock.t < dl * 0.3 || g.clock.t > dl * 0.8) return;
   const key = `m${g.clock.day}`;

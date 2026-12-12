@@ -1,11 +1,13 @@
-// 多くの種での約束：世界の生成の「最低限と上限」（設計書 §15・§17・§18）。種 1〜8 で、どの世界でも守られるかを見る。
+// 多くのシードでの約束：世界の生成の「下限と上限」（設計書 §15・§17・§18）。シード 1〜8 で、どの世界でも守られるかを見る。
 import { describe, expect, test } from 'vitest';
-import { World } from '../../src/world/world';
+import { World, G_WATER } from '../../src/world/world';
 import { TRAITS, type TraitId } from '../../src/world/traits';
 import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../../src/world/terrain';
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
+import { edgeCoords } from '../../src/world/water';
 import { RING_R } from '../../src/game/constants';
+import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -14,7 +16,7 @@ const world = (sd: number) => { let w = cache.get(sd); if (!w) cache.set(sd, (w 
 const specialsOf = (w: World) => w.sites.filter((s) => s.kind === 'special');
 const ruinsOf = (w: World) => w.sites.filter((s) => s.kind === 'ruin');
 
-describe.each(SEEDS)('種 %i', (sd) => {
+describe.each(SEEDS)('シード %i', (sd) => {
   test('性格は一つか二つで、ぶつからない', () => {
     const w = world(sd);
     expect(w.traits.length).toBeGreaterThanOrEqual(1);
@@ -47,7 +49,7 @@ describe.each(SEEDS)('種 %i', (sd) => {
     expect(sp.filter((s) => SPECIALS[s.special as keyof typeof SPECIALS].rarity === 'rare').length).toBeLessThanOrEqual(1);
     for (const s of sp) {
       const d = SPECIALS[s.special as keyof typeof SPECIALS];
-      const fit = d.biomes.includes('river') ? w.riverDist(s.x, s.y) < 40 : d.biomes.includes(w.terrain.biomeAround(s.x, s.y, s.r) as Biome);
+      const fit = d.biomes.includes('river') ? w.waterEdge(s.x, s.y) < 20 : d.biomes.includes(w.terrain.biomeAround(s.x, s.y, s.r) as Biome);
       expect(fit, s.name).toBe(true);
     }
   });
@@ -118,17 +120,90 @@ describe.each(SEEDS)('種 %i', (sd) => {
     expect(hr / nr).toBeLessThan(ha / na);
   });
 
+  test('水は世界のおよそ 2〜4.5%、湖はその半分まで（太い川と大きな湖ばかりの世界にしない。§48）', () => {
+    const w = world(sd);
+    let water = 0;
+    for (let k = 0; k < w.ground.length; k++) if (w.ground[k] === G_WATER) water++;
+    const share = water / w.ground.length;
+    expect(share).toBeGreaterThan(0.015);
+    expect(share).toBeLessThan(0.045);
+    const lake = w.lakes.reduce((a, l) => a + Math.PI * l.r * l.r, 0) / (w.ground.length * 64);
+    expect(lake).toBeLessThanOrEqual(share * 0.6);
+  });
+
+  test('川はどれも、支流なら本流へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
+    const w = world(sd);
+    const o = w.outlet;
+    for (const r of w.rivers) {
+      const end = r.pts[r.pts.length - 1];
+      if (r.parent >= 0) {
+        const pa = w.rivers[r.parent];
+        expect(pa.pts.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < q.w + 12)).toBe(true);
+        continue;
+      }
+      const { a, d } = edgeCoords(o.edge, end.x, end.y);
+      expect(d).toBeLessThan(0);
+      expect(a).toBeGreaterThan(o.a0 - 200);
+      expect(a).toBeLessThan(o.a1 + 200);
+    }
+  });
+
+  test('川沿いに歩けば、遠くないうちに橋か浅瀬がある（§48「越えられる壁」）', () => {
+    const w = world(sd);
+    const wide: string[] = [];
+    w.rivers.forEach((r, ri) => {
+      const at = [...w.bridges.filter((b) => b.river === ri).map((b) => b.i), ...w.fords.filter((f) => f.river === ri).map((f) => f.i)].sort((a, b) => a - b);
+      // 源のそばは回り込める。湖の中と世界の外は数えない。
+      let last = 0;
+      for (const i of [...at, r.pts.length - 1]) {
+        let len = 0;
+        for (let j = last + 1; j <= i; j++) len += Math.hypot(r.pts[j].x - r.pts[j - 1].x, r.pts[j].y - r.pts[j - 1].y);
+        if (len > 2000) wide.push(`${ri}:${last}-${i}:${Math.round(len)}`);
+        last = i;
+      }
+    });
+    expect(wide).toEqual([]);
+  });
+
   test('すべての場所と集落へ歩いて行ける（崖で閉じ込めていない）', () => {
+    // 場所は祭壇の前を目指す（石切り場の奈落のように、目印の模型が囲む穴の底は誰も入れない）。
     const w = world(sd);
     const unreachable: string[] = [];
     for (const t of [...w.sites, ...w.starts.slice(1)]) {
-      const p = findPath(w, w.vx, w.vy + 30, t.x, t.y + ('r' in t ? (t as Site).r * 0.3 : 30), -1, 600000);
+      const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, 600000);
       if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
     }
     expect(unreachable).toEqual([]);
   });
 
-  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵と升目」）', () => {
+  test('増水して浅瀬が渡れない時も、すべての場所と集落へ橋を通って歩いて行ける（§19・§48）', () => {
+    const w = world(sd);
+    w.setRiverMode('flood');
+    try {
+      const unreachable: string[] = [];
+      for (const t of [...w.sites, ...w.starts.slice(1)]) {
+        const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, 600000);
+        if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
+      }
+      expect(unreachable).toEqual([]);
+    } finally {
+      w.setRiverMode('normal');
+    }
+  });
+
+  test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
+    expect(wetGateFronts(world(sd))).toEqual([]);
+  });
+
+  test('道は集落の一番内側の門まで届く（§48「門と道」）', () => {
+    expect(roadsShortOfGate(world(sd))).toEqual([]);
+  });
+
+  test('道は集落の輪の内を門の線からしか通らない（§48「門と道」）', () => {
+    expect(roadsThroughVillages(world(sd))).toEqual([]);
+  });
+
+  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵とマス」）', () => {
     const w = world(sd);
     const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
     const on = new Set<number>();

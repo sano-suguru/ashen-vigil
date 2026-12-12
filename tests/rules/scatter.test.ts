@@ -1,23 +1,32 @@
-// 地面に散らす飾り（草むら・石・骨）：置き場所は種と座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
+// 地面に散らす飾り（草むら・石・骨と、水辺の葦・岩・流木・大岩・倒れ込んだ木）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
-import { World, G_VILLAGE, G_ROAD, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
+import { riverLooks } from '../../src/render/shore';
+import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
-import { newGame, run } from '../helpers/game';
+import { valueNoise } from '../../src/core/rng';
+import { B_FOREST, B_HIGH } from '../../src/world/terrain';
+import { newGame, run, fencedOf } from '../helpers/game';
+import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
+import { Misses } from '../helpers/misses';
 
-/** 中心のまわり（r 以内）の升目の飾りをすべて集める。 */
+// 重い繰り返しで使う、world.ts から読み込んだ値（テストでは vi.mock の Proxy を通るので、手元に写す）。
+const G_ROAD_ = G_ROAD;
+
+/** 中心のまわり（r 以内）のマスの飾りをすべて集める。 */
 function around(g: Game | { world: World }, x: number, y: number, r: number): Decor[] {
   const out: Decor[] = [];
   for (let cy = Math.floor((y - r) / DECOR_CELL); cy <= Math.floor((y + r) / DECOR_CELL); cy++)
     for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out);
   return out;
 }
+const WATERSIDE = new Set(['reeds', 'wetrock', 'driftwood', 'snag', 'boulder']);
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
 
 describe('飾りの置き場所', () => {
-  test('同じ種なら同じ所に同じ物が出る', () => {
+  test('同じシードなら同じ所に同じ物が出る', () => {
     const a = newGame(), b = newGame();
     expect(around(a, a.home.x + 500, a.home.y, 300)).toEqual(around(b, b.home.x + 500, b.home.y, 300));
   });
@@ -26,12 +35,78 @@ describe('飾りの置き場所', () => {
     const g = newGame();
     const ds = around(g, g.home.x + 600, g.home.y + 200, 500);
     expect(ds.filter((d) => d.name === 'tuft').length).toBeGreaterThan(20);
-    for (const d of ds) expect(g.world.nav[cellOf(d)]).toBe(N_FREE);
+    for (const d of ds) if (!WATERSIDE.has(d.name)) expect(g.world.nav[cellOf(d)]).toBe(N_FREE);
+  });
+
+  test('水辺の物は原因の所にだけ出る：葦は水際、水の中の岩は流れの速い所か橋脚のそば、流木は州の上。道と橋の上には置かない', () => {
+    const g = newGame(), w = g.world;
+    const ds: Decor[] = [];
+    // 川に沿って見る（どの川も、点ごとのまわり）。
+    const seen = new Set<number>();
+    for (const r of w.rivers)
+      for (let i = 0; i < r.pts.length; i += 8) {
+        const p = r.pts[i], cx = Math.floor(p.x / DECOR_CELL), cy = Math.floor(p.y / DECOR_CELL);
+        if (seen.has(cx * 4096 + cy)) continue;
+        seen.add(cx * 4096 + cy);
+        decorIn(w, cx, cy, ds);
+      }
+    const reeds = ds.filter((d) => d.name === 'reeds'), rocks = ds.filter((d) => d.name === 'wetrock'), drift = ds.filter((d) => d.name === 'driftwood');
+    expect(reeds.length).toBeGreaterThan(10);
+    expect(rocks.length).toBeGreaterThan(0);
+    for (const d of reeds) expect(Math.abs(w.waterEdge(d.x, d.y))).toBeLessThan(6);
+    for (const d of drift) expect(w.waterEdge(d.x, d.y)).toBeGreaterThan(-3);
+    for (const d of rocks) {
+      const nr = w.riverNear(d.x, d.y);
+      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。
+      const sp = nr ? riverLooks(w).rivers[nr.river].speed : null;
+      const fast = nr && sp ? Math.max(...sp.slice(Math.max(0, nr.i - 2), nr.i + 3)) > 0.55 : false;
+      const byBridge = w.bridges.some((b) => Math.hypot(b.x - d.x, b.y - d.y) < b.half + 30);
+      expect(fast || byBridge).toBe(true);
+    }
+    for (const d of [...reeds, ...rocks, ...drift]) expect([G_ROAD, G_BRIDGE, G_VILLAGE]).not.toContain(w.ground[cellOf(d)]);
+  });
+
+  test('大岩は山の川か石の多い岸の水の中に、倒れ込んだ木は森の川の水の中に出て、どちらも一様には散らない', () => {
+    // 川も湖も、水の中と水際を広く見る。いくつかのシードで、どこかに出ることも確かめる。
+    let nb = 0, ns = 0;
+    for (const seed of [12345, 7, 6]) {
+      const w = seed === 12345 ? newGame().world : new World(seed);
+      const ds: Decor[] = [], seen = new Set<number>();
+      const look = (x: number, y: number) => {
+        const cx = Math.floor(x / DECOR_CELL), cy = Math.floor(y / DECOR_CELL);
+        if (seen.has(cx * 4096 + cy)) return;
+        seen.add(cx * 4096 + cy);
+        decorIn(w, cx, cy, ds);
+      };
+      for (const r of w.rivers) for (let i = 0; i < r.pts.length; i += 8) look(r.pts[i].x, r.pts[i].y);
+      for (const l of w.lakes) for (let a = 0; a < 6.28; a += 0.3) look(l.x + Math.cos(a) * l.r, l.y + Math.sin(a) * l.r);
+      const biome = (x: number, y: number) => w.terrain.biome[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
+      for (const d of ds.filter((d) => d.name === 'boulder')) {
+        nb++;
+        expect(w.waterEdge(d.x, d.y)).toBeLessThan(-3);
+        // 山の川の近くか、石の多い岸（どちらも、決めた所から固まりで広がった分だけ離れて見る）。
+        let ok = false;
+        for (let dy = -30; dy <= 30 && !ok; dy += 10)
+          for (let dx = -30; dx <= 30 && !ok; dx += 10)
+            if (biome(d.x + dx, d.y + dy) === B_HIGH || valueNoise((d.x + dx) / 70, (d.y + dy) / 70, w.seed + 90) < 0.32) ok = true;
+        expect(ok).toBe(true);
+      }
+      for (const d of ds.filter((d) => d.name === 'snag')) {
+        ns++;
+        expect(w.waterEdge(d.x, d.y)).toBeLessThan(0);
+        // 根（向きの逆へ 12）は岸の上の森。
+        const rx = d.x - Math.cos(d.rot) * 12, ry = d.y - Math.sin(d.rot) * 12;
+        expect(w.waterEdge(rx, ry)).toBeGreaterThan(-1);
+        expect(biome(rx, ry) === B_FOREST || w.ground[cellOf({ x: rx, y: ry })] === G_FOREST).toBe(true);
+      }
+    }
+    expect(nb).toBeGreaterThan(0);
+    expect(ns).toBeGreaterThan(0);
   });
 
   test('集落の中では、建物・柵の際だけに置き、門のそばと骨は置かない', () => {
     const g = newGame();
-    run(g, 0.1); // 建物と柵を通れない所の格子に入れる
+    run(g, 0.1); // 建物と柵を通れない所のグリッドに入れる
     const ds = around(g, g.home.x, g.home.y, 260).filter((d) => g.world.ground[cellOf(d)] === G_VILLAGE);
     expect(ds.length).toBeGreaterThan(0);
     for (const d of ds) {
@@ -119,7 +194,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
     expect(mean).toBeLessThan(uniform * 0.5);
   });
 
-  test('何もない所がある（空の升目が、同じ数を一様に散らした時よりずっと多い）', () => {
+  test('何もない所がある（空のマスが、同じ数を一様に散らした時よりずっと多い）', () => {
     const C = 60, side = Math.ceil(1800 / C), cells = new Set<string>();
     for (const d of big) cells.add(`${Math.floor(d.x / C)},${Math.floor(d.y / C)}`);
     const empty = 1 - cells.size / (side * side);
@@ -130,13 +205,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('道の上と、祭壇・瓦礫・壺・場面のまわりには置かない', () => {
     const all = w.sites.flatMap((s) => around(W, s.x, s.y, s.r + 60));
+    // 飾りは百万を超える組を見るので、組ごとに expect を呼ばず、外れた組を集めて一度に確かめる（expect は一回が重い）。
+    const bad = new Misses();
     for (const d of [...big, ...all]) {
-      expect(w.groundAt(d.x, d.y)).not.toBe(G_ROAD);
-      for (const s of w.sites) expect(Math.hypot(s.altarX - d.x, s.altarY - d.y)).toBeGreaterThanOrEqual(40);
-      for (const p of w.piles) expect(Math.hypot(p.x - d.x, p.y - d.y)).toBeGreaterThanOrEqual(20);
-      for (const c of w.caches) expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeGreaterThanOrEqual(14);
-      for (const sc of w.scenes) expect(Math.hypot(sc.x - d.x, sc.y - d.y)).toBeGreaterThanOrEqual(sc.clear);
+      const at = `${d.name} (${d.x | 0},${d.y | 0})`;
+      if (w.groundAt(d.x, d.y) === G_ROAD_) bad.add(`${at} が道の上`);
+      for (const s of w.sites) if (!(Math.hypot(s.altarX - d.x, s.altarY - d.y) >= 40)) bad.add(`${at} が祭壇 ${s.id} のそば`);
+      for (const p of w.piles) if (!(Math.hypot(p.x - d.x, p.y - d.y) >= 20)) bad.add(`${at} が瓦礫 (${p.x | 0},${p.y | 0}) のそば`);
+      for (const c of w.caches) if (!(Math.hypot(c.x - d.x, c.y - d.y) >= 14)) bad.add(`${at} が壺・木箱 (${c.x | 0},${c.y | 0}) のそば`);
+      for (const sc of w.scenes) if (!(Math.hypot(sc.x - d.x, sc.y - d.y) >= sc.clear)) bad.add(`${at} が場面 (${sc.x | 0},${sc.y | 0}) のそば`);
     }
+    bad.expectNone('置いてはいけない所の飾り');
   });
 
   test('骨は戦いと死のあった所に濃い（古戦場の真ん中の方が、野より多い）', () => {
@@ -148,7 +227,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('草むらは水辺と木の根元に寄る', () => {
     const tufts = big.filter((d) => d.name === 'tuft');
-    const near = (d: Decor) => { const rv = w.riverAt(d.x, d.y); if (rv.d - rv.w < 70) return true; return w.props.some((p) => p.kind === 'tree' && Math.abs(p.x - d.x) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 26); };
+    const near = (d: Decor) => { if (w.waterEdge(d.x, d.y) < 70) return true; return w.props.some((p) => p.kind === 'tree' && Math.abs(p.x - d.x) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 26); };
     // 同じ広さの一様な点と比べる。
     let rnd = 0;
     for (let i = 0; i < 400; i++) { const x = w.vx - 200 + ((i * 7919) % 1800), y = w.vy - 600 + ((i * 104729) % 1800); if (near({ x, y } as Decor)) rnd++; }
@@ -156,7 +235,62 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
   });
 
   test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
-    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。
-    expect(around(W, w.vx + 700, w.vy + 300, 500).length).toBeLessThan(700);
+    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。水辺は草むらが寄るので、水から離れた野で比べる。
+    const at = [[700, 300], [-700, 300], [700, -700], [-700, -700], [1500, 300]].map(([dx, dy]) => ({ x: w.vx + dx, y: w.vy + dy })).find((p) => w.waterEdge(p.x, p.y) > 600)!;
+    expect(at).toBeTruthy();
+    expect(around(W, at.x, at.y, 500).length).toBeLessThan(700);
+  });
+});
+
+describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の決まり 1・3）', () => {
+  test('石は崩れた家の脇の瓦礫のまわりに、骨は穢れの元と残された壺・木箱のまわりに寄る', () => {
+    // 一つの跡の飾りは数が少ないので、いくつかの世界の跡を合わせて傾きを見る。
+    type P = { x: number; y: number };
+    const stones: boolean[] = [], bones: boolean[] = [], ptsPile: boolean[] = [], ptsDeath: boolean[] = [];
+    for (const seed of [12345, 1, 2, 3]) {
+      const g = newGame(seed);
+      const s = fencedOf(g);
+      s.stock.food = 60; s.stock.wood = 60;
+      Places.fall(g, s);
+      const site = g.world.sites[s.ruinSiteId!];
+      const piles = g.world.piles.filter((p) => p.siteId === site.id);
+      const caches = g.world.caches.slice(g.world.genCacheCount);
+      expect(piles.length).toBeGreaterThan(0);
+      const nearPile = (d: P) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
+      const nearDeath = (d: P) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
+      const R = site.r;
+      const all = around(g, s.x, s.y, R + 50).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);
+      for (const d of all) if (d.name === 'stones') stones.push(nearPile(d)); else if (d.name === 'bonebits') bones.push(nearDeath(d));
+      // 跡の中の一様な点と比べる。
+      for (let y = s.y - R; y < s.y + R; y += 9) for (let x = s.x - R; x < s.x + R; x += 9) {
+        if (Math.hypot(x - s.x, y - s.y) >= R || g.world.groundAt(x, y) !== G_RUIN) continue;
+        ptsPile.push(nearPile({ x, y }));
+        ptsDeath.push(nearDeath({ x, y }));
+      }
+    }
+    const rate = (a: boolean[]) => a.filter(Boolean).length / Math.max(1, a.length);
+    expect(stones.length + bones.length).toBeGreaterThan(20);
+    expect(rate(stones)).toBeGreaterThan(rate(ptsPile));
+    expect(bones.length).toBeGreaterThanOrEqual(12);
+    expect(rate(bones)).toBeGreaterThan(rate(ptsDeath));
+  });
+
+  test('残された壺・木箱の中身は、落ちた時の蓄えから（蓄えがなければ空）', () => {
+    const tally = (food: number, wood: number) => {
+      let full = 0, n = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const g = newGame(seed);
+        const s = fencedOf(g);
+        s.stock.food = food; s.stock.wood = wood;
+        const before = g.world.caches.length;
+        Places.fall(g, s);
+        for (const c of g.world.caches.slice(before)) { n++; if (c.res) full++; }
+      }
+      return { n, full };
+    };
+    const empty = tally(0, 0), rich = tally(80, 80);
+    expect(empty.n).toBeGreaterThan(3);
+    expect(empty.full).toBe(0);
+    expect(rich.full / rich.n).toBeGreaterThan(0.4);
   });
 });

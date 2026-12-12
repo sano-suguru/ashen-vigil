@@ -1,17 +1,20 @@
-// 道探し（重さ対策）：遠回りの道も上限の中で見つかる・畑へ向かう住民は毎コマ道を引き直さない・
+// 経路探索（負荷対策）：遠回りの道も上限の中で見つかる・遠い道は何フレームかに分けて引ける・畑へ向かう住民は毎フレーム道を引き直さない・
 // 動く的は少し動いただけでは道を引き直さない。
-// アンデッドの進路（流れ場）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
+// アンデッドの進路（フローフィールド）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
+import { CLIFF_CELL_REACH, CLIFF_SHADE_REACH } from '../../src/world/cliffs';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
+import { findPath, PathJob, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
 import { G_WATER } from '../../src/world/world';
+import { Rng } from '../../src/core/rng';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
+import { cpuMs } from '../helpers/cpu';
 
-/** (gx, gy) の格子から右下へ探して、住民が通れる格子。 */
+/** (gx, gy) のマスから右下へ探して、住民が通れるマス。 */
 function freeCell(g: Game, gx: number, gy: number): number {
   for (let r = 0; r < 40; r++)
     for (let dy = 0; dy <= r; dy++)
@@ -22,9 +25,9 @@ function freeCell(g: Game, gx: number, gy: number): number {
   throw new Error('通れる格子が見つからない');
 }
 
-describe('道探し', () => {
-  test('大きく遠回りする道も、通れる格子の数より少ない調べで見つかる（同じ格子を何度も調べ直さない）', () => {
-    // 以前は道のりの丸めで同じ格子を何度も調べ直し、遠回りの道探しが上限に当たって失敗していた（旅の人が川を突っ切った）。
+describe('経路探索', () => {
+  test('大きく遠回りする道も、通れるマスの数より少ない調べで見つかる（同じグリッドを何度も調べ直さない）', () => {
+    // 以前は道のりの丸めで同じグリッドを何度も調べ直し、遠回りの経路探索が上限に当たって失敗していた（旅の人が川を突っ切った）。
     const g = newGame();
     const w = g.world;
     // 地図の真ん中に、南の端の近くだけ開いた壁を一本立てる。北の端の近くで、壁の左から右へ道を探す。
@@ -40,7 +43,7 @@ describe('道探し', () => {
     expect(Math.max(...p!.map((k) => (k / GRID_W) | 0))).toBeGreaterThanOrEqual(gap);
   });
 
-  test('畑へ向かう住民は、畑のどこに立つかを仕事を決めた時に一度だけ決め、毎コマ道を引き直さない', () => {
+  test('畑へ向かう住民は、畑のどこに立つかを仕事を決めた時に一度だけ決め、毎フレーム道を引き直さない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -94,14 +97,155 @@ describe('道探し', () => {
     Residents.walkTo(g, r, to.x + d / 4 + CELL * 4, to.y, STEP);
     expect(r.pathFor).not.toBe(second);
   });
+
+  test(' 1 フレームの経路探索の量を使い切ったら、道のまだない住民はその場で待ち、何フレームか待っても量がなければ、そのまま道を引く', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    const r = adultOf(g, g.home) as Resident;
+    const from = standSpot(g, g.home.x, g.home.y, 120)!;
+    const to = standSpot(g, g.home.x, g.home.y, 360)!;
+    r.x = from.x;
+    r.y = from.y;
+    r.inside = null;
+    r.pathFor = '';
+    g.pathBudget = 0;
+    // 1 フレームに何度呼ばれても、待ったのは 1 フレームと数える。
+    for (let i = 0; i < Residents.PATH_WAIT_MAX; i++) {
+      g.frame++;
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+    }
+    expect([r.x, r.y]).toEqual([from.x, from.y]);
+    expect(r.pathFor).toBe('');
+    // 待ちすぎた人は、量がなくても道を引いて歩き出す（毎フレーム先に量を使う人がいても、いつまでも待たない）。
+    g.frame++;
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    expect(r.path.length).toBeGreaterThan(0);
+    expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(0);
+  });
+
+  test('量を使い切ったフレームに地面が変わっても、前の道のある住民はその続きを歩いて待つ（皆がそろって立ち止まらない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    const r = adultOf(g, g.home) as Resident;
+    const from = standSpot(g, g.home.x, g.home.y, 120)!;
+    const to = standSpot(g, g.home.x, g.home.y, 360)!;
+    r.x = from.x;
+    r.y = from.y;
+    r.inside = null;
+    r.pathFor = '';
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    const key = r.pathFor;
+    expect(r.path.length).toBeGreaterThan(0);
+    g.world.navVersion++;
+    g.pathBudget = 0;
+    g.frame++;
+    const x0 = r.x, y0 = r.y;
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    expect(r.pathFor, '道は引き直していない').toBe(key);
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(0);
+ 
+    // 行き先が変わった時は、前の道（別の所へ向かう）を歩かず、その場で待つ。
+    const other = standSpot(g, g.home.x, g.home.y - 300, 120)!;
+    g.frame++;
+    const x1 = r.x, y1 = r.y;
+    expect(Residents.walkTo(g, r, other.x, other.y, STEP)).toBe(false);
+    expect([r.x, r.y]).toEqual([x1, y1]);
+  });
+
+  test('経路探索の量はフレームごとに満たし、フレームの外（確かめなど）では限らない', () => {
+    const g = newGame();
+    g.pathBudget = 0;
+    g.update(STEP, null);
+    expect(g.pathBudget).toBe(Infinity);
+  });
 });
 
-describe('アンデッドの進路（流れ場）', () => {
+describe('何フレームかに分ける経路探索（遠い旅の道）', () => {
+  /** 遠く離れた二つの集落。 */
+  const far = (g: Game) => {
+    const ss = g.settlements.filter((s) => !s.fallen);
+    let best = [ss[0], ss[1]], bd = 0;
+    for (const a of ss) for (const b of ss) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > bd && sameLand(g.world, a.x, a.y, b.x, b.y)) { bd = d; best = [a, b]; } }
+    return best;
+  };
+
+  test('少しずつ進めても、答えは一度に引いた道と同じ', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    expect(whole && whole.length).toBeGreaterThan(50);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    let steps = 0;
+    while (!job.step(200)) steps++;
+    expect(steps).toBeGreaterThan(1);
+    expect(job.result).toEqual(whole);
+  });
+
+  test('間にほかの経路探索や、ほかの分ける経路探索が走っても、答えは変わらない', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 400000);
+    for (let i = 0; !job.done; i++) {
+      expect(i, '引き終える').toBeLessThan(10000);
+      job.step(300);
+      findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
+      if (i % 3 === 0 && i < 30) other.step(300); // 途中の値を取られたら、次は初めから引き直す（取られ続ければ長い道は引き終えないので、初めの間だけ）
+    }
+    expect(job.result).toEqual(whole);
+  });
+
+  test('引く間に地面が変わったら（建物が建つ・川の様子が変わる）、初めから引き直す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    for (let i = 0; i < 3; i++) job.step(50);
+    expect(job.done).toBe(false);
+    expect(job.nodes).toBe(150);
+    g.world.navVersion++;
+    job.step(50);
+    expect(job.nodes).toBe(50);
+    while (!job.step(5000));
+    expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000));
+  });
+
+  test('地面が何度も変わっても（木が切られるたびなど）、引き直すのは数回までで、いつかは引き終える', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    job.step(50);
+    let redone = 0;
+    for (let i = 0; i < 10 && !job.done; i++) {
+      const before = job.nodes;
+      g.world.navVersion++;
+      job.step(50);
+      if (job.nodes <= before) redone++;
+    }
+    expect(redone).toBeGreaterThan(0);
+    expect(redone).toBeLessThan(10);
+    while (!job.step(5000));
+    expect(job.done).toBe(true);
+  });
+
+  test('道のない所（別の陸・上限を越える）は、空でなく null を返す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 50);
+    while (!job.step(1000));
+    expect(job.result).toBeNull();
+  });
+});
+
+describe('アンデッドの進路（フローフィールド）', () => {
   /** 集落の周りに柵の輪（門つき）と建物を一つ置いた世界。目標は集落の真ん中。 */
   function walled() {
     const g = newGame();
     const w = g.world, s = g.home;
     const cx = Math.floor(s.x / CELL), cy = Math.floor(s.y / CELL);
+    // 輪の内とすぐ外は、もとの家や物を除いて開けた地面にする（門の内へ寄る道が、集落の家の並びで塞がらないように）。
+    for (let y = -15; y <= 15; y++) for (let x = -15; x <= 15; x++) w.nav[cx + x + (cy + y) * GRID_W] = N_FREE;
     for (let a = 0; a < 360; a += 1) {
       const t = (a * Math.PI) / 180;
       const k = Math.round(cx + Math.cos(t) * 12) + Math.round(cy + Math.sin(t) * 12) * GRID_W;
@@ -152,22 +296,126 @@ describe('アンデッドの進路（流れ場）', () => {
     expect(at(sx + 14, sy + 1)).toBeLessThan(at(sx - 14, sy));
   });
 
-  test('重さ：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
+  test('柵・門が削られて手間が下がった時は、そこから先だけを直し、一から計算した答えと同じになる。上がった時は直さない', () => {
+    const { w, s } = walled();
+    const half = 400, targets = [{ x: s.x, y: s.y }];
+    const costs = new Map<number, number>([[1, 30], [2, 5]]);
+    const wallCost = (o: number) => costs.get(o) ?? 5;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, targets, wallCost);
+    const before = f.cost.slice();
+    // 柵（持ち主 1）を少しずつ削る。
+    for (const c of [22, 15, 6.5]) {
+      costs.set(1, c);
+      expect(f.lower(w, wallCost)).toBe(true);
+      expect(f.pending).toBe(true);
+      f.step(w, Infinity);
+      const ref = new FlowField();
+      ref.compute(w, s.x, s.y, half, targets, wallCost);
+      let bad = 0;
+      for (let i = 0; i < ref.cost.length; i++) if (Math.abs(f.cost[i] - ref.cost[i]) > 1e-3 * Math.max(1, ref.cost[i])) bad++;
+      expect(bad).toBe(0);
+    }
+    expect([...f.cost].some((v, i) => v < before[i] - 1)).toBe(true); // 削った柵の外は近くなった
+    // 直して手間が上がった時は、直さずに知らせる（呼ぶ側が一から計算する）。
+    costs.set(1, 30);
+    expect(f.lower(w, wallCost)).toBe(false);
+  });
+
+  test('一から計算し直す時は何歩かに分けて進め、出来上がるまで前の答えを使う。出来上がった答えは一度に計算したものと同じ', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    const old = f.cost.slice();
+    // 目標を集落の外れへ移して、計算し直す。
+    const t2 = [{ x: s.x + 200, y: s.y }];
+    f.begin(w, s.x, s.y, half, t2, wallCost);
+    let steps = 0;
+    while (f.pending) {
+      f.step(w, 500);
+      if (f.pending) expect(f.cost).toEqual(old); // 途中は前の答えのまま
+      steps++;
+    }
+    expect(steps).toBeGreaterThan(3);
+    const ref = new FlowField();
+    ref.compute(w, s.x, s.y, half, t2, wallCost);
+    expect(f.cost).toEqual(ref.cost);
+  });
+
+  test('計算し直している間に下りの隣に建物が建ったら、ほかの下りの隣へ向かう。どれも塞がれていれば、上りへは向かわない', () => {
+    const { w, s, wallCost } = walled();
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, 400, [{ x: s.x, y: s.y }], wallCost);
+    // 柵の外の一点（真ん中から西へ 20 マス）。
+    const gx = Math.floor(s.x / CELL) - 20, gy = Math.floor(s.y / CELL);
+    const at = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 };
+    const here = f.costAt(w, at.x, at.y);
+    const costOf = (k: number) => { const c = cellCenter(k); return f.costAt(w, c.x, c.y); };
+    const down: number[] = [];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = gx + dx + (gy + dy) * GRID_W;
+        if ((dx || dy) && costOf(k) < here) down.push(k);
+      }
+    expect(down.length).toBeGreaterThan(1);
+    const first = f.next(w, at.x, at.y);
+    const saved = down.map((k) => w.nav[k]);
+    const nav0 = w.navVersion;
+    try {
+      // いちばんの下りに建物が建った（通行のグリッドが変わった）。
+      w.nav[first] = N_BUILDING;
+      w.navVersion++;
+      const nk = f.next(w, at.x, at.y);
+      expect(nk).not.toBe(first);
+      expect(w.nav[nk]).not.toBe(N_BUILDING);
+      expect(costOf(nk)).toBeLessThan(here);
+      // 下りがどれも塞がれた：上りにも行き止まりにもせず、下りのまま（行き来しない）。
+      for (const k of down) w.nav[k] = N_BUILDING;
+      expect(f.next(w, at.x, at.y)).toBe(first);
+    } finally {
+      down.forEach((k, i) => (w.nav[k] = saved[i]));
+      w.navVersion = nav0;
+    }
+  });
+
+  test('計算の途中で門が閉じても、その門を越える手間を求めて越える（通れない所にしない）', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    // 門（持ち主 2）を開けておいて計算を始め、途中で閉じる。
+    const gate: number[] = [];
+    for (let k = 0; k < w.nav.length; k++) if (w.nav[k] === N_GATE && w.navOwner[k] === 2) { gate.push(k); w.nav[k] = 0; }
+    expect(gate.length).toBeGreaterThan(0);
+    const f = new FlowField();
+    f.begin(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    f.step(w, 50);
+    for (const k of gate) w.nav[k] = N_GATE;
+    while (f.pending) f.step(w, 500);
+    const ref = new FlowField();
+    ref.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    // 閉じた門の外も届く所になる（門の手間が抜けて NaN になり、越えられなくなっていた）。
+    let lost = 0;
+    for (let i = 0; i < ref.cost.length; i++) if (ref.cost[i] < 1e9 && !(f.cost[i] < 1e9)) lost++;
+    expect(lost).toBe(0);
+    for (const k of gate) expect(f.costAt(w, (k % GRID_W) * CELL + CELL / 2, Math.floor(k / GRID_W) * CELL + CELL / 2)).toBeLessThan(1e9);
+  });
+
+  test('負荷：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
     // ほかのファイルの値を繰り返しの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
     const { w, s, wallCost } = walled();
     const f = new FlowField();
     let best = Infinity;
     for (let i = 0; i < 4; i++) {
-      const t = performance.now();
+      const t = cpuMs();
       f.compute(w, s.x, s.y, RAID_RANGE + 60, [{ x: s.x, y: s.y }], wallCost);
-      best = Math.min(best, performance.now() - t);
+      best = Math.min(best, cpuMs() - t);
     }
     expect(best).toBeLessThan(50);
   });
 });
 
 describe('陸のつながり', () => {
-  test('水に囲まれて歩いて行けない所への道探しは、地図全体をなめずにすぐ「道なし」と分かる', () => {
+  test('水に囲まれて歩いて行けない所への経路探索は、地図全体をなめずにすぐ「道なし」と分かる', () => {
     const g = newGame();
     const w = g.world;
     // 集落から離れた空き地のまわりを、水の輪で囲む（輪の中は陸の島になる）。
@@ -182,9 +430,9 @@ describe('陸のつながり', () => {
     const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(sameLand(w, sx, sy, cx + 200, cy)).toBe(true);
-    const t = performance.now();
+    const t = cpuMs();
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
-    expect(performance.now() - t).toBeLessThan(50);
+    expect(cpuMs() - t).toBeLessThan(50);
   });
 
   /** 集落から離れた所に、物も水もない平らな所を作り、そのまわりに木の輪を立てる（輪の中は木で囲まれた空き地）。 */
@@ -220,7 +468,7 @@ describe('陸のつながり', () => {
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).not.toBeNull();
   });
 
-  test('切った木がまた育ちきると、囲まれた空き地へはまた行けない（地図全体を作り直さず、その木の升目だけ塞ぐ）', () => {
+  test('切った木がまた育ちきると、囲まれた空き地へはまた行けない（地図全体を作り直さず、その木のマスだけ塞ぐ）', () => {
     const g = newGame();
     const w = g.world;
     const { cx, cy, ring } = grove(g, 60);
@@ -232,7 +480,7 @@ describe('陸のつながり', () => {
     expect(w.landNoted, '塞いだ升目はすべて書いてある（地図全体は数え直さない）').toBe(w.baseVersion);
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
-    // 建物を含めた通行（nav）も、育ちきった木の升目は塞がる。
+    // 建物を含めた通行（nav）も、育ちきった木のマスは塞がる。
     for (const i of west) expect(w.nav[w.cellOf(w.props[i].x, w.props[i].y)]).toBe(N_BLOCK);
   });
 
@@ -244,7 +492,7 @@ describe('陸のつながり', () => {
     const pts: [number, number][] = [];
     for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
     const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
-    answers(); // 一度数えておく（ここからの変わりを升目で覚える）。
+    answers(); // 一度数えておく（ここからの変わりをマスで覚える）。
     // 決まった順で、輪の木を切ったり、また育ちきらせたりする。問いの間に、いくつかの変わりを溜める
     // （同じ木を切ってすぐ育てる・育ててすぐ切ることも含めて）。
     const flip = (i: number) => {
@@ -256,7 +504,7 @@ describe('陸のつながり', () => {
       if (step % 3 === 1) { const i = ring[(step * 5) % ring.length]; flip(i); flip(i); }
       expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
       const patched = answers();
-      // 升目を書かずに版だけ上げると、初めから数え直す。
+      // マスを書かずに版だけ上げると、初めから数え直す。
       w.baseVersion++;
       expect(answers(), `${step} 回目`).toEqual(patched);
     }
@@ -265,7 +513,7 @@ describe('陸のつながり', () => {
   test('木の幹の間の小さな隙間は、立つ所にも陸の代わりにも選ばない', () => {
     const g = newGame();
     const w = g.world;
-    // 小さな木の輪（中の空き地は数升）。
+    // 小さな木の輪（中の空き地は数マス）。
     const { cx, cy } = grove(g, 14);
     const inner = w.cellOf(cx, cy);
     expect(w.baseNav[inner]).toBe(0);
@@ -282,7 +530,7 @@ describe('陸のつながり', () => {
 });
 
 describe('地図の部分的な直し', () => {
-  /** 今の升目が、地図全体を作り直した時と同じか（塞がり・物の番号とも）。 */
+  /** 今のマスが、地図全体を作り直した時と同じか（塞がり・物の番号とも）。 */
   function sameAsRebuild(g: Game, what: string): void {
     const w = g.world;
     const base = w.baseNav.slice(), cell = w.propCell.slice();
@@ -292,7 +540,7 @@ describe('地図の部分的な直し', () => {
     expect(diff, what).toBe(0);
   }
 
-  test('集落を開いて物を片付けても、川の様子が変わっても、まわりだけ直した升目は作り直した時と同じになる', () => {
+  test('集落を開いて物を片付けても、川の様子が変わっても、まわりだけ直したマスは作り直した時と同じになる', () => {
     const g = newGame();
     const w = g.world;
     sameAsRebuild(g, '始まり');
@@ -313,21 +561,84 @@ describe('地図の部分的な直し', () => {
     }
   });
 
-  test('崖のそばに集落を開くと、片付けた崖の升目も開く（読み込み直して作り直した地図と同じ）', () => {
-    // 崖は升目に物の番号を付けないので、番号を頼りに開けると、見えない壁が残っていた。
+  test('崖のそばに集落を開くと、片付けた崖のマスも開く（読み込み直して作り直した地図と同じ）', () => {
+    // 崖はマスに物の番号を付けないので、番号を頼りに開けると、見えない壁が残っていた。
     const g = newGame();
     const w = g.world;
     const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400 && p.x < GRID_W * CELL - 400 && p.y < GRID_H * CELL - 400);
     expect(c, '崖がある').toBeDefined();
-    w.openSettlement(c!.x, c!.y);
+    w.groundDirty.length = 0;
+    // 村の土を塗る輪（描き直しを伴う）の外、片付ける輪の内に崖が来るよう、少し離して開く。
+    w.openSettlement(c!.x + 300, c!.y);
     expect(c!.hidden).toBe(true);
+    // 崖は地面の絵なので、片付けた崖の所を、低い側へ落ちる日の影の先まで描き直す（描いた岩肌や影が残ると、通れるのに崖に見える）。
+    const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
+    expect(w.groundDirty.some((d) => d.x0 <= c!.x - R && d.x1 >= c!.x + R && d.y0 <= c!.y - R && d.y1 >= c!.y + R)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
   });
 
-  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けもまわりだけで直る）', () => {
+  /** 比べる相手：左上から順にマスを見て、まだ番号のない空いたマスから上下左右にたどって数えた陸の塊。 */
+  function countByWalking(w: Game['world']): { lab: Int32Array; sizes: number[] } {
+    const n = GRID_W * GRID_H, lab = new Int32Array(n).fill(-1), sizes: number[] = [];
+    const stack: number[] = [];
+    for (let k0 = 0; k0 < n; k0++) {
+      if (lab[k0] >= 0 || w.baseNav[k0] !== N_FREE) continue;
+      const id = sizes.length;
+      let size = 0;
+      lab[k0] = id;
+      stack.push(k0);
+      while (stack.length) {
+        const k = stack.pop()!, x = k % GRID_W;
+        size++;
+        for (const j of [x > 0 ? k - 1 : -1, x < GRID_W - 1 ? k + 1 : -1, k - GRID_W, k + GRID_W]) {
+          if (j < 0 || j >= n || lab[j] >= 0 || w.baseNav[j] !== N_FREE) continue;
+          lab[j] = id;
+          stack.push(j);
+        }
+      }
+      sizes.push(size);
+    }
+    return { lab, sizes };
+  }
+
+  test('陸の塊を初めから数えると、マスを一つずつたどった時と同じ塊・同じ番号・同じ大きさになる（川の様子を変えても）', () => {
     const g = newGame();
     const w = g.world;
-    // 凍らせた地図を作り直して、凍れば通れる水の升目（物のかからない所）を選ぶ。
+    for (const mode of ['normal', 'frozen', 'flood', 'normal'] as const) {
+      w.riverMode = mode;
+      w.rebuildBaseNav(); // マスを書かずに版だけ上がるので、初めから数え直す
+      const got = landParts(w), want = countByWalking(w);
+      expect([...got.sizes], mode).toEqual(want.sizes);
+      expect(got.lab, mode).toEqual(want.lab);
+    }
+  });
+
+  test('後から場所（落ちた集落の跡）を足しても、陸の塊分けは祭壇のまわりだけを直し、初めから数えた時と同じ塊になる', () => {
+    const g = newGame();
+    const w = g.world;
+    landParts(w);
+    const s = g.settlements.find((o) => o.id !== g.homeSid) ?? g.home;
+    w.addSite('ruin', '跡', s.x, s.y, 150, new Rng(1));
+    expect(w.landNoted).toBe(w.baseVersion); // 塞いだマスは覚えてある（数え直さずに直せる）
+    const got = landParts(w), want = countByWalking(w);
+    // 番号は違ってよい。同じマスどうしが同じ塊か、塊の大きさが同じかを比べる。
+    const map = new Map<number, number>();
+    let diff = 0;
+    for (let k = 0; k < got.lab.length; k++) {
+      const a = got.lab[k], b = want.lab[k];
+      if ((a < 0) !== (b < 0)) { diff++; continue; }
+      if (a < 0) continue;
+      if (!map.has(a)) map.set(a, b);
+      if (map.get(a) !== b || got.sizes[a] !== want.sizes[b]) diff++;
+    }
+    expect(diff).toBe(0);
+    expect(new Set(map.values()).size).toBe(map.size);
+  });
+
+  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けも数え直る）', () => {
+    const g = newGame();
+    const w = g.world;
+    // 凍らせた地図を作り直して、凍れば通れる水のマス（物のかからない所）を選ぶ。
     w.setRiverMode('normal');
     w.riverMode = 'frozen';
     w.rebuildBaseNav();

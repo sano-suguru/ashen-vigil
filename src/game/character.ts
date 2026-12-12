@@ -24,7 +24,7 @@ export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
 
 /**
  * プレイヤーの集落の性格：土地と、昔その町が何だったかから（設計書 §18）。
- * 農地 → 畑の村、森 → 狩人の里（炭焼きの町なら木こりの村）、高地 → 石造りの砦村、沼 → 高床の村。修道院の町ならどこでも修道院の村。
+ * 農地 → 畑の村、森 → 狩人の里（炭焼きの町なら木こりの村）、高地 → 石切りの里、沼 → 高床の村。修道院の町ならどこでも修道院の村。
  */
 export function homeKindFor(biome: Biome, townKind: TownKind | undefined): SettlementKind {
   if (townKind === 'abbey') return 'abbey';

@@ -14,7 +14,7 @@ export interface Clock {
 /**
  * 世界の暦。季節ごとの日数（春・夏・秋・冬。世界の性格「長い冬」では冬が長い。設計書 §17・§33 の 35）と、
  * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。§27。世界の一日目は春の一日目）。
- * 世界ごとに違うので Game が持つ（g.cal）。モジュールに置くと、同時にある別の種のゲームと食い違う。
+ * 世界ごとに違うので Game が持つ（g.cal）。モジュールに置くと、同時にある別のシードのゲームと食い違う。
  */
 export interface WorldCalendar {
   readonly plan: readonly number[];
@@ -47,6 +47,10 @@ export function seasonStart(cal: WorldCalendar, day: number): boolean {
 }
 export function seasonName(cal: WorldCalendar, day: number): string {
   return SEASON_NAMES[seasonOf(cal, day)];
+}
+/** その日が、季節の何日目か（0 始まり）。 */
+export function seasonDay(cal: WorldCalendar, day: number): number {
+  return locate(cal, day).inSeason;
 }
 /** その日の季節の日数（長い冬の世界では冬だけ長い）。 */
 export function seasonDays(cal: WorldCalendar, day: number): number {

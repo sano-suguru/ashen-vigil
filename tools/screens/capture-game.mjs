@@ -2,15 +2,15 @@
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
 // 場面ごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
-const { chromium } = require('playwright');
-const fs = require('fs');
-const path = require('path');
-const OUT = path.join(__dirname, 'out', 'game');
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+const OUT = path.join(import.meta.dirname, 'out', 'game');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
 // 使い方：npm run shots:game                 （すべての場面を、人に見せる 2 倍の細かさで）
 //        npm run shots:game -- 34 43         （名前が 34・43 で始まる場面だけ。名前の一部でもよい：-- review）
-//        npm run shots:game -- --light 41    （確かめ用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
+//        npm run shots:game -- --light 41    （テスト用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
 // 選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。
 const ARGS = process.argv.slice(2);
 const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
@@ -40,25 +40,23 @@ async function shot(p, part, name) {
   return !list.slice(list.indexOf(name) + 1).some(want);
 }
 
-(async () => {
-  const b = await chromium.launch();
-  const errs = [];
-  if (need('a') || need('b')) {
-    const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
-    p.on('pageerror', (e) => errs.push(e.message));
-    if (need('a')) await partA(p);
-    if (need('b')) await partB(p);
-    // 次の部分を撮る前に閉じる（二つのゲームが同時に動くと、撮るのが倍ほど遅くなる）。
-    await p.close();
-  }
-  if (need('c')) await sixth(b, errs);
-  if (need('d')) await oath(b, errs);
-  if (need('e')) await emptyWorld(b, errs);
-  if (need('f')) await gates(b, errs);
-  console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
-  console.log(errs.join('\n') || 'no errors');
-  await b.close();
-})();
+const b = await chromium.launch();
+const errs = [];
+if (need('a') || need('b')) {
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  p.on('pageerror', (e) => errs.push(e.message));
+  if (need('a')) await partA(p);
+  if (need('b')) await partB(p);
+  // 次の部分を撮る前に閉じる（二つのゲームが同時に動くと、撮るのが倍ほど遅くなる）。
+  await p.close();
+}
+if (need('c')) await sixth(b, errs);
+if (need('d')) await oath(b, errs);
+if (need('e')) await emptyWorld(b, errs);
+if (need('f')) await gates(b, errs);
+console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
+console.log(errs.join('\n') || 'no errors');
+await b.close();
 
 /** タイトル・生まれ・これまで（新しく始める）。 */
 async function partA(p) {
@@ -82,7 +80,7 @@ async function partA(p) {
 
 /** 第1〜第5段階の場面（始まりの町で誓いを立てた騎士の世界）。 */
 async function partB(p) {
-  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発と確かめの既定の始まり。§29）。
+  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
@@ -129,7 +127,7 @@ async function partB(p) {
   await p.keyboard.press('KeyS');
   await p.waitForTimeout(300);
   if (await shot(p, 'b', '04_notebook')) return;
-  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落の頁へ移る）
+  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -199,14 +197,15 @@ async function partB(p) {
     const s = g.world.sites[window.__site];
     g.body.channel = null;
     g.undead = g.undead.filter((u) => u.kind === 'altarlord');
-    g.body.x = s.altarX; g.body.y = s.altarY + 60;
+    const f = g.world.altarFront(s); // 穢れの元は大きいので、主はその手前に立つ
+    g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);
-    g.body.x = s.altarX; g.body.y = s.altarY + 70;
+    g.body.x = f.x; g.body.y = f.y + 56;
     for (let k = 0; k < 3; k++) g.update(1 / 30, null);
     const lord = window.__ex.lordOf(g, s.id);
-    if (lord) { lord.x = s.altarX; lord.y = s.altarY + 42; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
+    if (lord) { lord.x = f.x; lord.y = f.y + 28; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
     g.body.facing = -Math.PI / 2; g.body.blocking = true; g.body.hp = 58;
-    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = f.x; r.cam.y = f.y + 26;
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
   await p.waitForTimeout(700);
@@ -294,7 +293,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '12_escort')) return;
-  // 13. 住民手帳の「集落」の頁
+  // 13. 住民手帳の「集落」のページ
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
   await p.keyboard.press('Tab');
@@ -351,7 +350,7 @@ async function partB(p) {
   await p.waitForTimeout(3500);
   if (await shot(p, 'b', '16_legend')) return;
   await p.keyboard.press('Escape');
-  // 17. 住民手帳の「古い記録」の頁（いくつか場所を訪ねたことにする）
+  // 17. 住民手帳の「古い記録」のページ（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
     const g = window.__av.game;
     for (const r of g.world.lore) if (!r.id.startsWith('after:') && Math.random() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
@@ -555,7 +554,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '28_frozen_river')) return;
-  // 29. 住民手帳の「この世界の記録」の頁
+  // 29. 住民手帳の「この世界の記録」のページ
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
@@ -584,7 +583,8 @@ async function partB(p) {
     pr.inside = null; pr.trip = null;
     const b0 = bones[0] ?? { x: s.x, y: s.y };
     pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.dir = 3;
-    g.body.x = s.altarX + 30; g.body.y = s.altarY + 40; g.body.offhand = 'shield';
+    const f = g.world.altarFront(s);
+    g.body.x = f.x + 30; g.body.y = f.y + 26; g.body.offhand = 'shield';
     window.__upd10 = g.update; g.update = () => {};
     window.__sitec = s.id;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
@@ -595,7 +595,8 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g } = window.__av;
     const s = g.world.sites[window.__sitec];
-    g.body.x = s.altarX; g.body.y = s.altarY + 20;
+    const f = g.world.altarFront(s);
+    g.body.x = f.x; g.body.y = f.y + 6;
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) x.x += 120;
   });
   await p.keyboard.press('KeyF');
@@ -626,7 +627,7 @@ async function sixth(b, errs) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '36_commoner')) return;
-  // 37. 手帳「あなた」の頁
+  // 37. 手帳「あなた」のページ
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
   if (await shot(p, 'c', '37_self_page')) return;
@@ -725,7 +726,7 @@ async function oath(b, errs) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(5000); // 本文が一文字ずつ出るのを待つ
   if (await shot(p, 'd', '44_oath')) return;
-  // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」の頁
+  // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」のページ
   await p.keyboard.press('Escape');
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;

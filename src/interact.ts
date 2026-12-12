@@ -1,15 +1,16 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
+import * as Downed from './game/downed';
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
-import { eat, priestHeal } from './game/body';
+import { eat, herbalistCure, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
@@ -18,6 +19,7 @@ import { dist } from './core/math';
 import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
+import { sourceTell } from './world/source';
 import { settlementAt, canReach } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
@@ -32,6 +34,11 @@ import * as Kin from './game/kin';
 import * as Keepsakes from './game/keepsakes';
 import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
+import * as Watch from './game/watch';
+import * as Sortie from './game/sortie';
+import * as Residents from './game/residents';
+import * as Jobs from './game/jobs';
+import { npcPresent } from './game/whereabouts';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -50,15 +57,18 @@ export type Target =
   | { kind: 'camp'; x: number; y: number }
   | { kind: 'sword'; s: Settlement; i: number; x: number; y: number }
   | { kind: 'carcass'; id: number; x: number; y: number }
-  | { kind: 'gather'; i: number; x: number; y: number; rock: boolean };
+  | { kind: 'gather'; i: number; x: number; y: number; rock: boolean }
+  /** 見張り台・石段に登る（up）・降りる（§36）。 */
+  | { kind: 'perch'; up: boolean; x: number; y: number }
+  /** 倒れた住民をつかむ（止まれば傷を縛り、歩けば引きずる。§45）・つかんだ手を放す・倒れた主人公が助けを呼ぶ。 */
+  | { kind: 'downed'; r: Resident }
+  | { kind: 'release'; r: Resident }
+  | { kind: 'call' };
 
 export interface InteractHooks {
   rest: () => void;
   shelter: (buildingId: number) => void;
-  beginPlacing: (r: Resident) => void;
 }
-
-const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
@@ -68,21 +78,43 @@ function buildingReach(k: { x: number; y: number }, b: Building): number {
 export function findTarget(g: Game): Target | null {
   const k = g.body;
   if (k.dead) return null;
+  // 倒れ伏している間は、助けを呼ぶだけ。つかんでいる間は、放すだけ（§45）。
+  if (k.down) return { kind: 'call' };
+  if (k.grip != null) { const r = g.resident(k.grip); return r ? { kind: 'release', r } : null; }
   if (k.channel) return null;
+  // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
+  // 登り口のそばにほかの相手（物・人・戸口・門など）があれば、F はそちらが先。登るのが先なのは、登る台・壁そのものを調べる時、
+  //   木や岩を切り出す時、夜に持ち場に立つ見張り・夜番（梯子の下に夜通し立つので、話すが先だと登れなくなる）だけ。
+  const hp = Watch.heroAloft(g);
+  if (hp) return hp.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
-  // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
+  const c = k.corpse == null ? Watch.heroClimbAt(g, k.x, k.y) : null;
+  const climbFirst = !t || t.kind === 'gather'
+    || (t.kind === 'building' && !!c && t.b.id === c.perch.bid) // 登る台・壁そのもの（ほかの柵・門は、調べるのが先）
+    || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))) // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
+    || (g.night && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop')); // 上で倒れた見張りは梯子の下に落ちる。夜は登るのが先
+  if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
+  // 亡骸を担いでいる時（設計書 §19）：集落の墓地・灰の碑・聖堂のそばでは、下ろして弔いを頼むのが先。
+  //   ほかの所では目の前の物（拾う・漁る・調べる）が先で、何もなければその場に下ろす。
   if (k.corpse != null) {
-    const s = settlementAt(g, k.x, k.y, 10);
-    const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'cache' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+    const rs = riteAt(g);
+    if (rs || !t) return { kind: 'lower', s: rs ?? undefined };
   }
   return t;
+}
+
+/** 主人公のそばで、担いできた亡骸を弔ってもらえる集落（墓地・灰の碑・聖堂のそば）。 */
+function riteAt(g: Game): Settlement | null {
+  const k = g.body;
+  const s = settlementAt(g, k.x, k.y, 10);
+  return s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50) ? s : null;
 }
 
 function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;
-  for (const d of g.drops) {
+  // 満ちていれば落とし物は拾えないので狙わない（拾えない落とし物が、倉庫・戸口・人を隠さないように）。
+  if (load(g) < carryMax(g)) for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
     if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
   }
@@ -102,9 +134,20 @@ function findTargetInner(g: Game): Target | null {
   });
   if (best) return best;
   for (const s of g.world.sites) {
-    if (dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
+    // 穢れの元は大きいので、その前の立てる所からも調べられる。
+    if (Math.abs(k.x - s.altarX) > 160 || Math.abs(k.y - s.altarY) > 160) continue; // 前の立てる所は 120 より内
+    const f = s.source ? g.world.altarFront(s) : null;
+    if (dist(k.x, k.y, s.altarX, s.altarY) > 34 && (!f || dist(k.x, k.y, f.x, f.y) > 30)) continue;
     return { kind: 'altar', s };
   }
+  // 倒れ伏した住民（亡骸より先。§45）。
+  bd = 22;
+  if (k.corpse == null) for (const r of g.residents) {
+    if (!r.down || !r.alive || Math.abs(r.x - k.x) > 30) continue;
+    const dd = dist(k.x, k.y, r.x, r.y);
+    if (dd < bd) { bd = dd; best = { kind: 'downed', r }; }
+  }
+  if (best) return best;
   // 亡骸（運ばれていない物）と骨。
   bd = 22;
   for (const c of g.corpses) {
@@ -155,12 +198,13 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (n.dead || n.gone) continue;
+    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（正体が知られた騎士を言い渡すため）
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40) continue;
+    // 高い所に上がっている（登り降りの途中も）者とは、地面からは話せない。
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40 || g.watchPerch.has(r.id)) continue;
     // 門の外で待つ流れ者は、少し遠くからでも話せる。
     const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);
@@ -191,7 +235,22 @@ function findTargetInner(g: Game): Target | null {
 }
 
 export function promptText(t: Target, g: Game): { x: number; y: number; z: number; text: string } {
-  if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
+  if (t.kind === 'perch') {
+    const p = Watch.heroPose(g);
+    return p ? { x: p.x, y: p.y, z: p.z + 34, text: 'F：降りる' } : { x: t.x, y: t.y, z: 30, text: 'F：登る' };
+  }
+  if (t.kind === 'downed') return { x: t.r.x, y: t.r.y, z: 16, text: `F：倒れた${t.r.name}をつかむ（止まれば傷を縛る・歩けば引きずる）` };
+  if (t.kind === 'release') {
+    const k = g.body, pct = Math.floor((t.r.down?.raise ?? 0) * 100);
+    return { x: k.x, y: k.y, z: 36, text: k.binding ? `F：放す（${t.r.name}の傷を縛っている…${pct}%）` : `F：放す（${t.r.name}を引きずっている）` };
+  }
+  if (t.kind === 'call') {
+    const k = g.body;
+    return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
+  }
+  // 漁る・摘む・捌く・伐る前に、満ちていて持てないなら言葉に添える（押してから断られないように）。
+  const block = (): string => { const why = carryBlock(g); return why ? `（${why}）` : ''; };
+  if (t.kind === 'drop') { const { what, amount } = dropText(t.d); return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${what}を拾う（${amount}）` }; }
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
   if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
@@ -199,14 +258,15 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
-    return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
+    return { x: t.x, y: t.y, z: 18, text: (k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る') + block() };
   }
+  // 壺・木箱には添えない（空の物は満ちていても開けられ、添えると中身の有る無しが分かってしまう）。
   if (t.kind === 'cache') return { x: t.x, y: t.y, z: 12, text: g.world.caches[t.i]?.kind === 'pot' ? 'F：壺を調べる' : 'F：木箱を調べる' };
-  if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
-  if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' };
-  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: t.rock ? 'F：石を割る' : 'F：木を伐る' };
+  if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' + block() };
+  if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
+  if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
-  if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: Miasma.altarUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
+  if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.altarUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
     const r = t.r;
@@ -220,6 +280,10 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
 }
 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
+  if (t.kind === 'perch') { if (t.up) Watch.heroClimb(g); else Watch.heroDescend(g); return; }
+  if (t.kind === 'downed') { const why = Downed.grip(g, t.r); if (why) ui.toast(why); return; }
+  if (t.kind === 'release') { Downed.release(g); return; }
+  if (t.kind === 'call') { const m = Downed.call(g); if (m) ui.toast(m); return; }
   g.play('ui_open');
   if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
   if (t.kind === 'corpse') return inspectCorpse(g, ui, t.c);
@@ -252,7 +316,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   if (t.kind === 'resident') {
     if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
     if (t.r.trip) return talkTraveler(g, ui, t.r);
-    return talkResident(g, ui, t.r, hooks);
+    return talkResident(g, ui, t.r);
   }
   return inspectBuilding(g, ui, t.b, hooks);
 }
@@ -266,7 +330,7 @@ export function mustKnock(g: Game, b: Building): boolean {
   return Gate.openable(g, b) && Gate.outside(g, b, g.body.x, g.body.y);
 }
 
-/** 門を開ける・閉める・叩く（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
+/** 門を開ける・閉める・叩く（§31）。夜に開ければ、開いている間はアンデッドも通れる（離れれば見張りが閉める。§45）。 */
 export function toggleGate(g: Game, b: Building): string {
   if (mustKnock(g, b)) {
     if (Gate.passableNow(g, b)) { Gate.call(g, b); return '門は少し開いている。通るまで開けておいてくれる。'; }
@@ -276,7 +340,8 @@ export function toggleGate(g: Game, b: Building): string {
   }
   const open = !b.open;
   Gate.setOpen(g, b, open);
-  if (open) return g.night ? '門を開けた。閉めるまで、闇の者も入ってこられる。' : '門を開けた。';
+  b.heroOpen = open && g.night ? true : undefined; // 夜に開けた門は、離れれば見張りが閉める（§45）
+  if (open) return !g.night ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
   return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
 
@@ -307,7 +372,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
   const s = g.settlement(c.sid);
   if (c.staged && s) body.push(`（${s.name}の弔いの場に置かれている。司祭が弔うのを待っている。）`);
   const opts: DialogOption[] = [];
-  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
   opts.push({
     label: '亡骸を担ぐ',
     note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
@@ -327,7 +392,7 @@ function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
-  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
   ui.dialog(Miasma.boneName(g, rm), body, [
     {
       label: '骨を担ぐ',
@@ -380,42 +445,44 @@ function inspectPlace(g: Game, ui: UI, s: Site): void {
 function inspectAltar(g: Game, ui: UI, s: Site): void {
   if (!Miasma.altarUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
-  const body = [`${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const an = Miasma.altarName(s), q = Miasma.quell(s);
   const lore = s.special ? g.world.loreOf(s) : undefined;
   if (lore) body.push(lore.lore);
   const opts: DialogOption[] = [];
   if (canBreakAltar(g, s)) {
-    body.push(`${lordN}は斃れた。いまなら祭壇を砕ける。`);
-    opts.push({ label: '祭壇を壊す', note: '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
+    body.push(`${lordN}は斃れた。いまなら${an}を${q.can}。`);
+    opts.push({ label: s.source ? `${an}を鎮める` : '祭壇を壊す', note: s.source ? '（ひざまずいて祈る。しばらく手が離せない）' : '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
   } else if (lordOf(g, s.id)) {
-    body.push(`${lordN}が立ちはだかっている。主を討たねば、祭壇には触れられない。`);
+    body.push(`${lordN}が立ちはだかっている。主を討たねば、${an}には触れられない。`);
   } else {
     body.push(`近づけば、${lordN}が起き上がるだろう。`);
   }
-  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。祭壇を砕けば ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。${an}を${q.now}と ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog('穢れた祭壇', body, opts);
+  ui.dialog(s.source ? an : '穢れた祭壇', body, opts);
 }
 
-/** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報い。 */
+/** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報酬。 */
 function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));
   const bones = Miasma.bonesOf(g, s).length;
-  const body = [s.purified ? `砕かれた祭壇の跡。${s.name}は鎮まっている。` : `砕かれた祭壇の跡。だが、土にはまだ穢れが残っている。`];
-  body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、また祭壇ができる。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
+  const was = s.source ? `${s.source.name}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
+  const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
+  body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${s.source ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
   if (bones) body.push(`弔われていない骨が、まだ ${bones} つ残っている。担いで集落の墓地へ運べば弔える。`);
   const last = g.deeds.slice().reverse().find((d) => d.kind === 'altar' && d.site === s.id);
-  if (last?.by) body.push(`祭壇を砕いたのは、騎士${last.by}だったという。`);
+  if (last?.by) body.push(`${Miasma.altarName(s)}を${Miasma.quell(s).did}のは、騎士${last.by}だったという。`);
   const opts: DialogOption[] = [];
   const cw = Work.cleanseBlocker(g, s);
   if (cw !== '清める穢れはない') opts.push({ label: 'この地を清める', disabled: !!cw, note: cw ? `　― ${cw}` : `（穢れ -${Miasma.CLEANSE_SUB}・しばらく手が離せない）`, action: () => { const w = Work.startCleanse(g, s); if (w) ui.toast(w); close(ui, g); } });
   if (st.rewardLeft) {
-    body.push('祭壇の跡に、何かが残されている。');
+    body.push(s.source ? `${s.source.name}のそばに、何かが残されている。` : '祭壇の跡に、何かが残されている。');
     opts.push({ label: '残された物を受け取る', action: () => { const t = Miasma.claimReward(g, s); ui.toast(t ?? '何も残っていなかった。'); close(ui, g); } });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog('祭壇の跡', body, opts);
+  ui.dialog(s.source ? s.source.name : '祭壇の跡', body, opts);
 }
 
 /** 鍛冶場：武具を頼む（その集落の蓄えの鉄で払う）。 */
@@ -536,21 +603,27 @@ const NPC_LINES = [
 function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   const s = g.settlement(n.sid);
   const r = g.resident(n.rid ?? null);
-  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, g.rng.pick(NPC_LINES)];
+  // 夜明けに人へ戻って眠り込んでいる騎士（§28）は、話さない。
+  const asleep = r?.slumberT != null;
+  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, asleep ? '（泥と血にまみれて、深く眠り込んでいる。揺すっても目を覚まさない）' : g.rng.pick(NPC_LINES)];
   if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
-  ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+  const opts: DialogOption[] = [];
+  // 正体が知られた騎士も、主人公が迎え入れを決められる自分の集落では、主人公が追い出しを言い渡す（皆が迫り続けるので、言い渡す手を残す。§28）。
+  // 疑いだけで騎士を追い出す手は出さない（住民の疑いのくじも騎士を疑わない）。
+  if (r && s && s.id === g.homeSid && heroDecides(g) && r.exposedDay != null && Werewolf.cursed(r)) {
+    opts.push({ label: '人狼として追い出す', note: '（皆が追い出せと迫っている。誓いは終わる）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog(`騎士　${n.name}`, body, opts);
 }
 
-function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
+function talkResident(g: Game, ui: UI, r: Resident): void {
   const s = g.settlement(r.sid)!;
   const bound = s.id === g.homeSid;
-  const line = lineFor(g, r);
+  // 打って出て柵の外で斃れた家族のことは、翌朝から最初に一度だけ言う（§45）。
+  const line = Sortie.griefLine(g, r) ?? lineFor(g, r);
   const opts: DialogOption[] = [];
-  if (bound && r.job === 'watchman' && r.age >= 15) {
-    opts.push({ label: '持ち場を指す', note: '（次に左クリックした所）', action: () => { ui.closeModal(); hooks.beginPlacing(r); } });
-    if (r.postX != null) opts.push({ label: '持ち場を門に戻す', action: () => { r.postX = r.postY = null; ui.toast(`${r.name}は門の持ち場に戻る。`); close(ui, g); } });
-  }
   if (r.job === 'priest' && r.age >= 15) {
     const ch = chapelOf(g, s);
     const nearChapel = ch && isStanding(ch) && dist(r.x, r.y, ch.doorX, ch.doorY) < 90;
@@ -560,6 +633,11 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
       note: nearChapel ? '' : '（聖堂のそばでなければできない）',
       action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
+  }
+  // 薬師に感染を治してもらう（§40。司祭のいない集落でも助かるように）。
+  if (r.job === 'herbalist' && r.age >= 15 && Hero.heroOf(g)?.infectedDay != null) {
+    const why = !Residents.inHealRange(r.x, r.y, s) ? '（集落のそばでなければできない）' : s.stock.herb < Jobs.herbCost(g, s) ? '（薬草が足りない）' : '';
+    opts.push({ label: '感染を診てもらう', disabled: !!why, note: why, action: () => { ui.toast(herbalistCure(g, s, r)); close(ui, g); } });
   }
   // 手当てする（「治す」。§26 E）。
   const tw = Work.tendBlocker(g, r);
@@ -673,7 +751,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
     const own = bound ? s : null;
     const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
-    // 運ぶ・届ける（設計書 §14）。札が「納める」なので、一番上に置く（§31）。
+    // 運ぶ・届ける（設計書 §14）。表示が「納める」なので、一番上に置く（§31）。
     if (canDeliverAt(g, b)) {
       opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${deliverText(g, s.id)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
     }
@@ -774,8 +852,11 @@ export function jobBoard(g: Game, ui: UI, after?: () => void): void {
     disabled: r.job === j,
     action: () => { Flow.setHeroJob(g, j); ui.toast(`${r.name}は${JOB_NAMES[j]}の務めを負った。`); if (after) after(); else close(ui, g); },
   }));
-  if (!after) opts.push({ label: 'やめる', action: () => close(ui, g) });
-  ui.dialog('務めを選ぶ', ['何をして暮らすか。務めによって、伸びやすい技と見た目、できることが変わる。'], opts);
+  const body = ['何をして暮らすか。務めによって、伸びやすい技と見た目、できることが変わる。'];
+  // 分かれ道から来た時（after がある時）は、選ぶまで閉じられない。
+  if (after) { ui.ask('務めを選ぶ', body, opts, -1); return; }
+  opts.push({ label: 'やめる', action: () => close(ui, g) });
+  ui.dialog('務めを選ぶ', body, opts);
 }
 
 function settlementBoard(g: Game, ui: UI, s: Settlement): void {

@@ -9,6 +9,7 @@ import { isWall, isGate } from '../../src/game/buildings';
 import * as Gate from '../../src/game/gate';
 import * as Village from '../../src/game/village';
 import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
 import { CELL } from '../../src/game/constants';
 import { friendlyPassable } from '../../src/world/nav';
 
@@ -19,8 +20,8 @@ function horseFacingBody(g: Game, gap: number): ReturnType<Game['spawnUndead']> 
   noRaids(g);
   toDay(g);
   // ひらけた横一列を探す（屍馬から主人公までの間に何もない所）
-  for (let x = g.home.x + 500; x < g.home.x + 1500; x += 40) {
-    const y = g.home.y;
+  // 集落の外の、まわりの行を順に見る（世界ごとに水や森の場所が違うので、決まった一列だけを見ない）。
+  for (const [x, y] of [-1, 1].flatMap((sx) => [0, -120, 120, -240, 240, -360, 360].flatMap((dy) => Array.from({ length: 25 }, (_, i) => [g.home.x + sx * (500 + i * 40), g.home.y + dy])))) {
     let ok = true;
     for (let s = -20; s <= gap + 20; s += 4) if (g.world.nav[g.world.cellOf(x + s, y)] !== 0) { ok = false; break; }
     if (!ok) continue;
@@ -90,7 +91,7 @@ describe('屍馬', () => {
     const g = newGame();
     const u = horseFacingBody(g, 100);
     g.body.x = g.home.x - 900;
-    // 屍馬の前に、南北に立つ柵を一枚立てる（升目の境に線が来るようにして、厚さ一升目の柵にする）。
+    // 屍馬の前に、南北に立つ柵を一枚立てる（マスの境に線が来るようにして、厚さ一マスの柵にする）。
     const wx = Math.floor((u.x + 24) / CELL) * CELL + CELL / 2;
     const w = g.addBuilding(g.home, 'palisade', wx, u.y, Math.PI / 2, true);
     Village.rebuildNav(g);
@@ -125,6 +126,28 @@ describe('屍馬', () => {
     run(g, 0.5, { each: keepNight(g) });
     expect(w.hp).toBeLessThanOrEqual(hp - CHARGE.wallDmg + 1);
     expect(u.staggerT).toBeGreaterThan(CHARGE.down - 0.6);
+  });
+
+  test('突進で家を破れば、中の者は外へ出される（ほかの破る道と同じ）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const house = g.bOf(g.home).find((b) => b.type === 'house' && b.progress >= 1 && !b.broken)!;
+    expect(house, '家がある').toBeTruthy();
+    const [r] = addAdults(g, g.home, 1);
+    Residents.enter(g, r, house);
+    house.hp = 1;
+    // 家の戸口と反対の側から、家へ向けて走らせる。
+    const ox = house.x - house.doorX, oy = house.y - house.doorY, l = Math.hypot(ox, oy) || 1;
+    const far = Math.max(house.w, house.d) / 2 + 14;
+    const u = g.spawnUndead('horse', house.x + (ox / l) * far, house.y + (oy / l) * far, -1);
+    u.sid = g.home.id;
+    g.body.x = g.home.x - 2000;
+    u.dashX = -ox / l; u.dashY = -oy / l; u.dashT = CHARGE.time;
+    for (let i = 0; i < 30 && !house.broken; i++) { u.burnT = 0; UndeadSys.update(g, 1 / 30); }
+    expect(house.broken).toBe(true);
+    expect(r.inside).toBeNull();
+    expect(house.occupants).not.toContain(r.id);
   });
 
   test('古戦場と農地から来る群れの屍者の枠の 8% ほどが屍馬になる。6 日目から、一つの群れに三体まで', () => {

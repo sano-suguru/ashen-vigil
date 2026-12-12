@@ -10,6 +10,7 @@ import * as Residents from '../../src/game/residents';
 import * as Flow from '../../src/game/flow';
 import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
 import { inRing, chapelOf } from '../../src/game/settlement';
+import { PROWLING } from '../../src/game/constants';
 
 function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -52,6 +53,26 @@ describe('年齢の問い（§26 K1）', () => {
     const r = Hero.heroOf(g)!;
     const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.sex === 'f')!;
     expect(Milestones.questionFor(g, r, 5).choices[0].label).toContain(mom.name);
+  });
+
+  test('これまでを記した後に答えた 5 歳の問いも、記録では年の順に並ぶ', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    expect(r.record.some((n) => (n.age ?? 0) > 5)).toBe(true);
+    Milestones.answer(g, r, Milestones.questionFor(g, r, 5), 0);
+    const ages = r.record.map((n) => n.age ?? 0);
+    expect(ages).toEqual(ages.slice().sort((a, b) => a - b));
+    expect(r.record.some((n) => n.text.includes('5歳の問い'))).toBe(true);
+  });
+
+  test('答えの行も、記録の上限を超えない（最初の行は残す）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const first = r.record[0];
+    while (r.record.length < 60) r.record.push({ day: g.clock.day, age: Math.floor(r.age), text: '暮らした。' });
+    Milestones.answer(g, r, Milestones.questionFor(g, r, 5), 0);
+    expect(r.record.length).toBe(60);
+    expect(r.record[0]).toBe(first);
   });
 });
 
@@ -233,7 +254,7 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
     // 毎晩、夜番に立った（夜明けで日付が進むので、昨夜の夜番になる）。
     const night = () => g.watchServed.set(watcher.id, { n: 1, last: g.clock.day });
     expect(dawns(60, night, () => priest.infectedDay != null || watcher.infectedDay != null)).toBe(false);
-    // 同じ家で眠った人には、いずれ移る（確かめが空回りしていない）。
+    // 同じ家で眠った人には、いずれ移る（テストが空回りしていない）。
     const mate = g.makeResident(s.id, 'f', 30, 'farmer', 'born', s.x, s.y);
     mate.homeId = other.id;
     expect(dawns(60, night, () => mate.infectedDay != null)).toBe(true);
@@ -342,5 +363,20 @@ describe('同じ季節の子（§26 K4）', () => {
     run(g, 1.2);
     expect(Hero.marked(r, 'peers')).toBe(1);
     expect(p.record.some((n) => n.text.includes(r.name))).toBe(true);
+  });
+
+  test('獣の姿で出ている者には、変わった所へ行っても出会わない（人の体はどこにもいない。§28）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const p = g.resident(g.life.peers.find((id) => g.resident(id)!.sid !== r.sid)!)!;
+    const ps = g.settlement(p.sid)!;
+    if (p.inside != null) Residents.leave(g, p);
+    const prowl = () => { p.inside = PROWLING; p.task = null; p.path = []; }; // 獣の姿で出ている（記録の位置は変わった所のまま）
+    g.body.x = ps.x; g.body.y = ps.y;
+    run(g, 1.5, { each: prowl });
+    expect(Hero.marked(r, 'peers')).toBe(0);
+    g.body.x = p.x; g.body.y = p.y + 10;
+    run(g, 1.2, { each: prowl });
+    expect(Hero.marked(r, 'peers')).toBe(0);
   });
 });

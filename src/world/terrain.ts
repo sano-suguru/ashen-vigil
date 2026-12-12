@@ -4,28 +4,28 @@
 import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
-// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
 export type Biome = 0 | 1 | 2 | 3 | 4 | 5;
 export const BIOME_NAMES = ['荒れた農地', '深い森', '沼地', '灰の荒野', '高地・岩場', '古戦場'];
-/** 地図や確かめの画像で使う色。 */
+/** 地図やテストの画像で使う色。 */
 export const BIOME_COLORS = ['#7a7a50', '#2f4a2c', '#4a5a4c', '#3a3432', '#8a8478', '#6a4a38'];
 
-/** 高さと湿り気を持つ粗い升目の大きさ。 */
+/** 高さと湿り気を持つ粗いマスの大きさ。 */
 export const TCELL = 16;
 export const TW = WORLD_W / TCELL;
 export const TH = WORLD_H / TCELL;
 
 export class Terrain {
-  /** 粗い升目の高さ・湿り気（0..1）。 */
+  /** 粗いマスの高さ・湿り気（0..1）。 */
   readonly h = new Float32Array(TW * TH);
   readonly m = new Float32Array(TW * TH);
-  /** 粗い升目の土地の種類。 */
+  /** 粗いマスの土地の種類。 */
   readonly cb = new Uint8Array(TW * TH);
-  /** 細かい升目（歩行格子と同じ）の土地の種類。 */
+  /** 細かいマス（歩行グリッドと同じ）の土地の種類。 */
   readonly biome = new Uint8Array(GRID_W * GRID_H);
   /** 高地の崖の高さ（高地の始まりより少し上）。 */
   cliffLevels: number[] = [];
@@ -46,6 +46,27 @@ export class Terrain {
       }
   }
 
+  /**
+   * 水の抜ける辺を開ける（設計書 §48）：その辺の帯では、まわりの山の縁を取り払って低くし、世界全体をその辺へ向けてゆるく傾ける。
+   * 川は低い所を流れて、ここから世界の外へ出る。傾けるので、高地は水の抜ける辺から遠い側に寄る（上流は山、下流は開けた低地）。
+   */
+  openOutlet(edge: 0 | 1 | 2 | 3, a0: number, a1: number): void {
+    const across = edge === 0 || edge === 2 ? WORLD_H : WORLD_W;
+    const fade = (a1 - a0) * 0.25;
+    for (let ty = 0; ty < TH; ty++)
+      for (let tx = 0; tx < TW; tx++) {
+        const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
+        const a = edge === 0 || edge === 2 ? x : y;
+        const d = edge === 0 ? y : edge === 1 ? WORLD_W - x : edge === 2 ? WORLD_H - y : x;
+        const t = d / across;
+        // 帯の中ほど 1、帯の端でなめらかに 0。
+        const inBand = Math.max(0, Math.min(1, (a - a0) / fade, (a1 - a) / fade));
+        const band = inBand * inBand * (3 - 2 * inBand);
+        const near = Math.max(0, 1 - d / (across * 0.18));
+        this.h[tx + ty * TW] += 0.14 * t - band * near * near * 0.09;
+      }
+  }
+
   hAt(x: number, y: number): number {
     return this.sample(this.h, x, y);
   }
@@ -62,12 +83,12 @@ export class Terrain {
     return a0 + (a1 - a0) * ty;
   }
 
-  /** 川ができた後：川の近さと低さで湿り気を足し、土地の種類を決める。 */
+  /** 川と湖ができた後：水の近さと低さで湿り気を足し、土地の種類を決める。 */
   classify(riverDist: (x: number, y: number) => number): void {
     const N = TW * TH, mods = this.mods;
     for (let i = 0; i < N; i++) {
       const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
-      const rd = riverDist(x, y); // 520 を変えたら World.MOIST_REACH も合わせる（それより遠い所は測らずに Infinity が来る）。
+      const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
     // 並べた時に下から p の所の値。並べ直しは重いので、並べた配列を渡す（sorted が並べる）。
@@ -106,7 +127,7 @@ export class Terrain {
     this.refine();
   }
 
-  /** 細かい升目へ。境目は少しぎざぎざに。 */
+  /** 細かいマスへ。境目は少しぎざぎざに。 */
   refine(): void {
     const s = this.seed;
     for (let gy = 0; gy < GRID_H; gy++)
@@ -169,7 +190,7 @@ export class Terrain {
     return { biome: best as Biome, share: all ? cnt[best] / all : 0 };
   }
 
-  /** 土地の種類の割合（確かめ用）。 */
+  /** 土地の種類の割合（テスト用）。 */
   shares(): number[] {
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < this.cb.length; i++) cnt[this.cb[i]]++;

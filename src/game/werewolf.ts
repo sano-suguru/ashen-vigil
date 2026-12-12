@@ -10,7 +10,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, Undead, Building } from './types';
 import { dist } from '../core/math';
 import { Rng } from '../core/rng';
-import { PROWLING } from './constants';
+import { PROWLING, BEAST_SLAIN } from './constants';
 import { dayLen } from './time';
 import { isStanding } from './buildings';
 import { damageBuilding } from './village';
@@ -23,15 +23,21 @@ import { lowerCorpse } from './funeral';
 import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 import { tally } from './tally';
+import * as Watch from './watch';
+import { returnGear } from './oath';
+import { forgeIron } from './expedition';
+import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
+const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
 
 export const WOLF = {
-  /** 獣の姿に傷を負わされた時に呪われる見込み。 */
+  /** 獣の姿に傷を負わされた時に呪われる確率。 */
   curse: 0.3,
   /** 何日目から出るか。 */
   from: 6,
   /** 呪われた者のいない日がこれだけ続くと、呪われた流れ者が来やすくなる。 */
   quiet: 8,
-  /** その後、一日ごとに上がる見込みと、その上限。 */
+  /** その後、一日ごとに上がる確率と、その上限。 */
   ramp: 0.12,
   rampMax: 0.6,
   /** 世界に同時にいる呪われた者の上限。 */
@@ -52,13 +58,13 @@ export const WOLF = {
   scent: 50,
   /** 戸を内から破る傷。 */
   door: 40,
-  /** 遠くの集落（数字の暮らし）：変わる夜に誰かが死ぬ見込み、呪われる見込み、正体が知られる見込み。 */
+  /** 遠くの集落（数字の暮らし）：変わる夜に誰かが死ぬ確率、呪われる確率、正体が知られる確率。 */
   farKill: 0.5,
   farCurse: 0.3,
   farExpose: 0.25,
-  /** 遠くの集落：変わる夜に、見張りか騎士が獣を討つ見込み（守り手のいない集落はその 3 割）。 */
+  /** 遠くの集落：変わる夜に、見張りか騎士が獣を討つ確率（守り手のいない集落はその 3 割）。 */
   farSlay: 0.2,
-  /** 正体の知られていない集落で、住民が疑いの強い者を追い出す見込みと、疑いの境。 */
+  /** 正体の知られていない集落で、住民が疑いの強い者を追い出す確率と、疑いの境。 */
   suspect: 0.35,
   suspectAt: 1.8,
 };
@@ -115,7 +121,7 @@ export function cure(g: Game, s: Settlement, r: Resident, by: Resident | null): 
   // 治れば、もう獣ではない（また呪われても、知られていない所から始まる）。
   r.exposedDay = undefined;
   g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、獣の呪いを祓った。`);
-  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の呪いを祓った。（薬草 -1）`, 'good', true);
+  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の呪いを祓った。（薬草 -${cost}）`, 'good', true);
   return true;
 }
 
@@ -144,6 +150,8 @@ export function update(g: Game, dt: number): void {
     if (since >= WOLF.after) for (const r of g.residents) {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める
+      // 体のない騎士は、どこにもいないので変わらない。夜明けに数字でも決めない（一人ずつ動かしている集落で、見えない獣に人を死なせない）。
+      if (!whereIs(g, r)) { r.beastDay = g.clock.day; r.turnedDay ??= g.clock.day; continue; }
       turn(g, r);
     }
     // 人の姿が別の理由（飢えなど）で死んだ獣は消える。
@@ -163,10 +171,16 @@ export function update(g: Game, dt: number): void {
     r.slumberT -= dt;
     r.moving = false;
     r.task = null;
-    if (r.exposedDay == null) {
-      if (!k.dead && k.inside == null && dist(k.x, k.y, r.x, r.y) < WOLF.seeHero) expose(g, r, 'hero');
+    // 眠っている所（騎士は体の所。whereabouts.ts）。
+    const lie = whereIs(g, r);
+    if (r.exposedDay == null && lie) {
+      if (!k.dead && k.inside == null && dist(k.x, k.y, lie.x, lie.y) < WOLF.seeHero) expose(g, r, 'hero');
       else {
-        const by = g.residents.find((o) => o !== r && o.alive && o.sid === r.sid && o.sid >= 0 && o.inside == null && o.slumberT == null && o.id !== g.heroRid && o.age >= 15 && Math.abs(o.x - r.x) < WOLF.seeResident && dist(o.x, o.y, r.x, r.y) < WOLF.seeResident);
+        const by = g.residents.find((o) => {
+          if (o === r || !o.alive || o.sid !== r.sid || o.sid < 0 || o.slumberT != null || o.id === g.heroRid || o.age < 15) return false;
+          const at = outdoorsOf(g, o); // 見る側も、騎士は体の所
+          return !!at && Math.abs(at.x - lie.x) < WOLF.seeResident && dist(at.x, at.y, lie.x, lie.y) < WOLF.seeResident;
+        });
         if (by) expose(g, r, 'resident', by);
       }
     }
@@ -174,9 +188,13 @@ export function update(g: Game, dt: number): void {
   }
   // 祓い手は、近くに寄れば見抜く（香炉の煙が乱れる）。
   for (const e of g.residents) {
-    if (!e.alive || e.job !== 'exorcist' || e.age < 15 || e.inside != null || e.sid < 0 || !g.detailed.has(e.sid)) continue;
+    if (!e.alive || e.job !== 'exorcist' || e.age < 15 || e.sid < 0 || !g.detailed.has(e.sid)) continue;
+    const ea = outdoorsOf(g, e);
+    if (!ea) continue;
     for (const r of g.rOf(g.settlement(e.sid)!)) {
-      if (r === e || !cursed(r) || r.exposedDay != null || r.inside != null || dist(e.x, e.y, r.x, r.y) > WOLF.scent) continue;
+      if (r === e || !cursed(r) || r.exposedDay != null) continue;
+      const at = outdoorsOf(g, r); // 騎士は体の所（whereabouts.ts）
+      if (!at || dist(ea.x, ea.y, at.x, at.y) > WOLF.scent) continue;
       expose(g, r, 'exorcist', e);
     }
   }
@@ -188,16 +206,38 @@ function here(g: Game, r: Resident): boolean {
   return !r.trip && r.sid >= 0 && g.detailed.has(r.sid);
 }
 
-/** 獣になる。家の中にいれば、戸を内から破って出る。 */
+/** 獣になる。その人のいる所（騎士は体の所）で変わり、家の中にいれば、戸を内から破って出る。 */
 export function turn(g: Game, r: Resident): Undead {
   const day = g.clock.day;
   r.beastDay = day;
   if (r.turnedDay == null) r.turnedDay = day;
   const isHero = r.id === g.heroRid;
   const k = g.body;
-  const inside = isHero ? k.inside : r.inside;
+  // 高い所の上で変われば、登り口に下りてから（獣を建物の上に出さない。§36）。
+  if (isHero) Watch.dropHero(g); else Watch.dropResident(g, r);
+  const at = whereIs(g, r) ?? r;
+  const inside = at.inside;
   const b = inside != null && inside >= 0 ? g.building(inside) : undefined;
-  let x = isHero ? k.x : r.x, y = isHero ? k.y : r.y;
+  let x = at.x, y = at.y;
+  // 騎士の体は、獣の間どこにもいない（見回り・守りに出ない）。務めの途中なら、やめる。
+  const n = knightBody(g, r);
+  if (n) {
+    n.inside = PROWLING;
+    n.moving = false;
+    n.action = 'none';
+    n.actionT = 0;
+    n.combo = undefined;
+    n.dodge = undefined; // 振りかけ・跳び退きかけのまま、人へ戻った所で続きを始めない（主人公と同じ）
+    n.path = [];
+    n.pathFor = '';
+    n.patrol = -1;
+    n.assault = undefined;
+    n.duel = undefined;
+    n.guardRid = undefined;
+    // 担いでいた鉄は、変わった所に落ちる（世界から消さない。npc.ts の fall と同じ）。
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
+    n.haul = undefined;
+  }
   if (b) {
     b.occupants = b.occupants.filter((id) => id !== r.id);
     x = b.doorX; y = b.doorY + 4;
@@ -224,6 +264,10 @@ export function turn(g: Game, r: Resident): Undead {
     k.inside = PROWLING;
     k.channel = null;
     k.moving = false;
+    // 振りかけの剣・守りの構えは解く（夜明けに人へ戻った所で、振りの続きから始めないように。Hero.shelter と同じ）。
+    k.action = 'none';
+    k.actionT = 0;
+    k.blocking = false;
     g.resting = 'dawn';
     g.banner = { text: '体が、裂ける', sub: '骨が軋み、喉の奥から獣の声が漏れた。', t: 0 };
   }
@@ -285,20 +329,26 @@ export function onDawn(g: Game): void {
   if (cursedCount(g) > 0) g.wolfFree = g.clock.day;
 }
 
-/** 人へ戻す。slumber なら、その場に倒れて眠る（主人公は眠らずに目を覚ます）。 */
-function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
+/** 獣のいた所で、人の体に戻す（主人公は体、騎士は騎士の体も）。 */
+function backToPerson(g: Game, r: Resident, u: Undead): { x: number; y: number } {
   const p = Residents.standPoint(g, u.x, u.y);
   r.beast = undefined;
   r.inside = null;
   r.x = p.x; r.y = p.y;
+  if (r.id === g.heroRid) { g.body.inside = null; g.body.x = p.x; g.body.y = p.y; }
+  const n = knightBody(g, r);
+  if (n) { n.inside = null; n.x = p.x; n.y = p.y; n.moving = false; n.path = []; n.pathFor = ''; }
+  return p;
+}
+
+/** 人へ戻す。slumber なら、その場に倒れて眠る（主人公は眠らずに目を覚ます。騎士も体で眠る）。 */
+function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
+  backToPerson(g, r, u);
   r.task = null;
   r.path = [];
   r.state = 'idle';
   r.muddyDay = g.clock.day;
   if (r.id === g.heroRid) {
-    const k = g.body;
-    k.inside = null;
-    k.x = p.x; k.y = p.y;
     if (slumber) {
       g.wokeAfield = true;
       const v = u.victims ?? [];
@@ -308,6 +358,14 @@ function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
     return;
   }
   if (slumber) r.slumberT = WOLF.slumber;
+}
+
+/** 獣の姿で出ている人を、獣のいた所で人へ戻す（主人公がその人を継ぐ時。眠り込まずに目を覚ます。§28）。 */
+export function wake(g: Game, r: Resident): void {
+  const u = r.beast == null ? undefined : g.undead.find((o) => o.id === r.beast);
+  if (!u) { r.beast = undefined; if (r.inside === PROWLING) r.inside = null; return; }
+  unturn(g, r, u, false);
+  g.undead = g.undead.filter((o) => o !== u);
 }
 
 /** 正体が知られた。 */
@@ -342,6 +400,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   const innocent = r.curseDay == null;
   const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
   if (r.inside != null && r.inside >= 0) Residents.leave(g, r);
+  if (r.job === 'knight') leaveOath(g, r, s); // 体の所から旅立つ
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
   r.trip!.from = -1;
   r.origin = 'wanderer';
@@ -350,6 +409,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   // 正体を知っているのは、追い出した集落の人だけ。移り住んだ先では、また知られていない所から始まる。
   const known = r.exposedDay != null;
   r.exposedDay = undefined;
+  r.slumberT = undefined; // 眠り込んでいた所を追い出されれば、目を覚まして出ていく（そばの者に、また見つかったことにしない）
   g.note(r, innocent ? `人狼と疑われ、${s.name}を追い出された。身に覚えはなかった。` : `人狼だと知られ、${s.name}を追い出された。`);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
@@ -360,6 +420,33 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
     : `${s.id === g.homeSid ? '' : s.name + 'で、'}皆が${r.name}を人狼と${known ? 'して' : '疑い'}、集落から追い出した。`;
   g.report(s, text, 'bad', true);
   return text;
+}
+
+/**
+ * 追い出された騎士は、誓いを終えて務めのない人に戻る（§28）。体を集落に残さない（同じ人が二人にならない）。
+ * 聖堂の剣と鎧は聖堂に返し、ほかの武具は持っていく。仕える集落が落ちた騎士の誓いの終わり方（hero.ts の endOath）にならう。
+ */
+function leaveOath(g: Game, r: Resident, s: Settlement): void {
+  const n = knightBody(g, r);
+  if (n) {
+    // 居場所と傷は体から写す（騎士の記録は誓った時のまま動かない）。
+    r.x = n.x; r.y = n.y;
+    r.hp = Math.max(1, (n.hp / Math.max(1, n.maxHp)) * 100);
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
+    // 体の武具は本人の物として持っていく（鍛冶場が打った物も。乗り移る時と同じく、聖堂の物は下で返す）。
+    r.kit = { gear: { ...n.gear }, relics: r.kit?.relics ?? [], equip: r.kit?.equip ?? { sword: null, armor: null, shield: null } };
+    r.oathGear ??= { sword: 0, armor: 0 };
+    // 打ちかけの物の鉄は、蓄えに戻す（打ち上がっても渡す相手がいない）。
+    const f = s.forge;
+    if (f && f.npc === n.id) { s.stock.iron += forgeIron(s, f.slot, f.level); s.forge = null; }
+    g.npcs = g.npcs.filter((o) => o !== n);
+  }
+  if (r.kit) returnGear(r.kit.gear, r.oathGear); // 聖堂の剣と鎧は返す
+  r.oathGear = undefined;
+  r.job = 'none';
+  r.look = { ...r.look, job: 'none' };
+  s.knightGoneDay = g.clock.day;
+  g.residentsChanged();
 }
 
 /** 正体の知られていない集落で、獣が出た翌朝：住民は兆しの多い者を疑い、追い出すことがある。兆しには紛れがある。 */
@@ -399,7 +486,7 @@ function farNight(g: Game, r: Resident, night: number): void {
     s.wolfDay = night;
     r.exposedDay = g.clock.day;
     g.addChronicle(`${s.name}で、夜の獣が討たれた。人の姿に戻ったそれは、${r.name}だった。`, 'bad');
-    Residents.die(g, r, '獣の姿のまま討たれた');
+    Residents.die(g, r, BEAST_SLAIN);
     return;
   }
   if (r.exposedDay == null && rng.chance(WOLF.farExpose)) {
@@ -412,15 +499,13 @@ function farNight(g: Game, r: Resident, night: number): void {
 export function slain(g: Game, u: Undead): void {
   const r = personOf(g, u);
   if (!r || !r.alive) return;
-  const p = Residents.standPoint(g, u.x, u.y);
-  r.beast = undefined;
-  r.inside = null;
-  r.x = p.x; r.y = p.y;
-  if (r.id === g.heroRid) { g.body.inside = null; g.body.x = p.x; g.body.y = p.y; g.resting = false; }
+  // 亡骸は獣の倒れた所に（騎士は体ごと。Residents.die が体の所に亡骸を置く）。
+  backToPerson(g, r, u);
+  if (r.id === g.heroRid) g.resting = false;
   r.exposedDay = r.exposedDay ?? g.clock.day;
   const s = g.settlement(r.sid);
   g.report(s, `獣が倒れ、人の姿に戻った。${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}（${personLabel(r.age, r.job, r.sex)}）だった。`, 'death', true);
-  Residents.die(g, r, '獣の姿のまま討たれた');
+  Residents.die(g, r, BEAST_SLAIN);
 }
 
 /** 集落が数字に畳まれる：外にいる獣は、人の姿に戻って家へ帰る（その夜の残りは、夜明けに数字で決めない）。 */
@@ -431,7 +516,7 @@ export function fold(g: Game, s: Settlement): void {
     u.deadT = 9;
     if (!r || !r.alive) continue;
     unturn(g, r, u, false);
-    if (r.id === g.heroRid) continue; // 主人公は獣のいた所で人に戻る（家には入れない）
+    if (r.id === g.heroRid || r.job === 'knight') continue; // 主人公は獣のいた所で人に戻る（家には入れない）。騎士は体で立つ（家に入らない）
     const home = Residents.shelterOf(g, r, s);
     if (home) Residents.enter(g, r, home);
   }
@@ -449,11 +534,12 @@ export function onLoad(g: Game): void {
   g.undead = g.undead.filter((u) => u.kind !== 'werewolf');
   for (const r of g.residents) if (r.inside === PROWLING) { r.inside = null; r.beast = undefined; }
   if (g.body.inside === PROWLING) g.body.inside = null;
+  for (const n of g.npcs) if (n.inside === PROWLING) n.inside = null;
 }
 
 // ---- 流れ者が持ち込む ----
 
-/** 呪われた流れ者が来る見込み（呪われた者のいない日が 8 日続いた後、一日ごとに上がる）。 */
+/** 呪われた流れ者が来る確率（呪われた者のいない日が 8 日続いた後、一日ごとに上がる）。 */
 export function wandererChance(g: Game): number {
   if (g.clock.day < WOLF.from || cursedCount(g) >= WOLF.cap) return 0;
   const quiet = g.clock.day - g.wolfFree;
@@ -519,5 +605,6 @@ export function heroCure(g: Game, s: Settlement | undefined): string | null {
   if (r.turnedDay != null) return null; // もう治らない（司祭にも分からない）
   const ch = chapelOf(g, s);
   if (!ch) return null;
-  return cure(g, s, r, null) ? '司祭が傷を見て、眉をひそめた。薬草を煎じて傷に当て、長く祈った。熱が引いていく。（薬草 -1）' : null;
+  const cost = Jobs.herbCost(g, s);
+  return cure(g, s, r, null) ? `司祭が傷を見て、眉をひそめた。薬草を煎じて傷に当て、長く祈った。熱が引いていく。（薬草 -${cost}）` : null;
 }

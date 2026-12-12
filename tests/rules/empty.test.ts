@@ -34,7 +34,7 @@ function campAt(g: Game, s: Settlement, n: number): Resident[] {
 /** 廃村の跡の場所。 */
 const siteOf = (g: Game, s: Settlement) => g.world.sites[s.ruinSiteId!];
 
-/** 夜明けに流れ者が来ないようにする（ほかの確かめに混ざらないように）。 */
+/** 夜明けに流れ者が来ないようにする（ほかのテストに混ざらないように）。 */
 const noDrifters = (g: Game) => { g.world.mods.wandererMul = 0; };
 
 describe('世界は終わらない（§30）', () => {
@@ -84,7 +84,7 @@ describe('誰もいない世界の流れ者（§30）', () => {
     expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(RING_R);
   });
 
-  test('来るのは 3 割の見込み（世界の性格を掛ける）で、廃村の流れ者は 4 人まで', () => {
+  test('来るのは 3 割の確率（世界の性格を掛ける）で、廃村の流れ者は 4 人まで', () => {
     const g = newGame();
     emptyWorld(g);
     const spy = vi.spyOn(g.rng, 'chance');
@@ -114,7 +114,7 @@ describe('誰もいない世界の流れ者（§30）', () => {
     expect(Travel.pickRuin(g, b.x, b.y)?.id).toBe(a.id);
   });
 
-  test('廃村で待つ流れ者は、夜ごとに 1 割（祭壇が立っていれば 2 割）の見込みで死ぬ', () => {
+  test('廃村で待つ流れ者は、夜ごとに 1 割（祭壇が立っていれば 2 割）の確率で死ぬ', () => {
     const g = newGame();
     emptyWorld(g);
     noDrifters(g);

@@ -1,15 +1,15 @@
 // 描く向きを落ち着かせる。
-// 歩く向き（u.dir など、4 方向。積み重ねの立体は 16 方向）は動きの向きから毎コマ決まる。流れ場に沿って斜めに歩くと動きはほぼ 45°
-// （4 方向のちょうど境目）になり、ときどき 1 コマだけ跳ねるので、向きが左と背中を細かく行き来していた。
-// 規則（骸骨兵の盾など）は動きの角度（u.heading）をそのまま使い、ここでは「描く向き」だけを遅らせる。
-//   - 歩いている間は、新しい向きが FACE_MIN 秒続き、かつ歩きのコマが変わった時に切り替える
-//     （向きの変化を足の動きに紛れさせる）。コマが変わらなくても FACE_HOLD 秒続けば切り替える。
+// 歩く向き（u.dir など、4 方向。積み重ねの立体は 16 方向）は動きの向きから毎フレーム決まる。フローフィールドに沿って斜めに歩くと動きはほぼ 45°
+// （4 方向のちょうど境目）になり、ときどき 1 フレームだけ跳ねるので、向きが左と背中を細かく行き来していた。
+// 規則（骸骨兵の盾など）は動きの角度（u.heading。間合いの中では狙う者の方）をそのまま使い、ここでは「描く向き」だけを遅らせる。
+//   - 歩いている間は、新しい向きが FACE_MIN 秒続き、かつ歩きのフレームが変わった時に切り替える
+//     （向きの変化を足の動きに紛れさせる）。フレームが変わらなくても FACE_HOLD 秒続けば切り替える。
 //   - 歩いていない時（立ち止まる・攻撃・よろめくなど）は、すぐその向きにする。
 import type { Dir } from '../art/kinds';
 
-/** 新しい向きが、これだけ続かないと切り替えない（1 コマだけの跳ねを無視する）。 */
+/** 新しい向きが、これだけ続かないと切り替えない（1 フレームだけの跳ねを無視する）。 */
 export const FACE_MIN = 0.1;
-/** 歩きのコマが変わらなくても、これだけ続けば切り替える。 */
+/** 歩きのフレームが変わらなくても、これだけ続けば切り替える。 */
 export const FACE_HOLD = 0.3;
 
 export interface FaceState<T extends number = Dir> {
@@ -19,7 +19,7 @@ export interface FaceState<T extends number = Dir> {
   want: T;
   /** want が dir から外れ始めた時刻。 */
   since: number;
-  /** 最後に見た歩きのコマ。 */
+  /** 最後に見た歩きのフレーム。 */
   frame: number;
 }
 
@@ -27,7 +27,7 @@ export interface FaceState<T extends number = Dir> {
 export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: T, walking: boolean, frame: number, now: number): FaceState<T> {
   if (!st) return { dir: want, want, since: now, frame };
   // since は「本当の向きが、描いている向きから外れ始めた時刻」。外れたまま本当の向きが隣どうしで揺れても
-  // （16 方向の境目を歩くと毎コマ変わる）数え直さない。描いている向きに戻ったら数え直す。
+  // （16 方向の境目を歩くと毎フレーム変わる）数え直さない。描いている向きに戻ったら数え直す。
   if (want === st.dir || st.want === st.dir) st.since = now;
   st.want = want;
   const held = now - st.since;
