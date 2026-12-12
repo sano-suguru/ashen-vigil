@@ -600,6 +600,53 @@ function originWell(): VoxelModel {
 // 滅んだ町の目印（TOWN_KINDS の並び：mill, inn, smith, market, abbey, fort, quarry, charcoal, ferry, ＋墓所の納骨堂）
 // ---------------------------------------------------------------------------
 
+/** 水車の軸の位置（水車小屋の模型のボクセル）。水車は南の壁ぎわ、戸口の東に立つ。 */
+export const MILL_WHEEL = { x: 20, y: 19, z: 9 } as const;
+/** 水車の半径（ワールドの単位）。棟の高さまで届く。 */
+const WHEEL_R = 21;
+
+/**
+ * 水車（水車小屋の部品）。建物の粗い粒で丸を描くとガタガタの塊になるので、人と同じ細かい粒（1 ボクセル＝1 単位）で作る。
+ * 前と後ろの輪に、輻と羽根板を渡す。羽根は一枚折れて失せ、前の輪も一か所欠けている。水に晒されて灰色に褪せている。
+ * 軸は模型の真ん中（x と y）、高さ MILL_WHEEL.z（建物の粒）にある。
+ */
+export function millWheel(): VoxelModel {
+  const W = WHEEL_R * 2 + 3, D = 12, cx = W / 2, cz = MILL_WHEEL.z * 2.5;
+  const m = new VoxelModel(W, D, Math.ceil(cz + WHEEL_R + 2));
+  const S = 4510;
+  const wood = (x: number, y: number, z: number, k = 1) => jit(shade(pick(C.woodGrey, x >> 2, z >> 2, S), k), x, y, z, 0.05, S);
+  const fronts = [2, D - 3];
+  for (const y0 of fronts) {
+    // 輪：二つ分の幅の帯。前の輪は、東の下で一か所欠けている。
+    for (let x = 0; x < W; x++)
+      for (let z = 0; z < m.h; z++) {
+        const r = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+        if (r > WHEEL_R || r < WHEEL_R - 2.2) continue;
+        const a = Math.atan2(z + 0.5 - cz, x + 0.5 - cx);
+        if (y0 === D - 3 && a > -0.9 && a < -0.55) continue;
+        for (let y = y0; y <= y0 + 1; y++) m.put(x, y, z, wood(x, y, z, r > WHEEL_R - 1 ? 1.18 : 0.92));
+      }
+    // 輻（八本）。
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.2;
+      m.beam([cx, y0 + 0.5, cz], [cx + Math.cos(a) * (WHEEL_R - 1.5), y0 + 0.5, cz + Math.sin(a) * (WHEEL_R - 1.5)], 0.7, (x, y, z) => wood(x, y, z, 1.05));
+    }
+  }
+  // 羽根板：前と後ろの輪の間に渡す。一枚は折れて失せている。
+  for (let k = 0; k < 16; k++) {
+    if (k === 5) continue;
+    const a = (k / 16) * Math.PI * 2;
+    for (let t = WHEEL_R - 4; t <= WHEEL_R - 1; t++) {
+      const x = Math.floor(cx + Math.cos(a) * t), z = Math.floor(cz + Math.sin(a) * t);
+      if (z < 0) continue;
+      m.box(x, fronts[0], z, x, fronts[1] + 1, z, wood(x, 0, z, 0.8));
+    }
+  }
+  // 軸と、締めた鉄の輪。
+  m.box(Math.floor(cx) - 1, 0, Math.floor(cz) - 1, Math.floor(cx) + 1, D - 1, Math.floor(cz) + 1, C.ironDark);
+  return m;
+}
+
 function townMill(): VoxelModel {
   // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南の壁ぎわに羽根の折れた水車が残る。
   const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
@@ -618,29 +665,13 @@ function townMill(): VoxelModel {
   // 戸口は南。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
   for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 16, z, 0);
   m.box(8, 16, 6, 12, 16, 6, withMat(C.wood[2], MAT.beam));
-  // 水車：南の壁ぎわ、東寄り。軸は壁へ通り、羽根は一枚折れている。輪は棟の高さまであり、戸口の脇に立つ（戸口の光を隠さない）。
-  const wx = 20, wz = 9, wr = 9;
-  // 輪は二枚の側板を厚く（細い輪は暗い地面に溶けて見えない）。水に晒されて灰色に褪せ、上ほど日に焼けて明るい。
-  const rim = (a: number, y: number, z: number) => withMat(shade(jit(pick(C.woodGrey, a * 9, y, 4505), Math.round(a * 9), y, 0, 0.06), 1.15 + z * 0.012), MAT.beam);
-  for (let a = 0; a < Math.PI * 2; a += 0.03)
-    for (const y of [17, 18, 20, 21])
-      for (const rr of [wr, wr - 1]) {
-        const z = Math.round(wz + Math.sin(a) * rr);
-        m.put(Math.round(wx + Math.cos(a) * rr), y, z, rim(a, y, z));
-      }
-  // 羽根板は輪の幅いっぱいに渡す。一枚は折れて失せている。
-  for (let k = 0; k < 12; k++) {
-    if (k === 4) continue;
-    const a = (k / 12) * Math.PI * 2, c = withMat(shade(pick(C.woodGrey, k, 0, 4504), 1.1), MAT.board);
-    m.beam([wx, 19, wz], [wx + Math.cos(a) * (wr - 1), 19, wz + Math.sin(a) * (wr - 1)], 0.5, c);
-    for (let t = wr - 3; t <= wr; t++) {
-      const x = Math.round(wx + Math.cos(a) * t), z = Math.round(wz + Math.sin(a) * t);
-      m.box(x, 17, z, x, 21, z, c);
-    }
+  // 水車の下の、石で組んだ水路（水車そのものは細かい粒の別の部品 millWheel。描くのは renderer の townmark）。
+  for (let x = MILL_WHEEL.x - 9; x <= MILL_WHEEL.x + 9; x++) {
+    for (const y of [MILL_WHEEL.y - 2, MILL_WHEEL.y + 2]) for (let z = 0; z <= 2; z++) m.put(x, y, z, masonry(x, z, 4506, x, y, { moss: 0.9, dark: true }));
+    for (let y = MILL_WHEEL.y - 1; y <= MILL_WHEEL.y + 1; y++) m.put(x, y, 0, jit(pick(WATER, x, y, 4507), x, y, 0, 0.05));
   }
-  m.box(wx - 1, 16, wz - 1, wx + 1, 22, wz + 1, C.ironDark);
-  // 折れた羽根は足もとに落ちている。
-  m.beam([wx + 8, 23, 0], [wx + 3, 23, 1], 0.5, withMat(C.wood[1], MAT.board));
+  // 壁へ通る軸の受け。
+  m.box(MILL_WHEEL.x - 1, MILL_WHEEL.y - 3, MILL_WHEEL.z - 1, MILL_WHEEL.x + 1, MILL_WHEEL.y - 2, MILL_WHEEL.z + 1, C.ironDark);
   return m;
 }
 function townInn(): VoxelModel {

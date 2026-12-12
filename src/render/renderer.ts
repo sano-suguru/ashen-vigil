@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
@@ -30,6 +30,7 @@ import * as Motion from '../game/motion';
 import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
+import { MILL_WHEEL } from '../art/landmarks';
 import { knightFigure, knightCorpseFigure, shroudFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
@@ -40,6 +41,8 @@ import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource
 import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
+/** 水車小屋（町の目印）の番号。 */
+const MILL_VARIANT = TOWN_KINDS.indexOf('mill');
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post, fogMap } from './post';
 import { Clouds } from './clouds';
@@ -2312,6 +2315,7 @@ export class Renderer {
         this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
         this.occluding = false;
       }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
+      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey);
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -2917,6 +2921,22 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を主人公の形に抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
+  /**
+   * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
+   * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
+   */
+  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number): void {
+    const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
+    const ca = Math.cos(rot), sa = Math.sin(rot);
+    const wx = x + u * ca - v * sa, wy = y + u * sa + v * ca, a = this.cam.angle + rot, key = keyOf(wx, wy);
+    const see = occ && key > kKey;
+    list.push({ key, draw: () => {
+      this.occluding = occ;
+      this.drawModel('millwheel', 0, wx, wy, a, 0, 1, 1, 1, see);
+      this.occluding = false;
+    }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, 0, 1, 1) });
+  }
+
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
