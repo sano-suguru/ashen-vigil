@@ -1389,10 +1389,7 @@ export class World {
         if (thing === 'granary') {
           famine.shed = null; famine.lain.length = 0;
           // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
-          const r = shedRot(x, y), c = Math.cos(r), sn = Math.sin(r);
-          for (let u = -GRANARY_R; u <= GRANARY_R; u += GRANARY_R / 2)
-            for (let v = -GRANARY_R; v <= GRANARY_R; v += GRANARY_R / 2)
-              if ((Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R || (u === 0 && v === 0)) && !free1(x + u * c - v * sn, y + u * sn + v * c)) return false;
+          if (shedOutline(x, y, shedRot(x, y)).some(([px, py]) => !free1(px, py))) return false;
           famine.shed = { x, y };
           return true;
         }
@@ -2750,6 +2747,14 @@ export function propRot(p: Prop, i: number): number {
 
 /** 空の蔵の半ばの幅（軒と倒れた戸まで）。 */
 const GRANARY_R = 14;
+/** 空の蔵（場面の物）の真ん中と、向きで回した縁の点（四隅と辺の中点）。建てる所を選ぶ時と、集落に覆われて隠す時に見る。 */
+export function shedOutline(x: number, y: number, rot: number): [number, number][] {
+  const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [[x, y]];
+  for (let u = -GRANARY_R; u <= GRANARY_R; u += GRANARY_R / 2)
+    for (let v = -GRANARY_R; v <= GRANARY_R; v += GRANARY_R / 2)
+      if (Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R) out.push([x + u * c - v * sn, y + u * sn + v * c]);
+  return out;
+}
 /** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
 const SHED_CLEAR = GRANARY_R * 1.42;
 /** 飢えた骸どうしの間（体の長さほど）。 */

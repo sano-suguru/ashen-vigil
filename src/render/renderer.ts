@@ -22,7 +22,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, shedOutline, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
@@ -2435,11 +2435,16 @@ export class Renderer {
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
     // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
+    const covered = (x: number, y: number) => {
+      const gi = g.world.cellOf(x, y);
+      return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
+    };
     g.world.sceneItems.forEach((it, i) => {
-      if (!inView(it.x, it.y, 20)) return;
+      // 空の蔵は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、縁のどこかが集落に覆われても隠す。
+      const shed = it.thing === 'granary';
+      if (!inView(it.x, it.y, shed ? PROP_MARGIN : 20)) return;
       if (it.purified && !g.world.sites[it.site]?.purified) return;
-      const gi = g.world.cellOf(it.x, it.y);
-      if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
+      if (shed ? shedOutline(it.x, it.y, it.rot).some(([x, y]) => covered(x, y)) : covered(it.x, it.y)) return;
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。

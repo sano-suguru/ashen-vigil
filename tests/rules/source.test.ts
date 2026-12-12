@@ -1,6 +1,6 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { World } from '../../src/world/world';
+import { World, shedOutline, G_VILLAGE, N_BUILDING, N_WALL } from '../../src/world/world';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
@@ -133,6 +133,15 @@ describe('穢れの元', () => {
       }
     }
     expect(crows).toBeGreaterThan(0);
+  });
+
+  test('空の蔵は、建てた時には縁のどこも集落や建物にかからない（かかると描く時に隠される）', () => {
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary'))
+        for (const [x, y] of shedOutline(it.x, it.y, it.rot)) {
+          const gi = w.cellOf(x, y);
+          expect(w.ground[gi] === G_VILLAGE || w.nav[gi] === N_BUILDING || w.nav[gi] === N_WALL, w.sites[it.site].name).toBe(false);
+        }
   });
 
   test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {
