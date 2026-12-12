@@ -114,4 +114,19 @@ describe('籠もる所のない夜', () => {
     run(g, 0.5);
     expect(r.task?.targetId).toBe(ch.id);
   });
+
+  test('着けずに諦めた夜に、逃げ込む先の建物が崩されても、諦めた籠もる所の戸口へ向かい直さない', () => {
+    const g = newGame();
+    const { s, r } = homeless(g);
+    const house = g.bOf(s).find((b) => b.type === 'house')!;
+    const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
+    for (const b of [house, ch]) { b.broken = false; b.hp = b.maxHp; }
+    g.navDirty = true;
+    r.homeId = house.id;
+    g.homeHold.set(r.id, { day: g.clock.day, night: g.night });
+    Residents.setTask(g, r, 'flee', ch.doorX, ch.doorY, ch.id);
+    ch.hp = 0; ch.broken = true;
+    run(g, 0.2);
+    expect(r.task?.targetId ?? -1).not.toBe(house.id);
+  });
 });

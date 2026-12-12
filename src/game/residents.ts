@@ -708,19 +708,22 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   }
   // 敵から離れている途中（runFromFoes）は、逃げる先を籠もる所へ替えない（着けずに諦めた戸口へ戻らない）。籠もる所が戻って
   //   着けるなら、そちらへ向かう。
-  const homeless = !nightShelter(g, r) || heldOutside(g, r);
-  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT && homeless;
+  const held = heldOutside(g, r);
+  const homeless = () => held || !nightShelter(g, r);
+  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT && homeless();
   if (r.task?.kind === 'flee' && !running) {
     const b = r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
     if (!b || !isStanding(b)) {
-      const s = nightShelter(g, r);
-      if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; }
+      // 着けずに諦めた夜は、諦めた籠もる所へ逃げ先を替えない（逃げをやめ、下で敵から離れるか待つ）。
+      const s = held ? undefined : nightShelter(g, r);
+      if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; } else if (held) r.task = null;
     }
   }
   // 籠もる所がない（どこも崩された）か、着けずに諦めた夜は、そばの敵から離れる（その場で立ち尽くして襲われない）。
   //   鐘や家を崩された時の、立っている建物への逃げ（flee・evacuate）は、その建物へ向かう方を先にする。
-  const toShelter = r.task?.kind === 'flee' && r.task.targetId >= 0 && !!g.building(r.task.targetId) && isStanding(g.building(r.task.targetId)!);
-  if (running || (homeless && !toShelter && foeNear(g, r.x, r.y, FOE_SEE))) {
+  const tb = r.task?.kind === 'flee' && r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
+  const toShelter = !!tb && isStanding(tb);
+  if (running || (!toShelter && foeNear(g, r.x, r.y, FOE_SEE) && homeless())) {
     if (runFromFoes(g, r, dt)) return;
   }
   if (waitOutside(g, r)) return;
@@ -780,11 +783,15 @@ function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   const t = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT ? r.task : null;
   if (!u) { if (t) { r.task = null; r.moving = false; } return false; } // 見えなくなったら止まる
   if (!t || dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2) {
+    // 今の逃げ先がまだ今の所より敵から遠ければ、新しい所が見つからなくてもそこへ逃げ続ける（途中で立ち止まらない）。
+    const keep = t && dist(t.x, t.y, u.x, u.y) > dist(r.x, r.y, u.x, u.y);
     // 逃げ先が見つからなかった直後は探し直さない（追い詰められた人が毎フレーム探さない）。
-    if ((noRunUntil.get(r) ?? 0) > nowOf(g)) { r.task = null; return false; }
-    const p = runSpot(g, r, u);
-    if (!p) { noRunUntil.set(r, nowOf(g) + NO_RUN_WAIT); r.task = null; return false; }
-    setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
+    const p = (noRunUntil.get(r) ?? 0) > nowOf(g) ? null : runSpot(g, r, u);
+    if (p) setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
+    else {
+      if ((noRunUntil.get(r) ?? 0) <= nowOf(g)) noRunUntil.set(r, nowOf(g) + NO_RUN_WAIT);
+      if (!keep) { r.task = null; return false; }
+    }
   }
   const f = r.task!;
   r.state = 'flee';
@@ -795,6 +802,8 @@ function runFromFoes(g: Game, r: Resident, dt: number): boolean {
 /** 逃げ先が見つからなかった住民と、また探してよい時刻（保存しない）。 */
 const noRunUntil = new WeakMap<Resident, number>();
 const NO_RUN_WAIT = 0.5;
+/** 逃げ先として選ぶ、今の所からのいちばん短い離れ（walkTo の着いたとみなす遠さより先）。 */
+const RUN_MIN = 16;
 
 /**
  * 敵 u から離れる逃げ先：まわりの向きのうち、真っすぐ歩いて着けて（回り道で門へ出ない・深い水を渡らない）、ほかの敵のそばでなく、
@@ -815,8 +824,9 @@ function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | nu
       if (e > lim) { x = s.x + ((x - s.x) / e) * lim; y = s.y + ((y - s.y) / e) * lim; }
     }
     const p = standPoint(g, x, y), d = dist(p.x, p.y, u.x, u.y);
-    if (d <= bd || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
-    if (g.undead.some((o) => o !== u && o.deadT <= 0 && o.hp > 0 && o.kind !== 'crow' && hits(W_FOOT, o) && dist(o.x, o.y, p.x, p.y) < FOE_SEE / 2)) continue;
+    // 一歩も動かない所（縁へ寄せた・立てる所へ寄せた結果が今の所）は逃げ先にしない。
+    if (d <= bd || dist(p.x, p.y, r.x, r.y) < RUN_MIN || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
+    if (g.undead.some((o) => o !== u && o.deadT <= 0 && o.hp > 0 && o.kind !== 'crow' && hits(W_FOOT, o) && dist(o.x, o.y, p.x, p.y) < FOE_SEE / 2 && !wallBetween(g.world, p.x, p.y, o.x, o.y))) continue;
     best = p; bd = d;
   }
   return best;
