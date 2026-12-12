@@ -319,7 +319,8 @@ describe('人の住む家の窓の灯り（§10）', () => {
         expect(seen, `${v}`).toBeGreaterThan(0);
       }
     } finally {
-      G.ImageData = had;
+      if (had === undefined) delete G.ImageData;
+      else G.ImageData = had;
     }
   });
 
