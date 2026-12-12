@@ -4,7 +4,10 @@
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
-import type { LiftField } from './lift';
+import { PAD_HARD, type LiftField } from './lift';
+
+// 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const PAD_SOFT = PAD_HARD - 0.5;
 import { SUN_DIR } from './sun';
 
 /** 網の目の間隔（ワールドの単位）。崖の壁（幅 6）を二目以上で受ける。 */
@@ -78,7 +81,8 @@ void main() {
   float s = length(v_g);
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
-    float soft = clamp((0.5 - hard) / 0.14, 0.0, 1.0);
+    // 土台の石積み（硬さ PAD_HARD）は、手で積んだ石の崩れた縁にする（崖の柔らかい岩ほど崩す）。
+    float soft = hard > ${(PAD_HARD - 0.5).toFixed(1)} ? 0.8 : clamp((0.5 - hard) / 0.14, 0.0, 1.0);
     // ドット絵に合わせて 1 単位ごとに区切った場所。
     vec2 cell = floor(v_w.xy);
     // 縁の細かい崩れ（壁の内側からの近さを揺らす。大きな欠けと小山は形で作る：CliffMap.lift）。壁の上では 1 が高さの数倍に
@@ -90,14 +94,59 @@ void main() {
     if (e > 0.0) e *= 4.0;
     float d = HALF - abs(v) + e;
     float aa = max(fwidth(v), 1e-3);
-    float wall = smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
+    bool pad = hard > ${(PAD_HARD - 0.5).toFixed(1)};
+    // 土台の縁はドット絵に合わせてぼかさない（ぼかすと、作った絵のような柔らかい縁になった）。
+    float wall = pad ? step(0.0, d) * step(0.15, v_wall.y) : smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
     vec2 up = v_g / s;
-    if (abs(v) < HALF && wall < 1.0) {
+    // 土台の v は土手の幅で縮めた値で距離ではないので、写さない（土台の縁はぼかさないので、垂れ込む所もない）。
+    if (abs(v) < HALF && wall < 1.0 && !pad) {
       // 壁へ垂れ込んだ所：すぐそばの平らな所（上の縁なら台の上、下の縁なら足元）の絵を写す。
       vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
       c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
     }
-    if (wall > 0.0) {
+    if (wall > 0.0 && pad) {
+      // 土台の下ろす所（render/lift.ts）。硬さの PAD_HARD を超えた分が石積みらしさ（0 は草の土手、1 は石積み）。
+      // 模様は面の上の二つの向き（面に沿う横の向きと高さ）で区切る。面に沿う横の向きは、面が向く軸に直角な軸の座標で取る
+      // （三次元の升で区切ると、斜めの土手の面が升を細かく切って、砂嵐のようになった。面の傾きから向きを出すと、網の上で揺れて縞になった）。
+      // 土手：すぐ上の平らな所の土と草の色を、1 単位ごとの点に崩して塗る（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
+      // 石積み：畑から掘り出した形の違う石を、漆喰なしで組んだ空積み。石の間の隙間を暗くする。
+      // 石を同じ高さの段に揃えると、整いすぎた横縞に見えた（段に揃えるのは聖堂や城の切り石）。石の形は、升ごとの石の芯からの近さで決める。
+      // 石積みらしさが低い所では、土から石が所々のぞく。
+      vec2 n = -up;
+      float sAmt = clamp(hard - ${PAD_HARD.toFixed(1)}, 0.0, 1.0);
+      float t = clamp((v + HALF) / (2.0 * HALF), 0.0, 1.0);
+      vec2 f = vec2(abs(up.x) > abs(up.y) ? v_w.y : v_w.x, v_w.z);
+      vec2 cw = floor(f);
+      vec2 q = (cw + 0.5) / 2.6;
+      vec2 ip = floor(q), fp = fract(q), id = ip;
+      float f1 = 9.0, f2 = 9.0;
+      for (int k = 0; k < 9; k++) {
+        vec2 o = vec2(float(k % 3) - 1.0, float(k / 3) - 1.0);
+        vec2 h = vec2(hash(ip + o), hash(ip + o + 17.3));
+        vec2 r = o + 0.1 + h * 0.8 - fp;
+        float dd = dot(r, r);
+        if (dd < f1) { f2 = f1; f1 = dd; id = ip + o; } else if (dd < f2) f2 = dd;
+      }
+      float gap = sqrt(f2) - sqrt(f1);
+      float stone = hash(id + 5.9);
+      // 日の当たり方も 1 単位ごとに、数段の明るさに分け、段の境は升ごとにばらして混ぜる（なめらかに変えると、作った絵のように見えた）。
+      float lit = floor(clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(cw + 9.7)) / 4.0;
+      float ks = mix(0.6, 0.92, lit) * (0.76 + stone * 0.36) * (gap < 0.16 ? 0.5 : gap < 0.32 ? 0.88 : 1.0);
+      vec3 rockc = mix(vec3(112.0, 108.0, 100.0), vec3(122.0, 106.0, 86.0), hash(id + 3.1)) / 255.0;
+      vec3 sw = rockc * ks;
+      float moss = smoothstep(0.5, 0.85, noise(cw / 3.0 + 4.1) + (1.0 - t) * 0.4);
+      sw = mix(sw, vec3(70.0, 82.0, 48.0) / 255.0 * ks * 1.1, moss * 0.55);
+      // 土の色は、すぐ上の平らな所の数か所をならした色（一か所を写すと、面を下りる間その色が続いて縦の縞になった）。
+      vec2 top = up * (HALF + 1.0) + v_w.xy, tg = vec2(-up.y, up.x);
+      vec3 earth = vec3(0.0);
+      for (int k = 0; k < 6; k++) earth += texture(u_tex, (top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2) * 2.0 - u_org) / ${CHUNK.toFixed(1)}).rgb;
+      earth /= 6.0;
+      float dots = hash(cw + 41.0);
+      vec3 ew = earth * mix(0.6, 0.92, lit) * (0.86 + dots * 0.22);
+      // 土手から覗く石は、崩れて土の流れた下の方ほど多い。
+      float show = step(hash(id + 1.7) * 0.7 + (1.0 - t) * 0.3, sAmt * 1.15);
+      c.rgb = mix(c.rgb, mix(ew, sw, show), wall);
+    } else if (wall > 0.0) {
       vec2 n = -up;
       float col = noise(cell / 2.6);
       float streak = hash(cell);
@@ -306,7 +355,8 @@ export class GroundGL {
         lift.wallGrid(x, y, w);
         // 壁の上と下の折れ目の近くの点は、折れ目の上へ寄せる。網の三角が折れ目をまたぐと、壁の縁がのこぎりの歯になる。
         // 寄せるのは等高線に直角に、目の間隔の半分より短く：並びは入れ替わらず、三角は裏返らない。
-        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A) {
+        // 土台の石積み（硬さ PAD_HARD から）は v を土手の幅で縮めて入れているので、距離として寄せられない。寄せない。
+        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A && w.hard < PAD_SOFT) {
           const crease = Math.abs(w.v - WALL_TOP) < SNAP ? WALL_TOP : Math.abs(w.v - WALL_BOT) < SNAP ? WALL_BOT : NaN;
           if (crease === crease) {
             x += w.nx * (w.v - crease); y += w.ny * (w.v - crease);

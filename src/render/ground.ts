@@ -13,9 +13,10 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { CAM_BASE } from './camera';
 import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
-import { LiftField } from './lift';
+import { LiftField, type PadSpot } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
@@ -277,25 +278,33 @@ function fieldLowAt(t: Float32Array, px: number, py: number, out: FieldLow): Fie
   out.soil = t[a + 3] * w0 + t[b + 3] * w1 + t[c + 3] * w2 + t[d + 3] * w3;
   return out;
 }
+/**
+ * 畑の跡の塊の向きの、90° の倍数からのずれ（度）の下限（そこから 17° の幅）。
+ * 画面で 45° の倍数から 14〜31° ずれる世界の向きは、軸の近くと斜めの近くの二通りある。区画の格子は世界の軸に沿うので、軸の近くを選ぶ。
+ */
+const FURROW_OFF = (() => {
+  const o = (((14 - (CAM_BASE * 180) / Math.PI) % 45) + 45) % 45;
+  return o + 8.5 > 22.5 ? o - 45 : o;
+})();
 /** fieldRidge が畦（区画の境の、耕さなかった細い帯）を表す値。BALK に畦の濃さ（0..1）を足して返す。 */
 const BALK = 2;
 /**
  * 大崩れの前に耕され、十年あまり捨てられた畑の跡の起伏：畝の背なら正、溝なら負（-1..1）、畦なら BALK 以上。
  * 細い畝はもう崩れて草に覆われ、残っているのは幅の広いゆるい起伏だけ。それも崩れ方にむらがあり、畑の縁ほど消えている。
  * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画は畝の線に沿って細長く伸びる。
- * 塊の主な向きは 45° の倍数から 14〜31° ずらし、区画ごとに ±3° 傾ける（合わせて 11〜34°）。カメラは 45° ずつ回るので、
- * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
+ * 塊の主な向きは、世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずれる所に置き、区画ごとに ±3° 傾ける（合わせて 11〜34°）。
+ * カメラは 45° ずつ回るので、どの向きから見ても起伏が画面の真横・真縦・斜めに並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   // 区画は、少しゆがめたグリッドで分ける（境が定規で引いたように真っ直ぐにならないように）。
   const wx = x + lo.ox, wy = y + lo.oy;
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
-  // 塊の主な向き（45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
+  // 塊の主な向き（世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
   // 塊・列・区画ごとに決まる値は、変わった時だけ計算し直す。
   if (si !== lo.si || sj !== lo.sj) {
     lo.si = si; lo.sj = sj; lo.rk = NaN;
-    lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 45 + 14 + hash2(si, sj, seed + 152) * 17;
+    lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 90 + FURROW_OFF + hash2(si, sj, seed + 152) * 17;
     // 畝の線は耕す向き（base）と直角に走るので、base が横に近ければ畝は縦に近く、区画の列は縦に長く伸ばす。
     lo.vert = !(lo.base % 180 > 45 && lo.base % 180 < 135);
   }
@@ -1071,20 +1080,37 @@ export class Ground {
     if (!d.length) return;
     this.netGen++;
     for (const r of d) {
-      this.lift.forget(r.x0, r.y0, r.x1, r.y1);
-      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
-      const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
-      const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
-      for (let cy = cy0; cy <= cy1; cy++)
-        for (let cx = cx0; cx <= cx1; cx++) {
-          const e = this.chunks.get(cx + cy * this.cols);
-          // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
-          if (e) { e.stale = true; if (this.holding) e.redo = true; }
-          // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
-          if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
-        }
+      this.stale(r);
+      // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
+      const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
+      this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
     }
     d.length = 0;
+  }
+
+  /**
+   * 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。変わるのは高さだけなので、網だけを作り直す
+   * （塊の絵は高さを使わないので焼き直さない）。
+   */
+  setPads(spots: readonly PadSpot[]): void {
+    const changed = this.lift.setPads(spots);
+    if (!changed.length) return;
+    this.netGen++;
+    for (const r of changed) this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+  }
+
+  /** 範囲にかかる塊の絵を焼き直す。 */
+  private stale(r: { x0: number; y0: number; x1: number; y1: number }): void {
+    const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
+        if (e) { e.stale = true; if (this.holding) e.redo = true; }
+        // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
+        if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
+      }
   }
 
   /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
