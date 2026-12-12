@@ -228,7 +228,8 @@ export class GroundGL {
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
     gl.enableVertexAttribArray(this.aW);
-    gl.uniform1f(this.loc.u_wall, layer === 'c' ? 1 : 0);
+    // 地面の絵（c）と、雪の段の替わり目に重ねる新しい地面の絵（n）には崖の壁を描く。
+    gl.uniform1f(this.loc.u_wall, layer === 'c' || layer === 'n' ? 1 : 0);
     gl.uniform2f(this.loc.u_sun, SUN_DIR[0], SUN_DIR[1]);
     for (const c of chunks) {
       if (!c.img) continue;
@@ -258,6 +259,26 @@ export class GroundGL {
         const mm = this.meshes.get(cx + cy * 4096);
         if (mm) mm.gen = NaN;
       }
+  }
+
+  /** 塊の layer の絵を、描く前に渡しておく。まだ渡していなかった（いま渡した）なら true。 */
+  prime(layer: string, c: GlChunk): boolean {
+    const t = this.texes.get(`${layer}:${c.cx + c.cy * 4096}`);
+    if (!c.img) return false;
+    // 渡してある絵は、溶かし始めるまで捨てられないよう、使った印を付ける（待つ間は n の層を描かないので）。
+    if (t && t.gen === c.gen && t.src === c.img) { t.seen = this.frame; return false; }
+    this.texture(`${layer}:${c.cx + c.cy * 4096}`, c.gen, c.img);
+    return true;
+  }
+
+  /** 塊 (cx, cy) の layer from の絵を、layer to の絵として使う（同じ絵を渡し直さない）。to にあった絵は捨てる。 */
+  retag(from: string, to: string, cx: number, cy: number): void {
+    const key = cx + cy * 4096, t = this.texes.get(`${from}:${key}`);
+    if (!t) return;
+    const old = this.texes.get(`${to}:${key}`);
+    if (old) this.gl.deleteTexture(old.tex);
+    this.texes.set(`${to}:${key}`, t);
+    this.texes.delete(`${from}:${key}`);
   }
 
   /** しばらく（KEEP_FRAMES）使わなかった塊の絵と網を捨てる（呼ぶ側が一フレームに一度）。 */

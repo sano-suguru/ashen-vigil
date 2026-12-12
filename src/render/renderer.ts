@@ -685,7 +685,9 @@ export class Renderer {
     if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
-    setSnow(snow);
+    // 物の雪は、地面の雪の段の替わり目に合わせる（新しい段の地面が溶け始めるまでは、物の上も前の段）。
+    // 地面が段の替わりを受け取るのはこの後なので、替わった日の最初のフレームも前の段になる。
+    setSnow(this.ground ? this.ground.snowObjects : snow);
     this.snowNow = snow;
     this.prof?.begin();
     this.marks?.begin();
@@ -781,7 +783,8 @@ export class Renderer {
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
       else if (this.camStill) this.prepareShade(g);
-      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
+      // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
+      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery);
       this.ground.draw(ctx, cam.matrix(), view);
     }
 
@@ -1713,8 +1716,10 @@ export class Renderer {
   /** 雪の上の足跡（§50）：歩いている者の足元に残し、すぐに薄れる。雪のない日は何もしない。 */
   private drawPrints(g: Game): void {
     // 時の流れる間（人を描かない）は足跡も残さない。
-    if (!this.snowNow || g.flowing?.between) { this.prints.skip(); return; }
-    const w = g.world, level = this.snowNow / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
+    // 雪の段の替わり目は、地面に見えている雪の段で見る（まだ前の段の絵の間に、新しい段の雪の所へ跡を残さない）。
+    const step = this.ground ? this.ground.snowShown : this.snowNow;
+    if (!step || g.flowing?.between) { this.prints.skip(); return; }
+    const w = g.world, level = step / SNOW_STEPS, warm = this.warmList, shade = this.shadeList, seed = w.seed;
     // 地面を焼く時と同じ決まりで、ドット (x, y) の雪の厚さを見る（穢れた土にはない。焦げ跡は草が戻るにつれて雪がかぶる）。
     const snowAt = (fx: number, fy: number) => {
       const x = Math.floor(fx), y = Math.floor(fy), gr = bakedGroundAt(w, x, y);
