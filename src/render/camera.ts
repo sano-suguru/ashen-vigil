@@ -260,7 +260,7 @@ export class Camera {
     const hx = this.w / 2 / this.zoom;
     const ry0 = (top - this.h / 2) / (this.zoom * SQ), ry1 = (bot - this.h / 2) / (this.zoom * SQ);
     // まわりに margin を足した回した範囲の四隅を世界へ戻した点の、中心からの広がり（flatWorld と同じ戻し方：x = rx·c + ry·s、y = −rx·s + ry·c）。
-    // 囲む四角は inView が入れる所をすべて含む（四角で候補を拾ってから inView で選ぶ所が、隅の物を落とさないように）。
+    // 囲む四角は、inView(v, x, y) が入れる所（m を足さない時）をすべて含む（四角で候補を拾ってから inView で選ぶ所が、隅の物を落とさないように）。
     const mx = hx + margin, m0 = ry0 - margin, m1 = ry1 + margin;
     const ex = mx * Math.abs(c), ey = mx * Math.abs(s);
     const xa = m0 * s, xb = m1 * s, ya = m0 * c, yb = m1 * c;
