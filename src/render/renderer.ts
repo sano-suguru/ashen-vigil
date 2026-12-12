@@ -712,10 +712,13 @@ export class Renderer {
     this.now = ex.time;
     // 足跡の時計は止めている間は進めない（止めて戻ると、足跡が消えていないように）。
     this.printClock += dt;
-    // 日をまたいだ時は、前の日の残りを足す（一回の描画で二日以上進むことはない）。
-    const pd = this.printDay;
-    this.printGameDt = g.clock.t - this.printT + (g.clock.day !== pd ? dayLen(g.cal, pd) + nightLen(g.cal, pd) : 0);
-    this.printDay = g.clock.day; this.printT = g.clock.t;
+    // 景色だけの時（これまでの早送り）は、時計が仮の過去の物なので覚えない（終わった後の一回は、前に覚えた所から測って早送りとみる）。
+    if (!this.scenery) {
+      // 日をまたいだ時は、前の日の残りを足す。二日以上進んだ時は、測るまでもなく早送り。
+      const pd = this.printDay, days = g.clock.day - pd;
+      this.printGameDt = days > 1 ? Infinity : g.clock.t - this.printT + (days === 1 ? dayLen(g.cal, pd) + nightLen(g.cal, pd) : 0);
+      this.printDay = g.clock.day; this.printT = g.clock.t;
+    }
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
     dk = Math.min(1, dk + 0.08 * wxw.storm);

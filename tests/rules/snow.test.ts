@@ -5,7 +5,7 @@ import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
-import { SnowPrints, type Walker, type Feet } from '../../src/render/prints';
+import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
 import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
@@ -281,6 +281,7 @@ describe('雪の上の足跡', () => {
 
   test('重い画面で一フレームにゲームを数回進めても、歩いた分だけ残る', () => {
     // ふだんのループは 1/60 秒刻みで、フレームを 0.05 秒で切るので、一フレームに 4 回（4/60 秒）まで進む。
+    expect(RUSH_SEC).toBeGreaterThan(4 / 60);
     const pr = new SnowPrints(), w = boot();
     pr.update(0, [w], () => 1, even);
     w.x = 27;
@@ -306,12 +307,13 @@ describe('雪の上の足跡', () => {
       expect(prints(pr)[0].x).toBeGreaterThan(41);
     });
 
-    test('夕方の間際に休み、数回で起きた時も（休む間の一回はふだんより長い）', () => {
+    test('夕方の間際に休み、三回で起きた時も（休む間の一回はふだんより長い）', () => {
       const pr = new SnowPrints(), w = boot();
       pr.update(0, [w], () => 1, even);
       w.x = 27;
-      pr.update(1 / 60, [w], () => 1, even, 5 / 30);
+      pr.update(1 / 60, [w], () => 1, even, 3 / 30);
       expect(prints(pr).length).toBe(0);
+      expect(RUSH_SEC).toBeLessThan(3 / 30);
     });
 
     test('早送りの前に残した足跡も消す（歩いた者はとうに離れている）', () => {
