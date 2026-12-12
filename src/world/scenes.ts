@@ -87,7 +87,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     id: 'hordeBreach', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
       { item: 'boneheap', rel: 'front', d: [2, 6], n: [1, 1] },
-      { item: 'breach', rel: 'front', d: [14, 20], n: [1, 1] },
+      { item: 'breach', rel: 'front', d: [24, 30], n: [1, 1] },
       { item: 'bones', rel: 'front', d: [38, 70], n: [2, 4], optional: true },
       { item: 'spear', rel: 'front', d: [36, 60], n: [1, 2], optional: true },
       { item: 'helm', rel: 'around', d: [24, 50], n: [0, 1], optional: true },

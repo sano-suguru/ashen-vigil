@@ -383,21 +383,18 @@ export function boneHeap(r = 1): Model {
   }
   // 頭蓋：面に散らし、眼窩を外（山の中心から離れる向き）へ向ける。この画面の細かさでは本当の大きさの頭蓋は 3〜4 画素で、
   // 眼窩が一画素になり読めないので、本当より大きく作る（ドット絵の誇張。頭蓋が人の骨だと分かる決め手）。
-  const SKULLS = 6;
-  for (let i = 0; i < SKULLS; i++) {
-    const a = (i / SKULLS) * Math.PI * 2 + rnd(i, 7) * 0.4 + 0.3, d = i === 0 ? 0.1 : 0.5 + rnd(i, 8) * 0.3;
-    const x = Math.cos(a) * RX * d, y = Math.sin(a) * RY * d, z = surf(x, y) + 1.6;
-    const sk: V3 = [x, y, z];
-    // 山はどこから見ても同じ形なので、こちら（+y。renderer はいつも正面で描く）へ顔を向け、少しずつ左右へ振る。
-    const sw = Math.cos(a) * 0.45, n = Math.hypot(sw, 1);
-    const out: V3 = [sw / n, 1 / n, 0.25];
+  // 数を絞り、互いに離す（いくつも並べると頭蓋どうしがくっついて、白い塊に見える）：手前の左右の裾と、山の上の奥。
+  const SKULLS: [number, number, number][] = [[-6.5, 4.5, 0.6], [6, 5.5, -0.5], [0.5, -2.5, 0.2]];
+  for (const [x, y, sw0] of SKULLS) {
+    const z = surf(x, y) + 1.6, sk: V3 = [x, y, z];
+    // 山はどこから見ても同じ形なので、こちら（+y。renderer はいつも正面で描く）へ顔を向け、少し左右へ振る。
+    const n = Math.hypot(sw0, 1), out: V3 = [sw0 / n * 0.6, 1 / n, 0.25];
     const side: V3 = [-out[1], out[0], 0];
+    // 頭蓋の下と横を暗い隙間で縁取る（白い骨の上に置くと、輪郭が骨に溶ける）。
+    m.ell(Part.Head, add(sk, [0, 0, -0.4]), 3.6, 3.6, 2.8, GAP);
     m.ell(Part.Head, sk, 2.9, 2.9, 2.5, BONE);
     m.ell(Part.Head, add(sk, [out[0] * 1.6, out[1] * 1.6, -1.6]), 1.8, 1.8, 0.9, BONE_OLD); // 上顎と歯の並び
-    for (const sd of [-1, 1]) {
-      const e = add(sk, [out[0] * 2.4 + side[0] * sd * 1.1, out[1] * 2.4 + side[1] * sd * 1.1, 0.2]);
-      m.ell(Part.Head, e, 0.85, 0.85, 0.8, GAP); // 眼窩（大きく暗い穴）
-    }
+    for (const sd of [-1, 1]) m.ell(Part.Head, add(sk, [out[0] * 2.4 + side[0] * sd * 1.1, out[1] * 2.4 + side[1] * sd * 1.1, 0.2]), 0.85, 0.85, 0.8, GAP); // 眼窩
     m.ell(Part.Head, add(sk, [out[0] * 2.6, out[1] * 2.6, -0.9]), 0.45, 0.45, 0.5, GAP); // 鼻の穴
   }
   cache.set(key, m);

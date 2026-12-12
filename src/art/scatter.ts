@@ -402,7 +402,7 @@ function blackWater(): VoxelModel {
 /**
  * 破られた囲い：戸口の前に人の背丈ほど積んだ家具が、外から押し破られて内へ倒れ散った跡。真ん中が割れて通り道になり、
  * 左に横倒しの卓（天板が立ち、脚が内へ突き出す）と腰掛け、右に積んだ木箱の崩れた山と転がった樽、間に折れた板が散る。
- * 人と並ぶ物なので、人と同じ粒（1 ボクセル＝1 単位）で人の胸から頭ほどの高さに作る（低いと小物に見える）。
+ * 人と並ぶ物なので、人と同じ粒（1 ボクセル＝1 単位）で人の胸ほどの高さに作る（低いと小物に見え、高いと内の骨の山を隠す）。
  */
 function breach(): VoxelModel {
   const W = 50, D = 22, H = 20;
@@ -414,12 +414,12 @@ function breach(): VoxelModel {
   const frame = (x: number, y: number, z: number): number => jit(C.timber[2], x, y, z, 0.06);
   // 左：横倒しの卓。天板が立ち（板目は横）、四本の脚が内（+y）へ突き出す。天板の上の端は割れている。
   for (let x = 2; x <= 19; x++)
-    for (let z = 0; z <= 15 - (x > 15 ? (x - 15) * 2 : 0); z++) {
+    for (let z = 0; z <= 12 - (x > 15 ? (x - 15) * 2 : 0); z++) {
       const c = z % 4 === 3 ? shade(board(x, 6, z), 0.7) : board(x, 6, z);
       m.put(x, 6, z, c);
       m.put(x, 7, z, shade(c, 0.85));
     }
-  for (const [x, z] of [[3, 1], [17, 1], [3, 13], [14, 13]]) m.box(x, 8, z, x + 1, 15, z + 1, dark);
+  for (const [x, z] of [[3, 1], [17, 1], [3, 10], [14, 10]]) m.box(x, 8, z, x + 1, 15, z + 1, dark);
   // 左手前：転がった腰掛け（座板と脚）。
   m.box(4, 1, 3, 15, 3, 3, board);
   m.box(5, 2, 0, 5, 2, 2, dark);
@@ -430,7 +430,7 @@ function breach(): VoxelModel {
       x === x0 || x === x0 + w || z === z0 || z === z0 + h || y === y0 || y === y0 + d ? (x === x0 || x === x0 + w || z === z0 || z === z0 + h ? frame(x, y, z) : hh(x >> 1, y, z >> 1, s + 2) < 0.22 ? 0x1a1612 : board(x, y, z)) : 0x1a1612);
   crate(30, 4, 0, 9, 8, 8);
   crate(40, 5, 0, 8, 7, 7);
-  crate(33, 6, 9, 8, 7, 7);
+  crate(33, 6, 9, 7, 6, 5);
   // 転がった樽（横倒し）。
   for (let x = 23; x <= 29; x++)
     for (let y = 12; y <= 18; y++)
@@ -441,7 +441,7 @@ function breach(): VoxelModel {
   m.beam([24, 2, 0], [25, 10, 0], 0.6, dark);
   m.beam([42, 15, 0], [48, 20, 0], 0.6, board);
   // 打ちつけた横木（引き剥がされて斜めに垂れる）と釘。
-  m.beam([1, 5, 10], [20, 5, 4], 0.6, frame);
+  m.beam([1, 5, 8], [20, 5, 3], 0.6, frame);
   for (const [x, y, z] of [[4, 5, 9], [12, 5, 7], [31, 3, 4], [43, 4, 3]]) m.put(x, y, z, shade(C.iron, 1.5));
   return m;
 }
