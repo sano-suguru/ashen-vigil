@@ -16,6 +16,7 @@ import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay
 import { ringSegs, wallLv } from '../../src/game/ring';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { angleDiff } from '../../src/core/math';
+import { N_BUILDING } from '../../src/world/world';
 import { wallBetween } from '../../src/world/nav';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
@@ -501,9 +502,10 @@ describe('石段の登り口（§36）', () => {
     const c = Watch.heroClimbAt(g, at.x, at.y)!;
     const full = Watch.perchAt(g, g.settlements.find((q) => q.id === c.sid)!, Watch.stairOf(w).foot.x, Watch.stairOf(w).foot.y)!;
     expect(full.bid).toBe(w.id);
-    // 上がり切った後の歩みは下の端からと同じ速さ。横の面をよじ登る間は、目で追える長さがある。
-    expect(c.perch.time).toBe(full.time);
+    // 石段を上がる速さは下の端からと同じ。横の面をよじ登る間は、目で追える長さがある。
     const side = c.perch.side!;
+    const speed = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, sec: number) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / sec;
+    expect(speed(side.onto, c.perch.top, (Height.TOP_AT - side.at[2]) * c.perch.time)).toBeCloseTo(speed(full.foot, full.top, Height.TOP_AT * full.time), 3);
     expect(side, '石段の上へ踏み上がる点').toBeTruthy();
     expect((side.at[1] - side.at[0]) * c.perch.time).toBeGreaterThan(0.15);
     expect(side.at[0] * c.perch.time).toBeGreaterThan(0.05);
@@ -542,6 +544,20 @@ describe('石段の登り口（§36）', () => {
       expect(Math.abs(angleDiff(Watch.heroLook(g)!.face, Math.atan2(side.onto.y - side.edge.y, side.onto.x - side.edge.x)))).toBeLessThan(0.01);
     }
     expect(falling, '横の面を降りる間を見た').toBe(true);
+  });
+
+  test('石段の横の面に別の建物が接していれば、横からは登らない（建物をよじ登らない）', () => {
+    const { g, w, beside } = stairVillage();
+    const at = beside(0.3, SIDE);
+    const side = Watch.heroClimbAt(g, at.x, at.y)!.perch.side!;
+    const k = g.world.cellOf(side.edge.x, side.edge.y), was = [g.world.nav[k], g.world.navOwner[k]];
+    expect(g.world.navOwner[k], '横の面のマスは石段').toBe(w.id);
+    g.world.nav[k] = N_BUILDING; g.world.navOwner[k] = w.id + 100000;
+    try {
+      expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.side).toBeUndefined();
+    } finally {
+      g.world.nav[k] = was[0]; g.world.navOwner[k] = was[1];
+    }
   });
 
   test('石段の上半分の横からは登らない（横から見れば壁ほどの高さ）', () => {

@@ -429,8 +429,8 @@ function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
   const p = poseAt(e), lad = e.perch.ladder;
   if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
-  // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面）。
-  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: { x: p.x, y: p.y } };
+  // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面。面をよじ登る間の跡は、面の下だと石段に隠れるので登り口に残す）。
+  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: e.perch.side.at[0] <= e.h ? e.perch.foot : { x: p.x, y: p.y } };
   return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
 }
 
@@ -1209,33 +1209,36 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       if (dist(ex, ey, x, y) - CELL >= Math.min(HERO_CLIMB_R, bk - STAIR_BIAS)) continue; // 登り口を求める前に、遠いものを外す（毎フレーム呼ぶ）
       const f = standAt(g, ex, ey), d = dist(f.x, f.y, x, y);
       if (dist(f.x, f.y, ex, ey) > CELL || d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
-      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。登り口から石段の横の面までも塞がれていない。
+      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。登り口から石段の横の面まで、石段のほかに塞ぐ物がない。
       const tf = (f.x - b.x) * ux + (f.y - b.y) * uy;
       if (tf < -STAIR_LEN || tf > -STAIR_LEN / 2) continue;
       const edge = { x: b.x + ux * tf + nx * STAIR_FACE, y: b.y + uy * tf + ny * STAIR_FACE, z: 0 };
-      if (!openLine(g, f.x, f.y, edge.x, edge.y)) continue;
+      if (!openLine(g, f.x, f.y, edge.x, edge.y, b.id)) continue;
       // 横の面まで歩き、面に沿ってその所の石段の高さまで上がり、横へ石段に乗って、残りを石段に沿って上がる。
-      //   登る秒数は下の端からと同じ（上がり切った後の歩みを同じ速さにする）。上がり切るまでの割り振りは、道のりの長さと高さ（よじ登るのは歩くより遅い）で決める。
+      //   上がり切るまでは下の端から登るのと同じ速さ（よじ登るのは歩くより遅い）で、登る秒数は道のりの長さの分。
       const z = p.z * (1 + tf / STAIR_LEN), onto = { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z };
       const w1 = dist(f.x, f.y, edge.x, edge.y), w2 = z * SCRAMBLE, w3 = dist(edge.x, edge.y, onto.x, onto.y), w4 = Math.hypot(dist(onto.x, onto.y, p.top.x, p.top.y), p.z - z);
-      const at = TOP_AT / (w1 + w2 + w3 + w4);
-      take(s.id, { ...p, side: { onto, edge, at: [w1 * at, (w1 + w2) * at, (w1 + w2 + w3) * at] } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
+      const W = w1 + w2 + w3 + w4, at = TOP_AT / W, full = Math.hypot(dist(p.foot.x, p.foot.y, p.top.x, p.top.y), p.z);
+      take(s.id, { ...p, time: p.time * (W / full), side: { onto, edge, at: [w1 * at, (w1 + w2) * at, (w1 + w2 + w3) * at] } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;
 }
 
-/** 二点の間のマスが、柵・石壁・建物などで塞がれていないか（両端のマスは見ない）。斜めに角を抜ける所は、両脇のマスも空いていなければ通さない（歩いても角は抜けない）。 */
-function openLine(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
-  const w = g.world, nav = w.nav, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
-  const open = (k: number) => k === k0 || k === k1 || nav[k] === N_FREE;
+/**
+ * 二点の間のマスが、柵・石壁・建物などで塞がれていないか。斜めに角を抜ける所は、両脇のマスも空いていなければ通さない（歩いても角は抜けない）。
+ * own を渡せば、その建物のマス（石段）は通れるものとし、行き先のマスもその建物か空いているかを見る。渡さなければ両端のマスは見ない。
+ */
+function openLine(g: Game, x0: number, y0: number, x1: number, y1: number, own = -1): boolean {
+  const w = g.world, nav = w.nav, owner = w.navOwner, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
+  const open = (k: number) => k === k0 || (k === k1 && own < 0) || nav[k] === N_FREE || (own >= 0 && owner[k] === own);
   let prev = k0;
   for (let i = 1; i <= n; i++) {
     const k = i === n ? k1 : w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
     if (k === prev) continue;
     if (!open(k)) return false;
     const px = prev % GRID_W, py = (prev - px) / GRID_W, kx = k % GRID_W, ky = (k - kx) / GRID_W;
-    if (px !== kx && py !== ky && !open(py * GRID_W + kx) && !open(ky * GRID_W + px)) return false;
+    if (px !== kx && py !== ky && (!open(py * GRID_W + kx) || !open(ky * GRID_W + px))) return false;
     prev = k;
   }
   return true;
