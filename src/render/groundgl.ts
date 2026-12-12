@@ -91,14 +91,16 @@ void main() {
     if (e > 0.0) e *= 4.0;
     float d = HALF - abs(v) + e;
     float aa = max(fwidth(v), 1e-3);
-    float wall = smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
+    bool pad = hard > ${(PAD_HARD - 0.5).toFixed(1)};
+    // 土台の縁はドット絵に合わせてぼかさない（ぼかすと、作った絵のような柔らかい縁になった）。
+    float wall = pad ? step(0.0, d) * step(0.15, v_wall.y) : smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
     vec2 up = v_g / s;
     if (abs(v) < HALF && wall < 1.0) {
       // 壁へ垂れ込んだ所：すぐそばの平らな所（上の縁なら台の上、下の縁なら足元）の絵を写す。
       vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
       c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
     }
-    if (wall > 0.0 && hard > ${(PAD_HARD - 0.5).toFixed(1)}) {
+    if (wall > 0.0 && pad) {
       // 土台の下ろす所（render/lift.ts）。硬さの PAD_HARD を超えた分が石積みらしさ（0 は草の土手、1 は石積み）。
       // 模様は面の上の二つの向き（面に沿う横の向きと高さ）で区切る。面に沿う横の向きは、面が向く軸に直角な軸の座標で取る
       // （三次元の升で区切ると、斜めの土手の面が升を細かく切って、砂嵐のようになった。面の傾きから向きを出すと、網の上で揺れて縞になった）。
@@ -123,7 +125,8 @@ void main() {
       }
       float gap = sqrt(f2) - sqrt(f1);
       float stone = hash(id + 5.9);
-      float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
+      // 日の当たり方も 1 単位ごとに、数段の明るさに分け、段の境は升ごとにばらして混ぜる（なめらかに変えると、作った絵のように見えた）。
+      float lit = floor(clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(cw + 9.7)) / 4.0;
       float ks = mix(0.6, 0.92, lit) * (0.76 + stone * 0.36) * (gap < 0.16 ? 0.5 : gap < 0.32 ? 0.88 : 1.0);
       vec3 rockc = mix(vec3(112.0, 108.0, 100.0), vec3(122.0, 106.0, 86.0), hash(id + 3.1)) / 255.0;
       vec3 sw = rockc * ks;
