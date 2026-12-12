@@ -595,10 +595,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // 視線は層の中を (s, c) の向きに進むので、その成分も入れ替える。
   const ridgeAlongX = roof?.axis === 'x';
   const rayA = ridgeAlongX ? c : s, rayL = ridgeAlongX ? s : c;
-  // 斜面の向き（画面の向きに回した、棟から軒へ下る向き）。
+  // 斜面の向き（画面の向きに回した、棟から軒へ下る向き）。棟を横切る座標の小さい側（lo）と大きい側（hi）。
   const nx = (ridgeAlongX ? -s : c) * Math.sin(tilt), ny = (ridgeAlongX ? c : s) * Math.sin(tilt);
-  const west = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
-  const east = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
+  const slopeLo = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
+  const slopeHi = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
   const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   // 層の中の位置（ボクセル単位の小数）。ボクセルより細かい模様に使う。
   const mapLx = new Float32Array(W * H), mapLy = new Float32Array(W * H);
@@ -733,19 +733,19 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 層の上端を斜面で切る。棟からの距離で板の段を決め、層の厚みの違いを隠す。
           // la：棟を横切る向きの位置、ll：棟に沿う向きの位置（棟が南北なら x と y）。
           const la = ridgeAlongX ? ly : lx, ll = ridgeAlongX ? lx : ly;
-          const dx = la - roof.ridge;
+          const dA = la - roof.ridge;
           // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
           const t = 2 * (ll - roof.lo) / (roof.hi - roof.lo) - 1;
-          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dx) / roof.halfWidth);
-          const height = (roof.peak - sag - drop - Math.abs(dx) * roof.slope) * res;
+          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dA) / roof.halfWidth);
+          const height = (roof.peak - sag - drop - Math.abs(dA) * roof.slope) * res;
           const depth = height - lz;
           if (depth < 0) continue;
           // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
-          const side = dx < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
+          const side = dA < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
           const span = SQ + side * rayA * roof.slope;
           const travel = span < 0.25 ? 0 : depth / span;
-          const across = Math.max(0, side * (dx * res + rayA * travel));
+          const across = Math.max(0, side * (dA * res + rayA * travel));
           const alongRoof = ll * res + rayL * travel;
           const cs = courses![sideIdx], last = cs.of.length - 1;
           // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
@@ -766,7 +766,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           dMat[o] = 0;
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
           const edge = across >= roof.halfWidth * res || alongRoof < roof.lo * res || alongRoof >= roof.hi * res;
-          n32[o] = edge ? sn[si] : dx < 0 ? west : east;
+          n32[o] = edge ? sn[si] : dA < 0 ? slopeLo : slopeHi;
           // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
           if (!edge && mat === MAT.shingle && cov[si]) {
             const above = present(vx, vy, z + 1);
@@ -1211,7 +1211,7 @@ const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
  */
 function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean, seed: number): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
-  // 東西の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
+  // 棟の両側の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
   const row = course * 2 + (side > 0 ? 1 : 0);
   const grain = 1 + Math.floor(hash3(plank, row, 71 + seed * 101) * 4);
   const split = u === grain && hash3(plank, row, 72 + seed * 101) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);

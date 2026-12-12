@@ -1281,28 +1281,31 @@ function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: num
 
 /**
  * 倉庫の板屋根の色。棟は東西に通り、戸口は南、荷揚げの滑車は東の妻にある。揺らぎはどれもこの倉庫の事情から付ける。
- * - 南の斜面：日を受けて板が灰色に焼ける。北の斜面は乾かず、軒に近いほど苔が付く。
- * - 東の妻のけらば：荷を吊り上げる綱が擦れ、荷が当たって、板が黒ずむ。
+ * - 南の斜面：日を受けて板が灰色に焼ける。北の斜面は乾かず、軒に近いほど苔が付く。棟を覆う板はどちらにも数えない。
+ * - 東の妻のけらば：荷を吊り上げる綱が擦れ、荷が当たって、滑車の下の板が黒ずむ（hoist は荷揚げ口の y の範囲）。
  * - 北の軒：ずり下がった板（shingleRoof の slipLo）の隣の数枚は、差し替えた新しい板。
  * 形は変えず、色だけを塗る（板屋根は焼く時に斜面へ削るので、模型の形を足し引きすると削る形とぶつかる）。
  */
-function storehouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
+function storehouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, hoist: [number, number]): void {
   const slipLo = m.shingleRoof?.slipLo;
   const ridgeY = (r.y0 + r.y1) / 2;
+  // ずり下がるのは軒寄りの数段（焼く時に三段目から下をずらす）。差し替えた板もその段に置く。
+  const eaveRows = 3;
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++)
       for (let k = 0; k < info.thick; k++) {
         const z = info.top(x, y) - k, c = m.get(x, y, z);
         if (!c || matOf(c) !== MAT.shingle) continue;
-        let col = c & 0xffffff;
+        const old = c & 0xffffff;
+        let col = old;
         const eave = Math.abs(y - ridgeY) / (ridgeY - r.y0);
-        if (y > ridgeY) col = mix(col, 0x77746c, 0.12 + 0.18 * hh(x >> 1, y, 1, s));
+        const cap = Math.abs(y - ridgeY) <= 0.5;
+        if (cap) { /* 棟を覆う板は南北で揃える */ }
+        else if (y > ridgeY) col = mix(col, 0x77746c, 0.12 + 0.18 * hh(x >> 1, y, 1, s));
         else if (eave > 0.45 && vn(x, y, 0, 2.5, s + 9) > 0.9 - 0.3 * eave) col = mix(col, pick(C.moss, x, y, z), 0.3);
-        // 東のけらば（滑車の下）：綱の擦れと荷の当たり。
-        if (x >= r.x1 - 1 && y >= 7 && y <= 14) col = shade(col, 0.72 + 0.1 * hh(x, y, 2, s));
-        // ずり下がった板の隣は差し替えてある（日焼けが浅く、隣の古い板より明るい）。
-        if (slipLo && x >= slipLo[0] - 3 && x < slipLo[0] && y <= r.y0 + 2 && hh(x, y, 3, s) < 0.7) col = 0x63503d;
-        m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), MAT.shingle));
+        if (x >= r.x1 - 1 && y >= hoist[0] - 2 && y <= hoist[1] + 2) col = shade(col, 0.72 + 0.1 * hh(x, y, 2, s));
+        if (slipLo && x >= slipLo[0] - 3 && x < slipLo[0] && y < r.y0 + eaveRows && hh(x, y, 3, s) < 0.7) col = shade(0x63503d, 0.94 + 0.12 * hh(x, 0, 4, s));
+        if (col !== old) m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), MAT.shingle));
       }
 }
 
@@ -1328,7 +1331,8 @@ function storehouse(): VoxelModel {
   const ri = roof(m, rs);
   // 北の斜面は乾かずに傷んで、軒寄りの数枚がずり下がる。日の当たる南の斜面はずれない。
   m.shingleRoof = fineShingleRoof(rs, ri, [19, 23], [0, 0], 5);
-  storehouseRoof(m, rs, ri, S);
+  const hoist: [number, number] = [9, 12];
+  storehouseRoof(m, rs, ri, S, hoist);
   gables(m, rs, ri, x0, y0, x1, y1, wallH + 1, (u, z, x, y) => boards(u, z, S + 3, x, y, C.woodGrey), 1);
   // 両開きの扉
   for (let x = 13; x <= 18; x++)
@@ -1349,11 +1353,11 @@ function storehouse(): VoxelModel {
   // 妻の荷揚げ口と滑車の腕
   for (const [x, dir] of [[x0, -1], [x1, 1]] as const) {
     // 屋根の一番下の層より下に収める（屋根の板に食い込むと、斜面に削った板の上に戸の色が出る）。
-    for (let y = 9; y <= 12; y++) for (let z = 14; z <= 16; z++) m.put(x, y, z, y === 9 || y === 12 || z === 16 ? C.timber[0] : shade(C.wood[3], 0.7));
+    for (let y = hoist[0]; y <= hoist[1]; y++) for (let z = 14; z <= 16; z++) m.put(x, y, z, y === hoist[0] || y === hoist[1] || z === 16 ? C.timber[0] : shade(C.wood[3], 0.7));
     if (dir === 1) {
-      // 腕は軒の棟の板に埋める。屋根の上に載せると、斜面に削った板との間が透けて浮いて見える。
-      m.box(x + 1, 10, 19, x + 3, 11, 19, C.timber[1]);
-      m.box(x + 3, 10, 13, x + 3, 10, 18, C.rope);
+      // 腕は棟木を軒の下から妻の外へ延ばした物。屋根の表に出すと、斜面に削った板より角が立ったり、浮いて透けたりする。
+      m.box(x + 1, 10, 18, x + 3, 11, 18, C.timber[1]);
+      m.box(x + 3, 10, 13, x + 3, 10, 17, C.rope);
       m.box(x + 3, 10, 12, x + 3, 10, 12, C.iron);
     }
   }
