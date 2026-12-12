@@ -31,7 +31,6 @@ export interface TownPlan {
   market: { x: number; y: number; r: number } | null;
   /** 聖堂の跡（修道院の町では、修道院の目印がここに立つ）。door は広場へ向く。 */
   chapel: { x: number; y: number; door: number };
-  altar: { x: number; y: number };
   /** 町の目印の置き場所と向き。 */
   mark: { x: number; y: number; rot: number };
   lots: Lot[];
@@ -83,17 +82,16 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     streets.push({ ax: B.x, ay: B.y, bx: A.x, by: A.y });
     if (kind === 'market') market = { x: M.x, y: M.y, r: rng.range(30, 36) };
   }
-  // 聖堂の跡：広場の奥。祭壇は広場の中、聖堂の前。
+  // 聖堂の跡：広場の奥。
   const cd = sqR + 30;
   const chapel = { ...dir(far + rng.range(-0.2, 0.2), cd, Q.x, Q.y), door: 0 };
   chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
-  const altar = dir(chapel.door + Math.PI, sqR * 0.35, Q.x, Q.y);
-  // 町の目印。
+  // 町の目印。穢れの元の芯になる（設計書 §51）。
   const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
-    { kind: 'altar', x: altar.x, y: altar.y, dir: chapel.door, r: 10, site: siteId },
+    { kind: 'altar', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
     { kind: 'chapel', x: chapel.x, y: chapel.y, dir: chapel.door, r: HOUSE_R, site: siteId },
   ];
   if (market) anchors.push({ kind: 'square', x: market.x, y: market.y, dir: entry, r: 0, site: siteId });
@@ -105,7 +103,6 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
-    if (Math.hypot(x - altar.x, y - altar.y) < 40 + m) return true;
     if (Math.hypot(x - mark.x, y - mark.y) < 66 + m) return true;
     for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
     return false;
@@ -206,7 +203,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     const t = rng.range(0.3, 0.7), x = s.ax + (s.bx - s.ax) * t + Math.cos(n) * (STREET_HALF + 4), y = s.ay + (s.by - s.ay) * t + Math.sin(n) * (STREET_HALF + 4);
     anchors.push({ kind: 'road', x, y, dir: n, r: 0, site: siteId });
   }
-  return { siteId, kind, streets, square, market, chapel, altar, mark, lots, pileSpots, anchors };
+  return { siteId, kind, streets, square, market, chapel, mark, lots, pileSpots, anchors };
 }
 
 function closest(x: number, y: number, s: Seg): { x: number; y: number } {

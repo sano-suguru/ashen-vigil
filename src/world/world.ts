@@ -22,6 +22,7 @@ import { segDistance, growCluster, density as density_, near as near_, Clearing,
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
+import { makeSource, type SourceCore } from './source';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
@@ -1224,8 +1225,10 @@ export class World {
         water: (x, y) => this.waterEdge(x, y),
         height: (x, y) => this.terrain.hAt(x, y),
       });
-      s.altarX = plan.altar.x;
-      s.altarY = plan.altar.y;
+      // 穢れの元の芯は、町の種類の目印（設計書 §51）。
+      s.altarX = plan.mark.x;
+      s.altarY = plan.mark.y;
+      s.source = makeSource(tw.kind, tw.cause, this.sites.filter((o) => o.source?.cause === tw.cause).length);
       this.towns.push(plan);
       this.anchors.push(...plan.anchors);
     }
@@ -1355,6 +1358,18 @@ export class World {
       if (this.sites.some((s) => Math.abs(s.altarX - x) < 12 && dist(s.altarX, s.altarY, x, y) < 12)) return false;
       return true;
     };
+    // 穢れの元（§51）：芯の前に落ち方の跡を寄せ、外へ行くほどまばらにする。芯の目印の形の上には置かない。
+    for (const t of this.towns) {
+      const s = this.sites[t.siteId], a = this.anchors.find((o) => o.kind === 'altar' && o.site === t.siteId);
+      const mark = this.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y);
+      if (!s?.source || !a || !mark) continue;
+      const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
+      eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
+      const free = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
+      // 前が通りで塞がっていれば、芯の脇へ回して寄せる。
+      const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: f.reach * 0.7 }));
+      placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
+    }
     // 町の跡：戸口と通りの脇に 2〜3。
     for (const t of this.towns) {
       const tw = this.history.towns.find((o) => o.siteId === t.siteId);
@@ -1407,7 +1422,7 @@ export class World {
     // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
     for (const s of this.sites) {
       if (!rng.chance(0.4)) continue;
-      placeScenes(rng, bag, [{ kind: 'altar', x: s.altarX, y: s.altarY, dir: 0, r: 10, site: s.id }], { where: 'altar' }, 1, ok, out, placed, true);
+      placeScenes(rng, bag, [{ kind: 'altar', x: s.altarX, y: s.altarY, dir: 0, r: s.source ? 45 : 10, site: s.id }], { where: 'altar' }, 1, ok, out, placed, true);
     }
   }
 
@@ -2227,13 +2242,20 @@ export class World {
     this.noteLand(this.landOpened, opened);
   }
 
-  /** 場所（落ちた集落の跡の廃村）を足す。 */
-  addSite(kind: SiteKind, name: string, x: number, y: number, r: number, rng: Rng): Site {
+  /**
+   * 場所（落ちた集落の跡の廃村）を足す。core：穢れの元の芯（聖堂の跡の戸口）と落ち方。なければ祭壇を乱れのない向きに立てる。
+   */
+  addSite(kind: SiteKind, name: string, x: number, y: number, r: number, rng: Rng, core?: { x: number; y: number; core: SourceCore; cause: FallCause }): Site {
     const s = this.makeSite(this.sites.length, kind, name, x, y, r);
-    // 祭壇は乱れのない向きに。
-    const a = rng.range(0, Math.PI * 2);
-    s.altarX = x + Math.cos(a) * r * 0.5;
-    s.altarY = y + Math.sin(a) * r * 0.5;
+    const a = rng.range(0, Math.PI * 2); // 芯があっても引く（跡のほかの物のくじをずらさない）
+    if (core) {
+      s.altarX = core.x;
+      s.altarY = core.y;
+      s.source = makeSource(core.core, core.cause, this.sites.filter((o) => o.source?.cause === core.cause).length);
+    } else {
+      s.altarX = x + Math.cos(a) * r * 0.5;
+      s.altarY = y + Math.sin(a) * r * 0.5;
+    }
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
     // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じマスにする）。
@@ -2245,6 +2267,27 @@ export class World {
   }
 
   // ---- 問い合わせ ----
+
+  /**
+   * 穢れの元・祭壇の前の、立てる所（主が現れ、挑む者が立ち、調べる所）。祭壇は小さいのですぐ手前、
+   * 穢れの元の芯（目印・聖堂の跡）は大きいので、芯から場所の真ん中へ向かって最初に空いた所。
+   */
+  altarFront(s: Site): { x: number; y: number } {
+    if (!s.source) return { x: s.altarX, y: s.altarY + 14 };
+    const d0 = Math.hypot(s.x - s.altarX, s.y - s.altarY);
+    const base = d0 > 1 ? Math.atan2(s.y - s.altarY, s.x - s.altarX) : Math.PI / 2;
+    const open = (x: number, y: number) => {
+      for (const [dx, dy] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) if (this.nav[this.cellOf(x + dx, y + dy)] !== N_FREE) return false;
+      return true;
+    };
+    for (let d = 16; d < 120; d += CELL / 2)
+      for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
+        const x = s.altarX + Math.cos(base + da) * d, y = s.altarY + Math.sin(base + da) * d;
+        if (open(x, y)) return { x, y };
+      }
+    return { x: s.altarX, y: s.altarY + 14 };
+  }
+
 
   groundAt(x: number, y: number): number {
     const gx = clamp(Math.floor(x / CELL), 0, GRID_W - 1), gy = clamp(Math.floor(y / CELL), 0, GRID_H - 1);
@@ -2363,6 +2406,7 @@ export class World {
 
   /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockAltar(s: Site, blocked?: number[]): void {
+    if (s.source) return; // 穢れの元の芯は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
     eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
       if (blocked) blocked.push(k);
       this.baseNav[k] = N_BLOCK;

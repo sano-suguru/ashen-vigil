@@ -195,9 +195,11 @@ export const RELIC = {
   bouquet: 10, // 枯れた花束
   candles: 11, // 燃え尽きた蝋燭
   flowers: 12, // 花の咲いた草むら
+  shrouded: 13, // 布に包んで縄で縛った亡骸（疫病の穢れの元。§51）
+  blackwater: 14, // 亡骸の山からにじむ黒い水
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 13;
+export const RELIC_COUNT = 15;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -223,6 +225,8 @@ export function relic(v: number): VoxelModel {
     case RELIC.sack: return sack();
     case RELIC.bouquet: return bouquet();
     case RELIC.candles: return candles();
+    case RELIC.shrouded: return shrouded();
+    case RELIC.blackwater: return blackWater();
     default: return flowers();
   }
 }
@@ -377,6 +381,39 @@ function bouquet(): VoxelModel {
   for (let i = 0; i < 5; i++) m.beam([1, 2, 0], [6, 1 + i * 0.6, 0], 0.3, (x, y, z) => jit(DRY[i % 4], x, y, z, 0.06));
   m.put(3, 2, 1, C.rope);
   for (let i = 0; i < 5; i++) m.put(6 + hh(i, 0, 0, s) * 2, 0.5 + i * 0.8, 1, shade(pick(PETAL, i, 0, s), 0.7));
+  return m;
+}
+
+const SHROUD = [0x6e6a5c, 0x646052, 0x787264, 0x5c584c];
+
+/** 布に包んで縄で縛った亡骸：頭の側が丸く、足の側が細い。にじんだ染みと、三か所の縄。 */
+function shrouded(): VoxelModel {
+  const m = new VoxelModel(20, 9, 6);
+  const s = 930;
+  const cloth = (x: number, y: number, z: number): number => {
+    const c = jit(pick(SHROUD, x >> 1, y, s), x, y, z, 0.06);
+    if (hh(x >> 1, y >> 1, z, s + 1) < 0.22) return mix(c, 0x342c20, 0.65); // にじんだ染み
+    return z <= 1 ? shade(c, 0.78) : c; // 地に着いた側は暗く
+  };
+  m.ell(4.5, 4, 2, 3.6, 3.2, 2.4, cloth); // 頭と肩
+  m.ell(11.5, 4, 1.6, 7.2, 3, 1.9, cloth); // 胴と脚
+  m.ell(18, 4, 1, 1.6, 2, 1.2, cloth); // 足先
+  for (const x of [7, 12, 16]) for (let y = 0; y < 9; y++) for (let z = 0; z < 6; z++) if (m.get(x, y, z)) m.put(x, y, z, jit(0x3a2e20, x, y, z, 0.08)); // 縄
+  return m;
+}
+
+/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁が濁った緑に、ところどころ鈍く光る。 */
+function blackWater(): VoxelModel {
+  const m = new VoxelModel(28, 18, 1);
+  const s = 940;
+  for (let y = 0; y < 18; y++)
+    for (let x = 0; x < 28; x++) {
+      const dx = (x - 13.5) / 13.5, dy = (y - 8.5) / 8.5, r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
+      if (r > 1) continue;
+      // 黒い面に、油の浮いたような鈍い緑の照りと、濁った緑の縁（穢れた暗い地面の上でも溜まりと読めるように）。
+      const c = r > 0.8 ? 0x4a5a32 : hh(x >> 1, y, 0, s + 1) < 0.14 ? 0x5e7046 : jit(0x0c0e0a, x, y, 0, 0.1);
+      m.put(x, y, 0, c);
+    }
   return m;
 }
 

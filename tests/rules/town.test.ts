@@ -10,11 +10,14 @@ const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.sit
 const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
 
 describe('町の跡の骨組み', () => {
-  test('どの町の跡にも骨組みがあり、祭壇は奥の広場（聖堂の跡の前）に立つ', () => {
+  test('どの町の跡にも骨組みがあり、聖堂の跡は奥の広場に、穢れの元の芯は町の種類の目印に立つ（§51）', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
-    for (const { t, s } of towns) {
-      expect(Math.hypot(s.altarX - t.square.x, s.altarY - t.square.y)).toBeLessThan(t.square.r);
+    for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
+      expect([s.altarX, s.altarY]).toEqual([t.mark.x, t.mark.y]);
+      const tw = w.history.towns.find((o) => o.id === s.town)!;
+      expect(s.source?.core).toBe(tw.kind);
+      expect(s.source?.cause).toBe(tw.cause);
     }
   });
 

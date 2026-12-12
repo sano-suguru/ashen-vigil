@@ -22,6 +22,7 @@ import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
+import { causeOfFall } from '../world/source';
 
 /**
  * 鐘の鳴らし方（設計書 §41）：打つ数・一打の間（秒。左右の端で一度ずつ打つ）・音の高さ・音量。
@@ -465,7 +466,10 @@ export function fall(g: Game, s: Settlement): void {
   Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
-  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
+  // 穢れの元の芯は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
+  const ch = g.bOf(s).find((b) => b.type === 'chapel');
+  const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
+  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);
   // 陥落の跡は穢れて始まる（§20）。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;

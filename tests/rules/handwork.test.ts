@@ -55,9 +55,11 @@ describe('手作業の姿（描くためだけ）', () => {
     expect(heroWork(null, 'farmer')).toBeNull();
   });
 
-  test('祭壇を砕く間は手の武器で打つので、松明は手に持ったまま。ほかの手作業では地面に立てる', () => {
-    expect(plantsTorch('altar')).toBe(false);
-    for (const k of ['tend', 'harvest', 'forge', 'butcher', 'tendwound', 'bury', 'cleanse', 'keep', 'bell', 'swear', 'unbind', 'herb']) expect(plantsTorch(k)).toBe(true);
+  test('祭壇を砕く間は手の武器で打つので、松明は手に持ったまま。穢れの元を鎮める祈りとほかの手作業では地面に立てる', () => {
+    expect(plantsTorch({ kind: 'altar' })).toBe(false);
+    expect(plantsTorch({ kind: 'altar', quell: true })).toBe(true);
+    expect(heroWork({ kind: 'altar', t: 0.5, quell: true }, 'farmer')?.hold).toBe('pray');
+    for (const kind of ['tend', 'harvest', 'forge', 'butcher', 'tendwound', 'bury', 'cleanse', 'keep', 'bell', 'swear', 'unbind', 'herb']) expect(plantsTorch({ kind })).toBe(true);
   });
 
   test('騎士の体でも、どの手作業の姿も組める', async () => {
@@ -252,7 +254,7 @@ describe('手作業の音と向き', () => {
   test('祭壇を砕く：祭壇の方を向き、手の武器で打つたびに壁を打つ音と石片', () => {
     const g = new Game(12345);
     toDay(g);
-    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const site = g.world.sites.find((s) => !s.source)!;
     g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day;
     teleport(g, site.altarX + 20, site.altarY);
@@ -267,5 +269,26 @@ describe('手作業の音と向き', () => {
     const n = g.sfx.filter((e) => e.name === 'wall_hit' && e.x === site.altarX && e.y === site.altarY).length;
     expect(n).toBeGreaterThanOrEqual(2);
     expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
+  });
+
+  test('穢れの元を鎮める：打ち砕かず、ひざまずいて祈る（松明は地面に立て、石を打つ音も石片も出ない。§51）', () => {
+    const g = new Game(12345);
+    toDay(g);
+    const site = g.world.sites.find((s) => s.source)!;
+    g.siteState[site.id].lordDownDay = g.clock.day;
+    g.siteState[site.id].guardDay = g.clock.day;
+    const f = g.world.altarFront(site);
+    teleport(g, f.x, f.y);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.canBreakAltar(g, site)).toBe(true);
+    g.body.offhand = 'torch';
+    Ex.startBreakAltar(g, site);
+    expect(g.body.channel?.quell).toBe(true);
+    expect(Body.plantedTorch(g.body)).not.toBeNull();
+    g.sfx.length = 0;
+    g.fx.length = 0;
+    run(g, 2, { each: () => guard(g) });
+    expect(g.sfx.some((e) => e.name === 'wall_hit')).toBe(false);
+    expect(g.fx.some((e) => e.kind === 'chips')).toBe(false);
   });
 });

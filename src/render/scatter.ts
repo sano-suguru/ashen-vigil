@@ -102,7 +102,7 @@ class Field {
   private focus(): Clearing {
     if (this.clear) return this.clear;
     const w = this.world, c = new Clearing();
-    for (const s of w.sites) c.add(s.altarX, s.altarY, 40);
+    for (const s of w.sites) if (!s.source) c.add(s.altarX, s.altarY, 40); // 穢れの元の芯は目印・聖堂の跡で、それぞれが空ける
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);

@@ -1,0 +1,47 @@
+// 穢れの元（設計書 §51）：芯は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋芯の名。
+import { describe, expect, test } from 'vitest';
+import { World } from '../../src/world/world';
+import { causeOfFall, makeSource } from '../../src/world/source';
+import * as Places from '../../src/game/settlement';
+import { newGame } from '../helpers/game';
+
+const worlds = [12345, 7, 99].map((sd) => new World(sd));
+
+describe('穢れの元', () => {
+  test('名は死に方の言葉と芯の名で、同じ落ち方が並ぶと言葉を変える', () => {
+    expect(makeSource('mill', 'plague', 0).name).toBe('病み死者の水車');
+    expect(makeSource('mill', 'plague', 1).name).toBe('膿んだ水車');
+    expect(makeSource('chapel', 'abandoned', 0).name).toBe('置き去りの聖堂');
+  });
+
+  test('落ち方は最後の死因から読み、死者がいなければ見捨てられた', () => {
+    expect(causeOfFall('', 0)).toBe('abandoned');
+    expect(causeOfFall('感染に蝕まれた', 4)).toBe('plague');
+    expect(causeOfFall('飢え', 4)).toBe('famine');
+    expect(causeOfFall('屍者に襲われた', 4)).toBe('horde');
+  });
+
+  test('疫病で落ちた廃村は、芯のそばに布に包んだ死者が積まれている', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'plague')) {
+        n++;
+        const near = w.sceneItems.filter((it) => it.thing === 'shrouded' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near.length, s.name).toBeGreaterThanOrEqual(3);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('遊んでいる間に落ちた集落の跡は、聖堂の跡を芯にし、落ち方を最後の死因から決める', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => o !== g.home && !o.fallen && g.bOf(o).some((b) => b.type === 'chapel'))!;
+    const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
+    Places.fall(g, s);
+    const site = g.world.sites[g.world.sites.length - 1];
+    expect(site.source?.core).toBe('chapel');
+    expect(site.source?.cause).toBe(causeOfFall(s.fallRecord!.lastCause, s.fallRecord!.deaths));
+    expect([site.altarX, site.altarY]).toEqual([ch.doorX, ch.doorY]);
+    expect(site.source?.name.endsWith('聖堂')).toBe(true);
+  });
+});
