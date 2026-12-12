@@ -103,7 +103,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60;
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = r.cam.aim();
     r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
   await p.waitForTimeout(1500);
@@ -162,7 +162,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40;
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = r.cam.aim();
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'b', '06_village_night')) return;
@@ -187,7 +187,7 @@ async function partB(p) {
     for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
     window.__ex.startSalvage(g, i);
     g.body.channel.t = 1.8;
-    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
+    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '07_ruin_salvage')) return;
@@ -274,7 +274,7 @@ async function partB(p) {
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
     if (n) { n.x = g.body.x + 24; n.y = g.body.y - 6; n.patrol = -1; }
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
@@ -394,7 +394,7 @@ async function partB(p) {
     if (pr) { pr.inside = null; pr.x = cs[0].x + 4; pr.y = cs[0].y + 10; pr.task = { kind: 'rite', phase: 1, t: 2, targetId: cs[0].id, x: cs[0].x, y: cs[0].y }; pr.state = 'work'; pr.dir = 3; }
     g.body.x = gp.x + 46; g.body.y = gp.y + gp.d / 2 + 30; g.body.offhand = 'shield';
     window.__upd5 = g.update; g.update = () => {};
-    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '18_funeral')) return;
@@ -893,7 +893,7 @@ async function gates(b, errs) {
     window.__out = [ox / l, oy / l];
     g.body.x = gate.x + (ox / l) * 14; g.body.y = gate.y + (oy / l) * 14 + 4; g.body.offhand = 'torch';
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
-    r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = Math.PI / 2; r.cam.x = gate.x; r.cam.y = gate.y;
+    r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = r.cam.aim(); r.cam.x = gate.x; r.cam.y = gate.y;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'f', '53_gate_day')) return;

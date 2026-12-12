@@ -164,6 +164,29 @@ describe('人の歩き方（§31）', () => {
     expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
   });
 
+  test('夜に家へ歩いて着けず待っている人は、屍者が来ても、離れる先がなければ道を探し続けず、着けない戸口へも向かい直さない', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    const { gx, gy } = openCell(g, 18, 300);
+    jumpToDusk(g);
+    const r = someone(g);
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    expect(g.homeHold.has(r.id), '家へ着けずに待っている').toBe(true);
+    const u = g.spawnUndead('zombie', p.x + 5 * CELL, p.y, -1);
+    u.hp = 1e6; u.spd = 0;
+    let searches = 0, ran = 0, door = 0;
+    run(g, 30, { step: STEP, each: () => { if (g.walkNodes > 0) searches++; if (r.task?.kind === 'flee') ran++; if (r.task && r.task.targetId >= 0) door++; } });
+    expect(ran, '囲いの中に離れる先はない').toBe(0);
+    expect(door, '着けない戸口へ向かい直さない').toBe(0);
+    expect(searches, '道を探し続けない').toBeLessThanOrEqual(6);
+    expect(r.inside).toBeNull();
+    expect(Math.hypot(r.x - p.x, r.y - p.y), '囲いの外へ抜けない').toBeLessThan(3 * CELL);
+  });
+
   test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
     const g = newGame();
     noRaids(g);

@@ -56,7 +56,7 @@ async function scene(name, setup) {
 await scene('1_day', () => {
   const { game: g, renderer: r } = window.__av;
   g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60; g.body.offhand = 'shield';
-  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = r.cam.aim();
 });
 await scene('2_dusk', () => {
   const { game: g, renderer: r } = window.__av;
@@ -64,7 +64,7 @@ await scene('2_dusk', () => {
   while (window.__time.darkness(g.cal, g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
   g.undead.length = 0; g.banner = null;
   g.body.x = g.world.vx - 30; g.body.y = g.world.vy + 50; g.body.offhand = 'torch';
-  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
 });
 await scene('3_night', () => {
   const { game: g, renderer: r } = window.__av;
@@ -72,7 +72,7 @@ await scene('3_night', () => {
   while (window.__time.darkness(g.cal, g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
   g.undead.length = 0; g.banner = null;
   g.body.x = g.world.vx; g.body.y = g.world.vy + 40; g.body.offhand = 'torch';
-  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+  r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = r.cam.aim();
 });
 await scene('4_raid', () => {
   const { game: g, renderer: r } = window.__av;
@@ -85,7 +85,7 @@ await scene('4_raid', () => {
   mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -50);
   const z = g.undead[0];
   g.body.facing = Math.atan2(z.y - ky, z.x - kx);
-  r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+  r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
 });
 
 // 負荷の目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。

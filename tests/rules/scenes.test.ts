@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { World, G_ROAD } from '../../src/world/world';
 import { SCENES, type SceneCtx } from '../../src/world/scenes';
 import { CELL, GRID_W } from '../../src/game/constants';
+import { worldsWithCause } from '../helpers/worlds';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);
@@ -54,21 +55,24 @@ describe('場面の置き場所', () => {
   });
 
   test('場面どうしは重ならず、浄めた後だけ見える花は祭壇か穢れの元のまわりにある', () => {
+    let flowers = 0; // 花は場所の四割ほどにしか咲かず、穢れの元の前の跡とも重ねないので、世界によっては一つもない
     for (const w of worlds) {
       const sc = w.scenes;
       for (let i = 0; i < sc.length; i++) for (let j = i + 1; j < sc.length; j++) expect(Math.hypot(sc[i].x - sc[j].x, sc[i].y - sc[j].y)).toBeGreaterThan(Math.min(sc[i].clear, sc[j].clear) * 0.5);
       const pf = w.sceneItems.filter((o) => o.purified);
-      expect(pf.length).toBeGreaterThan(0);
+      flowers += pf.length;
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
         expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
+    expect(flowers).toBeGreaterThan(0);
   });
 
-  test('六つの場面が、いくつもの世界のどこかに出る', () => {
-    const ids = new Set(worlds.flatMap((w) => w.scenes.map((s) => s.id)));
+  test('どの場面も、いくつもの世界のどこかに出る', () => {
+    // 飢えで落ちた廃村はまれで、12345・7・99 にはないので、ある世界を探して足す。
+    const ids = new Set([...worlds, ...worldsWithCause('famine', 1)].flatMap((w) => w.scenes.map((s) => s.id)));
     for (const b of SCENES) expect(ids.has(b.id)).toBe(true);
   });
 });

@@ -13,8 +13,10 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+import { CAM_BASE } from './camera';
+import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
-import { LiftField } from './lift';
+import { LiftField, type PadSpot } from './lift';
 import { GroundGL, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
@@ -30,6 +32,7 @@ const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
+const BURNT_OUT = BURNT_OUT__, EMBER_SOOT = EMBER_SOOT__;
 const snowDepth = snowDepth__, scorchMelt_ = scorchMelt__, SNOW_DOT_SEED_ = SNOW_DOT_SEED__, DRIFT_X = DRIFT_X__, DRIFT_Y = DRIFT_Y__, DRIFT_FINE = DRIFT_FINE__;
 /** 雪の明るい所と、薄い所・吹き溜まりの陰の青みがかった色。 */
 const SNOW_LIT: RGB = [192, 198, 208];
@@ -275,25 +278,33 @@ function fieldLowAt(t: Float32Array, px: number, py: number, out: FieldLow): Fie
   out.soil = t[a + 3] * w0 + t[b + 3] * w1 + t[c + 3] * w2 + t[d + 3] * w3;
   return out;
 }
+/**
+ * 畑の跡の塊の向きの、90° の倍数からのずれ（度）の下限（そこから 17° の幅）。
+ * 画面で 45° の倍数から 14〜31° ずれる世界の向きは、軸の近くと斜めの近くの二通りある。区画の格子は世界の軸に沿うので、軸の近くを選ぶ。
+ */
+const FURROW_OFF = (() => {
+  const o = (((14 - (CAM_BASE * 180) / Math.PI) % 45) + 45) % 45;
+  return o + 8.5 > 22.5 ? o - 45 : o;
+})();
 /** fieldRidge が畦（区画の境の、耕さなかった細い帯）を表す値。BALK に畦の濃さ（0..1）を足して返す。 */
 const BALK = 2;
 /**
  * 大崩れの前に耕され、十年あまり捨てられた畑の跡の起伏：畝の背なら正、溝なら負（-1..1）、畦なら BALK 以上。
  * 細い畝はもう崩れて草に覆われ、残っているのは幅の広いゆるい起伏だけ。それも崩れ方にむらがあり、畑の縁ほど消えている。
  * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画は畝の線に沿って細長く伸びる。
- * 塊の主な向きは 45° の倍数から 14〜31° ずらし、区画ごとに ±3° 傾ける（合わせて 11〜34°）。カメラは 45° ずつ回るので、
- * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
+ * 塊の主な向きは、世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずれる所に置き、区画ごとに ±3° 傾ける（合わせて 11〜34°）。
+ * カメラは 45° ずつ回るので、どの向きから見ても起伏が画面の真横・真縦・斜めに並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   // 区画は、少しゆがめたグリッドで分ける（境が定規で引いたように真っ直ぐにならないように）。
   const wx = x + lo.ox, wy = y + lo.oy;
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
-  // 塊の主な向き（45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
+  // 塊の主な向き（世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
   // 塊・列・区画ごとに決まる値は、変わった時だけ計算し直す。
   if (si !== lo.si || sj !== lo.sj) {
     lo.si = si; lo.sj = sj; lo.rk = NaN;
-    lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 45 + 14 + hash2(si, sj, seed + 152) * 17;
+    lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 90 + FURROW_OFF + hash2(si, sj, seed + 152) * 17;
     // 畝の線は耕す向き（base）と直角に走るので、base が横に近ければ畝は縦に近く、区画の列は縦に長く伸ばす。
     lo.vert = !(lo.base % 180 > 45 && lo.base % 180 < 135);
   }
@@ -444,6 +455,8 @@ class ChunkBake {
   readonly blights: Blight[];
   readonly safe: Safe[];
   readonly scorches: Scorch[];
+  /** 火で落ちた廃村（荒れた土を、消えない煤と灰で描く）。 */
+  readonly burnt: { x: number; y: number; r: number; purified?: boolean }[];
   readonly frozen: boolean;
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
@@ -500,6 +513,7 @@ class ChunkBake {
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
+    this.burnt = burntTowns(world).filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
     this.lowWalk = world.riverMode === 'low' ? SHOAL_WALK - SHOAL_LOW : 0;
     this.wedge = world.water.edge;
@@ -587,6 +601,15 @@ class ChunkBake {
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
       const f = micro.at(g, px, y);
       if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND[g]) { gg += 4; b -= 3; } }
+      // 火で落ちた廃村の荒れた土：煤の固まりと、その間の灰（焦げ跡と違って草は戻らない。浄めて緑が戻れば荒れた土ではなくなる）。
+      if (g === G_RUIN && this.burnt.length) for (const bt of this.burnt) {
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        const n = valueNoise(x / 16, y / 16, seed + 311);
+        if (n > 0.4) { const k = Math.min(0.7, (n - 0.4) * 3.5); r = r * (1 - k) + 34 * k; gg = gg * (1 - k) + 30 * k; b = b * (1 - k) + 27 * k; }
+        else if (n < 0.22 && h > 0.6) { r = r * 0.6 + 43; gg = gg * 0.6 + 42; b = b * 0.6 + 40; }
+        break;
+      }
       // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
       const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
@@ -760,6 +783,15 @@ class ChunkBake {
           }
           if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
         }
+      }
+      // 火で落ちた廃村の煤の濃い所には、浄められるまで熾火の粒が残る（§51。燻るのは穢れのせい）。穢れた土の上にも見えるよう、穢れの後に描く。
+      // 浄めると穢れが消えて地面が焼き直され、粒も消える。
+      if (g === G_RUIN && h < 0.03 && this.burnt.length) for (const bt of this.burnt) {
+        if (bt.purified) continue;
+        const dx = x - bt.x, dy = y - bt.y, R = bt.r * BURNT_OUT;
+        if (dx * dx + dy * dy > R * R) continue;
+        if (valueNoise(x / 16, y / 16, seed + 311) > EMBER_SOOT) { const e = h < 0.01 ? 1 : 0.7; r = 150 * e; gg = 58 * e; b = 26 * e; }
+        break;
       }
       if (rowCliffs.length) {
         let near = false;
@@ -1048,20 +1080,37 @@ export class Ground {
     if (!d.length) return;
     this.netGen++;
     for (const r of d) {
-      this.lift.forget(r.x0, r.y0, r.x1, r.y1);
-      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
-      const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
-      const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
-      for (let cy = cy0; cy <= cy1; cy++)
-        for (let cx = cx0; cx <= cx1; cx++) {
-          const e = this.chunks.get(cx + cy * this.cols);
-          // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
-          if (e) { e.stale = true; if (this.holding) e.redo = true; }
-          // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
-          if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
-        }
+      this.stale(r);
+      // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
+      const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
+      this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
     }
     d.length = 0;
+  }
+
+  /**
+   * 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。変わるのは高さだけなので、網だけを作り直す
+   * （塊の絵は高さを使わないので焼き直さない）。
+   */
+  setPads(spots: readonly PadSpot[]): void {
+    const changed = this.lift.setPads(spots);
+    if (!changed.length) return;
+    this.netGen++;
+    for (const r of changed) this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+  }
+
+  /** 範囲にかかる塊の絵を焼き直す。 */
+  private stale(r: { x0: number; y0: number; x1: number; y1: number }): void {
+    const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
+        if (e) { e.stale = true; if (this.holding) e.redo = true; }
+        // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
+        if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
+      }
   }
 
   /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */

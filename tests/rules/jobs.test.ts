@@ -268,6 +268,89 @@ describe('祓い手', () => {
 });
 
 describe('務めの割り当て', () => {
+  test('出来上がった畑があるのに農夫がいなければ、採集人を農夫に回す（狩人は回さない。主人公は数えない）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    const farms = g.bOf(s).filter((b) => b.type === 'farm');
+    expect(farms.some((b) => b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)), '始まりの集落に実る畑がある').toBe(true);
+    const others = () => g.rOf(s).filter((r) => r !== hero);
+    const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
+    addAdults(g, s, 4); // 見張りの埋め合わせも採集人から回すので、採集人を多めに置く
+    reset();
+    expect(others().filter((r) => r.age >= 15 && r.job === 'gatherer').length, '採集人が二人いる（一人を狩人にしても回せる）').toBeGreaterThanOrEqual(2);
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
+    expect(hero.job).toBe('farmer');
+    // 農夫が感染していれば（畑に出ない）、いないものとして回す。
+    reset();
+    const sick = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    sick.job = 'farmer'; sick.infectedDay = g.clock.day;
+    try {
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'farmer' && r.infectedDay == null).length).toBe(1);
+    } finally {
+      sick.infectedDay = undefined;
+    }
+    // 狩人がいても回す（狩人一人では養えない）。狩人そのものは回さない。
+    reset();
+    const hunter = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    hunter.job = 'hunter';
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
+    expect(hunter.job).toBe('hunter');
+    // 畑がまだ縄張りだけなら回さない（刈る畑がない）。
+    reset();
+    const was = farms.map((b) => b.progress);
+    try {
+      for (const b of farms) b.progress = 0;
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'farmer').length).toBe(0);
+    } finally {
+      farms.forEach((b, k) => { b.progress = was[k]; });
+    }
+  });
+
+  test('見張りが欠けたら、夜明けに一人ずつ採集人を見張りに回す（見張りを採集人には戻さない）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    addAdults(g, s, 8);
+    const others = () => g.rOf(s).filter((r) => r !== hero && r.age >= 15);
+    // 司祭と大工のほかは採集人にする（農夫の埋め合わせに一人取られても、見張りに回す人が足りる）。
+    const keep = new Set<number>();
+    for (const j of ['priest', 'carpenter']) { const k = others().find((r) => r.job === j); if (k) keep.add(k.id); }
+    for (const r of others()) if (!keep.has(r.id)) r.job = 'gatherer';
+    const watch = () => others().filter((r) => r.job === 'watchman');
+    const want = Math.floor(g.rOf(s).filter((r) => r.age >= 15).length / 4);
+    expect(want, '見張りを置く大きさ').toBeGreaterThanOrEqual(2);
+    // 夜明けの割り振りでないと回さない（人が来た時などに、昼のうちに持ち場へ回さない）。
+    Residents.assignJobs(g, s);
+    expect(watch().length).toBe(0);
+    Residents.assignJobs(g, s, true);
+    expect(watch().length, '一度に一人').toBe(1);
+    for (let i = 0; i < want + 2; i++) Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(want);
+    // 感染した見張りは治るまで立たないので、代わりを回す。治っても見張りは採集人に戻さない（目安より一人多くなるだけ）。
+    const sick = watch()[0];
+    sick.infectedDay = g.clock.day;
+    Residents.assignJobs(g, s, true);
+    expect(watch().filter((r) => r.infectedDay == null).length).toBe(want);
+    sick.infectedDay = undefined;
+    Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(want + 1);
+    // 眠っている・倒れている見張りは、すぐ戻るので数える（夜明けごとに回しては戻さない）。
+    const sleepy = watch()[0];
+    sleepy.down = { t: 0 } as NonNullable<typeof sleepy.down>;
+    try {
+      Residents.assignJobs(g, s, true);
+      expect(watch().length).toBe(want + 1);
+    } finally {
+      sleepy.down = undefined;
+    }
+    // 採集人は一人は残す。
+    for (let i = 0; i < 20; i++) { for (const r of watch()) r.job = 'farmer'; Residents.assignJobs(g, s, true); }
+    expect(others().filter((r) => r.job === 'gatherer').length).toBeGreaterThanOrEqual(1);
+  });
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;

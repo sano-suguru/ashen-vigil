@@ -1,11 +1,32 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { World } from '../../src/world/world';
+import { World, shedOutline, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
+import { worldsWithCause } from '../helpers/worlds';
+import { burntAt } from '../../src/render/burnt';
+import { corpse, starved } from '../../src/art/stack/resident';
+import { Part } from '../../src/art/stack/kit';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
+/** 飢えで落ちた廃村のある世界（まれで、12345・7・99 にはない）。 */
+let famineMemo: World[] | null = null;
+const famineWorlds = () => (famineMemo ??= worldsWithCause('famine', 2));
+type Seg = [number, number, number, number];
+/** 飢えた骸の体の軸（描く向きに沿って、頭から足まで）。 */
+const bodyAxis = (it: { x: number; y: number; rot: number }): Seg => [it.x - Math.cos(it.rot) * 11, it.y - Math.sin(it.rot) * 11, it.x + Math.cos(it.rot) * 11, it.y + Math.sin(it.rot) * 11];
+function segPoint(px: number, py: number, s: Seg): number {
+  const dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((px - s[0]) * dx + (py - s[1]) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - s[0] - dx * t, py - s[1] - dy * t);
+}
+function segSeg(a: Seg, b: Seg): number {
+  let g = Infinity;
+  for (let i = 0; i <= 24; i++) { const t = i / 24; g = Math.min(g, segPoint(a[0] + (a[2] - a[0]) * t, a[1] + (a[3] - a[1]) * t, b), segPoint(b[0] + (b[2] - b[0]) * t, b[1] + (b[3] - b[1]) * t, a)); }
+  return g;
+}
+const axisGap = segSeg;
 
 describe('穢れの元', () => {
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
@@ -31,6 +52,202 @@ describe('穢れの元', () => {
       }
     }
     expect(n).toBeGreaterThan(0);
+  });
+
+  test('死者の群れで落ちた廃村は、穢れの元の前に骨が折り重なり、その外に破られた囲いがある', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'horde')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('boneheap').length, s.name).toBe(1);
+        expect(near('breach').length, s.name).toBe(1);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('大火で落ちた廃村は、穢れの元の前に燻る灰が広がり、焼けた骸が二人ずつ寄り添い、焼け落ちた梁が倒れている', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'fire')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'fireAsh' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('ashbed').length, s.name).toBe(1);
+        expect(near('charbeam').length, s.name).toBe(1);
+        const ch = near('charred');
+        // 寄り添う相手が体の横にいる骸がある。
+        expect(ch.some((a) => ch.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 6)), s.name).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('寄り添わせた焼けた骸は、ほかの骸と重ならない', () => {
+    let n = 0;
+    for (const sd of [1, 2, 3, 7, 11, 99, 123, 12345, 4242, 777]) {
+      const w = new World(sd);
+      const ch = w.sceneItems.filter((it) => it.scene === 'fireAsh' && it.thing === 'charred');
+      n += ch.length;
+      for (const a of ch) for (const b of ch) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(3.9);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('大火で落ちた廃村だけが、家の跡と目印まで煤ける町に数えられる（ほかの落ち方の町は煤けない）', () => {
+    for (const w of worlds) {
+      for (const s of w.sites) {
+        const fire = s.source?.cause === 'fire';
+        expect(burntAt(w, s.x, s.y) === s, s.name).toBe(fire);
+        // 目印は場所の中に立つので、煤ける町なら目印も煤ける所にある。
+        const mark = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r);
+        if (mark) expect(burntAt(w, mark.x, mark.y) === s, s.name).toBe(fire);
+      }
+    }
+  });
+
+  test('飢えで落ちた廃村は、穢れの元の前に空の蔵が戸口をこちらへ向けて建ち、その間に痩せた骸が横たわる', () => {
+    let n = 0;
+    for (const w of famineWorlds()) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'famine')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const [granary] = near('granary');
+        expect(near('granary').length, s.name).toBe(1);
+        // 戸口（模型の +y）は穢れの元の方を向く。
+        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
+        expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
+        const bodies = near('starved');
+        expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
+        // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
+        const dg = Math.hypot(granary.x - s.altarX, granary.y - s.altarY);
+        expect(bodies.some((b) => Math.hypot(b.x - s.altarX, b.y - s.altarY) < dg), s.name).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('飢えた骸は体（頭から足まで）が重ならず、蔵の床の下に物はなく、鴉は骸の体のすぐ外で体の方を向く', () => {
+    let crows = 0;
+    for (const w of famineWorlds()) {
+      const items = w.sceneItems.filter((it) => it.scene === 'famineStore');
+      const bodies = items.filter((it) => it.thing === 'starved');
+      // 体どうしは、描く絵の縁の揺れの分のゆとりを足して離れる。向きは描く 16 の向きのどれか。
+      for (const a of bodies) for (const b of bodies) if (a !== b && a.site === b.site) expect(axisGap(bodyAxis(a), bodyAxis(b)), w.sites[a.site].name).toBeGreaterThanOrEqual(13.9);
+      for (const a of bodies) expect(Math.abs(Math.round(a.rot / (Math.PI / 8)) * (Math.PI / 8) - a.rot)).toBeLessThan(1e-9);
+      // 空けた麻袋は骸の上にない。
+      for (const k of items.filter((it) => it.thing === 'emptysack')) expect(bodies.every((b) => b.site !== k.site || segPoint(k.x, k.y, bodyAxis(b)) >= 12), w.sites[k.site].name).toBe(true);
+      // 後で置いたほかの場面の物も、蔵にかからない。
+      for (const g of items.filter((it) => it.thing === 'granary'))
+        for (const o of w.sceneItems) if (o.scene !== 'famineStore') expect(Math.hypot(o.x - g.x, o.y - g.y), `${w.sites[g.site].name} の ${o.thing}`).toBeGreaterThan(30);
+      for (const g of items.filter((it) => it.thing === 'granary'))
+        for (const it of items) if (it !== g && it.site === g.site) expect(Math.hypot(it.x - g.x, it.y - g.y), `${w.sites[g.site].name} の ${it.thing}`).toBeGreaterThan(16);
+      for (const c of items.filter((it) => it.thing === 'crow')) {
+        crows++;
+        // 体の外（軸から体の半分の幅より遠い）で、体の軸の上の一点の方を向く。
+        expect(bodies.every((b) => segPoint(c.x, c.y, bodyAxis(b)) > 6), w.sites[c.site].name).toBe(true);
+        const facing = bodies.some((b) => {
+          if (segPoint(c.x, c.y, bodyAxis(b)) > 12) return false;
+          const fx = c.x + Math.cos(c.rot) * 12, fy = c.y + Math.sin(c.rot) * 12; // 向いた先へ伸ばした線が軸を通る
+          return segSeg([c.x, c.y, fx, fy], bodyAxis(b)) < 1;
+        });
+        expect(facing, w.sites[c.site].name).toBe(true);
+      }
+    }
+    expect(crows).toBeGreaterThan(0);
+  });
+
+  test('空の蔵は、建てた時には縁のどこも集落や建物にかからない（かかると描く時に隠される）', () => {
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary'))
+        for (const [x, y] of shedOutline(it.x, it.y, it.rot)) {
+          const gi = w.cellOf(x, y);
+          expect(w.ground[gi] === G_VILLAGE || w.nav[gi] === N_BUILDING || w.nav[gi] === N_WALL, w.sites[it.site].name).toBe(false);
+        }
+  });
+
+  test('空の蔵の壁の内は歩けず（すり抜けない）、手前に倒れた戸と穢れの元の前は歩ける', () => {
+    let n = 0;
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
+        n++;
+        const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
+        // 奥の壁から戸口の壁まで、どの向きの蔵でも壁の下は塞ぐ。
+        for (const v of [-10.5, -5, 0, 2.5]) for (const u of [-11.5, 0, 11.5]) {
+          const k = w.cellOf(it.x + u * Math.cos(it.rot) - v * Math.sin(it.rot), it.y + u * Math.sin(it.rot) + v * Math.cos(it.rot));
+          expect(w.baseNav[k], `${w.sites[it.site].name} (${u}, ${v})`).toBe(N_BLOCK);
+        }
+        expect(w.baseNav[at(12)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は壁と同じマスにかかることがある）
+        const f = w.altarFront(w.sites[it.site]);
+        expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
+      }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('集落の地面が空の蔵にかかると、蔵は片付いて、壁の内も歩けるようになる', () => {
+    const w = new World(famineWorlds()[0].seed); // 地面を塗り替えるので、使い回す世界とは別に作る
+    const it = w.sceneItems.find((o) => o.thing === 'granary')!;
+    const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
+    expect(w.baseNav[inside]).toBe(N_BLOCK);
+    w.openSettlement(it.x, it.y, 40);
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+    w.rebuildBaseNav(); // 読み込み直しても塞ぎ直さない
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+    // その集落が落ちて土が荒れ地に変わっても、蔵は戻らない（読み込み直す時も、建てた後で落ちた跡に塗り直す）。
+    w.burnSettlement(it.x, it.y);
+    w.rebuildBaseNav();
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+  });
+
+  test('集落の輪を広げて塗り足した土が空の蔵にかかっても、蔵は片付いて歩けるようになる（片付けの前に塗った所だけでなく）', () => {
+    const w = new World(famineWorlds()[0].seed);
+    const it = w.sceneItems.find((o) => o.thing === 'granary')!;
+    const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
+    w.paintVillage(it.x, it.y, 40);
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+  });
+
+  test('空の蔵の中に、木や岩などの当たる物は立っていない', () => {
+    let n = 0;
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
+        n++;
+        for (const p of w.props) {
+          if (p.hidden || p.r <= 0 || Math.hypot(p.x - it.x, p.y - it.y) > 30) continue;
+          const dx = p.x - it.x, dy = p.y - it.y;
+          const u = dx * Math.cos(it.rot) + dy * Math.sin(it.rot), v = -dx * Math.sin(it.rot) + dy * Math.cos(it.rot);
+          expect(Math.abs(u) < 14 && Math.abs(v) < 14, `${w.sites[it.site].name} の ${p.kind}`).toBe(false);
+        }
+      }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {
+    for (const sex of ['m', 'f'] as const) {
+      const l = { sex, age: 'adult' as const, job: 'none' as const, hair: 0, skin: 0, cloth: 0 };
+      const c = corpse(l), m = starved(l);
+      let neck = -1;
+      for (let at = 0; at < c.mat.length; at++) if (c.mat[at] && c.part[at] === Part.Head) neck = Math.max(neck, Math.floor(at / c.w) % c.d);
+      const row = (x: typeof c, j: number) => { let n = 0; for (let k = 0; k < x.h; k++) for (let i = 0; i < x.w; i++) if (x.mat[x.idx(i, j, k)]) n++; return n; };
+      const torsoEnd = neck + (sex === 'f' ? 7 : 8); // 削るのは首から胴の長さ（女 7.3・男 8.2）の段まで
+      let torso = 0;
+      for (let j = neck + 1; j <= torsoEnd; j++) torso += row(c, j) - row(m, j);
+      expect(torso, sex).toBeGreaterThan(0);
+      for (let j = torsoEnd + 1; j < c.d; j++) expect(row(m, j), `${sex} ${j}`).toBe(row(c, j));
+    }
+  });
+
+  test('目印の大きさにかかわらず、疫病・群れ・大火・飢えのどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
+    const scene = { plague: 'plagueHeap', horde: 'hordeBreach', fire: 'fireAsh', famine: 'famineStore' } as const;
+    for (const w of [...worlds, ...famineWorlds()])
+      for (const s of w.sites) {
+        const c = s.source?.cause;
+        if (c !== 'plague' && c !== 'horde' && c !== 'fire' && c !== 'famine' || s.source?.core === 'chapel') continue;
+        expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
+      }
   });
 
   test('疫病の亡骸は、並べずに上へ積んである', () => {
