@@ -13,10 +13,11 @@ export function pieceBase(t: BuildingType): PieceBase | null {
 }
 
 /**
- * (x, y) に向き rot で立つ、模型の幅 w（ボクセル）の物を切る数と、切れの真ん中。lift は地面の見た目の高さ。
- * 物の端から端までの地面の高さの差から、どの切れの中でも差が PIECE_RISE に収まる数を選ぶ（平らな所では切らない）。
+ * base を (x, y) に向き rot で立てる時の、模型の幅 w（ボクセル）の物を切る数と、切れの真ん中。lift は地面の見た目の高さ。
+ * 物の端から端までの地面の高さの差から、どの切れの中でも差が PIECE_RISE に収まる数を選ぶ（平らな所では切らない。
+ * 選べる数で収まらない急な坂では、いちばん細かく切る）。
  */
-export function wallPieces(lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): { n: number; at: { x: number; y: number }[] } {
+export function wallPieces(base: PieceBase, lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): { n: number; at: { x: number; y: number }[] } {
   const c = Math.cos(rot), s = Math.sin(rot), half = (w * scale) / 2;
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i <= 16; i++) {
@@ -25,7 +26,7 @@ export function wallPieces(lift: (x: number, y: number) => number, x: number, y:
     if (h > hi) hi = h;
   }
   const rise = hi - lo;
-  const n = PIECE_COUNTS.find((k) => rise / k <= PIECE_RISE) ?? PIECE_COUNTS[PIECE_COUNTS.length - 1];
+  const counts = PIECE_COUNTS[base], n = counts.find((k) => rise / k <= PIECE_RISE) ?? counts[counts.length - 1];
   const at: { x: number; y: number }[] = [];
   for (let p = 0; p < n; p++) {
     const [x0, x1] = pieceSpan(w, n, p), t = ((x0 + x1) / 2 - w / 2) * scale;

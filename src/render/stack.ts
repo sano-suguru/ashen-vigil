@@ -639,11 +639,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     let col = v & 0xffffff;
     if (ruin !== 0) {
       // 焦げも斑ではなく、煤けた広がりとして。
-      const n = noise3(x / 7, y / 7, (z + drop) / 6, 29);
+      const n = noise3((x + m.ox) / 7, y / 7, (z + drop) / 6, 29);
       // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
       const rb = ruin < 0 ? SCORCH_BURN : ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
       const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
-      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z + drop)));
+      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x + m.ox, y, z + drop)));
     }
     return col;
   };
@@ -804,7 +804,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         if (!mat) {
           const fu = lx - vx, fv = ly - vy;
           const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
-          o32[o] = mulRgba(src[si], fineShade(vx, vy, z, (fu * res) | 0, (fv * res) | 0, k, top, edge, thick));
+          o32[o] = mulRgba(src[si], fineShade(vx + m.ox, vy, z, (fu * res) | 0, (fv * res) | 0, k, top, edge, thick));
           dMat[o] = 0;
           continue;
         }
@@ -816,10 +816,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         dFlag[o] = (face ? 1 : 0) | (ay ? 2 : 0) | (top ? 4 : 0) | (along[si] & 4 ? 8 : 0);
         if (mat === MAT.stone || mat === MAT.board || mat === MAT.beam) {
           // 上を向いた面は面の上の 2 軸、側面は壁に沿った横と高さ。
-          dU[o] = Math.floor((face ? lx : ay ? ly : lx) * res);
+          dU[o] = Math.floor((face ? lx + m.ox : ay ? ly : lx + m.ox) * res);
           dV[o] = face ? Math.floor(-ly * res) : lz;
         } else {
-          dU[o] = Math.floor((ay ? ly : lx) * res);
+          dU[o] = Math.floor((ay ? ly : lx + m.ox) * res);
           dV[o] = k;
         }
         dVox[o] = vx | (vy << 10) | (z << 20);
@@ -1455,6 +1455,7 @@ function fallDrop(m: VoxelModel, ruin: number, keepH: number): number {
 function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
   const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
   const drop = fallDrop(m, ruin, keepH);
+  const ox = m.ox;
   return (x, y, z) => {
     if (z >= keepH) return 0;
     const zs = z + drop; // 元の模型の層
@@ -1464,15 +1465,15 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
     if (ruin > 0) {
       const hz = zs / m.h;
       if (rubble) {
-        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+        if (hash3(x + ox, y, z * 7 + 3) < 0.3) return 0;
       } else if (falling) {
         // 傷みの段の崩れに加えて、沈むほど欠ける。欠ける所は瓦礫と同じ（画面の層で決める）ので、最後に瓦礫になっても穴が入れ替わらない。
-        const n = noise3(x / 6, y / 6, zs / 5, 11);
+        const n = noise3((x + ox) / 6, y / 6, zs / 5, 11);
         // 傷みの段の崩れは、沈むほど薄れて瓦礫の欠け方だけになる（最後の段と瓦礫で、積もった山の形が変わらない）。
-        if (n < (0.75 * (0.15 + 0.75 * hz * hz) - 0.05) * (2 - ruin) || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
+        if (n < (0.75 * (0.15 + 0.75 * hz * hz) - 0.05) * (2 - ruin) || hash3(x + ox, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
-        const n = noise3(x / 6, y / 6, z / 5, 11);
+        const n = noise3((x + ox) / 6, y / 6, z / 5, 11);
         if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
       }
     }

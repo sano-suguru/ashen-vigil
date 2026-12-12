@@ -72,6 +72,15 @@ export type ModelName =
  */
 export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep'] as const;
 export type PieceBase = (typeof PIECE_BASES)[number];
+/**
+ * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
+ * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
+ */
+export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3] };
+
+/** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
+const PIECE_CODES: readonly (readonly [number, number])[] = [2, 3, 4, 8].flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
+
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
   chapel: 20 * 5,
@@ -130,7 +139,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   snag: 3,
   boulder: 3,
   // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
-  wallpiece: PIECE_BASES.length * 3 * 16,
+  wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -193,9 +202,6 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   return new VoxelModel(1, 1, 1);
 }
 
-/** 切る数（1 は切らない）。 */
-export const PIECE_COUNTS = [1, 2, 4, 8] as const;
-
 /** n 等分した p 番目の切れの、模型の x の範囲（x0 から x1 の手前まで）。 */
 export function pieceSpan(w: number, n: number, p: number): [number, number] {
   return [Math.round((w * p) / n), Math.round((w * (p + 1)) / n)];
@@ -203,19 +209,19 @@ export function pieceSpan(w: number, n: number, p: number): [number, number] {
 
 /** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。 */
 export function pieceVariant(base: PieceBase, v: number, n: number, p: number): number {
-  return ((PIECE_BASES.indexOf(base) * 3 + v) << 4) | (n + p);
+  return (PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
 }
 
 function wallPiece(code: number): VoxelModel {
-  const bv = code >> 4, k = code & 15;
-  const n = k >= 8 ? 8 : k >= 4 ? 4 : 2;
+  const bv = Math.floor(code / PIECE_CODES.length), [n, p] = PIECE_CODES[code % PIECE_CODES.length];
   const src = buildModel(PIECE_BASES[Math.floor(bv / 3)], bv % 3);
-  const [x0, x1] = pieceSpan(src.w, n, k - n);
+  const [x0, x1] = pieceSpan(src.w, n, p);
   const m = new VoxelModel(x1 - x0, src.d, src.h);
   for (let z = 0; z < src.h; z++)
     for (let y = 0; y < src.d; y++)
       for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
   m.smallStones = src.smallStones;
+  m.ox = x0;
   return m;
 }
 

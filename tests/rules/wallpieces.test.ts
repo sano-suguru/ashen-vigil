@@ -1,6 +1,6 @@
 // 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の wallPiece）。
 import { describe, expect, test } from 'vitest';
-import { buildModel, pieceSpan, pieceVariant, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
+import { buildModel, pieceSpan, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
 import { pieceBase, wallPieces, PIECE_RISE } from '../../src/render/pieces';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
@@ -9,12 +9,13 @@ describe('切れの模型', () => {
     for (const base of PIECE_BASES)
       for (let v = 0; v < (base === 'fencestep' ? 1 : 3); v++) {
         const whole = buildModel(base, v);
-        for (const n of PIECE_COUNTS.slice(1)) {
+        for (const n of PIECE_COUNTS[base].slice(1)) {
           let x0 = 0;
           for (let p = 0; p < n; p++) {
             const m = buildModel('wallpiece', pieceVariant(base, v, n, p)), [a, b] = pieceSpan(whole.w, n, p);
             expect(a).toBe(x0); // 隙間も重なりもなく続く
             expect([m.w, m.d, m.h]).toEqual([b - a, whole.d, whole.h]);
+            expect(m.ox).toBe(a); // 傷みの欠け方と模様を、元の模型のその所と揃える
             for (let z = 0; z < m.h; z++) for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++)
               expect(m.vox[m.idx(x, y, z)]).toBe(whole.vox[whole.idx(x + a, y, z)]);
             x0 = b;
@@ -24,13 +25,29 @@ describe('切れの模型', () => {
       }
   });
 
-  test('柵の切れ目は杭と杭の間に来る（杭を縦に割って、半分ずつ違う高さに立てない）', () => {
-    const m = buildModel('palisade', 0);
-    for (const n of PIECE_COUNTS.slice(1))
+  test('切れ目は、地面に立つ所（柵の杭・踏み台の脚と踏み段）を縦に割らない', () => {
+    // 割ると、半分ずつ違う高さに立って裂けて見える。石壁は坂で段々に積んだ形になるので除く。
+    // 柵の杭は隙間なく並ぶ（杭 i は x = 2i・2i+1 の二列）ので、切れ目は杭と杭の境に来る。
+    const pal = buildModel('palisade', 0);
+    for (const n of PIECE_COUNTS.palisade.slice(1)) for (let p = 1; p < n; p++) expect(pieceSpan(pal.w, n, p)[0] % 2).toBe(0);
+    // 踏み台の脚と踏み段は間を空けて立つので、切れ目の両側の地面に触れる列が、どちらも埋まっていない。
+    const fs = buildModel('fencestep', 0);
+    for (const n of PIECE_COUNTS.fencestep.slice(1))
       for (let p = 1; p < n; p++) {
-        const [x] = pieceSpan(m.w, n, p);
-        expect(x % 2).toBe(0); // 杭 i は x = 2i・2i+1 の二列
+        const [x] = pieceSpan(fs.w, n, p);
+        for (let y = 0; y < fs.d; y++) expect(!!fs.vox[fs.idx(x - 1, y, 0)] && !!fs.vox[fs.idx(x, y, 0)], `n=${n} x=${x} y=${y}`).toBe(false);
       }
+  });
+
+  test('切れの番号はどれも、元の模型の中の一切れになる', () => {
+    const seen = new Set<number>();
+    for (const base of PIECE_BASES)
+      for (let v = 0; v < 3; v++)
+        for (const n of [2, 3, 4, 8])
+          for (let p = 0; p < n; p++) seen.add(pieceVariant(base, v, n, p));
+    expect(seen.size).toBe(MODEL_VARIANTS.wallpiece);
+    expect(Math.min(...seen)).toBe(0);
+    expect(Math.max(...seen)).toBe(MODEL_VARIANTS.wallpiece - 1);
   });
 
   test('門は切らない', () => {
@@ -45,7 +62,7 @@ describe('切り方', () => {
   const W = 32, L = W * BUILDING_SCALE;
 
   test('平らな所では切らない', () => {
-    expect(wallPieces(() => 7, 100, 100, 0.3, W, BUILDING_SCALE).n).toBe(1);
+    expect(wallPieces('palisade', () => 7, 100, 100, 0.3, W, BUILDING_SCALE).n).toBe(1);
   });
 
   test('坂では、どの切れの中でも地面の高さの差が PIECE_RISE に収まるまで細かく切る', () => {
@@ -54,7 +71,7 @@ describe('切り方', () => {
       for (const rot of [0, 0.4, 1.2, 2.5])
         for (const dir of [0, 0.7, 2]) {
           const lift = (x: number, y: number) => 20 + slope * (x * Math.cos(dir) + y * Math.sin(dir));
-          const { n, at } = wallPieces(lift, 300, 200, rot, W, BUILDING_SCALE);
+          const { n, at } = wallPieces('palisade', lift, 300, 200, rot, W, BUILDING_SCALE);
           expect(at.length).toBe(n);
           const piece = L / n, c = Math.cos(rot), s = Math.sin(rot);
           for (const p of at) {
@@ -67,8 +84,14 @@ describe('切り方', () => {
         }
   });
 
+  test('踏み台は、脚と踏み段を割らない数でしか切らない', () => {
+    const lift = (x: number) => x * 0.35;
+    expect(wallPieces('fencestep', lift, 300, 200, 0, 24, BUILDING_SCALE).n).toBe(3);
+    expect(wallPieces('fencestep', () => 0, 300, 200, 0, 24, BUILDING_SCALE).n).toBe(1);
+  });
+
   test('切れの真ん中は、物の線の上に等しい間で並ぶ', () => {
-    const rot = 0.8, { n, at } = wallPieces((x) => x * 0.3, 500, 400, rot, W, BUILDING_SCALE);
+    const rot = 0.8, { n, at } = wallPieces('palisade', (x: number) => x * 0.3, 500, 400, rot, W, BUILDING_SCALE);
     expect(n).toBeGreaterThan(1);
     const step = L / n;
     at.forEach((p, i) => {

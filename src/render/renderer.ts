@@ -709,17 +709,17 @@ export class Renderer {
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
 
-  /** 土台を据え直した回数（切って立てる物の切り方を、据え直した地面で測り直す）。 */
-  private padVer = 0;
+  /** 切って立てる物の切り方。地面の高さが変わったら（土台を据え直した・崖を片付けた：Ground.liftGen）測り直す。 */
   private pieceCache = new WeakMap<Building, { ver: number; n: number; at: { x: number; y: number }[] }>();
 
   /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
   private piecesOf(b: Building): { n: number; at: { x: number; y: number }[] } | null {
-    const lift = this.cam.ground;
-    if (!lift || !pieceBase(b.type)) return null;
+    const lift = this.cam.ground, base = pieceBase(b.type);
+    if (!lift || !base || !this.ground) return null;
     let e = this.pieceCache.get(b);
-    if (!e || e.ver !== this.padVer) {
-      e = { ver: this.padVer, ...wallPieces(lift, b.x, b.y, b.rot, Math.round(b.w / BUILDING_SCALE), BUILDING_SCALE) };
+    const ver = this.ground.liftGen;
+    if (!e || e.ver !== ver) {
+      e = { ver, ...wallPieces(base, lift, b.x, b.y, b.rot, Math.round(b.w / BUILDING_SCALE), BUILDING_SCALE) };
       this.pieceCache.set(b, e);
     }
     return e.n > 1 ? e : null;
@@ -734,7 +734,6 @@ export class Renderer {
     if (!this.ground?.lifted || (p.list === list && p.n === list.length && p.last === last)) return;
     p.list = list; p.n = list.length; p.last = last;
     const spots: PadSpot[] = [];
-    this.padVer++;
     for (const b of list) if (!pieceBase(b.type)) spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
     this.ground.setPads(spots);
   }
@@ -2867,11 +2866,21 @@ export class Renderer {
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
+    let fallPieces = 0;
     for (const b of fall.slice(0, BURST_MAX)) {
-      this.fallAt.set(b.id, time);
       // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
+      const pieces = this.piecesOf(b);
+      // 切って立てる物は切れごとに焼く。崩れの絵の置き場（stack.ts の MAX_FALL）を切れで溢れさせないよう、切れの数で数えて BURST_MAX の壁の分まで。
+      if (pieces) {
+        fallPieces += pieces.n;
+        if (fallPieces > BURST_MAX) continue;
+        for (let p = 0; p < pieces.n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, pieces.n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+        this.fallAt.set(b.id, time);
+        continue;
+      }
+      this.fallAt.set(b.id, time);
       for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
     }
     for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
