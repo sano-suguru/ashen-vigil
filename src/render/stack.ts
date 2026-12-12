@@ -747,7 +747,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         mask.height = H;
       }
       const ctx = mask.getContext('2d')!;
-      ctx.fillStyle = (o32[o] & 255) >= 82 ? '#ffbc67' : '#e69249';
+      // 窓枠の影が掛かった後の赤成分は、明るい上段が 75、ほかは 67 以下。
+      ctx.fillStyle = (o32[o] & 255) >= 70 ? '#ffbc67' : '#e69249';
       ctx.fillRect(o % W, Math.floor(o / W), 1, 1);
       continue;
     }
