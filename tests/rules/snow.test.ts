@@ -279,6 +279,31 @@ describe('雪の上の足跡', () => {
     expect(prints(pr).length).toBe(3);
   });
 
+  test('重い画面で一フレームにゲームを数回進めても、歩いた分だけ残る', () => {
+    const pr = new SnowPrints(), w = boot();
+    pr.update(0, [w], () => 1, even);
+    w.x = 27;
+    pr.update(0.9, [w], () => 1, even, 3);
+    expect(prints(pr).length).toBe(3);
+  });
+
+  test('休む間の早送りで一フレームにゲームを何百回も進めた時は、その間の道を一直線の跡で埋めない', () => {
+    // 建物を回り込んで戻ってきても、描く側には前の所と今の所しか見えない。
+    const pr = new SnowPrints(), w = boot();
+    pr.update(0, [w], () => 1, even);
+    w.x = 27;
+    pr.update(1 / 30, [w], () => 1, even, 360);
+    expect(prints(pr).length).toBe(0);
+    // 次に残す時は、早送りの後の所から歩き始める（早送りの前の所からつながない）。
+    w.x = 41;
+    pr.update(2 / 30, [w], () => 1, even);
+    expect(prints(pr).length).toBe(0);
+    w.x = 50;
+    pr.update(3 / 30, [w], () => 1, even);
+    expect(prints(pr).length).toBe(1);
+    expect(prints(pr)[0].x).toBeGreaterThan(41);
+  });
+
   test('走ると歩幅が広がる', () => {
     const slow = new SnowPrints(), fast = new SnowPrints();
     // 遅い方も消える前に数えられる長さだけ歩く。

@@ -10,6 +10,11 @@ const LIFE = 2.6, FADE = 1.4;
 const MAX = 500;
 /** 一フレームでこれより遠くへ動いた者は、歩いたのではなく移った（入れ替わり・扉を出た）とみて、そこまでの足跡を残さない。 */
 const JUMP = 30;
+/**
+ * 一フレームの間にゲームをこれより多く進めた時（休む間の早送り）は、足跡を残さないフレームにする。間に歩いた道は描く側から見えず、
+ * 前の所から今の所まで一直線に並べると、建物を回り込んだ道も突っ切った跡になる。ふだんのループはフレームを短く切るので、重い画面でも数回まで。
+ */
+const RUSH_TICKS = 8;
 /** これより速く動く者は走っているとみて、速いほど一歩を長くする（走った跡は歩幅が広い）。 */
 const WALK_PACE = 40, RUN_PACE = 90, RUN_STRIDE = 1.5;
 
@@ -75,9 +80,10 @@ export class SnowPrints {
 
   /**
    * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は地面のドット（整数の座標）の雪の厚さ（0 なら雪がない）。
-   * jitter は 0..1 のくじ（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。
+   * jitter は 0..1 のくじ（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。ticks は前の描画からゲームを進めた回数。
    */
-  update(now: number, walkers: Iterable<Walker>, snowAt: (dotX: number, dotY: number) => number, jitter: () => number = Math.random): void {
+  update(now: number, walkers: Iterable<Walker>, snowAt: (dotX: number, dotY: number) => number, jitter: () => number = Math.random, ticks = 1): void {
+    if (ticks > RUSH_TICKS) { this.skip(); return; }
     const ps = this.prints;
     let drop = 0;
     while (drop < ps.length && now - ps[drop].t > LIFE) drop++;
@@ -132,7 +138,7 @@ export class SnowPrints {
     if (ps.length > MAX) ps.splice(0, ps.length - MAX);
   }
 
-  /** 足跡を残さないフレーム（雪のない日・時の流れる間・景色だけを描く間）。その間に動いた者は、次に残す時に初めて現れたとみる。 */
+  /** 足跡を残さないフレーム（雪のない日・時の流れる間・景色だけを描く間・早送りしたフレーム）。その間に動いた者は、次に残す時に初めて現れたとみる。 */
   skip(): void { this.frame++; }
 
   /** 描く（地面の上、人物より下）。足跡は地面のドットを単位にした点で描く。 */
