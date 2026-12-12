@@ -753,7 +753,8 @@ export class Renderer {
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
       else if (this.camStill) this.prepareShade(g);
-      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
+      // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
+      this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery);
       this.ground.draw(ctx, cam.matrix(), view);
     }
 
