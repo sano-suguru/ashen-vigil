@@ -6,6 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
+import type { PadSpot } from './lift';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -652,6 +653,9 @@ export class Renderer {
     this.cam.y = g.body.y;
     // 崖の高い側を持ち上げて描けるなら、画面に写す点もすべてその場所の地面の高さだけ持ち上げる（§17）。
     const ground = this.ground;
+    // 土台も前もって据える（最初のフレームで据えると、起動の画面で焼いた網と、ここで測る足元の高さが捨てられる）。
+    this.padsOf = { list: null, n: -1, last: -1 };
+    this.syncPads(g);
     if (ground.lifted) {
       this.cam.ground = (x, y) => ground.lift.at(x, y);
       this.cam.liftMax = CLIFF_LIFT_MAX;
@@ -704,6 +708,19 @@ export class Renderer {
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
 
+  /** 土台の物の一覧を最後に合わせた時の、建物の一覧・数・最後の番号（変わった時だけ合わせ直す）。 */
+  private padsOf: { list: Building[] | null; n: number; last: number } = { list: null, n: -1, last: -1 };
+
+  /** 坂に建てた物の下を土台にならす（render/lift.ts）。柵・石壁と柵の踏み台は輪に沿って並ぶので、土台を据えない。 */
+  private syncPads(g: Game): void {
+    const list = g.buildings, p = this.padsOf, last = list.length ? list[list.length - 1].id : -1;
+    if (!this.ground?.lifted || (p.list === list && p.n === list.length && p.last === last)) return;
+    p.list = list; p.n = list.length; p.last = last;
+    const spots: PadSpot[] = [];
+    for (const b of list) if (!isWall(b.type) && b.type !== 'fencestep') spots.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
+    this.ground.setPads(spots);
+  }
+
   get scale(): number {
     return this.dpr;
   }
@@ -719,6 +736,7 @@ export class Renderer {
     // 地面が段の替わりを受け取るのはこの後なので、替わった日の最初のフレームも前の段になる。
     setSnow(this.ground ? this.ground.snowObjects : snow);
     this.snowNow = snow;
+    this.syncPads(g);
     this.prof?.begin();
     this.marks?.begin();
     const pm = this.pm;
