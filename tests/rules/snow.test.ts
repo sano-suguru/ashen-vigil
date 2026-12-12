@@ -443,6 +443,49 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
+  test('溶かし始めたら、前の段の雪で焼きかけていた塊は焼き直す', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      const k = g.body, cx = Math.floor(view.x1 / CHUNK) + 1, cy = Math.floor(k.y / CHUNK);
+      inner.chunks.delete(cx + cy * inner.cols);
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) {
+        // 見えている塊が揃う前のフレームに、輪の塊を前の段の雪で焼き始めておく。
+        const x = inner as unknown as { job: { old: boolean; key: number } | null; startBake: (w: unknown, cx: number, cy: number, old: boolean) => { old: boolean; key: number } };
+        const holdStale = [...inner.chunks.values()].filter((e) => e.stale).length;
+        if (holdStale && !x.job) x.job = x.startBake(g.world, cx, cy, true);
+        ground.draw(ctx, M, view, 0);
+        frames++;
+      }
+      const job = (inner as unknown as { job: { old: boolean } | null }).job;
+      expect(job?.old ?? false).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かし終える時に見えている塊が焼き直しを待っていれば、焼けるまで終えない', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+      inner.chunks.get(key)!.stale = true;
+      inner.chunks.get(key)!.n = undefined;
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).not.toBeNull();
+      frames = 0;
+      while (inner.swap && frames < 20000) { ground.draw(ctx, M, view, SNOW_FADE_MS); frames++; }
+      expect(inner.chunks.get(key)!.stale).toBeFalsy();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('物の雪の段は、新しい段の絵が揃うまで前の段で、溶かし始めたら新しい段', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);

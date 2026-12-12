@@ -1324,11 +1324,16 @@ export class Ground {
     let fade = 0;
     const sw = this.swap;
     if (sw) {
-      if (sw.fade !== sw.fade && !stale.length) sw.fade = now;
+      if (sw.fade !== sw.fade && !stale.length) {
+        sw.fade = now;
+        // 前の段の雪で焼きかけの塊は、焼き上がっても前の段の絵のまま取り残されるので、新しい段で焼き直す。
+        if (this.job?.old) this.job = null;
+      }
       if (sw.fade === sw.fade) {
         fade = Math.max(0, (now - sw.fade) / SNOW_FADE_MS);
-        if (fade >= 1) { this.endSwap(); fade = 0; }
-        else fade = Math.max(fade, 1e-3);
+        // 見えている塊がまだ焼き直しを待っていれば、焼けるまで終えない（終えると、その塊だけ前の段の絵で残る）。
+        if (fade >= 1 && !stale.length) { this.endSwap(); fade = 0; }
+        else fade = Math.min(1, Math.max(fade, 1e-3));
       }
     }
     if (!gl) this.draw2d(ctx, m, shown, cx0, cy0, cx1, fade);
