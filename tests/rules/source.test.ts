@@ -46,12 +46,28 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  test('目印の大きさにかかわらず、疫病と群れのどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
-    const scene = { plague: 'plagueHeap', horde: 'hordeBreach' } as const;
+  test('大火で落ちた廃村は、穢れの元の前に燻る灰が広がり、焼けた骸が二人ずつ寄り添い、焼け落ちた梁が倒れている', () => {
+    let n = 0;
+    for (const w of worlds) {
+      for (const s of w.sites.filter((o) => o.source?.cause === 'fire')) {
+        n++;
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'fireAsh' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        expect(near('ashbed').length, s.name).toBe(1);
+        expect(near('charbeam').length, s.name).toBe(1);
+        const ch = near('charred');
+        // 寄り添う相手が体の横にいる骸がある。
+        expect(ch.some((a) => ch.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 6)), s.name).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('目印の大きさにかかわらず、疫病・群れ・大火のどの穢れの元にも跡がある（小さな目印の空ける丸に跡を弾かれない）', () => {
+    const scene = { plague: 'plagueHeap', horde: 'hordeBreach', fire: 'fireAsh' } as const;
     for (const w of worlds)
       for (const s of w.sites) {
         const c = s.source?.cause;
-        if (c !== 'plague' && c !== 'horde' || s.source?.core === 'chapel') continue;
+        if (c !== 'plague' && c !== 'horde' && c !== 'fire' || s.source?.core === 'chapel') continue;
         expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
       }
   });

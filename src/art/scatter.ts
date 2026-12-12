@@ -196,10 +196,12 @@ export const RELIC = {
   candles: 11, // 燃え尽きた蝋燭
   flowers: 12, // 花の咲いた草むら
   blackwater: 13, // 亡骸の山からにじむ黒い水
-  breach: 14, // 戸口に積んで破られた家具（倒れた卓・腰掛け・砕けた木箱）
+  breach: 14,
+  ashbed: 15, // 逃げ込んだ人ごと焼けた跡の、燻る灰の床
+  charbeam: 16, // 焼け落ちた梁 // 戸口に積んで破られた家具（倒れた卓・腰掛け・砕けた木箱）
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 15;
+export const RELIC_COUNT = 17;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -227,6 +229,8 @@ export function relic(v: number): VoxelModel {
     case RELIC.candles: return candles();
     case RELIC.blackwater: return blackWater();
     case RELIC.breach: return breach();
+    case RELIC.ashbed: return ashBed();
+    case RELIC.charbeam: return charBeams();
     default: return flowers();
   }
 }
@@ -443,6 +447,33 @@ function breach(): VoxelModel {
   // 打ちつけた横木（引き剥がされて斜めに垂れる）と釘。
   m.beam([1, 5, 8], [20, 5, 3], 0.6, frame);
   for (const [x, y, z] of [[4, 5, 9], [12, 5, 7], [31, 3, 4], [43, 4, 3]]) m.put(x, y, z, shade(C.iron, 1.5));
+  return m;
+}
+
+/** 燻る灰の床：灰色の灰に炭のかけらが混じり、ところどころ残り火が赤く覗く。縁は焦げた土。 */
+function ashBed(): VoxelModel {
+  const W = 46, D = 32;
+  const m = new VoxelModel(W, D, 1);
+  const s = 970;
+  for (let y = 0; y < D; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), r = Math.hypot(dx, dy) + (hh(x >> 2, y >> 2, 0, s) - 0.5) * 0.4;
+      if (r > 1) continue;
+      const k = hh(x >> 1, y >> 1, 0, s + 1);
+      const c = r > 0.82 ? jit(0x2a2420, x, y, 0, 0.1) : k < 0.04 ? 0xb4552a : k < 0.2 ? jit(0x1a1614, x, y, 0, 0.1) : jit(pick([0x6e6a62, 0x625e56, 0x7a756c], x, y, s), x, y, 0, 0.08);
+      m.put(x, y, 0, c);
+    }
+  return m;
+}
+
+/** 焼け落ちた梁：太い梁が三本、交わって倒れる。炭の黒に、上の面の灰と、割れ目の残り火。 */
+function charBeams(): VoxelModel {
+  const m = new VoxelModel(40, 30, 8);
+  const s = 980;
+  const char = (x: number, y: number, z: number): number => (z >= 3 && hh(x >> 1, y >> 1, z, s) < 0.5 ? jit(0x6a665e, x, y, z, 0.08) : hh(x, y, z, s + 1) < 0.05 ? 0xb4552a : jit((x + y) % 3 ? 0x1e1a17 : 0x2c221a, x, y, z, 0.08));
+  m.beam([2, 6, 1.6], [37, 10, 1.6], 1.6, char);
+  m.beam([6, 26, 1.6], [30, 4, 4.6], 1.5, char);
+  m.beam([20, 27, 1.4], [38, 20, 1.4], 1.3, char);
   return m;
 }
 

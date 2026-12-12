@@ -354,6 +354,37 @@ const SHROUD_MATS: Mat[] = [
   { r: ramp(0x2e261c, 0.12, 0.3) },
 ];
 
+/**
+ * 焼けた骸（大火で落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形のまま炭になり、上の面に灰が積もり、ひびに残り火が光る。
+ * 人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
+ */
+export function charred(l: Look, r = 1): Model {
+  const key = `charred:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, CHAR_MATS, c.w / 2 / c.r, c.h / c.r);
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        if (c.mat[c.idx(i, j, k)] === 0) continue;
+        const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+        // 炭の黒を主にし、上の面に灰を少し（灰が多いと骨や布の亡骸と同じ淡い色になり、焼けた人の黒い形が読めない）。炭の面に、まれに残り火のひび（細かく散らすとノイズに見えるので少なく）。
+        m.mat[m.idx(i, j, k)] = top && hsh(i * 0.5, j * 0.5, k, 77) < 0.18 ? CH_ASH : hsh(i * 0.4, j * 0.4, k * 0.5, 78) < 0.03 ? CH_EMBER : (i + j + k) % 3 === 0 ? CH_CHAR2 : CH_CHAR;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 焼けた骸の色：炭の黒と焦げ茶、上に積もった灰、ひびの残り火（夜に光る）。 */
+const CH_CHAR = 1, CH_CHAR2 = 2, CH_ASH = 3, CH_EMBER = 4;
+const CHAR_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x1e1a17, 0.14, 0.3) },
+  { r: ramp(0x2c221a, 0.14, 0.3) },
+  { r: ramp(0x6a665e, 0.16, 0.34) },
+  { r: ramp(0xc8642a), flat: 0xc8642a, glow: true },
+];
+
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
   const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}:${pose}:${f}:${r}`;

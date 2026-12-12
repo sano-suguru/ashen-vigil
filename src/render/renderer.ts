@@ -31,7 +31,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -464,6 +464,9 @@ export class Renderer {
   private wxw: Record<Weather, number> = { clear: 1, cloudy: 0, rain: 0, storm: 0, snow: 0, fog: 0 };
   /** 煙を点の粗さで描くグリッド。 */
   private smoke = new SmokeField();
+  /** 燻る灰の床（大火の穢れの元の前。煙を上げる所）。世界ごとに場面の物から拾う。 */
+  private ashBeds: { x: number; y: number; site: number }[] = [];
+  private ashBedsWorld: unknown = null;
   /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
   private vents = new Map<number, { x: number; y: number; z: number }>();
   private ventsWorld: unknown = null;
@@ -1310,6 +1313,16 @@ export class Renderer {
       // 煙は横へ流れて広がる（晴れなら寿命のうちに 65 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
       if (!columnSeen(v.x, v.y, v.z + 260, v.z, smokeReach * cam.zoom)) continue;
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: (5 + rng() * 4) * wx.drift, vy: -1 * wx.drift, vz: (9 + rng() * 6) * wx.rise, life: 0, max: (7 + rng() * 5) * wx.life, kind: 'smoke', lit: st.special === 'beacon' });
+    }
+    // 大火の穢れの元の前の灰は、浄められるまで燻り、細い煙を上げる（§51。「灰はいまも燻り」）。
+    if (this.ashBedsWorld !== g.world) {
+      this.ashBedsWorld = g.world;
+      this.ashBeds = g.world.sceneItems.filter((it) => it.thing === 'ashbed').map((it) => ({ x: it.x, y: it.y, site: it.site }));
+    }
+    for (const a of this.ashBeds) {
+      if (g.world.sites[a.site]?.purified || rng() >= dt * (low ? 1.5 : 3)) continue;
+      if (!columnSeen(a.x, a.y, 60, 0, hearthReach * cam.zoom)) continue;
+      this.motes.push({ x: a.x + (rng() - 0.5) * 24, y: a.y + (rng() - 0.5) * 14, z: 1, vx: (1.5 + rng() * 1.5) * wx.drift, vy: -0.4 * wx.drift, vz: (4 + rng() * 3) * wx.rise, life: 0, max: (4 + rng() * 2) * wx.life, kind: 'hearth' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
     // これまでの早送りでは、家の灯りと同じく、その年に建っていた家すべてから（その年に落ちていた集落の家からは上らない）。
@@ -2350,18 +2363,19 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       const gi = g.world.cellOf(it.x, it.y);
       if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
-      if (it.thing === 'shrouded' || it.thing === 'boneheap') {
+      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
         const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
-        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', step);
+        const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       const variant = it.thing === 'bones' ? i % 3 : RELIC[it.thing];
-      if (it.thing === 'breach') {
-        // 破られた囲いは人の背丈ほど立つ物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+      if (it.thing === 'breach' || it.thing === 'charbeam') {
+        // 破られた囲いと焼け落ちた梁は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
         const a = cam.angle + it.rot;
         list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, a, 0, 1), shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
         return;

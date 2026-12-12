@@ -1384,6 +1384,12 @@ export class World {
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
+      // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'charred' || Math.hypot(it.x - s.altarX, it.y - s.altarY) > f.reach * 0.7 + mark.r + 20) continue;
+        const sx = -Math.sin(it.rot) * 5, sy = Math.cos(it.rot) * 5;
+        if (free(it.x + sx, it.y + sy)) out.push({ ...it, x: it.x + sx, y: it.y + sy, rot: it.rot + 0.25 });
+      }
       const over = stackBodies(out.slice(from));
       if (over.size) { const kept = out.splice(from).filter((it) => !over.has(it)); out.push(...kept); }
     }
