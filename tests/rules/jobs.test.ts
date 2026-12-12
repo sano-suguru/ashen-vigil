@@ -272,7 +272,7 @@ describe('務めの割り当て', () => {
     const g = newGame();
     const s = g.home, hero = g.resident(g.heroRid)!;
     const farms = g.bOf(s).filter((b) => b.type === 'farm');
-    expect(farms.some((b) => b.progress >= 1 && !b.broken), '始まりの集落に出来上がった畑がある').toBe(true);
+    expect(farms.some((b) => b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)), '始まりの集落に実る畑がある').toBe(true);
     const others = () => g.rOf(s).filter((r) => r !== hero);
     const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
     reset();
@@ -280,6 +280,16 @@ describe('務めの割り当て', () => {
     Residents.assignJobs(g, s);
     expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
     expect(hero.job).toBe('farmer');
+    // 農夫が感染していれば（畑に出ない）、いないものとして回す。
+    reset();
+    const sick = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    sick.job = 'farmer'; sick.infectedDay = g.clock.day;
+    try {
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'farmer' && r.infectedDay == null).length).toBe(1);
+    } finally {
+      sick.infectedDay = undefined;
+    }
     // 狩人がいても回す（狩人一人では養えない）。狩人そのものは回さない。
     reset();
     const hunter = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
