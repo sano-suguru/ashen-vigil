@@ -707,7 +707,7 @@ export class Renderer {
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
-    this.camStill = Math.abs(cam.angle - (cam.rotIndex * Math.PI) / 4) < 1e-6;
+    this.camStill = Math.abs(cam.angle - cam.aim()) < 1e-6;
     this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;

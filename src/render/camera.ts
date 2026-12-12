@@ -29,7 +29,9 @@ export class Camera {
   y = 0;
   /** 0..7（45° 刻み）。 */
   rotIndex = 0;
-  angle = 0;
+  /** 向きの基準のずれ（ラジアン）。rotIndex 0 の時に見る向き。 */
+  base = Math.PI / 8;
+  angle = Math.PI / 8;
   /** 1 単位を何 CSS 画素で描くか。frame と窓の高さから fit で決める。 */
   zoom = 2.6;
   /** 騎士の背丈が画面の高さに占める割合（設計書 §10）。ホイールで FRAME_MIN〜FRAME_MAX。 */
@@ -77,6 +79,11 @@ export class Camera {
     this.fit(viewH);
   }
 
+  /** rotIndex の向きの角度（回り終えた時の angle）。 */
+  aim(): number {
+    return (this.rotIndex * Math.PI) / 4 + this.base;
+  }
+
   rotate(d: number): void {
     this.rotIndex = (this.rotIndex + d + 8) % 8;
   }
@@ -94,7 +101,7 @@ export class Camera {
     this.x = settle(this.x, tx, k);
     this.y = settle(this.y, ty, k);
     if (this.ground) this.gz = settle(this.gz, this.ground(tx, ty), k);
-    const target = (this.rotIndex * Math.PI) / 4;
+    const target = this.aim();
     let d = target - this.angle;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
