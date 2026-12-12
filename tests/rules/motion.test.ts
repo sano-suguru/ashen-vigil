@@ -31,6 +31,8 @@ function atWork(g: Game, s: Settlement, r: Resident, kind: 'chop' | 'mine'): num
     if (d < bd) { bd = d; best = i; }
   });
   const p = g.world.props[best];
+  // 同じ木（岩）で働いているほかの住民は集落へ戻す（その音と木屑まで数えないように）。
+  for (const o of g.residents) if (o !== r && o.task?.targetId === best) { o.task = null; o.x = s.x; o.y = s.y; }
   r.inside = null;
   r.task = { kind, phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 };
   r.x = p.x; r.y = p.y + 7;
@@ -75,10 +77,11 @@ describe('働く拍子', () => {
     const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest')!;
     const tree = g.world.props[atWork(g, s, r, 'chop')];
     g.sfx.length = 0;
-    const chips = new Set<object>();
+    // 前から舞っている木屑（ほかの住民がこの木を切っていた時の物）は数えない。
+    const chips = new Set<object>(), earlier = new Set<object>(g.fx);
     for (let i = 0; i < 30 * 4; i++) {
       g.update(1 / 30, null);
-      for (const f of g.fx) if (f.kind === 'chips' && f.x === tree.x && f.y === tree.y) chips.add(f);
+      for (const f of g.fx) if (f.kind === 'chips' && f.x === tree.x && f.y === tree.y && !earlier.has(f)) chips.add(f);
       if (r.task?.kind !== 'chop' || r.task.phase !== 1) break;
     }
     const chops = g.sfx.filter((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y).length;

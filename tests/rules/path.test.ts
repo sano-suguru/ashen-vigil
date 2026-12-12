@@ -25,17 +25,47 @@ function freeCell(g: Game, gx: number, gy: number): number {
   throw new Error('通れる格子が見つからない');
 }
 
+/** a から b まで、住民が通れるマスだけを縦横斜めにたどって着けるか。 */
+function walkable(w: Game['world'], a: number, b: number): boolean {
+  const seen = new Uint8Array(GRID_W * GRID_H), todo = [a];
+  seen[a] = 1;
+  while (todo.length) {
+    const k = todo.pop()!;
+    if (k === b) return true;
+    const x = k % GRID_W;
+    for (const d of [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1]) {
+      const j = k + d;
+      if (j < 0 || j >= seen.length || seen[j] || Math.abs((j % GRID_W) - x) > 1 || !residentPassable(w, j)) continue;
+      seen[j] = 1;
+      todo.push(j);
+    }
+  }
+  return false;
+}
+
 describe('経路探索', () => {
   test('大きく遠回りする道も、通れるマスの数より少ない調べで見つかる（同じグリッドを何度も調べ直さない）', () => {
     // 以前は道のりの丸めで同じグリッドを何度も調べ直し、遠回りの経路探索が上限に当たって失敗していた（旅の人が川を突っ切った）。
     const g = newGame();
     const w = g.world;
-    // 地図の真ん中に、南の端の近くだけ開いた壁を一本立てる。北の端の近くで、壁の左から右へ道を探す。
-    const wx = GRID_W >> 1, gap = GRID_H - 6;
-    for (let y = 0; y < GRID_H; y++) for (let x = wx; x < wx + 2; x++) if (y < gap) w.nav[x + y * GRID_W] = N_BUILDING;
+    // 地図の真ん中あたりに、南の端の近くだけ開いた壁を一本立てる。北の端の近くで、壁の左から右へ道を探す。
+    // 壁で切ると、川の渡れる所が壁の片側にしかなくて向こうへ着けなくなる世界もあるので、南の切れ目を回って着ける列に立てる。
+    const gap = GRID_H - 6;
+    let wx = -1, ka = -1, kb = -1;
+    for (let i = 0; i < 20 && wx < 0; i++) {
+      const c = (GRID_W >> 1) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 24;
+      const keep: number[] = [];
+      for (let y = 0; y < gap; y++) for (let x = c; x < c + 2; x++) keep.push(w.nav[x + y * GRID_W]);
+      for (let y = 0; y < gap; y++) for (let x = c; x < c + 2; x++) w.nav[x + y * GRID_W] = N_BUILDING;
+      const a = freeCell(g, c - 30, 8), b = freeCell(g, c + 10, 8);
+      if (walkable(w, a, b)) { wx = c; ka = a; kb = b; break; }
+      let j = 0;
+      for (let y = 0; y < gap; y++) for (let x = c; x < c + 2; x++) w.nav[x + y * GRID_W] = keep[j++];
+    }
+    expect(wx, '南の切れ目を回って着ける壁の列がある').toBeGreaterThan(0);
     let free = 0;
     for (let k = 0; k < GRID_W * GRID_H; k++) if (residentPassable(w, k)) free++;
-    const a = cellCenter(freeCell(g, wx - 30, 8)), b = cellCenter(freeCell(g, wx + 10, 8));
+    const a = cellCenter(ka), b = cellCenter(kb);
     const p = findPath(w, a.x, a.y, b.x, b.y, -1, free);
     expect(p, '道が見つかる').not.toBeNull();
     // 道は壁を越えず、南の切れ目を回る。
@@ -642,7 +672,8 @@ describe('地図の部分的な直し', () => {
     w.setRiverMode('normal');
     w.riverMode = 'frozen';
     w.rebuildBaseNav();
-    const k = w.ground.findIndex((v, i) => v === G_WATER && w.ground[i + 1] === G_WATER && w.baseNav[i] !== N_BLOCK && w.baseNav[i + 1] !== N_BLOCK);
+    // ふだんは塞ぐ（浅くて歩いて入れる所ではない）マスを選ぶ。
+    const k = w.ground.findIndex((v, i) => v === G_WATER && w.ground[i + 1] === G_WATER && w.baseNav[i] !== N_BLOCK && w.baseNav[i + 1] !== N_BLOCK && w.cellBlocks(i, 'normal') && w.cellBlocks(i + 1, 'normal'));
     w.riverMode = 'normal';
     w.rebuildBaseNav();
     expect(k).toBeGreaterThan(0);

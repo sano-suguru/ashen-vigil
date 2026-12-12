@@ -1,6 +1,7 @@
 // NPC の騎士と、プレイヤーだけの役目を NPC にも広げること（設計書 §26 I・J・§29）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
 import * as Npc from '../../src/game/npc';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
@@ -14,7 +15,7 @@ import * as Travel from '../../src/game/travel';
 import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, standCell } from '../../src/world/nav';
-import { CELL } from '../../src/game/constants';
+import { CELL, RAID_RANGE } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 const dayLenOf = (g: Game) => dayLen(g.cal, g.clock.day);
 
@@ -277,10 +278,18 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
 
 describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
   /** 騎士の集落から、騎士が往き来できる近さ（RAID_RANGE の内）に廃村のある世界。 */
-  const ironGame = () => newGame(3);
+  /** 騎士のいる集落のうち、取りに行ける範囲（RAID_RANGE）に廃村があるもの（どの集落かは世界の並びで変わる）。 */
+  const ironVillage = (g: Game) => {
+    const nearestRuinD = (o: Settlement) => Math.min(...g.world.sites.filter((t) => t.kind === 'ruin').map((t) => Math.hypot(t.x - o.x, t.y - o.y)));
+    return g.settlements.find((o) => o.id !== g.homeSid && Oath.knightsOf(g, o).length > 0 && nearestRuinD(o) < RAID_RANGE * 0.9);
+  };
+  /** そういう集落のある世界（シード 3 から順に探す）。 */
+  const ironSeed = (() => { for (let sd = 3; sd < 40; sd++) if (ironVillage(newGame(sd))) return sd; throw new Error('鉄を取りに行ける集落のある世界がない'); })();
+  const ironGame = () => newGame(ironSeed);
   /** 騎士の集落に鍛冶場と鍛冶屋を置き、鉄を空にし、近くに鉄の残る鎮まった廃村を作る。 */
   function needsIron(g: Game) {
-    const { s, n } = village(g);
+    const s = ironVillage(g)!;
+    const n = knightOf(g, s)!;
     const p = findSpot(g, s, 'smithy');
     const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p!.x, p!.y, 0, true);
     sm.progress = 1;

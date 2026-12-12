@@ -287,13 +287,20 @@ describe('負荷対策（§14）', () => {
 
 describe('崩れた大橋の置き場所（§48）', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
-    // この二つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い（川の形を変えたら選び直す）。
-    for (const seed of [24, 36]) {
-      const w = new World(seed);
-      expect(w.brokenBridge, `seed ${seed}`).toBeTruthy();
-      const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
-      expect(w.starts.every((p) => Math.hypot(p.x - s.x, p.y - s.y) >= 900)).toBe(true);
-    }
+    // 太さの上位 30 か所をどれも始まりの集落のそばにして、くじが上位からしか選ばないと置けない世界を作る
+    // （そういう世界がどのシードかは川の形で変わるので、シードを選ばずに作る）。
+    const w = new World(1);
+    type Spots = { x: number; y: number }[];
+    const inner = w as unknown as { bigRiverSpots(): Spots; placeSpecial(rng: Rng, id: string): boolean };
+    const start = w.starts[0], spots = inner.bigRiverSpots();
+    const far = spots.filter((p) => w.starts.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= 900));
+    expect(far.length).toBeGreaterThan(0);
+    inner.bigRiverSpots = () => [...Array.from({ length: 30 }, () => ({ x: start.x, y: start.y })), ...far];
+    w.brokenBridge = null;
+    expect(inner.placeSpecial(new Rng(1), 'bridge')).toBe(true);
+    expect(w.brokenBridge).toBeTruthy();
+    const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
+    expect(w.starts.every((p) => Math.hypot(p.x - s.x, p.y - s.y) >= 900)).toBe(true);
   });
 });
 
