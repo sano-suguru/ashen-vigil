@@ -4,8 +4,8 @@
 import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
 import { LAMP_CHAPEL } from '../game/constants';
 import {
-  C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney,
-  barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec,
+  C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
+  barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec, type HomeDoor,
 } from './models';
 
 type V3 = [number, number, number];
@@ -964,8 +964,9 @@ function logCabin(): VoxelModel {
         m.put(x, y, z, jit(c, x, y, z, 0.06));
       }
   for (const [x, y] of [[s.bx0 - 1, s.by0], [s.bx1 + 1, s.by0], [s.bx0 - 1, s.by1], [s.bx1 + 1, s.by1]]) for (let z = 0; z <= s.wallH; z += 2) m.put(x, y, z, 0x4a3c30);
+  const door: HomeDoor = { face: 's', top: 6 };
   doorAt(m, 's', 9, 18, 0, 3, 6);
-  windowAt(m, 's', 16, 18, 3, { w: 2, h: 2, shutter: true });
+  homeWindow(m, door, 's', 16, 18, 3, { w: 2, h: 2, shutter: true });
   chimney(m, 20, 10, 21, 12, 0, r.top(20, 11) + 3, 72);
   // 干した獣の皮と角
   m.box(23, 8, 3, 23, 12, 6, (x, y, z) => jit(0x6a5038, x, y, z, 0.1));
@@ -983,7 +984,9 @@ function stiltHouse(): VoxelModel {
   const s: HouseSpec = { w: 28, d: 26, h: 30, bx0: 6, by0: 6, bx1: 21, by1: 18, wallH: 0, base: 0, style: 'plank', roof: 'thatch', ridge: 'x', slope: 1.25, over: 3, seed: 81 };
   // 壁と屋根は床の上に（z を持ち上げて組む）
   const tmp = new VoxelModel(28, 26, 30 - lift);
-  buildHouseBody(tmp, { ...s, wallH: 7 });
+  // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
+  const wallH = 11;
+  buildHouseBody(tmp, { ...s, wallH });
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
@@ -991,11 +994,12 @@ function stiltHouse(): VoxelModel {
         if (!v) continue;
         let c = v & 0xffffff;
         // 葦葺きは明るい黄土色に
-        if (z > 7) c = mix(c, 0x7a7040, 0.35);
+        if (z > wallH) c = mix(c, 0x7a7040, 0.35);
         m.put(x, y, z + lift + 1, c);
       }
+  const door: HomeDoor = { face: 's', top: lift + 6 };
   doorAt(m, 's', 12, 18, lift + 1, 3, 5);
-  windowAt(m, 's', 17, 18, lift + 3, { w: 2, h: 2 });
+  homeWindow(m, door, 's', 17, 18, lift + 3, { w: 2, h: 2 });
   // 梯子
   for (let z = 0; z <= lift; z++) { m.put(12, 22 - Math.round(z * 0.4), z, C.wood[1]); m.put(14, 22 - Math.round(z * 0.4), z, C.wood[1]); if (z % 2 === 0) m.put(13, 22 - Math.round(z * 0.4), z, C.wood[3]); }
   waterPlane(m, 0, 0, 27, 25, 82);

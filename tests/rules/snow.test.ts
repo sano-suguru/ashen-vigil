@@ -1,12 +1,14 @@
 // 冬の地面の雪と、雪の上の足跡（設計書 §50）：冬の進みで深さが変わる・原因のある所で薄い・水と氷には積もらない・
 // 足跡は雪の上にだけ残り、すぐに消える。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { buildModel, snowCover } from '../../src/art/models';
+import { MAT, matOf } from '../../src/render/voxel';
 import { makeCalendar } from '../../src/game/time';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS } from '../../src/render/snow';
 import { shadeMask, hasShadeMask, clearShadeMasks } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
-import { Ground, bakedGroundAt, MicroShape, microAt } from '../../src/render/ground';
+import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
@@ -242,6 +244,343 @@ describe('地面を焼く', () => {
   });
 });
 
+describe('雪の段の替わり目', () => {
+  type Pic = { c: unknown; n?: unknown; stale?: boolean };
+  type Inner = { chunks: Map<number, Pic>; swap: { from: number; fade: number } | null; cols: number };
+  const ctx = { canvas: { width: 8, height: 8 }, imageSmoothingEnabled: false, globalAlpha: 1, setTransform() {}, drawImage() {}, save() {}, restore() {}, clearRect() {} } as unknown as CanvasRenderingContext2D;
+  const M = [1, 0, 0, 1, 0, 0];
+  /** 時刻を読むたびに 1ms 進む時計：焼き直しに使う時間が、壁の時計によらず 1 フレームに数行ぶんになる。 */
+  const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
+  /** 見えている塊の鍵。 */
+  const keysIn = (ground: Ground, v: { x0: number; y0: number; x1: number; y1: number }) => {
+    const out: number[] = [];
+    for (let cy = Math.floor(v.y0 / CHUNK); cy <= Math.floor(v.y1 / CHUNK); cy++)
+      for (let cx = Math.floor(v.x0 / CHUNK); cx <= Math.floor(v.x1 / CHUNK); cx++) out.push(cx + cy * ground.cols);
+    return out;
+  };
+  const setup = () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    ground.setSnow(1, []);
+    [...ground.warm(view)];
+    return { ground, inner, view, keys: keysIn(ground, view) };
+  };
+
+  test('初めて焼く地面は、その日の雪の絵をそのまま描く', () => {
+    const { ground, inner } = setup();
+    expect(inner.swap).toBeNull();
+    expect(ground.snowShown).toBe(1);
+  });
+
+  test('見えている塊の新しい絵が揃うまで前の絵を描き、揃ったら全体を同時に溶かして替える', () => {
+    const { ground, inner, view, keys } = setup();
+    const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
+    ground.setSnow(3, []);
+    expect(ground.snowShown).toBe(1);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      // 焼き直す間は、焼き終えた塊も前の絵のまま。
+      while (keys.some((key) => inner.chunks.get(key)!.stale) && frames < 5000) {
+        ground.draw(ctx, M, view, 0);
+        frames++;
+        expect(keys.every((key) => inner.chunks.get(key)!.c === old.get(key))).toBe(true);
+        expect(inner.swap!.fade).toBeNaN();
+      }
+      expect(frames).toBeGreaterThan(1);
+      expect(keys.every((key) => inner.chunks.get(key)!.n)).toBe(true);
+      // 揃った次のフレームで溶かし始める。溶かす間も地面の絵は前の絵で、新しい絵を重ねる。
+      ground.draw(ctx, M, view, 100);
+      expect(inner.swap!.fade).toBe(100);
+      ground.draw(ctx, M, view, 100 + SNOW_FADE_MS / 2);
+      expect(keys.every((key) => inner.chunks.get(key)!.c === old.get(key))).toBe(true);
+      expect(ground.snowShown).toBe(1);
+      const next = new Map(keys.map((key) => [key, inner.chunks.get(key)!.n]));
+      // 溶かし終えたら、どの塊も同じフレームで新しい絵に替わる。
+      ground.draw(ctx, M, view, 100 + SNOW_FADE_MS);
+      expect(inner.swap).toBeNull();
+      expect(ground.snowShown).toBe(3);
+      expect(keys.every((key) => inner.chunks.get(key)!.c === next.get(key) && !inner.chunks.get(key)!.n)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かしている途中でまた替わったら、溶かしている先の絵まで替えてから次の段を待つ', () => {
+    const { ground, inner, view, keys } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 5000) { ground.draw(ctx, M, view, 0); frames++; }
+      const next = new Map(keys.map((key) => [key, inner.chunks.get(key)!.n]));
+      ground.setSnow(4, []);
+      expect(inner.swap!.from).toBe(3);
+      expect(inner.swap!.fade).toBeNaN();
+      expect(keys.every((key) => inner.chunks.get(key)!.c === next.get(key) && inner.chunks.get(key)!.stale)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('新しい絵が揃う前にまた替わったら、前の絵のまま次の段の絵が揃うのを待つ', () => {
+    const { ground, inner, view, keys } = setup();
+    const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      for (let i = 0; i < 20; i++) ground.draw(ctx, M, view, 0);
+      ground.setSnow(4, []);
+      expect(inner.swap!.from).toBe(1);
+      expect(ground.snowShown).toBe(1);
+      expect(keys.every((key) => inner.chunks.get(key)!.c === old.get(key) && inner.chunks.get(key)!.stale)).toBe(true);
+      let frames = 0;
+      while (inner.swap && frames < 5000) { ground.draw(ctx, M, view, frames * 100); frames++; }
+      expect(ground.snowShown).toBe(4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+describe('雪の段の替わり目（見えてくる塊・世界の変化・早送り）', () => {
+  type Pic = { c: unknown; n?: unknown; stale?: boolean };
+  type Inner = { chunks: Map<number, Pic>; swap: { from: number; fade: number } | null; cols: number };
+  const ctx = { canvas: { width: 8, height: 8 }, imageSmoothingEnabled: false, globalAlpha: 1, setTransform() {}, drawImage() {}, save() {}, restore() {}, clearRect() {} } as unknown as CanvasRenderingContext2D;
+  const M = [1, 0, 0, 1, 0, 0];
+  const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
+  const setup = () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    ground.setSnow(1, []);
+    [...ground.warm(view)];
+    return { g, ground, inner, view };
+  };
+
+  test('替わり目に初めて見えてきた塊は、前の段の絵で焼き、新しい絵が揃うのを一緒に待つ', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      // 見る所を、まだ焼いていない所まで広げる。
+      const wide = { x0: view.x0, y0: view.y0, x1: view.x1 + 3 * CHUNK, y1: view.y1 };
+      const had = new Set(inner.chunks.keys());
+      ground.draw(ctx, M, wide, 0);
+      const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
+      expect(fresh.length).toBeGreaterThan(0);
+      // 前の段の絵なので、新しい段の絵を待つ。
+      expect(fresh.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
+      let frames = 0;
+      while (inner.swap && frames < 20000) { ground.draw(ctx, M, wide, frames * 50); frames++; }
+      expect(inner.swap).toBeNull();
+      expect(ground.snowShown).toBe(3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('替わり目を待つ間に地面が変わった塊は、前の段の絵もすぐ描き直す', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+    const old = inner.chunks.get(key)!.c;
+    const clock = steppingClock();
+    try {
+      g.world.groundDirty.push({ x0: k.x - 5, y0: k.y - 5, x1: k.x + 5, y1: k.y + 5 });
+      let frames = 0;
+      while (inner.chunks.get(key)!.c === old && frames < 5000) { ground.draw(ctx, M, view, 0); frames++; }
+      // 前の段の絵が描き直され、まだ替わり目を待っている。
+      expect(inner.chunks.get(key)!.c).not.toBe(old);
+      expect(inner.swap!.fade).toBeNaN();
+      expect(ground.snowShown).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('替わり目に、まわりのまだない塊を、焼き直しを待つ塊より先に焼く', () => {
+    const { g, ground, inner, view } = setup();
+    // まわりの輪まで焼いてから、輪の塊を一つ捨てる。
+    const ring = { x0: view.x0 - CHUNK, y0: view.y0 - CHUNK, x1: view.x1 + CHUNK, y1: view.y1 + CHUNK };
+    [...ground.warm(ring)];
+    const k = g.body, cx = Math.floor(ring.x1 / CHUNK), cy = Math.floor(k.y / CHUNK), key = cx + cy * inner.cols;
+    inner.chunks.delete(key);
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (!inner.chunks.has(key) && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      // まだない塊を焼いた時、輪の焼き直しを待つ塊が残っている。
+      const ringStale = [...inner.chunks.entries()].filter(([kk, e]) => e.stale && kk !== key).length;
+      expect(ringStale).toBeGreaterThan(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かしている間に地面が変わった塊も、新しい段の絵へ替わる', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      g.world.groundDirty.push({ x0: k.x - 5, y0: k.y - 5, x1: k.x + 5, y1: k.y + 5 });
+      ground.draw(ctx, M, view, 0);
+      expect(inner.chunks.get(key)!.stale).toBe(true);
+      frames = 0;
+      while (inner.chunks.get(key)!.stale !== false && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      ground.draw(ctx, M, view, 0);
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).toBeNull();
+      expect(inner.chunks.get(key)!.stale).toBeFalsy();
+      expect(inner.chunks.get(key)!.n).toBeUndefined();
+      // 替わり目を終えた後の焼き直しはない（前の段のまま残っていない）。
+      const baked = ground.baked;
+      ground.draw(ctx, M, view, SNOW_FADE_MS + 10);
+      expect(ground.baked).toBeLessThanOrEqual(baked + 1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かす間に見えてきた塊も、前の段の絵で焼いて一緒に溶かす', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const had = new Set(inner.chunks.keys());
+      const wide = { x0: view.x0, y0: view.y0, x1: view.x1 + 3 * CHUNK, y1: view.y1 };
+      ground.draw(ctx, M, wide, 10);
+      const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
+      expect(fresh.length).toBeGreaterThan(0);
+      // 新しい段の雪でいきなり描かず、前の段の絵で新しい絵を待つ。
+      expect(fresh.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
+      frames = 0;
+      while (inner.swap && frames < 20000) { ground.draw(ctx, M, wide, SNOW_FADE_MS); frames++; }
+      expect(fresh.every((key) => !inner.chunks.get(key)!.stale && !inner.chunks.get(key)!.n)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かし終えた時に、前の段の雪で焼きかけの塊は捨てる', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const x = inner as unknown as { job: { old: boolean } | null; startBake: (w: unknown, cx: number, cy: number, old: boolean) => { old: boolean } };
+      const cx = Math.floor(view.x1 / CHUNK) + 5, cy = Math.floor(g.body.y / CHUNK);
+      x.job = x.startBake(g.world, cx, cy, true);
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).toBeNull();
+      expect(x.job?.old ?? false).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かす途中でまた替わったら、新しい絵のなかった塊は前の段の絵も焼き直す', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+      const e = inner.chunks.get(key)! as Pic & { redo?: boolean };
+      e.stale = true; e.n = undefined;
+      ground.setSnow(4, []);
+      expect(inner.swap!.from).toBe(3);
+      expect(e.redo).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かし終える時に見えている塊が焼き直しを待っていれば、焼けるまで終えない', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+      inner.chunks.get(key)!.stale = true;
+      inner.chunks.get(key)!.n = undefined;
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).not.toBeNull();
+      frames = 0;
+      while (inner.swap && frames < 20000) { ground.draw(ctx, M, view, SNOW_FADE_MS); frames++; }
+      expect(inner.chunks.get(key)!.stale).toBeFalsy();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('新しい絵が揃う前にまた替わったら、焼いてあった新しい絵は捨てる', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (![...inner.chunks.values()].some((e) => e.n) && frames < 5000) { ground.draw(ctx, M, view, 0); frames++; }
+      expect(inner.swap!.fade).toBeNaN();
+      ground.setSnow(4, []);
+      expect([...inner.chunks.values()].some((e) => e.n)).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('覚えておける数より多くの塊が見えている時は、替わり目を待たない', () => {
+    const { g, ground, inner } = setup();
+    ground.setSnow(3, []);
+    const k = g.body, wide = { x0: k.x - 6 * CHUNK, y0: k.y - 5 * CHUNK, x1: k.x + 6 * CHUNK, y1: k.y + 5 * CHUNK };
+    const clock = steppingClock();
+    try {
+      const had = new Set(inner.chunks.keys());
+      ground.draw(ctx, M, wide, 0);
+      expect(inner.swap).toBeNull();
+      // 前の段の雪で焼いてから焼き直すことはしない。
+      const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
+      expect(fresh.length).toBeGreaterThan(0);
+      expect(fresh.every((key) => !inner.chunks.get(key)!.stale)).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('物の雪の段は、新しい段の絵が揃うまで前の段で、溶かし始めたら新しい段', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    expect(ground.snowObjects).toBe(1);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      expect(ground.snowObjects).toBe(3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('時が流れる間は、段が替わるたびに塊を焼けた順に替え、替わり目を待たない', () => {
+    const { ground, inner } = setup();
+    ground.setSnow(3, []);
+    expect(inner.swap).not.toBeNull();
+    ground.setSnow(4, [], [], true);
+    expect(inner.swap).toBeNull();
+    expect(ground.snowShown).toBe(4);
+    expect([...inner.chunks.values()].every((e) => e.stale && !e.n)).toBe(true);
+  });
+});
+
 describe('雪の上の足跡', () => {
   type Inner = { prints: { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] }[] };
   const prints = (pr: SnowPrints) => (pr as unknown as Inner).prints;
@@ -453,4 +792,17 @@ describe('雪の上の足跡', () => {
     pr.update(10, [], () => 1);
     expect(prints(pr).length).toBe(0);
   });
+});
+
+test('積雪後も石の小屋の板屋根を斜面として描ける', () => {
+  const m = buildModel('house', 1);
+  const before = m.vox.slice();
+  snowCover(m, 42);
+  let covered = 0;
+  for (let i = 0; i < before.length; i++) {
+    if (matOf(before[i]) !== MAT.shingle || before[i] === m.vox[i]) continue;
+    expect(matOf(m.vox[i])).toBe(MAT.snowShingle);
+    covered++;
+  }
+  expect(covered).toBeGreaterThan(0);
 });
