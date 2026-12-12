@@ -639,7 +639,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
     this.builds.clear();
-    this.fallAt.clear();
+    this.fallAt.clear(); this.fallSets.clear();
     this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
@@ -710,6 +710,8 @@ export class Renderer {
   }
 
   /** 切って立てる物の切り方。地面の高さが変わったら（土台を据え直した・崖を片付けた：Ground.liftGen）測り直す。 */
+  /** 沈んでいる途中の物ごとの、崩れの絵を焼く組の数（一枚絵は 1、切って立てる物は切れの数）。 */
+  private fallSets = new Map<number, number>();
   private pieceCache = new WeakMap<Building, { ver: number; n: number; at: { x: number; y: number }[] }>();
 
   /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
@@ -2391,7 +2393,9 @@ export class Renderer {
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
-    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
+    // 上っている物の奥行き（切って立てる物は、いちばん手前の切れ。立っている切れより手前の切れに隠れないように）。
+    const onKey = (b: Building) => { const pc = this.piecesOf(b); return pc ? Math.max(...pc.at.map((a) => keyOf(a.x, a.y))) : keyOf(b.x, b.y); };
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? onKey(kOn) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
     // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
     this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。
@@ -2690,7 +2694,7 @@ export class Renderer {
       const pr = poseOf(g, r);
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
       const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
-      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? onKey(on) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; }, shadow: pr ? undefined : () => this.castFigure(r, r.x, r.y) });
     }
 
@@ -2869,25 +2873,24 @@ export class Renderer {
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
-    let fallPieces = 0;
+    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) { this.fallAt.delete(id); this.fallSets.delete(id); }
+    // 崩れ落ちる途中の絵の置き場（stack.ts の MAX_FALL）を溢れさせないよう、沈んでいる途中の物も含めて、焼く組（一枚絵か一切れ）の数で数える。
+    // 収まらない物は、沈む姿を見せずに瓦礫になる（溢れると、まだ使う段の絵が押し出され、焼き直しを繰り返して沈まない）。
+    let sets = 0;
+    for (const n of this.fallSets.values()) sets += n;
     for (const b of fall.slice(0, BURST_MAX)) {
       // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
-      const pieces = this.piecesOf(b);
-      // 切って立てる物は切れごとに焼く。崩れの絵の置き場（stack.ts の MAX_FALL）を溢れさせないよう、切れの数で数えて置き場に収まる分まで
-      // （収まらない壁は、沈む姿を見せずに瓦礫になる）。
-      if (pieces) {
-        if (fallPieces + pieces.n > MAX_FALL / FALL_STEPS.length) continue;
-        fallPieces += pieces.n;
-        for (let p = 0; p < pieces.n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, pieces.n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
-        this.fallAt.set(b.id, time);
-        continue;
-      }
+      const pieces = this.piecesOf(b), n = pieces ? pieces.n : 1;
+      if (sets + n > MAX_FALL / FALL_STEPS.length) continue;
+      sets += n;
       this.fallAt.set(b.id, time);
-      for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+      this.fallSets.set(b.id, n);
+      // 切って立てる物は切れごとに焼く。
+      if (pieces) for (let p = 0; p < n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+      else for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
     }
-    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
     for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);

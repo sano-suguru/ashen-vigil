@@ -1,4 +1,4 @@
-// 坂に立つ柵・石壁・柵の踏み台を、長さの向きに切って、切れごとにその所の地面に立てる（art/models.ts の wallPiece）。
+// 坂に立つ柵・石壁・柵の踏み台を、長さの向きに切って、切れごとにその所の地面に立てる（art/models.ts の cutPiece・模型の wallpiece）。
 // 一枚の絵は足元の一点の高さに描くので、坂の上では高い側の端が手前の地面に沈み、一直線に切り落とされて見えた。
 // 輪に沿って長く続く物なので、家のように土台にならすと、輪に沿って段と土手が続いてしまう。
 import { PIECE_BASES, PIECE_COUNTS, pieceSpan, type PieceBase } from '../art/models';

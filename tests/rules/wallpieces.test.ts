@@ -1,4 +1,4 @@
-// 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の wallPiece）。
+// 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の cutPiece）。
 import { describe, expect, test } from 'vitest';
 import { buildModel, pieceSpan, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
 import { pieceBase, wallPieces, PIECE_RISE } from '../../src/render/pieces';
