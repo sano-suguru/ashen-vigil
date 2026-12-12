@@ -78,7 +78,8 @@ void main() {
   float s = length(v_g);
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
-    float soft = clamp((0.5 - hard) / 0.14, 0.0, 1.0);
+    // 土台の石積み（硬さ PAD_HARD）は、手で積んだ石の崩れた縁にする（崖の柔らかい岩ほど崩す）。
+    float soft = hard > ${(PAD_HARD - 0.5).toFixed(1)} ? 0.8 : clamp((0.5 - hard) / 0.14, 0.0, 1.0);
     // ドット絵に合わせて 1 単位ごとに区切った場所。
     vec2 cell = floor(v_w.xy);
     // 縁の細かい崩れ（壁の内側からの近さを揺らす。大きな欠けと小山は形で作る：CliffMap.lift）。壁の上では 1 が高さの数倍に
@@ -100,14 +101,18 @@ void main() {
     if (wall > 0.0 && hard > ${(PAD_HARD - 0.5).toFixed(1)}) {
       // 土台の石積み（render/lift.ts）：崖の岩より暗い石を段に積む。ドット絵に合わせて 1 単位ごとに区切り、段の境の 1 単位を目地にする。
       // 石の継ぎ目は、段ごとにずらした升で石ごとに明るさを変えて見せる（線で引くと、斜めの網の上で細かい縞になった）。
+      // 石の長さは段ごとに変え、ところどころ石が抜けて暗く、上の縁の近くには苔と草が垂れる（揃った石垣は作り物に見えた）。
       vec2 n = -up;
       float zc = floor(v_w.z), row = floor(zc / 3.0);
-      vec2 st = floor((floor(v_w.xy) + vec2(mod(row, 2.0) * 2.0)) / 4.0);
+      float len = 3.0 + floor(hash(vec2(row, 5.3)) * 3.0);
+      vec2 st = floor((floor(v_w.xy) + vec2(mod(row, 2.0) * 2.0)) / len);
       float stone = hash(st + vec2(row * 7.1, row * 3.3));
       float joint = mod(zc, 3.0) < 0.5 ? 1.0 : 0.0;
       float lit = clamp(dot(n, u_sun) * 0.8 + 0.5, 0.0, 1.0);
-      float k = mix(0.6, 0.9, lit) * (0.84 + stone * 0.26) * (1.0 - joint * 0.18);
+      float k = mix(0.6, 0.9, lit) * (0.8 + stone * 0.32) * (1.0 - joint * 0.18) * (stone < 0.07 ? 0.55 : 1.0);
       vec3 w = mix(c.rgb, vec3(118.0, 112.0, 103.0) / 255.0, 0.85) * k;
+      float moss = smoothstep(0.55, 0.8, noise(cell / 3.0 + 4.1) + clamp(-v / HALF, 0.0, 1.0) * 0.35);
+      w = mix(w, vec3(70.0, 82.0, 48.0) / 255.0 * k * 1.1, moss * 0.6);
       c.rgb = mix(c.rgb, w, wall);
     } else if (wall > 0.0) {
       vec2 n = -up;

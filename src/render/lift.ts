@@ -10,14 +10,17 @@ const WS = 6;
 // 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
 const valueNoise = valueNoise_;
 /**
- * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中の高い所と低い所の真ん中の高さにならし（切り盛り）、
- * 低い側は盛って、高い側は削って、まわりの地面へ幅 PAD_BANK の石積みでつなぐ。いちばん高い所に合わせると、広い畑の前に騎士の背丈ほどの壁が立った。
- * 物の下はどこも同じ高さなので、物が足元の地面に沈んで、一直線に切り落とされることはない（削った側の石積みが手前に来れば、その縁に隠れる）。
- * 石積みは崖の壁と同じ網の作りで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD を、石積みの印にする）ため、幅は崖の壁の厚み（CLIFF_WALL）に合わせる。
- * 定規で引いた四角に見えないよう、角を PAD_ROUND で丸め、縁を PAD_WOBBLE だけ場所ごとになだらかに出入りさせる（手で積んだ石垣）。
- * PAD_STEP より低い段は石積みに塗らない。
+ * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
+ * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
+ * （高い所と低い所の真ん中に合わせて高い側を削ると、削った側がカメラの手前に来た時、その縁で物の手前が隠れた）。
+ * 下ろす所は、段の高い所ほど石積み、低い所ほど土手にする（高い段は土では支えられない）。土手と石積みの替わり目は場所ごとになだらかに揺らす。
+ * 石積みは幅 PAD_BANK の切り立った壁で、崖の壁と同じ網の作りで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD を、石積みの印にする）ため、
+ * 幅は崖の壁の厚み（CLIFF_WALL）に合わせる。土手はそれより PAD_EARTH 倍まで広いなだらかな坂で、地面の絵のままにする。
+ * 定規で引いた四角に見えないよう、角を PAD_ROUND で丸め、縁を PAD_WOBBLE だけ場所ごとになだらかに出入りさせる。PAD_STEP より低い段は石を積まない。
  */
-const PAD_MARGIN = 9, PAD_BANK = CLIFF_WALL, PAD_STEP = 2, PAD_ROUND = 7, PAD_WOBBLE = 3.5, PAD_WOBBLE_SIZE = 11;
+const PAD_MARGIN = 9, PAD_BANK = CLIFF_WALL, PAD_EARTH = 3, PAD_STEP = 2, PAD_ROUND = 7, PAD_WOBBLE = 3.5, PAD_WOBBLE_SIZE = 11;
+/** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
+const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22;
 export const PAD_HARD = 2;
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
@@ -136,15 +139,14 @@ export class LiftField {
 
   private makePad(sp: PadSpot, key: string): Pad {
     const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN;
-    // ならす高さ：土台の上の高い所と低い所の真ん中（崖の高さだけで測る。ほかの土台には重ねない）。
-    let hi = -Infinity, lo = Infinity;
+    // ならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
+    let hi = -Infinity;
     for (let v = -hd; v <= hd + 1e-6; v += STEP) for (let u = -hw; u <= hw + 1e-6; u += STEP) {
       const l = this.map.lift(sp.x + u * c - v * s, sp.y + u * s + v * c);
       if (l > hi) hi = l;
-      if (l < lo) lo = l;
     }
-    const level = (hi + lo) / 2;
-    const R = PAD_BANK + PAD_WOBBLE;
+    const level = hi;
+    const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
     const ex = Math.abs(c) * hw + Math.abs(s) * hd + R, ey = Math.abs(s) * hw + Math.abs(c) * hd + R;
     return { x: sp.x, y: sp.y, c, s, hw, hd, level, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
   }
@@ -213,15 +215,31 @@ function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): nu
   return e;
 }
 
+/** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄る。 */
+function stoniness(x: number, y: number, step: number): number {
+  const m = (valueNoise(x / PAD_STONE_SIZE, y / PAD_STONE_SIZE, 929) - 0.5) * 0.9 + step / PAD_STONE_TALL;
+  return m < 0 ? 0 : m > 1 ? 1 : m;
+}
+
+/** 下ろす所の幅（石積みは PAD_BANK、土手ほど広い）。 */
+function bankOf(m: number): number {
+  return PAD_BANK * (1 + (PAD_EARTH - 1) * (1 - m));
+}
+
 /** 土台にならした高さ（base は崖だけの高さ）。土台が重なる所は、いちばん内側にいる土台の高さにする。 */
 function padLift(list: readonly Pad[], x: number, y: number, base: number): number {
-  let best = PAD_BANK, out = base;
+  let best = Infinity, out = base;
   for (const p of list) {
-    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
+    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1 || p.level <= base) continue;
     const e = padDist(p, x, y);
     if (e >= best) continue;
+    if (e <= 0) { best = e; out = p.level; continue; }
+    const W = bankOf(stoniness(x, y, p.level - base));
+    if (e >= W) continue;
     best = e;
-    out = e <= 0 ? p.level : p.level + (base - p.level) * (e / PAD_BANK);
+    // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
+    const t = e / W, m = stoniness(x, y, p.level - base), k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
+    out = p.level + (base - p.level) * k;
   }
   return out;
 }
@@ -229,19 +247,21 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number): numb
 const PN = { x: 0, y: 0 };
 /**
  * 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
- * v は崖と同じく高い側が負：盛った所（土台が高い）は土台の側、削った所（まわりが高い）は外の側。
+ * v は崖と同じく高い側（土台の側）が負。土手は立ち具合（a）を下げて、石を塗らない。
  */
 function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
     const step = p.level - base;
-    if (Math.abs(step) < PAD_STEP) continue;
+    if (step < PAD_STEP) continue;
+    const m = stoniness(x, y, step), W = bankOf(m);
     const e = padDist(p, x, y, PN);
-    if (e <= -PAD_BANK || e >= PAD_BANK * 1.5) continue;
-    const fill = step > 0, v = fill ? e - PAD_BANK / 2 : PAD_BANK / 2 - e, d = CLIFF_WALL / 2 - Math.abs(v);
+    if (e <= -PAD_BANK || e >= W + PAD_BANK / 2) continue;
+    const v = (e / W) * PAD_BANK - PAD_BANK / 2, d = CLIFF_WALL / 2 - Math.abs(v);
     if (d <= w.d) continue;
-    w.d = d; w.v = v; w.a = Math.min(1, (Math.abs(step) - PAD_STEP) / 6 + 0.3);
-    w.nx = fill ? PN.x : -PN.x; w.ny = fill ? PN.y : -PN.y; w.hard = PAD_HARD;
+    const stone = m < 0.35 ? 0 : m > 0.65 ? 1 : (m - 0.35) / 0.3;
+    w.d = d; w.v = v; w.a = stone * Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+    w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD;
   }
 }
 
