@@ -348,3 +348,55 @@ export function bones(r = 1): Model {
   cache.set(key, m);
   return m;
 }
+
+/**
+ * 骨の山（死者の群れで落ちた町の穢れの元の前。設計書 §51）：立て籠もった人々の骨が、低い塚のように折り重なる。場面の飾りで弔えない。
+ * 弔える骨（bones）とは、色ではなく山の形で見分ける（色を変えると、骨だと読める白が消える）。
+ * 人の骨だと読ませる決め手は頭蓋なので、大きめの頭蓋を山の面に散らし、眼窩をこちらへ向ける（描く時はカメラを回しても正面で描く）。
+ * 骨の間は暗い隙間にして、骨が一つの塊でなく積もった物に見えるようにする。
+ */
+export function boneHeap(r = 1): Model {
+  const key = `boneheap:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  m = new Model(r, MATS, 15, 12);
+  const RX = 13, RY = 9, TOP = 6.5;
+  const surf = (x: number, y: number) => TOP * Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2);
+  const rnd = (i: number, n: number) => hsh(i * 1.7, n * 2.3, 0.5, 9301);
+  // 土台：骨の間の暗い隙間。
+  m.fill(Part.Body, [-RX, -RY, 0], [RX, RY, TOP], (x, y, z) => (z < surf(x, y) - 1.2 ? GAP : 0));
+  // 長い骨を、山の面に沿って向きばらばらに重ねる（両端の節は太い）。
+  for (let i = 0; i < 46; i++) {
+    const a = rnd(i, 0) * Math.PI * 2, d = Math.sqrt(rnd(i, 1)) * 0.95;
+    const x = Math.cos(a) * RX * d, y = Math.sin(a) * RY * d, t = rnd(i, 2) * Math.PI, L = 2.2 + rnd(i, 3) * 2.6;
+    const p: V3 = [x + Math.cos(t) * L, y + Math.sin(t) * L, 0], q: V3 = [x - Math.cos(t) * L, y - Math.sin(t) * L, 0];
+    p[2] = Math.max(0.5, surf(p[0], p[1]) - 0.4); q[2] = Math.max(0.5, surf(q[0], q[1]) - 0.4);
+    const mat = rnd(i, 4) < 0.55 ? BONE : BONE_OLD;
+    m.cap(Part.Body, p, q, 0.5, mat, true);
+    for (const e of [p, q]) m.ell(Part.Body, e, 0.7, 0.7, 0.55, mat);
+  }
+  // あばらの籠（背骨と反った肋骨）。
+  for (let i = 0; i < 4; i++) {
+    const a = rnd(i, 5) * Math.PI * 2, d = 0.25 + rnd(i, 6) * 0.5, x = Math.cos(a) * RX * d, y = Math.sin(a) * RY * d, z = surf(x, y);
+    m.cap(Part.Extra, [x - 2.6, y, z], [x + 2.6, y, z], 0.55, BONE_OLD, true);
+    for (const rx of [-1.6, 0, 1.6]) for (const sd of [-1, 1]) m.cap(Part.Extra, [x + rx, y, z + 0.3], [x + rx - 0.4, y + sd * 2, z + 1.2], 0.4, BONE, true);
+  }
+  // 頭蓋：面に散らし、眼窩を外（山の中心から離れる向き）へ向ける。この画面の細かさでは本当の大きさの頭蓋は 3〜4 画素で、
+  // 眼窩が一画素になり読めないので、本当より大きく作る（ドット絵の誇張。頭蓋が人の骨だと分かる決め手）。
+  // 数を絞り、互いに離す（いくつも並べると頭蓋どうしがくっついて、白い塊に見える）：手前の左右の裾と、山の上の奥。
+  const SKULLS: [number, number, number][] = [[-6.5, 4.5, 0.6], [6, 5.5, -0.5], [0.5, -2.5, 0.2]];
+  for (const [x, y, sw0] of SKULLS) {
+    const z = surf(x, y) + 1.6, sk: V3 = [x, y, z];
+    // 山はどこから見ても同じ形なので、こちら（+y。renderer はいつも正面で描く）へ顔を向け、少し左右へ振る。
+    const n = Math.hypot(sw0, 1), out: V3 = [sw0 / n * 0.6, 1 / n, 0.25];
+    const side: V3 = [-out[1], out[0], 0];
+    // 頭蓋の下と横を暗い隙間で縁取る（白い骨の上に置くと、輪郭が骨に溶ける）。
+    m.ell(Part.Head, add(sk, [0, 0, -0.4]), 3.6, 3.6, 2.8, GAP);
+    m.ell(Part.Head, sk, 2.9, 2.9, 2.5, BONE);
+    m.ell(Part.Head, add(sk, [out[0] * 1.6, out[1] * 1.6, -1.6]), 1.8, 1.8, 0.9, BONE_OLD); // 上顎と歯の並び
+    for (const sd of [-1, 1]) m.ell(Part.Head, add(sk, [out[0] * 2.4 + side[0] * sd * 1.1, out[1] * 2.4 + side[1] * sd * 1.1, 0.2]), 0.85, 0.85, 0.8, GAP); // 眼窩
+    m.ell(Part.Head, add(sk, [out[0] * 2.6, out[1] * 2.6, -0.9]), 0.45, 0.45, 0.5, GAP); // 鼻の穴
+  }
+  cache.set(key, m);
+  return m;
+}

@@ -6,7 +6,7 @@ import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
@@ -17,7 +17,7 @@ export interface SceneCtx {
   knightFell?: boolean;
 }
 
-export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor';
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh';
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -80,6 +80,31 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
       { item: 'shrouded', rel: 'front', d: [40, 80], n: [1, 2], optional: true },
     ],
     fit: (c) => (c.where === 'source' && c.cause === 'plague' ? 1 : 0),
+  },
+  {
+    // 死者の群れの穢れの元（§51）：最後に人々が穢れの元に立て籠もり、戸口の前に家具を積んだが、外から破られた。
+    // 内には立て籠もった者の骨が折り重なり、破られた囲いの外へ、逃げ出そうとした者の骨と折れた武器が散る。
+    id: 'hordeBreach', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'boneheap', rel: 'front', d: [2, 6], n: [1, 1] },
+      { item: 'breach', rel: 'front', d: [24, 30], n: [1, 1] },
+      { item: 'bones', rel: 'front', d: [38, 70], n: [2, 4], optional: true },
+      { item: 'spear', rel: 'front', d: [36, 60], n: [1, 2], optional: true },
+      { item: 'helm', rel: 'around', d: [24, 50], n: [0, 1], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'horde' ? 1 : 0),
+  },
+  {
+    // 大火の穢れの元（§51）：逃げ込んだ人ごと焼けた所。灰はいまも燻り、焦げた骸が二人ずつ抱き合ったまま残る。
+    // 焼け落ちた梁が倒れかかり、外へ、燃えながら逃げ出して倒れた骸が少し。
+    id: 'fireAsh', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'ashbed', rel: 'front', d: [2, 8], n: [1, 1] },
+      { item: 'charred', rel: 'front', d: [2, 16], n: [2, 3] },
+      { item: 'charbeam', rel: 'around', d: [18, 30], n: [1, 1] },
+      { item: 'charred', rel: 'front', d: [36, 64], n: [1, 2], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'fire' ? 1 : 0),
   },
   {
     // 戸口に出されたまま、運ばれずに残った布の亡骸（疫病で落ちた町。穢れの元から遠い、薄い跡）。

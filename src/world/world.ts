@@ -1378,10 +1378,21 @@ export class World {
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
       const free = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
-      const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: f.reach * 0.7 }));
+      // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
+      const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
-      const over = stackShrouds(out.slice(from));
+      // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
+      for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
+      // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
+      // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'charred' || Math.hypot(it.x - s.altarX, it.y - s.altarY) > f.reach * 0.7 + mark.r + 20) continue;
+        const x = it.x - Math.sin(it.rot) * PAIR_GAP, y = it.y + Math.cos(it.rot) * PAIR_GAP;
+        const crowded = out.slice(from).some((o) => o !== it && o.thing !== 'ashbed' && Math.hypot(o.x - x, o.y - y) < PAIR_GAP);
+        if (!crowded && free(x, y)) out.push({ ...it, x, y, rot: it.rot + 0.25 });
+      }
+      const over = stackBodies(out.slice(from));
       if (over.size) { const kept = out.splice(from).filter((it) => !over.has(it)); out.push(...kept); }
     }
     // 町の跡：戸口と通りの脇に 2〜3。
@@ -2687,20 +2698,23 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 布の亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
-const SHROUD_LAYER = 5, SHROUD_LAYERS = 3;
+/** 寄り添って焼けた骸の、二人の間（体の横幅ほど）。 */
+const PAIR_GAP = 5;
+/** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
+const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 } };
 /**
  * 運んで積んだ亡骸（疫病の穢れの元。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
  * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、恐れて投げ積んだ山に見えない。
  */
-function stackShrouds(items: SceneItem[]): Set<SceneItem> {
+function stackBodies(items: SceneItem[]): Set<SceneItem> {
   const done: SceneItem[] = [], over = new Set<SceneItem>();
   for (const it of items) {
-    if (it.thing !== 'shrouded') continue;
+    const pl = PILE[it.thing];
+    if (!pl) continue;
     let z = 0;
-    for (const o of done) if (Math.hypot(o.x - it.x, o.y - it.y) < 9) z = Math.max(z, (o.z ?? 0) + SHROUD_LAYER);
+    for (const o of done) if (o.thing === it.thing && Math.hypot(o.x - it.x, o.y - it.y) < 9) z = Math.max(z, (o.z ?? 0) + pl.layer);
     // 段を超える物は置かない（地に置くと山の下に潜り、上に置くと同じ段で重なって浮く）。
-    if (z >= SHROUD_LAYER * SHROUD_LAYERS) { over.add(it); continue; }
+    if (z >= pl.layer * pl.layers) { over.add(it); continue; }
     if (z > 0) it.z = z;
     done.push(it);
   }

@@ -11,7 +11,7 @@ import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks } from './stack';
+import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -22,6 +22,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
+import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -32,7 +33,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -122,6 +123,19 @@ const BUBBLE_LH = 16;
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
+/** 火で落ちた廃村の家の跡の傷み。目印・壺・木箱・瓦礫の山は、何の物か分かるように崩さず焦げだけにする（burntProps）。 */
+const BURNT_RUIN = 0.75;
+/** 熾火が灯り始める暗さ（frameDk）。 */
+const EMBER_DARK = 0.05;
+/** 火で落ちた廃村の燻る所（家の跡と目印の内の低い所）と、その家の跡の物の番号。 */
+type BurntVent = { x: number; y: number; z: number; site: number; prop: number };
+/**
+ * 焼けた町の跡に、浄めないまま人が住み直したか（集落の土に塗り替わった）。燻る所と熾火は世界ごとに一度拾って持つので、
+ * 住み直した後も残らないよう、灯す時に見る（住み直すと家の跡は片付き、跡の場面の物も描かない）。
+ */
+function settledOver(world: Game['world'], x: number, y: number): boolean {
+  return world.ground[world.cellOf(x, y)] === G_VILLAGE;
+}
 /**
  * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
@@ -465,6 +479,13 @@ export class Renderer {
   private wxw: Record<Weather, number> = { clear: 1, cloudy: 0, rain: 0, storm: 0, snow: 0, fog: 0 };
   /** 煙を点の粗さで描くグリッド。 */
   private smoke = new SmokeField();
+  /** 燻る灰の床（大火の穢れの元の前。煙を上げる所）。世界ごとに場面の物から拾う。 */
+  private ashBeds: { x: number; y: number; site: number }[] = [];
+  private ashBedsWorld: unknown = null;
+  /** 火で落ちた廃村の家の跡と目印の、焼けた傷み（物の番号から）。世界が変わるか物が増えると数え直す。 */
+  private burnt: { of: unknown; count: number; ruin: Map<number, number> } | null = null;
+  /** 火で落ちた廃村の燻る所（burntVents）。 */
+  private burntVentList: { of: unknown; count: number; list: BurntVent[] } | null = null;
   /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
   private vents = new Map<number, { x: number; y: number; z: number }>();
   private ventsWorld: unknown = null;
@@ -870,6 +891,7 @@ export class Renderer {
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
       if (!sc) this.emitMoths();
+      if (!sc) this.emitEmbers(g, ex.time);
       pm('効果（光る物）');
       this.drawWeather(g);
       pm('天候');
@@ -1328,6 +1350,23 @@ export class Renderer {
       // 煙は横へ流れて広がる（晴れなら寿命のうちに 65 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
       if (!columnSeen(v.x, v.y, v.z + 260, v.z, smokeReach * cam.zoom)) continue;
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: (5 + rng() * 4) * wx.drift, vy: -1 * wx.drift, vz: (9 + rng() * 6) * wx.rise, life: 0, max: (7 + rng() * 5) * wx.life, kind: 'smoke', lit: st.special === 'beacon' });
+    }
+    // 大火の穢れの元の前の灰は、浄められるまで燻り、細い煙を上げる（§51。「灰はいまも燻り」）。
+    if (this.ashBedsWorld !== g.world) {
+      this.ashBedsWorld = g.world;
+      this.ashBeds = g.world.sceneItems.filter((it) => it.thing === 'ashbed').map((it) => ({ x: it.x, y: it.y, site: it.site }));
+    }
+    for (const a of this.ashBeds) {
+      if (g.world.sites[a.site]?.purified || rng() >= dt * (low ? 1.5 : 3) || settledOver(g.world, a.x, a.y)) continue;
+      if (!columnSeen(a.x, a.y, 60, 0, hearthReach * cam.zoom)) continue;
+      this.motes.push({ x: a.x + (rng() - 0.5) * 24, y: a.y + (rng() - 0.5) * 14, z: 1, vx: (1.5 + rng() * 1.5) * wx.drift, vy: -0.4 * wx.drift, vz: (4 + rng() * 3) * wx.rise, life: 0, max: (4 + rng() * 2) * wx.life, kind: 'hearth' });
+    }
+    // 火で落ちた廃村の家の跡と目印も、浄められるまで燻る（灰と同じく、穢れが火を消させない）。
+    for (const v of this.burntVents(g.world)) {
+      if (g.world.sites[v.site]?.purified || g.world.props[v.prop].hidden) continue;
+      if (!columnSeen(v.x, v.y, v.z + 60, v.z, hearthReach * cam.zoom)) continue;
+      if (rng() < dt * (low ? 1 : 2)) this.motes.push({ x: v.x + (rng() - 0.5) * 8, y: v.y + (rng() - 0.5) * 5, z: v.z, vx: (1.5 + rng() * 1.5) * wx.drift, vy: -0.4 * wx.drift, vz: (4 + rng() * 3) * wx.rise, life: 0, max: (4 + rng() * 2) * wx.life, kind: 'hearth' });
+      if (rng() < dt * 0.25) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 4, z: v.z, vx: (rng() - 0.5) * 4, vy: (rng() - 0.5) * 4, vz: 8 + rng() * 10, life: 0, max: 0.8 + rng() * 1, kind: 'ember' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
     // これまでの早送りでは、家の灯りと同じく、その年に建っていた家すべてから（その年に落ちていた集落の家からは上らない）。
@@ -2153,6 +2192,50 @@ export class Renderer {
     for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
   }
 
+  /**
+   * 火で落ちた廃村の家の跡と目印は、生きた集落の建物が焼け落ちる時と同じ傷みで煤けさせて描く（模型は作り直さない）。
+   * 家の跡はもとから崩れた形なので、さらに崩して深く焦がす。目印は何の町だったか分かるように、崩さず焦げだけにする（SCORCHED）。
+   */
+  private burntProps(world: Game['world']): Map<number, number> {
+    const props = world.props;
+    if (this.burnt && this.burnt.of === props && this.burnt.count === props.length) return this.burnt.ruin;
+    const ruin = new Map<number, number>();
+    const fires = burntTowns(world);
+    if (fires.length)
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
+        if (fires.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r * BURNT_OUT)) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : SCORCHED);
+      }
+    this.burnt = { of: props, count: props.length, ruin };
+    return ruin;
+  }
+
+  /**
+   * 火で落ちた廃村の、燻る所（家の跡と目印の内の低い所）。目印はいつも燻り、家の跡は穢れの元に近いほど燻りやすい（§15。町じゅうから
+   * 煙が上ると、いま燃えている火事に見える）。燻る家かは物の番号のくじで決め、カメラや時で入れ替わらない。
+   */
+  private burntVents(world: Game['world']): BurntVent[] {
+    const props = world.props;
+    if (this.burntVentList && this.burntVentList.of === props && this.burntVentList.count === props.length) return this.burntVentList.list;
+    const list: BurntVent[] = [];
+    for (const s of burntTowns(world))
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
+        if (Math.hypot(p.x - s.x, p.y - s.y) >= s.r * BURNT_OUT) continue;
+        const near = Math.max(0, 1 - Math.hypot(p.x - s.altarX, p.y - s.altarY) / s.r);
+        if (p.kind === 'ruin' && seedHash(i, s.id, 913) > 0.2 + 0.7 * near) continue;
+        const n = p.kind === 'townmark' ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const a = seedHash(i, k, 914) * Math.PI * 2, d = 3 + seedHash(i, k, 915) * 8;
+          list.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: 4 + seedHash(i, k, 916) * 6, site: s.id, prop: i });
+        }
+      }
+    this.burntVentList = { of: props, count: props.length, list };
+    return list;
+  }
+
   /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
     // 足元が手前の持ち上がった台に隠れた物の影は、台の上に落ちて見えるので落とさない（影の落ちる低い所も、たいてい隠れている）。
@@ -2313,6 +2396,7 @@ export class Renderer {
     });
     for (const i of tp.idx) pick.push(i);
     pick.sort((a, b) => a - b);
+    const burnt = this.burntProps(g.world);
     for (let j = 0; j < pick.length; j++) {
       const i = pick[j];
       const p = props[i];
@@ -2334,6 +2418,7 @@ export class Renderer {
       // 向きは歩けるマスで塞ぐ形と同じ（world.ts の propRot）。
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
+      const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
@@ -2343,10 +2428,10 @@ export class Renderer {
       const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
       list.push({ key, draw: () => {
         this.occluding = occ;
-        this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.drawModel(name, variant, p.x, p.y, angle, ruin, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
         this.occluding = false;
-      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
-      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey);
+      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, ruin, 1, sc) : undefined });
+      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey, ruin);
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -2368,20 +2453,30 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       const gi = g.world.cellOf(it.x, it.y);
       if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
-      if (it.thing === 'shrouded') {
-        // 布の亡骸は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。三人に一人は子ども。
-        const sp = shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle)); // 積んだ物ほど向きが乱れる
+      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred') {
+        // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
+        // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
+        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
+        const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       const variant = it.thing === 'bones' ? i % 3 : RELIC[it.thing];
+      if (it.thing === 'breach' || it.thing === 'charbeam') {
+        // 破られた囲いと焼け落ちた梁は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+        const a = cam.angle + it.rot;
+        list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, a, 0, 1), shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
+        return;
+      }
       list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });
     });
     g.world.caches.forEach((c, i) => {
       if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;
       const rot = (i * 2.399) % (Math.PI * 2);
-      list.push({ key: keyOf(c.x, c.y), draw: () => this.drawModel(c.kind, g.cacheOpen[i] ? 1 : 0, c.x, c.y, cam.angle + rot, 0, 1, 1, 1) });
+      const ruin = burntAt(g.world, c.x, c.y) ? SCORCHED : 0;
+      list.push({ key: keyOf(c.x, c.y), draw: () => this.drawModel(c.kind, g.cacheOpen[i] ? 1 : 0, c.x, c.y, cam.angle + rot, ruin, 1, 1, 1) });
     });
 
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
@@ -2395,7 +2490,8 @@ export class Renderer {
       if (!inView(p.x, p.y, 30)) return;
       const spent = pileLeft(g, i) <= 0;
       const model: ModelName = p.kind === 'scrap' ? 'scrap' : p.kind === 'arms' ? 'arms' : 'rubble';
-      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
+      const ruin = burntAt(g.world, p.x, p.y) ? SCORCHED : 0;
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, ruin, 1, 1, 1.4) });
     });
 
     // 地面に落ちている物（縛った麻袋と、手前にこぼれた中身）。カメラを回しても中身が袋の陰に隠れないよう、
@@ -2956,16 +3052,16 @@ export class Renderer {
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
    * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
    */
-  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number): void {
+  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number): void {
     const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
     const ca = Math.cos(rot), sa = Math.sin(rot);
     const wx = x + u * ca - v * sa, wy = y + u * sa + v * ca, a = this.cam.angle + rot, key = keyOf(wx, wy);
     const see = occ && key > kKey;
     list.push({ key, draw: () => {
       this.occluding = occ;
-      this.drawModel('millwheel', 0, wx, wy, a, 0, 1, 1, 1, see);
+      this.drawModel('millwheel', 0, wx, wy, a, ruin, 1, 1, 1, see);
       this.occluding = false;
-    }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, 0, 1, 1) });
+    }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
@@ -4176,6 +4272,47 @@ export class Renderer {
   private mothTime = 0;
   /** このフレームの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
   private mothPts: number[] = [];
+
+  /**
+   * 火で落ちた廃村の熾火と、燻る家の跡の根元は、浄められるまで夜にほのかに灯り、ゆっくり明滅する（§51）。
+   * 夜は煤も煙も闇に沈むので、灯らないと燻っている町に見えない。昼は火の色が日に紛れるので灯さない。
+   */
+  private emitEmbers(g: Game, time: number): void {
+    const dk = this.frameDk;
+    if (dk < EMBER_DARK) return;
+    const world = g.world, cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    const W = this.canvas.width, H = this.canvas.height, low = this.fx !== 'high';
+    const seen = (x: number, y: number, m: number) => x > -m && y > -m && x < W + m && y < H + m;
+    const px = Math.max(1, z * esc);
+    e.fillStyle = 'rgb(255,128,44)';
+    for (const m of emberPoints(world)) {
+      if (world.sites[m.site]?.purified || settledOver(world, m.x, m.y)) continue;
+      const s = cam.toScreen(m.x, m.y, m.z);
+      if (!seen(s.x, s.y, 4)) continue;
+      e.globalAlpha = 0.8 * dk * (0.55 + 0.45 * Math.sin(time * 1.3 + m.ph));
+      e.fillRect(s.x * esc - px / 2, s.y * esc - px / 2, px, px);
+    }
+    // 燻る所の根元：煙の出る所の下の、ぼんやりした赤い照り。
+    const hr = 10 * z * esc;
+    for (const v of this.burntVents(world)) {
+      if (world.sites[v.site]?.purified || world.props[v.prop].hidden) continue;
+      const s = cam.toScreen(v.x, v.y, 1);
+      if (!seen(s.x, s.y, hr / esc)) continue;
+      const a = dk * (0.7 + 0.3 * Math.sin(time * 0.9 + v.x));
+      if (low) {
+        e.globalAlpha = 0.35 * a;
+        e.fillRect(s.x * esc - px, s.y * esc - px, px * 2, px * 2);
+        continue;
+      }
+      const glow = e.createRadialGradient(s.x * esc, s.y * esc, 0, s.x * esc, s.y * esc, hr);
+      glow.addColorStop(0, `rgba(255,110,40,${0.6 * a})`);
+      glow.addColorStop(1, 'rgba(255,90,30,0)');
+      e.globalAlpha = 1;
+      e.fillStyle = glow;
+      e.fillRect(s.x * esc - hr, s.y * esc - hr, hr * 2, hr * 2);
+    }
+    e.globalAlpha = 1;
+  }
 
   /** 羽を開いた蛾は、火の光を白く返して瞬く（火の粉の橙と見分けがつく）。 */
   private emitMoths(): void {

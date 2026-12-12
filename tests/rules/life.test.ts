@@ -9,7 +9,7 @@ import * as Birth from '../../src/game/birth';
 import { Rng } from '../../src/core/rng';
 import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
-import { noRaids, jumpToDusk, jumpToDawn, toDawn, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
+import { noRaids, jumpToDusk, jumpToDawn, toDawn, toDay, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
 import * as Life from '../../src/game/life';
 
 /** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
@@ -245,5 +245,37 @@ describe('LOD', () => {
     Life.updateDetail(g, false);
     expect(g.detailed.has(s.id)).toBe(true);
     expect(kr.inside).toBeNull();
+  });
+});
+
+describe('数字で進める集落の働き手', () => {
+  test('主人公はその場にいないので、数字で進める集落の働き手に数えない（主人公一人が農夫でも畑は手入れされない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    hero.job = 'farmer';
+    for (const r of g.rOf(s)) if (r !== hero && r.job === 'farmer') r.job = 'gatherer';
+    const farms = g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
+    expect(farms.length, '始まりの集落に畑がある').toBeGreaterThan(0);
+    expect(seasonOf(g.cal, g.clock.day), '冬でない').not.toBe(3);
+    expect(farms.some((f) => !g.world.blightSpot(f.x, f.y)), '穢れていない畑がある').toBe(true);
+    for (const f of farms) f.growth = 0;
+    Life.abstractTick(g, s, 60);
+    for (const f of farms) expect(f.growth).toBe(0);
+    // 時が流れる間は、主人公は自分の集落で暮らしているので、務めの分だけ働く。
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    try {
+      Life.abstractTick(g, s, 60);
+      expect(farms.some((f) => f.growth! > 0)).toBe(true);
+    } finally {
+      g.flowing = null;
+    }
+    for (const f of farms) f.growth = 0;
+    // 同じ所で、ほかの住民が農夫なら育つ（季節や穢れのせいで育たないのではない）。
+    const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')!;
+    farmer.job = 'farmer';
+    Life.abstractTick(g, s, 60);
+    expect(farms.some((f) => f.growth! > 0)).toBe(true);
   });
 });
