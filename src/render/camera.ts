@@ -24,13 +24,16 @@ const SETTLE = 0.002;
 /** 画面の点に写る地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
 const TO_WORLD_STEP = 2;
 
+/** カメラが止まる向きの、世界の軸からのずれ（ラジアン）。止まる向きはこれに 45° の倍数を足した所。 */
+export const CAM_BASE = Math.PI / 8;
+
 export class Camera {
   x = 0;
   y = 0;
   /** 0..7（45° 刻み）。 */
   rotIndex = 0;
   /** 向きの基準のずれ（ラジアン）。rotIndex 0 の時に見る向き。 */
-  base = Math.PI / 8;
+  base = CAM_BASE;
   angle = this.base;
   /** 1 単位を何 CSS 画素で描くか。frame と窓の高さから fit で決める。 */
   zoom = 2.6;

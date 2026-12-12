@@ -495,7 +495,7 @@ export class Renderer {
   /** 今の描画の時刻（秒）。 */
   private now = 0;
   private lastTime = 0;
-  /** カメラが回っていない（向きが 45° の刻みに止まっている）か。止まっている間だけ隣の向きを先に焼く。 */
+  /** カメラが回っていない（向きが止まる向き cam.aim() に揃っている）か。止まっている間だけ隣の向きを先に焼く。 */
   private camStill = false;
   /** 昼の影の絵と、このフレームの太陽。 */
   private shadowCv: HTMLCanvasElement | null = null;

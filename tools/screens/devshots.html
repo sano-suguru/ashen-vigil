@@ -9,6 +9,7 @@
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
 import { getBaked, beginBakeFrame, setSnow, SQ } from '/src/render/stack.ts';
+import { CAM_BASE } from '/src/render/camera.ts';
 import { BUILDING_SCALE, PROP_SCALE } from '/src/game/constants.ts';
 import * as F from '/src/art/figures.ts';
 // 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
@@ -111,7 +112,7 @@ if (view === 'stack') {
   drawBaked(name, 0, 0.5, 980, 700, 1.4);
   // ④ 回転
   text('④ 角度ごとに焼いてキャッシュ（カメラは 45° 刻みで回る）', 760, 760, INK);
-  for (let i = 0; i < 8; i++) drawBaked(name, 0, (i * Math.PI) / 4 + Math.PI / 8, 800 + i * 88, 960, 0.45);
+  for (let i = 0; i < 8; i++) drawBaked(name, 0, (i * Math.PI) / 4 + CAM_BASE, 800 + i * 88, 960, 0.45);
 } else if (view === 'models') {
   const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder'];
   const items = [];
