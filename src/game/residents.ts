@@ -3385,7 +3385,7 @@ export function onDawn(g: Game): void {
     assignHomes(g, s);
     marriages(g, s);
     births(g, s);
-    assignJobs(g, s);
+    assignJobs(g, s, true);
   }
   regrowTrees(g);
 }
@@ -3480,13 +3480,16 @@ export function births(g: Game, s: Settlement): void {
   }
 }
 
-/** 空いた役目を埋める。 */
-export function assignJobs(g: Game, s: Settlement): void {
+/**
+ * 空いた役目を埋める。dawn（夜明けの割り振り。Residents.onDawn から一日に一度）の時だけ、欠けた見張りを一人ずつ埋める
+ * （人が来た・鍛冶場ができた・年が明けた時に呼ばれても、昼のうちに採集人を持ち場へ回したり、一度の夜明けに二人回したりしない）。
+ */
+export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
+  const n = adults.length + (g.rOf(s).some((r) => r.id === g.heroRid && r.age >= 15) ? 1 : 0); // 集落の大きさには主人公も入れる
   const want = (): Job => {
-    const n = adults.length + (g.rOf(s).some((r) => r.id === g.heroRid && r.age >= 15) ? 1 : 0); // 集落の大きさには主人公も入れる
     if (count('priest') < 1) return 'priest';
     if (count('carpenter') < 1) return 'carpenter';
     // 集落の得意な仕事（設計書 §17）。
@@ -3496,7 +3499,7 @@ export function assignJobs(g: Game, s: Settlement): void {
     if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';
     if (sp === 'gatherer' && n >= 4 && count('gatherer') < Math.ceil(n / 4)) return 'gatherer';
     if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
-    if (n >= 5 && count('watchman') < Math.floor(n / 4)) return 'watchman';
+    if (adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
     if (smithyUp && count('blacksmith') < 1) return 'blacksmith';
@@ -3531,6 +3534,28 @@ export function assignJobs(g: Game, s: Settlement): void {
     const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
+  // 見張りが目安（watchWant。新しい大人に割り振る時と同じ）より欠けていれば、夜明けに、持ち場に立てる採集人を一人見張りに回す（戦う
+  //   技の高い人から）。見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと
+  //   殺される。数えるのは長く持ち場を離れていない見張り（感染した・柵の外へ出された・隠れた見張りは、治るまで・戻るまで立たない。
+  //   眠っている・倒れているのは、すぐ戻るので数える。数えないと、夜明けごとに回してしまう）。回すのは、今すぐ持ち場に立てる採集人。
+  //   採集人は一人は残す（木と石が止まると柵を直せない）。見張りを採集人に戻すことはしない（治って戻った見張りの分、目安より一人多く
+  //   なるだけ。戻すと、小さな集落や人の減った集落が要る見張りまで失う）。
+  if (dawn) {
+    const pick = adults.filter((r) => r.job === 'gatherer' && onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50);
+    const guards = adults.filter((r) => r.job === 'watchman' && onPost(r));
+    const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
+    if (guards.length < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort(byFight)[0], 'watchman');
+  }
+}
+
+/** 長く持ち場を離れていない（感染していない・柵の外へ出されていない・隠れていない）か。見張りの数を数える時に使う。 */
+function onPost(r: Resident): boolean {
+  return r.infectedDay == null && r.exiled == null && !r.hidden;
+}
+
+/** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
+function watchWant(n: number): number {
+  return n >= 5 ? Math.floor(n / 4) : 0;
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {

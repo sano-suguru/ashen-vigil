@@ -100,7 +100,7 @@ for (const seed of SEEDS) {
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
         g.body.x = sc.x + (sc.hero ?? 0); g.body.y = sc.y + (sc.hero ?? 0) * 1.6;
-        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
         r.cam.x = sc.x; r.cam.y = sc.y - 10;
         g.update(1 / 30, null);
         g.undead.length = 0;
