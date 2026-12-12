@@ -2174,10 +2174,9 @@ export class Renderer {
     for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
   }
 
-  /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   /**
    * 火で落ちた廃村の家の跡と目印は、生きた集落の建物が焼け落ちる時と同じ傷みで煤けさせて描く（模型は作り直さない）。
-   * 家の跡はもとから崩れた形なので崩れも焦げも中ほどに、目印は形が分かるように軽く、ほぼ焦げだけにする。
+   * 家の跡はもとから崩れた形なので、さらに崩して深く焦がす。目印は何の町だったか分かるように、崩さず焦げだけにする（SCORCHED）。
    */
   private burntProps(world: Game['world']): Map<number, number> {
     const props = world.props;
@@ -2219,6 +2218,7 @@ export class Renderer {
     return list;
   }
 
+  /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
     // 足元が手前の持ち上がった台に隠れた物の影は、台の上に落ちて見えるので落とさない（影の落ちる低い所も、たいてい隠れている）。
     if (alpha < 0.5 || this.cam.buried(x, y) > 1) return;
