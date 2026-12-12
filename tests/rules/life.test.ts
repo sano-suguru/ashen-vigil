@@ -258,11 +258,13 @@ describe('数字で進める集落の働き手', () => {
     for (const r of g.rOf(s)) if (r !== hero && r.job === 'farmer') r.job = 'gatherer';
     const farms = g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
     expect(farms.length, '始まりの集落に畑がある').toBeGreaterThan(0);
+    expect(seasonOf(g.cal, g.clock.day), '冬でない').not.toBe(3);
+    expect(farms.some((f) => !g.world.blightSpot(f.x, f.y)), '穢れていない畑がある').toBe(true);
     for (const f of farms) f.growth = 0;
     Life.abstractTick(g, s, 60);
     for (const f of farms) expect(f.growth).toBe(0);
     // 同じ所で、ほかの住民が農夫なら育つ（季節や穢れのせいで育たないのではない）。
-    const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15)!;
+    const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')!;
     farmer.job = 'farmer';
     Life.abstractTick(g, s, 60);
     expect(farms.some((f) => f.growth! > 0)).toBe(true);

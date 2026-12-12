@@ -276,7 +276,7 @@ describe('務めの割り当て', () => {
     const others = () => g.rOf(s).filter((r) => r !== hero);
     const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
     reset();
-    expect(others().some((r) => r.age >= 15 && r.job === 'gatherer')).toBe(true);
+    expect(others().filter((r) => r.age >= 15 && r.job === 'gatherer').length, '採集人が二人いる（一人を狩人にしても回せる）').toBeGreaterThanOrEqual(2);
     Residents.assignJobs(g, s);
     expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
     expect(hero.job).toBe('farmer');

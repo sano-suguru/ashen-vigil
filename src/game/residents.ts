@@ -3418,10 +3418,11 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
-  // 出来上がった畑があるのに農夫がいなければ、採集人を一人農夫に回す（感染していない人から）。農夫が開拓や移り住みで出ていった後に
-  //   誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人一人では集落を養えない。狩人は回さない（狩りが止まる）。
-  if (count('farmer') === 0 && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken)) {
-    const c = adults.filter((r) => r.job === 'gatherer').sort((a, b) => (a.infectedDay != null ? 1 : 0) - (b.infectedDay != null ? 1 : 0) || skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
+  // 実る畑（出来上がって、穢れた地面の上でない）があるのに農夫がいなければ、感染していない採集人を一人農夫に回す。農夫が開拓や
+  //   移り住みで出ていった後に誰も畑に戻らないと、実った畑を刈る者がいないまま蓄えが尽きて飢える。狩人一人では集落を養えない。
+  //   狩人は回さない（狩りが止まる）。
+  if (count('farmer') === 0 && g.bOf(s).some((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y))) {
+    const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
 }
