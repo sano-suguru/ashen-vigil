@@ -120,7 +120,7 @@ function rigClimb(l: Look, f: number): Rig {
   const fem = l.sex === 'f', crouch = 0.4;
   const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
   // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
-  const shz = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2) - 0.8, shx = fem ? 3.5 : 3.9;
+  const shz = hip + torsoLen(l) - 0.8, shx = fem ? 3.5 : 3.9;
   // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
   const s = [1, 0, -1, 0][f];
   // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
@@ -375,6 +375,70 @@ export function charred(l: Look, r = 1): Model {
   cache.set(key, m);
   return m;
 }
+/**
+ * 飢えて死んだ骸（飢えで落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形から胴の両脇を削って痩せさせ、腹をへこませ、
+ * 服は色の抜けたぼろにして、胸の裂け目から肋の浮いた肌を覗かせる。人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
+ */
+export function starved(l: Look, r = 1): Model {
+  const key = `starved:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
+  // 胴の長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。胴は首（頭の下の端）から肩と腰の間の長さまで。
+  // 帯から下のスカートと子どもの衣も胴と同じ部位なので、部位だけで測ると裾まで胴に数えてしまう。
+  let neck = -1;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Head) neck = Math.max(neck, j);
+  const jlo = neck + 1, jhi = jlo + Math.round(torsoLen(l) * r) - 1, jmid = (jlo + jhi) / 2;
+  const inTorso = (j: number) => j >= jlo && j <= jhi;
+  // 胴の幅は段（j）ごとに測る（肩と腰で幅が違う）。
+  const ilo = new Int16Array(c.d).fill(9999), ihi = new Int16Array(c.d).fill(-1);
+  for (let k = 0; k < c.h; k++)
+    for (let j = jlo; j <= Math.min(jhi, c.d - 1); j++)
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo[j] = Math.min(ilo[j], i); ihi[j] = Math.max(ihi[j], i); }
+  const open = (i: number, j: number, k: number) => k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++) {
+        const at = c.idx(i, j, k), src = c.mat[at];
+        if (!src) continue;
+        const torso = c.part[at] === Part.Body && inTorso(j);
+        // 胴の両脇を削る（子どもの細い胴は削ると途切れるので削らない）。
+        if (torso && ihi[j] - ilo[j] >= 5 && (i === ilo[j] || i === ihi[j])) continue;
+        // 腹（胴の下半分）の上の面を一段削って、へこませる。
+        if (torso && j > jmid && k > 1 && open(i, j, k)) continue;
+        const to = m.idx(i, j, k);
+        m.part[to] = c.part[at];
+        if (src === SKIN || src === SKIN_SH) m.mat[to] = src === SKIN ? ST_SKIN : ST_SKIN_D;
+        else if (src === HAIR) m.mat[to] = ST_HAIR;
+        // 胸（胴の上半分）の上の面は、ぼろが裂けて肌が覗き、肋が横の筋になって浮く。
+        else if (torso && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
+        else m.mat[to] = hsh(i * 0.4, j * 0.4, k * 0.5, 84) < 0.3 ? ST_RAG_D : ST_RAG;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 腰から肩までの胴の長さ（体を作る所と、飢えた骸で胴を測る所で同じ値を使う）。女の胴は一段短い。 */
+function torsoLen(l: Look): number {
+  return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
+}
+/**
+ * 飢えた骸の色：血の気の失せた灰色の肌と、肋の影、灰色の髪、暗いぼろ。布の亡骸と同じほどの暗さにする（明るい黄土色だと、
+ * 穢れの元の光を受けて黄色い塊に飛ぶ）。肌とぼろの明暗の差で、横たわる人の形と肋を読ませる。
+ */
+const ST_SKIN = 1, ST_SKIN_D = 2, ST_RIB = 3, ST_HAIR = 4, ST_RAG = 5, ST_RAG_D = 6;
+const STARVED_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x86847a, 0.16, 0.34) },
+  { r: ramp(0x6c6a60, 0.14, 0.34) },
+  { r: ramp(0x3a3830, 0.12, 0.3) },
+  { r: ramp(0x5a5a56, 0.14, 0.34) },
+  { r: ramp(0x3e3a32, 0.14, 0.32) },
+  { r: ramp(0x2e2a24, 0.12, 0.3) },
+];
+
 /** 焼けた骸の色：炭の黒と焦げ茶、上に積もった灰、ひびの残り火（夜に光る）。 */
 const CH_CHAR = 1, CH_CHAR2 = 2, CH_ASH = 3, CH_EMBER = 4;
 const CHAR_MATS: Mat[] = [
@@ -470,12 +534,12 @@ const FALLEN_H = 16;
  * 手の物は落としている。前（+y）が地面の側、上（+z）が頭の先。
  */
 function fallenRig(l: Look, f: number): Rig {
-  const kid = l.age === 'child', fem = l.sex === 'f';
+  const kid = l.age === 'child';
   const k = kid ? 0.6 : 1;
   const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
   r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
   // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
-  const sho = kid ? 11.6 : (l.age === 'elder' ? 10 : 11) + (fem ? 7.3 : 8.2);
+  const sho = (kid ? 6 : l.age === 'elder' ? 10 : 11) + torsoLen(l);
   const ground = 2.6 * k;
   const fwd = (side: number): [V3, V3] => [[side * 3.0 * k, ground, sho + 3.2 * k], [side * 1.7 * k, ground + 0.4, sho + 7.4 * k]];
   const back = (side: number): [V3, V3] => [[side * 3.8 * k, ground, sho - 3.0 * k], [side * 2.6 * k, ground + 0.4, sho + 1.0 * k]];
@@ -523,7 +587,7 @@ function build(l: Look, g: Rig, r: number): Model {
   const apr = herb || G.apron === 'short'; // 胸当てのある短い前掛け（薬師・大工）
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
-  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
+  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + torsoLen(l);
   const pivot: V3 = [0, 0, hip];
   // 胴の傾き（前へ倒す）と、ひねり（腰を軸に回す）。胴の中の点を世界へ・世界の点を胴の中へ。
   // ひねりは胴の軸まわりで、高さで変わる：帯から下は回さず（脚・裾は前のまま）、肩でいっぱいに回し、首から上は戻す
