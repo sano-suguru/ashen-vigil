@@ -1350,8 +1350,9 @@ function storehouse(): VoxelModel {
     // 屋根の一番下の層より下に収める（屋根の板に食い込むと、斜面に削った板の上に戸の色が出る）。
     for (let y = 9; y <= 12; y++) for (let z = 14; z <= 16; z++) m.put(x, y, z, y === 9 || y === 12 || z === 16 ? C.timber[0] : shade(C.wood[3], 0.7));
     if (dir === 1) {
-      m.box(x + 1, 10, 20, x + 3, 11, 20, C.timber[1]);
-      m.box(x + 3, 10, 13, x + 3, 10, 19, C.rope);
+      // 腕は棟木を妻の外へ延ばした物。屋根の上に載せると、斜面に削った板との間が透けて浮いて見える。
+      m.box(x - 1, 10, 19, x + 3, 11, 19, C.timber[1]);
+      m.box(x + 3, 10, 13, x + 3, 10, 18, C.rope);
       m.box(x + 3, 10, 12, x + 3, 10, 12, C.iron);
     }
   }

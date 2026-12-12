@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { buildModel } from '../../src/art/models';
+import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
   // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫）。
-  const fine = [...Array(7).keys()].map((v) => ['house', v] as const).concat([['storehouse', 0]] as const);
+  const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0]];
 
   test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
     let models = 0;
