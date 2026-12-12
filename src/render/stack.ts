@@ -1088,8 +1088,10 @@ const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
 /** 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。 */
 function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
-  const grain = 1 + Math.floor(hash3(plank, course * side, 71) * 4);
-  const split = u === grain && hash3(plank, course * side, 72) < 0.3;
+  // 東西の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
+  const row = course * 2 + (side > 0 ? 1 : 0);
+  const grain = 1 + Math.floor(hash3(plank, row, 71) * 4);
+  const split = u === grain && hash3(plank, row, 72) < 0.3;
   // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
   if (v === 3) return split ? 0.62 : 0.81;
   if (u === 0) return 0.86;

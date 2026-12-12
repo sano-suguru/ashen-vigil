@@ -66,6 +66,7 @@ export interface LightSource {
   pulse?: boolean;
   /** 人の住む家の灯り（描画用。蛾が寄る）。 */
   home?: boolean;
+  /** 灯るガラスを持つ石の小屋（house の variant 1）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。 */
   cottageId?: number;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
