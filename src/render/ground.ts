@@ -1014,6 +1014,8 @@ export class Ground {
     }
     this.swap = null;
     this.swaps++;
+    // 前の段の雪で焼きかけの塊は、焼き上がると前の段の絵のまま残るので捨てる（替わり目の外では、輪の焼き直し待ちは焼かない）。
+    if (this.job?.old) this.job = null;
   }
 
   /** 焼き直す範囲を捨てる。 */
@@ -1329,7 +1331,6 @@ export class Ground {
     // 見えてきた塊を前の段の雪で焼いてしまう前に（下の get より先に）終える。
     if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) {
       this.endSwap(this.swap.fade === this.swap.fade);
-      if (this.job?.old) this.job = null;
     }
     const shown = this.drawList;
     shown.length = 0;

@@ -465,6 +465,24 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
+  test('溶かし終えた時に、前の段の雪で焼きかけの塊は捨てる', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      const x = inner as unknown as { job: { old: boolean } | null; startBake: (w: unknown, cx: number, cy: number, old: boolean) => { old: boolean } };
+      const cx = Math.floor(view.x1 / CHUNK) + 5, cy = Math.floor(g.body.y / CHUNK);
+      x.job = x.startBake(g.world, cx, cy, true);
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).toBeNull();
+      expect(x.job?.old ?? false).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('溶かす途中でまた替わったら、新しい絵のなかった塊は前の段の絵も焼き直す', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
