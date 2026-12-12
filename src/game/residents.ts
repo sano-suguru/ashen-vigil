@@ -3385,7 +3385,7 @@ export function onDawn(g: Game): void {
     assignHomes(g, s);
     marriages(g, s);
     births(g, s);
-    assignJobs(g, s);
+    assignJobs(g, s, true);
   }
   regrowTrees(g);
 }
@@ -3480,8 +3480,11 @@ export function births(g: Game, s: Settlement): void {
   }
 }
 
-/** 空いた役目を埋める。 */
-export function assignJobs(g: Game, s: Settlement): void {
+/**
+ * 空いた役目を埋める。dawn（夜明けの割り振り。Residents.onDawn から一日に一度）の時だけ、見張りの欠けと余りを一人ずつ直す
+ * （人が来た・鍛冶場ができた・年が明けた時に呼ばれても、昼のうちに採集人を持ち場へ回したり、一度の夜明けに二人回したりしない）。
+ */
+export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
@@ -3531,13 +3534,18 @@ export function assignJobs(g: Game, s: Settlement): void {
     const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
-  // 見張りが目安（watchWant。新しい大人に割り振る時と同じ）より欠けていれば、感染していない採集人を一人見張りに回す（戦う技の高い
-  //   人から）。見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと殺される。
-  //   柵の外へ出された見張りは数えない（感染した見張りは治れば戻るので数える。数えないと、治った後に見張りが多すぎるまま残る）。
-  //   夜のうちには回さない（籠もっている人を持ち場へ出さない。夜明けに回す）。採集人は一人は残す（木と石が止まると柵を直せない）。
-  const guards = adults.filter((r) => r.job === 'watchman' && r.exiled == null).length;
-  const pick = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null);
-  if (!g.night && guards < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort((a, b) => skillOf(b, 'fight') - skillOf(a, 'fight'))[0], 'watchman');
+  // 見張りが目安（watchWant。新しい大人に割り振る時と同じ）より欠けていれば、夜明けに、持ち場に立てる採集人を一人見張りに回す（戦う
+  //   技の高い人から）。見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと
+  //   殺される。数えるのは持ち場に立てる見張りだけ（感染した・柵の外へ出された見張りは、治るまで立たない）。治って戻り目安より多く
+  //   なれば、立てる見張りのうち戦う技のいちばん低い人を採集人に戻す。採集人は一人は残す（木と石が止まると柵を直せない）。
+  if (dawn) {
+    const stand = (r: Resident) => r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null && r.slumberT == null && !r.down;
+    const guards = adults.filter((r) => r.job === 'watchman' && stand(r));
+    const pick = adults.filter((r) => r.job === 'gatherer' && stand(r));
+    const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
+    if (guards.length < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort(byFight)[0], 'watchman');
+    else if (guards.length > watchWant(n)) setJob(g, s, guards.sort(byFight)[guards.length - 1], 'gatherer');
+  }
 }
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */

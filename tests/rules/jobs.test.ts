@@ -310,7 +310,7 @@ describe('務めの割り当て', () => {
     }
   });
 
-  test('見張りが欠けたら、目安（大人 5 人以上で 4 人に一人）まで採集人を見張りに回す（一度に一人）', () => {
+  test('見張りが欠けたら、夜明けに一人ずつ採集人を見張りに回し、目安より多くなれば採集人に戻す', () => {
     const g = newGame();
     const s = g.home, hero = g.resident(g.heroRid)!;
     addAdults(g, s, 8);
@@ -319,38 +319,27 @@ describe('務めの割り当て', () => {
     const keep = new Set<number>();
     for (const j of ['priest', 'carpenter']) { const k = others().find((r) => r.job === j); if (k) keep.add(k.id); }
     for (const r of others()) if (!keep.has(r.id)) r.job = 'gatherer';
-    const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-    const want = Math.floor(adults / 4);
+    const watch = () => others().filter((r) => r.job === 'watchman');
+    const want = Math.floor(g.rOf(s).filter((r) => r.age >= 15).length / 4);
     expect(want, '見張りを置く大きさ').toBeGreaterThanOrEqual(2);
+    // 夜明けの割り振りでないと回さない（人が来た時などに、昼のうちに持ち場へ回さない）。
     Residents.assignJobs(g, s);
-    expect(others().filter((r) => r.job === 'watchman').length).toBe(1);
-    for (let i = 0; i < want + 2; i++) Residents.assignJobs(g, s);
-    expect(others().filter((r) => r.job === 'watchman').length).toBe(want);
-    // 感染した見張りは治れば戻るので数える（治った後に見張りが多すぎるまま残らない）。
-    const sick = others().find((r) => r.job === 'watchman')!;
+    expect(watch().length).toBe(0);
+    Residents.assignJobs(g, s, true);
+    expect(watch().length, '一度に一人').toBe(1);
+    for (let i = 0; i < want + 2; i++) Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(want);
+    // 感染した見張りは治るまで立たないので、代わりを回す。治って多くなれば、一人を採集人に戻す。
+    const sick = watch()[0];
     sick.infectedDay = g.clock.day;
-    try {
-      Residents.assignJobs(g, s);
-      expect(others().filter((r) => r.job === 'watchman').length).toBe(want);
-    } finally {
-      sick.infectedDay = undefined;
-    }
-    // 柵の外へ出された見張りは数えない。
-    sick.exiled = g.clock.day;
-    try {
-      Residents.assignJobs(g, s);
-      expect(others().filter((r) => r.job === 'watchman' && r.exiled == null).length).toBe(want);
-    } finally {
-      sick.exiled = undefined;
-    }
+    Residents.assignJobs(g, s, true);
+    expect(watch().filter((r) => r.infectedDay == null).length).toBe(want);
+    sick.infectedDay = undefined;
+    Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(want);
     // 採集人は一人は残す。
-    for (let i = 0; i < 20; i++) { for (const r of others()) if (r.job === 'watchman') r.job = 'farmer'; Residents.assignJobs(g, s); }
+    for (let i = 0; i < 20; i++) { for (const r of watch()) r.job = 'farmer'; Residents.assignJobs(g, s, true); }
     expect(others().filter((r) => r.job === 'gatherer').length).toBeGreaterThanOrEqual(1);
-    // 夜のうちには回さない。
-    jumpToDusk(g);
-    for (const r of others()) if (r.job === 'watchman') r.job = 'gatherer';
-    Residents.assignJobs(g, s);
-    expect(others().filter((r) => r.job === 'watchman').length).toBe(0);
   });
 
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
