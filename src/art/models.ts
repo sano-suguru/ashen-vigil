@@ -499,8 +499,9 @@ function roof(m: VoxelModel, r: RoofSpec): RoofInfo {
   return { top, thick };
 }
 
-/** 切妻の三角壁。 */
-/** under：屋根の一番下の層より何段下で妻壁を止めるか（板屋根を斜面に削って焼く家は、削った板の間から石の角が覗かないよう 1）。 */
+/**
+ * 切妻の三角壁。under：屋根の一番下の層より何段下で止めるか（板屋根を斜面に削って焼く家は、削った板の間から石の角が覗かないよう 1）。
+ */
 function gables(m: VoxelModel, r: RoofSpec, info: RoofInfo, bx0: number, by0: number, bx1: number, by1: number, zFrom: number, col: (u: number, z: number, x: number, y: number) => number, under = 0): void {
   if (r.axis === 'x') {
     for (const x of [bx0, bx1])
