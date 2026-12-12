@@ -5,6 +5,9 @@
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
 import { PAD_HARD, type LiftField } from './lift';
+
+// 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const PAD_SOFT = PAD_HARD - 0.5;
 import { SUN_DIR } from './sun';
 
 /** 網の目の間隔（ワールドの単位）。崖の壁（幅 6）を二目以上で受ける。 */
@@ -95,7 +98,8 @@ void main() {
     // 土台の縁はドット絵に合わせてぼかさない（ぼかすと、作った絵のような柔らかい縁になった）。
     float wall = pad ? step(0.0, d) * step(0.15, v_wall.y) : smoothstep(-aa, aa, d) * smoothstep(0.15, 0.45, v_wall.y);
     vec2 up = v_g / s;
-    if (abs(v) < HALF && wall < 1.0) {
+    // 土台の v は土手の幅で縮めた値で距離ではないので、写さない（土台の縁はぼかさないので、垂れ込む所もない）。
+    if (abs(v) < HALF && wall < 1.0 && !pad) {
       // 壁へ垂れ込んだ所：すぐそばの平らな所（上の縁なら台の上、下の縁なら足元）の絵を写す。
       vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
       c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
@@ -352,7 +356,7 @@ export class GroundGL {
         // 壁の上と下の折れ目の近くの点は、折れ目の上へ寄せる。網の三角が折れ目をまたぐと、壁の縁がのこぎりの歯になる。
         // 寄せるのは等高線に直角に、目の間隔の半分より短く：並びは入れ替わらず、三角は裏返らない。
         // 土台の石積み（硬さ PAD_HARD から）は v を土手の幅で縮めて入れているので、距離として寄せられない。寄せない。
-        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A && w.hard < PAD_HARD - 0.5) {
+        if (i > 0 && j > 0 && i < MN - 1 && j < MN - 1 && w.a > SNAP_A && w.hard < PAD_SOFT) {
           const crease = Math.abs(w.v - WALL_TOP) < SNAP ? WALL_TOP : Math.abs(w.v - WALL_BOT) < SNAP ? WALL_BOT : NaN;
           if (crease === crease) {
             x += w.nx * (w.v - crease); y += w.ny * (w.v - crease);

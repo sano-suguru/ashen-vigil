@@ -1,5 +1,6 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
-// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けた時と、坂に物を建てた・取り払った時（土台。下）は高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
+// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる（forget）。
+// 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
 
