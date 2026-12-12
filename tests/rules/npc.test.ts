@@ -13,7 +13,7 @@ import * as Life from '../../src/game/life';
 import * as Travel from '../../src/game/travel';
 import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
-import { cellCenter, standCell } from '../../src/world/nav';
+import { cellCenter, findPath, residentPassable, standCell } from '../../src/world/nav';
 import { CELL } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 const dayLenOf = (g: Game) => dayLen(g.cal, g.clock.day);
@@ -353,9 +353,21 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     const { s, n, ruin } = needsIron(g);
     teleport(g, s.x, s.y + 60);
     expect(g.detailed.has(s.id)).toBe(true);
-    // 往復できる近さに廃村を寄せる。
-    ruin.x = s.x + 500; ruin.y = s.y;
-    g.world.piles.forEach((q) => { if (q.siteId === ruin.id) { q.x = ruin.x + (q.x % 30); q.y = ruin.y + (q.y % 20); } });
+    // 往復できる近さに廃村を寄せる。寄せた先が崖や水なら掘りに行けないので、山の前（掘る時に立つ所）がどれも歩けて、
+    // 騎士から道が引ける向きを探す。
+    const piles = g.world.piles.filter((q) => q.siteId === ruin.id);
+    const spotsAt = (x: number, y: number) => piles.map((q) => ({ x: x + (q.x % 30), y: y + (q.y % 20) }));
+    const reachable = (x: number, y: number) => spotsAt(x, y).every((p) =>
+      residentPassable(g.world, g.world.cellOf(p.x, p.y + 10)) && findPath(g.world, n.x, n.y, p.x, p.y + 10, -1, 20000) != null);
+    let to: { x: number; y: number } | undefined;
+    for (let i = 0; i < 24 && !to; i++) {
+      const a = (i / 24) * Math.PI * 2, x = s.x + Math.cos(a) * 500, y = s.y + Math.sin(a) * 500;
+      if (reachable(x, y)) to = { x, y };
+    }
+    expect(to).toBeDefined();
+    const spots = spotsAt(to!.x, to!.y);
+    ruin.x = to!.x; ruin.y = to!.y;
+    piles.forEach((q, i) => { q.x = spots[i].x; q.y = spots[i].y; });
     g.clock.t = dayLenOf(g) * 0.4;
     // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
     n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;

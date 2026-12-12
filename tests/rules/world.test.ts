@@ -10,6 +10,7 @@ import { townLabel } from '../../src/world/history';
 import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FOREST, RAGGED_OUT, CACHE_LEAN } from '../../src/world/world';
 import { B_HIGH, B_SWAMP, B_FOREST, B_FARM } from '../../src/world/terrain';
 import { Rng } from '../../src/core/rng';
+import { SPECIALS } from '../../src/world/specials';
 import { kindAt } from '../../src/game/wildlife';
 import { valueNoise } from '../../src/core/rng';
 import { CELL, RING_R } from '../../src/game/constants';
@@ -287,12 +288,29 @@ describe('負荷対策（§14）', () => {
 
 describe('崩れた大橋の置き場所（§48）', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
-    // この三つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い。
+    // くじで大橋が選ばれるかは世界の形で変わるので、大橋を直に置かせる。太さの上位30か所を、どれも始まりの集落の上
+    // （置けない所）にして、その後ろに本当の候補を並べる。作り置きの世界は汚さないよう、世界は新しく作る。
+    type Spot = { x: number; y: number; s: number };
+    type Inner = {
+      bigRiverSpots(): Spot[];
+      siteRoom(x: number, y: number, r: number, gap: number, onRiver: boolean, edge: number): boolean;
+      placeSpecial(rng: Rng, id: 'bridge'): boolean;
+    };
+    const SITE_EDGE = 550; // world.ts の SITE_EDGE
     for (const seed of [7, 11, 12]) {
-      const w = new World(seed);
+      const w = new World(seed), inner = w as unknown as Inner;
+      const real = inner.bigRiverSpots();
+      const farFromStarts = (p: { x: number; y: number }) => w.starts.every((st) => Math.hypot(st.x - p.x, st.y - p.y) >= 900);
+      const placeable = real.filter((p) => farFromStarts(p) && inner.siteRoom(p.x, p.y, SPECIALS.bridge.r, 300, true, SITE_EDGE));
+      expect(placeable.length, `seed ${seed}: 置ける所がない`).toBeGreaterThan(0);
+      const top = Array.from({ length: 30 }, () => ({ x: w.starts[0].x, y: w.starts[0].y, s: real[0].s + 1 }));
+      inner.bigRiverSpots = () => [...top, ...real];
+      w.brokenBridge = null;
+      expect(inner.placeSpecial(new Rng(seed), 'bridge'), `seed ${seed}`).toBe(true);
       expect(w.brokenBridge, `seed ${seed}`).toBeTruthy();
       const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
-      expect(w.starts.every((p) => Math.hypot(p.x - s.x, p.y - s.y) >= 900)).toBe(true);
+      expect(farFromStarts(s)).toBe(true);
+      expect(placeable.some((p) => p.x === s.x && p.y === s.y)).toBe(true);
     }
   });
 });
