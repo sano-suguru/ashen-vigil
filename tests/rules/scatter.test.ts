@@ -243,27 +243,36 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 });
 
 describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の決まり 1・3）', () => {
-  test('石は崩れた家の脇の瓦礫のまわりに、骨は祭壇の跡と残された壺・木箱のまわりに寄る', () => {
-    const g = newGame();
-    const s = fencedOf(g);
-    s.stock.food = 60; s.stock.wood = 60;
-    Places.fall(g, s);
-    const site = g.world.sites[s.ruinSiteId!];
-    const piles = g.world.piles.filter((p) => p.siteId === site.id);
-    const caches = g.world.caches.slice(g.world.genCacheCount);
-    expect(piles.length).toBeGreaterThan(0);
-    const all = around(g, s.x, s.y, 150).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < 100);
-    const stones = all.filter((d) => d.name === 'stones'), bones = all.filter((d) => d.name === 'bonebits');
-    expect(stones.length + bones.length).toBeGreaterThan(5);
-    const nearPile = (d: { x: number; y: number }) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
-    const nearDeath = (d: { x: number; y: number }) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
-    // 跡の中の一様な点と比べる。
-    const pts: { x: number; y: number }[] = [];
-    for (let y = s.y - 100; y < s.y + 100; y += 9) for (let x = s.x - 100; x < s.x + 100; x += 9) if (Math.hypot(x - s.x, y - s.y) < 100 && g.world.groundAt(x, y) === G_RUIN) pts.push({ x, y });
-    const rate = (a: { x: number; y: number }[], f: (d: { x: number; y: number }) => boolean) => a.filter(f).length / Math.max(1, a.length);
-    expect(rate(stones, nearPile)).toBeGreaterThan(rate(pts, nearPile));
-    expect(bones.length).toBeGreaterThanOrEqual(3);
-    expect(rate(bones, nearDeath)).toBeGreaterThan(rate(pts, nearDeath));
+  test('石は崩れた家の脇の瓦礫のまわりに、骨は穢れの元と残された壺・木箱のまわりに寄る', () => {
+    // 一つの跡の飾りは数が少ないので、いくつかの世界の跡を合わせて傾きを見る。
+    type P = { x: number; y: number };
+    const stones: boolean[] = [], bones: boolean[] = [], ptsPile: boolean[] = [], ptsDeath: boolean[] = [];
+    for (const seed of [12345, 1, 2, 3]) {
+      const g = newGame(seed);
+      const s = fencedOf(g);
+      s.stock.food = 60; s.stock.wood = 60;
+      Places.fall(g, s);
+      const site = g.world.sites[s.ruinSiteId!];
+      const piles = g.world.piles.filter((p) => p.siteId === site.id);
+      const caches = g.world.caches.slice(g.world.genCacheCount);
+      expect(piles.length).toBeGreaterThan(0);
+      const nearPile = (d: P) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
+      const nearDeath = (d: P) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
+      const R = site.r;
+      const all = around(g, s.x, s.y, R + 50).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);
+      for (const d of all) if (d.name === 'stones') stones.push(nearPile(d)); else if (d.name === 'bonebits') bones.push(nearDeath(d));
+      // 跡の中の一様な点と比べる。
+      for (let y = s.y - R; y < s.y + R; y += 9) for (let x = s.x - R; x < s.x + R; x += 9) {
+        if (Math.hypot(x - s.x, y - s.y) >= R || g.world.groundAt(x, y) !== G_RUIN) continue;
+        ptsPile.push(nearPile({ x, y }));
+        ptsDeath.push(nearDeath({ x, y }));
+      }
+    }
+    const rate = (a: boolean[]) => a.filter(Boolean).length / Math.max(1, a.length);
+    expect(stones.length + bones.length).toBeGreaterThan(20);
+    expect(rate(stones)).toBeGreaterThan(rate(ptsPile));
+    expect(bones.length).toBeGreaterThanOrEqual(12);
+    expect(rate(bones)).toBeGreaterThan(rate(ptsDeath));
   });
 
   test('残された壺・木箱の中身は、落ちた時の蓄えから（蓄えがなければ空）', () => {

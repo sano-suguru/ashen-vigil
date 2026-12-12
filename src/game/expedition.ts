@@ -558,8 +558,8 @@ export function canBreakAltar(g: Game, s: Site): boolean {
 
 export function startBreakAltar(g: Game, s: Site): void {
   if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
-  g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ
-  g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
+  g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ（穢れの元へは向いて祈る）
+  g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME, ...(s.source ? { quell: true } : {}) };
 }
 
 /** 主人公が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
@@ -696,7 +696,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
       case 'harvest': { const p = ahead(4); g.play('reap', k.x, k.y, 0.3); g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 3, life: 0.45, color: 'straw', angle: k.facing + Math.PI }); break; }
       case 'herb': g.play('pick_up', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 2, life: 0.4, color: 'leaf', angle: back }); break;
       case 'butcher': g.play('whittle', at.x, at.y, 0.35); break;
-      case 'altar': g.play('wall_hit', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 6, life: 0.55, color: 'stone', angle: back }); break;
+      case 'altar': if (!c.quell) { g.play('wall_hit', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 6, life: 0.55, color: 'stone', angle: back }); } break;
     }
   }
   // 手当ての相手は、住民の手当てと同じく、手当ての間その場に立ち止まってこちらを向く。
@@ -737,7 +737,7 @@ export function bossOf(s: Site): BossDef | null {
 
 /** 祭壇の主の名前。 */
 export function lordName(g: Game, s: Site): string {
-  if (!s.special) return '祭壇の主';
+  if (!s.special) return s.source ? '穢れの主' : '祭壇の主';
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
@@ -822,7 +822,8 @@ function updateSites(g: Game): void {
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
-      const lord = spawnAt(g, 'altarlord', s.altarX, s.altarY + 14, s.id, pw) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, pw);
+      const f = g.world.altarFront(s);
+      const lord = spawnAt(g, 'altarlord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, pw);
       if (lord) {
         if (boss) {
           lord.boss = s.special;
@@ -845,8 +846,9 @@ export function onLordDown(g: Game, u: Undead): void {
   const s = g.world.sites[u.leash!];
   if (!s) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
-  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに祭壇を壊せ。`, 'good', true);
-  g.toasts.push('祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
+  const an = Miasma.altarName(s);
+  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに${an}を${s.source ? '鎮めよ' : '壊せ'}。`, 'good', true);
+  g.toasts.push(s.source ? `主を討った。${an}を調べて鎮めよ（今日のうちに）。` : '祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
 }
 
 // ---- 浄化した場所の畑 ----

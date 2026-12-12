@@ -53,7 +53,7 @@ describe('場面の置き場所', () => {
     }
   });
 
-  test('場面どうしは重ならず、浄めた後だけ見える花は祭壇のまわりにある', () => {
+  test('場面どうしは重ならず、浄めた後だけ見える花は祭壇か穢れの元のまわりにある', () => {
     for (const w of worlds) {
       const sc = w.scenes;
       for (let i = 0; i < sc.length; i++) for (let j = i + 1; j < sc.length; j++) expect(Math.hypot(sc[i].x - sc[j].x, sc[i].y - sc[j].y)).toBeGreaterThan(Math.min(sc[i].clear, sc[j].clear) * 0.5);
@@ -62,7 +62,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(40);
+        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
   });

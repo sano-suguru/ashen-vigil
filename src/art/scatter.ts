@@ -195,9 +195,10 @@ export const RELIC = {
   bouquet: 10, // 枯れた花束
   candles: 11, // 燃え尽きた蝋燭
   flowers: 12, // 花の咲いた草むら
+  blackwater: 13, // 亡骸の山からにじむ黒い水
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 13;
+export const RELIC_COUNT = 14;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -223,6 +224,7 @@ export function relic(v: number): VoxelModel {
     case RELIC.sack: return sack();
     case RELIC.bouquet: return bouquet();
     case RELIC.candles: return candles();
+    case RELIC.blackwater: return blackWater();
     default: return flowers();
   }
 }
@@ -377,6 +379,21 @@ function bouquet(): VoxelModel {
   for (let i = 0; i < 5; i++) m.beam([1, 2, 0], [6, 1 + i * 0.6, 0], 0.3, (x, y, z) => jit(DRY[i % 4], x, y, z, 0.06));
   m.put(3, 2, 1, C.rope);
   for (let i = 0; i < 5; i++) m.put(6 + hh(i, 0, 0, s) * 2, 0.5 + i * 0.8, 1, shade(pick(PETAL, i, 0, s), 0.7));
+  return m;
+}
+
+/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁が濁った緑に、ところどころ鈍く光る。 */
+function blackWater(): VoxelModel {
+  const m = new VoxelModel(40, 26, 1);
+  const s = 940;
+  for (let y = 0; y < 26; y++)
+    for (let x = 0; x < 40; x++) {
+      const dx = (x - 19.5) / 19.5, dy = (y - 12.5) / 12.5, r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
+      if (r > 1) continue;
+      // 黒い面に、油の浮いたような鈍い緑の照りと、濁った緑の縁（穢れた暗い地面の上でも溜まりと読めるように）。
+      const c = r > 0.8 ? 0x4a5a32 : hh(x >> 1, y, 0, s + 1) < 0.14 ? 0x5e7046 : jit(0x0c0e0a, x, y, 0, 0.1);
+      m.put(x, y, 0, c);
+    }
   return m;
 }
 

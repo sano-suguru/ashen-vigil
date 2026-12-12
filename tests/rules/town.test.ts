@@ -10,11 +10,14 @@ const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.sit
 const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
 
 describe('町の跡の骨組み', () => {
-  test('どの町の跡にも骨組みがあり、祭壇は奥の広場（聖堂の跡の前）に立つ', () => {
+  test('どの町の跡にも骨組みがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印（§51）', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
-    for (const { t, s } of towns) {
-      expect(Math.hypot(s.altarX - t.square.x, s.altarY - t.square.y)).toBeLessThan(t.square.r);
+    for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
+      expect([s.altarX, s.altarY]).toEqual([t.mark.x, t.mark.y]);
+      const tw = w.history.towns.find((o) => o.id === s.town)!;
+      expect(s.source?.core).toBe(tw.kind);
+      expect(s.source?.cause).toBe(tw.cause);
     }
   });
 
@@ -86,6 +89,20 @@ describe('町の跡の骨組み', () => {
         for (let k = 0; k <= 20; k++) { const x = s.x + (m.x - s.x) * (k / 20), y = s.y + (m.y - s.y) * (k / 20); expect(w.waterEdge(x, y)).toBeGreaterThanOrEqual(0); }
       }
     }
+  });
+
+  test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
+    let n = 0;
+    for (const { w, t } of towns) {
+      if (t.kind !== 'mill') continue;
+      const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
+      const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
+      const wheel = w.waterEdge(m.x + dx * 60, m.y + dy * 60), door = w.waterEdge(m.x - dx * 60, m.y - dy * 60);
+      if (Math.min(wheel, door) > 120) continue; // 川のない町
+      n++;
+      expect(wheel).toBeLessThan(door);
+    }
+    expect(n).toBeGreaterThan(0);
   });
 
   test('町の跡の壺・木箱は通りの上に置かない', () => {

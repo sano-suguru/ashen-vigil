@@ -66,7 +66,7 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   if (r.job === 'knight' || m('sworn')) out.push({ id: 'sworn', text: '聖堂で誓いを立て、騎士として生きた' });
   if (m('unbound')) out.push({ id: 'unbound', text: '誓いを解き、ふたたび人の暮らしに戻った' });
   if (m('oathBroken')) out.push({ id: 'oathBroken', text: '守るべき夜に、誓った集落を空けた' });
-  if (m('altar')) out.push({ id: 'altar', text: `穢れた祭壇を${m('altar')}つ砕いた` });
+  if (m('altar')) out.push({ id: 'altar', text: `穢れた地を${m('altar')}つ鎮めた` });
   if (m('kills') >= 30) out.push({ id: 'kills30', text: `屍者を${m('kills')}体討った` });
   else if (m('kills') >= 10) out.push({ id: 'kills10', text: `屍者を${m('kills')}体討った` });
   if (m('carried') >= 5) out.push({ id: 'carried', text: `${m('carried')}人の亡骸を担いで弔いへ運んだ` });

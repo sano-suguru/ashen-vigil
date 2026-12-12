@@ -2250,7 +2250,9 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const s = g.world.sites[u.leash!];
   if (!s) return null;
   const lord = u.kind === 'altarlord';
-  return { hx: lord ? s.altarX : s.x, hy: lord ? s.altarY : s.y, R: lord ? 150 : leashRadius(s), lord };
+  if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
+  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
+  return { hx: f.x, hy: f.y, R: 150, lord };
 }
 
 function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {

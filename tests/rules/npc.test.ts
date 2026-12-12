@@ -521,11 +521,12 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     const st = g.world.sites.find((o) => Miasma.altarUp(g, o))!;
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
-    g.body.x = st.altarX + 30; g.body.y = st.altarY + 150;
+    const f = g.world.altarFront(st); // 穢れの元は大きいので、その前の立てる所から測る
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
     // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);
     g.undead = g.undead.filter((u) => u.leash !== st.id);
-    n.x = st.altarX; n.y = st.altarY + 40;
+    n.x = f.x; n.y = f.y;
     n.assault = st.id;
     run(g, 2);
     expect(n.duel).toBe(st.id);

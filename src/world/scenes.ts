@@ -6,18 +6,18 @@ import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
-  where: 'town' | 'grave' | 'road' | 'battle' | 'water' | 'altar';
+  where: 'town' | 'grave' | 'road' | 'battle' | 'water' | 'altar' | 'source';
   /** 町が落ちた理由（町の跡だけ）。 */
   cause?: FallCause;
   /** 町を守っていた名のある騎士が、そこで倒れたか。 */
   knightFell?: boolean;
 }
 
-export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers';
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor';
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -70,6 +70,24 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'grave' ? 1 : 0),
   },
   {
+    // 疫病の穢れの元（§51）：移るのを恐れた生き残りが、布に包んだ死者を穢れの元の前へ運んで積んだ山と、にじむ黒い水。
+    // 山は穢れの元の前に寄せ、外へ行くほどまばらに（そこから外へ薄くなる。運びきれずに置かれた亡骸）。
+    id: 'plagueHeap', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'shrouded', rel: 'front', d: [2, 16], n: [4, 7] },
+      { item: 'blackwater', rel: 'front', d: [16, 26], n: [1, 2], optional: true }, // 山の下から手前へにじみ出る（山の真下だと亡骸に隠れる）
+      { item: 'shrouded', rel: 'around', d: [18, 40], n: [2, 3], optional: true },
+      { item: 'shrouded', rel: 'front', d: [40, 80], n: [1, 2], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'plague' ? 1 : 0),
+  },
+  {
+    // 戸口に出されたまま、運ばれずに残った布の亡骸（疫病で落ちた町。穢れの元から遠い、薄い跡）。
+    id: 'shroudedDoor', rarity: 'common', anchors: ['door'], clear: 20,
+    parts: [{ item: 'shrouded', rel: 'front', d: [3, 8], n: [1, 1] }],
+    fit: (c) => (c.where === 'town' && c.cause === 'plague' ? 1.5 : 0),
+  },
+  {
     // 花の咲いた草むら：水辺と、浄めた祭壇のまわりにまれに。
     id: 'flowers', rarity: 'rare', anchors: ['water', 'altar'], clear: 24,
     parts: [{ item: 'flowers', rel: 'around', d: [4, 20], n: [3, 6] }],
@@ -87,6 +105,8 @@ export interface SceneItem {
   site: number;
   /** その場所を浄めた後だけ見える（浄めた祭壇のまわりの花）。 */
   purified?: boolean;
+  /** 下の物に積んだ高さ（積み上げた亡骸の山）。 */
+  z?: number;
 }
 
 export interface PlacedScene {
