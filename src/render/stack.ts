@@ -109,6 +109,7 @@ let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
   swapMs = 0;
+  overlayMs = 0;
   // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
@@ -211,6 +212,8 @@ let snowWas = 0;
 /** 雪の段が変わった後、前の段の絵があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
 const SNOW_SWAP_MS = 3;
 let swapMs = 0, swapBaking = false;
+/** このフレームに、雪の段の替わり目に重ねる絵を焼くのに使った時間（bakedFor）。 */
+let overlayMs = 0;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
@@ -220,6 +223,46 @@ export function setSnow(step: number): void {
     const m = /:s(\d+)$/.exec(key);
     if (m && +m[1] !== snow && +m[1] !== snowWas) models.delete(key);
   }
+}
+
+/**
+ * 雪の段 sn の絵（いまの段の絵と同じ鍵の、雪だけ違う絵）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
+ * 重ねない物（崩れ落ちる途中）は false。
+ * 地面の雪の段の替わり目に、前の段の絵の上へ新しい段の絵を重ねて溶かす時と、溶かし始める前に新しい段の絵を焼いておく時に使う（renderer.ts の drawModel）。
+ * 焼く時間は、いまの段の絵を焼き直す分（SNOW_SWAP_MS）と別に数える（重ねる絵を焼いて、いまの段の絵が二つ前の段の絵のまま残らないように）。
+ * 雪は色だけで形を変えないので、二つの絵は同じ所に重なる。
+ */
+export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
+  if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
+  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。足場は模型を最近使った幾つかしか持たず、
+  // 二つの段の模型を交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
+  if (ruinCode(ruin) > 4 || name === 'scaffold') return false;
+  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
+  const e = baked.get(key);
+  if (e) { touch(e.page); return e.b; }
+  const big = bigBaked.get(key);
+  if (big) { bigBaked.delete(key); bigBaked.set(key, big); return big; }
+  if (overlayMs >= SNOW_SWAP_MS) return null;
+  // いまの段を一時 sn にして焼く（焼く時の鍵と模型が sn になる）。前の段の絵を探す分かれ道には入らない。
+  const t0 = performance.now(), keep = snow;
+  snow = sn;
+  swapBaking = true;
+  try {
+    return lookupOrBake(name, variant, angle, ruin, cut, scale);
+  } finally {
+    snow = keep;
+    swapBaking = false;
+    overlayMs += performance.now() - t0;
+  }
+}
+
+/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに覚えて終わりに restoreSnow で戻す）。 */
+export function snowState(): { snow: number; was: number } {
+  return { snow, was: snowWas };
+}
+export function restoreSnow(st: { snow: number; was: number }): void {
+  snow = st.snow;
+  snowWas = st.was;
 }
 
 /** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
