@@ -35,6 +35,16 @@ export function padded(b: Building): boolean {
 }
 
 /**
+ * 土台を据える物の印（番号の和と数を混ぜた物）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
+ * 位置も大きさも変わらないので、これが変わらなければ padSpots の答えも変わらない（renderer.ts が毎フレーム見る）。
+ */
+export function padsKey(list: readonly Building[]): number {
+  let sum = 0, n = 0;
+  for (const b of list) if (padded(b)) { sum += b.id + 1; n++; }
+  return sum * 4099 + n;
+}
+
+/**
  * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えない。
  * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
  */
