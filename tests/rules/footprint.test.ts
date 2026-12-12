@@ -195,16 +195,24 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
       for (let gx = 0; gx < 11; gx++) expect(w.baseNav[k0 + gx + gy * GRID_W]).toBe(0);
   });
 
-  test('場所の祭壇は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
+  test('場所の祭壇と穢れの元は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
     const g = newGame();
     const w = g.world;
-    const s = w.sites[0];
-    const k = w.cellOf(s.altarX, s.altarY);
+    const altar = w.sites.find((s) => !s.source)!;
+    const k = w.cellOf(altar.altarX, altar.altarY);
     expect(w.baseNav[k]).toBe(N_BLOCK);
     expect(residentPassable(w, k)).toBe(false);
     let near = false;
-    for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(s.altarX + Math.cos(a) * 28, s.altarY + Math.sin(a) * 28)])) near = true;
+    for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(altar.altarX + Math.cos(a) * 28, altar.altarY + Math.sin(a) * 28)])) near = true;
     expect(near).toBe(true);
+    // 穢れの元（町の目印）は目印の形のとおりに塞ぎ（祭壇の台は足さない）、その前に立てる所がある。
+    const sources = w.sites.filter((s) => s.source);
+    expect(sources.length).toBeGreaterThan(0);
+    for (const s of sources) {
+      const f = w.altarFront(s);
+      expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)])).toBe(true);
+      expect(Math.hypot(f.x - s.altarX, f.y - s.altarY)).toBeLessThan(80);
+    }
   });
 
   test('後から足した場所（落ちた集落の跡）の祭壇も、読み込み直す前から塞ぐ。物と重なっても住民はすり抜けない', () => {

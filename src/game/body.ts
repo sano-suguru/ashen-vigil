@@ -105,7 +105,7 @@ export function lightRadius(k: Body): number {
  * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {
-  if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel?.kind)) return null;
+  if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel)) return null;
   const c = Math.cos(k.facing), s = Math.sin(k.facing);
   return { x: k.x + s * PLANT_SIDE - c * PLANT_BACK, y: k.y - c * PLANT_SIDE - s * PLANT_BACK };
 }
@@ -116,7 +116,7 @@ const PLANT_SIDE = 6, PLANT_BACK = 8;
  * 下ろしていなければ null。
  */
 export function laidCorpse(k: Body): { x: number; y: number } | null {
-  if (k.dead || k.corpse == null || !plantsTorch(k.channel?.kind)) return null;
+  if (k.dead || k.corpse == null || !plantsTorch(k.channel)) return null;
   const c = Math.cos(k.facing), s = Math.sin(k.facing);
   return { x: k.x - s * LAY_SIDE - c * LAY_BACK, y: k.y + c * LAY_SIDE - s * LAY_BACK };
 }

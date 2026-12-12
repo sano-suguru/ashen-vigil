@@ -199,7 +199,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   // 連れていった見張りは、負ければ 4 人に 1 人、勝っても 20 人に 1 人が戻らない。
   for (const w of escort) {
     practice(g, w, 'fight', 120);
-    if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `騎士${n.name}と${st.name}の祭壇に挑み、斃れた`);
+    if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `騎士${n.name}と${st.name}の主に挑み、斃れた`);
   }
   const r = residentOf(g, n);
   if (r) practice(g, r, 'fight', 200);
@@ -207,7 +207,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
     Miasma.breakAltar(g, st, n.name, n.rid);
-    if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+    if (r) g.note(r, `${Miasma.altarAt(st)}を${Miasma.quell(st).did}。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
 
@@ -252,12 +252,12 @@ export function watchAssault(g: Game): void {
     const win = Miasma.assaultWins(g, power, st);
     for (const w of others) {
       practice(g, w, 'fight', 120);
-      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の祭壇に挑み、斃れた`);
+      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の主に挑み、斃れた`);
     }
     practice(g, lead, 'fight', 200);
     if (win) {
       Miasma.breakAltar(g, st, lead.name, lead.id, true);
-      g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
+      g.note(lead, `見張りを率いて、${Miasma.altarAt(st)}を${Miasma.quell(st).did}。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
     } else {
@@ -569,13 +569,13 @@ export function update(g: Game, dt: number): void {
         n.assaultDay = g.clock.day;
         n.patrol = -1;
         // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
-        n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
+        n.sayText = `${target.name}の主を討ってくる。門を頼む。`;
         n.sayT = 5;
         const by = seerOff(g, s, n);
         if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
-          g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
+          g.toasts.push(`騎士${n.name}が${target.name}の主に挑みに出る。後を追えば、共に戦える。`);
         }
       }
     }
@@ -585,7 +585,8 @@ export function update(g: Game, dt: number): void {
       if (!st || night || g.clock.t > dl * 0.7 || !altarUp(g, st)) { n.assault = undefined; }
       else {
         const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
-        if (walk(g, n, st.altarX + Math.cos(a) * 40, st.altarY + Math.sin(a) * 40, dt, 16)) {
+        const f = st.source ? g.world.altarFront(st) : { x: st.altarX + Math.cos(a) * 40, y: st.altarY + Math.sin(a) * 40 };
+        if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
           if (!g.body.dead && dist(g.body.x, g.body.y, st.altarX, st.altarY) < 400) {
             n.duel = st.id;
@@ -658,18 +659,20 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   }
   if (!down) {
     // 主がまだ起きていない：祭壇へ近づいて起こす。
-    walk(g, n, st.altarX, st.altarY + 20, dt, 10);
+    const f = g.world.altarFront(st);
+    walk(g, n, f.x, f.y + 6, dt, 10);
     return true;
   }
   // 主を討った：その日のうちに祭壇を砕く。
-  if (walk(g, n, st.altarX, st.altarY + 18, dt, 10)) {
+  const front = g.world.altarFront(st);
+  if (walk(g, n, front.x, front.y + 4, dt, 10)) {
     n.breakT = (n.breakT ?? 0) + dt;
     if (n.breakT >= ALTAR_TIME) {
       n.duel = undefined;
       n.breakT = 0;
       Miasma.breakAltar(g, st, n.name, n.rid);
       const r = residentOf(g, n);
-      if (r) { practice(g, r, 'fight', 200); g.note(r, `${st.name}の祭壇を、共に戦った者と砕いた。`); }
+      if (r) { practice(g, r, 'fight', 200); g.note(r, `${Miasma.altarAt(st)}を、共に戦った者と${Miasma.quell(st).did}。`); }
       const h = Hero.heroOf(g);
       if (h) { Hero.mark(g, 'altarWith'); g.note(h, `騎士${n.name}と共に、${st.name}の主を討った。`); }
     }

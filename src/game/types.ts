@@ -2,6 +2,7 @@
 import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/kinds';
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
+import type { MiasmaSource } from '../world/source';
 
 export type Resource = 'food' | 'wood' | 'stone' | 'iron' | 'herb';
 export type Stock = Record<Resource, number>;
@@ -676,6 +677,8 @@ export interface Channel {
   level?: number;
   /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
+  /** 穢れの元を鎮める（altar。打ち砕かず、ひざまずいて祈る。設計書 §51）。 */
+  quell?: boolean;
   t: number;
   total: number;
   /** 弔う亡骸（bury。弔い始めに弔いの場へ下ろす）。 */
@@ -771,6 +774,8 @@ export interface Site {
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
+  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが altarX/altarY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇）。 */
+  source?: MiasmaSource;
 }
 
 export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck' | 'camp';

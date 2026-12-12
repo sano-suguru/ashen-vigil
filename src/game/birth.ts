@@ -3,6 +3,7 @@
 //   - 年齢もくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
 //   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
 //   - 死んだ後に「生まれのくじを引く誰か」を選ぶと、いまの世界のどこかの集落の、くじの年齢の誰かになる。
+import * as Miasma from './miasma';
 import type { Game, GameOpts } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/kinds';
@@ -614,7 +615,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   for (const d of g.deeds) {
     if (!d.hero || d.hero.rid === r.id) continue;
     const site = d.site != null ? g.world.sites[d.site] : undefined;
-    if (d.kind === 'altar' && site) add(d.day, `${callOf(d.hero)}が、${site.name}の祭壇を砕いた。`, 1);
+    if (d.kind === 'altar' && site) add(d.day, `${callOf(d.hero)}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`, 1);
     else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、屍者となった${v.name}を討った。`, 1); }
   }
   // 3 自分の集落：開かれた・段階が上がった・守って倒れた騎士。

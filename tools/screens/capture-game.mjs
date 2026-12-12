@@ -197,14 +197,15 @@ async function partB(p) {
     const s = g.world.sites[window.__site];
     g.body.channel = null;
     g.undead = g.undead.filter((u) => u.kind === 'altarlord');
-    g.body.x = s.altarX; g.body.y = s.altarY + 60;
+    const f = g.world.altarFront(s); // 穢れの元は大きいので、主はその手前に立つ
+    g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);
-    g.body.x = s.altarX; g.body.y = s.altarY + 70;
+    g.body.x = f.x; g.body.y = f.y + 56;
     for (let k = 0; k < 3; k++) g.update(1 / 30, null);
     const lord = window.__ex.lordOf(g, s.id);
-    if (lord) { lord.x = s.altarX; lord.y = s.altarY + 42; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
+    if (lord) { lord.x = f.x; lord.y = f.y + 28; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
     g.body.facing = -Math.PI / 2; g.body.blocking = true; g.body.hp = 58;
-    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = f.x; r.cam.y = f.y + 26;
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
   await p.waitForTimeout(700);
@@ -582,7 +583,8 @@ async function partB(p) {
     pr.inside = null; pr.trip = null;
     const b0 = bones[0] ?? { x: s.x, y: s.y };
     pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.dir = 3;
-    g.body.x = s.altarX + 30; g.body.y = s.altarY + 40; g.body.offhand = 'shield';
+    const f = g.world.altarFront(s);
+    g.body.x = f.x + 30; g.body.y = f.y + 26; g.body.offhand = 'shield';
     window.__upd10 = g.update; g.update = () => {};
     window.__sitec = s.id;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
@@ -593,7 +595,8 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g } = window.__av;
     const s = g.world.sites[window.__sitec];
-    g.body.x = s.altarX; g.body.y = s.altarY + 20;
+    const f = g.world.altarFront(s);
+    g.body.x = f.x; g.body.y = f.y + 6;
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) x.x += 120;
   });
   await p.keyboard.press('KeyF');
