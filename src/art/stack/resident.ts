@@ -120,7 +120,7 @@ function rigClimb(l: Look, f: number): Rig {
   const fem = l.sex === 'f', crouch = 0.4;
   const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
   // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
-  const shz = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2) - 0.8, shx = fem ? 3.5 : 3.9;
+  const shz = hip + torsoLen(l) - 0.8, shx = fem ? 3.5 : 3.9;
   // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
   const s = [1, 0, -1, 0][f];
   // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
@@ -420,7 +420,7 @@ export function starved(l: Look, r = 1): Model {
   cache.set(key, m);
   return m;
 }
-/** 肩から腰までの長さ（build の sho − hip と同じ）。 */
+/** 腰から肩までの胴の長さ（体を作る所と、飢えた骸で胴を測る所で同じ値を使う）。女の胴は一段短い。 */
 function torsoLen(l: Look): number {
   return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
 }
@@ -531,12 +531,12 @@ const FALLEN_H = 16;
  * 手の物は落としている。前（+y）が地面の側、上（+z）が頭の先。
  */
 function fallenRig(l: Look, f: number): Rig {
-  const kid = l.age === 'child', fem = l.sex === 'f';
+  const kid = l.age === 'child';
   const k = kid ? 0.6 : 1;
   const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
   r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
   // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
-  const sho = kid ? 11.6 : (l.age === 'elder' ? 10 : 11) + (fem ? 7.3 : 8.2);
+  const sho = (kid ? 6 : l.age === 'elder' ? 10 : 11) + torsoLen(l);
   const ground = 2.6 * k;
   const fwd = (side: number): [V3, V3] => [[side * 3.0 * k, ground, sho + 3.2 * k], [side * 1.7 * k, ground + 0.4, sho + 7.4 * k]];
   const back = (side: number): [V3, V3] => [[side * 3.8 * k, ground, sho - 3.0 * k], [side * 2.6 * k, ground + 0.4, sho + 1.0 * k]];
@@ -584,7 +584,7 @@ function build(l: Look, g: Rig, r: number): Model {
   const apr = herb || G.apron === 'short'; // 胸当てのある短い前掛け（薬師・大工）
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
-  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
+  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + torsoLen(l);
   const pivot: V3 = [0, 0, hip];
   // 胴の傾き（前へ倒す）と、ひねり（腰を軸に回す）。胴の中の点を世界へ・世界の点を胴の中へ。
   // ひねりは胴の軸まわりで、高さで変わる：帯から下は回さず（脚・裾は前のまま）、肩でいっぱいに回し、首から上は戻す

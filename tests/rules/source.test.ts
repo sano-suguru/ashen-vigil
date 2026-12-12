@@ -5,20 +5,14 @@ import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
+import { worldOf, worldsWithCause } from '../helpers/worlds';
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
 
-const made = new Map<number, World>();
-/** シードの世界を一度だけ作って使い回す。 */
-function worldOf(sd: number): World {
-  let w = made.get(sd);
-  if (!w) made.set(sd, (w = new World(sd)));
-  return w;
-}
 const worlds = [12345, 7, 99].map(worldOf);
-/** 飢えで落ちた廃村のある世界（12345・7・99 にはない）。 */
-const famineWorlds = () => [1, 3].map(worldOf);
+/** 飢えで落ちた廃村のある世界（まれで、12345・7・99 にはない）。 */
+const famineWorlds = () => worldsWithCause('famine', 2);
 
 describe('穢れの元', () => {
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
@@ -164,7 +158,7 @@ describe('穢れの元', () => {
   });
 
   test('集落の地面が空の蔵にかかると、蔵は片付いて、壁の内も歩けるようになる', () => {
-    const w = new World(3); // 地面を塗り替えるので、使い回す世界とは別に作る
+    const w = new World(famineWorlds()[0].seed); // 地面を塗り替えるので、使い回す世界とは別に作る
     const it = w.sceneItems.find((o) => o.thing === 'granary')!;
     const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
     expect(w.baseNav[inside]).toBe(N_BLOCK);
@@ -176,7 +170,7 @@ describe('穢れの元', () => {
   });
 
   test('集落の輪を広げて塗り足した土が空の蔵にかかっても、蔵は片付いて歩けるようになる（片付けの前に塗った所だけでなく）', () => {
-    const w = new World(3);
+    const w = new World(famineWorlds()[0].seed);
     const it = w.sceneItems.find((o) => o.thing === 'granary')!;
     const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
     w.paintVillage(it.x, it.y, 40);

@@ -483,6 +483,8 @@ export class Renderer {
   private wxw: Record<Weather, number> = { clear: 1, cloudy: 0, rain: 0, storm: 0, snow: 0, fog: 0 };
   /** 煙を点の粗さで描くグリッド。 */
   private smoke = new SmokeField();
+  /** 場面の鴉がついばむ拍子の時計（止めている間は進まない）。 */
+  private peckT = 0;
   /** 燻る灰の床（大火の穢れの元の前。煙を上げる所）。世界ごとに場面の物から拾う。 */
   private ashBeds: { x: number; y: number; site: number }[] = [];
   private ashBedsWorld: unknown = null;
@@ -793,6 +795,7 @@ export class Renderer {
     const wstr = this.wind.strength;
     this.lightWaver = this.frameLights.map((l, i) => waver(l, ex.time, wstr, i));
     this.birds.step(paused(dt) ? 0 : realDt);
+    this.peckT += paused(dt) ? 0 : realDt;
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のフレームが残る）。
@@ -2455,8 +2458,8 @@ export class Renderer {
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
-      // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ。§51）。拍子は鴉ごとにずらす。
-      const peck = it.thing === 'crow' && pecking(ex.time, i);
+      // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
+      const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
       if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary') {
         // 破られた囲い・焼け落ちた梁・空の蔵は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。

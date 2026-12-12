@@ -1389,7 +1389,9 @@ export class World {
         if (thing === 'granary') {
           famine.shed = null; famine.lain.length = 0;
           // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
-          if (shedArea(x, y, shedRot(x, y)).some(([px, py]) => !free1(px, py))) return false;
+          // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
+          const r = shedRot(x, y);
+          if (shedOutline(x, y, r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r).some(([px, py]) => !free1(px, py))) return false;
           famine.shed = { x, y };
           return true;
         }
@@ -1413,11 +1415,10 @@ export class World {
       for (const it of out.slice(from)) {
         if (it.thing !== 'granary') continue;
         it.rot = shedRot(it.x, it.y);
+        // 後で置く戸口と通りの場面も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
         sheds.push({ x: it.x, y: it.y });
-        // 戸口の通りの場面と地面の小物も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。
-        placed.push({ id: it.scene, x: it.x, y: it.y, clear: SHED_CLEAR, site: it.site });
       }
-      // 飢えた骸には鴉が群がる（§51。骸ごとに一〜三羽、骸の方を向いてついばむ）。数と場所は場所ごとの別のくじで振る
+      // 飢えた骸には鴉が群がる（骸ごとに一〜三羽、骸の方を向いてついばむ）。数と場所は場所ごとの別のくじで振る
       // （世界のくじから引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
       const crowRng = new Rng((this.seed * 7919 + s.id * 104729) >>> 0);
       const bodies = out.slice(from).filter((it) => it.thing === 'starved');
@@ -2820,7 +2821,7 @@ function shedArea(x: number, y: number, rot: number): [number, number][] {
 /** 空の蔵の壁の立つ所（模型の真ん中から。横の半ば・奥・戸口の側。戸口は +y）。 */
 const SHED_HALF_W = 12, SHED_BACK = -11, SHED_FRONT = 3;
 /** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
-const SHED_CLEAR = GRANARY_R * 1.42;
+export const SHED_CLEAR = GRANARY_R * 1.42;
 /** 飢えた骸どうしの間（体の長さほど）。 */
 const STARVED_GAP = 11;
 /** 寄り添って焼けた骸の、二人の間（体の横幅ほど）。 */

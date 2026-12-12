@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { World, G_ROAD } from '../../src/world/world';
 import { SCENES, type SceneCtx } from '../../src/world/scenes';
 import { CELL, GRID_W } from '../../src/game/constants';
+import { worldsWithCause } from '../helpers/worlds';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);
@@ -70,8 +71,8 @@ describe('場面の置き場所', () => {
   });
 
   test('どの場面も、いくつもの世界のどこかに出る', () => {
-    // 飢えで落ちた廃村はまれで、12345・7・99 にはないので、ある世界（3）を足す。
-    const ids = new Set([...worlds, new World(3)].flatMap((w) => w.scenes.map((s) => s.id)));
+    // 飢えで落ちた廃村はまれで、12345・7・99 にはないので、ある世界を探して足す。
+    const ids = new Set([...worlds, ...worldsWithCause('famine', 1)].flatMap((w) => w.scenes.map((s) => s.id)));
     for (const b of SCENES) expect(ids.has(b.id)).toBe(true);
   });
 });
