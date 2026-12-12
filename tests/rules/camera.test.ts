@@ -64,6 +64,30 @@ describe('寄せ具合', () => {
   });
 });
 
+describe('向き', () => {
+  test('Q/E で回る 8 つの向きは、どれも世界の縦横の軸と斜め 45° の間（22.5° ずれ）にあり、始めの向きもその一つ', () => {
+    const cam = new Camera();
+    expect(cam.angle).toBeCloseTo(cam.aim(), 9);
+    const seen = new Set<number>();
+    for (let i = 0; i < 8; i++) {
+      const a = cam.aim(), q = Math.PI / 4;
+      const off = ((a % q) + q) % q;
+      expect(off).toBeCloseTo(q / 2, 9);
+      seen.add(Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * 1000));
+      cam.rotate(1);
+    }
+    expect(seen.size).toBe(8);
+  });
+
+  test('回り終えると angle は aim() に揃う（回り終えたかの見分けがこれに頼る）', () => {
+    const cam = new Camera();
+    cam.fit(900);
+    cam.rotate(-1);
+    for (let i = 0; i < 600 && cam.angle !== cam.aim(); i++) cam.update(1 / 60, 0, 0);
+    expect(Math.abs(cam.angle - cam.aim())).toBeLessThan(1e-6);
+  });
+});
+
 test('台に隠れる所は、地面の高さの上限で測り飛ばしても、たどって測った時と同じ（崖のそばでは隠れる）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
@@ -75,7 +99,7 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 600) continue;
     for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.rotIndex = rot; cam.angle = cam.aim();
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5], [40, 30]]) {
         const x = p.x + dx, y = p.y + dy;
         cam.groundMax = null;
@@ -103,7 +127,7 @@ test('足元より高い所（橋の床の上など）から測ると、台に�
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 200) continue;
     for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.rotIndex = rot; cam.angle = cam.aim();
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5]]) {
         const x = p.x + dx, y = p.y + dy, h = cam.buried(x, y);
         if (h < 8) continue;
@@ -134,7 +158,7 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   for (let k = 0; k < 24; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 24)];
     for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.rotIndex = rot; cam.angle = cam.aim();
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const v = cam.viewRect(0);
       // 地面の点を広く取り、画面に写るものだけ確かめる。
@@ -185,7 +209,7 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
     const hb = shadeBox(d, cx * CHUNK, cy * CHUNK)!;
     expect(hb).toEqual([cx * CHUNK + ax, cy * CHUNK + ay, cx * CHUNK + bx, cy * CHUNK + by]);
     for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.rotIndex = rot; cam.angle = cam.aim();
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const rect: number[] = [];
       liftedBox(hb, cam.matrix(), lift, rect);
@@ -244,7 +268,7 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
     for (const rot of [0, 2, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+      cam.rotIndex = rot; cam.angle = cam.aim();
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       for (let dy = -60; dy <= 60; dy += 1.5)
         for (let dx = -60; dx <= 60; dx += 1.5) {
