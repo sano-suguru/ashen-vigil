@@ -984,7 +984,9 @@ function stiltHouse(): VoxelModel {
   const s: HouseSpec = { w: 28, d: 26, h: 30, bx0: 6, by0: 6, bx1: 21, by1: 18, wallH: 0, base: 0, style: 'plank', roof: 'thatch', ridge: 'x', slope: 1.25, over: 3, seed: 81 };
   // 壁と屋根は床の上に（z を持ち上げて組む）
   const tmp = new VoxelModel(28, 26, 30 - lift);
-  buildHouseBody(tmp, { ...s, wallH: 7 });
+  // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
+  const wallH = 11;
+  buildHouseBody(tmp, { ...s, wallH });
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
@@ -992,7 +994,7 @@ function stiltHouse(): VoxelModel {
         if (!v) continue;
         let c = v & 0xffffff;
         // 葦葺きは明るい黄土色に
-        if (z > 7) c = mix(c, 0x7a7040, 0.35);
+        if (z > wallH) c = mix(c, 0x7a7040, 0.35);
         m.put(x, y, z + lift + 1, c);
       }
   const door: HomeDoor = { face: 's', top: lift + 6 };

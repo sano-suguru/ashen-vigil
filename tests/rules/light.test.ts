@@ -5,6 +5,7 @@ import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
 import { homeWindowLight } from '../../src/render/windows';
+import { bakePixels, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -286,6 +287,40 @@ describe('人の住む家の窓の灯り（§10）', () => {
       });
       expect(rooms.has(1), `${v}`).toBe(true);
       expect(hi, `${v}`).toBeGreaterThan(0);
+    }
+  });
+
+  test('表の部屋の灯る窓は、どの家もどこかの向きから軒に隠れずに見え、灯るガラスの型は焼いた絵の下の行に並ぶ', () => {
+    // node には ImageData がないので、焼く間だけ形だけの物を置く。
+    const G = globalThis as { ImageData?: unknown };
+    const had = G.ImageData;
+    G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };
+    try {
+      for (let v = 0; v < MODEL_VARIANTS.house; v++) {
+        const m = buildModel('house', v);
+        if (!m.litPanes) continue;
+        let seen = 0;
+        for (let i = 0; i < ANGLE_STEPS; i++) {
+          // ゲームで建物を描く大きさで焼く。
+          const px = bakePixels(m, (i / ANGLE_STEPS) * Math.PI * 2, BUILDING_SCALE);
+          const c32 = new Uint32Array(px.color.data.buffer);
+          let below = px.H;
+          for (const p of px.panes ?? []) {
+            // 絵の下に一行あけて、重ならずに並び、色の絵の中に収まる。
+            expect(p.row, `${v}`).toBeGreaterThan(below);
+            below = p.row + p.h;
+            expect(below, `${v}`).toBeLessThanOrEqual(px.color.height);
+            let lit = 0;
+            for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (c32[(p.row + y) * px.W + x]) lit++;
+            expect(lit, `${v}`).toBeGreaterThan(0);
+            if (p.group === 0) seen += lit;
+          }
+        }
+        expect(seen, `${v}`).toBeGreaterThan(0);
+      }
+    } finally {
+      if (had === undefined) delete G.ImageData;
+      else G.ImageData = had;
     }
   });
 
