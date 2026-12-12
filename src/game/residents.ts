@@ -706,8 +706,10 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
-  // 敵から離れている途中（runFromFoes）は、逃げる先を籠もる所へ替えない（着けずに諦めた戸口へ戻らない）。
-  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT;
+  // 敵から離れている途中（runFromFoes）は、逃げる先を籠もる所へ替えない（着けずに諦めた戸口へ戻らない）。籠もる所が戻って
+  //   着けるなら、そちらへ向かう。
+  const homeless = !nightShelter(g, r) || heldOutside(g, r);
+  const running = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT && homeless;
   if (r.task?.kind === 'flee' && !running) {
     const b = r.task.targetId >= 0 ? g.building(r.task.targetId) : undefined;
     if (!b || !isStanding(b)) {
@@ -716,9 +718,11 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     }
   }
   // 籠もる所がない（どこも崩された）か、着けずに諦めた夜は、そばの敵から離れる（その場で立ち尽くして襲われない）。
-  if (running || ((!nightShelter(g, r) || heldOutside(g, r)) && foeNear(g, r.x, r.y, FOE_SEE))) {
+  //   鐘や家を崩された時の、立っている建物への逃げ（flee・evacuate）は、その建物へ向かう方を先にする。
+  const toShelter = r.task?.kind === 'flee' && r.task.targetId >= 0 && !!g.building(r.task.targetId) && isStanding(g.building(r.task.targetId)!);
+  if (running || (homeless && !toShelter && foeNear(g, r.x, r.y, FOE_SEE))) {
     if (runFromFoes(g, r, dt)) return;
-  }
+  } else if (r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT) r.task = null;
   if (waitOutside(g, r)) return;
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = nightShelter(g, r);
@@ -761,7 +765,7 @@ function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
   for (const u of g.undead) {
     if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない
     const e = dist(u.x, u.y, x, y);
-    if (e < bd) { bd = e; best = u; }
+    if (e < bd && !wallBetween(g.world, x, y, u.x, u.y)) { bd = e; best = u; } // 柵の向こうの敵は届かない
   }
   return best;
 }
@@ -774,9 +778,8 @@ function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
 function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   const u = foeNear(g, r.x, r.y, FOE_SEE);
   const t = r.task?.kind === 'flee' && r.task.targetId === FOE_FLIGHT ? r.task : null;
-  if (!u && !t) return false;
-  if (!t || (u && dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2)) {
-    if (!u) { r.task = null; return false; }
+  if (!u) { if (t) { r.task = null; r.moving = false; } return false; } // 見えなくなったら止まる
+  if (!t || dist(t.x, t.y, u.x, u.y) < FOE_SEE / 2) {
     const p = runSpot(g, r, u);
     if (!p) { r.task = null; return false; }
     setTask(g, r, 'flee', p.x, p.y, FOE_FLIGHT);
@@ -787,7 +790,10 @@ function runFromFoes(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 敵 u から離れる逃げ先：真っすぐ離れる向きから、斜め・横の順に、立てて柵越しでなく、輪の内にいれば輪の内の所。 */
+/**
+ * 敵 u から離れる逃げ先：真っすぐ離れる向きから、斜め・横の順に、今より敵から遠く、真っすぐ歩いて着けて（回り道で門へ出ない）、
+ * 輪の内にいれば輪の内の所。
+ */
 function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | null {
   const s = sOf(g, r);
   const inRing = !!s && dist(r.x, r.y, s.x, s.y) < ringR(s);
@@ -796,10 +802,20 @@ function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | nu
   for (const da of [0, 0.7, -0.7, 1.4, -1.4]) {
     const p = standPoint(g, r.x + Math.cos(a + da) * FOE_RUN, r.y + Math.sin(a + da) * FOE_RUN);
     if (inRing && dist(p.x, p.y, s!.x, s!.y) > ringR(s!) - 20) continue;
-    if (wallBetween(g.world, r.x, r.y, p.x, p.y)) continue;
+    if (dist(p.x, p.y, u.x, u.y) <= dist(r.x, r.y, u.x, u.y) + FOE_RUN / 3 || !straightWalk(g, r.x, r.y, p.x, p.y)) continue;
     return p;
   }
   return null;
+}
+
+/** (x0, y0) から (x1, y1) まで、間のマスがどれも住民の通れるマスか（建物・柵・門を回り込まずに着ける）。 */
+function straightWalk(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+  const w = g.world, k0 = w.cellOf(x0, y0), n = Math.ceil(dist(x0, y0, x1, y1) / (CELL / 3));
+  for (let i = 1; i <= n; i++) {
+    const k = w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    if (k !== k0 && !residentPassable(w, k)) return false;
+  }
+  return true;
 }
 
 /** 籠もる所の戸口へ歩いて入る（入ったら true）。着けずに諦めたら覚えて（waitOutside）、止まった所で立つ。 */
