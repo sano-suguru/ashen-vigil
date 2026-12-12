@@ -8,8 +8,9 @@ import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
-import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBetween_ } from '../world/nav';
-import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
+import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
+import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
+import { N_FREE as N_FREE_ } from '../world/world';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
 import { outdoorsOf as outdoorsOf_ } from './whereabouts';
@@ -21,7 +22,8 @@ export { onTop };
 // 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
-const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
+const CELL = CELL_, GRID_W = GRID_W_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
+const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
@@ -197,6 +199,11 @@ export interface Perch {
   cover: number;
   /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
   ladder?: { lo: Pt; hi: Pt };
+  /**
+   * 石段の横から登る時：横から踏み上がる石段の上の点（そこからは石段に沿って上がる）と、その真横の石段の横の面の下（地面）、
+   * 横の面に着く・上がり切る・石段に乗るまでの道のりの割合（長さと高さで割り振る）。
+   */
+  side?: { onto: Pt; edge: Pt; at: [number, number, number] };
   /** 踏み台：前の柵（建物 ID）。上から柵越しに、この柵に取りついた敵を手の武器で突ける（§36）。 */
   fence?: number;
 }
@@ -212,15 +219,21 @@ export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
 }
 
+/** 石段は壁の内へ STAIR_OFF 寄り、壁の真ん中（上の端）から STAIR_LEN だけ下る。 */
+const STAIR_OFF = 4.5 * BUILDING_SCALE, STAIR_LEN = 17 * BUILDING_SCALE;
+/** 石段の内の横の面（壁の線から。石段の模型は幅 3 で、真ん中が STAIR_OFF）。 */
+const STAIR_FACE = 6 * BUILDING_SCALE;
+/** 石段の横の面をよじ登る遅さ（同じ長さを歩くのの何倍か）。 */
+const SCRAMBLE = 2;
 /** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
-  const S = BUILDING_SCALE;
+  const S = BUILDING_SCALE_;
   const ax = Math.cos(b.rot), ay = Math.sin(b.rot);
   // 模型の +y の向き（輪の内側。柵・石壁は rot が「向き + 90°」で置かれる）。
   const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
-  const off = 4.5 * S;
+  const off = STAIR_OFF, len = STAIR_LEN;
   return {
-    foot: { x: b.x - ax * 17 * S + nx * off, y: b.y - ay * 17 * S + ny * off },
+    foot: { x: b.x - ax * len + nx * off, y: b.y - ay * len + ny * off },
     top: { x: b.x + nx * off, y: b.y + ny * off },
     mid: { x: b.x - ax * 8 * S + nx * off, y: b.y - ay * 8 * S + ny * off },
   };
@@ -287,12 +300,18 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
   return ringPost(g, s, (s.gates[0]?.angle ?? 0) + Math.PI * RING_POSTS[k]);
 }
 
+/** 石段のある壁の上の高い所（石段の下の端から登る）。 */
+function stairPerch(g: Game, b: Building): Perch {
+  const S = BUILDING_SCALE_, st = stairOf(b), f = standAt(g, st.foot.x, st.foot.y), z = WALL_Z * S;
+  return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
+}
+
 /**
  * (x, y) に立つ者が、そこから高い所に上がれるか：今の輪に接した見張り台の梯子の下なら台の上、石段の下なら石壁の上。
  * 丸太の柵と門には上がる所がない。
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
-  const S = BUILDING_SCALE;
+  const S = BUILDING_SCALE_;
   for (const b of towers(g, s)) {
     const p = towerSpot(g, b);
     if (dist(p.x, p.y, x, y) >= 8) continue;
@@ -309,11 +328,8 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
   }
   for (const b of g.bOf(s)) {
     if (!hasStair(b) || !isStanding(b)) continue;
-    const st = stairOf(b);
-    const f = standAt(g, st.foot.x, st.foot.y);
-    if (dist(f.x, f.y, x, y) >= 8) continue;
-    const z = WALL_Z * S;
-    return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
+    const st = stairOf(b), f = standAt(g, st.foot.x, st.foot.y);
+    if (dist(f.x, f.y, x, y) < 8) return stairPerch(g, b);
   }
   // 踏み台：踏み段から上がり、柵の側に立つ（柵から胸より上が出る）。
   for (const b of steps(g, s)) {
@@ -349,6 +365,8 @@ function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
     ? [[0, p.foot], [LADDER_ON, p.ladder.lo], [LADDER_OFF, p.ladder.hi], [TOP_AT, p.top], [1, end]]
+    // 石段の横から：石段の横の面まで歩き、その所の石段の高さまで上がって、横へ石段の上に乗る（宙に浮かず、横の面を抜けない）。
+    : p.side ? [[0, p.foot], [p.side.at[0], p.side.edge], [p.side.at[1], { ...p.side.edge, z: p.side.onto.z }], [p.side.at[2], p.side.onto], [TOP_AT, p.top], [1, end]]
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
@@ -396,7 +414,10 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
   const ks = knots(p);
   let i = 1;
   while (i < ks.length - 1 && h > ks[i][0]) i++;
-  const a = ks[i - 1][1], b = ks[i][1], up = e.up !== false;
+  const a = ks[i - 1][1], up = e.up !== false;
+  // 石段の横の面をよじ登る・降りる間は、登りも降りも石段の方を向く。
+  const b = ks[i][1], sd = p.side;
+  if (sd && h > sd.at[0] && h <= sd.at[1]) return { ladder: null, face: Math.atan2(sd.onto.y - sd.edge.y, sd.onto.x - sd.edge.x) };
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
@@ -408,6 +429,8 @@ function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
   const p = poseAt(e), lad = e.perch.ladder;
   if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
+  // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面。面をよじ登る間の跡は、面の下だと石段に隠れるので登り口に残す）。
+  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: e.perch.side.at[0] <= e.h ? e.perch.foot : { x: p.x, y: p.y } };
   return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
 }
 
@@ -1140,6 +1163,8 @@ export function onDawn(g: Game): void {
 
 /** 登り口からこの遠さの内なら F で登れる。 */
 export const HERO_CLIMB_R = 16;
+/** 石段の横から登れるのは壁の内の面より内に立つ時（壁の向こうから登らない）。石段の内の縁（壁の線から）。石段の横と、ほかの登り口がほぼ同じ遠さの時、ほかを選ぶ差。 */
+const STAIR_SIDE = 1.5 * BUILDING_SCALE, STAIR_CLEAR = 8.5 * BUILDING_SCALE, STAIR_BIAS = 2;
 /** 主人公の立つ所を、住民の立つ所からずらす幅（台にも石段にも二人立てる）。 */
 const HERO_SIDE = 7;
 
@@ -1148,26 +1173,76 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   // 子どもは登らない（住民の子どもと同じ）。
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (hr && hr.age < 15) return null;
-  let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
+  // 近い登り口を選ぶ。石段の横とほかの登り口がほぼ同じ遠さなら、ほか（梯子の前に立てば、そばの石段の横より台に登る）。登れる遠さはどれも HERO_CLIMB_R。
+  let best: { sid: number; perch: Perch } | null = null, bk = Infinity;
+  const take = (sid: number, p: Perch, key: number, foot?: Pt) => {
+    bk = key;
+    // 梯子の台では梯子と直角に、石段（壁の上の通路）では壁に沿って、住民の立つ所の隣に立つ。
+    const ax = p.top.x - p.foot.x, ay = p.top.y - p.foot.y, l = Math.hypot(ax, ay) || 1;
+    const [ox, oy] = p.ladder ? [-ay / l, ax / l] : [ax / l, ay / l];
+    best = { sid, perch: { ...p, x: p.x + ox * HERO_SIDE, y: p.y + oy * HERO_SIDE, foot: foot ?? p.foot } };
+  };
   for (const s of g.settlements) {
     if (s.fallen || Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue; // 滅んだ集落の台には登らない（守る者も矢を作る者もいない）
     // 毎フレーム（F の表示を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
     const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
-    const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
-    for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
-    for (const f of feet) {
-      const d = dist(f.x, f.y, x, y);
-      if (d >= bd || wallBetween(g.world, x, y, f.x, f.y)) continue; // 柵・石壁の向こうの登り口からは登れない（越える道にしない）
+    for (const b of towers(g, s)) {
+      if (!near(b)) continue;
+      const f = towerSpot(g, b), d = dist(f.x, f.y, x, y);
+      if (d >= HERO_CLIMB_R || d >= bk || !openLine(g, x, y, f.x, f.y)) continue; // 柵・石壁・建物の向こうの登り口からは登れない（体が登り口へ寄る時に抜ける）
       const p = perchAt(g, s, f.x, f.y);
-      if (!p) continue;
-      bd = d;
-      // 梯子の台では梯子と直角に、石段（壁の上の通路）では壁に沿って、住民の立つ所の隣に立つ。
-      const ax = p.top.x - p.foot.x, ay = p.top.y - p.foot.y, l = Math.hypot(ax, ay) || 1;
-      const [ox, oy] = p.ladder ? [-ay / l, ax / l] : [ax / l, ay / l];
-      best = { sid: s.id, perch: { ...p, x: p.x + ox * HERO_SIDE, y: p.y + oy * HERO_SIDE } };
+      if (p) take(s.id, p, d);
+    }
+    // 石段は下の端の登り口のほか、石段の下半分の横（集落の側）からも登れる（石段は長いので、一点だけだと F が出る所を探して歩き回る）。
+    //   上半分は横から見れば壁ほどの高さなので、横からは登らない。
+    for (const b of g.bOf(s)) {
+      if (!hasStair(b) || !near(b) || !isStanding(b)) continue;
+      const p = stairPerch(g, b);
+      const d0 = dist(p.foot.x, p.foot.y, x, y);
+      if (d0 < HERO_CLIMB_R && d0 < bk && openLine(g, x, y, p.foot.x, p.foot.y)) take(s.id, p, d0);
+      const nx = -Math.sin(b.rot), ny = Math.cos(b.rot), ux = Math.cos(b.rot), uy = Math.sin(b.rot);
+      const t = (x - b.x) * ux + (y - b.y) * uy;
+      if (t < -STAIR_LEN || t > -STAIR_LEN / 2 || (x - b.x) * nx + (y - b.y) * ny < STAIR_SIDE) continue;
+      // 横の登り口：立っている所と同じ高さの、石段の内の縁の立てる所。そこまで柵・石壁・建物を抜けない。
+      //   石段の縁のそばに立てる所がなければ（建物が縁に接しているなど）、横からは登らない（離れた所から縁へ抜けない）。
+      const ex = b.x + ux * t + nx * STAIR_CLEAR, ey = b.y + uy * t + ny * STAIR_CLEAR;
+      if (dist(ex, ey, x, y) - CELL >= Math.min(HERO_CLIMB_R, bk - STAIR_BIAS)) continue; // 登り口を求める前に、遠いものを外す（毎フレーム呼ぶ）
+      const f = standAt(g, ex, ey), d = dist(f.x, f.y, x, y);
+      if (dist(f.x, f.y, ex, ey) > CELL || d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
+      //   乗る所は、寄せた登り口の真横（寄せて石段の上半分の横に出たら登らない）。登り口から石段の横の面まで、石段のほかに塞ぐ物がない。
+      const tf = (f.x - b.x) * ux + (f.y - b.y) * uy;
+      if (tf < -STAIR_LEN || tf > -STAIR_LEN / 2) continue;
+      const edge = { x: b.x + ux * tf + nx * STAIR_FACE, y: b.y + uy * tf + ny * STAIR_FACE, z: 0 };
+      if (!openLine(g, f.x, f.y, edge.x, edge.y, b.id)) continue;
+      // 横の面まで歩き、面に沿ってその所の石段の高さまで上がり、横へ石段に乗って、残りを石段に沿って上がる。
+      //   上がり切るまでは下の端から登るのと同じ速さ（よじ登るのは歩くより遅い）で、登る秒数は道のりの長さの分。
+      const z = p.z * (1 + tf / STAIR_LEN), onto = { x: b.x + ux * tf + nx * STAIR_OFF, y: b.y + uy * tf + ny * STAIR_OFF, z };
+      const w1 = dist(f.x, f.y, edge.x, edge.y), w2 = z * SCRAMBLE, w3 = dist(edge.x, edge.y, onto.x, onto.y), w4 = Math.hypot(dist(onto.x, onto.y, p.top.x, p.top.y), p.z - z);
+      const W = w1 + w2 + w3 + w4, at = TOP_AT / W, full = Math.hypot(dist(p.foot.x, p.foot.y, p.top.x, p.top.y), p.z);
+      take(s.id, { ...p, time: p.time * (W / full), side: { onto, edge, at: [w1 * at, (w1 + w2) * at, (w1 + w2 + w3) * at] } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;
+}
+
+/**
+ * 二点の間のマスが、柵・石壁・建物などで塞がれていないか。斜めに進む所は、両脇のマスがどちらも塞がれていれば通さない（二つの角の隙間）。
+ *   片方が空いていれば通す（歩いても回り込めるので、F が出ないと登り口を探して歩き回ることになる）。
+ * own を渡せば、その建物のマス（石段）は通れるものとし、行き先のマスもその建物か空いているかを見る。渡さなければ両端のマスは見ない。
+ */
+function openLine(g: Game, x0: number, y0: number, x1: number, y1: number, own = -1): boolean {
+  const w = g.world, nav = w.nav, owner = w.navOwner, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1), n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
+  const open = (k: number) => k === k0 || (k === k1 && own < 0) || nav[k] === N_FREE || (own >= 0 && owner[k] === own);
+  let prev = k0;
+  for (let i = 1; i <= n; i++) {
+    const k = i === n ? k1 : w.cellOf(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    if (k === prev) continue;
+    if (!open(k)) return false;
+    const px = prev % GRID_W, py = (prev - px) / GRID_W, kx = k % GRID_W, ky = (k - kx) / GRID_W;
+    if (px !== kx && py !== ky && !open(py * GRID_W + kx) && !open(ky * GRID_W + px)) return false;
+    prev = k;
+  }
+  return true;
 }
 
 /** 見張り台の上で歩ける広さ（台の真ん中から、台の向きに沿った縦横の半分。胸壁の内）。 */
