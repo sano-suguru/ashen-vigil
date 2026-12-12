@@ -1,5 +1,5 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
-// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
+// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けた時と、坂に物を建てた・取り払った時（土台。下）は高さが変わるので、塊を焼き直す時に覚えた所を捨てる。
 import { CLIFF_WALL, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
 
@@ -26,7 +26,8 @@ export const PAD_HARD = 2;
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
-interface Pad { tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
+/** level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。 */
+interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; x0: number; y0: number; x1: number; y1: number; key: string }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -140,16 +141,9 @@ export class LiftField {
 
   private makePad(sp: PadSpot, key: string): Pad {
     const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN;
-    // ならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
-    let hi = -Infinity;
-    for (let v = -hd; v <= hd + 1e-6; v += STEP) for (let u = -hw; u <= hw + 1e-6; u += STEP) {
-      const l = this.map.lift(sp.x + u * c - v * s, sp.y + u * s + v * c);
-      if (l > hi) hi = l;
-    }
-    const level = hi;
     const R = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
     const ex = Math.abs(c) * hw + Math.abs(s) * hd + R, ey = Math.abs(s) * hw + Math.abs(c) * hd + R;
-    return { tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
+    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level: NaN, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key };
   }
 
   private keyOf(x: number, y: number): number {
@@ -216,6 +210,20 @@ function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): nu
   return e;
 }
 
+/**
+ * 土台をならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
+ * 世界の建物すべての土台を一度に測ると重いので、その土台にかかる所を初めて描く時に測る。
+ */
+function levelOf(p: Pad): number {
+  if (p.level === p.level) return p.level;
+  let hi = -Infinity;
+  for (let v = -p.hd; v <= p.hd + 1e-6; v += STEP) for (let u = -p.hw; u <= p.hw + 1e-6; u += STEP) {
+    const l = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c);
+    if (l > hi) hi = l;
+  }
+  return (p.level = hi);
+}
+
 /** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄り、tall の高さで石積みになりきる。 */
 function stoniness(x: number, y: number, step: number, tall: number): number {
   const m = (valueNoise(x / PAD_STONE_SIZE, y / PAD_STONE_SIZE, 929) - 0.5) * 0.9 + step / tall;
@@ -231,16 +239,18 @@ function bankOf(m: number): number {
 function padLift(list: readonly Pad[], x: number, y: number, base: number): number {
   let best = Infinity, out = base;
   for (const p of list) {
-    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1 || p.level <= base) continue;
+    if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
+    const level = levelOf(p);
+    if (level <= base) continue;
     const e = padDist(p, x, y);
     if (e >= best) continue;
-    if (e <= 0) { best = e; out = p.level; continue; }
-    const m = stoniness(x, y, p.level - base, p.tall), W = bankOf(m);
+    if (e <= 0) { best = e; out = level; continue; }
+    const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
     if (e >= W) continue;
     best = e;
     // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
     const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
-    out = p.level + (base - p.level) * k;
+    out = level + (base - level) * k;
   }
   return out;
 }
@@ -253,7 +263,7 @@ const PN = { x: 0, y: 0 };
 function padWall(list: readonly Pad[], x: number, y: number, base: number, w: CliffWall): void {
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
-    const step = p.level - base;
+    const step = levelOf(p) - base;
     if (step < PAD_STEP) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
     const e = padDist(p, x, y, PN);
