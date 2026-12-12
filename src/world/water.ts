@@ -224,14 +224,14 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
   while (lakes.length && lakeArea() > total * 0.5) lakes.pop();
   const budget = total - lakeArea();
   let cut = N * 1.1 * 0.0045 / opts.wet;
-  let rivers: River[] = [];
-  for (let t = 0; t < 12; t++) {
-    rivers = traceRivers(h, acc, rec, accMax, cut, seed, outlet);
-    const area = rivers.reduce((s, r) => s + riverArea(r), 0);
-    if (area <= budget) break;
+  // 量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る（避けるのは手間が大きく、避けると広さは少し減るだけ）。
+  // 避けた川の形は、境を決めた後に一度だけ作る。
+  let courses = riverCourses(acc, rec, cut);
+  for (let t = 1; t < 12 && shapeRivers(courses, h, acc, accMax, seed, outlet, true).reduce((s, r) => s + riverArea(r), 0) > budget; t++) {
     cut *= 1.25;
+    courses = riverCourses(acc, rec, cut);
   }
-  return { rivers, lakes, comp, hFlow: h };
+  return { rivers: shapeRivers(courses, h, acc, accMax, seed, outlet, false), lakes, comp, hFlow: h };
 }
 
 function riverArea(r: River): number {
@@ -302,7 +302,15 @@ function findLakes(h: Float32Array, filled: Float32Array, comp: Int32Array, outl
   return res;
 }
 
-function traceRivers(h: Float32Array, acc: Float32Array, rec: Int32Array, accMax: number, cut: number, seed: number, outlet: Outlet): River[] {
+/** 川の筋（マスの列）。list は作る順（親が先）の、残した筋の番号。owner はマス → そのマスを本流として通る筋。 */
+interface Courses {
+  raws: { cells: number[]; end: number; mouth: boolean }[];
+  owner: Int32Array;
+  list: number[];
+}
+
+/** 集まった水が cut 以上のマスを、源から下流へたどって川の筋にする。 */
+function riverCourses(acc: Float32Array, rec: Int32Array, cut: number): Courses {
   const N = TW * TH;
   // 川のマスと、それぞれのマスへ流れ込む川のうちいちばん水の多い物（その先へ続く本流）。
   const main = new Int32Array(N).fill(-1), heads: number[] = [];
@@ -348,18 +356,23 @@ function traceRivers(h: Float32Array, acc: Float32Array, rec: Int32Array, accMax
       const o = owner[rw.end]; if (o >= 0) inflow[o]--;
     });
   }
-  // 折れ線にする：親を先に作り、支流の口を親の線の上に合わせる。
+  // 親を先に作る順に並べる。
+  const depth = (i: number): number => { let d = 0, c = i; while (!raws[c].mouth && owner[raws[c].end] >= 0 && d < 50) { c = owner[raws[c].end]; d++; } return d; };
+  const list = raws.map((_, i) => i).filter((i) => alive[i]).sort((a, b) => depth(a) - depth(b));
+  return { raws, owner, list };
+}
+
+/** 筋を川の折れ線にする：親を先に作り、支流の口を親の線の上に合わせる。quick なら、ほかの川や自分の別の所を避けない（広さを測るだけの形）。 */
+function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float32Array, accMax: number, seed: number, outlet: Outlet, quick: boolean): River[] {
   const idx = new Map<number, number>();
   const rivers: River[] = [];
   const built = new PtHash();
-  const depth = (i: number): number => { let d = 0, c = i; while (!raws[c].mouth && owner[raws[c].end] >= 0 && d < 50) { c = owner[raws[c].end]; d++; } return d; };
-  const list = raws.map((_, i) => i).filter((i) => alive[i]).sort((a, b) => depth(a) - depth(b));
   for (const i of list) {
     const rw = raws[i];
     const parentRaw = rw.mouth ? -1 : owner[rw.end];
     const parent = parentRaw >= 0 ? idx.get(parentRaw) ?? -1 : -1;
     if (!rw.mouth && parent < 0) continue; // 落とした川へ流れ込む川（短すぎて作れなかった川へ流れ込む物）
-    const r = shapeRiver(rw.cells, h, acc, accMax, seed + 31 + i * 57, rw.mouth, outlet, parent, rivers, built);
+    const r = shapeRiver(rw.cells, h, acc, accMax, seed + 31 + i * 57, rw.mouth, outlet, parent, rivers, built, quick);
     if (!r) continue;
     idx.set(i, rivers.length);
     built.add(rivers.length, r.pts);
@@ -469,7 +482,7 @@ const GAP = 8 * SCALE;
  * 掛かる所だけ振れを弱める。蛇行させる前の筋（流れの木の上の線なので交わらない）でも触れる川は、触れた所で合流させる。
  * 支流の口は親の線の上に合わせ、河口は世界の外まで延ばす。作れないほど短ければ null。
  */
-function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax: number, seed: number, mouth: boolean, outlet: Outlet, parent: number, rivers: readonly River[], built: PtHash): River | null {
+function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax: number, seed: number, mouth: boolean, outlet: Outlet, parent: number, rivers: readonly River[], built: PtHash, quick = false): River | null {
   const raw = cells.map((c) => ({ x: (c % TW + 0.5) * TCELL, y: (Math.floor(c / TW) + 0.5) * TCELL }));
   if (mouth) {
     // 河口は世界の外まで。
@@ -539,14 +552,14 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     return hit;
   };
   // 蛇行させない筋で初めて触れる所（そこで合流させるので、その先の重なりは振れを弱めても消えない）。
-  const flatLine = (k.fill(0), build());
+  const flatLine = quick ? null : (k.fill(0), build());
   let cutAt = nb;
-  for (let i = 0; i < flatLine.pts.length; i++) if (touch(flatLine.pts[i]) >= 0) { cutAt = flatLine.src[i]; break; }
+  if (flatLine) for (let i = 0; i < flatLine.pts.length; i++) if (touch(flatLine.pts[i]) >= 0) { cutAt = flatLine.src[i]; break; }
   k.fill(1);
   // 掛かる所の振れを弱めて作り直す。最後の回は振れを 0 にする（筋そのものは掛からない）。
   const TRIES = 6;
   let line = build();
-  for (let t = 0; t < TRIES; t++) {
+  for (let t = 0; t < TRIES && !quick; t++) {
     const own = new PtHash();
     own.add(0, line.pts);
     const S = new Float32Array(line.pts.length);
@@ -580,7 +593,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   let out = line.pts;
   // 合流：初めてほかの川に触れた所で切り、その川へ流れ込ませる。触れなければ、もとの流れ込む先（本流なら世界の外へ）。
   let into = parent, isMouth = mouth;
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < out.length && !quick; i++) {
     const o = touch(out[i]);
     if (o < 0) continue;
     out = out.slice(0, i + 1);
