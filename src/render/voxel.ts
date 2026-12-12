@@ -6,6 +6,9 @@
 /** 素材。焼く時に、ボクセルより細かい「形のある模様」を描く（設計書 §10）。0 は素材なし。 */
 export const MAT = { stone: 1, board: 2, slate: 3, shingle: 4, thatch: 5, beam: 6, pane: 7, sash: 8, snowShingle: 9 } as const;
 
+/** litPanes の印：灯りの一番明るく照るガラス。 */
+export const LIT_PANE_HI = 4;
+
 /** 色に素材を付ける。 */
 export function withMat(c: number, mat: number): number {
   return ((c & 0xffffff) | (mat << 25)) >>> 0;
@@ -25,7 +28,7 @@ export class VoxelModel {
   shingleRoof?: { ridgeX: number; peak: number; slope: number; halfWidth: number; yMin: number; yMax: number };
   /** 小ぶりな切石を互い違いに積む。 */
   smallStones = false;
-  /** 点灯する窓の位置（平面の各マス。1 は夜明けまで、2 は夜半まで）。 */
+  /** 点灯する窓のガラス（各ボクセル。下の 2 ビットが 1 なら夜明けまで、2 なら夜半まで灯る。LIT_PANE_HI は一番明るく照る一枚）。 */
   litPanes?: Uint8Array;
   /** 窓の灯りや炎など、夜に光らせたい位置（モデル座標）。 */
   lights: { x: number; y: number; z: number; radius: number }[] = [];

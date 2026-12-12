@@ -2922,7 +2922,7 @@ export class Renderer {
       ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
       const nOn = this.normalsOn && ctx === this.sctx;
       if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
-      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y);
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y, homeId);
       if (nOn) this.nctx.restore();
       ctx.restore();
     } else this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);

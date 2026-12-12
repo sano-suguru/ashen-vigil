@@ -4,7 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { GATE_FRAMES } from './kinds';
-import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat } from '../render/voxel';
+import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
@@ -760,11 +760,14 @@ function house(v: number): VoxelModel {
     const r = buildHouseBody(m, s);
     m.smallStones = true;
     // ガラスは空の色。点灯する窓だけ、描く時に室内の色を重ねる。
-    const panes = m.litPanes = new Uint8Array(m.w * m.d);
+    const panes = m.litPanes = new Uint8Array(m.vox.length);
     const cottageWindow = (face: Face, x: number, y: number, lit: boolean, shutter = false) => {
       if (lit) {
         const f = FACE[face];
-        for (let i = 0; i < 2; i++) panes[x + i * f.ax + (y + i * f.ay) * m.w] = face === 's' ? 1 : 2;
+        // 上段の左の一枚だけが、ガラスの色も灯りも明るい。
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+          panes[m.idx(x + i * f.ax, y + i * f.ay, 4 + j)] = (face === 's' ? 1 : 2) | (i === 0 && j === 2 ? LIT_PANE_HI : 0);
+        }
       }
       windowAt(m, face, x, y, 4, {
         w: 2, h: 3, shutter, lit, frame: C.wood[2], sill: 0x978e7c,

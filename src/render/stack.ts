@@ -1,6 +1,6 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
-import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
+import { VoxelModel, hash3, shade, matOf, MAT, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
 
@@ -695,13 +695,13 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 境が画素の間に来ても、両側で同じ列を選ぶ。
           const u = Math.floor(lx * res), v = Math.floor(ly * res);
           const bar = (mat === MAT.sash && k === (thick >> 1)) ||
-            (mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
-            (mt[si - 1] === mat && u === Math.floor(vx * res)) ||
-            (mt[si + m.w] === mat && v === Math.floor((vy + 1) * res)) ||
-            (mt[si - m.w] === mat && v === Math.floor(vy * res));
-          const group = bar ? 0 : m.litPanes?.[si] ?? 0;
-          dMat[o] = group ? MAT.pane : 0;
-          dFlag[o] = group;
+            (vx + 1 < m.w && mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
+            (vx > 0 && mt[si - 1] === mat && u === Math.floor(vx * res)) ||
+            (vy + 1 < m.d && mt[si + m.w] === mat && v === Math.floor((vy + 1) * res)) ||
+            (vy > 0 && mt[si - m.w] === mat && v === Math.floor(vy * res));
+          const lit = bar ? 0 : m.litPanes?.[m.idx(vx, vy, z + drop)] ?? 0;
+          dMat[o] = lit ? MAT.pane : 0;
+          dFlag[o] = lit;
           o32[o] = bar ? mulRgba(td[si], 0.39) : td[si];
           continue;
         }
@@ -739,7 +739,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     const mat = dMat[o];
     if (!mat) continue;
     if (mat === MAT.pane && panes) {
-      const group = dFlag[o] - 1;
+      const group = (dFlag[o] & 3) - 1;
       let mask = panes[group];
       if (!mask) {
         mask = panes[group] = document.createElement('canvas');
@@ -747,8 +747,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         mask.height = H;
       }
       const ctx = mask.getContext('2d')!;
-      // 窓枠の影が掛かった後の赤成分は、明るい上段が 75、ほかは 67 以下。
-      ctx.fillStyle = (o32[o] & 255) >= 70 ? '#ffbc67' : '#e69249';
+      ctx.fillStyle = dFlag[o] & LIT_PANE_HI ? '#ffbc67' : '#e69249';
       ctx.fillRect(o % W, Math.floor(o / W), 1, 1);
       continue;
     }
