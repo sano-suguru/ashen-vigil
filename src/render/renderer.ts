@@ -21,7 +21,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { burntAt, burntTowns, emberPoints } from './burnt';
+import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -126,6 +126,15 @@ const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const BURNT_RUIN = 0.75;
 /** 熾火が灯り始める暗さ（frameDk）。 */
 const EMBER_DARK = 0.05;
+/** 火で落ちた廃村の燻る所（家の跡と目印の内の低い所）と、その家の跡の物の番号。 */
+type BurntVent = { x: number; y: number; z: number; site: number; prop: number };
+/**
+ * 焼けた町の跡に、浄めないまま人が住み直したか（集落の土に塗り替わった）。燻る所と熾火は世界ごとに一度拾って持つので、
+ * 住み直した後も残らないよう、灯す時に見る（住み直すと家の跡は片付き、跡の場面の物も描かない）。
+ */
+function settledOver(world: Game['world'], x: number, y: number): boolean {
+  return world.ground[world.cellOf(x, y)] === G_VILLAGE;
+}
 /**
  * 足元の丸い影を消し切る日の強さ。丸い影は形の影が出ない時（夜・倒れる・宙の者・水に浸かる）に地に着いて見せるための物で、
  * 形の影と重なると影が二つに見えるので、日が出れば早々に消す（日の出入りで急に切り替わらない程度の幅だけ残す）。
@@ -475,7 +484,7 @@ export class Renderer {
   /** 火で落ちた廃村の家の跡と目印の、焼けた傷み（物の番号から）。世界が変わるか物が増えると数え直す。 */
   private burnt: { of: unknown; count: number; ruin: Map<number, number> } | null = null;
   /** 火で落ちた廃村の燻る所（burntVents）。 */
-  private burntVentList: { of: unknown; count: number; list: { x: number; y: number; z: number; site: number }[] } | null = null;
+  private burntVentList: { of: unknown; count: number; list: BurntVent[] } | null = null;
   /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
   private vents = new Map<number, { x: number; y: number; z: number }>();
   private ventsWorld: unknown = null;
@@ -1330,13 +1339,13 @@ export class Renderer {
       this.ashBeds = g.world.sceneItems.filter((it) => it.thing === 'ashbed').map((it) => ({ x: it.x, y: it.y, site: it.site }));
     }
     for (const a of this.ashBeds) {
-      if (g.world.sites[a.site]?.purified || rng() >= dt * (low ? 1.5 : 3)) continue;
+      if (g.world.sites[a.site]?.purified || rng() >= dt * (low ? 1.5 : 3) || settledOver(g.world, a.x, a.y)) continue;
       if (!columnSeen(a.x, a.y, 60, 0, hearthReach * cam.zoom)) continue;
       this.motes.push({ x: a.x + (rng() - 0.5) * 24, y: a.y + (rng() - 0.5) * 14, z: 1, vx: (1.5 + rng() * 1.5) * wx.drift, vy: -0.4 * wx.drift, vz: (4 + rng() * 3) * wx.rise, life: 0, max: (4 + rng() * 2) * wx.life, kind: 'hearth' });
     }
     // 火で落ちた廃村の家の跡と目印も、浄められるまで燻る（灰と同じく、穢れが火を消させない）。
     for (const v of this.burntVents(g.world)) {
-      if (g.world.sites[v.site]?.purified) continue;
+      if (g.world.sites[v.site]?.purified || g.world.props[v.prop].hidden) continue;
       if (!columnSeen(v.x, v.y, v.z + 60, v.z, hearthReach * cam.zoom)) continue;
       if (rng() < dt * (low ? 1 : 2)) this.motes.push({ x: v.x + (rng() - 0.5) * 8, y: v.y + (rng() - 0.5) * 5, z: v.z, vx: (1.5 + rng() * 1.5) * wx.drift, vy: -0.4 * wx.drift, vz: (4 + rng() * 3) * wx.rise, life: 0, max: (4 + rng() * 2) * wx.life, kind: 'hearth' });
       if (rng() < dt * 0.25) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 4, z: v.z, vx: (rng() - 0.5) * 4, vy: (rng() - 0.5) * 4, vz: 8 + rng() * 10, life: 0, max: 0.8 + rng() * 1, kind: 'ember' });
@@ -2179,7 +2188,7 @@ export class Renderer {
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
-        if (fires.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r)) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : SCORCHED);
+        if (fires.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r * BURNT_OUT)) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : SCORCHED);
       }
     this.burnt = { of: props, count: props.length, ruin };
     return ruin;
@@ -2189,21 +2198,21 @@ export class Renderer {
    * 火で落ちた廃村の、燻る所（家の跡と目印の内の低い所）。目印はいつも燻り、家の跡は穢れの元に近いほど燻りやすい（§15。町じゅうから
    * 煙が上ると、いま燃えている火事に見える）。燻る家かは物の番号のくじで決め、カメラや時で入れ替わらない。
    */
-  private burntVents(world: Game['world']): { x: number; y: number; z: number; site: number }[] {
+  private burntVents(world: Game['world']): BurntVent[] {
     const props = world.props;
     if (this.burntVentList && this.burntVentList.of === props && this.burntVentList.count === props.length) return this.burntVentList.list;
-    const list: { x: number; y: number; z: number; site: number }[] = [];
+    const list: BurntVent[] = [];
     for (const s of burntTowns(world))
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
-        if (Math.hypot(p.x - s.x, p.y - s.y) >= s.r) continue;
+        if (Math.hypot(p.x - s.x, p.y - s.y) >= s.r * BURNT_OUT) continue;
         const near = Math.max(0, 1 - Math.hypot(p.x - s.altarX, p.y - s.altarY) / s.r);
         if (p.kind === 'ruin' && seedHash(i, s.id, 913) > 0.2 + 0.7 * near) continue;
         const n = p.kind === 'townmark' ? 2 : 1;
         for (let k = 0; k < n; k++) {
           const a = seedHash(i, k, 914) * Math.PI * 2, d = 3 + seedHash(i, k, 915) * 8;
-          list.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: 4 + seedHash(i, k, 916) * 6, site: s.id });
+          list.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: 4 + seedHash(i, k, 916) * 6, site: s.id, prop: i });
         }
       }
     this.burntVentList = { of: props, count: props.length, list };
@@ -4259,7 +4268,7 @@ export class Renderer {
     const px = Math.max(1, z * esc);
     e.fillStyle = 'rgb(255,128,44)';
     for (const m of emberPoints(world)) {
-      if (world.sites[m.site]?.purified) continue;
+      if (world.sites[m.site]?.purified || settledOver(world, m.x, m.y)) continue;
       const s = cam.toScreen(m.x, m.y, m.z);
       if (!seen(s.x, s.y, 4)) continue;
       e.globalAlpha = 0.8 * dk * (0.55 + 0.45 * Math.sin(time * 1.3 + m.ph));
@@ -4268,7 +4277,7 @@ export class Renderer {
     // 燻る所の根元：煙の出る所の下の、ぼんやりした赤い照り。
     const hr = 10 * z * esc;
     for (const v of this.burntVents(world)) {
-      if (world.sites[v.site]?.purified) continue;
+      if (world.sites[v.site]?.purified || world.props[v.prop].hidden) continue;
       const s = cam.toScreen(v.x, v.y, 1);
       if (!seen(s.x, s.y, hr / esc)) continue;
       const a = dk * (0.7 + 0.3 * Math.sin(time * 0.9 + v.x));

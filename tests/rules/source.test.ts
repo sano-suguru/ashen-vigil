@@ -63,6 +63,17 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
+  test('寄り添わせた焼けた骸は、ほかの骸と重ならない', () => {
+    let n = 0;
+    for (const sd of [1, 2, 3, 7, 11, 99, 123, 12345, 4242, 777]) {
+      const w = sd === 12345 || sd === 7 || sd === 99 ? worlds[[12345, 7, 99].indexOf(sd)] : new World(sd);
+      const ch = w.sceneItems.filter((it) => it.scene === 'fireAsh' && it.thing === 'charred');
+      n += ch.length;
+      for (const a of ch) for (const b of ch) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(3.9);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('大火で落ちた廃村だけが、家の跡と目印まで煤ける町に数えられる（ほかの落ち方の町は煤けない）', () => {
     for (const w of worlds) {
       for (const s of w.sites) {

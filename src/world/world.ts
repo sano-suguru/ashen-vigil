@@ -1385,10 +1385,12 @@ export class World {
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
+      // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
         if (it.thing !== 'charred' || Math.hypot(it.x - s.altarX, it.y - s.altarY) > f.reach * 0.7 + mark.r + 20) continue;
-        const sx = -Math.sin(it.rot) * 5, sy = Math.cos(it.rot) * 5;
-        if (free(it.x + sx, it.y + sy)) out.push({ ...it, x: it.x + sx, y: it.y + sy, rot: it.rot + 0.25 });
+        const x = it.x - Math.sin(it.rot) * PAIR_GAP, y = it.y + Math.cos(it.rot) * PAIR_GAP;
+        const crowded = out.slice(from).some((o) => o !== it && o.thing !== 'ashbed' && Math.hypot(o.x - x, o.y - y) < PAIR_GAP);
+        if (!crowded && free(x, y)) out.push({ ...it, x, y, rot: it.rot + 0.25 });
       }
       const over = stackBodies(out.slice(from));
       if (over.size) { const kept = out.splice(from).filter((it) => !over.has(it)); out.push(...kept); }
@@ -2696,6 +2698,8 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
+/** 寄り添って焼けた骸の、二人の間（体の横幅ほど）。 */
+const PAIR_GAP = 5;
 /** 積む亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
 const PILE: Partial<Record<SceneThing, { layer: number; layers: number }>> = { shrouded: { layer: 5, layers: 3 } };
 /**
