@@ -105,6 +105,8 @@ export interface SceneItem {
   site: number;
   /** その場所を浄めた後だけ見える（浄めた祭壇のまわりの花）。 */
   purified?: boolean;
+  /** 下の物に積んだ高さ（積み上げた亡骸の山）。 */
+  z?: number;
 }
 
 export interface PlacedScene {

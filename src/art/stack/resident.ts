@@ -9,7 +9,7 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
+import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, ramp, type Mat, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
@@ -309,6 +309,50 @@ export function corpse(l: Look, r = 1): Model {
   }
   return m;
 }
+
+/**
+ * 布に包んで縄で縛った亡骸（疫病の穢れの元のまわりの死の跡。設計書 §51）：亡骸の形を一回り太らせて手足の隙間を埋め、
+ * 全体を布にし、体の長さに沿って三か所を縄で縛る。人の大きさは亡骸と同じなので、まわりの人と並べても縮まない。
+ */
+export function shroud(l: Look, r = 1): Model {
+  const key = `shroud:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, SHROUD_MATS, c.w / 2 / c.r, c.h / c.r);
+  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
+  let jlo = 1e9, jhi = 0;
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        // 手足の間の隙間だけを布で埋める（両側に体がある所）。太らせると、人ではなく俵に見える。
+        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
+        if (!on) continue;
+        m.mat[m.idx(i, j, k)] = SH_CLOTH;
+        jlo = Math.min(jlo, j); jhi = Math.max(jhi, j);
+      }
+  const len = Math.max(1, jhi - jlo);
+  const bands = [0.24, 0.5, 0.78].map((t) => Math.round(jlo + t * len));
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = m.idx(i, j, k);
+        if (!m.mat[at]) continue;
+        // 縄は二列で締め、布は体を横切る皺で明暗を分け、大きめの斑の染みを置く（細かく散らすとノイズに見える）。
+        m.mat[at] = bands.some((b) => j === b || j === b + 1) ? SH_ROPE : hsh(i * 0.3, j * 0.3, k * 0.5, 91) < 0.26 ? SH_STAIN : (j + (i >> 2)) % 4 === 0 ? SH_FOLD : SH_CLOTH;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 包んだ布の色（くすんだ灰茶。住民の亜麻の服より暗く、夜の穢れの地で白く浮かない）。 */
+const SH_CLOTH = 1, SH_FOLD = 2, SH_STAIN = 3, SH_ROPE = 4;
+const SHROUD_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x625c4e, 0.16, 0.34) },
+  { r: ramp(0x4e483c, 0.14, 0.34) },
+  { r: ramp(0x3e3628, 0.12, 0.3) },
+  { r: ramp(0x2e261c, 0.12, 0.3) },
+];
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {

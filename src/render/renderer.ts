@@ -30,7 +30,7 @@ import * as Motion from '../game/motion';
 import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -2333,10 +2333,15 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       const gi = g.world.cellOf(it.x, it.y);
       if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
+      if (it.thing === 'shrouded') {
+        // 布の亡骸は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。三人に一人は子ども。
+        const sp = shroudFigure(i % 2 ? 'm' : 'f', i % 3 === 0 ? 'child' : 'adult', viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle)); // 積んだ物ほど向きが乱れる
+        list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
+        return;
+      }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       const variant = it.thing === 'bones' ? i % 3 : RELIC[it.thing];
-      const flat = it.thing !== 'shrouded'; // 布の亡骸は厚みがあるので、面の向きで照らす
-      list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, flat) });
+      list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });
     });
     g.world.caches.forEach((c, i) => {
       if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;

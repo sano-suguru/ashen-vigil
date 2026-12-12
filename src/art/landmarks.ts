@@ -601,20 +601,36 @@ function originWell(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 function townMill(): VoxelModel {
-  const m = new VoxelModel(30, 22, 28);
-  const S = 4500;
-  m.box(4, 4, 0, 18, 18, 8, (x, y, z) => (x > 5 && x < 17 && y > 5 && y < 17 ? 0 : sootStone(x + y, z, S, x, y, 10)));
-  // 水車
-  for (let a = 0; a < 6.28; a += 0.05) {
-    for (const y of [19, 21]) m.put(Math.round(24 + Math.cos(a) * 9), y, Math.round(10 + Math.sin(a) * 9), pick(C.char, a * 9, y, 0));
-  }
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
+  // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南の壁ぎわに羽根の折れた水車が残る。
+  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
+  const m = new VoxelModel(spec.w, spec.d, spec.h);
+  buildHouseBody(m, spec);
+  m.smallStones = true;
+  // 屋根の落ちた所：北の端から棟を越えて、壁の上も崩れている。落ちた板は中に積もる。
+  for (let x = 1; x <= 19; x++)
+    for (let y = 1; y <= 9; y++) {
+      const hole = y + (x > 10 ? (x - 10) * 0.5 : 0) + (hh(x, y, 0, 4501) - 0.5) * 2 < 8;
+      if (!hole) continue;
+      for (let z = 1; z < spec.h; z++) if (z > 7 + Math.floor(hh(x, y, 1, 4502) * 3)) m.put(x, y, z, 0);
+    }
+  for (let x = 4; x <= 16; x++)
+    for (let y = 4; y <= 8; y++) if (hh(x, y, 2, 4503) < 0.45) m.put(x, y, hh(x, y, 3, 4503) < 0.5 ? 0 : 1, withMat(pick(C.char, x, y, 0), MAT.board));
+  // 戸口は南。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
+  for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 16, z, 0);
+  m.box(8, 16, 6, 12, 16, 6, withMat(C.wood[2], MAT.beam));
+  // 水車：南の壁ぎわ、東寄り。軸は壁へ通り、羽根は一枚折れている。
+  const wx = 21, wz = 8, wr = 8;
+  for (let a = 0; a < Math.PI * 2; a += 0.04)
+    for (const y of [18, 20]) m.put(Math.round(wx + Math.cos(a) * wr), y, Math.round(wz + Math.sin(a) * wr), withMat(jit(pick(C.woodGrey, a * 9, y, 4505), Math.round(a * 9), y, 0, 0.06), MAT.beam)); // 水に晒されて灰色に褪せた輪
+  for (let k = 0; k < 10; k++) {
     if (k === 3) continue; // 折れた羽根
-    m.beam([24, 20, 10], [24 + Math.cos(a) * 9, 20, 10 + Math.sin(a) * 9], 0.5, C.char[0]);
+    const a = (k / 10) * Math.PI * 2, c = withMat(pick(C.woodGrey, k, 0, 4504), MAT.board);
+    m.beam([wx, 19, wz], [wx + Math.cos(a) * wr, 19, wz + Math.sin(a) * wr], 0.5, c);
+    m.box(Math.round(wx + Math.cos(a) * wr), 18, Math.round(wz + Math.sin(a) * wr), Math.round(wx + Math.cos(a) * wr), 20, Math.round(wz + Math.sin(a) * wr), c);
   }
-  m.box(23, 18, 9, 25, 22, 11, C.ironDark);
-  ashFloor(m, 4, 4, 18, 18, S);
+  m.box(wx - 1, 16, wz - 1, wx + 1, 21, wz + 1, C.ironDark);
+  // 折れた羽根は足もとに落ちている。
+  m.beam([wx + 9, 21, 0], [wx + 4, 22, 1], 0.5, withMat(C.wood[1], MAT.board));
   return m;
 }
 function townInn(): VoxelModel {

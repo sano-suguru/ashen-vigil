@@ -1368,7 +1368,9 @@ export class World {
       const free = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: f.reach * 0.7 }));
+      const from = out.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
+      stackShrouds(out.slice(from));
     }
     // 町の跡：戸口と通りの脇に 2〜3。
     for (const t of this.towns) {
@@ -2638,4 +2640,21 @@ export function propRot(p: Prop, i: number): number {
   const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
   const rot = (i * 2.399) % (Math.PI * 2);
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
+}
+
+/** 布の亡骸の厚み（積んだ時に一段上がる高さ）と、積む段の数。 */
+const SHROUD_LAYER = 5, SHROUD_LAYERS = 3;
+/**
+ * 運んで積んだ亡骸（疫病の穢れの元。設計書 §51）：先に置いた亡骸に重なる亡骸は、その上に積む。
+ * 平らに並べると、亡骸を寝かせて並べた弔いの場に見え、恐れて投げ積んだ山に見えない。
+ */
+function stackShrouds(items: SceneItem[]): void {
+  const done: SceneItem[] = [];
+  for (const it of items) {
+    if (it.thing !== 'shrouded') continue;
+    let z = 0;
+    for (const o of done) if (Math.hypot(o.x - it.x, o.y - it.y) < 9) z = Math.max(z, (o.z ?? 0) + SHROUD_LAYER);
+    if (z > 0 && z < SHROUD_LAYER * SHROUD_LAYERS) it.z = z;
+    done.push(it);
+  }
 }

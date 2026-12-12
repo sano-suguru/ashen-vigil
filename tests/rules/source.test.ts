@@ -33,6 +33,13 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
+  test('疫病の亡骸は、並べずに上へ積んである', () => {
+    const shrouds = worlds.flatMap((w) => w.sceneItems.filter((it) => it.thing === 'shrouded' && it.scene === 'plagueHeap'));
+    expect(shrouds.some((it) => (it.z ?? 0) > 0)).toBe(true);
+    // 積んだ亡骸は、下にほかの亡骸がある。
+    for (const it of shrouds.filter((o) => o.z)) expect(shrouds.some((o) => o !== it && (o.z ?? 0) < it.z! && Math.hypot(o.x - it.x, o.y - it.y) < 9)).toBe(true);
+  });
+
   test('遊んでいる間に落ちた集落の跡は、聖堂の跡を穢れの元にし、落ち方を最後の死因から決める', () => {
     const g = newGame();
     const s = g.settlements.find((o) => o !== g.home && !o.fallen && g.bOf(o).some((b) => b.type === 'chapel'))!;
