@@ -60,7 +60,10 @@ describe('夜番の割り当て（§36）', () => {
     jumpToDusk(g);
     const first = Watch.dutyOf(g, s);
     expect(first.length).toBeGreaterThan(0);
+    const watchmen = new Set(g.rOf(s).filter((r) => r.job === 'watchman').map((r) => r.id));
     jumpToDawn(g);
+    // 夜明けに欠けた見張りを埋めると夜番が要らなくなるので、この試しでは見張りを増やさない。
+    for (const r of g.rOf(s)) if (r.job === 'watchman' && !watchmen.has(r.id)) r.job = 'gatherer';
     jumpToDusk(g);
     const second = Watch.dutyOf(g, s);
     expect(second.length).toBeGreaterThan(0);

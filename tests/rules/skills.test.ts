@@ -98,6 +98,6 @@ describe('技の育ち方（§26 E）', () => {
     a.skills = { build: 10 }; b.skills = { build: 60 };
     Residents.assignJobs(g, s);
     expect(b.job).toBe('carpenter');
-    expect(a.job).toBe('gatherer');
+    expect(a.job).not.toBe('carpenter');
   });
 });

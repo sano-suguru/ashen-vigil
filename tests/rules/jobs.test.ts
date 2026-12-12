@@ -275,6 +275,7 @@ describe('務めの割り当て', () => {
     expect(farms.some((b) => b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)), '始まりの集落に実る畑がある').toBe(true);
     const others = () => g.rOf(s).filter((r) => r !== hero);
     const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
+    addAdults(g, s, 4); // 見張りの埋め合わせも採集人から回すので、採集人を多めに置く
     reset();
     expect(others().filter((r) => r.age >= 15 && r.job === 'gatherer').length, '採集人が二人いる（一人を狩人にしても回せる）').toBeGreaterThanOrEqual(2);
     Residents.assignJobs(g, s);
@@ -306,6 +307,33 @@ describe('務めの割り当て', () => {
       expect(others().filter((r) => r.job === 'farmer').length).toBe(0);
     } finally {
       farms.forEach((b, k) => { b.progress = was[k]; });
+    }
+  });
+
+  test('見張りが欠けたら、目安（大人 5 人以上で 4 人に一人）まで採集人を見張りに回す（一度に一人）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    addAdults(g, s, 8);
+    const others = () => g.rOf(s).filter((r) => r !== hero && r.age >= 15);
+    // 司祭と大工のほかは採集人にする（農夫の埋め合わせに一人取られても、見張りに回す人が足りる）。
+    const keep = new Set<number>();
+    for (const j of ['priest', 'carpenter']) { const k = others().find((r) => r.job === j); if (k) keep.add(k.id); }
+    for (const r of others()) if (!keep.has(r.id)) r.job = 'gatherer';
+    const adults = g.rOf(s).filter((r) => r.age >= 15).length;
+    const want = Math.floor(adults / 4);
+    expect(want, '見張りを置く大きさ').toBeGreaterThanOrEqual(2);
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'watchman').length).toBe(1);
+    for (let i = 0; i < want + 2; i++) Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'watchman').length).toBe(want);
+    // 感染した見張りは数えない（持ち場に立たない）。
+    const sick = others().find((r) => r.job === 'watchman')!;
+    sick.infectedDay = g.clock.day;
+    try {
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'watchman' && r.infectedDay == null).length).toBe(want);
+    } finally {
+      sick.infectedDay = undefined;
     }
   });
 

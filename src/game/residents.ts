@@ -3531,6 +3531,14 @@ export function assignJobs(g: Game, s: Settlement): void {
     const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
+  // 見張りが目安（大人 5 人以上で 4 人に一人。want と同じ）より欠けていれば、感染していない採集人を一人見張りに回す（戦う技の高い人から）。
+  //   見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと殺される。
+  const n = adults.length + (g.rOf(s).some((r) => r.id === g.heroRid && r.age >= 15) ? 1 : 0);
+  const guards = adults.filter((r) => r.job === 'watchman' && r.infectedDay == null && r.exiled == null).length;
+  if (n >= 5 && guards < Math.floor(n / 4)) {
+    const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'fight') - skillOf(a, 'fight'))[0];
+    if (c) setJob(g, s, c, 'watchman');
+  }
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
