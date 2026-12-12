@@ -122,6 +122,8 @@ const BUBBLE_LH = 16;
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
+/** 場面の鴉の描く大きさ（模型に掛ける）。 */
+const CROW_SCALE = 1.3;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
 function pecking(time: number, i: number): boolean {
   const t = time * 0.35 + i * 0.618, ph = t - Math.floor(t);
@@ -2451,7 +2453,8 @@ export class Renderer {
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
-        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
+        // 飢えた骸は置いた向きのまま描く（重ならない向きを world.ts で選んでいる）。
+        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.thing === 'starved' ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
         const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
@@ -2461,15 +2464,16 @@ export class Renderer {
       // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
-      if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary') {
-        // 破られた囲い・焼け落ちた梁・空の蔵は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+      if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary' || it.thing === 'crow') {
+        // 破られた囲い・焼け落ちた梁・空の蔵・とまった鴉は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
         // 空の蔵は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
-        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), occ = it.thing === 'granary', see = occ && key > kKey;
+        // 鴉は骸と並べて読めるよう、模型より一回り大きく描く（小さいと暗い地面の点にしか見えない）。
+        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), occ = it.thing === 'granary', see = occ && key > kKey, sc = it.thing === 'crow' ? CROW_SCALE : 1;
         list.push({ key, draw: () => {
           this.occluding = occ;
-          this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, 1, see);
+          this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, sc, see);
           this.occluding = false;
-        }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, 1) });
+        }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, sc) });
         return;
       }
       list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });

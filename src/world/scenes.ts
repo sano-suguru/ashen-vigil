@@ -107,14 +107,17 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'fire' ? 1 : 0),
   },
   {
-    // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵と穢れの元の間に集まり、そこで一人ずつ力尽きた。
-    // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。外へ、食べ物を探して空けた麻袋と、遠くで倒れた骸が少し。
+    // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵のそばの穢れの元に集まり、そこで一人ずつ力尽きた。
+    // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。食べ物を探しに出て倒れた骸と空けた麻袋が、外へ行くほどまばらに残る。
+    // 蔵は穢れの元の脇に寄せ（穢れの元の光の内に入れ、夜も見えるように）、建たなければ前の奥に建てる。
     id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
-      { item: 'granary', rel: 'front', d: [32, 50], n: [1, 1], optional: true }, // 建つ所がなければ、骸と鴉だけでも残す
-      { item: 'starved', rel: 'front', d: [2, 30], n: [3, 5] },
-      { item: 'emptysack', rel: 'around', d: [22, 44], n: [1, 3], optional: true },
-      { item: 'starved', rel: 'around', d: [50, 80], n: [1, 1], optional: true },
+      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true },
+      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
+      { item: 'starved', rel: 'front', d: [4, 40], n: [3, 5] },
+      { item: 'emptysack', rel: 'around', d: [20, 50], n: [1, 3], optional: true },
+      { item: 'starved', rel: 'around', d: [40, 75], n: [2, 3], optional: true },
+      { item: 'starved', rel: 'around', d: [75, 110], n: [1, 2], optional: true },
     ],
     fit: (c) => (c.where === 'source' && c.cause === 'famine' ? 1 : 0),
   },

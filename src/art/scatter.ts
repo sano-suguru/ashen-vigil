@@ -278,20 +278,21 @@ function helm(): VoxelModel {
 }
 
 /**
- * とまった鴉：羽を畳み、飛び立たない（屍喰い鴉と紛れないよう、目を光らせない）。背に鈍い艶。
+ * とまった鴉：羽を畳み、飛び立たない（屍喰い鴉と紛れないよう、目を光らせない）。背に青みの艶。
  * peck は首を下げて足もとをついばむ姿（描く側が立つ姿と代わる代わる出す）。
  */
 function crow(peck = false): VoxelModel {
   const m = new VoxelModel(10, 6, 7);
-  const black = (x: number, y: number, z: number): number => (z >= 3 && y <= 2 ? jit(0x3a3c46, x, y, z, 0.08, 840) : jit(0x1c1c20, x, y, z, 0.1, 840));
+  // 黒い羽に、背と翼の肩の青みがかった艶（暗い穢れの地面に沈まないよう、艶ははっきりと）。
+  const black = (x: number, y: number, z: number): number => (z >= 3 && y <= 2 ? jit(0x6a7488, x, y, z, 0.08, 840) : z >= 2 && y >= 4 ? jit(0x444a58, x, y, z, 0.08, 841) : jit(0x1c1c20, x, y, z, 0.1, 840));
   m.ell(4, 3, 2.4, 2.6, 1.7, 1.7, black); // 胴
   if (peck) {
     m.ell(7.4, 3, 1.6, 1.2, 1.1, 1.1, black); // 頭（下げて前へ）
-    m.put(9, 3, 0, 0x5a544a); // くちばし（地面へ）
+    m.put(9, 3, 0, 0x8a8272); // くちばし（地面へ）
     m.box(0, 3, 3, 1, 3, 4, black); // 尾（頭を下げると上がる）
   } else {
     m.ell(6.6, 3, 4.6, 1.2, 1.1, 1.1, black); // 頭
-    m.put(8, 3, 4, 0x5a544a); // くちばし
+    m.put(8, 3, 4, 0x8a8272); // くちばし
     m.box(0, 3, 2, 1, 3, 3, black); // 尾
   }
   m.put(4, 2, 0, 0x4a443a); m.put(4, 4, 0, 0x4a443a); // 脚

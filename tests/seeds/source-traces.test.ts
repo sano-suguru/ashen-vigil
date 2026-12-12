@@ -13,12 +13,12 @@ test('疫病・群れ・大火・飢えで落ちた廃村は、どの世界で�
     for (const s of w.sites) {
       const c = s.source?.cause;
       if (!c || c === 'abandoned' || s.source?.core === 'chapel') continue;
-      const near = w.sceneItems.filter((it) => it.scene === SCENE[c] && it.site === s.id && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120);
+      const near = w.sceneItems.filter((it) => it.scene === SCENE[c] && it.site === s.id && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 160);
       if (!near.length) missing.push(`${sd}:${s.name}（${c}/${s.source!.core}）`);
       if (c === 'famine') {
         famine++;
-        // 蔵と穢れの元の間に、二人以上が力尽きている。
-        const n = near.filter((it) => it.thing === 'starved' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 80).length;
+        // 穢れの元のまわりに、二人以上が力尽きている。
+        const n = near.filter((it) => it.thing === 'starved').length;
         if (n < 2) missing.push(`${sd}:${s.name} の骸が ${n}`);
         bodies += n;
         if (near.some((it) => it.thing === 'granary')) sheds++;
@@ -29,5 +29,5 @@ test('疫病・群れ・大火・飢えで落ちた廃村は、どの世界で�
   expect(famine).toBeGreaterThan(2);
   expect(bodies).toBeGreaterThan(famine * 2);
   // 空の蔵は建つ所がなければ省くが、たいていの町には建つ。
-  expect(sheds).toBeGreaterThanOrEqual(famine * 0.75);
+  expect(sheds).toBeGreaterThanOrEqual(famine * 0.85);
 });

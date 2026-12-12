@@ -13,6 +13,19 @@ import { Part } from '../../src/art/stack/kit';
 const worlds = [12345, 7, 99].map(worldOf);
 /** 飢えで落ちた廃村のある世界（まれで、12345・7・99 にはない）。 */
 const famineWorlds = () => worldsWithCause('famine', 2);
+type Seg = [number, number, number, number];
+/** 飢えた骸の体の軸（描く向きに沿って、頭から足まで）。 */
+const bodyAxis = (it: { x: number; y: number; rot: number }): Seg => [it.x - Math.cos(it.rot) * 11, it.y - Math.sin(it.rot) * 11, it.x + Math.cos(it.rot) * 11, it.y + Math.sin(it.rot) * 11];
+function segPoint(px: number, py: number, s: Seg): number {
+  const dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((px - s[0]) * dx + (py - s[1]) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - s[0] - dx * t, py - s[1] - dy * t);
+}
+function segSeg(a: Seg, b: Seg): number {
+  let g = Infinity;
+  for (let i = 0; i <= 24; i++) { const t = i / 24; g = Math.min(g, segPoint(a[0] + (a[2] - a[0]) * t, a[1] + (a[3] - a[1]) * t, b), segPoint(b[0] + (b[2] - b[0]) * t, b[1] + (b[3] - b[1]) * t, a)); }
+  return g;
+}
+const axisGap = segSeg;
 
 describe('穢れの元', () => {
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
@@ -113,17 +126,23 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  test('飢えた骸は重ならずに間をあけ、蔵の床の下に物はなく、鴉は骸のそばで骸の方を向く', () => {
+  test('飢えた骸は体（頭から足まで）が重ならず、蔵の床の下に物はなく、鴉は骸の体のすぐ外で体の方を向く', () => {
     let crows = 0;
     for (const w of famineWorlds()) {
       const items = w.sceneItems.filter((it) => it.scene === 'famineStore');
       const bodies = items.filter((it) => it.thing === 'starved');
-      for (const a of bodies) for (const b of bodies) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), w.sites[a.site].name).toBeGreaterThan(10);
+      for (const a of bodies) for (const b of bodies) if (a !== b && a.site === b.site) expect(axisGap(bodyAxis(a), bodyAxis(b)), w.sites[a.site].name).toBeGreaterThanOrEqual(11.9);
       for (const g of items.filter((it) => it.thing === 'granary'))
         for (const it of items) if (it !== g && it.site === g.site) expect(Math.hypot(it.x - g.x, it.y - g.y), `${w.sites[g.site].name} の ${it.thing}`).toBeGreaterThan(16);
       for (const c of items.filter((it) => it.thing === 'crow')) {
         crows++;
-        const facing = bodies.some((b) => Math.hypot(b.x - c.x, b.y - c.y) <= 8.5 && Math.cos(c.rot - Math.atan2(b.y - c.y, b.x - c.x)) > 0.99);
+        // 体の外（軸から体の半分の幅より遠い）で、体の軸の上の一点の方を向く。
+        expect(bodies.every((b) => segPoint(c.x, c.y, bodyAxis(b)) > 6), w.sites[c.site].name).toBe(true);
+        const facing = bodies.some((b) => {
+          if (segPoint(c.x, c.y, bodyAxis(b)) > 12) return false;
+          const fx = c.x + Math.cos(c.rot) * 12, fy = c.y + Math.sin(c.rot) * 12; // 向いた先へ伸ばした線が軸を通る
+          return segSeg([c.x, c.y, fx, fy], bodyAxis(b)) < 1;
+        });
         expect(facing, w.sites[c.site].name).toBe(true);
       }
     }
