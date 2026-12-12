@@ -5,23 +5,43 @@ import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
-  test('妻壁の石は屋根の板の層まで上がらない（削った板の間から石の角が段ごとに覗かない）', () => {
-    for (let v = 0; v < 7; v++) {
-      const m = buildModel('house', v);
+  // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫）。
+  const fine = [...Array(7).keys()].map((v) => ['house', v] as const).concat([['storehouse', 0]] as const);
+
+  test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
+    let models = 0;
+    for (const [name, v] of fine) {
+      const m = buildModel(name, v);
       const r = m.shingleRoof;
       if (!r) continue;
+      models++;
       let gable = 0;
       for (let y = 0; y < m.d; y++)
         for (let x = 0; x < m.w; x++)
           for (let z = 1; z < m.h - 1; z++) {
             const below = m.vox[m.idx(x, y, z - 1)], here = m.vox[m.idx(x, y, z)];
-            // 屋根の板のすぐ下の石（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
-            if (!below || matOf(below) !== MAT.stone || !here || matOf(here) !== MAT.shingle) continue;
+            // 屋根の板のすぐ下の壁（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
+            if (!below || (matOf(below) !== MAT.stone && matOf(below) !== MAT.board) || !here || matOf(here) !== MAT.shingle) continue;
             gable++;
-            expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${v} ${x},${y},${z}`).toBe(MAT.shingle);
+            expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${name}:${v} ${x},${y},${z}`).toBe(MAT.shingle);
           }
-      expect(gable, `${v}`).toBeGreaterThan(0);
+      expect(gable, `${name}:${v}`).toBeGreaterThan(0);
     }
+    expect(models).toBeGreaterThanOrEqual(2);
+  });
+
+  test('棟が東西に通る倉庫の屋根も、棟を横切る向きを y に取り、棟に沿って屋根の端から端まで削る', () => {
+    const m = buildModel('storehouse', 0), r = m.shingleRoof!;
+    expect(r.axis).toBe('x');
+    // 棟の位置の柱に、屋根のいちばん高い板がある。
+    const ra = Math.floor(r.ridge - 0.5);
+    let top = -1;
+    for (let z = m.h - 1; z >= 0; z--) if (matOf(m.vox[m.idx(Math.floor((r.lo + r.hi) / 2), ra, z)]) === MAT.shingle) { top = z; break; }
+    expect(top + 1).toBe(r.peak);
+    // 家ごとに板の並びを変える（初めの家と同じ並びの屋根が村に並ばない）。
+    const house = buildModel('house', 1).shingleRoof!;
+    expect(r.seed).not.toBe(house.seed);
+    expect(Array.from(shingleCourses(r, BUILDING_SCALE)[0].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[0].pitch.slice(0, 8)));
   });
 
   test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どの画素もちょうど一つの段に入る', () => {
