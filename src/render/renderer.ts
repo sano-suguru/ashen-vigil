@@ -3011,7 +3011,7 @@ export class Renderer {
     for (const p of panes) {
       const light = this.paneLight[p.group];
       if (light <= 0) continue;
-      ctx.globalAlpha = over == null ? alpha * light : over / (1 - light + light * over);
+      ctx.globalAlpha = over == null ? alpha * light : (light * over) / (1 - light + light * over);
       ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
     }
     ctx.globalAlpha = 1;
