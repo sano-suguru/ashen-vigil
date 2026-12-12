@@ -503,10 +503,10 @@ describe('石段の登り口（§36）', () => {
     const full = Watch.perchAt(g, g.settlements.find((q) => q.id === c.sid)!, Watch.stairOf(w).foot.x, Watch.stairOf(w).foot.y)!;
     expect(full.bid).toBe(w.id);
     // 石段を上がる速さは下の端からと同じ。横の面をよじ登る間は、目で追える長さがある。
+    expect(c.perch.side, '石段の上へ踏み上がる点').toBeTruthy();
     const side = c.perch.side!;
     const speed = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, sec: number) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / sec;
     expect(speed(side.onto, c.perch.top, (Height.TOP_AT - side.at[2]) * c.perch.time)).toBeCloseTo(speed(full.foot, full.top, Height.TOP_AT * full.time), 3);
-    expect(side, '石段の上へ踏み上がる点').toBeTruthy();
     expect((side.at[1] - side.at[0]) * c.perch.time).toBeGreaterThan(0.15);
     expect(side.at[0] * c.perch.time).toBeGreaterThan(0.05);
     expect(Watch.heroClimb(g)).toBe(true);

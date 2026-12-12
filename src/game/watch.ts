@@ -1226,7 +1226,8 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
 }
 
 /**
- * 二点の間のマスが、柵・石壁・建物などで塞がれていないか。斜めに角を抜ける所は、両脇のマスも空いていなければ通さない（歩いても角は抜けない）。
+ * 二点の間のマスが、柵・石壁・建物などで塞がれていないか。斜めに進む所は、両脇のマスがどちらも塞がれていれば通さない（二つの角の隙間）。
+ *   片方が空いていれば通す（歩いても回り込めるので、F が出ないと登り口を探して歩き回ることになる）。
  * own を渡せば、その建物のマス（石段）は通れるものとし、行き先のマスもその建物か空いているかを見る。渡さなければ両端のマスは見ない。
  */
 function openLine(g: Game, x0: number, y0: number, x1: number, y1: number, own = -1): boolean {
@@ -1238,7 +1239,7 @@ function openLine(g: Game, x0: number, y0: number, x1: number, y1: number, own =
     if (k === prev) continue;
     if (!open(k)) return false;
     const px = prev % GRID_W, py = (prev - px) / GRID_W, kx = k % GRID_W, ky = (k - kx) / GRID_W;
-    if (px !== kx && py !== ky && (!open(py * GRID_W + kx) || !open(ky * GRID_W + px))) return false;
+    if (px !== kx && py !== ky && !open(py * GRID_W + kx) && !open(ky * GRID_W + px)) return false;
     prev = k;
   }
   return true;
