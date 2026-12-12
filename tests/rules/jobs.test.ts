@@ -268,6 +268,47 @@ describe('祓い手', () => {
 });
 
 describe('務めの割り当て', () => {
+  test('出来上がった畑があるのに農夫がいなければ、採集人を農夫に回す（狩人は回さない。主人公は数えない）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    const farms = g.bOf(s).filter((b) => b.type === 'farm');
+    expect(farms.some((b) => b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)), '始まりの集落に実る畑がある').toBe(true);
+    const others = () => g.rOf(s).filter((r) => r !== hero);
+    const reset = () => { hero.job = 'farmer'; for (const r of others()) if (r.job === 'farmer' || r.job === 'hunter') r.job = 'gatherer'; };
+    reset();
+    expect(others().filter((r) => r.age >= 15 && r.job === 'gatherer').length, '採集人が二人いる（一人を狩人にしても回せる）').toBeGreaterThanOrEqual(2);
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
+    expect(hero.job).toBe('farmer');
+    // 農夫が感染していれば（畑に出ない）、いないものとして回す。
+    reset();
+    const sick = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    sick.job = 'farmer'; sick.infectedDay = g.clock.day;
+    try {
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'farmer' && r.infectedDay == null).length).toBe(1);
+    } finally {
+      sick.infectedDay = undefined;
+    }
+    // 狩人がいても回す（狩人一人では養えない）。狩人そのものは回さない。
+    reset();
+    const hunter = others().find((r) => r.age >= 15 && r.job === 'gatherer')!;
+    hunter.job = 'hunter';
+    Residents.assignJobs(g, s);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(1);
+    expect(hunter.job).toBe('hunter');
+    // 畑がまだ縄張りだけなら回さない（刈る畑がない）。
+    reset();
+    const was = farms.map((b) => b.progress);
+    try {
+      for (const b of farms) b.progress = 0;
+      Residents.assignJobs(g, s);
+      expect(others().filter((r) => r.job === 'farmer').length).toBe(0);
+    } finally {
+      farms.forEach((b, k) => { b.progress = was[k]; });
+    }
+  });
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;
