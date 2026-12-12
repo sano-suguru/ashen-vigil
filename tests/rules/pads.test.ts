@@ -110,11 +110,11 @@ describe('坂に建てた物の土台', () => {
   test('近くに並んだ土台の間でも、地面の高さは跳ばず、どの敷地も近くの土台に埋もれない', () => {
     const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
     const lift = new LiftField(slope, 2000, 2000);
-    // 坂の下の家と上の家（間は角で 14 ほど。村の家はこれより離れて建つ）、横に並んだ畑。
+    // 坂の下の家と上の家（間は角で 10 ほど。村の物はここまで寄って建つ。village.ts の findSpot）、横に並んだ畑。
     const near: PadSpot[] = [
       { id: 1, x: 500, y: 500, rot: 0, w: W, d: D, field: false },
-      { id: 2, x: 500, y: 500 - D - 18, rot: 0.2, w: W, d: D, field: false },
-      { id: 3, x: 500 + W + 16, y: 505, rot: 0, w: W, d: D, field: true },
+      { id: 2, x: 500, y: 500 - D - 14, rot: 0.2, w: W, d: D, field: false },
+      { id: 3, x: 500 + W + 10, y: 505, rot: 0, w: W, d: D, field: true },
     ];
     lift.setPads(near);
     // どの敷地も、自分の土台の高さ（敷地のいちばん高い所）で平ら（近くの高い土台の土手に埋もれない）。
@@ -129,6 +129,44 @@ describe('坂に建てた物の土台', () => {
     for (let x = 420; x <= 640; x += 1.5) for (let y = 380; y <= 580; y += 0.05) jump = Math.max(jump, Math.abs(lift.exact(x, y + 0.05) - lift.exact(x, y)));
     // 石積みの面の傾き（高さ÷石積みの幅）で 0.05 進んだぶんより大きく変われば、跳んでいる。
     expect(jump).toBeLessThan(0.6);
+  });
+
+  test('石積みの覚えは、網の隣り合う頂点の間で石積みの幅を横切らない（土台の上に石積みの線が出ない）', () => {
+    // 壁のない所の覚えは、CliffMap.lift の既定（d = -48, a = 0, v = 48, hard = 0.5）。
+    const slope = {
+      lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
+        if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
+        return y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(slope, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 500, rot: 0.3, w: 80, d: 60, field: false }, { id: 2, x: 500, y: 430, rot: 0, w: W, d: D, field: false }]);
+    const a = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 }, b = { ...a };
+    let bad = 0;
+    for (let y = 360; y <= 580; y += 2) for (let x = 400; x <= 600; x += 2)
+      for (const [dx, dy] of [[2, 0], [0, 2]]) {
+        lift.wallGrid(x, y, a); lift.wallGrid(x + dx, y + dy, b);
+        // 網の三角の中で補われる値で、v が 0 になる所に石積みが塗られるか（groundgl.ts：立ち具合 0.15 以上、硬さ PAD_HARD - 0.5 より上）。
+        // 石積みの縁の頂点どうし（v の差が石積みの幅ほど）は本当の石積みなので、遠く跳ぶ v の間だけを見る。
+        if (Math.abs(a.v) < 3 || Math.abs(b.v) < 3 || Math.sign(a.v) === Math.sign(b.v) || Math.abs(a.v - b.v) < 20) continue;
+        const t = a.v / (a.v - b.v), at = a.a + (b.a - a.a) * t, ht = a.hard + (b.hard - a.hard) * t;
+        if (at > 0.15 && ht > 1.5) bad++;
+      }
+    expect(bad).toBe(0);
+  });
+
+  test('崖の壁は土台の高さに数えない（崖の際の物を崖の高さまで上げない）', () => {
+    // y < 440 は高さ 40 の台、その縁 437〜443 が崖の壁。物の敷地は y 450 から（まわりの PAD_MARGIN が壁にかかる）。
+    const map3 = {
+      lift: (_x: number, y: number, w?: { d: number; a: number }) => {
+        if (w) { w.d = -48; w.a = 0; }
+        if (Math.abs(y - 440) < 3) { if (w) { w.d = 3 - Math.abs(y - 440); w.a = 1; } return 20 + (440 - y) * 6; }
+        return y < 440 ? 40 : 0;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map3, 2000, 2000);
+    lift.setPads([{ id: 1, x: 500, y: 465, rot: 0, w: W, d: D, field: false }]);
+    expect(lift.at(500, 465)).toBe(0);
   });
 
   test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {

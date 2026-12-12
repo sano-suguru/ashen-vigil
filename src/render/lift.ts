@@ -210,7 +210,7 @@ function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): nu
   const dx = x - p.x, dy = y - p.y, u = dx * p.c + dy * p.s, v = -dx * p.s + dy * p.c;
   const ou = Math.abs(u) - (p.hw - PAD_ROUND), ov = Math.abs(v) - (p.hd - PAD_ROUND);
   const out = Math.hypot(Math.max(0, ou), Math.max(0, ov));
-  const e = (out > 0 ? out : Math.max(ou, ov)) - PAD_ROUND - (valueNoise(x / PAD_WOBBLE_SIZE, y / PAD_WOBBLE_SIZE, 917) - 0.5) * 2 * PAD_WOBBLE;
+  const e = (out > 0 ? out : Math.max(ou, ov)) - PAD_ROUND - wobble(x, y);
   if (n) {
     // 土台へ向かう向き（外の点から、丸めた土台のいちばん近い点へ。中の点は、近い縁の向き）。
     let gu: number, gv: number;
@@ -222,17 +222,26 @@ function padDist(p: Pad, x: number, y: number, n?: { x: number; y: number }): nu
   return e;
 }
 
+/** 土台の縁の出入り（padDist から引く）。 */
+function wobble(x: number, y: number): number {
+  return (valueNoise(x / PAD_WOBBLE_SIZE, y / PAD_WOBBLE_SIZE, 917) - 0.5) * 2 * PAD_WOBBLE;
+}
+
 /**
  * 土台をならす高さ：土台の上のいちばん高い所（崖の高さだけで測る。ほかの土台には重ねない）。
  * 世界の建物すべての土台を一度に測ると重いので、その土台にかかる所を初めて描く時に測る。
  */
+const LW: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
 function levelOf(p: Pad): number {
   if (p.level === p.level) return p.level;
   let hi = -Infinity;
   for (let v = -p.hd; v <= p.hd + 1e-6; v += STEP) for (let u = -p.hw; u <= p.hw + 1e-6; u += STEP) {
-    const l = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c);
+    const l = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, LW);
+    // 崖の壁の中は測らない（物は崖の塞いだ帯の際まで建つので、まわりの PAD_MARGIN が壁にかかると、崖の高さまで上げてしまう）。
+    if (LW.d > 0 && LW.a > 0.02) continue;
     if (l > hi) hi = l;
   }
+  if (hi === -Infinity) hi = p.map.lift(p.x, p.y);
   return (p.level = hi);
 }
 
@@ -247,12 +256,15 @@ function bankOf(m: number): number {
   return PAD_BANK * (1 + (PAD_EARTH - 1) * (1 - m));
 }
 
-/** 土台の高さが物の敷地へ届かないよう押さえる所：低い土台の物の縁から、揺れを見込んで少し外に、幅 PAD_BANK の石積みで切る。 */
-const PAD_GAP = PAD_MARGIN - PAD_WOBBLE - 1.5;
+/**
+ * 土台の高さが物の敷地へ届かないよう押さえる所：低い土台の物の縁から PAD_MARGIN - PAD_GAP の外で、幅 PAD_BANK の石積みで切る。
+ * 物どうしは 10 ほどまで寄って建つ（village.ts の findSpot）ので、押さえは縁の揺れを除いた形で測り、隣の物の縁より手前で終える。
+ */
+const PAD_GAP = PAD_MARGIN - 3;
 /** padLift が石積みで押さえた所（押さえた土台、押さえる前の高さ、押さえの石積みの下の縁からの距離）。 */
 interface Cap { q: Pad | null; h: number; e: number }
 const NO_CAP: Cap = { q: null, h: 0, e: 0 };
-const ES = new Float64Array(64);
+let ES = new Float64Array(64);
 
 /**
  * 土台にならした高さ（base は崖だけの高さ）。土台が重なる所は、いちばん高い土台にする（どの土台の高さも途切れずにつながり、
@@ -262,11 +274,13 @@ const ES = new Float64Array(64);
  */
 function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: Cap = NO_CAP): number {
   let h = base;
-  const n = Math.min(list.length, ES.length);
+  const n = list.length;
+  if (n > ES.length) ES = new Float64Array(n * 2);
   for (let i = 0; i < n; i++) {
     const p = list[i];
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) { ES[i] = NaN; continue; }
-    const e = (ES[i] = padDist(p, x, y)), l = padHeight(p, x, y, base, e);
+    const e = padDist(p, x, y), l = padHeight(p, x, y, base, e);
+    ES[i] = e + wobble(x, y);
     if (l > h) h = l;
   }
   let c = Infinity, cq: Pad | null = null, ce = 0;
@@ -275,6 +289,7 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
     if (e !== e) continue;
     const q = list[i], l = levelOf(q);
     if (l >= h) continue;
+    // e は縁の揺れを除いた距離。
     const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;
     if (k < c) { c = k; cq = q; ce = ee; }
   }
@@ -307,9 +322,9 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
   if (CAP.q) {
     const q = CAP.q, step = CAP.h - levelOf(q);
     const v = half - CAP.e, d = half - Math.abs(v);
-    if (step >= PAD_STEP && d > w.d) {
+    if (d > w.d) {
       padDist(q, x, y, PN);
-      w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+      w.d = d; w.v = v; w.a = step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3);
       w.nx = -PN.x; w.ny = -PN.y; w.hard = PAD_HARD + 1;
     }
   }
@@ -319,12 +334,15 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
     // ほかの土台が上に被さって見えない石積みは塗らない。
     if (padHeight(p, x, y, base, e) < top - 0.01) continue;
     const step = levelOf(p) - base;
-    if (step < PAD_STEP) continue;
+    if (step <= 0) continue;
     const m = stoniness(x, y, step, p.tall), W = bankOf(m);
-    if (e <= -PAD_BANK || e >= W + half) continue;
-    const v = (e / W) * PAD_BANK - half, d = half - Math.abs(v);
+    if (e >= W + half) continue;
+    // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖の覚えの既定 v = CLIFF_RAMP のままだと、
+    // 石積みのそばの頂点との間で v が石積みの幅を横切って補われ、土台の上に石積みの線が出る）。
+    const inner = e <= -PAD_BANK;
+    const v = inner ? -2 * PAD_BANK : (e / W) * PAD_BANK - half, d = half - Math.abs(v);
     if (d <= w.d) continue;
-    w.d = d; w.v = v; w.a = Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+    w.d = d; w.v = v; w.a = inner || step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3);
     w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD + m;
   }
 }
