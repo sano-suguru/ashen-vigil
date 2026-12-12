@@ -977,6 +977,16 @@ export class Ground {
     return this.swap ? Math.min(this.swap.from, this.snow.step) : this.snow.step;
   }
 
+  /** 物（屋根・柵など）に積もらせる雪の段：新しい段の地面の絵が揃うまでは前の段、溶かし始めたら新しい段（地面と物の雪を食い違わせない）。 */
+  get snowObjects(): number {
+    return this.holding ? this.swap!.from : this.snow.step;
+  }
+
+  /** 雪の段の替わり目に、見えている塊の新しい絵が揃うのを待っている（まだ溶かし始めていない）。 */
+  private get holding(): boolean {
+    return !!this.swap && this.swap.fade !== this.swap.fade;
+  }
+
   /**
    * 替わり目を終える：新しい段の絵を焼いた塊は、その絵に替える（まだの塊は、焼けた時にそのまま替わる）。
    * keep が false なら、焼いた新しい絵は捨てる（もう古い段の絵）。
@@ -984,6 +994,8 @@ export class Ground {
   private endSwap(keep = true): void {
     for (const [key, e] of this.chunks) {
       e.redo = false;
+      // いま描いていない塊で新しい段の絵がまだないものは捨てる（前の段の絵のまま、見えてきた所で一つだけ替わらないように）。
+      if (keep && !e.n && e.stale && e.used !== this.frame) { this.chunks.delete(key); continue; }
       if (!e.n) continue;
       if (!keep) { e.n = undefined; continue; }
       // 溶かす間に WebGL へ渡した新しい絵を、そのまま地面の絵として使う（夜明けの一フレームに、見えている塊を全部渡し直さない）。
@@ -1008,7 +1020,8 @@ export class Ground {
       for (let cy = cy0; cy <= cy1; cy++)
         for (let cx = cx0; cx <= cx1; cx++) {
           const e = this.chunks.get(cx + cy * this.cols);
-          if (e) { e.stale = true; if (this.swap) e.redo = true; }
+          // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
+          if (e) { e.stale = true; if (this.holding) e.redo = true; }
           // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
           if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
         }
@@ -1021,7 +1034,7 @@ export class Ground {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
     if (!e) {
-      const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, !!this.swap);
+      const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, this.holding);
       this.bakeRows(job, Infinity);
       e = this.finishBake(job);
     }
@@ -1058,23 +1071,26 @@ export class Ground {
 
   /**
    * 時間の残るうちに、焼きかけの塊を焼き進める。焼きかけがなければ、見えている焼き直しを待つ塊（stale）、なければ見えている所のまわりのまだない塊を選ぶ。
-   * 雪の段の替わり目には、まわりの焼き直しを待つ塊も、まだない塊より先に焼く（歩いて見えてきた塊が、溶かしている間に前の絵のまま並ばないように）。
+   * 雪の段の替わり目には、まわりの焼き直しを待つ塊も、まだない塊の後に焼く（歩いて見えてきた塊が、溶かしている間に前の絵のまま並ばないように）。
+   * まだない塊を先にするのは、見えてきた時にその場で焼き切ると止まるため。
    * 焼くべき塊が多くなったら、なくなるまで使う時間を延ばす（BAKE_HURRY_MS）。
    */
   private bakeAhead(stale: number[], cx0: number, cy0: number, cx1: number, cy1: number): void {
     const rx0 = Math.max(0, cx0 - 1), rx1 = Math.min(this.cols - 1, cx1 + 1);
     const ry0 = Math.max(0, cy0 - 1), ry1 = Math.min(this.rows - 1, cy1 + 1);
     let missing = 0;
+    const ring = this.ringList;
+    ring.length = 0;
     for (let cy = ry0; cy <= ry1; cy++)
       for (let cx = rx0; cx <= rx1; cx++) {
         const key = cx + cy * this.cols, e = this.chunks.get(key);
         if (!e) missing++;
-        else if (this.swap && e.stale && (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1)) stale.push(key);
+        else if (this.swap && e.stale && (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1)) ring.push(key);
       }
     // 輪まで覚えておけない広さでは、捨てては焼き直すのが止まず、焼くべき塊がなくならないので延ばさない。
     const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1;
     if (rw * rh > KEEP) this.hurry = false;
-    else if (stale.length + missing >= rw + rh) this.hurry = true;
+    else if (stale.length + ring.length + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     while (performance.now() < end) {
       if (!this.job) {
@@ -1083,9 +1099,10 @@ export class Ground {
           for (let cy = ry0; cy <= ry1 && key < 0; cy++)
             for (let cx = rx0; cx <= rx1; cx++)
               if (!this.chunks.has(cx + cy * this.cols)) { key = cx + cy * this.cols; break; }
+        if (key < 0) key = ring.find((k) => this.chunks.get(k)?.stale) ?? -1;
         if (key < 0) { this.hurry = false; return; }
         const e = this.chunks.get(key);
-        this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols), !!this.swap && (!e || !!e.redo));
+        this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols), this.holding && (!e || !!e.redo));
       }
       if (!this.bakeRows(this.job, end)) return;
       this.finishBake(this.job);
@@ -1247,6 +1264,8 @@ export class Ground {
     return { c, s, f, h, hb };
   }
 
+  /** bakeAhead で集める、まわりの輪の焼き直しを待つ塊（雪の段の替わり目だけ）。 */
+  private ringList: number[] = [];
   /** draw で並べる、見えている塊（cx0..cx1 の行ごとに、左から）。 */
   private drawList: Chunk[] = [];
   /** 新しい雪の絵を重ねる、場面の大きさの絵（2D で描く時）。 */

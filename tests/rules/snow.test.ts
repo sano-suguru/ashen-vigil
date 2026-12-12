@@ -396,6 +396,67 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
+  test('替わり目に、まわりのまだない塊を、焼き直しを待つ塊より先に焼く', () => {
+    const { g, ground, inner, view } = setup();
+    // まわりの輪まで焼いてから、輪の塊を一つ捨てる。
+    const ring = { x0: view.x0 - CHUNK, y0: view.y0 - CHUNK, x1: view.x1 + CHUNK, y1: view.y1 + CHUNK };
+    [...ground.warm(ring)];
+    const k = g.body, cx = Math.floor(ring.x1 / CHUNK), cy = Math.floor(k.y / CHUNK), key = cx + cy * inner.cols;
+    inner.chunks.delete(key);
+    ground.setSnow(3, []);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (!inner.chunks.has(key) && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      // まだない塊を焼いた時、輪の焼き直しを待つ塊が残っている。
+      const ringStale = [...inner.chunks.entries()].filter(([kk, e]) => e.stale && kk !== key).length;
+      expect(ringStale).toBeGreaterThan(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('溶かしている間に地面が変わった塊も、新しい段の絵へ替わる', () => {
+    const { g, ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      g.world.groundDirty.push({ x0: k.x - 5, y0: k.y - 5, x1: k.x + 5, y1: k.y + 5 });
+      ground.draw(ctx, M, view, 0);
+      expect(inner.chunks.get(key)!.stale).toBe(true);
+      frames = 0;
+      while (inner.chunks.get(key)!.stale !== false && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      ground.draw(ctx, M, view, 0);
+      ground.draw(ctx, M, view, SNOW_FADE_MS);
+      expect(inner.swap).toBeNull();
+      expect(inner.chunks.get(key)!.stale).toBeFalsy();
+      expect(inner.chunks.get(key)!.n).toBeUndefined();
+      // 替わり目を終えた後の焼き直しはない（前の段のまま残っていない）。
+      const baked = ground.baked;
+      ground.draw(ctx, M, view, SNOW_FADE_MS + 10);
+      expect(ground.baked).toBeLessThanOrEqual(baked + 1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('物の雪の段は、新しい段の絵が揃うまで前の段で、溶かし始めたら新しい段', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, []);
+    expect(ground.snowObjects).toBe(1);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(ctx, M, view, 0); frames++; }
+      expect(ground.snowObjects).toBe(3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('時が流れる間は、段が替わるたびに塊を焼けた順に替え、替わり目を待たない', () => {
     const { ground, inner } = setup();
     ground.setSnow(3, []);

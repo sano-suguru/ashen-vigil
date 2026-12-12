@@ -677,7 +677,9 @@ export class Renderer {
     if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
-    setSnow(snow);
+    // 物の雪は、地面の雪の段の替わり目に合わせる（新しい段の地面が溶け始めるまでは、物の上も前の段）。
+    // 地面が段の替わりを受け取るのはこの後なので、替わった日の最初のフレームも前の段になる。
+    setSnow(this.ground ? this.ground.snowObjects : snow);
     this.snowNow = snow;
     this.prof?.begin();
     this.marks?.begin();
