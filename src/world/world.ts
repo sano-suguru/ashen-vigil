@@ -2315,6 +2315,16 @@ export class World {
         opened.add(k);
       });
     }
+    // 集落の地面に覆われた空の蔵も片付く（描く側も同じく隠す）。
+    for (const it of this.sceneItems) {
+      if (it.thing !== 'granary' || dist(it.x, it.y, x, y) > r + SHED_CLEAR || !this.shedCovered(it)) continue;
+      this.eachShedCell(it, (k) => {
+        if (this.baseNav[k] !== N_BLOCK || this.propCell[k] !== -1 || this.cellBlocks(k)) return;
+        this.baseNav[k] = N_FREE;
+        if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
+        opened.add(k);
+      });
+    }
     this.remark(opened, gone);
     this.navVersion++;
     this.noteLand(this.landOpened, opened);
@@ -2458,6 +2468,29 @@ export class World {
       this.cliffMemoOn = false;
     }
     for (const s of this.sites) this.blockAltar(s);
+    for (const it of this.sceneItems) if (it.thing === 'granary' && !this.shedCovered(it)) this.eachShedCell(it, (k) => {
+      this.baseNav[k] = N_BLOCK;
+      this.propCell[k] = -1;
+      if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
+    });
+  }
+
+  /**
+   * 空の蔵（飢えの穢れの元。場面の物で、ただ一つ人の背丈ほどある）が塞ぐマス：壁と石の脚の立つ所。手前に倒れた戸は地に伏しているので塞がない。
+   * 人や死者が壁をすり抜けると、建物に見えなくなる。
+   */
+  private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
+    for (let u = -SHED_HALF_W; u <= SHED_HALF_W; u += CELL / 2)
+      for (let v = SHED_BACK; v <= SHED_FRONT; v += CELL / 2) {
+        const k = this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c);
+        if (!seen.has(k)) { seen.add(k); fn(k); }
+      }
+  }
+
+  /** 空の蔵の縁のどこかに、集落が広がったか（広がれば片付いて、描かず、塞がない）。 */
+  shedCovered(it: SceneItem): boolean {
+    return shedOutline(it.x, it.y, it.rot).some(([x, y]) => this.ground[this.cellOf(x, y)] === G_VILLAGE);
   }
 
   /** 物が塞ぐか（描かない物・取り尽くした木と岩・当たりのない物は塞がない）。 */
@@ -2755,6 +2788,8 @@ export function shedOutline(x: number, y: number, rot: number): [number, number]
       if (Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R) out.push([x + u * c - v * sn, y + u * sn + v * c]);
   return out;
 }
+/** 空の蔵の壁の立つ所（模型の真ん中から。横の半ば・奥・戸口の側。戸口は +y）。 */
+const SHED_HALF_W = 12, SHED_BACK = -11, SHED_FRONT = 2;
 /** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
 const SHED_CLEAR = GRANARY_R * 1.42;
 /** 飢えた骸どうしの間（体の長さほど）。 */

@@ -2444,7 +2444,7 @@ export class Renderer {
       const shed = it.thing === 'granary';
       if (!inView(it.x, it.y, shed ? PROP_MARGIN : 20)) return;
       if (it.purified && !g.world.sites[it.site]?.purified) return;
-      if (shed ? shedOutline(it.x, it.y, it.rot).some(([x, y]) => covered(x, y)) : covered(it.x, it.y)) return;
+      if (shed ? g.world.shedCovered(it) || shedOutline(it.x, it.y, it.rot).some(([x, y]) => covered(x, y)) : covered(it.x, it.y)) return;
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。

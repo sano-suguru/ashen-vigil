@@ -1,6 +1,7 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { World, shedOutline, G_VILLAGE, N_BUILDING, N_WALL } from '../../src/world/world';
+import { World, shedOutline, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
@@ -142,6 +143,32 @@ describe('穢れの元', () => {
           const gi = w.cellOf(x, y);
           expect(w.ground[gi] === G_VILLAGE || w.nav[gi] === N_BUILDING || w.nav[gi] === N_WALL, w.sites[it.site].name).toBe(false);
         }
+  });
+
+  test('空の蔵の壁の内は歩けず（すり抜けない）、手前に倒れた戸と穢れの元の前は歩ける', () => {
+    let n = 0;
+    for (const w of famineWorlds())
+      for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
+        n++;
+        const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
+        expect(w.baseNav[at(-5)], w.sites[it.site].name).toBe(N_BLOCK);
+        expect(w.baseNav[at(9)], w.sites[it.site].name).not.toBe(N_BLOCK);
+        const f = w.altarFront(w.sites[it.site]);
+        expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
+      }
+    expect(n).toBeGreaterThan(0);
+  });
+
+  test('集落の地面が空の蔵にかかると、蔵は片付いて、壁の内も歩けるようになる', () => {
+    const w = new World(3); // 地面を塗り替えるので、使い回す世界とは別に作る
+    const it = w.sceneItems.find((o) => o.thing === 'granary')!;
+    const inside = w.cellOf(it.x + Math.sin(it.rot) * 5, it.y - Math.cos(it.rot) * 5);
+    expect(w.baseNav[inside]).toBe(N_BLOCK);
+    w.openSettlement(it.x, it.y, 40);
+    expect(w.shedCovered(it)).toBe(true);
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
+    w.rebuildBaseNav(); // 読み込み直しても塞ぎ直さない
+    expect(w.baseNav[inside]).not.toBe(N_BLOCK);
   });
 
   test('飢えた骸は胴だけを痩せさせ、女のスカートの裾は亡骸の形のまま（スカートは胴と同じ部位でも、裾まで削らない）', () => {

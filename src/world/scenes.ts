@@ -1,6 +1,6 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
 // どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
-// 場面の物はどれも飾り（当たらず、調べられず、保存もしない）。シードから毎回同じに決まる。
+// 場面の物はどれも飾り（調べられず、保存もしない）。シードから毎回同じに決まる。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
