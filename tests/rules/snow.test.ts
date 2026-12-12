@@ -13,6 +13,10 @@ import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
+import { Misses } from '../helpers/misses';
+
+// 十万を超える点を見る繰り返しで使う、読み込んだ関数（手元に写す）。
+const microAt_ = microAt;
 
 describe('雪の深さは冬の進みで変わる', () => {
   test('冬の外では雪がない', () => {
@@ -152,17 +156,20 @@ describe('地面を焼く', () => {
 
   test('焼く時の外で引いた草の房と小石（足跡が見る）は、焼く時と同じ', () => {
     const seed = 4242, x0 = CHUNK * 3, ms = new MicroShape(seed, x0);
+    // 点ごとに expect を呼ばず、違う点を集めて一度に確かめる（十万を超える点を見るので、expect の一回ごとの重さが効く）。
+    const diff = new Misses();
     let shaped = 0;
     for (let g = 0; g < 32; g++) {
       for (let y = 500; y < 560; y++) {
         ms.row(y);
         for (let px = 0; px < 80; px++) {
-          const a = ms.at(g, px, y);
-          expect(microAt(seed, g, x0 + px, y)).toBe(a);
+          const a = ms.at(g, px, y), b = microAt_(seed, g, x0 + px, y);
+          if (!Object.is(b, a)) diff.add(`房 ${g} (${x0 + px},${y})：${b}（焼く時は ${a}）`);
           if (a !== 1) shaped++;
         }
       }
     }
+    diff.expectNone('焼く時と違う点');
     expect(shaped).toBeGreaterThan(0);
   });
 

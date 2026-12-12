@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ropeLine, ropeLineVariant, ROPE_TIE } from '../../src/art/ropeline';
 import type { VoxelModel } from '../../src/render/voxel';
+import { Misses } from '../helpers/misses';
 
 describe('杭と縄の模型', () => {
   it('角の杭は辺の揃わなさのシードによらず同じ所・同じ高さに立ち、縄の端は次の辺の角の杭の結ぶ高さに着く', () => {
@@ -46,9 +47,11 @@ describe('杭と縄の模型', () => {
       const top = (m: VoxelModel, x: number) => { let t = -1; for (let z = 0; z < m.h; z++) if (m.get(x, cy, z)) t = z; return t; };
       expect(top(open, PAD + len + 1), `シード ${s}`).toBe(-1);
       expect(top(both, PAD + len + 1), `シード ${s}`).toBe(top(both, PAD + 1));
-      // 始めの角から間の杭と縄までは変わらない。
+      // 始めの角から間の杭と縄までは変わらない（ボクセルごとに expect を呼ばず、違うボクセルを集めて一度に確かめる。expect は一回が重い）。
+      const diff = new Misses();
       for (let x = 0; x < PAD + len - 2; x++) for (let y = 0; y < open.d; y++) for (let z = 0; z < open.h; z++)
-        expect(both.get(x, y, z), `シード ${s} (${x},${y},${z})`).toBe(open.get(x, y, z));
+        if (!Object.is(both.get(x, y, z), open.get(x, y, z))) diff.add(`(${x},${y},${z})`);
+      diff.expectNone(`シード ${s} の違うボクセル`);
     }
   });
 });
