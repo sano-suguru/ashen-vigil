@@ -51,10 +51,10 @@ describe('一層の屋根', () => {
       for (let z = 4; z <= 12; z++) if (m.get(x, y, z)) { lo = Math.min(lo, z); hi = Math.max(hi, z); }
       return hi < 0 ? null : [lo, hi];
     };
-    for (let y = 3; y < 20; y++)
+    for (let y = 3; y <= 20; y++)
       for (let x = 3; x <= 24; x++)
         for (const [nx, ny] of [[x + 1, y], [x, y + 1]]) {
-          if (nx > 24) continue; // 屋根の外（炉）
+          if (nx > 24 || ny > 20) continue; // 屋根の外（炉）
           const a = span(x, y), b = span(nx, ny);
           if (!a || !b) continue;
           // 低い方の上端と高い方の下端の間が 2 以上空くと、その段の側面から中が透ける。

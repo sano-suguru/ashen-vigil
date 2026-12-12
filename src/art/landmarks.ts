@@ -1010,7 +1010,7 @@ function chapelRuin(): VoxelModel {
 
 /**
  * 丸太小屋（家の型 4）の板葺きの屋根。森の中の小屋で、板は斧で割った手割り。
- * - 軒先：手割りの板は長さが揃わず、所々の板が一枚ずつ下へ長く出る。戸口と窓の上（cutSouth の x の範囲）だけは、雨垂れが当たらないよう切り詰めてある。
+ * - 軒先：手割りの板は長さが揃わず、所々の板が一枚ずつ下へ長く出る。乾かない北の軒ほど板が反って、よく出る。戸口と窓の上（cutSouth の x の範囲）だけは、雨垂れが当たらないよう切り詰めてある。
  * - 北の斜面：森の陰で乾かず、苔が厚い（軒に近いほど）。
  * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
  */
@@ -1020,7 +1020,7 @@ function logCabinRoof(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: nu
   for (const [y, south] of [[y0, false], [y1, true]] as const)
     for (let x = x0; x <= x1; x++) {
       if (south && cutSouth.some(([a, b]) => x >= a - 1 && x <= b + 1)) continue;
-      if (hh(x >> 1, y, 4, s) > 0.4 || hh(x, y, 5, s) < 0.3) continue;
+      if (hh(x >> 1, y, 4, s) > (south ? 0.3 : 0.55) || hh(x, y, 5, s) < 0.3) continue;
       const z = r.top(x, y) - r.thick;
       m.put(x, y, z, B(shade(pick(C.shingle, x, 7, s), 0.7), x, y, z));
     }
@@ -1161,7 +1161,12 @@ function patchedShack(): VoxelModel {
       m.put(x, y, z, c);
       // たるんだ所と棟側の隣の段の差が 2 になる所は、隣の下に布の折れ目を足して隙間を塞ぐ（屋根は一層なので、塞がないと中が透ける）。
       const yUp = y < 12 ? y + 1 : y - 1;
-      if (sag && zAt(dOf(yUp)) - sagOf(x, yUp) - z >= 2) m.put(x, yUp, z + 1, shade(c, 0.75));
+      if (sag && zAt(dOf(yUp)) - sagOf(x, yUp) - z >= 2) {
+        // 隣の段の材の色で塞ぐ（鉄板の下に布の色が覗かないように）。
+        const p = vn(x, yUp, 0, 4, S), zz = z + 1;
+        const up = p < 0.35 ? mix(C.rust, C.ironDark, hh(x, yUp, 0, S)) : p < 0.6 ? pick(CLOTH, x, yUp, 0) : 0x5a5246;
+        m.put(x, yUp, zz, jit(shade(up, 0.75), x, yUp, zz, 0.08));
+      }
       if (cloth && d === 0 && hh(x >> 2, y, 4, S) < 0.5) m.put(x, y, z - 1, shade(c, 0.8));
       const edge = iron && (!isIron(x - 1, y) || !isIron(x + 1, y) || !isIron(x, y - 1) || !isIron(x, y + 1));
       if (edge && d >= 1 && hh(x >> 1, y >> 1, 5, S) < 0.3 && hh(x, y, 6, S) < 0.35) m.put(x, y, z + 1, jit(pick(C.stoneDark, x, y, 0), x, y, z + 1, 0.06));
