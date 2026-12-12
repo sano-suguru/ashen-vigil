@@ -217,22 +217,31 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
   const comp = new Int32Array(N).fill(-1);
   const lakes = findLakes(h, filled, comp, outlet, seed, opts);
 
-  // 4. 川：集まった水の多いマス。水の量の上限に収まるまで、川にする量の境を上げる。
-  // 湖が水の量の半分を超えるなら、小さい湖から落とす。
-  const total = WORLD_W * WORLD_H * (0.024 + 0.008 * (opts.wet - 1));
+  // 4. 川：集まった水の多いマス。水の量の上限に収まる中で、いちばん多く川にする（川にする量の境をいちばん低くする）。
+  // 湖が水の量の半分を超えるなら、小さい湖から落とす。湖の多い世界は、そのぶん川が控えめになる。
+  const total = waterLimit(opts.wet);
   const lakeArea = () => lakes.reduce((s, l) => s + Math.PI * l.r * l.r, 0);
   while (lakes.length && lakeArea() > total * 0.5) lakes.pop();
   const budget = total - lakeArea();
-  let cut = N * 1.1 * 0.0045 / opts.wet;
-  // 量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る（避けるのは手間が大きく、避けると広さは少し減るだけ）。
-  // 避けた川の形は、境を決めた後に一度だけ作る。
-  let courses = riverCourses(acc, rec, cut);
-  for (let t = 1; t < 12 && shapeRivers(courses, h, acc, accMax, seed, outlet, true).reduce((s, r) => s + riverArea(r), 0) > budget; t++) {
-    cut *= 1.25;
-    courses = riverCourses(acc, rec, cut);
-  }
-  return { rivers: shapeRivers(courses, h, acc, accMax, seed, outlet, false), lakes, comp, hFlow: h };
+  // 境を低い方から高い方へ、比で二分して探す。量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る
+  // （避けるのは手間が大きく、避けると広さは少し減るだけ）。避けた川の形は、境を決めた後に一度だけ作る。
+  const area = (c: number) => shapeRivers(riverCourses(acc, rec, c), h, acc, accMax, seed, outlet, true).reduce((s, r) => s + riverArea(r), 0);
+  const cut0 = N * 1.1 * 0.0045 / opts.wet;
+  let lo = 0, hi = CUT_RANGE; // 境は cut0 × CUT_STEP^k。lo は上限を超える k（0 は調べてから決める）、hi は収まる k。
+  if (area(cut0) <= budget) hi = 0;
+  else for (let t = 0; t < 6; t++) { const m = (lo + hi) / 2; if (area(cut0 * CUT_STEP ** m) <= budget) hi = m; else lo = m; }
+  return { rivers: shapeRivers(riverCourses(acc, rec, cut0 * CUT_STEP ** hi), h, acc, accMax, seed, outlet, false), lakes, comp, hFlow: h };
 }
+
+/** 川と湖を合わせた水の広さの上限（wet は水の世界の倍率）。 */
+export function waterLimit(wet: number): number {
+  return WORLD_W * WORLD_H * (0.024 + 0.008 * (wet - 1)) * WATER_SCALE;
+}
+
+/** 水の量の上限の倍率。上限が効かずに作っていた頃の、ふつうの世界の水の量に合わせた（それより狭いと川が 1〜2 本の世界が多くなり、支流がほとんど出ない）。 */
+const WATER_SCALE = 1.45;
+/** 川にする量の境を探す幅：最初の境から CUT_STEP^CUT_RANGE 倍まで。それでも上限を超える世界は、いちばん高い境で作る。 */
+const CUT_STEP = 1.25, CUT_RANGE = 16;
 
 function riverArea(r: River): number {
   let a = 0;
