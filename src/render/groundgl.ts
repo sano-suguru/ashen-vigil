@@ -4,7 +4,7 @@
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
-import { PAD_HARD, type LiftField } from './lift';
+import { PAD_HARD, TERRACE, TERRACE_FLAT, TERRACE_SLOPE, TERRACE_NEAR, TERRACE_FAR, type LiftField } from './lift';
 
 // 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
 const PAD_SOFT = PAD_HARD - 0.5;
@@ -65,9 +65,17 @@ in vec3 v_w;
 in vec2 v_g;
 in vec3 v_wall;
 uniform sampler2D u_tex;
+// 段に見せるためにずらした所が塊の外に出た時に引く、隣の塊の絵（ずらす向きの横・縦・斜めの三つ。u_has はあるか、u_side はどちら隣か）。
+uniform sampler2D u_nx;
+uniform sampler2D u_ny;
+uniform sampler2D u_nxy;
+uniform vec3 u_has;
+uniform vec2 u_side;
 uniform float u_wall;
 uniform vec2 u_sun;
 uniform vec2 u_org;
+uniform vec3 u_r1;
+uniform float u_zk;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -76,9 +84,41 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
+/** 世界の点 p の、焼いた地面の絵（塊の外は隣の塊の絵。隣がなければ塊の端）。 */
+vec4 ground(vec2 p) {
+  vec2 uv = (p - u_org) / ${CHUNK.toFixed(1)}, side = floor(uv), f = uv - side;
+  if (side == vec2(0.0)) return texture(u_tex, uv);
+  if (side == vec2(u_side.x, 0.0) && u_has.x > 0.0) return texture(u_nx, f);
+  if (side == vec2(0.0, u_side.y) && u_has.y > 0.0) return texture(u_ny, f);
+  if (side == u_side && u_has.z > 0.0) return texture(u_nxy, f);
+  return texture(u_tex, clamp(uv, 0.0, 1.0));
+}
 void main() {
   vec4 c = texture(u_tex, v_uv);
   float s = length(v_g);
+  // 坂は段々の平らな所に見せる（なめらかに傾いた面に地面の絵を貼ると、ドットが斜めの筋に引き伸ばされた）。網はなめらかなままにし、
+  // 画面のこの点に写る段の平らな所（高さを TERRACE の段に丸めた面）の絵を引く：段の高さとの差の分だけ、画面の奥の向きへずらした所を引くと、
+  // 段の上ではドットが引き伸ばされない。奥へ上る坂では、段の立ち上がり（カメラを向いた面）が見える所を土の面として塗る。
+  // 網の目で高さを段に切ると、段の縁が網の目に沿ってぎざぎざになった。段に見せない所（平らな所・崖の壁とその縁・土台の石積み）へは、
+  // ずらす分をなだらかに 0 へ戻す（その境で絵が跳ばないように）。歩く・立つ高さは render/lift.ts の LiftField.stepped で同じに切る。
+  float tk = smoothstep(${TERRACE_FLAT.toFixed(4)}, ${TERRACE_SLOPE.toFixed(4)}, s);
+  if (v_wall.y > 0.15) tk *= smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x));
+  if (tk > 0.0) {
+    const float S = ${TERRACE.toFixed(6)};
+    float t = v_w.z - floor(v_w.z / S + 0.5) * S;
+    vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
+    // m：段の平らな所の上で、画面の縦の 1 が網の上の何にあたるか（1 より大きいのは奥へ上る坂）。
+    float m = 1.0 - dot(v_g, d) * u_zk;
+    if (tk > 0.999 && abs(t * m) >= S * 0.5) {
+      // 段の立ち上がり：真上の段の端の土の色を、面の升ごとの点に崩し、日の向きで数段に塗る（土台の土手と同じ）。
+      vec2 up = v_g / s;
+      vec2 cw = floor(vec2(abs(up.x) > abs(up.y) ? v_w.y : v_w.x, v_w.z * 2.0));
+      vec2 hc = mod(cw, 1536.0);
+      float lit = floor(clamp(dot(-up, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(hc + 9.7)) / 4.0;
+      vec4 e = ground(v_w.xy - d * u_zk * sign(t) * S * 0.5 / m);
+      c = vec4(e.rgb * (u_wall > 0.0 ? mix(0.66, 0.9, lit) * (0.9 + hash(hc + 41.0) * 0.16) : 1.0), e.a);
+    } else c = ground(v_w.xy - d * u_zk * t * tk);
+  }
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
     // 土台の石積み（硬さ PAD_HARD）は、手で積んだ石の崩れた縁にする（崖の柔らかい岩ほど崩す）。
@@ -220,6 +260,8 @@ export class GroundGL {
   private readonly aW: number;
   private readonly meshes = new Map<number, Mesh>();
   private readonly texes = new Map<string, Tex>();
+  /** 描く塊を番号で引く（隣の塊の絵を渡すため。描くたびに作り直す）。 */
+  private readonly byKey = new Map<number, GlChunk>();
   /** sweep を呼んだ回数（フレームの番号）。 */
   private frame = 0;
 
@@ -260,7 +302,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_nx', 'u_ny', 'u_nxy', 'u_has', 'u_side']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -292,7 +334,15 @@ export class GroundGL {
     gl.uniform1f(this.loc.u_zk, zk);
     gl.uniform2f(this.loc.u_size, w, h);
     gl.uniform1i(this.loc.u_tex, 0);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.loc.u_nx, 1);
+    gl.uniform1i(this.loc.u_ny, 2);
+    gl.uniform1i(this.loc.u_nxy, 3);
+    // 段に見せるためにずらす向き（画面の奥）にある隣の塊。
+    const sx = m[1] > 0 ? -1 : 1, sy = m[3] > 0 ? -1 : 1;
+    gl.uniform2f(this.loc.u_side, sx, sy);
+    const byKey = this.byKey;
+    byKey.clear();
+    for (const c of chunks) if (c.img) byKey.set(c.cx + c.cy * 4096, c);
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
     gl.enableVertexAttribArray(this.aW);
@@ -308,6 +358,15 @@ export class GroundGL {
       gl.vertexAttribPointer(this.aP, 3, gl.FLOAT, false, STRIDE * 4, 0);
       gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, STRIDE * 4, 12);
       gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
+      const nx = byKey.get(key + sx), ny = byKey.get(key + sy * 4096), nxy = byKey.get(key + sx + sy * 4096);
+      gl.activeTexture(gl.TEXTURE1);
+      if (nx) gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key + sx}`, nx.gen, nx.img!));
+      gl.activeTexture(gl.TEXTURE2);
+      if (ny) gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key + sy * 4096}`, ny.gen, ny.img!));
+      gl.activeTexture(gl.TEXTURE3);
+      if (nxy) gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key + sx + sy * 4096}`, nxy.gen, nxy.img!));
+      gl.uniform3f(this.loc.u_has, nx ? 1 : 0, ny ? 1 : 0, nxy ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);

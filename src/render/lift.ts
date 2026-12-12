@@ -1,7 +1,7 @@
 // 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
 // 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる（forget）。
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
-import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
+import { CLIFF_RISE, CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
 import { isWall as isWall_ } from '../game/buildings';
 import type { Building } from '../game/types';
@@ -28,6 +28,17 @@ const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
+/**
+ * 坂を見せる段の高さ（groundgl.ts）。崖一段の高さを割り切る数にして、台の上と下の平らな所を段の高さに揃える。
+ * 人がまたいで見える高さ（cliffs.ts の CLIFF_STEP）より低くする。
+ */
+export const TERRACE = CLIFF_RISE / 9;
+/**
+ * 段に見せる所の境：傾き（高さの勾配の大きさ）が TERRACE_FLAT より小さい所は段にせず、TERRACE_SLOPE で段になりきる。
+ * 崖の壁と土台の石積み（立ち具合 0.15 より上）は、その等高線から TERRACE_NEAR より近い所は段にせず、TERRACE_FAR で段になりきる
+ * （壁の縁の崩しが届くのは等高線から CLIFF_WALL / 2 + 3 まで）。
+ */
+export const TERRACE_FLAT = 0.004, TERRACE_SLOPE = 0.02, TERRACE_NEAR = CLIFF_WALL_ / 2 + 3, TERRACE_FAR = CLIFF_WALL_ / 2 + 9;
 
 /** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
@@ -110,6 +121,21 @@ export class LiftField {
       }
     return top;
   }
+
+  /**
+   * (x, y) に立つ物の足元の高さ：坂は段々の平らな所に見せる（groundgl.ts）ので、at を同じ段に丸め、その段の平らな所に立たせる。
+   * 段に見せない所（平らな所・崖の壁と土台の石積みの近く）へは、丸める分をなだらかに 0 へ戻す（groundgl.ts と同じ決まり）。
+   */
+  stepped(x: number, y: number): number {
+    const z = this.at(x, y);
+    const gx = (this.at(x + STEP, y) - this.at(x - STEP, y)) / (STEP * 2), gy = (this.at(x, y + STEP) - this.at(x, y - STEP)) / (STEP * 2);
+    let k = smooth01((Math.sqrt(gx * gx + gy * gy) - TERRACE_FLAT) / (TERRACE_SLOPE - TERRACE_FLAT));
+    if (k <= 0) return z;
+    const w = this.wallGrid(Math.round(x / STEP) * STEP, Math.round(y / STEP) * STEP, this.wallTmp);
+    if (w.a > 0.15) k *= smooth01((Math.abs(w.v) - TERRACE_NEAR) / (TERRACE_FAR - TERRACE_NEAR));
+    return z - (z - Math.floor(z / TERRACE + 0.5) * TERRACE) * k;
+  }
+  private readonly wallTmp: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
 
   /** 測る間隔の点の上の高さ（x, y は STEP の倍数）。塊の網の頂点に使う。 */
   atGrid(x: number, y: number): number {
@@ -394,4 +420,10 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
 
 function clampTo(v: number, hi: number): number {
   return v < 0 ? 0 : v > hi ? hi : v;
+}
+
+/** 0〜1 に収めて、両端をなだらかにする（GLSL の smoothstep と同じ形）。 */
+function smooth01(t: number): number {
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return t * t * (3 - 2 * t);
 }
