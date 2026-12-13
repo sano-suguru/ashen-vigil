@@ -1472,9 +1472,12 @@ export class World {
         }
         if (!free1(x, y)) return false;
         // 黒い水の溜まりは平たく描くので、布の亡骸にかかると亡骸の下の方が溜まりに塗られる。互いに溜まりの半ばの長さと亡骸の半ばを離す。
+        // 積みすぎて後で除く亡骸も数える（除くかは積んだ後で決まる。溜まりの置ける所が少し狭まるだけ）。
         if (thing === 'blackwater' || thing === 'shrouded') {
           const other = thing === 'blackwater' ? scene.shrouds : scene.pools;
           if (other.some((o) => dist(o.x, o.y, x, y) < POOL_HALF + SHROUD_HALF)) return false;
+          // 溜まりは平たく広いので、真ん中だけでなく縁（向きはまだ決まらないので、長い方の半ばの丸）も道・水・目印にかけない。
+          if (thing === 'blackwater') for (let k = 0; k < 8; k++) if (!free1(x + Math.cos(k * Math.PI / 4) * POOL_HALF, y + Math.sin(k * Math.PI / 4) * POOL_HALF)) return false;
           (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
         }
         if ((thing === 'starved' || thing === 'emptysack') && scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + (thing === 'starved' ? STARVED_HALF : SACK_R))) return false;
@@ -1531,6 +1534,8 @@ export class World {
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
       // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
+      // 黒い水の溜まりも、後の場面の物の下に広がらないよう空ける。
+      for (const it of out.slice(from)) if (it.thing === 'blackwater') sheds.push({ x: it.x, y: it.y, clear: POOL_HALF });
       for (const it of out.slice(from)) {
         if (it.thing !== 'forsaken') continue;
         const ax = bodyAxis(it.x, it.y, it.rot); // 体の軸の両端と真ん中から、体の幅の半ばまで
@@ -2956,8 +2961,9 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
     for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
-/** 黒い水の溜まりの半ばの長さ（art/scatter.ts の blackWater）と、布の亡骸の半ばの長さ。 */
-const POOL_HALF = 20, SHROUD_HALF = 6;
+/** 黒い水の溜まりの半ばの長さと幅（art/scatter.ts の blackWater）。 */
+export const POOL_HALF = 20, POOL_HALF_D = 13;
+const SHROUD_HALF = 11; // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の半ばの長さで離す
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
