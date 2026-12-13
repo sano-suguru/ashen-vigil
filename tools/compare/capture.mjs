@@ -57,7 +57,7 @@ for (const seed of seeds) {
       // 撮影の間は番人も祭壇の主も出さない。
       for (const st of g.siteState) { st.guardDay = g.clock.day; st.lordDownDay = g.clock.day; }
       g.body.x = t.x; g.body.y = t.y + 90; g.undead.length = 0;
-      r.cam.zoom = t.zoom; r.cam.x = t.x; r.cam.y = t.y; r.cam.angle = Math.PI / 4; r.cam.rotIndex = 1;
+      r.cam.zoom = t.zoom; r.cam.x = t.x; r.cam.y = t.y; r.cam.rotIndex = 1; r.cam.angle = r.cam.aim();
     }, t);
     await p.waitForTimeout(1600);
     const f = path.join(OUT, 'shots', `${seed}_${i}.png`);

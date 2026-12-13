@@ -1,5 +1,6 @@
 // 年代記から作るこれまで（設計書 §33 の 31・C3）：二度目からの人生の子ども時代を、遊んでいる間に本当に起きたことから組み立てる。
 // 選ぶ順は 家族 → 前の主人公の行い → 自分の集落 → 世界。一つの年に一つ、上限まで。15 歳で始まる人生は成人の場面から。
+import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -34,7 +35,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
     const m = Birth.memories(g, kid);
-    expect(m.some((l) => l.text === `父の${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
+    expect(m.some((l) => l.text === `父の${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('縁のない前の主人公は、名前（騎士なら「騎士◯◯」）で出る', () => {
@@ -46,7 +47,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     g.clock.day = 40;
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: true } });
-    expect(Birth.memories(g, other).some((l) => l.text === `騎士${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
+    expect(Birth.memories(g, other).some((l) => l.text === `騎士${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('同じ年なら、家族の出来事が世界の出来事より先に選ばれる', () => {
@@ -107,7 +108,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
     const m = Birth.memories(g, kid);
-    const deed = m.findIndex((l) => l.text.endsWith('の祭壇を砕いた。'));
+    const deed = m.findIndex((l) => /を(砕いた|鎮めた)。$/.test(l.text));
     const bitten = m.findIndex((l) => l.text.startsWith('昨夜、親が屍者に噛まれた'));
     expect(deed).toBeGreaterThanOrEqual(0);
     expect(m[deed].age).toBe(m[bitten].age);
@@ -173,7 +174,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
     Review.continueAs(g, hero, kid);
-    expect(kid.record.some((e) => e.text === `父の${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
+    expect(kid.record.some((e) => e.text === `父の${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('世界で暮らしてきた人を継ぐと、これまでは本当に記した行と年の順に並び、本当の務めと食い違う行は入らない', () => {

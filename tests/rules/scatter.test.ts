@@ -4,12 +4,16 @@ import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
 import { riverLooks } from '../../src/render/shore';
 import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL, GRID_W, RING_R } from '../../src/game/constants';
 import { valueNoise } from '../../src/core/rng';
 import { B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { newGame, run, fencedOf } from '../helpers/game';
 import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
+import { Misses } from '../helpers/misses';
+
+// 重い繰り返しで使う、world.ts から読み込んだ値（テストでは vi.mock の Proxy を通るので、手元に写す）。
+const G_ROAD_ = G_ROAD;
 
 /** 中心のまわり（r 以内）のマスの飾りをすべて集める。 */
 function around(g: Game | { world: World }, x: number, y: number, r: number): Decor[] {
@@ -141,7 +145,14 @@ describe('飾りの置き場所', () => {
 
   test('焦げ跡で草むらが消えるかは、地面の絵と同じ揺れた縁で決まる', () => {
     const g = newGame();
-    const cx = g.home.x + 600, cy = g.home.y + 200;
+    // 焦げ跡の縁の揺れる帯（半径の 0.7〜1.3 倍）に草むらの多い所（水や森の多い所では草むらが少なく、縁の揺れを確かめられない）。
+    const ring = (x: number, y: number) => around(g, x, y, 300).filter((d) => d.name === 'tuft' && Math.abs(Math.hypot(d.x - x, d.y - y) - 120) < 36).length;
+    let cx = g.home.x + 600, cy = g.home.y + 200, most = ring(cx, cy);
+    for (let a = 0; a < 6.28 && most < 30; a += 0.5)
+      for (const d of [500, 700, 900]) {
+        const x = g.home.x + Math.cos(a) * d, y = g.home.y + Math.sin(a) * d, n = ring(x, y);
+        if (n > most) { most = n; cx = x; cy = y; }
+      }
     const before = around(g, cx, cy, 300).filter((d) => d.name === 'tuft');
     const sc = { x: cx, y: cy, r: 120, age: 0 };
     g.world.scorches.push(sc);
@@ -201,13 +212,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('道の上と、祭壇・瓦礫・壺・場面のまわりには置かない', () => {
     const all = w.sites.flatMap((s) => around(W, s.x, s.y, s.r + 60));
+    // 飾りは百万を超える組を見るので、組ごとに expect を呼ばず、外れた組を集めて一度に確かめる（expect は一回が重い）。
+    const bad = new Misses();
     for (const d of [...big, ...all]) {
-      expect(w.groundAt(d.x, d.y)).not.toBe(G_ROAD);
-      for (const s of w.sites) expect(Math.hypot(s.altarX - d.x, s.altarY - d.y)).toBeGreaterThanOrEqual(40);
-      for (const p of w.piles) expect(Math.hypot(p.x - d.x, p.y - d.y)).toBeGreaterThanOrEqual(20);
-      for (const c of w.caches) expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeGreaterThanOrEqual(14);
-      for (const sc of w.scenes) expect(Math.hypot(sc.x - d.x, sc.y - d.y)).toBeGreaterThanOrEqual(sc.clear);
+      const at = `${d.name} (${d.x | 0},${d.y | 0})`;
+      if (w.groundAt(d.x, d.y) === G_ROAD_) bad.add(`${at} が道の上`);
+      for (const s of w.sites) if (!(Math.hypot(s.altarX - d.x, s.altarY - d.y) >= 40)) bad.add(`${at} が祭壇 ${s.id} のそば`);
+      for (const p of w.piles) if (!(Math.hypot(p.x - d.x, p.y - d.y) >= 20)) bad.add(`${at} が瓦礫 (${p.x | 0},${p.y | 0}) のそば`);
+      for (const c of w.caches) if (!(Math.hypot(c.x - d.x, c.y - d.y) >= 14)) bad.add(`${at} が壺・木箱 (${c.x | 0},${c.y | 0}) のそば`);
+      for (const sc of w.scenes) if (!(Math.hypot(sc.x - d.x, sc.y - d.y) >= sc.clear)) bad.add(`${at} が場面 (${sc.x | 0},${sc.y | 0}) のそば`);
     }
+    bad.expectNone('置いてはいけない所の飾り');
   });
 
   test('骨は戦いと死のあった所に濃い（古戦場の真ん中の方が、野より多い）', () => {
@@ -235,27 +250,37 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 });
 
 describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の決まり 1・3）', () => {
-  test('石は崩れた家の脇の瓦礫のまわりに、骨は祭壇の跡と残された壺・木箱のまわりに寄る', () => {
-    const g = newGame();
-    const s = fencedOf(g);
-    s.stock.food = 60; s.stock.wood = 60;
-    Places.fall(g, s);
-    const site = g.world.sites[s.ruinSiteId!];
-    const piles = g.world.piles.filter((p) => p.siteId === site.id);
-    const caches = g.world.caches.slice(g.world.genCacheCount);
-    expect(piles.length).toBeGreaterThan(0);
-    const all = around(g, s.x, s.y, 150).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < 100);
-    const stones = all.filter((d) => d.name === 'stones'), bones = all.filter((d) => d.name === 'bonebits');
-    expect(stones.length + bones.length).toBeGreaterThan(5);
-    const nearPile = (d: { x: number; y: number }) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
-    const nearDeath = (d: { x: number; y: number }) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
-    // 跡の中の一様な点と比べる。
-    const pts: { x: number; y: number }[] = [];
-    for (let y = s.y - 100; y < s.y + 100; y += 9) for (let x = s.x - 100; x < s.x + 100; x += 9) if (Math.hypot(x - s.x, y - s.y) < 100 && g.world.groundAt(x, y) === G_RUIN) pts.push({ x, y });
-    const rate = (a: { x: number; y: number }[], f: (d: { x: number; y: number }) => boolean) => a.filter(f).length / Math.max(1, a.length);
-    expect(rate(stones, nearPile)).toBeGreaterThan(rate(pts, nearPile));
-    expect(bones.length).toBeGreaterThanOrEqual(3);
-    expect(rate(bones, nearDeath)).toBeGreaterThan(rate(pts, nearDeath));
+  test('石は崩れた家の脇の瓦礫のまわりに、骨は穢れの元と残された壺・木箱のまわりに寄る', () => {
+    // 一つの跡の飾りは数が少ないので、いくつかの世界の跡を合わせて傾きを見る。
+    type P = { x: number; y: number };
+    const stones: boolean[] = [], bones: boolean[] = [], ptsPile: boolean[] = [], ptsDeath: boolean[] = [];
+    for (const seed of [12345, 1, 2, 3]) {
+      const g = newGame(seed);
+      const s = fencedOf(g);
+      s.stock.food = 60; s.stock.wood = 60;
+      Places.fall(g, s);
+      const site = g.world.sites[s.ruinSiteId!];
+      const piles = g.world.piles.filter((p) => p.siteId === site.id);
+      const caches = g.world.caches.slice(g.world.genCacheCount);
+      expect(piles.length).toBeGreaterThan(0);
+      const nearPile = (d: P) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
+      const nearDeath = (d: P) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
+      // 瓦礫は場所の円より外の崩れた家の脇にも置くので、場所の円（site.r）ではなく、飾りが跡として撒かれる集落の輪の内で見る。
+      const R = RING_R;
+      const all = around(g, s.x, s.y, R + 50).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);
+      for (const d of all) if (d.name === 'stones') stones.push(nearPile(d)); else if (d.name === 'bonebits') bones.push(nearDeath(d));
+      // 跡の中の一様な点と比べる。
+      for (let y = s.y - R; y < s.y + R; y += 9) for (let x = s.x - R; x < s.x + R; x += 9) {
+        if (Math.hypot(x - s.x, y - s.y) >= R || g.world.groundAt(x, y) !== G_RUIN) continue;
+        ptsPile.push(nearPile({ x, y }));
+        ptsDeath.push(nearDeath({ x, y }));
+      }
+    }
+    const rate = (a: boolean[]) => a.filter(Boolean).length / Math.max(1, a.length);
+    expect(stones.length + bones.length).toBeGreaterThan(20);
+    expect(rate(stones)).toBeGreaterThan(rate(ptsPile));
+    expect(bones.length).toBeGreaterThanOrEqual(12);
+    expect(rate(bones)).toBeGreaterThan(rate(ptsDeath));
   });
 
   test('残された壺・木箱の中身は、落ちた時の蓄えから（蓄えがなければ空）', () => {

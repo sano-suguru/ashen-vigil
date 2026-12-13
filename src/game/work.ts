@@ -348,7 +348,7 @@ function finishBury(g: Game, s: Settlement | undefined, id: number | undefined):
 export function cleanseBlocker(g: Game, site: Site): string | null {
   const r = hero(g);
   if (!r) return '';
-  if (Miasma.altarUp(g, site)) return '祭壇がある間は清められない';
+  if (Miasma.altarUp(g, site)) return site.source ? '穢れの元が鎮まるまでは清められない' : '祭壇がある間は清められない';
   if (!Miasma.calming(g, site) && Miasma.miasma(g, site) <= 0) return '清める穢れはない';
   if (r.job !== 'priest' && r.job !== 'exorcist' && skill(r, 'rite') < 60) return need('rite', 60, '弔う');
   if (g.night) return '夜は清められない';

@@ -1,4 +1,5 @@
 // 暦（設計書 §27・§33）：一年は春夏秋冬の四季で、季節は 5 日。紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
+import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { eraOf, eraText, seasonName, calendarText, makeCalendar, seasonStart, yearStart, dayOf, seasonDays, dayArc, phaseName } from '../../src/game/time';
@@ -123,7 +124,7 @@ describe('年の出来事の名前（§27）', () => {
     expect(g.yearMarks.some((m) => m.rank === 1 && m.text === `${camp.name}が落ちた`)).toBe(true);
     const site = nearestRuin(g);
     breakAltar(g, site);
-    expect(g.yearMarks.some((m) => m.rank === 2 && m.text === `${site.name}の祭壇が砕かれた`)).toBe(true);
+    expect(g.yearMarks.some((m) => m.rank === 2 && m.text === `${Miasma.altarAt(site)}が${Miasma.quell(site).done}`)).toBe(true);
     const from = g.home;
     const founders = addAdults(g, from, 2);
     const s = Places.found(g, from.x + 1500, from.y, founders, from);

@@ -48,7 +48,7 @@ describe('獣', () => {
     const g = newGame();
     // 木も水も集落も屍者もない開けた所に獣を置き、東へまっすぐ歩かせる。主人公はその東に。
     const p = openGround(g);
-    const a: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, dir: 0, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
+    const a: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
     g.animals.push(a);
     g.body.x = a.x + 200;
     g.body.y = a.y;
@@ -99,7 +99,7 @@ describe('獣', () => {
     // 狩人は柵の外、壁の手前に立たせる（柵の内からは、門まで回る分を数えない）。
     const at = standSpot(g, s.x + 380, ay, 30, (x, y) => !inRing(s, x, y) && x < (wx - 1) * CELL)!;
     r.x = at.x; r.y = at.y;
-    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
     g.animals.push(an);
     r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
     for (let i = 0; i < 20 && r.task?.kind === 'hunt' && r.task.targetId === an.id; i++) { r.satiety = 100; g.update(STEP, null); }
@@ -138,7 +138,7 @@ describe('獣', () => {
     // 狩人は柵の外、輪の手前に立たせる。
     const at = standSpot(g, ax - 140, ay, 20, (x, y) => !inRing(s, x, y))!;
     r.x = at.x; r.y = at.y;
-    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
     g.animals.push(an);
     r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
     // 歩みを諦める時間（GIVE_UP_SEC）を待たず、道を引いてすぐにあきらめる。
@@ -167,7 +167,7 @@ describe('獣', () => {
     const gt = s.gates[0];
     const l = Math.hypot(gt.x - s.x, gt.y - s.y);
     const ax = gt.x + ((gt.x - s.x) / l) * 200, ay = gt.y + ((gt.y - s.y) / l) * 200;
-    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
     g.animals.push(an);
     r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
     let out = false;

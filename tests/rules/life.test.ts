@@ -9,8 +9,10 @@ import * as Birth from '../../src/game/birth';
 import { Rng } from '../../src/core/rng';
 import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
-import { noRaids, jumpToDusk, jumpToDawn, toDawn, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
+import { noRaids, jumpToDusk, jumpToDawn, toDawn, toDay, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
 import * as Life from '../../src/game/life';
+import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import * as UndeadSys from '../../src/game/undead';
 
 /** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
 function knockDown(g: Game): void {
@@ -245,5 +247,121 @@ describe('LOD', () => {
     Life.updateDetail(g, false);
     expect(g.detailed.has(s.id)).toBe(true);
     expect(kr.inside).toBeNull();
+  });
+});
+
+describe('数字で進める集落の働き手', () => {
+  test('主人公はその場にいないので、数字で進める集落の働き手に数えない（主人公一人が農夫でも畑は手入れされない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    hero.job = 'farmer';
+    for (const r of g.rOf(s)) if (r !== hero && r.job === 'farmer') r.job = 'gatherer';
+    const farms = g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
+    expect(farms.length, '始まりの集落に畑がある').toBeGreaterThan(0);
+    expect(seasonOf(g.cal, g.clock.day), '冬でない').not.toBe(3);
+    expect(farms.some((f) => !g.world.blightSpot(f.x, f.y)), '穢れていない畑がある').toBe(true);
+    for (const f of farms) f.growth = 0;
+    Life.abstractTick(g, s, 60);
+    for (const f of farms) expect(f.growth).toBe(0);
+    // 時が流れる間は、主人公は自分の集落で暮らしているので、務めの分だけ働く。
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    try {
+      Life.abstractTick(g, s, 60);
+      expect(farms.some((f) => f.growth! > 0)).toBe(true);
+    } finally {
+      g.flowing = null;
+    }
+    for (const f of farms) f.growth = 0;
+    // 同じ所で、ほかの住民が農夫なら育つ（季節や穢れのせいで育たないのではない）。
+    const farmer = g.rOf(s).find((r) => r !== hero && r.age >= 15 && r.job === 'gatherer')!;
+    farmer.job = 'farmer';
+    Life.abstractTick(g, s, 60);
+    expect(farms.some((f) => f.growth! > 0)).toBe(true);
+  });
+});
+
+describe('数字の夜襲の死霊（§36）', () => {
+  /** 死霊の来る頃の、主人公から遠い柵の村。 */
+  function farVillage(lit: boolean) {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, WORLD_W - 50, WORLD_H - 50);
+    s.foundedDay = g.clock.day - 20;
+    const fires = g.bOf(s).filter((b) => b.type === 'brazier' || b.type === 'watchtower');
+    expect(fires.length, '柵の村に火がある').toBeGreaterThan(0);
+    for (const b of fires) b.unlit = !lit;
+    return { g, s };
+  }
+  const wraithDead = (g: Game) => g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length;
+
+  test('死霊は柵を抜けるので、守りが強さを上回る夜でも、籠もった人を啜り殺すことがある。火が灯るほど少ない', () => {
+    const deaths = (lit: boolean) => {
+      const { g, s } = farVillage(lit);
+      let n = 0;
+      for (let i = 0; i < 40 && !s.fallen; i++) {
+        const power = Life.defenseOf(g, s) - 1; // 守りは破られない
+        expect(UndeadSys.wraithsOf(g, s, power), '群れに死霊が入る').toBeGreaterThan(0);
+        const before = wraithDead(g), alive = g.rOf(s);
+        Life.resolveRaid(g, s, power, 'normal');
+        n += wraithDead(g) - before;
+        // 守りが勝つので、死霊のほかに斃れるのは、押されて前に立つ騎士か見張りだけ。
+        const other = alive.filter((r) => !r.alive && !(r.deathCause ?? '').includes('死霊'));
+        expect(other.every((r) => r.job === 'knight' || r.job === 'watchman'), '死霊のほかには、前に立つ者しか死なない').toBe(true);
+      }
+      return n;
+    };
+    const dark = deaths(false), lit = deaths(true);
+    expect(dark, '火のない夜は啜り殺される').toBeGreaterThan(0);
+    expect(lit).toBeLessThan(dark);
+  });
+
+  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を覚える）。最後の一人は死霊では奪わない', () => {
+    const { g, s } = farVillage(false);
+    const power = 400;
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');
+    expect(wraithDead(g)).toBeGreaterThan(0);
+    expect(s.lossDay, '人を失ったのはその夜（前の日）').toBe(g.clock.day - 1);
+    // 一人だけ残して、死霊の多い夜を何度も越す。
+    const keep = g.rOf(s).find((r) => r.id !== g.heroRid)!;
+    for (const r of g.rOf(s)) if (r !== keep && r.id !== g.heroRid) Residents.die(g, r, 'テスト');
+    const last = g.rOf(s).filter((r) => r.id !== g.heroRid);
+    expect(last.length).toBe(1);
+    const before = wraithDead(g);
+    for (let i = 0; i < 60; i++) Life.resolveRaid(g, s, Math.max(1, Life.defenseOf(g, s) - 1), 'normal');
+    expect(last[0].alive).toBe(true);
+    expect(wraithDead(g)).toBe(before);
+  });
+
+  test('一人ずつ動かしている集落の残りの分には、死霊の分を数えない（死霊はその場で動いている。出なかった死霊が見えないまま人を奪わない）', () => {
+    const { g, s } = farVillage(false);
+    g.detailed.add(s.id);
+    try {
+      for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, Math.max(1, Life.defenseOf(g, s) - 1), 'normal');
+      expect(wraithDead(g)).toBe(0);
+    } finally {
+      g.detailed.delete(s.id);
+    }
+  });
+
+  test('死霊の数は日暮れに組んだ群れで決める（夜のうちに場所が浄められても、その夜の群れは変わらない）', () => {
+    const { g, s } = farVillage(false);
+    // 守りは破られない（守り切った夜に前に立つ者が斃れて守りが下がるので、夜ごとに測る）。
+    const power = () => Math.max(1, Life.defenseOf(g, s) - 1);
+    // 日暮れの群れに死霊がいなければ、夜明けに見積もり直しても死霊には奪われない。
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power(), 'normal', 0);
+    expect(wraithDead(g)).toBe(0);
+    // 日暮れの群れが死霊ばかりなら、奪われる。
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power(), 'normal', 0.5);
+    expect(wraithDead(g)).toBeGreaterThan(0);
+  });
+
+  test('一人ずつ動いた後に畳んで返した死霊は、夜明けに数え直さない（もう家の中の人を襲った）', () => {
+    const { g, s } = farVillage(false);
+    const power = Math.max(1, Life.defenseOf(g, s) - 1);
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', 0.5, power * 0.5);
+    expect(wraithDead(g)).toBe(0);
   });
 });

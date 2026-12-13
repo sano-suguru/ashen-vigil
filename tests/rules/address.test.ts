@@ -1,5 +1,6 @@
 // 主人公の呼び方（設計書 §31）：住民の言葉と案内の文は、主人公が騎士かどうかで呼び方を変える。
 // 集落の騎士の言葉はその集落に騎士がいる時だけ、主人公が戦える前提の言葉は戦える時だけ言う。
+import * as Miasma from '../../src/game/miasma';
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
@@ -195,7 +196,7 @@ describe('主人公のした事を語る言葉（§31）', () => {
     // 祭壇を砕くと「鎮まった」噂も生まれ、どれを語るかは乱数で選ぶので、語れる噂を全部引き出して確かめる。
     const stories: string[] = [];
     for (let st = Records.eventStory(g); st != null && stories.length < 50; st = Records.eventStory(g)) stories.push(st);
-    expect(stories).toContain(`${hr.name}という人が${site.name}の祭壇を砕いたと聞いた。`);
+    expect(stories).toContain(`${hr.name}という人が${Miasma.altarAt(site)}を${Miasma.quell(site).did}と聞いた。`);
     for (const st of stories) expect(st).not.toContain('騎士');
   });
 });

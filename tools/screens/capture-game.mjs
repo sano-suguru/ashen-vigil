@@ -103,7 +103,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60;
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = r.cam.aim();
     r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
   await p.waitForTimeout(1500);
@@ -141,7 +141,7 @@ async function partB(p) {
     const kx = gate.x + ox * 70, ky = gate.y + oy * 70;
     g.body.x = kx; g.body.y = ky; g.body.offhand = 'torch'; g.body.hp = 64;
     g.undead.length = 0;
-    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, dir: 1, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: Math.random() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
+    const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: Math.random() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -60);
     mk('bloated', 58, 44);
     mk('banner', 70, 30); // 旗持ちの骸骨（まわりの者の足元に赤い揺らめき）
@@ -162,7 +162,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40;
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = r.cam.aim();
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'b', '06_village_night')) return;
@@ -187,7 +187,7 @@ async function partB(p) {
     for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
     window.__ex.startSalvage(g, i);
     g.body.channel.t = 1.8;
-    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
+    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '07_ruin_salvage')) return;
@@ -197,14 +197,15 @@ async function partB(p) {
     const s = g.world.sites[window.__site];
     g.body.channel = null;
     g.undead = g.undead.filter((u) => u.kind === 'altarlord');
-    g.body.x = s.altarX; g.body.y = s.altarY + 60;
+    const f = g.world.altarFront(s); // 穢れの元は大きいので、主はその手前に立つ
+    g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);
-    g.body.x = s.altarX; g.body.y = s.altarY + 70;
+    g.body.x = f.x; g.body.y = f.y + 56;
     for (let k = 0; k < 3; k++) g.update(1 / 30, null);
     const lord = window.__ex.lordOf(g, s.id);
-    if (lord) { lord.x = s.altarX; lord.y = s.altarY + 42; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
+    if (lord) { lord.x = f.x; lord.y = f.y + 28; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.heading = Math.PI / 2; }
     g.body.facing = -Math.PI / 2; g.body.blocking = true; g.body.hp = 58;
-    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = f.x; r.cam.y = f.y + 26;
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
   await p.waitForTimeout(700);
@@ -273,7 +274,7 @@ async function partB(p) {
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
     if (n) { n.x = g.body.x + 24; n.y = g.body.y - 6; n.patrol = -1; }
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
@@ -390,10 +391,10 @@ async function partB(p) {
     const cs = g.corpses.filter((c) => c.sid === h.id);
     cs.forEach((c, i) => { c.x = gp.x - 14 + i * 26; c.y = gp.y + gp.d / 2 + 10; c.staged = true; });
     const pr = g.living.find((x) => x.job === 'priest');
-    if (pr) { pr.inside = null; pr.x = cs[0].x + 4; pr.y = cs[0].y + 10; pr.task = { kind: 'rite', phase: 1, t: 2, targetId: cs[0].id, x: cs[0].x, y: cs[0].y }; pr.state = 'work'; pr.dir = 3; }
+    if (pr) { pr.inside = null; pr.x = cs[0].x + 4; pr.y = cs[0].y + 10; pr.task = { kind: 'rite', phase: 1, t: 2, targetId: cs[0].id, x: cs[0].x, y: cs[0].y }; pr.state = 'work'; pr.heading = -Math.PI / 2; }
     g.body.x = gp.x + 46; g.body.y = gp.y + gp.d / 2 + 30; g.body.offhand = 'shield';
     window.__upd5 = g.update; g.update = () => {};
-    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim(); r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '18_funeral')) return;
@@ -458,7 +459,7 @@ async function partB(p) {
     const house = g.buildings.find((b) => b.type === 'house' && b.sid === h.id) ?? g.chapel;
     dead.forEach((x, i) => {
       const u = g.spawnUndead('zombie', house.doorX - 40 + i * 30, house.doorY + 40 + (i % 2) * 14, -1);
-      u.rid = x.id; u.sid = h.id; u.dir = 3; u.moving = true;
+      u.rid = x.id; u.sid = h.id; u.heading = -Math.PI / 2; u.moving = true;
     });
     g.body.x = house.doorX + 10; g.body.y = house.doorY + 10; g.body.offhand = 'torch'; g.body.facing = Math.PI / 2;
     for (let i = 0; i < 6; i++) g.update(1 / 30, null);
@@ -521,8 +522,8 @@ async function partB(p) {
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.body.x, cy = g.world.camp ? g.world.camp.y : g.body.y;
     g.body.x = cx; g.body.y = cy + 60; g.body.offhand = 'torch'; g.body.facing = -Math.PI / 2;
-    const dk = g.spawnUndead('deadknight', cx, cy + 14, -1); dk.anchor = { x: cx, y: cy, r: 240 }; dk.dir = 0; dk.guard = 50;
-    ['drowned', 'ashen', 'frost', 'thorn'].forEach((v, i) => { const u = g.spawnUndead('zombie', cx - 60 + i * 40, cy + 34 + (i % 2) * 10, -1); u.variant = v; u.dir = 0; u.moving = true; });
+    const dk = g.spawnUndead('deadknight', cx, cy + 14, -1); dk.anchor = { x: cx, y: cy, r: 240 }; dk.heading = Math.PI / 2; dk.guard = 50;
+    ['drowned', 'ashen', 'frost', 'thorn'].forEach((v, i) => { const u = g.spawnUndead('zombie', cx - 60 + i * 40, cy + 34 + (i % 2) * 10, -1); u.variant = v; u.heading = Math.PI / 2; u.moving = true; });
     for (let i = 0; i < 4; i++) g.update(1 / 30, null);
     window.__upd9 = g.update; g.update = () => {};
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = cx; r.cam.y = cy + 30;
@@ -581,8 +582,9 @@ async function partB(p) {
     const pr = g.living.find((x) => x.job === 'priest') ?? g.living[0];
     pr.inside = null; pr.trip = null;
     const b0 = bones[0] ?? { x: s.x, y: s.y };
-    pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.dir = 3;
-    g.body.x = s.altarX + 30; g.body.y = s.altarY + 40; g.body.offhand = 'shield';
+    pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.heading = -Math.PI / 2;
+    const f = g.world.altarFront(s);
+    g.body.x = f.x + 30; g.body.y = f.y + 26; g.body.offhand = 'shield';
     window.__upd10 = g.update; g.update = () => {};
     window.__sitec = s.id;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
@@ -593,7 +595,8 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g } = window.__av;
     const s = g.world.sites[window.__sitec];
-    g.body.x = s.altarX; g.body.y = s.altarY + 20;
+    const f = g.world.altarFront(s);
+    g.body.x = f.x; g.body.y = f.y + 6;
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) x.x += 120;
   });
   await p.keyboard.press('KeyF');
@@ -665,7 +668,7 @@ async function sixth(b, errs) {
     const s = g.settlement(h.sid);
     const jobs = ['gravekeeper', 'herbalist', 'peddler', 'bellringer', 'exorcist'];
     const ad = g.rOf(s).filter((x) => x.age >= 15 && x.id !== h.id).slice(0, 5);
-    ad.forEach((x, i) => { x.job = jobs[i]; x.look = { ...x.look, job: jobs[i] }; x.inside = null; x.x = s.x - 60 + i * 28; x.y = s.y + 70; x.task = null; x.dir = 0; });
+    ad.forEach((x, i) => { x.job = jobs[i]; x.look = { ...x.look, job: jobs[i] }; x.inside = null; x.x = s.x - 60 + i * 28; x.y = s.y + 70; x.task = null; x.heading = Math.PI / 2; });
     window.__upd6 = g.update; g.update = () => {};
     g.body.x = s.x; g.body.y = s.y + 110;
     r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 80;
@@ -890,7 +893,7 @@ async function gates(b, errs) {
     window.__out = [ox / l, oy / l];
     g.body.x = gate.x + (ox / l) * 14; g.body.y = gate.y + (oy / l) * 14 + 4; g.body.offhand = 'torch';
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
-    r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = Math.PI / 2; r.cam.x = gate.x; r.cam.y = gate.y;
+    r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = r.cam.aim(); r.cam.x = gate.x; r.cam.y = gate.y;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'f', '53_gate_day')) return;

@@ -1,11 +1,12 @@
 // 第4段階（設計書 §17）のボクセルモデル：特別な場所と歴史の場所の目印、滅んだ町の目印、
 // 土地の種類ごとの物（崖・薬草・葦・焼けた木・古戦場の残骸）、集落の性格ごとの家。
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
-import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
+import { VoxelModel, shade, pick, MAT, withMat, matOf } from '../render/voxel';
 import { LAMP_CHAPEL } from '../game/constants';
 import {
-  C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney,
-  barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec,
+  C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
+  barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec, type HomeDoor,
+  ridgeCapC, type RoofInfo,
 } from './models';
 
 type V3 = [number, number, number];
@@ -600,21 +601,78 @@ function originWell(): VoxelModel {
 // 滅んだ町の目印（TOWN_KINDS の並び：mill, inn, smith, market, abbey, fort, quarry, charcoal, ferry, ＋墓所の納骨堂）
 // ---------------------------------------------------------------------------
 
+/** 水車の軸の位置（水車小屋の模型のボクセル）。水車は南（川の側）の壁ぎわに立つ。 */
+export const MILL_WHEEL = { x: 20, y: 19, z: 9 } as const;
+/** 水車の半径（ワールドの単位）。棟の高さまで届く。 */
+const WHEEL_R = 21;
+
+/**
+ * 水車（水車小屋の部品）。建物の粗い粒で丸を描くとガタガタの塊になるので、人と同じ細かい粒（1 ボクセル＝1 単位）で作る。
+ * 前と後ろの輪に、輻と羽根板を渡す。羽根は一枚折れて失せ、前の輪も一か所欠けている。水に晒されて灰色に褪せている。
+ * 軸は模型の真ん中（x と y）、高さ MILL_WHEEL.z（建物の粒）にある。
+ */
+export function millWheel(): VoxelModel {
+  const W = WHEEL_R * 2 + 3, D = 12, cx = W / 2, cz = MILL_WHEEL.z * 2.5;
+  const m = new VoxelModel(W, D, Math.ceil(cz + WHEEL_R + 2));
+  const S = 4510;
+  const wood = (x: number, y: number, z: number, k = 1) => jit(shade(pick(C.woodGrey, x >> 2, z >> 2, S), k), x, y, z, 0.05, S);
+  const fronts = [2, D - 3];
+  for (const y0 of fronts) {
+    // 輪：二つ分の幅の帯。前の輪は、東の下で一か所欠けている。
+    for (let x = 0; x < W; x++)
+      for (let z = 0; z < m.h; z++) {
+        const r = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+        if (r > WHEEL_R || r < WHEEL_R - 2.2) continue;
+        const a = Math.atan2(z + 0.5 - cz, x + 0.5 - cx);
+        if (y0 === D - 3 && a > -0.9 && a < -0.55) continue;
+        for (let y = y0; y <= y0 + 1; y++) m.put(x, y, z, wood(x, y, z, r > WHEEL_R - 1 ? 1.18 : 0.92));
+      }
+    // 輻（八本）。
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.2;
+      m.beam([cx, y0 + 0.5, cz], [cx + Math.cos(a) * (WHEEL_R - 1.5), y0 + 0.5, cz + Math.sin(a) * (WHEEL_R - 1.5)], 0.7, (x, y, z) => wood(x, y, z, 1.05));
+    }
+  }
+  // 羽根板：前と後ろの輪の間に渡す。一枚は折れて失せている。
+  for (let k = 0; k < 16; k++) {
+    if (k === 5) continue;
+    const a = (k / 16) * Math.PI * 2;
+    for (let t = WHEEL_R - 4; t <= WHEEL_R - 1; t++) {
+      const x = Math.floor(cx + Math.cos(a) * t), z = Math.floor(cz + Math.sin(a) * t);
+      if (z < 0) continue;
+      m.box(x, fronts[0], z, x, fronts[1] + 1, z, wood(x, 0, z, 0.8));
+    }
+  }
+  // 軸と、締めた鉄の輪。
+  m.box(Math.floor(cx) - 1, 0, Math.floor(cz) - 1, Math.floor(cx) + 1, D - 1, Math.floor(cz) + 1, C.ironDark);
+  return m;
+}
+
 function townMill(): VoxelModel {
-  const m = new VoxelModel(30, 22, 28);
-  const S = 4500;
-  m.box(4, 4, 0, 18, 18, 8, (x, y, z) => (x > 5 && x < 17 && y > 5 && y < 17 ? 0 : sootStone(x + y, z, S, x, y, 10)));
-  // 水車
-  for (let a = 0; a < 6.28; a += 0.05) {
-    for (const y of [19, 21]) m.put(Math.round(24 + Math.cos(a) * 9), y, Math.round(10 + Math.sin(a) * 9), pick(C.char, a * 9, y, 0));
+  // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南（川の側）の壁ぎわに羽根の折れた水車が残る。
+  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
+  const m = new VoxelModel(spec.w, spec.d, spec.h);
+  buildHouseBody(m, spec);
+  m.smallStones = true;
+  // 屋根の落ちた所：北の端から棟を越えて、壁の上も崩れている。落ちた板は中に積もる。
+  for (let x = 1; x <= 19; x++)
+    for (let y = 1; y <= 9; y++) {
+      const hole = y + (x > 10 ? (x - 10) * 0.5 : 0) + (hh(x, y, 0, 4501) - 0.5) * 2 < 8;
+      if (!hole) continue;
+      for (let z = 1; z < spec.h; z++) if (z > 7 + Math.floor(hh(x, y, 1, 4502) * 3)) m.put(x, y, z, 0);
+    }
+  for (let x = 4; x <= 16; x++)
+    for (let y = 4; y <= 8; y++) if (hh(x, y, 2, 4503) < 0.45) m.put(x, y, hh(x, y, 3, 4503) < 0.5 ? 0 : 1, withMat(pick(C.char, x, y, 0), MAT.board));
+  // 戸口は北（町の側。水車のある南は川に向く）。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
+  for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 3, z, 0);
+  m.box(8, 3, 6, 12, 3, 6, withMat(C.wood[2], MAT.beam));
+  // 水車の下の、石で組んだ水路（水車そのものは細かい粒の別の部品 millWheel。描くのは renderer の townmark）。
+  for (let x = MILL_WHEEL.x - 9; x <= MILL_WHEEL.x + 9; x++) {
+    for (const y of [MILL_WHEEL.y - 2, MILL_WHEEL.y + 2]) for (let z = 0; z <= 2; z++) m.put(x, y, z, masonry(x, z, 4506, x, y, { moss: 0.9, dark: true }));
+    for (let y = MILL_WHEEL.y - 1; y <= MILL_WHEEL.y + 1; y++) m.put(x, y, 0, jit(pick(WATER, x, y, 4507), x, y, 0, 0.05));
   }
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    if (k === 3) continue; // 折れた羽根
-    m.beam([24, 20, 10], [24 + Math.cos(a) * 9, 20, 10 + Math.sin(a) * 9], 0.5, C.char[0]);
-  }
-  m.box(23, 18, 9, 25, 22, 11, C.ironDark);
-  ashFloor(m, 4, 4, 18, 18, S);
+  // 壁へ通る軸の受け。
+  m.box(MILL_WHEEL.x - 1, MILL_WHEEL.y - 3, MILL_WHEEL.z - 1, MILL_WHEEL.x + 1, MILL_WHEEL.y - 2, MILL_WHEEL.z + 1, C.ironDark);
   return m;
 }
 function townInn(): VoxelModel {
@@ -950,11 +1008,36 @@ function chapelRuin(): VoxelModel {
 // 集落の性格ごとの家（house の 4・5・6）
 // ---------------------------------------------------------------------------
 
+/**
+ * 丸太小屋（家の型 4）の板葺きの屋根。森の中の小屋で、板は斧で割った手割り。
+ * - 軒先：手割りの板は長さが揃わず、所々の板が一枚ずつ下へ長く出る。乾かない北の軒ほど板が反って、よく出る。戸口と窓の上（cutSouth の x の範囲）だけは、雨垂れが当たらないよう切り詰めてある。
+ * - 北の斜面：森の陰で乾かず、苔が厚い（軒に近いほど）。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
+ */
+function logCabinRoof(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][]): void {
+  const B = (c: number, x: number, y: number, z: number): number => withMat(jit(c, x, y, z, 0.06, s), MAT.shingle);
+  const ridgeY = Math.round((y0 + y1) / 2);
+  for (const [y, south] of [[y0, false], [y1, true]] as const)
+    for (let x = x0; x <= x1; x++) {
+      if (south && cutSouth.some(([a, b]) => x >= a - 1 && x <= b + 1)) continue;
+      if (hh(x >> 1, y, 4, s) > (south ? 0.3 : 0.55) || hh(x, y, 5, s) < 0.3) continue;
+      const z = r.top(x, y) - r.thick;
+      m.put(x, y, z, B(shade(pick(C.shingle, x, 7, s), 0.7), x, y, z));
+    }
+  for (let y = y0; y < ridgeY; y++)
+    for (let x = x0; x <= x1; x++) {
+      const z = r.top(x, y), c = m.get(x, y, z);
+      // 棟木（いちばん高い段）には苔を付けない。
+      if (c && z < r.top(x, ridgeY) && vn(x, y, 0, 4, s + 9) > 0.62 - 0.04 * (ridgeY - y)) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.5), MAT.shingle));
+    }
+}
+
 /** 黒い丸太小屋（森の狩人・木こり）。 */
 function logCabin(): VoxelModel {
   const s: HouseSpec = { w: 28, d: 24, h: 26, bx0: 5, by0: 5, bx1: 22, by1: 18, wallH: 8, base: 0, style: 'plank', roof: 'shingle', ridge: 'x', slope: 1.1, over: 2, seed: 71 };
   const m = new VoxelModel(s.w, s.d, s.h);
   const r = buildHouseBody(m, s);
+  logCabinRoof(m, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[9, 11], [16, 17]]);
   // 丸太の段（壁を横縞の黒い丸太に塗り直す）
   for (let z = 0; z <= s.wallH; z++)
     for (let y = s.by0; y <= s.by1; y++)
@@ -964,14 +1047,49 @@ function logCabin(): VoxelModel {
         m.put(x, y, z, jit(c, x, y, z, 0.06));
       }
   for (const [x, y] of [[s.bx0 - 1, s.by0], [s.bx1 + 1, s.by0], [s.bx0 - 1, s.by1], [s.bx1 + 1, s.by1]]) for (let z = 0; z <= s.wallH; z += 2) m.put(x, y, z, 0x4a3c30);
+  const door: HomeDoor = { face: 's', top: 6 };
   doorAt(m, 's', 9, 18, 0, 3, 6);
-  windowAt(m, 's', 16, 18, 3, { w: 2, h: 2, shutter: true });
+  homeWindow(m, door, 's', 16, 18, 3, { w: 2, h: 2, shutter: true });
   chimney(m, 20, 10, 21, 12, 0, r.top(20, 11) + 3, 72);
   // 干した獣の皮と角
   m.box(23, 8, 3, 23, 12, 6, (x, y, z) => jit(0x6a5038, x, y, z, 0.1));
   for (const [dx, dz] of [[-1, 0], [-2, 1], [1, 0], [2, 1], [0, 0]] as const) m.put(10 + dx, 19, 7 + dz, C.bone);
   woodpile(m, 1, 6, 10, 2, 4, 'y');
   return m;
+}
+
+/**
+ * 高床の家（家の型 5）の葦葺き。沼の上で乾く間がなく、葦は重く湿っている。
+ * - 棟：束ねた葦を棟に載せ、縄で一定の間に縛る。
+ * - 軒：湿った葦が南北の軒で所々垂れる（日の当たらない北ほど）。戸口と窓の上（cutSouth の x の範囲）は、出入りと明かりのために刈ってある。
+ * - 軒に近い所：水の照り返しで乾かず、黒い黴の斑が出る（家の葦の色付け tint は黴に掛けない）。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足す。
+ */
+function stiltReeds(m: VoxelModel, r: RoofInfo, x0: number, y0: number, x1: number, y1: number, s: number, cutSouth: [number, number][], tint: (c: number) => number): void {
+  const T = (c: number): number => withMat(c, MAT.thatch);
+  const ridgeY = Math.round((y0 + y1) / 2), peak = r.top(x0, ridgeY);
+  for (let x = x0; x <= x1; x++) {
+    const tie = (x - x0) % 4 === 1;
+    for (const y of [ridgeY - 1, ridgeY + 1]) m.put(x, y, peak, tint(ridgeCapC(x, y, peak, s, tie)));
+    m.put(x, ridgeY, peak + 1, tint(ridgeCapC(x, ridgeY, peak + 1, s, tie)));
+  }
+  for (const [y, north] of [[y0, true], [y1, false]] as const)
+    for (let x = x0; x <= x1; ) {
+      const len = 2 + Math.floor(hh(x, y, 1, s) * 3);
+      const droop = hh(x, y, 2, s) < (north ? 0.7 : 0.45);
+      for (let i = 0; i < len && x + i <= x1; i++) {
+        const x_ = x + i;
+        if (!droop || (!north && cutSouth.some(([a, b]) => x_ >= a - 1 && x_ <= b + 1))) continue;
+        const z = r.top(x_, y) - r.thick;
+        m.put(x_, y, z, tint(T(jit(shade(pick(C.thatch, x_, 3, s), 0.6), x_, y, z, 0.06, s))));
+      }
+      x += len;
+    }
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const d = Math.min(y - y0, y1 - y), z = r.top(x, y), c = m.get(x, y, z);
+      if (c && d < 4 && vn(x, y, 0, 3, s + 11) > 0.55 + 0.06 * d) m.put(x, y, z, T(mix(c & 0xffffff, 0x34372a, 0.45)));
+    }
 }
 
 /** 高床の家（沼地）：杭の上の床と、葦葺きの屋根、梯子。 */
@@ -983,19 +1101,28 @@ function stiltHouse(): VoxelModel {
   const s: HouseSpec = { w: 28, d: 26, h: 30, bx0: 6, by0: 6, bx1: 21, by1: 18, wallH: 0, base: 0, style: 'plank', roof: 'thatch', ridge: 'x', slope: 1.25, over: 3, seed: 81 };
   // 壁と屋根は床の上に（z を持ち上げて組む）
   const tmp = new VoxelModel(28, 26, 30 - lift);
-  buildHouseBody(tmp, { ...s, wallH: 7 });
+  // 壁は窓が軒の下に覗くだけ高くする（低いと、垂れた葦の軒先が表の窓をどの向きからも隠す）。
+  const wallH = 11;
+  const r = buildHouseBody(tmp, { ...s, wallH });
+  // 葦は明るい黄土色に（素材で選ぶ。高さで選ぶと、軒の葦が残り板の妻壁が染まる）。黴は染めずに暗く残すので、葦を足す前に染める。
+  const ochre = (c: number): number => mix(c, 0x7a7040, 0.35);
+  for (let z = 0; z < tmp.h; z++)
+    for (let y = 0; y < tmp.d; y++)
+      for (let x = 0; x < tmp.w; x++) {
+        const v = tmp.get(x, y, z);
+        if (v && matOf(v) === MAT.thatch) tmp.put(x, y, z, ochre(v));
+      }
+  stiltReeds(tmp, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]], ochre);
+  // 素材は保って写す（落とすと葦と板の模様が描かれない）。
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
         const v = tmp.vox[tmp.idx(x, y, z)];
-        if (!v) continue;
-        let c = v & 0xffffff;
-        // 葦葺きは明るい黄土色に
-        if (z > 7) c = mix(c, 0x7a7040, 0.35);
-        m.put(x, y, z + lift + 1, c);
+        if (v) m.put(x, y, z + lift + 1, v);
       }
+  const door: HomeDoor = { face: 's', top: lift + 6 };
   doorAt(m, 's', 12, 18, lift + 1, 3, 5);
-  windowAt(m, 's', 17, 18, lift + 3, { w: 2, h: 2 });
+  homeWindow(m, door, 's', 17, 18, lift + 3, { w: 2, h: 2 });
   // 梯子
   for (let z = 0; z <= lift; z++) { m.put(12, 22 - Math.round(z * 0.4), z, C.wood[1]); m.put(14, 22 - Math.round(z * 0.4), z, C.wood[1]); if (z % 2 === 0) m.put(13, 22 - Math.round(z * 0.4), z, C.wood[3]); }
   waterPlane(m, 0, 0, 27, 25, 82);
@@ -1013,13 +1140,36 @@ function patchedShack(): VoxelModel {
   // 低い石積みの腰壁
   walls(m, 5, 5, 22, 18, 0, 3, (u, z, _l, face, x, y) => (face === 's' && u >= 7 && u <= 9 ? 0 : masonry(u, z, S, x, y, { moss: 0, soot: 0.4 })));
   // 天幕の屋根（つぎはぎの布と鉄板）
+  // 鉄板は固く、まっすぐ張る。布は棟に沿って支えの柱（x 13〜14）から離れた所で一段たるみ、軒では裾がほつれて続けて垂れる。
+  // 鉄板は縁から風にあおられるので、縁（隣が鉄板でない所）に石を載せる。軒の高さは変えない（下げると当たりの形が変わる）。
+  const zAt = (d: number): number => 4 + Math.round(d * 0.9);
+  // 屋根の外は鉄板でない（外周の鉄板は縁として石を載せる）。
+  const isIron = (x: number, y: number): boolean => x >= 3 && x <= 24 && y >= 3 && y <= 20 && vn(x, y, 0, 4, S) < 0.35;
+  const dOf = (y: number): number => Math.min(y - 3, 20 - y);
+  const sagOf = (x: number, y: number): number => {
+    const p = vn(x, y, 0, 4, S);
+    return p >= 0.35 && p < 0.6 && dOf(y) >= 2 && Math.abs(x - 13.5) > 4 && hh(x >> 1, y >> 1, 3, S) < 0.7 ? 1 : 0;
+  };
   for (let y = 3; y <= 20; y++)
     for (let x = 3; x <= 24; x++) {
-      const d = Math.min(y - 3, 20 - y);
-      const z = 4 + Math.round(d * 0.9);
+      const d = dOf(y);
       const patch = vn(x, y, 0, 4, S);
-      const c = patch < 0.35 ? jit(mix(C.rust, C.ironDark, hh(x, y, 0, S)), x, y, z, 0.08) : patch < 0.6 ? jit(pick(CLOTH, x, y, 0), x, y, z, 0.08) : jit(0x5a5246, x, y, z, 0.08);
+      const iron = patch < 0.35, cloth = !iron && patch < 0.6;
+      const sag = sagOf(x, y);
+      const z = zAt(d) - sag;
+      const c = iron ? jit(mix(C.rust, C.ironDark, hh(x, y, 0, S)), x, y, z, 0.08) : cloth ? jit(pick(CLOTH, x, y, 0), x, y, z, 0.08) : jit(0x5a5246, x, y, z, 0.08);
       m.put(x, y, z, c);
+      // たるんだ所と棟側の隣の段の差が 2 になる所は、隣の下に布の折れ目を足して隙間を塞ぐ（屋根は一層なので、塞がないと中が透ける）。
+      const yUp = y < 12 ? y + 1 : y - 1;
+      if (sag && zAt(dOf(yUp)) - sagOf(x, yUp) - z >= 2) {
+        // 隣の段の材の色で塞ぐ（鉄板の下に布の色が覗かないように）。
+        const p = vn(x, yUp, 0, 4, S), zz = z + 1;
+        const up = p < 0.35 ? mix(C.rust, C.ironDark, hh(x, yUp, 0, S)) : p < 0.6 ? pick(CLOTH, x, yUp, 0) : 0x5a5246;
+        m.put(x, yUp, zz, jit(shade(up, 0.75), x, yUp, zz, 0.08));
+      }
+      if (cloth && d === 0 && hh(x >> 2, y, 4, S) < 0.5) m.put(x, y, z - 1, shade(c, 0.8));
+      const edge = iron && (!isIron(x - 1, y) || !isIron(x + 1, y) || !isIron(x, y - 1) || !isIron(x, y + 1));
+      if (edge && d >= 1 && hh(x >> 1, y >> 1, 5, S) < 0.3 && hh(x, y, 6, S) < 0.35) m.put(x, y, z + 1, jit(pick(C.stoneDark, x, y, 0), x, y, z + 1, 0.06));
     }
   m.box(13, 11, 0, 14, 12, 14, timberC);
   doorAt(m, 's', 12, 18, 0, 3, 4);
@@ -1042,6 +1192,39 @@ export function houseExtra(v: number): VoxelModel {
 /** 目印（LANDMARKS の並び）。 */
 export function landmark(v: number): VoxelModel {
   return [bellAbbey, gallows, brokenBridge, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, knightTomb, originWell][v]?.() ?? new VoxelModel(1, 1, 1);
+}
+
+/** 渡し場の桟橋の、陸の端（模型の行）。桟橋は模型の南（+y）へ水の上に張り出し、模型の真ん中が水際に来る。
+ * 陸の端・水の上の先・幅は world/town.ts の PIER_LAND・PIER_WATER・PIER_HALF_W が使うので、変えたら合わせる。 */
+const PIER_LAND_ROW = 8;
+
+/**
+ * 渡し場の朽ちた桟橋（渡し場の町の、川べりの飾り。穢れの元は町の中の渡し舟の目印。town.ts の ferryLanding）。
+ * 陸の端に舟を繋いだ杭と綱、南へ桁と板。板は所々抜け、先は崩れて杭だけが残る。
+ */
+export function ferryPier(): VoxelModel {
+  const m = new VoxelModel(11, 36, 10);
+  const S = 5310;
+  const plank = (x: number, y: number, z: number) => jit(shade(pick(C.woodGrey, y, x >> 2, S), hh(x, y, 0, S) < 0.3 ? 0.82 : 1), x, y, z, 0.06, S);
+  const X0 = 2, X1 = 8, Y0 = PIER_LAND_ROW, Y1 = 35;
+  // 舟を繋いだ杭と綱（陸の端の両脇）。
+  for (const [x, h] of [[0, 7], [10, 6]] as const) m.box(x, Y0, 0, x, Y0, h, timberC);
+  m.box(0, Y0, 5, 2, Y0, 5, () => ROPE);
+  // 両脇の桁。
+  for (let y = Y0; y <= Y1 - 6; y++) {
+    m.put(X0, y, 2, timberC(X0, y, 2));
+    m.put(X1, y, 2, timberC(X1, y, 2));
+  }
+  for (let y = Y0; y <= Y1; y++) {
+    // 抜けた板：所々と、先へ行くほど多く。先の三列は崩れて杭だけ。先の方の板は片側が欠ける。
+    if (hh(0, y, 1, S) < 0.12 + (y - Y0) * 0.012 || y > Y1 - 3) continue;
+    const x0 = y > Y1 - 9 && hh(1, y, 0, S) < 0.5 ? X0 + 2 : X0, x1 = y > Y1 - 9 && hh(2, y, 0, S) < 0.4 ? X1 - 2 : X1;
+    for (let x = x0; x <= x1; x++) m.put(x, y, 3, plank(x, y, 3));
+  }
+  // 杭：二列。一本は折れて短い。
+  for (let y = Y0 + 2; y <= Y1; y += 5)
+    for (const x of [X0, X1]) m.box(x, y, 0, x, y, x === X1 && y === Y0 + 17 ? 2 : 4 + (y % 3), timberC);
+  return m;
 }
 
 /** 町の目印（TOWN_KINDS の並び ＋ 納骨堂）。 */

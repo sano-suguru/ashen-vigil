@@ -1,12 +1,20 @@
 // カメラの寄せ具合（設計書 §10）：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
-import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from '../../src/render/camera';
+import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX, inView } from '../../src/render/camera';
+import { SUN_DIR } from '../../src/render/sun';
 import { LiftField } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX } from '../../src/world/cliffs';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 import { liftedBox, shadeBox } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
+import { Misses } from '../helpers/misses';
+
+/** 止まる向き（aim）と、回る途中に通る世界の軸・斜めの向き（rotIndex × 45°）。 */
+function restAndTurning(rots: number[]): number[] {
+  const cam = new Camera();
+  return rots.flatMap((r) => { cam.rotIndex = r; return [cam.aim(), (r * Math.PI) / 4]; });
+}
 
 /** 騎士（背丈 30）の頭と足の、画面での高さの差。 */
 function knightOnScreen(cam: Camera): number {
@@ -63,6 +71,30 @@ describe('寄せ具合', () => {
   });
 });
 
+describe('向き', () => {
+  test('Q/E で回る 8 つの向きは、どれも世界の縦横の軸と斜め 45° の間（22.5° ずれ）にあり、始めの向きもその一つ', () => {
+    const cam = new Camera();
+    expect(cam.angle).toBeCloseTo(cam.aim(), 9);
+    const seen = new Set<number>();
+    for (let i = 0; i < 8; i++) {
+      const a = cam.aim(), q = Math.PI / 4;
+      const off = ((a % q) + q) % q;
+      expect(off).toBeCloseTo(q / 2, 9);
+      seen.add(Math.round((((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * 1000));
+      cam.rotate(1);
+    }
+    expect(seen.size).toBe(8);
+  });
+
+  test('回り終えると angle は aim() に揃う（回り終えたかの見分けがこれに頼る）', () => {
+    const cam = new Camera();
+    cam.fit(900);
+    cam.rotate(-1);
+    for (let i = 0; i < 600 && cam.angle !== cam.aim(); i++) cam.update(1 / 60, 0, 0);
+    expect(Math.abs(cam.angle - cam.aim())).toBeLessThan(1e-6);
+  });
+});
+
 test('台に隠れる所は、地面の高さの上限で測り飛ばしても、たどって測った時と同じ（崖のそばでは隠れる）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
@@ -73,8 +105,8 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   let n = 0, hid = 0;
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 600) continue;
-    for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+    for (const angle of restAndTurning([0, 3, 5])) {
+      cam.angle = angle;
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5], [40, 30]]) {
         const x = p.x + dx, y = p.y + dy;
         cam.groundMax = null;
@@ -101,8 +133,8 @@ test('足元より高い所（橋の床の上など）から測ると、台に�
   let n = 0;
   for (const p of g.world.props) {
     if (p.kind !== 'cliff' || p.hidden || n >= 200) continue;
-    for (const rot of [0, 3, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+    for (const angle of restAndTurning([0, 3, 5])) {
+      cam.angle = angle;
       for (const [dx, dy] of [[6, 0], [0, -7], [-5, 5]]) {
         const x = p.x + dx, y = p.y + dy, h = cam.buried(x, y);
         if (h < 8) continue;
@@ -127,11 +159,13 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   cam.ground = (x, y) => lift.at(x, y);
   cam.liftMax = CLIFF_LIFT_MAX;
   let n = 0, high = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad = new Misses();
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   for (let k = 0; k < 24; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 24)];
-    for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+    for (const angle of restAndTurning([0, 1, 3, 6])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const v = cam.viewRect(0);
       // 地面の点を広く取り、画面に写るものだけ確かめる。
@@ -141,10 +175,11 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
           if (s.x < 0 || s.y < 0 || s.x > cam.w || s.y > cam.h) continue;
           n++;
           if (lift.at(x, y) > cam.gz + 10) high++;
-          expect(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+          if (!(x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}`);
         }
     }
   }
+  bad.expectNone('見えている範囲の外に写る地面の点');
   expect(n).toBeGreaterThan(100000);
   expect(high).toBeGreaterThan(1000);
 });
@@ -169,6 +204,8 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, high = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad = new Misses();
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
     // 崖のある塊の、影があるとみなす四角（塊の中の一部）。
@@ -178,8 +215,8 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
     for (let py = ay; py < by; py++) for (let px = ax; px < bx; px++) d[(px + py * CHUNK) * 4 + 3] = 200;
     const hb = shadeBox(d, cx * CHUNK, cy * CHUNK)!;
     expect(hb).toEqual([cx * CHUNK + ax, cy * CHUNK + ay, cx * CHUNK + bx, cy * CHUNK + by]);
-    for (const rot of [0, 1, 3, 6]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+    for (const angle of restAndTurning([0, 1, 3, 6])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const rect: number[] = [];
       liftedBox(hb, cam.matrix(), lift, rect);
@@ -189,10 +226,11 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
           const s = cam.toScreen(x, y);
           n++;
           if (lift.at(x, y) > 10) high++;
-          expect(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh, `(${x}, ${y}) 向き ${rot}`).toBe(true);
+          if (!(s.x >= rx && s.x <= rx + rw && s.y >= ry && s.y <= ry + rh)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}`);
         }
     }
   }
+  bad.expectNone('四角の外に写る、影のある地面の点');
   expect(n).toBeGreaterThan(20000);
   expect(high).toBeGreaterThan(1000);
   expect(shadeBox(new Uint8ClampedArray(CHUNK * CHUNK * 4), 0, 0)).toBeNull();
@@ -232,10 +270,12 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, wall = 0;
+  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  const bad = new Misses();
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
-    for (const rot of [0, 2, 5]) {
-      cam.rotIndex = rot; cam.angle = (rot * Math.PI) / 4;
+    for (const angle of restAndTurning([0, 2, 5])) {
+      cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       for (let dy = -60; dy <= 60; dy += 1.5)
         for (let dx = -60; dx <= 60; dx += 1.5) {
@@ -246,10 +286,58 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
           if (Math.abs(lift.at(x + 1, y) - lift.at(x - 1, y)) + Math.abs(lift.at(x, y + 1) - lift.at(x, y - 1)) > 4) wall++;
           // 写る位置が同じ点（壁の面では、画面の 1 画素に写る地面の幅は狭い）。
           const b = cam.toScreen(p.x, p.y);
-          expect(Math.hypot(b.x - s.x, b.y - s.y), `(${x}, ${y}) 向き ${rot}`).toBeLessThan(1.5);
+          const off = Math.hypot(b.x - s.x, b.y - s.y);
+          if (!(off < 1.5)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}：${off}`);
         }
     }
   }
+  bad.expectNone('戻した点が違う所に写る地面の点');
   expect(n).toBeGreaterThan(50000);
   expect(wall).toBeGreaterThan(500);
+});
+
+test('既定の向きのカメラから見た太陽の向きは、カメラのずれによらず画面の左手前', () => {
+  const cam = new Camera();
+  // 画面の向き＝ワールドの向きをカメラの angle だけ回したもの（toScreen と同じ回し方）。
+  const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
+  const sx = SUN_DIR[0] * c - SUN_DIR[1] * s, sy = SUN_DIR[0] * s + SUN_DIR[1] * c;
+  const l = Math.hypot(0.75, 0.45);
+  expect(sx).toBeCloseTo(-0.75 / l, 9);
+  expect(sy).toBeCloseTo(0.45 / l, 9);
+});
+
+describe('見えている範囲', () => {
+  test('画面に写る地面の点はどの向きでも inView に入り、斜めの時に囲む四角の隅は入らない', () => {
+    const cam = new Camera();
+    cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
+    for (const angle of restAndTurning([0, 1, 2, 5])) {
+      cam.angle = angle;
+      const v = cam.viewRect(0);
+      for (let i = 0; i <= 10; i++)
+        for (let j = 0; j <= 10; j++) {
+          const p = cam.toWorld((cam.w * i) / 10, (cam.h * j) / 10);
+          expect(inView(v, p.x, p.y, 0.01)).toBe(true);
+        }
+      const tilted = Math.abs(Math.sin(4 * angle)) > 0.1 || Math.abs(Math.sin(2 * angle)) > 0.1;
+      if (tilted) expect([[v.x0, v.y0], [v.x1, v.y0], [v.x0, v.y1], [v.x1, v.y1]].some(([x, y]) => !inView(v, x + Math.sign(cam.x - x), y + Math.sign(cam.y - y)))).toBe(true);
+    }
+  });
+
+  test('囲む軸の四角は、inView が入れる所の四隅をちょうど囲む（角度が軸に沿えば、画面の四隅に margin を足した四角）', () => {
+    const cam = new Camera();
+    cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
+    for (const angle of restAndTurning([0, 3, 6])) {
+      cam.angle = angle;
+      const v = cam.viewRect(50);
+      const pts = [[v.hx, v.ry0], [-v.hx, v.ry0], [v.hx, v.ry1], [-v.hx, v.ry1]].map(([u, w]) => ({ x: v.cx + u * v.c + w * v.s, y: v.cy - u * v.s + w * v.c }));
+      for (const p of pts) expect(inView(v, p.x * 0.999 + v.cx * 0.001, p.y * 0.999 + v.cy * 0.001)).toBe(true);
+      expect(v.x0).toBeCloseTo(Math.min(...pts.map((p) => p.x)), 6);
+      expect(v.x1).toBeCloseTo(Math.max(...pts.map((p) => p.x)), 6);
+      expect(v.y0).toBeCloseTo(Math.min(...pts.map((p) => p.y)), 6);
+      expect(v.y1).toBeCloseTo(Math.max(...pts.map((p) => p.y)), 6);
+    }
+    cam.angle = 0;
+    const v = cam.viewRect(50), a = cam.toWorld(0, 0), b = cam.toWorld(cam.w, cam.h);
+    expect([v.x0, v.y0, v.x1, v.y1].map((n) => Math.round(n))).toEqual([a.x - 50, a.y - 50, b.x + 50, b.y + 50].map((n) => Math.round(n)));
+  });
 });

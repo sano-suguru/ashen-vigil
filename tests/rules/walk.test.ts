@@ -164,6 +164,29 @@ describe('人の歩き方（§31）', () => {
     expect(Math.hypot(r.x - goal.x, r.y - goal.y)).toBeGreaterThan(5 * CELL);
   });
 
+  test('夜に家へ歩いて着けず待っている人は、屍者が来ても、離れる先がなければ道を探し続けず、着けない戸口へも向かい直さない', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    const { gx, gy } = openCell(g, 18, 300);
+    jumpToDusk(g);
+    const r = someone(g);
+    moat(g, gx, gy, 2);
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y; r.task = null;
+    run(g, Residents.GIVE_UP_SEC + 2, { step: STEP });
+    expect(g.homeHold.has(r.id), '家へ着けずに待っている').toBe(true);
+    const u = g.spawnUndead('zombie', p.x + 5 * CELL, p.y, -1);
+    u.hp = 1e6; u.spd = 0;
+    let searches = 0, ran = 0, door = 0;
+    run(g, 30, { step: STEP, each: () => { if (g.walkNodes > 0) searches++; if (r.task?.kind === 'flee') ran++; if (r.task && r.task.targetId >= 0) door++; } });
+    expect(ran, '囲いの中に離れる先はない').toBe(0);
+    expect(door, '着けない戸口へ向かい直さない').toBe(0);
+    expect(searches, '道を探し続けない').toBeLessThanOrEqual(6);
+    expect(r.inside).toBeNull();
+    expect(Math.hypot(r.x - p.x, r.y - p.y), '囲いの外へ抜けない').toBeLessThan(3 * CELL);
+  });
+
   test('夜に家へ歩いて着けない人は、止まった所で朝を待つ（中へ飛ばず、その夜は戸口へ向かい直さない）', () => {
     const g = newGame();
     noRaids(g);
@@ -234,7 +257,7 @@ describe('人の歩き方（§31）', () => {
     const { gx, gy } = openCell(g, 18);
     moat(g, gx, gy, 10);
     const c = at(gx, gy);
-    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
     const r = someone(g);
     r.job = 'hunter';
@@ -258,7 +281,7 @@ describe('人の歩き方（§31）', () => {
     moat(g, gx, gy, 10);
     const c = at(gx, gy);
     // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
-    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
     expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
     const r = someone(g);
@@ -617,7 +640,7 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     addTree(g, c.x, c.y);
     // 獲物は幹のマスの下の端に倒れている。一番近い立てるマス（上）からは、幹のマスをまたいで 6 より遠い。
     const w = g.world;
-    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
     expect(residentPassable(w, w.cellOf(an.x, an.y))).toBe(false);
     const k = standCell(w, an.x, an.y);
@@ -672,7 +695,7 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
     w.baseVersion++;
     w.navVersion++;
-    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
     const r = someone(g);
     const from = at(gx + 9, gy);

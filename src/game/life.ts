@@ -14,7 +14,7 @@ import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
 import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
-import { foldRaid } from './undead';
+import { foldRaid, wraithsOf, USTATS as USTATS_ } from './undead';
 import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer, flee, ruinDawn } from './travel';
 import * as Funeral from './funeral';
@@ -35,6 +35,12 @@ import * as Watch from './watch';
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
+/**
+ * 数字で進める集落の稼ぎ（1 秒あたり）。一人ずつ働く集落で、昼に農夫一人が手入れで畑を育てた量と狩人一人が倉へ持ち帰った食べ物を、いくつものシードで測った平均に合わせる：
+ * 農夫一人の手入れで畑が育つ量（手入れしなくても育つ分は village.ts で、どちらの集落も同じ）と、狩人一人が持ち帰る食べ物。
+ * 一人ずつ働く時は畑・獲物と倉の間を歩く手間があり、数字の稼ぎがそれより多いと、遠くの集落だけ豊かになる。
+ */
+const FARM_TEND = 0.0015, HUNT_FOOD = 0.031;
 
 // ---- LOD ----
 
@@ -144,7 +150,10 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     if (r.alive) Residents.eatFromStock(g, r);
   }
   if (g.night || s.fallen) return;
-  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。時が流れる間は、自分の集落で
+  //   暮らしている（家に籠もって死なないだけ。§33 の 7）ので、務めの分だけ働く。数えないと、主人公のほかに働ける大人のいない家は、
+  //   早送りが明けると飢えている。
+  const adults = g.rOf(s).filter((r) => r.age >= 15 && (r.id !== g.heroRid || g.flowing != null));
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
@@ -159,13 +168,13 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
-      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * FARM_TEND * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
+  s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
@@ -242,7 +251,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
-  const fires = own.filter((b) => (b.type === 'brazier' || b.type === 'watchtower') && isStanding(b) && !b.unlit).length;
+  const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.1 + fires * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
@@ -264,11 +273,98 @@ function heroGuards(g: Game, s: Settlement): boolean {
   return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
 
-/** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
-export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize): void {
+/**
+ * 守り切った夜に一人斃れる見込みの上限と、斃れ始める押され具合（強さ ÷ 守り）。一人ずつ動かす夜を、主人公が何もしないで
+ * 22 のシード・20 日流して測った平均に合わせた（押され具合が上がるほど増え、守りと並ぶ頃に一晩 0.3 人ほど）。
+ */
+const HOLD_LOSS = 0.35, HOLD_FROM = 0.3;
+
+/** 押され具合（柵を叩く強さ power と守り def）から、前に立つ者が一人斃れる見込み（sim:raid の見込みにも使う）。 */
+export function holdLossChance(power: number, def: number): number {
+  return def <= 0 ? 0 : HOLD_LOSS * Math.min(1, Math.max(0, (power / def - HOLD_FROM) / (1 - HOLD_FROM)));
+}
+
+/**
+ * 死霊一体が一晩に籠もった人を啜り殺す見込み（灯っている火のない集落で）。一人ずつ動かす集落と同じ数え方（sim:raid の死霊の死者）で
+ * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（屍車・群れなど）は
+ * wraithsOf では見ず、この割合に含めて合わせてある。
+ */
+const WRAITH_KILL = 0.085;
+
+/** 灯っている火（篝火と見張り台の火籠）の数。 */
+function litFires(g: Game, s: Settlement): number {
+  return g.bOf(s).filter((b) => (b.type === 'brazier' || b.type === 'watchtower') && isStanding(b) && !b.unlit).length;
+}
+
+/** 守りの数字に数える守り手か（外の持ち場に立つ）。 */
+function guarding(g: Game, r: Resident): boolean {
+  return r.job === 'knight' || (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid);
+}
+
+/** 数字の夜襲で、死霊 wraiths 体に啜り殺される人の見込み（sim:raid の見込みにも使う）。 */
+export function wraithDeaths(g: Game, s: Settlement, wraiths: number): number {
+  return wraiths * WRAITH_KILL / (1 + litFires(g, s));
+}
+
+/**
+ * 数字の夜襲の、死霊の分：死霊は柵も壁も抜け、柵も叩かない。そこで守りの数字とは別に、群れに入る死霊の数と灯っている火の数で、家の
+ * 中の人を啜り殺す。一人ずつ動かす集落と同じく、籠もっていても助からない夜があり、篝火を足した集落ほど人を失いにくい（死霊に
+ * 奪われた人は Residents.die が数え、その集落は篝火を足す）。最後の一人は残す（集落が落ちる夜は、強さと守りの差で決め、逃げ延びる
+ * 者も出す）。啜り殺した人数を返す。
+ */
+function wraithNight(g: Game, s: Settlement, wraiths: number): number {
+  const expect = wraithDeaths(g, s, wraiths);
+  if (expect <= 0) return 0; // 死霊の来ない夜は、くじも引かない（ほかの数字の夜のくじの並びを変えない）
+  let deaths = Math.floor(expect + g.rng.next());
+  if (deaths <= 0) return 0;
+  // 守り手は外の持ち場に立つので、家の中で眠る人から。匿われた・柵の外の小屋の・獣の姿の・倒れ伏した人は、家で眠っていない。
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid && !guarding(g, r) && !r.hidden && r.exiled == null && r.beast == null && !r.down);
+  deaths = Math.min(deaths, g.rOf(s).filter((r) => r.id !== g.heroRid).length - 1);
+  // 灯っている火（と聖堂）から遠い家の人ほど狙われやすい（火のそばの家は灯りで弱った死霊しか届かない）。
+  const lights = g.bOf(s).filter((b) => isStanding(b) && (b.type === 'chapel' || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
+  const weight = (r: Resident) => {
+    const h = g.building(r.inside ?? r.homeId) ?? r; // 籠もっている所（聖堂へ逃げた人は聖堂）
+    return 20 + (lights.length ? Math.min(...lights.map((b) => dist(b.x, b.y, h.x, h.y))) : 200);
+  };
+  let n = 0;
+  while (deaths-- > 0 && pool.length) {
+    const ws = pool.map(weight), sum = ws.reduce((a, b) => a + b, 0);
+    let x = g.rng.next() * sum, k = 0;
+    while (k < pool.length - 1 && x >= ws[k]) x -= ws[k++];
+    const r = pool.splice(k, 1)[0];
+    Residents.die(g, r, '死霊に命を啜られた', false, true, true);
+    n++;
+  }
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。その夜の日付で覚える）。
+  if (n) s.lossDay = g.clock.day - 1;
+  return n;
+}
+
+/**
+ * 主人公から遠くの集落の夜襲（と、一人ずつ動かしている集落の、夜明けまでに出なかった群れの残り）を、強さと守りの数字で決める。
+ * wraithShare は日暮れに組んだ群れの強さ 1 あたりの死霊の数（夜のうちに場所が浄められても、その夜の群れは変わらない。渡さなければ
+ * その夜の日付で見積もる）。wraithBack は、一人ずつ動いた後に畳んで返した死霊の数（もう家の中の人を襲ったので、数え直さない）。
+ */
+export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, wraithShare?: number, wraithBack = 0): void {
+  // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。
+  //   一人ずつ動かしている集落では、死霊の分を数字で決めない（籠もった人を襲う死霊は、その場で動いている。出なかった死霊が、見えない
+  //   まま人を奪わないように）。
   const def = defenseOf(g, s);
+  const night = g.clock.day - 1;
+  const wraiths = wraithShare != null ? power * wraithShare : wraithsOf(g, s, power, night);
+  if (!g.detailed.has(s.id)) {
+    const taken = wraithNight(g, s, Math.max(0, wraiths - wraithBack));
+    // 主人公の集落の死は、一人ずつ記録に出る。
+    if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
+  }
+  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは読み込みが巡るので、使う時に読む
   const excess = power - def;
   const own = g.bOf(s);
+  // 守り切った夜も、押されるほど前に立つ者が斃れることがある（一人ずつ動かす夜は、守りが勝っていても柵のどこかが破られ、そこで
+  //   戦った見張りや騎士が斬られる。数字の夜だけ死者が出ないと、主人公のそばの集落だけが厳しくなる）。
+  //   一人ずつ動かしている集落の、夜明けに残った群れの分には足さない（その夜の死は、その場で起きている）。
+  const holdP = g.detailed.has(s.id) ? 0 : holdLossChance(power, def);
+  const holdLoss = holdP > 0 && g.rng.chance(holdP);
   if (excess <= 0) {
     // 守り切った。柵が少し傷む。
     const wall = own.filter((b) => isWall(b.type) && isStanding(b));
@@ -276,11 +372,11 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
       const w = g.rng.pick(wall);
       w.hp = Math.max(1, w.hp - power * 4);
     }
-    return;
+    if (!holdLoss) return;
   }
   const lines: string[] = [];
   // 建物が破られる（柵・門から、次に家）。
-  let breaks = Math.floor(excess / 5 + g.rng.next());
+  let breaks = excess > 0 ? Math.floor(excess / 5 + g.rng.next()) : 0;
   const walls = own.filter((b) => isWall(b.type) && isStanding(b));
   const houses = own.filter((b) => (b.type === 'house' || b.type === 'storehouse' || b.type === 'smithy') && isStanding(b));
   let broke = 0;
@@ -298,24 +394,29 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
   }
-  if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); }
+  // 破られたのはその夜（夜明けに決まるので前の日。騎士の誓いがその夜の被害と数える）。
+  if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); s.harmDay = g.clock.day - 1; }
   const ch = chapelOf(g, s);
   if (ch && isStanding(ch) && excess > 16 && g.rng.chance(0.3)) {
     ch.hp = 0;
     ch.broken = true;
     fell.push(ch);
     lines.push('聖堂が崩された');
+    s.harmDay = g.clock.day - 1;
   }
   Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
-  let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
+  const lost = excess > 0 ? Math.floor(excess / 9 + g.rng.next() * 0.7) : 0;
+  let deaths = Math.max(0, Math.max(lost, holdLoss ? 1 : 0) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
   // 大群の夜は、騎士が倒れる確率が上がる。
   // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より確率を下げる（§33 の 13）。
   if (size === 'horde' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.12)) deaths = 1;
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
   const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => front(b) - front(a) || g.rng.next() - 0.5);
+  // 守り切った夜に斃れるのは、前に立つ騎士か見張りだけ（いなければ誰も斃れない）。最後の一人は残す（守り切った夜に集落は落ちない）。
+  if (excess <= 0) deaths = Math.min(deaths, pool.length - 1, pool.filter((r) => front(r) > 0).length);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
   // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
   if (victims.length && victims.length >= pool.length) {
@@ -333,11 +434,13 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
   const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
+  // 人を失ったのはその夜（夜明けに決まるので前の日。夜明けの日付で覚えると、騎士の誓いがその夜の被害と数えず、和らぎも一晩長くなる）。
+  if (victims.length) s.lossDay = g.clock.day - 1;
   for (const r of victims) {
     if (!r.alive) continue;
     // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
     Keepsakes.knightFell(g, r, '門');
-    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
+    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた', false, true, true);
   }
 }
 

@@ -75,6 +75,8 @@ export interface Fx {
   style?: Strike;
   /** 血が落ちる高さ（立っている面まで）。なければ z（地面まで）。 */
   fall?: number;
+  /** 高い所で散った血・放った矢と石の、上っている台・壁と体の高さ（描く時に、出る所を体と同じだけずらす）。 */
+  perch?: { bid: number; z: number; body: number };
   /** とどめの一撃の火の粉・血（§44）：多く、遠くまで散る。 */
   big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
@@ -120,7 +122,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 64;
+export const SAVE_VERSION = 72;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -743,7 +745,7 @@ export class Game {
         skin: rng.int(0, LOOK_COUNTS.skin - 1),
         cloth: rng.int(0, LOOK_COUNTS.cloth - 1),
       },
-      x, y, dir: 0, heading: Math.PI / 2, moving: false, anim: 0,
+      x, y, heading: Math.PI / 2, moving: false, anim: 0,
       hp: 100, satiety: 80, energy: 90,
       homeId: null, spouseId: null, parents: [null, null], children: [],
       alive: true, origin, record: [], inside: null,
@@ -901,8 +903,8 @@ export class Game {
    * 打たれた体から血が散る（§44）。x・y・z は体を描く所と血の出る高さ、surface は血の落ちる面の高さ（Watch.heroBleed・bleedOf）。
    * 向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る（foot。なければ x・y）。台の上に落ちた血は、地面には残さない。
    */
-  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }): void {
-    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle });
+  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }, perch?: { bid: number; z: number; body: number }): void {
+    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle, perch });
     if (angle != null && surface <= 0) this.addFx({ kind: 'stain', x: foot?.x ?? x, y: foot?.y ?? y, z: 0, life: 3.5, angle });
   }
 

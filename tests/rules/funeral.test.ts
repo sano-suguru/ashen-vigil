@@ -155,6 +155,8 @@ describe('主人公が亡骸を担ぐ', () => {
     c.x = spot.x; c.y = spot.y; c.sid = -1;
     teleport(g, c.x, c.y);
     g.undead = [];
+    // 野で何もない所にする（そばの木・岩は伐り尽くしたことに）。
+    for (const p of g.world.props) if ((p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - c.x, p.y - c.y) < 60) p.amount = 0;
     expect(Funeral.shoulder(g, c)).toBeNull();
     expect(findTarget(g)?.kind).toBe('lower');
     g.drops.push({ id: 9999, x: g.body.x + 3, y: g.body.y, load: { food: 1 } });
@@ -359,5 +361,31 @@ describe('弔いの音楽（§35）', () => {
     expect(g.music).toEqual([]);
     bury(sp);
     expect(g.music).toEqual(['lament']);
+  });
+});
+
+describe('数字で進める集落の弔い', () => {
+  test('主人公はその場にいないので弔い手に数えない。時が流れる間は自分の集落で暮らしているので数える', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = g.home, hero = Hero.heroOf(g)!;
+    hero.job = 'priest';
+    for (const r of g.rOf(s)) if (r !== hero && r.job === 'priest') r.job = 'gatherer';
+    const dead = g.makeResident(s.id, 'm', 30, 'hunter', 'founder', s.x, s.y);
+    dead.alive = false;
+    const c = Funeral.addCorpse(g, dead, false);
+    c.riseDay = g.clock.day + 5;
+    expect(Funeral.corpsesOf(g, s)[0]).toBe(c);
+    // 司祭がいなければ、ほかの大人が半分の速さで弔う。
+    Funeral.abstractRites(g, s, 2);
+    expect(c.work).toBeCloseTo(1);
+    g.flowing = {} as NonNullable<Game['flowing']>;
+    try {
+      Funeral.abstractRites(g, s, 2);
+      expect(c.work).toBeCloseTo(3);
+    } finally {
+      g.flowing = null;
+    }
   });
 });

@@ -22,6 +22,7 @@ import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
+import { causeOfFall } from '../world/source';
 
 /**
  * 鐘の鳴らし方（設計書 §41）：打つ数・一打の間（秒。左右の端で一度ずつ打つ）・音の高さ・音量。
@@ -465,7 +466,10 @@ export function fall(g: Game, s: Settlement): void {
   Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
-  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
+  // 穢れの元は、最後に人が籠もる聖堂の跡。落ち方は最後の死因から読む（設計書 §51）。
+  const ch = g.bOf(s).find((b) => b.type === 'chapel');
+  const core = ch ? { x: ch.doorX, y: ch.doorY, core: 'chapel' as const, cause: causeOfFall(s.fallRecord.lastCause, s.fallRecord.deaths) } : undefined;
+  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng, core);
   // 陥落の跡は穢れて始まる（§20）。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;
@@ -504,6 +508,9 @@ export function fall(g: Game, s: Settlement): void {
   g.checkFall();
 }
 
+/** 開拓の行き先で、坂の一段（World.slopeCost）を道のりのいくつ分に数えるか。 */
+const FOUND_SLOPE = 300;
+
 /** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
 export function roomFor(g: Game, x: number, y: number): boolean {
   // 軽い遠さのチェックを先に、土地をなめるチェック（settlementRoom）は後に（開拓の行き先探しは夜明けのフレームに何十か所も問う）。
@@ -539,7 +546,9 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     if (!roomFor(g, x, y)) continue;
     if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
     const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
-    const score = near * 1000 + d;
+    // 平らな所を少し好む（坂の一段が 300 遠いのと同じくらい。浄化していない場所の近さよりずっと弱い）。測るのが重いので、一番を置き換えうる所だけ測る。
+    let score = near * 1000 + d;
+    if (score < bs) score += g.world.slopeCost(x, y) * FOUND_SLOPE;
     // 門の前が水に掛かる所には開かない（設計書 §48「門の前」）。いまの一番を置き換える所だけ見ればよい。
     if (score < bs && g.world.gateFrontDry(x, y)) { bs = score; best = { x, y }; }
   }

@@ -1,8 +1,10 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
-import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
-import { buildModel, snowCover, type ModelName } from '../art/models';
+import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
+import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
+// 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
+const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -11,8 +13,22 @@ export const SQ = 0.5;
 // こうして、建物・木・人物のドットの太さを画面の上でそろえる（設計書 §10）。
 export const ANGLE_STEPS = 16;
 
+/** 灯るガラスの型の一枚（灯る画素を囲む四角）。src の (sx, sy) から w × h の所を、絵の左上から (ox, oy) ずらして重ねる。 */
+export interface PaneMask {
+  /** 夜明けまで灯る窓は 0、夜半までの窓は 1。 */
+  group: number;
+  src: HTMLCanvasElement;
+  sx: number;
+  sy: number;
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+}
+
 export interface Baked {
-  panes?: HTMLCanvasElement[];
+  /** 灯るガラスの型（灯る窓のある家だけ）。まとめ絵では、絵の真下に並べて同じまとめ絵に入れ、一緒に空ける。 */
+  panes?: PaneMask[];
   /**
    * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
    * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
@@ -42,7 +58,8 @@ const MAX_SCAFFOLD_MODELS = 12;
 const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
-const MAX_FALL = 48;
+/** 崩れ落ちる途中の絵の置き場の数。坂の柵・石壁は切れごとに焼くので数は多いが、一枚ずつは小さい（render/pieces.ts）。 */
+export const MAX_FALL = 96;
 /** まとめ絵より大きな絵（今の模型にはない）は、一枚ずつ別に持つ。 */
 const bigBaked = new Map<string, Baked>();
 const MAX_BIG = 64;
@@ -93,6 +110,7 @@ let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
   swapMs = 0;
+  overlayMs = 0;
   // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
@@ -195,6 +213,8 @@ let snowWas = 0;
 /** 雪の段が変わった後、前の段の絵があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
 const SNOW_SWAP_MS = 3;
 let swapMs = 0, swapBaking = false;
+/** このフレームに、雪の段の替わり目に重ねる絵を焼くのに使った時間（bakedFor）。 */
+let overlayMs = 0;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
@@ -204,6 +224,46 @@ export function setSnow(step: number): void {
     const m = /:s(\d+)$/.exec(key);
     if (m && +m[1] !== snow && +m[1] !== snowWas) models.delete(key);
   }
+}
+
+/**
+ * 雪の段 sn の絵（いまの段の絵と同じ鍵の、雪だけ違う絵）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
+ * 重ねない物（崩れ落ちる途中）は false。
+ * 地面の雪の段の替わり目に、前の段の絵の上へ新しい段の絵を重ねて溶かす時と、溶かし始める前に新しい段の絵を焼いておく時に使う（renderer.ts の drawModel）。
+ * 焼く時間は、いまの段の絵を焼き直す分（SNOW_SWAP_MS）と別に数える（重ねる絵を焼いて、いまの段の絵が二つ前の段の絵のまま残らないように）。
+ * 雪は色だけで形を変えないので、二つの絵は同じ所に重なる。
+ */
+export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
+  if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
+  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。足場は模型を最近使った幾つかしか持たず、
+  // 二つの段の模型を交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
+  if (ruinCode(ruin) > 4 || name === 'scaffold') return false;
+  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
+  const e = baked.get(key);
+  if (e) { touch(e.page); return e.b; }
+  const big = bigBaked.get(key);
+  if (big) { bigBaked.delete(key); bigBaked.set(key, big); return big; }
+  if (overlayMs >= SNOW_SWAP_MS) return null;
+  // いまの段を一時 sn にして焼く（焼く時の鍵と模型が sn になる）。前の段の絵を探す分かれ道には入らない。
+  const t0 = performance.now(), keep = snow;
+  snow = sn;
+  swapBaking = true;
+  try {
+    return lookupOrBake(name, variant, angle, ruin, cut, scale);
+  } finally {
+    snow = keep;
+    swapBaking = false;
+    overlayMs += performance.now() - t0;
+  }
+}
+
+/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに覚えて終わりに restoreSnow で戻す）。 */
+export function snowState(): { snow: number; was: number } {
+  return { snow, was: snowWas };
+}
+export function restoreSnow(st: { snow: number; was: number }): void {
+  snow = st.snow;
+  snowWas = st.was;
 }
 
 /** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
@@ -218,8 +278,14 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
     if (store === scaffoldModels) { store.delete(key); store.set(key, m); }
     return m;
   }
-  m = buildModel(name, variant);
-  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
+  if (name === 'wallpiece') {
+    // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
+    const pc = pieceOf(variant);
+    m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
+  } else {
+    m = buildModel(name, variant);
+    if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
+  }
   store.set(key, m);
   if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;
@@ -232,7 +298,8 @@ export function angleIndex(angle: number): number {
 
 /**
  * 焼き込み済みの画像を返す。
- * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。cut: 0..1 建設の進み具合（1 で完成）。
+ * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。SCORCHED は崩さず焦げだけ。
+ * cut: 0..1 建設の進み具合（1 で完成）。
  */
 export function getBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): Baked {
   return lookupOrBake(name, variant, angle, ruin, cut, scale)!;
@@ -284,7 +351,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     return null;
   }
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
-  if (rq > 4 || px.W > PAGE || px.H > PAGE) {
+  if (rq > 4 || px.W > PAGE || px.H + paneRoom(px) > PAGE) {
     bakeCount++;
     // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
@@ -292,15 +359,17 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) store.delete(store.keys().next().value!);
     return one;
   }
-  const at = allocate(px.W, px.H);
+  const at = allocate(px.W, px.H + paneRoom(px));
   if (!at) return null;
   bakeCount++;
   const { page, x, y } = at;
+  // 灯るガラスの型は色の絵の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
   page.ctx.putImageData(px.color, x, y);
   page.nctx.putImageData(px.normal, x, y);
   page.keys.push(key);
   touch(page);
-  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.canvas, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
+  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -324,12 +393,19 @@ function touch(p: Page): void {
 function standalone(px: BakedPixels): Baked {
   const mk = (img: ImageData): HTMLCanvasElement => {
     const c = document.createElement('canvas');
-    c.width = px.W;
-    c.height = px.H;
+    c.width = img.width;
+    c.height = img.height;
     c.getContext('2d')!.putImageData(img, 0, 0);
     return c;
   };
-  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes: px.panes };
+  const canvas = mk(px.color);
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: canvas, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
+  return { canvas, normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+}
+
+/** 色の絵の下に並べた、灯るガラスの型の行の高さ。 */
+function paneRoom(px: BakedPixels): number {
+  return px.color.height - px.H;
 }
 
 /**
@@ -356,6 +432,14 @@ export function fallingRuin(sec: number, total: number): number {
   const k = Math.min(1, (sec - FALL_BAKE) / (total - FALL_BAKE));
   return 1.26 + 0.5 * k;
 }
+
+/**
+ * 崩さずに焦げだけをかける傷み（火で落ちた町の目印・壺・木箱など。崩すと何の物か分からなくなる物に）。
+ * 負の値なので崩れの決まり（正の傷みだけを見る）にかからず、段も 0〜4 と重ならない。
+ */
+export const SCORCHED = -1;
+/** 焦げだけの時の、焦げの広さ（傷みの段の焦げと同じ式に入れる値）。 */
+const SCORCH_BURN = 0.8;
 
 /** 段から、焼く時の傷みの値へ。 */
 function ruinOfCode(code: number): number {
@@ -450,8 +534,9 @@ export function bakeIdle(budgetMs: number): void {
 }
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
-interface BakedPixels {
-  panes?: HTMLCanvasElement[];
+export interface BakedPixels {
+  /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
+  panes?: { group: number; row: number; w: number; h: number; ox: number; oy: number }[];
   color: ImageData;
   normal: ImageData;
   W: number;
@@ -459,6 +544,11 @@ interface BakedPixels {
   ax: number;
   ay: number;
   h: number;
+}
+
+/** まとめ絵にも作り置きにも入れずに焼いた画素（テストが、焼いた絵そのものを確かめるため）。 */
+export function bakePixels(m: VoxelModel, angle: number, res: number): BakedPixels {
+  return bake(m, angle, 0, 1, res);
 }
 
 /** res：1 ボクセルを何画素で焼くか（ボクセルの大きさ＝ワールドの単位数）。 */
@@ -506,10 +596,16 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // ボクセルの中の細かさ：1 ボクセルを 2 画素以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
   const detail = res >= 2;
   const roof = m.shingleRoof;
+  const courses = roof && res >= 2 ? shingleCourses(roof, res) : null;
   const tilt = roof ? Math.atan(roof.slope) : 0;
-  const nx = c * Math.sin(tilt), ny = s * Math.sin(tilt);
-  const west = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
-  const east = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
+  // 棟が東西に通る屋根は、棟を横切る向き（across）が y、棟に沿う向きが x になる。
+  // 視線は層の中を (s, c) の向きに進むので、その成分も入れ替える。
+  const ridgeAlongX = roof?.axis === 'x';
+  const rayA = ridgeAlongX ? c : s, rayL = ridgeAlongX ? s : c;
+  // 斜面の向き（画面の向きに回した、棟から軒へ下る向き）。棟を横切る座標の小さい側（lo）と大きい側（hi）。
+  const nx = (ridgeAlongX ? -s : c) * Math.sin(tilt), ny = (ridgeAlongX ? c : s) * Math.sin(tilt);
+  const slopeLo = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
+  const slopeHi = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
   const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   // 層の中の位置（ボクセル単位の小数）。ボクセルより細かい模様に使う。
   const mapLx = new Float32Array(W * H), mapLy = new Float32Array(W * H);
@@ -517,17 +613,24 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const dMat = new Uint8Array(detail ? W * H : 0), dFlag = new Uint8Array(detail ? W * H : 0);
   const dU = new Int32Array(detail ? W * H : 0), dV = new Int32Array(detail ? W * H : 0), dVox = new Int32Array(detail ? W * H : 0);
   const dShade = new Float32Array(detail ? W * H : 0), dUp = new Uint32Array(detail ? W * H : 0);
-  const mapLayer = (filled: Uint32Array, off: number): number => {
-    const e = ax, f = ay - off;
+  // 層ごとの写し方は、層 0 の写し方を lift(z) 画素だけ上へずらしたものになる（lift は整数なので、層の座標の値も同じ）。
+  // 層 0 の写し方（模型の範囲の画素と、その層の座標）を一度だけ作り、層ごとにはずらして埋まった所だけ拾う。
+  // 下の端では切らない（ずらすと絵の中へ上がってくる行がある）。上の端は層ごとに切る。
+  let baseN = 0;
+  let baseO: Int32Array, baseSi: Int32Array, baseLx: Float32Array, baseLy: Float32Array;
+  {
+    const e = ax, f = ay;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [lx, ly] of corners) {
       const X = a * lx + cc * ly + e, Y = b * lx + d * ly + f;
       x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
     }
     const X0 = Math.max(0, Math.floor(x0)), X1 = Math.min(W - 1, Math.ceil(x1));
-    const Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.min(H - 1, Math.ceil(y1));
+    const Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.ceil(y1);
+    const cap = Math.max(0, (X1 - X0 + 1) * (Y1 - Y0 + 1));
+    baseO = new Int32Array(cap); baseSi = new Int32Array(cap);
+    baseLx = new Float32Array(detail ? cap : 0); baseLy = new Float32Array(detail ? cap : 0);
     const mw = m.w, md = m.d;
-    let n = 0;
     for (let Y = Y0; Y <= Y1; Y++) {
       const py = Y + 0.5 - f, px0 = X0 + 0.5 - e;
       // 行の中では、層の座標は X に比例して進む。
@@ -535,54 +638,114 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       let o = X0 + Y * W;
       for (let X = X0; X <= X1; X++, o++, lx += ia, ly += ic) {
         if (lx < 0 || ly < 0 || lx >= mw || ly >= md) continue;
-        const si = (lx | 0) + (ly | 0) * mw;
-        if (!filled[si]) continue;
-        mapDst[n] = o;
+        baseO[baseN] = o;
+        baseSi[baseN] = (lx | 0) + (ly | 0) * mw;
         if (detail) {
-          mapLx[n] = lx;
-          mapLy[n] = ly;
+          baseLx[baseN] = lx;
+          baseLy[baseN] = ly;
         }
-        mapSrc[n++] = si;
+        baseN++;
       }
+    }
+  }
+  const WH = W * H;
+  const mapLayer = (filled: Uint32Array, off: number): number => {
+    const shift = off * W;
+    let n = 0;
+    for (let j = 0; j < baseN; j++) {
+      const si = baseSi[j];
+      if (!filled[si]) continue;
+      const o = baseO[j] - shift;
+      if (o < 0 || o >= WH) continue;
+      mapDst[n] = o;
+      if (detail) {
+        mapLx[n] = baseLx[j];
+        mapLy[n] = baseLy[j];
+      }
+      mapSrc[n++] = si;
     }
     return n;
   };
 
   // 隣のボクセル（モデルの外は空）。
-  const near = (x: number, y: number, z: number): number => (x >= 0 && y >= 0 && x < m.w && y < m.d ? present(x, y, z) : 0);
+  // 切れの切り口の向こうは、元の模型の隣を見る（元の模型の雑音は ox だけずらして同じなので、同じ傷み方の隣になる）。
+  const src = m.src, srcPresent = src ? presence(src, ruin, topZ, keepH) : null;
+  const near = (x: number, y: number, z: number): number => {
+    if (y < 0 || y >= m.d) return 0;
+    if (x >= 0 && x < m.w) return present(x, y, z);
+    const sx = x + m.ox;
+    return srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
+  };
   /** ボクセルの色（傷みの焦げを含む、0xRRGGBB）。 */
   const colOf = (v: number, x: number, y: number, z: number): number => {
     let col = v & 0xffffff;
-    if (ruin > 0) {
+    if (ruin !== 0) {
       // 焦げも斑ではなく、煤けた広がりとして。
-      const n = noise3(x / 7, y / 7, (z + drop) / 6, 29);
+      const n = noise3((x + m.ox) / 7, y / 7, (z + drop) / 6, 29);
       // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
-      const rb = ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
+      const rb = ruin < 0 ? SCORCH_BURN : ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
       const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
-      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z + drop)));
+      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x + m.ox, y, z + drop)));
     }
     return col;
   };
   /** 模様の一つ（石・板・瓦）の中心のボクセルの色。同じ素材でなければ -1。 */
-  let colMemo: Int32Array | null = null;
+  let colMemo: Int32Array | null = null, matMemo: Uint8Array | null = null;
   const cellCol = (x: number, y: number, z: number, mat: number): number => {
-    if (x < 0 || y < 0 || z < 0 || x >= m.w || y >= m.d || z >= m.h) return -1;
-    if (!colMemo) colMemo = new Int32Array(m.w * m.d * m.h).fill(-2);
+    if (y < 0 || z < 0 || y >= m.d || z >= m.h) return -1;
+    if (x < 0 || x >= m.w) {
+      // 切れの切り口をまたぐ石・板は、元の模型の隣の切れのボクセルの色で塗る（切り口の両側で一つの石の色が割れない）。
+      const sx = x + m.ox, v = srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
+      return v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
+    }
+    // 色と素材を別に覚える（違う素材で先に問われても、その所の本当の素材で問われた時に色を返せるように）。
+    if (!colMemo) { colMemo = new Int32Array(m.w * m.d * m.h).fill(-2); matMemo = new Uint8Array(m.w * m.d * m.h); }
     const key = m.idx(x, y, z);
     let c = colMemo[key];
     if (c === -2) {
       const v = present(x, y, z);
-      c = v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
+      c = v ? colOf(v, x, y, z) : -1;
       colMemo[key] = c;
+      matMemo![key] = v ? matOf(v) : 0;
     }
-    return c;
+    return c >= 0 && matMemo![key] === mat ? c : -1;
   };
+  // 傷んでいない模型は、向きによらない隣の空き方などを模型ごとに一度だけ作って使う（16 の向きで同じ）。
+  const prep = !m.src && ruin === 0 && keepH === m.h ? layerPrep(m, topZ, present) : null;
+  const normT = prep ? [0.25, 1, 1.2].map((up) => {
+    const t = new Uint32Array(9);
+    for (let code = 0; code < 9; code++) t[code] = sidePack(((code / 3) | 0) - 1, (code % 3) - 1, c, s, up);
+    return t;
+  }) : null;
   for (let z = 0; z < Math.min(topZ, keepH); z++) {
+    const ground = 0.8 + 0.2 * Math.min(1, z / 6);
+    if (prep && normT) {
+      if (!prep.any[z]) continue;
+      td.fill(0);
+      sd.fill(0);
+      cov.fill(0);
+      const base = z * m.w * m.d;
+      for (let i = 0; i < m.w * m.d; i++) {
+        const fl = prep.f[base + i];
+        if (!(fl & PREP_ON)) { mt[i] = 0; continue; }
+        const v = m.vox[base + i], col = v & 0xffffff, covered = (fl & PREP_COV) !== 0;
+        const mat = detail ? matOf(v) : 0;
+        const roofy = roofMat(mat), code = fl & 15;
+        mt[i] = mat;
+        if (mat) along[i] = ((fl >> 5) & 1) | (((fl >> 6) & 1) << 2);
+        td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
+        sd[i] = rgba(shade(col, (roofy ? ROOF_SIDE : 0.66) * ground));
+        sn[i] = normT[roofy ? 1 : 0][code];
+        if (mat === MAT.stone) su[i] = normT[2][code];
+        tn[i] = covered ? sn[i] : N_UP;
+        cov[i] = covered ? 1 : 0;
+      }
+    }
+    if (!prep) {
     td.fill(0);
     sd.fill(0);
     cov.fill(0);
     let any = false;
-    const ground = 0.8 + 0.2 * Math.min(1, z / 6);
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const v = present(x, y, z);
@@ -617,6 +780,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         cov[i] = covered ? 1 : 0;
       }
     if (!any) continue;
+    }
     const n = mapLayer(td, lift(z));
     const thick = Math.max(1, lift(z + 1) - lift(z));
     for (let k = 0; k < thick; k++) {
@@ -642,24 +806,42 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const mat = mt[si];
         if (roof && (mat === MAT.shingle || mat === MAT.snowShingle)) {
           // 層の上端を斜面で切る。棟からの距離で板の段を決め、層の厚みの違いを隠す。
-          const dx = lx - roof.ridgeX;
+          // la：棟を横切る向きの位置、ll：棟に沿う向きの位置（棟が南北なら x と y）。
+          const la = ridgeAlongX ? ly : lx, ll = ridgeAlongX ? lx : ly;
+          const dA = la - roof.ridge;
           // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
-          const t = 2 * (ly - roof.yMin) / (roof.yMax - roof.yMin) - 1;
-          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dx) / roof.halfWidth);
-          const height = (roof.peak - sag - drop - Math.abs(dx) * roof.slope) * res;
+          const t = 2 * (ll - roof.lo) / (roof.hi - roof.lo) - 1;
+          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dA) / roof.halfWidth);
+          const height = (roof.peak - sag - drop - Math.abs(dA) * roof.slope) * res;
           const depth = height - lz;
           if (depth < 0) continue;
-          dMat[o] = 0;
           // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
-          const side = dx < 0 ? -1 : 1;
-          const span = SQ + side * s * roof.slope;
+          const side = dA < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
+          const span = SQ + side * rayA * roof.slope;
           const travel = span < 0.25 ? 0 : depth / span;
-          const across = Math.max(0, side * (dx * res + s * travel));
-          const alongRoof = ly * res + c * travel;
+          const across = Math.max(0, side * (dA * res + rayA * travel));
+          const alongRoof = ll * res + rayL * travel;
+          const cs = courses![sideIdx], last = cs.of.length - 1;
+          // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
+          const slip = side > 0 ? roof.slipHi : roof.slipLo;
+          const worn = alongRoof >= slip[0] * res && alongRoof < slip[1] * res;
+          const slipped = worn && across >= cs.top[3];
+          const boardY = slipped ? Math.max(cs.top[3], across - 1) : across;
+          let course = cs.of[Math.min(last, Math.floor(boardY))];
+          const v = Math.floor(boardY) - cs.top[course];
+          let plank = Math.floor((alongRoof + (course & 1) * SHINGLE_W / 2) / SHINGLE_W);
+          // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
+          // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
+          let hang = false;
+          if (course > 0 && v === 0 && !slipped) {
+            const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
+            if (hash3(upPlank, up * 2 + sideIdx, 76 + roof.seed * 101) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
+          }
+          dMat[o] = 0;
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
-          const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
-          n32[o] = edge ? sn[si] : dx < 0 ? west : east;
+          const edge = across >= roof.halfWidth * res || alongRoof < roof.lo * res || alongRoof >= roof.hi * res;
+          n32[o] = edge ? sn[si] : dA < 0 ? slopeLo : slopeHi;
           // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
           if (!edge && mat === MAT.shingle && cov[si]) {
             const above = present(vx, vy, z + 1);
@@ -673,20 +855,16 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
             continue;
           }
           // 一枚の中で層ごとの色や影が混じらないよう、板の中央から色を取る。
-          const pitch = 4, width = 6;
-          // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
-          const slipped = across >= 3 * pitch && (side > 0 ? alongRoof >= 15 * res && alongRoof < 17 * res : alongRoof >= 7 * res && alongRoof < 10 * res);
-          const boardY = slipped ? Math.max(3 * pitch, across - 1) : across;
-          const course = Math.floor(boardY / pitch), offset = (course & 1) * width / 2;
-          const plank = Math.floor((alongRoof + offset) / width);
-          const tx = Math.floor(roof.ridgeX + side * (course + 0.5) * pitch / res);
-          const ty = Math.max(roof.yMin, Math.min(roof.yMax - 1, Math.floor(((plank + 0.5) * width - offset) / res)));
-          const tz = Math.floor(roof.peak - Math.abs(tx + 0.5 - roof.ridgeX) * roof.slope) - 1 - drop;
-          const color = cellCol(tx, ty, tz, mat);
+          const pitch = cs.pitch[course], offset = (course & 1) * SHINGLE_W / 2;
+          const ta = Math.floor(roof.ridge + side * (cs.top[course] + pitch / 2) / res);
+          const tl = Math.max(roof.lo, Math.min(roof.hi - 1, Math.floor(((plank + 0.5) * SHINGLE_W - offset) / res)));
+          const tz = Math.floor(roof.peak - Math.abs(ta + 0.5 - roof.ridge) * roof.slope) - 1 - drop;
+          const color = ridgeAlongX ? cellCol(tl, ta, tz, mat) : cellCol(ta, tl, tz, mat);
           const base = color < 0 ? td[si] : rgba(color);
-          const u = Math.floor(alongRoof + offset - plank * width);
-          const v = Math.floor(boardY - course * pitch);
-          o32[o] = mulRgba(base, shingleShade(u, v, course, plank, side, Math.floor(alongRoof)));
+          const u = Math.floor(alongRoof + offset - plank * SHINGLE_W);
+          // 段の高さが違っても、板の上端・明るい縁・下端の並びは同じにする。
+          const row = hang || v >= pitch - 1 ? 3 : v === pitch - 2 ? 2 : v === 0 ? 0 : 1;
+          o32[o] = mulRgba(base, shingleShade(u, row, course, plank, side, Math.floor(alongRoof), slipped, roof.seed));
           continue;
         }
         n32[o] = top ? tn[si] : sn[si];
@@ -695,21 +873,26 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 境が画素の間に来ても、両側で同じ列を選ぶ。
           const u = Math.floor(lx * res), v = Math.floor(ly * res);
           const bar = (mat === MAT.sash && k === (thick >> 1)) ||
-            (mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
-            (mt[si - 1] === mat && u === Math.floor(vx * res)) ||
-            (mt[si + m.w] === mat && v === Math.floor((vy + 1) * res)) ||
-            (mt[si - m.w] === mat && v === Math.floor(vy * res));
-          const group = bar ? 0 : m.litPanes?.[si] ?? 0;
-          dMat[o] = group ? MAT.pane : 0;
-          dFlag[o] = group;
+            (vx + 1 < m.w && mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
+            (vx > 0 && mt[si - 1] === mat && u === Math.floor(vx * res)) ||
+            (vy + 1 < m.d && mt[si + m.w] === mat && v === Math.floor((vy + 1) * res)) ||
+            (vy > 0 && mt[si - m.w] === mat && v === Math.floor(vy * res));
+          const lit = bar ? 0 : m.litPanes?.[m.idx(vx, vy, z + drop)] ?? 0;
+          dMat[o] = lit ? MAT.pane : 0;
+          dFlag[o] = lit;
           o32[o] = bar ? mulRgba(td[si], 0.39) : td[si];
           continue;
         }
         if (!mat) {
+          // 細かい陰も、上の層に塗りつぶされずに残った画素だけ、あとで掛ける（高い模型では同じ画素を何層も塗り直す）。
           const fu = lx - vx, fv = ly - vy;
           const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
-          o32[o] = mulRgba(src[si], fineShade(vx, vy, z, (fu * res) | 0, (fv * res) | 0, k, top, edge, thick));
-          dMat[o] = 0;
+          o32[o] = src[si];
+          dMat[o] = FINE;
+          dFlag[o] = (top ? 1 : 0) | (edge ? 2 : 0);
+          dU[o] = ((fu * res) | 0) | (((fv * res) | 0) << 8) | (k << 16);
+          dV[o] = thick;
+          dVox[o] = vx | (vy << 10) | (z << 20);
           continue;
         }
         // 素材の模様は、上の層に塗りつぶされずに残った画素だけ、あとでまとめて描く（下の繰り返し）。ここでは要る値を覚えておく。
@@ -720,10 +903,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         dFlag[o] = (face ? 1 : 0) | (ay ? 2 : 0) | (top ? 4 : 0) | (along[si] & 4 ? 8 : 0);
         if (mat === MAT.stone || mat === MAT.board || mat === MAT.beam) {
           // 上を向いた面は面の上の 2 軸、側面は壁に沿った横と高さ。
-          dU[o] = Math.floor((face ? lx : ay ? ly : lx) * res);
+          dU[o] = Math.floor((face ? lx + m.ox : ay ? ly : lx + m.ox) * res);
           dV[o] = face ? Math.floor(-ly * res) : lz;
         } else {
-          dU[o] = Math.floor((ay ? ly : lx) * res);
+          dU[o] = Math.floor((ay ? ly : lx + m.ox) * res);
           dV[o] = k;
         }
         dVox[o] = vx | (vy << 10) | (z << 20);
@@ -733,23 +916,27 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
   }
   // 最後まで見えているガラスだけを拾い、窓の桟や手前の壁には灯りを重ねない。
-  const panes: HTMLCanvasElement[] | undefined = m.litPanes ? [] : undefined;
+  // 灯るガラスの型。組ごとに画素と、それを囲む四角を集める。
+  const paneData: (Uint32Array | undefined)[] | undefined = m.litPanes ? [] : undefined;
+  const paneBox = [[W, H, -1, -1], [W, H, -1, -1]];
   // 素材の模様（座標はワールドの単位＝焼いた絵の画素で、モデルに結びつける）。
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
     if (!mat) continue;
-    if (mat === MAT.pane && panes) {
-      const group = dFlag[o] - 1;
-      let mask = panes[group];
-      if (!mask) {
-        mask = panes[group] = document.createElement('canvas');
-        mask.width = W;
-        mask.height = H;
-      }
-      const ctx = mask.getContext('2d')!;
-      // 窓枠の影が掛かった後の赤成分は、明るい上段が 75、ほかは 67 以下。
-      ctx.fillStyle = (o32[o] & 255) >= 70 ? '#ffbc67' : '#e69249';
-      ctx.fillRect(o % W, Math.floor(o / W), 1, 1);
+    if (mat === FINE) {
+      const vp = dVox[o], u = dU[o], fl = dFlag[o];
+      o32[o] = mulRgba(o32[o], fineShade((vp & 1023) + m.ox, (vp >> 10) & 1023, vp >> 20, u & 255, (u >> 8) & 255, u >> 16, (fl & 1) !== 0, fl & 2 ? 1 : 0, dV[o]));
+      continue;
+    }
+    if (mat === MAT.pane && paneData) {
+      const group = (dFlag[o] & 3) - 1;
+      const px = paneData[group] ??= new Uint32Array(W * H);
+      px[o] = dFlag[o] & LIT_PANE_HI ? PANE_HI : PANE_LO;
+      const bx = paneBox[group], ox = o % W, oy = (o / W) | 0;
+      if (ox < bx[0]) bx[0] = ox;
+      if (oy < bx[1]) bx[1] = oy;
+      if (ox > bx[2]) bx[2] = ox;
+      if (oy > bx[3]) bx[3] = oy;
       continue;
     }
     const fl = dFlag[o], face = (fl & 1) !== 0, ay = (fl & 2) !== 0, top = (fl & 4) !== 0;
@@ -763,14 +950,18 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     let base = o32[o];
     if (PCU === PCU) {
       // 一つの石・板・瓦の中は、その中心のボクセルの色で塗る（ボクセルのマスでなく、模様の形で色が変わる）。
+      // 模様の横の座標は、x に沿う時は元の模型の x（切れの ox を足してある）なので、切れの中の x に戻す。
       const cu = Math.floor(PCU / res);
       let tx = vx, ty = vy, tz = z;
       if (face) {
-        tx = cu;
-        ty = Math.floor(-PCV / res);
+        tx = cu - m.ox;
+        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はその画素のボクセルのまま、横だけ板の中心の列の色にそろえる。
+        // 屋根の素材の面は段ごとに高さが違い、隣の列の色を取ると段の縁で色がにじむので、そろえない。
+        if (PCV === PCV) ty = Math.floor(-PCV / res);
+        else if (mat !== MAT.board) tx = vx;
       } else {
         if (ay) ty = cu;
-        else tx = cu;
+        else tx = cu - m.ox;
         if (PCV === PCV) tz = Math.floor(PCV / res);
       }
       if (tx !== vx || ty !== vy || tz !== z) {
@@ -781,7 +972,26 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  return { panes, color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
+  // 灯るガラスの型は、色の絵の下に一行あけて並べる（まとめ絵へ色と一度に書き、一緒に空ける）。
+  const panes: NonNullable<BakedPixels['panes']> = [];
+  let rows = H;
+  paneData?.forEach((px, group) => {
+    if (!px) return;
+    const [x0, y0, x1, y1] = paneBox[group];
+    panes.push({ group, row: rows + GAP, w: x1 - x0 + 1, h: y1 - y0 + 1, ox: x0, oy: y0 });
+    rows += GAP + y1 - y0 + 1;
+  });
+  let color = od;
+  if (rows > H) {
+    color = new Uint8ClampedArray(W * rows * 4);
+    color.set(od);
+    const c32 = new Uint32Array(color.buffer);
+    for (const p of panes) {
+      const src = paneData![p.group]!;
+      for (let y = 0; y < p.h; y++) c32.set(src.subarray((p.oy + y) * W + p.ox, (p.oy + y) * W + p.ox + p.w), (p.row + y) * W);
+    }
+  }
+  return { panes: m.litPanes ? panes : undefined, color: new ImageData(color, W, rows), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
 /**
@@ -914,7 +1124,15 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
 
 /** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale, 0)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return bakedKey(name, variant, ai, ruin, cut, scale, 0) + sunSuffix(sunIdx, ux, uy);
+}
+/** 影の鍵の、日の部分。描く物ごとに数を文字にすると重いので、日の向きの刻みごとに覚えておく（日の伸びが変われば作り直す）。 */
+const sunSuffixes = new Map<number, { ux: number; uy: number; s: string }>();
+function sunSuffix(sunIdx: number, ux: number, uy: number): string {
+  const i = (sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS;
+  let e = sunSuffixes.get(i);
+  if (!e || e.ux !== ux || e.uy !== uy) sunSuffixes.set(i, (e = { ux, uy, s: `:${i}:${ux.toFixed(3)}:${uy.toFixed(3)}` }));
+  return e.s;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
@@ -1081,11 +1299,19 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
   return f;
 }
 
-/** 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。 */
-function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number): number {
+/** 灯るガラスの色（RGBA を小さい桁から並べた 32 ビット）。一番明るい一枚と、ほかの窓。 */
+const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
+
+/**
+ * 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。
+ * 割れと雨だれは、雨水と日を長く受ける所に寄せる（§15）：軒に近い段ほど、ずり下がった板（すき間から水が回る）ほど多い。
+ */
+function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean, seed: number): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
-  const grain = 1 + Math.floor(hash3(plank, course * side, 71) * 4);
-  const split = u === grain && hash3(plank, course * side, 72) < 0.3;
+  // 棟の両側の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
+  const row = course * 2 + (side > 0 ? 1 : 0);
+  const grain = 1 + Math.floor(hash3(plank, row, 71 + seed * 101) * 4);
+  const split = u === grain && hash3(plank, row, 72 + seed * 101) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
   // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
   if (v === 3) return split ? 0.62 : 0.81;
   if (u === 0) return 0.86;
@@ -1093,8 +1319,33 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   if (u === grain && v > 0) f *= split ? 0.72 : 1.24;
   else if (u === grain + 1 && v < 2) f *= 0.88;
   // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
-  if (course >= 3 && hash3(along, side, 73) < 0.22) f *= 1 - 0.035 * (course - 2);
+  if (course >= 3 && hash3(along, side, 73 + seed * 101) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
   return f;
+}
+
+/** 板屋根の板の幅（画素）。 */
+const SHINGLE_W = 6;
+
+/**
+ * 板屋根の段（棟の両側の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
+ * 雨を受けて傷み、葺き直した軒寄りの段ほど揃わない。棟の段だけは揃える。
+ * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。
+ */
+export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): { of: Int16Array; top: Int16Array; pitch: Int8Array }[] {
+  const len = Math.ceil((roof.halfWidth + 1) * res) + 8;
+  return [0, 1].map((side) => {
+    const of = new Int16Array(len), top: number[] = [], pitch: number[] = [];
+    for (let y = 0, c = 0; y < len; c++) {
+      const h = hash3(c, side, 74 + roof.seed * 101), odd = Math.min(0.3, 0.06 + 0.04 * c);
+      const p = c === 0 ? 4 : h < odd ? 3 : h > 1 - odd ? 5 : 4;
+      top.push(y);
+      pitch.push(p);
+      for (let i = 0; i < p && y < len; i++) of[y++] = c;
+    }
+    // 段が足りなくならないよう、ずり下がった板の基準（三段目）まではいつもある。
+    while (top.length < 4) { top.push(len); pitch.push(4); }
+    return { of, top: Int16Array.from(top), pitch: Int8Array.from(pitch) };
+  });
 }
 
 /** 屋根の素材か。 */
@@ -1146,6 +1397,8 @@ function stonePat(U: number, V: number): void {
 }
 /** 小屋の切石。目地を浅くし、窓まわりの短い壁にも数枚の石を見せる。 */
 function smallStonePat(u: number, v: number): void {
+  // 欠けと継ぎ直した石は、泥はねや物の当たる足元に寄せる（§15）。上を向いた面（v が負）は足元に数えない。
+  const low = v > 0 ? Math.max(0, 1 - v / 24) : 0;
   // 積む段ごとに目地をずらし、幅の広い石の一部だけ小石二つで継ぐ。
   // 12画素を高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。
   const group = Math.floor(v / 12), h = v - group * 12;
@@ -1156,14 +1409,14 @@ function smallStonePat(u: number, v: number): void {
   if (u < joint(col)) col--;
   else if (u >= joint(col + 1)) col++;
   let left = joint(col), right = joint(col + 1);
-  const patched = right - left >= 9 && hash3(col, row, 55) < 0.46;
+  const patched = right - left >= 9 && hash3(col, row, 55) < 0.2 + 0.5 * low;
   if (patched) {
     const split = left + 4;
     if (u < split) right = split;
     else left = split;
   }
   const x = u - left, top = h === 4 || h === 7 || h === 11;
-  const chip = x === 1 && top && hash3(left, row, 56) < 0.38;
+  const chip = x === 1 && top && hash3(left, row, 56) < 0.15 + 0.55 * low;
   PUP = top && x > 0 && !chip;
   PF = h === 0 || h === 5 || h === 8 || chip ? 0.73 : x === 0 ? 0.76 : PUP ? 1.16 : patched ? 1.1 : 1;
   PCU = (left + right) / 2;
@@ -1230,9 +1483,11 @@ function roofPat(U: number, z: number, k: number, face: boolean, mat: number): v
   PUP = false;
   const course = 0.93 + 0.12 * hash3(z, 0, 64);
   if (mat === MAT.thatch) {
-    let f = (0.88 + 0.2 * hash3(U, z, 61)) * course;
+    // 藁は二、三本ずつの束で揃って並ぶので、一本ずつの明るさに束の幅の揺れを重ねる。
+    let f = (0.88 + 0.2 * hash3(U, z, 61)) * (0.94 + 0.12 * hash3(U >> 1, z, 66)) * course;
     if (face) f *= 1.1;
-    else if (k === 0) f *= 0.52;
+    // 段の下の縁は、束の先が房になって不揃いに垂れるので、影の濃さが束ごとに途切れる（揃った濃い線は板の継ぎ目に見える）。
+    else if (k === 0) f *= hash3(U >> 1, z, 67) < 0.45 ? 0.54 : 0.76;
     else if (k === 1 && hash3(U, z, 62) < 0.35) f *= 0.72;
     PF = f;
     PCU = NaN;
@@ -1261,8 +1516,8 @@ export function packNormal(x: number, y: number, z: number): number {
   return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
 }
 
-/** 上を向いた面。 */
-const N_UP = packNormal(0, 0, 1);
+/** 上を向いた面。地面（面の向きの絵の地の色 rgb(128,128,255)）と見分けられるよう、わずかに傾けた値で書く（仕上げは地面にだけ網点をかける。面の向きの絵はなめらかに引くので、縁で混ざっても地面に見えない程度に離す）。 */
+const N_UP = packNormal(0, 0.04, 1);
 
 /**
  * 側面の向き：隣（東西南北）が空いている向きを足し、モデルの回り（c, s）で画面の向きへ回す。
@@ -1275,11 +1530,68 @@ function sideNormal(x: number, y: number, z: number, c: number, s: number, prese
   if (!present(x - 1, y, z)) nx--;
   if (!present(x, y + 1, z)) ny++;
   if (!present(x, y - 1, z)) ny--;
+  return sidePack(nx, ny, c, s, up);
+}
+
+/** 隣の空き方（nx, ny は -1..1）から、画面の向きに回した側面の向き。 */
+function sidePack(nx: number, ny: number, c: number, s: number, up: number): number {
   let sx = nx * c - ny * s, sy = nx * s + ny * c;
   if (sx === 0 && sy === 0) sy = 1;
   sy = Math.max(sy, 0.35);
   const l = Math.hypot(sx, sy, up);
   return packNormal(sx / l, sy / l, up / l);
+}
+
+/** 素材の印のない画素の印（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
+const FINE = 255;
+
+/** 焼く前の、向きによらないボクセルごとの覚え（1 バイト）。下の 4 ビットが隣の空き方（(nx + 1) * 3 + (ny + 1)）。 */
+const PREP_COV = 16, PREP_ON = 128;
+interface LayerPrep { f: Uint8Array; any: Uint8Array }
+const preps = new WeakMap<VoxelModel, Map<number, LayerPrep>>();
+
+/**
+ * 傷んでいない模型の、向きによらない覚え：置かれているか、上が塞がっているか、隣の空き方、材の向き（along の 1 と 4 を 5・6 ビットに）。
+ * 焼く時に向きごとに隣を何度も読み直していたのを、模型ごとに一度だけにする。topZ（建てかけの高さ）ごとに持つ。
+ */
+function layerPrep(m: VoxelModel, topZ: number, present: (x: number, y: number, z: number) => number): LayerPrep {
+  let byTop = preps.get(m);
+  if (!byTop) preps.set(m, (byTop = new Map()));
+  const hit = byTop.get(topZ);
+  if (hit) return hit;
+  const w = m.w, d = m.d, f = new Uint8Array(w * d * m.h), any = new Uint8Array(m.h);
+  // 模型の外は空（焼く時の near と同じ）。
+  const at = (x: number, y: number, z: number): number => (x < 0 || y < 0 || x >= w || y >= d ? 0 : present(x, y, z));
+  for (let z = 0; z < topZ && z < m.h; z++)
+    for (let y = 0; y < d; y++)
+      for (let x = 0; x < w; x++) {
+        const v = present(x, y, z);
+        if (!v) continue;
+        any[z] = 1;
+        let nx = 0, ny = 0;
+        if (!at(x + 1, y, z)) nx++;
+        if (!at(x - 1, y, z)) nx--;
+        if (!at(x, y + 1, z)) ny++;
+        if (!at(x, y - 1, z)) ny--;
+        let fl = PREP_ON | ((nx + 1) * 3 + (ny + 1));
+        if (z + 1 < m.h && present(x, y, z + 1) !== 0) fl |= PREP_COV;
+        if (matOf(v)) {
+          const ex = (at(x + 1, y, z) ? 0 : 1) - (at(x - 1, y, z) ? 0 : 1);
+          const ey = (at(x, y + 1, z) ? 0 : 1) - (at(x, y - 1, z) ? 0 : 1);
+          let al = Math.abs(ex) > Math.abs(ey) ? 1 : 0;
+          if (matOf(v) === MAT.beam) {
+            const isB = (v2: number): boolean => v2 !== 0 && matOf(v2) === MAT.beam;
+            const vert = isB(at(x, y, z + 1)) || (z > 0 && isB(at(x, y, z - 1)));
+            const horiz = al ? isB(at(x, y + 1, z)) || isB(at(x, y - 1, z)) : isB(at(x + 1, y, z)) || isB(at(x - 1, y, z));
+            if (horiz && !vert) al |= 4;
+          }
+          fl |= ((al & 1) << 5) | (((al >> 2) & 1) << 6);
+        }
+        f[x + y * w + z * w * d] = fl;
+      }
+  const p = { f, any };
+  byTop.set(topZ, p);
+  return p;
 }
 
 /** 傷みで残る高さ（瓦礫は低く崩れる）。 */
@@ -1304,6 +1616,12 @@ function fallDrop(m: VoxelModel, ruin: number, keepH: number): number {
 function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
   const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
   const drop = fallDrop(m, ruin, keepH);
+  const ox = m.ox;
+  if (ruin <= 0) {
+    // 傷んでいない（焦げただけの）模型は欠けないので、層の上限を見て読むだけにする（焼く時にいちばん多く呼ばれる）。
+    const vox = m.vox, w = m.w, wd = m.w * m.d, lim = Math.min(keepH, topZ - drop);
+    return (x, y, z) => (z >= lim ? 0 : vox[x + y * w + (z + drop) * wd] ?? 0);
+  }
   return (x, y, z) => {
     if (z >= keepH) return 0;
     const zs = z + drop; // 元の模型の層
@@ -1313,15 +1631,15 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
     if (ruin > 0) {
       const hz = zs / m.h;
       if (rubble) {
-        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+        if (hash3(x + ox, y, z * 7 + 3) < 0.3) return 0;
       } else if (falling) {
         // 傷みの段の崩れに加えて、沈むほど欠ける。欠ける所は瓦礫と同じ（画面の層で決める）ので、最後に瓦礫になっても穴が入れ替わらない。
-        const n = noise3(x / 6, y / 6, zs / 5, 11);
+        const n = noise3((x + ox) / 6, y / 6, zs / 5, 11);
         // 傷みの段の崩れは、沈むほど薄れて瓦礫の欠け方だけになる（最後の段と瓦礫で、積もった山の形が変わらない）。
-        if (n < (0.75 * (0.15 + 0.75 * hz * hz) - 0.05) * (2 - ruin) || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
+        if (n < (0.75 * (0.15 + 0.75 * hz * hz) - 0.05) * (2 - ruin) || hash3(x + ox, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
-        const n = noise3(x / 6, y / 6, z / 5, 11);
+        const n = noise3((x + ox) / 6, y / 6, z / 5, 11);
         if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
       }
     }

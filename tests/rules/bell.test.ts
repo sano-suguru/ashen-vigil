@@ -7,6 +7,7 @@ import * as UndeadSys from '../../src/game/undead';
 import { USTATS, BELL } from '../../src/game/undead';
 import { ringR } from '../../src/game/ring';
 import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { N_BLOCK } from '../../src/world/world';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
@@ -55,6 +56,17 @@ describe('弔い鐘', () => {
     run(g, BELL.rise + 4, { each: keepNight(g) });
     expect(Math.hypot(zs[0].x - g.home.x, zs[0].y - g.home.y)).toBeLessThan(d0 - 10);
     expect(b.x).toBe(x0); expect(b.y).toBe(y0);
+  });
+
+  test('鐘のまわりが水や壁で塞がっていれば、這い出す屍者は鐘の足もとから出る（塞がった所で立ち往生しない）', () => {
+    const g = newGame();
+    const b = bellOut(g), w = g.world, own = w.cellOf(b.x, b.y);
+    // 鐘の足もとのマスのほかを、まわりぐるりと塞ぐ。
+    for (let dy = -48; dy <= 48; dy += 4) for (let dx = -48; dx <= 48; dx += 4) { const k = w.cellOf(b.x + dx, b.y + dy); if (k !== own) w.nav[k] = N_BLOCK; }
+    run(g, BELL.every + 0.5, { each: keepNight(g) });
+    const zs = called(g, b);
+    expect(zs.length).toBe(BELL.call);
+    for (const z of zs) expect(w.cellOf(z.x, z.y)).toBe(own);
   });
 
   test('一晩に呼び寄せるのは 12 体まで', () => {

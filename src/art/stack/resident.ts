@@ -9,7 +9,7 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
+import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, ramp, type Mat, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
@@ -120,7 +120,7 @@ function rigClimb(l: Look, f: number): Rig {
   const fem = l.sex === 'f', crouch = 0.4;
   const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
   // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
-  const shz = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2) - 0.8, shx = fem ? 3.5 : 3.9;
+  const shz = hip + torsoLen(l) - 0.8, shx = fem ? 3.5 : 3.9;
   // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
   const s = [1, 0, -1, 0][f];
   // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
@@ -310,6 +310,204 @@ export function corpse(l: Look, r = 1): Model {
   return m;
 }
 
+/**
+ * 布に包んで縄で縛った亡骸（疫病の穢れの元のまわりの死の跡。設計書 §51）：亡骸の形を一回り太らせて手足の隙間を埋め、
+ * 全体を布にし、体の長さに沿って三か所を縄で縛る。人の大きさは亡骸と同じなので、まわりの人と並べても縮まない。
+ */
+export function shroud(l: Look, r = 1): Model {
+  const key = `shroud:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, SHROUD_MATS, c.w / 2 / c.r, c.h / c.r);
+  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
+  let jlo = 1e9, jhi = 0;
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        // 手足の間の隙間だけを布で埋める（両側に体がある所）。太らせると、人ではなく俵に見える。
+        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
+        if (!on) continue;
+        m.mat[m.idx(i, j, k)] = SH_CLOTH;
+        jlo = Math.min(jlo, j); jhi = Math.max(jhi, j);
+      }
+  const len = Math.max(1, jhi - jlo);
+  const bands = [0.24, 0.5, 0.78].map((t) => Math.round(jlo + t * len));
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = m.idx(i, j, k);
+        if (!m.mat[at]) continue;
+        // 縄は二列で締め、布は体を横切る皺で明暗を分け、大きめの斑の染みを置く（細かく散らすとノイズに見える）。
+        m.mat[at] = bands.some((b) => j === b || j === b + 1) ? SH_ROPE : hsh(i * 0.3, j * 0.3, k * 0.5, 91) < 0.26 ? SH_STAIN : (j + (i >> 2)) % 4 === 0 ? SH_FOLD : SH_CLOTH;
+      }
+  cache.set(key, m);
+  return m;
+}
+/**
+ * 包んだ布の色：暗い灰の布に、明るい麻縄の縛り目と、黒ずんだ染み。死者の群れの骨の山（白く晒した骨）と明るさで分かれるよう、
+ * 布は暗くし、縛った縄を明るく浮かせて「縄で縛った包み」と読ませる（布と骨がどちらも淡いと、穢れの元の光で同じ黄色い塊になる）。
+ */
+const SH_CLOTH = 1, SH_FOLD = 2, SH_STAIN = 3, SH_ROPE = 4;
+const SHROUD_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x4a4842, 0.16, 0.34) },
+  { r: ramp(0x393833, 0.14, 0.34) },
+  { r: ramp(0x241f18, 0.12, 0.3) },
+  { r: ramp(0xa08c5e, 0.2, 0.3) },
+];
+
+/**
+ * 焼けた骸（大火で落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形のまま炭になり、上の面に灰が積もり、ひびに残り火が光る。
+ * 人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
+ */
+export function charred(l: Look, r = 1): Model {
+  const key = `charred:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, CHAR_MATS, c.w / 2 / c.r, c.h / c.r);
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        if (c.mat[c.idx(i, j, k)] === 0) continue;
+        const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+        // 炭の黒を主にし、上の面に灰を少し（灰が多いと骨の淡い色に寄り、焼けた人の黒い形が読めない）。炭の面に、まれに残り火のひび（細かく散らすとノイズに見えるので少なく）。
+        m.mat[m.idx(i, j, k)] = top && hsh(i * 0.5, j * 0.5, k, 77) < 0.18 ? CH_ASH : hsh(i * 0.4, j * 0.4, k * 0.5, 78) < 0.03 ? CH_EMBER : (i + j + k) % 3 === 0 ? CH_CHAR2 : CH_CHAR;
+      }
+  cache.set(key, m);
+  return m;
+}
+/**
+ * 飢えて死んだ骸（飢えで落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形から胴の両脇を削って痩せさせ、腹をへこませ、
+ * 服は色の抜けたぼろにして、胸の裂け目から肋の浮いた肌を覗かせる。人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
+ */
+export function starved(l: Look, r = 1, bones = false): Model {
+  const key = `${bones ? 'forsaken' : 'starved'}:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, bones ? FORSAKEN_MATS : STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
+  // 胴の長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。胴は首（頭の下の端）から肩と腰の間の長さまで。
+  // 帯から下のスカートと子どもの衣も胴と同じ部位なので、部位だけで測ると裾まで胴に数えてしまう。
+  let neck = -1;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Head) neck = Math.max(neck, j);
+  const jlo = neck + 1, jhi = jlo + Math.round(torsoLen(l) * r) - 1, jmid = (jlo + jhi) / 2;
+  const inTorso = (j: number) => j >= jlo && j <= jhi;
+  // 胴の幅は段（j）ごとに測る（肩と腰で幅が違う）。
+  const ilo = new Int16Array(c.d).fill(9999), ihi = new Int16Array(c.d).fill(-1);
+  for (let k = 0; k < c.h; k++)
+    for (let j = jlo; j <= Math.min(jhi, c.d - 1); j++)
+      for (let i = 0; i < c.w; i++) if (c.mat[c.idx(i, j, k)] && c.part[c.idx(i, j, k)] === Part.Body) { ilo[j] = Math.min(ilo[j], i); ihi[j] = Math.max(ihi[j], i); }
+  const open = (i: number, j: number, k: number) => k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+  for (let k = 0; k < c.h; k++)
+    for (let j = 0; j < c.d; j++)
+      for (let i = 0; i < c.w; i++) {
+        const at = c.idx(i, j, k), src = c.mat[at];
+        if (!src) continue;
+        const torso = c.part[at] === Part.Body && inTorso(j);
+        // 胴の両脇を削る（子どもの細い胴は削ると途切れるので削らない）。
+        if (torso && ihi[j] - ilo[j] >= 5 && (i === ilo[j] || i === ihi[j])) continue;
+        // 腹（胴の下半分）の上の面を一段削って、へこませる。
+        if (torso && j > jmid && k > 1 && open(i, j, k)) continue;
+        const to = m.idx(i, j, k);
+        m.part[to] = c.part[at];
+        if (src === SKIN || src === SKIN_SH) m.mat[to] = src === SKIN ? ST_SKIN : ST_SKIN_D;
+        else if (src === HAIR) m.mat[to] = ST_HAIR;
+        // 胸（胴の上半分）の上の面は、ぼろが裂けて肌が覗き、肋が横の筋になって浮く。
+        else if (torso && j <= jmid && j > jlo + 1 && open(i, j, k) && hsh(i * 0.5, j * 0.3, k, 83) < 0.6) m.mat[to] = j % 2 ? ST_SKIN : ST_RIB;
+        else m.mat[to] = hsh(i * 0.4, j * 0.4, k * 0.5, 84) < 0.3 ? ST_RAG_D : ST_RAG;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 腰から肩までの胴の長さ（体を作る所と、飢えた骸で胴を測る所で同じ値を使う）。女の胴は一段短い。 */
+function torsoLen(l: Look): number {
+  return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
+}
+/**
+ * 見捨てられて一人で死んだ者の骸（見捨てられた町の穢れの元のまわり。設計書 §51）：飢えた骸と同じ痩せた形を、
+ * 何年も野ざらしで骨になった色にする。肌は褪せた骨、肋の間は暗い隙、ぼろは色の抜けた毛織り。
+ */
+export function forsaken(l: Look, r = 1): Model {
+  return starved(l, r, true);
+}
+
+/**
+ * 寝床で毛布をかけたまま骨になった者（見捨てられた町の、戸を内から閉ざした家の中。設計書 §51）：亡骸の形の手足の隙間を
+ * 毛布で埋め（布の亡骸と同じ）、頭だけが骨で出る。毛布は褪せた赤茶の毛織りに、体を横切る折り目。
+ */
+export function abed(l: Look, r = 1): Model {
+  const key = `abed:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, ABED_MATS, c.w / 2 / c.r, c.h / c.r);
+  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = c.idx(i, j, k);
+        if (solid(i, j, k) && c.part[at] === Part.Head) {
+          // 頭蓋：目と鼻の穴は、上を向いた顔の面の暗い窪み。
+          const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+          m.mat[m.idx(i, j, k)] = top && hsh(i, j, k, 85) < 0.18 ? AB_HOLE : AB_BONE;
+          continue;
+        }
+        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
+        if (!on) continue;
+        m.mat[m.idx(i, j, k)] = (j + (i >> 2)) % 5 === 0 ? AB_FOLD : AB_WOOL;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 寝床の骸の色：褪せた骨と目の穴、褪せた赤茶の毛布と折り目。 */
+const AB_BONE = 1, AB_HOLE = 2, AB_WOOL = 3, AB_FOLD = 4;
+const ABED_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0xa8a290, 0.18, 0.34) },
+  { r: ramp(0x2a2620, 0.1, 0.3) },
+  { r: ramp(0x6a4638, 0.16, 0.34) },
+  { r: ramp(0x50342a, 0.14, 0.32) },
+];
+/** 野ざらしの骸の色（STARVED_MATS と同じ並び）：褪せた骨、骨の影、肋の間の隙、灰色の髪、色の抜けた毛織りのぼろ。 */
+const FORSAKEN_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0xa8a290, 0.18, 0.34) },
+  { r: ramp(0x86806e, 0.16, 0.34) },
+  { r: ramp(0x2a2620, 0.1, 0.3) },
+  { r: ramp(0x6a6862, 0.14, 0.34) },
+  { r: ramp(0x4a4e50, 0.14, 0.32) },
+  { r: ramp(0x363a3c, 0.12, 0.3) },
+];
+
+/**
+ * 飢えた骸の色：血の気の失せた灰色の肌と、肋の影、灰色の髪、暗いぼろ。肌は明るい黄土色にしない（穢れの元の光を受けて黄色い塊に飛ぶ）。
+ * 肌とぼろの明暗の差で、横たわる人の形と肋を読ませる。
+ */
+const ST_SKIN = 1, ST_SKIN_D = 2, ST_RIB = 3, ST_HAIR = 4, ST_RAG = 5, ST_RAG_D = 6;
+const STARVED_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x86847a, 0.16, 0.34) },
+  { r: ramp(0x6c6a60, 0.14, 0.34) },
+  { r: ramp(0x3a3830, 0.12, 0.3) },
+  { r: ramp(0x5a5a56, 0.14, 0.34) },
+  { r: ramp(0x3e3a32, 0.14, 0.32) },
+  { r: ramp(0x2e2a24, 0.12, 0.3) },
+];
+
+/** 焼けた骸の色：炭の黒と焦げ茶、上に積もった灰、ひびの残り火（夜に光る）。 */
+const CH_CHAR = 1, CH_CHAR2 = 2, CH_ASH = 3, CH_EMBER = 4;
+const CHAR_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0x1e1a17, 0.14, 0.3) },
+  { r: ramp(0x2c221a, 0.14, 0.3) },
+  { r: ramp(0x6a665e, 0.16, 0.34) },
+  { r: ramp(0xc8642a), flat: 0xc8642a, glow: true },
+];
+
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
   const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}:${pose}:${f}:${r}`;
@@ -395,12 +593,12 @@ const FALLEN_H = 16;
  * 手の物は落としている。前（+y）が地面の側、上（+z）が頭の先。
  */
 function fallenRig(l: Look, f: number): Rig {
-  const kid = l.age === 'child', fem = l.sex === 'f';
+  const kid = l.age === 'child';
   const k = kid ? 0.6 : 1;
   const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
   r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
   // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
-  const sho = kid ? 11.6 : (l.age === 'elder' ? 10 : 11) + (fem ? 7.3 : 8.2);
+  const sho = (kid ? 6 : l.age === 'elder' ? 10 : 11) + torsoLen(l);
   const ground = 2.6 * k;
   const fwd = (side: number): [V3, V3] => [[side * 3.0 * k, ground, sho + 3.2 * k], [side * 1.7 * k, ground + 0.4, sho + 7.4 * k]];
   const back = (side: number): [V3, V3] => [[side * 3.8 * k, ground, sho - 3.0 * k], [side * 2.6 * k, ground + 0.4, sho + 1.0 * k]];
@@ -448,7 +646,7 @@ function build(l: Look, g: Rig, r: number): Model {
   const apr = herb || G.apron === 'short'; // 胸当てのある短い前掛け（薬師・大工）
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
-  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
+  const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + torsoLen(l);
   const pivot: V3 = [0, 0, hip];
   // 胴の傾き（前へ倒す）と、ひねり（腰を軸に回す）。胴の中の点を世界へ・世界の点を胴の中へ。
   // ひねりは胴の軸まわりで、高さで変わる：帯から下は回さず（脚・裾は前のまま）、肩でいっぱいに回し、首から上は戻す

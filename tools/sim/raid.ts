@@ -7,7 +7,8 @@
 //   シードを並べると前のシードの覚えが残って成り行きが変わることがあるので、前後を比べる時はシードごとに別に走らせる。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
-import { defenseOf } from '../../src/game/life';
+import { defenseOf, wraithDeaths, holdLossChance } from '../../src/game/life';
+import { wraithsOf, USTATS } from '../../src/game/undead';
 
 const ai = process.argv.indexOf('--away');
 const away = ai >= 0;
@@ -19,14 +20,18 @@ const r1 = (v: number) => v.toFixed(1);
 const CORNER = 150;
 
 /**
- * 数字の夜襲の死者の期待値（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均。鐘と大群の騎士の決まりは入れない）。
+ * 数字の夜襲の死者の期待値（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均に、死霊に啜り殺される見込みを足す。柵を叩く強さからは
+ * 死霊の分を除く。守り切った夜も前に立つ者が一人斃れる見込みがあり、負けた夜はその一人と式の死者の多い方。鐘と大群の騎士の決まり・
+ * 守り切った夜に前に立つ者がいるかは入れない）。
  * 夕方の強さのすべてと夕方の守りで数える（一人ずつ動かす夜に、その夜を丸ごと数字で決めたらどうだったか）。
  */
-function numericDeaths(budget: number, def: number): number {
-  const excess = budget - def;
-  if (excess <= 0) return 0;
+function numericDeaths(budget: number, def: number, wraiths = 0): number {
+  const power = Math.max(0, budget - wraiths * USTATS.wraith.cost);
+  const excess = power - def;
+  const hold = holdLossChance(power, def);
+  if (excess <= 0) return hold;
   const x = excess / 9, f = x - Math.floor(x);
-  return Math.floor(x) + Math.max(0, f - 0.3) / 0.7;
+  return Math.max(hold, Math.floor(x) + Math.max(0, f - 0.3) / 0.7);
 }
 
 /** 襲撃の死（死者・獣・数字の夜襲）の死因。 */
@@ -46,13 +51,13 @@ for (const seed of seeds) {
   /** 主人公の集落の人か（行商に出ている間も、戻ってくるので集落の人に数える）。 */
   const homeOf = (r: { sid: number; trip?: { kind: string; from: number } | null }) => r.sid === hid || (r.trip?.kind === 'peddler' && r.trip.from === hid);
   const prev = new Map<number, { alive: boolean; home: boolean }>(g.residents.map((r) => [r.id, { alive: r.alive, home: homeOf(r) }]));
-  type Night = { day: number; size: string; budget: number; def: number; pop: number; watch: number; knights: number; spawned: number; killed0: number; dead: Record<string, number> };
+  type Night = { day: number; size: string; budget: number; def: number; wraiths: number; wraithDead: number; pop: number; watch: number; knights: number; spawned: number; killed0: number; dead: Record<string, number> };
   let night: Night | null = null, wasNight = g.night, fellDay = 0;
   let sumPred = 0, sumReal = 0;
   const rows: string[] = [];
   const close = (n: Night, fell: boolean) => {
     const real = Object.values(n.dead).reduce((a, b) => a + b, 0);
-    const pred = numericDeaths(n.budget, n.def);
+    const pred = numericDeaths(n.budget, n.def, n.wraiths) + n.wraithDead;
     sumPred += pred; sumReal += real;
     const causes = Object.entries(n.dead).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}`).join(' ');
     rows.push(`${String(n.day).padStart(3)}日 ${n.size.padEnd(8)} 強さ${r1(n.budget).padStart(5)} 守り${r1(n.def).padStart(5)} 人${String(n.pop).padStart(3)} 見張り${n.watch} 騎士${n.knights} 出た${String(n.spawned).padStart(3)} 討った${String(g.stats.killed - n.killed0).padStart(3)} 数字なら死者≈${r1(pred)} 実際${real}${causes ? `（${causes}）` : ''}${fell ? '　落ちた' : ''}`);
@@ -65,7 +70,7 @@ for (const seed of seeds) {
     // 夜の始まり（日暮れの 1 フレームの死も、その夜に数えるよう、人の出入りより先に開く）。
     if (g.night && !wasNight && home.raid && !home.fallen) {
       night = {
-        day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), pop: g.rOf(home).length,
+        day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), wraiths: wraithsOf(g, home, home.raid.budget), wraithDead: wraithDeaths(g, home, wraithsOf(g, home, home.raid.budget)), pop: g.rOf(home).length,
         watch: g.rOf(home).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid).length,
         knights: g.npcs.filter((n) => n.sid === hid && !n.dead && !n.gone).length,
         spawned: 0, killed0: g.stats.killed, dead: {},

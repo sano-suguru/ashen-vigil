@@ -5,7 +5,7 @@ import { TRAITS, type TraitId } from '../../src/world/traits';
 import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../../src/world/terrain';
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
-import { edgeCoords } from '../../src/world/water';
+import { edgeCoords, waterLimit } from '../../src/world/water';
 import { RING_R } from '../../src/game/constants';
 import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
@@ -13,6 +13,12 @@ import type { Site } from '../../src/game/types';
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const cache = new Map<number, World>();
 const world = (sd: number) => { let w = cache.get(sd); if (!w) cache.set(sd, (w = new World(sd))); return w; };
+/** 川と湖の水の広さ（water.ts が上限と比べるのと同じ測り方）。 */
+const waterArea = (w: World) => {
+  let area = w.lakes.reduce((a, l) => a + Math.PI * l.r * l.r, 0);
+  for (const r of w.rivers) for (let i = 1; i < r.pts.length; i++) { const p = r.pts[i - 1], q = r.pts[i]; area += Math.hypot(q.x - p.x, q.y - p.y) * (p.w + q.w); }
+  return area;
+};
 const specialsOf = (w: World) => w.sites.filter((s) => s.kind === 'special');
 const ruinsOf = (w: World) => w.sites.filter((s) => s.kind === 'ruin');
 
@@ -131,7 +137,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(lake).toBeLessThanOrEqual(share * 0.6);
   });
 
-  test('川はどれも、支流なら本流へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
+  test('川はどれも、支流なら本流へ、湖へ注ぐ川なら湖の水の中へ、本流なら水の抜ける辺の低い帯へ流れ着く（§48）', () => {
     const w = world(sd);
     const o = w.outlet;
     for (const r of w.rivers) {
@@ -139,6 +145,10 @@ describe.each(SEEDS)('シード %i', (sd) => {
       if (r.parent >= 0) {
         const pa = w.rivers[r.parent];
         expect(pa.pts.some((q) => Math.hypot(q.x - end.x, q.y - end.y) < q.w + 12)).toBe(true);
+        continue;
+      }
+      if (!r.mouth) {
+        expect(w.water.lakeAt(end.x, end.y)).toBeLessThan(0);
         continue;
       }
       const { a, d } = edgeCoords(o.edge, end.x, end.y);
@@ -234,6 +244,49 @@ describe.each(SEEDS)('シード %i', (sd) => {
       expect(bad / (ok + bad)).toBeLessThan(0.05);
     }
   });
+
+  test('川の注がない湖はない（§48「湖」）', () => {
+    const w = world(sd);
+    const fed = w.lakes.map(() => false);
+    for (const r of w.rivers) for (const p of r.pts) { const li = w.water.lake[w.cellOf(p.x, p.y)]; if (li >= 0) fed[li] = true; }
+    expect(fed).toEqual(w.lakes.map(() => true));
+  });
+
+  test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない（§48「水の量に上限を置く」）', () => {
+    const w = world(sd);
+    const area = waterArea(w), limit = waterLimit(w.mods.wet);
+    expect(area).toBeLessThanOrEqual(limit);
+    expect(area).toBeGreaterThan(limit * 0.5);
+  });
+
+  test('川は交わらず、合流の口のほかで岸が重ならない（§48「源と合流」）', () => {
+    const R = world(sd).rivers;
+    const arc = R.map((r) => { const s = [0]; for (let i = 1; i < r.pts.length; i++) s.push(s[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y)); return s; });
+    const len = (i: number) => arc[i][arc[i].length - 1];
+    type Pt = { x: number; y: number };
+    const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) => {
+      const d1 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), d2 = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+      const d3 = (d.x - c.x) * (a.y - c.y) - (d.y - c.y) * (a.x - c.x), d4 = (d.x - c.x) * (b.y - c.y) - (d.y - c.y) * (b.x - c.x);
+      return d1 * d2 < 0 && d3 * d4 < 0;
+    };
+    const bad: string[] = [];
+    R.forEach((r, i) => R.forEach((q, j) => {
+      if (j < i) return;
+      // 合流の口のそば（流れ込む川の終わりと、同じ川へ並んで流れ込む二本の終わり）は、岸が触れて当たり前。
+      const atMouth = (a: number, b: number, need: number) =>
+        (r.parent === j && len(i) - arc[i][a] < 2.5 * need + 40) || (q.parent === i && len(j) - arc[j][b] < 2.5 * need + 40) ||
+        (i !== j && r.parent === q.parent && r.parent >= 0 && len(i) - arc[i][a] < 3 * need + 60 && len(j) - arc[j][b] < 3 * need + 60);
+      for (let a = 0; a < r.pts.length - 1; a++)
+        for (let b = i === j ? a + 2 : 0; b < q.pts.length - 1; b++) {
+          const p = r.pts[a], o = q.pts[b], need = p.w + o.w + 4;
+          if (Math.abs(p.x - o.x) > need + 30 || Math.abs(p.y - o.y) > need + 30) continue;
+          if (atMouth(a, b, need)) continue;
+          const touch = Math.hypot(p.x - o.x, p.y - o.y) < need && (i !== j || Math.abs(arc[i][a] - arc[i][b]) > Math.PI * need);
+          if (touch || crosses(p, r.pts[a + 1], o, q.pts[b + 1])) { bad.push(`川${i}と川${j}（${Math.round(p.x)}, ${Math.round(p.y)}）`); return; }
+        }
+    }));
+    expect(bad).toEqual([]);
+  });
 });
 
 describe('並べた世界', () => {
@@ -252,5 +305,14 @@ describe('並べた世界', () => {
   test('並べた世界はどれも組み合わせが違う', () => {
     const sigs = new Set(SEEDS.map((sd) => { const w = world(sd); return `${w.traits.join()}|${specialsOf(w).map((s) => s.special).sort().join()}|${w.starts.map((s) => s.biome).join()}`; }));
     expect(sigs.size).toBe(SEEDS.length);
+  });
+});
+
+describe('水の量の上限', () => {
+  // 量を比べる間の形（ほかの川を避けない）と、出来上がりの形とでは、湖へ注ぐ細い流れの付き方が変わることがある。
+  // 27・54 は、出来上がりの形で上限を超えた世界。
+  test.each([27, 54])('シード %i：出来上がった川と湖も上限に収まる', (sd) => {
+    const w = world(sd);
+    expect(waterArea(w)).toBeLessThanOrEqual(waterLimit(w.mods.wet));
   });
 });

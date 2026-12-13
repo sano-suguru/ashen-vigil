@@ -2,7 +2,7 @@
 // 誓う・解く・立て直す・誓える身と人数・誓いを破る・剣と鎧の行方・掲示板と迎え入れ・守りの計算・NPC の騎士の暮らし。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import type { Resident } from '../../src/game/types';
+import type { Resident, Settlement } from '../../src/game/types';
 import * as Hero from '../../src/game/hero';
 import * as Work from '../../src/game/work';
 import * as Oath from '../../src/game/oath';
@@ -10,6 +10,10 @@ import * as Npc from '../../src/game/npc';
 import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
+import { ringR } from '../../src/game/ring';
+import { RAID_RANGE } from '../../src/game/constants';
+import * as Sortie from '../../src/game/sortie';
+import * as Watch from '../../src/game/watch';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -298,6 +302,146 @@ describe('誓いを破る（§29）', () => {
     expect(Oath.distrusted(g, r)).toBe(false);
   });
 
+  test('離れている間に、誓った集落が数字の夜襲で人を失う・柵を破られる時も、誓いを破ったことになる（夜明けに決まる被害も、その夜の被害）', () => {
+    for (const kill of [true, false]) {
+      const g = newGame();
+      noRaids(g);
+      const r = Hero.heroOf(g)!;
+      const s = g.home;
+      jumpToDusk(g);
+      g.body.x = s.x + Oath.AWAY_RANGE + 400;
+      g.body.y = s.y;
+      run(g, 1);
+      expect(g.detailed.has(s.id), '誓った集落は数字で進む').toBe(false);
+      // 柵だけ破れて死者の出ない強さか、死者も出る強さ。死霊はいない群れ。
+      const def = defenseOf(g, s);
+      s.raid = { budget: def + (kill ? 60 : 5), spawned: 0, size: 'normal', wraithShare: 0 };
+      const dead0 = g.rOf(s).length;
+      jumpToDawn(g);
+      if (kill) {
+        expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
+        expect(s.lossDay, '失ったのはその夜').toBe(g.clock.day - 1);
+      } else {
+        // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
+        expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
+      }
+      expect(Oath.distrusted(g, r)).toBe(true);
+    }
+  });
+
+  test('離れた夜に誓った集落で人が死んでも、夜の敵に殺されたのでなければ（感染・老い・飢え）誓いを破ったことにならない', () => {
+    const g = newGame();
+    noRaids(g);
+    const r = Hero.heroOf(g)!;
+    const s = g.home;
+    jumpToDusk(g);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    g.body.y = s.y;
+    run(g, 1);
+    expect(g.life.awayNight, '離れた夜として数えている').toBe(g.clock.day);
+    const old = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.die(g, old, '老衰');
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const prey = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(false);
+    // 夜の敵に殺されれば、人を失った夜として覚える。
+    jumpToDusk(g);
+    run(g, 1);
+    Residents.die(g, prey, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(true);
+  });
+
+  test('屍者の湧く場所（祭壇・墓所）で夜の敵に殺された人は、その集落の夜の被害に数えない。柵の外へ打って出た所なら数える', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, far); // 家の中なら出てから
+    const site = g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    far.x = site.x; far.y = site.y; // 祭壇・墓所で倒れた
+    s.lossDay = undefined;
+    Residents.die(g, far, '屍者に襲われた', false, true);
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, near);
+    near.x = s.x + ringR(s) + 100; near.y = s.y; // 柵のすぐ外（打って出た所）
+    Residents.die(g, near, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+  });
+
+  /** 集落 s から夜襲の届く遠さの内の、いちばん近い屍者の湧く場所。 */
+  const nearSite = (g: Game, s: Settlement) => g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < RAID_RANGE)
+    .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+
+  test('主人公は体の倒れた所で測る（住民の記録の位置が集落の中のままでも、祭壇で倒れたなら数えない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const r = Hero.heroOf(g)!;
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    r.x = s.x; r.y = s.y; // 記録の位置は集落の真ん中
+    g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に
+    s.lossDay = undefined;
+    Residents.die(g, r, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBeUndefined();
+  });
+
+  test('浄めた場所のそばで殺されたら、集落の夜の被害に数える（もう屍者の湧く場所ではない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    site.purified = true;
+    const v = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, v);
+    v.x = site.x; v.y = site.y;
+    s.lossDay = undefined;
+    Residents.die(g, v, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+  });
+
+  test('数字の決まりで死んだ人は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数）。ほかの死は倒れた所で測る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x + 4000, s.y);
+    jumpToDusk(g);
+    run(g, 1);
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    expect(g.detailed.has(s.id), '数字で進む').toBe(false);
+    const people = g.rOf(s).filter((o) => o.job !== 'knight');
+    expect(people.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = people;
+    for (const v of [a, b]) { v.x = site.x; v.y = site.y; } // 一人ずつ動いていた頃の、古い位置（祭壇のそば）
+    // 祭壇のそばで、その場の敵（死霊など）に殺されたのは数えない。
+    s.lossDay = undefined;
+    const before = s.wraithDead ?? 0;
+    Residents.die(g, a, '死霊に命を啜られた', false, true);
+    expect(s.lossDay).toBeUndefined();
+    expect(s.wraithDead ?? 0).toBe(before);
+    // 数字の決まり（夜明けに決まる死霊の分）で死んだのは、その集落の死。
+    jumpToDawn(g);
+    Residents.die(g, b, '死霊に命を啜られた', false, true, true);
+    expect(s.wraithDead).toBe(before + 1);
+  });
+
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
     const g = newGame();
     noRaids(g);
@@ -449,7 +593,7 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     const s = fencedOf(g);
     const n = knightOf(g, s)!;
     const kr = Npc.residentOf(g, n)!;
-    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal');
+    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal', 0); // 群れに死霊はいない（死霊の分は柵を叩かない）
     expect(kr.alive).toBe(false);
     expect(kr.deathCause).toContain('真っ先に');
     expect(n.gone).toBe(true);

@@ -195,9 +195,18 @@ export const RELIC = {
   bouquet: 10, // 枯れた花束
   candles: 11, // 燃え尽きた蝋燭
   flowers: 12, // 花の咲いた草むら
+  blackwater: 13, // 亡骸の山からにじむ黒い水
+  breach: 14,
+  ashbed: 15, // 逃げ込んだ人ごと焼けた跡の、燻る灰の床
+  charbeam: 16, // 焼け落ちた梁 // 戸口に積んで破られた家具（倒れた卓・腰掛け・砕けた木箱）
+  granary: 17, // 戸の外れた空の蔵
+  emptysack: 18, // 中身のない、裂けてしぼんだ麻袋
+  crowpeck: 19, // とまった鴉の、首を下げてついばむ姿（crow と代わる代わる描く）
+  bellframe: 20, // 鐘を吊った台と、地に垂れた綱
+  barredhut: 21, // 戸を内から閉ざした、屋根の落ちた小さな家
 } as const;
 export type RelicName = keyof typeof RELIC;
-export const RELIC_COUNT = 13;
+export const RELIC_COUNT = 22;
 
 const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
 const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
@@ -223,6 +232,15 @@ export function relic(v: number): VoxelModel {
     case RELIC.sack: return sack();
     case RELIC.bouquet: return bouquet();
     case RELIC.candles: return candles();
+    case RELIC.blackwater: return blackWater();
+    case RELIC.breach: return breach();
+    case RELIC.ashbed: return ashBed();
+    case RELIC.charbeam: return charBeams();
+    case RELIC.granary: return granary();
+    case RELIC.emptysack: return emptySack();
+    case RELIC.crowpeck: return crow(true);
+    case RELIC.bellframe: return bellFrame();
+    case RELIC.barredhut: return barredHut();
     default: return flowers();
   }
 }
@@ -263,14 +281,24 @@ function helm(): VoxelModel {
   return m;
 }
 
-/** とまった鴉：羽を畳み、首をすくめて動かない（屍喰い鴉と紛れないよう、目を光らせない）。背に鈍い艶。 */
-function crow(): VoxelModel {
-  const m = new VoxelModel(9, 6, 7);
-  const black = (x: number, y: number, z: number): number => (z >= 3 && y <= 2 ? jit(0x3a3c46, x, y, z, 0.08, 840) : jit(0x1c1c20, x, y, z, 0.1, 840));
+/**
+ * とまった鴉：羽を畳み、飛び立たない（屍喰い鴉と紛れないよう、目を光らせない）。背に青みの艶。
+ * peck は首を下げて足もとをついばむ姿（描く側が立つ姿と代わる代わる出す）。
+ */
+function crow(peck = false): VoxelModel {
+  const m = new VoxelModel(10, 6, 7);
+  // 黒い羽に、背と翼の肩の青みがかった艶（暗い穢れの地面に沈まないよう、艶ははっきりと）。
+  const black = (x: number, y: number, z: number): number => (z >= 3 && y <= 2 ? jit(0x6a7488, x, y, z, 0.08, 840) : z >= 2 && y >= 4 ? jit(0x444a58, x, y, z, 0.08, 841) : jit(0x1c1c20, x, y, z, 0.1, 840));
   m.ell(4, 3, 2.4, 2.6, 1.7, 1.7, black); // 胴
-  m.ell(6.6, 3, 4.6, 1.2, 1.1, 1.1, black); // 頭
-  m.put(8, 3, 4, 0x5a544a); // くちばし
-  m.box(0, 3, 2, 1, 3, 3, black); // 尾
+  if (peck) {
+    m.ell(7.4, 3, 1.6, 1.2, 1.1, 1.1, black); // 頭（下げて前へ）
+    m.put(9, 3, 0, 0x8a8272); // くちばし（地面へ）
+    m.box(0, 3, 3, 1, 3, 4, black); // 尾（頭を下げると上がる）
+  } else {
+    m.ell(6.6, 3, 4.6, 1.2, 1.1, 1.1, black); // 頭
+    m.put(8, 3, 4, 0x8a8272); // くちばし
+    m.box(0, 3, 2, 1, 3, 3, black); // 尾
+  }
   m.put(4, 2, 0, 0x4a443a); m.put(4, 4, 0, 0x4a443a); // 脚
   return m;
 }
@@ -370,6 +398,16 @@ function sack(): VoxelModel {
   return m;
 }
 
+/** 中身のない麻袋：裂けてしぼみ、平たく潰れている（穀物はこぼれていない。飢えで空になった蔵の外）。 */
+function emptySack(): VoxelModel {
+  const m = new VoxelModel(12, 9, 2);
+  const s = 905;
+  m.ell(5, 4.5, 0.4, 4, 3, 0.9, (x, y, z) => (hh(x >> 1, y >> 1, 0, s) < 0.18 ? 0 : jit(shade(pick(SACK, x, y, s), z ? 1.12 : 0.9), x, y, z, 0.06)));
+  m.beam([8, 3, 0], [11, 1, 0], 0.5, (x, y, z) => jit(pick(SACK, x, y, s + 1), x, y, z, 0.06)); // 裂けて垂れた口
+  m.put(9, 5, 0, 0x2a241c);
+  return m;
+}
+
 /** 枯れた花束：麻紐で束ねた茎と、色の抜けた花。 */
 function bouquet(): VoxelModel {
   const m = new VoxelModel(9, 5, 3);
@@ -377,6 +415,243 @@ function bouquet(): VoxelModel {
   for (let i = 0; i < 5; i++) m.beam([1, 2, 0], [6, 1 + i * 0.6, 0], 0.3, (x, y, z) => jit(DRY[i % 4], x, y, z, 0.06));
   m.put(3, 2, 1, C.rope);
   for (let i = 0; i < 5; i++) m.put(6 + hh(i, 0, 0, s) * 2, 0.5 + i * 0.8, 1, shade(pick(PETAL, i, 0, s), 0.7));
+  return m;
+}
+
+/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁は膿んだ明るい緑。油の照りは縁へ寄って浮く。 */
+function blackWater(): VoxelModel {
+  const W = 40, D = 26;
+  const m = new VoxelModel(W, D, 1);
+  const s = 940;
+  for (let y = 0; y < D; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
+      // 縁の揺らぎは内へだけ（外へはみ出すと、置く側が見る半ばの長さを越えて道や亡骸にかかる）。
+      if (r > 1 || Math.hypot(dx, dy) > 1) continue;
+      // 黒い面に、油の浮いたような緑の照りの筋と、膿んだ明るい緑の縁（暗い穢れの地面に溶けず、疫病の跡だと遠くから分かるように）。
+      // 縁の色は揺らぎのない外周にも必ず付ける（揺らぎだけで決めると、外周の所々が黒いまま地面に溶ける）。
+      // 照りの筋は、溜まりの真ん中では少なく、縁へ寄るほど多い（浮いた油は縁へ吹き寄せられる）。
+      const c = r > 0.84 || Math.hypot(dx, dy) > 0.88 ? jit(0x6a7e3e, x, y, 0, 0.08) : hh(x >> 2, y, 0, s + 1) < 0.04 + 0.3 * r * r ? jit(0x7a9452, x, y, 0, 0.1) : jit(0x0c0e0a, x, y, 0, 0.1);
+      m.put(x, y, 0, c);
+    }
+  return m;
+}
+
+/**
+ * 破られた囲い：戸口の前に人の背丈ほど積んだ家具が、外から押し破られて内へ倒れ散った跡。真ん中が割れて通り道になり、
+ * 左に横倒しの卓（天板が立ち、脚が内へ突き出す）と腰掛け、右に積んだ木箱の崩れた山と転がった樽、間に折れた板が散る。
+ * 人と並ぶ物なので、人と同じ粒（1 ボクセル＝1 単位）で人の胸ほどの高さに作る（低いと小物に見え、高いと内の骨の山を隠す）。
+ */
+function breach(): VoxelModel {
+  const W = 50, D = 22, H = 20;
+  const m = new VoxelModel(W, D, H);
+  const s = 960;
+  // 雨風に褪せた灰色の板（暗い穢れた地面に沈まないよう、生きた家の木より明るく）。板の継ぎ目は暗く。
+  const board = (x: number, y: number, z: number): number => jit(shade(pick(C.woodGrey, (x >> 2) + (z >> 2), y >> 2, s), 1.3 + ((z >> 2) % 2) * 0.12), x, y, z, 0.06);
+  const dark = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, y, s + 1), 0.85), x, y, z, 0.06);
+  const frame = (x: number, y: number, z: number): number => jit(C.timber[2], x, y, z, 0.06);
+  // 左：横倒しの卓。天板が立ち（板目は横）、四本の脚が内（+y）へ突き出す。天板の上の端は割れている。
+  for (let x = 2; x <= 19; x++)
+    for (let z = 0; z <= 12 - (x > 15 ? (x - 15) * 2 : 0); z++) {
+      const c = z % 4 === 3 ? shade(board(x, 6, z), 0.7) : board(x, 6, z);
+      m.put(x, 6, z, c);
+      m.put(x, 7, z, shade(c, 0.85));
+    }
+  for (const [x, z] of [[3, 1], [17, 1], [3, 10], [14, 10]]) m.box(x, 8, z, x + 1, 15, z + 1, dark);
+  // 左手前：転がった腰掛け（座板と脚）。
+  m.box(4, 1, 3, 15, 3, 3, board);
+  m.box(5, 2, 0, 5, 2, 2, dark);
+  m.box(14, 2, 0, 14, 2, 2, dark);
+  // 右：積んだ木箱の山が崩れ、上の箱は傾いて落ちかけ、横板が抜けて中が暗い。
+  const crate = (x0: number, y0: number, z0: number, w: number, d: number, h: number) =>
+    m.box(x0, y0, z0, x0 + w, y0 + d, z0 + h, (x, y, z) =>
+      x === x0 || x === x0 + w || z === z0 || z === z0 + h || y === y0 || y === y0 + d ? (x === x0 || x === x0 + w || z === z0 || z === z0 + h ? frame(x, y, z) : hh(x >> 1, y, z >> 1, s + 2) < 0.22 ? 0x1a1612 : board(x, y, z)) : 0x1a1612);
+  crate(30, 4, 0, 9, 8, 8);
+  crate(40, 5, 0, 8, 7, 7);
+  crate(33, 6, 9, 7, 6, 5);
+  // 転がった樽（横倒し）。
+  for (let x = 23; x <= 29; x++)
+    for (let y = 12; y <= 18; y++)
+      for (let z = 0; z <= 6; z++) if (Math.hypot(y - 15, z - 3) <= 3 - (x === 23 || x === 29 ? 0.6 : 0)) m.put(x, y, z, x === 24 || x === 28 ? shade(C.iron, 1.2) : dark(x, y, z));
+  // 真ん中の割れ目に、内へ倒れた板と折れた板が散る。
+  m.beam([21, 3, 0], [27, 17, 0], 0.7, board);
+  m.beam([22, 19, 0], [29, 12, 1], 0.6, board);
+  m.beam([24, 2, 0], [25, 10, 0], 0.6, dark);
+  m.beam([42, 15, 0], [48, 20, 0], 0.6, board);
+  // 打ちつけた横木（引き剥がされて斜めに垂れる）と釘。
+  m.beam([1, 5, 8], [20, 5, 3], 0.6, frame);
+  for (const [x, y, z] of [[4, 5, 9], [12, 5, 7], [31, 3, 4], [43, 4, 3]]) m.put(x, y, z, shade(C.iron, 1.5));
+  return m;
+}
+
+/**
+ * 空の蔵：四隅の石の脚の上に立つ板張りの小さな蔵。戸は外れて手前に倒れ、口から暗い空の中が覗く。屋根の板は一部が抜けている。
+ * 人と並ぶ物なので、人と同じ粒（1 ボクセル＝1 単位）で人の背丈ほどに作る（場面の物は当たらないので、家ほど大きいと人がすり抜けて見える）。
+ * 戸口は +y の側。
+ */
+function granary(): VoxelModel {
+  const W = 30, D = 30, H = 26;
+  const m = new VoxelModel(W, D, H);
+  const s = 990;
+  // 雨風に褪せた灰色の板（破られた囲いと同じく、暗い穢れた地面に沈まないよう明るく）。板は縦張りで、継ぎ目は暗く。
+  const board = (x: number, y: number, z: number): number => jit(shade(pick(C.woodGrey, x >> 1, y >> 1, s), (x + y) % 3 === 0 ? 1.0 : 1.3), x, y, z, 0.06);
+  const frame = (x: number, y: number, z: number): number => jit(C.timber[1], x, y, z, 0.06);
+  const stone = (x: number, y: number, z: number): number => jit(shade(pick(C.stone, x, y, s + 1), 1.2), x, y, z, 0.08);
+  const x0 = 3, x1 = 26, y0 = 4, y1 = 17, floor = 5, eave = 15;
+  // 石の脚（鼠を登らせない茸の形の台）。
+  for (const [x, y] of [[x0 + 1, y0 + 1], [x1 - 1, y0 + 1], [x0 + 1, y1 - 1], [x1 - 1, y1 - 1], [(x0 + x1) >> 1, y0 + 1], [(x0 + x1) >> 1, y1 - 1]]) {
+    m.box(x - 1, y - 1, 0, x + 1, y + 1, floor - 2, stone);
+    m.box(x - 2, y - 2, floor - 1, x + 2, y + 2, floor - 1, stone);
+  }
+  // 床板と、四隅の柱。
+  m.box(x0, y0, floor, x1, y1, floor, frame);
+  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) m.box(x, y, floor, x, y, eave, frame);
+  // 壁：中は空のまま。戸口（+y の壁の真ん中）は抜け、中の奥の壁と床は影で暗い。
+  const dx0 = 12, dx1 = 17, dtop = floor + 8;
+  // 前後の壁は二つの厚み（一つだと、1 単位を 1 画素で焼く時に、前後に縮めた行から落ちて壁が消える）。
+  for (let z = floor + 1; z < eave; z++) {
+    for (let x = x0 + 1; x < x1; x++) {
+      m.put(x, y0, z, board(x, y0, z)); m.put(x, y0 + 1, z, board(x, y0 + 1, z));
+      if (x < dx0 || x > dx1 || z > dtop) for (const y of [y1, y1 - 1]) m.put(x, y, z, z === dtop + 1 && x >= dx0 - 1 && x <= dx1 + 1 ? frame(x, y, z) : board(x, y, z));
+    }
+    for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x0 + 1, x1 - 1, x1]) m.put(x, y, z, board(x, y, z));
+  }
+  for (let x = dx0; x <= dx1; x++) for (let z = floor + 1; z <= dtop; z++) m.put(x, y0 + 1, z, 0x16120e);
+  for (let x = dx0; x <= dx1; x++) for (let y = y0 + 1; y < y1; y++) m.put(x, y, floor, 0x1e1914);
+  // 切妻の屋根（棟は x に沿う）。板は二枚重ねにして段の隙間を塞ぐ。手前の面の板が何枚か抜けて、中の暗さが覗く。
+  const mid = (y0 + y1) / 2;
+  for (let z = eave; z < H; z++) {
+    const t = (z - eave) * 1.4, ya = Math.round(y0 - 2 + t), yb = Math.round(y1 + 2 - t);
+    if (ya > yb) break;
+    for (let x = x0 - 2; x <= x1 + 2; x++)
+      for (let y = ya; y <= yb; y++) {
+        const edge = y <= ya + 1 || y >= yb - 1;
+        if (!edge) { if (x === x0 || x === x1) m.put(x, y, z, board(x, y, z)); continue; } // 切妻の三角の壁
+        if (x >= 7 && x <= 11 && y > mid && z < H - 3 && hh(x, z, 0, s + 2) < 0.75) { if (y === yb - 1) m.put(x, y, z, 0x16120e); continue; }
+        m.put(x, y, z, jit(shade(pick(C.shingle, x >> 1, z, s + 3), y > mid ? 1.35 : 1.1), x, y, z, 0.06));
+      }
+  }
+  // 外れて手前に倒れた戸（板と横木）。
+  m.box(dx0 - 1, y1 + 4, 0, dx1 + 1, y1 + 11, 0, board);
+  m.box(dx0 - 1, y1 + 5, 1, dx1 + 1, y1 + 5, 1, frame);
+  m.box(dx0 - 1, y1 + 10, 1, dx1 + 1, y1 + 10, 1, frame);
+  return m;
+}
+
+/**
+ * 鐘の台：二本の柱に横木を渡し、真ん中に青銅の鐘を吊る。鐘から綱が地へ垂れ、擦り切れた端が台の前（+y）へ這う。
+ * 人と同じ粒で、人の背丈より高く作る（鐘を見上げる高さ）。雨風に褪せた灰色の木。
+ */
+function bellFrame(): VoxelModel {
+  const W = 28, D = 18, H = 33, cx = 14, cy = 9;
+  const m = new VoxelModel(W, D, H);
+  const s = 995;
+  const wood = (x: number, y: number, z: number): number => jit(shade(pick(C.woodGrey, x >> 1, z >> 2, s), 1.25), x, y, z, 0.06);
+  for (const x of [6, 22]) {
+    m.box(x - 1, cy - 1, 0, x, cy, 25, wood); // 柱
+    m.beam([x - 4, cy, 0], [x - 0.5, cy, 6], 0.6, wood); // 支え
+    m.beam([x + 3, cy, 0], [x + 0.5, cy, 6], 0.6, wood);
+  }
+  m.box(3, cy - 1, 25, W - 4, cy, 26, wood); // 横木
+  // 鐘を雨から守る小さな切妻の屋根（屋根がないと、柱と横木だけの台が絞首台に見える）。
+  for (let z = 27; z <= 31; z++) {
+    const half = 31 - z + 1;
+    for (let x = 4; x < W - 4; x++) for (const y of [cy - half, cy + half - 1]) m.put(x, y, z, jit(shade(pick(C.shingle, x >> 1, z, s + 1), 1.2), x, y, z, 0.06));
+  }
+  // 鐘：口が下へ開いた青銅の椀。縁は緑青。遠くからも鐘と分かる大きさ。
+  for (let z = 15; z <= 24; z++) {
+    const r = 1.6 + (24 - z) * 0.42;
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < D; y++) {
+        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (d > r || (z < 23 && d < r - 1.2)) continue;
+        m.put(x, y, z, jit(z <= 16 ? 0x5a8068 : z % 3 === 0 ? shade(C.bronze, 1.0) : shade(C.bronze, 1.3), x, y, z, 0.08));
+      }
+  }
+  // 綱：鐘の内から真っすぐ地へ垂れ、端は前へ這って擦り切れる。
+  // 綱は二つの太さ（一つだと、1 単位を 1 画素で焼く時に落ちて見えなくなる）。
+  for (let z = 0; z <= 16; z++) for (const [x, y] of [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx - 1, cy - 1]]) m.put(x, y, z, jit(C.rope, x, y, z, 0.08));
+  for (let y = cy; y <= cy + 7; y++) for (const x of [cx - 1, cx]) m.put(x + ((y >> 1) % 2), y, 0, jit(C.rope, x, y, 0, 0.1));
+  return m;
+}
+
+/**
+ * 戸を内から閉ざした家：屋根の落ちた石壁の家（上から中が見える）。戸口（+y）の板戸は閉じたまま、内に閂を渡し、
+ * 長持を押し当てている。家の真ん中に寝床（亡骸は描く側が寝床の上に描く）、隅に冷えた炉、床に落ちた屋根の木。
+ * 人と同じ粒（1 ボクセル＝1 単位）で、大人が横たわれる寝床が入り、手前の壁の陰に隠れずに見える奥行きにする。
+ */
+function barredHut(): VoxelModel {
+  const W = 38, D = 40, H = 14;
+  const m = new VoxelModel(W, D, H);
+  const s = 1000;
+  const stone = (x: number, y: number, z: number): number => jit(shade(pick(C.stone, x >> 1, z >> 1, s), 1.1), x, y, z, 0.07);
+  const plank = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, y, s + 1), (x + z) % 4 === 0 ? 0.8 : 1.1), x, y, z, 0.06);
+  const dark = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, y, s + 2), 0.8), x, y, z, 0.06);
+  const x0 = 2, x1 = 35, y0 = 3, y1 = 36, dx0 = 16, dx1 = 21, wall = HUT_WALL_Z;
+  // 土の床。
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.put(x, y, 0, jit(pick(C.soil, x, y, s + 3), x, y, 0, 0.08));
+  // 膝より高い石壁（上の縁は不揃い。膝より高い物は通れない：設計書 §31「絵とマス」）。戸口だけ抜く。
+  // 壁は二つの厚みにする（一つだと、1 単位を 1 画素で焼く時に、縮めた行から落ちて壁が消える）。
+  for (let x = x0; x <= x1; x++)
+    for (const [y, yi] of [[y0, y0 + 1], [y1, y1 - 1]]) {
+      const top = wall + Math.floor(hh(x >> 1, y, 0, s) * 2.5);
+      for (let z = 1; z <= top; z++) if (!(y === y1 && x >= dx0 && x <= dx1)) { m.put(x, y, z, stone(x, y, z)); m.put(x, yi, z, stone(x, yi, z)); }
+    }
+  for (let y = y0; y <= y1; y++)
+    for (const [x, xi] of [[x0, x0 + 1], [x1, x1 - 1]]) {
+      const top = wall + Math.floor(hh(x, y >> 1, 1, s) * 2.5);
+      for (let z = 1; z <= top; z++) { m.put(x, y, z, stone(x, y, z)); m.put(xi, y, z, stone(xi, y, z)); }
+    }
+  // 閉じた板戸：戸の枠と、明るい茶の板、鉄の帯（崩れた家なのに戸だけが閉じたまま立っていると、一目で分かるように）。戸も膝より高い。
+  const door = (x: number, y: number, z: number): number => jit(shade(pick(C.wood, x, z >> 2, s + 5), x % 2 ? 1.55 : 1.35), x, y, z, 0.06); // 灰色の石と色で分かれる茶の板
+  for (const y of [y1, y1 - 1]) {
+    for (let z = 1; z <= wall; z++) for (const x of [dx0 - 1, dx1 + 1]) m.put(x, y, z, jit(C.timber[1], x, y, z, 0.06));
+    for (let x = dx0 - 1; x <= dx1 + 1; x++) m.put(x, y, wall + 1, jit(C.timber[1], x, y, wall + 1, 0.06));
+    for (let x = dx0; x <= dx1; x++) for (let z = 1; z <= wall; z++) m.put(x, y, z, z === 3 || z === wall - 2 ? shade(C.iron, 1.3) : door(x, y, z));
+  }
+  // 内から渡した閂と、押し当てた長持。
+  m.box(dx0 - 2, y1 - 2, 5, dx1 + 2, y1 - 2, 5, dark);
+  m.box(dx0 - 1, y1 - 6, 1, dx1 + 1, y1 - 3, 4, (x, y, z) => (z === 4 || x === dx0 - 1 || x === dx1 + 1 ? dark(x, y, z) : plank(x, y, z)));
+  // 寝床（木の枠に藁）。家の真ん中に置く（描く側が骸の絵を家の内の形で切って重ねるので、壁ぎわだと骸が壁に隠れる）。
+  m.box(6, 17, 1, 32, 23, 2, dark);
+  m.box(7, 18, 3, 31, 22, 3, (x, y, z) => jit(pick(C.thatch, x, y, s + 4), x, y, z, 0.08));
+  // 隅の冷えた炉。
+  m.box(x1 - 5, y1 - 7, 1, x1 - 2, y1 - 4, 2, stone);
+  m.box(x1 - 4, y1 - 6, 2, x1 - 3, y1 - 5, 2, jit(C.char[0], 0, 0, 0, 0));
+  // 落ちた屋根の木。
+  m.beam([x0 + 2, y0 + 24, 1], [x0 + 12, y0 + 27, 1], 0.6, dark);
+  m.beam([x1 - 3, y0 + 3, 1], [x1 - 12, y0 + 6, 2], 0.6, dark);
+  return m;
+}
+/** 閉ざした家の壁のいちばん低い高さ（膝より高く）。描く側は、寝床の骸をこの高さの家の内の形で切る。 */
+export const HUT_WALL_Z = 11;
+/** 閉ざした家の内（壁の内側）の半ばの広さ（模型の真ん中から、横と前後）。 */
+export const HUT_IN_U = 15, HUT_IN_V = 15;
+
+/** 燻る灰の床：灰色の灰に炭のかけらが混じり、ところどころ残り火が赤く覗く。縁は焦げた土。 */
+function ashBed(): VoxelModel {
+  const W = 46, D = 32;
+  const m = new VoxelModel(W, D, 1);
+  const s = 970;
+  for (let y = 0; y < D; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), r = Math.hypot(dx, dy) + (hh(x >> 2, y >> 2, 0, s) - 0.5) * 0.4;
+      if (r > 1) continue;
+      const k = hh(x >> 1, y >> 1, 0, s + 1);
+      const c = r > 0.82 ? jit(0x2a2420, x, y, 0, 0.1) : k < 0.04 ? 0xb4552a : k < 0.2 ? jit(0x1a1614, x, y, 0, 0.1) : jit(pick([0x6e6a62, 0x625e56, 0x7a756c], x, y, s), x, y, 0, 0.08);
+      m.put(x, y, 0, c);
+    }
+  return m;
+}
+
+/** 焼け落ちた梁：太い梁が三本、交わって倒れる。炭の黒に、上の面の灰と、割れ目の残り火。 */
+function charBeams(): VoxelModel {
+  const m = new VoxelModel(40, 30, 8);
+  const s = 980;
+  const char = (x: number, y: number, z: number): number => (z >= 3 && hh(x >> 1, y >> 1, z, s) < 0.5 ? jit(0x6a665e, x, y, z, 0.08) : hh(x, y, z, s + 1) < 0.05 ? 0xb4552a : jit((x + y) % 3 ? 0x1e1a17 : 0x2c221a, x, y, z, 0.08));
+  m.beam([2, 6, 1.6], [37, 10, 1.6], 1.6, char);
+  m.beam([6, 26, 1.6], [30, 4, 4.6], 1.5, char);
+  m.beam([20, 27, 1.4], [38, 20, 1.4], 1.3, char);
   return m;
 }
 

@@ -1,6 +1,7 @@
 // NPC の騎士と、プレイヤーだけの役目を NPC にも広げること（設計書 §26 I・J・§29）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
 import * as Npc from '../../src/game/npc';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
@@ -13,8 +14,8 @@ import * as Life from '../../src/game/life';
 import * as Travel from '../../src/game/travel';
 import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
-import { cellCenter, standCell } from '../../src/world/nav';
-import { CELL } from '../../src/game/constants';
+import { cellCenter, findPath, residentPassable, standCell } from '../../src/world/nav';
+import { CELL, RAID_RANGE } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 const dayLenOf = (g: Game) => dayLen(g.cal, g.clock.day);
 
@@ -233,7 +234,7 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const { s, n } = village(g);
     Npc.residentOf(g, n)!.skills!.fight = 100;
     n.gear = { sword: 2, armor: 2, shield: 1 };
-    s.lossDay = g.clock.day;
+    s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で覚える）
     n.assaultDay = -99;
     const before = g.deeds.filter((d) => d.kind === 'altar').length;
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
@@ -276,11 +277,18 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
 });
 
 describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
-  /** 騎士の集落から、騎士が往き来できる近さ（RAID_RANGE の内）に廃村のある世界。 */
-  const ironGame = () => newGame(3);
+  /** 騎士のいる集落のうち、取りに行ける範囲（RAID_RANGE）に廃村があるもの（どの集落かは世界の並びで変わる）。 */
+  const ironVillage = (g: Game) => {
+    const nearestRuinD = (o: Settlement) => Math.min(...g.world.sites.filter((t) => t.kind === 'ruin').map((t) => Math.hypot(t.x - o.x, t.y - o.y)));
+    return g.settlements.find((o) => o.id !== g.homeSid && Oath.knightsOf(g, o).length > 0 && nearestRuinD(o) < RAID_RANGE * 0.9);
+  };
+  /** そういう集落のある世界（シード 3 から順に探す）。 */
+  const ironSeed = (() => { for (let sd = 3; sd < 40; sd++) if (ironVillage(newGame(sd))) return sd; throw new Error('鉄を取りに行ける集落のある世界がない'); })();
+  const ironGame = () => newGame(ironSeed);
   /** 騎士の集落に鍛冶場と鍛冶屋を置き、鉄を空にし、近くに鉄の残る鎮まった廃村を作る。 */
   function needsIron(g: Game) {
-    const { s, n } = village(g);
+    const s = ironVillage(g)!;
+    const n = knightOf(g, s)!;
     const p = findSpot(g, s, 'smithy');
     const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p!.x, p!.y, 0, true);
     sm.progress = 1;
@@ -353,9 +361,21 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     const { s, n, ruin } = needsIron(g);
     teleport(g, s.x, s.y + 60);
     expect(g.detailed.has(s.id)).toBe(true);
-    // 往復できる近さに廃村を寄せる。
-    ruin.x = s.x + 500; ruin.y = s.y;
-    g.world.piles.forEach((q) => { if (q.siteId === ruin.id) { q.x = ruin.x + (q.x % 30); q.y = ruin.y + (q.y % 20); } });
+    // 往復できる近さに廃村を寄せる。寄せた先が崖や水なら掘りに行けないので、山の前（掘る時に立つ所）がどれも歩けて、
+    // 騎士から道が引ける向きを探す。
+    const piles = g.world.piles.filter((q) => q.siteId === ruin.id);
+    const spotsAt = (x: number, y: number) => piles.map((q) => ({ x: x + (q.x % 30), y: y + (q.y % 20) }));
+    const reachable = (x: number, y: number) => spotsAt(x, y).every((p) =>
+      residentPassable(g.world, g.world.cellOf(p.x, p.y + 10)) && findPath(g.world, n.x, n.y, p.x, p.y + 10, -1, 20000) != null);
+    let to: { x: number; y: number } | undefined;
+    for (let i = 0; i < 24 && !to; i++) {
+      const a = (i / 24) * Math.PI * 2, x = s.x + Math.cos(a) * 500, y = s.y + Math.sin(a) * 500;
+      if (reachable(x, y)) to = { x, y };
+    }
+    expect(to).toBeDefined();
+    const spots = spotsAt(to!.x, to!.y);
+    ruin.x = to!.x; ruin.y = to!.y;
+    piles.forEach((q, i) => { q.x = spots[i].x; q.y = spots[i].y; });
     g.clock.t = dayLenOf(g) * 0.4;
     // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
     n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;
@@ -521,11 +541,12 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     const st = g.world.sites.find((o) => Miasma.altarUp(g, o))!;
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
-    g.body.x = st.altarX + 30; g.body.y = st.altarY + 150;
+    const f = g.world.altarFront(st); // 穢れの元は大きいので、その前の立てる所から測る
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
     // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);
     g.undead = g.undead.filter((u) => u.leash !== st.id);
-    n.x = st.altarX; n.y = st.altarY + 40;
+    n.x = f.x; n.y = f.y;
     n.assault = st.id;
     run(g, 2);
     expect(n.duel).toBe(st.id);

@@ -6,7 +6,7 @@ import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
-import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse } from '../helpers/game';
+import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, altarApproach } from '../helpers/game';
 
 const STEP = 1 / 30;
 
@@ -17,18 +17,29 @@ function clearLine(g: Game, a: { x: number; y: number }, b: { x: number; y: numb
   return true;
 }
 
-/** 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。 */
+/**
+ * 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。
+ * 行ける向きのうち、樹にいちばん近い所を選ぶ（最初に見つかった向きだと、廃村の向こう側から樹まで歩く間に試しの時間が尽きることがある）。
+ */
 function openApproach(g: Game, s: Site): { x: number; y: number } {
+  const trees = guardsOf(g, s).filter((u) => u.kind === 'tree');
+  let best: { x: number; y: number } | null = null, bestD = Infinity;
   for (let a = 0; a < 6.3; a += 0.05) {
     const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
-    if (clearLine(g, at, s) && guardsOf(g, s).every((u) => u.kind !== 'tree' || clearLine(g, at, u))) return at;
+    if (!clearLine(g, at, s) || !trees.every((u) => clearLine(g, at, u))) continue;
+    const d = trees.length ? trees.reduce((m, u) => Math.min(m, Math.hypot(u.x - at.x, u.y - at.y)), Infinity) : 0;
+    if (d < bestD) { bestD = d; best = at; }
   }
-  throw new Error('廃村へまっすぐ入れる向きがない');
+  if (!best) throw new Error('廃村へまっすぐ入れる向きがない');
+  return best;
 }
 
 test('遠征から浄化まで、一続きに進められる', () => {
   const g = newGame();
-  const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
+  // ほかの集落の騎士や見張りが祭壇に挑みに行けない廃村（夜のうちに先に砕かれないように。§26 J）。そのうち自分の集落にいちばん近い物。
+  const ruin = g.world.sites
+    .filter((s) => s.kind === 'ruin' && g.settlements.every((o) => o === g.home || Math.hypot(o.x - s.x, o.y - s.y) >= Miasma.REACH_R))
+    .sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
   const defend = (input?: () => ReturnType<ReturnType<typeof fighter>>) => ({ step: STEP, input: () => { guard(g); return input ? input() : null; } });
 
   // 廃村の番人を片付け、瓦礫を漁って鉄を上限まで運ぶ。
@@ -45,7 +56,8 @@ test('遠征から浄化まで、一続きに進められる', () => {
   const at2 = openApproach(g, ruin);
   teleport(g, at2.x, at2.y);
   const fight2 = fighter(g, undefined, STEP);
-  run(g, 60, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
+  // 途中で湧いた屍者とも戦うので、樹を倒し終えるまでの時間には幅を持たせる。
+  run(g, 120, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);
   g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
   for (const { p, i } of g.world.piles.map((p, i) => ({ p, i })).filter((o) => o.p.siteId === ruin.id).slice(0, 4)) {
@@ -81,8 +93,9 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 剣を手に祭壇の主を討ち、祭壇を砕いて、浄化まで仕上げる。
   while (g.night) run(g, 5, defend());
   toDay(g);
-  teleport(g, ruin.altarX, ruin.altarY + Ex.LORD_WAKE + 10);
-  run(g, 3, { step: STEP, input: () => walk(g, 0, -1, { x: ruin.altarX, y: ruin.altarY }), until: () => !!Ex.lordOf(g, ruin.id) });
+  const near = altarApproach(g, ruin, Ex.LORD_WAKE + 10);
+  teleport(g, near.x, near.y);
+  run(g, 3, { step: STEP, input: () => walk(g, near.dx, near.dy, { x: ruin.altarX, y: ruin.altarY }), until: () => !!Ex.lordOf(g, ruin.id) });
   const lord = Ex.lordOf(g, ruin.id)!;
   expect(lord).toBeDefined();
   const hit = fighter(g, () => (lord.deadT <= 0 ? lord : null), STEP);

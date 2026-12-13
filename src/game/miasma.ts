@@ -57,7 +57,25 @@ export function calming(g: Game, s: Site): boolean {
 
 /** 場所の状態の名前。 */
 export function stateName(g: Game, s: Site): string {
-  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : '祭壇がある';
+  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : s.source ? '穢れている' : '祭壇がある';
+}
+
+/** 祭壇か穢れの元かの呼び名（設計書 §51。廃村は穢れの元、墓所と特別な場所はまだ祭壇）。 */
+export function altarName(s: Site): string {
+  return s.source?.name ?? '祭壇';
+}
+
+/** 「◯◯の跡の病み死者の水車」「◯◯の祭壇」。 */
+export function altarAt(s: Site): string {
+  return `${s.name}の${altarName(s)}`;
+}
+
+/**
+ * 主を討った後の一手の言葉。祭壇は打ち砕く。穢れの元は倒す相手ではない物なので、ひざまずいて祈り鎮める
+ * （主の骸を火に送って締める形は §51 の次の段階）。
+ */
+export function quell(s: Site): { now: string; did: string; can: string; done: string } {
+  return s.source ? { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' } : { now: '砕く', did: '砕いた', can: '砕ける', done: '砕かれた' };
 }
 
 /** 最初の濃さ（始まる前の歴史から。§20）。 */
@@ -143,12 +161,13 @@ export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, 
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
-  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
-  else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
-  g.markYear(2, `${s.name}の祭壇が砕かれた`);
+  const what = `${s.name}の${altarName(s)}`, q = quell(s);
+  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${q.did}。`, 'good', true);
+  else g.addLog(`${what}を${q.did}。この地からは、もう死者は湧かない。`, 'good', true);
+  g.markYear(2, `${what}が${q.done}`);
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
   if (!by || near) {
-    g.banner = { text: '祭壇を砕いた', sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
+    g.banner = { text: `${altarName(s)}を${q.did}`, sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
     g.addLog(`${s.name}の土には、まだ穢れが残っている（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, 'info');
   }
 }
@@ -223,8 +242,8 @@ export function raiseAltar(g: Game, s: Site): void {
   if (s.special === 'bridge' && wasClean) { g.world.breakBridge(); g.navDirty = true; }
   g.flowDirty = true;
   g.deeds.push({ kind: 'defiled', day: g.clock.day, site: s.id });
-  g.addLog(`${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
-  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に祭壇の主が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
+  g.addLog(s.source ? `${s.name}の${s.source.name}が、また穢れた。弔われぬ死が積もりすぎた。主が戻った。` : `${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
+  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に${s.source ? '主' : '祭壇の主'}が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
 }
 
 function nearestLiving(g: Game, s: Site): Settlement | undefined {

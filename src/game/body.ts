@@ -88,7 +88,7 @@ export function comboStep(g: Game): ComboStep {
 
 export function createBody(x: number, y: number): Body {
   return {
-    x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
+    x, y, facing: Math.PI / 2, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
     invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
     gear: { sword: 0, armor: 0, shield: 0 }, channel: null,
@@ -105,7 +105,7 @@ export function lightRadius(k: Body): number {
  * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {
-  if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel?.kind)) return null;
+  if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel)) return null;
   const c = Math.cos(k.facing), s = Math.sin(k.facing);
   return { x: k.x + s * PLANT_SIDE - c * PLANT_BACK, y: k.y - c * PLANT_SIDE - s * PLANT_BACK };
 }
@@ -116,7 +116,7 @@ const PLANT_SIDE = 6, PLANT_BACK = 8;
  * 下ろしていなければ null。
  */
 export function laidCorpse(k: Body): { x: number; y: number } | null {
-  if (k.dead || k.corpse == null || !plantsTorch(k.channel?.kind)) return null;
+  if (k.dead || k.corpse == null || !plantsTorch(k.channel)) return null;
   const c = Math.cos(k.facing), s = Math.sin(k.facing);
   return { x: k.x - s * LAY_SIDE - c * LAY_BACK, y: k.y + c * LAY_SIDE - s * LAY_BACK };
 }
@@ -484,7 +484,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
     const at = Watch.heroBleed(g);
-    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot, at.perch);
   }
   if (k.hp <= 0) bodyDown(g);
 }
@@ -508,7 +508,8 @@ export function heroDies(g: Game, cause: string): void {
   if (k.grip != null) Downed.release(g);
   k.down = undefined;
   const r = Hero.heroOf(g);
-  if (r && r.alive) { die(g, r, cause); return; }
+  // 主人公が死ぬのは、いつも敵に倒された時（倒れたまま血を流し尽くしたのも）。
+  if (r && r.alive) { die(g, r, cause, false, true); return; }
   k.dead = true;
   k.action = 'down';
   k.actionT = 0;
@@ -749,11 +750,11 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const n = g.fx.length;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
-    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly, perch: { bid: p.bid, z: p.z, body: p.z } }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
     g.play('bow', p.x, p.y, 0.6);
   } else {
     s.stock.stone -= 1;
-    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly });
+    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly, perch: { bid: p.bid, z: p.z, body: p.z } });
     g.play('heave', p.x, p.y, 0.5);
   }
   g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, arrow: bow && g.fx.length > n ? g.fx[n] : undefined, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });

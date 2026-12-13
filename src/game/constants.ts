@@ -1,6 +1,6 @@
 // 世界と時間の定数。設計書 §3・§4 に対応。
 
-/** 世界の広さ（元ゲームと同じ。設計書 §3）。 */
+/** 世界の広さ（参考の箱庭ゲームに合わせた。設計書 §3）。 */
 export const WORLD_W = 6144;
 export const WORLD_H = 3072;
 /** 経路探索のグリッドの大きさ。 */
@@ -15,7 +15,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3 };
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;
