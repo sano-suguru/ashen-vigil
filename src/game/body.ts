@@ -484,7 +484,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
     const at = Watch.heroBleed(g);
-    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot, at.perch);
   }
   if (k.hp <= 0) bodyDown(g);
 }
@@ -750,11 +750,11 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const n = g.fx.length;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
-    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly, perch: { bid: p.bid, z: p.z, body: p.z } }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
     g.play('bow', p.x, p.y, 0.6);
   } else {
     s.stock.stone -= 1;
-    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly });
+    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly, perch: { bid: p.bid, z: p.z, body: p.z } });
     g.play('heave', p.x, p.y, 0.5);
   }
   g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, arrow: bow && g.fx.length > n ? g.fx[n] : undefined, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });

@@ -2564,11 +2564,11 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
-        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('bow', p.x, p.y, 0.45);
       } else {
         home.stock.stone -= 1;
-        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45 });
+        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
@@ -3205,7 +3205,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   // 家の中で壁越しに啜られた血は、外からは見えない（描けば屋根の上に出る）。
   if (r.inside == null) {
     const at = Watch.bleedOf(g, r);
-    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot, at.perch);
   }
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
