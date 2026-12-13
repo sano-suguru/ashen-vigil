@@ -21,6 +21,8 @@ const ASH_RATE = 4 / LANE_MEAN, DUST_RATE = 2.5;
 const ASH_H0 = 40, ASH_H = 120, DUST_H0 = 6, DUST_H = 30;
 /** 灰と塵それぞれ、1 フレームに置き場所を引く数の上限。 */
 const SPOT_TRIES = 400;
+/** 灰と塵の出したい数を追う速さ（1 秒あたり）。 */
+const MOTE_EASE = 0.6;
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
@@ -408,7 +410,9 @@ export class Renderer {
   /** 建ち上がった時（ex.time）。足場を少しの間残して、建ったのを見せる。 */
   private builtAt = new Map<number, number>();
   /** 主人公のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
-  private atmo = { fog: 1, dark: 0, ash: 0, green: 0, haze: 0 };
+  private atmo = { fog: 1, dark: 0, green: 0, haze: 0 };
+  /** 灰と塵の、なめらかに追わせた出したい数（stepMotes）。 */
+  private moteWant = { ash: 0, dust: 0 };
   private dpr = 1;
   /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
   uiScale = 2;
@@ -669,6 +673,7 @@ export class Renderer {
     this.piles.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.moteWant = { ash: 0, dust: 0 };
     this.drift = new Drift(); // 前の世界の川を流れていた物も
     this.wind = new Wind();
     this.birds = new Birds();
@@ -1007,14 +1012,14 @@ export class Renderer {
   private updateAtmo(g: Game, dt: number): void {
     const k = g.body;
     const b = g.world.biomeAt(k.x, k.y);
-    const want = { fog: 1, dark: 0, ash: 0, green: 0, haze: 0 };
+    const want = { fog: 1, dark: 0, green: 0, haze: 0 };
     if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
     else if (b === B_FOREST) { want.dark = 0.28; want.fog = 1.1; }
-    else if (b === B_ASH) { want.ash = 1; want.haze = 1; want.dark = 0.2; want.fog = 1.35; }
+    else if (b === B_ASH) { want.haze = 1; want.dark = 0.2; want.fog = 1.35; }
     else if (b === B_HIGH) want.fog = 0.75;
     else if (b === B_BATTLE) { want.fog = 1.15; want.haze = 0.3; } // 古戦場は霧が少し灰色がかるだけで、灰は降らない
     const t = Math.min(1, dt * 0.6);
-    for (const key of ['fog', 'dark', 'ash', 'green', 'haze'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
+    for (const key of ['fog', 'dark', 'green', 'haze'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
   }
 
   // ---- 灯り・光る物・漂う粒（仕上げを使う時） ----
@@ -1378,7 +1383,10 @@ export class Renderer {
       }
       return sum / 40;
     };
-    const ashWant = smokeOnly ? 0 : ASH_RATE * mean(ashOf, ASH_H0 + ASH_H / 2) * area / (low ? 2200 : 1100);
+    // 出したい数は、なめらかに追わせる（升でならした濃さは、カメラが動くと筋に乗ったり外れたりして揺れる。荒野に入った時も、灰が少しずつ増える）。
+    const ease = Math.min(1, dt * MOTE_EASE), mw0 = this.moteWant;
+    mw0.ash += ((smokeOnly ? 0 : ASH_RATE * mean(ashOf, ASH_H0 + ASH_H / 2) * area / (low ? 2200 : 1100)) - mw0.ash) * ease;
+    const ashWant = smokeOnly ? 0 : mw0.ash;
     // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
     // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
     const wx = SMOKE_WEATHER[mw];
@@ -1499,7 +1507,10 @@ export class Renderer {
       }
     }
     const dustOf = (x: number, y: number) => dustAt_(W0, x, y);
-    const dustWant = dk < 0.3 && !wet && !smokeOnly ? DUST_RATE * mean(dustOf, DUST_H0 + DUST_H / 2) * area / (low ? 6000 : 3000) : 0;
+    // 雪の積もった日は、乾いた土が見えないので塵は舞わない。
+    const dry = dk < 0.3 && !wet && !smokeOnly && snowStep(g.cal, g.clock.day) === 0;
+    mw0.dust += ((dry ? DUST_RATE * mean(dustOf, DUST_H0 + DUST_H / 2) * area / (low ? 6000 : 3000) : 0) - mw0.dust) * ease;
+    const dustWant = smokeOnly ? 0 : mw0.dust;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
     // 回した画面の範囲（持ち上がった地面の分も含む）からくじで点を選び、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。

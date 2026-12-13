@@ -1,6 +1,6 @@
 // 宙を舞う塵と降る灰の濃さ（設計書 §15「置き場所の決まり」の 3）：一様に散らさず、原因のある所に濃く出す。
 import { describe, expect, test } from 'vitest';
-import { ashAt, dustAt } from '../../src/render/airborne';
+import { ashAt as ashAt_, dustAt as dustAt_ } from '../../src/render/airborne';
 import { B_ASH } from '../../src/world/terrain';
 import { G_ROAD, G_GRASS, G_FOREST, G_WATER, G_FIELD, G_SWAMP } from '../../src/world/world';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
@@ -9,6 +9,7 @@ import { newGame } from '../helpers/game';
 // 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
 const ROAD = G_ROAD, GRASS = G_GRASS, FOREST = G_FOREST, WATER = G_WATER, FIELD = G_FIELD, SWAMP = G_SWAMP, ASH = B_ASH;
 const WW = WORLD_W, WH = WORLD_H;
+const ashAt = ashAt_, dustAt = dustAt_;
 
 /** 世界を決まった間隔で歩いた点（くじは引かない）。 */
 function grid(step: number): [number, number][] {
@@ -53,7 +54,8 @@ describe('灰', () => {
     let inside = 0, insideN = 0, far = 0, farN = 0, farAlways = 0;
     for (const [x, y] of grid(40)) {
       // 荒野が風上へ運ぶ遠さ（320）より十分遠くまで、まわりに荒野がない点を「遠い」とする。
-      let near = false;
+      // ashAt が見る、ちょうど風上の点も見る。
+      let near = [150, 320].some((d) => w.biomeAt(x - Math.cos(0.4) * d, y - Math.sin(0.4) * d) === ASH);
       for (let r = 0; r <= 480 && !near; r += 20) for (let k = 0; k < 24 && !near; k++) near = w.biomeAt(x + Math.cos(k * 0.2618) * r, y + Math.sin(k * 0.2618) * r) === ASH;
       if (w.biomeAt(x, y) === ASH) { inside += ashAt(w, x, y, 0.4, false); insideN++; }
       else if (!near) {
@@ -63,6 +65,7 @@ describe('灰', () => {
       }
     }
     expect(insideN).toBeGreaterThan(50);
+    expect(farN).toBeGreaterThan(50);
     expect(inside / insideN).toBeGreaterThan(0.2);
     expect(far).toBe(0);
     expect(farAlways / farN).toBeGreaterThan(0.03);
