@@ -48,10 +48,12 @@ async function shot(p, part, name) {
 async function settleGround(p, name) {
   // 止めた update は引数のない関数（Game の update は引数が二つ）。
   const froze = await p.evaluate(() => { const g = window.__av.game; if (g.update.length === 0) return false; window.__settleUpd = g.update; g.update = () => {}; return true; });
-  const ok = await p.waitForFunction(() => {
+  // 雪の段の替わり目は、日を替えた後に描くフレームで始まるので、待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、替わり目も焼き直しもなく、すぐ済んだと見てしまう）。
+  const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
+  const ok = await p.waitForFunction((f0) => {
     const { game: g, renderer: r } = window.__av, G = r.ground;
-    return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
-  }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+    return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+  }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
   if (!ok) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
   return () => froze ? p.evaluate(() => { window.__av.game.update = window.__settleUpd; }) : undefined;
 }
@@ -615,7 +617,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(1400);
   // 28 の冬から春の日へ戻したので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
-  await settleGround(p, '32_priest_cleansing');
+  if (want('32_priest_cleansing') || want('33_altar_ruin')) await settleGround(p, '32_priest_cleansing');
   if (await shot(p, 'b', '32_priest_cleansing')) return;
   // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
   await p.evaluate(() => {

@@ -139,10 +139,12 @@ for (const seed of SEEDS) {
       // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
       // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段の絵へ溶かし終えるまで）も待つ。
       // 待ちきれなければ、そのまま撮って知らせる。
-      const ready = await p.waitForFunction(() => {
+      // 待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、雪の替わり目も焼き直しも始まっておらず、すぐ済んだと見てしまう）。
+      const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
+      const ready = await p.waitForFunction((f0) => {
         const { game: g, renderer: r } = window.__av, G = r.ground;
-        return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
-      }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+        return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+      }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
       if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
       await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）
