@@ -14,7 +14,7 @@ import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
 import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
-import { foldRaid } from './undead';
+import { foldRaid, wraithsOf, USTATS as USTATS_ } from './undead';
 import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer, flee, ruinDawn } from './travel';
 import * as Funeral from './funeral';
@@ -251,7 +251,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
-  const fires = own.filter((b) => (b.type === 'brazier' || b.type === 'watchtower') && isStanding(b) && !b.unlit).length;
+  const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.1 + fires * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
@@ -273,9 +273,80 @@ function heroGuards(g: Game, s: Settlement): boolean {
   return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
 
-/** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
-export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize): void {
+/**
+ * 死霊一体が一晩に籠もった人を啜り殺す見込み（灯っている火のない集落で）。一人ずつ動かす集落と同じ数え方（sim:raid の死霊の死者）で
+ * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（屍車・群れなど）は
+ * wraithsOf では見ず、この割合に含めて合わせてある。
+ */
+const WRAITH_KILL = 0.085;
+
+/** 灯っている火（篝火と見張り台の火籠）の数。 */
+function litFires(g: Game, s: Settlement): number {
+  return g.bOf(s).filter((b) => (b.type === 'brazier' || b.type === 'watchtower') && isStanding(b) && !b.unlit).length;
+}
+
+/** 守りの数字に数える守り手か（外の持ち場に立つ）。 */
+function guarding(g: Game, r: Resident): boolean {
+  return r.job === 'knight' || (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid);
+}
+
+/** 数字の夜襲で、死霊 wraiths 体に啜り殺される人の見込み（sim:raid の見込みにも使う）。 */
+export function wraithDeaths(g: Game, s: Settlement, wraiths: number): number {
+  return wraiths * WRAITH_KILL / (1 + litFires(g, s));
+}
+
+/**
+ * 数字の夜襲の、死霊の分：死霊は柵も壁も抜け、柵も叩かない。そこで守りの数字とは別に、群れに入る死霊の数と灯っている火の数で、家の
+ * 中の人を啜り殺す。一人ずつ動かす集落と同じく、籠もっていても助からない夜があり、篝火を足した集落ほど人を失いにくい（死霊に
+ * 奪われた人は Residents.die が数え、その集落は篝火を足す）。最後の一人は残す（集落が落ちる夜は、強さと守りの差で決め、逃げ延びる
+ * 者も出す）。啜り殺した人数を返す。
+ */
+function wraithNight(g: Game, s: Settlement, wraiths: number): number {
+  const expect = wraithDeaths(g, s, wraiths);
+  if (expect <= 0) return 0; // 死霊の来ない夜は、くじも引かない（ほかの数字の夜のくじの並びを変えない）
+  let deaths = Math.floor(expect + g.rng.next());
+  if (deaths <= 0) return 0;
+  // 守り手は外の持ち場に立つので、家の中で眠る人から。匿われた・柵の外の小屋の・獣の姿の・倒れ伏した人は、家で眠っていない。
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid && !guarding(g, r) && !r.hidden && r.exiled == null && r.beast == null && !r.down);
+  deaths = Math.min(deaths, g.rOf(s).filter((r) => r.id !== g.heroRid).length - 1);
+  // 灯っている火（と聖堂）から遠い家の人ほど狙われやすい（火のそばの家は灯りで弱った死霊しか届かない）。
+  const lights = g.bOf(s).filter((b) => isStanding(b) && (b.type === 'chapel' || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
+  const weight = (r: Resident) => {
+    const h = g.building(r.inside ?? r.homeId) ?? r; // 籠もっている所（聖堂へ逃げた人は聖堂）
+    return 20 + (lights.length ? Math.min(...lights.map((b) => dist(b.x, b.y, h.x, h.y))) : 200);
+  };
+  let n = 0;
+  while (deaths-- > 0 && pool.length) {
+    const ws = pool.map(weight), sum = ws.reduce((a, b) => a + b, 0);
+    let x = g.rng.next() * sum, k = 0;
+    while (k < pool.length - 1 && x >= ws[k]) x -= ws[k++];
+    const r = pool.splice(k, 1)[0];
+    Residents.die(g, r, '死霊に命を啜られた');
+    n++;
+  }
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。柵を破られて死んだ時と同じ日付で覚える）。
+  if (n) s.lossDay = g.clock.day;
+  return n;
+}
+
+/**
+ * 主人公から遠くの集落の夜襲（と、一人ずつ動かしている集落の、夜明けまでに出なかった群れの残り）を、強さと守りの数字で決める。
+ * wraithShare は日暮れに組んだ群れの強さ 1 あたりの死霊の数（夜のうちに場所が浄められても、その夜の群れは変わらない。渡さなければ
+ * その夜の日付で見積もる）。wraithBack は、一人ずつ動いた後に畳んで返した死霊の数（もう家の中の人を襲ったので、数え直さない）。
+ */
+export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, wraithShare?: number, wraithBack = 0): void {
+  // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。
+  //   一人ずつ動かしている集落では、死霊の分を数字で決めない（籠もった人を襲う死霊は、その場で動いている。出なかった死霊が、見えない
+  //   まま人を奪わないように）。
   const def = defenseOf(g, s);
+  const night = g.clock.day - 1;
+  const wraiths = wraithShare != null ? power * wraithShare : wraithsOf(g, s, power, night);
+  if (!g.detailed.has(s.id)) {
+    const taken = wraithNight(g, s, Math.max(0, wraiths - wraithBack));
+    // 主人公の集落の死は、一人ずつ記録に出る。
+    if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
+  }
+  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは読み込みが巡るので、使う時に読む
   const excess = power - def;
   const own = g.bOf(s);
   if (excess <= 0) {
