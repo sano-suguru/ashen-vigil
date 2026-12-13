@@ -176,7 +176,7 @@ void main() {
     if (abs(v) < HALF && wall < 1.0 && !pad) {
       // 壁へ垂れ込んだ所：すぐそばの平らな所（上の縁なら台の上、下の縁なら足元）の絵を写す。
       vec2 p = v < 0.0 ? v_w.xy + up * (v + HALF + 1.0) : v_w.xy - up * (HALF - v + 1.0);
-      c = texture(u_tex, (p - u_org) / ${CHUNK.toFixed(1)});
+      c = ground(p);
     }
     if (wall > 0.0 && pad) {
       // 土台の下ろす所（render/lift.ts）。硬さの PAD_HARD を超えた分が石積みらしさ（0 は草の土手、1 は石積み）。
@@ -213,7 +213,7 @@ void main() {
       // 土の色は、すぐ上の平らな所の数か所をならした色（一か所を写すと、面を下りる間その色が続いて縦の縞になった）。
       vec2 top = up * (HALF + 1.0) + v_w.xy, tg = vec2(-up.y, up.x);
       vec3 earth = vec3(0.0);
-      for (int k = 0; k < 6; k++) earth += texture(u_tex, (top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2) * 2.0 - u_org) / ${CHUNK.toFixed(1)}).rgb;
+      for (int k = 0; k < 6; k++) earth += ground(top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2) * 2.0).rgb;
       earth /= 6.0;
       float dots = hash(cw + 41.0);
       vec3 ew = earth * mix(0.6, 0.92, lit) * (0.86 + dots * 0.22);
@@ -247,13 +247,10 @@ void main() {
       float k = mix(0.58, 0.96, lit) * (col > 0.6 ? 1.1 : col > 0.38 ? 1.0 : 0.86) * (streak > 0.85 ? 1.1 : streak < 0.2 ? 0.86 : 1.0) * strata;
       // 岩に混ぜる土の色は、台の上の数か所をならした色（焼いた地面の絵を引き伸ばすと、縦の縞になった）。
       // 拾うのは壁の上の端から、縁の白っぽい帯（cliffpaint.ts の rimAt）を越えたすぐ先：遠くで拾うと、段々に重なる崖では上の段の壁を拾う。
-      // 縁が台の上へはみ出した所（v が -HALF より小さい）は、その点から測る（端から測ると縁の帯にかかる）。塊の外に出た所は、塊の絵の端を引き伸ばした色になるので、自分の点の色にする。
+      // 縁が台の上へはみ出した所（v が -HALF より小さい）は、その点から測る（端から測ると縁の帯にかかる）。塊の外は、まわりの塊の絵から拾う。
       vec2 top = up * (max(v + HALF, 0.0) + 3.0) + v_w.xy, tg = vec2(-up.y, up.x);
       vec3 earth = vec3(0.0);
-      for (int q = 0; q < 6; q++) {
-        vec2 uv = (top + tg * (float(q) * 2.0 - 5.0) + up * float(q % 2) - u_org) / ${CHUNK.toFixed(1)};
-        earth += uv == clamp(uv, 0.0, 1.0) ? texture(u_tex, uv).rgb : c.rgb;
-      }
+      for (int k = 0; k < 6; k++) earth += ground(top + tg * (float(k) * 2.0 - 5.0) + up * float(k % 2)).rgb;
       earth /= 6.0;
       vec3 w = mix(earth, rock, 0.75) * k;
       c.rgb = mix(c.rgb, w, wall);
