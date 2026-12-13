@@ -131,8 +131,7 @@ export interface Resident {
   look: ResidentLook;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
   heading: number;
   moving: boolean;
   anim: number;
@@ -439,8 +438,7 @@ export interface Undead {
   kind: UndeadKind;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受ける。dir はこれを 4 方向に丸めた物（ドット絵で描く物の向き）。 */
+  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受け、描く向きもこれ。 */
   heading: number;
   hp: number;
   maxHp: number;
@@ -574,8 +572,7 @@ export interface Animal {
   kind: AnimalKind;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
   heading: number;
   hp: number;
   vx: number;
@@ -597,7 +594,6 @@ export interface Body {
   y: number;
   /** 向き（ラジアン、ワールド座標）。 */
   facing: number;
-  dir: 0 | 1 | 2 | 3;
   hp: number;
   maxHp: number;
   stamina: number;
@@ -883,7 +879,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number; /** 屍者を引いた時に借りた、まだ湧いていない屍者の数（§44） */ owed?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number; /** 屍者を引いた時に借りた、まだ湧いていない屍者の数（§44） */ owed?: number; /** 日暮れに組んだ群れの、強さ 1 あたりの死霊の見込みの数（数字で決める夜明けに、夜のうちに浄められた場所で変えない） */ wraithShare?: number; /** 一人ずつ動いた後に数字へ畳んで返した死霊の数（もう家の中の人を襲った。夜明けに死霊の分を数え直さない） */ wraithBack?: number } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];
@@ -909,13 +905,13 @@ export interface Settlement {
   cleanseDay?: number;
   /** 鐘つきが鐘を鳴らした日（§26 G）。 */
   belledDay?: number;
-  /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
+  /** 夜襲で人を失った日（その夜の日付。§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
   lossDay?: number;
   /** 篝火に薪をくべた日（夕暮れに一日一度。§6）。 */
   fireDay?: number;
   /** 死霊に命を啜られて死んだ人の数（家々の間に篝火を足す。§36）。 */
   wraithDead?: number;
-  /** 夜に建物が破られた日（騎士が誓いを破ったかを確かめるのに使う。§29）。 */
+  /** 夜に建物が破られた日（数字の夜襲で夜明けに決まった被害も、その夜の日付）。騎士が誓いを破ったかを確かめるのに使う（§29）。 */
   harmDay?: number;
   /** 最後に誰かがこの聖堂で誓いを立てた日（§29）。 */
   oathDay?: number;
@@ -963,7 +959,6 @@ export interface NpcKnight {
   x: number;
   y: number;
   facing: number;
-  dir: 0 | 1 | 2 | 3;
   hp: number;
   maxHp: number;
   action: 'none' | 'attack' | 'hurt' | 'down';

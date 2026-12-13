@@ -63,7 +63,24 @@ export type ModelName =
   | 'wetrock'
   | 'driftwood'
   | 'snag'
-  | 'boulder';
+  | 'boulder'
+  | 'wallpiece';
+
+/**
+ * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
+ * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
+ */
+export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep'] as const;
+export type PieceBase = (typeof PIECE_BASES)[number];
+/**
+ * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
+ * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
+ */
+export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3] };
+
+/** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
+const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
+  .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -122,6 +139,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   driftwood: 6,
   snag: 3,
   boulder: 3,
+  // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
+  wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length * 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -179,8 +198,69 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
+    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.base, pc.n, pc.p, pc.tight); }
   }
   return new VoxelModel(1, 1, 1);
+}
+
+/** n 等分した p 番目の切れの、模型の x の範囲（x0 から x1 の手前まで）。 */
+export function pieceSpan(w: number, n: number, p: number): [number, number] {
+  return [Math.round((w * p) / n), Math.round((w * (p + 1)) / n)];
+}
+
+/** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。tight は継ぎ目を重ねない切れ（pieceRange）。 */
+export function pieceVariant(base: PieceBase, v: number, n: number, p: number, tight = false): number {
+  const k = PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
+  if (k < 0) throw new Error(`切る数 ${n} の ${p} 番目の切れはない`);
+  return ((PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
+}
+
+/** wallpiece の番号から、元の物・型・切る数・何番目の切れ・継ぎ目を重ねないか。 */
+export function pieceOf(code: number): { base: PieceBase; v: number; n: number; p: number; tight: boolean } {
+  const all = MODEL_VARIANTS.wallpiece, c = ((Math.trunc(code) % all) + all) % all, k = c >> 1;
+  const bv = Math.floor(k / PIECE_CODES.length), [n, p] = PIECE_CODES[k % PIECE_CODES.length];
+  return { base: PIECE_BASES[Math.floor(bv / 3)], v: bv % 3, n, p, tight: (c & 1) === 1 };
+}
+
+/**
+ * base を n 等分した p 番目の切れの、焼く模型の x の範囲（x0 から x1 の手前まで）。切れ目ごとに片側の切れを一列だけ隣へ延ばして重ねる：
+ * 切れごとに焼いた絵は画素の揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（脚・踏み段）のない列の側
+ * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
+ * 柵は重ねない（どの列にも杭が立ち、重ねると隣の高さに杭の半分が残る。杭と杭の間の細い隙間は、もともと杭の境に見える）。
+ * 透けて描く時（tight）も重ねない（重ねた列だけ二度塗られて濃くなる）。
+ */
+export function pieceRange(base: PieceBase, n: number, p: number, tight = false): [number, number] {
+  if (tight || base === 'palisade') return pieceSpan(MODEL_W[base], n, p);
+  const key = `${base}:${n}:${p}`;
+  let r = ranges.get(key);
+  if (!r) {
+    const m = buildModel(base, 0);
+    const stands = (x: number) => { for (let y = 0; y < m.d; y++) if (m.vox[m.idx(x, y, 0)]) return true; return false; };
+    /** 切れ目 x（左の切れの終わり）を、左の切れが右へ延ばして覆うか（でなければ右の切れが左へ延ばす）。 */
+    const leftCovers = (x: number) => !stands(x) || stands(x - 1);
+    let [x0, x1] = pieceSpan(m.w, n, p);
+    if (p > 0 && !leftCovers(x0)) x0--;
+    if (p < n - 1 && leftCovers(x1)) x1++;
+    r = [x0, x1];
+    ranges.set(key, r);
+  }
+  return r;
+}
+const ranges = new Map<string, [number, number]>();
+/** 切る物の模型の幅（ボクセル）。 */
+const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24 };
+
+/** 元の模型 src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
+export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number, tight = false): VoxelModel {
+  const [x0, x1] = pieceRange(base, n, p, tight);
+  const m = new VoxelModel(x1 - x0, src.d, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = 0; y < src.d; y++)
+      for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
+  m.smallStones = src.smallStones;
+  m.ox = x0;
+  m.src = src;
+  return m;
 }
 
 // ---------------------------------------------------------------------------
@@ -2044,11 +2124,70 @@ function noticeboard(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /**
- * 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。
+ * 鍛冶場の屋根（作業小屋だけ。棟は東西に通り、緩い勾配）。炉と太い煙突は小屋の東、北は背の石垣。揺らぎはどれも鍛冶場の事情から付ける。
+ * - 煤：煙突から降りる煙で、煙突に近い東の端ほど黒い（北の斜面に寄る）。
+ * - 苔：北の斜面の軒寄りだけ。炉の熱と煤の届く東では付かない。
+ * - 茅（段 0）：束の重なりが揃わず、段の縁が所々一つ先まで垂れる。炉から遠く湿った西ほど多い。東の端は火の粉を嫌って短く刈ってある。
+ * - スレート（段 2）：西の妻が風を受けて、西寄りほど段の縁の瓦が所々ずれて一つ先まで重なる。
+ * 勾配が緩いので、段の縁は 2 ボクセルごとに並ぶ。茅とスレートは焼く時に削らないので、縁を揃えないのは模型の形で行う。こけら（段 1）は色だけ。
+ */
+function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s: number, chim: { x: number; y: number }): void {
+  const kind = tier === 0 ? MAT.thatch : tier === 1 ? MAT.shingle : MAT.slate;
+  const ridgeY = (r.y0 + r.y1) / 2;
+  const top = (x: number, y: number) => info.top(x, y);
+  // 茅の東の端：火の粉を嫌って短く刈り、表の一層を落とす（下の層が残るので中は見えない）。
+  if (tier === 0)
+    for (let y = r.y0; y <= r.y1; y++)
+      for (const x of [r.x1, r.x1 - 1]) {
+        if (x === r.x1 - 1 && hh(x, y >> 1, 8, s) < 0.5) continue;
+        const z = top(x, y);
+        if (info.thick > 1 && m.get(x, y, z - 1)) m.put(x, y, z, 0);
+      }
+  // 段の縁を揃えない：棟側の段の表を、軒側へ一つ延ばす（くじの長さの続きで）。屋根の柱の中にだけ足す。
+  // 刈った後に延ばす（先に延ばすと、刈った所の上に延ばした束だけが浮いて残る）。棟の列は段の縁ではないので、その隣から。
+  if (tier !== 1) {
+    for (const dir of [-1, 1])
+      for (let y = Math.round(ridgeY) + dir; y >= r.y0 + 1 && y <= r.y1 - 1; y += dir) {
+        const ye = y + dir;
+        if (ye <= r.y0 || ye >= r.y1) break;
+        for (let x = r.x0 + 1; x < r.x1; ) {
+          const len = 2 + Math.floor(hh(x, y, 5, s) * 4);
+          const west = 1 - (x - r.x0) / (r.x1 - r.x0);
+          const p = tier === 0 ? 0.2 + 0.35 * west : 0.06 + 0.12 * west;
+          const on = hh(x, y, 6, s) < p;
+          for (let i = 0; i < (tier === 0 ? len : 1) && x + i < r.x1; i++) {
+            const xx = x + i, z = top(xx, y);
+            // 延ばす先の段が刈られていれば延ばさない（下が空いて浮く）。
+            if (!on || top(xx, ye) !== z - 1 || m.get(xx, ye, z) || !m.get(xx, ye, z - 1)) continue;
+            const c = m.get(xx, y, z);
+            if (c && matOf(c) === kind) m.put(xx, ye, z, withMat(shade(c & 0xffffff, 0.9), kind));
+          }
+          x += tier === 0 ? len : 2 + Math.floor(hh(x, y, 7, s) * 3);
+        }
+      }
+  }
+  // 色：煤と苔。柱の層をみな同じに塗る（表だけ塗ると、けらばと軒の切り口に下の層の明るい色が帯になって覗く）。
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let x = r.x0; x <= r.x1; x++) {
+      const d = Math.hypot((x - chim.x) / 1.2, y - chim.y) - 2.5 * hh(x >> 1, y >> 1, 9, s);
+      const soot = Math.min(1, Math.max(0, 1 - (d - 3) / 7));
+      const moss = soot === 0 && y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.92 - 0.25 * ((ridgeY - y) / (ridgeY - r.y0));
+      if (soot === 0 && !moss) continue;
+      // 段の縁を延ばした束・瓦（top + 1）から、屋根の一番下の層まで。
+      for (let z = top(x, y) + 1; z > top(x, y) - info.thick; z--) {
+        const c = m.get(x, y, z);
+        if (!c || matOf(c) !== kind) continue;
+        const col = soot > 0 ? mix(c & 0xffffff, pick(C.char, x, y, 0), 0.8 * soot) : mix(c & 0xffffff, pick(C.moss, x, y, 0), 0.4);
+        m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), kind));
+      }
+    }
+}
+
+/**
+ * 鍛冶場。variant の 0〜2 が段階（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。
  * 遠目で家や倉と見分けられるよう、屋根は西の作業小屋だけに掛け、炉と金床は東の屋根のない庭に出す。
  * 炉の火は上から見え、炉の太い石の煙突が屋根より高く立つ。打ち上がった武具は南（戸口の側）の軒先と庭に並べる。
  */
-/** 鍛冶場。variant の 0〜2 が段（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。 */
 function smithy(variant = 0): VoxelModel {
   const m = new VoxelModel(34, 26, 32);
   const S = 901;
@@ -2071,9 +2210,14 @@ function smithy(variant = 0): VoxelModel {
   m.box(2, 22, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
   m.box(shedX1 - 1, 4, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
   // 屋根（作業小屋だけ）と、東西の妻（上半分だけ板張り）
-  const rs: RoofSpec = { x0: 0, y0: 0, x1: shedX1 + 2, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor(tier === 0 ? 'thatch' : tier === 1 ? 'shingle' : 'slate', S, 0.5) };
+  const rs: RoofSpec = { x0: 0, y0: 0, x1: shedX1 + 2, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor(tier === 0 ? 'thatch' : tier === 1 ? 'shingle' : 'slate', S, 0) };
   const ri = roof(m, rs);
-  gables(m, rs, ri, 2, 2, shedX1, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey));
+  // こけら葺きは焼く時に斜面へ削る。苔で湿る北の軒の西寄りの数枚がずり下がる。
+  if (tier === 1) m.shingleRoof = fineShingleRoof(rs, ri, [2, 6], [0, 0], 9);
+  // 炉の太い煙突（下で積む）の位置。屋根の煤はここから広がる。
+  const chim: Box = { x0: 23, y0: 3, x1: 27, y1: 5 };
+  smithyRoof(m, rs, ri, tier, S, { x: (chim.x0 + chim.x1) / 2, y: (chim.y0 + chim.y1) / 2 });
+  gables(m, rs, ri, 2, 2, shedX1, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey), m.shingleRoof ? 1 : 0);
   // 庭の北の背の低い石垣（炉の背）
   m.box(shedX1 + 1, 2, 0, 31, 2, 3, (x, y, z) => masonry(x, z, S + 6, x, y, { moss: 0.5, soot: 0.3 }));
 
@@ -2100,7 +2244,7 @@ function smithy(variant = 0): VoxelModel {
     m.box(fx0 + k, fy0, z, fx1 - k, 5 - (z > fz + 3 ? 1 : 0), z, (x, y, zz) => masonry(x + y, zz, S + 4, x, y, { moss: 0, soot: 0.7 }));
   }
   // 太い石の煙突（家の煙突の倍ほど太く、屋根の棟より高い）
-  chimney(m, 23, 3, 27, 5, fz + 7, 27, S + 5);
+  chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, fz + 7, 27, S + 5);
   // 煙突の頭に煤けた笠（一回り太い。煙突の笠石 z 28 と同じ高さ）。後ろに石の壁があっても、頭の形で煙突と分かる。
   for (let z = 27; z <= 28; z++) for (let y = 2; y <= 6; y++) for (let x = 22; x <= 28; x++) if (z === 28 || x === 22 || x === 28 || y === 2 || y === 6) m.put(x, y, z, pick(C.char, x, y, z));
   m.light(fcx + 0.5, fcy + 0.5, fz + 2, 70);

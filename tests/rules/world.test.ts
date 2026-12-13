@@ -297,12 +297,15 @@ describe('崩れた大橋の置き場所（§48）', () => {
       placeSpecial(rng: Rng, id: 'bridge'): boolean;
     };
     const SITE_EDGE = 550; // world.ts の SITE_EDGE
-    for (const seed of [7, 11, 12]) {
+    // 太い川に置ける所のある世界を三つ選ぶ（どの世界にあるかは川の形で変わる）。
+    let tried = 0;
+    for (let seed = 1; seed <= 30 && tried < 3; seed++) {
       const w = new World(seed), inner = w as unknown as Inner;
       const real = inner.bigRiverSpots();
       const farFromStarts = (p: { x: number; y: number }) => w.starts.every((st) => Math.hypot(st.x - p.x, st.y - p.y) >= 900);
       const placeable = real.filter((p) => farFromStarts(p) && inner.siteRoom(p.x, p.y, SPECIALS.bridge.r, 300, true, SITE_EDGE));
-      expect(placeable.length, `seed ${seed}: 置ける所がない`).toBeGreaterThan(0);
+      if (!placeable.length) continue;
+      tried++;
       const top = Array.from({ length: 30 }, () => ({ x: w.starts[0].x, y: w.starts[0].y, s: real[0].s + 1 }));
       inner.bigRiverSpots = () => [...top, ...real];
       w.brokenBridge = null;
@@ -312,6 +315,7 @@ describe('崩れた大橋の置き場所（§48）', () => {
       expect(farFromStarts(s)).toBe(true);
       expect(placeable.some((p) => p.x === s.x && p.y === s.y)).toBe(true);
     }
+    expect(tried).toBe(3);
   });
 });
 

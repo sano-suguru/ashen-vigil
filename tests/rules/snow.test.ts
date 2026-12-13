@@ -122,10 +122,20 @@ describe('地面を焼く', () => {
 
   test('冬は地面が雪の色になり、水のドットは冬でも雪にならない', () => {
     const g = newGame(), w = g.world;
-    // 水のかかる塊を探す。
-    let ck = -1;
-    for (let k = 0; k < w.ground.length && ck < 0; k++) if (w.ground[k] === G_WATER) ck = k;
-    const x = (ck % GRID_W) * CELL, y = Math.floor(ck / GRID_W) * CELL, cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+    // 水と草地がどちらもかかる塊を探す（水の塊が森の中にあると、雪の積もる草地がない）。
+    // 重い繰り返しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    const per = CHUNK / CELL, seen = new Set<number>(), W = GRID_W, WATER = G_WATER, GRASS = G_GRASS, gr = w.ground;
+    let cx = -1, cy = -1;
+    for (let k = 0; k < gr.length && cx < 0; k++) {
+      if (gr[k] !== WATER) continue;
+      const ccx = Math.floor((k % W) / per), ccy = Math.floor(Math.floor(k / W) / per), key = ccx + ccy * 4096;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let grass = 0;
+      for (let gy = ccy * per; gy < (ccy + 1) * per; gy++) for (let gx = ccx * per; gx < (ccx + 1) * per; gx++) if (gr[gx + gy * W] === GRASS) grass++;
+      if (grass > per * per * 0.1) { cx = ccx; cy = ccy; }
+    }
+    expect(cx).toBeGreaterThanOrEqual(0);
     const ground = new Ground(w);
     const before = bake(ground, w, cx, cy);
     ground.setSnow(SNOW_STEPS, []);

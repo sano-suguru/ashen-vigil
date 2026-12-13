@@ -12,3 +12,20 @@ export function worldsWithCause(cause: FallCause, n: number): World[] {
   }
   return out;
 }
+
+/** ok を満たす世界を、シード 1 から順に n 個まで探す（世界の並びに頼るテストが、決め打ちのシードを使わないように）。 */
+export function worldsWith(ok: (w: World) => boolean, n: number, maxSeed = 60): World[] {
+  const out: World[] = [];
+  for (let sd = 1; out.length < n && sd <= maxSeed; sd++) {
+    const w = new World(sd);
+    if (ok(w)) out.push(w);
+  }
+  return out;
+}
+
+/** ok を満たす世界の、いちばん小さいシード。 */
+export function seedWith(ok: (w: World) => boolean, maxSeed = 60): number {
+  const [w] = worldsWith(ok, 1, maxSeed);
+  if (!w) throw new Error('条件に合う世界がない');
+  return w.seed;
+}

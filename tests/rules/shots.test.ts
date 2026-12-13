@@ -9,7 +9,7 @@ import * as Motion from '../../src/game/motion';
 import { W_BOW, W_HUNT } from '../../src/game/height';
 
 function deer(g: Game, x: number, y: number, hp = 40): Animal {
-  const an: Animal = { id: g.id(), kind: 'deer', x, y, dir: 0, heading: 0, hp, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: x, homeY: y };
+  const an: Animal = { id: g.id(), kind: 'deer', x, y, heading: 0, hp, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: x, homeY: y };
   g.animals.push(an);
   return an;
 }

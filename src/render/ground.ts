@@ -868,6 +868,10 @@ export class Ground {
   private glList: (GlChunk & { e: Chunk })[] = [];
   /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
   private netGen = 0;
+  /** 地面の見た目の高さが変わった回数（崖を片付けた・土台を据え直した）。高さから決めた物の覚えを捨てる合図。 */
+  get liftGen(): number {
+    return this.netGen;
+  }
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
   /**
@@ -1177,15 +1181,20 @@ export class Ground {
     // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
     else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
-    while (performance.now() < end) {
+    for (;;) {
+      // 次の塊は時間が残っているかを見る前に探す。最後の塊を焼き終えた所で時間が切れても、焼くべき塊がなくなったと分かり、延ばした時間を戻せる。
+      let key = -1;
       if (!this.job) {
-        let key = stale.find((k) => this.chunks.get(k)?.stale) ?? -1;
+        key = stale.find((k) => this.chunks.get(k)?.stale) ?? -1;
         if (key < 0)
           for (let cy = ry0; cy <= ry1 && key < 0; cy++)
             for (let cx = rx0; cx <= rx1; cx++)
               if (!this.chunks.has(cx + cy * this.cols)) { key = cx + cy * this.cols; break; }
         if (key < 0) key = ring.find((k) => this.chunks.get(k)?.stale) ?? -1;
         if (key < 0) { this.hurry = false; return; }
+      }
+      if (performance.now() >= end) return;
+      if (!this.job) {
         const e = this.chunks.get(key);
         this.job = this.startBake(this.world, key % this.cols, Math.floor(key / this.cols), !!this.swap && (!e || (this.holding && !!e.redo)));
       }
