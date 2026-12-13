@@ -719,7 +719,9 @@ function mossTops(m: VoxelModel, amount: number, s: number, x0 = 0, y0 = 0, x1 =
       const z = groundTop(m, x, y);
       if (z < 1) continue;
       const n = vn(x, y, z, 3, s);
-      if (n > 1 - amount) m.put(x, y, z, jit(mix(m.get(x, y, z) & 0xffffff, pick(pal, x, y, z), 0.75), x, y, z, 0.08));
+      // 素材の印は残す（消すと、屋根や石の上の苔だけ壁の側面の明るさで、模様もなく焼かれる）。
+      const v = m.get(x, y, z);
+      if (n > 1 - amount) m.put(x, y, z, withMat(jit(mix(v & 0xffffff, pick(pal, x, y, z), 0.75), x, y, z, 0.08), matOf(v)));
     }
 }
 
