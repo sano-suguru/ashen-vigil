@@ -414,6 +414,8 @@ const BANK = 12;
 const PIER_LAND = 25;
 /** 桟橋の、置き場から水の上の先までの遠さと、芯から脇の杭までの幅（art/landmarks.ts の ferryPier の模型から測った値）。 */
 const PIER_WATER = 45, PIER_HALF_W = 14;
+/** 細い流れで桟橋を陸の側へずらす、いちばん大きな遠さ（これより細い流れでは、板が水の上にほとんど出ないので置かない）。 */
+const PIER_BACK_MAX = 30;
 /** 桟橋（芯から脇の杭まで）が通りに掛かるか。芯の上を細かく見る。 */
 function pierOnStreet(pier: Seg, streets: Seg[]): boolean {
   for (let k = 0; k <= 10; k++) {
@@ -422,10 +424,10 @@ function pierOnStreet(pier: Seg, streets: Seg[]): boolean {
   }
   return false;
 }
-/** 桟橋の真ん中の少し先から水の上の先まで、どこも水の上か。 */
-function overWater(landing: MarkSpot, pier: Seg, env: TownEnv): boolean {
+/** 水際（wx, wy）の少し先から桟橋の水の上の先まで、どこも水の上か（向こう岸に届かない）。 */
+function overWater(wx: number, wy: number, pier: Seg, env: TownEnv): boolean {
   for (let k = 1; k <= 8; k++) {
-    const t = k / 8, x = landing.x + (pier.bx - landing.x) * t, y = landing.y + (pier.by - landing.y) * t;
+    const t = k / 8, x = wx + (pier.bx - wx) * t, y = wy + (pier.by - wy) * t;
     if (env.water(x, y) >= 0) return false;
   }
   return true;
@@ -481,11 +483,17 @@ function ferryLanding(
       // 目印の体（MARK_R）より手前から探す（手前の向きが皆、水から始まらないように）。
       const phi = waterDir(p.x, p.y, env, MARK_R + BANK + CELL * 2, 32, MARK_R - CELL - 2);
       if (phi == null) continue;
-      // 桟橋の真ん中を水際に置く（岸の候補の所に置くと、板のほとんどが陸に乗り、先しか水に出なかった）。陸の端（杭と綱）は岸の上。
-      const e = env.water(p.x, p.y), landing = { x: p.x + Math.cos(phi) * e, y: p.y + Math.sin(phi) * e, rot: doorRot(phi) }, pier = pierSeg(landing);
+      // 桟橋の真ん中を水際に置き、板を水の上へ張り出す（岸の候補の所に置くと、板のほとんどが陸に乗り、先しか水に出なかった）。
+      // 川が桟橋より細ければ、板の先が向こう岸に届かない所まで陸の側へずらす（渡りきると橋に見え、向こう岸のマスを塞いだ）。
+      // ずらしても水の上に板がほとんど出ないほど細い流れには置かない。陸の端（杭と綱）は岸の上。
+      const c = Math.cos(phi), sn = Math.sin(phi), e = env.water(p.x, p.y), wx = p.x + c * e, wy = p.y + sn * e;
+      let width = 0;
+      while (width < PIER_WATER + 8 && env.water(wx + c * (width + 2), wy + sn * (width + 2)) < 0) width += 2;
+      const back = Math.max(0, PIER_WATER - (width - 4));
+      if (back > PIER_BACK_MAX) continue;
+      const landing = { x: wx - c * back, y: wy - sn * back, rot: doorRot(phi) }, pier = pierSeg(landing);
       if (env.water(pier.ax, pier.ay) < 0 || !(env.free?.(pier.ax, pier.ay) ?? true) || !(env.free?.(landing.x, landing.y) ?? true)) continue;
-      // 板の先まで水の上（細い流れでは桟橋が渡りきって向こう岸に乗り、橋に見えて向こう岸のマスを塞いだ）。
-      if (!overWater(landing, pier, env)) continue;
+      if (!overWater(wx, wy, pier, env)) continue;
       if (Math.hypot(landing.x - chapel.x, landing.y - chapel.y) < gap || Math.hypot(landing.x - mark.x, landing.y - mark.y) < LANDING_MARK_GAP) continue;
       // 桟橋は置き場から陸へも伸びるので、置き場だけでなく桟橋の芯で、陸の端（杭と綱）が広場・市・聖堂の跡・目印・通りに掛からないか見る。
       if ([square, market].some((q) => q && segDistance(q.x, q.y, pier) < q.r + PIER_HALF_W + 10)) continue;

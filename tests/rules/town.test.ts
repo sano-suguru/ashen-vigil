@@ -299,8 +299,9 @@ describe('町の跡の骨組み', () => {
     expect(Math.hypot(none.mark.x - cx, none.mark.y - cy), '目印は町の中に建つ').toBeLessThanOrEqual(R);
   });
 
-  test('桟橋は川の向こう岸に置かず、細い流れを渡りきらない（町と川の間に細い流れがあれば、桟橋は置かない）', () => {
-    // 町の東 1.2R に幅 24 の細い流れ、その先 2R から広い川。桟橋は向こう岸にも、細い流れを渡る橋のようにも置かない。
+  test('桟橋は川の向こう岸に置かず、細い流れを渡りきらない', () => {
+    // 町の東 1.2R に幅 24 の細い流れ、その先 2R から広い川。桟橋は向こう岸にも、細い流れを渡る橋のようにも置かない
+    // （細い流れの岸に置くなら陸の側へずらし、板の先は流れの中で止まる）。
     const cx = 1000, cy = 1000, R = 170;
     const water = (x: number) => { const u = x - cx; return Math.min(Math.max(R * 1.2 - u, u - R * 1.2 - 24), R * 2 - u); };
     for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
@@ -309,7 +310,8 @@ describe('町の跡の骨組み', () => {
       if (!landing) continue;
       const d = pierDir(landing.rot);
       expect(landing.x + Math.sin(landing.rot) * 25 - cx, '陸の端は手前の岸').toBeLessThan(R * 1.2);
-      for (let u = 6; u <= 45; u += 6) expect(water(landing.x + d.x * u), '板の先まで水の上').toBeLessThan(0);
+      expect(water(landing.x + d.x * 45), '板の先は流れの中').toBeLessThan(0);
+      expect(water(landing.x + d.x * 36), '板は水の上へ出る').toBeLessThan(0);
     }
   });
 
