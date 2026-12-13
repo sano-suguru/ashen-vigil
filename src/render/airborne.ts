@@ -27,6 +27,7 @@ function band(n: number, lo: number, hi: number): number {
 
 /** 晴れた乾いた昼に、(x, y) で塵がどれだけ舞うか 0..1。 */
 export function dustAt(w: World, x: number, y: number): number {
+  if (x < 0 || y < 0 || x >= WW || y >= WH) return 0; // 地図の外（暗く塗る所）には舞わせない
   const dry = DRY[w.groundAt(x, y)] ?? 0;
   if (dry <= 0) return 0;
   // うねりの薄い所でも、乾いた土の上なら少しは舞う（画面じゅう何もない、にならないように）。
@@ -45,6 +46,7 @@ const LANE_ACROSS = 130, LANE_ALONG = 700;
  * どこでも、風に沿った筋（濃い帯と薄い帯）で降る。
  */
 export function ashAt(w: World, x: number, y: number, wind: number, always: boolean): number {
+  if (x < 0 || y < 0 || x >= WW || y >= WH) return 0; // 地図の外（暗く塗る所）には降らせない
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
   for (let i = 0; i < ASH_REACH.length && src < 1; i++) {

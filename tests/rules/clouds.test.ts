@@ -118,7 +118,7 @@ describe('日の影を薄める雲の影の絵', () => {
   });
 });
 
-test('その日の風（灰の筋の向き）は、冷たい風に引かれず、時が流れる間は止まり、日が変わると次の日の風になる', () => {
+test('その日の風（灰の筋の向き）は、冷たい風に引かれず、時が流れる間は止まり、日が変わるとしばらくかけて次の日の風になる', () => {
   const g = newGame();
   const c = new Clouds();
   c.step(g, 1 / 60, 0);
@@ -134,4 +134,12 @@ test('その日の風（灰の筋の向き）は、冷たい風に引かれず�
   expect(c.dayWind).toBe(windAngle(g.world.seed, day));
   c.step(g, 1 / 60, 0);
   expect(c.dayWind).toBe(windAngle(g.world.seed, day + 1));
+  // 替わった直後は前の日の風が残り、しばらくかけて新しい日の風だけになる（灰の筋と流れが一度に向きを変えない）。
+  expect(c.prevDayWind).toBe(windAngle(g.world.seed, day));
+  expect(c.dayWindMix).toBeLessThan(0.05);
+  for (let i = 0; i < 60 * 10; i++) c.step(g, 1 / 60, 0);
+  expect(c.dayWindMix).toBeGreaterThan(0.3);
+  expect(c.dayWindMix).toBeLessThan(0.7);
+  for (let i = 0; i < 60 * 15; i++) c.step(g, 1 / 60, 0);
+  expect(c.dayWindMix).toBe(1);
 });

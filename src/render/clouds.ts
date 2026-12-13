@@ -16,6 +16,8 @@ const SPAN = 1500, SPAN2 = SPAN * 0.61;
 export const CLOUD_MIX = 0.68;
 /** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
 const MASK_PAD = 0.1;
+/** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
+const DAY_WIND_SHIFT = 20;
 /** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
 const LAYER2_ALONG = 1.13, LAYER2_ACROSS = 0.2;
 function layer2(ox: number, oy: number): [number, number] {
@@ -98,7 +100,16 @@ export class Clouds {
   get dayWind(): number {
     return this.dayAng;
   }
+  /** 日が替わった時の、前の日の風と、前の日の風から移り終えた割合（0..1。1 で dayWind だけ）。 */
+  get prevDayWind(): number {
+    return this.prevDayAng;
+  }
+  get dayWindMix(): number {
+    return this.dayMix;
+  }
   private dayAng = 0;
+  private prevDayAng = 0;
+  private dayMix = 1;
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
@@ -122,7 +133,11 @@ export class Clouds {
     const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    this.dayAng = windAngle(g.world.seed, g.clock.day);
+    const day = windAngle(g.world.seed, g.clock.day);
+    // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
+    if (!this.started) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; }
+    else if (day !== this.dayAng) { this.prevDayAng = this.dayAng; this.dayAng = day; this.dayMix = 0; }
+    this.dayMix = Math.min(1, this.dayMix + dt / DAY_WIND_SHIFT);
     const a = gust ?? this.dayAng;
     if (!this.started) {
       this.started = true;

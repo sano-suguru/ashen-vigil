@@ -109,4 +109,12 @@ describe('灰', () => {
     expect(n).toBeGreaterThan(30);
     expect(across).toBeGreaterThan(along * 2.5);
   });
+
+  test('地図の外には灰も塵も出さない', () => {
+    const w = newGame().world;
+    for (const [x, y] of [[-5, 100], [100, -5], [WW + 5, 100], [100, WH + 5]]) {
+      expect(dustAt(w, x, y)).toBe(0);
+      expect(ashAt(w, x, y, 0.3, true)).toBe(0);
+    }
+  });
 });

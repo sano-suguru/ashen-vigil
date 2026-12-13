@@ -1370,8 +1370,11 @@ export class Renderer {
     // 灰と塵は、原因のある所に濃く出す（airborne.ts）。数は画面の平均の濃さに比例させ、出す所は濃さの割合で残す。
     // 灰が降るのは、灰の荒野とその風下と「灰の降り続く世界」だけ。雨や雪の日も降る。風に乗って流れる。
     // 灰はその日の風に乗る（筋が回って入れ替わらないように。冷たい風の間は、風の粒と同じく押されて流れる）。
-    const W0 = g.world, wind = this.clouds.dayWind, always = !!W0.mods.ashAlways;
-    const ashOf = (x: number, y: number) => ashAt_(W0, x, y, wind, always);
+    // その日の風が替わった後しばらくは、前の日の筋から新しい日の筋へ混ぜて移す。
+    const W0 = g.world, wind = this.clouds.dayWind, prevWind = this.clouds.prevDayWind, wmix = this.clouds.dayWindMix, always = !!W0.mods.ashAlways;
+    const ashOf = wmix >= 1
+      ? (x: number, y: number) => ashAt_(W0, x, y, wind, always)
+      : (x: number, y: number) => ashAt_(W0, x, y, prevWind, always) * (1 - wmix) + ashAt_(W0, x, y, wind, always) * wmix;
     // 画面の縦の半分（回した向きの世界の単位）。画面を升に分けて、写る地面の濃さを平らにならす（くじは引かない）。
     // 高さ h の粒は、写る所より h だけ手前の地面に出す（spot）ので、ならす地面も粒の高さの真ん中の分だけ手前にずらす。
     const sy = cam.h / 2 / (cam.zoom * SQ);
@@ -1384,11 +1387,12 @@ export class Renderer {
       return sum / 40;
     };
     // 出したい数は、なめらかに追わせる（升でならした濃さは、カメラが動くと筋に乗ったり外れたりして揺れる。荒野に入った時も、灰が少しずつ増える）。
-    // 止める時（煙だけを描く時）と、画面に灰がまったくない時は追わずにすぐ 0 にする（端数が残って、一粒ずつ出し続けないように）。
+    // 止める時（煙だけを描く時）は追わずにすぐ 0 にする。升でならした濃さが 0 のフレーム（細い帯が升の間に落ちた時も）は、
+    // 0 へ向けて追うだけにし、そのフレームは置き場所を引かない（当たらない点を引き続けない）。
     const ease = Math.min(1, dt * MOTE_EASE), mw0 = this.moteWant;
     const ashMean = smokeOnly ? 0 : mean(ashOf, ASH_H0 + ASH_H / 2);
-    mw0.ash = ashMean > 0 ? mw0.ash + (ASH_RATE * ashMean * area / (low ? 2200 : 1100) - mw0.ash) * ease : 0;
-    const ashWant = mw0.ash;
+    mw0.ash = smokeOnly ? 0 : mw0.ash + (ASH_RATE * ashMean * area / (low ? 2200 : 1100) - mw0.ash) * ease;
+    const ashWant = ashMean > 0 ? mw0.ash : 0;
     // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
     // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
     const wx = SMOKE_WEATHER[mw];
@@ -1511,9 +1515,10 @@ export class Renderer {
     const dustOf = (x: number, y: number) => dustAt_(W0, x, y);
     // 雪の積もった日は、乾いた土が見えないので塵は舞わない。
     const dry = dk < 0.3 && !wet && !smokeOnly && snowStep(g.cal, g.clock.day) === 0;
+    // 雨・夜・雪で止める時はすぐ 0 にする（数秒出し続けないように）。
     const dustMean = dry ? mean(dustOf, DUST_H0 + DUST_H / 2) : 0;
-    mw0.dust = dustMean > 0 ? mw0.dust + (DUST_RATE * dustMean * area / (low ? 6000 : 3000) - mw0.dust) * ease : 0;
-    const dustWant = mw0.dust;
+    mw0.dust = !dry ? 0 : mw0.dust + (DUST_RATE * dustMean * area / (low ? 6000 : 3000) - mw0.dust) * ease;
+    const dustWant = dustMean > 0 ? mw0.dust : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
     // 回した画面の範囲（持ち上がった地面の分も含む）からくじで点を選び、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。
@@ -1529,15 +1534,16 @@ export class Renderer {
       const q = cam.toScreen(px, py, h);
       return q.y > 0 && q.y < H && rng() < f(px, py);
     };
-    const awx = Math.cos(wind), awy = Math.sin(wind);
+    const awx = Math.cos(wind), awy = Math.sin(wind), pwx = Math.cos(prevWind), pwy = Math.sin(prevWind);
     // 出したい数が丸ごと一つ以上ある時だけ出す。
     for (; ash + 1 <= ashWant && tries > 0; tries--) {
       const h = ASH_H0 + rng() * ASH_H;
       if (!spot(h, ashOf)) continue;
       ash++;
-      // 風下へ流れ、少しだけ横へ揺れる。
-      const sp = 4 + rng() * 4, side = (rng() - 0.5) * 2;
-      this.motes.push({ x: px, y: py, z: h, vx: awx * sp - awy * side, vy: awy * sp + awx * side, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
+      // 風下へ流れ、少しだけ横へ揺れる。風が替わって移る間は、新しい日の風に乗る灰を少しずつ増やす。
+      const sp = 4 + rng() * 4, side = (rng() - 0.5) * 2, nw = wmix >= 1 || rng() < wmix;
+      const fx = nw ? awx : pwx, fy = nw ? awy : pwy;
+      this.motes.push({ x: px, y: py, z: h, vx: fx * sp - fy * side, vy: fy * sp + fx * side, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
     }
     tries = SPOT_TRIES;
     for (; dust + 1 <= dustWant && tries > 0; tries--) { const h = DUST_H0 + rng() * DUST_H; if (!spot(h, dustOf)) continue; dust++; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
