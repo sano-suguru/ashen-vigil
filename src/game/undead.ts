@@ -547,7 +547,7 @@ export function endNight(g: Game): string {
     s.raid = null;
     if (!raid || s.fallen) continue;
     const left = raid.budget - raid.spawned;
-    if (left > 0) resolveRaid(g, s, left, raid.size);
+    if (left > 0) resolveRaid(g, s, left, raid.size, raid.spawned === 0);
     // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
     else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;
@@ -601,7 +601,8 @@ export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.d
   let n = 0;
   for (const st of sites) {
     const o = planOdds(g, s, st, day);
-    const cost = o.w * USTATS.wraith.cost + (o.sk - o.w) * USTATS.skeleton.cost + (1 - o.sk) * ((1 - o.bl) * USTATS.zombie.cost + o.bl * USTATS.bloated.cost);
+    // 屍者の一回のくじは、二体目を借りて（raid.owed）二体分を使う。
+    const cost = o.w * USTATS.wraith.cost + (o.sk - o.w) * USTATS.skeleton.cost + (1 - o.sk) * ((1 - o.bl) * USTATS.zombie.cost * 2 + o.bl * USTATS.bloated.cost);
     n += (power / cost) * o.w;
   }
   return n / sites.length;

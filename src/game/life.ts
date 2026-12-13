@@ -275,10 +275,10 @@ function heroGuards(g: Game, s: Settlement): boolean {
 
 /**
  * 死霊一体が一晩に籠もった人を啜り殺す見込み（灯っている火のない集落で）。一人ずつ動かす集落と同じ数え方（sim:raid の死霊の死者）で
- * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（二体目を借りる・
- * 屍車など）は wraithsOf では見ず、この割合に含めて合わせてある。
+ * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（屍車・群れなど）は
+ * wraithsOf では見ず、この割合に含めて合わせてある。
  */
-const WRAITH_KILL = 0.07;
+const WRAITH_KILL = 0.085;
 
 /** 灯っている火（篝火と見張り台の火籠）の数。 */
 function litFires(g: Game, s: Settlement): number {
@@ -330,16 +330,20 @@ function wraithNight(g: Game, s: Settlement, power: number, day: number): number
 }
 
 /** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
-export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize): void {
+/**
+ * fresh は、その夜にまだ一体も出ていない（日暮れから夜明けまで、その場で群れが動かなかった）か。一人ずつ動かしている集落でも、群れが
+ * 出なかった夜（夜を飛ばした時など）は、死霊の分を数字で決める。
+ */
+export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, fresh = false): void {
   // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。
   //   夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。一人ずつ動かしている集落の残りの分には、死霊の分を数えない
-  //   （籠もった人を襲う死霊は、その場で動いている）。
+  //   （籠もった人を襲う死霊は、その場で動いている）。群れが一体も出なかった夜は数える。
   const def = defenseOf(g, s);
-  if (!g.detailed.has(s.id)) {
+  if (fresh || !g.detailed.has(s.id)) {
     const night = g.clock.day - 1;
     const wraiths = wraithsOf(g, s, power, night);
     const taken = wraithNight(g, s, power, night);
-    if (taken) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
+    if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true); // 主人公の集落の死は、一人ずつ記録に出る
     power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // undead.ts とは読み込みが巡るので、使う時に読む
   }
   const excess = power - def;
