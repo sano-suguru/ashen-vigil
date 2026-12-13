@@ -149,6 +149,8 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const ferry = kind === 'ferry' ? ferryLanding(cx, cy, R, mark, chapel, streets, env) : null;
   const landing = ferry?.landing ?? null, lane = ferry?.lane ?? [];
   streets.push(...lane);
+  // 桟橋の芯（陸の端から水の上の先まで）。
+  const pier = landing ? pierSeg(landing) : null;
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
@@ -165,6 +167,8 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
     if (Math.hypot(x - mark.x, y - mark.y) < 66 + m) return true;
+    // 桟橋（陸の端から水の上の先まで）の上に家を建てない。
+    if (pier && segDistance(x, y, pier) < PIER_HALF_W + m) return true;
     for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
     return false;
   };
@@ -400,6 +404,13 @@ const FERRY_TRIES = 8;
 const BANK = 12;
 /** 桟橋の置き場から、陸の端（舟を繋いだ杭）までの遠さ（art/landmarks.ts の ferryPier の PIER_LAND_ROW）。 */
 const PIER_LAND = 25;
+/** 桟橋の、置き場から水の上の先までの遠さと、芯から脇の杭までの幅（art/landmarks.ts の ferryPier）。 */
+const PIER_WATER = 45, PIER_HALF_W = 14;
+/** 桟橋の芯：陸の端から水の上の先まで。 */
+function pierSeg(l: MarkSpot): Seg {
+  const a = l.rot + Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+  return { ax: l.x - c * PIER_LAND, ay: l.y - s * PIER_LAND, bx: l.x + c * PIER_WATER, by: l.y + s * PIER_WATER };
+}
 /** 桟橋を、町の目印（穢れの元の渡し舟）から離す間合い。 */
 const LANDING_MARK_GAP = 80;
 
@@ -522,9 +533,13 @@ function markSpot(
   const at = (a: number, d: number, x = cx, y = cy) => ({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d });
   switch (kind) {
     case 'mill':
-    case 'ferry':
-      // 渡し場の目印（岸に引き上げた渡し舟）も、町の中の川の側の外れ（水車小屋と同じ守り）。桟橋は川べりに別に置く（ferryLanding）。
       return millSpot(cx, cy, R, perp, chapel, streets, env, facing);
+    case 'ferry': {
+      // 渡し場の目印（岸に引き上げた渡し舟）も、町の中の川の側の外れ（水車小屋と同じ守り）。桟橋は川べりに別に置く（ferryLanding）。
+      // 舟を繋いだ杭と綱は模型の北（-y）にあるので、水車小屋（水車は南）の反対に回し、杭を川へ向ける。
+      const m = millSpot(cx, cy, R, perp, chapel, streets, env, facing);
+      return { ...m, rot: m.rot + Math.PI };
+    }
     case 'inn': {
       // 通りの入口の脇。
       const p = at(entry, R * 0.72);

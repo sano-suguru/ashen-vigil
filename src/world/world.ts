@@ -167,7 +167,9 @@ export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
-/** 渡し場の桟橋のまわりの、木と岩と崖を置かない開けた所の半径。 */
+/** 渡し場の桟橋の当たりの広さ（模型の真ん中から、陸の端まで 25・水の上の先まで 45 ほど）。 */
+const LANDING_R = 40;
+/** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
 const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
@@ -2048,8 +2050,9 @@ export class World {
     // 町の跡の通りと広場は、踏み固められた道の色（荒れた土の上に）。
     for (const t of this.towns) {
       const s = this.sites[t.siteId];
-      const x0 = Math.max(0, Math.floor((s.x - s.r * 1.1) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((s.x + s.r * 1.1) / CELL));
-      const y0 = Math.max(0, Math.floor((s.y - s.r * 1.1) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((s.y + s.r * 1.1) / CELL));
+      // 荒れた土の揺れた縁（場所の半径の 1.15 倍まで）まで見る（見ないと、縁を通って町の外へ出る桟橋への道が途切れた。外の道は道の塗りが塗る）。
+      const x0 = Math.max(0, Math.floor((s.x - s.r * 1.2) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((s.x + s.r * 1.2) / CELL));
+      const y0 = Math.max(0, Math.floor((s.y - s.r * 1.2) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((s.y + s.r * 1.2) / CELL));
       for (let gy = y0; gy <= y1; gy++)
         for (let gx = x0; gx <= x1; gx++) {
           const k = gx + gy * GRID_W;
@@ -2189,7 +2192,8 @@ export class World {
         if (tw && plan) {
           addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: plan.mark.x, y: plan.mark.y, r: 26, amount: 0, rot: plan.mark.rot });
           // 渡し場の町の、川べりの朽ちた桟橋（飾り）。
-          if (plan.landing) addProp({ kind: 'landing', variant: 0, x: plan.landing.x, y: plan.landing.y, r: 12, amount: 0, rot: plan.landing.rot });
+          // 当たりの広さは桟橋の長さほど（瓦礫・場面・ほかの物の間合いがこれで測るので、小さいと桟橋の板の上に物が乗った）。
+          if (plan.landing) addProp({ kind: 'landing', variant: 0, x: plan.landing.x, y: plan.landing.y, r: LANDING_R, amount: 0, rot: plan.landing.rot });
           if (tw.kind !== 'abbey') addProp({ kind: 'ruin', variant: RUIN_CHAPEL, x: plan.chapel.x, y: plan.chapel.y, r: HOUSE_R, amount: 0, rot: doorRot(plan.chapel.door) });
           for (const l of plan.lots) {
             if (!l.house) continue;
@@ -2225,7 +2229,7 @@ export class World {
       }
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
-    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木と岩と崖を置かない。
+    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木・岩・崖・茂みを置かない。
     const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
     const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
@@ -2346,7 +2350,7 @@ export class World {
     const BUSH_BASE: Record<number, number> = { [B_SWAMP]: 0.55, [B_FOREST]: 0.3, [B_FARM]: 0.22, [B_HIGH]: 0.12, [B_ASH]: 0.16, [B_BATTLE]: 0.16 };
     const wet: Layer = { w: 0.6, at: (x, y) => near(this.waterEdge(x, y), 6, 90) };
     const bushSwell: Swell = { scale: 180, seed: this.seed + 5400, lo: 0.3, hi: 0.6 };
-    const bushOk = (x: number, y: number) => okBase(x, y, 20) && !nearSite(x, y, 0) && !onRoad(x, y, 12);
+    const bushOk = (x: number, y: number) => okBase(x, y, 20) && !nearSite(x, y, 0) && !nearLanding(x, y) && !onRoad(x, y, 12);
     for (let i = 0; i < 1000 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
@@ -2367,7 +2371,7 @@ export class World {
     }
     // 薬草（沼地。設計書 §17）：沼の中でも水際に寄せ、二つ三つの株で生える（§15 の置き場所の決まり 3・4）。
     let herbs = 0;
-    const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !crowded(x, y, 10);
+    const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !nearLanding(x, y) && !crowded(x, y, 10);
     for (let i = 0; i < 20000 && herbs < 90; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       if (this.biomeAt(x, y) !== B_SWAMP) continue;

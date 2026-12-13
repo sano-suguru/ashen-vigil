@@ -110,7 +110,7 @@ class Field {
     for (const it of w.sceneItems) if (it.thing === 'forsaken' && !it.cleared) c.add(it.x, it.y, 14); // 鐘の台の外に倒れた骸も、場面の空ける丸の外に出る
     for (const it of w.sceneItems) if (it.thing === 'blackwater') c.add(it.x, it.y, POOL_HALF_); // 黒い水の溜まりも（平たい溜まりの上に草や石が生えて、汚れた塊に見える）
     for (const p of w.props) {
-      if (p.kind === 'townmark' || p.kind === 'landmark') c.add(p.x, p.y, p.r + 16);
+      if (p.kind === 'townmark' || p.kind === 'landmark' || p.kind === 'landing') c.add(p.x, p.y, p.r + 16);
       // 崩れた家は、壁の内側だけ（壁の足元は石の濃い所なので空けない）。
       else if (p.kind === 'ruin') c.add(p.x, p.y, 18);
     }
