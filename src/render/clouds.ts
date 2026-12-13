@@ -144,7 +144,7 @@ export class Clouds {
    *
    * 毎フレーム作り直すと重いので、画面より MASK_PAD だけ広く作り、カメラと雲が動いた分は x0・y0 をずらして使い回す。
    * カメラが動いても二枚の模様は同じだけずれるが、雲が流れると二枚目は少し別の向きへ流れるので、二枚の重みで均した分だけずらし、
-   * 残る食い違いが絵の 1 点の 4 分の 1 を超えたら作り直す。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
+   * 残る食い違いが絵の 1 点の 4 分の 1 を超えないうちに作り直す（縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
    */
   sunMask(cam: Camera, W: number, H: number): SunMask | null {
     if (this.shown <= 0.002) { this.maskOn = false; return null; }
@@ -174,10 +174,13 @@ export class Clouds {
       const M = turning ? 0 : Math.ceil(Math.max(W, H) * MASK_PAD);
       const p = this.params(cam, W, H);
       const w = Math.max(1, Math.ceil((W + 2 * M) * sc)), h = Math.max(1, Math.ceil((H + 2 * M) * sc));
-      const cv = (this.maskCv ??= document.createElement('canvas'));
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.maskImg = null; }
+      // 余白の有る無しで絵の大きさが変わるので、入れ物を分けておく（回し始めと止まった時に作り直さない）。
+      const slot = (turning ? (this.maskBare ??= { cv: document.createElement('canvas'), img: null }) : (this.maskPadded ??= { cv: document.createElement('canvas'), img: null }));
+      const cv = slot.cv;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; slot.img = null; }
       const cx = cv.getContext('2d')!;
-      const img = (this.maskImg ??= cx.createImageData(w, h));
+      const img = (slot.img ??= cx.createImageData(w, h));
+      this.maskImg = img;
       const tex = texData(), d = img.data, lo = cut - 0.05;
       // 絵の点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
       const ux = (W + 2 * M) / w / W, uy = (H + 2 * M) / h / H, bx = -M / W, by = -M / H;
@@ -220,7 +223,8 @@ export class Clouds {
     for (let my = y0; my <= y1; my++) for (let mx = x0; mx <= x1; mx++) if (d[(my * iw + mx) * 4 + 3]) return true;
     return false;
   }
-  private maskCv: HTMLCanvasElement | null = null;
+  private maskBare: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
+  private maskPadded: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
   private maskImg: ImageData | null = null;
   /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
   private maskAt: { W: number; H: number; M: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
