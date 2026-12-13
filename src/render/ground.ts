@@ -868,6 +868,10 @@ export class Ground {
   private glList: (GlChunk & { e: Chunk })[] = [];
   /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
   private netGen = 0;
+  /** 地面の見た目の高さが変わった回数（崖を片付けた・土台を据え直した）。高さから決めた物の覚えを捨てる合図。 */
+  get liftGen(): number {
+    return this.netGen;
+  }
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
   /**
