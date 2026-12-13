@@ -68,11 +68,11 @@ describe('模型の上から見た形', () => {
 });
 
 describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス」）', () => {
-  test('廃墟・目印・町の印・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
+  test('廃墟・目印・町の印・渡し場の桟橋・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
-    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['camp', 1, 10]];
+    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['landing', 1, 40], ['camp', 1, 10]];
     for (const [kind, n, r] of kinds)
       for (let v = 0; v < n; v++) {
         if (kind === 'landmark' && v === 2) continue; // 大橋は川の上にかかる物で、当たりがない（r = 0）
