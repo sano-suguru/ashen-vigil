@@ -109,7 +109,8 @@ async function partB(p) {
   // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
-  // 雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない（時計は戻さない。戻すと、日付の付いた記録が「先の日」になる）。
+  // 場面で使う手立てをここで用意する。__thawDay（23・32 で使う）は雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない
+  // （時計は戻さない。戻すと、日付の付いた記録が「先の日」になる）。
   // 場面の手で選ぶ住民の決まりも置く：主人公は選ばない（主人公も住民の一人で、死なせると一生が終わり、後の場面が撮れない）。
   // 話しかける相手は、F が話しかけられる住民（外にいて、騎士でなく、見張り台に上っていない。interact.ts の findTarget）。
   // 当てはまる住民がいなければ、その集落に一人足す。
@@ -118,11 +119,11 @@ async function partB(p) {
     window.__talkable = (g, x) => x.alive && x.inside == null && window.__notHero(g, x) && x.job !== 'knight' && !g.watchPerch.has(x.id);
     window.__adult = (g, ok, sid = g.homeSid) => {
       const s = g.settlement(sid);
-      return g.living.find((x) => x.sid === sid && x.age >= 15 && x.job !== 'priest' && ok(x)) ?? g.makeResident(s.id, 'm', 32, 'farmer', 'founder', s.x + 20, s.y + 40);
+      return g.rOf(s).find((x) => x.alive && x.age >= 15 && x.job !== 'priest' && ok(x)) ?? g.makeResident(s.id, 'm', 32, 'farmer', 'founder', s.x + 20, s.y + 40);
     };
     // 夜の場面（05 の夜襲など）で噛まれた主人公の感染を消す。撮るための感染ではなく、時計を進める場面（28 の冬）で死ぬ日を過ぎ、
     // 一生が終わって後の場面が撮れなくなる。画面の下の「感染」も、後の場面に写らない。
-    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) me.infectedDay = null; };
+    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) { me.infectedDay = undefined; me.treatedDay = undefined; } }; // funeral.ts の treatInfection と同じ形
     window.__thawDay = async (g) => {
       window.__cureHero(g);
       const { seasonOf, seasonDay } = await import('/src/game/time.ts');
@@ -181,7 +182,7 @@ async function partB(p) {
     // 夕暮れ（その日の昼の長さ）から 70 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
     // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
-    const night = Ti.dayLen(g.cal, d0) + Math.min(70, Ti.nightLen(g.cal, d0) - 10);
+    const night = Ti.dayLen(g.cal, d0) + Math.max(1, Math.min(70, Ti.nightLen(g.cal, d0) - 10));
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null;
     const gate = g.home.gates[0];
@@ -506,7 +507,7 @@ async function partB(p) {
     // 夕暮れ（その日の昼の長さ）から 50 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
     // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
-    const night = Ti.dayLen(g.cal, d0) + Math.min(50, Ti.nightLen(g.cal, d0) - 10);
+    const night = Ti.dayLen(g.cal, d0) + Math.max(1, Math.min(50, Ti.nightLen(g.cal, d0) - 10));
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const dead = g.residents.filter((x) => !x.alive).slice(-3);
@@ -538,7 +539,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(1500);
   // 冬から春へ進めた時は、雪の溶けた地面になるまで待つ。
-  const thaw23 = want('23_blight') ? await settleGround(p, '23_blight') : () => {};
+  const thaw23 = PARTS.b.slice(PARTS.b.indexOf('23_blight')).some(want) ? await settleGround(p, '23_blight') : () => {};
   const end23 = await shot(p, 'b', '23_blight');
   await thaw23();
   if (end23) return;
@@ -578,7 +579,7 @@ async function partB(p) {
     // 夕暮れ（その日の昼の長さ）から 40 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
     // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
-    const night = Ti.dayLen(g.cal, d0) + Math.min(40, Ti.nightLen(g.cal, d0) - 10);
+    const night = Ti.dayLen(g.cal, d0) + Math.max(1, Math.min(40, Ti.nightLen(g.cal, d0) - 10));
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.body.x, cy = g.world.camp ? g.world.camp.y : g.body.y;
