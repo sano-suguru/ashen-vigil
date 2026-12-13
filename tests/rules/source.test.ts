@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF, POOL_HALF_D, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF, POOL_HALF_D, G_ROAD, G_WATER, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -335,11 +335,19 @@ describe('穢れの元', () => {
       for (const p of w.sceneItems.filter((it) => it.thing === 'blackwater')) {
         n++;
         for (const b of w.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === p.site)) {
-          // 溜まりの楕円（模型の半ばの幅、向き rot）の内に、亡骸の体（真ん中から半ばの長さ 11 まで）がかからない。
+          // 溜まりの楕円（模型の半ばの幅、向き rot）の内に、亡骸の体（真ん中から体の角まで）がかからない。
           const dx = b.x - p.x, dy = b.y - p.y, u = dx * Math.cos(p.rot) + dy * Math.sin(p.rot), v = -dx * Math.sin(p.rot) + dy * Math.cos(p.rot);
-          expect(Math.hypot(u, v), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + 11 - 1e-9);
+          expect(Math.hypot(u, v), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + Math.hypot(11, 6) - 1e-9);
           expect((u / POOL_HALF) ** 2 + (v / POOL_HALF_D) ** 2).toBeGreaterThan(1);
         }
+        // 二つの溜まりは重ならず、溜まりの広がりは道や水にかからない。
+        for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF_D * 2);
+        for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += 4)
+          for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += 4) {
+            if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
+            const g = w.groundAt(p.x + dx, p.y + dy);
+            expect(g === G_ROAD || g === G_WATER, `${w.sites[p.site].name} (${dx}, ${dy})`).toBe(false);
+          }
       }
     }
     expect(n).toBeGreaterThan(0);

@@ -1398,7 +1398,7 @@ export class World {
     const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
     const out = this.sceneItems, placed = this.scenes;
     const near = (x: number, y: number, m: number) => this.props.filter((p) => !p.hidden && Math.abs(p.x - x) < m + 30 && Math.abs(p.y - y) < m + 30);
-    // 建てた建物の場面の物（空の蔵・鐘の台・閉ざした家）。場面の空ける丸の外まで広がるので、後で置く場面の物も、物の半ばの長さまで離して、建物にかけない。
+    // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
     const ok = (x: number, y: number): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
@@ -1476,8 +1476,13 @@ export class World {
         if (thing === 'blackwater' || thing === 'shrouded') {
           const other = thing === 'blackwater' ? scene.shrouds : scene.pools;
           if (other.some((o) => dist(o.x, o.y, x, y) < POOL_HALF + SHROUD_HALF)) return false;
-          // 溜まりは平たく広いので、真ん中だけでなく縁（向きはまだ決まらないので、長い方の半ばの丸）も道・水・目印にかけない。
-          if (thing === 'blackwater') for (let k = 0; k < 8; k++) if (!free1(x + Math.cos(k * Math.PI / 4) * POOL_HALF, y + Math.sin(k * Math.PI / 4) * POOL_HALF)) return false;
+          // 溜まりは平たく広いので、真ん中だけでなく広がり（向きはまだ決まらないので、長い方の半ばの丸の内を、マスの半分おきに）も
+          // 道・水・目印にかけない。二つ目の溜まりは一つ目と重ねない（重なると一つの汚れた塊に見える）。
+          if (thing === 'blackwater') {
+            if (scene.pools.some((o) => dist(o.x, o.y, x, y) < POOL_HALF_D * 2)) return false;
+            for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += CELL / 2)
+              for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += CELL / 2) if (dx * dx + dy * dy <= POOL_HALF * POOL_HALF && !free1(x + dx, y + dy)) return false;
+          }
           (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
         }
         if ((thing === 'starved' || thing === 'emptysack') && scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + (thing === 'starved' ? STARVED_HALF : SACK_R))) return false;
@@ -1533,9 +1538,9 @@ export class World {
       }
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
-      // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
       // 黒い水の溜まりも、後の場面の物の下に広がらないよう空ける。
       for (const it of out.slice(from)) if (it.thing === 'blackwater') sheds.push({ x: it.x, y: it.y, clear: POOL_HALF });
+      // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
       for (const it of out.slice(from)) {
         if (it.thing !== 'forsaken') continue;
         const ax = bodyAxis(it.x, it.y, it.rot); // 体の軸の両端と真ん中から、体の幅の半ばまで
@@ -2963,7 +2968,7 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
 }
 /** 黒い水の溜まりの半ばの長さと幅（art/scatter.ts の blackWater）。 */
 export const POOL_HALF = 20, POOL_HALF_D = 13;
-const SHROUD_HALF = 11; // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の半ばの長さで離す
+const SHROUD_HALF = Math.hypot(11, 6); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
