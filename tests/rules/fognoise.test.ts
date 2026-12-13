@@ -1,7 +1,7 @@
 // 仕上げの霧のノイズ（src/render/post.ts）：16 ビットの精度の GPU でも崩れないよう、大きなずれは JS で周期に巻き戻してから渡す。
 // シェーダーそのものは確かめられないので、渡すずれの決まりだけを確かめる。
 import { expect, test } from 'vitest';
-import { fogOffsets, fogMap, flowParams, octaves, NOISE_P, OCT, FLOW_WRAP, FLOW_SPAN, LAKE_RIPPLE, FLOW_SWAP } from '../../src/render/post';
+import { fogOffsets, fogMap, flowParams, dotParams, octaves, NOISE_P, OCT, FLOW_WRAP, FLOW_SPAN, LAKE_RIPPLE, FLOW_SWAP } from '../../src/render/post';
 import { CHUNK, CHUNK_OVER } from '../../src/render/chunk';
 import { Camera } from '../../src/render/camera';
 
@@ -91,6 +91,27 @@ test('水の模様は地面のドットに揃う：画面のどの画素から�
       const e = qp.map((v) => { const ch = Math.floor(v / CHUNK); return (Math.floor((v - ch * CHUNK) * s) + 0.5) / s - (v - ch * CHUNK); });
       expect(ex + wI[0] * e[0] + wI[1] * e[1]).toBeCloseTo(dx, 9);
       expect(ey + wI[2] * e[0] + wI[3] * e[1]).toBeCloseTo(dy, 9);
+    }
+  }
+});
+
+test('網点は持ち上げた地面の点に張り付く：台の上でも、真ん中の地面の高さ（gz）が変わっても、画素からそこに描いた地面の点が出る', () => {
+  const W = 1600, H = 900;
+  for (const [x, y, angle, zoom, gz] of [[1260.3, 650.7, 0, 3.6, 0], [5100.2, 2300.9, Math.PI / 4, 3.6, 31.5], [1180, 720, Math.PI * 1.3, 2.2, 70.25], [3333.3, 1500.5, 0.4, 7.2, 12]]) {
+    for (const L of [0, 17.75, 48, 95.5]) {
+      const cam = new Camera();
+      Object.assign(cam, { x, y, angle, zoom, w: W, h: H, gz, ground: () => L });
+      const { dM, dCam, dLift } = dotParams(fogMap(cam, W, H), 1);
+      for (const [wx, wy] of [[x + 3.25, y - 7.5], [x - 40.5, y + 22.25], [x + 0.5, y + 0.5]]) {
+        const p = cam.toScreen(wx, wy);
+        // シェーダーの worldDither に渡す d と同じ式（高さ L の地面は (L − gz) だけ上に写るので、その分を戻す）。
+        const dx = p.x / W - 0.5, dy = p.y / H - 0.5 + (L - dLift[0]) * dLift[1];
+        const wp = [dM[0] * dx + dM[1] * dy + dCam[0], dM[2] * dx + dM[3] * dy + dCam[1]];
+        // 塊の大きさで巻き戻した差（升の位置は塊ごとに決まるので、塊の倍数のずれは同じ所）。
+        const off = (a: number, b: number) => { const d = (a - b) / CHUNK; return (d - Math.round(d)) * CHUNK; };
+        expect(off(wp[0], wx)).toBeCloseTo(0, 6);
+        expect(off(wp[1], wy)).toBeCloseTo(0, 6);
+      }
     }
   }
 });
