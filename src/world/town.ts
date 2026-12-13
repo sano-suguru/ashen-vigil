@@ -272,7 +272,11 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
         // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
-        if (kind === 'mill') return { x, y, rot: towardWater(x, y, env, TOWN_NEAR_RIVER + R) ?? m.rot };
+        // 向け直すのは、寄せる前の水車の向き（m.rot + π/2）から 90° の内の水だけ（町の向こう側の水へ向けると、水車が町の中を向く）。
+        if (kind === 'mill') {
+          const phi = waterDir(x, y, env, TOWN_NEAR_RIVER + R);
+          return { x, y, rot: phi != null && Math.cos(phi - (m.rot + Math.PI / 2)) > 0 ? millRot(phi) : m.rot };
+        }
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
@@ -311,10 +315,11 @@ function markSpot(
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
           // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
-          if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
+          // 水車は、置いた所からいちばん近い水へ（川が斜めに流れると、中心から見た向きと岸の向きがずれる）。
+          if (e >= 26) return { ...p, rot: kind === 'mill' ? towardWater(p.x, p.y, env, w.d) ?? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
       }
-      // 水車小屋は、川が町の円の外（TOWN_NEAR_RIVER の内）にあっても、川の側の町の外れに建てる。聖堂の跡と市から離し、
+      // 水車小屋は、川が町の円の外（TOWN_NEAR_RIVER の内）にあっても、川の側の町の外れに建てる。聖堂の跡から離し、
       // 中心との間に水のない所（水の上や向こう岸に建てない）。渡し場は岸に立つ物なので、岸に置けなければ低い外れへ。
       const far = kind === 'mill' ? riverward(cx, cy, R, env, TOWN_NEAR_RIVER) : null;
       if (far) {
@@ -332,7 +337,7 @@ function markSpot(
       for (let i = 0; i < 12; i++) {
         const a = i * (TAU / 12);
         const p = at(a, R * 0.75);
-        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
+        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || env.water(p.x, p.y) < MARK_R) continue;
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
