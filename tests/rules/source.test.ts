@@ -1,6 +1,6 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
-import { footprint, footBox } from '../../src/game/footprint';
+import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
 import { World, shedOutline, SOLID_SCENE, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
@@ -207,8 +207,8 @@ describe('穢れの元', () => {
         for (let u = u0; u <= u1; u += 2)
           for (let v = v0; v <= v1; v += 2)
             expect(w.baseNav[w.cellOf(it.x + u * Math.cos(it.rot) - v * Math.sin(it.rot), it.y + u * Math.sin(it.rot) + v * Math.cos(it.rot))], `${w.sites[it.site].name} の ${it.thing} (${u}, ${v})`).toBe(N_BLOCK);
-        const base = w.cliffs.lift(it.x, it.y);
-        for (let d = 0; d <= solid.r + 30; d += 8) for (let k = 0; k < 12; k++) expect(w.cliffs.lift(it.x + Math.cos(k * Math.PI / 6) * d, it.y + Math.sin(k * Math.PI / 6) * d)).toBeLessThanOrEqual(base + 1);
+        const base = w.cliffs.lift(it.x, it.y), R = solid.r + 30;
+        for (let dy = -R; dy <= R; dy += 4) for (let dx = -R; dx <= R; dx += 4) if (dx * dx + dy * dy <= R * R) expect(w.cliffs.lift(it.x + dx, it.y + dy)).toBeLessThanOrEqual(base + 1);
       }
     expect(n).toBeGreaterThan(0);
   });
@@ -216,6 +216,8 @@ describe('穢れの元', () => {
   test('建物の場面の物の塞ぐ形は、その物の模型から作った足あと（模型の番号と食い違わない）', () => {
     for (const [thing, solid] of Object.entries(SOLID_SCENE)) {
       expect(solid!.foot, thing).toBe(`relic:${RELIC[thing as keyof typeof RELIC]}`);
+      // 足あとの表に入れる一覧（SCENE_SOLIDS）にもある（ないと表が作られず、何も塞がない）。
+      expect((SCENE_SOLIDS as readonly number[]).includes(RELIC[thing as keyof typeof RELIC]), thing).toBe(true);
       expect(footprint(solid!.foot), thing).not.toBeNull();
     }
   });

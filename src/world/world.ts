@@ -1419,7 +1419,8 @@ export class World {
           if (shedOutline(x, y, r, solid.r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !free1(px, py))) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
-          for (let d = 0; d <= solid.r + BURY_MARGIN; d += CELL) for (let k = 0; k < 12; k++) if (this.cliffs.lift(x + Math.cos(k * Math.PI / 6) * d, y + Math.sin(k * Math.PI / 6) * d) > base + 1) return false;
+          const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
+          for (let dy = -R; dy <= R; dy += CELL) for (let dx = -R; dx <= R; dx += CELL) if (dx * dx + dy * dy <= R * R && this.cliffs.lift(x + dx, y + dy) > base + 1) return false;
           if (scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + clear)) return false;
           scene.solids.push({ x, y, clear, thing });
           return true;
@@ -1476,7 +1477,7 @@ export class World {
           out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site });
         }
       }
-      // 後で置く戸口と通りの場面も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
+      // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
       // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
       for (const it of out.slice(from)) {
@@ -2523,7 +2524,7 @@ export class World {
     for (const it of this.sceneItems) if (SOLID_SCENE[it.thing]) this.blockShed(it);
   }
 
-  /** 空の蔵の壁の内を塞ぐ（集落に覆われて片付いた蔵は塞がない）。重なった物を取っても開かないよう、物の番号を外す。 */
+  /** 建物の場面の物の下を塞ぐ（集落に覆われて片付いた物は塞がない）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockShed(it: SceneItem): void {
     if (this.markShedCleared(it)) return;
     this.eachShedCell(it, (k) => {
@@ -2533,7 +2534,7 @@ export class World {
     });
   }
 
-  /** (x, y) から r の内で、集落の地面に覆われて片付いた空の蔵の壁の内を開け、開けたマスを opened に足す。 */
+  /** (x, y) から r の内で、集落の地面に覆われて片付いた建物の場面の物の下を開け、開けたマスを opened に足す。 */
   private openCoveredSheds(x: number, y: number, r: number, opened: Set<number>): void {
     for (const it of this.sceneItems) {
       if (!SOLID_SCENE[it.thing] || dist(it.x, it.y, x, y) > r + solidClear(it.thing) || !this.markShedCleared(it)) continue;
@@ -2581,7 +2582,7 @@ export class World {
     return false;
   }
 
-  /** 覆われた蔵を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
+  /** 覆われた建物の場面の物を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
   private markShedCleared(it: SceneItem): boolean {
     if (!this.shedCovered(it)) return false;
     it.cleared = true;
