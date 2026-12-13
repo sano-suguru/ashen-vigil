@@ -10,6 +10,7 @@ import * as Npc from '../../src/game/npc';
 import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
+import { RAID_RANGE } from '../../src/game/constants';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -349,6 +350,23 @@ describe('誓いを破る（§29）', () => {
     g.body.x = s.x + Oath.AWAY_RANGE + 400;
     jumpToDawn(g);
     expect(Oath.distrusted(g, r)).toBe(true);
+  });
+
+  test('集落から遠く離れた所で夜の敵に殺された人は、その集落の夜の被害に数えない（誓いは「その集落で」殺された時だけ）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.leave(g, far); // 家の中なら出てから、遠くへ
+    far.x = s.x + RAID_RANGE + 600; far.y = s.y;
+    s.lossDay = undefined;
+    Residents.die(g, far, '屍者に襲われた', false, true);
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.die(g, near, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
   });
 
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {

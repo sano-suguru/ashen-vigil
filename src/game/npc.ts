@@ -106,7 +106,7 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string, foe = 
   if (text) g.report(s, text, 'death', true);
   g.markYear(4, `騎士${n.name}が倒れた`);
   const r = residentOf(g, n);
-  if (r && r.alive) Residents.die(g, r, cause, false, foe);
+  if (r && r.alive) { if (foe) { r.x = n.x; r.y = n.y; } Residents.die(g, r, cause, false, foe); } // 倒れた所で（集落のそばかを測る）
   n.gone = n.dead = true;
   n.action = 'down';
   n.duel = undefined;

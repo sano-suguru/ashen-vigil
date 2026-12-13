@@ -19,6 +19,7 @@ import type { NpcKnight, Settlement } from '../../src/game/types';
 import { outdoorsOf, whereIs, levelOf, npcAfoot } from '../../src/game/whereabouts';
 import { preyNpc, R_GROUND, H_GONE } from '../../src/game/height';
 import * as Oath from '../../src/game/oath';
+import * as Travel from '../../src/game/travel';
 
 /** 夜にして、夕暮れから人狼が変わる時刻を過ぎるまで進める。 */
 function toTurn(g: Game): void {
@@ -926,5 +927,26 @@ describe('人狼：遠くの集落と噂', () => {
     expect(died).toBeGreaterThan(0);
     const s = far.find((o) => o.wolfDay != null)!;
     expect(s).toBeTruthy();
+  });
+
+  test('旅に出ている呪われた人の変わる夜は、故郷の住民を襲わない（獣は故郷にいない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = g.home;
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight')!;
+    const home = new Set(g.rOf(s).filter((o) => o !== r).map((o) => o.id));
+    for (const o of g.residents) if (o !== r) o.curseDay = undefined;
+    r.curseDay = g.clock.day - (WOLF.first - 1);
+    r.exposedDay = 1;
+    Travel.startTrip(g, r, 'wanderer', undefined, s.x + 3000, s.y);
+    const lossDay = s.lossDay;
+    for (let i = 0; i < 8; i++) {
+      r.beastDay = undefined;
+      jumpToDusk(g);
+      jumpToDawn(g);
+    }
+    expect(g.residents.filter((o) => home.has(o.id) && !o.alive && (o.deathCause ?? '').includes('獣')).length).toBe(0);
+    expect(s.lossDay).toBe(lossDay);
   });
 });
