@@ -426,6 +426,35 @@ describe('門の開け閉め（§31）', () => {
     expect(u.hp, '開けた門から出て斬り合った').toBeLessThan(hp0);
   });
 
+  test('門のすぐ外に群れがいる夜は、NPC の騎士が打って出ようとしても門を開けない（外から戻る者には開ける）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const n = knightOf(g, s)!;
+    const inn = side(s, b, -20);
+    n.x = inn.x; n.y = inn.y; n.path = []; n.pathFor = '';
+    const foes = [34, 44, 54].map((d) => {
+      const p = side(s, b, d);
+      const u = g.spawnUndead('zombie', p.x, p.y, -1);
+      u.sid = s.id; u.hp = 1e6;
+      return u;
+    });
+    const pin = () => foes.forEach((u, i) => { const p = side(s, b, 34 + i * 10); u.x = p.x; u.y = p.y; });
+    let opened = false;
+    run(g, 6, { each: () => { pin(); if (g.gateAjar.has(b.id) || g.gateKnock.has(b.id)) opened = true; } });
+    expect(Gate.besieged(g, b)).toBe(true);
+    expect(opened, '群れの前で門を開けない').toBe(false);
+    expect(Math.hypot(n.x - s.x, n.y - s.y), '騎士は柵の内に留まる').toBeLessThan(ringR(s));
+    // 外から戻る者（打って出る者でない）が突き当たれば、群れがいても開ける（締め出さない）。
+    Gate.knock(g, b.id);
+    for (let i = 0; i < 20; i++) { Gate.knock(g, b.id); Gate.update(g, 1 / 20); }
+    expect(g.gateAjar.has(b.id)).toBe(true);
+  });
+
   test('住民が一人もいない集落の門は、誰も開けない', () => {
     const g = newGame();
     noRaids(g);

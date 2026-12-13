@@ -26,6 +26,8 @@ export const DOOR_HALF: Record<GateType, number> = { palisade_gate: 11, stonewal
 export const AJAR_TIME = 1.6;
 /** 突き当たってから開くまでの秒数（見張りが閂を外すまで）。 */
 export const KNOCK_DELAY = 0.5;
+/** 打って出る者のために門を開けない、門の外の群れの数と遠さ。 */
+const CROWD = 3, CROWD_R = 90;
 /** 主人公が外から叩いた時に開けておく秒数（叩いてから歩いて通るので、住民より長い）。 */
 export const CALL_AJAR_TIME = 3;
 /**
@@ -221,11 +223,14 @@ export function called(g: Game, b: Building): boolean {
  * 閉じた門に突き当たった（住民・旅人・NPC の騎士。毎フレーム呼ぶ）。見張り（いなければ誰か）が閂を外し、少しだけ開けて通す。
  * 集落に生きている住民が一人もいなければ、開ける者はいない。
  * 何人が同時に突き当たっても待つ時間は同じ（このフレームに突き当たったことだけを覚え、待った時間は update が足す）。
+ * sally（打って出る者の立つ所）が門の内側で、門のすぐ外に群れがいれば開けない。少し開けた間に群れがまとめて入り、守りの数で
+ * 勝っている夜でも柵の内で人が斬られる。出たい者は柵の内で待ち、群れが入るか散るのを待つ。
  */
-export function knock(g: Game, id: number): void {
+export function knock(g: Game, id: number, sally?: { x: number; y: number }): void {
   const b = g.building(id);
   if (!workingGate(b) || b.open) return;
   if (!openable(g, b)) return;
+  if (sally && !outside(g, b, sally.x, sally.y) && besieged(g, b)) return;
   if (g.gateAjar.has(b.id)) { hold(g, b.id); return; }
   g.gateKnocked.add(b.id);
 }
@@ -234,6 +239,17 @@ export function knock(g: Game, id: number): void {
 export function openable(g: Game, b: Building): boolean {
   const s = g.settlement(b.sid);
   return !!s && !s.fallen && g.rOf(s).length > 0;
+}
+
+/** 夜、門のすぐ外に歩いて来る敵の群れがいるか（鴉・死霊は柵を越えるので数えない）。 */
+export function besieged(g: Game, b: Building): boolean {
+  if (!g.night) return false;
+  let n = 0;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.kind === 'crow' || u.kind === 'wraith' || Math.abs(u.x - b.x) > CROWD_R) continue;
+    if (Math.hypot(u.x - b.x, u.y - b.y) < CROWD_R && outside(g, b, u.x, u.y) && ++n >= CROWD) return true;
+  }
+  return false;
 }
 
 /** 少し開けている門を、続いて通る者のために開けたままにする。 */
@@ -252,15 +268,15 @@ export function gateAhead(g: Game, x: number, y: number, dx: number, dy: number)
 
 /**
  * 歩く向きの少し先を見る：閉じた門なら開けてもらい、少し開けている門なら、通り終えるまで開けたままにしてもらう。
- * dt が 0 なら何もしない（開けさせない歩き方）。
+ * dt が 0 なら何もしない（開けさせない歩き方）。sally は、敵を追って柵の外へ打って出る歩き方（knock を見る）。
  */
-export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number, dt: number): void {
+export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number, dt: number, sally = false): void {
   const l = Math.hypot(dx, dy);
   if (l < 1e-6 || dt <= 0) return;
   const w = g.world;
   for (const d of [3, 8, 14]) {
     const k = w.cellOf(x + (dx / l) * d, y + (dy / l) * d);
-    if (w.nav[k] === N_GATE) { knock(g, w.navOwner[k]); return; }
+    if (w.nav[k] === N_GATE) { knock(g, w.navOwner[k], sally ? { x, y } : undefined); return; }
     const id = w.navOwner[k];
     if (id >= 0 && g.gateAjar.has(id)) { hold(g, id); return; }
   }
