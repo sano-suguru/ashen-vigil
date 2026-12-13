@@ -5,7 +5,7 @@ import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
-import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE } from './constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
@@ -39,6 +39,8 @@ export function towerFire(b: { x: number; y: number; rot: number }): { x: number
 }
 /** 聖堂の模型の大きさ（模型のマス）。 */
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
+/** 聖都の大聖堂の模型の大きさ（模型のマス）。 */
+const CATHEDRAL_MODEL = { w: MODEL_DATA.cathedral.size[0], d: MODEL_DATA.cathedral.size[1] };
 
 export interface LightSource {
   x: number;
@@ -182,7 +184,20 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       }
     }
     // 落ちた聖都の大聖堂：わずかな生き残りが中で火を絶やさない（戸口から祈りの色の灯が漏れる）。
-    else if (b.type === 'cathedral') out.push({ x: b.doorX, y: b.doorY - 10, z: 30, r: 170, flicker: 0.35, warm: 0.8, power: 0.8, color: PRAYER, night: true });
+    else if (b.type === 'cathedral') {
+      out.push({ x: b.doorX, y: b.doorY - 10, z: 30, r: 170, flicker: 0.35, warm: 0.8, power: 0.8, color: PRAYER, night: true });
+      // 正面の薔薇窓は、中の灯で夜だけ色ガラスが光る（村の聖堂の窓と同じ見せ方）。
+      if (g.night) {
+        const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+        const ox = (CATHEDRAL_ROSE.x + 0.5 - CATHEDRAL_MODEL.w / 2) * BUILDING_SCALE, oy = (CATHEDRAL_ROSE.y + 1 - CATHEDRAL_MODEL.d / 2) * BUILDING_SCALE;
+        const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy, nx = -sn, ny = c;
+        // 窓は大きいので、真ん中と上下左右の五か所を光らせる（地面へ落とす光は真ん中だけ）。
+        for (const [du, dz] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) {
+          const pane = { x: x + c * du, y: y + sn * du, z: (CATHEDRAL_ROSE.z + 0.5) * BUILDING_SCALE + dz, nx, ny };
+          out.push({ x: x + nx * 16, y: y + ny * 16, z: 4, r: du || dz ? 1 : 60, flicker: 0.2, warm: 0, power: 0, color: [0.75, 0.3, 0.5], night: true, pane });
+        }
+      }
+    }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
     // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {

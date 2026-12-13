@@ -168,6 +168,8 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   // 聖域：都の真ん中を壁で囲い、大聖堂を正面を本門へ向けて置く。裏と脇は墓所。
   const Q = { x: cx - Math.cos(main) * R * 0.04, y: cy - Math.sin(main) * R * 0.04 };
   const Rp = R * 0.5;
+  /** 環状の通りの半径（市壁の線に対する割合）。 */
+  const RING = 0.75;
   const cat = env.lot('cathedral');
   const C = { x: Q.x + Math.cos(main) * (Rp - cat.d / 2 - 30), y: Q.y + Math.sin(main) * (Rp - cat.d / 2 - 30) };
   put('cathedral', C.x, C.y, doorRot(main));
@@ -224,13 +226,37 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         if (free(type, p.x, p.y, doorRot(phi))) break search;
       }
   }
-  for (let r = Rp - 40; r > 40; r -= 44)
-    for (let a = 0; a < TAU; a += 54 / r) {
-      const off = Math.abs(Math.atan2(Math.sin(a - main), Math.cos(a - main)));
-      if (off < 1.05) continue; // 前庭（大聖堂の正面）には墓を置かない
-      const p = polar(a + (r % 2) * 0.1, r);
-      free('tomb', p.x, p.y, doorRot(Math.atan2(Q.y - p.y, Q.x - p.x)), rng.int(0, 3), 4);
+  // 墓所：大聖堂の後陣の裏から脇へ、大聖堂の軸にそろえた列で並べる。裏の真ん中は後陣から聖域の裏へ抜ける小道に空け、
+  // 前庭（大聖堂の正面より前）には置かない。
+  // 聖域の裏の壁の外、破れ目の側の焼けた区画は、生き残りが落ちた日の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
+  const towardBreach = Math.atan2(breach.y - Q.y, breach.x - Q.x);
+  /** 死者の野：破れ目から聖域の裏までの焼けた区画（都の真ん中から見て破れ目の向きの扇）。通りも家も戻らなかった。 */
+  const DEAD_HALF = 0.6;
+  const deadField = (x: number, y: number, pad: number) => {
+    const a = Math.atan2(y - cy, x - cx), r = Math.hypot(x - cx, y - cy);
+    const off = Math.abs(Math.atan2(Math.sin(a - breachA), Math.cos(a - breachA)));
+    return off < DEAD_HALF - pad / Math.max(r, 1) && !inPrecinct(x, y, -(12 + pad)) && inside(x, y, 40 + pad);
+  };
+  {
+    const tl = env.lot('tomb', 0), step = Math.max(tl.w, tl.d) + 6, half = step * 0.72;
+    const ux = Math.cos(main), uy = Math.sin(main), vx = -uy, vy = ux;
+    const front = Rp - 30 - cat.d + 40; // 大聖堂の正面より少し奥まで
+    for (let u = front; u > -R; u -= step)
+      for (let v = -R; v <= R; v += step) {
+        const x = Q.x + ux * u + vx * v, y = Q.y + uy * u + vy * v;
+        if (!inPrecinct(x, y, half + 4)) continue;
+        if (Math.abs(v) < step * 0.6 && u < Rp - 30 - cat.d) continue; // 裏の小道
+        free('tomb', x, y, doorRot(main), rng.int(0, 3), 3);
+      }
+    // 外の墓所：聖域の壁に沿う弧の列で、壁ぎわから外へ。ところどころ空ける（掘りかけ・崩れた所）。
+    for (let r = Rp + 14 + tl.d / 2; r < R * 1.2; r += tl.d + 5) {
+      for (let a = towardBreach - 1.2; a <= towardBreach + 1.2; a += (tl.w + 5) / r) {
+        const p = polar(a, r);
+        if (!deadField(p.x, p.y, tl.d / 2)) continue;
+        if (rng.chance(0.9)) free('tomb', p.x, p.y, doorRot(Math.atan2(Q.y - p.y, Q.x - p.x)), rng.int(0, 3), 3);
+      }
     }
+  }
 
   // 大聖堂前の広場（聖域の門の外）と、真ん中の噴水。
   const plazaR = R * 0.13;
@@ -241,7 +267,6 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const streets: Seg[] = [];
   const avenue: Seg[] = [];
   const paths: { pts: { x: number; y: number }[]; lane?: boolean; half: number }[] = [];
-  const RING = 0.75;
   gates.forEach((g, gi) => {
     const a = Math.atan2(g.y - cy, g.x - cx);
     const end = gi === 0
@@ -256,16 +281,17 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const lane: Seg[] = []; // 壁の内側の小路は通さない（家並みの幅が足りない）。家は壁に背を付ける。
   // 環状の通り：聖域の外を一周し、参道と脇の門からの通りを受ける。
   {
-    const RN = 44;
+    // 死者の野では途切れる（破れ目の向きを除いた弧）。
+    const RN = 44, a0 = breachA + DEAD_HALF + 0.05, span = TAU - 2 * (DEAD_HALF + 0.05);
     const ring: { x: number; y: number }[] = [];
-    for (let i = 0; i <= RN; i++) ring.push(at((i / RN) * TAU, RING));
+    for (let i = 0; i <= RN; i++) ring.push(at(a0 + (i / RN) * span, RING));
     for (let i = 0; i < RN; i++) streets.push({ ax: ring[i].x, ay: ring[i].y, bx: ring[i + 1].x, by: ring[i + 1].y });
     paths.push({ pts: ring, half: STREET_HALF });
   }
   const allStreets = [...streets, ...avenue, ...lane];
   // 参道の像：二体ずつ向かい合って並ぶ。焼けた所に近い像は首と腕が落ちている。
   const fire = (x: number, y: number) => Math.max(
-    Math.exp(-((x - breach.x) ** 2 + (y - breach.y) ** 2) / (2 * (R * 0.3) ** 2)),
+    Math.exp(-((x - breach.x) ** 2 + (y - breach.y) ** 2) / (2 * (R * 0.42) ** 2)),
     0.6 * Math.exp(-((x - Mk.x) ** 2 + (y - Mk.y) ** 2) / (2 * (R * 0.14) ** 2)),
   );
   // 市の広場：一の脇の門からの通りが環状の通りに着く所。真ん中に吊り檻（都の裁き）、片側に市の館、縁に捨てられた露店。
@@ -311,6 +337,27 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         na = a;
         break hall;
       }
+    // 広場のまわりに入らなければ、広場の脇の環状の通りに面して建てる（市の館は通りに顔を向ける）。
+    if (!pieces.some((q) => q.type === 'markethall')) {
+      const aM = Math.atan2(Mk.y - cy, Mk.x - cx);
+      hall2: for (const k of [1, -1, 1.4, -1.4])
+        for (const side of [-1, 1]) {
+          const a = aM + k * (Mk.r + hl.w / 2 + 6) / (RING * R);
+          const p = at(a, RING), q = at(a + 0.001, RING);
+          const L = Math.hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / L, ty = (q.y - p.y) / L;
+          // 通りの法線を都の外向きにそろえる。side=-1 は内側（聖域の側）、1 は外側（市壁の側）。
+          let nx = -ty, ny = tx;
+          if ((p.x - cx) * nx + (p.y - cy) * ny < 0) { nx = -nx; ny = -ny; }
+          const off = STREET_HALF + hl.d / 2 + 4;
+          const hx = p.x + nx * off * side, hy = p.y + ny * off * side;
+          const door = Math.atan2(p.y - hy, p.x - hx);
+          const b: Box = { x: hx, y: hy, rot: doorRot(door), hw: hl.w / 2, hd: hl.d / 2 };
+          if (!clear(b, 0) || !inside(hx, hy, 60)) continue;
+          put('markethall', hx, hy, b.rot);
+          na = Math.atan2(hy - Mk.y, hx - Mk.x);
+          break hall2;
+        }
+    }
     // 吊り檻は広場の真ん中から少し館の反対へ（通りの真ん中を塞がない）。
     let gx = Mk.x - Math.cos(na) * Mk.r * 0.5, gy = Mk.y - Math.sin(na) * Mk.r * 0.5;
     if (allStreets.some((st) => segDistance(gx, gy, st) < STREET_HALF + 8)) { gx = Mk.x + Math.cos(na + 0.8) * Mk.r * 0.6; gy = Mk.y + Math.sin(na + 0.8) * Mk.r * 0.6; }
@@ -368,13 +415,13 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   type Home = { type: 'townhouse'; v: number };
   const homeFor = (x: number, y: number): Home => {
     const shape = rng.int(0, TOWNHOUSE_SHAPES - 1), f = fire(x, y);
-    const harm = rng.chance(f * 0.95) ? 2 : rng.chance(0.18 + f * 0.3) ? 1 : 0;
+    const harm = rng.chance(f * 0.95) ? 2 : rng.chance(0.32 + f * 0.3) ? 1 : 0;
     return { type: 'townhouse', v: shape + harm * TOWNHOUSE_SHAPES };
   };
   const tryHome = (x: number, y: number, door: number, h: Home, gap = 3): boolean => {
     const { w, d } = env.lot(h.type, h.v);
     const b: Box = { x, y, rot: doorRot(door), hw: w / 2, hd: d / 2 };
-    if (!inside(x, y, 64)) return false;
+    if (!inside(x, y, 64) || deadField(x, y, -20)) return false;
     if (corners(b).some((c) => !env.ok(c.x, c.y) || onStreet(c.x, c.y, 0) || !inside(c.x, c.y, 34))) return false;
     if (boxes.some((o) => overlap(o, b, gap))) return false;
     put(h.type, x, y, b.rot, h.v);

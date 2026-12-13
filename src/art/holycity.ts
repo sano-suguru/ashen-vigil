@@ -1,6 +1,7 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, MAT } from '../render/voxel';
+import { CATHEDRAL_ROSE } from '../game/constants';
 import { C, FACE, crenels, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, type Face, type RoofSpec } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
@@ -43,7 +44,7 @@ function spire(m: VoxelModel, x0: number, y0: number, x1: number, y1: number, z0
  */
 export function cathedral(): VoxelModel {
   const body = cathedralBody();
-  const P = 4, T = 7, steps = T * 2 + 2;
+  const P = CATHEDRAL_PAD, T = CATHEDRAL_PLINTH, steps = T * 2 + 2;
   const m = new VoxelModel(body.w + P * 2, body.d + P + steps, body.h + T);
   const S = 905;
   const fy1 = 99; // 正面の壁の外（cathedralBody と同じ）
@@ -83,6 +84,9 @@ export function cathedral(): VoxelModel {
   mossTops(m, 0.05, S + 3);
   return m;
 }
+
+/** 基壇の張り出しと高さ（模型のマス）。薔薇窓の位置（CATHEDRAL_ROSE）はこれを足した所。 */
+const CATHEDRAL_PAD = 4, CATHEDRAL_PLINTH = 7;
 
 function cathedralBody(): VoxelModel {
   const W = 66, D = 108, H = 128;
@@ -203,16 +207,16 @@ function cathedralBody(): VoxelModel {
   const gx0 = ax0 + 14, gx1 = ax1 - 14;
   m.box(gx0, fy1 - 2, 0, gx1, fy1, nH + 4, (x, y, z) => masonry(x, z, S + 9, x, y, { moss: 0.4, soot: 0.12 }));
   for (let x = gx0; x <= gx1; x++) for (let z = nH + 5; z <= nH + 5 + Math.min(x - gx0, gx1 - x); z++) m.put(x, fy1 - 2, z, masonry(x, z, S + 9, x, fy1 - 2, { moss: 0, soot: 0.1 }));
-  const rz = nH - 6;
+  const rx = CATHEDRAL_ROSE.x - CATHEDRAL_PAD, rz = CATHEDRAL_ROSE.z - CATHEDRAL_PLINTH;
   for (let x = gx0 + 1; x < gx1; x++)
     for (let z = rz - 7; z <= rz + 7; z++) {
-      const d = Math.hypot(x - 33, z - rz);
+      const d = Math.hypot(x - rx, z - rz);
       if (d > 6.6) continue;
-      const a = Math.atan2(z - rz, x - 33);
+      const a = Math.atan2(z - rz, x - rx);
       const c = d <= 1.3 ? C.stained[3] : d > 5.6 ? C.stoneLight[0] : Math.round(a * 12 / Math.PI) % 2 ? (d > 3.5 ? C.stained[0] : C.stained[5]) : 0x2a2826;
-      m.put(x, fy1 + 1, z, c);
+      m.put(x, CATHEDRAL_ROSE.y - CATHEDRAL_PAD, z, c);
     }
-  m.light(33, fy1 + 2, rz, 52);
+  m.light(rx, fy1 + 2, rz, 52);
   // 大扉：三重の迫り石のアーチ
   for (let x = gx0 + 2; x <= gx1 - 2; x++)
     for (let z = 0; z <= 28; z++) {
@@ -397,7 +401,7 @@ export function cityGate(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /** 漆喰の色（町家ごとに少し違う）。 */
-const PLASTER_TINTS = [0x968c7a, 0x9a8462, 0x8d8a80, 0x8f7564, 0xa09684, 0x86806c];
+const PLASTER_TINTS = [0x6e6960, 0x6c6458, 0x67655f, 0x6a5e55, 0x726e66, 0x615d53]; // 煤と雨で灰に沈んだ漆喰
 
 function tintPlaster(x: number, y: number, z: number, tint: number, s: number): number {
   let c = jit(mix(tint, pick(C.plaster, x >> 1, y >> 1, z + s), 0.35), x, y, z, 0.04);
@@ -548,9 +552,9 @@ function townhouseWhole(v: number): VoxelModel {
 
 /** 市の館：一階は石のアーケード（吹き抜け）、上は木組みの広間、寄棟の屋根に小さな鐘の塔。x に長い。 */
 export function marketHall(): VoxelModel {
-  const m = new VoxelModel(50, 30, 56);
+  const m = new VoxelModel(44, 25, 52);
   const S = 1201;
-  const x0 = 2, x1 = 47, y0 = 4, y1 = 25, gH = 10, uH = 22;
+  const x0 = 2, x1 = 41, y0 = 3, y1 = 21, gH = 10, uH = 21;
   m.box(x0 - 1, y0 - 1, 0, x1 + 1, y1 + 1, 0, (x, y, z) => jit(pick(C.stoneDark, x >> 1, y >> 1, S), x, y, z, 0.06));
   // 柱とアーチ（四面）
   for (let x = x0; x <= x1; x++)
@@ -583,14 +587,13 @@ export function marketHall(): VoxelModel {
   const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: uH, axis: 'x', slope: 1.25, hip: 1.25, color: roofColor('slate', S, 0.25) };
   const ri = roof(m, rs);
   // 小さな鐘の塔
-  const bx = 24, by = 14, bz = ri.top(bx, by);
+  const bx = 21, by = 12, bz = ri.top(bx, by);
   m.box(bx - 2, by - 2, bz - 2, bx + 2, by + 2, bz + 6, (x, y, z) => ((x === bx - 2 || x === bx + 2) && (y === by - 2 || y === by + 2)) || z <= bz || z >= bz + 6 ? timberC(x, y, z) : 0);
   m.box(bx - 1, by - 1, bz + 1, bx + 1, by + 1, bz + 3, C.bronze);
   for (let k = 0; k < 6; k++) m.box(bx - 3 + Math.ceil(k / 2), by - 3 + Math.ceil(k / 2), bz + 7 + k, bx + 3 - Math.ceil(k / 2), by + 3 - Math.ceil(k / 2), bz + 7 + k, (x, y, z) => jit(pick(C.slate, x, z, S), x, y, z, 0.05));
   m.box(bx, by, bz + 13, bx, by, bz + 16, C.gold);
   // アーケードの下の灯と、荷
-  for (const x of [8, 26, 40]) m.light(x, y1 - 2, 7, 34);
-  for (const [x, y] of [[9, 9], [15, 19], [33, 10], [38, 18]]) m.box(x, y, 1, x + 2, y + 2, 2, (xx, yy, z) => woodC(xx, yy, z));
+  for (const [x, y] of [[9, 8], [15, 15], [30, 8], [35, 15]]) m.box(x, y, 1, x + 2, y + 2, 2, (xx, yy, z) => woodC(xx, yy, z));
   mossTops(m, 0.08, S + 9);
   return m;
 }

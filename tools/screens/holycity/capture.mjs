@@ -61,15 +61,18 @@ await view('2_plaza', () => {
   g.body.x = bx; g.body.y = by; g.body.facing = main + Math.PI;
   r.cam.frame = 0.075; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4; r.cam.x = cat.x + Math.cos(main) * 20; r.cam.y = cat.y + Math.sin(main) * 20;
 });
-// 6. 市の広場
+// 6. 市の広場（環状の通りに沿って横から。手前に聖域の塔も市壁も来ない向き）
 await view('6_market', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;
-  const mk = pl.squares[1], h = pl.pieces.find((q) => q.type === 'markethall') ?? { x: (mk.x + pl.cx) / 2, y: (mk.y + pl.cy) / 2 };
-  const a = Math.atan2(h.y - mk.y, h.x - mk.x); // 館の向き：館が画面の奥に来るように
-  const ri = ((Math.round((Math.PI / 2 - (a + Math.PI)) / (Math.PI / 4)) % 8) + 8) % 8;
-  g.body.x = mk.x - Math.cos(a) * 30; g.body.y = mk.y - Math.sin(a) * 30;
-  r.cam.frame = 0.085; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
-  r.cam.x = (mk.x + h.x) / 2; r.cam.y = (mk.y + h.y) / 2;
+  const mk = pl.squares[1], h = pl.pieces.find((q) => q.type === 'markethall');
+  const toQ = Math.atan2(pl.precinct.y - mk.y, pl.precinct.x - mk.x);
+  // 館が画面の奥に来る向き（館がなければ通りに沿う向き）
+  const a = toQ + Math.PI / 2; // 通りに沿う向き（館は h、なくても撮れる）
+  void h;
+  const ri = ((Math.round((Math.PI / 2 - a) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.body.x = mk.x + Math.cos(a) * 30; g.body.y = mk.y + Math.sin(a) * 30;
+  r.cam.frame = 0.08; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = mk.x + Math.cos(a) * 20; r.cam.y = mk.y + Math.sin(a) * 20;
 });
 // 7. 参道（聖人の像と町家の並び）
 await view('7_street', () => {
@@ -97,8 +100,8 @@ await view('8_night', () => {
   const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 8) % 8;
   g.clock.t = 420; g.night = true;
   g.body.x = pl.plaza.x; g.body.y = pl.plaza.y; g.body.facing = main + Math.PI;
-  r.cam.frame = 0.07; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
-  r.cam.x = (pl.plaza.x + cat.x) / 2; r.cam.y = (pl.plaza.y + cat.y) / 2;
+  r.cam.frame = 0.06; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = cat.x + Math.cos(main) * 60; r.cam.y = cat.y + Math.sin(main) * 60;
 }, 4000);
 // 9. 破れ目と焼けた区画
 await view('9_breach', () => {

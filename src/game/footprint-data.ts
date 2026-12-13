@@ -90,7 +90,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   walltower: { size: [24, 24], body: [[24, 24, 1, 1, 23, 23]] },
   citygate: { size: [48, 22], body: [[48, 22, 0, 0, 48, 22]] },
   townhouse: { size: [19, 29], body: [[19, 29, 0, 1, 23, 30]] },
-  markethall: { size: [50, 30], body: [[50, 30, 0, 2, 50, 28]], light: [10, 27, 14.5] },
+  markethall: { size: [44, 25], body: [[44, 25, 0, 1, 44, 24]], light: [10, 23, 14.5] },
   fountain: { size: [22, 22], body: [[22, 22, 3, 8, 14, 17]] },
   stall: { size: [16, 12], body: [[16, 12, 0, 1, 16, 12]] },
   sanctumwall: { size: [24, 8], body: [[24, 8, 0, 1, 24, 8]] },

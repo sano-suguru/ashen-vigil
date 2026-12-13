@@ -70,6 +70,8 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  * 聖堂の模型で、夜に内から灯る色ガラスの尖頭窓（模型の左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
+/** 聖都の大聖堂の薔薇窓の真ん中（模型のマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
+export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /**
  * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と
