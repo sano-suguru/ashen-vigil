@@ -3218,7 +3218,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   }
   if (r.hp <= 0) {
     const house = by === 'wraith' && r.inside != null ? g.building(r.inside) : undefined;
-    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた');
+    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた', false, true);
     // 眠ったまま命を啜られた人がいれば、同じ屋根の下の人が気づいて起きる（§36）。
     const other = house?.occupants.map((id) => g.resident(id)).find((o) => o && o.alive && o.id !== g.heroRid);
     if (other) wakeFromWraith(g, other);
@@ -3299,7 +3299,11 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
-export function die(g: Game, r: Resident, cause: string, infected = false): void {
+/**
+ * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
+ * 襲撃の和らぎと、騎士の誓いの判定に効く）。
+ */
+export function die(g: Game, r: Resident, cause: string, infected = false, foe = false): void {
   if (!r.alive) return;
   Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）
   // 高い所で倒れた者は、登り口に落ちる（亡骸を建物の上に残さない。§36）。
@@ -3337,9 +3341,10 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   r.task = null;
   g.residentsChanged();
   g.stats.deaths++;
-  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲は夜明けに決まるので、resolveRaid がその夜の日付で覚える。
+  // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
+  //   日付で覚える。
   const ls = sOf(g, r);
-  if (ls && g.night) ls.lossDay = g.clock.day;
+  if (ls && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);

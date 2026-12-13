@@ -325,6 +325,32 @@ describe('誓いを破る（§29）', () => {
     }
   });
 
+  test('離れた夜に誓った集落で人が死んでも、夜の敵に殺されたのでなければ（感染・老い・飢え）誓いを破ったことにならない', () => {
+    const g = newGame();
+    noRaids(g);
+    const r = Hero.heroOf(g)!;
+    const s = g.home;
+    jumpToDusk(g);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    g.body.y = s.y;
+    run(g, 1);
+    expect(g.life.awayNight, '離れた夜として数えている').toBe(g.clock.day);
+    const old = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.die(g, old, '老衰');
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const prey = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(false);
+    // 夜の敵に殺されれば、人を失った夜として覚える。
+    jumpToDusk(g);
+    run(g, 1);
+    Residents.die(g, prey, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(true);
+  });
+
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
     const g = newGame();
     noRaids(g);
