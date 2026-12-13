@@ -67,8 +67,8 @@ describe('町の跡の骨組み', () => {
 
   test('町の目印はその種類らしい所に立つ（修道院は聖堂の跡、市は通りの交わる広場、宿屋は入口の脇）', () => {
     for (const { w, t, s } of towns) {
-      // 水車と渡し場は町のすぐ外の川べりに立つこともあるので、町の広さより少し外まで探す。
-      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.1 && p.variant < TOWN_KINDS.length)!;
+      // 水車と渡し場は町の円の外の川べりに立つこともあるので、骨組みの目印の所で探す。
+      const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       expect(TOWN_KINDS[m.variant]).toBe(t.kind);
       if (t.kind === 'abbey') {
         expect(Math.hypot(m.x - t.chapel.x, m.y - t.chapel.y)).toBeLessThan(1);
@@ -76,7 +76,7 @@ describe('町の跡の骨組み', () => {
       } else expect(w.props.some((p) => p.kind === 'ruin' && p.variant === RUIN_CHAPEL && Math.hypot(p.x - t.chapel.x, p.y - t.chapel.y) < 1)).toBe(true);
       if (t.kind === 'market') expect(t.market && Math.hypot(m.x - t.market.x, m.y - t.market.y) < 1).toBe(true);
       if (t.kind === 'inn') expect(Math.hypot(m.x - t.streets[0].ax, m.y - t.streets[0].ay)).toBeLessThan(s.r * 0.6);
-      if (t.kind === 'mill' || t.kind === 'ferry') {
+      if (t.kind === 'mill') {
         // 町のそばに川があれば、川べり。
         let river = false;
         for (let a = 0; a < 6.28 && !river; a += 0.26) for (let d = 0; d < s.r * 1.2; d += 16) { if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) river = true; }
@@ -87,7 +87,7 @@ describe('町の跡の骨組み', () => {
 
   test('町の目印は通りを塞がない（市と修道院を除く）。水車と渡し場は川の手前の岸に立つ', () => {
     for (const { w, t, s } of towns) {
-      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.1 && p.variant < TOWN_KINDS.length)!;
+      const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       if (t.kind !== 'market' && t.kind !== 'abbey') for (const st of t.streets) expect(segDistance(m.x, m.y, st)).toBeGreaterThanOrEqual(26 + 8);
       if (t.kind === 'mill' || t.kind === 'ferry') {
         // 町の中心から目印までの間に、水はない（向こう岸ではない）。
@@ -173,6 +173,88 @@ describe('町の跡の骨組み', () => {
         const wx = -Math.sin(mark.rot), wy = Math.cos(mark.rot);
         expect(wx * nx + wy * ny, `川 ${k}R・向き ${th.toFixed(2)}`).toBeGreaterThan(Math.cos(0.12));
       }
+  });
+
+  test('渡し場は、川が町の円の外にあっても、その川の手前の岸に建ち、桟橋（模型の南）を水へ向ける', () => {
+    // 岸がまっすぐな川を、向きを変えて町の円の中（0.9R）・すぐ外（1.3R）・外（1.8R）・TOWN_NEAR_RIVER の近く（2.5R）に置く。
+    // 入口は川の反対なので、聖堂の跡は川の側の奥に建つ（岸の手前に置く時に、聖堂の跡と重なりうる）。
+    const cx = 1000, cy = 1000;
+    let n = 0;
+    for (const R of [150, 170])
+      for (const k of [0.9, 1.3, 1.8, 2.5])
+        for (let i = 0; i < 24; i++) {
+          const th = (i / 24) * Math.PI * 2 + 0.07, nx = Math.cos(th), ny = Math.sin(th);
+          if (R * k > NEAR - 20) continue;
+          const env: TownEnv = { water: (x, y) => R * k - ((x - cx) * nx + (y - cy) * ny), height: () => 0 };
+          const { mark, chapel, streets, lane } = planTown(new Rng(i + 1), 0, 'ferry', cx, cy, R, th + Math.PI + ((i % 5) - 2) * 0.15, env);
+          const tag = `R ${R}・川 ${k}R・向き ${th.toFixed(2)}`;
+          n++;
+          expect(env.water(mark.x, mark.y), `${tag}：水の上には建たない`).toBeGreaterThanOrEqual(26);
+          expect(env.water(mark.x, mark.y), `${tag}：川べり（岸の手前）`).toBeLessThan(26 + 16);
+          expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `${tag}：聖堂の跡の上には建たない`).toBeGreaterThanOrEqual(70);
+          for (const st of streets) expect(segDistance(mark.x, mark.y, st), `${tag}：通りの上には建たない`).toBeGreaterThanOrEqual(26 + 8);
+          // 桟橋（模型の南）が岸へまっすぐ向く。
+          const px = -Math.sin(mark.rot), py = Math.cos(mark.rot);
+          expect(px * nx + py * ny, `${tag}：桟橋が水へ向く`).toBeGreaterThan(Math.cos(0.15));
+          // 渡し場が町の円の外に建っても、通りか、渡し場へ下りる道が、渡し場の前まで来る。
+          expect(Math.min(...streets.map((st) => segDistance(mark.x, mark.y, st))), `${tag}：通りか道が渡し場の前まで`).toBeLessThan(60);
+          for (const L of lane) {
+            for (let t = 0; t <= 1; t += 0.05) expect(env.water(L.ax + (L.bx - L.ax) * t, L.ay + (L.by - L.ay) * t), `${tag}：道は水に掛からない`).toBeGreaterThan(0);
+          }
+          for (const st of streets) expect(segDistance(chapel.x, chapel.y, st), `${tag}：通りと道は聖堂の跡に掛からない`).toBeGreaterThanOrEqual(HOUSE_R + 8);
+        }
+    expect(n).toBeGreaterThan(150);
+  });
+
+  test('渡し場は、川が町の円の中か、すぐ外にあっても、聖堂の跡の上に建たない（入口の向きがずれても）', () => {
+    // 入口がおよそ川の反対なので、聖堂の跡は川の側の奥に建ち、岸の手前に置くと重なりうる。
+    const cx = 1000, cy = 1000;
+    for (const R of [150, 170])
+      for (const k of [0.6, 0.8, 1.0, 1.1])
+        for (let i = 0; i < 48; i++)
+          for (const de of [-0.6, -0.3, 0, 0.3, 0.6]) {
+            const th = (i / 48) * Math.PI * 2 + 0.07, nx = Math.cos(th), ny = Math.sin(th);
+            const env: TownEnv = { water: (x, y) => R * k - ((x - cx) * nx + (y - cy) * ny), height: () => 0 };
+            const { mark, chapel } = planTown(new Rng(i + 1), 0, 'ferry', cx, cy, R, th + Math.PI + de, env);
+            expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `R ${R}・川 ${k}R・向き ${th.toFixed(2)}・入口のずれ ${de}`).toBeGreaterThanOrEqual(70);
+          }
+  });
+
+  test('渡し場は川の向こう岸に建たない（町と川の間に細い流れがあっても、手前の岸）', () => {
+    // 町の東 1.2R に幅 24 の細い流れ、その先 2R から広い川。渡し場は細い流れの手前に建つ。
+    const cx = 1000, cy = 1000, R = 170;
+    const water = (x: number) => { const u = x - cx; return Math.min(Math.max(R * 1.2 - u, u - R * 1.2 - 24), R * 2 - u); };
+    for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
+      const { mark } = planTown(new Rng(3), 0, 'ferry', cx, cy, R, entry, { water: (x) => water(x), height: () => 0 });
+      expect(mark.x - cx, '手前の岸').toBeLessThan(R * 1.2);
+      expect(water(mark.x)).toBeGreaterThanOrEqual(26);
+    }
+  });
+
+  test('世界の渡し場の町：川べりに建ち、まわりは開け、渡し場へ下りる道は踏み固められて木が生えない', () => {
+    let n = 0;
+    for (let sd = 1; sd <= 30 && n < 4; sd++) {
+      const w = new World(sd);
+      for (const t of w.towns) {
+        if (t.kind !== 'ferry') continue;
+        const s = w.sites[t.siteId];
+        let river = false;
+        for (let a = 0; a < 6.28 && !river; a += 0.1) for (let d = s.r * 0.3; d < NEAR; d += 8) { if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) { river = true; break; } }
+        if (!river) continue;
+        n++;
+        expect(w.waterEdge(t.mark.x, t.mark.y), `シード ${sd}：川べり`).toBeLessThan(60);
+        expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - t.mark.x, p.y - t.mark.y) < 60), `シード ${sd}：渡し場のまわりは開けている`).toBe(false);
+        for (const L of t.lane) {
+          const len = Math.hypot(L.bx - L.ax, L.by - L.ay);
+          for (let d = 0; d <= len; d += 8) {
+            const x = L.ax + ((L.bx - L.ax) * d) / len, y = L.ay + ((L.by - L.ay) * d) / len;
+            expect(w.groundAt(x, y), `シード ${sd}：道の地面`).toBe(G_ROAD);
+          }
+          expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && segDistance(p.x, p.y, L) < 8), `シード ${sd}：道に木や岩がない`).toBe(false);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
   });
 
   test('町の跡の壺・木箱は通りの上に置かない', () => {

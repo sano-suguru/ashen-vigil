@@ -34,6 +34,8 @@ export interface TownPlan {
   chapel: { x: number; y: number; door: number };
   /** 町の目印の置き場所と向き。 */
   mark: { x: number; y: number; rot: number };
+  /** 渡し場へ下りる道（渡し場の町だけ。一つか、聖堂の跡を回る二つの区間。streets にも入っている）。町の円の外へも出るので、世界の道と同じく地面を塗り、木を避ける。 */
+  lane: Seg[];
   lots: Lot[];
   /** 瓦礫の置き場所の候補（よい順）。 */
   pileSpots: { x: number; y: number }[];
@@ -105,10 +107,12 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   // 横の通り：市と宿場はかならず十字、ほかは半分ほど。水車と渡し場は川へ向かう。
   let cross: number | null = null;
   if (kind === 'market' || kind === 'inn' || rng.chance(0.5)) cross = entry + Math.PI / 2 + rng.range(-0.3, 0.3);
-  if (kind === 'mill' || kind === 'ferry') {
+  if (kind === 'mill') {
     const w = riverward(cx, cy, R, env);
     if (w) cross = w.a;
   }
+  // 渡し場は町の円の外の川べりにも建つ（ferrySpot）ので、町を選んだ時と同じ遠さまで川を探し、その向きへ通りを引く。
+  if (kind === 'ferry') cross = waterDir(cx, cy, env, TOWN_NEAR_RIVER, 64, R * 0.3) ?? cross;
   let market: TownPlan['market'] = null;
   if (cross != null) {
     const both = kind === 'market' || kind === 'inn' || rng.chance(0.4);
@@ -121,8 +125,23 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const cd = sqR + 30;
   const chapel = { ...dir(far + rng.range(-0.2, 0.2), cd, Q.x, Q.y), door: 0 };
   chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
+  // 横の通りが聖堂の跡に掛かれば、聖堂の跡の側の端を、掛からない所まで縮める（水車と渡し場の町は横の通りを川へ向けるので、
+  // 入口が川の反対の町では、川の側の奥に建つ聖堂の跡を通りが貫いた）。
+  if (cross != null) {
+    const s = streets[2];
+    const nearA = Math.hypot(chapel.x - s.bx, chapel.y - s.by) < Math.hypot(chapel.x - s.ax, chapel.y - s.ay);
+    for (let k = 0; k < 40 && segDistance(chapel.x, chapel.y, s) < CHAPEL_CLEAR; k++) {
+      const ex = nearA ? s.bx : s.ax, ey = nearA ? s.by : s.ay, l = Math.hypot(ex - M.x, ey - M.y);
+      const f = l > 8 ? (l - 8) / l : 0, nx = M.x + (ex - M.x) * f, ny = M.y + (ey - M.y) * f;
+      if (nearA) { s.bx = nx; s.by = ny; } else { s.ax = nx; s.ay = ny; }
+      if (f === 0) break;
+    }
+  }
   // 町の目印。穢れて、穢れの元になる（設計書 §51）。
   const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
+  // 渡し場へ下りる道：いちばん近い通りから、渡し場の陸の側の前まで（渡し場が町の円の外の川べりに建つと、通りから離れるため）。
+  const lane = kind === 'ferry' ? ferryLane(mark, chapel, streets, env) : [];
+  streets.push(...lane);
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
@@ -238,7 +257,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     const t = rng.range(0.3, 0.7), x = s.ax + (s.bx - s.ax) * t + Math.cos(n) * (STREET_HALF + 4), y = s.ay + (s.by - s.ay) * t + Math.sin(n) * (STREET_HALF + 4);
     anchors.push({ kind: 'road', x, y, dir: n, r: 0, site: siteId });
   }
-  return { siteId, kind, streets, square, market, chapel, mark, lots, pileSpots, anchors };
+  return { siteId, kind, streets, square, market, chapel, mark, lane, lots, pileSpots, anchors };
 }
 
 function closest(x: number, y: number, s: Seg): { x: number; y: number } {
@@ -267,6 +286,9 @@ const MILL_ANGLES = 48;
 /** 水車小屋の置き場で、聖堂の跡から離す間合い。前から順に試し、残る候補がなければ次へ緩める（通りの上は緩めない）。 */
 const MILL_GAPS = [90, 70];
 
+/** 通り・道を聖堂の跡から離す間合い（聖堂の跡の中心から）。 */
+const CHAPEL_CLEAR = HOUSE_R + STREET_HALF + 4;
+
 /** 目印の体（26）が通りに掛かるか。 */
 const MARK_R = 26;
 const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => segDistance(x, y, s) < MARK_R + STREET_HALF + 4);
@@ -284,8 +306,8 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // 水車小屋は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。ほかは、いちばん近い通りへ正面を向ける。
-        if (kind === 'mill') return { x, y, rot: m.rot };
+        // 水車小屋と渡し場は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot・ferrySpot）。ほかは、いちばん近い通りへ正面を向ける。
+        if (kind === 'mill' || kind === 'ferry') return { x, y, rot: m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
@@ -357,6 +379,101 @@ function millSpot(
   return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI };
 }
 
+/** 渡し場の置き場の候補を並べる向きの数。 */
+const FERRY_ANGLES = 48;
+/** 渡し場の置き場で、聖堂の跡から離す間合い。前から順に試し、残る候補がなければ次へ緩める（通りの上は緩めない）。 */
+const FERRY_GAPS = [90, 70];
+/** 岸とみなす、水までの遠さの幅（目印の体の外に、この幅の内で水がある）。桟橋（模型の南）がこの先の水へ張り出す。 */
+const BANK = 12;
+
+/**
+ * 渡し場の置き場所と向き。川べりの町は中心から TOWN_NEAR_RIVER の内に水がある所から選ぶので、町の円の外でも、その川の手前の岸に建てる
+ * （町の円の内でしか探さないと、川が少し外にある町で、町の外れの低い所に建ち、川べりにならなかった）。
+ * 中心から外へ、いろいろな向きに水の手前まで進み、岸に着いた所を候補にする。守ること（乾いている・中心との間に水がない・
+ * 聖堂の跡から離れている・通りの上でない）は millSpot と同じく、どの候補にも同じに当てる。川の側ほど、中心に近いほど良い。
+ * 桟橋（模型の南）を、置いた所からいちばん近い水へ向ける。川がなければ、町の外れのいちばん低い所に建て、桟橋を通りの反対へ向ける。
+ */
+function ferrySpot(
+  cx: number, cy: number, R: number, perp: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv,
+  facing: (x: number, y: number) => number,
+): MarkSpot {
+  const river = waterDir(cx, cy, env, TOWN_NEAR_RIVER, 64, R * 0.3);
+  const ok = (x: number, y: number, gap: number) => Math.hypot(x - chapel.x, y - chapel.y) >= gap && !onStreet(x, y, streets);
+  for (const gap of FERRY_GAPS) {
+    let best: { x: number; y: number } | null = null, bs = Infinity;
+    for (let i = 0; i < FERRY_ANGLES; i++) {
+      const a = i * (TAU / FERRY_ANGLES), c = Math.cos(a), s = Math.sin(a);
+      if (river == null) {
+        // 川がない：町の外れ（水の集まる低い所）。
+        const x = cx + c * R * 0.75, y = cy + s * R * 0.75;
+        if (env.water(x, y) < MARK_R || !ok(x, y, gap) || !dryLine(cx, cy, a, R * 0.75, env)) continue;
+        const h = env.height(x, y);
+        if (h < bs) { bs = h; best = { x, y }; }
+        continue;
+      }
+      // 外へ進み、岸（水の手前 BANK の内）に着いた所を候補にする。水までの遠さずつ進むので、間の水を飛び越さない（向こう岸に建てない）。
+      for (let d = R * 0.5; d <= TOWN_NEAR_RIVER + R;) {
+        const x = cx + c * d, y = cy + s * d, e = env.water(x, y);
+        if (e < MARK_R) break;
+        if (e < MARK_R + BANK) {
+          if (ok(x, y, gap) && dryLine(cx, cy, a, d, env)) {
+            // 川の側ほど（脇へずれるほど悪く）、中心に近いほど良い。
+            const score = d + (1 - Math.cos(a - river)) * R * 2;
+            if (score < bs) { bs = score; best = { x, y }; }
+            break;
+          }
+          d += 4;
+          continue;
+        }
+        d += Math.max(4, e - MARK_R - BANK - CELL);
+      }
+    }
+    if (!best) continue;
+    if (river == null) return { ...best, rot: facing(best.x, best.y) + Math.PI };
+    // 桟橋はいちばん近い水へ。ただし川の側の水だけ（町の向こう側の池へ向けると、桟橋が町の中を向く）。
+    const phi = waterDir(best.x, best.y, env, TOWN_NEAR_RIVER + R);
+    return { ...best, rot: doorRot(phi != null && Math.cos(phi - river) > 0 ? phi : river) };
+  }
+  const p = lastResort(cx, cy, R, perp, env, chapel, streets);
+  return { ...p, rot: river != null ? doorRot(river) : facing(p.x, p.y) + Math.PI };
+}
+
+/**
+ * 渡し場へ下りる道：通りの上の点から、渡し場の陸の側の前まで。守ること（水に掛からない・聖堂の跡に掛からない・
+ * 渡し場の脇をかすめない）を満たす中でいちばん短い道を選ぶ。まっすぐ引けなければ、聖堂の跡の脇を回る（入口が川の反対の町では、
+ * 聖堂の跡が通りと川べりの間に建つ）。通りがすでに渡し場の前まで来ている（渡し場が町の中か、すぐ外に建った）なら引かない。
+ */
+function ferryLane(mark: MarkSpot, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): Seg[] {
+  // 陸の側は、桟橋（模型の南。doorRot の逆）の反対。
+  const land = mark.rot - Math.PI / 2, off = MARK_R + STREET_HALF + 4;
+  const fx = mark.x + Math.cos(land) * off, fy = mark.y + Math.sin(land) * off;
+  if (streets.some((s) => segDistance(fx, fy, s) < 24)) return [];
+  const clear = (ax: number, ay: number, bx: number, by: number): boolean => {
+    const lane = { ax, ay, bx, by }, l = Math.hypot(bx - ax, by - ay);
+    if (segDistance(mark.x, mark.y, lane) < off - 0.5 || segDistance(chapel.x, chapel.y, lane) < CHAPEL_CLEAR) return false;
+    for (let t = 0; t <= 1; t += 8 / Math.max(8, l)) if (env.water(ax + (bx - ax) * t, ay + (by - ay) * t) < STREET_HALF) return false;
+    return true;
+  };
+  // 回り道の曲がり角：聖堂の跡の両脇。
+  const ca = Math.atan2(fy - chapel.y, fx - chapel.x), turn = CHAPEL_CLEAR + 12;
+  const bends = [1, -1].map((sg) => ({ x: chapel.x + Math.cos(ca + sg * Math.PI / 2) * turn, y: chapel.y + Math.sin(ca + sg * Math.PI / 2) * turn }))
+    .filter((w) => env.water(w.x, w.y) >= STREET_HALF && clear(w.x, w.y, fx, fy));
+  let best: Seg[] = [], bl = Infinity;
+  for (const s of streets) {
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay), n = Math.max(1, Math.ceil(len / 12));
+    for (let k = 0; k <= n; k++) {
+      const ax = s.ax + ((s.bx - s.ax) * k) / n, ay = s.ay + ((s.by - s.ay) * k) / n;
+      const l = Math.hypot(fx - ax, fy - ay);
+      if (l < bl && clear(ax, ay, fx, fy)) { bl = l; best = [{ ax, ay, bx: fx, by: fy }]; }
+      for (const w of bends) {
+        const lw = Math.hypot(w.x - ax, w.y - ay) + Math.hypot(fx - w.x, fy - w.y);
+        if (lw < bl && clear(ax, ay, w.x, w.y)) { bl = lw; best = [{ ax, ay, bx: w.x, by: w.y }, { ax: w.x, ay: w.y, bx: fx, by: fy }]; }
+      }
+    }
+  }
+  return best;
+}
+
 /** 目印の置き場所と向き。 */
 interface MarkSpot { x: number; y: number; rot: number }
 
@@ -381,27 +498,8 @@ function markSpot(
   switch (kind) {
     case 'mill':
       return millSpot(cx, cy, R, perp, chapel, streets, env, facing);
-    case 'ferry': {
-      // 川べり：最初に水に当たった所から町の中心へ戻り、川の手前の岸に置く（向こう岸には置かない）。正面は町へ向ける。
-      const w = riverward(cx, cy, R, env);
-      if (w) {
-        for (let d = w.d; d >= R * 0.2; d -= 8) {
-          const p = at(w.a, d);
-          if (env.water(p.x, p.y) >= 26) return { ...p, rot: doorRot(w.a + Math.PI) };
-        }
-      }
-      // 岸に置けなければ、町の外れのいちばん低い所（水の集まる所）。中心との間に水がある所（川の向こう岸）には建てない。
-      let best: { x: number; y: number } | null = null, bh = 1e9;
-      for (let i = 0; i < 12; i++) {
-        const a = i * (TAU / 12);
-        const p = at(a, R * 0.75);
-        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || env.water(p.x, p.y) < MARK_R || !dryLine(cx, cy, a, R * 0.75, env)) continue;
-        const h = env.height(p.x, p.y);
-        if (h < bh) { bh = h; best = p; }
-      }
-      const p = best ?? lastResort(cx, cy, R, perp, env, chapel, streets);
-      return { ...p, rot: facing(p.x, p.y) };
-    }
+    case 'ferry':
+      return ferrySpot(cx, cy, R, perp, chapel, streets, env, facing);
     case 'inn': {
       // 通りの入口の脇。
       const p = at(entry, R * 0.72);

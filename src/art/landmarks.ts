@@ -769,13 +769,40 @@ function townCharcoal(): VoxelModel {
   woodpile(m, 22, 2, 5, 2, 3, 'x');
   return m;
 }
+/**
+ * 渡し場：岸に引き上げてひっくり返った渡し舟と、舟を繋いだ杭。模型の南（+y）へ朽ちた桟橋が水の上へ張り出す
+ * （置き場は川の手前の岸で、桟橋を水へ向けて置く。town.ts の ferrySpot）。板は所々抜け、先は崩れて杭だけが残る。
+ */
 function townFerry(): VoxelModel {
-  const m = new VoxelModel(28, 18, 14);
-  // ひっくり返った渡し舟と、杭
-  m.ell(13, 9, 0, 10, 4, 4, (x, y, z) => (z === 0 ? 0 : jit(pick(C.woodGrey, x, y, z), x, y, z, 0.06)));
-  for (let x = 4; x <= 22; x += 3) m.put(x, 9, 4, C.char[0]);
-  for (const [x, y] of [[2, 2], [7, 2], [12, 2], [2, 15], [24, 15]]) m.box(x, y, 0, x, y, 6 + (x % 3), timberC);
-  m.box(2, 2, 5, 12, 2, 5, ROPE);
+  const m = new VoxelModel(28, 48, 14);
+  const S = 5300;
+  const plank = (x: number, y: number, z: number) => jit(shade(pick(C.woodGrey, y, x >> 2, S), hh(x, y, 0, S) < 0.3 ? 0.82 : 1), x, y, z, 0.06, S);
+  // ひっくり返った渡し舟（岸と並ぶ向き）。
+  m.ell(14, 15, 0, 10, 4, 4, (x, y, z) => (z === 0 ? 0 : jit(pick(C.woodGrey, x, y, z), x, y, z, 0.06)));
+  for (let x = 5; x <= 23; x += 3) m.put(x, 15, 4, C.char[0]);
+  // 舟を繋いだ杭と綱（陸の側）。
+  for (const [x, y, h] of [[3, 7, 7], [9, 6, 6], [25, 9, 8]] as const) m.box(x, y, 0, x, y, h, timberC);
+  m.box(3, 7, 5, 9, 7, 5, () => ROPE);
+  // 桟橋：岸（y 20）から南へ。両脇の桁と、横に渡した板。
+  const X0 = 11, X1 = 17, Y0 = 20, Y1 = 47;
+  for (let y = Y0; y <= Y1 - 6; y++) {
+    m.put(X0, y, 2, timberC(X0, y, 2));
+    m.put(X1, y, 2, timberC(X1, y, 2));
+  }
+  for (let y = Y0; y <= Y1; y++) {
+    // 抜けた板：所々と、先へ行くほど多く。先の三列は崩れて杭だけ。
+    const gone = hh(0, y, 1, S) < 0.12 + (y - Y0) * 0.012 || y > Y1 - 3;
+    if (gone) continue;
+    // 先の方の板は片側が欠ける。
+    const x0 = y > Y1 - 9 && hh(1, y, 0, S) < 0.5 ? X0 + 2 : X0, x1 = y > Y1 - 9 && hh(2, y, 0, S) < 0.4 ? X1 - 2 : X1;
+    for (let x = x0; x <= x1; x++) m.put(x, y, 3, plank(x, y, 3));
+  }
+  // 杭：二列に並び、川の中の杭は傾かずに水から立つ。一本は折れて短い。
+  for (let y = Y0 + 2; y <= Y1; y += 5)
+    for (const x of [X0, X1]) {
+      const h = x === X1 && y === Y0 + 17 ? 2 : 4 + (y % 3);
+      m.box(x, y, 0, x, y, h, timberC);
+    }
   return m;
 }
 function ossuary(): VoxelModel {

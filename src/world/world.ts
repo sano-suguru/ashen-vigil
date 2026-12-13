@@ -167,6 +167,8 @@ export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
+/** 渡し場のまわりの、木と岩の生えない開けた所の半径。 */
+const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
 /** 錆びた残骸・武具の残骸一つの鉄。 */
@@ -474,9 +476,12 @@ export class World {
     this.roads = this.genRoads();
     // 町の跡の骨組み（道が入ってくる向きから通りを引く）。ほかの生成に影響しないよう、別のくじで。
     this.planTowns(new Rng(seed ^ 0x40b3a1));
-    this.paintGround(this.roads);
+    // 渡し場へ下りる道は町の円の外の川べりへも出るので、世界の道と同じく地面を踏み固め、木や岩を生やさない。
+    // 道の網（this.roads）には入れない（集落どうしを結ぶ道ではない）。
+    const lanes = this.towns.flatMap((t) => t.lane.map((l) => [{ x: l.ax, y: l.ay }, { x: l.bx, y: l.by }]));
+    this.paintGround([...this.roads, ...lanes]);
     yield 'things';
-    this.genProps(rng, this.roads);
+    this.genProps(rng, [...this.roads, ...lanes]);
     this.genPiles(new Rng(seed ^ 0x77e15a));
     // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
@@ -2195,6 +2200,9 @@ export class World {
       }
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
+    // 渡し場のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに建つと、森の木に埋もれて見えなかった）。木と岩を生やさない。
+    const landings = this.towns.filter((t) => t.kind === 'ferry').map((t) => t.mark);
+    const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
     const levels = this.terrain.cliffLevels;
     const cand: CliffCand[] = [];
@@ -2264,7 +2272,7 @@ export class World {
       if (!rng.chance(dens)) continue;
       if (!okBase(x, y, 70)) continue;
       if (g === G_FOREST && waterOpen(x, y)) continue;
-      if (nearSite(x, y, 10)) continue;
+      if (nearSite(x, y, 10) || nearLanding(x, y)) continue;
       if (crowded(x, y, 14)) continue;
       if (onRoad(x, y, 16)) continue;
       let variant: number;
@@ -2286,7 +2294,7 @@ export class World {
       { w: 0.4, at: (x, y) => { let v = 0; for (const o of ruinSites) if (Math.abs(o.x - x) < o.r + 90) v = Math.max(v, near(Math.abs(dist(x, y, o.x, o.y) - o.r - 30), 0, 60)); return v; } },
     ];
     const rockSwell: Swell = { scale: 280, seed: this.seed + 5300, lo: 0.32, hi: 0.62 };
-    const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !onRoad(x, y, 16) && !crowded(x, y, 16);
+    const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !nearLanding(x, y) && !onRoad(x, y, 16) && !crowded(x, y, 16);
     for (let i = 0; i < 1550 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
