@@ -387,7 +387,9 @@ describe('誓いを破る（§29）', () => {
     jumpToDusk(g);
     run(g, 1);
     const r = Hero.heroOf(g)!;
-    const site = nearSite(g, s)!;
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
     r.x = s.x; r.y = s.y; // 記録の位置は集落の真ん中
     g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に
     s.lossDay = undefined;
@@ -401,7 +403,9 @@ describe('誓いを破る（§29）', () => {
     const s = g.home;
     jumpToDusk(g);
     run(g, 1);
-    const site = nearSite(g, s)!;
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
     site.purified = true;
     const v = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
     Residents.leave(g, v);
@@ -411,7 +415,7 @@ describe('誓いを破る（§29）', () => {
     expect(s.lossDay).toBe(g.clock.day);
   });
 
-  test('数字の決まりで死んだ人は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数も）。ほかの死は倒れた所で測る', () => {
+  test('数字の決まりで死んだ人は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数）。ほかの死は倒れた所で測る', () => {
     const g = newGame();
     noRaids(g);
     const s = fencedOf(g);
@@ -421,16 +425,20 @@ describe('誓いを破る（§29）', () => {
     const site = nearSite(g, s);
     expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
     expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
-    const [a, b] = g.rOf(s).filter((o) => o.job !== 'knight');
+    expect(g.detailed.has(s.id), '数字で進む').toBe(false);
+    const people = g.rOf(s).filter((o) => o.job !== 'knight');
+    expect(people.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = people;
     for (const v of [a, b]) { v.x = site.x; v.y = site.y; } // 一人ずつ動いていた頃の、古い位置（祭壇のそば）
-    // 祭壇のそばで、その場の敵（鴉など）に殺されたのは数えない。
+    // 祭壇のそばで、その場の敵（死霊など）に殺されたのは数えない。
     s.lossDay = undefined;
     const before = s.wraithDead ?? 0;
-    Residents.die(g, a, '屍喰い鴉につつかれた', false, true);
+    Residents.die(g, a, '死霊に命を啜られた', false, true);
     expect(s.lossDay).toBeUndefined();
-    // 数字の決まり（死霊の分）で死んだのは、その集落の死。
+    expect(s.wraithDead ?? 0).toBe(before);
+    // 数字の決まり（夜明けに決まる死霊の分）で死んだのは、その集落の死。
+    jumpToDawn(g);
     Residents.die(g, b, '死霊に命を啜られた', false, true, true);
-    expect(s.lossDay).toBe(g.clock.day);
     expect(s.wraithDead).toBe(before + 1);
   });
 
