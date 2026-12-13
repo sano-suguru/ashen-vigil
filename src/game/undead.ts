@@ -568,8 +568,8 @@ export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome
 }
 
 /** 群れの一体を選ぶくじの重み：死霊・骸骨兵（死霊の分を含めた上限まで）・屍者の枠のうちの膨れ屍。 */
-function planOdds(g: Game, s: Settlement, site?: { biome?: number }): { w: number; sk: number; bl: number } {
-  const age = ageOf(g, s);
+function planOdds(g: Game, s: Settlement, site?: { biome?: number }, day = g.clock.day): { w: number; sk: number; bl: number } {
+  const age = day - s.foundedDay + 1;
   const mods = g.world.mods;
   // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
   let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
@@ -591,13 +591,16 @@ export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): Un
   return 'zombie';
 }
 
-/** 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜けて籠もった人を襲う死霊の分を数える）。 */
-export function wraithsOf(g: Game, s: Settlement, power: number): number {
+/**
+ * 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜けて籠もった人を襲う死霊の分を数える）。day はその夜の日付
+ * （夜明けに決める時は前の日。群れを組むのは日暮れなので）。
+ */
+export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.day): number {
   const sites = raidSites(g, s);
   if (!sites.length || power <= 0) return 0;
   let n = 0;
   for (const st of sites) {
-    const o = planOdds(g, s, st);
+    const o = planOdds(g, s, st, day);
     const cost = o.w * USTATS.wraith.cost + (o.sk - o.w) * USTATS.skeleton.cost + (1 - o.sk) * ((1 - o.bl) * USTATS.zombie.cost + o.bl * USTATS.bloated.cost);
     n += (power / cost) * o.w;
   }

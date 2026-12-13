@@ -290,9 +290,9 @@ function guarding(g: Game, r: Resident): boolean {
   return r.job === 'knight' || (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid);
 }
 
-/** 数字の夜襲で、死霊に啜り殺される人の見込み（sim:raid の見込みにも使う）。 */
-export function wraithDeaths(g: Game, s: Settlement, power: number): number {
-  return wraithsOf(g, s, power) * WRAITH_KILL / (1 + litFires(g, s));
+/** 数字の夜襲で、死霊に啜り殺される人の見込み（sim:raid の見込みにも使う）。day はその夜の日付。 */
+export function wraithDeaths(g: Game, s: Settlement, power: number, day = g.clock.day): number {
+  return wraithsOf(g, s, power, day) * WRAITH_KILL / (1 + litFires(g, s));
 }
 
 /**
@@ -301,14 +301,26 @@ export function wraithDeaths(g: Game, s: Settlement, power: number): number {
  * 奪われた人は Residents.die が数え、その集落は篝火を足す）。最後の一人は残す（集落が落ちる夜は、強さと守りの差で決め、逃げ延びる
  * 者も出す）。啜り殺した人数を返す。
  */
-function wraithNight(g: Game, s: Settlement, power: number): number {
-  let deaths = Math.floor(wraithDeaths(g, s, power) + g.rng.next());
+function wraithNight(g: Game, s: Settlement, power: number, day: number): number {
+  const expect = wraithDeaths(g, s, power, day);
+  if (expect <= 0) return 0; // 死霊の来ない夜は、くじも引かない（ほかの数字の夜のくじの並びを変えない）
+  let deaths = Math.floor(expect + g.rng.next());
   if (deaths <= 0) return 0;
-  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid && !guarding(g, r)); // 守り手は外の持ち場に立つので、家の中で眠る人から
+  // 守り手は外の持ち場に立つので、家の中で眠る人から。匿われた・柵の外の小屋の・獣の姿の・倒れ伏した人は、家で眠っていない。
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid && !guarding(g, r) && !r.hidden && r.exiled == null && r.beast == null && !r.down);
   deaths = Math.min(deaths, g.rOf(s).filter((r) => r.id !== g.heroRid).length - 1);
+  // 灯っている火（と聖堂）から遠い家の人ほど狙われやすい（火のそばの家は灯りで弱った死霊しか届かない）。
+  const lights = g.bOf(s).filter((b) => isStanding(b) && (b.type === 'chapel' || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
+  const weight = (r: Resident) => {
+    const h = g.building(r.homeId) ?? r;
+    return 20 + (lights.length ? Math.min(...lights.map((b) => dist(b.x, b.y, h.x, h.y))) : 200);
+  };
   let n = 0;
   while (deaths-- > 0 && pool.length) {
-    const r = pool.splice(g.rng.int(0, pool.length - 1), 1)[0];
+    const ws = pool.map(weight), sum = ws.reduce((a, b) => a + b, 0);
+    let x = g.rng.next() * sum, k = 0;
+    while (k < pool.length - 1 && x >= ws[k]) x -= ws[k++];
+    const r = pool.splice(k, 1)[0];
     Residents.die(g, r, '死霊に命を啜られた');
     n++;
   }
@@ -320,11 +332,16 @@ function wraithNight(g: Game, s: Settlement, power: number): number {
 /** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
 export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize): void {
   // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。
+  //   夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。一人ずつ動かしている集落の残りの分には、死霊の分を数えない
+  //   （籠もった人を襲う死霊は、その場で動いている）。
   const def = defenseOf(g, s);
-  const wraiths = wraithsOf(g, s, power);
-  const taken = wraithNight(g, s, power);
-  if (taken) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
-  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // undead.ts とは読み込みが巡るので、使う時に読む
+  if (!g.detailed.has(s.id)) {
+    const night = g.clock.day - 1;
+    const wraiths = wraithsOf(g, s, power, night);
+    const taken = wraithNight(g, s, power, night);
+    if (taken) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
+    power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // undead.ts とは読み込みが巡るので、使う時に読む
+  }
   const excess = power - def;
   const own = g.bOf(s);
   if (excess <= 0) {

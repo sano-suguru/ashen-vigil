@@ -323,12 +323,24 @@ describe('数字の夜襲の死霊（§36）', () => {
     expect(wraithDead(g)).toBeGreaterThan(0);
     expect(s.lossDay).toBe(g.clock.day);
     // 一人だけ残して、死霊の多い夜を何度も越す。
-    for (const r of g.rOf(s).slice(1)) if (r.id !== g.heroRid) Residents.die(g, r, 'テスト');
+    const keep = g.rOf(s).find((r) => r.id !== g.heroRid)!;
+    for (const r of g.rOf(s)) if (r !== keep && r.id !== g.heroRid) Residents.die(g, r, 'テスト');
     const last = g.rOf(s).filter((r) => r.id !== g.heroRid);
     expect(last.length).toBe(1);
     const before = wraithDead(g);
     for (let i = 0; i < 60; i++) Life.resolveRaid(g, s, Math.max(1, Life.defenseOf(g, s) - 1), 'normal');
     expect(last[0].alive).toBe(true);
     expect(wraithDead(g)).toBe(before);
+  });
+
+  test('一人ずつ動かしている集落の残りの分には、死霊の分を数えない（死霊はその場で動いている）', () => {
+    const { g, s } = farVillage(false);
+    g.detailed.add(s.id);
+    try {
+      for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, Math.max(1, Life.defenseOf(g, s) - 1), 'normal');
+      expect(wraithDead(g)).toBe(0);
+    } finally {
+      g.detailed.delete(s.id);
+    }
   });
 });
