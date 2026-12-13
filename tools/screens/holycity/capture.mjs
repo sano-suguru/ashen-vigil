@@ -1,10 +1,11 @@
-// 聖都の試作を撮る。node capture.mjs <半径> [--light]
+// 聖都の試作を撮る。node capture.mjs <半径> [--light] [--seed=N] [撮る番号…]
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 const R = Number(process.argv[2] || 500);
 const LIGHT = process.argv.includes('--light');
 const ONLY = process.argv.filter((a) => /^[0-9]$/.test(a));
+const SEED = Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7) ?? 9);
 const OUT = path.join(import.meta.dirname, '..', 'out', 'holycity'); // 先に npm run dev
 fs.mkdirSync(OUT, { recursive: true });
 const VW = 1600, VH = 900;
@@ -16,12 +17,12 @@ p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await p.goto('http://localhost:5173/?seed=12345&birth=knight');
 await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 60000 });
 await p.waitForTimeout(800);
-const info = await p.evaluate(async (R) => {
+const info = await p.evaluate(async ([R, SEED]) => {
   const { game: g } = window.__av;
   const dev = await import('/src/dev/holycity.ts');
   while (g.clock.t < 185) g.update(1 / 30, null);
   g.weather = 'clear'; g.banner = null;
-  const plan = dev.placeHolyCity(g, R);
+  const plan = dev.placeHolyCity(g, R, undefined, SEED);
   window.__plan = plan;
   for (const gt of plan.gates) g.world.clearAround(gt.x + (gt.x - plan.cx) / R * 120, gt.y + (gt.y - plan.cy) / R * 120, 140, true);
   g.update(1 / 30, null);
@@ -30,7 +31,7 @@ const info = await p.evaluate(async (R) => {
   const n = {};
   for (const pc of plan.pieces) n[pc.type] = (n[pc.type] || 0) + 1;
   return { cx: plan.cx, cy: plan.cy, gap: plan.gap, n, home: [g.home.x, g.home.y] };
-}, R);
+}, [R, SEED]);
 console.log(JSON.stringify(info));
 const tag = `r${R}`;
 async function view(name, fn, wait = 2500) {
@@ -63,17 +64,17 @@ await view('2_plaza', () => {
 // 6. 市の広場
 await view('6_market', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;
-  const mk = pl.squares[1], h = pl.pieces.find((q) => q.type === 'markethall');
+  const mk = pl.squares[1], h = pl.pieces.find((q) => q.type === 'markethall') ?? { x: (mk.x + pl.cx) / 2, y: (mk.y + pl.cy) / 2 };
   const a = Math.atan2(h.y - mk.y, h.x - mk.x); // 館の向き：館が画面の奥に来るように
   const ri = ((Math.round((Math.PI / 2 - (a + Math.PI)) / (Math.PI / 4)) % 8) + 8) % 8;
   g.body.x = mk.x - Math.cos(a) * 30; g.body.y = mk.y - Math.sin(a) * 30;
   r.cam.frame = 0.085; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
   r.cam.x = (mk.x + h.x) / 2; r.cam.y = (mk.y + h.y) / 2;
 });
-// 7. 本通り（町家の並び）
+// 7. 参道（聖人の像と町家の並び）
 await view('7_street', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;
-  const s = pl.streets[0], mx = (s.ax * 0.35 + s.bx * 0.65), my = (s.ay * 0.35 + s.by * 0.65);
+  const s = pl.avenue[1], mx = (s.ax * 0.6 + s.bx * 0.4), my = (s.ay * 0.6 + s.by * 0.4);
   const a = Math.atan2(s.by - s.ay, s.bx - s.ax);
   const ri = ((Math.round((Math.PI / 2 - a + Math.PI / 4) / (Math.PI / 4)) % 8) + 8) % 8;
   g.body.x = mx; g.body.y = my;
@@ -88,6 +89,27 @@ await view('3_whole', () => {
   g.body.x = pl.cx + Math.cos(main) * (pl.R + 400); g.body.y = pl.cy + Math.sin(main) * (pl.R + 400); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
   r.cam.frame = 0.09 * (900 / ((2 * pl.R + 260) * 0.72)) * 0.3; r.cam.fit(innerHeight); r.cam.x = pl.cx; r.cam.y = pl.cy;
 }, 6000);
+// 8. 夜：聖域の門の前から（灯るのは大聖堂と篝火だけ）
+await view('8_night', () => {
+  const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+  const cat = pl.pieces.find((q) => q.type === 'cathedral');
+  const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
+  const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.clock.t = 420; g.night = true;
+  g.body.x = pl.plaza.x; g.body.y = pl.plaza.y; g.body.facing = main + Math.PI;
+  r.cam.frame = 0.07; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = (pl.plaza.x + cat.x) / 2; r.cam.y = (pl.plaza.y + cat.y) / 2;
+}, 4000);
+// 9. 破れ目と焼けた区画
+await view('9_breach', () => {
+  const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+  g.clock.t = 190; g.night = false;
+  const a = Math.atan2(pl.breach.y - pl.cy, pl.breach.x - pl.cx);
+  const ri = ((Math.round((Math.PI / 2 - a) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.body.x = pl.cx + Math.cos(a) * (pl.R + 300); g.body.y = pl.cy + Math.sin(a) * (pl.R + 300);
+  r.cam.frame = 0.06; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = pl.breach.x * 0.8 + pl.cx * 0.2; r.cam.y = pl.breach.y * 0.8 + pl.cy * 0.2;
+}, 4000);
 // 4. 比べる：同じ寄せで始まりの集落
 await view('4_village_same_scale', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;

@@ -17,7 +17,7 @@ export const PAST_YEARS = 30;
 const AGE_WEIGHT: Record<BuildingType, number> = {
   chapel: -10, graveplot: 0.05, house: 0, well: 0.1, farm: 0.2, noticeboard: 0.3, storehouse: 0.35, smithy: 0.4,
   ashstele: 0.45, watchtower: 0.55, brazier: 0.55, palisade: 0.7, palisade_gate: 0.7, stonewall: 1.1, stonewall_gate: 1.1,
-  cathedral: -10, citywall: 1.1, walltower: 1.1, citygate: 1.1, townhouse: 0, markethall: 0.3, fountain: 0.1, stall: 0.3, // 聖都の試作
+  cathedral: -10, citywall: 1.1, walltower: 1.1, citygate: 1.1, townhouse: 0, markethall: 0.3, fountain: 0.1, stall: 0.3, sanctumwall: 1.1, oratory: -1, belltower: -1, saint: 0, ossuary: -1, cryptgate: 0, tomb: 0, barricade: 0.3, gibbet: 0.3, // 聖都の試作
   fencestep: 1.05, // 柵が叩かれた後に足すので、柵より後（石壁よりは前）
 };
 

@@ -302,6 +302,9 @@ const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'ca
 /** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
 const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bug' };
 
+// 背の高い建物は、根元が画面の外でも上が見えるので、広く見る（世界の長さ。模型の高さと敷地から）。
+const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520, belltower: 340 };
+
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
@@ -2380,7 +2383,7 @@ export class Renderer {
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
       // 建てる前の縄張りは建物の体の周りに張るので、体の端まで見えるうちは描く。
-      if (!inView(b.x, b.y, b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60)) continue;
+      if (!inView(b.x, b.y, TALL_MARGIN[b.type] ?? (b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60))) continue;
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。

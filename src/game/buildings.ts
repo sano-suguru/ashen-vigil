@@ -49,6 +49,15 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   markethall: { name: '市の館', model: 'markethall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市の館（試作）。' },
   fountain: { name: '噴水', model: 'fountain', maxHp: 9999, cost: {}, work: 1, desc: '聖都の噴水（試作）。' },
   stall: { name: '露店', model: 'stall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の露店（試作）。' },
+  sanctumwall: { name: '聖域の壁', model: 'sanctumwall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域の壁（試作）。' },
+  oratory: { name: '小礼拝堂', model: 'oratory', maxHp: 9999, cost: {}, work: 1, desc: '聖都の小礼拝堂（試作）。' },
+  belltower: { name: '鐘楼', model: 'belltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の鐘楼（試作）。' },
+  saint: { name: '聖人の像', model: 'saint', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖人の像（試作）。' },
+  ossuary: { name: '納骨堂', model: 'ossuary', maxHp: 9999, cost: {}, work: 1, desc: '聖都の納骨堂（試作）。' },
+  cryptgate: { name: '地下墓所の入口', model: 'cryptgate', maxHp: 9999, cost: {}, work: 1, desc: '聖都の地下墓所の入口（試作）。' },
+  tomb: { name: '都の墓', model: 'tomb', maxHp: 9999, cost: {}, work: 1, desc: '聖都の都の墓（試作）。' },
+  barricade: { name: 'バリケード', model: 'barricade', maxHp: 9999, cost: {}, work: 1, desc: '聖都のバリケード（試作）。' },
+  gibbet: { name: '吊り檻', model: 'gibbet', maxHp: 9999, cost: {}, work: 1, desc: '聖都の吊り檻（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 

@@ -69,7 +69,10 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
       const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
       const k = gx + gy * GRID_W, cur = w.ground[k];
       if (cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) continue;
-      const paved = plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
+      // 大聖堂の前庭（聖域の門から大聖堂の正面まで）も石畳。
+      const pr = plan.precinct, pa = Math.atan2(cy - pr.y, cx - pr.x) - main, pd = Math.hypot(cx - pr.x, cy - pr.y);
+      const fore = pd < pr.r && Math.abs(Math.atan2(Math.sin(pa), Math.cos(pa))) < 0.8 && pd > pr.r * 0.45;
+      const paved = fore || plan.avenue.some((s) => segDistance(cx, cy, s) < 27) || plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
       if (paved) w.ground[k] = G_PAVE;
       else if (plan.lanes.some((s) => segDistance(cx, cy, s) < 11)) w.ground[k] = G_ROAD;
     }

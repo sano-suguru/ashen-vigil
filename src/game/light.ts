@@ -181,6 +181,8 @@ export function lightSources(g: Game, rule = false): LightSource[] {
         out.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true });
       }
     }
+    // 落ちた聖都の大聖堂：わずかな生き残りが中で火を絶やさない（戸口から祈りの色の灯が漏れる）。
+    else if (b.type === 'cathedral') out.push({ x: b.doorX, y: b.doorY - 10, z: 30, r: 170, flicker: 0.35, warm: 0.8, power: 0.8, color: PRAYER, night: true });
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
     // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
