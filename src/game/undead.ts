@@ -611,7 +611,7 @@ export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.d
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
-    id: g.id(), kind, x, y, dir: 0, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
+    id: g.id(), kind, x, y, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
     staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
     anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, sid: -1, burnT: 0, deadT: 0, stuckT: 0,
   };
@@ -1192,7 +1192,11 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
   for (let i = 0; i < n; i++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
     const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
-    if (!passable(g, z, z.x, z.y)) { z.x = u.x + 14; z.y = u.y + 6; }
+    if (!passable(g, z, z.x, z.y)) {
+      // 外れたら鐘の脇へ。そこも水や壁なら、通れるマスに置いた鐘の足もとから這い出す（水の中で立ち往生させない）。
+      z.x = u.x + 14; z.y = u.y + 6;
+      if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
+    }
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
@@ -2258,7 +2262,7 @@ function buildingDist(x: number, y: number, b: Building): number {
  */
 const FLOW_FACE_EASE = 0.25;
 
-/** 向き（u.heading）を (dx, dy) の向きへ FLOW_FACE_EASE でならして回し、4 方向の向きもそれに合わせる。 */
+/** 向き（u.heading）を (dx, dy) の向きへ FLOW_FACE_EASE でならして回す。 */
 function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
   if (!dx && !dy) return;
   const h = u.heading + angleDiff(u.heading, Math.atan2(dy, dx)) * (1 - Math.exp(-dt / FLOW_FACE_EASE));
@@ -2267,8 +2271,6 @@ function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
 
 function faceTo(u: Undead, dx: number, dy: number): void {
   if (dx || dy) u.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) u.dir = dx < 0 ? 1 : 2;
-  else u.dir = dy < 0 ? 3 : 0;
 }
 
 function nearestTargetBuilding(g: Game, u: Undead): Building | null {

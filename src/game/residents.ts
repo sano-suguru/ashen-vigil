@@ -384,8 +384,6 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   }
   r.anim += dt * 6;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
-  else r.dir = dy < 0 ? 3 : 0;
   // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
   //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（見張りの持ち場へ・
   //   手負いが聖堂へ退く・旅人が聖堂へ逃げる）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
@@ -1507,7 +1505,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 着いたら、墓地・聖堂へ向かって片膝をつき、手を合わせて祈る（Motion.holdOf の 'pray'）。
         r.state = 'work';
         r.moving = false;
-        r.dir = 3;
         r.heading = -Math.PI / 2;
         const prev = t.t;
         t.t += dt;
@@ -2105,8 +2102,6 @@ export function deposit(g: Game, r: Resident): void {
 function faceToward(r: Resident, x: number, y: number): void {
   const dx = x - r.x, dy = y - r.y;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
-  else r.dir = dy < 0 ? 3 : 0;
 }
 
 /** 鍛冶場の増築が済んだ：段を上げ、上がった日を覚える（これまでの早送りで、その年の段で描く。past.ts）。 */

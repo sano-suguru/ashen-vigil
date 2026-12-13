@@ -131,8 +131,7 @@ export interface Resident {
   look: ResidentLook;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
   heading: number;
   moving: boolean;
   anim: number;
@@ -439,8 +438,7 @@ export interface Undead {
   kind: UndeadKind;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受ける。dir はこれを 4 方向に丸めた物（ドット絵で描く物の向き）。 */
+  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受け、描く向きもこれ。 */
   heading: number;
   hp: number;
   maxHp: number;
@@ -574,8 +572,7 @@ export interface Animal {
   kind: AnimalKind;
   x: number;
   y: number;
-  dir: 0 | 1 | 2 | 3;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
   heading: number;
   hp: number;
   vx: number;
@@ -597,7 +594,6 @@ export interface Body {
   y: number;
   /** 向き（ラジアン、ワールド座標）。 */
   facing: number;
-  dir: 0 | 1 | 2 | 3;
   hp: number;
   maxHp: number;
   stamina: number;
@@ -963,7 +959,6 @@ export interface NpcKnight {
   x: number;
   y: number;
   facing: number;
-  dir: 0 | 1 | 2 | 3;
   hp: number;
   maxHp: number;
   action: 'none' | 'attack' | 'hurt' | 'down';
