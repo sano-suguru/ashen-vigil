@@ -494,7 +494,7 @@ export function beginNight(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
-    s.raid = { budget, spawned: 0, size };
+    s.raid = { budget, spawned: 0, size, wraithShare: budget > 0 ? wraithsOf(g, s, budget) / budget : 0 };
     // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
@@ -547,7 +547,7 @@ export function endNight(g: Game): string {
     s.raid = null;
     if (!raid || s.fallen) continue;
     const left = raid.budget - raid.spawned;
-    if (left > 0) resolveRaid(g, s, left, raid.size, raid.spawned === 0);
+    if (left > 0) resolveRaid(g, s, left, raid.size, raid.spawned === 0, raid.wraithShare);
     // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
     else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;

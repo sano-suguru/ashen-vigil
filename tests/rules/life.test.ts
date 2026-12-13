@@ -343,4 +343,15 @@ describe('数字の夜襲の死霊（§36）', () => {
       g.detailed.delete(s.id);
     }
   });
+
+  test('死霊の数は日暮れに組んだ群れで決める（夜のうちに場所が浄められても、その夜の群れは変わらない）', () => {
+    const { g, s } = farVillage(false);
+    const power = Math.max(1, Life.defenseOf(g, s) - 1);
+    // 日暮れの群れに死霊がいなければ、夜明けに見積もり直しても死霊には奪われない。
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', false, 0);
+    expect(wraithDead(g)).toBe(0);
+    // 日暮れの群れが死霊ばかりなら、奪われる。
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power, 'normal', false, 0.5);
+    expect(wraithDead(g)).toBeGreaterThan(0);
+  });
 });

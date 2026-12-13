@@ -67,7 +67,7 @@ for (const seed of seeds) {
     // 夜の始まり（日暮れの 1 フレームの死も、その夜に数えるよう、人の出入りより先に開く）。
     if (g.night && !wasNight && home.raid && !home.fallen) {
       night = {
-        day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), wraiths: wraithsOf(g, home, home.raid.budget), wraithDead: wraithDeaths(g, home, home.raid.budget), pop: g.rOf(home).length,
+        day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), wraiths: wraithsOf(g, home, home.raid.budget), wraithDead: wraithDeaths(g, home, wraithsOf(g, home, home.raid.budget)), pop: g.rOf(home).length,
         watch: g.rOf(home).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid).length,
         knights: g.npcs.filter((n) => n.sid === hid && !n.dead && !n.gone).length,
         spawned: 0, killed0: g.stats.killed, dead: {},

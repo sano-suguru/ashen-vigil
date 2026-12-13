@@ -290,9 +290,9 @@ function guarding(g: Game, r: Resident): boolean {
   return r.job === 'knight' || (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid);
 }
 
-/** 数字の夜襲で、死霊に啜り殺される人の見込み（sim:raid の見込みにも使う）。day はその夜の日付。 */
-export function wraithDeaths(g: Game, s: Settlement, power: number, day = g.clock.day): number {
-  return wraithsOf(g, s, power, day) * WRAITH_KILL / (1 + litFires(g, s));
+/** 数字の夜襲で、死霊 wraiths 体に啜り殺される人の見込み（sim:raid の見込みにも使う）。 */
+export function wraithDeaths(g: Game, s: Settlement, wraiths: number): number {
+  return wraiths * WRAITH_KILL / (1 + litFires(g, s));
 }
 
 /**
@@ -301,8 +301,8 @@ export function wraithDeaths(g: Game, s: Settlement, power: number, day = g.cloc
  * 奪われた人は Residents.die が数え、その集落は篝火を足す）。最後の一人は残す（集落が落ちる夜は、強さと守りの差で決め、逃げ延びる
  * 者も出す）。啜り殺した人数を返す。
  */
-function wraithNight(g: Game, s: Settlement, power: number, day: number): number {
-  const expect = wraithDeaths(g, s, power, day);
+function wraithNight(g: Game, s: Settlement, wraiths: number): number {
+  const expect = wraithDeaths(g, s, wraiths);
   if (expect <= 0) return 0; // 死霊の来ない夜は、くじも引かない（ほかの数字の夜のくじの並びを変えない）
   let deaths = Math.floor(expect + g.rng.next());
   if (deaths <= 0) return 0;
@@ -332,17 +332,18 @@ function wraithNight(g: Game, s: Settlement, power: number, day: number): number
 /**
  * 主人公から遠くの集落の夜襲（と、一人ずつ動かしている集落の、夜明けまでに出なかった群れの残り）を、強さと守りの数字で決める。
  * fresh は、その夜にまだ一体も出ていない（日暮れから夜明けまで、その場で群れが動かなかった）か。一人ずつ動かしている集落でも、群れが
- * 出なかった夜（夜を飛ばした時など）は、死霊の分を数字で決める。
+ * 出なかった夜（夜を飛ばした時など）は、死霊の分を数字で決める。wraithShare は日暮れに組んだ群れの強さ 1 あたりの死霊の数（夜のうちに
+ * 場所が浄められても、その夜の群れは変わらない）。渡さなければ、その夜の日付で見積もる。
  */
-export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, fresh = false): void {
+export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, fresh = false, wraithShare?: number): void {
   // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。
   //   夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。一人ずつ動かしている集落の残りの分には、死霊の分を数えない
   //   （籠もった人を襲う死霊は、その場で動いている）。群れが一体も出なかった夜は数える。
   const def = defenseOf(g, s);
   const night = g.clock.day - 1;
-  const wraiths = wraithsOf(g, s, power, night);
+  const wraiths = wraithShare != null ? power * wraithShare : wraithsOf(g, s, power, night);
   if (fresh || !g.detailed.has(s.id)) {
-    const taken = wraithNight(g, s, power, night);
+    const taken = wraithNight(g, s, wraiths);
     // 主人公の集落と一人ずつ動かしている集落の死は、一人ずつ記録に出る。
     if (taken && s.id !== g.homeSid && !g.detailed.has(s.id)) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
   }
