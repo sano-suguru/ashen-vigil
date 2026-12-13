@@ -242,12 +242,13 @@ describe('坂に建てた物の土台', () => {
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
   });
 
-  test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない', () => {
+  test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない（門には据える）', () => {
     const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
     const plan = { ...house, id: -1, progress: 0 }, begun = { ...house, id: -2, progress: 0.1 };
     const wall = { ...house, id: -3, type: 'palisade' as const }, step = { ...house, id: -4, type: 'fencestep' as const };
-    const ids = padSpots([house, plan, begun, wall, step]).map((s) => s.id);
-    expect(ids).toEqual([house.id, -2]);
+    const stone = { ...house, id: -5, type: 'stonewall' as const }, gate = { ...house, id: -6, type: 'palisade_gate' as const };
+    const ids = padSpots([house, plan, begun, wall, step, stone, gate]).map((s) => s.id);
+    expect(ids).toEqual([house.id, -2, -6]);
   });
 
   test('予定地が建て始めれば、土台を据える物の印が変わる（柵・石壁の建て始めでは変わらない）', () => {
