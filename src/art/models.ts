@@ -63,7 +63,24 @@ export type ModelName =
   | 'wetrock'
   | 'driftwood'
   | 'snag'
-  | 'boulder';
+  | 'boulder'
+  | 'wallpiece';
+
+/**
+ * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
+ * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
+ */
+export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep'] as const;
+export type PieceBase = (typeof PIECE_BASES)[number];
+/**
+ * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
+ * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
+ */
+export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3] };
+
+/** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
+const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
+  .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -122,6 +139,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   driftwood: 6,
   snag: 3,
   boulder: 3,
+  // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
+  wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length * 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -179,8 +198,69 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'driftwood': return driftwood(v);
     case 'snag': return snag(v);
     case 'boulder': return boulder(v);
+    case 'wallpiece': { const pc = pieceOf(v); return cutPiece(buildModel(pc.base, pc.v), pc.base, pc.n, pc.p, pc.tight); }
   }
   return new VoxelModel(1, 1, 1);
+}
+
+/** n 等分した p 番目の切れの、模型の x の範囲（x0 から x1 の手前まで）。 */
+export function pieceSpan(w: number, n: number, p: number): [number, number] {
+  return [Math.round((w * p) / n), Math.round((w * (p + 1)) / n)];
+}
+
+/** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。tight は継ぎ目を重ねない切れ（pieceRange）。 */
+export function pieceVariant(base: PieceBase, v: number, n: number, p: number, tight = false): number {
+  const k = PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
+  if (k < 0) throw new Error(`切る数 ${n} の ${p} 番目の切れはない`);
+  return ((PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
+}
+
+/** wallpiece の番号から、元の物・型・切る数・何番目の切れ・継ぎ目を重ねないか。 */
+export function pieceOf(code: number): { base: PieceBase; v: number; n: number; p: number; tight: boolean } {
+  const all = MODEL_VARIANTS.wallpiece, c = ((Math.trunc(code) % all) + all) % all, k = c >> 1;
+  const bv = Math.floor(k / PIECE_CODES.length), [n, p] = PIECE_CODES[k % PIECE_CODES.length];
+  return { base: PIECE_BASES[Math.floor(bv / 3)], v: bv % 3, n, p, tight: (c & 1) === 1 };
+}
+
+/**
+ * base を n 等分した p 番目の切れの、焼く模型の x の範囲（x0 から x1 の手前まで）。切れ目ごとに片側の切れを一列だけ隣へ延ばして重ねる：
+ * 切れごとに焼いた絵は画素の揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（脚・踏み段）のない列の側
+ * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
+ * 柵は重ねない（どの列にも杭が立ち、重ねると隣の高さに杭の半分が残る。杭と杭の間の細い隙間は、もともと杭の境に見える）。
+ * 透けて描く時（tight）も重ねない（重ねた列だけ二度塗られて濃くなる）。
+ */
+export function pieceRange(base: PieceBase, n: number, p: number, tight = false): [number, number] {
+  if (tight || base === 'palisade') return pieceSpan(MODEL_W[base], n, p);
+  const key = `${base}:${n}:${p}`;
+  let r = ranges.get(key);
+  if (!r) {
+    const m = buildModel(base, 0);
+    const stands = (x: number) => { for (let y = 0; y < m.d; y++) if (m.vox[m.idx(x, y, 0)]) return true; return false; };
+    /** 切れ目 x（左の切れの終わり）を、左の切れが右へ延ばして覆うか（でなければ右の切れが左へ延ばす）。 */
+    const leftCovers = (x: number) => !stands(x) || stands(x - 1);
+    let [x0, x1] = pieceSpan(m.w, n, p);
+    if (p > 0 && !leftCovers(x0)) x0--;
+    if (p < n - 1 && leftCovers(x1)) x1++;
+    r = [x0, x1];
+    ranges.set(key, r);
+  }
+  return r;
+}
+const ranges = new Map<string, [number, number]>();
+/** 切る物の模型の幅（ボクセル）。 */
+const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24 };
+
+/** 元の模型 src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
+export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number, tight = false): VoxelModel {
+  const [x0, x1] = pieceRange(base, n, p, tight);
+  const m = new VoxelModel(x1 - x0, src.d, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = 0; y < src.d; y++)
+      for (let x = x0; x < x1; x++) m.vox[m.idx(x - x0, y, z)] = src.vox[src.idx(x, y, z)];
+  m.smallStones = src.smallStones;
+  m.ox = x0;
+  m.src = src;
+  return m;
 }
 
 // ---------------------------------------------------------------------------

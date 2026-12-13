@@ -10,7 +10,7 @@ import { resolveRaid, onDawn as lifeDawn } from '../../src/game/life';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
 import { RING_R } from '../../src/game/constants';
-import { newGame, run, teleport, toDusk, toDawn, jumpToDusk, jumpToDawn, killAll, knockDown, fencedOf, campOf, knightOf } from '../helpers/game';
+import { newGame, run, teleport, toDusk, toDawn, jumpToDusk, jumpToDawn, killAll, knockDown, fencedOf, campOf, knightOf, noRaids } from '../helpers/game';
 
 const pos = (rs: Resident[]) => rs.map((r) => `${r.x.toFixed(1)},${r.y.toFixed(1)}`).join('|');
 const fenced = (g: Game) => fencedOf(g);
@@ -216,6 +216,7 @@ describe('開拓と移り住み（§14）', () => {
 
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
     const g = newGame();
+    noRaids(g); // 夜を越すので、夜襲（数字の死霊の分）で移り住む人が欠けないように
     away(g);
     const from = fenced(g);
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }

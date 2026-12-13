@@ -449,7 +449,7 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     const s = fencedOf(g);
     const n = knightOf(g, s)!;
     const kr = Npc.residentOf(g, n)!;
-    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal');
+    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal', 0); // 群れに死霊はいない（死霊の分は柵を叩かない）
     expect(kr.alive).toBe(false);
     expect(kr.deathCause).toContain('真っ先に');
     expect(n.gone).toBe(true);

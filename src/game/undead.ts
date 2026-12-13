@@ -494,7 +494,7 @@ export function beginNight(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
-    s.raid = { budget, spawned: 0, size };
+    s.raid = { budget, spawned: 0, size, wraithShare: budget > 0 ? wraithsOf(g, s, budget) / budget : 0 };
     // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
@@ -547,7 +547,7 @@ export function endNight(g: Game): string {
     s.raid = null;
     if (!raid || s.fallen) continue;
     const left = raid.budget - raid.spawned;
-    if (left > 0) resolveRaid(g, s, left, raid.size);
+    if (left > 0) resolveRaid(g, s, left, raid.size, raid.wraithShare, raid.wraithBack);
     // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
     else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;
@@ -567,20 +567,45 @@ export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome
   return 'banner';
 }
 
-export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
-  const age = ageOf(g, s);
+/** 群れの一体を選ぶくじの重み：死霊・骸骨兵（死霊の分を含めた上限まで）・屍者の枠のうちの膨れ屍。 */
+function planOdds(g: Game, s: Settlement, site?: { biome?: number }, day = g.clock.day): { w: number; sk: number; bl: number } {
+  const age = day - s.foundedDay + 1;
   const mods = g.world.mods;
-  const r = g.rng.next();
   // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
   let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
   if (blessed(g, s, 'lamp')) pW *= 0.15;
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
-  if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
-  if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';
+  const w = age >= 6 - mods.earlyWraith ? Math.min(0.6, pW) : 0;
+  const sk = age >= 4 - mods.earlySkeleton ? Math.min(0.85, Math.min(0.6, pW) + pS) : w;
   // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに（設計書 §28）。
-  const pB = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
-  if (pB > 0 && g.rng.chance(pB)) return 'bloated';
+  const bl = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
+  return { w, sk: Math.max(w, sk), bl };
+}
+
+export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
+  const o = planOdds(g, s, site);
+  const r = g.rng.next();
+  if (r < o.w) return 'wraith';
+  if (r < o.sk) return 'skeleton';
+  if (o.bl > 0 && g.rng.chance(o.bl)) return 'bloated';
   return 'zombie';
+}
+
+/**
+ * 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜けて籠もった人を襲う死霊の分を数える）。day はその夜の日付
+ * （夜明けに決める時は前の日。群れを組むのは日暮れなので）。
+ */
+export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.day): number {
+  const sites = raidSites(g, s);
+  if (!sites.length || power <= 0) return 0;
+  let n = 0;
+  for (const st of sites) {
+    const o = planOdds(g, s, st, day);
+    // 屍者の一回のくじは、二体目を借りて（raid.owed）二体分を使う。
+    const cost = o.w * USTATS.wraith.cost + (o.sk - o.w) * USTATS.skeleton.cost + (1 - o.sk) * ((1 - o.bl) * USTATS.zombie.cost * 2 + o.bl * USTATS.bloated.cost);
+    n += (power / cost) * o.w;
+  }
+  return n / sites.length;
 }
 
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
@@ -817,6 +842,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   for (const u of g.undead) {
     if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
     back += u.paid ?? 0; // 払った分だけ返す（荷車の引き手・墓虫の一匹ずつ・鐘が呼んだ屍者・降ろされた亡骸で返し過ぎない）
+    if (u.kind === 'wraith') s.raid.wraithBack = (s.raid.wraithBack ?? 0) + 1;
     s.raid.budget += u.adds ?? 0; // 襲撃の枠の外から加わった者（そばで起き上がった屍者）は、その分だけ襲撃を強める
     u.deadT = 2.5;
   }
