@@ -41,18 +41,18 @@ async function shot(p, part, name) {
 }
 
 /**
- * 地面の焼き直しと雪の段の替わり目が終わるまで待つ（季節を替えた場面の後）。画面のない Chromium は 1 秒に数フレームしか描かず、
- * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間は遊びを止める（時刻が進み、屍者が湧かないように）。
- * 止めたのがここなら、撮った後に呼ぶと戻す関数を返す。待ちきれなければ、そのまま撮るよう errs に書いて進む。
- */
-/**
  * 開いている画面（話・手帳・選ぶ画面）を閉じる。何も開いていない時に Escape を押すと一時停止が開き、次の場面からの写真にかぶるので押さない
- * （F で話しかけても、近くの門などが選ばれて話が開かないことがある）。
+ * （F で話しかけても、相手が話しかけられない住民だと話が開かない）。
  */
 async function closeUi(p) {
   if (await p.evaluate(() => window.__av.ui.mode !== 'none')) await p.keyboard.press('Escape');
 }
 
+/**
+ * 地面の焼き直しと雪の段の替わり目が終わるまで待つ（季節を替えた場面の後）。画面のない Chromium は 1 秒に数フレームしか描かず、
+ * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間は遊びを止める（時刻が進み、屍者が湧かないように）。
+ * 止めたのがここなら、撮った後に呼ぶと戻す関数を返す。待ちきれなければ、そのまま撮るよう errs に書いて進む。
+ */
 async function settleGround(p, name) {
   // 止めた update は引数のない関数（Game の update は引数が二つ）。
   const froze = await p.evaluate(() => { const g = window.__av.game; if (g.update.length === 0) return false; window.__settleUpd = g.update; g.update = () => {}; return true; });
@@ -109,9 +109,22 @@ async function partB(p) {
   // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
-  // 雪のない場面へ戻す：冬なら次の春の一日目へ進め、冬でなければ日を変えない（日を戻すと、日付の付いた記録が「先の日」になる）。
+  // 雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない（時計は戻さない。戻すと、日付の付いた記録が「先の日」になる）。
+  // 場面の手で選ぶ住民の決まりも置く：主人公は選ばない（主人公も住民の一人で、死なせると一生が終わり、後の場面が撮れない）。
+  // 話しかける相手は、F が話しかけられる住民（外にいて、騎士でなく、見張り台に上っていない。interact.ts の findTarget）。
+  // 当てはまる住民がいなければ、その集落に一人足す。
   await p.evaluate(() => {
+    window.__notHero = (g, x) => x.id !== g.body.rid && x.id !== g.heroRid;
+    window.__talkable = (g, x) => x.alive && x.inside == null && window.__notHero(g, x) && x.job !== 'knight' && !g.watchPerch.has(x.id);
+    window.__adult = (g, ok, sid = g.homeSid) => {
+      const s = g.settlement(sid);
+      return g.living.find((x) => x.sid === sid && x.age >= 15 && x.job !== 'priest' && ok(x)) ?? g.makeResident(s.id, 'm', 32, 'farmer', 'founder', s.x + 20, s.y + 40);
+    };
+    // 夜の場面（05 の夜襲など）で噛まれた主人公の感染を消す。撮るための感染ではなく、時計を進める場面（28 の冬）で死ぬ日を過ぎ、
+    // 一生が終わって後の場面が撮れなくなる。画面の下の「感染」も、後の場面に写らない。
+    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) me.infectedDay = null; };
     window.__thawDay = async (g) => {
+      window.__cureHero(g);
       const { seasonOf, seasonDay } = await import('/src/game/time.ts');
       const d = g.clock.day;
       if (seasonOf(g.cal, d) === 3) g.clock.day = d - seasonDay(g.cal, d) + g.cal.plan[3];
@@ -145,7 +158,7 @@ async function partB(p) {
   // 3. 住民との対話
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
-    const res = g.residents.find((x) => x.alive && x.inside == null && x.age >= 15) ?? g.residents[0];
+    const res = window.__adult(g, (x) => window.__talkable(g, x));
     res.task = null; res.moving = false;
     g.body.x = res.x - 14; g.body.y = res.y + 10;
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
@@ -165,7 +178,8 @@ async function partB(p) {
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    // 夕暮れ（その日の昼の長さ）から 70 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    // 夕暮れ（その日の昼の長さ）から 70 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
+    // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
     const night = Ti.dayLen(g.cal, d0) + Math.min(70, Ti.nightLen(g.cal, d0) - 10);
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
@@ -193,6 +207,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(150);
   if (await shot(p, 'b', '05_night_raid')) return;
+  await p.evaluate(() => window.__cureHero(window.__av.game));
   // 6. 夜の村
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -262,7 +277,7 @@ async function partB(p) {
     }
     sm.tier = 3;
     g.body.gear = { sword: 1, armor: 1, shield: 0 };
-    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = g.living.find((o) => o.id !== g.body.rid && o.sid === g.homeSid && o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
+    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = window.__adult(g, (o) => window.__notHero(g, o)); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
     g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
     // 鍛冶場の南の縁の前に立つ。戸口の前に墓地などが重なっていると、F でそちらを調べてしまうので、
     // 縁に沿って戸口に近い所から順に試し、調べる相手が鍛冶場になる所に立つ。
@@ -288,7 +303,7 @@ async function partB(p) {
     if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
-    const res = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15).slice(0, 2);
+    const res = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15).slice(0, 2);
     res.forEach((x, k) => { x.inside = null; x.x = s.x + 30 + k * 16; x.y = s.y - 10; x.task = null; x.state = 'work'; });
     g.body.x = s.x; g.body.y = s.y + 70; g.body.offhand = 'torch';
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 20;
@@ -319,7 +334,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const home = g.home;
     const v = g.settlement(window.__vil);
-    const who = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15).slice(0, 2);
+    const who = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15).slice(0, 2);
     for (const x of who) window.__travel.askToMove(g, x, v);
     const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
     g.body.x = mx; g.body.y = my;
@@ -422,7 +437,7 @@ async function partB(p) {
       const v = g.makeResident(h.id, 'm', 40, 'farmer', 'founder', gp.x, gp.y); v.alive = false; v.deathDay = g.clock.day - 1; v.deathCause = '夜襲で屍者に襲われた'; v.rest = 'buried'; gp.graves.push(v.id);
     }
     // 弔いを待つ二人。
-    const vic = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15 && x.job !== 'priest').slice(0, 2);
+    const vic = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15 && x.job !== 'priest').slice(0, 2);
     vic.forEach((v) => window.__res.die(g, v, '夜襲で屍者に襲われた'));
     const cs = g.corpses.filter((c) => c.sid === h.id);
     cs.forEach((c, i) => { c.x = gp.x - 14 + i * 26; c.y = gp.y + gp.d / 2 + 10; c.staged = true; });
@@ -452,8 +467,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const F = window.__fu;
     const h = g.home;
-    // 死なせる住民に主人公を選ばない（主人公も住民の一人で、選ぶと一生が終わり、後の場面が撮れない）。
-    const v = g.living.find((x) => x.id !== g.body.rid && x.age >= 15 && x.job !== 'priest');
+    const v = window.__adult(g, (x) => window.__notHero(g, x), h.id);
     window.__res.die(g, v, '旅の夜に屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id);
     c.sid = -1;
@@ -472,10 +486,7 @@ async function partB(p) {
     const F = window.__fu;
     const k = g.body;
     if (k.corpse != null) F.lowerCorpse(g, g.home);
-    // F で話しかけるので、門から離れた住民を選ぶ（門のそばでは F が「門を叩く」になり、話が開かない）。
-    const farGate = (x) => g.home.gates.every((o) => Math.hypot(o.x - x.x, o.y - x.y) > 80);
-    const adults = g.living.filter((x) => x.id !== k.rid && x.age >= 15 && x.job !== 'priest' && x.inside == null);
-    const v = adults.find(farGate) ?? adults[0] ?? g.living[0];
+    const v = window.__adult(g, (x) => window.__talkable(g, x));
     F.infect(g, v);
     v.task = null; v.moving = false; v.inside = null;
     k.x = v.x - 14; k.y = v.y + 10;
@@ -492,7 +503,8 @@ async function partB(p) {
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const h = g.home;
-    // 夕暮れ（その日の昼の長さ）から 50 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    // 夕暮れ（その日の昼の長さ）から 50 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
+    // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
     const night = Ti.dayLen(g.cal, d0) + Math.min(50, Ti.nightLen(g.cal, d0) - 10);
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
@@ -525,7 +537,11 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
   });
   await p.waitForTimeout(1500);
-  if (await shot(p, 'b', '23_blight')) return;
+  // 冬から春へ進めた時は、雪の溶けた地面になるまで待つ。
+  const thaw23 = want('23_blight') ? await settleGround(p, '23_blight') : () => {};
+  const end23 = await shot(p, 'b', '23_blight');
+  await thaw23();
+  if (end23) return;
   // 24. 陥落した集落の跡（骨と瓦礫）と、最後の記録
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -559,7 +575,8 @@ async function partB(p) {
   // 26. 変わり種と屍騎士（夜、野営地）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    // 夕暮れ（その日の昼の長さ）から 40 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    // 夕暮れ（その日の昼の長さ）から 40 秒の夜まで進める。今はどの季節の夜もそれより長いが、夜の長さを変えても日をまたがないよう、その夜のうちに止める
+    // （またぐと、次の日の夜まで回る）。
     const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
     const night = Ti.dayLen(g.cal, d0) + Math.min(40, Ti.nightLen(g.cal, d0) - 10);
     while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
@@ -594,6 +611,7 @@ async function partB(p) {
     const { seasonOf, seasonDay } = await import('/src/game/time.ts');
     let d = g.clock.day;
     while (seasonOf(g.cal, d) !== 3) d++;
+    window.__cureHero(g);
     g.clock.day = d - seasonDay(g.cal, d) + Math.floor(g.cal.plan[3] / 2); g.weather = 'snow'; g.applyWeather(); g.banner = null;
     const rv = g.world.rivers[0];
     const pt = rv.pts.reduce((best, q) => (Math.hypot(q.x - g.home.x, q.y - g.home.y) < Math.hypot(best.x - g.home.x, best.y - g.home.y) ? q : best), rv.pts[0]);
@@ -631,7 +649,7 @@ async function partB(p) {
     g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
     window.__fu.updateBlight(g);
     const bones = M.bonesOf(g, s);
-    const pr = g.living.find((x) => x.job === 'priest') ?? g.living[0];
+    const pr = g.living.find((x) => x.job === 'priest') ?? window.__adult(g, (x) => window.__notHero(g, x));
     pr.inside = null; pr.trip = null;
     const b0 = bones[0] ?? { x: s.x, y: s.y };
     pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.heading = -Math.PI / 2;
@@ -642,7 +660,7 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
-  // 28 の冬から春の日へ戻したので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
+  // 28 の冬から次の春の一日目へ進めたので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
   if (want('32_priest_cleansing') || want('33_altar_ruin')) await settleGround(p, '32_priest_cleansing');
   if (await shot(p, 'b', '32_priest_cleansing')) return;
   // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
