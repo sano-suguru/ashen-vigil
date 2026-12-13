@@ -1089,7 +1089,8 @@ export class Renderer {
     if (this.fx !== 'high' || !this.ground) return null;
     const cam = this.cam, W = Math.ceil(this.canvas.width / FLOW_STEP), H = Math.ceil(this.canvas.height / FLOW_STEP);
     const m = cam.matrix().map((v) => v / FLOW_STEP);
-    const key = `${W}x${H}:${m.join(',')}:${this.ground.stamp}`;
+    const view = cam.viewRect(120);
+    const key = `${W}x${H}:${m.join(',')}:${this.ground.viewStamp(view)}`;
     const cv = (this.flowCv ??= document.createElement('canvas'));
     if (key === this.flowKey) return this.flowHas ? { cv, same: true } : null;
     this.flowKey = key;
@@ -1099,7 +1100,7 @@ export class Renderer {
     c.fillStyle = 'rgb(128,128,0)';
     c.fillRect(0, 0, W, H);
     c.imageSmoothingEnabled = true;
-    this.flowHas = this.ground.drawFlow(c, m, cam.viewRect(120));
+    this.flowHas = this.ground.drawFlow(c, m, view);
     return this.flowHas ? { cv, same: false } : null;
   }
 
@@ -1137,7 +1138,8 @@ export class Renderer {
     const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * byWeather(this.wxw, SHEEN_WEATHER) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
     // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
     const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
-    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.stamp}` : '');
+    const sheenView = cam.viewRect(120), sheenStamp = sheenM ? this.ground!.viewStamp(sheenView) : '';
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${sheenStamp}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -1168,14 +1170,14 @@ export class Renderer {
       // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
       // 照り返しの絵は、見る所と焼いた地面が前と同じなら描き直さない（灯りが揺れて灯りの地図を描き直す夜も）。
       const sv = (this.sheenCv ??= document.createElement('canvas'));
-      const skey = `${W}x${H}:${sheenM.join(',')}:${this.ground!.stamp}`;
+      const skey = `${W}x${H}:${sheenM.join(',')}:${sheenStamp}`;
       if (skey !== this.sheenKey) {
         this.sheenKey = skey;
         if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
         const sx = sv.getContext('2d')!;
         sx.clearRect(0, 0, W, H);
         sx.imageSmoothingEnabled = true;
-        this.sheenHas = this.ground!.drawSheen(sx, sheenM, cam.viewRect(120));
+        this.sheenHas = this.ground!.drawSheen(sx, sheenM, sheenView);
       }
       if (this.sheenHas) {
         lc.globalAlpha = sheenK;
@@ -2247,7 +2249,7 @@ export class Renderer {
     for (const d of list) d.shadow?.();
     // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
     const cliffView = this.cam.viewRect(40);
-    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.stamp}` : '';
+    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.viewStamp(cliffView)}` : '';
     const W = this.canvas.width, H = this.canvas.height;
     const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
     if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
