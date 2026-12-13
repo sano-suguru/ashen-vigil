@@ -136,7 +136,11 @@ export class Clouds {
     const day = windAngle(g.world.seed, g.clock.day);
     // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
     if (!this.started) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; }
-    else if (day !== this.dayAng) { this.prevDayAng = this.dayAng; this.dayAng = day; this.dayMix = 0; }
+    else if (day !== this.dayAng) {
+      // 移る途中にまた替わったら、いま重く見えている方の風から移る（軽い方を捨てる）。
+      if (this.dayMix >= 0.5) this.prevDayAng = this.dayAng;
+      this.dayAng = day; this.dayMix = 0;
+    }
     this.dayMix = Math.min(1, this.dayMix + dt / DAY_WIND_SHIFT);
     const a = gust ?? this.dayAng;
     if (!this.started) {

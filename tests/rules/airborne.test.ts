@@ -72,7 +72,7 @@ describe('灰', () => {
     expect(farAlways / farN).toBeLessThan(inside / insideN);
   });
 
-  test('荒野の外では、風下の側に降り、風上の側には降らない', () => {
+  test('荒野の外では、風下の側に降り、風上の側にはほとんど降らない', () => {
     const w = newGame().world;
     let down = 0, downN = 0, up = 0, upN = 0;
     for (const wind of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
@@ -83,13 +83,20 @@ describe('灰', () => {
         const downwindAsh = w.biomeAt(x + cx * 150, y + cy * 150) === ASH;
         // 荒野の縁の、片側にだけ荒野がある点で比べる。
         if (upwindAsh && !downwindAsh) { down += ashAt(w, x, y, wind, false); downN++; }
-        else if (downwindAsh && !upwindAsh && w.biomeAt(x - cx * 320, y - cy * 320) !== ASH) { up += ashAt(w, x, y, wind, false); upN++; }
+        else if (downwindAsh && !upwindAsh) {
+          // 風上をたどって、運ばれる遠さ（320）まで荒野がない点だけ。
+          // 荒野の縁のにじみ（まわり 64 ほど）も外す。
+          let clear = true;
+          for (let d = 8; d <= 320 && clear; d += 4) clear = w.biomeAt(x - cx * d, y - cy * d) !== ASH;
+          for (let k = 0; k < 16 && clear; k++) for (let r = 8; r <= 64 && clear; r += 8) clear = w.biomeAt(x + Math.cos(k * 0.39) * r, y + Math.sin(k * 0.39) * r) !== ASH;
+          if (clear) { up += ashAt(w, x, y, wind, false); upN++; }
+        }
       }
     }
     expect(downN).toBeGreaterThan(20);
     expect(upN).toBeGreaterThan(20);
     expect(down / downN).toBeGreaterThan(0.05);
-    expect(up).toBe(0);
+    expect(up / upN).toBeLessThan((down / downN) * 0.05);
   });
 
   test('灰は風に沿った筋で降る（風を横切ると濃さが大きく変わり、風に沿っては変わりにくい）', () => {
@@ -116,5 +123,26 @@ describe('灰', () => {
       expect(dustAt(w, x, y)).toBe(0);
       expect(ashAt(w, x, y, 0.3, true)).toBe(0);
     }
+  });
+
+  test('荒野の外の風下では、離れるほどなめらかに薄くなる（決まった遠さで段にならない）', () => {
+    const w = newGame().world;
+    const wind = 0.9, cx = Math.cos(wind), cy = Math.sin(wind);
+    let lines = 0, maxJump = 0;
+    for (const [x, y] of grid(30)) {
+      // 荒野の縁で、すぐ風下が荒野でない点から、風下へ 400 まで進む。
+      if (w.biomeAt(x, y) !== ASH || w.biomeAt(x + cx * 10, y + cy * 10) === ASH) continue;
+      let prev = -1, ok = true;
+      for (let d = 10; d <= 400 && ok; d += 5) {
+        const px = x + cx * d, py = y + cy * d;
+        if (px < 0 || py < 0 || px >= WW || py >= WH || w.biomeAt(px, py) === ASH) { ok = false; break; }
+        const a = ashAt(w, px, py, wind, false);
+        if (prev >= 0) maxJump = Math.max(maxJump, Math.abs(a - prev));
+        prev = a;
+      }
+      if (ok) lines++;
+    }
+    expect(lines).toBeGreaterThan(10);
+    expect(maxJump).toBeLessThan(0.08);
   });
 });

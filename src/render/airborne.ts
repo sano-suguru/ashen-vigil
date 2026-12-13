@@ -34,10 +34,48 @@ export function dustAt(w: World, x: number, y: number): number {
   return dry * (DUST_FLOOR + (1 - DUST_FLOOR) * band(valueNoise(x / DUST_SWELL, y / DUST_SWELL, w.seed + 71), 0.35, 0.75));
 }
 
-/** 荒野から風下へ灰が運ばれる遠さ（ワールドの単位）。この先へ行くほど薄くなる。 */
-const ASH_REACH = [150, 320];
+/** 荒野から風下へ灰が運ばれる遠さ（ワールドの単位）と、風上を見る間隔。荒野から離れるほど、なめらかに薄くなる。 */
+const ASH_REACH = 320, ASH_STEP = 16;
+/** 荒野のすぐ外の風下に運ばれた灰の濃さ（荒野の中を 1 として）。 */
+const ASH_CARRY = 0.6;
 /** 灰の筋の、風を横切る向きの幅と、風に沿う向きの長さ（ワールドの単位）。筋は風に沿って長く伸びる。 */
 const LANE_ACROSS = 130, LANE_ALONG = 700;
+/** 荒野の広がりの地図の升（ワールドの単位）と、升ごとに数えるまわりの広さ（升の数、片側）。 */
+const WASTE_CELL = 16, WASTE_SPAN = 2;
+
+/**
+ * 荒野の広がりの地図：升ごとの、まわりの土地のうち荒野の割合（0..1）。世界ごとに一度だけ作る。
+ * 風上を点でたどると、細く斜めに伸びた荒野を当てたり外したりして、風下の灰がちらつく。割合の地図をなめらかに読めば、
+ * 場所が少し動いても灰の濃さは少ししか変わらない。
+ */
+const wasteMaps = new WeakMap<World, { cols: number; rows: number; a: Float32Array }>();
+function wasteMap(w: World): { cols: number; rows: number; a: Float32Array } {
+  let m = wasteMaps.get(w);
+  if (m) return m;
+  const cols = Math.ceil(WW / WASTE_CELL), rows = Math.ceil(WH / WASTE_CELL), a = new Float32Array(cols * rows);
+  // まず升ごとに荒野か、を数え（升の真ん中で見る）、次にまわりの升の割合にならす。
+  const own = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) own[i + j * cols] = w.biomeAt((i + 0.5) * WASTE_CELL, (j + 0.5) * WASTE_CELL) === B_ASH ? 1 : 0;
+  const n = (2 * WASTE_SPAN + 1) ** 2;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let c = 0;
+    for (let dj = -WASTE_SPAN; dj <= WASTE_SPAN; dj++) for (let di = -WASTE_SPAN; di <= WASTE_SPAN; di++) {
+      const x = i + di, y = j + dj;
+      if (x >= 0 && y >= 0 && x < cols && y < rows) c += own[x + y * cols]; // 地図の外は荒野ではない
+    }
+    a[i + j * cols] = c / n;
+  }
+  m = { cols, rows, a };
+  wasteMaps.set(w, m);
+  return m;
+}
+/** 荒野の広がりの地図を、(x, y) でなめらかに読む。 */
+function wasteNear(m: { cols: number; rows: number; a: Float32Array }, x: number, y: number): number {
+  const fx = x / WASTE_CELL - 0.5, fy = y / WASTE_CELL - 0.5;
+  const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+  const at = (a: number, b: number) => (a < 0 || b < 0 || a >= m.cols || b >= m.rows ? 0 : m.a[a + b * m.cols]);
+  return (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+}
 
 /**
  * (x, y) で灰がどれだけ降るか 0..1。wind は灰を運ぶ風の向き（ワールド、風下へ）で、その日の風（Clouds.dayWind）を渡す。
@@ -49,10 +87,13 @@ export function ashAt(w: World, x: number, y: number, wind: number, always: bool
   if (x < 0 || y < 0 || x >= WW || y >= WH) return 0; // 地図の外（暗く塗る所）には降らせない
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
-  for (let i = 0; i < ASH_REACH.length && src < 1; i++) {
-    const d = ASH_REACH[i], ux = x - cx * d, uy = y - cy * d;
-    // 地図の外は荒野ではない（端の升を読むと、端に触れた荒野が地図の外まで続いているように扱ってしまう）。
-    if (ux >= 0 && uy >= 0 && ux < WW && uy < WH && w.biomeAt(ux, uy) === B_ASH) src = Math.max(src, 0.55 / (i + 1));
+  if (src === 0) {
+    // 風上へたどり、荒野の広がりの割合を、遠いほど薄めて、いちばん濃い所を取る。
+    const m = wasteMap(w);
+    for (let d = 0; d <= ASH_REACH; d += ASH_STEP) {
+      const v = wasteNear(m, x - cx * d, y - cy * d) * ASH_CARRY * (1 - d / ASH_REACH);
+      if (v > src) src = v;
+    }
   }
   const base = always ? (1 + 3 * src) / 4 : src;
   if (base <= 0) return 0;
