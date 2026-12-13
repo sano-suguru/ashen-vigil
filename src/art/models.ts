@@ -2044,17 +2044,11 @@ function noticeboard(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /**
- * 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。
- * 遠目で家や倉と見分けられるよう、屋根は西の作業小屋だけに掛け、炉と金床は東の屋根のない庭に出す。
- * 炉の火は上から見え、炉の太い石の煙突が屋根より高く立つ。打ち上がった武具は南（戸口の側）の軒先と庭に並べる。
- */
-/** 鍛冶場。variant の 0〜2 が段（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。 */
-/**
  * 鍛冶場の屋根（作業小屋だけ。棟は東西に通り、緩い勾配）。炉と太い煙突は小屋の東、北は背の石垣。揺らぎはどれも鍛冶場の事情から付ける。
  * - 煤：煙突から降りる煙で、煙突に近い東の端ほど黒い（北の斜面に寄る）。
  * - 苔：北の斜面の軒寄りだけ。炉の熱と煤の届く東では付かない。
  * - 茅（段 0）：束の重なりが揃わず、段の縁が所々一つ先まで垂れる。炉から遠く湿った西ほど多い。東の端は火の粉を嫌って短く刈ってある。
- * - スレート（段 2）：西の妻が風を受けて、軒の数枚が浮く。
+ * - スレート（段 2）：西の妻が風を受けて、西寄りほど段の縁の瓦が所々ずれて一つ先まで重なる。
  * 勾配が緩いので、段の縁は 2 ボクセルごとに並ぶ。茅とスレートは焼く時に削らないので、縁を揃えないのは模型の形で行う。こけら（段 1）は色だけ。
  */
 function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s: number, chim: { x: number; y: number }): void {
@@ -2090,22 +2084,29 @@ function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s:
         const z = top(x, y);
         if (info.thick > 1 && m.get(x, y, z - 1)) m.put(x, y, z, 0);
       }
-  // 色：煤と苔。表に出ている板・束・瓦だけを塗る。
+  // 色：煤と苔。柱の層をみな同じに塗る（表だけ塗ると、けらばと軒の切り口に下の層の明るい色が帯になって覗く）。
   for (let y = r.y0; y <= r.y1; y++)
-    for (let x = r.x0; x <= r.x1; x++)
-      for (let z = top(x, y) + 1; z >= top(x, y) - 1; z--) {
+    for (let x = r.x0; x <= r.x1; x++) {
+      const d = Math.hypot((x - chim.x) / 1.2, y - chim.y) - 2.5 * hh(x >> 1, y >> 1, 9, s);
+      const soot = Math.min(1, Math.max(0, 1 - (d - 3) / 7));
+      const moss = soot === 0 && y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.92 - 0.25 * ((ridgeY - y) / (ridgeY - r.y0));
+      if (soot === 0 && !moss) continue;
+      // 段の縁を延ばした束・瓦（top + 1）から、屋根の一番下の層まで。
+      for (let z = top(x, y) + 1; z > top(x, y) - info.thick; z--) {
         const c = m.get(x, y, z);
         if (!c || matOf(c) !== kind) continue;
-        let col = c & 0xffffff;
-        const d = Math.hypot((x - chim.x) / 1.2, y - chim.y) - 2.5 * hh(x >> 1, y >> 1, 9, s);
-        const soot = Math.max(0, 1 - (d - 3) / 7);
-        if (soot > 0) col = mix(col, pick(C.char, x, y, z), 0.8 * Math.min(1, soot));
-        else if (y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.92 - 0.25 * ((ridgeY - y) / (ridgeY - r.y0))) col = mix(col, pick(C.moss, x, y, z), 0.4);
-        if (col !== (c & 0xffffff)) m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), kind));
-        break;
+        const col = soot > 0 ? mix(c & 0xffffff, pick(C.char, x, y, 0), 0.8 * soot) : mix(c & 0xffffff, pick(C.moss, x, y, 0), 0.4);
+        m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), kind));
       }
+    }
 }
 
+/**
+ * 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。
+ * 遠目で家や倉と見分けられるよう、屋根は西の作業小屋だけに掛け、炉と金床は東の屋根のない庭に出す。
+ * 炉の火は上から見え、炉の太い石の煙突が屋根より高く立つ。打ち上がった武具は南（戸口の側）の軒先と庭に並べる。
+ */
+/** 鍛冶場。variant の 0〜2 が段（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。 */
 function smithy(variant = 0): VoxelModel {
   const m = new VoxelModel(34, 26, 32);
   const S = 901;

@@ -5,7 +5,7 @@ import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
-  // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫）。
+  // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
   const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
 
   test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
@@ -109,10 +109,28 @@ describe('鍛冶場の緩い屋根', () => {
     }
   });
 
+  test('煙突のそばの煤は、屋根の下の層まで塗り、けらばと軒の切り口に明るい帯を残さない', () => {
+    const lum = (v: number): number => ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11;
+    for (const v of [0, 1, 2]) {
+      const m = buildModel('smithy', v);
+      for (const [x, y] of [[21, 4], [20, 2]]) {
+        const z = surface(m, x, y);
+        const below = m.get(x, y, z - 1);
+        if (!below) continue;
+        expect(Math.abs(lum(m.get(x, y, z)) - lum(below)), `${v} ${x},${y}`).toBeLessThan(12);
+      }
+    }
+  });
+
   test('茅の東の端は表の一層を刈っても、下の層が残って屋根に穴が開かない', () => {
     const m = buildModel('smithy', 0);
-    for (let y = 1; y < 24; y++)
+    let trimmed = 0;
+    for (let y = 1; y < 24; y++) {
       for (const x of [20, 21]) expect(surface(m, x, y), `${x},${y}`).toBeGreaterThan(0);
+      // 東の端の列は、刈らない西隣の列（勾配が棟に沿って同じ）より一段低い。
+      if (surface(m, 21, y) < surface(m, 18, y)) trimmed++;
+    }
+    expect(trimmed).toBeGreaterThan(15);
   });
 });
 
