@@ -4742,7 +4742,7 @@ export class Renderer {
           }
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
-          const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
+          const [ux, uy] = this.screenDir(f.x, f.y, fz, f.angle);
           const base = Math.atan2(uy, ux), fallPx = fall * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
