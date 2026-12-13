@@ -3321,11 +3321,11 @@ export class Renderer {
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
-  /** z は、(x, y) の地面からの高さ（地面でなく隣の物の高さに立てる物：石段）。 */
   /**
    * 渡し場の桟橋（art/landmarks.ts の ferryPierPart）。長い桟橋を一つの所で前後に並べると、カメラの向きによって、板の上を歩く人と板・杭の
    * どちらを手前に描くかが入れ替わる。人は板の高さに持ち上げずに描くので、板とその下は、人が上を歩く床として、畑と同じく地面のすぐ後に描く
-   * （板を所ごとに分けて並べると、手前の板が、奥の板に立つ人の足を隠す）。板の上に出る杭（と綱）は、杭ごとにその立つ所で前後を決める。
+   * （板を所ごとに分けて並べると、手前の板が、奥の板に立つ人の足を隠す）。そのため陸の上で板のすぐ奥に立つ人も板の上に描くが、
+   * 桟橋のまわりは開けていて（world.ts の LANDING_CLEAR・地面の小物も空ける）、まれ。板の上に出る杭（と綱）は、杭ごとにその立つ所で前後を決める。
    * 影は全体の形で一度だけ落とす。
    */
   private pushPier(list: Drawable[], x: number, y: number, rot: number, sc: number, keyOf: (x: number, y: number) => number): void {
@@ -3348,6 +3348,7 @@ export class Renderer {
     });
   }
 
+  /** z は、(x, y) の地面からの高さ（地面でなく隣の物の高さに立てる物：石段）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number, z = 0): void {
     let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
