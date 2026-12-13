@@ -140,6 +140,8 @@ describe('鍛冶場の緩い屋根', () => {
 
 describe('聖堂の屋根', () => {
   const m = buildModel('chapel', 0);
+  // 尖り屋根（鐘楼の上 z 37 から）の、置かれている一番上（尖り屋根の色は素材の印を持たないので、素材でなく置かれた物で見る）。
+  const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
   const slateTop = (x: number, y: number, from = 10): number => {
     for (let z = m.h - 1; z >= from; z--) {
       const v = m.get(x, y, z);
@@ -175,8 +177,6 @@ describe('聖堂の屋根', () => {
 
   test('鐘楼の尖り屋根は、根元の雨仕舞いの縁（いちばん外の列）を揃えたまま、段の縁にスレートを足す', () => {
     // 根元の縁は、尖り屋根の外枠（x 39..53, y 13..27）のいちばん外の列。どこも同じ高さ。
-    // 尖り屋根の色は素材の印を持たないので、置かれている一番上で見る。
-    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     const heights = new Set<number>();
     for (let x = 41; x <= 51; x++) for (const y of [13, 27]) heights.add(topAt(x, y));
     expect(heights.size).toBe(1);
@@ -188,7 +188,6 @@ describe('聖堂の屋根', () => {
   });
 
   test('尖り屋根の根元の石の縁は、四隅も含めて一周同じ石の色（稜線のスレートの色・苔・西面の色抜けを塗らない）', () => {
-    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
     // 縁の一周（x 39..53・y 13..27 の外周）。石の色のわずかな揺らしの外に外れる所がない。
     const ring: number[] = [];
@@ -216,7 +215,6 @@ describe('聖堂の屋根', () => {
 
   test('尖り屋根の稜線は両側とも揃っていて、稜線のすぐ脇の段にスレートを足さない', () => {
     // 稜線（|x-46| == |y-20|）のすぐ外の列は、同じ面のただの段と同じ高さ。
-    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     for (let k = 2; k <= 6; k++)
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const hx = 46 + sx * k, hy = 20 + sy * k;
