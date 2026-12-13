@@ -159,8 +159,6 @@ const ROUND_FADE_SUN = 0.15;
 function figShade(k: number): number { return SUN_TUNE.figSh * Math.sqrt(Math.max(0, k)); }
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
-/** 灯りの輪の段（半径に対する内側・外側と、芯を 1 とした明るさ）。 */
-const LIGHT_RINGS: [number, number, number][] = [[0, 0.22, 1.05], [0.22, 0.45, 0.58], [0.45, 0.7, 0.16]];
 /** 夜の水面の照り返しが出はじめる暗さ。 */
 const SHEEN_FROM = 0.25;
 /** 照り返しの強さ。 */
@@ -1150,14 +1148,10 @@ export class Renderer {
       lc.scale(1, 0.62);
       const grd = lc.createRadialGradient(0, 0, 0, 0, 0, r);
       // 灯りの輪：芯は強く、縁へ向かって早めに落とし、輪の外はほぼ闇（参考にした暗い見下ろしの絵のように）。
-      // 明るさは数段の輪で変え、輪の中は一つの明るさにする（なめらかに落とすと、暗い夜の画面で光の広がりが作った絵のように見えた）。
-      for (let j = 0; j < LIGHT_RINGS.length; j++) {
-        const [t0, t1, v] = LIGHT_RINGS[j];
-        grd.addColorStop(t0, rgbCss(col, k * v));
-        grd.addColorStop(t1, rgbCss(col, k * v));
-      }
-      // 外の輪の外は闇（最後の色が縁まで伸びないように、同じ所で切る）。
-      grd.addColorStop(LIGHT_RINGS[LIGHT_RINGS.length - 1][1], 'rgba(0,0,0,0)');
+      grd.addColorStop(0, rgbCss(col, k * 1.15));
+      grd.addColorStop(0.3, rgbCss(col, k * 0.7));
+      grd.addColorStop(0.65, rgbCss(col, k * 0.2));
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
       lc.fillStyle = grd;
       lc.beginPath();
       lc.arc(0, 0, r, 0, Math.PI * 2);
