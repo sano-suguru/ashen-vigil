@@ -11,7 +11,7 @@ import { pieceBase, wallPieces, ropeSplit, ropeSpans, type Pieces } from './piec
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
-import { ashAt, dustAt, LANE_MEAN } from './airborne';
+import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
@@ -25,7 +25,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, POOL_HALF as POOL_HALF__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
@@ -181,7 +181,7 @@ const viewHas = inView_;
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
 import * as Wx from '../game/weather';
-const ashAt_ = ashAt, dustAt_ = dustAt;
+const ashAt_ = ashAt, dustAt_ = dustAt, prepareAirborne_ = prepareAirborne;
 /**
  * 灰と塵の多さ（濃さ 1 の所に、一様に出した時の何倍を出すか）。灰は筋に分けても荒野の中の総数が変わらないよう、筋の平均で割る。
  * 塵は乾いた土の上に寄せるので、そこでは一様だった時より濃くする。
@@ -302,7 +302,7 @@ function treeLook(g: Game, p: Prop, season: number): number {
 }
 
 // 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
-const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__;
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__, POOL_HALF_ = POOL_HALF__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -661,6 +661,8 @@ export class Renderer {
   setWorld(g: Game): void {
     this.ground?.dispose();
     this.ground = new Ground(g.world);
+    // 灰の荒野の広がりの地図も、ここで作っておく（最初に灰を描くフレームで作ると、そのフレームが重い）。
+    prepareAirborne_(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
@@ -2632,6 +2634,8 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       if (it.cleared) return; // 集落に覆われて片付いた物（建物と、鐘の台と共に片付いた綱を握る骸）
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
+      // 黒い水の溜まりは平たく広いので、真ん中だけでなく広がりの縁に集落がかかっても隠す（村の土や家の床の上に溜まりが描かれる）。
+      if (it.thing === 'blackwater') { let hit = false; for (let k = 0; k < 8 && !hit; k++) hit = covered(it.x + Math.cos(k * Math.PI / 4) * POOL_HALF_, it.y + Math.sin(k * Math.PI / 4) * POOL_HALF_); if (hit) return; }
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。

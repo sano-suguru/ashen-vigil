@@ -17,13 +17,21 @@ function clearLine(g: Game, a: { x: number; y: number }, b: { x: number; y: numb
   return true;
 }
 
-/** 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。 */
+/**
+ * 廃村の外の、真ん中と根を張った番人（穢れの樹。向こうからは来ない）へまっすぐ歩いて行ける所（試しの操作は回り道を探さないので）。
+ * 行ける向きのうち、樹にいちばん近い所を選ぶ（最初に見つかった向きだと、廃村の向こう側から樹まで歩く間に試しの時間が尽きることがある）。
+ */
 function openApproach(g: Game, s: Site): { x: number; y: number } {
+  const trees = guardsOf(g, s).filter((u) => u.kind === 'tree');
+  let best: { x: number; y: number } | null = null, bestD = Infinity;
   for (let a = 0; a < 6.3; a += 0.05) {
     const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
-    if (clearLine(g, at, s) && guardsOf(g, s).every((u) => u.kind !== 'tree' || clearLine(g, at, u))) return at;
+    if (!clearLine(g, at, s) || !trees.every((u) => clearLine(g, at, u))) continue;
+    const d = trees.length ? trees.reduce((m, u) => Math.min(m, Math.hypot(u.x - at.x, u.y - at.y)), Infinity) : 0;
+    if (d < bestD) { bestD = d; best = at; }
   }
-  throw new Error('廃村へまっすぐ入れる向きがない');
+  if (!best) throw new Error('廃村へまっすぐ入れる向きがない');
+  return best;
 }
 
 test('遠征から浄化まで、一続きに進められる', () => {
@@ -48,7 +56,8 @@ test('遠征から浄化まで、一続きに進められる', () => {
   const at2 = openApproach(g, ruin);
   teleport(g, at2.x, at2.y);
   const fight2 = fighter(g, undefined, STEP);
-  run(g, 60, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
+  // 途中で湧いた屍者とも戦うので、樹を倒し終えるまでの時間には幅を持たせる。
+  run(g, 120, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);
   g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
   for (const { p, i } of g.world.piles.map((p, i) => ({ p, i })).filter((o) => o.p.siteId === ruin.id).slice(0, 4)) {

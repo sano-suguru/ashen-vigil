@@ -206,7 +206,7 @@ function bodyDies(g: Game, cause: string): void {
 function residentDies(g: Game, r: Resident, cause: string): void {
   if (r.down) leavePool(g, r.down);
   r.down = undefined;
-  Residents.die(g, r, cause);
+  Residents.die(g, r, cause, false, true); // 倒れ伏したのは敵に打たれたから
 }
 
 const DEATH_OF: Record<string, string> = {

@@ -418,16 +418,20 @@ function bouquet(): VoxelModel {
   return m;
 }
 
-/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁が濁った緑に、ところどころ鈍く光る。 */
+/** 亡骸の山からにじむ黒い水：平たい溜まりで、縁は膿んだ明るい緑。油の照りは縁へ寄って浮く。 */
 function blackWater(): VoxelModel {
-  const m = new VoxelModel(40, 26, 1);
+  const W = 40, D = 26;
+  const m = new VoxelModel(W, D, 1);
   const s = 940;
-  for (let y = 0; y < 26; y++)
-    for (let x = 0; x < 40; x++) {
-      const dx = (x - 19.5) / 19.5, dy = (y - 12.5) / 12.5, r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
-      if (r > 1) continue;
-      // 黒い面に、油の浮いたような鈍い緑の照りと、濁った緑の縁（穢れた暗い地面の上でも溜まりと読めるように）。
-      const c = r > 0.8 ? 0x4a5a32 : hh(x >> 1, y, 0, s + 1) < 0.14 ? 0x5e7046 : jit(0x0c0e0a, x, y, 0, 0.1);
+  for (let y = 0; y < D; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = (x - (W - 1) / 2) / ((W - 1) / 2), dy = (y - (D - 1) / 2) / ((D - 1) / 2), r = Math.hypot(dx, dy) + (hh(x >> 1, y >> 1, 0, s) - 0.5) * 0.45;
+      // 縁の揺らぎは内へだけ（外へはみ出すと、置く側が見る半ばの長さを越えて道や亡骸にかかる）。
+      if (r > 1 || Math.hypot(dx, dy) > 1) continue;
+      // 黒い面に、油の浮いたような緑の照りの筋と、膿んだ明るい緑の縁（暗い穢れの地面に溶けず、疫病の跡だと遠くから分かるように）。
+      // 縁の色は揺らぎのない外周にも必ず付ける（揺らぎだけで決めると、外周の所々が黒いまま地面に溶ける）。
+      // 照りの筋は、溜まりの真ん中では少なく、縁へ寄るほど多い（浮いた油は縁へ吹き寄せられる）。
+      const c = r > 0.84 || Math.hypot(dx, dy) > 0.88 ? jit(0x6a7e3e, x, y, 0, 0.08) : hh(x >> 2, y, 0, s + 1) < 0.04 + 0.3 * r * r ? jit(0x7a9452, x, y, 0, 0.1) : jit(0x0c0e0a, x, y, 0, 0.1);
       m.put(x, y, 0, c);
     }
   return m;
