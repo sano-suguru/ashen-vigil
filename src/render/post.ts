@@ -47,7 +47,7 @@ export interface PostParams {
   grainK: number;
 }
 
-import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
+import { CLOUD_TEX, CLOUD_MIX, CLOUD_SOFT, CLOUD_SHARP, texData, type CloudParams } from './clouds';
 import { SQ } from './stack';
 import { CHUNK, CHUNK_OVER } from './chunk';
 
@@ -84,7 +84,7 @@ const VEIL = `
  */
 const SHADE = `
     vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }
-    float cloud(float r){ return clamp((r - 0.5) * 4. + 0.5, 0., 1.); }`;
+    float cloud(float r){ return clamp((r - 0.5) * ${CLOUD_SHARP.toFixed(1)} + 0.5, 0., 1.); }`;
 
 /**
  * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
@@ -256,7 +256,7 @@ const FS: Record<string, string> = {
       if (cK > 0.) {
         vec3 p = vec3(sv, 1.);
         float m = mix(texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g, texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r, ${CLOUD_MIX.toFixed(3)});
-        cs = smoothstep(cCut - 0.05, cCut + 0.05, m);
+        cs = smoothstep(cCut - ${CLOUD_SOFT.toFixed(3)}, cCut + ${CLOUD_SOFT.toFixed(3)}, m);
       }
       // 霧：地面に貼り付いて流れる雲の模様。画面の真ん中からのずれを地面の上のずれに移し、カメラと流れのずれ（JS で巻き戻してある oG・oB）を足す。
       vec2 d = sv - 0.5;

@@ -14,8 +14,18 @@ export const CLOUD_TEX = 128;
 const SPAN = 1500, SPAN2 = SPAN * 0.61;
 /** 二枚の模様を重ねる割合（一枚目の分。二枚目は残り）。仕上げのシェーダーも同じ値を使う。 */
 export const CLOUD_MIX = 0.68;
+/**
+ * 影の縁の形。重ねた模様を切り目 ± CLOUD_SOFT でやわらかく切り（縮めた絵に入れる値）、引き伸ばして読んでから、
+ * 変わり目を CLOUD_SHARP 倍に狭める（仕上げで縁だけを網点にするため）。仕上げのシェーダーと日の影の絵（sunMask）が同じ値を使う。
+ */
+export const CLOUD_SOFT = 0.05, CLOUD_SHARP = 4;
 /** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
 const MASK_PAD = 0.1;
+/**
+ * 雲の影の絵は、模様を粗い点で引き、その MASK_FINE 倍の細かさの点へ引き伸ばしてから縁を狭める（仕上げと同じ順）。
+ * 狭めた縁は粗い点より細いので、粗い点のまま狭めると、引き伸ばした時に縁がぼやけてずれる。
+ */
+const MASK_FINE = 4;
 /** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
 const DAY_WIND_SHIFT = 20;
 /** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
@@ -171,12 +181,13 @@ export class Clouds {
 
   /**
    * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を縮めた絵の透けぐあいで返す（雲がなければ null）。
-   * 雲が日を遮る所では、物の影もぼやけて消える。仕上げのシェーダーと同じ模様を、同じ写しで CPU で求める。
+   * 雲が日を遮る所では、物の影も消える。仕上げのシェーダーと同じ模様を、同じ写しと同じ縁の形（CLOUD_SOFT・CLOUD_SHARP）で CPU で求め、
+   * 地面の雲の影と同じ所・同じ幅で薄める。
    * 画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky) の所。濃さには fade を掛けて使う（絵には入れない）。
    *
    * 毎フレーム作り直すと重いので、画面より MASK_PAD だけ広く作り、カメラと雲が動いた分は x0・y0 をずらして使い回す。
    * カメラが動いても二枚の模様は同じだけずれるが、雲が流れると二枚目は少し別の向きへ流れるので、二枚の重みで均した分だけずらし、
-   * 残る食い違いが絵の 1 点の 4 分の 1 を超えないうちに作り直す（縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
+   * 残る食い違いが粗い点の 5 分の 1 を超えないうちに作り直す（縁を狭めたので、食い違いが濃さの違いとして大きく出る。縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
    */
   sunMask(cam: Camera, W: number, H: number): SunMask | null {
     if (this.shown <= 0.002) { this.maskOn = false; return null; }
@@ -198,14 +209,20 @@ export class Clouds {
       const fx = this.offX - m.offX, fy = this.offY - m.offY;
       const off = Math.hypot(fx, fy) * MIX_SPREAD * Math.max(mix, 1 - mix) * z;
       turning = m.angle !== cam.angle || m.zoom !== z;
-      if (turning || m.W !== W || m.H !== H || Math.abs(m.cut - cut) > 0.002 || Math.abs(sx) > m.M || Math.abs(sy) > m.M || off * sc > 0.25) m = null;
-      else { mk.x0 = -m.M + sx; mk.y0 = -m.M + sy; }
+      if (turning || m.W !== W || m.H !== H || Math.abs(m.cut - cut) > 0.002 || Math.abs(sx) > m.M || Math.abs(sy) > m.M || off * sc > 0.2) m = null;
+      else { mk.x0 = m.gx + sx; mk.y0 = m.gy + sy; }
     }
     if (!m) {
       // 回している・寄せている間は毎フレーム作り直すので、余白を付けない（付けると作る点が 1.6 倍ほどになる）。
       const M = turning ? 0 : Math.ceil(Math.max(W, H) * MASK_PAD);
       const p = this.params(cam, W, H);
-      const w = Math.max(1, Math.ceil((W + 2 * M) * sc)), h = Math.max(1, Math.ceil((H + 2 * M) * sc));
+      // 粗い点は、模様に貼り付けた格子に置く（1 点 st 画素。均した位置の写る所 ax・ay が格子の上に来る）。作り直しても同じ所を引くので、
+      // 使い回した絵と作り直した絵は、二枚の模様の食い違いの分しか変わらない（格子が毎回ずれると、狭めた縁が作り直しのたびに揺れる）。
+      const st = 1 / sc, ax = -(ex * c - ey * s) * z, ay = -(ex * s + ey * c) * z * SQ;
+      const gx = -M - mod(-M - ax, st), gy = -M - mod(-M - ay, st);
+      // 模様を引くのは重いので、粗い点 cw×ch で、やわらかく切った値（仕上げの縮めた空の絵と同じ値）を求める。格子がずれる分、1 点多く取る。
+      const cw = Math.ceil((W + 2 * M) * sc) + 1, ch = Math.ceil((H + 2 * M) * sc) + 1;
+      const w = cw * MASK_FINE, h = ch * MASK_FINE;
       // 余白の有る無しで絵の大きさが変わるので、入れ物を分けておく（回し始めと止まった時に作り直さない）。
       const slot = (turning ? (this.maskBare ??= { cv: document.createElement('canvas'), img: null }) : (this.maskPadded ??= { cv: document.createElement('canvas'), img: null }));
       const cv = slot.cv;
@@ -213,23 +230,25 @@ export class Clouds {
       const cx = cv.getContext('2d')!;
       const img = (slot.img ??= cx.createImageData(w, h));
       this.maskImg = img;
-      const tex = texData(), d = img.data, lo = cut - 0.05;
-      // 絵の点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
-      const ux = (W + 2 * M) / w / W, uy = (H + 2 * M) / h / H, bx = -M / W, by = -M / H;
-      for (let y = 0; y < h; y++) {
+      const coarse = this.maskCoarse.length >= cw * ch ? this.maskCoarse : (this.maskCoarse = new Float32Array(cw * ch));
+      const tex = texData(), lo = cut - CLOUD_SOFT, inv = 1 / (2 * CLOUD_SOFT);
+      // 粗い点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
+      const ux = st / W, uy = st / H, bx = gx / W, by = gy / H;
+      for (let y = 0; y < ch; y++) {
         const sy = by + (y + 0.5) * uy;
-        for (let x = 0; x < w; x++) {
+        for (let x = 0; x < cw; x++) {
           const sx = bx + (x + 0.5) * ux;
           const a = sample(tex, 0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
           const b = sample(tex, 1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
-          let t = (b + (a - b) * mix - lo) * 10;
+          let t = (b + (a - b) * mix - lo) * inv;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          d[(y * w + x) * 4 + 3] = t * t * (3 - 2 * t) * 255; // 色は黒のまま（透けぐあいだけを使う）
+          coarse[y * cw + x] = t * t * (3 - 2 * t);
         }
       }
+      sharpen(coarse, cw, ch, img.data, w, h);
       cx.putImageData(img, 0, 0);
-      this.maskAt = { W, H, M, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
-      mk.cv = cv; mk.x0 = -M; mk.y0 = -M; mk.kx = w / (W + 2 * M); mk.ky = h / (H + 2 * M);
+      this.maskAt = { W, H, M, gx, gy, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
+      mk.cv = cv; mk.x0 = gx; mk.y0 = gy; mk.kx = mk.ky = MASK_FINE / st;
       this.maskBuilds++;
     }
     this.maskOn = true;
@@ -258,8 +277,10 @@ export class Clouds {
   private maskBare: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
   private maskPadded: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
   private maskImg: ImageData | null = null;
+  /** 粗い点の、やわらかく切った値（作り直すたびに書き換えて使い回す）。 */
+  private maskCoarse = new Float32Array(0);
   /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
-  private maskAt: { W: number; H: number; M: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
+  private maskAt: { W: number; H: number; M: number; gx: number; gy: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
   /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が絵を返したか。 */
   private mask: SunMask = { cv: null as unknown as HTMLCanvasElement, x0: 0, y0: 0, kx: 1, ky: 1, fade: 0 };
   private maskOn = false;
@@ -299,6 +320,60 @@ function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
   const p00 = tex[ra + xa * 4], p10 = tex[ra + xb * 4], p01 = tex[rb + xa * 4], p11 = tex[rb + xb * 4];
   const top = p00 + (p10 - p00) * fx, bot = p01 + (p11 - p01) * fx;
   return (top + (bot - top) * fy) / 255;
+}
+
+/**
+ * やわらかく切った粗い点 src（sw×sh）を、細かい点 dst（RGBA。dw×dh、粗い点の MASK_FINE 倍）の透けぐあいへ、
+ * なめらかに引き伸ばしてから変わり目を CLOUD_SHARP 倍に狭めて書く（仕上げで縮めた空の絵を読んでから狭めるのと同じ）。
+ * 粗い点の四隅がどれも狭めた変わり目の外にあるます目（雲の影のほとんど）は、引き伸ばさずに続けて塗る。
+ */
+function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArray, dw: number, dh: number): void {
+  const F = MASK_FINE, K = CLOUD_SHARP, e0 = 0.5 - 0.5 / K, e1 = 0.5 + 0.5 / K;
+  const d32 = new Uint32Array(dst.buffer, dst.byteOffset, dw * dh);
+  // 色は黒のまま、透けぐあいだけを使う（一つの点を 32 ビットで書く時の、透けぐあいの位置は機械の並び順による）。
+  const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
+  // ます目 (cx, cy) は粗い点 cx..cx+1 と cy..cy+1 の間（端の外は端の値）。細かい点 X の真ん中は、粗い点の座標で (X + 0.5) / F − 0.5 なので、
+  // ます目 cx に入る細かい点は cx·F + F/2 から F 個。
+  for (let cy = -1; cy < sh; cy++) {
+    const ya = cy < 0 ? 0 : cy, yb = cy + 1 >= sh ? sh - 1 : cy + 1;
+    const Y0 = Math.max(0, cy * F + F / 2), Y1 = Math.min(dh, cy * F + F / 2 + F);
+    let run = -1, runV = 0; // 続けて塗るます目の始めの細かい点と、その値
+    for (let cx = -1; cx <= sw; cx++) {
+      let v = -1; // 0・ON なら塗る、-1 なら引き伸ばす
+      if (cx < sw) {
+        const xa = cx < 0 ? 0 : cx, xb = cx + 1 >= sw ? sw - 1 : cx + 1;
+        const p00 = src[ya * sw + xa], p10 = src[ya * sw + xb], p01 = src[yb * sw + xa], p11 = src[yb * sw + xb];
+        const mn = Math.min(p00, p10, p01, p11), mx = Math.max(p00, p10, p01, p11);
+        if (mx <= e0) v = 0;
+        else if (mn >= e1) v = ON;
+        else {
+          const X0 = Math.max(0, cx * F + F / 2), X1 = Math.min(dw, cx * F + F / 2 + F);
+          for (let Y = Y0; Y < Y1; Y++) {
+            const fy = (Y + 0.5) / F - 0.5 - cy, gy = fy < 0 ? 0 : fy > 1 ? 1 : fy;
+            const l = p00 + (p01 - p00) * gy, r = p10 + (p11 - p10) * gy;
+            for (let X = X0; X < X1; X++) {
+              const fx = (X + 0.5) / F - 0.5 - cx, gx = fx < 0 ? 0 : fx > 1 ? 1 : fx;
+              const k = (l + (r - l) * gx - 0.5) * K + 0.5;
+              d32[Y * dw + X] = 0;
+              dst[(Y * dw + X) * 4 + 3] = k <= 0 ? 0 : k >= 1 ? 255 : k * 255;
+            }
+          }
+        }
+      }
+      // 塗るます目が途切れたら、それまでの続きを塗る。
+      if (run >= 0 && v !== runV) {
+        const X1 = Math.min(dw, cx * F + F / 2);
+        for (let Y = Y0; Y < Y1; Y++) d32.fill(runV, Y * dw + run, Y * dw + X1);
+        run = -1;
+      }
+      if (v >= 0 && run < 0) { run = Math.max(0, cx * F + F / 2); runV = v; }
+    }
+  }
+}
+
+/** x を st で割った余り（0..st）。 */
+function mod(x: number, st: number): number {
+  return x - Math.floor(x / st) * st;
 }
 
 function frac(x: number): number {
