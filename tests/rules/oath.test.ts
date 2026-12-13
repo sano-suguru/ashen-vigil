@@ -315,6 +315,10 @@ describe('誓いを破る（§29）', () => {
       const dead0 = g.rOf(s).length;
       jumpToDawn(g);
       if (kill) expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
+      else {
+        // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
+        expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
+      }
       expect(Oath.distrusted(g, r)).toBe(true);
     }
   });
