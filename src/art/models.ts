@@ -1145,6 +1145,90 @@ function house(v: number): VoxelModel {
  * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
  * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §41）。
  */
+/**
+ * 聖堂の身廊の屋根（スレート。棟は東西に通り、東に鐘楼、西に後陣）。揺らぎはどれも聖堂の事情から付ける。
+ * - 棟瓦：棟に丸い瓦を並べる。風上の西の端は瓦が飛んでいる。後陣側の石十字の所は空ける。
+ * - 段の縁：風を受ける西ほど、所々のスレートがずれて一つ先まで重なる（塔の陰になる東は揃っている）。
+ * - 塔との取り合い：鐘楼の壁を伝い落ちる雨で、塔に近いほど苔と黒い筋が付く。
+ * - 北の斜面：乾かないので地衣が付く（軒に近いほど多い）。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
+ */
+function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, towerX: number, crossX: number): void {
+  const S_ = (c: number): number => withMat(c, MAT.slate);
+  const ridgeY = Math.round((r.y0 + r.y1) / 2), peak = info.top(r.x0, ridgeY);
+  const top = (x: number, y: number) => info.top(x, y);
+  const west = (x: number) => 1 - (x - r.x0) / (r.x1 - r.x0);
+  // 段の縁：棟側の段の表を、軒側の段へ一つ延ばす（一枚か二枚ずつ）。
+  for (const dir of [-1, 1])
+    for (let y = ridgeY + dir; y > r.y0 && y < r.y1; y += dir) {
+      const ye = y + dir;
+      if (ye <= r.y0 || ye >= r.y1) break;
+      for (let x = r.x0 + 1; x < r.x1; ) {
+        const on = hh(x, y, 6, s) < 0.1 + 0.22 * west(x);
+        const len = 1 + (hh(x, y, 5, s) < 0.4 ? 1 : 0);
+        for (let i = 0; i < len && x + i < r.x1; i++) {
+          const xx = x + i, z = top(xx, y);
+          if (!on || top(xx, ye) !== z - 1 || m.get(xx, ye, z) || !m.get(xx, ye, z - 1)) continue;
+          const c = m.get(xx, y, z);
+          if (c && matOf(c) === MAT.slate) m.put(xx, ye, z, S_(shade(c & 0xffffff, 0.92)));
+        }
+        x += len + 1 + Math.floor(hh(x, y, 7, s) * 3);
+      }
+    }
+  // 色：塔の取り合いの苔と筋、北の斜面の地衣。柱の層をみな塗る（切り口に元の色の帯を残さない）。
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let x = r.x0; x <= r.x1; x++) {
+      const near = Math.max(0, 1 - (towerX - x) / 6 - 0.3 * hh(x >> 1, y, 9, s));
+      // 筋は雨の流れに沿って、棟から軒へ（同じ x の続き）。
+      const streak = near > 0.2 && hh(x, 0, 10, s) < 0.45;
+      const lichen = y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.84 - 0.025 * (ridgeY - y);
+      if (!streak && near <= 0 && !lichen) continue;
+      for (let z = top(x, y) + 1; z > top(x, y) - info.thick; z--) {
+        const c = m.get(x, y, z);
+        if (!c || matOf(c) !== MAT.slate) continue;
+        let col = c & 0xffffff;
+        if (near > 0) col = mix(col, pick(C.moss, x, y, 0), 0.5 * near);
+        if (streak) col = shade(col, 0.72);
+        if (lichen) col = mix(col, 0x7f8055, 0.3);
+        m.put(x, y, z, S_(jit(col, x, y, z, 0.03, s)));
+      }
+    }
+  // 棟瓦（風上の西の端の数枚は飛んでいる）。
+  for (let x = r.x0 + 1; x < r.x1; x++) {
+    if (Math.abs(x - crossX) <= 1) continue;
+    if (x < r.x0 + 6 && hh(x, 1, 3, s) < 0.6 * west(x)) continue;
+    m.put(x, ridgeY, peak + 1, S_(jit(shade(0x3a3f45, (x - r.x0) % 2 ? 0.9 : 1.05), x, ridgeY, peak + 1, 0.05, s)));
+  }
+}
+
+/** 尖り屋根の、(x, y) の柱がどの面に属するか（いちばん近い縁の向き）。 */
+function spireFace(x: number, y: number, x0: number, y0: number, x1: number, y1: number): Face {
+  const d = [x - x0, x1 - x, y - y0, y1 - y];
+  const i = d.indexOf(Math.min(...d));
+  return (['w', 'e', 'n', 's'] as Face[])[i];
+}
+
+/**
+ * 鐘楼の尖り屋根の段の縁。勾配がきついので段ごとに縦の面が立ち、そのままでは水平な帯が積み上がる。
+ * 段の下の縁に所々スレートを一枚足し、縁を一直線に揃えない。風上の西面ほど、ずれて重なった所が多い。
+ */
+function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
+  for (let y = r.y0 + 1; y < r.y1; y++)
+    for (let x = r.x0 + 1; x < r.x1; x++) {
+      const face = spireFace(x, y, r.x0, r.y0, r.x1, r.y1);
+      const [dx, dy] = face === 'w' ? [-1, 0] : face === 'e' ? [1, 0] : face === 'n' ? [0, -1] : [0, 1];
+      const ox = x + dx, oy = y + dy;
+      const z = info.top(x, y), zo = info.top(ox, oy);
+      // 隣（外側）の段が二つ以上低い所だけ。角の稜線と、根元の雨仕舞いの縁（いちばん外の列）は揃えたまま。
+      if (ox <= r.x0 || ox >= r.x1 || oy <= r.y0 || oy >= r.y1) continue;
+      if (z - zo < 2 || spireFace(ox, oy, r.x0, r.y0, r.x1, r.y1) !== face) continue;
+      if (hh(x, y, 4, s) >= (face === 'w' ? 0.32 : 0.2)) continue;
+      const c = m.get(ox, oy, zo);
+      // 尖り屋根の色は素材の印を持たない（ほかのスレートと同じ見え方にする）。
+      if (c && !m.get(ox, oy, zo + 1)) m.put(ox, oy, zo + 1, shade(c & 0xffffff, 0.9));
+    }
+}
+
 function chapel(v = 0): VoxelModel {
   const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
   v %= 20;
@@ -1186,8 +1270,9 @@ function chapel(v = 0): VoxelModel {
     lancet('n', cx, ny0, lit('n', cx), 15 + i);
   });
   // 屋根（スレート）
-  const rs: RoofSpec = { x0: nx0 - 1, y0: ny0 - 2, x1: nx1 + 1, y1: ny1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('slate', S, 0.4) };
+  const rs: RoofSpec = { x0: nx0 - 1, y0: ny0 - 2, x1: nx1 + 1, y1: ny1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('slate', S, 0) };
   const ri = roof(m, rs);
+  chapelRoof(m, rs, ri, S, 40, nx0);
   gables(m, rs, ri, nx0, ny0, nx1, ny1, wallH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1 }));
   // 西の妻面に丸窓
   for (let y = ny0; y <= ny1; y++)
@@ -1265,16 +1350,23 @@ function chapel(v = 0): VoxelModel {
   // 尖塔
   const sp: RoofSpec = {
     x0: tx0 - 1, y0: ty0 - 1, x1: tx1 + 1, y1: ty1 + 1, z0: tH + 1, axis: 'x', slope: 3.3, hip: 1,
+    // 面ごとにスレートを葺く。列は面の中の横の位置で少しずつずれ、まっすぐな帯にならない。
+    // 苔は日の当たらない北面の下の方だけ。風上の西面は雨風に晒されて色が抜けている。
     color: (x, y, z, d, maxD) => {
-      let c = pick(C.slate, (x + y) >> 1, z >> 1, S + 9);
-      if ((x + y + (z >> 2)) % 3 === 0) c = shade(c, 0.9);
+      const face = spireFace(x, y, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1);
+      const u = face === 'n' || face === 's' ? x : y;
+      const course = Math.floor((z + Math.floor(hh(u >> 1, face.charCodeAt(0), 0, S + 8) * 2)) / 2);
+      let c = pick(C.slate, u >> 1, course, S + 9);
+      if (hh(u, course, 1, S + 9) < 0.18) c = shade(c, 0.88);
       if (d < 1) c = C.stoneDark[0];
       if (Math.abs(x - 46) === Math.abs(y - 20) && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
-      if (vn(x, y, z, 4, S) > 0.75) c = mix(c, C.moss[2], 0.4);
+      if (face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
+      if (face === 'w') c = mix(c, 0x8a8e90, 0.12);
       return jit(c, x, y, z, 0.05);
     },
   };
   const spi = roof(m, sp);
+  spireCourses(m, sp, spi, S);
   const tipZ = spi.top(46, 20);
   // 尖塔の頂の十字（くすんだ金）
   m.box(46, 20, tipZ + 1, 46, 20, Math.min(m.h - 1, tipZ + 5), C.gold);

@@ -137,3 +137,52 @@ describe('鍛冶場の緩い屋根', () => {
   });
 });
 
+
+describe('聖堂の屋根', () => {
+  const m = buildModel('chapel', 0);
+  const slateTop = (x: number, y: number, from = 10): number => {
+    for (let z = m.h - 1; z >= from; z--) {
+      const v = m.get(x, y, z);
+      if (v && matOf(v) === MAT.slate) return z;
+    }
+    return -1;
+  };
+
+  test('身廊の段の縁は、風を受ける西ほど所々ずれて、一直線に揃わない', () => {
+    // 南の斜面の各列で、軒側の隣の列との高さの差が列の中で揃っていない所の数（西半分と東半分）。
+    const jogs = (xa: number, xb: number): number => {
+      let n = 0;
+      for (let y = 21; y < 30; y++) {
+        const diffs = new Set<number>();
+        for (let x = xa; x <= xb; x++) diffs.add(slateTop(x, y) - slateTop(x, y + 1));
+        if (diffs.size > 1) n++;
+      }
+      return n;
+    };
+    expect(jogs(8, 23)).toBeGreaterThan(3);
+    expect(jogs(8, 23)).toBeGreaterThanOrEqual(jogs(24, 39));
+  });
+
+  test('棟瓦は棟に並び、風上の西の端だけ所々飛んでいる。石十字の所は空ける', () => {
+    const peak = slateTop(20, 20);
+    let east = 0, westGone = 0;
+    for (let x = 26; x <= 38; x++) if (slateTop(x, 20) === peak) east++;
+    for (let x = 8; x <= 12; x++) if (slateTop(x, 20) < peak) westGone++;
+    expect(east).toBe(13);
+    expect(westGone).toBeGreaterThan(0);
+  });
+
+  test('鐘楼の尖り屋根は、根元の雨仕舞いの縁（いちばん外の列）を揃えたまま、段の縁にスレートを足す', () => {
+    // 根元の縁は、尖り屋根の外枠（x 39..53, y 13..27）のいちばん外の列。どこも同じ高さ。
+    // 尖り屋根の色は素材の印を持たないので、置かれている一番上で見る。
+    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
+    const heights = new Set<number>();
+    for (let x = 41; x <= 51; x++) for (const y of [13, 27]) heights.add(topAt(x, y));
+    expect(heights.size).toBe(1);
+    // 段の縁に足したスレート：西面の外から二つ目の列（x 40）は、ただの段なら y によらず同じ高さ。足した所だけ一つ高い。
+    const h0 = Math.min(...[...Array(11).keys()].map((i) => topAt(40, 15 + i)));
+    let added = 0;
+    for (let y = 15; y <= 25; y++) if (topAt(40, y) === h0 + 1) added++;
+    expect(added).toBeGreaterThan(0);
+  });
+});
