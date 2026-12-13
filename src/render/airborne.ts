@@ -3,9 +3,10 @@
 import { valueNoise as valueNoise_ } from '../core/rng';
 import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS, G_GRAVE, type World } from '../world/world';
 import { B_ASH as B_ASH_ } from '../world/terrain';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../game/constants';
 
 // 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
-const valueNoise = valueNoise_, B_ASH = B_ASH_;
+const valueNoise = valueNoise_, B_ASH = B_ASH_, WW = WORLD_W_, WH = WORLD_H_;
 
 /** 土地の種類ごとの、乾いた土の見えぐあい。道と耕した畑がいちばん舞い、草地は少し、森・水・沼・橋の上は舞わない。 */
 const DRY: Record<number, number> = {
@@ -47,8 +48,9 @@ export function ashAt(w: World, x: number, y: number, wind: number, always: bool
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
   for (let i = 0; i < ASH_REACH.length && src < 1; i++) {
-    const d = ASH_REACH[i];
-    if (w.biomeAt(x - cx * d, y - cy * d) === B_ASH) src = Math.max(src, 0.55 / (i + 1));
+    const d = ASH_REACH[i], ux = x - cx * d, uy = y - cy * d;
+    // 地図の外は荒野ではない（端の升を読むと、端に触れた荒野が地図の外まで続いているように扱ってしまう）。
+    if (ux >= 0 && uy >= 0 && ux < WW && uy < WH && w.biomeAt(ux, uy) === B_ASH) src = Math.max(src, 0.55 / (i + 1));
   }
   const base = always ? (1 + 3 * src) / 4 : src;
   if (base <= 0) return 0;
