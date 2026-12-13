@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { padSpots, padsKey } from './lift';
-import { pieceBase, wallPieces, ropeSplit, ropeSpans } from './pieces';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -725,12 +725,12 @@ export class Renderer {
   /** 沈んでいる途中の物ごとの、崩れの絵を焼く組の数（一枚絵は 1、切って立てる物は切れの数）。 */
   private fallSets = new Map<number, number>();
   /** 沈んでいる途中の物ごとの、崩れ始めた時の切り方（切らない物は null）。 */
-  private fallPieces = new Map<number, { n: number; at: { x: number; y: number }[] } | null>();
+  private fallPieces = new Map<number, Pieces | null>();
   /** 切って立てる物の切り方。地面の高さが変わったら（土台を据え直した・崖を片付けた：Ground.liftGen）測り直す。 */
-  private pieceCache = new WeakMap<Building, { ver: number; n: number; at: { x: number; y: number }[] }>();
+  private pieceCache = new WeakMap<Building, Pieces & { ver: number }>();
 
   /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
-  private piecesOf(b: Building): { n: number; at: { x: number; y: number }[] } | null {
+  private piecesOf(b: Building): Pieces | null {
     // 崩れ落ちている間は、崩れ始めた時の切り方のまま（途中で地面が測り直されて切る数が変わると、焼いた段の絵が合わなくなる）。
     const falling = this.fallPieces.get(b.id);
     if (falling !== undefined) return falling;
@@ -2644,16 +2644,21 @@ export class Renderer {
         const base = pieceBase(b.type)!;
         let top = -Infinity;
         pieces.at.forEach((at, p) => {
-          const pk = keyOf(at.x, at.y), pv = (lk: { variant: number }) => pieceVariant(base, lk.variant, pieces.n, p);
+          const pk = keyOf(at.x, at.y);
           top = Math.max(top, pk);
+          // 透けて描く間（建てている途中）は、継ぎ目を重ねない切れで描く（重ねた列だけ二度塗られて濃くなる。art/models.ts の pieceRange）。
+          const look = () => {
+            const lk = this.lookOf(g, b), tight = lk.alpha < 1, q = tight ? pieces.tight[p] : at;
+            return { lk, q, v: pieceVariant(base, lk.variant, pieces.n, p, tight) };
+          };
           list.push({ key: pk, draw: () => {
-            const lk = this.lookOf(g, b);
+            const { lk, q, v } = look();
             this.occluding = occ;
-            this.drawModel('wallpiece', pv(lk), at.x, at.y, this.cam.angle + b.rot, lk.ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
+            this.drawModel('wallpiece', v, q.x, q.y, this.cam.angle + b.rot, lk.ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
             this.occluding = false;
           }, shadow: () => {
-            const lk = this.lookOf(g, b);
-            this.castShadow('wallpiece', pv(lk), at.x, at.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
+            const { lk, q, v } = look();
+            this.castShadow('wallpiece', v, q.x, q.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
           } });
         });
         // 体力の棒は、どの切れよりも後に描く（間の切れと一緒に描くと、手前の切れに隠れた）。
@@ -2939,7 +2944,9 @@ export class Renderer {
       // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
-      const pieces = this.piecesOf(b), n = pieces ? pieces.n : 1;
+      // 切って立てる物は、一枚絵の建物の分（FALL_KEEP）を残して収まる時だけ切れのまま沈め、収まらなければ一枚絵で沈める
+      // （坂の壁一つで枠を使い切り、隣の見張り台が沈まずに瓦礫へ跳ばないように。一枚絵で沈む短い間は、坂の手前で切られて見える）。
+      const cut = this.piecesOf(b), pieces = cut && sets + cut.n <= FALL_SETS - FALL_KEEP ? cut : null, n = pieces ? pieces.n : 1;
       if (sets + n > FALL_SETS) continue;
       sets += n;
       this.fallAt.set(b.id, time);
@@ -2975,7 +2982,11 @@ export class Renderer {
     if (pieces) {
       const base = pieceBase(b.type)!, a = this.cam.angle + b.rot;
       let r = fallingRuin(this.now - t, FALL_SEC);
-      for (let p = 0; p < pieces.n; p++) r = Math.min(r, bakedFall('wallpiece', pieceVariant(base, lk.variant, pieces.n, p), a, r, lk.cut, BUILDING_SCALE));
+      // どの切れも焼けている段まで下げる（一つの切れで下げたら、前の切れもその段で確かめ直す）。
+      for (let prev = NaN; r !== prev;) {
+        prev = r;
+        for (let p = 0; p < pieces.n; p++) r = Math.min(r, bakedFall('wallpiece', pieceVariant(base, lk.variant, pieces.n, p), a, r, lk.cut, BUILDING_SCALE));
+      }
       return { ...lk, ruin: r };
     }
     return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
@@ -5337,6 +5348,8 @@ const SWORD_SCALE = 2.2;
 const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 /** 同時に沈ませる組（一枚絵か一切れ）の数。崩れの途中でカメラを一度回して、隣の向きの段を焼いても置き場（MAX_FALL）に収まる分。 */
 const FALL_SETS = MAX_FALL / (FALL_STEPS.length * 2);
+/** 切って立てる物が崩れる時に、一枚絵の建物のために残しておく組の数。 */
+const FALL_KEEP = 2;
 /** 一つのフレームで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */

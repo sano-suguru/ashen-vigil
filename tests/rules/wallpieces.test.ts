@@ -6,23 +6,24 @@ import { BUILDING_SCALE } from '../../src/game/constants';
 import { model as stackModel } from '../../src/render/stack';
 
 describe('切れの模型', () => {
-  test('切れを並べ直すと元の模型になり、継ぎ目ごとにちょうど一列だけ重なる', () => {
+  test('切れを並べ直すと元の模型になり、継ぎ目ごとに一列だけ重なる（柵と、透けて描く切れは重ねない）', () => {
     // 切れごとに焼いた絵は画素の揃い方が違うので、重ねないと継ぎ目に隙間が透ける。
     for (const base of PIECE_BASES)
-      for (let v = 0; v < (base === 'fencestep' ? 1 : 3); v++) {
-        const whole = buildModel(base, v);
+      for (const tight of [false, true])
+        for (let v = 0; v < (base === 'fencestep' ? 1 : 3); v++) {
+        const whole = buildModel(base, v), lap = !tight && base !== 'palisade' ? 1 : 0;
         for (const n of PIECE_COUNTS[base].slice(1)) {
           let x0 = 0;
           for (let p = 0; p < n; p++) {
-            const m = buildModel('wallpiece', pieceVariant(base, v, n, p)), [a, b] = pieceRange(base, n, p);
-            expect(a).toBe(p === 0 ? 0 : x0 - 1);
+            const m = buildModel('wallpiece', pieceVariant(base, v, n, p, tight)), [a, b] = pieceRange(base, n, p, tight);
+            expect(a).toBe(p === 0 ? 0 : x0 - lap);
             expect([m.w, m.d, m.h]).toEqual([b - a, whole.d, whole.h]);
             expect(m.ox).toBe(a); // 傷みの欠け方と模様を、元の模型のその所と揃える
             for (let z = 0; z < m.h; z++) for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++)
               expect(m.vox[m.idx(x, y, z)]).toBe(whole.vox[whole.idx(x + a, y, z)]);
             // 重ねた列は、等分した所から外へ一列だけ。
             const [s0, s1] = pieceSpan(whole.w, n, p);
-            expect(s0 - a + (b - s1)).toBeLessThanOrEqual(2);
+            expect(s0 - a + (b - s1)).toBeLessThanOrEqual(2 * lap);
             x0 = b;
           }
           expect(x0).toBe(whole.w);
@@ -53,7 +54,7 @@ describe('切れの模型', () => {
     for (const base of PIECE_BASES)
       for (let v = 0; v < 3; v++)
         for (const n of [2, 3, 4, 8])
-          for (let p = 0; p < n; p++) seen.add(pieceVariant(base, v, n, p));
+          for (let p = 0; p < n; p++) for (const tight of [false, true]) seen.add(pieceVariant(base, v, n, p, tight));
     expect(seen.size).toBe(MODEL_VARIANTS.wallpiece);
     expect(Math.min(...seen)).toBe(0);
     expect(Math.max(...seen)).toBe(MODEL_VARIANTS.wallpiece - 1);
@@ -124,13 +125,16 @@ describe('切り方', () => {
   });
 
   test('切れの真ん中は、物の線の上の、焼いた切れの真ん中に来る', () => {
-    const rot = 0.8, { n, at } = wallPieces('palisade', (x: number) => x * 0.3, 500, 400, rot, W, BUILDING_SCALE);
-    expect(n).toBeGreaterThan(1);
-    at.forEach((p, i) => {
-      const [a, b] = pieceRange('palisade', n, i), t = ((a + b) / 2 - W / 2) * BUILDING_SCALE;
-      expect(p.x).toBeCloseTo(500 + Math.cos(rot) * t, 6);
-      expect(p.y).toBeCloseTo(400 + Math.sin(rot) * t, 6);
-    });
+    const rot = 0.8;
+    for (const tight of [false, true]) {
+      const pc = wallPieces('stonewall', (x: number) => x * 0.3, 500, 400, rot, W, BUILDING_SCALE);
+      expect(pc.n).toBeGreaterThan(1);
+      (tight ? pc.tight : pc.at).forEach((p, i) => {
+        const [a, b] = pieceRange('stonewall', pc.n, i, tight), t = ((a + b) / 2 - W / 2) * BUILDING_SCALE;
+        expect(p.x).toBeCloseTo(500 + Math.cos(rot) * t, 6);
+        expect(p.y).toBeCloseTo(400 + Math.sin(rot) * t, 6);
+      });
+    }
   });
 });
 

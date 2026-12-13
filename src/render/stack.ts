@@ -58,7 +58,8 @@ const MAX_SCAFFOLD_MODELS = 12;
 const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
-export const MAX_FALL = 48;
+/** 崩れ落ちる途中の絵の置き場の数。坂の柵・石壁は切れごとに焼くので数は多いが、一枚ずつは小さい（render/pieces.ts）。 */
+export const MAX_FALL = 96;
 /** まとめ絵より大きな絵（今の模型にはない）は、一枚ずつ別に持つ。 */
 const bigBaked = new Map<string, Baked>();
 const MAX_BIG = 64;
@@ -280,7 +281,7 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   if (name === 'wallpiece') {
     // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
     const pc = pieceOf(variant);
-    m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p);
+    m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
   } else {
     m = buildModel(name, variant);
     if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);

@@ -20,7 +20,10 @@ export function pieceBase(t: BuildingType): PieceBase | null {
  * 物の端から端までの地面の高さの差から、どの切れの中でも差が PIECE_RISE に収まる数を選ぶ（平らな所では切らない。
  * 選べる数で収まらない急な坂では、いちばん細かく切る）。
  */
-export function wallPieces(base: PieceBase, lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): { n: number; at: { x: number; y: number }[] } {
+/** 切り方：切る数と、切れの真ん中（at は継ぎ目を重ねた切れ、tight は重ねない切れ。art/models.ts の pieceRange）。 */
+export type Pieces = { n: number; at: { x: number; y: number }[]; tight: { x: number; y: number }[] };
+
+export function wallPieces(base: PieceBase, lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): Pieces {
   const c = Math.cos(rot), s = Math.sin(rot);
   // 地面の高さを、切れ目の上と切れの中で測る（どの数で切っても切れ目に点が来るよう、ボクセルの列ごとに）。
   const h: number[] = [];
@@ -36,13 +39,12 @@ export function wallPieces(base: PieceBase, lift: (x: number, y: number) => numb
     return true;
   };
   const counts = PIECE_COUNTS[base], n = counts.find(fits) ?? counts[counts.length - 1];
-  const at: { x: number; y: number }[] = [];
-  for (let p = 0; p < n; p++) {
-    // 焼いた切れの真ん中に置く（継ぎ目を重ねるために延ばした列の分だけ、等分した所からずれる）。
-    const [x0, x1] = n > 1 ? pieceRange(base, n, p) : [0, w], t = ((x0 + x1) / 2 - w / 2) * scale;
-    at.push({ x: x + c * t, y: y + s * t });
-  }
-  return { n, at };
+  // 焼いた切れの真ん中に置く（継ぎ目を重ねるために延ばした列の分だけ、等分した所からずれる）。
+  const centre = (tight: boolean) => Array.from({ length: n }, (_, p) => {
+    const [x0, x1] = n > 1 ? pieceRange(base, n, p, tight) : [0, w], t = ((x0 + x1) / 2 - w / 2) * scale;
+    return { x: x + c * t, y: y + s * t };
+  });
+  return { n, at: centre(false), tight: centre(true) };
 }
 
 /**
