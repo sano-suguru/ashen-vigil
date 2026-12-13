@@ -86,9 +86,6 @@ uniform sampler2D u_n6;
 uniform sampler2D u_n7;
 uniform vec4 u_has0;
 uniform vec4 u_has1;
-// まるごと平らな塊の高さ（点ごとの高さの絵を作らない塊。作った塊では使わない）と、それを使うか。
-uniform float u_flatz;
-uniform float u_isflat;
 // 重ねる層（崖の影・流れ・照り返し）か。まわりの塊にその層の絵がなければ、そこには何も重ねない。
 uniform float u_overlay;
 out vec4 o;
@@ -117,7 +114,7 @@ vec4 ground(vec2 q) {
 }
 /** 点 c（点の左下の隅）の真ん中の高さ。 */
 float plateZ(vec2 c) {
-  return u_isflat > 0.0 ? u_flatz : texture(u_h, (c + 0.5 - u_org + ${HM.toFixed(1)}) / ${HN.toFixed(1)}).r;
+  return texture(u_h, (c + 0.5 - u_org + ${HM.toFixed(1)}) / ${HN.toFixed(1)}).r;
 }
 void main() {
   vec4 c = texture(u_tex, v_uv);
@@ -127,17 +124,20 @@ void main() {
   // 板の高さは点の真ん中で測る（u_h）ので、隣り合う画素で同じ点を選ぶ。崖の壁と土台の石積みは、下でこの上から塗る。
   if (s > 1e-4) {
     vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
-    // 写る点のまわりの点を候補にし、その点の板がこの画素に写るもののうち、カメラにいちばん近い（d の向きに進んだ）ものを選ぶ。
-    // 坂が急な所では、板が重なる画素も、どの板も写らない隙間もある。
     vec2 q0 = v_w.xy - d * u_zk * (v_w.z - plateZ(floor(v_w.xy)));
-    vec2 base = floor(q0), q = q0, gapq = q0;
-    float best = -1e9, gap = 1e9;
-    // 板のずれは、傾きが急なほど大きい（点の数で s * zk / |r1| ほど）。急な所（崖の裾など）は候補を二点先まで広げる。
-    int r = s * u_zk / length(u_r1.xy) > 0.6 ? 2 : 1;
-    for (int j = -2; j <= 2; j++)
-      for (int i = -2; i <= 2; i++) {
-        if (abs(i) > r || abs(j) > r) continue;
-        vec2 cc = base + vec2(float(i), float(j));
+    if (u_overlay > 0.0) c = ground(q0);
+    else {
+      // 板はどれも画面の縦の向き（d）にだけずれて写るので、この画素に写りうる板は、写る点を通る縦の向きの線にかかる点だけ。
+      // その線の上の点を候補にし、板がこの画素に写るもののうち、カメラにいちばん近い（d の向きに進んだ）ものを選ぶ。
+      // 坂が急な所では、板が重なる画素も、どの板も写らない隙間もある。重ねる層は、ずれが一点に満たないので最初の見積もりで描く。
+      vec2 ev = normalize(u_r1.xy), q = q0, gapq = q0;
+      float best = -1e9, gap = 1e9;
+      // 板のずれは、傾きが急なほど大きい（点の数で s * zk / |r1| ほど）。急な所（崖の裾など）は候補を二点先まで広げる。
+      // 線の上を半点ずつたどる（一点ずつだと、線が斜めにかすめる点を飛ばした）。
+      int r = s * u_zk / length(u_r1.xy) > 0.6 ? 4 : 2;
+      for (int i = -4; i <= 4; i++) {
+        if (abs(i) > r) continue;
+        vec2 cc = floor(q0 + ev * float(i) * 0.5);
         float h = plateZ(cc);
         vec2 qq = v_w.xy - d * u_zk * (v_w.z - h);
         float near = dot(cc, u_r1.xy);
@@ -149,8 +149,9 @@ void main() {
           if (g < gap) { gap = g; gapq = cc + 0.5; }
         }
       }
-    if (best < -1e8) q = gapq;
-    c = ground(q);
+      if (best < -1e8) q = gapq;
+      c = ground(q);
+    }
   }
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
@@ -273,9 +274,9 @@ export interface GlChunk {
 type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
 /**
  * n：三角の頂点の番号の数（平らな所を大きな三角でまとめるので、塊ごとに違う）。
- * h：点ごとの高さの絵（まるごと平らな塊は null）。z：まるごと平らな塊の高さ。
+ * h：点ごとの高さの絵（傾きのある点のない塊は null）。hStale：高さが変わって、h を作り直す。
  */
-type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; z: number; gen: number; seen: number; n: number };
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; hStale: boolean; gen: number; seen: number; n: number };
 
 /**
  * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
@@ -350,7 +351,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_flatz', 'u_isflat', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -406,8 +407,6 @@ export class GroundGL {
       gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, mm.h ?? this.blank());
-      gl.uniform1f(this.loc.u_isflat, mm.h ? 0 : 1);
-      gl.uniform1f(this.loc.u_flatz, mm.z);
       const has = this.has;
       for (let i = 0; i < 8; i++) {
         const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
@@ -437,7 +436,7 @@ export class GroundGL {
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
         const mm = this.meshes.get(cx + cy * 4096);
-        if (mm) mm.gen = NaN;
+        if (mm) { mm.gen = NaN; mm.hStale = true; }
       }
   }
 
@@ -476,7 +475,7 @@ export class GroundGL {
     const gl = this.gl;
     const v = this.vtx, w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
     const x0 = c.cx * CHUNK, y0 = c.cy * CHUNK, lift = this.lift;
-    let n = 0;
+    let n = 0, sloped = false;
     for (let j = 0; j < MN; j++)
       for (let i = 0; i < MN; i++) {
         let x = x0 + i * MESH, y = y0 + j * MESH, z = lift.atGrid(x, y);
@@ -494,6 +493,7 @@ export class GroundGL {
             z = lift.exact(x, y, w);
           }
         }
+        if (gx !== 0 || gy !== 0) sloped = true;
         v[n++] = x; v[n++] = y; v[n++] = z; v[n++] = gx; v[n++] = gy; v[n++] = w.v; v[n++] = w.a; v[n++] = w.hard;
       }
     const ix = this.ix;
@@ -518,14 +518,16 @@ export class GroundGL {
               }
             }
         }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, h: null, z: 0, gen: c.gen, seen: this.frame, n: 0 }));
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, h: null, hStale: false, gen: c.gen, seen: this.frame, n: 0 }));
     mm.gen = c.gen;
     mm.n = m;
-    // まるごと平らな塊は、点ごとの高さの絵を作らず、その高さを渡す（縁の点の傾きは隣の塊の坂で 0 にならないことがある）。
-    mm.z = v[2];
-    if (flat) {
+    // 傾きのある点が一つもない塊は、坂の板を描かない（高さの傾きが 0）ので、点ごとの高さの絵を作らない。平らな塊でも、縁の点は
+    // 隣の塊の坂で傾くことがあり、そこでは隣の点の高さも要るので作る。高さの絵は、高さが変わった時（forget）だけ作り直す
+    // （塊の絵を焼き直すたびに作ると、雪や足跡の焼き直しのたびに重くなった）。
+    if (!sloped) {
       if (mm.h) { gl.deleteTexture(mm.h); mm.h = null; }
-    } else this.heights(mm, x0, y0);
+    } else if (!mm.h || mm.hStale) this.heights(mm, x0, y0);
+    mm.hStale = false;
 
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
