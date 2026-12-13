@@ -2154,7 +2154,7 @@ export function update(g: Game, dt: number): void {
     if (u.hitch != null && hitchedTo(g, u)) continue;
 
     // 移動。
-    let mx = 0, my = 0;
+    let mx = 0, my = 0, onFlow = false;
     if (tx != null && ty != null && (u.kind === 'wraith' || dist(u.x, u.y, tx, ty) < 160) && u.stuckT < 1.2) {
       mx = tx - u.x; my = ty - u.y;
     } else {
@@ -2164,6 +2164,7 @@ export function update(g: Game, dt: number): void {
       if (nk >= 0) {
         const c = cellCenter(nk);
         mx = c.x - u.x; my = c.y - u.y;
+        onFlow = true;
       } else if (st && !st.fallen && (!flow || flow.costAt(g.world, u.x, u.y) >= 1e9)) {
         // フローフィールドの外（まだ遠い・計算前）：集落へまっすぐ向かう。
         mx = st.x - u.x; my = st.y - u.y;
@@ -2177,8 +2178,9 @@ export function update(g: Game, dt: number): void {
     if (l > 0.5) {
       const sx = (mx / l) * speed * dt, sy = (my / l) * speed * dt;
       const moved = moveUndead(g, u, sx, sy);
+      // 止まっていた所から歩き出す一歩（生まれた時・叩き終えた時）は、ならさずにすぐ向く。前の向きは今の歩みと関係がない。
+      if (onFlow && u.moving) easeFace(u, mx, my, dt); else faceTo(u, mx, my);
       u.moving = moved;
-      faceTo(u, mx, my);
       if (!moved || (Math.abs(sx) > 0 && !passable(g, u, u.x + sx * 3, u.y + sy * 3))) {
         u.stuckT += dt;
         // 壁に阻まれたら壊しにかかる。
@@ -2221,6 +2223,20 @@ function buildingDist(x: number, y: number, b: Building): number {
     return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
   }
   return bodyDist(b, x, y);
+}
+
+/**
+ * 流れに沿って歩く時に、向き（u.heading）が向かう先へ追いつく速さ（秒）。流れは隣の 8 マスの真ん中へ順に向かうので、斜めに歩くと
+ * 動きの角度が 30° ほどのジグザグ（0.5 秒と 0.2 秒の交互）になり、描く向き（16 方向）が隣へずれてはすぐ戻った。ならすと、ジグザグの平均の向きを向いて歩く。
+ * 盾の向き（guardsFrom）も同じ u.heading を読むので、描く向きと守る側は揃ったまま。長いほど、角を曲がった時の向き直りが遅れる。
+ */
+const FLOW_FACE_EASE = 0.25;
+
+/** 向き（u.heading）を (dx, dy) の向きへ FLOW_FACE_EASE でならして回し、4 方向の向きもそれに合わせる。 */
+function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
+  if (!dx && !dy) return;
+  const h = u.heading + angleDiff(u.heading, Math.atan2(dy, dx)) * (1 - Math.exp(-dt / FLOW_FACE_EASE));
+  faceTo(u, Math.cos(h), Math.sin(h));
 }
 
 function faceTo(u: Undead, dx: number, dy: number): void {

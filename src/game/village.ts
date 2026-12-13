@@ -309,6 +309,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
   const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
+  // 建物は平らな所を少し好む（坂に建てた物は見た目だけ土台にならすが、多いと村が段々に見える）。
+  // 畑と墓地は坂にも広がる（坂の草の段は、耕すうちにできた景色）。見張り台は輪の線に沿って建つので好みを足さない。
+  // 輪の中に坂のない集落（大半）は測らない。
+  const sloped = !field && !tower && slopedLand(g, vx, vy, land);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
@@ -347,11 +351,41 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
       // 見張り台の足もとは回した足場で調べ直すと重いので、今までの一番より良い候補だけ調べる。
-      if (score >= bd || (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked))) continue;
+      if (score >= bd) continue;
+      // 罰は 0 以上なので、今までの一番より良い候補だけ測る。
+      if (sloped && (score += footRise(g, x, y, lw, def.d) * SLOPE_W) >= bd) continue;
+      if (tower && blockedTurned(g, x, y, def.w, def.d, ladder, rot, blocked)) continue;
       bd = score;
       best = { x, y };
     }
   return best;
+}
+
+/** findSpot で、足元の高さの差 1 を、好みの点のいくつ分に数えるか（坂の一段で、家並みの好みから家一軒ぶん外れるのと同じくらい）。 */
+const SLOPE_W = 3;
+/** 坂を測る間隔。坂の帯（等高線の両側に CLIFF_RAMP ずつ）より細かければ、輪の中の坂を見落とさない。 */
+const SLOPE_STEP = 30;
+
+/** (x, y) から r の四角の中に坂（見た目の高さの違い）があるか。 */
+function slopedLand(g: Game, x: number, y: number, r: number): boolean {
+  const c = g.world.cliffs;
+  const h0 = c.lift(x, y);
+  for (let yy = y - r; yy <= y + r; yy += SLOPE_STEP)
+    for (let xx = x - r; xx <= x + r; xx += SLOPE_STEP) if (Math.abs(c.lift(xx, yy) - h0) > 0.5) return true;
+  return false;
+}
+
+/** 足場（中心 (x, y)・幅 w・奥行き d）の四隅・辺・中を測った、見た目の高さの差。 */
+function footRise(g: Game, x: number, y: number, w: number, d: number): number {
+  const c = g.world.cliffs;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i <= 2; i++)
+    for (let j = 0; j <= 2; j++) {
+      const h = c.lift(x + (i / 2 - 0.5) * w, y + (j / 2 - 0.5) * d);
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+    }
+  return hi - lo;
 }
 
 /** 足場を調べる間隔。groundCheck は、これがマス（CELL）より細かいことを前提にする。 */
