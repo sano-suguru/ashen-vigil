@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildModel, type ModelName } from '../../src/art/models';
+import { buildModel, WATCHTOWER_PARAPET_TOP, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
@@ -252,4 +252,12 @@ describe('井戸と見張り台', () => {
     const walk = [6, 7, 8, 9].map((y) => lum(m.get(7, y, dz))).sort((a, b) => b - a).slice(0, 3);
     expect(lum(m.get(4, 4, dz))).toBeLessThan((walk.reduce((a, b) => a + b) / 3) * 0.7);
   });
+
+  test('見張り台の北の胸壁は、雨の集まる角の近くで手すりの下の板が朽ちて欠けている', () => {
+    const m = buildModel('watchtower', 0);
+    // 手すり（胸壁のいちばん上）の一つ下の段で、北の面（y 1）の角寄り（x 3..5・10..12）に欠けがある。
+    const gaps = [3, 4, 5, 10, 11, 12].filter((x) => !m.get(x, 1, WATCHTOWER_PARAPET_TOP - 1));
+    expect(gaps.length).toBeGreaterThan(0);
+  });
 });
+

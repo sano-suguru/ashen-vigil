@@ -2143,7 +2143,8 @@ function watchtower(): VoxelModel {
   // 床板は南北に張り（焼く時の板目も南北に入る）、板ごとに継ぎ目の位置が違う。梯子の口（南）から見張り口と警鐘へ人の歩く所は擦れて明るく、火籠（北西の角）の下は煤ける。
   m.box(1, 1, pz, 14, 14, pz, (x, y, z) => {
     if (x === 1 || x === 14 || y === 1 || y === 14) return C.timber[0];
-    const joint = 3 + Math.floor(hh(x, 0, 1, S) * 8);
+    // 継ぎ目は隣の板と揃えず、前の板から三〜六段ずらす（一本の線が数枚をまたがない）。
+    const joint = 2 + ((x * 3 + Math.floor(hh(x >> 1, 0, 1, S) * 4) * 2) % 10);
     // 雨ざらしの床板は灰色に焼けるが、上から日を受けて白く飛ばないよう、梁の茶に少し寄せる。
     let c = shade(mix(pick(C.woodGrey, x, y < joint ? 0 : 1, S), C.timber[1], 0.25), y === joint ? 0.72 : 0.86);
     const walk = Math.max(0, 1 - Math.min(Math.abs(x - 7.5), Math.abs(y - 7.5)) / 2.5);
@@ -2164,11 +2165,10 @@ function watchtower(): VoxelModel {
     if (burn > 0) c = withMat(mix(c & 0xffffff, pick(C.char, x, y, z), 0.75 * burn), MAT.board);
     return c;
   });
-  // 乾かない北の板は、手すりを伝う雨の集まる角に近いほど上が朽ちて欠けている（手すりの下の一段を抜く）。見張り口の脇は残す。
-  for (let x = 3; x <= 12; x++) {
-    const corner = 1 - Math.min(x - 2, 13 - x) / 5;
-    if (hh(x, 1, 7, S) < 0.55 * corner && (x < 6 || x > 9)) m.put(x, 1, WATCHTOWER_PARAPET_TOP - 1, 0);
-  }
+  // 乾かない北の板は、手すりを伝う雨の集まる角ほど上が朽ちて欠けている（手すりの下の一段を抜く）。
+  // 角にいちばん近い板はいつも、その隣は半分ほど、三枚目はまれに。見張り口の脇は残す。
+  for (const [x, i] of [[3, 0], [4, 1], [5, 2], [12, 0], [11, 1], [10, 2]] as const)
+    if (hh(x, 1, 7, S) < [1, 0.5, 0.2][i]) m.put(x, 1, WATCHTOWER_PARAPET_TOP - 1, 0);
   // 見張り口（胸壁の切り欠き）
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口

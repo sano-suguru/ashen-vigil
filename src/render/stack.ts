@@ -1,10 +1,11 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
-import { VoxelModel, hash3 as hash3_, shade, matOf as matOf_, MAT, LIT_PANE_HI } from './voxel';
+import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
 // 焼く処理の画素ごとの繰り返しで使うので、手元に写す（テストでは読み込んだ値を使うたびに問い合わせになる）。
-const hash3 = hash3_, matOf = matOf_;
+// 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
+const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
