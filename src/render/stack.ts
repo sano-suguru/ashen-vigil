@@ -889,7 +889,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       let tx = vx, ty = vy, tz = z;
       if (face) {
         tx = cu - m.ox;
-        ty = Math.floor(-PCV / res);
+        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はその画素のボクセルのまま。
+        if (PCV === PCV) ty = Math.floor(-PCV / res);
       } else {
         if (ay) ty = cu;
         else tx = cu - m.ox;
