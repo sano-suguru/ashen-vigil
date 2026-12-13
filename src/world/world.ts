@@ -321,6 +321,9 @@ export const CACHE_LEAN: Record<FallCause | 'road', CacheLean> = {
   road: { pot: 0.35, food: 0.45, wood: 0.5, amt: [1, 2] },
 };
 
+/** 地面より持ち上げた台（聖都の聖域など）。見た目の高さだけで、歩く・当たるは平らなまま（render/lift.ts）。 */
+export interface Terrace { x: number; y: number; rot: number; w: number; d: number; raise: number }
+
 export class World {
   readonly seed: number;
   readonly traits!: TraitId[];
@@ -335,6 +338,8 @@ export class World {
   readonly ground: Uint8Array;
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
+  /** 持ち上げた台。 */
+  readonly terraces: Terrace[] = [];
   /** 廃村の瓦礫。 */
   readonly piles: Pile[] = [];
   /** 調べられる壺・木箱（世界のシードから決まる。調べたかは Game.cacheOpen）。 */

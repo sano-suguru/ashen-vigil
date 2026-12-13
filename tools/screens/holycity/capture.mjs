@@ -50,6 +50,16 @@ await view('1_gate', () => {
   r.cam.frame = 0.085; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
   r.cam.x = gt.x - Math.cos(oa) * 40; r.cam.y = gt.y - Math.sin(oa) * 40;
 });
+// 0. 聖域の台（昼、広場の側から斜めに。台の縁と大階段が見える寄せ）
+await view('0_terrace', () => {
+  const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+  const cat = pl.pieces.find((q) => q.type === 'cathedral');
+  const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
+  const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 9) % 8;
+  g.body.x = pl.plaza.x; g.body.y = pl.plaza.y; g.body.facing = main + Math.PI;
+  r.cam.frame = 0.045; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = pl.precinct.x + Math.cos(main) * pl.precinct.r * 0.55; r.cam.y = pl.precinct.y + Math.sin(main) * pl.precinct.r * 0.55;
+}, 4000);
 // 2. 大聖堂の前の広場
 await view('2_plaza', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;

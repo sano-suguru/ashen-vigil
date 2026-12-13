@@ -1,7 +1,7 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, MAT } from '../render/voxel';
-import { CATHEDRAL_ROSE } from '../game/constants';
+import { CATHEDRAL_ROSE, HOLY_DECK, BUILDING_SCALE } from '../game/constants';
 import { C, FACE, crenels, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, type Face, type RoofSpec } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
@@ -11,10 +11,10 @@ const stained = (seed: number) => (i: number, j: number): number => {
 
 /** 尖頭窓（色ガラス）。 */
 function lancet(m: VoxelModel, face: Face, x: number, y: number, z: number, h: number, seed: number, lit: boolean): void {
-  windowAt(m, face, x, y, z, { w: 2, h, glass: stained(seed), frame: C.stoneLight[0], sill: C.stoneLight[1], lit, radius: 50, arch: true });
+  windowAt(m, face, x, y, z, { w: 2, h, glass: stained(seed), frame: C.pale[0], sill: C.pale[1], lit, radius: 50, arch: true });
   const f = FACE[face];
-  m.put(x, y, z + h + 1, C.stoneLight[0]);
-  m.put(x + f.ax, y + f.ay, z + h + 1, C.stoneLight[0]);
+  m.put(x, y, z + h + 1, C.pale[0]);
+  m.put(x + f.ax, y + f.ay, z + h + 1, C.pale[0]);
 }
 
 /** 細い尖塔（四角錐）。頂に金の十字。 */
@@ -24,7 +24,7 @@ function spire(m: VoxelModel, x0: number, y0: number, x1: number, y1: number, z0
     color: (x, y, z, d) => {
       let c = pick(C.slate, (x + y) >> 1, z >> 1, S);
       if ((x + y + (z >> 2)) % 3 === 0) c = shade(c, 0.9);
-      if (d < 1) c = C.stoneDark[0];
+      if (d < 1) c = C.paleDark[0];
       if (vn(x, y, z, 4, S) > 0.78) c = mix(c, C.moss[2], 0.35);
       return jit(c, x, y, z, 0.05);
     },
@@ -58,7 +58,7 @@ export function cathedral(): VoxelModel {
         if (Math.abs(dx) + Math.abs(dy) > 4) continue;
         const X = x + P + dx, Y = y + P + dy;
         if (y + dy > fy1 + 6) continue;
-        for (let z = 0; z < T; z++) m.put(X, Y, z, z === T - 1 ? jit(pick(C.stoneDark, X >> 1, Y >> 1, S), X, Y, z, 0.06) : masonry(X + Y, z, S, X, Y, { moss: 0.9, dark: true }));
+        for (let z = 0; z < T; z++) m.put(X, Y, z, z === T - 1 ? jit(pick(C.paleDark, X >> 1, Y >> 1, S), X, Y, z, 0.06) : masonry(X + Y, z, S, X, Y, { moss: 0.9, dark: true, pale: true }));
       }
     }
   for (let z = 0; z < body.h; z++)
@@ -72,11 +72,11 @@ export function cathedral(): VoxelModel {
   const sx0 = P + 18, sx1 = P + body.w - 19, sy0 = P + fy1 + 7;
   for (let k = 0; k < T; k++) {
     const y = sy0 + k * 2;
-    m.box(sx0 - k, y, 0, sx1 + k, y + 1, T - 1 - k, (x, yy, z) => (z === T - 1 - k ? jit(pick(C.stoneLight, x >> 1, yy, S), x, yy, z, 0.06) : masonry(x, z, S + 1, x, yy, { moss: 0.6, dark: true })));
+    m.box(sx0 - k, y, 0, sx1 + k, y + 1, T - 1 - k, (x, yy, z) => (z === T - 1 - k ? jit(pick(C.pale, x >> 1, yy, S), x, yy, z, 0.06) : masonry(x, z, S + 1, x, yy, { moss: 0.6, dark: true, pale: true })));
   }
   // 階段の脇の灯台（生き残りが火を絶やさない）。
   for (const x of [sx0 - T - 1, sx1 + T + 1]) {
-    m.box(x - 1, sy0 + T, 0, x + 1, sy0 + T + 2, 5, (xx, yy, z) => masonry(xx + yy, z, S + 2, xx, yy, { moss: 0.4 }));
+    m.box(x - 1, sy0 + T, 0, x + 1, sy0 + T + 2, 5, (xx, yy, z) => masonry(xx + yy, z, S + 2, xx, yy, { moss: 0.4, pale: true }));
     m.box(x - 1, sy0 + T, 6, x + 1, sy0 + T + 2, 6, C.ironDark);
     m.put(x, sy0 + T + 1, 7, C.emberHot);
     m.light(x, sy0 + T + 1, 8, 50);
@@ -92,13 +92,13 @@ function cathedralBody(): VoxelModel {
   const W = 66, D = 108, H = 128;
   const m = new VoxelModel(W, D, H);
   const S = 901;
-  const st = (soot: number) => (u: number, z: number, _l: number, _f: Face, x: number, y: number) => masonry(u, z, S, x, y, { moss: 0.5, soot });
+  const st = (soot: number) => (u: number, z: number, _l: number, _f: Face, x: number, y: number) => masonry(u, z, S, x, y, { moss: 0.5, soot, pale: true });
   const nx0 = 23, nx1 = 43, ny0 = 22, ny1 = 92, nH = 42; // 身廊
   const ax0 = 13, ax1 = 53, aH = 20; // 側廊の外の壁
   const ty0 = 36, ty1 = 48, tx0 = 5, tx1 = 61; // 袖廊
   // 基壇
-  m.box(ax0 - 2, ny0 - 2, 0, ax1 + 2, ny1 + 2, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
-  m.box(tx0 - 2, ty0 - 2, 0, tx1 + 2, ty1 + 2, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
+  m.box(ax0 - 2, ny0 - 2, 0, ax1 + 2, ny1 + 2, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true, pale: true }));
+  m.box(tx0 - 2, ty0 - 2, 0, tx1 + 2, ty1 + 2, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true, pale: true }));
   // 側廊（外の壁と、身廊へ上る片流れの屋根）
   walls(m, ax0, ny0 + 8, ax1, ny1, 1, aH, st(0.1));
   for (let y = ny0 + 7; y <= ny1 + 1; y++) {
@@ -115,29 +115,29 @@ function cathedralBody(): VoxelModel {
   walls(m, nx0, ny0, nx1, ny1, 1, nH, st(0.18));
   const nr: RoofSpec = { x0: nx0 - 1, y0: ny0, x1: nx1 + 1, y1: ny1, z0: nH - 1, axis: 'y', slope: 1.15, color: roofColor('slate', S, 0.3) };
   const nri = roof(m, nr);
-  gables(m, nr, nri, nx0, ny0, nx1, ny1, nH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1 }));
+  gables(m, nr, nri, nx0, ny0, nx1, ny1, nH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1, pale: true }));
   // 袖廊
   walls(m, tx0, ty0, tx1, ty1, 1, nH - 2, st(0.15));
   const tr: RoofSpec = { x0: tx0, y0: ty0 - 1, x1: tx1, y1: ty1 + 1, z0: nH - 3, axis: 'x', slope: 1.15, color: roofColor('slate', S + 1, 0.3) };
   const tri = roof(m, tr);
-  gables(m, tr, tri, tx0, ty0, tx1, ty1, nH - 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1 }));
+  gables(m, tr, tri, tx0, ty0, tx1, ty1, nH - 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1, pale: true }));
   // 袖廊の妻の丸窓
   for (const x of [tx0, tx1])
     for (let y = ty0; y <= ty1; y++)
       for (let z = nH - 2; z <= nH + 10; z++) {
         const d = Math.hypot(y - 42, z - (nH + 3));
-        if (d <= 4.6) m.put(x, y, z, d <= 1.2 ? C.stained[3] : d < 3.6 ? (Math.round(Math.atan2(z - nH - 3, y - 42) * 2.5) % 2 ? C.stained[0] : C.stained[2]) : C.stoneLight[0]);
+        if (d <= 4.6) m.put(x, y, z, d <= 1.2 ? C.stained[3] : d < 3.6 ? (Math.round(Math.atan2(z - nH - 3, y - 42) * 2.5) % 2 ? C.stained[0] : C.stained[2]) : C.pale[0]);
       }
   // 側廊の窓と控え壁、身廊の高窓、飛び梁（袖廊をよけて柱間ごとに）
   const bays = [32, 54, 62, 70, 78, 86];
   for (const by of bays) {
     for (const [wx, dir] of [[ax0, -1], [ax1, 1]] as const) {
-      m.box(wx + dir, by, 0, wx + dir * 3, by + 1, aH + 4, (x, y, z) => masonry(y + x, z, S + 2, x, y, { moss: 0.8 }));
-      m.box(wx + dir, by, aH + 5, wx + dir * 2, by + 1, aH + 8, (x, y, z) => masonry(y + x, z, S + 2, x, y, { moss: 0.4 }));
-      m.put(wx + dir, by, aH + 9, C.stoneLight[2]);
+      m.box(wx + dir, by, 0, wx + dir * 3, by + 1, aH + 4, (x, y, z) => masonry(y + x, z, S + 2, x, y, { moss: 0.8, pale: true }));
+      m.box(wx + dir, by, aH + 5, wx + dir * 2, by + 1, aH + 8, (x, y, z) => masonry(y + x, z, S + 2, x, y, { moss: 0.4, pale: true }));
+      m.put(wx + dir, by, aH + 9, C.pale[2]);
       // 飛び梁：控え壁の頂から身廊の壁の肩へ
       const to = dir < 0 ? nx0 - 1 : nx1 + 1;
-      m.beam([wx + dir * 1.5, by + 0.5, aH + 7], [to, by + 0.5, nH - 4], 0.6, (x, y, z) => masonry(Math.round(x + z), Math.round(z), S + 4, Math.round(x), Math.round(y), { moss: 0.2 }));
+      m.beam([wx + dir * 1.5, by + 0.5, aH + 7], [to, by + 0.5, nH - 4], 0.6, (x, y, z) => masonry(Math.round(x + z), Math.round(z), S + 4, Math.round(x), Math.round(y), { moss: 0.2, pale: true }));
     }
   }
   for (const wy of [28, 58, 66, 74, 82]) {
@@ -155,7 +155,7 @@ function cathedralBody(): VoxelModel {
   for (let y = 0; y <= acy; y++)
     for (let x = acx - ar - 2; x <= acx + ar + 2; x++) {
       const r = Math.hypot(x - acx, y - acy);
-      if (r <= ar + 0.5 && r > ar - 0.9) for (let z = 0; z <= nH - 6; z++) m.put(x, y, z, masonry(Math.round(Math.atan2(y - acy, x - acx) * 10), z, S + 5, x, y, { moss: 0.6, soot: 0.12 }));
+      if (r <= ar + 0.5 && r > ar - 0.9) for (let z = 0; z <= nH - 6; z++) m.put(x, y, z, masonry(Math.round(Math.atan2(y - acy, x - acx) * 10), z, S + 5, x, y, { moss: 0.6, soot: 0.12, pale: true }));
       if (r <= ar + 1.6) {
         const top = nH - 5 + Math.floor((ar + 1.6 - r) * 1.1);
         const a = Math.round(Math.atan2(y - acy, x - acx) * 10);
@@ -168,52 +168,52 @@ function cathedralBody(): VoxelModel {
     }
   for (const ang of [-1.1, -0.4, 0.4, 1.1]) {
     const x = Math.round(acx + Math.sin(ang) * ar), y = Math.round(acy - Math.cos(ang) * ar);
-    for (let z = 6; z <= 26; z++) m.put(x, y, z, z === 26 ? C.stoneLight[0] : z % 4 === 3 ? 0x2a2826 : shade(pick(C.stained, z, y, 3), 0.92));
+    for (let z = 6; z <= 26; z++) m.put(x, y, z, z === 26 ? C.pale[0] : z % 4 === 3 ? 0x2a2826 : shade(pick(C.stained, z, y, 3), 0.92));
   }
   // 交差部の塔と細い尖塔
   const cx0 = 27, cx1 = 39, cy0 = 36, cy1 = 48, cH = nH + 20;
   walls(m, cx0, cy0, cx1, cy1, nH - 4, cH, st(0.15));
   for (const face of ['s', 'n', 'e', 'w'] as Face[]) {
     const fx = face === 'e' ? cx1 : face === 'w' ? cx0 : 31, fy = face === 's' ? cy1 : face === 'n' ? cy0 : 40;
-    windowAt(m, face, fx, fy, nH + 5, { w: 3, h: 6, glass: () => 0x22201e, frame: C.stoneLight[0], sill: C.stoneLight[1], lit: false, arch: true });
+    windowAt(m, face, fx, fy, nH + 5, { w: 3, h: 6, glass: () => 0x22201e, frame: C.pale[0], sill: C.pale[1], lit: false, arch: true });
   }
-  for (const [x, y] of [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]]) m.box(x, y, cH + 1, x, y, cH + 4, (xx, yy, z) => (z === cH + 4 ? C.stoneLight[2] : jit(C.stone[0], xx, yy, z)));
+  for (const [x, y] of [[cx0, cy0], [cx1, cy0], [cx0, cy1], [cx1, cy1]]) m.box(x, y, cH + 1, x, y, cH + 4, (xx, yy, z) => (z === cH + 4 ? C.pale[2] : jit(C.pale[2], xx, yy, z)));
   spire(m, cx0 + 1, cy0 + 1, cx1 - 1, cy1 - 1, cH + 1, 5.2, S + 7);
   // 正面の二つの塔（南）
   const fy0 = 84, fy1 = 99, fH = 86;
   for (const [x0, x1] of [[ax0, ax0 + 13], [ax1 - 13, ax1]]) {
     walls(m, x0, fy0, x1, fy1, 0, fH, (u, z, len, _f, x, y) => {
-      if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, u, S), x, y, z, 0.04);
-      return masonry(u, z, S + 6, x, y, { moss: 0.5, soot: 0.14 });
+      if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.pale : C.paleDark, z >> 1, u, S), x, y, z, 0.04);
+      return masonry(u, z, S + 6, x, y, { moss: 0.5, soot: 0.14, pale: true });
     });
-    m.box(x0 + 1, fy0 + 1, fH, x1 - 1, fy1 - 1, fH, C.stoneDark[0]);
-    for (const z of [aH + 2, nH + 2, fH - 12]) walls(m, x0 - 1, fy0 - 1, x1 + 1, fy1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
+    m.box(x0 + 1, fy0 + 1, fH, x1 - 1, fy1 - 1, fH, C.paleDark[0]);
+    for (const z of [aH + 2, nH + 2, fH - 12]) walls(m, x0 - 1, fy0 - 1, x1 + 1, fy1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.pale[1], x, y, zz + u, 0.05));
     // 鐘の階の開口（各面に二つ）
     for (const face of ['s', 'e', 'w', 'n'] as Face[]) {
       const along = face === 's' || face === 'n';
       const fx = face === 'e' ? x1 : face === 'w' ? x0 : 0, fy = face === 's' ? fy1 : face === 'n' ? fy0 : 0;
       for (const o of [3, 8]) {
         const px = along ? x0 + o : fx, py = along ? fy : fy0 + o + 1;
-        windowAt(m, face, px, py, fH - 10, { w: 3, h: 8, glass: () => 0x1e1c1a, frame: C.stoneLight[0], sill: C.stoneLight[1], lit: false, arch: true });
+        windowAt(m, face, px, py, fH - 10, { w: 3, h: 8, glass: () => 0x1e1c1a, frame: C.pale[0], sill: C.pale[1], lit: false, arch: true });
       }
       if (face === 's') lancet(m, 's', x0 + 6, fy1, nH - 6, 9, S + x0, false);
     }
     // 角の控え壁
-    for (const [bx, by] of [[x0 - 1, fy1], [x1 + 1, fy1], [x0 - 1, fy0 + 2], [x1 + 1, fy0 + 2]]) m.box(bx, by, 0, bx, by - 1, nH, (x, y, z) => masonry(y, z, S + 8, x, y, { moss: 0.8 }));
-    for (const [px, py] of [[x0, fy0], [x1, fy0], [x0, fy1], [x1, fy1]]) m.box(px, py, fH + 1, px, py, fH + 5, (x, y, z) => (z === fH + 5 ? C.stoneLight[2] : jit(C.stone[0], x, y, z)));
+    for (const [bx, by] of [[x0 - 1, fy1], [x1 + 1, fy1], [x0 - 1, fy0 + 2], [x1 + 1, fy0 + 2]]) m.box(bx, by, 0, bx, by - 1, nH, (x, y, z) => masonry(y, z, S + 8, x, y, { moss: 0.8, pale: true }));
+    for (const [px, py] of [[x0, fy0], [x1, fy0], [x0, fy1], [x1, fy1]]) m.box(px, py, fH + 1, px, py, fH + 5, (x, y, z) => (z === fH + 5 ? C.pale[2] : jit(C.pale[2], x, y, z)));
     spire(m, x0, fy0, x1, fy1, fH + 1, 4.2, S + x0);
   }
   // 正面の壁（塔の間）と大扉、薔薇窓
   const gx0 = ax0 + 14, gx1 = ax1 - 14;
-  m.box(gx0, fy1 - 2, 0, gx1, fy1, nH + 4, (x, y, z) => masonry(x, z, S + 9, x, y, { moss: 0.4, soot: 0.12 }));
-  for (let x = gx0; x <= gx1; x++) for (let z = nH + 5; z <= nH + 5 + Math.min(x - gx0, gx1 - x); z++) m.put(x, fy1 - 2, z, masonry(x, z, S + 9, x, fy1 - 2, { moss: 0, soot: 0.1 }));
+  m.box(gx0, fy1 - 2, 0, gx1, fy1, nH + 4, (x, y, z) => masonry(x, z, S + 9, x, y, { moss: 0.4, soot: 0.12, pale: true }));
+  for (let x = gx0; x <= gx1; x++) for (let z = nH + 5; z <= nH + 5 + Math.min(x - gx0, gx1 - x); z++) m.put(x, fy1 - 2, z, masonry(x, z, S + 9, x, fy1 - 2, { moss: 0, soot: 0.1, pale: true }));
   const rx = CATHEDRAL_ROSE.x - CATHEDRAL_PAD, rz = CATHEDRAL_ROSE.z - CATHEDRAL_PLINTH;
   for (let x = gx0 + 1; x < gx1; x++)
     for (let z = rz - 7; z <= rz + 7; z++) {
       const d = Math.hypot(x - rx, z - rz);
       if (d > 6.6) continue;
       const a = Math.atan2(z - rz, x - rx);
-      const c = d <= 1.3 ? C.stained[3] : d > 5.6 ? C.stoneLight[0] : Math.round(a * 12 / Math.PI) % 2 ? (d > 3.5 ? C.stained[0] : C.stained[5]) : 0x2a2826;
+      const c = d <= 1.3 ? C.stained[3] : d > 5.6 ? C.pale[0] : Math.round(a * 12 / Math.PI) % 2 ? (d > 3.5 ? C.stained[0] : C.stained[5]) : 0x2a2826;
       m.put(x, CATHEDRAL_ROSE.y - CATHEDRAL_PAD, z, c);
     }
   m.light(rx, fy1 + 2, rz, 52);
@@ -228,12 +228,12 @@ function cathedralBody(): VoxelModel {
         if (dx === 0) c = 0x2a221c;
         m.put(x, fy1 + 1, z, jit(c, x, fy1 + 1, z, 0.06));
       } else if (Math.abs(dx) <= 7 && z <= inner + 3) {
-        m.put(x, fy1 + 1, z, jit(C.stoneLight[(x + z) % 3], x, fy1 + 1, z, 0.05));
-        m.put(x, fy1 + 2, z, jit(C.stoneLight[(x + z + 1) % 3], x, fy1 + 2, z, 0.05));
+        m.put(x, fy1 + 1, z, jit(C.pale[(x + z) % 3], x, fy1 + 1, z, 0.05));
+        m.put(x, fy1 + 2, z, jit(C.pale[(x + z + 1) % 3], x, fy1 + 2, z, 0.05));
       }
     }
   // 正面の石段
-  for (let k = 0; k < 4; k++) m.box(gx0 - 2 - k, fy1 + 3 + k, 0, gx1 + 2 + k, fy1 + 3 + k, Math.max(0, 2 - k), (x, y, z) => jit(pick(C.stoneDark, x >> 1, y, S), x, y, z, 0.08));
+  for (let k = 0; k < 4; k++) m.box(gx0 - 2 - k, fy1 + 3 + k, 0, gx1 + 2 + k, fy1 + 3 + k, Math.max(0, 2 - k), (x, y, z) => jit(pick(C.paleDark, x >> 1, y, S), x, y, z, 0.08));
   m.light(33, fy1 + 3, 10, 46);
   // 落ちた日の傷：東の塔の尖塔が折れ、身廊の屋根の一柱間が抜けた。
   const ex0 = ax1 - 13;
@@ -651,26 +651,188 @@ export function stall(v: number): VoxelModel {
 // 聖域（大聖堂のまわり）の建物と、落ちた都の跡
 // ---------------------------------------------------------------------------
 
-/** 聖域の壁（市壁より低く薄い。上は笠石、外に控え壁）。x 方向に 24。v=1 は崩れて途切れた区画。 */
+/** 台の高さ（ボクセル）。 */
+const DECK_OUT = Math.round(HOLY_DECK.outer / BUILDING_SCALE), DECK_IN = Math.round(HOLY_DECK.inner / BUILDING_SCALE);
+/** 白い石（聖域の石）。 */
+const pale = (u: number, z: number, s: number, x: number, y: number, moss = 0.4, soot = 0.12) => masonry(u, z, s, x, y, { moss, soot, pale: true });
+/** 白い石の笠石・踏み面（積み目のない明るい面）。 */
+const paleTop = (x: number, y: number, z: number, s: number) => jit(pick(C.pale, x >> 1, y >> 1, s), x, y, z, 0.05);
+/** 剥げかけた金（石の地がところどころ覗く）。 */
+const peeledGold = (x: number, y: number, z: number, s: number) => (vn(x, y, z, 2.5, s) > 0.55 ? jit(pick(C.paleDark, x, z, s), x, y, z, 0.05) : jit(C.gold, x, y, z, 0.08));
+
+/**
+ * 聖域の擁壁：持ち上げた台の縁を、地面から台の上まで白い石で積み、上に手すり壁を立てる。x 方向に 24。外の面は +y（台は -y の側）。
+ * 地面から積むので、模型の真ん中を台の縁のすぐ外に置く。v=1 は押し寄せた群れに崩された区画（手すりが落ち、外へ瓦礫がこぼれる）。
+ */
 export function sanctumWall(v: number): VoxelModel {
-  const m = new VoxelModel(24, 8, 22);
+  const T = DECK_OUT;
+  const m = new VoxelModel(24, 10, T + 5);
   const S = 1401 + v;
-  const top = 16;
   for (let x = 0; x < 24; x++) {
-    // 崩れた区画は、真ん中が根元近くまで欠ける。
+    // 崩れた区画は、真ん中が台の高さの半ばまで欠ける。
     const gap = v === 1 ? Math.max(0, 1 - Math.abs(x - 11.5) / 9) : 0;
-    const h = Math.round(top - gap * (top - 2) + (v === 1 ? (hh(x, 0, 1, S) - 0.5) * 3 : 0));
-    for (let z = 0; z <= h; z++)
-      for (let y = 2; y <= 5; y++) m.put(x, y, z, z === h && gap === 0 ? jit(pick(C.stoneDark, x >> 1, y, S), x, y, z, 0.06) : masonry(x + (y === 2 || y === 5 ? 0 : 3), z, S, x, y, { moss: 0.7, soot: 0.05 }));
-    // 笠石（両へ張り出す）
-    if (gap === 0) for (const y of [1, 6]) m.put(x, y, h, jit(C.stone[1], x, y, h, 0.05));
+    const top = Math.round(T - 1 - gap * T * 0.5 + (v === 1 ? (hh(x, 0, 1, S) - 0.5) * 2 : 0));
+    for (let z = 0; z <= top; z++) {
+      const y1 = z < 3 ? 8 : 7; // 根石は外へ一段張り出す
+      for (let y = 0; y <= y1; y++) m.put(x, y, z, z === top && gap === 0 ? paleTop(x, y, z, S) : pale(x + (y === y1 ? 0 : 3), z, S, x, y, 0.6, 0.15));
+    }
+    if (gap > 0) continue;
+    // 縁の蛇腹（台の上の面の縁を外へ張り出す）と、手すり壁（親柱の間に細い手すり子）。
+    m.put(x, 8, T - 1, paleTop(x, 8, T - 1, S + 1));
+    const post = x % 6 === 0 || x === 23;
+    for (let z = T; z <= T + 3; z++) {
+      const solid = post || z === T || z === T + 3 || x % 2 === 0;
+      if (solid) for (const y of [5, 6]) m.put(x, y, z, z === T + 3 || post ? paleTop(x, y, z, S + 2) : pale(x, z, S + 3, x, y, 0.2, 0.1));
+    }
+    if (post) m.put(x, 5, T + 4, paleTop(x, 5, T + 4, S + 4));
   }
-  for (const x of [0, 12, 23]) if (v === 0 || x !== 12) m.box(x, 6, 0, x, 7, 10, (xx, y, z) => masonry(y + xx, z, S + 1, xx, y, { moss: 0.9 }));
+  // 付け柱（外の面を区切る）
+  for (const x of [0, 12, 23]) if (v === 0 || x !== 12) m.box(x, 8, 0, x, 9, T - 2, (xx, y, z) => pale(y + xx, z, S + 5, xx, y, 0.7));
   if (v === 1) {
-    rubble(m, 12, 6, 7, 2, 3, S, 0);
-    rubble(m, 10, 1, 5, 1, 2, S + 1, 0);
+    rubble(m, 12, 8, 7, 2, 3, S, 0);
+    rubble(m, 9, 3, 5, 2, 2, S + 1, 0);
   }
-  mossTops(m, 0.2, S + 3);
+  mossTops(m, 0.15, S + 6);
+  return m;
+}
+
+function stairDims(v: number): { W: number; D: number } {
+  const T = v ? DECK_IN : DECK_OUT;
+  return { W: v ? 36 : 44, D: T * 2 + 4 };
+}
+/** 大階段の型ごとの大きさ（模型のマス。袖壁を含む）。足跡の表は型を通した一つの大きさしか持たない。 */
+export function grandStairSize(v: number): { w: number; d: number } {
+  const { W, D } = stairDims(v);
+  return { w: W + 6, d: D };
+}
+
+/**
+ * 台へ上る大階段。奥（-y）が上。v=0 は地面から外の台へ（DECK_OUT）、v=1 は外の台から大聖堂の台へ（DECK_IN）。
+ * 両脇の袖壁は段に沿って下り、下の端に台座を立てる。踏み面の縁は、長く踏まれて欠けた所がある。
+ */
+export function grandStair(v: number): VoxelModel {
+  const { W, D } = stairDims(v), T = v ? DECK_IN : DECK_OUT, side = 3;
+  const m = new VoxelModel(W + side * 2, D, T + 6);
+  const S = 2201 + v;
+  const hAt = (y: number) => Math.min(T, Math.ceil((D - y) / 2));
+  for (let y = 0; y < D; y++) {
+    const h = hAt(y), tread = (D - y) % 2 === 1 || y < 4;
+    for (let x = side; x < W + side; x++)
+      for (let z = 0; z < h; z++) {
+        if (z === h - 1 && tread && y >= 4 && hh(x, y, 3, S) < 0.05) continue; // 欠けた縁
+        m.put(x, y, z, z === h - 1 ? paleTop(x, y, z, S) : pale(x, z, S + 1, x, y, 0.5, 0.08));
+      }
+    // 袖壁：段の高さより 2 高く、下の端は台座。
+    for (const x0 of [0, W + side]) {
+      const top = y >= D - 5 ? Math.max(h + 2, 6) : h + 2;
+      m.box(x0, y, 0, x0 + side - 1, y, top - 1, (x, yy, z) => (z === top - 1 ? paleTop(x, yy, z, S + 2) : pale(yy + x, z, S + 3, x, yy, 0.6)));
+    }
+  }
+  mossTops(m, 0.1, S + 4);
+  return m;
+}
+
+/**
+ * 巨像：家より高い聖人の像。高い台座に立ち、深く頭巾をかぶって顔は見えない。正面は +y。
+ * v=0 は剣を地に突いて柄に両手を重ねる、v=1 は両腕で光輪を掲げる、v=2 は首と腕が落ちた（落ちた日に打ち壊された）。
+ */
+export function colossus(v: number): VoxelModel {
+  const m = new VoxelModel(24, 24, 104);
+  const S = 2301 + v;
+  const cx = 11.5, cy = 11.5;
+  // 台座：段の根石、銘の帯（暗い溝）、蛇腹。
+  m.box(0, 0, 0, 23, 23, 1, (x, y, z) => pale(x + y, z, S, x, y, 1));
+  m.box(2, 2, 2, 21, 21, 13, (x, y, z) => (z === 9 && (x === 2 || x === 21 || y === 2 || y === 21) && (x + y) % 3 ? jit(pick(C.paleDark, x, y, S), x, y, z, 0.05) : pale(x + y, z, S + 1, x, y, 0.6)));
+  m.box(1, 1, 14, 22, 22, 15, (x, y, z) => paleTop(x, y, z, S + 2));
+  // 衣：裾が広く、胸へ細る。襞は向きで明暗を付け、肩から雨の筋が下りる。
+  const robe = (x: number, y: number, z: number) => {
+    const a = Math.atan2(y - cy, x - cx), fold = Math.sin(a * 9 + z * 0.04);
+    let c = pick(C.pale, Math.floor(a * 3), z >> 2, S + 3);
+    c = shade(c, 0.88 + fold * 0.13); // 襞の溝を深く
+    if (vn(x, y, z * 0.3, 2.2, S + 4) > 0.68) c = shade(c, 0.78); // 雨の筋
+    if (z < 22 && vn(x, y, z, 3, S + 5) > 0.7) c = mix(c, C.moss[1], 0.4);
+    return jit(c, x, y, z, 0.04); // 彫った一枚の石（石積みの目地を描く素材を付けない）
+  };
+  const broken = v === 2;
+  // 衣の形：裾は広く、腰で絞り、胸から肩へ張る（筒に見えないように）。z ごとの横（rx）と奥（ry）の半径。
+  const prof = (z: number): [number, number] => {
+    if (z < 26) return [8.6 - (z - 16) * 0.2, 7.2 - (z - 16) * 0.16];
+    if (z < 44) return [6.6 - (z - 26) * 0.08, 5.6 - (z - 26) * 0.06];
+    if (z < 60) return [5.2 + (z - 44) * 0.12, 4.5 + (z - 44) * 0.03];
+    return [9.2 - Math.max(0, z - 66) * 0.9, 5];
+  };
+  const robeTop = broken ? 66 : 70;
+  for (let z = 16; z <= robeTop; z++) {
+    if (broken && z > 60 && hh(z, 0, 0, S) < (z - 60) / 8) continue;
+    const [rx, ry] = prof(z);
+    m.ell(cx, cy, z, rx, ry, 0.6, robe);
+  }
+  // 裾の縁取りの金（剥げかけ）
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const x = cx + Math.cos(a) * 7.6, y = cy + Math.sin(a) * 6.2;
+    m.put(x, y, 16, peeledGold(Math.round(x), Math.round(y), 16, S));
+    m.put(x, y, 17, peeledGold(Math.round(x), Math.round(y), 17, S + 1));
+  }
+  if (!broken) {
+    // 頭巾と、陰になった顔。
+    // 頭巾は大きく、上は尖る。前は深く開いて顔が陰になる。
+    for (let z = 70; z <= 86; z++) {
+      const r = z < 78 ? 4.6 : 4.6 - (z - 78) * 0.5;
+      if (r > 0.4) m.ell(cx, cy - (z - 74) * 0.12, z, r, r * 0.95, 0.6, robe);
+    }
+    m.box(cx - 2, cy + 2, 73, cx + 2, cy + 5, 79, (x, y, z) => (y >= cy + 3 ? (y === cy + 3 ? 0x1a1816 : 0) : robe(x, y, z)));
+  } else {
+    // 落ちた首が台座の上に転がり、肩の折れ口は荒れたまま。
+    m.ell(4, 19, 18.5, 3.2, 3.2, 2.8, robe);
+    rubble(m, 19, 5, 3, 3, 2, S + 6, 0);
+  }
+  if (v === 0) {
+    // 剣：切っ先を台座に突き、胸の前で柄に両手を重ねる。
+    const sy = cy + 7;
+    m.box(cx - 0.5, sy, 16, cx + 0.5, sy, 56, (x, y, z) => jit(shade(pick(C.paleDark, x, z >> 3, S), z < 20 ? 0.85 : 1), x, y, z, 0.03));
+    m.box(cx - 5, sy - 1, 57, cx + 5, sy, 58, (x, y, z) => peeledGold(x, y, z, S + 7));
+    m.box(cx - 0.5, sy, 59, cx + 0.5, sy, 63, C.paleDark[1]);
+    m.ell(cx, sy - 0.5, 63.5, 2.6, 1.6, 2, robe);
+    // 両腕（肩から手へ）
+    for (const sd of [-1, 1]) { m.beam([cx + sd * 8.5, cy + 1, 66], [cx + sd * 7, cy + 3, 56], 1.7, robe); m.beam([cx + sd * 7, cy + 3, 56], [cx + sd * 1.5, sy - 1, 63], 1.6, robe); }
+  } else if (v === 1) {
+    // 両腕を掲げ、頭の上に光輪を持ち上げる。
+    for (const sd of [-1, 1]) m.beam([cx + sd * 8.5, cy, 67], [cx + sd * 6.5, cy + 1, 90], 1.6, robe);
+    for (let a = 0; a < Math.PI * 2; a += 0.03) {
+      const x = cx + Math.cos(a) * 8, z = 94 + Math.sin(a) * 8;
+      for (const dy of [0, 1]) m.put(x, cy + dy, z, peeledGold(Math.round(x), cy + dy, Math.round(z), S + 8));
+    }
+  } else {
+    // 残った片腕の付け根だけ。
+    m.beam([cx - 8.5, cy + 1, 62], [cx - 8, cy + 3, 55], 1.7, robe);
+  }
+  return m;
+}
+
+/** 柱廊の一区画：白い円柱を三本並べ、上に梁を渡す。長さは x。v=1 は柱が一本倒れ、梁が落ちた。 */
+export function colonnade(v: number): VoxelModel {
+  const m = new VoxelModel(24, 10, 36);
+  const S = 2401 + v;
+  m.box(0, 1, 0, 23, 8, 1, (x, y, z) => (z === 1 ? paleTop(x, y, z, S) : pale(x + y, z, S, x, y, 0.8)));
+  for (const x of [4, 12, 20]) {
+    const fallen = v === 1 && x === 20;
+    const top = fallen ? 7 : 29;
+    m.cyl(x, 4.5, 2, 3, 2.6, (xx, y, z) => paleTop(xx, y, z, S + 1));
+    m.cyl(x, 4.5, 4, top, 1.9, (xx, y, z) => {
+      const a = Math.atan2(y - 4.5, xx - x);
+      const c = shade(pick(C.pale, z >> 3, 0, S + 2), Math.round(a * 4) % 2 ? 0.92 : 1); // 縦溝
+      return jit(vn(xx, y, z, 2, S + 3) > 0.72 ? shade(c, 0.8) : c, xx, y, z, 0.04); // 円柱は積み目のない石
+    });
+    if (!fallen) m.box(x - 2, 2, 28, x + 2, 7, 30, (xx, y, z) => paleTop(xx, y, z, S + 4));
+  }
+  const a1 = v === 1 ? 14 : 23;
+  m.box(0, 2, 31, a1, 7, 33, (x, y, z) => pale(x, z, S + 5, x, y, 0.1, 0.18));
+  m.box(0, 1, 34, a1, 8, 34, (x, y, z) => paleTop(x, y, z, S + 6));
+  if (v === 1) {
+    // 倒れた柱の胴と、落ちた梁。
+    m.beam([16, 9, 1], [23, 9, 2], 1.6, (x, y, z) => paleTop(x, y, z, S + 7));
+    rubble(m, 19, 4, 4, 3, 3, S + 8, 0);
+  }
   return m;
 }
 

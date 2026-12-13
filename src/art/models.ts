@@ -12,7 +12,7 @@ import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
-import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOWNHOUSE_VARIANTS } from './holycity';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, grandStair, colossus, colonnade, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
   | 'chapel'
@@ -83,7 +83,10 @@ export type ModelName =
   | 'cryptgate'
   | 'tomb'
   | 'barricade'
-  | 'gibbet';
+  | 'gibbet'
+  | 'grandstair'
+  | 'colossus'
+  | 'colonnade';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
@@ -179,6 +182,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   tomb: 4,
   barricade: 2,
   gibbet: 1,
+  grandstair: 2,
+  colossus: 3,
+  colonnade: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -204,6 +210,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'tomb': return tomb(v);
     case 'barricade': return cityBarricade(v);
     case 'gibbet': return gibbet();
+    case 'grandstair': return grandStair(v);
+    case 'colossus': return colossus(v);
+    case 'colonnade': return colonnade(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -328,6 +337,9 @@ const C = {
   stone: [0x6d6a64, 0x64615b, 0x76726b, 0x5c5a55, 0x6a655c, 0x716c63],
   stoneDark: [0x4e4c48, 0x55524d, 0x48463f, 0x5a5751],
   stoneLight: [0x7a766e, 0x726e67, 0x7f7a71, 0x76716a],
+  // 聖都の聖域の白い石（雨と煤で汚れた石灰石）。
+  pale: [0xa9a397, 0xb1ab9e, 0xa29c90, 0xb7b0a2, 0x9e988c, 0xaca598],
+  paleDark: [0x8d877c, 0x958f83, 0x868075, 0x8f897d],
   moss: [0x4a5236, 0x535b3b, 0x414a2f, 0x5a6040],
   wood: [0x5c4b3a, 0x544435, 0x65523f, 0x4c3e31, 0x5f5040],
   woodGrey: [0x5e5850, 0x555048, 0x67615a, 0x4d4842],
@@ -426,14 +438,14 @@ function rng(seed: number): () => number {
 // ---------------------------------------------------------------------------
 
 /** 石積み。u は壁に沿った座標。苔は下の方に、煤は上から筋で。 */
-function masonry(u: number, z: number, s: number, x: number, y: number, opt: { moss?: number; soot?: number; dark?: boolean } = {}): number {
+function masonry(u: number, z: number, s: number, x: number, y: number, opt: { moss?: number; soot?: number; dark?: boolean; pale?: boolean } = {}): number {
   const row = Math.floor(z / 2);
   const off = (row * 3) % 5;
   const blk = Math.floor((u + off) / 4);
-  const pal = opt.dark ? C.stoneDark : C.stone;
+  const pal = opt.pale ? (opt.dark ? C.paleDark : C.pale) : opt.dark ? C.stoneDark : C.stone;
   let c = pick(pal, blk, row, s);
-  if (hh(blk, row, s, 7) < 0.12) c = pick(C.stoneLight, blk, row, s + 1);
-  if (hh(blk, row, s, 8) < 0.08) c = pick(C.stoneDark, blk, row, s + 2);
+  if (hh(blk, row, s, 7) < 0.12) c = pick(opt.pale ? C.pale : C.stoneLight, blk, row, s + 1);
+  if (hh(blk, row, s, 8) < 0.08) c = pick(opt.pale ? C.paleDark : C.stoneDark, blk, row, s + 2);
   if ((u + off) % 4 === 0) c = shade(c, 0.84);
   else if (z % 2 === 0) c = shade(c, 0.93);
   c = jit(c, x, y, z, 0.05, s);

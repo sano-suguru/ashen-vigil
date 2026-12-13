@@ -6,7 +6,7 @@ import { Rng } from '../core/rng';
 import { lotOf } from '../game/buildings';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { G_ROAD, G_PAVE, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
-import { townhouseSize } from '../art/holycity';
+import { townhouseSize, grandStairSize } from '../art/holycity';
 import { BUILDING_SCALE } from '../game/constants';
 import { planHolyCity, type CityPlan } from '../world/holycity';
 import { segDistance } from '../world/place';
@@ -54,8 +54,8 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
   const plan = planHolyCity(new Rng(seed), spot.x, spot.y, R, main, {
     ok: (x, y) => w.waterEdge(x, y) > 24,
     lot: (t, v) => {
-      if (t !== 'townhouse') return lotOf(t, v ?? 0);
-      const z = townhouseSize(v ?? 0);
+      if (t !== 'townhouse' && t !== 'grandstair') return lotOf(t, v ?? 0);
+      const z = t === 'townhouse' ? townhouseSize(v ?? 0) : grandStairSize(v ?? 0);
       return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
     },
   });
@@ -70,13 +70,17 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
       const k = gx + gy * GRID_W, cur = w.ground[k];
       if (cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) continue;
       // 大聖堂の前庭（聖域の門から大聖堂の正面まで）も石畳。
-      const pr = plan.precinct, pa = Math.atan2(cy - pr.y, cx - pr.x) - main, pd = Math.hypot(cx - pr.x, cy - pr.y);
-      const fore = pd < pr.r && Math.abs(Math.atan2(Math.sin(pa), Math.cos(pa))) < 0.8 && pd > pr.r * 0.45;
+      // 聖域の台の上：大聖堂の台と、その前の前庭（内の大階段の幅から柱廊まで）を石畳に。脇と裏の墓所は土のまま。
+      const inner = plan.decks[1], du = (cx - inner.x) * Math.cos(main) + (cy - inner.y) * Math.sin(main), dv = -(cx - inner.x) * Math.sin(main) + (cy - inner.y) * Math.cos(main);
+      const pu = (cx - plan.precinct.x) * Math.cos(main) + (cy - plan.precinct.y) * Math.sin(main);
+      const fore = Math.abs(dv) < inner.d / 2 + 30 && du > -inner.w / 2 - 6 && pu < plan.precinct.r + 4;
       const paved = fore || plan.avenue.some((s) => segDistance(cx, cy, s) < 27) || plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
       if (paved) w.ground[k] = G_PAVE;
       else if (plan.lanes.some((s) => segDistance(cx, cy, s) < 11)) w.ground[k] = G_ROAD;
     }
   w.groundDirty.push({ x0: spot.x - R - 140, y0: spot.y - R - 140, x1: spot.x + R + 140, y1: spot.y + R + 140 });
+  // 聖域の台（見た目の高さだけ。歩く・当たるは平らなまま）。
+  w.terraces.push(...plan.decks);
   const s: Settlement = { ...g.home, id: g.settlements.length, name: '聖都', x: spot.x, y: spot.y, kind: 'abbey', gates: [], fallen: false, raid: null };
   g.settlements.push(s);
   for (const p of plan.pieces) g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);

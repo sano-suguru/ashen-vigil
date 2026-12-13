@@ -72,6 +72,11 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  */
 /** 聖都の大聖堂の薔薇窓の真ん中（模型のマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
 export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
+/**
+ * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
+ * 台は world/holycity.ts が置き、縁の擁壁と大階段の絵（art/holycity.ts）は、この高さまで積む。
+ */
+export const HOLY_DECK = { outer: 30, inner: 25 } as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /**
  * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と

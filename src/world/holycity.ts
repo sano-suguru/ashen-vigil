@@ -5,6 +5,7 @@
 import { Rng } from '../core/rng';
 import type { BuildingType } from '../game/types';
 import { type Seg, segDistance } from './place';
+import { HOLY_DECK } from '../game/constants';
 
 export interface CityPiece {
   type: BuildingType;
@@ -30,8 +31,10 @@ export interface CityPlan {
   /** 石畳の広場（大聖堂の前と、市の広場）。 */
   squares: { x: number; y: number; r: number }[];
   plaza: { x: number; y: number; r: number };
-  /** 聖域（壁で囲った大聖堂と墓所）。 */
+  /** 聖域（持ち上げた台の上の大聖堂と墓所）。r は台の正面の縁までの長さ。 */
   precinct: { x: number; y: number; r: number };
+  /** 持ち上げた台（外の台と、大聖堂の台）。World.terraces に入れる。 */
+  decks: { x: number; y: number; rot: number; w: number; d: number; raise: number }[];
   /** 死霊が市壁を破った所（壁の少し内）。 */
   breach: { x: number; y: number };
   pieces: CityPiece[];
@@ -165,101 +168,158 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   }
   const breach = at(breachA, 0.86);
 
-  // 聖域：都の真ん中を壁で囲い、大聖堂を正面を本門へ向けて置く。裏と脇は墓所。
+  // 聖域：都の真ん中を石の台に持ち上げ（上の神の都）、その上の奥にもう一段高い台を築いて大聖堂を載せる。
+  // 台は大聖堂の軸にそろえた四角。正面（本門の向き）に大階段、四隅に巨像、縁に擁壁と手すり。
+  // 外の台の上は、前庭（柱廊と巨像に挟まれた石畳）と、脇と裏の墓所・鐘楼・小礼拝堂・納骨堂。
   const Q = { x: cx - Math.cos(main) * R * 0.04, y: cy - Math.sin(main) * R * 0.04 };
-  const Rp = R * 0.5;
+  const ux = Math.cos(main), uy = Math.sin(main), vx = -uy, vy = ux;
+  const atUV = (u: number, v: number) => ({ x: Q.x + ux * u + vx * v, y: Q.y + uy * u + vy * v });
+  const toUV = (x: number, y: number) => ({ u: (x - Q.x) * ux + (y - Q.y) * uy, v: (x - Q.x) * vx + (y - Q.y) * vy });
   /** 環状の通りの半径（市壁の線に対する割合）。 */
   const RING = 0.75;
   const cat = env.lot('cathedral');
-  const C = { x: Q.x + Math.cos(main) * (Rp - cat.d / 2 - 30), y: Q.y + Math.sin(main) * (Rp - cat.d / 2 - 30) };
+  const stairIn = env.lot('grandstair', 1), stairOut = env.lot('grandstair', 0);
+  /** 大聖堂の台の、大聖堂のまわりの空き（裏・正面・脇）。 */
+  const IN_BACK = 12, IN_FRONT = 10, IN_SIDE = 14;
+  /** 外の台の裏の縁から大聖堂の台まで（墓所の一列）と、内の大階段の前の前庭の奥行き。 */
+  const BACK_GAP = 26, FORECOURT = 70;
+  // 外の台：本門の向きに半分の長さ HU、横に半分の幅 HV。大聖堂・内の大階段・前庭が収まるだけは取る。
+  const HU = Math.max(R * 0.5, (BACK_GAP + cat.d + IN_BACK + IN_FRONT + stairIn.d + FORECOURT) / 2), HV = R * 0.4;
+  const inU0 = -HU + BACK_GAP, inU1 = inU0 + IN_BACK + cat.d + IN_FRONT, inHV = cat.w / 2 + IN_SIDE;
+  const C = atUV(inU0 + IN_BACK + cat.d / 2, 0);
   put('cathedral', C.x, C.y, doorRot(main));
-  const inPrecinct = (x: number, y: number, pad: number) => Math.hypot(x - Q.x, y - Q.y) < Rp - pad;
+  const decks = [
+    { ...atUV(0, 0), rot: main, w: HU * 2, d: HV * 2, raise: HOLY_DECK.outer },
+    { ...atUV((inU0 + inU1) / 2, 0), rot: main, w: inU1 - inU0, d: inHV * 2, raise: HOLY_DECK.outer + HOLY_DECK.inner },
+  ];
+  /** 外の台の上か（pad だけ内へ。負なら外へ広げる）。 */
+  const inPrecinct = (x: number, y: number, pad: number) => {
+    const { u, v } = toUV(x, y);
+    return Math.abs(u) < HU - pad && Math.abs(v) < HV - pad;
+  };
   const free = (type: BuildingType, x: number, y: number, rot: number, variant = 0, gap = 6): boolean => {
     const { w, d } = env.lot(type, variant);
     const b: Box = { x, y, rot, hw: w / 2, hd: d / 2 };
-    if (boxes.some((o) => overlap(o, b, gap)) || corners(b).some((c) => !env.ok(c.x, c.y))) return false;
+    if (boxes.some((o) => overlap(o, b, gap)) || corners(b).some((c) => !env.ok(c.x, c.y) || !inPrecinct(c.x, c.y, 8))) return false;
     put(type, x, y, rot, variant);
     return true;
   };
   const polar = (a: number, r: number) => ({ x: Q.x + Math.cos(a) * r, y: Q.y + Math.sin(a) * r });
-  const gateHalf = 46 / Rp; // 聖域の門の開き（角度）
+  const towardBreach = Math.atan2(breach.y - Q.y, breach.x - Q.x);
+  /** 聖域から見て、破れ目の向きにどれだけ近いか（0..1。押し寄せた群れが聖域の縁を崩した側）。 */
+  const facingBreach = (x: number, y: number) => {
+    const a = Math.atan2(y - Q.y, x - Q.x), off = Math.abs(Math.atan2(Math.sin(a - towardBreach), Math.cos(a - towardBreach)));
+    return Math.max(0, 1 - off / 0.7);
+  };
+  // 大階段：地面から外の台へ（正面の縁の外）、外の台から大聖堂の台へ（内の台の正面の縁の外）。
+  const outStair = atUV(HU + stairOut.d / 2, 0), inStair = atUV(inU1 + stairIn.d / 2, 0);
+  put('grandstair', outStair.x, outStair.y, doorRot(main), 0);
+  put('grandstair', inStair.x, inStair.y, doorRot(main), 1);
+  // 擁壁：四辺の縁のすぐ外に、外の面を外へ向けて並べる。正面は大階段の幅を空け、四隅は巨像の台座に譲る。
   {
-    const sw = env.lot('sanctumwall', 0);
-    const ns = Math.ceil((TAU * Rp) / (sw.w - 2));
-    const towardBreach = Math.atan2(breach.y - Q.y, breach.x - Q.x);
-    for (let k = 0; k < ns; k++) {
-      const a = main + ((k + 0.5) / ns) * TAU;
-      const off = Math.abs(Math.atan2(Math.sin(a - main), Math.cos(a - main)));
-      if (off < gateHalf + (sw.w / 2) / Rp) continue;
-      const p = polar(a, Rp);
-      // 破れ目の側から押し寄せた所は、壁が崩れて途切れる。
-      const hit = Math.abs(Math.atan2(Math.sin(a - towardBreach), Math.cos(a - towardBreach))) < 0.35;
-      put('sanctumwall', p.x, p.y, doorRot(a), hit && rng.chance(0.6) ? 1 : 0);
+    const sw = env.lot('sanctumwall', 0), off = sw.d / 2, corner = env.lot('colossus', 0).w * 0.5 + 4;
+    const sides = [
+      { n: [1, 0], len: HV, skip: stairOut.w / 2 + 2 }, { n: [-1, 0], len: HV, skip: 0 },
+      { n: [0, 1], len: HU, skip: 0 }, { n: [0, -1], len: HU, skip: 0 },
+    ] as const;
+    for (const sd of sides) {
+      const [nu, nv] = sd.n, along = sd.len - corner, k = Math.ceil((2 * along) / (sw.w - 3)), step = (2 * along) / k;
+      for (let i = 0; i < k; i++) {
+        const t = -along + (i + 0.5) * step;
+        if (sd.skip && Math.abs(t) < sd.skip + sw.w / 2 - 4) continue;
+        const u = nu ? nu * (HU + off) : t, v = nv ? nv * (HV + off) : t;
+        const p = atUV(u, v), phi = Math.atan2(uy * nu + vy * nv, ux * nu + vx * nv);
+        put('sanctumwall', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * 0.75) ? 1 : 0);
+      }
     }
   }
-  // 門の脇に剣を立てた聖人、内に篝火（生き残りが絶やさない）。門の外に最後の守りの柵。
-  for (const sd of [-1, 1]) {
-    const a = main + sd * (gateHalf + 0.06);
-    const p = polar(a, Rp + 22);
-    put('saint', p.x, p.y, doorRot(main), 1);
-    const f = polar(main + sd * gateHalf * 0.75, Rp - 34);
-    put('brazier', f.x, f.y, 0);
-  }
+  // 巨像：四隅の台座と、内の大階段の両脇。正面の二体は光輪を掲げ、内の二体と裏の二体は剣を突く。破れ目の側の像は打ち壊された。
   {
-    const p = polar(main, Rp + 34), side = rng.chance(0.5) ? 1 : -1;
-    const q = { x: p.x - Math.sin(main) * 26 * side, y: p.y + Math.cos(main) * 26 * side };
-    put('barricade', q.x, q.y, doorRot(main), 0);
+    const cl = env.lot('colossus', 0), o = cl.w * 0.5 - 4;
+    const spots: [number, number, number][] = [
+      [HU + o * 0.3, -(HV + o * 0.3), 1], [HU + o * 0.3, HV + o * 0.3, 1],
+      [-(HU + o * 0.3), -(HV + o * 0.3), 0], [-(HU + o * 0.3), HV + o * 0.3, 0],
+      [inU1 + stairIn.d * 0.5, -(stairIn.w / 2 + cl.w / 2 + 6), 0], [inU1 + stairIn.d * 0.5, stairIn.w / 2 + cl.w / 2 + 6, 0],
+    ];
+    for (const [u, v, kind] of spots) {
+      const p = atUV(u, v);
+      put('colossus', p.x, p.y, doorRot(main), facingBreach(p.x, p.y) > 0.35 ? 2 : kind);
+    }
   }
-  // 聖域の中：前の角に鐘楼と小礼拝堂、裏の脇に納骨堂と地下墓所の入口、裏と脇に墓。
-  const bs = rng.chance(0.5) ? 1 : -1;
-  for (const [type, a, r, face] of [
-    ['belltower', main + bs * 0.72, Rp - 42, main],
-    ['oratory', main - bs * 0.95, Rp - 58, main],
-    ['ossuary', main + Math.PI + bs * 1.05, Rp - 52, NaN],
-    ['cryptgate', main + Math.PI + bs * 0.55, Rp - 46, NaN],
+  // 前庭：内の大階段の前から外の大階段まで、両脇に柱廊を並べる。篝火は外の大階段を上がった所に（生き残りが絶やさない）。
+  {
+    const cn = env.lot('colonnade', 0), v0 = stairIn.w / 2 + env.lot('colossus', 0).w + 22;
+    for (const sd of [-1, 1])
+      for (let u = inU1 + stairIn.d + cn.w / 2 - 10; u + cn.w / 2 < HU - 12; u += cn.w + 2) {
+        const p = atUV(u, sd * v0);
+        put('colonnade', p.x, p.y, doorRot(Math.atan2(-vy * sd, -vx * sd)), rng.chance(facingBreach(p.x, p.y) * 0.8) ? 1 : 0);
+      }
+    for (const sd of [-1, 1]) {
+      const f = atUV(HU - 16, sd * (stairOut.w / 2 - 6));
+      put('brazier', f.x, f.y, 0);
+    }
+  }
+  // 大階段の下に最後の守りの柵（落ちた日に塞いだ）。
+  {
+    const p = atUV(HU + stairOut.d + 16, (rng.chance(0.5) ? 1 : -1) * stairOut.w * 0.3);
+    put('barricade', p.x, p.y, doorRot(main), 0);
+  }
+  // 外の台の脇と裏：鐘楼と小礼拝堂は前寄りの脇、納骨堂と地下墓所の入口は裏の脇。決めた所に置けなければ、同じ側で少しずつずらす。
+  const bs = rng.chance(0.5) ? 1 : -1, sideV = (inHV + HV) / 2;
+  for (const [type, u, v, face] of [
+    ['belltower', inU1 - 40, bs * sideV, main],
+    ['oratory', (inU0 + inU1) / 2, -bs * sideV, main],
+    ['ossuary', -HU + 70, bs * sideV, NaN],
+    ['cryptgate', -HU + 70, -bs * sideV, NaN],
   ] as const) {
-    // 決めた所に置けなければ、同じ側で少しずつ角度と半径をずらして探す（壁と大聖堂の間の隙間）。
-    search: for (let k = 0; k < 12; k++)
-      for (const dr of [0, -12, 8, -24, -36]) {
-        const p = polar(a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.09 * bs, r + dr);
-        const phi = Number.isNaN(face) ? Math.atan2(Q.y - p.y, Q.x - p.x) : face;
+    search: for (let k = 0; k < 14; k++)
+      for (const dv of [0, -14, 14, -28, 28]) {
+        const p = atUV(u + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 18, v + dv);
+        const phi = Number.isNaN(face) ? Math.atan2(vy * -Math.sign(v), vx * -Math.sign(v)) : face;
         if (free(type, p.x, p.y, doorRot(phi))) break search;
       }
   }
-  // 墓所：大聖堂の後陣の裏から脇へ、大聖堂の軸にそろえた列で並べる。裏の真ん中は後陣から聖域の裏へ抜ける小道に空け、
-  // 前庭（大聖堂の正面より前）には置かない。
-  // 聖域の裏の壁の外、破れ目の側の焼けた区画は、生き残りが落ちた日の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
-  const towardBreach = Math.atan2(breach.y - Q.y, breach.x - Q.x);
+  // 墓所：外の台の脇と裏に、大聖堂の軸にそろえた列で並べる（前庭には置かない）。
+  // 聖域の裏の台の外、破れ目の側の焼けた区画は、生き残りが落ちた日の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
   /** 死者の野：破れ目から聖域の裏までの焼けた区画（都の真ん中から見て破れ目の向きの扇）。通りも家も戻らなかった。 */
   const DEAD_HALF = 0.6;
   const deadField = (x: number, y: number, pad: number) => {
     const a = Math.atan2(y - cy, x - cx), r = Math.hypot(x - cx, y - cy);
     const off = Math.abs(Math.atan2(Math.sin(a - breachA), Math.cos(a - breachA)));
-    return off < DEAD_HALF - pad / Math.max(r, 1) && !inPrecinct(x, y, -(12 + pad)) && inside(x, y, 40 + pad);
+    return off < DEAD_HALF - pad / Math.max(r, 1) && !inPrecinct(x, y, -(30 + pad)) && inside(x, y, 40 + pad);
   };
   {
-    const tl = env.lot('tomb', 0), step = Math.max(tl.w, tl.d) + 6, half = step * 0.72;
-    const ux = Math.cos(main), uy = Math.sin(main), vx = -uy, vy = ux;
-    const front = Rp - 30 - cat.d + 40; // 大聖堂の正面より少し奥まで
-    for (let u = front; u > -R; u -= step)
-      for (let v = -R; v <= R; v += step) {
-        const x = Q.x + ux * u + vx * v, y = Q.y + uy * u + vy * v;
-        if (!inPrecinct(x, y, half + 4)) continue;
-        if (Math.abs(v) < step * 0.6 && u < Rp - 30 - cat.d) continue; // 裏の小道
-        free('tomb', x, y, doorRot(main), rng.int(0, 3), 3);
+    const tl = env.lot('tomb', 0), step = Math.max(tl.w, tl.d) + 6;
+    for (let u = inU1 - step / 2; u > -HU; u -= step)
+      for (let v = -HV; v <= HV; v += step) {
+        const p = atUV(u, v);
+        if (Math.abs(v) < inHV + tl.w / 2 + 6 && u > inU0 - tl.d / 2 - 4) continue; // 大聖堂の台
+        free('tomb', p.x, p.y, doorRot(main), rng.int(0, 3), 3);
       }
-    // 外の墓所：聖域の壁に沿う弧の列で、壁ぎわから外へ。ところどころ空ける（掘りかけ・崩れた所）。
-    for (let r = Rp + 14 + tl.d / 2; r < R * 1.2; r += tl.d + 5) {
+    // 外の墓所：聖域の台に沿う弧の列で、台の外から都の壁へ。ところどころ空ける（掘りかけ・崩れた所）。
+    const far = Math.hypot(HU, HV);
+    for (let r = HV + 30 + tl.d / 2; r < R * 1.2; r += tl.d + 5) {
       for (let a = towardBreach - 1.2; a <= towardBreach + 1.2; a += (tl.w + 5) / r) {
         const p = polar(a, r);
+        if (r < far + 40 && inPrecinct(p.x, p.y, -(30 + tl.d / 2))) continue;
         if (!deadField(p.x, p.y, tl.d / 2)) continue;
-        if (rng.chance(0.9)) free('tomb', p.x, p.y, doorRot(Math.atan2(Q.y - p.y, Q.x - p.x)), rng.int(0, 3), 3);
+        if (rng.chance(0.9)) {
+          const { w, d } = env.lot('tomb', 0), rot = doorRot(Math.atan2(Q.y - p.y, Q.x - p.x));
+          const b: Box = { x: p.x, y: p.y, rot, hw: w / 2, hd: d / 2 };
+          if (!boxes.some((o) => overlap(o, b, 3)) && corners(b).every((c) => env.ok(c.x, c.y))) put('tomb', p.x, p.y, rot, rng.int(0, 3));
+        }
       }
     }
   }
 
-  // 大聖堂前の広場（聖域の門の外）と、真ん中の噴水。
+  /** 大階段の下から広場まで（大階段の幅に少し足した帯）。家を建てず、広場から大階段と大聖堂を見上げられるようにする。 */
+  const belowStair = (x: number, y: number) => {
+    const { u, v } = toUV(x, y);
+    return u > HU && u < HU + stairOut.d + R * 0.13 * 2 && Math.abs(v) < stairOut.w / 2 + 40;
+  };
+  // 大聖堂前の広場（大階段の下）と、真ん中の噴水。
   const plazaR = R * 0.13;
+  const Rp = HU + stairOut.d;
   const P = polar(main, Rp + plazaR - 10);
   put('fountain', P.x, P.y, 0);
 
@@ -320,12 +380,12 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const squares = [{ x: P.x, y: P.y, r: plazaR }, Mk];
   const onStreet = (x: number, y: number, pad: number) =>
     streets.some((st) => segDistance(x, y, st) < STREET_HALF + pad) || avenue.some((st) => segDistance(x, y, st) < AVENUE_HALF + pad) ||
-    lane.some((st) => segDistance(x, y, st) < LANE_HALF + pad) || squares.some((q) => Math.hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6);
+    lane.some((st) => segDistance(x, y, st) < LANE_HALF + pad) || squares.some((q) => Math.hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6) || belowStair(x, y);
   {
     const sa = Math.atan2(gates[1].y - Mk.y, gates[1].x - Mk.x);
     const hl = env.lot('markethall');
     const edge = (b: Box) => { const c = corners(b); return [...c, ...c.map((q, i) => ({ x: (q.x + c[(i + 1) % 4].x) / 2, y: (q.y + c[(i + 1) % 4].y) / 2 })), { x: b.x, y: b.y }]; };
-    const clear = (b: Box, pad: number) => edge(b).every((c) => !allStreets.some((st) => segDistance(c.x, c.y, st) < STREET_HALF + pad) && !inPrecinct(c.x, c.y, -12) && Math.hypot(c.x - P.x, c.y - P.y) > plazaR) && !boxes.some((o) => overlap(o, b, 6));
+    const clear = (b: Box, pad: number) => edge(b).every((c) => !allStreets.some((st) => segDistance(c.x, c.y, st) < STREET_HALF + pad) && !inPrecinct(c.x, c.y, -12) && !belowStair(c.x, c.y) && Math.hypot(c.x - P.x, c.y - P.y) > plazaR) && !boxes.some((o) => overlap(o, b, 6));
     const first = rng.chance(0.5) ? 1 : -1;
     let na = sa + (Math.PI / 2) * first;
     hall: for (const back of [-6, 10, 26, 42, -30, -45, -60])
@@ -481,5 +541,5 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
       tryHome(x, y, face + rng.pick([0, 0, Math.PI / 2, -Math.PI / 2]), h);
     }
   }
-  return { cx, cy, R, wall, gates, streets: [...streets, ...avenue], avenue, lanes: lane, squares, plaza: { x: P.x, y: P.y, r: plazaR }, precinct: { x: Q.x, y: Q.y, r: Rp }, breach, pieces };
+  return { cx, cy, R, wall, gates, streets: [...streets, ...avenue], avenue, lanes: lane, squares, plaza: { x: P.x, y: P.y, r: plazaR }, precinct: { x: Q.x, y: Q.y, r: HU }, decks, breach, pieces };
 }

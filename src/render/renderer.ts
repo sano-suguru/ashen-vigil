@@ -354,7 +354,7 @@ const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'ca
 const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bug' };
 
 // 背の高い建物は、根元が画面の外でも上が見えるので、広く見る（世界の長さ。模型の高さと敷地から）。
-const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520, belltower: 340 };
+const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520, belltower: 340, colossus: 300 };
 
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
@@ -781,10 +781,10 @@ export class Renderer {
   /** 坂に建てた物の下を土台にならす（render/lift.ts の padSpots）。 */
   private syncPads(g: Game): void {
     if (!this.ground?.lifted) return;
-    const list = g.buildings, p = this.padsOf, key = padsKey(list);
+    const list = g.buildings, p = this.padsOf, key = padsKey(list) * 31 + g.world.terraces.length;
     if (p.list === list && p.key === key) return;
     p.list = list; p.key = key;
-    this.ground.setPads(padSpots(list));
+    this.ground.setPads(padSpots(list, g.world.terraces));
   }
 
   get scale(): number {

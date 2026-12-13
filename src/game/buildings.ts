@@ -58,6 +58,9 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   tomb: { name: '都の墓', model: 'tomb', maxHp: 9999, cost: {}, work: 1, desc: '聖都の都の墓（試作）。' },
   barricade: { name: 'バリケード', model: 'barricade', maxHp: 9999, cost: {}, work: 1, desc: '聖都のバリケード（試作）。' },
   gibbet: { name: '吊り檻', model: 'gibbet', maxHp: 9999, cost: {}, work: 1, desc: '聖都の吊り檻（試作）。' },
+  grandstair: { name: '大階段', model: 'grandstair', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域へ上る大階段（試作）。' },
+  colossus: { name: '巨像', model: 'colossus', maxHp: 9999, cost: {}, work: 1, desc: '聖都の巨大な聖人の像（試作）。' },
+  colonnade: { name: '柱廊', model: 'colonnade', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域の柱廊（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 

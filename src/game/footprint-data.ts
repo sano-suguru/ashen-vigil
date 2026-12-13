@@ -97,7 +97,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   markethall: { size: [44, 25], body: [[44, 25, 0, 1, 44, 24]], light: [10, 23, 14.5] },
   fountain: { size: [22, 22], body: [[22, 22, 3, 8, 14, 17]] },
   stall: { size: [16, 12], body: [[16, 12, 0, 1, 16, 12]] },
-  sanctumwall: { size: [24, 8], body: [[24, 8, 0, 1, 24, 8]] },
+  sanctumwall: { size: [24, 10], body: [[24, 10, 0, 0, 24, 10]] },
   oratory: { size: [26, 40], body: [[26, 40, 2, 4, 24, 36]] },
   belltower: { size: [20, 20], body: [[20, 20, 1, 1, 19, 19]] },
   saint: { size: [12, 12], body: [[12, 12, 2, 2, 10, 10]] },
@@ -106,5 +106,8 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   tomb: { size: [18, 18], body: [[18, 18, 1, 1, 17, 17]] },
   barricade: { size: [22, 12], body: [[22, 12, 1, 4, 21, 12]] },
   gibbet: { size: [16, 12], body: [[16, 12, 3, 3, 15, 9]] },
+  grandstair: { size: [50, 28], body: [[50, 28, 0, 0, 50, 28]] },
+  colossus: { size: [24, 24], body: [[24, 24, 1, 1, 23, 23]] },
+  colonnade: { size: [24, 10], body: [[24, 10, 0, 1, 24, 9]] },
   ashstele: { size: [12, 8], body: [[12, 8, 4, 3, 8, 6]] },
 };
