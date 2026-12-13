@@ -174,13 +174,13 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
 
 /**
  * 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が描く絵で何画素か（dotPx）、
- * 周辺の暗さの網点の升の画素（vigPx）。scale（oScale）は描く絵の場面に対する大きさ。
+ * 周辺の暗さの網点の升の画素（vigPx）。scale は描く絵の場面に対する大きさ。
  */
-export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number; vigPx: number; oScale: number } {
+export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number; vigPx: number } {
   const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN);
   // 塊の大きさで巻き戻す（点の升は塊ごとに決まるので、塊の倍数ならずれない。値を小さく保ち、highp のない GPU でも整数を表せるように）。
   const w = (v: number) => v - Math.floor(v / CHUNK) * CHUNK;
-  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: fm.zoom * scale, vigPx: Math.max(1, Math.round(VIG_PX * scale)), oScale: scale };
+  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: fm.zoom * scale, vigPx: Math.max(1, Math.round(VIG_PX * scale)) };
 }
 
 /**
@@ -328,7 +328,7 @@ ${NOISE}
     // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
     // 画面の上の決まった大きさの升（vigPx 画素）で区切る（寄り引きで升の大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
     // 地面の点の格子が網目のように乗った）。
-    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx, oScale; uniform HP float dStr;
+    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx; uniform HP float dStr; uniform HP vec2 outRes;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
     // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
@@ -345,7 +345,7 @@ ${WATER}
 #endif
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     // 地面の画素か：面の向きの絵の地の色（rgb(128,128,255)。物の上を向いた面は stack.ts の N_UP でわずかに傾けてある）。
-    bool isGround(vec3 n){ return abs(n.x - 0.0039) < 0.004 && abs(n.y - 0.0039) < 0.004 && n.z > 0.98; }
+    bool isGround(vec3 n){ return abs(n.x - 0.0039) < 0.006 && abs(n.y - 0.0039) < 0.006 && n.z > 0.98; }
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
@@ -356,8 +356,8 @@ ${WATER}
       // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = isGround(N) && dotPx >= 2.;
-      // 描く絵は低画質では場面の半分の大きさ（oScale）。
-      HP vec2 fq = gl_FragCoord.xy / (res * oScale);
+      // 描く絵の大きさ（outRes。低画質では場面の半分）で割る。
+      HP vec2 fq = gl_FragCoord.xy / outRes;
       float dth = dg ? worldDither(vec2(fq.x, 1. - fq.y) - 0.5) : 0.5;
       // 雲の影は一つの濃さにし、縁だけを網点にする（濃さの変わり目が広く、数段に分けても遠目にはグラデーションに見えた）。
       // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空の絵の画素が階段になって這う）。
@@ -431,8 +431,8 @@ ${WATER}
         float ci = t.w;
         // 縦は画面で 0.62 に潰した楕円で測っているので、地面の潰れ（SQ）に直して縦横を揃えてから回す（回す間に形が歪まないように）。
         vec2 de = vec2(d.x, d.y * ${(0.62 / SQ).toFixed(4)});
-        vec2 dg = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
-        float w = fbm(dg * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
+        vec2 dr = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
+        float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
       float tf = tn * (0.25 + 0.3 * sk.b);
@@ -688,7 +688,7 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
-      ...dotParams(p.fogMap, cw / W), dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
+      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });
     mark?.('仕上げ：光と霧');
   }
