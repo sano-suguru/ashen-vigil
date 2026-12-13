@@ -479,6 +479,7 @@ function farNight(g: Game, r: Resident, night: number): void {
     const v = others[rng.int(0, others.length - 1)];
     s.wolfDay = night;
     Residents.die(g, v, '夜、獣に裂かれた');
+    s.lossDay = night; // 夜明けに決まるので、その夜の日付で覚える（騎士の誓い・襲撃の和らぎ）
   } else if (others.length && rng.chance(WOLF.farCurse)) curse(g, others[rng.int(0, others.length - 1)]);
   // 見張りや騎士が、獣の姿のまま討つことがある（討たれれば、人の亡骸が残り、誰だったかが知られる）。
   const guards = g.rOf(s).some((o) => (o.job === 'watchman' || o.job === 'knight') && o.age >= 15 && o !== r);
