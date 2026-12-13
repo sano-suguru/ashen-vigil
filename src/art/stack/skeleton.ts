@@ -8,6 +8,7 @@ import { Model, Part, ramp, hsh, pitch, add, lerp3, type Mat, type V3 } from './
 // 素材（色は前のドット絵と同じ）。
 const BONE = 1, GAP = 2, RAG = 3, HELM = 4, RUST = 5, EYE = 6, SLIT = 7, BLADE = 8, WOOD = 9, WOOD_D = 10, RIM = 11, LEATHER = 12, BOSS = 14, BONE_OLD = 15;
 const MATS: Mat[] = [];
+
 MATS[BONE] = { r: ramp(0xa59c82, 0.3, 0.38) };
 MATS[BONE_OLD] = { r: ramp(0x8f8670, 0.25, 0.36) };
 MATS[GAP] = { r: ramp(0x1f1b18), flat: 0x1f1b18 };
@@ -351,7 +352,7 @@ export function bones(r = 1): Model {
 
 /**
  * 骨の山（死者の群れで落ちた町の穢れの元の前。設計書 §51）：立て籠もった人々の骨が、低い塚のように折り重なる。場面の飾りで弔えない。
- * 弔える骨（bones）とは、色ではなく山の形で見分ける（色を変えると、骨だと読める白が消える）。
+ * 弔える骨（bones）とは山の形で見分ける。骨は白く晒した色にする（疫病の暗い布の亡骸の山と、明るさで分かれるように）。
  * 人の骨だと読ませる決め手は頭蓋なので、大きめの頭蓋を山の面に散らし、眼窩をこちらへ向ける（描く時はカメラを回しても正面で描く）。
  * 骨の間は暗い隙間にして、骨が一つの塊でなく積もった物に見えるようにする。
  */
@@ -359,7 +360,11 @@ export function boneHeap(r = 1): Model {
   const key = `boneheap:${r}`;
   let m = cache.get(key);
   if (m) return m;
-  m = new Model(r, MATS, 15, 12);
+  // 骨の色だけを、雨と日に晒されて白く褪せた骨にする（起き上がる骸骨兵より白い）。ほかの素材は骸骨兵と同じ並び（作る時に写す）。
+  const mats = MATS.slice();
+  mats[BONE] = { r: ramp(0xcfccc0, 0.3, 0.4) };
+  mats[BONE_OLD] = { r: ramp(0xb2aea0, 0.26, 0.38) };
+  m = new Model(r, mats, 15, 12);
   const RX = 13, RY = 9, TOP = 6.5;
   const surf = (x: number, y: number) => TOP * Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2);
   const rnd = (i: number, n: number) => hsh(i * 1.7, n * 2.3, 0.5, 9301);

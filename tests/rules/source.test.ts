@@ -3,12 +3,14 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
-import { worldsWithCause } from '../helpers/worlds';
+import { worldsWithCause, seedWith } from '../helpers/worlds';
+// 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
@@ -290,7 +292,9 @@ describe('穢れの元', () => {
   });
 
   test('鐘の台が集落の土に覆われて片付くと、綱を握った骸も一緒に片付く', () => {
-    const w = new World(forsakenWorlds()[0].seed); // 地面を塗り替えるので、使い回す世界とは別に作る
+    // 鐘の台と綱を握る骸のそろった町のある世界を探す（地面を塗り替えるので、使い回す世界とは別に作る）。
+    const hasPair = (w: World) => w.sceneItems.some((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site));
+    const w = new World(seedWith(hasPair));
     const bell = w.sceneItems.find((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site))!;
     const ringer = w.sceneItems.find((r) => r.thing === 'forsaken' && r.site === bell.site)!;
     // 台だけにかかる小さな村の土（骸の所には届かない）。
@@ -323,6 +327,28 @@ describe('穢れの元', () => {
         if (c !== 'plague' && c !== 'horde' && c !== 'fire' && c !== 'famine' || s.source?.core === 'chapel') continue;
         expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
       }
+  });
+
+  test('黒い水の溜まりは、布の亡骸の下に広がらない（溜まりは平たく描くので、かかると亡骸の下の方が塗られる）', () => {
+    let n = 0;
+    for (const w of [...worlds, ...worldsWithCause('plague', 3)]) {
+      for (const p of w.sceneItems.filter((it) => it.thing === 'blackwater')) {
+        n++;
+        for (const b of w.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === p.site)) {
+          // 溜まりの半ばの長さの丸（どの向きに回しても楕円はこの内）に、亡骸の体（真ん中から体の角まで）がかからない。
+          expect(Math.hypot(b.x - p.x, b.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + SHROUD_HALF - 1e-9);
+        }
+        // 二つの溜まりは重ならず、溜まりの広がりは道や水や渡り場にかからない。
+        for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF * 2);
+        for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += 4)
+          for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += 4) {
+            if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
+            const g = w.groundAt(p.x + dx, p.y + dy);
+            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${dx}, ${dy})`).toBe(false);
+          }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
   });
 
   test('疫病の亡骸は、並べずに上へ積んである', () => {
