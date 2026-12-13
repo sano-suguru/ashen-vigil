@@ -22,6 +22,8 @@ export interface PostParams {
   veilA: number;
   /** 霧の模様を地面に貼り付けるための写し（fogMap）。 */
   fogMap: FogMap;
+  /** 地面を平らに 2D で描いているか（塊を CHUNK_OVER だけ引き伸ばして描く。WebGL の地面は引き伸ばさない）。 */
+  flatGround: boolean;
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /** 雷の閃き 0..1。 */
@@ -50,6 +52,8 @@ import { SQ } from './stack';
 import { CHUNK, CHUNK_OVER } from './chunk';
 
 const MAX_TAINT = 6;
+/** 周辺の暗さの網点の升（画面の画素）。地面の点のふだんの大きさに近くする。 */
+const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
 const MAX_LIGHTS = 16;
 
@@ -74,9 +78,13 @@ const VEIL = `
       return mix(c, veil, mix(0.05, veilA, clamp(t, 0., 1.)));
     }`;
 
-/** 雲の影の中の、日と空の光の残り（暗く、少し青く）。cs は影の濃さ。 */
+/**
+ * 雲の影の中の、日と空の光の残り（暗く、少し青く）。cs は影の濃さ。
+ * cloud は雲の模様の値から影の濃さへ：変わり目を狭める（仕上げで縁だけを網点にするため。縮めた絵も同じ形にして、ぼかしとにじみの影をそろえる）。
+ */
 const SHADE = `
-    vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }`;
+    vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }
+    float cloud(float r){ return clamp((r - 0.5) * 4. + 0.5, 0., 1.); }`;
 
 /**
  * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
@@ -152,7 +160,7 @@ export const FOG_SPAN = 85;
  * 霧の模様を地面に貼り付けるための写し。画面の真ん中からのずれ（0..1 の画面の割合）を、地面の上のずれ（模様のマス）へ移す行列 m と、
  * カメラの位置（模様のマス。大きくてよい：fogOffsets が周期に巻き戻す）。模様は地面の上で縦横同じ細かさなので、画面では縦に潰れ、カメラを回すと一緒に回る。
  */
-export interface FogMap { m: [number, number, number, number]; x: number; y: number; /** カメラの回転の cos・sin（穢れの霧の縁を地面に貼り付ける）。 */ rot: [number, number] }
+export interface FogMap { m: [number, number, number, number]; x: number; y: number; /** カメラの回転の cos・sin（穢れの霧の縁を地面に貼り付ける）。 */ rot: [number, number]; /** 地面の 1 点が画面で何画素か。 */ zoom: number }
 
 /**
  * いまのカメラで、霧の模様の写しを作る（camera.ts の toWorld と同じ写し）。zoom と W・H は同じ画素で測る
@@ -161,7 +169,18 @@ export interface FogMap { m: [number, number, number, number]; x: number; y: num
 export function fogMap(cam: { x: number; y: number; angle: number; zoom: number }, W: number, H: number): FogMap {
   const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
   const ax = W / cam.zoom / FOG_SPAN, ay = H / (cam.zoom * SQ) / FOG_SPAN;
-  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s] };
+  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s], zoom: cam.zoom };
+}
+
+/**
+ * 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が描く絵で何画素か（dotPx）、
+ * 周辺の暗さの網点の升の画素（vigPx）。scale は描く絵の場面に対する大きさ。
+ */
+export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number; vigPx: number } {
+  const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN);
+  // 塊の大きさで巻き戻す（点の升は塊ごとに決まるので、塊の倍数ならずれない。値を小さく保ち、highp のない GPU でも整数を表せるように）。
+  const w = (v: number) => v - Math.floor(v / CHUNK) * CHUNK;
+  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: fm.zoom * scale, vigPx: Math.max(1, Math.round(VIG_PX * scale)) };
 }
 
 /**
@@ -181,7 +200,7 @@ export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number
 /**
  * 水の模様（final の中。WATER_FLOW の時だけ）：波の筋を、地面のドット一つを単位とした点で出す。
  * 縮めた絵で求めて引き伸ばすと筋がぼけ、画素ごとに求めると一ドットより細い線になり、どちらも水の上だけドットの絵から外れる。
- * - 画面の画素から、そこに描かれた地面のドット（塊は CHUNK_OVER だけ引き伸ばして描くので、塊ごとにその分を戻す）を求め、ドットの真ん中で模様と流れの絵を引く
+ * - 画面の画素から、そこに描かれた地面のドット（平らに 2D で描く地面は塊を CHUNK_OVER だけ引き伸ばすので、塊ごとにその分を戻す。dStr）を求め、ドットの真ん中で模様と流れの絵を引く
  *   （流れの絵を画素ごとに引くと、一つのドットの中で流れの向きと水の印が変わり、筋の縁が細い曲線になる）。
  * - 筋は、ある・ないの二段（縁と芯）で、なだらかに明るさを変えない。速い流れほど筋のドットが多く、模様はドット一つずつ進む。
  * - 二つの模様の入れ替えは、地面に貼り付いた塊（FLOW_SWAP）ごとに見せる方を選ぶ（半透明に重ねると筋がぼけ、ドットごとに選ぶと筋が欠けてちらつく）。
@@ -192,10 +211,10 @@ const WATER = `
     float waterRipple(vec2 d){
       HP vec2 wp = vec2(dot(wM.xy, d), dot(wM.zw, d)) + wCam;
       HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
-      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
+      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr);
       HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
       // ドットの真ん中が映る画面の位置で、流れの絵を引く。
-      HP vec2 e = (tx + 0.5) * ${((CHUNK + CHUNK_OVER) / CHUNK).toFixed(6)} - (wp - ch * ${CHUNK.toFixed(1)});
+      HP vec2 e = (tx + 0.5) / dStr - (wp - ch * ${CHUNK.toFixed(1)});
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
       vec4 fl = texture2D(flow, vec2(dc.x + 0.5, 0.5 - dc.y));
       // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
@@ -249,7 +268,7 @@ const FS: Record<string, string> = {
   lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
     vec3 lt(vec2 u){
       vec3 L = texture2D(light, u).rgb, a = min(L, amb);
-      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(texture2D(sky, u).r * cK) + L - a) * 2.0 + flash) + texture2D(emis, u).rgb;
+      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(cloud(texture2D(sky, u).r) * cK) + L - a) * 2.0 + flash) + texture2D(emis, u).rgb;
     }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
@@ -304,21 +323,48 @@ const FS: Record<string, string> = {
     uniform vec3 fogDay;
     uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
 ${NOISE}
+    // なめらかなむら（雲の影・光のにじみ・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
+    // （なめらかなグラデーションが、ドットで描いた地面や物の上で作った絵のように見えた）。網点は地面の点に張り付ける（dM・dCam。
+    // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
+    // 画面の上の決まった大きさの升（vigPx 画素）で区切る（寄り引きで升の大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
+    // 地面の点の格子が網目のように乗った）。
+    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx; uniform HP float dStr; uniform HP vec2 outRes;
+    float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+    float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
+    // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
+    // 地面を平らに 2D で描く時は塊を引き伸ばすので、塊ごとにその分を戻す（dStr。WebGL の地面は引き伸ばさないので 1）。
+    float worldDither(HP vec2 d){
+      HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
+      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
+      return bayer4(mod(floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr), 4.));
+    }
+    /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
+    float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 #ifdef WATER_FLOW
 ${WATER}
 #endif
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
+    // 地面の画素か：面の向きの絵の地の色（rgb(128,128,255)。物の上を向いた面は stack.ts の N_UP でわずかに傾けてある）。
+    bool isGround(vec3 n){ return abs(n.x - 0.0039) < 0.006 && abs(n.y - 0.0039) < 0.006 && n.z > 0.98; }
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
       // 空と霧の模様（縮めた絵で先に求めてある：sky）。
       vec4 sk = texture2D(sky, uv);
-      float cs = sk.r * cK;
+      vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
+      // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
+      // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
+      bool dg = isGround(N) && dotPx >= 2.;
+      // 描く絵の大きさ（outRes。低画質では場面の半分）で割る。
+      HP vec2 fq = gl_FragCoord.xy / outRes;
+      float dth = dg ? worldDither(vec2(fq.x, 1. - fq.y) - 0.5) : 0.5;
+      // 雲の影は一つの濃さにし、縁だけを網点にする（濃さの変わり目が広く、数段に分けても遠目にはグラデーションに見えた）。
+      // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空の絵の画素が階段になって這う）。
+      float cs = (dg ? banded(cloud(sk.r), 1., dth) : cloud(sk.r)) * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
-      vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
       // 灯りの向き（縮めた絵で先に求めてある：ldir）。
       vec4 ld = texture2D(ldir, uv);
       vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
@@ -358,8 +404,14 @@ ${WATER}
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
-      c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
+      // 光のにじみも、数段に分けて網点で混ぜる（ぼかした光がそのまま乗ると、柔らかい輝きが作った絵のように見えた）。
+      vec3 bl = texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
+      // 明るさだけを段にして色は保つ。ぼかした絵の 8 ビットの裾（光の輪のずっと外）は網点にしない（まばらな点の格子が建物や人の上に出た）。
+      float bv = max(bl.r, max(bl.g, bl.b));
+      float bt = max(bv - 0.015, 0.);
+      if (bv > 0.001) c += bl * ((dg ? banded(bt, 0.03, dth) : bt) / bv);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
+      // 霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで地面の点の格子が網目のように乗った）。
       float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
       vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
       // 穢れの場所：濃く、病んだ色の霧。
@@ -379,8 +431,8 @@ ${WATER}
         float ci = t.w;
         // 縦は画面で 0.62 に潰した楕円で測っているので、地面の潰れ（SQ）に直して縦横を揃えてから回す（回す間に形が歪まないように）。
         vec2 de = vec2(d.x, d.y * ${(0.62 / SQ).toFixed(4)});
-        vec2 dg = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
-        float w = fbm(dg * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
+        vec2 dr = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
+        float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
       float tf = tn * (0.25 + 0.3 * sk.b);
@@ -401,7 +453,11 @@ ${WATER}
       c = mix(c, c * c * (3. - 2. * c), 0.22);
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
-      c *= 1. - dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
+      HP vec2 vq = floor(gl_FragCoord.xy / vigPx);
+      // 網点は地面の画素だけ（雲の影と同じ）。ほかはなめらかなまま。
+      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      c *= 1. - (dg ? banded(vg, 0.06, bayer4(mod(vq, 4.))) : vg);
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
       HP vec2 fc = floor(gl_FragCoord.xy);
@@ -632,6 +688,7 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
+      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });
     mark?.('仕上げ：光と霧');
   }

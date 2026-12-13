@@ -233,6 +233,8 @@ class AshDrift {
  * （同じ大きさの区画が碁盤の目に並ぶと、境の線が一直線に通って整いすぎて見えるため。境は T 字にぶつかる）。
  */
 const SB = 520, ROW = 130, PLOT_MIN = 90, PLOT_SPAN = 150;
+/** 地面の明るさの斑を分ける段の刻み（倍率）。 */
+const SHADE_STEP = 0.04;
 /** 畑の跡のゆっくり変わる値（区画のゆがみ・崩れの大きなむらと畑の縁で薄れる量）を先に計算しておく間隔。 */
 const LOW_STEP = 4, LOW_N = CHUNK / LOW_STEP + 1;
 /** 1 ドットぶんの、畑の跡のゆっくり変わる値と、いま描いている区画の値（向きと幅。区画が変わった時だけ計算し直す）。 */
@@ -575,11 +577,14 @@ class ChunkBake {
       const g = g0 === G_RUIN && biome[gx + gy * GRID_W] === B_ASH ? G_WASTE : g0;
       const pal = PAL_RGB[g], pn = pal.length / 3;
       // 色の濃淡は小さな斑（数ドット）で。大きなうねりは弱く残すだけ（画面いっぱいの模様に見えないように）。
-      // 色は土地の色の間をなめらかに移り（色の段の境目で迷彩の斑に見えないように）、小さな斑とごく弱い粒で揺らす。
+      // 色は土地の色のどれか一つにし、色の間は点ごとにくじの閾値で混ぜる（規則正しい網点だと、坂の板の並びとぶつかって格子の縞が出た）。色の間をなめらかに混ぜると、ドットの絵の上に
+      // 柔らかい斑が浮いて作った絵のように見え、色の段でくっきり切ると迷彩の斑に見えた。明るさの斑も数段に分けて網点で混ぜる。
+      const th = hash2(x, y, seed + 71);
       const cn = colRow[px], ci = cn * (pn - 1), c0 = Math.floor(ci), ct = ci - c0;
-      const o0 = c0 * 3, o1 = Math.min(pn - 1, c0 + 1) * 3;
-      let r = pal[o0] + (pal[o1] - pal[o0]) * ct, gg = pal[o0 + 1] + (pal[o1 + 1] - pal[o0 + 1]) * ct, b = pal[o0 + 2] + (pal[o1 + 2] - pal[o0 + 2]) * ct;
-      const m = (0.95 + bigRow[px] * 0.08) * (0.94 + spotRow[px] * 0.12) * (0.98 + h * 0.04);
+      const o0 = (ct > th ? Math.min(pn - 1, c0 + 1) : c0) * 3;
+      let r = pal[o0], gg = pal[o0 + 1], b = pal[o0 + 2];
+      const ms = (0.95 + bigRow[px] * 0.08) * (0.94 + spotRow[px] * 0.12);
+      const m = Math.floor(ms / SHADE_STEP + hash2(x, y, seed + 73)) * SHADE_STEP * (0.98 + h * 0.04);
       r *= m; gg *= m; b *= m;
       // 古い畑の跡：溝には水が溜まるので草が濃く青く、背は乾いて黄ばみ、ところどころ土が見える。畦は草の筋になる。
       // 違いは色だけで見せる（草の房の濃さをドットごとに変えると、房の形が途中で切れるため）。
