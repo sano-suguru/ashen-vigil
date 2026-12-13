@@ -21,7 +21,7 @@ const WALL_TOP = -CLIFF_WALL / 2, WALL_BOT = CLIFF_WALL / 2, SNAP = MESH * 0.5, 
  */
 const BLOCK = 16;
 /** 点（1 単位）ごとの、点の真ん中の地面の高さの絵（塊ごと。まわり HM の分も入れる）。 */
-const HM = 4, HN = CHUNK + HM * 2;
+const HM = 8, HN = CHUNK + HM * 2;
 
 /** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
 const STRIDE = 8;
@@ -74,7 +74,8 @@ uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
 uniform highp sampler2D u_h;
-// まわりの八つの塊の絵（坂の板が塊の外にかかる時に引く）。順は (-1,-1) (0,-1) (1,-1) (-1,0) (1,0) (-1,1) (0,1) (1,1)。u_has はあるか。
+// まわりの八つの塊の絵（坂の板が塊の外にかかる時に引く）。順は (-1,-1) (0,-1) (1,-1) (-1,0) (1,0) (-1,1) (0,1) (1,1)。
+// u_has は、1 が絵がある、0.5 が描く塊に入っているがこの層の絵がない（重ねる物がない）、0 が描く塊に入っていない（分からない）。
 uniform sampler2D u_n0;
 uniform sampler2D u_n1;
 uniform sampler2D u_n2;
@@ -102,15 +103,17 @@ const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
 vec4 ground(vec2 q) {
   vec2 uv = (q - u_org) / ${CHUNK.toFixed(1)}, side = floor(uv), f = uv - side;
   if (side == vec2(0.0)) return texture(u_tex, uv);
-  if (side == vec2(-1.0, -1.0) && u_has0.x > 0.0) return texture(u_n0, f);
-  if (side == vec2(0.0, -1.0) && u_has0.y > 0.0) return texture(u_n1, f);
-  if (side == vec2(1.0, -1.0) && u_has0.z > 0.0) return texture(u_n2, f);
-  if (side == vec2(-1.0, 0.0) && u_has0.w > 0.0) return texture(u_n3, f);
-  if (side == vec2(1.0, 0.0) && u_has1.x > 0.0) return texture(u_n4, f);
-  if (side == vec2(-1.0, 1.0) && u_has1.y > 0.0) return texture(u_n5, f);
-  if (side == vec2(0.0, 1.0) && u_has1.z > 0.0) return texture(u_n6, f);
-  if (side == vec2(1.0, 1.0) && u_has1.w > 0.0) return texture(u_n7, f);
-  return u_overlay > 0.0 ? vec4(0.0) : texture(u_tex, v_uv);
+  float has = 0.0;
+  if (side == vec2(-1.0, -1.0)) { has = u_has0.x; if (has > 0.75) return texture(u_n0, f); }
+  else if (side == vec2(0.0, -1.0)) { has = u_has0.y; if (has > 0.75) return texture(u_n1, f); }
+  else if (side == vec2(1.0, -1.0)) { has = u_has0.z; if (has > 0.75) return texture(u_n2, f); }
+  else if (side == vec2(-1.0, 0.0)) { has = u_has0.w; if (has > 0.75) return texture(u_n3, f); }
+  else if (side == vec2(1.0, 0.0)) { has = u_has1.x; if (has > 0.75) return texture(u_n4, f); }
+  else if (side == vec2(-1.0, 1.0)) { has = u_has1.y; if (has > 0.75) return texture(u_n5, f); }
+  else if (side == vec2(0.0, 1.0)) { has = u_has1.z; if (has > 0.75) return texture(u_n6, f); }
+  else if (side == vec2(1.0, 1.0)) { has = u_has1.w; if (has > 0.75) return texture(u_n7, f); }
+  // 重ねる層で、隣にその層の絵がないと分かっていれば何も重ねない。分からなければ、画素のその場の絵。
+  return u_overlay > 0.0 && has > 0.25 ? vec4(0.0) : texture(u_tex, v_uv);
 }
 /** 点 c（点の左下の隅）の真ん中の高さ。 */
 float plateZ(vec2 c) {
@@ -384,7 +387,7 @@ export class GroundGL {
     gl.uniform1f(this.loc.u_overlay, layer === 'c' || layer === 'n' ? 0 : 1);
     const byKey = this.byKey;
     byKey.clear();
-    for (const c of chunks) if (c.img) byKey.set(c.cx + c.cy * 4096, c);
+    for (const c of chunks) byKey.set(c.cx + c.cy * 4096, c);
     gl.activeTexture(gl.TEXTURE0);
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
@@ -409,8 +412,8 @@ export class GroundGL {
       for (let i = 0; i < 8; i++) {
         const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
         gl.activeTexture(gl.TEXTURE2 + i);
-        gl.bindTexture(gl.TEXTURE_2D, nc ? this.texture(`${layer}:${nk}`, nc.gen, nc.img!) : this.blank());
-        has[i] = nc ? 1 : 0;
+        gl.bindTexture(gl.TEXTURE_2D, nc?.img ? this.texture(`${layer}:${nk}`, nc.gen, nc.img) : this.blank());
+        has[i] = nc?.img ? 1 : nc ? 0.5 : 0;
       }
       gl.uniform4f(this.loc.u_has0, has[0], has[1], has[2], has[3]);
       gl.uniform4f(this.loc.u_has1, has[4], has[5], has[6], has[7]);
