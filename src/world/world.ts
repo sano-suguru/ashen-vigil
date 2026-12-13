@@ -1523,14 +1523,19 @@ export class World {
           return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, s.altarX, s.altarY) < dg);
         };
         // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
+        // 場面の覚え書き（骸の向き・建物など。後で骸の向きを読む）も一緒に取っておく。
         const first = famineOk() ? null : out.splice(from), firstPlaced = first ? placed.splice(placedFrom) : [];
+        const firstScene = first && { solids: [...scene.solids], lain: [...scene.lain], sacks: [...scene.sacks], shrouds: [...scene.shrouds], pools: [...scene.pools] };
         for (let t = 0; first && t < 3 && !famineOk(); t++) {
           out.length = from; placed.length = placedFrom;
           noShed = t === 2;
           placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
         }
         noShed = false;
-        if (first && !famineOk()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
+        if (first && firstScene && !famineOk()) {
+          out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced);
+          for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
+        }
       }
       // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
       // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
