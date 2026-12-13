@@ -904,7 +904,12 @@ export class Ground {
   get lifted(): boolean {
     if (this.gl === undefined) this.gl = GroundGL.create(this.lift);
     // 文脈を失ったら、この地面はそれからずっと平らに 2D で描く。
-    if (this.gl?.lost) this.gl = null;
+    if (this.gl?.lost) {
+      this.gl = null;
+      // 平らに描く間は小さな絵も 2D で描くので、その WebGL も手放す。
+      this.glSmall?.dispose();
+      this.glSmall = null;
+    }
     return !!this.gl;
   }
 
