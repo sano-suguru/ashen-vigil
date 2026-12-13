@@ -345,6 +345,9 @@ describe('誓いを破る（§29）', () => {
     run(g, 1);
     Residents.die(g, prey, '屍者に襲われた', false, true);
     expect(s.lossDay).toBe(g.clock.day);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(true);
   });
 
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {

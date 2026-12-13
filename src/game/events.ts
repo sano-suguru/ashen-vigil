@@ -200,7 +200,7 @@ export function onDawn(g: Game): void {
     }
     if (r.exiled != null && r.exiled < g.clock.day && !g.detailed.has(r.sid)) {
       const rng = new Rng((g.world.seed ^ r.id * 977) + g.clock.day);
-      if (rng.chance(0.3)) Residents.die(g, r, '柵の外の小屋で、屍者に襲われた', false, true);
+      if (rng.chance(0.3)) Residents.die(g, r, '柵の外の小屋で、屍者に襲われた');
     }
   }
 }

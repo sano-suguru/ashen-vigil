@@ -508,8 +508,8 @@ export function heroDies(g: Game, cause: string): void {
   if (k.grip != null) Downed.release(g);
   k.down = undefined;
   const r = Hero.heroOf(g);
-  // 敵に倒されたか（倒れたまま血を流し尽くしたのも）。
-  if (r && r.alive) { die(g, r, cause, false, Object.values(DEATH_BY).some((c) => cause.startsWith(c))); return; }
+  // 主人公が死ぬのは、いつも敵に倒された時（倒れたまま血を流し尽くしたのも）。
+  if (r && r.alive) { die(g, r, cause, false, true); return; }
   k.dead = true;
   k.action = 'down';
   k.actionT = 0;
