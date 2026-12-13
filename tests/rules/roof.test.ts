@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildModel, type ModelName } from '../../src/art/models';
+import { buildModel, WATCHTOWER_PARAPET_TOP, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
@@ -212,6 +212,54 @@ describe('聖堂の屋根', () => {
         // 稜線の外側の隣（x に一つ、y に一つ）。どちらも、稜線の高さから一段下がった同じ高さ。
         expect(topAt(hx + sx, hy), `${hx + sx},${hy}`).toBe(topAt(hx, hy + sy));
       }
+  });
+});
+
+
+describe('井戸と見張り台', () => {
+  test('井戸の板屋根は斜面に削って焼き、柱は屋根の板の二層の下で止める（削った斜面から柱の角が覗かない）', () => {
+    const m = buildModel('well', 0);
+    expect(m.shingleRoof!.axis).toBe('x');
+    for (const x of [1, 10])
+      for (const y of [5, 6]) {
+        let z = m.h - 1;
+        // 柱の一番上：屋根の板でない一番上の物。
+        while (z > 0 && !(m.get(x, y, z) && matOf(m.get(x, y, z)) !== MAT.shingle)) z--;
+        expect(matOf(m.get(x, y, z + 1)), `${x},${y}`).toBe(MAT.shingle);
+        expect(matOf(m.get(x, y, z + 2)), `${x},${y}`).toBe(MAT.shingle);
+      }
+  });
+
+  test('板のずり下がりを持つ屋根は、ずれる三段目が屋根の幅の中にある（小さな屋根では起きない）', () => {
+    for (const [name, v] of [['house', 1], ['storehouse', 0], ['smithy', 1], ['well', 0]] as [ModelName, number][]) {
+      const r = buildModel(name, v).shingleRoof!;
+      const top3 = shingleCourses(r, BUILDING_SCALE)[0].top[3];
+      const small = top3 >= r.halfWidth * BUILDING_SCALE;
+      for (const slip of [r.slipLo, r.slipHi]) expect(small && slip[1] > slip[0], `${name}:${v}`).toBe(false);
+      if (name === 'well') expect(small).toBe(true);
+    }
+  });
+
+  test('見張り台の床は板の印を持ち、火籠の下は煤けて、人の歩く真ん中より暗い', () => {
+    const m = buildModel('watchtower', 0);
+    // 床の高さは、上に何もない真ん中で求める（火籠の下は柱が立っている）。
+    let dz = m.h - 1;
+    while (dz > 0 && !m.get(7, 7, dz)) dz--;
+    const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
+    expect(matOf(m.get(7, 7, dz))).toBe(MAT.board);
+    expect(matOf(m.get(4, 4, dz))).toBe(MAT.board);
+    // 歩く所の明るい方は、継ぎ目でない板の数枚の平均で比べる（継ぎ目は暗い）。
+    const walk = [6, 7, 8, 9].map((y) => lum(m.get(7, y, dz))).sort((a, b) => b - a).slice(0, 3);
+    expect(lum(m.get(4, 4, dz))).toBeLessThan((walk.reduce((a, b) => a + b) / 3) * 0.7);
+  });
+
+  test('見張り台の北の胸壁は、雨の集まる角の近くで手すりの下の板が朽ちて欠けている', () => {
+    const m = buildModel('watchtower', 0);
+    // 手すり（胸壁のいちばん上）の一つ下の段で、北の面（y 1）の角寄り（x 3..5・10..12）に欠けがある。
+    const gap = (x: number): boolean => !m.get(x, 1, WATCHTOWER_PARAPET_TOP - 1);
+    // 角にいちばん近い板はいつも欠け、見張り口の脇（x 6・9）は残る。
+    expect(gap(3) && gap(12)).toBe(true);
+    expect(gap(6) || gap(9)).toBe(false);
   });
 });
 
