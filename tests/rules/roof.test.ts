@@ -29,7 +29,8 @@ describe('斜面に削って焼く板屋根', () => {
           }
       expect(gable, `${name}:${v}`).toBeGreaterThan(0);
     }
-    expect(models).toBeGreaterThanOrEqual(2);
+    // 型1の民家・倉庫・こけら葺きの鍛冶場の二つ（どれかが削る屋根でなくなったら気づく）。
+    expect(models).toBe(4);
   });
 
   test('棟が東西に通る倉庫の屋根も、棟を横切る向きを y に取り、棟に沿って屋根の端から端まで削る', () => {
@@ -126,8 +127,10 @@ describe('鍛冶場の緩い屋根', () => {
   test('茅の東の端は表の一層を刈っても、下の層が残って屋根に穴が開かない', () => {
     const m = buildModel('smithy', 0);
     let trimmed = 0;
-    for (let y = 1; y < 24; y++) {
+    for (let y = 0; y <= 24; y++) {
       for (const x of [20, 21]) expect(surface(m, x, y), `${x},${y}`).toBeGreaterThan(0);
+      // 軒の角も刈る（角だけ残ると一つ出っ張る）。
+      if (y === 0 || y === 24) expect(surface(m, 21, y), `${y}`).toBeLessThan(surface(m, 18, y));
       // 東の端の列は、刈らない西隣の列（勾配が棟に沿って同じ）より一段低い。
       if (surface(m, 21, y) < surface(m, 18, y)) trimmed++;
     }
