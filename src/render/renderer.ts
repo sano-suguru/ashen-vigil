@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { padSpots, padsKey } from './lift';
-import { pieceBase, wallPieces, ropeSplit, ropeSpans, type Pieces } from './pieces';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans, onWallZ, stairParts, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -1284,7 +1284,7 @@ export class Renderer {
     // 灯りの決まり（light.ts）と同じく、梯子と高い所の上では弓か石を持ち、松明は灯らない。石段を歩く間は、描く所の高さで灯る。
     if (!this.scenery && !k.dead && heroTorchLit(g) && dk > 0.05) {
       // 胸の高さに掲げた松明の炎（作業の間は、地面に立てた松明の炎）。
-      const kp = heroPose(g), pt = kp ? null : plantedTorch(k);
+      const kp = this.heroShown(g), pt = kp ? null : plantedTorch(k);
       // 橋の上では、桁の高さに持ち上げた姿（drawSprite）の手に合わせる。手前の持ち上がった台に隠れた炎は光らせない。
       const at = pt ? { x: pt.x, y: pt.y, z: PLANTED_Z + 2 } : kp ? { x: kp.x, y: kp.y, z: kp.z + 24 } : { x: k.x, y: k.y, z: 24 };
       if (!kp) at.z += deckLift(this.bridgesShown, at.x, at.y);
@@ -1335,7 +1335,7 @@ export class Renderer {
       if (d2 >= 0) a = Math.max(a, 0.6 * Math.exp(-d2 / 0.14));
     }
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所に（体の場所は立つ所・登り口で、高さを持たない）。
-    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: this.liftAt(g.body.x, g.body.y) };
+    const cam = this.cam, k = cam.zoom, hp = this.heroShown(g), k0 = hp ?? { ...g.body, z: this.liftAt(g.body.x, g.body.y) };
     const base = cam.toScreen(k0.x, k0.y, k0.z), rx = Math.round(base.x), ry = Math.round(base.y);
     const c = cam.toScreen(k0.x, k0.y, k0.z + WOUND_Z);
     const px = WOUND_SHAPE.map(([dx, dy]) => {
@@ -2164,7 +2164,7 @@ export class Renderer {
    * 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
    * ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
    */
-  private drawArrow(f: Fx): void {
+  private drawArrow(g: Game, f: Fx): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     const fly = f.fly ?? f.life * 0.8;
     const fl = fly < 0.001 ? 1 : Math.min(1, f.t / fly); // 着いた所に刺さった矢として置いた物は、初めから着いている
@@ -2188,7 +2188,7 @@ export class Renderer {
     } else {
       // 高さは、放った所と着く所の、地面の見た目の高さを含めた高さの間でつなぐ（その場の地面から測ってつなぐと、崖の縁を越える所で跳ぶ）。
       // h は地面の見た目の高さを含めた高さで、画面に写す時にその場の地面の分を引く。
-      const h0 = f.z + cam.groundAt(f.x, f.y), h1 = f.tz! + cam.groundAt(f.tx!, f.ty!);
+      const h0 = f.z + this.fxLift(g, f) + cam.groundAt(f.x, f.y), h1 = f.tz! + cam.groundAt(f.tx!, f.ty!);
       const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(h0, h1, q) + Math.sin(q * Math.PI) * 10 });
       const put = (x: number, y: number, h: number) => cam.toScreen(x, y, h - cam.groundAt(x, y));
       const a = at(fl), b = at(Math.max(0, fl - 0.02));
@@ -2813,11 +2813,14 @@ export class Renderer {
       pushPile(b);
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && stairWall(b)) {
-        const st = stairOf(b).mid;
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
         //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
         const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
-        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
+        // 石段は、地面でなく隣の壁の切れの高さに立てる（上の端が通路に着く。上る者も同じ高さに描く：shownAloft）。
+        for (const q of stairParts(pieces ? pieces.n : 1, stairOf(b).mid, b.rot, BUILDING_SCALE)) {
+          const at = pieces ? pieces.at[q.wall] : b, z = cam.groundAt(at.x, at.y) - cam.groundAt(q.x, q.y);
+          list.push({ key: keyOf(q.x, q.y), draw: () => this.drawModel(q.model, q.v, q.x, q.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false, false, 0, undefined, z) });
+        }
       }
     }
 
@@ -2900,7 +2903,7 @@ export class Renderer {
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
       if (f.kind !== 'arrow' || !arrowStuck(f) || !inView(f.tx!, f.ty!)) continue;
-      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(f) });
+      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(g, f) });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
@@ -3140,7 +3143,10 @@ export class Renderer {
   /** 描く灯り。人を描かない早送りの景色では、人の持つ灯り（松明）を灯さない。 */
   private lightsOf(g: Game): LightSource[] {
     const all = lightSources(g);
-    return g.flowing?.between || this.scenery ? all.filter((l) => !l.person) : all;
+    if (g.flowing?.between || this.scenery) return all.filter((l) => !l.person);
+    // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
+    const kp = heroPose(g), shown = kp && this.heroShown(g);
+    return shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
   }
 
   /** 足場の濃さ（0 なら描かない）。建てている間・増築の間は 1、建ち上がった後は少しの間で消える。 */
@@ -3313,7 +3319,8 @@ export class Renderer {
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number): void {
+  /** z は、(x, y) の地面からの高さ（地面でなく隣の物の高さに立てる物：石段）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number, z = 0): void {
     let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。
     // 雪の段の替わり目の間は、先に焼くと終われば要らない前の段の絵になるので、焼かない。
@@ -3322,7 +3329,7 @@ export class Renderer {
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
     }
-    const s = this.cam.toScreen(x, y);
+    const s = this.cam.toScreen(x, y, z);
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
     const ctx = this.ctx;
@@ -3346,7 +3353,7 @@ export class Renderer {
     }
     ctx.imageSmoothingEnabled = false;
     // 手前の持ち上がった台に隠れる下の方は描かない。切り口は画面の上で決まるので、傾ける前に切る（傾いた分だけ横に広く見る）。
-    const edge = this.cam.buryEdge(x, y, 0, Math.max(s.x - dx, dx + dw - s.x) + sl);
+    const edge = this.cam.buryEdge(x, y, z, Math.max(s.x - dx, dx + dw - s.x) + sl);
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clipAbove(edge);
     if (lean !== 0) {
@@ -3961,9 +3968,9 @@ export class Renderer {
 
   private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
     // 見張り台・石壁の上に上がっている守り手は、そこに描く。梯子・石段を登り降りしている間は、その途中に（§36）。
-    const pr = poseOf(g, r);
+    const at = poseOf(g, r), e = g.watchPerch.get(r.id);
+    const pr = at && e ? this.shownAloft(g, at, e.perch) : at;
     if (pr) {
-      const e = g.watchPerch.get(r.id);
       // 登り降りの途中：梯子では台の方を向いて手足を動かし（拍子は上がった高さで決める）、歩く間は進む方を向く。
       const cl = climbLook(g, r);
       const climbing = !!cl, ladder = cl?.ladder ?? null;
@@ -4256,12 +4263,36 @@ export class Renderer {
   }
 
 
+  /** 主人公の描く所（heroPose を、石壁の上では壁の切れの高さに合わせた所：shownAloft）。 */
+  private heroShown(g: Game): { x: number; y: number; z: number } | null {
+    const p = heroPose(g);
+    return p && this.shownAloft(g, p, heroAloft(g)!.perch);
+  }
+
+  /** 石壁の石段と通路の上の者の描く所（render/pieces.ts の onWallZ）。主人公は隣の壁の上へも歩くので、立っている所の壁を探す。 */
+  private shownAloft(g: Game, p: { x: number; y: number; z: number }, perch: { bid: number; z: number }): { x: number; y: number; z: number } {
+    const lift = this.cam.ground, b = g.building(perch.bid), z = p.z;
+    if (!lift || !b || b.type !== 'stonewall') return p;
+    // 石段の上では石段の壁（石段の下の端は壁の端より少し外に出る）。壁の上に上がってからは、隣の壁の上へも歩く。
+    const w = z < perch.z ? b : wallUnder(g, b, p.x, p.y);
+    return { x: p.x, y: p.y, z: onWallZ(this.piecesOf(w), lift, w, BUILDING_SCALE, p.x, p.y, z) };
+  }
+
+  /**
+   * 高い所で散った血・放った矢と石の、出る所をずらす高さ：体と同じだけ（石壁の石段と通路の上では、体を壁の切れの高さに描く：shownAloft）。
+   * 着く所は地面の物なのでずらさない（矢と石は、出る所から着く所へつなぐ）。
+   */
+  private fxLift(g: Game, f: Fx): number {
+    const pc = f.perch;
+    return pc ? this.shownAloft(g, { x: f.x, y: f.y, z: pc.body }, pc).z - pc.body : 0;
+  }
+
   /**
    * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
    * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
    */
   private drawBodyAloft(g: Game, time: number): void {
-    const k = g.body, e = heroAloft(g)!, pr = heroPose(g)!, cl = heroLook(g);
+    const k = g.body, e = heroAloft(g)!, pr = this.heroShown(g)!, cl = heroLook(g);
     const ladder = cl?.ladder ?? null, climbing = !!cl;
     const stone = e.draw > 0 && e.ammo ? e.ammo === 'stone' : !!e.stone; // 引いている間は引き始めた時の矢・石で
     // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
@@ -4621,8 +4652,12 @@ export class Renderer {
       const p = f.t / f.life;
       // 一つ所に出る小さな効果（土埃・火の粉・木屑など）は、手前の持ち上がった台に隠れていれば、台の上に描かない。
       // 広く覆う物（なぎ払い・灰・瘴気）と空を渡る群れ、飛ぶ矢・石（それぞれで測る）は除く。
-      if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > f.z + 2) continue;
-      const s = cam.toScreen(f.x, f.y, f.z);
+      // 高い所で散る血は、体と同じだけずらした所から（fxLift）。
+      const lift = this.fxLift(g, f), fz = f.z + lift;
+      if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > fz + 2) continue;
+      const s = cam.toScreen(f.x, f.y, fz);
+      // 血の落ちる分：立つ面（体と同じだけずれている）へ落ちる血は面まで、地面へ落ちる血（石段の横の面をよじ登る間・梯子）は、ずらさない地面まで。
+      const fall = f.fall != null && f.fall < f.z ? f.fall : f.z + lift;
       switch (f.kind) {
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
@@ -4699,7 +4734,7 @@ export class Renderer {
             const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             for (let i = 0; i < 8; i++) {
               const h = fxHash(f, i), a = (i % 2 ? 0 : Math.PI) + (h - 0.5) * 1.4, sp = (3 + fxHash(f, i + 5) * 8) * z;
-              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * fall * z;
               const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
               ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
               ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);
@@ -4708,12 +4743,12 @@ export class Renderer {
           }
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
-          const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = (f.fall ?? f.z) * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          const [ux, uy] = this.screenDir(f.x, f.y, fz, f.angle);
+          const base = Math.atan2(uy, ux), fallPx = fall * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
             const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;
-            const drop = Math.min(1, p * 1.6) * fall;
+            const drop = Math.min(1, p * 1.6) * fallPx;
             const sz = Math.max(1, Math.round((i % 4 === 0 ? 2 : i % 4 === 1 ? 1.5 : 1) * z));
             const al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
@@ -4768,7 +4803,7 @@ export class Renderer {
           break;
         case 'arrow': {
           // 刺さって残る矢は、建物や人に隠れるよう奥行きの順に描く（collect）。ここでは飛んでいる間だけ。
-          if (!arrowStuck(f)) this.drawArrow(f);
+          if (!arrowStuck(f)) this.drawArrow(g, f);
           break;
         }
         case 'chips': {
@@ -4846,7 +4881,7 @@ export class Renderer {
           const fl = Math.min(1, p / 0.7);
           const x = lerp(f.x, f.tx!, Math.min(1, fl * 1.4)), y = lerp(f.y, f.ty!, Math.min(1, fl * 1.4));
           // 高さは地面の見た目の高さを含めてつなぐ（崖の縁を越える所で跳ばないように。drawArrow と同じ）。
-          const h = lerp(f.z + cam.groundAt(f.x, f.y), f.tz! + cam.groundAt(f.tx!, f.ty!), fl * fl) - cam.groundAt(x, y);
+          const h = lerp(f.z + this.fxLift(g, f) + cam.groundAt(f.x, f.y), f.tz! + cam.groundAt(f.tx!, f.ty!), fl * fl) - cam.groundAt(x, y);
           const q = cam.toScreen(x, y, h);
           ctx.fillStyle = `rgba(120,116,108,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
           ctx.fillRect(q.x - 1.5 * z, q.y - 1.5 * z, 3 * z, 3 * z);
@@ -4946,7 +4981,7 @@ export class Renderer {
       for (const r of g.residents) {
         // 主人公（体を描く）と騎士の住民（描かない。NPC の騎士は下で体の頭の上に出す）は、住民の記録の吹き出しを出さない。
         if (!r.alive || !r.sayText || r.inside != null || r.sayT < 0.25 || r.id === g.heroRid || r.job === 'knight') continue;
-        const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
+        const at = poseOf(g, r), e = at && g.watchPerch.get(r.id), p = at && e ? this.shownAloft(g, at, e.perch) : at; // 見張り台・石壁の上の者は、描く所の頭の上に
         speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
       }
       for (const n of g.npcs) if (npcAfoot(g, n) && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
@@ -5700,3 +5735,22 @@ function clipConvex(p: { x: number; y: number }[], k: readonly { x: number; y: n
   return out;
 }
 
+/**
+ * 石壁 b の上を歩く者の (x, y) の下の石壁：b の長さの内なら b、外なら同じ輪の立っている石壁のうち、(x, y) にいちばん近いもの
+ * （Watch.perchStep が歩かせるのは、立っている・塞いでいない石壁の上だけ）。
+ */
+function wallUnder(g: Game, b: Building, x: number, y: number): Building {
+  const along = (w: Building) => (x - w.x) * Math.cos(w.rot) + (y - w.y) * Math.sin(w.rot);
+  if (Math.abs(along(b)) <= b.w / 2) return b;
+  const s = g.settlement(b.sid);
+  if (!s) return b;
+  let best = b, bd = Infinity;
+  for (const o of g.bOf(s)) {
+    if (o.type !== 'stonewall' || !isStanding(o) || o.plug) continue;
+    // 壁の線分までの遠さ。
+    const t = Math.max(-o.w / 2, Math.min(o.w / 2, along(o)));
+    const d = Math.hypot(x - o.x - Math.cos(o.rot) * t, y - o.y - Math.sin(o.rot) * t);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
