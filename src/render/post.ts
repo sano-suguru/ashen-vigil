@@ -172,13 +172,13 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
 
 /**
  * 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が描く絵で何画素か（dotPx）、
- * 周辺の暗さの網点の升の画素（vigPx）。scale は描く絵の画面に対する大きさ。
+ * 周辺の暗さの網点の升の画素（vigPx）。scale（oScale）は描く絵の場面に対する大きさ。
  */
-export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number; vigPx: number } {
+export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number; vigPx: number; oScale: number } {
   const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN);
   // 塊の大きさで巻き戻す（点の升は塊ごとに決まるので、塊の倍数ならずれない。値を小さく保ち、highp のない GPU でも整数を表せるように）。
   const w = (v: number) => v - Math.floor(v / CHUNK) * CHUNK;
-  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: fm.zoom * scale, vigPx: Math.max(1, Math.round(VIG_PX * scale)) };
+  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: fm.zoom * scale, vigPx: Math.max(1, Math.round(VIG_PX * scale)), oScale: scale };
 }
 
 /**
@@ -326,16 +326,12 @@ ${NOISE}
     // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
     // 画面の上の決まった大きさの升（vigPx 画素）で区切る（寄り引きで升の大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
     // 地面の点の格子が網目のように乗った）。
-    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx;
+    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx, oScale;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
-    // 地面の点は塊ごとに CHUNK_OVER だけ引き伸ばして描くので、水の模様（waterRipple）と同じく塊ごとにその分を戻して点を求める。
-    float worldDither(vec2 d){
-      HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
-      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
-      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
-      return bayer4(mod(tx, 4.));
-    }
+    // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
+    // 地面は WebGL では塊を引き伸ばさずに描くので、ワールドの点がそのまま地面の点になる。
+    float worldDither(HP vec2 d){ HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam; return bayer4(mod(floor(wp), 4.)); }
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 #ifdef WATER_FLOW
@@ -352,9 +348,12 @@ ${WATER}
       // 網点は地面の画素にだけかける（建物や人の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = N.z > 0.98 && dotPx >= 2.;
-      float dth = dg ? worldDither(sv - 0.5) : 0.5;
+      // 描く絵は低画質では場面の半分の大きさ（oScale）。
+      HP vec2 fq = gl_FragCoord.xy / (res * oScale);
+      float dth = dg ? worldDither(vec2(fq.x, 1. - fq.y) - 0.5) : 0.5;
       // 雲の影は一つの濃さにし、縁だけを網点にする（濃さの変わり目が広く、数段に分けても遠目にはグラデーションに見えた）。
-      float cs = banded(cloud(sk.r), 1., dth) * cK;
+      // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空の絵の画素が階段になって這う）。
+      float cs = (dg ? banded(cloud(sk.r), 1., dth) : cloud(sk.r)) * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
@@ -401,8 +400,8 @@ ${WATER}
       vec3 bl = texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 明るさだけを段にして色は保つ。ぼかした絵の 8 ビットの裾（光の輪のずっと外）は網点にしない（まばらな点の格子が建物や人の上に出た）。
       float bv = max(bl.r, max(bl.g, bl.b));
-      if (!dg) c += bl;
-      else if (bv > 0.001) c += bl * (banded(max(bv - 0.015, 0.), 0.03, dth) / bv);
+      float bt = max(bv - 0.015, 0.);
+      if (bv > 0.001) c += bl * ((dg ? banded(bt, 0.03, dth) : bt) / bv);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
       // 霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで地面の点の格子が網目のように乗った）。
       float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
