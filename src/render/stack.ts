@@ -1035,7 +1035,15 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
 
 /** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale, 0)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return bakedKey(name, variant, ai, ruin, cut, scale, 0) + sunSuffix(sunIdx, ux, uy);
+}
+/** 影の鍵の、日の部分。描く物ごとに数を文字にすると重いので、日の向きの刻みごとに覚えておく（日の伸びが変われば作り直す）。 */
+const sunSuffixes = new Map<number, { ux: number; uy: number; s: string }>();
+function sunSuffix(sunIdx: number, ux: number, uy: number): string {
+  const i = (sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS;
+  let e = sunSuffixes.get(i);
+  if (!e || e.ux !== ux || e.uy !== uy) sunSuffixes.set(i, (e = { ux, uy, s: `:${i}:${ux.toFixed(3)}:${uy.toFixed(3)}` }));
+  return e.s;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
