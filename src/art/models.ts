@@ -68,16 +68,17 @@ export type ModelName =
   | 'wallpiece';
 
 /**
- * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
+ * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
  * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
+ * 石段は地面ではなく、隣の石壁の切れの高さに立てる（render/pieces.ts の stairParts）。
  */
-export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep'] as const;
+export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep', 'wallstair'] as const;
 export type PieceBase = (typeof PIECE_BASES)[number];
 /**
  * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
  * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
  */
-export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3] };
+export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3], wallstair: [1, 2, 4] };
 
 /** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
 const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
@@ -230,10 +231,11 @@ export function pieceOf(code: number): { base: PieceBase; v: number; n: number; 
  * 切れごとに焼いた絵は画素の揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（脚・踏み段）のない列の側
  * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
  * 柵は重ねない（どの列にも杭が立ち、重ねると隣の高さに杭の半分が残る。杭と杭の間の細い隙間は、もともと杭の境に見える）。
+ * 石段も重ねない（どの列も踏み面で、重ねると隣の高さに踏み面が二重に出る。切れ目はもともと踏み面の段の境）。
  * 透けて描く時（tight）も重ねない（重ねた列だけ二度塗られて濃くなる）。
  */
 export function pieceRange(base: PieceBase, n: number, p: number, tight = false): [number, number] {
-  if (tight || base === 'palisade') return pieceSpan(MODEL_W[base], n, p);
+  if (tight || base === 'palisade' || base === 'wallstair') return pieceSpan(MODEL_W[base], n, p);
   const key = `${base}:${n}:${p}`;
   let r = ranges.get(key);
   if (!r) {
@@ -251,7 +253,7 @@ export function pieceRange(base: PieceBase, n: number, p: number, tight = false)
 }
 const ranges = new Map<string, [number, number]>();
 /** 切る物の模型の幅（ボクセル）。 */
-const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24 };
+export const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24, wallstair: 16 };
 
 /** 元の模型 src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
 export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number, tight = false): VoxelModel {

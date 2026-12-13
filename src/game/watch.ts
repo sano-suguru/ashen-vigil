@@ -422,16 +422,20 @@ function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
 }
 
 /** 打たれた体から血の出る所：描く所（x・y・z）、血の落ちる面の高さ（surface）、地面に跡の残る所（foot）。 */
-export interface Bleed { x: number; y: number; z: number; surface: number; foot: { x: number; y: number } }
+export interface Bleed {
+  x: number; y: number; z: number; surface: number; foot: { x: number; y: number };
+  /** 上っている台・壁と、上の立つ高さ・体の高さ（地面にいれば無い）。 */
+  perch?: { bid: number; z: number; body: number };
+}
 
 /** 台の上・石段なら血はその面に落ち、梯子にしがみついている間は面がないので梯子の下の地面に落ちる（跡も梯子の下に残す。体の下の地面は台に隠れる）。 */
 function bleedAt(e: Aloft | null | undefined, x: number, y: number): Bleed {
   if (!e) return { x, y, z: 0, surface: 0, foot: { x, y } };
-  const p = poseAt(e), lad = e.perch.ladder;
-  if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo };
+  const p = poseAt(e), lad = e.perch.ladder, perch = { bid: e.perch.bid, z: e.perch.z, body: p.z };
+  if (lad && lookAt(e)?.ladder != null) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: lad.lo, perch };
   // 石段の横の面まで歩き、石段の高さまで上がっている途中（足の下は石段でなく地面。面をよじ登る間の跡は、面の下だと石段に隠れるので登り口に残す）。
-  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: e.perch.side.at[0] <= e.h ? e.perch.foot : { x: p.x, y: p.y } };
-  return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p };
+  if (e.perch.side && e.h < e.perch.side.at[1]) return { x: p.x, y: p.y, z: p.z, surface: 0, foot: e.perch.side.at[0] <= e.h ? e.perch.foot : { x: p.x, y: p.y }, perch };
+  return { x: p.x, y: p.y, z: p.z, surface: p.z, foot: p, perch };
 }
 
 /** 主人公の血の出る所（登り降りの途中も）。 */
