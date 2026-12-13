@@ -187,9 +187,10 @@ describe('聖堂の屋根', () => {
     expect(added).toBeGreaterThan(0);
   });
 
-  it.fails('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
+  test('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
     let bar = 0;
-    for (let z = 55; z < m.h; z++) if (m.get(45, 20, z) && m.get(47, 20, z)) bar++;
+    // 十字は尖塔の頂（z 60）より上。
+    for (let z = 61; z < m.h; z++) if (m.get(45, 20, z) && m.get(47, 20, z)) bar++;
     expect(bar).toBe(1);
   });
 

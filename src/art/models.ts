@@ -1369,8 +1369,10 @@ function chapel(v = 0): VoxelModel {
   spireCourses(m, sp, spi, S);
   const tipZ = spi.top(46, 20);
   // 尖塔の頂の十字（くすんだ金）
-  m.box(46, 20, tipZ + 1, 46, 20, Math.min(m.h - 1, tipZ + 5), C.gold);
-  m.box(45, 20, tipZ + 4, 47, 20, tipZ + 4, shade(C.gold, 0.9));
+  // 頂は模型の高さぎりぎりなので、横木は縦木の上から二つ目に置く（はみ出すと置かれずに消える）。
+  const crossTop = Math.min(m.h - 1, tipZ + 5);
+  m.box(46, 20, tipZ + 1, 46, 20, crossTop, C.gold);
+  m.box(45, 20, crossTop - 1, 47, 20, crossTop - 1, shade(C.gold, 0.9));
   // 四隅の小尖塔
   for (const [cx, cy] of [[tx0, ty0], [tx1, ty0], [tx0, ty1], [tx1, ty1]])
     for (let z = tH + 1; z <= tH + 4; z++) m.put(cx, cy, z, z === tH + 4 ? C.stoneLight[2] : jit(C.stone[0], cx, cy, z));
