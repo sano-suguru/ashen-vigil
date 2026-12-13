@@ -1173,6 +1173,12 @@ function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower
         x += len + 1 + Math.floor(hh(x, y, 7, s) * 3);
       }
     }
+  // 棟瓦（風上の西の端の数枚は飛んでいる）。苔と筋より先に置き、塔のそばの瓦も一緒に塗る。
+  for (let x = r.x0 + 1; x < r.x1; x++) {
+    if (Math.abs(x - crossX) <= 1) continue;
+    if (x < r.x0 + 6 && hh(x, 1, 3, s) < 0.6 * west(x)) continue;
+    m.put(x, ridgeY, peak + 1, S_(jit(shade(0x3a3f45, (x - r.x0) % 2 ? 0.9 : 1.05), x, ridgeY, peak + 1, 0.05, s)));
+  }
   // 色：塔の取り合いの苔と筋、北の斜面の地衣。柱の層をみな塗る（切り口に元の色の帯を残さない）。
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++) {
@@ -1193,12 +1199,6 @@ function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower
         m.put(x, y, z, S_(jit(col, x, y, z, 0.03, s)));
       }
     }
-  // 棟瓦（風上の西の端の数枚は飛んでいる）。
-  for (let x = r.x0 + 1; x < r.x1; x++) {
-    if (Math.abs(x - crossX) <= 1) continue;
-    if (x < r.x0 + 6 && hh(x, 1, 3, s) < 0.6 * west(x)) continue;
-    m.put(x, ridgeY, peak + 1, S_(jit(shade(0x3a3f45, (x - r.x0) % 2 ? 0.9 : 1.05), x, ridgeY, peak + 1, 0.05, s)));
-  }
 }
 
 /** 尖り屋根の、(x, y) の柱がどの面に属するか（いちばん近い縁の向き）。 */
@@ -1229,7 +1229,7 @@ function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): vo
       const low = 1 - (z - r.z0) / (info.top((r.x0 + r.x1) >> 1, (r.y0 + r.y1) >> 1) - r.z0);
       if (hh(x, y, 4, s) >= (face === 'w' ? 0.2 : 0.1) + 0.25 * low) continue;
       const c = m.get(ox, oy, zo);
-      // 尖り屋根の色は素材の印を持たない（ほかのスレートと同じ見え方にする）。
+      // 尖り屋根の色はもとから素材の印を持たないので、足すスレートも同じにする（印を付けると、足した所だけ模様が変わる）。
       if (c && !m.get(ox, oy, zo + 1)) m.put(ox, oy, zo + 1, shade(c & 0xffffff, 0.9));
     }
 }
