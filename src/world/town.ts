@@ -5,7 +5,7 @@
 import { Rng } from '../core/rng';
 import { TOWN_NEAR_RIVER, type TownKind } from './history';
 import { CELL as CELL_ } from '../game/constants';
-import { type Anchor, type Seg, segDistance } from './place';
+import { type Anchor, type Seg, segDistance as segDistance_ } from './place';
 
 /** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
 export const HOUSE_R = 30;
@@ -49,8 +49,8 @@ export interface TownEnv {
 }
 
 const TAU = Math.PI * 2;
-// 水車を向ける水を探す繰り返しで使う（読み込んだ値は、テストでは使うたびに問い合わせる形になり重いので、手元に写す）。
-const CELL = CELL_;
+// 水車小屋の置き場と、水車を向ける水を探す繰り返しで使う（読み込んだ値は、テストでは使うたびに問い合わせる形になり重いので、手元に写す）。
+const CELL = CELL_, segDistance = segDistance_;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
 
@@ -338,7 +338,11 @@ function millSpot(
     const phi = waterDir(best.x, best.y, env, reach);
     return { ...best, rot: millRot(phi != null && Math.cos(phi - river) > 0 ? phi : river), reach };
   }
-  const p = { x: cx + Math.cos(perp) * R * 0.75, y: cy + Math.sin(perp) * R * 0.75 };
+  // どの候補も濡れているか向こう岸なら、入口の脇の外れから中心へ寄せて、乾いた所を探す（それもなければ中心のすぐ脇）。
+  let p = { x: cx + Math.cos(perp) * R * 0.2, y: cy + Math.sin(perp) * R * 0.2 };
+  for (let f = 0.75; f >= 0.2; f -= 0.05) {
+    if (env.water(cx + Math.cos(perp) * R * f, cy + Math.sin(perp) * R * f) >= MARK_R && dryLine(cx, cy, perp, R * f, env)) { p = { x: cx + Math.cos(perp) * R * f, y: cy + Math.sin(perp) * R * f }; break; }
+  }
   return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI, reach: river != null ? reach : 0 };
 }
 
