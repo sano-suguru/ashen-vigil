@@ -3142,7 +3142,10 @@ export class Renderer {
   /** 描く灯り。人を描かない早送りの景色では、人の持つ灯り（松明）を灯さない。 */
   private lightsOf(g: Game): LightSource[] {
     const all = lightSources(g);
-    return g.flowing?.between || this.scenery ? all.filter((l) => !l.person) : all;
+    if (g.flowing?.between || this.scenery) return all.filter((l) => !l.person);
+    // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
+    const kp = heroPose(g), shown = kp && this.heroShown(g);
+    return shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
   }
 
   /** 足場の濃さ（0 なら描かない）。建てている間・増築の間は 1、建ち上がった後は少しの間で消える。 */
@@ -4259,10 +4262,6 @@ export class Renderer {
   }
 
 
-  /**
-   * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
-   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
-   */
   /** 主人公の描く所（heroPose を、石壁の上では壁の切れの高さに合わせた所：shownAloft）。 */
   private heroShown(g: Game): { x: number; y: number; z: number } | null {
     const p = heroPose(g);
@@ -4273,8 +4272,30 @@ export class Renderer {
   private shownAloft(g: Game, p: { x: number; y: number; z: number }, perch: Perch): { x: number; y: number; z: number } {
     const lift = this.cam.ground, b = g.building(perch.bid);
     if (!lift || !b || b.type !== 'stonewall') return p;
-    const w = wallUnder(g, b, p.x, p.y);
+    // 石段の上では石段の壁（石段の下の端は壁の端より少し外に出る）。壁の上に上がってからは、隣の壁の上へも歩く。
+    const w = p.z < perch.z ? b : wallUnder(g, b, p.x, p.y);
     return { x: p.x, y: p.y, z: onWallZ(this.piecesOf(w), lift, w, BUILDING_SCALE, p.x, p.y, p.z) };
+  }
+
+  /**
+   * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
+   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
+   */
+  /** 高さ z（その所の地面から）の (x, y) が石壁の石段か通路の上なら、そこに立つ者と同じ描く高さ（shownAloft）。ほかは z のまま。 */
+  private onStoneZ(g: Game, x: number, y: number, z: number): number {
+    const lift = this.cam.ground;
+    if (!lift || z <= 0) return z;
+    for (const s of g.settlements) {
+      if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;
+      for (const b of g.bOf(s)) {
+        if (b.type !== 'stonewall' || Math.abs(b.x - x) > b.w || Math.abs(b.y - y) > b.w) continue;
+        const c = Math.cos(b.rot), sn = Math.sin(b.rot), u = (x - b.x) * c + (y - b.y) * sn, v = -(x - b.x) * sn + (y - b.y) * c;
+        // 壁の厚みと、内側の石段の幅の内（石段の下の端は壁の端より少し外に出る）。
+        if (Math.abs(u) > b.w / 2 + STAIR_OVER || v < -b.d / 2 || v > STAIR_EDGE) continue;
+        return onWallZ(this.piecesOf(b), lift, b, BUILDING_SCALE, x, y, z);
+      }
+    }
+    return z;
   }
 
   private drawBodyAloft(g: Game, time: number): void {
@@ -4639,7 +4660,8 @@ export class Renderer {
       // 一つ所に出る小さな効果（土埃・火の粉・木屑など）は、手前の持ち上がった台に隠れていれば、台の上に描かない。
       // 広く覆う物（なぎ払い・灰・瘴気）と空を渡る群れ、飛ぶ矢・石（それぞれで測る）は除く。
       if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > f.z + 2) continue;
-      const s = cam.toScreen(f.x, f.y, f.z);
+      // 石壁の石段と通路の上で散る血は、体と同じく壁の切れの高さから（落ちる面も、体の立つ面）。
+      const s = cam.toScreen(f.x, f.y, f.kind === 'blood' && (f.fall ?? f.z) < f.z ? this.onStoneZ(g, f.x, f.y, f.z) : f.z);
       switch (f.kind) {
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
@@ -4963,7 +4985,7 @@ export class Renderer {
       for (const r of g.residents) {
         // 主人公（体を描く）と騎士の住民（描かない。NPC の騎士は下で体の頭の上に出す）は、住民の記録の吹き出しを出さない。
         if (!r.alive || !r.sayText || r.inside != null || r.sayT < 0.25 || r.id === g.heroRid || r.job === 'knight') continue;
-        const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
+        const at = poseOf(g, r), e = at && g.watchPerch.get(r.id), p = at && e ? this.shownAloft(g, at, e.perch) : at; // 見張り台・石壁の上の者は、描く所の頭の上に
         speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
       }
       for (const n of g.npcs) if (npcAfoot(g, n) && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
@@ -5717,15 +5739,25 @@ function clipConvex(p: { x: number; y: number }[], k: readonly { x: number; y: n
   return out;
 }
 
-/** 石壁 b の上を歩く者の (x, y) の下の石壁：b の長さの内なら b、外なら同じ輪の隣の石壁（なければ b）。 */
+/**
+ * 石壁 b の上を歩く者の (x, y) の下の石壁：b の長さの内なら b、外なら同じ輪の立っている石壁のうち、(x, y) にいちばん近いもの
+ * （Watch.perchStep が歩かせるのは、立っている・塞いでいない石壁の上だけ）。
+ */
 function wallUnder(g: Game, b: Building, x: number, y: number): Building {
-  const along = (w: Building) => Math.abs((x - w.x) * Math.cos(w.rot) + (y - w.y) * Math.sin(w.rot));
-  if (along(b) <= b.w / 2) return b;
+  const along = (w: Building) => (x - w.x) * Math.cos(w.rot) + (y - w.y) * Math.sin(w.rot);
+  if (Math.abs(along(b)) <= b.w / 2) return b;
+  const s = g.settlement(b.sid);
+  if (!s) return b;
   let best = b, bd = Infinity;
-  for (const o of g.bOf(g.settlement(b.sid)!)) {
-    if (o.type !== 'stonewall' || along(o) > o.w / 2) continue;
-    const d = Math.abs(-(x - o.x) * Math.sin(o.rot) + (y - o.y) * Math.cos(o.rot));
+  for (const o of g.bOf(s)) {
+    if (o.type !== 'stonewall' || !isStanding(o) || o.plug) continue;
+    // 壁の線分までの遠さ。
+    const t = Math.max(-o.w / 2, Math.min(o.w / 2, along(o)));
+    const d = Math.hypot(x - o.x - Math.cos(o.rot) * t, y - o.y - Math.sin(o.rot) * t);
     if (d < bd) { bd = d; best = o; }
   }
   return best;
 }
+
+/** 石壁の内側の石段の、壁の端より外へ出る長さと、内の縁（壁の線から。game/watch.ts の stairOf・STAIR_FACE）。 */
+const STAIR_OVER = 1.5 * BUILDING_SCALE, STAIR_EDGE = 6 * BUILDING_SCALE;
