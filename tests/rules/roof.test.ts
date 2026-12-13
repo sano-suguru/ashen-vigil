@@ -217,16 +217,26 @@ describe('聖堂の屋根', () => {
 
 
 describe('井戸と見張り台', () => {
-  test('井戸の板屋根は斜面に削って焼き、柱は屋根の表まで上げない（削った板より角が立って突き出る）', () => {
+  test('井戸の板屋根は斜面に削って焼き、柱は屋根の板の二層の下で止める（削った斜面から柱の角が覗かない）', () => {
     const m = buildModel('well', 0);
-    const r = m.shingleRoof!;
-    expect(r.axis).toBe('x');
+    expect(m.shingleRoof!.axis).toBe('x');
     for (const x of [1, 10])
       for (const y of [5, 6]) {
         let z = m.h - 1;
-        while (z > 0 && !m.get(x, y, z)) z--;
-        expect(matOf(m.get(x, y, z)), `${x},${y}`).toBe(MAT.shingle);
+        // 柱の一番上：屋根の板でない一番上の物。
+        while (z > 0 && !(m.get(x, y, z) && matOf(m.get(x, y, z)) !== MAT.shingle)) z--;
+        expect(matOf(m.get(x, y, z + 1)), `${x},${y}`).toBe(MAT.shingle);
+        expect(matOf(m.get(x, y, z + 2)), `${x},${y}`).toBe(MAT.shingle);
       }
+  });
+
+  test('板のずり下がりを持つ屋根は、ずれる三段目が屋根の幅の中にある（小さな屋根では起きない）', () => {
+    for (const [name, v] of [['house', 1], ['storehouse', 0], ['smithy', 1], ['well', 0]] as [ModelName, number][]) {
+      const r = buildModel(name, v).shingleRoof!;
+      const top3 = shingleCourses(r, BUILDING_SCALE)[0].top[3];
+      for (const slip of [r.slipLo, r.slipHi])
+        if (slip[1] > slip[0]) expect(top3, `${name}:${v}`).toBeLessThan(r.halfWidth * BUILDING_SCALE);
+    }
   });
 
   test('見張り台の床は板の印を持ち、火籠の下は煤けて、人の歩く真ん中より暗い', () => {
