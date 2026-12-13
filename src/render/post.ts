@@ -164,11 +164,11 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
   return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s], zoom: cam.zoom };
 }
 
-/** 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が画面で何画素か（dotPx）。 */
-export function dotParams(fm: FogMap): { dM: number[]; dCam: number[]; dotPx: number } {
+/** 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が描く絵で何画素か（dotPx。scale は描く絵の画面に対する大きさ。升がそろうよう整数に丸める）。 */
+export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number } {
   const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN);
   const w = (v: number) => v - Math.floor(v / FLOW_WRAP) * FLOW_WRAP;
-  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: Math.max(1, fm.zoom) };
+  return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: Math.max(1, Math.round(fm.zoom * scale)) };
 }
 
 /**
@@ -311,21 +311,20 @@ const FS: Record<string, string> = {
     uniform vec3 fogDay;
     uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
 ${NOISE}
-    // なめらかなむら（雲の影・霧・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
+    // なめらかなむら（雲の影・光のにじみ・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
     // （なめらかなグラデーションが、ドットで描いた地面や物の上で作った絵のように見えた）。網点は地面の点に張り付ける（dM・dCam。
     // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
-    // 画面の上の点（dotPx 画素の升）で区切る。
+    // 画面の上の点（dotPx 画素の升）で区切る。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
+    // 地面の点の格子が網目のように乗った）。
     uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
-    float worldDither(vec2 d){ HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam; return bayer4(mod(floor(wp), 4.)); }
-    // 画面の点 d（画面の真ん中からのずれ）が乗る地面の点の、真ん中の画面の uv。
-    vec2 dotUv(vec2 d){
+    // 地面の点は塊ごとに CHUNK_OVER だけ引き伸ばして描くので、水の模様（waterRipple）と同じく塊ごとにその分を戻して点を求める。
+    float worldDither(vec2 d){
       HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
-      HP vec2 e = floor(wp) + 0.5 - dCam;
-      HP float det = dM.x * dM.w - dM.y * dM.z;
-      vec2 c = vec2(dM.w * e.x - dM.y * e.y, dM.x * e.y - dM.z * e.x) / det + 0.5;
-      return vec2(c.x, 1. - c.y);
+      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
+      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
+      return bayer4(mod(tx, 4.));
     }
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
@@ -344,8 +343,7 @@ ${WATER}
       float cs = banded(clamp((sk.r - 0.5) * 4. + 0.5, 0., 1.), 1., dth) * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
-      // 灯りの地図は地面の点ごとに点の真ん中で読む（灯りの輪の縁が、点の大きさの階段になる。画面の画素で読むと、なめらかな曲線が絵の上に浮いた）。
-      vec3 lm = texture2D(light, dotUv(sv - 0.5)).rgb;
+      vec3 lm = texture2D(light, uv).rgb;
       vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
       // 灯りの向き（縮めた絵で先に求めてある：ldir）。
       vec4 ld = texture2D(ldir, uv);
@@ -414,7 +412,6 @@ ${WATER}
         float w = fbm(dg * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
-      tn = banded(tn, 0.25, dth);
       float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
       fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
@@ -433,7 +430,9 @@ ${WATER}
       c = mix(c, c * c * (3. - 2. * c), 0.22);
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
-      c *= 1. - banded(dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9, 0.06, bayer4(mod(floor(gl_FragCoord.xy / dotPx), 4.)));
+      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
+      HP vec2 vq = floor(gl_FragCoord.xy / dotPx);
+      c *= 1. - banded(dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9, 0.06, bayer4(mod(vq, 4.)));
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
       HP vec2 fc = floor(gl_FragCoord.xy);
@@ -664,7 +663,7 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
-      ...dotParams(p.fogMap),
+      ...dotParams(p.fogMap, cw / W),
     });
     mark?.('仕上げ：光と霧');
   }
