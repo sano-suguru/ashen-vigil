@@ -1,7 +1,9 @@
 // 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の cutPiece）。
 import { describe, expect, test } from 'vitest';
 import { buildModel, pieceSpan, pieceRange, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
-import { pieceBase, wallPieces, ropeSplit, ropeSpans, PIECE_RISE, ROPE_MIN } from '../../src/render/pieces';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans, stairParts, onWallZ, pieceAt, PIECE_RISE, ROPE_MIN } from '../../src/render/pieces';
+import { stairOf } from '../../src/game/watch';
+import type { Building } from '../../src/game/types';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { model as stackModel } from '../../src/render/stack';
 
@@ -10,7 +12,7 @@ describe('切れの模型', () => {
     // 切れごとに焼いた絵は画素の揃い方が違うので、重ねないと継ぎ目に隙間が透ける。
     for (const base of PIECE_BASES)
       for (const tight of [false, true])
-        for (let v = 0; v < (base === 'fencestep' ? 1 : 3); v++) {
+        for (let v = 0; v < MODEL_VARIANTS[base]; v++) {
         const whole = buildModel(base, v), lap = !tight && base !== 'palisade' ? 1 : 0;
         for (const n of PIECE_COUNTS[base].slice(1)) {
           let x0 = 0;
@@ -135,6 +137,56 @@ describe('切り方', () => {
         expect(p.y).toBeCloseTo(400 + Math.sin(rot) * t, 6);
       });
     }
+  });
+});
+
+describe('坂の石壁の石段（§36）', () => {
+  const S = BUILDING_SCALE, W = 32, WALL_Z = 15 * S;
+  const lift = (x: number, y: number) => 0.3 * x - 0.12 * y;
+  const wall = { x: 400, y: 300, rot: 0.25, w: W * S, type: 'stonewall' } as Building;
+  const along = (x: number, y: number) => (x - wall.x) * Math.cos(wall.rot) + (y - wall.y) * Math.sin(wall.rot);
+
+  test('石段は壁の切れと同じ所で切り、切れごとに隣の壁の切れに合わせる', () => {
+    // 石段は壁の -x の半分に沿うので、石段を半分の数に切れば、切れ目が壁の切れ目と重なる。
+    for (const n of PIECE_COUNTS.stonewall.slice(1)) {
+      const parts = stairParts(n, stairOf(wall).mid, wall.rot, S);
+      expect(parts.map((q) => q.wall)).toEqual(Array.from({ length: n / 2 }, (_, q) => q));
+      for (const q of parts) {
+        const t = along(q.x, q.y) / S + W / 2, [a, b] = pieceSpan(W, n, q.wall);
+        expect(t).toBeGreaterThan(a);
+        expect(t).toBeLessThan(b);
+      }
+    }
+  });
+
+  test('坂でも、石段の上の端は通路の高さに着き、上る者は石段の切れの高さで描く', () => {
+    const pc = wallPieces('stonewall', lift, wall.x, wall.y, wall.rot, W, S);
+    expect(pc.n).toBeGreaterThan(2);
+    const parts = stairParts(pc.n, stairOf(wall).mid, wall.rot, S), st = stairOf(wall);
+    // 石段の切れの立つ高さ（隣の壁の切れの地面の高さ）。
+    const stand = parts.map((q) => lift(pc.at[q.wall].x, pc.at[q.wall].y));
+    // 上の端の切れは、上の端が着く通路の切れ（真ん中の切れ目の -x 側）と同じ高さに立つ。
+    expect(stand[stand.length - 1]).toBe(lift(pc.at[pc.n / 2 - 1].x, pc.at[pc.n / 2 - 1].y));
+    // 石段を上る者（下の端から上の端へ、高さは 0 から壁の上まで）は、いる所の石段の切れの高さに、上った高さを足した所に描く。
+    let gap = 0;
+    for (let i = 0; i <= 40; i++) {
+      const u = i / 40, x = st.foot.x + (st.top.x - st.foot.x) * u, y = st.foot.y + (st.top.y - st.foot.y) * u, z = WALL_Z * u;
+      const t = along(x, y) / S + W / 2;
+      if (t < 0) continue; // 石段の下の端より手前（地面の上）
+      const q = parts.findIndex((p) => { const [a, b] = pieceSpan(W, pc.n, p.wall); return t <= b + 1e-9 && (t > a + 1e-9 || p.wall === 0); });
+      const shown = lift(x, y) + onWallZ(pc, lift, wall, S, x, y, z);
+      if (z >= 2 * S) expect(shown).toBeCloseTo(stand[q] + z, 6);
+      gap = Math.max(gap, Math.abs(lift(x, y) + z - (stand[q] + z)));
+    }
+    expect(gap).toBeGreaterThan(1); // その所の地面の高さに描くと、石段から浮き沈みする坂で確かめている
+    // 壁の上に立つ所（壁の真ん中）は、通路の切れの高さ。
+    expect(lift(wall.x, wall.y) + onWallZ(pc, lift, wall, S, wall.x, wall.y, WALL_Z)).toBeCloseTo(stand[stand.length - 1] + WALL_Z, 6);
+    expect(pieceAt(pc.n, W, S, wall.x, wall.y, wall.rot, wall.x, wall.y)).toBe(pc.n / 2 - 1);
+  });
+
+  test('地面にいる者と切らない壁の上の者は、その所の地面と壁の高さのまま', () => {
+    expect(onWallZ(null, lift, wall, S, wall.x, wall.y, 0)).toBe(0);
+    expect(lift(wall.x + 3, wall.y) + onWallZ(null, lift, wall, S, wall.x + 3, wall.y, WALL_Z)).toBeCloseTo(lift(wall.x, wall.y) + WALL_Z, 6);
   });
 });
 

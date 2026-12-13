@@ -1,7 +1,7 @@
 // 坂に立つ柵・石壁・柵の踏み台を、長さの向きに切って、切れごとにその所の地面に立てる（art/models.ts の cutPiece・模型の wallpiece）。
 // 一枚の絵は足元の一点の高さに描くので、坂の上では高い側の端が手前の地面に沈み、一直線に切り落とされて見えた。
 // 輪に沿って長く続く物なので、家のように土台にならすと、輪に沿って段と土手が続いてしまう。
-import { PIECE_BASES, PIECE_COUNTS, pieceSpan, pieceRange, type PieceBase } from '../art/models';
+import { PIECE_BASES, PIECE_COUNTS, MODEL_W, pieceSpan, pieceRange, pieceVariant, type PieceBase, type ModelName } from '../art/models';
 import type { BuildingType } from '../game/types';
 
 /** 一切れの中で許す地面の高さの差（ワールドの単位）。これより大きく違う所は、もっと細かく切る。手前の地面に沈む分の上限になる。 */
@@ -46,6 +46,53 @@ export function wallPieces(base: PieceBase, lift: (x: number, y: number) => numb
   });
   return { n, at: centre(false), tight: centre(true) };
 }
+
+/**
+ * 長さ w（ボクセル）の物を n に切った時、(x, y) に向き rot で立つ物の、(px, py) を受け持つ切れの番号（長さの向きに測る）。
+ * 切れ目の上では -x 側の切れ：石壁の真ん中の切れ目は、石段の上の端が着く所（そこは壁の真ん中から向きを足して求めるので、
+ * 計算の誤差で切れ目を越えても -x 側にする）。
+ */
+export function pieceAt(n: number, w: number, scale: number, x: number, y: number, rot: number, px: number, py: number): number {
+  const u = ((px - x) * Math.cos(rot) + (py - y) * Math.sin(rot)) / scale + w / 2;
+  for (let p = 0; p < n - 1; p++) if (u <= pieceSpan(w, n, p)[1] + 1e-6) return p;
+  return n - 1;
+}
+
+/**
+ * 石壁を n に切った時の、内側の石段（壁の -x の半分に沿い、壁の真ん中へ上る）の切れ。石段は壁の切れと同じ所で切り（石段の x は、
+ * 壁の x の前半分と同じ）、切れ q は壁の切れ q と同じ高さに立てる：上の端が通路にぴったり着き、上る者の描く高さ（壁の切れの高さ）とも合う。
+ * mid は石段の真ん中（game/watch.ts の stairOf）。返す所は、切れの真ん中（焼いた切れの真ん中）。
+ */
+export function stairParts(n: number, mid: { x: number; y: number }, rot: number, scale: number): { model: ModelName; v: number; x: number; y: number; wall: number }[] {
+  const c = Math.cos(rot), s = Math.sin(rot), w = MODEL_W.wallstair, m = n >> 1;
+  if (m <= 1) return [{ model: 'wallstair', v: 0, x: mid.x, y: mid.y, wall: 0 }];
+  return Array.from({ length: m }, (_, q) => {
+    const [x0, x1] = pieceRange('wallstair', m, q), t = ((x0 + x1) / 2 - w / 2) * scale;
+    return { model: 'wallpiece', v: pieceVariant('wallstair', 0, m, q), x: mid.x + c * t, y: mid.y + s * t, wall: q };
+  });
+}
+
+/** 長さの向きに立つ物の置き方（建物の x・y・向き・長さ）。 */
+type Span = { x: number; y: number; rot: number; w: number };
+
+/** 石壁 w（切り方 pc。切らない壁は null）の (px, py) の所の、壁の切れが立つ地面の高さ。石段と通路はこの高さに立つ。 */
+function wallLift(pc: Pieces | null, lift: (x: number, y: number) => number, w: Span, scale: number, px: number, py: number): number {
+  const at = pc ? pc.at[pieceAt(pc.n, Math.round(w.w / scale), scale, w.x, w.y, w.rot, px, py)] : w;
+  return lift(at.x, at.y);
+}
+
+/**
+ * 石壁 w の石段と通路の上の (x, y) にいる者を描く、その所の地面からの高さ。z は石段の下からの高さ（game/watch.ts の Perch）。
+ * 石段も通路も壁の切れの高さに立つので、その高さに合わせる（その所の地面の高さのままだと、段から浮いたり沈んだりする）。
+ * 登り口から石段の一段目に上がる間に、地面の高さから壁の切れの高さへ移る（登り口で跳ねない）。
+ */
+export function onWallZ(pc: Pieces | null, lift: (x: number, y: number) => number, w: Span, scale: number, x: number, y: number, z: number): number {
+  if (z <= 0) return z;
+  const k = Math.min(1, z / (STAIR_STEP * scale));
+  return z + (wallLift(pc, lift, w, scale, x, y) - lift(x, y)) * k;
+}
+/** 石段の一段目の踏み面の高さ（ボクセル。art/models.ts の wallStair）。 */
+const STAIR_STEP = 2;
 
 /**
  * 杭と縄の一辺（真ん中 (x, y)・向き rot・長さ len）を、坂では短い辺に分ける数。どの短い辺の中でも地面の高さの差が PIECE_RISE に
