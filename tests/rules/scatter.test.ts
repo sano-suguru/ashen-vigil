@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
 import { riverLooks } from '../../src/render/shore';
 import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL, GRID_W, RING_R } from '../../src/game/constants';
 import { valueNoise } from '../../src/core/rng';
 import { B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { newGame, run, fencedOf } from '../helpers/game';
@@ -265,7 +265,8 @@ describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の�
       expect(piles.length).toBeGreaterThan(0);
       const nearPile = (d: P) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
       const nearDeath = (d: P) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
-      const R = site.r;
+      // 瓦礫は場所の円より外の崩れた家の脇にも置くので、場所の円（site.r）ではなく、飾りが跡として撒かれる集落の輪の内で見る。
+      const R = RING_R;
       const all = around(g, s.x, s.y, R + 50).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);
       for (const d of all) if (d.name === 'stones') stones.push(nearPile(d)); else if (d.name === 'bonebits') bones.push(nearDeath(d));
       // 跡の中の一様な点と比べる。

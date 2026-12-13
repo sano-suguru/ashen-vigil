@@ -2,7 +2,7 @@
 // （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { findPath } from '../../src/world/nav';
+import { findPath, standCell, cellCenter } from '../../src/world/nav';
 import { CELL } from '../../src/game/constants';
 import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
@@ -12,9 +12,10 @@ import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
 import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, altarApproach } from '../helpers/game';
+import { seedWith } from '../helpers/worlds';
 
-/** 崩れた大橋のあるシード（シード 1〜8 で最初の物）。 */
-const BRIDGE_SEED = 6;
+/** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
+const BRIDGE_SEED = seedWith((w) => !!w.brokenBridge);
 
 describe('祭壇の主', () => {
   /** 昼に祭壇へ歩いて近づき、主を起こす。 */
@@ -187,8 +188,10 @@ describe('特別な場所と歴史の場所（§17）', () => {
   test('直した大橋は端から端まで歩いて渡れ、また崩れると渡れない（落ちた石と旗竿は渡る道にかからない）', () => {
     const g = new Game(BRIDGE_SEED), w = g.world, bb = w.brokenBridge!;
     const ax = Math.cos(bb.ang), ay = Math.sin(bb.ang), reach = bb.half + 24;
-    const a = { x: bb.x - ax * reach, y: bb.y - ay * reach }, b = { x: bb.x + ax * reach, y: bb.y + ay * reach };
+    // 両の端の少し先の、立てるマスから歩く（端の先に木や岩があれば、そのすぐ脇から）。
+    const end = (t: number) => cellCenter(standCell(w, bb.x + ax * t, bb.y + ay * t));
     const crossing = () => {
+      const a = end(-reach), b = end(reach);
       const path = findPath(w, a.x, a.y, b.x, b.y, -1, 4000);
       // 橋の上を通る短い道だけを数える（遠くの橋や浅瀬を回る道は、渡れたことにしない）。
       return path !== null && path.length * CELL < reach * 2 + 80;

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
-import { BUILD_DEFS, bodyRect, isGate, turnedHalf, DOOR_OUT } from '../../src/game/buildings';
+import { BUILD_DEFS, bodyRect, isGate, turnedHalf } from '../../src/game/buildings';
 import { chooseConstruction, damageBuilding, overlapsAny, tidySteps } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Height from '../../src/game/height';
@@ -234,39 +234,37 @@ describe('踏み台を据える（§36）', () => {
     toDay(g);
     // 東西の柵（踏み台を回して据える）と、離れたもう一つの柵。
     const standing = g.bOf(s).filter((b) => b.type === 'palisade' && !isGate(b.type) && b.progress >= 1 && !b.broken);
-    const f1 = standing.find((b) => Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
-    const f2 = standing.find((b) => Math.hypot(b.x - f1.x, b.y - f1.y) > 200)!;
-    for (const f of [f1, f2]) for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b);
-    // f1 に据える所を確かめてから、体の真ん中か戸口のマスを塞ぐ。
-    const at = planStep(g, s, f1);
-    const { x, y, w, d, rot, doorX, doorY } = at;
-    g.removeBuilding(at);
-    let k = part === '体' ? g.world.cellOf(x, y) : g.world.cellOf(doorX, doorY);
-    if (part === '戸口') {
-      // 塞ぐのは、踏み台の体には掛からない戸口の側のマス（体だけを見ても塞がって見えない）。
-      // 戸口のマスが体にも掛かるか（マスとの位置合わせによる）の時は、戸口の側の帯のほかのマス。
-      const c = Math.cos(rot), sn = Math.sin(rot), side = Math.sign(-sn * (doorX - x) + c * (doorY - y)) || 1;
-      const touchesBody = (kk: number) => {
-        const x0 = (kk % GRID_W) * CELL, y0 = Math.floor(kk / GRID_W) * CELL;
-        const cell = [[x0, y0], [x0 + CELL, y0], [x0 + CELL, y0 + CELL], [x0, y0 + CELL]];
-        const body = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + c * a - sn * b, y + sn * a + c * b]);
-        return [[1, 0], [0, 1], [c, sn], [-sn, c]].every(([ax, ay]) => {
-          const pa = cell.map(([px, py]) => px * ax + py * ay), pb = body.map(([px, py]) => px * ax + py * ay);
-          return Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) > 1e-6;
-        });
-      };
-      if (touchesBody(k)) {
-        k = -1;
-        const ly = side * (d / 2 + DOOR_OUT - 0.5);
-        for (let lx = -w / 2; lx <= w / 2 && k < 0; lx += 1) {
-          const kk = g.world.cellOf(x + c * lx - sn * ly, y + sn * lx + c * ly);
-          if (!touchesBody(kk)) k = kk;
-        }
+    const clear = (f: Building) => { for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b); };
+    /** 戸口のマスの内で、踏み台の体に掛かる点の数。 */
+    const doorInBody = ({ x, y, w, d, rot, doorX, doorY }: Building) => {
+      const k = g.world.cellOf(doorX, doorY), C = CELL, GW = GRID_W, x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C, c = Math.cos(rot), sn = Math.sin(rot);
+      let n = 0;
+      for (let yy = y0 + 0.5; yy < y0 + C; yy++) for (let xx = x0 + 0.5; xx < x0 + C; xx++) {
+        const lx = c * (xx - x) + sn * (yy - y), ly = -sn * (xx - x) + c * (yy - y);
+        if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= d / 2) n++;
       }
-      expect(k).toBeGreaterThanOrEqual(0);
+      return n;
+    };
+    // f1 に据える所を確かめてから、体の真ん中か戸口のマスを塞ぐ。
+    //   戸口を塞ぐ時は、戸口のマスが踏み台の体に掛からない柵を選ぶ（体だけを見ても塞がって見えないことを確かめるため。掛かるかは柵とマスの並びによる）。
+    let f1: Building | undefined, at: Building | undefined;
+    for (const f of standing.filter((b) => Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)) {
+      const was = f.struckNights;
+      clear(f);
+      const p = planStep(g, s, f);
+      expect(p.fence).toBe(f.id);
+      if (part === '体' || doorInBody(p) === 0) { f1 = f; at = p; break; }
+      g.removeBuilding(p);
+      f.struckNights = was;
     }
+    expect(f1, part === '戸口' ? '戸口のマスが踏み台の体に掛からない東西の柵がある' : '東西の柵がある').toBeTruthy();
+    const f2 = standing.find((b) => Math.hypot(b.x - f1!.x, b.y - f1!.y) > 200)!;
+    clear(f2);
+    const { x, y, doorX, doorY } = at!;
+    g.removeBuilding(at!);
+    const k = part === '体' ? g.world.cellOf(x, y) : g.world.cellOf(doorX, doorY);
     g.world.baseNav[k] = N_BLOCK;
-    f1.struckNights = 3;
+    f1!.struckNights = 3;
     f2.struckNights = 1;
     let st: Building | null = null;
     for (let i = 0; i < 12 && !st; i++) {

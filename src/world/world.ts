@@ -8,7 +8,7 @@ import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/r
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
-import { CliffMap, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
+import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
@@ -30,6 +30,8 @@ const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
+// 集落の置き場を選ぶ時に、候補ごとに何百回も坂を測る。
+const rampLift = rampLift_, CLIFF_RISE = CLIFF_RISE_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
 /** 崖の帯のマスを、まだ測っていない印（World.cliffMemo。等高線の番号は Int8Array に入れるので、等高線の数はこれより少なくなければならない。いまは二つ）。 */
@@ -224,6 +226,10 @@ export function snapAngle(a: number): number {
 export const ROAD_IN = 40, ROAD_OUT = 30;
 /** 門の前で水際から離す幅（道を塗る半分の幅より少し広く。道が岸の水にかからない）。 */
 const GATE_DRY = 10;
+/** 集落を開く時に決まった所に建つ物（聖堂・掲示板・井戸・最初の家。settlement.ts）を囲む円の、中心からのずれと半径。slopeCost で坂を測る。 */
+const SLOPE_CORE_DX = -15, SLOPE_CORE_DY = 15, SLOPE_CORE_R = 140;
+/** slopeCost で、輪の中の坂を真ん中の坂より軽く見る重み。 */
+const SLOPE_RING_W = 0.3;
 /** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通る値段。 */
 const RING_ROAD_GAP = 12, RING_ROAD_COST = 400;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
@@ -626,6 +632,27 @@ export class World {
   }
 
   /**
+   * 集落をここに開くと、どれだけ坂にかかるか（等高線一本ぶんの段が 1）。置き場の点から引く、ゆるい好みに使う。
+   * 開く時に決まった所に建つ物（聖堂・掲示板・井戸・最初の家）は置き場でしか坂から外せないので重く、輪の縁は建物の置き場（findSpot）でも避けられるので軽く見る。
+   * 高地には輪がまるごと平らな所がほとんどないので、平らでない所を除くのではなく、坂の少ない所へ寄せるだけにする。
+   */
+  slopeCost(x: number, y: number): number {
+    const t = this.terrain, levels = t.cliffLevels;
+    const rise = (cx: number, cy: number, r: number, step: number): number => {
+      let lo = Infinity, hi = -Infinity;
+      for (let dy = -r; dy <= r; dy += step)
+        for (let dx = -r; dx <= r; dx += step) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const h = rampLift(t, levels, cx + dx, cy + dy);
+          if (h < lo) lo = h;
+          if (h > hi) hi = h;
+        }
+      return hi - lo;
+    };
+    return (rise(x + SLOPE_CORE_DX, y + SLOPE_CORE_DY, SLOPE_CORE_R, 20) + rise(x, y, RING_RADII[0], 25) * SLOPE_RING_W) / CLIFF_RISE;
+  }
+
+  /**
    * 集落の門の前が水から離れているか。始まりの三つの集落は満たす所を先に選び（なければ濡れた所も使う）、開拓で空いた土地に開く集落は満たす所にだけ開く。
    * 東西の門ごとに、いまの門から輪を広げた先の門を通り、道筋を探し始める一番外の門の外の点まで（genRoads の道もこの線をたどる）。
    * そこが水の中だと、道は門とつながらずに水から始まる。道を引かない開拓の集落では、そこが一番外の門を出てすぐの所になる。
@@ -685,6 +712,10 @@ export class World {
           const out = this.terrain.biomeAround(x, y, 640);
           if (out === B_FARM || out === B_FOREST) s += 1;
         }
+        // 平らな所を少し好む（坂の一段が、中心から 900 遠いのと同じくらい）。土地は先に引いたので、土地の出やすさは変わらない。
+        // 測るのが重いので、引く前でも今までの一番（濡れた所の一番も）に届かない所は測らない。
+        if (s <= bs && s <= ws) continue;
+        s -= this.slopeCost(x, y);
         // 門の前はくじの後に見る（前に除くとくじの進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
         if (!this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
         if (s > bs) { bs = s; best = { x, y, biome: b }; }
@@ -702,6 +733,7 @@ export class World {
     const spread = this.mods.startSpread;
     for (let n = 0; n < 2; n++) {
       let best: { x: number; y: number; biome: Biome } | null = null, bs = -1e9;
+      const cands: { x: number; y: number; biome: Biome; s: number }[] = [];
       for (let tries = 0; tries < 700; tries++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(1100, 1800) * spread;
         const x = this.vx + Math.cos(a) * d, y = this.vy + Math.sin(a) * d * 0.6;
@@ -714,9 +746,21 @@ export class World {
         if (b === B_BATTLE) s -= 10;
         // 門の前が水に掛かる所は、ほかに置ける所がない時だけ（集落の数を欠かさない）。
         if (!this.gateFrontDry(x, y)) s -= 100;
+        cands.push({ x, y, biome: b, s });
         if (s > bs) { bs = s; best = { x, y, biome: b }; }
       }
-      if (best) this.starts.push(best);
+      // 土地が決まってから、その土地の中で平らな所を少し好む（坂の一段が、くじの幅ひとつ分）。
+      // 土地を選ぶ点に混ぜると、坂の多い高地が平らな土地に負け続け、高地の集落がなくなった。
+      if (best) {
+        const b = best.biome, floor = bs - 1;
+        let fs = -1e9;
+        for (const c of cands) {
+          if (c.biome !== b || c.s < floor) continue;
+          const f = c.s - this.slopeCost(c.x, c.y);
+          if (f > fs) { fs = f; best = { x: c.x, y: c.y, biome: b }; }
+        }
+        this.starts.push(best);
+      }
     }
   }
 
