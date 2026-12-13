@@ -4651,9 +4651,12 @@ export class Renderer {
       const p = f.t / f.life;
       // 一つ所に出る小さな効果（土埃・火の粉・木屑など）は、手前の持ち上がった台に隠れていれば、台の上に描かない。
       // 広く覆う物（なぎ払い・灰・瘴気）と空を渡る群れ、飛ぶ矢・石（それぞれで測る）は除く。
-      if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > f.z + 2) continue;
-      // 石壁の石段と通路の上で散る血は、体と同じく壁の切れの高さから（落ちる面も、体の立つ面）。
-      const s = cam.toScreen(f.x, f.y, f.z + this.fxLift(g, f));
+      // 高い所で散る血は、体と同じだけずらした所から（fxLift）。
+      const lift = this.fxLift(g, f), fz = f.z + lift;
+      if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > fz + 2) continue;
+      const s = cam.toScreen(f.x, f.y, fz);
+      // 血の落ちる分：立つ面（体と同じだけずれている）へ落ちる血は面まで、地面へ落ちる血（石段の横の面をよじ登る間・梯子）は、ずらさない地面まで。
+      const fall = f.fall != null && f.fall < f.z ? f.fall : f.z + lift;
       switch (f.kind) {
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
@@ -4730,7 +4733,7 @@ export class Renderer {
             const t = Math.min(1, p * 1.6), al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             for (let i = 0; i < 8; i++) {
               const h = fxHash(f, i), a = (i % 2 ? 0 : Math.PI) + (h - 0.5) * 1.4, sp = (3 + fxHash(f, i + 5) * 8) * z;
-              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * (f.fall ?? f.z) * z;
+              const up = Math.sin(t * Math.PI) * (2 + fxHash(f, i + 9) * 4) * z, drop = t * fall * z;
               const sz = Math.max(1, Math.round((i % 3 === 0 ? 2 : 1) * z));
               ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
               ctx.fillRect(Math.round(s.x + Math.cos(a) * sp * t), Math.round(s.y + Math.sin(a) * sp * t * 0.6 - up + drop), sz, sz);
@@ -4740,11 +4743,11 @@ export class Renderer {
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
           // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = (f.fall ?? f.z) * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          const base = Math.atan2(uy, ux), fallPx = fall * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
             const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
             const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;
-            const drop = Math.min(1, p * 1.6) * fall;
+            const drop = Math.min(1, p * 1.6) * fallPx;
             const sz = Math.max(1, Math.round((i % 4 === 0 ? 2 : i % 4 === 1 ? 1.5 : 1) * z));
             const al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
             ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
