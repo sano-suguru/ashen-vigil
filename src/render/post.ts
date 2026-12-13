@@ -356,6 +356,7 @@ ${WATER}
     // 網点をかける地面の画素か：面の向きの絵の、地面の高さの印（B が 255、R が ZCODE_R 以上。物の面の向きは長さ 1 なので、B が 255 なら R はほぼ 128）。
     // 印は画素ごとに違う値なので、なめらかに引かずに画素の真ん中で引いた値（z）で見る。
     bool isGround(vec4 z){ return z.b > ${(254.5 / 255).toFixed(5)} && z.r > ${((ZCODE_R - 0.5) / 255).toFixed(5)}; }
+    vec3 upright(vec4 z){ return isGround(z) ? vec3(0.5, 0.5, 1.) : z.rgb; }
     HP float liftOf(vec4 z){ return floor(z.r * 255. + 0.5) - ${ZCODE_R.toFixed(1)} + floor(z.g * 255. + 0.5) / 256.; }
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
@@ -363,11 +364,14 @@ ${WATER}
       vec2 px = sv * res;
       // 空と霧の模様（縮めた絵で先に求めてある：sky）。
       vec4 sk = texture2D(sky, uv);
-      vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
-      // 地面の高さの印（と、なめらかに引いて混ざった所）は、上向きの面として照らす（長さ 1 の面の向きは、z が 0.98 を超えれば x は 0.2 より小さい）。
-      if (N.z > 0.98 && N.x > 0.2) N = vec3(0., 0., 1.);
+      // 面の向きは、まわりの四つの画素の真ん中で引いて自分で混ぜる。地面の画素は高さの印なので、混ぜる前に上向きに置き換える
+      // （なめらかに引くと、物の縁で印が物の面の向きと混ざり、横に大きく傾いた向きになって、縁が日や月に照らされた）。
       HP vec2 fq = gl_FragCoord.xy / outRes;
+      HP vec2 nt = fq * nrmRes - 0.5, n0 = floor(nt);
+      vec2 nf = nt - n0;
       vec4 zc = texture2D(nrm, (floor(fq * nrmRes) + 0.5) / nrmRes);
+      vec3 N = mix(mix(upright(texture2D(nrm, (n0 + 0.5) / nrmRes)), upright(texture2D(nrm, (n0 + vec2(1.5, 0.5)) / nrmRes)), nf.x),
+                   mix(upright(texture2D(nrm, (n0 + vec2(0.5, 1.5)) / nrmRes)), upright(texture2D(nrm, (n0 + 1.5) / nrmRes)), nf.x), nf.y) * 2. - 1.;
       // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = isGround(zc) && dotPx >= 2.;
