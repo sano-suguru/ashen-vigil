@@ -115,20 +115,24 @@ async function partB(p) {
   // 話しかける相手は、F が話しかけられる住民（外にいて、騎士でなく、見張り台に上っていない。interact.ts の findTarget）。
   // 当てはまる住民がいなければ、その集落に一人足す。
   await p.evaluate(() => {
-    window.__notHero = (g, x) => x.id !== g.body.rid && x.id !== g.heroRid;
-    window.__talkable = (g, x) => x.alive && x.inside == null && window.__notHero(g, x) && x.job !== 'knight' && !g.watchPerch.has(x.id);
+    window.__notHero = (g, x) => x.id !== g.body.rid && x.job !== 'knight'; // 騎士も選ばない（騎士の数が後の場面に写る）
+    window.__talkable = (g, x) => x.alive && x.inside == null && window.__notHero(g, x) && !g.watchPerch.has(x.id);
     window.__adult = (g, ok, sid = g.homeSid) => {
       const s = g.settlement(sid);
       return g.rOf(s).find((x) => x.alive && x.age >= 15 && x.job !== 'priest' && ok(x)) ?? g.makeResident(s.id, 'm', 32, 'farmer', 'founder', s.x + 20, s.y + 40);
     };
     // 夜の場面（05 の夜襲など）で噛まれた主人公の感染を消す。撮るための感染ではなく、時計を進める場面（28 の冬）で死ぬ日を過ぎ、
     // 一生が終わって後の場面が撮れなくなる。画面の下の「感染」も、後の場面に写らない。
-    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) { me.infectedDay = undefined; me.treatedDay = undefined; } }; // funeral.ts の treatInfection と同じ形
+    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) { me.infectedDay = undefined; me.treatedDay = undefined; } }; // 感染の印だけを消す（治した記録は残さない）
     window.__thawDay = async (g) => {
       window.__cureHero(g);
       const { seasonOf, seasonDay } = await import('/src/game/time.ts');
       const d = g.clock.day;
-      if (seasonOf(g.cal, d) === 3) g.clock.day = d - seasonDay(g.cal, d) + g.cal.plan[3];
+      if (seasonOf(g.cal, d) !== 3) return false;
+      g.clock.day = d - seasonDay(g.cal, d) + g.cal.plan[3];
+      // 撮るために感染させた住民（21）も消す。時計を大きく進めると、後の場面の夕暮れに感染で死ぬ。
+      for (const x of g.residents) if (x.alive && x.infectedDay != null) { x.infectedDay = undefined; x.treatedDay = undefined; }
+      return true;
     };
   });
   await p.waitForTimeout(500);
@@ -530,7 +534,7 @@ async function partB(p) {
     g.undead.length = 0;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 140) g.update(1 / 30, null);
-    await window.__thawDay(g); g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    window.__thawed23 = await window.__thawDay(g); g.weather = 'clear'; g.applyWeather(); g.banner = null;
     const s = g.world.sites.filter((o) => !o.purified && o.kind === 'graveyard').sort((a, b) => b.r - a.r)[0] ?? g.world.sites.find((o) => !o.purified);
     for (let i = 0; i < 12; i++) window.__fu.updateBlight(g, true);
     g.siteState[s.id].guardDay = g.clock.day;
@@ -539,7 +543,8 @@ async function partB(p) {
   });
   await p.waitForTimeout(1500);
   // 冬から春へ進めた時は、雪の溶けた地面になるまで待つ。
-  const thaw23 = PARTS.b.slice(PARTS.b.indexOf('23_blight')).some(want) ? await settleGround(p, '23_blight') : () => {};
+  const moved23 = await p.evaluate(() => window.__thawed23);
+  const thaw23 = moved23 && PARTS.b.slice(PARTS.b.indexOf('23_blight')).some(want) ? await settleGround(p, '23_blight') : () => {};
   const end23 = await shot(p, 'b', '23_blight');
   await thaw23();
   if (end23) return;
