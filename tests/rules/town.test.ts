@@ -119,8 +119,10 @@ describe('町の跡の骨組み', () => {
     // 町の東、中心から 300 の所から先が川（町の円の外、TOWN_NEAR_RIVER の内）。
     const cx = 1000, cy = 1000, R = 170;
     const env: TownEnv = { water: (x) => cx + 300 - x, height: () => 0 };
+    // 入口が西（π）の時は、聖堂の跡が東の奥（川の側）に建つ。
     for (const entry of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      const { mark } = planTown(new Rng(7), 0, 'mill', cx, cy, R, entry, env);
+      const { mark, chapel } = planTown(new Rng(7), 0, 'mill', cx, cy, R, entry, env);
+      expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), '聖堂の跡の上には建たない').toBeGreaterThanOrEqual(70);
       expect(mark.x - cx, '川の側（東）の外れ').toBeGreaterThan(R * 0.5);
       // 水車（模型の南、+y）が川（東、+x）へ向く。
       const dx = -Math.sin(mark.rot);

@@ -54,14 +54,17 @@ export const doorRot = (phi: number): number => phi - Math.PI / 2;
 /** 水車小屋の回転：水車のある面（模型の南）を向き φ へ向ける。戸口は反対の北の面にある。 */
 const millRot = (phi: number): number => doorRot(phi);
 
-/** 近くに川があれば、水車をいちばん近い水へ向ける回転（通りを避けて寄せた先で、川の向きを測り直す）。 */
-function towardWater(x: number, y: number, env: TownEnv): number | null {
-  let best = env.water(x, y), phi: number | null = null;
-  for (let i = 0; i < 16; i++) {
-    const a = i * (TAU / 16), e = env.water(x + Math.cos(a) * 60, y + Math.sin(a) * 60);
-    if (e < best) { best = e; phi = a; }
+/**
+ * reach の内に水があれば、水車をいちばん近い水へ向ける回転。置き場を決めた後・通りを避けて寄せた後・低い所へ回った後に、川の向きを測り直す。
+ * 川べりの町は中心から TOWN_NEAR_RIVER の内に水がある所から選ぶので、町の円の外の川も見る（見ないと、川に背を向けて建った）。
+ */
+function towardWater(x: number, y: number, env: TownEnv, reach: number): number | null {
+  let bd = Infinity, phi: number | null = null;
+  for (let i = 0; i < 32; i++) {
+    const a = i * (TAU / 32);
+    for (let d = 0; d <= reach && d < bd; d += 8) if (env.water(x + Math.cos(a) * d, y + Math.sin(a) * d) < 0) { bd = d; phi = a; break; }
   }
-  return phi == null || best > 60 ? null : millRot(phi);
+  return phi == null ? null : millRot(phi);
 }
 
 /**
@@ -258,7 +261,7 @@ function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx:
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
         // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
-        if (kind === 'mill') return { x, y, rot: towardWater(x, y, env) ?? m.rot };
+        if (kind === 'mill') return { x, y, rot: towardWater(x, y, env, TOWN_NEAR_RIVER + R) ?? m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
@@ -300,14 +303,19 @@ function markSpot(
           if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
       }
-      // 川が町の円の少し外（TOWN_NEAR_RIVER の内）にある時は、川の側の町の外れに建て、水車を川へ向ける。
-      // 町の円の中だけを見ると、すぐ外の川に背を向けて建った。置く所と中心の間が乾いている時だけ（水の上や向こう岸に建てない）。
-      const far = w ? null : riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
+      // 水車小屋は、川が町の円の外（TOWN_NEAR_RIVER の内）にあっても、川の側の町の外れに建てる。聖堂の跡と市から離し、
+      // 中心との間に水のない所（水の上や向こう岸に建てない）。渡し場は岸に立つ物なので、岸に置けなければ低い外れへ。
+      const far = kind === 'mill' ? riverward(cx, cy, R, env, TOWN_NEAR_RIVER) : null;
       if (far) {
-        const p = at(far.a, R * 0.75);
-        let dry = env.water(p.x, p.y) >= 26;
-        for (let k = 0; dry && k <= 10; k++) dry = env.water(cx + (p.x - cx) * (k / 10), cy + (p.y - cy) * (k / 10)) >= 0;
-        if (dry) return { ...p, rot: kind === 'mill' ? millRot(far.a) : doorRot(far.a + Math.PI) };
+        for (const da of [0, 0.3, -0.3, 0.6, -0.6])
+          for (const f of [0.75, 0.65, 0.85]) {
+            const p = at(far.a + da, R * f);
+            if (env.water(p.x, p.y) < 26 || Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
+            if (market && Math.hypot(p.x - market.x, p.y - market.y) < market.r + MARK_R + 8) continue;
+            let dry = true;
+            for (let d = 0; dry && d <= R * f; d += 8) dry = env.water(cx + Math.cos(far.a + da) * d, cy + Math.sin(far.a + da) * d) >= 0;
+            if (dry) return { ...p, rot: towardWater(p.x, p.y, env, TOWN_NEAR_RIVER + R) ?? millRot(far.a) };
+          }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
       let best = at(perp, R * 0.75), bh = 1e9;
@@ -318,8 +326,8 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      // 水車小屋は戸口を通りへ向け、水車をその反対（低い外れ）へ向ける。
-      return { ...best, rot: kind === 'mill' ? facing(best.x, best.y) + Math.PI : facing(best.x, best.y) };
+      // 水車小屋は、届く所に川があれば水車を川へ、なければ戸口を通りへ向けて水車をその反対（低い外れ）へ向ける。
+      return { ...best, rot: kind === 'mill' ? towardWater(best.x, best.y, env, TOWN_NEAR_RIVER + R) ?? facing(best.x, best.y) + Math.PI : facing(best.x, best.y) };
     }
     case 'inn': {
       // 通りの入口の脇。
