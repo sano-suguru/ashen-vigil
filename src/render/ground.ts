@@ -869,6 +869,11 @@ export class Ground {
   readonly lift: LiftField;
   /** 持ち上げた網に貼って描く WebGL（使えなければ null、まだ作っていなければ undefined）。 */
   private gl: GroundGL | null | undefined;
+  /**
+   * 小さな絵（水面の照り返し・流れの絵）を描く WebGL（作れなければ gl で描く）。写す時はブラウザが WebGL の canvas 全体を読み返すので、
+   * 場面の大きさの canvas で描くと、小さな絵でも場面の大きさの分だけ重い（GPU のない環境では一回ごとに十数 ms）。
+   */
+  private glSmall: GroundGL | null | undefined;
   /** このフレームに描く塊（WebGL に渡す）。 */
   private glList: (GlChunk & { e: Chunk })[] = [];
   /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
@@ -899,7 +904,12 @@ export class Ground {
   get lifted(): boolean {
     if (this.gl === undefined) this.gl = GroundGL.create(this.lift);
     // 文脈を失ったら、この地面はそれからずっと平らに 2D で描く。
-    if (this.gl?.lost) this.gl = null;
+    if (this.gl?.lost) {
+      this.gl = null;
+      // 平らに描く間は小さな絵も 2D で描くので、その WebGL も手放す。
+      this.glSmall?.dispose();
+      this.glSmall = null;
+    }
     return !!this.gl;
   }
 
@@ -907,6 +917,8 @@ export class Ground {
   dispose(): void {
     this.gl?.dispose();
     this.gl = null;
+    this.glSmall?.dispose();
+    this.glSmall = null;
   }
 
   /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */
@@ -923,12 +935,20 @@ export class Ground {
     return out;
   }
 
+  /** layer を描く WebGL。 */
+  private glFor(layer: string): GroundGL {
+    if (layer !== 's' && layer !== 'f') return this.gl!;
+    if (this.glSmall === undefined) this.glSmall = GroundGL.create(this.lift);
+    if (this.glSmall?.lost) this.glSmall = null;
+    return this.glSmall ?? this.gl!;
+  }
+
   /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
   /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
   /** alpha を渡すと、写した絵をその濃さで重ねる。 */
   /** withZ なら、地面の点の高さの印も描いておく（drawLift が写す）。 */
   private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
-    const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
+    const gl = this.glFor(layer), W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
     let x0 = 0, y0 = 0, x1 = W, y1 = H;
     if (box) {
@@ -1130,6 +1150,7 @@ export class Ground {
       // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
       const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
+      this.glSmall?.forget(f.x0, f.y0, f.x1, f.y1);
     }
     d.length = 0;
   }
@@ -1142,7 +1163,10 @@ export class Ground {
     const changed = this.lift.setPads(spots);
     if (!changed.length) return;
     this.netGen++;
-    for (const r of changed) this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+    for (const r of changed) {
+      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+      this.glSmall?.forget(r.x0, r.y0, r.x1, r.y1);
+    }
   }
 
   /** 範囲にかかる塊の絵を焼き直す。 */
@@ -1502,7 +1526,10 @@ export class Ground {
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
     // しばらく使わなかった絵と網を捨てる。覚えた地面の絵を写している間は WebGL で描かないので、数えない（動き出した時に全部作り直さない）。
-    if (gl && !this.still.held) this.gl!.sweep();
+    if (gl && !this.still.held) {
+      this.gl!.sweep();
+      this.glSmall?.sweep();
+    }
   }
 }
 
