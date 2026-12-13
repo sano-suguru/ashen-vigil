@@ -11,7 +11,7 @@ import { pieceBase, wallPieces, ropeSplit, ropeSpans, type Pieces } from './piec
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
-import { ashAt, dustAt, LANE_MEAN } from './airborne';
+import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
@@ -181,7 +181,7 @@ const viewHas = inView_;
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
 import * as Wx from '../game/weather';
-const ashAt_ = ashAt, dustAt_ = dustAt;
+const ashAt_ = ashAt, dustAt_ = dustAt, prepareAirborne_ = prepareAirborne;
 /**
  * 灰と塵の多さ（濃さ 1 の所に、一様に出した時の何倍を出すか）。灰は筋に分けても荒野の中の総数が変わらないよう、筋の平均で割る。
  * 塵は乾いた土の上に寄せるので、そこでは一様だった時より濃くする。
@@ -661,6 +661,8 @@ export class Renderer {
   setWorld(g: Game): void {
     this.ground?.dispose();
     this.ground = new Ground(g.world);
+    // 灰の荒野の広がりの地図も、ここで作っておく（最初に灰を描くフレームで作ると、そのフレームが重い）。
+    prepareAirborne_(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
     this.warmKey = this.warmQuick = '';
     this.prints = new SnowPrints();
