@@ -338,6 +338,8 @@ ${NOISE}
 ${WATER}
 #endif
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
+    // 地面の画素か：面の向きの絵の地の色（rgb(128,128,255)。物の上を向いた面は stack.ts の N_UP でわずかに傾けてある）。
+    bool isGround(vec3 n){ return abs(n.x - 0.0039) < 0.004 && abs(n.y - 0.0039) < 0.004 && n.z > 0.98; }
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
@@ -345,9 +347,9 @@ ${WATER}
       // 空と霧の模様（縮めた絵で先に求めてある：sky）。
       vec4 sk = texture2D(sky, uv);
       vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
-      // 網点は地面の画素にだけかける（建物や人の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
+      // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
-      bool dg = N.z > 0.98 && dotPx >= 2.;
+      bool dg = isGround(N) && dotPx >= 2.;
       // 描く絵は低画質では場面の半分の大きさ（oScale）。
       HP vec2 fq = gl_FragCoord.xy / (res * oScale);
       float dth = dg ? worldDither(vec2(fq.x, 1. - fq.y) - 0.5) : 0.5;

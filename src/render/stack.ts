@@ -1447,8 +1447,8 @@ export function packNormal(x: number, y: number, z: number): number {
   return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
 }
 
-/** 上を向いた面。 */
-const N_UP = packNormal(0, 0, 1);
+/** 上を向いた面。地面（面の向きの絵の地の色 rgb(128,128,255)）と見分けられるよう、ごくわずかに傾けた値で書く（仕上げは地面にだけ網点をかける）。 */
+const N_UP = packNormal(0, 0.016, 1);
 
 /**
  * 側面の向き：隣（東西南北）が空いている向きを足し、モデルの回り（c, s）で画面の向きへ回す。
