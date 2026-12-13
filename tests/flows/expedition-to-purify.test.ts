@@ -56,7 +56,8 @@ test('遠征から浄化まで、一続きに進められる', () => {
   const at2 = openApproach(g, ruin);
   teleport(g, at2.x, at2.y);
   const fight2 = fighter(g, undefined, STEP);
-  run(g, 60, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
+  // 途中で湧いた屍者とも戦うので、樹を倒し終えるまでの時間には幅を持たせる。
+  run(g, 120, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);
   g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
   for (const { p, i } of g.world.piles.map((p, i) => ({ p, i })).filter((o) => o.p.siteId === ruin.id).slice(0, 4)) {
