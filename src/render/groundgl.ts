@@ -4,7 +4,7 @@
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
-import { PAD_HARD, TERRACE, TERRACE_FLAT, TERRACE_SLOPE, TERRACE_NEAR, TERRACE_FAR, TERRACE_WALL_LO, TERRACE_WALL_HI, type LiftField } from './lift';
+import { PAD_HARD, TERRACE, TERRACE_FLAT, TERRACE_SLOPE, TERRACE_NEAR, TERRACE_FAR, TERRACE_WALL_LO, TERRACE_WALL_HI, TERRACE_PAD_NEAR, TERRACE_PAD_FAR, TERRACE_EPS, type LiftField } from './lift';
 
 // 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
 const PAD_SOFT = PAD_HARD - 0.5;
@@ -102,11 +102,12 @@ void main() {
   // 網の目で高さを段に切ると、段の縁が網の目に沿ってぎざぎざになった。段に見せない所（平らな所・崖の壁とその縁・土台の石積み）へは、
   // ずらす分をなだらかに 0 へ戻す（その境で絵が跳ばないように）。歩く・立つ高さは render/lift.ts の LiftField.stepped で同じに切る。
   float tk = smoothstep(${TERRACE_FLAT.toFixed(4)}, ${TERRACE_SLOPE.toFixed(4)}, s);
-  tk *= mix(1.0, smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x)), smoothstep(${TERRACE_WALL_LO.toFixed(2)}, ${TERRACE_WALL_HI.toFixed(2)}, v_wall.y));
+  float tn = v_wall.z > ${(PAD_HARD - 0.5).toFixed(1)} ? smoothstep(${TERRACE_PAD_NEAR.toFixed(1)}, ${TERRACE_PAD_FAR.toFixed(1)}, v_wall.x) : smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x));
+  tk *= mix(1.0, tn, smoothstep(${TERRACE_WALL_LO.toFixed(2)}, ${TERRACE_WALL_HI.toFixed(2)}, v_wall.y));
   if (tk > 0.0) {
-    const float S = ${TERRACE.toFixed(6)};
+    const float S = ${TERRACE.toFixed(8)};
     // 切り下げる（ずらす向きが画面の奥だけになり、渡す隣の塊が奥の側で足りる。足元もなめらかな高さを超えない）。
-    float t = v_w.z - floor(v_w.z / S) * S;
+    float t = max(0.0, v_w.z - floor(v_w.z / S + ${TERRACE_EPS.toFixed(4)}) * S);
     vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
     // m：段の平らな所の上で、画面の縦の 1 が網の上の何にあたるか（1 より大きいのは奥へ上る坂）。
     float m = 1.0 - dot(v_g, d) * u_zk;

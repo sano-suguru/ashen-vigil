@@ -32,7 +32,7 @@ export const PAD_HARD = 2;
  * 坂を見せる段の高さ（groundgl.ts）。崖一段の高さを割り切る数にして、台の上と下の平らな所を段の高さに揃える。
  * 人がまたいで見える高さ（cliffs.ts の CLIFF_STEP）より低くする。
  */
-export const TERRACE = CLIFF_RISE / 9;
+export const TERRACE = CLIFF_RISE / 9, TERRACE_EPS = 1e-3;
 /**
  * 段に見せる所の境：傾き（高さの勾配の大きさ）が TERRACE_FLAT より小さい所は段にせず、TERRACE_SLOPE で段になりきる。
  * 崖の壁と土台の石積みは、その等高線から TERRACE_NEAR より近い所は段にせず、TERRACE_FAR で段になりきる（壁の縁の崩しが届くのは
@@ -40,6 +40,12 @@ export const TERRACE = CLIFF_RISE / 9;
  */
 export const TERRACE_FLAT = 0.004, TERRACE_SLOPE = 0.02, TERRACE_NEAR = CLIFF_WALL_ / 2 + 3, TERRACE_FAR = CLIFF_WALL_ / 2 + 9;
 export const TERRACE_WALL_LO = 0.1, TERRACE_WALL_HI = 0.2;
+/**
+ * 土台の石積みの覚えの v は距離でなく、石積みの面が -CLIFF_WALL / 2〜CLIFF_WALL / 2、その外の土手の届く先が CLIFF_WALL / 2 + 1〜3 ほど
+ * （padWall）。届く先の外では覚えが崖の既定に戻るので、そこまでに段になりきるよう、石積みは面の外（低い側）から TERRACE_PAD_NEAR〜FAR で段を入れる。
+ * 土台の上（v が負の側）は平らにならした所なので段にしない。
+ */
+export const TERRACE_PAD_NEAR = CLIFF_WALL_ / 2, TERRACE_PAD_FAR = CLIFF_WALL_ / 2 + 1;
 
 /** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
@@ -133,10 +139,18 @@ export class LiftField {
     const gx = (this.at(x + STEP, y) - this.at(x - STEP, y)) / (STEP * 2), gy = (this.at(x, y + STEP) - this.at(x, y - STEP)) / (STEP * 2);
     let k = smooth01((Math.sqrt(gx * gx + gy * gy) - TERRACE_FLAT) / (TERRACE_SLOPE - TERRACE_FLAT));
     if (k <= 0) return z;
-    const w = this.wallGrid(Math.round(x / STEP) * STEP, Math.round(y / STEP) * STEP, this.wallTmp);
-    const near = smooth01((Math.abs(w.v) - TERRACE_NEAR) / (TERRACE_FAR - TERRACE_NEAR));
-    k *= 1 + (near - 1) * smooth01((w.a - TERRACE_WALL_LO) / (TERRACE_WALL_HI - TERRACE_WALL_LO));
-    return z - (z - Math.floor(z / TERRACE) * TERRACE) * k;
+    // 壁の覚えは、網の三角の中で補われるシェーダーに合わせ、まわりの四つの点から補う（近い点の値を使うと、石積みの外の縁で v が跳んだ）。
+    const x0 = Math.floor(x / STEP) * STEP, y0 = Math.floor(y / STEP) * STEP, u = (x - x0) / STEP, t = (y - y0) / STEP, w = this.wallTmp;
+    let v = 0, a = 0, hard = 0;
+    for (let i = 0; i < 4; i++) {
+      const wx = i & 1, wy = i >> 1, f = (wx ? u : 1 - u) * (wy ? t : 1 - t);
+      this.wallGrid(x0 + wx * STEP, y0 + wy * STEP, w);
+      v += w.v * f; a += w.a * f; hard += w.hard * f;
+    }
+    const near = hard > PAD_HARD - 0.5 ? smooth01((v - TERRACE_PAD_NEAR) / (TERRACE_PAD_FAR - TERRACE_PAD_NEAR)) : smooth01((Math.abs(v) - TERRACE_NEAR) / (TERRACE_FAR - TERRACE_NEAR));
+    k *= 1 + (near - 1) * smooth01((a - TERRACE_WALL_LO) / (TERRACE_WALL_HI - TERRACE_WALL_LO));
+    // 台の高さちょうど（段の高さの倍）が、割り算の誤差で一段下に切り下がらないよう、少し足して切る（groundgl.ts も同じ）。
+    return z - Math.max(0, z - Math.floor(z / TERRACE + TERRACE_EPS) * TERRACE) * k;
   }
   private readonly wallTmp: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
 

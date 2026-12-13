@@ -24,7 +24,8 @@ describe('坂の段', () => {
     const lift = new LiftField(slope(0.3), 2000, 2000);
     for (let y = 300; y < 500; y += 0.7) {
       const z = lift.stepped(500, y), at = lift.at(500, y);
-      expect(Math.abs(z / TERRACE - Math.round(z / TERRACE))).toBeLessThan(1e-6);
+      // 段の高さの倍のすぐ下は、割り算の誤差のための足し分（TERRACE_EPS）だけ、切り下げずに残る。
+      expect(Math.abs(z / TERRACE - Math.round(z / TERRACE))).toBeLessThan(2e-3);
       expect(z).toBeLessThanOrEqual(at + 1e-9);
       expect(at - z).toBeLessThan(TERRACE);
     }
@@ -73,4 +74,18 @@ describe('坂の段', () => {
     for (let x = 100.5; x < 700; x += 0.5) { const z = lift.stepped(x, 603); jump = Math.max(jump, Math.abs(z - prev)); prev = z; }
     expect(jump).toBeLessThan(0.3);
   });
+});
+
+test('坂に据えた土台の石積みの外で、段は急に入らない（坂の段の縁のほかで足元が跳ばない）', () => {
+  const map = slope(0.3);
+  const lift = new LiftField(map, 2000, 2000);
+  lift.setPads([{ id: 1, x: 500, y: 500, rot: 0, w: 40, d: 30, field: false }]);
+  let bad = 0, prev = lift.stepped(500, 500), prevAt = lift.at(500, 500);
+  for (let y = 499.95; y > 380; y -= 0.05) {
+    const z = lift.stepped(500, y), at = lift.at(500, y);
+    // 坂の段の縁（なめらかな高さが段の高さをまたぐ所）のほかで、なめらかな高さの変わりより大きく跳ぶ所を数える。
+    if (Math.abs(z - prev - (at - prevAt)) > 0.3 && Math.floor(at / TERRACE + 1e-3) === Math.floor(prevAt / TERRACE + 1e-3)) bad++;
+    prev = z; prevAt = at;
+  }
+  expect(bad).toBe(0);
 });
