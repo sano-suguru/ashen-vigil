@@ -2993,18 +2993,27 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
 export const POOL_HALF = 20;
 /**
  * 溜まりの広がりの丸の内の点：マスの半分おきの格子と、丸に少しでもかかるマスそれぞれの、真ん中にいちばん近い点。
- * 格子だけだと、縁をかすめるマスを格子の間で見落とす（道の角に溜まりの縁が乗る・壁の上に溜まりが塗られる）。
+ * 格子だけだと、縁をかすめるマスを格子の間で見落とす（道の角に溜まりの縁が乗る）。格子は、マスより細かく変わる物（小物・崖の段）を見るため。
  */
 export function poolSpread(x: number, y: number): [number, number][] {
   const out: [number, number][] = [], R = POOL_HALF;
   for (let dy = -R; dy <= R; dy += CELL / 2)
     for (let dx = -R; dx <= R; dx += CELL / 2) if (dx * dx + dy * dy <= R * R) out.push([x + dx, y + dy]);
+  somePoolCell(x, y, (px, py) => { out.push([px, py]); return false; });
+  return out;
+}
+/**
+ * 溜まりの丸に少しでもかかるマスそれぞれの、真ん中にいちばん近い点で f を呼び、どれかで真なら真。
+ * マスで決まること（集落の土・家・壁）は、これで足りる（同じマスを何度も見ない。描く側が毎フレーム見る）。
+ */
+export function somePoolCell(x: number, y: number, f: (px: number, py: number) => boolean): boolean {
+  const R = POOL_HALF;
   for (let gy = Math.floor((y - R) / CELL); gy <= Math.floor((y + R) / CELL); gy++)
     for (let gx = Math.floor((x - R) / CELL); gx <= Math.floor((x + R) / CELL); gx++) {
       const px = clamp(x, gx * CELL, (gx + 1) * CELL - 1e-6), py = clamp(y, gy * CELL, (gy + 1) * CELL - 1e-6);
-      if (Math.hypot(px - x, py - y) < R) out.push([px, py]);
+      if (Math.hypot(px - x, py - y) < R && f(px, py)) return true;
     }
-  return out;
+  return false;
 }
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -332,14 +332,20 @@ describe('穢れの元', () => {
       }
   });
 
-  test('溜まりの広がりの点は、丸に少しでもかかるマスをすべて含み、丸の外へ出ない（置く所を選ぶ時と、集落に覆われて隠す時に見る）', () => {
+  test('溜まりの広がりの点と隠すかを見るマスは、丸に少しでもかかるマスをすべて含み、丸の外へ出ない（置く所を選ぶ時と、集落に覆われて隠す時に見る）', () => {
     for (const [x, y] of [[100, 100], [103.7, 98.2], [96.01, 111.99], [250.5, 77.3]]) {
       const pts = poolSpread(x, y), cells = new Set(pts.map(([px, py]) => `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`));
       for (const [px, py] of pts) expect(Math.hypot(px - x, py - y)).toBeLessThanOrEqual(POOL_HALF + 1e-9);
+      // 描く側が隠すかを見るマスは、丸にかかるマスちょうどで、一つのマスを二度見ない。
+      const seen: string[] = [];
+      somePoolCell(x, y, (px, py) => { seen.push(`${Math.floor(px / CELL)},${Math.floor(py / CELL)}`); return false; });
+      expect(new Set(seen).size).toBe(seen.length);
       for (let gy = Math.floor((y - POOL_HALF) / CELL); gy <= Math.floor((y + POOL_HALF) / CELL); gy++)
         for (let gx = Math.floor((x - POOL_HALF) / CELL); gx <= Math.floor((x + POOL_HALF) / CELL); gx++) {
           const nx = Math.min(Math.max(x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(y, gy * CELL), (gy + 1) * CELL);
-          if (Math.hypot(nx - x, ny - y) < POOL_HALF) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          const over = Math.hypot(nx - x, ny - y) < POOL_HALF;
+          if (over) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          expect(seen.includes(`${gx},${gy}`), `(${x}, ${y}) の隠すかを見るマス ${gx},${gy}`).toBe(over);
         }
     }
   });
