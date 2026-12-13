@@ -15,14 +15,14 @@ export function pieceBase(t: BuildingType): PieceBase | null {
   return BASES.has(t) ? (t as PieceBase) : null;
 }
 
+/** 切り方：切る数と、切れの真ん中（at は継ぎ目を重ねた切れ、tight は重ねない切れ。art/models.ts の pieceRange）。 */
+export type Pieces = { n: number; at: { x: number; y: number }[]; tight: { x: number; y: number }[] };
+
 /**
  * base を (x, y) に向き rot で立てる時の、模型の幅 w（ボクセル）の物を切る数と、切れの真ん中。lift は地面の見た目の高さ。
  * 物の端から端までの地面の高さの差から、どの切れの中でも差が PIECE_RISE に収まる数を選ぶ（平らな所では切らない。
  * 選べる数で収まらない急な坂では、いちばん細かく切る）。
  */
-/** 切り方：切る数と、切れの真ん中（at は継ぎ目を重ねた切れ、tight は重ねない切れ。art/models.ts の pieceRange）。 */
-export type Pieces = { n: number; at: { x: number; y: number }[]; tight: { x: number; y: number }[] };
-
 export function wallPieces(base: PieceBase, lift: (x: number, y: number) => number, x: number, y: number, rot: number, w: number, scale: number): Pieces {
   const c = Math.cos(rot), s = Math.sin(rot);
   // 地面の高さを、切れ目の上と切れの中で測る（どの数で切っても切れ目に点が来るよう、ボクセルの列ごとに）。

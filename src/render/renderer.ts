@@ -652,7 +652,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
     this.builds.clear();
-    this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap();
+    this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap(); this.ropeSplits.clear();
     this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
@@ -3596,7 +3596,16 @@ export class Renderer {
    */
   private ropeParts(r: RopeSide): RopeSide[] {
     const lift = this.cam.ground;
-    const k = lift ? ropeSplit(lift, r.x, r.y, r.rot, r.len) : 1;
+    if (!lift || !this.ground) return [r];
+    // 分ける数は地面の高さが変わった時だけ測り直す（予定地の縄は毎フレーム描くので、辺ごとに覚える）。
+    if (this.ropeVer !== this.ground.liftGen) { this.ropeVer = this.ground.liftGen; this.ropeSplits.clear(); }
+    const key = `${r.x},${r.y},${r.rot},${r.len}`;
+    let k = this.ropeSplits.get(key);
+    if (k === undefined) {
+      if (this.ropeSplits.size > 4096) this.ropeSplits.clear();
+      k = ropeSplit(lift, r.x, r.y, r.rot, r.len);
+      this.ropeSplits.set(key, k);
+    }
     if (k === 1) return [r];
     const ux = Math.cos(r.rot), uy = Math.sin(r.rot);
     return ropeSpans(r.len, k).map(([a, b], i) => {
@@ -3604,6 +3613,10 @@ export class Renderer {
       return { x: r.x + ux * t, y: r.y + uy * t, rot: r.rot, len: b - a, seed: (r.seed + i * 5) & 15 };
     });
   }
+
+  /** 杭と縄の一辺ごとの分ける数と、それを測った地面の高さの回（Ground.liftGen）。 */
+  private ropeSplits = new Map<string, number>();
+  private ropeVer = -1;
 
   private pushRopePart(list: Drawable[], r: RopeSide, bothEnds: boolean): void {
     const a = this.cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed, bothEnds);

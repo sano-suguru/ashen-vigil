@@ -79,7 +79,8 @@ export type PieceBase = (typeof PIECE_BASES)[number];
 export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3] };
 
 /** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
-const PIECE_CODES: readonly (readonly [number, number])[] = [2, 3, 4, 8].flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
+const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
+  .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -209,7 +210,9 @@ export function pieceSpan(w: number, n: number, p: number): [number, number] {
 
 /** base の型 v を n 等分した p 番目の切れの、wallpiece の番号。tight は継ぎ目を重ねない切れ（pieceRange）。 */
 export function pieceVariant(base: PieceBase, v: number, n: number, p: number, tight = false): number {
-  return ((PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + PIECE_CODES.findIndex(([a, b]) => a === n && b === p)) * 2 + (tight ? 1 : 0);
+  const k = PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
+  if (k < 0) throw new Error(`切る数 ${n} の ${p} 番目の切れはない`);
+  return ((PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
 }
 
 /** wallpiece の番号から、元の物・型・切る数・何番目の切れ・継ぎ目を重ねないか。 */
