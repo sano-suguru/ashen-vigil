@@ -480,7 +480,7 @@ describe('狩りの姿', () => {
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
     r.job = 'hunter'; r.inside = null;
     r.x = s.x + 30; r.y = s.y + 30;
-    const an = { id: g.id(), kind: 'deer' as const, x: r.x + 40, y: r.y, dir: 0 as const, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle' as const, t: 99, anim: 0, homeX: r.x + 40, homeY: r.y };
+    const an = { id: g.id(), kind: 'deer' as const, x: r.x + 40, y: r.y, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle' as const, t: 99, anim: 0, homeX: r.x + 40, homeY: r.y };
     g.animals.push(an);
     r.task = { kind: 'hunt', phase: 1, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
     g.sfx.length = 0;
