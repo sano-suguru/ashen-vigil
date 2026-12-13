@@ -167,7 +167,8 @@ export function fogMap(cam: { x: number; y: number; angle: number; zoom: number 
 /** 網点を地面の点に張り付けるための写し（flowParams の wM・wCam と同じ）と、地面の 1 点が描く絵で何画素か（dotPx。scale は描く絵の画面に対する大きさ。升がそろうよう整数に丸める）。 */
 export function dotParams(fm: FogMap, scale: number): { dM: number[]; dCam: number[]; dotPx: number } {
   const [a, b, c, d] = fm.m.map((v) => v * FOG_SPAN);
-  const w = (v: number) => v - Math.floor(v / FLOW_WRAP) * FLOW_WRAP;
+  // 塊の大きさで巻き戻す（点の升は塊ごとに決まるので、塊の倍数ならずれない。値を小さく保ち、highp のない GPU でも整数を表せるように）。
+  const w = (v: number) => v - Math.floor(v / CHUNK) * CHUNK;
   return { dM: [a, b, c, d], dCam: [w(fm.x * FOG_SPAN), w(fm.y * FOG_SPAN)], dotPx: Math.max(1, Math.round(fm.zoom * scale)) };
 }
 
@@ -386,7 +387,9 @@ ${WATER}
       // 光のにじみ。
       // 光のにじみも、数段に分けて網点で混ぜる（ぼかした光がそのまま乗ると、柔らかい輝きが作った絵のように見えた）。
       vec3 bl = texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
-      c += vec3(banded(bl.r, 0.03, dth), banded(bl.g, 0.03, dth), banded(bl.b, 0.03, dth));
+      // 明るさだけを段にして色は保つ。ぼかした絵の 8 ビットの裾（光の輪のずっと外）は網点にしない（まばらな点の格子が建物や人の上に出た）。
+      float bv = max(bl.r, max(bl.g, bl.b));
+      if (bv > 0.001) c += bl * (banded(max(bv - 0.015, 0.), 0.03, dth) / bv);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
       // 霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで地面の点の格子が網目のように乗った）。
       float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
