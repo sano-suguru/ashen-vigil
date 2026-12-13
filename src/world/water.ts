@@ -526,8 +526,9 @@ class PtHash {
   /** (x, y) から r の内にありうる点の値を、f に一つずつ渡す。f が true を返したらそこで止めて true。 */
   some(x: number, y: number, r: number, f: (v: number) => boolean): boolean {
     const B = PtHash.B, x0 = Math.floor((x - r) / B), x1 = Math.floor((x + r) / B), y0 = Math.floor((y - r) / B), y1 = Math.floor((y + r) / B);
-    for (let by = Math.max(0, y0); by <= y1; by++)
-      for (let bx = Math.max(0, x0); bx <= Math.min(this.nx - 1, x1); bx++) {
+    // add と同じく、世界の外の点は端の升に入っているので、探す範囲も端の升へ寄せる。
+    for (let by = Math.max(0, y0), byEnd = Math.max(0, y1); by <= byEnd; by++)
+      for (let bx = clamp(x0, 0, this.nx - 1), bxEnd = clamp(x1, 0, this.nx - 1); bx <= bxEnd; bx++) {
         const a = this.cells.get(bx + by * this.nx);
         if (a) for (const v of a) if (f(v)) return true;
       }
