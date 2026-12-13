@@ -6,6 +6,7 @@ tools/sim/out/
 tools/screens/out/
 tools/atmos/out/
 tools/compare/out/
+tools/trailer/out/
 tools/stacktest/out/
 __pycache__/
 .wrangler/
