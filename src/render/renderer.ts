@@ -997,7 +997,7 @@ export class Renderer {
         rim: Math.max(3 * this.viewK, 1 / this.nrmK),
         // 粒の大きさは画面の 1 画素のまま。基準より画素の粗い画面では、粗くなった分だけ薄くする。
         grainK: Math.min(1, this.viewK),
-      }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
+      }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame, emisEmpty: !this.emisUsed });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');
