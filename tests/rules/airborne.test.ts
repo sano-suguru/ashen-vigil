@@ -55,10 +55,10 @@ describe('灰', () => {
       // 荒野が風上へ運ぶ遠さ（320）より十分遠くまで、まわりに荒野がない点を「遠い」とする。
       let near = false;
       for (let r = 0; r <= 480 && !near; r += 20) for (let k = 0; k < 24 && !near; k++) near = w.biomeAt(x + Math.cos(k * 0.2618) * r, y + Math.sin(k * 0.2618) * r) === ASH;
-      if (w.biomeAt(x, y) === ASH) { inside += ashAt(w, x, y, 0.4, false); insideN++; }
+      if (w.biomeAt(x, y) === ASH) { inside += ashAt(w, x, y, 0.4, 0.4, false); insideN++; }
       else if (!near) {
-        far += ashAt(w, x, y, 0.4, false);
-        farAlways += ashAt(w, x, y, 0.4, true);
+        far += ashAt(w, x, y, 0.4, 0.4, false);
+        farAlways += ashAt(w, x, y, 0.4, 0.4, true);
         farN++;
       }
     }
@@ -79,8 +79,8 @@ describe('灰', () => {
         const upwindAsh = w.biomeAt(x - cx * 150, y - cy * 150) === ASH;
         const downwindAsh = w.biomeAt(x + cx * 150, y + cy * 150) === ASH;
         // 荒野の縁の、片側にだけ荒野がある点で比べる。
-        if (upwindAsh && !downwindAsh) { down += ashAt(w, x, y, wind, false); downN++; }
-        else if (downwindAsh && !upwindAsh && w.biomeAt(x - cx * 320, y - cy * 320) !== ASH) { up += ashAt(w, x, y, wind, false); upN++; }
+        if (upwindAsh && !downwindAsh) { down += ashAt(w, x, y, wind, wind, false); downN++; }
+        else if (downwindAsh && !upwindAsh && w.biomeAt(x - cx * 320, y - cy * 320) !== ASH) { up += ashAt(w, x, y, wind, wind, false); upN++; }
       }
     }
     expect(downN).toBeGreaterThan(20);
@@ -98,12 +98,26 @@ describe('灰', () => {
       // 隣の点も荒野の中にある所だけで比べる（荒野の縁で濃さが変わる分を混ぜない）。
       const a = [x - cy * 40, y + cx * 40], b = [x + cx * 40, y + cy * 40];
       if (w.biomeAt(a[0], a[1]) !== ASH || w.biomeAt(b[0], b[1]) !== ASH) continue;
-      const here = ashAt(w, x, y, wind, true);
-      across += Math.abs(ashAt(w, a[0], a[1], wind, true) - here);
-      along += Math.abs(ashAt(w, b[0], b[1], wind, true) - here);
+      const here = ashAt(w, x, y, wind, wind, true);
+      across += Math.abs(ashAt(w, a[0], a[1], wind, wind, true) - here);
+      along += Math.abs(ashAt(w, b[0], b[1], wind, wind, true) - here);
       n++;
     }
     expect(n).toBeGreaterThan(30);
     expect(across).toBeGreaterThan(along * 2.5);
+  });
+
+  test('筋はその日の風の向きで決まり、いまの風が移り変わる間も動かない（荒野の奥では、いまの風で濃さが変わらない）', () => {
+    const w = newGame().world;
+    let n = 0;
+    for (const [x, y] of grid(50)) {
+      let deep = true;
+      for (let k = 0; k < 16 && deep; k++) deep = w.biomeAt(x + Math.cos(k * 0.39) * 340, y + Math.sin(k * 0.39) * 340) === ASH;
+      if (!deep) continue;
+      const a = ashAt(w, x, y, 0.2, 1.1, false);
+      for (const wind of [0.5, 1.4, 2.9]) expect(ashAt(w, x, y, wind, 1.1, false)).toBe(a);
+      n++;
+    }
+    expect(n).toBeGreaterThan(10);
   });
 });

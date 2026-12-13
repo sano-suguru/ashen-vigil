@@ -17,6 +17,8 @@ const ashAt_ = ashAt, dustAt_ = dustAt;
  * 塵は乾いた土の上に寄せるので、そこでは一様だった時より濃くする。
  */
 const ASH_RATE = 4 / LANE_MEAN, DUST_RATE = 2.5;
+/** 灰と塵を出す高さ（いちばん低い所と、そこからの幅）。 */
+const ASH_H0 = 40, ASH_H = 120, DUST_H0 = 6, DUST_H = 30;
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
 import { treeVariant, GATE_POST } from '../art/models';
@@ -54,7 +56,7 @@ import { fellBy as fellBy_ } from '../game/past';
 const MILL_VARIANT = TOWN_KINDS.indexOf('mill');
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post, fogMap } from './post';
-import { Clouds } from './clouds';
+import { Clouds, windAngle } from './clouds';
 import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { waver, breath, seedAt } from './flicker';
@@ -1360,19 +1362,20 @@ export class Renderer {
     const mw = Wx.main(g), wet = mw === 'rain' || mw === 'storm' || mw === 'snow';
     // 灰と塵は、原因のある所に濃く出す（airborne.ts）。数は画面の平均の濃さに比例させ、出す所は濃さの割合で残す。
     // 灰が降るのは、灰の荒野とその風下と「灰の降り続く世界」だけ。雨や雪の日も降る。風に乗って流れる。
-    const W0 = g.world, wind = this.clouds.windDir, always = !!W0.mods.ashAlways;
-    const ashOf = (x: number, y: number) => ashAt_(W0, x, y, wind, always);
-    // 画面の縦の半分（回した向きの世界の単位）。画面を升に分けて、真ん中の地面の濃さを平らにならす（くじは引かない）。
+    const W0 = g.world, wind = this.clouds.windDir, lanes = windAngle(W0.seed, g.clock.day), always = !!W0.mods.ashAlways;
+    const ashOf = (x: number, y: number) => ashAt_(W0, x, y, wind, lanes, always);
+    // 画面の縦の半分（回した向きの世界の単位）。画面を升に分けて、写る地面の濃さを平らにならす（くじは引かない）。
+    // 高さ h の粒は、写る所より h だけ手前の地面に出す（spot）ので、ならす地面も粒の高さの真ん中の分だけ手前にずらす。
     const sy = cam.h / 2 / (cam.zoom * SQ);
-    const mean = (f: (x: number, y: number) => number): number => {
+    const mean = (f: (x: number, y: number) => number, h: number): number => {
       let sum = 0;
       for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) {
-        const u = ((i + 0.5) / 4 - 1) * view.hx, v = ((j + 0.5) / 2.5 - 1) * sy;
+        const u = ((i + 0.5) / 4 - 1) * view.hx, v = ((j + 0.5) / 2.5 - 1) * sy + h / SQ;
         sum += f(view.cx + u * view.c + v * view.s, view.cy - u * view.s + v * view.c);
       }
       return sum / 40;
     };
-    const ashWant = smokeOnly ? 0 : ASH_RATE * mean(ashOf) * area / (low ? 2200 : 1100);
+    const ashWant = smokeOnly ? 0 : ASH_RATE * mean(ashOf, ASH_H0 + ASH_H / 2) * area / (low ? 2200 : 1100);
     // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
     // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
     const wx = SMOKE_WEATHER[mw];
@@ -1493,7 +1496,7 @@ export class Renderer {
       }
     }
     const dustOf = (x: number, y: number) => dustAt_(W0, x, y);
-    const dustWant = dk < 0.3 && !wet && !smokeOnly ? DUST_RATE * mean(dustOf) * area / (low ? 6000 : 3000) : 0;
+    const dustWant = dk < 0.3 && !wet && !smokeOnly ? DUST_RATE * mean(dustOf, DUST_H0 + DUST_H / 2) * area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
     // 回した画面の範囲（持ち上がった地面の分も含む）からくじで点を選び、世界へ戻す（camera.ts の flatWorld と同じ戻し方）。
@@ -1513,13 +1516,13 @@ export class Renderer {
     };
     const awx = Math.cos(wind), awy = Math.sin(wind);
     for (; ash < ashWant; ash++) {
-      const h = 40 + rng() * 120;
+      const h = ASH_H0 + rng() * ASH_H;
       if (!spot(h, ashOf)) break;
       // 風下へ流れ、少しだけ横へ揺れる。
       const sp = 4 + rng() * 4, side = (rng() - 0.5) * 2;
       this.motes.push({ x: px, y: py, z: h, vx: awx * sp - awy * side, vy: awy * sp + awx * side, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
     }
-    for (; dust < dustWant; dust++) { const h = 6 + rng() * 30; if (!spot(h, dustOf)) break; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
+    for (; dust < dustWant; dust++) { const h = DUST_H0 + rng() * DUST_H; if (!spot(h, dustOf)) break; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。
     const origin = cam.toScreen(0, 0);

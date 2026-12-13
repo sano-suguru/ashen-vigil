@@ -1,8 +1,11 @@
 // 宙を舞う塵と降る灰を、どこに濃く出すか（設計書 §15「置き場所の決まり」の 3：原因から密度の地図を作る）。
 // 描く側（renderer.ts の stepMotes）は、画面の中で引いた点をこの濃さ（0..1）の割合で残し、数は画面の平均の濃さに比例させる。
-import { valueNoise } from '../core/rng';
+import { valueNoise as valueNoise_ } from '../core/rng';
 import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS, G_GRAVE, type World } from '../world/world';
-import { B_ASH } from '../world/terrain';
+import { B_ASH as B_ASH_ } from '../world/terrain';
+
+// 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
+const valueNoise = valueNoise_, B_ASH = B_ASH_;
 
 /** 土地の種類ごとの、乾いた土の見えぐあい。道と耕した畑がいちばん舞い、草地は少し、森・水・沼・橋の上は舞わない。 */
 const DRY: Record<number, number> = {
@@ -35,11 +38,12 @@ const ASH_REACH = [150, 320];
 const LANE_ACROSS = 130, LANE_ALONG = 700;
 
 /**
- * (x, y) で灰がどれだけ降るか 0..1。wind は灰を運ぶ風の向き（ワールド、風下へ）。
+ * (x, y) で灰がどれだけ降るか 0..1。wind は灰を運ぶいまの風の向き（ワールド、風下へ）。
  * 灰の荒野の中は一面に、外では風上の近くに荒野があるほど降る。always（灰の降り続く世界）はどこでも降り、荒野の中ほど濃い。
- * どこでも、風に沿った筋（濃い帯と薄い帯）で降る。
+ * どこでも、筋（濃い帯と薄い帯）で降る。筋は lanes の向き（その日の風。windAngle）に伸びる。いまの風は移り変わりの間ゆっくり回るので、
+ * それで筋を向けると、回るたびに筋が画面を滑って入れ替わる。
  */
-export function ashAt(w: World, x: number, y: number, wind: number, always: boolean): number {
+export function ashAt(w: World, x: number, y: number, wind: number, lanes: number, always: boolean): number {
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
   for (let i = 0; i < ASH_REACH.length && src < 1; i++) {
@@ -48,8 +52,9 @@ export function ashAt(w: World, x: number, y: number, wind: number, always: bool
   }
   const base = always ? (1 + 3 * src) / 4 : src;
   if (base <= 0) return 0;
-  // 風を横切る向き（across）と沿う向き（along）で測った、ゆがんだ帯。
-  const across = -x * cy + y * cx, along = x * cx + y * cy;
+  // 筋を横切る向き（across）と沿う向き（along）で測った、ゆがんだ帯。
+  const lx = Math.cos(lanes), ly = Math.sin(lanes);
+  const across = -x * ly + y * lx, along = x * lx + y * ly;
   return base * lane(valueNoise(across / LANE_ACROSS, along / LANE_ALONG, w.seed + 73));
 }
 
