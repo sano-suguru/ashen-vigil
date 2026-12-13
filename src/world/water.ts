@@ -218,7 +218,7 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
   const lakes = findLakes(h, filled, comp, outlet, seed, opts);
 
   // 4. 川：集まった水の多いマス。水の量の上限に収まる中で、いちばん多く川にする（川にする量の境をいちばん低くする）。
-  // 湖が水の量の半分を超えるなら、小さい湖から落とす。湖の多い世界は、そのぶん川が控えめになる。
+  // 湖が水の量の半分を超えるなら、目立たない湖（浅く小さい物。findLakes の並び）から落とす。湖の多い世界は、そのぶん川が控えめになる。
   const total = waterLimit(opts.wet);
   const lakeArea = () => lakes.reduce((s, l) => s + Math.PI * l.r * l.r, 0);
   while (lakes.length && lakeArea() > total * 0.5) lakes.pop();
@@ -238,7 +238,7 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
     const build = (k: number) => shapeRivers(riverCourses(acc, rec, cut0 * CUT_STEP ** k, inlets), h, acc, accMax, seed, outlet, false);
     rivers = build(hi);
     while (hi < CUT_RANGE && sum(rivers) > budget) rivers = build((hi = Math.min(CUT_RANGE, hi + 0.5)));
-    // 境をいちばん上げても収まらなければ（太い本流と湖へ注ぐ流れだけで超える）、小さい湖から落とす（その湖へ注ぐ流れも消える）。
+    // 境をいちばん上げても収まらなければ（太い本流と湖へ注ぐ流れだけで超える）、目立たない湖から落とす（その湖へ注ぐ流れも消える）。
     if (sum(rivers) <= budget || !lakes.length) break;
     lakes.pop();
   }
@@ -268,6 +268,8 @@ function riverArea(r: River): number {
 function widthOf(acc: number, accMax: number): number {
   return (4.5 + 17 * Math.sqrt(acc / accMax)) * SCALE;
 }
+/** 作り終えた川の点の w の上限（widthOf の上限に、川幅の揺らぎの上限 (0.86 + 0.28) × 1.3 を掛けた物より大きく取る）。触れるかを探す半径に使う。 */
+const W_BUILT_MAX = (4.5 + 17) * SCALE * 1.5;
 
 function findLakes(h: Float32Array, filled: Float32Array, comp: Int32Array, outlet: Outlet, seed: number, opts: WaterOpts): Lake[] {
   const N = TW * TH;
@@ -411,7 +413,7 @@ interface Inlet {
 
 /**
  * 湖ごとに、窪みへ流れ込む所を集める。筋は、上流は水のいちばん多い方へ源までさかのぼり、下流は湖の水の中まで進む。
- * 量は少なくても、注ぐ流れのない湖は窪みに水たまりが置いてあるように見え、なぜ水があるのか分からない（設計書 §48）。
+ * 量は少なくても、注ぐ流れのない湖は窪みに水たまりが置いてあるように見え、なぜ水があるのか分からない。
  */
 function lakeInlets(acc: Float32Array, rec: Int32Array, h: Float32Array, comp: Int32Array, lakes: readonly Lake[]): Inlet[] {
   const N = TW * TH;
@@ -494,7 +496,7 @@ function shapeRivers({ raws, owner, list }: Courses, h: Float32Array, acc: Float
       let from = 0;
       for (let j = cells.length - 1; j >= 0 && !from; j--) {
         const x = (cells[j] % TW + 0.5) * TCELL, y = (Math.floor(cells[j] / TW) + 0.5) * TCELL, w = widthOf(acc[cells[j]], accMax) * WOB + TCELL;
-        if (built.some(x, y, w + 40 * SCALE, (v) => { const q = rivers[v >> 16].pts[v & 0xffff]; return Math.hypot(q.x - x, q.y - y) < w + q.w + GAP; })) from = j + 1 + SOURCE_CLEAR;
+        if (built.some(x, y, w + W_BUILT_MAX + GAP, (v) => { const q = rivers[v >> 16].pts[v & 0xffff]; return Math.hypot(q.x - x, q.y - y) < w + q.w + GAP; })) from = j + 1 + SOURCE_CLEAR;
       }
       cells = cells.slice(from);
       if (cells.length < 6) continue;
@@ -679,7 +681,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   // 作り終えたほかの川に、岸が触れる点か（触れた川の番号。なければ -1）。
   const touch = (p: RiverPt): number => {
     let hit = -1;
-    const reach = p.w * WOB + GAP + 40 * SCALE * 2;
+    const reach = p.w * WOB + W_BUILT_MAX + GAP;
     built.some(p.x, p.y, reach, (v) => {
       const q = rivers[v >> 16].pts[v & 0xffff];
       const need = p.w * WOB + q.w + GAP;
@@ -920,8 +922,8 @@ export class WaterField {
       const gx = k % GRID_W, gy = (k - gx) / GRID_W, x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
       const a = P[Math.max(0, i - 1)], c = P[Math.min(n - 1, i + 1)];
       if ((-(c.y - a.y) * (x - P[i].x) + (c.x - a.x) * (y - P[i].y)) * b <= 0) continue;
-      // 細い川では、州の先から向こう岸までの深い帯を、歩くマスの斜めの幅より広く残す。残せないほど細い川には州を作らない
-      // （細い川の州は歩くマスでは岸の縁にしかならず、水が引いて縁のマスが開くと、流れの曲がり角を斜めに抜けて渡れてしまう）。
+      // 州の先から向こう岸までの深い帯を、歩くマスの斜めの幅より広く残す。州が半マスに届かない所（細い流れ・ゆるい曲がり）には作らない
+      // （歩くマスでは岸の縁が開くだけで州に見えず、細い流れでは、水が引いて縁のマスが開くと曲がり角を斜めに抜けて渡れてしまう）。
       const reach = Math.min(st * P[i].w * 0.55, 2 * P[i].w - DEEP_MIN);
       if (reach < CELL / 2) continue;
       sh[k] = Math.max(sh[k], clamp((reach + edge[k]) / 4 + 0.5, 0, 1));

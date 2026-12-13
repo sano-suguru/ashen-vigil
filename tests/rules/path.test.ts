@@ -27,15 +27,17 @@ function freeCell(g: Game, gx: number, gy: number): number {
 
 /** a から b まで、住民が通れるマスだけを縦横斜めにたどって着けるか。 */
 function walkable(w: Game['world'], a: number, b: number): boolean {
-  const seen = new Uint8Array(GRID_W * GRID_H), todo = [a];
+  // 重い繰り返しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+  const W = GRID_W, passable = residentPassable;
+  const seen = new Uint8Array(W * GRID_H), todo = [a], D8 = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1];
   seen[a] = 1;
   while (todo.length) {
     const k = todo.pop()!;
     if (k === b) return true;
-    const x = k % GRID_W;
-    for (const d of [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1]) {
+    const x = k % W;
+    for (const d of D8) {
       const j = k + d;
-      if (j < 0 || j >= seen.length || seen[j] || Math.abs((j % GRID_W) - x) > 1 || !residentPassable(w, j)) continue;
+      if (j < 0 || j >= seen.length || seen[j] || Math.abs((j % W) - x) > 1 || !passable(w, j)) continue;
       seen[j] = 1;
       todo.push(j);
     }
