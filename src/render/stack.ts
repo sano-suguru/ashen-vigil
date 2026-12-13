@@ -2,6 +2,7 @@
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
+import { ferryPierPart } from '../art/landmarks';
 import { SNOW_STEPS, type ShadeMask } from './snow';
 // 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
@@ -282,6 +283,9 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
     // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
     const pc = pieceOf(variant);
     m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
+  } else if (name === 'landing' && variant > 0) {
+    // 桟橋の分けた型も、雪を積もらせた全体から切る（art/landmarks.ts の ferryPierPart）。
+    m = ferryPierPart(model('landing', 0, snowy), variant);
   } else {
     m = buildModel(name, variant);
     if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
@@ -1516,7 +1520,7 @@ export function packNormal(x: number, y: number, z: number): number {
   return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
 }
 
-/** 上を向いた面。地面（面の向きの絵の地の色 rgb(128,128,255)）と見分けられるよう、わずかに傾けた値で書く（仕上げは地面にだけ網点をかける。面の向きの絵はなめらかに引くので、縁で混ざっても地面に見えない程度に離す）。 */
+/** 上を向いた面（わずかに手前へ傾けた値。仕上げが網点をかける地面は、面の向きの絵に別に書く高さの印で見分ける：groundgl.ts の ZCODE_R）。 */
 const N_UP = packNormal(0, 0.04, 1);
 
 /**

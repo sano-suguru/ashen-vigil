@@ -3,6 +3,7 @@
 // 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原）
 //        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
+//        npm run shots:place -- --rots 0,2,4,6      （カメラを回した向き（0〜7、45° ずつ）でも撮る。名前の末尾に _r2 のように付く。0 は付かない）
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,7 @@ const PICK = ARGS.filter((a, i) => !a.startsWith('--') && !ARGS[i - 1]?.startsWi
 const want = (n) => !PICK.length || PICK.some((t) => n.includes(t));
 const [VW, VH] = (process.env.SHOTS_SIZE || '1920x1080').split('x').map(Number);
 const FRAME = Number(opt('--frame', '0.12'));
+const ROTS = opt('--rots', '0').split(',').map(Number);
 
 const b = await chromium.launch();
 const errs = [];
@@ -42,6 +44,11 @@ for (const seed of SEEDS) {
       const L = t.landing ?? t.mark;
       out.push({ name: `ferry${tail}`, x: (s.x + L.x) / 2, y: (s.y + L.y) / 2 + 20, winter: false, site: s.id, frame: 0.05 });
       out.push({ name: `ferry_near${tail}`, x: L.x, y: L.y + 10, winter: false, site: s.id, frame: 0.14, hero: 24 });
+      // 桟橋の板の上に立つ主人公（板・杭との前後を見る）：水の上へ、杭の間ほど出た所。
+      if (t.landing) {
+        const dx = -Math.sin(L.rot), dy = Math.cos(L.rot);
+        out.push({ name: `ferry_near_deck${tail}`, x: L.x, y: L.y, winter: false, site: s.id, frame: 0.14, at: { x: L.x + dx * 18, y: L.y + dy * 18 } });
+      }
     }
     // 飢えで落ちた町の穢れの元（空の蔵と骸の場面）。
     g.world.sites.filter((s) => s.source?.cause === 'famine').forEach((s, i) => out.push({ name: `famine${i}`, x: s.altarX, y: s.altarY + 10, winter: false, site: s.id, frame: 0.14, hero: 70 }));
@@ -93,10 +100,10 @@ for (const seed of SEEDS) {
     while (g.clock.t < 140) g.update(1 / 30, null);
   });
   for (const sc of scenes) {
-    for (const lv of DECOR.length ? DECOR : ['']) {
-      const name = `${seed}_${sc.name}${lv ? '_' + lv : ''}`;
+    for (const lv of DECOR.length ? DECOR : ['']) for (const rot of ROTS) {
+      const name = `${seed}_${sc.name}${lv ? '_' + lv : ''}${rot ? '_r' + rot : ''}`;
       if (!want(name)) continue;
-      await p.evaluate(({ sc, lv, FRAME }) => {
+      await p.evaluate(({ sc, lv, rot, FRAME }) => {
         const { game: g, renderer: r } = window.__av;
         window.__decorLevel = lv === 'off' ? 'off' : undefined;
         // 町の跡は浄めた姿で撮る（穢れの暗さと番人で、置き方が読めなくならないように）。
@@ -104,6 +111,10 @@ for (const seed of SEEDS) {
           const s = g.world.sites[sc.site];
           s.purified = true;
           if (g.siteState[sc.site]) g.siteState[sc.site].miasma = 0;
+          // 浄めて変わる地面（穢れの広がりと、焼けた町の燠の粒）を焼き直す。穢れの縁は半径の BLIGHT_REACH（1.5 ほど）倍まで揺れ、
+          // その外に枯れかけた草の帯（40 まで）が出る（Funeral.updateBlight）。燠の粒は場所の半径の BURNT_OUT 倍まで。どちらも 2 倍で覆う。
+          for (const b of g.world.blights) if (b.site === sc.site) g.world.dirty(b.x, b.y, b.r * 2 + 40);
+          if (s.source?.cause === 'fire') g.world.dirty(s.x, s.y, s.r * 2);
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
@@ -111,14 +122,26 @@ for (const seed of SEEDS) {
         if (sc.winter) g.clock.day = 7;
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
-        g.body.x = sc.x + (sc.hero ?? 0); g.body.y = sc.y + (sc.hero ?? 0) * 1.6;
-        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
+        g.body.x = sc.at?.x ?? sc.x + (sc.hero ?? 0); g.body.y = sc.at?.y ?? sc.y + (sc.hero ?? 0) * 1.6;
+        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = rot; r.cam.angle = r.cam.aim();
         r.cam.x = sc.x; r.cam.y = sc.y - 10;
         g.update(1 / 30, null);
         g.undead.length = 0;
-      }, { sc, lv, FRAME });
+        // 撮るまで遊びを止める（地面の焼き直しを待つ間に時刻が進み、屍者が湧き、知らせが出ないように。描くのは続ける）。
+        g.update = () => {};
+      }, { sc, lv, rot, FRAME });
       await p.waitForTimeout(900);
+      // 見えている地面の塊が焼き直し待ちのうちは撮らない。焼き直しは 1 フレームに少しずつで、画面のない Chromium は 1 秒に数フレームしか
+      // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
+      // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段の絵へ溶かし終えるまで）も待つ。
+      // 待ちきれなければ、そのまま撮って知らせる。
+      const ready = await p.waitForFunction(() => {
+        const { game: g, renderer: r } = window.__av, G = r.ground;
+        return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+      }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+      if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+      await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）
       // 場面の寄りは、場面の画面の上の位置を書き残す（切り出して並べるため）。
       if (sc.name.startsWith('scene_')) {
         const at = await p.evaluate(({ x, y }) => { const r = window.__av.renderer; const q = r.cam.toScreen(x, y); const k = innerWidth / r.canvas.width; return { x: q.x * k, y: q.y * k }; }, { x: sc.x, y: sc.y });
