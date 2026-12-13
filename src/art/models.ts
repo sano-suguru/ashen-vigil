@@ -1647,48 +1647,77 @@ function farm(v: number): VoxelModel {
   const S = 401 + v;
   const fx0 = 2, fx1 = 37, fy0 = 2, fy1 = 29;
   const winter = v === 4;
+  // 畝は牛に鋤を引かせて立てるので、まっすぐには通らない。東西に進むうちにゆっくり一つ南北へずれる（溝ごとに違う）。
+  // 東西の端は鋤を回す枕地で、畝が途切れて平らな土になる。南の入り口から入る人の歩く所は、踏み固められて畝が崩れる。
+  // 畑の作り（畝・枕地・踏み跡・地味）は、作物が育っても変わらないので、育ちの段によらない種で決める。
+  const L = 401;
+  // 溝 k は y = fy0 + 3k + ずれ。ずれ（-1..1）は溝ごとに、東西へゆっくり変わる（隣の溝とは少なくとも一行の畝で分かれる）。
+  const rawDrift = (x: number, k: number): number => Math.floor(vn(x, k * 5, 0, 16, L + 11) * 2.999) - 1;
+  // 北の溝が南へずれた所では、すぐ南の溝は北へずれない（間が一行しかないと畝が消え、溝が二行続く）。
+  const drift = (x: number, k: number): number => {
+    const d = rawDrift(x, k);
+    return d === -1 && k > 0 && rawDrift(x, k - 1) === 1 ? 0 : d;
+  };
+  const furrowAt = (x: number, y: number): number => {
+    for (let k = Math.floor((y - fy0 - 1) / 3); k <= Math.floor((y - fy0 + 1) / 3); k++)
+      if (k >= 0 && y === fy0 + 3 * k + drift(x, k)) return k;
+    return -1;
+  };
+  const headland = (x: number): boolean => x < fx0 + 2 + (hh(0, 0, 4, L) < 0.5 ? 1 : 0) || x > fx1 - 2;
+  const trodden = (x: number, y: number): boolean => Math.abs(x - 19.5 - (fy1 - y) * 0.15) < 1.6 && y > fy1 - 6 + hh(x, 0, 5, L) * 2;
+  // 地味の肥えた所ほどよく育ち、垣の際は日陰と根の取り合いで育ちが悪い（0..1）。
+  const grow = (x: number, y: number): number => {
+    const edge = Math.min(x - fx0, fx1 - x, y - fy0, fy1 - y);
+    return Math.max(0, Math.min(1, vn(x, y, 0, 7, L + 13) * 1.3 - 0.1 - (edge < 2 ? 0.35 : 0)));
+  };
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       const inField = x >= fx0 && x <= fx1 && y >= fy0 && y <= fy1;
       const n = vn(x, y, 0, 6, S);
+      const flat = inField && (headland(x) || trodden(x, y));
+      const ridge = inField && !flat && furrowAt(x, y) < 0;
       let c: number;
       if (!inField) c = mix(pick(C.soil, x, y, S), 0x3f432f, 0.45);
       else if (winter) {
         c = mix(pick([0x4a443c, 0x504941, 0x46403a], x, y, S), 0x6d6c68, n > 0.6 ? (n - 0.6) * 2.2 : 0);
       } else {
         c = pick(v === 0 ? [0x3a2f25, 0x3f3329, 0x352b22] : C.soil, x, y, S);
-        if ((y - fy0) % 3 === 0) c = shade(c, 0.78);
+        if (flat) c = mix(c, 0x55493a, trodden(x, y) ? 0.35 : 0.15); // 踏まれて締まった土
+        else if (!ridge) c = shade(c, 0.78);
       }
       m.put(x, y, 0, jit(c, x, y, 0, 0.07));
       if (!inField) continue;
-      const ridge = (y - fy0) % 3 !== 0;
       if (ridge && (!winter || hh(x, y, 1, S) < 0.4)) {
         let rc = winter ? mix(0x4e4740, 0x6f6e6a, n > 0.55 ? 0.6 : 0.1) : pick(v === 0 ? [0x44372b, 0x4a3c2f, 0x3e3228] : C.soil, x, y, S + 1);
         if (!winter && hh(x, y, 2, S) < 0.08) rc = shade(rc, 1.25); // 土くれ
         m.put(x, y, 1, jit(rc, x, y, 1, 0.06));
       }
       if (!ridge) continue;
-      const r = hh(x, y, 3, S);
-      if (v === 1 && (x + y) % 3 === 0 && (y - fy0) % 3 === 1 && r < 0.7) m.put(x, y, 2, jit(r < 0.4 ? 0x4b5532 : 0x535c36, x, y, 2, 0.08));
+      const r = hh(x, y, 3, S), g = grow(x, y);
+      // 芽：溝のすぐ南の畝の肩に筋蒔きし、畝ごとに蒔き始めがずれる。地味の痩せた所ほど芽が出ない。
+      const sown = furrowAt(x, y - 1);
+      if (v === 1 && sown >= 0 && (x + Math.floor(hh(sown, 0, 6, L) * 3)) % 3 === 0 && r < 0.3 + 0.6 * g) m.put(x, y, 2, jit(r < 0.4 ? 0x4b5532 : 0x535c36, x, y, 2, 0.08));
       if (v === 2) {
-        if (r < 0.7) m.put(x, y, 2, jit(pick([0x45532d, 0x4d5b32, 0x3f4a2a], x, y, S), x, y, 2, 0.06));
-        if (r < 0.3) m.put(x, y, 3, jit(pick([0x52603a, 0x59643c], x, y, S), x, y, 3, 0.06));
+        if (r < 0.35 + 0.55 * g) m.put(x, y, 2, jit(pick([0x45532d, 0x4d5b32, 0x3f4a2a], x, y, S), x, y, 2, 0.06));
+        if (r < 0.5 * g) m.put(x, y, 3, jit(pick([0x52603a, 0x59643c], x, y, S), x, y, 3, 0.06));
       }
       if (v === 3) {
         const lodged = vn(x, y, 0, 4, S + 5) > 0.72; // 倒れた穂
-        const top = lodged ? 2 : r < 0.3 ? 3 : 4;
+        const top = lodged ? 2 : r < 0.5 - 0.4 * g ? 3 : 4;
         for (let z = 2; z <= top; z++) {
           const c = z === top ? pick([0x93804a, 0x8c7844, 0x9a854e], x, y, S) : pick([0x6f603a, 0x77663c, 0x655736], x, y, z);
           m.put(x, y, z, jit(c, x, y, z, 0.06));
         }
       }
-      if (v === 3 && !ridge) continue;
       if (winter && r < 0.12) m.put(x, y, 2, jit(0x5c5340, x, y, 2, 0.1)); // 刈り株
     }
   if (v === 3) {
     // 溝にも少し穂を倒して隙間を埋める
-    for (let y = fy0; y <= fy1; y += 3)
-      for (let x = fx0; x <= fx1; x++) if (hh(x, y, 9, S) < 0.5) m.put(x, y, 1, jit(0x75653c, x, y, 1, 0.08));
+    for (let y = fy0; y <= fy1; y++)
+      for (let x = fx0; x <= fx1; x++) {
+        if (m.get(x, y, 1) || headland(x) || trodden(x, y)) continue;
+        if (hh(x, y, 9, S) < 0.5) m.put(x, y, 1, jit(0x75653c, x, y, 1, 0.08));
+      }
   }
   if (v === 4) {
     // 枯れ草
