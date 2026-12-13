@@ -222,16 +222,27 @@ export function genWater(hIn: Float32Array, rain: Float32Array, outlet: Outlet, 
   const total = waterLimit(opts.wet);
   const lakeArea = () => lakes.reduce((s, l) => s + Math.PI * l.r * l.r, 0);
   while (lakes.length && lakeArea() > total * 0.5) lakes.pop();
-  const budget = total - lakeArea();
-  // 境を低い方から高い方へ、比で二分して探す。量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る
-  // （避けるのは手間が大きく、避けると広さは少し減るだけ）。避けた川の形は、境を決めた後に一度だけ作る。
-  const inlets = lakeInlets(acc, rec, h, comp, lakes);
-  const area = (c: number) => shapeRivers(riverCourses(acc, rec, c, inlets), h, acc, accMax, seed, outlet, true).reduce((s, r) => s + riverArea(r), 0);
   const cut0 = N * 1.1 * 0.0045 / opts.wet;
-  let lo = 0, hi = CUT_RANGE; // 境は cut0 × CUT_STEP^k。lo は上限を超える k（0 は調べてから決める）、hi は収まる k。
-  if (area(cut0) <= budget) hi = 0;
-  else for (let t = 0; t < 6; t++) { const m = (lo + hi) / 2; if (area(cut0 * CUT_STEP ** m) <= budget) hi = m; else lo = m; }
-  return { rivers: shapeRivers(riverCourses(acc, rec, cut0 * CUT_STEP ** hi, inlets), h, acc, accMax, seed, outlet, false), lakes, comp, hFlow: h };
+  const sum = (rs: River[]) => rs.reduce((s, r) => s + riverArea(r), 0);
+  let rivers: River[];
+  for (;;) {
+    const budget = total - lakeArea();
+    // 境を低い方から高い方へ、比で二分して探す。量を比べる間は、ほかの川を避けずに蛇行だけさせた形で測る
+    // （避けるのは手間が大きく、避けると広さは少し減るだけ）。避けた川の形は、境を決めた後に作る。
+    const inlets = lakeInlets(acc, rec, h, comp, lakes);
+    const area = (c: number) => sum(shapeRivers(riverCourses(acc, rec, c, inlets), h, acc, accMax, seed, outlet, true));
+    let lo = 0, hi = CUT_RANGE; // 境は cut0 × CUT_STEP^k。lo は上限を超える k（0 は調べてから決める）、hi は収まる k。
+    if (area(cut0) <= budget) hi = 0;
+    else for (let t = 0; t < 6; t++) { const m = (lo + hi) / 2; if (area(cut0 * CUT_STEP ** m) <= budget) hi = m; else lo = m; }
+    // 避けた形では、湖へ注ぐ細い流れの付き方が測った形と変わり、上限を超えることがある。超えたら境を上げて作り直す。
+    const build = (k: number) => shapeRivers(riverCourses(acc, rec, cut0 * CUT_STEP ** k, inlets), h, acc, accMax, seed, outlet, false);
+    rivers = build(hi);
+    while (hi < CUT_RANGE && sum(rivers) > budget) rivers = build((hi = Math.min(CUT_RANGE, hi + 0.5)));
+    // 境をいちばん上げても収まらなければ（太い本流と湖へ注ぐ流れだけで超える）、小さい湖から落とす（その湖へ注ぐ流れも消える）。
+    if (sum(rivers) <= budget || !lakes.length) break;
+    lakes.pop();
+  }
+  return { rivers, lakes, comp, hFlow: h };
 }
 
 /** 川と湖を合わせた水の広さの上限（wet は水の世界の倍率）。 */

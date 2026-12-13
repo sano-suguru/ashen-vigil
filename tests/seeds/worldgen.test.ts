@@ -13,6 +13,12 @@ import type { Site } from '../../src/game/types';
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const cache = new Map<number, World>();
 const world = (sd: number) => { let w = cache.get(sd); if (!w) cache.set(sd, (w = new World(sd))); return w; };
+/** 川と湖の水の広さ（water.ts が上限と比べるのと同じ測り方）。 */
+const waterArea = (w: World) => {
+  let area = w.lakes.reduce((a, l) => a + Math.PI * l.r * l.r, 0);
+  for (const r of w.rivers) for (let i = 1; i < r.pts.length; i++) { const p = r.pts[i - 1], q = r.pts[i]; area += Math.hypot(q.x - p.x, q.y - p.y) * (p.w + q.w); }
+  return area;
+};
 const specialsOf = (w: World) => w.sites.filter((s) => s.kind === 'special');
 const ruinsOf = (w: World) => w.sites.filter((s) => s.kind === 'ruin');
 
@@ -248,9 +254,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
 
   test('川と湖の水の広さは上限に収まり、上限の半分より少なくはない（§48「水の量に上限を置く」）', () => {
     const w = world(sd);
-    let area = w.lakes.reduce((a, l) => a + Math.PI * l.r * l.r, 0);
-    for (const r of w.rivers) for (let i = 1; i < r.pts.length; i++) { const p = r.pts[i - 1], q = r.pts[i]; area += Math.hypot(q.x - p.x, q.y - p.y) * (p.w + q.w); }
-    const limit = waterLimit(w.mods.wet);
+    const area = waterArea(w), limit = waterLimit(w.mods.wet);
     expect(area).toBeLessThanOrEqual(limit);
     expect(area).toBeGreaterThan(limit * 0.5);
   });
@@ -301,5 +305,14 @@ describe('並べた世界', () => {
   test('並べた世界はどれも組み合わせが違う', () => {
     const sigs = new Set(SEEDS.map((sd) => { const w = world(sd); return `${w.traits.join()}|${specialsOf(w).map((s) => s.special).sort().join()}|${w.starts.map((s) => s.biome).join()}`; }));
     expect(sigs.size).toBe(SEEDS.length);
+  });
+});
+
+describe('水の量の上限', () => {
+  // 量を比べる間の形（ほかの川を避けない）と、出来上がりの形とでは、湖へ注ぐ細い流れの付き方が変わることがある。
+  // 27・54 は、出来上がりの形で上限を超えた世界。
+  test.each([27, 54])('シード %i：出来上がった川と湖も上限に収まる', (sd) => {
+    const w = world(sd);
+    expect(waterArea(w)).toBeLessThanOrEqual(waterLimit(w.mods.wet));
   });
 });

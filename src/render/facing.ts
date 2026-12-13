@@ -38,7 +38,11 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
   if (want === st.dir || st.want === st.dir) st.since = now;
   st.want = want;
   const held = now - st.since;
-  if (!walking) st.dir = want;
+  if (!walking) {
+    // 立ち止まって向きが変われば、その前の歩きの切り替えは忘れる（次に歩き出す向きは、元の向きへの戻りではない）。
+    if (st.dir !== want) st.prev = undefined;
+    st.dir = want;
+  }
   else if (st.dir !== want && ((frame !== st.frame && held >= FACE_MIN) || held >= FACE_HOLD) && !(want === st.prev && now - (st.switchedAt ?? -Infinity) < FACE_BACK)) {
     st.prev = st.dir;
     st.switchedAt = now;
