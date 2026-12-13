@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -3299,12 +3299,17 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
+/** 屍者の湧く場所（祭壇・墓所など）の円の外でも、ここまではその場所で倒れたとみなす遠さ。 */
+const SITE_NEAR = 60;
+
 /**
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
  * 襲撃の和らぎと、騎士の誓いの判定に効く）。
  */
 export function die(g: Game, r: Resident, cause: string, infected = false, foe = false): void {
   if (!r.alive) return;
+  // 主人公は体の倒れた所で（住民の記録の位置は、家の中では戸口のまま）。亡骸も、集落のそばかを測るのも、ここ。
+  if (r.id === g.heroRid && g.body.inside == null) { r.x = g.body.x; r.y = g.body.y; }
   Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）
   // 高い所で倒れた者は、登り口に落ちる（亡骸を建物の上に残さない。§36）。
   Watch.dropResident(g, r);
@@ -3343,10 +3348,17 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   g.stats.deaths++;
   // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
   //   日付で覚える。
+  //   集落のそばで殺された時だけ。夜襲の届く遠さの内でも、屍者の湧く場所（祭壇・墓所など）で倒れたのは数えない（祭壇へ出向いた騎士や
+  //   主人公が倒れても、集落が夜襲で人を失ったのではない）。打って出た所・遠くの畑・柵の外の小屋は数える。
   const ls = sOf(g, r);
-  if (ls && g.night && foe) ls.lossDay = g.clock.day;
+  //   屍者の湧く場所は、祭壇の立っている場所（浄めた場所・住み直した廃村の跡は数えない）。柵から打って出られる所までは、そばに場所が
+  //   あっても集落の守りの内として数える。
+  const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
+  const home = !!ls && d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
+    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st)));
+  if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
-  if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
+  if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
@@ -3498,7 +3510,7 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     if (sp === 'hunter' && n >= 3 && count('hunter') < Math.max(1, Math.floor(n / 4))) return 'hunter';
     if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';
     if (sp === 'gatherer' && n >= 4 && count('gatherer') < Math.ceil(n / 4)) return 'gatherer';
-    if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
+    if (count('farmer') < farmWant(g, s)) return 'farmer';
     if (adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
@@ -3540,21 +3552,33 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   //   眠っている・倒れているのは、すぐ戻るので数える。数えないと、夜明けごとに回してしまう）。回すのは、今すぐ持ち場に立てる採集人。
   //   採集人は一人は残す（木と石が止まると柵を直せない）。見張りを採集人に戻すことはしない（治って戻った見張りの分、目安より一人多く
   //   なるだけ。戻すと、小さな集落や人の減った集落が要る見張りまで失う）。
-  if (dawn) {
-    const pick = adults.filter((r) => r.job === 'gatherer' && onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50);
-    const guards = adults.filter((r) => r.job === 'watchman' && onPost(r));
+  //   回せる採集人がいなければ、畑の数より多い農夫、狩人の順に一人回す（開拓や移り住みで採集人が出ていった後も、見張りのいない夜を
+  //   作らない。夜に持ち場が空くと、畑や狩りより先に人と家を失う）。司祭・大工・鍛冶屋は回さない（欠けると上で採集人か狩人から埋め
+  //   直すので、回した翌朝に別の人を引き戻すだけになり、その間は弔い・柵の直し・頼まれた武具が止まる）。
+  if (dawn && adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) {
+    const ready = (r: Resident) => onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50;
     const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
-    if (guards.length < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort(byFight)[0], 'watchman');
+    const of = (j: Job) => adults.filter((r) => r.job === j && ready(r)).sort(byFight);
+    const gatherers = of('gatherer');
+    const farmers = of('farmer');
+    const spareFarmers = farmers.length > farmWant(g, s) ? farmers : [];
+    const c = gatherers.length >= 2 ? gatherers[0] : spareFarmers[0] ?? of('hunter')[0];
+    if (c) setJob(g, s, c, 'watchman');
   }
 }
 
+/** 畑を見る農夫の目安（出来上がった畑の数で決まる。新しい大人に割り振る時と同じ）。 */
+function farmWant(g: Game, s: Settlement): number {
+  return Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75));
+}
+
 /** 長く持ち場を離れていない（感染していない・柵の外へ出されていない・隠れていない）か。見張りの数を数える時に使う。 */
-function onPost(r: Resident): boolean {
+export function onPost(r: Resident): boolean {
   return r.infectedDay == null && r.exiled == null && !r.hidden;
 }
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
-function watchWant(n: number): number {
+export function watchWant(n: number): number {
   return n >= 5 ? Math.floor(n / 4) : 0;
 }
 

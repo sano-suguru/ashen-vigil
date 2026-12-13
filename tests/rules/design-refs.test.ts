@@ -23,7 +23,7 @@ function sections(doc: string): Map<string, string> {
   return new Map([...out].map(([k, v]) => [k, v.join('\n')]));
 }
 
-/** 参照を探すファイル（reference/ と node_modules などは見ない）。 */
+/** 参照を探すファイル（node_modules などは見ない）。 */
 function files(): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
