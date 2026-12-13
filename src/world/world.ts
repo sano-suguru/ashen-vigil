@@ -2170,7 +2170,11 @@ export class World {
         }
       return false;
     };
-    const tree = (x: number, y: number, variant: number) => addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 });
+    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木・岩・崖・茂みを置かない。
+    // 木はどこから生やす木も（森・集落のまわり・場所のまわり・焼け跡）ここで止める。
+    const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
+    const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
+    const tree = (x: number, y: number, variant: number) => { if (!nearLanding(x, y)) addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 }); };
     // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵とマス」）。
     // くじは呼ぶ側で引き終えているので、場所の中身を置く間のくじの並びは変わらない（後で置く物は、すでにある物を避けて
     // 置くので、生やさなかった木のそばでは置き方が変わりうる）。
@@ -2229,9 +2233,6 @@ export class World {
       }
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
-    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木・岩・崖・茂みを置かない。
-    const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
-    const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
     const levels = this.terrain.cliffLevels;
     const cand: CliffCand[] = [];
@@ -2340,7 +2341,7 @@ export class World {
       for (let i = 0; i < 26; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(RING_R + 50, RING_R + 190);
         const x = st.x + Math.cos(a) * d, y = st.y + Math.sin(a) * d;
-        if (!okBase(x, y, 40) || onRoad(x, y, 16)) continue;
+        if (!okBase(x, y, 40) || onRoad(x, y, 16) || nearLanding(x, y)) continue;
         if (crowded(x, y, 14)) continue;
         const rock = b === B_HIGH || b === B_ASH ? i % 2 === 0 : i % 4 === 0;
         addProp(rock ? { kind: 'rock', variant: rng.int(0, 2), x, y, r: 6, amount: 4 } : { kind: 'tree', variant: b === B_HIGH ? rng.int(3, 4) : rng.int(0, 4), x, y, r: 4, amount: 3 });

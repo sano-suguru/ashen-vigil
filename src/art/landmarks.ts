@@ -1194,9 +1194,9 @@ export function landmark(v: number): VoxelModel {
   return [bellAbbey, gallows, brokenBridge, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, knightTomb, originWell][v]?.() ?? new VoxelModel(1, 1, 1);
 }
 
-/** 町の目印（TOWN_KINDS の並び ＋ 納骨堂）。 */
-/** 渡し場の桟橋の、陸の端（模型の行）。桟橋は模型の南（+y）へ水の上に張り出し、模型の真ん中が岸の手前に来る。 */
-export const PIER_LAND_ROW = 8;
+/** 渡し場の桟橋の、陸の端（模型の行）。桟橋は模型の南（+y）へ水の上に張り出し、模型の真ん中が岸の手前に来る。
+ * 陸の端・水の上の先・幅は world/town.ts の PIER_LAND・PIER_WATER・PIER_HALF_W が使うので、変えたら合わせる。 */
+const PIER_LAND_ROW = 8;
 
 /**
  * 渡し場の朽ちた桟橋（渡し場の町の、川べりの飾り。穢れの元は町の中の渡し舟の目印。town.ts の ferryLanding）。
@@ -1227,6 +1227,7 @@ export function ferryPier(): VoxelModel {
   return m;
 }
 
+/** 町の目印（TOWN_KINDS の並び ＋ 納骨堂）。 */
 export function townmark(v: number): VoxelModel {
   return [townMill, townInn, townSmith, townMarket, townAbbey, townFort, townQuarry, townCharcoal, townFerry, ossuary][v]?.() ?? new VoxelModel(1, 1, 1);
 }
