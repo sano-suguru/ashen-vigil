@@ -72,7 +72,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
 export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {
   chapel: { size: [56, 40], body: [[56, 40, 0, 8, 55, 33]], light: [21.5, 31, 8.5] },
   house: { size: [30, 24], body: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]], light: [15, 21, 6.5] },
-  storehouse: { size: [32, 24], body: [[32, 24, 2, 1, 31, 22]], light: [28.5, 10.5, 16.5] },
+  storehouse: { size: [32, 24], body: [[32, 24, 2, 1, 31, 22]], light: [28.5, 10.5, 15.5] },
   well: { size: [12, 12], body: [[12, 12, 0, 1, 12, 11]] },
   farm: { size: [40, 32] },
   palisade: { size: [32, 4] },
