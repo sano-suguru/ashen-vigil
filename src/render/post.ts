@@ -319,6 +319,14 @@ ${NOISE}
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
     float worldDither(vec2 d){ HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam; return bayer4(mod(floor(wp), 4.)); }
+    // 画面の点 d（画面の真ん中からのずれ）が乗る地面の点の、真ん中の画面の uv。
+    vec2 dotUv(vec2 d){
+      HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
+      HP vec2 e = floor(wp) + 0.5 - dCam;
+      HP float det = dM.x * dM.w - dM.y * dM.z;
+      vec2 c = vec2(dM.w * e.x - dM.y * e.y, dM.x * e.y - dM.z * e.x) / det + 0.5;
+      return vec2(c.x, 1. - c.y);
+    }
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 #ifdef WATER_FLOW
@@ -336,7 +344,8 @@ ${WATER}
       float cs = banded(clamp((sk.r - 0.5) * 4. + 0.5, 0., 1.), 1., dth) * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
-      vec3 lm = texture2D(light, uv).rgb;
+      // 灯りの地図は地面の点ごとに点の真ん中で読む（灯りの輪の縁が、点の大きさの階段になる。画面の画素で読むと、なめらかな曲線が絵の上に浮いた）。
+      vec3 lm = texture2D(light, dotUv(sv - 0.5)).rgb;
       vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
       // 灯りの向き（縮めた絵で先に求めてある：ldir）。
       vec4 ld = texture2D(ldir, uv);
@@ -381,7 +390,8 @@ ${WATER}
       vec3 bl = texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       c += vec3(banded(bl.r, 0.03, dth), banded(bl.g, 0.03, dth), banded(bl.b, 0.03, dth));
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
-      float fog = banded(smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035, 0.05, dth) * fogK;
+      // 霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで地面の点の格子が網目のように乗った）。
+      float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
       vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
