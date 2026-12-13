@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
+import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -391,5 +392,67 @@ describe('穢れの元', () => {
     expect(site.source?.cause).toBe(causeOfFall(s.fallRecord!.lastCause, s.fallRecord!.deaths));
     expect([site.altarX, site.altarY]).toEqual([ch.doorX, ch.doorY]);
     expect(site.source?.name.endsWith('聖堂')).toBe(true);
+  });
+
+  describe('飢えの町の跡の置き直し', () => {
+    // 穢れの元は原点。out と placed の頭には、前に置いたほかの場所の物を一つずつ置き、置き直しが触れないことも見る。
+    const item = (thing: SceneThing, x: number, y: number): SceneItem => ({ thing, x, y, rot: 0, scene: 'famineStore', site: 0 });
+    const lie = (it: SceneItem, rot: number): SceneMemo['lain'][number] => ({ x: it.x, y: it.y, rot, axis: [0, 0, 0, 0] });
+    const here: PlacedScene = { id: 'famineStore', x: 0, y: 0, clear: 40, site: 0 };
+    /** 初めの置き方：蔵（穢れの元から 30）より遠くにしか骸がいない（形が崩れている）。 */
+    function firstTry() {
+      const other = item('crow', 900, 900), granary = item('granary', 30, 0), a = item('starved', 50, 0), b = item('starved', 0, 60), sack = item('emptysack', 40, 20);
+      const otherPlaced: PlacedScene = { id: 'cart', x: 900, y: 900, clear: 20, site: 1 };
+      const scene: SceneMemo = { solids: [{ x: 30, y: 0, clear: 20, thing: 'granary' }], lain: [lie(a, 1.1), lie(b, 2.2)], sacks: [{ x: 40, y: 20 }], shrouds: [], pools: [] };
+      return { out: [other, granary, a, b, sack], placed: [otherPlaced, here], scene, other, otherPlaced, a, b, sack };
+    }
+    /**
+     * 置き直しの一度。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。置ける時は placeScenes と同じく場面の覚え書きを空けてから置き、
+     * 置けない時は空けない（placeScenes は、設計図がほかの場面との間合いで外れると begin を呼ばず、前の回の覚え書きが残る）。
+     */
+    function retry(t: ReturnType<typeof firstTry>, bare: boolean, bareWorks: boolean): void {
+      if (bare && !bareWorks) return; // 蔵なしでは場面が置けない
+      for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) t.scene[k].length = 0;
+      const body = item('starved', bare ? 10 : 80, 0);
+      if (!bare) { t.out.push(item('granary', 30, 0)); t.scene.solids.push({ x: 30, y: 0, clear: 20, thing: 'granary' }); }
+      t.out.push(body);
+      t.scene.lain.push(lie(body, bare ? 0.4 : 3.3));
+      t.placed.push(here);
+    }
+
+    test('どの置き直しも形にならなければ、初めの置き方から蔵を除いて戻し、骸は覚え書きの向きで横たわる', () => {
+      const t = firstTry(), tries: boolean[] = [];
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, (bare) => { tries.push(bare); retry(t, bare, false); });
+      expect(tries, '二度は蔵ありで、三度目は蔵なしで').toEqual([false, false, true]);
+      expect(t.out).toEqual([t.other, t.a, t.b, t.sack]);
+      expect(t.placed).toEqual([t.otherPlaced, here]);
+      // 蔵なしの回は置けず、覚え書きには蔵ありの二度目の回の物が残っていたが、戻すと初めの置き方の物だけになる。
+      expect(t.scene.solids.some((o) => o.thing === 'granary'), '覚え書きにも蔵は残らない').toBe(false);
+      expect(t.scene.lain.map((o) => o.rot)).toEqual([1.1, 2.2]);
+      expect(t.scene.sacks).toEqual([{ x: 40, y: 20 }]);
+      // 戻した骸の向きは、置き直しの覚え書きではなく、初めの置き方の覚え書きから読める。
+      layStarved(t.out.slice(1).filter((it) => it.thing === 'starved'), t.scene);
+      expect([t.a.rot, t.b.rot]).toEqual([1.1, 2.2]);
+    });
+
+    test('蔵ありの置き直しが二度とも形にならなければ、三度目は蔵なしで置き、その置き方を残す', () => {
+      const t = firstTry(), tries: boolean[] = [];
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, (bare) => { tries.push(bare); retry(t, bare, true); });
+      expect(tries).toEqual([false, false, true]);
+      const items = t.out.slice(1);
+      expect(t.out[0]).toBe(t.other);
+      expect(items.map((it) => it.thing)).toEqual(['starved']);
+      expect(t.scene.solids).toEqual([]);
+      layStarved(items, t.scene);
+      expect(items[0].rot).toBe(0.4);
+    });
+
+    test('初めから形の揃った町は、置き直さない', () => {
+      const t = firstTry();
+      t.out.push(item('starved', 10, 0));
+      const before = structuredClone({ out: t.out, placed: t.placed, scene: t.scene });
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, () => { throw new Error('置き直した'); });
+      expect({ out: t.out, placed: t.placed, scene: t.scene }).toEqual(before);
+    });
   });
 });
