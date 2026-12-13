@@ -547,11 +547,17 @@ describe('石段の登り口（§36）', () => {
   });
 
   test('石段の横の面に別の建物が接していれば、横からは登らない（建物をよじ登らない）', () => {
-    const { g, w, beside } = stairVillage();
-    const at = beside(0.3, SIDE);
-    const side = Watch.heroClimbAt(g, at.x, at.y)!.perch.side!;
-    const k = g.world.cellOf(side.edge.x, side.edge.y), was = [g.world.nav[k], g.world.navOwner[k]];
-    expect(g.world.navOwner[k], '横の面のマスは石段').toBe(w.id);
+    const { g, s } = stairVillage();
+    // 横の面のマスが石段のマスになっている石段を使う（壁の向きによっては、面のマスが石段の外の空いたマスになり、そこを塞いでも隣のマスの面から登れる）。
+    const found = g.bOf(s).filter((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken).map((w) => {
+      const st = Watch.stairOf(w), n = { x: -Math.sin(w.rot), y: Math.cos(w.rot) };
+      const at = { x: st.foot.x + (st.top.x - st.foot.x) * 0.3 + n.x * SIDE, y: st.foot.y + (st.top.y - st.foot.y) * 0.3 + n.y * SIDE };
+      const c = Watch.heroClimbAt(g, at.x, at.y);
+      return { w, at, side: c?.perch.bid === w.id ? c.perch.side : undefined };
+    }).find(({ w, side }) => side && g.world.navOwner[g.world.cellOf(side.edge.x, side.edge.y)] === w.id);
+    expect(found, '横の面のマスが石段の石段がある').toBeTruthy();
+    const { w, at, side } = found!;
+    const k = g.world.cellOf(side!.edge.x, side!.edge.y), was = [g.world.nav[k], g.world.navOwner[k]];
     g.world.nav[k] = N_BUILDING; g.world.navOwner[k] = w.id + 100000;
     try {
       expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.side).toBeUndefined();
