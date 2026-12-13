@@ -586,7 +586,7 @@ export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): Un
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
-    id: g.id(), kind, x, y, dir: 0, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
+    id: g.id(), kind, x, y, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
     staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
     anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, sid: -1, burnT: 0, deadT: 0, stuckT: 0,
   };
@@ -2232,7 +2232,7 @@ function buildingDist(x: number, y: number, b: Building): number {
  */
 const FLOW_FACE_EASE = 0.25;
 
-/** 向き（u.heading）を (dx, dy) の向きへ FLOW_FACE_EASE でならして回し、4 方向の向きもそれに合わせる。 */
+/** 向き（u.heading）を (dx, dy) の向きへ FLOW_FACE_EASE でならして回す。 */
 function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
   if (!dx && !dy) return;
   const h = u.heading + angleDiff(u.heading, Math.atan2(dy, dx)) * (1 - Math.exp(-dt / FLOW_FACE_EASE));
@@ -2241,8 +2241,6 @@ function easeFace(u: Undead, dx: number, dy: number, dt: number): void {
 
 function faceTo(u: Undead, dx: number, dy: number): void {
   if (dx || dy) u.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) u.dir = dx < 0 ? 1 : 2;
-  else u.dir = dy < 0 ? 3 : 0;
 }
 
 function nearestTargetBuilding(g: Game, u: Undead): Building | null {

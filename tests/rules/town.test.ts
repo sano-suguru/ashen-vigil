@@ -94,7 +94,7 @@ describe('町の跡の骨組み', () => {
   test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
     // 水車の町は、中心から TOWN_NEAR_RIVER の内に水がある所から選ぶ（world.ts）。川が町の円の中でも、少し外でも、水車は川へ向く。
     let n = 0;
-    for (const { w, t, s } of towns) {
+    for (const { w, t } of towns) {
       if (t.kind !== 'mill') continue;
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
