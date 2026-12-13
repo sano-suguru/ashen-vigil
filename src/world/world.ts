@@ -1522,12 +1522,15 @@ export class World {
           const dg = dist(g.x, g.y, s.altarX, s.altarY);
           return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, s.altarX, s.altarY) < dg);
         };
-        for (let t = 0; t < 3 && !famineOk(); t++) {
+        // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
+        const first = famineOk() ? null : out.splice(from), firstPlaced = first ? placed.splice(placedFrom) : [];
+        for (let t = 0; first && t < 3 && !famineOk(); t++) {
           out.length = from; placed.length = placedFrom;
           noShed = t === 2;
           placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
         }
         noShed = false;
+        if (first && !famineOk()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
       }
       // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
       // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
@@ -2984,12 +2987,13 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
+/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（模型の +y。r の外）。建てる時に、そこが空いていることも見る。 */
+export const GRANARY_DOOR = 18;
 /**
  * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
  * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
+ * 空の蔵の倒れた戸の先は r の外で、GRANARY_DOOR で見る。
  */
-/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（模型の +y）。そこは空ける。 */
-const GRANARY_DOOR = 18;
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
   granary: { r: 14, foot: 'relic:17' },
   barredhut: { r: 20, foot: 'relic:21' },
