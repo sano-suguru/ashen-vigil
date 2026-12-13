@@ -14,7 +14,7 @@ import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/ty
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
-import { townLabel, townKindFor, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
+import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
 import { segDistance, growCluster, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
@@ -791,7 +791,7 @@ export class World {
     const usedKinds: TownKind[] = [];
     // 町の土地は一度だけ決め、跡・町の種類・説明はすべてこの答えを使う（§18）。
     const mkTown = (x: number, y: number, home: boolean, biome: Biome): Town => {
-      const kind = townKindFor(rng, biome, this.waterEdge(x, y) < 450, usedKinds);
+      const kind = townKindFor(rng, biome, this.waterEdge(x, y) < TOWN_NEAR_RIVER, usedKinds);
       usedKinds.push(kind);
       const t: Town = { id: towns.length, name: names.pop()!, kind, x, y, biome, order: 0, year: 0, cause: 'horde', siteId: -1, home };
       towns.push(t);
