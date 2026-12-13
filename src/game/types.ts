@@ -774,7 +774,7 @@ export interface Site {
   source?: MiasmaSource;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck' | 'camp';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'landing' | 'wreck' | 'camp';
 
 export interface Prop {
   kind: PropKind;

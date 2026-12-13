@@ -25,6 +25,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
+import { PIER_LAND } from '../world/town';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -114,10 +115,12 @@ const HERO_FADE = 0.6;
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
 const PROP_MARGIN = 40;
-/** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。 */
+/** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。渡し場の桟橋は長い。 */
 function propMargin(kind: string): number {
-  return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : PROP_MARGIN;
+  return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
+/** 渡し場の桟橋の、真ん中から陸の端までの遠さ。前後の並びをここで決める。 */
+const PIER_LAND_KEY = PIER_LAND;
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -2593,7 +2596,8 @@ export class Renderer {
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
-      const key = keyOf(p.x, p.y);
+      // 渡し場の桟橋は長いので、陸の端（人が立つ道の着く所）で前後を決める（真ん中で決めると、陸の端に立つ人の上に杭が描かれた）。
+      const key = p.kind === 'landing' ? keyOf(p.x + Math.sin(p.rot ?? 0) * PIER_LAND_KEY, p.y - Math.cos(p.rot ?? 0) * PIER_LAND_KEY) : keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;

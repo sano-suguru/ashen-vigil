@@ -167,6 +167,10 @@ export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
+/** 渡し場の桟橋の当たりの広さ（模型の真ん中から、陸の端・水の上の先までほど）。 */
+const LANDING_R = 40;
+/** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
+export const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
 /** 錆びた残骸・武具の残骸一つの鉄。 */
@@ -474,9 +478,16 @@ export class World {
     this.roads = this.genRoads();
     // 町の跡の骨組み（道が入ってくる向きから通りを引く）。ほかの生成に影響しないよう、別のくじで。
     this.planTowns(new Rng(seed ^ 0x40b3a1));
-    this.paintGround(this.roads);
+    // 渡し場へ下りる道は町の円の外の川べりへも出るので、世界の道と同じく地面を踏み固め、木や岩を生やさない。
+    // 道の網（this.roads）には入れない（集落どうしを結ぶ道ではない）。
+    // 道は点を細かく並べる（物の置き場の道の近さは、点の近くの道だけを引くので、長い一区間の遠い所を見落とした）。
+    const lanes = this.towns.flatMap((t) => t.lane.map((l) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(l.bx - l.ax, l.by - l.ay) / 32));
+      return Array.from({ length: n + 1 }, (_, k) => ({ x: l.ax + ((l.bx - l.ax) * k) / n, y: l.ay + ((l.by - l.ay) * k) / n }));
+    }));
+    this.paintGround([...this.roads, ...lanes]);
     yield 'things';
-    this.genProps(rng, this.roads);
+    this.genProps(rng, [...this.roads, ...lanes]);
     this.genPiles(new Rng(seed ^ 0x77e15a));
     // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
@@ -1014,6 +1025,8 @@ export class World {
       if (this.waterEdge(x, y) < 50) continue;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 320)) continue;
       if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 180)) continue;
+      // 渡し場の桟橋と下りる道も、町の円の外の川べりにある（野営地のまわりを片付けると、桟橋が消えた）。
+      if (this.towns.some((t) => (t.landing && dist(x, y, t.landing.x, t.landing.y) < 180) || t.lane.some((l) => segDist(x, y, l.ax, l.ay, l.bx, l.by) < 80))) continue;
       if (this.terrain.biomeAround(x, y, 40) === B_HIGH && this.props.some((p) => p.kind === 'cliff' && dist(p.x, p.y, x, y) < 90)) continue;
       this.camp = { x, y };
       h.camp = { x, y };
@@ -1248,6 +1261,31 @@ export class World {
   }
 
   /**
+   * 町の円の外に置く物（川べりの渡し場の桟橋）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている
+   * （roads が false なら世界の道は見ない。桟橋へ下りる道は世界の道を横切ってよい）。
+   * 町の円の内は町の物なので、いつでもよい。
+   */
+  private townOutskirtFree(s: Site, x: number, y: number, roads = true): boolean {
+    if (dist(x, y, s.x, s.y) <= s.r) return true;
+    if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return false;
+    // 先に骨組みを作った町の桟橋と道（同じ川の二つの渡し場が、間の岸で重ならないように）。
+    for (const t of this.towns) {
+      if (t.landing && dist(x, y, t.landing.x, t.landing.y) < 120) return false;
+      if (t.lane.some((l) => segDist(x, y, l.ax, l.ay, l.bx, l.by) < 40)) return false;
+    }
+    if (this.sites.some((o) => o !== s && Math.abs(x - o.x) < o.r + 60 && dist(x, y, o.x, o.y) < o.r + 60)) return false;
+    if (this.starts.some((o) => dist(x, y, o.x, o.y) < RING_R + 120)) return false;
+    if (!roads) return true;
+    for (const road of this.roads)
+      for (let i = 0; i < road.length - 1; i++) {
+        const a = road[i], b = road[i + 1];
+        if (Math.min(a.x, b.x) - 50 > x || Math.max(a.x, b.x) + 50 < x || Math.min(a.y, b.y) - 50 > y || Math.max(a.y, b.y) + 50 < y) continue;
+        if (segDist(x, y, a.x, a.y, b.x, b.y) < 50) return false;
+      }
+    return true;
+  }
+
+  /**
    * 町の跡の骨組みを作る（設計書 §15 の置き場所の決まり 1）。本通りは、いちばん近い集落から入ってくる道の続きにし、
    * 祭壇は奥の広場（聖堂の跡の前）に立てる。
    */
@@ -1279,6 +1317,7 @@ export class World {
       const plan = planTown(rng, s.id, tw.kind, s.x, s.y, s.r, entry, {
         water: (x, y) => this.waterEdge(x, y),
         height: (x, y) => this.terrain.hAt(x, y),
+        free: (x, y, roads = true) => this.townOutskirtFree(s, x, y, roads),
       });
       // 穢れの元は、町の種類の目印（設計書 §51）。
       s.altarX = plan.mark.x;
@@ -1453,7 +1492,10 @@ export class World {
         }
         return null;
       };
+      // 蔵を建てずに置き直す時（蔵が場所を取って、欠かせない骸が置けなかった時）。
+      let noShed = false;
       const free = (x: number, y: number, thing?: SceneThing): boolean => {
+        if (noShed && thing === 'granary') return false;
         const solid = thing && SOLID_SCENE[thing];
         if (solid) {
           // 二つの部分（脇・前の奥）を持つ蔵と鐘の台は、先に建てば後の部分では建てない。閉ざした家はいくつも建つ。
@@ -1462,6 +1504,8 @@ export class World {
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
           const r = solidRot(x, y, thing), clear = solidClear(thing);
           if (shedOutline(x, y, r, solid.r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !free1(px, py))) return false;
+          // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように）。
+          if (thing === 'granary' && !free1(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
           const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
@@ -1506,6 +1550,35 @@ export class World {
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length, placedFrom = placed.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+      // 飢えの町の跡は、蔵と穢れの元の間で人が力尽きている形にする。蔵が場所を取って骸が置けず場面ごと置けなかったか、
+      // 蔵より穢れの元の近くに骸がいなければ、置き直す（二度は蔵ありで、だめなら蔵なしで。骸と鴉だけでも跡は残す）。
+      // 初めに形の揃った町では、置き直しのくじは引き足さない。
+      if (s.source.cause === 'famine') {
+        const famineOk = () => {
+          const items = out.slice(from), g = items.find((it) => it.thing === 'granary');
+          if (!items.length) return false;
+          if (!g) return true;
+          const dg = dist(g.x, g.y, s.altarX, s.altarY);
+          return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, s.altarX, s.altarY) < dg);
+        };
+        // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
+        // 場面の覚え書き（骸の向き・建物など。後で骸の向きを読む）も一緒に取っておく。
+        const first = famineOk() ? null : out.splice(from), firstPlaced = first ? placed.splice(placedFrom) : [];
+        const firstScene = first && { solids: [...scene.solids], lain: [...scene.lain], sacks: [...scene.sacks], shrouds: [...scene.shrouds], pools: [...scene.pools] };
+        for (let t = 0; first && t < 3 && !famineOk(); t++) {
+          out.length = from; placed.length = placedFrom;
+          noShed = t === 2;
+          placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+        }
+        noShed = false;
+        // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
+        // 骸と袋は蔵を避けて置いたので、蔵のあった所は空いたまま残る（打ち捨てられた跡として見え、跡が消えるよりよい）。
+        if (first && firstScene && !famineOk()) {
+          out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
+          firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
+          for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
+        }
+      }
       // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
       // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
@@ -2022,8 +2095,9 @@ export class World {
     // 町の跡の通りと広場は、踏み固められた道の色（荒れた土の上に）。
     for (const t of this.towns) {
       const s = this.sites[t.siteId];
-      const x0 = Math.max(0, Math.floor((s.x - s.r * 1.1) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((s.x + s.r * 1.1) / CELL));
-      const y0 = Math.max(0, Math.floor((s.y - s.r * 1.1) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((s.y + s.r * 1.1) / CELL));
+      // 荒れた土の揺れた縁（場所の半径の 1.15 倍まで）まで見る（見ないと、縁を通って町の外へ出る桟橋への道が途切れた。外の道は道の塗りが塗る）。
+      const x0 = Math.max(0, Math.floor((s.x - s.r * 1.2) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((s.x + s.r * 1.2) / CELL));
+      const y0 = Math.max(0, Math.floor((s.y - s.r * 1.2) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((s.y + s.r * 1.2) / CELL));
       for (let gy = y0; gy <= y1; gy++)
         for (let gx = x0; gx <= x1; gx++) {
           const k = gx + gy * GRID_W;
@@ -2141,7 +2215,11 @@ export class World {
         }
       return false;
     };
-    const tree = (x: number, y: number, variant: number) => addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 });
+    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木・岩・崖・茂みを置かない。
+    // 木はどこから生やす木も（森・集落のまわり・場所のまわり・焼け跡）ここで止める。
+    const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
+    const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
+    const tree = (x: number, y: number, variant: number) => { if (!nearLanding(x, y)) addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 }); };
     // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵とマス」）。
     // くじは呼ぶ側で引き終えているので、場所の中身を置く間のくじの並びは変わらない（後で置く物は、すでにある物を避けて
     // 置くので、生やさなかった木のそばでは置き方が変わりうる）。
@@ -2162,6 +2240,9 @@ export class World {
         const plan = this.towns.find((t) => t.siteId === s.id);
         if (tw && plan) {
           addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: plan.mark.x, y: plan.mark.y, r: 26, amount: 0, rot: plan.mark.rot });
+          // 渡し場の町の、川べりの朽ちた桟橋（飾り）。
+          // 当たりの広さは桟橋の長さほど（瓦礫・場面・ほかの物の間合いがこれで測るので、小さいと桟橋の板の上に物が乗った）。
+          if (plan.landing) addProp({ kind: 'landing', variant: 0, x: plan.landing.x, y: plan.landing.y, r: LANDING_R, amount: 0, rot: plan.landing.rot });
           if (tw.kind !== 'abbey') addProp({ kind: 'ruin', variant: RUIN_CHAPEL, x: plan.chapel.x, y: plan.chapel.y, r: HOUSE_R, amount: 0, rot: doorRot(plan.chapel.door) });
           for (const l of plan.lots) {
             if (!l.house) continue;
@@ -2172,7 +2253,7 @@ export class World {
           for (let g = 0; g < 2; g++) {
             const a = entry + Math.PI + rng.range(-1.2, 1.2), d = s.r * rng.range(1.0, 1.15);
             const grove = growCluster(rng, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, { step: 22, p0: 0.8, decay: 0.55, gens: 3, branch: 2, max: 5 }, (x, y) =>
-              dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= 60);
+              dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= 60 && !(plan.landing && dist(x, y, plan.landing.x, plan.landing.y) < LANDING_CLEAR));
             for (const p of grove) siteTree(p.x, p.y, b === B_ASH ? 7 : rng.int(5, 6));
           }
           for (const l of plan.lots) {
@@ -2211,7 +2292,7 @@ export class World {
           if (!nb.length) continue;
           const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
           if (valueNoise(x / 230, y / 230, this.seed + 77) < 0.42) continue; // 峠（通り道）
-          if (nearStart(x, y, 240) || nearSite(x, y, 120) || onRoad(x, y, 34)) continue;
+          if (nearStart(x, y, 240) || nearSite(x, y, 120) || nearLanding(x, y) || onRoad(x, y, 34)) continue;
           if (this.waterEdge(x, y) < 30) continue;
           // 物は等高線の上に寄せ、どの等高線の崖かを持たせる（崖の形は等高線から取る。src/world/cliffs.ts）。
           const li = levels.indexOf(L);
@@ -2266,7 +2347,7 @@ export class World {
       if (!rng.chance(dens)) continue;
       if (!okBase(x, y, 70)) continue;
       if (g === G_FOREST && waterOpen(x, y)) continue;
-      if (nearSite(x, y, 10)) continue;
+      if (nearSite(x, y, 10) || nearLanding(x, y)) continue;
       if (crowded(x, y, 14)) continue;
       if (onRoad(x, y, 16)) continue;
       let variant: number;
@@ -2288,7 +2369,7 @@ export class World {
       { w: 0.4, at: (x, y) => { let v = 0; for (const o of ruinSites) if (Math.abs(o.x - x) < o.r + 90) v = Math.max(v, near(Math.abs(dist(x, y, o.x, o.y) - o.r - 30), 0, 60)); return v; } },
     ];
     const rockSwell: Swell = { scale: 280, seed: this.seed + 5300, lo: 0.32, hi: 0.62 };
-    const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !onRoad(x, y, 16) && !crowded(x, y, 16);
+    const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !nearLanding(x, y) && !onRoad(x, y, 16) && !crowded(x, y, 16);
     for (let i = 0; i < 1550 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
@@ -2305,7 +2386,7 @@ export class World {
       for (let i = 0; i < 26; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(RING_R + 50, RING_R + 190);
         const x = st.x + Math.cos(a) * d, y = st.y + Math.sin(a) * d;
-        if (!okBase(x, y, 40) || onRoad(x, y, 16)) continue;
+        if (!okBase(x, y, 40) || onRoad(x, y, 16) || nearLanding(x, y)) continue;
         if (crowded(x, y, 14)) continue;
         const rock = b === B_HIGH || b === B_ASH ? i % 2 === 0 : i % 4 === 0;
         addProp(rock ? { kind: 'rock', variant: rng.int(0, 2), x, y, r: 6, amount: 4 } : { kind: 'tree', variant: b === B_HIGH ? rng.int(3, 4) : rng.int(0, 4), x, y, r: 4, amount: 3 });
@@ -2315,7 +2396,7 @@ export class World {
     const BUSH_BASE: Record<number, number> = { [B_SWAMP]: 0.55, [B_FOREST]: 0.3, [B_FARM]: 0.22, [B_HIGH]: 0.12, [B_ASH]: 0.16, [B_BATTLE]: 0.16 };
     const wet: Layer = { w: 0.6, at: (x, y) => near(this.waterEdge(x, y), 6, 90) };
     const bushSwell: Swell = { scale: 180, seed: this.seed + 5400, lo: 0.3, hi: 0.6 };
-    const bushOk = (x: number, y: number) => okBase(x, y, 20) && !nearSite(x, y, 0) && !onRoad(x, y, 12);
+    const bushOk = (x: number, y: number) => okBase(x, y, 20) && !nearSite(x, y, 0) && !nearLanding(x, y) && !onRoad(x, y, 12);
     for (let i = 0; i < 1000 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
@@ -2331,12 +2412,12 @@ export class World {
     for (let i = 0; i < bt.r * 0.12; i++) {
       const a = rng.range(0, Math.PI * 2), d = rng.range(0, bt.r);
       const x = bt.x + Math.cos(a) * d, y = bt.y + Math.sin(a) * d;
-      if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || onRoad(x, y, 12)) continue;
+      if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || nearLanding(x, y) || onRoad(x, y, 12)) continue;
       addProp({ kind: 'wreck', variant: rng.int(0, 4), x, y, r: 0, amount: 0 });
     }
     // 薬草（沼地。設計書 §17）：沼の中でも水際に寄せ、二つ三つの株で生える（§15 の置き場所の決まり 3・4）。
     let herbs = 0;
-    const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !crowded(x, y, 10);
+    const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !nearLanding(x, y) && !crowded(x, y, 10);
     for (let i = 0; i < 20000 && herbs < 90; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       if (this.biomeAt(x, y) !== B_SWAMP) continue;
@@ -2956,14 +3037,17 @@ function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
  * 廃墟と墓石は少しだけ、ほかは物の番号から散らした向き。
  */
 export function propRot(p: Prop, i: number): number {
-  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
+  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'landing' || (p.kind === 'ruin' && p.rot != null);
   const rot = (i * 2.399) % (Math.PI * 2);
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
+/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（模型の +y。r の外）。建てる時に、そこが空いていることも見る。 */
+export const GRANARY_DOOR = 18;
 /**
  * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
  * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
+ * 空の蔵の倒れた戸の先は r の外で、GRANARY_DOOR で見る。
  */
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
   granary: { r: 14, foot: 'relic:17' },

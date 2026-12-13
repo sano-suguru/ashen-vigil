@@ -19,6 +19,9 @@ export interface SceneCtx {
 
 export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore' | 'forsakenBell';
 
+/** 空の蔵の置き場を試す回数（建つ所は狭いので、くじの外れで建たないことのないよう多く試す）。 */
+const GRANARY_TRIES = 60;
+
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
     // 倒れた騎士：骸・折れた剣・錆びた兜・とまった鴉。町を守った騎士が倒れた跡と、古戦場に多い。
@@ -112,8 +115,8 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     // 蔵は穢れの元の脇に寄せ（穢れの元の光の内に入れ、夜も見えるように）、建たなければ前の奥に建てる。
     id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
     parts: [
-      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true },
-      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
+      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true, tries: GRANARY_TRIES },
+      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true, tries: GRANARY_TRIES }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
       { item: 'starved', rel: 'front', d: [4, 40], n: [3, 5] },
       { item: 'emptysack', rel: 'around', d: [20, 50], n: [1, 3], optional: true },
       { item: 'starved', rel: 'around', d: [40, 75], n: [2, 3], optional: true },
