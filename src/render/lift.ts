@@ -70,7 +70,7 @@ export interface PadSpot { id: number; x: number; y: number; rot: number; w: num
 /**
  * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
  * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）。rPos・rNeg は v の正・負の側の坂の長さ、
- * ePos・eNeg はその側の縁の地面の高さを u に沿って STEP ごとに測った物（どれも levelOf が決める）。
+ * ePos・eNeg はその側の縁の線の上の地面の高さを、門柱の外の土手の届く所まで等しい間で測った物（どれも levelOf が決める）。
  */
 interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
@@ -297,7 +297,8 @@ function levelOf(p: Pad): number {
   }
   p.off = off;
   p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi;
-  if (p.ramp) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
+  // 崖の際で土台を据えない門は、坂も測らない（使わない）。
+  if (p.ramp && !p.off) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
   return p.level;
 }
 
@@ -477,7 +478,7 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
     if (Math.abs(padHeight(p, x, y, base, e) - top) > 0.01) continue;
     let step = levelOf(p) - base;
     // 門の土台は、柵の続く向きの縁から、その所の坂の高さで下ろす（坂そのものは道で、石積みも土手も塗らない）。
-    if (p.ramp) { gateAt(p, x, y, base); e = G.e; step = G.top - base; PN.x = G.nx; PN.y = G.ny; }
+    if (p.ramp && !p.off) { gateAt(p, x, y, base); e = G.e; step = G.top - base; PN.x = G.nx; PN.y = G.ny; }
     if (step <= 0 || p.off) continue;
     const { m, W } = bankAt(p, x, y, step);
     if (e >= W + half) continue;
