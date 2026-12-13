@@ -304,10 +304,12 @@ describe('数字の夜襲の死霊（§36）', () => {
       for (let i = 0; i < 40 && !s.fallen; i++) {
         const power = Life.defenseOf(g, s) - 1; // 守りは破られない
         expect(UndeadSys.wraithsOf(g, s, power), '群れに死霊が入る').toBeGreaterThan(0);
-        const before = wraithDead(g), alive = g.rOf(s).length;
+        const before = wraithDead(g), alive = g.rOf(s);
         Life.resolveRaid(g, s, power, 'normal');
         n += wraithDead(g) - before;
-        expect(g.rOf(s).length, '死霊のほかには死なない（守りが勝つ）').toBe(alive - (wraithDead(g) - before));
+        // 守りが勝つので、死霊のほかに斃れるのは、押されて前に立つ騎士か見張りだけ。
+        const other = alive.filter((r) => !r.alive && !(r.deathCause ?? '').includes('死霊'));
+        expect(other.every((r) => r.job === 'knight' || r.job === 'watchman'), '死霊のほかには、前に立つ者しか死なない').toBe(true);
       }
       return n;
     };
@@ -346,12 +348,13 @@ describe('数字の夜襲の死霊（§36）', () => {
 
   test('死霊の数は日暮れに組んだ群れで決める（夜のうちに場所が浄められても、その夜の群れは変わらない）', () => {
     const { g, s } = farVillage(false);
-    const power = Math.max(1, Life.defenseOf(g, s) - 1);
+    // 守りは破られない（守り切った夜に前に立つ者が斃れて守りが下がるので、夜ごとに測る）。
+    const power = () => Math.max(1, Life.defenseOf(g, s) - 1);
     // 日暮れの群れに死霊がいなければ、夜明けに見積もり直しても死霊には奪われない。
-    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', 0);
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power(), 'normal', 0);
     expect(wraithDead(g)).toBe(0);
     // 日暮れの群れが死霊ばかりなら、奪われる。
-    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power, 'normal', 0.5);
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power(), 'normal', 0.5);
     expect(wraithDead(g)).toBeGreaterThan(0);
   });
 
