@@ -242,6 +242,34 @@ describe('坂に建てた物の土台', () => {
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
   });
 
+  test('門の土台は、通り抜ける向きの縁を段にせず、道のなだらかな坂で下ろす（柵の続く向きは段で下ろす）', () => {
+    // 門をくぐる道を段が横切ると、毎日通る人が段を上り下りして見えた。
+    const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
+    const steepest = (ramp: boolean) => {
+      const lift = new LiftField(slope, 2000, 2000);
+      lift.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp }]);
+      // 坂の下側（-y）へ、門の真ん中から道に沿って下りる。
+      let worst = 0, prev = lift.exact(1000, 1000 - 19);
+      for (let y = 1000 - 20; y > 1000 - 200; y--) { const h = lift.exact(1000, y); worst = Math.max(worst, prev - h); prev = h; }
+      return { lift, worst };
+    };
+    const gate = steepest(true), house = steepest(false);
+    // 地面の坂（0.3）に、門の坂の傾き（0.3。丸めたいちばん急な所はその 1.5 倍）を足した分まで。
+    expect(gate.worst).toBeLessThanOrEqual(0.3 + 0.3 * 1.5 + 0.05);
+    expect(house.worst).toBeGreaterThan(1);
+    // 坂は石積みにも土手にも塗らない（立ち具合 0）。
+    const w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+    for (let y = 1000 - 24; y > 1000 - 90; y -= 2) {
+      w.d = -100; w.a = 0;
+      gate.lift.exact(1000, y, w);
+      expect(w.a, `y=${y}`).toBe(0);
+    }
+    // 柵の続く向き（x）の縁は、ほかの土台と同じく段で下ろす（坂を横へ広げない）。
+    const side = new LiftField(slope, 2000, 2000), bare = new LiftField(slope, 2000, 2000);
+    side.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp: true }]);
+    expect(side.exact(1000 + 40 + 9 + 30, 990)).toBe(bare.exact(1000 + 40 + 9 + 30, 990));
+  });
+
   test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない（門には据える）', () => {
     const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
     const plan = { ...house, id: -1, progress: 0 }, begun = { ...house, id: -2, progress: 0.1 };
