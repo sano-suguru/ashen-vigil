@@ -3,12 +3,14 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF, POOL_HALF_D, SHROUD_HALF, G_ROAD, G_WATER, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, POOL_HALF_D as POOL_HALF_D__, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
-import { worldsWithCause } from '../helpers/worlds';
+import { worldsWithCause, seedWith } from '../helpers/worlds';
+// 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+const POOL_HALF = POOL_HALF__, POOL_HALF_D = POOL_HALF_D__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
@@ -292,9 +294,7 @@ describe('穢れの元', () => {
   test('鐘の台が集落の土に覆われて片付くと、綱を握った骸も一緒に片付く', () => {
     // 鐘の台と綱を握る骸のそろった町のある世界を探す（地面を塗り替えるので、使い回す世界とは別に作る）。
     const hasPair = (w: World) => w.sceneItems.some((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site));
-    const found = worldsWithCause('abandoned', 4).find(hasPair);
-    expect(found, '鐘の台と綱を握る骸のそろった世界').toBeDefined();
-    const w = new World(found!.seed);
+    const w = new World(seedWith(hasPair));
     const bell = w.sceneItems.find((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site))!;
     const ringer = w.sceneItems.find((r) => r.thing === 'forsaken' && r.site === bell.site)!;
     // 台だけにかかる小さな村の土（骸の所には届かない）。

@@ -1559,7 +1559,8 @@ export class World {
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
       // 黒い水の溜まりも、後の場面の物の下に広がらないよう空ける。
-      for (const it of out.slice(from)) if (it.thing === 'blackwater') sheds.push({ x: it.x, y: it.y, clear: POOL_HALF });
+      // 後の場面の物は真ん中から SCENE_HALF を足して離すので、布の亡骸の体の角まで届く分を足す。
+      for (const it of out.slice(from)) if (it.thing === 'blackwater') sheds.push({ x: it.x, y: it.y, clear: POOL_HALF + Math.max(0, SHROUD_HALF - SCENE_HALF) });
       // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
       for (const it of out.slice(from)) {
         if (it.thing !== 'forsaken') continue;
