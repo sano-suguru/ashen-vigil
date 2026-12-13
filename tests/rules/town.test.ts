@@ -4,6 +4,9 @@ import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
 import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
 import { TOWN_NEAR_RIVER } from '../../src/world/history';
+
+// 町ごとに何百回も見る繰り返しで使う（読み込んだ値は手元に写す）。
+const NEAR = TOWN_NEAR_RIVER;
 import { Rng } from '../../src/core/rng';
 import { CELL, GRID_W } from '../../src/game/constants';
 
@@ -99,7 +102,7 @@ describe('町の跡の骨組み', () => {
     const hasRiver = (w: World, s: (typeof towns)[number]['s']) => {
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2;
-        for (let d = s.r * 0.3; d <= TOWN_NEAR_RIVER; d += 16) if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) return true;
+        for (let d = s.r * 0.3; d <= NEAR; d += 16) if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) return true;
       }
       return false;
     };

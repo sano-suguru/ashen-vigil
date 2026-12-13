@@ -58,7 +58,7 @@ export const doorRot = (phi: number): number => phi - Math.PI / 2;
 const millRot = (phi: number): number => doorRot(phi);
 
 /**
- * reach の内に水があれば、いちばん近い水の向き（ワールドの角度）。置き場を決めた後・通りを避けて寄せた後に、水車を向ける川を測り直す。
+ * reach の内に水があれば、いちばん近い水の向き（ワールドの角度）。水車小屋の置き場を決めた後に、水車を向ける川を測る。
  * 川べりの町は中心から TOWN_NEAR_RIVER の内に水がある所から選ぶので、町の円の外の川も見る（見ないと、川に背を向けて建った）。
  * 各向きは水までの距離（env.water）ずつ進むので、細い川も飛ばさない。足もとの水は数えない（立つ所は乾いた所）。
  */
@@ -264,6 +264,8 @@ function riverward(cx: number, cy: number, R: number, env: TownEnv): { a: number
 
 /** 水車小屋の置き場の候補を並べる向きの数。 */
 const MILL_ANGLES = 48;
+/** 水車小屋の置き場で守ること（通りの上を避けるか・聖堂の跡からの間合い）。前から順に試し、残る候補がなければ次へ緩める。 */
+const MILL_LEVELS: [boolean, number][] = [[true, 90], [true, 70], [false, 90], [false, 70]];
 
 /** 目印の体（26）が通りに掛かるか。 */
 const MARK_R = 26;
@@ -274,7 +276,8 @@ const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => s
  * 市（通りの交わる広場）と修道院（聖堂の跡）は、そこに立つ物なので動かさない。
  */
 function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): { x: number; y: number; rot: number } {
-  if (kind === 'market' || kind === 'abbey' || !onStreet(m.x, m.y, streets)) return { x: m.x, y: m.y, rot: m.rot };
+  // 水車小屋は、置き場を決める時に通りを避けてある（millSpot）。
+  if (kind === 'market' || kind === 'abbey' || kind === 'mill' || !onStreet(m.x, m.y, streets)) return { x: m.x, y: m.y, rot: m.rot };
   const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(Math.hypot(m.x - cx, m.y - cy), R * 0.8);
   for (let k = 1; k <= 12; k++) {
     for (const sg of [1, -1]) {
@@ -282,19 +285,9 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // 水車小屋は、寄せた先も川の向こう岸にしない（置き場を決めた時と同じ）。
-        if (kind === 'mill' && !dryLine(cx, cy, a, d, env)) continue;
-        // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
-        // 向け直すのは、置いた時に見た遠さ（m.reach）の内で、寄せる前の水車の向き（m.rot + π/2）から 90° の内の水だけ
-        // （町の向こう側や、置いた時に見なかった遠くの水へ向けると、水車が町の中や川のない方を向く）。
+        // いちばん近い通りへ正面を向ける。
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
-        if (kind === 'mill') {
-          // 川のない町の水車小屋は、寄せた先でも戸口を通りへ、水車をその反対へ向け直す。
-          if (!m.reach) return { x, y, rot: doorRot(phi) + Math.PI };
-          const w = waterDir(x, y, env, m.reach);
-          return { x, y, rot: w != null && Math.cos(w - (m.rot + Math.PI / 2)) > 0 ? millRot(w) : m.rot };
-        }
         return { x, y, rot: doorRot(phi) };
       }
     }
@@ -324,7 +317,8 @@ function lastResort(cx: number, cy: number, R: number, a: number, env: TownEnv):
  * 水車小屋の置き場所と向き。町の外れに候補を並べ、守ること（乾いている・中心との間に水がない・聖堂の跡から離れている・
  * 通りの上でない）をどの候補にも同じに当て、残った中から選ぶ。川べりの町は中心から TOWN_NEAR_RIVER の内に水がある所から
  * 選ぶので、その川の側で水に近い所を選び、水車を川の側のいちばん近い水へ向ける。川がなければ、いちばん低い所に建て、
- * 戸口を通りへ、水車をその反対へ向ける。どこも残らなければ、通り・聖堂の跡の順に緩める（乾いていることと向こう岸でないことは緩めない）。
+ * 戸口を通りへ、水車をその反対へ向ける。どこも残らなければ、聖堂の跡の間合い・通りの順に緩める（乾いていることと向こう岸でないことは緩めない）。
+ * 通りを避けるのもここで済ませ、後から寄せない（寄せる時に守ることがずれ、川の側から外れたり、向きが合わなくなったりした）。
  * 置き方を何段にも重ねると、段ごとに守ることが少しずつ違い、一つ直すと別の段の隙が出たので、一つの探し方にした。
  */
 function millSpot(
@@ -333,15 +327,15 @@ function millSpot(
 ): MarkSpot {
   // 川の向き：町を選んだ時（中心から水までの近さ）と同じく見落とさないよう、細かい向きで、水までの距離ずつ進んで探す。
   const river = waterDir(cx, cy, env, TOWN_NEAR_RIVER, 64, R * 0.3), reach = TOWN_NEAR_RIVER + R;
-  for (const level of [2, 1, 0]) {
+  for (const [offRoad, gap] of MILL_LEVELS) {
     let best: { x: number; y: number } | null = null, bs = Infinity;
     for (let i = 0; i < MILL_ANGLES; i++) {
       const a = i * (TAU / MILL_ANGLES);
       for (const f of [0.55, 0.65, 0.75, 0.85]) {
         const x = cx + Math.cos(a) * R * f, y = cy + Math.sin(a) * R * f, e = env.water(x, y);
         if (e < MARK_R) continue;
-        if (Math.hypot(x - chapel.x, y - chapel.y) < (level >= 1 ? 90 : 70)) continue;
-        if (level >= 2 && onStreet(x, y, streets)) continue;
+        if (Math.hypot(x - chapel.x, y - chapel.y) < gap) continue;
+        if (offRoad && onStreet(x, y, streets)) continue;
         if (!dryLine(cx, cy, a, R * f, env)) continue;
         // 川があれば、川の側ほど（脇へずれるほど悪く）、水に近いほど良い。なければ、低いほど良い（水の集まる所）。
         const score = river != null ? (1 - Math.cos(a - river)) * R * 2 + e : env.height(x, y);
@@ -352,14 +346,14 @@ function millSpot(
     if (river == null) return { ...best, rot: facing(best.x, best.y) + Math.PI };
     // 水車は置いた所からいちばん近い水へ。ただし川の側の水だけ（町の向こう側の池へ向けると、水車が町の中を向く）。
     const phi = waterDir(best.x, best.y, env, reach);
-    return { ...best, rot: millRot(phi != null && Math.cos(phi - river) > 0 ? phi : river), reach };
+    return { ...best, rot: millRot(phi != null && Math.cos(phi - river) > 0 ? phi : river) };
   }
   const p = lastResort(cx, cy, R, perp, env);
-  return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI, reach: river != null ? reach : 0 };
+  return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI };
 }
 
-/** 目印の置き場所と向き。reach は、水車を向ける水を探した遠さ（通りを避けて寄せた後に、同じ遠さで向け直す。省くか 0 なら向け直さない）。 */
-interface MarkSpot { x: number; y: number; rot: number; reach?: number }
+/** 目印の置き場所と向き。 */
+interface MarkSpot { x: number; y: number; rot: number }
 
 /** 町の目印の置き場所（その種類らしい所。§15 の置き場所の決まり 1）。 */
 function markSpot(
