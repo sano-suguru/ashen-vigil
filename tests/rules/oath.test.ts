@@ -352,15 +352,17 @@ describe('誓いを破る（§29）', () => {
     expect(Oath.distrusted(g, r)).toBe(true);
   });
 
-  test('集落から遠く離れた所で夜の敵に殺された人は、その集落の夜の被害に数えない（誓いは「その集落で」殺された時だけ）', () => {
+  test('屍者の湧く場所（祭壇・墓所）で夜の敵に殺された人は、その集落の夜の被害に数えない。柵の外へ打って出た所なら数える', () => {
     const g = newGame();
     noRaids(g);
     const s = g.home;
     jumpToDusk(g);
     run(g, 1);
     const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
-    Residents.leave(g, far); // 家の中なら出てから、遠く（祭壇や墓所のあたり）へ
-    far.x = s.x + Math.max(ringR(s) + 220, 410) + 300; far.y = s.y; // 打って出る所・畑の置かれる所より外
+    Residents.leave(g, far); // 家の中なら出てから
+    const site = g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    far.x = site.x; far.y = site.y; // 祭壇・墓所で倒れた
     s.lossDay = undefined;
     Residents.die(g, far, '屍者に襲われた', false, true);
     expect(s.lossDay).not.toBe(g.clock.day);

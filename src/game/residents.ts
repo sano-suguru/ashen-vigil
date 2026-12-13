@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -3299,8 +3299,8 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
-/** 畑・墓地の置かれる所より外でも、ここまでなら「その集落で」殺されたとみなす遠さ（畑の縁・柵の外の小屋のあたり）。 */
-const LOSS_NEAR = 60;
+/** 屍者の湧く場所（祭壇・墓所など）の円の外でも、ここまではその場所で倒れたとみなす遠さ。 */
+const SITE_NEAR = 60;
 
 /**
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
@@ -3346,12 +3346,14 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   g.stats.deaths++;
   // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
   //   日付で覚える。
-  //   その集落の土地で殺された時だけ（祭壇・墓所へ出向いた騎士や主人公が倒れても、集落が夜襲で人を失ったのではない）。土地は、いちばん
-  //   外の出来上がった柵から打って出られる所までと、畑・墓地の置かれる所まで。
+  //   集落のそばで殺された時だけ。夜襲の届く遠さの内でも、屍者の湧く場所（祭壇・墓所など）で倒れたのは数えない（祭壇へ出向いた騎士や
+  //   主人公が倒れても、集落が夜襲で人を失ったのではない）。打って出た所・遠くの畑・柵の外の小屋は数える。
   const ls = sOf(g, r);
-  if (ls && g.night && foe && dist(r.x, r.y, ls.x, ls.y) <= Math.max(Sortie.fenceR(g, ls) + Watch.FRONT.see, FIELD_R + LOSS_NEAR)) ls.lossDay = g.clock.day;
+  if (r.id === g.heroRid) { r.x = g.body.x; r.y = g.body.y; } // 主人公の倒れた所（住民の記録の位置は、家の中では戸口のまま）
+  const home = !!ls && dist(r.x, r.y, ls.x, ls.y) <= RAID_RANGE && !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR);
+  if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
-  if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
+  if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
