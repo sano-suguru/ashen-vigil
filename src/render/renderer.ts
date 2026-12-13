@@ -3218,8 +3218,9 @@ export class Renderer {
       const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
       if (got === null) this.snowFadeMissing++;
       if (got && got !== b && sf.a) {
-        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。
-        if (alpha < 1) { if (sf.a >= 0.5) b = got; }
+        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。坂で切った壁の切れも同じ
+        // （継ぎ目で重ねた列だけ新しい雪が二度重なり、先に白くなる。art/models.ts の pieceRange）。
+        if (alpha < 1 || name === 'wallpiece') { if (sf.a >= 0.5) b = got; }
         else nb = got;
       }
     }
