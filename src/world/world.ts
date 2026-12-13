@@ -2998,7 +2998,7 @@ export const POOL_HALF = 20;
 export function poolSpread(x: number, y: number): [number, number][] {
   const out: [number, number][] = [], R = POOL_HALF;
   for (let dy = -R; dy <= R; dy += CELL / 2)
-    for (let dx = -R; dx <= R; dx += CELL / 2) if (dx * dx + dy * dy < R * R) out.push([x + dx, y + dy]);
+    for (let dx = -R; dx <= R; dx += CELL / 2) if (dx * dx + dy * dy <= R * R) out.push([x + dx, y + dy]);
   somePoolCell(x, y, (px, py) => { out.push([px, py]); return false; });
   return out;
 }

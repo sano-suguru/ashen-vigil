@@ -336,15 +336,16 @@ describe('穢れの元', () => {
     for (const [x, y] of [[100, 100], [103.7, 98.2], [96.01, 111.99], [250.5, 77.3]]) {
       const pts = poolSpread(x, y), cells = new Set(pts.map(([px, py]) => `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`));
       for (const [px, py] of pts) expect(Math.hypot(px - x, py - y)).toBeLessThanOrEqual(POOL_HALF + 1e-9);
-      // 描く側が隠すかを見るマスは、広がりの点のあるマスと同じで、一つのマスを二度見ない。
+      // 描く側が隠すかを見るマスは、丸にかかるマスちょうどで、一つのマスを二度見ない。
       const seen: string[] = [];
       somePoolCell(x, y, (px, py) => { seen.push(`${Math.floor(px / CELL)},${Math.floor(py / CELL)}`); return false; });
       expect(new Set(seen).size).toBe(seen.length);
-      expect(new Set(seen)).toEqual(cells);
       for (let gy = Math.floor((y - POOL_HALF) / CELL); gy <= Math.floor((y + POOL_HALF) / CELL); gy++)
         for (let gx = Math.floor((x - POOL_HALF) / CELL); gx <= Math.floor((x + POOL_HALF) / CELL); gx++) {
           const nx = Math.min(Math.max(x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(y, gy * CELL), (gy + 1) * CELL);
-          if (Math.hypot(nx - x, ny - y) < POOL_HALF) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          const over = Math.hypot(nx - x, ny - y) < POOL_HALF;
+          if (over) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          expect(seen.includes(`${gx},${gy}`), `(${x}, ${y}) の隠すかを見るマス ${gx},${gy}`).toBe(over);
         }
     }
   });

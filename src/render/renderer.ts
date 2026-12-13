@@ -2622,6 +2622,7 @@ export class Renderer {
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
     // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
+    // 覆われたかはマスごとに決まる（黒い水の溜まりは、これを頼りにマスを一つずつ一度だけ見る）。
     const covered = (x: number, y: number) => {
       const gi = g.world.cellOf(x, y);
       return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
