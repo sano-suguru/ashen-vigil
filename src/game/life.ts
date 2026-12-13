@@ -312,7 +312,7 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
   // 灯っている火（と聖堂）から遠い家の人ほど狙われやすい（火のそばの家は灯りで弱った死霊しか届かない）。
   const lights = g.bOf(s).filter((b) => isStanding(b) && (b.type === 'chapel' || ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit)));
   const weight = (r: Resident) => {
-    const h = g.building(r.homeId) ?? r;
+    const h = g.building(r.inside ?? r.homeId) ?? r; // 籠もっている所（聖堂へ逃げた人は聖堂）
     return 20 + (lights.length ? Math.min(...lights.map((b) => dist(b.x, b.y, h.x, h.y))) : 200);
   };
   let n = 0;
@@ -324,28 +324,27 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
     Residents.die(g, r, '死霊に命を啜られた');
     n++;
   }
-  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない）。失ったのはその夜（前の日）。
-  if (n) s.lossDay = g.clock.day - 1;
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。柵を破られて死んだ時と同じ日付で覚える）。
+  if (n) s.lossDay = g.clock.day;
   return n;
 }
 
 /**
  * 主人公から遠くの集落の夜襲（と、一人ずつ動かしている集落の、夜明けまでに出なかった群れの残り）を、強さと守りの数字で決める。
- * fresh は、その夜にまだ一体も出ていない（日暮れから夜明けまで、その場で群れが動かなかった）か。一人ずつ動かしている集落でも、群れが
- * 出なかった夜（夜を飛ばした時など）は、死霊の分を数字で決める。wraithShare は日暮れに組んだ群れの強さ 1 あたりの死霊の数（夜のうちに
- * 場所が浄められても、その夜の群れは変わらない）。渡さなければ、その夜の日付で見積もる。
+ * wraithShare は日暮れに組んだ群れの強さ 1 あたりの死霊の数（夜のうちに場所が浄められても、その夜の群れは変わらない。渡さなければ
+ * その夜の日付で見積もる）。wraithBack は、一人ずつ動いた後に畳んで返した死霊の数（もう家の中の人を襲ったので、数え直さない）。
  */
-export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, fresh = false, wraithShare?: number): void {
-  // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。
-  //   夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。一人ずつ動かしている集落の残りの分には、死霊の分を数えない
-  //   （籠もった人を襲う死霊は、その場で動いている）。群れが一体も出なかった夜は数える。
+export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize, wraithShare?: number, wraithBack = 0): void {
+  // 守りは死霊が人を奪う前の夜の守り。柵を叩くのは死霊のほかの分だけ。夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。
+  //   一人ずつ動かしている集落では、死霊の分を数字で決めない（籠もった人を襲う死霊は、その場で動いている。出なかった死霊が、見えない
+  //   まま人を奪わないように）。
   const def = defenseOf(g, s);
   const night = g.clock.day - 1;
   const wraiths = wraithShare != null ? power * wraithShare : wraithsOf(g, s, power, night);
-  if (fresh || !g.detailed.has(s.id)) {
-    const taken = wraithNight(g, s, wraiths);
-    // 主人公の集落と一人ずつ動かしている集落の死は、一人ずつ記録に出る。
-    if (taken && s.id !== g.homeSid && !g.detailed.has(s.id)) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
+  if (!g.detailed.has(s.id)) {
+    const taken = wraithNight(g, s, Math.max(0, wraiths - wraithBack));
+    // 主人公の集落の死は、一人ずつ記録に出る。
+    if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
   }
   power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは読み込みが巡るので、使う時に読む
   const excess = power - def;

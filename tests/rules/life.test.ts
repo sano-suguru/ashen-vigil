@@ -321,7 +321,7 @@ describe('数字の夜襲の死霊（§36）', () => {
     const power = 400;
     for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');
     expect(wraithDead(g)).toBeGreaterThan(0);
-    expect(s.lossDay, '人を失ったのはその夜（前の日）').toBe(g.clock.day - 1);
+    expect(s.lossDay).toBe(g.clock.day);
     // 一人だけ残して、死霊の多い夜を何度も越す。
     const keep = g.rOf(s).find((r) => r.id !== g.heroRid)!;
     for (const r of g.rOf(s)) if (r !== keep && r.id !== g.heroRid) Residents.die(g, r, 'テスト');
@@ -333,7 +333,7 @@ describe('数字の夜襲の死霊（§36）', () => {
     expect(wraithDead(g)).toBe(before);
   });
 
-  test('一人ずつ動かしている集落の残りの分には、死霊の分を数えない（死霊はその場で動いている）', () => {
+  test('一人ずつ動かしている集落の残りの分には、死霊の分を数えない（死霊はその場で動いている。出なかった死霊が見えないまま人を奪わない）', () => {
     const { g, s } = farVillage(false);
     g.detailed.add(s.id);
     try {
@@ -348,10 +348,17 @@ describe('数字の夜襲の死霊（§36）', () => {
     const { g, s } = farVillage(false);
     const power = Math.max(1, Life.defenseOf(g, s) - 1);
     // 日暮れの群れに死霊がいなければ、夜明けに見積もり直しても死霊には奪われない。
-    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', false, 0);
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', 0);
     expect(wraithDead(g)).toBe(0);
     // 日暮れの群れが死霊ばかりなら、奪われる。
-    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power, 'normal', false, 0.5);
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, power, 'normal', 0.5);
     expect(wraithDead(g)).toBeGreaterThan(0);
+  });
+
+  test('一人ずつ動いた後に畳んで返した死霊は、夜明けに数え直さない（もう家の中の人を襲った）', () => {
+    const { g, s } = farVillage(false);
+    const power = Math.max(1, Life.defenseOf(g, s) - 1);
+    for (let i = 0; i < 30; i++) Life.resolveRaid(g, s, power, 'normal', 0.5, power * 0.5);
+    expect(wraithDead(g)).toBe(0);
   });
 });
