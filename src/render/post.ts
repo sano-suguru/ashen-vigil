@@ -57,7 +57,9 @@ const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
 const MAX_LIGHTS = 16;
 
-const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }`;
+// uv は画面の上を 0 とする向き（canvas の絵を上下を返さずに渡すので、絵の 1 行目が上）。途中の絵もこの向きで持ち、
+// 画面へ描く最後の一回だけ上下を返して置く（yOut = -1）。
+const VS = `attribute vec2 p; varying vec2 uv; uniform float yOut; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p.x, p.y * yOut, 0., 1.); }`;
 
 /**
  * 霧の日の帳：画面の真ん中から遠く（上と端）へ向かって濃くなる白い膜。灯りの前の場面にかけるので、焚き火のまわりでは霧が照らされる。
@@ -69,7 +71,7 @@ const VEIL = `
     vec3 veiled(vec3 c, vec2 u){
       if (veilA <= 0.) return c;
       float a = res.x / res.y;
-      vec2 p = vec2(u.x * a, 1. - u.y);
+      vec2 p = vec2(u.x * a, u.y);
       vec2 c0 = vec2(0.5 * a, 0.58), cd = vec2(0., -0.03);
       float r0 = 0.12 * min(a, 1.), dr = 0.62 * max(a, 1.) - r0;
       vec2 pd = p - c0;
@@ -216,7 +218,7 @@ const WATER = `
       // ドットの真ん中が映る画面の位置で、流れの絵を引く。
       HP vec2 e = (tx + 0.5) / dStr - (wp - ch * ${CHUNK.toFixed(1)});
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
-      vec4 fl = texture2D(flow, vec2(dc.x + 0.5, 0.5 - dc.y));
+      vec4 fl = texture2D(flow, dc + 0.5);
       // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
       if (fl.b < 0.85) return 1.;
       vec2 v = (fl.rg - 0.50196) * 2.00787;
@@ -250,7 +252,7 @@ const FS: Record<string, string> = {
   // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなく仕上げで求める（WATER）。
   sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
     void main(){
-      vec2 sv = vec2(uv.x, 1. - uv.y);
+      vec2 sv = uv;
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
       float cs = 0.;
       if (cK > 0.) {
@@ -282,7 +284,7 @@ const FS: Record<string, string> = {
     void main(){
       // 距離は画面の高さを 1 とした尺度で測る（画素のままだと 2 乗が mediump の範囲を超える GPU がある）。
       float u = 1. / res.y;
-      vec2 px = vec2(uv.x, 1. - uv.y) * res * u;
+      vec2 px = uv * res * u;
       vec3 D = vec3(0.);
       for (int i = 0; i < ${MAX_LIGHTS}; i++) {
         vec3 a = la[i] * u, b = lb[i];
@@ -348,7 +350,7 @@ ${WATER}
     bool isGround(vec3 n){ return abs(n.x - 0.0039) < 0.006 && abs(n.y - 0.0039) < 0.006 && n.z > 0.98; }
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
-      vec2 sv = vec2(uv.x, 1. - uv.y);
+      vec2 sv = uv;
       vec2 px = sv * res;
       // 空と霧の模様（縮めた絵で先に求めてある：sky）。
       vec4 sk = texture2D(sky, uv);
@@ -391,9 +393,9 @@ ${WATER}
         vec2 step = 1. / res;
         if (ld.a > 0.01 && length(D.xy) > 0.0001) {
           vec2 sd = normalize(vec2(D.x, D.y * 0.5));
-          if (!isFigure(texture2D(nrm, uv + vec2(sd.x, -sd.y) * step * rim).rgb * 2. - 1.)) lit += max(lm - amb, 0.) * 1.4;
+          if (!isFigure(texture2D(nrm, uv + sd * step * rim).rgb * 2. - 1.)) lit += max(lm - amb, 0.) * 1.4;
         }
-        if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * rim).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
+        if (!isFigure(texture2D(nrm, uv - step * rim).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
       // 水の模様は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
       vec3 sc0 = texture2D(scene, uv).rgb;
@@ -580,6 +582,7 @@ export class Post {
     gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
     gl.viewport(0, 0, out ? out.w : this.canvas.width, out ? out.h : this.canvas.height);
     gl.useProgram(p);
+    gl.uniform1f(this.loc(p, 'yOut'), out ? 1 : -1);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     let i = 0;
@@ -615,15 +618,15 @@ export class Post {
       this.canvas.width = cw;
       this.canvas.height = ch;
     }
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    // 絵は上下を返さず、色に透けぐあいを掛けた形のまま渡す（canvas が持っている形なので、ブラウザが画素ごとに直さずに済む。
+    // GPU のない環境では、返す・割り戻すだけで渡す時間が数倍になる）。
+    // 場面・灯りの地図・面の向きの絵・水の流れの絵はどこも不透明に塗るので、掛けても掛けなくても同じ色が届く。
+    // 光る物は掛けた形でなければならない（シェーダーは rgb を足すだけなので。割り戻した色だと、消えかけの火の粉も光の縁も最も明るい色のまま足される）。
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.upload(this.tex.scene, scene);
     // 前のフレームと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
     if (!same?.light) this.upload(this.tex.light, light);
-    // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
-    // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     if (!same?.emis) this.upload(this.tex.emis, emis);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.upload(this.tex.nrm, nrm);
     mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
