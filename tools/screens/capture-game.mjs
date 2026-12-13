@@ -562,7 +562,7 @@ async function partB(p) {
   // 28. 冬、凍った川
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    // その世界の暦の、次の冬の半ば（雪がいちばん深く、川が凍りきった頃）。季節の日数は世界ごとに違う（長い冬の世界など）。
+    // その世界の暦の、今の冬（冬でなければ次の冬）の半ば（雪がいちばん深く、川が凍りきった頃）。季節の日数は世界ごとに違う（長い冬の世界など）。
     const { seasonOf, seasonDay } = await import('/src/game/time.ts');
     let d = g.clock.day;
     while (seasonOf(g.cal, d) !== 3) d++;
@@ -573,7 +573,8 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = pt.x; r.cam.y = pt.y;
   });
   await p.waitForTimeout(1500);
-  const thaw28 = await settleGround(p, '28_frozen_river');
+  // 撮らない時は待たない（雪の地面を焼き上げるのに数分かかる。32 は自分で地面を待つ）。
+  const thaw28 = want('28_frozen_river') ? await settleGround(p, '28_frozen_river') : () => {};
   const end28 = await shot(p, 'b', '28_frozen_river');
   await thaw28();
   if (end28) return;

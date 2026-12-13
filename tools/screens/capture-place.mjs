@@ -85,7 +85,7 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
-    // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から次の冬の半ばを求める。
+    // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
     let wd = g.clock.day;
     while (seasonOf(g.cal, wd) !== 3) wd++;
     out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd - seasonDay(g.cal, wd) + Math.floor(g.cal.plan[3] / 2) });
