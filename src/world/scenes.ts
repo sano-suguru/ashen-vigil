@@ -6,7 +6,7 @@ import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
-export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack';
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack' | 'bellframe' | 'barredhut' | 'forsaken';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
@@ -17,7 +17,7 @@ export interface SceneCtx {
   knightFell?: boolean;
 }
 
-export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore';
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore' | 'forsakenBell';
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -122,6 +122,19 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     fit: (c) => (c.where === 'source' && c.cause === 'famine' ? 1 : 0),
   },
   {
+    // 見捨てられた穢れの元（§51）：人々は町を捨てて散り、残った者は助けを呼んで鐘を鳴らし続けたが、誰も戻らなかった。
+    // 穢れの元の脇に鐘の台が立ち、綱の端を握ったまま倒れた骸が足もとに残る（骸は world.ts で台に合わせて置く）。
+    // まわりには、戸を内から閉ざした小さな家が、穢れの元から外へ行くほどまばらに残り、中で一人ずつ寝床のまま死んでいる（寝床の骸は描く側が家に合わせて描く）。
+    id: 'forsakenBell', rarity: 'common', anchors: ['altar'], clear: 40,
+    parts: [
+      { item: 'bellframe', rel: 'beside', d: [10, 20], n: [1, 1], optional: true },
+      { item: 'bellframe', rel: 'front', d: [20, 34], n: [1, 1], optional: true }, // 脇に立たなかった時だけ（world.ts）
+      { item: 'barredhut', rel: 'around', d: [34, 64], n: [1, 1], optional: true },
+      { item: 'barredhut', rel: 'around', d: [64, 120], n: [0, 2], optional: true },
+    ],
+    fit: (c) => (c.where === 'source' && c.cause === 'abandoned' ? 1 : 0),
+  },
+  {
     // 戸口に出されたまま、運ばれずに残った布の亡骸（疫病で落ちた町。穢れの元から遠い、薄い跡）。
     id: 'shroudedDoor', rarity: 'common', anchors: ['door'], clear: 20,
     parts: [{ item: 'shrouded', rel: 'front', d: [3, 8], n: [1, 1] }],
@@ -165,7 +178,7 @@ export interface PlacedScene {
  */
 export function placeScenes(
   rng: Rng, bag: WeightedBag<Blueprint<SceneThing, SceneCtx>>, anchors: readonly Anchor[], ctx: SceneCtx, n: number,
-  ok: (x: number, y: number, thing: SceneThing) => boolean, out: SceneItem[], placed: PlacedScene[], purified = false,
+  ok: (x: number, y: number, thing: SceneThing) => boolean, out: SceneItem[], placed: PlacedScene[], purified = false, begin?: () => void,
 ): number {
   let made = 0;
   // 手前（南）を向いたアンカーを先に使う（回していないカメラで、場面が家の陰に隠れないように）。
@@ -178,8 +191,9 @@ export function placeScenes(
     const a = free.splice(ai, 1)[0];
     // ほかの場面の空ける範囲には重ねない。
     if (placed.some((p) => Math.hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
+    begin?.(); // 設計図を一つ試す前に（ok が試しの途中で覚える物を空にする）
     const items = placeBlueprint(bp as Blueprint<SceneThing, never>, a, rng, ok);
-    if (!items) continue;
+    if (!items?.length) continue; // 何も置けなかった設計図は置いたと数えない（どの部分も省ける設計図が、空のまま場所を取らないように）
     for (const it of items) out.push({ thing: it.item, x: it.x, y: it.y, rot: it.rot, scene: bp.id, site: a.site, ...(purified ? { purified: true } : {}) });
     placed.push({ id: bp.id, x: a.x, y: a.y, clear: bp.clear, site: a.site });
     made++;
