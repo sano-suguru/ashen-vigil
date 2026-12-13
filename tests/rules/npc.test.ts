@@ -233,7 +233,7 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const { s, n } = village(g);
     Npc.residentOf(g, n)!.skills!.fight = 100;
     n.gear = { sword: 2, armor: 2, shield: 1 };
-    s.lossDay = g.clock.day;
+    s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で覚える）
     n.assaultDay = -99;
     const before = g.deeds.filter((d) => d.kind === 'altar').length;
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
