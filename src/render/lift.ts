@@ -301,17 +301,20 @@ function levelOf(p: Pad): number {
   return p.level;
 }
 
-/** 門の土台の、v の sg の側の縁の地面の高さ（u = -hw から STEP ごと。坂の各点で測り直さないよう、先に測っておく）。 */
+/**
+ * 門の土台の、v の sg の側の縁の線の上の地面の高さ（坂の各点で測り直さないよう、先に測っておく）。門柱の外の土手の届く所まで、
+ * u = -(hw + PAD_REACH) から等しい間で並べる（門柱の外の土手も、同じ u の縁からの段で下ろし、門の面で高さを跳ばせない）。
+ */
 const NO_EDGE = new Float64Array(0);
 function edgeOf(p: Pad, sg: number): Float64Array {
-  const n = Math.ceil((2 * p.hw) / STEP) + 1, out = new Float64Array(n), v = sg * p.hd;
-  for (let i = 0; i < n; i++) { const u = Math.min(p.hw, -p.hw + i * STEP); out[i] = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c); }
+  const a = p.hw + PAD_REACH, n = Math.ceil((2 * a) / STEP) + 1, out = new Float64Array(n), v = sg * p.hd;
+  for (let i = 0; i < n; i++) { const u = -a + (2 * a * i) / (n - 1); out[i] = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c); }
   return out;
 }
 
-/** 縁の地面の高さ（edgeOf）の、u の所の値（間は直線でつなぐ。門の幅の外は端の値）。 */
+/** 縁の線の上の地面の高さ（edgeOf）の、u の所の値（間は直線でつなぐ。届く所の外は端の値）。 */
 function edgeAt(p: Pad, e: Float64Array, u: number): number {
-  const f = Math.max(0, Math.min(e.length - 1, (u + p.hw) / STEP)), i = Math.min(e.length - 2, Math.floor(f));
+  const a = p.hw + PAD_REACH, f = Math.max(0, Math.min(e.length - 1, ((u + a) * (e.length - 1)) / (2 * a))), i = Math.min(e.length - 2, Math.floor(f));
   return e[i] + (e[i + 1] - e[i]) * (f - i);
 }
 
@@ -322,7 +325,7 @@ function edgeAt(p: Pad, e: Float64Array, u: number): number {
  */
 function rampOf(p: Pad, sg: number, edge: Float64Array): number {
   let lo = Infinity;
-  for (let i = 0; i < edge.length; i++) if (edge[i] < lo) lo = edge[i];
+  for (let u = -p.hw; u <= p.hw + 1e-6; u += STEP) lo = Math.min(lo, edgeAt(p, edge, u));
   const R = rampLen(p.level - lo), side = p.hw + PAD_REACH;
   for (let t = PAD_REACH; t < R; t += STEP)
     for (let u = -side; u <= side + 1e-6; u += STEP) {
@@ -390,8 +393,10 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
 /** 一つの土台だけでならした高さ（土台の外は base。e は padDist）。 */
 function padHeight(p: Pad, x: number, y: number, base: number, e: number): number {
   const level = levelOf(p);
-  if (p.off || level <= base) return base;
+  if (p.off) return base;
+  // 門の土台は、坂の高さで決める（ならした高さより地面が高い坂の上り側でも、坂の段を地面までなだらかに減らす）。
   if (p.ramp) { gateAt(p, x, y, base); e = G.e; if (G.top <= base) return base; }
+  else if (level <= base) return base;
   const top = p.ramp ? G.top : level;
   if (e <= 0) return top;
   const { m, W } = bankAt(p, x, y, top - base);

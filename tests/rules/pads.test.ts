@@ -311,6 +311,21 @@ describe('坂に建てた物の土台', () => {
       }
     });
 
+    test('地面が斜めに傾いても、坂と門柱の外の土手は、どこでも高さが跳ばない', () => {
+      // 柵に沿っても、通り抜ける向きにも傾く地面。坂の上り側で地面がならした高さを越える所と、門柱の外の土手が門の面を越える所を通る。
+      const tilt = (x: number, y: number) => 0.3 * x + 0.3 * y;
+      const f = gateOn(tilt);
+      const jump = (x0: number, y0: number, x1: number, y1: number) => {
+        let worst = 0, prev = f.exact(x0, y0);
+        for (let i = 1; i <= 400; i++) { const x = x0 + ((x1 - x0) * i) / 400, y = y0 + ((y1 - y0) * i) / 400, h = f.exact(x, y); worst = Math.max(worst, Math.abs(h - prev)); prev = h; }
+        return worst;
+      };
+      for (const u of [-HW - 10, -30, 0, 39, HW + 10]) for (const sg of [1, -1]) {
+        // 一歩（0.3〜0.5）ごとの高さの差が、地面と坂の傾きで説明できる大きさに収まる。
+        expect(jump(1000 + u, 1000, 1000 + u, 1000 + sg * 140), `u=${u} sg=${sg}`).toBeLessThan(1);
+      }
+    });
+
     test('崖の壁が坂の帯の端にだけかかっても、坂はその手前で終える', () => {
       // 門の真ん中と門柱の線から外れた所（門柱の外の土手の下）だけが、門の外 25 から先で崖の壁（坂の長さは 38 ほど）。
       const cliff = (x: number, y: number, w?: CliffWall) => {
