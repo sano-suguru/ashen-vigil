@@ -1138,7 +1138,7 @@ export class Renderer {
     const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * byWeather(this.wxw, SHEEN_WEATHER) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
     // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
     const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
-    const sheenView = cam.viewRect(120), sheenStamp = sheenM ? this.ground!.viewStamp(sheenView) : '';
+    const sheenView = sheenM ? cam.viewRect(120) : null, sheenStamp = sheenView ? this.ground!.viewStamp(sheenView) : '';
     const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${sheenStamp}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
@@ -1177,7 +1177,7 @@ export class Renderer {
         const sx = sv.getContext('2d')!;
         sx.clearRect(0, 0, W, H);
         sx.imageSmoothingEnabled = true;
-        this.sheenHas = this.ground!.drawSheen(sx, sheenM, sheenView);
+        this.sheenHas = this.ground!.drawSheen(sx, sheenM, sheenView!);
       }
       if (this.sheenHas) {
         lc.globalAlpha = sheenK;

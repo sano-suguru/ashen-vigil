@@ -277,7 +277,9 @@ const FS: Record<string, string> = {
   lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK, emisOn; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
     vec3 lt(vec2 u){
       vec3 L = texture2D(light, u).rgb, a = min(L, amb);
-      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(cloud(texture2D(sky, u).r) * cK) + L - a) * 2.0 + flash) + (emisOn > 0. ? texture2D(emis, u).rgb : vec3(0.));
+      vec3 c = veiled(texture2D(scene, u).rgb, u) * ((a * shade(cloud(texture2D(sky, u).r) * cK) + L - a) * 2.0 + flash);
+      if (emisOn > 0.) c += texture2D(emis, u).rgb;
+      return c;
     }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
@@ -324,7 +326,7 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ）。
+    // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
     uniform float emisOn, ldOn;
     uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN, rim, grainK;
     uniform HP vec4 tF01, tF23;
@@ -391,7 +393,8 @@ ${WATER}
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
       // 灯りの向き（縮めた絵で先に求めてある：ldir）。
-      vec4 ld = ldOn > 0. ? texture2D(ldir, uv) : vec4(0.);
+      vec4 ld = vec4(0.);
+      if (ldOn > 0.) ld = texture2D(ldir, uv);
       vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
       float face = 1.;
       if (ld.a > 0.01) face = mix(0.28, 1.55, clamp(dot(N, D) * 0.6 + 0.45, 0., 1.));
@@ -425,7 +428,8 @@ ${WATER}
 #ifdef WATER_FLOW
       if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5, isGround(zc) ? (liftOf(zc) - dLift.x) * dLift.y : 0.);
 #endif
-      vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash) + (emisOn > 0. ? texture2D(emis, uv).rgb : vec3(0.));
+      vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash);
+      if (emisOn > 0.) c += texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。

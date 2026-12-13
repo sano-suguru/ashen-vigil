@@ -121,6 +121,31 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
+  test('写しの印は、写す範囲の外の塊を焼いても変わらず、範囲の中の塊を焼き直すと変わる', () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world);
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    [...ground.warm(view)];
+    const stamp = ground.viewStamp(view);
+    const clock = steppingClock();
+    try {
+      // 広く見て、範囲の外の塊を焼く。
+      const wide = { x0: view.x0 - 600, y0: view.y0 - 400, x1: view.x1 + 600, y1: view.y1 + 400 };
+      const n = ground.baked;
+      for (let i = 0; i < 1000 && ground.baked === n; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], wide);
+      expect(ground.baked).toBeGreaterThan(n);
+      expect(ground.viewStamp(view)).toBe(stamp);
+      // 範囲の中の地面が変わると、網を作り直すのですぐ変わり、塊を焼き直し終えるとまた変わる。
+      g.world.groundDirty.push({ x0: k.x - 1, y0: k.y - 1, x1: k.x + 1, y1: k.y + 1 });
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      const dirty = ground.viewStamp(view);
+      expect(dirty).not.toBe(stamp);
+      for (let i = 0; i < 1000 && ground.viewStamp(view) === dirty; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      expect(ground.viewStamp(view)).not.toBe(dirty);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('見えている塊の焼き直しは、前の絵を描きながら少しずつ焼き、焼きかけの所が変われば初めから焼き直す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
