@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS, LANDING_CLEAR } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { PIER_TOPS, PIER_DECK_Z, PIER_ROPE_X1 } from '../../src/art/pier';
+import { PIER_TOPS, PIER_DECK_Z, PIER_BOXES } from '../../src/art/pier';
+import { model as stackModel } from '../../src/render/stack';
 import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
 import { TOWN_NEAR_RIVER } from '../../src/world/history';
 
@@ -338,31 +339,47 @@ describe('町の跡の骨組み', () => {
     }
   });
 
-  test('桟橋は、板とその下の型と、板の上に出る杭ごと（綱は舟を繋いだ杭と一緒）の型に分けて描き、分けた型を合わせると全体になる', () => {
-    const whole = buildModel('landing', 0), n = MODEL_VARIANTS.landing;
+  test('桟橋は、板とその下の型と、板の上に出る杭ごと（舟を繋いだ杭は根元から、綱と一緒に）の型に分けて描き、分けた型を合わせると全体になる', () => {
+    const whole = buildModel('landing', 0), n = MODEL_VARIANTS.landing, W = whole.w, D = whole.d, H = whole.h;
     expect(n).toBe(2 + PIER_TOPS.length);
+    expect(PIER_BOXES.length).toBe(n);
     const owner = new Int32Array(whole.vox.length).fill(-1);
     for (let v = 1; v < n; v++) {
-      const m = buildModel('landing', v);
-      expect([m.w, m.d, m.h]).toEqual([whole.w, whole.d, whole.h]);
+      const m = buildModel('landing', v), [x0, x1, y0, y1] = PIER_BOXES[v];
+      // 型の四角だけの小さな模型（全体の大きさで焼かない）。
+      expect([m.w, m.d, m.h]).toEqual([x1 - x0, y1 - y0, H]);
+      if (v > 1) expect((x1 - x0) * (y1 - y0), `杭の型 ${v} は小さい`).toBeLessThanOrEqual(3);
       let cells = 0;
-      for (let k = 0; k < m.vox.length; k++) {
-        if (!m.vox[k]) continue;
-        cells++;
-        expect(m.vox[k], `型 ${v} のボクセルの色`).toBe(whole.vox[k]);
-        expect(owner[k], `型 ${v} と型 ${owner[k]} が同じボクセルを持つ`).toBe(-1);
-        owner[k] = v;
-        const z = Math.floor(k / (m.w * m.d)), x = k % m.w, y = Math.floor(k / m.w) % m.d;
-        if (v === 1) { expect(z).toBeLessThanOrEqual(PIER_DECK_Z); continue; }
-        // 杭の型は、板より上のその杭の所（一本目の杭は、結んだ綱の所も）だけを持つ。
-        const [px, py] = PIER_TOPS[v - 2];
-        expect(z).toBeGreaterThan(PIER_DECK_Z);
-        expect(y).toBe(py);
-        if (v === 2) expect(x).toBeLessThanOrEqual(PIER_ROPE_X1); else expect(x).toBe(px);
-      }
+      for (let z = 0; z < H; z++)
+        for (let y = 0; y < m.d; y++)
+          for (let x = 0; x < m.w; x++) {
+            const c = m.vox[m.idx(x, y, z)];
+            if (!c) continue;
+            cells++;
+            const k = (x + x0) + (y + y0) * W + z * W * D;
+            expect(c, `型 ${v} のボクセルの色`).toBe(whole.vox[k]);
+            expect(owner[k], `型 ${v} と型 ${owner[k]} が同じボクセルを持つ`).toBe(-1);
+            owner[k] = v;
+            if (v === 1) expect(z, '板の型の、舟を繋いだ杭の列でない所').toBeLessThanOrEqual(PIER_DECK_Z);
+          }
       expect(cells, `型 ${v} は空でない`).toBeGreaterThan(0);
     }
     for (let k = 0; k < whole.vox.length; k++) if (whole.vox[k]) expect(owner[k], `全体のボクセル ${k} がどの型にもない`).toBeGreaterThan(0);
+    // 舟を繋いだ杭（陸の端の脇）は根元から一本ごと：板の型に、その杭の板より下が入らない。
+    for (const [x, y] of PIER_TOPS.slice(0, 2)) for (let z = 0; z <= PIER_DECK_Z; z++) if (whole.vox[x + y * W + z * W * D]) expect(owner[x + y * W + z * W * D]).toBeGreaterThan(1);
+  });
+
+  test('冬の桟橋の分けた型は、雪を積もらせた全体から切る（杭を板の高さで切った所に雪が載らない）', () => {
+    const whole = stackModel('landing', 0, 3);
+    for (let v = 1; v < MODEL_VARIANTS.landing; v++) {
+      const m = stackModel('landing', v, 3), [x0, , y0] = PIER_BOXES[v];
+      for (let z = 0; z < m.h; z++)
+        for (let y = 0; y < m.d; y++)
+          for (let x = 0; x < m.w; x++) {
+            const c = m.vox[m.idx(x, y, z)];
+            if (c) expect(c).toBe(whole.vox[whole.idx(x + x0, y + y0, z)]);
+          }
+    }
   });
 
   test('世界の渡し場の町：目印は町の中、桟橋は川べりで、まわりは開け、桟橋へ下りる道は踏み固められて木が生えない', () => {

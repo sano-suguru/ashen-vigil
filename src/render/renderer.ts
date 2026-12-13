@@ -25,7 +25,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { PIER_TOPS, PIER_W, PIER_D } from '../art/pier';
+import { PIER_TOPS, PIER_W, PIER_D, PIER_BOXES } from '../art/pier';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -3309,21 +3309,6 @@ export class Renderer {
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
    * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
    */
-  /**
-   * 渡し場の桟橋（art/landmarks.ts の ferryPierPart）。長い桟橋を一つの所で前後に並べると、カメラの向きによって、板の上を歩く人と板・杭の
-   * どちらを手前に描くかが入れ替わる。板とその下は、人が上を歩く床なので、畑と同じく地面のすぐ後に描く。板の上に出る杭（と綱）は、
-   * 杭ごとにその立つ所で前後を決める。影は全体の形で一度だけ落とす。
-   */
-  private pushPier(list: Drawable[], x: number, y: number, rot: number, sc: number, keyOf: (x: number, y: number) => number): void {
-    const a = this.cam.angle + rot, ca = Math.cos(rot), sa = Math.sin(rot);
-    list.push({ key: keyOf(x, y) - 1e5, draw: () => this.drawModel('landing', 1, x, y, a, 0, 1, 1, sc), shadow: () => this.castShadow('landing', 0, x, y, a, 0, 1, sc) });
-    PIER_TOPS.forEach(([px, py], k) => {
-      // 模型のマスの真ん中を、描く向き（rot）と大きさで世界へ（game/footprint.ts の eachFootCell の逆）。
-      const u = (px + 0.5 - PIER_W / 2) * sc, v = (py + 0.5 - PIER_D / 2) * sc;
-      list.push({ key: keyOf(x + u * ca - v * sa, y + u * sa + v * ca), draw: () => this.drawModel('landing', 2 + k, x, y, a, 0, 1, 1, sc) });
-    });
-  }
-
   private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number): void {
     const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
     const ca = Math.cos(rot), sa = Math.sin(rot);
@@ -3337,6 +3322,32 @@ export class Renderer {
   }
 
   /** z は、(x, y) の地面からの高さ（地面でなく隣の物の高さに立てる物：石段）。 */
+  /**
+   * 渡し場の桟橋（art/landmarks.ts の ferryPierPart）。長い桟橋を一つの所で前後に並べると、カメラの向きによって、板の上を歩く人と板・杭の
+   * どちらを手前に描くかが入れ替わる。人は板の高さに持ち上げずに描くので、板とその下は、人が上を歩く床として、畑と同じく地面のすぐ後に描く
+   * （板を所ごとに分けて並べると、手前の板が、奥の板に立つ人の足を隠す）。板の上に出る杭（と綱）は、杭ごとにその立つ所で前後を決める。
+   * 影は全体の形で一度だけ落とす。
+   */
+  private pushPier(list: Drawable[], x: number, y: number, rot: number, sc: number, keyOf: (x: number, y: number) => number): void {
+    const a = this.cam.angle + rot, ca = Math.cos(rot), sa = Math.sin(rot);
+    // 模型の中の点を、描く向き（rot）と大きさで世界へ（game/footprint.ts の eachFootCell の逆）。
+    const at = (mx: number, my: number) => {
+      const u = (mx - PIER_W / 2) * sc, v = (my - PIER_D / 2) * sc;
+      return { x: x + u * ca - v * sa, y: y + u * sa + v * ca };
+    };
+    PIER_BOXES.forEach(([x0, x1, y0, y1], v) => {
+      if (v === 0) return;
+      const c = at((x0 + x1) / 2, (y0 + y1) / 2);
+      // 杭は立つ所（綱を結んだ杭は、綱でなく杭の所）で並べる。
+      const post = PIER_TOPS[v - 2], k = post ? at(post[0] + 0.5, post[1] + 0.5) : null;
+      list.push({
+        key: k ? keyOf(k.x, k.y) : keyOf(x, y) - 1e5,
+        draw: () => this.drawModel('landing', v, c.x, c.y, a, 0, 1, 1, sc),
+        shadow: v === 1 ? () => this.castShadow('landing', 0, x, y, a, 0, 1, sc) : undefined,
+      });
+    });
+  }
+
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0, homeId?: number, z = 0): void {
     let b = getBaked(name, variant, angle, ruin, cut, scale);
     // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。落とし物はカメラを回しても同じ向きで描くので焼かない。

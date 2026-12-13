@@ -3,7 +3,7 @@
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
 import { VoxelModel, shade, pick, MAT, withMat, matOf } from '../render/voxel';
 import { LAMP_CHAPEL } from '../game/constants';
-import { PIER_W, PIER_D, PIER_LAND_ROW, PIER_X0, PIER_X1, PIER_Y1, PIER_DECK_Z, PIER_ROPE_X1, PIER_ROPE_Z, PIER_POSTS, PIER_TOPS } from './pier';
+import { PIER_W, PIER_D, PIER_H, PIER_LAND_ROW, PIER_X0, PIER_X1, PIER_Y1, PIER_DECK_Z, PIER_ROPE_X1, PIER_ROPE_Z, PIER_POSTS, PIER_BOXES, pierPartOf } from './pier';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
   barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec, type HomeDoor,
@@ -1200,8 +1200,8 @@ export function landmark(v: number): VoxelModel {
  * 陸の端に舟を繋いだ杭と綱、南へ桁と板。板は所々抜け、先は崩れて杭だけが残る。形の決め（大きさ・陸の端・杭）は art/pier.ts。
  * 陸の端・水の上の先・幅は world/town.ts の PIER_LAND・PIER_WATER・PIER_HALF_W が使うので、変えたら合わせる。
  */
-function ferryPier(): VoxelModel {
-  const m = new VoxelModel(PIER_W, PIER_D, 10);
+export function ferryPier(): VoxelModel {
+  const m = new VoxelModel(PIER_W, PIER_D, PIER_H);
   const S = 5310;
   const plank = (x: number, y: number, z: number) => jit(shade(pick(C.woodGrey, y, x >> 2, S), hh(x, y, 0, S) < 0.3 ? 0.82 : 1), x, y, z, 0.06, S);
   const X0 = PIER_X0, X1 = PIER_X1, Y0 = PIER_LAND_ROW, Y1 = PIER_Y1, D = PIER_DECK_Z;
@@ -1226,18 +1226,16 @@ function ferryPier(): VoxelModel {
 }
 
 /**
- * 桟橋を分けて描く型：0 は全体（影と足あと）、1 は板とその下、2 からは板の上に出る杭（PIER_TOPS の順。綱は一本目の杭と一緒）。
- * 杭の型は全体と同じ大きさの模型にその杭だけを残すので、全体と同じ所・向きに描けば、杭はその所に立つ。
+ * 桟橋（全体の模型 src。冬は雪を積もらせた物）から、分けて描く型 v（art/pier.ts の pierPartOf。1 は板とその下、2 からは杭）を切り出す。
+ * 型の四角（PIER_BOXES）だけの小さな模型にする（全体の大きさのまま焼くと、杭一本ごとに桟橋全体の大きさの絵になる）。
+ * 雪は切る前の全体に積もらせる（切ってから積もらせると、板より下だけ残した杭の切り口のてっぺんに雪が載る）。
  */
-export function ferryPierPart(v: number): VoxelModel {
-  const m = ferryPier();
-  if (v <= 0) return m;
-  const top = PIER_TOPS[v - 2];
-  /** 板の上のボクセル (x, y) が、この型の杭（と綱）のものか。 */
-  const mine = (x: number, y: number) => !!top && y === top[1] && (x === top[0] || (top === PIER_POSTS[0] && x <= PIER_ROPE_X1));
-  for (let z = 0; z < m.h; z++)
-    for (let y = 0; y < m.d; y++)
-      for (let x = 0; x < m.w; x++) if (v === 1 ? z > PIER_DECK_Z : z <= PIER_DECK_Z || !mine(x, y)) m.vox[m.idx(x, y, z)] = 0;
+export function ferryPierPart(src: VoxelModel, v: number): VoxelModel {
+  const [x0, x1, y0, y1] = PIER_BOXES[v], partOf = pierPartOf;
+  const m = new VoxelModel(x1 - x0, y1 - y0, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) if (partOf(x, y, z) === v) m.vox[m.idx(x - x0, y - y0, z)] = src.vox[src.idx(x, y, z)];
   return m;
 }
 

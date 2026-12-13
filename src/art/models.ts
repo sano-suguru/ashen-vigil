@@ -12,7 +12,7 @@ import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { PIER_TOPS } from './pier';
-import { herb, landmark, townmark, millWheel, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
   | 'chapel'
@@ -183,7 +183,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landmark': return landmark(v);
     case 'townmark': return townmark(v);
     case 'millwheel': return millWheel();
-    case 'landing': return ferryPierPart(v);
+    case 'landing': return v ? ferryPierPart(ferryPier(), v) : ferryPier();
     case 'wreck': return wreck(v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
