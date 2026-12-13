@@ -13,6 +13,8 @@ import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } fro
 import { B_ASH as B_ASH__ } from '../world/terrain';
 import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, iceColor as iceColor__, dryBarColor as dryBarColor__, moonSheen as moonSheen__, flowTexel as flowTexel__, newShore, type Shore } from './shore';
 import { CHUNK, CHUNK_OVER } from './chunk';
+const DOT_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const DOT_RES = !!DOT_Q?.has('dotres'), DOT_K = Number(DOT_Q?.get('dotres') || 1);
 import { CAM_BASE } from './camera';
 import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
@@ -925,6 +927,21 @@ export class Ground {
       x0 = Math.max(0, Math.floor(box[0])); y0 = Math.max(0, Math.floor(box[1]));
       x1 = Math.min(W, Math.ceil(box[2])); y1 = Math.min(H, Math.ceil(box[3]));
       if (x1 <= x0 || y1 <= y0) return true;
+    }
+    if (DOT_RES && (layer === 'c' || layer === 'n')) {
+      // 試し：地面を 1 ワールド単位が 1 画素になる小さな絵に描き、四角いまま拡大して写す。
+      const k = Math.hypot(m[1], m[3]) * DOT_K;
+      const ml = m.map((v) => v / k);
+      const lw = Math.ceil(W / k) + 1, lh = Math.ceil(H / k) + 1;
+      const bx0 = Math.floor(x0 / k), by0 = Math.floor(y0 / k), bx1 = Math.min(lw, Math.ceil(x1 / k)), by1 = Math.min(lh, Math.ceil(y1 / k));
+      gl.render(layer, chunks, ml, Math.hypot(m[0], m[2]) / k, lw, lh, box && [bx0, by0, bx1, by1]);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = alpha;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(gl.canvas, bx0, by0, bx1 - bx0, by1 - by0, bx0 * k, by0 * k, (bx1 - bx0) * k, (by1 - by0) * k);
+      ctx.restore();
+      return true;
     }
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1]);
     ctx.save();
