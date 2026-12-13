@@ -34,7 +34,7 @@ export interface TownPlan {
   chapel: { x: number; y: number; door: number };
   /** 町の目印の置き場所と向き。 */
   mark: { x: number; y: number; rot: number };
-  /** 渡し場の桟橋（渡し場の町で、川べりに置けた時だけ。飾りで、穢れの元は mark）。向きは桟橋の先（模型の南）が水へ向く回転。 */
+  /** 渡し場の桟橋（渡し場の町で、川べりに置けた時だけ。飾りで、穢れの元は mark）。置き場は水際で、陸の端は岸の上。向きは桟橋の先（模型の南）が水へ向く回転。 */
   landing: { x: number; y: number; rot: number } | null;
   /** 桟橋へ下りる道（一つか、聖堂の跡・目印を回る二つの区間。streets にも入っている）。町の円の外へも出るので、世界の道と同じく地面を塗り、木を避ける。 */
   lane: Seg[];
@@ -407,7 +407,7 @@ const FERRY_GAPS = [90, 70];
 const FERRY_TRIES = 8;
 /** 岸とみなす、水までの遠さの幅（置き場の水までの遠さが MARK_R から、この幅の内）。桟橋がこの先の水へ張り出す。 */
 const BANK = 12;
-/** 桟橋の置き場から、陸の端（舟を繋いだ杭）までの遠さ（art/landmarks.ts の ferryPier の模型から測った値。模型を変えたら合わせる）。 */
+/** 桟橋の置き場（模型の真ん中。水際に置く）から、陸の端（舟を繋いだ杭）までの遠さ（art/landmarks.ts の ferryPier の模型から測った値。模型を変えたら合わせる）。 */
 const PIER_LAND = 25;
 /** 桟橋の、置き場から水の上の先までの遠さと、芯から脇の杭までの幅（art/landmarks.ts の ferryPier の模型から測った値）。 */
 const PIER_WATER = 45, PIER_HALF_W = 14;
@@ -470,7 +470,10 @@ function ferryLanding(
       // 目印の体（MARK_R）より手前から探す（手前の向きが皆、水から始まらないように）。
       const phi = waterDir(p.x, p.y, env, MARK_R + BANK + CELL * 2, 32, MARK_R - CELL - 2);
       if (phi == null) continue;
-      const landing = { x: p.x, y: p.y, rot: doorRot(phi) }, pier = pierSeg(landing);
+      // 桟橋の真ん中を水際に置く（岸の候補の所に置くと、板のほとんどが陸に乗り、先しか水に出なかった）。陸の端（杭と綱）は岸の上。
+      const e = env.water(p.x, p.y), landing = { x: p.x + Math.cos(phi) * e, y: p.y + Math.sin(phi) * e, rot: doorRot(phi) }, pier = pierSeg(landing);
+      if (env.water(pier.ax, pier.ay) < 0 || !(env.free?.(pier.ax, pier.ay) ?? true) || !(env.free?.(landing.x, landing.y) ?? true)) continue;
+      if (Math.hypot(landing.x - chapel.x, landing.y - chapel.y) < gap || Math.hypot(landing.x - mark.x, landing.y - mark.y) < LANDING_MARK_GAP) continue;
       // 桟橋は置き場から陸へも伸びるので、置き場だけでなく桟橋の芯で、陸の端（杭と綱）が広場・市・聖堂の跡・目印・通りに掛からないか見る。
       if ([square, market].some((q) => q && segDistance(q.x, q.y, pier) < q.r + PIER_HALF_W + 10)) continue;
       if (segDistance(chapel.x, chapel.y, pier) < HOUSE_R + PIER_HALF_W + 8 || segDistance(mark.x, mark.y, pier) < MARK_R + PIER_HALF_W + 8) continue;

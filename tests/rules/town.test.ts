@@ -181,7 +181,7 @@ describe('町の跡の骨組み', () => {
   });
 
   // 重い繰り返しで使う読み込んだ値は手元に写す（CLAUDE.md）。
-  const eachFoot = eachFootCell, footOf = footprint, CELL_ = CELL, GRID_W_ = GRID_W, segDist = segDistance;
+  const eachFoot = eachFootCell, footOf = footprint, CELL_ = CELL, GRID_W_ = GRID_W, segDist = segDistance, ROAD = G_ROAD;
   /** 町の模型（目印・桟橋）が塞ぐマス。 */
   const footCells = (key: string, x: number, y: number, rot: number) => {
     const out = new Set<number>();
@@ -215,8 +215,11 @@ describe('町の跡の骨組み', () => {
           // 桟橋は川べり。
           expect(landing, `${tag}：桟橋がある`).not.toBeNull();
           const L = landing!;
-          expect(env.water(L.x, L.y), `${tag}：桟橋の根もとは岸の手前`).toBeGreaterThanOrEqual(26);
-          expect(env.water(L.x, L.y), `${tag}：川べり`).toBeLessThan(26 + 16);
+          // 桟橋の真ん中は水際、陸の端は岸の上、板の先は水の上。
+          const dd = pierDir(L.rot);
+          expect(Math.abs(env.water(L.x, L.y)), `${tag}：桟橋の真ん中は水際`).toBeLessThan(12);
+          expect(env.water(L.x - dd.x * 25, L.y - dd.y * 25), `${tag}：陸の端は岸の上`).toBeGreaterThan(10);
+          expect(env.water(L.x + dd.x * 36, L.y + dd.y * 36), `${tag}：板の先は水の上`).toBeLessThan(-20);
           expect(Math.hypot(L.x - chapel.x, L.y - chapel.y), `${tag}：桟橋は聖堂の跡から離れる`).toBeGreaterThanOrEqual(70);
           expect(Math.hypot(L.x - mark.x, L.y - mark.y), `${tag}：桟橋は目印から離れる`).toBeGreaterThanOrEqual(80);
           const d = pierDir(L.rot);
@@ -269,8 +272,9 @@ describe('町の跡の骨組み', () => {
     const water = (x: number, y: number) => Math.min(cx + 420 - x, Math.hypot(x - px, y - py) - 30);
     for (const entry of [Math.PI, Math.PI * 0.8, -Math.PI * 0.8]) {
       const { landing } = planTown(new Rng(5), 0, 'ferry', cx, cy, R, entry, { water, height: () => 0 });
-      const L = landing!, e = water(L.x, L.y), d = pierDir(L.rot);
-      expect(water(L.x + d.x * (e + 10), L.y + d.y * (e + 10)), '桟橋の先は水').toBeLessThan(0);
+      const L = landing!, d = pierDir(L.rot);
+      expect(water(L.x + d.x * 30, L.y + d.y * 30), '桟橋の先は水').toBeLessThan(0);
+      expect(water(L.x - d.x * 25, L.y - d.y * 25), '陸の端は岸').toBeGreaterThan(0);
     }
   });
 
@@ -281,9 +285,10 @@ describe('町の跡の骨組み', () => {
     const free = (x: number, y: number) => Math.hypot(x - cx, y - cy) <= R || Math.abs(y - cy) > 70;
     for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
       const { landing, lane } = planTown(new Rng(9), 0, 'ferry', cx, cy, R, entry, { water: (x) => water(x), height: () => 0, free });
-      expect(free(landing!.x, landing!.y), '道のある所に置かない').toBe(true);
+      const dd = pierDir(landing!.rot);
+      expect(free(landing!.x, landing!.y) && free(landing!.x - dd.x * 25, landing!.y - dd.y * 25), '道のある所に置かない').toBe(true);
       for (const ln of lane) for (let t = 0; t <= 1; t += 0.02) expect(free(ln.ax + (ln.bx - ln.ax) * t, ln.ay + (ln.by - ln.ay) * t), '桟橋への道も世界の道に掛からない').toBe(true);
-      expect(water(landing!.x), '川べり').toBeLessThan(26 + 16);
+      expect(Math.abs(water(landing!.x)), '水際').toBeLessThan(12);
     }
     const none = planTown(new Rng(9), 0, 'ferry', cx, cy, R, Math.PI, { water: (x) => water(x), height: () => 0, free: (x, y) => Math.hypot(x - cx, y - cy) <= R });
     expect(none.landing).toBeNull();
@@ -297,7 +302,8 @@ describe('町の跡の骨組み', () => {
     const water = (x: number) => { const u = x - cx; return Math.min(Math.max(R * 1.2 - u, u - R * 1.2 - 24), R * 2 - u); };
     for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
       const { landing, mark } = planTown(new Rng(3), 0, 'ferry', cx, cy, R, entry, { water: (x) => water(x), height: () => 0 });
-      expect(landing!.x - cx, '手前の岸').toBeLessThan(R * 1.2);
+      expect(landing!.x - cx, '手前の岸（真ん中は細い流れの水際）').toBeLessThanOrEqual(R * 1.2 + 4);
+      expect(landing!.x + Math.sin(landing!.rot) * 25 - cx, '陸の端は手前の岸').toBeLessThan(R * 1.2);
       expect(mark.x - cx, '目印も手前').toBeLessThan(R * 1.2);
     }
   });
@@ -324,14 +330,14 @@ describe('町の跡の骨組み', () => {
         expect(w.caches.some((c) => Math.hypot(c.x - L.x, c.y - L.y) < 46), `シード ${sd}：桟橋に壺や木箱がない`).toBe(false);
         // 町の円の外なら、世界の道（橋のたもと・浅瀬）から離れている。
         if (Math.hypot(L.x - s.x, L.y - s.y) > s.r)
-          for (const r of w['roads']) for (let i = 0; i < r.length - 1; i++) expect(segDistance(L.x, L.y, { ax: r[i].x, ay: r[i].y, bx: r[i + 1].x, by: r[i + 1].y }), `シード ${sd}：世界の道から離れる`).toBeGreaterThanOrEqual(50);
+          for (const r of w['roads']) for (let i = 0; i < r.length - 1; i++) expect(segDist(L.x, L.y, { ax: r[i].x, ay: r[i].y, bx: r[i + 1].x, by: r[i + 1].y }), `シード ${sd}：世界の道から離れる`).toBeGreaterThanOrEqual(50);
         for (const ln of t.lane) {
           const len = Math.hypot(ln.bx - ln.ax, ln.by - ln.ay);
           for (let d = 0; d <= len; d += 8) {
             const x = ln.ax + ((ln.bx - ln.ax) * d) / len, y = ln.ay + ((ln.by - ln.ay) * d) / len;
-            expect(w.groundAt(x, y), `シード ${sd}：道の地面`).toBe(G_ROAD);
+            expect(w.groundAt(x, y), `シード ${sd}：道の地面`).toBe(ROAD);
           }
-          expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && segDistance(p.x, p.y, ln) < 8), `シード ${sd}：道に木や岩がない`).toBe(false);
+          expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && segDist(p.x, p.y, ln) < 8), `シード ${sd}：道に木や岩がない`).toBe(false);
         }
       }
     }
