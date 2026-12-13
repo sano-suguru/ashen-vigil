@@ -741,16 +741,18 @@ export function lordName(g: Game, s: Site): string {
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
+/** 町の円の外の穢れの元のまわりで、番人が離れない広さ（祭壇の主の持ち場と同じ）。 */
+const ALTAR_GUARD_R = 150;
+
 /**
- * 番人が離れない範囲：場所の円と、穢れの元（祭壇）を含む円。渡し場は町の円の外の川べりにも建つので、場所の円だけにすると、
- * 穢れの元で呼ばれた配下が町へ戻り、主が独りで戦った。穢れの元が場所の円の中なら、場所の円を少し広げた物。
+ * 番人の持ち場：場所の円を少し広げた物と、穢れの元が場所の円の外にあれば（川べりの渡し場）そのまわり。
+ * 番人は近い方の持ち場に繋がる。穢れの元で呼ばれた配下が町へ戻らず、町の番人は町を守る
+ * （二つを一つの大きな円にまとめると、その真ん中の、町でも川べりでもない森に番人が集まった）。
  */
-export function leashHome(s: Site): { x: number; y: number; r: number } {
-  const d = dist(s.x, s.y, s.altarX, s.altarY);
-  if (d <= s.r) return { x: s.x, y: s.y, r: s.r + 50 };
-  // 場所の円と祭壇の点を囲むいちばん小さい円。
-  const t = (d - s.r) / 2 / d;
-  return { x: s.x + (s.altarX - s.x) * t, y: s.y + (s.altarY - s.y) * t, r: (d + s.r) / 2 + 50 };
+export function leashHomes(s: Site): { x: number; y: number; r: number }[] {
+  const town = { x: s.x, y: s.y, r: s.r + 50 };
+  if (dist(s.x, s.y, s.altarX, s.altarY) <= s.r) return [town];
+  return [town, { x: s.altarX, y: s.altarY, r: ALTAR_GUARD_R }];
 }
 
 function spawnAt(g: Game, kind: UndeadKind, x: number, y: number, siteId: number, power = 1): Undead | null {
@@ -797,12 +799,11 @@ function updateSites(g: Game): void {
   for (const s of g.world.sites) {
     if (!Miasma.altarUp(g, s)) continue;
     const st = g.siteState[s.id];
-    // 持ち場の縁から 60 の内に入ったら（川べりの穢れの元へ、町を通らずに近づいても）。
-    const home = leashHome(s);
-    let dSite = 1e9;
-    for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, home.x, home.y));
+    // どれかの持ち場の縁から 60 の内に入ったら（川べりの穢れの元へ、町を通らずに近づいても）。
+    let near = 1e9;
+    for (const h of leashHomes(s)) for (const kn of knights) near = Math.min(near, dist(kn.x, kn.y, h.x, h.y) - h.r);
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
-    if (dSite < home.r + 60 && st.guardDay !== day) {
+    if (near < 60 && st.guardDay !== day) {
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。

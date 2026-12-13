@@ -1257,6 +1257,24 @@ export class World {
   }
 
   /**
+   * 町の円の外に建つ目印（川べりの渡し場）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている。
+   * 町の円の内は町の物なので、いつでもよい。
+   */
+  private townOutskirtFree(s: Site, x: number, y: number): boolean {
+    if (dist(x, y, s.x, s.y) <= s.r) return true;
+    if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return false;
+    if (this.sites.some((o) => o !== s && Math.abs(x - o.x) < o.r + 60 && dist(x, y, o.x, o.y) < o.r + 60)) return false;
+    if (this.starts.some((o) => dist(x, y, o.x, o.y) < RING_R + 120)) return false;
+    for (const road of this.roads)
+      for (let i = 0; i < road.length - 1; i++) {
+        const a = road[i], b = road[i + 1];
+        if (Math.min(a.x, b.x) - 50 > x || Math.max(a.x, b.x) + 50 < x || Math.min(a.y, b.y) - 50 > y || Math.max(a.y, b.y) + 50 < y) continue;
+        if (segDist(x, y, a.x, a.y, b.x, b.y) < 50) return false;
+      }
+    return true;
+  }
+
+  /**
    * 町の跡の骨組みを作る（設計書 §15 の置き場所の決まり 1）。本通りは、いちばん近い集落から入ってくる道の続きにし、
    * 祭壇は奥の広場（聖堂の跡の前）に立てる。
    */
@@ -1288,6 +1306,7 @@ export class World {
       const plan = planTown(rng, s.id, tw.kind, s.x, s.y, s.r, entry, {
         water: (x, y) => this.waterEdge(x, y),
         height: (x, y) => this.terrain.hAt(x, y),
+        free: (x, y) => this.townOutskirtFree(s, x, y),
       });
       // 穢れの元は、町の種類の目印（設計書 §51）。
       s.altarX = plan.mark.x;

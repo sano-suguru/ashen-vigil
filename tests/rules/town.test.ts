@@ -241,6 +241,28 @@ describe('町の跡の骨組み', () => {
     }
   });
 
+  test('渡し場は、町の円の外ではほかの場所や世界の道のある所（env.free）を避けて岸に建つ', () => {
+    // 町の東 1.8R から川。川の向き（東）の正面の岸の辺りに、世界の道が川を渡っている。
+    const cx = 1000, cy = 1000, R = 170;
+    const water = (x: number) => cx + R * 1.8 - x;
+    const free = (x: number, y: number) => Math.hypot(x - cx, y - cy) <= R || Math.abs(y - cy) > 70;
+    for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
+      const { mark } = planTown(new Rng(9), 0, 'ferry', cx, cy, R, entry, { water: (x) => water(x), height: () => 0, free });
+      expect(free(mark.x, mark.y), '道のある所に建たない').toBe(true);
+      expect(water(mark.x), '川べり').toBeLessThan(26 + 16);
+    }
+  });
+
+  test('岸のどこにも建てられなければ、町の中の乾いた所に建ち、桟橋は陸の水のない所で通りへ向かない', () => {
+    const cx = 1000, cy = 1000, R = 170;
+    const env: TownEnv = { water: (x) => cx + R * 1.8 - x, height: () => 0, free: (x, y) => Math.hypot(x - cx, y - cy) <= R };
+    const { mark, streets } = planTown(new Rng(9), 0, 'ferry', cx, cy, R, Math.PI, env);
+    expect(Math.hypot(mark.x - cx, mark.y - cy)).toBeLessThanOrEqual(R);
+    // 桟橋（模型の南）の先は、いちばん近い通りから離れる向き。
+    const sx = -Math.sin(mark.rot), sy = Math.cos(mark.rot), d = (x: number, y: number) => Math.min(...streets.map((st) => segDistance(x, y, st)));
+    expect(d(mark.x + sx * 20, mark.y + sy * 20)).toBeGreaterThan(d(mark.x, mark.y));
+  });
+
   test('渡し場は川の向こう岸に建たない（町と川の間に細い流れがあっても、手前の岸）', () => {
     // 町の東 1.2R に幅 24 の細い流れ、その先 2R から広い川。渡し場は細い流れの手前に建つ。
     const cx = 1000, cy = 1000, R = 170;
@@ -264,6 +286,9 @@ describe('町の跡の骨組み', () => {
         if (!river) continue;
         n++;
         expect(w.waterEdge(t.mark.x, t.mark.y), `シード ${sd}：川べり`).toBeLessThan(60);
+        // 町の円の外なら、世界の道（橋のたもと・浅瀬）から離れている。
+        if (Math.hypot(t.mark.x - s.x, t.mark.y - s.y) > s.r)
+          for (const r of w.roads) for (let i = 0; i < r.length - 1; i++) expect(segDistance(t.mark.x, t.mark.y, { ax: r[i].x, ay: r[i].y, bx: r[i + 1].x, by: r[i + 1].y }), `シード ${sd}：世界の道から離れる`).toBeGreaterThanOrEqual(50);
         expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - t.mark.x, p.y - t.mark.y) < 60), `シード ${sd}：渡し場のまわりは開けている`).toBe(false);
         for (const L of t.lane) {
           const len = Math.hypot(L.bx - L.ax, L.by - L.ay);
