@@ -25,7 +25,9 @@ const MASK_PAD = 0.1;
  * 雲の影の絵は、模様を粗い点で引き、その MASK_FINE 倍の細かさの点へ引き伸ばしてから縁を狭める（仕上げと同じ順）。
  * 狭めた縁は粗い点より細いので、粗い点のまま狭めると、引き伸ばした時に縁がぼやけてずれる。
  */
-const MASK_FINE = 4;
+const MASK_FINE = 4; // 偶数（細かい点の真ん中が粗い点の間にそろうように。sharpen）
+/** 透けぐあいだけを 255 にした黒い点を 32 ビットで書いた値（透けぐあいの位置は機械の並び順による）。 */
+const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
 /** やわらかく切った値がこれ以下なら、縁を狭めると 0、これ以上なら 1 になる。 */
 const SHARP_LO = 0.5 - 0.5 / CLOUD_SHARP, SHARP_HI = 0.5 + 0.5 / CLOUD_SHARP;
 /** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
@@ -38,6 +40,7 @@ function layer2(ox: number, oy: number): [number, number] {
 /** 雲が流れた量に対する、二枚の模様の流れの食い違い。 */
 const MIX_SPREAD = Math.hypot(LAYER2_ALONG - 1, LAYER2_ACROSS);
 /** 雲の影の絵と、画面への当て方。画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
+type MaskSlot = { cv: HTMLCanvasElement; img: ImageData | null; d32: Uint32Array | null };
 export type SunMask = { cv: HTMLCanvasElement; x0: number; y0: number; kx: number; ky: number; fade: number };
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
@@ -226,9 +229,9 @@ export class Clouds {
       const cw = Math.ceil((W + 2 * M) * sc) + 1, ch = Math.ceil((H + 2 * M) * sc) + 1;
       const w = cw * MASK_FINE, h = ch * MASK_FINE;
       // 余白の有る無しで絵の大きさが変わるので、入れ物を分けておく（回し始めと止まった時に作り直さない）。
-      const slot = (turning ? (this.maskBare ??= { cv: document.createElement('canvas'), img: null }) : (this.maskPadded ??= { cv: document.createElement('canvas'), img: null }));
+      const slot = (turning ? (this.maskBare ??= { cv: document.createElement('canvas'), img: null, d32: null }) : (this.maskPadded ??= { cv: document.createElement('canvas'), img: null, d32: null }));
       const cv = slot.cv;
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; slot.img = null; }
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; slot.img = slot.d32 = null; }
       const cx = cv.getContext('2d')!;
       const img = (slot.img ??= cx.createImageData(w, h));
       this.maskImg = img;
@@ -247,7 +250,8 @@ export class Clouds {
           coarse[y * cw + x] = t * t * (3 - 2 * t);
         }
       }
-      sharpen(coarse, cw, ch, img.data, w, h);
+      slot.d32 ??= new Uint32Array(img.data.buffer, img.data.byteOffset, w * h);
+      sharpen(coarse, cw, ch, img.data, slot.d32, w, h);
       this.maskCW = cw; this.maskCH = ch;
       cx.putImageData(img, 0, 0);
       this.maskAt = { W, H, M, gx, gy, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
@@ -275,14 +279,15 @@ export class Clouds {
     const y0 = Math.max(0, Math.floor((y - mk.y0) * mk.ky) - 1), y1 = Math.min(ih - 1, Math.ceil((y + h - mk.y0) * mk.ky) + 1);
     // 細かい点を一つずつ見ると重いので、その点を引き伸ばした元の粗い点（ます目の四隅）を見る。四隅がどれも狭めた変わり目より下なら、
     // 引き伸ばした細かい点もすべて 0（sharpen）。
-    const F = MASK_FINE, cw = this.maskCW, src = this.maskCoarse;
-    const cx0 = Math.max(0, Math.floor((x0 - F / 2) / F)), cx1 = Math.min(cw - 1, Math.floor((x1 - F / 2) / F) + 1);
-    const cy0 = Math.max(0, Math.floor((y0 - F / 2) / F)), cy1 = Math.min(this.maskCH - 1, Math.floor((y1 - F / 2) / F) + 1);
+    const F = MASK_FINE, H = MASK_FINE >> 1, cw = this.maskCW, src = this.maskCoarse;
+    const cx0 = Math.max(0, Math.floor((x0 - H) / F)), cx1 = Math.min(cw - 1, Math.floor((x1 - H) / F) + 1);
+    const cy0 = Math.max(0, Math.floor((y0 - H) / F)), cy1 = Math.min(this.maskCH - 1, Math.floor((y1 - H) / F) + 1);
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (src[cy * cw + cx] > SHARP_LO) return true;
     return false;
   }
-  private maskBare: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
-  private maskPadded: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
+  /** 絵の入れ物。d32 は img の点を 32 ビットずつ書くための見方。 */
+  private maskBare: MaskSlot | null = null;
+  private maskPadded: MaskSlot | null = null;
   private maskImg: ImageData | null = null;
   /** 粗い点の、やわらかく切った値（作り直すたびに書き換えて使い回す）。 */
   private maskCoarse = new Float32Array(0);
@@ -336,16 +341,13 @@ function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
  * なめらかに引き伸ばしてから変わり目を CLOUD_SHARP 倍に狭めて書く（仕上げで縮めた空の絵を読んでから狭めるのと同じ）。
  * 粗い点の四隅がどれも狭めた変わり目の外にあるます目（雲の影のほとんど）は、引き伸ばさずに続けて塗る。
  */
-function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArray, dw: number, dh: number): void {
-  const F = MASK_FINE, K = CLOUD_SHARP, e0 = SHARP_LO, e1 = SHARP_HI;
-  const d32 = new Uint32Array(dst.buffer, dst.byteOffset, dw * dh);
-  // 色は黒のまま、透けぐあいだけを使う（一つの点を 32 ビットで書く時の、透けぐあいの位置は機械の並び順による）。
-  const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
+function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArray, d32: Uint32Array, dw: number, dh: number): void {
+  const F = MASK_FINE, H = MASK_FINE >> 1, K = CLOUD_SHARP, e0 = SHARP_LO, e1 = SHARP_HI;
   // ます目 (cx, cy) は粗い点 cx..cx+1 と cy..cy+1 の間（端の外は端の値）。細かい点 X の真ん中は、粗い点の座標で (X + 0.5) / F − 0.5 なので、
   // ます目 cx に入る細かい点は cx·F + F/2 から F 個。
   for (let cy = -1; cy < sh; cy++) {
     const ya = cy < 0 ? 0 : cy, yb = cy + 1 >= sh ? sh - 1 : cy + 1;
-    const Y0 = Math.max(0, cy * F + F / 2), Y1 = Math.min(dh, cy * F + F / 2 + F);
+    const Y0 = Math.max(0, cy * F + H), Y1 = Math.min(dh, cy * F + H + F);
     let run = -1, runV = 0; // 続けて塗るます目の始めの細かい点と、その値
     for (let cx = -1; cx <= sw; cx++) {
       let v = -1; // 0・ON なら塗る、-1 なら引き伸ばす
@@ -356,7 +358,7 @@ function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArr
         if (mx <= e0) v = 0;
         else if (mn >= e1) v = ON;
         else {
-          const X0 = Math.max(0, cx * F + F / 2), X1 = Math.min(dw, cx * F + F / 2 + F);
+          const X0 = Math.max(0, cx * F + H), X1 = Math.min(dw, cx * F + H + F);
           for (let Y = Y0; Y < Y1; Y++) {
             const fy = (Y + 0.5) / F - 0.5 - cy, gy = fy < 0 ? 0 : fy > 1 ? 1 : fy;
             const l = p00 + (p01 - p00) * gy, r = p10 + (p11 - p10) * gy;
@@ -371,11 +373,11 @@ function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArr
       }
       // 塗るます目が途切れたら、それまでの続きを塗る。
       if (run >= 0 && v !== runV) {
-        const X1 = Math.min(dw, cx * F + F / 2);
+        const X1 = Math.min(dw, cx * F + H);
         for (let Y = Y0; Y < Y1; Y++) d32.fill(runV, Y * dw + run, Y * dw + X1);
         run = -1;
       }
-      if (v >= 0 && run < 0) { run = Math.max(0, cx * F + F / 2); runV = v; }
+      if (v >= 0 && run < 0) { run = Math.max(0, cx * F + H); runV = v; }
     }
   }
 }

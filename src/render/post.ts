@@ -84,7 +84,7 @@ const VEIL = `
  */
 const SHADE = `
     vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }
-    float cloud(float r){ return clamp((r - 0.5) * ${CLOUD_SHARP.toFixed(1)} + 0.5, 0., 1.); }`;
+    float cloud(float r){ return clamp((r - 0.5) * ${CLOUD_SHARP.toFixed(3)} + 0.5, 0., 1.); }`;
 
 /**
  * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
