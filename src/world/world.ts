@@ -1479,9 +1479,14 @@ export class World {
           // 溜まりは平たく広いので、真ん中だけでなく広がり（向きはまだ決まらないので、長い方の半ばの丸の内を、マスの半分おきに）も
           // 道・水・目印にかけない。二つ目の溜まりは一つ目と重ねない（重なると一つの汚れた塊に見える）。
           if (thing === 'blackwater') {
-            if (scene.pools.some((o) => dist(o.x, o.y, x, y) < POOL_HALF_D * 2)) return false;
+            // 向きはまだ決まらないので、二つの溜まりは長い方の半ばの二つ分を離す。広がりは平らな地面に（崖の段をまたぐと、平たい溜まりが浮くか沈む）。
+            if (scene.pools.some((o) => dist(o.x, o.y, x, y) < POOL_HALF * 2)) return false;
+            const base = this.cliffs.lift(x, y);
             for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += CELL / 2)
-              for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += CELL / 2) if (dx * dx + dy * dy <= POOL_HALF * POOL_HALF && !free1(x + dx, y + dy)) return false;
+              for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += CELL / 2) {
+                if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
+                if (!free1(x + dx, y + dy) || Math.abs(this.cliffs.lift(x + dx, y + dy) - base) > 1) return false;
+              }
           }
           (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
         }
@@ -2983,13 +2988,13 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
 }
 /** 黒い水の溜まりの半ばの長さと幅（art/scatter.ts の blackWater）。 */
 export const POOL_HALF = 20, POOL_HALF_D = 13;
-const SHROUD_HALF = Math.hypot(11, 6); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
 const ROPE_END = 7;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
 const STARVED_HALF = 11, STARVED_W = 12;
+export const SHROUD_HALF = Math.hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
 /** 骸どうしの間のゆとり（描く絵の縁の揺れの分）。 */
 const BODY_MARGIN = 2;
 /** 骸を描く向きの刻み（人の絵は 16 の向き）。 */
