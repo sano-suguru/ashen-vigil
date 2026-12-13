@@ -22,8 +22,8 @@ describe('斜面に削って焼く板屋根', () => {
             const below = m.vox[m.idx(x, y, z - 1)], here = m.vox[m.idx(x, y, z)];
             // 屋根の板のすぐ下の壁（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
             if (!below || (matOf(below) !== MAT.stone && matOf(below) !== MAT.board) || !here || matOf(here) !== MAT.shingle) continue;
-            // 倉庫の板壁は軒の下にもあるので、妻壁（東西の端の列）だけを数える。
-            if (name === 'storehouse' && x !== 4 && x !== 27) continue;
+            // 倉庫の板壁は軒の下にもあるので、妻壁（東西の端の列。軒の出は 2）だけを数える。
+            if (name === 'storehouse' && x !== r.lo + 2 && x !== r.hi - 3) continue;
             gable++;
             expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${name}:${v} ${x},${y},${z}`).toBe(MAT.shingle);
           }
