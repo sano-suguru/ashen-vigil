@@ -69,10 +69,10 @@ export function padSpots(list: readonly Building[]): PadSpot[] {
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean }
 /**
  * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
- * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）で、rv は奥行きの向き（v）に下ろす所が届く長さ、
- * rPos・rNeg は v の正・負の側の坂の長さ（levelOf が決める）。
+ * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）。rPos・rNeg は v の正・負の側の坂の長さ、
+ * ePos・eNeg はその側の縁の地面の高さを u に沿って STEP ごとに測った物（どれも levelOf が決める）。
  */
-interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rv: number; rPos: number; rNeg: number; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
+interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -187,10 +187,10 @@ export class LiftField {
 
   private makePad(sp: PadSpot, key: string): Pad {
     const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN, ramp = !!sp.ramp;
-    const rv = ramp ? Math.max(PAD_REACH, GATE_RAMP) : PAD_REACH;
+    const rv = ramp ? Math.max(PAD_REACH, GATE_RAMP) : PAD_REACH; // 奥行きの向き（v）に下ろす所が届く長さ
     // 囲む四角は、levelOf が崖の壁を探す四角（土台の四角を下ろす所の届くまで広げ、向きに合わせて回した物）を囲む。
     const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + rv), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + rv);
-    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rv, rPos: 0, rNeg: 0, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
+    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
   }
 
   private keyOf(x: number, y: number): number {
@@ -297,22 +297,39 @@ function levelOf(p: Pad): number {
   }
   p.off = off;
   p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi;
-  if (p.ramp) { p.rPos = rampOf(p, 1); p.rNeg = rampOf(p, -1); }
+  if (p.ramp) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
   return p.level;
 }
 
+/** 門の土台の、v の sg の側の縁の地面の高さ（u = -hw から STEP ごと。坂の各点で測り直さないよう、先に測っておく）。 */
+const NO_EDGE = new Float64Array(0);
+function edgeOf(p: Pad, sg: number): Float64Array {
+  const n = Math.ceil((2 * p.hw) / STEP) + 1, out = new Float64Array(n), v = sg * p.hd;
+  for (let i = 0; i < n; i++) { const u = Math.min(p.hw, -p.hw + i * STEP); out[i] = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c); }
+  return out;
+}
+
+/** 縁の地面の高さ（edgeOf）の、u の所の値（間は直線でつなぐ。門の幅の外は端の値）。 */
+function edgeAt(p: Pad, e: Float64Array, u: number): number {
+  const f = Math.max(0, Math.min(e.length - 1, (u + p.hw) / STEP)), i = Math.min(e.length - 2, Math.floor(f));
+  return e[i] + (e[i + 1] - e[i]) * (f - i);
+}
+
 /**
- * 門の土台の、v の sg の側の坂の長さ。門の縁の真ん中の段から一度だけ決める（点ごとの地面で決めると、急な地面では坂が伸びきって
- * 地面より高い土手の道になった）。坂の届く所に崖の壁があれば、その手前で終える（崖の壁を坂で埋めない）。
+ * 門の土台の、v の sg の側の坂の長さ。門の幅のうちいちばん大きい縁の段から一度だけ決める（点ごとの地面で決めると、急な地面では
+ * 坂が伸びきって地面より高い土手の道になった。真ん中の段で決めると、柵に沿って下る地面では門柱の脇の坂が急になった）。
+ * 坂の届く所（坂の両脇の土手まで）に崖の壁があれば、その手前で終える（崖の壁を坂で埋めない）。
  */
-function rampOf(p: Pad, sg: number): number {
-  const at = (u: number, v: number, w?: CliffWall) => p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, w);
-  let R = rampLen(p.level - at(0, sg * p.hd));
+function rampOf(p: Pad, sg: number, edge: Float64Array): number {
+  let lo = Infinity;
+  for (let i = 0; i < edge.length; i++) if (edge[i] < lo) lo = edge[i];
+  const R = rampLen(p.level - lo), side = p.hw + PAD_REACH;
   for (let t = PAD_REACH; t < R; t += STEP)
-    for (const u of [-p.hw, 0, p.hw]) {
+    for (let u = -side; u <= side + 1e-6; u += STEP) {
       LW.d = -1; LW.a = 0;
-      at(u, sg * (p.hd + t), LW);
-      if (LW.d > 0 && LW.a > 0.15) return Math.max(PAD_REACH, t - STEP);
+      const v = sg * (p.hd + t);
+      p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, LW);
+      if (LW.d > 0 && LW.a > 0.15) return t - STEP;
     }
   return R;
 }
@@ -388,14 +405,16 @@ function padHeight(p: Pad, x: number, y: number, base: number, e: number): numbe
  * 門の土台の形（GATE_RAMP）。土台の上は、通り抜ける向き（v）に土台の縁から坂の長さで地面へ下りる坂にし（上と下の折れ目は丸め、
  * 縁の出入りは付けない：道を波打たせない）、柵の続く向き（u）の縁からは、ほかの土台と同じく、その所の坂の高さから段で下ろす。
  * 門の縁で坂の高さはならした高さになるので、柵の続く向きの段は、門の脇から坂の両脇まで途切れずにつながる。
- * G に、柵の続く向きの縁からの距離 e（縁の出入りを含む。土台と坂の上は 0 以下）、その所の坂の高さ top、坂の上か（ramp）を入れる。
+ * 柵の続く向きの縁は、角を丸めない（ほかの土台は定規で引いた四角に見えないよう角を丸めるが、門の土台の角は坂と柵の段の境で、
+ * 丸めると門柱の脇で段が坂へ回り込む）。
+ * G に、柵の続く向きの縁からの距離 e（縁の出入りを含む。土台と坂の上は 0 以下）、その所の坂の高さ top、坂の両脇を塗らない土手へ寄せる割合 k、
+ * 柵の続く向きの縁へ向かう向き（nx, ny）を入れる。
  */
-const G = { e: 0, top: 0, ramp: false, k: 0, nx: 0, ny: 0 };
+const G = { e: 0, top: 0, k: 0, nx: 0, ny: 0 };
 function gateAt(p: Pad, x: number, y: number, base: number): void {
   const dx = x - p.x, dy = y - p.y, u = dx * p.c + dy * p.s, v = -dx * p.s + dy * p.c;
   const R = v >= 0 ? p.rPos : p.rNeg, dv = Math.abs(v) - p.hd, level = p.level;
   G.e = Math.abs(u) - p.hw - wobble(x, y);
-  G.ramp = dv > 0;
   // 坂の両脇は、門から離れるほど、塗らないなだらかな土手にする（段のままでは、地面より少し高い道の両脇に、暗い段の面が長く続いた）。
   G.k = dv <= 0 ? 0 : smooth(Math.min(1, dv / PAD_REACH));
   // 坂は、門の縁の段（同じ u の縁の地面からの高さ）を、その所の地面の上で坂の長さのうちに 0 へ減らす
@@ -403,8 +422,7 @@ function gateAt(p: Pad, x: number, y: number, base: number): void {
   if (dv <= 0) G.top = level;
   else if (dv >= R) G.top = base;
   else {
-    const sv = v >= 0 ? p.hd : -p.hd, edge = p.map.lift(p.x + u * p.c - sv * p.s, p.y + u * p.s + sv * p.c);
-    G.top = base + Math.max(0, level - edge) * (1 - smooth(dv / R));
+    G.top = base + Math.max(0, level - edgeAt(p, v >= 0 ? p.ePos : p.eNeg, u)) * (1 - smooth(dv / R));
   }
   const su = u < 0 ? 1 : -1;
   G.nx = su * p.c; G.ny = su * p.s;

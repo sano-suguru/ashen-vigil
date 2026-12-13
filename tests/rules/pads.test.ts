@@ -301,6 +301,28 @@ describe('坂に建てた物の土台', () => {
       expect(f.exact(1000, 1000 - 140)).toBe(bare.exact(1000, 1000 - 140));
     });
 
+    test('柵に沿って下る地面でも、門柱の脇の坂は急にならない（坂の長さは、門の幅のうちいちばん大きい縁の段で決める）', () => {
+      const slope = (x: number) => x * 0.3; // 柵に沿って下る（通り抜ける向きは平ら）
+      const f = gateOn(slope);
+      for (const x of [1000 - HW + 1, 1000, 1000 + HW - 1]) {
+        let worst = 0, prev = f.exact(x, 1000 - HD);
+        for (let y = 1000 - HD - 1; y > 1000 - 140; y--) { const h = f.exact(x, y); worst = Math.max(worst, prev - h); prev = h; }
+        expect(worst, `x=${x}`).toBeLessThanOrEqual(0.3 * 1.5 + 0.05);
+      }
+    });
+
+    test('崖の壁が坂の帯の端にだけかかっても、坂はその手前で終える', () => {
+      // 門の真ん中と門柱の線から外れた所（門柱の外の土手の下）だけが、門の外 25 から先で崖の壁（坂の長さは 38 ほど）。
+      const cliff = (x: number, y: number, w?: CliffWall) => {
+        if (w && y < 1000 - HD - 25 && x > 1000 + HW + 3 && x < 1000 + HW + 12) { w.d = 1; w.a = 1; }
+        return y * 0.3;
+      };
+      const f = gateOn(cliff), open = gateOn((_x: number, y: number) => y * 0.3);
+      expect(f.exact(1000, 1000)).toBeGreaterThan(cliff(1000, 1000) + 1);
+      expect(open.exact(1000, 1000 - HD - 28)).toBeGreaterThan(cliff(1000, 1000 - HD - 28) + 0.5); // 崖がなければ坂はまだ続く
+      for (const x of [1000, 1000 + HW + 6]) expect(f.exact(x, 1000 - HD - 28), `x=${x}`).toBe(cliff(x, 1000 - HD - 28));
+    });
+
     test('坂の届く所に崖の壁があっても、門の土台は据え、坂は崖の壁の手前で終える', () => {
       // 門の外 40 から先が崖の壁（土台の下ろす所の届く所より外）。
       const cliff = (_x: number, y: number, w?: CliffWall) => {
