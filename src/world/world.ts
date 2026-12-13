@@ -1532,8 +1532,10 @@ export class World {
           placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
         }
         noShed = false;
+        // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
         if (first && firstScene && !famineOk()) {
-          out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced);
+          out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
+          firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
           for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
         }
       }
