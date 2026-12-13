@@ -38,12 +38,37 @@ function decode(w: number, d: number, s: number, b64: string): Footprint {
   return { w, d, s, bits, reach };
 }
 
+/**
+ * 縁に囲まれた内も塞ぐ形：石切り場の奈落（目印の 8 番）。底は低いので膝の高さの決まりでは歩けるマスになるが、
+ * 穴の底へは降りられず、縁に囲まれて外からも行けない。歩けるままだと、世界を作る時に物がそこへ置かれる。
+ */
+const FILL_INSIDE = new Set(['landmark:8']);
+
+/** 形の外から、塞がない所を伝って行けない所を塞ぐ。 */
+function fillInside(f: Footprint): void {
+  const { w, d, bits } = f, out = new Uint8Array(w * d), stack: number[] = [];
+  for (let x = 0; x < w; x++) stack.push(x, x + (d - 1) * w);
+  for (let y = 0; y < d; y++) stack.push(y * w, w - 1 + y * w);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (out[i] || bits[i]) continue;
+    out[i] = 1;
+    const x = i % w;
+    if (x > 0) stack.push(i - 1);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < w * (d - 1)) stack.push(i + w);
+  }
+  for (let i = 0; i < w * d; i++) if (!out[i]) bits[i] = 1;
+}
+
 /** 形の名前：家は型ごと（`house:2`）、ほかの建物は型を通した一つ（`chapel`）、地形の物は型ごと（`ruin:3`）。 */
 export function footprint(key: string): Footprint | null {
   let f = cache.get(key);
   if (f !== undefined) return f;
   const e = FOOTPRINT_DATA[key];
   f = e ? decode(e[0], e[1], e[2], e[3]) : null;
+  if (f && FILL_INSIDE.has(key)) fillInside(f);
   cache.set(key, f);
   return f;
 }
