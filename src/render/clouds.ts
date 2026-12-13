@@ -26,6 +26,8 @@ const MASK_PAD = 0.1;
  * 狭めた縁は粗い点より細いので、粗い点のまま狭めると、引き伸ばした時に縁がぼやけてずれる。
  */
 const MASK_FINE = 4;
+/** やわらかく切った値がこれ以下なら、縁を狭めると 0、これ以上なら 1 になる。 */
+const SHARP_LO = 0.5 - 0.5 / CLOUD_SHARP, SHARP_HI = 0.5 + 0.5 / CLOUD_SHARP;
 /** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
 const DAY_WIND_SHIFT = 20;
 /** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
@@ -246,6 +248,7 @@ export class Clouds {
         }
       }
       sharpen(coarse, cw, ch, img.data, w, h);
+      this.maskCW = cw; this.maskCH = ch;
       cx.putImageData(img, 0, 0);
       this.maskAt = { W, H, M, gx, gy, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
       mk.cv = cv; mk.x0 = gx; mk.y0 = gy; mk.kx = mk.ky = MASK_FINE / st;
@@ -270,8 +273,12 @@ export class Clouds {
     const iw = mk.cv.width, ih = mk.cv.height;
     const x0 = Math.max(0, Math.floor((x - mk.x0) * mk.kx) - 1), x1 = Math.min(iw - 1, Math.ceil((x + w - mk.x0) * mk.kx) + 1);
     const y0 = Math.max(0, Math.floor((y - mk.y0) * mk.ky) - 1), y1 = Math.min(ih - 1, Math.ceil((y + h - mk.y0) * mk.ky) + 1);
-    const d = img.data;
-    for (let my = y0; my <= y1; my++) for (let mx = x0; mx <= x1; mx++) if (d[(my * iw + mx) * 4 + 3]) return true;
+    // 細かい点を一つずつ見ると重いので、その点を引き伸ばした元の粗い点（ます目の四隅）を見る。四隅がどれも狭めた変わり目より下なら、
+    // 引き伸ばした細かい点もすべて 0（sharpen）。
+    const F = MASK_FINE, cw = this.maskCW, src = this.maskCoarse;
+    const cx0 = Math.max(0, Math.floor((x0 - F / 2) / F)), cx1 = Math.min(cw - 1, Math.floor((x1 - F / 2) / F) + 1);
+    const cy0 = Math.max(0, Math.floor((y0 - F / 2) / F)), cy1 = Math.min(this.maskCH - 1, Math.floor((y1 - F / 2) / F) + 1);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (src[cy * cw + cx] > SHARP_LO) return true;
     return false;
   }
   private maskBare: { cv: HTMLCanvasElement; img: ImageData | null } | null = null;
@@ -279,6 +286,8 @@ export class Clouds {
   private maskImg: ImageData | null = null;
   /** 粗い点の、やわらかく切った値（作り直すたびに書き換えて使い回す）。 */
   private maskCoarse = new Float32Array(0);
+  private maskCW = 0;
+  private maskCH = 0;
   /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
   private maskAt: { W: number; H: number; M: number; gx: number; gy: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
   /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が絵を返したか。 */
@@ -328,7 +337,7 @@ function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
  * 粗い点の四隅がどれも狭めた変わり目の外にあるます目（雲の影のほとんど）は、引き伸ばさずに続けて塗る。
  */
 function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArray, dw: number, dh: number): void {
-  const F = MASK_FINE, K = CLOUD_SHARP, e0 = 0.5 - 0.5 / K, e1 = 0.5 + 0.5 / K;
+  const F = MASK_FINE, K = CLOUD_SHARP, e0 = SHARP_LO, e1 = SHARP_HI;
   const d32 = new Uint32Array(dst.buffer, dst.byteOffset, dw * dh);
   // 色は黒のまま、透けぐあいだけを使う（一つの点を 32 ビットで書く時の、透けぐあいの位置は機械の並び順による）。
   const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];

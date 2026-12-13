@@ -54,20 +54,30 @@ describe('日の影を薄める雲の影の絵', () => {
     const at = (a: number, b: number) => img.data[(Math.min(ih - 1, Math.max(0, b)) * iw + Math.min(iw - 1, Math.max(0, a))) * 4 + 3] / 255;
     return ((at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay) * mk.fade;
   };
-  /** 地面の雲の影（仕上げのシェーダー）の濃さ 0..1：模様を重ね、切り目でやわらかく切ってから、変わり目を狭める。 */
-  const ground = (p: ReturnType<Clouds['params']>, tex: Uint8Array, x: number, y: number, w = W, h = H): number => {
-    const sx = x / w, sy = y / h;
+  /**
+   * 地面の雲の影（仕上げのシェーダー）の濃さ 0..1。仕上げと同じく、模様を重ねて切り目でやわらかく切った値を画面の 4 分の 1 の絵（sky）の
+   * 点ごとに求め、なめらかに読んでから変わり目を狭める。
+   */
+  const ground = (p: ReturnType<Clouds['params']>, tex: Uint8Array, w: number, h: number) => {
     const read = (ch: number, u: number, v: number) => {
       const fx = u * TEXN - 0.5, fy = v * TEXN - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
       const at = (a: number, b: number) => tex[((((b % TEXN) + TEXN) % TEXN) * TEXN + (((a % TEXN) + TEXN) % TEXN)) * 4 + ch] / 255;
       return (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
     };
-    const a = read(0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
-    const b = read(1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
-    let t = (b + (a - b) * MIX - (p.cut - SOFT)) / (2 * SOFT);
-    t = Math.min(1, Math.max(0, t));
-    const s = t * t * (3 - 2 * t);
-    return Math.min(1, Math.max(0, (s - 0.5) * SHARP + 0.5));
+    const sw = Math.ceil(w / 4), sh = Math.ceil(h / 4), soft = new Float32Array(sw * sh);
+    for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
+      const sx = (i + 0.5) / sw, sy = (j + 0.5) / sh;
+      const a = read(0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
+      const b = read(1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
+      const t = Math.min(1, Math.max(0, (b + (a - b) * MIX - (p.cut - SOFT)) / (2 * SOFT)));
+      soft[j * sw + i] = t * t * (3 - 2 * t);
+    }
+    return (x: number, y: number): number => {
+      const fx = (x / w) * sw - 0.5, fy = (y / h) * sh - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+      const at = (i: number, j: number) => soft[Math.min(sh - 1, Math.max(0, j)) * sw + Math.min(sw - 1, Math.max(0, i))];
+      const s = (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
+      return Math.min(1, Math.max(0, (s - 0.5) * SHARP + 0.5));
+    };
   };
   const sky = (c: Inner, spd: number) => { Object.assign(c, { started: true, cov: 0.5, k: 0.36, night: 1, ang: 0.7, spd }); c.drift(0); };
 
@@ -78,15 +88,15 @@ describe('日の影を薄める雲の影の絵', () => {
     sky(c, 24);
     c.cov = 0.3;
     C.sunMask(cam, W, H);
-    const fade = c.mask.fade, p = C.params(cam, W, H), tex = texData();
+    const fade = c.mask.fade, at = ground(C.params(cam, W, H), texData(), W, H);
     // 地面の影の外（まわり R 画素まで日なた）では薄めず、内（まわりまで影）ではすっかり薄める。変わり目の中は地面と同じ濃さに近い。
     // 画素の細かい画面では、模様も縁も同じ割合で大きく写るので、R も同じ割合で広げる。
     const R = 3 * (W / 1600);
     let out = 0, inn = 0, edge = 0, sum = 0;
     for (let y = 7; y < H; y += 9) for (let x = 7; x < W; x += 9) {
       let lo = 1, hi = 0;
-      for (const [dx, dy] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const v = ground(p, tex, x + dx, y + dy, W, H); lo = Math.min(lo, v); hi = Math.max(hi, v); }
-      const got = smooth(c, x, y) / fade, g = ground(p, tex, x, y, W, H);
+      for (const [dx, dy] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const v = at(x + dx, y + dy); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      const got = smooth(c, x, y) / fade, g = at(x, y);
       if (hi === 0) { out++; expect(got).toBeLessThan(0.02); expect(C.coverAt(x, y)).toBe(0); }
       else if (lo === 1) { inn++; expect(got).toBeGreaterThan(0.98); }
       else { edge++; sum += Math.abs(got - g); }
