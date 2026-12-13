@@ -200,7 +200,7 @@ export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number
 /**
  * 水の模様（final の中。WATER_FLOW の時だけ）：波の筋を、地面のドット一つを単位とした点で出す。
  * 縮めた絵で求めて引き伸ばすと筋がぼけ、画素ごとに求めると一ドットより細い線になり、どちらも水の上だけドットの絵から外れる。
- * - 画面の画素から、そこに描かれた地面のドット（塊は CHUNK_OVER だけ引き伸ばして描くので、塊ごとにその分を戻す）を求め、ドットの真ん中で模様と流れの絵を引く
+ * - 画面の画素から、そこに描かれた地面のドット（平らに 2D で描く地面は塊を CHUNK_OVER だけ引き伸ばすので、塊ごとにその分を戻す。dStr）を求め、ドットの真ん中で模様と流れの絵を引く
  *   （流れの絵を画素ごとに引くと、一つのドットの中で流れの向きと水の印が変わり、筋の縁が細い曲線になる）。
  * - 筋は、ある・ないの二段（縁と芯）で、なだらかに明るさを変えない。速い流れほど筋のドットが多く、模様はドット一つずつ進む。
  * - 二つの模様の入れ替えは、地面に貼り付いた塊（FLOW_SWAP）ごとに見せる方を選ぶ（半透明に重ねると筋がぼけ、ドットごとに選ぶと筋が欠けてちらつく）。
@@ -211,10 +211,10 @@ const WATER = `
     float waterRipple(vec2 d){
       HP vec2 wp = vec2(dot(wM.xy, d), dot(wM.zw, d)) + wCam;
       HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
-      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * ${(CHUNK / (CHUNK + CHUNK_OVER)).toFixed(6)});
+      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr);
       HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
       // ドットの真ん中が映る画面の位置で、流れの絵を引く。
-      HP vec2 e = (tx + 0.5) * ${((CHUNK + CHUNK_OVER) / CHUNK).toFixed(6)} - (wp - ch * ${CHUNK.toFixed(1)});
+      HP vec2 e = (tx + 0.5) / dStr - (wp - ch * ${CHUNK.toFixed(1)});
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
       vec4 fl = texture2D(flow, vec2(dc.x + 0.5, 0.5 - dc.y));
       // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
