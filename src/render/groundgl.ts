@@ -20,6 +20,8 @@ const WALL_TOP = -CLIFF_WALL / 2, WALL_BOT = CLIFF_WALL / 2, SNAP = MESH * 0.5, 
  * 縁の点を一つも飛ばさないので、隣の細かい網とのあいだに隙間はできない。塊がまるごと平らなら、塊を一つの扇にする。
  */
 const BLOCK = 16;
+/** 点（1 単位）ごとの、点の真ん中の地面の高さの絵（塊ごと。まわり HM の分も入れる）。 */
+const HM = 4, HN = CHUNK + HM * 2;
 
 /** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
 const STRIDE = 8;
@@ -68,6 +70,10 @@ uniform sampler2D u_tex;
 uniform float u_wall;
 uniform vec2 u_sun;
 uniform vec2 u_org;
+uniform vec3 u_r0;
+uniform vec3 u_r1;
+uniform float u_zk;
+uniform highp sampler2D u_h;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -79,6 +85,35 @@ const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
 void main() {
   vec4 c = texture(u_tex, v_uv);
   float s = length(v_g);
+  // 傾いた面に焼いた地面の絵をそのまま貼ると、ドットが斜めの筋に引き伸ばされた。地面の点（1 単位）ごとに、点の真ん中の高さの
+  // 小さな平らな板として描く：画面のこの点に写る板を、写る点から求め直して探す。平らな所では、そのままの絵と同じになる。
+  // 板の高さは点の真ん中で測る（u_h）ので、隣り合う画素で同じ点を選ぶ。崖の壁とその縁は、下で別に塗る。
+  if (s > 1e-4 && !(v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0)) {
+    vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
+    // 写る点のまわりの点を候補にし、その点の板がこの画素に写るもののうち、カメラにいちばん近い（d の向きに進んだ）ものを選ぶ。
+    // 坂が急な所では、板が重なる画素も、どの板も写らない隙間もある。
+    vec2 q0 = v_w.xy - d * u_zk * (v_w.z - texture(u_h, (floor(v_w.xy) + 0.5 - u_org + ${HM.toFixed(1)}) / ${HN.toFixed(1)}).r);
+    vec2 base = floor(q0), q = q0, gapq = q0;
+    float best = -1e9, gap = 1e9;
+    for (int j = -1; j <= 1; j++)
+      for (int i = -1; i <= 1; i++) {
+        vec2 cc = base + vec2(float(i), float(j));
+        float h = texture(u_h, (cc + 0.5 - u_org + ${HM.toFixed(1)}) / ${HN.toFixed(1)}).r;
+        vec2 qq = v_w.xy - d * u_zk * (v_w.z - h);
+        float near = dot(cc, u_r1.xy);
+        if (floor(qq) == cc) { if (near > best) { best = near; q = qq; } }
+        else {
+          // 隙間（板と板のあいだの小さな段）は、いちばん近い板の点で埋める（点が縦に少し長くなる。斜めの筋にはしない）。
+          vec2 o = max(max(cc - qq, qq - cc - 1.0), 0.0);
+          float g = max(o.x, o.y);
+          if (g < gap) { gap = g; gapq = cc + 0.5; }
+        }
+      }
+    if (best < -1e8) q = gapq;
+    vec2 uv = (q - u_org) / ${CHUNK.toFixed(1)};
+    // 塊の外は引かない（塊の絵の端が引き伸ばされる）。そこはその場の点のまま。
+    if (uv == clamp(uv, 0.0, 1.0)) c = texture(u_tex, uv);
+  }
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
     // 土台の石積み（硬さ PAD_HARD）は、手で積んだ石の崩れた縁にする（崖の柔らかい岩ほど崩す）。
@@ -199,7 +234,7 @@ export interface GlChunk {
 
 type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
 /** n：三角の頂点の番号の数（平らな所を大きな三角でまとめるので、塊ごとに違う）。 */
-type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; gen: number; seen: number; n: number };
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture; gen: number; seen: number; n: number };
 
 /**
  * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
@@ -214,6 +249,7 @@ export class GroundGL {
   /** 網を作る時の下書き（塊ごとに作り直すので使い回す）。 */
   private readonly vtx = new Float32Array(MN * MN * STRIDE);
   private readonly ix = new Uint32Array((MN - 1) * (MN - 1) * 6);
+  private readonly hv = new Float32Array(HN * HN);
   private readonly loc: Record<string, WebGLUniformLocation | null> = {};
   private readonly aP: number;
   private readonly aG: number;
@@ -260,7 +296,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -292,6 +328,7 @@ export class GroundGL {
     gl.uniform1f(this.loc.u_zk, zk);
     gl.uniform2f(this.loc.u_size, w, h);
     gl.uniform1i(this.loc.u_tex, 0);
+    gl.uniform1i(this.loc.u_h, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
@@ -308,6 +345,9 @@ export class GroundGL {
       gl.vertexAttribPointer(this.aP, 3, gl.FLOAT, false, STRIDE * 4, 0);
       gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, STRIDE * 4, 12);
       gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, mm.h);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
@@ -353,7 +393,7 @@ export class GroundGL {
   sweep(): void {
     const gl = this.gl, old = this.frame - KEEP_FRAMES;
     for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); this.meshes.delete(k); }
+    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); gl.deleteTexture(mm.h); this.meshes.delete(k); }
     this.frame++;
   }
 
@@ -405,9 +445,19 @@ export class GroundGL {
               }
             }
         }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, gen: c.gen, seen: this.frame, n: 0 }));
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, h: gl.createTexture()!, gen: c.gen, seen: this.frame, n: 0 }));
     mm.gen = c.gen;
     mm.n = m;
+    const hv = this.hv;
+    for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) hv[i + j * HN] = lift.at(x0 - HM + i + 0.5, y0 - HM + j + 0.5);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, mm.h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, HN, HN, 0, gl.RED, gl.FLOAT, hv);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
