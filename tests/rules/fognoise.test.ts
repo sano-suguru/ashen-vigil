@@ -107,9 +107,10 @@ test('網点は持ち上げた地面の点に張り付く：台の上でも、�
         // シェーダーの worldDither に渡す d と同じ式（高さ L の地面は (L − gz) だけ上に写るので、その分を戻す）。
         const dx = p.x / W - 0.5, dy = p.y / H - 0.5 + (L - dLift[0]) * dLift[1];
         const wp = [dM[0] * dx + dM[1] * dy + dCam[0], dM[2] * dx + dM[3] * dy + dCam[1]];
-        const wrap = (v: number) => ((v % CHUNK) + CHUNK) % CHUNK;
-        expect(wrap(wp[0])).toBeCloseTo(wrap(wx), 6);
-        expect(wrap(wp[1])).toBeCloseTo(wrap(wy), 6);
+        // 塊の大きさで巻き戻した差（升の位置は塊ごとに決まるので、塊の倍数のずれは同じ所）。
+        const off = (a: number, b: number) => { const d = (a - b) / CHUNK; return (d - Math.round(d)) * CHUNK; };
+        expect(off(wp[0], wx)).toBeCloseTo(0, 6);
+        expect(off(wp[1], wy)).toBeCloseTo(0, 6);
       }
     }
   }
