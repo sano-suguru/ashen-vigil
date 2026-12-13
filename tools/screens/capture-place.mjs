@@ -1,6 +1,6 @@
-// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・冬の村・野原）を、同じ寄せと時刻で撮る。
+// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・飢えの町の穢れの元・冬の村・野原）を、同じ寄せと時刻で撮る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
-// 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、冬の村・野原）
+// 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原）
 //        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
 import { chromium } from 'playwright';
@@ -33,6 +33,8 @@ for (const seed of SEEDS) {
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
     ruins.slice(0, 2).forEach((s, i) => out.push({ name: `ruin${i}`, x: s.x, y: s.y + 20, winter: false, site: s.id }));
+    // 飢えで落ちた町の穢れの元（空の蔵と骸の場面）。
+    g.world.sites.filter((s) => s.source?.cause === 'famine').forEach((s, i) => out.push({ name: `famine${i}`, x: s.altarX, y: s.altarY + 10, winter: false, site: s.id, frame: 0.14, hero: 70 }));
     // 野原：集落から少し離れた、草地の多い所。
     let fx = g.world.vx + 520, fy = g.world.vy + 160;
     for (let t = 0; t < 200; t++) {

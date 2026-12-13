@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -246,7 +246,7 @@ describe('穢れの元', () => {
         const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
         // 蔵の真ん中と奥は塞ぐ（壁と屋根の下。塞ぐマスの形そのものは、模型の足あとと突き合わせるテストで見る）。
         for (const v of [-5, 0]) expect(w.baseNav[at(v)], `${w.sites[it.site].name} (${v})`).toBe(N_BLOCK);
-        expect(w.baseNav[at(18)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
+        expect(w.baseNav[at(GRANARY_DOOR)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
         const f = w.altarFront(w.sites[it.site]);
         expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
       }

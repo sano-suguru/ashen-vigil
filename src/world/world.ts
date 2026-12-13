@@ -1453,7 +1453,10 @@ export class World {
         }
         return null;
       };
+      // 蔵を建てずに置き直す時（蔵が場所を取って、欠かせない骸が置けなかった時）。
+      let noShed = false;
       const free = (x: number, y: number, thing?: SceneThing): boolean => {
+        if (noShed && thing === 'granary') return false;
         const solid = thing && SOLID_SCENE[thing];
         if (solid) {
           // 二つの部分（脇・前の奥）を持つ蔵と鐘の台は、先に建てば後の部分では建てない。閉ざした家はいくつも建つ。
@@ -1462,6 +1465,8 @@ export class World {
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
           const r = solidRot(x, y, thing), clear = solidClear(thing);
           if (shedOutline(x, y, r, solid.r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !free1(px, py))) return false;
+          // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように）。
+          if (thing === 'granary' && !free1(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
           const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
@@ -1506,6 +1511,35 @@ export class World {
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length, placedFrom = placed.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+      // 飢えの町の跡は、蔵と穢れの元の間で人が力尽きている形にする。蔵が場所を取って骸が置けず場面ごと置けなかったか、
+      // 蔵より穢れの元の近くに骸がいなければ、置き直す（二度は蔵ありで、だめなら蔵なしで。骸と鴉だけでも跡は残す）。
+      // 初めに形の揃った町では、置き直しのくじは引き足さない。
+      if (s.source.cause === 'famine') {
+        const famineOk = () => {
+          const items = out.slice(from), g = items.find((it) => it.thing === 'granary');
+          if (!items.length) return false;
+          if (!g) return true;
+          const dg = dist(g.x, g.y, s.altarX, s.altarY);
+          return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, s.altarX, s.altarY) < dg);
+        };
+        // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
+        // 場面の覚え書き（骸の向き・建物など。後で骸の向きを読む）も一緒に取っておく。
+        const first = famineOk() ? null : out.splice(from), firstPlaced = first ? placed.splice(placedFrom) : [];
+        const firstScene = first && { solids: [...scene.solids], lain: [...scene.lain], sacks: [...scene.sacks], shrouds: [...scene.shrouds], pools: [...scene.pools] };
+        for (let t = 0; first && t < 3 && !famineOk(); t++) {
+          out.length = from; placed.length = placedFrom;
+          noShed = t === 2;
+          placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+        }
+        noShed = false;
+        // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
+        // 骸と袋は蔵を避けて置いたので、蔵のあった所は空いたまま残る（打ち捨てられた跡として見え、跡が消えるよりよい）。
+        if (first && firstScene && !famineOk()) {
+          out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
+          firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
+          for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
+        }
+      }
       // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
       // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
@@ -2961,9 +2995,12 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
+/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（模型の +y。r の外）。建てる時に、そこが空いていることも見る。 */
+export const GRANARY_DOOR = 18;
 /**
  * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
  * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
+ * 空の蔵の倒れた戸の先は r の外で、GRANARY_DOOR で見る。
  */
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
   granary: { r: 14, foot: 'relic:17' },

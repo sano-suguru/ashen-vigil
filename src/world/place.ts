@@ -93,6 +93,11 @@ export interface Part<I extends string = string> {
   n: [number, number];
   /** 置けなくても場面を成り立たせるか（飾りの部品）。既定は置けなければ場面ごとやめる。 */
   optional?: boolean;
+  /**
+   * 一つあたり、置き場をくじで試す回数（既定 12）。置ける所が狭い大事な部品（建物）は多く試す
+   * （少ないと、空いた所があっても、くじが外れれば置かれず、世界のほかの所の変化でくじの並びがずれるたびに置ける・置けないが入れ替わった）。
+   */
+  tries?: number;
 }
 
 export interface Blueprint<I extends string = string, C = unknown> {
@@ -125,7 +130,7 @@ export function placeBlueprint<I extends string>(bp: Blueprint<I, never>, a: Anc
   for (const part of bp.parts) {
     const n = rng.int(part.n[0], part.n[1]);
     let placed = 0;
-    for (let t = 0; t < n * 12 && placed < n; t++) {
+    for (let t = 0; t < n * (part.tries ?? 12) && placed < n; t++) {
       const d = a.r + rng.range(part.d[0], part.d[1]);
       let ang: number;
       switch (part.rel) {
