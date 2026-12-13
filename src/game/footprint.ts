@@ -1,5 +1,6 @@
 // 模型の上から見た形（足あと）。歩けるマスで物を塞ぐ形に使う（設計書 §31「絵とマス」）。
 // 膝より高い所（地面から 10 単位以上の高さに何かある柱）だけを形に入れ、低い土台・瓦礫・草は通れる。
+// ただし縁に囲まれた穴の底（FILL_INSIDE）は、低くても形に入れる。
 // 描画の側（src/art）を読み込まずに済むよう、模型から作った形を表（footprint-data.ts）にしまっておく。
 // 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を書き直せる。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
