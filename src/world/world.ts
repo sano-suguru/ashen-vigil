@@ -3107,7 +3107,7 @@ export interface SceneMemo {
   pools: { x: number; y: number }[];
 }
 /** 飢えの町の跡の形が揃っているか：蔵がなければよく、蔵があれば、蔵より穢れの元（ax, ay）の近くに骸がいる（骸は蔵と穢れの元の間で力尽きている）。 */
-export function famineShaped(items: readonly SceneItem[], ax: number, ay: number): boolean {
+function famineShaped(items: readonly SceneItem[], ax: number, ay: number): boolean {
   const g = items.find((it) => it.thing === 'granary');
   if (!items.length) return false;
   if (!g) return true;

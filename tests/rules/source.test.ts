@@ -406,10 +406,13 @@ describe('穢れの元', () => {
       const scene: SceneMemo = { solids: [{ x: 30, y: 0, clear: 20, thing: 'granary' }], lain: [lie(a, 1.1), lie(b, 2.2)], sacks: [{ x: 40, y: 20 }], shrouds: [], pools: [] };
       return { out: [other, granary, a, b, sack], placed: [otherPlaced, here], scene, other, otherPlaced, a, b, sack };
     }
-    /** 置き直しの一度（placeScenes と同じく、場面の覚え書きを空けてから置く）。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。 */
+    /**
+     * 置き直しの一度。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。置ける時は placeScenes と同じく場面の覚え書きを空けてから置き、
+     * 置けない時は空けない（placeScenes は、設計図がほかの場面との間合いで外れると begin を呼ばず、前の回の覚え書きが残る）。
+     */
     function retry(t: ReturnType<typeof firstTry>, bare: boolean, bareWorks: boolean): void {
-      for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) t.scene[k].length = 0;
       if (bare && !bareWorks) return; // 蔵なしでは場面が置けない
+      for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) t.scene[k].length = 0;
       const body = item('starved', bare ? 10 : 80, 0);
       if (!bare) { t.out.push(item('granary', 30, 0)); t.scene.solids.push({ x: 30, y: 0, clear: 20, thing: 'granary' }); }
       t.out.push(body);
@@ -423,7 +426,9 @@ describe('穢れの元', () => {
       expect(tries, '二度は蔵ありで、三度目は蔵なしで').toEqual([false, false, true]);
       expect(t.out).toEqual([t.other, t.a, t.b, t.sack]);
       expect(t.placed).toEqual([t.otherPlaced, here]);
+      // 蔵なしの回は置けず、覚え書きには蔵ありの二度目の回の物が残っていたが、戻すと初めの置き方の物だけになる。
       expect(t.scene.solids.some((o) => o.thing === 'granary'), '覚え書きにも蔵は残らない').toBe(false);
+      expect(t.scene.lain.map((o) => o.rot)).toEqual([1.1, 2.2]);
       expect(t.scene.sacks).toEqual([{ x: 40, y: 20 }]);
       // 戻した骸の向きは、置き直しの覚え書きではなく、初めの置き方の覚え書きから読める。
       layStarved(t.out.slice(1).filter((it) => it.thing === 'starved'), t.scene);
@@ -445,9 +450,9 @@ describe('穢れの元', () => {
     test('初めから形の揃った町は、置き直さない', () => {
       const t = firstTry();
       t.out.push(item('starved', 10, 0));
-      const before = [...t.out];
+      const before = structuredClone({ out: t.out, placed: t.placed, scene: t.scene });
       refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, () => { throw new Error('置き直した'); });
-      expect(t.out).toEqual(before);
+      expect({ out: t.out, placed: t.placed, scene: t.scene }).toEqual(before);
     });
   });
 });
