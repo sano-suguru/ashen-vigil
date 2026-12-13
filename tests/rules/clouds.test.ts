@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { coverCut, daySky, windAngle, CLOUD_MIX, SKY, Clouds } from '../../src/render/clouds';
 import { Camera } from '../../src/render/camera';
+import { newGame } from '../helpers/game';
 
 // 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
 const MIX = CLOUD_MIX;
@@ -115,4 +116,34 @@ describe('日の影を薄める雲の影の絵', () => {
     expect(some).toBeGreaterThan(0);
     expect(none).toBeGreaterThan(0);
   });
+});
+
+test('その日の風（灰の筋の向き）は、冷たい風に引かれず、時が流れる間は止まり（流れ終えたらそろえ）、ふつうに日が変わるとしばらくかけて次の日の風になる', () => {
+  const g = newGame();
+  const c = new Clouds();
+  c.step(g, 1 / 60, 0);
+  const day = g.clock.day;
+  expect(c.dayWind).toBe(windAngle(g.world.seed, day));
+  // 冷たい風が吹くと、雲は引かれて回るが、その日の風は変わらない。
+  for (let i = 0; i < 600; i++) c.step(g, 1 / 60, 0, false, c.dayWind + 1.5);
+  expect(Math.abs(c.windDir - c.dayWind)).toBeGreaterThan(0.5);
+  expect(c.dayWind).toBe(windAngle(g.world.seed, day));
+  // 時が流れる間は、日が変わっても止まったまま。流れ終えたら、何日も前の風から移らずに、その日の風にそろえる。
+  g.clock.day = day + 3;
+  c.step(g, 1 / 60, 0, true);
+  expect(c.dayWind).toBe(windAngle(g.world.seed, day));
+  c.step(g, 1 / 60, 0);
+  expect(c.dayWind).toBe(windAngle(g.world.seed, day + 3));
+  expect(c.dayWindMix).toBe(1);
+  // ふつうに日が替わった直後は前の日の風が残り、しばらくかけて新しい日の風だけになる（灰の筋と流れが一度に向きを変えない）。
+  g.clock.day = day + 4;
+  c.step(g, 1 / 60, 0);
+  expect(c.dayWind).toBe(windAngle(g.world.seed, day + 4));
+  expect(c.prevDayWind).toBe(windAngle(g.world.seed, day + 3));
+  expect(c.dayWindMix).toBeLessThan(0.05);
+  for (let i = 0; i < 60 * 10; i++) c.step(g, 1 / 60, 0);
+  expect(c.dayWindMix).toBeGreaterThan(0.3);
+  expect(c.dayWindMix).toBeLessThan(0.7);
+  for (let i = 0; i < 60 * 15; i++) c.step(g, 1 / 60, 0);
+  expect(c.dayWindMix).toBe(1);
 });

@@ -16,6 +16,8 @@ const SPAN = 1500, SPAN2 = SPAN * 0.61;
 export const CLOUD_MIX = 0.68;
 /** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
 const MASK_PAD = 0.1;
+/** その日の風が替わった時に、前の日の風から移り終えるまでの秒（降っている灰が入れ替わるくらい）。 */
+const DAY_WIND_SHIFT = 20;
 /** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
 const LAYER2_ALONG = 1.13, LAYER2_ACROSS = 0.2;
 function layer2(ox: number, oy: number): [number, number] {
@@ -91,6 +93,25 @@ export class Clouds {
   get windDir(): number {
     return this.ang;
   }
+  /**
+   * その日の風の向き（windAngle）。windDir と違って移り変わりの間も回らず、冷たい風（§41）にも引かれない。
+   * 時が流れる間や早送りの景色の間は、空と同じく止まる。灰の筋のように、回ると形が入れ替わる物が使う。
+   */
+  get dayWind(): number {
+    return this.dayAng;
+  }
+  /** 日が替わった時の、前の日の風と、前の日の風から移り終えた割合（0..1。1 で dayWind だけ）。 */
+  get prevDayWind(): number {
+    return this.prevDayAng;
+  }
+  get dayWindMix(): number {
+    return this.dayMix;
+  }
+  private dayAng = 0;
+  private prevDayAng = 0;
+  private dayMix = 1;
+  /** 前の step が、時が流れる間などで止まっていたか。 */
+  private held = false;
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
@@ -102,6 +123,7 @@ export class Clouds {
     // 夜は消える（早送りの景色でも）。
     this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     if (hold && this.started) {
+      this.held = true;
       this.drift(dt);
       return;
     }
@@ -114,7 +136,17 @@ export class Clouds {
     const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const a = gust ?? windAngle(g.world.seed, g.clock.day);
+    const day = windAngle(g.world.seed, g.clock.day);
+    // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
+    // 初めてと、時が流れた後（何日も前の風から移らないように）は、移らずにその日の風にする。
+    if (!this.started || this.held) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; this.held = false; }
+    else if (day !== this.dayAng) {
+      // 移る途中にまた替わったら、いま重く見えている方の風から移る（軽い方を捨てる）。
+      if (this.dayMix >= 0.5) this.prevDayAng = this.dayAng;
+      this.dayAng = day; this.dayMix = 0;
+    }
+    this.dayMix = Math.min(1, this.dayMix + dt / DAY_WIND_SHIFT);
+    const a = gust ?? this.dayAng;
     if (!this.started) {
       this.started = true;
       this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;
