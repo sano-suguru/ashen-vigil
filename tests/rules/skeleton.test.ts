@@ -85,13 +85,16 @@ describe('骸骨兵の盾', () => {
     const at = northwestOf(g);
     const u = UndeadSys.spawn(g, 'skeleton', at.x, at.y, -1);
     u.sid = g.home.id;
+    // 流れは隣のマスの真ん中へ順に向かうので、細かく見ると動きはジグザグになり、向きはその平均を向く（undead.ts の FLOW_FACE_EASE）。
+    // 動いた向きは、ジグザグを均す長さ（0.5 秒）の歩みで見る。
     let checked = 0, diagonal = 0;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 48 && checked < 12; i++) {
       const x0 = u.x, y0 = u.y;
-      run(g, 0.1);
-      if (u.deadT > 0) break;
+      run(g, 0.5);
+      // 狙う者を見つけたら、向きは狙う者の方になる（ここで見るのは、流れに沿って歩く間の向き）。
+      if (u.deadT > 0 || u.targetKind !== 'none') break;
       const dx = u.x - x0, dy = u.y - y0;
-      if (Math.hypot(dx, dy) < 1) continue;
+      if (Math.hypot(dx, dy) < 5) continue;
       // 木や岩に沿って滑った歩みは、向き（進もうとした向き）と動いた向きがずれるので数えない。
       if (g.world.props.some((p) => p.r > 0 && !p.hidden && Math.hypot(p.x - u.x, p.y - u.y) < p.r + 12)) continue;
       const moved = Math.atan2(dy, dx);

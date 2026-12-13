@@ -73,10 +73,13 @@ describe('働く拍子', () => {
     const s = village(g);
     toDay(g);
     const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest')!;
-    const tree = g.world.props[atWork(g, s, r, 'chop')];
+    const treeId = atWork(g, s, r, 'chop');
+    const tree = g.world.props[treeId];
     g.sfx.length = 0;
     const chips = new Set<object>();
     for (let i = 0; i < 30 * 4; i++) {
+      // 音と木屑は木の場所で数えるので、ほかの住民には同じ木を切らせない（切りに来ていれば別の仕事を探させる）。
+      for (const o of g.rOf(s)) if (o !== r && (o.task?.kind === 'chop' && o.task.targetId === treeId)) o.task = null;
       g.update(1 / 30, null);
       for (const f of g.fx) if (f.kind === 'chips' && f.x === tree.x && f.y === tree.y) chips.add(f);
       if (r.task?.kind !== 'chop' || r.task.phase !== 1) break;

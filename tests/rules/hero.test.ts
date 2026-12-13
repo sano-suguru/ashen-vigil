@@ -101,11 +101,17 @@ describe('乗り移り（§26）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
+    g.body.carrying = {};
     r.satiety = 41;
     g.body.hp = 20;
-    const food = s.stock.food;
-    run(g, 20, { keepKnight: false });
-    expect(s.stock.food).toBeLessThan(food);
+    // 蓄えは住民が納めても増えるので、通しの増減ではなく、主人公が食べた刻みの増減で見る。
+    let food = 0, sat = 0, ate: number | null = null;
+    run(g, 20, {
+      keepKnight: false,
+      each: () => { food = s.stock.food; sat = r.satiety; },
+      until: () => { if (ate == null && r.satiety > sat + 50) ate = food - s.stock.food; return false; },
+    });
+    expect(ate).toBe(1);
     expect(r.satiety).toBeGreaterThan(80);
     expect(g.body.hp).toBeGreaterThan(20);
   });
