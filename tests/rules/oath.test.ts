@@ -10,6 +10,7 @@ import * as Npc from '../../src/game/npc';
 import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
+import { ringR } from '../../src/game/ring';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -349,6 +350,27 @@ describe('誓いを破る（§29）', () => {
     g.body.x = s.x + Oath.AWAY_RANGE + 400;
     jumpToDawn(g);
     expect(Oath.distrusted(g, r)).toBe(true);
+  });
+
+  test('屍者の湧く場所（祭壇・墓所）で夜の敵に殺された人は、その集落の夜の被害に数えない。柵の外へ打って出た所なら数える', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, far); // 家の中なら出てから
+    const site = g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    far.x = site.x; far.y = site.y; // 祭壇・墓所で倒れた
+    s.lossDay = undefined;
+    Residents.die(g, far, '屍者に襲われた', false, true);
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, near);
+    near.x = s.x + ringR(s) + 100; near.y = s.y; // 柵のすぐ外（打って出た所）
+    Residents.die(g, near, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
   });
 
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
