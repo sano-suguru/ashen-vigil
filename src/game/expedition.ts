@@ -741,19 +741,9 @@ export function lordName(g: Game, s: Site): string {
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
-/** 町の円の外の穢れの元のまわりで、番人が離れない広さ（祭壇の主の持ち場と同じ）。 */
-const ALTAR_GUARD_R = 150;
-
-/**
- * 番人の持ち場：場所の円を少し広げた物と、穢れの元が場所の円の外にあれば（川べりの渡し場）そのまわり。
- * 番人は近い方の持ち場に繋がる。穢れの元で呼ばれた配下が町へ戻らず、町の番人は町を守る
- * （二つを一つの大きな円にまとめると、その真ん中の、町でも川べりでもない森に番人が集まった）。
- */
-export function leashHomes(s: Site): { x: number; y: number; r: number }[] {
-  const town = { x: s.x, y: s.y, r: s.r + 50 };
-  // 町の跡の穢れの元だけ（特別な場所の祭壇は、もとから場所の円の縁に立つ物がある。崩れた大橋など）。
-  if (!s.source || dist(s.x, s.y, s.altarX, s.altarY) <= s.r) return [town];
-  return [town, { x: s.altarX, y: s.altarY, r: ALTAR_GUARD_R }];
+/** 番人が離れない範囲（場所の中心から）。 */
+export function leashRadius(s: Site): number {
+  return s.r + 50;
 }
 
 function spawnAt(g: Game, kind: UndeadKind, x: number, y: number, siteId: number, power = 1): Undead | null {
@@ -800,12 +790,10 @@ function updateSites(g: Game): void {
   for (const s of g.world.sites) {
     if (!Miasma.altarUp(g, s)) continue;
     const st = g.siteState[s.id];
-    // どれかの持ち場の縁から 60 の内に入ったら（川べりの穢れの元へ、町を通らずに近づいても）。
-    const homes = leashHomes(s);
-    let near = 1e9, at = homes[0];
-    for (const h of homes) for (const kn of knights) { const d = dist(kn.x, kn.y, h.x, h.y) - h.r; if (d < near) { near = d; at = h; } }
+    let dSite = 1e9;
+    for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
-    if (near < 60 && st.guardDay !== day) {
+    if (dSite < s.r + 110 && st.guardDay !== day) {
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -818,11 +806,9 @@ function updateSites(g: Game): void {
       for (let i = 0; i < n; i++) {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
-        // 近づいた持ち場に出る（川べりの穢れの元へ町を通らずに来れば、そのまわりに）。
-        const town = at === homes[0], r0 = town ? s.r * 0.2 : 40, r1 = town ? s.r * 0.7 : ALTAR_GUARD_R * 0.6;
         for (let t = 0; t < 10; t++) {
-          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(r0, r1);
-          const u = spawnAt(g, kind, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, s.id);
+          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
+          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
           if (u) {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }

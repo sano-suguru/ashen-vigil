@@ -167,7 +167,7 @@ export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
-/** 渡し場のまわりの、木と岩の生えない開けた所の半径。 */
+/** 渡し場の桟橋のまわりの、木と岩と崖を置かない開けた所の半径。 */
 const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
@@ -1257,7 +1257,7 @@ export class World {
   }
 
   /**
-   * 町の円の外に建つ目印（川べりの渡し場）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている。
+   * 町の円の外に置く物（川べりの渡し場の桟橋）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている。
    * 町の円の内は町の物なので、いつでもよい。
    */
   private townOutskirtFree(s: Site, x: number, y: number): boolean {
@@ -2188,6 +2188,8 @@ export class World {
         const plan = this.towns.find((t) => t.siteId === s.id);
         if (tw && plan) {
           addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: plan.mark.x, y: plan.mark.y, r: 26, amount: 0, rot: plan.mark.rot });
+          // 渡し場の町の、川べりの朽ちた桟橋（飾り）。
+          if (plan.landing) addProp({ kind: 'landing', variant: 0, x: plan.landing.x, y: plan.landing.y, r: 12, amount: 0, rot: plan.landing.rot });
           if (tw.kind !== 'abbey') addProp({ kind: 'ruin', variant: RUIN_CHAPEL, x: plan.chapel.x, y: plan.chapel.y, r: HOUSE_R, amount: 0, rot: doorRot(plan.chapel.door) });
           for (const l of plan.lots) {
             if (!l.house) continue;
@@ -2198,7 +2200,7 @@ export class World {
           for (let g = 0; g < 2; g++) {
             const a = entry + Math.PI + rng.range(-1.2, 1.2), d = s.r * rng.range(1.0, 1.15);
             const grove = growCluster(rng, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, { step: 22, p0: 0.8, decay: 0.55, gens: 3, branch: 2, max: 5 }, (x, y) =>
-              dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= (tw.kind === 'ferry' ? LANDING_CLEAR : 60));
+              dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= 60 && !(plan.landing && dist(x, y, plan.landing.x, plan.landing.y) < LANDING_CLEAR));
             for (const p of grove) siteTree(p.x, p.y, b === B_ASH ? 7 : rng.int(5, 6));
           }
           for (const l of plan.lots) {
@@ -2223,8 +2225,8 @@ export class World {
       }
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
-    // 渡し場のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに建つと、森の木に埋もれて見えなかった）。木と岩を生やさない。
-    const landings = this.towns.filter((t) => t.kind === 'ferry').map((t) => t.mark);
+    // 渡し場の桟橋のまわりは、人と荷の出入りで開けていた（町の円の外の川べりに置くと、森の木に埋もれて見えなかった）。木と岩と崖を置かない。
+    const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
     const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
     const levels = this.terrain.cliffLevels;
@@ -2985,7 +2987,7 @@ function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
  * 廃墟と墓石は少しだけ、ほかは物の番号から散らした向き。
  */
 export function propRot(p: Prop, i: number): number {
-  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
+  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'landing' || (p.kind === 'ruin' && p.rot != null);
   const rot = (i * 2.399) % (Math.PI * 2);
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }

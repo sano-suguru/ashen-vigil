@@ -11,7 +11,7 @@ import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
-import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, altarApproach, standSpot } from '../helpers/game';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, altarApproach } from '../helpers/game';
 import { seedWith } from '../helpers/worlds';
 
 /** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
@@ -54,73 +54,6 @@ describe('祭壇の主', () => {
     const killed = run(g, 120, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !Ex.lordOf(g, site.id) });
     expect(killed).toBe(true);
     expect(Ex.canBreakAltar(g, site)).toBe(true);
-  });
-});
-
-describe('町の円の外の穢れの元（川べりの渡し場）', () => {
-  /** 穢れの元を、場所の円の外の立てる所へ移す（渡し場が町の円の外の川べりに建った姿）。 */
-  function moveAltarOut(g: Game, site: Site, k = 2.2) {
-    const p = standSpot(g, site.x, site.y, site.r * k, (x, y) => standSpot(g, x, y, 40) != null)!;
-    site.altarX = p.x; site.altarY = p.y;
-    return p;
-  }
-
-  test('穢れの元で呼ばれた配下は、町へ戻らず、穢れの元のそばの主人公に向かう', () => {
-    const g = newGame();
-    const site = nearestRuin(g);
-    const p = moveAltarOut(g, site);
-    toDay(g);
-    g.undead = g.undead.filter((u) => u.leash !== site.id);
-    const at = standSpot(g, p.x, p.y, 40)!;
-    teleport(g, at.x, at.y);
-    const u = g.spawnUndead('zombie', p.x, p.y, site.id);
-    u.leash = site.id;
-    const town0 = Math.hypot(u.x - site.x, u.y - site.y);
-    run(g, 4, { step: 1 / 30, input: () => { guard(g); return null; } });
-    expect(Math.hypot(u.x - site.x, u.y - site.y), '町へ戻っていない').toBeGreaterThan(town0 - 60);
-    expect(Math.hypot(u.x - g.body.x, u.y - g.body.y), '主人公へ向かう').toBeLessThan(Math.hypot(p.x - at.x, p.y - at.y) + 40);
-  });
-
-  test('主人公が去ると、町の番人は町に、穢れの元の配下は穢れの元のそばに残る（間の森に集まらない）', () => {
-    const g = newGame();
-    const site = nearestRuin(g);
-    // 渡し場の町は中心から TOWN_NEAR_RIVER の内に川がある所から選ぶので、穢れの元は町の円の 2.5 倍ほどまで離れうる。
-    const p = moveAltarOut(g, site, 2.5);
-    toDay(g);
-    g.undead = g.undead.filter((u) => u.leash !== site.id);
-    // 町の番人は、穢れの元と反対の側に。
-    const a = Math.atan2(site.y - p.y, site.x - p.x);
-    const t = standSpot(g, site.x + Math.cos(a) * site.r * 0.7, site.y + Math.sin(a) * site.r * 0.7, 10)!;
-    const inTown = g.spawnUndead('zombie', t.x, t.y, site.id); inTown.leash = site.id;
-    const atAltar = g.spawnUndead('zombie', p.x, p.y, site.id); atAltar.leash = site.id;
-    teleport(g, g.home.x, g.home.y);
-    run(g, 30, { step: 1 / 20, input: () => { guard(g); return null; } });
-    expect(Math.hypot(inTown.x - t.x, inTown.y - t.y), '町の番人は町に残る').toBeLessThan(10);
-    expect(Math.hypot(atAltar.x - p.x, atAltar.y - p.y), '配下は穢れの元のそばに残る').toBeLessThan(10);
-  });
-
-  test('町を通らずに川べりの穢れの元へ近づいても、番人が穢れの元のまわりに出て、町の言い伝えが開く', () => {
-    const g = newGame();
-    const site = nearestRuin(g);
-    const p = moveAltarOut(g, site);
-    toDay(g);
-    g.undead = g.undead.filter((u) => u.leash !== site.id);
-    const at = standSpot(g, p.x, p.y, 60, (x, y) => Math.hypot(x - site.x, y - site.y) > site.r + 110)!;
-    teleport(g, at.x, at.y);
-    g.siteState[site.id].guardDay = -1;
-    run(g, 1, { step: 1 / 30, input: () => { guard(g); return null; } });
-    expect(g.siteState[site.id].guardDay).toBe(g.clock.day);
-    const guards = g.undead.filter((u) => u.leash === site.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0);
-    expect(guards.length).toBeGreaterThan(0);
-    for (const u of guards) expect(Math.hypot(u.x - p.x, u.y - p.y), '穢れの元のまわりに出る').toBeLessThan(150);
-    expect(g.loreSeen.includes(`town:${site.town}`), '町の言い伝えが開く').toBe(true);
-  });
-
-  test('町の跡でない場所（特別な場所）の祭壇が場所の円の縁の外にあっても、持ち場は場所の円だけ', () => {
-    const g = newGame();
-    const site = g.world.sites.find((s) => !s.source && s.kind === 'special')!;
-    const s2 = { ...site, altarX: site.x + site.r * 1.5, altarY: site.y };
-    expect(Ex.leashHomes(s2)).toHaveLength(1);
   });
 });
 

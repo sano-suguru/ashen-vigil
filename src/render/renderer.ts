@@ -24,7 +24,7 @@ import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { burntAt, burntOf, burntTowns, emberPoints } from './burnt';
+import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, POOL_HALF as POOL_HALF__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -114,9 +114,9 @@ const HERO_FADE = 0.6;
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
 const PROP_MARGIN = 40;
-/** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。 */
+/** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。渡し場の桟橋は長い。 */
 function propMargin(kind: string): number {
-  return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : PROP_MARGIN;
+  return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
@@ -2370,7 +2370,7 @@ export class Renderer {
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
-        if (fires.some((s) => burntOf(s, p))) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : SCORCHED);
+        if (fires.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r * BURNT_OUT)) ruin.set(i, p.kind === 'ruin' ? BURNT_RUIN : SCORCHED);
       }
     this.burnt = { of: props, count: props.length, ruin };
     return ruin;
@@ -2388,7 +2388,7 @@ export class Renderer {
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
-        if (!burntOf(s, p)) continue;
+        if (Math.hypot(p.x - s.x, p.y - s.y) >= s.r * BURNT_OUT) continue;
         const near = Math.max(0, 1 - Math.hypot(p.x - s.altarX, p.y - s.altarY) / s.r);
         if (p.kind === 'ruin' && seedHash(i, s.id, 913) > 0.2 + 0.7 * near) continue;
         const n = p.kind === 'townmark' ? 2 : 1;

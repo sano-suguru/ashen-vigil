@@ -27,15 +27,6 @@ export function burntAt(world: World, x: number, y: number): Site | null {
   return null;
 }
 
-/**
- * 物が火で落ちた廃村 s の焼けた物か：煤の届く内の物と、その町の目印（穢れの元）。渡し場は町の円の外の川べりにも建つので、
- * 煤の届く広さだけで見ると、町じゅうが焼けた中で渡し場だけが焦げず燻りもしなかった。
- */
-export function burntOf(s: Site, p: { kind: string; x: number; y: number }): boolean {
-  if (p.kind === 'townmark' && p.x === s.altarX && p.y === s.altarY) return true;
-  return Math.hypot(p.x - s.x, p.y - s.y) < s.r * BURNT_OUT;
-}
-
 /** 夜に灯る熾火の一つ（地面の煤の中・燻る灰の山・焼け落ちた梁）。 */
 export type Ember = { x: number; y: number; z: number; site: number; ph: number };
 

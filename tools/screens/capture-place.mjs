@@ -33,12 +33,13 @@ for (const seed of SEEDS) {
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
     ruins.slice(0, 2).forEach((s, i) => out.push({ name: `ruin${i}`, x: s.x, y: s.y + 20, winter: false, site: s.id }));
-    // 渡し場の町：町の中心と渡し舟の目印の間に寄せる（目印は川べりにあり、町の円の外のこともある）。
+    // 渡し場の町：町の中心と川べりの桟橋の間に寄せる（桟橋は町の円の外のこともある）。
     for (const t of g.world.towns) {
       if (t.kind !== 'ferry') continue;
       const s = g.world.sites[t.siteId];
-      out.push({ name: 'ferry', x: (s.x + t.mark.x) / 2, y: (s.y + t.mark.y) / 2 + 20, winter: false, site: s.id, frame: 0.05 });
-      out.push({ name: 'ferry_near', x: t.mark.x, y: t.mark.y + 10, winter: false, site: s.id, frame: 0.14, hero: 24 });
+      const L = t.landing ?? t.mark;
+      out.push({ name: 'ferry', x: (s.x + L.x) / 2, y: (s.y + L.y) / 2 + 20, winter: false, site: s.id, frame: 0.05 });
+      out.push({ name: 'ferry_near', x: L.x, y: L.y + 10, winter: false, site: s.id, frame: 0.14, hero: 24 });
     }
     // 野原：集落から少し離れた、草地の多い所。
     let fx = g.world.vx + 520, fy = g.world.vy + 160;
