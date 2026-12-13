@@ -478,7 +478,11 @@ export class World {
     this.planTowns(new Rng(seed ^ 0x40b3a1));
     // 渡し場へ下りる道は町の円の外の川べりへも出るので、世界の道と同じく地面を踏み固め、木や岩を生やさない。
     // 道の網（this.roads）には入れない（集落どうしを結ぶ道ではない）。
-    const lanes = this.towns.flatMap((t) => t.lane.map((l) => [{ x: l.ax, y: l.ay }, { x: l.bx, y: l.by }]));
+    // 道は点を細かく並べる（物の置き場の道の近さは、点の近くの道だけを引くので、長い一区間の遠い所を見落とした）。
+    const lanes = this.towns.flatMap((t) => t.lane.map((l) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(l.bx - l.ax, l.by - l.ay) / 32));
+      return Array.from({ length: n + 1 }, (_, k) => ({ x: l.ax + ((l.bx - l.ax) * k) / n, y: l.ay + ((l.by - l.ay) * k) / n }));
+    }));
     this.paintGround([...this.roads, ...lanes]);
     yield 'things';
     this.genProps(rng, [...this.roads, ...lanes]);

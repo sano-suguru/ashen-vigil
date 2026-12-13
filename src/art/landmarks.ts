@@ -780,9 +780,9 @@ function townFerry(): VoxelModel {
   // ひっくり返った渡し舟（岸と並ぶ向き）。
   m.ell(14, 15, 0, 10, 4, 4, (x, y, z) => (z === 0 ? 0 : jit(pick(C.woodGrey, x, y, z), x, y, z, 0.06)));
   for (let x = 5; x <= 23; x += 3) m.put(x, 15, 4, C.char[0]);
-  // 舟を繋いだ杭と綱（陸の側）。
-  for (const [x, y, h] of [[3, 7, 7], [9, 6, 6], [25, 9, 8]] as const) m.box(x, y, 0, x, y, h, timberC);
-  m.box(3, 7, 5, 9, 7, 5, () => ROPE);
+  // 舟を繋いだ杭と綱：舟の両端に立てる（陸の側の後ろは、町から下りてくる道の着く所なので空ける。town.ts の ferryLane）。
+  for (const [x, y, h] of [[1, 15, 7], [27, 14, 6]] as const) m.box(x, y, 0, x, y, h, timberC);
+  m.box(1, 15, 4, 4, 15, 4, () => ROPE);
   // 桟橋：岸（y 20）から南へ。両脇の桁と、横に渡した板。
   const X0 = 11, X1 = 17, Y0 = 20, Y1 = 47;
   for (let y = Y0; y <= Y1 - 6; y++) {

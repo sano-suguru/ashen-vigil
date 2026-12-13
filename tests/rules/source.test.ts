@@ -11,7 +11,7 @@ import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 // 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__;
-import { burntAt } from '../../src/render/burnt';
+import { burntAt, burntOf, burntTowns, BURNT_OUT } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
 
@@ -106,11 +106,20 @@ describe('穢れの元', () => {
       for (const s of w.sites) {
         const fire = s.source?.cause === 'fire';
         expect(burntAt(w, s.x, s.y) === s, s.name).toBe(fire);
-        // 目印は場所の中に立つので、煤ける町なら目印も煤ける所にある。
-        const mark = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r);
-        if (mark) expect(burntAt(w, mark.x, mark.y) === s, s.name).toBe(fire);
+        // 煤ける町なら、目印も焼けた物に数える（渡し場は町の円の外の川べりにも建つ）。
+        const mark = w.props.find((p) => p.kind === 'townmark' && p.x === s.altarX && p.y === s.altarY);
+        if (mark) expect(burntTowns(w).some((o) => burntOf(o, mark)), s.name).toBe(fire);
       }
     }
+  });
+
+  test('大火で落ちた町の目印は、町の円の外の川べりに建っても焼けた物に数える（渡し場）', () => {
+    const w = worlds.find((o) => burntTowns(o).length)!;
+    const s = { ...burntTowns(w)[0] };
+    s.altarX = s.x + s.r * BURNT_OUT * 2; s.altarY = s.y;
+    expect(burntOf(s, { kind: 'townmark', x: s.altarX, y: s.altarY })).toBe(true);
+    // 町の円の外の、目印でない物は焼けない。
+    expect(burntOf(s, { kind: 'ruin', x: s.altarX, y: s.altarY + 40 })).toBe(false);
   });
 
   test('飢えで落ちた廃村は、穢れの元の前に空の蔵が戸口をこちらへ向けて建ち、その間に痩せた骸が横たわる', () => {

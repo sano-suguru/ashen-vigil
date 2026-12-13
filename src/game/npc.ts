@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
+import { leashHome, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -618,8 +618,8 @@ export function update(g: Game, dt: number): void {
         n.patrol = -1;
       } else {
         // 祭壇には近づかず、場所の手前の縁まで行く。
-        const a = Math.atan2(s.y - st.y, s.x - st.x);
-        const tx = st.x + Math.cos(a) * leashRadius(st) * 0.55, ty = st.y + Math.sin(a) * leashRadius(st) * 0.55;
+        const h = leashHome(st), a = Math.atan2(s.y - h.y, s.x - h.x);
+        const tx = h.x + Math.cos(a) * h.r * 0.55, ty = h.y + Math.sin(a) * h.r * 0.55;
         walk(g, n, tx, ty, dt, 20);
         continue;
       }

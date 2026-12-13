@@ -34,7 +34,7 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
+import { leashHome, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -2294,7 +2294,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const s = g.world.sites[u.leash!];
   if (!s) return null;
   const lord = u.kind === 'altarlord';
-  if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
+  if (!lord) { const h = leashHome(s); return { hx: h.x, hy: h.y, R: h.r, lord }; }
   const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
