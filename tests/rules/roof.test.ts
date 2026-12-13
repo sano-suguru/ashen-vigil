@@ -234,8 +234,9 @@ describe('井戸と見張り台', () => {
     for (const [name, v] of [['house', 1], ['storehouse', 0], ['smithy', 1], ['well', 0]] as [ModelName, number][]) {
       const r = buildModel(name, v).shingleRoof!;
       const top3 = shingleCourses(r, BUILDING_SCALE)[0].top[3];
-      for (const slip of [r.slipLo, r.slipHi])
-        if (slip[1] > slip[0]) expect(top3, `${name}:${v}`).toBeLessThan(r.halfWidth * BUILDING_SCALE);
+      const small = top3 >= r.halfWidth * BUILDING_SCALE;
+      for (const slip of [r.slipLo, r.slipHi]) expect(small && slip[1] > slip[0], `${name}:${v}`).toBe(false);
+      if (name === 'well') expect(small).toBe(true);
     }
   });
 

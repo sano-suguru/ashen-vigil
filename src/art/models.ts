@@ -2164,8 +2164,11 @@ function watchtower(): VoxelModel {
     if (burn > 0) c = withMat(mix(c & 0xffffff, pick(C.char, x, y, z), 0.75 * burn), MAT.board);
     return c;
   });
-  // 乾かない北の板は、所々の上が朽ちて欠けている（手すりの下の一段を抜く）。
-  for (let x = 3; x <= 12; x++) if (hh(x, 1, 7, S) < 0.3 && (x < 7 || x > 8)) m.put(x, 1, WATCHTOWER_PARAPET_TOP - 1, 0);
+  // 乾かない北の板は、手すりを伝う雨の集まる角に近いほど上が朽ちて欠けている（手すりの下の一段を抜く）。見張り口の脇は残す。
+  for (let x = 3; x <= 12; x++) {
+    const corner = 1 - Math.min(x - 2, 13 - x) / 5;
+    if (hh(x, 1, 7, S) < 0.55 * corner && (x < 6 || x > 9)) m.put(x, 1, WATCHTOWER_PARAPET_TOP - 1, 0);
+  }
   // 見張り口（胸壁の切り欠き）
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
