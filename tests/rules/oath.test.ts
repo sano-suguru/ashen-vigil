@@ -334,8 +334,9 @@ describe('誓いを破る（§29）', () => {
     g.body.x = s.x + Oath.AWAY_RANGE + 400;
     g.body.y = s.y;
     run(g, 1);
-    const sick = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
-    Residents.die(g, sick, '感染に蝕まれた', true);
+    expect(g.life.awayNight, '離れた夜として数えている').toBe(g.clock.day);
+    const old = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.die(g, old, '老衰');
     expect(s.lossDay).not.toBe(g.clock.day);
     const prey = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
     jumpToDawn(g);
