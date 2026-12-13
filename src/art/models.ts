@@ -1381,7 +1381,8 @@ function chapel(v = 0): VoxelModel {
       // 湿りの抜けない下の方ほど、黒ずんだ瓦が混じる。
       if (hh(u, course, 1, S + 9) < 0.3 - (z - tH) * 0.01) c = shade(c, 0.88);
       if (d < 1) c = C.stoneDark[0];
-      if (hip && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
+      // 稜線の色は根元の雨仕舞いの縁（d < 1。石）には塗らない（四隅だけ暗いスレートの色になる）。
+      if (hip && d >= 1 && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
       if (!hip && face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
       if (!hip && face === 'w') c = mix(c, 0x8a8e90, 0.12);
       return jit(c, x, y, z, 0.05);
