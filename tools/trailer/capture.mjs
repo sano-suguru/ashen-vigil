@@ -1,5 +1,7 @@
-// 告知の予告編（15 秒ほど）の絵を撮る。ゲームのループを止め、1 コマずつ世界を進めてカメラを動かし、描かせて撮る。
-// 先に npm run dev を起動しておく。出力は tools/trailer/out/frames/<場面>/NNNN.png。動画にまとめるのは make.sh。
+// 告知の予告編の素材を撮る。ゲームのループを止め、1 コマずつ世界を進めてカメラを動かし、描かせて撮る。
+// 先に npm run dev を起動しておく。出力は tools/trailer/out/frames/<場面>/NNNN.png と、字幕の透過 PNG（out/captions/）。
+// 字幕は絵に焼かず、編集（compose.py）で重ねる。同じ素材から長さの違う版（Steam 用・X 用）を作るため。
+// 場面は編集で使う長さより少し長めに撮る（どこから使うかを編集で選べるように）。
 // 使い方：node tools/trailer/capture.mjs                 （すべての場面を撮る）
 //        node tools/trailer/capture.mjs --preview       （場面ごとに頭・中・尻の 3 コマだけ撮る。確かめ用）
 //        node tools/trailer/capture.mjs siege title     （場面の名前で絞る）
@@ -17,36 +19,51 @@ const want = (n) => !PICK.length || PICK.includes(n);
 const FPS = 30;
 const SEED = Number(process.env.SEED || 12345);
 
-// 編集の順の場面。秒は make.sh の字幕・音と合わせる。
+// 撮る場面と長さ（秒）。どこを使うかは edits.json。
 const SHOTS = [
-  { name: 'siege', sec: 2.8, text: '死者が起き上がり、国は滅んだ。' },
-  { name: 'village', sec: 2.6, text: '焼け残った聖堂に、生き残りが身を寄せる。' },
-  { name: 'funeral', sec: 2.4, text: 'あなたが倒れても、世は続く。' },
-  { name: 'winter', sec: 2.4, text: '次は、子か、縁者か、見知らぬ誰かとして。' },
-  { name: 'clash', sec: 1.6, text: '' },
-  { name: 'title', sec: 3.2, text: '' },
+  { name: 'river', sec: 5 },
+  { name: 'fort', sec: 4 },
+  { name: 'village', sec: 4.5 },
+  { name: 'funeral', sec: 3 },
+  { name: 'siege', sec: 3.6 },
+  { name: 'clash', sec: 2.4 },
+  { name: 'winter', sec: 3 },
+  { name: 'lapse', sec: 9 },
+  { name: 'title', sec: 4.6 },
+];
+// 字幕（ゲームの遊び方の画面の文から）。編集が番号で指す。
+const CAPTIONS = [
+  '死者が起き上がり、国は滅んだ。',
+  '焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
+  'あなたが倒れても、世は続く。',
+  '次は、子か、縁者か、見知らぬ誰かとして。',
 ];
 
 const b = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
 const errs = [];
-p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-// ゲームのループ（requestAnimationFrame）を、こちらの合図で止められるようにする。
-await p.addInitScript(() => {
-  const raf = window.requestAnimationFrame.bind(window);
-  window.__freeze = false;
-  window.requestAnimationFrame = (cb) => (window.__freeze ? 0 : raf(cb));
-});
-await p.goto(`${BASE}/`);
-await p.evaluate(() => { try { localStorage.clear(); } catch {} });
-await p.goto(`${BASE}/?seed=${SEED}&birth=knight`);
-await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 60000 });
-await p.waitForSelector('#loading', { state: 'detached', timeout: 60000 }).catch(() => {});
-await p.waitForTimeout(500);
 
-// 道具をページに置く：画面の HUD を隠し、字幕と題字の覆いを足し、1 コマ進めて描く関数を用意する。
-await p.evaluate(async () => {
+/** 新しい世界を開き、撮影の道具を置く。 */
+async function openGame() {
+  const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  // ゲームのループ（requestAnimationFrame）を、こちらの合図で止められるようにする。
+  await p.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.__freeze = false;
+    window.requestAnimationFrame = (cb) => (window.__freeze ? 0 : raf(cb));
+    try { localStorage.clear(); } catch {}
+  });
+  await p.goto(`${BASE}/?seed=${SEED}&birth=knight`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 60000 });
+  await p.waitForSelector('#loading', { state: 'detached', timeout: 60000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  await p.evaluate(TOOLS);
+  return p;
+}
+
+// 道具：画面の HUD を隠し、字幕と題字の覆いを足し、1 コマ進めて描く関数を用意する。
+const TOOLS = async () => {
   window.__freeze = true;
   const Ti = await import('/src/game/time.ts');
   const { makeLogo } = await import('/src/ui/logo.ts');
@@ -156,7 +173,9 @@ await p.evaluate(async () => {
       }
     },
   });
-});
+};
+
+const p = await openGame();
 
 // 村を数日育てる（撮影用に騎士を守り、資材を少し足す。shots:game と同じ）。
 await p.evaluate(() => {
@@ -175,8 +194,9 @@ await p.evaluate(() => {
 });
 
 /** 一つの場面を撮る。setup はページで場面を作り、カメラを決める。 */
-async function shoot(shot, setup, arg) {
+async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
+  await p.evaluate(() => { window.__T.step = null; });
   await p.evaluate(setup, arg ?? null);
   await p.evaluate(() => window.__T.preroll());
   const n = Math.round(shot.sec * FPS);
@@ -185,16 +205,9 @@ async function shoot(shot, setup, arg) {
   fs.mkdirSync(dir, { recursive: true });
   const keep = PREVIEW ? new Set([0, Math.floor(n / 2), n - 1]) : null;
   for (let i = 0; i < n; i++) {
-    await p.evaluate(({ i, n, text, name }) => {
+    await p.evaluate(({ i, n, name }) => {
       const T = window.__T;
       const t = i / 30;
-      // 字幕：入って 0.25 秒で浮かび、終わりの 0.3 秒で消える。
-      const fin = Math.min(1, (t - 0.25) / 0.35), fout = Math.min(1, (n / 30 - 0.1 - t) / 0.3);
-      T.cap.textContent = text;
-      T.cap.style.opacity = text ? String(Math.max(0, Math.min(fin, fout))) : '0';
-      // 字幕の下の暗い帯（雪の白の上でも読めるように）。字幕より少し早く入り、少し遅く消える。
-      T.band.style.opacity = text ? String(Math.max(0, Math.min(1, t / 0.3, (n / 30 - t) / 0.2))) : '0';
-      T.cap.style.transform = `translateY(${Math.round((1 - Math.max(0, Math.min(1, fin))) * 8)}px)`;
       if (name === 'title') {
         T.title.style.display = 'flex';
         T.embers(t);
@@ -203,23 +216,42 @@ async function shoot(shot, setup, arg) {
         T.logo.style.transform = `scale(${1.06 - 0.06 * Math.min(1, t / 2.5)})`;
         T.sub.style.opacity = a((t - 0.8) / 0.5);
         T.cta.style.opacity = a((t - 1.3) / 0.4);
-        T.fade.style.opacity = a((t - (n / 30 - 0.35)) / 0.35);
         return;
       }
       T.title.style.display = 'none';
-      // 最初の場面だけ半ばの闇から入る（最初のコマが自動再生の見出しの絵になるので、真っ黒にしない）。
-      T.fade.style.opacity = name === 'siege' ? String(Math.max(0, 0.5 * (1 - t / 0.4))) : '0';
-      T.sim(1 / 30);
+      if (T.step) T.step(i, n); else T.sim(1 / 30);
       T.draw(i / (n - 1), 1 / 30);
-    }, { i, n, text: shot.text, name: shot.name });
+    }, { i, n, name: shot.name });
     if (!keep || keep.has(i)) await p.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.png`) });
   }
   console.log(`撮った：${shot.name}（${n} コマ）`);
 }
 const S = Object.fromEntries(SHOTS.map((s) => [s.name, s]));
 
-// ---- 2. 昼の村（育った村を、住民が働く昼に、ゆっくり横切る）
-await shoot(S.village, () => {
+// ---- 引きの景色：曲がる川と、穢れに沈んだ廃村と、落ちた橋
+await shoot(p, S.river, () => {
+  const { game: g } = window.__av, T = window.__T;
+  const s = g.world.sites[2];
+  g.undead.length = 0;
+  g.weather = 'clear'; g.applyWeather?.();
+  g.body.x = s.x + 60; g.body.y = s.y + 140; // 主人公は絵の外の近くに（近くの生き物と住民を動かすため）
+  T.hero = 'idle';
+  T.cam = { x0: s.x - 150, y0: s.y - 70, x1: s.x - 40, y1: s.y - 40, f0: 0.044, f1: 0.05, rot: 0 };
+});
+
+// ---- 引きの景色：狼煙の砦の塔と、その麓の村
+await shoot(p, S.fort, () => {
+  const { game: g } = window.__av, T = window.__T;
+  const f = g.world.sites[14];
+  g.undead.length = 0;
+  // 主人公は砦の前に（麓の村の住民を一人ずつ動かすため。下見で塔と村が一枚に収まった置き方）。
+  g.body.x = f.x; g.body.y = f.y + 60;
+  T.hero = 'idle';
+  T.cam = { x0: f.x + 50, y0: f.y + 40, x1: f.x - 10, y1: f.y + 75, f0: 0.05, f1: 0.055, rot: 0 };
+});
+
+// ---- 村へ寄る（引きから、住民が働く昼の村へ）
+await shoot(p, S.village, () => {
   const { game: g } = window.__av, T = window.__T;
   g.undead.length = 0;
   while (g.clock.t < 150) g.update(1 / 30, null);
@@ -227,11 +259,11 @@ await shoot(S.village, () => {
   const vx = g.world.vx, vy = g.world.vy;
   g.body.x = vx - 30; g.body.y = vy + 70; g.body.offhand = 'shield';
   T.hero = 'walk'; T.walk = { x: 0.7, y: -0.2 };
-  T.cam = { x0: vx - 50, y0: vy + 35, x1: vx + 20, y1: vy + 15, f0: 0.092, f1: 0.102, rot: 1 };
+  T.cam = { x0: vx - 20, y0: vy + 20, x1: vx + 10, y1: vy + 20, f0: 0.05, f1: 0.095, rot: 1 };
 });
 
 // ---- 3. 弔い（墓地で司祭が亡骸を弔う。曇りの朝）
-await shoot(S.funeral, async () => {
+await shoot(p, S.funeral, async () => {
   const { game: g } = window.__av, T = window.__T;
   const F = await import('/src/game/funeral.ts');
   const R = await import('/src/game/residents.ts');
@@ -285,13 +317,13 @@ const siegeSetup = (o) => {
   T.track = null;
   T.cam = { track: true, dx: 0, dy: 6, x0: 0, y0: 0, x1: 0, y1: 0, f0: o.f0, f1: o.f1, rot: o.rot ?? 0 };
 };
-await shoot(S.siege, siegeSetup, { inner: 60, d0: 36, step: 13, kinds: ['zombie', 'zombie', 'skeleton', 'zombie', 'wraith', 'zombie', 'bloated', 'skeleton', 'zombie', 'zombie', 'banner', 'zombie'], f0: 0.115, f1: 0.135 });
+await shoot(p, S.siege, siegeSetup, { inner: 60, d0: 36, step: 13, kinds: ['zombie', 'zombie', 'skeleton', 'zombie', 'wraith', 'zombie', 'bloated', 'skeleton', 'zombie', 'zombie', 'banner', 'zombie'], f0: 0.115, f1: 0.135 });
 
 // ---- 5. 決戦の寄り（近くで斬り結ぶ）
-await shoot(S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie'], f0: 0.15, f1: 0.17, rot: 7 });
+await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie'], f0: 0.15, f1: 0.17, rot: 7 });
 
 // ---- 4. 冬の村（雪の中、主人公が足跡を残して歩く）
-await shoot(S.winter, async () => {
+await shoot(p, S.winter, async () => {
   const { game: g } = window.__av, T = window.__T;
   g.undead.length = 0;
   const Ti = T.Ti;
@@ -310,8 +342,37 @@ await shoot(S.winter, async () => {
   T.cam = { x0: vx + 30, y0: vy + 80, x1: vx + 20, y1: vy + 40, f0: 0.085, f1: 0.095, rot: 3 };
 });
 
-// ---- 6. 題字
-await shoot(S.title, () => { window.__T.cam = null; });
+// ---- 題字
+await shoot(p, S.title, () => { window.__T.cam = null; });
+
+// ---- 字幕を透過 PNG に書き出す（ゲームの画面を隠して、字幕だけを撮る）
+if (want('captions')) {
+  const dir = path.join(import.meta.dirname, 'out', 'captions');
+  fs.mkdirSync(dir, { recursive: true });
+  await p.addStyleTag({ content: '#app, .tr-vig, .tr-title { display: none !important; } html, body { background: transparent !important; }' });
+  for (const [i, text] of CAPTIONS.entries()) {
+    await p.evaluate((text) => { const c = window.__T.cap; c.textContent = text; c.style.opacity = '1'; c.style.transform = 'none'; }, text);
+    await p.screenshot({ path: path.join(dir, `${i}.png`), omitBackground: true });
+  }
+  console.log(`字幕：${CAPTIONS.length}`);
+}
+await p.close();
+
+// ---- タイムラプス（新しい世界の始まりから、人生と人生の間の早送りと同じ流し方で年を流す。§33 の 32）
+if (want('lapse')) {
+  const q = await openGame();
+  await shoot(q, S.lapse, async () => {
+    const { game: g } = window.__av, T = window.__T;
+    const Flow = await import('/src/game/flow.ts');
+    g.home.stock.wood += 300; g.home.stock.stone += 200; g.home.stock.food += 100;
+    Flow.start(g, 3);
+    // 1 コマで 2.5 日の 30 分の 1 を流す（昼と夜が 0.4 秒で巡る）。
+    T.step = () => { const d = g.clock.day; Flow.advance(g, 1e9, (T.Ti.dayLen(g.cal, d) + T.Ti.nightLen(g.cal, d)) * 2.5 / 30); };
+    T.hero = 'idle';
+    T.cam = { x0: g.home.x, y0: g.home.y + 10, x1: g.home.x, y1: g.home.y + 10, f0: 0.04, f1: 0.047, rot: 1 };
+  });
+  await q.close();
+}
 
 console.log(errs.join('\n') || 'no errors');
 await b.close();

@@ -1,0 +1,27 @@
+{
+  "steam": {
+    "fadeIn": 0.8,
+    "clips": [
+      { "shot": "river", "in": 0.3, "dur": 4.2, "cue": "world", "cap": 0, "capAt": 0.8, "capDur": 3.0 },
+      { "shot": "fort", "in": 0.3, "dur": 3.0, "cue": "world", "trans": "dissolve", "tlen": 0.5 },
+      { "shot": "village", "in": 0.3, "dur": 4.0, "cue": "life", "trans": "dissolve", "tlen": 0.4, "cap": 1, "capAt": 0.5, "capDur": 3.2 },
+      { "shot": "funeral", "in": 0.3, "dur": 2.5, "cue": "life" },
+      { "shot": "siege", "in": 0.4, "dur": 3.0, "cue": "night", "trans": "black", "tlen": 0.3 },
+      { "shot": "clash", "in": 0.4, "dur": 1.8, "cue": "night" },
+      { "shot": "winter", "in": 0.2, "dur": 2.6, "cue": "winter", "trans": "black", "tlen": 0.2, "cap": 2, "capAt": 0.3, "capDur": 2.2 },
+      { "shot": "lapse", "in": 0.0, "dur": 8.0, "cue": "lapse", "trans": "dissolve", "tlen": 0.5, "cap": 3, "capAt": 1.0, "capDur": 3.6 },
+      { "shot": "title", "in": 0.0, "dur": 4.4, "cue": "title", "trans": "black", "tlen": 0.3 }
+    ]
+  },
+  "x": {
+    "fadeIn": 0,
+    "clips": [
+      { "shot": "river", "in": 0.6, "dur": 2.4, "cue": "world", "cap": 0, "capAt": 0.15, "capDur": 2.1 },
+      { "shot": "village", "in": 2.4, "dur": 1.6, "cue": "life", "trans": "dissolve", "tlen": 0.3 },
+      { "shot": "siege", "in": 0.6, "dur": 2.0, "cue": "night", "trans": "black", "tlen": 0.2 },
+      { "shot": "clash", "in": 0.5, "dur": 1.4, "cue": "night" },
+      { "shot": "lapse", "in": 0.0, "dur": 4.2, "speed": 2, "cue": "lapse", "trans": "dissolve", "tlen": 0.3, "cap": 2, "capAt": 0.4, "capDur": 3.4 },
+      { "shot": "title", "in": 0.6, "dur": 3.4, "cue": "title" }
+    ]
+  }
+}
