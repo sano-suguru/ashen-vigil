@@ -207,8 +207,8 @@ async function shoot(shot, setup, arg) {
         return;
       }
       T.title.style.display = 'none';
-      // 最初の場面だけ闇から入る。
-      T.fade.style.opacity = name === 'siege' ? String(Math.max(0, 1 - t / 0.5)) : '0';
+      // 最初の場面だけ半ばの闇から入る（最初のコマが自動再生の見出しの絵になるので、真っ黒にしない）。
+      T.fade.style.opacity = name === 'siege' ? String(Math.max(0, 0.5 * (1 - t / 0.4))) : '0';
       T.sim(1 / 30);
       T.draw(i / (n - 1), 1 / 30);
     }, { i, n, text: shot.text, name: shot.name });
@@ -227,7 +227,7 @@ await shoot(S.village, () => {
   const vx = g.world.vx, vy = g.world.vy;
   g.body.x = vx - 30; g.body.y = vy + 70; g.body.offhand = 'shield';
   T.hero = 'walk'; T.walk = { x: 0.7, y: -0.2 };
-  T.cam = { x0: vx - 70, y0: vy + 30, x1: vx + 30, y1: vy + 5, f0: 0.072, f1: 0.082, rot: 1 };
+  T.cam = { x0: vx - 50, y0: vy + 35, x1: vx + 20, y1: vy + 15, f0: 0.092, f1: 0.102, rot: 1 };
 });
 
 // ---- 3. 弔い（墓地で司祭が亡骸を弔う。曇りの朝）

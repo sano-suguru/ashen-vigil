@@ -51,15 +51,25 @@ def sample(prefix, note):
     return np.interp(idx, np.arange(len(x)), x)
 
 
-L = np.zeros(int(SR * DUR))
-R = np.zeros(int(SR * DUR))
+# 題字の前（PRE）と題字（POST）を別の束に置く。題字の直前で PRE だけを短く絞って黙らせ、残響を題字に持ち越さない。
+PRE = [np.zeros(int(SR * DUR)), np.zeros(int(SR * DUR))]
+POST = [np.zeros(int(SR * DUR)), np.zeros(int(SR * DUR))]
+BUS = PRE
 
 
-def put(x, t, gain=1.0, pan=0.0, fade_out=None):
+def put(x, t, gain=1.0, pan=0.0, fade_out=None, dur=None, rel=0.12):
+    """dur を渡すと、その長さで音を切る（rel 秒で薄める）。録音は数秒あるので、刻んだ旋律は切らないと重なって濁る。"""
+    L, R = BUS
     i = int(t * SR)
     if i >= len(L):
         return
-    x = x[: len(L) - i] * gain
+    x = x * gain
+    if dur is not None:
+        n = int((dur + rel) * SR)
+        x = x[:n].copy()
+        nr = min(len(x), int(rel * SR))
+        x[-nr:] *= np.linspace(1, 0, nr)
+    x = x[: len(L) - i]
     if fade_out:
         n = min(len(x), int(fade_out * SR))
         x[-n:] *= np.linspace(1, 0, n)
@@ -147,14 +157,14 @@ boom(CUTS[4], 0.85)
 
 # ---- 夜の襲撃：チェロの低い刻み（ピチカート）
 for i, (n, t) in enumerate([('D2', 0.05), ('D2', 0.75), ('F2', 1.4), ('D2', 2.05), ('A2', 2.45)]):
-    put(sample('celloP', n), t, 0.9 if i == 0 else 0.6, pan=-0.2, fade_out=0.4)
+    put(sample('celloP', n), t, 0.9 if i == 0 else 0.6, pan=-0.2, dur=0.6, rel=0.25)
 put(shaped('cello', 'D3', 0.6, 1.0), 0.2, 0.5, pan=0.15)
 
 # ---- 昼の村と弔い：ハープの主題（D ドリアン）
 beat = 0.42
 t = CUTS[1] + 0.05
 for n, d in [('D5', .5), ('E5', .5), ('F5', .5), ('A5', 1.5), ('G5', .5), ('F5', .5), ('E5', 1), ('D5', 1), ('A4', 2)]:
-    put(sample('harp', n), t, 0.55, pan=0.25, fade_out=0.8)
+    put(sample('harp', n), t, 0.55, pan=0.25, dur=d * beat + 0.6, rel=0.5)
     t += d * beat
 put(shaped('cello', 'D3', 0.8, 1.5), CUTS[1], 0.45, pan=-0.2)
 put(shaped('cello', 'A3', 1.0, 1.5), CUTS[2] - 0.3, 0.4, pan=-0.25)
@@ -164,7 +174,7 @@ put(shaped('viola', 'A4', 0.7, 1.6), CUTS[2] + 0.1, 0.38, pan=0.2, fade_out=1.5)
 # ---- 冬：リコーダーの細い一節
 t = CUTS[3] + 0.15
 for n, d in [('A4', 1), ('C5', 1), ('D5', 2), ('C5', .5), ('A4', .5), ('G4', 1)]:
-    put(sample('recorderV', n), t, 0.3, pan=0.1, fade_out=0.6)
+    put(sample('recorderV', n), t, 0.3, pan=0.1, dur=d * 0.4, rel=0.12)
     t += d * 0.4
 put(shaped('cello', 'F3', 0.5, 1.5), CUTS[3], 0.45, pan=-0.2)
 
@@ -178,11 +188,13 @@ for i, nt in enumerate(['D3', 'F3', 'A3']):
     k = np.linspace(0, 1, len(s)) ** 1.6
     put(s * k * np.sin(np.pi * 2 * 7 * np.arange(len(s)) / SR + i) * 0.5 + s * k * 0.5, 9.6, 0.55, pan=(i - 1) * 0.4)
 for k in range(8):  # 刻み（決戦）
-    put(sample('celloP', 'D2'), CUTS[4] + k * 0.2, 0.35 + k * 0.05, pan=-0.3, fade_out=0.15)
-# 題字の直前は無音に落とす
-cut = int((CUTS[5] - 0.06) * SR)
-L[cut:int(CUTS[5] * SR)] = 0
-R[cut:int(CUTS[5] * SR)] = 0
+    put(sample('celloP', 'D2'), CUTS[4] + k * 0.2, 0.35 + k * 0.05, pan=-0.3, dur=0.18, rel=0.08)
+# 題字の直前で、ここまでの音を 25ms で絞り、題字まで 60ms 黙る
+a, z = int((CUTS[5] - 0.085) * SR), int((CUTS[5] - 0.06) * SR)
+for ch in PRE:
+    ch[a:z] *= np.linspace(1, 0, z - a)
+    ch[z:] = 0
+BUS = POST
 
 # ---- 題字：鐘と、オルガンとチェロの D の和音
 boom(CUTS[5], 1.0)
@@ -197,7 +209,8 @@ for nt in ['A4', 'D5', 'E5', 'F5', 'A5']:
     put(sample('harpF', nt), t, 0.35, pan=0.35, fade_out=1.0)
     t += 0.18
 
-# ---- 仕上げ：終わりを薄め、ピークを揃え、軽く飽和させる
+# ---- 仕上げ：束を合わせ、終わりを薄め、ピークを揃え、軽く飽和させる
+L, R = PRE[0] + POST[0], PRE[1] + POST[1]
 fe = int(0.6 * SR)
 L[-fe:] *= np.linspace(1, 0, fe)
 R[-fe:] *= np.linspace(1, 0, fe)
