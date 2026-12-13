@@ -864,7 +864,8 @@ export class Ground {
    * 焼いた数で比べると、止まった画面でも写し直していた）。
    */
   viewStamp(view: { x0: number; y0: number; x1: number; y1: number }): string {
-    let key = `${this.id}:${this.netGen}`;
+    // 地面の WebGL を失うと、持ち上げずに平らに写すので、絵が変わる。
+    let key = `${this.id}:${this.gl ? 'lift' : 'flat'}:${this.netGen}`;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     for (let cy = cy0; cy <= cy1; cy++)
