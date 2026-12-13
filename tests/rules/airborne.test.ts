@@ -52,13 +52,17 @@ describe('灰', () => {
   test('灰の荒野の中は降り、荒野から遠い所は降らない。灰の降り続く世界はどこでも降り、荒野の中ほど濃い', () => {
     const w = newGame().world;
     let inside = 0, insideN = 0, far = 0, farN = 0, farAlways = 0;
+    // 荒野が風上へ運ぶ遠さ（320 と、ならした幅）より十分遠くまで、まわりに荒野がない点を「遠い」とする。
+    // 8 の升ごとに荒野かを数え、縦横 R 升の四角の中に荒野があるかを、行と列の二度に分けて広げる。
+    const C = 8, R = 70, cols = Math.ceil(WW / C), rows = Math.ceil(WH / C);
+    const ash = new Uint8Array(cols * rows), row = new Uint8Array(cols * rows), near = new Uint8Array(cols * rows);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ash[i + j * cols] = w.biomeAt((i + 0.5) * C, (j + 0.5) * C) === ASH ? 1 : 0;
+    for (let j = 0; j < rows; j++) { let last = -1e9; for (let i = 0; i < cols; i++) { if (ash[i + j * cols]) last = i; if (i - last <= R) row[i + j * cols] = 1; } last = 1e9; for (let i = cols - 1; i >= 0; i--) { if (ash[i + j * cols]) last = i; if (last - i <= R) row[i + j * cols] = 1; } }
+    for (let i = 0; i < cols; i++) { let last = -1e9; for (let j = 0; j < rows; j++) { if (row[i + j * cols]) last = j; if (j - last <= R) near[i + j * cols] = 1; } last = 1e9; for (let j = rows - 1; j >= 0; j--) { if (row[i + j * cols]) last = j; if (last - j <= R) near[i + j * cols] = 1; } }
     for (const [x, y] of grid(40)) {
-      // 荒野が風上へ運ぶ遠さ（320）より十分遠くまで、まわりに荒野がない点を「遠い」とする。
-      // ashAt が見る、ちょうど風上の点も見る。
-      let near = [150, 320].some((d) => w.biomeAt(x - Math.cos(0.4) * d, y - Math.sin(0.4) * d) === ASH);
-      for (let r = 0; r <= 480 && !near; r += 20) for (let k = 0; k < 24 && !near; k++) near = w.biomeAt(x + Math.cos(k * 0.2618) * r, y + Math.sin(k * 0.2618) * r) === ASH;
+      const isNear = near[Math.floor(x / C) + Math.floor(y / C) * cols] === 1;
       if (w.biomeAt(x, y) === ASH) { inside += ashAt(w, x, y, 0.4, false); insideN++; }
-      else if (!near) {
+      else if (!isNear) {
         far += ashAt(w, x, y, 0.4, false);
         farAlways += ashAt(w, x, y, 0.4, true);
         farN++;
