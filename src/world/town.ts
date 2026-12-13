@@ -329,6 +329,8 @@ function markSpot(
         for (let d = w.d; d >= R * 0.2; d -= 8) {
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
+          // 聖堂の跡の上には建てない（もう少し中心へ寄せる。寄せられなければ、遠い川・低い外れの置き方へ）。
+          if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
           // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
           // 水車は、置いた所からいちばん近い水へ（川が斜めに流れると、中心から見た向きと岸の向きがずれる）。
           // 向けるのは川の側の水だけ（町の向こう側の池へ向けると、水車が町の中を向く）。
@@ -363,21 +365,21 @@ function markSpot(
           }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
-      // どこも聖堂の跡に近いか濡れていれば、いちばん乾いた所（水の上には建てない）。
-      let best = at(perp, R * 0.75), bh = 1e9, driest = best, dw = -Infinity;
+      // 中心との間に水がある所（川の向こう岸）には建てない。どこも聖堂の跡に近いか濡れていれば、向こう岸でない所のうち
+      // いちばん乾いた所（それもなければ、入口の脇の外れ）。
+      let best = at(perp, R * 0.75), bh = 1e9, driest: { x: number; y: number } | null = null, dw = -Infinity;
       for (let i = 0; i < 12; i++) {
         const a = i * (TAU / 12);
         const p = at(a, R * 0.75), e = env.water(p.x, p.y);
-        if (e > dw) { dw = e; driest = p; }
-        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || e < MARK_R) continue;
-        // 中心との間に水がある所（川の向こう岸）にも建てない。
         let dry = true;
         for (let d = 0; dry && d <= R * 0.75; d += 8) dry = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d) >= 0;
         if (!dry) continue;
+        if (e > dw) { dw = e; driest = p; }
+        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || e < MARK_R) continue;
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      if (bh === 1e9) best = driest;
+      if (bh === 1e9 && driest) best = driest;
       // 水車小屋は戸口を通りへ向け、水車をその反対（低い外れ）へ向ける。外れの外側のすぐ先に水があれば、水車をその水へ向ける
       // （町の向こう側の水へ向けると、水車が町の中を向く）。
       // 遠い川を見つけていて、それが外れの外側にあれば、その川へ向ける（川の側に置けなかった時）。

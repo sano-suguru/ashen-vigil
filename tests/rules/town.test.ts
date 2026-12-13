@@ -157,14 +157,16 @@ describe('町の跡の骨組み', () => {
     expect(n).toBe(360);
   });
 
-  test('水車は、川の岸へまっすぐ向く（斜めの岸でも）', () => {
+  test('水車は、川の岸へまっすぐ向き、聖堂の跡の上には建たない（斜めの岸でも）', () => {
     // 岸がまっすぐな川を、向きを変えて町の円の中（0.9R）と外（1.8R）に置く。岸の法線は th の向き。
     const cx = 1000, cy = 1000, R = 170;
-    for (const k of [0.9, 1.8])
+    for (const k of [0.9, 1.1, 1.8])
       for (let i = 0; i < 24; i++) {
         const th = (i / 24) * Math.PI * 2 + 0.07, nx = Math.cos(th), ny = Math.sin(th);
         const env: TownEnv = { water: (x, y) => R * k - ((x - cx) * nx + (y - cy) * ny), height: () => 0 };
-        const { mark } = planTown(new Rng(i + 1), 0, 'mill', cx, cy, R, th + Math.PI, env);
+        // 入口は川の反対なので、聖堂の跡は川の側の奥に建つ。
+        const { mark, chapel } = planTown(new Rng(i + 1), 0, 'mill', cx, cy, R, th + Math.PI, env);
+        expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `川 ${k}R・向き ${th.toFixed(2)}：聖堂の跡の上には建たない`).toBeGreaterThanOrEqual(70);
         const wx = -Math.sin(mark.rot), wy = Math.cos(mark.rot);
         expect(wx * nx + wy * ny, `川 ${k}R・向き ${th.toFixed(2)}`).toBeGreaterThan(Math.cos(0.12));
       }
