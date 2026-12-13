@@ -751,7 +751,8 @@ const ALTAR_GUARD_R = 150;
  */
 export function leashHomes(s: Site): { x: number; y: number; r: number }[] {
   const town = { x: s.x, y: s.y, r: s.r + 50 };
-  if (dist(s.x, s.y, s.altarX, s.altarY) <= s.r) return [town];
+  // 町の跡の穢れの元だけ（特別な場所の祭壇は、もとから場所の円の縁に立つ物がある。崩れた大橋など）。
+  if (!s.source || dist(s.x, s.y, s.altarX, s.altarY) <= s.r) return [town];
   return [town, { x: s.altarX, y: s.altarY, r: ALTAR_GUARD_R }];
 }
 
@@ -800,8 +801,9 @@ function updateSites(g: Game): void {
     if (!Miasma.altarUp(g, s)) continue;
     const st = g.siteState[s.id];
     // どれかの持ち場の縁から 60 の内に入ったら（川べりの穢れの元へ、町を通らずに近づいても）。
-    let near = 1e9;
-    for (const h of leashHomes(s)) for (const kn of knights) near = Math.min(near, dist(kn.x, kn.y, h.x, h.y) - h.r);
+    const homes = leashHomes(s);
+    let near = 1e9, at = homes[0];
+    for (const h of homes) for (const kn of knights) { const d = dist(kn.x, kn.y, h.x, h.y) - h.r; if (d < near) { near = d; at = h; } }
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
     if (near < 60 && st.guardDay !== day) {
       st.guardDay = day;
@@ -816,9 +818,11 @@ function updateSites(g: Game): void {
       for (let i = 0; i < n; i++) {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
+        // 近づいた持ち場に出る（川べりの穢れの元へ町を通らずに来れば、そのまわりに）。
+        const town = at === homes[0], r0 = town ? s.r * 0.2 : 40, r1 = town ? s.r * 0.7 : ALTAR_GUARD_R * 0.6;
         for (let t = 0; t < 10; t++) {
-          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
-          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
+          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(r0, r1);
+          const u = spawnAt(g, kind, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, s.id);
           if (u) {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }

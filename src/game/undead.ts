@@ -34,7 +34,9 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashHomes, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
+import { leashHomes as leashHomes_, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
+// 番人の持ち場は毎こま番人ごとに引くので、手元に写す（CLAUDE.md。関数の宣言なので、読み込みが巡っていても値はある）。
+const leashHomes = leashHomes_;
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -2296,8 +2298,9 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   const lord = u.kind === 'altarlord';
   if (!lord) {
     // 近い方の持ち場（町か、町の円の外の穢れの元のまわり）。
-    let h = leashHomes(s)[0], bd = Infinity;
-    for (const o of leashHomes(s)) { const d = dist(u.x, u.y, o.x, o.y) - o.r; if (d < bd) { bd = d; h = o; } }
+    const homes = leashHomes(s);
+    let h = homes[0], bd = Infinity;
+    for (const o of homes) { const d = dist(u.x, u.y, o.x, o.y) - o.r; if (d < bd) { bd = d; h = o; } }
     return { hx: h.x, hy: h.y, R: h.r, lord };
   }
   const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない

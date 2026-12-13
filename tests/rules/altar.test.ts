@@ -99,16 +99,28 @@ describe('町の円の外の穢れの元（川べりの渡し場）', () => {
     expect(Math.hypot(atAltar.x - p.x, atAltar.y - p.y), '配下は穢れの元のそばに残る').toBeLessThan(10);
   });
 
-  test('町を通らずに川べりの穢れの元へ近づいても、番人が出る', () => {
+  test('町を通らずに川べりの穢れの元へ近づいても、番人が穢れの元のまわりに出て、町の言い伝えが開く', () => {
     const g = newGame();
     const site = nearestRuin(g);
     const p = moveAltarOut(g, site);
     toDay(g);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
     const at = standSpot(g, p.x, p.y, 60, (x, y) => Math.hypot(x - site.x, y - site.y) > site.r + 110)!;
     teleport(g, at.x, at.y);
     g.siteState[site.id].guardDay = -1;
     run(g, 1, { step: 1 / 30, input: () => { guard(g); return null; } });
     expect(g.siteState[site.id].guardDay).toBe(g.clock.day);
+    const guards = g.undead.filter((u) => u.leash === site.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0);
+    expect(guards.length).toBeGreaterThan(0);
+    for (const u of guards) expect(Math.hypot(u.x - p.x, u.y - p.y), '穢れの元のまわりに出る').toBeLessThan(150);
+    expect(g.loreSeen.includes(`town:${site.town}`), '町の言い伝えが開く').toBe(true);
+  });
+
+  test('町の跡でない場所（特別な場所）の祭壇が場所の円の縁の外にあっても、持ち場は場所の円だけ', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => !s.source && s.kind === 'special')!;
+    const s2 = { ...site, altarX: site.x + site.r * 1.5, altarY: site.y };
+    expect(Ex.leashHomes(s2)).toHaveLength(1);
   });
 });
 

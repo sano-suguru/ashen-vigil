@@ -7,6 +7,8 @@ import { TOWN_NEAR_RIVER } from '../../src/world/history';
 
 // 町ごとに何百回も見る繰り返しで使う（読み込んだ値は手元に写す）。
 const NEAR = TOWN_NEAR_RIVER;
+/** 渡し場のまわりの開けた所の広さ（world.ts の LANDING_CLEAR）。 */
+const LANDING = 70;
 import { Rng } from '../../src/core/rng';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { eachFootCell, footprint } from '../../src/game/footprint';
@@ -169,10 +171,11 @@ describe('町の跡の骨組み', () => {
         const th = (i / 24) * Math.PI * 2 + 0.07, nx = Math.cos(th), ny = Math.sin(th);
         const env: TownEnv = { water: (x, y) => R * k - ((x - cx) * nx + (y - cy) * ny), height: () => 0 };
         // 入口は川の反対なので、聖堂の跡は川の側の奥に建つ。
-        const { mark, chapel } = planTown(new Rng(i + 1), 0, 'mill', cx, cy, R, th + Math.PI, env);
+        const { mark, chapel, streets } = planTown(new Rng(i + 1), 0, 'mill', cx, cy, R, th + Math.PI, env);
         expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `川 ${k}R・向き ${th.toFixed(2)}：聖堂の跡の上には建たない`).toBeGreaterThanOrEqual(70);
         const wx = -Math.sin(mark.rot), wy = Math.cos(mark.rot);
         expect(wx * nx + wy * ny, `川 ${k}R・向き ${th.toFixed(2)}`).toBeGreaterThan(Math.cos(0.12));
+        for (const st of streets) expect(segDistance(chapel.x, chapel.y, st), `川 ${k}R・向き ${th.toFixed(2)}：通りは聖堂の跡に掛からない`).toBeGreaterThanOrEqual(HOUSE_R + 8);
       }
   });
 
@@ -225,8 +228,10 @@ describe('町の跡の骨組み', () => {
           for (const de of [-0.6, -0.3, 0, 0.3, 0.6]) {
             const th = (i / 48) * Math.PI * 2 + 0.07, nx = Math.cos(th), ny = Math.sin(th);
             const env: TownEnv = { water: (x, y) => R * k - ((x - cx) * nx + (y - cy) * ny), height: () => 0 };
-            const { mark, chapel } = planTown(new Rng(i + 1), 0, 'ferry', cx, cy, R, th + Math.PI + de, env);
-            expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `R ${R}・川 ${k}R・向き ${th.toFixed(2)}・入口のずれ ${de}`).toBeGreaterThanOrEqual(70);
+            const { mark, chapel, streets } = planTown(new Rng(i + 1), 0, 'ferry', cx, cy, R, th + Math.PI + de, env);
+            const tag = `R ${R}・川 ${k}R・向き ${th.toFixed(2)}・入口のずれ ${de}`;
+            expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), tag).toBeGreaterThanOrEqual(70);
+            for (const st of streets) expect(segDistance(chapel.x, chapel.y, st), `${tag}：通りと道は聖堂の跡に掛からない`).toBeGreaterThanOrEqual(HOUSE_R + 8);
           }
   });
 
@@ -288,8 +293,8 @@ describe('町の跡の骨組み', () => {
         expect(w.waterEdge(t.mark.x, t.mark.y), `シード ${sd}：川べり`).toBeLessThan(60);
         // 町の円の外なら、世界の道（橋のたもと・浅瀬）から離れている。
         if (Math.hypot(t.mark.x - s.x, t.mark.y - s.y) > s.r)
-          for (const r of w.roads) for (let i = 0; i < r.length - 1; i++) expect(segDistance(t.mark.x, t.mark.y, { ax: r[i].x, ay: r[i].y, bx: r[i + 1].x, by: r[i + 1].y }), `シード ${sd}：世界の道から離れる`).toBeGreaterThanOrEqual(50);
-        expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - t.mark.x, p.y - t.mark.y) < 60), `シード ${sd}：渡し場のまわりは開けている`).toBe(false);
+          for (const r of w['roads']) for (let i = 0; i < r.length - 1; i++) expect(segDistance(t.mark.x, t.mark.y, { ax: r[i].x, ay: r[i].y, bx: r[i + 1].x, by: r[i + 1].y }), `シード ${sd}：世界の道から離れる`).toBeGreaterThanOrEqual(50);
+        expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock' || p.kind === 'cliff') && Math.hypot(p.x - t.mark.x, p.y - t.mark.y) < LANDING), `シード ${sd}：渡し場のまわりは開けている`).toBe(false);
         for (const L of t.lane) {
           const len = Math.hypot(L.bx - L.ax, L.by - L.ay);
           for (let d = 0; d <= len; d += 8) {

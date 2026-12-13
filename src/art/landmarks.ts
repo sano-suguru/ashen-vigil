@@ -771,7 +771,7 @@ function townCharcoal(): VoxelModel {
 }
 /**
  * 渡し場：岸に引き上げてひっくり返った渡し舟と、舟を繋いだ杭。模型の南（+y）へ朽ちた桟橋が水の上へ張り出す
- * （置き場は川の手前の岸で、桟橋を水へ向けて置く。town.ts の ferrySpot）。板は所々抜け、先は崩れて杭だけが残る。
+ * （置き場は川の手前の岸で、桟橋を水へ向けて置く。town.ts の ferrySpots）。板は所々抜け、先は崩れて杭だけが残る。
  */
 function townFerry(): VoxelModel {
   const m = new VoxelModel(28, 48, 14);

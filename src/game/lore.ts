@@ -32,7 +32,8 @@ export function update(g: Game, dt: number): void {
       g.sighted.push(s.id);
       if (d > s.r + 200) g.toasts.push(`遠くに${s.name}が見える。`);
     }
-    if (d > s.r + 80) continue;
+    // 穢れの元のそばも訪れたに数える（渡し場は町の円の外の川べりにも建ち、町を通らずに祓えるため）。
+    if (d > s.r + 80 && !(s.kind === 'ruin' && dist(k.x, k.y, s.altarX, s.altarY) < 120)) continue;
     if (s.kind === 'ruin' || s.kind === 'graveyard') {
       if (s.town != null) reveal(g, `town:${s.town}`);
     } else if (s.kind === 'knightgrave') reveal(g, 'knightgrave');
