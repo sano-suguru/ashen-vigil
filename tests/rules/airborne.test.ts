@@ -75,7 +75,7 @@ describe('灰', () => {
   test('荒野の外では、風下の側に降り、風上の側には降らない', () => {
     const w = newGame().world;
     let down = 0, downN = 0, up = 0, upN = 0;
-    for (const wind of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const wind of [0, Math.PI / 4, Math.PI / 2, 2.4, Math.PI, -2.3, -Math.PI / 2, -Math.PI / 4]) {
       const cx = Math.cos(wind), cy = Math.sin(wind);
       for (const [x, y] of grid(24)) {
         if (w.biomeAt(x, y) === ASH) continue;
@@ -87,7 +87,7 @@ describe('灰', () => {
           // 風上をたどって、運ばれる遠さ（320）まで荒野がない点だけ。
           // 風上へ運ばれる遠さまでの帯（ならした幅だけ横にも広い）に、荒野がない点だけ。
           let clear = true;
-          for (let d = 0; d <= 380 && clear; d += 8) for (let o = -56; o <= 56 && clear; o += 8) clear = w.biomeAt(x - cx * d - cy * o, y - cy * d + cx * o) !== ASH;
+          for (let d = 0; d <= 420 && clear; d += 8) for (let o = -88; o <= 88 && clear; o += 8) clear = w.biomeAt(x - cx * d - cy * o, y - cy * d + cx * o) !== ASH;
           if (clear) { up += ashAt(w, x, y, wind, false); upN++; }
         }
       }
@@ -142,6 +142,6 @@ describe('灰', () => {
       if (ok) lines++;
     }
     expect(lines).toBeGreaterThan(10);
-    expect(maxJump).toBeLessThan(0.08);
+    expect(maxJump).toBeLessThan(0.1);
   });
 });

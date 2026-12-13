@@ -42,8 +42,8 @@ const ASH_CARRY = 0.6;
 const LANE_ACROSS = 130, LANE_ALONG = 700;
 /** 荒野の広がりの地図の升（ワールドの単位）と、升ごとに数えるまわりの広さ（升の数、片側）。 */
 const WASTE_CELL = 16, WASTE_SPAN = 2;
-/** 割合の地図をならした幅（ワールドの単位。まわりの升と、なめらかに読む 1 升）。 */
-const BLUR = (WASTE_SPAN + 1) * WASTE_CELL;
+/** 割合の地図をならした幅（ワールドの単位。まわりの升と、なめらかに読む 1 升。どの向きから見ても届く遠さ）。 */
+const BLUR = Math.ceil((WASTE_SPAN + 1.5) * WASTE_CELL * Math.SQRT2); // 升の真ん中で数えた升の広がりの分も。四角くならしたので、斜めにはその √2 倍まで届く
 
 /**
  * 荒野の広がりの地図：升ごとの、まわりの土地のうち荒野の割合（0..1）。世界ごとに一度だけ作る。
@@ -96,8 +96,7 @@ export function ashAt(w: World, x: number, y: number, wind: number, always: bool
     // 風上へたどり、荒野の広がりの割合を、遠いほど薄めて、いちばん濃い所を取る。割合の地図はまわりをならしてあるので、
     // ならした幅より風上から見始める（すぐ近くを見ると、風上の側の縁にも灰が降ってしまう）。
     const m = wasteMap(w);
-    if (!m.any) return always ? (1 + 3 * src) / 4 * lane(valueNoise((-x * cy + y * cx) / LANE_ACROSS, (x * cx + y * cy) / LANE_ALONG, w.seed + 73)) : 0;
-    for (let d = BLUR; d <= ASH_REACH; d += ASH_STEP) {
+    if (m.any) for (let d = BLUR; d <= ASH_REACH; d += ASH_STEP) {
       const v = wasteNear(m, x - cx * d, y - cy * d) * ASH_CARRY * (1 - (d - BLUR) / (ASH_REACH - BLUR));
       if (v > src) src = v;
     }
