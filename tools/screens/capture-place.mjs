@@ -132,7 +132,7 @@ for (const seed of SEEDS) {
         const { game: g, renderer: r } = window.__av, G = r.ground;
         return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
       }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
-      if (!ready) errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`);
+      if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
       await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）
       // 場面の寄りは、場面の画面の上の位置を書き残す（切り出して並べるため）。
