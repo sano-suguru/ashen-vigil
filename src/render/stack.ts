@@ -2,6 +2,7 @@
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
+import { ferryPierPart } from '../art/landmarks';
 import { SNOW_STEPS, type ShadeMask } from './snow';
 // 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
@@ -282,6 +283,9 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
     // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
     const pc = pieceOf(variant);
     m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
+  } else if (name === 'landing' && variant > 0) {
+    // 桟橋の分けた型も、雪を積もらせた全体から切る（art/landmarks.ts の ferryPierPart）。
+    m = ferryPierPart(model('landing', 0, snowy), variant);
   } else {
     m = buildModel(name, variant);
     if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);

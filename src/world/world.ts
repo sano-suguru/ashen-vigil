@@ -1472,11 +1472,7 @@ export class World {
       };
       // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
       // （置いた後で除くと、骸が設計図の数より減る）。設計図を一つ試すたびに空にする。
-      const scene = {
-        solids: [] as { x: number; y: number; clear: number; thing: SceneThing }[],
-        lain: [] as { x: number; y: number; rot: number; axis: Axis }[], sacks: [] as { x: number; y: number }[],
-        shrouds: [] as { x: number; y: number }[], pools: [] as { x: number; y: number }[],
-      };
+      const scene: SceneMemo = { solids: [], lain: [], sacks: [], shrouds: [], pools: [] };
       const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; scene.shrouds.length = 0; scene.pools.length = 0; };
       // 骸の体（頭から足まで）が、ほかの骸・袋・建物・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
       // 描く向き（16 の向き）に揃える（揃える前の向きで確かめると、描いた時に端がずれて重なる）。なければ置かない。
@@ -1554,30 +1550,12 @@ export class World {
       // 蔵より穢れの元の近くに骸がいなければ、置き直す（二度は蔵ありで、だめなら蔵なしで。骸と鴉だけでも跡は残す）。
       // 初めに形の揃った町では、置き直しのくじは引き足さない。
       if (s.source.cause === 'famine') {
-        const famineOk = () => {
-          const items = out.slice(from), g = items.find((it) => it.thing === 'granary');
-          if (!items.length) return false;
-          if (!g) return true;
-          const dg = dist(g.x, g.y, s.altarX, s.altarY);
-          return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, s.altarX, s.altarY) < dg);
-        };
-        // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
-        // 場面の覚え書き（骸の向き・建物など。後で骸の向きを読む）も一緒に取っておく。
-        const first = famineOk() ? null : out.splice(from), firstPlaced = first ? placed.splice(placedFrom) : [];
-        const firstScene = first && { solids: [...scene.solids], lain: [...scene.lain], sacks: [...scene.sacks], shrouds: [...scene.shrouds], pools: [...scene.pools] };
-        for (let t = 0; first && t < 3 && !famineOk(); t++) {
-          out.length = from; placed.length = placedFrom;
-          noShed = t === 2;
-          placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
-        }
-        noShed = false;
-        // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
-        // 骸と袋は蔵を避けて置いたので、蔵のあった所は空いたまま残る（打ち捨てられた跡として見え、跡が消えるよりよい）。
-        if (first && firstScene && !famineOk()) {
-          out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
-          firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
-          for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
-        }
+        const cause = s.source.cause;
+        refamine(out, from, placed, placedFrom, scene, s.altarX, s.altarY, (bare) => {
+          noShed = bare;
+          placeScenes(rng, bag, sides, { where: 'source', cause }, 1, free, out, placed, false, begin);
+          noShed = false;
+        });
       }
       // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
       // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
@@ -1614,7 +1592,7 @@ export class World {
       }
       // 飢えた骸は、置く時に選んだ向きで横たわる。
       const lain = out.slice(from).filter((it) => it.thing === 'starved');
-      for (const it of lain) it.rot = scene.lain.find((o) => o.x === it.x && o.y === it.y)!.rot;
+      layStarved(lain, scene);
       const axis = (it: SceneItem): Axis => bodyAxis(it.x, it.y, it.rot);
       // 飢えた骸には鴉が群がる（骸ごとに一〜三羽、骸の体のすぐ外で、体の方を向いてついばむ）。体の上に置くと、骸の絵に隠れる。
       // 数と場所は場所ごとの別のくじで振る（世界のくじから引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
@@ -3119,6 +3097,55 @@ type Axis = [number, number, number, number];
 function bodyAxis(x: number, y: number, rot: number): Axis {
   const dx = Math.cos(rot) * STARVED_HALF, dy = Math.sin(rot) * STARVED_HALF;
   return [x - dx, y - dy, x + dx, y + dy];
+}
+/** 場面を置く途中の覚え書き（genScenes）：建てた建物・骸の向き・袋・布の亡骸・黒い水の溜まり。後の物の間合いと、骸の向きに使う。 */
+export interface SceneMemo {
+  solids: { x: number; y: number; clear: number; thing: SceneThing }[];
+  lain: { x: number; y: number; rot: number; axis: Axis }[];
+  sacks: { x: number; y: number }[];
+  shrouds: { x: number; y: number }[];
+  pools: { x: number; y: number }[];
+}
+/** 飢えの町の跡の形が揃っているか：蔵がなければよく、蔵があれば、蔵より穢れの元（ax, ay）の近くに骸がいる（骸は蔵と穢れの元の間で力尽きている）。 */
+function famineShaped(items: readonly SceneItem[], ax: number, ay: number): boolean {
+  const g = items.find((it) => it.thing === 'granary');
+  if (!items.length) return false;
+  if (!g) return true;
+  const dg = dist(g.x, g.y, ax, ay);
+  return items.some((it) => it.thing === 'starved' && dist(it.x, it.y, ax, ay) < dg);
+}
+/**
+ * 飢えの町の跡（out の from から先。placed は placedFrom から先）の形が揃っていなければ、place で置き直す
+ * （二度は蔵ありで、だめなら三度目は蔵なしで：place に bare を渡す。骸と鴉だけでも跡は残す）。
+ * 初めに形の揃った町では、置き直しのくじは引き足さない。
+ */
+export function refamine(
+  out: SceneItem[], from: number, placed: PlacedScene[], placedFrom: number, scene: SceneMemo, ax: number, ay: number, place: (bare: boolean) => void,
+): void {
+  const ok = () => famineShaped(out.slice(from), ax, ay);
+  if (ok()) return;
+  // 初めの置き方は取っておき、置き直しのどれもが形にならなければ戻す（骸のある跡を消さない）。
+  // 場面の覚え書き（骸の向き・建物など。後で骸の向きを読む）も一緒に取っておく。
+  const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
+  const firstScene: SceneMemo = { solids: [...scene.solids], lain: [...scene.lain], sacks: [...scene.sacks], shrouds: [...scene.shrouds], pools: [...scene.pools] };
+  for (let t = 0; t < 3 && !ok(); t++) {
+    out.length = from; placed.length = placedFrom;
+    place(t === 2);
+  }
+  if (ok()) return;
+  // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
+  // 骸と袋は蔵を避けて置いたので、蔵のあった所は空いたまま残る（打ち捨てられた跡として見え、跡が消えるよりよい）。
+  out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
+  firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
+  for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) (scene[k] as unknown[]).splice(0, Infinity, ...firstScene[k]);
+}
+/** 飢えた骸（starved）を、置く時に選んだ向き（場面の覚え書きの lain）で横たわらせる。 */
+export function layStarved(items: readonly SceneItem[], scene: SceneMemo): void {
+  for (const it of items) {
+    const o = scene.lain.find((l) => l.x === it.x && l.y === it.y);
+    if (!o) throw new Error(`飢えた骸 (${it.x}, ${it.y}) の向きが、場面の覚え書きにない`);
+    it.rot = o.rot;
+  }
 }
 /** 飢えた骸どうしの、真ん中の間（体の長さほど。これだけあれば、向きを回して重ならない向きが見つかる）。 */
 const STARVED_GAP = 20;
