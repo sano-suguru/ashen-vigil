@@ -50,8 +50,11 @@ export interface TownEnv {
   water(x: number, y: number): number;
   /** 高さ。 */
   height(x: number, y: number): number;
-  /** 町の円の外に物（川べりの渡し場の桟橋）を置いてよい所か（世界の端・ほかの場所・世界の道から離れている）。省けばどこでもよい。 */
-  free?(x: number, y: number): boolean;
+  /**
+   * 町の円の外に物（川べりの渡し場の桟橋）を置いてよい所か（世界の端・ほかの場所・世界の道から離れている）。省けばどこでもよい。
+   * roads が false なら世界の道は見ない（桟橋へ下りる道は、世界の道を横切ってよい）。
+   */
+  free?(x: number, y: number, roads?: boolean): boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -502,8 +505,8 @@ function ferryLane(landing: MarkSpot, mark: MarkSpot, chapel: TownPlan['chapel']
     if (blocks.some((b) => segDistance(b.x, b.y, lane) < b.r)) return false;
     for (let t = 0; t <= 1; t += 8 / Math.max(8, l)) {
       const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
-      // 町の円の外では、ほかの場所・世界の道・世界の端に掛からない（桟橋の置き場と同じ守り）。
-      if (env.water(x, y) < STREET_HALF || !(env.free?.(x, y) ?? true)) return false;
+      // 町の円の外では、ほかの場所・集落・世界の端に掛からない。世界の道は横切ってよい（川沿いに道がある所で、道が引けなくなった）。
+      if (env.water(x, y) < STREET_HALF || !(env.free?.(x, y, false) ?? true)) return false;
     }
     return true;
   };

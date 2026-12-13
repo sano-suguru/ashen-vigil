@@ -1261,10 +1261,11 @@ export class World {
   }
 
   /**
-   * 町の円の外に置く物（川べりの渡し場の桟橋）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている。
+   * 町の円の外に置く物（川べりの渡し場の桟橋）を置いてよい所か：世界の端・ほかの場所・集落・世界の道（橋のたもと・浅瀬）から離れている
+   * （roads が false なら世界の道は見ない。桟橋へ下りる道は世界の道を横切ってよい）。
    * 町の円の内は町の物なので、いつでもよい。
    */
-  private townOutskirtFree(s: Site, x: number, y: number): boolean {
+  private townOutskirtFree(s: Site, x: number, y: number, roads = true): boolean {
     if (dist(x, y, s.x, s.y) <= s.r) return true;
     if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return false;
     // 先に骨組みを作った町の桟橋と道（同じ川の二つの渡し場が、間の岸で重ならないように）。
@@ -1274,6 +1275,7 @@ export class World {
     }
     if (this.sites.some((o) => o !== s && Math.abs(x - o.x) < o.r + 60 && dist(x, y, o.x, o.y) < o.r + 60)) return false;
     if (this.starts.some((o) => dist(x, y, o.x, o.y) < RING_R + 120)) return false;
+    if (!roads) return true;
     for (const road of this.roads)
       for (let i = 0; i < road.length - 1; i++) {
         const a = road[i], b = road[i + 1];
@@ -1315,7 +1317,7 @@ export class World {
       const plan = planTown(rng, s.id, tw.kind, s.x, s.y, s.r, entry, {
         water: (x, y) => this.waterEdge(x, y),
         height: (x, y) => this.terrain.hAt(x, y),
-        free: (x, y) => this.townOutskirtFree(s, x, y),
+        free: (x, y, roads = true) => this.townOutskirtFree(s, x, y, roads),
       });
       // 穢れの元は、町の種類の目印（設計書 §51）。
       s.altarX = plan.mark.x;

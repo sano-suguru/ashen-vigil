@@ -282,12 +282,14 @@ describe('町の跡の骨組み', () => {
     // 町の東 1.8R から川。川の向き（東）の正面の岸の辺りに、世界の道が川を渡っている。
     const cx = 1000, cy = 1000, R = 170;
     const water = (x: number) => cx + R * 1.8 - x;
-    const free = (x: number, y: number) => Math.hypot(x - cx, y - cy) <= R || Math.abs(y - cy) > 70;
+    // 世界の道は y が中心の ±70 の帯。ほかの場所は（R×1.4, -110）のまわり 50（桟橋への道もこれは避ける）。
+    const other = (x: number, y: number) => Math.hypot(x - (cx + R * 1.4), y - (cy - 110)) < 50;
+    const free = (x: number, y: number, roads = true) => Math.hypot(x - cx, y - cy) <= R || (!other(x, y) && (!roads || Math.abs(y - cy) > 70));
     for (const entry of [Math.PI, Math.PI / 2, -Math.PI / 2]) {
       const { landing, lane } = planTown(new Rng(9), 0, 'ferry', cx, cy, R, entry, { water: (x) => water(x), height: () => 0, free });
       const dd = pierDir(landing!.rot);
       expect(free(landing!.x, landing!.y) && free(landing!.x - dd.x * 25, landing!.y - dd.y * 25), '道のある所に置かない').toBe(true);
-      for (const ln of lane) for (let t = 0; t <= 1; t += 0.02) expect(free(ln.ax + (ln.bx - ln.ax) * t, ln.ay + (ln.by - ln.ay) * t), '桟橋への道も世界の道に掛からない').toBe(true);
+      for (const ln of lane) for (let t = 0; t <= 1; t += 0.02) expect(other(ln.ax + (ln.bx - ln.ax) * t, ln.ay + (ln.by - ln.ay) * t), '桟橋への道はほかの場所を通らない').toBe(false);
       expect(Math.abs(water(landing!.x)), '水際').toBeLessThan(12);
     }
     const none = planTown(new Rng(9), 0, 'ferry', cx, cy, R, Math.PI, { water: (x) => water(x), height: () => 0, free: (x, y) => Math.hypot(x - cx, y - cy) <= R });
