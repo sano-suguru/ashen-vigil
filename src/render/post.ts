@@ -368,7 +368,8 @@ ${WATER}
       vec4 sk = texture2D(sky, uv);
       // 面の向きは、まわりの四つの画素の真ん中で引いて自分で混ぜる。地面の画素は高さの印なので、混ぜる前に上向きに置き換える
       // （なめらかに引くと、物の縁で印が物の面の向きと混ざり、横に大きく傾いた向きになって、縁が日や月に照らされた）。
-      HP vec2 fq = gl_FragCoord.xy / outRes;
+      // 画面の上を 0 とする画素の位置（uv と同じ向き。描く絵の大きさ outRes で割る。低画質では場面の半分）。
+      HP vec2 fq = vec2(gl_FragCoord.x / outRes.x, 1. - gl_FragCoord.y / outRes.y);
       HP vec2 nt = fq * nrmRes - 0.5, n0 = floor(nt);
       vec2 nf = nt - n0;
       vec4 z00 = texture2D(nrm, (n0 + 0.5) / nrmRes), z10 = texture2D(nrm, (n0 + vec2(1.5, 0.5)) / nrmRes);
@@ -380,7 +381,7 @@ ${WATER}
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = isGround(zc) && dotPx >= 2.;
       // 描く絵の大きさ（outRes。低画質では場面の半分）で割る。高さ L の地面の点は、平らに写した所より (L − gz) だけ上に写っている。
-      float dth = dg ? worldDither(vec2(fq.x, 1. - fq.y) - 0.5 + vec2(0., (liftOf(zc) - dLift.x) * dLift.y)) : 0.5;
+      float dth = dg ? worldDither(fq - 0.5 + vec2(0., (liftOf(zc) - dLift.x) * dLift.y)) : 0.5;
       // 雲の影は一つの濃さにし、縁だけを網点にする（濃さの変わり目が広く、数段に分けても遠目にはグラデーションに見えた）。
       // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空の絵の画素が階段になって這う）。
       float cs = (dg ? banded(cloud(sk.r), 1., dth) : cloud(sk.r)) * cK;
