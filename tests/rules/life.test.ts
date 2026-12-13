@@ -321,7 +321,7 @@ describe('数字の夜襲の死霊（§36）', () => {
     const power = 400;
     for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');
     expect(wraithDead(g)).toBeGreaterThan(0);
-    expect(s.lossDay).toBe(g.clock.day);
+    expect(s.lossDay, '人を失ったのはその夜（前の日）').toBe(g.clock.day - 1);
     // 一人だけ残して、死霊の多い夜を何度も越す。
     const keep = g.rOf(s).find((r) => r.id !== g.heroRid)!;
     for (const r of g.rOf(s)) if (r !== keep && r.id !== g.heroRid) Residents.die(g, r, 'テスト');

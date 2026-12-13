@@ -324,8 +324,8 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
     Residents.die(g, r, '死霊に命を啜られた');
     n++;
   }
-  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。柵を破られて死んだ時と同じ日付で覚える）。
-  if (n) s.lossDay = g.clock.day;
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。その夜の日付で覚える）。
+  if (n) s.lossDay = g.clock.day - 1;
   return n;
 }
 
@@ -378,13 +378,15 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
   }
-  if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); }
+  // 破られたのはその夜（夜明けに決まるので前の日。騎士の誓いがその夜の被害と数える）。
+  if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); s.harmDay = g.clock.day - 1; }
   const ch = chapelOf(g, s);
   if (ch && isStanding(ch) && excess > 16 && g.rng.chance(0.3)) {
     ch.hp = 0;
     ch.broken = true;
     fell.push(ch);
     lines.push('聖堂が崩された');
+    s.harmDay = g.clock.day - 1;
   }
   Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
