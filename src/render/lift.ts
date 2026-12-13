@@ -377,7 +377,7 @@ function padHeight(p: Pad, x: number, y: number, base: number, e: number): numbe
   if (p.ramp) { gateAt(p, x, y, base); e = G.e; if (G.top <= base) return base; }
   const top = p.ramp ? G.top : level;
   if (e <= 0) return top;
-  const m = stoniness(x, y, top - base, p.tall), W = bankOf(m);
+  const { m, W } = bankAt(p, x, y, top - base);
   if (e >= W) return base;
   // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
   const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
@@ -390,12 +390,14 @@ function padHeight(p: Pad, x: number, y: number, base: number, e: number): numbe
  * 門の縁で坂の高さはならした高さになるので、柵の続く向きの段は、門の脇から坂の両脇まで途切れずにつながる。
  * G に、柵の続く向きの縁からの距離 e（縁の出入りを含む。土台と坂の上は 0 以下）、その所の坂の高さ top、坂の上か（ramp）を入れる。
  */
-const G = { e: 0, top: 0, ramp: false, nx: 0, ny: 0 };
+const G = { e: 0, top: 0, ramp: false, k: 0, nx: 0, ny: 0 };
 function gateAt(p: Pad, x: number, y: number, base: number): void {
   const dx = x - p.x, dy = y - p.y, u = dx * p.c + dy * p.s, v = -dx * p.s + dy * p.c;
   const R = v >= 0 ? p.rPos : p.rNeg, dv = Math.abs(v) - p.hd, level = p.level;
   G.e = Math.abs(u) - p.hw - wobble(x, y);
   G.ramp = dv > 0;
+  // 坂の両脇は、門から離れるほど、塗らないなだらかな土手にする（段のままでは、地面より少し高い道の両脇に、暗い段の面が長く続いた）。
+  G.k = dv <= 0 ? 0 : smooth(Math.min(1, dv / PAD_REACH));
   // 坂は、門の縁の段（同じ u の縁の地面からの高さ）を、その所の地面の上で坂の長さのうちに 0 へ減らす
   // （地面の傾きに、坂の傾きを足すだけにする。ならした高さから地面へ下ろすと、地面の下る分まで坂が急になった）。
   if (dv <= 0) G.top = level;
@@ -410,6 +412,16 @@ function gateAt(p: Pad, x: number, y: number, base: number): void {
 
 function smooth(t: number): number {
   return t * t * (3 - 2 * t);
+}
+
+/** 下ろす所の石積みらしさ m と幅 W（門の坂の両脇は gateAt の後に呼ぶ。G.k の分だけ、塗らない土手へ寄せる）。 */
+const BK = { m: 0, W: 0 };
+function bankAt(p: Pad, x: number, y: number, step: number): { m: number; W: number } {
+  const m = stoniness(x, y, step, p.tall);
+  if (!p.ramp || G.k <= 0) { BK.m = m; BK.W = bankOf(m); return BK; }
+  BK.m = m * (1 - G.k);
+  BK.W = bankOf(BK.m); // 土手の幅のいちばん広い所まで（土台の囲む四角 PAD_REACH を越えない）
+  return BK;
 }
 
 /** 高さ step の段を下ろす、門の坂の長さ。 */
@@ -444,14 +456,14 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
     // 門の土台は、柵の続く向きの縁から、その所の坂の高さで下ろす（坂そのものは道で、石積みも土手も塗らない）。
     if (p.ramp) { gateAt(p, x, y, base); e = G.e; step = G.top - base; PN.x = G.nx; PN.y = G.ny; }
     if (step <= 0 || p.off) continue;
-    const m = stoniness(x, y, step, p.tall), W = bankOf(m);
+    const { m, W } = bankAt(p, x, y, step);
     if (e >= W + half) continue;
     // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖の覚えの既定 v = CLIFF_RAMP のままだと、
     // 石積みのそばの頂点との間で v が石積みの幅を横切って補われ、土台の上に石積みの線が出る）。
     const inner = e <= -PAD_BANK;
     const v = inner ? -2 * PAD_BANK : (e / W) * PAD_BANK - half, d = half - Math.abs(v);
     if (d <= w.d) continue;
-    w.d = d; w.v = v; w.a = inner || step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+    w.d = d; w.v = v; w.a = inner || step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3) * (p.ramp ? 1 - G.k : 1);
     w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD + m;
   }
 }
