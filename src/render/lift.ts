@@ -3,13 +3,15 @@
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
+import { isWall as isWall_ } from '../game/buildings';
+import type { Building } from '../game/types';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
 // 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_;
+const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, isWall = isWall_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
@@ -26,6 +28,35 @@ const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 export const PAD_HARD = 2;
+
+/** 土台を据える物か（padSpots の選び方）。 */
+export function padded(b: Building): boolean {
+  return b.progress > 0 && !isWall(b.type) && b.type !== 'fencestep';
+}
+
+/**
+ * 土台を据える物の印（かき混ぜた番号の和と、数）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
+ * 位置も大きさも変わらないので、これが変わらなければ padSpots の答えも変わらない（renderer.ts が毎フレーム見る）。
+ */
+export function padsKey(list: readonly Building[]): number {
+  // 番号をかき混ぜてから足す（番号をそのまま足すと、除いた物と建て始めた物の番号の和が同じ時に見落とす）。
+  let sum = 0, n = 0;
+  for (const b of list) if (padded(b)) { sum = (sum + Math.imul(b.id ^ 0x5bd1e995, 0x9e3779b1)) | 0; n++; }
+  return sum * 4099 + n;
+}
+
+/**
+ * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えない。
+ * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
+ */
+export function padSpots(list: readonly Building[]): PadSpot[] {
+  const out: PadSpot[] = [];
+  for (const b of list) {
+    if (!padded(b)) continue;
+    out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
+  }
+  return out;
+}
 
 /** 土台を据える物（中心・向き・幅と奥行き）。 */
 export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
