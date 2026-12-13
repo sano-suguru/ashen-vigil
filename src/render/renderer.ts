@@ -25,7 +25,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, POOL_HALF as POOL_HALF__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
@@ -304,7 +304,7 @@ function treeLook(g: Game, p: Prop, season: number): number {
 }
 
 // 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
-const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__, POOL_HALF_ = POOL_HALF__;
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__, somePoolCell = somePoolCell__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -2625,6 +2625,7 @@ export class Renderer {
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
     // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
+    // 覆われたかはマスごとに決まる（黒い水の溜まりは、これを頼りにマスを一つずつ一度だけ見る）。
     const covered = (x: number, y: number) => {
       const gi = g.world.cellOf(x, y);
       return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
@@ -2637,8 +2638,8 @@ export class Renderer {
       if (it.purified && !g.world.sites[it.site]?.purified) return;
       if (it.cleared) return; // 集落に覆われて片付いた物（建物と、鐘の台と共に片付いた綱を握る骸）
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
-      // 黒い水の溜まりは平たく広いので、真ん中だけでなく広がりの縁に集落がかかっても隠す（村の土や家の床の上に溜まりが描かれる）。
-      if (it.thing === 'blackwater') { let hit = false; for (let k = 0; k < 8 && !hit; k++) hit = covered(it.x + Math.cos(k * Math.PI / 4) * POOL_HALF_, it.y + Math.sin(k * Math.PI / 4) * POOL_HALF_); if (hit) return; }
+      // 黒い水の溜まりは平たく広いので、真ん中だけでなく広がりのどこかに集落がかかっても隠す（村の土や家の床の上に溜まりが描かれる）。
+      if (it.thing === 'blackwater' && somePoolCell(it.x, it.y, covered)) return;
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。

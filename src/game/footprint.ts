@@ -1,5 +1,6 @@
 // 模型の上から見た形（足あと）。歩けるマスで物を塞ぐ形に使う（設計書 §31「絵とマス」）。
 // 膝より高い所（地面から 10 単位以上の高さに何かある柱）だけを形に入れ、低い土台・瓦礫・草は通れる。
+// ただし縁に囲まれた穴の底（FILL_INSIDE）は、低くても形に入れる。
 // 描画の側（src/art）を読み込まずに済むよう、模型から作った形を表（footprint-data.ts）にしまっておく。
 // 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を書き直せる。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
@@ -38,12 +39,37 @@ function decode(w: number, d: number, s: number, b64: string): Footprint {
   return { w, d, s, bits, reach };
 }
 
+/**
+ * 縁に囲まれた内も塞ぐ形：石切り場の奈落（目印の 8 番）。底は低いので膝の高さの決まりでは歩けるマスになるが、
+ * 穴の底へは降りられず、縁に囲まれて外からも行けない。歩けるままだと、世界を作る時に物がそこへ置かれる。
+ */
+const FILL_INSIDE = new Set(['landmark:8']);
+
+/** 形の外から、塞がない所を伝って行けない所を塞ぐ。 */
+function fillInside(f: Footprint): void {
+  const { w, d, bits } = f, out = new Uint8Array(w * d), stack: number[] = [];
+  for (let x = 0; x < w; x++) stack.push(x, x + (d - 1) * w);
+  for (let y = 0; y < d; y++) stack.push(y * w, w - 1 + y * w);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (out[i] || bits[i]) continue;
+    out[i] = 1;
+    const x = i % w;
+    if (x > 0) stack.push(i - 1);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < w * (d - 1)) stack.push(i + w);
+  }
+  for (let i = 0; i < w * d; i++) if (!out[i]) bits[i] = 1;
+}
+
 /** 形の名前：家は型ごと（`house:2`）、ほかの建物は型を通した一つ（`chapel`）、地形の物は型ごと（`ruin:3`）。 */
 export function footprint(key: string): Footprint | null {
   let f = cache.get(key);
   if (f !== undefined) return f;
   const e = FOOTPRINT_DATA[key];
   f = e ? decode(e[0], e[1], e[2], e[3]) : null;
+  if (f && FILL_INSIDE.has(key)) fillInside(f);
   cache.set(key, f);
   return f;
 }

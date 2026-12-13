@@ -36,7 +36,7 @@ test('疫病・群れ・大火・飢え・見捨てられたで落ちた廃村�
   // 見捨てられた町は、たいてい鐘の台と綱を握る骸があり、閉ざした家は一つの町に一軒以上。
   expect(abandoned).toBeGreaterThan(2);
   expect(bells).toBeGreaterThanOrEqual(abandoned * 0.8);
-  expect(ringers).toBeGreaterThanOrEqual(bells * 0.7); // 台の外に体を横たえる所がなければ置かない。疫病の黒い水の置き方で場面のくじの並びがずれ、見捨てられた町の台と骸の場所が変わって 0.8 を少し下回った
+  expect(ringers).toBeGreaterThanOrEqual(bells * 0.9); // 足もとがふさがれば体を振って探すので、台の外に横たわる所はほとんどいつも見つかる
   expect(huts).toBeGreaterThanOrEqual(abandoned);
   expect(bodies).toBeGreaterThan(famine * 2);
   // 空の蔵は建つ所がなければ省くが、たいていの町には建つ。

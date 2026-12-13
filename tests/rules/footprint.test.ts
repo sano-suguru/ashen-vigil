@@ -138,6 +138,24 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     expect(far, '丸の外にも建物の形がある').toBeGreaterThan(20);
   });
 
+  test('石切り場の奈落は、縁に囲まれた穴の底も塞ぐ（底は低くても降りられず、物も置かれない）', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'landmark', variant: 8, x: at.x, y: at.y, r: 43, amount: 0, rot: 0.6 });
+    w.rebuildBaseNav();
+    let floor = 0;
+    for (let gy = Math.floor(at.y / CELL) - 6; gy <= Math.floor(at.y / CELL) + 6; gy++)
+      for (let gx = Math.floor(at.x / CELL) - 6; gx <= Math.floor(at.x / CELL) + 6; gx++) {
+        if (Math.hypot(gx * CELL + CELL / 2 - at.x, gy * CELL + CELL / 2 - at.y) > 30) continue;
+        floor++;
+        expect(w.baseNav[gx + gy * GRID_W], `(${gx},${gy})`).toBe(N_BLOCK);
+      }
+    expect(floor).toBeGreaterThan(40);
+    w.props.pop();
+    w.rebuildBaseNav();
+  });
+
   test('重なって立つ木の片方を切っても、残った木の幹のマスは塞がったまま', () => {
     // マスには物の番号を一つしか持てず、以前は後から置いた木を取ると、前の木の幹にも穴が開いた。
     const g = newGame();
