@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -181,10 +181,10 @@ describe('穢れの元', () => {
           // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
           const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.altarX - b.x, y: s.altarY - b.y };
           expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
-          // 頭は綱の端（台の前 7）にあり、体はそこから外へ横たわる（足もとがふさがれば、描く向きの二刻みまで振る）。
+          // 頭は綱の端（台の前）にあり、体はそこから外へ横たわる（足もとがふさがれば、描く向きの二刻みまで振る）。
           for (const r of near('forsaken')) {
-            const dir = { x: Math.cos(r.rot), y: Math.sin(r.rot) }, head = { x: r.x - dir.x * 11, y: r.y - dir.y * 11 }; // 体の半ばの長さ 11（world.ts）
-            expect(Math.hypot(head.x - (b.x + out.x * 7), head.y - (b.y + out.y * 7)), s.name).toBeLessThan(1e-6);
+            const dir = { x: Math.cos(r.rot), y: Math.sin(r.rot) }, head = { x: r.x - dir.x * STARVED_HALF, y: r.y - dir.y * STARVED_HALF };
+            expect(Math.hypot(head.x - (b.x + out.x * ROPE_END), head.y - (b.y + out.y * ROPE_END)), s.name).toBeLessThan(1e-6);
             expect(dir.x * out.x + dir.y * out.y, s.name).toBeGreaterThan(Math.cos(Math.PI / 8 * 2.5));
             expect(Math.abs(Math.round(r.rot / (Math.PI / 8)) * (Math.PI / 8) - r.rot)).toBeLessThan(1e-9);
           }
