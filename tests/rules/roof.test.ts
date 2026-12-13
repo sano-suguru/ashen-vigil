@@ -202,4 +202,16 @@ describe('聖堂の屋根', () => {
         expect(matOf(m.get(x, y, z)), `${x},${y},${z}`).toBe(MAT.slate);
       }
   });
+
+  test('尖り屋根の稜線は両側とも揃っていて、稜線のすぐ脇の段にスレートを足さない', () => {
+    // 稜線（|x-46| == |y-20|）のすぐ外の列は、同じ面のただの段と同じ高さ。
+    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
+    for (let k = 2; k <= 6; k++)
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const hx = 46 + sx * k, hy = 20 + sy * k;
+        // 稜線の外側の隣（x に一つ、y に一つ）。どちらも、稜線の高さから一段下がった同じ高さ。
+        expect(topAt(hx + sx, hy), `${hx + sx},${hy}`).toBe(topAt(hx, hy + sy));
+      }
+  });
 });
+

@@ -1177,8 +1177,8 @@ function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++) {
       // 塔の壁の前（y が塔の幅の中）だけ。塔の外の軒の角には、伝い落ちる壁がない。
-      const outY = Math.max(0, tower.y0 - y, y - tower.y1);
-      const near = Math.max(0, 1 - (tower.x0 - x) / 6 - outY / 2 - 0.3 * hh(x >> 1, y, 9, s));
+      const inY = y >= tower.y0 && y <= tower.y1;
+      const near = inY ? Math.max(0, 1 - (tower.x0 - x) / 6 - 0.3 * hh(x >> 1, y, 9, s)) : 0;
       // 筋は雨の流れに沿って、棟から軒へ（同じ x の続き）。
       const streak = near > 0.2 && hh(x, 0, 10, s) < 0.45;
       const lichen = y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.84 - 0.025 * (ridgeY - y);
@@ -1213,8 +1213,11 @@ function spireFace(x: number, y: number, x0: number, y0: number, x1: number, y1:
  * 段の下の縁に所々スレートを一枚足し、縁を一直線に揃えない。風上の西面ほど、雨水の集まる下の段ほど、ずれて重なった所が多い。
  */
 function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
+  const cx = (r.x0 + r.x1) >> 1, cy = (r.y0 + r.y1) >> 1;
   for (let y = r.y0 + 1; y < r.y1; y++)
     for (let x = r.x0 + 1; x < r.x1; x++) {
+      // 稜線の上（二つの面の境）からは足さない。どちらかの面の向きに数えると、稜線の片側だけがぎざぎざになる。
+      if (Math.abs(x - cx) === Math.abs(y - cy)) continue;
       const face = spireFace(x, y, r.x0, r.y0, r.x1, r.y1);
       const [dx, dy] = face === 'w' ? [-1, 0] : face === 'e' ? [1, 0] : face === 'n' ? [0, -1] : [0, 1];
       const ox = x + dx, oy = y + dy;
@@ -1355,7 +1358,8 @@ function chapel(v = 0): VoxelModel {
           m.put(x, y, z, d >= 6.6 ? shade(C.bronze, 0.72) : d < 2 ? jit(shade(C.bronze, 1.12), x, y, z, 0.06) : jit(C.bronze, x, y, z, 0.1));
         }
   }
-  // 尖塔
+  // 尖塔（中心は塔の真ん中）
+  const spx = (tx0 + tx1) >> 1, spy = (ty0 + ty1) >> 1;
   const sp: RoofSpec = {
     x0: tx0 - 1, y0: ty0 - 1, x1: tx1 + 1, y1: ty1 + 1, z0: tH + 1, axis: 'x', slope: 3.3, hip: 1,
     // 面ごとにスレートを葺く。列は面の中の横の位置で少しずつずれ、まっすぐな帯にならない。
@@ -1363,14 +1367,14 @@ function chapel(v = 0): VoxelModel {
     color: (x, y, z, d, maxD) => {
       const face = spireFace(x, y, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1);
       // 稜線（二つの面の境）はどちらの面にも数えない（数えると、西の稜線だけ色が抜ける）。
-      const hip = Math.abs(x - 46) === Math.abs(y - 20);
+      const hip = Math.abs(x - spx) === Math.abs(y - spy);
       const u = face === 'n' || face === 's' ? x : y;
       const course = Math.floor((z + Math.floor(hh(u >> 1, face.charCodeAt(0), 0, S + 8) * 2)) / 2);
       let c = pick(C.slate, u >> 1, course, S + 9);
       // 湿りの抜けない下の方ほど、黒ずんだ瓦が混じる。
       if (hh(u, course, 1, S + 9) < 0.3 - (z - tH) * 0.01) c = shade(c, 0.88);
       if (d < 1) c = C.stoneDark[0];
-      if (Math.abs(x - 46) === Math.abs(y - 20) && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
+      if (hip && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
       if (!hip && face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
       if (!hip && face === 'w') c = mix(c, 0x8a8e90, 0.12);
       return jit(c, x, y, z, 0.05);
