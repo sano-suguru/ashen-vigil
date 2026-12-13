@@ -290,7 +290,9 @@ describe('穢れの元', () => {
   });
 
   test('鐘の台が集落の土に覆われて片付くと、綱を握った骸も一緒に片付く', () => {
-    const w = new World(forsakenWorlds()[0].seed); // 地面を塗り替えるので、使い回す世界とは別に作る
+    // 鐘の台と綱を握る骸のそろった町のある世界を探す（地面を塗り替えるので、使い回す世界とは別に作る）。
+    const hasPair = (w: World) => w.sceneItems.some((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site));
+    const w = new World(worldsWithCause('abandoned', 4).find(hasPair)!.seed);
     const bell = w.sceneItems.find((o) => o.thing === 'bellframe' && w.sceneItems.some((r) => r.thing === 'forsaken' && r.site === o.site))!;
     const ringer = w.sceneItems.find((r) => r.thing === 'forsaken' && r.site === bell.site)!;
     // 台だけにかかる小さな村の土（骸の所には届かない）。
@@ -323,6 +325,22 @@ describe('穢れの元', () => {
         if (c !== 'plague' && c !== 'horde' && c !== 'fire' && c !== 'famine' || s.source?.core === 'chapel') continue;
         expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
       }
+  });
+
+  test('黒い水の溜まりは、布の亡骸の下に広がらない（溜まりは平たく描くので、かかると亡骸の下の方が塗られる）', () => {
+    let n = 0;
+    for (const sd of [7, 99, 12345, 1, 2, 3]) {
+      const w = new World(sd);
+      for (const p of w.sceneItems.filter((it) => it.thing === 'blackwater')) {
+        n++;
+        for (const b of w.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === p.site)) {
+          // 溜まりの楕円（模型の半ばの幅 20×13、向き rot）の内に、亡骸の真ん中がない。
+          const dx = b.x - p.x, dy = b.y - p.y, u = dx * Math.cos(p.rot) + dy * Math.sin(p.rot), v = -dx * Math.sin(p.rot) + dy * Math.cos(p.rot);
+          expect((u / 20) ** 2 + (v / 13) ** 2, w.sites[p.site].name).toBeGreaterThan(1);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
   });
 
   test('疫病の亡骸は、並べずに上へ積んである', () => {

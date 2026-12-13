@@ -1436,8 +1436,9 @@ export class World {
       const scene = {
         solids: [] as { x: number; y: number; clear: number; thing: SceneThing }[],
         lain: [] as { x: number; y: number; rot: number; axis: Axis }[], sacks: [] as { x: number; y: number }[],
+        shrouds: [] as { x: number; y: number }[], pools: [] as { x: number; y: number }[],
       };
-      const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; };
+      const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; scene.shrouds.length = 0; scene.pools.length = 0; };
       // 骸の体（頭から足まで）が、ほかの骸・袋・建物・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
       // 描く向き（16 の向き）に揃える（揃える前の向きで確かめると、描いた時に端がずれて重なる）。なければ置かない。
       const bodyRot = (x: number, y: number): number | null => {
@@ -1470,6 +1471,12 @@ export class World {
           return true;
         }
         if (!free1(x, y)) return false;
+        // 黒い水の溜まりは平たく描くので、布の亡骸にかかると亡骸の下の方が溜まりに塗られる。互いに溜まりの半ばの長さと亡骸の半ばを離す。
+        if (thing === 'blackwater' || thing === 'shrouded') {
+          const other = thing === 'blackwater' ? scene.shrouds : scene.pools;
+          if (other.some((o) => dist(o.x, o.y, x, y) < POOL_HALF + SHROUD_HALF)) return false;
+          (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
+        }
         if ((thing === 'starved' || thing === 'emptysack') && scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + (thing === 'starved' ? STARVED_HALF : SACK_R))) return false;
         if (thing === 'emptysack') {
           // 袋は骸の上に置かない。
@@ -2949,6 +2956,8 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
     for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
+/** 黒い水の溜まりの半ばの長さ（art/scatter.ts の blackWater）と、布の亡骸の半ばの長さ。 */
+const POOL_HALF = 20, SHROUD_HALF = 6;
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
