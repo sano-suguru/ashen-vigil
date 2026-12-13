@@ -169,7 +169,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
     if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
     if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
-    if (Math.hypot(x - mark.x, y - mark.y) < 66 + m) return true;
+    if (Math.hypot(x - mark.x, y - mark.y) < MARK_CLEAR + m) return true;
     // 桟橋（陸の端から水の上の先まで）の上に家を建てない。
     if (pier && segDistance(x, y, pier) < PIER_HALF_W + m) return true;
     for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
@@ -302,6 +302,8 @@ const MILL_ANGLES = 48;
 /** 水車小屋の置き場で、聖堂の跡から離す間合い。前から順に試し、残る候補がなければ次へ緩める（通りの上は緩めない）。 */
 const MILL_GAPS = [90, 70];
 
+/** 町の目印（穢れの元）のまわりで、家の区画と桟橋への道を置かない広さ（穢れの元の前の場面の建つ所）。 */
+const MARK_CLEAR = 66;
 /** 横の通りを聖堂の跡の手前で止める時の、交わる所から残す長さ。 */
 const CROSS_MIN = 24;
 /** 通り・道を聖堂の跡から離す間合い（聖堂の跡の中心から）。 */
@@ -530,7 +532,8 @@ function ferryLane(
   // 避ける物：聖堂の跡・目印・広場と市（骨や場面の寄る所を道が横切らない）・桟橋の陸の端の杭。
   const sx = -Math.sin(land), sy = Math.cos(land), lx = landing.x + Math.cos(land) * PIER_LAND, ly = landing.y + Math.sin(land) * PIER_LAND;
   const blocks = [
-    { x: chapel.x, y: chapel.y, r: CHAPEL_CLEAR }, { x: mark.x, y: mark.y, r: MARK_R + STREET_HALF + 4 },
+    // 目印のまわりは、家の区画と同じく空ける（穢れの元の前の場面（蔵・骸）の建つ所。道が脇を通ると建たなかった）。
+    { x: chapel.x, y: chapel.y, r: CHAPEL_CLEAR }, { x: mark.x, y: mark.y, r: MARK_CLEAR },
     { x: square.x, y: square.y, r: square.r + STREET_HALF }, ...(market ? [{ x: market.x, y: market.y, r: market.r + STREET_HALF }] : []),
     ...[1, -1].map((k) => ({ x: lx + sx * PIER_HALF_W * k, y: ly + sy * PIER_HALF_W * k, r: STREET_HALF + 4 })),
   ];
