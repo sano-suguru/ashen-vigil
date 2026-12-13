@@ -191,7 +191,9 @@ const ASH_H0 = 40, ASH_H = 120, DUST_H0 = 6, DUST_H = 30;
 /** 灰と塵それぞれ、1 フレームに置き場所を引く数の上限。 */
 const SPOT_TRIES = 400;
 /** 灰と塵の出したい数を追う速さ（1 秒あたり）。 */
-const MOTE_EASE = 0.6;
+const MOTE_EASE = 2;
+/** 画面の平均の濃さをならす升の数（横・縦）。細い帯が升の間に落ちて揺れないくらいに細かく。 */
+const MEAN_COLS = 16, MEAN_ROWS = 9;
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
@@ -1380,11 +1382,11 @@ export class Renderer {
     const sy = cam.h / 2 / (cam.zoom * SQ);
     const mean = (f: (x: number, y: number) => number, h: number): number => {
       let sum = 0;
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) {
-        const u = ((i + 0.5) / 4 - 1) * view.hx, v = ((j + 0.5) / 2.5 - 1) * sy + h / SQ;
+      for (let i = 0; i < MEAN_COLS; i++) for (let j = 0; j < MEAN_ROWS; j++) {
+        const u = ((2 * i + 1) / MEAN_COLS - 1) * view.hx, v = ((2 * j + 1) / MEAN_ROWS - 1) * sy + h / SQ;
         sum += f(view.cx + u * view.c + v * view.s, view.cy - u * view.s + v * view.c);
       }
-      return sum / 40;
+      return sum / (MEAN_COLS * MEAN_ROWS);
     };
     // 出したい数は、なめらかに追わせる（升でならした濃さは、カメラが動くと筋に乗ったり外れたりして揺れる。荒野に入った時も、灰が少しずつ増える）。
     // 止める時（煙だけを描く時）は追わずにすぐ 0 にする。升でならした濃さが 0 のフレーム（細い帯が升の間に落ちた時も）は、
@@ -1536,6 +1538,8 @@ export class Renderer {
       return q.y > 0 && q.y < H && rng() < f(px, py);
     };
     const awx = Math.cos(wind), awy = Math.sin(wind), pwx = Math.cos(prevWind), pwy = Math.sin(prevWind);
+    // 引く数は、足りない数を当たる割合（画面の平均の濃さ）で割った分まで（薄い所で、当たらない点を引き続けない）。
+    tries = Math.min(SPOT_TRIES, Math.ceil((ashWant - ash) / Math.max(ashMean, 0.01)));
     for (; ash < ashWant && tries > 0; tries--) {
       const h = ASH_H0 + rng() * ASH_H;
       if (!spot(h, ashOf)) continue;
@@ -1551,7 +1555,7 @@ export class Renderer {
       const fx = nw ? awx : pwx, fy = nw ? awy : pwy;
       this.motes.push({ x: px, y: py, z: h, vx: fx * sp - fy * side, vy: fy * sp + fx * side, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
     }
-    tries = SPOT_TRIES;
+    tries = Math.min(SPOT_TRIES, Math.ceil((dustWant - dust) / Math.max(dustMean, 0.01)));
     for (; dust < dustWant && tries > 0; tries--) { const h = DUST_H0 + rng() * DUST_H; if (!spot(h, dustOf)) continue; dust++; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。

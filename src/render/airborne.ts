@@ -73,8 +73,10 @@ function wasteMap(w: World): { cols: number; rows: number; a: Float32Array } {
 function wasteNear(m: { cols: number; rows: number; a: Float32Array }, x: number, y: number): number {
   const fx = x / WASTE_CELL - 0.5, fy = y / WASTE_CELL - 0.5;
   const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-  const at = (a: number, b: number) => (a < 0 || b < 0 || a >= m.cols || b >= m.rows ? 0 : m.a[a + b * m.cols]);
-  return (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty;
+  return (cellOf(m, i, j) * (1 - tx) + cellOf(m, i + 1, j) * tx) * (1 - ty) + (cellOf(m, i, j + 1) * (1 - tx) + cellOf(m, i + 1, j + 1) * tx) * ty;
+}
+function cellOf(m: { cols: number; rows: number; a: Float32Array }, i: number, j: number): number {
+  return i < 0 || j < 0 || i >= m.cols || j >= m.rows ? 0 : m.a[i + j * m.cols];
 }
 
 /**
