@@ -67,7 +67,7 @@ export function padSpots(list: readonly Building[], terraces: readonly Terrace[]
   const out: PadSpot[] = [];
   // 台は建物と番号が重ならないよう、負の番号にする。
   // 台の w・d は台の上の面の広さ（土台は物のまわりに PAD_MARGIN を足すので、その分を引いて渡す）。
-  terraces.forEach((t, i) => out.push({ id: -1 - i, x: t.x, y: t.y, rot: t.rot, w: t.w - PAD_MARGIN * 2, d: t.d - PAD_MARGIN * 2, field: false, raise: t.raise }));
+  terraces.forEach((t, i) => out.push({ id: -1 - i, x: t.x, y: t.y, rot: t.rot, w: t.w - PAD_MARGIN * 2, d: t.d - PAD_MARGIN * 2, field: false, deck: true, raise: t.raise }));
   for (const b of list) {
     if (!padded(b)) continue;
     out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot', ramp: isGate(b.type) });
@@ -76,14 +76,15 @@ export function padSpots(list: readonly Building[], terraces: readonly Terrace[]
 }
 
 /** 土台を据える物（中心・向き・幅と奥行き）。ramp は門（通り抜ける向きの縁を坂で下ろす：GATE_RAMP）。 */
-export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean; raise?: number }
+export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean; deck?: boolean; raise?: number }
 /**
- * raise は地面より持ち上げる高さ（台。World.terraces）。on は、中心がその上に載る台（載る物は台の高さより下げない）。
+ * deck は台（World.terraces）。raise は、台が載る所（下の台か地面）より持ち上げる高さ。
+ * on は、中心がその上に載るいちばん内の台（載る物は台の高さより下げない。台の上の台は、下の台の高さに raise を足す）。
  * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
  * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）。rPos・rNeg は v の正・負の側の坂の長さ、
  * ePos・eNeg はその側の縁の線の上の地面の高さを、門柱の外の土手の届く所まで等しい間で測った物（どれも levelOf が決める）。
  */
-interface Pad { map: CliffMap; raise: number; on: Pad | null; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
+interface Pad { map: CliffMap; deck: boolean; raise: number; on: Pad | null; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -181,7 +182,7 @@ export class LiftField {
     const seen = new Set<number>();
     for (const sp of spots) {
       seen.add(sp.id);
-      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field},${!!sp.ramp},${sp.raise ?? 0}`;
+      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field},${!!sp.ramp},${!!sp.deck},${sp.raise ?? 0}`;
       const had = this.pads.get(sp.id);
       if (had && had.key === key) continue;
       if (had) { this.unindex(had); out.push(had); }
@@ -192,13 +193,12 @@ export class LiftField {
     }
     for (const [id, p] of this.pads) if (!seen.has(id)) { this.pads.delete(id); this.unindex(p); out.push(p); }
     // 台の上に載る物を決め直す（台が増えた・消えた・載る物が動いた時に、載る物の高さが変わる）。
-    const decks = [...this.pads.values()].filter((p) => p.raise > 0);
+    const decks = [...this.pads.values()].filter((p) => p.deck);
     for (const p of this.pads.values()) {
-      if (p.raise > 0) continue;
-      // 重なった台（台の上の台）の上では、いちばん高く持ち上げた台に載る。
+      // 重なった台（台の上の台）の上では、中心を含むいちばん内（狭い）の台に載る。
       let on: Pad | null = null;
       for (const q of decks)
-        if (Math.abs((p.x - q.x) * q.c + (p.y - q.y) * q.s) < q.hw && Math.abs(-(p.x - q.x) * q.s + (p.y - q.y) * q.c) < q.hd && (!on || q.raise > on.raise)) on = q;
+        if (q !== p && q.hw * q.hd > p.hw * p.hd && Math.abs((p.x - q.x) * q.c + (p.y - q.y) * q.s) < q.hw && Math.abs(-(p.x - q.x) * q.s + (p.y - q.y) * q.c) < q.hd && (!on || q.hw * q.hd < on.hw * on.hd)) on = q;
       if (on === p.on) continue;
       p.on = on; p.level = NaN;
       if (!out.includes(p)) out.push(p);
@@ -213,7 +213,7 @@ export class LiftField {
     const rv = ramp ? Math.max(PAD_REACH, GATE_RAMP) : PAD_REACH; // 奥行きの向き（v）に下ろす所が届く長さ
     // 囲む四角は、levelOf が崖の壁を探す四角（土台の四角を下ろす所の届くまで広げ、向きに合わせて回した物）を囲む。
     const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + rv), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + rv);
-    return { map: this.map, raise: sp.raise ?? 0, on: null, tall: sp.raise ? 1 : sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
+    return { map: this.map, deck: !!sp.deck, raise: sp.raise ?? 0, on: null, tall: sp.deck ? 1 : sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
   }
 
   private keyOf(x: number, y: number): number {
@@ -320,7 +320,9 @@ function levelOf(p: Pad): number {
   }
   p.off = off;
   p.level = (hi === -Infinity ? p.map.lift(p.x, p.y) : hi) + p.raise;
-  if (p.on && !p.on.off) p.level = Math.max(p.level, levelOf(p.on));
+  // 台に載る物は台の高さに、台の上の台は下の台の高さに raise を足した高さにそろえる
+  // （地面のいちばん高い所で測ると、台の縁に地面から積んだ擁壁の上と台の高さが、坂の分だけずれた）。
+  if (p.on && !p.on.off) p.level = p.deck ? levelOf(p.on) + p.raise : Math.max(p.level, levelOf(p.on));
   // 崖の際で土台を据えない門は、坂も測らない（使わない）。
   if (p.ramp && !p.off) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
   return p.level;
@@ -404,7 +406,10 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
   for (let i = 0; i < n; i++) {
     const e = ES[i];
     if (e !== e) continue;
-    const q = list[i], l = levelOf(q);
+    const q = list[i];
+    // 台は押さえない（台の上の台や、台に寄せて建つ物の土台が、低い台の高さへ下げられないように）。
+    if (q.deck) continue;
+    const l = levelOf(q);
     if (l >= h) continue;
     // e は縁の揺れを除いた距離。
     const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;

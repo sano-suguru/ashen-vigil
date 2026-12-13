@@ -841,23 +841,23 @@ export function oratory(v: number): VoxelModel {
   const m = new VoxelModel(26, 40, 62);
   const S = 1501 + v;
   const x0 = 4, x1 = 21, y0 = 4, y1 = 34, wH = 26;
-  m.box(x0 - 1, y0 - 1, 0, x1 + 1, y1 + 1, 0, (x, y, z) => masonry(x + y, z, S, x, y, { moss: 1, dark: true }));
-  walls(m, x0, y0, x1, y1, 1, wH, (u, z, _l, _f, x, y) => (v === 1 ? sootStone(u, z, S, x, y, wH) : masonry(u, z, S, x, y, { moss: 0.5, soot: 0.12 })));
+  m.box(x0 - 1, y0 - 1, 0, x1 + 1, y1 + 1, 0, (x, y, z) => masonry(x + y, z, S, x, y, { moss: 1, dark: true, pale: true }));
+  walls(m, x0, y0, x1, y1, 1, wH, (u, z, _l, _f, x, y) => (v === 1 ? sootStone(u, z, S, x, y, wH) : masonry(u, z, S, x, y, { moss: 0.5, soot: 0.12, pale: true })));
   for (const y of [y0 + 1, y0 + 9, y0 + 17, y0 + 25, y1 - 1])
-    for (const [x, d] of [[x0 - 1, -1], [x1 + 1, 1]] as const) m.box(x, y, 1, x + d, y, 14 - (d < 0 ? 0 : 1), (xx, yy, z) => masonry(yy, z, S + 1, xx, yy, { moss: 0.8 }));
+    for (const [x, d] of [[x0 - 1, -1], [x1 + 1, 1]] as const) m.box(x, y, 1, x + d, y, 14 - (d < 0 ? 0 : 1), (xx, yy, z) => masonry(yy, z, S + 1, xx, yy, { moss: 0.8, pale: true }));
   for (const y of [y0 + 5, y0 + 13, y0 + 21]) {
     lancet(m, 'w', x0, y, 7, 12, S + y, false);
     lancet(m, 'e', x1, y, 7, 12, S + y + 1, false);
   }
-  doorAt(m, 's', 11, y1, 1, 4, 9, { frame: C.stoneLight[0], arch: true, step: C.stoneDark[0] });
+  doorAt(m, 's', 11, y1, 1, 4, 9, { frame: C.pale[0], arch: true, step: C.paleDark[0] });
   lancet(m, 's', 12, y1, 13, 9, S + 7, false);
   if (v === 0) {
     const rs: RoofSpec = { x0: x0 - 1, y0: y0, x1: x1 + 1, y1: y1, z0: wH, axis: 'y', slope: 1.9, color: roofColor('slate', S, 0.35) };
     const ri = roof(m, rs);
-    gables(m, rs, ri, x0, y0, x1, y1, wH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0.2, soot: 0.1 }));
+    gables(m, rs, ri, x0, y0, x1, y1, wH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0.2, soot: 0.1, pale: true }));
     // 南の妻の上の鐘楼
     const bz = ri.top(12, y1) + 1;
-    m.box(10, y1 - 2, bz - 6, 15, y1, bz + 7, (x, y, z) => ((x === 10 || x === 15) || z <= bz - 5 || z >= bz + 6 ? masonry(x + y, z, S + 2, x, y, { moss: 0.3 }) : 0));
+    m.box(10, y1 - 2, bz - 6, 15, y1, bz + 7, (x, y, z) => ((x === 10 || x === 15) || z <= bz - 5 || z >= bz + 6 ? masonry(x + y, z, S + 2, x, y, { moss: 0.3, pale: true }) : 0));
     m.box(12, y1 - 1, bz, 13, y1 - 1, bz + 3, C.bronze);
     m.box(12, y1 - 1, bz + 8, 13, y1 - 1, bz + 12, C.ironDark);
   } else {
@@ -879,23 +879,23 @@ export function belltower(): VoxelModel {
   const m = new VoxelModel(20, 20, 128);
   const S = 1601;
   const x0 = 2, x1 = 17, H = 80;
-  m.box(x0 - 1, x0 - 1, 0, x1 + 1, x1 + 1, 3, (x, y, z) => masonry(x + y, z, S, x, y, { moss: 1, dark: true }));
+  m.box(x0 - 1, x0 - 1, 0, x1 + 1, x1 + 1, 3, (x, y, z) => masonry(x + y, z, S, x, y, { moss: 1, dark: true, pale: true }));
   walls(m, x0, x0, x1, x1, 4, H, (u, z, len, _f, x, y) => {
-    if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, u, S), x, y, z, 0.04);
-    return masonry(u, z, S, x, y, { moss: 0.5, soot: 0.14 });
+    if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.pale : C.stone, z >> 1, u, S), x, y, z, 0.04);
+    return masonry(u, z, S, x, y, { moss: 0.5, soot: 0.14, pale: true });
   });
-  for (const z of [24, 48, H - 16]) walls(m, x0 - 1, x0 - 1, x1 + 1, x1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
+  for (const z of [24, 48, H - 16]) walls(m, x0 - 1, x0 - 1, x1 + 1, x1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.pale[1], x, y, zz + u, 0.05));
   for (const face of ['s', 'e', 'w', 'n'] as Face[]) {
     const along = face === 's' || face === 'n';
     const fx = face === 'e' ? x1 : face === 'w' ? x0 : 0, fy = face === 's' ? x1 : face === 'n' ? x0 : 0;
-    for (const o of [4, 10]) windowAt(m, face, along ? x0 + o : fx, along ? fy : x0 + o + 1, H - 13, { w: 3, h: 10, glass: () => 0x1a1816, frame: C.stoneLight[0], sill: C.stoneLight[1], lit: false, arch: true });
-    windowAt(m, face, along ? x0 + 7 : fx, along ? fy : x0 + 8, 30, { w: 2, h: 6, glass: () => 0x1a1816, frame: C.stoneLight[0], lit: false, arch: true });
+    for (const o of [4, 10]) windowAt(m, face, along ? x0 + o : fx, along ? fy : x0 + o + 1, H - 13, { w: 3, h: 10, glass: () => 0x1a1816, frame: C.pale[0], sill: C.pale[1], lit: false, arch: true });
+    windowAt(m, face, along ? x0 + 7 : fx, along ? fy : x0 + 8, 30, { w: 2, h: 6, glass: () => 0x1a1816, frame: C.pale[0], lit: false, arch: true });
   }
   m.box(8, 8, H - 12, 11, 11, H - 6, C.bronze);
   m.box(9, 9, H - 13, 10, 10, H - 13, C.bronze);
-  for (const [x, y] of [[x0, x0], [x1, x0], [x0, x1], [x1, x1]]) m.box(x, y, H + 1, x, y, H + 6, (xx, yy, z) => (z === H + 6 ? C.stoneLight[2] : jit(C.stone[0], xx, yy, z)));
+  for (const [x, y] of [[x0, x0], [x1, x0], [x0, x1], [x1, x1]]) m.box(x, y, H + 1, x, y, H + 6, (xx, yy, z) => (z === H + 6 ? C.pale[2] : jit(C.pale[2], xx, yy, z)));
   spire(m, x0 + 1, x0 + 1, x1 - 1, x1 - 1, H + 1, 4.4, S);
-  doorAt(m, 's', 8, x1, 4, 3, 7, { frame: C.stoneLight[0], arch: true });
+  doorAt(m, 's', 8, x1, 4, 3, 7, { frame: C.pale[0], arch: true });
   mossTops(m, 0.1, S + 3);
   return m;
 }

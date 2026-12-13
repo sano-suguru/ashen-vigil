@@ -67,7 +67,7 @@ await view('2_plaza', () => {
   const x = (pl.plaza.x + cat.x) / 2, y = (pl.plaza.y + cat.y) / 2;
   const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
   const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 8) % 8;
-  const bx = cat.x + Math.cos(main) * 190, by = cat.y + Math.sin(main) * 190;
+  const bx = pl.plaza.x, by = pl.plaza.y; // 主人公は広場から見上げる
   g.body.x = bx; g.body.y = by; g.body.facing = main + Math.PI;
   r.cam.frame = 0.075; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4; r.cam.x = cat.x + Math.cos(main) * 20; r.cam.y = cat.y + Math.sin(main) * 20;
 });

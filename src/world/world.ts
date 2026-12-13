@@ -321,7 +321,10 @@ export const CACHE_LEAN: Record<FallCause | 'road', CacheLean> = {
   road: { pot: 0.35, food: 0.45, wood: 0.5, amt: [1, 2] },
 };
 
-/** 地面より持ち上げた台（聖都の聖域など）。見た目の高さだけで、歩く・当たるは平らなまま（render/lift.ts）。 */
+/**
+ * 地面より持ち上げた台（聖都の聖域など）。見た目の高さだけで、歩く・当たるは平らなまま（render/lift.ts）。
+ * raise は載る所（中心を含むより広い台、なければ地面のいちばん高い所）からの高さ。0 なら地面を平らにならすだけ。
+ */
 export interface Terrace { x: number; y: number; rot: number; w: number; d: number; raise: number }
 
 export class World {

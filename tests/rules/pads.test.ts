@@ -410,6 +410,17 @@ describe('持ち上げた台（聖都の聖域）', () => {
     expect(lift.at(house.x + W, house.y)).toBeCloseTo(top, 0);
   });
 
+  test('台の上の台は、下の台の高さに raise を足した高さで、下の台に押し下げられない', () => {
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    const floor = { ...deck, w: 500, d: 440, raise: 0 }, upper = { ...deck, w: 120, d: 100, raise: 25 };
+    lift.setPads(padSpots([], [deck, upper, floor]));
+    const base = lift.at(x + 130 * Math.cos(0.3) - 0, y + 130 * Math.sin(0.3)); // 外の台の上（内の台の外）
+    expect(lift.at(x, y)).toBeCloseTo(base + 25, 0);
+    // 床の上の外の台は、床（地面のいちばん高い所にならした高さ）より raise だけ高い。
+    const floorTop = lift.at(x + 230 * Math.cos(0.3), y + 230 * Math.sin(0.3));
+    expect(base).toBeCloseTo(floorTop + raise, 0);
+  });
+
   test('台の縁に地面から立つ擁壁・大階段・巨像には土台を据えない（据えると台の縁を削る）', () => {
     const list = ['sanctumwall', 'grandstair', 'colossus', 'house'].map((type, i) => ({ id: i + 1, type, x, y, rot: 0, w: 40, d: 30, progress: 1 }));
     expect(padSpots(list as never).map((s) => s.id)).toEqual([4]);

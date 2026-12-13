@@ -33,7 +33,7 @@ export interface CityPlan {
   plaza: { x: number; y: number; r: number };
   /** 聖域（持ち上げた台の上の大聖堂と墓所）。r は台の正面の縁までの長さ。 */
   precinct: { x: number; y: number; r: number };
-  /** 持ち上げた台（外の台と、大聖堂の台）。World.terraces に入れる。 */
+  /** 持ち上げた台（外の台・大聖堂の台・まわりの床の順）。World.terraces に入れる。 */
   decks: { x: number; y: number; rot: number; w: number; d: number; raise: number }[];
   /** 死霊が市壁を破った所（壁の少し内）。 */
   breach: { x: number; y: number };
@@ -188,10 +188,15 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const inU0 = -HU + BACK_GAP, inU1 = inU0 + IN_BACK + cat.d + IN_FRONT, inHV = cat.w / 2 + IN_SIDE;
   const C = atUV(inU0 + IN_BACK + cat.d / 2, 0);
   put('cathedral', C.x, C.y, doorRot(main));
-  const decks = [
+  const decks: CityPlan['decks'] = [
     { ...atUV(0, 0), rot: main, w: HU * 2, d: HV * 2, raise: HOLY_DECK.outer },
-    { ...atUV((inU0 + inU1) / 2, 0), rot: main, w: inU1 - inU0, d: inHV * 2, raise: HOLY_DECK.outer + HOLY_DECK.inner },
+    { ...atUV((inU0 + inU1) / 2, 0), rot: main, w: inU1 - inU0, d: inHV * 2, raise: HOLY_DECK.inner },
   ];
+  // 床：聖域と大階段のまわりの地面を平らにならす（持ち上げない）。外の台の縁に地面から積む擁壁と大階段の根元が、坂でも同じ高さに立つ。
+  {
+    const FLOOR = 60, u0 = -HU - FLOOR, u1 = HU + stairOut.d + FLOOR;
+    decks.push({ ...atUV((u0 + u1) / 2, 0), rot: main, w: u1 - u0, d: (HV + FLOOR) * 2, raise: 0 });
+  }
   /** 外の台の上か（pad だけ内へ。負なら外へ広げる）。 */
   const inPrecinct = (x: number, y: number, pad: number) => {
     const { u, v } = toUV(x, y);
@@ -254,6 +259,23 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         const p = atUV(u, sd * v0);
         put('colonnade', p.x, p.y, doorRot(Math.atan2(-vy * sd, -vx * sd)), rng.chance(facingBreach(p.x, p.y) * 0.8) ? 1 : 0);
       }
+    // 外の台の両脇と裏の縁の内側にも柱廊を回し、聖域を囲む（内へ向ける）。四隅は巨像の台座に譲る。
+    const inset = cn.d / 2 + 6, corner = env.lot('colossus', 0).w + 6;
+    const rows: [number, number, number, number, number][] = [
+      // 辺に沿った向き（du, dv）、辺の位置（u0, v0）、長さの半分
+      [1, 0, 0, -(HV - inset), HU - corner], [1, 0, 0, HV - inset, HU - corner], [0, 1, -(HU - inset), 0, HV - corner],
+    ];
+    for (const [du, dv, u0, v0, half] of rows) {
+      const k = Math.floor((2 * half) / (cn.w + 2)), step = (2 * half) / k;
+      for (let i = 0; i < k; i++) {
+        const t = -half + (i + 0.5) * step, p = atUV(u0 + du * t, v0 + dv * t);
+        // 内へ向く向き（辺の外の向きの反対）。
+        const nu = du ? 0 : -Math.sign(u0), nv = dv ? 0 : -Math.sign(v0), phi = Math.atan2(uy * nu + vy * nv, ux * nu + vx * nv);
+        const b: Box = { x: p.x, y: p.y, rot: doorRot(phi), hw: cn.w / 2, hd: cn.d / 2 };
+        if (boxes.some((o) => overlap(o, b, 2))) continue;
+        put('colonnade', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * 0.8) ? 1 : 0);
+      }
+    }
     for (const sd of [-1, 1]) {
       const f = atUV(HU - 16, sd * (stairOut.w / 2 - 6));
       put('brazier', f.x, f.y, 0);
