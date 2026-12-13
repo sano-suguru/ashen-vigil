@@ -4,7 +4,7 @@
 // 描いた絵は、呼んだ側が drawImage で写す。
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
-import { PAD_HARD, TERRACE, TERRACE_FLAT, TERRACE_SLOPE, TERRACE_NEAR, TERRACE_FAR, type LiftField } from './lift';
+import { PAD_HARD, TERRACE, TERRACE_FLAT, TERRACE_SLOPE, TERRACE_NEAR, TERRACE_FAR, TERRACE_WALL_LO, TERRACE_WALL_HI, type LiftField } from './lift';
 
 // 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
 const PAD_SOFT = PAD_HARD - 0.5;
@@ -97,25 +97,26 @@ void main() {
   vec4 c = texture(u_tex, v_uv);
   float s = length(v_g);
   // 坂は段々の平らな所に見せる（なめらかに傾いた面に地面の絵を貼ると、ドットが斜めの筋に引き伸ばされた）。網はなめらかなままにし、
-  // 画面のこの点に写る段の平らな所（高さを TERRACE の段に丸めた面）の絵を引く：段の高さとの差の分だけ、画面の奥の向きへずらした所を引くと、
+  // 画面のこの点に写る段の平らな所（高さを TERRACE の段に切り下げた面）の絵を引く：段の高さとの差の分だけ、画面の奥の向きへずらした所を引くと、
   // 段の上ではドットが引き伸ばされない。奥へ上る坂では、段の立ち上がり（カメラを向いた面）が見える所を土の面として塗る。
   // 網の目で高さを段に切ると、段の縁が網の目に沿ってぎざぎざになった。段に見せない所（平らな所・崖の壁とその縁・土台の石積み）へは、
   // ずらす分をなだらかに 0 へ戻す（その境で絵が跳ばないように）。歩く・立つ高さは render/lift.ts の LiftField.stepped で同じに切る。
   float tk = smoothstep(${TERRACE_FLAT.toFixed(4)}, ${TERRACE_SLOPE.toFixed(4)}, s);
-  if (v_wall.y > 0.15) tk *= smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x));
+  tk *= mix(1.0, smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x)), smoothstep(${TERRACE_WALL_LO.toFixed(2)}, ${TERRACE_WALL_HI.toFixed(2)}, v_wall.y));
   if (tk > 0.0) {
     const float S = ${TERRACE.toFixed(6)};
-    float t = v_w.z - floor(v_w.z / S + 0.5) * S;
+    // 切り下げる（ずらす向きが画面の奥だけになり、渡す隣の塊が奥の側で足りる。足元もなめらかな高さを超えない）。
+    float t = v_w.z - floor(v_w.z / S) * S;
     vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
     // m：段の平らな所の上で、画面の縦の 1 が網の上の何にあたるか（1 より大きいのは奥へ上る坂）。
     float m = 1.0 - dot(v_g, d) * u_zk;
-    if (tk > 0.999 && abs(t * m) >= S * 0.5) {
+    if (tk > 0.999 && t * m >= S) {
       // 段の立ち上がり：真上の段の端の土の色を、面の升ごとの点に崩し、日の向きで数段に塗る（土台の土手と同じ）。
       vec2 up = v_g / s;
       vec2 cw = floor(vec2(abs(up.x) > abs(up.y) ? v_w.y : v_w.x, v_w.z * 2.0));
       vec2 hc = mod(cw, 1536.0);
       float lit = floor(clamp(dot(-up, u_sun) * 0.8 + 0.5, 0.0, 1.0) * 4.0 + hash(hc + 9.7)) / 4.0;
-      vec4 e = ground(v_w.xy - d * u_zk * sign(t) * S * 0.5 / m);
+      vec4 e = ground(v_w.xy - d * u_zk * S / m);
       c = vec4(e.rgb * (u_wall > 0.0 ? mix(0.66, 0.9, lit) * (0.9 + hash(hc + 41.0) * 0.16) : 1.0), e.a);
     } else c = ground(v_w.xy - d * u_zk * t * tk);
   }

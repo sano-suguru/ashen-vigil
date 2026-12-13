@@ -100,7 +100,8 @@ test('台に隠れる所は、地面の高さの上限で測り飛ばしても�
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
   const cam = new Camera();
   cam.fit(900);
-  cam.ground = (x, y) => lift.at(x, y);
+  // 描く時と同じく、足元は坂の段に切り下げた高さ（LiftField.stepped）。上限は段に切り下げる前の高さの上限のまま。
+  cam.ground = (x, y) => lift.stepped(x, y);
   cam.liftMax = CLIFF_LIFT_MAX;
   let n = 0, hid = 0;
   for (const p of g.world.props) {
@@ -340,4 +341,21 @@ describe('見えている範囲', () => {
     const v = cam.viewRect(50), a = cam.toWorld(0, 0), b = cam.toWorld(cam.w, cam.h);
     expect([v.x0, v.y0, v.x1, v.y1].map((n) => Math.round(n))).toEqual([a.x - 50, a.y - 50, b.x + 50, b.y + 50].map((n) => Math.round(n)));
   });
+});
+
+test('坂を歩く間、画面の真ん中に写す高さは段ごとに跳ばず、なめらかな高さへ寄せる', () => {
+  const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as import('../../src/world/cliffs').CliffMap;
+  const lift = new LiftField(slope, 2000, 2000);
+  const cam = new Camera();
+  cam.ground = (x, y) => lift.stepped(x, y);
+  cam.focus = (x, y) => lift.at(x, y);
+  cam.jump(500, 300);
+  let jump = 0;
+  for (let y = 300; y < 500; y += 0.5) {
+    const before = cam.gz;
+    cam.update(1 / 60, 500, y);
+    jump = Math.max(jump, Math.abs(cam.gz - before));
+  }
+  // 一コマに 0.5 歩く間の、なめらかな高さの変わり（0.15）を大きく超えない。段の高さへ寄せると、段の縁で一段の高さに寄って跳ぶ。
+  expect(jump).toBeLessThan(0.3);
 });

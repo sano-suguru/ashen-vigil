@@ -35,10 +35,11 @@ export const PAD_HARD = 2;
 export const TERRACE = CLIFF_RISE / 9;
 /**
  * 段に見せる所の境：傾き（高さの勾配の大きさ）が TERRACE_FLAT より小さい所は段にせず、TERRACE_SLOPE で段になりきる。
- * 崖の壁と土台の石積み（立ち具合 0.15 より上）は、その等高線から TERRACE_NEAR より近い所は段にせず、TERRACE_FAR で段になりきる
- * （壁の縁の崩しが届くのは等高線から CLIFF_WALL / 2 + 3 まで）。
+ * 崖の壁と土台の石積みは、その等高線から TERRACE_NEAR より近い所は段にせず、TERRACE_FAR で段になりきる（壁の縁の崩しが届くのは
+ * 等高線から CLIFF_WALL / 2 + 3 まで）。崖の消える先で切り替わらないよう、壁の立ち具合 TERRACE_WALL_LO〜HI でこの決まりへ移る。
  */
 export const TERRACE_FLAT = 0.004, TERRACE_SLOPE = 0.02, TERRACE_NEAR = CLIFF_WALL_ / 2 + 3, TERRACE_FAR = CLIFF_WALL_ / 2 + 9;
+export const TERRACE_WALL_LO = 0.1, TERRACE_WALL_HI = 0.2;
 
 /** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
@@ -123,7 +124,8 @@ export class LiftField {
   }
 
   /**
-   * (x, y) に立つ物の足元の高さ：坂は段々の平らな所に見せる（groundgl.ts）ので、at を同じ段に丸め、その段の平らな所に立たせる。
+   * (x, y) に立つ物の足元の高さ：坂は段々の平らな所に見せる（groundgl.ts）ので、at を同じ段に切り下げ、その段の平らな所に立たせる。
+   * at より高くならない（maxIn がそのまま上限になる）。
    * 段に見せない所（平らな所・崖の壁と土台の石積みの近く）へは、丸める分をなだらかに 0 へ戻す（groundgl.ts と同じ決まり）。
    */
   stepped(x: number, y: number): number {
@@ -132,8 +134,9 @@ export class LiftField {
     let k = smooth01((Math.sqrt(gx * gx + gy * gy) - TERRACE_FLAT) / (TERRACE_SLOPE - TERRACE_FLAT));
     if (k <= 0) return z;
     const w = this.wallGrid(Math.round(x / STEP) * STEP, Math.round(y / STEP) * STEP, this.wallTmp);
-    if (w.a > 0.15) k *= smooth01((Math.abs(w.v) - TERRACE_NEAR) / (TERRACE_FAR - TERRACE_NEAR));
-    return z - (z - Math.floor(z / TERRACE + 0.5) * TERRACE) * k;
+    const near = smooth01((Math.abs(w.v) - TERRACE_NEAR) / (TERRACE_FAR - TERRACE_NEAR));
+    k *= 1 + (near - 1) * smooth01((w.a - TERRACE_WALL_LO) / (TERRACE_WALL_HI - TERRACE_WALL_LO));
+    return z - (z - Math.floor(z / TERRACE) * TERRACE) * k;
   }
   private readonly wallTmp: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };
 

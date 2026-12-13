@@ -6,7 +6,7 @@
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
-import { padSpots, padsKey, TERRACE } from './lift';
+import { padSpots, padsKey } from './lift';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
@@ -667,13 +667,14 @@ export class Renderer {
     this.padsOf = { list: null, key: NaN };
     this.syncPads(g);
     if (ground.lifted) {
-      // 人・物は、坂を段々に見せた地面の段の平らな所に立たせる（groundgl.ts・LiftField.stepped）。段は近い方へ丸めるので、
-      // なめらかな高さより TERRACE / 2 まで高くなる。上限にもその分を足す。
+      // 人・物は、坂を段々に見せた地面の段の平らな所に立たせる（groundgl.ts・LiftField.stepped。なめらかな高さを超えない）。
+      // 画面の真ん中に写す高さは、なめらかな高さへ寄せる（段の高さへ寄せると、坂を歩く間、段ごとに画面全体が揺れた）。
       this.cam.ground = (x, y) => ground.lift.stepped(x, y);
-      this.cam.liftMax = CLIFF_LIFT_MAX + TERRACE / 2;
-      this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1) + TERRACE / 2;
-      this.cam.gz = this.cam.ground(g.body.x, g.body.y);
-    } else { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
+      this.cam.focus = (x, y) => ground.lift.at(x, y);
+      this.cam.liftMax = CLIFF_LIFT_MAX;
+      this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1);
+      this.cam.gz = ground.lift.at(g.body.x, g.body.y);
+    } else { this.cam.ground = null; this.cam.focus = null; this.cam.groundMax = null; this.cam.gz = 0; }
   }
 
   /** 起動の画面で、最初のフレームに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */
@@ -740,7 +741,7 @@ export class Renderer {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったまとめ絵は、空けない
     // 地面の WebGL の文脈を失ったら、地面は平らに描くので、画面に写す点も持ち上げない（持ち上げたままだと物が宙に浮く）。
-    if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
+    if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.focus = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
     // 物の雪は、地面の雪の段の替わり目に合わせる（替わり目の間は前の段で、新しい段の絵を地面と同じ濃さで重ねる：drawModel）。

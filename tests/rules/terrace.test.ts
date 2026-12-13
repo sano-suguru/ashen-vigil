@@ -20,12 +20,13 @@ describe('坂の段', () => {
     expect(TERRACE).toBeLessThan(CLIFF_STEP);
   });
 
-  test('坂では足元が段の高さに乗り、なめらかな高さから半段より離れない', () => {
+  test('坂では足元が段の高さに乗り、なめらかな高さより高くならず、一段より下がらない', () => {
     const lift = new LiftField(slope(0.3), 2000, 2000);
     for (let y = 300; y < 500; y += 0.7) {
-      const z = lift.stepped(500, y);
+      const z = lift.stepped(500, y), at = lift.at(500, y);
       expect(Math.abs(z / TERRACE - Math.round(z / TERRACE))).toBeLessThan(1e-6);
-      expect(Math.abs(z - lift.at(500, y))).toBeLessThanOrEqual(TERRACE / 2 + 1e-6);
+      expect(z).toBeLessThanOrEqual(at + 1e-9);
+      expect(at - z).toBeLessThan(TERRACE);
     }
   });
 
@@ -57,5 +58,19 @@ describe('坂の段', () => {
     } as unknown as CliffMap;
     const lift = new LiftField(map, 2000, 2000);
     for (let y = 600 - TERRACE_NEAR + 1; y < 600 + TERRACE_NEAR - 1; y += 0.5) expect(lift.stepped(500, y)).toBeCloseTo(lift.at(500, y), 6);
+  });
+
+  test('崖が坂へ消える先でも、壁の近くの段は急に切り替わらない', () => {
+    // 壁の等高線 y = 600 の立ち具合が、x とともに 0.3 から 0 へ下がる（崖の消える先）。
+    const map = {
+      lift: (x: number, y: number, w?: CliffWall) => {
+        if (w) { w.d = -48; w.a = Math.max(0, 0.3 - x / 2000); w.v = y - 600; w.nx = 0; w.ny = -1; w.hard = 0.5; }
+        return 1.3 + y * 0.3;
+      },
+    } as unknown as CliffMap;
+    const lift = new LiftField(map, 2000, 2000);
+    let jump = 0, prev = lift.stepped(100, 603);
+    for (let x = 100.5; x < 700; x += 0.5) { const z = lift.stepped(x, 603); jump = Math.max(jump, Math.abs(z - prev)); prev = z; }
+    expect(jump).toBeLessThan(0.3);
   });
 });

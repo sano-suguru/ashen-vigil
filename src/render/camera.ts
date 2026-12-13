@@ -52,7 +52,9 @@ export class Camera {
   liftMax = 0;
   /** 矩形 (x0, y0)〜(x1, y1) の中の地面の見た目の高さの上限（ground を超えない値）。null なら liftMax を使う。 */
   groundMax: ((x0: number, y0: number, x1: number, y1: number) => number) | null = null;
-  /** 画面の真ん中に写す地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
+  /** 画面の真ん中に写す高さを寄せる先（追う相手の所の地面の高さ）。null なら ground。 */
+  focus: ((x: number, y: number) => number) | null = null;
+  /** 画面の真ん中に写す地面の高さ（追う相手の所の高さへ、位置と同じ速さで寄せる）。 */
   gz = 0;
 
   /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
@@ -95,7 +97,8 @@ export class Camera {
   jump(x: number, y: number): void {
     this.x = x;
     this.y = y;
-    if (this.ground) this.gz = this.ground(x, y);
+    const f = this.focus ?? this.ground;
+    if (f) this.gz = f(x, y);
   }
 
   update(dt: number, tx: number, ty: number): void {
@@ -103,7 +106,8 @@ export class Camera {
     // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置で覚えた絵を、止まっていても毎フレーム描き直す）。
     this.x = settle(this.x, tx, k);
     this.y = settle(this.y, ty, k);
-    if (this.ground) this.gz = settle(this.gz, this.ground(tx, ty), k);
+    const f = this.focus ?? this.ground;
+    if (f) this.gz = settle(this.gz, f(tx, ty), k);
     const target = this.aim();
     let d = target - this.angle;
     while (d > Math.PI) d -= Math.PI * 2;
