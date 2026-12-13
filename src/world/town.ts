@@ -4,6 +4,7 @@
 // 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
 import { Rng } from '../core/rng';
 import { TOWN_NEAR_RIVER, type TownKind } from './history';
+import { CELL as CELL_ } from '../game/constants';
 import { type Anchor, type Seg, segDistance } from './place';
 
 /** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
@@ -48,6 +49,8 @@ export interface TownEnv {
 }
 
 const TAU = Math.PI * 2;
+// 水車を向ける水を探す繰り返しで使う（読み込んだ値は、テストでは使うたびに問い合わせる形になり重いので、手元に写す）。
+const CELL = CELL_;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
 
@@ -64,7 +67,8 @@ function waterDir(x: number, y: number, env: TownEnv, reach: number, rays = 32, 
   for (let i = 0; i < rays; i++) {
     const a = i * (TAU / rays), wet = (d: number) => env.water(x + Math.cos(a) * d, y + Math.sin(a) * d) < 0;
     // 打ち切るのは、手前の乾いた所が今までの一番より遠くなってから（進む幅は境目を越えうるので、d で打ち切ると近い向きを取りこぼす）。
-    for (let prev = from, d = from; d <= reach && prev < bd;) {
+    // reach の所も必ず確かめる（町を選んだ時の「中心から TOWN_NEAR_RIVER の内に水」を、ここでも見落とさないように）。
+    for (let prev = from, d = from; prev < bd;) {
       const e = env.water(x + Math.cos(a) * d, y + Math.sin(a) * d);
       if (e < 0) {
         // 水に入った所と手前の乾いた所の間を詰める（進む幅は粗いので、詰めないと隣り合う向きが同じ遠さで並び、岸を斜めに向いた）。
@@ -73,17 +77,13 @@ function waterDir(x: number, y: number, env: TownEnv, reach: number, rays = 32, 
         if (hi < bd) { bd = hi; phi = a; }
         break;
       }
+      if (d >= reach) break;
       prev = d;
-      d += Math.max(4, e);
+      // 水までの距離はマスの真ん中から測った値を混ぜた物で、本当より最大でマスほど大きく出るので、その分を控えて進む（細い川を飛び越さない）。
+      d = Math.min(reach, d + Math.max(4, e - CELL));
     }
   }
   return phi;
-}
-
-/** 水車をいちばん近い水へ向ける回転（reach の内に水がなければ null）。 */
-function towardWater(x: number, y: number, env: TownEnv, reach: number): number | null {
-  const phi = waterDir(x, y, env, reach);
-  return phi == null ? null : millRot(phi);
 }
 
 /**
@@ -331,7 +331,12 @@ function markSpot(
           const e = env.water(p.x, p.y);
           // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
           // 水車は、置いた所からいちばん近い水へ（川が斜めに流れると、中心から見た向きと岸の向きがずれる）。
-          if (e >= 26) return { ...p, rot: kind === 'mill' ? towardWater(p.x, p.y, env, w.d) ?? millRot(w.a) : doorRot(w.a + Math.PI), reach: w.d };
+          // 向けるのは川の側の水だけ（町の向こう側の池へ向けると、水車が町の中を向く）。
+          if (e >= 26) {
+            if (kind !== 'mill') return { ...p, rot: doorRot(w.a + Math.PI) };
+            const phi = waterDir(p.x, p.y, env, w.d);
+            return { ...p, rot: millRot(phi != null && Math.cos(phi - w.a) > 0 ? phi : w.a), reach: w.d };
+          }
         }
       }
       // 水車小屋は、川が町の円の外（TOWN_NEAR_RIVER の内）にあっても、川の側の町の外れに建てる。聖堂の跡から離し、
@@ -365,6 +370,10 @@ function markSpot(
         const p = at(a, R * 0.75), e = env.water(p.x, p.y);
         if (e > dw) { dw = e; driest = p; }
         if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || e < MARK_R) continue;
+        // 中心との間に水がある所（川の向こう岸）にも建てない。
+        let dry = true;
+        for (let d = 0; dry && d <= R * 0.75; d += 8) dry = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d) >= 0;
+        if (!dry) continue;
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
