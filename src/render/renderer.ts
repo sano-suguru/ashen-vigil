@@ -24,8 +24,8 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
-import { RELIC, DROP_KINDS } from '../art/scatter';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
@@ -34,7 +34,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -124,6 +124,8 @@ const BUBBLE_LH = 16;
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
+/** 閉ざした家の寝床の真ん中（家の模型の真ん中から、向きに沿った横 u・前後 v。art/scatter.ts の barredHut）と、藁の上の高さ。 */
+const BED_U = 0.5, BED_V = 0.5, BED_Z = 4;
 /** 場面の鴉の描く大きさ（模型に掛ける）。 */
 const CROW_SCALE = 1.3;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
@@ -285,7 +287,7 @@ function treeLook(g: Game, p: Prop, season: number): number {
 }
 
 // 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
-const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__;
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -516,6 +518,8 @@ export class Renderer {
   private shadowCtx: CanvasRenderingContext2D | null = null;
   /** 影の絵に雲の影を引いた写し（雲は毎フレーム流れるので、影の絵は残したまま、こちらで引く）。 */
   private shadowWork: HTMLCanvasElement | null = null;
+  /** 雲の影がかかる、日の影の四角（boxes の中の位置）。毎フレーム使い回す。 */
+  private veiled: number[] = [];
   /** このフレームに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
   private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
@@ -2192,8 +2196,12 @@ export class Renderer {
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
     this.frameCloudMask = !!mask;
+    // 雲の影がかかっていない四角は引かない（引いても変わらない。晴れて雲の少ない日は、写しを作らずに済むことも多い）。
+    const veiled = this.veiled;
+    veiled.length = 0;
+    if (mask) for (let i = 0; i < boxes.length; i += 4) if (this.clouds.coversIn(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3])) veiled.push(i);
     let src = cv;
-    if (mask || figs.cvs.length) {
+    if (veiled.length || figs.cvs.length) {
       const wk = (this.shadowWork ??= document.createElement('canvas'));
       const wc = wk.getContext('2d')!;
       wc.setTransform(1, 0, 0, 1, 0, 0);
@@ -2219,15 +2227,17 @@ export class Renderer {
       wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
       for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
-      if (mask) wc.globalCompositeOperation = 'destination-out';
-      wc.imageSmoothingEnabled = true;
-      // 雲の影の絵は画面いっぱいに引き伸ばす。四角ごとに、その四角に写る所だけを引き伸ばして引く。
-      if (mask) {
-        const kx = mask.width / W, ky = mask.height / H;
-        for (let i = 0; i < boxes.length; i += 4) {
+      // 雲の影の絵は画面いっぱいに引き伸ばす。雲のかかる四角ごとに、その四角に写る所だけを引き伸ばして引く。
+      if (mask && veiled.length) {
+        wc.globalCompositeOperation = 'destination-out';
+        wc.imageSmoothingEnabled = true;
+        wc.globalAlpha = mask.fade;
+        const { kx, ky, x0, y0 } = mask;
+        for (const i of veiled) {
           const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
-          wc.drawImage(mask, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
+          wc.drawImage(mask.cv, (x - x0) * kx, (y - y0) * ky, w * kx, h * ky, x, y, w, h);
         }
+        wc.globalAlpha = 1;
       }
       wc.globalCompositeOperation = 'source-over';
       src = wk;
@@ -2244,6 +2254,38 @@ export class Renderer {
     sc.setTransform(1, 0, 0, 1, 0, 0);
     const b = this.shadowBoxes;
     for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  }
+
+  /**
+   * 閉ざした家の寝床の骸を、家の内の形（壁のいちばん低い上の縁の高さで見た、壁の内側の四角）で切って描く。
+   * 骸は家の後に重ねるので、切らないと手前の壁の上に骸がかかる。壁の内の形の中なら、手前の壁より奥で、奥の壁より手前にある。
+   */
+  private drawBed(it: { x: number; y: number; rot: number }, bed: { sp: ReturnType<typeof abedFigure>; x: number; y: number }): void {
+    // 家の模型は 16 の向きに丸めて焼くので、切る形も同じ向きで、焼いた絵と同じ写し方（stack.ts の bake）で画面に置く（カメラを回している間もずれない）。
+    const A = angleIndex(this.cam.angle + it.rot) * ((Math.PI * 2) / ANGLE_STEPS), c = Math.cos(A), sn = Math.sin(A), k = this.cam.zoom, ctx = this.ctx;
+    const o = this.cam.toScreen(it.x, it.y, HUT_WALL_Z), path = new Path2D();
+    [[-HUT_IN_U, -HUT_IN_V], [HUT_IN_U, -HUT_IN_V], [HUT_IN_U, HUT_IN_V], [-HUT_IN_U, HUT_IN_V]].forEach(([u, v], i) => {
+      const px = o.x + (u * c - v * sn) * k, py = o.y + (u * sn + v * c) * SQ * k;
+      if (i) path.lineTo(px, py); else path.moveTo(px, py);
+    });
+    path.closePath();
+    ctx.save(); ctx.clip(path);
+    const nOn = this.normalsOn && ctx === this.sctx;
+    if (nOn) { this.nctx.save(); this.nctx.clip(path); }
+    this.drawSprite(bed.sp, bed.x, bed.y, BED_Z);
+    if (nOn) this.nctx.restore();
+    ctx.restore();
+  }
+
+  /**
+   * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。家の模型も人の絵も、カメラの回りを含めて同じ 16 の向きに丸めて
+   * 焼くので、家の向きを 16 の向きに揃えておけば（world.ts）、カメラを回している間も骸は寝床に沿う。
+   * 家の後ろに主人公がいる時、骸は主人公の上に描かれるが、隠れた主人公の輪郭は家の形の所に一番上の層で描く（endXray）ので、骸の上にも出る。
+   */
+  private bedOf(it: { x: number; y: number; rot: number }, i: number): { sp: ReturnType<typeof abedFigure>; x: number; y: number } {
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot);
+    const step = viewStep(worldStep(it.rot), this.cam.angle);
+    return { sp: abedFigure(i % 2 ? 'm' : 'f', 'elder', step), x: it.x + BED_U * c - BED_V * sn, y: it.y + BED_U * sn + BED_V * c };
   }
 
   /**
@@ -2516,18 +2558,21 @@ export class Renderer {
       return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
     };
     g.world.sceneItems.forEach((it, i) => {
-      // 空の蔵は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、縁のどこかが集落に覆われたら隠す（塞ぐのをやめる world.ts と同じ決まり）。
-      const shed = it.thing === 'granary';
+      // 建物の場面の物（空の蔵・鐘の台・閉ざした家）は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、
+      // 縁のどこかが集落に覆われたら隠す（塞ぐのをやめる world.ts と同じ決まり）。
+      const shed = !!SOLID_SCENE_[it.thing];
       if (!inView(it.x, it.y, shed ? PROP_MARGIN : 20)) return;
       if (it.purified && !g.world.sites[it.site]?.purified) return;
+      if (it.cleared) return; // 集落に覆われて片付いた物（建物と、鐘の台と共に片付いた綱を握る骸）
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
-      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved') {
+      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
-        // 飢えた骸は置いた向きのまま描く（重ならない向きを world.ts で選んでいる）。
-        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.thing === 'starved' ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
+        // 飢えた骸と鐘を鳴らし続けた者は、置いた向きのまま描く（重ならない向き・綱を握る向きを world.ts で選んでいる）。
+        const asLaid = it.thing === 'starved' || it.thing === 'forsaken';
+        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(asLaid ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
-        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : shroudFigure(sex, age, step);
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
@@ -2535,15 +2580,18 @@ export class Renderer {
       // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
-      if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary' || it.thing === 'crow') {
-        // 破られた囲い・焼け落ちた梁・空の蔵・とまった鴉は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
-        // 空の蔵は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
+      if (it.thing === 'breach' || it.thing === 'charbeam' || shed || it.thing === 'crow') {
+        // 破られた囲い・焼け落ちた梁・建物・とまった鴉は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+        // 建物は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
         // 鴉は骸と並べて読めるよう、模型より一回り大きく描く（小さいと暗い地面の点にしか見えない）。
-        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), occ = it.thing === 'granary', see = occ && key > kKey, sc = it.thing === 'crow' ? CROW_SCALE : 1;
+        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), see = shed && key > kKey, sc = it.thing === 'crow' ? CROW_SCALE : 1;
+        // 閉ざした家の寝床の骸は、家の壁と床の上に描く（別に並べると、家の床が骸の上に塗られる）。頭は寝床の奥の端。
+        const bed = it.thing === 'barredhut' ? this.bedOf(it, i) : null;
         list.push({ key, draw: () => {
-          this.occluding = occ;
+          this.occluding = shed;
           this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, sc, see);
           this.occluding = false;
+          if (bed) this.drawBed(it, bed);
         }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, sc) });
         return;
       }

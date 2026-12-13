@@ -598,9 +598,14 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const roof = m.shingleRoof;
   const courses = roof && res >= 2 ? shingleCourses(roof, res) : null;
   const tilt = roof ? Math.atan(roof.slope) : 0;
-  const nx = c * Math.sin(tilt), ny = s * Math.sin(tilt);
-  const west = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
-  const east = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
+  // 棟が東西に通る屋根は、棟を横切る向き（across）が y、棟に沿う向きが x になる。
+  // 視線は層の中を (s, c) の向きに進むので、その成分も入れ替える。
+  const ridgeAlongX = roof?.axis === 'x';
+  const rayA = ridgeAlongX ? c : s, rayL = ridgeAlongX ? s : c;
+  // 斜面の向き（画面の向きに回した、棟から軒へ下る向き）。棟を横切る座標の小さい側（lo）と大きい側（hi）。
+  const nx = (ridgeAlongX ? -s : c) * Math.sin(tilt), ny = (ridgeAlongX ? c : s) * Math.sin(tilt);
+  const slopeLo = roof ? packNormal(-nx, -ny, Math.cos(tilt)) : 0;
+  const slopeHi = roof ? packNormal(nx, ny, Math.cos(tilt)) : 0;
   const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   // 層の中の位置（ボクセル単位の小数）。ボクセルより細かい模様に使う。
   const mapLx = new Float32Array(W * H), mapLy = new Float32Array(W * H);
@@ -745,23 +750,25 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const mat = mt[si];
         if (roof && (mat === MAT.shingle || mat === MAT.snowShingle)) {
           // 層の上端を斜面で切る。棟からの距離で板の段を決め、層の厚みの違いを隠す。
-          const dx = lx - roof.ridgeX;
+          // la：棟を横切る向きの位置、ll：棟に沿う向きの位置（棟が南北なら x と y）。
+          const la = ridgeAlongX ? ly : lx, ll = ridgeAlongX ? lx : ly;
+          const dA = la - roof.ridge;
           // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
-          const t = 2 * (ly - roof.yMin) / (roof.yMax - roof.yMin) - 1;
-          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dx) / roof.halfWidth);
-          const height = (roof.peak - sag - drop - Math.abs(dx) * roof.slope) * res;
+          const t = 2 * (ll - roof.lo) / (roof.hi - roof.lo) - 1;
+          const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dA) / roof.halfWidth);
+          const height = (roof.peak - sag - drop - Math.abs(dA) * roof.slope) * res;
           const depth = height - lz;
           if (depth < 0) continue;
           // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
-          const side = dx < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
-          const span = SQ + side * s * roof.slope;
+          const side = dA < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
+          const span = SQ + side * rayA * roof.slope;
           const travel = span < 0.25 ? 0 : depth / span;
-          const across = Math.max(0, side * (dx * res + s * travel));
-          const alongRoof = ly * res + c * travel;
+          const across = Math.max(0, side * (dA * res + rayA * travel));
+          const alongRoof = ll * res + rayL * travel;
           const cs = courses![sideIdx], last = cs.of.length - 1;
           // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
-          const slip = side > 0 ? roof.slipEast : roof.slipWest;
+          const slip = side > 0 ? roof.slipHi : roof.slipLo;
           const worn = alongRoof >= slip[0] * res && alongRoof < slip[1] * res;
           const slipped = worn && across >= cs.top[3];
           const boardY = slipped ? Math.max(cs.top[3], across - 1) : across;
@@ -773,12 +780,12 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           let hang = false;
           if (course > 0 && v === 0 && !slipped) {
             const up = course - 1, upPlank = Math.floor((alongRoof + (up & 1) * SHINGLE_W / 2) / SHINGLE_W);
-            if (hash3(upPlank, up * 2 + sideIdx, 76) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
+            if (hash3(upPlank, up * 2 + sideIdx, 76 + roof.seed * 101) < 0.12 + 0.03 * up + (worn ? 0.2 : 0)) { course = up; plank = upPlank; hang = true; }
           }
           dMat[o] = 0;
           // 斜面との交点が軒の外に出る時だけ側面の影を付ける。
-          const edge = across >= roof.halfWidth * res || alongRoof < roof.yMin * res || alongRoof >= roof.yMax * res;
-          n32[o] = edge ? sn[si] : dx < 0 ? west : east;
+          const edge = across >= roof.halfWidth * res || alongRoof < roof.lo * res || alongRoof >= roof.hi * res;
+          n32[o] = edge ? sn[si] : dA < 0 ? slopeLo : slopeHi;
           // たわみで上の板が丸ごと切れる所も、表面に載った雪は残す。軒の断面は木のまま。
           if (!edge && mat === MAT.shingle && cov[si]) {
             const above = present(vx, vy, z + 1);
@@ -793,15 +800,15 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           }
           // 一枚の中で層ごとの色や影が混じらないよう、板の中央から色を取る。
           const pitch = cs.pitch[course], offset = (course & 1) * SHINGLE_W / 2;
-          const tx = Math.floor(roof.ridgeX + side * (cs.top[course] + pitch / 2) / res);
-          const ty = Math.max(roof.yMin, Math.min(roof.yMax - 1, Math.floor(((plank + 0.5) * SHINGLE_W - offset) / res)));
-          const tz = Math.floor(roof.peak - Math.abs(tx + 0.5 - roof.ridgeX) * roof.slope) - 1 - drop;
-          const color = cellCol(tx, ty, tz, mat);
+          const ta = Math.floor(roof.ridge + side * (cs.top[course] + pitch / 2) / res);
+          const tl = Math.max(roof.lo, Math.min(roof.hi - 1, Math.floor(((plank + 0.5) * SHINGLE_W - offset) / res)));
+          const tz = Math.floor(roof.peak - Math.abs(ta + 0.5 - roof.ridge) * roof.slope) - 1 - drop;
+          const color = ridgeAlongX ? cellCol(tl, ta, tz, mat) : cellCol(ta, tl, tz, mat);
           const base = color < 0 ? td[si] : rgba(color);
           const u = Math.floor(alongRoof + offset - plank * SHINGLE_W);
           // 段の高さが違っても、板の上端・明るい縁・下端の並びは同じにする。
           const row = hang || v >= pitch - 1 ? 3 : v === pitch - 2 ? 2 : v === 0 ? 0 : 1;
-          o32[o] = mulRgba(base, shingleShade(u, row, course, plank, side, Math.floor(alongRoof), slipped));
+          o32[o] = mulRgba(base, shingleShade(u, row, course, plank, side, Math.floor(alongRoof), slipped, roof.seed));
           continue;
         }
         n32[o] = top ? tn[si] : sn[si];
@@ -1048,7 +1055,15 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
 
 /** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale, 0)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return bakedKey(name, variant, ai, ruin, cut, scale, 0) + sunSuffix(sunIdx, ux, uy);
+}
+/** 影の鍵の、日の部分。描く物ごとに数を文字にすると重いので、日の向きの刻みごとに覚えておく（日の伸びが変われば作り直す）。 */
+const sunSuffixes = new Map<number, { ux: number; uy: number; s: string }>();
+function sunSuffix(sunIdx: number, ux: number, uy: number): string {
+  const i = (sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS;
+  let e = sunSuffixes.get(i);
+  if (!e || e.ux !== ux || e.uy !== uy) sunSuffixes.set(i, (e = { ux, uy, s: `:${i}:${ux.toFixed(3)}:${uy.toFixed(3)}` }));
+  return e.s;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
@@ -1222,12 +1237,12 @@ const PANE_HI = rgba(0xffbc67), PANE_LO = rgba(0xe69249);
  * 板葺きの小屋。木目と欠けは板ごとに、雨だれは段をまたいで同じ位置に描く。
  * 割れと雨だれは、雨水と日を長く受ける所に寄せる（§15）：軒に近い段ほど、ずり下がった板（すき間から水が回る）ほど多い。
  */
-function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean): number {
+function shingleShade(u: number, v: number, course: number, plank: number, side: number, along: number, slipped: boolean, seed: number): number {
   if (course === 0 && v < 2) return v === 0 ? 1.32 : 0.8;
-  // 東西の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
+  // 棟の両側の斜面で別の板にする（棟の段 course 0 でも分かれるように）。
   const row = course * 2 + (side > 0 ? 1 : 0);
-  const grain = 1 + Math.floor(hash3(plank, row, 71) * 4);
-  const split = u === grain && hash3(plank, row, 72) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
+  const grain = 1 + Math.floor(hash3(plank, row, 71 + seed * 101) * 4);
+  const split = u === grain && hash3(plank, row, 72 + seed * 101) < 0.08 + 0.05 * course + (slipped ? 0.3 : 0);
   // 板の下端に欠けを入れ、割れ目は木目に沿って一つ上まで伸ばす。
   if (v === 3) return split ? 0.62 : 0.81;
   if (u === 0) return 0.86;
@@ -1235,7 +1250,7 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   if (u === grain && v > 0) f *= split ? 0.72 : 1.24;
   else if (u === grain + 1 && v < 2) f *= 0.88;
   // 同じ筋を流れる水で、軒に近い板ほど黒ずむ。
-  if (course >= 3 && hash3(along, side, 73) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
+  if (course >= 3 && hash3(along, side, 73 + seed * 101) < (slipped ? 0.6 : 0.16)) f *= 1 - 0.035 * (course - 2);
   return f;
 }
 
@@ -1243,7 +1258,7 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
 const SHINGLE_W = 6;
 
 /**
- * 板屋根の段（東西の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
+ * 板屋根の段（棟の両側の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
  * 雨を受けて傷み、葺き直した軒寄りの段ほど揃わない。棟の段だけは揃える。
  * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。
  */
@@ -1252,7 +1267,7 @@ export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res
   return [0, 1].map((side) => {
     const of = new Int16Array(len), top: number[] = [], pitch: number[] = [];
     for (let y = 0, c = 0; y < len; c++) {
-      const h = hash3(c, side, 74), odd = Math.min(0.3, 0.06 + 0.04 * c);
+      const h = hash3(c, side, 74 + roof.seed * 101), odd = Math.min(0.3, 0.06 + 0.04 * c);
       const p = c === 0 ? 4 : h < odd ? 3 : h > 1 - odd ? 5 : 4;
       top.push(y);
       pitch.push(p);
