@@ -58,9 +58,10 @@ describe('畑の模型', () => {
 
   test('溝は一本ずつ揺れるので、隣の溝とくっついて二行続きの溝にならない', () => {
     const m = buildModel('farm', 0);
-    for (let x = 5; x <= 34; x++)
-      // 入り口の踏み跡（南の端の数行）は畝のない平らな土なので、その北で見る。
-      for (let y = 3; y <= 22; y++) {
+    // 枕地（東西の端）と入り口の踏み跡（x 15..24 の南の数行）は畝のない平らな土なので、そこを除いた畑全体で見る。
+    for (let x = 5; x <= 35; x++)
+      for (let y = 2; y <= 28; y++) {
+        if (x >= 15 && x <= 24 && y >= 22) continue;
         const furrow = (yy: number): boolean => !ridge(m, x, yy);
         expect(furrow(y) && furrow(y + 1), `${x},${y}`).toBe(false);
       }

@@ -1650,9 +1650,15 @@ function farm(v: number): VoxelModel {
   // 畑の作り（畝・枕地・踏み跡・地味）は、作物が育っても変わらないので、育ちの段によらない種で決める。
   const L = 401;
   // 溝 k は y = fy0 + 3k + ずれ。ずれ（-1..1）は溝ごとに、東西へゆっくり変わる（隣の溝とは少なくとも一行の畝で分かれる）。
+  const rawDrift = (x: number, k: number): number => Math.floor(vn(x, k * 5, 0, 16, L + 11) * 2.999) - 1;
+  // 北の溝が南へずれた所では、すぐ南の溝は北へずれない（間が一行しかないと畝が消え、溝が二行続く）。
+  const drift = (x: number, k: number): number => {
+    const d = rawDrift(x, k);
+    return d === -1 && k > 0 && rawDrift(x, k - 1) === 1 ? 0 : d;
+  };
   const furrowAt = (x: number, y: number): number => {
     for (let k = Math.floor((y - fy0 - 1) / 3); k <= Math.floor((y - fy0 + 1) / 3); k++)
-      if (k >= 0 && y === fy0 + 3 * k + Math.floor(vn(x, k * 5, 0, 16, L + 11) * 2.999) - 1) return k;
+      if (k >= 0 && y === fy0 + 3 * k + drift(x, k)) return k;
     return -1;
   };
   const headland = (x: number): boolean => x < fx0 + 2 + (hh(0, 0, 4, L) < 0.5 ? 1 : 0) || x > fx1 - 2;
