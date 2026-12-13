@@ -74,6 +74,17 @@ uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
 uniform highp sampler2D u_h;
+// まわりの八つの塊の絵（坂の板が塊の外にかかる時に引く）。順は (-1,-1) (0,-1) (1,-1) (-1,0) (1,0) (-1,1) (0,1) (1,1)。u_has はあるか。
+uniform sampler2D u_n0;
+uniform sampler2D u_n1;
+uniform sampler2D u_n2;
+uniform sampler2D u_n3;
+uniform sampler2D u_n4;
+uniform sampler2D u_n5;
+uniform sampler2D u_n6;
+uniform sampler2D u_n7;
+uniform vec4 u_has0;
+uniform vec4 u_has1;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -82,13 +93,27 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
+/** 世界の点 q の、焼いた地面の絵（塊の外はまわりの塊の絵）。まわりの塊の絵がなければ、画素のその場の絵。 */
+vec4 ground(vec2 q) {
+  vec2 uv = (q - u_org) / ${CHUNK.toFixed(1)}, side = floor(uv), f = uv - side;
+  if (side == vec2(0.0)) return texture(u_tex, uv);
+  if (side == vec2(-1.0, -1.0) && u_has0.x > 0.0) return texture(u_n0, f);
+  if (side == vec2(0.0, -1.0) && u_has0.y > 0.0) return texture(u_n1, f);
+  if (side == vec2(1.0, -1.0) && u_has0.z > 0.0) return texture(u_n2, f);
+  if (side == vec2(-1.0, 0.0) && u_has0.w > 0.0) return texture(u_n3, f);
+  if (side == vec2(1.0, 0.0) && u_has1.x > 0.0) return texture(u_n4, f);
+  if (side == vec2(-1.0, 1.0) && u_has1.y > 0.0) return texture(u_n5, f);
+  if (side == vec2(0.0, 1.0) && u_has1.z > 0.0) return texture(u_n6, f);
+  if (side == vec2(1.0, 1.0) && u_has1.w > 0.0) return texture(u_n7, f);
+  return texture(u_tex, v_uv);
+}
 void main() {
   vec4 c = texture(u_tex, v_uv);
   float s = length(v_g);
   // 傾いた面に焼いた地面の絵をそのまま貼ると、ドットが斜めの筋に引き伸ばされた。地面の点（1 単位）ごとに、点の真ん中の高さの
   // 小さな平らな板として描く：画面のこの点に写る板を、写る点から求め直して探す。平らな所では、そのままの絵と同じになる。
-  // 板の高さは点の真ん中で測る（u_h）ので、隣り合う画素で同じ点を選ぶ。崖の壁とその縁は、下で別に塗る。
-  if (s > 1e-4 && !(v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0)) {
+  // 板の高さは点の真ん中で測る（u_h）ので、隣り合う画素で同じ点を選ぶ。崖の壁と土台の石積みは、下でこの上から塗る。
+  if (s > 1e-4) {
     vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
     // 写る点のまわりの点を候補にし、その点の板がこの画素に写るもののうち、カメラにいちばん近い（d の向きに進んだ）ものを選ぶ。
     // 坂が急な所では、板が重なる画素も、どの板も写らない隙間もある。
@@ -110,9 +135,7 @@ void main() {
         }
       }
     if (best < -1e8) q = gapq;
-    vec2 uv = (q - u_org) / ${CHUNK.toFixed(1)};
-    // 塊の外は引かない（塊の絵の端が引き伸ばされる）。そこはその場の点のまま。
-    if (uv == clamp(uv, 0.0, 1.0)) c = texture(u_tex, uv);
+    c = ground(q);
   }
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
@@ -234,7 +257,8 @@ export interface GlChunk {
 
 type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
 /** n：三角の頂点の番号の数（平らな所を大きな三角でまとめるので、塊ごとに違う）。 */
-type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture; gen: number; seen: number; n: number };
+/** h：点ごとの高さの絵（まるごと平らな塊は null）。 */
+type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; gen: number; seen: number; n: number };
 
 /**
  * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
@@ -250,6 +274,19 @@ export class GroundGL {
   private readonly vtx = new Float32Array(MN * MN * STRIDE);
   private readonly ix = new Uint32Array((MN - 1) * (MN - 1) * 6);
   private readonly hv = new Float32Array(HN * HN);
+  /** 描く塊を番号で引く（まわりの塊の絵を渡すため。描くたびに作り直す）。 */
+  private readonly byKey = new Map<number, GlChunk>();
+  private readonly has = [0, 0, 0, 0, 0, 0, 0, 0];
+  private blankTex: WebGLTexture | null = null;
+
+  /** 何もない 1×1 の絵（渡す絵のない単位に結ぶ。何も結ばない単位があると、ブラウザが描くたびに警告を出す）。 */
+  private blank(): WebGLTexture {
+    if (this.blankTex) return this.blankTex;
+    const gl = this.gl, t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return (this.blankTex = t);
+  }
   private readonly loc: Record<string, WebGLUniformLocation | null> = {};
   private readonly aP: number;
   private readonly aG: number;
@@ -296,7 +333,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -329,6 +366,10 @@ export class GroundGL {
     gl.uniform2f(this.loc.u_size, w, h);
     gl.uniform1i(this.loc.u_tex, 0);
     gl.uniform1i(this.loc.u_h, 1);
+    for (let i = 0; i < 8; i++) gl.uniform1i(this.loc[`u_n${i}`], 2 + i);
+    const byKey = this.byKey;
+    byKey.clear();
+    for (const c of chunks) if (c.img) byKey.set(c.cx + c.cy * 4096, c);
     gl.activeTexture(gl.TEXTURE0);
     gl.enableVertexAttribArray(this.aP);
     gl.enableVertexAttribArray(this.aG);
@@ -346,7 +387,16 @@ export class GroundGL {
       gl.vertexAttribPointer(this.aG, 2, gl.FLOAT, false, STRIDE * 4, 12);
       gl.vertexAttribPointer(this.aW, 3, gl.FLOAT, false, STRIDE * 4, 20);
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, mm.h);
+      gl.bindTexture(gl.TEXTURE_2D, mm.h ?? this.blank());
+      const has = this.has;
+      for (let i = 0; i < 8; i++) {
+        const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
+        gl.activeTexture(gl.TEXTURE2 + i);
+        gl.bindTexture(gl.TEXTURE_2D, nc ? this.texture(`${layer}:${nk}`, nc.gen, nc.img!) : this.blank());
+        has[i] = nc ? 1 : 0;
+      }
+      gl.uniform4f(this.loc.u_has0, has[0], has[1], has[2], has[3]);
+      gl.uniform4f(this.loc.u_has1, has[4], has[5], has[6], has[7]);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
@@ -359,9 +409,11 @@ export class GroundGL {
    * 待つと、人物は新しい高さに立つのに、地面は数フレーム古い高さのまま描かれる。
    */
   forget(x0: number, y0: number, x1: number, y1: number): void {
-    // 網の点の傾きは隣の点（MESH 先）の高さからも測るので、その分広く見る。
-    const cx0 = Math.floor((x0 - MESH) / CHUNK), cx1 = Math.floor((x1 + MESH) / CHUNK);
-    const cy0 = Math.floor((y0 - MESH) / CHUNK), cy1 = Math.floor((y1 + MESH) / CHUNK);
+    // 網の点の傾きは隣の点（MESH 先）の高さからも測り、点ごとの高さの絵は塊のまわり HM まで入れる（高さは覚えた点の間を
+    // 補うので、その間隔 2 の分も）。その分広く見る。
+    const R = Math.max(MESH, HM) + 2;
+    const cx0 = Math.floor((x0 - R) / CHUNK), cx1 = Math.floor((x1 + R) / CHUNK);
+    const cy0 = Math.floor((y0 - R) / CHUNK), cy1 = Math.floor((y1 + R) / CHUNK);
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
         const mm = this.meshes.get(cx + cy * 4096);
@@ -393,7 +445,7 @@ export class GroundGL {
   sweep(): void {
     const gl = this.gl, old = this.frame - KEEP_FRAMES;
     for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); gl.deleteTexture(mm.h); this.meshes.delete(k); }
+    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); if (mm.h) gl.deleteTexture(mm.h); this.meshes.delete(k); }
     this.frame++;
   }
 
@@ -445,24 +497,36 @@ export class GroundGL {
               }
             }
         }
-    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, h: gl.createTexture()!, gen: c.gen, seen: this.frame, n: 0 }));
+    if (!mm) this.meshes.set(key, (mm = { buf: gl.createBuffer()!, idx: gl.createBuffer()!, h: null, gen: c.gen, seen: this.frame, n: 0 }));
     mm.gen = c.gen;
     mm.n = m;
-    const hv = this.hv;
-    for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) hv[i + j * HN] = lift.at(x0 - HM + i + 0.5, y0 - HM + j + 0.5);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, mm.h);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, HN, HN, 0, gl.RED, gl.FLOAT, hv);
-    gl.activeTexture(gl.TEXTURE0);
+    // まるごと平らな塊は、坂の板を描かない（高さの傾きが 0）ので、点ごとの高さの絵を作らない。
+    if (flatBlock(v, 0, 0, MN - 1)) {
+      if (mm.h) { gl.deleteTexture(mm.h); mm.h = null; }
+    } else this.heights(mm, x0, y0);
+
     gl.bindBuffer(gl.ARRAY_BUFFER, mm.buf);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mm.idx);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix.subarray(0, m), gl.STATIC_DRAW);
     return mm;
+  }
+
+  /** 塊 (x0, y0) の、点ごとの点の真ん中の高さの絵（まわり HM まで）を作って mm.h に入れる。 */
+  private heights(mm: Mesh, x0: number, y0: number): void {
+    const gl = this.gl, hv = this.hv, lift = this.lift;
+    for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) hv[i + j * HN] = lift.at(x0 - HM + i + 0.5, y0 - HM + j + 0.5);
+    gl.activeTexture(gl.TEXTURE1);
+    if (!mm.h) {
+      mm.h = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, mm.h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else gl.bindTexture(gl.TEXTURE_2D, mm.h);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, HN, HN, 0, gl.RED, gl.FLOAT, hv);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   private texture(key: string, gen: number, img: HTMLCanvasElement): WebGLTexture {
