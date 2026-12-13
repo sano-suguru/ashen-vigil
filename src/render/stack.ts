@@ -1620,7 +1620,7 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
   if (ruin <= 0) {
     // 傷んでいない（焦げただけの）模型は欠けないので、層の上限を見て読むだけにする（焼く時にいちばん多く呼ばれる）。
     const vox = m.vox, w = m.w, wd = m.w * m.d, lim = Math.min(keepH, topZ - drop);
-    return (x, y, z) => (z >= lim ? 0 : vox[x + y * w + (z + drop) * wd]);
+    return (x, y, z) => (z >= lim ? 0 : vox[x + y * w + (z + drop) * wd] ?? 0);
   }
   return (x, y, z) => {
     if (z >= keepH) return 0;
