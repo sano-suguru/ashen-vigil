@@ -81,6 +81,26 @@ describe('描く向き', () => {
     expect(out.slice(at).every((d) => d === 3 || d === 4)).toBe(true);
   });
 
+  test('境目に沿ってジグザグに歩き、二つの向きに何分の一秒ずつ交互に留まっても、描く向きはすぐには戻らない', () => {
+    // 右（2）に 0.5 秒、前（0）に 0.3 秒ずつ交互に。どちらも FACE_HOLD 以上続く。6 秒。
+    const dirs = Array.from({ length: 360 }, (_, i) => ((i % 48) < 30 ? 2 : 0) as Dir);
+    const out = shown(dirs, dt);
+    expect(flips(out, dt).back).toBe(0);
+    expect(flips(out, dt).switches).toBeGreaterThan(0); // 固まったままにはならない
+  });
+
+  test('歩いて向きを変えた後、立ち止まって別の向きになれば、そこから歩き出す向きへはすぐ切り替わる', () => {
+    // 右（2）から前（0）へ歩いて切り替え、立ち止まって左（3）を向き、すぐ右へ歩き出す。右は左からの戻りではない。
+    let st = steadyDir<Dir>(undefined, 2, true, 0, 0);
+    st = steadyDir<Dir>(st, 0, true, 0, 0.1);
+    st = steadyDir<Dir>(st, 0, true, 1, 0.25);
+    expect(st.dir).toBe(0);
+    st = steadyDir<Dir>(st, 3, false, 1, 0.3);
+    expect(st.dir).toBe(3);
+    for (let t = 0.35, f = 2; t <= 0.6; t += 0.05, f++) st = steadyDir<Dir>(st, 2, true, f, t);
+    expect(st.dir).toBe(2);
+  });
+
   test('歩いていない時（立ち止まる・攻撃する）は、すぐその向きになる', () => {
     const dirs: Dir[] = [1, 1, 3, 3, 2];
     expect(shown(dirs, dt, false)).toEqual(dirs);

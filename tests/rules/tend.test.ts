@@ -10,7 +10,7 @@ import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import { herbalistCure, priestHeal } from '../../src/game/body';
 import { RING_R } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot, standSpot } from '../helpers/game';
 
 /** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
 function village(g: Game): Settlement {
@@ -507,7 +507,11 @@ describe('深手の姿（§40）', () => {
     const g = newGame();
     noRaids(g);
     const s = g.home;
-    const p = fieldSpot(g, s);
+    // 東へ歩く道の上が乾いて開けた野（浅い水に入ると足が重くなり、比べられない）。
+    const p = standSpot(g, s.x, s.y, 520, (x, y) => {
+      for (let dx = 0; dx <= 160; dx += 4) if (!Residents.canStand(g, x + dx, y) || g.world.waterEdge(x + dx, y) < 12) return false;
+      return true;
+    }) ?? fieldSpot(g, s);
     const pace = (hp: number) => {
       g.body.x = p.x; g.body.y = p.y;
       run(g, 0.2, { keepKnight: false, each: () => { g.body.hp = hp; }, input: () => walk(g, 1, 0) });

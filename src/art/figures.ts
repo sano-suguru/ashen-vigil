@@ -6,7 +6,7 @@
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
-import { resident, corpse, shroud, charred, starved, resTrail, RES_POSES, type Hold } from './stack/resident';
+import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
@@ -45,7 +45,7 @@ const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
-const SHROUD_TINT: [number, number, boolean] = [0x6e6a5e, 0.25, true];
+const SHROUD_TINT: [number, number, boolean] = [0x48463f, 0.2, true]; // 布の暗さを保つ（明るく寄せると、骨の山と同じ淡い塊になる）
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
@@ -216,6 +216,20 @@ export function starvedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', 
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
   const name = `starved:${sex}${age}`;
   return figure(name, step, (a) => layers(name, starved(l), a));
+}
+
+/** 見捨てられて一人で死んだ者の、野ざらしの骸（見捨てられた町の穢れの元。§51）。 */
+export function forsakenFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
+  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
+  const name = `forsaken:${sex}${age}`;
+  return figure(name, step, (a) => layers(name, forsaken(l), a));
+}
+
+/** 寝床で毛布をかけたまま骨になった者（見捨てられた町の、閉ざした家の中。§51）。 */
+export function abedFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
+  const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
+  const name = `abed:${sex}${age}`;
+  return figure(name, step, (a) => layers(name, abed(l), a));
 }
 
 /** 起き上がった住民（屍者の姿・その人の見た目に屍者の傷み）。 */

@@ -10,6 +10,7 @@ import * as Npc from '../../src/game/npc';
 import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
+import { ringR } from '../../src/game/ring';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -298,6 +299,80 @@ describe('誓いを破る（§29）', () => {
     expect(Oath.distrusted(g, r)).toBe(false);
   });
 
+  test('離れている間に、誓った集落が数字の夜襲で人を失う・柵を破られる時も、誓いを破ったことになる（夜明けに決まる被害も、その夜の被害）', () => {
+    for (const kill of [true, false]) {
+      const g = newGame();
+      noRaids(g);
+      const r = Hero.heroOf(g)!;
+      const s = g.home;
+      jumpToDusk(g);
+      g.body.x = s.x + Oath.AWAY_RANGE + 400;
+      g.body.y = s.y;
+      run(g, 1);
+      expect(g.detailed.has(s.id), '誓った集落は数字で進む').toBe(false);
+      // 柵だけ破れて死者の出ない強さか、死者も出る強さ。死霊はいない群れ。
+      const def = defenseOf(g, s);
+      s.raid = { budget: def + (kill ? 60 : 5), spawned: 0, size: 'normal', wraithShare: 0 };
+      const dead0 = g.rOf(s).length;
+      jumpToDawn(g);
+      if (kill) {
+        expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
+        expect(s.lossDay, '失ったのはその夜').toBe(g.clock.day - 1);
+      } else {
+        // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
+        expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
+      }
+      expect(Oath.distrusted(g, r)).toBe(true);
+    }
+  });
+
+  test('離れた夜に誓った集落で人が死んでも、夜の敵に殺されたのでなければ（感染・老い・飢え）誓いを破ったことにならない', () => {
+    const g = newGame();
+    noRaids(g);
+    const r = Hero.heroOf(g)!;
+    const s = g.home;
+    jumpToDusk(g);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    g.body.y = s.y;
+    run(g, 1);
+    expect(g.life.awayNight, '離れた夜として数えている').toBe(g.clock.day);
+    const old = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    Residents.die(g, old, '老衰');
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const prey = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(false);
+    // 夜の敵に殺されれば、人を失った夜として覚える。
+    jumpToDusk(g);
+    run(g, 1);
+    Residents.die(g, prey, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    jumpToDawn(g);
+    expect(Oath.distrusted(g, r)).toBe(true);
+  });
+
+  test('屍者の湧く場所（祭壇・墓所）で夜の敵に殺された人は、その集落の夜の被害に数えない。柵の外へ打って出た所なら数える', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, far); // 家の中なら出てから
+    const site = g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    far.x = site.x; far.y = site.y; // 祭壇・墓所で倒れた
+    s.lossDay = undefined;
+    Residents.die(g, far, '屍者に襲われた', false, true);
+    expect(s.lossDay).not.toBe(g.clock.day);
+    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, near);
+    near.x = s.x + ringR(s) + 100; near.y = s.y; // 柵のすぐ外（打って出た所）
+    Residents.die(g, near, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+  });
+
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
     const g = newGame();
     noRaids(g);
@@ -449,7 +524,7 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     const s = fencedOf(g);
     const n = knightOf(g, s)!;
     const kr = Npc.residentOf(g, n)!;
-    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal');
+    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal', 0); // 群れに死霊はいない（死霊の分は柵を叩かない）
     expect(kr.alive).toBe(false);
     expect(kr.deathCause).toContain('真っ先に');
     expect(n.gone).toBe(true);

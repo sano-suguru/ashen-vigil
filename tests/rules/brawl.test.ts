@@ -99,9 +99,13 @@ describe('予兆を見て応じる（§47）', () => {
     expect(Brawl.threatOf(g, m, 90)).toBeNull();
   });
 
-  /** 夜番の一人を持ち場で骸骨兵一体と向き合わせ、sec 秒の間に打たれた回数を返す（夜番は倒れないよう体力を保つ）。 */
-  function blows(skill: number, sec: number): number {
+  /**
+   * 夜番の一人を持ち場で骸骨兵一体と向き合わせ、sec 秒の間に打たれた回数を返す（夜番は倒れないよう体力を保つ）。
+   * 弾く・跳ぶはくじなので、trial ごとにくじの並びをずらして何度か試す。
+   */
+  function blows(skill: number, sec: number, trial: number): number {
     const g = newGame();
+    for (let i = 0; i < trial * 5; i++) g.rng.next();
     const s = village(g);
     jumpToDusk(g);
     g.undead.length = 0;
@@ -123,7 +127,8 @@ describe('予兆を見て応じる（§47）', () => {
   }
 
   test('骸骨兵と向き合うと、技の高い夜番は振りかぶりに気づいて弾くか跳ぶか盾で受け、技の低い夜番より打たれない', () => {
-    const low = blows(0, 10), high = blows(95, 10);
+    let low = 0, high = 0;
+    for (let t = 0; t < 6; t++) { low += blows(0, 10, t); high += blows(95, 10, t); }
     expect(low).toBeGreaterThan(0);
     expect(high).toBeLessThan(low);
   });

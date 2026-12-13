@@ -122,10 +122,20 @@ describe('地面を焼く', () => {
 
   test('冬は地面が雪の色になり、水のドットは冬でも雪にならない', () => {
     const g = newGame(), w = g.world;
-    // 水のかかる塊を探す。
-    let ck = -1;
-    for (let k = 0; k < w.ground.length && ck < 0; k++) if (w.ground[k] === G_WATER) ck = k;
-    const x = (ck % GRID_W) * CELL, y = Math.floor(ck / GRID_W) * CELL, cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+    // 水と草地がどちらもかかる塊を探す（水の塊が森の中にあると、雪の積もる草地がない）。
+    // 重い繰り返しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    const per = CHUNK / CELL, seen = new Set<number>(), W = GRID_W, WATER = G_WATER, GRASS = G_GRASS, gr = w.ground;
+    let cx = -1, cy = -1;
+    for (let k = 0; k < gr.length && cx < 0; k++) {
+      if (gr[k] !== WATER) continue;
+      const ccx = Math.floor((k % W) / per), ccy = Math.floor(Math.floor(k / W) / per), key = ccx + ccy * 4096;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let grass = 0;
+      for (let gy = ccy * per; gy < (ccy + 1) * per; gy++) for (let gx = ccx * per; gx < (ccx + 1) * per; gx++) if (gr[gx + gy * W] === GRASS) grass++;
+      if (grass > per * per * 0.1) { cx = ccx; cy = ccy; }
+    }
+    expect(cx).toBeGreaterThanOrEqual(0);
     const ground = new Ground(w);
     const before = bake(ground, w, cx, cy);
     ground.setSnow(SNOW_STEPS, []);
@@ -309,6 +319,39 @@ describe('雪の段の替わり目', () => {
       expect(ground.snowShown).toBe(3);
       expect(keys.every((key) => inner.chunks.get(key)!.c === next.get(key) && !inner.chunks.get(key)!.n)).toBe(true);
     } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('焼くべき塊がなくなったフレームで、延ばした焼く時間を戻す', () => {
+    const { ground, inner, view } = setup();
+    const hurried = inner as unknown as { hurry: boolean };
+    // 見えている所と、そのまわりの輪の塊。
+    const ring: number[] = [];
+    const cx0 = Math.floor(view.x0 / CHUNK) - 1, cx1 = Math.floor(view.x1 / CHUNK) + 1;
+    const cy0 = Math.floor(view.y0 / CHUNK) - 1, cy1 = Math.floor(view.y1 / CHUNK) + 1;
+    for (let cy = Math.max(0, cy0); cy <= Math.min(ground.rows - 1, cy1); cy++)
+      for (let cx = Math.max(0, cx0); cx <= Math.min(ground.cols - 1, cx1); cx++) ring.push(cx + cy * ground.cols);
+    const done = () => ring.every((key) => { const e = inner.chunks.get(key); return !!e && !e.stale; });
+    ground.setSnow(3, []);
+    // 塊を焼き終えるたびに、そのフレームの時間を使い切る（最後の塊を焼き終えた所で時間が切れる）。
+    let t = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => t++);
+    const baker = inner as unknown as { finishBake: (job: unknown) => unknown };
+    const real = baker.finishBake.bind(ground);
+    const finish = vi.spyOn(baker, 'finishBake').mockImplementation((job) => { t += 100; return real(job); });
+    try {
+      let frames = 0, hurried0 = false;
+      while (!done() && frames < 5000) {
+        ground.draw(ctx, M, view, 0);
+        frames++;
+        hurried0 ||= hurried.hurry;
+      }
+      expect(hurried0).toBe(true);
+      expect(done()).toBe(true);
+      expect(hurried.hurry).toBe(false);
+    } finally {
+      finish.mockRestore();
       clock.mockRestore();
     }
   });

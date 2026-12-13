@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -384,8 +384,6 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   }
   r.anim += dt * 6;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
-  else r.dir = dy < 0 ? 3 : 0;
   // 道が見つからず、まっすぐ歩いても進めない時は、着いたことにはしない（§31）。仕事のある人は、ほかの時と同じく長く近づけなければ
   //   諦める（すぐ諦めると、選び直した仕事もまた着けず、選び直しと道探しが何フレームかごとに続く）。仕事のない歩み（見張りの持ち場へ・
   //   手負いが聖堂へ退く・旅人が聖堂へ逃げる）は、すぐ近づけずに諦めたことにして知らせ、呼ぶ側はその場で立つ。道は引き直さない（pathFor と pathFail を残す）。
@@ -1507,7 +1505,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 着いたら、墓地・聖堂へ向かって片膝をつき、手を合わせて祈る（Motion.holdOf の 'pray'）。
         r.state = 'work';
         r.moving = false;
-        r.dir = 3;
         r.heading = -Math.PI / 2;
         const prev = t.t;
         t.t += dt;
@@ -2105,8 +2102,6 @@ export function deposit(g: Game, r: Resident): void {
 function faceToward(r: Resident, x: number, y: number): void {
   const dx = x - r.x, dy = y - r.y;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
-  if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
-  else r.dir = dy < 0 ? 3 : 0;
 }
 
 /** 鍛冶場の増築が済んだ：段を上げ、上がった日を覚える（これまでの早送りで、その年の段で描く。past.ts）。 */
@@ -3223,7 +3218,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   }
   if (r.hp <= 0) {
     const house = by === 'wraith' && r.inside != null ? g.building(r.inside) : undefined;
-    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた');
+    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた', false, true);
     // 眠ったまま命を啜られた人がいれば、同じ屋根の下の人が気づいて起きる（§36）。
     const other = house?.occupants.map((id) => g.resident(id)).find((o) => o && o.alive && o.id !== g.heroRid);
     if (other) wakeFromWraith(g, other);
@@ -3304,8 +3299,17 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
-export function die(g: Game, r: Resident, cause: string, infected = false): void {
+/** 屍者の湧く場所（祭壇・墓所など）の円の外でも、ここまではその場所で倒れたとみなす遠さ。 */
+const SITE_NEAR = 60;
+
+/**
+ * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
+ * 襲撃の和らぎと、騎士の誓いの判定に効く）。
+ */
+export function die(g: Game, r: Resident, cause: string, infected = false, foe = false): void {
   if (!r.alive) return;
+  // 主人公は体の倒れた所で（住民の記録の位置は、家の中では戸口のまま）。亡骸も、集落のそばかを測るのも、ここ。
+  if (r.id === g.heroRid && g.body.inside == null) { r.x = g.body.x; r.y = g.body.y; }
   Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）
   // 高い所で倒れた者は、登り口に落ちる（亡骸を建物の上に残さない。§36）。
   Watch.dropResident(g, r);
@@ -3342,11 +3346,19 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   r.task = null;
   g.residentsChanged();
   g.stats.deaths++;
-  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。
+  // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
+  //   日付で覚える。
+  //   集落のそばで殺された時だけ。夜襲の届く遠さの内でも、屍者の湧く場所（祭壇・墓所など）で倒れたのは数えない（祭壇へ出向いた騎士や
+  //   主人公が倒れても、集落が夜襲で人を失ったのではない）。打って出た所・遠くの畑・柵の外の小屋は数える。
   const ls = sOf(g, r);
-  if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
+  //   屍者の湧く場所は、祭壇の立っている場所（浄めた場所・住み直した廃村の跡は数えない）。柵から打って出られる所までは、そばに場所が
+  //   あっても集落の守りの内として数える。
+  const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
+  const home = !!ls && d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
+    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st)));
+  if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
-  if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
+  if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';

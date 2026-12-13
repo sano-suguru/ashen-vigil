@@ -1,27 +1,50 @@
 import { describe, expect, test } from 'vitest';
-import { buildModel } from '../../src/art/models';
+import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
-  test('妻壁の石は屋根の板の層まで上がらない（削った板の間から石の角が段ごとに覗かない）', () => {
-    for (let v = 0; v < 7; v++) {
-      const m = buildModel('house', v);
+  // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
+  const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
+
+  test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
+    let models = 0;
+    for (const [name, v] of fine) {
+      const m = buildModel(name, v);
       const r = m.shingleRoof;
       if (!r) continue;
+      models++;
       let gable = 0;
       for (let y = 0; y < m.d; y++)
         for (let x = 0; x < m.w; x++)
           for (let z = 1; z < m.h - 1; z++) {
             const below = m.vox[m.idx(x, y, z - 1)], here = m.vox[m.idx(x, y, z)];
-            // 屋根の板のすぐ下の石（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
-            if (!below || matOf(below) !== MAT.stone || !here || matOf(here) !== MAT.shingle) continue;
+            // 屋根の板のすぐ下の壁（妻壁の上端）は、屋根の一番下の層に入り込まない：その板の上にも、もう一層の板がある。
+            if (!below || (matOf(below) !== MAT.stone && matOf(below) !== MAT.board) || !here || matOf(here) !== MAT.shingle) continue;
+            // 棟が東西に通る屋根は、軒の下にも板壁があるので、妻壁（東西の端の列。軒の出は 2）だけを数える。
+            if (r.axis === 'x' && x !== r.lo + 2 && x !== r.hi - 3) continue;
             gable++;
-            expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${v} ${x},${y},${z}`).toBe(MAT.shingle);
+            expect(matOf(m.vox[m.idx(x, y, z + 1)]), `${name}:${v} ${x},${y},${z}`).toBe(MAT.shingle);
           }
-      expect(gable, `${v}`).toBeGreaterThan(0);
+      expect(gable, `${name}:${v}`).toBeGreaterThan(0);
     }
+    // 型1の民家・倉庫・こけら葺きの鍛冶場の二つ（どれかが削る屋根でなくなったら気づく）。
+    expect(models).toBe(4);
+  });
+
+  test('棟が東西に通る倉庫の屋根も、棟を横切る向きを y に取り、棟に沿って屋根の端から端まで削る', () => {
+    const m = buildModel('storehouse', 0), r = m.shingleRoof!;
+    expect(r.axis).toBe('x');
+    // 棟の位置の柱に、屋根のいちばん高い板がある。
+    const ra = Math.floor(r.ridge - 0.5);
+    let top = -1;
+    for (let z = m.h - 1; z >= 0; z--) if (matOf(m.vox[m.idx(Math.floor((r.lo + r.hi) / 2), ra, z)]) === MAT.shingle) { top = z; break; }
+    expect(top + 1).toBe(r.peak);
+    // 倉庫の板の並びは民家と別にする（民家と同じ並びの屋根が隣に並ばない）。
+    const house = buildModel('house', 1).shingleRoof!;
+    expect(r.seed).not.toBe(house.seed);
+    expect(Array.from(shingleCourses(r, BUILDING_SCALE)[0].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[0].pitch.slice(0, 8)));
   });
 
   test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どの画素もちょうど一つの段に入る', () => {
@@ -62,3 +85,55 @@ describe('一層の屋根', () => {
         }
   });
 });
+
+describe('鍛冶場の緩い屋根', () => {
+  // 屋根の表（作業小屋の屋根の範囲）の高さ。
+  const surface = (m: ReturnType<typeof buildModel>, x: number, y: number): number => {
+    for (let z = m.h - 1; z >= 11; z--) {
+      const v = m.get(x, y, z);
+      if (v && (matOf(v) === MAT.thatch || matOf(v) === MAT.slate || matOf(v) === MAT.shingle)) return z;
+    }
+    return -1;
+  };
+
+  test('茅とスレートの段の縁は、棟に沿って一直線に揃わない', () => {
+    for (const v of [0, 2]) {
+      const m = buildModel('smithy', v);
+      // 南の斜面の各列で、段が一つ下がる所（軒へ向かって）の位置。列ごとに違う所がある。
+      let jogs = 0;
+      for (let y = 13; y < 23; y++) {
+        const edgeAt = new Set<number>();
+        for (let x = 1; x <= 18; x++) edgeAt.add(surface(m, x, y) - surface(m, x, y + 1));
+        if (edgeAt.size > 1) jogs++;
+      }
+      expect(jogs, `${v}`).toBeGreaterThan(2);
+    }
+  });
+
+  test('煙突のそばの煤は、表だけでなく屋根の下の層まで塗る（切り口に明るい層を残さない）', () => {
+    const lum = (v: number): number => ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11;
+    for (const v of [0, 1, 2]) {
+      const m = buildModel('smithy', v);
+      // 茅は東の端の二列を刈るので、その西（東の妻壁 x 19 より内）で見る。
+      for (const [x, y] of v === 0 ? [[18, 4], [17, 2]] : [[21, 4], [20, 2]]) {
+        const z = surface(m, x, y);
+        const below = m.get(x, y, z - 1);
+        expect(below, `${v} ${x},${y}`).not.toBe(0);
+        expect(Math.abs(lum(m.get(x, y, z)) - lum(below)), `${v} ${x},${y}`).toBeLessThan(12);
+      }
+    }
+  });
+
+  test('茅の東の端は表の一層を刈っても、下の層が残って屋根に穴が開かない', () => {
+    const m = buildModel('smithy', 0);
+    let trimmed = 0;
+    // 軒の角（y 0・24）も刈る（角だけ残ると一つ出っ張る）。
+    for (let y = 0; y <= 24; y++) {
+      for (const x of [20, 21]) expect(surface(m, x, y), `${x},${y}`).toBeGreaterThan(0);
+      // 東の端の列は、屋根の表の高さ（軒 13 から勾配 0.5 で棟へ上がる）より一段低い。
+      if (surface(m, 21, y) === 13 + Math.floor(Math.min(y, 24 - y) * 0.5) - 1) trimmed++;
+    }
+    expect(trimmed).toBe(25);
+  });
+});
+

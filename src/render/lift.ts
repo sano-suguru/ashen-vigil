@@ -3,7 +3,8 @@
 // 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
-import { isWall as isWall_ } from '../game/buildings';
+import { pieceBase as pieceBase_ } from './pieces';
+import { isGate as isGate_ } from '../game/buildings';
 import type { Building } from '../game/types';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
@@ -11,7 +12,7 @@ const TILE = 64, STEP = 2, N = TILE / STEP + 1;
 /** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
 // 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
-const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, isWall = isWall_;
+const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, pieceBase = pieceBase_, isGate = isGate_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
  * 高い所に合わせるので、物の下より高い地面が物の手前に来ることはなく、物が一直線に切り落とされない
@@ -27,11 +28,17 @@ const PAD_MARGIN = 9, PAD_BANK = CLIFF_WALL, PAD_EARTH = 3, PAD_STEP = 2, PAD_RO
 const PAD_REACH = PAD_BANK * PAD_EARTH + PAD_WOBBLE;
 /** 石積みか土手かの揺れの大きさ（ワールドの単位）と、石積みになりきる段の高さ。 */
 const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
+/**
+ * 門の土台の、通り抜ける向き（門の内と外）の縁は、石積みや土手の段にせず、道のなだらかな坂で下ろす（段にすると、門をくぐる道を段が横切り、
+ * 毎日通る人が段を上り下りして見えた）。坂の傾きは GATE_RAMP_SLOPE までにし、長さは GATE_RAMP までにする（それより高い段は急な坂になる）。
+ * 柵の続く向きの縁は、ほかの土台と同じく下ろす。
+ */
+const GATE_RAMP_SLOPE = 0.3, GATE_RAMP = 90;
 export const PAD_HARD = 2;
 
 /** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
-  return b.progress > 0 && !isWall(b.type) && b.type !== 'fencestep';
+  return b.progress > 0 && !pieceBase(b.type);
 }
 
 /**
@@ -46,25 +53,26 @@ export function padsKey(list: readonly Building[]): number {
 }
 
 /**
- * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えない。
+ * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えず、坂では切って立てる（render/pieces.ts）。
  * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
  */
 export function padSpots(list: readonly Building[]): PadSpot[] {
   const out: PadSpot[] = [];
   for (const b of list) {
     if (!padded(b)) continue;
-    out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot' });
+    out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot', ramp: isGate(b.type) });
   }
   return out;
 }
 
-/** 土台を据える物（中心・向き・幅と奥行き）。 */
-export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean }
+/** 土台を据える物（中心・向き・幅と奥行き）。ramp は門（通り抜ける向きの縁を坂で下ろす：GATE_RAMP）。 */
+export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean }
 /**
  * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
- * tiles はかかる一枚の番号（padTiles から外す時に使う）。
+ * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）。rPos・rNeg は v の正・負の側の坂の長さ、
+ * ePos・eNeg はその側の縁の線の上の地面の高さを、門柱の外の土手の届く所まで等しい間で測った物（どれも levelOf が決める）。
  */
-interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
+interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -162,7 +170,7 @@ export class LiftField {
     const seen = new Set<number>();
     for (const sp of spots) {
       seen.add(sp.id);
-      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field}`;
+      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field},${!!sp.ramp}`;
       const had = this.pads.get(sp.id);
       if (had && had.key === key) continue;
       if (had) { this.unindex(had); out.push(had); }
@@ -178,10 +186,11 @@ export class LiftField {
   }
 
   private makePad(sp: PadSpot, key: string): Pad {
-    const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN;
+    const c = Math.cos(sp.rot), s = Math.sin(sp.rot), hw = sp.w / 2 + PAD_MARGIN, hd = sp.d / 2 + PAD_MARGIN, ramp = !!sp.ramp;
+    const rv = ramp ? Math.max(PAD_REACH, GATE_RAMP) : PAD_REACH; // 奥行きの向き（v）に下ろす所が届く長さ
     // 囲む四角は、levelOf が崖の壁を探す四角（土台の四角を下ろす所の届くまで広げ、向きに合わせて回した物）を囲む。
-    const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + PAD_REACH), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + PAD_REACH);
-    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
+    const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + rv), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + rv);
+    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
   }
 
   private keyOf(x: number, y: number): number {
@@ -287,7 +296,46 @@ function levelOf(p: Pad): number {
     if (l > hi && Math.abs(u) <= p.hw + 1e-6 && Math.abs(v) <= p.hd + 1e-6) hi = l;
   }
   p.off = off;
-  return (p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi);
+  p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi;
+  // 崖の際で土台を据えない門は、坂も測らない（使わない）。
+  if (p.ramp && !p.off) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
+  return p.level;
+}
+
+/**
+ * 門の土台の、v の sg の側の縁の線の上の地面の高さ（坂の各点で測り直さないよう、先に測っておく）。門柱の外の土手の届く所まで、
+ * u = -(hw + PAD_REACH) から等しい間で並べる（門柱の外の土手も、同じ u の縁からの段で下ろし、門の面で高さを跳ばせない）。
+ */
+const NO_EDGE = new Float64Array(0);
+function edgeOf(p: Pad, sg: number): Float64Array {
+  const a = p.hw + PAD_REACH, n = Math.ceil((2 * a) / STEP) + 1, out = new Float64Array(n), v = sg * p.hd;
+  for (let i = 0; i < n; i++) { const u = -a + (2 * a * i) / (n - 1); out[i] = p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c); }
+  return out;
+}
+
+/** 縁の線の上の地面の高さ（edgeOf）の、u の所の値（間は直線でつなぐ。届く所の外は端の値）。 */
+function edgeAt(p: Pad, e: Float64Array, u: number): number {
+  const a = p.hw + PAD_REACH, f = Math.max(0, Math.min(e.length - 1, ((u + a) * (e.length - 1)) / (2 * a))), i = Math.min(e.length - 2, Math.floor(f));
+  return e[i] + (e[i + 1] - e[i]) * (f - i);
+}
+
+/**
+ * 門の土台の、v の sg の側の坂の長さ。門の幅のうちいちばん大きい縁の段から一度だけ決める（点ごとの地面で決めると、急な地面では
+ * 坂が伸びきって地面より高い土手の道になった。真ん中の段で決めると、柵に沿って下る地面では門柱の脇の坂が急になった）。
+ * 坂の届く所（坂の両脇の土手まで）に崖の壁があれば、その手前で終える（崖の壁を坂で埋めない）。
+ */
+function rampOf(p: Pad, sg: number, edge: Float64Array): number {
+  let lo = Infinity;
+  for (let u = -p.hw; u <= p.hw + 1e-6; u += STEP) lo = Math.min(lo, edgeAt(p, edge, u));
+  const R = rampLen(p.level - lo), side = p.hw + PAD_REACH;
+  for (let t = PAD_REACH; t < R; t += STEP)
+    for (let u = -side; u <= side + 1e-6; u += STEP) {
+      LW.d = -1; LW.a = 0;
+      const v = sg * (p.hd + t);
+      p.map.lift(p.x + u * p.c - v * p.s, p.y + u * p.s + v * p.c, LW);
+      if (LW.d > 0 && LW.a > 0.15) return t - STEP;
+    }
+  return R;
 }
 
 /** 下ろす所の石積みらしさ 0..1（1 は石積み、0 は土手）。段が高いほど石積みに寄り、tall の高さで石積みになりきる。 */
@@ -346,13 +394,63 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
 /** 一つの土台だけでならした高さ（土台の外は base。e は padDist）。 */
 function padHeight(p: Pad, x: number, y: number, base: number, e: number): number {
   const level = levelOf(p);
-  if (p.off || level <= base) return base;
-  if (e <= 0) return level;
-  const m = stoniness(x, y, level - base, p.tall), W = bankOf(m);
+  if (p.off) return base;
+  // 門の土台は、坂の高さで決める（ならした高さより地面が高い坂の上り側でも、坂の段を地面までなだらかに減らす）。
+  if (p.ramp) { gateAt(p, x, y, base); e = G.e; if (G.top <= base) return base; }
+  else if (level <= base) return base;
+  const top = p.ramp ? G.top : level;
+  if (e <= 0) return top;
+  const { m, W } = bankAt(p, x, y, top - base);
   if (e >= W) return base;
   // 土手は上と下の折れ目を丸める（石積みは切り立ったまま）。
   const t = e / W, k = t + (1 - m) * (t * t * (3 - 2 * t) - t);
-  return level + (base - level) * k;
+  return top + (base - top) * k;
+}
+
+/**
+ * 門の土台の形（GATE_RAMP）。土台の上は、通り抜ける向き（v）に土台の縁から坂の長さで地面へ下りる坂にし（上と下の折れ目は丸め、
+ * 縁の出入りは付けない：道を波打たせない）、柵の続く向き（u）の縁からは、ほかの土台と同じく、その所の坂の高さから段で下ろす。
+ * 門の縁で坂の高さはならした高さになるので、柵の続く向きの段は、門の脇から坂の両脇まで途切れずにつながる。
+ * 柵の続く向きの縁は、角を丸めない（ほかの土台は定規で引いた四角に見えないよう角を丸めるが、門の土台の角は坂と柵の段の境で、
+ * 丸めると門柱の脇で段が坂へ回り込む）。
+ * G に、柵の続く向きの縁からの距離 e（縁の出入りを含む。土台と坂の上は 0 以下）、その所の坂の高さ top、坂の両脇を塗らない土手へ寄せる割合 k、
+ * 柵の続く向きの縁へ向かう向き（nx, ny）を入れる。
+ */
+const G = { e: 0, top: 0, k: 0, nx: 0, ny: 0 };
+function gateAt(p: Pad, x: number, y: number, base: number): void {
+  const dx = x - p.x, dy = y - p.y, u = dx * p.c + dy * p.s, v = -dx * p.s + dy * p.c;
+  const R = v >= 0 ? p.rPos : p.rNeg, dv = Math.abs(v) - p.hd, level = p.level;
+  G.e = Math.abs(u) - p.hw - wobble(x, y);
+  // 坂の両脇は、門から離れるほど、塗らないなだらかな土手にする（段のままでは、地面より少し高い道の両脇に、暗い段の面が長く続いた）。
+  G.k = dv <= 0 ? 0 : smooth(Math.min(1, dv / PAD_REACH));
+  // 坂は、門の縁の段（同じ u の縁の地面からの高さ）を、その所の地面の上で坂の長さのうちに 0 へ減らす
+  // （地面の傾きに、坂の傾きを足すだけにする。ならした高さから地面へ下ろすと、地面の下る分まで坂が急になった）。
+  if (dv <= 0) G.top = level;
+  else if (dv >= R) G.top = base;
+  else {
+    G.top = base + Math.max(0, level - edgeAt(p, v >= 0 ? p.ePos : p.eNeg, u)) * (1 - smooth(dv / R));
+  }
+  const su = u < 0 ? 1 : -1;
+  G.nx = su * p.c; G.ny = su * p.s;
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** 下ろす所の石積みらしさ m と幅 W（門の坂の両脇は gateAt の後に呼ぶ。G.k の分だけ、塗らない土手へ寄せる）。 */
+const BK = { m: 0, W: 0 };
+function bankAt(p: Pad, x: number, y: number, step: number): { m: number; W: number } {
+  const m = stoniness(x, y, step, p.tall);
+  if (!p.ramp || G.k <= 0) { BK.m = m; BK.W = bankOf(m); return BK; }
+  BK.m = m * (1 - G.k);
+  BK.W = bankOf(BK.m); // 土手の幅のいちばん広い所まで（土台の囲む四角 PAD_REACH を越えない）
+  return BK;
+}
+
+/** 高さ step の段を下ろす、門の坂の長さ。 */
+function rampLen(step: number): number {
+  return Math.min(GATE_RAMP, Math.max(bankOf(0), step / GATE_RAMP_SLOPE));
 }
 
 const PN = { x: 0, y: 0 }, CAP: Cap = { q: null, h: 0, e: 0 };
@@ -375,19 +473,21 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
   }
   for (const p of list) {
     if (x < p.x0 || x > p.x1 || y < p.y0 || y > p.y1) continue;
-    const e = padDist(p, x, y, PN);
+    let e = padDist(p, x, y, PN);
     // 高さを決めた土台の石積みだけを塗る（ほかの土台が上に被さった所や、擁壁で押さえた所では、その土台は見えない）。
     if (Math.abs(padHeight(p, x, y, base, e) - top) > 0.01) continue;
-    const step = levelOf(p) - base;
+    let step = levelOf(p) - base;
+    // 門の土台は、柵の続く向きの縁から、その所の坂の高さで下ろす（坂そのものは道で、石積みも土手も塗らない）。
+    if (p.ramp && !p.off) { gateAt(p, x, y, base); e = G.e; step = G.top - base; PN.x = G.nx; PN.y = G.ny; }
     if (step <= 0 || p.off) continue;
-    const m = stoniness(x, y, step, p.tall), W = bankOf(m);
+    const { m, W } = bankAt(p, x, y, step);
     if (e >= W + half) continue;
     // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖の覚えの既定 v = CLIFF_RAMP のままだと、
     // 石積みのそばの頂点との間で v が石積みの幅を横切って補われ、土台の上に石積みの線が出る）。
     const inner = e <= -PAD_BANK;
     const v = inner ? -2 * PAD_BANK : (e / W) * PAD_BANK - half, d = half - Math.abs(v);
     if (d <= w.d) continue;
-    w.d = d; w.v = v; w.a = inner || step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3);
+    w.d = d; w.v = v; w.a = inner || step < PAD_STEP ? 0 : Math.min(1, (step - PAD_STEP) / 6 + 0.3) * (p.ramp ? 1 - G.k : 1);
     w.nx = PN.x; w.ny = PN.y; w.hard = PAD_HARD + m;
   }
 }

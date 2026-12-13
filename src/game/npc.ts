@@ -75,7 +75,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   g.residentsChanged();
   const body = KNIGHT_BODY.hp;
   const n: NpcKnight = {
-    id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2, dir: 0,
+    id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2,
     hp: body, maxHp: body, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
     dead: false, gone: false, gear: gear ? { ...gear } : { sword: CHAPEL_GEAR.sword, armor: CHAPEL_GEAR.armor, shield: 0 }, patrol: -1, patrolDay: 0, pathFor: '', path: [], healedDay: 0,
     rid: r.id,
@@ -99,14 +99,14 @@ export function residentOf(g: Game, n: NpcKnight): Resident | undefined {
   return n.rid == null ? undefined : g.resident(n.rid);
 }
 
-/** 騎士が死ぬ（体が倒れ、住民の一生も終わる。亡骸は倒れた所に）。 */
-export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void {
+/** 騎士が死ぬ（体が倒れ、住民の一生も終わる。亡骸は倒れた所に）。foe は、夜の敵に討たれたか（集落が夜に人を失ったと数える）。 */
+export function fall(g: Game, n: NpcKnight, cause: string, text?: string, foe = false): void {
   if (n.gone) return;
   const s = g.settlement(n.sid);
   if (text) g.report(s, text, 'death', true);
   g.markYear(4, `騎士${n.name}が倒れた`);
   const r = residentOf(g, n);
-  if (r && r.alive) Residents.die(g, r, cause);
+  if (r && r.alive) Residents.die(g, r, cause, false, foe);
   n.gone = n.dead = true;
   n.action = 'down';
   n.duel = undefined;
@@ -134,7 +134,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   if (n.hp <= 0) {
     g.play('knight_down', n.x, n.y, 0.8);
     const s = g.settlement(n.sid);
-    fall(g, n, DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`);
+    fall(g, n, DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
   }
 }
 

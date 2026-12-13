@@ -24,8 +24,16 @@ export class VoxelModel {
   readonly d: number;
   readonly h: number;
   readonly vox: Uint32Array;
-  /** 南北に棟の通る板屋根。焼く時に表面をボクセルより細かく削る。 */
-  shingleRoof?: { ridgeX: number; peak: number; slope: number; halfWidth: number; yMin: number; yMax: number; slipEast: [number, number]; slipWest: [number, number] };
+  /** 元の模型を切った一切れの時、元の模型の中の x のずれ。傷みの欠け方・焦げ・模様を、元の模型のその所と揃える（切れごとに同じ雑音を繰り返さない）。 */
+  ox = 0;
+  /** 切る前の元の模型（切れの時）。切り口の向こうの隣を、空ではなく元の模型から見る（切り口が壁の端のように照らされない）。 */
+  src?: VoxelModel;
+  /**
+   * 焼く時に表面をボクセルより細かく削る板屋根（切妻）。axis は棟の通る向き（y：南北、x：東西）。
+   * ridge は棟を横切る向きの棟の位置、lo..hi は棟に沿った屋根の範囲。slipLo・slipHi は、棟より座標の小さい側・大きい側の斜面で、
+   * 軒に近い板がずり下がった所（棟に沿った範囲）。seed は板の並びの揺らぎを模型ごとに変える（民家は 0。倉庫は別の種で、民家と同じ並びにならない）。
+   */
+  shingleRoof?: { axis: 'x' | 'y'; ridge: number; peak: number; slope: number; halfWidth: number; lo: number; hi: number; slipLo: [number, number]; slipHi: [number, number]; seed: number };
   /** 小ぶりな切石を互い違いに積む。 */
   smallStones = false;
   /** 点灯する窓のガラス（各ボクセル。下の 2 ビットが 1 なら夜明けまで、2 なら夜半まで灯る。LIT_PANE_HI は一番明るく照る一枚）。 */
