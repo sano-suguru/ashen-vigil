@@ -84,7 +84,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   let cross: number | null = null;
   if (kind === 'market' || kind === 'inn' || rng.chance(0.5)) cross = entry + Math.PI / 2 + rng.range(-0.3, 0.3);
   if (kind === 'mill' || kind === 'ferry') {
-    const w = riverward(cx, cy, R, env) ?? riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
+    const w = riverward(cx, cy, R, env);
     if (w) cross = w.a;
   }
   let market: TownPlan['market'] = null;
@@ -300,12 +300,14 @@ function markSpot(
           if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
       }
-      // 川が町の円の少し外にある時は、川の側の町の外れに建て、水車を川へ向ける。川べりの町に選んだのは、中心から
-      // TOWN_NEAR_RIVER の内に水があったから（world.ts）。ここで川を見ないと、川に背を向けて建った。
-      const far = riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
+      // 川が町の円の少し外（TOWN_NEAR_RIVER の内）にある時は、川の側の町の外れに建て、水車を川へ向ける。
+      // 町の円の中だけを見ると、すぐ外の川に背を向けて建った。置く所と中心の間が乾いている時だけ（水の上や向こう岸に建てない）。
+      const far = w ? null : riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
       if (far) {
         const p = at(far.a, R * 0.75);
-        return { ...p, rot: kind === 'mill' ? millRot(far.a) : doorRot(far.a + Math.PI) };
+        let dry = env.water(p.x, p.y) >= 26;
+        for (let k = 0; dry && k <= 10; k++) dry = env.water(cx + (p.x - cx) * (k / 10), cy + (p.y - cy) * (k / 10)) >= 0;
+        if (dry) return { ...p, rot: kind === 'mill' ? millRot(far.a) : doorRot(far.a + Math.PI) };
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
       let best = at(perp, R * 0.75), bh = 1e9;

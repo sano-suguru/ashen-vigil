@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
-import { HOUSE_R, doorRot } from '../../src/world/town';
+import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
+import { TOWN_NEAR_RIVER } from '../../src/world/history';
+import { Rng } from '../../src/core/rng';
 import { CELL, GRID_W } from '../../src/game/constants';
 
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
@@ -92,10 +94,18 @@ describe('町の跡の骨組み', () => {
   });
 
   test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
-    // 水車の町は、中心から TOWN_NEAR_RIVER の内に水がある所から選ぶ（world.ts）。川が町の円の中でも、少し外でも、水車は川へ向く。
+    // 川があるとは、町の中心から TOWN_NEAR_RIVER の内で、中心から見て川に当たること（town.ts の riverward と同じ見方）。
+    // 川が町の円の中でも、少し外でも、水車は川へ向く。農地の水車の町は川がなくても選ばれ、その時は町の外れの低い所に立つ。
+    const hasRiver = (w: World, s: (typeof towns)[number]['s']) => {
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        for (let d = s.r * 0.3; d <= TOWN_NEAR_RIVER; d += 16) if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) return true;
+      }
+      return false;
+    };
     let n = 0;
-    for (const { w, t } of towns) {
-      if (t.kind !== 'mill') continue;
+    for (const { w, t, s } of towns) {
+      if (t.kind !== 'mill' || !hasRiver(w, s)) continue;
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
       const wheel = w.waterEdge(m.x + dx * 60, m.y + dy * 60), door = w.waterEdge(m.x - dx * 60, m.y - dy * 60);
@@ -103,6 +113,20 @@ describe('町の跡の骨組み', () => {
       expect(wheel).toBeLessThan(door);
     }
     expect(n).toBeGreaterThan(0);
+  });
+
+  test('川が町の円の少し外にあれば、水車小屋は川の側の外れに建ち、水車を川へ向ける', () => {
+    // 町の東、中心から 300 の所から先が川（町の円の外、TOWN_NEAR_RIVER の内）。
+    const cx = 1000, cy = 1000, R = 170;
+    const env: TownEnv = { water: (x) => cx + 300 - x, height: () => 0 };
+    for (const entry of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const { mark } = planTown(new Rng(7), 0, 'mill', cx, cy, R, entry, env);
+      expect(mark.x - cx, '川の側（東）の外れ').toBeGreaterThan(R * 0.5);
+      // 水車（模型の南、+y）が川（東、+x）へ向く。
+      const dx = -Math.sin(mark.rot);
+      expect(dx).toBeGreaterThan(0.9);
+      expect(env.water(mark.x, mark.y), '水の上には建たない').toBeGreaterThan(26);
+    }
   });
 
   test('町の跡の壺・木箱は通りの上に置かない', () => {

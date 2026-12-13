@@ -98,10 +98,10 @@ export interface History {
   camp?: { x: number; y: number };
 }
 
-/** 町の種類を土地と川から選ぶ。 */
 /** 町の中心からこれより近くに水があれば、川べりの町（水車・渡し場）になりうる（townKindFor の nearRiver）。 */
 export const TOWN_NEAR_RIVER = 450;
 
+/** 町の種類を土地と川から選ぶ。 */
 export function townKindFor(rng: Rng, biome: Biome, nearRiver: boolean, used: TownKind[]): TownKind {
   const pool: TownKind[] = [];
   if (nearRiver) pool.push('mill', 'ferry', 'mill');
