@@ -11,6 +11,7 @@ import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
+import { cathedral, cityWall, wallTower, cityGate } from './holycity';
 import { herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -62,7 +63,11 @@ export type ModelName =
   | 'wetrock'
   | 'driftwood'
   | 'snag'
-  | 'boulder';
+  | 'boulder'
+  | 'cathedral'
+  | 'citywall'
+  | 'walltower'
+  | 'citygate';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -120,6 +125,10 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   driftwood: 6,
   snag: 3,
   boulder: 3,
+  cathedral: 1,
+  citywall: 1,
+  walltower: 2,
+  citygate: 1,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -128,6 +137,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
     case 'chapel': return chapel(v);
+    case 'cathedral': return cathedral();
+    case 'citywall': return cityWall();
+    case 'walltower': return wallTower(v);
+    case 'citygate': return cityGate();
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -2687,5 +2700,5 @@ function altar(): VoxelModel {
 }
 
 // 第4段階の目印・新しい形（landmarks.ts）が使う部品。
-export { C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
-export type { HouseSpec, RoofSpec };
+export { C, FACE, crenels, wallStone, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
+export type { HouseSpec, RoofSpec, Face };

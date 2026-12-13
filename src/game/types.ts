@@ -9,7 +9,8 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
+  | 'cathedral' | 'citywall' | 'walltower' | 'citygate';
 
 export interface Building {
   id: number;

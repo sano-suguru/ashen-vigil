@@ -41,6 +41,10 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
   smithy: { name: '鍛冶場', model: 'smithy', maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
   graveplot: { name: '墓地', model: 'graveplot', maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, choosable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
+  cathedral: { name: '大聖堂', model: 'cathedral', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大聖堂（試作）。' },
+  citywall: { name: '市壁', model: 'citywall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市壁（試作）。' },
+  walltower: { name: '壁の塔', model: 'walltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の壁の塔（試作）。' },
+  citygate: { name: '大門', model: 'citygate', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大門（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 

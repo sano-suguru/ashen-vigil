@@ -85,5 +85,9 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },
   smithy: { size: [34, 26], body: [[34, 26, 0, 0, 33, 25]], light: [25.5, 8.5, 6] },
   graveplot: { size: [28, 20] },
+  cathedral: { size: [66, 108], body: [[66, 108, 5, 10, 62, 102]], light: [22, 67, 26] },
+  citywall: { size: [32, 10], body: [[32, 10, 0, 1, 32, 10]] },
+  walltower: { size: [24, 24], body: [[24, 24, 1, 1, 23, 23]] },
+  citygate: { size: [48, 22], body: [[48, 22, 0, 0, 48, 22]], light: [15, 22.5, 17] },
   ashstele: { size: [12, 8], body: [[12, 8, 4, 3, 8, 6]] },
 };
