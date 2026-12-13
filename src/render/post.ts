@@ -215,8 +215,10 @@ export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number
  */
 const WATER = `
     uniform sampler2D flow; uniform float flowOn; uniform vec4 wM, wI; uniform HP vec2 wCam; uniform vec3 fT; uniform HP float lakeOff;
-    float waterRipple(vec2 d){
-      HP vec2 wp = vec2(dot(wM.xy, d), dot(wM.zw, d)) + wCam;
+    // lift は、この画素に描いた地面の点の高さの分の画面のずれ（網点と同じ。持ち上げた水面でもドットに揃える）。
+    float waterRipple(vec2 d, HP float lift){
+      HP vec2 dl = d + vec2(0., lift);
+      HP vec2 wp = vec2(dot(wM.xy, dl), dot(wM.zw, dl)) + wCam;
       HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
       HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr);
       HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
@@ -369,9 +371,11 @@ ${WATER}
       HP vec2 fq = gl_FragCoord.xy / outRes;
       HP vec2 nt = fq * nrmRes - 0.5, n0 = floor(nt);
       vec2 nf = nt - n0;
-      vec4 zc = texture2D(nrm, (floor(fq * nrmRes) + 0.5) / nrmRes);
-      vec3 N = mix(mix(upright(texture2D(nrm, (n0 + 0.5) / nrmRes)), upright(texture2D(nrm, (n0 + vec2(1.5, 0.5)) / nrmRes)), nf.x),
-                   mix(upright(texture2D(nrm, (n0 + vec2(0.5, 1.5)) / nrmRes)), upright(texture2D(nrm, (n0 + 1.5) / nrmRes)), nf.x), nf.y) * 2. - 1.;
+      vec4 z00 = texture2D(nrm, (n0 + 0.5) / nrmRes), z10 = texture2D(nrm, (n0 + vec2(1.5, 0.5)) / nrmRes);
+      vec4 z01 = texture2D(nrm, (n0 + vec2(0.5, 1.5)) / nrmRes), z11 = texture2D(nrm, (n0 + 1.5) / nrmRes);
+      vec3 N = mix(mix(upright(z00), upright(z10), nf.x), mix(upright(z01), upright(z11), nf.x), nf.y) * 2. - 1.;
+      // この画素がある面の向きの絵の画素（四つのうちいちばん近いもの）。
+      vec4 zc = nf.y < 0.5 ? (nf.x < 0.5 ? z00 : z10) : (nf.x < 0.5 ? z01 : z11);
       // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
       // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = isGround(zc) && dotPx >= 2.;
@@ -416,7 +420,7 @@ ${WATER}
       // 水の模様は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
       vec3 sc0 = texture2D(scene, uv).rgb;
 #ifdef WATER_FLOW
-      if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5);
+      if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5, isGround(zc) ? (liftOf(zc) - dLift.x) * dLift.y : 0.);
 #endif
       vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
