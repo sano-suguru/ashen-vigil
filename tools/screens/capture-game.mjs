@@ -45,6 +45,14 @@ async function shot(p, part, name) {
  * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間は遊びを止める（時刻が進み、屍者が湧かないように）。
  * 止めたのがここなら、撮った後に呼ぶと戻す関数を返す。待ちきれなければ、そのまま撮るよう errs に書いて進む。
  */
+/**
+ * 開いている画面（話・手帳・選ぶ画面）を閉じる。何も開いていない時に Escape を押すと一時停止が開き、次の場面からの写真にかぶるので押さない
+ * （F で話しかけても、近くの門などが選ばれて話が開かないことがある）。
+ */
+async function closeUi(p) {
+  if (await p.evaluate(() => window.__av.ui.mode !== 'none')) await p.keyboard.press('Escape');
+}
+
 async function settleGround(p, name) {
   // 止めた update は引数のない関数（Game の update は引数が二つ）。
   const froze = await p.evaluate(() => { const g = window.__av.game; if (g.update.length === 0) return false; window.__settleUpd = g.update; g.update = () => {}; return true; });
@@ -101,6 +109,14 @@ async function partB(p) {
   // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  // 雪のない場面へ戻す：冬なら次の春の一日目へ進め、冬でなければ日を変えない（日を戻すと、日付の付いた記録が「先の日」になる）。
+  await p.evaluate(() => {
+    window.__thawDay = async (g) => {
+      const { seasonOf, seasonDay } = await import('/src/game/time.ts');
+      const d = g.clock.day;
+      if (seasonOf(g.cal, d) === 3) g.clock.day = d - seasonDay(g.cal, d) + g.cal.plan[3];
+    };
+  });
   await p.waitForTimeout(500);
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
   await p.evaluate(() => {
@@ -138,19 +154,21 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(1800);
   if (await shot(p, 'b', '03_dialog')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 4. 住民手帳
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
   await p.keyboard.press('KeyS');
   await p.waitForTimeout(300);
   if (await shot(p, 'b', '04_notebook')) return;
-  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落のページへ移る）
+  await closeUi(p); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
-    while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
+    // 夕暮れ（その日の昼の長さ）から 70 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
+    const night = Ti.dayLen(g.cal, d0) + Math.min(70, Ti.nightLen(g.cal, d0) - 10);
+    while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null;
     const gate = g.home.gates[0];
     const gb = g.buildings.find((b) => b.ring === gate.ring);
@@ -244,7 +262,7 @@ async function partB(p) {
     }
     sm.tier = 3;
     g.body.gear = { sword: 1, armor: 1, shield: 0 };
-    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = g.living.find((o) => o.sid === g.homeSid && o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
+    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = g.living.find((o) => o.id !== g.body.rid && o.sid === g.homeSid && o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
     g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
     // 鍛冶場の南の縁の前に立つ。戸口の前に墓地などが重なっていると、F でそちらを調べてしまうので、
     // 縁に沿って戸口に近い所から順に試し、調べる相手が鍛冶場になる所に立つ。
@@ -260,7 +278,7 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(1600);
   if (await shot(p, 'b', '09_smithy')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 10. 浄化した廃村（夕暮れ、畑と回収に来た住民）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -270,7 +288,7 @@ async function partB(p) {
     if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
-    const res = g.living.filter((x) => x.age >= 15).slice(0, 2);
+    const res = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15).slice(0, 2);
     res.forEach((x, k) => { x.inside = null; x.x = s.x + 30 + k * 16; x.y = s.y - 10; x.task = null; x.state = 'work'; });
     g.body.x = s.x; g.body.y = s.y + 70; g.body.offhand = 'torch';
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 20;
@@ -301,7 +319,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const home = g.home;
     const v = g.settlement(window.__vil);
-    const who = g.living.filter((x) => x.age >= 15).slice(0, 2);
+    const who = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15).slice(0, 2);
     for (const x of who) window.__travel.askToMove(g, x, v);
     const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
     g.body.x = mx; g.body.y = my;
@@ -317,7 +335,7 @@ async function partB(p) {
   await p.keyboard.press('Tab');
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '13_settlements')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 14. 騎士のいない聖堂で、誓いを立て直す（仕える集落を移す。§29）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -335,7 +353,7 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(3500);
   if (await shot(p, 'b', '14_rite')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd3; });
   // ---- 第4段階：世界の個性 ----
   // 15. 特別な場所と、その固有の祭壇の主
@@ -367,7 +385,7 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(3500);
   if (await shot(p, 'b', '16_legend')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 17. 住民手帳の「古い記録」のページ（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
     const g = window.__av.game;
@@ -380,7 +398,7 @@ async function partB(p) {
   await p.keyboard.press('Tab');
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '17_old_records')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // ---- 第5段階：弔いと記憶 ----
   // 18. 墓地で弔う司祭と、弔いを待つ亡骸（昼）
   await p.evaluate(async () => {
@@ -404,7 +422,7 @@ async function partB(p) {
       const v = g.makeResident(h.id, 'm', 40, 'farmer', 'founder', gp.x, gp.y); v.alive = false; v.deathDay = g.clock.day - 1; v.deathCause = '夜襲で屍者に襲われた'; v.rest = 'buried'; gp.graves.push(v.id);
     }
     // 弔いを待つ二人。
-    const vic = g.living.filter((x) => x.age >= 15 && x.job !== 'priest').slice(0, 2);
+    const vic = g.living.filter((x) => x.id !== g.body.rid && x.age >= 15 && x.job !== 'priest').slice(0, 2);
     vic.forEach((v) => window.__res.die(g, v, '夜襲で屍者に襲われた'));
     const cs = g.corpses.filter((c) => c.sid === h.id);
     cs.forEach((c, i) => { c.x = gp.x - 14 + i * 26; c.y = gp.y + gp.d / 2 + 10; c.staged = true; });
@@ -427,14 +445,15 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
   if (await shot(p, 'b', '19_epitaphs')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd5; });
   // 20. 騎士が亡骸を担いで運ぶ
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const F = window.__fu;
     const h = g.home;
-    const v = g.living.find((x) => x.age >= 15 && x.job !== 'priest');
+    // 死なせる住民に主人公を選ばない（主人公も住民の一人で、選ぶと一生が終わり、後の場面が撮れない）。
+    const v = g.living.find((x) => x.id !== g.body.rid && x.age >= 15 && x.job !== 'priest');
     window.__res.die(g, v, '旅の夜に屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id);
     c.sid = -1;
@@ -453,7 +472,10 @@ async function partB(p) {
     const F = window.__fu;
     const k = g.body;
     if (k.corpse != null) F.lowerCorpse(g, g.home);
-    const v = g.living.find((x) => x.age >= 15 && x.job !== 'priest' && x.inside == null) ?? g.living[0];
+    // F で話しかけるので、門から離れた住民を選ぶ（門のそばでは F が「門を叩く」になり、話が開かない）。
+    const farGate = (x) => g.home.gates.every((o) => Math.hypot(o.x - x.x, o.y - x.y) > 80);
+    const adults = g.living.filter((x) => x.id !== k.rid && x.age >= 15 && x.job !== 'priest' && x.inside == null);
+    const v = adults.find(farGate) ?? adults[0] ?? g.living[0];
     F.infect(g, v);
     v.task = null; v.moving = false; v.inside = null;
     k.x = v.x - 14; k.y = v.y + 10;
@@ -464,14 +486,16 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(2600);
   if (await shot(p, 'b', '21_infected')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 22. 夜、弔われなかった住民がその人の姿と名前のまま起き上がる
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const h = g.home;
-    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
-    while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
+    // 夕暮れ（その日の昼の長さ）から 50 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
+    const night = Ti.dayLen(g.cal, d0) + Math.min(50, Ti.nightLen(g.cal, d0) - 10);
+    while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const dead = g.residents.filter((x) => !x.alive).slice(-3);
     const house = g.buildings.find((b) => b.type === 'house' && b.sid === h.id) ?? g.chapel;
@@ -488,12 +512,12 @@ async function partB(p) {
   if (await shot(p, 'b', '22_risen')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd7; });
   // 23. 穢れの広がり（浄化していない祭壇の周りの黒い地面と、枯れた木）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 140) g.update(1 / 30, null);
-    g.clock.day = 5; g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    await window.__thawDay(g); g.weather = 'clear'; g.applyWeather(); g.banner = null;
     const s = g.world.sites.filter((o) => !o.purified && o.kind === 'graveyard').sort((a, b) => b.r - a.r)[0] ?? g.world.sites.find((o) => !o.purified);
     for (let i = 0; i < 12; i++) window.__fu.updateBlight(g, true);
     g.siteState[s.id].guardDay = g.clock.day;
@@ -530,13 +554,15 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
   if (await shot(p, 'b', '25_fall_record')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd8; });
   // 26. 変わり種と屍騎士（夜、野営地）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
-    while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
+    // 夕暮れ（その日の昼の長さ）から 40 秒の夜まで進める。夜がそれより短い季節でも、夜のうちに止める（日をまたぐと次の日の朝まで回る）。
+    const Ti = await import('/src/game/time.ts'), d0 = g.clock.day;
+    const night = Ti.dayLen(g.cal, d0) + Math.min(40, Ti.nightLen(g.cal, d0) - 10);
+    while (g.clock.day === d0 && g.clock.t < night) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.body.x, cy = g.world.camp ? g.world.camp.y : g.body.y;
     g.body.x = cx; g.body.y = cy + 60; g.body.offhand = 'torch'; g.body.facing = -Math.PI / 2;
@@ -590,7 +616,7 @@ async function partB(p) {
   // 30. 手帳の手引き
   await p.keyboard.press('Tab'); await p.waitForTimeout(800);
   if (await shot(p, 'b', '30_guide')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う（§20）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -598,7 +624,7 @@ async function partB(p) {
     g.body.dead = false; g.body.hp = g.body.maxHp; g.body.action = 'none'; g.body.corpse = null;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 90) g.update(1 / 30, null);
-    g.clock.day = 5; g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
+    await window.__thawDay(g); g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
     const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
     g.siteState[s.id].lordDownDay = g.clock.day;
     window.__ex.purify(g, s);
@@ -630,7 +656,7 @@ async function partB(p) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
   if (await shot(p, 'b', '33_altar_ruin')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
   // 31. この世界を閉じる：次の世界へ引き継ぐ人を選ぶ（§30：世界が閉じるのは、自分で選んだ時だけ）
   await p.evaluate(() => { window.__av.ui.closeWorld(window.__av.game); });
@@ -659,7 +685,7 @@ async function sixth(b, errs) {
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
   if (await shot(p, 'c', '37_self_page')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 38. 畑の世話をする（大人になった主人公）
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -755,7 +781,7 @@ async function oath(b, errs) {
   await p.waitForTimeout(5000); // 本文が一文字ずつ出るのを待つ
   if (await shot(p, 'd', '44_oath')) return;
   // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」のページ
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     g.update = window.__updD;
@@ -769,7 +795,7 @@ async function oath(b, errs) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'd', '45_sworn_knight')) return;
-  await p.keyboard.press('Escape');
+  await closeUi(p);
   // 46. 騎士の死：夜の門で屍者に倒される（もう聖堂では目覚めない）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
