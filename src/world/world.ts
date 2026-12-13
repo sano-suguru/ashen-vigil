@@ -1476,17 +1476,13 @@ export class World {
         if (thing === 'blackwater' || thing === 'shrouded') {
           const other = thing === 'blackwater' ? scene.shrouds : scene.pools;
           if (other.some((o) => dist(o.x, o.y, x, y) < POOL_HALF + SHROUD_HALF)) return false;
-          // 溜まりは平たく広いので、真ん中だけでなく広がり（向きはまだ決まらないので、長い方の半ばの丸の内を、マスの半分おきに）も
+          // 溜まりは平たく広いので、真ん中だけでなく広がり（向きはまだ決まらないので、長い方の半ばの丸にかかるマスすべてを）も
           // 道・水・目印にかけない。二つ目の溜まりは一つ目と重ねない（重なると一つの汚れた塊に見える）。
           if (thing === 'blackwater') {
             // 向きはまだ決まらないので、二つの溜まりは長い方の半ばの二つ分を離す。広がりは平らな地面に（崖の段をまたぐと、平たい溜まりが浮くか沈む）。
             if (scene.pools.some((o) => dist(o.x, o.y, x, y) < POOL_HALF * 2)) return false;
             const base = this.cliffs.lift(x, y);
-            for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += CELL / 2)
-              for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += CELL / 2) {
-                if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
-                if (!free1(x + dx, y + dy) || Math.abs(this.cliffs.lift(x + dx, y + dy) - base) > 1) return false;
-              }
+            for (const [px, py] of poolSpread(x, y)) if (!free1(px, py) || Math.abs(this.cliffs.lift(px, py) - base) > 1) return false;
           }
           (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
         }
@@ -1528,14 +1524,20 @@ export class World {
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) it.rot = solidRot(it.x, it.y, it.thing);
-      // 鐘を鳴らし続けた者：鐘の台の綱の端を握ったまま、台の外の側に倒れている（頭は台の側）。体が置けなければ置かない。
+      // 鐘を鳴らし続けた者：鐘の台の綱の端を握ったまま、台の外の側に倒れている（頭は台の側）。
+      // 真っすぐ外へ横たわる所がふさがっていれば（木や物が足もとにある）、綱の端を握ったまま体を少しずつ振って探す。どの向きも置けなければ置かない。
       for (const it of out.slice(from)) {
         if (it.thing !== 'bellframe') continue;
-        const fx = -Math.sin(it.rot), fy = Math.cos(it.rot), d = ROPE_END + STARVED_HALF; // 台の前（+y）へ、綱の端から体の長さの半ば
+        const hx = it.x - Math.sin(it.rot) * ROPE_END, hy = it.y + Math.cos(it.rot) * ROPE_END; // 綱の端（台の前、+y）
+        const straight = Math.round((it.rot + Math.PI / 2) / BODY_STEP) * BODY_STEP;
         // 向きは描く 16 の向きに揃えてから確かめる（揃える前の向きで確かめると、描いた時に端がずれて物にかかる）。
-        const x = it.x + fx * d, y = it.y + fy * d, rot = Math.round((it.rot + Math.PI / 2) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
-        if (free1(x, y) && free1(ax[0], ax[1]) && free1(ax[2], ax[3]) && !out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing) + STARVED_W / 2))
+        for (const k of [0, 1, -1, 2, -2]) {
+          const rot = straight + k * BODY_STEP, x = hx + Math.cos(rot) * STARVED_HALF, y = hy + Math.sin(rot) * STARVED_HALF, ax = bodyAxis(x, y, rot);
+          if (!free1(x, y) || !free1(ax[0], ax[1]) || !free1(ax[2], ax[3])) continue;
+          if (out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing) + STARVED_W / 2)) continue;
           out.push({ thing: 'forsaken', x, y, rot, scene: it.scene, site: it.site });
+          break;
+        }
       }
       // 飢えた骸は、置く時に選んだ向きで横たわる。
       const lain = out.slice(from).filter((it) => it.thing === 'starved');
@@ -2989,12 +2991,36 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
 }
 /** 黒い水の溜まりの半ばの長さ（art/scatter.ts の blackWater）。幅はもっと狭いが、どの向きに回しても収まるよう、空ける・隠すはこの丸で見る。 */
 export const POOL_HALF = 20;
+/**
+ * 溜まりの広がりの丸の内の点：マスの半分おきの格子と、丸に少しでもかかるマスそれぞれの、真ん中にいちばん近い点。
+ * 格子だけだと、縁をかすめるマスを格子の間で見落とす（道の角に溜まりの縁が乗る）。格子は、マスより細かく変わる物（小物・崖の段）を見るため。
+ */
+export function poolSpread(x: number, y: number): [number, number][] {
+  const out: [number, number][] = [], R = POOL_HALF;
+  for (let dy = -R; dy <= R; dy += CELL / 2)
+    for (let dx = -R; dx <= R; dx += CELL / 2) if (dx * dx + dy * dy <= R * R) out.push([x + dx, y + dy]);
+  somePoolCell(x, y, (px, py) => { out.push([px, py]); return false; });
+  return out;
+}
+/**
+ * 溜まりの丸に少しでもかかるマスそれぞれの、真ん中にいちばん近い点で f を呼び、どれかで真なら真。
+ * マスで決まること（集落の土・家・壁）は、これで足りる（同じマスを何度も見ない。描く側が毎フレーム見る）。
+ */
+export function somePoolCell(x: number, y: number, f: (px: number, py: number) => boolean): boolean {
+  const R = POOL_HALF;
+  for (let gy = Math.floor((y - R) / CELL); gy <= Math.floor((y + R) / CELL); gy++)
+    for (let gx = Math.floor((x - R) / CELL); gx <= Math.floor((x + R) / CELL); gx++) {
+      const px = clamp(x, gx * CELL, (gx + 1) * CELL - 1e-6), py = clamp(y, gy * CELL, (gy + 1) * CELL - 1e-6);
+      if (Math.hypot(px - x, py - y) < R && f(px, py)) return true;
+    }
+  return false;
+}
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
-const ROPE_END = 7;
+export const ROPE_END = 7;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
-const STARVED_HALF = 11, STARVED_W = 12;
+export const STARVED_HALF = 11; const STARVED_W = 12;
 export const SHROUD_HALF = Math.hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
 /** 骸どうしの間のゆとり（描く絵の縁の揺れの分）。 */
 const BODY_MARGIN = 2;

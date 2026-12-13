@@ -3,14 +3,15 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
+import { CELL as CELL__ } from '../../src/game/constants';
 // 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
-const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__;
+const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
 import { Part } from '../../src/art/stack/kit';
@@ -180,10 +181,12 @@ describe('穢れの元', () => {
           // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
           const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.altarX - b.x, y: s.altarY - b.y };
           expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
+          // 頭は綱の端（台の前）にあり、体はそこから外へ横たわる（足もとがふさがれば、描く向きの二刻みまで振る）。
           for (const r of near('forsaken')) {
-            const d = Math.hypot(r.x - b.x, r.y - b.y);
-            expect(d, s.name).toBeGreaterThan(15); expect(d, s.name).toBeLessThan(21);
-            expect(((r.x - b.x) * out.x + (r.y - b.y) * out.y) / d, s.name).toBeGreaterThan(0.99);
+            const dir = { x: Math.cos(r.rot), y: Math.sin(r.rot) }, head = { x: r.x - dir.x * STARVED_HALF, y: r.y - dir.y * STARVED_HALF };
+            expect(Math.hypot(head.x - (b.x + out.x * ROPE_END), head.y - (b.y + out.y * ROPE_END)), s.name).toBeLessThan(1e-6);
+            expect(dir.x * out.x + dir.y * out.y, s.name).toBeGreaterThan(Math.cos(Math.PI / 8 * 2.5));
+            expect(Math.abs(Math.round(r.rot / (Math.PI / 8)) * (Math.PI / 8) - r.rot)).toBeLessThan(1e-9);
           }
         }
         for (const h of near('barredhut')) {
@@ -329,6 +332,24 @@ describe('穢れの元', () => {
       }
   });
 
+  test('溜まりの広がりの点と隠すかを見るマスは、丸に少しでもかかるマスをすべて含み、丸の外へ出ない（置く所を選ぶ時と、集落に覆われて隠す時に見る）', () => {
+    for (const [x, y] of [[100, 100], [103.7, 98.2], [96.01, 111.99], [250.5, 77.3]]) {
+      const pts = poolSpread(x, y), cells = new Set(pts.map(([px, py]) => `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`));
+      for (const [px, py] of pts) expect(Math.hypot(px - x, py - y)).toBeLessThanOrEqual(POOL_HALF + 1e-9);
+      // 描く側が隠すかを見るマスは、丸にかかるマスちょうどで、一つのマスを二度見ない。
+      const seen: string[] = [];
+      somePoolCell(x, y, (px, py) => { seen.push(`${Math.floor(px / CELL)},${Math.floor(py / CELL)}`); return false; });
+      expect(new Set(seen).size).toBe(seen.length);
+      for (let gy = Math.floor((y - POOL_HALF) / CELL); gy <= Math.floor((y + POOL_HALF) / CELL); gy++)
+        for (let gx = Math.floor((x - POOL_HALF) / CELL); gx <= Math.floor((x + POOL_HALF) / CELL); gx++) {
+          const nx = Math.min(Math.max(x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(y, gy * CELL), (gy + 1) * CELL);
+          const over = Math.hypot(nx - x, ny - y) < POOL_HALF;
+          if (over) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          expect(seen.includes(`${gx},${gy}`), `(${x}, ${y}) の隠すかを見るマス ${gx},${gy}`).toBe(over);
+        }
+    }
+  });
+
   test('黒い水の溜まりは、布の亡骸の下に広がらない（溜まりは平たく描くので、かかると亡骸の下の方が塗られる）', () => {
     let n = 0;
     for (const w of [...worlds, ...worldsWithCause('plague', 3)]) {
@@ -340,11 +361,13 @@ describe('穢れの元', () => {
         }
         // 二つの溜まりは重ならず、溜まりの広がりは道や水や渡り場にかからない。
         for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF * 2);
-        for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += 4)
-          for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += 4) {
-            if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
-            const g = w.groundAt(p.x + dx, p.y + dy);
-            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${dx}, ${dy})`).toBe(false);
+        // 丸に少しでもかかるマスをすべて見る（縁をかすめるだけのマスも）。
+        for (let gy = Math.floor((p.y - POOL_HALF) / CELL); gy <= Math.floor((p.y + POOL_HALF) / CELL); gy++)
+          for (let gx = Math.floor((p.x - POOL_HALF) / CELL); gx <= Math.floor((p.x + POOL_HALF) / CELL); gx++) {
+            const nx = Math.min(Math.max(p.x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(p.y, gy * CELL), (gy + 1) * CELL);
+            if (Math.hypot(nx - p.x, ny - p.y) >= POOL_HALF) continue;
+            const g = w.groundAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
+            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${gx}, ${gy})`).toBe(false);
           }
       }
     }

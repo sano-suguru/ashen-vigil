@@ -351,6 +351,36 @@ describe('務めの割り当て', () => {
     expect(others().filter((r) => r.job === 'gatherer').length).toBeGreaterThanOrEqual(1);
   });
 
+  test('回せる採集人がいなければ、畑の数より多い農夫、狩人の順に見張りへ回す（司祭・大工・鍛冶屋・最後の農夫は回さない）', () => {
+    const g = newGame();
+    const s = g.home, hero = g.resident(g.heroRid)!;
+    addAdults(g, s, 8);
+    const others = () => g.rOf(s).filter((r) => r !== hero && r.age >= 15);
+    const keep = new Set<number>();
+    for (const j of ['priest', 'carpenter']) { const k = others().find((r) => r.job === j); if (k) keep.add(k.id); }
+    const rest = others().filter((r) => !keep.has(r.id));
+    const farms = g.bOf(s).filter((b) => b.type === 'farm').length;
+    const need = Math.max(1, Math.ceil(farms * 0.75));
+    // 採集人は一人だけ（残す一人なので回せない）。農夫は畑の目安より一人多く、狩人と鍛冶屋が一人ずつ、残りは司祭・大工。
+    rest.forEach((r, i) => { r.job = i === 0 ? 'gatherer' : i === 1 ? 'hunter' : i === 2 ? 'blacksmith' : i <= 3 + need ? 'farmer' : 'priest'; });
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(need + 1);
+    const watch = () => others().filter((r) => r.job === 'watchman');
+    const want = Residents.watchWant(g.rOf(s).filter((r) => r.age >= 15).length);
+    expect(want, '見張りを置く大きさ').toBeGreaterThanOrEqual(2);
+    Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(1);
+    expect(others().filter((r) => r.job === 'farmer').length, '余った農夫から').toBe(need);
+    Residents.assignJobs(g, s, true);
+    expect(watch().length).toBe(2);
+    expect(others().some((r) => r.job === 'hunter'), '次は狩人').toBe(false);
+    // それより先は回さない：採集人一人・最後の農夫たち・鍛冶屋・司祭・大工は残る。
+    for (const r of watch()) r.infectedDay = g.clock.day;
+    for (let i = 0; i < 5; i++) Residents.assignJobs(g, s, true);
+    expect(others().filter((r) => r.job === 'farmer').length).toBe(need);
+    expect(others().filter((r) => r.job === 'gatherer').length).toBe(1);
+    expect(others().some((r) => r.job === 'blacksmith' || r.job === 'priest')).toBe(true);
+  });
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;
