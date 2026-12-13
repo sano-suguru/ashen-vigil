@@ -282,15 +282,19 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
+        // 水車小屋は、寄せた先も川の向こう岸にしない（置き場を決めた時と同じ）。
+        if (kind === 'mill' && !dryLine(cx, cy, a, d, env)) continue;
         // 水車小屋は、水車を川へ向けたまま寄せる。ほかは、いちばん近い通りへ正面を向ける。
         // 向け直すのは、置いた時に見た遠さ（m.reach）の内で、寄せる前の水車の向き（m.rot + π/2）から 90° の内の水だけ
         // （町の向こう側や、置いた時に見なかった遠くの水へ向けると、水車が町の中や川のない方を向く）。
-        if (kind === 'mill') {
-          const phi = m.reach ? waterDir(x, y, env, m.reach) : null;
-          return { x, y, rot: phi != null && Math.cos(phi - (m.rot + Math.PI / 2)) > 0 ? millRot(phi) : m.rot };
-        }
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
+        if (kind === 'mill') {
+          // 川のない町の水車小屋は、寄せた先でも戸口を通りへ、水車をその反対へ向け直す。
+          if (!m.reach) return { x, y, rot: doorRot(phi) + Math.PI };
+          const w = waterDir(x, y, env, m.reach);
+          return { x, y, rot: w != null && Math.cos(w - (m.rot + Math.PI / 2)) > 0 ? millRot(w) : m.rot };
+        }
         return { x, y, rot: doorRot(phi) };
       }
     }
@@ -302,6 +306,18 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
 function dryLine(cx: number, cy: number, a: number, len: number, env: TownEnv): boolean {
   for (let d = 0; d <= len; d += 8) if (env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d) < 0) return false;
   return true;
+}
+
+/**
+ * どの候補も濡れているか向こう岸だった時の置き場所：入口の脇の外れ（向き a）から中心へ寄せて、乾いた手前の所を探す。
+ * それもなければ中心のすぐ脇（町の中心は乾いた所に選んである）。
+ */
+function lastResort(cx: number, cy: number, R: number, a: number, env: TownEnv): { x: number; y: number } {
+  for (let i = 15; i >= 4; i--) {
+    const f = i * 0.05, x = cx + Math.cos(a) * R * f, y = cy + Math.sin(a) * R * f;
+    if (env.water(x, y) >= MARK_R && dryLine(cx, cy, a, R * f, env)) return { x, y };
+  }
+  return { x: cx + Math.cos(a) * R * 0.2, y: cy + Math.sin(a) * R * 0.2 };
 }
 
 /**
@@ -338,11 +354,7 @@ function millSpot(
     const phi = waterDir(best.x, best.y, env, reach);
     return { ...best, rot: millRot(phi != null && Math.cos(phi - river) > 0 ? phi : river), reach };
   }
-  // どの候補も濡れているか向こう岸なら、入口の脇の外れから中心へ寄せて、乾いた所を探す（それもなければ中心のすぐ脇）。
-  let p = { x: cx + Math.cos(perp) * R * 0.2, y: cy + Math.sin(perp) * R * 0.2 };
-  for (let f = 0.75; f >= 0.2; f -= 0.05) {
-    if (env.water(cx + Math.cos(perp) * R * f, cy + Math.sin(perp) * R * f) >= MARK_R && dryLine(cx, cy, perp, R * f, env)) { p = { x: cx + Math.cos(perp) * R * f, y: cy + Math.sin(perp) * R * f }; break; }
-  }
+  const p = lastResort(cx, cy, R, perp, env);
   return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI, reach: river != null ? reach : 0 };
 }
 
@@ -380,7 +392,7 @@ function markSpot(
         }
       }
       // 岸に置けなければ、町の外れのいちばん低い所（水の集まる所）。中心との間に水がある所（川の向こう岸）には建てない。
-      let best = at(perp, R * 0.75), bh = 1e9;
+      let best: { x: number; y: number } | null = null, bh = 1e9;
       for (let i = 0; i < 12; i++) {
         const a = i * (TAU / 12);
         const p = at(a, R * 0.75);
@@ -388,7 +400,8 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      return { ...best, rot: facing(best.x, best.y) };
+      const p = best ?? lastResort(cx, cy, R, perp, env);
+      return { ...p, rot: facing(p.x, p.y) };
     }
     case 'inn': {
       // 通りの入口の脇。
