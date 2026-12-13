@@ -1194,6 +1194,39 @@ export function landmark(v: number): VoxelModel {
   return [bellAbbey, gallows, brokenBridge, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, knightTomb, originWell][v]?.() ?? new VoxelModel(1, 1, 1);
 }
 
+/** 渡し場の桟橋の、陸の端（模型の行）。桟橋は模型の南（+y）へ水の上に張り出し、模型の真ん中が水際に来る。
+ * 陸の端・水の上の先・幅は world/town.ts の PIER_LAND・PIER_WATER・PIER_HALF_W が使うので、変えたら合わせる。 */
+const PIER_LAND_ROW = 8;
+
+/**
+ * 渡し場の朽ちた桟橋（渡し場の町の、川べりの飾り。穢れの元は町の中の渡し舟の目印。town.ts の ferryLanding）。
+ * 陸の端に舟を繋いだ杭と綱、南へ桁と板。板は所々抜け、先は崩れて杭だけが残る。
+ */
+export function ferryPier(): VoxelModel {
+  const m = new VoxelModel(11, 36, 10);
+  const S = 5310;
+  const plank = (x: number, y: number, z: number) => jit(shade(pick(C.woodGrey, y, x >> 2, S), hh(x, y, 0, S) < 0.3 ? 0.82 : 1), x, y, z, 0.06, S);
+  const X0 = 2, X1 = 8, Y0 = PIER_LAND_ROW, Y1 = 35;
+  // 舟を繋いだ杭と綱（陸の端の両脇）。
+  for (const [x, h] of [[0, 7], [10, 6]] as const) m.box(x, Y0, 0, x, Y0, h, timberC);
+  m.box(0, Y0, 5, 2, Y0, 5, () => ROPE);
+  // 両脇の桁。
+  for (let y = Y0; y <= Y1 - 6; y++) {
+    m.put(X0, y, 2, timberC(X0, y, 2));
+    m.put(X1, y, 2, timberC(X1, y, 2));
+  }
+  for (let y = Y0; y <= Y1; y++) {
+    // 抜けた板：所々と、先へ行くほど多く。先の三列は崩れて杭だけ。先の方の板は片側が欠ける。
+    if (hh(0, y, 1, S) < 0.12 + (y - Y0) * 0.012 || y > Y1 - 3) continue;
+    const x0 = y > Y1 - 9 && hh(1, y, 0, S) < 0.5 ? X0 + 2 : X0, x1 = y > Y1 - 9 && hh(2, y, 0, S) < 0.4 ? X1 - 2 : X1;
+    for (let x = x0; x <= x1; x++) m.put(x, y, 3, plank(x, y, 3));
+  }
+  // 杭：二列。一本は折れて短い。
+  for (let y = Y0 + 2; y <= Y1; y += 5)
+    for (const x of [X0, X1]) m.box(x, y, 0, x, y, x === X1 && y === Y0 + 17 ? 2 : 4 + (y % 3), timberC);
+  return m;
+}
+
 /** 町の目印（TOWN_KINDS の並び ＋ 納骨堂）。 */
 export function townmark(v: number): VoxelModel {
   return [townMill, townInn, townSmith, townMarket, townAbbey, townFort, townQuarry, townCharcoal, townFerry, ossuary][v]?.() ?? new VoxelModel(1, 1, 1);

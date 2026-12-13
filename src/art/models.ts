@@ -11,7 +11,7 @@ import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
-import { herb, landmark, townmark, millWheel, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
   | 'chapel'
@@ -44,6 +44,7 @@ export type ModelName =
   | 'landmark'
   | 'townmark'
   | 'millwheel'
+  | 'landing'
   | 'wreck'
   | 'scrap'
   | 'arms'
@@ -116,6 +117,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   landmark: 14,
   townmark: 10,
   millwheel: 1,
+  landing: 1,
   wreck: 5,
   scrap: 2,
   arms: 2,
@@ -179,6 +181,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landmark': return landmark(v);
     case 'townmark': return townmark(v);
     case 'millwheel': return millWheel();
+    case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);

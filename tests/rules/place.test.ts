@@ -26,6 +26,19 @@ describe('場面の設計図', () => {
     const out = placeBlueprint(opt, anchor, new Rng(1), (_x, _y, item) => item === 'a');
     expect(out?.map((p) => p.item)).toEqual(['a']);
   });
+
+  test('置ける所が狭い部品は、試す回数（tries）を増やすと、くじの並びによらず置ける', () => {
+    // 置けるのは、まわりの丸のうち 1/20 ほどの狭い扇だけ。
+    const narrow = (x: number, y: number) => Math.abs(Math.atan2(y, x) - 1) < 0.16;
+    const bp = (tries?: number): Blueprint<'shed'> => ({ id: 's', rarity: 'common', anchors: ['door'], clear: 0, parts: [{ item: 'shed', rel: 'around', d: [10, 20], n: [1, 1], optional: true, tries }] });
+    let few = 0, many = 0;
+    for (let sd = 1; sd <= 50; sd++) {
+      if (placeBlueprint(bp(), anchor, new Rng(sd), narrow)!.length) few++;
+      if (placeBlueprint(bp(120), anchor, new Rng(sd), narrow)!.length) many++;
+    }
+    expect(few, '既定の回数では、くじが外れて置けない時がある').toBeLessThan(45);
+    expect(many, '多く試せば、まず置ける').toBeGreaterThanOrEqual(49);
+  });
 });
 
 describe('重みつきのくじ袋', () => {
