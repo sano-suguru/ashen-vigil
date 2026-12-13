@@ -104,6 +104,8 @@ for (const seed of SEEDS) {
           const s = g.world.sites[sc.site];
           s.purified = true;
           if (g.siteState[sc.site]) g.siteState[sc.site].miasma = 0;
+          // 消す穢れの広がりの所は、地面を焼き直す（Funeral.updateBlight と同じ。縁は半径の BLIGHT_REACH（1.5 ほど）倍まで揺れる）。
+          for (const b of g.world.blights) if (b.site === sc.site) g.world.dirty(b.x, b.y, b.r * 2 + 40);
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
@@ -118,6 +120,12 @@ for (const seed of SEEDS) {
         g.undead.length = 0;
       }, { sc, lv, FRAME });
       await p.waitForTimeout(900);
+      // 見えている地面の塊が焼き直し待ちのうちは撮らない。焼き直しは 1 フレームに少しずつで、画面のない Chromium は 1 秒に数フレームしか
+      // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
+      await p.waitForFunction(() => {
+        const G = window.__av.renderer.ground;
+        return !G || ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame);
+      }, null, { timeout: 180000, polling: 500 });
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
       // 場面の寄りは、場面の画面の上の位置を書き残す（切り出して並べるため）。
       if (sc.name.startsWith('scene_')) {
