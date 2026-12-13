@@ -14,6 +14,7 @@ import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
 import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
+import { wraithsOf, USTATS } from '../../src/game/undead';
 
 /** 騎士でない 25 歳の主人公（自分の集落の騎士はいない）。 */
 function commoner(): Game {
@@ -449,7 +450,8 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     const s = fencedOf(g);
     const n = knightOf(g, s)!;
     const kr = Npc.residentOf(g, n)!;
-    resolveRaid(g, s, defenseOf(g, s) + 10, 'normal');
+    // 群れの死霊の分は柵を叩かないので、その分を足して守りを破る。
+    resolveRaid(g, s, defenseOf(g, s) + 10 + wraithsOf(g, s, defenseOf(g, s) + 10) * USTATS.wraith.cost * 2, 'normal');
     expect(kr.alive).toBe(false);
     expect(kr.deathCause).toContain('真っ先に');
     expect(n.gone).toBe(true);

@@ -591,7 +591,7 @@ export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): Un
   return 'zombie';
 }
 
-/** 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜ける死霊の分を数える。§36）。 */
+/** 一晩の強さ power の群れに入る死霊の見込みの数（数字の夜襲で、柵を抜けて籠もった人を襲う死霊の分を数える）。 */
 export function wraithsOf(g: Game, s: Settlement, power: number): number {
   const sites = raidSites(g, s);
   if (!sites.length || power <= 0) return 0;

@@ -283,28 +283,52 @@ describe('数字で進める集落の働き手', () => {
 });
 
 describe('数字の夜襲の死霊（§36）', () => {
+  /** 死霊の来る頃の、主人公から遠い柵の村。 */
+  function farVillage(lit: boolean) {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, WORLD_W - 50, WORLD_H - 50);
+    s.foundedDay = g.clock.day - 20;
+    const fires = g.bOf(s).filter((b) => b.type === 'brazier' || b.type === 'watchtower');
+    expect(fires.length, '柵の村に火がある').toBeGreaterThan(0);
+    for (const b of fires) b.unlit = !lit;
+    return { g, s };
+  }
+  const wraithDead = (g: Game) => g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length;
+
   test('死霊は柵を抜けるので、守りが強さを上回る夜でも、籠もった人を啜り殺すことがある。火が灯るほど少ない', () => {
     const deaths = (lit: boolean) => {
-      const g = newGame();
-      noRaids(g);
-      const s = fencedOf(g);
-      teleport(g, WORLD_W - 50, WORLD_H - 50);
-      s.foundedDay = g.clock.day - 20; // 死霊の来る頃
-      const fires = g.bOf(s).filter((b) => b.type === 'brazier' || b.type === 'watchtower');
-      for (const b of fires) b.unlit = !lit;
-      const power = Life.defenseOf(g, s) - 1; // 守りは破られない
-      expect(UndeadSys.wraithsOf(g, s, power), '群れに死霊が入る').toBeGreaterThan(0);
+      const { g, s } = farVillage(lit);
       let n = 0;
-      for (let i = 0; i < 40; i++) {
-        const before = g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length;
+      for (let i = 0; i < 40 && !s.fallen; i++) {
+        const power = Life.defenseOf(g, s) - 1; // 守りは破られない
+        expect(UndeadSys.wraithsOf(g, s, power), '群れに死霊が入る').toBeGreaterThan(0);
+        const before = wraithDead(g), alive = g.rOf(s).length;
         Life.resolveRaid(g, s, power, 'normal');
-        n += g.residents.filter((r) => !r.alive && (r.deathCause ?? '').includes('死霊')).length - before;
-        if (s.fallen) break;
+        n += wraithDead(g) - before;
+        expect(g.rOf(s).length, '死霊のほかには死なない（守りが勝つ）').toBe(alive - (wraithDead(g) - before));
       }
-      return { n, fires: fires.length };
+      return n;
     };
     const dark = deaths(false), lit = deaths(true);
-    expect(dark.n, '火のない夜は啜り殺される').toBeGreaterThan(0);
-    if (lit.fires > 0) expect(lit.n).toBeLessThan(dark.n);
+    expect(dark, '火のない夜は啜り殺される').toBeGreaterThan(0);
+    expect(lit).toBeLessThan(dark);
+  });
+
+  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を覚える）。最後の一人は死霊では奪わない', () => {
+    const { g, s } = farVillage(false);
+    const power = 400;
+    for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');
+    expect(wraithDead(g)).toBeGreaterThan(0);
+    expect(s.lossDay).toBe(g.clock.day);
+    // 一人だけ残して、死霊の多い夜を何度も越す。
+    for (const r of g.rOf(s).slice(1)) if (r.id !== g.heroRid) Residents.die(g, r, 'テスト');
+    const last = g.rOf(s).filter((r) => r.id !== g.heroRid);
+    expect(last.length).toBe(1);
+    const before = wraithDead(g);
+    for (let i = 0; i < 60; i++) Life.resolveRaid(g, s, Math.max(1, Life.defenseOf(g, s) - 1), 'normal');
+    expect(last[0].alive).toBe(true);
+    expect(wraithDead(g)).toBe(before);
   });
 });
