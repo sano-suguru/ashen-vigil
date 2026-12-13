@@ -38,12 +38,12 @@ const ASH_REACH = [150, 320];
 const LANE_ACROSS = 130, LANE_ALONG = 700;
 
 /**
- * (x, y) で灰がどれだけ降るか 0..1。wind は灰を運ぶいまの風の向き（ワールド、風下へ）。
+ * (x, y) で灰がどれだけ降るか 0..1。wind は灰を運ぶ風の向き（ワールド、風下へ）で、その日の風（Clouds.dayWind）を渡す。
+ * 移り変わる途中の風で向けると、回るたびに筋が画面を滑って入れ替わる。
  * 灰の荒野の中は一面に、外では風上の近くに荒野があるほど降る。always（灰の降り続く世界）はどこでも降り、荒野の中ほど濃い。
- * どこでも、筋（濃い帯と薄い帯）で降る。筋は lanes の向き（その日の風。windAngle）に伸びる。いまの風は移り変わりの間ゆっくり回るので、
- * それで筋を向けると、回るたびに筋が画面を滑って入れ替わる。
+ * どこでも、風に沿った筋（濃い帯と薄い帯）で降る。
  */
-export function ashAt(w: World, x: number, y: number, wind: number, lanes: number, always: boolean): number {
+export function ashAt(w: World, x: number, y: number, wind: number, always: boolean): number {
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
   for (let i = 0; i < ASH_REACH.length && src < 1; i++) {
@@ -52,9 +52,8 @@ export function ashAt(w: World, x: number, y: number, wind: number, lanes: numbe
   }
   const base = always ? (1 + 3 * src) / 4 : src;
   if (base <= 0) return 0;
-  // 筋を横切る向き（across）と沿う向き（along）で測った、ゆがんだ帯。
-  const lx = Math.cos(lanes), ly = Math.sin(lanes);
-  const across = -x * ly + y * lx, along = x * lx + y * ly;
+  // 風を横切る向き（across）と沿う向き（along）で測った、ゆがんだ帯。
+  const across = -x * cy + y * cx, along = x * cx + y * cy;
   return base * lane(valueNoise(across / LANE_ACROSS, along / LANE_ALONG, w.seed + 73));
 }
 

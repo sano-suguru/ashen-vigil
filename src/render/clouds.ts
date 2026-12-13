@@ -91,6 +91,14 @@ export class Clouds {
   get windDir(): number {
     return this.ang;
   }
+  /**
+   * その日の風の向き（windAngle）。windDir と違って移り変わりの間も回らず、冷たい風（§41）にも引かれない。
+   * 時が流れる間や早送りの景色の間は、空と同じく止まる。灰の筋のように、回ると形が入れ替わる物が使う。
+   */
+  get dayWind(): number {
+    return this.dayAng;
+  }
+  private dayAng = 0;
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
@@ -114,7 +122,8 @@ export class Clouds {
     const sky = daySky(g.world.seed, g.clock.day, w, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const a = gust ?? windAngle(g.world.seed, g.clock.day);
+    this.dayAng = windAngle(g.world.seed, g.clock.day);
+    const a = gust ?? this.dayAng;
     if (!this.started) {
       this.started = true;
       this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;
