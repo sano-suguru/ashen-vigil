@@ -309,8 +309,8 @@ export function unfold(g: Game, s: Settlement): void {
 function move(g: Game, n: NpcKnight, dx: number, dy: number, dt: number): boolean {
   const w = g.world;
   const ox = n.x, oy = n.y;
-  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
-  Gate.knockAhead(g, n.x, n.y, dx, dy, dt);
+  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。夜に柵の内から出る時は、門の外に群れがいれば開けてもらえない。
+  Gate.knockAhead(g, n.x, n.y, dx, dy, dt, g.night);
   const trapped = !residentPassable(w, w.cellOf(n.x, n.y));
   if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(n.x + dx, n.y)))) n.x += dx;
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(n.x, n.y + dy)))) n.y += dy;

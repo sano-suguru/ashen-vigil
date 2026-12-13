@@ -6,7 +6,7 @@ import type { Resident, Settlement } from '../../src/game/types';
 import * as Residents from '../../src/game/residents';
 import * as Records from '../../src/game/records';
 import * as Places from '../../src/game/settlement';
-import { resolveRaid, onDawn as lifeDawn } from '../../src/game/life';
+import { resolveRaid, defenseOf, onDawn as lifeDawn } from '../../src/game/life';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
 import { RING_R } from '../../src/game/constants';
@@ -297,6 +297,53 @@ describe('陥落と跡（§14・§19）', () => {
     expect(g.world.sites.some((s) => s.name === `${camp.name}の跡`)).toBe(true);
     expect(g.corpses.some((c) => c.sid === camp.id)).toBe(true);
     expect(Records.memoryLines(g, g.home).some((l) => l.includes(camp.name))).toBe(true);
+  });
+
+  test('数字の夜襲は、守り切った夜も押されるほど前に立つ者が斃れることがある（軽い夜は斃れない）', () => {
+    const g = newGame();
+    teleport(g, 150, 150);
+    const s = fencedOf(g);
+    const def = defenseOf(g, s);
+    expect(def).toBeGreaterThan(0);
+    // くじは「見込みが 0 より大きければ当たる」とする（見込みの形だけを見る）。
+    const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => p > 0);
+    try {
+      const alive = () => g.rOf(s).length;
+      const n0 = alive();
+      resolveRaid(g, s, def * 0.2, 'normal');
+      expect(alive(), '押されていない夜は斃れない').toBe(n0);
+      const front = g.rOf(s).filter((r) => r.job === 'knight' || r.job === 'watchman');
+      expect(front.length, '前に立つ者がいる集落').toBeGreaterThan(0);
+      resolveRaid(g, s, def * 0.9, 'normal');
+      expect(alive(), '守り切っても一人斃れる').toBe(n0 - 1);
+      expect(front.some((r) => !r.alive), '前に立つ者から').toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('数字の夜襲で守り切った夜は、前に立つ者がいなければ誰も斃れず、最後の一人も残る（集落は落ちない）', () => {
+    const g = newGame();
+    teleport(g, 150, 150);
+    const s = fencedOf(g);
+    const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => p > 0);
+    try {
+      // 前に立つ者のいない集落。
+      for (const r of g.rOf(s)) if (r.job === 'watchman') r.job = 'gatherer';
+      for (const n of g.npcs.filter((o) => o.sid === s.id)) { const kr = n.rid != null ? g.resident(n.rid) : undefined; if (kr) kr.job = 'gatherer'; }
+      const n0 = g.rOf(s).length;
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      expect(g.rOf(s).length).toBe(n0);
+      // ただ一人の見張りだけが残った集落でも、守り切った夜には斃れない。
+      const others = g.rOf(s).filter((r) => r.id !== g.heroRid);
+      for (const r of others.slice(1)) Residents.die(g, r, 'テストで除いた');
+      others[0].job = 'watchman';
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      expect(others[0].alive).toBe(true);
+      expect(s.fallen).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('落ちた集落の亡骸は弔われずに起き上がる（遠くでは骨が残る）', () => {
