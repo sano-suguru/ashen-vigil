@@ -324,13 +324,13 @@ function wraithNight(g: Game, s: Settlement, power: number, day: number): number
     Residents.die(g, r, '死霊に命を啜られた');
     n++;
   }
-  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない）。
-  if (n) s.lossDay = g.clock.day;
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない）。失ったのはその夜（前の日）。
+  if (n) s.lossDay = g.clock.day - 1;
   return n;
 }
 
-/** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
 /**
+ * 主人公から遠くの集落の夜襲（と、一人ずつ動かしている集落の、夜明けまでに出なかった群れの残り）を、強さと守りの数字で決める。
  * fresh は、その夜にまだ一体も出ていない（日暮れから夜明けまで、その場で群れが動かなかった）か。一人ずつ動かしている集落でも、群れが
  * 出なかった夜（夜を飛ばした時など）は、死霊の分を数字で決める。
  */
@@ -339,13 +339,14 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   //   夜明けに決めるので、群れを組んだ日暮れの日付（前の日）で測る。一人ずつ動かしている集落の残りの分には、死霊の分を数えない
   //   （籠もった人を襲う死霊は、その場で動いている）。群れが一体も出なかった夜は数える。
   const def = defenseOf(g, s);
+  const night = g.clock.day - 1;
+  const wraiths = wraithsOf(g, s, power, night);
   if (fresh || !g.detailed.has(s.id)) {
-    const night = g.clock.day - 1;
-    const wraiths = wraithsOf(g, s, power, night);
     const taken = wraithNight(g, s, power, night);
-    if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true); // 主人公の集落の死は、一人ずつ記録に出る
-    power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // undead.ts とは読み込みが巡るので、使う時に読む
+    // 主人公の集落と一人ずつ動かしている集落の死は、一人ずつ記録に出る。
+    if (taken && s.id !== g.homeSid && !g.detailed.has(s.id)) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
   }
+  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは読み込みが巡るので、使う時に読む
   const excess = power - def;
   const own = g.bOf(s);
   if (excess <= 0) {
