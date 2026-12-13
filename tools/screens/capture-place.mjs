@@ -31,7 +31,7 @@ for (const seed of SEEDS) {
   await p.waitForTimeout(300);
   const scenes = await p.evaluate(async () => {
     const g = window.__av.game;
-    const { seasonOf } = await import('/src/game/time.ts');
+    const { seasonOf, seasonDay } = await import('/src/game/time.ts');
     const out = [];
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
@@ -88,7 +88,7 @@ for (const seed of SEEDS) {
     // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から次の冬の半ばを求める。
     let wd = g.clock.day;
     while (seasonOf(g.cal, wd) !== 3) wd++;
-    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd + Math.floor(g.cal.plan[3] / 2) });
+    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd - seasonDay(g.cal, wd) + Math.floor(g.cal.plan[3] / 2) });
     return out;
   });
   // 村を少し育ててから撮る（冬の村の建物のため）。
