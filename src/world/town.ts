@@ -321,8 +321,13 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // 水車小屋と渡し場は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。ほかは、いちばん近い通りへ正面を向ける。
-        if (kind === 'mill' || kind === 'ferry') return { x, y, rot: m.rot };
+        // 水車小屋は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。
+        if (kind === 'mill') return { x, y, rot: m.rot };
+        // 渡し舟は、寄せた所から近い川へ舟を繋いだ杭（模型の北）を向け直す（町の中心のまわりに回すので、もとの向きのままだと杭が川から外れた）。
+        if (kind === 'ferry') {
+          const w = waterDir(x, y, env, NEAR_RIVER);
+          if (w != null) return { x, y, rot: doorRot(w) + Math.PI };
+        }
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };

@@ -118,6 +118,8 @@ const PROP_MARGIN = 40;
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
+/** 渡し場の桟橋の、真ん中から陸の端までの遠さ（world/town.ts の PIER_LAND）。前後の並びをここで決める。 */
+const PIER_LAND_KEY = 25;
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -2593,7 +2595,8 @@ export class Renderer {
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
-      const key = keyOf(p.x, p.y);
+      // 渡し場の桟橋は長いので、陸の端（人が立つ道の着く所）で前後を決める（真ん中で決めると、陸の端に立つ人の上に杭が描かれた）。
+      const key = p.kind === 'landing' ? keyOf(p.x + Math.sin(p.rot ?? 0) * PIER_LAND_KEY, p.y - Math.cos(p.rot ?? 0) * PIER_LAND_KEY) : keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;

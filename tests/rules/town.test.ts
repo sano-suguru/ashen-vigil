@@ -10,6 +10,7 @@ const NEAR = TOWN_NEAR_RIVER;
 /** 渡し場の桟橋のまわりの開けた所の広さ（world.ts の LANDING_CLEAR）。 */
 const LANDING = 70;
 import { Rng } from '../../src/core/rng';
+import { worldsWith } from '../helpers/worlds';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { eachFootCell, footprint } from '../../src/game/footprint';
 
@@ -302,9 +303,10 @@ describe('町の跡の骨組み', () => {
   });
 
   test('世界の渡し場の町：目印は町の中、桟橋は川べりで、まわりは開け、桟橋へ下りる道は踏み固められて木が生えない', () => {
+    // 桟橋のある渡し場の町のある世界を探す（どの世界にあるかは川の形で変わる）。
     let n = 0;
-    for (let sd = 1; sd <= 30 && n < 4; sd++) {
-      const w = new World(sd);
+    for (const w of worldsWith((o) => o.towns.some((t) => t.kind === 'ferry' && t.landing), 2)) {
+      const sd = w.seed;
       for (const t of w.towns) {
         if (t.kind !== 'ferry') continue;
         const s = w.sites[t.siteId];
@@ -312,6 +314,8 @@ describe('町の跡の骨組み', () => {
         if (!t.landing) continue;
         n++;
         const L = t.landing;
+        // 目印（引き上げた渡し舟）は町の中の川の側（桟橋の側）に建つ。
+        expect((t.mark.x - s.x) * (L.x - s.x) + (t.mark.y - s.y) * (L.y - s.y), `シード ${sd}：目印は川の側`).toBeGreaterThan(0);
         expect(w.props.some((p) => p.kind === 'landing' && p.x === L.x && p.y === L.y), `シード ${sd}：桟橋が置かれる`).toBe(true);
         expect(w.waterEdge(L.x, L.y), `シード ${sd}：川べり`).toBeLessThan(60);
         expect(w.props.some((p) => (p.kind === 'tree' || p.kind === 'rock' || p.kind === 'cliff' || p.kind === 'bush' || p.kind === 'herb') && Math.hypot(p.x - L.x, p.y - L.y) < LANDING), `シード ${sd}：桟橋のまわりは開けている`).toBe(false);
