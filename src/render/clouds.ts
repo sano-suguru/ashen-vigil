@@ -16,8 +16,13 @@ const SPAN = 1500, SPAN2 = SPAN * 0.61;
 export const CLOUD_MIX = 0.68;
 /** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
 const MASK_PAD = 0.1;
-/** 雲が流れた量に対する、二枚の模様の流れの食い違い（params の二枚目は、一枚目の 1.13 倍と 0.2 倍の横向き）。 */
-const MIX_SPREAD = Math.hypot(0.13, 0.2);
+/** 二枚目の模様は、一枚目の流れの LAYER2_ALONG 倍と、LAYER2_ACROSS 倍の横向きに流れる（形が崩れては生まれるように見せる）。 */
+const LAYER2_ALONG = 1.13, LAYER2_ACROSS = 0.2;
+function layer2(ox: number, oy: number): [number, number] {
+  return [ox * LAYER2_ALONG + oy * LAYER2_ACROSS, oy * LAYER2_ALONG - ox * LAYER2_ACROSS];
+}
+/** 雲が流れた量に対する、二枚の模様の流れの食い違い。 */
+const MIX_SPREAD = Math.hypot(LAYER2_ALONG - 1, LAYER2_ACROSS);
 /** 雲の影の絵と、画面への当て方。画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
 export type SunMask = { cv: HTMLCanvasElement; x0: number; y0: number; kx: number; ky: number; fade: number };
 
@@ -142,28 +147,31 @@ export class Clouds {
    * 残る食い違いが絵の 1 点の 4 分の 1 を超えたら作り直す。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
    */
   sunMask(cam: Camera, W: number, H: number): SunMask | null {
-    if (this.shown <= 0.002) { this.mask = null; return null; }
+    if (this.shown <= 0.002) { this.maskOn = false; return null; }
     const mix = CLOUD_MIX, z = cam.zoom, c = Math.cos(cam.angle), s = Math.sin(cam.angle);
     // 二枚の模様を流した量（params の row に渡す ox・oy）を、重みで均したもの。カメラの位置と同じ働きをする。
-    const o2x = this.offX * 1.13 + this.offY * 0.2, o2y = this.offY * 1.13 - this.offX * 0.2;
+    const [o2x, o2y] = layer2(this.offX, this.offY);
     const ex = cam.x + mix * this.offX + (1 - mix) * o2x, ey = cam.y + mix * this.offY + (1 - mix) * o2y;
     const cut = coverCut(this.cov);
     // 雲は画面より大きな形なので、細かさは画面の大きさ（と画素の細かさ）によらず、長い辺 160 点ほどで足りる。
     const sc = Math.min(1 / 8, 160 / Math.max(W, H));
-    const M = Math.ceil(Math.max(W, H) * MASK_PAD);
-    let m = this.maskAt;
+    const mk = this.mask;
+    mk.fade = Math.min(1, this.shown / 0.3);
+    let m = this.maskAt, turning = false;
     if (m) {
       // 均した位置が動いた分だけ、模様は画面の上で逆へずれる（toScreen と同じ回し方）。
       const dx = ex - m.ex, dy = ey - m.ey;
       const sx = -(dx * c - dy * s) * z, sy = -(dx * s + dy * c) * z * SQ;
-      // 二枚それぞれの、均した位置からの食い違い（ワールド）。二枚目は一枚目より 0.24 倍ほど別の向きへ流れる。
+      // 二枚それぞれの、均した位置からの食い違い（ワールド）。
       const fx = this.offX - m.offX, fy = this.offY - m.offY;
       const off = Math.hypot(fx, fy) * MIX_SPREAD * Math.max(mix, 1 - mix) * z;
-      if (m.W !== W || m.H !== H || m.angle !== cam.angle || m.zoom !== z || Math.abs(m.cut - cut) > 0.002 ||
-        Math.abs(sx) > M || Math.abs(sy) > M || off * sc > 0.25) m = null;
-      else this.mask = { cv: m.cv, x0: -M + sx, y0: -M + sy, kx: m.kx, ky: m.ky, fade: Math.min(1, this.shown / 0.3) };
+      turning = m.angle !== cam.angle || m.zoom !== z;
+      if (turning || m.W !== W || m.H !== H || Math.abs(m.cut - cut) > 0.002 || Math.abs(sx) > m.M || Math.abs(sy) > m.M || off * sc > 0.25) m = null;
+      else { mk.x0 = -m.M + sx; mk.y0 = -m.M + sy; }
     }
     if (!m) {
+      // 回している・寄せている間は毎フレーム作り直すので、余白を付けない（付けると作る点が 1.6 倍ほどになる）。
+      const M = turning ? 0 : Math.ceil(Math.max(W, H) * MASK_PAD);
       const p = this.params(cam, W, H);
       const w = Math.max(1, Math.ceil((W + 2 * M) * sc)), h = Math.max(1, Math.ceil((H + 2 * M) * sc));
       const cv = (this.maskCv ??= document.createElement('canvas'));
@@ -185,16 +193,17 @@ export class Clouds {
         }
       }
       cx.putImageData(img, 0, 0);
-      this.maskAt = { cv, W, H, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY, kx: w / (W + 2 * M), ky: h / (H + 2 * M) };
-      this.mask = { cv, x0: -M, y0: -M, kx: w / (W + 2 * M), ky: h / (H + 2 * M), fade: Math.min(1, this.shown / 0.3) };
+      this.maskAt = { W, H, M, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
+      mk.cv = cv; mk.x0 = -M; mk.y0 = -M; mk.kx = w / (W + 2 * M); mk.ky = h / (H + 2 * M);
       this.maskBuilds++;
     }
-    return this.mask;
+    this.maskOn = true;
+    return mk;
   }
   /** 最後に返した sunMask の、画面の (x, y) で日の影を薄める量 0..1。 */
   coverAt(x: number, y: number): number {
     const img = this.maskImg, mk = this.mask;
-    if (!img || !mk) return 0;
+    if (!img || !this.maskOn) return 0;
     const iw = mk.cv.width, ih = mk.cv.height;
     const mx = Math.min(iw - 1, Math.max(0, Math.floor((x - mk.x0) * mk.kx)));
     const my = Math.min(ih - 1, Math.max(0, Math.floor((y - mk.y0) * mk.ky)));
@@ -203,7 +212,7 @@ export class Clouds {
   /** 最後に返した sunMask が、画面の四角 (x, y, w, h) のどこかで日の影を薄めるか（引き伸ばしてにじむ 1 点も含めて見る）。 */
   coversIn(x: number, y: number, w: number, h: number): boolean {
     const img = this.maskImg, mk = this.mask;
-    if (!img || !mk) return false;
+    if (!img || !this.maskOn) return false;
     const iw = mk.cv.width, ih = mk.cv.height;
     const x0 = Math.max(0, Math.floor((x - mk.x0) * mk.kx) - 1), x1 = Math.min(iw - 1, Math.ceil((x + w - mk.x0) * mk.kx) + 1);
     const y0 = Math.max(0, Math.floor((y - mk.y0) * mk.ky) - 1), y1 = Math.min(ih - 1, Math.ceil((y + h - mk.y0) * mk.ky) + 1);
@@ -213,12 +222,13 @@ export class Clouds {
   }
   private maskCv: HTMLCanvasElement | null = null;
   private maskImg: ImageData | null = null;
-  /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。 */
-  private maskAt: { cv: HTMLCanvasElement; W: number; H: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number; kx: number; ky: number } | null = null;
-  /** 最後に返した sunMask。 */
-  private mask: SunMask | null = null;
+  /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
+  private maskAt: { W: number; H: number; M: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
+  /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が絵を返したか。 */
+  private mask: SunMask = { cv: null as unknown as HTMLCanvasElement, x0: 0, y0: 0, kx: 1, ky: 1, fade: 0 };
+  private maskOn = false;
   /** 雲の影の絵を作った数（使い回しの試しが数える）。 */
-  maskBuilds = 0;
+  private maskBuilds = 0;
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {
@@ -232,7 +242,7 @@ export class Clouds {
     };
     const [u, v] = row(SPAN, this.offX, this.offY);
     // 二枚目は少しだけ別の向きへ流し、形が崩れては生まれるように見せる。
-    const [u2, v2] = row(SPAN2, this.offX * 1.13 + this.offY * 0.2, this.offY * 1.13 - this.offX * 0.2);
+    const [u2, v2] = row(SPAN2, ...layer2(this.offX, this.offY));
     return { u, v, u2, v2, cut: coverCut(this.cov), k: this.shown };
   }
 }

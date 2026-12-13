@@ -1,4 +1,5 @@
-// 地面を流れる雲の影（設計書 §24「空」）：雲の量は天候と日で決まり、晴れでも雲ひとつない日がある。描画の側の決まりだが、量の決め方だけを確かめる。
+// 地面を流れる雲の影（設計書 §24「空」）：雲の量は天候と日で決まり、晴れでも雲ひとつない日がある。描画の側の決まりだが、量の決め方と、
+// 日の影を薄める雲の影の絵（sunMask）を使い回しても、毎フレーム作った絵と同じに見えることを確かめる。
 import { describe, expect, test } from 'vitest';
 import { coverCut, daySky, windAngle, CLOUD_MIX, SKY, Clouds } from '../../src/render/clouds';
 import { Camera } from '../../src/render/camera';
@@ -43,7 +44,7 @@ test('風には世界ごとに吹きやすい向きがあり、日ごとの振�
 });
 
 describe('日の影を薄める雲の影の絵', () => {
-  type Inner = { started: boolean; cov: number; k: number; night: number; ang: number; spd: number; offX: number; offY: number; shown: number; maskAt: unknown; maskImg: { data: Uint8ClampedArray } | null; mask: { cv: { width: number; height: number }; x0: number; y0: number; kx: number; ky: number; fade: number } | null; drift(dt: number): void };
+  type Inner = { started: boolean; cov: number; k: number; night: number; ang: number; spd: number; offX: number; offY: number; shown: number; maskAt: unknown; maskImg: { data: Uint8ClampedArray } | null; mask: { cv: { width: number; height: number }; x0: number; y0: number; kx: number; ky: number; fade: number }; maskBuilds: number; drift(dt: number): void };
   const W = 1600, H = 900;
   /** 引き伸ばして描く時と同じ、なめらかな読み方での濃さ。 */
   const smooth = (c: Inner, x: number, y: number): number => {
@@ -75,7 +76,7 @@ describe('日の影を薄める雲の影の絵', () => {
       }
       expect(sum / n).toBeLessThan(0.003);
       expect(max).toBeLessThan(0.15);
-      expect(R.maskBuilds).toBeLessThan(frames / 3);
+      expect(r.maskBuilds).toBeLessThan(frames / 3);
     }
   });
 
@@ -84,23 +85,34 @@ describe('日の影を薄める雲の影の絵', () => {
     cam.w = W; cam.h = H; cam.fit(H); cam.x = 3000; cam.y = 1500; cam.angle = cam.aim();
     const C = new Clouds(), c = C as unknown as Inner;
     sky(c, 24);
+    c.cov = 0.15; // 雲のかからない所もある空
     C.sunMask(cam, W, H);
     C.sunMask(cam, W, H);
-    expect(C.maskBuilds).toBe(1);
+    expect(c.maskBuilds).toBe(1);
     cam.angle += Math.PI / 4;
     C.sunMask(cam, W, H);
-    expect(C.maskBuilds).toBe(2);
+    expect(c.maskBuilds).toBe(2);
     cam.zoom *= 1.1;
     C.sunMask(cam, W, H);
-    expect(C.maskBuilds).toBe(3);
+    expect(c.maskBuilds).toBe(3);
+    // 回し終えた後は、動いた時に一度だけ余白を付けて作り直し、その後は使い回す。
+    C.sunMask(cam, W, H);
+    expect(c.maskBuilds).toBe(3);
+    cam.x += 1;
+    C.sunMask(cam, W, H);
+    cam.x += 1;
+    C.sunMask(cam, W, H);
+    expect(c.maskBuilds).toBe(4);
     // 画面の四角ごとに、薄める所があるかは絵の点を見て決める。
     let some = 0, none = 0;
     for (let y = 0; y < H; y += 64) for (let x = 0; x < W; x += 64) {
       let any = false;
       for (let v = y; v < y + 64; v += 4) for (let u = x; u < x + 64; u += 4) if (C.coverAt(u, v) > 0) any = true;
-      if (any) { some++; expect(C.coversIn(x, y, 64, 64)).toBe(true); } else none++;
+      if (any) { some++; expect(C.coversIn(x, y, 64, 64)).toBe(true); }
+      // まわり（引き伸ばしてにじむ 1 点）まで雲がなければ、引かない。
+      else if (![-20, 84].some((o) => [-20, 32, 84].some((q) => C.coverAt(x + o, y + q) > 0 || C.coverAt(x + q, y + o) > 0))) { none++; expect(C.coversIn(x, y, 64, 64)).toBe(false); }
     }
     expect(some).toBeGreaterThan(0);
-    expect(none + some).toBeGreaterThan(0);
+    expect(none).toBeGreaterThan(0);
   });
 });
