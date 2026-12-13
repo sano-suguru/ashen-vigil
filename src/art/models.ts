@@ -11,7 +11,7 @@ import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
-import { cathedral, cityWall, wallTower, cityGate } from './holycity';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, TOWNHOUSE_VARIANTS } from './holycity';
 import { herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -67,7 +67,11 @@ export type ModelName =
   | 'cathedral'
   | 'citywall'
   | 'walltower'
-  | 'citygate';
+  | 'citygate'
+  | 'townhouse'
+  | 'markethall'
+  | 'fountain'
+  | 'stall';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -129,6 +133,10 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   citywall: 1,
   walltower: 2,
   citygate: 1,
+  townhouse: TOWNHOUSE_VARIANTS,
+  markethall: 1,
+  fountain: 1,
+  stall: 4,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -141,6 +149,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'citywall': return cityWall();
     case 'walltower': return wallTower(v);
     case 'citygate': return cityGate();
+    case 'townhouse': return townhouse(v);
+    case 'markethall': return marketHall();
+    case 'fountain': return fountain();
+    case 'stall': return stall(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();

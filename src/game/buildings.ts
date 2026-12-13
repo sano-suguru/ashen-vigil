@@ -45,6 +45,10 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   citywall: { name: '市壁', model: 'citywall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市壁（試作）。' },
   walltower: { name: '壁の塔', model: 'walltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の壁の塔（試作）。' },
   citygate: { name: '大門', model: 'citygate', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大門（試作）。' },
+  townhouse: { name: '町家', model: 'townhouse', maxHp: 9999, cost: {}, work: 1, desc: '聖都の町家（試作）。' },
+  markethall: { name: '市の館', model: 'markethall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市の館（試作）。' },
+  fountain: { name: '噴水', model: 'fountain', maxHp: 9999, cost: {}, work: 1, desc: '聖都の噴水（試作）。' },
+  stall: { name: '露店', model: 'stall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の露店（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 

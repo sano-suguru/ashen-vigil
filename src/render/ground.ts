@@ -3,7 +3,7 @@
 import {
   World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
-  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__,
+  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
   blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
@@ -26,7 +26,7 @@ export { CHUNK };
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
-const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__;
+const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
@@ -347,6 +347,8 @@ const PAL: Record<number, RGB[]> = {
   [G_BATTLE]: [[86, 74, 58], [78, 68, 54], [92, 80, 62], [72, 62, 50]],
   // 古い畑の跡：草に覆われかけた、草地より乾いた黄土色の地面。土の見える所は下で足す。
   [G_FIELD]: [[92, 86, 58], [86, 82, 55], [98, 90, 62], [80, 77, 53]],
+  // 石畳：灰色の切石（目地と石ごとの濃淡は下で足す）。
+  [G_PAVE]: [[104, 100, 92], [96, 93, 86], [110, 105, 96], [90, 88, 82]],
 };
 /** 地面の種類ごとの色を [r, g, b, r, g, b, …] に並べたもの（PAL のない種類は草地の色）。 */
 const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat()));
@@ -571,6 +573,19 @@ class ChunkBake {
           r *= 1 + rd * 0.1; gg *= 1 + rd * 0.07; b *= 1 + rd * 0.03;
           // 土の見える所（耕された土が、畝の背で草の間から覗く。畝の消えた所では見えない）。
           if (lo.k > 0.08 && lo.soil > 0.74 - rd * 0.1) { const sk = 0.55 * Math.min(1, lo.k * 2.5); r = r * (1 - sk) + 102 * sk; gg = gg * (1 - sk) + 86 * sk; b = b * (1 - sk) + 60 * sk; }
+        }
+      }
+      // 石畳：互い違いに並べた切石と、暗い目地。踏まれて角の丸い石ごとに濃淡が違い、目地には苔と土が溜まる。
+      if (g === G_PAVE) {
+        const row = Math.floor(y / 4), off = (row * 7) % 6, u = x + off, col = Math.floor(u / 6);
+        const ju = u - col * 6, jv = y - row * 4;
+        const k = 0.86 + hash2(col, row, seed + 301) * 0.26;
+        if (jv === 0 || ju === 0) {
+          const moss = valueNoise(x / 11, y / 11, seed + 303) > 0.62;
+          r *= 0.64; gg *= moss ? 0.74 : 0.64; b *= moss ? 0.58 : 0.62;
+        } else {
+          const edge = jv === 1 || ju === 1 ? 1.06 : jv === 3 || ju === 5 ? 0.92 : 1;
+          r *= k * edge; gg *= k * edge; b *= k * edge;
         }
       }
       // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。

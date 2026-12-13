@@ -5,7 +5,9 @@ import type { Settlement } from '../game/types';
 import { Rng } from '../core/rng';
 import { lotOf } from '../game/buildings';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
-import { G_ROAD, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
+import { G_ROAD, G_PAVE, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
+import { townhouseSize } from '../art/holycity';
+import { BUILDING_SCALE } from '../game/constants';
 import { planHolyCity, type CityPlan } from '../world/holycity';
 import { segDistance } from '../world/place';
 
@@ -22,8 +24,8 @@ export function findSpot(g: Game, R: number): { x: number; y: number; gap: numbe
 function findSpotGap(g: Game, R: number, gap: number): { x: number; y: number } | null {
   const w = g.world;
   let best: { x: number; y: number } | null = null, bs = -1e9;
-  for (let y = R + 60; y < WORLD_H - R - 60; y += 48)
-    for (let x = R + 60; x < WORLD_W - R - 60; x += 48) {
+  for (let y = R + 220; y < WORLD_H - R - 220; y += 48)
+    for (let x = R + 220; x < WORLD_W - R - 220; x += 48) {
       if (g.settlements.some((s) => Math.hypot(s.x - x, s.y - y) < R + 330 + gap * 0.4)) continue;
       if (w.sites.some((s) => Math.hypot(s.x - x, s.y - y) < R + s.r + gap)) continue;
       if (w.waterEdge(x, y) < R + 30 - Math.max(0, 60 - gap)) continue;
@@ -51,7 +53,11 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
   const main = Math.atan2(near.y - spot.y, near.x - spot.x);
   const plan = planHolyCity(new Rng(seed), spot.x, spot.y, R, main, {
     ok: (x, y) => w.waterEdge(x, y) > 24,
-    lot: (t, v) => lotOf(t, v ?? 0),
+    lot: (t, v) => {
+      if (t !== 'townhouse') return lotOf(t, v ?? 0);
+      const z = townhouseSize(v ?? 0);
+      return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
+    },
   });
   w.clearAround(spot.x, spot.y, R + 70, true);
   w.paintVillage(spot.x, spot.y, R + 20);
@@ -63,8 +69,9 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
       const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
       const k = gx + gy * GRID_W, cur = w.ground[k];
       if (cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) continue;
-      const street = plan.streets.some((s) => segDistance(cx, cy, s) < 14) || Math.hypot(cx - plan.plaza.x, cy - plan.plaza.y) < plan.plaza.r;
-      if (street) w.ground[k] = G_ROAD;
+      const paved = plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
+      if (paved) w.ground[k] = G_PAVE;
+      else if (plan.lanes.some((s) => segDistance(cx, cy, s) < 11)) w.ground[k] = G_ROAD;
     }
   w.groundDirty.push({ x0: spot.x - R - 140, y0: spot.y - R - 140, x1: spot.x + R + 140, y1: spot.y + R + 140 });
   const s: Settlement = { ...g.home, id: g.settlements.length, name: '聖都', x: spot.x, y: spot.y, kind: 'abbey', gates: [], fallen: false, raid: null };

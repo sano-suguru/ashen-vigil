@@ -1,7 +1,7 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
-import { VoxelModel, shade, pick } from '../render/voxel';
-import { C, FACE, crenels, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, type Face, type RoofSpec } from './models';
+import { VoxelModel, shade, pick, withMat, MAT } from '../render/voxel';
+import { C, FACE, crenels, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, type Face, type RoofSpec } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
   if (j % 4 === 3) return 0x2a2826; // 鉛の横桟
@@ -305,5 +305,204 @@ export function cityGate(): VoxelModel {
   // 扉の木（開いて内へ）
   for (let z = 1; z <= 14; z++) { m.put(16, 16, z, woodC(16, 16, z)); m.put(31, 16, z, woodC(31, 16, z)); }
   mossTops(m, 0.15, S + 4);
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// 都の町家・市の館・噴水・露店
+// ---------------------------------------------------------------------------
+
+/** 漆喰の色（町家ごとに少し違う）。 */
+const PLASTER_TINTS = [0x968c7a, 0x9a8462, 0x8d8a80, 0x8f7564, 0xa09684, 0x86806c];
+
+function tintPlaster(x: number, y: number, z: number, tint: number, s: number): number {
+  let c = jit(mix(tint, pick(C.plaster, x >> 1, y >> 1, z + s), 0.35), x, y, z, 0.04);
+  if (vn(x, y, z, 4, s + 11) > 0.64) c = shade(c, 0.88);
+  return c;
+}
+
+export const TOWNHOUSE_VARIANTS = 8;
+const TH_FLOORS = [3, 2, 3, 4, 2, 3, 3, 2], TH_FRONT = [17, 19, 15, 17, 21, 19, 15, 17], TH_DEPTH = [22, 24, 22, 20, 24, 22, 24, 20];
+
+/** 町家の模型の大きさ（間口・奥行き。模型のマス）。並べる時に使う。 */
+export function townhouseSize(v: number): { w: number; d: number } {
+  const i = v % TOWNHOUSE_VARIANTS;
+  return { w: TH_FRONT[i] + 2, d: TH_DEPTH[i] + TH_FLOORS[i] + 4 };
+}
+
+/**
+ * 都の町家。狭い間口を通り（南）へ向け、妻を通りに見せる。一階は石で店の戸口、上の階は木組みで、
+ * 階ごとに通りの側へせり出す。型ごとに階の数・間口・屋根・漆喰の色が違う。
+ */
+export function townhouse(v: number): VoxelModel {
+  const S = 1101 + v * 17;
+  const floors = TH_FLOORS[v % 8];
+  const fw = TH_FRONT[v % 8]; // 間口
+  const dep = TH_DEPTH[v % 8];
+  const roofK = (['slate', 'shingle', 'slate', 'slate', 'shingle', 'shingle', 'slate', 'shingle'] as const)[v % 8];
+  const tint = PLASTER_TINTS[v % PLASTER_TINTS.length];
+  const FH = 7, gf = 7; // 階の高さ、一階の高さ
+  const jet = floors; // せり出しの合計
+  const W = fw + 2, D = dep + jet + 4;
+  const H = gf + (floors - 1) * FH + Math.ceil(fw / 2 * 1.5) + 10;
+  const m = new VoxelModel(W, D, H);
+  const x0 = 1, x1 = fw, y0 = 2, yFront = y0 + dep - 1; // 一階の外枠
+  // 一階：石
+  walls(m, x0, y0, x1, yFront, 0, gf - 1, (u, z, len, _f, x, y) => {
+    if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, S), x, y, z, 0.05);
+    return masonry(u, z, S, x, y, { moss: 0.5, soot: 0.1 });
+  });
+  // 上の階：木組み。階ごとに南（通り）と北へ一つせり出す。
+  let top = gf - 1, fy0 = y0, fy1 = yFront;
+  for (let f = 1; f < floors; f++) {
+    fy1 += 1; fy0 -= f === 1 ? 0 : 0;
+    const zl = top + 1, zh = top + FH;
+    // せり出しの梁の頭（床の下に並ぶ）
+    for (let x = x0; x <= x1; x += 2) m.put(x, fy1, zl - 1, timberC(x, fy1, zl - 1));
+    walls(m, x0, fy0, x1, fy1, zl, zh, (u, z, len, face, x, y) => {
+      const post = u === 0 || u === len || (face === 's' || face === 'n' ? u % 4 === 0 : u % 6 === 0);
+      if (post || z === zl || z === zh) return timberC(x, y, z);
+      // 窓下の斜めの筋交い（南面だけ）
+      if (face === 's' && z < zl + 3 && Math.abs((u % 4) - (z - zl)) < 0.6 && u % 8 < 4) return timberC(x, y, z);
+      return tintPlaster(x, y, z, tint, S);
+    });
+    top = zh;
+  }
+  // 屋根：棟を南北に通し、妻を通りへ。
+  const rs: RoofSpec = { x0: x0 - 1, y0: fy0 - 1, x1: x1 + 1, y1: fy1 + 1, z0: top, axis: 'y', slope: 1.45, color: roofColor(roofK, S, 0.3) };
+  const ri = roof(m, rs);
+  gables(m, rs, ri, x0, fy0, x1, fy1, top + 1, (u, z, x, y) => {
+    const mid = (x1 - x0) / 2;
+    if (Math.abs(u - mid) < 0.6 || z === top + 1 || (z - top) % 5 === 0) return timberC(x, y, z);
+    return tintPlaster(x, y, z, tint, S + 3);
+  });
+  // 一階：店の戸口と、跳ね上げの店先の板。
+  const cx = Math.floor((x0 + x1) / 2);
+  doorAt(m, 's', x0 + 2, yFront, 0, 3, 5, { step: C.stoneDark[0] });
+  const shop = x0 + 7;
+  if (shop + 4 < x1) {
+    for (let x = shop; x <= Math.min(x1 - 2, shop + 5); x++) {
+      for (let z = 1; z <= 4; z++) m.put(x, yFront, z, z === 4 ? C.stoneLight[0] : shade(pick(C.wood, x, z, S), 0.55));
+      m.put(x, yFront + 1, 4, woodC(x, yFront + 1, 4)); // 跳ね上げた板
+      m.put(x, yFront + 2, 4, woodC(x, yFront + 2, 4));
+      m.put(x, yFront + 1, 1, woodC(x, yFront + 1, 1)); // 台
+    }
+    m.light(shop + 2.5, yFront + 1.5, 3, 30);
+  }
+  // 上の階の窓（南は並べて、北と脇は少なく）。灯る窓は型ごとに散らす。
+  for (let f = 1; f < floors; f++) {
+    const z = gf + (f - 1) * FH + 2;
+    const fyS = yFront + f;
+    for (let x = x0 + 2; x + 1 < x1; x += 4) windowAt(m, 's', x, fyS, z, { w: 2, h: 3, frame: C.timber[0], lit: hh(x, f, v, S) < 0.35, radius: 34 });
+    windowAt(m, 'n', cx, y0, z, { w: 2, h: 3, frame: C.timber[0], lit: false });
+  }
+  // 屋根窓と煙突
+  const dz = ri.top(cx, Math.round((fy0 + fy1) / 2));
+  windowAt(m, 's', cx - 1, fy1 + 1, top + 3, { w: 2, h: 2, frame: C.timber[0], lit: hh(v, 3, 1, S) < 0.4 });
+  const chx = (v % 2) ? x0 + 1 : x1 - 2;
+  chimney(m, chx, fy0 + 3, chx + 1, fy0 + 4, top - 2, dz + 2, S + 2);
+  // 看板（型ごとに）：鉄の腕に吊った板
+  if (v % 3 !== 2) {
+    const sx = x1 - 1, sz = gf + 1;
+    m.box(sx, yFront + 1, sz + 3, sx, yFront + 3, sz + 3, C.iron);
+    m.box(sx, yFront + 3, sz, sx, yFront + 3, sz + 2, pick([0x6b3a2a, 0x3a4a5a, 0x5a5a2a], v, 0, S));
+  }
+  mossTops(m, 0.12, S + 5);
+  return m;
+}
+
+/** 市の館：一階は石のアーケード（吹き抜け）、上は木組みの広間、寄棟の屋根に小さな鐘の塔。x に長い。 */
+export function marketHall(): VoxelModel {
+  const m = new VoxelModel(50, 30, 56);
+  const S = 1201;
+  const x0 = 2, x1 = 47, y0 = 4, y1 = 25, gH = 10, uH = 22;
+  m.box(x0 - 1, y0 - 1, 0, x1 + 1, y1 + 1, 0, (x, y, z) => jit(pick(C.stoneDark, x >> 1, y >> 1, S), x, y, z, 0.06));
+  // 柱とアーチ（四面）
+  for (let x = x0; x <= x1; x++)
+    for (const y of [y0, y1]) {
+      const k = (x - x0) % 6;
+      const pier = k === 0 || k === 1;
+      for (let z = 1; z <= gH; z++) {
+        const arch = !pier && z < gH - 1 - (k === 2 || k === 5 ? 1 : 0);
+        if (!arch) m.put(x, y, z, masonry(x, z, S, x, y, { moss: 0.4, soot: 0.08 }));
+      }
+    }
+  for (let y = y0; y <= y1; y++)
+    for (const x of [x0, x1]) {
+      const k = (y - y0) % 7;
+      const pier = k === 0 || k === 1;
+      for (let z = 1; z <= gH; z++) if (pier || z >= gH - 2) m.put(x, y, z, masonry(y, z, S, x, y, { moss: 0.4, soot: 0.08 }));
+    }
+  // 中の柱
+  for (let x = x0 + 6; x < x1; x += 6) for (const y of [y0 + 7, y1 - 7]) m.box(x, y, 1, x + 1, y + 1, gH, (xx, yy, z) => masonry(xx, z, S + 1, xx, yy, { moss: 0.2 }));
+  // 上の広間（木組みと漆喰）
+  walls(m, x0, y0, x1, y1, gH + 1, uH, (u, z, len, _f, x, y) => {
+    if (u % 5 === 0 || u === len || z === gH + 1 || z === uH) return timberC(x, y, z);
+    if (z === gH + 6 && u % 5 !== 0) return timberC(x, y, z);
+    return tintPlaster(x, y, z, 0x9a8a6c, S);
+  });
+  for (let x = x0 + 2; x < x1 - 2; x += 5) {
+    windowAt(m, 's', x, y1, gH + 3, { w: 2, h: 3, frame: C.timber[0], lit: x % 3 === 0 });
+    windowAt(m, 'n', x, y0, gH + 3, { w: 2, h: 3, frame: C.timber[0], lit: false });
+  }
+  const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: uH, axis: 'x', slope: 1.25, hip: 1.25, color: roofColor('slate', S, 0.25) };
+  const ri = roof(m, rs);
+  // 小さな鐘の塔
+  const bx = 24, by = 14, bz = ri.top(bx, by);
+  m.box(bx - 2, by - 2, bz - 2, bx + 2, by + 2, bz + 6, (x, y, z) => ((x === bx - 2 || x === bx + 2) && (y === by - 2 || y === by + 2)) || z <= bz || z >= bz + 6 ? timberC(x, y, z) : 0);
+  m.box(bx - 1, by - 1, bz + 1, bx + 1, by + 1, bz + 3, C.bronze);
+  for (let k = 0; k < 6; k++) m.box(bx - 3 + Math.ceil(k / 2), by - 3 + Math.ceil(k / 2), bz + 7 + k, bx + 3 - Math.ceil(k / 2), by + 3 - Math.ceil(k / 2), bz + 7 + k, (x, y, z) => jit(pick(C.slate, x, z, S), x, y, z, 0.05));
+  m.box(bx, by, bz + 13, bx, by, bz + 16, C.gold);
+  // アーケードの下の灯と、荷
+  for (const x of [8, 26, 40]) m.light(x, y1 - 2, 7, 34);
+  for (const [x, y] of [[9, 9], [15, 19], [33, 10], [38, 18]]) m.box(x, y, 1, x + 2, y + 2, 2, (xx, yy, z) => woodC(xx, yy, z));
+  mossTops(m, 0.08, S + 9);
+  return m;
+}
+
+/** 広場の噴水：八角の水盤と、聖者の像を戴いた柱。 */
+export function fountain(): VoxelModel {
+  const m = new VoxelModel(22, 22, 30);
+  const S = 1301, c = 10.5;
+  for (let y = 0; y < 22; y++)
+    for (let x = 0; x < 22; x++) {
+      const dx = Math.abs(x - c), dy = Math.abs(y - c);
+      const r = Math.max(dx, dy, (dx + dy) * 0.72);
+      if (r <= 10.5) m.put(x, y, 0, jit(pick(C.stoneDark, x >> 1, y >> 1, S), x, y, 0, 0.05));
+      if (r <= 9.5 && r > 8.4) for (let z = 1; z <= 3; z++) m.put(x, y, z, z === 3 ? C.stoneLight[(x + y) % 3] : masonry(x + y, z, S, x, y, { moss: 0.8 }));
+      else if (r <= 8.4) m.put(x, y, 2, withMat(jit(shade(0x3b5560, 0.9 + hh(x, y, 1, S) * 0.2), x, y, 2, 0.06), MAT.stone));
+    }
+  m.box(9, 9, 1, 12, 12, 10, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 0.5 }));
+  m.box(8, 8, 10, 13, 13, 11, C.stoneLight[1]);
+  // 聖者の像（衣と頭、掲げた手）
+  m.box(9, 10, 12, 12, 11, 19, (x, y, z) => jit(pick(C.stoneLight, x, z, S), x, y, z, 0.05));
+  m.box(10, 10, 20, 11, 11, 22, C.stoneLight[2]);
+  m.box(12, 10, 18, 13, 10, 23, C.stoneLight[0]);
+  m.put(13, 10, 24, C.gold);
+  // 口から落ちる水
+  for (const [x, y] of [[10, 8], [8, 11], [13, 11], [11, 13]]) for (let z = 3; z <= 8; z++) m.put(x, y, z, withMat(0x6d8b94, MAT.stone));
+  return m;
+}
+
+/** 市の露店：布の屋根を張った台に、品を並べる。v で布の色と品が違う。 */
+export function stall(v: number): VoxelModel {
+  const m = new VoxelModel(16, 12, 14);
+  const cloth = [0x7a3a30, 0x3e5a6a, 0x8a7a40, 0x4e6a3e][v % 4];
+  for (const [x, y] of [[1, 2], [14, 2], [1, 10], [14, 10]]) m.box(x, y, 0, x, y, y === 10 ? 9 : 11, (xx, yy, z) => woodC(xx, yy, z));
+  m.box(1, 4, 4, 14, 10, 4, (x, y, z) => woodC(x, y, z, C.woodGrey));
+  m.box(2, 9, 0, 13, 10, 3, (x, y, z) => woodC(x, y, z));
+  // 布の屋根（前へ下がる）と、縞
+  for (let y = 1; y <= 11; y++)
+    for (let x = 0; x <= 15; x++) {
+      const z = 12 - Math.floor((y - 1) * 0.3);
+      m.put(x, y, z, withMat(Math.floor(x / 2) % 2 ? shade(cloth, 1.15) : cloth, MAT.board));
+    }
+  for (let x = 0; x <= 15; x++) m.put(x, 11, 8 + (x % 2), withMat(cloth, MAT.board));
+  // 品：籠・瓶・布の束
+  const goods = [[0x8a6a3a, 0x6a7a3a, 0x9a4a3a], [0x5a6a7a, 0x8a8a8a, 0x4a5a6a], [0xa08a50, 0x7a5a3a, 0x6a6a4a], [0x7a3a3a, 0x5a3a5a, 0x3a5a3a]][v % 4];
+  for (let k = 0; k < 6; k++) {
+    const x = 2 + k * 2, col = goods[k % 3];
+    m.box(x, 5 + (k % 2), 5, x + 1, 6 + (k % 2), 5 + 1 + (k % 3 === 0 ? 1 : 0), col);
+  }
   return m;
 }

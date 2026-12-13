@@ -10,7 +10,7 @@ export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
   | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
-  | 'cathedral' | 'citywall' | 'walltower' | 'citygate';
+  | 'cathedral' | 'citywall' | 'walltower' | 'citygate' | 'townhouse' | 'markethall' | 'fountain' | 'stall';
 
 export interface Building {
   id: number;

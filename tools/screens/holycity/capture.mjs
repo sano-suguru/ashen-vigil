@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const R = Number(process.argv[2] || 500);
 const LIGHT = process.argv.includes('--light');
+const ONLY = process.argv.filter((a) => /^[0-9]$/.test(a));
 const OUT = path.join(import.meta.dirname, '..', 'out', 'holycity'); // 先に npm run dev
 fs.mkdirSync(OUT, { recursive: true });
 const VW = 1600, VH = 900;
@@ -33,6 +34,7 @@ const info = await p.evaluate(async (R) => {
 console.log(JSON.stringify(info));
 const tag = `r${R}`;
 async function view(name, fn, wait = 2500) {
+  if (ONLY.length && !ONLY.includes(name[0])) return;
   await p.evaluate(fn);
   await p.waitForTimeout(wait);
   await p.screenshot({ path: path.join(OUT, `${tag}_${name}.png`) });
@@ -58,11 +60,33 @@ await view('2_plaza', () => {
   g.body.x = bx; g.body.y = by; g.body.facing = main + Math.PI;
   r.cam.frame = 0.075; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4; r.cam.x = cat.x + Math.cos(main) * 20; r.cam.y = cat.y + Math.sin(main) * 20;
 });
+// 6. 市の広場
+await view('6_market', () => {
+  const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+  const mk = pl.squares[1], h = pl.pieces.find((q) => q.type === 'markethall');
+  const a = Math.atan2(h.y - mk.y, h.x - mk.x); // 館の向き：館が画面の奥に来るように
+  const ri = ((Math.round((Math.PI / 2 - (a + Math.PI)) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.body.x = mk.x - Math.cos(a) * 30; g.body.y = mk.y - Math.sin(a) * 30;
+  r.cam.frame = 0.085; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.x = (mk.x + h.x) / 2; r.cam.y = (mk.y + h.y) / 2;
+});
+// 7. 本通り（町家の並び）
+await view('7_street', () => {
+  const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+  const s = pl.streets[0], mx = (s.ax * 0.35 + s.bx * 0.65), my = (s.ay * 0.35 + s.by * 0.65);
+  const a = Math.atan2(s.by - s.ay, s.bx - s.ax);
+  const ri = ((Math.round((Math.PI / 2 - a + Math.PI / 4) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.body.x = mx; g.body.y = my;
+  r.cam.frame = 0.095; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4; r.cam.x = mx; r.cam.y = my;
+});
 // 3. 都の全体（引いて）
 await view('3_whole', () => {
   const { game: g, renderer: r } = window.__av; const pl = window.__plan;
-  g.body.x = pl.cx; g.body.y = pl.cy; r.cam.rotIndex = 0; r.cam.angle = 0;
-  r.cam.frame = 0.09 * (900 / ((2 * pl.R + 260) * 0.72)) * 0.21; r.cam.fit(innerHeight); r.cam.x = pl.cx; r.cam.y = pl.cy - 60;
+  const cat = pl.pieces.find((q) => q.type === 'cathedral');
+  const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
+  const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 8) % 8;
+  g.body.x = pl.cx + Math.cos(main) * (pl.R + 400); g.body.y = pl.cy + Math.sin(main) * (pl.R + 400); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+  r.cam.frame = 0.09 * (900 / ((2 * pl.R + 260) * 0.72)) * 0.3; r.cam.fit(innerHeight); r.cam.x = pl.cx; r.cam.y = pl.cy;
 }, 6000);
 // 4. 比べる：同じ寄せで始まりの集落
 await view('4_village_same_scale', () => {
