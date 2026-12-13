@@ -25,6 +25,7 @@ const BLOCK = 16;
  * 点がどの段に乗るかを点の真ん中の高さで決め、段の縁を地面の点の格子に揃える（画素ごとに決めると、段の縁が地面の点より細かい線になった）。
  */
 const HM = 16, HN = CHUNK + HM * 2;
+const SLOPE_MODE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('slope') ? 1 : 0;
 
 /** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
 const STRIDE = 8;
@@ -82,8 +83,10 @@ uniform highp sampler2D u_h;
 uniform float u_wall;
 uniform vec2 u_sun;
 uniform vec2 u_org;
+uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
+uniform float u_mode;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -117,7 +120,18 @@ void main() {
   float tk = smoothstep(${TERRACE_FLAT.toFixed(4)}, ${TERRACE_SLOPE.toFixed(4)}, s);
   float tn = v_wall.z > ${(PAD_HARD - 0.5).toFixed(1)} ? smoothstep(${TERRACE_PAD_NEAR.toFixed(1)}, ${TERRACE_PAD_FAR.toFixed(1)}, v_wall.x) : smoothstep(${TERRACE_NEAR.toFixed(1)}, ${TERRACE_FAR.toFixed(1)}, abs(v_wall.x));
   tk *= mix(1.0, tn, smoothstep(${TERRACE_WALL_LO.toFixed(2)}, ${TERRACE_WALL_HI.toFixed(2)}, v_wall.y));
-  if (tk > 0.0) {
+  if (u_mode > 0.0 && tk > 0.0) {
+    // 試し：坂は段にせず、画面の縦横に揃った升（平らな所の地面の点と同じ大きさ。世界に張り付き、カメラが動いてもずれない）で区切り、
+    // 升の真ん中に写る地面の点の色で塗る（ドットが斜めに引き伸ばされない）。
+    vec2 eu = normalize(u_r0.xy), ev = normalize(u_r1.xy);
+    float kz = u_zk / length(u_r1.xy);
+    float cu = dot(v_w.xy, eu), cv = dot(v_w.xy, ev) - kz * v_w.z;
+    vec2 cell = floor(vec2(cu, cv));
+    float du = cell.x + 0.5 - cu, dv0 = cell.y + 0.5 - cv;
+    float gu = dot(v_g, eu), gv = dot(v_g, ev);
+    float dv = (dv0 + kz * gu * du) / (1.0 - kz * gv);
+    if (hash(mod(cell, 1536.0) + 3.3) < tk) c = ground(v_w.xy + eu * du + ev * dv);
+  } else if (tk > 0.0) {
     const float S = ${TERRACE.toFixed(8)};
     // 切り下げる（ずらす向きが画面の奥だけになり、渡す隣の塊が奥の側で足りる。足元もなめらかな高さを超えない）。
     float t = max(0.0, v_w.z - floor(v_w.z / S + ${TERRACE_EPS.toFixed(4)}) * S);
@@ -331,7 +345,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_nx', 'u_ny', 'u_nxy', 'u_has', 'u_side', 'u_overlay', 'u_h']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_nx', 'u_ny', 'u_nxy', 'u_has', 'u_side', 'u_overlay', 'u_h', 'u_mode']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -367,6 +381,7 @@ export class GroundGL {
     gl.uniform1i(this.loc.u_ny, 2);
     gl.uniform1i(this.loc.u_nxy, 3);
     gl.uniform1i(this.loc.u_h, 4);
+    gl.uniform1f(this.loc.u_mode, SLOPE_MODE);
     // 段に見せるためにずらす向き（画面の奥）にある隣の塊。
     const sx = m[1] > 0 ? -1 : 1, sy = m[3] > 0 ? -1 : 1;
     gl.uniform2f(this.loc.u_side, sx, sy);

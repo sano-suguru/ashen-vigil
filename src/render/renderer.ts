@@ -669,7 +669,7 @@ export class Renderer {
     if (ground.lifted) {
       // 人・物は、坂を段々に見せた地面の段の平らな所に立たせる（groundgl.ts・LiftField.stepped。なめらかな高さを超えない）。
       // 画面の真ん中に写す高さは、なめらかな高さへ寄せる（段の高さへ寄せると、坂を歩く間、段ごとに画面全体が揺れた）。
-      this.cam.ground = (x, y) => ground.lift.stepped(x, y);
+      this.cam.ground = new URLSearchParams(location.search).has('slope') ? (x, y) => ground.lift.at(x, y) : (x, y) => ground.lift.stepped(x, y);
       this.cam.focus = (x, y) => ground.lift.at(x, y);
       this.cam.liftMax = CLIFF_LIFT_MAX;
       this.cam.groundMax = (x0, y0, x1, y1) => ground.lift.maxIn(x0, y0, x1, y1);
