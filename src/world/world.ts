@@ -167,10 +167,10 @@ export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
-/** 渡し場の桟橋の当たりの広さ（模型の真ん中から、陸の端まで 25・水の上の先まで 45 ほど）。 */
+/** 渡し場の桟橋の当たりの広さ（模型の真ん中から、陸の端・水の上の先までほど）。 */
 const LANDING_R = 40;
 /** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
-const LANDING_CLEAR = 70;
+export const LANDING_CLEAR = 70;
 /** 特別な場所と歴史の場所の中心を、世界の端からどれだけ離すか（§18）。 */
 const SITE_EDGE = 550;
 /** 錆びた残骸・武具の残骸一つの鉄。 */
@@ -2378,7 +2378,7 @@ export class World {
     for (let i = 0; i < bt.r * 0.12; i++) {
       const a = rng.range(0, Math.PI * 2), d = rng.range(0, bt.r);
       const x = bt.x + Math.cos(a) * d, y = bt.y + Math.sin(a) * d;
-      if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || onRoad(x, y, 12)) continue;
+      if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || nearLanding(x, y) || onRoad(x, y, 12)) continue;
       addProp({ kind: 'wreck', variant: rng.int(0, 4), x, y, r: 0, amount: 0 });
     }
     // 薬草（沼地。設計書 §17）：沼の中でも水際に寄せ、二つ三つの株で生える（§15 の置き場所の決まり 3・4）。

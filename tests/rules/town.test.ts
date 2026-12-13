@@ -1,14 +1,14 @@
 // 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
 import { describe, expect, test } from 'vitest';
-import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS } from '../../src/world/world';
+import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS, LANDING_CLEAR } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
 import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
 import { TOWN_NEAR_RIVER } from '../../src/world/history';
 
 // 町ごとに何百回も見る繰り返しで使う（読み込んだ値は手元に写す）。
 const NEAR = TOWN_NEAR_RIVER;
-/** 渡し場の桟橋のまわりの開けた所の広さ（world.ts の LANDING_CLEAR）。 */
-const LANDING = 70;
+/** 渡し場の桟橋のまわりの開けた所の広さ。 */
+const LANDING = LANDING_CLEAR;
 import { Rng } from '../../src/core/rng';
 import { worldsWith } from '../helpers/worlds';
 import { CELL, GRID_W } from '../../src/game/constants';
@@ -299,6 +299,25 @@ describe('町の跡の骨組み', () => {
     expect(Math.hypot(none.mark.x - cx, none.mark.y - cy), '目印は町の中に建つ').toBeLessThanOrEqual(R);
   });
 
+  test('桟橋は、陸の部分が水を跨がず、水の上の先も世界の道（浅瀬）やほかの場所に掛からない', () => {
+    // 町の東 1.8R から川。岸の手前、水際から 10〜22 の所に細い入り江（陸の部分が跨ぎうる）。
+    // 浅瀬の道は川の中、水際から 30 より先で y が中心の ±40 の所（桟橋の先が掛かりうる）。
+    const cx = 1000, cy = 1000, R = 170, bank = cx + R * 1.8;
+    const inlet = (x: number, y: number) => x > bank - 22 && x < bank - 10 && Math.abs(y - cy) < 60;
+    const water = (x: number, y: number) => (inlet(x, y) ? -1 : bank - x);
+    const ford = (x: number, y: number) => x > bank + 30 && Math.abs(y - cy) < 40;
+    const free = (x: number, y: number, roads = true) => !roads || !ford(x, y);
+    for (const entry of [Math.PI, Math.PI * 0.8, -Math.PI * 0.8]) {
+      const { landing } = plan(new Rng(4), 0, 'ferry', cx, cy, R, entry, { water, height: () => 0, free });
+      const L = landing!, d = pierDir(L.rot);
+      for (let u = -25; u <= 45; u += 2) {
+        const x = L.x + d.x * u, y = L.y + d.y * u;
+        expect(inlet(x, y), '陸の部分が入り江を跨がない').toBe(false);
+        expect(ford(x, y), '先が浅瀬の道に掛からない').toBe(false);
+      }
+    }
+  });
+
   test('桟橋は川の向こう岸に置かず、細い流れを渡りきらない', () => {
     // 町の東 1.2R に幅 24 の細い流れ、その先 2R から広い川。桟橋は向こう岸にも、細い流れを渡る橋のようにも置かない
     // （細い流れの岸に置くなら陸の側へずらし、板の先は流れの中で止まる）。
@@ -324,6 +343,10 @@ describe('町の跡の骨組み', () => {
         if (t.kind !== 'ferry') continue;
         const s = w.sites[t.siteId];
         expect(Math.hypot(t.mark.x - s.x, t.mark.y - s.y), `シード ${sd}：目印は町の中`).toBeLessThanOrEqual(s.r);
+        // 川があれば、目印（引き上げた渡し舟）は町の中の川の側に建つ（桟橋がなくても）。
+        let ra: number | null = null, rd = Infinity;
+        for (let a = 0; a < 6.28; a += 0.1) for (let d = s.r * 0.3; d < NEAR; d += 8) if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) { if (d < rd) { rd = d; ra = a; } break; }
+        if (ra != null) expect(Math.cos(Math.atan2(t.mark.y - s.y, t.mark.x - s.x) - ra), `シード ${sd}：目印は川の側`).toBeGreaterThan(0);
         if (!t.landing) continue;
         n++;
         const L = t.landing;
