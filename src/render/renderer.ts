@@ -979,7 +979,7 @@ export class Renderer {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: byWeather(wxw, FOG_WEATHER) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : mixRgb([0.8, 0.78, 0.72], [0.66, 0.68, 0.7], rainy), [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
-        fogMap: fogMap(cam, this.canvas.width, this.canvas.height), taint, flash: g.lightning * 0.6,
+        fogMap: fogMap(cam, this.canvas.width, this.canvas.height), flatGround: !!this.ground && !this.ground.lifted, taint, flash: g.lightning * 0.6,
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
         moon: dk * byWeather(wxw, MOON_WEATHER) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,

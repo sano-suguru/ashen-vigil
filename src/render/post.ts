@@ -22,6 +22,8 @@ export interface PostParams {
   veilA: number;
   /** 霧の模様を地面に貼り付けるための写し（fogMap）。 */
   fogMap: FogMap;
+  /** 地面を平らに 2D で描いているか（塊を CHUNK_OVER だけ引き伸ばして描く。WebGL の地面は引き伸ばさない）。 */
+  flatGround: boolean;
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /** 雷の閃き 0..1。 */
@@ -326,12 +328,16 @@ ${NOISE}
     // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
     // 画面の上の決まった大きさの升（vigPx 画素）で区切る（寄り引きで升の大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
     // 地面の点の格子が網目のように乗った）。
-    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx, oScale;
+    uniform HP vec4 dM; uniform HP vec2 dCam; uniform float dotPx, vigPx, oScale; uniform HP float dStr;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
     // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
-    // 地面は WebGL では塊を引き伸ばさずに描くので、ワールドの点がそのまま地面の点になる。
-    float worldDither(HP vec2 d){ HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam; return bayer4(mod(floor(wp), 4.)); }
+    // 地面を平らに 2D で描く時は塊を引き伸ばすので、塊ごとにその分を戻す（dStr。WebGL の地面は引き伸ばさないので 1）。
+    float worldDither(HP vec2 d){
+      HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
+      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
+      return bayer4(mod(floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr), 4.));
+    }
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 #ifdef WATER_FLOW
@@ -449,7 +455,9 @@ ${WATER}
       vec2 q = sv - 0.5;
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
       HP vec2 vq = floor(gl_FragCoord.xy / vigPx);
-      c *= 1. - banded(dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9, 0.06, bayer4(mod(vq, 4.)));
+      // 網点は地面の画素だけ（雲の影と同じ）。ほかはなめらかなまま。
+      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      c *= 1. - (dg ? banded(vg, 0.06, bayer4(mod(vq, 4.))) : vg);
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
       HP vec2 fc = floor(gl_FragCoord.xy);
@@ -680,7 +688,7 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
-      ...dotParams(p.fogMap, cw / W),
+      ...dotParams(p.fogMap, cw / W), dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });
     mark?.('仕上げ：光と霧');
   }
