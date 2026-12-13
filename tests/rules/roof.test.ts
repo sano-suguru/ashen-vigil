@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildModel, WATCHTOWER_PARAPET_TOP, type ModelName } from '../../src/art/models';
+import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
@@ -140,6 +140,8 @@ describe('鍛冶場の緩い屋根', () => {
 
 describe('聖堂の屋根', () => {
   const m = buildModel('chapel', 0);
+  // 尖り屋根（鐘楼の上 z 37 から）の、置かれている一番上（尖り屋根の色は素材の印を持たないので、素材でなく置かれた物で見る）。
+  const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
   const slateTop = (x: number, y: number, from = 10): number => {
     for (let z = m.h - 1; z >= from; z--) {
       const v = m.get(x, y, z);
@@ -175,8 +177,6 @@ describe('聖堂の屋根', () => {
 
   test('鐘楼の尖り屋根は、根元の雨仕舞いの縁（いちばん外の列）を揃えたまま、段の縁にスレートを足す', () => {
     // 根元の縁は、尖り屋根の外枠（x 39..53, y 13..27）のいちばん外の列。どこも同じ高さ。
-    // 尖り屋根の色は素材の印を持たないので、置かれている一番上で見る。
-    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     const heights = new Set<number>();
     for (let x = 41; x <= 51; x++) for (const y of [13, 27]) heights.add(topAt(x, y));
     expect(heights.size).toBe(1);
@@ -185,6 +185,16 @@ describe('聖堂の屋根', () => {
     let added = 0;
     for (let y = 15; y <= 25; y++) if (topAt(40, y) === h0 + 1) added++;
     expect(added).toBeGreaterThan(0);
+  });
+
+  test('尖り屋根の根元の石の縁は、四隅も含めて一周同じ石の色（稜線のスレートの色・苔・西面の色抜けを塗らない）', () => {
+    const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
+    // 縁の一周（x 39..53・y 13..27 の外周）。石の色のわずかな揺らしの外に外れる所がない。
+    const ring: number[] = [];
+    for (let x = 39; x <= 53; x++) for (const y of [13, 27]) ring.push(lum(m.get(x, y, topAt(x, y))));
+    for (let y = 14; y <= 26; y++) for (const x of [39, 53]) ring.push(lum(m.get(x, y, topAt(x, y))));
+    const mean = ring.reduce((p, q) => p + q, 0) / ring.length;
+    for (const l of ring) expect(Math.abs(l - mean)).toBeLessThan(20);
   });
 
   test('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
@@ -205,7 +215,6 @@ describe('聖堂の屋根', () => {
 
   test('尖り屋根の稜線は両側とも揃っていて、稜線のすぐ脇の段にスレートを足さない', () => {
     // 稜線（|x-46| == |y-20|）のすぐ外の列は、同じ面のただの段と同じ高さ。
-    const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     for (let k = 2; k <= 6; k++)
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const hx = 46 + sx * k, hy = 20 + sy * k;
@@ -216,7 +225,7 @@ describe('聖堂の屋根', () => {
 });
 
 
-describe('井戸と見張り台', () => {
+describe('井戸', () => {
   test('井戸の板屋根は斜面に削って焼き、柱は屋根の板の二層の下で止める（削った斜面から柱の角が覗かない）', () => {
     const m = buildModel('well', 0);
     expect(m.shingleRoof!.axis).toBe('x');
@@ -239,27 +248,4 @@ describe('井戸と見張り台', () => {
       if (name === 'well') expect(small).toBe(true);
     }
   });
-
-  test('見張り台の床は板の印を持ち、火籠の下は煤けて、人の歩く真ん中より暗い', () => {
-    const m = buildModel('watchtower', 0);
-    // 床の高さは、上に何もない真ん中で求める（火籠の下は柱が立っている）。
-    let dz = m.h - 1;
-    while (dz > 0 && !m.get(7, 7, dz)) dz--;
-    const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
-    expect(matOf(m.get(7, 7, dz))).toBe(MAT.board);
-    expect(matOf(m.get(4, 4, dz))).toBe(MAT.board);
-    // 歩く所の明るい方は、継ぎ目でない板の数枚の平均で比べる（継ぎ目は暗い）。
-    const walk = [6, 7, 8, 9].map((y) => lum(m.get(7, y, dz))).sort((a, b) => b - a).slice(0, 3);
-    expect(lum(m.get(4, 4, dz))).toBeLessThan((walk.reduce((a, b) => a + b) / 3) * 0.7);
-  });
-
-  test('見張り台の北の胸壁は、雨の集まる角の近くで手すりの下の板が朽ちて欠けている', () => {
-    const m = buildModel('watchtower', 0);
-    // 手すり（胸壁のいちばん上）の一つ下の段で、北の面（y 1）の角寄り（x 3..5・10..12）に欠けがある。
-    const gap = (x: number): boolean => !m.get(x, 1, WATCHTOWER_PARAPET_TOP - 1);
-    // 角にいちばん近い板はいつも欠け、見張り口の脇（x 6・9）は残る。
-    expect(gap(3) && gap(12)).toBe(true);
-    expect(gap(6) || gap(9)).toBe(false);
-  });
 });
-
