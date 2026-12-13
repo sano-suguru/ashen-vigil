@@ -1513,7 +1513,7 @@ export class World {
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
       // 飢えの町の跡は、蔵と穢れの元の間で人が力尽きている形にする。蔵が場所を取って骸が置けず場面ごと置けなかったか、
       // 蔵より穢れの元の近くに骸がいなければ、置き直す（二度は蔵ありで、だめなら蔵なしで。骸と鴉だけでも跡は残す）。
-      // 初めに形の揃った世界はくじを引き足さないので変わらない。
+      // 初めに形の揃った町では、置き直しのくじは引き足さない。
       if (s.source.cause === 'famine') {
         const famineOk = () => {
           const items = out.slice(from), g = items.find((it) => it.thing === 'granary');
@@ -1533,6 +1533,7 @@ export class World {
         }
         noShed = false;
         // 戻す時は蔵を除く（初めの置き方は、蔵と穢れの元の間に骸がいなくて外れたので、蔵を残すと形が崩れたままになる）。
+        // 骸と袋は蔵を避けて置いたので、蔵のあった所は空いたまま残る（打ち捨てられた跡として見え、跡が消えるよりよい）。
         if (first && firstScene && !famineOk()) {
           out.length = from; out.push(...first.filter((it) => it.thing !== 'granary')); placed.length = placedFrom; placed.push(...firstPlaced);
           firstScene.solids = firstScene.solids.filter((o) => o.thing !== 'granary');
