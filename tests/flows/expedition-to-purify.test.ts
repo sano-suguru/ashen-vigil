@@ -27,7 +27,7 @@ function openApproach(g: Game, s: Site): { x: number; y: number } {
   for (let a = 0; a < 6.3; a += 0.05) {
     const at = { x: s.x + Math.cos(a) * (s.r + 60), y: s.y + Math.sin(a) * (s.r + 60) };
     if (!clearLine(g, at, s) || !trees.every((u) => clearLine(g, at, u))) continue;
-    const d = trees.reduce((m, u) => Math.min(m, Math.hypot(u.x - at.x, u.y - at.y)), Math.hypot(s.x - at.x, s.y - at.y));
+    const d = trees.length ? trees.reduce((m, u) => Math.min(m, Math.hypot(u.x - at.x, u.y - at.y)), Infinity) : 0;
     if (d < bestD) { bestD = d; best = at; }
   }
   if (!best) throw new Error('廃村へまっすぐ入れる向きがない');
