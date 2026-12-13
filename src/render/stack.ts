@@ -613,17 +613,24 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const dMat = new Uint8Array(detail ? W * H : 0), dFlag = new Uint8Array(detail ? W * H : 0);
   const dU = new Int32Array(detail ? W * H : 0), dV = new Int32Array(detail ? W * H : 0), dVox = new Int32Array(detail ? W * H : 0);
   const dShade = new Float32Array(detail ? W * H : 0), dUp = new Uint32Array(detail ? W * H : 0);
-  const mapLayer = (filled: Uint32Array, off: number): number => {
-    const e = ax, f = ay - off;
+  // 層ごとの写し方は、層 0 の写し方を lift(z) 画素だけ上へずらしたものになる（lift は整数なので、層の座標の値も同じ）。
+  // 層 0 の写し方（模型の範囲の画素と、その層の座標）を一度だけ作り、層ごとにはずらして埋まった所だけ拾う。
+  // 下の端では切らない（ずらすと絵の中へ上がってくる行がある）。上の端は層ごとに切る。
+  let baseN = 0;
+  let baseO: Int32Array, baseSi: Int32Array, baseLx: Float32Array, baseLy: Float32Array;
+  {
+    const e = ax, f = ay;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const [lx, ly] of corners) {
       const X = a * lx + cc * ly + e, Y = b * lx + d * ly + f;
       x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
     }
     const X0 = Math.max(0, Math.floor(x0)), X1 = Math.min(W - 1, Math.ceil(x1));
-    const Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.min(H - 1, Math.ceil(y1));
+    const Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.ceil(y1);
+    const cap = Math.max(0, (X1 - X0 + 1) * (Y1 - Y0 + 1));
+    baseO = new Int32Array(cap); baseSi = new Int32Array(cap);
+    baseLx = new Float32Array(detail ? cap : 0); baseLy = new Float32Array(detail ? cap : 0);
     const mw = m.w, md = m.d;
-    let n = 0;
     for (let Y = Y0; Y <= Y1; Y++) {
       const py = Y + 0.5 - f, px0 = X0 + 0.5 - e;
       // 行の中では、層の座標は X に比例して進む。
@@ -631,15 +638,31 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       let o = X0 + Y * W;
       for (let X = X0; X <= X1; X++, o++, lx += ia, ly += ic) {
         if (lx < 0 || ly < 0 || lx >= mw || ly >= md) continue;
-        const si = (lx | 0) + (ly | 0) * mw;
-        if (!filled[si]) continue;
-        mapDst[n] = o;
+        baseO[baseN] = o;
+        baseSi[baseN] = (lx | 0) + (ly | 0) * mw;
         if (detail) {
-          mapLx[n] = lx;
-          mapLy[n] = ly;
+          baseLx[baseN] = lx;
+          baseLy[baseN] = ly;
         }
-        mapSrc[n++] = si;
+        baseN++;
       }
+    }
+  }
+  const WH = W * H;
+  const mapLayer = (filled: Uint32Array, off: number): number => {
+    const shift = off * W;
+    let n = 0;
+    for (let j = 0; j < baseN; j++) {
+      const si = baseSi[j];
+      if (!filled[si]) continue;
+      const o = baseO[j] - shift;
+      if (o < 0 || o >= WH) continue;
+      mapDst[n] = o;
+      if (detail) {
+        mapLx[n] = baseLx[j];
+        mapLy[n] = baseLy[j];
+      }
+      mapSrc[n++] = si;
     }
     return n;
   };
@@ -685,12 +708,42 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
     return c;
   };
+  // 傷んでいない模型は、向きによらない隣の空き方などを模型ごとに一度だけ作って使う（16 の向きで同じ）。
+  const prep = !m.src && ruin === 0 && keepH === m.h ? layerPrep(m, topZ, present) : null;
+  const normT = prep ? [0.25, 1, 1.2].map((up) => {
+    const t = new Uint32Array(9);
+    for (let code = 0; code < 9; code++) t[code] = sidePack(((code / 3) | 0) - 1, (code % 3) - 1, c, s, up);
+    return t;
+  }) : null;
   for (let z = 0; z < Math.min(topZ, keepH); z++) {
+    const ground = 0.8 + 0.2 * Math.min(1, z / 6);
+    if (prep && normT) {
+      if (!prep.any[z]) continue;
+      td.fill(0);
+      sd.fill(0);
+      cov.fill(0);
+      const base = z * m.w * m.d;
+      for (let i = 0; i < m.w * m.d; i++) {
+        const fl = prep.f[base + i];
+        if (!(fl & PREP_ON)) { mt[i] = 0; continue; }
+        const v = m.vox[base + i], col = v & 0xffffff, covered = (fl & PREP_COV) !== 0;
+        const mat = detail ? matOf(v) : 0;
+        const roofy = roofMat(mat), code = fl & 15;
+        mt[i] = mat;
+        if (mat) along[i] = ((fl >> 5) & 1) | (((fl >> 6) & 1) << 2);
+        td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
+        sd[i] = rgba(shade(col, (roofy ? ROOF_SIDE : 0.66) * ground));
+        sn[i] = normT[roofy ? 1 : 0][code];
+        if (mat === MAT.stone) su[i] = normT[2][code];
+        tn[i] = covered ? sn[i] : N_UP;
+        cov[i] = covered ? 1 : 0;
+      }
+    }
+    if (!prep) {
     td.fill(0);
     sd.fill(0);
     cov.fill(0);
     let any = false;
-    const ground = 0.8 + 0.2 * Math.min(1, z / 6);
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const v = present(x, y, z);
@@ -725,6 +778,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         cov[i] = covered ? 1 : 0;
       }
     if (!any) continue;
+    }
     const n = mapLayer(td, lift(z));
     const thick = Math.max(1, lift(z + 1) - lift(z));
     for (let k = 0; k < thick; k++) {
@@ -828,10 +882,15 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           continue;
         }
         if (!mat) {
+          // 細かい陰も、上の層に塗りつぶされずに残った画素だけ、あとで掛ける（高い模型では同じ画素を何層も塗り直す）。
           const fu = lx - vx, fv = ly - vy;
           const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
-          o32[o] = mulRgba(src[si], fineShade(vx + m.ox, vy, z, (fu * res) | 0, (fv * res) | 0, k, top, edge, thick));
-          dMat[o] = 0;
+          o32[o] = src[si];
+          dMat[o] = FINE;
+          dFlag[o] = (top ? 1 : 0) | (edge ? 2 : 0);
+          dU[o] = ((fu * res) | 0) | (((fv * res) | 0) << 8) | (k << 16);
+          dV[o] = thick;
+          dVox[o] = vx | (vy << 10) | (z << 20);
           continue;
         }
         // 素材の模様は、上の層に塗りつぶされずに残った画素だけ、あとでまとめて描く（下の繰り返し）。ここでは要る値を覚えておく。
@@ -862,6 +921,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
     if (!mat) continue;
+    if (mat === FINE) {
+      const vp = dVox[o], u = dU[o], fl = dFlag[o];
+      o32[o] = mulRgba(o32[o], fineShade((vp & 1023) + m.ox, (vp >> 10) & 1023, vp >> 20, u & 255, (u >> 8) & 255, u >> 16, (fl & 1) !== 0, fl & 2 ? 1 : 0, dV[o]));
+      continue;
+    }
     if (mat === MAT.pane && paneData) {
       const group = (dFlag[o] & 3) - 1;
       const px = paneData[group] ??= new Uint32Array(W * H);
@@ -1464,11 +1528,68 @@ function sideNormal(x: number, y: number, z: number, c: number, s: number, prese
   if (!present(x - 1, y, z)) nx--;
   if (!present(x, y + 1, z)) ny++;
   if (!present(x, y - 1, z)) ny--;
+  return sidePack(nx, ny, c, s, up);
+}
+
+/** 隣の空き方（nx, ny は -1..1）から、画面の向きに回した側面の向き。 */
+function sidePack(nx: number, ny: number, c: number, s: number, up: number): number {
   let sx = nx * c - ny * s, sy = nx * s + ny * c;
   if (sx === 0 && sy === 0) sy = 1;
   sy = Math.max(sy, 0.35);
   const l = Math.hypot(sx, sy, up);
   return packNormal(sx / l, sy / l, up / l);
+}
+
+/** 素材の印のない画素の印（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
+const FINE = 255;
+
+/** 焼く前の、向きによらないボクセルごとの覚え（1 バイト）。下の 4 ビットが隣の空き方（(nx + 1) * 3 + (ny + 1)）。 */
+const PREP_COV = 16, PREP_ON = 128;
+interface LayerPrep { f: Uint8Array; any: Uint8Array }
+const preps = new WeakMap<VoxelModel, Map<number, LayerPrep>>();
+
+/**
+ * 傷んでいない模型の、向きによらない覚え：置かれているか、上が塞がっているか、隣の空き方、材の向き（along の 1 と 4 を 5・6 ビットに）。
+ * 焼く時に向きごとに隣を何度も読み直していたのを、模型ごとに一度だけにする。topZ（建てかけの高さ）ごとに持つ。
+ */
+function layerPrep(m: VoxelModel, topZ: number, present: (x: number, y: number, z: number) => number): LayerPrep {
+  let byTop = preps.get(m);
+  if (!byTop) preps.set(m, (byTop = new Map()));
+  const hit = byTop.get(topZ);
+  if (hit) return hit;
+  const w = m.w, d = m.d, f = new Uint8Array(w * d * m.h), any = new Uint8Array(m.h);
+  // 模型の外は空（焼く時の near と同じ）。
+  const at = (x: number, y: number, z: number): number => (x < 0 || y < 0 || x >= w || y >= d ? 0 : present(x, y, z));
+  for (let z = 0; z < topZ && z < m.h; z++)
+    for (let y = 0; y < d; y++)
+      for (let x = 0; x < w; x++) {
+        const v = present(x, y, z);
+        if (!v) continue;
+        any[z] = 1;
+        let nx = 0, ny = 0;
+        if (!at(x + 1, y, z)) nx++;
+        if (!at(x - 1, y, z)) nx--;
+        if (!at(x, y + 1, z)) ny++;
+        if (!at(x, y - 1, z)) ny--;
+        let fl = PREP_ON | ((nx + 1) * 3 + (ny + 1));
+        if (z + 1 < m.h && present(x, y, z + 1) !== 0) fl |= PREP_COV;
+        if (matOf(v)) {
+          const ex = (at(x + 1, y, z) ? 0 : 1) - (at(x - 1, y, z) ? 0 : 1);
+          const ey = (at(x, y + 1, z) ? 0 : 1) - (at(x, y - 1, z) ? 0 : 1);
+          let al = Math.abs(ex) > Math.abs(ey) ? 1 : 0;
+          if (matOf(v) === MAT.beam) {
+            const isB = (v2: number): boolean => v2 !== 0 && matOf(v2) === MAT.beam;
+            const vert = isB(at(x, y, z + 1)) || (z > 0 && isB(at(x, y, z - 1)));
+            const horiz = al ? isB(at(x, y + 1, z)) || isB(at(x, y - 1, z)) : isB(at(x + 1, y, z)) || isB(at(x - 1, y, z));
+            if (horiz && !vert) al |= 4;
+          }
+          fl |= ((al & 1) << 5) | (((al >> 2) & 1) << 6);
+        }
+        f[x + y * w + z * w * d] = fl;
+      }
+  const p = { f, any };
+  byTop.set(topZ, p);
+  return p;
 }
 
 /** 傷みで残る高さ（瓦礫は低く崩れる）。 */
@@ -1494,6 +1615,11 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
   const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
   const drop = fallDrop(m, ruin, keepH);
   const ox = m.ox;
+  if (ruin <= 0) {
+    // 傷んでいない（焦げただけの）模型は欠けないので、層の上限を見て読むだけにする（焼く時にいちばん多く呼ばれる）。
+    const vox = m.vox, w = m.w, wd = m.w * m.d, lim = Math.min(keepH, topZ - drop);
+    return (x, y, z) => (z >= lim ? 0 : vox[x + y * w + (z + drop) * wd]);
+  }
   return (x, y, z) => {
     if (z >= keepH) return 0;
     const zs = z + drop; // 元の模型の層
