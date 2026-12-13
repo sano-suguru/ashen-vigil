@@ -264,8 +264,8 @@ function riverward(cx: number, cy: number, R: number, env: TownEnv): { a: number
 
 /** 水車小屋の置き場の候補を並べる向きの数。 */
 const MILL_ANGLES = 48;
-/** 水車小屋の置き場で守ること（通りの上を避けるか・聖堂の跡からの間合い）。前から順に試し、残る候補がなければ次へ緩める。 */
-const MILL_LEVELS: [boolean, number][] = [[true, 90], [true, 70], [false, 90], [false, 70]];
+/** 水車小屋の置き場で、聖堂の跡から離す間合い。前から順に試し、残る候補がなければ次へ緩める（通りの上は緩めない）。 */
+const MILL_GAPS = [90, 70];
 
 /** 目印の体（26）が通りに掛かるか。 */
 const MARK_R = 26;
@@ -276,8 +276,7 @@ const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => s
  * 市（通りの交わる広場）と修道院（聖堂の跡）は、そこに立つ物なので動かさない。
  */
 function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): { x: number; y: number; rot: number } {
-  // 水車小屋は、置き場を決める時に通りを避けてある（millSpot）。
-  if (kind === 'market' || kind === 'abbey' || kind === 'mill' || !onStreet(m.x, m.y, streets)) return { x: m.x, y: m.y, rot: m.rot };
+  if (kind === 'market' || kind === 'abbey' || !onStreet(m.x, m.y, streets)) return { x: m.x, y: m.y, rot: m.rot };
   const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(Math.hypot(m.x - cx, m.y - cy), R * 0.8);
   for (let k = 1; k <= 12; k++) {
     for (const sg of [1, -1]) {
@@ -285,7 +284,8 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
-        // いちばん近い通りへ正面を向ける。
+        // 水車小屋は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。ほかは、いちばん近い通りへ正面を向ける。
+        if (kind === 'mill') return { x, y, rot: m.rot };
         let bd = 1e9, phi = 0;
         for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
@@ -302,23 +302,28 @@ function dryLine(cx: number, cy: number, a: number, len: number, env: TownEnv): 
 }
 
 /**
- * どの候補も濡れているか向こう岸だった時の置き場所：入口の脇の外れ（向き a）から中心へ寄せて、乾いた手前の所を探す。
+ * どの候補も濡れているか向こう岸だった時の置き場所：入口の脇の外れ（向き a）とその反対から中心へ寄せて、乾いた手前の所を、
+ * 聖堂の跡と通りから離れた所を先に探す。それもなければ乾いた手前の所（通りに掛かれば offStreet が寄せる）、
  * それもなければ中心のすぐ脇（町の中心は乾いた所に選んである）。
  */
-function lastResort(cx: number, cy: number, R: number, a: number, env: TownEnv): { x: number; y: number } {
-  for (let i = 15; i >= 4; i--) {
-    const f = i * 0.05, x = cx + Math.cos(a) * R * f, y = cy + Math.sin(a) * R * f;
-    if (env.water(x, y) >= MARK_R && dryLine(cx, cy, a, R * f, env)) return { x, y };
-  }
-  return { x: cx + Math.cos(a) * R * 0.2, y: cy + Math.sin(a) * R * 0.2 };
+function lastResort(cx: number, cy: number, R: number, a: number, env: TownEnv, chapel: TownPlan['chapel'], streets: Seg[]): { x: number; y: number } {
+  let dry: { x: number; y: number } | null = null;
+  for (const b of [a, a + Math.PI])
+    for (let i = 15; i >= 4; i--) {
+      const f = i * 0.05, x = cx + Math.cos(b) * R * f, y = cy + Math.sin(b) * R * f;
+      if (env.water(x, y) < MARK_R || !dryLine(cx, cy, b, R * f, env)) continue;
+      if (Math.hypot(x - chapel.x, y - chapel.y) >= 70 && !onStreet(x, y, streets)) return { x, y };
+      dry ??= { x, y };
+    }
+  return dry ?? { x: cx + Math.cos(a) * R * 0.2, y: cy + Math.sin(a) * R * 0.2 };
 }
 
 /**
  * 水車小屋の置き場所と向き。町の外れに候補を並べ、守ること（乾いている・中心との間に水がない・聖堂の跡から離れている・
  * 通りの上でない）をどの候補にも同じに当て、残った中から選ぶ。川べりの町は中心から TOWN_NEAR_RIVER の内に水がある所から
  * 選ぶので、その川の側で水に近い所を選び、水車を川の側のいちばん近い水へ向ける。川がなければ、いちばん低い所に建て、
- * 戸口を通りへ、水車をその反対へ向ける。どこも残らなければ、聖堂の跡の間合い・通りの順に緩める（乾いていることと向こう岸でないことは緩めない）。
- * 通りを避けるのもここで済ませ、後から寄せない（寄せる時に守ることがずれ、川の側から外れたり、向きが合わなくなったりした）。
+ * 戸口を通りへ、水車をその反対へ向ける。どこも残らなければ、聖堂の跡の間合いを緩める（乾いていること・向こう岸でないこと・
+ * 通りの上でないことは緩めない）。通りを避けるのもここで済ませる（後から寄せると守ることがずれ、川の側から外れたり向きが合わなくなったりした）。
  * 置き方を何段にも重ねると、段ごとに守ることが少しずつ違い、一つ直すと別の段の隙が出たので、一つの探し方にした。
  */
 function millSpot(
@@ -327,7 +332,7 @@ function millSpot(
 ): MarkSpot {
   // 川の向き：町を選んだ時（中心から水までの近さ）と同じく見落とさないよう、細かい向きで、水までの距離ずつ進んで探す。
   const river = waterDir(cx, cy, env, TOWN_NEAR_RIVER, 64, R * 0.3), reach = TOWN_NEAR_RIVER + R;
-  for (const [offRoad, gap] of MILL_LEVELS) {
+  for (const gap of MILL_GAPS) {
     let best: { x: number; y: number } | null = null, bs = Infinity;
     for (let i = 0; i < MILL_ANGLES; i++) {
       const a = i * (TAU / MILL_ANGLES);
@@ -335,7 +340,7 @@ function millSpot(
         const x = cx + Math.cos(a) * R * f, y = cy + Math.sin(a) * R * f, e = env.water(x, y);
         if (e < MARK_R) continue;
         if (Math.hypot(x - chapel.x, y - chapel.y) < gap) continue;
-        if (offRoad && onStreet(x, y, streets)) continue;
+        if (onStreet(x, y, streets)) continue;
         if (!dryLine(cx, cy, a, R * f, env)) continue;
         // 川があれば、川の側ほど（脇へずれるほど悪く）、水に近いほど良い。なければ、低いほど良い（水の集まる所）。
         const score = river != null ? (1 - Math.cos(a - river)) * R * 2 + e : env.height(x, y);
@@ -348,7 +353,7 @@ function millSpot(
     const phi = waterDir(best.x, best.y, env, reach);
     return { ...best, rot: millRot(phi != null && Math.cos(phi - river) > 0 ? phi : river) };
   }
-  const p = lastResort(cx, cy, R, perp, env);
+  const p = lastResort(cx, cy, R, perp, env, chapel, streets);
   return { ...p, rot: river != null ? millRot(river) : facing(p.x, p.y) + Math.PI };
 }
 
@@ -394,7 +399,7 @@ function markSpot(
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
-      const p = best ?? lastResort(cx, cy, R, perp, env);
+      const p = best ?? lastResort(cx, cy, R, perp, env, chapel, streets);
       return { ...p, rot: facing(p.x, p.y) };
     }
     case 'inn': {
