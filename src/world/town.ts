@@ -329,8 +329,9 @@ function markSpot(
         for (let d = w.d; d >= R * 0.2; d -= 8) {
           const p = at(w.a, d);
           const e = env.water(p.x, p.y);
-          // 聖堂の跡の上には建てない（もう少し中心へ寄せる。寄せられなければ、遠い川・低い外れの置き方へ）。
-          if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
+          // 水車小屋は聖堂の跡の上には建てない（もう少し中心へ寄せる。寄せられなければ、遠い川の側を脇へずらして探す）。
+          // 渡し場は岸に立つ物なので、岸から外さない。
+          if (kind === 'mill' && Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
           // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
           // 水車は、置いた所からいちばん近い水へ（川が斜めに流れると、中心から見た向きと岸の向きがずれる）。
           // 向けるのは川の側の水だけ（町の向こう側の池へ向けると、水車が町の中を向く）。
@@ -349,7 +350,7 @@ function markSpot(
       if (far) {
         // 聖堂の跡も奥（川の側）に建つことがあるので、川の向きから左右へ少しずつずらし、聖堂の跡の脇の最初に空いた所に建てる。
         // ずらすのは、まだ川の側と言える所まで（FAR_SHIFT）。
-        for (let k = 0; k * FAR_STEP <= FAR_SHIFT; k++)
+        for (let k = 0; k <= Math.round(FAR_SHIFT / FAR_STEP); k++)
           for (const sg of k ? [1, -1] : [1]) {
             const a = far.a + sg * k * FAR_STEP;
             for (const f of [0.75, 0.85, 0.65]) {
@@ -367,15 +368,17 @@ function markSpot(
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
       // 中心との間に水がある所（川の向こう岸）には建てない。どこも聖堂の跡に近いか濡れていれば、向こう岸でない所のうち
       // いちばん乾いた所（それもなければ、入口の脇の外れ）。
-      let best = at(perp, R * 0.75), bh = 1e9, driest: { x: number; y: number } | null = null, dw = -Infinity;
+      let best = at(perp, R * 0.75), bh = 1e9, driest: { x: number; y: number } | null = null, dw = -Infinity, nearCh = true;
       for (let i = 0; i < 12; i++) {
         const a = i * (TAU / 12);
         const p = at(a, R * 0.75), e = env.water(p.x, p.y);
         let dry = true;
         for (let d = 0; dry && d <= R * 0.75; d += 8) dry = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d) >= 0;
         if (!dry) continue;
-        if (e > dw) { dw = e; driest = p; }
-        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90 || e < MARK_R) continue;
+        // いちばん乾いた所は、聖堂の跡から離れた所を先に選ぶ。
+        const near = Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90;
+        if (!driest || (nearCh && !near) || (nearCh === near && e > dw)) { dw = e; driest = p; nearCh = near; }
+        if (near || e < MARK_R) continue;
         const h = env.height(p.x, p.y);
         if (h < bh) { bh = h; best = p; }
       }
