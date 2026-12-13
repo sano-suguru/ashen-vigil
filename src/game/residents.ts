@@ -3498,7 +3498,7 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     if (sp === 'hunter' && n >= 3 && count('hunter') < Math.max(1, Math.floor(n / 4))) return 'hunter';
     if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';
     if (sp === 'gatherer' && n >= 4 && count('gatherer') < Math.ceil(n / 4)) return 'gatherer';
-    if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
+    if (count('farmer') < farmWant(g, s)) return 'farmer';
     if (adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
@@ -3540,21 +3540,33 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   //   眠っている・倒れているのは、すぐ戻るので数える。数えないと、夜明けごとに回してしまう）。回すのは、今すぐ持ち場に立てる採集人。
   //   採集人は一人は残す（木と石が止まると柵を直せない）。見張りを採集人に戻すことはしない（治って戻った見張りの分、目安より一人多く
   //   なるだけ。戻すと、小さな集落や人の減った集落が要る見張りまで失う）。
-  if (dawn) {
-    const pick = adults.filter((r) => r.job === 'gatherer' && onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50);
-    const guards = adults.filter((r) => r.job === 'watchman' && onPost(r));
+  //   回せる採集人がいなければ、畑の数より多い農夫、狩人の順に一人回す（開拓や移り住みで採集人が出ていった後も、見張りのいない夜を
+  //   作らない。夜に持ち場が空くと、畑や狩りより先に人と家を失う）。司祭・大工・鍛冶屋は回さない（欠けると上で採集人か狩人から埋め
+  //   直すので、回した翌朝に別の人を引き戻すだけになり、その間は弔い・柵の直し・頼まれた武具が止まる）。
+  if (dawn && adults.filter((r) => r.job === 'watchman' && onPost(r)).length < watchWant(n)) {
+    const ready = (r: Resident) => onPost(r) && r.beast == null && r.slumberT == null && !r.down && r.hp >= 50;
     const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
-    if (guards.length < watchWant(n) && pick.length >= 2) setJob(g, s, pick.sort(byFight)[0], 'watchman');
+    const of = (j: Job) => adults.filter((r) => r.job === j && ready(r)).sort(byFight);
+    const gatherers = of('gatherer');
+    const farmers = of('farmer');
+    const spareFarmers = farmers.length > farmWant(g, s) ? farmers : [];
+    const c = gatherers.length >= 2 ? gatherers[0] : spareFarmers[0] ?? of('hunter')[0];
+    if (c) setJob(g, s, c, 'watchman');
   }
 }
 
+/** 畑を見る農夫の目安（出来上がった畑の数で決まる。新しい大人に割り振る時と同じ）。 */
+function farmWant(g: Game, s: Settlement): number {
+  return Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75));
+}
+
 /** 長く持ち場を離れていない（感染していない・柵の外へ出されていない・隠れていない）か。見張りの数を数える時に使う。 */
-function onPost(r: Resident): boolean {
+export function onPost(r: Resident): boolean {
   return r.infectedDay == null && r.exiled == null && !r.hidden;
 }
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
-function watchWant(n: number): number {
+export function watchWant(n: number): number {
   return n >= 5 ? Math.floor(n / 4) : 0;
 }
 
