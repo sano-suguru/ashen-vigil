@@ -215,3 +215,28 @@ describe('聖堂の屋根', () => {
   });
 });
 
+
+describe('井戸と見張り台', () => {
+  test('井戸の板屋根は斜面に削って焼き、柱は屋根の表まで上げない（削った板より角が立って突き出る）', () => {
+    const m = buildModel('well', 0);
+    const r = m.shingleRoof!;
+    expect(r.axis).toBe('x');
+    for (const x of [1, 10])
+      for (const y of [5, 6]) {
+        let z = m.h - 1;
+        while (z > 0 && !m.get(x, y, z)) z--;
+        expect(matOf(m.get(x, y, z)), `${x},${y}`).toBe(MAT.shingle);
+      }
+  });
+
+  test('見張り台の床は板の印を持ち、火籠の下は煤けて、人の歩く真ん中より暗い', () => {
+    const m = buildModel('watchtower', 0);
+    // 床の高さは、上に何もない真ん中で求める（火籠の下は柱が立っている）。
+    let dz = m.h - 1;
+    while (dz > 0 && !m.get(7, 7, dz)) dz--;
+    const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
+    expect(matOf(m.get(7, 7, dz))).toBe(MAT.board);
+    expect(matOf(m.get(4, 4, dz))).toBe(MAT.board);
+    expect(lum(m.get(4, 4, dz))).toBeLessThan(lum(m.get(7, 7, dz)) * 0.7);
+  });
+});

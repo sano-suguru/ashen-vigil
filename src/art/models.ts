@@ -1614,11 +1614,20 @@ function well(): VoxelModel {
   m.box(5, 6, 5, 5, 6, 8, C.rope);
   m.box(4, 6, 3, 6, 7, 4, (x, y, z) => (z === 3 ? shade(C.wood[3], 0.7) : x === 5 && y === 6 ? 0 : woodC(x, y, z)));
   m.box(4, 6, 5, 6, 6, 5, C.iron);
-  // 小屋根
-  const rs: RoofSpec = { x0: 0, y0: 2, x1: 11, y1: 9, z0: 12, axis: 'x', slope: 1, color: roofColor('shingle', 302, 0.6) };
-  roof(m, rs);
-  m.box(1, 5, 12, 1, 6, 15, C.timber[0]);
-  m.box(10, 5, 12, 10, 6, 15, C.timber[0]);
+  // 小屋根（焼く時に斜面へ削る板屋根）。下の水で湿る北の軒寄りにだけ苔が付き、数枚がずり下がる。
+  const rs: RoofSpec = { x0: 0, y0: 2, x1: 11, y1: 9, z0: 12, axis: 'x', slope: 1, color: roofColor('shingle', 302, 0) };
+  const ri = roof(m, rs);
+  m.shingleRoof = fineShingleRoof(rs, ri, [3, 6], [0, 0], 13);
+  for (let y = rs.y0; y <= 4; y++)
+    for (let x = rs.x0; x <= rs.x1; x++)
+      if (vn(x, y, 0, 2.5, 303) > 0.45 + 0.12 * (y - rs.y0))
+        for (let k = 0; k < ri.thick; k++) {
+          const z = ri.top(x, y) - k, c = m.get(x, y, z);
+          if (c && matOf(c) === MAT.shingle) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.45), MAT.shingle));
+        }
+  // 柱は屋根の一番下の層まで（表まで上げると、斜面に削った板より角が立って突き出る）。
+  m.box(1, 5, 12, 1, 6, ri.top(1, 5) - ri.thick + 1, C.timber[0]);
+  m.box(10, 5, 12, 10, 6, ri.top(10, 5) - ri.thick + 1, C.timber[0]);
   // 縁石に置かれた手桶
   m.box(9, 9, 5, 9, 9, 5, C.wood[0]);
   return m;
@@ -2131,10 +2140,32 @@ function watchtower(): VoxelModel {
     }
   }
   // 床
-  m.box(1, 1, pz, 14, 14, pz, (x, y, z) => (x === 1 || x === 14 || y === 1 || y === 14 ? C.timber[0] : woodC(x >> 0, y, z, C.woodGrey)));
+  // 床板は東西に張り、板ごとに継ぎ目の位置が違う。梯子の口（南）から見張り口と警鐘へ人の歩く所は擦れて明るく、火籠（北西の角）の下は煤ける。
+  m.box(1, 1, pz, 14, 14, pz, (x, y, z) => {
+    if (x === 1 || x === 14 || y === 1 || y === 14) return C.timber[0];
+    const joint = 3 + Math.floor(hh(y, 0, 1, S) * 8);
+    // 雨ざらしの床板は灰色に焼けるが、上から日を受けて白く飛ばないよう、梁の茶に少し寄せる。
+    let c = shade(mix(pick(C.woodGrey, y, x < joint ? 0 : 1, S), C.timber[1], 0.25), x === joint ? 0.72 : 0.86);
+    const walk = Math.max(0, 1 - Math.min(Math.abs(x - 7.5), Math.abs(y - 7.5)) / 2.5);
+    if (walk > 0) c = mix(c, 0x8c8578, 0.3 * walk);
+    const soot = Math.max(0, 1 - Math.hypot(x - 2.5, y - 2.5) / 3.5);
+    if (soot > 0) c = mix(c, pick(C.char, x, y, z), 0.7 * soot);
+    // 板の印を付けて、焼く時に木目と継ぎ目を描く（一ボクセルの色だけでは、上から見た床がのっぺりする）。
+    return withMat(jit(c, x, y, z, 0.05), MAT.board);
+  });
   m.box(2, 2, pz - 1, 13, 13, pz - 1, C.timber[1]);
   // 板の胸壁
-  walls(m, 1, 1, 14, 14, pz + 1, WATCHTOWER_PARAPET_TOP, (u, z, len, _f, x, y) => (u === 0 || u === len || z === WATCHTOWER_PARAPET_TOP ? timberC(x, y, z) : boards(u, z, S, x, y, C.woodGrey)));
+  // 胸壁の板：風上の西の板は雨風で色が抜け、火籠のそばの板は焦げている。
+  walls(m, 1, 1, 14, 14, pz + 1, WATCHTOWER_PARAPET_TOP, (u, z, len, _f, x, y) => {
+    if (u === 0 || u === len || z === WATCHTOWER_PARAPET_TOP) return timberC(x, y, z);
+    let c = boards(u, z, S, x, y, C.woodGrey);
+    if (x === 1) c = withMat(mix(c & 0xffffff, 0x9a968c, 0.22), MAT.board);
+    const burn = Math.max(0, 1 - Math.hypot(x - 2.5, y - 2.5) / 3) * (z >= pz + 3 ? 1 : 0.5);
+    if (burn > 0) c = withMat(mix(c & 0xffffff, pick(C.char, x, y, z), 0.75 * burn), MAT.board);
+    return c;
+  });
+  // 乾かない北の板は、所々の上が朽ちて欠けている（手すりの下の一段を抜く）。
+  for (let x = 3; x <= 12; x++) if (hh(x, 1, 7, S) < 0.3 && (x < 7 || x > 8)) m.put(x, 1, WATCHTOWER_PARAPET_TOP - 1, 0);
   // 見張り口（胸壁の切り欠き）
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
