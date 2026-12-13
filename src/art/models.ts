@@ -1144,10 +1144,6 @@ function house(v: number): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /**
- * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
- * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §41）。
- */
-/**
  * 聖堂の身廊の屋根（スレート。棟は東西に通り、東に鐘楼、西に後陣）。揺らぎはどれも聖堂の事情から付ける。
  * - 棟瓦：棟に丸い瓦を並べる。風上の西の端は瓦が飛んでいる。後陣側の石十字の所は空ける。
  * - 段の縁：風を受ける西ほど、所々のスレートがずれて一つ先まで重なる（塔の陰になる東は揃っている）。
@@ -1155,7 +1151,7 @@ function house(v: number): VoxelModel {
  * - 北の斜面：乾かないので地衣が付く（軒に近いほど多い）。
  * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
  */
-function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, towerX: number, crossX: number): void {
+function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower: Box, crossX: number): void {
   const S_ = (c: number): number => withMat(c, MAT.slate);
   const ridgeY = Math.round((r.y0 + r.y1) / 2), peak = info.top(r.x0, ridgeY);
   const top = (x: number, y: number) => info.top(x, y);
@@ -1166,7 +1162,7 @@ function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower
       const ye = y + dir;
       if (ye <= r.y0 || ye >= r.y1) break;
       for (let x = r.x0 + 1; x < r.x1; ) {
-        const on = hh(x, y, 6, s) < 0.1 + 0.22 * west(x);
+        const on = hh(x, y, 6, s) < 0.32 * west(x);
         const len = 1 + (hh(x, y, 5, s) < 0.4 ? 1 : 0);
         for (let i = 0; i < len && x + i < r.x1; i++) {
           const xx = x + i, z = top(xx, y);
@@ -1180,7 +1176,9 @@ function chapelRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower
   // 色：塔の取り合いの苔と筋、北の斜面の地衣。柱の層をみな塗る（切り口に元の色の帯を残さない）。
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++) {
-      const near = Math.max(0, 1 - (towerX - x) / 6 - 0.3 * hh(x >> 1, y, 9, s));
+      // 塔の壁の前（y が塔の幅の中）だけ。塔の外の軒の角には、伝い落ちる壁がない。
+      const outY = Math.max(0, tower.y0 - y, y - tower.y1);
+      const near = Math.max(0, 1 - (tower.x0 - x) / 6 - outY / 2 - 0.3 * hh(x >> 1, y, 9, s));
       // 筋は雨の流れに沿って、棟から軒へ（同じ x の続き）。
       const streak = near > 0.2 && hh(x, 0, 10, s) < 0.45;
       const lichen = y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.84 - 0.025 * (ridgeY - y);
@@ -1212,7 +1210,7 @@ function spireFace(x: number, y: number, x0: number, y0: number, x1: number, y1:
 
 /**
  * 鐘楼の尖り屋根の段の縁。勾配がきついので段ごとに縦の面が立ち、そのままでは水平な帯が積み上がる。
- * 段の下の縁に所々スレートを一枚足し、縁を一直線に揃えない。風上の西面ほど、ずれて重なった所が多い。
+ * 段の下の縁に所々スレートを一枚足し、縁を一直線に揃えない。風上の西面ほど、雨水の集まる下の段ほど、ずれて重なった所が多い。
  */
 function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
   for (let y = r.y0 + 1; y < r.y1; y++)
@@ -1224,19 +1222,27 @@ function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): vo
       // 隣（外側）の段が二つ以上低い所だけ。角の稜線と、根元の雨仕舞いの縁（いちばん外の列）は揃えたまま。
       if (ox <= r.x0 || ox >= r.x1 || oy <= r.y0 || oy >= r.y1) continue;
       if (z - zo < 2 || spireFace(ox, oy, r.x0, r.y0, r.x1, r.y1) !== face) continue;
-      if (hh(x, y, 4, s) >= (face === 'w' ? 0.32 : 0.2)) continue;
+      // 風上の西面ほど、また雨水の集まる下の段ほど、ずれて重なる。
+      const low = 1 - (z - r.z0) / (info.top((r.x0 + r.x1) >> 1, (r.y0 + r.y1) >> 1) - r.z0);
+      if (hh(x, y, 4, s) >= (face === 'w' ? 0.2 : 0.1) + 0.25 * low) continue;
       const c = m.get(ox, oy, zo);
       // 尖り屋根の色は素材の印を持たない（ほかのスレートと同じ見え方にする）。
       if (c && !m.get(ox, oy, zo + 1)) m.put(ox, oy, zo + 1, shade(c & 0xffffff, 0.9));
     }
 }
 
+/**
+ * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
+ * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §41）。
+ */
 function chapel(v = 0): VoxelModel {
   const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
   v %= 20;
   const m = new VoxelModel(56, 40, 64);
   const S = 101;
   const nx0 = 8, nx1 = 39, ny0 = 11, ny1 = 29, wallH = 17;
+  // 鐘楼（東）の外枠。身廊の屋根の苔と筋も、この壁から決める。
+  const tower: Box = { x0: 40, y0: 14, x1: 52, y1: 26 };
   const stoneFn = (soot: number): WallFn => (u, z, _l, _f, x, y) => masonry(u, z, S, x, y, { moss: 0.6, soot });
   // 基壇
   m.box(nx0 - 1, ny0 - 1, 0, nx1 + 1, ny1 + 1, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
@@ -1274,7 +1280,7 @@ function chapel(v = 0): VoxelModel {
   // 屋根（スレート）
   const rs: RoofSpec = { x0: nx0 - 1, y0: ny0 - 2, x1: nx1 + 1, y1: ny1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('slate', S, 0) };
   const ri = roof(m, rs);
-  chapelRoof(m, rs, ri, S, 40, nx0);
+  chapelRoof(m, rs, ri, S, tower, nx0);
   gables(m, rs, ri, nx0, ny0, nx1, ny1, wallH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1 }));
   // 西の妻面に丸窓
   for (let y = ny0; y <= ny1; y++)
@@ -1310,7 +1316,7 @@ function chapel(v = 0): VoxelModel {
   m.box(nx0, 19, ri.top(nx0, 20) + 3, nx0, 21, ri.top(nx0, 20) + 3, C.stoneLight[2]);
 
   // 鐘楼（東）
-  const tx0 = 40, tx1 = 52, ty0 = 14, ty1 = 26, tH = 36;
+  const { x0: tx0, x1: tx1, y0: ty0, y1: ty1 } = tower, tH = 36;
   walls(m, tx0, ty0, tx1, ty1, 0, tH, (u, z, len, _f, x, y) => {
     if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, u, S), x, y, z, 0.04);
     return masonry(u, z, S + 4, x, y, { moss: 0.6, soot: 0.12 });
@@ -1356,14 +1362,17 @@ function chapel(v = 0): VoxelModel {
     // 苔は日の当たらない北面の下の方だけ。風上の西面は雨風に晒されて色が抜けている。
     color: (x, y, z, d, maxD) => {
       const face = spireFace(x, y, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1);
+      // 稜線（二つの面の境）はどちらの面にも数えない（数えると、西の稜線だけ色が抜ける）。
+      const hip = Math.abs(x - 46) === Math.abs(y - 20);
       const u = face === 'n' || face === 's' ? x : y;
       const course = Math.floor((z + Math.floor(hh(u >> 1, face.charCodeAt(0), 0, S + 8) * 2)) / 2);
       let c = pick(C.slate, u >> 1, course, S + 9);
-      if (hh(u, course, 1, S + 9) < 0.18) c = shade(c, 0.88);
+      // 湿りの抜けない下の方ほど、黒ずんだ瓦が混じる。
+      if (hh(u, course, 1, S + 9) < 0.3 - (z - tH) * 0.01) c = shade(c, 0.88);
       if (d < 1) c = C.stoneDark[0];
       if (Math.abs(x - 46) === Math.abs(y - 20) && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
-      if (face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
-      if (face === 'w') c = mix(c, 0x8a8e90, 0.12);
+      if (!hip && face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
+      if (!hip && face === 'w') c = mix(c, 0x8a8e90, 0.12);
       return jit(c, x, y, z, 0.05);
     },
   };

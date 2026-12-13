@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
@@ -166,9 +166,9 @@ describe('聖堂の屋根', () => {
   test('棟瓦は棟に並び、風上の西の端だけ所々飛んでいる。石十字の所は空ける', () => {
     const peak = slateTop(20, 20);
     let east = 0, westGone = 0;
-    for (let x = 26; x <= 38; x++) if (slateTop(x, 20) === peak) east++;
+    for (let x = 26; x <= 38; x++) if (m.get(x, 20, peak)) east++;
     // 石十字のための隙間（x 7..9）の外で、風上の端の数列（x 10..12）。
-    for (let x = 10; x <= 12; x++) if (slateTop(x, 20) < peak) westGone++;
+    for (let x = 10; x <= 12; x++) if (!m.get(x, 20, peak)) westGone++;
     expect(east).toBe(13);
     expect(westGone).toBeGreaterThan(0);
   });
