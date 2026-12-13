@@ -74,9 +74,11 @@ describe('橋は水をまたぐ', () => {
       const w = newGame(seed).world;
       for (const b of w.bridges) {
         const ax = Math.cos(b.ang), ay = Math.sin(b.ang);
+        expect(w.water.at(b.x, b.y)).toBeLessThan(0);
         for (const sgn of [1, -1]) {
+          // 橋が渡る水だけを測る：中心から続く水の端まで。岸の先にある別の流れ（合流のそば）は数えない。
           let reach = 0;
-          for (let d = 0; d < b.half + 40; d += 1) if (w.water.at(b.x + ax * d * sgn, b.y + ay * d * sgn) < 0) reach = d;
+          for (let d = 0; d < b.half + 40 && w.water.at(b.x + ax * d * sgn, b.y + ay * d * sgn) < 0; d += 1) reach = d;
           // 桁は half - 10 まで、その先はたもとの坂。水は桁の端を少し越えるまで。
           expect(reach).toBeLessThan(b.half - 6);
         }

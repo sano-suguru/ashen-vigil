@@ -66,6 +66,26 @@ const FACE_GRAD = 16;
 /** 物を探す粗いマス。 */
 const BIN = 64;
 
+/**
+ * 崖のない時の見た目の高さ（CliffMap.lift の坂だけ）。崖を置く前に、集落の置き場の坂を測るのに使う。
+ * 崖の物は集落から離して置くので、集落のまわりでは lift と、崖の張り出し（CLIFF_JUT）の分しか違わない。
+ */
+export function rampLift(t: Terrain, levels: readonly number[], x: number, y: number): number {
+  const h = t.hAt(x, y);
+  let g = -1, out = 0;
+  for (const L of levels) {
+    const dh = L - h;
+    if (g < 0) {
+      const gx = (t.hAt(x + GRAD, y) - t.hAt(x - GRAD, y)) / (GRAD * 2), gy = (t.hAt(x, y + GRAD) - t.hAt(x, y - GRAD)) / (GRAD * 2);
+      g = Math.sqrt(gx * gx + gy * gy);
+    }
+    const v = g > 1e-9 ? dh / g : dh > 0 ? Infinity : -Infinity;
+    if (v >= CLIFF_RAMP) continue;
+    out += v <= -CLIFF_RAMP ? CLIFF_RISE : CLIFF_RISE * (0.5 - v / (2 * CLIFF_RAMP));
+  }
+  return out;
+}
+
 export class CliffMap {
   /**
    * 測った値：等高線から低い側への距離（台の上が負）・崖の高さ（1 がいっぱい）・低い側の向き（単位）・高さの勾配の大きさ・等高線の高さ・
