@@ -248,6 +248,8 @@ describe('井戸と見張り台', () => {
     const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
     expect(matOf(m.get(7, 7, dz))).toBe(MAT.board);
     expect(matOf(m.get(4, 4, dz))).toBe(MAT.board);
-    expect(lum(m.get(4, 4, dz))).toBeLessThan(lum(m.get(7, 7, dz)) * 0.7);
+    // 歩く所の明るい方は、継ぎ目でない板の数枚の平均で比べる（継ぎ目は暗い）。
+    const walk = [6, 7, 8, 9].map((y) => lum(m.get(7, y, dz))).sort((a, b) => b - a).slice(0, 3);
+    expect(lum(m.get(4, 4, dz))).toBeLessThan((walk.reduce((a, b) => a + b) / 3) * 0.7);
   });
 });

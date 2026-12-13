@@ -889,8 +889,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       let tx = vx, ty = vy, tz = z;
       if (face) {
         tx = cu - m.ox;
-        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はその画素のボクセルのまま。
+        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はその画素のボクセルのまま、横だけ板の中心の列の色にそろえる。
+        // 屋根の素材の面は段ごとに高さが違い、隣の列の色を取ると段の縁で色がにじむので、そろえない。
         if (PCV === PCV) ty = Math.floor(-PCV / res);
+        else if (mat !== MAT.board) tx = vx;
       } else {
         if (ay) ty = cu;
         else tx = cu - m.ox;

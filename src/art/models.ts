@@ -1618,7 +1618,8 @@ function well(): VoxelModel {
   const rs: RoofSpec = { x0: 0, y0: 2, x1: 11, y1: 9, z0: 12, axis: 'x', slope: 1, color: roofColor('shingle', 302, 0) };
   const ri = roof(m, rs);
   m.shingleRoof = fineShingleRoof(rs, ri, [0, 0], [0, 0], 13);
-  for (let y = rs.y0; y <= 4; y++)
+  const ridgeY = (rs.y0 + rs.y1 + 1) / 2;
+  for (let y = rs.y0; y < ridgeY - 1; y++)
     for (let x = rs.x0; x <= rs.x1; x++)
       if (vn(x, y, 0, 2.5, 303) > 0.45 + 0.12 * (y - rs.y0))
         for (let k = 0; k < ri.thick; k++) {
@@ -1626,8 +1627,7 @@ function well(): VoxelModel {
           if (c && matOf(c) === MAT.shingle) m.put(x, y, z, withMat(mix(c & 0xffffff, pick(C.moss, x, y, z), 0.45), MAT.shingle));
         }
   // 柱は屋根の板の二層の下で止める（板の層まで上げると、斜面に削った板より角が立って覗く。妻壁の under と同じ）。
-  m.box(1, 5, 12, 1, 6, ri.top(1, 5) - ri.thick, C.timber[0]);
-  m.box(10, 5, 12, 10, 6, ri.top(10, 5) - ri.thick, C.timber[0]);
+  for (const x of [1, 10]) m.box(x, 5, 12, x, 6, Math.min(ri.top(x, 5), ri.top(x, 6)) - ri.thick, C.timber[0]);
   // 縁石に置かれた手桶
   m.box(9, 9, 5, 9, 9, 5, C.wood[0]);
   return m;
