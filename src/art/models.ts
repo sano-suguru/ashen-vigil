@@ -2124,11 +2124,70 @@ function noticeboard(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /**
- * 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。
+ * 鍛冶場の屋根（作業小屋だけ。棟は東西に通り、緩い勾配）。炉と太い煙突は小屋の東、北は背の石垣。揺らぎはどれも鍛冶場の事情から付ける。
+ * - 煤：煙突から降りる煙で、煙突に近い東の端ほど黒い（北の斜面に寄る）。
+ * - 苔：北の斜面の軒寄りだけ。炉の熱と煤の届く東では付かない。
+ * - 茅（段 0）：束の重なりが揃わず、段の縁が所々一つ先まで垂れる。炉から遠く湿った西ほど多い。東の端は火の粉を嫌って短く刈ってある。
+ * - スレート（段 2）：西の妻が風を受けて、西寄りほど段の縁の瓦が所々ずれて一つ先まで重なる。
+ * 勾配が緩いので、段の縁は 2 ボクセルごとに並ぶ。茅とスレートは焼く時に削らないので、縁を揃えないのは模型の形で行う。こけら（段 1）は色だけ。
+ */
+function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s: number, chim: { x: number; y: number }): void {
+  const kind = tier === 0 ? MAT.thatch : tier === 1 ? MAT.shingle : MAT.slate;
+  const ridgeY = (r.y0 + r.y1) / 2;
+  const top = (x: number, y: number) => info.top(x, y);
+  // 茅の東の端：火の粉を嫌って短く刈り、表の一層を落とす（下の層が残るので中は見えない）。
+  if (tier === 0)
+    for (let y = r.y0; y <= r.y1; y++)
+      for (const x of [r.x1, r.x1 - 1]) {
+        if (x === r.x1 - 1 && hh(x, y >> 1, 8, s) < 0.5) continue;
+        const z = top(x, y);
+        if (info.thick > 1 && m.get(x, y, z - 1)) m.put(x, y, z, 0);
+      }
+  // 段の縁を揃えない：棟側の段の表を、軒側へ一つ延ばす（くじの長さの続きで）。屋根の柱の中にだけ足す。
+  // 刈った後に延ばす（先に延ばすと、刈った所の上に延ばした束だけが浮いて残る）。棟の列は段の縁ではないので、その隣から。
+  if (tier !== 1) {
+    for (const dir of [-1, 1])
+      for (let y = Math.round(ridgeY) + dir; y >= r.y0 + 1 && y <= r.y1 - 1; y += dir) {
+        const ye = y + dir;
+        if (ye <= r.y0 || ye >= r.y1) break;
+        for (let x = r.x0 + 1; x < r.x1; ) {
+          const len = 2 + Math.floor(hh(x, y, 5, s) * 4);
+          const west = 1 - (x - r.x0) / (r.x1 - r.x0);
+          const p = tier === 0 ? 0.2 + 0.35 * west : 0.06 + 0.12 * west;
+          const on = hh(x, y, 6, s) < p;
+          for (let i = 0; i < (tier === 0 ? len : 1) && x + i < r.x1; i++) {
+            const xx = x + i, z = top(xx, y);
+            // 延ばす先の段が刈られていれば延ばさない（下が空いて浮く）。
+            if (!on || top(xx, ye) !== z - 1 || m.get(xx, ye, z) || !m.get(xx, ye, z - 1)) continue;
+            const c = m.get(xx, y, z);
+            if (c && matOf(c) === kind) m.put(xx, ye, z, withMat(shade(c & 0xffffff, 0.9), kind));
+          }
+          x += tier === 0 ? len : 2 + Math.floor(hh(x, y, 7, s) * 3);
+        }
+      }
+  }
+  // 色：煤と苔。柱の層をみな同じに塗る（表だけ塗ると、けらばと軒の切り口に下の層の明るい色が帯になって覗く）。
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let x = r.x0; x <= r.x1; x++) {
+      const d = Math.hypot((x - chim.x) / 1.2, y - chim.y) - 2.5 * hh(x >> 1, y >> 1, 9, s);
+      const soot = Math.min(1, Math.max(0, 1 - (d - 3) / 7));
+      const moss = soot === 0 && y < ridgeY - 3 && vn(x, y, 0, 3, s + 11) > 0.92 - 0.25 * ((ridgeY - y) / (ridgeY - r.y0));
+      if (soot === 0 && !moss) continue;
+      // 段の縁を延ばした束・瓦（top + 1）から、屋根の一番下の層まで。
+      for (let z = top(x, y) + 1; z > top(x, y) - info.thick; z--) {
+        const c = m.get(x, y, z);
+        if (!c || matOf(c) !== kind) continue;
+        const col = soot > 0 ? mix(c & 0xffffff, pick(C.char, x, y, 0), 0.8 * soot) : mix(c & 0xffffff, pick(C.moss, x, y, 0), 0.4);
+        m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), kind));
+      }
+    }
+}
+
+/**
+ * 鍛冶場。variant の 0〜2 が段階（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。
  * 遠目で家や倉と見分けられるよう、屋根は西の作業小屋だけに掛け、炉と金床は東の屋根のない庭に出す。
  * 炉の火は上から見え、炉の太い石の煙突が屋根より高く立つ。打ち上がった武具は南（戸口の側）の軒先と庭に並べる。
  */
-/** 鍛冶場。variant の 0〜2 が段（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。 */
 function smithy(variant = 0): VoxelModel {
   const m = new VoxelModel(34, 26, 32);
   const S = 901;
@@ -2151,9 +2210,14 @@ function smithy(variant = 0): VoxelModel {
   m.box(2, 22, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
   m.box(shedX1 - 1, 4, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
   // 屋根（作業小屋だけ）と、東西の妻（上半分だけ板張り）
-  const rs: RoofSpec = { x0: 0, y0: 0, x1: shedX1 + 2, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor(tier === 0 ? 'thatch' : tier === 1 ? 'shingle' : 'slate', S, 0.5) };
+  const rs: RoofSpec = { x0: 0, y0: 0, x1: shedX1 + 2, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor(tier === 0 ? 'thatch' : tier === 1 ? 'shingle' : 'slate', S, 0) };
   const ri = roof(m, rs);
-  gables(m, rs, ri, 2, 2, shedX1, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey));
+  // こけら葺きは焼く時に斜面へ削る。苔で湿る北の軒の西寄りの数枚がずり下がる。
+  if (tier === 1) m.shingleRoof = fineShingleRoof(rs, ri, [2, 6], [0, 0], 9);
+  // 炉の太い煙突（下で積む）の位置。屋根の煤はここから広がる。
+  const chim: Box = { x0: 23, y0: 3, x1: 27, y1: 5 };
+  smithyRoof(m, rs, ri, tier, S, { x: (chim.x0 + chim.x1) / 2, y: (chim.y0 + chim.y1) / 2 });
+  gables(m, rs, ri, 2, 2, shedX1, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey), m.shingleRoof ? 1 : 0);
   // 庭の北の背の低い石垣（炉の背）
   m.box(shedX1 + 1, 2, 0, 31, 2, 3, (x, y, z) => masonry(x, z, S + 6, x, y, { moss: 0.5, soot: 0.3 }));
 
@@ -2180,7 +2244,7 @@ function smithy(variant = 0): VoxelModel {
     m.box(fx0 + k, fy0, z, fx1 - k, 5 - (z > fz + 3 ? 1 : 0), z, (x, y, zz) => masonry(x + y, zz, S + 4, x, y, { moss: 0, soot: 0.7 }));
   }
   // 太い石の煙突（家の煙突の倍ほど太く、屋根の棟より高い）
-  chimney(m, 23, 3, 27, 5, fz + 7, 27, S + 5);
+  chimney(m, chim.x0, chim.y0, chim.x1, chim.y1, fz + 7, 27, S + 5);
   // 煙突の頭に煤けた笠（一回り太い。煙突の笠石 z 28 と同じ高さ）。後ろに石の壁があっても、頭の形で煙突と分かる。
   for (let z = 27; z <= 28; z++) for (let y = 2; y <= 6; y++) for (let x = 22; x <= 28; x++) if (z === 28 || x === 22 || x === 28 || y === 2 || y === 6) m.put(x, y, z, pick(C.char, x, y, z));
   m.light(fcx + 0.5, fcy + 0.5, fz + 2, 70);
