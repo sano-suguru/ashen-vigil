@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
 import { LiftField, padSpots, padsKey, type PadSpot } from '../../src/render/lift';
-import { CLIFF_LIFT_MAX, type CliffMap } from '../../src/world/cliffs';
+import { CLIFF_LIFT_MAX, type CliffMap, type CliffWall } from '../../src/world/cliffs';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
@@ -240,6 +240,114 @@ describe('坂に建てた物の土台', () => {
     lift.forget(cx - 3, cy - 3, cx + 3, cy + 3);
     const hi = Math.max(...footprint(sp).map(([x, y]) => map6.lift(x, y)));
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
+
+  describe('門の土台', () => {
+    // 門をくぐる道を段が横切ると、毎日通る人が段を上り下りして見えた。
+    const gateOn = (lift: (x: number, y: number, w?: CliffWall) => number, ramp = true) => {
+      const f = new LiftField({ lift } as unknown as CliffMap, 2000, 2000);
+      f.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp }]);
+      return f;
+    };
+    const HW = 40 + 9, HD = 10 + 9; // 土台の半分の幅と奥行き（PAD_MARGIN を足す）
+
+    test('通り抜ける向きの縁は、段にせず道のなだらかな坂で下ろし、石積みも土手も塗らない', () => {
+      const slope = (_x: number, y: number) => y * 0.3;
+      const steepest = (f: LiftField) => {
+        let worst = 0, prev = f.exact(1000, 1000 - HD);
+        for (let y = 1000 - HD - 1; y > 1000 - 200; y--) { const h = f.exact(1000, y); worst = Math.max(worst, prev - h); prev = h; }
+        return worst;
+      };
+      // 地面の坂（0.3）に、門の坂の傾き（0.3。丸めたいちばん急な所はその 1.5 倍）を足した分まで。
+      expect(steepest(gateOn(slope))).toBeLessThanOrEqual(0.3 + 0.3 * 1.5 + 0.05);
+      expect(steepest(gateOn(slope, false))).toBeGreaterThan(1);
+      const f = gateOn(slope), w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+      for (let y = 1000 - HD - 1; y > 1000 - 120; y -= 2)
+        for (const x of [1000 - 30, 1000, 1000 + 30]) {
+          w.d = -100; w.a = 0;
+          f.exact(x, y, w);
+          expect(w.a, `${x},${y}`).toBe(0);
+        }
+      // 坂の両脇も、門から離れた所は塗らない土手にする（地面より少し高い道の両脇に、暗い段の面が長く続かない）。
+      for (let y = 1000 - HD - 25; y > 1000 - 120; y -= 2)
+        for (const x of [1000 - HW - 4, 1000 + HW + 4]) {
+          w.d = -100; w.a = 0;
+          f.exact(x, y, w);
+          expect(w.a, `${x},${y}`).toBe(0);
+        }
+    });
+
+    test('柵の続く向きの縁は、ほかの土台と同じ段で下ろす', () => {
+      // 坂が柵に沿って下る所：門の脇の段は、家の土台の段と同じ高さ・同じ塗り。
+      const slope = (x: number) => x * 0.3;
+      const gate = gateOn(slope), house = gateOn(slope, false);
+      for (const du of [1, 3, 6, 12]) {
+        const x = 1000 - HW - du, wg = { d: -100, a: 0, v: 0, nx: 0, ny: 0, hard: 0 }, wh = { d: -100, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+        expect(gate.exact(x, 1000, wg)).toBeCloseTo(house.exact(x, 1000, wh), 6);
+        expect(wg.a).toBeCloseTo(wh.a, 6);
+      }
+    });
+
+    test('急な地面でも、坂は地面より高い土手の道にならない（坂の長さは門の縁の段で決める）', () => {
+      // 地面の坂 1.0、門の縁の段は小さい。
+      const steep = (x: number, y: number) => y * 1.0 + (x - 1000) * 0.02;
+      const f = gateOn(steep), bare = gateOn(steep, false);
+      const edge = f.exact(1000, 1000 - HD) - steep(1000, 1000 - HD);
+      for (let y = 1000 - HD - 2; y > 1000 - 140; y -= 2) {
+        const above = f.exact(1000, y) - steep(1000, y);
+        expect(above, `y=${y}`).toBeLessThanOrEqual(edge + 1e-6);
+        expect(above).toBeGreaterThanOrEqual(-1e-6);
+      }
+      expect(f.exact(1000, 1000 - 140)).toBe(bare.exact(1000, 1000 - 140));
+    });
+
+    test('柵に沿って下る地面でも、門柱の脇の坂は急にならない（坂の長さは、門の幅のうちいちばん大きい縁の段で決める）', () => {
+      const slope = (x: number) => x * 0.3; // 柵に沿って下る（通り抜ける向きは平ら）
+      const f = gateOn(slope);
+      for (const x of [1000 - HW + 1, 1000, 1000 + HW - 1]) {
+        let worst = 0, prev = f.exact(x, 1000 - HD);
+        for (let y = 1000 - HD - 1; y > 1000 - 140; y--) { const h = f.exact(x, y); worst = Math.max(worst, prev - h); prev = h; }
+        expect(worst, `x=${x}`).toBeLessThanOrEqual(0.3 * 1.5 + 0.05);
+      }
+    });
+
+    test('地面が斜めに傾いても、坂と門柱の外の土手は、どこでも高さが跳ばない', () => {
+      // 柵に沿っても、通り抜ける向きにも傾く地面。坂の上り側で地面がならした高さを越える所と、門柱の外の土手が門の面を越える所を通る。
+      const tilt = (x: number, y: number) => 0.3 * x + 0.3 * y;
+      const f = gateOn(tilt);
+      const jump = (x0: number, y0: number, x1: number, y1: number) => {
+        let worst = 0, prev = f.exact(x0, y0);
+        for (let i = 1; i <= 400; i++) { const x = x0 + ((x1 - x0) * i) / 400, y = y0 + ((y1 - y0) * i) / 400, h = f.exact(x, y); worst = Math.max(worst, Math.abs(h - prev)); prev = h; }
+        return worst;
+      };
+      for (const u of [-HW - 10, -30, 0, 39, HW + 10]) for (const sg of [1, -1]) {
+        // 一歩（0.3〜0.5）ごとの高さの差が、地面と坂の傾きで説明できる大きさに収まる。
+        expect(jump(1000 + u, 1000, 1000 + u, 1000 + sg * 140), `u=${u} sg=${sg}`).toBeLessThan(1);
+      }
+    });
+
+    test('崖の壁が坂の帯の端にだけかかっても、坂はその手前で終える', () => {
+      // 門の真ん中と門柱の線から外れた所（門柱の外の土手の下）だけが、門の外 25 から先で崖の壁（坂の長さは 38 ほど）。
+      const cliff = (x: number, y: number, w?: CliffWall) => {
+        if (w && y < 1000 - HD - 25 && x > 1000 + HW + 3 && x < 1000 + HW + 12) { w.d = 1; w.a = 1; }
+        return y * 0.3;
+      };
+      const f = gateOn(cliff), open = gateOn((_x: number, y: number) => y * 0.3);
+      expect(f.exact(1000, 1000)).toBeGreaterThan(cliff(1000, 1000) + 1);
+      expect(open.exact(1000, 1000 - HD - 28)).toBeGreaterThan(cliff(1000, 1000 - HD - 28) + 0.5); // 崖がなければ坂はまだ続く
+      for (const x of [1000, 1000 + HW + 6]) expect(f.exact(x, 1000 - HD - 28), `x=${x}`).toBe(cliff(x, 1000 - HD - 28));
+    });
+
+    test('坂の届く所に崖の壁があっても、門の土台は据え、坂は崖の壁の手前で終える', () => {
+      // 門の外 40 から先が崖の壁（土台の下ろす所の届く所より外）。
+      const cliff = (_x: number, y: number, w?: CliffWall) => {
+        if (w && y < 1000 - HD - 40) { w.d = 1; w.a = 1; }
+        return y * 0.3;
+      };
+      const f = gateOn(cliff);
+      expect(f.exact(1000, 1000)).toBeGreaterThan(cliff(1000, 1000) + 1); // 土台をならしている
+      expect(f.exact(1000, 1000 - HD - 45)).toBe(cliff(1000, 1000 - HD - 45)); // 崖の壁の上は、坂で埋めない
+    });
   });
 
   test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない（門には据える）', () => {
