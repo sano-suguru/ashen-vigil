@@ -1,6 +1,6 @@
 // 描く向きを落ち着かせる（src/render/facing.ts）。
 // フローフィールドに沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 フレームだけ跳ねる。
-// 規則の向き（u.dir）はそのまま変わってよいが、描く向きが左と背中を細かく行き来してはいけない。
+// 動きの角度が揺れても、描く向きが細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/kinds';
 import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
@@ -29,7 +29,7 @@ function shown(dirs: Dir[], dt: number, walking = true, frameOf = (t: number) =>
 }
 
 /** 切り替わりの回数と、そのうち 0.5 秒以内に元の向きへ戻った回数。 */
-function flips(seq: Dir[], dt: number): { switches: number; back: number } {
+function flips(seq: readonly number[], dt: number): { switches: number; back: number } {
   let switches = 0, back = 0, prev = -1, lastT = -1e9;
   for (let i = 1; i < seq.length; i++) {
     if (seq[i] === seq[i - 1]) continue;
@@ -86,28 +86,38 @@ describe('描く向き', () => {
     expect(shown(dirs, dt, false)).toEqual(dirs);
   });
 
-  test('夜に集落へ斜めに歩いてくる屍者でも、描く向きはすぐには戻らない', () => {
+  // 描く時（renderer.ts）と同じく、動きの角度（u.heading）の 16 方向を毎フレーム落ち着かせる。
+  // 歩きのフレームの始まり（u.anim。生まれる時にくじで決まる）を何通りか変える。始まり次第で、向きのずれが
+  // 足の運びの切り替わりに届くか届かないかが変わり、一つの始まりだけでは偶然に通ることがあった。
+  test.each([0, 0.05, 0.1, 0.15, 0.2])('夜に集落へ斜めに歩いてくる屍者でも、描く向きはすぐには戻らない（歩きの始まり %s）', (anim) => {
     const g = newGame();
     noRaids(g);
     jumpToDusk(g);
-    // 集落の斜め（北西）に屍者を置き、歩かせる（書いた時は、u.dir は 12 秒で 10 回切り替わり、5 回すぐ戻っていた）。
+    // 集落の斜め（北西）に屍者を置き、歩かせる。流れは隣の 8 マスの真ん中へ順に向かうので、動きはジグザグになる。
     const at = northwestOf(g);
     const u = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     u.sid = g.home.id;
-    const raw: Dir[] = [], out: Dir[] = [];
-    let st: FaceState | undefined, t = 0;
+    u.anim = anim;
+    const moved: number[] = [], out: number[] = [];
+    let st: FaceState<number> | undefined, t = 0, px = u.x, py = u.y;
+    const trail: { dx: number; dy: number }[] = [];
     run(g, 12, {
       each: () => {
         t += STEP;
-        if (u.deadT > 0 || !u.moving) return;
-        raw.push(u.dir);
-        st = steadyDir(st, u.dir, true, Math.floor(u.anim * 4), t);
-        out.push(st.dir);
+        if (u.deadT > 0) return;
+        if (u.moving) { moved.push(worldStep(Math.atan2(u.y - py, u.x - px))); trail.push({ dx: u.x - px, dy: u.y - py }); }
+        px = u.x; py = u.y;
+        st = steadyDir(st, worldStep(u.heading), u.moving, Math.floor(u.anim * 4), t);
+        if (u.moving) out.push(st.dir);
       },
     });
     expect(out.length).toBeGreaterThan(60);
+    expect(flips(moved, STEP).back, '動きの向きはジグザグに揺れている').toBeGreaterThan(0);
     expect(flips(out, STEP).back).toBe(0);
-    expect(flips(out, STEP).switches).toBeLessThanOrEqual(flips(raw, STEP).switches);
+    // 描く向きは、終わりの 1.5 秒に動いた向きの平均（ジグザグを均した向き）から一段より離れない（向きを止めて揺れを消したのではない）。
+    const last = trail.slice(-Math.round(1.5 / STEP)), sx = last.reduce((a, m) => a + m.dx, 0), sy = last.reduce((a, m) => a + m.dy, 0);
+    const avg = worldStep(Math.atan2(sy, sx)), d = Math.abs(out[out.length - 1] - avg) % FIG_STEPS;
+    expect(Math.min(d, FIG_STEPS - d), '平均の動きの向きを向く').toBeLessThanOrEqual(1);
   });
 });
 
