@@ -1025,6 +1025,8 @@ export class World {
       if (this.waterEdge(x, y) < 50) continue;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 320)) continue;
       if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 180)) continue;
+      // 渡し場の桟橋と下りる道も、町の円の外の川べりにある（野営地のまわりを片付けると、桟橋が消えた）。
+      if (this.towns.some((t) => (t.landing && dist(x, y, t.landing.x, t.landing.y) < 180) || t.lane.some((l) => segDist(x, y, l.ax, l.ay, l.bx, l.by) < 80))) continue;
       if (this.terrain.biomeAround(x, y, 40) === B_HIGH && this.props.some((p) => p.kind === 'cliff' && dist(p.x, p.y, x, y) < 90)) continue;
       this.camp = { x, y };
       h.camp = { x, y };
@@ -1265,6 +1267,11 @@ export class World {
   private townOutskirtFree(s: Site, x: number, y: number): boolean {
     if (dist(x, y, s.x, s.y) <= s.r) return true;
     if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return false;
+    // 先に骨組みを作った町の桟橋と道（同じ川の二つの渡し場が、間の岸で重ならないように）。
+    for (const t of this.towns) {
+      if (t.landing && dist(x, y, t.landing.x, t.landing.y) < 120) return false;
+      if (t.lane.some((l) => segDist(x, y, l.ax, l.ay, l.bx, l.by) < 40)) return false;
+    }
     if (this.sites.some((o) => o !== s && Math.abs(x - o.x) < o.r + 60 && dist(x, y, o.x, o.y) < o.r + 60)) return false;
     if (this.starts.some((o) => dist(x, y, o.x, o.y) < RING_R + 120)) return false;
     for (const road of this.roads)

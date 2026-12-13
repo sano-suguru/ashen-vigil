@@ -235,6 +235,10 @@ describe('町の跡の骨組み', () => {
           const pier = { ax: L.x - d.x * 25, ay: L.y - d.y * 25, bx: L.x + d.x * 45, by: L.y + d.y * 45 };
           for (const l of lots) expect(segDist(l.x, l.y, pier), `${tag}：桟橋の上に家を建てない`).toBeGreaterThanOrEqual(HOUSE_R);
           expect(segDist(square.x, square.y, pier), `${tag}：桟橋は広場に掛からない`).toBeGreaterThanOrEqual(square.r + 10);
+          expect(segDist(chapel.x, chapel.y, pier), `${tag}：桟橋は聖堂の跡に掛からない`).toBeGreaterThanOrEqual(HOUSE_R + 14);
+          expect(segDist(mark.x, mark.y, pier), `${tag}：桟橋は目印の舟に掛からない`).toBeGreaterThanOrEqual(26 + 14);
+          // 桟橋へ下りる道は桟橋の陸の端まで来るので除く。
+          for (const st of streets.filter((o) => !lane.includes(o))) for (let t = 0; t <= 1; t += 0.1) expect(segDist(pier.ax + (pier.bx - pier.ax) * t, pier.ay + (pier.by - pier.ay) * t, st), `${tag}：桟橋は通りに掛からない`).toBeGreaterThanOrEqual(8 + 14);
           // 町の外の道の脇や縁に、町の物（場面のアンカー・瓦礫）を置かない。
           for (const a of anchors) if (a.kind === 'road') expect(Math.hypot(a.x - cx, a.y - cy), `${tag}：通りの脇のアンカーは町の中`).toBeLessThan(R * 1.1);
           for (const p of pileSpots) for (const ln of lane) if (Math.hypot(p.x - cx, p.y - cy) > R * 1.2) expect(segDist(p.x, p.y, ln), `${tag}：町の外の道の縁に瓦礫を置かない`).toBeGreaterThan(30);

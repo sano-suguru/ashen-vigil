@@ -406,6 +406,14 @@ const BANK = 12;
 const PIER_LAND = 25;
 /** 桟橋の、置き場から水の上の先までの遠さと、芯から脇の杭までの幅（art/landmarks.ts の ferryPier の模型から測った値）。 */
 const PIER_WATER = 45, PIER_HALF_W = 14;
+/** 桟橋（芯から脇の杭まで）が通りに掛かるか。芯の上を細かく見る。 */
+function pierOnStreet(pier: Seg, streets: Seg[]): boolean {
+  for (let k = 0; k <= 10; k++) {
+    const x = pier.ax + ((pier.bx - pier.ax) * k) / 10, y = pier.ay + ((pier.by - pier.ay) * k) / 10;
+    if (streets.some((s) => segDistance(x, y, s) < STREET_HALF + PIER_HALF_W)) return true;
+  }
+  return false;
+}
 /** 桟橋の芯：陸の端から水の上の先まで。 */
 function pierSeg(l: MarkSpot): Seg {
   const a = l.rot + Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
@@ -458,8 +466,10 @@ function ferryLanding(
       const phi = waterDir(p.x, p.y, env, MARK_R + BANK + CELL * 2, 32, MARK_R - CELL - 2);
       if (phi == null) continue;
       const landing = { x: p.x, y: p.y, rot: doorRot(phi) }, pier = pierSeg(landing);
-      // 桟橋の陸の端（杭と綱）が広場や市に掛からない（桟橋は置き場から陸へも伸びる）。
+      // 桟橋は置き場から陸へも伸びるので、置き場だけでなく桟橋の芯で、陸の端（杭と綱）が広場・市・聖堂の跡・目印・通りに掛からないか見る。
       if ([square, market].some((q) => q && segDistance(q.x, q.y, pier) < q.r + PIER_HALF_W + 10)) continue;
+      if (segDistance(chapel.x, chapel.y, pier) < HOUSE_R + PIER_HALF_W + 8 || segDistance(mark.x, mark.y, pier) < MARK_R + PIER_HALF_W + 8) continue;
+      if (pierOnStreet(pier, streets)) continue;
       const lane = ferryLane(landing, mark, chapel, streets, env);
       if (lane) return { landing, lane };
     }
