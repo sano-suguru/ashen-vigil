@@ -113,10 +113,11 @@ describe('鍛冶場の緩い屋根', () => {
     const lum = (v: number): number => ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11;
     for (const v of [0, 1, 2]) {
       const m = buildModel('smithy', v);
-      for (const [x, y] of [[21, 4], [20, 2]]) {
+      // 茅は東の端の二列を刈るので、その西（東の妻壁 x 19 より内）で見る。
+      for (const [x, y] of v === 0 ? [[18, 4], [17, 2]] : [[21, 4], [20, 2]]) {
         const z = surface(m, x, y);
         const below = m.get(x, y, z - 1);
-        if (!below) continue;
+        expect(below, `${v} ${x},${y}`).not.toBe(0);
         expect(Math.abs(lum(m.get(x, y, z)) - lum(below)), `${v} ${x},${y}`).toBeLessThan(12);
       }
     }

@@ -2055,10 +2055,19 @@ function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s:
   const kind = tier === 0 ? MAT.thatch : tier === 1 ? MAT.shingle : MAT.slate;
   const ridgeY = (r.y0 + r.y1) / 2;
   const top = (x: number, y: number) => info.top(x, y);
+  // 茅の東の端：火の粉を嫌って短く刈り、表の一層を落とす（下の層が残るので中は見えない）。
+  if (tier === 0)
+    for (let y = r.y0 + 1; y < r.y1; y++)
+      for (const x of [r.x1, r.x1 - 1]) {
+        if (x === r.x1 - 1 && hh(x, y >> 1, 8, s) < 0.5) continue;
+        const z = top(x, y);
+        if (info.thick > 1 && m.get(x, y, z - 1)) m.put(x, y, z, 0);
+      }
   // 段の縁を揃えない：棟側の段の表を、軒側へ一つ延ばす（くじの長さの続きで）。屋根の柱の中にだけ足す。
+  // 刈った後に延ばす（先に延ばすと、刈った所の上に延ばした束だけが浮いて残る）。棟の列は段の縁ではないので、その隣から。
   if (tier !== 1) {
     for (const dir of [-1, 1])
-      for (let y = Math.round(ridgeY); y >= r.y0 + 1 && y <= r.y1 - 1; y += dir) {
+      for (let y = Math.round(ridgeY) + dir; y >= r.y0 + 1 && y <= r.y1 - 1; y += dir) {
         const ye = y + dir;
         if (ye <= r.y0 || ye >= r.y1) break;
         for (let x = r.x0 + 1; x < r.x1; ) {
@@ -2076,14 +2085,6 @@ function smithyRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, tier: number, s:
         }
       }
   }
-  // 茅の東の端：火の粉を嫌って短く刈り、表の一層を落とす（下の層が残るので中は見えない）。
-  if (tier === 0)
-    for (let y = r.y0 + 1; y < r.y1; y++)
-      for (const x of [r.x1, r.x1 - 1]) {
-        if (x === r.x1 - 1 && hh(x, y >> 1, 8, s) < 0.5) continue;
-        const z = top(x, y);
-        if (info.thick > 1 && m.get(x, y, z - 1)) m.put(x, y, z, 0);
-      }
   // 色：煤と苔。柱の層をみな同じに塗る（表だけ塗ると、けらばと軒の切り口に下の層の明るい色が帯になって覗く）。
   for (let y = r.y0; y <= r.y1; y++)
     for (let x = r.x0; x <= r.x1; x++) {
