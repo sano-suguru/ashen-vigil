@@ -14,7 +14,8 @@ import { newGame, toDusk, run, STEP } from '../helpers/game';
 /** 世界の端から離れた、川と浅瀬のグリッド。 */
 function riverCells(g: Game): { water: number; ford: number } {
   const inner = (k: number) => { const gx = k % GRID_W, gy = Math.floor(k / GRID_W); return gx > 4 && gy > 4 && gx < GRID_W - 5 && gy < GRID_H - 5; };
-  return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k)), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
+  // 水は、浅くて歩いて入れる所でない（ふだん塞ぐ）マス。
+  return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k) && g.world.cellBlocks(k, 'normal')), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
 }
 
 /** その季節の n 日目（0 始まり）の日。 */
@@ -24,7 +25,7 @@ function dayIn(g: Game, season: number, n: number): number {
 }
 
 /**
- * 浅瀬と橋から離れた川の点のうち、両の岸の陸から、川のまわりの箱の中だけを歩いて向こう岸へ着けるものの位置。
+ * 浅瀬と橋と源と湖の口から離れた川の点のうち、両の岸の陸から、川のまわりの箱の中だけを歩いて向こう岸へ着けるものの位置。
  * 川の様子を変えて、渡れる所が増えていないかを比べる。
  */
 function crossings(w: World, mode: RiverMode): Set<string> {
@@ -33,7 +34,9 @@ function crossings(w: World, mode: RiverMode): Set<string> {
   const D8 = [1, -1, GRID_W, -GRID_W, GRID_W + 1, GRID_W - 1, -GRID_W + 1, -GRID_W - 1];
   w.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {
     if (i % 6 || i < 6 || i > r.pts.length - 7) return;
-    if (w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 160) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 160) || w.water.lakeAt(p.x, p.y) < 60) return;
+    // 源の先を回り込むのは、川を渡るのではない（箱に源が入る点は見ない）。
+    if (Math.hypot(p.x - r.pts[0].x, p.y - r.pts[0].y) < 90 + 30) return;
+    if (w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 160) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 160) || w.water.lakeAt(p.x, p.y) < 90 + p.w * 3 + 24) return; // 湖の口の浅い所（川幅の 3 倍ほど広がる）は歩いて渡れる（§48）
     const q = r.pts[i + 3], o = r.pts[i - 3], fl = Math.hypot(q.x - o.x, q.y - o.y) || 1, nx = -(q.y - o.y) / fl, ny = (q.x - o.x) / fl;
     const bank = (s: number) => {
       for (let d = p.w + 6; d < p.w + 50; d += 2) { const k = w.cellOf(p.x + nx * s * d, p.y + ny * s * d); if (w.ground[k] !== G_WATER && !w.cellBlocks(k) && w.nav[k] === 0) return k; }

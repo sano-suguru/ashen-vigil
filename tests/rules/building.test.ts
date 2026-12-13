@@ -312,28 +312,47 @@ describe('置き場所探しの足もと', () => {
       const ox = x - bx, oy = y - by, lx = Math.cos(r) * ox + Math.sin(r) * oy, ly = -Math.sin(r) * ox + Math.cos(r) * oy;
       return Math.abs(lx) <= def.w / 2 && ly >= -def.d / 2 && ly <= def.d / 2 + ladder;
     };
-    /** マス k の中のどこかが、under の内か（隣のマスとの境の線は数えない）。 */
+    /**
+     * マス k の中のどこかが、under の内か（隣のマスとの境の線は数えない）。
+     * 点を並べて調べると、体の縁がマスの隅をわずかにかすめる所を見落とすので、回した四角とマスの四角が重なるかを分離軸で見る。
+     */
     const C = CELL, GW = GRID_W;
     const touches = (k: number, bx: number, by: number, r: number, ladder = 0) => {
       const x0 = (k % GW) * C, y0 = Math.floor(k / GW) * C;
-      for (let yy = y0 + 0.5; yy < y0 + C; yy += 1) for (let xx = x0 + 0.5; xx < x0 + C; xx += 1) if (under(bx, by, r, xx, yy, ladder)) return true;
-      return false;
+      const cell = [[x0, y0], [x0 + C, y0], [x0 + C, y0 + C], [x0, y0 + C]];
+      const c = Math.cos(r), sn = Math.sin(r), lyA = -def.d / 2, lyB = def.d / 2 + ladder, lx = def.w / 2;
+      const body = [[-lx, lyA], [lx, lyA], [lx, lyB], [-lx, lyB]].map(([a, b]) => [bx + c * a - sn * b, by + sn * a + c * b]);
+      const axes = [[1, 0], [0, 1], [c, sn], [-sn, c]];
+      return axes.every(([ax, ay]) => {
+        const pa = cell.map(([x, y]) => x * ax + y * ay), pb = body.map(([x, y]) => x * ax + y * ay);
+        return Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) > 1e-6;
+      });
     };
     return { g, s, def, p, rot, spot, under, touches };
   }
 
   test('斜めに建つ見張り台は、回した体の角の下だけが塞がった所にも建たない', () => {
-    const { g, s, def, p, rot, spot, under } = diagonalTower();
-    // 回した体の角の下にあって、回さない敷地（の調べる点）からは外れるマスを、いちばん角寄りに一つ選んで塞ぐ。
-    const straight = new Set<number>();
-    for (let yy = p.y - def.d / 2; yy <= p.y + def.d / 2; yy += 2) for (let xx = p.x - def.w / 2; xx <= p.x + def.w / 2; xx += 2) straight.add(g.world.cellOf(xx, yy));
-    let k = -1, far = 0;
-    for (let cy = Math.floor((p.y - def.d) / CELL); cy <= Math.floor((p.y + def.d) / CELL); cy++)
-      for (let cx = Math.floor((p.x - def.w) / CELL); cx <= Math.floor((p.x + def.w) / CELL); cx++) {
-        const mx = cx * CELL + CELL / 2, my = cy * CELL + CELL / 2, key = cx + cy * GRID_W;
-        if (straight.has(key) || !under(p.x, p.y, rot, mx, my)) continue;
-        if (Math.hypot(mx - p.x, my - p.y) > far) { far = Math.hypot(mx - p.x, my - p.y); k = key; }
-      }
+    const { g, s, def, spot, under } = diagonalTower();
+    // 回した体の角の下にあって、回さない敷地（の調べる点）からは外れるマスを、いちばん角寄りに一つ選ぶ。
+    const cornerCell = (p: { x: number; y: number }) => {
+      const rot = Village.towerRot(s, p.x, p.y), straight = new Set<number>();
+      for (let yy = p.y - def.d / 2; yy <= p.y + def.d / 2; yy += 2) for (let xx = p.x - def.w / 2; xx <= p.x + def.w / 2; xx += 2) straight.add(g.world.cellOf(xx, yy));
+      let k = -1, far = 0;
+      for (let cy = Math.floor((p.y - def.d) / CELL); cy <= Math.floor((p.y + def.d) / CELL); cy++)
+        for (let cx = Math.floor((p.x - def.w) / CELL); cx <= Math.floor((p.x + def.w) / CELL); cx++) {
+          const mx = cx * CELL + CELL / 2, my = cy * CELL + CELL / 2, key = cx + cy * GRID_W;
+          if (straight.has(key) || !under(p.x, p.y, rot, mx, my)) continue;
+          if (Math.hypot(mx - p.x, my - p.y) > far) { far = Math.hypot(mx - p.x, my - p.y); k = key; }
+        }
+      return k;
+    };
+    // 角の三角は小さく、真ん中がそこに入るマスがあるかはマスとの位置合わせによる。出る置き場所まで、見張り台を建てていく。
+    let p = spot(), k = cornerCell(p);
+    for (let i = 0; i < 12 && k < 0; i++) {
+      g.addBuilding(s, 'watchtower', p.x, p.y, Village.towerRot(s, p.x, p.y), true);
+      p = spot();
+      k = cornerCell(p);
+    }
     expect(k).toBeGreaterThanOrEqual(0);
     g.world.baseNav[k] = N_BLOCK;
     const q = spot();
