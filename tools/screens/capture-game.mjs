@@ -40,6 +40,24 @@ async function shot(p, part, name) {
   return !list.slice(list.indexOf(name) + 1).some(want);
 }
 
+/**
+ * 地面の焼き直しと雪の段の替わり目が終わるまで待つ（季節を替えた場面の後）。画面のない Chromium は 1 秒に数フレームしか描かず、
+ * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間は遊びを止める（時刻が進み、屍者が湧かないように）。
+ * 止めたのがここなら、撮った後に呼ぶと戻す関数を返す。待ちきれなければ、そのまま撮るよう errs に書いて進む。
+ */
+async function settleGround(p, name) {
+  // 止めた update は引数のない関数（Game の update は引数が二つ）。
+  const froze = await p.evaluate(() => { const g = window.__av.game; if (g.update.length === 0) return false; window.__settleUpd = g.update; g.update = () => {}; return true; });
+  // 雪の段の替わり目は、日を替えた後に描くフレームで始まるので、待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、替わり目も焼き直しもなく、すぐ済んだと見てしまう）。
+  const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
+  const ok = await p.waitForFunction((f0) => {
+    const { game: g, renderer: r } = window.__av, G = r.ground;
+    return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+  }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+  if (!ok) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
+  return () => froze ? p.evaluate(() => { window.__av.game.update = window.__settleUpd; }) : undefined;
+}
+
 const b = await chromium.launch();
 const errs = [];
 if (need('a') || need('b')) {
@@ -129,9 +147,9 @@ async function partB(p) {
   if (await shot(p, 'b', '04_notebook')) return;
   await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null;
     const gate = g.home.gates[0];
@@ -449,10 +467,10 @@ async function partB(p) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 22. 夜、弔われなかった住民がその人の姿と名前のまま起き上がる
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const h = g.home;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const dead = g.residents.filter((x) => !x.alive).slice(-3);
@@ -515,9 +533,9 @@ async function partB(p) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd8; });
   // 26. 変わり種と屍騎士（夜、野営地）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.body.x, cy = g.world.camp ? g.world.camp.y : g.body.y;
@@ -544,16 +562,24 @@ async function partB(p) {
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '27_fog')) return;
   // 28. 冬、凍った川
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    g.clock.day = 7; g.weather = 'snow'; g.applyWeather(); g.banner = null;
+    // その世界の暦の、今の冬（冬でなければ次の冬）の半ば（雪がいちばん深く、川が凍りきった頃）。季節の日数は世界ごとに違う（長い冬の世界など）。
+    const { seasonOf, seasonDay } = await import('/src/game/time.ts');
+    let d = g.clock.day;
+    while (seasonOf(g.cal, d) !== 3) d++;
+    g.clock.day = d - seasonDay(g.cal, d) + Math.floor(g.cal.plan[3] / 2); g.weather = 'snow'; g.applyWeather(); g.banner = null;
     const rv = g.world.rivers[0];
     const pt = rv.pts.reduce((best, q) => (Math.hypot(q.x - g.home.x, q.y - g.home.y) < Math.hypot(best.x - g.home.x, best.y - g.home.y) ? q : best), rv.pts[0]);
     g.body.x = pt.x; g.body.y = pt.y;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = pt.x; r.cam.y = pt.y;
   });
   await p.waitForTimeout(1500);
-  if (await shot(p, 'b', '28_frozen_river')) return;
+  // 撮らない時は待たない（雪の地面を焼き上げるのに数分かかる。32 は自分で地面を待つ）。
+  const thaw28 = want('28_frozen_river') ? await settleGround(p, '28_frozen_river') : () => {};
+  const end28 = await shot(p, 'b', '28_frozen_river');
+  await thaw28();
+  if (end28) return;
   // 29. 住民手帳の「この世界の記録」のページ
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
@@ -590,6 +616,8 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
+  // 28 の冬から春の日へ戻したので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
+  if (want('32_priest_cleansing') || want('33_altar_ruin')) await settleGround(p, '32_priest_cleansing');
   if (await shot(p, 'b', '32_priest_cleansing')) return;
   // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
   await p.evaluate(() => {

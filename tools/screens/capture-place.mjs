@@ -29,8 +29,9 @@ for (const seed of SEEDS) {
   await p.goto(`${BASE}/?seed=${seed}&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(300);
-  const scenes = await p.evaluate(() => {
+  const scenes = await p.evaluate(async () => {
     const g = window.__av.game;
+    const { seasonOf, seasonDay } = await import('/src/game/time.ts');
     const out = [];
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
@@ -84,7 +85,10 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
-    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
+    // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
+    let wd = g.clock.day;
+    while (seasonOf(g.cal, wd) !== 3) wd++;
+    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd - seasonDay(g.cal, wd) + Math.floor(g.cal.plan[3] / 2) });
     return out;
   });
   // 村を少し育ててから撮る（冬の村の建物のため）。
@@ -118,8 +122,8 @@ for (const seed of SEEDS) {
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
-        // 冬は 7 日目（冬の季節）の雪の日。冬の場面は最後に撮る。
-        if (sc.winter) g.clock.day = 7;
+        // 冬は、その世界の暦の冬の半ば（雪がいちばん深い頃）の雪の日（sc.day。場面を集める時に求める）。冬の場面は最後に撮る。
+        if (sc.winter) g.clock.day = sc.day;
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
         g.body.x = sc.at?.x ?? sc.x + (sc.hero ?? 0); g.body.y = sc.at?.y ?? sc.y + (sc.hero ?? 0) * 1.6;
@@ -135,10 +139,12 @@ for (const seed of SEEDS) {
       // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
       // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段の絵へ溶かし終えるまで）も待つ。
       // 待ちきれなければ、そのまま撮って知らせる。
-      const ready = await p.waitForFunction(() => {
+      // 待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、雪の替わり目も焼き直しも始まっておらず、すぐ済んだと見てしまう）。
+      const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
+      const ready = await p.waitForFunction((f0) => {
         const { game: g, renderer: r } = window.__av, G = r.ground;
-        return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
-      }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+        return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+      }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
       if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
       await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）
