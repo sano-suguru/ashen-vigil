@@ -230,6 +230,7 @@ describe('町の跡の骨組み', () => {
           expect(Math.min(...streets.map((st) => segDist(L.x, L.y, st))), `${tag}：通りか道が桟橋の前まで`).toBeLessThan(70);
           // 道は水・桟橋・目印の塞ぐ所に掛からない。
           const foot = new Set([...footCells('landing:0', L.x, L.y, L.rot), ...footCells(FERRY_MARK, mark.x, mark.y, mark.rot)]);
+          for (const ln of lane) expect(segDist(square.x, square.y, ln), `${tag}：道は広場を横切らない`).toBeGreaterThanOrEqual(square.r);
           for (const ln of lane)
             for (let t = 0; t <= 1; t += 0.02) {
               const x = ln.ax + (ln.bx - ln.ax) * t, y = ln.ay + (ln.by - ln.ay) * t;

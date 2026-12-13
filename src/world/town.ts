@@ -119,7 +119,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     if (w) cross = w.a;
   }
   // 渡し場の桟橋は町の円の外の川べりにも置く（ferryLanding）ので、町を選んだ時と同じ遠さまで川を探し、その向きへ通りを引く。
-  if (kind === 'ferry') cross = waterDir(cx, cy, env, TOWN_NEAR_RIVER, 64, R * 0.3) ?? cross;
+  if (kind === 'ferry') cross = waterDir(cx, cy, env, NEAR_RIVER, 64, R * 0.3) ?? cross;
   let market: TownPlan['market'] = null;
   if (cross != null) {
     const both = kind === 'market' || kind === 'inn' || rng.chance(0.4);
@@ -507,7 +507,7 @@ function ferryLanding(
       if ([square, market].some((q) => q && segDistance(q.x, q.y, pier) < q.r + PIER_HALF_W + 10)) continue;
       if (segDistance(chapel.x, chapel.y, pier) < HOUSE_R + PIER_HALF_W + 8 || segDistance(mark.x, mark.y, pier) < MARK_R + PIER_HALF_W + 8) continue;
       if (pierOnStreet(pier, streets)) continue;
-      const lane = ferryLane(landing, mark, chapel, streets, env);
+      const lane = ferryLane(landing, mark, chapel, square, market, streets, env);
       if (lane) return { landing, lane };
     }
   }
@@ -519,12 +519,21 @@ function ferryLanding(
  * 桟橋の脇をかすめない）を満たす中でいちばん短い道を選ぶ。まっすぐ引けなければ、聖堂の跡か目印の脇を回る（入口が川の反対の町では、
  * 聖堂の跡が通りと川べりの間に建つ）。通りがすでに桟橋の前まで来ているなら引かない（空の並び）。引けなければ null。
  */
-function ferryLane(landing: MarkSpot, mark: MarkSpot, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): Seg[] | null {
+function ferryLane(
+  landing: MarkSpot, mark: MarkSpot, chapel: TownPlan['chapel'], square: { x: number; y: number; r: number }, market: TownPlan['market'],
+  streets: Seg[], env: TownEnv,
+): Seg[] | null {
   // 陸の側は、桟橋の先（模型の南。doorRot の逆）の反対。
   const land = landing.rot - Math.PI / 2, off = PIER_LAND + STREET_HALF + 4;
   const fx = landing.x + Math.cos(land) * off, fy = landing.y + Math.sin(land) * off;
   if (streets.some((s) => segDistance(fx, fy, s) < 24)) return [];
-  const blocks = [{ x: chapel.x, y: chapel.y, r: CHAPEL_CLEAR }, { x: mark.x, y: mark.y, r: MARK_R + STREET_HALF + 4 }];
+  // 避ける物：聖堂の跡・目印・広場と市（骨や場面の寄る所を道が横切らない）・桟橋の陸の端の杭。
+  const sx = -Math.sin(land), sy = Math.cos(land), lx = landing.x + Math.cos(land) * PIER_LAND, ly = landing.y + Math.sin(land) * PIER_LAND;
+  const blocks = [
+    { x: chapel.x, y: chapel.y, r: CHAPEL_CLEAR }, { x: mark.x, y: mark.y, r: MARK_R + STREET_HALF + 4 },
+    { x: square.x, y: square.y, r: square.r + STREET_HALF }, ...(market ? [{ x: market.x, y: market.y, r: market.r + STREET_HALF }] : []),
+    ...[1, -1].map((k) => ({ x: lx + sx * PIER_HALF_W * k, y: ly + sy * PIER_HALF_W * k, r: STREET_HALF + 4 })),
+  ];
   const clear = (ax: number, ay: number, bx: number, by: number): boolean => {
     const lane = { ax, ay, bx, by }, l = Math.hypot(bx - ax, by - ay);
     if (segDistance(landing.x, landing.y, lane) < off - 0.5) return false;
@@ -536,9 +545,9 @@ function ferryLane(landing: MarkSpot, mark: MarkSpot, chapel: TownPlan['chapel']
     }
     return true;
   };
-  // 回り道の曲がり角：聖堂の跡と目印の両脇。
+  // 回り道の曲がり角：聖堂の跡・目印・広場・市の両脇（杭の脇は回らない）。
   const bends: { x: number; y: number }[] = [];
-  for (const b of blocks) {
+  for (const b of blocks.slice(0, market ? 4 : 3)) {
     const ca = Math.atan2(fy - b.y, fx - b.x), turn = b.r + 12;
     for (const sg of [1, -1]) {
       const w = { x: b.x + Math.cos(ca + sg * Math.PI / 2) * turn, y: b.y + Math.sin(ca + sg * Math.PI / 2) * turn };
