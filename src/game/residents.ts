@@ -3337,9 +3337,9 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   r.task = null;
   g.residentsChanged();
   g.stats.deaths++;
-  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。
+  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲は夜明けに決まるので、resolveRaid がその夜の日付で覚える。
   const ls = sOf(g, r);
-  if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
+  if (ls && g.night) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);

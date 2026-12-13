@@ -298,6 +298,33 @@ describe('誓いを破る（§29）', () => {
     expect(Oath.distrusted(g, r)).toBe(false);
   });
 
+  test('離れている間に、誓った集落が数字の夜襲で人を失う・柵を破られる時も、誓いを破ったことになる（夜明けに決まる被害も、その夜の被害）', () => {
+    for (const kill of [true, false]) {
+      const g = newGame();
+      noRaids(g);
+      const r = Hero.heroOf(g)!;
+      const s = g.home;
+      jumpToDusk(g);
+      g.body.x = s.x + Oath.AWAY_RANGE + 400;
+      g.body.y = s.y;
+      run(g, 1);
+      expect(g.detailed.has(s.id), '誓った集落は数字で進む').toBe(false);
+      // 柵だけ破れて死者の出ない強さか、死者も出る強さ。死霊はいない群れ。
+      const def = defenseOf(g, s);
+      s.raid = { budget: def + (kill ? 60 : 5), spawned: 0, size: 'normal', wraithShare: 0 };
+      const dead0 = g.rOf(s).length;
+      jumpToDawn(g);
+      if (kill) {
+        expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
+        expect(s.lossDay, '失ったのはその夜').toBe(g.clock.day - 1);
+      } else {
+        // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
+        expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
+      }
+      expect(Oath.distrusted(g, r)).toBe(true);
+    }
+  });
+
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
     const g = newGame();
     noRaids(g);

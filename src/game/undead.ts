@@ -435,7 +435,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   if (s.belledDay === g.clock.day) mul *= 1.1;
   // 季節の最後の夜は、必ず大群が来る（§33 の 13）。揺らぎはくじない。
   if (seasonEnd(g.cal, g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
-  // 前の晩か昨晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
+  // 前の晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波。失った日はその夜の日付）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
   // 大群の前の晩も、騒がしい夜は来ない（二晩続けて山場にすると、予告の意味が薄れる）。
   if (seasonEnd(g.cal, g.clock.day + 1)) restless = 0;
