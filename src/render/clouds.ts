@@ -187,7 +187,7 @@ export class Clouds {
    *
    * 毎フレーム作り直すと重いので、画面より MASK_PAD だけ広く作り、カメラと雲が動いた分は x0・y0 をずらして使い回す。
    * カメラが動いても二枚の模様は同じだけずれるが、雲が流れると二枚目は少し別の向きへ流れるので、二枚の重みで均した分だけずらし、
-   * 残る食い違いが粗い点の 5 分の 1 を超えないうちに作り直す（縁を狭めたので、食い違いが濃さの違いとして大きく出る。縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時と、ずらしが余白を超えた時も作り直す。
+   * 残る食い違いが粗い点の 5 分の 1 を超えないうちに作り直す（縁を狭めたので、食い違いが濃さの違いとして大きく出る。縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時（縁を狭めた分だけ、雲の量はわずかに変わっても）と、ずらしが余白を超えた時も作り直す。
    */
   sunMask(cam: Camera, W: number, H: number): SunMask | null {
     if (this.shown <= 0.002) { this.maskOn = false; return null; }
@@ -209,7 +209,7 @@ export class Clouds {
       const fx = this.offX - m.offX, fy = this.offY - m.offY;
       const off = Math.hypot(fx, fy) * MIX_SPREAD * Math.max(mix, 1 - mix) * z;
       turning = m.angle !== cam.angle || m.zoom !== z;
-      if (turning || m.W !== W || m.H !== H || Math.abs(m.cut - cut) > 0.002 || Math.abs(sx) > m.M || Math.abs(sy) > m.M || off * sc > 0.2) m = null;
+      if (turning || m.W !== W || m.H !== H || Math.abs(m.cut - cut) > 0.002 / CLOUD_SHARP || Math.abs(sx) > m.M || Math.abs(sy) > m.M || off * sc > 0.2) m = null;
       else { mk.x0 = m.gx + sx; mk.y0 = m.gy + sy; }
     }
     if (!m) {

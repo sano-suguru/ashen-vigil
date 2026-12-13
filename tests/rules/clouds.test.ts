@@ -55,8 +55,8 @@ describe('日の影を薄める雲の影の絵', () => {
     return ((at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay) * mk.fade;
   };
   /** 地面の雲の影（仕上げのシェーダー）の濃さ 0..1：模様を重ね、切り目でやわらかく切ってから、変わり目を狭める。 */
-  const ground = (p: ReturnType<Clouds['params']>, tex: Uint8Array, x: number, y: number): number => {
-    const sx = x / W, sy = y / H;
+  const ground = (p: ReturnType<Clouds['params']>, tex: Uint8Array, x: number, y: number, w = W, h = H): number => {
+    const sx = x / w, sy = y / h;
     const read = (ch: number, u: number, v: number) => {
       const fx = u * TEXN - 0.5, fy = v * TEXN - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
       const at = (a: number, b: number) => tex[((((b % TEXN) + TEXN) % TEXN) * TEXN + (((a % TEXN) + TEXN) % TEXN)) * 4 + ch] / 255;
@@ -71,7 +71,7 @@ describe('日の影を薄める雲の影の絵', () => {
   };
   const sky = (c: Inner, spd: number) => { Object.assign(c, { started: true, cov: 0.5, k: 0.36, night: 1, ang: 0.7, spd }); c.drift(0); };
 
-  test('物の影は、地面の雲の影と同じ所で、同じ狭い幅で薄れる', () => {
+  test.each([[W, H], [W * 2, H * 2]])('物の影は、地面の雲の影と同じ所で、同じ狭い幅で薄れる（%i×%i）', (W, H) => {
     const cam = new Camera();
     cam.w = W; cam.h = H; cam.fit(H); cam.x = 3000; cam.y = 1500; cam.angle = cam.aim();
     const C = new Clouds(), c = C as unknown as Inner;
@@ -80,12 +80,13 @@ describe('日の影を薄める雲の影の絵', () => {
     C.sunMask(cam, W, H);
     const fade = c.mask.fade, p = C.params(cam, W, H), tex = texData();
     // 地面の影の外（まわり R 画素まで日なた）では薄めず、内（まわりまで影）ではすっかり薄める。変わり目の中は地面と同じ濃さに近い。
-    const R = 3;
+    // 画素の細かい画面では、模様も縁も同じ割合で大きく写るので、R も同じ割合で広げる。
+    const R = 3 * (W / 1600);
     let out = 0, inn = 0, edge = 0, sum = 0;
     for (let y = 7; y < H; y += 9) for (let x = 7; x < W; x += 9) {
       let lo = 1, hi = 0;
-      for (const [dx, dy] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const v = ground(p, tex, x + dx, y + dy); lo = Math.min(lo, v); hi = Math.max(hi, v); }
-      const got = smooth(c, x, y) / fade, g = ground(p, tex, x, y);
+      for (const [dx, dy] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const v = ground(p, tex, x + dx, y + dy, W, H); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      const got = smooth(c, x, y) / fade, g = ground(p, tex, x, y, W, H);
       if (hi === 0) { out++; expect(got).toBeLessThan(0.02); expect(C.coverAt(x, y)).toBe(0); }
       else if (lo === 1) { inn++; expect(got).toBeGreaterThan(0.98); }
       else { edge++; sum += Math.abs(got - g); }
@@ -119,6 +120,24 @@ describe('日の影を薄める雲の影の絵', () => {
       expect(max).toBeLessThan(0.15);
       expect(r.maskBuilds).toBeLessThan(frames / 3);
     }
+  });
+
+  test('雲の量が変わる間も、使い回した絵の縁は作り直した絵とほぼ同じ', () => {
+    const cam = new Camera();
+    cam.w = W; cam.h = H; cam.fit(H); cam.x = 3000; cam.y = 1500; cam.angle = cam.aim();
+    const R = new Clouds(), F = new Clouds(), r = R as unknown as Inner, f = F as unknown as Inner;
+    sky(r, 24);
+    let max = 0;
+    for (let i = 0; i < 120; i++) {
+      // 春と夏の晴れや天候の移り変わりのように、雲の量がゆっくり増える。
+      r.cov += 0.00005;
+      r.drift(0);
+      Object.assign(f, { started: true, cov: r.cov, k: r.k, night: r.night, ang: r.ang, spd: r.spd, offX: r.offX, offY: r.offY, shown: r.shown, maskAt: null });
+      R.sunMask(cam, W, H);
+      F.sunMask(cam, W, H);
+      for (let y = 15; y < H; y += 30) for (let x = 15; x < W; x += 30) max = Math.max(max, Math.abs(smooth(r, x, y) - smooth(f, x, y)));
+    }
+    expect(max).toBeLessThan(0.05);
   });
 
   test('向きや寄せが変わると作り直し、雲のかからない所は薄めない', () => {
