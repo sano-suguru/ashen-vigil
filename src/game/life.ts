@@ -279,6 +279,11 @@ function heroGuards(g: Game, s: Settlement): boolean {
  */
 const HOLD_LOSS = 0.35, HOLD_FROM = 0.3;
 
+/** 押され具合（柵を叩く強さ power と守り def）から、前に立つ者が一人斃れる見込み（sim:raid の見込みにも使う）。 */
+export function holdLossChance(power: number, def: number): number {
+  return def <= 0 ? 0 : HOLD_LOSS * Math.min(1, Math.max(0, (power / def - HOLD_FROM) / (1 - HOLD_FROM)));
+}
+
 /**
  * 死霊一体が一晩に籠もった人を啜り殺す見込み（灯っている火のない集落で）。一人ずつ動かす集落と同じ数え方（sim:raid の死霊の死者）で
  * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（屍車・群れなど）は
@@ -358,7 +363,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 守り切った夜も、押されるほど前に立つ者が斃れることがある（一人ずつ動かす夜は、守りが勝っていても柵のどこかが破られ、そこで
   //   戦った見張りや騎士が斬られる。数字の夜だけ死者が出ないと、主人公のそばの集落だけが厳しくなる）。
   //   一人ずつ動かしている集落の、夜明けに残った群れの分には足さない（その夜の死は、その場で起きている）。
-  const holdP = g.detailed.has(s.id) || def <= 0 ? 0 : HOLD_LOSS * Math.min(1, Math.max(0, (power / def - HOLD_FROM) / (1 - HOLD_FROM)));
+  const holdP = g.detailed.has(s.id) ? 0 : holdLossChance(power, def);
   const holdLoss = holdP > 0 && g.rng.chance(holdP);
   if (excess <= 0) {
     // 守り切った。柵が少し傷む。
@@ -410,6 +415,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
   const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => front(b) - front(a) || g.rng.next() - 0.5);
+  // 守り切った夜に斃れるのは、前に立つ騎士か見張りだけ（いなければ誰も斃れない）。最後の一人は残す（守り切った夜に集落は落ちない）。
+  if (excess <= 0) deaths = Math.min(deaths, pool.length - 1, pool.filter((r) => front(r) > 0).length);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
   // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
   if (victims.length && victims.length >= pool.length) {

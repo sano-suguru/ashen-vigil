@@ -455,6 +455,25 @@ describe('門の開け閉め（§31）', () => {
     expect(g.gateAjar.has(b.id)).toBe(true);
   });
 
+  test('ほかの者のために少し開けた門も、群れの前へ打って出る者のためには開けたままにしない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    // 外から戻る者が叩いて、門が少し開き切るまで待つ。
+    for (let i = 0; i < 200 && !(g.gateAjar.has(b.id) && Gate.passableNow(g, b)); i++) { Gate.knock(g, b.id); Gate.update(g, 1 / 20); }
+    expect(Gate.passableNow(g, b)).toBe(true);
+    for (const d of [34, 44, 54]) { const p = side(s, b, d); g.spawnUndead('zombie', p.x, p.y, -1).sid = s.id; }
+    expect(Gate.besieged(g, b)).toBe(true);
+    // 柵の内から門へ歩く打って出る者は、開いた門を開けたままにさせない（そのうち閉まる）。
+    const inn = side(s, b, -10), out = side(s, b, 10);
+    for (let i = 0; i < 200 && g.gateAjar.has(b.id); i++) { Gate.knockAhead(g, inn.x, inn.y, out.x - inn.x, out.y - inn.y, 1 / 20, true); Gate.update(g, 1 / 20); }
+    expect(g.gateAjar.has(b.id), '閉まった').toBe(false);
+  });
+
   test('住民が一人もいない集落の門は、誰も開けない', () => {
     const g = newGame();
     noRaids(g);

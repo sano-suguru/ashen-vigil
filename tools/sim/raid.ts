@@ -7,7 +7,7 @@
 //   シードを並べると前のシードの覚えが残って成り行きが変わることがあるので、前後を比べる時はシードごとに別に走らせる。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
-import { defenseOf, wraithDeaths } from '../../src/game/life';
+import { defenseOf, wraithDeaths, holdLossChance } from '../../src/game/life';
 import { wraithsOf, USTATS } from '../../src/game/undead';
 
 const ai = process.argv.indexOf('--away');
@@ -21,14 +21,17 @@ const CORNER = 150;
 
 /**
  * 数字の夜襲の死者の期待値（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均に、死霊に啜り殺される見込みを足す。柵を叩く強さからは
- * 死霊の分を除く。鐘と大群の騎士の決まりは入れない）。
+ * 死霊の分を除く。守り切った夜も前に立つ者が一人斃れる見込みがあり、負けた夜はその一人と式の死者の多い方。鐘と大群の騎士の決まり・
+ * 守り切った夜に前に立つ者がいるかは入れない）。
  * 夕方の強さのすべてと夕方の守りで数える（一人ずつ動かす夜に、その夜を丸ごと数字で決めたらどうだったか）。
  */
 function numericDeaths(budget: number, def: number, wraiths = 0): number {
-  const excess = budget - wraiths * USTATS.wraith.cost - def;
-  if (excess <= 0) return 0;
+  const power = Math.max(0, budget - wraiths * USTATS.wraith.cost);
+  const excess = power - def;
+  const hold = holdLossChance(power, def);
+  if (excess <= 0) return hold;
   const x = excess / 9, f = x - Math.floor(x);
-  return Math.floor(x) + Math.max(0, f - 0.3) / 0.7;
+  return Math.max(hold, Math.floor(x) + Math.max(0, f - 0.3) / 0.7);
 }
 
 /** 襲撃の死（死者・獣・数字の夜襲）の死因。 */

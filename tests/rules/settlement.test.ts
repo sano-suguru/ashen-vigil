@@ -322,6 +322,30 @@ describe('陥落と跡（§14・§19）', () => {
     }
   });
 
+  test('数字の夜襲で守り切った夜は、前に立つ者がいなければ誰も斃れず、最後の一人も残る（集落は落ちない）', () => {
+    const g = newGame();
+    teleport(g, 150, 150);
+    const s = fencedOf(g);
+    const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => p > 0);
+    try {
+      // 前に立つ者のいない集落。
+      for (const r of g.rOf(s)) if (r.job === 'watchman') r.job = 'gatherer';
+      for (const n of g.npcs.filter((o) => o.sid === s.id)) { const kr = n.rid != null ? g.resident(n.rid) : undefined; if (kr) kr.job = 'gatherer'; }
+      const n0 = g.rOf(s).length;
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      expect(g.rOf(s).length).toBe(n0);
+      // ただ一人の見張りだけが残った集落でも、守り切った夜には斃れない。
+      const others = g.rOf(s).filter((r) => r.id !== g.heroRid);
+      for (const r of others.slice(1)) Residents.die(g, r, 'テストで除いた');
+      others[0].job = 'watchman';
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      expect(others[0].alive).toBe(true);
+      expect(s.fallen).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test('落ちた集落の亡骸は弔われずに起き上がる（遠くでは骨が残る）', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 40);

@@ -278,7 +278,13 @@ export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number
     const k = w.cellOf(x + (dx / l) * d, y + (dy / l) * d);
     if (w.nav[k] === N_GATE) { knock(g, w.navOwner[k], sally ? { x, y } : undefined); return; }
     const id = w.navOwner[k];
-    if (id >= 0 && g.gateAjar.has(id)) { hold(g, id); return; }
+    if (id >= 0 && g.gateAjar.has(id)) {
+      // ほかの者のために少し開けた門も、群れの前へ打って出る者のためには開けたままにしない（閉まるのを待たせる）。
+      const b = g.building(id);
+      if (sally && b && !outside(g, b, x, y) && besieged(g, b)) return;
+      hold(g, id);
+      return;
+    }
   }
 }
 
