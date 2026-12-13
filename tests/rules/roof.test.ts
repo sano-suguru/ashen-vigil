@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { shingleCourses } from '../../src/render/stack';
@@ -167,7 +167,8 @@ describe('聖堂の屋根', () => {
     const peak = slateTop(20, 20);
     let east = 0, westGone = 0;
     for (let x = 26; x <= 38; x++) if (slateTop(x, 20) === peak) east++;
-    for (let x = 8; x <= 12; x++) if (slateTop(x, 20) < peak) westGone++;
+    // 石十字のための隙間（x 7..9）の外で、風上の端の数列（x 10..12）。
+    for (let x = 10; x <= 12; x++) if (slateTop(x, 20) < peak) westGone++;
     expect(east).toBe(13);
     expect(westGone).toBeGreaterThan(0);
   });
@@ -184,5 +185,20 @@ describe('聖堂の屋根', () => {
     let added = 0;
     for (let y = 15; y <= 25; y++) if (topAt(40, y) === h0 + 1) added++;
     expect(added).toBeGreaterThan(0);
+  });
+
+  it.fails('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
+    let bar = 0;
+    for (let z = 55; z < m.h; z++) if (m.get(45, 20, z) && m.get(47, 20, z)) bar++;
+    expect(bar).toBe(1);
+  });
+
+  it.fails('身廊の屋根の表は、苔が付いた所もスレートの印を持つ（焼く時に屋根の側面と模様で描く）', () => {
+    for (let y = 10; y <= 30; y++)
+      for (let x = 10; x <= 38; x++) {
+        let z = m.h - 1;
+        while (z > 0 && !m.get(x, y, z)) z--;
+        expect(matOf(m.get(x, y, z)), `${x},${y},${z}`).toBe(MAT.slate);
+      }
   });
 });
