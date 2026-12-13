@@ -88,7 +88,7 @@ export function comboStep(g: Game): ComboStep {
 
 export function createBody(x: number, y: number): Body {
   return {
-    x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
+    x, y, facing: Math.PI / 2, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
     invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
     gear: { sword: 0, armor: 0, shield: 0 }, channel: null,

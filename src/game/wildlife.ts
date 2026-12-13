@@ -71,7 +71,7 @@ export function populate(g: Game): void {
     const n = kind === 'rabbit' ? 1 : g.rng.int(1, 3);
     for (let i = 0; i < n; i++) {
       const a: Animal = {
-        id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, heading: Math.PI / 2, hp: HP[kind],
+        id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), heading: Math.PI / 2, hp: HP[kind],
         vx: 0, vy: 0, state: 'idle', t: g.rng.range(1, 4), anim: 0, homeX: x, homeY: y,
       };
       // 水の中には生まない（浅い所は歩けるが、増水で塞がると閉じ込められる）。
@@ -165,8 +165,6 @@ export function update(g: Game, dt0: number): void {
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);
-      if (Math.abs(a.vx) > Math.abs(a.vy)) a.dir = a.vx < 0 ? 1 : 2;
-      else a.dir = a.vy < 0 ? 3 : 0;
     }
   }
   // 放っておかれた獲物は朽ちる（朽ちるものがある歩だけ、一覧を作り直す）。
