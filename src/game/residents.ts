@@ -3353,9 +3353,12 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   const ls = sOf(g, r);
   //   屍者の湧く場所は、祭壇の立っている場所（浄めた場所・住み直した廃村の跡は数えない）。柵から打って出られる所までは、そばに場所が
   //   あっても集落の守りの内として数える。
+  //   数字で進む集落の住民の位置は、一人ずつ動いていた頃のままなので測らない（その集落で死んだものとする）。主人公と騎士は体があり、
+  //   いつも倒れた所で測る。
   const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
-  const home = !!ls && d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
-    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st)));
+  const bodied = r.id === g.heroRid || r.job === 'knight';
+  const home = !!ls && ((!g.detailed.has(ls.id) && !bodied) || d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
+    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st))));
   if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;

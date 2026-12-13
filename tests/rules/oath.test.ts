@@ -2,7 +2,7 @@
 // 誓う・解く・立て直す・誓える身と人数・誓いを破る・剣と鎧の行方・掲示板と迎え入れ・守りの計算・NPC の騎士の暮らし。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import type { Resident } from '../../src/game/types';
+import type { Resident, Settlement } from '../../src/game/types';
 import * as Hero from '../../src/game/hero';
 import * as Work from '../../src/game/work';
 import * as Oath from '../../src/game/oath';
@@ -371,6 +371,58 @@ describe('誓いを破る（§29）', () => {
     near.x = s.x + ringR(s) + 100; near.y = s.y; // 柵のすぐ外（打って出た所）
     Residents.die(g, near, '屍者に襲われた', false, true);
     expect(s.lossDay).toBe(g.clock.day);
+  });
+
+  /** 集落 s から夜襲の届く遠さの内の、いちばん近い屍者の湧く場所。 */
+  const nearSite = (g: Game, s: Settlement) => g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000)
+    .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+
+  test('主人公は体の倒れた所で測る（住民の記録の位置が集落の中のままでも、祭壇で倒れたなら数えない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const r = Hero.heroOf(g)!;
+    const site = nearSite(g, s)!;
+    r.x = s.x; r.y = s.y; // 記録の位置は集落の真ん中
+    g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に（集落から離れたので、集落は数字で進んでいてもよい）
+    g.detailed.delete(s.id);
+    s.lossDay = undefined;
+    Residents.die(g, r, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBeUndefined();
+  });
+
+  test('浄めた場所のそばで殺されたら、集落の夜の被害に数える（もう屍者の湧く場所ではない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 1);
+    const site = nearSite(g, s)!;
+    site.purified = true;
+    const v = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, v);
+    v.x = site.x; v.y = site.y;
+    s.lossDay = undefined;
+    Residents.die(g, v, '屍者に襲われた', false, true);
+    expect(s.lossDay).toBe(g.clock.day);
+  });
+
+  test('数字で進む集落の死は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数も）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x + 4000, s.y);
+    jumpToDusk(g);
+    run(g, 1);
+    expect(g.detailed.has(s.id), '数字で進む').toBe(false);
+    const site = nearSite(g, s)!;
+    const v = g.rOf(s).find((o) => o.job !== 'knight')!;
+    v.x = site.x; v.y = site.y; // 一人ずつ動いていた頃の、古い位置
+    const before = s.wraithDead ?? 0;
+    Residents.die(g, v, '死霊に命を啜られた', false, true);
+    expect(s.wraithDead).toBe(before + 1);
   });
 
   test('夜に建物が破られた時も、誓いを破ったことになる', () => {
