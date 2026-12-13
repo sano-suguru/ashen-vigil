@@ -187,14 +187,15 @@ describe('聖堂の屋根', () => {
     expect(added).toBeGreaterThan(0);
   });
 
-  test('尖り屋根の根元の石の縁は、四隅も縁と同じ石の色（稜線の暗いスレートの色にしない）', () => {
+  test('尖り屋根の根元の石の縁は、四隅も含めて一周同じ石の色（稜線のスレートの色・苔・西面の色抜けを塗らない）', () => {
     const topAt = (x: number, y: number): number => { for (let z = m.h - 1; z >= 37; z--) if (m.get(x, y, z)) return z; return -1; };
     const lum = (v: number): number => ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255);
-    // 四隅（39・53, 13・27）と、その隣の縁（40・52）。
-    for (const [cx, cy, nx] of [[39, 13, 40], [53, 13, 52], [39, 27, 40], [53, 27, 52]]) {
-      const corner = m.get(cx, cy, topAt(cx, cy)), edge = m.get(nx, cy, topAt(nx, cy));
-      expect(Math.abs(lum(corner) - lum(edge)), `${cx},${cy}`).toBeLessThan(40);
-    }
+    // 縁の一周（x 39..53・y 13..27 の外周）。石の色のわずかな揺らしの外に外れる所がない。
+    const ring: number[] = [];
+    for (let x = 39; x <= 53; x++) for (const y of [13, 27]) ring.push(lum(m.get(x, y, topAt(x, y))));
+    for (let y = 14; y <= 26; y++) for (const x of [39, 53]) ring.push(lum(m.get(x, y, topAt(x, y))));
+    const mean = ring.reduce((p, q) => p + q, 0) / ring.length;
+    for (const l of ring) expect(Math.abs(l - mean)).toBeLessThan(20);
   });
 
   test('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
