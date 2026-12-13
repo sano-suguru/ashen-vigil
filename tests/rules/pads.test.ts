@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
 import { LiftField, padSpots, padsKey, type PadSpot } from '../../src/render/lift';
-import { CLIFF_LIFT_MAX, type CliffMap } from '../../src/world/cliffs';
+import { CLIFF_LIFT_MAX, type CliffMap, type CliffWall } from '../../src/world/cliffs';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
@@ -242,32 +242,68 @@ describe('坂に建てた物の土台', () => {
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
   });
 
-  test('門の土台は、通り抜ける向きの縁を段にせず、道のなだらかな坂で下ろす（柵の続く向きは段で下ろす）', () => {
+  describe('門の土台', () => {
     // 門をくぐる道を段が横切ると、毎日通る人が段を上り下りして見えた。
-    const slope = { lift: (_x: number, y: number) => y * 0.3 } as unknown as CliffMap;
-    const steepest = (ramp: boolean) => {
-      const lift = new LiftField(slope, 2000, 2000);
-      lift.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp }]);
-      // 坂の下側（-y）へ、門の真ん中から道に沿って下りる。
-      let worst = 0, prev = lift.exact(1000, 1000 - 19);
-      for (let y = 1000 - 20; y > 1000 - 200; y--) { const h = lift.exact(1000, y); worst = Math.max(worst, prev - h); prev = h; }
-      return { lift, worst };
+    const gateOn = (lift: (x: number, y: number, w?: CliffWall) => number, ramp = true) => {
+      const f = new LiftField({ lift } as unknown as CliffMap, 2000, 2000);
+      f.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp }]);
+      return f;
     };
-    const gate = steepest(true), house = steepest(false);
-    // 地面の坂（0.3）に、門の坂の傾き（0.3。丸めたいちばん急な所はその 1.5 倍）を足した分まで。
-    expect(gate.worst).toBeLessThanOrEqual(0.3 + 0.3 * 1.5 + 0.05);
-    expect(house.worst).toBeGreaterThan(1);
-    // 坂は石積みにも土手にも塗らない（立ち具合 0）。
-    const w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
-    for (let y = 1000 - 24; y > 1000 - 90; y -= 2) {
-      w.d = -100; w.a = 0;
-      gate.lift.exact(1000, y, w);
-      expect(w.a, `y=${y}`).toBe(0);
-    }
-    // 柵の続く向き（x）の縁は、ほかの土台と同じく段で下ろす（坂を横へ広げない）。
-    const side = new LiftField(slope, 2000, 2000), bare = new LiftField(slope, 2000, 2000);
-    side.setPads([{ id: 1, x: 1000, y: 1000, rot: 0, w: 80, d: 20, field: false, ramp: true }]);
-    expect(side.exact(1000 + 40 + 9 + 30, 990)).toBe(bare.exact(1000 + 40 + 9 + 30, 990));
+    const HW = 40 + 9, HD = 10 + 9; // 土台の半分の幅と奥行き（PAD_MARGIN を足す）
+
+    test('通り抜ける向きの縁は、段にせず道のなだらかな坂で下ろし、石積みも土手も塗らない', () => {
+      const slope = (_x: number, y: number) => y * 0.3;
+      const steepest = (f: LiftField) => {
+        let worst = 0, prev = f.exact(1000, 1000 - HD);
+        for (let y = 1000 - HD - 1; y > 1000 - 200; y--) { const h = f.exact(1000, y); worst = Math.max(worst, prev - h); prev = h; }
+        return worst;
+      };
+      // 地面の坂（0.3）に、門の坂の傾き（0.3。丸めたいちばん急な所はその 1.5 倍）を足した分まで。
+      expect(steepest(gateOn(slope))).toBeLessThanOrEqual(0.3 + 0.3 * 1.5 + 0.05);
+      expect(steepest(gateOn(slope, false))).toBeGreaterThan(1);
+      const f = gateOn(slope), w = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+      for (let y = 1000 - HD - 1; y > 1000 - 120; y -= 2)
+        for (const x of [1000 - 30, 1000, 1000 + 30]) {
+          w.d = -100; w.a = 0;
+          f.exact(x, y, w);
+          expect(w.a, `${x},${y}`).toBe(0);
+        }
+    });
+
+    test('柵の続く向きの縁は、ほかの土台と同じ段で下ろす', () => {
+      // 坂が柵に沿って下る所：門の脇の段は、家の土台の段と同じ高さ・同じ塗り。
+      const slope = (x: number) => x * 0.3;
+      const gate = gateOn(slope), house = gateOn(slope, false);
+      for (const du of [1, 3, 6, 12]) {
+        const x = 1000 - HW - du, wg = { d: -100, a: 0, v: 0, nx: 0, ny: 0, hard: 0 }, wh = { d: -100, a: 0, v: 0, nx: 0, ny: 0, hard: 0 };
+        expect(gate.exact(x, 1000, wg)).toBeCloseTo(house.exact(x, 1000, wh), 6);
+        expect(wg.a).toBeCloseTo(wh.a, 6);
+      }
+    });
+
+    test('急な地面でも、坂は地面より高い土手の道にならない（坂の長さは門の縁の段で決める）', () => {
+      // 地面の坂 1.0、門の縁の段は小さい。
+      const steep = (x: number, y: number) => y * 1.0 + (x - 1000) * 0.02;
+      const f = gateOn(steep), bare = gateOn(steep, false);
+      const edge = f.exact(1000, 1000 - HD) - steep(1000, 1000 - HD);
+      for (let y = 1000 - HD - 2; y > 1000 - 140; y -= 2) {
+        const above = f.exact(1000, y) - steep(1000, y);
+        expect(above, `y=${y}`).toBeLessThanOrEqual(edge + 1e-6);
+        expect(above).toBeGreaterThanOrEqual(-1e-6);
+      }
+      expect(f.exact(1000, 1000 - 140)).toBe(bare.exact(1000, 1000 - 140));
+    });
+
+    test('坂の届く所に崖の壁があっても、門の土台は据え、坂は崖の壁の手前で終える', () => {
+      // 門の外 40 から先が崖の壁（土台の下ろす所の届く所より外）。
+      const cliff = (_x: number, y: number, w?: CliffWall) => {
+        if (w && y < 1000 - HD - 40) { w.d = 1; w.a = 1; }
+        return y * 0.3;
+      };
+      const f = gateOn(cliff);
+      expect(f.exact(1000, 1000)).toBeGreaterThan(cliff(1000, 1000) + 1); // 土台をならしている
+      expect(f.exact(1000, 1000 - HD - 45)).toBe(cliff(1000, 1000 - HD - 45)); // 崖の壁の上は、坂で埋めない
+    });
   });
 
   test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない（門には据える）', () => {
