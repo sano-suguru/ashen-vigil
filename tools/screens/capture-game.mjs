@@ -129,9 +129,9 @@ async function partB(p) {
   if (await shot(p, 'b', '04_notebook')) return;
   await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null;
     const gate = g.home.gates[0];
@@ -449,10 +449,10 @@ async function partB(p) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 22. 夜、弔われなかった住民がその人の姿と名前のまま起き上がる
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const h = g.home;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const dead = g.residents.filter((x) => !x.alive).slice(-3);
@@ -515,9 +515,9 @@ async function partB(p) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd8; });
   // 26. 変わり種と屍騎士（夜、野営地）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    const dl = (await import('/src/game/time.ts')).dayLen(g.cal, g.clock.day); // その日の昼の長さ（夕暮れの時刻）
     while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.body.x, cy = g.world.camp ? g.world.camp.y : g.body.y;
@@ -544,15 +544,25 @@ async function partB(p) {
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '27_fog')) return;
   // 28. 冬、凍った川
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
-    g.clock.day = 7; g.weather = 'snow'; g.applyWeather(); g.banner = null;
+    // その世界の暦の、次の冬の半ば（雪がいちばん深く、川が凍りきった頃）。季節の日数は世界ごとに違う（長い冬の世界など）。
+    const { seasonOf } = await import('/src/game/time.ts');
+    let d = g.clock.day;
+    while (seasonOf(g.cal, d) !== 3) d++;
+    g.clock.day = d + Math.floor(g.cal.plan[3] / 2); g.weather = 'snow'; g.applyWeather(); g.banner = null;
     const rv = g.world.rivers[0];
     const pt = rv.pts.reduce((best, q) => (Math.hypot(q.x - g.home.x, q.y - g.home.y) < Math.hypot(best.x - g.home.x, best.y - g.home.y) ? q : best), rv.pts[0]);
     g.body.x = pt.x; g.body.y = pt.y;
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = pt.x; r.cam.y = pt.y;
   });
   await p.waitForTimeout(1500);
+  // 冬に替えると、地面は新しい雪の段の絵を焼き直してから溶かして替える。画面のない Chromium は 1 秒に数フレームしか描かないので、
+  // 決めた時間だけ待つと雪のない地面のまま写る。替わり目と、見えている地面の塊の焼き直しが終わるまで待つ（capture-place.mjs と同じ）。
+  await p.waitForFunction(() => {
+    const { game: g, renderer: r } = window.__av, G = r.ground;
+    return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+  }, null, { timeout: 180000, polling: 500 }).catch(() => console.log('28_frozen_river：地面の雪の替わり目を待ちきれずに撮った'));
   if (await shot(p, 'b', '28_frozen_river')) return;
   // 29. 住民手帳の「この世界の記録」のページ
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });

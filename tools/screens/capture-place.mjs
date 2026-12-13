@@ -29,8 +29,9 @@ for (const seed of SEEDS) {
   await p.goto(`${BASE}/?seed=${seed}&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(300);
-  const scenes = await p.evaluate(() => {
+  const scenes = await p.evaluate(async () => {
     const g = window.__av.game;
+    const { seasonOf } = await import('/src/game/time.ts');
     const out = [];
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
@@ -84,7 +85,10 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
-    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
+    // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から次の冬の半ばを求める。
+    let wd = g.clock.day;
+    while (seasonOf(g.cal, wd) !== 3) wd++;
+    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd + Math.floor(g.cal.plan[3] / 2) });
     return out;
   });
   // 村を少し育ててから撮る（冬の村の建物のため）。
@@ -118,8 +122,8 @@ for (const seed of SEEDS) {
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
-        // 冬は 7 日目（冬の季節）の雪の日。冬の場面は最後に撮る。
-        if (sc.winter) g.clock.day = 7;
+        // 冬は、その世界の暦の冬の半ば（雪がいちばん深い頃）の雪の日（sc.day。場面を集める時に求める）。冬の場面は最後に撮る。
+        if (sc.winter) g.clock.day = sc.day;
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
         g.body.x = sc.at?.x ?? sc.x + (sc.hero ?? 0); g.body.y = sc.at?.y ?? sc.y + (sc.hero ?? 0) * 1.6;
