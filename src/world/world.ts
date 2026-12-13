@@ -1488,8 +1488,23 @@ export class World {
       // 前が通りで塞がっていれば、穢れの元の脇へ回して寄せる。
       // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
-      const from = out.length;
+      const from = out.length, placedFrom = placed.length;
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+      // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
+      // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
+      const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
+      const hasKey = () => out.slice(from).some((it) => it.thing === key);
+      if (key && !hasKey()) {
+        const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
+        for (let far = 0; !hasKey() && far <= 40; far += 20) {
+          const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }));
+          for (let t = 0; t < 2 && !hasKey(); t++) {
+            out.length = from; placed.length = placedFrom;
+            placeScenes(rng, bag, round, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+          }
+        }
+        if (!hasKey()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
+      }
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) it.rot = solidRot(it.x, it.y, it.thing);
