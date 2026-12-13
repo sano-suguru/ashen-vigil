@@ -282,6 +282,21 @@ export function nearestRuin(g: Game, from: { x: number; y: number } = g.home): S
   return g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
 }
 
+/**
+ * 祭壇の主を起こしに行く立ち位置：祭壇から r 離れ、祭壇までまっすぐ立てる所が続く所と、祭壇へ向かう歩みの向き。
+ * 祭壇のまわりには瓦礫や壺が転がるので、決まった向きから歩くと世界によって塞がれる。
+ */
+export function altarApproach(g: Game, site: Site, r: number): { x: number; y: number; dx: number; dy: number } {
+  for (let k = 0; k < 32; k++) {
+    const a = Math.PI / 2 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 16);
+    const dx = -Math.cos(a), dy = -Math.sin(a);
+    let open = true;
+    for (let d = r; d >= 20 && open; d -= 4) open = Residents.canStand(g, site.altarX - dx * d, site.altarY - dy * d);
+    if (open) return { x: site.altarX - dx * r, y: site.altarY - dy * r, dx, dy };
+  }
+  throw new Error(`祭壇 ${site.id} へまっすぐ歩いて近づける向きがない`);
+}
+
 /** 番人（祭壇の主を除く、場所に繋がれた立っている死者）。 */
 export function guardsOf(g: Game, site: Site): Undead[] {
   return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'altarlord');

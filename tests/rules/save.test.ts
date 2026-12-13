@@ -9,6 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
 import { newGame, reload, run, teleport, killAll, breakAltar, adultOf, campOf } from '../helpers/game';
+import { seedWith } from '../helpers/worlds';
 
 describe('保存と読み込み', () => {
   test('浄化した場所・打った武具・漁った瓦礫・鍛冶場の段が残る', () => {
@@ -65,7 +66,7 @@ describe('保存と読み込み', () => {
   });
 
   test('直した橋は、読み込んでも渡れる', () => {
-    const g = new Game(6); // 崩れた大橋のあるシード
+    const g = new Game(seedWith((w) => !!w.brokenBridge)); // 崩れた大橋のある世界
     const bb = g.world.brokenBridge!;
     const k = g.world.cellOf(bb.x, bb.y);
     g.world.sites[bb.siteId].purified = true;

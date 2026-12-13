@@ -101,8 +101,14 @@ describe('町の跡の骨組み', () => {
       }
       return false;
     };
+    // 川のある水車村のある世界を、決めた世界のほかにも探す（どの世界にあるかは川の形で変わる）。
+    const mills = [...towns];
+    for (let sd = 1; sd <= 40 && mills.filter(({ w, t, s }) => t.kind === 'mill' && hasRiver(w, s)).length < 3; sd++) {
+      const w = new World(sd);
+      for (const t of w.towns) mills.push({ w, t, s: w.sites[t.siteId] });
+    }
     let n = 0;
-    for (const { w, t, s } of towns) {
+    for (const { w, t, s } of mills) {
       if (t.kind !== 'mill' || !hasRiver(w, s)) continue;
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);

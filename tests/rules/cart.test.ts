@@ -11,20 +11,40 @@ import { newGame, run, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落の外の、柵から d 離れた空き地に荷車を出す（主人公は反対側の遠くに）。地面は自分で平らにする。 */
+/**
+ * 集落の外の、柵から d 離れた空き地に荷車を出す（主人公は反対側の遠くに）。水の通らない向きを選び、
+ * そこまでの地面は自分で平らにする（木・岩をどける）。
+ */
 function cartAt(g: Game, d = 200): Undead {
   noRaids(g);
   toDay(g);
   const w = g.world, h = g.home, R = ringR(h);
-  // 荷車から集落の柵の外までの通り道を平らにする（木・岩・水をどける）。
-  for (let x = h.x + R + 20; x <= h.x + R + d + 60; x += 4) for (let dy = -60; dy <= 60; dy += 4) {
-    const k = w.cellOf(x, h.y + dy);
+  const dry = (ux: number, uy: number) => {
+    for (let s = R + 20; s <= R + d + 60; s += 8) for (let o = -40; o <= 40; o += 20) {
+      if (w.waterEdge(h.x + ux * s - uy * o, h.y + uy * s + ux * o) < 20) return false;
+    }
+    return true;
+  };
+  let ux = 1, uy = 0;
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    if (dry(Math.cos(a), Math.sin(a))) { ux = Math.cos(a); uy = Math.sin(a); break; }
+  }
+  // 荷車から集落の柵の外までの通り道を平らにする。
+  for (let s = R + 20; s <= R + d + 60; s += 4) for (let o = -60; o <= 60; o += 4) {
+    const k = w.cellOf(h.x + ux * s - uy * o, h.y + uy * s + ux * o);
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
   g.navDirty = true;
-  g.body.x = h.x - 900; g.body.y = h.y;
-  return UndeadSys.spawnCart(g, h, { x: h.x + R + d, y: h.y });
+  g.body.x = h.x - ux * 900; g.body.y = h.y - uy * 900;
+  return UndeadSys.spawnCart(g, h, { x: h.x + ux * (R + d), y: h.y + uy * (R + d) });
+}
+
+/** 荷車から集落の方への向き。 */
+function toHome(g: Game, c: Undead): { x: number; y: number } {
+  const dx = g.home.x - c.x, dy = g.home.y - c.y, l = Math.hypot(dx, dy);
+  return { x: dx / l, y: dy / l };
 }
 
 const pullersOf = (g: Game, c: Undead) => g.undead.filter((u) => u.hitch === c.id && u.deadT <= 0);
@@ -44,7 +64,8 @@ describe('死者の荷車', () => {
     expect(ps.length).toBe(2);
     expect(ps.every((p) => p.kind === 'zombie')).toBe(true);
     // 荷車の進む向き（集落の方）の前にいる
-    expect(ps.every((p) => p.x < c.x - CART.reach + 4)).toBe(true);
+    const u = toHome(g, c);
+    expect(ps.every((p) => (p.x - c.x) * u.x + (p.y - c.y) * u.y > CART.reach - 4)).toBe(true);
     expect(c.load).toBe(CART.load);
   });
 
@@ -105,7 +126,8 @@ describe('死者の荷車', () => {
       const c = cartAt(g);
       for (const p of pullersOf(g, c)) UndeadSys.damageUndead(g, p, 999, 0, 0);
       g.body.offhand = offhand;
-      g.body.x = c.x - 14; g.body.y = c.y;
+      const u = toHome(g, c);
+      g.body.x = c.x + u.x * 14; g.body.y = c.y + u.y * 14;
       const input = (): BodyInput => ({ mx: 0, my: 0, aimX: c.x, aimY: c.y, attack: g.body.action !== 'attack', block: false, dodge: false, swap: false });
       const run1 = () => { while (g.body.action === 'attack') g.update(1 / 20, null); };
       run(g, 0.05, { input, each: keepNight(g) });

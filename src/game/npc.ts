@@ -75,7 +75,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   g.residentsChanged();
   const body = KNIGHT_BODY.hp;
   const n: NpcKnight = {
-    id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2, dir: 0,
+    id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2,
     hp: body, maxHp: body, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
     dead: false, gone: false, gear: gear ? { ...gear } : { sword: CHAPEL_GEAR.sword, armor: CHAPEL_GEAR.armor, shield: 0 }, patrol: -1, patrolDay: 0, pathFor: '', path: [], healedDay: 0,
     rid: r.id,
