@@ -220,7 +220,8 @@ describe('開拓と移り住み（§14）', () => {
     away(g);
     const from = fenced(g);
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
-    fill(g, from, 14);
+    // 夜を越す間に誰かが欠けても、夜明けに混み合ったまま（14 人以上。そうでないと、移り住むかがくじになる）。
+    fill(g, from, 18);
     toDawn(g);
     const m = g.residents.find((r) => r.alive && r.trip?.kind === 'migrant');
     expect(m).toBeDefined();
