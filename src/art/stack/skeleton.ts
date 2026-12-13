@@ -8,6 +8,11 @@ import { Model, Part, ramp, hsh, pitch, add, lerp3, type Mat, type V3 } from './
 // 素材（色は前のドット絵と同じ）。
 const BONE = 1, GAP = 2, RAG = 3, HELM = 4, RUST = 5, EYE = 6, SLIT = 7, BLADE = 8, WOOD = 9, WOOD_D = 10, RIM = 11, LEATHER = 12, BOSS = 14, BONE_OLD = 15;
 const MATS: Mat[] = [];
+/**
+ * 骨の山の色：雨と日に晒されて白く褪せた骨（起き上がる骸骨兵より白い）。疫病の布の亡骸の山（暗い布）と明るさで分かれるように。
+ * 並びは MATS と同じ（後で MATS を写して、骨の色だけ替える）。
+ */
+const HEAP_MATS: Mat[] = [];
 MATS[BONE] = { r: ramp(0xa59c82, 0.3, 0.38) };
 MATS[BONE_OLD] = { r: ramp(0x8f8670, 0.25, 0.36) };
 MATS[GAP] = { r: ramp(0x1f1b18), flat: 0x1f1b18 };
@@ -248,6 +253,9 @@ function pile(r: number): Model {
 const RAG_RED = 16, MARK = 17;
 MATS[RAG_RED] = { r: ramp(0x5c2a22, 0.16, 0.3) }; // 色の抜けた軍旗
 MATS[MARK] = { r: ramp(0x8a7a5e, 0.15, 0.3) }; // 何の軍だったかも分からない紋
+for (let i = 0; i < MATS.length; i++) HEAP_MATS[i] = MATS[i];
+HEAP_MATS[BONE] = { r: ramp(0xcfccc0, 0.3, 0.4) };
+HEAP_MATS[BONE_OLD] = { r: ramp(0xb2aea0, 0.26, 0.38) };
 
 function bannerRig(pose: SkPose, f: number): Rig & { wave: number } {
   const b = { ...rigOf('walk', 1), handR: [-4.4, 1.3, 14] as V3, handL: [4.4, 1.0, 13.5] as V3, sword: [0, 0, 1] as V3, wave: 0 };
@@ -359,7 +367,7 @@ export function boneHeap(r = 1): Model {
   const key = `boneheap:${r}`;
   let m = cache.get(key);
   if (m) return m;
-  m = new Model(r, MATS, 15, 12);
+  m = new Model(r, HEAP_MATS, 15, 12);
   const RX = 13, RY = 9, TOP = 6.5;
   const surf = (x: number, y: number) => TOP * Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2);
   const rnd = (i: number, n: number) => hsh(i * 1.7, n * 2.3, 0.5, 9301);
