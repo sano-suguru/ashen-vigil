@@ -14,7 +14,7 @@ import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/ty
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
-import { townLabel, townKindFor, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
+import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
 import { segDistance, growCluster, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
@@ -791,7 +791,7 @@ export class World {
     const usedKinds: TownKind[] = [];
     // 町の土地は一度だけ決め、跡・町の種類・説明はすべてこの答えを使う（§18）。
     const mkTown = (x: number, y: number, home: boolean, biome: Biome): Town => {
-      const kind = townKindFor(rng, biome, this.waterEdge(x, y) < 450, usedKinds);
+      const kind = townKindFor(rng, biome, this.waterEdge(x, y) < TOWN_NEAR_RIVER, usedKinds);
       usedKinds.push(kind);
       const t: Town = { id: towns.length, name: names.pop()!, kind, x, y, biome, order: 0, year: 0, cause: 'horde', siteId: -1, home };
       towns.push(t);
@@ -1398,7 +1398,7 @@ export class World {
     const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
     const out = this.sceneItems, placed = this.scenes;
     const near = (x: number, y: number, m: number) => this.props.filter((p) => !p.hidden && Math.abs(p.x - x) < m + 30 && Math.abs(p.y - y) < m + 30);
-    // 建てた建物の場面の物（空の蔵・鐘の台・閉ざした家）。場面の空ける丸の外まで広がるので、後で置く場面の物も、物の半ばの長さまで離して、建物にかけない。
+    // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
     const ok = (x: number, y: number): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
@@ -1436,8 +1436,9 @@ export class World {
       const scene = {
         solids: [] as { x: number; y: number; clear: number; thing: SceneThing }[],
         lain: [] as { x: number; y: number; rot: number; axis: Axis }[], sacks: [] as { x: number; y: number }[],
+        shrouds: [] as { x: number; y: number }[], pools: [] as { x: number; y: number }[],
       };
-      const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; };
+      const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; scene.shrouds.length = 0; scene.pools.length = 0; };
       // 骸の体（頭から足まで）が、ほかの骸・袋・建物・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
       // 描く向き（16 の向き）に揃える（揃える前の向きで確かめると、描いた時に端がずれて重なる）。なければ置かない。
       const bodyRot = (x: number, y: number): number | null => {
@@ -1470,6 +1471,25 @@ export class World {
           return true;
         }
         if (!free1(x, y)) return false;
+        // 黒い水の溜まりは平たく描くので、布の亡骸にかかると亡骸の下の方が溜まりに塗られる。互いに溜まりの半ばの長さと亡骸の半ばを離す。
+        // 積みすぎて後で除く亡骸も数える（除くかは積んだ後で決まる。溜まりの置ける所が少し狭まるだけ）。
+        if (thing === 'blackwater' || thing === 'shrouded') {
+          const other = thing === 'blackwater' ? scene.shrouds : scene.pools;
+          if (other.some((o) => dist(o.x, o.y, x, y) < POOL_HALF + SHROUD_HALF)) return false;
+          // 溜まりは平たく広いので、真ん中だけでなく広がり（向きはまだ決まらないので、長い方の半ばの丸の内を、マスの半分おきに）も
+          // 道・水・目印にかけない。二つ目の溜まりは一つ目と重ねない（重なると一つの汚れた塊に見える）。
+          if (thing === 'blackwater') {
+            // 向きはまだ決まらないので、二つの溜まりは長い方の半ばの二つ分を離す。広がりは平らな地面に（崖の段をまたぐと、平たい溜まりが浮くか沈む）。
+            if (scene.pools.some((o) => dist(o.x, o.y, x, y) < POOL_HALF * 2)) return false;
+            const base = this.cliffs.lift(x, y);
+            for (let dy = -POOL_HALF; dy <= POOL_HALF; dy += CELL / 2)
+              for (let dx = -POOL_HALF; dx <= POOL_HALF; dx += CELL / 2) {
+                if (dx * dx + dy * dy > POOL_HALF * POOL_HALF) continue;
+                if (!free1(x + dx, y + dy) || Math.abs(this.cliffs.lift(x + dx, y + dy) - base) > 1) return false;
+              }
+          }
+          (thing === 'blackwater' ? scene.pools : scene.shrouds).push({ x, y });
+        }
         if ((thing === 'starved' || thing === 'emptysack') && scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + (thing === 'starved' ? STARVED_HALF : SACK_R))) return false;
         if (thing === 'emptysack') {
           // 袋は骸の上に置かない。
@@ -1538,6 +1558,9 @@ export class World {
       }
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
+      // 黒い水の溜まりも、後の場面の物の下に広がらないよう空ける。
+      // 後の場面の物は真ん中から SCENE_HALF を足して離すので、布の亡骸の体の角まで届く分を足す。
+      for (const it of out.slice(from)) if (it.thing === 'blackwater') sheds.push({ x: it.x, y: it.y, clear: POOL_HALF + Math.max(0, SHROUD_HALF - SCENE_HALF) });
       // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
       for (const it of out.slice(from)) {
         if (it.thing !== 'forsaken') continue;
@@ -2964,12 +2987,15 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
     for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
+/** 黒い水の溜まりの半ばの長さ（art/scatter.ts の blackWater）。幅はもっと狭いが、どの向きに回しても収まるよう、空ける・隠すはこの丸で見る。 */
+export const POOL_HALF = 20;
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
 const ROPE_END = 7;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
 const STARVED_HALF = 11, STARVED_W = 12;
+export const SHROUD_HALF = Math.hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
 /** 骸どうしの間のゆとり（描く絵の縁の揺れの分）。 */
 const BODY_MARGIN = 2;
 /** 骸を描く向きの刻み（人の絵は 16 の向き）。 */

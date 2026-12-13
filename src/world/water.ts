@@ -703,6 +703,8 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     const own = new PtHash();
     own.add(0, line.pts);
     const S = new Float32Array(line.pts.length);
+    let wMax = 0;
+    for (const q of line.pts) wMax = Math.max(wMax, q.w);
     for (let i = 1; i < S.length; i++) S[i] = S[i - 1] + Math.hypot(line.pts[i].x - line.pts[i - 1].x, line.pts[i].y - line.pts[i - 1].y);
     const bad: number[] = [];
     line.pts.forEach((p, i) => {
@@ -711,7 +713,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
       // 自分の別の所：岸と岸が触れて、そこまで川に沿って遠い（曲がりの内側どうしは近くて当たり前なので見ない）。
       // 近い所でも、線が自分と交わる所（曲がりの内側へ、曲がりの半径より大きくずらした所の小さな輪）。
       const nxt = line.pts[i + 1];
-      const self = own.some(p.x, p.y, p.w * WOB * 2 + GAP + STEP, (v) => {
+      const self = own.some(p.x, p.y, (p.w + wMax) * WOB + GAP + STEP, (v) => {
         const m = v & 0xffff, q = line.pts[m];
         const need = (p.w + q.w) * WOB + GAP;
         if (Math.abs(S[m] - S[i]) > 2 * need && (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < need * need) return true;

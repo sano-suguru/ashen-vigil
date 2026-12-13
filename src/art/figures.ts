@@ -45,7 +45,7 @@ const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
-const SHROUD_TINT: [number, number, boolean] = [0x6e6a5e, 0.25, true];
+const SHROUD_TINT: [number, number, boolean] = [0x48463f, 0.2, true]; // 布の暗さを保つ（明るく寄せると、骨の山と同じ淡い塊になる）
 
 type Poses = [string, number][];
 const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;

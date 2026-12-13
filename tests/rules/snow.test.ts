@@ -323,6 +323,39 @@ describe('雪の段の替わり目', () => {
     }
   });
 
+  test('焼くべき塊がなくなったフレームで、延ばした焼く時間を戻す', () => {
+    const { ground, inner, view } = setup();
+    const hurried = inner as unknown as { hurry: boolean };
+    // 見えている所と、そのまわりの輪の塊。
+    const ring: number[] = [];
+    const cx0 = Math.floor(view.x0 / CHUNK) - 1, cx1 = Math.floor(view.x1 / CHUNK) + 1;
+    const cy0 = Math.floor(view.y0 / CHUNK) - 1, cy1 = Math.floor(view.y1 / CHUNK) + 1;
+    for (let cy = Math.max(0, cy0); cy <= Math.min(ground.rows - 1, cy1); cy++)
+      for (let cx = Math.max(0, cx0); cx <= Math.min(ground.cols - 1, cx1); cx++) ring.push(cx + cy * ground.cols);
+    const done = () => ring.every((key) => { const e = inner.chunks.get(key); return !!e && !e.stale; });
+    ground.setSnow(3, []);
+    // 塊を焼き終えるたびに、そのフレームの時間を使い切る（最後の塊を焼き終えた所で時間が切れる）。
+    let t = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => t++);
+    const baker = inner as unknown as { finishBake: (job: unknown) => unknown };
+    const real = baker.finishBake.bind(ground);
+    const finish = vi.spyOn(baker, 'finishBake').mockImplementation((job) => { t += 100; return real(job); });
+    try {
+      let frames = 0, hurried0 = false;
+      while (!done() && frames < 5000) {
+        ground.draw(ctx, M, view, 0);
+        frames++;
+        hurried0 ||= hurried.hurry;
+      }
+      expect(hurried0).toBe(true);
+      expect(done()).toBe(true);
+      expect(hurried.hurry).toBe(false);
+    } finally {
+      finish.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   test('溶かしている途中でまた替わったら、溶かしている先の絵まで替えてから次の段を待つ', () => {
     const { ground, inner, view, keys } = setup();
     ground.setSnow(3, []);
