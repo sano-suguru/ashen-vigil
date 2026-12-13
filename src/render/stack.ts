@@ -1557,6 +1557,7 @@ const preps = new WeakMap<VoxelModel, Map<number, LayerPrep>>();
 /**
  * 傷んでいない模型の、向きによらない覚え：置かれているか、上が塞がっているか、隣の空き方、材の向き（along の 1 と 4 を 5・6 ビットに）。
  * 焼く時に向きごとに隣を何度も読み直していたのを、模型ごとに一度だけにする。topZ（建てかけの高さ）ごとに持つ。
+ * 模型は一度焼いたら作り変えない前提（model() は雪まで積もらせてから作り置く）。焼いた後に vox を書き換えると、この覚えが古いまま使われる。
  */
 function layerPrep(m: VoxelModel, topZ: number, present: (x: number, y: number, z: number) => number): LayerPrep {
   let byTop = preps.get(m);
