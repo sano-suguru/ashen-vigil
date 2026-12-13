@@ -120,7 +120,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 66;
+export const SAVE_VERSION = 69;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -743,7 +743,7 @@ export class Game {
         skin: rng.int(0, LOOK_COUNTS.skin - 1),
         cloth: rng.int(0, LOOK_COUNTS.cloth - 1),
       },
-      x, y, dir: 0, heading: Math.PI / 2, moving: false, anim: 0,
+      x, y, heading: Math.PI / 2, moving: false, anim: 0,
       hp: 100, satiety: 80, energy: 90,
       homeId: null, spouseId: null, parents: [null, null], children: [],
       alive: true, origin, record: [], inside: null,

@@ -222,31 +222,40 @@ describe('黒い広がり', () => {
     const g = newGame();
     Funeral.updateBlight(g);
     g.world.blightSafe = [];
-    const b = g.world.blights.slice().sort((p, q) => q.r - p.r)[0];
-    g.world.blights = [b];
-    // 半径の 4 割より内はどこも穢れ、BLIGHT_REACH 倍より外はどこも穢れない。
-    const edges: number[] = [];
-    let islands = 0, holes = 0;
-    for (let i = 0; i < 360; i++) {
-      const a = (i / 360) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-      const at = (d: number) => g.world.blightAt(b.x + c * d, b.y + sn * d);
-      expect(at(b.r * 0.4)).toBe(true);
-      expect(at(b.r * BLIGHT_REACH + 1)).toBe(false);
-      // 中から外へ歩き、最初に穢れの外に出た所が縁。そこより外で穢れに戻れば飛び地、そこより内で外に出ていれば抜けた所。
-      let first = -1, back = false;
-      for (let d = b.r * 0.4; d <= b.r * BLIGHT_REACH; d += 2) {
-        const v = at(d);
-        if (first < 0 && !v) first = d;
-        else if (first >= 0 && v) back = true;
+    // 世界のすべての穢れで確かめる。
+    let out = 0;
+    const all = g.world.blights.slice(), largest = all.slice().sort((p, q) => q.r - p.r)[0];
+    for (const b of all) {
+      g.world.blights = [b];
+      // 半径の 4 割より内はどこも穢れ、BLIGHT_REACH 倍より外はどこも穢れない。
+      const edges: number[] = [];
+      let islands = 0, holes = 0;
+      for (let i = 0; i < 360; i++) {
+        const a = (i / 360) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        const at = (d: number) => g.world.blightAt(b.x + c * d, b.y + sn * d);
+        expect(at(b.r * 0.4)).toBe(true);
+        expect(at(b.r * BLIGHT_REACH + 1)).toBe(false);
+        // 中から外へ歩き、最初に穢れの外に出た所が縁。そこより外で穢れに戻れば飛び地、そこより内で外に出ていれば抜けた所。
+        let first = -1, back = false;
+        for (let d = b.r * 0.4; d <= b.r * BLIGHT_REACH; d += 2) {
+          const v = at(d);
+          if (first < 0 && !v) first = d;
+          else if (first >= 0 && v) back = true;
+        }
+        edges.push(first);
+        if (back) { if (first < b.r) holes++; else islands++; }
       }
-      edges.push(first);
-      if (back) { if (first < b.r) holes++; else islands++; }
+      edges.sort((p, q) => p - q);
+      // 縁の半径は、向きによって半径の 3 割以上の幅で揺れる（ほぼきれいな円にしない）。
+      expect((edges[edges.length - 1] - edges[0]) / b.r).toBeGreaterThan(0.3);
+      expect(edges[edges.length - 1]).toBeGreaterThan(b.r * 1.05);
+      // どの穢れにも飛び地か抜けた所がある。いちばん大きい穢れでは多い（小さい穢れは縁が短く、数が少ない）。
+      expect(islands + holes).toBeGreaterThan(0);
+      if (b === largest) expect(islands + holes).toBeGreaterThan(10);
+      out += edges[edges.length - 1] / b.r;
     }
-    edges.sort((p, q) => p - q);
-    // 縁の半径は、向きによって半径の 3 割以上の幅で揺れる（ほぼきれいな円にしない）。
-    expect((edges[edges.length - 1] - edges[0]) / b.r).toBeGreaterThan(0.3);
-    expect(edges[edges.length - 1]).toBeGreaterThan(b.r * 1.1);
-    expect(islands + holes).toBeGreaterThan(10);
+    // どれも半径より外へ張り出し、ならすと半径の 1.1 倍より外まで（張り出し方はノイズのくじで、一つだけ見ると 1.1 倍に届かない穢れもある）。
+    expect(out / all.length).toBeGreaterThan(1.1);
   });
   test('生きている集落の柵の内側（輪 +40）には穢れが入らず、その外の境はきれいな円の弧ではなく揺れている', () => {
     const g = newGame();

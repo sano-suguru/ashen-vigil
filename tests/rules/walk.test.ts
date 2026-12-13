@@ -257,7 +257,7 @@ describe('人の歩き方（§31）', () => {
     const { gx, gy } = openCell(g, 18);
     moat(g, gx, gy, 10);
     const c = at(gx, gy);
-    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
     const r = someone(g);
     r.job = 'hunter';
@@ -281,7 +281,7 @@ describe('人の歩き方（§31）', () => {
     moat(g, gx, gy, 10);
     const c = at(gx, gy);
     // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
-    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
     expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
     const r = someone(g);
@@ -640,7 +640,7 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     addTree(g, c.x, c.y);
     // 獲物は幹のマスの下の端に倒れている。一番近い立てるマス（上）からは、幹のマスをまたいで 6 より遠い。
     const w = g.world;
-    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
     expect(residentPassable(w, w.cellOf(an.x, an.y))).toBe(false);
     const k = standCell(w, an.x, an.y);
@@ -695,7 +695,7 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
     w.baseVersion++;
     w.navVersion++;
-    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
     const r = someone(g);
     const from = at(gx + 9, gy);
