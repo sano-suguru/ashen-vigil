@@ -2140,11 +2140,16 @@ function watchtower(): VoxelModel {
     }
   }
   // 床
+  // 継ぎ目は隣の板と揃えず、前の板から三〜六段ずらす（一本の線や階段が数枚をまたがない）。
+  const joints: number[] = [];
+  for (let x = 0, j = 2 + Math.floor(hh(0, 0, 1, S) * 12); x <= 14; x++) {
+    joints.push(j);
+    j = 2 + ((j - 2 + 3 + Math.floor(hh(x, 0, 1, S) * 4)) % 12);
+  }
   // 床板は南北に張り（焼く時の板目も南北に入る）、板ごとに継ぎ目の位置が違う。梯子の口（南）から見張り口と警鐘へ人の歩く所は擦れて明るく、火籠（北西の角）の下は煤ける。
   m.box(1, 1, pz, 14, 14, pz, (x, y, z) => {
     if (x === 1 || x === 14 || y === 1 || y === 14) return C.timber[0];
-    // 継ぎ目は隣の板と揃えず、前の板から三〜六段ずらす（一本の線が数枚をまたがない）。
-    const joint = 2 + ((x * 3 + Math.floor(hh(x >> 1, 0, 1, S) * 4) * 2) % 10);
+    const joint = joints[x];
     // 雨ざらしの床板は灰色に焼けるが、上から日を受けて白く飛ばないよう、梁の茶に少し寄せる。
     let c = shade(mix(pick(C.woodGrey, x, y < joint ? 0 : 1, S), C.timber[1], 0.25), y === joint ? 0.72 : 0.86);
     const walk = Math.max(0, 1 - Math.min(Math.abs(x - 7.5), Math.abs(y - 7.5)) / 2.5);

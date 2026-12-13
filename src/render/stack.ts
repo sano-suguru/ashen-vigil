@@ -3,7 +3,6 @@
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { SNOW_STEPS, type ShadeMask } from './snow';
-// 焼く処理の画素ごとの繰り返しで使うので、手元に写す（テストでは読み込んだ値を使うたびに問い合わせになる）。
 // 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
@@ -691,7 +690,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     return col;
   };
   /** 模様の一つ（石・板・瓦）の中心のボクセルの色。同じ素材でなければ -1。 */
-  let colMemo: Int32Array | null = null;
+  let colMemo: Int32Array | null = null, matMemo: Uint8Array | null = null;
   const cellCol = (x: number, y: number, z: number, mat: number): number => {
     if (y < 0 || z < 0 || y >= m.d || z >= m.h) return -1;
     if (x < 0 || x >= m.w) {
@@ -699,15 +698,17 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       const sx = x + m.ox, v = srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
       return v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
     }
-    if (!colMemo) colMemo = new Int32Array(m.w * m.d * m.h).fill(-2);
+    // 色と素材を別に覚える（違う素材で先に問われても、その所の本当の素材で問われた時に色を返せるように）。
+    if (!colMemo) { colMemo = new Int32Array(m.w * m.d * m.h).fill(-2); matMemo = new Uint8Array(m.w * m.d * m.h); }
     const key = m.idx(x, y, z);
     let c = colMemo[key];
     if (c === -2) {
       const v = present(x, y, z);
-      c = v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
+      c = v ? colOf(v, x, y, z) : -1;
       colMemo[key] = c;
+      matMemo![key] = v ? matOf(v) : 0;
     }
-    return c;
+    return c >= 0 && matMemo![key] === mat ? c : -1;
   };
   // 傷んでいない模型は、向きによらない隣の空き方などを模型ごとに一度だけ作って使う（16 の向きで同じ）。
   const prep = !m.src && ruin === 0 && keepH === m.h ? layerPrep(m, topZ, present) : null;

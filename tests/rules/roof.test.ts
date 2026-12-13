@@ -256,8 +256,10 @@ describe('井戸と見張り台', () => {
   test('見張り台の北の胸壁は、雨の集まる角の近くで手すりの下の板が朽ちて欠けている', () => {
     const m = buildModel('watchtower', 0);
     // 手すり（胸壁のいちばん上）の一つ下の段で、北の面（y 1）の角寄り（x 3..5・10..12）に欠けがある。
-    const gaps = [3, 4, 5, 10, 11, 12].filter((x) => !m.get(x, 1, WATCHTOWER_PARAPET_TOP - 1));
-    expect(gaps.length).toBeGreaterThan(0);
+    const gap = (x: number): boolean => !m.get(x, 1, WATCHTOWER_PARAPET_TOP - 1);
+    // 角にいちばん近い板はいつも欠け、見張り口の脇（x 6・9）は残る。
+    expect(gap(3) && gap(12)).toBe(true);
+    expect(gap(6) || gap(9)).toBe(false);
   });
 });
 
