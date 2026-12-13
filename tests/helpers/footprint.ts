@@ -17,7 +17,7 @@ export function fromModel(model: string, variants: number[], s: number): FootRow
     for (let y = 0; y < d; y++)
       for (let x = 0; x < w; x++)
         for (let z = 0; z < m.h; z++) {
-          if (z * s < FOOT_MIN_H - 1e-6 || !m.get(x, y, z)) continue;
+          if ((z - m.buried) * s < FOOT_MIN_H - 1e-6 || !m.get(x, y, z)) continue;
           const i = x + y * w;
           bytes[i >> 3] |= 1 << (i & 7);
           break;

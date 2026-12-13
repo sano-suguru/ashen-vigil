@@ -14,7 +14,7 @@ import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
-import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
+import { treeVariant, GATE_POST, pieceVariant, STAIR_BASE } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -2817,7 +2817,7 @@ export class Renderer {
         const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         // 石段は、地面でなく隣の壁の切れの高さに立てる（上の端が通路に着く。上る者も同じ高さに描く：shownAloft）。
         for (const q of stairParts(pieces ? pieces.n : 1, stairOf(b).mid, b.rot, BUILDING_SCALE)) {
-          const at = pieces ? pieces.at[q.wall] : b, z = cam.groundAt(at.x, at.y) - cam.groundAt(q.x, q.y);
+          const at = pieces ? pieces.at[q.wall] : b, z = cam.groundAt(at.x, at.y) - cam.groundAt(q.x, q.y) - STAIR_BASE * BUILDING_SCALE;
           list.push({ key: keyOf(q.x, q.y), draw: () => this.drawModel(q.model, q.v, q.x, q.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false, false, 0, undefined, z) });
         }
       }
@@ -4269,35 +4269,18 @@ export class Renderer {
   }
 
   /** 石壁の石段と通路の上の者の描く所（render/pieces.ts の onWallZ）。主人公は隣の壁の上へも歩くので、立っている所の壁を探す。 */
-  private shownAloft(g: Game, p: { x: number; y: number; z: number }, perch: Perch): { x: number; y: number; z: number } {
-    const lift = this.cam.ground, b = g.building(perch.bid);
+  private shownAloft(g: Game, p: { x: number; y: number; z: number }, perch: { bid: number; z: number }): { x: number; y: number; z: number } {
+    const lift = this.cam.ground, b = g.building(perch.bid), z = p.z;
     if (!lift || !b || b.type !== 'stonewall') return p;
     // 石段の上では石段の壁（石段の下の端は壁の端より少し外に出る）。壁の上に上がってからは、隣の壁の上へも歩く。
-    const w = p.z < perch.z ? b : wallUnder(g, b, p.x, p.y);
-    return { x: p.x, y: p.y, z: onWallZ(this.piecesOf(w), lift, w, BUILDING_SCALE, p.x, p.y, p.z) };
+    const w = z < perch.z ? b : wallUnder(g, b, p.x, p.y);
+    return { x: p.x, y: p.y, z: onWallZ(this.piecesOf(w), lift, w, BUILDING_SCALE, p.x, p.y, z) };
   }
 
   /**
    * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
    * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
    */
-  /** 高さ z（その所の地面から）の (x, y) が石壁の石段か通路の上なら、そこに立つ者と同じ描く高さ（shownAloft）。ほかは z のまま。 */
-  private onStoneZ(g: Game, x: number, y: number, z: number): number {
-    const lift = this.cam.ground;
-    if (!lift || z <= 0) return z;
-    for (const s of g.settlements) {
-      if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;
-      for (const b of g.bOf(s)) {
-        if (b.type !== 'stonewall' || Math.abs(b.x - x) > b.w || Math.abs(b.y - y) > b.w) continue;
-        const c = Math.cos(b.rot), sn = Math.sin(b.rot), u = (x - b.x) * c + (y - b.y) * sn, v = -(x - b.x) * sn + (y - b.y) * c;
-        // 壁の厚みと、内側の石段の幅の内（石段の下の端は壁の端より少し外に出る）。
-        if (Math.abs(u) > b.w / 2 + STAIR_OVER || v < -b.d / 2 || v > STAIR_EDGE) continue;
-        return onWallZ(this.piecesOf(b), lift, b, BUILDING_SCALE, x, y, z);
-      }
-    }
-    return z;
-  }
-
   private drawBodyAloft(g: Game, time: number): void {
     const k = g.body, e = heroAloft(g)!, pr = this.heroShown(g)!, cl = heroLook(g);
     const ladder = cl?.ladder ?? null, climbing = !!cl;
@@ -4661,7 +4644,8 @@ export class Renderer {
       // 広く覆う物（なぎ払い・灰・瘴気）と空を渡る群れ、飛ぶ矢・石（それぞれで測る）は除く。
       if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > f.z + 2) continue;
       // 石壁の石段と通路の上で散る血は、体と同じく壁の切れの高さから（落ちる面も、体の立つ面）。
-      const s = cam.toScreen(f.x, f.y, f.kind === 'blood' && (f.fall ?? f.z) < f.z ? this.onStoneZ(g, f.x, f.y, f.z) : f.z);
+      // 高い所で散った血は、体と同じだけずらす（石壁の石段と通路の上では、体を壁の切れの高さに描く：shownAloft）。
+      const s = cam.toScreen(f.x, f.y, f.perch ? f.z + this.shownAloft(g, { x: f.x, y: f.y, z: f.perch.body }, f.perch).z - f.perch.body : f.z);
       switch (f.kind) {
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
@@ -5758,6 +5742,3 @@ function wallUnder(g: Game, b: Building, x: number, y: number): Building {
   }
   return best;
 }
-
-/** 石壁の内側の石段の、壁の端より外へ出る長さと、内の縁（壁の線から。game/watch.ts の stairOf・STAIR_FACE）。 */
-const STAIR_OVER = 1.5 * BUILDING_SCALE, STAIR_EDGE = 6 * BUILDING_SCALE;

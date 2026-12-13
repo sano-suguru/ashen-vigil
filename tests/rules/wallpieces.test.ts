@@ -1,6 +1,6 @@
 // 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の cutPiece）。
 import { describe, expect, test } from 'vitest';
-import { buildModel, pieceSpan, pieceRange, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
+import { buildModel, pieceSpan, pieceRange, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS, STAIR_BASE } from '../../src/art/models';
 import { pieceBase, wallPieces, ropeSplit, ropeSpans, stairParts, onWallZ, pieceAt, PIECE_RISE, ROPE_MIN } from '../../src/render/pieces';
 import { stairOf } from '../../src/game/watch';
 import type { Building } from '../../src/game/types';
@@ -8,12 +8,12 @@ import { BUILDING_SCALE } from '../../src/game/constants';
 import { model as stackModel } from '../../src/render/stack';
 
 describe('切れの模型', () => {
-  test('切れを並べ直すと元の模型になり、継ぎ目ごとに一列だけ重なる（柵と、透けて描く切れは重ねない）', () => {
+  test('切れを並べ直すと元の模型になり、継ぎ目ごとに一列だけ重なる（柵・石段と、透けて描く切れは重ねない）', () => {
     // 切れごとに焼いた絵は画素の揃い方が違うので、重ねないと継ぎ目に隙間が透ける。
     for (const base of PIECE_BASES)
       for (const tight of [false, true])
         for (let v = 0; v < MODEL_VARIANTS[base]; v++) {
-        const whole = buildModel(base, v), lap = !tight && base !== 'palisade' ? 1 : 0;
+        const whole = buildModel(base, v), lap = !tight && base !== 'palisade' && base !== 'wallstair' ? 1 : 0;
         for (const n of PIECE_COUNTS[base].slice(1)) {
           let x0 = 0;
           for (let p = 0; p < n; p++) {
@@ -182,6 +182,13 @@ describe('坂の石壁の石段（§36）', () => {
     // 壁の上に立つ所（壁の真ん中）は、通路の切れの高さ。
     expect(lift(wall.x, wall.y) + onWallZ(pc, lift, wall, S, wall.x, wall.y, WALL_Z)).toBeCloseTo(stand[stand.length - 1] + WALL_Z, 6);
     expect(pieceAt(pc.n, W, S, wall.x, wall.y, wall.rot, wall.x, wall.y)).toBe(pc.n / 2 - 1);
+  });
+
+  test('石段の下には地面に埋める石積みがあり、どの列も埋めた高さまで詰まっている', () => {
+    // 石段は壁の線の地面の高さに立つので、内へ下る坂では下が浮く。埋めた石積みでその隙間を塞ぐ。
+    const m = buildModel('wallstair', 0);
+    expect(m.buried).toBe(STAIR_BASE);
+    for (let x = 0; x < m.w; x++) for (let y = 0; y < m.d; y++) for (let z = 0; z <= STAIR_BASE; z++) expect(m.get(x, y, z), `${x},${y},${z}`).toBeTruthy();
   });
 
   test('地面にいる者と切らない壁の上の者は、その所の地面と壁の高さのまま', () => {

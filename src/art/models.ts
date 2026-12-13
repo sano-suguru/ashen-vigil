@@ -228,10 +228,11 @@ export function pieceOf(code: number): { base: PieceBase; v: number; n: number; 
  * 切れごとに焼いた絵は画素の揃い方が違い、重ねないと継ぎ目に隙間が透ける。延ばすのは地面に立つ所（脚・踏み段）のない列の側
  * （立つ所の列を隣の切れの高さで重ねると、その所だけ段が割れて見える）。どちらにもあれば右の切れの列へ延ばす。
  * 柵は重ねない（どの列にも杭が立ち、重ねると隣の高さに杭の半分が残る。杭と杭の間の細い隙間は、もともと杭の境に見える）。
+ * 石段も重ねない（どの列も踏み面で、重ねると隣の高さに踏み面が二重に出る。切れ目はもともと踏み面の段の境）。
  * 透けて描く時（tight）も重ねない（重ねた列だけ二度塗られて濃くなる）。
  */
 export function pieceRange(base: PieceBase, n: number, p: number, tight = false): [number, number] {
-  if (tight || base === 'palisade') return pieceSpan(MODEL_W[base], n, p);
+  if (tight || base === 'palisade' || base === 'wallstair') return pieceSpan(MODEL_W[base], n, p);
   const key = `${base}:${n}:${p}`;
   let r = ranges.get(key);
   if (!r) {
@@ -1872,16 +1873,23 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
-/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。 */
+/**
+ * 石段の下の、地面に埋めて描く石積みの高さ（ボクセル）。石段は隣の壁の切れの高さに立てる（render/pieces.ts の stairParts）ので、
+ * 壁の線より低い所では石段の下が浮く。埋めた分で、その隙間を塞ぐ（地面の高さの所は、手前の地面に隠れる）。
+ */
+export const STAIR_BASE = 4;
+
+/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。下の STAIR_BASE は地面に埋める。 */
 function wallStair(): VoxelModel {
-  const m = new VoxelModel(16, 3, 16);
+  const B = STAIR_BASE, m = new VoxelModel(16, 3, 16 + B);
   const S = 611;
   for (let x = 0; x < 16; x++) {
-    const top = Math.min(15, x + 1);
-    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < 3 ? 1 : 0, dark: true }));
+    const top = Math.min(15, x + 1) + B;
+    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < B + 3 ? 1 : 0, dark: true }));
     // 踏み面は明るい板石。
     m.box(x, 0, top, x, 2, top, (xx, y, z) => jit(pick(C.stoneLight, xx >> 1, y, S), xx, y, z, 0.05));
   }
+  m.buried = B;
   return m;
 }
 

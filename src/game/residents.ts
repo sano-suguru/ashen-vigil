@@ -3205,7 +3205,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   // 家の中で壁越しに啜られた血は、外からは見えない（描けば屋根の上に出る）。
   if (r.inside == null) {
     const at = Watch.bleedOf(g, r);
-    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot, at.perch);
   }
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。

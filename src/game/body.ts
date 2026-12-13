@@ -484,7 +484,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。血は描く所から、打った者から離れる向きへ飛ぶ。
     const at = Watch.heroBleed(g);
-    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 10, 0.5, awayFrom(at.x, at.y, bleedFrom), at.surface, at.foot, at.perch);
   }
   if (k.hp <= 0) bodyDown(g);
 }
