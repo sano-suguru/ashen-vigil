@@ -360,11 +360,13 @@ describe('誓いを破る（§29）', () => {
     run(g, 1);
     const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
     Residents.leave(g, far); // 家の中なら出てから、遠く（祭壇や墓所のあたり）へ
-    far.x = s.x + ringR(s) + 400; far.y = s.y;
+    far.x = s.x + Math.max(ringR(s) + 220, 410) + 300; far.y = s.y; // 打って出る所・畑の置かれる所より外
     s.lossDay = undefined;
     Residents.die(g, far, '屍者に襲われた', false, true);
     expect(s.lossDay).not.toBe(g.clock.day);
-    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
+    const near = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, near);
+    near.x = s.x + ringR(s) + 100; near.y = s.y; // 柵のすぐ外（打って出た所）
     Residents.die(g, near, '屍者に襲われた', false, true);
     expect(s.lossDay).toBe(g.clock.day);
   });

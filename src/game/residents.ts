@@ -3299,8 +3299,8 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
-/** 輪の外でも、ここまでなら「その集落で」殺されたとみなす遠さ（打って出た守り手・柵の外の小屋のあたり）。 */
-const LOSS_NEAR = 120;
+/** 畑・墓地の置かれる所より外でも、ここまでなら「その集落で」殺されたとみなす遠さ（畑の縁・柵の外の小屋のあたり）。 */
+const LOSS_NEAR = 60;
 
 /**
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
@@ -3346,9 +3346,10 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   g.stats.deaths++;
   // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
   //   日付で覚える。
-  //   その集落で（輪の内か、そのすぐ外で）殺された時だけ（祭壇・墓所へ出向いた騎士や主人公が倒れても、集落が夜襲で人を失ったのではない）。
+  //   その集落の土地で殺された時だけ（祭壇・墓所へ出向いた騎士や主人公が倒れても、集落が夜襲で人を失ったのではない）。土地は、いちばん
+  //   外の出来上がった柵から打って出られる所までと、畑・墓地の置かれる所まで。
   const ls = sOf(g, r);
-  if (ls && g.night && foe && dist(r.x, r.y, ls.x, ls.y) <= ringR(ls) + LOSS_NEAR) ls.lossDay = g.clock.day;
+  if (ls && g.night && foe && dist(r.x, r.y, ls.x, ls.y) <= Math.max(Sortie.fenceR(g, ls) + Watch.FRONT.see, FIELD_R + LOSS_NEAR)) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
