@@ -274,10 +274,19 @@ function heroGuards(g: Game, s: Settlement): boolean {
 }
 
 /** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
+/**
+ * 守り切った夜に一人斃れる見込みの上限と、斃れ始める押され具合（強さ ÷ 守り）。一人ずつ動かす夜を、主人公が何もしないで
+ * 22 のシード・20 日流して測った平均に合わせた（押され具合が上がるほど増え、守りと並ぶ頃に一晩 0.3 人ほど）。
+ */
+const HOLD_LOSS = 0.35, HOLD_FROM = 0.3;
+
 export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSize): void {
   const def = defenseOf(g, s);
   const excess = power - def;
   const own = g.bOf(s);
+  // 守り切った夜も、押されるほど前に立つ者が斃れることがある（一人ずつ動かす夜は、守りが勝っていても柵のどこかが破られ、そこで
+  //   戦った見張りや騎士が斬られる。数字の夜だけ死者が出ないと、主人公のそばの集落だけが厳しくなる）。
+  const holdLoss = def > 0 && g.rng.chance(HOLD_LOSS * Math.min(1, Math.max(0, (power / def - HOLD_FROM) / (1 - HOLD_FROM))));
   if (excess <= 0) {
     // 守り切った。柵が少し傷む。
     const wall = own.filter((b) => isWall(b.type) && isStanding(b));
@@ -285,11 +294,11 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
       const w = g.rng.pick(wall);
       w.hp = Math.max(1, w.hp - power * 4);
     }
-    return;
+    if (!holdLoss) return;
   }
   const lines: string[] = [];
   // 建物が破られる（柵・門から、次に家）。
-  let breaks = Math.floor(excess / 5 + g.rng.next());
+  let breaks = excess > 0 ? Math.floor(excess / 5 + g.rng.next()) : 0;
   const walls = own.filter((b) => isWall(b.type) && isStanding(b));
   const houses = own.filter((b) => (b.type === 'house' || b.type === 'storehouse' || b.type === 'smithy') && isStanding(b));
   let broke = 0;
@@ -318,7 +327,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
-  let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
+  const lost = excess > 0 ? Math.floor(excess / 9 + g.rng.next() * 0.7) : 0;
+  let deaths = Math.max(0, Math.max(lost, holdLoss ? 1 : 0) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
   // 大群の夜は、騎士が倒れる確率が上がる。
   // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より確率を下げる（§33 の 13）。
   if (size === 'horde' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.12)) deaths = 1;

@@ -410,6 +410,12 @@ export function hordeMul(g: Game, s: Settlement): number {
 }
 
 /**
+ * 夜襲の強さ全体にかける倍率。数字の夜襲が守り切った夜にも人を失うようにした時（life.ts の resolveRaid）、世界の厳しさが前と
+ * 同じになるよう、22 のシード・30 日で落ちた集落と生き残った人の数を見て合わせた。
+ */
+const RAID_SCALE = 0.65;
+
+/**
  * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
  * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
  * ほかの夜は静かな夜・ふつう・騒がしい夜の小さな揺らぎがある（§33 の 14）。
@@ -420,7 +426,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const age = ageOf(g, s);
   // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
   // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
-  const base = 2 + growth(age) + near * 0.5;
+  const base = (2 + growth(age) + near * 0.5) * RAID_SCALE;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
   // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
