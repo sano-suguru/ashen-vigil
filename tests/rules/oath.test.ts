@@ -10,7 +10,7 @@ import * as Npc from '../../src/game/npc';
 import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
-import { RAID_RANGE } from '../../src/game/constants';
+import { ringR } from '../../src/game/ring';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -358,9 +358,9 @@ describe('誓いを破る（§29）', () => {
     const s = g.home;
     jumpToDusk(g);
     run(g, 1);
-    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
-    Residents.leave(g, far); // 家の中なら出てから、遠くへ
-    far.x = s.x + RAID_RANGE + 600; far.y = s.y;
+    const far = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
+    Residents.leave(g, far); // 家の中なら出てから、遠く（祭壇や墓所のあたり）へ
+    far.x = s.x + ringR(s) + 400; far.y = s.y;
     s.lossDay = undefined;
     Residents.die(g, far, '屍者に襲われた', false, true);
     expect(s.lossDay).not.toBe(g.clock.day);

@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -3299,6 +3299,9 @@ export function evacuate(g: Game, b: Building): void {
   b.occupants = [];
 }
 
+/** 輪の外でも、ここまでなら「その集落で」殺されたとみなす遠さ（打って出た守り手・柵の外の小屋のあたり）。 */
+const LOSS_NEAR = 120;
+
 /**
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
  * 襲撃の和らぎと、騎士の誓いの判定に効く）。
@@ -3343,9 +3346,9 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   g.stats.deaths++;
   // 夜の敵に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。数字の夜襲・遠くの人狼は夜明けに決まるので、そちらがその夜の
   //   日付で覚える。
-  //   その集落で殺された時だけ（祭壇へ出向いた騎士・主人公が遠くで倒れても、集落が夜襲で人を失ったのではない）。
+  //   その集落で（輪の内か、そのすぐ外で）殺された時だけ（祭壇・墓所へ出向いた騎士や主人公が倒れても、集落が夜襲で人を失ったのではない）。
   const ls = sOf(g, r);
-  if (ls && g.night && foe && dist(r.x, r.y, ls.x, ls.y) <= RAID_RANGE) ls.lossDay = g.clock.day;
+  if (ls && g.night && foe && dist(r.x, r.y, ls.x, ls.y) <= ringR(ls) + LOSS_NEAR) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
