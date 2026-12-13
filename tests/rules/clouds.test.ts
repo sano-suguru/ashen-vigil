@@ -1,12 +1,12 @@
 // 地面を流れる雲の影（設計書 §24「空」）：雲の量は天候と日で決まり、晴れでも雲ひとつない日がある。描画の側の決まりだが、量の決め方と、
-// 日の影を薄める雲の影の絵（sunMask）を使い回しても、毎フレーム作った絵と同じに見えることを確かめる。
+// 日の影を薄める雲の影の絵（sunMask）が地面の雲の影と同じ所・同じ幅で薄め、使い回しても毎フレーム作った絵と同じに見えることを確かめる。
 import { describe, expect, test } from 'vitest';
-import { coverCut, daySky, windAngle, CLOUD_MIX, SKY, Clouds } from '../../src/render/clouds';
+import { coverCut, daySky, windAngle, texData, CLOUD_MIX, CLOUD_TEX, CLOUD_SOFT, CLOUD_SHARP, SKY, Clouds } from '../../src/render/clouds';
 import { Camera } from '../../src/render/camera';
 import { newGame } from '../helpers/game';
 
 // 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
-const MIX = CLOUD_MIX;
+const MIX = CLOUD_MIX, TEXN = CLOUD_TEX, SOFT = CLOUD_SOFT, SHARP = CLOUD_SHARP;
 
 describe('雲の影', () => {
   test('切り目で切ると、影に入る割合が雲の量になる（二枚の模様を重ねても）', () => {
@@ -54,7 +54,58 @@ describe('日の影を薄める雲の影の絵', () => {
     const at = (a: number, b: number) => img.data[(Math.min(ih - 1, Math.max(0, b)) * iw + Math.min(iw - 1, Math.max(0, a))) * 4 + 3] / 255;
     return ((at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay) * mk.fade;
   };
+  /**
+   * 地面の雲の影（仕上げのシェーダー）の濃さ 0..1。仕上げと同じく、模様を重ねて切り目でやわらかく切った値を画面の 4 分の 1 の絵（sky）の
+   * 点ごとに求め、なめらかに読んでから変わり目を狭める。
+   */
+  const ground = (p: ReturnType<Clouds['params']>, tex: Uint8Array, w: number, h: number) => {
+    const read = (ch: number, u: number, v: number) => {
+      const fx = u * TEXN - 0.5, fy = v * TEXN - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+      const at = (a: number, b: number) => tex[((((b % TEXN) + TEXN) % TEXN) * TEXN + (((a % TEXN) + TEXN) % TEXN)) * 4 + ch] / 255;
+      return (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
+    };
+    const sw = Math.ceil(w / 4), sh = Math.ceil(h / 4), soft = new Float32Array(sw * sh);
+    for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
+      const sx = (i + 0.5) / sw, sy = (j + 0.5) / sh;
+      const a = read(0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
+      const b = read(1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
+      const t = Math.min(1, Math.max(0, (b + (a - b) * MIX - (p.cut - SOFT)) / (2 * SOFT)));
+      soft[j * sw + i] = t * t * (3 - 2 * t);
+    }
+    return (x: number, y: number): number => {
+      const fx = (x / w) * sw - 0.5, fy = (y / h) * sh - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+      const at = (i: number, j: number) => soft[Math.min(sh - 1, Math.max(0, j)) * sw + Math.min(sw - 1, Math.max(0, i))];
+      const s = (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
+      return Math.min(1, Math.max(0, (s - 0.5) * SHARP + 0.5));
+    };
+  };
   const sky = (c: Inner, spd: number) => { Object.assign(c, { started: true, cov: 0.5, k: 0.36, night: 1, ang: 0.7, spd }); c.drift(0); };
+
+  test.each([[W, H], [W * 2, H * 2]])('物の影は、地面の雲の影と同じ所で、同じ狭い幅で薄れる（%i×%i）', (W, H) => {
+    const cam = new Camera();
+    cam.w = W; cam.h = H; cam.fit(H); cam.x = 3000; cam.y = 1500; cam.angle = cam.aim();
+    const C = new Clouds(), c = C as unknown as Inner;
+    sky(c, 24);
+    c.cov = 0.3;
+    C.sunMask(cam, W, H);
+    const fade = c.mask.fade, at = ground(C.params(cam, W, H), texData(), W, H);
+    // 地面の影の外（まわり R 画素まで日なた）では薄めず、内（まわりまで影）ではすっかり薄める。変わり目の中は地面と同じ濃さに近い。
+    // 画素の細かい画面では、模様も縁も同じ割合で大きく写るので、R も同じ割合で広げる。
+    const R = 3 * (W / 1600);
+    let out = 0, inn = 0, edge = 0, sum = 0;
+    for (let y = 7; y < H; y += 9) for (let x = 7; x < W; x += 9) {
+      let lo = 1, hi = 0;
+      for (const [dx, dy] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) { const v = at(x + dx, y + dy); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      const got = smooth(c, x, y) / fade, g = at(x, y);
+      if (hi === 0) { out++; expect(got).toBeLessThan(0.02); expect(C.coverAt(x, y)).toBe(0); }
+      else if (lo === 1) { inn++; expect(got).toBeGreaterThan(0.98); }
+      else { edge++; sum += Math.abs(got - g); }
+    }
+    expect(out).toBeGreaterThan(100);
+    expect(inn).toBeGreaterThan(100);
+    expect(edge).toBeGreaterThan(20);
+    expect(sum / edge).toBeLessThan(0.06);
+  });
 
   test('カメラと雲が動いても、毎フレーム作り直した絵とほぼ同じ濃さで、作り直すのはたまにだけ', () => {
     const cam = new Camera();
@@ -79,6 +130,24 @@ describe('日の影を薄める雲の影の絵', () => {
       expect(max).toBeLessThan(0.15);
       expect(r.maskBuilds).toBeLessThan(frames / 3);
     }
+  });
+
+  test('雲の量が変わる間も、使い回した絵の縁は作り直した絵とほぼ同じ', () => {
+    const cam = new Camera();
+    cam.w = W; cam.h = H; cam.fit(H); cam.x = 3000; cam.y = 1500; cam.angle = cam.aim();
+    const R = new Clouds(), F = new Clouds(), r = R as unknown as Inner, f = F as unknown as Inner;
+    sky(r, 24);
+    let max = 0;
+    for (let i = 0; i < 120; i++) {
+      // 春と夏の晴れや天候の移り変わりのように、雲の量がゆっくり増える。
+      r.cov += 0.00005;
+      r.drift(0);
+      Object.assign(f, { started: true, cov: r.cov, k: r.k, night: r.night, ang: r.ang, spd: r.spd, offX: r.offX, offY: r.offY, shown: r.shown, maskAt: null });
+      R.sunMask(cam, W, H);
+      F.sunMask(cam, W, H);
+      for (let y = 15; y < H; y += 30) for (let x = 15; x < W; x += 30) max = Math.max(max, Math.abs(smooth(r, x, y) - smooth(f, x, y)));
+    }
+    expect(max).toBeLessThan(0.05);
   });
 
   test('向きや寄せが変わると作り直し、雲のかからない所は薄めない', () => {
