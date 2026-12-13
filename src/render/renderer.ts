@@ -7,12 +7,13 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { padSpots, padsKey } from './lift';
+import { pieceBase, wallPieces, ropeSplit, ropeSpans, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { SnowPrints, type Walker, type Feet } from './prints';
-import { getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
-import { treeVariant, GATE_POST } from '../art/models';
+import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
+import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -23,8 +24,8 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
-import { RELIC, DROP_KINDS } from '../art/scatter';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
@@ -33,7 +34,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -123,6 +124,8 @@ const BUBBLE_LH = 16;
 const BUBBLE_PAD_X = 5, BUBBLE_PAD_Y = 3;
 /** 人物の火の影の、向きと長さ（高さ 1 あたりの伸び）を丸める刻み。 */
 const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
+/** 閉ざした家の寝床の真ん中（家の模型の真ん中から、向きに沿った横 u・前後 v。art/scatter.ts の barredHut）と、藁の上の高さ。 */
+const BED_U = 0.5, BED_V = 0.5, BED_Z = 4;
 /** 場面の鴉の描く大きさ（模型に掛ける）。 */
 const CROW_SCALE = 1.3;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
@@ -177,6 +180,9 @@ const viewHas = inView_;
 import { SmokeField } from './smoke';
 import { passersby } from './passersby';
 import * as Wx from '../game/weather';
+
+/** 杭と縄の一辺（真ん中・向き・長さ・杭の揃わなさのシード）。 */
+type RopeSide = { x: number; y: number; rot: number; len: number; seed: number };
 
 /** 人の体力バー：減った所は暗い赤、残りは明るい赤（§40）。 */
 const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
@@ -281,7 +287,7 @@ function treeLook(g: Game, p: Prop, season: number): number {
 }
 
 // 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
-const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__;
+const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];
 /** 雪の溶ける所と陰の変わり目を見直す間（フレーム）。 */
@@ -512,6 +518,8 @@ export class Renderer {
   private shadowCtx: CanvasRenderingContext2D | null = null;
   /** 影の絵に雲の影を引いた写し（雲は毎フレーム流れるので、影の絵は残したまま、こちらで引く）。 */
   private shadowWork: HTMLCanvasElement | null = null;
+  /** 雲の影がかかる、日の影の四角（boxes の中の位置）。毎フレーム使い回す。 */
+  private veiled: number[] = [];
   /** このフレームに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
   private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
@@ -648,7 +656,7 @@ export class Renderer {
     if (snow) this.warmSpots(g, snow);
     this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE);
     this.builds.clear();
-    this.fallAt.clear();
+    this.fallAt.clear(); this.fallSets.clear(); this.fallPieces.clear(); this.pieceCache = new WeakMap(); this.ropeSplits.clear();
     this.sites.clear();
     this.builtAt.clear();
     this.piles.clear();
@@ -716,6 +724,29 @@ export class Renderer {
     this.cam.fit(h);
     this.dark.width = Math.ceil(this.canvas.width / 2);
     this.dark.height = Math.ceil(this.canvas.height / 2);
+  }
+
+  /** 沈んでいる途中の物ごとの、崩れの絵を焼く組の数（一枚絵は 1、切って立てる物は切れの数）。 */
+  private fallSets = new Map<number, number>();
+  /** 沈んでいる途中の物ごとの、崩れ始めた時の切り方（切らない物は null）。 */
+  private fallPieces = new Map<number, Pieces | null>();
+  /** 切って立てる物の切り方。地面の高さが変わったら（土台を据え直した・崖を片付けた：Ground.liftGen）測り直す。 */
+  private pieceCache = new WeakMap<Building, Pieces & { ver: number }>();
+
+  /** 坂に立つ柵・石壁・踏み台の、切る数と切れの真ん中（render/pieces.ts）。切らない物は null。 */
+  private piecesOf(b: Building): Pieces | null {
+    // 崩れ落ちている間は、崩れ始めた時の切り方のまま（途中で地面が測り直されて切る数が変わると、焼いた段の絵が合わなくなる）。
+    const falling = this.fallPieces.get(b.id);
+    if (falling !== undefined) return falling;
+    const lift = this.cam.ground, base = pieceBase(b.type);
+    if (!lift || !base || !this.ground) return null;
+    let e = this.pieceCache.get(b);
+    const ver = this.ground.liftGen;
+    if (!e || e.ver !== ver) {
+      e = { ver, ...wallPieces(base, lift, b.x, b.y, b.rot, Math.round(b.w / BUILDING_SCALE), BUILDING_SCALE) };
+      this.pieceCache.set(b, e);
+    }
+    return e.n > 1 ? e : null;
   }
 
   /** 土台の物の一覧を最後に合わせた時の、建物の一覧と、土台を据える物の印（padsKey）。変わった時だけ合わせ直す。 */
@@ -2165,8 +2196,12 @@ export class Renderer {
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
     this.frameCloudMask = !!mask;
+    // 雲の影がかかっていない四角は引かない（引いても変わらない。晴れて雲の少ない日は、写しを作らずに済むことも多い）。
+    const veiled = this.veiled;
+    veiled.length = 0;
+    if (mask) for (let i = 0; i < boxes.length; i += 4) if (this.clouds.coversIn(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3])) veiled.push(i);
     let src = cv;
-    if (mask || figs.cvs.length) {
+    if (veiled.length || figs.cvs.length) {
       const wk = (this.shadowWork ??= document.createElement('canvas'));
       const wc = wk.getContext('2d')!;
       wc.setTransform(1, 0, 0, 1, 0, 0);
@@ -2192,15 +2227,17 @@ export class Renderer {
       wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
       for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
-      if (mask) wc.globalCompositeOperation = 'destination-out';
-      wc.imageSmoothingEnabled = true;
-      // 雲の影の絵は画面いっぱいに引き伸ばす。四角ごとに、その四角に写る所だけを引き伸ばして引く。
-      if (mask) {
-        const kx = mask.width / W, ky = mask.height / H;
-        for (let i = 0; i < boxes.length; i += 4) {
+      // 雲の影の絵は画面いっぱいに引き伸ばす。雲のかかる四角ごとに、その四角に写る所だけを引き伸ばして引く。
+      if (mask && veiled.length) {
+        wc.globalCompositeOperation = 'destination-out';
+        wc.imageSmoothingEnabled = true;
+        wc.globalAlpha = mask.fade;
+        const { kx, ky, x0, y0 } = mask;
+        for (const i of veiled) {
           const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
-          wc.drawImage(mask, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
+          wc.drawImage(mask.cv, (x - x0) * kx, (y - y0) * ky, w * kx, h * ky, x, y, w, h);
         }
+        wc.globalAlpha = 1;
       }
       wc.globalCompositeOperation = 'source-over';
       src = wk;
@@ -2217,6 +2254,38 @@ export class Renderer {
     sc.setTransform(1, 0, 0, 1, 0, 0);
     const b = this.shadowBoxes;
     for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  }
+
+  /**
+   * 閉ざした家の寝床の骸を、家の内の形（壁のいちばん低い上の縁の高さで見た、壁の内側の四角）で切って描く。
+   * 骸は家の後に重ねるので、切らないと手前の壁の上に骸がかかる。壁の内の形の中なら、手前の壁より奥で、奥の壁より手前にある。
+   */
+  private drawBed(it: { x: number; y: number; rot: number }, bed: { sp: ReturnType<typeof abedFigure>; x: number; y: number }): void {
+    // 家の模型は 16 の向きに丸めて焼くので、切る形も同じ向きで、焼いた絵と同じ写し方（stack.ts の bake）で画面に置く（カメラを回している間もずれない）。
+    const A = angleIndex(this.cam.angle + it.rot) * ((Math.PI * 2) / ANGLE_STEPS), c = Math.cos(A), sn = Math.sin(A), k = this.cam.zoom, ctx = this.ctx;
+    const o = this.cam.toScreen(it.x, it.y, HUT_WALL_Z), path = new Path2D();
+    [[-HUT_IN_U, -HUT_IN_V], [HUT_IN_U, -HUT_IN_V], [HUT_IN_U, HUT_IN_V], [-HUT_IN_U, HUT_IN_V]].forEach(([u, v], i) => {
+      const px = o.x + (u * c - v * sn) * k, py = o.y + (u * sn + v * c) * SQ * k;
+      if (i) path.lineTo(px, py); else path.moveTo(px, py);
+    });
+    path.closePath();
+    ctx.save(); ctx.clip(path);
+    const nOn = this.normalsOn && ctx === this.sctx;
+    if (nOn) { this.nctx.save(); this.nctx.clip(path); }
+    this.drawSprite(bed.sp, bed.x, bed.y, BED_Z);
+    if (nOn) this.nctx.restore();
+    ctx.restore();
+  }
+
+  /**
+   * 閉ざした家の寝床に横たわる骸の絵と場所（寝床は家の横の向きに長い）。家の模型も人の絵も、カメラの回りを含めて同じ 16 の向きに丸めて
+   * 焼くので、家の向きを 16 の向きに揃えておけば（world.ts）、カメラを回している間も骸は寝床に沿う。
+   * 家の後ろに主人公がいる時、骸は主人公の上に描かれるが、隠れた主人公の輪郭は家の形の所に一番上の層で描く（endXray）ので、骸の上にも出る。
+   */
+  private bedOf(it: { x: number; y: number; rot: number }, i: number): { sp: ReturnType<typeof abedFigure>; x: number; y: number } {
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot);
+    const step = viewStep(worldStep(it.rot), this.cam.angle);
+    return { sp: abedFigure(i % 2 ? 'm' : 'f', 'elder', step), x: it.x + BED_U * c - BED_V * sn, y: it.y + BED_U * sn + BED_V * c };
   }
 
   /**
@@ -2402,7 +2471,15 @@ export class Renderer {
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
     const kp = heroPose(g), he = kp ? heroAloft(g) : null;
     const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
-    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
+    // 上っている物の奥行き（切って立てる物は、立っている所のいちばん近い切れ。手前の家や木に隠れる所では隠れる）。
+    const onKey = (b: Building, x: number, y: number) => {
+      const pc = this.piecesOf(b);
+      if (!pc) return keyOf(b.x, b.y);
+      let best = pc.at[0];
+      for (const a of pc.at) if (Math.hypot(a.x - x, a.y - y) < Math.hypot(best.x - x, best.y - y)) best = a;
+      return keyOf(best.x, best.y);
+    };
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? onKey(kOn, kp.x, kp.y) + 1 : -Infinity) : keyOf(kn.x, kn.y); // ほかの物と同じく、持ち上げる前の高さで並べる
     // 景色だけの時（これまでの早送り）は主人公を描かないので、抜かない。
     this.cutHero = kn.inside == null && !this.scenery;
     // 物（木・岩・墓石・廃墟）。
@@ -2481,18 +2558,21 @@ export class Renderer {
       return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
     };
     g.world.sceneItems.forEach((it, i) => {
-      // 空の蔵は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、縁のどこかが集落に覆われたら隠す（塞ぐのをやめる world.ts と同じ決まり）。
-      const shed = it.thing === 'granary';
+      // 建物の場面の物（空の蔵・鐘の台・閉ざした家）は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、
+      // 縁のどこかが集落に覆われたら隠す（塞ぐのをやめる world.ts と同じ決まり）。
+      const shed = !!SOLID_SCENE_[it.thing];
       if (!inView(it.x, it.y, shed ? PROP_MARGIN : 20)) return;
       if (it.purified && !g.world.sites[it.site]?.purified) return;
+      if (it.cleared) return; // 集落に覆われて片付いた物（建物と、鐘の台と共に片付いた綱を握る骸）
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
-      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved') {
+      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
-        // 飢えた骸は置いた向きのまま描く（重ならない向きを world.ts で選んでいる）。
-        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(it.thing === 'starved' ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
+        // 飢えた骸と鐘を鳴らし続けた者は、置いた向きのまま描く（重ならない向き・綱を握る向きを world.ts で選んでいる）。
+        const asLaid = it.thing === 'starved' || it.thing === 'forsaken';
+        const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(asLaid ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
-        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : shroudFigure(sex, age, step);
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
@@ -2500,15 +2580,18 @@ export class Renderer {
       // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
-      if (it.thing === 'breach' || it.thing === 'charbeam' || it.thing === 'granary' || it.thing === 'crow') {
-        // 破られた囲い・焼け落ちた梁・空の蔵・とまった鴉は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
-        // 空の蔵は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
+      if (it.thing === 'breach' || it.thing === 'charbeam' || shed || it.thing === 'crow') {
+        // 破られた囲い・焼け落ちた梁・建物・とまった鴉は高さのある物なので、平たい小物と違い、陰をつけて影を落とす（平たく描くと暗い地面に沈む）。
+        // 建物は人の背丈ほどあるので、背の高い物と同じく、手前で主人公を隠す時は主人公の形に抜いて見せる。
         // 鴉は骸と並べて読めるよう、模型より一回り大きく描く（小さいと暗い地面の点にしか見えない）。
-        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), occ = it.thing === 'granary', see = occ && key > kKey, sc = it.thing === 'crow' ? CROW_SCALE : 1;
+        const a = cam.angle + it.rot, key = keyOf(it.x, it.y), see = shed && key > kKey, sc = it.thing === 'crow' ? CROW_SCALE : 1;
+        // 閉ざした家の寝床の骸は、家の壁と床の上に描く（別に並べると、家の床が骸の上に塗られる）。頭は寝床の奥の端。
+        const bed = it.thing === 'barredhut' ? this.bedOf(it, i) : null;
         list.push({ key, draw: () => {
-          this.occluding = occ;
+          this.occluding = shed;
           this.drawModel(name, variant, it.x, it.y, a, 0, 1, 1, sc, see);
           this.occluding = false;
+          if (bed) this.drawBed(it, bed);
         }, shadow: () => this.castShadow(name, variant, it.x, it.y, a, 0, 1, sc) });
         return;
       }
@@ -2603,7 +2686,32 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       const occ = !BUILD_DEFS[b.type].walkable;
       const scaffold = this.scaffoldOf(b, ex.time);
-      list.push({ key, draw: () => {
+      const pieces = this.piecesOf(b);
+      if (pieces) {
+        // 坂に立つ柵・石壁・踏み台は、切れごとにその所の地面に立て、その所の前後で並べる（render/pieces.ts）。
+        const base = pieceBase(b.type)!;
+        let top = -Infinity;
+        pieces.at.forEach((at, p) => {
+          const pk = keyOf(at.x, at.y);
+          top = Math.max(top, pk);
+          // 透けて描く間（建てている途中）は、継ぎ目を重ねない切れで描く（重ねた列だけ二度塗られて濃くなる。art/models.ts の pieceRange）。
+          const look = () => {
+            const lk = this.lookOf(g, b), tight = lk.alpha < 1, q = tight ? pieces.tight[p] : at;
+            return { lk, q, v: pieceVariant(base, lk.variant, pieces.n, p, tight) };
+          };
+          list.push({ key: pk, draw: () => {
+            const { lk, q, v } = look();
+            this.occluding = occ;
+            this.drawModel('wallpiece', v, q.x, q.y, this.cam.angle + b.rot, lk.ruin, lk.cut, lk.alpha, BUILDING_SCALE, pk > kKey && occ, false, 0, b.id);
+            this.occluding = false;
+          }, shadow: () => {
+            const { lk, q, v } = look();
+            this.castShadow('wallpiece', v, q.x, q.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
+          } });
+        });
+        // 体力の棒は、どの切れよりも後に描く（間の切れと一緒に描くと、手前の切れに隠れた）。
+        list.push({ key: top + 0.5, draw: () => this.buildingExtras(g, b, ex.time) });
+      } else list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, see);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
@@ -2622,8 +2730,10 @@ export class Renderer {
         for (const r of this.ropeSides(b, ROPE_OUT, -b.w / 2, -b.d / 2, b.w / 2, b.d / 2)) {
           const out = cam.flatY(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)) - cam.flatY(r.x, r.y); // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか（向きなので、地面の高さを足さずに比べる）
           if (out < 0) {
-            const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
-            list.push({ key: key - 1, draw: () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1) });
+            for (const q of this.ropeParts(r)) {
+              const a = cam.angle + q.rot, v = ropeLineVariant(q.len, q.seed);
+              list.push({ key: key - 1, draw: () => this.drawModel('ropeline', v, q.x, q.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, q.x, q.y, a, 0, 1, 1) });
+            }
             continue;
           }
           this.pushRopeLine(list, r, false);
@@ -2694,7 +2804,7 @@ export class Renderer {
       const pr = poseOf(g, r);
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
       const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
-      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? onKey(on, pr.x, pr.y) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; }, shadow: pr ? undefined : () => this.castFigure(r, r.x, r.y) });
     }
 
@@ -2873,14 +2983,27 @@ export class Renderer {
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
+    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) { this.fallAt.delete(id); this.fallSets.delete(id); this.fallPieces.delete(id); }
+    // 崩れ落ちる途中の絵の置き場（stack.ts の MAX_FALL）を溢れさせないよう、沈んでいる途中の物も含めて、焼く組（一枚絵か一切れ）の数で数える。
+    // 収まらない物は、沈む姿を見せずに瓦礫になる（溢れると、まだ使う段の絵が押し出され、焼き直しを繰り返して沈まない）。
+    let sets = 0;
+    for (const n of this.fallSets.values()) sets += n;
     for (const b of fall.slice(0, BURST_MAX)) {
-      this.fallAt.set(b.id, time);
       // 沈み始めるまでの数フレーム（stack.ts の FALL_BAKE）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、フレームが引っかかる）。
       const lk = buildingLook(g, b);
       const until = performance.now() + FALL_SEC * 1000;
-      for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+      // 切って立てる物は、一枚絵の建物の分（FALL_KEEP）を残して収まる時だけ切れのまま沈め、収まらなければ一枚絵で沈める
+      // （坂の壁一つで枠を使い切り、隣の見張り台が沈まずに瓦礫へ跳ばないように。一枚絵で沈む短い間は、坂の手前で切られて見える）。
+      const cut = this.piecesOf(b), pieces = cut && sets + cut.n <= FALL_SETS - FALL_KEEP ? cut : null, n = pieces ? pieces.n : 1;
+      if (sets + n > FALL_SETS) continue;
+      sets += n;
+      this.fallAt.set(b.id, time);
+      this.fallSets.set(b.id, n);
+      this.fallPieces.set(b.id, pieces);
+      // 切って立てる物は切れごとに焼く。
+      if (pieces) for (let p = 0; p < n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+      else for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
     }
-    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
     for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);
@@ -2902,6 +3025,18 @@ export class Renderer {
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
     if (this.now - t >= FALL_SEC) return lk;
+    // 切って立てる物は、どの切れも焼けている段まで下げる（切れ・影・石段が同じ段で沈む）。
+    const pieces = this.piecesOf(b);
+    if (pieces) {
+      const base = pieceBase(b.type)!, a = this.cam.angle + b.rot;
+      let r = fallingRuin(this.now - t, FALL_SEC);
+      // どの切れも焼けている段まで下げる（一つの切れで下げたら、前の切れもその段で確かめ直す）。
+      for (let prev = NaN; r !== prev;) {
+        prev = r;
+        for (let p = 0; p < pieces.n; p++) r = Math.min(r, bakedFall('wallpiece', pieceVariant(base, lk.variant, pieces.n, p), a, r, lk.cut, BUILDING_SCALE));
+      }
+      return { ...lk, ruin: r };
+    }
     return { ...lk, ruin: bakedFall(lk.model, lk.variant, this.cam.angle + b.rot, fallingRuin(this.now - t, FALL_SEC), lk.cut, BUILDING_SCALE) };
   }
 
@@ -3131,8 +3266,9 @@ export class Renderer {
       const got = bakedFor(name, variant, angle, ruin, cut, scale, sf.to);
       if (got === null) this.snowFadeMissing++;
       if (got && got !== b && sf.a) {
-        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。
-        if (alpha < 1) { if (sf.a >= 0.5) b = got; }
+        // 透けて描く物は、重ねると濃くなるので重ねず、半ばで新しい段の絵に替える。坂で切った壁の切れも同じ
+        // （継ぎ目で重ねた列だけ新しい雪が二度重なり、先に白くなる。art/models.ts の pieceRange）。
+        if (alpha < 1 || name === 'wallpiece') { if (sf.a >= 0.5) b = got; }
         else nb = got;
       }
     }
@@ -3476,6 +3612,12 @@ export class Renderer {
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see, false, 0, b.id);
+    this.buildingExtras(g, b, time);
+  }
+
+  /** 建物の模型の上に描き足す物（鐘を先に焼く・炎・傷んだ時の体力）。 */
+  private buildingExtras(g: Game, b: Building, time: number): void {
+    const { model, variant, ruin, cut } = this.lookOf(g, b);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
     if (b.type === 'chapel' && this.camStill && !this.snowFade && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
@@ -3492,7 +3634,40 @@ export class Renderer {
   }
 
   /** 杭と縄の一辺を、画面の帯ごとにその所の前後で並べる（ropeStrips）。bothEnds：終わりの角の杭もこの辺で打つ。 */
-  private pushRopeLine(list: Drawable[], r: { x: number; y: number; rot: number; len: number; seed: number }, bothEnds: boolean): void {
+  private pushRopeLine(list: Drawable[], r: RopeSide, bothEnds: boolean): void {
+    const parts = this.ropeParts(r);
+    parts.forEach((q, i) => this.pushRopePart(list, q, bothEnds && i === parts.length - 1));
+  }
+
+  /**
+   * 杭と縄の一辺を、坂では短い辺に分ける（render/pieces.ts の ropeSplit）。一辺を一枚の絵で辺の真ん中の地面に描くと、坂の上では
+   * 高い側が地面に沈み、低い側が浮いた。分けた辺は、それぞれ始めの角に杭を打ち、次の辺の杭に縄を結ぶ。
+   */
+  private ropeParts(r: RopeSide): RopeSide[] {
+    const lift = this.cam.ground;
+    if (!lift || !this.ground) return [r];
+    // 分ける数は地面の高さが変わった時だけ測り直す（予定地の縄は毎フレーム描くので、辺ごとに覚える）。
+    if (this.ropeVer !== this.ground.liftGen) { this.ropeVer = this.ground.liftGen; this.ropeSplits.clear(); }
+    const key = `${r.x},${r.y},${r.rot},${r.len}`;
+    let k = this.ropeSplits.get(key);
+    if (k === undefined) {
+      if (this.ropeSplits.size > 4096) this.ropeSplits.clear();
+      k = ropeSplit(lift, r.x, r.y, r.rot, r.len);
+      this.ropeSplits.set(key, k);
+    }
+    if (k === 1) return [r];
+    const ux = Math.cos(r.rot), uy = Math.sin(r.rot);
+    return ropeSpans(r.len, k).map(([a, b], i) => {
+      const t = (a + b) / 2 - r.len / 2;
+      return { x: r.x + ux * t, y: r.y + uy * t, rot: r.rot, len: b - a, seed: (r.seed + i * 5) & 15 };
+    });
+  }
+
+  /** 杭と縄の一辺ごとの分ける数と、それを測った地面の高さの回（Ground.liftGen）。 */
+  private ropeSplits = new Map<string, number>();
+  private ropeVer = -1;
+
+  private pushRopePart(list: Drawable[], r: RopeSide, bothEnds: boolean): void {
     const a = this.cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed, bothEnds);
     const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
     for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
@@ -5233,6 +5408,10 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 const SWORD_SCALE = 2.2;
 /** 崩れ落ちるのにかかる秒と、沈んでいく途中の段（stack.ts の傷みの値。1 を超える値）。 */
 const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
+/** 同時に沈ませる組（一枚絵か一切れ）の数。崩れの途中でカメラを一度回して、隣の向きの段を焼いても置き場（MAX_FALL）に収まる分。 */
+const FALL_SETS = MAX_FALL / (FALL_STEPS.length * 2);
+/** 切って立てる物が崩れる時に、一枚絵の建物のために残しておく組の数。 */
+const FALL_KEEP = 2;
 /** 一つのフレームで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */

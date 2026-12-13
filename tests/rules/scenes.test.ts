@@ -2,7 +2,9 @@
 // アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない。
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD } from '../../src/world/world';
-import { SCENES, type SceneCtx } from '../../src/world/scenes';
+import { SCENES, placeScenes, type SceneCtx, type SceneItem, type PlacedScene } from '../../src/world/scenes';
+import { Rng } from '../../src/core/rng';
+import { WeightedBag } from '../../src/world/place';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { worldsWithCause } from '../helpers/worlds';
 
@@ -74,5 +76,13 @@ describe('場面の置き場所', () => {
     // 飢えで落ちた廃村はまれで、12345・7・99 にはないので、ある世界を探して足す。
     const ids = new Set([...worlds, ...worldsWithCause('famine', 1)].flatMap((w) => w.scenes.map((s) => s.id)));
     for (const b of SCENES) expect(ids.has(b.id)).toBe(true);
+  });
+  test('何も置けなかった設計図は、置いたと数えず場所も取らない（ほかのアンカーで試し直す）', () => {
+    const rng = new Rng(1), out: SceneItem[] = [], placed: PlacedScene[] = [];
+    const anchors = [{ kind: 'altar' as const, x: 500, y: 500, dir: 0, r: 10, site: 0 }];
+    // 見捨てられた穢れの元の設計図は、どの部分も省ける。どこにも置けなければ空になる。
+    const made = placeScenes(rng, new WeightedBag(rng), anchors, { where: 'source', cause: 'abandoned' }, 1, () => false, out, placed);
+    expect(made).toBe(0);
+    expect(placed.length).toBe(0);
   });
 });

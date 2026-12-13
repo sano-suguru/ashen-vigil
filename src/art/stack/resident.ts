@@ -379,12 +379,12 @@ export function charred(l: Look, r = 1): Model {
  * 飢えて死んだ骸（飢えで落ちた町の穢れの元のまわり。設計書 §51）：亡骸の形から胴の両脇を削って痩せさせ、腹をへこませ、
  * 服は色の抜けたぼろにして、胸の裂け目から肋の浮いた肌を覗かせる。人の大きさは亡骸と同じ（まわりの人と並べても縮まない）。
  */
-export function starved(l: Look, r = 1): Model {
-  const key = `starved:${l.sex}${l.age}:${r}`;
+export function starved(l: Look, r = 1, bones = false): Model {
+  const key = `${bones ? 'forsaken' : 'starved'}:${l.sex}${l.age}:${r}`;
   let m = cache.get(key);
   if (m) return m;
   const c = corpse({ ...l, hold: undefined }, r);
-  m = new Model(c.r, STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
+  m = new Model(c.r, bones ? FORSAKEN_MATS : STARVED_MATS, c.w / 2 / c.r, c.h / c.r);
   // 胴の長さ（寝かせた形なので、体の長さは j、頭が小さい j の側、上が k）。胴は首（頭の下の端）から肩と腰の間の長さまで。
   // 帯から下のスカートと子どもの衣も胴と同じ部位なので、部位だけで測ると裾まで胴に数えてしまう。
   let neck = -1;
@@ -424,6 +424,62 @@ export function starved(l: Look, r = 1): Model {
 function torsoLen(l: Look): number {
   return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
 }
+/**
+ * 見捨てられて一人で死んだ者の骸（見捨てられた町の穢れの元のまわり。設計書 §51）：飢えた骸と同じ痩せた形を、
+ * 何年も野ざらしで骨になった色にする。肌は褪せた骨、肋の間は暗い隙、ぼろは色の抜けた毛織り。
+ */
+export function forsaken(l: Look, r = 1): Model {
+  return starved(l, r, true);
+}
+
+/**
+ * 寝床で毛布をかけたまま骨になった者（見捨てられた町の、戸を内から閉ざした家の中。設計書 §51）：亡骸の形の手足の隙間を
+ * 毛布で埋め（布の亡骸と同じ）、頭だけが骨で出る。毛布は褪せた赤茶の毛織りに、体を横切る折り目。
+ */
+export function abed(l: Look, r = 1): Model {
+  const key = `abed:${l.sex}${l.age}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const c = corpse({ ...l, hold: undefined }, r);
+  m = new Model(c.r, ABED_MATS, c.w / 2 / c.r, c.h / c.r);
+  const solid = (i: number, j: number, k: number) => i >= 0 && j >= 0 && k >= 0 && i < c.w && j < c.d && k < c.h && c.mat[c.idx(i, j, k)] !== 0;
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = c.idx(i, j, k);
+        if (solid(i, j, k) && c.part[at] === Part.Head) {
+          // 頭蓋：目と鼻の穴は、上を向いた顔の面の暗い窪み。
+          const top = k + 1 >= c.h || c.mat[c.idx(i, j, k + 1)] === 0;
+          m.mat[m.idx(i, j, k)] = top && hsh(i, j, k, 85) < 0.18 ? AB_HOLE : AB_BONE;
+          continue;
+        }
+        const on = solid(i, j, k) || (solid(i - 1, j, k) && (solid(i + 1, j, k) || solid(i + 2, j, k))) || (solid(i, j, k + 1) && solid(i, j, k - 1));
+        if (!on) continue;
+        m.mat[m.idx(i, j, k)] = (j + (i >> 2)) % 5 === 0 ? AB_FOLD : AB_WOOL;
+      }
+  cache.set(key, m);
+  return m;
+}
+/** 寝床の骸の色：褪せた骨と目の穴、褪せた赤茶の毛布と折り目。 */
+const AB_BONE = 1, AB_HOLE = 2, AB_WOOL = 3, AB_FOLD = 4;
+const ABED_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0xa8a290, 0.18, 0.34) },
+  { r: ramp(0x2a2620, 0.1, 0.3) },
+  { r: ramp(0x6a4638, 0.16, 0.34) },
+  { r: ramp(0x50342a, 0.14, 0.32) },
+];
+/** 野ざらしの骸の色（STARVED_MATS と同じ並び）：褪せた骨、骨の影、肋の間の隙、灰色の髪、色の抜けた毛織りのぼろ。 */
+const FORSAKEN_MATS: Mat[] = [
+  { r: ramp(0) },
+  { r: ramp(0xa8a290, 0.18, 0.34) },
+  { r: ramp(0x86806e, 0.16, 0.34) },
+  { r: ramp(0x2a2620, 0.1, 0.3) },
+  { r: ramp(0x6a6862, 0.14, 0.34) },
+  { r: ramp(0x4a4e50, 0.14, 0.32) },
+  { r: ramp(0x363a3c, 0.12, 0.3) },
+];
+
 /**
  * 飢えた骸の色：血の気の失せた灰色の肌と、肋の影、灰色の髪、暗いぼろ。布の亡骸と同じほどの暗さにする（明るい黄土色だと、
  * 穢れの元の光を受けて黄色い塊に飛ぶ）。肌とぼろの明暗の差で、横たわる人の形と肋を読ませる。

@@ -6,7 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
-import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
+import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
@@ -25,7 +25,7 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 import { makeSource, type SourceCore } from './source';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
-const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
+const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
@@ -1398,11 +1398,11 @@ export class World {
     const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
     const out = this.sceneItems, placed = this.scenes;
     const near = (x: number, y: number, m: number) => this.props.filter((p) => !p.hidden && Math.abs(p.x - x) < m + 30 && Math.abs(p.y - y) < m + 30);
-    // 建てた空の蔵（飢えの穢れの元）。蔵は場面の空ける丸の外まで広がるので、後で置く場面の物も、物の半ばの長さまで離して、蔵にかけない。
-    const sheds: { x: number; y: number }[] = [];
+    // 建てた建物の場面の物（空の蔵・鐘の台・閉ざした家）。場面の空ける丸の外まで広がるので、後で置く場面の物も、物の半ばの長さまで離して、建物にかけない。
+    const sheds: { x: number; y: number; clear: number }[] = [];
     const ok = (x: number, y: number): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
-      if (sheds.some((o) => Math.abs(o.x - x) < SHED_CLEAR + SCENE_HALF && dist(o.x, o.y, x, y) < SHED_CLEAR + SCENE_HALF)) return false;
+      if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
       const g = this.groundAt(x, y);
       if (g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
@@ -1424,55 +1424,64 @@ export class World {
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
       const free1 = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
-      // 空の蔵は戸口を穢れの元へ向ける（骸は蔵の前の穢れの元のまわりで力尽きている）。
-      const shedRot = (x: number, y: number) => Math.atan2(y - s.altarY, x - s.altarX) + Math.PI / 2;
-      // 飢えの場面を置く途中の蔵・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
-      // （置いた後で除くと、骸が設計図の数より減る）。蔵は設計図の初めの物なので、骸を試した後に蔵を試せば、次の設計図の試しとして覚えを空にする。
-      // 蔵の部分は二つ（脇・前の奥）あり、先に建てば後の部分では建てない。
-      const famine = {
-        shed: null as { x: number; y: number } | null, fresh: true,
+      // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
+      // 鐘の台だけは綱の垂れる側（+y）を外へ向ける（綱を握った骸は台の外に倒れ、穢れの元の側には横たわる場所がない）。
+      // 閉ざした家は、寝床の骸の絵と向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
+      const solidRot = (x: number, y: number, thing?: SceneThing) => {
+        const r = Math.atan2(y - s.altarY, x - s.altarX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
+        return thing === 'barredhut' ? Math.round(r / BODY_STEP) * BODY_STEP : r;
+      };
+      // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
+      // （置いた後で除くと、骸が設計図の数より減る）。設計図を一つ試すたびに空にする。
+      const scene = {
+        solids: [] as { x: number; y: number; clear: number; thing: SceneThing }[],
         lain: [] as { x: number; y: number; rot: number; axis: Axis }[], sacks: [] as { x: number; y: number }[],
       };
-      // 骸の体（頭から足まで）が、ほかの骸・袋・蔵・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
+      const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; };
+      // 骸の体（頭から足まで）が、ほかの骸・袋・建物・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
       // 描く向き（16 の向き）に揃える（揃える前の向きで確かめると、描いた時に端がずれて重なる）。なければ置かない。
       const bodyRot = (x: number, y: number): number | null => {
-        const base = Math.atan2(y - s.altarY, x - s.altarX), sh = famine.shed;
+        const base = Math.atan2(y - s.altarY, x - s.altarX);
         for (let k = 0; k < 8; k++) {
           const rot = Math.round((base + (k * Math.PI) / 8) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
           if (!free1(ax[0], ax[1]) || !free1(ax[2], ax[3])) continue;
-          if (sh && segDist(sh.x, sh.y, ax[0], ax[1], ax[2], ax[3]) < SHED_CLEAR) continue;
-          if (famine.sacks.some((o) => segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < STARVED_W / 2 + SACK_R)) continue;
-          if (famine.lain.some((o) => axisGap(o.axis, ax) < STARVED_W + BODY_MARGIN)) continue;
+          if (scene.solids.some((o) => segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < o.clear)) continue;
+          if (scene.sacks.some((o) => segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < STARVED_W / 2 + SACK_R)) continue;
+          if (scene.lain.some((o) => axisGap(o.axis, ax) < STARVED_W + BODY_MARGIN)) continue;
           return rot;
         }
         return null;
       };
       const free = (x: number, y: number, thing?: SceneThing): boolean => {
-        if (thing === 'granary') {
-          if (famine.fresh) { famine.shed = null; famine.lain.length = 0; famine.sacks.length = 0; famine.fresh = false; }
-          if (famine.shed) return false;
+        const solid = thing && SOLID_SCENE[thing];
+        if (solid) {
+          // 二つの部分（脇・前の奥）を持つ蔵と鐘の台は、先に建てば後の部分では建てない。閉ざした家はいくつも建つ。
+          if (thing !== 'barredhut' && scene.solids.some((o) => o.thing === thing)) return false;
           // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
-          const r = shedRot(x, y);
-          if (shedOutline(x, y, r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r).some(([px, py]) => !free1(px, py))) return false;
-          famine.shed = { x, y };
+          const r = solidRot(x, y, thing), clear = solidClear(thing);
+          if (shedOutline(x, y, r, solid.r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !free1(px, py))) return false;
+          // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
+          const base = this.cliffs.lift(x, y);
+          const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
+          for (let dy = -R; dy <= R; dy += CELL) for (let dx = -R; dx <= R; dx += CELL) if (dx * dx + dy * dy <= R * R && this.cliffs.lift(x + dx, y + dy) > base + 1) return false;
+          if (scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + clear)) return false;
+          scene.solids.push({ x, y, clear, thing });
           return true;
         }
-        famine.fresh = true;
         if (!free1(x, y)) return false;
-        const sh = famine.shed;
-        if (sh && (thing === 'starved' || thing === 'emptysack') && dist(sh.x, sh.y, x, y) < SHED_CLEAR + (thing === 'starved' ? STARVED_HALF : SACK_R)) return false;
+        if ((thing === 'starved' || thing === 'emptysack') && scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + (thing === 'starved' ? STARVED_HALF : SACK_R))) return false;
         if (thing === 'emptysack') {
           // 袋は骸の上に置かない。
-          if (famine.lain.some((o) => segDist(x, y, o.axis[0], o.axis[1], o.axis[2], o.axis[3]) < STARVED_W / 2 + SACK_R)) return false;
-          famine.sacks.push({ x, y });
+          if (scene.lain.some((o) => segDist(x, y, o.axis[0], o.axis[1], o.axis[2], o.axis[3]) < STARVED_W / 2 + SACK_R)) return false;
+          scene.sacks.push({ x, y });
         }
         if (thing === 'starved') {
           // 一人ずつ力尽きたので、重ねずに間をあける（重なると積んだ山に見え、疫病の跡と紛れる）。
-          if (famine.lain.some((o) => dist(o.x, o.y, x, y) < STARVED_GAP)) return false;
+          if (scene.lain.some((o) => dist(o.x, o.y, x, y) < STARVED_GAP)) return false;
           const rot = bodyRot(x, y);
           if (rot == null) return false;
-          famine.lain.push({ x, y, rot, axis: bodyAxis(x, y, rot) });
+          scene.lain.push({ x, y, rot, axis: bodyAxis(x, y, rot) });
         }
         return true;
       };
@@ -1480,13 +1489,22 @@ export class World {
       // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length;
-      placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed);
+      placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
       for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
-      for (const it of out.slice(from)) if (it.thing === 'granary') it.rot = shedRot(it.x, it.y);
+      for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) it.rot = solidRot(it.x, it.y, it.thing);
+      // 鐘を鳴らし続けた者：鐘の台の綱の端を握ったまま、台の外の側に倒れている（頭は台の側）。体が置けなければ置かない。
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'bellframe') continue;
+        const fx = -Math.sin(it.rot), fy = Math.cos(it.rot), d = ROPE_END + STARVED_HALF; // 台の前（+y）へ、綱の端から体の長さの半ば
+        // 向きは描く 16 の向きに揃えてから確かめる（揃える前の向きで確かめると、描いた時に端がずれて物にかかる）。
+        const x = it.x + fx * d, y = it.y + fy * d, rot = Math.round((it.rot + Math.PI / 2) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
+        if (free1(x, y) && free1(ax[0], ax[1]) && free1(ax[2], ax[3]) && !out.slice(from).some((o) => o !== it && SOLID_SCENE[o.thing] && segDist(o.x, o.y, ax[0], ax[1], ax[2], ax[3]) < solidClear(o.thing) + STARVED_W / 2))
+          out.push({ thing: 'forsaken', x, y, rot, scene: it.scene, site: it.site });
+      }
       // 飢えた骸は、置く時に選んだ向きで横たわる。
       const lain = out.slice(from).filter((it) => it.thing === 'starved');
-      for (const it of lain) it.rot = famine.lain.find((o) => o.x === it.x && o.y === it.y)!.rot;
+      for (const it of lain) it.rot = scene.lain.find((o) => o.x === it.x && o.y === it.y)!.rot;
       const axis = (it: SceneItem): Axis => bodyAxis(it.x, it.y, it.rot);
       // 飢えた骸には鴉が群がる（骸ごとに一〜三羽、骸の体のすぐ外で、体の方を向いてついばむ）。体の上に置くと、骸の絵に隠れる。
       // 数と場所は場所ごとの別のくじで振る（世界のくじから引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
@@ -1499,12 +1517,18 @@ export class World {
           const px = it.x + Math.cos(it.rot) * t * STARVED_HALF, py = it.y + Math.sin(it.rot) * t * STARVED_HALF;
           const x = px - Math.sin(it.rot) * off * side, y = py + Math.cos(it.rot) * off * side;
           const near = (o: SceneItem) => { const [cx, cy, dx, dy] = axis(o); return segDist(x, y, cx, cy, dx, dy); };
-          if (!free(x, y) || lain.some((o) => near(o) < STARVED_W / 2 + 1) || out.slice(from).some((o) => o.thing !== 'starved' && dist(o.x, o.y, x, y) < (o.thing === 'granary' ? SHED_CLEAR : 3))) continue;
+          if (!free(x, y) || lain.some((o) => near(o) < STARVED_W / 2 + 1) || out.slice(from).some((o) => o.thing !== 'starved' && dist(o.x, o.y, x, y) < (SOLID_SCENE[o.thing] ? solidClear(o.thing) : 3))) continue;
           out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site });
         }
       }
-      // 後で置く戸口と通りの場面も、蔵を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
-      for (const it of out.slice(from)) if (it.thing === 'granary') sheds.push({ x: it.x, y: it.y });
+      // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
+      for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) sheds.push({ x: it.x, y: it.y, clear: solidClear(it.thing) });
+      // 鐘を鳴らし続けた者の体にも、後の場面の物をかけない。
+      for (const it of out.slice(from)) {
+        if (it.thing !== 'forsaken') continue;
+        const ax = bodyAxis(it.x, it.y, it.rot); // 体の軸の両端と真ん中から、体の幅の半ばまで
+        for (const [x, y] of [[ax[0], ax[1]], [it.x, it.y], [ax[2], ax[3]]]) sheds.push({ x, y, clear: STARVED_W / 2 + 2 });
+      }
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
       // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
@@ -2541,10 +2565,10 @@ export class World {
       this.cliffMemoOn = false;
     }
     for (const s of this.sites) this.blockAltar(s);
-    for (const it of this.sceneItems) if (it.thing === 'granary') this.blockShed(it);
+    for (const it of this.sceneItems) if (SOLID_SCENE[it.thing]) this.blockShed(it);
   }
 
-  /** 空の蔵の壁の内を塞ぐ（集落に覆われて片付いた蔵は塞がない）。重なった物を取っても開かないよう、物の番号を外す。 */
+  /** 建物の場面の物の下を塞ぐ（集落に覆われて片付いた物は塞がない）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockShed(it: SceneItem): void {
     if (this.markShedCleared(it)) return;
     this.eachShedCell(it, (k) => {
@@ -2554,10 +2578,10 @@ export class World {
     });
   }
 
-  /** (x, y) から r の内で、集落の地面に覆われて片付いた空の蔵の壁の内を開け、開けたマスを opened に足す。 */
+  /** (x, y) から r の内で、集落の地面に覆われて片付いた建物の場面の物の下を開け、開けたマスを opened に足す。 */
   private openCoveredSheds(x: number, y: number, r: number, opened: Set<number>): void {
     for (const it of this.sceneItems) {
-      if (it.thing !== 'granary' || dist(it.x, it.y, x, y) > r + SHED_CLEAR || !this.markShedCleared(it)) continue;
+      if (!SOLID_SCENE[it.thing] || dist(it.x, it.y, x, y) > r + solidClear(it.thing) || !this.markShedCleared(it)) continue;
       this.eachShedCell(it, (k) => {
         if (this.baseNav[k] !== N_BLOCK || this.propCell[k] !== -1 || this.cellBlocks(k)) return;
         this.baseNav[k] = N_FREE;
@@ -2568,37 +2592,46 @@ export class World {
   }
 
   /**
-   * 空の蔵（飢えの穢れの元。場面の物で、ただ一つ人の背丈ほどある）が塞ぐマス：壁と石の脚の立つ所。手前に倒れた戸は地に伏しているので塞がない。
-   * 人や死者が壁をすり抜けると、建物に見えなくなる。
+   * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：模型の膝より高い壁・柱・脚の立つ所
+   * （ほかの物と同じ足あとの表。設計書 §31「絵とマス」）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
-    const c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
-    // 端の値も必ず見て、マスの四分の一で刻む（粗く刻むと、向きによって壁の端の下のマスを飛ばして開いてしまう）。
+    const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
+    if (!f) return;
+    // 足あとを囲む四角を、中も含めて塞ぐ。壁は 2 単位ほどの厚みなので、マスの真ん中だけで見ると壁の行を飛ばして通り抜けられ、
+    // 壁に囲まれた中だけを開けると、入れない所に死者が湧く。端の値も必ず見て、マスの四分の一で刻む。
+    const [u0, u1, v0, v1] = footBox(f), c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
     const steps = (lo: number, hi: number) => { const o: number[] = []; for (let t = lo; t < hi; t += CELL / 4) o.push(t); o.push(hi); return o; };
-    for (const u of steps(-SHED_HALF_W, SHED_HALF_W))
-      for (const v of steps(SHED_BACK, SHED_FRONT)) {
+    for (const u of steps(u0, u1))
+      for (const v of steps(v0, v1)) {
         const k = this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c);
         if (!seen.has(k)) { seen.add(k); fn(k); }
       }
   }
 
   /**
-   * 空の蔵が片付いたか：どこかに集落の土が広がれば片付き、描かず、塞がない（描く側も同じ決まりで隠す）。
-   * 一度片付けば、後で集落が落ちて土が荒れ地に変わっても戻さない（燃えた集落の中に蔵が建ち直って見えてしまう）。
+   * 建物の場面の物が片付いたか：どこかに集落の土が広がれば片付き、描かず、塞がない（描く側も同じ決まりで隠す）。
+   * 一度片付けば、後で集落が落ちて土が荒れ地に変わっても戻さない（燃えた集落の中に建ち直って見えてしまう）。
    */
   shedCovered(it: SceneItem): boolean {
     // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。覚えるのは世界の側（markShedCleared）だけで、描く側は読むだけ。
     if (it.cleared) return true;
-    const c = Math.cos(it.rot), sn = Math.sin(it.rot); // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む（shedArea と同じ点）
-    for (let u = -GRANARY_R; u <= GRANARY_R; u += CELL / 2)
-      for (let v = -GRANARY_R; v <= GRANARY_R; v += CELL / 2) if (this.ground[this.cellOf(it.x + u * c - v * sn, it.y + u * sn + v * c)] === G_VILLAGE) return true;
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot), R = SOLID_SCENE[it.thing]?.r ?? 0; // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む
+    // 端の値も必ず見る（r が刻みの倍でないと、+ の側の縁の帯を見落とす）。
+    for (let u = -R; u <= R + CELL / 2 - 1e-9; u += CELL / 2)
+      for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) {
+        const uu = Math.min(u, R), vv = Math.min(v, R);
+        if (this.ground[this.cellOf(it.x + uu * c - vv * sn, it.y + uu * sn + vv * c)] === G_VILLAGE) return true;
+      }
     return false;
   }
 
-  /** 覆われた蔵を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
+  /** 覆われた建物の場面の物を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
   private markShedCleared(it: SceneItem): boolean {
     if (!this.shedCovered(it)) return false;
     it.cleared = true;
+    // 鐘の台が片付けば、綱を握った骸も一緒に片付く（台だけが消えて、綱のない所で何かを握る骸が残らない）。
+    if (it.thing === 'bellframe') for (const o of this.sceneItems) if (o.thing === 'forsaken' && o.site === it.site && dist(o.x, o.y, it.x, it.y) < ROPE_END + STARVED_HALF + 2) o.cleared = true;
     return true;
   }
 
@@ -2844,7 +2877,7 @@ export class World {
     }
     const altar = footprint('altar:0')!;
     for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
-    for (const it of this.sceneItems) if (it.thing === 'granary' && touches(it.x, it.y, SHED_CLEAR + CELL)) this.blockShed(it);
+    for (const it of this.sceneItems) if (SOLID_SCENE[it.thing] && touches(it.x, it.y, solidClear(it.thing) + CELL)) this.blockShed(it);
   }
 }
 
@@ -2888,27 +2921,38 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 空の蔵の半ばの幅（軒と倒れた戸まで）。 */
-const GRANARY_R = 14;
-/** 空の蔵（場面の物）の真ん中と、向きで回した縁の点（四隅と辺の中点）。建てる所を選ぶ時と、集落に覆われて隠す時に見る。 */
-export function shedOutline(x: number, y: number, rot: number): [number, number][] {
+/**
+ * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
+ * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
+ */
+export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
+  granary: { r: 14, foot: 'relic:17' },
+  barredhut: { r: 20, foot: 'relic:21' },
+  bellframe: { r: 13, foot: 'relic:20' }, // r は柱の外へ斜めに張った支えの先まで
+};
+/** 建物のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
+export function solidClear(thing: SceneThing): number {
+  return (SOLID_SCENE[thing]?.r ?? 0) * 1.42;
+}
+/** 建物の場面の物の真ん中と、向きで回した縁の点（四隅と辺の中点）。建てる所を選ぶ時と、集落に覆われて隠す時に見る。 */
+export function shedOutline(x: number, y: number, rot: number, R: number): [number, number][] {
   const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [[x, y]];
-  for (let u = -GRANARY_R; u <= GRANARY_R; u += GRANARY_R / 2)
-    for (let v = -GRANARY_R; v <= GRANARY_R; v += GRANARY_R / 2)
-      if (Math.abs(u) === GRANARY_R || Math.abs(v) === GRANARY_R) out.push([x + u * c - v * sn, y + u * sn + v * c]);
+  for (let u = -R; u <= R; u += R / 2)
+    for (let v = -R; v <= R; v += R / 2)
+      if (Math.abs(u) === R || Math.abs(v) === R) out.push([x + u * c - v * sn, y + u * sn + v * c]);
   return out;
 }
-/** 空の蔵の軒と倒れた戸までの四角の内を、マスの半分おきに埋める点（建てる所を選ぶ時に、間の小さな物も見落とさない）。 */
-function shedArea(x: number, y: number, rot: number): [number, number][] {
+/** 建物の四角の内を、マスの半分おきに埋める点（建てる所を選ぶ時に、間の小さな物も見落とさない）。 */
+function shedArea(x: number, y: number, rot: number, R: number): [number, number][] {
   const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [];
-  for (let u = -GRANARY_R; u <= GRANARY_R; u += CELL / 2)
-    for (let v = -GRANARY_R; v <= GRANARY_R; v += CELL / 2) out.push([x + u * c - v * sn, y + u * sn + v * c]);
+  for (let u = -R; u <= R + CELL / 2 - 1e-9; u += CELL / 2)
+    for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
-/** 空の蔵の壁の立つ所（模型の真ん中から。横の半ば・奥・戸口の側。戸口は +y）。 */
-const SHED_HALF_W = 12, SHED_BACK = -11, SHED_FRONT = 3;
-/** 空の蔵のまわりで、ほかの物を置かない半径（回した四隅まで）。 */
-export const SHED_CLEAR = GRANARY_R * 1.42;
+/** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
+const BURY_MARGIN = 32;
+/** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
+const ROPE_END = 7;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
 const STARVED_HALF = 11, STARVED_W = 12;
 /** 骸どうしの間のゆとり（描く絵の縁の揺れの分）。 */
