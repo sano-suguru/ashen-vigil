@@ -40,6 +40,30 @@ describe('畑の模型', () => {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ridge(m, x, y)) { all++; if (m.get(x, y, 2)) n++; }
       return n / Math.max(1, all);
     };
-    expect(tall(6, 33, 3, 3) + tall(6, 33, 28, 28)).toBeLessThan(tall(6, 33, 12, 18) * 2);
+    // 垣の際（北と南の端の行）と、際を除いた畑全体の平均を比べる（地味の斑に左右されないよう広く取る）。
+    expect(tall(6, 33, 3, 3) + tall(6, 33, 28, 28)).toBeLessThan(tall(6, 33, 5, 26) * 2);
+  });
+
+  test('畝の並び・枕地・踏み跡は、作物が育っても同じ（耕し直さない）', () => {
+    const plan = (v: number): string => {
+      const m = buildModel('farm', v);
+      let out = '';
+      for (let y = 2; y <= 29; y++) for (let x = 2; x <= 37; x++) out += ridge(m, x, y) ? '1' : '0';
+      return out;
+    };
+    // 耕したて（0）と、作物の陰に土の畝が残る芽（1）・育ち中（2）を比べる。
+    expect(plan(1)).toBe(plan(0));
+    expect(plan(2)).toBe(plan(0));
+  });
+
+  test('溝は一本ずつ揺れるので、隣の溝とくっついて二行続きの溝にならない', () => {
+    const m = buildModel('farm', 0);
+    for (let x = 5; x <= 34; x++)
+      // 入り口の踏み跡（南の端の数行）は畝のない平らな土なので、その北で見る。
+      for (let y = 3; y <= 22; y++) {
+        const furrow = (yy: number): boolean => !ridge(m, x, yy);
+        expect(furrow(y) && furrow(y + 1), `${x},${y}`).toBe(false);
+      }
   });
 });
+
