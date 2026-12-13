@@ -71,6 +71,8 @@ uniform sampler2D u_ny;
 uniform sampler2D u_nxy;
 uniform vec3 u_has;
 uniform vec2 u_side;
+// 重ねる層（流れ・照り返し・崖の影）か。隣の塊にその層の絵がなければ、そこには何も重ねない。
+uniform float u_overlay;
 uniform float u_wall;
 uniform vec2 u_sun;
 uniform vec2 u_org;
@@ -84,14 +86,17 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 const float HALF = ${(CLIFF_WALL / 2).toFixed(1)};
-/** 世界の点 p の、焼いた地面の絵（塊の外は隣の塊の絵。隣がなければ塊の端）。 */
+/**
+ * 世界の点 p の、焼いた地面の絵（塊の外は隣の塊の絵）。隣の絵がなければ、重ねる層は何もなし、地面はずらさない所の絵
+ * （塊の端の絵を引くと、端のドットが帯に引き伸ばされた。地面の隣はまだ焼いていない間だけ欠ける）。
+ */
 vec4 ground(vec2 p) {
   vec2 uv = (p - u_org) / ${CHUNK.toFixed(1)}, side = floor(uv), f = uv - side;
   if (side == vec2(0.0)) return texture(u_tex, uv);
   if (side == vec2(u_side.x, 0.0) && u_has.x > 0.0) return texture(u_nx, f);
   if (side == vec2(0.0, u_side.y) && u_has.y > 0.0) return texture(u_ny, f);
   if (side == u_side && u_has.z > 0.0) return texture(u_nxy, f);
-  return texture(u_tex, clamp(uv, 0.0, 1.0));
+  return u_overlay > 0.0 ? vec4(0.0) : texture(u_tex, v_uv);
 }
 void main() {
   vec4 c = texture(u_tex, v_uv);
@@ -304,7 +309,7 @@ export class GroundGL {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_nx', 'u_ny', 'u_nxy', 'u_has', 'u_side']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_nx', 'u_ny', 'u_nxy', 'u_has', 'u_side', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -350,6 +355,7 @@ export class GroundGL {
     gl.enableVertexAttribArray(this.aW);
     // 地面の絵（c）と、雪の段の替わり目に重ねる新しい地面の絵（n）には崖の壁を描く。
     gl.uniform1f(this.loc.u_wall, layer === 'c' || layer === 'n' ? 1 : 0);
+    gl.uniform1f(this.loc.u_overlay, layer === 'c' || layer === 'n' ? 0 : 1);
     gl.uniform2f(this.loc.u_sun, SUN_DIR[0], SUN_DIR[1]);
     for (const c of chunks) {
       if (!c.img) continue;
