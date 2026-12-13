@@ -415,6 +415,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
   const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
+  // 人を失ったのはその夜（夜明けに決まるので前の日。夜明けの日付で覚えると、騎士の誓いがその夜の被害と数えず、和らぎも一晩長くなる）。
+  if (victims.length) s.lossDay = g.clock.day - 1;
   for (const r of victims) {
     if (!r.alive) continue;
     // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。

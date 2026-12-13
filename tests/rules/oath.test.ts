@@ -314,8 +314,10 @@ describe('誓いを破る（§29）', () => {
       s.raid = { budget: def + (kill ? 60 : 5), spawned: 0, size: 'normal', wraithShare: 0 };
       const dead0 = g.rOf(s).length;
       jumpToDawn(g);
-      if (kill) expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
-      else {
+      if (kill) {
+        expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
+        expect(s.lossDay, '失ったのはその夜').toBe(g.clock.day - 1);
+      } else {
         // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
         expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
       }
