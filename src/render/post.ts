@@ -619,7 +619,7 @@ export class Post {
       this.canvas.height = ch;
     }
     // 絵は上下を返さず、色に透けぐあいを掛けた形のまま渡す（canvas が持っている形なので、ブラウザが画素ごとに直さずに済む。
-    // GPU のない環境では、返す・割り戻すだけで渡す時間が数倍になる）。
+    // GPU のない環境では、返す・割り戻す分だけ渡す時間が大きく延びる）。
     // 場面・灯りの地図・面の向きの絵・水の流れの絵はどこも不透明に塗るので、掛けても掛けなくても同じ色が届く。
     // 光る物は掛けた形でなければならない（シェーダーは rgb を足すだけなので。割り戻した色だと、消えかけの火の粉も光の縁も最も明るい色のまま足される）。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -642,6 +642,7 @@ export class Post {
       gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flow.cv);
     }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.pass('sky', sky, { cloud: this.cloudTex }, {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
