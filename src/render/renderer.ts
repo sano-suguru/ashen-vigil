@@ -9,6 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { padSpots, padsKey } from './lift';
 import { pieceBase, wallPieces, ropeSplit, ropeSpans, onWallZ, stairParts, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
+import { ZCODE_R } from './groundgl';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
@@ -883,7 +884,8 @@ export class Renderer {
     if (post) {
       this.nctx.setTransform(1, 0, 0, 1, 0, 0);
       this.nctx.globalAlpha = 1;
-      this.nctx.fillStyle = 'rgb(128,128,255)';
+      // 地の色は、高さ 0 の地面の印（groundgl.ts の ZCODE_R）。持ち上げた地面は drawLift が上から描く。
+      this.nctx.fillStyle = `rgb(${ZCODE_R},0,255)`;
       this.nctx.fillRect(0, 0, this.nrmCv.width, this.nrmCv.height);
       this.nctx.imageSmoothingEnabled = false;
       this.nctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
@@ -899,7 +901,10 @@ export class Renderer {
       // 前のフレームが替わり目の外なら、まだ物を数えていないので、揃っていないとみる。
       this.ground.objectsPending = !this.snowFade || this.snowFadeMissing > 0;
       this.snowFadeMissing = 0;
+      // 網点を地面の点に張り付けるための、地面の点の高さ（網点をかけない寄りでは要らない：post.ts の dotPx は cam.zoom を超えない）。
+      this.ground.wantLift = post && cam.zoom >= 2;
       this.ground.draw(ctx, cam.matrix(), view);
+      this.ground.drawLift(this.nctx, this.nrmK);
       this.snowFade = this.ground.snowFade;
       // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
       setSnow(this.ground.snowObjects);
