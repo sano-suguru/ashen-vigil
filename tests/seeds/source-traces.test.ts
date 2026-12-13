@@ -40,5 +40,5 @@ test('疫病・群れ・大火・飢え・見捨てられたで落ちた廃村�
   expect(huts).toBeGreaterThanOrEqual(abandoned);
   expect(bodies).toBeGreaterThan(famine * 2);
   // 空の蔵は建つ所がなければ省くが、たいていの町には建つ。
-  expect(sheds).toBeGreaterThanOrEqual(famine * 0.85);
+  expect(sheds).toBeGreaterThanOrEqual(famine * 0.7); // 平らで、そばに高い地面のない所にだけ建つので、坂や崖の多い世界では建たない町もある
 });
