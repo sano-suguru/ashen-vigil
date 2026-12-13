@@ -157,14 +157,16 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     if (nearGate(s, 92)) continue;
     const w = along(s);
     const d = arcDist(s, breachS);
-    put('citywall', w.x, w.y, w.rot, d < step * 0.6 || (d < step * 1.6 && rng.chance(0.5)) ? 1 : 0);
+    // 破られた区画のほかは、門の脇に教団の旗（門を守る修道騎士が掲げた）、塔と塔の間の真ん中に聖人の壁龕。
+    const broken = d < step * 0.6 || (d < step * 1.6 && rng.chance(0.5));
+    put('citywall', w.x, w.y, w.rot, broken ? 1 : nearGate(s, 92 + step) ? 3 : k % 3 === 1 ? 2 : 0);
   }
-  // 壁の塔：三区画ごとの継ぎ目に。門のすぐ脇と、破れ目のそば（崩れた）には置かない。
+  // 壁の塔：三区画ごとの継ぎ目に。門のすぐ脇と、破れ目のそば（崩れた）には置かない。尖り屋根に十字、門に近い塔は鐘楼。
   for (let k = 0; k < n; k += 3) {
     const s = k * step;
     if (nearGate(s, 150) || arcDist(s, breachS) < step * 1.3) continue;
     const w = along(s);
-    put('walltower', w.x, w.y, w.rot, rng.chance(0.55) ? 0 : 1);
+    put('walltower', w.x, w.y, w.rot, nearGate(s, 150 + step * 3) ? 1 : 0); // 門に近い塔は鐘楼（門の開け閉めと夜を告げる）
   }
   const breach = at(breachA, 0.86);
 
@@ -301,7 +303,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         if (free(type, p.x, p.y, doorRot(phi))) break search;
       }
   }
-  // 墓所：外の台の脇と裏に、大聖堂の軸にそろえた列で並べる（前庭には置かない）。
+  // 墓所：外の台の脇と裏に、聖者の棺を大聖堂の軸にそろえた列で並べる（前庭には置かない。人の墓は下の死者の野に）。
   // 聖域の裏の台の外、破れ目の側の焼けた区画は、生き残りが落ちた日の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
   /** 死者の野：破れ目から聖域の裏までの焼けた区画（都の真ん中から見て破れ目の向きの扇）。通りも家も戻らなかった。 */
   const DEAD_HALF = 0.6;
@@ -316,7 +318,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
       for (let v = -HV; v <= HV; v += step) {
         const p = atUV(u, v);
         if (Math.abs(v) < inHV + tl.w / 2 + 6 && u > inU0 - tl.d / 2 - 4) continue; // 大聖堂の台
-        free('tomb', p.x, p.y, doorRot(main), rng.int(0, 3), 3);
+        free('tomb', p.x, p.y, doorRot(main), rng.int(4, 7), 3); // 台の上は聖者の棺（人の墓は下の町の死者の野に）
       }
     // 外の墓所：聖域の台に沿う弧の列で、台の外から都の壁へ。ところどころ空ける（掘りかけ・崩れた所）。
     const far = Math.hypot(HU, HV);
