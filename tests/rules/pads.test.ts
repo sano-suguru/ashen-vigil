@@ -1,7 +1,7 @@
 // 坂に建てた物の土台（render/lift.ts）：物の下を平らにならし、物が手前の地面に一直線に切り落とされないようにする。
 import { describe, expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
-import { LiftField, type PadSpot } from '../../src/render/lift';
+import { LiftField, padSpots, padsKey, type PadSpot } from '../../src/render/lift';
 import { CLIFF_LIFT_MAX, type CliffMap } from '../../src/world/cliffs';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
@@ -240,6 +240,24 @@ describe('坂に建てた物の土台', () => {
     lift.forget(cx - 3, cy - 3, cx + 3, cy + 3);
     const hi = Math.max(...footprint(sp).map(([x, y]) => map6.lift(x, y)));
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
+  });
+
+  test('土台は建て始めた物にだけ据え、予定地と柵・石壁には据えない', () => {
+    const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
+    const plan = { ...house, id: -1, progress: 0 }, begun = { ...house, id: -2, progress: 0.1 };
+    const wall = { ...house, id: -3, type: 'palisade' as const }, step = { ...house, id: -4, type: 'fencestep' as const };
+    const ids = padSpots([house, plan, begun, wall, step]).map((s) => s.id);
+    expect(ids).toEqual([house.id, -2]);
+  });
+
+  test('予定地が建て始めれば、土台を据える物の印が変わる（柵・石壁の建て始めでは変わらない）', () => {
+    const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
+    const plan = { ...house, id: 9001, progress: 0 }, wall = { ...house, id: 9002, type: 'palisade' as const, progress: 0 };
+    const list = [house, plan, wall], k0 = padsKey(list);
+    wall.progress = 0.1;
+    expect(padsKey(list)).toBe(k0);
+    plan.progress = 0.01;
+    expect(padsKey(list)).not.toBe(k0);
   });
 
   test('崖を片付けて下の地面が変われば、土台の高さも測り直す', () => {
