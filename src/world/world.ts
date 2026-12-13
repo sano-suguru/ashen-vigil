@@ -2987,8 +2987,8 @@ function shedArea(x: number, y: number, rot: number, R: number): [number, number
     for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る
   return out;
 }
-/** 黒い水の溜まりの半ばの長さと幅（art/scatter.ts の blackWater）。 */
-export const POOL_HALF = 20, POOL_HALF_D = 13;
+/** 黒い水の溜まりの半ばの長さ（art/scatter.ts の blackWater）。幅はもっと狭いが、どの向きに回しても収まるよう、空ける・隠すはこの丸で見る。 */
+export const POOL_HALF = 20;
 /** 建物のまわりで、足もとより高い地面がないかを見る広さ（建物の縁から）。 */
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
