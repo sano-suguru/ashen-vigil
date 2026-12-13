@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS, LANDING_CLEAR } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { PIER_TOPS, PIER_DECK_Z, PIER_ROPE_X1 } from '../../src/art/pier';
 import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
 import { TOWN_NEAR_RIVER } from '../../src/world/history';
 
@@ -334,6 +336,33 @@ describe('町の跡の骨組み', () => {
       expect(water(landing.x + d.x * 45), '板の先は流れの中').toBeLessThan(0);
       expect(water(landing.x + d.x * 36), '板は水の上へ出る').toBeLessThan(0);
     }
+  });
+
+  test('桟橋は、板とその下の型と、板の上に出る杭ごと（綱は舟を繋いだ杭と一緒）の型に分けて描き、分けた型を合わせると全体になる', () => {
+    const whole = buildModel('landing', 0), n = MODEL_VARIANTS.landing;
+    expect(n).toBe(2 + PIER_TOPS.length);
+    const owner = new Int32Array(whole.vox.length).fill(-1);
+    for (let v = 1; v < n; v++) {
+      const m = buildModel('landing', v);
+      expect([m.w, m.d, m.h]).toEqual([whole.w, whole.d, whole.h]);
+      let cells = 0;
+      for (let k = 0; k < m.vox.length; k++) {
+        if (!m.vox[k]) continue;
+        cells++;
+        expect(m.vox[k], `型 ${v} のボクセルの色`).toBe(whole.vox[k]);
+        expect(owner[k], `型 ${v} と型 ${owner[k]} が同じボクセルを持つ`).toBe(-1);
+        owner[k] = v;
+        const z = Math.floor(k / (m.w * m.d)), x = k % m.w, y = Math.floor(k / m.w) % m.d;
+        if (v === 1) { expect(z).toBeLessThanOrEqual(PIER_DECK_Z); continue; }
+        // 杭の型は、板より上のその杭の所（一本目の杭は、結んだ綱の所も）だけを持つ。
+        const [px, py] = PIER_TOPS[v - 2];
+        expect(z).toBeGreaterThan(PIER_DECK_Z);
+        expect(y).toBe(py);
+        if (v === 2) expect(x).toBeLessThanOrEqual(PIER_ROPE_X1); else expect(x).toBe(px);
+      }
+      expect(cells, `型 ${v} は空でない`).toBeGreaterThan(0);
+    }
+    for (let k = 0; k < whole.vox.length; k++) if (whole.vox[k]) expect(owner[k], `全体のボクセル ${k} がどの型にもない`).toBeGreaterThan(0);
   });
 
   test('世界の渡し場の町：目印は町の中、桟橋は川べりで、まわりは開け、桟橋へ下りる道は踏み固められて木が生えない', () => {

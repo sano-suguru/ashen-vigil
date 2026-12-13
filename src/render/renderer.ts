@@ -25,7 +25,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { PIER_LAND } from '../world/town';
+import { PIER_TOPS, PIER_W, PIER_D } from '../art/pier';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -119,8 +119,6 @@ const PROP_MARGIN = 40;
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
-/** 渡し場の桟橋の、真ん中から陸の端までの遠さ。前後の並びをここで決める。 */
-const PIER_LAND_KEY = PIER_LAND;
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -2596,8 +2594,8 @@ export class Renderer {
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
-      // 渡し場の桟橋は長いので、陸の端（人が立つ道の着く所）で前後を決める（真ん中で決めると、陸の端に立つ人の上に杭が描かれた）。
-      const key = p.kind === 'landing' ? keyOf(p.x + Math.sin(p.rot ?? 0) * PIER_LAND_KEY, p.y - Math.cos(p.rot ?? 0) * PIER_LAND_KEY) : keyOf(p.x, p.y);
+      if (p.kind === 'landing') { this.pushPier(list, p.x, p.y, propRot(p, i), sc, keyOf); continue; }
+      const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;
@@ -3311,6 +3309,21 @@ export class Renderer {
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
    * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
    */
+  /**
+   * 渡し場の桟橋（art/landmarks.ts の ferryPierPart）。長い桟橋を一つの所で前後に並べると、カメラの向きによって、板の上を歩く人と板・杭の
+   * どちらを手前に描くかが入れ替わる。板とその下は、人が上を歩く床なので、畑と同じく地面のすぐ後に描く。板の上に出る杭（と綱）は、
+   * 杭ごとにその立つ所で前後を決める。影は全体の形で一度だけ落とす。
+   */
+  private pushPier(list: Drawable[], x: number, y: number, rot: number, sc: number, keyOf: (x: number, y: number) => number): void {
+    const a = this.cam.angle + rot, ca = Math.cos(rot), sa = Math.sin(rot);
+    list.push({ key: keyOf(x, y) - 1e5, draw: () => this.drawModel('landing', 1, x, y, a, 0, 1, 1, sc), shadow: () => this.castShadow('landing', 0, x, y, a, 0, 1, sc) });
+    PIER_TOPS.forEach(([px, py], k) => {
+      // 模型のマスの真ん中を、描く向き（rot）と大きさで世界へ（game/footprint.ts の eachFootCell の逆）。
+      const u = (px + 0.5 - PIER_W / 2) * sc, v = (py + 0.5 - PIER_D / 2) * sc;
+      list.push({ key: keyOf(x + u * ca - v * sa, y + u * sa + v * ca), draw: () => this.drawModel('landing', 2 + k, x, y, a, 0, 1, 1, sc) });
+    });
+  }
+
   private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number): void {
     const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
     const ca = Math.cos(rot), sa = Math.sin(rot);
