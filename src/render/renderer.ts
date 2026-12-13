@@ -14,7 +14,7 @@ import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
-import { treeVariant, GATE_POST, pieceVariant, STAIR_BASE } from '../art/models';
+import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { buildPileVariant, PILE_LOGS, PILE_STONES } from '../art/buildpile';
@@ -2164,7 +2164,7 @@ export class Renderer {
    * 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
    * ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
    */
-  private drawArrow(f: Fx): void {
+  private drawArrow(g: Game, f: Fx): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     const fly = f.fly ?? f.life * 0.8;
     const fl = fly < 0.001 ? 1 : Math.min(1, f.t / fly); // 着いた所に刺さった矢として置いた物は、初めから着いている
@@ -2188,7 +2188,7 @@ export class Renderer {
     } else {
       // 高さは、放った所と着く所の、地面の見た目の高さを含めた高さの間でつなぐ（その場の地面から測ってつなぐと、崖の縁を越える所で跳ぶ）。
       // h は地面の見た目の高さを含めた高さで、画面に写す時にその場の地面の分を引く。
-      const h0 = f.z + cam.groundAt(f.x, f.y), h1 = f.tz! + cam.groundAt(f.tx!, f.ty!);
+      const h0 = f.z + this.fxLift(g, f) + cam.groundAt(f.x, f.y), h1 = f.tz! + cam.groundAt(f.tx!, f.ty!);
       const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(h0, h1, q) + Math.sin(q * Math.PI) * 10 });
       const put = (x: number, y: number, h: number) => cam.toScreen(x, y, h - cam.groundAt(x, y));
       const a = at(fl), b = at(Math.max(0, fl - 0.02));
@@ -2817,7 +2817,7 @@ export class Renderer {
         const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         // 石段は、地面でなく隣の壁の切れの高さに立てる（上の端が通路に着く。上る者も同じ高さに描く：shownAloft）。
         for (const q of stairParts(pieces ? pieces.n : 1, stairOf(b).mid, b.rot, BUILDING_SCALE)) {
-          const at = pieces ? pieces.at[q.wall] : b, z = cam.groundAt(at.x, at.y) - cam.groundAt(q.x, q.y) - STAIR_BASE * BUILDING_SCALE;
+          const at = pieces ? pieces.at[q.wall] : b, z = cam.groundAt(at.x, at.y) - cam.groundAt(q.x, q.y);
           list.push({ key: keyOf(q.x, q.y), draw: () => this.drawModel(q.model, q.v, q.x, q.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false, false, 0, undefined, z) });
         }
       }
@@ -2902,7 +2902,7 @@ export class Renderer {
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
       if (f.kind !== 'arrow' || !arrowStuck(f) || !inView(f.tx!, f.ty!)) continue;
-      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(f) });
+      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(g, f) });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
@@ -4278,6 +4278,15 @@ export class Renderer {
   }
 
   /**
+   * 高い所で散った血・放った矢と石の、出る所をずらす高さ：体と同じだけ（石壁の石段と通路の上では、体を壁の切れの高さに描く：shownAloft）。
+   * 着く所は地面の物なのでずらさない（矢と石は、出る所から着く所へつなぐ）。
+   */
+  private fxLift(g: Game, f: Fx): number {
+    const pc = f.perch;
+    return pc ? this.shownAloft(g, { x: f.x, y: f.y, z: pc.body }, pc).z - pc.body : 0;
+  }
+
+  /**
    * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
    * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、飛び道具の落ちる所の目印（drawGroundMarks）と狙う敵の縁（drawUndead）。
    */
@@ -4644,8 +4653,7 @@ export class Renderer {
       // 広く覆う物（なぎ払い・灰・瘴気）と空を渡る群れ、飛ぶ矢・石（それぞれで測る）は除く。
       if (!WIDE_FX.has(f.kind) && cam.buried(f.x, f.y) > f.z + 2) continue;
       // 石壁の石段と通路の上で散る血は、体と同じく壁の切れの高さから（落ちる面も、体の立つ面）。
-      // 高い所で散った血は、体と同じだけずらす（石壁の石段と通路の上では、体を壁の切れの高さに描く：shownAloft）。
-      const s = cam.toScreen(f.x, f.y, f.perch ? f.z + this.shownAloft(g, { x: f.x, y: f.y, z: f.perch.body }, f.perch).z - f.perch.body : f.z);
+      const s = cam.toScreen(f.x, f.y, f.z + this.fxLift(g, f));
       switch (f.kind) {
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
@@ -4791,7 +4799,7 @@ export class Renderer {
           break;
         case 'arrow': {
           // 刺さって残る矢は、建物や人に隠れるよう奥行きの順に描く（collect）。ここでは飛んでいる間だけ。
-          if (!arrowStuck(f)) this.drawArrow(f);
+          if (!arrowStuck(f)) this.drawArrow(g, f);
           break;
         }
         case 'chips': {
@@ -4869,7 +4877,7 @@ export class Renderer {
           const fl = Math.min(1, p / 0.7);
           const x = lerp(f.x, f.tx!, Math.min(1, fl * 1.4)), y = lerp(f.y, f.ty!, Math.min(1, fl * 1.4));
           // 高さは地面の見た目の高さを含めてつなぐ（崖の縁を越える所で跳ばないように。drawArrow と同じ）。
-          const h = lerp(f.z + cam.groundAt(f.x, f.y), f.tz! + cam.groundAt(f.tx!, f.ty!), fl * fl) - cam.groundAt(x, y);
+          const h = lerp(f.z + this.fxLift(g, f) + cam.groundAt(f.x, f.y), f.tz! + cam.groundAt(f.tx!, f.ty!), fl * fl) - cam.groundAt(x, y);
           const q = cam.toScreen(x, y, h);
           ctx.fillStyle = `rgba(120,116,108,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
           ctx.fillRect(q.x - 1.5 * z, q.y - 1.5 * z, 3 * z, 3 * z);

@@ -34,8 +34,6 @@ export class VoxelModel {
    * 軒に近い板がずり下がった所（棟に沿った範囲）。seed は板の並びの揺らぎを模型ごとに変える（民家は 0。倉庫は別の種で、民家と同じ並びにならない）。
    */
   shingleRoof?: { axis: 'x' | 'y'; ridge: number; peak: number; slope: number; halfWidth: number; lo: number; hi: number; slipLo: [number, number]; slipHi: [number, number]; seed: number };
-  /** 下から何段が地面に埋まるか（描く時に沈めて描く。上から見た形は、埋まった段を除いて測る）。 */
-  buried = 0;
   /** 小ぶりな切石を互い違いに積む。 */
   smallStones = false;
   /** 点灯する窓のガラス（各ボクセル。下の 2 ビットが 1 なら夜明けまで、2 なら夜半まで灯る。LIT_PANE_HI は一番明るく照る一枚）。 */

@@ -2564,11 +2564,11 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
-        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('bow', p.x, p.y, 0.45);
       } else {
         home.stock.stone -= 1;
-        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45 });
+        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {

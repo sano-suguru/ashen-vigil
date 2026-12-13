@@ -1873,23 +1873,16 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
-/**
- * 石段の下の、地面に埋めて描く石積みの高さ（ボクセル）。石段は隣の壁の切れの高さに立てる（render/pieces.ts の stairParts）ので、
- * 壁の線より低い所では石段の下が浮く。埋めた分で、その隙間を塞ぐ（地面の高さの所は、手前の地面に隠れる）。
- */
-export const STAIR_BASE = 4;
-
-/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。下の STAIR_BASE は地面に埋める。 */
+/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。 */
 function wallStair(): VoxelModel {
-  const B = STAIR_BASE, m = new VoxelModel(16, 3, 16 + B);
+  const m = new VoxelModel(16, 3, 16);
   const S = 611;
   for (let x = 0; x < 16; x++) {
-    const top = Math.min(15, x + 1) + B;
-    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < B + 3 ? 1 : 0, dark: true }));
+    const top = Math.min(15, x + 1);
+    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < 3 ? 1 : 0, dark: true }));
     // 踏み面は明るい板石。
     m.box(x, 0, top, x, 2, top, (xx, y, z) => jit(pick(C.stoneLight, xx >> 1, y, S), xx, y, z, 0.05));
   }
-  m.buried = B;
   return m;
 }
 

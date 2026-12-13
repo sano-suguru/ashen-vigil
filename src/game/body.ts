@@ -750,11 +750,11 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const n = g.fx.length;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
-    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly, perch: { bid: p.bid, z: p.z, body: p.z } }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
     g.play('bow', p.x, p.y, 0.6);
   } else {
     s.stock.stone -= 1;
-    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly });
+    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly, perch: { bid: p.bid, z: p.z, body: p.z } });
     g.play('heave', p.x, p.y, 0.5);
   }
   g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, arrow: bow && g.fx.length > n ? g.fx[n] : undefined, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });
