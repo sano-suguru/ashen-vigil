@@ -3,7 +3,7 @@
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
 // 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
 import { Rng } from '../core/rng';
-import type { TownKind } from './history';
+import { TOWN_NEAR_RIVER, type TownKind } from './history';
 import { type Anchor, type Seg, segDistance } from './place';
 
 /** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
@@ -84,7 +84,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   let cross: number | null = null;
   if (kind === 'market' || kind === 'inn' || rng.chance(0.5)) cross = entry + Math.PI / 2 + rng.range(-0.3, 0.3);
   if (kind === 'mill' || kind === 'ferry') {
-    const w = riverward(cx, cy, R, env);
+    const w = riverward(cx, cy, R, env) ?? riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
     if (w) cross = w.a;
   }
   let market: TownPlan['market'] = null;
@@ -226,12 +226,12 @@ function closest(x: number, y: number, s: Seg): { x: number; y: number } {
   return { x: s.ax + dx * t, y: s.ay + dy * t };
 }
 
-/** 町から川の見える向きと、最初に水に当たる遠さ（町の円の中か、すぐ外に川があれば）。 */
-function riverward(cx: number, cy: number, R: number, env: TownEnv): { a: number; d: number } | null {
+/** 町から川の見える向きと、最初に水に当たる遠さ（町の中心から reach まで。省くと町の円の中か、すぐ外）。 */
+function riverward(cx: number, cy: number, R: number, env: TownEnv, reach = R * 1.25): { a: number; d: number } | null {
   let best: { a: number; d: number } | null = null;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
-    for (let d = R * 0.3; d <= R * 1.25; d += 16) {
+    for (let d = R * 0.3; d <= reach; d += 16) {
       const w = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
       if (w < 0 && (!best || d < best.d)) best = { a, d };
       if (w < 0) break;
@@ -299,6 +299,13 @@ function markSpot(
           // 水車小屋は水車を川へ（戸口は町へ）、渡し場は正面を町へ向ける。
           if (e >= 26) return { ...p, rot: kind === 'mill' ? millRot(w.a) : doorRot(w.a + Math.PI) };
         }
+      }
+      // 川が町の円の少し外にある時は、川の側の町の外れに建て、水車を川へ向ける。川べりの町に選んだのは、中心から
+      // TOWN_NEAR_RIVER の内に水があったから（world.ts）。ここで川を見ないと、川に背を向けて建った。
+      const far = riverward(cx, cy, R, env, TOWN_NEAR_RIVER);
+      if (far) {
+        const p = at(far.a, R * 0.75);
+        return { ...p, rot: kind === 'mill' ? millRot(far.a) : doorRot(far.a + Math.PI) };
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
       let best = at(perp, R * 0.75), bh = 1e9;

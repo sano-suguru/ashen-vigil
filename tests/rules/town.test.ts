@@ -92,18 +92,10 @@ describe('町の跡の骨組み', () => {
   });
 
   test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
-    // 川があるとは、町の円（半径の 1.25 倍まで）の中で、中心から見て川に当たること（town.ts の riverward と同じ見方）。
-    // それより遠い川は町の川ではなく、水車小屋は町の外れの低い所に、戸口を通りへ向けて立つ。
-    const hasRiver = (w: World, s: (typeof towns)[number]['s']) => {
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        for (let d = s.r * 0.3; d <= s.r * 1.25; d += 16) if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) return true;
-      }
-      return false;
-    };
+    // 水車の町は、中心から TOWN_NEAR_RIVER の内に水がある所から選ぶ（world.ts）。川が町の円の中でも、少し外でも、水車は川へ向く。
     let n = 0;
     for (const { w, t, s } of towns) {
-      if (t.kind !== 'mill' || !hasRiver(w, s)) continue;
+      if (t.kind !== 'mill') continue;
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       const r = m.rot ?? 0, dx = -Math.sin(r), dy = Math.cos(r);
       const wheel = w.waterEdge(m.x + dx * 60, m.y + dy * 60), door = w.waterEdge(m.x - dx * 60, m.y - dy * 60);
