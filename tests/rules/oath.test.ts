@@ -11,6 +11,9 @@ import * as Flow from '../../src/game/flow';
 import * as Review from '../../src/game/review';
 import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
+import { RAID_RANGE } from '../../src/game/constants';
+import * as Sortie from '../../src/game/sortie';
+import * as Watch from '../../src/game/watch';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
@@ -374,7 +377,7 @@ describe('誓いを破る（§29）', () => {
   });
 
   /** 集落 s から夜襲の届く遠さの内の、いちばん近い屍者の湧く場所。 */
-  const nearSite = (g: Game, s: Settlement) => g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < 1000)
+  const nearSite = (g: Game, s: Settlement) => g.world.sites.filter((st) => Math.hypot(st.x - s.x, st.y - s.y) < RAID_RANGE)
     .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
 
   test('主人公は体の倒れた所で測る（住民の記録の位置が集落の中のままでも、祭壇で倒れたなら数えない）', () => {
@@ -386,8 +389,7 @@ describe('誓いを破る（§29）', () => {
     const r = Hero.heroOf(g)!;
     const site = nearSite(g, s)!;
     r.x = s.x; r.y = s.y; // 記録の位置は集落の真ん中
-    g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に（集落から離れたので、集落は数字で進んでいてもよい）
-    g.detailed.delete(s.id);
+    g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に
     s.lossDay = undefined;
     Residents.die(g, r, '屍者に襲われた', false, true);
     expect(s.lossDay).toBeUndefined();
@@ -409,19 +411,26 @@ describe('誓いを破る（§29）', () => {
     expect(s.lossDay).toBe(g.clock.day);
   });
 
-  test('数字で進む集落の死は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数も）', () => {
+  test('数字の決まりで死んだ人は、住民の記録の位置によらず、その集落の死として数える（死霊に奪われた数も）。ほかの死は倒れた所で測る', () => {
     const g = newGame();
     noRaids(g);
     const s = fencedOf(g);
     teleport(g, s.x + 4000, s.y);
     jumpToDusk(g);
     run(g, 1);
-    expect(g.detailed.has(s.id), '数字で進む').toBe(false);
-    const site = nearSite(g, s)!;
-    const v = g.rOf(s).find((o) => o.job !== 'knight')!;
-    v.x = site.x; v.y = site.y; // 一人ずつ動いていた頃の、古い位置
+    const site = nearSite(g, s);
+    expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    const [a, b] = g.rOf(s).filter((o) => o.job !== 'knight');
+    for (const v of [a, b]) { v.x = site.x; v.y = site.y; } // 一人ずつ動いていた頃の、古い位置（祭壇のそば）
+    // 祭壇のそばで、その場の敵（鴉など）に殺されたのは数えない。
+    s.lossDay = undefined;
     const before = s.wraithDead ?? 0;
-    Residents.die(g, v, '死霊に命を啜られた', false, true);
+    Residents.die(g, a, '屍喰い鴉につつかれた', false, true);
+    expect(s.lossDay).toBeUndefined();
+    // 数字の決まり（死霊の分）で死んだのは、その集落の死。
+    Residents.die(g, b, '死霊に命を啜られた', false, true, true);
+    expect(s.lossDay).toBe(g.clock.day);
     expect(s.wraithDead).toBe(before + 1);
   });
 

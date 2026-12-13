@@ -332,7 +332,7 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
     let x = g.rng.next() * sum, k = 0;
     while (k < pool.length - 1 && x >= ws[k]) x -= ws[k++];
     const r = pool.splice(k, 1)[0];
-    Residents.die(g, r, '死霊に命を啜られた');
+    Residents.die(g, r, '死霊に命を啜られた', false, true, true);
     n++;
   }
   // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。その夜の日付で覚える）。
@@ -440,7 +440,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     if (!r.alive) continue;
     // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
     Keepsakes.knightFell(g, r, '門');
-    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
+    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた', false, true, true);
   }
 }
 
