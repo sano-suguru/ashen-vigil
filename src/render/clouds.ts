@@ -110,6 +110,8 @@ export class Clouds {
   private dayAng = 0;
   private prevDayAng = 0;
   private dayMix = 1;
+  /** 前の step が、時が流れる間などで止まっていたか。 */
+  private held = false;
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
@@ -121,6 +123,7 @@ export class Clouds {
     // 夜は消える（早送りの景色でも）。
     this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     if (hold && this.started) {
+      this.held = true;
       this.drift(dt);
       return;
     }
@@ -135,7 +138,8 @@ export class Clouds {
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
     const day = windAngle(g.world.seed, g.clock.day);
     // その日の風が替わったら、前の日の風からしばらくかけて移る（灰の筋と流れが一度に向きを変えないように）。
-    if (!this.started) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; }
+    // 初めてと、時が流れた後（何日も前の風から移らないように）は、移らずにその日の風にする。
+    if (!this.started || this.held) { this.dayAng = this.prevDayAng = day; this.dayMix = 1; this.held = false; }
     else if (day !== this.dayAng) {
       // 移る途中にまた替わったら、いま重く見えている方の風から移る（軽い方を捨てる）。
       if (this.dayMix >= 0.5) this.prevDayAng = this.dayAng;

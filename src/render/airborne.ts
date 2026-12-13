@@ -42,14 +42,17 @@ const ASH_CARRY = 0.6;
 const LANE_ACROSS = 130, LANE_ALONG = 700;
 /** 荒野の広がりの地図の升（ワールドの単位）と、升ごとに数えるまわりの広さ（升の数、片側）。 */
 const WASTE_CELL = 16, WASTE_SPAN = 2;
+/** 割合の地図をならした幅（ワールドの単位。まわりの升と、なめらかに読む 1 升）。 */
+const BLUR = (WASTE_SPAN + 1) * WASTE_CELL;
 
 /**
  * 荒野の広がりの地図：升ごとの、まわりの土地のうち荒野の割合（0..1）。世界ごとに一度だけ作る。
  * 風上を点でたどると、細く斜めに伸びた荒野を当てたり外したりして、風下の灰がちらつく。割合の地図をなめらかに読めば、
  * 場所が少し動いても灰の濃さは少ししか変わらない。
  */
-const wasteMaps = new WeakMap<World, { cols: number; rows: number; a: Float32Array }>();
-function wasteMap(w: World): { cols: number; rows: number; a: Float32Array } {
+type WasteMap = { cols: number; rows: number; a: Float32Array; any: boolean };
+const wasteMaps = new WeakMap<World, WasteMap>();
+function wasteMap(w: World): WasteMap {
   let m = wasteMaps.get(w);
   if (m) return m;
   const cols = Math.ceil(WW / WASTE_CELL), rows = Math.ceil(WH / WASTE_CELL), a = new Float32Array(cols * rows);
@@ -65,17 +68,17 @@ function wasteMap(w: World): { cols: number; rows: number; a: Float32Array } {
     }
     a[i + j * cols] = c / n;
   }
-  m = { cols, rows, a };
+  m = { cols, rows, a, any: own.includes(1) };
   wasteMaps.set(w, m);
   return m;
 }
 /** 荒野の広がりの地図を、(x, y) でなめらかに読む。 */
-function wasteNear(m: { cols: number; rows: number; a: Float32Array }, x: number, y: number): number {
+function wasteNear(m: WasteMap, x: number, y: number): number {
   const fx = x / WASTE_CELL - 0.5, fy = y / WASTE_CELL - 0.5;
   const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
   return (cellOf(m, i, j) * (1 - tx) + cellOf(m, i + 1, j) * tx) * (1 - ty) + (cellOf(m, i, j + 1) * (1 - tx) + cellOf(m, i + 1, j + 1) * tx) * ty;
 }
-function cellOf(m: { cols: number; rows: number; a: Float32Array }, i: number, j: number): number {
+function cellOf(m: WasteMap, i: number, j: number): number {
   return i < 0 || j < 0 || i >= m.cols || j >= m.rows ? 0 : m.a[i + j * m.cols];
 }
 
@@ -90,10 +93,12 @@ export function ashAt(w: World, x: number, y: number, wind: number, always: bool
   const cx = Math.cos(wind), cy = Math.sin(wind);
   let src = w.biomeAt(x, y) === B_ASH ? 1 : 0;
   if (src === 0) {
-    // 風上へたどり、荒野の広がりの割合を、遠いほど薄めて、いちばん濃い所を取る。
+    // 風上へたどり、荒野の広がりの割合を、遠いほど薄めて、いちばん濃い所を取る。割合の地図はまわりをならしてあるので、
+    // ならした幅より風上から見始める（すぐ近くを見ると、風上の側の縁にも灰が降ってしまう）。
     const m = wasteMap(w);
-    for (let d = 0; d <= ASH_REACH; d += ASH_STEP) {
-      const v = wasteNear(m, x - cx * d, y - cy * d) * ASH_CARRY * (1 - d / ASH_REACH);
+    if (!m.any) return always ? (1 + 3 * src) / 4 * lane(valueNoise((-x * cy + y * cx) / LANE_ACROSS, (x * cx + y * cy) / LANE_ALONG, w.seed + 73)) : 0;
+    for (let d = BLUR; d <= ASH_REACH; d += ASH_STEP) {
+      const v = wasteNear(m, x - cx * d, y - cy * d) * ASH_CARRY * (1 - (d - BLUR) / (ASH_REACH - BLUR));
       if (v > src) src = v;
     }
   }

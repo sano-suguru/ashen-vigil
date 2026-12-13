@@ -1530,7 +1530,7 @@ export class Renderer {
     let px = 0, py = 0;
     // 引いた点は、写る所が画面に入り、その所の濃さ（0..1）の割合で当たった時だけ使う。外れた点は出さずに次を引く
     // （当たる割合は画面の平均の濃さに比例するので、数をその濃さで決めたのと釣り合う）。引く数はフレームごとに限る。
-    let tries = SPOT_TRIES;
+    let tries = 0;
     const spot = (h: number, f: (x: number, y: number) => number): boolean => {
       const u = (rng() * 2 - 1) * view.hx, v = view.ry0 + rng() * (view.ry1 - view.ry0) + h / SQ;
       px = view.cx + u * view.c + v * view.s; py = view.cy - u * view.s + v * view.c;
@@ -1539,7 +1539,9 @@ export class Renderer {
     };
     const awx = Math.cos(wind), awy = Math.sin(wind), pwx = Math.cos(prevWind), pwy = Math.sin(prevWind);
     // 引く数は、足りない数を当たる割合（画面の平均の濃さ）で割った分まで（薄い所で、当たらない点を引き続けない）。
-    tries = Math.min(SPOT_TRIES, Math.ceil((ashWant - ash) / Math.max(ashMean, 0.01)));
+    // 写る所が画面に入る割合（持ち上がった地面のために広げた範囲から引くので、その分は外れる）も掛ける。
+    const seenShare = Math.min(1, (2 * sy) / Math.max(1e-6, view.ry1 - view.ry0));
+    tries = Math.min(SPOT_TRIES, Math.ceil((ashWant - ash) / Math.max(ashMean * seenShare, 0.01)));
     for (; ash < ashWant && tries > 0; tries--) {
       const h = ASH_H0 + rng() * ASH_H;
       if (!spot(h, ashOf)) continue;
@@ -1555,7 +1557,7 @@ export class Renderer {
       const fx = nw ? awx : pwx, fy = nw ? awy : pwy;
       this.motes.push({ x: px, y: py, z: h, vx: fx * sp - fy * side, vy: fy * sp + fx * side, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
     }
-    tries = Math.min(SPOT_TRIES, Math.ceil((dustWant - dust) / Math.max(dustMean, 0.01)));
+    tries = Math.min(SPOT_TRIES, Math.ceil((dustWant - dust) / Math.max(dustMean * seenShare, 0.01)));
     for (; dust < dustWant && tries > 0; tries--) { const h = DUST_H0 + rng() * DUST_H; if (!spot(h, dustOf)) continue; dust++; this.motes.push({ x: px, y: py, z: h, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' }); }
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
     // 煙はグリッドに足し込んでから、点の粗さで描く（smoke.ts）。マスは建物の積み木の半分ほど。

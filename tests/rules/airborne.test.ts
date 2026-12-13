@@ -72,7 +72,7 @@ describe('灰', () => {
     expect(farAlways / farN).toBeLessThan(inside / insideN);
   });
 
-  test('荒野の外では、風下の側に降り、風上の側にはほとんど降らない', () => {
+  test('荒野の外では、風下の側に降り、風上の側には降らない', () => {
     const w = newGame().world;
     let down = 0, downN = 0, up = 0, upN = 0;
     for (const wind of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
@@ -85,10 +85,9 @@ describe('灰', () => {
         if (upwindAsh && !downwindAsh) { down += ashAt(w, x, y, wind, false); downN++; }
         else if (downwindAsh && !upwindAsh) {
           // 風上をたどって、運ばれる遠さ（320）まで荒野がない点だけ。
-          // 荒野の縁のにじみ（まわり 64 ほど）も外す。
+          // 風上へ運ばれる遠さまでの帯（ならした幅だけ横にも広い）に、荒野がない点だけ。
           let clear = true;
-          for (let d = 8; d <= 320 && clear; d += 4) clear = w.biomeAt(x - cx * d, y - cy * d) !== ASH;
-          for (let k = 0; k < 16 && clear; k++) for (let r = 8; r <= 64 && clear; r += 8) clear = w.biomeAt(x + Math.cos(k * 0.39) * r, y + Math.sin(k * 0.39) * r) !== ASH;
+          for (let d = 0; d <= 380 && clear; d += 8) for (let o = -56; o <= 56 && clear; o += 8) clear = w.biomeAt(x - cx * d - cy * o, y - cy * d + cx * o) !== ASH;
           if (clear) { up += ashAt(w, x, y, wind, false); upN++; }
         }
       }
@@ -96,7 +95,7 @@ describe('灰', () => {
     expect(downN).toBeGreaterThan(20);
     expect(upN).toBeGreaterThan(20);
     expect(down / downN).toBeGreaterThan(0.05);
-    expect(up / upN).toBeLessThan((down / downN) * 0.05);
+    expect(up).toBe(0);
   });
 
   test('灰は風に沿った筋で降る（風を横切ると濃さが大きく変わり、風に沿っては変わりにくい）', () => {
