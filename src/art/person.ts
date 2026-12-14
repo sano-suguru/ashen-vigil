@@ -36,11 +36,13 @@ export interface PoseArgs { frame: number; step: number; hold?: Hold; aim?: -1 |
 type Table<K extends Body['kind']> = Record<PersonPose, (b: Of<K>, a: PoseArgs) => Sprite>;
 
 const kn = (p: KnPose) => (b: Of<'knight'>, a: PoseArgs): Sprite => knightFigure(b.off, a.step, p, a.frame, b.gear, a.sag ?? false, a.flick);
+// 抜け：騎士の体には弓・石・刃物で働く姿がなく、祈る姿で代える。
+const knWork = (h: Hold | undefined): KnWork => h == null || h === 'bow' || h === 'stone' || h === 'knife' ? 'pray' : h;
 const KNIGHT: Table<'knight'> = {
   idle: kn('idle'), walk: kn('walk'), attack: kn('attack'), attack2: kn('attack2'), attack3: kn('attack3'),
   block: kn('block'), dodge: kn('dodge'), hurt: kn('hurt'), down: kn('down'),
   fallen: kn('down'), // 抜け：騎士にはもがく姿がなく、仰向けに倒れた姿で代える
-  work: (b, a) => knightWorkFigure((a.hold ?? 'pray') as KnWork, a.step, a.frame, b.gear), // 住民の働く姿を騎士の体に写す
+  work: (b, a) => knightWorkFigure(knWork(a.hold), a.step, a.frame, b.gear), // 住民の働く姿を騎士の体に写す
   climb: kn('climb'),
   stairs: kn('walk'), // 抜け：段を上る素手の姿がなく、剣と盾で歩く姿で代える
   bowIdle: kn('bowIdle'), aim: kn('aim'), bowHurt: kn('bowHurt'),
