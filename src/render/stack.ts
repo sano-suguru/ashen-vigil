@@ -1388,7 +1388,7 @@ export function rafterHold(roof: NonNullable<VoxelModel['shingleRoof']>, res: nu
 
 /**
  * 垂木の位置（棟に沿う、ボクセル）。屋根の両端から据え、間はたいてい 4、ときどき 3 か 5。
- * 最後の間が狭くなる時は、一つ前の垂木を端へ寄せずに外し、その間を少し広くする。
+ * 端との間が 3 より狭くなる所には据えないので、最後の間だけは 3〜7 になる。
  */
 export function rafters(roof: NonNullable<VoxelModel['shingleRoof']>): number[] {
   const raft = [roof.lo];
