@@ -1,7 +1,7 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, MAT } from '../render/voxel';
-import { CATHEDRAL_ROSE, HOLY_DECK, BUILDING_SCALE } from '../game/constants';
+import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE } from '../game/constants';
 import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, type Face, type RoofSpec } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
@@ -86,7 +86,7 @@ export function cathedral(): VoxelModel {
 }
 
 /** 基壇の張り出しと高さ（模型のマス）。薔薇窓の位置（CATHEDRAL_ROSE）はこれを足した所。 */
-const CATHEDRAL_PAD = 4, CATHEDRAL_PLINTH = 7;
+const CATHEDRAL_PAD = CATHEDRAL_BODY.x, CATHEDRAL_PLINTH = CATHEDRAL_BODY.z;
 
 function cathedralBody(): VoxelModel {
   const W = 66, D = 108, H = 128;
@@ -140,16 +140,12 @@ function cathedralBody(): VoxelModel {
       m.beam([wx + dir * 1.5, by + 0.5, aH + 7], [to, by + 0.5, nH - 4], 0.6, (x, y, z) => masonry(Math.round(x + z), Math.round(z), S + 4, Math.round(x), Math.round(y), { moss: 0.2, pale: true }));
     }
   }
-  for (const wy of [28, 58, 66, 74, 82]) {
-    lancet(m, 'w', ax0, wy, 5, 9, S + wy, false);
-    lancet(m, 'e', ax1, wy, 5, 9, S + wy + 1, false);
-    lancet(m, 'w', nx0, wy, aH + 6, 12, S + wy + 2, wy === 66);
-    lancet(m, 'e', nx1, wy, aH + 6, 12, S + wy + 3, wy === 74);
-  }
-  for (const wx of [10, 17, 47, 54]) {
-    lancet(m, 's', wx, ty1, 6, 14, S + wx, wx === 17);
-    lancet(m, 'n', wx, ty0, 6, 14, S + wx + 5, false);
-  }
+  // 北の端の柱間の窓（中に灯は届かない）と、夜に内から灯る窓（CATHEDRAL_LANCETS。夜の灯りも同じ並びを使う）。
+  lancet(m, 'w', ax0, 28, 5, 9, S + 28, false);
+  lancet(m, 'e', ax1, 28, 5, 9, S + 29, false);
+  lancet(m, 'w', nx0, 28, aH + 6, 12, S + 30, false);
+  lancet(m, 'e', nx1, 28, aH + 6, 12, S + 31, false);
+  for (const [x, y, z, h, face] of CATHEDRAL_LANCETS) lancet(m, face, x, y, z, h, S + x * 7 + y, false);
   // 後陣（北の半円）と半円錐の屋根
   const acx = 33, acy = ny0, ar = 11;
   for (let y = 0; y <= acy; y++)

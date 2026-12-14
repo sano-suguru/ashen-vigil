@@ -5,7 +5,7 @@ import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
-import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE } from './constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
@@ -41,6 +41,10 @@ export function towerFire(b: { x: number; y: number; rot: number }): { x: number
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
 /** 聖都の大聖堂の模型の大きさ（模型のマス）。 */
 const CATHEDRAL_MODEL = { w: MODEL_DATA.cathedral.size[0], d: MODEL_DATA.cathedral.size[1] };
+/** 大聖堂の尖頭窓の壁に沿う向き（ax・ay）と外向き（ox・oy）。art/models.ts の FACE と同じ。 */
+const LANCET_FACE = { s: { ax: 1, ay: 0, ox: 0, oy: 1 }, n: { ax: 1, ay: 0, ox: 0, oy: -1 }, e: { ax: 0, ay: 1, ox: 1, oy: 0 }, w: { ax: 0, ay: 1, ox: -1, oy: 0 } } as const;
+/** 尖頭窓の色ガラスの光（赤・青・琥珀を順に）。 */
+const LANCET_HUES: [number, number, number][] = [[0.85, 0.28, 0.24], [0.3, 0.42, 0.95], [0.9, 0.62, 0.28]];
 
 export interface LightSource {
   x: number;
@@ -197,6 +201,17 @@ export function lightSources(g: Game, rule = false): LightSource[] {
           const pane = { x: x + c * du, y: y + sn * du, z: (CATHEDRAL_ROSE.z + 0.5) * BUILDING_SCALE + dz, nx, ny };
           out.push({ x: x + nx * 16, y: y + ny * 16, z: 4, r: du || dz ? 1 : 60, flicker: 0.2, warm: 0, power: 0, color: [0.75, 0.3, 0.5], night: true, pane });
         }
+        // 側廊・高窓・袖廊の尖頭窓も中の灯で光る（生き残りが籠もる大聖堂だけが、暗い都に灯る）。光を地面へ落とすのは低い窓だけ。
+        CATHEDRAL_LANCETS.forEach(([wx, wy, wz, h, face], i) => {
+          const f = LANCET_FACE[face];
+          const mx = CATHEDRAL_BODY.x + wx + (f.ax ? 1 : f.ox > 0 ? 1 : 0), my = CATHEDRAL_BODY.y + wy + (f.ay ? 1 : f.oy > 0 ? 1 : 0);
+          const px = (mx - CATHEDRAL_MODEL.w / 2) * BUILDING_SCALE, py = (my - CATHEDRAL_MODEL.d / 2) * BUILDING_SCALE;
+          const nx = c * f.ox - sn * f.oy, ny = sn * f.ox + c * f.oy;
+          const x = b.x + c * px - sn * py, y = b.y + sn * px + c * py;
+          const pane = { x, y, z: (CATHEDRAL_BODY.z + wz + h / 2) * BUILDING_SCALE, nx, ny };
+          const low = wz < 10;
+          out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: low ? 30 : 1, flicker: 0.25, warm: 0, power: 0, color: LANCET_HUES[i % LANCET_HUES.length], night: true, pane });
+        });
       }
     }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。

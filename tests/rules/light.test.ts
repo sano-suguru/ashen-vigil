@@ -9,7 +9,7 @@ import { bakePixels, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
-import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE } from '../../src/game/constants';
+import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_LANCETS } from '../../src/game/constants';
 import { SPECIAL_IDS } from '../../src/world/specials';
 import { LAMP_GLASS } from '../../src/art/landmarks';
 import { FOOT_MIN_H } from '../../src/game/footprint';
@@ -59,6 +59,29 @@ describe('祈りと浄めの灯り', () => {
     }
     expect(glass.some((o) => o.color![0] > o.color![2])).toBe(true);
     expect(glass.some((o) => o.color![2] > o.color![0])).toBe(true);
+  });
+
+  test('聖都の大聖堂は、夜に尖頭窓ごとに色ガラスが光る（灯る所は模型の色ガラスの上。死霊は弱らない）', () => {
+    const g = newGame();
+    emptyWorld(g, true);
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    const x = g.home.x + 900, y = g.home.y;
+    const b = g.addBuilding(g.home, 'cathedral', x, y, 0, true);
+    g.body.x = x; g.body.y = y + 400;
+    const md = buildModel('cathedral', 0);
+    const panes = fresh(g).filter((o) => o.pane && o.power === 0 && Math.hypot(o.x - b.x, o.y - b.y) < 400 && o.pane.z < 60 * BUILDING_SCALE);
+    // 薔薇窓（五か所）のほかに、尖頭窓が一つずつ。
+    expect(panes.length).toBe(CATHEDRAL_LANCETS.length + 5);
+    for (const o of panes) {
+      const p = o.pane!;
+      const mx = Math.floor((p.x - b.x) / BUILDING_SCALE + md.w / 2 - p.nx * 0.5), my = Math.floor((p.y - b.y) / BUILDING_SCALE + md.d / 2 - p.ny * 0.5);
+      const c = md.get(mx, my, Math.floor(p.z / BUILDING_SCALE) - 1) & 0xffffff;
+      const ch = [c >> 16, (c >> 8) & 255, c & 255];
+      // 色ガラス（色の偏った色）か鉛の桟。白い石（色の偏りの小さい明るい灰）の上ではない。
+      expect(Math.max(...ch) - Math.min(...ch) > 10 || Math.max(...ch) < 0x40).toBe(true);
+      expect(c).not.toBe(0);
+    }
   });
 
   test('浄めた祭壇には青白い光が残り、穢れた祭壇は病んだ緑', () => {

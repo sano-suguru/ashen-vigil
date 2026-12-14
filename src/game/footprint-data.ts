@@ -89,7 +89,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },
   smithy: { size: [34, 26], body: [[34, 26, 0, 0, 33, 25]], light: [25.5, 8.5, 6] },
   graveplot: { size: [28, 20] },
-  cathedral: { size: [74, 128], body: [[74, 128, 4, 12, 71, 120]], light: [26, 71, 39] },
+  cathedral: { size: [74, 128], body: [[74, 128, 4, 12, 71, 120]], light: [37, 105, 43] },
   citywall: { size: [32, 10], body: [[32, 10, 0, 0, 32, 10]] },
   walltower: { size: [24, 24], body: [[24, 24, 1, 1, 23, 23]] },
   citygate: { size: [48, 22], body: [[48, 22, 0, 0, 48, 22]] },
