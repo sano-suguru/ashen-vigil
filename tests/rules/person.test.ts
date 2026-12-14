@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
+import { knight, hurtPose } from '../../src/art/stack/knight';
 
 const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
 const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
@@ -44,3 +45,11 @@ describe('倒れ伏した姿（§45）', () => {
   });
 });
 
+
+describe('騎士の高い所ののけぞり', () => {
+  test.each([['bowHurt', 'bowIdle'], ['stoneHurt', 'stoneIdle']] as const)('%s は %s と違う形で、打たれた色に染まる', (hurt, idle) => {
+    expect(knight('shield', hurt, 0)).not.toEqual(knight('shield', idle, 0));
+    expect(hurtPose(hurt)).toBe(true);
+    expect(hurtPose(idle)).toBe(false);
+  });
+});

@@ -41,7 +41,8 @@ const KNIGHT: Table<'knight'> = {
   block: kn('block'), dodge: kn('dodge'), hurt: kn('hurt'), down: kn('down'),
   fallen: kn('down'), // 抜け：騎士にはもがく姿がなく、仰向けに倒れた姿で代える
   work: (b, a) => knightWorkFigure((a.hold ?? 'pray') as KnWork, a.step, a.frame, b.gear), // 住民の働く姿を騎士の体に写す
-  climb: kn('climb'), stairs: kn('walk'),
+  climb: kn('climb'),
+  stairs: kn('walk'), // 抜け：段を上る素手の姿がなく、剣と盾で歩く姿で代える
   bowIdle: kn('bowIdle'), aim: kn('aim'), bowHurt: kn('bowHurt'),
   bowWalk: kn('walk'), // 抜け：弓を持って歩く姿がなく、剣と盾で歩く姿で代える
   stoneIdle: kn('stoneIdle'), heave: kn('heave'), stoneHurt: kn('stoneHurt'),
