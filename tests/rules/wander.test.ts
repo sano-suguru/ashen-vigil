@@ -119,10 +119,12 @@ describe('さまよう死者（§53）', () => {
     const g = newGame();
     // 群れの大きさは湧いた所の濃さで決まるので、足元だけでなく、湧く輪（SPAWN_MIN〜SPAWN_MAX）の湧ける所（NIGHT_AT 以上）も濃い所に立つ。
     let p = { x: 0, y: 0 }, best = -1;
+    // 重い探しなので、読み込んだ値を手元に写す（CLAUDE.md）。
     const wildAt = Wander.wildAt, AT = Wander.NIGHT_AT, R = [Wander.SPAWN_MIN, Wander.SPAWN_MAX];
-    for (let y = 1200; y < WORLD_H - 1200; y += 160)
-      for (let x = 1200; x < WORLD_W - 1200; x += 160) {
-        if (wildAt(g, x, y) < 0.85 || g.world.nav[g.world.cellOf(x, y)] !== N_FREE || g.world.sites.some((o) => dist(o.x, o.y, x, y) < o.r + 120)) continue;
+    const d = dist, FREE = N_FREE, W = WORLD_W, H = WORLD_H;
+    for (let y = 1200; y < H - 1200; y += 160)
+      for (let x = 1200; x < W - 1200; x += 160) {
+        if (wildAt(g, x, y) < 0.85 || g.world.nav[g.world.cellOf(x, y)] !== FREE || g.world.sites.some((o) => d(o.x, o.y, x, y) < o.r + 120)) continue;
         let sum = 0, n = 0;
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * Math.PI * 2;
