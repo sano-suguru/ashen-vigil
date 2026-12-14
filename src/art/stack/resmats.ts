@@ -137,9 +137,9 @@ const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1, stoop: 0 };
 const FRAMES: Record<Job, Frame> = {
   farmer: PLAIN, gatherer: PLAIN, hunter: PLAIN, carpenter: PLAIN, herbalist: PLAIN, peddler: PLAIN, bellringer: PLAIN, exorcist: PLAIN, knight: PLAIN, none: PLAIN,
   blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, stoop: 0 }, // 炉の前の厚い胸と太い腕
-  priest: { leg: 0.8, torso: 0.6, wide: 0.88, deep: 0.9, arm: 0.9, stoop: 0 }, // 細く背が高く、背筋が伸びる
+  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88, stoop: 0 }, // 細く背が高く、背筋が伸びる
   watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, stoop: 0 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
-  gravekeeper: { leg: 0, torso: -0.3, wide: 0.85, deep: 0.85, arm: 0.85, stoop: 1.1 }, // 痩せて猫背
+  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85, stoop: 1.7 }, // 痩せて猫背
 };
 export function frameOf(l: Look): Frame {
   return l.age === 'child' ? PLAIN : FRAMES[l.job];

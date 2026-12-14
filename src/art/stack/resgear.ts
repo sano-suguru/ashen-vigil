@@ -224,8 +224,11 @@ function rigGrave(l: Look, pose: ResPose, f: number): Rig {
     case 'work': case 'attack': swing(r, pose, f, dz); break;
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; break;
   }
+  // 立つ・歩く時は背を丸めて前へ倒れ（猫背の体つき。resmats の体つき）、手も肩と一緒に前へ出る。
+  if (pose === 'idle' || pose === 'walk') { r.lean += GRAVE_LEAN; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); }
   return r;
 }
+const GRAVE_LEAN = 0.17;
 
 /**
  * 行商人：杖は右手で上の方を握り、ふだんは体の脇の少し前に突く（tool は手から杖の先への向き）。
