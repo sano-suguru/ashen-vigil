@@ -37,7 +37,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -452,6 +452,9 @@ export class Renderer {
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private unmarkedNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private emergeCasts = new WeakMap<HTMLCanvasElement, Map<string, Sprite>>();
+  private canvasIds = new WeakMap<HTMLCanvasElement, number>();
+  private nextCanvasId = 0;
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
   private shadeLights: number[] = [];
   /** この 1 フレームの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
@@ -3949,6 +3952,34 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * 這い出す者の形の影に使う絵：sink だけ沈めて地面より上に出た体と、足元の土を一枚に重ねる（足元より下の行は捨てる）。
+   * 影（figshadow.ts）は絵の行を足元からの高さとして地面へ倒すので、土の中の体まで影にしないよう、出た所だけにする。
+   */
+  private emergeCast(sp: Sprite, sink: number, soil: Sprite[]): Sprite {
+    const body = sp.body ?? sp, s = Math.round(sink);
+    let byBody = this.emergeCasts.get(body.canvas);
+    if (!byBody) { byBody = new Map(); this.emergeCasts.set(body.canvas, byBody); }
+    const key = `${s}:${soil.map((m) => this.canvasId(m.canvas)).join(',')}`;
+    const hit = byBody.get(key);
+    if (hit) return hit;
+    const parts = [{ c: body.canvas, ax: body.ax, ay: body.ay - s }, ...soil.map((m) => ({ c: m.canvas, ax: m.ax, ay: m.ay }))];
+    let x0 = 0, x1 = 1, y0 = -1;
+    for (const p of parts) { x0 = Math.min(x0, -p.ax); x1 = Math.max(x1, p.c.width - p.ax); y0 = Math.min(y0, -p.ay); }
+    const cv = document.createElement('canvas');
+    cv.width = x1 - x0; cv.height = -y0;
+    const x = cv.getContext('2d')!;
+    for (const p of parts) x.drawImage(p.c, -x0 - p.ax, -y0 - p.ay);
+    const out: Sprite = { canvas: cv, ax: -x0, ay: -y0 };
+    byBody.set(key, out);
+    return out;
+  }
+  private canvasId(c: HTMLCanvasElement): number {
+    let id = this.canvasIds.get(c);
+    if (id == null) this.canvasIds.set(c, (id = this.nextCanvasId++));
+    return id;
+  }
+
   /** 這い出す者の足元の土：人物でなく地面の一部なので、透かしの輪郭にも、仕上げの人物の縁の光にも入れない（縁の光が付くと、体と接する土の上端が一本の明るい線になる）。 */
   private drawSoil(sp: Sprite, x: number, y: number): void {
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom;
@@ -4174,7 +4205,9 @@ export class Renderer {
     const emerging = !dead && !!u.rising && !!u.emerge;
     const rise = emerging ? clamp(1 - u.staggerT / u.emerge!, 0, 1) : 1;
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
-    else if (!dead && !emerging && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
+    // 這い出す者：形の影は、地面より上に出た体と足元の土から落とす（rememberCast）。足元の丸い影は、立ち上がる間に濃くなる（土の中の者に丸い影はなく、立ちきった時に急に現れないように）。
+    else if (emerging) this.shadow(u.x, u.y, u.kind === 'bloated' ? 6.5 : 5, 0.3 * clamp((rise - EMERGE_STAND) / (1 - EMERGE_STAND), 0, 1), u);
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -4275,9 +4308,11 @@ export class Renderer {
     if (md?.stage === 'open') this.drawSoil(moundFigure('open', 'back', md.size, md.lift, mst), u.x, u.y);
     if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
     else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    const front = md ? moundFigure(md.stage, md.stage === 'open' ? 'front' : 'all', md.size, md.lift, mst) : null;
+    if (front) this.drawSoil(front, u.x, u.y);
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
-    if (md) this.drawSoil(moundFigure(md.stage, md.stage === 'open' ? 'front' : 'all', md.size, md.lift, mst), u.x, u.y);
-    this.rememberCast(u, sp, !dead && !emerging && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
+    if (emerging) this.rememberCast(u, this.emergeCast(sp, em ? Math.max(0, em.sink - (md?.rim ?? 0)) : 0, md?.stage === 'open' ? [moundFigure('open', 'back', md.size, md.lift, mst), front!] : front ? [front] : []), true, boss?.scale ?? 1);
+    else this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = lz - sink + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。

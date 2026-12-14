@@ -285,6 +285,8 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
  * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。
  */
 const EMERGE_ENDS = [0.18, 0.3, 0.5, 0.68, 0.86, 1];
+/** 前かがみに立つ姿（最後の姿）になる、這い出した割合。 */
+export const EMERGE_STAND = EMERGE_ENDS[4];
 /** 2・3 の姿で、体を引き上げきるまでの、その姿の間の割合（残りは土を押してもがく）。 */
 const HOIST = 0.35;
 /** もがく間に体が沈む深さと、その回数（一つの姿の間に）。 */
@@ -324,7 +326,7 @@ export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: nu
 /** 這い出す者の足元の土の大きさ（体の幅に合わせる）。 */
 const MOUND_SIZE: Partial<Record<UndeadKind, number>> = { zombie: 1, skeleton: 1, bloated: 1.3 };
 /** 土がこぶのまま盛り上がりきるまでの割合と、這い出しきって土が沈みはじめる割合。 */
-const SWELL_UP = 0.1, SETTLE = EMERGE_ENDS[4];
+const SWELL_UP = 0.1, SETTLE = EMERGE_STAND;
 const LIFTS = 6;
 
 /**
