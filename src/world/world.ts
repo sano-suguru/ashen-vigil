@@ -1759,13 +1759,14 @@ export class World {
           noShed = false;
         });
       }
-      // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
-      // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
+      // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りが
+      // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
+      // 要が置けた世界はくじを引き足さないので変わらない。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
-      const hasKey = () => out.slice(from).some((it) => it.thing === key);
-      if (key && !hasKey()) {
+      const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
+      if (!hasKey()) {
         const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
-        for (let far = 0; !hasKey() && far <= 40; far += 20) {
+        for (let far = 0; !hasKey() && far <= 80; far += 20) {
           const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }));
           for (let t = 0; t < 2 && !hasKey(); t++) {
             out.length = from; placed.length = placedFrom;
