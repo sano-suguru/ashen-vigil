@@ -50,6 +50,7 @@ import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
+import * as Wander from './wander';
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
@@ -542,7 +543,7 @@ export function beginNight(g: Game): void {
 
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
-  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf' && (!u.wander || Wander.sinksAtDawn(g, u))) u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
   const killed = g.stats.killed - g.killedAtDusk;
   const deaths = g.stats.deaths - g.deathsAtDusk;
   // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
@@ -2044,7 +2045,7 @@ export function update(g: Game, dt: number): void {
     }
     u.cooldown = Math.max(0, u.cooldown - dt);
     // 墓虫は夜明けに土に潜って消える（焼け崩れない）。
-    if (u.burnT > 0 && u.kind === 'beetle') { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
+    if (u.burnT > 0 && (u.kind === 'beetle' || u.wander)) { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
     if (u.burnT > 0) {
       u.burnT += dt;
       if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
@@ -2091,6 +2092,8 @@ export function update(g: Game, dt: number): void {
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
+    // 昼も残ったさまよう死者は、日の下で鈍る（§53）。
+    if (u.wander && !g.night) speed *= Wander.DAY_SPEED;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
     // 群れの動き（回り込む・跳ぶ・火から退く・逃げる）に移ったら、ふつうの攻撃の構え（建物をかじる時など）は解く
     //   （構えた姿のまま走らず、後で古い的へ打ちかからないように）。

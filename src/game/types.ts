@@ -523,6 +523,8 @@ export interface Undead {
   hitch?: number;
   hitchSide?: number;
   rising?: boolean;
+  /** 野をさまよう地の下の名もない死者（§53）。持ち場は anchor。 */
+  wander?: boolean;
   /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */
   tollT?: number;
   called?: number;

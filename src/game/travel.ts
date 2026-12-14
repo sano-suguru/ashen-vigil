@@ -24,6 +24,8 @@ import * as Miasma from './miasma';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
+import * as Wander from './wander';
+import { nightRisk } from './wander';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -689,7 +691,8 @@ export function onDusk(g: Game): void {
     const s = nearestSettlement(g, r.x, r.y);
     if (s && dist(r.x, r.y, s.x, s.y) < RING_R + 300) continue;
     // 行商人と連れ立っていれば、襲われにくい（§26 I）。
-    if (g.rng.chance(t.guarded ? 0.05 : 0.15)) Residents.die(g, r, '旅の夜に屍者に襲われた');
+    // 野の濃さで変わる：濃い野の夜は危なく、清められた土地では襲われにくい（§53）。
+    if (g.rng.chance((t.guarded ? 0.05 : 0.15) * nightRisk(Wander.wildAt(g, r.x, r.y)))) Residents.die(g, r, '旅の夜に屍者に襲われた');
   }
 }
 
