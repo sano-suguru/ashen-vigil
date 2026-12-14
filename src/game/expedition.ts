@@ -35,7 +35,9 @@ import { npcAfoot as npcAfoot_ } from './whereabouts';
 /** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
 const npcAfoot = npcAfoot_;
 // 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
-const dist = dist_, altarUp = Miasma.altarUp;
+// miasma.ts とは読み込みが巡るので、altarUp は初めて呼ぶ時に写す。
+const dist = dist_;
+let altarUp_: typeof Miasma.altarUp | undefined;
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -783,6 +785,7 @@ export function summonMinions(g: Game, lord: Undead): void {
 
 /** 主人公や、昼に番人を減らしに行く NPC の騎士が近づくと、番人が出る。 */
 function updateSites(g: Game): void {
+  const altarUp = (altarUp_ ??= Miasma.altarUp);
   const k = g.body;
   const day = g.clock.day;
   const knights: { x: number; y: number }[] = [];
