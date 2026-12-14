@@ -1,6 +1,6 @@
 // 人の姿（src/art/person.ts）：どの体も、すべての姿を描ける（姿を足した時に、ある体だけ描けない抜けを出さない）。
 import { describe, expect, test } from 'vitest';
-import { personFigure, PERSON_POSES, type Body } from '../../src/art/person';
+import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 
 const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
 const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
@@ -21,3 +21,17 @@ describe('人の姿', () => {
     }
   });
 });
+
+describe('高い所の主人公の姿', () => {
+  const at = { ladder: false, climbing: false, shooting: false, hurt: false, walking: false, stone: false };
+  test('上を歩いている最中に打たれても、のけぞる（地面と同じ）', () => {
+    expect(heroAloftPose({ ...at, walking: true, hurt: true })).toBe('bowHurt');
+    expect(heroAloftPose({ ...at, walking: true, hurt: true, stone: true })).toBe('stoneHurt');
+  });
+  test('射る最中・梯子や石段の途中は、打たれても止めない', () => {
+    expect(heroAloftPose({ ...at, shooting: true, hurt: true })).toBe('aim');
+    expect(heroAloftPose({ ...at, ladder: true, climbing: true, hurt: true })).toBe('climb');
+    expect(heroAloftPose({ ...at, climbing: true, hurt: true })).toBe('stairs');
+  });
+});
+

@@ -58,7 +58,7 @@ import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
 import { BODY, comboStep, laidCorpse, plantedTorch } from '../game/body';
-import { personFigure, attackFrames, type Body, type PersonPose } from '../art/person';
+import { personFigure, attackFrames, heroAloftPose, type Body, type PersonPose } from '../art/person';
 import type { Wound } from '../art/figures';
 /** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: PersonPose[] = ['attack', 'attack2', 'attack3'];
@@ -4366,10 +4366,7 @@ export class Renderer {
     const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), (climbing && ladder == null) || walking, frame, time);
     const step = viewStep(st, this.cam.angle);
     const deep = k.hp < k.maxHp * 0.4;
-    // 打たれた直後は、弓・石を持ったままのけぞる（地面と同じ）。
-    const hurt = k.action === 'hurt' || k.action === 'stagger';
-    const pose: PersonPose = ladder != null ? 'climb' : climbing ? 'stairs' : walking ? (stone ? 'stoneWalk' : 'bowWalk')
-      : af >= 0 ? (stone ? 'heave' : 'aim') : hurt ? (stone ? 'stoneHurt' : 'bowHurt') : stone ? 'stoneIdle' : 'bowIdle';
+    const pose = heroAloftPose({ ladder: ladder != null, climbing, shooting: af >= 0, hurt: k.action === 'hurt' || k.action === 'stagger', walking, stone });
     const sp = personFigure(heroBody(g, deep), pose, { frame, step, sag: deep && climbing && ladder == null });
     if (onTop(e)) {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。

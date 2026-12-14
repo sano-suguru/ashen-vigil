@@ -86,3 +86,16 @@ export function personFigure(b: Body, pose: PersonPose, a: PoseArgs): Sprite {
 export function attackFrames(b: Body): number {
   return b.kind === 'knight' ? 3 : 4;
 }
+
+/**
+ * 見張り台・石壁の上の主人公の姿（§36）：梯子を登る・石段を歩く・弓や石を射る・のけぞる・上を歩く・構えて立つ。
+ * のけぞりは歩くより先（地面と同じ）、射る最中より後（射る手は止めない）。
+ */
+export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting: boolean; hurt: boolean; walking: boolean; stone: boolean }): PersonPose {
+  if (s.ladder) return 'climb';
+  if (s.climbing) return 'stairs';
+  if (s.shooting) return s.stone ? 'heave' : 'aim';
+  if (s.hurt) return s.stone ? 'stoneHurt' : 'bowHurt';
+  if (s.walking) return s.stone ? 'stoneWalk' : 'bowWalk';
+  return s.stone ? 'stoneIdle' : 'bowIdle';
+}
