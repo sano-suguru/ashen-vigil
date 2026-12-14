@@ -114,6 +114,20 @@ export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, 
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
+/** 地面の下から這い出せる者：立って歩く人の形の屍。死霊は宙を漂い、獣・鎧・荷は土の下から出てこないので、伏せた姿から起き上がる。 */
+export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'bloated']);
+/** 墓所の土から這い出しきるまでの秒。 */
+export const GRAVE_EMERGE = 1.8;
+
+/** 地面から這い出させる。secs の間は動かず、人の形の屍は土の下から少しずつせり上がる（それ以外は伏せた姿から起き上がる）。 */
+export function riseFromGround(g: Game, u: Undead, secs: number): void {
+  u.rising = true;
+  u.staggerT = secs;
+  u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
+  if (EMERGE_KINDS.has(u.kind)) u.emerge = secs;
+  g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+}
+
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
 
 /** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
@@ -752,6 +766,7 @@ function updateSpawning(g: Game, dt: number): void {
       m.wave = wave;
       if (flank) m.flank = true;
       applyVariant(g, m, v);
+      if (s.kind === 'graveyard') riseFromGround(g, m, GRAVE_EMERGE);
       raid.spawned += USTATS.zombie.cost;
       m.paid = USTATS.zombie.cost;
       continue;
@@ -831,6 +846,8 @@ function updateSpawning(g: Game, dt: number): void {
     if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
+    // 墓所から来る者は、墓所の土から這い出す（木に吊られた者と、木の間で待つ枝絡みは除く）。
+    if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, GRAVE_EMERGE);
     // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
@@ -1207,9 +1224,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
-    z.rising = true;
-    z.staggerT = BELL.rise;
-    g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
+    riseFromGround(g, z, BELL.rise);
   }
   u.called = (u.called ?? 0) + n;
 }
@@ -2069,6 +2084,7 @@ export function update(g: Game, dt: number): void {
         u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
+        u.emerge = undefined;
       }
       continue;
     }

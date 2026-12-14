@@ -523,6 +523,8 @@ export interface Undead {
   hitch?: number;
   hitchSide?: number;
   rising?: boolean;
+  /** 地面の下から這い出している者の、這い出しきるまでの秒（rising の間だけ。無い者は、伏せた姿から起き上がる）。 */
+  emerge?: number;
   /** 野をさまよう地の下の名もない死者（§53）。持ち場は anchor。 */
   wander?: boolean;
   /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */

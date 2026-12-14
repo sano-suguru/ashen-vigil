@@ -49,7 +49,7 @@ describe('弔い鐘', () => {
     run(g, BELL.warn, { each: keepNight(g) });
     const zs = called(g, b);
     expect(zs.length).toBe(BELL.call);
-    expect(zs.every((z) => z.rising && z.sid === g.home.id)).toBe(true);
+    expect(zs.every((z) => z.rising && z.emerge && z.sid === g.home.id)).toBe(true);
     expect(UndeadSys.bellSwinging(b)).toBe(false);
     // 這い出した屍者は、起き上がると集落へ向かう
     const d0 = Math.hypot(zs[0].x - g.home.x, zs[0].y - g.home.y);

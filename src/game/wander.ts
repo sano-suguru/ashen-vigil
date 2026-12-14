@@ -11,7 +11,7 @@ import { N_FREE as N_FREE_ } from '../world/world';
 import { B_BATTLE, B_SWAMP, B_FARM } from '../world/terrain';
 import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { miasma } from './miasma';
-import { spawn, variantFor, applyVariant } from './undead';
+import { spawn, variantFor, applyVariant, riseFromGround } from './undead';
 import { sitePower } from './expedition';
 // 毎フレーム回る所で使うので手元に写す（CLAUDE.md）。
 const dist = dist_, N_FREE = N_FREE_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
@@ -195,9 +195,7 @@ function rise(g: Game, kind: UndeadKind, x: number, y: number, power: number, hx
   u.wander = true;
   u.anchor = { x: hx, y: hy, r: HOME_R };
   if (power !== 1) { u.maxHp = u.hp = Math.round(u.maxHp * power); u.power = power; }
-  u.rising = true;
-  u.staggerT = 1.2;
-  g.addFx({ kind: 'dust', x, y, z: 2, life: 0.8 });
+  riseFromGround(g, u, 1.2);
   return u;
 }
 

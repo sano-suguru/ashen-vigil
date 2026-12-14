@@ -3927,6 +3927,44 @@ export class Renderer {
     this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
   }
 
+  /** 地面の下から這い出す者：絵を sink だけ沈め、足元の地面の線より下（まだ土の中の所）を描かない。 */
+  private drawEmerging(sp: Sprite, x: number, y: number, sink: number, alpha: number, flash: number, scale: number): void {
+    const deck = deckLift(this.bridgesShown, x, y);
+    const ground = this.cam.toScreen(x, y, deck), s = this.cam.toScreen(x, y, deck - sink);
+    const ctx = this.ctx, path = new Path2D();
+    path.rect(0, 0, ctx.canvas.width, Math.round(ground.y));
+    ctx.save(); ctx.clip(path);
+    const normals = this.normalsOn && ctx === this.sctx;
+    if (normals) { this.nctx.save(); this.nctx.clip(path); }
+    this.drawSpriteAt(sp, s.x, s.y, this.cam.zoom * scale, alpha, flash);
+    if (normals) this.nctx.restore();
+    ctx.restore();
+  }
+
+  /**
+   * 這い出す所の掘り返された土。back は体より先に描く穴の暗がり、でなければ体の手前にかかる土の縁（土くれを手前の弧に点で並べる）。
+   * 穴は這い出しはじめにすぐ開き、這い出しきるまで同じ大きさ。
+   */
+  private emergeHole(x: number, y: number, rise: number, back: boolean): void {
+    const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom, ctx = this.ctx;
+    const px = Math.max(1, Math.round(k)), open = Math.min(1, rise * 5);
+    const rx = Math.round(7 * k * open), ry = Math.max(px, Math.round(rx * 0.45));
+    if (rx < px) return;
+    const cx = Math.round(s.x), cy = Math.round(s.y);
+    if (back) {
+      ctx.fillStyle = 'rgba(22,15,10,0.8)';
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+    const N = 9;
+    for (let i = 0; i < N; i++) {
+      const a = Math.PI * (0.04 + 0.92 * i / (N - 1));
+      const big = i % 3 === 1 ? 2 : 1;
+      ctx.fillStyle = i % 2 ? '#4b3b2b' : '#64503a';
+      ctx.fillRect(cx + Math.round(Math.cos(a) * rx / px) * px - px, cy + Math.round(Math.sin(a) * ry / px) * px - px * big, px * (1 + big), px * big);
+    }
+  }
+
   /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
   private clipAbove(edge: number[]): void {
     const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
@@ -4122,7 +4160,11 @@ export class Renderer {
       }
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
+    // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元は丸い影の代わりに、掘り返された土の暗がり。
+    const emerging = !dead && !!u.rising && !!u.emerge;
+    const rise = emerging ? clamp(1 - u.staggerT / u.emerge!, 0, 1) : 1;
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
+    else if (emerging) this.emergeHole(u.x, u.y, rise, true);
     else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
@@ -4160,7 +4202,10 @@ export class Renderer {
     }
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
     if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
-    if (!dead && u.rising) { pose = 'down'; frame = 0; }
+    if (!dead && u.rising) {
+      if (emerging) { pose = 'walk'; frame = Math.floor(time * 5 + u.id) % 4; } // 土を掻いてもがく
+      else { pose = 'down'; frame = 0; }
+    }
     // 墓虫：這う時は脚が動き、噛む時と建物をかじる時は顎を開く（設計書 §28）。
     if (!dead && u.kind === 'beetle') {
       if (u.attackT > 0) { pose = 'attack'; frame = 1; }
@@ -4212,12 +4257,16 @@ export class Renderer {
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    // 這い出す者は、頭から先に出るよう絵を沈める（はじめは背丈まるごと土の下）。
+    const sink = emerging ? (1 - rise) * (1 - rise) * spriteTop(sp) * (boss?.scale ?? 1) : 0;
+    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
+    else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    if (emerging) this.emergeHole(u.x, u.y, rise, false);
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
-    this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
+    this.rememberCast(u, sp, !dead && !emerging && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
-    const top = lz + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    const top = lz - sink + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
