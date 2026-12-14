@@ -45,10 +45,10 @@ describe.each([777, 4242])('時を流し続ける（シード %i）', (seed) => 
       for (const b of broken(g)) problems.push(`${g.clock.day}日目 ${b}`);
       expect(g.body.inside, '流し終えたら家から出ている').toBeNull();
     }
-    expect(problems).toEqual([]);
-    expect(lives).toBeGreaterThanOrEqual(1);
     recordLoad(`時を流す（シード ${seed}）：一日あたり（ms）`, flowMs / Math.max(1, flowDays), LIMIT.flowDayMs);
     recordLoad(`時を流す（シード ${seed}）：一番重い一回（ms）`, worst, LIMIT.oneYearMs);
+    expect(problems).toEqual([]);
+    expect(lives).toBeGreaterThanOrEqual(1);
     expect(flowMs / Math.max(1, flowDays)).toBeLessThan(LIMIT.flowDayMs);
     expect(worst).toBeLessThan(LIMIT.oneYearMs);
   });

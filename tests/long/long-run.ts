@@ -105,12 +105,12 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
 
     test(`負荷：保存データは 1 MB 以内で、${LIMIT.loadMs / 1000} 秒以内に読み込める`, () => {
       const text = JSON.stringify(r.g.save());
-      expect(text.length).toBeLessThan(LIMIT.saveBytes);
       const t = now();
       new Game(r.g.world.seed, JSON.parse(text));
       const ms = now() - t;
       recordLoad(`${title}：保存の大きさ（バイト）`, text.length, LIMIT.saveBytes);
       recordLoad(`${title}：保存の読み込み（ms）`, ms, LIMIT.loadMs);
+      expect(text.length).toBeLessThan(LIMIT.saveBytes);
       expect(ms).toBeLessThan(LIMIT.loadMs);
     });
 

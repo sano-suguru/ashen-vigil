@@ -38,8 +38,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # 要約はステップごとに別の Markdown になるので、表の頭と行（テストが書く）を同じステップに置く。
       - run: |
-          echo "### 負荷（CPU の時間）" >> "$GITHUB_STEP_SUMMARY"
+          echo "### 負荷と上限（時間は CPU の時間）" >> "$GITHUB_STEP_SUMMARY"
           echo "| 測った所 | 値 | 上限 | 上限に対して |" >> "$GITHUB_STEP_SUMMARY"
           echo "|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
-      - run: npm run test:slow
+          npm run test:slow

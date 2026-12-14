@@ -16,5 +16,5 @@ export function cpuMs(): number {
 export function recordLoad(label: string, value: number, limit: number): void {
   const file = process.env.GITHUB_STEP_SUMMARY;
   if (!file) return;
-  appendFileSync(file, `| ${label} | ${Math.round(value)} | ${limit} | ${(value / limit * 100).toFixed(0)}% |\n`);
+  appendFileSync(file, `| ${label} | ${value < 10 ? value.toFixed(1) : Math.round(value)} | ${limit} | ${(value / limit * 100).toFixed(0)}% |\n`);
 }
