@@ -765,7 +765,7 @@ const FOE_SEE = 120, FOE_RUN = 90;
 const FOE_FLIGHT = -2;
 
 /** (x, y) から d の内にいる、地面の住民を襲える敵（いちばん近いもの）。 */
-function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
+export function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
   let best: Undead | undefined, bd = d;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない

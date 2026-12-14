@@ -204,7 +204,12 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
-  if (s.holy) { join(g, r, s, `${s.name}にたどり着いた。`); return; }
+  if (s.holy) {
+    // 門前で家を待つ人がいっぱいなら、ほかを当たる（§54）。
+    if (Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
+    join(g, r, s, `${s.name}にたどり着いた。`);
+    return;
+  }
   // 人狼と疑って追い出した者は、住民が門の外で追い返す（主人公が決める集落では、主人公が決める。設計書 §28）。
   if (r.banishedFrom?.includes(s.id) && !(s.id === g.homeSid && heroDecides(g))) {
     g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');

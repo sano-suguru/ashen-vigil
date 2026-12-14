@@ -14,6 +14,7 @@ import { HOLY_WALL, HOLY_LAND } from './constants';
 import { buildWards, wardAt, type Wards, type WardKind } from './holywards';
 import * as Residents from './residents';
 import * as Kin from './kin';
+import { ROLE_NAMES } from './lines';
 
 export type HolyRole =
   | 'archbishop' | 'priest' | 'monk' | 'bellringer' | 'gravekeeper' | 'templar'
@@ -56,6 +57,8 @@ export const BELLS = [0.08, 0.45, 0.8];
 export const OFFICE = 0.1;
 /** 大司教が参道を下りる頃合い（昼の長さに対する割合）。 */
 const BLESS = [0.5, 0.64];
+/** 門前で家を待てる流れ者の数。これより多ければ、聖都はそれ以上迎えない（門前の区画に人が溜まり続けないように）。 */
+export const NEWCOMER_CAP = 6;
 /** 流れ者が門前で過ごしてから、空いた家に移れるまでの日数。 */
 const NEWCOMER_DAYS = 3;
 /** 焼けた町家を一段建て直す手間（大工が家の前で働く秒数の合計）。 */
@@ -271,6 +274,12 @@ export function step(g: Game, r: Resident, dt: number): void {
   const dl = dayLen(g.cal, g.clock.day);
   const f = g.clock.t / dl;
   const evening = !g.night && g.clock.t > dl - 35;
+  // そばに敵がいれば、家（なければ本門の下）に逃げ込む。聖都の者は戦わない（町の守りは衛兵、神の都は騎士団。いまは襲われないので逃げるだけ）。
+  if (r.inside == null && Residents.foeNear(g, r.x, r.y, 90)) {
+    const home = shelter(g, r);
+    if (home) { r.task = null; if (Residents.walkToDoor(g, r, home, dt, 6)) Residents.enter(g, r, home); return; }
+  }
+  if (r.inside != null && r.task == null && Residents.foeNear(g, r.x, r.y, 120)) return;
   if (g.night || evening) { night(g, r, s, dt); return; }
   if (r.inside != null) {
     const b = g.building(r.inside);
@@ -470,12 +479,12 @@ function inward(g: Game, gate: Building, d: number): { x: number; y: number } {
   return Residents.standPoint(g, gate.x - Math.cos(a) * d, gate.y - Math.sin(a) * d);
 }
 
-/** 建て直す町家：建て直している家、なければ聖域に近い焼けた家から。 */
+/** 建て直す町家：建て直している家、なければ破れ目に近い焼けた家から（襲撃の傷の口から塞ぐ。§54）。 */
 export function mendTarget(g: Game, s: Settlement): Building | undefined {
   const cur = s.mend && g.building(s.mend.id);
   if (cur && cur.variant >= SHAPES) return cur;
-  const h = g.world.holy;
-  const burnt = g.bOf(s).filter((b) => b.type === 'townhouse' && b.variant >= SHAPES).sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y) || a.id - b.id);
+  const br = g.world.holy.plan.breach;
+  const burnt = g.bOf(s).filter((b) => b.type === 'townhouse' && b.variant >= SHAPES).sort((a, b) => dist(a.x, a.y, br.x, br.y) - dist(b.x, b.y, br.x, br.y) || a.id - b.id);
   const b = burnt[0];
   s.mend = b ? { id: b.id, work: 0 } : undefined;
   return b;
@@ -541,6 +550,7 @@ export function onDawn(g: Game): void {
   const s = holyOf(g);
   if (!s) return;
   births(g, s);
+  refill(g, s);
   marketDawn(g, s);
   // 一人ずつ動いていない大工の、昼の分の手間。
   const idle = g.rOf(s).filter((r) => r.role === 'carpenter' && !(g.detailed.has(s.id) && live(g, r))).length;
@@ -551,6 +561,44 @@ export function onDawn(g: Game): void {
     const free = g.bOf(s).find((b) => b.type === 'townhouse' && b.variant < SHAPES && !taken.has(b.id));
     if (!free) continue;
     settle(g, s, r, free);
+  }
+}
+
+/** 役目ごとの人数（住民を置いた時の数。衛兵は門の数で決まる）。 */
+function roleWant(g: Game): [HolyRole, number][] {
+  return [['archbishop', 1], ['priest', 2], ['monk', 6], ['bellringer', 1], ['gravekeeper', 1], ['templar', 6], ['guard', g.world.holy.plan.gates.length * 2], ['merchant', 4], ['baker', 2], ['carpenter', 3]];
+}
+
+/**
+ * 夜明け：欠けた役目を埋める。大司教は司祭から、司祭は修道士から上がり、ほかは若い町の人から就く。
+ * 聖域の役目に就いた人は、家を出て聖域に住む（修道士は小礼拝堂、騎士と司祭は大聖堂、鐘つきは鐘楼、墓守は納骨堂）。
+ */
+function refill(g: Game, s: Settlement): void {
+  const bs = g.bOf(s);
+  const one = (t: string) => bs.find((b) => b.type === t);
+  const cathedral = one('cathedral');
+  const HOME: Partial<Record<HolyRole, Building | undefined>> = {
+    archbishop: cathedral, priest: cathedral, templar: cathedral, monk: one('oratory') ?? cathedral, bellringer: one('belltower') ?? cathedral, gravekeeper: one('ossuary') ?? cathedral,
+  };
+  const FROM: Partial<Record<HolyRole, HolyRole>> = { archbishop: 'priest', priest: 'monk' };
+  // 二度回す（大司教へ司祭が上がって欠けた司祭を、同じ夜明けに修道士から埋める）。
+  for (let pass = 0; pass < 2; pass++) for (const [role, want] of roleWant(g)) {
+    for (let n = g.rOf(s).filter((r) => r.role === role).length; n < want; n++) {
+      const pool = g.rOf(s).filter((r) => r.role === (FROM[role] ?? 'townsfolk') && r.age >= 16 && !Residents.isOld(r));
+      // 上の役目へは年長の者から、町の人からは若い者から。
+      const r = pool.sort((a, b) => (FROM[role] ? b.age - a.age : a.age - b.age) || a.id - b.id)[0];
+      if (!r) break;
+      setRole(r, role);
+      const home = HOME[role];
+      if (home) {
+        const was = g.building(r.homeId);
+        r.homeId = home.id;
+        if (was && was.type === 'townhouse' && !g.residents.some((o) => o.alive && o.homeId === was.id)) was.unlit = true;
+      }
+      if (r.inside != null) Residents.leave(g, r);
+      if (!live(g, r)) fold(g, r);
+      g.note(r, `${s.name}の${ROLE_NAMES[role]}になった。`);
+    }
   }
 }
 
@@ -636,6 +684,11 @@ export function births(g: Game, s: Settlement): void {
     if (!live(g, baby)) Residents.enter(g, baby, home);
     return;
   }
+}
+
+/** 門前で家を待つ流れ者が、もういっぱいか。 */
+export function gateFull(g: Game, s: Settlement): boolean {
+  return g.rOf(s).filter((o) => o.role === 'newcomer').length >= NEWCOMER_CAP;
 }
 
 /** 空いた町家（焼けていない、誰も住んでいない）があるか。移り住む人を迎える余地。 */

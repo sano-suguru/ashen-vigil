@@ -6,6 +6,7 @@ import * as Travel from '../../src/game/travel';
 import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
 import * as Werewolf from '../../src/game/werewolf';
+import * as Undead from '../../src/game/undead';
 import { wardAt } from '../../src/game/holywards';
 import { dayLen } from '../../src/game/time';
 import { G_TILLED, G_ROAD } from '../../src/world/world';
@@ -367,6 +368,54 @@ describe('レビューで見つかった食い違い', () => {
     expect(Holy.marketTask(g, f, v)).toBe(true);
     f.task = null;
     expect(Holy.marketTask(g, f, v)).toBe(false);
+  });
+
+  test('欠けた役目は、夜明けに町の人から埋まる（大司教は司祭から、司祭は修道士から）', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const count = (k: string) => g.rOf(s).filter((r) => r.role === k).length;
+    const before = { monk: count('monk'), priest: count('priest'), carpenter: count('carpenter') };
+    for (const r of g.rOf(s).filter((o) => o.role === 'monk' || o.role === 'archbishop' || o.role === 'carpenter')) Residents.die(g, r, '老衰');
+    const day = g.clock.day;
+    run(g, 2000, { until: () => g.clock.day > day });
+    expect(count('archbishop')).toBe(1);
+    expect(count('monk')).toBe(before.monk);
+    expect(count('priest')).toBe(before.priest);
+    expect(count('carpenter')).toBe(before.carpenter);
+    const monk = g.rOf(s).find((r) => r.role === 'monk')!;
+    expect(g.building(monk.homeId)?.type).toBe('oratory');
+    expect(monk.look.garb).toBe('monk');
+  });
+
+  test('門前で待つ流れ者が多すぎる時、聖都はそれ以上迎えない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const others = g.residents.filter((o) => o.alive && o.sid >= 0 && o.sid !== s.id && o.age > 15 && o.id !== g.heroRid && o.job !== 'knight');
+    for (const o of others.slice(0, Holy.NEWCOMER_CAP)) Travel.join(g, o, s, 'test');
+    const r = others[Holy.NEWCOMER_CAP];
+    Travel.startTrip(g, r, 'wanderer', s, s.x, s.y);
+    run(g, 600, { until: () => !r.trip || r.trip.to !== s.id });
+    expect(r.sid === s.id && !r.trip).toBe(false);
+  });
+
+  test('大工は、破れ目に近い焼けた町家から建て直す', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!, br = g.world.holy.plan.breach;
+    const houses = g.bOf(s).filter((o) => o.type === 'townhouse' && o.unlit).sort((a, b) => Math.hypot(a.x - br.x, a.y - br.y) - Math.hypot(b.x - br.x, b.y - br.y));
+    const near = houses[0], far = houses[houses.length - 1];
+    for (const b of g.bOf(s)) if (b.type === 'townhouse' && b.variant >= 8) b.variant %= 8;
+    near.variant = (near.variant % 8) + 16;
+    far.variant = (far.variant % 8) + 16;
+    s.mend = undefined;
+    expect(Holy.mendTarget(g, s)).toBe(near);
+  });
+
+  test('聖都の住民は、そばに敵が来れば家に逃げ込む', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    jumpTo(g, 0.3);
+    toMarket(g);
+    run(g, 20);
+    const r = g.rOf(s).find((o) => Holy.live(g, o) && o.inside == null && o.age >= 15)!;
+    Undead.spawn(g, 'zombie', r.x + 30, r.y, -1);
+    run(g, 20, { until: () => r.inside != null });
+    expect(r.inside).not.toBeNull();
   });
 });
 
