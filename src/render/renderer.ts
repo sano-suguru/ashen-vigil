@@ -4369,7 +4369,7 @@ export class Renderer {
     let sp: Sprite;
     if (hr && hr.job !== 'knight') {
       // 打たれた直後は、上でものけぞる（住民と同じ）。
-      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : k.action === 'hurt' ? 'hurt' : 'idle';
+      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : k.action === 'hurt' || k.action === 'stagger' ? 'hurt' : 'idle';
       sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
     } else {
       const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
