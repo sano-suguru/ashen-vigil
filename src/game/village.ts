@@ -15,7 +15,7 @@ import { seasonOf, darkness, dayLen } from './time';
 import { nextLightFrame } from './light';
 import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
-import { KIND_LAYOUT, KIND_HOUSES } from './character';
+import { KIND_LAYOUT, KIND_HOUSES, workMul } from './character';
 import { scorch, ensureGraveplot } from './funeral';
 import { altarUp } from './miasma';
 import { stageName } from '../world/names';
@@ -852,14 +852,16 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
-  if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
+  // 畑の数は食べる量を賄えるだけ：取れ高の低い土地では、その分だけ広げる（人の数だけで決めると、痩せた土地の村が飢え続ける）。
+  const farmNeed = Math.ceil(alive / (3 * Math.min(1, workMul(g, s, 'farm'))));
+  if (evicted && farms < Math.max(1, farmNeed)) wants.push('farm');
   if (houses < alive) wants.push('house');
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
-  if (farms < Math.ceil(alive / 3)) wants.push('farm');
+  if (farms < farmNeed) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) wants.push('sitefarm');
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');

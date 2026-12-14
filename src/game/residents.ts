@@ -3531,12 +3531,20 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     }
   }
   // 欠けた大事な役目は、採集人か狩人から回す（鍛冶屋は鍛冶場ができてから）。
-  for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
+  // 大工を先に埋める（一人しか回せない時、大工がいないと畑が一面も作れずに飢える）。
+  for (const j of (smithyUp ? ['carpenter', 'priest', 'blacksmith'] : ['carpenter', 'priest']) as Job[]) {
     if (count(j) === 0) {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;
       const pool = adults.filter((r) => r.job === 'gatherer' || r.job === 'hunter').sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
-      const c = pool[0];
+      // 採集人も狩人もいなければ（開拓者は元の集落の務めのまま来るので、鍛冶屋や見張りだけで開いた村もある）、ほかの務めから回す。
+      //   大工がいないと畑が一面も作れずに飢え、司祭がいないと弔えない。手放して困らない順：鍛冶場のない鍛冶屋・見張り・二人目からの農夫。
+      const spare = pool.length ? [] : [
+        ...adults.filter((r) => r.job === 'blacksmith' && !smithyUp),
+        ...adults.filter((r) => r.job === 'watchman'),
+        ...adults.filter((r) => r.job === 'farmer').slice(1),
+      ];
+      const c = pool[0] ?? spare[0];
       if (c) setJob(g, s, c, j);
     }
   }
@@ -3568,9 +3576,17 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     const c = gatherers.length >= 2 ? gatherers[0] : spareFarmers[0] ?? of('hunter')[0];
     if (c) setJob(g, s, c, 'watchman');
   }
+  // 見張りを埋めた後で、蓄えが細っていて、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（一人は残す。木と石が止まると柵を直せない）。
+  //   畑を広げても刈る手が足りないと、取れ高の低い土地の村は飢えたままになる。見張りより後にするのは、夜に持ち場が空くと畑より先に人と家を失うため。
+  //   数えるのは実る畑（出来上がって、穢れた地面の上でない）だけ。建てかけや穢れた畑のために採集人を減らさない。
+  const growing = () => g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)).length;
+  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < Math.ceil(growing() * 0.75)) {
+    const gs = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'));
+    if (gs.length >= 2) setJob(g, s, gs[0], 'farmer');
+  }
 }
 
-/** 畑を見る農夫の目安（出来上がった畑の数で決まる。新しい大人に割り振る時と同じ）。 */
+/** 畑を見る農夫の目安（建てかけも含めた畑の数で決まる。新しい大人に割り振る時と同じ）。 */
 function farmWant(g: Game, s: Settlement): number {
   return Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75));
 }
