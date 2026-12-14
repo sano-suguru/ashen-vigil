@@ -471,7 +471,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     return { r, sib, other };
   }
 
-  test('騎士が倒れれば一生が終わり、振り返りの後に別の誰かとして続ける。家族として続ければ聖堂の剣と鎧は形見として残る', () => {
+  test('騎士が倒れれば一生が終わり、振り返りの後に別の誰かとして続ける。聖堂の剣と鎧は亡骸と共に葬られ、家族として続けても受け継がない', () => {
     const g = newGame();
     noRaids(g);
     const { r, sib } = withKin(g);
@@ -480,20 +480,31 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(g.lifeOver?.rid).toBe(r.id);
     expect(Review.successors(g, r).some((o) => o.rid === sib.id)).toBe(true);
     const text = Review.continueAs(g, r, sib);
-    expect(text).toContain('聖堂の剣と鎧');
+    expect(text).not.toContain('聖堂の剣と鎧');
     expect(Hero.heroOf(g)).toBe(sib);
-    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.gear.sword).toBe(0);
+    expect(g.body.gear.armor).toBe(0);
     expect(Hero.sworn(g)).toBe(false);
   });
 
-  test('家族でない人として続ければ、剣と鎧は聖堂に返る', () => {
+  test('鍛冶場で打ち直した物は、聖堂の剣と鎧と違って家族に形見として残る', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, sib } = withKin(g);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1; // 聖堂の剣より良い剣に打ち直した
+    knockDown(g);
+    Review.continueAs(g, r, sib);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
+    expect(g.body.gear.armor).toBe(0);
+  });
+
+  test('家族でない人として続ければ、剣と鎧は受け継がない', () => {
     const g = newGame();
     noRaids(g);
     const { r, other } = withKin(g);
     knockDown(g);
     Review.continueAs(g, r, other);
     expect(g.body.gear.sword).toBe(0);
-    expect(g.log.some((l) => l.text.includes('聖堂に返された'))).toBe(true);
   });
 
   test('振り返りに「誓いを立て、騎士として生きた」が残る', () => {

@@ -2247,7 +2247,7 @@ function updateCamp(g: Game): void {
   if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
   if (!preyBody(g, NEAR) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
-  if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
+  if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.rid == null && u.deadT <= 0)) return; // 集落の騎士が起き上がった屍騎士（rid がある）は別の者
   g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const u = spawn(g, 'deadknight', camp.x + 18, camp.y + 10, -1);
@@ -2917,7 +2917,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         r.rest = 'slain';
         r.restDay = g.clock.day;
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
-        g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
+        g.addLog(`${u.kind === 'deadknight' ? '屍騎士' : '屍者'}となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
       Funeral.addRemains(g, r.id, rest().x, rest().y);
     }
@@ -2927,8 +2927,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 6, life: 5 });
     g.play('dodge', u.x, u.y, 0.6);
   }
-  // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
-  if (u.kind === 'deadknight' && byHand) {
+  // 行方知れずの騎士の屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。集落の騎士が起き上がった屍騎士は、ほかの起き上がった住民と同じく骨が残る（上）。
+  if (u.kind === 'deadknight' && u.rid == null && byHand) {
     if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);

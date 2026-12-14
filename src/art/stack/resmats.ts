@@ -107,7 +107,7 @@ export function garbOf(l: Look): Garb3 {
     // 祓い手：暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
     case 'exorcist': g.mantle = true; g.hat = 'hood'; g.hatCol = 0x8a8478; g.shirt = 0x2e2b30; g.sleeve = 'hood'; g.skirt = false; break;
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
-    case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民（亡骸・起き上がった姿）：綿入れ・鍋兜
+    case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民を住民の体で描く時（騎士の体と屍騎士の姿で描かない所）：綿入れ・鍋兜
     default: break;
   }
   if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }

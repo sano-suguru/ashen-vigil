@@ -280,39 +280,45 @@ export function rise(g: Game, c: Corpse): void {
   r.restDay = g.clock.day;
   const s = g.settlement(c.sid);
   r.restSid = s?.id;
+  // 騎士は、授かった剣と鎧を着けたまま屍騎士となって起き上がる（§29。早く弔わないと、強い敵が生まれる）。
+  const knight = r.job === 'knight';
+  const as = knight ? '屍騎士' : '屍者';
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
-    if (o && o.alive) g.note(o, `${r.name}が屍者となって起き上がった。`);
+    if (o && o.alive) g.note(o, `${r.name}が${as}となって起き上がった。`);
   }
   const where = s ? (s.id === g.homeSid ? '' : `${s.name}で、`) : '';
   const near = dist(c.x, c.y, g.body.x, g.body.y) < 1100 || (!!s && g.detailed.has(s.id));
-  const text = `${where}弔われなかった${r.name}が、屍者となって起き上がった。`;
+  const text = `${where}弔われなかった${r.name}が、${as}となって起き上がった。`;
   if (near || s?.id === g.homeSid) g.addLog(text, 'bad', true);
   else g.addChronicle(text, 'bad');
   g.deeds.push({ kind: 'risen', day: g.clock.day, rid: r.id, sid: s?.id });
   Miasma.onRise(g, c.x, c.y);
   // 襲う集落：その人の集落（落ちていれば一番近い集落）。
   const target = s && !s.fallen ? s : nearestSettlement(g, c.x, c.y, (o) => !o.fallen && dist(o.x, o.y, c.x, c.y) < RAID_RANGE);
+  const power = knight ? RISEN_KNIGHT_POWER : RISEN_POWER;
   if (near) {
-    const u = g.spawnUndead('zombie', c.x, c.y, -1);
+    const u = g.spawnUndead(knight ? 'deadknight' : 'zombie', c.x, c.y, -1);
     u.rid = r.id;
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
     // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
     //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
-    u.adds = RISEN_POWER;
-    g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `屍者となった${r.name}`, color: '#b8c890' });
+    u.adds = power;
+    g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `${as}となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {
     // 数字で進む所：その夜の襲撃が強まり、朝には骨だけが残る。
-    if (target?.raid) target.raid.budget += RISEN_POWER;
+    if (target?.raid) target.raid.budget += power;
     addRemains(g, r.id, c.x, c.y);
   }
 }
 
 /** 弔われずに起き上がった屍者一体が、その夜の襲撃に足す強さ。 */
 const RISEN_POWER = 2;
+/** 屍騎士となって起き上がった騎士一人が、その夜の襲撃に足す強さ（屍騎士一体の重み。undead.ts の deadknight の cost）。 */
+const RISEN_KNIGHT_POWER = 8;
 
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
@@ -508,14 +514,15 @@ export function slainBy(g: Game, r: Resident): DeedHero | undefined {
 /** 亡骸の行く末を一言で（手帳・骨を調べた時）。 */
 export function restText(g: Game, r: Resident): string {
   const s = g.settlement(r.restSid);
+  const as = r.job === 'knight' ? '屍騎士' : '屍者';
   switch (r.rest) {
     case 'buried': return `${s ? s.name + 'の' : ''}墓地に眠る。`;
     case 'burned': return `荼毘に付され、${s ? s.name + 'の' : ''}灰の碑に名が刻まれた。`;
     case 'slain': {
       const h = slainBy(g, r);
-      return h ? `屍者となり、${h.knight ? '騎士' : ''}${h.name}に討たれた。` : '屍者となり、討たれた。';
+      return h ? `${as}となり、${h.knight ? '騎士' : ''}${h.name}に討たれた。` : `${as}となり、討たれた。`;
     }
-    case 'risen': return '弔われず、屍者となって起き上がった。';
+    case 'risen': return `弔われず、${as}となって起き上がった。`;
     default: return g.corpses.some((c) => c.rid === r.id) ? 'まだ弔われていない。' : '';
   }
 }
@@ -580,7 +587,7 @@ export function graveBody(g: Game, b: Building): string[] {
 export function risenName(g: Game, rid: number | undefined): string | null {
   if (rid == null) return null;
   const r = g.resident(rid);
-  return r ? `屍者となった${r.name}` : null;
+  return r ? `${r.job === 'knight' ? '屍騎士' : '屍者'}となった${r.name}` : null;
 }
 
 /** 住民の仕事の名（墓碑の言葉に使う）。 */

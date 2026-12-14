@@ -616,7 +616,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
     if (!d.hero || d.hero.rid === r.id) continue;
     const site = d.site != null ? g.world.sites[d.site] : undefined;
     if (d.kind === 'altar' && site) add(d.day, `${callOf(d.hero)}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`, 1);
-    else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、屍者となった${v.name}を討った。`, 1); }
+    else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、${v.job === 'knight' ? '屍騎士' : '屍者'}となった${v.name}を討った。`, 1); }
   }
   // 3 自分の集落：開かれた・段階が上がった・守って倒れた騎士。
   const s = g.settlement(r.sid);

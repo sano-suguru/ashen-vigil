@@ -57,7 +57,7 @@ describe('騎士の高い所ののけぞり', () => {
 });
 
 describe('職業の体つき（§54）', () => {
-  // 同じ身なり（綿入れと鍋兜）で体つきだけが違う組：見張りは大柄、騎士の務めの住民（亡骸・起き上がった姿に使う）は既定の体。
+  // 同じ身なり（綿入れと鍋兜）で体つきだけが違う組：見張りは大柄、騎士の務めの住民は既定の体。
   const as = (job: 'watchman' | 'knight' | 'blacksmith' | 'farmer', sex: 'm' | 'f') => ({ sex, age: 'adult', job, hair: 1, skin: 1, cloth: 0 }) as const;
   /** 胴（Part.Body）の、その高さでの左右の幅（ボクセル）。 */
   const bodyWidth = (m: Model, z: number): number => {
