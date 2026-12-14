@@ -5,7 +5,7 @@
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
-import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
+import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold, type ResPose } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
@@ -123,7 +123,7 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
+    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
   }));
 }
 
