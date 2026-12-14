@@ -5,7 +5,7 @@ import type { Settlement } from '../game/types';
 import { Rng } from '../core/rng';
 import { lotOf } from '../game/buildings';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
-import { G_ROAD, G_PAVE, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
+import { G_ROAD, G_PAVE, G_HOLY, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
 import { townhouseSize, grandStairSize } from '../art/holycity';
 import { BUILDING_SCALE } from '../game/constants';
 import { planHolyCity, type CityPlan } from '../world/holycity';
@@ -69,12 +69,10 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
       const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
       const k = gx + gy * GRID_W, cur = w.ground[k];
       if (cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) continue;
-      // 大聖堂の前庭（聖域の門から大聖堂の正面まで）も石畳。
-      // 聖域の台の上：大聖堂の台と、その前の前庭（内の大階段の幅から柱廊まで）を石畳に。脇と裏の墓所は土のまま。
-      const inner = plan.decks[1], du = (cx - inner.x) * Math.cos(main) + (cy - inner.y) * Math.sin(main), dv = -(cx - inner.x) * Math.sin(main) + (cy - inner.y) * Math.cos(main);
-      const pu = (cx - plan.precinct.x) * Math.cos(main) + (cy - plan.precinct.y) * Math.sin(main);
-      const fore = Math.abs(dv) < inner.d / 2 + 30 && du > -inner.w / 2 - 6 && pu < plan.precinct.r + 4;
-      const paved = fore || plan.avenue.some((s) => segDistance(cx, cy, s) < 27) || plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
+      // 聖域の台の上は一面の白い敷石（上の神の都）。下の町の通りと広場は、擦り減った灰色の石畳（人の町）。
+      const deck = plan.decks[0], du = (cx - deck.x) * Math.cos(main) + (cy - deck.y) * Math.sin(main), dv = -(cx - deck.x) * Math.sin(main) + (cy - deck.y) * Math.cos(main);
+      if (Math.abs(du) < deck.w / 2 && Math.abs(dv) < deck.d / 2) { w.ground[k] = G_HOLY; continue; }
+      const paved = plan.avenue.some((s) => segDistance(cx, cy, s) < 27) || plan.streets.some((s) => segDistance(cx, cy, s) < 15) || plan.squares.some((q) => Math.hypot(cx - q.x, cy - q.y) < q.r + 4);
       if (paved) w.ground[k] = G_PAVE;
       else if (plan.lanes.some((s) => segDistance(cx, cy, s) < 11)) w.ground[k] = G_ROAD;
     }
