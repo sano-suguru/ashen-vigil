@@ -5,6 +5,7 @@ import * as Holy from '../../src/game/holy';
 import * as Travel from '../../src/game/travel';
 import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
+import * as Werewolf from '../../src/game/werewolf';
 import { wardAt } from '../../src/game/holywards';
 import { dayLen } from '../../src/game/time';
 import { G_TILLED, G_ROAD } from '../../src/world/world';
@@ -324,6 +325,48 @@ describe('レビューで見つかった食い違い', () => {
     expect(a.role).toBe('townsfolk');
     expect(b.role).toBe('townsfolk');
     for (const o of [a, b]) expect(o.inside).not.toBeNull();
+  });
+
+  test('止めた区画の人狼の呪いを受けた住民は、獣にならない（夜明けに数字で決める）', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    toMarket(g);
+    const r = g.rOf(s).find((o) => !Holy.live(g, o) && o.age >= 15)!;
+    expect(g.detailed.has(s.id)).toBe(true);
+    Werewolf.curse(g, r);
+    r.curseDay = g.clock.day - 30;
+    run(g, 2000, { until: () => g.night });
+    run(g, 60);
+    expect(r.beast).toBeUndefined();
+  });
+
+  test('市へ運んでいる農夫の村が数字に畳まれたら、農夫は荷を村へ戻して家に入る', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    v.stock.food = 40;
+    jumpTo(g, 0.1);
+    teleport(g, (v.x + s.x) / 2, (v.y + s.y) / 2);
+    const f = g.rOf(v).find((r) => r.task?.kind === 'market') ?? g.rOf(v).find((r) => r.job === 'farmer')!;
+    if (f.task?.kind !== 'market') { f.task = null; v.marketDay = undefined; Holy.marketTask(g, f, v); }
+    const food = v.stock.food;
+    // 聖都の向こう側へ離れる（村は畳まれ、聖都は動いたまま）。
+    const far = { x: s.x + (s.x - v.x) * 0.9, y: s.y + (s.y - v.y) * 0.9 };
+    teleport(g, far.x, far.y);
+    expect(g.detailed.has(v.id)).toBe(false);
+    expect(f.carrying).toBeNull();
+    expect(v.stock.food).toBe(food + 4);
+    expect(f.inside).not.toBeNull();
+  });
+
+  test('市への道を諦めた農夫は、その日のうちに一度だけ向かい直す', () => {
+    const g = newGame(12345);
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    v.stock.food = 40;
+    const f = g.rOf(v).find((r) => r.job === 'farmer')!;
+    expect(Holy.marketTask(g, f, v)).toBe(true);
+    f.task = null; // 道を諦めた
+    expect(Holy.marketTask(g, f, v)).toBe(true);
+    f.task = null;
+    expect(Holy.marketTask(g, f, v)).toBe(false);
   });
 });
 

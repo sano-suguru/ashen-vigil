@@ -99,7 +99,10 @@ function fold(g: Game, s: Settlement): void {
   for (const r of g.rOf(s)) {
     // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない。§36）。
     Watch.dropResident(g, r);
+    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない。§54）。
+    const toMarket = r.task?.kind === 'market';
     if (r.carrying) Residents.deposit(g, r);
+    if (toMarket) { const home = Residents.shelterOf(g, r, s); if (home) Residents.enter(g, r, home); }
     if (r.task?.kind === 'build' || r.task?.kind === 'forge') r.task = null;
     r.task = null;
     r.path = [];

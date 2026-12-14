@@ -6,6 +6,7 @@
 //   - 追い出す：住民は疑いの強い者を追い出す（濡れ衣のこともある）。主人公が決められる集落では、主人公が言い渡す。
 //   - まれにならず、多すぎもしない：6 日目から。呪われた者のいない日が続くと、呪われた流れ者が来やすくなる。同時に 2 人まで。
 // 獣の姿の動き（柵を跳ぶ・一撃離脱・闇へ退いて癒える・火の傷は癒えない）は undead.ts。
+import * as Holy from './holy';
 import type { Game } from './game';
 import type { Resident, Settlement, Undead, Building } from './types';
 import { dist } from '../core/math';
@@ -203,7 +204,8 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている所にいるか（その夜、本当に獣になる）。 */
 function here(g: Game, r: Resident): boolean {
   if (r.id === g.heroRid) return !g.body.dead && !g.flowing;
-  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid);
+  // 聖都の住民は、その人の区画を一人ずつ動かしている時だけ（§54）。
+  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid) && (r.role == null || Holy.live(g, r));
 }
 
 /** 獣になる。その人のいる所（騎士は体の所）で変わり、家の中にいれば、戸を内から破って出る。 */

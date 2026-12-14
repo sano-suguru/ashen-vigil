@@ -679,6 +679,7 @@ export function marketTask(g: Game, r: Resident, s: Settlement): boolean {
   if (!h) return false;
   // 担いだまま仕事が途切れた（夕暮れ・食事）：その日のうちなら市へ向かい直す。
   if (r.carrying?.res === 'food' && s.marketDay === g.clock.day && s.marketRid === r.id) {
+    s.marketRid = -1; // 向かい直すのは一度だけ（道を諦め続けて、一日じゅう行き来しない）
     const p = marketSpot(g, h);
     Residents.setTask(g, r, 'market', p.x, p.y);
     return true;

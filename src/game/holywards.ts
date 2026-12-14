@@ -108,8 +108,8 @@ export function buildWards(plan: CityPlan): Wards {
         if (comp[i] !== small[0]) continue;
         for (const j of nb(i)) if (comp[j] >= 0 && comp[j] !== small[0] && comp[j] !== 0) touch.set(comp[j], (touch.get(comp[j]) ?? 0) + 1);
       }
-      const to = [...touch].sort((a, b) => b[1] - a[1])[0];
-      if (!to) { for (let i = 0; i < w * h; i++) if (comp[i] === small[0]) comp[i] = -1; continue; }
+      // 聖域にしか接していなければ、聖域に入れる（壁の内のどのますも、どれかの区画に入るように）。
+      const to = [...touch].sort((a, b) => b[1] - a[1])[0] ?? [0];
       for (let i = 0; i < w * h; i++) if (comp[i] === small[0]) comp[i] = to[0];
     }
   };
