@@ -119,17 +119,34 @@ export const EMERGE_SECONDS = 2.4;
 
 /**
  * 地面から這い出させる。土の下から這い出せる者（這い出す姿のある者）は EMERGE_SECONDS かけて這い出し、
- * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。向かう集落があれば、そちらを向いて出る。
+ * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。
+ * 向かう集落があればそちら、なければ（野の死者）いちばん近い生きた集落の方を向いて出る。一体ごとに少しずつ向きがずれ、群れが一斉に同じ向きで出ない。
  */
 export function riseFromGround(g: Game, u: Undead, secs: number): void {
-  const st = g.settlement(u.sid ?? -1);
-  if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x);
+  const st = g.settlement(u.sid ?? -1) ?? nearestLiving(g, u);
+  if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x) + riseTurn(u);
   u.rising = true;
   u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
   // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
   if (!EMERGE_KINDS.has(u.kind)) { u.staggerT = secs; g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 }); return; }
   u.staggerT = u.emerge = EMERGE_SECONDS;
   soilSpray(g, u, 0);
+}
+
+/** 這い出す時の向きのずれ（±RISE_TURN）。一体ごとに決まり、世界のくじの流れは変えない。 */
+const RISE_TURN = Math.PI / 6;
+function riseTurn(u: Undead): number {
+  const h = Math.sin(u.id * 12.9898 + 4.1414) * 43758.5453;
+  return (h - Math.floor(h) - 0.5) * 2 * RISE_TURN;
+}
+function nearestLiving(g: Game, u: Undead): Settlement | undefined {
+  let best: Settlement | undefined, bd = Infinity;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const d = Math.hypot(s.x - u.x, s.y - u.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
 }
 
 /** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（art/figures.ts の EMERGE_ENDS）。 */

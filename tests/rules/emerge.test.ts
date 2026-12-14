@@ -3,6 +3,8 @@
 // 足元の土は、閉じたこぶが盛り上がり（手はこれを突き破る）、土の縁をつかむと割れた輪になり、立ち上がる間に沈んで消える。
 // 人の形でない者（死霊・獣・鎧）は土の下から出てこないので、伏せた姿から起き上がる。
 import { describe, expect, test } from 'vitest';
+
+const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 import * as UndeadSys from '../../src/game/undead';
 import { EMERGE_SECONDS } from '../../src/game/undead';
 import { EMERGE_KINDS } from '../../src/art/kinds';
@@ -32,7 +34,26 @@ describe('地面から這い出す', () => {
     const u = g.spawnUndead('zombie', g.home.x + 600, g.home.y, -1);
     u.sid = g.home.id;
     UndeadSys.riseFromGround(g, u, 0);
-    expect(Math.abs(Math.cos(u.heading) + 1)).toBeLessThan(0.01); // 集落は西
+    expect(Math.abs(angleDiff(u.heading, Math.PI))).toBeLessThanOrEqual(Math.PI / 6 + 1e-9); // 集落は西
+  });
+
+  test('一体ごとに向きが少しずつずれ、群れが一斉に同じ向きで出ない', () => {
+    const g = newGame();
+    const hs = Array.from({ length: 8 }, (_, i) => {
+      const u = g.spawnUndead('zombie', g.home.x + 600, g.home.y + i, -1);
+      u.sid = g.home.id;
+      UndeadSys.riseFromGround(g, u, 0);
+      return u.heading;
+    });
+    for (const h of hs) expect(Math.abs(angleDiff(h, Math.PI))).toBeLessThanOrEqual(Math.PI / 6 + 0.01);
+    expect(Math.max(...hs) - Math.min(...hs)).toBeGreaterThan(0.3);
+  });
+
+  test('向かう集落のない野の死者は、いちばん近い生きた集落の方を向いて這い出す', () => {
+    const g = newGame();
+    const u = g.spawnUndead('zombie', g.home.x, g.home.y - 80, -1);
+    UndeadSys.riseFromGround(g, u, 0);
+    expect(Math.abs(angleDiff(u.heading, Math.PI / 2))).toBeLessThanOrEqual(Math.PI / 6 + 1e-9); // 主人公の集落は南
   });
 
   test('這い出す間に、土が割れて土くれが何度か跳ねる', () => {
