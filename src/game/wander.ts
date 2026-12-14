@@ -7,14 +7,14 @@ import type { Game } from './game';
 import type { Undead, Site } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
-import { N_FREE as N_FREE_, G_FOREST as G_FOREST_ } from '../world/world';
+import { N_FREE as N_FREE_ } from '../world/world';
 import { B_BATTLE, B_SWAMP, B_FARM } from '../world/terrain';
 import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { miasma } from './miasma';
 import { spawn, variantFor, applyVariant } from './undead';
 import { sitePower } from './expedition';
 // 毎フレーム回る所で使うので手元に写す（CLAUDE.md）。
-const dist = dist_, N_FREE = N_FREE_, G_FOREST = G_FOREST_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
+const dist = dist_, N_FREE = N_FREE_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 場所の穢れが野へ染み出す遠さ（場所の縁から）。 */
 export const REACH = 1500;
@@ -78,10 +78,21 @@ function grid(g: Game): Float32Array {
 
 /** (x, y) の野の濃さ（0〜1）。升の間は線形につなぐ。 */
 export function wildAt(g: Game, x: number, y: number): number {
-  const a = grid(g);
+  return sample(grid(g), x, y);
+}
+
+function sample(a: Float32Array, x: number, y: number): number {
   const fx = Math.min(GW - 1.001, Math.max(0, x / CELL - 0.5)), fy = Math.min(GH - 1.001, Math.max(0, y / CELL - 0.5));
   const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * GW + i;
   return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + GW] * (1 - u) + a[k + GW + 1] * u) * v;
+}
+
+/**
+ * 描画から読む (x, y) の野の濃さ。升を作らない（描画は Game を読むだけ。CLAUDE.md）。升は毎フレーム update が作っておく。
+ * 升がまだない時（作る前の一枚）は 0。
+ */
+export function wildSeen(g: Game, x: number, y: number): number {
+  return g.wild ? sample(g.wild.grid, x, y) : 0;
 }
 
 /** 濃さの升を捨てる（場所の穢れや集落が変わった時。次に読む時に作り直す）。 */
@@ -106,6 +117,7 @@ function countNear(g: Game): number {
 /** 一秒ごとに、主人公のまわりの濃い野へ這い出させる。遠くのさまよう死者は消す。 */
 export function update(g: Game, dt: number): void {
   const k = g.body;
+  grid(g); // 描画が読む升を、ここで新しくしておく（wildSeen）
   // 遠ざかった者は消す（主人公の近くにだけ姿を出す）。
   if (g.undead.some((u) => u.wander && (Math.abs(u.x - k.x) > DROP_AT || Math.abs(u.y - k.y) > DROP_AT)))
     g.undead = g.undead.filter((u) => !u.wander || (Math.abs(u.x - k.x) <= DROP_AT && Math.abs(u.y - k.y) <= DROP_AT));
@@ -146,13 +158,13 @@ export function update(g: Game, dt: number): void {
   }
   // 濃いほど群れが大きい（濃い野の奥では、夜襲と同じくまとまって来る。§44）。
   const n = Math.min(left, night ? 1 + Math.floor(kk * 4.5 + g.rng.next() * 1.5) : 1);
-  spent.used.set(region, (spent.used.get(region) ?? 0) + n);
   const spread = 30 + n * 6;
   for (let i = 0; i < n; i++) {
     const px = x + g.rng.range(-spread, spread), py = y + g.rng.range(-spread * 0.8, spread * 0.8);
     if (g.world.nav[g.world.cellOf(px, py)] !== N_FREE) continue;
     const kind = pick(g, roster.w);
     const u = rise(g, kind, px, py, power, x, y);
+    spent.used.set(region, (spent.used.get(region) ?? 0) + 1); // 置けた者だけ数える
     // 土地の変わり種（夜襲と同じ決め方）。枝絡みは木の間に潜む者なので、野に這い出す者には使わない。
     const v = kind === 'zombie' ? variantFor(g, g.world.biomeAt(px, py), px, py) : undefined;
     applyVariant(g, u, v === 'thorn' ? undefined : v ?? roster.variant);
@@ -214,7 +226,8 @@ export interface Roster {
 /**
  * 出どころの場所 s から (x, y) の野に這い出す者の顔ぶれ。
  * 死に方：疫病の町は膨れ屍、群れに呑まれた町と砦は骸骨兵、焼けた町は灰被り、見捨てられた町と修道院は死霊。
- * 場所：古戦場と千の剣の野は骸骨兵・旗持ち・空の鎧、処刑場と首吊りの巨木は吊られ屍、宿場と畑の跡は屍馬。
+ * 場所：古戦場と千の剣の野は骸骨兵・旗持ち・空の鎧、宿場と畑の跡は屍馬。
+ * 吊られ屍は入れない：木に吊られて真下に来た者へ落ちる者（§28）で、地面から這い出す者ではない。
  * 土地：沼は死霊と膨れ屍。世界の性格（死霊・骸骨兵の多い世界）も掛ける。区切りごとに一つの種類を多くする。
  */
 export function rosterAt(g: Game, s: Site, x: number, y: number): Roster {
@@ -233,7 +246,6 @@ export function rosterAt(g: Game, s: Site, x: number, y: number): Roster {
     if (town.kind === 'inn' || town.kind === 'mill') elite ??= 'horse';
   }
   if (s.special === 'swords') { add('skeleton', 0.6); add('banner', 0.06); elite = 'armor'; }
-  if (s.special === 'gallows' || s.special === 'hangtree') add('hanged', 0.3);
   if (s.special === 'inn') elite = 'horse';
   if (s.special === 'manor') add('wraith', 0.25);
   const b = g.world.biomeAt(x, y);
@@ -243,8 +255,6 @@ export function rosterAt(g: Game, s: Site, x: number, y: number): Roster {
   const m = g.world.mods;
   if (w.skeleton) w.skeleton *= m.skeletonMul;
   if (w.wraith) w.wraith *= m.wraithMul;
-  // 吊られ屍は木に吊られる者なので、木のない野では屍者に戻す。
-  if (w.hanged && g.world.groundAt(x, y) !== G_FOREST) { add('zombie', w.hanged); delete w.hanged; }
   // その区切りの顔：屍者のほかの種類から一つ、区切りとシードで決めて多くする（同じ野は同じ顔ぶれ）。
   const others = (Object.keys(w) as UndeadKind[]).filter((k) => k !== 'zombie' && (w[k] ?? 0) > 0).sort();
   if (others.length) {

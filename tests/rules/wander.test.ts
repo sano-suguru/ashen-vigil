@@ -273,7 +273,7 @@ describe('さまよう死者の顔ぶれ（§53）', () => {
     expect(u.maxHp).toBeGreaterThan(0);
   });
 
-  for (const kind of ['zombie', 'skeleton', 'bloated', 'wraith', 'banner', 'armor', 'hanged', 'horse'] as const)
+  for (const kind of ['zombie', 'skeleton', 'bloated', 'wraith', 'banner', 'armor', 'horse'] as const)
     it(`顔ぶれの${kind}は、野をさまよい持ち場に入った主人公を追う`, () => {
       const g = newGame();
       emptyWorld(g, true);

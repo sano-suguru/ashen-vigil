@@ -90,7 +90,7 @@ import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece, type LiftBrid
 import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
-import { wildAt, NIGHT_AT as WILD_NIGHT, DAY_AT as WILD_DAY } from '../game/wander';
+import { wildSeen, NIGHT_AT as WILD_NIGHT, DAY_AT as WILD_DAY } from '../game/wander';
 import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
@@ -1548,7 +1548,7 @@ export class Renderer {
       for (; want > 0; want--) {
         if (rng() >= Math.min(1, want)) break;
         const x = view.x0 + rng() * (view.x1 - view.x0), y = view.y0 + rng() * (view.y1 - view.y0);
-        const k = (wildAt(g, x, y) - at) / (1 - at);
+        const k = (wildSeen(g, x, y) - at) / (1 - at);
         if (k <= 0 || rng() > k || g.world.groundAt(x, y) === G_WATER) continue;
         const drift = hash2(Math.floor(x / 512), Math.floor(y / 512)) * Math.PI * 2; // 靄の流れる向き（野の一区切りごと）
         this.motes.push({ x, y, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.4 + rng() * 0.8, life: 0, max: 6 + rng() * 5, kind: 'miasma', k, wild: true });
