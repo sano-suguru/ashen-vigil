@@ -11,7 +11,10 @@ import * as Hero from '../../src/game/hero';
 import { canDeliverAt } from '../../src/game/marks';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf } from '../helpers/game';
+import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf, campOf } from '../helpers/game';
+import * as Life from '../../src/game/life';
+import * as Village from '../../src/game/village';
+import { B_ASH } from '../../src/world/terrain';
 import type { Job } from '../../src/art/kinds';
 import { RING_R } from '../../src/game/constants';
 
@@ -381,6 +384,101 @@ describe('務めの割り当て', () => {
     expect(others().some((r) => r.job === 'blacksmith' || r.job === 'priest')).toBe(true);
   });
 
+  test('採集人も狩人もいない村（開拓者の顔ぶれ）でも、欠けた大工と司祭をほかの務めから埋める', () => {
+    const g = newGame();
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => b.type === 'smithy'), '鍛冶場のない村').toBe(false);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    while (adults().length < 3) addAdults(g, s, 1);
+    // 農夫・司祭・鍛冶屋で開いた村：鍛冶場がないので、鍛冶屋が大工になる。
+    adults().forEach((r, i) => { r.job = (['farmer', 'priest', 'blacksmith'] as Job[])[i] ?? 'farmer'; });
+    Residents.assignJobs(g, s);
+    expect(adults().filter((r) => r.job === 'carpenter').length).toBe(1);
+    expect(adults().some((r) => r.job === 'blacksmith')).toBe(false);
+    expect(adults().filter((r) => r.job === 'farmer').length, '一人だけの農夫は回さない').toBeGreaterThanOrEqual(1);
+    // 見張りだけで開いた村：見張りから司祭と大工を埋める。
+    adults().forEach((r) => { r.job = 'watchman'; });
+    Residents.assignJobs(g, s);
+    expect(adults().filter((r) => r.job === 'priest').length).toBe(1);
+    expect(adults().filter((r) => r.job === 'carpenter').length).toBe(1);
+  });
+
+  test('鍛冶場のない村の鍛冶屋は、数字の暮らしでも採集に出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => b.type === 'smithy')).toBe(false);
+    for (const r of g.rOf(s)) if (r.age >= 15 && r.id !== g.heroRid) r.job = 'blacksmith';
+    const before = s.stock.wood + s.stock.stone;
+    Life.abstractTick(g, s, 60);
+    expect(s.stock.wood + s.stock.stone).toBeGreaterThan(before);
+  });
+
+  test('数字の暮らしでも、鍛冶場が壊れている間は頼まれた武具を打たず、鍛冶屋は採集に出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = campOf(g);
+    const sm = g.addBuilding(s, 'smithy', s.x + 120, s.y + 40, 0, true);
+    for (const r of g.rOf(s)) if (r.age >= 15 && r.id !== g.heroRid) r.job = 'blacksmith';
+    s.forge = { slot: 'sword', level: 1, t: 0, total: 100 };
+    sm.broken = true;
+    const before = s.stock.wood + s.stock.stone;
+    Life.abstractTick(g, s, 60);
+    expect(s.forge?.t ?? 0, '打ち進めない').toBe(0);
+    expect(s.stock.wood + s.stock.stone, '採集に出る').toBeGreaterThan(before);
+    sm.broken = false;
+    Life.abstractTick(g, s, 60);
+    expect(s.forge === null || s.forge.t > 0, '直れば打つ').toBe(true);
+  });
+
+  test('蓄えが細り、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（採集人は一人残す）', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    while (adults().length < 6) addAdults(g, s, 1);
+    // 畑を四面にして、農夫一人・採集人三人。
+    while (g.bOf(s).filter((b) => b.type === 'farm').length < 4) g.addBuilding(s, 'farm', s.x + 300 + g.bOf(s).length * 60, s.y + 260, 0, true);
+    adults().forEach((r, i) => { r.job = (['priest', 'carpenter', 'farmer', 'gatherer', 'gatherer', 'gatherer'] as Job[])[i] ?? 'gatherer'; });
+    const farmers = () => adults().filter((r) => r.job === 'farmer').length;
+    s.stock.food = 999;
+    Residents.assignJobs(g, s, true);
+    expect(farmers(), '蓄えがあれば回さない').toBe(1);
+    s.stock.food = 0;
+    Residents.assignJobs(g, s, false);
+    expect(farmers(), '夜明けのほかは回さない').toBe(1);
+    Residents.assignJobs(g, s, true);
+    expect(farmers()).toBe(2);
+    for (let i = 0; i < 5; i++) Residents.assignJobs(g, s, true);
+    expect(adults().filter((r) => r.job === 'gatherer').length).toBe(1);
+  });
+
+  test('見張りが欠けている夜明けは、蓄えが細っていても、採集人を先に見張りへ回す', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    while (adults().length < 5) addAdults(g, s, 1);
+    while (g.bOf(s).filter((b) => b.type === 'farm').length < 4) g.addBuilding(s, 'farm', s.x + 300 + g.bOf(s).length * 60, s.y + 260, 0, true);
+    adults().forEach((r, i) => { r.job = (['priest', 'carpenter', 'farmer', 'gatherer', 'gatherer'] as Job[])[i] ?? 'farmer'; });
+    expect(Residents.watchWant(g.rOf(s).filter((r) => r.age >= 15).length)).toBeGreaterThanOrEqual(1);
+    s.stock.food = 0;
+    Residents.assignJobs(g, s, true);
+    expect(adults().filter((r) => r.job === 'watchman').length).toBe(1);
+    expect(adults().filter((r) => r.job === 'gatherer').length, '採集人は一人残す').toBe(1);
+  });
+
+  test('一人しか回せない開拓者の村では、司祭より先に大工を埋める（畑が作れないと飢える）', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    for (const r of adults().slice(2)) Residents.die(g, r, '確かめのため');
+    while (adults().length < 2) addAdults(g, s, 1);
+    adults().forEach((r, i) => { r.job = i === 0 ? 'farmer' : 'blacksmith'; });
+    Residents.assignJobs(g, s);
+    expect(adults().map((r) => r.job).sort()).toEqual(['carpenter', 'farmer']);
+  });
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;
@@ -396,5 +494,26 @@ describe('務めの割り当て', () => {
     expect(Jobs.wantSpecial(g, s, 3, none)).toBeNull();
     const all = () => 1;
     expect(Jobs.wantSpecial(g, s, 10, all)).toBeNull();
+  });
+});
+
+describe('畑の数', () => {
+  /** 置き場所の要る物を、選ばれなくなるまで建てたことにして、畑の数を返す。 */
+  function farmsBuilt(ash: boolean): { farms: number; alive: number } {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    while (g.rOf(s).length < 9) addAdults(g, s, 1);
+    if (ash) s.biome = B_ASH;
+    s.priority = null;
+    s.stock.wood = s.stock.stone = s.stock.food = 9999;
+    for (let n = 0; n < 200; n++) { const b = Village.chooseConstruction(g, s); if (!b) break; b.progress = 1; b.hp = b.maxHp; }
+    return { farms: g.bOf(s).filter((b) => b.type === 'farm').length, alive: g.rOf(s).length };
+  }
+
+  test('取れ高の低い土地（灰の荒野）の村は、食べる量を賄えるだけ畑を広げる', () => {
+    const rich = farmsBuilt(false), poor = farmsBuilt(true);
+    expect(poor.farms).toBeGreaterThan(rich.farms);
+    expect(poor.farms).toBeGreaterThanOrEqual(Math.ceil(poor.alive / 1.5));
   });
 });
