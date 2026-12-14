@@ -64,6 +64,10 @@ describe('木は切り株から生えて育つ', () => {
       g.animals.push({ id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: state === 'down' ? 0 : 40, vx: 0, vy: 0, state, t: 5, anim: 0, homeX: p.x, homeY: p.y });
       Growth.onDawn(g);
       expect(p.grow).toBeLessThan(1);
+      // 獣がどけば育ちきる。
+      g.animals.pop();
+      Growth.onDawn(g);
+      expect(p.grow).toBe(1);
     }
   });
 

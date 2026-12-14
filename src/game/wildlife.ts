@@ -88,7 +88,8 @@ export function update(g: Game, dt: number): void {
   const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
   // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
   const hunted: number[] = [];
-  for (const r of g.residents) if (r.alive && r.task?.kind === 'hunt') hunted.push(r.task.targetId);
+  // 肉を運んでいる間（phase 2）の的は倉なので、数えない。
+  for (const r of g.residents) if (r.alive && r.task?.kind === 'hunt' && r.task.phase < 2) hunted.push(r.task.targetId);
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }

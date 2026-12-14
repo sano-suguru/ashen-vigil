@@ -4,6 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
 import { newGame, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
+import * as Wildlife from '../../src/game/wildlife';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, RING_R } from '../../src/game/constants';
 
@@ -75,7 +76,8 @@ describe('獣', () => {
     const r = g.residents.find((o) => o.alive)!;
     r.task = { kind: 'hunt', phase: 0, t: 0, targetId: a.id, x: a.x, y: a.y };
     const x0 = a.x, y0 = a.y;
-    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    // 住民の仕事が先に変わらないよう、獣だけを進める。
+    for (let i = 0; i < 4; i++) Wildlife.update(g, STEP);
     expect(a.x === x0 && a.y === y0).toBe(false);
   });
 
