@@ -22,7 +22,7 @@ export const HUNT_PICK = 700;
 /**
  * 一人ずつ動かす集落を選ぶ中心（detailFocus）からこれより遠い獣は（縦か横に）、動かさずに置いておく。画面にも狩りにも出ず、
  * 動かしても家のまわりをうろつくだけなので、止めておいても近づいた時の様子は変わらない。世界が広く獣が多いので、動かすと重い。
- * 一人ずつ動かす集落（中心から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、追って逃げる道のりより外に置く。
+ * 一人ずつ動かす集落（中心から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）より外に置く。追われて逃げた獲物がこれを越えても、追われている間は止めない。
  */
 const FAR = DETAIL_FAR + HUNT_PICK + 300;
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
@@ -86,6 +86,9 @@ export function populate(g: Game): void {
 
 export function update(g: Game, dt: number): void {
   const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
+  // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
+  const hunted: number[] = [];
+  for (const r of g.residents) if (r.alive && r.task?.kind === 'hunt') hunted.push(r.task.targetId);
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
@@ -109,7 +112,7 @@ export function update(g: Game, dt: number): void {
       if (a.t >= 240) rot = true;
       continue;
     }
-    if (Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) continue;
+    if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && !hunted.includes(a.id)) continue;
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。

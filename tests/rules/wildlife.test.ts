@@ -69,6 +69,16 @@ describe('獣', () => {
     expect(a.x === x0 && a.y === y0).toBe(false);
   });
 
+  test('狩人が追っている獲物は、遠くへ逃げても止めない（止まった獲物を射たないように）', () => {
+    const g = newGame();
+    const a = farAnimal(g);
+    const r = g.residents.find((o) => o.alive)!;
+    r.task = { kind: 'hunt', phase: 0, t: 0, targetId: a.id, x: a.x, y: a.y };
+    const x0 = a.x, y0 = a.y;
+    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    expect(a.x === x0 && a.y === y0).toBe(false);
+  });
+
   test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
     const g = newGame();
     const a = farAnimal(g);
