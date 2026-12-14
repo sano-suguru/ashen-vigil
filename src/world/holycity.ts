@@ -159,7 +159,8 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const d = arcDist(s, breachS);
     // 破られた区画のほかは、門の脇に教団の旗（門を守る修道騎士が掲げた）、塔と塔の間の真ん中に聖人の壁龕。
     const broken = d < step * 0.6 || (d < step * 1.6 && rng.chance(0.5));
-    put('citywall', w.x, w.y, w.rot, broken ? 1 : nearGate(s, 92 + step) ? 3 : k % 3 === 1 ? 2 : 0);
+    // 破れ目の隣の無地の区画は、破れ目から入った火に焼かれた。
+    put('citywall', w.x, w.y, w.rot, broken ? 1 : nearGate(s, 92 + step) ? 3 : k % 3 === 1 ? 2 : d < step * 2.6 ? 4 : 0);
   }
   // 壁の塔：三区画ごとの継ぎ目に。門のすぐ脇と、破れ目のそば（崩れた）には置かない。尖り屋根に十字、門に近い塔は鐘楼。
   for (let k = 0; k < n; k += 3) {

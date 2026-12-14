@@ -257,10 +257,11 @@ function cathedralBody(): VoxelModel {
 /**
  * 市壁の一区画（石壁より厚く高い。上に通路と、手すりのような胸壁）。x 方向に 32。外は +y。
  * 戦の砦に見えないよう狭間は刻まず、外の面に白い石の帯を回す。v=0 は無地、v=1 は破られた区画、
- * v=2 は聖人の像を収めた壁龕、v=3 は破れた教団の旗を垂らす。
+ * v=2 は聖人の像を収めた壁龕、v=3 は破れた教団の旗を垂らす。v=4 は破れ目の隣の無地の区画で、破れ目から入った火に焼かれた。
  */
 export function cityWall(v = 0): VoxelModel {
-  const m = cityWallWhole(v === 1 ? 0 : v);
+  const m = cityWallWhole(v === 1 || v === 4 ? 0 : v);
+  if (v === 4) { scorchWall(m, 936); return m; }
   if (v !== 1) return m;
   // 破れ目：真ん中が根元近くまで崩れ、崩れた石は内と外へ流れる。縁は煤で黒い。
   const S = 935;
@@ -320,8 +321,45 @@ function cityWallWhole(v: number): VoxelModel {
         m.put(x, 9, z, sigil ? shade(C.gold, 0.75) : shade(0x8c8474, 0.62 + hh(x, z, 2, S) * 0.2));
       }
   }
+  weatherWall(m, zWalk, S + 12);
   mossTops(m, 0.18, S + 4);
   return m;
+}
+
+/**
+ * 市壁の風雨の傷み。張り出した帯石と笠石の下に雨の筋が垂れ、霜で割れた面の石が抜け、
+ * 日の当たらない内の面（-y）の根元から苔が這い上がる。
+ */
+function weatherWall(m: VoxelModel, zWalk: number, S: number): void {
+  for (let x = 0; x < 32; x++) {
+    // 雨の筋：帯石（z20）と笠石の下。長さは列ごとに違う。
+    for (const [z0, len] of [[19, 2 + hh(x, 1, 0, S) * 9], [zWalk + 2, hh(x, 2, 0, S) < 0.4 ? 0 : 2 + hh(x, 3, 0, S) * 5]] as const)
+      for (let z = z0; z > z0 - len; z--) { const c = m.get(x, 8, z); if (c && hh(x, z, 4, S) > 0.15) m.put(x, 8, z, shade(c & 0xffffff, 0.8 + (z0 - z) / len * 0.15)); }
+    // 内の面の根元の苔：塊ごとに高さが違う。
+    const mh = 4 + Math.round(vn(x, 0, 0, 5, S + 1) * 8);
+    for (let z = 4; z < mh; z++) { const c = m.get(x, 1, z); if (c && hh(x, z, 5, S) < 0.75 - (z - 4) / mh * 0.5) m.put(x, 1, z, mix(c & 0xffffff, C.moss[hh(x, z, 6, S) < 0.5 ? 0 : 1], 0.55)); }
+  }
+  // 抜けた石：上ほど霜が入りやすい。外の面の二目分が抜けて、奥が暗く覗く。
+  for (let i = 0; i < 5; i++) {
+    const x = Math.floor(hh(i, 7, 0, S) * 30) + 1, z = 9 + Math.floor(Math.sqrt(hh(i, 8, 0, S)) * 16);
+    if (z === 20 || m.get(x, 9, z)) continue; // 帯石と旗・壁龕は残す
+    for (const dx of [0, 1]) { m.put(x + dx, 8, z, 0); const c = m.get(x + dx, 7, z); if (c) m.put(x + dx, 7, z, shade(c & 0xffffff, 0.55)); }
+  }
+}
+
+/** 破れ目から入った火が、隣の区画の内の面を下から舐めた煤（下ほど濃い）と、熱で割れて落ちた笠石。 */
+function scorchWall(m: VoxelModel, S: number): void {
+  for (let x = 0; x < 32; x++) {
+    const reach = 10 + vn(x, 0, 0, 4, S) * 16;
+    for (let y = 1; y <= 2; y++)
+      for (let z = 4; z < reach; z++) {
+        const c = m.get(x, y, z);
+        if (c) m.put(x, y, z, mix(c & 0xffffff, C.char[1], 0.7 * (1 - (z - 4) / reach) + 0.15));
+      }
+    // 熱で笠石が割れて落ちた所。
+    if (hh(x, 9, 9, S) < 0.18) for (let z = 29; z <= 31; z++) m.put(x, 1, z, 0);
+  }
+  rubble(m, 8 + Math.floor(hh(1, 1, 1, S) * 14), 0, 4, 2, 2, S + 1, 0.4);
 }
 
 /**
@@ -378,6 +416,17 @@ export function wallTower(v: number): VoxelModel {
     m.box(12, 12, tip + 1, 12, 12, Math.min(m.h - 1, tip + 7), C.gold);
     m.box(10, 12, tip + 5, 14, 12, tip + 5, shade(C.gold, 0.9));
   }
+  // 風雨の傷み：帯石と頂の帯の下に雨の筋、根元に苔の塊（向きごとに高さが違う）。
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < 24; x++) {
+      const r = Math.hypot(x - c0, y - c0);
+      if (r > R + 0.5 || r < R - 1.2) continue;
+      const a = Math.round((Math.atan2(y - c0, x - c0) + Math.PI) * 9);
+      for (const [z0, len] of [[19, 2 + hh(a, 1, 0, S) * 10], [top - 1, 1 + hh(a, 2, 0, S) * 7]] as const)
+        for (let z = z0; z > z0 - len; z--) { const c = m.get(x, y, z); if (c) m.put(x, y, z, shade(c & 0xffffff, 0.8 + (z0 - z) / len * 0.15)); }
+      const mh = 5 + Math.round(vn(a, 0, 0, 4, S + 5) * 9);
+      for (let z = 5; z < mh; z++) { const c = m.get(x, y, z); if (c && hh(a, z, 5, S) < 0.7 - (z - 5) / mh * 0.5) m.put(x, y, z, mix(c & 0xffffff, C.moss[1], 0.5)); }
+    }
   // 細い尖頭窓（矢狭間ではなく、階段の明かり取り）
   for (const [x, y] of [[12, 1], [1, 12], [22, 12], [12, 22]]) for (let z = 25; z <= 31; z++) m.put(x, y, z, z === 31 ? C.pale[0] : 0x24221f);
   return m;
