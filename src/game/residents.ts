@@ -480,13 +480,8 @@ export function update(g: Game, dt: number): void {
     // 吹き出しの残りは、下で動かさない人（主人公・騎士・獣の姿・眠っている人狼）でも減らす。残すと出たままになる。
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     if (r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
-    // 聖都の住民は、区画ごとに動かし、聖都の暮らし（holy.ts）で動く（設計書 §54）。
-    if (r.role != null) {
-      if (!Holy.live(g, r)) continue;
-      needs(g, r, dt);
-      if (r.alive) Holy.step(g, r, dt);
-      continue;
-    }
+    // 聖都の住民は、区画ごとに動かし、聖都の暮らし（holy.ts）で動く（設計書 §54）。獣の姿・眠り・倒れ伏しは、ほかの住民と同じく下で扱う。
+    if (r.role != null && !Holy.live(g, r)) continue;
     // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
     if (r.beast != null) continue;
     if (r.slumberT != null) { needs(g, r, dt); r.state = 'sleep'; continue; }
@@ -500,6 +495,7 @@ export function update(g: Game, dt: number): void {
       r.moving = false; r.state = 'idle'; r.task = null; r.dodge = undefined;
       continue;
     }
+    if (r.role != null) { Holy.step(g, r, dt); continue; }
     r.cooldown = Math.max(0, r.cooldown - dt);
     if (r.stamina != null) recover(r, staminaOf(r), dt, dodgeB().braced(g, { kind: 'resident', id: r.id, x: r.x, y: r.y }) ? STAMINA.guard : 1);
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。

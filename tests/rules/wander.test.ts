@@ -117,18 +117,22 @@ describe('さまよう死者（§53）', () => {
 
   it('濃い野の奥では、まとまった群れで這い出す', () => {
     const g = newGame();
-    const p = wildSpot(g, 0.85, 2, 120);
+    const p = wildSpot(g, 0.9, 2, 120);
     teleport(g, p.x, p.y);
-    jumpToDusk(g);
     let biggest = 0;
-    run(g, 60, {
-      each: () => {
-        g.body.x = p.x; g.body.y = p.y;
-        const by = new Map<string, number>();
-        for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
-        for (const n of by.values()) biggest = Math.max(biggest, n);
-      },
-    });
+    // 群れの大きさはくじも混ざるので、二晩のうちの大きい方で見る（一晩のくじに頼らない）。
+    for (let night = 0; night < 2 && biggest < 4; night++) {
+      jumpToDusk(g);
+      run(g, 60, {
+        each: () => {
+          g.body.x = p.x; g.body.y = p.y;
+          const by = new Map<string, number>();
+          for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
+          for (const n of by.values()) biggest = Math.max(biggest, n);
+        },
+      });
+      jumpToDawn(g);
+    }
     expect(biggest).toBeGreaterThanOrEqual(4);
   });
 

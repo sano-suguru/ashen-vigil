@@ -560,8 +560,9 @@ function settle(g: Game, s: Settlement, r: Resident, b: Building): void {
   }
   g.note(r, `${s.name}の町家に住まいを得て、町の人になった。`);
   if (g.detailed.has(s.id)) g.report(s, `門前に身を寄せていた${r.name}が、${s.name}の町家に住まいを得た。`, 'good');
-  // 区画が変わった：止めている区画へ移ったなら家に入れる。
-  if (before !== wardOf(g, r) && !live(g, r)) fold(g, r);
+  // 止めている区画なら家に入れる（大門の下から出したまま、外に立たせない）。
+  void before;
+  if (!live(g, r)) fold(g, r);
 }
 
 /** 聖都に着いた流れ者・移り住む人（travel.ts から。sid を聖都にした後）。まず門前に身を寄せる。 */
@@ -570,6 +571,8 @@ export function admit(g: Game, r: Resident): void {
   r.newDay = g.clock.day;
   r.homeId = null;
   g.note(r, `${g.settlement(r.sid)?.name ?? '聖都'}の門前に身を寄せ、施しを受けた。`);
+  // 止めている区画なら、門の下に入れる（着いた所で立ったまま止めない）。
+  if (!live(g, r)) fold(g, r);
 }
 
 /**
@@ -623,7 +626,11 @@ export function births(g: Game, s: Settlement): void {
 /** 空いた町家（焼けていない、誰も住んでいない）があるか。移り住む人を迎える余地。 */
 export function hasRoom(g: Game, s: Settlement): boolean {
   const taken = new Set(g.rOf(s).map((o) => o.homeId));
-  return g.bOf(s).some((b) => b.type === 'townhouse' && b.variant < SHAPES && !taken.has(b.id));
+  const free = g.bOf(s).filter((b) => b.type === 'townhouse' && b.variant < SHAPES && !taken.has(b.id)).length;
+  // 門前で家を待つ人と、聖都へ向かっている移り住む人の分は、もう埋まっているものとする。
+  let waiting = 0;
+  for (const o of g.residents) if (o.alive && ((o.sid === s.id && o.role === 'newcomer') || (o.trip?.kind === 'migrant' && o.trip.to === s.id))) waiting++;
+  return free > waiting;
 }
 
 // ---- 寄りかかる村から市へ ----
@@ -656,13 +663,14 @@ export function marketTask(g: Game, r: Resident, s: Settlement): boolean {
   const h = leans(g, s);
   if (!h) return false;
   // 担いだまま仕事が途切れた（夕暮れ・食事）：その日のうちなら市へ向かい直す。
-  if (r.carrying?.res === 'food' && s.marketDay === g.clock.day) {
+  if (r.carrying?.res === 'food' && s.marketDay === g.clock.day && s.marketRid === r.id) {
     const p = marketSpot(g, h);
     Residents.setTask(g, r, 'market', p.x, p.y);
     return true;
   }
   if (r.carrying || g.clock.t > dayLen(g.cal, g.clock.day) * 0.5 || !surplus(g, s)) return false;
   s.marketDay = g.clock.day;
+  s.marketRid = r.id;
   s.stock.food -= MARKET_LOAD;
   r.carrying = { res: 'food', amt: MARKET_LOAD };
   const p = marketSpot(g, h);

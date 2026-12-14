@@ -153,7 +153,9 @@ export interface Successor {
 }
 
 function usable(g: Game, o: Resident | undefined): o is Resident {
-  return !!o && o.alive && o.age >= 15 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
+  // 聖都の住民は続けられない（主人公はまだ聖都に住まない。設計書 §13・§54）。
+  const s = o && o.sid >= 0 ? g.settlement(o.sid) : undefined;
+  return !!o && o.alive && o.age >= 15 && !!s && !s.fallen && !s.holy && !o.trip;
 }
 
 /** 続けられる人（3〜5 人）。 */

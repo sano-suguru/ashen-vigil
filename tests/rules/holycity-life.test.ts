@@ -4,6 +4,7 @@ import { newGame, run, teleport, reload } from '../helpers/game';
 import * as Holy from '../../src/game/holy';
 import * as Travel from '../../src/game/travel';
 import * as Residents from '../../src/game/residents';
+import * as Review from '../../src/game/review';
 import { wardAt } from '../../src/game/holywards';
 import { dayLen } from '../../src/game/time';
 import { G_TILLED, G_ROAD } from '../../src/world/world';
@@ -216,4 +217,67 @@ describe('寄りかかる村と人の土地', () => {
       }
     }
   });
+});
+
+describe('レビューで見つかった食い違い', () => {
+  test('眠っている人狼の住民は、聖都でも動かない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    jumpTo(g, 0.3);
+    toMarket(g);
+    run(g, 20);
+    const r = g.rOf(s).find((o) => Holy.live(g, o) && o.inside == null && o.age >= 15)!;
+    r.slumberT = 30;
+    const x = r.x, y = r.y;
+    run(g, 5);
+    expect(Math.hypot(r.x - x, r.y - y)).toBeLessThan(1);
+    expect(r.state).toBe('sleep');
+  });
+
+  test('止めた区画に身を寄せた流れ者は、外に立ったまま止まらない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    jumpTo(g, 0.3);
+    teleport(g, g.home.x, g.home.y);
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    const r = g.rOf(v).find((o) => o.age > 16)!;
+    Travel.join(g, r, s, 'test');
+    expect(r.role).toBe('newcomer');
+    expect(Holy.live(g, r)).toBe(false);
+    expect(r.inside).not.toBeNull();
+  });
+
+  test('市の日に、運び手でない農夫が担いだ物は市へ送らない', () => {
+    const g = newGame(12345);
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    v.stock.food = 40;
+    const people = g.rOf(v).filter((o) => o.age >= 15);
+    const x = people[0], y = people[1];
+    expect(Holy.marketTask(g, x, v)).toBe(true);
+    y.carrying = { res: 'food', amt: 5 };
+    y.task = null;
+    expect(Holy.marketTask(g, y, v)).toBe(false);
+  });
+
+  test('迎える余地は、門前で待つ人と道中の移り住む人を引いて数える', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    while (!Holy.hasRoom(g, s)) Holy.addMend(g, s, Holy.MEND_WORK);
+    const taken = new Set(g.rOf(s).map((o) => o.homeId));
+    const free = g.bOf(s).filter((b) => b.type === 'townhouse' && b.variant < 8 && !taken.has(b.id)).length;
+    expect(free).toBeGreaterThan(0);
+    const ppl = g.residents.filter((o) => o.alive && o.sid >= 0 && o.sid !== s.id && o.age > 15 && o.id !== g.heroRid && o.job !== 'knight').slice(0, free);
+    expect(ppl.length).toBe(free);
+    // 一人は道中、ほかは門前で待つ。
+    Travel.startTrip(g, ppl[0], 'migrant', s, s.x, s.y);
+    for (const o of ppl.slice(1)) Travel.join(g, o, s, 'test');
+    expect(Holy.hasRoom(g, s)).toBe(false);
+  });
+
+  test('聖都に住む身内は、継ぐ人に選ばれない（主人公はまだ聖都に住まない）', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const hero = g.residents.find((o) => o.id === g.heroRid)!;
+    const kid = g.rOf(s).find((o) => o.age >= 16)!;
+    hero.children.push(kid.id);
+    kid.parents = [hero.id, null];
+    expect(Review.successors(g, hero).some((c) => c.rid === kid.id)).toBe(false);
+  });
+
 });

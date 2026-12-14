@@ -884,6 +884,8 @@ export interface Settlement {
   holy?: boolean;
   /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§54）。 */
   marketDay?: number;
+  /** その日に市へ運んでいる農夫（§54）。 */
+  marketRid?: number;
   /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §54）。 */
   mend?: { id: number; work: number };
   /** 落ちた跡が廃村になった時の場所 ID。 */
