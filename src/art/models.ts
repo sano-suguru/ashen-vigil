@@ -11,7 +11,8 @@ import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
-import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { PIER_TOPS } from './pier';
+import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
@@ -140,7 +141,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   landmark: 14,
   townmark: 10,
   millwheel: 1,
-  landing: 1,
+  // 0 は全体、1 は板とその下、2 からは板の上に出る杭（art/landmarks.ts の ferryPierPart）。
+  landing: 2 + PIER_TOPS.length,
   wreck: 5,
   scrap: 2,
   arms: 2,
@@ -248,7 +250,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landmark': return landmark(v);
     case 'townmark': return townmark(v);
     case 'millwheel': return millWheel();
-    case 'landing': return ferryPier();
+    case 'landing': return v ? ferryPierPart(ferryPier(), v) : ferryPier();
     case 'wreck': return wreck(v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
@@ -1448,7 +1450,8 @@ function chapel(v = 0): VoxelModel {
       let c = pick(C.slate, u >> 1, course, S + 9);
       // 湿りの抜けない下の方ほど、黒ずんだ瓦が混じる。
       if (hh(u, course, 1, S + 9) < 0.3 - (z - tH) * 0.01) c = shade(c, 0.88);
-      if (d < 1) c = C.stoneDark[0];
+      // 根元の雨仕舞いの縁は石なので、面ごとの色（稜線・苔・西面の色抜け）を塗らない。
+      if (d < 1) return jit(C.stoneDark[0], x, y, z, 0.05);
       if (hip && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
       if (!hip && face === 'n' && z < tH + 12 && vn(x, y, z, 3, S) > 0.62 + (z - tH) * 0.02) c = mix(c, C.moss[2], 0.4);
       if (!hip && face === 'w') c = mix(c, 0x8a8e90, 0.12);

@@ -3,6 +3,7 @@
 // 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原）
 //        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
+//        npm run shots:place -- --rots 0,2,4,6      （カメラを回した向き（0〜7、45° ずつ）でも撮る。名前の末尾に _r2 のように付く。0 は付かない）
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,7 @@ const PICK = ARGS.filter((a, i) => !a.startsWith('--') && !ARGS[i - 1]?.startsWi
 const want = (n) => !PICK.length || PICK.some((t) => n.includes(t));
 const [VW, VH] = (process.env.SHOTS_SIZE || '1920x1080').split('x').map(Number);
 const FRAME = Number(opt('--frame', '0.12'));
+const ROTS = opt('--rots', '0').split(',').map(Number);
 
 const b = await chromium.launch();
 const errs = [];
@@ -27,8 +29,9 @@ for (const seed of SEEDS) {
   await p.goto(`${BASE}/?seed=${seed}&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(300);
-  const scenes = await p.evaluate(() => {
+  const scenes = await p.evaluate(async () => {
     const g = window.__av.game;
+    const { seasonOf, seasonDay } = await import('/src/game/time.ts');
     const out = [];
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
@@ -42,6 +45,11 @@ for (const seed of SEEDS) {
       const L = t.landing ?? t.mark;
       out.push({ name: `ferry${tail}`, x: (s.x + L.x) / 2, y: (s.y + L.y) / 2 + 20, winter: false, site: s.id, frame: 0.05 });
       out.push({ name: `ferry_near${tail}`, x: L.x, y: L.y + 10, winter: false, site: s.id, frame: 0.14, hero: 24 });
+      // 桟橋の板の上に立つ主人公（板・杭との前後を見る）：水の上へ、杭の間ほど出た所。
+      if (t.landing) {
+        const dx = -Math.sin(L.rot), dy = Math.cos(L.rot);
+        out.push({ name: `ferry_near_deck${tail}`, x: L.x, y: L.y, winter: false, site: s.id, frame: 0.14, at: { x: L.x + dx * 18, y: L.y + dy * 18 } });
+      }
     }
     // 飢えで落ちた町の穢れの元（空の蔵と骸の場面）。
     g.world.sites.filter((s) => s.source?.cause === 'famine').forEach((s, i) => out.push({ name: `famine${i}`, x: s.altarX, y: s.altarY + 10, winter: false, site: s.id, frame: 0.14, hero: 70 }));
@@ -77,7 +85,10 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
-    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
+    // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
+    let wd = g.clock.day;
+    while (seasonOf(g.cal, wd) !== 3) wd++;
+    out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true, day: wd - seasonDay(g.cal, wd) + Math.floor(g.cal.plan[3] / 2) });
     return out;
   });
   // 村を少し育ててから撮る（冬の村の建物のため）。
@@ -93,10 +104,10 @@ for (const seed of SEEDS) {
     while (g.clock.t < 140) g.update(1 / 30, null);
   });
   for (const sc of scenes) {
-    for (const lv of DECOR.length ? DECOR : ['']) {
-      const name = `${seed}_${sc.name}${lv ? '_' + lv : ''}`;
+    for (const lv of DECOR.length ? DECOR : ['']) for (const rot of ROTS) {
+      const name = `${seed}_${sc.name}${lv ? '_' + lv : ''}${rot ? '_r' + rot : ''}`;
       if (!want(name)) continue;
-      await p.evaluate(({ sc, lv, FRAME }) => {
+      await p.evaluate(({ sc, lv, rot, FRAME }) => {
         const { game: g, renderer: r } = window.__av;
         window.__decorLevel = lv === 'off' ? 'off' : undefined;
         // 町の跡は浄めた姿で撮る（穢れの暗さと番人で、置き方が読めなくならないように）。
@@ -111,27 +122,29 @@ for (const seed of SEEDS) {
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
-        // 冬は 7 日目（冬の季節）の雪の日。冬の場面は最後に撮る。
-        if (sc.winter) g.clock.day = 7;
+        // 冬は、その世界の暦の冬の半ば（雪がいちばん深い頃）の雪の日（sc.day。場面を集める時に求める）。冬の場面は最後に撮る。
+        if (sc.winter) g.clock.day = sc.day;
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
-        g.body.x = sc.x + (sc.hero ?? 0); g.body.y = sc.y + (sc.hero ?? 0) * 1.6;
-        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
+        g.body.x = sc.at?.x ?? sc.x + (sc.hero ?? 0); g.body.y = sc.at?.y ?? sc.y + (sc.hero ?? 0) * 1.6;
+        r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = rot; r.cam.angle = r.cam.aim();
         r.cam.x = sc.x; r.cam.y = sc.y - 10;
         g.update(1 / 30, null);
         g.undead.length = 0;
         // 撮るまで遊びを止める（地面の焼き直しを待つ間に時刻が進み、屍者が湧き、知らせが出ないように。描くのは続ける）。
         g.update = () => {};
-      }, { sc, lv, FRAME });
+      }, { sc, lv, rot, FRAME });
       await p.waitForTimeout(900);
       // 見えている地面の塊が焼き直し待ちのうちは撮らない。焼き直しは 1 フレームに少しずつで、画面のない Chromium は 1 秒に数フレームしか
       // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
       // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段の絵へ溶かし終えるまで）も待つ。
       // 待ちきれなければ、そのまま撮って知らせる。
-      const ready = await p.waitForFunction(() => {
+      // 待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、雪の替わり目も焼き直しも始まっておらず、すぐ済んだと見てしまう）。
+      const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
+      const ready = await p.waitForFunction((f0) => {
         const { game: g, renderer: r } = window.__av, G = r.ground;
-        return !G || (!g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
-      }, null, { timeout: 180000, polling: 500 }).then(() => true, () => false);
+        return !G || (G.frame >= f0 + 2 && !g.world.groundDirty.length && !G.swap && ![...G.chunks.values()].some((e) => e.stale && e.used === G.frame));
+      }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
       if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
       await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）

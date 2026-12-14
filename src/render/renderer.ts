@@ -9,6 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop
 import { padSpots, padsKey } from './lift';
 import { pieceBase, wallPieces, ropeSplit, ropeSpans, onWallZ, stairParts, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
+import { ZCODE_R } from './groundgl';
 import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS, SNOW_DOT_SEED, type Warm, type Shade } from './snow';
 import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
@@ -25,7 +26,7 @@ import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
-import { PIER_LAND } from '../world/town';
+import { PIER_TOPS, PIER_W, PIER_D, PIER_BOXES } from '../art/pier';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
@@ -119,8 +120,6 @@ const PROP_MARGIN = 40;
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
-/** 渡し場の桟橋の、真ん中から陸の端までの遠さ。前後の並びをここで決める。 */
-const PIER_LAND_KEY = PIER_LAND;
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -888,7 +887,8 @@ export class Renderer {
     if (post) {
       this.nctx.setTransform(1, 0, 0, 1, 0, 0);
       this.nctx.globalAlpha = 1;
-      this.nctx.fillStyle = 'rgb(128,128,255)';
+      // 地の色は、高さ 0 の地面の印（groundgl.ts の ZCODE_R）。持ち上げた地面は drawLift が上から描く。
+      this.nctx.fillStyle = `rgb(${ZCODE_R},0,255)`;
       this.nctx.fillRect(0, 0, this.nrmCv.width, this.nrmCv.height);
       this.nctx.imageSmoothingEnabled = false;
       this.nctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
@@ -904,7 +904,10 @@ export class Renderer {
       // 前のフレームが替わり目の外なら、まだ物を数えていないので、揃っていないとみる。
       this.ground.objectsPending = !this.snowFade || this.snowFadeMissing > 0;
       this.snowFadeMissing = 0;
+      // 網点を地面の点に張り付けるための、地面の点の高さ（網点をかけない寄りでは要らない：post.ts の dotPx は cam.zoom を超えない）。
+      this.ground.wantLift = post && cam.zoom >= 2;
       this.ground.draw(ctx, cam.matrix(), view);
+      this.ground.drawLift(this.nctx, this.nrmK);
       this.snowFade = this.ground.snowFade;
       // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
       setSnow(this.ground.snowObjects);
@@ -997,7 +1000,7 @@ export class Renderer {
         rim: Math.max(3 * this.viewK, 1 / this.nrmK),
         // 粒の大きさは画面の 1 画素のまま。基準より画素の粗い画面では、粗くなった分だけ薄くする。
         grainK: Math.min(1, this.viewK),
-      }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
+      }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame, emisEmpty: !this.emisUsed });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');
@@ -1089,7 +1092,8 @@ export class Renderer {
     if (this.fx !== 'high' || !this.ground) return null;
     const cam = this.cam, W = Math.ceil(this.canvas.width / FLOW_STEP), H = Math.ceil(this.canvas.height / FLOW_STEP);
     const m = cam.matrix().map((v) => v / FLOW_STEP);
-    const key = `${W}x${H}:${m.join(',')}:${this.ground.stamp}`;
+    const view = cam.viewRect(120);
+    const key = `${W}x${H}:${m.join(',')}:${this.ground.viewStamp(view)}`;
     const cv = (this.flowCv ??= document.createElement('canvas'));
     if (key === this.flowKey) return this.flowHas ? { cv, same: true } : null;
     this.flowKey = key;
@@ -1099,7 +1103,7 @@ export class Renderer {
     c.fillStyle = 'rgb(128,128,0)';
     c.fillRect(0, 0, W, H);
     c.imageSmoothingEnabled = true;
-    this.flowHas = this.ground.drawFlow(c, m, cam.viewRect(120));
+    this.flowHas = this.ground.drawFlow(c, m, view);
     return this.flowHas ? { cv, same: false } : null;
   }
 
@@ -1137,7 +1141,8 @@ export class Renderer {
     const sheenK = this.ground && dk > SHEEN_FROM ? Math.min(1, (dk - SHEEN_FROM) / 0.4) * byWeather(this.wxw, SHEEN_WEATHER) * SHEEN_GAIN * (1 - this.atmo.dark * 0.5) : 0;
     // 照り返しは、見る所と強さと焼いた地面が前のフレームと同じなら同じ絵になる。
     const sheenM = sheenK > 0.01 ? cam.matrix().map((v) => v * sc) : null;
-    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${this.ground!.stamp}` : '');
+    const sheenView = sheenM ? cam.viewRect(120) : null, sheenStamp = sheenView ? this.ground!.viewStamp(sheenView) : '';
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}` + (sheenM ? `:${sheenK.toFixed(3)}:${sheenM.join(',')}:${sheenStamp}` : '');
     this.lightSame = !!key && key === this.lightKey;
     this.lightKey = key;
     this.shadeLights = [];
@@ -1168,14 +1173,14 @@ export class Renderer {
       // 塊は継ぎ目が出ないよう少し重ねて描くので、一度別の絵に描いてから薄めて重ねる（薄めて直に重ねると、重なりが明るい線になる）。
       // 照り返しの絵は、見る所と焼いた地面が前と同じなら描き直さない（灯りが揺れて灯りの地図を描き直す夜も）。
       const sv = (this.sheenCv ??= document.createElement('canvas'));
-      const skey = `${W}x${H}:${sheenM.join(',')}:${this.ground!.stamp}`;
+      const skey = `${W}x${H}:${sheenM.join(',')}:${sheenStamp}`;
       if (skey !== this.sheenKey) {
         this.sheenKey = skey;
         if (sv.width !== W || sv.height !== H) { sv.width = W; sv.height = H; }
         const sx = sv.getContext('2d')!;
         sx.clearRect(0, 0, W, H);
         sx.imageSmoothingEnabled = true;
-        this.sheenHas = this.ground!.drawSheen(sx, sheenM, cam.viewRect(120));
+        this.sheenHas = this.ground!.drawSheen(sx, sheenM, sheenView!);
       }
       if (this.sheenHas) {
         lc.globalAlpha = sheenK;
@@ -2247,7 +2252,7 @@ export class Renderer {
     for (const d of list) d.shadow?.();
     // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
     const cliffView = this.cam.viewRect(40);
-    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.stamp}` : '';
+    draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.viewStamp(cliffView)}` : '';
     const W = this.canvas.width, H = this.canvas.height;
     const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
     if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
@@ -2599,8 +2604,8 @@ export class Renderer {
       const angle = cam.angle + propRot(p, i);
       const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const ruin = p.kind === 'ruin' || p.kind === 'townmark' ? burnt.get(i) ?? 0 : 0;
-      // 渡し場の桟橋は長いので、陸の端（人が立つ道の着く所）で前後を決める（真ん中で決めると、陸の端に立つ人の上に杭が描かれた）。
-      const key = p.kind === 'landing' ? keyOf(p.x + Math.sin(p.rot ?? 0) * PIER_LAND_KEY, p.y - Math.cos(p.rot ?? 0) * PIER_LAND_KEY) : keyOf(p.x, p.y);
+      if (p.kind === 'landing') { this.pushPier(list, p.x, p.y, propRot(p, i), sc, keyOf); continue; }
+      const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
       const see = occ && key > kKey;
@@ -3324,6 +3329,33 @@ export class Renderer {
       this.drawModel('millwheel', 0, wx, wy, a, ruin, 1, 1, 1, see);
       this.occluding = false;
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
+  }
+
+  /**
+   * 渡し場の桟橋（art/landmarks.ts の ferryPierPart）。長い桟橋を一つの所で前後に並べると、カメラの向きによって、板の上を歩く人と板・杭の
+   * どちらを手前に描くかが入れ替わる。人は板の高さに持ち上げずに描くので、板とその下は、人が上を歩く床として、畑と同じく地面のすぐ後に描く
+   * （板を所ごとに分けて並べると、手前の板が、奥の板に立つ人の足を隠す）。そのため陸の上で板のすぐ奥に立つ人も板の上に描くが、
+   * 桟橋のまわりは開けていて（world.ts の LANDING_CLEAR・地面の小物も空ける）、まれ。板の上に出る杭（と綱）は、杭ごとにその立つ所で前後を決める。
+   * 影は全体の形で一度だけ落とす。
+   */
+  private pushPier(list: Drawable[], x: number, y: number, rot: number, sc: number, keyOf: (x: number, y: number) => number): void {
+    const a = this.cam.angle + rot, ca = Math.cos(rot), sa = Math.sin(rot);
+    // 模型の中の点を、描く向き（rot）と大きさで世界へ（game/footprint.ts の eachFootCell の逆）。
+    const at = (mx: number, my: number) => {
+      const u = (mx - PIER_W / 2) * sc, v = (my - PIER_D / 2) * sc;
+      return { x: x + u * ca - v * sa, y: y + u * sa + v * ca };
+    };
+    PIER_BOXES.forEach(([x0, x1, y0, y1], v) => {
+      if (v === 0) return;
+      const c = at((x0 + x1) / 2, (y0 + y1) / 2);
+      // 杭は立つ所（綱を結んだ杭は、綱でなく杭の所）で並べる。
+      const post = PIER_TOPS[v - 2], k = post ? at(post[0] + 0.5, post[1] + 0.5) : null;
+      list.push({
+        key: k ? keyOf(k.x, k.y) : keyOf(x, y) - 1e5,
+        draw: () => this.drawModel('landing', v, c.x, c.y, a, 0, 1, 1, sc),
+        shadow: v === 1 ? () => this.castShadow('landing', 0, x, y, a, 0, 1, sc) : undefined,
+      });
+    });
   }
 
   /** z は、(x, y) の地面からの高さ（地面でなく隣の物の高さに立てる物：石段）。 */

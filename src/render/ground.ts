@@ -49,7 +49,8 @@ const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のない塊では null）。 */
 /** n：雪の段が替わる間に焼いた、新しい段の地面の絵（替え終えるまでは c の前の絵を描く。Ground.setSnow）。 */
 /** redo：雪の段が替わる間に地面が変わった（c も前の段の雪で焼き直してから、新しい段の絵を焼く）。 */
-type Chunk = { c: HTMLCanvasElement; n?: HTMLCanvasElement; redo?: boolean; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number };
+/** side：雪の段が替わる間に、照り返し・流れ・崖の影だけを替えた回数（網は替えないので gen は変えない。Ground.viewStamp）。 */
+type Chunk = { c: HTMLCanvasElement; n?: HTMLCanvasElement; redo?: boolean; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number; side?: number };
 /** 焼きかけの塊：焼く値と、次に焼く行。old は雪の段の替わり目の、前の段の雪で焼いている。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number; old: boolean };
 
@@ -872,9 +873,22 @@ export class Ground {
   baked = 0;
   /** 世界ごとの地面の番号（世界を入れ替えると、焼いた数が同じでも別の地面）。 */
   private readonly id = ++groundIds;
-  /** ここまでに焼いた地面の印。同じなら、同じ所を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。 */
-  get stamp(): string {
-    return `${this.id}:${this.baked}`;
+  /**
+   * view にかかる塊の地面の印。同じなら、view の中を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。
+   * 写す絵は view にかかる塊（と網の高さ）だけで決まるので、view の外の塊を焼いても変わらない（歩くと先の塊を焼き続けるので、
+   * 焼いた数で比べると、止まった画面でも写し直していた）。
+   */
+  viewStamp(view: { x0: number; y0: number; x1: number; y1: number }): string {
+    // 地面の WebGL を失うと、持ち上げずに平らに写すので、絵が変わる。
+    let key = `${this.id}:${this.gl ? 'lift' : 'flat'}:${this.netGen}`;
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        if (e) key += `:${cx},${cy},${e.gen},${e.side ?? 0}`;
+      }
+    return key;
   }
   /** 地面の絵（layer 'c'）を写した、場面の大きさの絵と、その時の見る所と塊（同じなら WebGL で描き直さずに写す）。 */
   private still: { cv: HTMLCanvasElement | null; key: string; held: boolean } = { cv: null, key: '', held: false };
@@ -884,6 +898,11 @@ export class Ground {
   readonly lift: LiftField;
   /** 持ち上げた網に貼って描く WebGL（使えなければ null、まだ作っていなければ undefined）。 */
   private gl: GroundGL | null | undefined;
+  /**
+   * 小さな絵（水面の照り返し・流れの絵）を描く WebGL（作れなければ gl で描く）。写す時はブラウザが WebGL の canvas 全体を読み返すので、
+   * 場面の大きさの canvas で描くと、小さな絵でも場面の大きさの分だけ重い（GPU のない環境では一回ごとに十数 ms）。
+   */
+  private glSmall: GroundGL | null | undefined;
   /** このフレームに描く塊（WebGL に渡す）。 */
   private glList: (GlChunk & { e: Chunk })[] = [];
   /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
@@ -914,7 +933,12 @@ export class Ground {
   get lifted(): boolean {
     if (this.gl === undefined) this.gl = GroundGL.create(this.lift);
     // 文脈を失ったら、この地面はそれからずっと平らに 2D で描く。
-    if (this.gl?.lost) this.gl = null;
+    if (this.gl?.lost) {
+      this.gl = null;
+      // 平らに描く間は小さな絵も 2D で描くので、その WebGL も手放す。
+      this.glSmall?.dispose();
+      this.glSmall = null;
+    }
     return !!this.gl;
   }
 
@@ -922,6 +946,8 @@ export class Ground {
   dispose(): void {
     this.gl?.dispose();
     this.gl = null;
+    this.glSmall?.dispose();
+    this.glSmall = null;
   }
 
   /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */
@@ -938,11 +964,20 @@ export class Ground {
     return out;
   }
 
+  /** layer を描く WebGL。 */
+  private glFor(layer: string): GroundGL {
+    if (layer !== 's' && layer !== 'f') return this.gl!;
+    if (this.glSmall === undefined) this.glSmall = GroundGL.create(this.lift);
+    if (this.glSmall?.lost) this.glSmall = null;
+    return this.glSmall ?? this.gl!;
+  }
+
   /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
   /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
   /** alpha を渡すと、写した絵をその濃さで重ねる。 */
-  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1): boolean {
-    const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
+  /** withZ なら、地面の点の高さの印も描いておく（drawLift が写す）。 */
+  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
+    const gl = this.glFor(layer), W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
     let x0 = 0, y0 = 0, x1 = W, y1 = H;
     if (box) {
@@ -950,7 +985,7 @@ export class Ground {
       x1 = Math.min(W, Math.ceil(box[2])); y1 = Math.min(H, Math.ceil(box[3]));
       if (x1 <= x0 || y1 <= y0) return true;
     }
-    gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1]);
+    gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
@@ -966,7 +1001,8 @@ export class Ground {
   private drawStill(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
     // 網の高さは塊を焼き直す前に変わる（takeDirty）ので、その数も鍵に入れる（入れないと、止まった画面では古い高さの覚えた絵を写し続ける）。
-    let key = `${W}x${H}:${this.netGen}:${this.swaps}:${m.join(',')}`;
+    // 高さの印を描くかも入れる（覚えた時に描いていなければ、覚えた高さの印はない）。
+    let key = `${W}x${H}:${this.netGen}:${this.swaps}:${this.wantLift}:${m.join(',')}`;
     for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
     const same = key === st.key;
     st.key = key;
@@ -978,17 +1014,52 @@ export class Ground {
       return;
     }
     st.held = false;
-    if (!same) { this.glDraw(ctx, 'c', chunks, m); return; }
+    if (!same) { if (this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift)) this.copyLift(); return; }
     // 二フレーム目：WebGL の絵（ほかの層の描き込みで消えている）を描き直し、覚えてから写す。
     const cv = (st.cv ??= document.createElement('canvas'));
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const sc = cv.getContext('2d')!;
     sc.clearRect(0, 0, W, H);
-    if (!this.glDraw(sc, 'c', chunks, m)) { this.glDraw(ctx, 'c', chunks, m); return; }
+    if (!this.glDraw(sc, 'c', chunks, m, undefined, 1, this.wantLift)) { if (this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift)) this.copyLift(); return; }
+    this.copyLift();
     st.held = true;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+  }
+
+  /** 地面の絵と一緒に、地面の点の高さの印を描くか（仕上げが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
+  wantLift = false;
+  /** このフレームに地面の絵と一緒に描いた、地面の点の高さの印（場面の大きさ）。止まった画面では、覚えた地面の絵と一緒に覚えておく。 */
+  private liftCv: HTMLCanvasElement | null = null;
+  /** liftCv がこのフレームに描いたものか（止まった画面で覚えた絵を写すフレームは描かないので、前のを使う）。 */
+  private liftFresh = false;
+
+  /** 地面の絵と一緒に描いた高さの印を、WebGL から liftCv へ写す（後でほかの層を描くと消えるので、地面の絵を描いたすぐ後に）。 */
+  private copyLift(): void {
+    const a = this.gl!.copyZ();
+    if (!a) return;
+    const cv = (this.liftCv ??= document.createElement('canvas'));
+    if (cv.width !== a[0] || cv.height !== a[1]) { cv.width = a[0]; cv.height = a[1]; }
+    const c = cv.getContext('2d')!;
+    c.clearRect(0, 0, a[0], a[1]);
+    c.drawImage(this.gl!.canvas, 0, 0, a[0], a[1], 0, 0, a[0], a[1]);
+    this.liftFresh = true;
+  }
+
+  /**
+   * 面の向きの絵（ctx。場面の k 倍の細かさ）の地面の画素に、そこに描いた地面の点の高さの印（groundgl.ts の ZCODE_R）を描く。
+   * 仕上げは、それで網点を地面の点に張り付ける（高さを知らずに真ん中の高さの平らな地面とみなすと、台や坂の上で網点の升が地面の点からずれ、
+   * 坂を上り下りする間は網点が地面の上を滑る）。地面を持ち上げて描かない時は何もしない。
+   */
+  drawLift(ctx: CanvasRenderingContext2D, k: number): void {
+    const cv = this.liftCv;
+    if (!this.wantLift || !this.gl || !cv || (!this.liftFresh && !this.still.held)) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, cv.width * k, cv.height * k);
     ctx.restore();
   }
 
@@ -1108,6 +1179,7 @@ export class Ground {
       // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
       const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
+      this.glSmall?.forget(f.x0, f.y0, f.x1, f.y1);
     }
     d.length = 0;
   }
@@ -1120,7 +1192,10 @@ export class Ground {
     const changed = this.lift.setPads(spots);
     if (!changed.length) return;
     this.netGen++;
-    for (const r of changed) this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+    for (const r of changed) {
+      this.gl?.forget(r.x0, r.y0, r.x1, r.y1);
+      this.glSmall?.forget(r.x0, r.y0, r.x1, r.y1);
+    }
   }
 
   /** 範囲にかかる塊の絵を焼き直す。 */
@@ -1170,7 +1245,7 @@ export class Ground {
     }
     // 雪の段の替わり目には、前の絵を残し、新しい地面の絵は替え終えるまで脇に置く（網は絵によらないので、番号は変えない）。
     // 水面と流れと崖の影は雪で変わらないので、すぐ替える。
-    else if (e && this.swap) { const { c, ...rest } = out; Object.assign(e, rest); e.n = c; e.stale = false; }
+    else if (e && this.swap) { const { c, ...rest } = out; Object.assign(e, rest); e.n = c; e.stale = false; e.side = (e.side ?? 0) + 1; }
     else if (e) { Object.assign(e, out); e.n = undefined; e.stale = false; e.gen = ++this.gens; }
     else this.chunks.set(job.key, (e = { ...out, used: this.frame, gen: ++this.gens }));
     this.baked++;
@@ -1423,6 +1498,7 @@ export class Ground {
    */
   draw(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now()): void {
     this.frame++;
+    this.liftFresh = false;
     this.takeDirty();
     const stale: number[] = [];
     ctx.imageSmoothingEnabled = false;
@@ -1471,7 +1547,7 @@ export class Ground {
     else if (fade) {
       // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
       this.still.key = ''; this.still.held = false;
-      this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m);
+      if (this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m, undefined, 1, this.wantLift)) this.copyLift();
       // 新しい絵のない塊も前の絵で描く（飛ばすと、持ち上げた地面の奥の崖や地面が、その塊越しに透けて重なる）。
       this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else this.drawStill(ctx, m, view);
@@ -1479,7 +1555,10 @@ export class Ground {
     this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
     // しばらく使わなかった絵と網を捨てる。覚えた地面の絵を写している間は WebGL で描かないので、数えない（動き出した時に全部作り直さない）。
-    if (gl && !this.still.held) this.gl!.sweep();
+    if (gl && !this.still.held) {
+      this.gl!.sweep();
+      this.glSmall?.sweep();
+    }
   }
 }
 
