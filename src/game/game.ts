@@ -239,6 +239,8 @@ export class Game {
   /** 野の濃さの升（§53。場所の穢れから作り直せるので保存しない）と、さまよう死者を這い出させる間合い。 */
   wild: { key: number; grid: Float32Array } | null = null;
   wanderT = 0;
+  /** 今夜（今日）、野の区切りごとに這い出させた数（§53。昼夜で数え直す。保存しない：読み込み直すと、その夜の分は数え直しになる）。 */
+  wanderSpent: { key: number; used: Map<number, number> } | null = null;
   animals: Animal[] = [];
   body: Body;
   log: LogEntry[] = [];

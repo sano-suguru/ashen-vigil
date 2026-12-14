@@ -28,8 +28,13 @@ const GW = Math.ceil(WORLD_W / CELL), GH = Math.ceil(WORLD_H / CELL);
 export const NIGHT_AT = 0.4;
 export const DAY_AT = 0.85;
 /** 主人公のまわりに同時にいる数の上限（夜・昼）。濃いほど上限に近づく。 */
-export const CAP_NIGHT = 7;
+export const CAP_NIGHT = 12;
 export const CAP_DAY = 3;
+/**
+ * 野の区切りごとに、一晩（昼なら一日）に這い出せる数：BUDGET_MIN〜BUDGET_MIN+BUDGET_ADD（濃いほど多い）。
+ * 倒し尽くせばその夜は静まり、次の夕暮れ（夜明け）に元に戻る。限りがないと、濃い野で一晩じゅう狩り続けられ、夜を越す軸の外の遊びになる（§22 の 5）。
+ */
+export const BUDGET_MIN = 6, BUDGET_ADD = 18;
 /** 湧く所の遠さ（主人公から。画面の外）と、遠ざかったら消す遠さ。 */
 export const SPAWN_MIN = 760, SPAWN_MAX = 1100, DROP_AT = 1500;
 /** さまよう持ち場の半径。 */
@@ -111,7 +116,7 @@ export function update(g: Game, dt: number): void {
   const night = g.night, at = night ? NIGHT_AT : DAY_AT;
   const here = wildAt(g, k.x, k.y);
   // 上限は、主人公のいる野の濃さで決める（薄い野の縁では少なく、濃い野の奥では多い）。
-  const cap = Math.round((night ? CAP_NIGHT : CAP_DAY) * Math.min(1, Math.max(0, (here - at) / (1 - at)) * 1.5 + 0.2));
+  const cap = Math.round((night ? CAP_NIGHT : CAP_DAY) * Math.min(1, Math.max(0, (here - at) / (1 - at)) * 1.2 + 0.15));
   if (here < at * 0.6 || countNear(g) >= cap) return;
   // 向きは出どころの場所の側に寄せる（死者がどこから来たかが向きで読めるように）。
   const near = sourceAt(g, k.x, k.y);
@@ -124,18 +129,27 @@ export function update(g: Game, dt: number): void {
   if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || inSite(g, x, y)) return;
   const src = sourceAt(g, x, y);
   if (!src) return;
+  // この区切りが今夜（今日）這い出させた数。限りに達していれば湧かない。
+  // 限りは区切りの真ん中の濃さで決める（湧く点ごとの濃さで決めると、同じ区切りの限りが点ごとに揺れる）。
+  const kk = (w - at) / (1 - at), spent = spentOf(g), region = regionOf(x, y);
+  const mid = Math.max(0, (wildAt(g, (Math.floor(x / REGION) + 0.5) * REGION, (Math.floor(y / REGION) + 0.5) * REGION) - at) / (1 - at));
+  const left = Math.round(BUDGET_MIN + BUDGET_ADD * Math.min(1, mid)) - (spent.used.get(region) ?? 0);
+  if (left <= 0) return;
   const roster = rosterAt(g, src, x, y);
   // 強さは出どころの場所の手強さ（遠さと穢れの濃さ。§51）。
   const power = sitePower(g, src) * (0.85 + 0.3 * miasma(g, src) / 100);
   // ごくまれに、その野の強敵が一体だけさまよう（濃い野の夜だけ）。
   if (night && roster.elite && w >= ELITE_AT && g.rng.chance(ELITE_CHANCE)) {
     rise(g, roster.elite, x, y, power);
+    spent.used.set(region, (spent.used.get(region) ?? 0) + 1);
     return;
   }
-  // 濃いほど群れが大きい。
-  const n = night ? 1 + (g.rng.chance(w) ? 1 : 0) + (g.rng.chance(w * 0.5) ? 1 : 0) : 1;
+  // 濃いほど群れが大きい（濃い野の奥では、夜襲と同じくまとまって来る。§44）。
+  const n = Math.min(left, night ? 1 + Math.floor(kk * 4.5 + g.rng.next() * 1.5) : 1);
+  spent.used.set(region, (spent.used.get(region) ?? 0) + n);
+  const spread = 30 + n * 6;
   for (let i = 0; i < n; i++) {
-    const px = x + g.rng.range(-30, 30), py = y + g.rng.range(-24, 24);
+    const px = x + g.rng.range(-spread, spread), py = y + g.rng.range(-spread * 0.8, spread * 0.8);
     if (g.world.nav[g.world.cellOf(px, py)] !== N_FREE) continue;
     const kind = pick(g, roster.w);
     const u = rise(g, kind, px, py, power, x, y);
@@ -143,6 +157,18 @@ export function update(g: Game, dt: number): void {
     const v = kind === 'zombie' ? variantFor(g, g.world.biomeAt(px, py), px, py) : undefined;
     applyVariant(g, u, v === 'thorn' ? undefined : v ?? roster.variant);
   }
+}
+
+/** 野の区切りの番号。 */
+function regionOf(x: number, y: number): number {
+  return Math.floor(y / REGION) * 1000 + Math.floor(x / REGION);
+}
+
+/** 今夜（今日）の、区切りごとに這い出させた数。昼と夜が替われば数え直す。 */
+export function spentOf(g: Game): { key: number; used: Map<number, number> } {
+  const key = g.clock.day * 2 + (g.night ? 1 : 0);
+  if (!g.wanderSpent || g.wanderSpent.key !== key) g.wanderSpent = { key, used: new Map() };
+  return g.wanderSpent;
 }
 
 /** 地面から這い出させる（うごめいてから起き上がる）。持ち場は (hx, hy) のまわり。 */

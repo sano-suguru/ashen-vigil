@@ -77,6 +77,61 @@ describe('さまよう死者（§53）', () => {
     }
   });
 
+  it('野の区切りごとに一晩に這い出す数には限りがあり、倒し尽くせばその夜は湧かず、次の夜にはまた湧く', () => {
+    const g = newGame();
+    const p = wildSpot(g, 0.8);
+    teleport(g, p.x, p.y);
+    jumpToDusk(g);
+    const night = g.clock.day;
+    const per = new Map<number, number>();
+    const seen = new Set<number>();
+    // 這い出した端から片付ける（倒し続けるのと同じ）。夜のうちだけ。
+    run(g, 400, {
+      until: () => !g.night,
+      each: () => {
+        g.body.x = p.x; g.body.y = p.y;
+        for (const u of wanderers(g)) {
+          if (seen.has(u.id)) continue;
+          seen.add(u.id);
+          const r = Math.floor(u.anchor!.y / 640) * 1000 + Math.floor(u.anchor!.x / 640);
+          per.set(r, (per.get(r) ?? 0) + 1);
+        }
+        g.undead = g.undead.filter((u) => !u.wander);
+      },
+    });
+    expect(g.clock.day === night || !g.night).toBe(true);
+    expect(seen.size).toBeGreaterThan(0);
+    for (const n of per.values()) expect(n).toBeLessThanOrEqual(Wander.BUDGET_MIN + Wander.BUDGET_ADD);
+    // 限りに達した夜は、もう湧かない。
+    jumpToDusk(g);
+    const spent = Wander.spentOf(g);
+    for (let y = p.y - 1800; y < p.y + 1800; y += 320) for (let x = p.x - 1800; x < p.x + 1800; x += 320) spent.used.set(Math.floor(y / 640) * 1000 + Math.floor(x / 640), 1e9);
+    run(g, 20, { each: () => { g.body.x = p.x; g.body.y = p.y; } });
+    expect(wanderers(g).length).toBe(0);
+    // 次の夜には、また湧く。
+    jumpToDawn(g);
+    jumpToDusk(g);
+    run(g, 30, { until: () => wanderers(g).length > 0, each: () => { g.body.x = p.x; g.body.y = p.y; } });
+    expect(wanderers(g).length).toBeGreaterThan(0);
+  });
+
+  it('濃い野の奥では、まとまった群れで這い出す', () => {
+    const g = newGame();
+    const p = wildSpot(g, 0.85, 2, 120);
+    teleport(g, p.x, p.y);
+    jumpToDusk(g);
+    let biggest = 0;
+    run(g, 60, {
+      each: () => {
+        g.body.x = p.x; g.body.y = p.y;
+        const by = new Map<string, number>();
+        for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
+        for (const n of by.values()) biggest = Math.max(biggest, n);
+      },
+    });
+    expect(biggest).toBeGreaterThanOrEqual(4);
+  });
+
   it('薄い野や清められた集落のそばには出ない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + RING_R + 40);
