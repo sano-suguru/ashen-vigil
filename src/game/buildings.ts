@@ -61,6 +61,8 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   grandstair: { name: '大階段', model: 'grandstair', maxHp: 9999, cost: {}, work: 1, walkable: true, desc: '聖都の聖域へ上る大階段（試作）。' },
   colossus: { name: '巨像', model: 'colossus', maxHp: 9999, cost: {}, work: 1, desc: '聖都の巨大な聖人の像（試作）。' },
   colonnade: { name: '柱廊', model: 'colonnade', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域の柱廊（試作）。' },
+  wayshrine: { name: '辻の祠', model: 'wayshrine', maxHp: 9999, cost: {}, work: 1, desc: '聖都の下の町の辻の祠（試作）。' },
+  pyre: { name: '火刑台', model: 'pyre', maxHp: 9999, cost: {}, work: 1, desc: '聖都の下の町の火刑台（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 

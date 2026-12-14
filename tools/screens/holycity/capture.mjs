@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const R = Number(process.argv[2] || 500);
 const LIGHT = process.argv.includes('--light');
-const ONLY = process.argv.filter((a) => /^[0-9]$/.test(a));
+const ONLY = process.argv.filter((a) => /^[0-9a-z]$/.test(a));
 const SEED = Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7) ?? 9);
 const OUT = path.join(import.meta.dirname, '..', 'out', 'holycity'); // 先に npm run dev
 fs.mkdirSync(OUT, { recursive: true });
@@ -34,11 +34,26 @@ const info = await p.evaluate(async ([R, SEED]) => {
 }, [R, SEED]);
 console.log(JSON.stringify(info));
 const tag = `r${R}`;
-async function view(name, fn, wait = 2500) {
+async function view(name, fn, wait = 2500, arg) {
   if (ONLY.length && !ONLY.includes(name[0])) return;
-  await p.evaluate(fn);
+  await p.evaluate(fn, arg);
   await p.waitForTimeout(wait);
   await p.screenshot({ path: path.join(OUT, `${tag}_${name}.png`) });
+}
+/** 型 type の k 番目の物に、戸口の側から寄って撮る（下の町の家・祠・火刑台を間近に）。 */
+async function closeUp(name, type, k = 0, frame = 0.14) {
+  await view(name, ([type, k, frame]) => {
+    const { game: g, renderer: r } = window.__av; const pl = window.__plan;
+    const list = pl.pieces.filter((q) => q.type === type);
+    const q = list[Math.min(k, list.length - 1)];
+    if (!q) return;
+    // 戸口（模型の南）の側から見る。
+    const door = q.rot + Math.PI / 2;
+    const ri = ((Math.round((Math.PI / 2 - door) / (Math.PI / 4)) % 8) + 8) % 8;
+    g.body.x = q.x + Math.cos(door) * 40; g.body.y = q.y + Math.sin(door) * 40; g.body.facing = door + Math.PI;
+    r.cam.frame = frame; r.cam.fit(innerHeight); r.cam.rotIndex = ri; r.cam.angle = ri * Math.PI / 4;
+    r.cam.x = q.x; r.cam.y = q.y;
+  }, 3000, [type, k, frame]);
 }
 // 1. 本門の外から（標準の寄せ）
 await view('1_gate', () => {
@@ -132,6 +147,11 @@ await view('4_village_same_scale', () => {
   g.body.x = v.x; g.body.y = v.y; r.cam.rotIndex = 0; r.cam.angle = 0;
   r.cam.frame = 0.09 * (900 / ((2 * pl.R + 260) * 0.72)) * 0.21; r.cam.fit(innerHeight); r.cam.x = v.x; r.cam.y = v.y - 60;
 }, 6000);
+await closeUp('a_house', 'townhouse', 6, 0.14);
+await closeUp('b_shrine', 'wayshrine', 0, 0.2);
+await closeUp('c_pyre', 'pyre', 0, 0.2);
+await closeUp('d_pyre', 'pyre', 1, 0.2);
+await closeUp('e_gibbet', 'gibbet', 1, 0.16);
 // 5. 世界全体での占め方（地面の種類を 1 マス 1 点で）
 const png = await p.evaluate(() => {
   const { game: g } = window.__av; const w = g.world, pl = window.__plan;

@@ -12,7 +12,7 @@ import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
-import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, TOWNHOUSE_VARIANTS } from './holycity';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
   | 'chapel'
@@ -86,7 +86,9 @@ export type ModelName =
   | 'gibbet'
   | 'grandstair'
   | 'colossus'
-  | 'colonnade';
+  | 'colonnade'
+  | 'wayshrine'
+  | 'pyre';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
@@ -185,6 +187,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   grandstair: 2,
   colossus: 3,
   colonnade: 2,
+  wayshrine: 3,
+  pyre: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -213,6 +217,8 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'grandstair': return grandStair(v);
     case 'colossus': return colossus(v);
     case 'colonnade': return colonnade(v);
+    case 'wayshrine': return wayShrine(v);
+    case 'pyre': return pyre(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
