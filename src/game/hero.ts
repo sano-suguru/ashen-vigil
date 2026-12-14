@@ -176,7 +176,10 @@ export function possess(g: Game, r: Resident, place = true): void {
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
   if (npcBody) {
-    r.kit = { gear: { ...npcBody.gear }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    // 受け継いだ形見（家族として続けた時の continueAs）があれば、体の武具と枠ごとに良い方を取り、遺物も残す。
+    const had = r.kit;
+    const gear = had ? { sword: Math.max(had.gear.sword, npcBody.gear.sword), armor: Math.max(had.gear.armor, npcBody.gear.armor), shield: Math.max(had.gear.shield, npcBody.gear.shield) } : { ...npcBody.gear };
+    r.kit = { gear, relics: had?.relics ?? [], equip: had?.equip ?? { sword: null, armor: null, shield: null } };
     r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
     r.x = npcBody.x;
     r.y = npcBody.y;
