@@ -49,7 +49,8 @@ const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のない塊では null）。 */
 /** n：雪の段が替わる間に焼いた、新しい段の地面の絵（替え終えるまでは c の前の絵を描く。Ground.setSnow）。 */
 /** redo：雪の段が替わる間に地面が変わった（c も前の段の雪で焼き直してから、新しい段の絵を焼く）。 */
-type Chunk = { c: HTMLCanvasElement; n?: HTMLCanvasElement; redo?: boolean; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number };
+/** side：雪の段が替わる間に、照り返し・流れ・崖の影だけを替えた回数（網は替えないので gen は変えない。Ground.viewStamp）。 */
+type Chunk = { c: HTMLCanvasElement; n?: HTMLCanvasElement; redo?: boolean; s: HTMLCanvasElement | null; f: HTMLCanvasElement | null; h: HTMLCanvasElement | null; hb: number[] | null; used: number; stale?: boolean; gen: number; side?: number };
 /** 焼きかけの塊：焼く値と、次に焼く行。old は雪の段の替わり目の、前の段の雪で焼いている。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; c: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData; py: number; old: boolean };
 
@@ -857,9 +858,22 @@ export class Ground {
   baked = 0;
   /** 世界ごとの地面の番号（世界を入れ替えると、焼いた数が同じでも別の地面）。 */
   private readonly id = ++groundIds;
-  /** ここまでに焼いた地面の印。同じなら、同じ所を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。 */
-  get stamp(): string {
-    return `${this.id}:${this.baked}`;
+  /**
+   * view にかかる塊の地面の印。同じなら、view の中を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。
+   * 写す絵は view にかかる塊（と網の高さ）だけで決まるので、view の外の塊を焼いても変わらない（歩くと先の塊を焼き続けるので、
+   * 焼いた数で比べると、止まった画面でも写し直していた）。
+   */
+  viewStamp(view: { x0: number; y0: number; x1: number; y1: number }): string {
+    // 地面の WebGL を失うと、持ち上げずに平らに写すので、絵が変わる。
+    let key = `${this.id}:${this.gl ? 'lift' : 'flat'}:${this.netGen}`;
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const e = this.chunks.get(cx + cy * this.cols);
+        if (e) key += `:${cx},${cy},${e.gen},${e.side ?? 0}`;
+      }
+    return key;
   }
   /** 地面の絵（layer 'c'）を写した、場面の大きさの絵と、その時の見る所と塊（同じなら WebGL で描き直さずに写す）。 */
   private still: { cv: HTMLCanvasElement | null; key: string; held: boolean } = { cv: null, key: '', held: false };
@@ -1216,7 +1230,7 @@ export class Ground {
     }
     // 雪の段の替わり目には、前の絵を残し、新しい地面の絵は替え終えるまで脇に置く（網は絵によらないので、番号は変えない）。
     // 水面と流れと崖の影は雪で変わらないので、すぐ替える。
-    else if (e && this.swap) { const { c, ...rest } = out; Object.assign(e, rest); e.n = c; e.stale = false; }
+    else if (e && this.swap) { const { c, ...rest } = out; Object.assign(e, rest); e.n = c; e.stale = false; e.side = (e.side ?? 0) + 1; }
     else if (e) { Object.assign(e, out); e.n = undefined; e.stale = false; e.gen = ++this.gens; }
     else this.chunks.set(job.key, (e = { ...out, used: this.frame, gen: ++this.gens }));
     this.baked++;

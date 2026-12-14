@@ -274,10 +274,12 @@ const FS: Record<string, string> = {
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
   // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
-  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
+  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK, emisOn; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
     vec3 lt(vec2 u){
       vec3 L = texture2D(light, u).rgb, a = min(L, amb);
-      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(cloud(texture2D(sky, u).r) * cK) + L - a) * 2.0 + flash) + texture2D(emis, u).rgb;
+      vec3 c = veiled(texture2D(scene, u).rgb, u) * ((a * shade(cloud(texture2D(sky, u).r) * cK) + L - a) * 2.0 + flash);
+      if (emisOn > 0.) c += texture2D(emis, u).rgb;
+      return c;
     }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
@@ -324,6 +326,8 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
+    // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
+    uniform float emisOn, ldOn;
     uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN, rim, grainK;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
@@ -389,7 +393,8 @@ ${WATER}
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
       // 灯りの向き（縮めた絵で先に求めてある：ldir）。
-      vec4 ld = texture2D(ldir, uv);
+      vec4 ld = vec4(0.);
+      if (ldOn > 0.) ld = texture2D(ldir, uv);
       vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
       float face = 1.;
       if (ld.a > 0.01) face = mix(0.28, 1.55, clamp(dot(N, D) * 0.6 + 0.45, 0., 1.));
@@ -423,7 +428,8 @@ ${WATER}
 #ifdef WATER_FLOW
       if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5, isGround(zc) ? (liftOf(zc) - dLift.x) * dLift.y : 0.);
 #endif
-      vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
+      vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash);
+      if (emisOn > 0.) c += texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
@@ -631,7 +637,7 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean }): void {
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean; emisEmpty?: boolean }): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     // 「低」では、画素ごとに走る最後の一回を縦横半分で描き、画面に置く時に引き伸ばす（GPU のない環境では、ここがいちばん重い）。
     const cw = this.lowQuality ? Math.ceil(W / 2) : W, ch = this.lowQuality ? Math.ceil(H / 2) : H;
@@ -668,9 +674,11 @@ export class Post {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
+    // 光る物の絵が空なら、テクスチャも空（空にしたフレームに渡してある）なので読まない。
+    const emisOn = same?.emisEmpty ? 0 : 1;
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
-      this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+      this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA, emisOn });
       for (let i = 0; i < 2; i++) {
         this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
         this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
@@ -678,7 +686,7 @@ export class Post {
     }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
-    this.pass('lit', s2, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+    this.pass('lit', s2, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA, emisOn });
     this.pass('bright', b1, { src: s2.tex }, { px: [0.5 / w8, 0.5 / h8] });
     for (let i = 0; i < 3; i++) {
       this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });
@@ -708,7 +716,7 @@ export class Post {
     }
     const water: Record<string, WebGLTexture> = this.waterFlow ? { flow: flow ? this.flowTex : this.noLight } : {};
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water }, {
-      cK: cl.k,
+      cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
