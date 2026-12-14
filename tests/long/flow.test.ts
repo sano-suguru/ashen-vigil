@@ -43,7 +43,8 @@ describe.each([777, 4242])('時を流し続ける（シード %i）', (seed) => 
       if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
       if (f.stop?.kind === 'oldage') { jumpToDusk(g); run(g, 2); }
       for (const b of broken(g)) problems.push(`${g.clock.day}日目 ${b}`);
-      expect(g.body.inside, '流し終えたら家から出ている').toBeNull();
+      // 負荷の値を必ず記録するよう、ここでは落とさず終わりにまとめて確かめる。
+      if (g.body.inside != null) problems.push(`${g.clock.day}日目 流し終えても家の中にいる`);
     }
     recordLoad(`時を流す（シード ${seed}）：一日あたり（ms）`, flowMs / Math.max(1, flowDays), LIMIT.flowDayMs);
     recordLoad(`時を流す（シード ${seed}）：一番重い一回（ms）`, worst, LIMIT.oneYearMs);

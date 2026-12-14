@@ -46,6 +46,6 @@ jobs:
             echo "### 負荷と上限（時間は CPU の時間）"
             echo "| 測った所 | 値 | 上限 | 上限に対して |"
             echo "|---|---|---|---|"
-            sort "$RUNNER_TEMP/load.md" 2>/dev/null || true
+            if [ -s "$RUNNER_TEMP/load.md" ]; then sort "$RUNNER_TEMP/load.md"; else echo "| 測った値がない（テストが途中で止まった） | | | |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit $ok
