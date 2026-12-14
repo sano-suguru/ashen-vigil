@@ -4036,13 +4036,17 @@ export class Renderer {
       const hold = Motion.holdOf(g, r);
       const af = climbing ? -1 : Motion.attackFrame(r, hold);
       // 打たれた直後は、のけぞる（地面と同じ。登り降りの途中と、弓を引く・石を投げる最中は止めない）。
-      const pose = ladder != null ? 'climb' : climbing ? 'stairs' : af >= 0 ? 'attack' : Motion.recoiling(r) ? 'hurt' : 'idle';
+      const hit = Motion.recoiling(r);
+      const pose: PersonPose = ladder != null ? 'climb' : climbing ? 'stairs'
+        : hold === 'bow' ? (af >= 0 ? 'aim' : hit ? 'bowHurt' : 'bowIdle')
+        : hold === 'stone' ? (af >= 0 ? 'heave' : hit ? 'stoneHurt' : 'stoneIdle')
+        : af >= 0 ? 'attack' : hit ? 'hurt' : 'idle';
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
       // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
       const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
-        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' || pose === 'hurt' ? pose : 'idle', frame, undefined, mark, ex.time)
+        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), af >= 0 ? 'attack' : hit ? 'hurt' : 'idle', frame, undefined, mark, ex.time)
         : personFigure(plainBody(r, mark), pose, { frame, step: viewStep(st, this.cam.angle), hold: climbing ? undefined : hold });
       if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
@@ -4281,7 +4285,7 @@ export class Renderer {
     const step = viewStep(worldStep(startled ? g.startleA + Math.PI : k.facing), this.cam.angle);
     const sp = work
       ? personFigure(body, 'work', { frame: work.frame, step, hold: work.hold })
-      : k.down && !k.dead
+      : k.down
       // 倒れ伏した主人公も、住民と同じもがく姿（§45）。倒れた向きのまま（はっとして振り向かない）。
       ? personFigure(body, 'fallen', { frame: Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), step: viewStep(worldStep(k.facing), this.cam.angle), flick: torchFlick })
       : personFigure(body, pose, { frame, step, aim, flick: torchFlick, sag: deep });
