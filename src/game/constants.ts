@@ -78,6 +78,11 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  */
 export const TOWNHOUSE_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TOWNHOUSE_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TOWNHOUSE_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
 export const TOWNHOUSE_JET = 2;
+/** 町家の模型の大きさ（一階の間口・奥行き。模型のマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
+export function townhouseSize(v: number): { w: number; d: number } {
+  const i = v % TOWNHOUSE_FRONT.length;
+  return { w: TOWNHOUSE_FRONT[i] + 2, d: TOWNHOUSE_DEPTH[i] + TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[i] - 1) + 4 };
+}
 /** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、模型の真ん中からのずれと高さ（模型のマス）。 */
 export function townhouseLamp(shape: number): { x: number; y: number; z: number } {
   const fw = TOWNHOUSE_FRONT[shape], dep = TOWNHOUSE_DEPTH[shape], jet = TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[shape] - 1);
@@ -96,7 +101,18 @@ export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
  * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
  * 台は world/holycity.ts が置き、縁の擁壁と大階段の絵（art/holycity.ts）は、この高さまで積む。
  */
+/** 聖都の大きさ（市壁の線の半径のおおよそ。線は揺れて、いちばん外でこの 1.085 倍。world/holycity.ts）。集落の柵の輪に当たる広さ。 */
+export const HOLY_R = 500;
+/** 聖都の市壁のいちばん外。 */
+export const HOLY_WALL = Math.ceil(HOLY_R * 1.085);
+/** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く。§53）。 */
+export const HOLY_LAND = 700;
 export const HOLY_DECK = { outer: 30, inner: 25 } as const;
+/** 台へ上る大階段の型ごとの大きさ（模型のマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
+export function grandStairSize(v: number): { w: number; d: number } {
+  const T = Math.round((v ? HOLY_DECK.inner : HOLY_DECK.outer) / BUILDING_SCALE);
+  return { w: (v ? 36 : 44) + 6, d: T * 2 + 4 };
+}
 /** 聖都の大聖堂の模型で、建物の体（基壇と大階段を除いた所）の置き場所（模型のマス。基壇の張り出しと高さ）。 */
 export const CATHEDRAL_BODY = { x: 4, y: 4, z: 7 } as const;
 /**

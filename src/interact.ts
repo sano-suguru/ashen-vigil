@@ -649,7 +649,7 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
   const asks = (bound || skill(hero, 'talk') >= 30) && r.age >= 15;
   if (asks) {
     // 頼む：ほかの集落へ移り住んでくれ（主人公が連れていく）。
-    const known = g.settlements.filter((o) => !o.fallen && o.id !== s.id && o.seen && !o.seen.fallen);
+    const known = g.settlements.filter((o) => !o.fallen && !o.holy && o.id !== s.id && o.seen && !o.seen.fallen);
     const full = followers(g).length >= followMax(g);
     const sworn = r.job === 'knight';
     opts.push({

@@ -302,6 +302,8 @@ describe('主人公の仕事（§26 E）', () => {
     // 倉庫の戸口に立つ（満ちていても、ここで食料を納められる）。
     const st = g.bOf(g.home).find((b) => b.type === 'storehouse' && b.progress >= 1)!;
     g.body.x = st.doorX; g.body.y = st.doorY;
+    // 戸口に居合わせた住民は退かせる（話しかける相手が先に狙われる）。
+    for (const o of g.residents) if (o.alive && o.id !== g.heroRid && Math.hypot(o.x - st.doorX, o.y - st.doorY) < 80) { o.x = g.home.x + 200; o.y = g.home.y; }
     g.body.carrying = { food: Ex.carryMax(g) };
     const behind = findTarget(g);
     expect(behind?.kind).toBe('building');

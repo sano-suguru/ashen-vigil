@@ -807,6 +807,8 @@ export function afterHarvest(g: Game, b: Building): void {
 const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy']);
 
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
+  // 聖都の建物は骨組みのとおりで、建て足さない。
+  if (s.holy) return null;
   growRing(g, s);
   tidySteps(g, s);
   const own = g.bOf(s);

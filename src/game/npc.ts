@@ -239,7 +239,7 @@ export function watchLeader(g: Game, s: Settlement): Resident | undefined {
  */
 export function watchAssault(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
+    if (s.fallen || s.holy || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
     if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
     const lead = watchLeader(g, s);
     if (!lead) continue;
@@ -685,7 +685,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
 /** 聖堂に空きのある集落で、戦う技の高い独り身の大人が、まれに自分から誓いを立てる（§26 I・§29）。 */
 export function ritual(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen || !oathRoom(g, s)) continue;
+    if (s.fallen || s.holy || !oathRoom(g, s)) continue;
     const since = Math.max(s.knightGoneDay ?? s.foundedDay, s.oathDay ?? -99);
     if (g.clock.day - since < 2) continue;
     const pop = g.rOf(s).length;

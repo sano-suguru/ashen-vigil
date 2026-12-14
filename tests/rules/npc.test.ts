@@ -96,7 +96,8 @@ describe('騎士の傷の癒え方（§39）', () => {
     teleport(g, s.x, s.y + 60);
     toDay(g);
     n.hp = 30;
-    expect(run(g, 120, { until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
+    // 診てもらう間に、さまよう死者と斬り合って傷を増やさないように。
+    expect(run(g, 120, { each: () => { g.undead.length = 0; }, until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
   });
 
   test('数字で進める集落でも、司祭が騎士の体の傷を診る', () => {

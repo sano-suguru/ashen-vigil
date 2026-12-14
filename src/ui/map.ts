@@ -4,7 +4,7 @@
 import { followers } from '../game/travel';
 import { personAt } from '../game/whereabouts';
 import type { Game } from '../game/game';
-import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
+import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R, HOLY_WALL } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_OLDROAD, G_PAVE, G_HOLY, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
@@ -276,7 +276,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
     if (!st.seen && st.id !== g.homeSid) continue;
     const fallen = st.fallen && (st.seen?.fallen ?? false);
     const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
-    const r = RING_R * v.k;
+    const r = (st.holy ? HOLY_WALL : RING_R) * v.k;
     // 手帳の地図の輪は、点を 2 画素にして明るくする（木の点に紛れないように）。
     const n = local ? (r > 12 ? 32 : 16) : Math.max(16, Math.round((r * Math.PI * 2) / 9));
     const z = local ? 1 : 2, ringCol = !local && st.id === g.homeSid && !fallen ? '#f0d890' : col;
