@@ -126,11 +126,21 @@ export function riseFromGround(g: Game, u: Undead, secs: number): void {
   const st = g.settlement(u.sid ?? -1) ?? nearestLiving(g, u);
   if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x) + riseTurn(u);
   u.rising = true;
-  u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
+  if (!EMERGE_KINDS.has(u.kind)) {
+    u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
+    u.staggerT = secs;
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+    return;
+  }
   // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
-  if (!EMERGE_KINDS.has(u.kind)) { u.staggerT = secs; g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 }); return; }
   u.staggerT = u.emerge = EMERGE_SECONDS;
+  u.emergeT = 0;
   soilSpray(g, u, 0);
+}
+
+/** 這い出した割合（0 で土の下、1 で這い出しきった。這い出していない者は 1）。 */
+export function emergeProgress(u: Undead): number {
+  return u.emerge ? Math.min(1, Math.max(0, (u.emergeT ?? 0) / u.emerge)) : 1;
 }
 
 /** 這い出す時の向きのずれ（±RISE_TURN）。一体ごとに決まり、世界のくじの流れは変えない。 */
@@ -2085,6 +2095,8 @@ export function update(g: Game, dt: number): void {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
     // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
+    // 這い出している者は、まだ土の中にいるので押し戻されない（土ごと地面を滑って見える）。
+    if (u.emerge && u.hp > 0) { delete u.kbX; delete u.kbY; }
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
@@ -2116,8 +2128,18 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
       if (u.emerge) {
-        const p0 = 1 - u.staggerT / u.emerge, p1 = 1 - (u.staggerT - dt) / u.emerge;
-        SPRAY_AT.forEach((at, i) => { if (p0 < at && p1 >= at) soilSpray(g, u, i + 1); });
+        // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
+        const t0 = u.emergeT ?? 0, t1 = t0 + dt;
+        SPRAY_AT.forEach((at, i) => { if (t0 < at * u.emerge! && t1 >= at * u.emerge!) soilSpray(g, u, i + 1); });
+        if (t1 < u.emerge) { u.emergeT = t1; u.staggerT = Math.max(u.staggerT - dt, u.emerge - t1); continue; }
+        u.rising = u.emerge = u.emergeT = undefined;
+        // 這い出す間に構えを崩された者は、崩された時のよろめきの残りを続ける（立ち直る時の構えは、ふつうに崩された時と同じ）。
+        if (u.staggerT - dt > 0) { u.staggerT -= dt; continue; }
+        // 這い出しきった：土の中で構えは減らない。弾かれていれば弾かれる前の構え、崩されていれば半ばに戻る。
+        u.staggerT = 0;
+        u.guard = u.parryGuard ?? (u.guard > 0 ? u.guard : u.maxGuard * 0.5);
+        u.parryGuard = undefined;
+        continue;
       }
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
@@ -2125,7 +2147,6 @@ export function update(g: Game, dt: number): void {
         u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
-        u.emerge = undefined;
       }
       continue;
     }

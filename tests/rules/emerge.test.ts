@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 import * as UndeadSys from '../../src/game/undead';
 import { EMERGE_SECONDS } from '../../src/game/undead';
+import { HIT } from '../../src/game/arms';
 import { EMERGE_KINDS } from '../../src/art/kinds';
 import { emergeAt, emergeMound } from '../../src/art/figures';
 import { risenEmergeGrip } from '../../src/art/stack/resgear';
@@ -27,6 +28,32 @@ describe('地面から這い出す', () => {
     expect(u.rising).toBeUndefined();
     expect(u.emerge).toBeUndefined();
     expect(u.guard).toBe(u.maxGuard);
+  });
+
+  test('這い出す途中で構えを崩されると、ふつうに崩された時と同じく構えが半ばで立つ', () => {
+    const g = newGame();
+    const u = g.spawnUndead('skeleton', g.home.x + 900, g.home.y, -1);
+    UndeadSys.riseFromGround(g, u, 0);
+    run(g, 1);
+    // 主人公・住民の一撃で構えが尽きた時と同じ状態（body.ts・residents.ts）。
+    u.guard = 0;
+    u.staggerT = HIT.melee.broke;
+    expect(UndeadSys.emergeProgress(u)).toBeGreaterThan(0.3); // 崩されても、這い出しは土の中へ戻らない
+    run(g, HIT.melee.broke + 0.2);
+    expect(u.rising).toBeUndefined();
+    expect(u.guard).toBeGreaterThanOrEqual(u.maxGuard * 0.5);
+    expect(u.guard).toBeLessThan(u.maxGuard * 0.5 + 2); // 立ち直ってからの 0.2 秒に、少し構えが戻る分
+  });
+
+  test('這い出す間は打たれても押し戻されない（まだ土の中にいる）', () => {
+    const g = newGame();
+    const u = g.spawnUndead('zombie', g.home.x + 900, g.home.y, -1);
+    UndeadSys.riseFromGround(g, u, 0);
+    const x = u.x, y = u.y;
+    u.kbX = 10; u.kbY = 4;
+    run(g, 0.3);
+    expect(u.x).toBe(x);
+    expect(u.y).toBe(y);
   });
 
   test('向かう集落があれば、そちらを向いて這い出す', () => {
