@@ -82,8 +82,16 @@ export interface Rig {
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
-  const r0 = rigOf0(l, pose, f), r = pose === 'work' ? { ...r0, low: true } : r0;
+  const r0 = rigOf0(l, pose, f), r = pose === 'work' && workReachesDown(l) ? { ...r0, low: true } : r0;
   return l.hurt ? wounded(l, pose, r) : r;
+}
+
+/** 手の物で打つ・摘む・刈る・手当てする物（地面・金床・木の根元・倒れた人）。祈る・綱を引く・弓・石は届かせない。 */
+const DOWN_HOLDS: ReadonlySet<NonNullable<Look['hold']>> = new Set(['hoe', 'smith', 'axe', 'pick', 'hammer', 'reap', 'pluck', 'tend', 'butcher', 'knife']);
+/** 務めの道具で働く姿が、地面や台へ届かない務め（司祭の祈り・見張りの稽古・狩人の弓・鐘つきと祓い手の振る物・行商人の杖）。 */
+const UPRIGHT_WORK: ReadonlySet<Look['job']> = new Set(['priest', 'watchman', 'hunter', 'bellringer', 'exorcist', 'peddler']);
+function workReachesDown(l: Look): boolean {
+  return l.hold ? DOWN_HOLDS.has(l.hold) : !UPRIGHT_WORK.has(l.job);
 }
 
 /**

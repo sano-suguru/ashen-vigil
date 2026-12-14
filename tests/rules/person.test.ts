@@ -118,6 +118,15 @@ describe('職業の体つき（§54）', () => {
     }
   });
 
+  test('地面へ届かない働く姿（祈る・綱を引く）は、膝を曲げず背の高さのまま', () => {
+    // 同じ姿（手の物）で、既定の体（務めなし）との頭の高さの差が、体つきの背の伸びと同じ。
+    for (const [job, hold] of [['priest', 'pray'], ['watchman', 'rope']] as const) {
+      const at = (j: typeof job | 'none') => top(resident({ sex: 'm', age: 'adult', job: j, hair: 1, skin: 1, cloth: 0, hold }, 'work', 1), Part.Head);
+      const F = frameOf({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 });
+      expect(at(job) - at('none'), job).toBeGreaterThanOrEqual(Math.floor(F.leg + F.torso));
+    }
+  });
+
   test('倒れて横たわった墓守の頭は、ほかの人と同じく地面に着いている（猫背は立つ姿だけ）', () => {
     // 頭のいちばん低い所（帽子や頭巾の形によらない）。
     const headLow = (job: 'gravekeeper' | 'priest') => { const m = resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 }, 'down', 0); let z = 1e9; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && m.part[i] === Part.Head) z = Math.min(z, Math.floor(i / (m.w * m.d))); return z; };
