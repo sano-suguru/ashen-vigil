@@ -25,6 +25,10 @@ export const HUNT_PICK = 700;
  * 一人ずつ動かす集落（中心から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、追って逃げる道のりより外に置く。
  */
 const FAR = DETAIL_FAR + HUNT_PICK + 300;
+/** (x, y) の獣が、中心 (fx, fy)（detailFocus）から遠くて止まっているか。 */
+export function stilledAt(x: number, y: number, fx: number, fy: number): boolean {
+  return Math.abs(x - fx) > FAR || Math.abs(y - fy) > FAR;
+}
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 
@@ -109,7 +113,7 @@ export function update(g: Game, dt: number): void {
       if (a.t >= 240) rot = true;
       continue;
     }
-    if (Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) continue;
+    if (stilledAt(a.x, a.y, fx, fy)) continue;
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。
@@ -155,9 +159,12 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const sp = w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
-      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
+      // 塞がったマスの中にいる者（止まっている間に足元で木が育ちきった）は、そのマスの中なら動ける（閉じ込められない）。
+      const here = w.cellOf(a.x, a.y), cx = w.cellOf(nx, a.y);
+      if ((nav[cx] === FREE || cx === here) && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
-      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
+      const cy = w.cellOf(a.x, ny), here2 = w.cellOf(a.x, a.y);
+      if ((nav[cy] === FREE || cy === here2) && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);

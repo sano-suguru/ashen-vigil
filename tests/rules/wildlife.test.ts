@@ -69,6 +69,21 @@ describe('獣', () => {
     expect(a.x === x0 && a.y === y0).toBe(false);
   });
 
+  test('塞がったマスの中にいる獣（止まっている間に足元で木が育ちきった）は、そこから歩き出せる', () => {
+    const g = newGame();
+    const p = openGround(g);
+    g.body.x = p.x + 200; g.body.y = p.y;
+    const k = g.world.cellOf(p.x, p.y);
+    g.world.baseNav[k] = N_BLOCK; g.world.nav[k] = N_BLOCK;
+    g.world.baseVersion++;
+    g.world.navVersion++;
+    const a: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 999, vx: -1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x - 200, homeY: p.y };
+    g.animals.push(a);
+    for (let i = 0; i < 400 && g.world.cellOf(a.x, a.y) === k; i++) g.update(STEP, null);
+    expect(g.world.nav[k], '塞がったまま').toBe(N_BLOCK);
+    expect(g.world.cellOf(a.x, a.y)).not.toBe(k);
+  });
+
   test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
     const g = newGame();
     const a = farAnimal(g);

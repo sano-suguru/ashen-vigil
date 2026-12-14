@@ -3,7 +3,8 @@ import type { Game, Shot, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight, Undead } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
-import { HUNT_PICK } from './wildlife';
+import { HUNT_PICK, stilledAt } from './wildlife';
+import { detailFocus } from './life';
 import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_, residentPassable = residentPassable_;
@@ -3675,7 +3676,9 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     const at = o.alive ? outdoorsOf(g, o) : null;
     if (at && near(at.x, at.y)) return true;
   }
-  for (const a of g.animals) if (near(a.x, a.y)) return true;
+  // 遠くで止まっている獣は数えない（どかないので、数えると足元の切り株がいつまでも生えない）。近づけば、塞がったマスから歩き出せる（wildlife.ts）。
+  const f = detailFocus(g);
+  for (const a of g.animals) if (near(a.x, a.y) && !stilledAt(a.x, a.y, f.x, f.y)) return true;
   // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
