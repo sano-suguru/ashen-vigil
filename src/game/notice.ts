@@ -140,7 +140,7 @@ export function update(g: Game, dt: number): void {
  */
 export function canStartle(g: Game): boolean {
   const k = g.body;
-  return !k.dead && k.action === 'none' && !k.channel && !bodyAloft(g);
+  return !k.dead && !k.down && k.action === 'none' && !k.channel && !bodyAloft(g);
 }
 
 /** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */

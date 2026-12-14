@@ -1,6 +1,7 @@
 // 敵に気づく（設計書 §10）：物の裏や闇の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
 // 気づく距離は明るさ・天気・木の茂り・向き・敵の種類・動きで変わり、その中でもくじで早い遅いが出る。
 import { describe, expect, test } from 'vitest';
+import * as Downed from '../../src/game/downed';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
 import type { UndeadKind } from '../../src/art/kinds';
@@ -120,6 +121,20 @@ describe('敵に気づく', () => {
     g.play = (name, ...rest) => { sounds.push(name); play(name, ...rest); };
     look(g, 0.25);
     expect(Notice.known(g, u)).toBe(true); // 気づきはする
+    expect(g.startleT).toBe(0);
+    expect(sounds).not.toContain('startle');
+  });
+
+  test('倒れ伏している間にすぐそばで気づいても、はっとせず音も鳴らない（もがく体を振り向かせない）', () => {
+    const { g } = field(true);
+    const u = foe(g, 'wraith', Math.PI, 10);
+    Downed.bodyFall(g, 'zombie');
+    expect(g.body.down).toBeTruthy();
+    const sounds: string[] = [];
+    const play = g.play.bind(g);
+    g.play = (name, ...rest) => { sounds.push(name); play(name, ...rest); };
+    look(g, 0.25);
+    expect(Notice.known(g, u)).toBe(true);
     expect(g.startleT).toBe(0);
     expect(sounds).not.toContain('startle');
   });

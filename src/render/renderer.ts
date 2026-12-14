@@ -37,7 +37,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -58,9 +58,10 @@ import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
 import { BODY, comboStep, laidCorpse, plantedTorch } from '../game/body';
-import type { KnWork, KnPose } from '../art/stack/knight';
+import { personFigure, attackFrames, heroAloftPose, type Body, type PersonPose } from '../art/person';
+import type { Wound } from '../art/figures';
 /** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
-const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
+const ATTACK_POSE: PersonPose[] = ['attack', 'attack2', 'attack3'];
 /** 回避のフレーム（主人公・住民・騎士で同じ）：宙と着地の 2 フレーム。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。 */
 function dodgeFrame(d: Dodge, facing: number): number {
   const fwd = d.vx * Math.cos(facing) + d.vy * Math.sin(facing) > 0.5 * Math.hypot(d.vx, d.vy);
@@ -74,7 +75,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -451,6 +452,10 @@ export class Renderer {
   private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private unmarkedNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private emergeCasts = new WeakMap<HTMLCanvasElement, Map<string, Sprite>>();
+  private canvasIds = new WeakMap<HTMLCanvasElement, number>();
+  private nextCanvasId = 0;
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
   private shadeLights: number[] = [];
   /** この 1 フレームの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
@@ -2895,7 +2900,7 @@ export class Renderer {
           if (!inView(p.x, p.y)) continue;
           const look = folk[p.look % folk.length].look;
           list.push({ key: keyOf(p.x, p.y), draw: () => {
-            const sp = residentFigure(look, viewStep(worldStep(p.heading), cam.angle), 'walk', p.frame, false);
+            const sp = personFigure({ kind: 'plain', look, sick: false, mark: {}, armor: 0 }, 'walk', { frame: p.frame, step: viewStep(worldStep(p.heading), cam.angle) });
             this.drawSprite(sp, p.x, p.y, 0, PASSER_ALPHA * p.alpha);
           } });
         }
@@ -3922,6 +3927,81 @@ export class Renderer {
     this.drawSpriteIn(sp, x, y, z, alpha, flash, scale, wade);
   }
 
+  /** 地面の下から這い出す者：絵を sink だけ沈め、足元の地面の線より下（まだ土の中の所）を描かない。 */
+  private drawEmerging(sp: Sprite, x: number, y: number, sink: number, alpha: number, flash: number, scale: number): void {
+    const deck = deckLift(this.bridgesShown, x, y);
+    const ground = this.cam.toScreen(x, y, deck), s = this.cam.toScreen(x, y, deck - sink);
+    const ctx = this.ctx, path = new Path2D(), k = this.cam.zoom * scale;
+    path.rect(0, 0, ctx.canvas.width, Math.round(ground.y));
+    ctx.save(); ctx.clip(path);
+    // 透かし（物陰の輪郭）には入れない：入れると、まだ土の中の下半身が物陰に隠れた体として輪郭で浮かぶ。
+    // 面の向きの絵は、人物の目印でない色で自分で描く：目印のままだと、灯りの側を向いた切り口が仕上げの「人物の縁の光」で一本の明るい線になる。
+    const tint = this.figTint, was = this.normalsOn;
+    this.figTint = null; this.normalsOn = false;
+    this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
+    this.figTint = tint; this.normalsOn = was;
+    if (was && ctx === this.sctx) {
+      this.nctx.save(); this.nctx.clip(path);
+      this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
+      this.nctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 這い出す者の形の影に使う絵：sink だけ沈めて地面より上に出た体と、足元の土を一枚に重ねる（足元より下の行は捨てる）。
+   * 影（figshadow.ts）は絵の行を足元からの高さとして地面へ倒すので、土の中の体まで影にしないよう、出た所だけにする。
+   */
+  private emergeCast(sp: Sprite, sink: number, soil: Sprite[]): Sprite {
+    const body = sp.body ?? sp, s = Math.round(sink);
+    let byBody = this.emergeCasts.get(body.canvas);
+    if (!byBody) { byBody = new Map(); this.emergeCasts.set(body.canvas, byBody); }
+    const key = `${s}:${soil.map((m) => this.canvasId(m.canvas)).join(',')}`;
+    const hit = byBody.get(key);
+    if (hit) return hit;
+    const parts = [{ c: body.canvas, ax: body.ax, ay: body.ay - s }, ...soil.map((m) => ({ c: m.canvas, ax: m.ax, ay: m.ay }))];
+    let x0 = 0, x1 = 1, y0 = -1;
+    for (const p of parts) { x0 = Math.min(x0, -p.ax); x1 = Math.max(x1, p.c.width - p.ax); y0 = Math.min(y0, -p.ay); }
+    const cv = document.createElement('canvas');
+    cv.width = x1 - x0; cv.height = -y0;
+    const x = cv.getContext('2d')!;
+    for (const p of parts) x.drawImage(p.c, -x0 - p.ax, -y0 - p.ay);
+    const out: Sprite = { canvas: cv, ax: -x0, ay: -y0 };
+    byBody.set(key, out);
+    return out;
+  }
+  private canvasId(c: HTMLCanvasElement): number {
+    let id = this.canvasIds.get(c);
+    if (id == null) this.canvasIds.set(c, (id = this.nextCanvasId++));
+    return id;
+  }
+
+  /** 這い出す者の足元の土：人物でなく地面の一部なので、透かしの輪郭にも、仕上げの人物の縁の光にも入れない（縁の光が付くと、体と接する土の上端が一本の明るい線になる）。 */
+  private drawSoil(sp: Sprite, x: number, y: number, scale: number): void {
+    const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * scale;
+    const tint = this.figTint, was = this.normalsOn;
+    this.figTint = null; this.normalsOn = false;
+    this.drawSpriteAt(sp, s.x, s.y, k, 1, false);
+    this.figTint = tint; this.normalsOn = was;
+    if (was && this.ctx === this.sctx) this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, 1);
+  }
+
+  /** 人物の面の向きの絵と同じ向きで、人物の目印（post.ts の isFigure）から外した色の絵。照らされ方は人物と変わらず、縁の光だけが付かない。 */
+  private unmarkedNormal(src: HTMLCanvasElement): HTMLCanvasElement {
+    let c = this.unmarkedNormals.get(src);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = 'rgb(128,214,230)'; // 人物の目印 rgb(128,204,230) から、上向きを目印の幅の外まで少しだけずらす
+    x.fillRect(0, 0, c.width, c.height);
+    this.unmarkedNormals.set(src, c);
+    return c;
+  }
+
   /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
   private clipAbove(edge: number[]): void {
     const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
@@ -4030,14 +4110,18 @@ export class Renderer {
       const hold = Motion.holdOf(g, r);
       const af = climbing ? -1 : Motion.attackFrame(r, hold);
       // 打たれた直後は、のけぞる（地面と同じ。登り降りの途中と、弓を引く・石を投げる最中は止めない）。
-      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : Motion.recoiling(r) ? 'hurt' : 'idle';
+      const hit = Motion.recoiling(r);
+      const pose: PersonPose = ladder != null ? 'climb' : climbing ? 'stairs'
+        : hold === 'bow' ? (af >= 0 ? 'aim' : hit ? 'bowHurt' : 'bowIdle')
+        : hold === 'stone' ? (af >= 0 ? 'heave' : hit ? 'stoneHurt' : 'stoneIdle')
+        : af >= 0 ? 'attack' : hit ? 'hurt' : 'idle';
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
       // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
       const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
-        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' || pose === 'hurt' ? pose : 'idle', frame, undefined, mark, ex.time)
-        : residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, mark);
+        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), af >= 0 ? 'attack' : hit ? 'hurt' : 'idle', frame, undefined, mark, ex.time)
+        : personFigure(plainBody(r, mark), pose, { frame, step: viewStep(st, this.cam.angle), hold: climbing ? undefined : hold });
       if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);
@@ -4059,7 +4143,7 @@ export class Renderer {
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
     // 武器を手に立つ者（戦う・見張り・夜の夜番）は、主人公と同じ姿で、反対の手に丸盾か松明を持つ（hands.ts。§44）。
     const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack' || pose === 'hurt') && Hands.armed(g, r) ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
-    const rsp = armedSp ?? residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark);
+    const rsp = armedSp ?? personFigure(plainBody(r, mark), pose, { frame, step: viewStep(st, this.cam.angle), hold, aim });
     this.drawSprite(rsp, r.x, r.y, 0, 1, r.hurtT > 0);
     this.rememberCast(r, rsp, pose !== 'down' && pose !== 'fallen');
     // 倒れ伏した者（§45）：体力バーの代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
@@ -4118,7 +4202,12 @@ export class Renderer {
       }
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
+    // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元に影は落とさない（まだ土の中にいる）。
+    const emerging = !dead && !!u.rising && !!u.emerge;
+    const rise = emergeProgress(u);
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
+    // 這い出す者：形の影は、地面より上に出た体と足元の土から落とす（rememberCast）。足元の丸い影は、立ち上がる間に濃くなる（土の中の者に丸い影はなく、立ちきった時に急に現れないように）。
+    else if (emerging) this.shadow(u.x, u.y, u.kind === 'bloated' ? 6.5 : 5, 0.3 * clamp((rise - EMERGE_STAND) / (1 - EMERGE_STAND), 0, 1), u);
     else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
@@ -4128,7 +4217,7 @@ export class Renderer {
       this.ctx.ellipse(s0.x, s0.y, (7 + fl) * zz, (2.6 + fl * 0.4) * zz, 0, 0, Math.PI * 2);
       this.ctx.fill();
     }
-    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
+    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
@@ -4156,7 +4245,10 @@ export class Renderer {
     }
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
     if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
-    if (!dead && u.rising) { pose = 'down'; frame = 0; }
+    // 土の下から這い出す者は這い出す姿（片手 → 土の縁をつかむ → 頭と肩 → 腰 → 片膝 → 立つ）、ほかは伏せた姿から起き上がる。
+    const em = emerging ? emergeAt(u.kind, rise) : null;
+    if (em) { pose = 'emerge'; frame = em.frame; }
+    else if (!dead && u.rising) { pose = 'down'; frame = 0; }
     // 墓虫：這う時は脚が動き、噛む時と建物をかじる時は顎を開く（設計書 §28）。
     if (!dead && u.kind === 'beetle') {
       if (u.attackT > 0) { pose = 'attack'; frame = 1; }
@@ -4208,12 +4300,22 @@ export class Renderer {
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    // 這い出す者は、姿ごとに決まった深さまで絵を沈める（土の縁をつかむ間は、両手が土の線に着く深さ）。
+    const md = emerging ? emergeMound(u.kind, rise) : null;
+    const sink = em ? Math.max(0, em.sink - (md?.rim ?? 0)) * (boss?.scale ?? 1) : 0;
+    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    // 足元で盛り上がる土：割れた輪は奥の半分を体の後ろに、手前の半分を前に描く（手前の土が体の切り口を隠す）。
+    const mst = md ? viewStep(worldStep(u.id * 2.4), this.cam.angle) : 0;
+    if (md?.stage === 'open') this.drawSoil(moundFigure('open', 'back', md.size, md.lift, mst), u.x, u.y, boss?.scale ?? 1);
+    if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
+    else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    const front = md ? moundFigure(md.stage, md.stage === 'open' ? 'front' : 'all', md.size, md.lift, mst) : null;
+    if (front) this.drawSoil(front, u.x, u.y, boss?.scale ?? 1);
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
-    this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
+    if (emerging) this.rememberCast(u, this.emergeCast(sp, em ? Math.max(0, em.sink - (md?.rim ?? 0)) : 0, md?.stage === 'open' ? [moundFigure('open', 'back', md.size, md.lift, mst), front!] : front ? [front] : []), true, boss?.scale ?? 1);
+    else this.rememberCast(u, sp, !dead && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
-    const top = lz + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    const top = lz - sink + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -4240,9 +4342,9 @@ export class Renderer {
     const k = g.body;
     if (!k.dead && heroPose(g)) { this.castBy.delete(k); this.drawBodyAloft(g, time); return; }
     this.shadow(k.x, k.y, 6, 0.35, k);
-    let pose: KnPose = 'idle';
+    let pose: PersonPose = 'idle';
     let frame = Math.floor(k.anim);
-    if (k.dead || k.down) pose = 'down'; // 倒れ伏している間も（§45）
+    if (k.dead) pose = 'down';
     else if (k.action === 'attack') { pose = ATTACK_POSE[k.combo ?? 0] ?? 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') {
       pose = 'dodge';
@@ -4253,7 +4355,6 @@ export class Renderer {
     else if (k.moving) pose = 'walk';
     // 松明の炎は、体のフレーム（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのフレームでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
-    // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
     // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
     // 倒れた住民の傷を縛っている間は、手当てと同じく両手をかざす（§45）。
@@ -4262,27 +4363,24 @@ export class Renderer {
     // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は出さない（音も鳴らない）。
     const startled = g.startleT > 0 && Notice.canStartle(g);
     if (startled) pose = 'block';
-    const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
-    const attacking = pose === 'attack' || pose === 'attack2' || pose === 'attack3';
-    const aim = attacking && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
-    // 騎士でない主人公は、攻撃の終わりに引き戻すフレーム（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
-    if (attacking && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && !k.down && k.hp < k.maxHp * 0.4;
+    const body = heroBody(g, deep);
+    const attacking = pose === 'attack' || pose === 'attack2' || pose === 'attack3';
+    const aim = attacking && body.kind === 'armed' && body.weapon === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
+    // 攻撃の終わりに引き戻すフレーム（3）がある体は、それも見せる（槍は突き切った姿から立ち姿へつなぐ。§38）。
+    if (attacking && frame === 2 && attackFrames(body) > 3 && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
     // 住民の働く姿の 4 フレーム（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
     // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
     const work = hw && !hw.attack ? hw : null;
     const step = viewStep(worldStep(startled ? g.startleA + Math.PI : k.facing), this.cam.angle);
-    const sp = work && hr && hr.job !== 'knight'
-      ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
-      : work
-      ? knightWorkFigure((work.hold ?? 'pray') as KnWork, step, work.frame, k.gear)
-      : k.down && hr && hr.job !== 'knight'
-      ? residentFigure(hr.look, viewStep(worldStep(k.facing), this.cam.angle), 'fallen', Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), hr.infectedDay != null) // 倒れ伏した主人公も、住民と同じもがく姿（§45）
-      : hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
-      : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
+    const sp = work
+      ? personFigure(body, 'work', { frame: work.frame, step, hold: work.hold })
+      : k.down
+      // 倒れ伏した主人公も、住民と同じもがく姿（§45）。倒れた向きのまま（はっとして振り向かない）。
+      ? personFigure(body, 'fallen', { frame: Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), step: viewStep(worldStep(k.facing), this.cam.angle), flick: torchFlick })
+      : personFigure(body, pose, { frame, step, aim, flick: torchFlick, sag: deep });
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
     const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
@@ -4359,17 +4457,9 @@ export class Renderer {
     const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing || walking ? Math.floor(time * 6) : 0;
     const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), (climbing && ladder == null) || walking, frame, time);
     const step = viewStep(st, this.cam.angle);
-    const hr = g.resident(k.rid ?? null);
     const deep = k.hp < k.maxHp * 0.4;
-    let sp: Sprite;
-    if (hr && hr.job !== 'knight') {
-      // 打たれた直後は、上でものけぞる（住民と同じ）。
-      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : k.action === 'hurt' || k.action === 'stagger' ? 'hurt' : 'idle';
-      sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
-    } else {
-      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
-      sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
-    }
+    const pose = heroAloftPose({ ladder: ladder != null, climbing, shooting: af >= 0, hurt: k.action === 'hurt' || k.action === 'stagger', walking, stone });
+    const sp = personFigure(heroBody(g, deep), pose, { frame, step, sag: deep && climbing && ladder == null });
     if (onTop(e)) {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
       const cs = this.clipAloft(g, pr, e.perch);
@@ -4458,18 +4548,19 @@ export class Renderer {
   /** 武器を手に立つ住民の姿（主人公と同じ組み立て）：連撃の段ごとの振り、気づいた振りかぶりには盾を構える。 */
   private armedFigure(g: Game, r: Resident, step: number, pose: 'idle' | 'walk' | 'attack' | 'hurt', frame: number, aim: -1 | 1 | undefined, mark: { hurt: boolean; bandage: boolean }, time: number): Sprite {
     const torch = holdsTorch(g, 'r' + r.id);
-    let kp: KnPose = pose;
+    let kp: PersonPose = pose;
     if (pose === 'attack') kp = ATTACK_POSE[r.combo ?? 0] ?? 'attack';
     // 振りかぶりに気づいて構えている間（弾く・盾で受ける）は、盾を掲げる。松明を持つ手では構えない。打たれてのけぞる間は構えを見せない。
     if (pose !== 'hurt' && r.state === 'fight' && r.attackT <= 0 && !torch && Brawl.guarding(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) { kp = 'block'; frame = 0; }
     // 跳び退いている間は、主人公と同じ回避の姿。
     if (r.dodge) { kp = 'dodge'; frame = dodgeFrame(r.dodge, r.heading); }
-    return heroFigure(r.look, torch ? 'torch' : 'shield', armsOf(r.job, r.age).kind, step, kp, frame, 0, r.infectedDay != null, aim, mark, pose === 'walk' ? undefined : Math.floor(time * 8) + r.id);
+    const body: Body = { kind: 'armed', look: r.look, off: torch ? 'torch' : 'shield', weapon: armsOf(r.job, r.age).kind, armor: 0, sick: r.infectedDay != null, mark };
+    return personFigure(body, kp, { frame, step, aim, flick: pose === 'walk' ? undefined : Math.floor(time * 8) + r.id });
   }
 
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35, n);
-    let pose: KnPose = 'idle';
+    let pose: PersonPose = 'idle';
     let frame = Math.floor(n.anim);
     // 倒れた騎士と、夜明けに人へ戻って眠り込んだ呪われた騎士（§28）は、伏せた姿。
     const asleep = !n.dead && n.rid != null && g.resident(n.rid)?.slumberT != null;
@@ -4484,9 +4575,10 @@ export class Renderer {
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
     // 廃村の瓦礫を掘る間は、主人公と同じ、つるはしを振る働く姿（打つ瞬間に音と石片。npc.ts）。
     const dig = pose === 'idle' && !asleep ? digFrame(g, n) : -1;
+    const body: Body = { kind: 'knight', off: torch ? 'torch' : 'shield', gear: n.gear };
     const sp = dig >= 0
-      ? knightWorkFigure('pick', viewStep(step, this.cam.angle), dig, n.gear)
-      : knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
+      ? personFigure(body, 'work', { frame: dig, step: viewStep(step, this.cam.angle), hold: 'pick' })
+      : personFigure(body, pose, { frame, step: viewStep(step, this.cam.angle), sag: !n.dead && n.hp < n.maxHp * 0.4, flick: pose === 'walk' ? undefined : Math.floor(time * 8) });
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     this.rememberCast(n, sp, pose !== 'down');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
@@ -5425,9 +5517,19 @@ const WOUND_SHAPE: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1
 const WOUND_Z = 13;
 /** 騎士の吹き出しを出す高さ（兜の上）。 */
 const KNIGHT_TOP = 34;
+/** 主人公の体：騎士は聖堂の剣と鎧の体、騎士でない主人公はその人の体のまま、手の武器と左手の丸盾か松明（§26）。 */
+function heroBody(g: Game, deep: boolean): Body {
+  const k = g.body, hr = g.resident(k.rid ?? null);
+  if (!hr || hr.job === 'knight') return { kind: 'knight', off: k.offhand, gear: k.gear };
+  return { kind: 'armed', look: hr.look, off: k.offhand, weapon: Hero.weaponOf(g).kind, armor: k.gear.armor, sick: hr.infectedDay != null, mark: { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day } };
+}
+/** 務めの道具を持つ住民の体。 */
+function plainBody(r: Resident, mark: Wound): Body {
+  return { kind: 'plain', look: r.look, sick: r.infectedDay != null, mark, armor: 0 };
+}
 /** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でフレームごとに跳ねないように）。 */
 function residentTopOf(r: Resident): number {
-  return spriteTop(residentFigure(r.look, 0, 'idle', 0, r.infectedDay != null));
+  return spriteTop(personFigure(plainBody(r, {}), 'idle', { frame: 0, step: 0 }));
 }
 /** 絵の中で描かれている範囲（透けていない画素の外枠）。絵ごとに一度だけ数える。 */
 const boundsCache = new WeakMap<HTMLCanvasElement, { x0: number; y0: number; x1: number; y1: number }>();
