@@ -98,8 +98,9 @@ function fold(g: Game, s: Settlement): void {
     r.path = [];
     r.pathFor = '';
     r.moving = false;
-    // 止めた所で、働く・構えた姿のまま立たせない（描く姿は r.state と r.attackT で決まる。motion.ts の groundPose）。
+    // 止めた所で、働く・構えた・のけぞった姿のまま立たせない（描く姿は r.state・r.attackT・r.hurtT で決まる。motion.ts の groundPose）。
     r.attackT = 0;
+    r.hurtT = 0;
     if (r.inside == null) r.state = 'idle';
     r.sayText = null;
   }
@@ -137,7 +138,8 @@ export function update(g: Game, dt: number): void {
   const step = g.abstractT;
   g.abstractT = 0;
   for (const s of g.settlements) {
-    if (s.fallen || g.detailed.has(s.id)) continue;
+    // 聖都の暮らしは、まだ数字で進めない（住民を置く時に、区画ごとの進め方と一緒に作る）。
+    if (s.fallen || s.holy || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
   }
 }
@@ -448,7 +450,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen) continue;
+    // 聖都からは開拓者も移り住む人も出ない（人の出入りは、聖都の暮らしを作る時に決める）。
+    if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
   }
@@ -456,7 +459,7 @@ export function onDawn(g: Game): void {
   beaconNews(g);
   // 誰もいない世界の流れ者と住み直し（§30）。生き残りの集落があれば、今までの流れ者。
   ruinDawn(g);
-  if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
+  if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen && !s.holy) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
   updateSeen(g);
 }
 
@@ -478,7 +481,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
 /** 開拓者が出る（設計書 §14：人口 8 人以上で食料に余裕のある集落から、季節に一度ほど）。 */
 function maybePioneer(g: Game, s: Settlement): void {
   const day = g.clock.day;
-  const living = g.settlements.filter((o) => !o.fallen).length;
+  const living = g.settlements.filter((o) => !o.fallen && !o.holy).length;
   if (living >= MAX_SETTLEMENTS || day < g.nextFoundDay || day < s.nextPioneerDay) return;
   if (g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) return;
   const pop = g.rOf(s).length;
@@ -521,7 +524,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
   if (pop < 8) return;
   const crowded = pop > Village.housingCapacity(g, s) || pop >= 14;
   const target = g.settlements
-    .filter((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
+    .filter((o) => !o.fallen && !o.holy && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
     .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
   if (!target) return;

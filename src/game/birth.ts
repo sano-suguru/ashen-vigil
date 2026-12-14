@@ -89,7 +89,7 @@ const PARENT_JOB: Partial<Record<BirthKind, Job>> = { farmer: 'farmer', hunter: 
 
 /** いまの世界で引ける生まれ。 */
 export function available(g: Game, k: Exclude<BirthKind, 'legacy'>): boolean {
-  const live = g.settlements.filter((s) => !s.fallen);
+  const live = g.settlements.filter((s) => !s.fallen && !s.holy);
   if (!live.length) return false;
   if (k === 'foundling') return live.some((s) => s.kind === 'abbey' && priestOf(g, s));
   if (k === 'pioneer') return live.some((s) => isCamp(g, s));
@@ -263,8 +263,8 @@ function child(g: Game, s: Settlement | null, sex: 'm' | 'f', age: number, paren
 
 /** 生まれる集落を選ぶ（落ち着いた集落）。 */
 function settledPlace(g: Game, rng: Rng): Settlement {
-  const live = g.settlements.filter((s) => !s.fallen && !isCamp(g, s));
-  const pool = live.length ? live : g.settlements.filter((s) => !s.fallen);
+  const live = g.settlements.filter((s) => !s.fallen && !s.holy && !isCamp(g, s));
+  const pool = live.length ? live : g.settlements.filter((s) => !s.fallen && !s.holy);
   return pool[rng.int(0, pool.length - 1)];
 }
 
@@ -280,7 +280,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   const homeTown = h.towns.find((t) => t.home);
   switch (kind) {
     case 'priest': {
-      const s = g.settlements.filter((o) => !o.fallen && priestOf(g, o))[0];
+      const s = g.settlements.filter((o) => !o.fallen && !o.holy && priestOf(g, o))[0];
       const pr = priestOf(g, s)!;
       const p = at(s);
       // もう一人の親は、町が落ちた頃に亡くなっている。
@@ -353,7 +353,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'foundling': {
-      const s = g.settlements.find((o) => !o.fallen && o.kind === 'abbey' && priestOf(g, o))!;
+      const s = g.settlements.find((o) => !o.fallen && !o.holy && o.kind === 'abbey' && priestOf(g, o))!;
       const pr = priestOf(g, s)!;
       const p = at(s);
       r = child(g, s, sex, age, [null, null], p.x, p.y);
@@ -546,7 +546,7 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     case 'foundling': out.push({ age: 3, text: '聖堂の鐘の綱に、初めて手が届いた。', cat: 'always' }); break;
   }
   const home = h.towns.find((t) => t.home);
-  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always', day: now + 0.5 });
+  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、この辺りで最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always', day: now + 0.5 });
   out.sort((a, b) => a.age - b.age);
   return out;
 }
@@ -652,7 +652,7 @@ function byAge(r: Resident): void {
 export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean): Resident {
   const rng = new Rng(g.world.seed ^ 0x51ed27a3);
   const kind = (birth === 'lottery' ? draw(g, rng, first) : birth === 'legacy' ? 'farmer' : birth) as Exclude<BirthKind, 'legacy'>;
-  // 最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。
+  // この辺りで最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。
   const home = g.settlements[0];
   if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
   const r = realize(g, kind, drawAge(rng, first, kind), rng);
@@ -688,7 +688,7 @@ export function pickPeers(g: Game, r: Resident): void {
   const born = r.bornDay ?? g.clock.day;
   const yd = yearDays(g);
   const peers: Resident[] = [];
-  const others = g.settlements.filter((s) => !s.fallen && s.id !== r.sid);
+  const others = g.settlements.filter((s) => !s.fallen && !s.holy && s.id !== r.sid);
   for (const s of [...others, g.settlement(r.sid)].filter((s): s is Settlement => !!s)) {
     if (peers.length >= 3) break;
     let c = g.rOf(s).find((o) => o !== r && !Oath.isKnight(o) && Math.abs((o.bornDay ?? -1e9) - born) <= yd / 4 + 0.5 && !peers.includes(o));

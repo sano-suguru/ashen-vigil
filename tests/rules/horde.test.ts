@@ -29,6 +29,8 @@ const midDay = (g: Game, from = 21) => dayWhere((d) => !seasonEnd(g.cal, d) && !
 function altarsNear(g: Game, s: Settlement): Settlement {
   const near = g.world.sites.filter((o) => altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, 3);
   near.forEach((o, i) => { const a = (i / 3) * Math.PI * 2; o.x = s.x + Math.cos(a) * 600; o.y = s.y + Math.sin(a) * 600; });
+  // もとから届く所にあったほかの場所は、浄めておく（三つだけにする）。
+  for (const o of Undead.raidSites(g, s)) if (!near.includes(o)) o.purified = true;
   expect(Undead.raidSites(g, s).length).toBe(3);
   return s;
 }

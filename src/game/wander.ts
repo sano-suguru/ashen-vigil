@@ -9,7 +9,7 @@ import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
 import { N_FREE as N_FREE_ } from '../world/world';
 import { B_BATTLE, B_SWAMP, B_FARM } from '../world/terrain';
-import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
+import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, HOLY_WALL, HOLY_LAND } from './constants';
 import { miasma } from './miasma';
 import { spawn, variantFor, applyVariant, riseFromGround } from './undead';
 import { sitePower } from './expedition';
@@ -67,8 +67,10 @@ function rebuild(g: Game): Float32Array {
   for (let k = 0; k < v.length; k++) v[k] = 1 - clear[k];
   for (const s of g.settlements) {
     if (s.fallen) continue;
-    box(s.x, s.y, RING_R + CLEANSE, (k, x, y) => {
-      const d = dist(x, y, s.x, s.y) - RING_R;
+    // 聖都のまわりの人の土地には、死者が出ない（聖都の清めがいちばん広く効く。§53）。
+    const R = s.holy ? HOLY_WALL + HOLY_LAND : RING_R;
+    box(s.x, s.y, R + CLEANSE, (k, x, y) => {
+      const d = dist(x, y, s.x, s.y) - R;
       if (d < CLEANSE) v[k] *= Math.max(0, d) / CLEANSE;
     });
   }

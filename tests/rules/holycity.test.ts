@@ -2,17 +2,11 @@
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { planHolyCity, type CityState } from '../../src/world/holycity';
-import { lotOf } from '../../src/game/buildings';
-import { townhouseSize, grandStairSize } from '../../src/art/holycity';
-import { BUILDING_SCALE } from '../../src/game/constants';
+import { cityLot } from '../../src/game/buildings';
 
 const plan = (state: CityState, seed = 9) => planHolyCity(new Rng(seed), 0, 0, 500, 0.4, {
   ok: () => true,
-  lot: (t, v) => {
-    if (t !== 'townhouse' && t !== 'grandstair') return lotOf(t, v ?? 0);
-    const z = t === 'townhouse' ? townhouseSize(v ?? 0) : grandStairSize(v ?? 0);
-    return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
-  },
+  lot: cityLot,
 }, state);
 /** 町家の傷み（0 無事・1 屋根が抜けた・2 焼け殻）。 */
 const harm = (v: number) => Math.floor(v / 8);

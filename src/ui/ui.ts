@@ -1022,7 +1022,7 @@ export class UI {
       { label: '設定', action: () => this.settings(g) },
     ], 0));
     const home = g.home;
-    const living = g.settlements.filter((s) => !s.fallen).length;
+    const living = g.settlements.filter((s) => !s.fallen && !s.holy).length; // 聖都は落ちないので数えない（灯が消えた知らせと食い違わないように）
     // 家のない主人公（住んでいた集落が落ちた・流れ着いた。§30）。
     const where = Hero.housed(g) ? `${home.name}　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
     p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));

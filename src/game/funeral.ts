@@ -17,6 +17,7 @@ import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
+import { landR } from './ring';
 import { relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
@@ -138,7 +139,7 @@ export function riteSpot(g: Game, s: Settlement, kind: RiteKind): { x: number; y
 
 /** 墓地を最初から持たせる（世界の始まりの集落と、新しく開かれた集落）。 */
 export function ensureGraveplot(g: Game, s: Settlement): void {
-  if (s.fallen || g.bOf(s).some((b) => b.type === 'graveplot')) return;
+  if (s.fallen || s.holy || g.bOf(s).some((b) => b.type === 'graveplot')) return;
   const b = Village.plan(g, s, 'graveplot');
   if (b) { b.progress = 1; b.supplied = true; b.graves = []; if (g.clock.day > 1) b.builtDay = g.clock.day; }
 }
@@ -399,7 +400,7 @@ export function updateBlight(g: Game, _step = false): void {
   const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
-  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
+  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
     // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。
     const key = (z: { x: number; y: number; r: number }) => `${z.x},${z.y},${z.r}`;

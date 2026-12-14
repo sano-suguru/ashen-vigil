@@ -1,7 +1,7 @@
 // 建物の定義と、村の建設計画。
 import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
-import { BUILDING_SCALE } from './constants';
+import { BUILDING_SCALE, townhouseSize, grandStairSize } from './constants';
 import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
 // テスト（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
 const MODEL_DATA = MODEL_DATA_;
@@ -85,6 +85,13 @@ export function lotOf(type: BuildingType, variant = 0): { w: number; d: number }
   const rows = def.model === 'house' ? MODEL_DATA.house?.body : undefined;
   const row = rows?.[Math.min(rows.length - 1, Math.max(0, variant))];
   return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
+}
+
+/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、模型の大きさから。ほかは lotOf）。 */
+export function cityLot(type: BuildingType, variant = 0): { w: number; d: number } {
+  if (type !== 'townhouse' && type !== 'grandstair') return lotOf(type, variant);
+  const z = type === 'townhouse' ? townhouseSize(variant) : grandStairSize(variant);
+  return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
 }
 
 /**
