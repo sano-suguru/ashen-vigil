@@ -38,11 +38,21 @@ describe('水の音', () => {
   });
 
   test('水のある側から聞こえる', () => {
-    // 川の点から真横（東と西）へたどって、水際から 30 ほど離れた陸に立つ。水は立った所から見て反対の側にある。
+    // 早瀬の点から東と西へたどって、水際から 30 ほど離れた陸に立つ。水は立った所から見て反対の側にある。
+    // 立つ所の向こうの側（聞こえる遠さの内）に別の水があると、そちらからも聞こえるので、東西のどちらに立っても向こうの側に水がない川の点で見る。
+    const lone = pts.filter((p) => p.v > 0.5).find((p) => [1, -1].every((dir) => {
+      let x = p.x;
+      while (w.waterEdge(x, p.y) < 30 && Math.abs(x - p.x) < 400) x += dir * 2;
+      if (Math.abs(x - p.x) >= 400) return false;
+      for (let a = -1.4; a <= 1.4; a += 0.2)
+        for (let d = 0; d <= WATER_FAR + 12; d += 6) if (w.waterEdge(x + dir * Math.cos(a) * d, p.y + Math.sin(a) * d) < 0) return false;
+      return true;
+    }))!;
+    expect(lone).toBeDefined();
     for (const dir of [1, -1]) {
-      let x = fast.x;
-      while (w.waterEdge(x, fast.y) < 30 && Math.abs(x - fast.x) < 400) x += dir * 2;
-      const s = waterSound(w, x, fast.y, (sx) => Math.sign(sx - x), speedOf);
+      let x = lone.x;
+      while (w.waterEdge(x, lone.y) < 30 && Math.abs(x - lone.x) < 400) x += dir * 2;
+      const s = waterSound(w, x, lone.y, (sx) => Math.sign(sx - x), speedOf);
       expect(Math.sign(s.pan)).toBe(-dir);
     }
   });

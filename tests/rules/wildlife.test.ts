@@ -25,7 +25,8 @@ function openGround(g: Game): { x: number; y: number } {
   const clear = (x: number, y: number) => {
     for (let dy = -48; dy <= 48; dy += CELL) for (let dx = -48; dx <= 48; dx += CELL) if (g.world.nav[g.world.cellOf(x + dx, y + dy)] !== N_FREE) return false;
     const far = (o: { x: number; y: number }, r: number) => Math.hypot(o.x - x, o.y - y) > r;
-    return g.settlements.every((o) => far(o, RING_R + 120)) && g.undead.every((u) => far(u, 200)) && g.animals.every((o) => far(o, 300));
+    // 場所から離す（主人公が場所に近づくと番人が起き上がり、獣が逃げる）。
+    return g.settlements.every((o) => far(o, RING_R + 120)) && g.world.sites.every((o) => far(o, o.r + 600)) && g.undead.every((u) => far(u, 200)) && g.animals.every((o) => far(o, 300));
   };
   for (let r = 500; r < 2000; r += 50) {
     const p = standSpot(g, g.home.x, g.home.y, r, clear);

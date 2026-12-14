@@ -807,7 +807,8 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
   });
 
   test('跳ぶと決めた屍馬の突進は、走り出して向きが決まってから横へ跳んでよけ、一つの突進に一度だけ跳ぶ', () => {
-    const g = newGame();
+    // 柵の村の持ち場から柵の内へ、開けた突進の通り道がある世界（見つからない世界もある）。
+    const g = newGame(7);
     const s = village(g);
     jumpToDusk(g);
     g.undead.length = 0;

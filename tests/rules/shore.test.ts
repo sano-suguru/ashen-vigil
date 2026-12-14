@@ -261,17 +261,19 @@ describe('水の見た目の値', () => {
     });
 
     test('増水の時、色は境の線で切れず、湖の側へなめらかに移る', () => {
+      // 一つの刻み（4 ドット）で、湖の側から川の側までの色の差のほとんどが変わっていれば、境の線で切れている。
       let seen = 0, ok = 0;
       for (const p of pts) {
-        let prev = brown(p.x - p.dx * 12, p.y - p.dy * 12), step = 0;
+        let prev = brown(p.x - p.dx * 12, p.y - p.dy * 12), step = 0, lo = prev, hi = prev;
         for (let t = -8; t <= 12; t += 4) {
           const b = brown(p.x + p.dx * t, p.y + p.dy * t);
           step = Math.max(step, Math.abs(b - prev));
+          lo = Math.min(lo, b); hi = Math.max(hi, b);
           prev = b;
         }
         if (step !== step) continue;
         seen++;
-        if (step <= 20) ok++;
+        if (step <= 20 || step <= (hi - lo) * 0.45) ok++;
       }
       expect(seen).toBeGreaterThan(5);
       expect(ok).toBeGreaterThanOrEqual(seen * 0.9);

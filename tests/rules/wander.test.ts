@@ -180,6 +180,8 @@ describe('さまよう死者（§53）', () => {
     const before = g.world.sites.map((s) => miasma(g, s));
     const killed = g.stats.killed;
     const u = wanderers(g)[0];
+    u.hp = 1; // 一太刀で倒れるように（何が這い出したかで、倒すまでの長さを変えない）
+    teleport(g, u.x + 30, u.y); // 這い出した所までの間の川や崖で、主人公が回り道しないように
     const input = fighter(g, () => (u.deadT > 0 ? null : u));
     run(g, 40, { input, until: () => u.deadT > 0 });
     expect(g.stats.killed).toBeGreaterThan(killed);

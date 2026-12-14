@@ -56,10 +56,9 @@ describe('飾りの置き場所', () => {
     for (const d of reeds) expect(Math.abs(w.waterEdge(d.x, d.y))).toBeLessThan(6);
     for (const d of drift) expect(w.waterEdge(d.x, d.y)).toBeGreaterThan(-3);
     for (const d of rocks) {
-      const nr = w.riverNear(d.x, d.y);
-      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。
-      const sp = nr ? riverLooks(w).rivers[nr.river].speed : null;
-      const fast = nr && sp ? Math.max(...sp.slice(Math.max(0, nr.i - 2), nr.i + 3)) > 0.55 : false;
+      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。川の合わさる所では一番近い点が別の川のこともあるので、どの川の点も見る。
+      const looks = riverLooks(w);
+      const fast = w.rivers.some((r, ri) => r.pts.some((q, j) => Math.abs(q.x - d.x) < q.w + 8 && Math.hypot(q.x - d.x, q.y - d.y) < q.w + 8 && looks.rivers[ri].speed[j] > 0.55));
       const byBridge = w.bridges.some((b) => Math.hypot(b.x - d.x, b.y - d.y) < b.half + 30);
       expect(fast || byBridge).toBe(true);
     }
@@ -242,10 +241,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
   });
 
   test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
-    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。水辺は草むらが寄るので、水から離れた野で比べる。
-    const at = [[700, 300], [-700, 300], [700, -700], [-700, -700], [1500, 300]].map(([dx, dy]) => ({ x: w.vx + dx, y: w.vy + dy })).find((p) => w.waterEdge(p.x, p.y) > 600)!;
-    expect(at).toBeTruthy();
-    expect(around(W, at.x, at.y, 500).length).toBeLessThan(700);
+    // 前は 1000 四方におよそ 1300（48 四方に 3 つ）。水辺は草むらが寄り、世界の縁は物が少ないので、水と場所から離れた内の野の幾つかの中ほどで比べる。
+    const ns: number[] = [];
+    for (let dy = -2000; dy <= 2000; dy += 500)
+      for (let dx = -2500; dx <= 2500; dx += 500) {
+        const x = w.vx + dx, y = w.vy + dy;
+        if (w.waterEdge(x, y) < 300 || w.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 250) || w.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 700)) continue;
+        ns.push(around(W, x, y, 500).length);
+      }
+    expect(ns.length).toBeGreaterThanOrEqual(5);
+    ns.sort((a, b) => a - b);
+    expect(ns[ns.length >> 1]).toBeLessThan(900);
   });
 });
 

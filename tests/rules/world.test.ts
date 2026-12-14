@@ -13,20 +13,22 @@ import { Rng } from '../../src/core/rng';
 import { SPECIALS } from '../../src/world/specials';
 import { kindAt } from '../../src/game/wildlife';
 import { valueNoise } from '../../src/core/rng';
-import { CELL, RING_R } from '../../src/game/constants';
+import { CELL, RING_R, AREA_K } from '../../src/game/constants';
 
 describe('世界のはじまり', () => {
-  test('地図は 6144×3072', () => {
-    // 世界の広さの定数。
-    expect(WORLD_W).toBe(6144);
-    expect(WORLD_H).toBe(3072);
+  test('地図は 12288×6144（参考の箱庭ゲームの一辺の倍。§3）', () => {
+    expect(WORLD_W).toBe(12288);
+    expect(WORLD_H).toBe(6144);
+    expect(AREA_K).toBe(4);
   });
 
-  test('集落が三つで始まる：プレイヤーの集落（住民 4 人）・騎士のいる柵の村・騎士のいない野営地', () => {
+  test('集落は面積に合わせた数で始まる：プレイヤーの集落（住民 4 人）と、騎士のいる柵の村・騎士のいない野営地を代わる代わる', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    expect(g.settlements).toHaveLength(3);
+    expect(g.settlements).toHaveLength(1 + 2 * AREA_K);
+    const others = g.settlements.slice(1);
+    expect(others.filter((s) => !!knightOf(g, s))).toHaveLength(AREA_K);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
     expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人（§29）
@@ -36,10 +38,10 @@ describe('世界のはじまり', () => {
     expect(Math.min(...gaps)).toBeGreaterThan(1000);
   });
 
-  test('墓所は世界の性格どおりの数、廃村は 5〜7', () => {
+  test('墓所は世界の性格どおりの数、廃村は 5〜7、どちらも面積に合わせて増える', () => {
     const g = newGame();
-    expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves);
-    expect([5, 6, 7]).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
+    expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves * AREA_K);
+    expect([5, 6, 7].map((n) => n * AREA_K)).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
   });
 
   test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
