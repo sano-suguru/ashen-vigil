@@ -3536,7 +3536,14 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;
       const pool = adults.filter((r) => r.job === 'gatherer' || r.job === 'hunter').sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
-      const c = pool[0];
+      // 採集人も狩人もいなければ（開拓者は元の集落の務めのまま来るので、鍛冶屋や見張りだけで開いた村もある）、ほかの務めから回す。
+      //   大工がいないと畑が一面も作れずに飢え、司祭がいないと弔えない。手放して困らない順：鍛冶場のない鍛冶屋・見張り・二人目からの農夫。
+      const spare = pool.length ? [] : [
+        ...adults.filter((r) => r.job === 'blacksmith' && !smithyUp),
+        ...adults.filter((r) => r.job === 'watchman'),
+        ...adults.filter((r) => r.job === 'farmer').slice(1),
+      ];
+      const c = pool[0] ?? spare[0];
       if (c) setJob(g, s, c, j);
     }
   }

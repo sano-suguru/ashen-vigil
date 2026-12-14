@@ -11,7 +11,8 @@ import * as Hero from '../../src/game/hero';
 import { canDeliverAt } from '../../src/game/marks';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf } from '../helpers/game';
+import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf, campOf } from '../helpers/game';
+import * as Life from '../../src/game/life';
 import type { Job } from '../../src/art/kinds';
 import { RING_R } from '../../src/game/constants';
 
@@ -379,6 +380,37 @@ describe('務めの割り当て', () => {
     expect(others().filter((r) => r.job === 'farmer').length).toBe(need);
     expect(others().filter((r) => r.job === 'gatherer').length).toBe(1);
     expect(others().some((r) => r.job === 'blacksmith' || r.job === 'priest')).toBe(true);
+  });
+
+  test('採集人も狩人もいない村（開拓者の顔ぶれ）でも、欠けた大工と司祭をほかの務めから埋める', () => {
+    const g = newGame();
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => b.type === 'smithy'), '鍛冶場のない村').toBe(false);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    while (adults().length < 3) addAdults(g, s, 1);
+    // 農夫・司祭・鍛冶屋で開いた村：鍛冶場がないので、鍛冶屋が大工になる。
+    adults().forEach((r, i) => { r.job = (['farmer', 'priest', 'blacksmith'] as Job[])[i] ?? 'farmer'; });
+    Residents.assignJobs(g, s);
+    expect(adults().filter((r) => r.job === 'carpenter').length).toBe(1);
+    expect(adults().some((r) => r.job === 'blacksmith')).toBe(false);
+    expect(adults().filter((r) => r.job === 'farmer').length, '一人だけの農夫は回さない').toBeGreaterThanOrEqual(1);
+    // 見張りだけで開いた村：見張りから司祭と大工を埋める。
+    adults().forEach((r) => { r.job = 'watchman'; });
+    Residents.assignJobs(g, s);
+    expect(adults().filter((r) => r.job === 'priest').length).toBe(1);
+    expect(adults().filter((r) => r.job === 'carpenter').length).toBe(1);
+  });
+
+  test('鍛冶場のない村の鍛冶屋は、数字の暮らしでも採集に出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => b.type === 'smithy')).toBe(false);
+    for (const r of g.rOf(s)) if (r.age >= 15 && r.id !== g.heroRid) r.job = 'blacksmith';
+    const before = s.stock.wood + s.stock.stone;
+    Life.abstractTick(g, s, 60);
+    expect(s.stock.wood + s.stock.stone).toBeGreaterThan(before);
   });
 
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {

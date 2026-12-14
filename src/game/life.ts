@@ -174,7 +174,8 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
-  let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
+  // 鍛冶屋は、頼まれた武具を打つ間のほかは採集に出る（一人ずつ動く時と同じ。鍛冶場のない開拓地でも、ただ食べるだけにしない）。
+  let gatherers = count('gatherer') + (winter ? farmers : 0) + (s.forge && smithy(g, s) ? 0 : count('blacksmith'));
   const hunters = count('hunter');
   s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
