@@ -1,11 +1,12 @@
 // 地面から這い出す死者：墓所から来る屍者と骸骨兵・野をさまよう死者・弔い鐘が呼ぶ屍者は、土の下から這い出し、這い出しきるまで動かない。
 // 這い出す姿は、片手が土を突き破る → 土の縁をつかむ → 頭と肩 → 腰 → 片膝で脚を引き抜く → 前かがみに立つ。
+// 足元の土は、閉じたこぶが盛り上がり（手はこれを突き破る）、土の縁をつかむと割れた輪になり、立ち上がる間に沈んで消える。
 // 人の形でない者（死霊・獣・鎧）は土の下から出てこないので、伏せた姿から起き上がる。
 import { describe, expect, test } from 'vitest';
 import * as UndeadSys from '../../src/game/undead';
 import { EMERGE_SECONDS } from '../../src/game/undead';
 import { EMERGE_KINDS } from '../../src/art/kinds';
-import { emergeAt } from '../../src/art/figures';
+import { emergeAt, emergeMound } from '../../src/art/figures';
 import { risenEmergeGrip } from '../../src/art/stack/resgear';
 import { newGame, run, toDusk } from '../helpers/game';
 
@@ -107,6 +108,33 @@ describe('這い出す姿の流れ', () => {
     for (const k of EMERGE_KINDS) {
       const deepest = [0, 1, 2, 3, 4, 5].map((f) => Math.min(...ps.map((p) => emergeAt(k, p)).filter((a) => a.frame === f).map((a) => a.sink)));
       for (let f = 1; f < 6; f++) expect(deepest[f]).toBeLessThan(deepest[f - 1]);
+    }
+  });
+});
+
+describe('足元で盛り上がる土', () => {
+  const ps = Array.from({ length: 201 }, (_, i) => i / 200);
+  test('閉じたこぶが盛り上がり、手が土の縁をつかむ姿から割れた輪になる', () => {
+    for (const k of EMERGE_KINDS) {
+      const at = ps.map((p) => ({ e: emergeAt(k, p), m: emergeMound(k, p) }));
+      for (const { e, m } of at.slice(0, -1)) expect(m?.stage).toBe(e.frame === 0 ? 'swell' : 'open');
+      const swell = at.filter((a) => a.m?.stage === 'swell').map((a) => a.m!.lift);
+      for (let i = 1; i < swell.length; i++) expect(swell[i]).toBeGreaterThanOrEqual(swell[i - 1]);
+      expect(swell.at(-1)).toBe(1);
+    }
+  });
+  test('立ち上がる間に地面へ沈み、這い出しきると残らない', () => {
+    for (const k of EMERGE_KINDS) {
+      const stand = ps.filter((p) => p < 1 && emergeAt(k, p).frame === 5).map((p) => emergeMound(k, p)!.lift);
+      for (let i = 1; i < stand.length; i++) expect(stand[i]).toBeLessThanOrEqual(stand[i - 1]);
+      expect(stand.at(-1)).toBeLessThan(0.5);
+      expect(emergeMound(k, 1)).toBeNull();
+    }
+  });
+  test('土の縁をつかむ間、体は輪の縁の分だけ浅く沈み、手が輪の上に着く', () => {
+    for (const k of EMERGE_KINDS) {
+      const grip = ps.filter((p) => emergeAt(k, p).frame === 1).map((p) => emergeMound(k, p)!);
+      for (const m of grip) { expect(m.lift).toBe(1); expect(m.rim).toBeGreaterThan(0); }
     }
   });
 });

@@ -20,6 +20,7 @@ import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
 import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './stack/worm';
 import { tree, root, TR_POSES, ROOT_POSES } from './stack/tree';
+import { mound, MOUND_H, type MoundStage, type MoundSide } from './stack/mound';
 import { beetle, BT_POSES } from './stack/beetle';
 import { armor, AR_POSES } from './stack/armor';
 import { werewolf, WW_POSES } from './stack/werewolf';
@@ -318,6 +319,32 @@ export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: nu
     case 4: return { frame: 4, sink: grip(3) * 0.5 * (1 - u) };
     default: return { frame: 5, sink: 0 };
   }
+}
+
+/** 這い出す者の足元の土の大きさ（体の幅に合わせる）。 */
+const MOUND_SIZE: Partial<Record<UndeadKind, number>> = { zombie: 1, skeleton: 1, bloated: 1.3 };
+/** 土がこぶのまま盛り上がりきるまでの割合と、這い出しきって土が沈みはじめる割合。 */
+const SWELL_UP = 0.1, SETTLE = EMERGE_ENDS[4];
+const LIFTS = 6;
+
+/**
+ * 這い出した割合 p での足元の土：はじめはこぶが盛り上がり（手はこれを突き破る）、土の縁をつかむ姿から割れた輪になり、
+ * 立ち上がる姿の間に地面へ沈んで消える。lift は高さの割合（焼く数を抑えるため段に丸める）。
+ * rim は輪の手前の縁の高さ：体はこの分だけ浅く沈め、土の縁をつかむ手が輪の上に着いて見えるようにする。
+ */
+export function emergeMound(kind: UndeadKind, p: number): { stage: MoundStage; size: number; lift: number; rim: number } | null {
+  const size = MOUND_SIZE[kind];
+  if (!size || p >= 1) return null;
+  const step = (t: number) => Math.max(1, Math.round(Math.min(1, t) * LIFTS)) / LIFTS;
+  if (p < EMERGE_ENDS[0]) return { stage: 'swell', size, lift: step(1 - (1 - Math.min(1, p / SWELL_UP)) ** 2), rim: 0 };
+  const lift = p < SETTLE ? 1 : step(1 - (p - SETTLE) / (1 - SETTLE));
+  return { stage: 'open', size, lift, rim: MOUND_H * size * lift * 0.8 };
+}
+
+/** 盛り上がる土（emergeMound）。輪は奥（back）と手前（front）に分けて焼き、体の後ろと前に描く。 */
+export function moundFigure(stage: MoundStage, side: MoundSide, size: number, lift: number, step: number): Sprite {
+  const name = `mound:${stage}:${side}:${size}:${lift}`;
+  return figure(name, step, (a) => layers(`${name}:${step}`, mound(stage, side, a, size, lift), a));
 }
 
 /** 這い出す姿 0 の、いちばん高い所（伸ばした手・剣の先）。 */
