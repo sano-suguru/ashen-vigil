@@ -124,8 +124,8 @@ export function riseFromGround(g: Game, u: Undead, secs: number): void {
   u.rising = true;
   u.staggerT = secs;
   u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
-  g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
-  if (!EMERGE_KINDS.has(u.kind)) return;
+  // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
+  if (!EMERGE_KINDS.has(u.kind)) { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 }); return; }
   u.emerge = secs;
   soilSpray(g, u, 0);
 }
@@ -134,7 +134,7 @@ export function riseFromGround(g: Game, u: Undead, secs: number): void {
 const SPRAY_AT = [0.3, 0.6];
 
 /**
- * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒）。
+ * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒。土埃は添えない）。
  * 跳ねる向きと数は、屍ごと・回ごとにずらす（毎回同じ向きに等しく散ると、飾りの模様に見える）。
  */
 function soilSpray(g: Game, u: Undead, k: number): void {
@@ -144,7 +144,6 @@ function soilSpray(g: Game, u: Undead, k: number): void {
     const r = 2 + ((u.id * 7 + i * 3 + k) % 4);
     g.addFx({ kind: 'chips', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: 1, life: 0.6, color: 'soil', angle: a });
   }
-  if (k > 0) g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.7 });
 }
 
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
