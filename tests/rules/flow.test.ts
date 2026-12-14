@@ -168,15 +168,21 @@ describe('流れる（§26 D）', () => {
   });
 
   test('遊ぶ中で、申し出は朝に来て、受けるか断るかを選ぶ（時を流さない。§33 の 1・25）', () => {
-    const g = atHome('farmer', 22);
+    const g = atHome('farmer', 26);
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     r.spouseId = null;
-    const o = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 23, 'farmer', 'founder', r.x, r.y);
+    // 相手は、集落の中の縁組み（36 歳まで）にかからない年にしておく（待つ夜のうちに、ほかの誰かと連れ添わないように）。
+    const o = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 37, 'farmer', 'founder', r.x, r.y);
     g.life.proposalDay = -99;
     // 申し出の相手が、待つ間に移り住んで出ていかないように。
     for (const o2 of g.settlements) { o2.nextMigrantDay = 1e9; o2.nextPioneerDay = 1e9; } // 開拓にも出ていかないように
-    for (let i = 0; i < 300 && g.life.proposal == null; i++) jumpToDawn(g);
+    // 申し出の来る日はくじで決まる（日ごとに決まる）。来る日の前の日まで暦を進め、その夜明けを待つ。
+    const day0 = g.clock.day;
+    let hit = day0 + 1;
+    for (; hit < day0 + 5000; hit++) { g.clock.day = hit; if (Flow.proposal(g, r)) break; }
+    g.clock.day = hit - 1;
+    jumpToDawn(g);
     const p = Events.pendingProposal(g)!;
     expect(p).toBeDefined();
     expect(p.sex).not.toBe(r.sex);

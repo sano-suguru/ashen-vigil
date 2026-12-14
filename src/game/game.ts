@@ -123,7 +123,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 75;
+export const SAVE_VERSION = 76;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -1173,13 +1173,14 @@ export class Game {
    * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
    */
   checkFall(s?: Settlement): void {
-    if (s && !s.fallen && this.rOf(s).length === 0) Places.fall(this, s);
+    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34）。
+    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
     if (this.emptySince != null) return;
-    if (this.settlements.every((o) => o.fallen) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
+    if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
       this.emptySince = this.clock.day;
-      this.addLog('生き残りの集落は、すべて落ちた。この世界に、灯はもうない。', 'death', true);
+      this.addLog('聖都のほかの集落は、すべて落ちた。この辺りに、灯はもうない。', 'death', true);
       // 主人公の死の知らせは上書きしない（振り返りの前に、自分の死を見せる）。
-      if (!this.lifeOver) this.banner = { text: '生き残りの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
+      if (!this.lifeOver) this.banner = { text: '聖都のほかの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
     }
   }
 
@@ -1310,6 +1311,8 @@ export class Game {
     this.homeSid = s.homeSid;
     // 後から変わった地面（集落の誕生と陥落）を描き直す。
     for (const st of this.settlements) {
+      // 聖都の地面は世界を作る時に塗る。
+      if (st.holy) continue;
       this.world.openSettlement(st.x, st.y, ringR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }

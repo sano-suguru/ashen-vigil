@@ -361,7 +361,8 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
 
 /** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
-  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
+  // 聖都の建物は骨組みが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
+  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken && !g.settlement(b.sid)?.holy);
   const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)
