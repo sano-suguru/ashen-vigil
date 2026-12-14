@@ -451,6 +451,7 @@ export class Renderer {
   private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private unmarkedNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
   private shadeLights: number[] = [];
   /** この 1 フレームの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
@@ -3931,38 +3932,37 @@ export class Renderer {
   private drawEmerging(sp: Sprite, x: number, y: number, sink: number, alpha: number, flash: number, scale: number): void {
     const deck = deckLift(this.bridgesShown, x, y);
     const ground = this.cam.toScreen(x, y, deck), s = this.cam.toScreen(x, y, deck - sink);
-    const ctx = this.ctx, path = new Path2D();
+    const ctx = this.ctx, path = new Path2D(), k = this.cam.zoom * scale;
     path.rect(0, 0, ctx.canvas.width, Math.round(ground.y));
     ctx.save(); ctx.clip(path);
-    const normals = this.normalsOn && ctx === this.sctx;
-    if (normals) { this.nctx.save(); this.nctx.clip(path); }
-    this.drawSpriteAt(sp, s.x, s.y, this.cam.zoom * scale, alpha, flash);
-    if (normals) this.nctx.restore();
+    // 透かし（物陰の輪郭）には入れない：入れると、まだ土の中の下半身が物陰に隠れた体として輪郭で浮かぶ。
+    // 面の向きの絵は、人物の目印でない色で自分で描く：目印のままだと、灯りの側を向いた切り口が仕上げの「人物の縁の光」で一本の明るい線になる。
+    const tint = this.figTint, was = this.normalsOn;
+    this.figTint = null; this.normalsOn = false;
+    this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
+    this.figTint = tint; this.normalsOn = was;
+    if (was && ctx === this.sctx) {
+      this.nctx.save(); this.nctx.clip(path);
+      this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
+      this.nctx.restore();
+    }
     ctx.restore();
   }
 
-  /**
-   * 這い出す所の掘り返された土。back は体より先に描く穴の暗がり、でなければ体の手前にかかる土の縁（土くれを手前の弧に点で並べる）。
-   * 穴は這い出しはじめにすぐ開き、這い出しきるまで同じ大きさ。
-   */
-  private emergeHole(x: number, y: number, rise: number, back: boolean): void {
-    const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom, ctx = this.ctx;
-    const px = Math.max(1, Math.round(k)), open = Math.min(1, rise * 5);
-    const rx = Math.round(7 * k * open), ry = Math.max(px, Math.round(rx * 0.45));
-    if (rx < px) return;
-    const cx = Math.round(s.x), cy = Math.round(s.y);
-    if (back) {
-      ctx.fillStyle = 'rgba(22,15,10,0.8)';
-      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-      return;
-    }
-    const N = 9;
-    for (let i = 0; i < N; i++) {
-      const a = Math.PI * (0.04 + 0.92 * i / (N - 1));
-      const big = i % 3 === 1 ? 2 : 1;
-      ctx.fillStyle = i % 2 ? '#4b3b2b' : '#64503a';
-      ctx.fillRect(cx + Math.round(Math.cos(a) * rx / px) * px - px, cy + Math.round(Math.sin(a) * ry / px) * px - px * big, px * (1 + big), px * big);
-    }
+  /** 人物の面の向きの絵と同じ向きで、人物の目印（post.ts の isFigure）から外した色の絵。照らされ方は人物と変わらず、縁の光だけが付かない。 */
+  private unmarkedNormal(src: HTMLCanvasElement): HTMLCanvasElement {
+    let c = this.unmarkedNormals.get(src);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = 'rgb(128,214,230)'; // 人物の目印 rgb(128,204,230) から、上向きを目印の幅の外まで少しだけずらす
+    x.fillRect(0, 0, c.width, c.height);
+    this.unmarkedNormals.set(src, c);
+    return c;
   }
 
   /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
@@ -4160,12 +4160,11 @@ export class Renderer {
       }
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
-    // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元は丸い影の代わりに、掘り返された土の暗がり。
+    // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元に影は落とさない（まだ土の中にいる）。
     const emerging = !dead && !!u.rising && !!u.emerge;
     const rise = emerging ? clamp(1 - u.staggerT / u.emerge!, 0, 1) : 1;
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
-    else if (emerging) this.emergeHole(u.x, u.y, rise, true);
-    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
+    else if (!dead && !emerging && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -4262,7 +4261,6 @@ export class Renderer {
     if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
     else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
-    if (emerging) this.emergeHole(u.x, u.y, rise, false);
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。
     this.rememberCast(u, sp, !dead && !emerging && z === 0 && pose !== 'down' && !u.lurk && !u.hang && !u.segs && u.kind !== 'crow' && u.kind !== 'wraith', boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。

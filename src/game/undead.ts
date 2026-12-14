@@ -124,8 +124,27 @@ export function riseFromGround(g: Game, u: Undead, secs: number): void {
   u.rising = true;
   u.staggerT = secs;
   u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
-  if (EMERGE_KINDS.has(u.kind)) u.emerge = secs;
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+  if (!EMERGE_KINDS.has(u.kind)) return;
+  u.emerge = secs;
+  soilSpray(g, u, 0);
+}
+
+/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。頭・肩・腰が土を割る時。 */
+const SPRAY_AT = [0.3, 0.6];
+
+/**
+ * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒）。
+ * 跳ねる向きと数は、屍ごと・回ごとにずらす（毎回同じ向きに等しく散ると、飾りの模様に見える）。
+ */
+function soilSpray(g: Game, u: Undead, k: number): void {
+  const n = 2 + ((u.id + k) % 2);
+  for (let i = 0; i < n; i++) {
+    const a = u.id * 1.7 + k * 2.3 + i * 2.6;
+    const r = 2 + ((u.id * 7 + i * 3 + k) % 4);
+    g.addFx({ kind: 'chips', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: 1, life: 0.6, color: 'soil', angle: a });
+  }
+  if (k > 0) g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.7 });
 }
 
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
@@ -2078,6 +2097,10 @@ export function update(g: Game, dt: number): void {
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
+      if (u.emerge) {
+        const p0 = 1 - u.staggerT / u.emerge, p1 = 1 - (u.staggerT - dt) / u.emerge;
+        SPRAY_AT.forEach((at, i) => { if (p0 < at && p1 >= at) soilSpray(g, u, i + 1); });
+      }
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
         // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。

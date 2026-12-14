@@ -20,6 +20,19 @@ describe('地面から這い出す', () => {
     expect(u.guard).toBe(u.maxGuard);
   });
 
+  test('這い出す間に、土が割れて土くれが何度か跳ねる', () => {
+    const g = newGame();
+    const u = g.spawnUndead('zombie', g.body.x + 30, g.body.y, -1);
+    const soil = () => g.fx.filter((f) => f.kind === 'chips' && f.color === 'soil').length;
+    g.fx.length = 0;
+    UndeadSys.riseFromGround(g, u, 2);
+    const first = soil();
+    expect(first).toBeGreaterThan(0);
+    g.fx.length = 0;
+    run(g, 1.4);
+    expect(soil()).toBeGreaterThan(0);
+  });
+
   test('死霊は土の下から出てこず、伏せた姿から起き上がる', () => {
     const g = newGame();
     const u = g.spawnUndead('wraith', g.home.x + 900, g.home.y, -1);
