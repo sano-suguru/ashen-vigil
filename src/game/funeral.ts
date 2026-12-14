@@ -5,6 +5,7 @@
 //   - 噛まれた住民は 4 割で感染し、3 日目の夕暮れに死んで、その夜のうちに起き上がる。司祭と薬草で治る。
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
 //   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の荒れた跡）は、日がたつと草が戻る。
+import { USTATS } from './undead';
 import type { Game } from './game';
 import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
@@ -64,6 +65,13 @@ export function corpseName(g: Game, c: Corpse): string {
   return g.resident(c.rid)?.name ?? '誰か';
 }
 
+/** 騎士が倒れた時に着けていた剣と鎧の段（NPC の騎士は体の物、主人公の騎士は主人公の物）。 */
+function knightGear(g: Game, r: Resident): { sword: number; armor: number } | undefined {
+  const n = g.npcs.find((o) => o.rid === r.id);
+  const gear = n?.gear ?? (g.body.rid === r.id ? g.body.gear : undefined);
+  return gear && { sword: gear.sword, armor: gear.armor };
+}
+
 /** 死んだ住民の亡骸を置く。 */
 export function addCorpse(g: Game, r: Resident, infected: boolean): Corpse {
   const s = r.sid >= 0 && !r.trip ? g.settlement(r.sid) : undefined;
@@ -74,6 +82,7 @@ export function addCorpse(g: Game, r: Resident, infected: boolean): Corpse {
     // 死んだ後の最初の夜明けを越えた、次の夕暮れ（夜に死んでも昼に死んでも「次の日の夕暮れ」）。
     riseDay: infected ? g.clock.day : g.clock.day + 1,
     infected: infected || undefined,
+    gear: r.job === 'knight' ? knightGear(g, r) : undefined,
   };
   g.corpses.push(c);
   return c;
@@ -280,7 +289,7 @@ export function rise(g: Game, c: Corpse): void {
   r.restDay = g.clock.day;
   const s = g.settlement(c.sid);
   r.restSid = s?.id;
-  // 騎士は、授かった剣と鎧を着けたまま屍騎士となって起き上がる（§29。早く弔わないと、強い敵が生まれる）。
+  // 騎士は、授かった剣と鎧を着けたまま屍騎士となって起き上がる。早く弔わないと、強い敵が生まれる。
   const knight = r.job === 'knight';
   const as = knight ? '屍騎士' : '屍者';
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
@@ -296,7 +305,7 @@ export function rise(g: Game, c: Corpse): void {
   Miasma.onRise(g, c.x, c.y);
   // 襲う集落：その人の集落（落ちていれば一番近い集落）。
   const target = s && !s.fallen ? s : nearestSettlement(g, c.x, c.y, (o) => !o.fallen && dist(o.x, o.y, c.x, c.y) < RAID_RANGE);
-  const power = knight ? RISEN_KNIGHT_POWER : RISEN_POWER;
+  const power = knight ? USTATS.deadknight.cost : RISEN_POWER; // 屍騎士は、屍騎士一体の重みで襲撃を強める
   if (near) {
     const u = g.spawnUndead(knight ? 'deadknight' : 'zombie', c.x, c.y, -1);
     u.rid = r.id;
@@ -317,8 +326,6 @@ export function rise(g: Game, c: Corpse): void {
 
 /** 弔われずに起き上がった屍者一体が、その夜の襲撃に足す強さ。 */
 const RISEN_POWER = 2;
-/** 屍騎士となって起き上がった騎士一人が、その夜の襲撃に足す強さ（屍騎士一体の重み。undead.ts の deadknight の cost）。 */
-const RISEN_KNIGHT_POWER = 8;
 
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {

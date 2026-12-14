@@ -195,7 +195,7 @@ export function isFamily(g: Game, dead: Resident, o: Resident): boolean {
 export function continueAs(g: Game, dead: Resident, o: Resident): string {
   const heir = isFamily(g, dead, o);
   const kit = dead.kit;
-  // 聖堂の剣と鎧は誓いに付いて授かった物なので、亡骸と共に葬られ、家族にも残らない（§29）。鍛冶場で打ち直した物は形見に残る。
+  // 聖堂の剣と鎧は誓いに付いて授かった物なので、亡骸と共に葬られ、家族にも残らない。鍛冶場で打ち直した物は形見に残る。
   if (kit && dead.oathGear) returnGear(kit.gear, dead.oathGear);
   let text = '';
   if (heir && kit && (kit.relics.length || kit.gear.sword + kit.gear.armor + kit.gear.shield > 0)) {

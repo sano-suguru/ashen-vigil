@@ -37,7 +37,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -72,7 +72,6 @@ const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 
 import * as Hero from '../game/hero';
 import * as Oath from '../game/oath';
 import * as Funeral from '../game/funeral';
-import type { KnGear } from '../art/stack/knight';
 import * as Notice from '../game/notice';
 import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
@@ -2988,8 +2987,8 @@ export class Renderer {
     if (c.knight && g.undead.some((u) => u.corpse && u.deadT > 0 && (u.kbX != null || u.kbY != null))) return;
     const r = g.resident(c.rid);
     const step = viewStep(worldStep(c.id * 2.4), this.cam.angle);
-    // 騎士は、授かった剣と鎧を着けたまま倒れている（亡骸と共に葬る。§29）。
-    const sp = c.bones ? bonesFigure(step) : c.knight ? knightCorpseFigure(step) : r?.job === 'knight' ? personFigure({ kind: 'knight', off: 'shield', gear: knightGearOf(g, r.id) }, 'down', { frame: 0, step }) : r ? corpseFigure(r.look, step, !!c.infected) : null;
+    // 騎士は、授かった剣と鎧を着けたまま倒れている（剣と鎧は亡骸と共に葬る）。
+    const sp = c.bones ? bonesFigure(step) : c.knight ? knightCorpseFigure(step) : r?.job === 'knight' ? knightFallenFigure(c.gear ?? Oath.CHAPEL_GEAR, step, !!c.infected) : r ? corpseFigure(r.look, step, !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     if (!carried && c.kept) this.drawSalt(c, sp, c.riseDay > g.clock.day);
@@ -4211,7 +4210,7 @@ export class Renderer {
     const walking = pose === 'walk' && u.moving && !dead;
     // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
-    // 騎士が起き上がった屍騎士は、住民の姿でなく屍騎士の姿（§29）。
+    // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
@@ -5431,12 +5430,6 @@ function heroBody(g: Game, deep: boolean): Body {
   const k = g.body, hr = g.resident(k.rid ?? null);
   if (!hr || hr.job === 'knight') return { kind: 'knight', off: k.offhand, gear: k.gear };
   return { kind: 'armed', look: hr.look, off: k.offhand, weapon: Hero.weaponOf(g).kind, armor: k.gear.armor, sick: hr.infectedDay != null, mark: { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day } };
-}
-/** 亡くなった騎士の武具の段：NPC の騎士はその体の物、主人公の騎士は主人公の物。どちらもなければ聖堂の剣と鎧。 */
-function knightGearOf(g: Game, rid: number): KnGear {
-  const n = g.npcs.find((o) => o.rid === rid);
-  if (n) return n.gear;
-  return g.body.rid === rid ? g.body.gear : Oath.CHAPEL_GEAR;
 }
 /** 務めの道具を持つ住民の体。 */
 function plainBody(r: Resident, mark: Wound): Body {

@@ -294,6 +294,8 @@ export interface Corpse {
   work?: number;
   /** 行方知れずの騎士の亡骸。 */
   knight?: boolean;
+  /** 集落の騎士の亡骸が着けていた剣と鎧の段（倒れた時のまま描く。主人公の騎士は、続けた後も前の体の物で）。 */
+  gear?: { sword: number; armor: number };
   /** 主人公が運んできた（住民の言葉に出る）。 */
   byBody?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */

@@ -679,8 +679,9 @@ function robe(c: Ctx): void {
     // 胸の金の聖印（縦 4・横 3。ドット絵と同じ形）。
     const { T } = c;
     // 頭巾の肩のケープ（裾は肩の 2.1 下）より下に置く。
-    m.cap(Part.Body, T([-0.2, 1.8, sho - 2.2]), T([-0.2, 1.8, sho - 5.4]), 0.5, GOLD);
-    m.cap(Part.Body, T([-1.45, 1.8, sho - 3.1]), T([1.05, 1.8, sho - 3.1]), 0.5, GOLD);
+    const y = 1.8 * c.F.deep; // 胸の面（長衣の奥行きは体つきで変わる）
+    m.cap(Part.Body, T([-0.2, y, sho - 2.2]), T([-0.2, y, sho - 5.4]), 0.5, GOLD);
+    m.cap(Part.Body, T([-1.45, y, sho - 3.1]), T([1.05, y, sho - 3.1]), 0.5, GOLD);
   }
 }
 

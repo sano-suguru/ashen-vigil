@@ -498,6 +498,17 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(g.body.gear.armor).toBe(0);
   });
 
+  test('騎士の亡骸は、倒れた時に着けていた剣と鎧のまま残る（別の人として続けた後も）', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, other } = withKin(g);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1;
+    knockDown(g);
+    Review.continueAs(g, r, other);
+    const c = g.corpses.find((o) => o.rid === r.id)!;
+    expect(c.gear).toEqual({ sword: Oath.CHAPEL_GEAR.sword + 1, armor: Oath.CHAPEL_GEAR.armor });
+  });
+
   test('家族の NPC の騎士として続けても、打ち直した剣と遺物は形見として残る', () => {
     const g = newGame();
     noRaids(g);
