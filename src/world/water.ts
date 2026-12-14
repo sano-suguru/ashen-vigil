@@ -1042,7 +1042,7 @@ function edt2d(f: Float64Array, W: number, H: number): void {
   for (let x = 0; x < W; x++) {
     const f0 = f[x];
     let same = true;
-    for (let y = 0; y < H; y++) { const v = f[x + y * W]; buf[y] = v; if (v !== f0) same = false; }
+    for (let y = 0; y < H; y++) { const c = f[x + y * W]; buf[y] = c; if (c !== f0) same = false; }
     if (same) continue;
     pass(H);
     for (let y = 0; y < H; y++) f[x + y * W] = out[y];
@@ -1050,7 +1050,7 @@ function edt2d(f: Float64Array, W: number, H: number): void {
   for (let y = 0; y < H; y++) {
     const f0 = f[y * W];
     let same = true;
-    for (let x = 0; x < W; x++) { const v = f[x + y * W]; buf[x] = v; if (v !== f0) same = false; }
+    for (let x = 0; x < W; x++) { const c = f[x + y * W]; buf[x] = c; if (c !== f0) same = false; }
     if (same) continue;
     pass(W);
     for (let x = 0; x < W; x++) f[x + y * W] = out[x];

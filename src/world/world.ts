@@ -1775,7 +1775,7 @@ export class World {
           if (!round.length) continue;
           for (let t = 0; t < 2 && !hasKey(); t++) {
             out.length = from; placed.length = placedFrom;
-            placeScenes(rng, bag, round, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+            placeScenes(rng, bag, round, ctx, 1, free, out, placed, false, begin);
           }
         }
         if (!hasKey()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
