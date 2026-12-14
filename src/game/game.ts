@@ -31,6 +31,7 @@ import * as Sortie from './sortie';
 import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
+import * as Wander from './wander';
 import * as Notice from './notice';
 import * as Expedition from './expedition';
 import * as Places from './settlement';
@@ -122,7 +123,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 72;
+export const SAVE_VERSION = 73;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -235,6 +236,11 @@ export class Game {
   residents: Resident[] = [];
   npcs: NpcKnight[] = [];
   undead: Undead[] = [];
+  /** 野の濃さの升（§53。場所の穢れから作り直せるので保存しない）と、さまよう死者を這い出させる間合い。 */
+  wild: { key: number; grid: Float32Array } | null = null;
+  wanderT = 0;
+  /** 今夜（今日）、野の区切りごとに這い出させた数（§53。昼夜で数え直す。保存しない：読み込み直すと、その夜の分は数え直しになる）。 */
+  wanderSpent: { key: number; used: Map<number, number> } | null = null;
   animals: Animal[] = [];
   body: Body;
   log: LogEntry[] = [];
@@ -984,6 +990,7 @@ export class Game {
     Life.update(this, dt);
     tm?.mark('遠くの集落');
     Werewolf.update(this, dt);
+    Wander.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
     tm?.mark('アンデッド');

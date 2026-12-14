@@ -5,7 +5,7 @@ import { followers } from '../game/travel';
 import { personAt } from '../game/whereabouts';
 import type { Game } from '../game/game';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_PAVE, G_HOLY, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
 import * as Hero from '../game/hero';
@@ -54,6 +54,8 @@ export function buildGround(g: Game): Ground {
     } else if (gr === G_FORD) col = [86, 92, 86]; // 浅瀬：明るい水と石
     else if (gr === G_BRIDGE) col = [126, 104, 74]; // 橋：板の色
     else if (gr === G_ROAD) col = [104, 96, 78];
+    else if (gr === G_PAVE) col = [112, 108, 100]; // 石畳
+    else if (gr === G_HOLY) col = [150, 145, 132]; // 白い敷石
     else if (gr === G_FOREST) col = [48, 56, 42];
     else if (gr === G_GRAVE) col = [84, 78, 70];
     else if (gr === G_RUIN) col = [64, 56, 46];

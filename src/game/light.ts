@@ -5,7 +5,7 @@ import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
-import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE } from './constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, BRAZIER_FIRE_Z, TOWNHOUSE_FRONT, townhouseLamp } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
@@ -37,8 +37,25 @@ export function towerFire(b: { x: number; y: number; rot: number }): { x: number
   const c = Math.cos(b.rot), sn = Math.sin(b.rot);
   return { x: b.x + c * TOWER_FIRE_X - sn * TOWER_FIRE_Y, y: b.y + sn * TOWER_FIRE_X + c * TOWER_FIRE_Y };
 }
+/** 模型の一つ目の灯り（模型のマス。mirror なら x を左右に写した所）を、建物の向きに回した世界の位置。 */
+function modelLight(b: { x: number; y: number; rot: number }, md: { size: readonly [number, number]; light?: readonly [number, number, number] }, mirror = false): { x: number; y: number; z: number } {
+  const [lx, ly, lz] = md.light!, mx = mirror ? md.size[0] - 1 - lx : lx;
+  return atModel(b, { x: mx + 0.5 - md.size[0] / 2, y: ly + 0.5 - md.size[1] / 2, z: lz + 0.5 });
+}
+/** 模型の真ん中からのずれ（模型のマス）を、建物の向きに回した世界の位置。 */
+function atModel(b: { x: number; y: number; rot: number }, o: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
+  const px = o.x * BUILDING_SCALE, py = o.y * BUILDING_SCALE, c = Math.cos(b.rot), sn = Math.sin(b.rot);
+  return { x: b.x + c * px - sn * py, y: b.y + sn * px + c * py, z: o.z * BUILDING_SCALE };
+}
+const CITYGATE = MODEL_DATA.citygate, WALLTOWER = MODEL_DATA.walltower, WAYSHRINE = MODEL_DATA.wayshrine, SAINT = MODEL_DATA.saint;
 /** 聖堂の模型の大きさ（模型のマス）。 */
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
+/** 聖都の大聖堂の模型の大きさ（模型のマス）。 */
+const CATHEDRAL_MODEL = { w: MODEL_DATA.cathedral.size[0], d: MODEL_DATA.cathedral.size[1] };
+/** 大聖堂の尖頭窓の壁に沿う向き（ax・ay）と外向き（ox・oy）。art/models.ts の FACE と同じ。 */
+const LANCET_FACE = { s: { ax: 1, ay: 0, ox: 0, oy: 1 }, n: { ax: 1, ay: 0, ox: 0, oy: -1 }, e: { ax: 0, ay: 1, ox: 1, oy: 0 }, w: { ax: 0, ay: 1, ox: -1, oy: 0 } } as const;
+/** 尖頭窓の色ガラスの光（赤・青・琥珀を順に）。 */
+const LANCET_HUES: [number, number, number][] = [[0.85, 0.28, 0.24], [0.3, 0.42, 0.95], [0.9, 0.62, 0.28]];
 
 export interface LightSource {
   x: number;
@@ -149,7 +166,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
-    if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
+    if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') { if (dark && !b.unlit) { const f = towerFire(b); out.push({ x: f.x, y: f.y, z: TOWER_FIRE_Z, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true }); } }
     else if (b.type === 'smithy') {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
@@ -182,6 +199,39 @@ export function lightSources(g: Game, rule = false): LightSource[] {
         out.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true });
       }
     }
+    // 聖都の大聖堂：中の火は絶やされない（持ちこたえている都では夜の祈り、落ちた都では籠もる生き残り）。戸口から祈りの色の灯が漏れる。
+    else if (b.type === 'cathedral') {
+      out.push({ x: b.doorX, y: b.doorY - 10, z: 30, r: 170, flicker: 0.35, warm: 0.8, power: 0.8, color: PRAYER, night: true });
+      // 正面の薔薇窓は、中の灯で夜だけ色ガラスが光る（村の聖堂の窓と同じ見せ方）。
+      if (g.night) {
+        const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+        const ox = (CATHEDRAL_ROSE.x + 0.5 - CATHEDRAL_MODEL.w / 2) * BUILDING_SCALE, oy = (CATHEDRAL_ROSE.y + 1 - CATHEDRAL_MODEL.d / 2) * BUILDING_SCALE;
+        const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy, nx = -sn, ny = c;
+        // 窓は大きいので、真ん中と上下左右の五か所を光らせる（地面へ落とす光は真ん中だけ）。
+        for (const [du, dz] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) {
+          const pane = { x: x + c * du, y: y + sn * du, z: (CATHEDRAL_ROSE.z + 0.5) * BUILDING_SCALE + dz, nx, ny };
+          out.push({ x: x + nx * 16, y: y + ny * 16, z: 4, r: du || dz ? 1 : 60, flicker: 0.2, warm: 0, power: 0, color: [0.75, 0.3, 0.5], night: true, pane });
+        }
+        // 側廊・高窓・袖廊の尖頭窓も中の灯で光る。光を地面へ落とすのは低い窓だけ。
+        CATHEDRAL_LANCETS.forEach(([wx, wy, wz, h, face], i) => {
+          const f = LANCET_FACE[face];
+          const mx = CATHEDRAL_BODY.x + wx + (f.ax ? 1 : f.ox > 0 ? 1 : 0), my = CATHEDRAL_BODY.y + wy + (f.ay ? 1 : f.oy > 0 ? 1 : 0);
+          const px = (mx - CATHEDRAL_MODEL.w / 2) * BUILDING_SCALE, py = (my - CATHEDRAL_MODEL.d / 2) * BUILDING_SCALE;
+          const nx = c * f.ox - sn * f.oy, ny = sn * f.ox + c * f.oy;
+          const x = b.x + c * px - sn * py, y = b.y + sn * px + c * py;
+          const pane = { x, y, z: (CATHEDRAL_BODY.z + wz + h / 2) * BUILDING_SCALE, nx, ny };
+          const low = wz < 10;
+          out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: low ? 30 : 1, flicker: 0.25, warm: 0, power: 0, color: LANCET_HUES[i % LANCET_HUES.length], night: true, pane });
+        });
+      }
+    }
+    // 持ちこたえている聖都の小さな灯り（どれも見た目だけで、死霊は弱らない）。灯るかは聖都の骨組みが、誰がそこにいるかで決めた（unlit）。
+    // 門の脇の吊り灯（門番）・見張りの立つ塔の吊り灯・近所の者が上げる祠の蝋燭・巡礼が参道の像に上げる蝋燭・人の住む町家の吊り灯と窓。
+    else if (b.type === 'citygate') { if (dark && !b.unlit) for (const mr of [false, true]) { const p = modelLight(b, CITYGATE, mr); out.push({ ...p, r: 70, flicker: 0.5, warm: 1, power: 0, core: 6 }); } }
+    else if (b.type === 'walltower') { if (dark && !b.unlit) { const p = modelLight(b, WALLTOWER); out.push({ ...p, r: 60, flicker: 0.5, warm: 1, power: 0, core: 6 }); } }
+    else if (b.type === 'wayshrine') { if (dark && !b.unlit) { const p = modelLight(b, WAYSHRINE); out.push({ ...p, r: 34, flicker: 0.6, warm: 1, power: 0, color: PRAYER, core: 4 }); } }
+    else if (b.type === 'saint') { if (dark && !b.unlit) { const p = modelLight(b, SAINT); out.push({ ...p, r: 28, flicker: 0.6, warm: 1, power: 0, color: PRAYER, core: 3.5 }); } }
+    else if (b.type === 'townhouse') { if (!b.unlit) out.push({ ...atModel(b, townhouseLamp(b.variant % TOWNHOUSE_FRONT.length)), r: 52, flicker: 0.5, warm: 1, power: 0, core: 4.5, home: true, homeId: b.id }); }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
     // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {

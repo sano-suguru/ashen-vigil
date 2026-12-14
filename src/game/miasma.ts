@@ -115,6 +115,7 @@ export function add(g: Game, s: Site, amt: number): void {
   const st = g.siteState[s.id];
   if (!st) return;
   st.miasma = Math.max(0, Math.min(MIASMA_MAX, (st.miasma ?? 0) + amt));
+  g.wild = null; // 野の濃さ（§53）は場所の穢れから作るので、作り直させる
   if (amt > 0 && !altarUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
   else if (calming(g, s) && st.miasma < CLEAN_BELOW) finishPurify(g, s);
 }
@@ -154,6 +155,7 @@ export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, 
   st.calming = true;
   // 砕けば、いったん祭壇の境目より下まで下がる（濃い場所ほど、仕上げの弔いが多く要る）。
   st.miasma = Math.max(0, Math.min(ALTAR_AT - 1, (st.miasma ?? 0) - BREAK_SUB));
+  g.wild = null; // 野の濃さ（§53）も作り直させる
   g.flowDirty = true;
   g.play('bell_dawn', s.altarX, s.altarY);
   g.shake = Math.max(g.shake, 0.4);

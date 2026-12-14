@@ -27,7 +27,7 @@ import { digFrame, KNIGHT_HIT, KNIGHT_WIND } from '../game/npc';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { PIER_TOPS, PIER_W, PIER_D, PIER_BOXES } from '../art/pier';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
+import { G_VILLAGE, G_WATER, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
@@ -44,7 +44,7 @@ import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasm
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
-import { PLANTED_Z } from '../game/constants';
+import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 /** 水車小屋（町の目印）の番号。 */
@@ -90,6 +90,7 @@ import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece, type LiftBrid
 import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
+import { wildSeen, NIGHT_AT as WILD_NIGHT, DAY_AT as WILD_DAY } from '../game/wander';
 import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
@@ -266,6 +267,8 @@ interface Mote {
   lit?: boolean;
   /** 穢れの靄の濃さ（祭壇の境目への近さ 0..1）。風に飛ぶ粒では、1 が枯れ葉。 */
   k?: number;
+  /** 野の靄（§53）。場所の靄より広く薄く、夜は月に白む（暗い野で見えるように）。 */
+  wild?: boolean;
 }
 
 /** 天気ごとの煙の流れ方（stepMotes）。drift：横へ流れる速さ、rise：上る速さ、life：寿命、dens：濃さ。 */
@@ -351,6 +354,9 @@ function shadeVariant(b: Building): number {
 const NO_FEET = new Set<string>(['wraith', 'worm', 'tree', 'bell', 'hanged', 'cart']);
 /** 屍者の足跡の形（ここにない者は人の靴の跡）。歩く屍と骸骨兵は足を引きずった筋を残す（§50）。 */
 const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'drag', skeleton: 'drag', banner: 'drag', horse: 'hoof', dog: 'paw', werewolf: 'paw', crow: 'bird', beetle: 'bug' };
+
+// 背の高い建物と、持ち上げた台（World.terraces）の上の物は、根元が画面の外でも上が見えるので、広く見る（世界の長さ。模型の高さと台の高さから）。
+const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520, belltower: 340, colossus: 300, walltower: 260, citygate: 220, colonnade: 160, grandstair: 160, oratory: 220 };
 
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
@@ -777,10 +783,10 @@ export class Renderer {
   /** 坂に建てた物の下を土台にならす（render/lift.ts の padSpots）。 */
   private syncPads(g: Game): void {
     if (!this.ground?.lifted) return;
-    const list = g.buildings, p = this.padsOf, key = padsKey(list);
+    const list = g.buildings, p = this.padsOf, key = padsKey(list) * 31 + g.world.terraces.length;
     if (p.list === list && p.key === key) return;
     p.list = list; p.key = key;
-    this.ground.setPads(padSpots(list));
+    this.ground.setPads(padSpots(list, g.world.terraces));
   }
 
   get scale(): number {
@@ -1533,6 +1539,21 @@ export class Renderer {
         this.motes.push({ x: st.x + Math.cos(a) * rr + (rng() - 0.5) * 10, y: st.y + Math.sin(a) * rr + (rng() - 0.5) * 6, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.6 + rng() * 1.2, life: 0, max: 5 + rng() * 4, kind: 'miasma', k });
       }
     }
+    // 濃い野（設計書 §53）：夜は地の下の死者が這い出す濃さの野に、昼はとりわけ濃く死者が残る野に、同じ靄が低く這う。
+    // 「ここは歩くと危ない」を地面で分からせる。湧く所は見えている所からくじで拾い、濃いほど多く湧く。
+    // 遊びの合図なので、場所の靄と同じく画面エフェクトが切でも出す。
+    {
+      const at = g.night ? WILD_NIGHT : WILD_DAY;
+      let want = dt * 40 * (((view.x1 - view.x0) * (view.y1 - view.y0)) / 600000) * (low ? 0.5 : 1);
+      for (; want > 0; want--) {
+        if (rng() >= Math.min(1, want)) break;
+        const x = view.x0 + rng() * (view.x1 - view.x0), y = view.y0 + rng() * (view.y1 - view.y0);
+        const k = (wildSeen(g, x, y) - at) / (1 - at);
+        if (k <= 0 || rng() > k || g.world.groundAt(x, y) === G_WATER) continue;
+        const drift = hash2(Math.floor(x / 512), Math.floor(y / 512)) * Math.PI * 2; // 靄の流れる向き（野の一区切りごと）
+        this.motes.push({ x, y, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.4 + rng() * 0.8, life: 0, max: 6 + rng() * 5, kind: 'miasma', k, wild: true });
+      }
+    }
     // 冷たい風（設計書 §41）：吹いている間、霜の粒と枯れ葉が風の向きへ低く速く飛ぶ。強さは吹き始めと終わりが弱い。
     const gust = g.fx.find((f) => f.kind === 'wind');
     const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
@@ -1676,8 +1697,8 @@ export class Renderer {
       } else if (m.kind === 'miasma') {
         // 穢れの靄：地を這う、くすんだ灰緑（黒い穢れの地面の上でも見える）。広がって薄れる。
         // 横に平たく：小さな粒を左右に二つ並べて足す（重なって、つながった帯になる）。
-        const t = m.life / m.max, kk = m.k ?? 0, c = smokeK * (0.9 + t * 0.15);
-        const rad = (2.5 + t * 6) * z, d = (0.22 + 0.28 * kk) * fade * (1 - t * 0.6);
+        const t = m.life / m.max, kk = m.k ?? 0, c = smokeK * (0.9 + t * 0.15) * (m.wild ? 1 + dk * 0.6 : 1);
+        const rad = (m.wild ? 7 + t * 14 : 2.5 + t * 6) * z, d = (m.wild ? 0.08 + 0.14 * kk : 0.22 + 0.28 * kk) * fade * (1 - t * 0.6);
         this.smoke.splat(s.x - rad * 0.7, s.y, rad, d, 112 * c, 122 * c, 98 * c);
         this.smoke.splat(s.x + rad * 0.7, s.y, rad, d, 112 * c, 122 * c, 98 * c);
       } else if (m.kind === 'forge') {
@@ -2740,7 +2761,7 @@ export class Renderer {
     for (const b of g.buildings) {
       // 建てている間は、足場の外に離した資材の山（建物の中心から 120 ほど）も見えるうちは描く。
       // 建てる前の縄張りは建物の体の周りに張るので、体の端まで見えるうちは描く。
-      if (!inView(b.x, b.y, b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60)) continue;
+      if (!inView(b.x, b.y, TALL_MARGIN[b.type] ?? (b.supplied && b.progress < 1 ? 130 : b.evict || b.progress <= 0 ? 100 : 60))) continue;
       if (b.progress <= 0 && isWall(b.type)) {
         // まだ建て始めていない柵・石壁の区画は、線に杭を打って縄を張る（§6 の畑と同じ縄張り。画面に線を引くと、世界の外の印に見えた）。
         // 石壁へ建て替える区画は、立っている柵がもう線を示しているので張らない。
@@ -3739,7 +3760,7 @@ export class Renderer {
     if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       // 見張り台の火は、台の角に立てた柱の先の火籠から上がる（台の床からではない）。灯りの点は籠の上の縁なので、炎の根元を少し下げて籠に沈める。
       const f = b.type === 'watchtower' ? towerFire(b) : b;
-      this.flame(f.x, f.y, b.type === 'brazier' ? 11 : TOWER_FIRE_Z - 2, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
+      this.flame(f.x, f.y, b.type === 'brazier' ? BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] : TOWER_FIRE_Z - 2, time + b.id, b.type === 'brazier' ? (b.variant === 1 ? 1.9 : 1.4) : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {

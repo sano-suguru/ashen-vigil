@@ -383,3 +383,46 @@ describe('坂に建てた物の土台', () => {
     for (const [x, y] of footprint(sp)) expect(lift.at(x, y)).toBeGreaterThanOrEqual(hi - 1e-6);
   });
 });
+
+describe('持ち上げた台（聖都の聖域）', () => {
+  const g = newGame();
+  const map = g.world.cliffs;
+  // 崖の壁から離れた所に、台を一つと、その上に家ほどの物を一つ。
+  const x = WORLD_W / 2, y = WORLD_H / 2, raise = 30;
+  const deck = { x, y, rot: 0.3, w: 300, d: 240, raise };
+  const house: PadSpot = { id: 1, x: x + 40, y: y - 30, rot: 0.3, w: W, d: D, field: false };
+
+  test('台の上は、台の下の地面のいちばん高い所より raise だけ高く、台の外の遠い所は地面のまま', () => {
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    lift.setPads(padSpots([], [deck]));
+    let hi = -Infinity;
+    for (let v = -deck.d / 2; v <= deck.d / 2; v += 8) for (let u = -deck.w / 2; u <= deck.w / 2; u += 8) hi = Math.max(hi, map.lift(x + u * Math.cos(0.3) - v * Math.sin(0.3), y + u * Math.sin(0.3) + v * Math.cos(0.3)));
+    expect(lift.at(x, y)).toBeGreaterThan(hi + raise - 2);
+    expect(lift.at(x + 400, y + 400)).toBeCloseTo(map.lift(x + 400, y + 400), 3);
+  });
+
+  test('台の上の物の土台は台の高さに載り、物のまわりが台より低く押さえられない', () => {
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    lift.setPads([house, ...padSpots([], [deck])]);
+    const top = lift.at(x, y);
+    for (const [px, py] of footprint(house)) expect(lift.at(px, py)).toBeCloseTo(top, 0);
+    // 物の縁の少し外（低い土台の物なら擁壁で押さえられる所）も台の高さ。
+    expect(lift.at(house.x + W, house.y)).toBeCloseTo(top, 0);
+  });
+
+  test('台の上の台は、下の台の高さに raise を足した高さで、下の台に押し下げられない', () => {
+    const lift = new LiftField(map, WORLD_W, WORLD_H);
+    const floor = { ...deck, w: 500, d: 440, raise: 0 }, upper = { ...deck, w: 120, d: 100, raise: 25 };
+    lift.setPads(padSpots([], [deck, upper, floor]));
+    const base = lift.at(x + 130 * Math.cos(0.3) - 0, y + 130 * Math.sin(0.3)); // 外の台の上（内の台の外）
+    expect(lift.at(x, y)).toBeCloseTo(base + 25, 0);
+    // 床の上の外の台は、床（地面のいちばん高い所にならした高さ）より raise だけ高い。
+    const floorTop = lift.at(x + 230 * Math.cos(0.3), y + 230 * Math.sin(0.3));
+    expect(base).toBeCloseTo(floorTop + raise, 0);
+  });
+
+  test('台の縁に地面から立つ擁壁・大階段・巨像には土台を据えない（据えると台の縁を削る）', () => {
+    const list = ['sanctumwall', 'grandstair', 'colossus', 'house'].map((type, i) => ({ id: i + 1, type, x, y, rot: 0, w: 40, d: 30, progress: 1 }));
+    expect(padSpots(list as never).map((s) => s.id)).toEqual([4]);
+  });
+});

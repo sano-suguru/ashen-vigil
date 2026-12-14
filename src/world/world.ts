@@ -62,6 +62,10 @@ const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Mat
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */
 export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13;
+/** 石畳（聖都の通りと広場。試作）。 */
+export const G_PAVE = 14;
+/** 白い敷石（聖都の聖域の台の上。下の町の擦り減った灰色の石畳と色で分ける。試作）。 */
+export const G_HOLY = 15;
 /** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
 export const FIELD_AT = 0.6;
 /** 古い畑の跡の広がりを決めるノイズ（0..1）。地面の描画も、畝を畑の縁で薄れさせるのに同じ値を使う。 */
@@ -319,6 +323,12 @@ export const CACHE_LEAN: Record<FallCause | 'road', CacheLean> = {
   road: { pot: 0.35, food: 0.45, wood: 0.5, amt: [1, 2] },
 };
 
+/**
+ * 地面より持ち上げた台（聖都の聖域など）。見た目の高さだけで、歩く・当たるは平らなまま（render/lift.ts）。
+ * raise は載る所（中心を含むより広い台、なければ地面のいちばん高い所）からの高さ。0 なら地面を平らにならすだけ。
+ */
+export interface Terrace { x: number; y: number; rot: number; w: number; d: number; raise: number }
+
 export class World {
   readonly seed: number;
   readonly traits!: TraitId[];
@@ -333,6 +343,8 @@ export class World {
   readonly ground: Uint8Array;
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
+  /** 持ち上げた台。 */
+  readonly terraces: Terrace[] = [];
   /** 廃村の瓦礫。 */
   readonly piles: Pile[] = [];
   /** 調べられる壺・木箱（世界のシードから決まる。調べたかは Game.cacheOpen）。 */

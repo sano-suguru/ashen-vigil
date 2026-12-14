@@ -10,7 +10,9 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
+  | 'cathedral' | 'citywall' | 'walltower' | 'citygate' | 'townhouse' | 'markethall' | 'fountain' | 'stall'
+  | 'sanctumwall' | 'oratory' | 'belltower' | 'saint' | 'ossuary' | 'cryptgate' | 'tomb' | 'barricade' | 'gibbet' | 'grandstair' | 'colossus' | 'colonnade' | 'wayshrine' | 'pyre';
 
 export interface Building {
   id: number;
@@ -521,6 +523,8 @@ export interface Undead {
   hitch?: number;
   hitchSide?: number;
   rising?: boolean;
+  /** 野をさまよう地の下の名もない死者（§53）。持ち場は anchor。 */
+  wander?: boolean;
   /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */
   tollT?: number;
   called?: number;

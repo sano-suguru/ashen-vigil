@@ -13,6 +13,7 @@ import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { PIER_TOPS } from './pier';
 import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
   | 'chapel'
@@ -66,7 +67,29 @@ export type ModelName =
   | 'driftwood'
   | 'snag'
   | 'boulder'
-  | 'wallpiece';
+  | 'wallpiece'
+  | 'cathedral'
+  | 'citywall'
+  | 'walltower'
+  | 'citygate'
+  | 'townhouse'
+  | 'markethall'
+  | 'fountain'
+  | 'stall'
+  | 'sanctumwall'
+  | 'oratory'
+  | 'belltower'
+  | 'saint'
+  | 'ossuary'
+  | 'cryptgate'
+  | 'tomb'
+  | 'barricade'
+  | 'gibbet'
+  | 'grandstair'
+  | 'colossus'
+  | 'colonnade'
+  | 'wayshrine'
+  | 'pyre';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
@@ -99,7 +122,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wallstair: 1,
   fencestep: 1,
   watchtower: 1,
-  brazier: 1,
+  brazier: 2,
   noticeboard: 1,
   smithy: 6,
   graveplot: 7,
@@ -146,6 +169,28 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   boulder: 3,
   // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
   wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length * 2,
+  cathedral: 1,
+  citywall: 6,
+  walltower: 2,
+  citygate: 1,
+  townhouse: TOWNHOUSE_VARIANTS,
+  markethall: 1,
+  fountain: 1,
+  stall: 4,
+  sanctumwall: 2,
+  oratory: 2,
+  belltower: 1,
+  saint: 3,
+  ossuary: 1,
+  cryptgate: 1,
+  tomb: TOMB_VARIANTS,
+  barricade: 2,
+  gibbet: 1,
+  grandstair: 2,
+  colossus: 3,
+  colonnade: 2,
+  wayshrine: 3,
+  pyre: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -154,6 +199,28 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
     case 'chapel': return chapel(v);
+    case 'cathedral': return cathedral();
+    case 'citywall': return cityWall(v);
+    case 'walltower': return wallTower(v);
+    case 'citygate': return cityGate();
+    case 'townhouse': return townhouse(v);
+    case 'markethall': return marketHall();
+    case 'fountain': return fountain();
+    case 'stall': return stall(v);
+    case 'sanctumwall': return sanctumWall(v);
+    case 'oratory': return oratory(v);
+    case 'belltower': return belltower();
+    case 'saint': return saint(v);
+    case 'ossuary': return ossuary();
+    case 'cryptgate': return cryptGate();
+    case 'tomb': return tomb(v);
+    case 'barricade': return cityBarricade(v);
+    case 'gibbet': return gibbet();
+    case 'grandstair': return grandStair(v);
+    case 'colossus': return colossus(v);
+    case 'colonnade': return colonnade(v);
+    case 'wayshrine': return wayShrine(v);
+    case 'pyre': return pyre(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -165,7 +232,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'wallstair': return wallStair();
     case 'fencestep': return fencestep();
     case 'watchtower': return watchtower();
-    case 'brazier': return brazier();
+    case 'brazier': return v === 1 ? holyFireBowl() : brazier();
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
     case 'graveplot': return graveplot(v);
@@ -278,6 +345,9 @@ const C = {
   stone: [0x6d6a64, 0x64615b, 0x76726b, 0x5c5a55, 0x6a655c, 0x716c63],
   stoneDark: [0x4e4c48, 0x55524d, 0x48463f, 0x5a5751],
   stoneLight: [0x7a766e, 0x726e67, 0x7f7a71, 0x76716a],
+  // 聖都の聖域の白い石（雨と煤で汚れた石灰石）。
+  pale: [0xa9a397, 0xb1ab9e, 0xa29c90, 0xb7b0a2, 0x9e988c, 0xaca598],
+  paleDark: [0x8d877c, 0x958f83, 0x868075, 0x8f897d],
   moss: [0x4a5236, 0x535b3b, 0x414a2f, 0x5a6040],
   wood: [0x5c4b3a, 0x544435, 0x65523f, 0x4c3e31, 0x5f5040],
   woodGrey: [0x5e5850, 0x555048, 0x67615a, 0x4d4842],
@@ -376,14 +446,14 @@ function rng(seed: number): () => number {
 // ---------------------------------------------------------------------------
 
 /** 石積み。u は壁に沿った座標。苔は下の方に、煤は上から筋で。 */
-function masonry(u: number, z: number, s: number, x: number, y: number, opt: { moss?: number; soot?: number; dark?: boolean } = {}): number {
+function masonry(u: number, z: number, s: number, x: number, y: number, opt: { moss?: number; soot?: number; dark?: boolean; pale?: boolean } = {}): number {
   const row = Math.floor(z / 2);
   const off = (row * 3) % 5;
   const blk = Math.floor((u + off) / 4);
-  const pal = opt.dark ? C.stoneDark : C.stone;
+  const pal = opt.pale ? (opt.dark ? C.paleDark : C.pale) : opt.dark ? C.stoneDark : C.stone;
   let c = pick(pal, blk, row, s);
-  if (hh(blk, row, s, 7) < 0.12) c = pick(C.stoneLight, blk, row, s + 1);
-  if (hh(blk, row, s, 8) < 0.08) c = pick(C.stoneDark, blk, row, s + 2);
+  if (hh(blk, row, s, 7) < 0.12) c = pick(opt.pale ? C.pale : C.stoneLight, blk, row, s + 1);
+  if (hh(blk, row, s, 8) < 0.08) c = pick(opt.pale ? C.paleDark : C.stoneDark, blk, row, s + 2);
   if ((u + off) % 4 === 0) c = shade(c, 0.84);
   else if (z % 2 === 0) c = shade(c, 0.93);
   c = jit(c, x, y, z, 0.05, s);
@@ -779,7 +849,7 @@ function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
  * 切妻の板屋根を、焼く時に斜面へ細かく削る形にする。slipLo・slipHi は棟より座標の小さい側・大きい側の斜面で、
  * 軒に近い板がずり下がった所（棟に沿った範囲）。妻壁は屋根の一番下の層まで上げない（gables の under を 1 に）。
  */
-function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number, rafters = false): NonNullable<VoxelModel['shingleRoof']> {
+export function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number, rafters = false): NonNullable<VoxelModel['shingleRoof']> {
   const alongX = spec.axis === 'x';
   const a0 = alongX ? spec.y0 : spec.x0, a1 = alongX ? spec.y1 : spec.x1;
   // 棟は屋根の幅の真ん中（ボクセルの境に来ることもある）。
@@ -3259,5 +3329,5 @@ function altar(): VoxelModel {
 
 // 第4段階の目印・新しい形（landmarks.ts）が使う部品。
 export type { HomeDoor };
-export { C, hh, jit, mix, vn, rng, ridgeCapC, type RoofInfo, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
-export type { HouseSpec, RoofSpec };
+export { C, hh, jit, mix, vn, rng, ridgeCapC, type RoofInfo, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody, FACE };
+export type { HouseSpec, RoofSpec, Face };
