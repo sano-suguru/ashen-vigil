@@ -436,6 +436,32 @@ describe('務めの割り当て', () => {
     expect(adults().filter((r) => r.job === 'gatherer').length).toBe(1);
   });
 
+  test('見張りが欠けている夜明けは、蓄えが細っていても、採集人を先に見張りへ回す', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    while (adults().length < 5) addAdults(g, s, 1);
+    while (g.bOf(s).filter((b) => b.type === 'farm').length < 4) g.addBuilding(s, 'farm', s.x + 300 + g.bOf(s).length * 60, s.y + 260, 0, true);
+    adults().forEach((r, i) => { r.job = (['priest', 'carpenter', 'farmer', 'gatherer', 'gatherer'] as Job[])[i] ?? 'farmer'; });
+    expect(Residents.watchWant(g.rOf(s).filter((r) => r.age >= 15).length)).toBeGreaterThanOrEqual(1);
+    s.stock.food = 0;
+    Residents.assignJobs(g, s, true);
+    expect(adults().filter((r) => r.job === 'watchman').length).toBe(1);
+    expect(adults().filter((r) => r.job === 'gatherer').length, '採集人は一人残す').toBe(1);
+  });
+
+  test('一人しか回せない開拓者の村では、司祭より先に大工を埋める（畑が作れないと飢える）', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    for (const r of adults().slice(2)) r.sid = -1;
+    while (adults().length < 2) addAdults(g, s, 1);
+    g.residentsChanged();
+    adults().forEach((r, i) => { r.job = i === 0 ? 'farmer' : 'blacksmith'; });
+    Residents.assignJobs(g, s);
+    expect(adults().map((r) => r.job).sort()).toEqual(['carpenter', 'farmer']);
+  });
+
   test('大きくなった集落では、新しい大人に新しい務めが回ってくる', () => {
     const g = newGame();
     const s = g.home;

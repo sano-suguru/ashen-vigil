@@ -3531,7 +3531,8 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     }
   }
   // 欠けた大事な役目は、採集人か狩人から回す（鍛冶屋は鍛冶場ができてから）。
-  for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
+  // 大工を先に埋める（一人しか回せない時、大工がいないと畑が一面も作れずに飢える）。
+  for (const j of (smithyUp ? ['carpenter', 'priest', 'blacksmith'] : ['carpenter', 'priest']) as Job[]) {
     if (count(j) === 0) {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;
@@ -3556,12 +3557,6 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     const c = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'))[0];
     if (c) setJob(g, s, c, 'farmer');
   }
-  // 蓄えが細っていて、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（一人は残す。木と石が止まると柵を直せない）。
-  //   畑を広げても刈る手が足りないと、取れ高の低い土地の村は飢えたままになる。
-  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < farmWant(g, s)) {
-    const gs = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'));
-    if (gs.length >= 2) setJob(g, s, gs[0], 'farmer');
-  }
   // 見張りが目安（watchWant。新しい大人に割り振る時と同じ）より欠けていれば、夜明けに、持ち場に立てる採集人を一人見張りに回す（戦う
   //   技の高い人から）。見張りが夜の戦いや主に挑んで倒れた後に誰も持ち場に立たないと、柵が夜ごとに破られ、家が崩されて籠もった家族ごと
   //   殺される。数えるのは長く持ち場を離れていない見張り（感染した・柵の外へ出された・隠れた見張りは、治るまで・戻るまで立たない。
@@ -3580,6 +3575,12 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     const spareFarmers = farmers.length > farmWant(g, s) ? farmers : [];
     const c = gatherers.length >= 2 ? gatherers[0] : spareFarmers[0] ?? of('hunter')[0];
     if (c) setJob(g, s, c, 'watchman');
+  }
+  // 見張りを埋めた後で、蓄えが細っていて、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（一人は残す。木と石が止まると柵を直せない）。
+  //   畑を広げても刈る手が足りないと、取れ高の低い土地の村は飢えたままになる。見張りより後にするのは、夜に持ち場が空くと畑より先に人と家を失うため。
+  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < farmWant(g, s)) {
+    const gs = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'));
+    if (gs.length >= 2) setJob(g, s, gs[0], 'farmer');
   }
 }
 
