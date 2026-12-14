@@ -9,7 +9,9 @@ export interface Sprite {
   body?: { canvas: HTMLCanvasElement; ax: number; ay: number };
 }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
-export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い（設計書 §33 の 18）。務めの姿はそのまま。 */ grey?: boolean }
+/** 聖都の役目の装い（設計書 §54）。務めの姿（job）の上に重ねて、聖都にしかない役目を見分ける。 */
+export type HolyGarb = 'archbishop' | 'monk' | 'templar' | 'guard' | 'merchant' | 'baker' | 'weaver';
+export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number; /** 老いが来て髪が白い（設計書 §33 の 18）。務めの姿はそのまま。 */ grey?: boolean; garb?: HolyGarb }
 export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor' | 'werewolf';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';

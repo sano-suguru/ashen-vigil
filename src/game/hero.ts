@@ -58,7 +58,7 @@ export function housed(g: Game): boolean {
 function settleIn(g: Game, r: Resident): void {
   const k = g.body;
   const s = settlementAt(g, k.x, k.y, -20);
-  // 聖都にはまだ身を寄せられない（聖都の暮らしを作る時に決める）。
+  // 聖都にはまだ身を寄せられない（流れ者は迎えるが、主人公を迎えるかは未決。設計書 §13）。
   if (!s || s.holy) return;
   r.sid = s.id;
   r.homeId = null;

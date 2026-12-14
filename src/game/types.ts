@@ -119,6 +119,10 @@ export interface Down {
 
 export interface Resident {
   id: number;
+  /** 聖都の住民の役目（設計書 §54）。聖都の外の住民は持たない。姿は job で描く。 */
+  role?: import('./holy').HolyRole;
+  /** 門前に身を寄せた日（聖都に着いた流れ者。家を得て町の人になれば消える。§54）。 */
+  newDay?: number;
   /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
   sid: number;
   /** 旅（開拓・移り住み・流れ者）。 */
@@ -418,7 +422,7 @@ export interface Trip {
   camp?: boolean;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch' | 'market';
 
 export interface Task {
   kind: TaskKind;
@@ -878,6 +882,10 @@ export interface Settlement {
    * 夜襲も大群も来ず、落ちない（いまの段階）。
    */
   holy?: boolean;
+  /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§54）。 */
+  marketDay?: number;
+  /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §54）。 */
+  mend?: { id: number; work: number };
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;

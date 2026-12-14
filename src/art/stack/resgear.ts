@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type Model, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH, BANDAGE, MARK,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -822,7 +822,7 @@ function coil(c: Ctx, rx: number, at: number): void {
 export function headOf(c: Ctx): void {
   const { m, G, hc } = c;
   // 布の頭巾・鍋兜は髪の上にかぶる（下から髪がのぞく）。帽子は髪の後に重ねる。
-  const hatless = G.hat === 'none' || G.hat === 'cap' || G.hat === 'kettle' || G.hat === 'brim';
+  const hatless = G.hat === 'none' || G.hat === 'cap' || G.hat === 'kettle' || G.hat === 'brim' || G.hat === 'mitre';
   if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); greyHead(c); return; }
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
@@ -842,6 +842,7 @@ export function headOf(c: Ctx): void {
   if (G.hair === 'long' && hatless) longHair(c);
   if (G.hat === 'kettle') kettle(c); // 長い髪の上から兜をかぶせ直す
   if (G.hat === 'brim') brim(c);
+  if (G.hat === 'mitre') mitre(c);
   // 髷：帽子のない頭は後ろの上、布の頭巾の下では襟足にのぞく。
   if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
   m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
@@ -897,6 +898,24 @@ function cap(c: Ctx): void {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2], e = edge(dx, dy);
     if (dz < e) return 0;
     return dz < e + 0.55 ? LINEN_D : HOOD;
+  });
+}
+
+/**
+ * 大司教の冠（§54）：頭の上に高く立つ、前後に平たい尖った白い冠。額の縁と真ん中の縦に金の帯。
+ * 見下ろしでも頭の上に白い尖りが見えるよう、頭の倍ほどの高さにする。
+ */
+function mitre(c: Ctx): void {
+  const { m, hc } = c;
+  const base = hc[2] + 1.1, top = base + 5.2;
+  m.fill(Part.Head, add(hc, [-3, -2, 0]), add(hc, [3, 2, 7]), (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1];
+    if (z < base || z > top) return 0;
+    const t = (z - base) / (top - base); // 0 額 … 1 頂
+    const hw = 2.5 * (1 - t * t * 0.85), hd = 1.55 * (1 - t * 0.6);
+    if (Math.abs(dx) > hw || Math.abs(dy) > hd) return 0;
+    if (z < base + 0.7 || Math.abs(dx) < 0.45) return GOLD; // 額の帯と縦の帯
+    return BANDAGE;
   });
 }
 
@@ -1037,8 +1056,18 @@ export function rodIn(m: Model, part: Part, a: V3, b: V3, col: number, rad = 0.6
 }
 // ---------------------------------------------------------------------------------------------
 
+/** 聖騎士団の白い陣羽織の、胸と背の赤い十字（§54。聖印より大きく、肩の下から腰の上まで）。 */
+function crossMark(c: Ctx): void {
+  const { m, T, sho } = c;
+  for (const y of [2.15, -2.05]) {
+    m.cap(Part.Body, T([0, y * 1.12, sho - 1.0]), T([0, y * 1.12, sho - 5.2]), 0.7, MARK);
+    m.cap(Part.Body, T([-1.9, y, sho - 2.8]), T([1.9, y, sho - 2.8]), 0.6, MARK);
+  }
+}
+
 export function gearOf(c: Ctx): void {
   if (c.l.hanged) noose(c);
+  if (c.G.cross && !c.g.hero) crossMark(c);
   if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
   if (c.g.hero) { heroGear(c); return; }

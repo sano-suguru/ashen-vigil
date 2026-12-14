@@ -329,7 +329,7 @@ export class UI {
       if (this.who.dataset.k !== wk) {
         this.who.dataset.k = wk;
         this.who.innerHTML = '';
-        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex)}`));
+        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex, hr.role)}`));
         // 腹が空になると体力が減っていくので、ただの空腹と言い分ける。
         if (hungry) this.who.append(el('span', 'small warn', hungry === 'starving' ? '飢え' : '空腹'));
         if (sick) this.who.append(el('span', 'small warn', '感染'));
@@ -698,7 +698,7 @@ export class UI {
       o.el.classList.add('nb-row');
       if (!r.alive) o.el.classList.add('dead');
       o.el.innerHTML = '';
-      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
+      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex, r.role) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
       if (this.tracked === r.id) o.el.append(el('span', 'small', '◆'));
       o.el.onmouseenter = () => this.setCursor(i);
     });
@@ -730,7 +730,7 @@ export class UI {
     };
     if (r) {
       const s = g.settlement(r.sid);
-      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
+      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex, r.role)}`;
       // 開発の既定の騎士（startKnight）には生まれが無いので、その時は生まれを書かない。
       const born = Birth.birthName(r.birth);
       line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${born ? `${born}。` : ''}`, 'good');
@@ -755,7 +755,7 @@ export class UI {
         box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
         for (const o of peers) {
           const os = g.settlement(o.sid);
-          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
+          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex, o.role)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
         }
       }
     }
@@ -946,7 +946,7 @@ export class UI {
   private renderPerson(g: Game, r: Resident, d: HTMLElement): void {
     d.appendChild(el('h3', '', Kin.fullName(r)));
     const sub = r.alive
-      ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
+      ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
       : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;
     d.appendChild(el('div', 'nb-sub', sub));
     if (!r.alive && r.deathCause) d.appendChild(el('div', 'nb-sub', r.deathCause));
@@ -1441,7 +1441,7 @@ export class UI {
     const o = Events.pendingProposal(g);
     if (!o) { onDone(); return; }
     const s = g.settlement(o.sid);
-    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex)}）が、連れ合いにと申し出てきた。`];
+    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex, o.role)}）が、連れ合いにと申し出てきた。`];
     if (s) body.push(`（結ばれれば、${s.name}のひとつ屋根の下で暮らす。守るものが増える。）`);
     this.ask('申し出', body, [
       { label: `${o.name}と結ばれる`, action: () => { Events.answerProposal(g, true); this.startLifeQuiet(); onDone(); } },

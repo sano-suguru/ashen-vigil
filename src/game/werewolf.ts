@@ -374,7 +374,7 @@ export function expose(g: Game, r: Resident, how: 'hero' | 'resident' | 'exorcis
   r.exposedDay = g.clock.day;
   const s = g.settlement(r.sid);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : '';
-  const label = `${where}${r.name}（${personLabel(r.age, r.job, r.sex)}）`;
+  const label = `${where}${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）`;
   switch (how) {
     case 'hero':
       g.addLog(`柵の外で、${label}が泥と血にまみれて眠っていた。夜の獣は、${r.name}だったのだ。`, 'bad', true);
@@ -505,7 +505,7 @@ export function slain(g: Game, u: Undead): void {
   if (r.id === g.heroRid) g.resting = false;
   r.exposedDay = r.exposedDay ?? g.clock.day;
   const s = g.settlement(r.sid);
-  g.report(s, `獣が倒れ、人の姿に戻った。${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}（${personLabel(r.age, r.job, r.sex)}）だった。`, 'death', true);
+  g.report(s, `獣が倒れ、人の姿に戻った。${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）だった。`, 'death', true);
   Residents.die(g, r, BEAST_SLAIN);
 }
 

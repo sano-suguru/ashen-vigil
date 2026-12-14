@@ -45,8 +45,16 @@ export const JOB_NAMES: Record<Job, string> = {
   none: '',
 };
 
-export function personLabel(age: number, job: Job, sex: 'm' | 'f'): string {
+/** 聖都の役目の呼び名（設計書 §54）。 */
+export const ROLE_NAMES: Record<import('./holy').HolyRole, string> = {
+  archbishop: '大司教', priest: '司祭', monk: '修道士', bellringer: '鐘つき', gravekeeper: '墓守', templar: '聖騎士', guard: '衛兵',
+  merchant: '商人', baker: 'パン焼き', smith: '鍛冶屋', carpenter: '大工', weaver: '織り手', townsfolk: '町の人', newcomer: '門前の流れ者',
+};
+
+/** 人の呼び名（子ども・務め。聖都の住民は役目）。 */
+export function personLabel(age: number, job: Job, sex: 'm' | 'f', role?: import('./holy').HolyRole): string {
   if (age < 15) return sex === 'm' ? '少年' : '少女';
+  if (role) return ROLE_NAMES[role];
   if (job === 'none') return '村人';
   return JOB_NAMES[job];
 }

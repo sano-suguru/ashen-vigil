@@ -1,0 +1,219 @@
+// 聖都の暮らし（設計書 §54）：区画・住民と役目・区画ごとの LOD・時課の鐘・門前の流れ者・弔い・寄りかかる村の運び込み・人の土地の畑と道。
+import { describe, expect, test } from 'vitest';
+import { newGame, run, teleport, reload } from '../helpers/game';
+import * as Holy from '../../src/game/holy';
+import * as Travel from '../../src/game/travel';
+import * as Residents from '../../src/game/residents';
+import { wardAt } from '../../src/game/holywards';
+import { dayLen } from '../../src/game/time';
+import { G_TILLED, G_ROAD } from '../../src/world/world';
+import { HOLY_WALL, HOLY_LAND } from '../../src/game/constants';
+import type { Game } from '../../src/game/game';
+
+const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+/** 市の広場（いちばん人の多い区画の一つ）の真ん中へ主人公を置く。 */
+const toMarket = (g: Game) => { const mk = g.world.holy.plan.squares[1]; teleport(g, mk.x, mk.y); };
+/** 昼の割合 f の時刻へ跳ぶ（その日のうち。過ぎていれば次の日）。 */
+function jumpTo(g: Game, f: number): void {
+  const dl = dayLen(g.cal, g.clock.day);
+  if (g.night || g.clock.t > f * dl) { const day = g.clock.day; run(g, 2000, { until: () => g.clock.day > day }); }
+  run(g, Math.max(0, f * dayLen(g.cal, g.clock.day) - g.clock.t));
+}
+
+describe('聖都の区画', () => {
+  test('通りで切った街区が聖域・市・門前・職人の区画に分かれ、どの町家もどれかの区画に入る', () => {
+    for (const seed of [1, 42]) {
+      const g = newGame(seed), wd = Holy.wardsOf(g), plan = g.world.holy.plan;
+      expect(wd.list.length).toBeGreaterThanOrEqual(5);
+      const kinds = new Set(wd.list.map((w) => w.kind));
+      for (const k of ['sanctum', 'market', 'gate', 'craft']) expect(kinds).toContain(k);
+      for (const q of plan.pieces) if (q.type === 'townhouse') expect(wardAt(wd, q.x, q.y)).toBeGreaterThanOrEqual(0);
+      // 隣どうしは互いに隣。
+      for (const w of wd.list) for (const a of w.adj) expect(wd.list[a].adj).toContain(w.id);
+    }
+  });
+});
+
+describe('聖都の住民', () => {
+  test('60〜100 人が、聖域の役目と町の役目に分かれて住み、町家の灯りは住む人のいる家だけ', () => {
+    for (const seed of [1, 42, 12345]) {
+      const g = newGame(seed), s = Holy.holyOf(g)!, rs = g.rOf(s);
+      expect(rs.length).toBeGreaterThanOrEqual(60);
+      expect(rs.length).toBeLessThanOrEqual(100);
+      const roles = new Set(rs.map((r) => r.role));
+      for (const k of ['archbishop', 'monk', 'templar', 'guard', 'merchant', 'carpenter', 'townsfolk']) expect(roles).toContain(k);
+      expect(rs.filter((r) => r.role === 'archbishop')).toHaveLength(1);
+      for (const r of rs) expect(g.building(r.homeId)).toBeDefined();
+      // 役目の装い（子どもは子どもの姿のまま）。
+      for (const r of rs.filter((o) => o.role === 'templar' && o.age >= 15)) expect(r.look.garb).toBe('templar');
+      const homes = new Set(rs.map((r) => r.homeId));
+      for (const b of g.bOf(s).filter((o) => o.type === 'townhouse' && !o.unlit)) expect(homes.has(b.id)).toBe(true);
+    }
+  });
+
+  test('保存して読み込み直しても、役目と家は変わらない', () => {
+    const g = newGame(42), s = Holy.holyOf(g)!;
+    const before = g.rOf(s).map((r) => `${r.id}:${r.role}:${r.homeId}`).sort();
+    const g2 = reload(g), s2 = Holy.holyOf(g2)!;
+    expect(g2.rOf(s2).map((r) => `${r.id}:${r.role}:${r.homeId}`).sort()).toEqual(before);
+  });
+});
+
+describe('区画ごとの LOD', () => {
+  test('主人公のいる区画と隣だけ住民が動き、ほかの区画の住民は家の中にいる', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!, wd = Holy.wardsOf(g);
+    jumpTo(g, 0.3);
+    toMarket(g);
+    run(g, 30);
+    expect(g.detailed.has(s.id)).toBe(true);
+    const here = wardAt(wd, g.body.x, g.body.y);
+    expect(g.holyLive.has(here)).toBe(true);
+    for (const w of g.holyLive) if (w !== here) expect(wd.list[here].adj).toContain(w);
+    const live = g.rOf(s).filter((r) => Holy.live(g, r));
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.length).toBeLessThanOrEqual(Holy.HOLY_CAP);
+    // 動く区画の住民は昼に外へ出ている。止めた区画の住民は家の中。
+    expect(live.filter((r) => r.inside == null).length).toBeGreaterThan(live.length / 3);
+    for (const r of g.rOf(s).filter((o) => !Holy.live(g, o))) expect(r.inside).not.toBeNull();
+    // 主人公が離れると、聖都は数字で進み、皆が家に入る。
+    teleport(g, g.home.x, g.home.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(g.holyLive.size).toBe(0);
+    for (const r of g.rOf(s)) expect(r.inside).not.toBeNull();
+  });
+
+  test('一人ずつ動かす住民の数に、聖都の止めた区画の住民は数えない（近くの村も一人ずつ動く）', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    teleport(g, (v.x + s.x) / 2, (v.y + s.y) / 2);
+    expect(g.detailed.has(s.id)).toBe(true);
+    expect(g.detailed.has(v.id)).toBe(true);
+  });
+});
+
+describe('聖都の一日', () => {
+  test('時課の鐘が鳴ると、修道士は小礼拝堂から大聖堂へ入る', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const cat = g.bOf(s).find((b) => b.type === 'cathedral')!;
+    jumpTo(g, Holy.BELLS[1] - 0.06);
+    teleport(g, cat.doorX, cat.doorY + 60);
+    run(g, (0.06 + Holy.OFFICE * 0.8) * dayLen(g.cal, g.clock.day));
+    const monks = g.rOf(s).filter((r) => r.role === 'monk');
+    expect(monks.filter((r) => r.inside === cat.id).length).toBeGreaterThanOrEqual(monks.length - 1);
+  });
+
+  test('昼の祝福に、大司教が大聖堂から出て、騎士が二人付き従う', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const cat = g.bOf(s).find((b) => b.type === 'cathedral')!;
+    const ab = g.rOf(s).find((r) => r.role === 'archbishop')!;
+    jumpTo(g, 0.49);
+    teleport(g, cat.doorX, cat.doorY + 60);
+    let out = false, escorted = 0;
+    run(g, 0.1 * dayLen(g.cal, g.clock.day), { each: () => {
+      if (ab.inside == null) out = true;
+      escorted = Math.max(escorted, g.rOf(s).filter((r) => r.role === 'templar' && r.task?.kind === 'guard' && r.task.targetId === ab.id).length);
+    } });
+    expect(out).toBe(true);
+    expect(escorted).toBe(2);
+  });
+
+  test('大工の手間が積もると、焼けた町家が一段ずつ建て直され、最後は住める空き家になる', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    // 焼け殻の町家を一軒用意する（焼けた家のない世界もある）。
+    const shell = g.bOf(s).find((o) => o.type === 'townhouse' && o.unlit)!;
+    shell.variant = (shell.variant % 8) + 16;
+    s.mend = undefined;
+    const b = Holy.mendTarget(g, s)!;
+    expect(b).toBeDefined();
+    const v0 = b.variant;
+    Holy.addMend(g, s, Holy.MEND_WORK);
+    expect(b.variant).toBe(v0 - 8);
+    while (b.variant >= 8) Holy.addMend(g, s, Holy.MEND_WORK);
+    expect(Holy.hasRoom(g, s)).toBe(true);
+  });
+});
+
+describe('人の出入りと弔い', () => {
+  test('聖都へ向かった流れ者は門前に身を寄せ、日を過ごすと空いた町家に住んで町の人になる', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    const r = g.rOf(v).find((o) => o.age > 16)!;
+    Travel.startTrip(g, r, 'wanderer', s, s.x, s.y);
+    run(g, 400, { until: () => !r.trip });
+    expect(r.sid).toBe(s.id);
+    expect(r.role).toBe('newcomer');
+    expect(r.homeId).toBeNull();
+    // 空いた家を用意して、日を送る。
+    while (!Holy.hasRoom(g, s)) Holy.addMend(g, s, Holy.MEND_WORK);
+    for (let i = 0; i < 5 && r.role === 'newcomer'; i++) { const day = g.clock.day; run(g, 2000, { until: () => g.clock.day > day }); }
+    expect(r.role).toBe('townsfolk');
+    expect(g.building(r.homeId)?.type).toBe('townhouse');
+    expect(g.building(r.homeId)?.unlit).toBe(false);
+  });
+
+  test('聖都の住民は亡骸を残さず、聖域の墓所に葬られる', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const r = g.rOf(s).find((o) => o.role === 'townsfolk' && o.age > 20)!;
+    const corpses = g.corpses.length;
+    Residents.die(g, r, '病');
+    expect(g.corpses.length).toBe(corpses);
+    expect(r.rest).toBe('buried');
+    expect(r.restSid).toBe(s.id);
+  });
+
+  test('聖都から開拓者も移り住む人も出ない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const n = g.rOf(s).length;
+    for (let i = 0; i < 4; i++) { const day = g.clock.day; run(g, 2000, { until: () => g.clock.day > day }); }
+    expect(g.residents.some((r) => r.trip && r.trip.from === s.id)).toBe(false);
+    expect(g.rOf(s).length).toBeGreaterThanOrEqual(n - 4);
+  });
+});
+
+describe('寄りかかる村と人の土地', () => {
+  test('寄りかかる村の農夫が、余った実りを担いで聖都の市へ運び、聖都の倉に入る', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    v.stock.food = 40;
+    jumpTo(g, 0.1);
+    teleport(g, (v.x + s.x) / 2, (v.y + s.y) / 2);
+    const f = g.rOf(v).find((r) => r.job === 'farmer')!;
+    f.task = null;
+    // 町の人が市で食べてしまうので、倉に入った時を見張る。
+    let food = s.stock.food, got = false;
+    run(g, 200, { each: () => { if (s.stock.food > food) got = true; food = s.stock.food; }, until: () => got });
+    expect(got).toBe(true);
+    expect(v.stock.food).toBeLessThan(40);
+    expect(v.marketDay).toBe(g.clock.day);
+  });
+
+  test('聖都のまわりに耕された畑があり、壁の内にはない。門へ向かう街道は踏み固められた道のまま門まで続く', () => {
+    for (const seed of [1, 42]) {
+      const g = newGame(seed), w = g.world, h = w.holy, wd = Holy.wardsOf(g);
+      let tilled = 0, inside = 0;
+      for (let y = h.y - HOLY_WALL - HOLY_LAND; y < h.y + HOLY_WALL + HOLY_LAND; y += 8)
+        for (let x = h.x - HOLY_WALL - HOLY_LAND; x < h.x + HOLY_WALL + HOLY_LAND; x += 8) {
+          if (w.groundAt(x, y) !== G_TILLED) continue;
+          tilled++;
+          if (wardAt(wd, x, y) >= 0) inside++;
+        }
+      expect(tilled).toBeGreaterThan(400);
+      expect(inside).toBe(0);
+      // 古い街道は、人の土地の中では途切れない道。
+      for (const road of w.oldRoads) {
+        const end = [road[0], road[road.length - 1]].find((e) => h.plan.gates.some((gt) => d(e, gt) < 80));
+        if (!end) continue;
+        const k = road.indexOf(end), step = k === 0 ? 1 : -1;
+        let p = end, gaps = 0, total = 0;
+        for (let i = k + step; i >= 0 && i < road.length; i += step) {
+          const q = road[i];
+          if (d(q, h) > HOLY_WALL + HOLY_LAND * 0.6) break;
+          const n = Math.ceil(d(p, q) / 6);
+          for (let j = 1; j <= n; j++) { total++; if (w.groundAt(p.x + (q.x - p.x) * j / n, p.y + (q.y - p.y) * j / n) !== G_ROAD) gaps++; }
+          p = q;
+        }
+        if (total) expect(gaps / total).toBeLessThan(0.1);
+      }
+    }
+  });
+});

@@ -17,7 +17,7 @@ import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
-import { segDistance, growCluster, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
+import { segDistance, growCluster, type Seg, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
@@ -72,6 +72,8 @@ export const G_PAVE = 14;
 export const G_HOLY = 15;
 /** 古い街道（設計書 §52）：草に埋もれかけた、踏み固められた土の筋。 */
 export const G_OLDROAD = 16;
+/** 耕された畑（聖都のまわりの人の土地。§54）：畝の筋に作物が並ぶ、手入れの行き届いた土。捨てられた畑の跡（G_FIELD）と分ける。 */
+export const G_TILLED = 17;
 /** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
 export const FIELD_AT = 0.6;
 /** 古い畑の跡の広がりを決めるノイズ（0..1）。地面の描画も、畝を畑の縁で薄れさせるのに同じ値を使う。 */
@@ -2372,6 +2374,11 @@ export class World {
             const k = gx + gy * GRID_W, cur = this.ground[k];
             if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
             const x = gx * CELL + 4, y = gy * CELL + 4;
+            // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§54）。
+            if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND) {
+              if (segDist(x, y, a.x, a.y, b.x, b.y) < 11) this.ground[k] = G_ROAD;
+              continue;
+            }
             const shown = valueNoise(x / 70, y / 70, this.seed + 73) - (cur === G_FOREST ? 0.2 : 0);
             if (shown < 0.32) continue;
             const half = 5 + valueNoise(x / 18, y / 18, this.seed + 74) * 5 * Math.min(1, (shown - 0.32) * 4);
@@ -2426,18 +2433,25 @@ export class World {
 
   /**
    * 聖都の地面（§34）：市壁の内は村の土。聖域の台の上は一面の白い敷石（上の神の都）、下の町の通りと広場は擦り減った石畳、
-   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にする（畑と牧草地。縁は不揃いに）。
+   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にし、そこに耕された畑を開く（§54。残りは牧草地）。
+   * 畑は都から外へ伸びる細長い短冊で、短冊の間には畦の草が残る。壁と道に近いほど多く開かれ、遠いほど牧草地が多い。
    */
   private paintHoly(): void {
     const h = this.holy, p = h.plan, deck = p.decks[0], seed = this.seed;
     const dc = Math.cos(deck.rot), ds = Math.sin(deck.rot);
     const TAME = HOLY_LAND * 0.55;
+    // 人の土地を通る道（今の道と古い街道）の節。畑は道に近い所から開く。
+    const segs: Seg[] = [];
+    for (const r of [...this.roads, ...this.oldRoads]) for (let i = 0; i < r.length - 1; i++) {
+      const a = r[i], b = r[i + 1];
+      if (segDist(h.x, h.y, a.x, a.y, b.x, b.y) < HOLY_WALL + TAME + 160) segs.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
+    }
     this.eachCellNear(h.x, h.y, HOLY_WALL + TAME, (k, x, y) => {
       const d = dist(x, y, h.x, h.y), wr = this.holyWallR(Math.atan2(y - h.y, x - h.x));
       if (d >= wr + 6) {
         const cur = this.ground[k];
-        if (cur === G_ROAD || cur === G_OLDROAD || cur === G_VILLAGE || cur === G_GRASS) return;
-        if (d < wr + TAME * (0.6 + valueNoise(x / 110, y / 110, seed + 97) * 0.55)) this.ground[k] = G_GRASS;
+        if (cur === G_ROAD || cur === G_OLDROAD || cur === G_VILLAGE || cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) return;
+        if (d < wr + TAME * (0.6 + valueNoise(x / 110, y / 110, seed + 97) * 0.55)) this.ground[k] = this.holyTilled(x, y, d, wr, segs) ? G_TILLED : G_GRASS;
         return;
       }
       const du = (x - deck.x) * dc + (y - deck.y) * ds, dv = -(x - deck.x) * ds + (y - deck.y) * dc;
@@ -2445,6 +2459,27 @@ export class World {
       const paved = p.avenue.some((sg) => segDistance(x, y, sg) < 27) || p.streets.some((sg) => segDistance(x, y, sg) < 15) || p.squares.some((q) => dist(x, y, q.x, q.y) < q.r + 4);
       this.ground[k] = paved ? G_PAVE : p.lanes.some((sg) => segDistance(x, y, sg) < 11) ? G_ROAD : G_VILLAGE;
     });
+  }
+
+  /**
+   * 聖都のまわりの、耕された畑の短冊か。短冊は都の真ん中から外へ伸び、輪ごと・角ごとにくじで開くかを決める。
+   * 開かれやすさは、壁に近いほど・道に近いほど高い（畑へ通う手間の少ない所から開く。§15）。
+   */
+  private holyTilled(x: number, y: number, d: number, wr: number, segs: Seg[]): boolean {
+    const h = this.holy, seed = this.seed;
+    const out = d - wr - 14;
+    if (out < 0) return false;
+    const ring = Math.floor(out / 80), mid = wr + 14 + (ring + 0.5) * 80;
+    const a = Math.atan2(y - h.y, x - h.x), bin = a * mid / 40, strip = Math.floor(bin);
+    // 短冊の間と、輪の間の畦（草の筋）。
+    if (bin - strip < 0.14 || out - ring * 80 < 7) return false;
+    let road = 1e9;
+    for (const s of segs) road = Math.min(road, segDist(x, y, s.ax, s.ay, s.bx, s.by));
+    const near = Math.max(0, 1 - out / (HOLY_LAND * 0.5)) * 0.55 + (road < 140 ? 0.3 * (1 - road / 140) : 0);
+    // 短冊ごとのくじ（隣の短冊と似ないよう、なめらかなノイズでなく番号の混ぜ合わせで）。
+    let k = Math.imul(strip ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(ring + seed, 0xc2b2ae35);
+    k ^= k >>> 13; k = Math.imul(k, 0x27d4eb2f); k ^= k >>> 15;
+    return (k >>> 0) / 4294967296 < 0.18 + near;
   }
 
   /** (x, y) から r の四角に入るマス（番号とマスの真ん中）。 */
@@ -2671,7 +2706,7 @@ export class World {
       const b = this.biomeAt(x, y);
       let dens = 0.07;
       if (g === G_FOREST) dens = b === B_FOREST ? 0.92 : 0.7;
-      else if (g === G_ROAD || g === G_FIELD) dens = 0;
+      else if (g === G_ROAD || g === G_FIELD || g === G_TILLED) dens = 0;
       else if (b === B_SWAMP) dens = 0.16;
       else if (b === B_ASH) dens = 0.035;
       else if (b === B_HIGH) dens = 0.09;

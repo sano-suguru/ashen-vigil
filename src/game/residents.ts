@@ -12,6 +12,7 @@ const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand =
 const mendRate = mendRate_;
 const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
+import * as Holy from './holy';
 import * as Brawl from './brawl';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -479,6 +480,13 @@ export function update(g: Game, dt: number): void {
     // 吹き出しの残りは、下で動かさない人（主人公・騎士・獣の姿・眠っている人狼）でも減らす。残すと出たままになる。
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     if (r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
+    // 聖都の住民は、区画ごとに動かし、聖都の暮らし（holy.ts）で動く（設計書 §54）。
+    if (r.role != null) {
+      if (!Holy.live(g, r)) continue;
+      needs(g, r, dt);
+      if (r.alive) Holy.step(g, r, dt);
+      continue;
+    }
     // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
     if (r.beast != null) continue;
     if (r.slumberT != null) { needs(g, r, dt); r.state = 'sleep'; continue; }
@@ -1129,6 +1137,8 @@ function pickDayTask(g: Game, r: Resident): void {
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   switch (job) {
     case 'farmer': {
+      // 聖都に寄りかかる村の農夫は、余った実りを聖都の市へ運ぶ（§54）。
+      if (Holy.marketTask(g, r, s)) return;
       if (!winter) {
         const farm = pickFarm(g, r);
         // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎フレーム変えると、そのたびに道を引き直す）。
@@ -1938,6 +1948,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       return;
     }
+    case 'market':
+      if (walkTo(g, r, t.x, t.y, dt, 10)) Holy.unload(g, r);
+      else if ((r.pathFail ?? 0) > 2) { if (r.carrying) { home.stock.food += r.carrying.amt; r.carrying = null; } r.task = null; }
+      return;
     case 'haul': {
       // 亡骸を弔いの場まで運ぶ（設計書 §19）。
       const c = Funeral.corpseOf(g, t.targetId);
@@ -3338,8 +3352,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
   // 獣の姿で討たれた騎士は、守って倒れたのではない（§28）。
   if (cause !== BEAST_SLAIN) Keepsakes.knightFell(g, r);
-  // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
-  Funeral.addCorpse(g, r, infected || r.infectedDay != null);
+  // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。聖都の住民は、聖域の墓所に葬られる（§54）。
+  if (!Holy.entomb(g, r)) Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;
   r.hp = 0;
   r.deathDay = g.clock.day;
@@ -3366,7 +3380,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
   const known = !s || s.id === g.homeSid || g.detailed.has(s.id) || dist(r.x, r.y, g.body.x, g.body.y) < 600;
-  if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex)}）が死んだ。${cause}。`, 'death', true);
+  if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）が死んだ。${cause}。`, 'death', true);
   g.play('death', r.x, r.y);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
@@ -3396,7 +3410,8 @@ export function onDawn(g: Game): void {
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
   g.homeHold.clear();
   for (const s of g.settlements) {
-    if (s.fallen) continue;
+    // 聖都の住まいと役目は holy.ts で決める（§54）。
+    if (s.fallen || s.holy) continue;
     assignHomes(g, s);
     marriages(g, s);
     births(g, s);
@@ -3406,6 +3421,7 @@ export function onDawn(g: Game): void {
 }
 
 export function assignHomes(g: Game, s: Settlement): void {
+  if (s.holy) return; // 聖都の住まいは holy.ts で決める（§54）
   const houses = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1);
   const cap = new Map<number, number>();
   for (const h of houses) cap.set(h.id, BUILD_DEFS.house.capacity!);
@@ -3500,6 +3516,7 @@ export function births(g: Game, s: Settlement): void {
  * （人が来た・鍛冶場ができた・年が明けた時に呼ばれても、昼のうちに採集人を持ち場へ回したり、一度の夜明けに二人回したりしない）。
  */
 export function assignJobs(g: Game, s: Settlement, dawn = false): void {
+  if (s.holy) return; // 聖都の役目は holy.ts で決める（§54）
   // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
