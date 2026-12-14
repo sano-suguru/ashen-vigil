@@ -415,6 +415,24 @@ describe('務めの割り当て', () => {
     expect(s.stock.wood + s.stock.stone).toBeGreaterThan(before);
   });
 
+  test('数字の暮らしでも、鍛冶場が壊れている間は頼まれた武具を打たず、鍛冶屋は採集に出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = campOf(g);
+    const sm = g.addBuilding(s, 'smithy', s.x + 120, s.y + 40, 0, true);
+    for (const r of g.rOf(s)) if (r.age >= 15 && r.id !== g.heroRid) r.job = 'blacksmith';
+    s.forge = { slot: 'sword', level: 1, t: 0, total: 100 };
+    sm.broken = true;
+    const before = s.stock.wood + s.stock.stone;
+    Life.abstractTick(g, s, 60);
+    expect(s.forge?.t ?? 0, '打ち進めない').toBe(0);
+    expect(s.stock.wood + s.stock.stone, '採集に出る').toBeGreaterThan(before);
+    sm.broken = false;
+    Life.abstractTick(g, s, 60);
+    expect(s.forge === null || s.forge.t > 0, '直れば打つ').toBe(true);
+  });
+
   test('蓄えが細り、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（採集人は一人残す）', () => {
     const g = newGame();
     const s = campOf(g);
