@@ -1,12 +1,14 @@
 // 世界と時間の定数。設計書 §3・§4 に対応。
 
-/** 世界の広さ（参考の箱庭ゲームに合わせた。設計書 §3）。 */
-export const WORLD_W = 6144;
-export const WORLD_H = 3072;
+/** 世界の広さ（設計書 §3）。 */
+export const WORLD_W = 12288;
+export const WORLD_H = 6144;
 /** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
+/** 世界の面積の、参考の箱庭ゲームの広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす（設計書 §3）。 */
+export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /** 柵の輪。 */
 /**
@@ -50,7 +52,7 @@ export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
 export const DETAIL_NEAR = 900;
 export const DETAIL_FAR = 1100;
 /** 集落の数の上限。 */
-export const MAX_SETTLEMENTS = 8;
+export const MAX_SETTLEMENTS = Math.round(8 * AREA_K);
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 

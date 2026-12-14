@@ -284,7 +284,7 @@ function fledFrom(g: Game, s: Settlement): string {
   return t ? townLabel(t) : '村';
 }
 
-/** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14）。 */
+/** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14。広い世界では面積に合わせて増える）。 */
 export function setupWorld(g: Game): void {
   const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
   const [st0, ...others] = g.world.starts;
@@ -323,47 +323,51 @@ export function setupWorld(g: Game): void {
   }
   g.homeSid = s0.id;
 
-  // 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。
-  if (others[0]) {
-    const s = createSettlement(g, null, others[0].x, others[0].y, -9, null, rng);
-    s.raidsSurvived = 10;
-    g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
-    g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
-    g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
-    // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
-    s.ringLv = 1;
-    s.gates = makeGates(s.x, s.y, 1);
-    g.world.paintVillage(s.x, s.y, ringR(s) + 30);
-    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
-    for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
-    done(Village.plan(g, s, 'watchtower'));
-    s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
-    s.arrows = 30; // 見張り台の射手の矢（§36）
-    const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
-    const sp = KIND_JOB[s.kind];
-    if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;
-    people(g, s, jobs, `${fledFrom(g, s)}から逃れ、この柵の内で幾つもの夜を越えてきた。`);
-    Npc.create(g, s);
-    Residents.assignHomes(g, s);
-  }
-  // 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。
-  if (others[1]) {
-    const s = createSettlement(g, null, others[1].x, others[1].y, 1, null, rng);
-    const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
-    ch.hp = Math.round(ch.maxHp * 0.45);
-    g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
-    done(Village.plan(g, s, 'house'));
-    done(Village.plan(g, s, 'farm'));
-    s.stock = { food: 14, wood: 12, stone: 4, iron: 0, herb: 0 };
-    people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
-    Residents.assignHomes(g, s);
-  }
+  // ほかの集落は、騎士のいる柵の輪が閉じた集落と、騎士のいない小屋だけの集落を代わる代わる（広い世界では最初の集落が増える）。
+  others.forEach((st, i) => (i % 2 === 0 ? walledStart : hutStart)(g, st, rng));
   // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。始まりの段階を記録する（§32）。
   for (const s of g.settlements) {
     Funeral.ensureGraveplot(g, s);
     s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
   }
   g.navDirty = true;
+}
+
+/** 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。 */
+function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
+  const s = createSettlement(g, null, st.x, st.y, -9, null, rng);
+  s.raidsSurvived = 10;
+  g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
+  g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
+  g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
+  // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
+  s.ringLv = 1;
+  s.gates = makeGates(s.x, s.y, 1);
+  g.world.paintVillage(s.x, s.y, ringR(s) + 30);
+  for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
+  for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
+  done(Village.plan(g, s, 'watchtower'));
+  s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
+  s.arrows = 30; // 見張り台の射手の矢（§36）
+  const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
+  const sp = KIND_JOB[s.kind];
+  if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;
+  people(g, s, jobs, `${fledFrom(g, s)}から逃れ、この柵の内で幾つもの夜を越えてきた。`);
+  Npc.create(g, s);
+  Residents.assignHomes(g, s);
+}
+
+/** 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。 */
+function hutStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
+  const s = createSettlement(g, null, st.x, st.y, 1, null, rng);
+  const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
+  ch.hp = Math.round(ch.maxHp * 0.45);
+  g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
+  done(Village.plan(g, s, 'house'));
+  done(Village.plan(g, s, 'farm'));
+  s.stock = { food: 14, wood: 12, stone: 4, iron: 0, herb: 0 };
+  people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
+  Residents.assignHomes(g, s);
 }
 
 /**

@@ -8,7 +8,7 @@ import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/ter
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
-import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR } from './constants';
+import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 // 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
 const dist = dist_, RING_R = RING_R_;
 
@@ -58,7 +58,8 @@ export function populate(g: Game): void {
   let tries = 0;
   let alive = g.animals.filter((a) => a.state !== 'down').length;
   const target = Math.round(TARGET * g.world.mods.animalMul);
-  while (alive < target && tries++ < 1200) {
+  const maxTries = 1200 * AREA_K;
+  while (alive < target && tries++ < maxTries) {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
     if (gr === G_WATER || gr === G_ROAD || gr === G_VILLAGE) continue;

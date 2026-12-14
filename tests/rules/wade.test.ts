@@ -109,8 +109,8 @@ describe('浅い所（設計書 §48）', () => {
         const P = r.pts;
         for (let i = 4; i < P.length - 4; i++) {
           const p = P[i], a = P[i - 1], c = P[i + 1], l = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = -(c.y - a.y) / l, ny = (c.x - a.x) / l;
-          // 湖の中と湖の口のまわり（運ばれた土が口いっぱいにたまる）、浅瀬と橋のそばは除く。
-          if (w.water.lakeAt(p.x, p.y) < 60 || w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 60) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < b.half + 30)) continue;
+          // 湖の中と湖の口のまわり（運ばれた土が口いっぱいにたまる。太い川ほど広い）、浅瀬と橋のそばは除く。
+          if (w.water.lakeAt(p.x, p.y) < Math.max(60, p.w * 3 + 24) || w.fords.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 60) || w.bridges.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < b.half + 30)) continue;
           // 川を横切る線の上に、歩いて入れない深い所が続く（川を歩いて渡れない）。
           let run = 0, best = 0, any = false;
           for (let t = -p.w - 4; t <= p.w + 4; t += 1) {

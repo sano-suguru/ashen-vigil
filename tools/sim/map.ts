@@ -4,11 +4,11 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { Game } from '../../src/game/game';
-import { G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../../src/world/world';
+import { G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD } from '../../src/world/world';
 import { GRID_W, GRID_H, CELL } from '../../src/game/constants';
 
 const COLOR: Record<number, [number, number, number]> = {
-  [G_GRASS]: [104, 112, 70], [G_ROAD]: [170, 150, 110], [G_FOREST]: [52, 78, 46], [G_WATER]: [48, 92, 140], [G_GRAVE]: [90, 84, 90],
+  [G_GRASS]: [104, 112, 70], [G_ROAD]: [170, 150, 110], [G_OLDROAD]: [128, 124, 84], [G_FOREST]: [52, 78, 46], [G_WATER]: [48, 92, 140], [G_GRAVE]: [90, 84, 90],
   [G_RUIN]: [110, 96, 84], [G_VILLAGE]: [150, 130, 96], [G_FORD]: [110, 160, 190], [G_BRIDGE]: [200, 120, 60], [G_SWAMP]: [66, 84, 74],
   [G_WASTE]: [64, 58, 54], [G_ROCK]: [128, 124, 114], [G_BATTLE]: [112, 86, 64], [G_FIELD]: [140, 130, 70],
 };

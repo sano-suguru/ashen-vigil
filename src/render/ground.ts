@@ -3,7 +3,7 @@
 import {
   World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
-  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__,
+  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
   blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
@@ -28,7 +28,7 @@ export { CHUNK };
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
-const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__;
+const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
@@ -69,7 +69,7 @@ const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
 const WITHER: RGB = [76, 66, 54];
 /** 穢れた土の中に残る、元の地面の名残（踏み固められた道・広場・墓の区画・瓦礫の地面）。 */
 // 名残の地面では、その地面の色を少し残す（踏み固められた土の色。草地の色は残さない）。形はその地面の境のままくっきり。
-const REMNANT = byGround({ [G_ROAD]: 0.42, [G_VILLAGE]: 0.36, [G_GRAVE]: 0.3, [G_RUIN]: 0.2, [G_BATTLE]: 0.18 }, 0);
+const REMNANT = byGround({ [G_ROAD]: 0.42, [G_OLDROAD]: 0.3, [G_VILLAGE]: 0.36, [G_GRAVE]: 0.3, [G_RUIN]: 0.2, [G_BATTLE]: 0.18 }, 0);
 /** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
 const BAND_MAX = 40;
 const DRY: RGB = [120, 108, 60];
@@ -77,11 +77,11 @@ const DRY_K = 0.5;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
-const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 }, 0);
+const TUFT_DENSITY = byGround({ [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_OLDROAD]: 0.14, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 }, 0);
 const TUFT_GROUND = TUFT_DENSITY.map((d) => d > 0);
 /** 小石が転がる地面と、その濃さ（9 ドット四方に一つ置く割合）。 */
 const PEBBLE_DENSITY = byGround({
-  [G_ROAD]: 0.4, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_RUIN]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
+  [G_ROAD]: 0.4, [G_OLDROAD]: 0.3, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_RUIN]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
 }, 0);
 /** 草の房の形（4×3。2 は葉の明るい所、1 は葉、-1 は根元の影）。 */
 const TUFTS = [
@@ -349,6 +349,8 @@ const PAL: Record<number, RGB[]> = {
   [G_GRASS]: [[74, 82, 58], [80, 88, 62], [68, 76, 54], [88, 92, 66], [62, 70, 50]],
   [G_FOREST]: [[52, 60, 44], [58, 64, 46], [46, 54, 40], [64, 66, 48]],
   [G_ROAD]: [[104, 96, 80], [96, 88, 74], [112, 104, 86], [90, 84, 70]],
+  // 古い街道：踏み固められた土に草が差した色（道より暗く、緑を帯びる）。草の房は上で足す。
+  [G_OLDROAD]: [[100, 94, 74], [94, 89, 70], [106, 98, 78], [88, 85, 66]],
   [G_WATER]: [[38, 50, 58], [42, 56, 64], [34, 46, 54]],
   [G_GRAVE]: [[78, 74, 64], [72, 68, 58], [84, 80, 68], [66, 64, 56]],
   // 廃村と落ちた集落の跡：踏み荒らされた暗い土（灰ではない）。瓦礫の欠片と焦げの点は下で足す。

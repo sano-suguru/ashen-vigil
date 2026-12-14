@@ -29,9 +29,11 @@ for (const seed of SEEDS) {
   await p.goto(`${BASE}/?seed=${seed}&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(300);
+  if (process.env.PLACE_OLDROAD) await p.evaluate((v) => { globalThis.PLACE_OLDROAD = v; }, process.env.PLACE_OLDROAD);
   const scenes = await p.evaluate(async () => {
     const g = window.__av.game;
     const { seasonOf, seasonDay } = await import('/src/game/time.ts');
+    const { WORLD_W, WORLD_H } = await import('/src/game/constants.ts');
     const out = [];
     // 町の跡：いちばん近い二つ。
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
@@ -63,7 +65,7 @@ for (const seed of SEEDS) {
     out.push({ name: 'field', x: fx, y: fy, winter: false });
     // 小物の多い所：水辺・森の際・古戦場・崖のある高地（集落と場所から離れた、いちばん近い所）。
     const W = g.world;
-    const away = (x, y) => !W.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 120) && !W.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 500) && x > 300 && y > 300 && x < 6144 - 300 && y < 3072 - 300;
+    const away = (x, y) => !W.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 120) && !W.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 500) && x > 300 && y > 300 && x < WORLD_W - 300 && y < WORLD_H - 300;
     const nearest = (test) => {
       for (let d = 300; d < 3000; d += 60)
         for (let k = 0; k < 24; k++) {
@@ -78,6 +80,11 @@ for (const seed of SEEDS) {
     if (edge) out.push({ name: 'forest_edge', ...edge, winter: false });
     const b = W.history.battle;
     out.push({ name: 'battle', x: b.x, y: b.y, winter: false });
+    // 古い街道（設計書 §52）：草に埋もれかけた筋の見える所（地面の種類 16）。穢れの暗さで読めなくならないよう、場所から離れた所。PLACE_OLDROAD=x,y で場所を決めて撮れる（前後の見比べ）。
+    const fixed = (globalThis.PLACE_OLDROAD ?? '').split(',').map(Number);
+    const old = fixed.length === 2 ? { x: fixed[0], y: fixed[1] } : (W.oldRoads ?? []).flat().filter((q) => away(q.x, q.y) && W.groundAt(q.x, q.y) === 16 && !W.sites.some((s) => Math.hypot(s.x - q.x, s.y - q.y) < s.r + 600))
+      .sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))[0];
+    if (old) out.push({ name: 'oldroad', ...old, winter: false, frame: 0.09 });
     const cliff = W.props.filter((p) => p.kind === 'cliff' && away(p.x, p.y)).sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))[0];
     if (cliff) out.push({ name: 'highland', x: cliff.x, y: cliff.y + 40, winter: false });
     // 場面の寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。

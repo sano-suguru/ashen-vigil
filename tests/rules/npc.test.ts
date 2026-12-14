@@ -236,9 +236,12 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     n.gear = { sword: 2, armor: 2, shield: 1 };
     s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で覚える）
     n.assaultDay = -99;
-    const before = g.deeds.filter((d) => d.kind === 'altar').length;
+    // ほかの集落の騎士の挑みは数えない（広い世界では騎士のいる集落がいくつもある）。
+    const rid = Npc.residentOf(g, n)!.id;
+    const mine = () => g.deeds.filter((d) => d.kind === 'altar' && d.byRid === rid).length;
+    const before = mine();
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
-    expect(g.deeds.filter((d) => d.kind === 'altar').length).toBe(before);
+    expect(mine()).toBe(before);
   });
 });
 

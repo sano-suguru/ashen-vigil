@@ -47,12 +47,20 @@ describe('瓦礫と番人', () => {
     // 番人が出てから、樹へもまっすぐ行ける所へ移る。
     const at = openApproach(g, ruin);
     teleport(g, at.x, at.y);
-    const fight = fighter(g, undefined, 1 / 30);
+    // 番人を主人公の前に寄せる（廃村の壁の間に番人がいると、試しの操作は回り道を探さないので届かない）。
+    guardsOf(g, ruin).forEach((u, i) => { u.x = at.x + Math.cos(i * 2.1) * 36; u.y = at.y + Math.sin(i * 2.1) * 36; });
+    // 番人だけを狙う（濃い野では昼もさまよう死者がいる。§53）。
+    const nearestGuard = () => {
+      const gs = guardsOf(g, ruin).filter((u) => u.deadT <= 0);
+      return gs.sort((a, b) => Math.hypot(a.x - g.body.x, a.y - g.body.y) - Math.hypot(b.x - g.body.x, b.y - g.body.y))[0] ?? null;
+    };
+    const fight = fighter(g, nearestGuard, 1 / 30);
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).every((u) => u.kind === 'tree') });
     // 樹は根を張って動かない。ほかの番人と戦って動いた後は、樹へまっすぐ行ける所へ移り直す（試しの操作は回り道を探さない）。
     const at2 = openApproach(g, ruin);
     teleport(g, at2.x, at2.y);
-    const fight2 = fighter(g, undefined, 1 / 30);
+    guardsOf(g, ruin).forEach((u, i) => { u.x = at2.x + Math.cos(i * 2.1) * 36; u.y = at2.y + Math.sin(i * 2.1) * 36; });
+    const fight2 = fighter(g, nearestGuard, 1 / 30);
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight2(); }, until: () => guardsOf(g, ruin).length === 0 });
     expect(guardsOf(g, ruin)).toHaveLength(0);
   });

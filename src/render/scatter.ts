@@ -5,7 +5,7 @@
 // 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
-import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE, SOLID_SCENE as SOLID_SCENE__, solidClear as solidClear__, POOL_HALF as POOL_HALF__ } from '../world/world';
+import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD, N_FREE, N_BUILDING, N_WALL, N_GATE, SOLID_SCENE as SOLID_SCENE__, solidClear as solidClear__, POOL_HALF as POOL_HALF__ } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
 import { Rng, hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
@@ -160,7 +160,8 @@ class Field {
       const gi = Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W;
       if (w.baseNav[gi] !== N_FREE) return false;
       const g = w.ground[gi];
-      if (g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE || g === G_VILLAGE) return false;
+      // 古い街道の筋の上にも置かない（藪や岩で筋が途切れて読めなくならないように。草の房と小石は地面の絵が足す）。
+      if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE || g === G_VILLAGE) return false;
       if (cls === 0 && !GRASSY.has(g)) return false;
       if (focus.has(x, y)) return false;
       for (const s of w.starts) if (Math.abs(s.x - x) < RING_R + 30 && Math.hypot(s.x - x, s.y - y) < RING_R + 30) return false;
@@ -220,7 +221,7 @@ class Field {
       if (x < X0 || y < Y0 || x >= X1 || y >= Y1 || x < 16 || y < 16 || x > WORLD_W - 16 || y > WORLD_H - 16) return;
       if (focus.has(x, y)) return;
       const g = w.ground[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
-      if (g === G_ROAD || g === G_BRIDGE || g === G_VILLAGE) return;
+      if (g === G_ROAD || g === G_OLDROAD || g === G_BRIDGE || g === G_VILLAGE) return;
       // 川の幅は点ごとの値なので、置いた所が本当に水の中か州の上かを見て確かめる。
       const e = w.waterEdge(x, y);
       if (name === 'wetrock' ? e > -2 : name === 'boulder' ? e > -4 : name === 'snag' ? e > -1 : name === 'driftwood' ? e < -1 || e > 6 : false) return;
@@ -347,7 +348,7 @@ export function decorIn(world: World, cx: number, cy: number, out: Decor[]): voi
     }
     if (world.nav[gi] !== N_FREE) continue;
     const g = world.ground[gi];
-    if (g === G_VILLAGE || g === G_ROAD || g === G_WATER) continue;
+    if (g === G_VILLAGE || g === G_ROAD || g === G_OLDROAD || g === G_WATER) continue;
     if (it.cls === 0 && !GRASSY.has(g)) continue;
     if (nearLater(world, it.x, it.y)) continue;
     show(world, it.name, it.variant, it.x, it.y, it.rot, out);

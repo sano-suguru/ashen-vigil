@@ -15,10 +15,15 @@ describe('川を流れてくる物', () => {
   d0.update(w, 0.016, { x0: -1, y0: -1, x1: -1, y1: -1 }, true, false, 1);
   const load = (d0 as unknown as { load: { leaves: Float32Array[]; lake: Uint8Array[] } }).load;
   let best = { ri: 0, i: 0, v: -1 }, bare = { ri: 0, i: 0, v: 2 };
+  const alone = (ri: number, i: number) => {
+    const p = w.rivers[ri].pts[i];
+    return !w.rivers.some((o, oi) => oi !== ri && o.pts.some((q) => Math.abs(q.x - p.x) < 120 && Math.abs(q.y - p.y) < 120));
+  };
   load.leaves.forEach((a, ri) => a.forEach((v, i) => {
     if (i < 10 || i > a.length - 10 || load.lake[ri][i]) return;
     if (v > best.v) best = { ri, i, v };
-    if (v < bare.v) bare = { ri, i, v };
+    // 木のない川は、ほかの川から離れた所で見る（見る四角に、葉の流れるほかの川が入らないように）。
+    if (v < bare.v && alone(ri, i)) bare = { ri, i, v };
   }));
   const around = (ri: number, i: number) => { const p = w.rivers[ri].pts[i]; return { x0: p.x - 300, y0: p.y - 300, x1: p.x + 300, y1: p.y + 300 }; };
   const items = (d: Drift) => (d as unknown as { items: Item[] }).items;

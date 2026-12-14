@@ -41,4 +41,4 @@ test('疫病・群れ・大火・飢え・見捨てられたで落ちた廃村�
   expect(bodies).toBeGreaterThan(famine * 2);
   // 空の蔵は建つ所がなければ省くが、たいていの町には建つ。
   expect(sheds).toBeGreaterThanOrEqual(famine * 0.7); // 平らで、そばに高い地面のない所にだけ建つので、坂や崖の多い世界では建たない町もある
-});
+}, 600_000); // 40 の世界を作る（一つ数秒。既定の 2 分では足りない）

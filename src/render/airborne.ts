@@ -1,7 +1,7 @@
 // 宙を舞う塵と降る灰を、どこに濃く出すか（設計書 §15「置き場所の決まり」の 3：原因から密度の地図を作る）。
 // 描く側（renderer.ts の stepMotes）は、画面の中で引いた点をこの濃さ（0..1）の割合で残し、数は画面の平均の濃さに比例させる。
 import { valueNoise as valueNoise_ } from '../core/rng';
-import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS, G_GRAVE, type World } from '../world/world';
+import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS, G_GRAVE, G_OLDROAD, type World } from '../world/world';
 import { B_ASH as B_ASH_ } from '../world/terrain';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../game/constants';
 
@@ -11,7 +11,7 @@ const valueNoise = valueNoise_, B_ASH = B_ASH_, WW = WORLD_W_, WH = WORLD_H_;
 /** 土地の種類ごとの、乾いた土の見えぐあい。道と耕した畑がいちばん舞い、草地は少し、森・水・沼・橋の上は舞わない。 */
 const DRY: Record<number, number> = {
   [G_ROAD]: 1, [G_FIELD]: 0.9, [G_VILLAGE]: 0.8, [G_WASTE]: 0.7, [G_BATTLE]: 0.6,
-  [G_RUIN]: 0.5, [G_ROCK]: 0.35, [G_GRAVE]: 0.3, [G_GRASS]: 0.2,
+  [G_RUIN]: 0.5, [G_OLDROAD]: 0.4, [G_ROCK]: 0.35, [G_GRAVE]: 0.3, [G_GRASS]: 0.2,
 };
 /** 塵の濃い所と何もない所を分ける、大きなうねりの広さ（ワールドの単位）。 */
 const DUST_SWELL = 260;

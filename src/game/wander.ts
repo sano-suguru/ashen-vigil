@@ -46,27 +46,33 @@ export const DAY_SPEED = 0.55;
 
 /** 濃さの升を作り直す（場所の穢れと集落の生き死には昼夜の切り替わりでしか大きく変わらないので、その時だけ）。 */
 function rebuild(g: Game): Float32Array {
-  const grid = new Float32Array(GW * GH);
-  const sites = g.world.sites.map((s) => ({ x: s.x, y: s.y, r: s.r, m: miasma(g, s) / 100 })).filter((s) => s.m > 0);
-  const living = g.settlements.filter((s) => !s.fallen);
-  for (let j = 0; j < GH; j++)
-    for (let i = 0; i < GW; i++) {
-      const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL;
-      // いくつもの場所の穢れは重なると濃くなるが、1 を超えない。
-      let clear = 1;
-      for (const s of sites) {
-        const d = dist(x, y, s.x, s.y) - s.r;
-        const f = d <= 0 ? 1 : d >= REACH ? 0 : (1 - d / REACH) ** 2;
-        clear *= 1 - s.m * f;
-      }
-      let v = 1 - clear;
-      for (const s of living) {
-        const d = dist(x, y, s.x, s.y) - RING_R;
-        if (d < CLEANSE) v *= Math.max(0, d) / CLEANSE;
-      }
-      grid[j * GW + i] = v;
-    }
-  return grid;
+  // 場所ごと・集落ごとに、届く範囲の升だけを見る（世界が広く場所が多いほど、升ごとにすべての場所をなめるのは重い）。
+  // clear は「どの場所の穢れも届いていない」割合。いくつもの場所の穢れは重なると濃くなるが、1 を超えない。
+  // 前の作り方（升ごとに倍精度で掛け合わせる）と同じ値になるよう、途中は Float64Array に持つ。
+  const clear = new Float64Array(GW * GH).fill(1);
+  const box = (x: number, y: number, r: number, each: (k: number, cx: number, cy: number) => void) => {
+    const i0 = Math.max(0, Math.floor((x - r) / CELL)), i1 = Math.min(GW - 1, Math.floor((x + r) / CELL));
+    const j0 = Math.max(0, Math.floor((y - r) / CELL)), j1 = Math.min(GH - 1, Math.floor((y + r) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) each(j * GW + i, (i + 0.5) * CELL, (j + 0.5) * CELL);
+  };
+  for (const s of g.world.sites) {
+    const m = miasma(g, s) / 100;
+    if (m <= 0) continue;
+    box(s.x, s.y, s.r + REACH, (k, x, y) => {
+      const d = dist(x, y, s.x, s.y) - s.r;
+      if (d < REACH) clear[k] *= 1 - m * (d <= 0 ? 1 : (1 - d / REACH) ** 2);
+    });
+  }
+  const v = new Float64Array(GW * GH);
+  for (let k = 0; k < v.length; k++) v[k] = 1 - clear[k];
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    box(s.x, s.y, RING_R + CLEANSE, (k, x, y) => {
+      const d = dist(x, y, s.x, s.y) - RING_R;
+      if (d < CLEANSE) v[k] *= Math.max(0, d) / CLEANSE;
+    });
+  }
+  return Float32Array.from(v);
 }
 
 /** 場所の穢れが変わった時・集落が落ちた時は、その場で g.wild を捨てる（miasma.ts・settlement.ts）。ここでは昼夜と集落の数で作り直す。 */

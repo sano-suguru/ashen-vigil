@@ -102,7 +102,8 @@ describe('旗持ちの骸骨', () => {
     const p = field(g);
     const ally = g.spawnUndead('zombie', p.x - 20, p.y, -1);
     ally.sid = g.home.id;
-    const bn = g.spawnUndead('banner', p.x - 30, p.y, -1); // 仲間より集落に近い所に置く
+    // 仲間より集落に近い所に置く。仲間の通り道からは少しずらす（真後ろから来ると、待っている旗持ちを押して一緒に進む）。
+    const bn = g.spawnUndead('banner', p.x - 30, p.y + 14, -1);
     bn.sid = g.home.id;
     const toHome = (u: typeof bn) => Math.hypot(u.x - g.home.x, u.y - g.home.y);
     expect(toHome(bn)).toBeLessThan(toHome(ally));
