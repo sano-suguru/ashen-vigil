@@ -12,7 +12,7 @@ import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
-import { dist } from '../core/math';
+import { dist as dist_ } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
@@ -34,6 +34,8 @@ import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 /** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
 const npcAfoot = npcAfoot_;
+// 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
+const dist = dist_, altarUp = Miasma.altarUp;
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -787,8 +789,16 @@ function updateSites(g: Game): void {
   if (!k.dead) knights.push(k);
   for (const n of g.npcs) if (npcAfoot(g, n) && (n.patrol >= 0 || n.duel != null)) knights.push(n);
   if (!knights.length) return;
+  // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
+  let duels: { x: number; y: number; duel: number }[] | null = null;
+  for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
   for (const s of g.world.sites) {
-    if (!Miasma.altarUp(g, s)) continue;
+    // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
+    const reach = s.r + 110 + LORD_WAKE + Math.hypot(s.altarX - s.x, s.altarY - s.y);
+    let near = false;
+    for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
+    if (!near && !duels) continue;
+    if (!altarUp(g, s)) continue;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
@@ -818,7 +828,7 @@ function updateSites(g: Game): void {
       }
     }
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
-    const wake = (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE) || g.npcs.some((n) => n.duel === s.id && !n.dead && dist(n.x, n.y, s.altarX, s.altarY) < LORD_WAKE);
+    const wake = (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE) || !!duels?.some((n) => n.duel === s.id && dist(n.x, n.y, s.altarX, s.altarY) < LORD_WAKE);
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
