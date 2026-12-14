@@ -72,8 +72,6 @@ export interface Garb3 {
   symbol?: boolean;
   /** 綿入れの刺し子（見張り）。 */
   quilt?: boolean;
-  /** 肩幅の広い厚い体（鍛冶屋）。 */
-  broad?: boolean;
   /** 腰の道具袋（大工）。 */
   pouch?: boolean;
   /** 肩を覆う短いケープ（鐘つきの紫・老いた女の肩掛け）。色の組の番号（CAPE か SHAWL）。 */
@@ -100,7 +98,7 @@ export function garbOf(l: Look): Garb3 {
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
     case 'carpenter': g.hat = 'cap'; g.hatCol = 0x867e69; g.apron = 'short'; g.apronCol = 0x867e69; g.pouch = true; break; // 布の頭巾・亜麻の前掛け・腰の道具袋
-    case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; g.broad = true; break; // 広い肩・膝までの革の前掛け・むき出しの腕
+    case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; break; // 膝までの革の前掛け・むき出しの腕
     case 'priest': g.robe = true; g.shirt = 0x57544f; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'cowl'; g.hatCol = 0x57544f; g.symbol = true; g.belt = 'rope'; break;
     case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
     case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
@@ -114,6 +112,37 @@ export function garbOf(l: Look): Garb3 {
   }
   if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }
   return g;
+}
+
+/**
+ * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕の太さ・背の曲がり。身なりと合わせて、遠目の形で職業が分かるようにする。
+ * 性別と年齢の体つきの上に重ね、同じ職業なら誰でも同じ（人ごとの差は付けない）。子どもは務めがないので、どれも重ねない。
+ */
+export interface Frame {
+  /** 脚を伸ばす長さ（腰が上がる）。 */
+  leg: number;
+  /** 胴を伸ばす長さ（肩が上がる）。 */
+  torso: number;
+  /** 肩と胴の幅の倍。 */
+  wide: number;
+  /** 胴の厚みの倍。 */
+  deep: number;
+  /** 腕の太さの倍。 */
+  arm: number;
+  /** 首から上を前へ出す量（猫背）。 */
+  stoop: number;
+}
+const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1, stoop: 0 };
+// 表にない職業を作れないよう、すべての職業に答える。まだ体つきを決めていない職業は PLAIN。
+const FRAMES: Record<Job, Frame> = {
+  farmer: PLAIN, gatherer: PLAIN, hunter: PLAIN, carpenter: PLAIN, herbalist: PLAIN, peddler: PLAIN, bellringer: PLAIN, exorcist: PLAIN, knight: PLAIN, none: PLAIN,
+  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, stoop: 0 }, // 炉の前の厚い胸と太い腕
+  priest: { leg: 0.8, torso: 0.6, wide: 0.88, deep: 0.9, arm: 0.9, stoop: 0 }, // 細く背が高く、背筋が伸びる
+  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, stoop: 0 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
+  gravekeeper: { leg: 0, torso: -0.3, wide: 0.85, deep: 0.85, arm: 0.85, stoop: 1.1 }, // 痩せて猫背
+};
+export function frameOf(l: Look): Frame {
+  return l.age === 'child' ? PLAIN : FRAMES[l.job];
 }
 
 const VARIANTS: Record<NonNullable<Look['variant']>, { skin: number; hi: number; lo: number; shirt: number; pants: number; hair: number }> = {
