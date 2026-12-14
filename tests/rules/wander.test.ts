@@ -134,3 +134,95 @@ describe('さまよう死者（§53）', () => {
     expect(g.undead.some((u) => u.wander)).toBe(false);
   });
 });
+
+describe('さまよう死者の顔ぶれ（§53）', () => {
+  const ruinWithTown = (g: Game) => {
+    const s = g.world.sites.find((o) => o.kind === 'ruin' && o.town != null)!;
+    return { s, town: g.world.history.towns.find((t) => t.id === s.town)! };
+  };
+
+  it('出どころの場所の死に方で顔ぶれが変わる（疫病の町は膨れ屍、砦は空の鎧、見捨てられた町は死霊）', () => {
+    const g = newGame();
+    const { s, town } = ruinWithTown(g);
+    const at = { x: s.x + s.r + 200, y: s.y };
+    town.cause = 'plague';
+    expect(Wander.rosterAt(g, s, at.x, at.y).w.bloated ?? 0).toBeGreaterThan(0);
+    town.cause = 'abandoned';
+    const ab = Wander.rosterAt(g, s, at.x, at.y);
+    expect(ab.w.wraith ?? 0).toBeGreaterThan(0);
+    expect(ab.w.bloated ?? 0).toBe(0);
+    town.kind = 'fort';
+    expect(Wander.rosterAt(g, s, at.x, at.y).elite).toBe('armor');
+    town.cause = 'fire';
+    expect(Wander.rosterAt(g, s, at.x, at.y).variant).toBe('ashen');
+  });
+
+  it('同じ野の区切りは同じ顔ぶれ、区切りが違えば多く出る種類が変わりうる', () => {
+    const g = newGame();
+    const { s, town } = ruinWithTown(g);
+    town.cause = 'plague';
+    const a = Wander.rosterAt(g, s, s.x + 10, s.y + 10), b = Wander.rosterAt(g, s, s.x + 20, s.y + 20);
+    expect(a).toEqual(b);
+    const sigs = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const r = Wander.rosterAt(g, s, s.x + i * 640, s.y);
+      const top = Object.entries(r.w).filter(([k]) => k !== 'zombie').sort((p, q) => q[1]! - p[1]!)[0]?.[0];
+      if (top) sigs.add(top);
+    }
+    expect(sigs.size).toBeGreaterThan(1);
+  });
+
+  it('いちばん強く染み出している場所が出どころになり、這い出す向きはその側に寄る', () => {
+    const g = newGame();
+    const p = wildSpot(g, 0.8);
+    teleport(g, p.x, p.y);
+    const src = Wander.sourceAt(g, p.x, p.y)!;
+    expect(src).toBeTruthy();
+    const toSrc = Math.atan2(src.y - p.y, src.x - p.x);
+    jumpToDusk(g);
+    let toward = 0, all = 0;
+    const seen = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      run(g, 1, { each: () => { g.body.x = p.x; g.body.y = p.y; } });
+      for (const u of wanderers(g)) {
+        if (seen.has(u.id)) continue;
+        seen.add(u.id);
+        all++;
+        const d = Math.abs(((Math.atan2(u.anchor!.y - p.y, u.anchor!.x - p.x) - toSrc + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (d < 1.3) toward++;
+      }
+      // 次の死者が出られるように片付ける。
+      g.undead = g.undead.filter((u) => !u.wander);
+    }
+    expect(all).toBeGreaterThan(5);
+    expect(toward / all).toBeGreaterThan(0.5);
+  });
+
+  it('強さは出どころの場所の手強さに合わせる', () => {
+    const g = newGame();
+    const p = wildSpot(g, 0.8);
+    teleport(g, p.x, p.y);
+    jumpToDusk(g);
+    run(g, 60, { until: () => wanderers(g).length > 0 });
+    const u = wanderers(g)[0];
+    expect(u.power ?? 1).not.toBe(1);
+    expect(u.maxHp).toBeGreaterThan(0);
+  });
+
+  for (const kind of ['zombie', 'skeleton', 'bloated', 'wraith', 'banner', 'armor', 'hanged', 'horse'] as const)
+    it(`顔ぶれの${kind}は、野をさまよい持ち場に入った主人公を追う`, () => {
+      const g = newGame();
+      emptyWorld(g, true);
+      const p = wildSpot(g, 0.8);
+      teleport(g, p.x, p.y);
+      jumpToDusk(g);
+      const u = g.spawnUndead(kind, p.x + 120, p.y, -1);
+      u.wander = true;
+      u.anchor = { x: p.x + 120, y: p.y, r: Wander.HOME_R };
+      const d0 = dist(u.x, u.y, p.x, p.y);
+      run(g, 6, { each: () => { g.body.x = p.x; g.body.y = p.y; } });
+      expect(g.undead.includes(u) || u.deadT > 0).toBe(true);
+      expect(Math.min(dist(u.x, u.y, p.x, p.y), d0)).toBeLessThan(d0 + 1e-6);
+      expect(dist(u.x, u.y, p.x, p.y)).toBeLessThan(d0);
+    });
+});

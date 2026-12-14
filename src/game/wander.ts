@@ -4,14 +4,17 @@
 //   - 夜明けにはほとんど土に沈み、とりわけ濃い野では昼も鈍く残る。倒しても穢れは下がらない。
 //   - 姿を出すのは主人公の近くだけ（目の前では湧かせない）。遠くの旅人が夜に死ぬくじも、この濃さに合わせる（travel.ts）。
 import type { Game } from './game';
-import type { Undead } from './types';
+import type { Undead, Site } from './types';
+import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
-import { N_FREE as N_FREE_ } from '../world/world';
+import { N_FREE as N_FREE_, G_FOREST as G_FOREST_ } from '../world/world';
+import { B_BATTLE, B_SWAMP, B_FARM } from '../world/terrain';
 import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { miasma } from './miasma';
-import { spawn } from './undead';
+import { spawn, variantFor, applyVariant } from './undead';
+import { sitePower } from './expedition';
 // 毎フレーム回る所で使うので手元に写す（CLAUDE.md）。
-const dist = dist_, N_FREE = N_FREE_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
+const dist = dist_, N_FREE = N_FREE_, G_FOREST = G_FOREST_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 場所の穢れが野へ染み出す遠さ（場所の縁から）。 */
 export const REACH = 1500;
@@ -109,25 +112,134 @@ export function update(g: Game, dt: number): void {
   // 上限は、主人公のいる野の濃さで決める（薄い野の縁では少なく、濃い野の奥では多い）。
   const cap = Math.round((night ? CAP_NIGHT : CAP_DAY) * Math.min(1, Math.max(0, (here - at) / (1 - at)) * 1.5 + 0.2));
   if (here < at * 0.6 || countNear(g) >= cap) return;
-  const a = g.rng.range(0, Math.PI * 2), r = g.rng.range(SPAWN_MIN, SPAWN_MAX);
+  // 向きは出どころの場所の側に寄せる（死者がどこから来たかが向きで読めるように）。
+  const near = sourceAt(g, k.x, k.y);
+  const a = near && g.rng.chance(TOWARD) ? Math.atan2(near.y - k.y, near.x - k.x) + g.rng.range(-1, 1) : g.rng.range(0, Math.PI * 2);
+  const r = g.rng.range(SPAWN_MIN, SPAWN_MAX);
   const x = k.x + Math.cos(a) * r, y = k.y + Math.sin(a) * r * 0.8;
   if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return;
   const w = wildAt(g, x, y);
   if (w < at || !g.rng.chance((w - at) / (1 - at) + 0.25)) return;
   if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || inSite(g, x, y)) return;
-  // 濃いほど群れが大きく、骸骨兵が混じる。
+  const src = sourceAt(g, x, y);
+  if (!src) return;
+  const roster = rosterAt(g, src, x, y);
+  // 強さは出どころの場所の手強さ（遠さと穢れの濃さ。§51）。
+  const power = sitePower(g, src) * (0.85 + 0.3 * miasma(g, src) / 100);
+  // ごくまれに、その野の強敵が一体だけさまよう（濃い野の夜だけ）。
+  if (night && roster.elite && w >= ELITE_AT && g.rng.chance(ELITE_CHANCE)) {
+    rise(g, roster.elite, x, y, power);
+    return;
+  }
+  // 濃いほど群れが大きい。
   const n = night ? 1 + (g.rng.chance(w) ? 1 : 0) + (g.rng.chance(w * 0.5) ? 1 : 0) : 1;
   for (let i = 0; i < n; i++) {
     const px = x + g.rng.range(-30, 30), py = y + g.rng.range(-24, 24);
     if (g.world.nav[g.world.cellOf(px, py)] !== N_FREE) continue;
-    const u = spawn(g, g.rng.chance(0.15 + w * 0.3) ? 'skeleton' : 'zombie', px, py, -1);
-    u.wander = true;
-    u.anchor = { x, y, r: HOME_R };
-    // 地面から這い出す（うごめいてから起き上がる）。
-    u.rising = true;
-    u.staggerT = 1.2;
-    g.addFx({ kind: 'dust', x: px, y: py, z: 2, life: 0.8 });
+    const kind = pick(g, roster.w);
+    const u = rise(g, kind, px, py, power, x, y);
+    // 土地の変わり種（夜襲と同じ決め方）。枝絡みは木の間に潜む者なので、野に這い出す者には使わない。
+    const v = kind === 'zombie' ? variantFor(g, g.world.biomeAt(px, py), px, py) : undefined;
+    applyVariant(g, u, v === 'thorn' ? undefined : v ?? roster.variant);
   }
+}
+
+/** 地面から這い出させる（うごめいてから起き上がる）。持ち場は (hx, hy) のまわり。 */
+function rise(g: Game, kind: UndeadKind, x: number, y: number, power: number, hx = x, hy = y): Undead {
+  const u = spawn(g, kind, x, y, -1);
+  u.wander = true;
+  u.anchor = { x: hx, y: hy, r: HOME_R };
+  if (power !== 1) { u.maxHp = u.hp = Math.round(u.maxHp * power); u.power = power; }
+  u.rising = true;
+  u.staggerT = 1.2;
+  g.addFx({ kind: 'dust', x, y, z: 2, life: 0.8 });
+  return u;
+}
+
+// ---- 顔ぶれ（§53：出どころの場所の死に方と土地から） ----
+
+/** 向きを出どころの側に寄せる割合、強敵が出る濃さとくじ。 */
+const TOWARD = 0.7, ELITE_AT = 0.7, ELITE_CHANCE = 0.04;
+/** 野の一区切りの大きさ（区切りごとに多く出る種類を一つ決める）。 */
+const REGION = 640;
+
+/** (x, y) の野へ、いちばん強く穢れを染み出させている場所。 */
+export function sourceAt(g: Game, x: number, y: number): Site | null {
+  let best: Site | null = null, bv = 0;
+  for (const s of g.world.sites) {
+    const d = dist(x, y, s.x, s.y) - s.r;
+    if (d >= REACH) continue;
+    const v = (miasma(g, s) / 100) * (d <= 0 ? 1 : (1 - d / REACH) ** 2);
+    if (v > bv) { bv = v; best = s; }
+  }
+  return best;
+}
+
+export interface Roster {
+  /** 種類ごとの重み（屍者が土台）。 */
+  w: Partial<Record<UndeadKind, number>>;
+  /** その野でまれにさまよう強敵。 */
+  elite?: UndeadKind;
+  /** 土地に変わり種がない時の、出どころの死に方の変わり種（焼け落ちた町の灰被りなど）。 */
+  variant?: UndeadVariant;
+}
+
+/**
+ * 出どころの場所 s から (x, y) の野に這い出す者の顔ぶれ。
+ * 死に方：疫病の町は膨れ屍、群れに呑まれた町と砦は骸骨兵、焼けた町は灰被り、見捨てられた町と修道院は死霊。
+ * 場所：古戦場と千の剣の野は骸骨兵・旗持ち・空の鎧、処刑場と首吊りの巨木は吊られ屍、宿場と畑の跡は屍馬。
+ * 土地：沼は死霊と膨れ屍。世界の性格（死霊・骸骨兵の多い世界）も掛ける。区切りごとに一つの種類を多くする。
+ */
+export function rosterAt(g: Game, s: Site, x: number, y: number): Roster {
+  const w: Partial<Record<UndeadKind, number>> = { zombie: 1, skeleton: 0.15 };
+  const add = (k: UndeadKind, v: number) => { w[k] = (w[k] ?? 0) + v; };
+  let elite: UndeadKind | undefined, variant: UndeadVariant | undefined;
+  const town = s.town != null ? g.world.history.towns.find((t) => t.id === s.town) : undefined;
+  if (s.kind === 'graveyard') add('skeleton', 0.25);
+  if (town && s.kind === 'ruin') {
+    if (town.cause === 'plague') add('bloated', 0.35);
+    if (town.cause === 'horde') add('skeleton', 0.3);
+    if (town.cause === 'fire') variant = 'ashen';
+    if (town.cause === 'abandoned') add('wraith', 0.2);
+    if (town.kind === 'fort') { add('skeleton', 0.3); elite = 'armor'; }
+    if (town.kind === 'abbey') add('wraith', 0.2);
+    if (town.kind === 'inn' || town.kind === 'mill') elite ??= 'horse';
+  }
+  if (s.special === 'swords') { add('skeleton', 0.6); add('banner', 0.06); elite = 'armor'; }
+  if (s.special === 'gallows' || s.special === 'hangtree') add('hanged', 0.3);
+  if (s.special === 'inn') elite = 'horse';
+  if (s.special === 'manor') add('wraith', 0.25);
+  const b = g.world.biomeAt(x, y);
+  if (b === B_BATTLE || s.biome === B_BATTLE) { add('skeleton', 0.5); add('banner', 0.04); elite ??= 'armor'; }
+  if (b === B_SWAMP) { add('wraith', 0.2); add('bloated', 0.12); }
+  if (b === B_FARM) elite ??= 'horse';
+  const m = g.world.mods;
+  if (w.skeleton) w.skeleton *= m.skeletonMul;
+  if (w.wraith) w.wraith *= m.wraithMul;
+  // 吊られ屍は木に吊られる者なので、木のない野では屍者に戻す。
+  if (w.hanged && g.world.groundAt(x, y) !== G_FOREST) { add('zombie', w.hanged); delete w.hanged; }
+  // その区切りの顔：屍者のほかの種類から一つ、区切りとシードで決めて多くする（同じ野は同じ顔ぶれ）。
+  const others = (Object.keys(w) as UndeadKind[]).filter((k) => k !== 'zombie' && (w[k] ?? 0) > 0).sort();
+  if (others.length) {
+    const h = hash(Math.floor(x / REGION), Math.floor(y / REGION), g.world.seed);
+    const sig = others[Math.floor(h * others.length) % others.length];
+    w[sig] = (w[sig] ?? 0) * 2.5;
+  }
+  return { w, elite, variant };
+}
+
+function pick(g: Game, w: Partial<Record<UndeadKind, number>>): UndeadKind {
+  let sum = 0;
+  for (const k in w) sum += w[k as UndeadKind] ?? 0;
+  let r = g.rng.next() * sum;
+  for (const k in w) { r -= w[k as UndeadKind] ?? 0; if (r < 0) return k as UndeadKind; }
+  return 'zombie';
+}
+
+function hash(a: number, b: number, c: number): number {
+  let h = (a * 374761393 + b * 668265263 + c * 2246822519) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** 夜明け：昼も残るほど濃い野にいない者は土に沈む。残ると決めた者は true を返さない。 */
