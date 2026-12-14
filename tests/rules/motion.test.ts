@@ -726,6 +726,19 @@ describe('前の行動の姿を引きずらない', () => {
     expect(Motion.groundPose(g, a).pose).toBe('idle');
     expect(Motion.groundPose(g, b).pose).toBe('idle');
   });
+
+  test('打たれた直後に集落が数字に畳まれても、のけぞった姿のまま立っていない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    r.inside = null;
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('hurt');
+    teleport(g, s.x + 5000, s.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(Motion.groundPose(g, r).pose).toBe('idle');
+  });
 });
 
 describe('打たれた住民はのけぞる', () => {
