@@ -846,7 +846,7 @@ function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
  * 切妻の板屋根を、焼く時に斜面へ細かく削る形にする。slipLo・slipHi は棟より座標の小さい側・大きい側の斜面で、
  * 軒に近い板がずり下がった所（棟に沿った範囲）。妻壁は屋根の一番下の層まで上げない（gables の under を 1 に）。
  */
-function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number): NonNullable<VoxelModel['shingleRoof']> {
+export function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number): NonNullable<VoxelModel['shingleRoof']> {
   const alongX = spec.axis === 'x';
   const a0 = alongX ? spec.y0 : spec.x0, a1 = alongX ? spec.y1 : spec.x1;
   // 棟は屋根の幅の真ん中（ボクセルの境に来ることもある）。

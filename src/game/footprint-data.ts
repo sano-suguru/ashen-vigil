@@ -14,7 +14,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'storehouse': [32, 24, 2.5, 'AAAAAAAAAAf8//8//P//P/z//z/8//8//P//P/z//z/8//8//P//P/z//3/8//9//P//P/z//z/8//8//P//P/z//z/8//8//P//P/z//z+AAcAAgAEAAAAAAAAAAAAA'],
   'well': [12, 12, 2.5, 'AAAP////////////////8AAA'],
   'watchtower': [16, 16, 2.5, 'AAD+f/5//n/+f/5//n/+f/5//n/+f/5//n/+f/5/wAM='],
-  'brazier': [9, 9, 2.5, 'EPj48/ffnz8+EAA='],
+  'brazier': [9, 9, 2.5, 'OPz5+///vz9/OAA='],
   'noticeboard': [12, 4, 2.5, '////////'],
   'smithy': [34, 26, 2.5, '//8/APz//wDw////wf///3///////f////f////f////f//////9////9////9///w8A//8/APz//wDw//8DwP///wf///8//P//f/D//wPA//8PAP//PwD8//8A8P//O8D//w8A//8/AAAAAAAA'],
   'ashstele': [12, 8, 2.5, 'AAAAAAAP8AAPAAAA'],

@@ -1,8 +1,8 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
-import { VoxelModel, shade, pick, withMat, MAT } from '../render/voxel';
+import { VoxelModel, shade, pick, withMat, matOf, MAT } from '../render/voxel';
 import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE } from '../game/constants';
-import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, type Face, type RoofSpec } from './models';
+import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, fineShingleRoof, type Face, type RoofSpec, type RoofInfo } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
   if (j % 4 === 3) return 0x2a2826; // 鉛の横桟
@@ -505,8 +505,9 @@ export function townhouse(v: number): VoxelModel {
   const m = townhouseWhole(shape);
   const { wallTop, lean } = thDims(shape);
   if (harm === 1) ruinRoof(m, 1131 + shape * 13, wallTop + 1);
-  if (harm === 2) burnOut(m, 1171 + shape * 13, wallTop + 1);
+  if (harm === 2) { burnOut(m, 1171 + shape * 13, wallTop + 1); m.shingleRoof = undefined; }
   if (lean) shearX(m, TH_GF, wallTop, lean);
+  if (m.shingleRoof) m.shingleRoof.ridge += lean; // 屋根は傾いた上の階ごとずれる
   return m;
 }
 
@@ -571,6 +572,74 @@ function burnOut(m: VoxelModel, S: number, wallTop: number): void {
   charBeam(m, [m.w - 3, Math.round(m.d * 0.25), 6], [3, Math.round(m.d * 0.6), 0], 0.5);
 }
 
+/**
+ * 町家の屋根の揺らぎ。どれもこの家の事情から付ける（棟は南北に通り、斜面は東と西を向く）。
+ * - 棟のたわみ：古い家で、棟木が支えのない中ほどで下がる。傾いた家ほど深い。
+ * - ずれた屋根材：傾いて下がった側の斜面ほど、スレートが段の縁からずれて一つ先まで重なる。
+ *   板屋根は焼く時に斜面へ削り（村の倉庫と同じ）、下がった側の軒の板が中ほどでずり下がる。
+ * - 煙突の下：煤の筋が棟から軒へ流れる。
+ * - 裏（北の妻寄り）：裏の小路は日が当たらず、軒寄りに苔が付く。
+ * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
+ */
+function townhouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, kind: 'slate' | 'shingle', s: number, lean: number, chim: { x0: number; y0: number; x1: number; y1: number }): void {
+  const roofMat = kind === 'slate' ? MAT.slate : MAT.shingle;
+  const isRoof = (c: number) => !!c && matOf(c) === roofMat;
+  const ridgeX = (r.x0 + r.x1) / 2, peak = info.top(Math.round(ridgeX), r.y0);
+  const top = (x: number, y: number) => info.top(x, y);
+  const down = lean >= 0 ? 1 : -1; // 下がった側（東が +1）
+  const ya = r.y0 + Math.round((r.y1 - r.y0) * 0.25), yb = r.y0 + Math.round((r.y1 - r.y0) * 0.75);
+  if (kind === 'shingle') {
+    // 下がった側の軒の板が、たわんだ中ほどでずり下がる。
+    const slip: [number, number] = [ya + 1 + Math.floor(hh(1, 2, 3, s) * 3), yb - 1 - Math.floor(hh(2, 3, 4, s) * 3)];
+    m.shingleRoof = fineShingleRoof(r, info, down < 0 ? slip : [0, 0], down > 0 ? slip : [0, 0], 17 + (s % 11));
+  }
+  // 棟のたわみ：中ほどの棟寄りの層を、たわみの深さだけ除く。
+  const depth = Math.abs(lean) >= 2 ? 2 : 1;
+  for (let y = ya; y <= yb; y++) {
+    const k = Math.round(depth * Math.sin(Math.PI * (y - ya) / (yb - ya)));
+    if (k <= 0) continue;
+    for (let x = r.x0; x <= r.x1; x++)
+      for (let z = peak; z > peak - k; z--) if (isRoof(m.get(x, y, z)) && z > top(x, y) - info.thick + 1) m.put(x, y, z, 0);
+  }
+  // 段の縁のずれ（スレートだけ。板屋根は焼く時に削る）。
+  if (kind === 'slate')
+    for (const dir of [-1, 1]) {
+      const p = dir === down ? 0.3 : 0.07;
+      for (let x = Math.round(ridgeX) + dir; x > r.x0 && x < r.x1; x += dir) {
+        const xe = x + dir;
+        if (xe <= r.x0 || xe >= r.x1) break;
+        for (let y = r.y0 + 1; y < r.y1; ) {
+          const on = hh(x, y, 6, s) < p;
+          const len = 1 + (hh(x, y, 5, s) < 0.4 ? 1 : 0);
+          for (let i = 0; i < len && y + i < r.y1; i++) {
+            const yy = y + i, z = m.get(x, yy, top(x, yy)) ? top(x, yy) : -1;
+            if (!on || z < 0 || top(xe, yy) !== z - 1 || m.get(xe, yy, z) || !m.get(xe, yy, z - 1)) continue;
+            const c = m.get(x, yy, z);
+            if (isRoof(c)) m.put(xe, yy, z, withMat(shade(c & 0xffffff, 0.92), roofMat));
+          }
+          y += len + 1 + Math.floor(hh(x, y, 7, s) * 3);
+        }
+      }
+    }
+  // 色：煙突の下の煤の筋と、裏の軒寄りの苔。屋根の柱の層をみな塗る。
+  const chSide = (chim.x0 + chim.x1) / 2 < ridgeX ? -1 : 1;
+  for (let y = r.y0; y <= r.y1; y++)
+    for (let x = r.x0; x <= r.x1; x++) {
+      const below = (x - ridgeX) * chSide > 0 && y >= chim.y0 && y <= chim.y1 + 1 && hh(x >> 1, y, 8, s) < 0.75;
+      const eave = Math.abs(x - ridgeX) / ((r.x1 - r.x0) / 2);
+      const moss = y < r.y0 + 6 && eave > 0.45 && vn(x, y, 0, 3, s + 11) > 0.8 - 0.04 * (r.y0 + 6 - y);
+      if (!below && !moss) continue;
+      for (let z = top(x, y) + 1; z > top(x, y) - info.thick; z--) {
+        const c = m.get(x, y, z);
+        if (!isRoof(c)) continue;
+        let col = c & 0xffffff;
+        if (below) col = mix(col, pick(C.char, x, y, z), 0.55);
+        if (moss) col = mix(col, pick(C.moss, x, y, 0), 0.45);
+        m.put(x, y, z, withMat(jit(col, x, y, z, 0.03, s), roofMat));
+      }
+    }
+}
+
 function townhouseWhole(v: number): VoxelModel {
   const S = 1101 + v * 17;
   const { floors, fw, dep, jet } = thDims(v);
@@ -610,11 +679,13 @@ function townhouseWhole(v: number): VoxelModel {
   // 屋根：棟を南北に通し、妻を通りへ。
   const rs: RoofSpec = { x0: x0 - 1, y0: fy0 - 1, x1: x1 + 1, y1: fy1 + 1, z0: top, axis: 'y', slope: 1.45, color: roofColor(roofK, S, 0.3) };
   const ri = roof(m, rs);
+  const chx = (v % 2) ? x0 + 1 : x1 - 2;
+  townhouseRoof(m, rs, ri, roofK, S + 9, thDims(v).lean, { x0: chx, y0: fy0 + 3, x1: chx + 1, y1: fy0 + 4 });
   gables(m, rs, ri, x0, fy0, x1, fy1, top + 1, (u, z, x, y) => {
     const mid = (x1 - x0) / 2;
     if (Math.abs(u - mid) < 0.6 || z === top + 1 || (z - top) % 5 === 0) return timberC(x, y, z);
     return tintPlaster(x, y, z, tint, S + 3);
-  });
+  }, m.shingleRoof ? 1 : 0);
   // 一階：店の戸口と、跳ね上げの店先の板。
   const cx = Math.floor((x0 + x1) / 2);
   doorAt(m, 's', x0 + 2, yFront, 0, 3, 5, { step: C.stoneDark[0] });
@@ -637,7 +708,6 @@ function townhouseWhole(v: number): VoxelModel {
   // 屋根窓と煙突
   const dz = ri.top(cx, Math.round((fy0 + fy1) / 2));
   windowAt(m, 's', cx - 1, fy1 + 1, top + 3, { w: 2, h: 2, frame: C.timber[0], lit: false });
-  const chx = (v % 2) ? x0 + 1 : x1 - 2;
   chimney(m, chx, fy0 + 3, chx + 1, fy0 + 4, top - 2, dz + 2, S + 2);
   // 看板（型ごとに）：鉄の腕に吊った板
   if (v % 3 !== 2) {
