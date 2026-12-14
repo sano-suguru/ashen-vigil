@@ -515,7 +515,7 @@ export interface Undead {
   leaveT?: number;
   /** 死者の荷車（設計書 §28）：load は積んだ亡骸の数、unloadT は次の亡骸を降ろすまでの経過、cartA は進む向き（ラジアン）、
    * halted は引き手が倒れて止まった。hitch は荷車を引く屍者が繋がれている荷車の ID と、左右の受け持ち（-1・1）。
-   * rising は荷車から降ろされた亡骸が、地面でうごめいてから起き上がるところ。 */
+   * rising は地に伏せた姿でうごめいてから起き上がるところ（荷車から降ろされた亡骸・弔われなかった亡骸・地面から這い出す者）。 */
   load?: number;
   unloadT?: number;
   cartA?: number;

@@ -119,6 +119,10 @@ describe('弔われない死者', () => {
     expect(risen).toBeDefined();
     expect(v.rest).toBe('risen');
     expect(Funeral.risenName(g, risen!.rid)).toContain(v.name);
+    // 伏せた姿でうごめいてから立ち上がる
+    expect(risen!.rising).toBe(true);
+    run(g, Funeral.RISE_SECONDS + 0.2, { each });
+    expect(risen!.rising).toBeUndefined();
     damageUndead(g, risen!, 999, 0, 0);
     expect(v.rest).toBe('slain');
     expect(g.remains.some((r) => r.rid === v.id)).toBe(true);
