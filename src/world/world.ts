@@ -242,6 +242,10 @@ const SLOPE_RING_W = 0.3;
 const RING_ROAD_GAP = 12, RING_ROAD_COST = 400;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
 const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]] as const;
+// 道筋を探す時に向きごとに引く値（ずれ・長さ・桂馬の間のマスのずれ）。探す繰り返しの中で毎回計算しない。
+const ROAD_DX = Int8Array.from(ROAD_NB, (o) => o[0]), ROAD_DY = Int8Array.from(ROAD_NB, (o) => o[1]);
+const ROAD_LEN = Float64Array.from(ROAD_NB, (o) => Math.hypot(o[0], o[1]));
+const ROAD_MX = Int8Array.from(ROAD_NB, (o) => Math.round(o[0] / 2)), ROAD_MY = Int8Array.from(ROAD_NB, (o) => Math.round(o[1] / 2));
 
 /** 道の道筋の最小ヒープ。 */
 class RoadHeap {
@@ -1932,7 +1936,7 @@ export class World {
     const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
     const heap = new RoadHeap();
     const tcx = t % TW, tcy = (t - tcx) / TW;
-    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; return Math.hypot(kx - tcx, ky - tcy) * 0.45; };
+    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy) * 0.45; };
     g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
     while (heap.size) {
       const c = heap.pop();
@@ -1941,14 +1945,14 @@ export class World {
       seen[c] = shut;
       const cx = c % TW, cy = (c - cx) / TW;
       for (let j = 0; j < 16; j++) {
-        const ox = ROAD_NB[j][0], oy = ROAD_NB[j][1], nx = cx + ox, ny = cy + oy;
+        const nx = cx + ROAD_DX[j], ny = cy + ROAD_DY[j];
         if (nx < 1 || ny < 1 || nx >= TW - 1 || ny >= TH - 1) continue;
         const k = nx + ny * TW;
         if (seen[k] === shut || cost[k] === Infinity) continue;
         // 桂馬の向きは、間のマスの値段も数える（水や崖の角を飛び越えないように）。
         let mid = cost[k];
-        if (j >= 8) { const m = cx + Math.round(ox / 2) + (cy + Math.round(oy / 2)) * TW; mid = cost[m]; if (mid === Infinity) continue; }
-        const step = Math.hypot(ox, oy) * (cost[c] + cost[k] + mid * (j >= 8 ? 1 : 0)) / (j >= 8 ? 3 : 2) * (used[k] ? 0.45 : 1);
+        if (j >= 8) { const m = cx + ROAD_MX[j] + (cy + ROAD_MY[j]) * TW; mid = cost[m]; if (mid === Infinity) continue; }
+        const step = ROAD_LEN[j] * (cost[c] + cost[k] + mid * (j >= 8 ? 1 : 0)) / (j >= 8 ? 3 : 2) * (used[k] ? 0.45 : 1);
         const ng = g[c] + step;
         if (ng < gOf(k)) { g[k] = ng; from[k] = c; seen[k] = open; heap.push(k, ng + hfn(k)); }
       }
