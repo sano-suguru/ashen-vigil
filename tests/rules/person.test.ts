@@ -1,6 +1,7 @@
 // 人の姿（src/art/person.ts）：どの体も、すべての姿を描ける（姿を足した時に、ある体だけ描けない抜けを出さない）。
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
+import { residentFigure } from '../../src/art/figures';
 
 const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
 const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
@@ -32,6 +33,14 @@ describe('高い所の主人公の姿', () => {
     expect(heroAloftPose({ ...at, shooting: true, hurt: true })).toBe('aim');
     expect(heroAloftPose({ ...at, ladder: true, climbing: true, hurt: true })).toBe('climb');
     expect(heroAloftPose({ ...at, climbing: true, hurt: true })).toBe('stairs');
+  });
+});
+
+describe('倒れ伏した姿（§45）', () => {
+  test('騎士でない主人公は、倒れ伏しても鍛冶場の鎧と包帯をそのまま着ている', () => {
+    const mark = { bandage: true };
+    const b: Body = { kind: 'armed', look, off: 'shield', weapon: 'sword', armor: 2, sick: false, mark };
+    expect(personFigure(b, 'fallen', { frame: 1, step: 4 })).toBe(residentFigure(look, 4, 'fallen', 1, false, undefined, undefined, mark, 2));
   });
 });
 

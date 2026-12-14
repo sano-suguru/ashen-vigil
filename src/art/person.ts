@@ -54,7 +54,7 @@ const up = (p: ResPose, hold?: Hold) => (b: Of<'armed'>, a: PoseArgs): Sprite =>
 const ARMED: Table<'armed'> = {
   idle: hf('idle'), walk: hf('walk'), attack: hf('attack'), attack2: hf('attack2'), attack3: hf('attack3'),
   block: hf('block'), dodge: hf('dodge'), hurt: hf('hurt'), down: hf('down'),
-  fallen: (b, a) => residentFigure(b.look, a.step, 'fallen', a.frame, b.sick), // 住民と同じもがく姿（§45）
+  fallen: up('fallen'), // 住民と同じもがく姿（§45）。鍛冶場の鎧と包帯はそのまま
   work: (b, a) => heroWorkFigure(b.look, a.hold, a.step, a.frame, b.armor, b.sick, b.mark),
   climb: up('climb'), stairs: up('walk'),
   bowIdle: up('idle', 'bow'), aim: up('attack', 'bow'), bowHurt: up('hurt', 'bow'), bowWalk: up('walk', 'bow'),
