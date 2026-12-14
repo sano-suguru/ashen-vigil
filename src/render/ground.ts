@@ -375,6 +375,8 @@ const PAL: Record<number, RGB[]> = {
 /** 地面の種類ごとの色を [r, g, b, r, g, b, …] に並べたもの（PAL のない種類は草地の色）。 */
 const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat()));
 
+/** 耕された畑の畝の向きを揃える角度の区切り。 */
+const TILL_STEP = Math.PI / 36;
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
 const KEEP = 96;
 /**
@@ -615,8 +617,9 @@ class ChunkBake {
       }
       // 耕された畑：都から外へ伸びる畝（短冊の向き）。畝の背に作物の緑が並び、溝は暗い土。
       if (g === G_TILLED) {
-        const dx = x - holy.x, dy = y - holy.y, l = Math.hypot(dx, dy) || 1;
-        const across = (x * -dy + y * dx) / l, row = ((across % 4) + 4) % 4;
+        // 畝の向きは、都から外へ向かう向きを角度の区切りごとに一つにする（一枚の畑の中で畝がまっすぐ並ぶ）。
+        const a = Math.round(Math.atan2(y - holy.y, x - holy.x) / TILL_STEP) * TILL_STEP;
+        const across = -x * Math.sin(a) + y * Math.cos(a), row = ((across % 4) + 4) % 4;
         // 作物の色は畑のまとまりごとに、若い緑と実った麦の黄で分ける（一様にしない）。
         const ripe = valueNoise(x / 150, y / 150, seed + 179) > 0.55;
         const cr = ripe ? 138 : 92, cg = ripe ? 118 : 116, cb = ripe ? 62 : 56;
