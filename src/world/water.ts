@@ -3,7 +3,7 @@
 // 各マスの水が流れ込む先を決める。その流れに沿って雨を集め、集まった量の多いマスを川にする。抜け道のない窪みは湖になる。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_ } from '../core/math';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
 import { TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
 // テストは読み込んだ値を使うたびに問い合わせる形に書き換えるので、繰り返しの中で使う物は手元に写す（tools/README.md）。
 const fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
@@ -315,7 +315,7 @@ function findLakes(h: Float32Array, filled: Float32Array, comp: Int32Array, outl
   });
   // 深くて広い窪みから。湖どうしは離す。
   cand.sort((p, q) => basins[q.comp].depth * q.r - basins[p.comp].depth * p.r);
-  const max = Math.round(1.2 * opts.wet + 0.3);
+  const max = Math.round((1.2 * opts.wet + 0.3) * AREA_K);
   const res: Lake[] = [];
   for (const l of cand) {
     if (res.length >= max) break;

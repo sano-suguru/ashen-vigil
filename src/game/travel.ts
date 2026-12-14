@@ -5,7 +5,7 @@ import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types
 import { dist } from '../core/math';
 import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
-import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL } from './constants';
+import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL, AREA_K } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity, tier } from './village';
@@ -46,7 +46,7 @@ export function followers(g: Game): Resident[] {
 export const WAIT_DAYS = 3;
 
 /** 旅の道を探すマスの上限（地図のほぼ全体）。 */
-const PATH_MAX = 400000;
+const PATH_MAX = Math.round(400000 * AREA_K);
 /** 旅の経路探索で、1 フレームに調べるマスの数。遠い道は何フレームかに分けて引く。 */
 const PLAN_NODES = 2000;
 /** 道を待つ旅人が多い時に、1 フレームの量を何人分まで増やすか。 */

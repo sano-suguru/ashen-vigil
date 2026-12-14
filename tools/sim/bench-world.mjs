@@ -25,5 +25,5 @@ for (const s of scales) {
 const ctx2d=new Proxy({},{get:(_t,p)=>p==='createImageData'?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):p==='measureText'?()=>({width:10}):()=>{},set:()=>true});
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>ctx2d})};
 await import(process.argv[2]);`);
-  process.stdout.write(execFileSync('node', ['--max-old-space-size=4096', boot, pathToFileURL(out).href], { encoding: 'utf8' }));
+  process.stdout.write(execFileSync('node', ['--max-old-space-size=4096', '--expose-gc', boot, pathToFileURL(out).href], { encoding: 'utf8' }));
 }
