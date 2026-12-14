@@ -48,50 +48,23 @@ describe('木は切り株から生えて育つ', () => {
     expect(Growth.growScale(p.grow)).toBe(1);
   });
 
-  test('主人公から遠くて止まっている獣は、若木が育ちきるのを妨げない（近くの獣は妨げる）', () => {
+  test('遠くで止まっている獣（倒れた獲物も）の立つ所には、木が育ちきらない（§31。主人公が近づき、獣がどけば育つ）', () => {
     const g = newGame();
     notWinter(g);
     const w = g.world;
     const far = (x: number, y: number) => Math.max(Math.abs(x - g.body.x), Math.abs(y - g.body.y)) > 2600;
-    const i = w.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && far(p.x, p.y) && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
-    const p = w.props[i];
-    p.kind = 'stump';
-    p.amount = 0;
-    w.clearProp(i);
-    p.kind = 'tree';
-    p.grow = 0.99;
-    g.animals.push({ id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 40, vx: 0, vy: 0, state: 'idle', t: 5, anim: 0, homeX: p.x, homeY: p.y });
-    Growth.onDawn(g);
-    expect(p.grow).toBe(1);
-    // 主人公がそばにいれば、獣は動いているので、立ち去るまで待つ。
-    const j = farTree(g);
-    const q = w.props[j];
-    q.kind = 'stump';
-    q.amount = 0;
-    w.clearProp(j);
-    q.kind = 'tree';
-    q.grow = 0.99;
-    g.body.x = q.x + 100; g.body.y = q.y;
-    g.animals.push({ id: g.id(), kind: 'deer', x: q.x, y: q.y, heading: 0, hp: 40, vx: 0, vy: 0, state: 'idle', t: 5, anim: 0, homeX: q.x, homeY: q.y });
-    Growth.onDawn(g);
-    expect(q.grow).toBeLessThan(1);
-  });
-
-  test('遠くで倒れている獲物の上には、木が育ちきらない（狩人が後で取りに来られるように）', () => {
-    const g = newGame();
-    notWinter(g);
-    const w = g.world;
-    const far = (x: number, y: number) => Math.max(Math.abs(x - g.body.x), Math.abs(y - g.body.y)) > 2600;
-    const i = w.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && far(p.x, p.y) && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
-    const p = w.props[i];
-    p.kind = 'stump';
-    p.amount = 0;
-    w.clearProp(i);
-    p.kind = 'tree';
-    p.grow = 0.99;
-    g.animals.push({ id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down', t: 5, anim: 0, homeX: p.x, homeY: p.y });
-    Growth.onDawn(g);
-    expect(p.grow).toBeLessThan(1);
+    for (const state of ['idle', 'down'] as const) {
+      const i = w.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && far(p.x, p.y) && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
+      const p = w.props[i];
+      p.kind = 'stump';
+      p.amount = 0;
+      w.clearProp(i);
+      p.kind = 'tree';
+      p.grow = 0.99;
+      g.animals.push({ id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: state === 'down' ? 0 : 40, vx: 0, vy: 0, state, t: 5, anim: 0, homeX: p.x, homeY: p.y });
+      Growth.onDawn(g);
+      expect(p.grow).toBeLessThan(1);
+    }
   });
 
   test('育ちきった木は、そのマスだけを塞ぎ（建物を含めた通行も）、屍者の進路を計算し直させる', () => {
