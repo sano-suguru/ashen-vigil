@@ -4062,7 +4062,7 @@ export class Renderer {
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
     // 武器を手に立つ者（戦う・見張り・夜の夜番）は、主人公と同じ姿で、反対の手に丸盾か松明を持つ（hands.ts。§44）。
-    const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack') && Hands.armed(g, r) ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
+    const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack' || pose === 'hurt') && Hands.armed(g, r) ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
     const rsp = armedSp ?? residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark);
     this.drawSprite(rsp, r.x, r.y, 0, 1, r.hurtT > 0);
     this.rememberCast(r, rsp, pose !== 'down' && pose !== 'fallen');
@@ -4459,12 +4459,12 @@ export class Renderer {
     this.aloftClip = null;
   }
   /** 武器を手に立つ住民の姿（主人公と同じ組み立て）：連撃の段ごとの振り、気づいた振りかぶりには盾を構える。 */
-  private armedFigure(g: Game, r: Resident, step: number, pose: 'idle' | 'walk' | 'attack', frame: number, aim: -1 | 1 | undefined, mark: { hurt: boolean; bandage: boolean }, time: number): Sprite {
+  private armedFigure(g: Game, r: Resident, step: number, pose: 'idle' | 'walk' | 'attack' | 'hurt', frame: number, aim: -1 | 1 | undefined, mark: { hurt: boolean; bandage: boolean }, time: number): Sprite {
     const torch = holdsTorch(g, 'r' + r.id);
     let kp: KnPose = pose;
     if (pose === 'attack') kp = ATTACK_POSE[r.combo ?? 0] ?? 'attack';
-    // 振りかぶりに気づいて構えている間（弾く・盾で受ける）は、盾を掲げる。松明を持つ手では構えない。
-    if (r.state === 'fight' && r.attackT <= 0 && !torch && Brawl.guarding(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) { kp = 'block'; frame = 0; }
+    // 振りかぶりに気づいて構えている間（弾く・盾で受ける）は、盾を掲げる。松明を持つ手では構えない。打たれてのけぞる間は構えを見せない。
+    if (pose !== 'hurt' && r.state === 'fight' && r.attackT <= 0 && !torch && Brawl.guarding(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) { kp = 'block'; frame = 0; }
     // 跳び退いている間は、主人公と同じ回避の姿。
     if (r.dodge) { kp = 'dodge'; frame = dodgeFrame(r.dodge, r.heading); }
     return heroFigure(r.look, torch ? 'torch' : 'shield', armsOf(r.job, r.age).kind, step, kp, frame, 0, r.infectedDay != null, aim, mark, pose === 'walk' ? undefined : Math.floor(time * 8) + r.id);

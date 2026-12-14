@@ -228,6 +228,8 @@ if (view === 'stack') {
   // 実った畑の刈り入れ（穂を束ねて引き抜く）。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'reap', hold: 'reap' }]);
   extra.push(['idle', 0, { label: 'stand' }]);
+  // 打たれてのけぞる。
+  extra.push(['hurt', 0, { label: 'recoil' }]);
   extra.push(['idle', 0, { label: 'hurt', mark: { hurt: true } }]);
   for (let f = 0; f < 4; f++) extra.push(['walk', f, { label: 'hurt', mark: { hurt: true } }]);
   extra.push(['idle', 0, { label: 'bandage', mark: { bandage: true } }]);

@@ -11,7 +11,7 @@ import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, standSpot, teleport, toDay } from '../helpers/game';
 import { ringR } from '../../src/game/ring';
-import { leave as leaveOf } from '../../src/game/residents';
+import { leave as leaveOf, hurtResident } from '../../src/game/residents';
 
 function village(g: Game): Settlement {
   noRaids(g);
@@ -725,5 +725,31 @@ describe('前の行動の姿を引きずらない', () => {
     expect(g.detailed.has(s.id)).toBe(false);
     expect(Motion.groundPose(g, a).pose).toBe('idle');
     expect(Motion.groundPose(g, b).pose).toBe('idle');
+  });
+});
+
+describe('打たれた住民はのけぞる', () => {
+  test('働いている住民は、打たれた直後にのけぞり、間もなく元の姿へ戻る', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    atWork(g, s, r, 'chop'); r.state = 'work';
+    expect(Motion.groundPose(g, r).pose).toBe('work');
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('hurt');
+    r.hurtT = Math.max(0, r.hurtT - 0.29);
+    expect(Motion.groundPose(g, r).pose).toBe('work');
+  });
+
+  test('振っている最中に打たれた住民は、振りを止めた姿にしない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    r.inside = null; r.state = 'fight'; r.attackT = 0.2;
+    expect(Motion.groundPose(g, r).pose).toBe('attack');
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('attack');
   });
 });

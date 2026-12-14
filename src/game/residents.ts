@@ -3197,7 +3197,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   if (r.down) { Downed.struckDown(g, r, by); return; }
   // 健康（r.hp）は体の大きさに対する割合なので、受けた傷は体の大きさで割る（主人公と同じ体で、同じ一撃が同じだけ効く。§44）。
   r.hp -= dmg * 100 / bodyOf(r.job, r.age).hp;
-  r.hurtT = 0.3;
+  r.hurtT = Motion.HURT_T;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
   if (roused?.has(r.id)) roused.set(r.id, true);
