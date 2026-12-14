@@ -4,6 +4,7 @@ import { newGame, jumpToDusk, jumpToDawn, reload } from '../helpers/game';
 import { G_HOLY, G_PAVE } from '../../src/world/world';
 import { HOLY_WALL, HOLY_LAND, RING_R } from '../../src/game/constants';
 import * as Wander from '../../src/game/wander';
+import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
 
 const holyOf = (g: Game) => g.settlements.find((s) => s.holy)!;
@@ -84,6 +85,8 @@ describe('世界の中の聖都', () => {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
       const r = HOLY_WALL + RING_R;
       expect(g.world.settlementRoom(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r)).toBe(false);
+      // 人の土地のどこにも（寄せた村から離れた所でも）開かない。
+      for (const d of [HOLY_WALL + RING_R + 120, HOLY_WALL + HOLY_LAND - 40]) expect(Places.roomFor(g, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d)).toBe(false);
     }
   });
 

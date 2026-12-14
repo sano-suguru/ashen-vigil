@@ -4,7 +4,7 @@ import type { SfxName } from '../audio/audio';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { RING_R, RING_RADII, RAID_RANGE, FIELD_R } from './constants';
+import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -545,6 +545,8 @@ export function roomFor(g: Game, x: number, y: number): boolean {
     if (!s.fallen && d < 760) return false;
     if (s.fallen && d < 400 && d > 10) return false;
   }
+  // 聖都のまわりの人の土地には、新しい集落を開かない（寄りかかって暮らす村は、世界の始まりに寄せた二つだけ。§34）。
+  if (g.world.nearHoly(x, y, HOLY_LAND)) return false;
   for (const st of g.world.sites) {
     if (st.purified) continue;
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
