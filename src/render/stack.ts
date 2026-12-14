@@ -601,6 +601,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const detail = res >= 2;
   const roof = m.shingleRoof;
   const courses = roof && res >= 2 ? shingleCourses(roof, res) : null;
+  const hold = roof?.rafters && courses ? rafterHold(roof, res) : null;
   const tilt = roof ? Math.atan(roof.slope) : 0;
   // 棟が東西に通る屋根は、棟を横切る向き（across）が y、棟に沿う向きが x になる。
   // 視線は層の中を (s, c) の向きに進むので、その成分も入れ替える。
@@ -816,16 +817,26 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // 妻壁の間で棟が緩く沈む。軒に近づくほどたわみを小さくする。
           const t = 2 * (ll - roof.lo) / (roof.hi - roof.lo) - 1;
           const sag = 0.95 * (1 - t * t) * (1 - 0.75 * Math.abs(dA) / roof.halfWidth);
-          const height = (roof.peak - sag - drop - Math.abs(dA) * roof.slope) * res;
-          const depth = height - lz;
-          if (depth < 0) continue;
+          const plane = (roof.peak - sag - drop - Math.abs(dA) * roof.slope) * res;
           // 各層で拾った位置を視線に沿って屋根の斜面に戻す。
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
           const side = dA < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
           const span = SQ + side * rayA * roof.slope;
-          const travel = span < 0.25 ? 0 : depth / span;
-          const across = Math.max(0, side * (dA * res + rayA * travel));
-          const alongRoof = ll * res + rayL * travel;
+          // 垂木が支えても平らな斜面より上には出ないので、そこより上の画素はここで捨てる。
+          if (plane - lz + (hold ? sag * res : 0) < 0) continue;
+          let depth = plane - lz;
+          let travel = span < 0.25 ? 0 : depth / span;
+          let across = Math.max(0, side * (dA * res + rayA * travel));
+          let alongRoof = ll * res + rayL * travel;
+          if (hold) {
+            // 垂木の位置は斜面の上で決まるので、たわんだ斜面で当たった所で測り、支えた斜面で当たり直す。
+            const p = Math.floor(alongRoof - roof.lo * res);
+            depth += sag * res * (p >= 0 && p < hold.length ? hold[p] : 1);
+            travel = span < 0.25 ? 0 : depth / span;
+            across = Math.max(0, side * (dA * res + rayA * travel));
+            alongRoof = ll * res + rayL * travel;
+          }
+          if (depth < 0) continue;
           const cs = courses![sideIdx], last = cs.of.length - 1;
           // 軒に近い数枚がずり下がった分だけ、板の重なりもずらす。
           const slip = side > 0 ? roof.slipHi : roof.slipLo;
@@ -1350,6 +1361,45 @@ export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res
     while (top.length < 4) { top.push(len); pitch.push(4); }
     return { of, top: Int16Array.from(top), pitch: Int8Array.from(pitch) };
   });
+}
+
+/**
+ * 棟の線の揺れ。棟のたわみ（sag）を、手で据えた垂木の所では支えて浅くする。垂木の間隔が揃わないので、棟の線が垂木ごとに波打つ。
+ * 支えるだけで、今のたわみより深くは下げない（画素を抜かないのと同じく、下げると屋根の殻の下の屋根裏や壁がのぞく）。
+ * 棟に沿う画素ごとに、たわみを支える割合（0〜1）を返す。
+ */
+export function rafterHold(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): Float32Array {
+  const len = Math.ceil((roof.hi - roof.lo) * res);
+  const hold = new Float32Array(len);
+  const raft = rafters(roof);
+  for (let i = 0; i + 1 < raft.length; i++) {
+    const a = raft[i], b = raft[i + 1];
+    // 広い間ほど支えが効かない。板がずり下がった所は雨が漏って桟が傷み、さらに効かない。
+    const leak = (lo: number, hi: number): boolean => lo < b && hi > a;
+    const rot = leak(roof.slipLo[0], roof.slipLo[1]) || leak(roof.slipHi[0], roof.slipHi[1]) ? 0.6 : 1;
+    const stiff = Math.max(0.3, 0.9 - 0.12 * (b - a)) * rot;
+    for (let p = Math.ceil((a - roof.lo) * res); p < Math.min(len, (b - roof.lo) * res); p++) {
+      const f = (p / res + roof.lo - a) / (b - a);
+      hold[p] = Math.min(1, stiff * (1 - Math.sin(Math.PI * f)) + 0.15);
+    }
+  }
+  return hold;
+}
+
+/**
+ * 垂木の位置（棟に沿う、ボクセル）。屋根の両端から据え、間はたいてい 4、ときどき 3 か 5。
+ * 最後の間が狭くなる時は、一つ前の垂木を端へ寄せずに外し、その間を少し広くする。
+ */
+export function rafters(roof: NonNullable<VoxelModel['shingleRoof']>): number[] {
+  const raft = [roof.lo];
+  for (let i = 0; ; i++) {
+    const h = hash3(i, 0, 81 + roof.seed * 101);
+    const next = raft[raft.length - 1] + (h < 0.2 ? 3 : h > 0.8 ? 5 : 4);
+    if (next > roof.hi - 3) break;
+    raft.push(next);
+  }
+  raft.push(roof.hi);
+  return raft;
 }
 
 /** 屋根の素材か。 */
