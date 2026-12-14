@@ -27,8 +27,8 @@ MATS[SPOT] = { r: rp(0x4f5a49, 0.15, 0.3) };
 MATS[EYE] = { r: R(0xcdc68e, 0xcdc68e, 0xcdc68e, 0xcdc68e), flat: 0xcdc68e, glow: true };
 MATS[SOCKET] = { r: R(0x2a1a14, 0x2a1a14, 0x2a1a14, 0x2a1a14), flat: 0x2a1a14 };
 
-export type BlPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type BlPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
+export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
 interface Rig { crouch: number; lean: number; stride: [number, number]; pulse: number; handR: V3; handL: V3 }
 
@@ -48,8 +48,27 @@ function rigOf(pose: BlPose, f: number): Rig {
       break;
     case 'guard': r.crouch = 1; r.handR = [-2.4, 5.6, 15.5]; r.handL = [2.4, 5.6, 15.7]; break;
     case 'stagger': r.crouch = f; r.lean = -0.12 - f * 0.04; r.handR = [-9, 0.6, 14]; r.handL = [9, 1.0, 13.6]; break;
+    case 'emerge': emerge(r, f); break;
   }
   return r;
+}
+
+/** 土の下から這い出す（屍者と同じ流れ。resgear.ts の emergeRisen）。膨れた腹を土から引きずり出す。 */
+function emerge(r: Rig, f: number): void {
+  switch (f) {
+    case 0: r.lean = 0.05; r.handR = [-4.0, 2.0, 24.4]; break;
+    case 1: r.lean = 0.1; r.handR = [-6.4, 3.0, 18.8]; r.handL = [6.4, 3.0, 18.8]; break;
+    case 2: r.lean = 0.25; r.handR = [-7.6, 3.4, 15.2]; r.handL = [7.6, 3.2, 15.2]; break;
+    case 3: r.lean = 0.35; r.handR = [-5.4, 7.2, 8.8]; r.handL = [5.4, 7.0, 8.8]; break;
+    case 4: r.crouch = 3; r.lean = 0.3; r.stride = [2.4, -2]; r.handR = [-4.6, 6.6, 7.6]; r.handL = [4.6, 6.2, 7.8]; break;
+    default: r.crouch = 1; r.lean = 0.15; r.stride = [1, -1]; r.handR = [-6, 2.8, 9.4]; r.handL = [6, 2.6, 9.4];
+  }
+}
+
+/** 這い出す姿 f で、両手が土の縁に着いている高さ（resgear.ts の risenEmergeGrip と同じ）。 */
+export function blEmergeGrip(f: number): number {
+  const g = rigOf('emerge', f);
+  return Math.min(g.handR[2], g.handL[2]) - 1.5;
 }
 
 const cache = new Map<string, Model>();

@@ -2,7 +2,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
-import type { UndeadKind, UndeadVariant } from '../art/kinds';
+import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -114,8 +114,69 @@ export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
- * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
-export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
+ * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数（呼ばれた屍者は EMERGE_SECONDS かけて這い出す）。 */
+/** 土の下から這い出しきるまでの秒（片手が出てから、前かがみに立つまで）。 */
+export const EMERGE_SECONDS = 2.4;
+
+/**
+ * 地面から這い出させる。土の下から這い出せる者（這い出す姿のある者）は EMERGE_SECONDS かけて這い出し、
+ * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。
+ * 向かう集落があればそちら、なければ（野の死者）いちばん近い生きた集落の方を向いて出る。一体ごとに少しずつ向きがずれ、群れが一斉に同じ向きで出ない。
+ */
+export function riseFromGround(g: Game, u: Undead, secs: number): void {
+  const st = g.settlement(u.sid ?? -1) ?? nearestLiving(g, u);
+  if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x) + riseTurn(u);
+  u.rising = true;
+  if (!EMERGE_KINDS.has(u.kind)) {
+    u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
+    u.staggerT = secs;
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+    return;
+  }
+  // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
+  u.staggerT = u.emerge = EMERGE_SECONDS;
+  u.emergeT = 0;
+  soilSpray(g, u, 0);
+}
+
+/** 這い出した割合（0 で土の下、1 で這い出しきった。這い出していない者は 1）。 */
+export function emergeProgress(u: Undead): number {
+  return u.emerge ? Math.min(1, Math.max(0, (u.emergeT ?? 0) / u.emerge)) : 1;
+}
+
+/** 這い出す時の向きのずれ（±RISE_TURN）。一体ごとに決まり、世界のくじの流れは変えない。 */
+const RISE_TURN = Math.PI / 6;
+function riseTurn(u: Undead): number {
+  const h = Math.sin(u.id * 12.9898 + 4.1414) * 43758.5453;
+  return (h - Math.floor(h) - 0.5) * 2 * RISE_TURN;
+}
+function nearestLiving(g: Game, u: Undead): Settlement | undefined {
+  let best: Settlement | undefined, bd = Infinity;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const d = Math.hypot(s.x - u.x, s.y - u.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+
+/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（姿 0〜3 の終わり）。 */
+const SPRAY_AT = EMERGE_ENDS.slice(0, 4);
+
+/**
+ * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒。土埃は添えない）。
+ * 跳ねる向きと数は、屍ごと・回ごとにずらす（毎回同じ向きに等しく散ると、飾りの模様に見える）。
+ */
+function soilSpray(g: Game, u: Undead, k: number): void {
+  const n = 2 + ((u.id + k) % 2);
+  for (let i = 0; i < n; i++) {
+    const a = u.id * 1.7 + k * 2.3 + i * 2.6;
+    const r = 2 + ((u.id * 7 + i * 3 + k) % 4);
+    g.addFx({ kind: 'chips', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: 1, life: 0.6, color: 'soil', angle: a });
+  }
+}
+
+export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80 };
 
 /** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
  * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
@@ -755,6 +816,7 @@ function updateSpawning(g: Game, dt: number): void {
       m.wave = wave;
       if (flank) m.flank = true;
       applyVariant(g, m, v);
+      if (s.kind === 'graveyard') riseFromGround(g, m, 0);
       raid.spawned += USTATS.zombie.cost;
       m.paid = USTATS.zombie.cost;
       continue;
@@ -834,6 +896,8 @@ function updateSpawning(g: Game, dt: number): void {
     if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
+    // 墓所から来る者は、墓所の土から這い出す（木に吊られた者と、木の間で待つ枝絡みは除く）。
+    if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, 0);
     // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
@@ -1210,9 +1274,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
-    z.rising = true;
-    z.staggerT = BELL.rise;
-    g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
+    riseFromGround(g, z, 0);
   }
   u.called = (u.called ?? 0) + n;
 }
@@ -2036,6 +2098,8 @@ export function update(g: Game, dt: number): void {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
     // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
+    // 這い出している者は、まだ土の中にいるので押し戻されない（土ごと地面を滑って見える）。
+    if (u.emerge && u.hp > 0) { delete u.kbX; delete u.kbY; }
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
@@ -2066,6 +2130,20 @@ export function update(g: Game, dt: number): void {
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
+      if (u.emerge) {
+        // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
+        const t0 = u.emergeT ?? 0, t1 = t0 + dt;
+        SPRAY_AT.forEach((at, i) => { if (t0 < at * u.emerge! && t1 >= at * u.emerge!) soilSpray(g, u, i + 1); });
+        if (t1 < u.emerge) { u.emergeT = t1; u.staggerT = Math.max(u.staggerT - dt, u.emerge - t1); continue; }
+        u.rising = u.emerge = u.emergeT = undefined;
+        // 這い出す間に構えを崩された者は、崩された時のよろめきの残りを続ける（立ち直る時の構えは、ふつうに崩された時と同じ）。
+        if (u.staggerT - dt > 0) { u.staggerT -= dt; continue; }
+        // 這い出しきった：土の中で構えは減らない。弾かれていれば弾かれる前の構え、崩されていれば半ばに戻る。
+        u.staggerT = 0;
+        u.guard = u.parryGuard ?? (u.guard > 0 ? u.guard : u.maxGuard * 0.5);
+        u.parryGuard = undefined;
+        continue;
+      }
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
         // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。

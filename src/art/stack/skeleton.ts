@@ -24,8 +24,8 @@ MATS[RIM] = { r: ramp(0x4a4b51, 0.15, 0.3) };
 MATS[BOSS] = { r: ramp(0x8d93a0, 0.3, 0.36) };
 MATS[LEATHER] = { r: ramp(0x6a4a2f) };
 
-export type SkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
-export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+export type SkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
+export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
 /** 姿の骨組み。手の位置と剣の向き・盾の向きで決める（右手は -x の側）。 */
 interface Rig {
@@ -65,9 +65,32 @@ function rigOf(pose: SkPose, f: number): Rig {
     case 'stagger':
       if (f === 0) return { ...base, tilt: -0.14, head: [0.6, -0.8, 0], lift: [1, 0], handR: [-4.2, -1, 27], sword: [-0.15, -0.3, 0.94], handL: [7.2, 0, 19.5], shieldN: [0.3, 0.6, 0.74] };
       return { ...base, crouch: 1, tilt: -0.22, head: [-0.5, -0.6, -0.8], lift: [0, 1], stride: [0.6, -1.4], handR: [-7.6, 0.6, 19], sword: [-0.9, 0.1, -0.42], handL: [7.6, 0, 19], shieldN: [0.4, 0.4, 0.82] };
+    case 'emerge':
+      return emergeRig(base, f);
     default:
       return base;
   }
+}
+
+/**
+ * 土の下から這い出す（屍者と同じ流れ。resgear.ts の emergeRisen）：0 錆びた剣が土を突き破って上へ・1 剣と盾を土の縁に突く・
+ * 2 頭と肩が出る・3 剣にすがって身を乗り出し、腰まで出る・4 片膝を立て、剣を杖に脚を引き抜く・5 前かがみに立つ。
+ */
+function emergeRig(b: Rig, f: number): Rig {
+  switch (f) {
+    case 0: return { ...b, tilt: 0.1, head: [0, 0.4, -0.6], handR: [-3.2, 1.6, 29.5], sword: [0, 0.12, 0.99], handL: [4.4, 1.5, 15] };
+    case 1: return { ...b, tilt: 0.12, head: [0, 0.5, -0.8], handR: [-5.4, 2.6, 25.6], sword: [-0.1, 0.35, -0.93], handL: [5.2, 2.6, 25.6], shieldN: [0.15, 0.3, 0.94] };
+    case 2: return { ...b, tilt: 0.3, head: [0, 0.3, -0.5], handR: [-6.4, 2.6, 21.8], sword: [0.2, 0.6, -0.78], handL: [6.4, 2.4, 21.8], shieldN: [0.3, 0.3, 0.9] };
+    case 3: return { ...b, tilt: 0.45, handR: [-4.2, 6.2, 13.8], sword: [0, 0.4, -0.92], handL: [4.6, 5.6, 13.8], shieldN: [0.5, 0.6, 0.62] };
+    case 4: return { ...b, crouch: 4, tilt: 0.4, stride: [2.6, -2.4], lift: [2.4, 0], handR: [-3.4, 5.6, 11], sword: [0, 0.3, -0.95], handL: [4.4, 3.0, 12] };
+    default: return { ...b, crouch: 1.5, tilt: 0.25, stride: [1, -1], handR: [-4.4, 2.4, 13.5], sword: [0, 0.5, -0.85], handL: [4.4, 1.8, 15] };
+  }
+}
+
+/** 這い出す姿 f で、両手が土の縁に着いている高さ（resgear.ts の risenEmergeGrip と同じ）。 */
+export function skEmergeGrip(f: number): number {
+  const g = rigOf('emerge', f);
+  return Math.min(g.handR[2], g.handL[2]) - 0.9;
 }
 
 /**
