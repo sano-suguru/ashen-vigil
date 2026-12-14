@@ -818,8 +818,11 @@ interface HouseSpec {
   over: number;
   hip?: number;
   seed: number;
-  /** 板屋根を焼く時に斜面として細かく削る（南北に棟の通る切妻だけ）。軒に近い板がずり下がった所（y の範囲）を東西で持つ。 */
-  fineShingles?: { east: [number, number]; west: [number, number] };
+  /**
+   * 板屋根を焼く時に斜面として細かく削る（南北に棟の通る切妻だけ）。軒に近い板がずり下がった所（y の範囲）を東西で持つ。
+   * seed は板の並びの揺らぎの種（省くと 0。型1の民家）。同じ作りの屋根を持つ別の建物は、違う種で並びを変える。
+   */
+  fineShingles?: { east: [number, number]; west: [number, number]; seed?: number; /** 棟のたわみを垂木の所で支え、棟の線を波打たせる。 */ rafters?: boolean };
 }
 
 function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
@@ -846,7 +849,7 @@ function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
  * 切妻の板屋根を、焼く時に斜面へ細かく削る形にする。slipLo・slipHi は棟より座標の小さい側・大きい側の斜面で、
  * 軒に近い板がずり下がった所（棟に沿った範囲）。妻壁は屋根の一番下の層まで上げない（gables の under を 1 に）。
  */
-export function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number): NonNullable<VoxelModel['shingleRoof']> {
+export function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number, number], slipHi: [number, number], seed: number, rafters = false): NonNullable<VoxelModel['shingleRoof']> {
   const alongX = spec.axis === 'x';
   const a0 = alongX ? spec.y0 : spec.x0, a1 = alongX ? spec.y1 : spec.x1;
   // 棟は屋根の幅の真ん中（ボクセルの境に来ることもある）。
@@ -854,7 +857,7 @@ export function fineShingleRoof(spec: RoofSpec, info: RoofInfo, slipLo: [number,
   return {
     axis: spec.axis, ridge, peak: (alongX ? info.top(spec.x0, ra) : info.top(ra, spec.y0)) + 1, slope: spec.slope,
     halfWidth: ridge - a0, lo: alongX ? spec.x0 : spec.y0, hi: (alongX ? spec.x1 : spec.y1) + 1,
-    slipLo, slipHi, seed,
+    slipLo, slipHi, seed, ...(rafters ? { rafters } : {}),
   };
 }
 
@@ -891,7 +894,7 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
     // 寄棟は端も同じだけ張り出す
   }
   const info = roof(m, spec);
-  if (s.fineShingles && s.roof === 'shingle' && s.ridge === 'y' && !s.hip) m.shingleRoof = fineShingleRoof(spec, info, s.fineShingles.west, s.fineShingles.east, 0);
+  if (s.fineShingles && s.roof === 'shingle' && s.ridge === 'y' && !s.hip) m.shingleRoof = fineShingleRoof(spec, info, s.fineShingles.west, s.fineShingles.east, s.fineShingles.seed ?? 0, s.fineShingles.rafters);
   if (!s.hip) {
     const gc = (u: number, z: number, x: number, y: number): number => {
       if (s.style === 'stone') return masonry(u, z, s.seed, x, y, { moss: 0, soot: 0.15 });
@@ -1119,7 +1122,7 @@ function house(v: number): VoxelModel {
   }
   if (v === 1) {
     // 石造りの小屋・板葺き。妻側が南を向く
-    const s: HouseSpec = { w: 28, d: 26, h: 28, bx0: 5, by0: 5, bx1: 23, by1: 21, wallH: 10, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 2, seed: 23, fineShingles: { east: [15, 17], west: [7, 10] } };
+    const s: HouseSpec = { w: 28, d: 26, h: 28, bx0: 5, by0: 5, bx1: 23, by1: 21, wallH: 10, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 2, seed: 23, fineShingles: { east: [15, 17], west: [7, 10], rafters: true } };
     const m = new VoxelModel(s.w, s.d, s.h);
     const r = buildHouseBody(m, s);
     m.smallStones = true;

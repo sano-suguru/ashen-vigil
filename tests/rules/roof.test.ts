@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
-import { shingleCourses } from '../../src/render/stack';
+import { rafterHold, rafters, shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
   // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
   const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
+  // 粉挽きの町の水車小屋（町の印の 0）も削る屋根だが、北の屋根が崩れ落ちていて、崩れた縁は板が一層しか残らないので、ここには入れない。
 
   test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
     let models = 0;
@@ -47,6 +48,12 @@ describe('斜面に削って焼く板屋根', () => {
     expect(Array.from(shingleCourses(r, BUILDING_SCALE)[0].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[0].pitch.slice(0, 8)));
   });
 
+  test('粉挽きの町の水車小屋（町の印の 0）は、型1の民家と同じ作りの板屋根でも、板の並びが違う', () => {
+    const mill = buildModel('townmark', 0).shingleRoof!, house = buildModel('house', 1).shingleRoof!;
+    for (const side of [0, 1])
+      expect(Array.from(shingleCourses(mill, BUILDING_SCALE)[side].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[side].pitch.slice(0, 8)));
+  });
+
   test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どの画素もちょうど一つの段に入る', () => {
     const r = buildModel('house', 1).shingleRoof!;
     const sides = shingleCourses(r, BUILDING_SCALE);
@@ -61,6 +68,28 @@ describe('斜面に削って焼く板屋根', () => {
     }
     // 東西の斜面で段の並びは別。
     expect(Array.from(sides[0].pitch.slice(0, 8))).not.toEqual(Array.from(sides[1].pitch.slice(0, 8)));
+  });
+
+  test('型1の民家の棟は、垂木の所でたわみを支えて波打ち、今のたわみより深くは沈まない', () => {
+    const r = buildModel('house', 1).shingleRoof!;
+    expect(r.rafters).toBe(true);
+    const hold = rafterHold(r, BUILDING_SCALE);
+    // 支える割合は 0〜1（1 を超えると平らな斜面より上に出て、模型の外を描く。0 を下回ると殻を突き抜けて屋根裏がのぞく）。
+    for (const h of hold) {
+      expect(h).toBeGreaterThanOrEqual(0);
+      expect(h).toBeLessThanOrEqual(1);
+    }
+    // 垂木は屋根の両端にあり、間隔が揃わない。間の真ん中ほど沈み、垂木の所で支える。
+    const raft = rafters(r);
+    expect(raft[0]).toBe(r.lo);
+    expect(raft[raft.length - 1]).toBe(r.hi);
+    const gaps = raft.slice(1).map((x, i) => x - raft[i]);
+    for (const g of gaps) expect(g).toBeGreaterThanOrEqual(3);
+    expect(new Set(gaps).size).toBeGreaterThan(1);
+    const at = (x: number): number => hold[Math.round((x - r.lo) * BUILDING_SCALE)];
+    for (let i = 1; i + 1 < raft.length; i++) expect(at(raft[i])).toBeGreaterThan(at((raft[i] + raft[i + 1]) / 2));
+    // ほかの削る屋根（と、屋根の崩れた水車小屋）は、選んだ時だけ。
+    for (const [name, v] of [['storehouse', 0], ['smithy', 1], ['townmark', 0]] as [ModelName, number][]) expect(buildModel(name, v).shingleRoof!.rafters).toBeFalsy();
   });
 });
 
