@@ -2140,7 +2140,9 @@ export class World {
     const heap = buf.heap;
     heap.clear();
     const tcx = t % TW, tcy = (t - tcx) / TW;
-    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy) * 0.45; };
+    // 残りの見積もりは、平らな所の一マスの値段ほど。これより弱いと、できる道はほぼ同じまま探すマスが倍に増え、
+    // 強いと既にある道（安く通れる）に合流しにくくなる。
+    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy); };
     g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
     while (heap.size) {
       const c = heap.pop();
