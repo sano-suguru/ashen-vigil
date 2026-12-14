@@ -295,7 +295,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     }
     for (const sd of [-1, 1]) {
       const f = atUV(HU - 16, sd * (stairOut.w / 2 - 6));
-      put('brazier', f.x, f.y, 0);
+      put('brazier', f.x, f.y, 0, 1); // 聖都の火の鉢（白い台座の青銅の大鉢）
     }
   }
   // 大階段の下に最後の守りの柵（落ちた日に塞いだ）。

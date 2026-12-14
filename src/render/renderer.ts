@@ -44,7 +44,7 @@ import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasm
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
-import { PLANTED_Z } from '../game/constants';
+import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 /** 水車小屋（町の目印）の番号。 */
@@ -3742,7 +3742,7 @@ export class Renderer {
     if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       // 見張り台の火は、台の角に立てた柱の先の火籠から上がる（台の床からではない）。灯りの点は籠の上の縁なので、炎の根元を少し下げて籠に沈める。
       const f = b.type === 'watchtower' ? towerFire(b) : b;
-      this.flame(f.x, f.y, b.type === 'brazier' ? 11 : TOWER_FIRE_Z - 2, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
+      this.flame(f.x, f.y, b.type === 'brazier' ? BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] : TOWER_FIRE_Z - 2, time + b.id, b.type === 'brazier' ? (b.variant === 1 ? 1.9 : 1.4) : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {

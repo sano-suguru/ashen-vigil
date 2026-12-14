@@ -5,7 +5,7 @@ import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
-import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS } from './constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, BRAZIER_FIRE_Z } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
@@ -155,7 +155,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
-    if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
+    if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') { if (dark && !b.unlit) { const f = towerFire(b); out.push({ x: f.x, y: f.y, z: TOWER_FIRE_Z, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true }); } }
     else if (b.type === 'smithy') {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。

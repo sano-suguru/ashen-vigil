@@ -13,7 +13,7 @@ import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { PIER_TOPS } from './pier';
 import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
-import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, TOWNHOUSE_VARIANTS } from './holycity';
+import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
   | 'chapel'
@@ -122,7 +122,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   wallstair: 1,
   fencestep: 1,
   watchtower: 1,
-  brazier: 1,
+  brazier: 2,
   noticeboard: 1,
   smithy: 6,
   graveplot: 7,
@@ -232,7 +232,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'wallstair': return wallStair();
     case 'fencestep': return fencestep();
     case 'watchtower': return watchtower();
-    case 'brazier': return brazier();
+    case 'brazier': return v === 1 ? holyFireBowl() : brazier();
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
     case 'graveplot': return graveplot(v);

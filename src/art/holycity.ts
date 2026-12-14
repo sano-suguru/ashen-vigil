@@ -1307,3 +1307,31 @@ export function pyre(v: number): VoxelModel {
   }
   return m;
 }
+
+/**
+ * 聖都の火の鉢（篝火の型 1）：白い石の四角い台座に、細い柱と柱頭、その上に金の縁の青銅の大鉢。生き残りが絶やさない火。
+ * 村の篝火と同じ足もとの広さ（9 マス）に収め、高さで格を見せる。炎の根元の高さは BRAZIER_FIRE_Z[1]。
+ */
+export function holyFireBowl(): VoxelModel {
+  const m = new VoxelModel(9, 9, 19);
+  const S = 2501, c = 4;
+  m.box(0, 0, 0, 8, 8, 0, (x, y, z) => paleTop(x, y, z, S));
+  m.box(1, 1, 1, 7, 7, 2, (x, y, z) => pale(x + y, z, S + 1, x, y, 0.5, 0.1));
+  m.box(1, 1, 3, 7, 7, 3, (x, y, z) => paleTop(x, y, z, S + 2));
+  // 柱：角を落とした細い四角に、金の帯を一本。
+  m.box(3, 3, 4, 5, 5, 12, (x, y, z) => (z === 8 ? peeledGold(x, y, z, S + 3) : (x === 3 || x === 5) && (y === 3 || y === 5) && z % 3 === 0 ? 0 : pale(x + y, z, S + 4, x, y, 0.2, 0.15)));
+  m.box(2, 2, 13, 6, 6, 13, (x, y, z) => paleTop(x, y, z, S + 5)); // 柱頭
+  // 青銅の大鉢（上ほど開く）。縁は剥げかけた金、中に燠と組んだ薪。上の縁は煤で黒い。
+  for (let z = 14; z <= 17; z++)
+    for (let y = 0; y < 9; y++)
+      for (let x = 0; x < 9; x++) {
+        const r = Math.hypot(x - c, y - c), rr = 2.2 + (z - 14) * 0.75;
+        if (r <= rr && (r > rr - 1 || z === 14)) m.put(x, y, z, z === 17 ? peeledGold(x, y, z, S + 6) : mix(jit(C.bronze, x, y, z, 0.08), C.char[0], z === 16 ? 0.35 : 0.1));
+        else if (r <= rr - 1 && z === 16) m.put(x, y, z, hh(x, y, z, S) < 0.4 ? C.emberHot : pick(C.char, x, y, z));
+      }
+  m.beam([2, 4, 16.5], [6.5, 4, 17.5], 0.5, C.wood[0]);
+  m.beam([4, 2, 16.5], [4, 6.5, 17.5], 0.5, C.wood[2]);
+  m.light(4.5, 4.5, 18, 90);
+  mossTops(m, 0.05, S + 7);
+  return m;
+}
