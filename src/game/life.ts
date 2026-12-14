@@ -98,8 +98,9 @@ function fold(g: Game, s: Settlement): void {
     r.path = [];
     r.pathFor = '';
     r.moving = false;
-    // 止めた所で、働く・構えた姿のまま立たせない（描く姿は r.state と r.attackT で決まる。motion.ts の groundPose）。
+    // 止めた所で、働く・構えた・のけぞった姿のまま立たせない（描く姿は r.state・r.attackT・r.hurtT で決まる。motion.ts の groundPose）。
     r.attackT = 0;
+    r.hurtT = 0;
     if (r.inside == null) r.state = 'idle';
     r.sayText = null;
   }

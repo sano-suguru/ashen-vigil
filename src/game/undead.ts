@@ -38,6 +38,7 @@ import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './e
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
 import { hurtNpc, chipNpc } from './npc';
+import { HURT_T } from './motion';
 import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
@@ -2573,7 +2574,7 @@ function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: n
   // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
   if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind, u); return; }
   hurtResident(g, r, dmg * 0.5, u.kind, true, u);
-  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
+  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = HURT_T; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
 function hitBuilding(g: Game, u: Undead, b: Building): void {

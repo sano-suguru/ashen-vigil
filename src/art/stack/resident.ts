@@ -19,12 +19,13 @@ export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, sk
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
 export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
-export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | 'fallen';
+export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | 'fallen' | 'hurt';
 // 働く・攻撃は 4 フレーム。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 フレーム（働く）・3 フレーム（攻撃）で作ってあり、足りないフレームは前後の姿の間を取って作る（rigOf）。
 // 梯子を登る（§36）は 4 フレーム：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
 // 倒れ伏す（§45）は 2 フレーム（うつ伏せのほふく前進）：右の肘を前へ出す → 左の肘を前へ出す（ゆっくり行き来させ、這う・もがく姿にする）。
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4], ['fallen', 2]];
+// 打たれた（のけぞる）は 1 フレーム：立つ姿から上体を後ろへ反らし、腰を落として両手を後ろへ跳ね上げる。
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4], ['fallen', 2], ['hurt', 1]];
 
 export interface Rig {
   crouch: number;
@@ -97,6 +98,7 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 
 function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   if (pose === 'climb') return rigClimb(l, f);
+  if (pose === 'hurt') return recoil(l, rigOf0(l, 'idle', 0));
   if (l.risen) return rigRisen(l, pose, f);
   // 鍬（畑の世話）・火ばさみと大槌（鍛える）は、その務めの働く姿を借りる（農夫・鍛冶屋でない主人公も同じ姿で振る）。
   if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigOf0({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
@@ -110,6 +112,20 @@ function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   }
   if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
   return rigBase(l, pose, f);
+}
+
+/**
+ * のけぞる姿：手にする物（務めの道具・抱えた荷）はそのままに、立つ姿の上体を後ろへ反らし、腰を落として両手を後ろ上へ跳ね上げる。
+ * 子どもは体の大きさに縮める。
+ */
+function recoil(l: Look, g: Rig): Rig {
+  const k = l.age === 'child' ? 0.6 : 1;
+  const back = (h: V3, side: number): V3 => [h[0] + side * 1.6 * k, h[1] - 1.8 * k, h[2] + 2.4 * k];
+  const tilt = (v: V3): V3 => { const w: V3 = [v[0], v[1] - 0.45, v[2]], n = Math.hypot(w[0], w[1], w[2]); return [w[0] / n, w[1] / n, w[2] / n]; };
+  return {
+    ...g, lean: g.lean - 0.24, crouch: g.crouch + 1 * k, bob: 0.8 * k, stride: [-1.2 * k, 0.8 * k],
+    handR: back(g.handR, -1), handL: back(g.handL, 1), tool: tilt(g.tool), ...(g.toolL ? { toolL: tilt(g.toolL) } : {}),
+  };
 }
 
 /**

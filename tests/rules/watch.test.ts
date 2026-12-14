@@ -549,6 +549,16 @@ describe('高い所にいる者を襲う敵（§36）', () => {
     Residents.hurtResident(g, r, 12, 'zombie');
     expect(r.hp).toBe(hp1);
   });
+
+  test('見張り台の上で鴉につつかれた住民は、地面と同じくのけぞり、間もなく戻る', () => {
+    const g = newGame();
+    const { r } = perched(g);
+    expect(Motion.recoiling(r)).toBe(false);
+    Residents.hurtResident(g, r, 4, 'crow');
+    expect(Motion.recoiling(r)).toBe(true);
+    run(g, 0.3);
+    expect(Motion.recoiling(r)).toBe(false);
+  });
 });
 
 describe('警鐘（§36）', () => {
