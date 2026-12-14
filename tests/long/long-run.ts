@@ -20,7 +20,7 @@ import * as WorldMod from '../../src/world/world';
 import { chooseConstruction } from '../../src/game/village';
 import { MAX_SETTLEMENTS, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { STEP, guard, reload, overlappingBuildings } from '../helpers/game';
-import { cpuMs } from '../helpers/cpu';
+import { cpuMs, recordLoad } from '../helpers/cpu';
 
 // 世界を作る時間は、一辺を倍にした広さ（設計書 §3）で、テストの中（読み込みを問い合わせる形に書き換えられて遅い）でもこれに収まる所に置く。
 export const LIMIT = { chooseMs: 20, dayMs: 4000, tickMs: 500, genMs: 5000, saveBytes: 1 << 20, loadMs: 2000 };
@@ -108,18 +108,24 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
       expect(text.length).toBeLessThan(LIMIT.saveBytes);
       const t = now();
       new Game(r.g.world.seed, JSON.parse(text));
-      expect(now() - t).toBeLessThan(LIMIT.loadMs);
+      const ms = now() - t;
+      recordLoad(`${title}：保存の大きさ（バイト）`, text.length, LIMIT.saveBytes);
+      recordLoad(`${title}：保存の読み込み（ms）`, ms, LIMIT.loadMs);
+      expect(ms).toBeLessThan(LIMIT.loadMs);
     });
 
     test(`負荷：1 日分の進行は ${LIMIT.dayMs / 1000} 秒以内`, () => {
+      recordLoad(`${title}：1 日分の進行（ms）`, r.maxDay, LIMIT.dayMs);
       expect(r.maxDay).toBeLessThan(LIMIT.dayMs);
     });
 
     test(`負荷：一番重い 1 フレーム（夜明け・夕暮れ以外）は ${LIMIT.tickMs} ms 以内`, () => {
+      recordLoad(`${title}：一番重い 1 フレーム（ms）`, r.maxTick, LIMIT.tickMs);
       expect(r.maxTick).toBeLessThan(LIMIT.tickMs);
     });
 
     test(`負荷：一番重い 1 フレーム（夜明け・夕暮れの切り替わり）は ${LIMIT.tickMs} ms 以内`, () => {
+      recordLoad(`${title}：夜明け・夕暮れの 1 フレーム（ms）`, r.maxTurn, LIMIT.tickMs);
       expect(r.maxTurn).toBeLessThan(LIMIT.tickMs);
     });
 
@@ -138,6 +144,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
             if (b && b.progress < 1 && !b.supplied) g.removeBuilding(b);
           }
         }
+        recordLoad(`${title}：建てる物を選ぶ 1 回・${purified ? 'すべて浄化' : 'そのまま'}（ms）`, max, LIMIT.chooseMs);
         expect(max, purified ? 'すべて浄化' : 'そのまま').toBeLessThan(LIMIT.chooseMs);
       }
     });
@@ -149,6 +156,7 @@ export function worldGenTest(seeds: number[]): void {
   test(`負荷：世界を作るのは ${LIMIT.genMs / 1000} 秒以内`, () => {
     let max = 0;
     for (const sd of seeds) { const t = now(); new RealWorld(sd); max = Math.max(max, now() - t); }
+    recordLoad('世界を作る（ms）', max, LIMIT.genMs);
     expect(max).toBeLessThan(LIMIT.genMs);
   });
 }
