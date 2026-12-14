@@ -166,7 +166,9 @@ const TOOLS = async () => {
     sim(dt) {
       const g = g0();
       for (let i = 0; i < Math.round(dt * 60); i++) {
-        g.update(1 / 60, T.input());
+        const inp = T.input();
+        if (T.hero === 'fight') { const k = g.body, key = `${k.action}/${k.combo}/${inp?.attack ? 'A' : ''}${inp?.block ? 'B' : ''}${inp?.mx ? 'M' : ''}`; T.stats.h = T.stats.h || {}; T.stats.h[key] = (T.stats.h[key] ?? 0) + 1; }
+        g.update(1 / 60, inp);
         if (T.alive) { g.body.hp = g.body.maxHp; g.body.dead = false; g.body.stamina = g.body.maxStamina; }
         // 狙った動きが出たかを数える（撮った後に書き出す。--preview では絵が 3 コマしか残らないため）。
         const k = g.body, st = T.stats;
@@ -308,14 +310,25 @@ await shoot(p, S.fort, () => {
 
 // ---- 特別な場所：千の剣の野（古い戦の跡に、無数の剣が突き立つ）と処刑場の丘
 for (const [name, id, rot] of [['swords', 12, 1], ['gallows', 13, 0]]) {
-  await shoot(p, S[name], ({ id, rot }) => {
+  await shoot(p, S[name], ({ id, rot, name }) => {
     const { game: g } = window.__av, T = window.__T;
     const s = g.world.sites[id];
     g.undead.length = 0;
-    g.body.x = s.x + 10; g.body.y = s.y + 50;
-    T.hero = 'idle';
-    T.cam = { x0: s.x - 40, y0: s.y + 10, x1: s.x + 20, y1: s.y - 10, f0: 0.07, f1: 0.08, rot };
-  }, { id, rot });
+    // 場所の主が湧くまで、主人公を場所の中で少し待たせる。
+    g.body.x = s.x + 10; g.body.y = s.y + 40;
+    for (let i = 0; i < 120; i++) g.update(1 / 60, null);
+    if (name === 'swords') {
+      // 千の剣の野：主（名もなき軍の旗手）に盾と剣で挑む。
+      g.body.offhand = 'shield';
+      T.hero = 'fight';
+      T.track = null;
+      T.cam = { track: true, dx: 0, dy: -75, x0: 0, y0: 0, x1: 0, y1: 0, f0: 0.13, f1: 0.145, rot: 0 };
+    } else {
+      // 処刑場の丘：絞首台へ、ゆっくり寄る。
+      T.hero = 'idle';
+      T.cam = { x0: s.x - 30, y0: s.y - 20, x1: s.x - 10, y1: s.y - 30, f0: 0.12, f1: 0.145, rot };
+    }
+  }, { id, rot, name });
 }
 
 // ---- 村へ寄る（引きから、住民が働く昼の村へ）
@@ -417,8 +430,10 @@ await shoot(p, S.archer, () => {
   });
   g.body.offhand = 'torch';
   T.hero = 'archer'; T.drawT = 0;
+  // 夜のまま動かし、描く時だけ日の沈みかけの光にする（灯りの外の群れが闇に沈まないように）。
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 25;
   const cx = px + ox * 40, cy = py + oy * 40;
-  T.cam = { x0: cx - oy * 12, y0: cy + ox * 12 - 20, x1: cx + oy * 12, y1: cy - ox * 12 - 20, f0: 0.1, f1: 0.112, rot: 0 };
+  T.cam = { x0: cx - oy * 10, y0: cy + ox * 10, x1: cx + oy * 10, y1: cy - ox * 10, f0: 0.12, f1: 0.13, rot: 0 };
 });
 
 // ---- 見張り台から降ろす
