@@ -748,8 +748,11 @@ interface HouseSpec {
   over: number;
   hip?: number;
   seed: number;
-  /** 板屋根を焼く時に斜面として細かく削る（南北に棟の通る切妻だけ）。軒に近い板がずり下がった所（y の範囲）を東西で持つ。 */
-  fineShingles?: { east: [number, number]; west: [number, number] };
+  /**
+   * 板屋根を焼く時に斜面として細かく削る（南北に棟の通る切妻だけ）。軒に近い板がずり下がった所（y の範囲）を東西で持つ。
+   * seed は板の並びの揺らぎの種（省くと 0。型1の民家）。同じ作りの屋根を持つ別の建物は、違う種で並びを変える。
+   */
+  fineShingles?: { east: [number, number]; west: [number, number]; seed?: number };
 }
 
 function timberWall(spec: HouseSpec, zLo: number, zHi: number): WallFn {
@@ -821,7 +824,7 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
     // 寄棟は端も同じだけ張り出す
   }
   const info = roof(m, spec);
-  if (s.fineShingles && s.roof === 'shingle' && s.ridge === 'y' && !s.hip) m.shingleRoof = fineShingleRoof(spec, info, s.fineShingles.west, s.fineShingles.east, 0);
+  if (s.fineShingles && s.roof === 'shingle' && s.ridge === 'y' && !s.hip) m.shingleRoof = fineShingleRoof(spec, info, s.fineShingles.west, s.fineShingles.east, s.fineShingles.seed ?? 0);
   if (!s.hip) {
     const gc = (u: number, z: number, x: number, y: number): number => {
       if (s.style === 'stone') return masonry(u, z, s.seed, x, y, { moss: 0, soot: 0.15 });

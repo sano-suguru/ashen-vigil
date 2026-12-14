@@ -651,7 +651,7 @@ export function millWheel(): VoxelModel {
 
 function townMill(): VoxelModel {
   // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南（川の側）の壁ぎわに羽根の折れた水車が残る。
-  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
+  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7], seed: 3 } };
   const m = new VoxelModel(spec.w, spec.d, spec.h);
   buildHouseBody(m, spec);
   m.smallStones = true;

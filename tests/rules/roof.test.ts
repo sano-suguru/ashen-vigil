@@ -41,6 +41,9 @@ describe('斜面に削って焼く板屋根', () => {
     let top = -1;
     for (let z = m.h - 1; z >= 0; z--) if (matOf(m.vox[m.idx(Math.floor((r.lo + r.hi) / 2), ra, z)]) === MAT.shingle) { top = z; break; }
     expect(top + 1).toBe(r.peak);
+    // 粉挽きの町の水車小屋（町の印の 0）も型1と同じ作りの屋根なので、並びを変える。
+    const mill = buildModel('townmark', 0).shingleRoof!;
+    expect(mill.seed).not.toBe(buildModel('house', 1).shingleRoof!.seed);
     // 倉庫の板の並びは民家と別にする（民家と同じ並びの屋根が隣に並ばない）。
     const house = buildModel('house', 1).shingleRoof!;
     expect(r.seed).not.toBe(house.seed);
