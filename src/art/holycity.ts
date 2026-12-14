@@ -48,18 +48,22 @@ export function cathedral(): VoxelModel {
   const m = new VoxelModel(body.w + P * 2, body.d + P + steps, body.h + T);
   const S = 905;
   const fy1 = 99; // 正面の壁の外（cathedralBody と同じ）
-  // 基壇：建物の下の広さに少し足して、切石を積む。
+  // 基壇：建物の下の広さに少し足して、切石を積む。先に広さの印だけ付けてから積む（重なる所を何度も積み直さない）。
+  const plinth = new Uint8Array(m.w * m.d);
   for (let y = 0; y < body.d; y++)
     for (let x = 0; x < body.w; x++) {
       let under = false;
       for (let z = 0; z < 4 && !under; z++) under = !!body.get(x, y, z);
       if (!under) continue;
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-        if (Math.abs(dx) + Math.abs(dy) > 4) continue;
-        const X = x + P + dx, Y = y + P + dy;
-        if (y + dy > fy1 + 6) continue;
-        for (let z = 0; z < T; z++) m.put(X, Y, z, z === T - 1 ? jit(pick(C.paleDark, X >> 1, Y >> 1, S), X, Y, z, 0.06) : masonry(X + Y, z, S, X, Y, { moss: 0.9, dark: true, pale: true }));
+        if (Math.abs(dx) + Math.abs(dy) > 4 || y + dy > fy1 + 6) continue;
+        plinth[x + P + dx + (y + P + dy) * m.w] = 1;
       }
+    }
+  for (let Y = 0; Y < m.d; Y++)
+    for (let X = 0; X < m.w; X++) {
+      if (!plinth[X + Y * m.w]) continue;
+      for (let z = 0; z < T; z++) m.put(X, Y, z, z === T - 1 ? jit(pick(C.paleDark, X >> 1, Y >> 1, S), X, Y, z, 0.06) : masonry(X + Y, z, S, X, Y, { moss: 0.9, dark: true, pale: true }));
     }
   for (let z = 0; z < body.h; z++)
     for (let y = 0; y < body.d; y++)
@@ -580,11 +584,6 @@ function thDims(i: number) {
   return { floors, fw, dep, jet, D: dep + jet + 4, wallTop: TH_GF - 1 + (floors - 1) * TH_FH, lean: floors > 1 ? TH_LEAN[i] : 0 };
 }
 
-/** 町家の模型の大きさ（一階の間口・奥行き。模型のマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
-export function townhouseSize(v: number): { w: number; d: number } {
-  const t = thDims(v % TOWNHOUSE_SHAPES);
-  return { w: t.fw + 2, d: t.D };
-}
 
 /**
  * 都の町家。狭い間口を通り（南）へ向け、妻を通りに見せる。一階は石で店の戸口、上の階は木組みで、
@@ -961,11 +960,6 @@ export function sanctumWall(v: number): VoxelModel {
 function stairDims(v: number): { W: number; D: number } {
   const T = v ? DECK_IN : DECK_OUT;
   return { W: v ? 36 : 44, D: T * 2 + 4 };
-}
-/** 大階段の型ごとの大きさ（模型のマス。袖壁を含む）。足跡の表は型を通した一つの大きさしか持たない。 */
-export function grandStairSize(v: number): { w: number; d: number } {
-  const { W, D } = stairDims(v);
-  return { w: W + 6, d: D };
 }
 
 /**

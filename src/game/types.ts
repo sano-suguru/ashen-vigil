@@ -873,6 +873,11 @@ export interface Settlement {
   foundedDay: number;
   fallen: boolean;
   fallenDay?: number;
+  /**
+   * 聖都（設計書 §34）。建物は骨組みのとおりで、柵の輪・門（gates）を持たず、広げも建て足しもしない。
+   * 夜襲も大群も来ず、落ちない（いまの段階）。
+   */
+  holy?: boolean;
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;

@@ -108,8 +108,8 @@ const XRAY_FOE = 'rgb(200,70,60)';
 const XRAY_EDGE = 0.85;
 const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
-/** 主人公を隠す物を主人公の形に抜く時、主人公の上に残す物の濃さ。 */
-const HERO_VEIL = 0.3;
+/** 主人公を隠す物を主人公の形に抜く時、主人公の上に残す物の濃さ（主人公が半ば透けて、物の裏にいると読める）。 */
+const HERO_VEIL = 0.45;
 /** 抜いた形のまわりで、外へ行くほど弱く抜く幅（姿の画素）と、そのいちばん内側で抜く濃さ。 */
 const HERO_FADE_PX = 6;
 const HERO_FADE = 0.6;
@@ -3529,11 +3529,6 @@ export class Renderer {
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.x.drawImage(shape.v, ox, oy);
     edge.x.globalCompositeOperation = 'destination-out';
     edge.x.drawImage(shape.v, 0, 0);
-    if (edgeOnly) {
-      // 主人公の縁は破線にする（2 画素ずつの市松）。切れ目なく一周する縁は、物の上に貼ったシールの縁取りに見える。
-      edge.x.fillStyle = '#000';
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (((x >> 1) + (y >> 1)) & 1) edge.x.fillRect(x, y, 1, 1);
-    }
     const out = mk();
     if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
     out.x.globalAlpha = XRAY_EDGE;
@@ -3730,7 +3725,7 @@ export class Renderer {
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
-    // 色の絵は、主人公の上に物の模様を少し残す（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
+    // 色の絵は、主人公の上に物の模様を残して主人公を半ば透かす（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きの絵は混ぜないので、すっかり抜く。
     c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
     const M = HERO_FADE_PX + 2;
     for (const p of this.heroParts) {

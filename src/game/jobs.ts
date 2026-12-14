@@ -78,7 +78,7 @@ export function ringBells(g: Game): void {
   const horde = hordeDay(g);
   if (g.clock.t < dl - (horde ? HORDE_WARN : 75)) return;
   for (const s of g.settlements) {
-    if (s.fallen || s.belledDay === g.clock.day || !chapelStanding(g, s)) continue;
+    if (s.fallen || s.holy || s.belledDay === g.clock.day || !chapelStanding(g, s)) continue;
     const ringer = workers(g, s, 'bellringer')[0];
     if (!ringer) continue;
     s.belledDay = g.clock.day;
@@ -133,7 +133,7 @@ export function tradePlan(g: Game, s: Settlement): { to: Settlement; res: Resour
     const have = surplus(g, s, res);
     if (have < 8) continue;
     for (const o of g.settlements) {
-      if (o.fallen || o === s || dist(o.x, o.y, s.x, s.y) > 2600) continue;
+      if (o.fallen || o.holy || o === s || dist(o.x, o.y, s.x, s.y) > 2600) continue;
       const need = -surplus(g, o, res);
       if (need <= 0) continue;
       // 今の川の様子で歩いて行けない集落へは運ばない。

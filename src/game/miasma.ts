@@ -10,8 +10,9 @@ import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
 import { dist } from '../core/math';
-import { RING_R, RAID_RANGE } from './constants';
+import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
+import { landR } from './ring';
 import { rewardOf, sitePower, bossOf, smithyTier } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
@@ -134,7 +135,7 @@ export function onRise(g: Game, x: number, y: number): void {
 
 /** 人が住み直した場所（集落の輪の中）は穢れの数を動かさない。 */
 function owned(g: Game, s: Site): boolean {
-  return g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < RING_R + s.r * 0.5);
+  return g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < landR(o) + s.r * 0.5);
 }
 
 /** 夜明け：祭壇は穢れを育て、近くに生きている集落があれば少しずつ引く。 */

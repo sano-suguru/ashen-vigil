@@ -194,9 +194,9 @@ describe('経路探索', () => {
 });
 
 describe('何フレームかに分ける経路探索（遠い旅の道）', () => {
-  /** 遠く離れた二つの集落。 */
+  /** 遠く離れた二つの集落（世界の端から端なので、旅の上限より多く探してよい）。 */
   const far = (g: Game) => {
-    const ss = g.settlements.filter((s) => !s.fallen);
+    const ss = g.settlements.filter((s) => !s.fallen && !s.holy); // 聖都へは旅をしない（§34）
     let best = [ss[0], ss[1]], bd = 0;
     for (const a of ss) for (const b of ss) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > bd && sameLand(g.world, a.x, a.y, b.x, b.y)) { bd = d; best = [a, b]; } }
     return best;
@@ -205,9 +205,9 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
   test('少しずつ進めても、答えは一度に引いた道と同じ', () => {
     const g = newGame();
     const [a, b] = far(g);
-    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
     expect(whole && whole.length).toBeGreaterThan(50);
-    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
     let steps = 0;
     while (!job.step(200)) steps++;
     expect(steps).toBeGreaterThan(1);
@@ -217,9 +217,9 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
   test('間にほかの経路探索や、ほかの分ける経路探索が走っても、答えは変わらない', () => {
     const g = newGame();
     const [a, b] = far(g);
-    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
-    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
-    const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 400000);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
+    const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 1600000);
     for (let i = 0; !job.done; i++) {
       expect(i, '引き終える').toBeLessThan(10000);
       job.step(300);
@@ -232,7 +232,7 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
   test('引く間に地面が変わったら（建物が建つ・川の様子が変わる）、初めから引き直す', () => {
     const g = newGame();
     const [a, b] = far(g);
-    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
     for (let i = 0; i < 3; i++) job.step(50);
     expect(job.done).toBe(false);
     expect(job.nodes).toBe(150);
@@ -240,13 +240,13 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
     job.step(50);
     expect(job.nodes).toBe(50);
     while (!job.step(5000));
-    expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000));
+    expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 1600000));
   });
 
   test('地面が何度も変わっても（木が切られるたびなど）、引き直すのは数回までで、いつかは引き終える', () => {
     const g = newGame();
     const [a, b] = far(g);
-    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);
     job.step(50);
     let redone = 0;
     for (let i = 0; i < 10 && !job.done; i++) {

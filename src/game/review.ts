@@ -177,7 +177,7 @@ export function successors(g: Game, r: Resident): Successor[] {
   const s = g.settlement(r.sid);
   const pool = s ? g.rOf(s).filter((o) => usable(g, o) && !seen.has(o.id) && o.age >= 15) : [];
   if (pool.length) add('neighbor', pool[(r.id * 7) % pool.length], `${s!.name}`);
-  if (g.settlements.some((o) => !o.fallen)) out.push({ kind: 'lottery', rid: -1, label: '生まれのくじを引く誰か', note: 'この世界のどこかの集落の、15〜40歳の誰か' });
+  if (g.settlements.some((o) => !o.fallen && !o.holy)) out.push({ kind: 'lottery', rid: -1, label: '生まれのくじを引く誰か', note: 'この世界のどこかの集落の、15〜40歳の誰か' });
   // 続けられる人が誰もいない：遠くから流れ着いた誰かとして続ける（§30）。
   if (!out.length) out.push({ kind: 'drifter', rid: -1, label: '遠くから流れ着いた誰か', note: '滅びた土地に、ひとりで来た大人の流れ者' });
   return out;

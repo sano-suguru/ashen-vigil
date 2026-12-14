@@ -8,9 +8,10 @@ import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/ter
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
-import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
+import { landR as landR_ } from './ring';
+import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 // 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
-const dist = dist_, RING_R = RING_R_;
+const dist = dist_, landR = landR_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
@@ -27,7 +28,7 @@ const FAR = DETAIL_FAR + HUNT_PICK + 300, FAR_STEP = 0.1;
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 
 function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
-  return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
+  return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < landR(s) + m && dist(x, y, s.x, s.y) < landR(s) + m);
 }
 
 /**
@@ -88,12 +89,12 @@ export function update(g: Game, dt0: number): void {
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
   // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
-  const sx: number[] = [], sy: number[] = [];
-  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); }
-  const R = RING_R + 20;
+  const sx: number[] = [], sy: number[] = [], sr: number[] = [];
+  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); sr.push(landR(s) + 20); }
   const nearLiving = (x: number, y: number): boolean => {
     for (let i = 0; i < sx.length; i++) {
       // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
+      const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
       if (dist(x, y, sx[i], sy[i]) < R) return true;
     }

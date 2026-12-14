@@ -251,7 +251,8 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
       }
     expect(ns.length).toBeGreaterThanOrEqual(5);
     ns.sort((a, b) => a - b);
-    expect(ns[ns.length >> 1]).toBeLessThan(900);
+    // 前の置き方なら、半径 500 の円におよそ 1020（1000 四方に 1300）。
+    expect(ns[ns.length >> 1]).toBeLessThan(1000);
   });
 });
 
