@@ -84,6 +84,34 @@ describe('祈りと浄めの灯り', () => {
     }
   });
 
+  test('持ちこたえる聖都の小さな灯り（門・見張りの塔・祠・参道の像・町家）は、模型の灯の上に灯り、死霊は弱らない。灯らない物には灯らない', () => {
+    const g = newGame();
+    emptyWorld(g, true);
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    const x0 = g.home.x + 900, y0 = g.home.y;
+    g.body.x = x0; g.body.y = y0 + 300;
+    const types = [['citygate', 0, 2], ['walltower', 0, 1], ['walltower', 1, 1], ['wayshrine', 0, 1], ['saint', 0, 1], ['townhouse', 0, 1], ['townhouse', 5, 1]] as const;
+    // 辺りにもとからある灯り（場所の祭壇など）は数えない。
+    const before = new Set(fresh(g).map((o) => `${o.x},${o.y}`));
+    types.forEach(([type, v, n], i) => {
+      // 向きを変えて、模型の所から世界の所への写しも確かめる。
+      const b = g.addBuilding(g.home, type, x0 + (i % 4) * 160, y0 + Math.floor(i / 4) * 160, i * 0.7, true, undefined, v);
+      const md = buildModel(type, v);
+      const mine = () => fresh(g).filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < 70 && !o.hero && !before.has(`${o.x},${o.y}`));
+      const ls = mine();
+      expect(ls.length, `${type}:${v} ${JSON.stringify(ls.map((o) => [Math.round(o.x - b.x), Math.round(o.y - b.y), o.z, o.r]))}`).toBe(n);
+      for (const o of ls) {
+        expect(o.power).toBe(0);
+        const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), dx = o.x - b.x, dy = o.y - b.y;
+        const mx = Math.floor((c * dx - sn * dy) / BUILDING_SCALE + md.w / 2), my = Math.floor((sn * dx + c * dy) / BUILDING_SCALE + md.d / 2);
+        expect(md.get(mx, my, Math.floor(o.z / BUILDING_SCALE)), `${type}:${v} ${mx},${my},${Math.floor(o.z / BUILDING_SCALE)}`).not.toBe(0);
+      }
+      b.unlit = true;
+      expect(mine().length).toBe(0);
+    });
+  });
+
   test('浄めた祭壇には青白い光が残り、穢れた祭壇は病んだ緑', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'ruin')!;

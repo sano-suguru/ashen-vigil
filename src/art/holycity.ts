@@ -1,8 +1,8 @@
 // 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, matOf, MAT } from '../render/voxel';
-import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE } from '../game/constants';
-import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, fineShingleRoof, type Face, type RoofSpec, type RoofInfo } from './models';
+import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE, TOWNHOUSE_FLOORS, TOWNHOUSE_FRONT, TOWNHOUSE_DEPTH, TOWNHOUSE_JET } from '../game/constants';
+import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, homeWindow, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, fineShingleRoof, type Face, type RoofSpec, type RoofInfo } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
   if (j % 4 === 3) return 0x2a2826; // 鉛の横桟
@@ -258,10 +258,12 @@ function cathedralBody(): VoxelModel {
  * 市壁の一区画（石壁より厚く高い。上に通路と、手すりのような胸壁）。x 方向に 32。外は +y。
  * 戦の砦に見えないよう狭間は刻まず、外の面に白い石の帯を回す。v=0 は無地、v=1 は破られた区画、
  * v=2 は聖人の像を収めた壁龕、v=3 は破れた教団の旗を垂らす。v=4 は破れ目の隣の無地の区画で、破れ目から入った火に焼かれた。
+ * v=5 は破れ目を塞いだ区画（持ちこたえている都）。
  */
 export function cityWall(v = 0): VoxelModel {
-  const m = cityWallWhole(v === 1 || v === 4 ? 0 : v);
+  const m = cityWallWhole(v === 1 || v === 4 || v === 5 ? 0 : v);
   if (v === 4) { scorchWall(m, 936); return m; }
+  if (v === 5) { patchedBreach(m, 937); return m; }
   if (v !== 1) return m;
   // 破れ目：真ん中が根元近くまで崩れ、崩れた石は内と外へ流れる。縁は煤で黒い。
   const S = 935;
@@ -347,6 +349,40 @@ function weatherWall(m: VoxelModel, zWalk: number, S: number): void {
   }
 }
 
+/**
+ * 塞いだ破れ目：崩れた所を、間に合わせの色の違う石で積み直し、帯石も笠石も戻らないまま、上を板の囲いで塞いだ。
+ * 積み直した石の縁には崩れた日の煤が残り、足もとには使い切れなかった瓦礫。
+ */
+function patchedBreach(m: VoxelModel, S: number): void {
+  const zWalk = 28;
+  const cutAt = (x: number) => {
+    const k = Math.max(0, 1 - Math.abs(x - 15.5) / 12);
+    return k <= 0 ? 99 : Math.round(34 - k * 31 + (hh(x, 0, 2, S - 2) - 0.5) * 5);
+  };
+  const patch = (x: number, y: number, z: number) => {
+    const c = masonry(x * 2 + (z >> 1), z, S + 1, x, y, { moss: 0.1, soot: 0.15 });
+    return mix(c & 0xffffff, 0x8e8676, 0.4); // 雨と煤にまだ染まらない、古い壁より明るい新しい石
+  };
+  for (let x = 0; x < 32; x++) {
+    const cut = cutAt(x);
+    if (cut >= 34) continue;
+    const top = zWalk - 3; // 積み直した石はここまで（その上は板の囲い）
+    for (let y = 1; y <= 8; y++)
+      for (let z = Math.max(4, cut); z < 34; z++) {
+        if (z <= top) m.put(x, y, z, patch(x, y, z));
+        else if (z <= zWalk && y >= 2 && y <= 7) m.put(x, y, z, z === zWalk ? jit(pick(C.wood, x, y, S), x, y, z, 0.06) : 0);
+        else m.put(x, y, z, 0);
+      }
+    // 外の帯石は戻さない。崩れ目の縁の煤。
+    m.put(x, 9, 20, 0);
+    for (let y = 1; y <= 8; y++) for (let z = Math.max(4, cut - 3); z < cut; z++) { const c = m.get(x, y, z); if (c) m.put(x, y, z, mix(c & 0xffffff, C.char[1], 0.35)); }
+    // 板の囲い：外の縁に縦板を並べ、ところどころ杭を高く。
+    for (let z = top + 1; z <= zWalk + 4; z++) m.put(x, 8, z, z > zWalk + 3 && x % 3 ? 0 : woodC(x, 8, z));
+    if (x % 5 === 2) for (let z = top; z <= zWalk + 6; z++) m.put(x, 8, z, z > zWalk + 4 ? shade(woodC(x, 8, z), 0.8) : woodC(x, 7, z));
+  }
+  rubble(m, 15, 9, 7, 2, 3, S + 3, 0.1);
+}
+
 /** 破れ目から入った火が、隣の区画の内の面を下から舐めた煤（下ほど濃い）と、熱で割れて落ちた笠石。 */
 function scorchWall(m: VoxelModel, S: number): void {
   for (let x = 0; x < 32; x++) {
@@ -427,6 +463,9 @@ export function wallTower(v: number): VoxelModel {
       const mh = 5 + Math.round(vn(a, 0, 0, 4, S + 5) * 9);
       for (let z = 5; z < mh; z++) { const c = m.get(x, y, z); if (c && hh(a, z, 5, S) < 0.7 - (z - 5) / mh * 0.5) m.put(x, y, z, mix(c & 0xffffff, C.moss[1], 0.5)); }
     }
+  // 外の面の頂の帯の下に、見張りの吊り灯（見張りの立つ塔だけ夜に灯る）。
+  m.put(12, 23, top - 2, C.iron); m.put(12, 23, top - 3, C.glassDim); m.put(12, 23, top - 4, C.iron); m.put(12, 22, top - 2, C.iron);
+  m.light(12, 23, top - 3, 50);
   // 細い尖頭窓（矢狭間ではなく、階段の明かり取り）
   for (const [x, y] of [[12, 1], [1, 12], [22, 12], [12, 22]]) for (let z = 25; z <= 31; z++) m.put(x, y, z, z === 31 ? C.pale[0] : 0x24221f);
   return m;
@@ -492,7 +531,9 @@ export function cityGate(): VoxelModel {
     m.box(23, 20, 31, 24, 20, 32, st);
     for (let a = 0; a < Math.PI * 2; a += 0.25) m.put(Math.round(23.5 + Math.cos(a) * 2.5), 20, Math.round(32 + Math.sin(a) * 2.5), peeledGold(23, 20, 32, S + Math.round(a * 10)));
   }
-  for (const x of [15, 32]) { m.put(x, 21, 16, C.iron); m.put(x, 21, 17, C.glassDim); }
+  // 門の脇の吊り灯（門番が夜通し絶やさない。灯りは左右対称に二つ：light.ts が一つ目の灯りを x で写す）。
+  for (const x of [15, 32]) { m.put(x, 21, 16, C.iron); m.put(x, 21, 17, C.glassDim); m.put(x, 21, 18, C.iron); }
+  m.light(15, 21, 17, 60);
   // 旗（塔の頂から南へ垂らす）
   for (const x of [6, 41])
     for (let z = tH - 16; z <= tH - 2; z++)
@@ -524,13 +565,13 @@ function tintPlaster(x: number, y: number, z: number, tint: number, s: number): 
 export const TOWNHOUSE_SHAPES = 8;
 export const TOWNHOUSE_VARIANTS = TOWNHOUSE_SHAPES * 3;
 // 下の町（人の町）の家は低く（たいてい二階）、上の階が通りへせり出し、古びて左右へ傾く。神の都の白い台との差を高さで見せる。
-const TH_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TH_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TH_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
+const TH_FLOORS = TOWNHOUSE_FLOORS, TH_FRONT = TOWNHOUSE_FRONT, TH_DEPTH = TOWNHOUSE_DEPTH;
 /** 壁の上の端での傾き（模型のマス。正は東へ）。一階建ては傾けない（屋根だけずれて見える）。 */
 const TH_LEAN = [2, -3, 3, -2, 0, 3, -3, 2];
 /** 傾きのぶん、模型の左右に足す空き。 */
 const TH_LEAN_PAD = 3;
 /** 上の階ごとのせり出し（模型のマス）。 */
-const TH_JET = 2;
+const TH_JET = TOWNHOUSE_JET;
 const TH_GF = 7, TH_FH = 7; // 一階の高さ、上の階の高さ
 
 function thDims(i: number) {
@@ -738,6 +779,8 @@ function townhouseWhole(v: number): VoxelModel {
   // 一階：店の戸口と、跳ね上げの店先の板。
   const cx = Math.floor((x0 + x1) / 2);
   doorAt(m, 's', x0 + 2, yFront, 0, 3, 5, { step: C.stoneDark[0] });
+  // 戸口の左の柱の前に吊り灯（人の住む家だけ夜に灯す。所は townhouseLamp と同じ）。
+  m.put(x0 + 1, yFront + 1, 6, C.iron); m.put(x0 + 1, yFront + 1, 5, C.glassDim); m.put(x0 + 1, yFront + 1, 4, C.iron);
   const shop = x0 + 7;
   if (shop + 4 < x1) {
     for (let x = shop; x <= Math.min(x1 - 2, shop + 5); x++) {
@@ -747,16 +790,17 @@ function townhouseWhole(v: number): VoxelModel {
       m.put(x, yFront + 1, 1, woodC(x, yFront + 1, 1)); // 台
     }
   }
-  // 上の階の窓（南は並べて、北と脇は少なく）。灯る窓は型ごとに散らす。
+  // 上の階の窓（南は並べて、北と脇は少なく）。人の住む夜に灯る（灯るかは聖都の骨組みが家ごとに決める）。
+  const door = { face: 's' as const, top: 5 };
   for (let f = 1; f < floors; f++) {
     const z = gf + (f - 1) * FH + 2;
     const fyS = yFront + f * TH_JET;
-    for (let x = x0 + 2; x + 1 < x1; x += 4) windowAt(m, 's', x, fyS, z, { w: 2, h: 3, frame: C.timber[0], lit: false });
-    windowAt(m, 'n', cx, y0, z, { w: 2, h: 3, frame: C.timber[0], lit: false });
+    for (let x = x0 + 2; x + 1 < x1; x += 4) homeWindow(m, door, 's', x, fyS, z, { w: 2, h: 3, frame: C.timber[0] });
+    homeWindow(m, door, 'n', cx, y0, z, { w: 2, h: 3, frame: C.timber[0] });
   }
   // 屋根窓と煙突
   const dz = ri.top(cx, Math.round((fy0 + fy1) / 2));
-  windowAt(m, 's', cx - 1, fy1 + 1, top + 3, { w: 2, h: 2, frame: C.timber[0], lit: false });
+  homeWindow(m, door, 's', cx - 1, fy1 + 1, top + 3, { w: 2, h: 2, frame: C.timber[0] });
   chimney(m, chx, fy0 + 3, chx + 1, fy0 + 4, top - 2, dz + 2, S + 2);
   // 看板（型ごとに）：鉄の腕に吊った板
   if (v % 3 !== 2) {
@@ -1170,6 +1214,9 @@ export function saint(v: number): VoxelModel {
   }
   // 足元の蝋燭の跡（溶けて流れた蝋）
   for (const [x, y] of [[3, 10], [8, 10], [10, 6]]) { m.put(x, y, 0, 0x8a8270); m.put(x, y, 1, v === 2 ? 0x5a554a : 0x9a9280); }
+  // 巡礼が上げた蝋燭の灯（打ち壊された像には上げない。夜に灯るかは聖都の骨組みが決める）。
+  if (v !== 2) { m.put(5, 10, 0, 0x8a8270); m.put(5, 10, 1, 0x9a9280); for (const x of [3, 5, 8]) m.put(x, 10, 2, C.emberHot); }
+  m.light(5, 10, 2, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
   return m;
 }
 
@@ -1369,7 +1416,7 @@ export function wayShrine(v: number): VoxelModel {
   }
   const candles = (z: number, pts: number[][]) => {
     for (const [x, y] of pts) { m.put(x, y, z, 0x9a9280); m.put(x, y, z + 1, C.emberHot); }
-    m.light(5.5, 10, z + 2, 24);
+    m.light(5, 10, z + 1, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
   };
   if (v === 0) {
     m.box(4, 4, 1, 7, 7, 12, st); // 柱

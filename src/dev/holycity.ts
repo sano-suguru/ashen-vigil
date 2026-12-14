@@ -8,7 +8,7 @@ import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { G_ROAD, G_PAVE, G_HOLY, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
 import { townhouseSize, grandStairSize } from '../art/holycity';
 import { BUILDING_SCALE } from '../game/constants';
-import { planHolyCity, type CityPlan } from '../world/holycity';
+import { planHolyCity, type CityPlan, type CityState } from '../world/holycity';
 import { segDistance } from '../world/place';
 
 /** 聖都を置ける所を探す（集落・場所から離れ、水が入らず、なるべく平らな所）。 */
@@ -44,7 +44,7 @@ function findSpotGap(g: Game, R: number, gap: number): { x: number; y: number } 
 }
 
 /** 聖都の殻を置く。置いた所の骨組みを返す。 */
-export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number }, seed = 7): (CityPlan & { sid: number; gap: number }) | null {
+export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number }, seed = 7, state: CityState = 'holding'): (CityPlan & { sid: number; gap: number }) | null {
   const spot = at ?? findSpot(g, R);
   if (!spot) return null;
   const w = g.world;
@@ -58,7 +58,7 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
       const z = t === 'townhouse' ? townhouseSize(v ?? 0) : grandStairSize(v ?? 0);
       return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
     },
-  });
+  }, state);
   w.clearAround(spot.x, spot.y, R + 70, true);
   w.paintVillage(spot.x, spot.y, R + 20);
   // 通りと広場を踏み固めた道にする。
@@ -81,6 +81,11 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
   w.terraces.push(...plan.decks);
   const s: Settlement = { ...g.home, id: g.settlements.length, name: '聖都', x: spot.x, y: spot.y, kind: 'abbey', gates: [], fallen: false, raid: null };
   g.settlements.push(s);
-  for (const p of plan.pieces) g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);
+  // 灯る物（町家・門・塔・祠）は、骨組みの決めた所だけ灯す。火の鉢は持ちこたえる都でも落ちた都でも、聖域の者が絶やさない。
+  const LIT = new Set(['townhouse', 'citygate', 'walltower', 'wayshrine', 'saint']);
+  for (const p of plan.pieces) {
+    const b = g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);
+    if (LIT.has(p.type)) b.unlit = !p.lit;
+  }
   return { ...plan, sid: s.id, gap: 'gap' in spot ? (spot as { gap: number }).gap : -1 };
 }

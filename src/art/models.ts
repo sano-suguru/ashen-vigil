@@ -170,7 +170,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
   wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length * 2,
   cathedral: 1,
-  citywall: 5,
+  citywall: 6,
   walltower: 2,
   citygate: 1,
   townhouse: TOWNHOUSE_VARIANTS,

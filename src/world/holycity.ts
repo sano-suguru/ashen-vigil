@@ -1,4 +1,6 @@
-// 聖都の試作の骨組み（見た目を確かめるため。世界の生成にはまだ組み込まない）。落ちた都として作る。
+// 聖都の試作の骨組み（見た目を確かめるため。世界の生成にはまだ組み込まない）。
+// 二つの姿を持つ（設計書 §13 の聖都）：持ちこたえている都（大きな襲撃を押し返し、破れ目を塞いで今も人が住む）と、落ちた都。
+// どちらも同じ襲撃の跡（破れ目の向き・焼けた区画・死者の野）から決め、落ちた都はその上に落ちた日の跡を重ねる。
 // 大きい物から順に決める：市壁の輪（地形に沿って少し歪む）→ 門（街道の来る向き）→ 破られた壁 → 聖域（大聖堂と墓所）→
 // 大聖堂前の広場 → 参道と通り → 市の広場 → 塞がれた通り → 通りに面した家並み → 残りの区画を埋める家。
 // 焼け・崩れは、破れ目と市の広場から広がった火の跡で決める（§15 の 5）。
@@ -13,7 +15,12 @@ export interface CityPiece {
   y: number;
   rot: number;
   variant?: number;
+  /** 夜に灯るか（人の住む町家・見張りの立つ門と塔・祠の蝋燭）。灯りの数と場所は、誰がそこにいるかで決める。 */
+  lit?: boolean;
 }
+
+/** 持ちこたえている都か、落ちた都か。 */
+export type CityState = 'holding' | 'fallen';
 
 export interface CityPlan {
   cx: number;
@@ -35,7 +42,8 @@ export interface CityPlan {
   precinct: { x: number; y: number; r: number };
   /** 持ち上げた台（外の台・大聖堂の台・まわりの床の順）。World.terraces に入れる。 */
   decks: { x: number; y: number; rot: number; w: number; d: number; raise: number }[];
-  /** 死霊が市壁を破った所（壁の少し内）。 */
+  state: CityState;
+  /** 死霊が市壁を破った所（壁の少し内）。持ちこたえている都では、塞いだ所。 */
   breach: { x: number; y: number };
   pieces: CityPiece[];
 }
@@ -85,7 +93,8 @@ function corners(b: Box): { x: number; y: number }[] {
 /**
  * 聖都の骨組みを作る。main は本門の向き（いちばん大事な街道が来る向き）。
  */
-export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: number, env: CityEnv): CityPlan {
+export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: number, env: CityEnv, state: CityState = 'holding'): CityPlan {
+  const fallen = state === 'fallen';
   const p1 = rng.range(0, TAU), p2 = rng.range(0, TAU);
   const rAt = (a: number) => R * (1 + 0.05 * Math.sin(2 * a + p1) + 0.035 * Math.sin(3 * a + p2));
   const at = (a: number, k = 1) => ({ x: cx + Math.cos(a) * rAt(a) * k, y: cy + Math.sin(a) * rAt(a) * k });
@@ -125,8 +134,8 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   });
   const pieces: CityPiece[] = [];
   const boxes: Box[] = [];
-  const put = (type: BuildingType, x: number, y: number, rot: number, variant?: number, solid = true) => {
-    pieces.push({ type, x, y, rot, variant });
+  const put = (type: BuildingType, x: number, y: number, rot: number, variant?: number, solid = true, lit?: boolean) => {
+    pieces.push({ type, x, y, rot, variant, lit });
     if (solid) {
       const { w, d } = env.lot(type, variant);
       boxes.push({ x, y, rot, hw: w / 2, hd: d / 2 });
@@ -134,13 +143,14 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   };
   const gates = gateS.map((s, i) => {
     const g = along(s);
-    put('citygate', g.x, g.y, g.rot);
+    put('citygate', g.x, g.y, g.rot, undefined, true, !fallen); // 門番が夜通し灯を絶やさない
     return { x: g.x, y: g.y, a: gateAngles[i] };
   });
   const nearGate = (s: number, d: number) => gateS.some((gs) => Math.abs(((s - gs + perim * 1.5) % perim) - perim / 2) < d);
   const arcDist = (a: number, b: number) => Math.abs(((a - b + perim * 1.5) % perim) - perim / 2);
-  // 落ちた日の筋書き（§15 の 5）：死霊は本門から遠い側の壁を破って入った。火はそこから町へ広がり、
-  // 守り手は聖域へ下がりながら通りを塞ぎ、聖域の門で最後に守った。大聖堂には、わずかな生き残りが籠もっている。
+  // 大きな襲撃の筋書き（§15 の 5）：死霊は本門から遠い側の壁を破って入り、火はそこから町へ広がった。
+  // 持ちこたえている都：守り手は押し返して破れ目を塞ぎ、焼けた区画は死者の野になった。
+  // 落ちた都：守り手は聖域へ下がりながら通りを塞ぎ、聖域の門で最後に守った。大聖堂には、わずかな生き残りが籠もっている。
   const breachA = main + Math.PI + rng.range(-0.45, 0.45);
   const breachS = (() => {
     const b = at(breachA);
@@ -158,16 +168,19 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const w = along(s);
     const d = arcDist(s, breachS);
     // 破られた区画のほかは、門の脇に教団の旗（門を守る修道騎士が掲げた）、塔と塔の間の真ん中に聖人の壁龕。
+    // 持ちこたえている都では、破れ目は色の違う石と板の囲いで塞いである。
     const broken = d < step * 0.6 || (d < step * 1.6 && rng.chance(0.5));
-    // 破れ目の隣の無地の区画は、破れ目から入った火に焼かれた。
-    put('citywall', w.x, w.y, w.rot, broken ? 1 : nearGate(s, 92 + step) ? 3 : k % 3 === 1 ? 2 : d < step * 2.6 ? 4 : 0);
+    // 破れ目の隣の無地の区画は、破れ目から入った火に焼かれた（塞いでも煤は残る）。
+    put('citywall', w.x, w.y, w.rot, broken ? (fallen ? 1 : 5) : nearGate(s, 92 + step) ? 3 : k % 3 === 1 ? 2 : d < step * 2.6 ? 4 : 0);
   }
   // 壁の塔：三区画ごとの継ぎ目に。門のすぐ脇と、破れ目のそば（崩れた）には置かない。尖り屋根に十字、門に近い塔は鐘楼。
+  // 持ちこたえている都では、門に近い鐘楼と、襲撃の来た側（破れ目の向き）の塔に見張りが立って灯をともす。
   for (let k = 0; k < n; k += 3) {
     const s = k * step;
     if (nearGate(s, 150) || arcDist(s, breachS) < step * 1.3) continue;
     const w = along(s);
-    put('walltower', w.x, w.y, w.rot, nearGate(s, 150 + step * 3) ? 1 : 0); // 門に近い塔は鐘楼（門の開け閉めと夜を告げる）
+    const bell = nearGate(s, 150 + step * 3);
+    put('walltower', w.x, w.y, w.rot, bell ? 1 : 0, true, !fallen && (bell || arcDist(s, breachS) < perim * 0.2)); // 門に近い塔は鐘楼（門の開け閉めと夜を告げる）
   }
   const breach = at(breachA, 0.86);
 
@@ -237,7 +250,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         if (sd.skip && Math.abs(t) < sd.skip + sw.w / 2 - 4) continue;
         const u = nu ? nu * (HU + off) : t, v = nv ? nv * (HV + off) : t;
         const p = atUV(u, v), phi = Math.atan2(uy * nu + vy * nv, ux * nu + vx * nv);
-        put('sanctumwall', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * 0.75) ? 1 : 0);
+        put('sanctumwall', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * (fallen ? 0.75 : 0.2)) ? 1 : 0);
       }
     }
   }
@@ -269,13 +282,13 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         if (free(type, p.x, p.y, doorRot(phi))) break search;
       }
   }
-  // 前庭：内の大階段の前から外の大階段まで、両脇に柱廊を並べる。篝火は外の大階段を上がった所に（生き残りが絶やさない）。
+  // 前庭：内の大階段の前から外の大階段まで、両脇に柱廊を並べる。篝火は外の大階段を上がった所に（聖域の者が絶やさない）。
   {
     const cn = env.lot('colonnade', 0), v0 = stairIn.w / 2 + env.lot('colossus', 0).w + 22;
     for (const sd of [-1, 1])
       for (let u = inU1 + stairIn.d + cn.w / 2 - 10; u + cn.w / 2 < HU - 12; u += cn.w + 2) {
         const p = atUV(u, sd * v0);
-        put('colonnade', p.x, p.y, doorRot(Math.atan2(-vy * sd, -vx * sd)), rng.chance(facingBreach(p.x, p.y) * 0.8) ? 1 : 0);
+        put('colonnade', p.x, p.y, doorRot(Math.atan2(-vy * sd, -vx * sd)), rng.chance(facingBreach(p.x, p.y) * (fallen ? 0.8 : 0.25)) ? 1 : 0);
       }
     // 外の台の両脇と裏の縁の内側にも柱廊を回し、聖域を囲む（内へ向ける）。四隅は巨像の台座に譲る。
     const inset = cn.d / 2 + 6, corner = env.lot('colossus', 0).w + 6;
@@ -291,7 +304,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         const nu = du ? 0 : -Math.sign(u0), nv = dv ? 0 : -Math.sign(v0), phi = Math.atan2(uy * nu + vy * nv, ux * nu + vx * nv);
         const b: Box = { x: p.x, y: p.y, rot: doorRot(phi), hw: cn.w / 2, hd: cn.d / 2 };
         if (boxes.some((o) => overlap(o, b, 2))) continue;
-        put('colonnade', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * 0.8) ? 1 : 0);
+        put('colonnade', p.x, p.y, doorRot(phi), rng.chance(facingBreach(p.x, p.y) * (fallen ? 0.8 : 0.25)) ? 1 : 0);
       }
     }
     for (const sd of [-1, 1]) {
@@ -300,12 +313,12 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     }
   }
   // 大階段の下に最後の守りの柵（落ちた日に塞いだ）。
-  {
+  if (fallen) {
     const p = atUV(HU + stairOut.d + 16, (rng.chance(0.5) ? 1 : -1) * stairOut.w * 0.3);
     put('barricade', p.x, p.y, doorRot(main), 0);
   }
   // 墓所：外の台の脇と裏に、聖者の棺を大聖堂の軸にそろえた列で並べる（前庭には置かない。人の墓は下の死者の野に）。
-  // 聖域の裏の台の外、破れ目の側の焼けた区画は、生き残りが落ちた日の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
+  // 聖域の裏の台の外、破れ目の側の焼けた区画は、襲撃の死者を葬った墓所になった（家を建て直さず、墓が並ぶ）。
   /** 死者の野：破れ目から聖域の裏までの焼けた区画（都の真ん中から見て破れ目の向きの扇）。通りも家も戻らなかった。 */
   const DEAD_HALF = 0.6;
   const deadField = (x: number, y: number, pad: number) => {
@@ -398,7 +411,8 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
       const kind = pair % 2 === 0 ? 0 : 1;
       for (const sd of [1, -1]) {
         const px = x - uy * 16 * sd, py = y + ux * 16 * sd;
-        put('saint', px, py, doorRot(Math.atan2(y - py, x - px)), rng.chance(fire(px, py) * 1.4 + 0.1) ? 2 : kind, false);
+        const sv = rng.chance(fallen ? fire(px, py) * 1.4 + 0.1 : fire(px, py) * 0.5) ? 2 : kind;
+        put('saint', px, py, doorRot(Math.atan2(y - py, x - px)), sv, false, !fallen && sv !== 2); // 巡礼が像の足もとに蝋燭を上げる
       }
     }
   }
@@ -480,7 +494,8 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     if (-Math.sin(rot) * (breach.x - x) + Math.cos(rot) * (breach.y - y) < 0) rot += Math.PI;
     put('barricade', x, y, rot, rng.int(0, 1));
   };
-  for (const da of [-0.85, 0.85]) {
+  // 持ちこたえている都では、脇の門からの通りの関（入る者を確かめる）だけが残る。
+  if (fallen) for (const da of [-0.85, 0.85]) {
     const a = breachA + da, p = at(a, RING), q = at(a + 0.01, RING);
     const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
     if (!squares.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r + 40)) barricadeAt(p.x, p.y, (q.x - p.x) / L, (q.y - p.y) / L);
@@ -525,7 +540,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         const q = nearestStreet(x, y), door = Math.atan2(q.y - y, q.x - x);
         const b: Box = { x, y, rot: doorRot(door), hw: w / 2, hd: d / 2 };
         if (!spotClear(b, 4)) continue;
-        put(type, x, y, b.rot, variant);
+        put(type, x, y, b.rot, variant, true, type === 'wayshrine' && !fallen && variant !== 2); // 近所の者が祠に蝋燭を上げる
         return { x, y, door };
       }
       return null;
@@ -537,7 +552,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     let shrineN = 0;
     for (const j of junctions) {
       const f = fire(j.x, j.y);
-      const sh = nearStreet('wayshrine', j, rng.chance(f * 1.2) ? 2 : shrineN++ % 2);
+      const sh = nearStreet('wayshrine', j, rng.chance(f * (fallen ? 1.2 : 0.4)) ? 2 : shrineN++ % 2);
       if (!sh) continue;
       // 祠の裏に、通りから離して墓を並べる。
       const back = sh.door + Math.PI, side = sh.door + Math.PI / 2;
@@ -561,12 +576,18 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     pyreAt({ x: P.x, y: P.y, r: plazaR }, 1, 0.9, 1.4);
   }
 
-  // 家：都の家はすべて町家（狭い間口を通りへ向けて隙間なく）。焼けた所に近いほど焼け、ほかも九年の間にところどころ屋根が抜けた。
-  type Home = { type: 'townhouse'; v: number };
+  // 家：都の家はすべて町家（狭い間口を通りへ向けて隙間なく）。
+  // 落ちた都：焼けた所に近いほど焼け、ほかも九年の間にところどころ屋根が抜けた。
+  // 持ちこたえている都：焼けた家の多くは建て直したが、破れ目の近くには焼け殻が残る。夜に灯るのは人の住む家で、
+  // 聖域と通りの賑わう所ほど多く、襲撃の跡に近いほど空き家が多い（逃げた家・死に絶えた家）。
+  type Home = { type: 'townhouse'; v: number; lit: boolean };
   const homeFor = (x: number, y: number): Home => {
     const shape = rng.int(0, TOWNHOUSE_SHAPES - 1), f = fire(x, y);
-    const harm = rng.chance(f * 0.95) ? 2 : rng.chance(0.32 + f * 0.3) ? 1 : 0;
-    return { type: 'townhouse', v: shape + harm * TOWNHOUSE_SHAPES };
+    const harm = fallen
+      ? (rng.chance(f * 0.95) ? 2 : rng.chance(0.32 + f * 0.3) ? 1 : 0)
+      : (rng.chance(f * 0.3) ? 2 : rng.chance(0.05 + f * 0.2) ? 1 : 0);
+    const lit = !fallen && harm === 0 && rng.chance(0.85 - f * 0.7);
+    return { type: 'townhouse', v: shape + harm * TOWNHOUSE_SHAPES, lit };
   };
   const tryHome = (x: number, y: number, door: number, h: Home, gap = 1.5): boolean => {
     const { w, d } = env.lot(h.type, h.v);
@@ -574,7 +595,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     if (!inside(x, y, 36) || deadField(x, y, -20)) return false;
     if (corners(b).some((c) => !env.ok(c.x, c.y) || onStreet(c.x, c.y, 0) || !inside(c.x, c.y, 14))) return false;
     if (boxes.some((o) => overlap(o, b, gap))) return false;
-    put(h.type, x, y, b.rot, h.v);
+    put(h.type, x, y, b.rot, h.v, true, h.lit);
     return true;
   };
   // 通りに面した家並み（戸口は通りへ）。町家は軒を接して並ぶ。
@@ -631,5 +652,5 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
       tryHome(x, y, face + rng.pick([0, 0, Math.PI / 2, -Math.PI / 2]), h);
     }
   }
-  return { cx, cy, R, wall, gates, streets: [...streets, ...avenue], avenue, lanes: lane, squares, plaza: { x: P.x, y: P.y, r: plazaR }, precinct: { x: Q.x, y: Q.y, r: HU }, decks, breach, pieces };
+  return { cx, cy, R, wall, gates, streets: [...streets, ...avenue], avenue, lanes: lane, squares, plaza: { x: P.x, y: P.y, r: plazaR }, precinct: { x: Q.x, y: Q.y, r: HU }, decks, state, breach, pieces };
 }

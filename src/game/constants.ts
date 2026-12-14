@@ -71,6 +71,18 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 /**
+ * 聖都の町家の形（型ごとの階数・一階の間口・奥行き。模型のマス）と、上の階ごとの通りへのせり出し。
+ * 模型（art/holycity.ts）と、夜に戸口の脇に灯る吊り灯の所（townhouseLamp。light.ts）が同じ形を使う。
+ */
+export const TOWNHOUSE_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TOWNHOUSE_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TOWNHOUSE_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
+export const TOWNHOUSE_JET = 2;
+/** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、模型の真ん中からのずれと高さ（模型のマス）。 */
+export function townhouseLamp(shape: number): { x: number; y: number; z: number } {
+  const fw = TOWNHOUSE_FRONT[shape], dep = TOWNHOUSE_DEPTH[shape], jet = TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[shape] - 1);
+  return { x: 1.5 - fw / 2, y: (dep - jet) / 2 + 0.5, z: 5.5 };
+}
+
+/**
  * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
  * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の絵と夜の灯りが同じ高さを使う）。
  */
