@@ -56,7 +56,7 @@ for (const seed of seeds) {
   let night: Night | null = null, wasNight = g.night, fellDay = 0;
   let sumPred = 0, sumReal = 0;
   const rows: string[] = [];
-  const kc = new Map<number, { day: number; night: boolean; carried: boolean; staged: boolean; hands: number; pop: number; cause: string }>();
+  const kc = new Map<number, { day: number; night: boolean; carried: boolean; staged: boolean; hands: number; pop: number; cause: string; csid: number; d: number }>();
   const close = (n: Night, fell: boolean) => {
     const real = Object.values(n.dead).reduce((a, b) => a + b, 0);
     const pred = numericDeaths(n.budget, n.def, n.wraiths) + n.wraithDead;
@@ -99,11 +99,11 @@ for (const seed of seeds) {
     // 集落の騎士の亡骸：倒れた時（昼か夜か）と、運ばれたか・弔いの場へ着いたか、その日の弔い手の数。
     for (const c of g.corpses) {
       const r = g.resident(c.rid);
-      if (!r || r.job !== 'knight' || c.sid !== hid) continue;
+      if (!r || r.job !== 'knight' || r.sid !== hid) continue;
       let e = kc.get(r.id);
       if (!e) {
         const hands = g.rOf(home).filter((o) => o.age >= 15 && ['priest', 'gatherer', 'carpenter', 'gravekeeper', 'exorcist'].includes(o.job)).length;
-        kc.set(r.id, (e = { day: g.clock.day, night: g.night, carried: false, staged: false, hands, pop: g.rOf(home).length, cause: causeOf(r.deathCause) }));
+        kc.set(r.id, (e = { day: g.clock.day, night: g.night, carried: false, staged: false, hands, pop: g.rOf(home).length, cause: causeOf(r.deathCause), csid: c.sid, d: Math.round(Math.hypot(c.x - home.x, c.y - home.y)) }));
       }
       if (c.carrier != null) e.carried = true;
       if (c.staged) e.staged = true;
@@ -121,7 +121,7 @@ for (const seed of seeds) {
   for (const r of rows) console.log(r);
   const knightsDead = g.residents.filter((r) => !r.alive && r.job === 'knight' && r.sid === hid && r.id !== g.heroRid);
   const fate = (k: string) => knightsDead.filter((r) => (r.rest ?? '') === k).length;
-  console.log(`  騎士の亡骸：死んだ ${knightsDead.length}・弔われた ${fate('buried') + fate('burned')}・屍騎士として起き上がった ${fate('risen') + fate('slain')}（うち討たれた ${fate('slain')}）・まだ弔われていない ${fate('')}`);
-  for (const [rid, e] of kc) console.log(`    騎士${g.resident(rid)?.name}：${e.day}日${e.night ? '夜' : '昼'}に倒れた（${e.cause}。人${e.pop}・弔い手${e.hands}） 運ばれ${e.carried ? 'た' : 'ない'}・弔いの場${e.staged ? 'へ着いた' : 'なし'} → ${g.resident(rid)?.rest ?? 'まだ'}`);
+  console.log(`  騎士の亡骸：死んだ ${knightsDead.length}・弔われた ${fate('buried') + fate('burned')}・屍騎士として起き上がった ${fate('risen') + fate('slain')}（うち討たれた ${fate('slain')}）・まだ弔われていない ${fate('')}（死因：${knightsDead.map((r) => causeOf(r.deathCause)).join('・') || 'なし'}）`);
+  for (const [rid, e] of kc) console.log(`    騎士${g.resident(rid)?.name}：${e.day}日${e.night ? '夜' : '昼'}に倒れた（${e.cause}。人${e.pop}・弔い手${e.hands}。亡骸の集落${e.csid === hid ? 'ここ' : e.csid}・遠さ${e.d}） 運ばれ${e.carried ? 'た' : 'ない'}・弔いの場${e.staged ? 'へ着いた' : 'なし'} → ${g.resident(rid)?.rest ?? 'まだ'}`);
   console.log(`  人の出入り：${Object.entries(flow).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('・') || 'なし'}`);
 }
