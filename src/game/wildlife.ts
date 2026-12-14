@@ -58,7 +58,8 @@ export function populate(g: Game): void {
   let tries = 0;
   let alive = g.animals.filter((a) => a.state !== 'down').length;
   const target = Math.round(TARGET * g.world.mods.animalMul);
-  while (alive < target && tries++ < 1200 * AREA_K) {
+  const maxTries = 1200 * AREA_K;
+  while (alive < target && tries++ < maxTries) {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
     if (gr === G_WATER || gr === G_ROAD || gr === G_VILLAGE) continue;

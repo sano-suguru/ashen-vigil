@@ -7,7 +7,7 @@
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_ } from '../game/constants';
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -27,7 +27,7 @@ import { makeSource, type SourceCore } from './source';
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
-const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_;
+const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_, AREA_K = AREA_K_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
 // 集落の置き場を選ぶ時に、候補ごとに何百回も坂を測る。
@@ -215,8 +215,9 @@ export interface Bridge {
   /** 渡る道の数と、集落どうしの道が渡るか。 */
   roads: number;
   link: boolean;
-  /** 古い街道が渡るか（石のアーチ橋になる）。 */
+  /** 古い街道が渡るか（石のアーチ橋になる）と、今の道が渡るか。 */
   old?: boolean;
+  cur?: boolean;
 }
 
 /** 浅瀬。ang は流れの向き。 */
@@ -2052,6 +2053,7 @@ export class World {
       br.roads++;
       if (link) br.link = true;
       if (old) br.old = true;
+      else br.cur = true;
       let ax = Math.cos(br.ang), ay = Math.sin(br.ang);
       if ((pout.x - pin.x) * ax + (pout.y - pin.y) * ay < 0) { ax = -ax; ay = -ay; }
       const c = { x: br.x, y: br.y }, reach = br.half + 26;
@@ -2261,7 +2263,8 @@ export class World {
         if (this.ground[k] === G_WATER && Math.abs((x - f.x) * fx + (y - f.y) * fy) < 16) this.ground[k] = G_FORD;
       });
     }
-    for (const b of this.bridges) this.eachBridgeCell(b, (k) => { this.ground[k] = this.water.edge[k] < 0 ? G_BRIDGE : this.ground[k] === G_VILLAGE ? G_VILLAGE : G_ROAD; });
+    // 岸の上のたもとは、渡る道の地面（古い街道だけが渡る橋は、古い街道の地面）。
+    for (const b of this.bridges) this.eachBridgeCell(b, (k) => { this.ground[k] = this.water.edge[k] < 0 ? G_BRIDGE : this.ground[k] === G_VILLAGE ? G_VILLAGE : b.old && !b.cur ? G_OLDROAD : G_ROAD; });
   }
 
   /** (x, y) から r の四角に入るマス（番号とマスの真ん中）。 */

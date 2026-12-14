@@ -41,6 +41,17 @@ describe('古い街道', () => {
     for (const b of old) expect(b.kind).toBe('stone');
   });
 
+  test('古い街道だけが渡る橋のたもとは、今の道の地面にならない', () => {
+    const w = newGame(42).world;
+    const only = w.bridges.filter((b) => b.old && !b.cur);
+    expect(only.length).toBeGreaterThan(0);
+    for (const b of only)
+      for (const s of [1, -1]) {
+        const x = b.x + Math.cos(b.ang) * (b.half - 2) * s, y = b.y + Math.sin(b.ang) * (b.half - 2) * s;
+        if (w.waterEdge(x, y) >= 0 && !w.starts.some((st) => near({ x, y }, st, 400))) expect(w.groundAt(x, y)).not.toBe(G_ROAD);
+      }
+  });
+
   test('今の道は、重なる所では古い街道に相乗りする（古い街道のそばを通る今の道がある）', () => {
     const w = newGame(42).world;
     const ride = w.oldRoads.flat().filter((p) => w.groundAt(p.x, p.y) === G_ROAD && !w.starts.some((s) => near(p, s, 400))).length;
