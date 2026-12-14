@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
-import { USTATS, BELL } from '../../src/game/undead';
+import { USTATS, BELL, EMERGE_SECONDS } from '../../src/game/undead';
 import { ringR } from '../../src/game/ring';
 import { newGame, run, noRaids, toDay } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
@@ -53,7 +53,7 @@ describe('弔い鐘', () => {
     expect(UndeadSys.bellSwinging(b)).toBe(false);
     // 這い出した屍者は、起き上がると集落へ向かう
     const d0 = Math.hypot(zs[0].x - g.home.x, zs[0].y - g.home.y);
-    run(g, BELL.rise + 4, { each: keepNight(g) });
+    run(g, EMERGE_SECONDS + 4, { each: keepNight(g) });
     expect(Math.hypot(zs[0].x - g.home.x, zs[0].y - g.home.y)).toBeLessThan(d0 - 10);
     expect(b.x).toBe(x0); expect(b.y).toBe(y0);
   });

@@ -26,7 +26,7 @@ import { armor, AR_POSES } from './stack/armor';
 import { werewolf, WW_POSES } from './stack/werewolf';
 import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
-import type { Sprite, ResidentLook, UndeadKind, UndeadVariant, AnimalKind } from './kinds';
+import { EMERGE_ENDS, type Sprite, type ResidentLook, type UndeadKind, type UndeadVariant, type AnimalKind } from './kinds';
 
 /** 描く向きの数（積み重ねの立体）。 */
 export const FIG_STEPS = ANGLE_STEPS;
@@ -280,11 +280,6 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
 
 // ---- 土の下から這い出す（設計書 §7） ----
 
-/**
- * 這い出す姿 0〜5 が終わる割合（這い出した割合 0〜1 のうち）。0 片手が土を突き破る・1 土の縁をつかむ・2 頭と肩・3 腰まで・
- * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。
- */
-const EMERGE_ENDS = [0.18, 0.3, 0.5, 0.68, 0.86, 1];
 /** 前かがみに立つ姿（最後の姿）になる、這い出した割合。 */
 export const EMERGE_STAND = EMERGE_ENDS[4];
 /** 2・3 の姿で、体を引き上げきるまでの、その姿の間の割合（残りは土を押してもがく）。 */

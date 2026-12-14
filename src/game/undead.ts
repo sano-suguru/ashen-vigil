@@ -2,7 +2,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
-import { EMERGE_KINDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
+import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -113,7 +113,7 @@ export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
- * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
+ * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数（呼ばれた屍者は EMERGE_SECONDS かけて這い出す）。 */
 /** 土の下から這い出しきるまでの秒（片手が出てから、前かがみに立つまで）。 */
 export const EMERGE_SECONDS = 2.4;
 
@@ -159,8 +159,8 @@ function nearestLiving(g: Game, u: Undead): Settlement | undefined {
   return best;
 }
 
-/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（art/figures.ts の EMERGE_ENDS）。 */
-const SPRAY_AT = [0.18, 0.3, 0.5, 0.68];
+/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（姿 0〜3 の終わり）。 */
+const SPRAY_AT = EMERGE_ENDS.slice(0, 4);
 
 /**
  * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒。土埃は添えない）。
@@ -175,7 +175,7 @@ function soilSpray(g: Game, u: Undead, k: number): void {
   }
 }
 
-export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
+export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80 };
 
 /** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
  * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
@@ -1271,7 +1271,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
-    riseFromGround(g, z, BELL.rise);
+    riseFromGround(g, z, 0);
   }
   u.called = (u.called ?? 0) + n;
 }
