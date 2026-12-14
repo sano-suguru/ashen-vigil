@@ -760,7 +760,7 @@ function ruinMiasma(g: Game, s: Settlement): number {
 /** 廃村の跡に祭壇が立っているか。 */
 export function ruinAltar(g: Game, s: Settlement): boolean {
   const site = ruinSite(g, s);
-  return !!site && Miasma.altarUp(g, site);
+  return !!site && Miasma.sourceUp(g, site);
 }
 
 /** 家のない主人公が、この廃村の中にいるか（住み直す仲間に数える）。 */

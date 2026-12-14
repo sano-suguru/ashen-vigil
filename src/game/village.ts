@@ -17,7 +17,7 @@ import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './ex
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT, KIND_HOUSES, workMul } from './character';
 import { scorch, ensureGraveplot } from './funeral';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
@@ -510,7 +510,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   }
   // 空いた区画がなければ、脅威の方角は見なくてよい（輪が閉じているかを問うだけの呼び出しが多い）。
   if (!open.length) return null;
-  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
+  const threats = g.world.sites.filter((s) => sourceUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
   let best: number | null = null, bs = 1e9;
   for (const i of open) {
     const a = segAngle(i, lv);
@@ -628,7 +628,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
+    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10, own)) continue;
     if (farms.some((b) => Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
     if (blockedGround(g, x, y, def.w, def.d)) continue;

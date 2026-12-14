@@ -60,8 +60,8 @@ function line(): void {
   const dead = g.residents.filter((r) => !r.alive);
   const rest = (k: string) => dead.filter((r) => r.rest === k).length;
   const sick = g.residents.filter((r) => r.alive && r.infectedDay != null).length;
-  const altars = g.world.sites.filter((s) => Miasma.altarUp(g, s)).length, calm = g.world.sites.filter((s) => Miasma.calming(g, s)).length, clean = g.world.sites.filter((s) => s.purified).length;
-  const taint = `祭壇${altars}・鎮${calm}・浄${clean}`;
+  const sources = g.world.sites.filter((s) => Miasma.sourceUp(g, s)).length, calm = g.world.sites.filter((s) => Miasma.calming(g, s)).length, clean = g.world.sites.filter((s) => s.purified).length;
+  const taint = `祭壇${sources}・鎮${calm}・浄${clean}`;
   console.log(`${g.clock.day}日目  ${parts.join('  ')}  旅：開拓${tk('pioneer')}・移住${tk('migrant')}・流れ者${tk('wanderer')}  弔：待${g.corpses.length}・埋${rest('buried')}・焼${rest('burned')}・蘇${rest('risen') + rest('slain')}  感染${sick}  ${taint}  ${g.weather}${g.world.riverMode !== 'normal' ? '・川' + (g.world.riverMode === 'frozen' ? '凍' : '増') : ''}`);
 }
 

@@ -66,7 +66,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
+        expect(Math.hypot(s.sourceX - it.x, s.sourceY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
     expect(flowers).toBeGreaterThan(0);
@@ -79,7 +79,7 @@ describe('場面の置き場所', () => {
   });
   test('何も置けなかった設計図は、置いたと数えず場所も取らない（ほかのアンカーで試し直す）', () => {
     const rng = new Rng(1), out: SceneItem[] = [], placed: PlacedScene[] = [];
-    const anchors = [{ kind: 'altar' as const, x: 500, y: 500, dir: 0, r: 10, site: 0 }];
+    const anchors = [{ kind: 'source' as const, x: 500, y: 500, dir: 0, r: 10, site: 0 }];
     // 見捨てられた穢れの元の設計図は、どの部分も省ける。どこにも置けなければ空になる。
     const made = placeScenes(rng, new WeightedBag(rng), anchors, { where: 'source', cause: 'abandoned' }, 1, () => false, out, placed);
     expect(made).toBe(0);

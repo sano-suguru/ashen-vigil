@@ -87,7 +87,7 @@ import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
 import { knightBody as knightBody_, outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
@@ -1377,7 +1377,7 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
   const near: { i: number; d: number }[] = [];
   const props = g.world.props;
   // 墓所や廃村には近づかない（祭壇の立つ場所のうち、この範囲にかかる物だけを先に選ぶ）。
-  const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && altarUp(g, s));
+  const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && sourceUp(g, s));
   // 集落のまわりのマスの物だけを見る（世界じゅうの物をなめない。World.eachPropNear）。
   g.world.eachPropNear(vx - range, vy - range, vx + range, vy + range, (i) => {
     const p = props[i];
@@ -1874,7 +1874,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
     case 'cleanse': {
       // 司祭が出向いた先で、骨を二つまで弔い、清める（§20）。
       const site = g.world.sites[t.targetId];
-      if (!site || Miasma.altarUp(g, site) || g.clock.t > dayLen(g.cal, g.clock.day) * 0.7) { r.task = null; return; }
+      if (!site || Miasma.sourceUp(g, site) || g.clock.t > dayLen(g.cal, g.clock.day) * 0.7) { r.task = null; return; }
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
@@ -3358,7 +3358,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   //   数字の決まりで死んだ人は、その集落で死んだものとする（位置は測らない）。
   const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
   const home = !!ls && (numeric || d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
-    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st))));
+    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && sourceUp(g, st))));
   if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;

@@ -123,7 +123,7 @@ describe('誰もいない世界の流れ者（§30）', () => {
     const [r] = campAt(g, s, 1);
     const seen: number[] = [];
     const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => { seen.push(p); return p === Travel.CAMP_DEATH_ALTAR || p === Travel.CAMP_DEATH; });
-    const altar = Miasma.altarUp(g, site);
+    const altar = Miasma.sourceUp(g, site);
     jumpToDusk(g);
     spy.mockRestore();
     expect(seen).toContain(altar ? Travel.CAMP_DEATH_ALTAR : Travel.CAMP_DEATH);
@@ -149,7 +149,7 @@ describe('廃村に住み直す（§30）', () => {
     for (const r of group) { expect(r.sid).toBe(n!.id); expect(r.trip).toBeNull(); }
     // 祭壇は残ったまま。蓄えは開拓より少ない。
     expect(site.purified).toBeFalsy();
-    expect(Miasma.altarUp(g, site)).toBe(true);
+    expect(Miasma.sourceUp(g, site)).toBe(true);
     expect(n!.stock.food).toBe(18);
     expect(n!.stock.wood).toBe(20);
     expect(g.emptySince).toBeNull();

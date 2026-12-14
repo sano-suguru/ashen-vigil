@@ -20,7 +20,7 @@ import * as Residents from './residents';
 import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
-import { altarUp, FALL_ADD } from './miasma';
+import { sourceUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
 import { causeOfFall } from '../world/source';
 
@@ -573,7 +573,7 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
     if (!roomFor(g, x, y)) continue;
     if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
-    const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
+    const near = g.world.sites.filter((st) => sourceUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     // 平らな所を少し好む（坂の一段が 300 遠いのと同じくらい。浄化していない場所の近さよりずっと弱い）。測るのが重いので、一番を置き換えうる所だけ測る。
     let score = near * 1000 + d;
     if (score < bs) score += g.world.slopeCost(x, y) * FOUND_SLOPE;

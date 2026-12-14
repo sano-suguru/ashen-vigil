@@ -14,7 +14,7 @@ import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf }
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
   return g.world.sites
-    .filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && !g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < 400))
+    .filter((o) => o.kind === 'ruin' && M.sourceUp(g, o) && !g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < 400))
     .sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
 }
 
@@ -55,7 +55,7 @@ describe('はじめの穢れ', () => {
 
   test('はじめはどの場所にも祭壇がある', () => {
     const g = newGame();
-    expect(g.world.sites.every((o) => o.purified || M.altarUp(g, o))).toBe(true);
+    expect(g.world.sites.every((o) => o.purified || M.sourceUp(g, o))).toBe(true);
   });
 
   test('落ちた町の跡・墓所・古戦場に、名もない骨がある', () => {
@@ -97,7 +97,7 @@ describe('増える・減る', () => {
     const site = calmed(g, 70);
     const farm = g.addBuilding(g.home, 'farm', site.x + 30, site.y + 20, 0, true);
     while (M.calming(g, site)) M.onRise(g, site.x + 50, site.y);
-    expect(M.altarUp(g, site)).toBe(true);
+    expect(M.sourceUp(g, site)).toBe(true);
     expect(g.siteState[site.id].defiled ?? 0).toBe(1);
     expect(g.siteState[site.id].lordDownDay).toBe(0);
     expect(farm.broken).toBe(true);
@@ -135,7 +135,7 @@ describe('誰が浄化するか', () => {
     const g = newGame();
     const home = g.home;
     const site = g.world.sites
-      .filter((o) => M.altarUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     expect(site, '自分の集落の近くに場所がない').toBeDefined();
     g.siteState[site.id].lordDownDay = g.clock.day;
@@ -153,14 +153,14 @@ describe('誰が浄化するか', () => {
     expect(went).toBe(true);
     expect(M.miasma(g, site)).toBeLessThan(m0);
     expect(M.bonesOf(g, site).length).toBeLessThanOrEqual(bones0);
-    expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.altarUp(g, g.world.sites[d.site]))).toBe(false);
+    expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.sourceUp(g, g.world.sites[d.site]))).toBe(false);
   });
 
   it('清めに出向いた司祭が、腹が減って食べに戻っても、食べた後にもう一度出向いて清める', () => {
     const g = newGame();
     const home = g.home;
     const site = g.world.sites
-      .filter((o) => M.altarUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     g.siteState[site.id].lordDownDay = g.clock.day;
     Ex.purify(g, site);
@@ -187,9 +187,9 @@ describe('誰が浄化するか', () => {
     const other = fencedOf(g);
     const npc = knightOf(g, other)!;
     // 世界の並びによらず、いちばん弱い主の祭壇を集落の届く所へ寄せる。
-    const weakest = g.world.sites.filter((o) => M.altarUp(g, o)).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
+    const weakest = g.world.sites.filter((o) => M.sourceUp(g, o)).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
     weakest.x = other.x + 600; weakest.y = other.y;
-    const weak = g.world.sites.filter((o) => M.altarUp(g, o) && Math.hypot(o.x - other.x, o.y - other.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
+    const weak = g.world.sites.filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - other.x, o.y - other.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
     expect(weak).toBeDefined();
     npc.gear = { sword: 2, armor: 2, shield: 1 };
     teleport(g, 150, 150);
@@ -210,7 +210,7 @@ describe('黒い広がり', () => {
     const g = newGame();
     Funeral.updateBlight(g);
     // 生きている集落の柵の内には穢れが入らないので、広がりが集落に届かない場所で見る。
-    const s = g.world.sites.find((o) => M.altarUp(g, o) && g.world.blightSafe.every((z) =>
+    const s = g.world.sites.find((o) => M.sourceUp(g, o) && g.world.blightSafe.every((z) =>
       Math.hypot(o.x - z.x, o.y - z.y) > z.r + SAFE_OUT + (o.r + 200 * M.miasma(g, o) / 100) * BLIGHT_REACH))!;
     const r = s.r + 200 * M.miasma(g, s) / 100;
     expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1);

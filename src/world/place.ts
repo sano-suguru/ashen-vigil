@@ -15,7 +15,7 @@ const valueNoise = valueNoise_;
 
 export type AnchorKind =
   | 'door' // 戸口（前＝外へ向かう向き）
-  | 'altar' // 祭壇
+  | 'source' // 穢れの元（墓所と特別な場所ではまだ祭壇）
   | 'square' // 広場の真ん中
   | 'chapel' // 聖堂の跡
   | 'grave' // 墓石（前＝墓石の正面）
