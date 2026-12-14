@@ -199,6 +199,8 @@ describe('感染', () => {
     let hits = 0, infected = 0;
     for (let i = 0; i < 400; i++) {
       const r = people[i % people.length];
+      // 死んだ者・倒れ伏した者は噛まれても感染しない（倒れ伏した者は打たれると死ぬ）。
+      if (!r.alive || r.down) continue;
       r.infectedDay = undefined;
       r.hp = 100;
       Residents.hurtResident(g, r, 1, 'zombie');
