@@ -2679,8 +2679,9 @@ function separate(g: Game): void {
       const d2 = dx * dx + dy * dy;
       if (d2 > 0 && d2 < 100) {
         const d = Math.sqrt(d2), push = (10 - d) * 0.25;
-        moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
-        moveUndead(g, b, (dx / d) * push, (dy / d) * push);
+        // 這い出している者は、まだ土の中にいるので押されない（押し戻しと同じ。土ごと地面を滑って見える）。相手だけが離れる。
+        if (!a.emerge) moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
+        if (!b.emerge) moveUndead(g, b, (dx / d) * push, (dy / d) * push);
       }
     }
   }

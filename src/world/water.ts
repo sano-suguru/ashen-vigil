@@ -800,6 +800,11 @@ export class WaterField {
   readonly lakeEdge = new Float32Array(GRID_W * GRID_H);
   /** 水の浅さ（0 深い..1 歩いて入れる）。水の外は 0。歩ける・水の色・足の沈みが同じ値を読む（設計書 §48）。 */
   readonly shoal = new Float32Array(GRID_W * GRID_H);
+  /**
+   * マスの中のどの点でも at が 0 以上（水の外）なら 1。at はまわりのマスの真ん中の値を直線でつなぐので、
+   * 自分と隣り合う 8 マスの値がどれも 0 以上ならそうなる。足元の水を測る所（World.wadeDepth・soakAt）が、陸の上で at を引かずに済ます。
+   */
+  readonly dry = new Uint8Array(GRID_W * GRID_H);
 
   build(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, comp: Int32Array): void {
     const edge = this.edge, near = this.near;
@@ -889,6 +894,19 @@ export class WaterField {
       near[k] = 0x7fffffff;
     }
     this.buildShoal(rivers, lakes, h, lakeId);
+    this.buildDry();
+  }
+
+  private buildDry(): void {
+    const edge = this.edge, dry = this.dry;
+    for (let gy = 0; gy < GRID_H; gy++)
+      for (let gx = 0; gx < GRID_W; gx++) {
+        let ok = 1;
+        for (let y = Math.max(0, gy - 1); ok && y <= Math.min(GRID_H - 1, gy + 1); y++)
+          for (let x = Math.max(0, gx - 1); x <= Math.min(GRID_W - 1, gx + 1); x++)
+            if (!(edge[x + y * GRID_W] >= 0 && edge[x + y * GRID_W] < Infinity)) { ok = 0; break; }
+        dry[gx + gy * GRID_W] = ok;
+      }
   }
 
   /**

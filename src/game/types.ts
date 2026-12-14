@@ -590,8 +590,6 @@ export interface Animal {
   anim: number;
   homeX: number;
   homeY: number;
-  /** 主人公から遠くて、まだ動かしていない時間（秒）。遠い獣は何フレームかぶんをまとめて動かす（wildlife.ts の FAR_STEP）。 */
-  lag?: number;
 }
 
 export type BodyAction = 'none' | 'attack' | 'dodge' | 'hurt' | 'down' | 'stagger';

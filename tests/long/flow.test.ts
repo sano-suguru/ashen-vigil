@@ -11,7 +11,7 @@ import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import { broken } from './long-run';
 import { jumpToDusk, run } from '../helpers/game';
-import { cpuMs } from '../helpers/cpu';
+import { cpuMs, recordLoad } from '../helpers/cpu';
 
 const LIMIT = { flowDayMs: 1500, oneYearMs: 30000 };
 
@@ -43,8 +43,11 @@ describe.each([777, 4242])('時を流し続ける（シード %i）', (seed) => 
       if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
       if (f.stop?.kind === 'oldage') { jumpToDusk(g); run(g, 2); }
       for (const b of broken(g)) problems.push(`${g.clock.day}日目 ${b}`);
-      expect(g.body.inside, '流し終えたら家から出ている').toBeNull();
+      // 負荷の値を必ず記録するよう、ここでは落とさず終わりにまとめて確かめる。
+      if (g.body.inside != null) problems.push(`${g.clock.day}日目 流し終えても家の中にいる`);
     }
+    recordLoad(`時を流す（シード ${seed}）：一日あたり（ms）`, flowMs / Math.max(1, flowDays), LIMIT.flowDayMs);
+    recordLoad(`時を流す（シード ${seed}）：一番重い一回（ms）`, worst, LIMIT.oneYearMs);
     expect(problems).toEqual([]);
     expect(lives).toBeGreaterThanOrEqual(1);
     expect(flowMs / Math.max(1, flowDays)).toBeLessThan(LIMIT.flowDayMs);
