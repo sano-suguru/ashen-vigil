@@ -1762,15 +1762,17 @@ export class World {
       // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りが
       // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
       // 要が置けた世界はくじを引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
-      // 遠くは、場面の空ける丸が場所の内に収まるまで（町の跡の外の野に跡を置かない）。
+      // FAR_NEAR より遠くは、その向きの場面の先（輪の上から空ける丸ほど先）が場所の内にある向きだけ（町の跡の外の野に跡を置かない）。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
       const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
       if (s.source.cause !== 'famine' && !hasKey()) {
         const ctx: SceneCtx = { where: 'source', cause: s.source.cause };
         const reach = Math.max(0, ...SCENES.filter((b) => b.anchors.includes('altar') && (b.fit?.(ctx) ?? 1) > 0).map((b) => b.clear));
         const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
-        for (let far = 0; !hasKey() && far <= 80 && sides[0].r + far + reach <= s.r; far += 20) {
-          const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }));
+        for (let far = 0; !hasKey() && far <= FAR_MAX; far += 20) {
+          const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }))
+            .filter((o) => far <= FAR_NEAR || dist(s.x, s.y, o.x + Math.cos(o.dir) * (o.r + reach), o.y + Math.sin(o.dir) * (o.r + reach)) <= s.r);
+          if (!round.length) continue;
           for (let t = 0; t < 2 && !hasKey(); t++) {
             out.length = from; placed.length = placedFrom;
             placeScenes(rng, bag, round, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
@@ -3448,6 +3450,8 @@ export function somePoolCell(x: number, y: number, f: (px: number, py: number) =
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
 export const ROPE_END = 7;
+/** 穢れの元の跡が置けない時に探し直す遠さ（輪の上から）。FAR_NEAR までは向きを選ばず、その先は場所の内に収まる向きだけ。 */
+const FAR_NEAR = 40, FAR_MAX = 80;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
 export const STARVED_HALF = 11; const STARVED_W = 12;
 export const SHROUD_HALF = Math.hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
