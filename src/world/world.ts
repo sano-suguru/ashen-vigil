@@ -66,6 +66,8 @@ export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13
 export const G_PAVE = 14;
 /** 白い敷石（聖都の聖域の台の上。下の町の擦り減った灰色の石畳と色で分ける。試作）。 */
 export const G_HOLY = 15;
+/** 古い街道（設計書 §52）：草に埋もれかけた、踏み固められた土の筋。 */
+export const G_OLDROAD = 16;
 /** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
 export const FIELD_AT = 0.6;
 /** 古い畑の跡の広がりを決めるノイズ（0..1）。地面の描画も、畝を畑の縁で薄れさせるのに同じ値を使う。 */
@@ -213,6 +215,8 @@ export interface Bridge {
   /** 渡る道の数と、集落どうしの道が渡るか。 */
   roads: number;
   link: boolean;
+  /** 古い街道が渡るか（石のアーチ橋になる）。 */
+  old?: boolean;
 }
 
 /** 浅瀬。ang は流れの向き。 */
@@ -246,6 +250,29 @@ const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1
 const ROAD_DX = Int8Array.from(ROAD_NB, (o) => o[0]), ROAD_DY = Int8Array.from(ROAD_NB, (o) => o[1]);
 const ROAD_LEN = Float64Array.from(ROAD_NB, (o) => Math.hypot(o[0], o[1]));
 const ROAD_MX = Int8Array.from(ROAD_NB, (o) => Math.round(o[0] / 2)), ROAD_MY = Int8Array.from(ROAD_NB, (o) => Math.round(o[1] / 2));
+
+/**
+ * 点どうしを結ぶ組（i < j を i * 数 + j で）。どの点も近い二つと結び、離れた塊どうしは一番近い組で一つにつなぐ
+ * （どの点からもたどってほかのどの点へも行ける）。点が三つまでなら、すべての組になる。
+ */
+function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
+  const n = st.length, links = new Set<number>();
+  const key = (i: number, j: number) => Math.min(i, j) * n + Math.max(i, j);
+  const d = (i: number, j: number) => dist(st[i].x, st[i].y, st[j].x, st[j].y);
+  for (let i = 0; i < n; i++) {
+    const near = [...Array(n).keys()].filter((j) => j !== i).sort((a, b) => d(i, a) - d(i, b)).slice(0, 2);
+    for (const j of near) links.add(key(i, j));
+  }
+  // 塊を一つに（一番近い組から、塊をまたぐ組を足す）。
+  const root = [...Array(n).keys()];
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (const k of links) root[find(k % n)] = find(Math.floor(k / n));
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j]);
+  pairs.sort((p, q) => d(p[0], p[1]) - d(q[0], q[1]));
+  for (const [i, j] of pairs) if (find(i) !== find(j)) { links.add(key(i, j)); root[find(i)] = find(j); }
+  return links;
+}
 
 /** 道の道筋の最小ヒープ。 */
 class RoadHeap {
@@ -408,6 +435,8 @@ export class World {
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
+  /** 古い街道（設計書 §52）。今の道の網（roads）には入れない。 */
+  readonly oldRoads: { x: number; y: number }[][] = [];
   /** 川の様子（Game が毎朝決める）。 */
   riverMode: RiverMode = 'normal';
   /** 雪で歩みが重い（Game が毎朝決める）。 */
@@ -503,9 +532,9 @@ export class World {
       const n = Math.max(1, Math.ceil(Math.hypot(l.bx - l.ax, l.by - l.ay) / 32));
       return Array.from({ length: n + 1 }, (_, k) => ({ x: l.ax + ((l.bx - l.ax) * k) / n, y: l.ay + ((l.by - l.ay) * k) / n }));
     }));
-    this.paintGround([...this.roads, ...lanes]);
+    this.paintGround([...this.roads, ...lanes], this.oldRoads);
     yield 'things';
-    this.genProps(rng, [...this.roads, ...lanes]);
+    this.genProps(rng, [...this.roads, ...lanes, ...this.oldRoads]);
     this.genPiles(new Rng(seed ^ 0x77e15a));
     // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
@@ -1482,7 +1511,7 @@ export class World {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
       if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
       const g = this.groundAt(x, y);
-      if (g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
+      if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 40)) return false;
       for (const p of near(x, y, 4)) {
@@ -1841,6 +1870,8 @@ export class World {
       // 輪の内の分は、橋を架ける・相乗りの道筋には数えない（柵の内に橋を架けたり、ほかの道を輪の内へ引き込んだりしない）。
       roads.push([...from.inner, ...pts, ...tail]);
     };
+    // 古い街道を先に：今の道は、重なる所では古い街道に相乗りする（設計書 §52）。
+    this.genOldRoads(cost, used, nearestGate);
     // 集落どうし（門から門へ）を先に：大きな道に、場所への小道が相乗りする。結ぶのは近い集落どうしだけ（startLinks）。
     const links = this.startLinks();
     for (let i = 0; i < this.starts.length; i++)
@@ -1871,22 +1902,38 @@ export class World {
    * 世界の端から端へ何本も道を引かない（道ばかりの野になり、生成も重い）。
    */
   private startLinks(): Set<number> {
-    const st = this.starts, n = st.length, links = new Set<number>();
-    const key = (i: number, j: number) => Math.min(i, j) * n + Math.max(i, j);
-    const d = (i: number, j: number) => dist(st[i].x, st[i].y, st[j].x, st[j].y);
-    for (let i = 0; i < n; i++) {
-      const near = [...Array(n).keys()].filter((j) => j !== i).sort((a, b) => d(i, a) - d(i, b)).slice(0, 2);
-      for (const j of near) links.add(key(i, j));
+    return nearLinks(this.starts);
+  }
+
+  /**
+   * 古い街道（設計書 §52）：昔の町（廃村とプレイヤーの集落の町）と疫病の出どころを、近いどうしで結ぶ（nearLinks）。
+   * 街道沿いに崩れた世界では、落ちた順に隣の町へ続く道も結ぶ（死者は街道をたどって町から町へ来た）。
+   * プレイヤーの集落の町へは、今の道と同じく門へ引く。橋は石のアーチ。
+   */
+  private genOldRoads(cost: Float32Array, used: Uint8Array, nearestGate: (cx: number, cy: number, tx: number, ty: number) => { gate: Gate; inner: { x: number; y: number }[] }): void {
+    const h = this.history, origin = this.sites[h.originSiteId];
+    const nodes: { x: number; y: number; home: boolean }[] = h.towns.map((t) => ({ x: t.x, y: t.y, home: t.home }));
+    if (origin) nodes.push({ x: origin.x, y: origin.y, home: false });
+    const n = nodes.length, links = nearLinks(nodes);
+    if (h.collapse === 'road' && origin) {
+      const chain = [n - 1, ...h.towns.filter((t) => !t.home).sort((a, b) => a.order - b.order).map((t) => t.id)];
+      for (let i = 1; i < chain.length; i++) links.add(Math.min(chain[i - 1], chain[i]) * n + Math.max(chain[i - 1], chain[i]));
     }
-    // 塊を一つに（一番近い組から、塊をまたぐ組を足す）。
-    const root = [...Array(n).keys()];
-    const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
-    for (const k of links) root[find(k % n)] = find(Math.floor(k / n));
-    const pairs: [number, number][] = [];
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j]);
-    pairs.sort((p, q) => d(p[0], p[1]) - d(q[0], q[1]));
-    for (const [i, j] of pairs) if (find(i) !== find(j)) { links.add(key(i, j)); root[find(i)] = find(j); }
-    return links;
+    // 町の端（家の跡の並ぶ円）。町の中を通る分は町の通りに任せ、塗らない（paintGround は瓦礫の土を塗り替えない）。
+    const end = (a: { x: number; y: number; home: boolean }, b: { x: number; y: number }) => {
+      if (!a.home) return { pt: { x: a.x, y: a.y }, inner: [] as { x: number; y: number }[] };
+      const gw = nearestGate(a.x, a.y, b.x, b.y), g = gw.gate;
+      return { pt: { x: g.x + Math.cos(g.angle) * ROAD_OUT, y: g.y + Math.sin(g.angle) * ROAD_OUT }, inner: [...gw.inner, { x: g.x - Math.cos(g.angle) * ROAD_IN, y: g.y - Math.sin(g.angle) * ROAD_IN }] };
+    };
+    for (const k of [...links].sort((p, q) => p - q)) {
+      const a = nodes[Math.floor(k / n)], b = nodes[k % n];
+      const ea = end(a, b), eb = end(b, a);
+      const path = this.roadPath(cost, used, ea.pt.x, ea.pt.y, eb.pt.x, eb.pt.y);
+      let pts = smoothPath([ea.pt, ...path.slice(1, -1), eb.pt], 3);
+      pts = this.bridgeRoad(pts, false, true);
+      for (const p of pts) used[clamp(Math.floor(p.x / TCELL), 0, TW - 1) + clamp(Math.floor(p.y / TCELL), 0, TH - 1) * TW] = 1;
+      this.oldRoads.push([...ea.inner, ...pts, ...eb.inner.slice().reverse()]);
+    }
   }
 
   /** 道を引く値段（高さの粗いマスごと。湖と崩れた大橋のまわりの水は通れない＝無限）。 */
@@ -1969,7 +2016,7 @@ export class World {
    * 道が川を渡る所に橋を架け、道を橋の向きにそろえる。近くにもう橋があれば、それを使う。
    * 岸をかすめるだけの所（同じ岸へ戻る）は、道を岸の上へ押し出す。
    */
-  private bridgeRoad(pts: { x: number; y: number }[], link: boolean): { x: number; y: number }[] {
+  private bridgeRoad(pts: { x: number; y: number }[], link: boolean, old = false): { x: number; y: number }[] {
     const pd = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
     for (let guard = 0; guard < 40; guard++) {
       let i0 = -1, i1 = -1;
@@ -1995,11 +2042,16 @@ export class World {
       let br = this.bridges.find((b) => b.river === nr.river && Math.abs(b.i - nr.i) * 12 < 90);
       if (!br) {
         const ang = snapAngle(Math.atan2(f.y, f.x) + Math.PI / 2);
-        br = { x: rp.x, y: rp.y, ang, half: rp.w + 12, kind: 'wood', river: nr.river, i: nr.i, roads: 0, link: false };
+        // 川が分かれ合わさる所や湖の口のそばでは、橋の向きの水が川の幅より遠くまで続く。橋は渡る水の端まで延ばす（桁の端の先が水に落ちないように）。
+        let reach = 0;
+        for (const sg of [1, -1])
+          for (let d = 0; d < rp.w + 80 && this.water.at(rp.x + Math.cos(ang) * d * sg, rp.y + Math.sin(ang) * d * sg) < 0; d++) reach = Math.max(reach, d);
+        br = { x: rp.x, y: rp.y, ang, half: (reach >= rp.w + 6 ? reach : rp.w) + 12, kind: 'wood', river: nr.river, i: nr.i, roads: 0, link: false };
         this.bridges.push(br);
       }
       br.roads++;
       if (link) br.link = true;
+      if (old) br.old = true;
       let ax = Math.cos(br.ang), ay = Math.sin(br.ang);
       if ((pout.x - pin.x) * ax + (pout.y - pin.y) * ay < 0) { ax = -ax; ay = -ay; }
       const c = { x: br.x, y: br.y }, reach = br.half + 26;
@@ -2013,7 +2065,7 @@ export class World {
       ];
       // 橋の上の点は水の上だが、次に探す時に橋として飛ばせるよう、印を付けて外で戻す。
       const before = pts.slice(0, j0 + 1), after = pts.slice(j1);
-      const rest = this.bridgeRoad(after, link);
+      const rest = this.bridgeRoad(after, link, old);
       return [...before, ...deck, ...rest];
     }
     return pts;
@@ -2046,7 +2098,7 @@ export class World {
     for (const b of this.bridges) {
       const w = this.rivers[b.river].pts[b.i].w;
       const town = this.sites.some((s) => s.kind === 'ruin' && dist(s.x, s.y, b.x, b.y) < 700);
-      b.kind = w >= 22 || (b.link && town && w >= 14) ? 'stone' : !b.link && w < 11 ? 'log' : 'wood';
+      b.kind = b.old || w >= 22 || (b.link && town && w >= 14) ? 'stone' : !b.link && w < 11 ? 'log' : 'wood';
     }
   }
 
@@ -2115,7 +2167,7 @@ export class World {
     });
   }
 
-  private paintGround(roads: { x: number; y: number }[][]): void {
+  private paintGround(roads: { x: number; y: number }[][], oldRoads: { x: number; y: number }[][]): void {
     const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
@@ -2147,6 +2199,25 @@ export class World {
           const b = this.terrain.biome[gx + gy * GRID_W];
           this.ground[gx + gy * GRID_W] = s.kind === 'graveyard' || s.kind === 'knightgrave' ? G_GRAVE : s.kind === 'special' && b !== B_ASH ? (b === B_SWAMP ? G_SWAMP : G_GRAVE) : G_RUIN;
         }
+    }
+    // 古い街道：草に埋もれかけて、筋の見える所と草に覆われた所が続く。森では草と木の根が深く覆い、見える所が少ない。
+    // 今の道を後から塗るので、今の道が相乗りした所は今の道になる。
+    for (const road of oldRoads) {
+      for (let i = 0; i < road.length - 1; i++) {
+        const a = road[i], b = road[i + 1];
+        const minx = Math.floor((Math.min(a.x, b.x) - 12) / CELL), maxx = Math.ceil((Math.max(a.x, b.x) + 12) / CELL);
+        const miny = Math.floor((Math.min(a.y, b.y) - 12) / CELL), maxy = Math.ceil((Math.max(a.y, b.y) + 12) / CELL);
+        for (let gy = Math.max(0, miny); gy <= Math.min(GRID_H - 1, maxy); gy++)
+          for (let gx = Math.max(0, minx); gx <= Math.min(GRID_W - 1, maxx); gx++) {
+            const k = gx + gy * GRID_W, cur = this.ground[k];
+            if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
+            const x = gx * CELL + 4, y = gy * CELL + 4;
+            const shown = valueNoise(x / 70, y / 70, this.seed + 73) - (cur === G_FOREST ? 0.2 : 0);
+            if (shown < 0.32) continue;
+            const half = 5 + valueNoise(x / 18, y / 18, this.seed + 74) * 5 * Math.min(1, (shown - 0.32) * 4);
+            if (segDist(x, y, a.x, a.y, b.x, b.y) < half) this.ground[k] = G_OLDROAD;
+          }
+      }
     }
     // 道。
     for (const road of roads) {
