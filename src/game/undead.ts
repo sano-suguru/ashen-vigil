@@ -249,7 +249,7 @@ const APPROACH_R = DETAIL_NEAR + PRE_NEAR;
 
 /** 夜（か夕暮れの少し前）に、まだ数字で進めている集落のそばまで主人公が来ていて、もうすぐ住民を一人ずつ動かし始めるか（時が流れる間は、どの集落も動かさない）。 */
 function approaching(g: Game, s: Settlement, focus: { x: number; y: number }, dusk: boolean): boolean {
-  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
+  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && !s.holy && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
 }
 
 /** 襲撃を受けている、住民一人ずつ動かしている集落のフローフィールドを計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
@@ -263,7 +263,8 @@ export function computeFlows(g: Game): void {
     if (!s || !approaching(g, s, focus, dusk)) g.flows.delete(id);
   }
   for (const s of g.settlements) {
-    if (!g.detailed.has(s.id)) continue;
+    // 聖都には夜襲が来ないので、死者の道筋を持たない。
+    if (!g.detailed.has(s.id) || s.holy) continue;
     // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落のフローフィールドを持たない（夕暮れの少し前からは持つ）。
     // 夜明けに焼け崩れていく屍者はフローフィールドを使わないので、数えない（夜明けのフレームに、使わないフローフィールドを計算し直さないように）。
     if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0 && u.burnT <= 0))) { g.flows.delete(s.id); continue; }
@@ -282,7 +283,7 @@ export function stepFlows(g: Game): void {
   const dusk = nearDusk(g);
   // 夕暮れが近いのにフローフィールドのない集落があれば、計算し始めるよう頼む（computeFlows）。
   if (!g.flowDirty && dusk) {
-    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
+    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !s.holy && !g.flows.has(s.id)) { g.flowDirty = true; break; }
   }
   let n = 0, pre = 0;
   const focus = detailFocus(g);
@@ -500,7 +501,8 @@ export function beginNight(g: Game): void {
   // 明け方に霧の出る夜も、夕方には分かっている（§49）。
   const fog = Wx.foggyNight(g);
   for (const s of g.settlements) {
-    if (s.fallen) { s.raid = null; continue; }
+    // 聖都には夜襲も大群も来ない（厚い市壁と聖域の清め。§34）。
+    if (s.fallen || s.holy) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
     s.raid = { budget, spawned: 0, size, wraithShare: budget > 0 ? wraithsOf(g, s, budget) / budget : 0 };
     // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。

@@ -111,7 +111,8 @@ describe('開拓と移り住み（§14）', () => {
     for (const s of g.settlements) s.nextPioneerDay = s === donor ? 0 : 1e9;
     g.nextFoundDay = 0;
     const n0 = g.settlements.length;
-    for (let d = 0; d < 6 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); d++) { fill(g, donor, 9); toDawn(g); }
+    // 出るかどうかは夜明けごとのくじなので、出られる日を毎朝に戻して何度か待つ。
+    for (let d = 0; d < 12 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); d++) { fill(g, donor, 9); donor.nextPioneerDay = 0; toDawn(g); }
     const pioneers = g.residents.filter((r) => r.alive && r.trip?.kind === 'pioneer');
     expect(pioneers.length).toBeGreaterThanOrEqual(2);
     expect(g.chronicle.some((e) => e.text.includes('開拓者として'))).toBe(true);
@@ -332,13 +333,14 @@ describe('陥落と跡（§14・§19）', () => {
       for (const r of g.rOf(s)) if (r.job === 'watchman') r.job = 'gatherer';
       for (const n of g.npcs.filter((o) => o.sid === s.id)) { const kr = n.rid != null ? g.resident(n.rid) : undefined; if (kr) kr.job = 'gatherer'; }
       const n0 = g.rOf(s).length;
-      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      // 死霊は柵の前に立つ者と関わりなく人を啜るので、ここでは来ない夜にする（死霊の分は rules/life.test.ts）。
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal', 0);
       expect(g.rOf(s).length).toBe(n0);
       // ただ一人の見張りだけが残った集落でも、守り切った夜には斃れない。
       const others = g.rOf(s).filter((r) => r.id !== g.heroRid);
       for (const r of others.slice(1)) Residents.die(g, r, 'テストで除いた');
       others[0].job = 'watchman';
-      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal');
+      resolveRaid(g, s, defenseOf(g, s) * 0.9, 'normal', 0);
       expect(others[0].alive).toBe(true);
       expect(s.fallen).toBe(false);
     } finally {
@@ -400,9 +402,9 @@ describe('世界は終わらない（§30）', () => {
     knockDown(g);
     g.lifeOver = null;
     for (const s of g.settlements) killAll(g, s);
-    expect(g.settlements.every((s) => s.fallen)).toBe(true);
+    expect(g.settlements.every((s) => s.fallen || s.holy)).toBe(true);
     expect(g.emptySince).toBe(g.clock.day);
-    expect(g.banner?.text).toBe('生き残りの集落は、すべて落ちた');
+    expect(g.banner?.text).toBe('聖都のほかの集落は、すべて落ちた');
     const day = g.clock.day;
     toDawn(g);
     toDawn(g);

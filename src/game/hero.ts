@@ -58,7 +58,8 @@ export function housed(g: Game): boolean {
 function settleIn(g: Game, r: Resident): void {
   const k = g.body;
   const s = settlementAt(g, k.x, k.y, -20);
-  if (!s) return;
+  // 聖都にはまだ身を寄せられない（聖都の暮らしを作る時に決める）。
+  if (!s || s.holy) return;
   r.sid = s.id;
   r.homeId = null;
   g.homeSid = s.id;
@@ -144,7 +145,7 @@ function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
   g.note(r, `${where}、誓いは終わった。${granted ? '聖堂の剣と鎧を手放し、' : ''}流れ者として、生き残りの集落へ向かった。`);
   g.addLog(`${r.name}の${where}、誓いは終わった。`, 'info');
   // 歩いて行ける生き残りの集落（なければ、いちばん近い集落）。
-  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
+  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
   Travel.startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
   r.trip!.from = -1;
   r.origin = 'wanderer';

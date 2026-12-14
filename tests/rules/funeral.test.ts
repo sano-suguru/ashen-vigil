@@ -35,7 +35,7 @@ describe('墓地と亡骸', () => {
   test('どの集落も墓地（6 区画）を持っている', () => {
     const g = newGame();
     expect(GRAVE_SLOTS).toBe(6);
-    for (const s of g.settlements) expect(Funeral.graveplots(g, s).length, s.name).toBeGreaterThanOrEqual(1);
+    for (const s of g.settlements.filter((o) => !o.holy)) expect(Funeral.graveplots(g, s).length, s.name).toBeGreaterThanOrEqual(1);
   });
 
   test('死んだ住民は死んだ場所に亡骸として残り、起き上がるのは翌日の夕暮れ', () => {
@@ -82,6 +82,8 @@ describe('墓地と亡骸', () => {
     teleport(g, other.x, other.y + 40);
     toDay(g);
     other.stock.wood = 30;
+    // 騎士が祭壇に挑んで斃れると、その亡骸の弔いが先になるので、この間は挑ませない。
+    for (const n of g.npcs.filter((o) => o.sid === other.id)) { n.assaultDay = g.clock.day + 1000; n.assault = undefined; }
     // 司祭がいないまま、火葬の薪も切らさない（大工が建てるのに薪を使い、くじしだいで火葬に足りなくなるため）。
     const noPriest = () => {
       for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer';

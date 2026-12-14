@@ -96,7 +96,7 @@ export function followerDest(g: Game, rid: number): Settlement | undefined {
   if (t.kind === 'pioneer') return undefined;
   let best: Settlement | undefined, bd = Infinity;
   for (const s of g.settlements) {
-    if (s.fallen || (t.kind !== 'migrant' && s.id === t.from)) continue;
+    if (s.fallen || s.holy || (t.kind !== 'migrant' && s.id === t.from)) continue;
     const d = dist(r.x, r.y, s.x, s.y);
     if (d < bd) { bd = d; best = s; }
   }
