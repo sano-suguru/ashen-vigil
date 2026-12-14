@@ -21,7 +21,7 @@ import { segDistance, growCluster, density as density_, near as near_, Clearing,
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
-import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
+import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { cityLot } from '../game/buildings';
@@ -1761,12 +1761,15 @@ export class World {
       }
       // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りが
       // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
-      // 要が置けた世界はくじを引き足さないので変わらない。
+      // 要が置けた世界はくじを引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
+      // 遠くは、場面の空ける丸が場所の内に収まるまで（町の跡の外の野に跡を置かない）。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
       const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
-      if (!hasKey()) {
+      if (s.source.cause !== 'famine' && !hasKey()) {
+        const ctx: SceneCtx = { where: 'source', cause: s.source.cause };
+        const reach = Math.max(0, ...SCENES.filter((b) => b.anchors.includes('altar') && (b.fit?.(ctx) ?? 1) > 0).map((b) => b.clear));
         const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
-        for (let far = 0; !hasKey() && far <= 80; far += 20) {
+        for (let far = 0; !hasKey() && far <= 80 && sides[0].r + far + reach <= s.r; far += 20) {
           const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }));
           for (let t = 0; t < 2 && !hasKey(); t++) {
             out.length = from; placed.length = placedFrom;
