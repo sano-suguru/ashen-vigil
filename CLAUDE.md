@@ -54,4 +54,4 @@ npm run test:all       # 型チェック＋多くのシード（tests/seeds）�
 
 ## コミットと PR
 
-コミットと PR に Claude の署名を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。懸念には、その PR の中で解消できないものだけを、解消しない理由と一緒に書く。自分で確かめられること・直せることは、懸念に回さず PR を出す前に片付ける。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
+コミットと PR に Claude の署名を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。懸念には、その PR の中で解消できないものだけを、解消しない理由と一緒に書く。自分で確かめられること・直せることは、懸念に回さず PR を出す前に片付ける。なければ「なし」と書き、欄を埋めるために懸念を作らない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
