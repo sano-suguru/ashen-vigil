@@ -102,6 +102,8 @@ export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   Residents.leave(g, r);
   r.sid = s.id;
   if (s.holy) { joinHoly(g, r, s, how); return; }
+  Holy.clearRole(r); // 聖都を出た人は、ほかの集落の務めで暮らす
+
   r.trip = null;
   r.task = null;
   r.path = [];

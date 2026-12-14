@@ -280,4 +280,50 @@ describe('レビューで見つかった食い違い', () => {
     expect(Review.successors(g, hero).some((c) => c.rid === kid.id)).toBe(false);
   });
 
+
+  test('聖都を出てほかの集落に住んだ人は、聖都の役目を持ち越さず、その集落で動く', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const r = g.rOf(s).find((o) => o.role === 'monk')!;
+    Travel.startTrip(g, r, 'wanderer', g.home, g.home.x, g.home.y);
+    Travel.join(g, r, g.home, 'test');
+    expect(r.role).toBeUndefined();
+    expect(r.look.garb).toBeUndefined();
+    teleport(g, g.home.x, g.home.y);
+    run(g, 20);
+    expect(r.task).not.toBeNull();
+  });
+
+  test('門前の流れ者は、家の区画（本門の内）の門で暮らす', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    const r = g.rOf(v).find((o) => o.age > 16)!;
+    Travel.join(g, r, s, 'test');
+    const wd = Holy.wardsOf(g);
+    // 夜に身を寄せる門の下も、昼に施しを待つ所も、その人の区画にある。
+    const gate = g.building(r.inside ?? -1) ?? g.bOf(s).find((b) => b.type === 'citygate')!;
+    const mainGate = g.world.holy.plan.gates[0];
+    expect(Math.hypot(gate.x - mainGate.x, gate.y - mainGate.y)).toBeLessThan(40);
+    const a = Math.atan2(mainGate.y - s.y, mainGate.x - s.x);
+    expect(Holy.wardOf(g, r)).toBe(wardAt(wd, mainGate.x - Math.cos(a) * 60, mainGate.y - Math.sin(a) * 60));
+  });
+
+  test('住まいを得た流れ者の家族も、止めた区画なら家に入る', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    while (!Holy.hasRoom(g, s)) Holy.addMend(g, s, Holy.MEND_WORK);
+    const v = g.settlements.find((o) => Holy.leans(g, o))!;
+    const [a, b] = g.rOf(v).filter((o) => o.age > 16);
+    a.spouseId = b.id; b.spouseId = a.id;
+    Travel.join(g, a, s, 'test');
+    Travel.join(g, b, s, 'test');
+    // 門前に立たせておく（主人公がそばにいた形）。
+    Residents.leave(g, a); Residents.leave(g, b);
+    a.newDay = b.newDay = g.clock.day - 10;
+    teleport(g, g.home.x, g.home.y);
+    const day = g.clock.day;
+    run(g, 2000, { until: () => g.clock.day > day });
+    expect(a.role).toBe('townsfolk');
+    expect(b.role).toBe('townsfolk');
+    for (const o of [a, b]) expect(o.inside).not.toBeNull();
+  });
 });
+

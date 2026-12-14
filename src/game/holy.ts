@@ -30,6 +30,14 @@ const ROLE_GARB: Partial<Record<HolyRole, HolyGarb>> = {
   archbishop: 'archbishop', monk: 'monk', templar: 'templar', guard: 'guard', merchant: 'merchant', baker: 'baker', weaver: 'weaver',
 };
 
+/** 聖都の役目を外す（聖都を出てほかの集落に住んだ人。§54）。 */
+export function clearRole(r: Resident): void {
+  if (r.role == null) return;
+  r.role = undefined;
+  r.newDay = undefined;
+  if (r.look.garb) { const { garb: _g, ...rest } = r.look; r.look = rest; }
+}
+
 /** 役目を決める：務めの姿と装いも合わせる（子どもは子どもの姿のまま）。 */
 export function setRole(r: Resident, role: HolyRole): void {
   r.role = role;
@@ -216,14 +224,15 @@ export function populate(g: Game, s: Settlement): void {
 function shelter(g: Game, r: Resident): Building | undefined {
   const home = g.building(r.homeId);
   if (home) return home;
-  return gateNear(g, r);
+  const s = g.settlement(r.sid);
+  return s && mainGate(g, s);
 }
 
-function gateNear(g: Game, r: Resident): Building | undefined {
-  const s = g.settlement(r.sid);
-  if (!s) return undefined;
+/** 本門（いちばん近い昔の町へ向く門。§34）。門前の流れ者はここで暮らす（区画の LOD の wardOf と同じ門）。 */
+function mainGate(g: Game, s: Settlement): Building | undefined {
+  const m = g.world.holy.plan.gates[0];
   let best: Building | undefined;
-  for (const b of g.bOf(s)) if (b.type === 'citygate' && (!best || dist(b.x, b.y, r.x, r.y) < dist(best.x, best.y, r.x, r.y))) best = b;
+  for (const b of g.bOf(s)) if (b.type === 'citygate' && (!best || dist(b.x, b.y, m.x, m.y) < dist(best.x, best.y, m.x, m.y))) best = b;
   return best;
 }
 
@@ -388,7 +397,7 @@ function pick(g: Game, r: Resident, s: Settlement, f: number): void {
     case 'monk': {
       // 墓所の聖者の棺の前で祈る。昼の祈りの後は一人が門前へ施しに下りる。
       const alms = f > BELLS[1] + OFFICE && f < 0.7 && g.rOf(s).filter((o) => o.role === 'monk').sort((a, b) => a.id - b.id)[0] === r;
-      const gate = first(g, s, 'citygate');
+      const gate = mainGate(g, s);
       if (alms && gate && g.rOf(s).some((o) => o.role === 'newcomer')) { setTask(g, r, 'wander', around(g, inward(g, gate, 70), 3, 14), -1, 25); return; }
       const tomb = pickOf('tomb') ?? cathedral;
       if (tomb) { setTask(g, r, 'pray', around(g, Residents.doorSpot(g, tomb), r.id, 12), tomb.id, g.rng.range(10, 18)); return; }
@@ -436,7 +445,7 @@ function pick(g: Game, r: Resident, s: Settlement, f: number): void {
       break;
     case 'newcomer': {
       // 門前で施しを待つ（門の少し内の祠や門の脇）。
-      const gate = gateNear(g, r);
+      const gate = mainGate(g, s);
       if (gate) { setTask(g, r, 'wander', around(g, inward(g, gate, 80), r.id, 30), -1, g.rng.range(10, 20)); return; }
       break;
     }
@@ -548,7 +557,6 @@ export function onDawn(g: Game): void {
 /** 門前の流れ者が町家に移り、町の人になる。 */
 function settle(g: Game, s: Settlement, r: Resident, b: Building): void {
   if (r.inside != null) Residents.leave(g, r);
-  const before = wardOf(g, r);
   r.homeId = b.id;
   b.unlit = false;
   setRole(r, 'townsfolk');
@@ -556,12 +564,16 @@ function settle(g: Game, s: Settlement, r: Resident, b: Building): void {
   // 連れ合いと子も同じ家へ。
   for (const id of [r.spouseId, ...r.children]) {
     const o = g.resident(id);
-    if (o && o.alive && o.sid === s.id && o.role === 'newcomer') { o.homeId = b.id; setRole(o, 'townsfolk'); o.newDay = undefined; }
+    if (!o || !o.alive || o.sid !== s.id || o.role !== 'newcomer') continue;
+    if (o.inside != null) Residents.leave(g, o);
+    o.homeId = b.id;
+    setRole(o, 'townsfolk');
+    o.newDay = undefined;
+    if (!live(g, o)) fold(g, o);
   }
   g.note(r, `${s.name}の町家に住まいを得て、町の人になった。`);
   if (g.detailed.has(s.id)) g.report(s, `門前に身を寄せていた${r.name}が、${s.name}の町家に住まいを得た。`, 'good');
   // 止めている区画なら家に入れる（大門の下から出したまま、外に立たせない）。
-  void before;
   if (!live(g, r)) fold(g, r);
 }
 
@@ -570,6 +582,9 @@ export function admit(g: Game, r: Resident): void {
   setRole(r, 'newcomer');
   r.newDay = g.clock.day;
   r.homeId = null;
+  // 本門の内に身を寄せる（着いた所によらず、門前の区画で暮らす）。
+  const s = g.settlement(r.sid), gate = s && mainGate(g, s);
+  if (gate) { const p = inward(g, gate, 80); r.x = p.x; r.y = p.y; }
   g.note(r, `${g.settlement(r.sid)?.name ?? '聖都'}の門前に身を寄せ、施しを受けた。`);
   // 止めている区画なら、門の下に入れる（着いた所で立ったまま止めない）。
   if (!live(g, r)) fold(g, r);
