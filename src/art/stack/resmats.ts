@@ -115,7 +115,7 @@ export function garbOf(l: Look): Garb3 {
 }
 
 /**
- * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕の太さ・背の曲がり。身なりと合わせて、遠目の形で職業が分かるようにする。
+ * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
  * 性別と年齢の体つきの上に重ね、同じ職業なら誰でも同じ（人ごとの差は付けない）。子どもは務めがないので、どれも重ねない。
  */
 export interface Frame {
@@ -129,17 +129,15 @@ export interface Frame {
   deep: number;
   /** 腕の太さの倍。 */
   arm: number;
-  /** 首から上を前へ出す量（猫背）。 */
-  stoop: number;
 }
-const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1, stoop: 0 };
+const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1 };
 // 表にない職業を作れないよう、すべての職業に答える。まだ体つきを決めていない職業は PLAIN。
 const FRAMES: Record<Job, Frame> = {
   farmer: PLAIN, gatherer: PLAIN, hunter: PLAIN, carpenter: PLAIN, herbalist: PLAIN, peddler: PLAIN, bellringer: PLAIN, exorcist: PLAIN, knight: PLAIN, none: PLAIN,
-  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, stoop: 0 }, // 炉の前の厚い胸と太い腕
-  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88, stoop: 0 }, // 細く背が高く、背筋が伸びる
-  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, stoop: 0 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
-  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85, stoop: 1.7 }, // 痩せて猫背
+  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3 }, // 炉の前の厚い胸と太い腕
+  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88 }, // 細く背が高く、背筋が伸びる
+  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
+  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85 }, // 痩せて、立つ・歩く時は背を丸める（resgear の rigGrave）
 };
 export function frameOf(l: Look): Frame {
   return l.age === 'child' ? PLAIN : FRAMES[l.job];

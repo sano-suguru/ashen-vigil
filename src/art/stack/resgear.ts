@@ -228,7 +228,7 @@ function rigGrave(l: Look, pose: ResPose, f: number): Rig {
   if (pose === 'idle' || pose === 'walk') { r.lean += GRAVE_LEAN; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); }
   return r;
 }
-const GRAVE_LEAN = 0.17;
+const GRAVE_LEAN = 0.22;
 
 /**
  * 行商人：杖は右手で上の方を握り、ふだんは体の脇の少し前に突く（tool は手から杖の先への向き）。

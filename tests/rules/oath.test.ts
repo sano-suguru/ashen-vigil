@@ -498,6 +498,20 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(g.body.gear.armor).toBe(0);
   });
 
+  // もとからある：家族が NPC の騎士だと、乗り移る時に NPC の体の武具で形見を上書きする（hero.ts の possess）。
+  test.fails('家族の NPC の騎士として続けても、打ち直した剣は形見として残る', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, sib } = withKin(g);
+    sib.job = 'knight';
+    Npc.create(g, g.home, sib);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1;
+    knockDown(g);
+    Review.continueAs(g, r, sib);
+    expect(Hero.heroOf(g)).toBe(sib);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
+  });
+
   test('家族でない人として続ければ、剣と鎧は受け継がない', () => {
     const g = newGame();
     noRaids(g);

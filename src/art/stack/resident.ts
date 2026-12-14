@@ -77,10 +77,12 @@ export interface Rig {
   rope?: V3;
   /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。肩でいっぱいに回し、帯から下と頭は回さない。 */
   twist?: number;
+  /** 手の物が地面や台（畑・金床・木の根元）へ届く姿（働く）。体つきで背が違っても、膝で高さを合わせて同じ所へ届かせる（fitRig）。 */
+  low?: boolean;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
-  const r = rigOf0(l, pose, f);
+  const r0 = rigOf0(l, pose, f), r = pose === 'work' ? { ...r0, low: true } : r0;
   return l.hurt ? wounded(l, pose, r) : r;
 }
 
@@ -654,11 +656,13 @@ export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g,
 
 /**
  * 姿の骨組みは、体つき（§54 の職業の体）を重ねる前の体の寸法で作ってある。体つきで肩が上下した分だけ、手と手に付いた物を肩と一緒に動かす
- * （肩幅の差は、腕の向きで吸わせる）。描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通した骨組みを使う。
+ * （肩幅の差は、腕の向きで吸わせる）。地面や台へ届く姿（low）は、手を動かさずに膝を曲げ伸ばしして肩を元の高さへ戻す（道具が浮かず、沈まない）。
+ * 描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通した骨組みを使う。
  */
 export function fitRig(l: Look, g: Rig): Rig {
   const F = frameOf(l), dz = F.leg + F.torso;
   if (!dz) return g;
+  if (g.low) return { ...g, crouch: g.crouch + dz };
   const up = (p: V3): V3 => [p[0], p[1], p[2] + dz];
   const o = (p: V3 | undefined): V3 | undefined => (p ? up(p) : undefined);
   return { ...g, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL), stone: o(g.stone), herb: o(g.herb), sheaf: o(g.sheaf), rope: o(g.rope) };
@@ -885,7 +889,7 @@ function build(l: Look, g0: Rig, r: number): Model {
 
   // 首・頭。
   const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
-  const stoop = (g.stoop ?? 0) + F.stoop;
+  const stoop = g.stoop ?? 0;
   const hc = add(T([0, 0.3 + stoop, sho + 3.2 - stoop * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
   ctx.hc = hc;
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.2]), 0.85, SKIN);

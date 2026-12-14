@@ -92,9 +92,9 @@ describe('職業の体つき（§54）', () => {
     expect(top(big, Part.ArmR)).toBeGreaterThan(top(plain, Part.ArmR));
   });
 
-  test('振りの軌跡も、体つきで上がった手と一緒に上がる', () => {
+  test('攻撃の振りの軌跡も、体つきで上がった手と一緒に上がる', () => {
     const F = frameOf(as('watchman', 'm'));
-    const big = resTrail({ ...as('watchman', 'm'), hold: 'axe' }, 'work', 2)!, plain = resTrail({ ...as('knight', 'm'), hold: 'axe' }, 'work', 2)!;
+    const big = resTrail({ ...as('watchman', 'm'), hold: 'axe' }, 'attack', 1)!, plain = resTrail({ ...as('knight', 'm'), hold: 'axe' }, 'attack', 1)!;
     expect(big.length).toBe(plain.length);
     for (let i = 0; i < big.length; i++) expect(big[i].p[2] - plain[i].p[2]).toBeCloseTo(F.leg + F.torso);
   });
@@ -106,6 +106,22 @@ describe('職業の体つき（§54）', () => {
     const priest = { ...tall, job: 'priest' } as const;
     const m = hero(priest, 'shield', 'attack', 0, 1, 'sword');
     expect(top(m, Part.ItemR)).toBeLessThan(m.h - 1);
+  });
+
+  test('背の高さが違っても、働く姿の道具は同じ高さまで届く（地面や金床から浮かない・沈まない）', () => {
+    const low = (m: Model) => { let z = 1e9; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && m.part[i] === Part.ItemR) z = Math.min(z, Math.floor(i / (m.w * m.d))); return z; };
+    for (const hold of ['hoe', 'smith'] as const) {
+      const at = (job: 'priest' | 'watchman' | 'gravekeeper' | 'farmer') => low(resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold }, 'work', 2));
+      expect(at('priest'), hold).toBe(at('farmer'));
+      expect(at('watchman'), hold).toBe(at('farmer'));
+      expect(at('gravekeeper'), hold).toBe(at('farmer'));
+    }
+  });
+
+  test('倒れて横たわった墓守の頭は、ほかの人と同じく地面に着いている（猫背は立つ姿だけ）', () => {
+    // 頭のいちばん低い所（帽子や頭巾の形によらない）。
+    const headLow = (job: 'gravekeeper' | 'priest') => { const m = resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 }, 'down', 0); let z = 1e9; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && m.part[i] === Part.Head) z = Math.min(z, Math.floor(i / (m.w * m.d))); return z; };
+    expect(headLow('gravekeeper')).toBe(headLow('priest'));
   });
 
   test('子どもは務めがないので、体つきを重ねない', () => {
