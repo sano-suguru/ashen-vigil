@@ -145,7 +145,7 @@ export function settlementAt(g: Game, x: number, y: number, margin = 0): Settlem
   return g.settlements.find((s) => !s.fallen && inRing(s, x, y, margin));
 }
 
-export function nearestSettlement(g: Game, x: number, y: number, ok: (s: Settlement) => boolean = (s) => !s.fallen): Settlement | undefined {
+export function nearestSettlement(g: Game, x: number, y: number, ok: (s: Settlement) => boolean = (s) => !s.fallen && !s.holy): Settlement | undefined {
   let best: Settlement | undefined, bd = 1e9;
   for (const s of g.settlements) {
     if (!ok(s)) continue;
@@ -324,13 +324,34 @@ export function setupWorld(g: Game): void {
   g.homeSid = s0.id;
 
   // ほかの集落は、騎士のいる柵の輪が閉じた集落と、騎士のいない小屋だけの集落を代わる代わる（広い世界では最初の集落が増える）。
-  others.forEach((st, i) => (i % 2 === 0 ? walledStart : hutStart)(g, st, rng));
+  // 聖都のそばに寄せた村は、聖都に寄りかかって暮らす小屋だけの集落。
+  others.forEach((st, i) => (st.holy || i % 2 !== 0 ? hutStart : walledStart)(g, st, rng));
   // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。始まりの段階を記録する（§32）。
   for (const s of g.settlements) {
     Funeral.ensureGraveplot(g, s);
     s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
   }
+  holyStart(g);
   g.navDirty = true;
+}
+
+/**
+ * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置く。地面は世界を作る時に塗ってある。
+ * 灯る物（町家・門・塔・祠）は骨組みの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
+ */
+function holyStart(g: Game): void {
+  const h = g.world.holy;
+  const s: Settlement = {
+    id: g.settlements.length, name: h.name, x: h.x, y: h.y, kind: 'abbey', biome: g.world.terrain.biomeAround(h.x, h.y, RING_R), gates: [], ringLv: 0, foundedDay: -9, fallen: false,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
+    raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: 1e9, nextMigrantDay: 1e9, holy: true,
+  };
+  g.settlements.push(s);
+  const LIT = new Set<BuildingType>(['townhouse', 'citygate', 'walltower', 'wayshrine', 'saint']);
+  for (const p of h.plan.pieces) {
+    const b = g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);
+    if (LIT.has(p.type)) b.unlit = !p.lit;
+  }
 }
 
 /** 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。 */

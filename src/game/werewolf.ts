@@ -398,7 +398,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   r.banishedDay = g.clock.day;
   r.banishedFrom = [...(r.banishedFrom ?? []), s.id];
   const innocent = r.curseDay == null;
-  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && !o.holy && o.id !== s.id);
   if (r.inside != null && r.inside >= 0) Residents.leave(g, r);
   if (r.job === 'knight') leaveOath(g, r, s); // 体の所から旅立つ
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);

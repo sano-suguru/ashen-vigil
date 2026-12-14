@@ -584,11 +584,6 @@ function thDims(i: number) {
   return { floors, fw, dep, jet, D: dep + jet + 4, wallTop: TH_GF - 1 + (floors - 1) * TH_FH, lean: floors > 1 ? TH_LEAN[i] : 0 };
 }
 
-/** 町家の模型の大きさ（一階の間口・奥行き。模型のマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
-export function townhouseSize(v: number): { w: number; d: number } {
-  const t = thDims(v % TOWNHOUSE_SHAPES);
-  return { w: t.fw + 2, d: t.D };
-}
 
 /**
  * 都の町家。狭い間口を通り（南）へ向け、妻を通りに見せる。一階は石で店の戸口、上の階は木組みで、
@@ -965,11 +960,6 @@ export function sanctumWall(v: number): VoxelModel {
 function stairDims(v: number): { W: number; D: number } {
   const T = v ? DECK_IN : DECK_OUT;
   return { W: v ? 36 : 44, D: T * 2 + 4 };
-}
-/** 大階段の型ごとの大きさ（模型のマス。袖壁を含む）。足跡の表は型を通した一つの大きさしか持たない。 */
-export function grandStairSize(v: number): { w: number; d: number } {
-  const { W, D } = stairDims(v);
-  return { w: W + 6, d: D };
 }
 
 /**

@@ -26,16 +26,22 @@ describe('世界のはじまり', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    expect(g.settlements).toHaveLength(1 + 2 * AREA_K);
-    const others = g.settlements.slice(1);
-    expect(others.filter((s) => !!knightOf(g, s))).toHaveLength(AREA_K);
+    // ほかに聖都が一つ（§34）。聖都に寄せた村は二つとも小屋だけの集落なので、騎士のいる村は一つ減る。
+    expect(g.settlements.filter((s) => !s.holy)).toHaveLength(1 + 2 * AREA_K);
+    expect(g.settlements.filter((s) => s.holy)).toHaveLength(1);
+    const others = g.settlements.slice(1).filter((s) => !s.holy);
+    expect(others.filter((s) => !!knightOf(g, s))).toHaveLength(AREA_K - 1);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
     expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人（§29）
     expect(knightOf(g, village!)).toBeTruthy();
     expect(tier(g, village!).index).toBeGreaterThanOrEqual(1);
-    const gaps = g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
-    expect(Math.min(...gaps)).toBeGreaterThan(1000);
+    // 聖都に寄りかかる二つの村は、聖都の市壁のすぐ外に寄り合うので、ほかより近くてよい（聖都との間は rules/holycity-world.test.ts）。
+    const leaning = (a: { x: number; y: number }) => g.world.starts.some((st) => st.holy && Math.hypot(st.x - a.x, st.y - a.y) < 1);
+    const towns = g.settlements.filter((s) => !s.holy);
+    const gaps = towns.flatMap((a, i) => towns.slice(i + 1).map((b) => ({ d: Math.hypot(a.x - b.x, a.y - b.y), both: leaning(a) && leaning(b) })));
+    expect(Math.min(...gaps.filter((o) => !o.both).map((o) => o.d))).toBeGreaterThan(1000);
+    expect(Math.min(...gaps.map((o) => o.d))).toBeGreaterThan(640);
   });
 
   test('墓所は世界の性格どおりの数、廃村は 5〜7、どちらも面積に合わせて増える', () => {
