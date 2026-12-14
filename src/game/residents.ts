@@ -3578,13 +3578,15 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
   }
   // 見張りを埋めた後で、蓄えが細っていて、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（一人は残す。木と石が止まると柵を直せない）。
   //   畑を広げても刈る手が足りないと、取れ高の低い土地の村は飢えたままになる。見張りより後にするのは、夜に持ち場が空くと畑より先に人と家を失うため。
-  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < farmWant(g, s)) {
+  //   数えるのは実る畑（出来上がって、穢れた地面の上でない）だけ。建てかけや穢れた畑のために採集人を減らさない。
+  const growing = g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)).length;
+  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < Math.ceil(growing * 0.75)) {
     const gs = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'));
     if (gs.length >= 2) setJob(g, s, gs[0], 'farmer');
   }
 }
 
-/** 畑を見る農夫の目安（出来上がった畑の数で決まる。新しい大人に割り振る時と同じ）。 */
+/** 畑を見る農夫の目安（建てかけも含めた畑の数で決まる。新しい大人に割り振る時と同じ）。 */
 function farmWant(g: Game, s: Settlement): number {
   return Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75));
 }

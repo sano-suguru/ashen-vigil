@@ -454,9 +454,8 @@ describe('務めの割り当て', () => {
     const g = newGame();
     const s = campOf(g);
     const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
-    for (const r of adults().slice(2)) r.sid = -1;
+    for (const r of adults().slice(2)) Residents.die(g, r, '確かめのため');
     while (adults().length < 2) addAdults(g, s, 1);
-    g.residentsChanged();
     adults().forEach((r, i) => { r.job = i === 0 ? 'farmer' : 'blacksmith'; });
     Residents.assignJobs(g, s);
     expect(adults().map((r) => r.job).sort()).toEqual(['carpenter', 'farmer']);
