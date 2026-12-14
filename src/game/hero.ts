@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, Kit, DeedHero } from './types';
 import { skill } from './skills';
 import { nearestSettlement, inRing, settlementAt, canReach } from './settlement';
-import { isKnight, AWAY_RANGE, returnGear } from './oath';
+import { isKnight, AWAY_RANGE, returnGear, CHAPEL_GEAR } from './oath';
 import { dist } from '../core/math';
 import { seasonOf, mendRate } from './time';
 import { winterHunger } from './character';
@@ -180,6 +180,11 @@ export function possess(g: Game, r: Resident, place = true): void {
     const had = r.kit;
     const gear = had ? { sword: Math.max(had.gear.sword, npcBody.gear.sword), armor: Math.max(had.gear.armor, npcBody.gear.armor), shield: Math.max(had.gear.shield, npcBody.gear.shield) } : { ...npcBody.gear };
     r.kit = { gear, relics: had?.relics ?? [], equip: had?.equip ?? { sword: null, armor: null, shield: null } };
+    // 誓いを解く時に戻す前の段。受け継いだ物が聖堂の物と同じか良ければ、その枠は聖堂の物でないので記さない（解いても返さない）。
+    if (had && !r.oathGear) {
+      r.oathGear = {};
+      for (const slot of ['sword', 'armor'] as const) if (had.gear[slot] < CHAPEL_GEAR[slot]) r.oathGear[slot] = had.gear[slot];
+    }
     r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
     r.x = npcBody.x;
     r.y = npcBody.y;

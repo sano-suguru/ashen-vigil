@@ -524,6 +524,18 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(g.body.relics).toContain('headsman');
   });
 
+  test('受け継いだ打ち直しの鎧は、NPC の騎士の体に乗り移った後に誓いを解いても返さない', () => {
+    const g = newGame();
+    noRaids(g);
+    const { sib } = withKin(g);
+    sib.job = 'knight';
+    Npc.create(g, g.home, sib);
+    sib.kit = { gear: { sword: 0, armor: Oath.CHAPEL_GEAR.armor, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    Hero.possess(g, sib);
+    Oath.release(g, sib, g.home);
+    expect(g.body.gear.armor).toBe(Oath.CHAPEL_GEAR.armor);
+  });
+
   test('家族でない人として続ければ、剣と鎧は受け継がない', () => {
     const g = newGame();
     noRaids(g);
