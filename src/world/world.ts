@@ -8,6 +8,8 @@ import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/r
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
+/** 重い繰り返しで読むので手元に写す（CLAUDE.md）。 */
+const HOLY_LAND_ = HOLY_LAND;
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -2375,7 +2377,7 @@ export class World {
             if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
             const x = gx * CELL + 4, y = gy * CELL + 4;
             // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§54）。
-            if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND) {
+            if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND_) {
               if (segDist(x, y, a.x, a.y, b.x, b.y) < 11) this.ground[k] = G_ROAD;
               continue;
             }
@@ -2441,7 +2443,7 @@ export class World {
     const dc = Math.cos(deck.rot), ds = Math.sin(deck.rot);
     const TAME = HOLY_LAND * 0.55;
     // 人の土地を通る道（今の道と古い街道）の節。畑は道に近い所から開く。
-    const segs: Seg[] = [];
+    const segs: Seg[] = [], strips = new Map<number, boolean>();
     for (const r of [...this.roads, ...this.oldRoads]) for (let i = 0; i < r.length - 1; i++) {
       const a = r[i], b = r[i + 1];
       if (segDist(h.x, h.y, a.x, a.y, b.x, b.y) < HOLY_WALL + TAME + 160) segs.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
@@ -2451,7 +2453,7 @@ export class World {
       if (d >= wr + 6) {
         const cur = this.ground[k];
         if (cur === G_ROAD || cur === G_OLDROAD || cur === G_VILLAGE || cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) return;
-        if (d < wr + TAME * (0.6 + valueNoise(x / 110, y / 110, seed + 97) * 0.55)) this.ground[k] = this.holyTilled(x, y, d, wr, segs) ? G_TILLED : G_GRASS;
+        if (d < wr + TAME * (0.6 + valueNoise(x / 110, y / 110, seed + 97) * 0.55)) this.ground[k] = this.holyTilled(x, y, d, wr, segs, strips) ? G_TILLED : G_GRASS;
         return;
       }
       const du = (x - deck.x) * dc + (y - deck.y) * ds, dv = -(x - deck.x) * ds + (y - deck.y) * dc;
@@ -2465,7 +2467,7 @@ export class World {
    * 聖都のまわりの、耕された畑の短冊か。短冊は都の真ん中から外へ伸び、輪ごと・角ごとにくじで開くかを決める。
    * 開かれやすさは、壁に近いほど・道に近いほど高い（畑へ通う手間の少ない所から開く。§15）。
    */
-  private holyTilled(x: number, y: number, d: number, wr: number, segs: Seg[]): boolean {
+  private holyTilled(x: number, y: number, d: number, wr: number, segs: Seg[], strips: Map<number, boolean>): boolean {
     const h = this.holy, seed = this.seed;
     const out = d - wr - 14;
     if (out < 0) return false;
@@ -2473,13 +2475,21 @@ export class World {
     const a = Math.atan2(y - h.y, x - h.x), bin = a * mid / 40, strip = Math.floor(bin);
     // 短冊の間と、輪の間の畦（草の筋）。
     if (bin - strip < 0.14 || out - ring * 80 < 7) return false;
+    // 開くかは短冊ごとに一度だけ決める（短冊の真ん中で道の近さを測る。ますごとに道をなめると重い）。
+    const key = ring * 100003 + strip;
+    const got = strips.get(key);
+    if (got !== undefined) return got;
+    const ca = (strip + 0.5) * 40 / mid, cx = h.x + Math.cos(ca) * mid, cy = h.y + Math.sin(ca) * mid;
     let road = 1e9;
-    for (const s of segs) road = Math.min(road, segDist(x, y, s.ax, s.ay, s.bx, s.by));
-    const near = Math.max(0, 1 - out / (HOLY_LAND * 0.5)) * 0.55 + (road < 140 ? 0.3 * (1 - road / 140) : 0);
+    for (const sg of segs) road = Math.min(road, segDist(cx, cy, sg.ax, sg.ay, sg.bx, sg.by));
+    const mo = (ring + 0.5) * 80;
+    const near = Math.max(0, 1 - mo / (HOLY_LAND_ * 0.5)) * 0.55 + (road < 140 ? 0.3 * (1 - road / 140) : 0);
     // 短冊ごとのくじ（隣の短冊と似ないよう、なめらかなノイズでなく番号の混ぜ合わせで）。
     let k = Math.imul(strip ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(ring + seed, 0xc2b2ae35);
     k ^= k >>> 13; k = Math.imul(k, 0x27d4eb2f); k ^= k >>> 15;
-    return (k >>> 0) / 4294967296 < 0.18 + near;
+    const open = (k >>> 0) / 4294967296 < 0.18 + near;
+    strips.set(key, open);
+    return open;
   }
 
   /** (x, y) から r の四角に入るマス（番号とマスの真ん中）。 */
