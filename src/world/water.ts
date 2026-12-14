@@ -1038,13 +1038,20 @@ function edt2d(f: Float64Array, W: number, H: number): void {
       out[q] = (q - v[k]) * (q - v[k]) + buf[v[k]];
     }
   };
+  // 一列が同じ値ばかりなら、変換しても値は変わらない（どのマスも自分の値が一番近い）。水から遠い列の多くがこれで、飛ばす。
   for (let x = 0; x < W; x++) {
-    for (let y = 0; y < H; y++) buf[y] = f[x + y * W];
+    const f0 = f[x];
+    let same = true;
+    for (let y = 0; y < H; y++) { const c = f[x + y * W]; buf[y] = c; if (c !== f0) same = false; }
+    if (same) continue;
     pass(H);
     for (let y = 0; y < H; y++) f[x + y * W] = out[y];
   }
   for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) buf[x] = f[x + y * W];
+    const f0 = f[y * W];
+    let same = true;
+    for (let x = 0; x < W; x++) { const c = f[x + y * W]; buf[x] = c; if (c !== f0) same = false; }
+    if (same) continue;
     pass(W);
     for (let x = 0; x < W; x++) f[x + y * W] = out[x];
   }

@@ -21,7 +21,7 @@ import { segDistance, growCluster, density as density_, near as near_, Clearing,
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
-import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
+import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { cityLot } from '../game/buildings';
@@ -287,15 +287,20 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
   return links;
 }
 
-/** 道の道筋の最小ヒープ。 */
+/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界づくりのごみの多くを占めた）。 */
 class RoadHeap {
-  private k: number[] = [];
-  private p: number[] = [];
-  get size(): number { return this.k.length; }
+  private k = new Int32Array(1024);
+  private p = new Float64Array(1024);
+  size = 0;
+  clear(): void { this.size = 0; }
   push(key: number, pri: number): void {
+    if (this.size === this.k.length) {
+      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
+      k.set(this.k); p.set(this.p);
+      this.k = k; this.p = p;
+    }
     const k = this.k, p = this.p;
-    let i = k.length;
-    k.push(key); p.push(pri);
+    let i = this.size++;
     while (i > 0) {
       const j = (i - 1) >> 1;
       if (p[j] <= pri) break;
@@ -306,8 +311,8 @@ class RoadHeap {
   }
   pop(): number {
     const k = this.k, p = this.p;
-    const top = k[0], lk = k.pop()!, lp = p.pop()!;
-    const n = k.length;
+    const n = --this.size;
+    const top = k[0], lk = k[n], lp = p[n];
     if (n > 0) {
       let i = 0;
       for (;;) {
@@ -422,7 +427,7 @@ export class World {
   /** 崩れた大橋の、浄化すると渡れる所（真ん中・橋の向き・半分の長さ）。 */
   brokenBridge: { x: number; y: number; ang: number; half: number; siteId: number } | null = null;
   /** 道筋を探す作業の配列（道を引く間だけ持つ。roadPath）。 */
-  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number } | null = null;
+  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: RoadHeap } | null = null;
   /** 生成した時点の物・場所・瓦礫の数（それより後ろは集落の陥落などで増えた物）。 */
   readonly genPropCount!: number;
   readonly genSiteCount!: number;
@@ -1754,17 +1759,23 @@ export class World {
           noShed = false;
         });
       }
-      // 跡の要（見捨てられた町の鐘の台）が建たなければ（坂の上で、そばに高い地面があるなど）、八方へ、少しずつ遠くからも探し直す。
-      // 見つからなければ初めの置き方に戻す。要が建った世界はくじを引き足さないので変わらない。
+      // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りが
+      // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
+      // 要が置けた世界はくじを引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
+      // FAR_NEAR より遠くは、その向きの場面の先（輪の上から空ける丸ほど先）が場所の内にある向きだけ（町の跡の外の野に跡を置かない）。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
-      const hasKey = () => out.slice(from).some((it) => it.thing === key);
-      if (key && !hasKey()) {
+      const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
+      if (s.source.cause !== 'famine' && !hasKey()) {
+        const ctx: SceneCtx = { where: 'source', cause: s.source.cause };
+        const reach = Math.max(0, ...SCENES.filter((b) => b.anchors.includes('altar') && (b.fit?.(ctx) ?? 1) > 0).map((b) => b.clear));
         const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
-        for (let far = 0; !hasKey() && far <= 40; far += 20) {
-          const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }));
+        for (let far = 0; !hasKey() && far <= FAR_MAX; far += 20) {
+          const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }))
+            .filter((o) => far <= FAR_NEAR || dist(s.x, s.y, o.x + Math.cos(o.dir) * (o.r + reach), o.y + Math.sin(o.dir) * (o.r + reach)) <= s.r);
+          if (!round.length) continue;
           for (let t = 0; t < 2 && !hasKey(); t++) {
             out.length = from; placed.length = placedFrom;
-            placeScenes(rng, bag, round, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
+            placeScenes(rng, bag, round, ctx, 1, free, out, placed, false, begin);
           }
         }
         if (!hasKey()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
@@ -2129,12 +2140,15 @@ export class World {
     const s = at(sx, sy), t = at(tx, ty);
     // 道ごとに世界じゅうの大きさの配列を作り直さない（広い世界では道の数も増える）。seen[k] が今の道の番号なら g・from は今の道の値、
     // その次の番号なら閉じたマス。それより小さければまだ触れていない（g は無限、from は -1）。
-    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0 });
+    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new RoadHeap() });
     const open = (buf.stamp += 2) - 1, shut = open + 1, g = buf.g, from = buf.from, seen = buf.seen;
     const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
-    const heap = new RoadHeap();
+    const heap = buf.heap;
+    heap.clear();
     const tcx = t % TW, tcy = (t - tcx) / TW;
-    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy) * 0.45; };
+    // 残りの見積もりは、平らな所の一マスの値段ほど。これより弱いと、できる道はほぼ同じまま探すマスが倍に増え、
+    // 強いと既にある道（安く通れる）に合流しにくくなる。
+    const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy); };
     g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
     while (heap.size) {
       const c = heap.pop();
@@ -3436,6 +3450,8 @@ export function somePoolCell(x: number, y: number, f: (px: number, py: number) =
 const BURY_MARGIN = 32;
 /** 鐘の台の綱の、地に垂れた端（台の真ん中から前へ）。 */
 export const ROPE_END = 7;
+/** 穢れの元の跡が置けない時に探し直す遠さ（輪の上から）。FAR_NEAR までは向きを選ばず、その先は場所の内に収まる向きだけ。 */
+const FAR_NEAR = 40, FAR_MAX = 80;
 /** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
 export const STARVED_HALF = 11; const STARVED_W = 12;
 export const SHROUD_HALF = Math.hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す

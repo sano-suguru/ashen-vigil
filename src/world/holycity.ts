@@ -72,8 +72,12 @@ interface Box { x: number; y: number; rot: number; hw: number; hd: number }
 
 /** 回した長方形どうしが重なるか（分離軸）。 */
 function overlap(a: Box, b: Box, margin: number): boolean {
-  const axes = [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2];
   const dx = b.x - a.x, dy = b.y - a.y;
+  // 遠い箱は軸を調べずに離れているとする。a の二つの軸のどちらかは中心どうしの向きと 45° 以内なので、中心の距離が
+  // √2 ×（外接円の半径の和＋余白）より遠ければ、その軸で必ず離れて見える（町じゅうの箱と比べるので、ほとんどがここで済む）。
+  const reach = Math.sqrt(a.hw * a.hw + a.hd * a.hd) + Math.sqrt(b.hw * b.hw + b.hd * b.hd) + margin;
+  if (dx * dx + dy * dy > 2 * reach * reach) return false;
+  const axes = [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2];
   for (const ang of axes) {
     const ux = Math.cos(ang), uy = Math.sin(ang);
     const proj = (o: Box) => {

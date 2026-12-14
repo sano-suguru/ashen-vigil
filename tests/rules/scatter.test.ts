@@ -241,18 +241,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
   });
 
   test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
-    // 前は 1000 四方におよそ 1300（48 四方に 3 つ）。水辺は草むらが寄り、世界の縁は物が少ないので、水と場所から離れた内の野の幾つかの中ほどで比べる。
+    // 前は 1000 四方におよそ 1300（48 四方に 3 つ）。水辺は草むらが寄り、世界の縁は物が少ないので、水と場所から離れた内の野で比べる。
     const ns: number[] = [];
-    for (let dy = -2000; dy <= 2000; dy += 500)
-      for (let dx = -2500; dx <= 2500; dx += 500) {
+    for (let dy = -2000; dy <= 2000; dy += 250)
+      for (let dx = -2500; dx <= 2500; dx += 250) {
         const x = w.vx + dx, y = w.vy + dy;
         if (w.waterEdge(x, y) < 300 || w.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 250) || w.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 700)) continue;
         ns.push(around(W, x, y, 500).length);
       }
-    expect(ns.length).toBeGreaterThanOrEqual(5);
-    ns.sort((a, b) => a - b);
-    // 前の置き方なら、半径 500 の円におよそ 1020（1000 四方に 1300）。
-    expect(ns[ns.length >> 1]).toBeLessThan(1000);
+    expect(ns.length).toBeGreaterThanOrEqual(12);
+    // 前の置き方なら、半径 500 の円におよそ 1020（1000 四方に 1300）。円ごとのばらつきが大きいので、多くの円の平均で見る。
+    expect(ns.reduce((a, b) => a + b, 0) / ns.length).toBeLessThan(1000);
   });
 });
 
