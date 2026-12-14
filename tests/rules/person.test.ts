@@ -45,7 +45,6 @@ describe('倒れ伏した姿（§45）', () => {
   });
 });
 
-
 describe('騎士の高い所ののけぞり', () => {
   test.each([['bowHurt', 'bowIdle'], ['stoneHurt', 'stoneIdle']] as const)('%s は %s と違う形で、打たれた色に染まる', (hurt, idle) => {
     expect(knight('shield', hurt, 0)).not.toEqual(knight('shield', idle, 0));

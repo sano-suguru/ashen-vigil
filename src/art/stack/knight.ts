@@ -86,7 +86,9 @@ function rigAloft(pose: KnPose, f: number): Rig {
   // のけぞる：弓・石を持って立つ姿から、上体を後ろへ反らし、体を沈めて両手を後ろ上へ跳ね上げる（住民ののけぞりと同じ）。
   if (pose === 'bowHurt' || pose === 'stoneHurt') {
     const g = rigAloft(pose === 'bowHurt' ? 'bowIdle' : 'stoneIdle', 0);
-    const back = (h: V3, side: number): V3 => [h[0] + side * 1.6, h[1] - 1.8, h[2] + 2.4];
+    // 石は両手で抱えているので、手を左右へ開かずに石ごと跳ね上げる（開くと石が宙に浮く）。
+    const spread = g.stone ? 0 : 1.6;
+    const back = (h: V3, side: number): V3 => [h[0] + side * spread, h[1] - 1.8, h[2] + 2.4];
     return {
       ...g, bob: 1, lean: (g.lean ?? 0) - 0.24, stride: [-1.2, 0.8], sway: -0.4,
       handR: back(g.handR, -1), handL: back(g.handL, 1), ...(g.stone ? { stone: back(g.stone, 0) } : {}),
