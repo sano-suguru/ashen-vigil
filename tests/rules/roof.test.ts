@@ -7,6 +7,7 @@ import { BUILDING_SCALE } from '../../src/game/constants';
 describe('斜面に削って焼く板屋根', () => {
   // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
   const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
+  // 粉挽きの町の水車小屋（町の印の 0）も削る屋根だが、北の屋根が崩れ落ちていて、崩れた縁は板が一層しか残らないので、ここには入れない。
 
   test('妻壁は屋根の板の層まで上がらない（削った板の間から壁の角が段ごとに覗かない）', () => {
     let models = 0;
@@ -41,13 +42,16 @@ describe('斜面に削って焼く板屋根', () => {
     let top = -1;
     for (let z = m.h - 1; z >= 0; z--) if (matOf(m.vox[m.idx(Math.floor((r.lo + r.hi) / 2), ra, z)]) === MAT.shingle) { top = z; break; }
     expect(top + 1).toBe(r.peak);
-    // 粉挽きの町の水車小屋（町の印の 0）も型1と同じ作りの屋根なので、並びを変える。
-    const mill = buildModel('townmark', 0).shingleRoof!;
-    expect(mill.seed).not.toBe(buildModel('house', 1).shingleRoof!.seed);
     // 倉庫の板の並びは民家と別にする（民家と同じ並びの屋根が隣に並ばない）。
     const house = buildModel('house', 1).shingleRoof!;
     expect(r.seed).not.toBe(house.seed);
     expect(Array.from(shingleCourses(r, BUILDING_SCALE)[0].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[0].pitch.slice(0, 8)));
+  });
+
+  test('粉挽きの町の水車小屋（町の印の 0）は、型1の民家と同じ作りの板屋根でも、板の並びが違う', () => {
+    const mill = buildModel('townmark', 0).shingleRoof!, house = buildModel('house', 1).shingleRoof!;
+    for (const side of [0, 1])
+      expect(Array.from(shingleCourses(mill, BUILDING_SCALE)[side].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[side].pitch.slice(0, 8)));
   });
 
   test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どの画素もちょうど一つの段に入る', () => {
