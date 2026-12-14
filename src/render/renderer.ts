@@ -4034,13 +4034,14 @@ export class Renderer {
       // 上では弓（矢が尽きたら石）を持つ。つがえる → 引き絞る → 放つ → 下ろす（石は 持ち上げる → 投げ下ろす）。
       const hold = Motion.holdOf(g, r);
       const af = climbing ? -1 : Motion.attackFrame(r, hold);
-      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      // 打たれた直後は、のけぞる（地面と同じ。登り降りの途中と、弓を引く・石を投げる最中は止めない）。
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : Motion.recoiling(r) ? 'hurt' : 'idle';
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
       // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
       const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
-        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' ? 'attack' : 'idle', frame, undefined, mark, ex.time)
+        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' || pose === 'hurt' ? pose : 'idle', frame, undefined, mark, ex.time)
         : residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, mark);
       if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
@@ -4367,7 +4368,8 @@ export class Renderer {
     const deep = k.hp < k.maxHp * 0.4;
     let sp: Sprite;
     if (hr && hr.job !== 'knight') {
-      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      // 打たれた直後は、上でものけぞる（住民と同じ）。
+      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : k.action === 'hurt' ? 'hurt' : 'idle';
       sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
     } else {
       const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';

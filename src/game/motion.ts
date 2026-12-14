@@ -162,6 +162,8 @@ export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'fallen'
 export const HURT_T = 0.3;
 /** そのうち、のけぞる姿を見せる秒（主人公・騎士がのけぞるのと同じ長さ）。 */
 const RECOIL_T = 0.28;
+/** 打たれた直後で、のけぞる姿を見せる間か（地面でも、見張り台・石壁の上でも）。 */
+export const recoiling = (r: Resident): boolean => r.hurtT > HURT_T - RECOIL_T;
 
 /**
  * 地面にいる住民を描く姿とフレームと、手にする物。renderer.ts の drawResident が使う（テストからも、描く姿をこれで見る）。
@@ -176,7 +178,7 @@ export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: num
   // 振りかぶりを弾こうと構えている間は、武器を振り上げた溜めの姿で待つ（§44）。
   if (r.state === 'fight' && !hold && parrying(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) return { pose: 'attack', frame: 0, hold };
   // 打たれた直後は、のけぞる（振っている最中・構えている間は、騎士と同じく振りを止めない）。
-  if (r.hurtT > HURT_T - RECOIL_T) return { pose: 'hurt', frame: 0, hold };
+  if (recoiling(r)) return { pose: 'hurt', frame: 0, hold };
   if (r.state === 'work') return { pose: 'work', frame: workFrameOf(r, hold), hold };
   return { pose: r.moving ? 'walk' : 'idle', frame: Math.floor(r.anim), hold };
 }
