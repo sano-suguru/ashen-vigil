@@ -117,7 +117,24 @@ describe('さまよう死者（§53）', () => {
 
   it('濃い野の奥では、まとまった群れで這い出す', () => {
     const g = newGame();
-    const p = wildSpot(g, 0.85, 2, 120);
+    // 群れの大きさは湧いた所の濃さで決まるので、足元だけでなく、湧く輪（SPAWN_MIN〜SPAWN_MAX）の湧ける所（NIGHT_AT 以上）も濃い所に立つ。
+    let p = { x: 0, y: 0 }, best = -1;
+    for (let y = 1200; y < WORLD_H - 1200; y += 160)
+      for (let x = 1200; x < WORLD_W - 1200; x += 160) {
+        if (Wander.wildAt(g, x, y) < 0.85 || g.world.nav[g.world.cellOf(x, y)] !== N_FREE || g.world.sites.some((o) => dist(o.x, o.y, x, y) < o.r + 120)) continue;
+        let sum = 0, n = 0;
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          for (const r of [Wander.SPAWN_MIN, Wander.SPAWN_MAX]) {
+            const w = Wander.wildAt(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
+            if (w >= Wander.NIGHT_AT) { sum += w; n++; }
+          }
+        }
+        // 湧ける所が少なすぎる所（輪のほとんどが薄い）は選ばない。
+        const score = n >= 12 ? sum / n : -1;
+        if (score > best) { best = score; p = { x, y }; }
+      }
+    expect(best, '湧く輪の湧ける所の濃さ').toBeGreaterThan(0.7);
     teleport(g, p.x, p.y);
     jumpToDusk(g);
     let biggest = 0;

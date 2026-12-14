@@ -1,8 +1,8 @@
-// 獣（設計書 §17）：主人公から遠い獣は、毎フレームではなく、何フレームかぶんをまとめて動かす（画面にも狩りにも出ないため）。
+// 獣（設計書 §17）：一人ずつ動かす集落を選ぶ中心から遠い獣は、動かさずに置いておく（画面にも狩りにも出ないため）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
+import { newGame, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, RING_R } from '../../src/game/constants';
@@ -58,21 +58,35 @@ describe('獣', () => {
     expect(a.x).toBeGreaterThan(x0);
   });
 
-  test('遠い獣は溜めた時間でまとめて動き、動いた道のりは毎フレーム動いた時と同じ。読み込んでも溜めた分は残る', () => {
+  test('遠い獣は動かず、主人公が近づくとまた動く', () => {
     const g = newGame();
     const a = farAnimal(g);
-    const x0 = a.x;
-    const step = 0.025; // 4 フレームで 0.1 秒
-    g.update(step, null);
-    expect(a.x).toBe(x0);
-    expect(a.lag).toBeCloseTo(step, 6);
-    const g2 = reload(g);
-    const b = g2.animals.find((o) => o.id === a.id)!;
-    for (const x of [g, g2]) for (let i = 0; i < 3; i++) x.update(step, null);
-    for (const o of [a, b]) {
-      expect(o.x).toBeCloseTo(x0 + 0.1, 6);
-      expect(o.lag).toBe(0);
-    }
+    const x0 = a.x, y0 = a.y;
+    for (let i = 0; i < 20; i++) g.update(STEP, null);
+    expect([a.x, a.y]).toEqual([x0, y0]);
+    teleport(g, a.x + 200, a.y);
+    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    expect(a.x === x0 && a.y === y0).toBe(false);
+  });
+
+  test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
+    const g = newGame();
+    const a = farAnimal(g);
+    a.state = 'down';
+    a.t = 240 - STEP / 2;
+    g.update(STEP, null);
+    expect(g.animals).not.toContain(a);
+  });
+
+  test('主人公が倒れている間は、体のそばでなく聖堂のまわりの獣を動かす（一人ずつ動かす集落と同じ中心から測る）', () => {
+    const g = newGame();
+    expect(g.chapel, '始まりの集落の聖堂').toBeTruthy();
+    const a = farAnimal(g);
+    teleport(g, a.x + 200, a.y);
+    g.body.dead = true;
+    const x0 = a.x, y0 = a.y;
+    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    expect([a.x, a.y]).toEqual([x0, y0]);
   });
 
   test('狩人は、大きく回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {

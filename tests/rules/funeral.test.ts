@@ -202,9 +202,12 @@ describe('感染', () => {
       r.infectedDay = undefined;
       r.hp = 100;
       Residents.hurtResident(g, r, 1, 'zombie');
+      // 見張り台の上・家の中・跳び退いた間など、一撃の届かなかった者は数えない。
+      if (r.hp === 100) continue;
       hits++;
       if (r.infectedDay != null) infected++;
     }
+    expect(hits).toBeGreaterThan(200);
     expect(Math.abs(infected / hits - 0.4)).toBeLessThan(0.08);
   });
 
