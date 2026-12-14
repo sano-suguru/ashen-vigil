@@ -597,6 +597,7 @@ export class World {
 
   /** 足元の水の深さ（絵の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
   wadeDepth(x: number, y: number): number {
+    if (this.water.dry[this.cellOf(x, y)]) return 0;
     const e = this.water.at(x, y);
     if (e >= 0 || this.riverMode === 'frozen' || this.onIce(x, y, e)) return 0;
     // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。夏の渇水の間は広がる。
@@ -616,7 +617,7 @@ export class World {
    * 浅瀬は川を渡る所なので、真ん中でも膝の下ほど。
    */
   soakAt(x: number, y: number): number {
-    if (this.riverMode === 'frozen') return 0;
+    if (this.riverMode === 'frozen' || this.water.dry[this.cellOf(x, y)]) return 0;
     const e = this.water.at(x, y);
     if (e >= 0 || this.onIce(x, y, e)) return 0;
     const g = this.ground[this.cellOf(x, y)];
