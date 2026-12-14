@@ -107,7 +107,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   barricade: { size: [22, 12], body: [[22, 12, 1, 4, 21, 12]] },
   gibbet: { size: [16, 12], body: [[16, 12, 3, 3, 15, 9]] },
   grandstair: { size: [50, 28] },
-  colossus: { size: [24, 24], body: [[24, 24, 1, 1, 23, 23]] },
+  colossus: { size: [24, 24], body: [[24, 24, 0, 1, 24, 23]] },
   colonnade: { size: [24, 10], body: [[24, 10, 0, 1, 24, 9]] },
   wayshrine: { size: [12, 12], body: [[12, 12, 1, 1, 11, 11]], light: [5.5, 10, 3] },
   pyre: { size: [20, 20], body: [[20, 20, 5, 5, 15, 15]], light: [9.5, 9.5, 3] },

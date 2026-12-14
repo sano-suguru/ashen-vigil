@@ -923,57 +923,78 @@ export function colossus(v: number): VoxelModel {
     return jit(c, x, y, z, 0.04); // 彫った一枚の石（石積みの目地を描く素材を付けない）
   };
   const broken = v === 2;
-  // 衣の形：裾は広く、腰で絞り、胸から肩へ張る（筒に見えないように）。z ごとの横（rx）と奥（ry）の半径。
+  // 衣の形：人の背丈の割り（頭は全身の八分の一ほど）。裾は少し広がり、脚の上は真っすぐ、帯で締め、胸から肩へ張る。
+  // 肩幅を裾より広くして、瓶や塔ではなく人の肩に見せる。z ごとの横（rx）と奥（ry）の半径。
   const prof = (z: number): [number, number] => {
-    if (z < 26) return [8.6 - (z - 16) * 0.2, 7.2 - (z - 16) * 0.16];
-    if (z < 44) return [6.6 - (z - 26) * 0.08, 5.6 - (z - 26) * 0.06];
-    if (z < 60) return [5.2 + (z - 44) * 0.12, 4.5 + (z - 44) * 0.03];
-    return [9.2 - Math.max(0, z - 66) * 0.9, 5];
+    if (z < 22) return [7.8 - (z - 16) * 0.13, 6 - (z - 16) * 0.1];
+    if (z < 50) return [7 - (z - 22) * 0.03, 5.4 - (z - 22) * 0.02];
+    if (z < 64) return [6.2 + (z - 50) * 0.19, 4.8 + (z - 50) * 0.03];
+    return [8.9 - (z - 64) * 0.55, 5.2 - (z - 64) * 0.25];
   };
-  const robeTop = broken ? 66 : 70;
+  const robeTop = broken ? 64 : 68;
   for (let z = 16; z <= robeTop; z++) {
-    if (broken && z > 60 && hh(z, 0, 0, S) < (z - 60) / 8) continue;
+    if (broken && z > 58 && hh(z, 0, 0, S) < (z - 58) / 7) continue;
     const [rx, ry] = prof(z);
     m.ell(cx, cy, z, rx, ry, 0.6, robe);
   }
+  // 片膝を前へ：重心を片足に掛けた立ち姿で、衣の前に膝の膨らみが出る。
+  m.ell(cx + 2.4, cy + 4.2, 36, 2.6, 1.6, 6, robe);
+  // 裾から覗く両足。
+  for (const sd of [-1, 1]) m.box(cx + sd * 2.5 - 1, cy + 6, 16, cx + sd * 2.5 + 1, cy + 8, 17, (x, y, z) => pale(x + y, z, S + 9, x, y, 0.3));
+  // 帯（縄の結び目が前に垂れる）。
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const [rx, ry] = prof(50);
+    m.put(cx + Math.cos(a) * (rx + 0.4), cy + Math.sin(a) * (ry + 0.4), 50, jit(C.paleDark[0], Math.round(a * 9), 0, 50, 0.05));
+  }
+  m.box(cx - 0.5, cy + 6, 41, cx + 0.5, cy + 6, 49, C.paleDark[0]);
+  // 背の外套：肩から裾まで真っすぐ垂れ、前の細い衣と横の影の形を分ける。
+  for (let z = 20; z <= (broken ? 60 : 65); z++)
+    for (let y = Math.floor(cy - 6.2); y <= cy - 1; y++)
+      for (let x = Math.floor(cx - 8.6); x <= Math.ceil(cx + 8.6); x++) {
+        const dx = (x - cx) / (7.2 + (z - 20) * 0.03), dy = (y - cy + 1.2) / 5;
+        if (dx * dx + dy * dy <= 1 && dx * dx + dy * dy > 0.55) m.put(x, y, z, robe(x, y, z));
+      }
   // 裾の縁取りの金（剥げかけ）
   for (let a = 0; a < Math.PI * 2; a += 0.05) {
-    const x = cx + Math.cos(a) * 7.6, y = cy + Math.sin(a) * 6.2;
+    const x = cx + Math.cos(a) * 7.6, y = cy + Math.sin(a) * 5.8;
     m.put(x, y, 16, peeledGold(Math.round(x), Math.round(y), 16, S));
     m.put(x, y, 17, peeledGold(Math.round(x), Math.round(y), 17, S + 1));
   }
   if (!broken) {
-    // 頭巾と、陰になった顔。
-    // 頭巾は大きく、上は尖る。前は深く開いて顔が陰になる。
-    for (let z = 70; z <= 86; z++) {
-      const r = z < 78 ? 4.6 : 4.6 - (z - 78) * 0.5;
-      if (r > 0.4) m.ell(cx, cy - (z - 74) * 0.12, z, r, r * 0.95, 0.6, robe);
-    }
-    m.box(cx - 2, cy + 2, 73, cx + 2, cy + 5, 79, (x, y, z) => (y >= cy + 3 ? (y === cy + 3 ? 0x1a1816 : 0) : robe(x, y, z)));
+    // 頭巾：肩に落ちる襟（カウル）の上に丸い頭。頂は丸く、後ろへ少し垂れる。前は深く開いて顔が陰になる。
+    m.ell(cx, cy, 69, 5.6, 4.8, 2, robe);
+    m.ell(cx, cy + 0.3, 75.5, 4.2, 4.4, 5.5, robe);
+    m.ell(cx, cy - 2, 79, 2.4, 2.2, 2.4, robe);
+    m.box(cx - 1.5, cy + 2, 72, cx + 1.5, cy + 5, 77, (x, y, z) => (y >= cy + 3 ? (y === cy + 3 ? 0x1a1816 : 0) : robe(x, y, z)));
   } else {
     // 落ちた首が台座の上に転がり、肩の折れ口は荒れたまま。
-    m.ell(4, 19, 18.5, 3.2, 3.2, 2.8, robe);
+    m.ell(4, 19, 18.5, 3.4, 3.2, 3, robe);
     rubble(m, 19, 5, 3, 3, 2, S + 6, 0);
   }
+  // 腕：太い袖で、手首の所で袖口が広がる。
+  const arm = (sh: [number, number, number], el: [number, number, number], hd: [number, number, number]) => {
+    m.beam(sh, el, 2.3, robe);
+    m.beam(el, hd, 2, robe);
+    m.ell(hd[0], hd[1], hd[2], 2.6, 2.6, 1.8, robe);
+  };
   if (v === 0) {
     // 剣：切っ先を台座に突き、胸の前で柄に両手を重ねる。
-    const sy = cy + 7;
-    m.box(cx - 0.5, sy, 16, cx + 0.5, sy, 56, (x, y, z) => jit(shade(pick(C.paleDark, x, z >> 3, S), z < 20 ? 0.85 : 1), x, y, z, 0.03));
-    m.box(cx - 5, sy - 1, 57, cx + 5, sy, 58, (x, y, z) => peeledGold(x, y, z, S + 7));
-    m.box(cx - 0.5, sy, 59, cx + 0.5, sy, 63, C.paleDark[1]);
-    m.ell(cx, sy - 0.5, 63.5, 2.6, 1.6, 2, robe);
-    // 両腕（肩から手へ）
-    for (const sd of [-1, 1]) { m.beam([cx + sd * 8.5, cy + 1, 66], [cx + sd * 7, cy + 3, 56], 1.7, robe); m.beam([cx + sd * 7, cy + 3, 56], [cx + sd * 1.5, sy - 1, 63], 1.6, robe); }
+    const sy = cy + 7.5;
+    m.box(cx - 0.5, sy, 16, cx + 0.5, sy, 54, (x, y, z) => jit(shade(pick(C.paleDark, x, z >> 3, S), z < 20 ? 0.85 : 1), x, y, z, 0.03));
+    m.box(cx - 5, sy - 1, 55, cx + 5, sy, 56, (x, y, z) => peeledGold(x, y, z, S + 7));
+    m.box(cx - 0.5, sy, 57, cx + 0.5, sy, 61, C.paleDark[1]);
+    for (const sd of [-1, 1]) arm([cx + sd * 8.2, cy, 64], [cx + sd * 8.6, cy + 2, 52], [cx + sd * 1.8, sy - 0.5, 59]);
+    m.ell(cx, sy - 0.5, 60, 2.6, 1.6, 2, robe); // 重ねた両手
   } else if (v === 1) {
     // 両腕を掲げ、頭の上に光輪を持ち上げる。
-    for (const sd of [-1, 1]) m.beam([cx + sd * 8.5, cy, 67], [cx + sd * 6.5, cy + 1, 90], 1.6, robe);
+    for (const sd of [-1, 1]) arm([cx + sd * 8.2, cy, 65], [cx + sd * 9.4, cy + 0.5, 76], [cx + sd * 6.8, cy + 1, 87]);
     for (let a = 0; a < Math.PI * 2; a += 0.03) {
       const x = cx + Math.cos(a) * 8, z = 94 + Math.sin(a) * 8;
       for (const dy of [0, 1]) m.put(x, cy + dy, z, peeledGold(Math.round(x), cy + dy, Math.round(z), S + 8));
     }
   } else {
-    // 残った片腕の付け根だけ。
-    m.beam([cx - 8.5, cy + 1, 62], [cx - 8, cy + 3, 55], 1.7, robe);
+    // 残った片腕は肘で折れている。
+    m.beam([cx - 8.2, cy, 60], [cx - 8.6, cy + 2, 52], 2.3, robe);
   }
   return m;
 }
