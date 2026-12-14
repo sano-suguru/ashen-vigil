@@ -296,7 +296,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     }
     for (const sd of [-1, 1]) {
       const f = atUV(HU - 16, sd * (stairOut.w / 2 - 6));
-      put('brazier', f.x, f.y, 0, 1); // 聖都の火の鉢（白い台座の青銅の大鉢）
+      put('brazier', f.x, f.y, doorRot(main), 1); // 聖都の火の鉢（白い台座の青銅の大鉢）。四角い台座なので都の筋に揃える
     }
   }
   // 大階段の下に最後の守りの柵（落ちた日に塞いだ）。
@@ -346,7 +346,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const plazaR = R * 0.13;
   const Rp = HU + stairOut.d;
   const P = polar(main, Rp + plazaR - 10);
-  put('fountain', P.x, P.y, 0);
+  put('fountain', P.x, P.y, doorRot(main)); // 八角の池と四角い柱を、大階段の筋に揃える
 
   // 通り：本門から広場へは参道（広く、聖人の像が並ぶ）。脇の門からは環状の通りへ。
   const streets: Seg[] = [];
@@ -412,9 +412,10 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     for (let k = 0; k < 48; k++) {
       const a = rng.range(0, TAU), r = q.r * rng.range(r0, r1);
       const x = q.x + Math.cos(a) * r, y = q.y + Math.sin(a) * r;
-      const b: Box = { x, y, rot: 0, hw: pl.w / 2, hd: pl.d / 2 };
+      const rot = doorRot(Math.atan2(q.y - y, q.x - x)); // 広場の真ん中に向ける
+      const b: Box = { x, y, rot, hw: pl.w / 2, hd: pl.d / 2 };
       if ([...streets, ...avenue].some((st) => segDistance(x, y, st) < pl.w / 2 + 4) || corners(b).some((c) => !env.ok(c.x, c.y) || inPrecinct(c.x, c.y, -10)) || boxes.some((o) => overlap(o, b, 3))) continue;
-      put('pyre', x, y, 0, v);
+      put('pyre', x, y, rot, v);
       return;
     }
   };
