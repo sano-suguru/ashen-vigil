@@ -104,6 +104,18 @@ describe('地面から這い出す', () => {
     expect(u.staggerT).toBe(1.5);
   });
 
+  test('這い出している者は、重なったほかの死者に押されない（押されるのは相手だけ）', () => {
+    const g = newGame();
+    const u = g.spawnUndead('zombie', g.home.x + 900, g.home.y, -1);
+    UndeadSys.riseFromGround(g, u, 0);
+    const o = g.spawnUndead('zombie', u.x + 4, u.y, -1);
+    o.staggerT = 1; // 押される側も、自分では歩かない
+    const x0 = u.x, y0 = u.y, ox = o.x;
+    run(g, 0.2);
+    expect([u.x, u.y]).toEqual([x0, y0]);
+    expect(o.x).toBeGreaterThan(ox);
+  });
+
   test('墓所から来る屍者と骸骨兵は、墓所の土から這い出す', () => {
     const g = newGame();
     const sites = UndeadSys.raidSites(g, g.home);
@@ -114,7 +126,8 @@ describe('地面から這い出す', () => {
       for (const s of sites) s.kind = 'graveyard';
       toDusk(g);
       const from = () => g.undead.filter((u) => sites.some((s) => s.id === u.siteId) && EMERGE_KINDS.has(u.kind) && !u.hang && u.variant !== 'thorn');
-      run(g, 60, { until: () => from().length > 0 });
+      // 先に枝絡み（数えない）が来る夜もあるので、這い出す者が来るまで長めに待つ（来た所で止まるので、這い出しの途中は見逃さない）。
+      run(g, 300, { until: () => from().length > 0 });
       const [u] = from();
       expect(u).toBeDefined();
       expect(u.rising).toBe(true);
