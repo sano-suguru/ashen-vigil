@@ -287,15 +287,20 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
   return links;
 }
 
-/** 道の道筋の最小ヒープ。 */
+/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界づくりのごみの多くを占めた）。 */
 class RoadHeap {
-  private k: number[] = [];
-  private p: number[] = [];
-  get size(): number { return this.k.length; }
+  private k = new Int32Array(1024);
+  private p = new Float64Array(1024);
+  size = 0;
+  clear(): void { this.size = 0; }
   push(key: number, pri: number): void {
+    if (this.size === this.k.length) {
+      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
+      k.set(this.k); p.set(this.p);
+      this.k = k; this.p = p;
+    }
     const k = this.k, p = this.p;
-    let i = k.length;
-    k.push(key); p.push(pri);
+    let i = this.size++;
     while (i > 0) {
       const j = (i - 1) >> 1;
       if (p[j] <= pri) break;
@@ -306,8 +311,8 @@ class RoadHeap {
   }
   pop(): number {
     const k = this.k, p = this.p;
-    const top = k[0], lk = k.pop()!, lp = p.pop()!;
-    const n = k.length;
+    const n = --this.size;
+    const top = k[0], lk = k[n], lp = p[n];
     if (n > 0) {
       let i = 0;
       for (;;) {
@@ -422,7 +427,7 @@ export class World {
   /** 崩れた大橋の、浄化すると渡れる所（真ん中・橋の向き・半分の長さ）。 */
   brokenBridge: { x: number; y: number; ang: number; half: number; siteId: number } | null = null;
   /** 道筋を探す作業の配列（道を引く間だけ持つ。roadPath）。 */
-  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number } | null = null;
+  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: RoadHeap } | null = null;
   /** 生成した時点の物・場所・瓦礫の数（それより後ろは集落の陥落などで増えた物）。 */
   readonly genPropCount!: number;
   readonly genSiteCount!: number;
@@ -2129,10 +2134,11 @@ export class World {
     const s = at(sx, sy), t = at(tx, ty);
     // 道ごとに世界じゅうの大きさの配列を作り直さない（広い世界では道の数も増える）。seen[k] が今の道の番号なら g・from は今の道の値、
     // その次の番号なら閉じたマス。それより小さければまだ触れていない（g は無限、from は -1）。
-    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0 });
+    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new RoadHeap() });
     const open = (buf.stamp += 2) - 1, shut = open + 1, g = buf.g, from = buf.from, seen = buf.seen;
     const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
-    const heap = new RoadHeap();
+    const heap = buf.heap;
+    heap.clear();
     const tcx = t % TW, tcy = (t - tcx) / TW;
     const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy) * 0.45; };
     g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
