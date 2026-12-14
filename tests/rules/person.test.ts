@@ -1,0 +1,23 @@
+// 人の姿（src/art/person.ts）：どの体も、すべての姿を描ける（姿を足した時に、ある体だけ描けない抜けを出さない）。
+import { describe, expect, test } from 'vitest';
+import { personFigure, PERSON_POSES, type Body } from '../../src/art/person';
+
+const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
+const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
+const BODIES: [string, Body][] = [
+  ['騎士（盾）', { kind: 'knight', off: 'shield', gear: { sword: 1, armor: 0 } }],
+  ['騎士（松明）', { kind: 'knight', off: 'torch', gear: { sword: 2, armor: 2 } }],
+  ['武器を持つ人', { kind: 'armed', look, off: 'shield', weapon: 'spear', armor: 1, sick: false, mark: { hurt: true } }],
+  ['武器を持つ子ども', { kind: 'armed', look: kid, off: 'torch', weapon: 'stick', armor: 0, sick: true, mark: {} }],
+  ['務めの道具を持つ住民', { kind: 'plain', look, sick: false, mark: { bandage: true }, armor: 0 }],
+  ['子ども', { kind: 'plain', look: kid, sick: false, mark: {}, armor: 0 }],
+];
+
+describe('人の姿', () => {
+  test.each(BODIES)('%s は、すべての姿をどのフレームでも描ける', (_name, b) => {
+    for (const pose of PERSON_POSES) for (let frame = 0; frame < 4; frame++) {
+      const sp = personFigure(b, pose, { frame, step: frame * 3, hold: pose === 'work' ? 'axe' : undefined });
+      expect(sp.canvas, `${pose} ${frame}`).toBeTruthy();
+    }
+  });
+});
