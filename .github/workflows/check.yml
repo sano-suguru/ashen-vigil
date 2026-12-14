@@ -1,7 +1,7 @@
 # PR ごとの確かめ。二つのジョブを並べて走らせる。
 #   check：型チェックと速いテスト（規則の確かめと通しの流れ）。main の保護（ルールセット）がこれを必須にし、main より遅れた PR はマージできない。
 #   slow：多くのシードでの約束と長く流すテスト（tests/seeds・tests/long）。負荷の上限が GitHub の機械で揺れずに通るかを見ている間は、必須にしない。
-#         測った負荷と上限は、実行の要約（Summary）に表で出る（tests/helpers/cpu.ts の recordLoad）。
+#         測った負荷と上限は、実行の要約（Summary）に表で出る（tests/helpers/cpu.ts の recordLoad）。文書だけの PR でも走るが、必須でないので止めはしない。
 name: Check
 
 on:
@@ -38,9 +38,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # 要約はステップごとに別の Markdown になるので、表の頭と行（テストが書く）を同じステップに置く。
+      # テストの行は終わった順に書かれるので、名前で並べ替えてから要約に出し、回どうしを見比べやすくする。
+      # 要約はステップごとに別の Markdown になるので、表の頭と行を同じステップで書く。テストが落ちても表は出し、落ちたことは返す。
       - run: |
-          echo "### 負荷と上限（時間は CPU の時間）" >> "$GITHUB_STEP_SUMMARY"
-          echo "| 測った所 | 値 | 上限 | 上限に対して |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
-          npm run test:slow
+          LOAD_REPORT="$RUNNER_TEMP/load.md" npm run test:slow && ok=0 || ok=$?
+          {
+            echo "### 負荷と上限（時間は CPU の時間）"
+            echo "| 測った所 | 値 | 上限 | 上限に対して |"
+            echo "|---|---|---|---|"
+            sort "$RUNNER_TEMP/load.md" 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $ok

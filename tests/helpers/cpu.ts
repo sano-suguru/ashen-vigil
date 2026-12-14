@@ -10,11 +10,11 @@ export function cpuMs(): number {
 }
 
 /**
- * 測った負荷を、GitHub Actions の実行の要約（GITHUB_STEP_SUMMARY）に一行足す。手元では何もしない。
- * 通ったテストは値を出さないので、CI の機械で上限までどれだけ余裕があるかを、ここで見る。
+ * 測った負荷を、LOAD_REPORT の指すファイルに表の一行として足す。指していなければ（手元では）何もしない。
+ * 通ったテストは値を出さないので、CI の機械で上限までどれだけ余裕があるかを、ここで見る（.github/workflows/check.yml が並べ替えて要約に出す）。
  */
 export function recordLoad(label: string, value: number, limit: number): void {
-  const file = process.env.GITHUB_STEP_SUMMARY;
+  const file = process.env.LOAD_REPORT;
   if (!file) return;
   appendFileSync(file, `| ${label} | ${value < 10 ? value.toFixed(1) : Math.round(value)} | ${limit} | ${(value / limit * 100).toFixed(0)}% |\n`);
 }
