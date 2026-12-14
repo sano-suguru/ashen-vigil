@@ -7,7 +7,7 @@
 import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL, HOLY_LAND } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -28,6 +28,8 @@ import { cityLot } from '../game/buildings';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
+// 聖都の市壁の外の半径は、物や場面の候補ごとに見る（nearHoly）。
+const HOLY_WALL = HOLY_WALL_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_, AREA_K = AREA_K_;
 // 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
@@ -766,11 +768,12 @@ export class World {
    */
   private pickHoly(rng: Rng): { x: number; y: number } {
     const edge = HOLY_WALL + HOLY_LAND * 0.6;
-    let best = { x: WORLD_W - this.vx, y: WORLD_H - this.vy }, bs = -Infinity;
+    // 始まりから十分に遠い所がなければ（狭い世界）、試した中でいちばん遠い所。
+    let best: { x: number; y: number } | null = null, bs = -Infinity, far = { x: this.vx, y: this.vy }, fd = -1;
     for (let t = 0; t < 2400; t++) {
       const x = rng.range(edge, WORLD_W - edge), y = rng.range(edge, WORLD_H - edge);
       const dh = dist(x, y, this.vx, this.vy);
-      if (dh < 2800) continue;
+      if (dh < 2800) { if (dh > fd) { fd = dh; far = { x, y }; } continue; }
       let s = rng.range(0, 1) + Math.min(dh, 6000) / 2000;
       // 市壁の内まで水が入る所は、ほかに置ける所がない時だけ。
       const dry = this.waterEdge(x, y) - HOLY_WALL - 40;
@@ -782,7 +785,7 @@ export class World {
       s -= this.holySlope(x, y);
       if (s > bs) { bs = s; best = { x, y }; }
     }
-    return best;
+    return best ?? far;
   }
 
   /** 聖都の円の中の坂（等高線一本ぶんの段が 1。崖の等高線が市壁の内を通る所を嫌う）。 */
