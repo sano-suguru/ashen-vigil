@@ -40,6 +40,8 @@ function townOf(g: Game, id: number): string {
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
+/** 弔われなかった亡骸が、地に伏せたままうごめいてから立ち上がるまでの秒。 */
+export const RISE_SECONDS = 2;
 /** 火葬に使う木材。 */
 export const BURN_WOOD = 10;
 /** 屍者に傷を負わされた時に感染する確率。 */
@@ -315,6 +317,10 @@ export function rise(g: Game, c: Corpse): void {
     // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
     //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
     u.adds = power;
+    // 亡骸の伏せた姿のまま、うごめいてから立ち上がる（荷車から降ろされた亡骸と同じ見せ方）。
+    u.rising = true;
+    u.staggerT = RISE_SECONDS;
+    g.addFx({ kind: 'dust', x: c.x, y: c.y, z: 2, life: 0.8 });
     g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `${as}となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {

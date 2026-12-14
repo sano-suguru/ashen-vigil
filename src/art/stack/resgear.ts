@@ -471,8 +471,35 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
       r.handR = [-5.6, 0.6, 16.4 + dz]; r.handL = [5.6, 1.2, 16.0 + dz];
       break;
     case 'down': r.lean = 0; r.stoop = 0; r.handR = [-3.9, 0.5, 12.0 + dz]; r.handL = [3.9, 0.4, 12.0 + dz]; r.noBasket = true; break;
+    case 'emerge': emergeRisen(r, f, dz); break;
   }
   return r;
+}
+
+/**
+ * 土の下から這い出す（設計書 §7。描く側が絵を沈め、土の線より上だけを見せる）：0 片手が土を突き破って上へ伸びる・
+ * 1 両手で土の縁をつかむ（頭はまだ土の中）・2 土を押して頭と肩が出る（肘を張る）・3 前へ身を乗り出し、腰まで出る・
+ * 4 片膝を立てて脚を引き抜く・5 前かがみのまま立ち上がる。1〜3 は両手の高さが土の線になる（risenEmergeGrip）。
+ */
+function emergeRisen(r: Rig, f: number, dz: number): void {
+  switch (f) {
+    case 0: r.lean = 0.05; r.stoop = 1.0; r.handR = [-2.4, 2.0, 26.6 + dz]; r.handL = [3.9, 0.4, 12.0 + dz]; break;
+    case 1: r.lean = 0.1; r.stoop = 1.6; r.handR = [-4.6, 3.0, 21.4 + dz]; r.handL = [4.6, 2.6, 21.4 + dz]; break;
+    case 2:
+      r.lean = 0.32; r.stoop = 1.6;
+      r.handR = [-5.8, 3.6, 17.4 + dz]; r.handL = [5.8, 3.2, 17.4 + dz];
+      r.elbowR = [-6.4, 0.6, 20.6 + dz]; r.elbowL = [6.4, 0.4, 20.6 + dz];
+      break;
+    case 3: r.lean = 0.5; r.stoop = 1.2; r.handR = [-3.8, 6.8, 11.4 + dz]; r.handL = [3.8, 6.4, 11.4 + dz]; break;
+    case 4: r.crouch = 4; r.lean = 0.45; r.stride = [2.6, -2.2]; r.lift = [2.4, 0]; r.handR = [-2.2, 5.0, 9.6]; r.handL = [3.4, 4.0, 10.2]; break;
+    default: r.crouch = 1.6; r.lean = 0.3; r.stride = [1.2, -1.2]; r.handR = [-2.3, 5.4, 13.4 + dz]; r.handL = [2.3, 5.2, 13.4 + dz];
+  }
+}
+
+/** 這い出す姿 f で、両手が土の縁に着いている高さ（手の下の面。1〜3 の姿で絵をこれだけ沈める）。 */
+export function risenEmergeGrip(l: Look, f: number): number {
+  const g = rigRisen(l, 'emerge', f);
+  return Math.min(g.handR[2], g.handL[2]) - 0.8;
 }
 
 /**

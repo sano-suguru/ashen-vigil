@@ -138,6 +138,10 @@ describe('弔われない死者', () => {
     expect(risen).toBeDefined();
     expect(v.rest).toBe('risen');
     expect(Funeral.risenName(g, risen!.rid)).toContain(v.name);
+    // 伏せた姿でうごめいてから立ち上がる
+    expect(risen!.rising).toBe(true);
+    run(g, Funeral.RISE_SECONDS + 0.2, { each });
+    expect(risen!.rising).toBeUndefined();
     damageUndead(g, risen!, 999, 0, 0);
     expect(v.rest).toBe('slain');
     expect(g.remains.some((r) => r.rid === v.id)).toBe(true);
@@ -216,12 +220,17 @@ describe('感染', () => {
     let hits = 0, infected = 0;
     for (let i = 0; i < 400; i++) {
       const r = people[i % people.length];
+      // 死んだ者・倒れ伏した者は噛まれても感染しない（倒れ伏した者は打たれると死ぬ）。
+      if (!r.alive || r.down) continue;
       r.infectedDay = undefined;
       r.hp = 100;
       Residents.hurtResident(g, r, 1, 'zombie');
+      // 見張り台の上・家の中・跳び退いた間など、一撃の届かなかった者は数えない。
+      if (r.hp === 100) continue;
       hits++;
       if (r.infectedDay != null) infected++;
     }
+    expect(hits).toBeGreaterThan(200);
     expect(Math.abs(infected / hits - 0.4)).toBeLessThan(0.08);
   });
 
