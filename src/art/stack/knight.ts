@@ -34,13 +34,17 @@ MATS[STONE] = { r: R(0x9a958a, 0x77736a, 0x58554e, 0x3c3a35) };
 MATS[STRING] = { r: R(0xd8d0bc, 0xd8d0bc, 0xa8a090, 0x807868) };
 MATS[BOW_WOOD] = { r: R(0xa47c4c, 0x7e5e38, 0x5c4428, 0x3e2e1c) };
 
-export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'aim' | 'stoneIdle' | 'heave';
+export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'aim' | 'stoneIdle' | 'heave' | 'bowHurt' | 'stoneHurt';
 // 見張り台・石壁の上（§36）：梯子を登る 4・弓を下げて立つ・弓を射る 4（つがえる → 引き絞る → 放つ → 下ろす）・
-// 石を抱えて立つ・石を落とす 4（持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る）。剣は腰に下げ、盾・松明は持たない。
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['aim', 4], ['stoneIdle', 1], ['heave', 4]];
+// 石を抱えて立つ・石を落とす 4（持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る）・弓・石を持ったままのけぞる。剣は腰に下げ、盾・松明は持たない。
+export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['aim', 4], ['stoneIdle', 1], ['heave', 4], ['bowHurt', 1], ['stoneHurt', 1]];
 /** 高い所の姿か（剣を腰に下げ、盾・松明を持たない）。 */
 export function aloftPose(pose: KnPose): boolean {
-  return pose === 'climb' || pose === 'bowIdle' || pose === 'aim' || pose === 'stoneIdle' || pose === 'heave';
+  return pose === 'climb' || pose === 'bowIdle' || pose === 'aim' || pose === 'stoneIdle' || pose === 'heave' || pose === 'bowHurt' || pose === 'stoneHurt';
+}
+/** 打たれてのけぞる姿か（地面の剣と盾の姿と、高い所の弓・石を持つ姿）。 */
+export function hurtPose(pose: KnPose): boolean {
+  return pose === 'hurt' || pose === 'bowHurt' || pose === 'stoneHurt';
 }
 export type Off = 'shield' | 'torch';
 
@@ -79,6 +83,15 @@ interface Rig {
  * 梯子は台の方を向き、両手で梯子を握って手と反対の足を代わる代わる上げる（住民の rigClimb と同じ考え）。
  */
 function rigAloft(pose: KnPose, f: number): Rig {
+  // のけぞる：弓・石を持って立つ姿から、上体を後ろへ反らし、体を沈めて両手を後ろ上へ跳ね上げる（住民ののけぞりと同じ）。
+  if (pose === 'bowHurt' || pose === 'stoneHurt') {
+    const g = rigAloft(pose === 'bowHurt' ? 'bowIdle' : 'stoneIdle', 0);
+    const back = (h: V3, side: number): V3 => [h[0] + side * 1.6, h[1] - 1.8, h[2] + 2.4];
+    return {
+      ...g, bob: 1, lean: (g.lean ?? 0) - 0.24, stride: [-1.2, 0.8], sway: -0.4,
+      handR: back(g.handR, -1), handL: back(g.handL, 1), ...(g.stone ? { stone: back(g.stone, 0) } : {}),
+    };
+  }
   const Z = 2.8;
   const up = (v: V3): V3 => [v[0], v[1], v[2] + Z];
   const r: Rig = {

@@ -4372,7 +4372,9 @@ export class Renderer {
       const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : k.action === 'hurt' || k.action === 'stagger' ? 'hurt' : 'idle';
       sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
     } else {
-      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
+      // 打たれた直後は、弓・石を持ったままのけぞる（住民の姿の主人公と同じ）。
+      const hurt = k.action === 'hurt' || k.action === 'stagger';
+      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : hurt ? (stone ? 'stoneHurt' : 'bowHurt') : stone ? 'stoneIdle' : 'bowIdle';
       sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
     }
     if (onTop(e)) {
