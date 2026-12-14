@@ -23,4 +23,4 @@ test('行方知れずの騎士は約 7 割で、騎士の人数の出やすさ�
   expect(counts[4]).toBeGreaterThanOrEqual(3); expect(counts[4]).toBeLessThanOrEqual(14);
   expect(risen).toBeGreaterThan(0);
   expect(origin).toBeGreaterThan(0);
-});
+}, 600_000); // 40 の世界を作る（一つ数秒。既定の 2 分では足りない）

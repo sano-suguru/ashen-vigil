@@ -2142,7 +2142,9 @@ export class World {
         return (1 - p.v) * 2 + (a.x * b.x + a.y * b.y) * 2 - p.w / 30 + valueNoise(i / 7, ri, this.seed + 61) * 0.6;
       };
       const marks = [0, ...this.bridges.filter((b) => b.river === ri).map((b) => b.i)];
-      for (let guard = 0; guard < 30; guard++) {
+      // 一回で間を一つ埋めるので、回数は川の長さに合わせる（長い川で、河口の手前まで届かずに止まらないように）。
+      const tries = 30 + Math.ceil((n * STEP) / GAP) * 2;
+      for (let guard = 0; guard < tries; guard++) {
         marks.sort((a, b) => a - b);
         let lo = -1, hi = -1;
         for (let k = 0; k < marks.length; k++) {
