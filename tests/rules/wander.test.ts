@@ -127,6 +127,8 @@ describe('さまよう死者（§53）', () => {
         const by = new Map<string, number>();
         for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
         for (const n of by.values()) biggest = Math.max(biggest, n);
+        // 数え終えた群れ（這い出しきった者）はどける：まわりの数の上限で次の群れが止まらないように（群れは一度に揃って這い出すので、這い出す間に数え終わる）。
+        g.undead = g.undead.filter((u) => !u.wander || u.rising);
       },
     });
     expect(biggest).toBeGreaterThanOrEqual(4);

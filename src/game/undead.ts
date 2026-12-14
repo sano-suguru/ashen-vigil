@@ -2,7 +2,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
-import type { UndeadKind, UndeadVariant } from '../art/kinds';
+import { EMERGE_KINDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -114,24 +114,26 @@ export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, 
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
-/** 地面の下から這い出せる者：立って歩く人の形の屍。死霊は宙を漂い、獣・鎧・荷は土の下から出てこないので、伏せた姿から起き上がる。 */
-export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'bloated']);
-/** 墓所の土から這い出しきるまでの秒。 */
-export const GRAVE_EMERGE = 1.8;
+/** 土の下から這い出しきるまでの秒（片手が出てから、前かがみに立つまで）。 */
+export const EMERGE_SECONDS = 2.4;
 
-/** 地面から這い出させる。secs の間は動かず、人の形の屍は土の下から少しずつせり上がる（それ以外は伏せた姿から起き上がる）。 */
+/**
+ * 地面から這い出させる。土の下から這い出せる者（這い出す姿のある者）は EMERGE_SECONDS かけて這い出し、
+ * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。向かう集落があれば、そちらを向いて出る。
+ */
 export function riseFromGround(g: Game, u: Undead, secs: number): void {
+  const st = g.settlement(u.sid ?? -1);
+  if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x);
   u.rising = true;
-  u.staggerT = secs;
   u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
   // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
-  if (!EMERGE_KINDS.has(u.kind)) { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 }); return; }
-  u.emerge = secs;
+  if (!EMERGE_KINDS.has(u.kind)) { u.staggerT = secs; g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 }); return; }
+  u.staggerT = u.emerge = EMERGE_SECONDS;
   soilSpray(g, u, 0);
 }
 
-/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。頭・肩・腰が土を割る時。 */
-const SPRAY_AT = [0.3, 0.6];
+/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（art/figures.ts の EMERGE_ENDS）。 */
+const SPRAY_AT = [0.18, 0.3, 0.5, 0.68];
 
 /**
  * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒。土埃は添えない）。
@@ -784,7 +786,7 @@ function updateSpawning(g: Game, dt: number): void {
       m.wave = wave;
       if (flank) m.flank = true;
       applyVariant(g, m, v);
-      if (s.kind === 'graveyard') riseFromGround(g, m, GRAVE_EMERGE);
+      if (s.kind === 'graveyard') riseFromGround(g, m, 0);
       raid.spawned += USTATS.zombie.cost;
       m.paid = USTATS.zombie.cost;
       continue;
@@ -865,7 +867,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     // 墓所から来る者は、墓所の土から這い出す（木に吊られた者と、木の間で待つ枝絡みは除く）。
-    if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, GRAVE_EMERGE);
+    if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, 0);
     // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;

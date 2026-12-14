@@ -37,7 +37,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -4173,7 +4173,7 @@ export class Renderer {
       this.ctx.ellipse(s0.x, s0.y, (7 + fl) * zz, (2.6 + fl * 0.4) * zz, 0, 0, Math.PI * 2);
       this.ctx.fill();
     }
-    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
+    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
     // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
@@ -4201,10 +4201,10 @@ export class Renderer {
     }
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
     if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
-    if (!dead && u.rising) {
-      if (emerging) { pose = 'walk'; frame = Math.floor(time * 5 + u.id) % 4; } // 土を掻いてもがく
-      else { pose = 'down'; frame = 0; }
-    }
+    // 土の下から這い出す者は這い出す姿（片手 → 土の縁をつかむ → 頭と肩 → 腰 → 片膝 → 立つ）、ほかは伏せた姿から起き上がる。
+    const em = emerging ? emergeAt(u.kind, rise) : null;
+    if (em) { pose = 'emerge'; frame = em.frame; }
+    else if (!dead && u.rising) { pose = 'down'; frame = 0; }
     // 墓虫：這う時は脚が動き、噛む時と建物をかじる時は顎を開く（設計書 §28）。
     if (!dead && u.kind === 'beetle') {
       if (u.attackT > 0) { pose = 'attack'; frame = 1; }
@@ -4256,8 +4256,8 @@ export class Renderer {
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     const wade = u.kind !== 'wraith' && u.kind !== 'crow', lz = z + this.liftAt(u.x + swayX, u.y, z, wade, boss?.scale ?? 1);
-    // 這い出す者は、頭から先に出るよう絵を沈める（はじめは背丈まるごと土の下）。
-    const sink = emerging ? (1 - rise) * (1 - rise) * spriteTop(sp) * (boss?.scale ?? 1) : 0;
+    // 這い出す者は、姿ごとに決まった深さまで絵を沈める（土の縁をつかむ間は、両手が土の線に着く深さ）。
+    const sink = em ? em.sink * (boss?.scale ?? 1) : 0;
     if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
     else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない

@@ -4,14 +4,15 @@
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES } from './stack/skeleton';
+import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
+import { risenEmergeGrip } from './stack/resgear';
 import { resident, corpse, shroud, charred, starved, forsaken, abed, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
 import { lord, ldTrail, LD_POSES } from './stack/lord';
-import { bloated, BL_POSES } from './stack/bloat';
+import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { dog, DG_POSES } from './stack/dog';
 import { crow, CR_POSES } from './stack/crow';
@@ -243,7 +244,7 @@ export function risenFigure(look: ResidentLook, step: number, pose: string, fram
 // アンデッド
 // ---------------------------------------------------------------------------------------------
 
-const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
@@ -274,6 +275,61 @@ export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
   const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
+}
+
+// ---- 土の下から這い出す（設計書 §7） ----
+
+/**
+ * 這い出す姿 0〜5 が終わる割合（這い出した割合 0〜1 のうち）。0 片手が土を突き破る・1 土の縁をつかむ・2 頭と肩・3 腰まで・
+ * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。
+ */
+const EMERGE_ENDS = [0.18, 0.3, 0.5, 0.68, 0.86, 1];
+/** 2・3 の姿で、体を引き上げきるまでの、その姿の間の割合（残りは土を押してもがく）。 */
+const HOIST = 0.35;
+/** もがく間に体が沈む深さと、その回数（一つの姿の間に）。 */
+const WRITHE = 0.6, WRITHES = 3;
+const EMERGE_GRIP: Partial<Record<UndeadKind, (f: number) => number>> = {
+  zombie: (f) => risenEmergeGrip(ZOMBIE, f), skeleton: skEmergeGrip, bloated: blEmergeGrip,
+};
+const emergeTops = new Map<UndeadKind, number>();
+
+/**
+ * 這い出した割合 p（0〜1）での姿の番号と、絵を沈める深さ（モデルの単位。描く側は土の線より下を描かない）。
+ * 1〜3 の姿は両手の高さまで沈め、手が土の縁に着いて見えるようにする。体は一気に引き上げては止まってもがき、少しずつ出る。
+ */
+export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: number } {
+  const grip = EMERGE_GRIP[kind];
+  if (!grip) return { frame: 0, sink: 0 };
+  let f = EMERGE_ENDS.findIndex((e) => p < e);
+  if (f < 0) f = EMERGE_ENDS.length - 1;
+  const a = f ? EMERGE_ENDS[f - 1] : 0, u = Math.min(1, Math.max(0, (p - a) / (EMERGE_ENDS[f] - a)));
+  const writhe = (Math.floor(u * WRITHES * 2) % 2) * WRITHE;
+  switch (f) {
+    case 0: {
+      // 手（骸骨兵は剣）の先から突き出る：はじめは手の先まで土の中。
+      const top = emergeTop(kind), t = 1 - (1 - u) * (1 - u);
+      return { frame: 0, sink: top + (grip(1) - top) * t };
+    }
+    case 1: return { frame: 1, sink: grip(1) + writhe };
+    case 2: case 3: {
+      const from = grip(f - 1), to = grip(f);
+      return u < HOIST ? { frame: f, sink: from + (to - from) * (u / HOIST) } : { frame: f, sink: to + writhe };
+    }
+    case 4: return { frame: 4, sink: grip(3) * 0.5 * (1 - u) };
+    default: return { frame: 5, sink: 0 };
+  }
+}
+
+/** 這い出す姿 0 の、いちばん高い所（伸ばした手・剣の先）。 */
+function emergeTop(kind: UndeadKind): number {
+  let top = emergeTops.get(kind);
+  if (top != null) return top;
+  const m = UNDEAD[kind].model('emerge', 0);
+  let k = 0;
+  for (let i = m.mat.length - 1; i >= 0; i--) if (m.mat[i]) { k = Math.floor(i / (m.w * m.d)); break; }
+  top = (k + 1) / m.r;
+  emergeTops.set(kind, top);
+  return top;
 }
 
 /** 背骨の長虫の節（頭から i 番目。脚の前後は i でずれ、3 つに 1 つは古い血で黒ずむ）。step は節の向き。 */
