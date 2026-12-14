@@ -666,7 +666,8 @@ export function fitRig(l: Look, g: Rig): Rig {
 
 function build(l: Look, g0: Rig, r: number): Model {
   const g = fitRig(l, g0), F = frameOf(l);
-  const m = new Model(r, matsOf(l), 15, g.dangle ? 46 : 32); // 吊られている時は、縄を高く伸ばすため背の高い箱
+  // 吊られている時は、縄を高く伸ばすため背の高い箱。背の高い体つきは、振り上げた手の物が切れないよう、伸びた分だけ高くする。
+  const m = new Model(r, matsOf(l), 15, (g.dangle ? 46 : 32) + Math.max(0, F.leg + F.torso));
   const G: Garb3 = garbOf(l);
   const fem = l.sex === 'f', kid = l.age === 'child', elder = l.age === 'elder', herb = l.job === 'herbalist' && !kid && !elder;
   const farmer = l.job === 'farmer' && !kid && !elder;

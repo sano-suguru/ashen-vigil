@@ -184,6 +184,15 @@ describe('主人公のした事を語る言葉（§31）', () => {
     expect(story).not.toContain('騎士');
   });
 
+  test('流れ者の噂では、討たれた騎士を屍騎士と語る（騎士は屍騎士として起き上がる。§29）', () => {
+    const g = village();
+    const v = adultOf(g, g.home)!;
+    v.job = 'knight';
+    g.deeds.length = 0;
+    g.deeds.push({ kind: 'slain', day: 1, rid: v.id, hero: { rid: 1, name: 'ベルント', knight: false } });
+    expect(Records.eventStory(g)).toContain(`屍騎士になった${v.name}`);
+  });
+
   test('騎士でない主人公が祭壇を砕けば、噂でも騎士とは言わない', () => {
     const g = village();
     const hr = Hero.heroOf(g)!;

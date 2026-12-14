@@ -4,6 +4,7 @@ import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/
 import { residentFigure } from '../../src/art/figures';
 import { knight, hurtPose } from '../../src/art/stack/knight';
 import { resident, resTrail } from '../../src/art/stack/resident';
+import { hero } from '../../src/art/stack/hero';
 import { frameOf } from '../../src/art/stack/resmats';
 import { Part, type Model } from '../../src/art/stack/kit';
 
@@ -96,6 +97,15 @@ describe('職業の体つき（§54）', () => {
     const big = resTrail({ ...as('watchman', 'm'), hold: 'axe' }, 'work', 2)!, plain = resTrail({ ...as('knight', 'm'), hold: 'axe' }, 'work', 2)!;
     expect(big.length).toBe(plain.length);
     for (let i = 0; i < big.length; i++) expect(big[i].p[2] - plain[i].p[2]).toBeCloseTo(F.leg + F.torso);
+  });
+
+  test('背の高い体つきでも、振り上げた剣の先が絵の箱で切れない', () => {
+    const tall = as('watchman', 'm'), F = frameOf(tall), plain = as('knight', 'm');
+    const tip = (l: typeof tall | typeof plain) => top(hero(l, 'shield', 'attack', 0, 1, 'sword'), Part.ItemR);
+    expect(tip(tall) - tip(plain)).toBeGreaterThanOrEqual(Math.floor(F.leg + F.torso));
+    const priest = { ...tall, job: 'priest' } as const;
+    const m = hero(priest, 'shield', 'attack', 0, 1, 'sword');
+    expect(top(m, Part.ItemR)).toBeLessThan(m.h - 1);
   });
 
   test('子どもは務めがないので、体つきを重ねない', () => {

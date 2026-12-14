@@ -71,6 +71,7 @@ function dodgeFrame(d: Dodge, facing: number): number {
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Oath from '../game/oath';
+import * as Funeral from '../game/funeral';
 import type { KnGear } from '../art/stack/knight';
 import * as Notice from '../game/notice';
 import * as Brawl from '../game/brawl';
@@ -4229,7 +4230,7 @@ export class Renderer {
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
-      const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
+      const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
     if (!dead && seen && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {

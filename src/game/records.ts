@@ -238,7 +238,7 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (r && s) out.push({ key: `risen:${r.id}`, text: `${s.name}にいた頃、${r.name}が弔われないまま起き上がるのを見た。${d.day}日目の夜だった。あの顔のまま歩いていた。` });
         break;
       case 'slain':
-        if (r) out.push({ key: `slain:${r.id}`, text: `屍者になった${r.name}を、${heroRumor(d.hero)}が斬ったと聞いた。せめて、それで眠れたならいい。` });
+        if (r) out.push({ key: `slain:${r.id}`, text: `${r.job === 'knight' ? '屍騎士' : '屍者'}になった${r.name}を、${heroRumor(d.hero)}が斬ったと聞いた。せめて、それで眠れたならいい。` });
         break;
       case 'fell':
         if (s) out.push({ key: `fell:${s.id}`, text: `${s.name}が落ちたのは${d.day}日目だった。${s.fallRecord?.last ? `最後まで残ったのは${s.fallRecord.last}だったそうだ。` : ''}私はその前の日に出ていた。` });
