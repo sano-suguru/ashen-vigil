@@ -85,8 +85,15 @@ describe('獣', () => {
     teleport(g, a.x + 200, a.y);
     g.body.dead = true;
     const x0 = a.x, y0 = a.y;
+    // 聖堂のそばの獣は動く（ほかの獣はどけて、聖堂の近くに開けた所を探す）。
+    g.animals = [a];
+    const p = openGround(g);
+    expect(Math.hypot(p.x - g.chapel!.x, p.y - g.chapel!.y), '聖堂からの遠さ').toBeLessThan(2000);
+    const b: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
+    g.animals.push(b);
     for (let i = 0; i < 4; i++) g.update(STEP, null);
     expect([a.x, a.y]).toEqual([x0, y0]);
+    expect(b.x).toBeGreaterThan(p.x);
   });
 
   test('狩人は、大きく回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {
