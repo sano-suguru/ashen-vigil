@@ -64,6 +64,7 @@ function rebuild(g: Game): Float32Array {
   return grid;
 }
 
+/** 場所の穢れが変わった時・集落が落ちた時は、その場で g.wild を捨てる（miasma.ts・settlement.ts）。ここでは昼夜と集落の数で作り直す。 */
 function grid(g: Game): Float32Array {
   const key = g.clock.day * 2 + (g.night ? 1 : 0) + g.settlements.length * 1e5;
   if (!g.wild || g.wild.key !== key) g.wild = { key, grid: rebuild(g) };
@@ -242,7 +243,7 @@ function hash(a: number, b: number, c: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** 夜明け：昼も残るほど濃い野にいない者は土に沈む。残ると決めた者は true を返さない。 */
+/** 夜明け：昼も残るほど濃い野にいない者は土に沈む。沈む者なら true。 */
 export function sinksAtDawn(g: Game, u: Undead): boolean {
   return wildAt(g, u.x, u.y) < DAY_AT;
 }

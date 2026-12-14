@@ -492,6 +492,7 @@ export function fall(g: Game, s: Settlement): void {
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
+  g.wild = null; // 清めが止まり、跡が穢れる：野の濃さ（§53）を作り直させる
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
   g.world.burnSettlement(s.x, s.y);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newGame, teleport, run, jumpToDusk, jumpToDawn, emptyWorld, fighter } from '../helpers/game';
 import * as Wander from '../../src/game/wander';
-import { miasma } from '../../src/game/miasma';
+import { miasma, altarUp, breakAltar } from '../../src/game/miasma';
 import { dist } from '../../src/core/math';
 import { RING_R, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { N_FREE } from '../../src/world/world';
@@ -32,6 +32,15 @@ describe('野の穢れ（§53）', () => {
     for (const o of g.world.sites) g.siteState[o.id].miasma = 0;
     Wander.invalidate(g);
     expect(Wander.wildAt(g, at.x, at.y)).toBe(0);
+  });
+
+  it('祭壇を砕くと、同じ昼夜のうちにまわりの野も薄まる（次の切り替わりを待たない）', () => {
+    const g = newGame();
+    const s = g.world.sites.filter((o) => altarUp(g, o)).sort((a, b) => miasma(g, b) - miasma(g, a))[0];
+    const at = { x: s.x + s.r + 200, y: s.y };
+    const before = Wander.wildAt(g, at.x, at.y);
+    breakAltar(g, s, null);
+    expect(Wander.wildAt(g, at.x, at.y)).toBeLessThan(before);
   });
 
   it('旅人の夜のくじは、濃い野ほど危ない', () => {
