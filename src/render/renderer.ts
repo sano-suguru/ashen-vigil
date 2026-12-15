@@ -104,6 +104,10 @@ import { HEART_BEAT, PROWLING } from '../game/constants';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
+/** 穢れの元の目印の縁の光の強さ（昼・夜）と、そのうち穢れの元の鼓動で揺れる割合（設計書 §58）。 */
+const MARK_DAY = 0.35, MARK_NIGHT = 0.7, MARK_PULSE = 0.3;
+/** 目印を探す、場所の真ん中（特別な場所）・穢れの元（廃村）からの距離。聖堂の跡の目印は、穢れの元の戸口から少し離れて立つ。 */
+const MARK_NEAR = 60;
 /** 物の裏に隠れた人物の輪郭の色（設計書 §10）：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
 const XRAY_HERO = 'rgb(150,190,220)';
 const XRAY_ALLY = 'rgb(220,206,170)';
@@ -466,6 +470,23 @@ export class Renderer {
   /** この 1 フレームの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
   private frameAmb: [number, number, number] = [0.5, 0.5, 0.5];
   private ectx: CanvasRenderingContext2D;
+  /**
+   * 穢れの元の目印の形（設計書 §58。面の向きの絵と同じ細かさ・同じ順に描く）。R に縁の光の強さを持ち、後から手前に描いた物の形で抜く。
+   * 仕上げが、形の内の縁を灯し、形の上の穢れの霧を薄くする（post.ts の mark）。
+   */
+  private markCv: HTMLCanvasElement;
+  private mctx: CanvasRenderingContext2D;
+  /** このフレームに目印を描いたか（描かなければ次のフレームに消さず、仕上げへ渡さない）。markDirty は大きさを変えて中身が分からない時。 */
+  private markUsed = false;
+  private markDirty = true;
+  /** このフレームに描いた目印の画面の四角（x0・y0・x1・y1 の並び）。手前の物で抜くかを、これに重なるかで決める。 */
+  private markRects: number[] = [];
+  /** いま描いている物が目印なら、その縁の光の強さ（目印でなければ 0）。 */
+  private markK = 0;
+  /** このフレームの、場所ごとの目印の縁の光の強さ（穢れの元が立っている場所だけ）。 */
+  private markOf = new Map<number, number>();
+  /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
+  private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
   /** このフレームに光る物の絵へ何か描いたか・前のフレームに描いたか（空のままなら消さず、仕上げへ渡し直さない）。 */
   private emisUsed = false;
   private emisPrev = true;
@@ -615,6 +636,8 @@ export class Renderer {
     }
     this.nrmCv = document.createElement('canvas');
     this.nctx = this.nrmCv.getContext('2d')!;
+    this.markCv = document.createElement('canvas');
+    this.mctx = this.markCv.getContext('2d')!;
     let post: Post | null = null;
     try { post = Post.create(); } catch { post = null; }
     this.post = post;
@@ -752,6 +775,9 @@ export class Renderer {
     // 光る物の絵（炎・火の粉など細かい形がある）も同じ細かさにする。灯りの地図はなめらかな明暗だけなので、半分のまま。
     this.emisCv.width = this.nrmCv.width;
     this.emisCv.height = this.nrmCv.height;
+    this.markCv.width = this.nrmCv.width;
+    this.markCv.height = this.nrmCv.height;
+    this.markDirty = true;
     this.lightCv.width = Math.ceil(this.canvas.width / 2);
     this.lightCv.height = Math.ceil(this.canvas.height / 2);
     // 大きさを入れ直すと中身が消えるので、次のフレームは描き直して渡す。
@@ -906,6 +932,7 @@ export class Renderer {
       this.nctx.imageSmoothingEnabled = false;
       this.nctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     }
+    this.beginMarks(g, post, ex.time, dk);
     const view = cam.viewRect(120);
     pm('下ごしらえ');
     if (this.ground) {
@@ -962,6 +989,7 @@ export class Renderer {
     pm('物・人物');
     if (!sc) this.drawFx(g, ex.time);
     this.normalsOn = false;
+    this.markRects.length = 0;
     pm('効果');
 
     // 天候と灯り。
@@ -1007,6 +1035,7 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         grey: DeathMoment.now(g).grey,
+        mark: this.markUsed ? this.markCv : null,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
         flow,
@@ -2655,12 +2684,15 @@ export class Renderer {
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
       // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。
       const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
+      const markSite = p.kind === 'landmark' || p.kind === 'townmark' ? this.markSiteOf(g, i) : -1;
       list.push({ key, draw: () => {
         this.occluding = occ;
+        this.markK = markSite >= 0 ? this.markOf.get(markSite) ?? 0 : 0;
         this.drawModel(name, variant, p.x, p.y, angle, ruin, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.markK = 0;
         this.occluding = false;
       }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, ruin, 1, sc) : undefined });
-      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey, ruin);
+      if (p.kind === 'townmark' && variant === MILL_VARIANT) this.pushMillWheel(list, p.x, p.y, propRot(p, i), keyOf, occ, kKey, ruin, markSite);
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -2734,7 +2766,11 @@ export class Renderer {
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
     for (const s of g.world.sites) {
       if (s.source || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
-      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
+      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => {
+        this.markK = this.markOf.get(s.id) ?? 0;
+        this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar);
+        this.markK = 0;
+      } });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -3364,14 +3400,16 @@ export class Renderer {
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋の模型の軸の位置へ、小屋と同じ向きで立てる。
    * 前後は水車の位置で決める（小屋の南の壁より手前にある）。
    */
-  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number): void {
+  private pushMillWheel(list: Drawable[], x: number, y: number, rot: number, keyOf: (x: number, y: number) => number, occ: boolean, kKey: number, ruin: number, markSite: number): void {
     const md = stackModel('townmark', MILL_VARIANT, false), s = PROP_SCALE.townmark, u = (MILL_WHEEL.x + 0.5 - md.w / 2) * s, v = (MILL_WHEEL.y + 0.5 - md.d / 2) * s;
     const ca = Math.cos(rot), sa = Math.sin(rot);
     const wx = x + u * ca - v * sa, wy = y + u * sa + v * ca, a = this.cam.angle + rot, key = keyOf(wx, wy);
     const see = occ && key > kKey;
     list.push({ key, draw: () => {
       this.occluding = occ;
+      this.markK = markSite >= 0 ? this.markOf.get(markSite) ?? 0 : 0;
       this.drawModel('millwheel', 0, wx, wy, a, ruin, 1, 1, 1, see);
+      this.markK = 0;
       this.occluding = false;
     }, shadow: () => this.castShadow('millwheel', 0, wx, wy, a, ruin, 1, 1) });
   }
@@ -3445,10 +3483,10 @@ export class Renderer {
       ctx.save();
       ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
       const nOn = this.normalsOn && ctx === this.sctx;
-      if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
+      if (nOn) for (const c of [this.nctx, this.mctx]) { c.save(); c.transform(1, 0, -lean, 1, lean * s.y, 0); }
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, lean, s.y, homeId);
       if (nb) this.drawOverlay(nb, dx, dy, dw, dh, alpha * sf!.a, see, flat, lean, s.y, homeId);
-      if (nOn) this.nctx.restore();
+      if (nOn) { this.nctx.restore(); this.mctx.restore(); }
       ctx.restore();
     } else {
       this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, 0, 0, homeId);
@@ -3472,6 +3510,7 @@ export class Renderer {
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
     const ctx = this.ctx;
     const panes = b.panes && homeId != null && this.litHomes.has(homeId) ? b.panes : undefined;
+    if (this.markK > 0 && this.normalsOn && ctx === this.sctx) this.drawMark(b, dx, dy, dw, dh);
     if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
@@ -3504,6 +3543,79 @@ export class Renderer {
     if (!this.normalsOn || this.ctx !== this.sctx || alpha < 0.5) return;
     if (part) this.nctx.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx, dy, dw, dh);
     else this.nctx.drawImage(src, dx, dy, dw, dh);
+    if (this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
+      // 目印より手前に描いた物は、目印の形から抜く（手前の木や人に目印の縁が灯らないように）。
+      const m = this.mctx;
+      m.globalCompositeOperation = 'destination-out';
+      if (part) m.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx, dy, dw, dh);
+      else m.drawImage(src, dx, dy, dw, dh);
+      m.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /**
+   * 穢れの元の目印（設計書 §58）の縁の光の強さを場所ごとに決め、目印の形の絵を空にする。穢れの元が立っている場所だけ灯す
+   * （鎮まりかけ・浄化された場所では、穢れの霧と一緒に消える）。光は穢れの元の光と同じ鼓動で脈打ち、夜は強い。
+   */
+  private beginMarks(g: Game, post: boolean, time: number, dk: number): void {
+    this.markOf.clear();
+    this.markRects.length = 0;
+    this.markK = 0;
+    if (this.markUsed || this.markDirty) {
+      this.mctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.mctx.clearRect(0, 0, this.markCv.width, this.markCv.height);
+    }
+    this.markDirty = false;
+    this.markUsed = false;
+    if (!post) return;
+    this.mctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
+    this.mctx.imageSmoothingEnabled = false;
+    const base = MARK_DAY + (MARK_NIGHT - MARK_DAY) * dk;
+    for (const st of g.world.sites) {
+      if (!sourceUp(g, st)) continue;
+      this.markOf.set(st.id, base * (1 - MARK_PULSE + MARK_PULSE * breath(time, seedAt(st.sourceX, st.sourceY))));
+    }
+  }
+
+  /**
+   * 物 i が目印なら、その場所の番号（目印でなければ -1）。目印は種類で決める：特別な場所の真ん中に立つ目印（§17）と、
+   * 廃村の穢れの元になった町の目印（§51。遊んでいる間に落ちた集落では聖堂の跡）。祭壇は描く所で場所から分かる。
+   */
+  private markSiteOf(g: Game, i: number): number {
+    const props = g.world.props;
+    let mp = this.markProps;
+    if (!mp || mp.of !== props || mp.count !== props.length) {
+      const site = new Map<number, number>();
+      for (const st of g.world.sites) {
+        let best = -1, bd = MARK_NEAR;
+        props.forEach((p, j) => {
+          const d = p.kind === 'landmark' ? Math.hypot(p.x - st.x, p.y - st.y) : p.kind === 'townmark' && st.source ? Math.hypot(p.x - st.sourceX, p.y - st.sourceY) : Infinity;
+          if (d < bd) { bd = d; best = j; }
+        });
+        if (best >= 0) site.set(best, st.id);
+      }
+      mp = this.markProps = { of: props, count: props.length, site };
+    }
+    return mp.site.get(i) ?? -1;
+  }
+
+  /** 目印の形を、目印の形の絵に描く（R に縁の光の強さ）。 */
+  private drawMark(b: Baked, dx: number, dy: number, dw: number, dh: number): void {
+    const m = this.mctx, v = Math.round(Math.min(1, this.markK) * 255);
+    m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    m.globalCompositeOperation = 'source-atop';
+    m.fillStyle = `rgb(${v},${v},${v})`;
+    m.fillRect(dx, dy, dw, dh);
+    m.globalCompositeOperation = 'source-over';
+    this.markRects.push(dx, dy, dx + dw, dy + dh);
+    this.markUsed = true;
+  }
+
+  /** 画面の四角が、このフレームに描いた目印のどれかに重なるか。 */
+  private overMark(x0: number, y0: number, x1: number, y1: number): boolean {
+    const r = this.markRects;
+    for (let k = 0; k < r.length; k += 4) if (x0 < r[k + 2] && x1 > r[k] && y0 < r[k + 3] && y1 > r[k + 1]) return true;
+    return false;
   }
 
   /** 人物の面の向きの絵：姿の形を、手前やや上を向いた向きで塗る（灯りが手前にあれば照らされ、奥にあれば影になる）。 */
