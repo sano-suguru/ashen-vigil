@@ -266,7 +266,7 @@ describe('雪の段の替わり目', () => {
   type Inner = { chunks: Map<number, Pic>; swap: { from: number; fade: number } | null; cols: number };
   const ctx = { canvas: { width: 8, height: 8 }, imageSmoothingEnabled: false, globalAlpha: 1, setTransform() {}, drawImage() {}, save() {}, restore() {}, clearRect() {} } as unknown as CanvasRenderingContext2D;
   const M = [1, 0, 0, 1, 0, 0];
-  /** 時刻を読むたびに 1ms 進む時計：焼き直しに使う時間が、壁の時計によらず 1 フレームに数行ぶんになる。 */
+  /** 時刻を読むたびに 1ms 進む時計：焼き直しに使う時間が、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
   /** 見えている塊の鍵。 */
   const keysIn = (ground: Ground, v: { x0: number; y0: number; x1: number; y1: number }) => {

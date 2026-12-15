@@ -43,7 +43,7 @@ jobs:
       - run: |
           LOAD_REPORT="$RUNNER_TEMP/load.md" npm run test:slow && ok=0 || ok=$?
           {
-            echo "### 負荷と上限（時間は計算するスレッドの CPU の時間）"
+            echo "### 負荷と上限（時間はメインスレッドの CPU の時間）"
             echo "| 測った所 | 値 | 上限 | 上限に対して |"
             echo "|---|---|---|---|"
             if [ -s "$RUNNER_TEMP/load.md" ]; then sort "$RUNNER_TEMP/load.md"; else echo "| 測った値がない（テストが途中で止まった） | | | |"; fi
