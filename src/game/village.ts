@@ -337,7 +337,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const boxes = footBoxes([...own, ...others]);
-  // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）。候補ごとに数え直さない。
+  // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）を、候補ごとに数え直さないよう格子の前に並べておく。
   const doors: number[] = [], backs: number[] = [];
   if (among) for (const b of own) {
     if (b.doorX != null) doors.push(b.doorX, b.doorY);

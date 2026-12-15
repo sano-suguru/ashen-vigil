@@ -3062,7 +3062,7 @@ export class World {
     return pb;
   }
 
-  /** 物の丸の半径のいちばん大きなもの（eachPropNear で、丸が四角にかかる物まで拾うには、四角をこれだけ広げる）。 */
+  /** 物の丸の半径のいちばん大きなものを返す（eachPropNear で、丸が四角にかかる物まで拾うには、四角をこれだけ広げる）。 */
   propMaxR(): number {
     return this.propIndex().maxR;
   }
