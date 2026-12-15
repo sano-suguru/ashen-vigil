@@ -106,11 +106,11 @@ describe('住民の一言', () => {
     expect(Records.memoryLines(g, g.home, priest).some(about)).toBe(false);
   });
 
-  test('見張りを率いて祭壇を砕いた見張りは、騎士とは呼ばれず、本人も人ごとのようには語らない', () => {
+  test('見張りを率いて主を討った見張りは、騎士とは呼ばれず、本人も人ごとのようには語らない', () => {
     const g = newGame();
     const { a: lead, b: other, site } = setup(g);
     lead.job = 'watchman';
-    Miasma.breakAltar(g, site, lead.name, lead.id, true);
+    Miasma.lordFellAndSent(g, site, lead.name, lead.id, true);
     const lines = Records.memoryLines(g, g.home, other).filter((l) => l.includes(lead.name));
     expect(lines.some((l) => l.includes(`見張りの${lead.name}が`))).toBe(true);
     expect(lines.some((l) => l.includes('騎士'))).toBe(false);

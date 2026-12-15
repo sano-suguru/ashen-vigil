@@ -9,7 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
 import { damageUndead } from '../../src/game/undead';
-import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../helpers/game';
+import { run, teleport, toDay, jumpToDusk, jumpToDawn, slayLord } from '../helpers/game';
 
 /**
  * 行方知れずの騎士の結末が end のシード。世界の作りが変わると入れ替わるので決め打ちにせず、前に見つけたシード（hint）を先に試し、
@@ -51,13 +51,13 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   expect(Records.memoryLines(g, g.home).some((l) => l.includes('眠りにつかれた'))).toBe(true);
 });
 
-test('出どころで息絶えた騎士：出どころは砕いても鎮まりかけで、清めて鎮めると祭壇の前に亡骸と日誌が見つかる', () => {
+test('出どころで息絶えた騎士：主は討っても鎮まりかけで、清めて鎮めると祭壇の前に亡骸と日誌が見つかる', () => {
   const g = new Game(ORIGIN_SEED);
   expect(g.world.history.knights.find((k) => k.fate === 'missing')?.end).toBe('origin');
   const o = g.world.sites[g.world.history.originSiteId];
-  breakAltar(g, o);
+  slayLord(g, o);
   expect(Miasma.calming(g, o)).toBe(true);
-  expect(Miasma.miasma(g, o)).toBe(49);
+  expect(Miasma.miasma(g, o)).toBe(Miasma.ALTAR_AT - 1 - Miasma.RISE_ADD);
   for (let n = 0; n < 20 && !o.purified; n++) Miasma.cleanse(g, o, null);
   expect(g.corpses.some((c) => c.knight && c.riseDay > 1e8)).toBe(true);
   expect(g.loreSeen).toContain('missing:journal');

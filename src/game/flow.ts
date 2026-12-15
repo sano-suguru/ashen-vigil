@@ -18,6 +18,7 @@ import { stageName } from '../world/names';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
 import * as Hero from './hero';
+import * as Miasma from './miasma';
 import * as Residents from './residents';
 
 /** 流れる間の 1 フレームの長さ（秒）。遠くの集落を数字で進める間隔と同じ。 */
@@ -148,6 +149,7 @@ export function startBetween(g: Game, years: number): FlowState {
   g.life.flowDay = g.clock.day;
   g.resting = false;
   g.undead = g.undead.filter((u) => u.leash != null);
+  Miasma.settlePyres(g); // 燃えている主の骸は、時を流す前に燃え尽きさせる（流す間は一歩ずつ進めない）
   return g.flowing;
 }
 
@@ -171,6 +173,7 @@ export function start(g: Game, years: number): FlowState {
   g.life.flowDay = g.clock.day;
   g.resting = false;
   g.undead = g.undead.filter((u) => u.leash != null);
+  Miasma.settlePyres(g); // 燃えている主の骸は、時を流す前に燃え尽きさせる（流す間は一歩ずつ進めない）
   return g.flowing;
 }
 

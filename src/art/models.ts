@@ -89,7 +89,8 @@ export type ModelName =
   | 'colossus'
   | 'colonnade'
   | 'wayshrine'
-  | 'pyre';
+  | 'pyre'
+  | 'lordpyre';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
@@ -191,6 +192,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   colonnade: 2,
   wayshrine: 3,
   pyre: 2,
+  lordpyre: 10,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -221,6 +223,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'colonnade': return colonnade(v);
     case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
+    case 'lordpyre': return lordPyre(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -743,6 +746,72 @@ function crate(m: VoxelModel, x0: number, y0: number, z0: number, sx: number, sy
 function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
   m.ell(cx, cy, z + 1.2, 1.4, 1.2, 1.6, (x, y, zz) => jit(0x6e6450, x, y, zz, 0.08));
   m.put(cx, cy, z + 3, C.rope);
+}
+
+/**
+ * 主の骸を送る火（設計書 §51）。長い向きは x（骸の頭から足の向き）。どの型も同じ大きさの箱で、真ん中が骸の場所。
+ * 一つの升を 2 倍に描く（renderer.ts の PYRE_SCALE）。1 倍の細かい升では、主の骸の絵より細かくなり、薪が粒の散らばりに見える。
+ * v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）。
+ * v1 は燃え尽きた後の焼け跡（焦げた薪の残りと灰と骨のかけらが、地面に低く広がる）。
+ * v2〜v9 は骸を囲む薪の枠（下に詳しく）。
+ * 骸の上には積まない：暗い骸の上に渡した薪は骸の模様に見え、外形も骸のままで、積んだことが伝わらない。
+ * 周りに積めば骸と薪が並んで見え、明るい木口で薪と分かり、外形が骸より一回り広がる。
+ */
+function lordPyre(v: number): VoxelModel {
+  const W = 33, D = 27, OX = 4, OY = 5, BW = 25, BD = 17;
+  const m = new VoxelModel(W, D, 6);
+  const cx = (W - 1) / 2, cy = (D - 1) / 2;
+  // 薪の色は粒立てず、丸太一本ごとに決めて長さに沿って変えない。木口だけ明るい一色にする（升ごとに揺らすと、この大きさでは土くれに見える）。
+  const LOGS = [0x7e5c3a, 0x93704a, 0x6e5032];
+  const CUT = 0xd6ae72;
+  if (v === 0) {
+    // 長い薪（x 向き）と短い薪（y 向き）を一段ずつ交互に渡す。
+    for (let layer = 0; layer < 2; layer++) {
+      const along = layer === 0;
+      for (let k = 0; k < (along ? 5 : 7); k++) {
+        const off = 1 + k * 4;
+        for (let t = 0; t < (along ? BW : BD); t++) {
+          const x = OX + (along ? t : off), y = OY + (along ? off : t);
+          if (x >= OX + BW || y >= OY + BD) continue;
+          const end = t === 0 || t === (along ? BW : BD) - 1;
+          m.put(x, y, layer, end ? CUT : LOGS[(k + layer) % 3]);
+        }
+      }
+    }
+    return m;
+  }
+  if (v === 1) {
+    // 焼け跡：焦げた土の上に、燃え残った薪が途切れ途切れに残り、白い灰が吹き溜まり、骨のかけらがのぞく。
+    for (let y = 0; y < D; y++)
+      for (let x = 0; x < W; x++) {
+        const d = Math.hypot((x - cx) / 15, (y - cy) / 11.5);
+        if (d > 1 || (d > 0.8 && hh(x, y, 0, 3300) < (d - 0.8) * 5)) continue;
+        const n = hh(x, y, 0, 3301);
+        m.put(x, y, 0, n < 0.45 ? 0x4a423a : n < 0.6 ? pick(C.char, x, y, 0) : n < 0.85 ? 0x7a756c : 0xaaa498); // 地を炭一色にすると、骸がまだ残る黒い塊に見える
+      }
+    for (let k = 0; k < 5; k++) {
+      const y = OY + 1 + k * 4;
+      for (let x = OX + 1; x < OX + BW - 1; x++) if (hh(x >> 1, k, 1, 3303) >= 0.4) m.put(x, y, 1, C.char[2]); // 燃え落ちて途切れる
+    }
+    for (const [x, y] of [[11, 10], [19, 14], [15, 8], [13, 15]]) m.put(x, y, 1, C.bone);
+    return m;
+  }
+  // 骸を囲む薪：骸の両脇に沿って長い丸太を積み、頭と足もとに横木を渡す枠。積む一振りごとに一本ずつ増える。
+  // 長い平行の丸太は、この大きさでも薪と読める（短い薪を外へ向けて並べると、手前からは市松の粒にしか見えない）。
+  // 奥の脇（n）・手前の脇（s）・頭と足もとの横木（ends）を別の型にする（描く側が、骸の前後に分けて描く）。
+  // v2〜v4 は n の脇の丸太 1〜3 本、v5〜v7 は s の脇の丸太 1〜3 本、v8〜v9 は横木 1〜2 本。
+  const logX = (y0: number, z0: number, k: number) => {
+    for (let x = OX - 1; x <= OX + BW; x++)
+      for (const dy of [0, 1]) for (const dz of [0, 1]) m.put(x, y0 + dy, z0 + dz, x === OX - 1 || x === OX + BW ? CUT : dz === 1 ? LOGS[k % 3] : shade(LOGS[k % 3], 0.8));
+  };
+  const logY = (x0: number, z0: number, k: number) => {
+    for (let y = OY - 3; y <= OY + BD + 2; y++)
+      for (const dx of [0, 1]) for (const dz of [0, 1]) m.put(x0 + dx, y, z0 + dz, y === OY - 3 || y === OY + BD + 2 ? CUT : dz === 1 ? LOGS[(k + 1) % 3] : shade(LOGS[(k + 1) % 3], 0.8));
+  };
+  if (v <= 4) for (let k = 0; k < v - 1; k++) logX(OY - 3, k * 2, k);
+  else if (v <= 7) for (let k = 0; k < v - 4; k++) logX(OY + BD + 1, k * 2, k + 1);
+  else for (let k = 0; k < v - 7; k++) logY(k === 0 ? OX + BW + 1 : OX - 3, 2, k);
+  return m;
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */

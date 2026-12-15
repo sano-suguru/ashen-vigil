@@ -1260,8 +1260,11 @@ function cleanseTask(g: Game, r: Resident): boolean {
   const site = Miasma.cleanseTarget(g, s, busy);
   if (!site) return false;
   r.cleanseDay = g.clock.day;
+  // 主の骸が残っていれば、骸のそばに立つ（着いてまず火に送る。離れた所から火を付けない）。
+  const rm = g.siteState[site.id].remains;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
-  setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
+  if (rm && rm.pyre == null) setTask(g, r, 'cleanse', rm.x, rm.y + 16, site.id);
+  else setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
   return true;
 }
 
@@ -1886,7 +1889,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id); }
+        if (walkTo(g, r, t.x, t.y, dt, 14)) {
+          t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id);
+          // 主の骸が残っていれば、着いてまず火に送る（§51。燃える間に骨を弔い、清める）。
+          if (g.siteState[site.id].remains) Miasma.lightPyre(g, site, `司祭${r.name}`, r.id);
+        }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
