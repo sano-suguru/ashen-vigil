@@ -272,6 +272,23 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     expect(Records.memoryLines(g, s, by).some((l) => l.includes(by.name))).toBe(false);
   });
 
+  test('主人公が挑む先に立っている間は、見張りは数字で挑まない（火の場面を飛ばさない）', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const lead = Npc.watchLeader(g, s)!;
+    const st = Miasma.assaultTarget(g, s, Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: 2 }))!;
+    expect(st).toBeDefined();
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(g.deeds.some((d) => d.kind === 'altar' && d.site === st.id)).toBe(false);
+    expect(Miasma.sourceUp(g, st)).toBe(true);
+  });
+
   test('「戦う」が 60 に届かない見張りしかいなければ挑まない', () => {
     const g = newGame();
     const s = campOf(g);

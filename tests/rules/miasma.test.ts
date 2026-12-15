@@ -8,6 +8,7 @@ import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
+import { lordName } from '../../src/game/expedition';
 import { newGame, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
@@ -183,6 +184,21 @@ describe('誰が浄化するか', () => {
     expect(sent).toBe(true);
     expect(g.siteState[site.id].remains ?? null).toBeNull();
     expect(g.deeds.find((d) => d.kind === 'pyre')!.by).toMatch(/^司祭/);
+  });
+
+  test('数字で決まった騎士の勝ちは、討って骸を送ったことを、できごとに一行で出す', () => {
+    const g = newGame();
+    const home = g.home;
+    const near = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    // 集落が近くて詳しく動いている時（できごとの欄に出る時）で見る。
+    for (const o of g.settlements) g.detailed.add(o.id);
+    g.log.length = 0;
+    M.lordFellAndSent(g, near, 'アラン');
+    const lines = g.log.filter((e) => e.text.includes('アラン'));
+    expect(lines.map((e) => e.text)).toEqual([`騎士アランが、${near.name}の${lordName(g, near)}を討ち、骸を火に送った。`]);
+    expect(g.deeds.find((d) => d.kind === 'pyre')!.by).toBe('騎士アラン');
   });
 
   test('数字で進む集落の司祭も、清めに行った場所に主の骸があれば火に送る', () => {

@@ -246,6 +246,8 @@ export function watchAssault(g: Game): void {
     const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
     const st = Miasma.assaultTarget(g, s, power);
     if (!st || g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。次の日に回す。
+    if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < st.r + 400) continue;
     s.watchAssaultDay = g.clock.day;
     const lord = lordName(g, st);
     const win = Miasma.assaultWins(g, power, st);
