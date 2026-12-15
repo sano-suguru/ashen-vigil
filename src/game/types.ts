@@ -402,7 +402,7 @@ export interface Trip {
   ty: number;
   /** 開拓の行き先が浄化した廃村なら、その場所 ID。 */
   siteId?: number;
-  /** 主人公の後をついて歩いている（案内・護衛）。 */
+  /** 主人公の後をついて歩いている（道中を守ってもらう）。 */
   follow?: boolean;
   /** 夜をしのいでいる集落。 */
   shelter?: number;
