@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import { newGame, run, noRaids, toDay } from '../helpers/game';
-import { N_BLOCK, N_FREE } from '../../src/world/world';
+import { N_BLOCK, N_FREE, N_WALL } from '../../src/world/world';
 import { GRID_W } from '../../src/game/constants';
 
 /** 集落の東の、まわりが開けた所（集落へ向かう道筋に木や岩がない）。 */
@@ -44,6 +44,25 @@ describe('屍者の歩み', () => {
     // 屍者の足元から西へ 7 マス、上下 3 マスを塞ぐ（屍者は東の縁から 2 マス内）。いちばん近い歩けるマスは東。
     const c = g.world.cellOf(z.x, z.y);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    let out: { x: number } | null = null;
+    run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
+    expect(out, '歩けるマスへ出た').toBeTruthy();
+    expect(out!.x).toBeGreaterThan(p.x);
+  });
+
+  test('いちばん近い歩けるマスが柵の向こうなら、柵のこちら側の歩けるマスへ出る（柵に突き当たって止まらない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id;
+    // 屍者のまわり（西へ 1・東へ 3 マス、上下 3 マス）を塞ぎ、西の 2 マス目に柵を立てる。歩けるマスは柵の向こう（西 3 マス目）が近く、こちら側は東 4 マス目。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -1; dx <= 3; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+      g.world.nav[c + dy * GRID_W - 2] = N_WALL;
+    }
     let out: { x: number } | null = null;
     run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
     expect(out, '歩けるマスへ出た').toBeTruthy();
