@@ -67,7 +67,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.sourceX - it.x, s.sourceY - it.y)).toBeLessThan(hasSourceThing(s) ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
+        expect(Math.hypot(s.sourceX - it.x, s.sourceY - it.y)).toBeLessThan(w.markReach(s) > 0 ? w.markReach(s) + 60 : hasSourceThing(s) ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
     expect(flowers).toBeGreaterThan(0);

@@ -213,6 +213,10 @@ const NEAR_RUIN_PILES = 10;
 /** 鉄の総量の下限と上限（§18）。 */
 export const IRON_MIN = Math.round(190 * AREA_K), IRON_MAX = Math.round(290 * AREA_K);
 
+/** 穢れの元の前の立てる所を探す向き（真ん中へ向かう向きからのずれ）。真ん中に立つ目印は、ぐるりと全部の向きを見る。 */
+const FRONT_TURNS = [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3];
+const FRONT_TURNS_ALL = [...FRONT_TURNS, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, Math.PI];
+
 /** 町の目印（townmark）のモデルの並び。 */
 export const TOWN_KINDS: TownKind[] = ['mill', 'inn', 'smith', 'market', 'abbey', 'fort', 'quarry', 'charcoal', 'ferry'];
 /** 目印（landmark）のモデルの並び。 */
@@ -1904,7 +1908,7 @@ export class World {
     // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
     for (const s of this.sites) {
       if (!rng.chance(0.4)) continue;
-      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: hasSourceThing(s) ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
+      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: this.markReach(s) > 0 ? this.markReach(s) + 15 : hasSourceThing(s) ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
     }
   }
 
@@ -3026,7 +3030,8 @@ export class World {
     const reach = this.markReach(s);
     const d0s = reach > 0 ? reach + CELL / 2 : 16;
     for (let d = d0s; d < d0s + 104; d += CELL / 2)
-      for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
+      // 真ん中に立つ目印は向きの手がかりがない（いつも手前から探す）ので、手前が水や崖で塞がっていれば、ぐるりと回って探す。
+      for (const da of reach > 0 ? FRONT_TURNS_ALL : FRONT_TURNS) {
         const x = s.sourceX + Math.cos(base + da) * d, y = s.sourceY + Math.sin(base + da) * d;
         if (open(x, y)) return { x, y };
       }

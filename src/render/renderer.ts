@@ -2424,9 +2424,9 @@ export class Renderer {
     path.closePath();
     ctx.save(); ctx.clip(path);
     const nOn = this.normalsOn && ctx === this.sctx;
-    if (nOn) { this.nctx.save(); this.nctx.clip(path); }
+    if (nOn) for (const c of [this.nctx, this.mctx]) { c.save(); c.clip(path); }
     this.drawSprite(bed.sp, bed.x, bed.y, BED_Z);
-    if (nOn) this.nctx.restore();
+    if (nOn) { this.nctx.restore(); this.mctx.restore(); }
     ctx.restore();
   }
 
@@ -4024,7 +4024,7 @@ export class Renderer {
   /** 画面の四角 clip（x0, y0, x1, y1）の中だけに描く（色の絵と面の向きの絵の両方）。null なら切らない。 */
   private drawClipped(clip: number[] | null, draw: () => void): void {
     if (!clip) { draw(); return; }
-    const cs = [this.ctx, this.nctx];
+    const cs = [this.ctx, this.nctx, this.mctx]; // 目印の形の絵も同じく切る（手前の物として目印から抜く所を、描いた所だけにする）
     for (const c of cs) { c.save(); c.beginPath(); c.rect(clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]); c.clip(); }
     draw();
     for (const c of cs) c.restore();
@@ -4102,9 +4102,9 @@ export class Renderer {
     this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
     this.figTint = tint; this.normalsOn = was;
     if (was && ctx === this.sctx) {
-      this.nctx.save(); this.nctx.clip(path);
+      for (const c of [this.nctx, this.mctx]) { c.save(); c.clip(path); }
       this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
-      this.nctx.restore();
+      this.nctx.restore(); this.mctx.restore();
     }
     ctx.restore();
   }
@@ -4167,11 +4167,11 @@ export class Renderer {
   private clipAbove(edge: number[]): void {
     const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
     ctx.save(); ctx.clip(path);
-    if (this.normalsOn && ctx === this.sctx) { this.nctx.save(); this.nctx.clip(path); }
+    if (this.normalsOn && ctx === this.sctx) for (const c of [this.nctx, this.mctx]) { c.save(); c.clip(path); }
   }
 
   private unclip(): void {
-    if (this.normalsOn && this.ctx === this.sctx) this.nctx.restore();
+    if (this.normalsOn && this.ctx === this.sctx) { this.nctx.restore(); this.mctx.restore(); }
     this.ctx.restore();
   }
 
@@ -4640,7 +4640,7 @@ export class Renderer {
    * 石壁の通路は幅が狭いので、立つ所の高さで切る。
    */
   private clipAloft(g: Game, pr: { x: number; y: number; z: number }, perch: Perch): CanvasRenderingContext2D[] {
-    const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+    const cs = this.normalsOn ? [this.ctx, this.nctx, this.mctx] : [this.ctx];
     const b = g.building(perch.bid);
     let pts: { x: number; y: number }[] | null = null;
     const holes: { x: number; y: number }[][] = [];

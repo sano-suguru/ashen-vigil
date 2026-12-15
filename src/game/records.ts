@@ -244,7 +244,7 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (s) out.push({ key: `fell:${s.id}`, text: `${s.name}が落ちたのは${d.day}日目だった。${s.fallRecord?.last ? `最後まで残ったのは${s.fallRecord.last}だったそうだ。` : ''}私はその前の日に出ていた。` });
         break;
       case 'defiled':
-        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。${site.source ? site.source.name : '祭壇'}に、黒いものが戻っていた。` });
+        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。${Miasma.sourceName(site)}に、黒いものが戻っていた。` });
         break;
       case 'purified':
         if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });

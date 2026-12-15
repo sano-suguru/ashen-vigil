@@ -83,6 +83,7 @@ describe('穢れの元', () => {
       teleport(g, at.x, at.y);
       run(g, 0.5);
       expect(lordOf(g, s.id), `${s.name}（北の縁）`).toBeTruthy();
+      expect(findTarget(g)?.kind, `${s.name}（北の縁から調べる）`).toBe('altar');
       g.undead = g.undead.filter((u) => u.leash !== s.id);
     }
     // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
