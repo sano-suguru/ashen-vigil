@@ -716,10 +716,15 @@ describe('警鐘（§36）', () => {
     z.hp = z.maxHp = 9999;
     const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
     const a0 = Math.atan2(s.y - at.y, s.x - at.x);
+    // 建物のマスの上には置かない（足元が塞がった者は近くの立てるマスへ出るので、待つ所がずれる）。
     pair.forEach((o, i) => {
-      const a = a0 + (i ? 0.5 : -0.5);
-      o.x = at.x + Math.cos(a) * 62; o.y = at.y + Math.sin(a) * 62;
-      expect(wallBetween(g.world, o.x, o.y, z.x, z.y)).toBe(false);
+      const sign = i ? 1 : -1;
+      const a = [0.5, 0.6, 0.4, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2].map((d) => a0 + sign * d).find((a) => {
+        const x = at.x + Math.cos(a) * 62, y = at.y + Math.sin(a) * 62;
+        return residentPassable(g.world, g.world.cellOf(x, y)) && !wallBetween(g.world, x, y, z.x, z.y);
+      });
+      expect(a).toBeDefined();
+      o.x = at.x + Math.cos(a!) * 62; o.y = at.y + Math.sin(a!) * 62;
     });
     expect(run(g, 4, { ...hold, until: () => z.hp < 9999 })).toBe(true);
   });
