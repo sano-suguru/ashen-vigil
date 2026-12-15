@@ -155,7 +155,9 @@ const PYRE_STEPS = 3;
 
 /**
  * 主が討たれた（プレイヤーか NPC の騎士か、見張りを率いた見張り＝watch）。場所は鎮まりかけになり、骸が at に残る。
- * 穢れは境目の下まで下がり、残りの分（祭壇を砕いていた頃と同じ所まで）は骸を火に送った時に下がる。
+ * 穢れは、近くで一人起き上がっても祭壇が戻らない所（境目より RISE_ADD 下）まで下がる。骸を送らずに立ち去っても、
+ * すぐに主が戻らないようにする。残りの分（祭壇を砕いていた頃と同じ所まで）は骸を火に送った時に下がる。
+ * 濃い場所ほど討った時に多く下がり、送る時の分は小さい（送った後の値を変えずに、討った後の余裕を先に取る）。
  */
 export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null, byRid?: number, watch = false): void {
   const st = g.siteState[s.id];
@@ -163,8 +165,9 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
   st.calming = true;
   const m = st.miasma ?? 0;
-  const end = Math.max(0, Math.min(ALTAR_AT - 1, m - BREAK_SUB));
-  st.miasma = Math.max(end, Math.min(ALTAR_AT - 1, m));
+  const calm = Math.min(m, ALTAR_AT - 1 - RISE_ADD);
+  const end = Math.max(0, Math.min(calm, m - BREAK_SUB));
+  st.miasma = calm;
   st.remains = { x: at.x, y: at.y, rot: at.rot, boss: s.special ?? undefined, share: st.miasma - end };
   g.wild = null; // 野の濃さ（§53）も作り直させる
   g.flowDirty = true;

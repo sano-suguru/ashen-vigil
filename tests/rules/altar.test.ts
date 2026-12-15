@@ -76,7 +76,7 @@ describe('主の骸を火に送る', () => {
     const spawnable = g.world.sites.filter((s) => !s.purified).length;
     fell(g, site);
     const rm = g.siteState[site.id].remains!;
-    expect(g.siteState[site.id].miasma).toBe(49);
+    expect(g.siteState[site.id].miasma).toBe(Miasma.ALTAR_AT - 1 - Miasma.RISE_ADD);
     expect(site.purified).toBeFalsy();
     teleport(g, rm.x, rm.y + 12);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
@@ -141,6 +141,18 @@ describe('主の骸を火に送る', () => {
       fell(g, site);
       Miasma.sendRemains(g, site, null);
       expect(g.siteState[site.id].miasma).toBeCloseTo(to);
+    }
+  });
+
+  test('討った直後は、骸を送らずに立ち去っても、近くで一人起き上がっただけでは祭壇が戻らない', () => {
+    for (const from of [60, 70, 80, 100]) {
+      const g = newGame();
+      const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+      g.siteState[site.id].miasma = from;
+      fell(g, site);
+      Miasma.onRise(g, site.x, site.y);
+      expect(Miasma.sourceUp(g, site)).toBe(false);
+      expect(g.siteState[site.id].remains).toBeTruthy();
     }
   });
 

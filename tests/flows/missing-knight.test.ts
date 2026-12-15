@@ -57,7 +57,7 @@ test('出どころで息絶えた騎士：出どころは砕いても鎮まり�
   const o = g.world.sites[g.world.history.originSiteId];
   slayLord(g, o);
   expect(Miasma.calming(g, o)).toBe(true);
-  expect(Miasma.miasma(g, o)).toBe(49);
+  expect(Miasma.miasma(g, o)).toBe(Miasma.ALTAR_AT - 1 - Miasma.RISE_ADD);
   for (let n = 0; n < 20 && !o.purified; n++) Miasma.cleanse(g, o, null);
   expect(g.corpses.some((c) => c.knight && c.riseDay > 1e8)).toBe(true);
   expect(g.loreSeen).toContain('missing:journal');

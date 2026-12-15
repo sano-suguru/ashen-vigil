@@ -467,7 +467,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   const opts: DialogOption[] = [];
   if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);
   else body.push(`近づけば、${lordN}が起き上がるだろう。`);
-  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送れば ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送るまでに ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(s.source ? Miasma.sourceName(s) : '穢れた祭壇', body, opts);
 }
