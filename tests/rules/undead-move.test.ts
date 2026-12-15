@@ -1,9 +1,11 @@
 // 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk } from '../helpers/game';
+import { isWall, isGate } from '../../src/game/buildings';
+import { cellCenter } from '../../src/world/nav';
 import { N_BLOCK, N_FREE, N_WALL } from '../../src/world/world';
-import { GRID_W } from '../../src/game/constants';
+import { GRID_W, CELL } from '../../src/game/constants';
 
 /** 集落の東の、まわりが開けた所（集落へ向かう道筋に木や岩がない）。 */
 function field(g: Game): { x: number; y: number } {
@@ -97,5 +99,35 @@ describe('屍者の歩み', () => {
     run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
     expect(out, '柵から降りた').toBeTruthy();
     expect(out!.x).toBeGreaterThan(p.x);
+  });
+
+  test('建った柵の上に立っていた屍者は、立っている柵をかじらずに、柵の外へ降りる', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    const wall = g.bOf(s).find((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken)!;
+    // 壁のマスのうち、いちばん内の物（外へ降りるのに、壁の上をいちばん長く歩く）。
+    let k = -1;
+    g.world.navOwner.forEach((o, i) => {
+      if (o !== wall.id || g.world.nav[i] !== N_WALL) return;
+      const p = cellCenter(i), q = k >= 0 ? cellCenter(k) : null;
+      if (!q || Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(q.x - s.x, q.y - s.y)) k = i;
+    });
+    const c = cellCenter(k);
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id; // 集落の内を襲いに来た
+    const d0 = Math.hypot(c.x - s.x, c.y - s.y);
+    let out: { d: number } | null = null, inner = Infinity;
+    run(g, 4, { each: () => {
+      z.burnT = 0;
+      inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y));
+      if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { d: Math.hypot(z.x - s.x, z.y - s.y) };
+    } });
+    expect(out, '柵から降りた').toBeTruthy();
+    expect(out!.d).toBeGreaterThan(d0);
+    expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
+    expect(wall.broken, '立っている柵をかじっていない').toBeFalsy();
   });
 });
