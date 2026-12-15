@@ -1,5 +1,6 @@
 // 主人公の手作業の姿と音（設計書 §37）：住民の同じ仕事と同じ物を持ち、同じ拍子で動き、打つ瞬間に同じ音と屑を出す。
 // 打つ先の方を向き、打つ先がなくなれば手を止める。金槌の音を時間で鳴らす使い回しはしない。
+import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -254,7 +255,7 @@ describe('手作業の音と向き', () => {
   test('祭壇を砕く：祭壇の方を向き、手の武器で打つたびに壁を打つ音と石片', () => {
     const g = new Game(12345);
     toDay(g);
-    const site = g.world.sites.find((s) => !s.source)!;
+    const site = g.world.sites.find((s) => !hasSourceThing(s))!;
     g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day;
     teleport(g, site.sourceX + 20, site.sourceY);

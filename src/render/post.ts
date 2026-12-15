@@ -62,8 +62,6 @@ import { ZCODE_R } from './groundgl';
 const MAX_TAINT = 6;
 /** 穢れの元の目印の形の上に残す、穢れの霧の割合。 */
 const MARK_FOG_KEEP = 0.35;
-/** 穢れの霧が灯りの光を受けて灯る強さ（灯りの光に対する割合）。 */
-const TAINT_FOG_LIT = 0.9;
 /** 周辺の暗さの網点の升（画面の画素）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -478,14 +476,13 @@ ${WATER}
         float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
-      // 穢れの元の目印（設計書 §58）：形の上は穢れの霧を薄くする。まわりの霧は灯り（目印の足もとの穢れの光）を受けて灯るので、暗い目印が霧を背に浮く。
+      // 穢れの元の目印（設計書 §58）：形の上は穢れの霧を薄くする（目印が内から放つ光は、光る物の絵に描いてある）。
 #ifdef MARK_SHAPE
-      if (markOn > 0. && texture2D(markShape, uv).a > 0.5) tn *= ${MARK_FOG_KEEP.toFixed(3)};
+      if (markOn > 0.) tn *= mix(1., ${MARK_FOG_KEEP.toFixed(3)}, texture2D(markShape, uv).a);
 #endif
       float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
-      // 穢れの霧は、灯りの光（灯りの地図のうち灯りのない所の明るさを超えた分）を受けて灯る（穢れの元の光のまわりで霧が灰緑に光る）。
-      fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk) + max(lm - amb, 0.) * ${(TAINT_FOG_LIT * 2).toFixed(3)}, tn);
+      fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
       c = mix(c, fogc, clamp(fog, 0., 0.85));
       // 色調：彩度を少し落とし、暗部を青く、明部を温かく。軽く締める。
       float l = dot(c, vec3(0.299, 0.587, 0.114));

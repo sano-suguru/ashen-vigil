@@ -24,7 +24,7 @@ import { segDistance, growCluster, type Seg, density as density_, near as near_,
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
-import { makeSource, type SourceCore } from './source';
+import { makeSource, markSource, hasSourceThing, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { cityLot } from '../game/buildings';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
@@ -1460,6 +1460,8 @@ export class World {
       if (d > 1 && d < nd) { nd = d; nx = s.x; ny = s.y; }
     }
     const ang = Math.atan2(y - ny, x - nx);
+    // 特別な場所・歴史の場所は、真ん中の目印そのものが穢れの元（設計書 §51・§58）。
+    if (markSource({ kind })) return { id, kind, name, x, y, r, purified: false, sourceX: x, sourceY: y };
     return { id, kind, name, x, y, r, purified: false, sourceX: x + Math.cos(ang) * r * 0.55, sourceY: y + Math.sin(ang) * r * 0.55 };
   }
 
@@ -1902,7 +1904,7 @@ export class World {
     // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
     for (const s of this.sites) {
       if (!rng.chance(0.4)) continue;
-      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: s.source ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
+      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: hasSourceThing(s) ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
     }
   }
 
@@ -2987,14 +2989,31 @@ export class World {
    * 穢れの元（目印・聖堂の跡）は大きいので、そこから場所の真ん中へ向かって最初に空いた所。
    */
   sourceFront(s: Site): { x: number; y: number } {
-    if (!s.source) return { x: s.sourceX, y: s.sourceY + 14 };
+    if (!hasSourceThing(s)) return { x: s.sourceX, y: s.sourceY + 14 };
+    // 毎フレーム（調べる・主が起きる）問われるので、歩ける所が変わるまで覚えておく。
+    const c = this.fronts.get(s.id);
+    if (c && c.nav === this.navVersion) return c.at;
+    const at = this.findSourceFront(s);
+    this.fronts.set(s.id, { nav: this.navVersion, at });
+    return at;
+  }
+  private fronts = new Map<number, { nav: number; at: { x: number; y: number } }>();
+
+  private findSourceFront(s: Site): { x: number; y: number } {
     const d0 = hypot(s.x - s.sourceX, s.y - s.sourceY);
     const base = d0 > 1 ? Math.atan2(s.y - s.sourceY, s.x - s.sourceX) : Math.PI / 2;
     const open = (x: number, y: number) => {
       for (const [dx, dy] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) if (this.nav[this.cellOf(x + dx, y + dy)] !== N_FREE) return false;
       return true;
     };
-    for (let d = 16; d < 120; d += CELL / 2)
+    // 場所の目印（特別な場所・歴史の場所）は塀や縁で中を囲む物があり（修道院の壁・石切り場の穴）、囲まれた中は外から行けないので、模型の外から探す。
+    let d0s = 16;
+    if (markSource(s) && s.sourceX === s.x && s.sourceY === s.y) {
+      const lm = this.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
+      const f = lm ? footprint(`landmark:${lm.variant}`) : null;
+      if (f) d0s = f.reach + CELL / 2;
+    }
+    for (let d = d0s; d < d0s + 104; d += CELL / 2)
       for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
         const x = s.sourceX + Math.cos(base + da) * d, y = s.sourceY + Math.sin(base + da) * d;
         if (open(x, y)) return { x, y };
@@ -3202,7 +3221,7 @@ export class World {
 
   /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockAltar(s: Site, blocked?: number[]): void {
-    if (s.source) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
+    if (hasSourceThing(s)) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
     eachFootCell(footprint('altar:0')!, s.sourceX, s.sourceY, 0, (k) => {
       if (blocked) blocked.push(k);
       this.baseNav[k] = N_BLOCK;

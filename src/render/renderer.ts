@@ -41,6 +41,7 @@ import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, c
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
+import { hasSourceThing } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -104,13 +105,12 @@ import { HEART_BEAT, PROWLING } from '../game/constants';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
-/** 穢れた場所の目印を足もとから照らす、穢れの光の色（穢れの元の光と同じ。game/light.ts）と、目印の高さに対する光の届く広さ（設計書 §58）。 */
-const MARK_LIGHT: [number, number, number] = [0.38, 0.52, 0.24];
-const MARK_LIGHT_R = 0.6;
-/** その光を置く高さ（目印の高さに対する割合）。目印の中ほどから、上の方の背の霧まで灯し、高い柱や梢も霧を背に浮かせる。 */
-const MARK_LIGHT_Z = 0.5;
-/** 灯りの地図に描く、目印の背の光の横の広さ（ふつうの灯りの 1.15 に当たる）と、縦の伸び（ふつうの灯りは 0.62 に潰す）。 */
-const MARK_GLOW_W = 1.0, MARK_GLOW_TALL = 1.5;
+/**
+ * 穢れの元の目印が内から放つ光（設計書 §58）：色（穢れの元の光と同じ灰緑）、根元と天辺の強さ（昼・夜）、穢れの元の鼓動で揺れる割合。
+ * 根元ほど強く上へ行くほど弱くして、一面に同じ強さで光る「拾える物」の光り方と分ける。
+ */
+const MARK_GLOW_RGB = '150,190,90';
+const MARK_GLOW_DAY = 0.12, MARK_GLOW_NIGHT = 0.32, MARK_GLOW_TOP = 0.55, MARK_GLOW_PULSE = 0.35;
 /** 目印を探す、場所の真ん中（特別な場所）・穢れの元（廃村）からの距離。聖堂の跡の目印は、穢れの元の戸口から少し離れて立つ。 */
 const MARK_NEAR = 60;
 /** 物の裏に隠れた人物の輪郭の色（設計書 §10）：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
@@ -491,8 +491,14 @@ export class Renderer {
   /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から 1 へ。 */
   private markOf = new Map<number, number>();
   /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
-  /** 目印の背を灯す灯り（addMarkLights が作った物。灯りの地図に縦に長く描く）。 */
-  private markLights = new WeakSet<LightSource>();
+  /** このフレームに描いた目印ごとの、画面の四角（場面の座標）と場所の番号（光る物の絵に目印の光を描く時に使う）。 */
+  private markGlow: { x0: number; y0: number; x1: number; y1: number; site: number }[] = [];
+  /** 場所ごとの、穢れの元の鼓動の種（flicker.ts の seedAt）。 */
+  private markSeed = new Map<number, number>();
+  /** いま描いている目印の場所の番号。 */
+  private markSiteNow = -1;
+  /** 目印の光を作る下書き（目印の形の絵と同じ大きさ）。 */
+  private markGlowCv: HTMLCanvasElement | null = null;
   private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
   /** このフレームに光る物の絵へ何か描いたか・前のフレームに描いたか（空のままなら消さず、仕上げへ渡し直さない）。 */
   private emisUsed = false;
@@ -1014,6 +1020,7 @@ export class Renderer {
       this.drawWeather(g);
       pm('天候');
       this.drawGlows(g, ex.time);
+      this.drawMarkGlow(ex.time, dk);
       pm('光る物');
       this.buildLightMap(g, dk);
       pm('灯りの地図');
@@ -1178,7 +1185,7 @@ export class Renderer {
     this.frameAmb = [amb[0] * 0.5, amb[1] * 0.5, amb[2] * 0.5];
     const shade: { v: number[]; w: number }[] = [];
     // 画面にかかる灯りを先に拾う。
-    const lit: { cx: number; cy: number; r: number; k: number; col: number[]; sy: number }[] = [];
+    const lit: { cx: number; cy: number; r: number; k: number; col: number[] }[] = [];
     this.frameLights.forEach((l, i) => {
       // 窓から落ちる光は、壁がこちらを向く時だけ（向こうの壁の光は、画面の上では建物に重なって建物を染める）。
       const face = l.pane ? this.paneFacing(l.pane) : 1;
@@ -1190,16 +1197,14 @@ export class Renderer {
       const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN * face * (0.6 + 0.4 * wv);
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
-      const tall = this.markLights.has(l);
-      const r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * (tall ? MARK_GLOW_W : 1.15);
-      // 目印の背の霧の光は、目印の中ほどの高さを中心に縦に長く灯す（地面の輪にすると、高い柱や梢の背まで届かない）。
-      const cx = s.x * sc, cy = tall ? cam.toScreen(l.x, l.y, l.z).y * sc : s.y * sc - l.z * cam.zoom * sc * 0.3;
+      const r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * 1.15;
+      const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
       // 面の向きで照らす灯り（画面の画素で。地面の位置と、地面からの高さ）。
       const big = r / sc;
       shade.push({ v: [s.x, s.y, (l.z + 4) * cam.zoom, big, k * (col[0] + col[1] + col[2])], w: k * big });
-      lit.push({ cx, cy, r, k, col, sy: tall ? MARK_GLOW_TALL : 0.62 });
+      lit.push({ cx, cy, r, k, col });
     });
     // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のフレームと同じなら塗り直さない。
     const ambCss = rgbCss(amb, 0.5);
@@ -1219,10 +1224,10 @@ export class Renderer {
     lc.fillStyle = '#000';
     lc.fillRect(0, 0, W, H);
     lc.globalCompositeOperation = 'lighten';
-    for (const { cx, cy, r, k, col, sy } of lit) {
+    for (const { cx, cy, r, k, col } of lit) {
       lc.save();
       lc.translate(cx, cy);
-      lc.scale(1, sy);
+      lc.scale(1, 0.62);
       const grd = lc.createRadialGradient(0, 0, 0, 0, 0, r);
       // 灯りの輪：芯は強く、縁へ向かって早めに落とし、輪の外はほぼ闇（参考にした暗い見下ろしの絵のように）。
       grd.addColorStop(0, rgbCss(col, k * 1.15));
@@ -1378,7 +1383,8 @@ export class Renderer {
       blob((c.x + c.w / 2) * sc, (c.y + c.h / 2) * sc, cam.zoom * sc * 4, '170,24,24', 0.3 * w.a);
     }
     for (const st of g.world.sites) {
-      if (!sourceUp(g, st)) continue;
+      // 穢れの元（町の目印・聖堂の跡・場所の目印）は、丸い光でなく形に沿って光る（drawMarkGlow）。光るのは祭壇だけ。
+      if (!sourceUp(g, st) || hasSourceThing(st)) continue;
       const s = cam.toScreen(st.sourceX, st.sourceY, 10);
       const pulse = breath(time, seedAt(st.sourceX, st.sourceY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
@@ -2697,6 +2703,7 @@ export class Renderer {
       list.push({ key, draw: () => {
         this.occluding = occ;
         this.markK = markSite >= 0 ? this.markOf.get(markSite) ?? 0 : 0;
+        this.markSiteNow = markSite;
         this.drawModel(name, variant, p.x, p.y, angle, ruin, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
         this.markK = 0;
         this.occluding = false;
@@ -2774,12 +2781,8 @@ export class Renderer {
 
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
     for (const s of g.world.sites) {
-      if (s.source || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
-      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => {
-        this.markK = this.markOf.get(s.id) ?? 0;
-        this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar);
-        this.markK = 0;
-      } });
+      if (hasSourceThing(s) || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
+      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -3248,29 +3251,7 @@ export class Renderer {
     if (g.flowing?.between || this.scenery) return all.filter((l) => !l.person);
     // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
     const kp = heroPose(g), shown = kp && this.heroShown(g);
-    const out = shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
-    return this.addMarkLights(g, out);
-  }
-
-  /**
-   * 穢れた場所の目印を、足もとの穢れの光が照らす（設計書 §58）。目印の高さに合わせて広く、目印の中ほどの高さに置くので、
-   * 光に向いた面が灰緑に照らされ、目印の背の穢れの霧も上の方まで灯って、暗い目印が霧を背に浮く。描くためだけの灯りで、死霊は弱らない（game/light.ts の規則に入れない）。
-   */
-  private addMarkLights(g: Game, out: LightSource[]): LightSource[] {
-    const props = g.world.props;
-    this.markSiteOf(g, 0); // 目印の一覧を、いまの世界で作っておく
-    const view = this.cam.viewRect(240);
-    let added: LightSource[] | null = null;
-    for (const [i, sid] of this.markProps!.site) {
-      const p = props[i], st = g.world.sites[sid];
-      if (p.hidden || !sourceUp(g, st) || p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1) continue;
-      const name = p.kind === 'landmark' ? 'landmark' : 'townmark';
-      const top = (this.modelTop(name, p.variant) / BUILDING_SCALE) * (PROP_SCALE[name] ?? 1);
-      const l: LightSource = { x: p.x, y: p.y, z: top * MARK_LIGHT_Z, r: Math.max(40, top * MARK_LIGHT_R), flicker: 0.5, warm: 0, power: 0, color: MARK_LIGHT, pulse: true };
-      this.markLights.add(l);
-      (added ??= out.slice()).push(l);
-    }
-    return added ?? out;
+    return shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
   }
 
   /** 足場の濃さ（0 なら描かない）。建てている間・増築の間は 1、建ち上がった後は少しの間で消える。 */
@@ -3439,6 +3420,7 @@ export class Renderer {
     list.push({ key, draw: () => {
       this.occluding = occ;
       this.markK = markSite >= 0 ? this.markOf.get(markSite) ?? 0 : 0;
+      this.markSiteNow = markSite;
       this.drawModel('millwheel', 0, wx, wy, a, ruin, 1, 1, 1, see);
       this.markK = 0;
       this.occluding = false;
@@ -3600,6 +3582,7 @@ export class Renderer {
   private beginMarks(g: Game, post: boolean): void {
     this.markOf.clear();
     this.markRects.length = 0;
+    this.markGlow.length = 0;
     this.markK = 0;
     if (this.markUsed || this.markDirty) {
       this.mctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3609,8 +3592,13 @@ export class Renderer {
     this.markUsed = false;
     if (!post) return;
     this.mctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
-    this.mctx.imageSmoothingEnabled = false;
-    for (const st of g.world.sites) if (sourceUp(g, st)) this.markOf.set(st.id, 1);
+    // 半分の細かさに縮めて描くので、なめらかに縮める（点の粗さで縮めると、絞首台の細い柱のような一点幅の所が抜け落ちて光らない）。
+    this.mctx.imageSmoothingEnabled = true;
+    for (const st of g.world.sites) {
+      if (!sourceUp(g, st)) continue;
+      this.markOf.set(st.id, 1);
+      this.markSeed.set(st.id, seedAt(st.sourceX, st.sourceY)); // 穢れの元の光（drawGlows・灯りの揺れ）と同じ鼓動
+    }
   }
 
   /**
@@ -3641,7 +3629,45 @@ export class Renderer {
     if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, m, true, b);
     else m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     this.markRects.push(dx, dy, dx + dw, dy + dh);
+    this.markGlow.push({ x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, site: this.markSiteNow });
     this.markUsed = true;
+  }
+
+  /**
+   * 穢れの元の目印が内から放つ光を、光る物の絵に描く（設計書 §58）。目印の形の絵（手前の物で抜いた物）を、目印ごとに根元が強く
+   * 天辺が弱い灰緑で塗る。光のにじみも形に沿って出るので、丸い光点にならない。穢れの元と同じ鼓動で脈打ち、夜は強い。
+   */
+  private drawMarkGlow(time: number, dk: number): void {
+    if (!this.markUsed || !this.markGlow.length) return;
+    const src = this.markCv, k = this.nrmK;
+    const cv = (this.markGlowCv ??= document.createElement('canvas'));
+    if (cv.width !== src.width || cv.height !== src.height) { cv.width = src.width; cv.height = src.height; }
+    const c = cv.getContext('2d')!;
+    c.globalCompositeOperation = 'copy';
+    c.drawImage(src, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    const base = MARK_GLOW_DAY + (MARK_GLOW_NIGHT - MARK_GLOW_DAY) * dk;
+    for (const m of this.markGlow) {
+      const seed = this.markSeed.get(m.site);
+      const a = base * (1 - MARK_GLOW_PULSE + MARK_GLOW_PULSE * (seed != null ? breath(time, seed) : 0.5));
+      const grd = c.createLinearGradient(0, m.y1 * k, 0, m.y0 * k);
+      grd.addColorStop(0, `rgba(${MARK_GLOW_RGB},${a})`);
+      grd.addColorStop(1, `rgba(${MARK_GLOW_RGB},${a * MARK_GLOW_TOP})`);
+      c.fillStyle = grd;
+      // 塗り替えは四角の内だけに限る（source-in は塗った所の外を消すので、限らないと先に塗った目印が消える）。
+      const x = m.x0 * k, y = m.y0 * k, w = (m.x1 - m.x0) * k, h = (m.y1 - m.y0) * k;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w, h);
+      c.clip();
+      c.fillRect(x, y, w, h);
+      c.restore();
+    }
+    c.globalCompositeOperation = 'source-over';
+    const e = this.ectx;
+    e.globalCompositeOperation = 'lighter';
+    e.drawImage(cv, 0, 0);
+    e.globalCompositeOperation = 'source-over';
   }
 
   /** 画面の四角が、このフレームに描いた目印のどれかに重なるか。 */

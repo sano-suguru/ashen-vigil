@@ -2,6 +2,8 @@
 // 廃村は、穢れの元を町の種類の目印から、穢し方を落ち方から決める（二つに分けると、作るのは目印と穢し方の数だけで済む）。
 // 遊んでいる間に落ちた集落の跡には町の種類がないので、最後に人が籠もる聖堂の跡を穢れの元にする。
 import type { FallCause, TownKind } from './history';
+import type { SpecialId } from './specials';
+import type { SiteKind } from '../game/types';
 
 export type SourceCore = TownKind | 'chapel';
 
@@ -53,4 +55,28 @@ const CAUSE_TELL: Record<FallCause, string> = {
 
 export function sourceTell(src: MiasmaSource): string {
   return CAUSE_TELL[src.cause];
+}
+
+/**
+ * 特別な場所・歴史の場所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§58）。祭壇は置かない。
+ * 崩れた大橋は目印が川の上にあるので、鎮める所（sourceX/sourceY）だけ岸辺に置く。
+ */
+export function markSource(s: { kind: SiteKind }): boolean {
+  return s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin';
+}
+
+/** 祭壇でなく穢れの元（町の目印・聖堂の跡・場所の目印）を持つ場所か。 */
+export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): boolean {
+  return !!s.source || markSource(s);
+}
+
+/** 目印の穢れの元の呼び名（手で作った場所ごとに、死に方の言葉と物の名を組む。§51）。 */
+const MARK_SOURCE_NAME: Record<SpecialId, string> = {
+  bell: '傾いだ鐘楼', gallows: '吊るし続けた絞首台', bridge: '途切れたアーチ', giant: '巨人の肋骨', lamp: '消えない灯塔',
+  manor: '煙を吐く塔', swords: '破れた軍旗', hangtree: '吊られた者たちの巨木', quarry: '奈落の滑車の塔', stars: '星読みの塔',
+  inn: '沈んだ宿', beacon: '消えない狼煙', knightgrave: '騎士の石棺', origin: '黒い井戸',
+};
+
+export function markSourceName(special: SpecialId | undefined): string {
+  return special ? MARK_SOURCE_NAME[special] : '目印';
 }

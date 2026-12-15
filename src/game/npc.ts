@@ -32,6 +32,7 @@ const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = next
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
+import { hasSourceThing } from '../world/source';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
@@ -585,7 +586,7 @@ export function update(g: Game, dt: number): void {
       if (!st || night || g.clock.t > dl * 0.7 || !sourceUp(g, st)) { n.assault = undefined; }
       else {
         const a = Math.atan2(s.y - st.sourceY, s.x - st.sourceX);
-        const f = st.source ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
+        const f = hasSourceThing(st) ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
           if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400) {

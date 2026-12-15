@@ -9,6 +9,7 @@
 import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
+import { hasSourceThing, markSource, markSourceName } from '../world/source';
 import { dist } from '../core/math';
 import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
@@ -58,12 +59,17 @@ export function calming(g: Game, s: Site): boolean {
 
 /** 場所の状態の名前。 */
 export function stateName(g: Game, s: Site): string {
-  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : s.source ? '穢れている' : '祭壇がある';
+  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : hasSource(s) ? '穢れている' : '祭壇がある';
 }
 
-/** 祭壇か穢れの元かの呼び名（設計書 §51。廃村は穢れの元、墓所と特別な場所はまだ祭壇）。 */
+/** 祭壇でなく穢れの元を持つ場所か（設計書 §51。廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印。墓所はまだ祭壇）。 */
+export function hasSource(s: Site): boolean {
+  return hasSourceThing(s);
+}
+
+/** 祭壇か穢れの元かの呼び名。 */
 export function sourceName(s: Site): string {
-  return s.source?.name ?? '祭壇';
+  return s.source?.name ?? (markSource(s) ? markSourceName(s.special) : '祭壇');
 }
 
 /** 「◯◯の跡の病み死者の水車」「◯◯の祭壇」。 */
@@ -76,7 +82,7 @@ export function sourceTitle(s: Site): string {
  * （主の骸を火に送って締める形は §51 の次の段階）。
  */
 export function quell(s: Site): { now: string; did: string; can: string; done: string } {
-  return s.source ? { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' } : { now: '砕く', did: '砕いた', can: '砕ける', done: '砕かれた' };
+  return hasSource(s) ? { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' } : { now: '砕く', did: '砕いた', can: '砕ける', done: '砕かれた' };
 }
 
 /** 最初の濃さ（始まる前の歴史から。§20）。 */
@@ -245,8 +251,8 @@ export function raiseAltar(g: Game, s: Site): void {
   if (s.special === 'bridge' && wasClean) { g.world.breakBridge(); g.navDirty = true; }
   g.flowDirty = true;
   g.deeds.push({ kind: 'defiled', day: g.clock.day, site: s.id });
-  g.addLog(s.source ? `${s.name}の${s.source.name}が、また穢れた。弔われぬ死が積もりすぎた。主が戻った。` : `${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
-  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に${s.source ? '主' : '祭壇の主'}が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
+  g.addLog(hasSource(s) ? `${s.name}の${sourceName(s)}が、また穢れた。弔われぬ死が積もりすぎた。主が戻った。` : `${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
+  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に${hasSource(s) ? '主' : '祭壇の主'}が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
 }
 
 function nearestLiving(g: Game, s: Site): Settlement | undefined {

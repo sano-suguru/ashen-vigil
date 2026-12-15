@@ -19,7 +19,7 @@ import { dist } from './core/math';
 import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
-import { sourceTell } from './world/source';
+import { sourceTell, markSource } from './world/source';
 import { settlementAt, canReach } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
@@ -136,7 +136,7 @@ function findTargetInner(g: Game): Target | null {
   for (const s of g.world.sites) {
     // 穢れの元は大きいので、その前の立てる所からも調べられる。
     if (Math.abs(k.x - s.sourceX) > 160 || Math.abs(k.y - s.sourceY) > 160) continue; // 前の立てる所は 120 より内
-    const f = s.source ? g.world.sourceFront(s) : null;
+    const f = Miasma.hasSource(s) ? g.world.sourceFront(s) : null;
     if (dist(k.x, k.y, s.sourceX, s.sourceY) > 34 && (!f || dist(k.x, k.y, f.x, f.y) > 30)) continue;
     return { kind: 'altar', s };
   }
@@ -194,6 +194,8 @@ function findTargetInner(g: Game): Target | null {
     if ((p.kind !== 'landmark' && p.kind !== 'townmark') || p.hidden || Math.abs(p.x - k.x) > 80 || Math.abs(p.y - k.y) > 80) continue;
     if (dist(k.x, k.y, p.x, p.y) > p.r + 22) continue;
     const s = g.world.sites.find((o) => dist(o.x, o.y, p.x, p.y) < o.r);
+    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§58）。
+    if (s && markSource(s) && p.kind === 'landmark') return { kind: 'altar', s };
     if (s) return { kind: 'place', s, x: p.x, y: p.y };
   }
   bd = 26;
@@ -266,7 +268,11 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
   if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
-  if (t.kind === 'altar') return { x: t.s.sourceX, y: t.s.sourceY, z: 30, text: t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.sourceUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
+  if (t.kind === 'altar') {
+    // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じ窓で読むので）。崩れた大橋は、案内を目印の上に出す。
+    const mk = markSource(t.s);
+    return { x: mk ? t.s.x : t.s.sourceX, y: mk ? t.s.y : t.s.sourceY, z: mk ? 40 : 30, text: mk ? `F：${t.s.name}を調べる` : t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.sourceUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
+  }
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
     const r = t.r;
@@ -421,19 +427,23 @@ function inspectCamp(g: Game, ui: UI): void {
   ui.dialog('野営の跡', body, [{ label: '立ち去る', action: () => close(ui, g) }]);
 }
 
+/** 特別な場所・歴史の場所の言い伝え（浄めた後は続き、浄める前は報酬の一言）を body に足し、古い記録に書き加える。 */
+function placeLore(g: Game, s: Site, body: string[]): void {
+  const lore = g.world.loreOf(s);
+  if (lore) body.push(lore.lore);
+  if (s.purified && lore) body.push(lore.after);
+  else if (s.kind === 'special') {
+    const def = SPECIALS[s.special as keyof typeof SPECIALS];
+    if (def) body.push(`（浄化すれば：${def.rewardText}）`);
+  }
+  reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind === 'knightgrave' ? 'knightgrave' : 'origin');
+}
+
 /** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */
 function inspectPlace(g: Game, ui: UI, s: Site): void {
   const body: string[] = [];
-  const lore = g.world.loreOf(s);
-  if (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') {
-    if (lore) body.push(lore.lore);
-    if (s.purified && lore) body.push(lore.after);
-    else if (s.kind === 'special') {
-      const def = SPECIALS[s.special as keyof typeof SPECIALS];
-      if (def) body.push(`（浄化すれば：${def.rewardText}）`);
-    }
-    reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind === 'knightgrave' ? 'knightgrave' : 'origin');
-  } else {
+  if (markSource(s)) placeLore(g, s, body);
+  else {
     const rec = g.world.lore.find((r) => r.id === `town:${s.town}`);
     if (rec) body.push(rec.text);
     if (s.town != null) reveal(g, `town:${s.town}`);
@@ -445,14 +455,13 @@ function inspectPlace(g: Game, ui: UI, s: Site): void {
 function inspectAltar(g: Game, ui: UI, s: Site): void {
   if (!Miasma.sourceUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
-  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   const an = Miasma.sourceName(s), q = Miasma.quell(s);
-  const lore = s.special ? g.world.loreOf(s) : undefined;
-  if (lore) body.push(lore.lore);
+  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : markSource(s) ? `${s.name}の${an}。内から病んだ光が滲み、脈打っている。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  if (markSource(s)) placeLore(g, s, body);
   const opts: DialogOption[] = [];
   if (canBreakAltar(g, s)) {
     body.push(`${lordN}は斃れた。いまなら${an}を${q.can}。`);
-    opts.push({ label: s.source ? `${an}を鎮める` : '祭壇を壊す', note: s.source ? '（ひざまずいて祈る。しばらく手が離せない）' : '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
+    opts.push({ label: Miasma.hasSource(s) ? `${an}を鎮める` : '祭壇を壊す', note: Miasma.hasSource(s) ? '（ひざまずいて祈る。しばらく手が離せない）' : '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
   } else if (lordOf(g, s.id)) {
     body.push(`${lordN}が立ちはだかっている。主を討たねば、${an}には触れられない。`);
   } else {
@@ -460,7 +469,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   }
   body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。${an}を${q.now}と ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(s.source ? an : '穢れた祭壇', body, opts);
+  ui.dialog(markSource(s) ? s.name : s.source ? an : '穢れた祭壇', body, opts);
 }
 
 /** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報酬。 */
@@ -468,9 +477,10 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));
   const bones = Miasma.bonesOf(g, s).length;
-  const was = s.source ? `${s.source.name}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
+  const was = Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
   const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
-  body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${s.source ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
+  if (markSource(s)) placeLore(g, s, body);
+  body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${Miasma.hasSource(s) ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
   if (bones) body.push(`弔われていない骨が、まだ ${bones} つ残っている。担いで集落の墓地へ運べば弔える。`);
   const last = g.deeds.slice().reverse().find((d) => d.kind === 'altar' && d.site === s.id);
   if (last?.by) body.push(`${Miasma.sourceName(s)}を${Miasma.quell(s).did}のは、騎士${last.by}だったという。`);
@@ -478,11 +488,11 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const cw = Work.cleanseBlocker(g, s);
   if (cw !== '清める穢れはない') opts.push({ label: 'この地を清める', disabled: !!cw, note: cw ? `　― ${cw}` : `（穢れ -${Miasma.CLEANSE_SUB}・しばらく手が離せない）`, action: () => { const w = Work.startCleanse(g, s); if (w) ui.toast(w); close(ui, g); } });
   if (st.rewardLeft) {
-    body.push(s.source ? `${s.source.name}のそばに、何かが残されている。` : '祭壇の跡に、何かが残されている。');
+    body.push(Miasma.hasSource(s) ? `${Miasma.sourceName(s)}のそばに、何かが残されている。` : '祭壇の跡に、何かが残されている。');
     opts.push({ label: '残された物を受け取る', action: () => { const t = Miasma.claimReward(g, s); ui.toast(t ?? '何も残っていなかった。'); close(ui, g); } });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(s.source ? s.source.name : '祭壇の跡', body, opts);
+  ui.dialog(markSource(s) ? s.name : s.source ? s.source.name : '祭壇の跡', body, opts);
 }
 
 /** 鍛冶場：武具を頼む（その集落の蓄えの鉄で払う）。 */

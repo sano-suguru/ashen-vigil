@@ -5,6 +5,7 @@
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇に近づくと祭壇の主が現れる。
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
+import { markSource } from '../world/source';
 import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
@@ -563,7 +564,7 @@ export function canBreakAltar(g: Game, s: Site): boolean {
 export function startBreakAltar(g: Game, s: Site): void {
   if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
   g.body.facing = Math.atan2(s.sourceY - g.body.y, s.sourceX - g.body.x); // 祭壇の方を向いて打つ（穢れの元へは向いて祈る）
-  g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME, ...(s.source ? { quell: true } : {}) };
+  g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME, ...(Miasma.hasSource(s) ? { quell: true } : {}) };
 }
 
 /** 主人公が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
@@ -741,7 +742,7 @@ export function bossOf(s: Site): BossDef | null {
 
 /** 祭壇の主の名前。 */
 export function lordName(g: Game, s: Site): string {
-  if (!s.special) return s.source ? '穢れの主' : '祭壇の主';
+  if (!s.special) return Miasma.hasSource(s) ? '穢れの主' : '祭壇の主';
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
@@ -831,7 +832,9 @@ function updateSites(g: Game): void {
       }
     }
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
-    const wake = (!k.dead && dist(k.x, k.y, s.sourceX, s.sourceY) < LORD_WAKE) || !!duels?.some((n) => n.duel === s.id && dist(n.x, n.y, s.sourceX, s.sourceY) < LORD_WAKE);
+    // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れないので、前の立てる所から測る。
+    const wo = markSource(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY };
+    const wake = (!k.dead && dist(k.x, k.y, wo.x, wo.y) < LORD_WAKE) || !!duels?.some((n) => n.duel === s.id && dist(n.x, n.y, wo.x, wo.y) < LORD_WAKE);
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
@@ -860,8 +863,8 @@ export function onLordDown(g: Game, u: Undead): void {
   if (!s) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
   const an = Miasma.sourceName(s);
-  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに${an}を${s.source ? '鎮めよ' : '壊せ'}。`, 'good', true);
-  g.toasts.push(s.source ? `主を討った。${an}を調べて鎮めよ（今日のうちに）。` : '祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
+  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに${an}を${Miasma.hasSource(s) ? '鎮めよ' : '壊せ'}。`, 'good', true);
+  g.toasts.push(Miasma.hasSource(s) ? `主を討った。${an}を調べて鎮めよ（今日のうちに）。` : '祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
 }
 
 // ---- 浄化した場所の畑 ----
