@@ -96,7 +96,7 @@ export function buildWards(plan: CityPlan): Wards {
       q = next;
     }
   };
-  // 小さい街区は、いちばん長く接している隣の街区へ寄せる（聖域は寄せない）。寄せた後は数え直す。
+  // 小さい街区は、いちばん長く接している隣の街区へ寄せる（聖域を寄せ先にするのは、聖域にしか接していない時だけ）。寄せた後は数え直す。
   const merge = () => {
     for (;;) {
       const count = new Map<number, number>();

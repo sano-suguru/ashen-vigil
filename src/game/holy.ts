@@ -8,13 +8,16 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, Task } from './types';
 import type { Job, HolyGarb } from '../art/kinds';
 import { Rng } from '../core/rng';
-import { dist } from '../core/math';
+import { dist as dist_ } from '../core/math';
 import { dayLen } from './time';
 import { HOLY_WALL, HOLY_LAND } from './constants';
-import { buildWards, wardAt, type Wards, type WardKind } from './holywards';
+import { buildWards, wardAt as wardAt_, type Wards, type WardKind } from './holywards';
 import * as Residents from './residents';
 import * as Kin from './kin';
 import { ROLE_NAMES } from './lines';
+
+// 住民ごとの繰り返し（区画の LOD）で読むので手元に写す（CLAUDE.md）。
+const dist = dist_, wardAt = wardAt_;
 
 export type HolyRole =
   | 'archbishop' | 'priest' | 'monk' | 'bellringer' | 'gravekeeper' | 'templar'
@@ -198,21 +201,23 @@ export function populate(g: Game, s: Settlement): void {
   const homes = bs.filter((b) => b.type === 'townhouse' && !b.unlit).sort((a, b) => a.id - b.id);
   const n = new Map<HolyRole, number>();
   const gates = g.world.holy.plan.gates.length;
+  const full = () => g.rOf(s).length >= 96;
   for (const h of homes) {
-    if (g.rOf(s).length >= 96) break;
+    if (full()) break;
     const k = wardAt(wd, h.x, h.y);
     const role = headRole(k >= 0 ? wd.list[k].kind : 'craft', n, gates);
     n.set(role, (n.get(role) ?? 0) + 1);
     const sex = role === 'guard' || role === 'smith' ? 'm' : rng.chance(0.5) ? 'm' : 'f';
     const head = make(role, rng.int(20, 37), sex, h);
-    if (!rng.chance(0.7)) continue;
+    if (full() || !rng.chance(0.7)) continue;
     const mate = make('townsfolk', Math.max(18, Math.min(37, head.age + rng.int(-6, 6))), sex === 'm' ? 'f' : 'm', h);
     head.spouseId = mate.id;
     mate.spouseId = head.id;
     g.note(head, `${mate.name}と夫婦である。`);
     g.note(mate, `${head.name}と夫婦である。`);
-    for (let c = rng.int(0, 2); c > 0; c--) {
-      const kid = make('townsfolk', rng.int(1, 13), rng.chance(0.5) ? 'm' : 'f', h);
+    for (let c = rng.int(0, 2); c > 0 && !full(); c--) {
+      // 子は、若い方の親が十六を過ぎてから生まれた歳にする。
+      const kid = make('townsfolk', rng.int(1, Math.max(1, Math.min(13, Math.min(head.age, mate.age) - 16))), rng.chance(0.5) ? 'm' : 'f', h);
       const [m, f] = head.sex === 'm' ? [head, mate] : [mate, head];
       kid.parents = [m.id, f.id];
       Kin.inherit(m, f, kid);
@@ -353,16 +358,18 @@ function around(g: Game, p: { x: number; y: number }, seed: number, r: number): 
   return Residents.standPoint(g, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d * 0.7);
 }
 
-/** 衛兵の持ち場：門の内側の両脇。門ごとに二人ずつ、衛兵の番号で門を割り振る。 */
+/** 衛兵の持ち場：門の内側。衛兵の番号で門を割り振る。 */
 function guardPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const gates = g.bOf(s).filter((b) => b.type === 'citygate').sort((a, b) => a.id - b.id);
   if (!gates.length) return null;
   const guards = g.rOf(s).filter((o) => o.role === 'guard').sort((a, b) => a.id - b.id);
   const i = guards.indexOf(r);
-  const gt = gates[Math.max(0, i) % gates.length], side = Math.floor(Math.max(0, i) / gates.length) % 2 ? 1 : -1;
+  // 門ごとに、一人目と二人目は両脇、三人目からは一列奥に立つ（同じ所に重ならない）。
+  const row = Math.floor(Math.max(0, i) / gates.length);
+  const gt = gates[Math.max(0, i) % gates.length], side = row % 2 ? 1 : -1, back = 46 + Math.floor(row / 2) * 22;
   const h = g.world.holy, a = Math.atan2(gt.y - h.y, gt.x - h.x);
   const tx = -Math.sin(a), ty = Math.cos(a);
-  return Residents.standPoint(g, gt.x - Math.cos(a) * 46 + tx * side * 26, gt.y - Math.sin(a) * 46 + ty * side * 26);
+  return Residents.standPoint(g, gt.x - Math.cos(a) * back + tx * side * 26, gt.y - Math.sin(a) * back + ty * side * 26);
 }
 
 function setTask(g: Game, r: Resident, kind: Task['kind'], p: { x: number; y: number }, targetId = -1, len = 10): void {
@@ -596,6 +603,11 @@ function houseCouples(g: Game, s: Settlement): void {
   }
 }
 
+/** 同じ家に住む十五に満たない子がいるか（誓いの役目に就くと、子を残して聖域に入ることになる）。 */
+function youngAtHome(g: Game, r: Resident): boolean {
+  return r.children.some((id) => { const c = g.resident(id); return !!c && c.alive && c.age < 15 && c.homeId === r.homeId; });
+}
+
 /** 役目ごとの人数（住民を置いた時の数。衛兵は門の数で決まる）。 */
 function roleWant(g: Game): [HolyRole, number][] {
   return [['archbishop', 1], ['priest', 2], ['monk', 6], ['bellringer', 1], ['gravekeeper', 1], ['templar', 6], ['guard', g.world.holy.plan.gates.length * 2], ['merchant', 4], ['baker', 2], ['carpenter', 3]];
@@ -617,7 +629,7 @@ function refill(g: Game, s: Settlement): void {
   for (let pass = 0; pass < 2; pass++) for (const [role, want] of roleWant(g)) {
     for (let n = g.rOf(s).filter((r) => r.role === role).length; n < want; n++) {
       // 誓いの役目には、連れ合いのいない者だけが就く（家族を残して聖域に入らない）。
-      const pool = g.rOf(s).filter((r) => r.role === (FROM[role] ?? 'townsfolk') && r.age >= 16 && !Residents.isOld(r) && !(VOWED.has(role) && r.spouseId != null && g.resident(r.spouseId)?.alive));
+      const pool = g.rOf(s).filter((r) => r.role === (FROM[role] ?? 'townsfolk') && r.age >= 16 && !Residents.isOld(r) && !(VOWED.has(role) && (g.resident(r.spouseId)?.alive || youngAtHome(g, r))));
       // 上の役目へは年長の者から、町の人からは若い者から。
       const r = pool.sort((a, b) => (FROM[role] ? b.age - a.age : a.age - b.age) || a.id - b.id)[0];
       if (!r) break;
@@ -663,9 +675,9 @@ export function admit(g: Game, r: Resident): void {
   setRole(r, 'newcomer');
   r.newDay = g.clock.day;
   r.homeId = null;
-  // 本門の内に身を寄せる（着いた所によらず、門前の区画で暮らす）。
+  // 本門の内に身を寄せる。止めた区画なら門の下へ入れ（下）、動いている区画なら自分で本門まで歩く（目の前で跳ばない）。
   const s = g.settlement(r.sid), gate = s && mainGate(g, s);
-  if (gate) { const p = inward(g, gate, 80); r.x = p.x; r.y = p.y; }
+  if (gate && !live(g, r)) { const p = inward(g, gate, 80); r.x = p.x; r.y = p.y; }
   g.note(r, `${g.settlement(r.sid)?.name ?? '聖都'}の門前に身を寄せ、施しを受けた。`);
   // 止めている区画なら、門の下に入れる（着いた所で立ったまま止めない）。
   if (!live(g, r)) fold(g, r);
@@ -684,7 +696,8 @@ export function entomb(g: Game, r: Resident): boolean {
   const home = g.building(r.homeId);
   if (g.detailed.has(s.id) && live(g, r) && home && home.type === 'townhouse') {
     const at = Residents.doorSpot(g, home);
-    const mourners = g.rOf(s).filter((o) => o !== r && o.inside == null && (o.role === 'gravekeeper' || o.role === 'monk')).slice(0, 3);
+    // 一人ずつ動いている墓守と修道士だけが来る（止めた区画の者に仕事を残すと、何日も後に祈りに出てしまう）。夜は来ない。
+    const mourners = g.night ? [] : g.rOf(s).filter((o) => o !== r && o.inside == null && (o.role === 'gravekeeper' || o.role === 'monk') && live(g, o)).slice(0, 3);
     for (const o of mourners) setTask(g, o, 'pray', around(g, at, o.id, 18), home.id, 15);
   }
   if (home && home.type === 'townhouse' && !g.residents.some((o) => o !== r && o.alive && o.homeId === home.id)) home.unlit = true;

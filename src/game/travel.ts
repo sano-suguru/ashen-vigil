@@ -223,7 +223,7 @@ function arrive(g: Game, r: Resident): void {
       r.x = t.tx;
       r.y = t.ty;
       r.path = [];
-      g.addLog(`門の外に流れ者が立っている。（${JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex, r.role)}の${r.name}）`, 'info');
+      g.addLog(`門の外に流れ者が立っている。（${(r.role ? '' : JOB_NAMES[r.job]) || personLabel(r.age, r.job, r.sex, r.role)}の${r.name}）`, 'info');
     }
     return;
   }
@@ -376,7 +376,7 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen && !s.holy);
   if (!living.length) return null;
-  // 聖都を目指す流れ者もいる（聖都は迎え入れる。§55）。生き残りの集落が一つもない世界の流れ者は、廃村へ向かう（§30）。
+  // 聖都を目指す流れ者もいる（聖都は迎え入れる。§55）。
   const to = g.rng.pick([...living, ...g.settlements.filter((s) => s.holy)]);
   for (let t = 0; t < 30; t++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(900, 1700);

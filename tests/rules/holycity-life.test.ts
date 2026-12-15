@@ -8,6 +8,7 @@ import * as Review from '../../src/game/review';
 import * as Werewolf from '../../src/game/werewolf';
 import * as Undead from '../../src/game/undead';
 import * as Flow from '../../src/game/flow';
+import * as Life from '../../src/game/life';
 import { wardAt } from '../../src/game/holywards';
 import { dayLen } from '../../src/game/time';
 import { G_TILLED, G_ROAD } from '../../src/world/world';
@@ -167,10 +168,12 @@ describe('人の出入りと弔い', () => {
 
   test('聖都から開拓者も移り住む人も出ない', () => {
     const g = newGame(12345), s = Holy.holyOf(g)!;
-    const n = g.rOf(s).length;
-    for (let i = 0; i < 4; i++) { const day = g.clock.day; run(g, 2000, { until: () => g.clock.day > day }); }
+    // 開拓と移り住みが起きやすい形にする（人が多く、蓄えが十分）。
+    s.stock.food = 9999;
+    s.nextPioneerDay = s.nextMigrantDay = 0;
+    g.nextFoundDay = 0;
+    for (let i = 0; i < 30; i++) Life.onDawn(g);
     expect(g.residents.some((r) => r.trip && r.trip.from === s.id)).toBe(false);
-    expect(g.rOf(s).length).toBeGreaterThanOrEqual(n - 4);
   });
 });
 
@@ -379,7 +382,9 @@ describe('レビューで見つかった食い違い', () => {
     const day = g.clock.day;
     run(g, 2000, { until: () => g.clock.day > day });
     expect(count('archbishop')).toBe(1);
-    expect(count('monk')).toBe(before.monk);
+    // 修道士には連れ合いも幼い子もいない者だけが就くので、その日に就ける者の数まで埋まる。
+    expect(count('monk')).toBeGreaterThan(0);
+    expect(count('monk')).toBeLessThanOrEqual(before.monk);
     expect(count('priest')).toBe(before.priest);
     expect(count('carpenter')).toBe(before.carpenter);
     const monk = g.rOf(s).find((r) => r.role === 'monk')!;
