@@ -103,12 +103,12 @@ export function canFall(g: Game, r: Resident, by: string): boolean {
 const FALL_CRY = ['うっ…！', 'ぐあっ…', 'やられた…！', '足が…！', 'まだ…', ''];
 const WEAK_CRY = ['助けてくれ…', '誰か…', 'ここだ…', '置いて行かないでくれ…', '…', '血が…止まらない…'];
 
-/** 住民が倒れ伏す（体力が尽きた）。最大体力を減らし、狙っていた屍者は狙い直す。 */
 /** 主に倒されたなら、その主の場所の ID（死因を、倒れた後に動かされても倒された場所で言うため）。 */
 function lordSiteAt(g: Game, by: string, x: number, y: number): number | undefined {
   return by === 'sourcelord' ? lordSiteNear(g, x, y)?.id : undefined;
 }
 
+/** 住民が倒れ伏す（体力が尽きた）。最大体力を減らし、狙っていた屍者は狙い直す。 */
 export function fall(g: Game, r: Resident, by: string): void {
   Watch.dropResident(g, r); // 高い所で倒れた者は、登り口に落ちる
   r.hp = 0;
