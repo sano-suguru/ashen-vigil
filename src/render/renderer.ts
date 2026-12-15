@@ -518,6 +518,8 @@ export class Renderer {
   /** いま描いている人物の輪郭の色（輪郭を出さない時は null）と、それが主人公か。 */
   private figTint: string | null = null;
   private figHero = false;
+  /** 水の中に立つ者の足元に水面の輪を描くか（体に重ねる残像は、体と同じだけ沈めて輪は描かない）。 */
+  private wadeRings = true;
   /** いま描いている人物の輪郭の濃さ（穢れの樹は攻めている間だけ出す。設計書 §28）。 */
   private figAlpha = 1;
   /** いま描いている物が、人物を隠す背の高い物か。 */
@@ -4068,6 +4070,7 @@ export class Renderer {
 
   /** 水面の輪の半分（back は奥の上の弧、でなければ手前の下の弧）。点で描く（線を引くとぼやける）。 */
   private wadeRing(cx: number, cy: number, rx: number, ry: number, px: number, alpha: number, back: boolean): void {
+    if (!this.wadeRings) return;
     const ctx = this.ctx;
     ctx.globalAlpha = (back ? 0.35 : 0.55) * alpha;
     ctx.fillStyle = back ? '#9fb4b2' : '#c4d4d0';
@@ -4406,12 +4409,11 @@ export class Renderer {
       const tr = u < 1 ? heavyTrail(body, step) : null;
       if (tr) {
         // 軌跡だけの絵なので、体として扱わない（主人公の形に抜かず、物陰の輪郭・面の向き・水面の輪も描かない）。
-        // 水の中では、体の絵が沈むのと同じだけ下げる（打つフレームの軌跡は体と一緒に沈むので、残像だけ浮いて見えないように）。
-        const soak = this.game ? this.game.world.soakAt(k.x + jx, k.y + jy) : 0;
+        // 水の中では体と同じだけ沈める（打つフレームの軌跡は体と一緒に沈むので、残像だけ浮いて見えないように）。
         const tint = this.figTint, hero = this.figHero, nrm = this.normalsOn;
-        this.figTint = null; this.figHero = false; this.normalsOn = false;
-        this.drawSprite(tr, k.x + jx, k.y + jy, soak > 0.04 ? -soak * WADE_SINK : 0, 0.85 * (1 - u) * (1 - u), false, 1, false);
-        this.figTint = tint; this.figHero = hero; this.normalsOn = nrm;
+        this.figTint = null; this.figHero = false; this.normalsOn = false; this.wadeRings = false;
+        this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false);
+        this.figTint = tint; this.figHero = hero; this.normalsOn = nrm; this.wadeRings = true;
       }
     }
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
