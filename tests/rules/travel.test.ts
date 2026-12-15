@@ -1,5 +1,5 @@
 // 届ける・道中を守る（設計書 §5・§14）：ほかの集落に手渡しで納める・食料を受け取る・運べる量・
-// 流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
+// 流れ者の道中を守る・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
@@ -103,6 +103,33 @@ describe('道中を守る', () => {
     expect(w.sid).toBe(-1);
     expect(w.trip?.follow).toBeFalsy();
     expect(w.trip?.to).not.toBe(g.home.id);
+  });
+
+  test('行き先のない旅・行き先へ歩いて行けない旅は、守れない', () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    const w = Travel.spawnWanderer(g)!;
+    Travel.startTrip(g, w, 'wanderer', undefined, w.x, w.y);
+    expect(Travel.follow(g, w, true)).toContain('行き先を決めかねている');
+    moat(g, b);
+    Travel.startTrip(g, w, 'wanderer', b, b.x, b.y);
+    expect(Travel.follow(g, w, true)).toContain('歩いて行けない');
+    expect(w.trip?.follow).toBeFalsy();
+  });
+
+  test('守っている間に行き先が落ちたら、守るのをやめる', () => {
+    const g = newGame();
+    toDay(g);
+    const other = fencedOf(g);
+    const w = Travel.spawnWanderer(g)!;
+    Travel.startTrip(g, w, 'wanderer', other, other.x, other.y);
+    teleport(g, g.home.x + 300, g.home.y);
+    w.x = g.body.x + 10; w.y = g.body.y; w.path = [];
+    Travel.follow(g, w, true);
+    other.fallen = true;
+    run(g, 1);
+    expect(w.trip?.follow).toBeFalsy();
   });
 
   test('流れ者の道中を守れる（後についてくる）', () => {
