@@ -31,6 +31,7 @@ import { fullName } from './kin';
 import { tally } from './tally';
 import { townLabel } from '../world/history';
 import * as Wx from './weather';
+import { CHAPEL_GEAR } from './oath';
 
 /** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
 function townOf(g: Game, id: number): string {
@@ -311,6 +312,7 @@ export function rise(g: Game, c: Corpse): void {
   if (near) {
     const u = g.spawnUndead(knight ? 'deadknight' : 'zombie', c.x, c.y, -1);
     u.rid = r.id;
+    if (knight) u.gear = { ...(c.gear ?? CHAPEL_GEAR) };
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
@@ -498,7 +500,7 @@ export function epitaph(g: Game, id: number): string {
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
-  return `${fullName(r)}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
+  return `${fullName(r)}　${(r.role && r.age >= 15 ? undefined : WORK_OF[r.age < 15 ? 'child' : r.job]) ?? personLabel(r.age, r.job, r.sex, r.role)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
 }
 
 const WORK_OF: Record<string, string> = {
@@ -605,7 +607,7 @@ export function risenName(g: Game, rid: number | undefined): string | null {
 
 /** 住民の仕事の名（墓碑の言葉に使う）。 */
 export function jobWord(r: Resident): string {
-  return JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex);
+  return (r.role ? '' : JOB_NAMES[r.job]) || personLabel(r.age, r.job, r.sex, r.role); // 聖都の住民は役目の名で
 }
 
 /** 沼の水たまりの近くか（溺れ屍が現れる所）。 */

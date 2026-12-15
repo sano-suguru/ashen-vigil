@@ -37,12 +37,18 @@ export interface PostParams {
   grade: number;
   /** 明るい所を暖色へ寄せる強さ 0..1（冬は 0：雪が黄ばまないように）。 */
   gradeWarm: number;
+  /** 色を抜く強さ 0..1（主人公が死んだ瞬間。src/game/deathmoment.ts）。周辺も暗くする。 */
+  grey: number;
   /** 地面に落ちる雲の影（clouds.ts）。 */
   cloud: CloudParams;
   /** 水の流れの絵（renderer の buildFlowMap）。same は前のフレームと同じ絵か。null なら水の模様を動かさない。 */
   flow?: { cv: HTMLCanvasElement; same: boolean } | null;
   /** 人物の縁の光を見る隣の画素までの距離（画面の画素）。人物の大きさに合わせて窓の高さで決める（renderer の VIEW_REF_H）。 */
   rim: number;
+  /** 闇の中の死者の縁（月の側の淡い光）の強さ 0..1。死者の画素だけに、絵の色によらず足す。 */
+  foeRim: number;
+  /** 死者の光る目（焼いた絵の光る画素）の強さ 0..1。 */
+  foeEye: number;
   /** 画面の粒の濃さの倍率 0..1。粒は 1 画素より細かくできないので、画素の数の少ない画面では薄くして、基準の画面と同じざらつきに見せる。 */
   grainK: number;
 }
@@ -328,7 +334,7 @@ const FS: Record<string, string> = {
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
     // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
     uniform float emisOn, ldOn;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN, rim, grainK;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, grey, cK, taintN, rim, grainK, foeRim, foeEye;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
     uniform vec3 sun;
@@ -364,7 +370,11 @@ ${WATER}
     bool isGround(vec4 z){ return z.b > ${(254.5 / 255).toFixed(5)} && z.r > ${((ZCODE_R - 0.5) / 255).toFixed(5)}; }
     vec3 upright(vec4 z){ return isGround(z) ? vec3(0.5, 0.5, 1.) : z.rgb; }
     HP float liftOf(vec4 z){ return floor(z.r * 255. + 0.5) - ${ZCODE_R.toFixed(1)} + floor(z.g * 255. + 0.5) / 256.; }
-    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
+    // 死者の画素（体と光る画素）も人物の画素に入る（renderer.ts の undeadNormal。上向きだけを人物の目印から下げた値）。
+    // 上向きは、光る画素の印から人物の目印までを切れ目なく受ける（四つの画素を混ぜた N では、目と体・死者と住民の境で間の値になる）。
+    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && n.z > ${(200 / 255 * 2 - 1 - 0.03).toFixed(4)} && n.z < 0.83; }
+    // 死者の印：0 はほか、1 は死者の体、2 は死者の光る画素（renderer.ts の undeadNormal）。混ぜずに画素の真ん中で引いた値で見る。
+    float foeCode(vec4 z){ return abs(z.r * 255. - 128.) < 3. && abs(z.g * 255. - 204.) < 3. ? (abs(z.b * 255. - 215.) < 3. ? 1. : abs(z.b * 255. - 200.) < 3. ? 2. : 0.) : 0.; }
     void main(){
       vec2 sv = uv;
       vec2 px = sv * res;
@@ -430,6 +440,13 @@ ${WATER}
 #endif
       vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash);
       if (emisOn > 0.) c += texture2D(emis, uv).rgb;
+      // 闇の中の死者：光る画素（目）は絵の色のまま足し、体は月の側（左上）の縁にだけ淡い光を足す。どちらも灯りの強さに掛けない
+      // （掛けると、灯りの外の暗い絵の上ではほとんど見えない）。面の向きの絵の印は描く順に重なるので、手前の建物や木に隠れた所には出ない。
+      if (foeRim + foeEye > 0.) {
+        float fc = foeCode(zc);
+        if (fc > 1.5) c += sc0 * foeEye * 2.2;
+        if (fc > 0.5 && foeRim > 0. && !isFigure(texture2D(nrm, uv - (1. / res) * rim).rgb * 2. - 1.)) c += vec3(0.16, 0.21, 0.34) * foeRim;
+      }
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
@@ -480,12 +497,14 @@ ${WATER}
       }
       c = c / (1. + max(c - 1., 0.));
       c = mix(c, c * c * (3. - 2. * c), 0.22);
+      // 主人公が死んだ瞬間：色を抜き、灰はわずかに温かく（冷たい青にしない。弔いの灰の色）。
+      if (grey > 0.) c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(1.02, 0.99, 0.94), grey);
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
       HP vec2 vq = floor(gl_FragCoord.xy / vigPx);
       // 網点は地面の画素だけ（雲の影と同じ）。ほかはなめらかなまま。
-      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * (0.9 + grey * 0.4);
       c *= 1. - (dg ? banded(vg, 0.06, bayer4(mod(vq, 4.))) : vg);
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
@@ -718,8 +737,8 @@ export class Post {
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water }, {
       cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
       ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.width, nrm.height], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });

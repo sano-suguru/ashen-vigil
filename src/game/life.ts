@@ -7,7 +7,7 @@ import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
-import { ringLv, ringSegs } from './ring';
+import { ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
 import * as Village from './village';
@@ -30,6 +30,7 @@ import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import * as Watch from './watch';
+import * as Holy from './holy';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -54,6 +55,7 @@ export function updateDetail(g: Game, force: boolean): void {
   // 時が流れている間は、すべての集落を数字で進める（§26 D）。
   if (g.flowing) {
     for (const s of g.settlements) if (g.detailed.has(s.id)) fold(g, s);
+    Holy.setLive(g, Holy.holyOf(g), new Set());
     return;
   }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
@@ -64,11 +66,14 @@ export function updateDetail(g: Game, force: boolean): void {
     .sort((a, b) => a.d - b.d);
   let total = 0;
   const want = new Set<number>();
+  // 聖都は、主人公のいる区画と隣だけを一人ずつ動かす（設計書 §56）。数えるのも、その区画の住民だけ。
+  let wards = new Set<number>();
   cands.forEach(({ s, d }, i) => {
     const on = g.detailed.has(s.id);
     const inside = on ? d < DETAIL_FAR : d < DETAIL_NEAR;
     if (!inside) return;
-    const n = g.rOf(s).length;
+    if (s.holy) wards = Holy.liveWards(g, s, k);
+    const n = s.holy ? Holy.liveCount(g, s, wards) : g.rOf(s).length;
     if (i > 0 && total + n > DETAIL_CAP) return;
     total += n;
     want.add(s.id);
@@ -79,6 +84,8 @@ export function updateDetail(g: Game, force: boolean): void {
     if (on && !want.has(s.id)) fold(g, s);
     else if (!on && want.has(s.id)) unfold(g, s, force);
   }
+  const hs = Holy.holyOf(g);
+  Holy.setLive(g, hs, hs && want.has(hs.id) ? wards : new Set());
   updateSeen(g);
 }
 
@@ -92,7 +99,10 @@ function fold(g: Game, s: Settlement): void {
   for (const r of g.rOf(s)) {
     // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない。§36）。
     Watch.dropResident(g, r);
+    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない。§56）。
+    const toMarket = r.task?.kind === 'market';
     if (r.carrying) Residents.deposit(g, r);
+    if (toMarket) { const home = Residents.shelterOf(g, r, s); if (home) Residents.enter(g, r, home); }
     if (r.task?.kind === 'build' || r.task?.kind === 'forge') r.task = null;
     r.task = null;
     r.path = [];
@@ -138,7 +148,7 @@ export function update(g: Game, dt: number): void {
   const step = g.abstractT;
   g.abstractT = 0;
   for (const s of g.settlements) {
-    // 聖都の暮らしは、まだ数字で進めない（住民を置く時に、区画ごとの進め方と一緒に作る）。
+    // 聖都は区画ごとに進め、数字の分は夜明けに holy.ts で進める（設計書 §56）。
     if (s.fallen || s.holy || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
   }
@@ -259,7 +269,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
   const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.1 + fires * 0.4;
+  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(s)) * 10 + towers * 1.1 + fires * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
@@ -454,7 +464,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    // 聖都からは開拓者も移り住む人も出ない（人の出入りは、聖都の暮らしを作る時に決める）。
+    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ。設計書 §56）。
     if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
@@ -530,7 +540,9 @@ function maybeMigrate(g: Game, s: Settlement): void {
   const target = g.settlements
     .filter((o) => !o.fallen && !o.holy && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
-    .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+    .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0]
+    // 移り住む先のない混んだ集落からは、近くの聖都へ移り住む（聖都は迎えるだけ。§56）。
+    ?? (crowded ? g.settlements.find((o) => o.holy && dist(o.x, o.y, s.x, s.y) < 2600 && Holy.hasRoom(g, o) && canReach(g, s.x, s.y, o)) : undefined);
   if (!target) return;
   if (!crowded && !g.rng.chance(0.25)) return;
   const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16).sort(() => g.rng.next() - 0.5)[0];

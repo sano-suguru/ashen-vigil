@@ -7,9 +7,9 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, outward = outward_, nearestSettlement = nearestSettlement_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
@@ -36,7 +36,7 @@ import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
 import { HURT_T } from './motion';
 import { resolveRaid, detailFocus } from './life';
@@ -46,7 +46,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { sourceUp } from './miasma';
-import { ringBell } from './settlement';
+import { ringBell, nearestSettlement as nearestSettlement_ } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
@@ -251,15 +251,95 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
 
+function inWorld(x: number, y: number): boolean {
+  return x >= 8 && y >= 8 && x <= WORLD_W - 8 && y <= WORLD_H - 8;
+}
+
+/** 足元が塞がった屍者が踏み出せるか：世界の内で、柵・石壁・門でなければ、塞がったマスへも踏み出せる。 */
+function trappedStep(g: Game, x: number, y: number): boolean {
+  if (!inWorld(x, y)) return false;
+  const v = g.world.nav[g.world.cellOf(x, y)];
+  return v !== N_WALL && v !== N_GATE;
+}
+
+/** 柵の上から降ろす決まりに入らない者：宙を行く者と、自分では歩かない主たち。 */
+const WALL_SKIP: Partial<Record<UndeadKind, true>> = { crow: true, wraith: true, tree: true, bell: true, cart: true };
+
+/** 柵の上から降ろす先を探す広さ（マス）。柵・石壁の厚みより広く。 */
+const OFF_WALL_REACH = 5;
+
+/** 歩く屍者が柵・石壁・閉じた門のマスの上に立っているか。 */
+function footOnWall(g: Game, u: Undead): boolean {
+  const v = g.world.nav[g.world.cellOf(u.x, u.y)];
+  return v === N_WALL || v === N_GATE;
+}
+
+/** (x, y) の柵・石壁を建てた集落（持ち主の分からない壁なら、いちばん近い集落）。外は、この真ん中から遠い側。 */
+function wallHome(g: Game, x: number, y: number): Settlement | undefined {
+  const b = g.building(g.world.navOwner[g.world.cellOf(x, y)]);
+  return g.settlement(b?.sid) ?? nearestSettlement(g, x, y, (o) => !o.fallen);
+}
+
+/**
+ * 柵・石壁・閉じた門の上に立つ屍者を降ろすマス：壁を建てた集落の真ん中から、立っているマスより遠い空いたマスのうち、
+ * いちばん近い物（なければ -1）。歩かせて降ろすと、階段状に並ぶ柵のマスの角から内へ渡ってしまうので、マスで外を選んで置き直す。
+ */
+function offWallCell(g: Game, u: Undead): number {
+  const w = g.world, s = wallHome(g, u.x, u.y);
+  if (!s) return -1;
+  const k0 = w.cellOf(u.x, u.y), c0 = cellCenter(k0), d0 = Math.hypot(c0.x - s.x, c0.y - s.y);
+  const gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
+  let best = -1, bd = Infinity;
+  for (let dy = -OFF_WALL_REACH; dy <= OFF_WALL_REACH; dy++)
+    for (let dx = -OFF_WALL_REACH; dx <= OFF_WALL_REACH; dx++) {
+      const gx = gx0 + dx, gy = gy0 + dy;
+      if (gx < 1 || gy < 1 || gx >= GRID_W - 1 || gy >= GRID_H - 1) continue;
+      const k = gx + gy * GRID_W;
+      if (w.nav[k] !== N_FREE) continue;
+      const c = cellCenter(k);
+      // 真ん中から遠いだけでは足りない（まっすぐな柵に沿って横へ離れると、内のマスも遠くなる）。真ん中との間に壁があるマスだけ。
+      if (Math.hypot(c.x - s.x, c.y - s.y) <= d0 || !wallBetween(w, s.x, s.y, c.x, c.y)) continue;
+      const d = (c.x - u.x) ** 2 + (c.y - u.y) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
+  return best;
+}
+
+/** 柵の上に立つ屍者の一歩 (x, y) が、壁を建てた集落の内へ寄るか（立っているマスより真ん中に近いマスへ）。 */
+function inwardFromWall(g: Game, u: Undead, x: number, y: number): boolean {
+  const w = g.world, k = w.cellOf(x, y), k0 = w.cellOf(u.x, u.y);
+  if (k === k0) return false;
+  const s = wallHome(g, u.x, u.y);
+  if (!s) return false;
+  const c = cellCenter(k), c0 = cellCenter(k0);
+  return Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(c0.x - s.x, c0.y - s.y);
+}
+
+/** 屍者が (x, y) へ踏み出せるか。柵の上からは、内へ寄るマスへは踏み出さない（直した柵をすり抜けて入らないように）。 */
+function stepOk(g: Game, u: Undead, x: number, y: number, wallFoot: boolean, trapped: boolean): boolean {
+  if (wallFoot && inwardFromWall(g, u, x, y)) return false;
+  return trapped ? trappedStep(g, x, y) : passable(g, u, x, y);
+}
+
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
   // 飛ぶ者のほかは、絵の水際を越えて水へ踏み込まない（world.canWade）。
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
   // 水の中では足が重い（飛ぶ者のほか）。
   if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
+  // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、いちばん近い立てるマスへ向きを変え、
+  // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
+  // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
+  const foot = fly ? N_FREE : w.nav[w.cellOf(u.x, u.y)];
+  const trapped = foot !== N_FREE, wallFoot = foot === N_WALL || foot === N_GATE;
+  if (trapped) {
+    // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）。近くに立てるマスがなければ動かない（行き先へ向かうと、広く塞がった所を渡り切る）。
+    const o = outward(w, u.x, u.y, dx, dy);
+    if (o) [dx, dy] = o; else dx = dy = 0;
+  }
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { if (fly || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
-  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { if (fly || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  if (dx !== 0 && stepOk(g, u, u.x + dx, u.y, wallFoot, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && stepOk(g, u, u.x, u.y + dy, wallFoot, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (!moved && wet) {
     const s = w.shoreSlide(u.x, u.y, dx, dy);
@@ -479,6 +559,9 @@ export function hordeMul(g: Game, s: Settlement): number {
  */
 const RAID_SCALE = 0.65;
 
+/** 住民一人が引き寄せる死者の多さ（夜襲の大きさの倍率。5 人で前の倍率の下限の曲線と同じになる）。 */
+const POP_DRAW = 0.185;
+
 /**
  * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
  * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
@@ -492,7 +575,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
   const base = (2 + growth(age) + near * 0.5) * RAID_SCALE;
   const pop = g.rOf(s).length;
-  const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
+  // 死者は生きた者に引き寄せられるので、人の少ない集落ほど寄る群れも小さい。数人の村には、聖堂に籠もって夜明けまで持ちこたえられる
+  //   ほどしか来ない（大きな村と同じほど来ると、柵のない数人の村はただ落ちる）。5 人からは前と同じ。
+  const popF = Math.min(Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075)), pop * POP_DRAW);
   // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
@@ -2118,6 +2203,13 @@ export function update(g: Game, dt: number): void {
       if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
       if (u.burnT > 1.6 + (u.id % 7) * 0.3) kill(g, u, false);
       continue;
+    }
+    // 柵・石壁・閉じた門の上に立っている者（建つ・直す時にそこにいた）は、柵の外の空いたマスへ置き直す（直した柵が、内へ入る
+    // 抜け道にならないように。立っている壁を目の前の壁と見てかじり始めないように）。跳び越えている人狼と、這い出している者は除く。
+    // 外に空いたマスがなければ、いつもの動きに任せる（内へは踏み出さない。moveUndead）。
+    if (!WALL_SKIP[u.kind] && !u.hang && !u.emerge && !((u.hopT ?? 0) > 0) && footOnWall(g, u)) {
+      const k = offWallCell(g, u);
+      if (k >= 0) { const c = cellCenter(k); u.x = c.x; u.y = c.y; u.winding = false; }
     }
     // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
     if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }

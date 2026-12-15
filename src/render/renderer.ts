@@ -15,6 +15,7 @@ import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
+import { GLOW_ALPHA } from '../art/stack/kit';
 import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -67,10 +68,13 @@ function dodgeFrame(d: Dodge, facing: number): number {
   const fwd = d.vx * Math.cos(facing) + d.vy * Math.sin(facing) > 0.5 * Math.hypot(d.vx, d.vy);
   return (fwd ? 2 : 0) + (d.t < DODGE.time * 0.45 ? 0 : 1);
 }
+/** 月のない夜（雨・嵐・雪）に残す、闇の中の死者の縁の強さ（晴れた夜を 1 として）。 */
+const FOE_RIM_DARK = 0.35;
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Oath from '../game/oath';
+import * as DeathMoment from '../game/deathmoment';
 import * as Funeral from '../game/funeral';
 import * as Notice from '../game/notice';
 import * as Brawl from '../game/brawl';
@@ -370,6 +374,8 @@ const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520,
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
+  /** 写真モード（設計書 §57。main が ui/photo.ts から立てる）：吹き出し・名札・浮かぶ文字・棒・操作の印・建物の裏の縁取りを描かない。 */
+  photo = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
   /** 雪の溶ける暖かい所と、雪の残る建物の陰と、それを数えた時の様子（warmSpots）。 */
@@ -461,6 +467,10 @@ export class Renderer {
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private unmarkedNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private undeadNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  private undeadGlowNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  /** いま描いている絵が、闇の中で縁と目の見える死者か（drawUndead の間だけ立つ。仕上げの post.ts が面の向きの絵の印で見分ける）。 */
+  private figFoe = false;
   private emergeCasts = new WeakMap<HTMLCanvasElement, Map<string, Sprite>>();
   private canvasIds = new WeakMap<HTMLCanvasElement, number>();
   private nextCanvasId = 0;
@@ -1010,6 +1020,7 @@ export class Renderer {
         moon: dk * byWeather(wxw, MOON_WEATHER) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
+        grey: DeathMoment.now(g).grey,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
         flow,
@@ -1017,6 +1028,9 @@ export class Renderer {
         rim: Math.max(3 * this.viewK, 1 / this.nrmK),
         // 粒の大きさは画面の 1 画素のまま。基準より画素の粗い画面では、粗くなった分だけ薄くする。
         grainK: Math.min(1, this.viewK),
+        // 闇の中の死者の縁は月の側の光なので、月と同じく晴れた夜に強く、深い森で弱い。月のない夜も無くしはしない（闇の中に何かいることは読めるように）。
+        foeRim: dk * (FOE_RIM_DARK + (1 - FOE_RIM_DARK) * byWeather(wxw, MOON_WEATHER)) * (1 - this.atmo.dark * 0.5),
+        foeEye: dk,
       }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame, emisEmpty: !this.emisUsed });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
@@ -1027,6 +1041,16 @@ export class Renderer {
       if (g.lightning > 0) {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      }
+      // 主人公が死んだ瞬間の色抜き（強さは WebGL の仕上げと同じ。灰の温かみと周辺を暗くする分は付けない）。
+      const grey = DeathMoment.now(g).grey;
+      if (grey > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'saturation';
+        ctx.globalAlpha = grey;
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.restore();
       }
       this.drawVignette();
       pm('闇（エフェクト：切）');
@@ -1040,15 +1064,19 @@ export class Renderer {
     this.drawRain(g, dt);
     this.drawSnow(g, dt);
     o.imageSmoothingEnabled = false;
-    this.endXray(o);
+    const ph = this.photo;
+    if (!ph) this.endXray(o);
     pm('物の裏の人物');
     if (g.body.down && !g.body.dead) this.drawFading(g, ex.time);
-    for (const d of this.deferred) d();
-    if (!sc) this.drawTextFx(g);
-    this.drawBubbles(g, ex);
-    if (!sc) this.drawMarks(g, ex);
-    this.drawPrompt(ex);
-    this.drawTracker(g, ex);
+    // 名札と棒（体力・構え・作業・荷）は、どれも deferred から描く。
+    if (!ph) {
+      for (const d of this.deferred) d();
+      if (!sc) this.drawTextFx(g);
+      this.drawBubbles(g, ex);
+      if (!sc) this.drawMarks(g, ex);
+      this.drawPrompt(ex);
+      this.drawTracker(g, ex);
+    }
     this.drawFps(performance.now() - t0, realDt);
     this.drawProf();
     this.ctx = this.sctx;
@@ -2049,7 +2077,7 @@ export class Renderer {
     this.drawTrails(g);
     this.drawPrints(g);
     const ha = heroAloft(g);
-    if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
+    if (ha && ha.draw > 0 && ha.tx != null && !this.photo) this.drawLanding(g);
   }
 
   /**
@@ -4111,7 +4139,7 @@ export class Renderer {
     this.figTint = tint; this.normalsOn = was;
     if (was && ctx === this.sctx) {
       this.nctx.save(); this.nctx.clip(path);
-      this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
+      this.drawNormal(this.figFoe ? this.undeadNormal(sp.canvas, false) : this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
       this.nctx.restore();
     }
     ctx.restore();
@@ -4153,6 +4181,33 @@ export class Renderer {
     this.drawSpriteAt(sp, s.x, s.y, k, 1, false);
     this.figTint = tint; this.normalsOn = was;
     if (was && this.ctx === this.sctx) this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, 1);
+  }
+
+  /**
+   * 死者の面の向きの絵：体は死者の目印（人物の目印から上向きだけを下げた値）、光る画素（kit.ts の GLOW_ALPHA）は光る目印で塗る。
+   * body が偽なら体は目印なし（這い出す途中。unmarkedNormal と同じ）で、光る画素だけに印を付ける。
+   */
+  private undeadNormal(src: HTMLCanvasElement, body: boolean): HTMLCanvasElement {
+    const map = body ? this.undeadNormals : this.undeadGlowNormals;
+    let c = map.get(src);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    // 絵の画素を一度だけ読み、形の透けぐあいのまま目印の色で塗る（spriteNormal の source-in と同じ結果）。
+    const from = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
+    const img = x.createImageData(c.width, c.height), d = img.data;
+    const g = body ? 204 : 214, b = body ? 215 : 230;
+    for (let i = 0; i < from.length; i += 4) {
+      const a = from[i + 3];
+      if (!a) continue;
+      const glow = a === GLOW_ALPHA;
+      d[i] = 128; d[i + 1] = glow ? 204 : g; d[i + 2] = glow ? 200 : b; d[i + 3] = glow ? 255 : a;
+    }
+    x.putImageData(img, 0, 0);
+    map.set(src, c);
+    return c;
   }
 
   /** 人物の面の向きの絵と同じ向きで、人物の目印（post.ts の isFigure）から外した色の絵。照らされ方は人物と変わらず、縁の光だけが付かない。 */
@@ -4244,7 +4299,7 @@ export class Renderer {
     if (alpha < 1) ctx.globalAlpha = alpha;
     const dx = Math.round(sx - sp.ax * k), dy = Math.round(sy - sp.ay * k);
     if (!extra) { ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k); ctx.globalAlpha = 1; return; }
-    if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
+    if (this.normalsOn) this.drawNormal(this.figFoe ? this.undeadNormal(sp.canvas, true) : this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figHero && ctx === this.sctx) {
@@ -4319,7 +4374,7 @@ export class Renderer {
     if (r.down) {
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
       if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
-      if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
+      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
@@ -4327,6 +4382,7 @@ export class Renderer {
 
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
   private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
+    if (this.photo) return; // 頭の上の印（運ぶ資源の箱・体力の棒・見守る人の三角）は、どれも遊ぶための印
     let zt = z0 + residentTopOf(r) + 3;
     if (r.carrying) {
       const s = this.cam.toScreen(x, y, zt + 1);
@@ -4364,6 +4420,7 @@ export class Renderer {
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {
       const a = undeadAlpha(u);
+      this.figFoe = !dead;
       for (let i = u.segs.length; i >= 1; i--) {
         const p = u.segs[i - 1], q = i === 1 ? u : u.segs[i - 2];
         const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
@@ -4371,6 +4428,7 @@ export class Renderer {
         if (!dead) this.shadow(p.x, p.y, 2.5, 0.25);
         this.drawSprite(wormSegFigure(i, viewStep(worldStep(Math.atan2(dy, dx)), this.cam.angle), Math.floor(u.anim * 8), dead), p.x - (dy / l) * w, p.y + (dx / l) * w, 0, a, u.hurtT / 0.2);
       }
+      this.figFoe = false;
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
     // 地面の下から這い出している者（rise は 0 で土の下、1 で這い出しきる）。足元に影は落とさない（まだ土の中にいる）。
@@ -4465,7 +4523,7 @@ export class Renderer {
     // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
-    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
+    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
@@ -4475,12 +4533,15 @@ export class Renderer {
     // 這い出す者は、姿ごとに決まった深さまで絵を沈める（土の縁をつかむ間は、両手が土の線に着く深さ）。
     const md = emerging ? emergeMound(u.kind, rise) : null;
     const sink = em ? Math.max(0, em.sink - (md?.rim ?? 0)) * (boss?.scale ?? 1) : 0;
-    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id && !this.photo) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     // 足元で盛り上がる土：割れた輪は奥の半分を体の後ろに、手前の半分を前に描く（手前の土が体の切り口を隠す）。
     const mst = md ? viewStep(worldStep(u.id * 2.4), this.cam.angle) : 0;
     if (md?.stage === 'open') this.drawSoil(moundFigure('open', 'back', md.size, md.lift, mst), u.x, u.y, boss?.scale ?? 1);
+    // 闇の中の縁と光る目。潜む枝絡みと、根の予兆までの穢れの樹は出さない（目で居場所が透けると、現れる驚きが消える）。
+    this.figFoe = !dead && !u.lurk && (u.kind !== 'tree' || (u.shown ?? 0) > 0);
     if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
     else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
+    this.figFoe = false;
     const front = md ? moundFigure(md.stage, md.stage === 'open' ? 'front' : 'all', md.size, md.lift, mst) : null;
     if (front) this.drawSoil(front, u.x, u.y, boss?.scale ?? 1);
     // 形の影を落とすのは、地に立つ者だけ（宙の鴉・死霊・吊られ屍・長虫の節は足元の丸い影のまま）。木の影に紛れている枝絡みは、影でも居場所を見せない。

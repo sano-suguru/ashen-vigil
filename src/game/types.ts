@@ -119,6 +119,10 @@ export interface Down {
 
 export interface Resident {
   id: number;
+  /** 聖都の住民の役目（設計書 §56）。聖都の外の住民は持たない。姿は job で描く。 */
+  role?: import('./holy').HolyRole;
+  /** 門前に身を寄せた日（聖都に着いた流れ者。家を得て町の人になれば消える。§56）。 */
+  newDay?: number;
   /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
   sid: number;
   /** 旅（開拓・移り住み・流れ者）。 */
@@ -420,7 +424,7 @@ export interface Trip {
   camp?: boolean;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch' | 'market';
 
 export interface Task {
   kind: TaskKind;
@@ -557,6 +561,8 @@ export interface Undead {
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
   rid?: number;
+  /** 集落の騎士が起き上がった屍騎士の、亡骸と共にあった剣と鎧の段（絵だけ。強さは変えない）。 */
+  gear?: { sword: number; armor: number };
   /** 土地ごとの変わり種。 */
   variant?: UndeadVariant;
   /** 枝絡み：木の間に潜んでいる。 */
@@ -888,7 +894,9 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** 柵の輪の段（RING_RADII の添え字）。 */
+  /** これまでに立てた柵の輪の半径（小さい順）。ringLv・ringGrow・壁の ringLv はその添え字。 */
+  ringRadii: number[];
+  /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */
   ringGrow?: number;
@@ -902,6 +910,12 @@ export interface Settlement {
    * 夜襲も大群も来ず、落ちない（いまの段階）。
    */
   holy?: boolean;
+  /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§56）。 */
+  marketDay?: number;
+  /** その日に市へ運んでいる農夫（§56）。 */
+  marketRid?: number;
+  /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §56）。 */
+  mend?: { id: number; work: number };
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;

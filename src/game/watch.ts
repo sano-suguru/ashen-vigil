@@ -6,7 +6,7 @@ import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
-import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
+import { ringR, ringSegs, ringTier, wallLv, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
@@ -32,11 +32,13 @@ export const POSTS = [2, 3, 4];
 export const ALARM_QUIET = 10;
 /** 警鐘の時、聖堂へ移る子ども・老人の家の広さ（破れ目から）。 */
 export const ALARM_SHELTER_R = 140;
+/** 柵のない村で、聖堂の戸口から守り手が集まる所までの距離（戸口の前の道に立つ）。 */
+export const DOOR_GUARD = 18;
 /** 夜番が持ち場から戦いに出る広さ（見張りと同じ）。 */
 export const POST_R = 95;
 
 /** 集落に、立ち上がった柵・石壁があるか（夜番を立てる柵があるか）。 */
-function fenced(g: Game, s: Settlement): boolean {
+export function fenced(g: Game, s: Settlement): boolean {
   return g.bOf(s).some((b) => isWall(b.type) && b.progress >= 1);
 }
 
@@ -56,7 +58,7 @@ export function dutyOf(g: Game, s: Settlement): number[] {
   const rids: number[] = [];
   if (fenced(g, s) && !s.fallen) {
     const watchmen = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
-    const need = Math.max(0, POSTS[ringLv(s)] - watchmen);
+    const need = Math.max(0, POSTS[ringTier(s)] - watchmen);
     const served = g.watchServed;
     const cand = g.rOf(s).filter((r) => canWatch(g, r) && served.get(r.id)?.last !== day - 1)
       .sort((a, b) => (served.get(a.id)?.n ?? 0) - (served.get(b.id)?.n ?? 0) || a.id - b.id);
@@ -692,8 +694,12 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
  */
 export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Building): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
+  // 柵のない村は、破れ目へではなく聖堂の戸口の前へ集まって守り、ほかの者は皆で聖堂に籠もる。
+  //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
+  const ch0 = fenced(g, s) ? undefined : chapelOf(g, s);
+  const rally = ch0 && isStanding(ch0) ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
   const cur = g.watchAlarm.get(s.id);
-  const a = { ...cur, x, y, quiet: 0 };
+  const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
   // 叫んだ破れ目を覚え、同じ所かを位置で見分ける：柵・門は近ければ同じ所（隣り合う柵が順に破れても続きとみなし、続きも覚える）、
   //   家・聖堂は建物そのもの。同じ種類（柵・門・家・聖堂）どうしで比べる。叫ばずに流した破れ目は覚えない（後でまた破られたら叫ぶ）。
@@ -713,12 +719,16 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
   g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && !g.watchSpent.has(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
+  //   柵のない村では、起きて戸口を守る大人のほかは、どの家の人も聖堂へ移る（家では一軒ずつ崩されて、籠もった家族ごと殺される）。
   if (ch && isStanding(ch)) {
+    const roused = g.watchRoused.get(s.id);
     for (const b of g.bOf(s)) {
-      if (b === ch || b.type !== 'house' || !b.occupants.length || dist(b.x, b.y, x, y) > ALARM_SHELTER_R) continue;
+      if (b === ch || b.type !== 'house' || !b.occupants.length) continue;
+      if (!ch0 && dist(b.x, b.y, x, y) > ALARM_SHELTER_R) continue;
       for (const id of [...b.occupants]) {
         const r = g.resident(id);
-        if (!r || r.age >= 15) continue;
+        if (!r || r.id === g.heroRid || roused?.has(r.id) || duty.includes(r.id)) continue;
+        if (!ch0 && r.age >= 15) continue;
         g.watchMove.push({ rid: r.id, to: ch.id });
       }
     }
@@ -1270,7 +1280,7 @@ export function perchStep(g: Game, e: Aloft, x: number, y: number): { x: number;
   const s = g.settlement(b.sid);
   if (!s) return null;
   const R = Math.hypot(b.x - s.x, b.y - s.y) || 1;
-  const seg = (Math.PI * 2) / ringSegs(wallLv(b, s)); // 壁一枚ぶんの向き
+  const seg = (Math.PI * 2) / ringSegs(s, wallLv(b, s)); // 壁一枚ぶんの向き
   const a = Math.atan2(y - s.y, x - s.x);
   if (Math.abs(angleDiff(a, Math.atan2(b.y - s.y, b.x - s.x))) > WALK_SEGS * seg) return null;
   const px = s.x + Math.cos(a) * R, py = s.y + Math.sin(a) * R;

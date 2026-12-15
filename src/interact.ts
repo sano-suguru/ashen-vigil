@@ -379,7 +379,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
   const body: string[] = [];
   if (c.bones) body.push('運ばれてきた骨。弔えば、元の場所の穢れが減る。');
   else if (c.knight) body.push('錆びた鎧の騎士の亡骸。兜の奥は空っぽで、色褪せた陣羽織にだけ、かつての紋章が残っている。');
-  else if (r) body.push(`${personLabel(r.age, r.job, r.sex)}の${r.name}。${r.deathDay}日目に死んだ。${r.deathCause ?? ''}。`);
+  else if (r) body.push(`${personLabel(r.age, r.job, r.sex, r.role)}の${r.name}。${r.deathDay}日目に死んだ。${r.deathCause ?? ''}。`);
   if (c.infected) body.push('傷口が黒ずんでいる。感染で死んだ者は、焼かなければならない。');
   const day = g.clock.day;
   if (c.riseDay >= 1e8) body.push(c.bones ? '弔う者を待っている。' : 'もう起き上がることはない。だが、弔う者を待っている。');
@@ -405,7 +405,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
 function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const r = g.resident(rm.rid);
   const t = g.world.history.towns.find((o) => o.id === rm.town);
-  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
+  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex, r.role)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
   const why = g.body.corpse != null ? 'もう一人を担いでいる' : '';
@@ -581,7 +581,7 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(`${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}の流れ者。`, storyOf(r));
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
   } else if (t.kind === 'migrant') {
-    body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex)}。`);
+    body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex, r.role)}。`);
     body.push(t.follow ? `「${Hero.youCall(g)}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');
   } else {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
@@ -682,7 +682,7 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
   if (r.infectedDay != null) status.push(`感染している（${Funeral.infectionLeft(g, r) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, r)}日`}。司祭と薬草で治る）`);
   if (r.satiety < 30) status.push('飢えている');
   const where = bound ? '' : `${s.name}の`;
-  ui.dialog(`${Kin.fullName(r)}　${where}${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(asks ? [] : ['（頼み事ができるのは、自分の集落の住民だけだ。「話す」が 30 になれば、ほかの集落でも頼める。）'])], opts);
+  ui.dialog(`${Kin.fullName(r)}　${where}${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(asks ? [] : ['（頼み事ができるのは、自分の集落の住民だけだ。「話す」が 30 になれば、ほかの集落でも頼める。）'])], opts);
 }
 
 function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
@@ -750,7 +750,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     opts.push({ label: b.progress < 1 ? '建てるのを手伝う' : '直す', disabled: !!why, note: why ? `　― ${why}` : `（「建てる」${Math.floor(skill(Hero.heroOf(g), 'build'))}）`, action: () => { const w = Work.startBuild(g, b); if (w) ui.toast(w); close(ui, g); } });
   }
   if (b.occupants.length) {
-    const names = b.occupants.map((id) => g.resident(id)).filter((r): r is Resident => !!r).map((r) => `${r.name}（${personLabel(r.age, r.job, r.sex)}）`);
+    const names = b.occupants.map((id) => g.resident(id)).filter((r): r is Resident => !!r).map((r) => `${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）`);
     body.push(`中にいる者：${names.join('、')}`);
   } else if (b.type === 'house' || b.type === 'chapel' || b.type === 'storehouse') body.push('中には誰もいない。');
   if (b.type === 'house') {
