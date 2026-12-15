@@ -26,7 +26,7 @@ export interface Mat {
   r: Ramp;
   /** 光の当たり方によらない色（目・暗い穴）。 */
   flat?: number;
-  /** 光る（夜でも暗くならない物。今は flat と同じ扱い）。 */
+  /** 光る（夜でも暗くならない物）。焼いた絵では透けぐあいを GLOW_ALPHA にして印を付け、描く側が夜に光らせる。 */
   glow?: boolean;
   /** 半ば透ける（市松の網目で描く。振りの軌跡など）。 */
   dither?: boolean;
@@ -264,7 +264,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
         const mx = at % m.w, my = Math.floor(at / m.w) % m.d;
         const vv = (mx + 0.5 - hw) * s + (my + 0.5 - hd) * c;
         const p = X + Y * W;
-        col[p] = lit[at]; dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
+        col[p] = m.mats[m.mat[at]].glow ? glowMark(lit[at]) : lit[at]; dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
       }
     }
   }
@@ -279,7 +279,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     const fd = (x * s + y * c) * cosE + z * SQ;
     if (dep[p] - fd > 1.2) continue;
     const def = m.mats[f.mat];
-    col[p] = rgba(def.flat ?? def.r[3]);
+    col[p] = def.glow ? glowMark(rgba(def.flat ?? def.r[3])) : rgba(def.flat ?? def.r[3]);
   }
 
   // 内側の線：別の部位が手前にある境目の、奥側の画素を深い陰にする。
@@ -315,7 +315,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
       const v = col[i];
       if (!v || (keep && v === ol)) continue;
       const r = v & 255, g2 = (v >> 8) & 255, b2 = (v >> 16) & 255;
-      col[i] = ((255 << 24) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
+      col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }
   }
   const cv = document.createElement('canvas');
@@ -439,6 +439,15 @@ function norm(v: number[]): V3 {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
 }
+/**
+ * 光る画素の透けぐあい。見た目は不透明と変わらず、描く側（renderer の undeadNormal）が光る画素を見分ける印になる。
+ * 絵を重ねて一枚にする時（figures.ts の compose）も、下が透明なら値はそのまま残る。
+ */
+export const GLOW_ALPHA = 254;
+function glowMark(v: number): number {
+  return ((v & 0x00ffffff) | (GLOW_ALPHA << 24)) >>> 0;
+}
+
 function rgba(c: number): number {
   return ((255 << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
 }
