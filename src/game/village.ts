@@ -848,7 +848,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
   // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
-  if (nextRingIndex(g, s, false) != null && enclosing(g, s)) want('palisade', '村を柵で囲う');
+  if (nextRingIndex(g, s, false) != null && enclosing(g, s)) want('palisade', own.some((b) => isWall(b.type)) ? '柵の輪を閉じる・広げる' : '村を柵で囲う');
   if (farms < farmNeed) want('farm', '食べる分の畑が足りない');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) want('sitefarm', '浄めた土地に畑を広げる');
