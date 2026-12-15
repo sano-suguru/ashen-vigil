@@ -136,12 +136,11 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
 
 /**
  * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけの絵。振り終えた後の姿に重ね、薄れさせて描く（描く側が透けぐあいを決める）。
- * 三段目でなければ null。
  */
-export function knightHeavyTrail(step: number, pose: KnPose, gear: KnGear): Sprite | null {
-  const tr = knTrail(pose, 1, gear);
-  if (!tr || pose !== 'attack3') return null;
-  const name = `kntr:${pose}:${gearKey(gear)}`;
+export function knightHeavyTrail(step: number, gear: KnGear): Sprite | null {
+  const tr = knTrail('attack3', 1, gear);
+  if (!tr) return null;
+  const name = `kntr:${gearKey(gear)}`;
   return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 
@@ -204,12 +203,11 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
 }
 
 /** 騎士でない主人公の三段目の薙ぎの残像（knightHeavyTrail と同じ）。 */
-export function heroHeavyTrail(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, armorTier = 0): Sprite | null {
-  if (pose !== 'attack3') return null;
+export function heroHeavyTrail(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, armorTier = 0): Sprite | null {
   const l = toLook(look, armorTier > 0 ? { armor: Math.min(2, armorTier) } : {});
-  const tr = heroTrail(l, off, weapon, pose, 1);
+  const tr = heroTrail(l, off, weapon, 'attack3', 1);
   if (!tr) return null;
-  const name = `herotr:${lookKey(l)}:${off}:${weapon}:${pose}`;
+  const name = `herotr:${lookKey(l)}:${off}:${weapon}`;
   return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 

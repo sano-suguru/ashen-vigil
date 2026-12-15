@@ -105,7 +105,7 @@ export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting:
 
 /** 剣の三段目の薙ぎの残像（§44。軌跡だけの絵）。三段目を振る体でなければ null。 */
 export function heavyTrail(b: Body, step: number): Sprite | null {
-  if (b.kind === 'knight') return knightHeavyTrail(step, 'attack3', b.gear);
-  if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, 'attack3', b.armor);
+  if (b.kind === 'knight') return knightHeavyTrail(step, b.gear);
+  if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, b.armor);
   return null;
 }

@@ -4408,12 +4408,12 @@ export class Renderer {
       const u = (k.actionT - BODY.attackHit - 0.1) / HEAVY_TRAIL_FADE;
       const tr = u < 1 ? heavyTrail(body, step) : null;
       if (tr) {
-        // 軌跡だけの絵なので、体として扱わない（主人公の形に抜かず、物陰の輪郭・面の向き・水面の輪も描かない）。
+        // 軌跡だけの絵なので、主人公の形に抜かず、物陰の輪郭も水面の輪も描かない。面の向きは、打つフレームの軌跡（体の絵の一部）と同じく描く。
         // 水の中では体と同じだけ沈める（打つフレームの軌跡は体と一緒に沈むので、残像だけ浮いて見えないように）。
-        const tint = this.figTint, hero = this.figHero, nrm = this.normalsOn;
-        this.figTint = null; this.figHero = false; this.normalsOn = false; this.wadeRings = false;
+        const tint = this.figTint, hero = this.figHero;
+        this.figTint = null; this.figHero = false; this.wadeRings = false;
         this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false);
-        this.figTint = tint; this.figHero = hero; this.normalsOn = nrm; this.wadeRings = true;
+        this.figTint = tint; this.figHero = hero; this.wadeRings = true;
       }
     }
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
