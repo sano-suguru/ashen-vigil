@@ -27,7 +27,7 @@ export interface PostParams {
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /**
-   * 穢れの元の目印の形（renderer の drawMark。面の向きの絵と同じ細かさ）。手前の物に隠れた所は抜いてある。
+   * 穢れの元の目印の形（renderer の drawMark。面の向きの絵と同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
    * null なら画面に目印がない。
    */
   markShape?: HTMLCanvasElement | null;
@@ -62,6 +62,8 @@ import { ZCODE_R } from './groundgl';
 const MAX_TAINT = 6;
 /** 穢れの元の目印の形の上に残す、穢れの霧の割合。 */
 const MARK_FOG_KEEP = 0.35;
+/** 穢れの元の目印の明るさの底（灯りの地図と同じく半分にした値。昼の灯りのない所の明るさがおよそ 0.5）。 */
+const MARK_LIT = 0.45;
 /** 周辺の暗さの網点の升（画面の画素）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -426,6 +428,13 @@ ${WATER}
         lit *= 1. + sk2 * ds * (ds > 0. ? 1. : 0.6);
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
+      // 穢れの元の目印（設計書 §58）：夜や穢れの暗さに沈めず、模型の色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
+      // 面の向きの明暗は昼の光で付いた分を残し、暗い所だけを底上げする。
+      float mka = 0.;
+#ifdef MARK_SHAPE
+      if (markOn > 0.) mka = texture2D(markShape, uv).a;
+#endif
+      if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.toFixed(3)})), mka);
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
@@ -476,10 +485,8 @@ ${WATER}
         float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
-      // 穢れの元の目印（設計書 §58）：形の上は穢れの霧を薄くする（目印が内から放つ光は、光る物の絵に描いてある）。
-#ifdef MARK_SHAPE
-      if (markOn > 0.) tn *= mix(1., ${MARK_FOG_KEEP.toFixed(3)}, texture2D(markShape, uv).a);
-#endif
+      // 穢れの元の目印は、形の上の穢れの霧を薄くする。
+      tn *= mix(1., ${MARK_FOG_KEEP.toFixed(3)}, mka);
       float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
       fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);

@@ -112,12 +112,15 @@ describe('祈りと浄めの灯り', () => {
     });
   });
 
-  test('浄めた祭壇には青白い光が残り、穢れた祭壇は病んだ緑', () => {
+  test('浄めた所には青白い光が残り、穢れた祭壇は病んだ緑。穢れの元（目印）には丸い光を置かない（§58）', () => {
     const g = newGame();
-    const s = g.world.sites.find((o) => o.kind === 'ruin')!;
-    g.body.x = s.sourceX + 100; g.body.y = s.sourceY;
-    const sick = fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY)!;
+    const altar = g.world.sites.find((o) => o.kind === 'graveyard')!;
+    g.body.x = altar.sourceX + 100; g.body.y = altar.sourceY;
+    const sick = fresh(g).find((o) => o.x === altar.sourceX && o.y === altar.sourceY)!;
     expect(sick.color![1]).toBeGreaterThan(sick.color![2]);
+    const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source)!;
+    g.body.x = s.sourceX + 100; g.body.y = s.sourceY;
+    expect(fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY)).toBeUndefined();
     s.purified = true;
     const st = g.siteState[s.id];
     st.miasma = 0;

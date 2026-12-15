@@ -1,4 +1,5 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
+import { hasSourceThing } from '../world/source';
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
@@ -263,7 +264,8 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
   for (const s of g.world.sites) {
     if (!near(s.sourceX, s.sourceY)) continue;
-    if (sourceUp(g, s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
+    // 穢れの元（町の目印・聖堂の跡・場所の目印）には丸い光を置かず、描く側で模型そのものを明るく見せる（設計書 §58）。
+    if (sourceUp(g, s)) { if (!hasSourceThing(s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true }); }
     else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
