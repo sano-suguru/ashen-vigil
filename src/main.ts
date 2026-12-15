@@ -113,6 +113,7 @@ function beginLapse(years: number): void {
   // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
   const v = lapseView(game.flowing!.snap.sid);
   renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵が窓に収まるように。fit は毎フレーム呼ばれる）
   lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
 }
@@ -129,6 +130,7 @@ function beginMemory(onStart: () => void): void {
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
   renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵が窓に収まるように。fit は毎フレーム呼ばれる）
   memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
@@ -443,6 +445,7 @@ function newWorld(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
   game = newGame(newSeed());
   renderer.setWorld(game);
+  renderer.cam.closeTo(0, window.innerHeight); // 前の世界で死んだ瞬間の寄せを、題字の間に持ち越さない
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
