@@ -428,10 +428,14 @@ function atDestination(r: Resident, s: Settlement): boolean {
 
 /** 守って歩いてきた人が行き先に着いた：ほかの旅人と同じく、迎えるかは住民が決める（arrive）。迎えられなければ一人で旅を続ける。 */
 function escortedArrive(g: Game, r: Resident, s: Settlement): void {
+  const kind = r.trip!.kind;
+  const banished = r.banishedFrom?.includes(s.id);
   arrive(g, r);
-  if (r.sid === s.id) return;
+  if (r.sid === s.id) { g.toasts.push(s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
   if (r.trip) r.trip.follow = undefined;
-  g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
+  // 行商人は荷を届けて帰る。闇へ去った人と、追い出した者を追い返した時は、arrive がもう知らせている。
+  if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);
+  else if (r.alive && !banished) g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
 }
 
 // ---- 川を渡れない時（足止め） ----
@@ -581,7 +585,6 @@ export function update(g: Game, dt: number): void {
       const s = settlementAt(g, r.x, r.y, -20);
       if (s && atDestination(r, s)) {
         escortedArrive(g, r, s);
-        if (r.sid === s.id) g.toasts.push(`${r.name}が${s.name}の住民になった。`);
         continue;
       }
       const d = dist(r.x, r.y, k.x, k.y);
