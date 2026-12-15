@@ -31,9 +31,13 @@ const ROLE_GARB: Partial<Record<HolyRole, HolyGarb>> = {
   archbishop: 'archbishop', monk: 'monk', templar: 'templar', guard: 'guard', merchant: 'merchant', baker: 'baker', weaver: 'weaver',
 };
 
-/** 聖都の役目を外す（聖都を出てほかの集落に住んだ人。§55）。 */
+/** 誓いを立てて独り身で仕える役目（修道士・司祭・大司教・聖騎士団。§55）。結婚の相手にならない。 */
+const VOWED: ReadonlySet<HolyRole> = new Set(['archbishop', 'priest', 'monk', 'templar']);
+
+/** 聖都の役目を外す（聖都を出てほかの集落に住んだ人。§55）。聖都の誓いも解く。 */
 export function clearRole(r: Resident): void {
   if (r.role == null) return;
+  if (VOWED.has(r.role)) r.vow = undefined;
   r.role = undefined;
   r.newDay = undefined;
   if (r.look.garb) { const { garb: _g, ...rest } = r.look; r.look = rest; }
@@ -41,6 +45,9 @@ export function clearRole(r: Resident): void {
 
 /** 役目を決める：務めの姿と装いも合わせる（子どもは子どもの姿のまま）。 */
 export function setRole(r: Resident, role: HolyRole): void {
+  // 誓いの役目に就けば誓いを立て、離れれば解く（村の修道院の誓い（events.ts）と同じ r.vow で、結婚の相手から外れる）。
+  if (VOWED.has(role)) r.vow = true;
+  else if (r.role && VOWED.has(r.role)) r.vow = undefined;
   r.role = role;
   const job = r.age < 15 ? 'none' : ROLE_JOB[role];
   r.job = job;
@@ -550,6 +557,7 @@ export function onDawn(g: Game): void {
   const s = holyOf(g);
   if (!s) return;
   Residents.marriages(g, s);
+  houseCouples(g, s);
   births(g, s);
   refill(g, s);
   marketDawn(g, s);
@@ -562,6 +570,29 @@ export function onDawn(g: Game): void {
     const free = g.bOf(s).find((b) => b.type === 'townhouse' && b.variant < SHAPES && !taken.has(b.id));
     if (!free) continue;
     settle(g, s, r, free);
+  }
+}
+
+/**
+ * 夫婦は一つの町家に住む：別々の町家に住む夫婦は、人の少ない方の家の者がもう一方の家へ移る（連れ子も一緒に）。
+ * 村は assignHomes が一家をまとめるが、聖都は家を holy.ts で決めるのでここでまとめる。誰も住まなくなった町家は灯りが消える。
+ */
+function houseCouples(g: Game, s: Settlement): void {
+  const count = (id: number) => g.rOf(s).filter((o) => o.homeId === id).length;
+  for (const a of g.rOf(s)) {
+    const b = g.resident(a.spouseId);
+    if (!b || !b.alive || b.sid !== s.id || a.id > b.id) continue;
+    const ha = g.building(a.homeId), hb = g.building(b.homeId);
+    if (!ha || !hb || ha === hb || ha.type !== 'townhouse' || hb.type !== 'townhouse') continue;
+    const [mover, to] = count(ha.id) <= count(hb.id) ? [a, hb] : [b, ha];
+    const from = g.building(mover.homeId)!;
+    for (const o of [mover, ...mover.children.map((id) => g.resident(id))]) {
+      if (!o || !o.alive || o.sid !== s.id || o.homeId !== from.id || (o.age >= 15 && o !== mover)) continue;
+      if (o.inside != null) Residents.leave(g, o);
+      o.homeId = to.id;
+      if (!live(g, o)) fold(g, o);
+    }
+    if (!g.rOf(s).some((o) => o.homeId === from.id)) from.unlit = true;
   }
 }
 
@@ -585,7 +616,8 @@ function refill(g: Game, s: Settlement): void {
   // 二度回す（大司教へ司祭が上がって欠けた司祭を、同じ夜明けに修道士から埋める）。
   for (let pass = 0; pass < 2; pass++) for (const [role, want] of roleWant(g)) {
     for (let n = g.rOf(s).filter((r) => r.role === role).length; n < want; n++) {
-      const pool = g.rOf(s).filter((r) => r.role === (FROM[role] ?? 'townsfolk') && r.age >= 16 && !Residents.isOld(r));
+      // 誓いの役目には、連れ合いのいない者だけが就く（家族を残して聖域に入らない）。
+      const pool = g.rOf(s).filter((r) => r.role === (FROM[role] ?? 'townsfolk') && r.age >= 16 && !Residents.isOld(r) && !(VOWED.has(role) && r.spouseId != null && g.resident(r.spouseId)?.alive));
       // 上の役目へは年長の者から、町の人からは若い者から。
       const r = pool.sort((a, b) => (FROM[role] ? b.age - a.age : a.age - b.age) || a.id - b.id)[0];
       if (!r) break;

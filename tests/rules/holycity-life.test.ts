@@ -439,5 +439,44 @@ describe('レビューで見つかった食い違い', () => {
     run(g, 600, { until: () => !r.trip || r.trip.to !== s.id });
     expect(r.sid === s.id && !r.trip).toBe(false);
   });
+
+  test('修道士・司祭・大司教・聖騎士は誓いを立てた独り身で、夫婦にならない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const vowed = g.rOf(s).filter((o) => ['archbishop', 'priest', 'monk', 'templar'].includes(o.role!));
+    expect(vowed.length).toBeGreaterThan(0);
+    for (const o of vowed) { expect(o.vow).toBe(true); expect(o.spouseId).toBeNull(); }
+    for (let d = 0; d < 400; d++) Holy.onDawn(g);
+    for (const o of g.rOf(s).filter((x) => ['archbishop', 'priest', 'monk', 'templar'].includes(x.role!))) expect(o.spouseId).toBeNull();
+    // 衛兵は誓いを立てない。
+    for (const o of g.rOf(s).filter((x) => x.role === 'guard')) expect(o.vow).toBeFalsy();
+  });
+
+  test('欠けた修道士には、連れ合いのいる町の人は就かない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    for (const r of g.rOf(s).filter((o) => o.role === 'monk')) Residents.die(g, r, '老衰');
+    Holy.onDawn(g);
+    const monks = g.rOf(s).filter((o) => o.role === 'monk');
+    expect(monks.length).toBeGreaterThan(0);
+    for (const m of monks) expect(m.spouseId == null || !g.resident(m.spouseId)?.alive).toBe(true);
+  });
+
+  test('聖都を出た聖騎士は、誓いを解いて村で暮らす', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const r = g.rOf(s).find((o) => o.role === 'templar')!;
+    Travel.startTrip(g, r, 'wanderer', g.home, g.home.x, g.home.y);
+    Travel.join(g, r, g.home, 'test');
+    expect(r.vow).toBeUndefined();
+  });
+
+  test('聖都で夫婦になった二人は、一つの町家に住む', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const single = g.rOf(s).filter((o) => o.role === 'townsfolk' && o.spouseId == null && o.age >= 17 && o.age <= 36);
+    const m = single.find((o) => o.sex === 'm')!, f = single.find((o) => o.sex === 'f' && o.homeId !== m.homeId)!;
+    for (const o of g.rOf(s)) if (o !== m && o !== f && o.spouseId == null) o.vow = true;
+    f.age = m.age;
+    for (let d = 0; d < 400 && m.spouseId == null; d++) Holy.onDawn(g);
+    expect(m.spouseId).toBe(f.id);
+    expect(m.homeId).toBe(f.homeId);
+  });
 });
 
