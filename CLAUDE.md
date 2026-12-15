@@ -89,4 +89,4 @@ npm run test:all       # 型チェック＋多くのシード（tests/seeds）�
 
 ## コミットと PR
 
-コミットと PR に Claude の署名を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。懸念には PR の中で解消できないものだけを理由と一緒に書き、なければ作らずに「なし」とする。PR にレビューやコメントは付かない（個人開発）ので、待つのは CI の結果だけにする。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
+コミット・PR・マージのコミットに Claude の署名（`Co-authored-by`・`Claude-Session` のようなセッションへのリンク・「Generated with」の一文など）を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。懸念には PR の中で解消できないものだけを理由と一緒に書き、なければ作らずに「なし」とする。PR にレビューやコメントは付かない（個人開発）ので、待つのは CI の結果だけにする。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
