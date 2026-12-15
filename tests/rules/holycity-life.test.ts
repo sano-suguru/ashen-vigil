@@ -7,6 +7,7 @@ import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
 import * as Werewolf from '../../src/game/werewolf';
 import * as Undead from '../../src/game/undead';
+import * as Flow from '../../src/game/flow';
 import { wardAt } from '../../src/game/holywards';
 import { dayLen } from '../../src/game/time';
 import { G_TILLED, G_ROAD } from '../../src/world/world';
@@ -477,6 +478,15 @@ describe('レビューで見つかった食い違い', () => {
     for (let d = 0; d < 400 && m.spouseId == null; d++) Holy.onDawn(g);
     expect(m.spouseId).toBe(f.id);
     expect(m.homeId).toBe(f.homeId);
+  });
+
+  test('時が流れる間に自分の集落が落ちても、主人公は聖都に身を寄せない（まだ迎えない。§13）', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const hero = g.residents.find((o) => o.id === g.heroRid)!;
+    for (const o of g.rOf(g.home)) if (o.id !== hero.id) Residents.die(g, o, '病');
+    for (const o of g.settlements) if (!o.holy && o !== g.home) o.fallen = true;
+    Flow.run(g, 1);
+    expect(hero.sid).not.toBe(s.id);
   });
 });
 
