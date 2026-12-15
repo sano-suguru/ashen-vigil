@@ -6,7 +6,11 @@ import { RELIC } from '../../src/art/scatter';
 import { World, shedOutline, shedArea, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
 import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
-import { causeOfFall, makeSource } from '../../src/world/source';
+import { causeOfFall, makeSource, markSource } from '../../src/world/source';
+import * as Miasma from '../../src/game/miasma';
+import { findTarget } from '../../src/interact';
+import { teleport, run, toDay } from '../helpers/game';
+import { lordOf } from '../../src/game/expedition';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
@@ -40,6 +44,71 @@ function segSeg(a: Seg, b: Seg): number {
 const axisGap = segSeg;
 
 describe('穢れの元', () => {
+  test('特別な場所・歴史の場所は、真ん中の目印が穢れの元で、祭壇は置かない（§59）', () => {
+    const g = newGame();
+    const w = g.world;
+    const marks = w.sites.filter((s) => markSource(s));
+    expect(marks.length).toBeGreaterThan(0);
+    for (const s of marks) {
+      const lm = w.props.find((p) => p.kind === 'landmark' && Math.hypot(p.x - s.x, p.y - s.y) < 1);
+      expect(lm, s.name).toBeTruthy();
+      // 崩れた大橋は目印が川の上なので、鎮める所だけ岸辺に置く。
+      if (s.special !== 'bridge') expect([s.sourceX, s.sourceY]).toEqual([s.x, s.y]);
+      expect(Miasma.hasSource(s)).toBe(true);
+      expect(Miasma.quell(s).now).toBe('鎮める'); // 打ち砕かず、ひざまずいて祈る
+      expect(Miasma.sourceName(s)).not.toBe('祭壇');
+      // 前の立てる所から、穢れの元として調べられる。
+      const f = w.sourceFront(s);
+      expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), s.name).toBe(true);
+      teleport(g, f.x, f.y);
+      const t = findTarget(g);
+      expect(t?.kind, s.name).toBe('altar');
+    }
+    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。
+    toDay(g);
+    for (const s of marks) {
+      const f = w.sourceFront(s);
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      teleport(g, f.x, f.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), s.name).toBeTruthy();
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+    }
+    // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
+    for (const s of marks) {
+      if (s.special === 'bridge') continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      let at: { x: number; y: number } | null = null;
+      for (let d = 10; d < 200 && !at; d += 4) if (friendlyPassable(w.nav[w.cellOf(s.x, s.y - d)])) at = { x: s.x, y: s.y - d };
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), `${s.name}（北の縁）`).toBeTruthy();
+      expect(findTarget(g)?.kind, `${s.name}（北の縁から調べる）`).toBe('altar');
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+    }
+    // 縁は模型の形で見る：外接する円の内でも、模型から離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
+    for (const s of marks) {
+      const i = w.markIndex(s), R = w.markReach(s);
+      if (i < 0) continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      const f = w.sourceFront(s);
+      let at: { x: number; y: number } | null = null;
+      for (let a = 0; a < 6.3 && !at; a += 0.2) {
+        const x = s.x + Math.cos(a) * (R + 20), y = s.y + Math.sin(a) * (R + 20);
+        if (friendlyPassable(w.nav[w.cellOf(x, y)]) && !w.nearProp(i, x, y, 40) && Math.hypot(x - f.x, y - f.y) > 90) at = { x, y };
+      }
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.3);
+      expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
+    }
+    // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
+    for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
+  });
+
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
     expect(makeSource('mill', 'plague', 0).name).toBe('病み死者の水車');
     expect(makeSource('mill', 'plague', 1).name).toBe('膿んだ水車');

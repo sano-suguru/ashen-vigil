@@ -12,6 +12,7 @@ import { growCluster, density, near, Clearing, type Growth, type Layer, type Swe
 import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 import { B_FOREST, B_HIGH } from '../world/terrain';
+import { markSource } from '../world/source';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__, SOLID_SCENE_ = SOLID_SCENE__, solidClear_ = solidClear__, POOL_HALF_ = POOL_HALF__;
 const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
@@ -102,7 +103,8 @@ class Field {
   private focus(): Clearing {
     if (this.clear) return this.clear;
     const w = this.world, c = new Clearing();
-    for (const s of w.sites) if (!s.source) c.add(s.sourceX, s.sourceY, 40); // 穢れの元は目印・聖堂の跡で、それぞれが空ける
+    // 穢れの元は目印・聖堂の跡で、それぞれが空ける。祭壇と、崩れた大橋の岸辺の鎮める所（目印から離れている）は、ここで空ける。
+    for (const s of w.sites) if (!s.source && (!markSource(s) || s.sourceX !== s.x || s.sourceY !== s.y)) c.add(s.sourceX, s.sourceY, 40);
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);

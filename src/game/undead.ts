@@ -52,6 +52,8 @@ import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
 import * as Wander from './wander';
+import { hasSourceThing as hasSourceThing_ } from '../world/source';
+const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、手元に写す
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
@@ -2477,7 +2479,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (!s) return null;
   const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
-  const f = s.source ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
+  const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
 

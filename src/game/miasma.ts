@@ -10,6 +10,8 @@
 import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
+import { hasSourceThing, markSource, markSourceName } from '../world/source';
+import { friendlyPassable } from '../world/nav';
 import { dist } from '../core/math';
 import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
@@ -59,12 +61,17 @@ export function calming(g: Game, s: Site): boolean {
 
 /** 場所の状態の名前。 */
 export function stateName(g: Game, s: Site): string {
-  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : s.source ? '穢れている' : '祭壇がある';
+  return s.purified ? '浄化された' : calming(g, s) ? '鎮まりかけ' : hasSource(s) ? '穢れている' : '祭壇がある';
 }
 
-/** 祭壇か穢れの元かの呼び名（設計書 §51。廃村は穢れの元、墓所と特別な場所はまだ祭壇）。 */
+/** 祭壇でなく穢れの元を持つ場所か（設計書 §51。廃村は町の目印か聖堂の跡、特別な場所と歴史の場所は目印。墓所はまだ祭壇）。 */
+export function hasSource(s: Site): boolean {
+  return hasSourceThing(s);
+}
+
+/** 祭壇か穢れの元かの呼び名。 */
 export function sourceName(s: Site): string {
-  return s.source?.name ?? '祭壇';
+  return s.source?.name ?? (markSource(s) ? markSourceName(s.special) : '祭壇');
 }
 
 /** 「◯◯の跡の病み死者の水車」「◯◯の祭壇」。 */
@@ -312,7 +319,18 @@ export function finishPurify(g: Game, s: Site): void {
   Funeral.startRegrow(g, s);
   // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
-  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) Funeral.addKnightCorpse(g, s.sourceX + 16, s.sourceY + 8);
+  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
+    // 穢れの元（黒い井戸）は大きく、その上には置けないので、前の立てる所の脇に。前の立てる所から 30 の内は穢れの元を調べる所なので、
+    // その外に置く（内に置くと、亡骸の上で F を押しても穢れの元を調べてしまい、担げない）。
+    const f = g.world.sourceFront(s), w = g.world;
+    let at = { x: f.x + 36, y: f.y + 12 };
+    search: for (let d = 36; d < 90; d += 6)
+      for (let a = 0; a < Math.PI * 2; a += 0.4) {
+        const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d;
+        if (friendlyPassable(w.nav[w.cellOf(x, y)])) { at = { x, y }; break search; }
+      }
+    Funeral.addKnightCorpse(g, at.x, at.y);
+  }
   const k = g.body;
   const here = !k.dead && dist(k.x, k.y, s.x, s.y) < s.r + 300;
   let sub = `${s.name}は鎮まった。住民が資材を拾いに来られる。`;
@@ -364,8 +382,8 @@ export function raiseAltar(g: Game, s: Site): void {
   if (s.special === 'bridge' && wasClean) { g.world.breakBridge(); g.navDirty = true; }
   g.flowDirty = true;
   g.deeds.push({ kind: 'defiled', day: g.clock.day, site: s.id });
-  g.addLog(s.source ? `${s.name}の${s.source.name}が、また穢れた。弔われぬ死が積もりすぎた。主が戻った。` : `${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
-  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に${s.source ? '主' : '祭壇の主'}が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
+  g.addLog(hasSource(s) ? `${s.name}の${sourceName(s)}が、また穢れた。弔われぬ死が積もりすぎた。主が戻った。` : `${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
+  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に${hasSource(s) ? '主' : '祭壇の主'}が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
 }
 
 function nearestLiving(g: Game, s: Site): Settlement | undefined {

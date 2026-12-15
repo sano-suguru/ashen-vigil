@@ -1,5 +1,6 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：倒れた騎士・逃げ遅れた者・最後の守り・倒れた荷車・手向けの跡・花の咲いた草むら。
 // アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない（穢れの元の跡は、町の跡の通りと広場にも置く）。
+import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD as G_ROAD_ } from '../../src/world/world';
 import { onTownStreet as onTownStreet_ } from '../../src/world/town';
@@ -80,7 +81,7 @@ describe('場面の置き場所', () => {
       for (const it of pf) {
         expect(it.thing).toBe('flowers');
         const s = w.sites[it.site];
-        expect(Math.hypot(s.sourceX - it.x, s.sourceY - it.y)).toBeLessThan(s.source ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
+        expect(Math.hypot(s.sourceX - it.x, s.sourceY - it.y)).toBeLessThan(w.markReach(s) > 0 ? w.markReach(s) + 60 : hasSourceThing(s) ? 90 : 40); // 穢れの元は大きいので、花はその縁に咲く
       }
     }
     expect(flowers).toBeGreaterThan(0);

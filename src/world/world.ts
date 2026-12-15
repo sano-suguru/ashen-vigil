@@ -25,10 +25,11 @@ const density = density_, near = near_;
 const onTownStreet = onTownStreet_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
-import { makeSource, type SourceCore } from './source';
+import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { cityLot } from '../game/buildings';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
@@ -213,6 +214,11 @@ const RUIN_PILES: Record<TownKind, number> = { smith: 15, fort: 13, quarry: 12, 
 const NEAR_RUIN_PILES = 10;
 /** 鉄の総量の下限と上限（§18）。 */
 export const IRON_MIN = Math.round(190 * AREA_K), IRON_MAX = Math.round(290 * AREA_K);
+
+/** 穢れの元の前の立てる所を探す向き（真ん中へ向かう向きからのずれ）。真ん中に立つ目印は、ぐるりと全部の向きを見る。 */
+const FRONT_TURNS = [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3];
+const NO_MARK = { r: 0, i: -1 };
+const FRONT_TURNS_ALL = [...FRONT_TURNS, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, Math.PI];
 
 /** 町の目印（townmark）のモデルの並び。 */
 export const TOWN_KINDS: TownKind[] = ['mill', 'inn', 'smith', 'market', 'abbey', 'fort', 'quarry', 'charcoal', 'ferry'];
@@ -1464,6 +1470,8 @@ export class World {
       if (d > 1 && d < nd) { nd = d; nx = s.x; ny = s.y; }
     }
     const ang = Math.atan2(y - ny, x - nx);
+    // 特別な場所・歴史の場所は、真ん中の目印そのものが穢れの元（設計書 §51・§59）。
+    if (markSource({ kind })) return { id, kind, name, x, y, r, purified: false, sourceX: x, sourceY: y };
     return { id, kind, name, x, y, r, purified: false, sourceX: x + Math.cos(ang) * r * 0.55, sourceY: y + Math.sin(ang) * r * 0.55 };
   }
 
@@ -1913,7 +1921,7 @@ export class World {
     // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
     for (const s of this.sites) {
       if (!rng.chance(0.4)) continue;
-      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: s.source ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
+      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: this.markReach(s) > 0 ? this.markReach(s) + 15 : hasSourceThing(s) ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
     }
   }
 
@@ -3002,15 +3010,64 @@ export class World {
    * 穢れの元（目印・聖堂の跡）は大きいので、そこから場所の真ん中へ向かって最初に空いた所。
    */
   sourceFront(s: Site): { x: number; y: number } {
-    if (!s.source) return { x: s.sourceX, y: s.sourceY + 14 };
+    if (!hasSourceThing(s)) return { x: s.sourceX, y: s.sourceY + 14 };
+    // 毎フレーム（調べる・主が起きる）問われるので、歩ける所が変わるまで覚えておく。
+    // 門の開け閉めのように navVersion を上げずに変わるマスもあるので、覚えた所がまだ空いているかも見る。
+    const c = this.fronts.get(s.id);
+    if (c && c.nav === this.navVersion && (!c.free || this.nav[this.cellOf(c.at.x, c.at.y)] === N_FREE)) return c.at;
+    const at = this.findSourceFront(s);
+    this.fronts.set(s.id, { nav: this.navVersion, at, free: this.nav[this.cellOf(at.x, at.y)] === N_FREE });
+    return at;
+  }
+  private fronts = new Map<number, { nav: number; at: { x: number; y: number }; free: boolean }>();
+
+  /**
+   * 場所の真ん中に立つ目印が穢れの元の時、その模型の届く半径（目印の外の縁までのおおよその距離。外接する円なので、辺の中ほどでは縁より外）。
+   * そうでなければ 0（祭壇・町の目印・聖堂の跡は小さく、穢れの元から測ってよい）。
+   */
+  markReach(s: Site): number {
+    return this.markInfo(s).r;
+  }
+
+  /** 場所の真ん中に立つ目印が穢れの元の時、その物の番号（そうでなければ -1）。 */
+  markIndex(s: Site): number {
+    return this.markInfo(s).i;
+  }
+
+  private markInfo(s: Site): { r: number; i: number } {
+    if (!markSource(s) || s.sourceX !== s.x || s.sourceY !== s.y) return NO_MARK;
+    let m = this.reaches.get(s.id);
+    if (!m) {
+      const i = this.props.findIndex((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
+      m = i < 0 ? NO_MARK : { r: footprint(`landmark:${this.props[i].variant}`)?.reach ?? 0, i };
+      this.reaches.set(s.id, m);
+    }
+    return m;
+  }
+  private reaches = new Map<number, { r: number; i: number }>();
+
+  /** (x, y) から d の内に、物 i が塞ぐマスがあるか（大きな物の縁に寄ったかを、外接する円でなく形で見る）。 */
+  nearProp(i: number, x: number, y: number, d: number): boolean {
+    for (let cy = y - d; cy <= y + d; cy += CELL)
+      for (let cx = x - d; cx <= x + d; cx += CELL) {
+        if (this.propCell[this.cellOf(cx, cy)] === i && hypot(cx - x, cy - y) <= d) return true;
+      }
+    return false;
+  }
+
+  private findSourceFront(s: Site): { x: number; y: number } {
     const d0 = hypot(s.x - s.sourceX, s.y - s.sourceY);
     const base = d0 > 1 ? Math.atan2(s.y - s.sourceY, s.x - s.sourceX) : Math.PI / 2;
     const open = (x: number, y: number) => {
       for (const [dx, dy] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) if (this.nav[this.cellOf(x + dx, y + dy)] !== N_FREE) return false;
       return true;
     };
-    for (let d = 16; d < 120; d += CELL / 2)
-      for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
+    // 場所の目印（特別な場所・歴史の場所）は塀や縁で中を囲む物があり（修道院の壁・石切り場の穴）、囲まれた中は外から行けないので、模型の外から探す。
+    const reach = this.markReach(s);
+    const d0s = reach > 0 ? reach + CELL / 2 : 16;
+    for (let d = d0s; d < d0s + 104; d += CELL / 2)
+      // 真ん中に立つ目印は向きの手がかりがない（いつも手前から探す）ので、手前が水や崖で塞がっていれば、ぐるりと回って探す。
+      for (const da of reach > 0 ? FRONT_TURNS_ALL : FRONT_TURNS) {
         const x = s.sourceX + Math.cos(base + da) * d, y = s.sourceY + Math.sin(base + da) * d;
         if (open(x, y)) return { x, y };
       }
@@ -3222,7 +3279,7 @@ export class World {
 
   /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockAltar(s: Site, blocked?: number[]): void {
-    if (s.source) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
+    if (hasSourceThing(s)) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
     eachFootCell(footprint('altar:0')!, s.sourceX, s.sourceY, 0, (k) => {
       if (blocked) blocked.push(k);
       this.baseNav[k] = N_BLOCK;
