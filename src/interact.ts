@@ -135,7 +135,9 @@ function findTargetInner(g: Game): Target | null {
   if (best) return best;
   for (const s of g.world.sites) {
     // 穢れの元は大きいので、その前の立てる所からも調べられる。
-    if (Math.abs(k.x - s.sourceX) > 160 || Math.abs(k.y - s.sourceY) > 160) continue; // 前の立てる所は 120 より内
+    // 前の立てる所は、穢れの元（大きな目印なら、その外接する円）から 120 より内。
+    const far = 160 + g.world.markReach(s);
+    if (Math.abs(k.x - s.sourceX) > far || Math.abs(k.y - s.sourceY) > far) continue;
     const f = Miasma.hasSource(s) ? g.world.sourceFront(s) : null;
     if (dist(k.x, k.y, s.sourceX, s.sourceY) > 34 && (!f || dist(k.x, k.y, f.x, f.y) > 30)) continue;
     return { kind: 'altar', s };

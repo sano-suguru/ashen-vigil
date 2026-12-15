@@ -1,5 +1,5 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
-import { hasSourceThing } from '../world/source';
+import { litByShape as litByShape_ } from '../world/source';
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
@@ -22,6 +22,7 @@ import { fellBy as fellBy_ } from './past';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 import * as Wx from './weather';
 const npcAfoot = npcAfoot_;
+const litByShape = litByShape_; // 場所ごとの繰り返しで呼ぶので、手元に写す
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -265,7 +266,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   for (const s of g.world.sites) {
     if (!near(s.sourceX, s.sourceY)) continue;
     // 穢れの元（町の目印・聖堂の跡・場所の目印）には丸い光を置かず、描く側で模型そのものを明るく見せる（設計書 §58）。
-    if (sourceUp(g, s)) { if (!hasSourceThing(s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true }); }
+    if (sourceUp(g, s)) { if (!litByShape(s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true }); }
     else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。

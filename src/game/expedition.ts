@@ -5,7 +5,6 @@
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇に近づくと祭壇の主が現れる。
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
-import { markSource } from '../world/source';
 import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
@@ -57,6 +56,8 @@ export const ALTAR_TIME = 4;
 export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
+/** 場所の目印の外接する円から、主が起きる所までの幅。 */
+const MARK_WAKE = 30;
 
 export interface GearDef {
   name: string;
@@ -832,9 +833,13 @@ function updateSites(g: Game): void {
       }
     }
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
-    // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れないので、前の立てる所から測る。
-    const wo = markSource(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY };
-    const wake = (!k.dead && dist(k.x, k.y, wo.x, wo.y) < LORD_WAKE) || !!duels?.some((n) => n.duel === s.id && dist(n.x, n.y, wo.x, wo.y) < LORD_WAKE);
+    // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れない。目印のどの側から近づいても、
+    // 縁に寄れば起きる（調べるのも、どの側の縁からでもできる）。前の立てる所（主が現れる所）に近づいても起きる。
+    const mReach = g.world.markReach(s), front = mReach > 0 ? g.world.sourceFront(s) : null;
+    const nearSource = (x: number, y: number) => front
+      ? dist(x, y, s.x, s.y) < mReach + MARK_WAKE || dist(x, y, front.x, front.y) < LORD_WAKE
+      : dist(x, y, s.sourceX, s.sourceY) < LORD_WAKE;
+    const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y));
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);

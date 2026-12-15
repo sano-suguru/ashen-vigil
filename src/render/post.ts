@@ -586,8 +586,9 @@ export class Post {
   private cloudTex: WebGLTexture;
   /** 仕上げで水の模様を動かせるか（読める絵の枚数が足りるか）。 */
   private waterFlow: boolean;
-  /** 仕上げで穢れの元の目印の縁を灯せるか（読める絵の枚数が足りるか）。 */
+  /** 仕上げで穢れの元の目印を明るく見せられるか（読める絵の枚数が足りるか）。 */
   private markShapes: boolean;
+  get canMark(): boolean { return this.markShapes; }
   /** 水の流れの絵（4 分の 1 の画面。流れを動かさない時は noLight を渡す：B が 0 なので水でない所になる）。 */
   private flowTex: WebGLTexture;
   /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */

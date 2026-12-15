@@ -72,6 +72,19 @@ describe('穢れの元', () => {
       expect(lordOf(g, s.id), s.name).toBeTruthy();
       g.undead = g.undead.filter((u) => u.leash !== s.id);
     }
+    // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
+    for (const s of marks) {
+      if (s.special === 'bridge') continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      let at: { x: number; y: number } | null = null;
+      for (let d = 10; d < 200 && !at; d += 4) if (friendlyPassable(w.nav[w.cellOf(s.x, s.y - d)])) at = { x: s.x, y: s.y - d };
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), `${s.name}（北の縁）`).toBeTruthy();
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+    }
     // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
     for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
   });

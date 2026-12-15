@@ -2999,6 +2999,22 @@ export class World {
   }
   private fronts = new Map<number, { nav: number; at: { x: number; y: number } }>();
 
+  /**
+   * 場所の真ん中に立つ目印が穢れの元の時、その模型の届く半径（目印の外の縁までのおおよその距離。外接する円なので、辺の中ほどでは縁より外）。
+   * そうでなければ 0（祭壇・町の目印・聖堂の跡は小さく、穢れの元から測ってよい）。
+   */
+  markReach(s: Site): number {
+    if (!markSource(s) || s.sourceX !== s.x || s.sourceY !== s.y) return 0;
+    let r = this.reaches.get(s.id);
+    if (r == null) {
+      const lm = this.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
+      r = (lm ? footprint(`landmark:${lm.variant}`)?.reach : 0) ?? 0;
+      this.reaches.set(s.id, r);
+    }
+    return r;
+  }
+  private reaches = new Map<number, number>();
+
   private findSourceFront(s: Site): { x: number; y: number } {
     const d0 = hypot(s.x - s.sourceX, s.y - s.sourceY);
     const base = d0 > 1 ? Math.atan2(s.y - s.sourceY, s.x - s.sourceX) : Math.PI / 2;
@@ -3007,12 +3023,8 @@ export class World {
       return true;
     };
     // 場所の目印（特別な場所・歴史の場所）は塀や縁で中を囲む物があり（修道院の壁・石切り場の穴）、囲まれた中は外から行けないので、模型の外から探す。
-    let d0s = 16;
-    if (markSource(s) && s.sourceX === s.x && s.sourceY === s.y) {
-      const lm = this.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
-      const f = lm ? footprint(`landmark:${lm.variant}`) : null;
-      if (f) d0s = f.reach + CELL / 2;
-    }
+    const reach = this.markReach(s);
+    const d0s = reach > 0 ? reach + CELL / 2 : 16;
     for (let d = d0s; d < d0s + 104; d += CELL / 2)
       for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
         const x = s.sourceX + Math.cos(base + da) * d, y = s.sourceY + Math.sin(base + da) * d;

@@ -70,6 +70,14 @@ export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): bo
   return !!s.source || markSource(s);
 }
 
+/**
+ * 穢れの元が模型（場所の目印・町の目印）で、描く側で模型を明るく見せる物か（設計書 §58）。丸い光は置かない。
+ * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す。
+ */
+export function litByShape(s: { kind: SiteKind; source?: MiasmaSource }): boolean {
+  return markSource(s) || (!!s.source && s.source.core !== 'chapel');
+}
+
 /** 目印の穢れの元の呼び名（手で作った場所ごとに、死に方の言葉と物の名を組む。§51）。 */
 const MARK_SOURCE_NAME: Record<SpecialId, string> = {
   bell: '傾いだ鐘楼', gallows: '吊るし続けた絞首台', bridge: '途切れたアーチ', giant: '巨人の肋骨', lamp: '消えない灯塔',

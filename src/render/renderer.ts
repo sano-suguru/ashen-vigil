@@ -41,7 +41,7 @@ import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, c
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
-import { hasSourceThing } from '../world/source';
+import { hasSourceThing, litByShape } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -1368,8 +1368,9 @@ export class Renderer {
       blob((c.x + c.w / 2) * sc, (c.y + c.h / 2) * sc, cam.zoom * sc * 4, '170,24,24', 0.3 * w.a);
     }
     for (const st of g.world.sites) {
-      // 穢れの元（町の目印・聖堂の跡・場所の目印）には丸い光を置かず、暗さを取り除いて模型そのものを明るく見せる（post.ts の markShape）。光るのは祭壇だけ。
-      if (!sourceUp(g, st) || hasSourceThing(st)) continue;
+      // 模型の穢れの元（町の目印・場所の目印）には丸い光を置かず、暗さを取り除いて模型そのものを明るく見せる（post.ts の markShape）。
+      // 明るく見せられない時（仕上げの読める絵の枚数が足りない）は、祭壇と同じく丸く光る。
+      if (!sourceUp(g, st) || (litByShape(st) && this.markable)) continue;
       const s = cam.toScreen(st.sourceX, st.sourceY, 10);
       const pulse = breath(time, seedAt(st.sourceX, st.sourceY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
@@ -3235,7 +3236,27 @@ export class Renderer {
     if (g.flowing?.between || this.scenery) return all.filter((l) => !l.person);
     // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
     const kp = heroPose(g), shown = kp && this.heroShown(g);
-    return shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
+    const out = shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
+    return this.markable ? out : this.addSourceLights(g, out);
+  }
+
+  /** 仕上げで穢れの元の模型を明るく見せられるか（画面エフェクトが切か、仕上げの読める絵の枚数が足りなければ見せられない）。 */
+  private get markable(): boolean {
+    return this.usingPost && !!this.post?.canMark;
+  }
+
+  /**
+   * 模型の穢れの元を明るく見せられない時は、祭壇と同じ丸い病んだ光を灯す（game/light.ts は模型の穢れの元に光を置かない）。
+   * 何の手がかりもないと、夜の目印が黒い地面に沈む（設計書 §58）。
+   */
+  private addSourceLights(g: Game, out: LightSource[]): LightSource[] {
+    let added: LightSource[] | null = null;
+    const view = this.cam.viewRect(200);
+    for (const s of g.world.sites) {
+      if (!litByShape(s) || !sourceUp(g, s) || s.sourceX < view.x0 || s.sourceX > view.x1 || s.sourceY < view.y0 || s.sourceY > view.y1) continue;
+      (added ??= out.slice()).push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
+    }
+    return added ?? out;
   }
 
   /** 足場の濃さ（0 なら描かない）。建てている間・増築の間は 1、建ち上がった後は少しの間で消える。 */

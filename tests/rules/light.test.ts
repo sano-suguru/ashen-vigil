@@ -7,6 +7,7 @@ import { MAT, matOf, LIT_PANE_HI } from '../../src/render/voxel';
 import { homeWindowLight } from '../../src/render/windows';
 import { bakePixels, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
+import { Rng } from '../../src/core/rng';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_LANCETS } from '../../src/game/constants';
@@ -121,6 +122,11 @@ describe('祈りと浄めの灯り', () => {
     const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source)!;
     g.body.x = s.sourceX + 100; g.body.y = s.sourceY;
     expect(fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY)).toBeUndefined();
+    // 遊んでいる間に落ちた集落の聖堂の跡は建物として描き、模型を明るく見せないので、丸い光を残す。
+    const ch = g.world.addSite('ruin', '跡', altar.x, altar.y + 600, 0, new Rng(1), { x: altar.x, y: altar.y + 600, core: 'chapel', cause: 'horde' });
+    g.siteState[ch.id] = { ...g.siteState[altar.id], miasma: 80, calming: false };
+    g.body.x = ch.sourceX + 100; g.body.y = ch.sourceY;
+    expect(fresh(g).find((o) => o.x === ch.sourceX && o.y === ch.sourceY)).toBeDefined();
     s.purified = true;
     const st = g.siteState[s.id];
     st.miasma = 0;
