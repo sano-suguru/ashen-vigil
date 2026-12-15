@@ -4298,7 +4298,7 @@ export class Renderer {
     // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
-    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
+    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる

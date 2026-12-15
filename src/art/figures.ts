@@ -127,7 +127,7 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
-    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
+    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
   }));
 }
 
@@ -280,10 +280,12 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 };
 
 /** アンデッド一体（変わり種は屍者だけ）。 */
-export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, gear?: KnGear): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
-  const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
+  // 集落の騎士が起き上がった屍騎士は、亡骸と共にあった剣と鎧の段で描く。
+  const kg = kind === 'deadknight' ? gear : undefined;
+  const name = `ud:${kind}:${v ?? ''}:${kg ? gearKey(kg) : ''}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, kg ? deadKnight(pose as never, f, 1, kg) : d.model(pose, f, v), a, { trail: kg ? knTrail(pose as never, f, kg) : d.trail?.(pose, f), arc: d.arc }));
 }
 
 // ---- 土の下から這い出す（設計書 §7） ----
