@@ -811,7 +811,7 @@ function apronTies(c: Ctx): void {
  * 腰から下は脚の前に垂れ、前へ出た脚に押されて前へ出る（脚が革を突き抜けないように）。首紐と、背で交差する紐。
  */
 function longApron(c: Ctx, ryF: number): void {
-  const { m, T, Ti, sho, belt, hip, legs } = c;
+  const { m, Ti, Tb, sho, belt, hip, legs } = c;
   const bot = hip - 5.2, top = sho - 1.2;
   // 脚の前の面（その高さで、いちばん前の脚の前の縁）。
   const legFront = (z: number) => {
@@ -834,11 +834,11 @@ function longApron(c: Ctx, ryF: number): void {
     return APRON;
   });
   for (const sd of [-1, 1]) {
-    m.cap(Part.Body, T([sd * 2.0, 2.0, top - 0.2]), T([sd * 1.1, -0.4, sho + 0.9]), 0.45, APRON_D); // 首紐
-    m.cap(Part.Body, T([sd * 2.9, -1.75, sho - 0.7]), T([-sd * 1.8, -1.75, belt + 0.7]), 0.45, APRON_D); // 背で交差
-    m.cap(Part.Body, T([sd * 2.7, 1.9, belt + 0.3]), T([sd * 3.1, -1.6, belt + 0.5]), 0.42, APRON_D); // 腰紐
+    m.cap(Part.Body, Tb([sd * 2.0, 2.0, top - 0.2]), Tb([sd * 1.1, -0.4, sho + 0.9]), 0.45, APRON_D); // 首紐
+    m.cap(Part.Body, Tb([sd * 2.9, -1.75, sho - 0.7]), Tb([-sd * 1.8, -1.75, belt + 0.7]), 0.45, APRON_D); // 背で交差
+    m.cap(Part.Body, Tb([sd * 2.7, 1.9, belt + 0.3]), Tb([sd * 3.1, -1.6, belt + 0.5]), 0.42, APRON_D); // 腰紐
   }
-  m.ell(Part.Body, T([0, -2.0, belt + 0.4]), 0.75, 0.55, 0.55, APRON_D);
+  m.ell(Part.Body, Tb([0, -2.0, belt + 0.4]), 0.75, 0.55, 0.55, APRON_D);
 }
 
 /** 腰の道具袋（左腰の前寄り）：革の袋とかぶせ蓋、口から道具の柄がのぞく。 */
