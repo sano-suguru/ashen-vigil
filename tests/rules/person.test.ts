@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
-import { knight, hurtPose, deadKnight } from '../../src/art/stack/knight';
+import { knight, hurtPose, deadKnight, knTrail } from '../../src/art/stack/knight';
 import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
 import { hero } from '../../src/art/stack/hero';
 import { frameOf } from '../../src/art/stack/resmats';
@@ -62,6 +62,12 @@ describe('屍騎士の姿', () => {
     const look = (gear?: { sword: number; armor: number }) => Array.from(deadKnight('walk', 0, 1, gear).mat).join();
     const missing = look(), mail = look({ sword: 1, armor: 1 }), plate = look({ sword: 2, armor: 2 });
     expect(new Set([missing, mail, plate]).size).toBe(3);
+  });
+
+  test('騎士の振りの軌跡は、剣の段の長さの剣先を通る', () => {
+    const far = (sword: number) => { const t = knTrail('attack', 1, { sword, armor: 0 })!; return Math.max(...t.map((q) => Math.hypot(q.p[0], q.p[1], q.p[2] - 20))); };
+    expect(far(2) - far(1)).toBeGreaterThan(1.5);
+    expect(far(1) - far(0)).toBeGreaterThan(1.5);
   });
 });
 

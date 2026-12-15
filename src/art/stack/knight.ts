@@ -221,10 +221,15 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
  * 攻撃 2 フレーム目の軌跡：振りかぶった姿（1 フレーム目）から打つ姿（2 フレーム目）まで、剣先が通った跡。
  * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった（設計書 §38）。
  */
-export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null {
+export function knTrail(pose: KnPose, f: number, gear: KnGear = DEFAULT_GEAR): { p: V3; w: number }[] | null {
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = rigOf('shield', pose, 0), b = rigOf('shield', pose, 1);
-  return swingTrail(a.handR, a.sword, b.handR, b.sword, 12.6, pose === 'attack3' ? 4.6 : 3.8);
+  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear) + 0.6, pose === 'attack3' ? 4.6 : 3.8); // 剣先（刃の長さの少し先）
+}
+
+/** 剣の段ごとの刃の長さ（ドット絵と同じく段ごとに 2 ずつ。既定の剣 1 で 12）。 */
+function bladeLen(gear: KnGear): number {
+  return 10 + Math.max(0, Math.min(2, gear.sword)) * 2;
 }
 
 /**
@@ -284,8 +289,7 @@ export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = 
   const key = `${off}:${pose}:${f}:${r}:${s}${a}${hurt ? 'w' : ''}`;
   let m = cache.get(key);
   if (!m) {
-    // 剣の長さはドット絵と同じく段ごとに 2 ずつ（既定の剣 1 で 12）。
-    const bl = 10 + s * 2;
+    const bl = bladeLen(gear);
     // 倒れ：剣を脚に沿わせ、盾の面を前へ向けた立ち姿を、仰向けに寝かせる（剣が体から突き出さないように）。
     m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : build(off, hurt ? sagged(off, rigOf(off, pose, f)) : rigOf(off, pose, f), r, f, bl);
     if (s !== 1 || a !== 0) m = geared(m, s, a);
@@ -300,7 +304,7 @@ export function knightWork(hold: KnWork, f: number, gear: KnGear = DEFAULT_GEAR,
   const key = `work:${hold}:${f}:${r}:${s}${a}`;
   let m = cache.get(key);
   if (!m) {
-    m = build('shield', rigWork(hold, f), r, f, 10 + s * 2);
+    m = build('shield', rigWork(hold, f), r, f, bladeLen(gear));
     if (s !== 1 || a !== 0) m = geared(m, s, a);
     cache.set(key, m);
   }
@@ -639,7 +643,7 @@ export function deadKnight(pose: DkPose, f: number, r = 1, gear?: KnGear): Model
   if (m) return m;
   const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
   const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
-  const src = gear ? geared(build('shield', g, r, f, 10 + s * 2), s, a) : build('shield', g, r, f);
+  const src = gear ? geared(build('shield', g, r, f, bladeLen(gear)), s, a) : build('shield', g, r, f);
   const helmB = 23.6 - g.bob;
   const mats = src.mats.slice();
   if (gear) {
