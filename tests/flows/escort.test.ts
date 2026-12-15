@@ -21,13 +21,15 @@ test('移り住む住民を、ほかの集落まで連れていくと、その�
   expect(asked.sid).toBe(vs.id);
 });
 
-test('流れ者を、自分の集落まで連れていける', () => {
+test('行き先が主人公の集落の流れ者を守って歩くと、着いた所で住民に迎えられる', () => {
   const g = newGame();
   toDay(g);
   const dest = g.home;
+  dest.stock.food = 999;
   const spot = fieldSpot(g, dest);
   teleport(g, spot.x, spot.y);
   const w = Travel.spawnWanderer(g)!;
+  Travel.startTrip(g, w, 'wanderer', dest, dest.x, dest.y);
   w.x = g.body.x + 20; w.y = g.body.y + 10; w.path = [];
   Travel.follow(g, w, true);
   run(g, dayLen(g.cal, g.clock.day) * 0.6, { input: walker(g, dest.x, dest.y, [w]), until: () => w.sid >= 0 || !w.alive });

@@ -544,7 +544,7 @@ function storyOf(r: Resident): string {
   return r.record.find((n) => n.text.startsWith('「'))?.text ?? '「……」';
 }
 
-/** 旅の途中の者（開拓者・移り住む人・流れ者）。案内・護衛できる。 */
+/** 旅の途中の者（開拓者・移り住む人・流れ者）。道中を守れる。 */
 function talkTraveler(g: Game, ui: UI, r: Resident): void {
   const t = r.trip!;
   const to = g.settlement(t.to);
@@ -564,18 +564,18 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
     body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
   }
-  if (t.follow) body.push(`（${Hero.heroCall(g)}の後についてきている。目的の集落の柵の内側に入ると、その集落の住民になる。）`);
+  if (t.follow) body.push(`（${Hero.heroCall(g)}の後についてきている。${to ? `${to.name}の柵の内側に入ると、迎えるかを${to.name}の住民が決める。` : ''}）`);
   const opts: DialogOption[] = [];
   if (t.kind !== 'pioneer') {
     if (!t.follow) {
       const full = followers(g).length >= followMax(g);
       opts.push({
-        label: 'ついて来い（案内する）',
+        label: '道中を守る（後についてこさせる）',
         disabled: full,
         note: full ? `（連れていけるのは${followMax(g)}人まで）` : `（連れている人 ${followers(g).length}/${followMax(g)}）`,
         action: () => { ui.toast(follow(g, r, true)); close(ui, g); },
       });
-    } else opts.push({ label: '一人で行け', action: () => { ui.toast(follow(g, r, false)); close(ui, g); } });
+    } else opts.push({ label: 'ここで別れる', action: () => { ui.toast(follow(g, r, false)); close(ui, g); } });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(`${TRIP_NAMES[t.kind]}　${Kin.fullName(r)}`, body, opts);
