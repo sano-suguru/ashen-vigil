@@ -12,7 +12,7 @@ import * as Residents from '../../src/game/residents';
 import * as Motion from '../../src/game/motion';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
+import { addAdults, campOf, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
 import * as UndeadSys from '../../src/game/undead';
 import { W_BOW } from '../../src/game/height';
 
@@ -1413,5 +1413,35 @@ describe('着けない持ち場（§36）', () => {
     r.x = q.x; r.y = q.y;
     run(g, 3);
     expect(Math.hypot(r.x - p0.x, r.y - p0.y), '持ち場の方へ戻る').toBeLessThan(Math.hypot(q.x - p0.x, q.y - p0.y) - 15);
+  });
+});
+
+describe('柵のない村の夜（§55）', () => {
+  test('警鐘が鳴ると、起きた大人は聖堂の戸口の前に集まり、ほかの者は家から聖堂へ移る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => isWall(b.type) && b.progress > 0), '柵のない村').toBe(false);
+    teleport(g, s.x, s.y + 60);
+    run(g, 1);
+    expect(g.detailed.has(s.id)).toBe(true);
+    jumpToDusk(g);
+    run(g, 30, { until: () => g.rOf(s).every((o) => o.inside != null) });
+    const ch = chapelOf(g, s)!;
+    const house = g.bOf(s).find((b) => b.type === 'house' && b.occupants.length)!;
+    expect(house, '人の籠もった家がある').toBeTruthy();
+    Watch.raise(g, s, house.x, house.y, house);
+    const rally = Watch.alarmOf(g, s)!;
+    expect(Math.hypot(rally.x - ch.doorX, rally.y - ch.doorY)).toBeLessThanOrEqual(Watch.DOOR_GUARD + 1);
+    const roused = g.watchRoused.get(s.id)!;
+    const movers = new Set(g.watchMove.map((m) => m.rid));
+    for (const b of g.bOf(s).filter((o) => o.type === 'house')) {
+      for (const id of b.occupants) {
+        if (id === g.heroRid) continue;
+        // 起きた大人は戸口を守りに出て、そのほか（子ども・司祭など）は聖堂へ移る。
+        expect(roused.has(id) || movers.has(id), `${g.resident(id)!.name}`).toBe(true);
+      }
+    }
+    for (const m of g.watchMove) expect(m.to).toBe(ch.id);
   });
 });

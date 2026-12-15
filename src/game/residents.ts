@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -3600,7 +3600,7 @@ export function onPost(r: Resident): boolean {
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
 export function watchWant(n: number): number {
-  return n >= 5 ? Math.floor(n / 4) : 0;
+  return n >= GUARD_FROM ? Math.floor(n / 4) : 0;
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
