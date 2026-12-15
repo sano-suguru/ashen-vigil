@@ -135,7 +135,9 @@ const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const BED_U = 0.5, BED_V = 0.5, BED_Z = 4;
 /** 場面の鴉の描く大きさ（模型に掛ける）。 */
 const CROW_SCALE = 1.3;
-/** 主の骸を送る井桁の薪の高さ（骸と炎はこの上に置く。art/models.ts の lordPyre）。 */
+/** 主の骸を送る薪の模型（art/models.ts の lordPyre）は、一つの升をこの倍で描く。 */
+const PYRE_SCALE = 2;
+/** 主の骸を送る井桁の薪の高さ（骸と炎はこの上に置く。二段 × PYRE_SCALE）。 */
 const PYRE_BED_Z = 4;
 /** 主の骸に火が付いてから、その場所の鴉が飛び去りきるまでの秒。 */
 const CROW_FLEE = 3.2;
@@ -2743,10 +2745,10 @@ export class Renderer {
       const psc = s.special ? bossLook(s.special)?.scale ?? 1 : 1; // 薪と焼け跡は、主の大きさに合わせる
       for (const a of ss?.scorch ?? []) {
         if (!inView(a.x, a.y, 30) || covered(a.x, a.y)) continue;
-        list.push({ key: keyOf(a.x, a.y) - 0.5, draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + a.rot, 0, 1, 1, psc, false, true) });
+        list.push({ key: keyOf(a.x, a.y) - 0.5, draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + a.rot, 0, 1, 1, psc * PYRE_SCALE, false, true) });
       }
       const rm = ss?.remains;
-      if (rm && inView(rm.x, rm.y, 40)) list.push({ key: keyOf(rm.x, rm.y), draw: () => this.drawLordRemains(g, s, rm, ex.time) });
+      if (rm && inView(rm.x, rm.y, 60)) this.pushLordRemains(g, s, rm, ex.time, list, keyOf);
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -3917,7 +3919,11 @@ export class Renderer {
   }
 
   /** 討たれた主の骸。火を付ける支度をしている間と燃える間は、下に井桁の薪を組み、上に炎を描く。骸は燃え尽きる前に崩れて消えていく。 */
-  private drawLordRemains(g: Game, s: Site, rm: LordRemains, time: number): void {
+  /**
+   * 討たれた主の骸と、それを送る薪と火を奥行きの列に入れる（設計書 §51）。
+   * 骸を囲む薪の枠は、奥の脇・骸・手前の脇と横木・炎の順に、それぞれの場所の奥行きで並べる（手前の薪に近づいた主人公の前後も合うように）。
+   */
+  private pushLordRemains(g: Game, s: Site, rm: LordRemains, time: number, list: Drawable[], keyOf: (x: number, y: number) => number): void {
     const cam = this.cam;
     const fire = pyreFire(rm);
     const look = rm.boss ? bossLook(rm.boss) : null, sc = look?.scale ?? 1;
@@ -3927,31 +3933,50 @@ export class Renderer {
     const laid = rm.pyre != null ? 1 : ch?.kind === 'pyre' && ch.id === s.id ? ch.t / ch.total : npc ? npc.pyreT! / PYRE_LIGHT_TIME : 0;
     const lifted = laid > 0;
     const char = rm.pyre != null ? Math.min(0.9, (rm.pyre / PYRE_TIME) * 1.2) : 0; // 燃えるほど薪が焦げる
-    const a = cam.angle + rm.rot;
-    if (lifted) {
-      this.shadow(rm.x, rm.y + 1, 18 * sc, 0.25);
-      this.drawModel('lordpyre', 0, rm.x, rm.y, a, char, 1, 1, sc);
-    } else this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
-    let sp: Sprite = undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
-    if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
-    const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
-    const z = lifted ? PYRE_BED_Z * sc : 0;
-    // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-    if (gone < 1) {
+    const a = cam.angle + rm.rot, msc = sc * PYRE_SCALE;
+    // 模型の n の脇（y の小さい側）の外向き。画面で上（奥）にある脇を「奥」とする。
+    const nx = Math.sin(rm.rot), ny = -Math.cos(rm.rot);
+    const nFar = cam.toScreen(rm.x + nx, rm.y + ny).y < cam.toScreen(rm.x, rm.y).y;
+    // 丸太は手前の脇から積む（奥の脇は骸に隠れるので、積み始めが見えない）。8 本の順：手前・奥・横木・横木・手前・奥・手前・奥。
+    const ORDER = ['near', 'far', 'end', 'end', 'near', 'far', 'near', 'far'] as const;
+    const logs = lifted ? Math.max(1, Math.min(8, Math.ceil(laid * 8))) : 0;
+    const count = (k: string) => ORDER.slice(0, logs).filter((o) => o === k).length;
+    const side = (n: boolean, c: number) => (c > 0 ? (n ? 1 : 4) + c : -1); // 型：n の脇 v2〜v4、s の脇 v5〜v7
+    const vFar = side(nFar, count('far')), vNear = side(!nFar, count('near')), vEnd = count('end') > 0 ? 7 + count('end') : -1;
+    const off = 22 * sc, far = nFar ? 1 : -1;
+    const fx = rm.x + nx * off * far, fy = rm.y + ny * off * far, qx = rm.x - nx * off * far, qy = rm.y - ny * off * far;
+    list.push({ key: keyOf(fx, fy), draw: () => {
+      if (!lifted) return;
+      this.shadow(rm.x, rm.y + 1, 22 * sc, 0.25);
+      this.drawModel('lordpyre', 0, rm.x, rm.y, a, char, 1, 1, msc);
+      if (vFar >= 0) this.drawModel('lordpyre', vFar, rm.x, rm.y, a, char, 1, 1, msc);
+    } });
+    list.push({ key: keyOf(rm.x, rm.y), draw: () => {
+      if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
+      let sp: Sprite = undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
+      if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
+      const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
+      const z = lifted ? PYRE_BED_Z * sc : 0;
+      if (gone >= 1) return;
+      // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
       this.drawRim(sp, rm.x, rm.y, z, z, sc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, sc);
-    }
-    // 骸の上に渡す薪は、積む一振りごとに一本ずつ増える（7 本）。
-    if (lifted) this.drawModel('lordpyre', 1 + Math.max(1, Math.min(7, Math.ceil(laid * 7))), rm.x, rm.y, a, char, 1, 1, sc);
+    } });
+    if (vNear >= 0 || vEnd >= 0) list.push({ key: keyOf(qx, qy), draw: () => {
+      if (vEnd >= 0) this.drawModel('lordpyre', vEnd, rm.x, rm.y, a, char, 1, 1, msc);
+      if (vNear >= 0) this.drawModel('lordpyre', vNear, rm.x, rm.y, a, char, 1, 1, msc);
+    } });
     if (fire <= 0) return;
-    // 炎は薪の長い向きに沿って、奥と手前の二列に並べ、骸の全体を包む。真ん中ほど高く、燃え上がるほど大きくする。
+    // 炎は、奥の脇の薪・骸・手前の脇の薪の三列から上げ、薪の枠の長さいっぱいに並べる。真ん中の列ほど高く、燃え上がるほど大きくする。
     // 一つの炎を大きくすると細長い棒に見えるので、大きな主ほど炎の数を増やす。
-    const c = Math.cos(a), sn = Math.sin(a), n = Math.round(2 * sc);
-    for (const row of [-1, 1])
-      for (let i = -n; i <= n; i++) {
-        const u = (i + row * 0.25) * (16 / (2 * n + 1)) * sc, w = row * 4 * sc, mid = 1 - (Math.abs(i) / (n + 1)) * 0.6;
-        this.flame(rm.x + c * u - sn * w, rm.y + sn * u + c * w, PYRE_BED_Z * sc + 2, time * (1 + i * 0.11) + i * 2.1 + row, (1 + 1.3 * fire) * mid * (row < 0 ? 1.1 : 0.9));
-      }
+    list.push({ key: keyOf(qx, qy) + 0.01, draw: () => {
+      const c = Math.cos(a), sn = Math.sin(a), n = Math.round(2 * sc);
+      for (const row of [-1, 0, 1])
+        for (let i = -n; i <= n; i++) {
+          const u = ((i + row * 0.3) / n) * 20 * sc, w = row * 16 * sc, mid = 1 - (Math.abs(i) / (n + 1)) * 0.5;
+          this.flame(rm.x + c * u - sn * w, rm.y + sn * u + c * w, PYRE_BED_Z * sc + 2, time * (1 + i * 0.11) + i * 2.1 + row, (1 + 1.3 * fire) * mid * (row === 0 ? 1.15 : 0.85));
+        }
+    } });
   }
 
   /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */
@@ -4273,7 +4298,7 @@ export class Renderer {
     const dead = u.deadT > 0;
     // 討たれた屍騎士は、滑り終えた所に騎士の亡骸（g.corpses）が残るので、滑り終えたら倒れた姿を描かない（二人に見えないように）。
     if (dead && u.corpse && u.kbX == null && u.kbY == null) return;
-    // 討たれた主も同じく、滑り終えたら骸（siteState の remains。drawLordRemains）と入れ替わる。
+    // 討たれた主も同じく、滑り終えたら骸（siteState の remains。pushLordRemains）と入れ替わる。
     if (dead && u.kind === 'sourcelord' && u.leash != null && u.kbX == null && u.kbY == null && this.game?.siteState[u.leash]?.remains) return;
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {

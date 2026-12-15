@@ -192,7 +192,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   colonnade: 2,
   wayshrine: 3,
   pyre: 2,
-  lordpyre: 9,
+  lordpyre: 10,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -749,68 +749,68 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /**
- * 主の骸を送る火（設計書 §51）。長い向きは x（骸の頭から足の向き）。
+ * 主の骸を送る火（設計書 §51）。長い向きは x（骸の頭から足の向き）。どの型も同じ大きさの箱で、真ん中が骸の場所。
+ * 一つの升を 2 倍に描く（renderer.ts の PYRE_SCALE）。1 倍の細かい升では、主の骸の絵より細かくなり、薪が粒の散らばりに見える。
  * v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）。
  * v1 は燃え尽きた後の焼け跡（焦げた薪の残りと灰と骨のかけらが、地面に低く広がる）。
- * v2〜v8 は骸の上に渡した薪（1〜7 本。積む一振りごとに増える）。骸は大きく、下の井桁だけでは隠れて「積んだ」ことが見えないので、上からも覆う。
- * 主の骸より一回り大きく組み、明るい木口を縁に並べる。
+ * v2〜v9 は骸を囲む薪の枠（下に詳しく）。
+ * 骸の上には積まない：暗い骸の上に渡した薪は骸の模様に見え、外形も骸のままで、積んだことが伝わらない。
+ * 周りに積めば骸と薪が並んで見え、明るい木口で薪と分かり、外形が骸より一回り広がる。
  */
 function lordPyre(v: number): VoxelModel {
-  const W = 50, D = 32;
-  const m = new VoxelModel(W, D, 15);
-  const cx = 24.5, cy = 15.5;
-  // 薪は暗い骸の上でも見えるよう、明るい割り木の色にする。
-  const log = (x: number, y: number, z: number, end: boolean) => m.put(x, y, z, end ? jit(0xc09a64, x, y, z, 0.07) : mix(woodC(x, y, z), 0x9a7448, 0.55));
+  const W = 33, D = 27, OX = 4, OY = 5, BW = 25, BD = 17;
+  const m = new VoxelModel(W, D, 6);
+  const cx = (W - 1) / 2, cy = (D - 1) / 2;
+  // 薪の色は粒立てず、丸太一本ごとに決めて長さに沿って変えない。木口だけ明るい一色にする（升ごとに揺らすと、この大きさでは土くれに見える）。
+  const LOGS = [0x7e5c3a, 0x93704a, 0x6e5032];
+  const CUT = 0xd6ae72;
   if (v === 0) {
-    // 長い薪（x 向き）と短い薪（y 向き）を二段ずつ交互に渡す。薪は太さ 2。
-    for (let layer = 0; layer < 4; layer++) {
-      const along = layer % 2 === 0;
-      for (let k = 0; k < (along ? 6 : 8); k++) {
-        const off = along ? 2 + k * 5 + (layer >> 1) * 2 : 2 + k * 6 + (layer >> 1) * 3;
-        for (let t = 0; t < (along ? W : D); t++)
-          for (const d of [0, 1]) {
-            const x = along ? t : off + d, y = along ? off + d : t;
-            if (x >= W || y >= D) continue;
-            log(x, y, layer, along ? t < 1 || t > W - 2 : t < 1 || t > D - 2);
-          }
+    // 長い薪（x 向き）と短い薪（y 向き）を一段ずつ交互に渡す。
+    for (let layer = 0; layer < 2; layer++) {
+      const along = layer === 0;
+      for (let k = 0; k < (along ? 5 : 7); k++) {
+        const off = along ? 1 + k * 4 : 1 + k * 4;
+        for (let t = 0; t < (along ? BW : BD); t++) {
+          const x = OX + (along ? t : off), y = OY + (along ? off : t);
+          if (x >= OX + BW || y >= OY + BD) continue;
+          const end = t === 0 || t === (along ? BW : BD) - 1;
+          m.put(x, y, layer, end ? CUT : LOGS[(k + layer) % 3]);
+        }
       }
     }
     return m;
   }
   if (v === 1) {
-    // 焼け跡：焦げた土の上に、燃え残った井桁の薪が途切れ途切れに残り、白い灰が吹き溜まり、骨のかけらがのぞく。
+    // 焼け跡：焦げた土の上に、燃え残った薪が途切れ途切れに残り、白い灰が吹き溜まり、骨のかけらがのぞく。
     for (let y = 0; y < D; y++)
       for (let x = 0; x < W; x++) {
-        const d = Math.hypot((x - cx) / 25, (y - cy) / 16);
-        if (d > 1 || (d > 0.85 && hh(x, y, 0, 3300) < (d - 0.85) * 6)) continue;
-        const n = hh(x >> 1, y >> 1, 0, 3301);
-        m.put(x, y, 0, jit(n < 0.55 ? pick(C.char, x, y, 0) : mix(pick(C.ash, x, y, 0), 0xa8a296, 0.5), x, y, 0, 0.06));
+        const d = Math.hypot((x - cx) / 15, (y - cy) / 11.5);
+        if (d > 1 || (d > 0.8 && hh(x, y, 0, 3300) < (d - 0.8) * 5)) continue;
+        const n = hh(x, y, 0, 3301);
+        m.put(x, y, 0, n < 0.45 ? 0x4a423a : n < 0.6 ? pick(C.char, x, y, 0) : n < 0.85 ? 0x7a756c : 0xaaa498); // 地を炭一色にすると、骸がまだ残る黒い塊に見える
       }
-    for (let k = 0; k < 6; k++) {
-      const y = 2 + k * 5;
-      for (let x = 2; x < W - 2; x++) {
-        if (hh(x >> 2, k, 1, 3303) < 0.4) continue; // 燃え落ちて途切れる
-        for (const d of [0, 1]) m.put(x, y + d, 1, jit(pick(C.char, x, y + d, 1), x, y + d, 1, 0.05));
-      }
+    for (let k = 0; k < 5; k++) {
+      const y = OY + 1 + k * 4;
+      for (let x = OX + 1; x < OX + BW - 1; x++) if (hh(x >> 1, k, 1, 3303) >= 0.4) m.put(x, y, 1, C.char[2]); // 燃え落ちて途切れる
     }
-    for (let k = 0; k < 9; k++) {
-      const x = 4 + Math.floor(hh(k, 2, 0, 3304) * (W - 8)), y = 4 + Math.floor(hh(k, 3, 0, 3304) * (D - 8));
-      m.put(x, y, 1, mix(pick(C.ash, x, y, 1), 0xc4beb2, 0.7));
-      m.put(x + 1, y, 1, mix(pick(C.ash, x, y, 1), 0xc4beb2, 0.6));
-    }
-    for (const [x, y] of [[16, 12], [17, 12], [31, 19], [32, 19], [25, 9], [21, 21]]) m.put(x, y, 2, C.bone);
+    for (const [x, y] of [[11, 10], [19, 14], [15, 8], [13, 15]]) m.put(x, y, 1, C.bone);
     return m;
   }
-  // 骸の上に渡した薪：骸の胴の上で高く、両端は下の井桁まで下がる弓なりに置く。置く順は真ん中から外へ。
-  const n = v - 1;
-  const order = [3, 2, 4, 1, 5, 0, 6];
-  for (let q = 0; q < n; q++) {
-    const i = order[q], x0 = 7 + i * 6 + (i % 2);
-    for (let y = 1; y < D - 1; y++) {
-      const z = 4 + Math.round(Math.sin(Math.PI * (y - 1) / (D - 3)) * (i === 0 || i === 6 ? 4 : 7));
-      for (const d of [0, 1, 2]) for (const h of [0, 1]) log(x0 + d, y, z + h, y < 2 || y > D - 3);
-    }
-  }
+  // 骸を囲む薪：骸の両脇に沿って長い丸太を積み、頭と足もとに横木を渡す枠。積む一振りごとに一本ずつ増える。
+  // 長い平行の丸太は、この大きさでも薪と読める（短い薪を外へ向けて並べると、手前からは市松の粒にしか見えない）。
+  // 奥の脇（n）・手前の脇（s）・頭と足もとの横木（ends）を別の型にする（描く側が、骸の前後に分けて描く）。
+  // v2〜v4 は n の脇の丸太 1〜3 本、v5〜v7 は s の脇の丸太 1〜3 本、v8〜v9 は横木 1〜2 本。
+  const logX = (y0: number, z0: number, k: number) => {
+    for (let x = OX - 1; x <= OX + BW; x++)
+      for (const dy of [0, 1]) for (const dz of [0, 1]) m.put(x, y0 + dy, z0 + dz, x === OX - 1 || x === OX + BW ? CUT : dz === 1 ? LOGS[k % 3] : shade(LOGS[k % 3], 0.8));
+  };
+  const logY = (x0: number, z0: number, k: number) => {
+    for (let y = OY - 3; y <= OY + BD + 2; y++)
+      for (const dx of [0, 1]) for (const dz of [0, 1]) m.put(x0 + dx, y, z0 + dz, y === OY - 3 || y === OY + BD + 2 ? CUT : dz === 1 ? LOGS[(k + 1) % 3] : shade(LOGS[(k + 1) % 3], 0.8));
+  };
+  if (v <= 4) for (let k = 0; k < v - 1; k++) logX(OY - 3, k * 2, k);
+  else if (v <= 7) for (let k = 0; k < v - 4; k++) logX(OY + BD + 1, k * 2, k + 1);
+  else for (let k = 0; k < v - 7; k++) logY(k === 0 ? OX + BW + 1 : OX - 3, 2, k);
   return m;
 }
 
