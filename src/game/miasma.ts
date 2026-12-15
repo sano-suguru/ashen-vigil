@@ -283,6 +283,8 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number,
 
 /** 主を討ち、骸もその場で火に送る（数字で決めた NPC の騎士・見張りの勝ち。骸は穢れの元の前に倒れる）。 */
 export function lordFellAndSent(g: Game, s: Site, by: string, byRid?: number, watch = false): void {
+  // 主がもう討たれていれば（lordFell が何もしない時）、残った骸を黙って送らない。
+  if (!sourceUp(g, s)) return;
   const f = g.world.sourceFront(s);
   // できごとには、討ったことと送ったことを一行で出す（同じ時に起きた一つの勝ちを、二行に分けない）。
   lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch, true);

@@ -192,6 +192,7 @@ describe('誰が浄化するか', () => {
     const near = g.world.sites
       .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    expect(near).toBeDefined();
     // 集落が近くて詳しく動いている時（できごとの欄に出る時）で見る。
     for (const o of g.settlements) g.detailed.add(o.id);
     g.log.length = 0;
