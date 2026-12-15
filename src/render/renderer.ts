@@ -37,7 +37,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { knightCorpseFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
@@ -70,6 +70,8 @@ function dodgeFrame(d: Dodge, facing: number): number {
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
+import * as Oath from '../game/oath';
+import * as Funeral from '../game/funeral';
 import * as Notice from '../game/notice';
 import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
@@ -2988,7 +2990,9 @@ export class Renderer {
     // 討たれた屍騎士がまだ滑っている間は、その亡骸を描かない（滑り終えたら、倒れた姿と入れ替わる。drawUndead）。
     if (c.knight && g.undead.some((u) => u.corpse && u.deadT > 0 && (u.kbX != null || u.kbY != null))) return;
     const r = g.resident(c.rid);
-    const sp = c.bones ? bonesFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
+    const step = viewStep(worldStep(c.id * 2.4), this.cam.angle);
+    // 騎士は、授かった剣と鎧を着けたまま倒れている（剣と鎧は亡骸と共に葬る）。
+    const sp = c.bones ? bonesFigure(step) : c.knight ? knightCorpseFigure(step) : r?.job === 'knight' ? knightFallenFigure(c.gear ?? Oath.CHAPEL_GEAR, step, !!c.infected) : r ? corpseFigure(r.look, step, !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     if (!carried && c.kept) this.drawSalt(c, sp, c.riseDay > g.clock.day);
@@ -4293,7 +4297,8 @@ export class Renderer {
     const walking = pose === 'walk' && u.moving && !dead;
     // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
-    let sp: Sprite = rr ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
+    // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
+    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
@@ -4321,7 +4326,7 @@ export class Renderer {
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
-      const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
+      const text = rr ? Funeral.risenName(this.game, rr.id)! : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
     if (!dead && seen && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {

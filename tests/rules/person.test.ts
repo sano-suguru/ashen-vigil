@@ -3,6 +3,10 @@ import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
 import { knight, hurtPose } from '../../src/art/stack/knight';
+import { resident, resTrail } from '../../src/art/stack/resident';
+import { hero } from '../../src/art/stack/hero';
+import { frameOf } from '../../src/art/stack/resmats';
+import { Part, type Model } from '../../src/art/stack/kit';
 
 const look = { sex: 'f', age: 'adult', job: 'watchman', hair: 2, skin: 1, cloth: 3 } as const;
 const kid = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 0 } as const;
@@ -50,5 +54,86 @@ describe('騎士の高い所ののけぞり', () => {
     expect(knight('shield', hurt, 0)).not.toEqual(knight('shield', idle, 0));
     expect(hurtPose(hurt)).toBe(true);
     expect(hurtPose(idle)).toBe(false);
+  });
+});
+
+describe('職業の体つき（§54）', () => {
+  // 同じ身なり（綿入れと鍋兜）で体つきだけが違う組：見張りは大柄、騎士の務めの住民は既定の体。
+  const as = (job: 'watchman' | 'knight' | 'blacksmith' | 'farmer', sex: 'm' | 'f') => ({ sex, age: 'adult', job, hair: 1, skin: 1, cloth: 0 }) as const;
+  /** 胴（Part.Body）の、その高さでの左右の幅（ボクセル）。 */
+  const bodyWidth = (m: Model, z: number): number => {
+    let lo = 1e9, hi = -1e9;
+    for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) {
+      const i = m.idx(x, y, z);
+      if (m.mat[i] && m.part[i] === Part.Body) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    }
+    return hi - lo;
+  };
+  const top = (m: Model, part?: number): number => {
+    let t = 0;
+    for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && (part == null || m.part[i] === part)) t = Math.max(t, Math.floor(i / (m.w * m.d)));
+    return t;
+  };
+
+  test.each(['m', 'f'] as const)('肩幅の広い職業は、どの服の作りでも胴が広い（%s）', (sex) => {
+    // 肩のすぐ下の胴の幅（前掛け・帯・裾に並ばれない高さ）。細かい刻みで作って比べる。肩の高さは resident.ts の build と同じ割り出し。
+    const at = (job: 'watchman' | 'knight' | 'blacksmith' | 'farmer') => {
+      const l = as(job, sex), F = frameOf(l), r = 2;
+      const sho = 11 + F.leg + (sex === 'f' ? 7.3 : 8.2) + F.torso;
+      return bodyWidth(resident(l, 'idle', 0, r), Math.round((sho - 1.5) * r));
+    };
+    expect(at('blacksmith')).toBeGreaterThan(at('farmer'));
+    expect(at('watchman')).toBeGreaterThan(at('knight'));
+  });
+
+  test('背の高い職業は、同じ身なりの既定の体より頭が高く、手も肩と一緒に上がる', () => {
+    const big = resident(as('watchman', 'm'), 'idle', 0), plain = resident(as('knight', 'm'), 'idle', 0);
+    expect(top(big, Part.Head)).toBeGreaterThan(top(plain, Part.Head));
+    expect(top(big, Part.ArmR)).toBeGreaterThan(top(plain, Part.ArmR));
+  });
+
+  test('攻撃の振りの軌跡も、体つきで上がった手と一緒に上がる', () => {
+    const F = frameOf(as('watchman', 'm'));
+    const big = resTrail({ ...as('watchman', 'm'), hold: 'axe' }, 'attack', 1)!, plain = resTrail({ ...as('knight', 'm'), hold: 'axe' }, 'attack', 1)!;
+    expect(big.length).toBe(plain.length);
+    for (let i = 0; i < big.length; i++) expect(big[i].p[2] - plain[i].p[2]).toBeCloseTo(F.leg + F.torso);
+  });
+
+  test('背の高い体つきでも、振り上げた剣の先が絵の箱で切れない', () => {
+    const tall = as('watchman', 'm'), F = frameOf(tall), plain = as('knight', 'm');
+    const tip = (l: typeof tall | typeof plain) => top(hero(l, 'shield', 'attack', 0, 1, 'sword'), Part.ItemR);
+    expect(tip(tall) - tip(plain)).toBeGreaterThanOrEqual(Math.floor(F.leg + F.torso));
+    const priest = { ...tall, job: 'priest' } as const;
+    const m = hero(priest, 'shield', 'attack', 0, 1, 'sword');
+    expect(top(m, Part.ItemR)).toBeLessThan(m.h - 1);
+  });
+
+  test('背の高さが違っても、働く姿の道具は同じ高さまで届く（地面や金床から浮かない・沈まない）', () => {
+    const low = (m: Model) => { let z = 1e9; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && m.part[i] === Part.ItemR) z = Math.min(z, Math.floor(i / (m.w * m.d))); return z; };
+    for (const hold of ['hoe', 'smith'] as const) {
+      const at = (job: 'priest' | 'watchman' | 'gravekeeper' | 'farmer') => low(resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold }, 'work', 2));
+      expect(at('priest'), hold).toBe(at('farmer'));
+      expect(at('watchman'), hold).toBe(at('farmer'));
+      expect(at('gravekeeper'), hold).toBe(at('farmer'));
+    }
+  });
+
+  test('地面へ届かない働く姿（祈る・綱を引く）は、膝を曲げず背の高さのまま', () => {
+    // 同じ姿（手の物）で、既定の体（務めなし）との頭の高さの差が、体つきの背の伸びと同じ。
+    for (const [job, hold] of [['priest', 'pray'], ['watchman', 'rope']] as const) {
+      const at = (j: typeof job | 'none') => top(resident({ sex: 'm', age: 'adult', job: j, hair: 1, skin: 1, cloth: 0, hold }, 'work', 1), Part.Head);
+      const F = frameOf({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 });
+      expect(at(job) - at('none'), job).toBeGreaterThanOrEqual(Math.floor(F.leg + F.torso));
+    }
+  });
+
+  test('倒れて横たわった墓守の頭は、ほかの人と同じく地面に着いている（猫背は立つ姿だけ）', () => {
+    // 頭のいちばん低い所（帽子や頭巾の形によらない）。
+    const headLow = (job: 'gravekeeper' | 'priest') => { const m = resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 }, 'down', 0); let z = 1e9; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] && m.part[i] === Part.Head) z = Math.min(z, Math.floor(i / (m.w * m.d))); return z; };
+    expect(headLow('gravekeeper')).toBe(headLow('priest'));
+  });
+
+  test('子どもは務めがないので、体つきを重ねない', () => {
+    expect(frameOf({ sex: 'm', age: 'child', job: 'blacksmith', hair: 1, skin: 1, cloth: 0 })).toEqual(frameOf(as('farmer', 'm')));
   });
 });
