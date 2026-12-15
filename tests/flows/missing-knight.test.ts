@@ -9,7 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
 import { damageUndead } from '../../src/game/undead';
-import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../helpers/game';
+import { run, teleport, toDay, jumpToDusk, jumpToDawn, slayLord } from '../helpers/game';
 
 /**
  * 行方知れずの騎士の結末が end のシード。世界の作りが変わると入れ替わるので決め打ちにせず、前に見つけたシード（hint）を先に試し、
@@ -55,7 +55,7 @@ test('出どころで息絶えた騎士：出どころは砕いても鎮まり�
   const g = new Game(ORIGIN_SEED);
   expect(g.world.history.knights.find((k) => k.fate === 'missing')?.end).toBe('origin');
   const o = g.world.sites[g.world.history.originSiteId];
-  breakAltar(g, o);
+  slayLord(g, o);
   expect(Miasma.calming(g, o)).toBe(true);
   expect(Miasma.miasma(g, o)).toBe(49);
   for (let n = 0; n < 20 && !o.purified; n++) Miasma.cleanse(g, o, null);

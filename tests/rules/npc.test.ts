@@ -12,7 +12,7 @@ import * as Village from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
 import * as Life from '../../src/game/life';
 import * as Travel from '../../src/game/travel';
-import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
+import { newGame, run, toDay, addAdults, noRaids, slayLord, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, findPath, residentPassable, standCell } from '../../src/world/nav';
 import { CELL, RAID_RANGE } from '../../src/game/constants';
@@ -300,7 +300,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
     s.stock.iron = 0;
     const ruin = g.world.sites.filter((o) => o.kind === 'ruin').sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-    breakAltar(g, ruin);
+    slayLord(g, ruin);
     g.world.piles.forEach((q, i) => { if (q.siteId === ruin.id) g.piles[i] = 9; });
     return { s, n, ruin };
   }
@@ -557,6 +557,32 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     void s;
     run(g, 4);
     expect(Ex.lordOf(g, st.id)).toBeDefined();
+  });
+
+  test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る（§51）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    expect(lord).toBeDefined();
+    lord.hp = 0; lord.deadT = 0.01;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, false);
+    expect(g.siteState[st.id].remains).toBeTruthy();
+    const lit = run(g, 20, { until: () => g.siteState[st.id].remains?.pyre != null });
+    expect(lit).toBe(true);
+    run(g, Miasma.PYRE_TIME + 1);
+    expect(g.siteState[st.id].remains ?? null).toBeNull();
+    expect(g.deeds.some((d) => d.kind === 'pyre' && d.site === st.id && d.by === `騎士${n.name}`)).toBe(true);
   });
 });
 

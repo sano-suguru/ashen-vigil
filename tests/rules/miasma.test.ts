@@ -3,13 +3,12 @@
 import { describe, expect, it, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
-import * as Ex from '../../src/game/expedition';
 import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
-import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -22,7 +21,7 @@ function lonelyRuin(g: Game): Site {
 function calmed(g: Game, m = 70): Site {
   const site = lonelyRuin(g);
   g.siteState[site.id].miasma = m;
-  breakAltar(g, site);
+  slayLord(g, site);
   return site;
 }
 
@@ -138,8 +137,7 @@ describe('誰が浄化するか', () => {
       .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     expect(site, '自分の集落の近くに場所がない').toBeDefined();
-    g.siteState[site.id].lordDownDay = g.clock.day;
-    Ex.purify(g, site);
+    slayLord(g, site);
     g.siteState[site.id].miasma = 45;
     for (let i = 0; i < 3; i++) g.remains.push({ id: g.id(), rid: -1, x: site.x + i * 10, y: site.y + 10, site: site.id });
     teleport(g, home.x, home.y + 40);
@@ -156,14 +154,46 @@ describe('誰が浄化するか', () => {
     expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.sourceUp(g, g.world.sites[d.site]))).toBe(false);
   });
 
+  test('主の骸が残った場所へ清めに出向いた司祭は、骸を火に送る（§51）', () => {
+    const g = newGame();
+    const home = g.home;
+    const site = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const f = g.world.sourceFront(site);
+    M.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
+    teleport(g, home.x, home.y + 40);
+    toDawn(g);
+    toDay(g);
+    const sent = run(g, 360, { each: () => { for (const r of g.rOf(home)) r.satiety = 100; }, until: () => g.deeds.some((d) => d.kind === 'pyre' && d.site === site.id) });
+    expect(sent).toBe(true);
+    expect(g.siteState[site.id].remains ?? null).toBeNull();
+    expect(g.deeds.find((d) => d.kind === 'pyre')!.by).toMatch(/^司祭/);
+  });
+
+  test('数字で進む集落の司祭も、清めに行った場所に主の骸があれば火に送る', () => {
+    const g = newGame();
+    const home = g.home;
+    const near = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const f = g.world.sourceFront(near);
+    M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
+    toDay(g);
+    g.clock.t = Math.max(g.clock.t, 61);
+    home.cleanseDay = undefined;
+    M.abstractCleanse(g, home);
+    expect(g.siteState[near.id].remains ?? null).toBeNull();
+    expect(g.siteState[near.id].ash).toHaveLength(1);
+  });
+
   it('清めに出向いた司祭が、腹が減って食べに戻っても、食べた後にもう一度出向いて清める', () => {
     const g = newGame();
     const home = g.home;
     const site = g.world.sites
       .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-    g.siteState[site.id].lordDownDay = g.clock.day;
-    Ex.purify(g, site);
+    slayLord(g, site);
     g.siteState[site.id].miasma = 45;
     teleport(g, home.x, home.y + 40);
     toDawn(g);

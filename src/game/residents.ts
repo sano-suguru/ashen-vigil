@@ -1878,7 +1878,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id); }
+        if (walkTo(g, r, t.x, t.y, dt, 14)) {
+          t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id);
+          // 主の骸が残っていれば、着いてまず火に送る（§51。燃える間に骨を弔い、清める）。
+          if (g.siteState[site.id].remains) Miasma.lightPyre(g, site, `司祭${r.name}`, r.id);
+        }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }

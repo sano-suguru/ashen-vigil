@@ -576,7 +576,7 @@ export function kinLabel(g: Game, r: Resident, o: Resident): string | undefined 
 /**
  * これまでの歩み（§33 の 31）。始まる前の歴史から作る行（childhood）に、遊んでいる間に本当に起きたこと（年代記）を足す。
  * 選ぶ順（ユーザーと決めた）：家族の出来事 → 前の主人公の行い → 自分の集落の出来事 → 世界の大きな出来事。一つの年に一つ、MEMORY_MAX 行まで。
- * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を砕いた」）。縁がなければ「騎士◯◯が」。
+ * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を鎮めた」）。縁がなければ「騎士◯◯が」。
  */
 export function memories(g: Game, r: Resident): StoryLine[] {
   const now = g.clock.day, yd = yearDays(g);

@@ -101,7 +101,7 @@ export function lightRadius(k: Body): number {
 }
 
 /**
- * 道具を握る手作業（祭壇を砕くほかのすべて）の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
+ * 手作業の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
  * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {

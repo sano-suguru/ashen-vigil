@@ -730,7 +730,7 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
   const flanks = raid.flanks ?? (raid.flanks = []);
   const ma = Math.atan2(main.y - st.y, main.x - st.x);
   const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
-  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
+  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（主の骸を火に送って浄化した）時は、本隊と離れているかを見直す。
   //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（選んだ時の本隊の場所は raid.flankOf に覚える）。
   const had = flanks[w];
   if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
@@ -2987,7 +2987,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.winding = false;
   // 人狼：獣が倒れると人の姿に戻り、その人の亡骸が残る（獣の姿は残らない）。
   if (u.kind === 'werewolf') { u.deadT = 2.5; Werewolf.slain(g, u); }
-  if (u.kind === 'sourcelord' && u.leash != null) onLordDown(g, u);
+  if (u.kind === 'sourcelord' && u.leash != null && byHand) onLordDown(g, u, rest(), byHero);
   // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
   if (u.rid != null) {
     const r = g.resident(u.rid);

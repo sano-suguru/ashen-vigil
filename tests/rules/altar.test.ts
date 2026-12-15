@@ -1,4 +1,4 @@
-// 祭壇と浄化：主が出る・配下を呼ぶ・祭壇を壊す・番人が消える・特別な場所と歴史の場所の主と報酬・崩れた大橋
+// 祭壇と浄化：主が出る・配下を呼ぶ・主の骸を火に送る・番人が消える・特別な場所と歴史の場所の主と報酬・崩れた大橋
 // （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -11,7 +11,7 @@ import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
-import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, sourceApproach } from '../helpers/game';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, slayLord, reload, finishCleanse, toDay, guardsOf, nearestRuin, sourceApproach } from '../helpers/game';
 import { seedWith } from '../helpers/worlds';
 
 /** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
@@ -42,48 +42,128 @@ describe('祭壇の主', () => {
     expect(g.undead.some((u) => u !== lord && u.leash === site.id && u.deadT <= 0)).toBe(true);
   });
 
-  test('主は倒せて、倒した日は祭壇を壊せる', () => {
+  test('主を倒すと、その地はすぐ鎮まりかけになり、主の骸が残る', () => {
     const g = newGame();
     g.body.gear.sword = 1; // 鍛冶場の鉄の剣を持っている
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     const lord = wake(g, site)!;
-    expect(Ex.canBreakAltar(g, site)).toBe(false);
+    expect(Ex.canLightPyre(g, site)).toBe(false);
     lord.hp = Math.ceil(lord.maxHp * 0.2); // 戦いの長さを短くする（主の強さは flows/expedition-to-purify で通しで見る）
     lord.summoned = true;
     const fight = fighter(g, () => (lord.deadT <= 0 ? lord : null), 1 / 30);
     const killed = run(g, 120, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !Ex.lordOf(g, site.id) });
     expect(killed).toBe(true);
-    expect(Ex.canBreakAltar(g, site)).toBe(true);
+    expect(Miasma.sourceUp(g, site)).toBe(false);
+    expect(g.siteState[site.id].calming).toBe(true);
+    expect(Ex.canLightPyre(g, site)).toBe(true);
   });
 });
 
-describe('祭壇を壊す', () => {
-  test('主を倒した日に祭壇を壊し終えると、穢れが薄ければすぐ浄化され、湧く場所が一つ減る', () => {
+describe('主の骸を火に送る', () => {
+  const fell = (g: ReturnType<typeof newGame>, site: (typeof g.world.sites)[number]) => {
+    const f = g.world.sourceFront(site);
+    Miasma.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
+  };
+
+  test('骸を火に送り終えると、穢れが薄ければ浄化され、湧く場所が一つ減り、灰の塚が残る', () => {
     const g = newGame();
     toDay(g);
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
-    g.siteState[site.id].miasma = 60; // 砕いて −40 で 25 を切る濃さ
-    g.siteState[site.id].lordDownDay = g.clock.day;
+    g.siteState[site.id].miasma = 60; // 討って送ると 20 で 25 を切る濃さ
     g.siteState[site.id].guardDay = g.clock.day; // 番人は片付けた後
     const spawnable = g.world.sites.filter((s) => !s.purified).length;
-    teleport(g, site.sourceX, site.sourceY + 20);
+    fell(g, site);
+    const rm = g.siteState[site.id].remains!;
+    expect(g.siteState[site.id].miasma).toBe(49);
+    expect(site.purified).toBeFalsy();
+    teleport(g, rm.x, rm.y + 12);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
-    expect(Ex.canBreakAltar(g, site)).toBe(true);
-    Ex.startBreakAltar(g, site);
-    run(g, Ex.ALTAR_TIME + 0.5, { each: () => guard(g) });
+    Ex.startPyre(g, site);
+    run(g, Ex.PYRE_LIGHT_TIME + 1, { each: () => guard(g) }); // 積み終えた後の一振りで火が付く
+    expect(rm.pyre).toBeGreaterThan(0);
+    expect(site.purified).toBeFalsy();
+    run(g, Miasma.PYRE_TIME / 2, { each: () => guard(g) });
+    const mid = g.siteState[site.id].miasma;
+    expect(mid).toBeLessThan(49);
+    expect(mid).toBeGreaterThan(20);
+    run(g, Miasma.PYRE_TIME / 2 + 0.5, { each: () => guard(g) });
+    expect(g.siteState[site.id].miasma).toBeCloseTo(20);
+    expect(g.siteState[site.id].remains ?? null).toBeNull();
+    expect(g.siteState[site.id].ash).toHaveLength(1);
     expect(site.purified).toBe(true);
     expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1);
   });
 
-  test('祭壇を砕くと、その場所の番人は崩れて消える', () => {
+  test('討って送った後の穢れは、祭壇を砕いていた頃と同じだけ下がる', () => {
+    for (const [from, to] of [[80, 40], [60, 20], [45, 5], [30, 0]]) {
+      const g = newGame();
+      const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+      g.siteState[site.id].miasma = from;
+      fell(g, site);
+      Miasma.sendRemains(g, site, null);
+      expect(g.siteState[site.id].miasma).toBeCloseTo(to);
+    }
+  });
+
+  test('骸が残る間は、穢れが薄くても浄化されない', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    g.siteState[site.id].miasma = 30;
+    fell(g, site);
+    Miasma.add(g, site, -20);
+    expect(site.purified).toBeFalsy();
+    Miasma.sendRemains(g, site, null);
+    expect(site.purified).toBe(true);
+  });
+
+  test('燃えている途中で保存して読み込んでも、火は続きから燃え尽きる', () => {
+    const g = newGame();
+    toDay(g);
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    g.siteState[site.id].miasma = 80;
+    fell(g, site);
+    Miasma.lightPyre(g, site);
+    Miasma.updatePyres(g, Miasma.PYRE_TIME / 2);
+    const mid = g.siteState[site.id].miasma;
+    const g2 = reload(g);
+    const s2 = g2.world.sites.find((s) => s.id === site.id)!;
+    expect(g2.siteState[site.id].remains?.pyre).toBeCloseTo(Miasma.PYRE_TIME / 2);
+    expect(g2.siteState[site.id].miasma).toBe(mid);
+    Miasma.updatePyres(g2, Miasma.PYRE_TIME);
+    expect(g2.siteState[s2.id].remains ?? null).toBeNull();
+    expect(g2.siteState[s2.id].miasma).toBeCloseTo(40);
+  });
+
+  test('送らずに置いた骸は、その地がまた穢れて主が立つと、その主になって消える', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    g.siteState[site.id].miasma = 80;
+    fell(g, site);
+    expect(g.siteState[site.id].remains).toBeTruthy();
+    Miasma.add(g, site, 30);
+    expect(Miasma.sourceUp(g, site)).toBe(true);
+    expect(g.siteState[site.id].remains ?? null).toBeNull();
+  });
+
+  test('時が流れると、燃えている火は燃え尽きる', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    g.siteState[site.id].miasma = 80;
+    fell(g, site);
+    Miasma.lightPyre(g, site);
+    Miasma.settlePyres(g);
+    expect(g.siteState[site.id].remains ?? null).toBeNull();
+    expect(g.siteState[site.id].miasma).toBeCloseTo(40);
+  });
+
+  test('主を討つと、その場所の番人は崩れて消える', () => {
     const g = newGame();
     toDay(g);
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     teleport(g, site.x - site.r - 60, site.y);
     run(g, 1);
     expect(guardsOf(g, site).length).toBeGreaterThan(0);
-    g.siteState[site.id].lordDownDay = g.clock.day;
-    Ex.purify(g, site);
+    fell(g, site);
     run(g, 3);
     expect(guardsOf(g, site)).toHaveLength(0);
     expect(g.undead.every((u) => u.leash !== site.id || u.deadT > 0 || u.burnT > 0)).toBe(true);
@@ -99,7 +179,7 @@ describe('浄化した後', () => {
     g.world.rebuildBaseNav();
     Village.rebuildNav(g);
     g.siteState[site.id].miasma = 60;
-    breakAltar(g, site);
+    slayLord(g, site);
     expect(site.purified).toBe(true);
     teleport(g, g.home.x, g.home.y + 30);
     g.home.stock.wood += 60;
@@ -210,12 +290,12 @@ describe('報酬', () => {
   test('再び穢れた場所を浄化し直しても、報酬は二度もらえない', () => {
     const g = newGame();
     const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
-    breakAltar(g, sp);
+    slayLord(g, sp);
     finishCleanse(g, sp);
     const relics0 = g.body.relics.length;
     expect(relics0).toBeGreaterThan(0);
     Miasma.raiseAltar(g, sp);
-    breakAltar(g, sp);
+    slayLord(g, sp);
     finishCleanse(g, sp);
     expect(sp.purified).toBe(true);
     expect(g.body.relics.length).toBe(relics0);

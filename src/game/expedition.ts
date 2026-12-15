@@ -2,8 +2,8 @@
 //   - 主人公は廃村の瓦礫を漁って鉄を運び（鉄・食料・薬草を合わせて最大 CARRY_MAX）、自分の集落の柵の内側に入ると蓄えに納める。
 //   - ほかの集落には、聖堂か倉庫で手渡しで納める。
 //   - 倒れると運んでいた物をその場に落とす。拾いに戻れる。
-//   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇に近づくと祭壇の主が現れる。
-//   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
+//   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇（穢れの元）に近づくと主が現れる。
+//   - 主を討つと場所は鎮まりかけになり、骸が残る。骸を火に送って穢れが引けば浄化。その場所からは湧かず、住民が資材を回収し畑を作れる（§51）。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
@@ -51,8 +51,9 @@ export function carryMax(g: Game): number {
 
 /** 鍛冶屋が一つ打つのにかかる秒（昼の半分）。 */
 export const FORGE_TIME = 180;
-/** 祭壇を壊す・瓦礫を漁るのにかかる秒。 */
-export const ALTAR_TIME = 4;
+/** 主の骸のまわりに木を積んで火を付けるまでの秒（燃える長さは Miasma.PYRE_TIME）。 */
+export const PYRE_LIGHT_TIME = 3;
+/** 瓦礫を漁るのにかかる秒。 */
 export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
@@ -551,24 +552,20 @@ export function openCache(g: Game, i: number): string {
   return `${what}は空だった。`;
 }
 
-// ---- 祭壇 ----
+// ---- 主の骸を火に送る（§51） ----
 
-/** 祭壇を壊せるか（主を倒した日のうち）。 */
-export function canBreakAltar(g: Game, s: Site): boolean {
-  if (!Miasma.sourceUp(g, s)) return false;
-  const st = g.siteState[s.id];
-  return st.lordDownDay === g.clock.day && !lordOf(g, s.id);
+/** 主の骸に火を付けられるか（骸があり、まだ火を付けていない）。 */
+export function canLightPyre(g: Game, s: Site): boolean {
+  const rm = g.siteState[s.id]?.remains;
+  return !!rm && rm.pyre == null;
 }
 
-export function startBreakAltar(g: Game, s: Site): void {
-  if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
-  g.body.facing = Math.atan2(s.sourceY - g.body.y, s.sourceX - g.body.x); // 祭壇の方を向いて打つ（穢れの元へは向いて祈る）
-  g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME, ...(s.source ? { quell: true } : {}) };
-}
-
-/** 主人公が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
-export function purify(g: Game, s: Site): void {
-  Miasma.breakAltar(g, s, null);
+/** 骸の前にかがみ、まわりの崩れた家の木や枯れ枝を積んで火を付ける（その場の物で送るので、運ぶ物は要らない）。 */
+export function startPyre(g: Game, s: Site): void {
+  const rm = g.siteState[s.id].remains!;
+  if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // かがんで積むので、担いだ亡骸は下ろす
+  g.body.facing = Math.atan2(rm.y - g.body.y, rm.x - g.body.x);
+  g.body.channel = { kind: 'pyre', id: s.id, t: 0, total: PYRE_LIGHT_TIME };
 }
 
 /** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の表示に出す一言を返す。 */
@@ -633,7 +630,7 @@ function finishChannel(g: Game): void {
     /* 住民の仕事（§26 E） */
   } else {
     const s = g.world.sites[c.id];
-    if (s && canBreakAltar(g, s)) purify(g, s);
+    if (s && canLightPyre(g, s)) Miasma.lightPyre(g, s);
   }
 }
 
@@ -654,7 +651,7 @@ function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: numb
     case 'tendwound': { const o = g.resident(c.id); return o && o.alive && o.inside == null && dist(o.x, o.y, g.body.x, g.body.y) <= TEND_REACH ? o : null; }
     case 'keep': return g.corpses.find((o) => o.id === c.id && o.carrier == null) ?? null;
     case 'bury': return c.corpse == null ? g.body : g.corpses.find((o) => o.id === c.corpse && o.carrier == null) ?? null;
-    case 'altar': { const st = g.world.sites[c.id]; return st ? { x: st.sourceX, y: st.sourceY } : null; }
+    case 'pyre': { const rm = g.siteState[c.id]?.remains; return rm && rm.pyre == null ? rm : null; }
     default: return g.body;
   }
 }
@@ -700,7 +697,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
       case 'harvest': { const p = ahead(4); g.play('reap', k.x, k.y, 0.3); g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 3, life: 0.45, color: 'straw', angle: k.facing + Math.PI }); break; }
       case 'herb': g.play('pick_up', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 2, life: 0.4, color: 'leaf', angle: back }); break;
       case 'butcher': g.play('whittle', at.x, at.y, 0.35); break;
-      case 'altar': if (!c.quell) { g.play('wall_hit', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 6, life: 0.55, color: 'stone', angle: back }); } break;
+      case 'pyre': g.play('pick_up', at.x, at.y, 0.45); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 3, life: 0.5, color: 'wood', angle: back }); break;
     }
   }
   // 手当ての相手は、住民の手当てと同じく、手当ての間その場に立ち止まってこちらを向く。
@@ -854,14 +851,23 @@ function updateSites(g: Game): void {
   }
 }
 
-/** 祭壇の主が倒れた。 */
-export function onLordDown(g: Game, u: Undead): void {
+/**
+ * 主が討たれた（手で倒された時だけ。浄化で焼け崩れた時は呼ばない）。at は骸が滑り終えて止まる所、byHero は主人公のとどめか。
+ * 共に挑んでいた NPC の騎士がとどめを刺したら、その騎士が討ったことにする（主人公は「共に討った」）。
+ */
+export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byHero: boolean): void {
   const s = g.world.sites[u.leash!];
   if (!s) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
-  const an = Miasma.sourceName(s);
-  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに${an}を${s.source ? '鎮めよ' : '壊せ'}。`, 'good', true);
-  g.toasts.push(s.source ? `主を討った。${an}を調べて鎮めよ（今日のうちに）。` : '祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
+  const duel = byHero ? undefined : g.npcs.find((n) => n.duel === s.id && !n.dead);
+  const r = duel?.rid != null ? g.resident(duel.rid) : undefined;
+  Miasma.lordFell(g, s, { x: at.x, y: at.y, rot: u.heading }, duel ? duel.name : null, duel ? r?.id : undefined);
+  if (duel) {
+    if (r) { practice(g, r, 'fight', 200); g.note(r, `${s.name}の主を、共に戦った者と討った。`); }
+    const h = heroOfGame(g);
+    if (h) { heroMark(g, 'altarWith'); g.note(h, `騎士${duel.name}と共に、${s.name}の主を討った。`); }
+  }
+  if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で調べ、火に送れ。`);
 }
 
 // ---- 浄化した場所の畑 ----

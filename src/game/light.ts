@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
-import { sourceUp } from './miasma';
+import { sourceGlow, pyreFire } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, BRAZIER_FIRE_Z, TOWNHOUSE_FRONT, townhouseLamp } from './constants';
@@ -260,10 +260,14 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     if (!near(t.x, t.y)) continue;
     out.push({ x: t.x + (t.px - t.x) * 0.6, y: t.y + (t.py - t.y) * 0.6, z: 13, r: 22 + 18 * Math.min(1, t.t / 0.6), flicker: 0.35, warm: 0.8, power: 0, color: PRAYER });
   }
-  // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
+  // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。病んだ光は、主の骸が燃える間に消えていく。
+  // 主の骸を送る火は、篝火と同じ火の灯り（死霊は弱る）。
   for (const s of g.world.sites) {
+    const rm = g.siteState[s.id]?.remains, fire = pyreFire(rm);
+    if (fire > 0 && near(rm!.x, rm!.y)) out.push({ x: rm!.x, y: rm!.y, z: 10, r: 120 * (0.4 + 0.6 * fire), flicker: 1, warm: 1, power: 0.9 * fire, fire: true });
     if (!near(s.sourceX, s.sourceY)) continue;
-    if (sourceUp(g, s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
+    const glow = sourceGlow(g, s);
+    if (glow > 0) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80 * (0.3 + 0.7 * glow), flicker: 0.5, warm: 0, power: 0, color: [0.55 * glow, 0.75 * glow, 0.35 * glow], pulse: true });
     else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。

@@ -19,8 +19,8 @@ export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife
 /** 鐘の綱を一度引く秒数（大きな鐘は、何度か引いて揺れを付けてから鳴る）。 */
 export const ROPE_PULL = 1.5;
 
-/** 主人公の手作業の姿：手にする物（なければ務めの道具の働く姿）と、働く姿のフレーム。attack は手の武器で打つ（祭壇を砕く）。 */
-export interface HeroWork { hold?: Hold; frame: number; attack?: boolean }
+/** 主人公の手作業の姿：手にする物（なければ務めの道具の働く姿）と、働く姿のフレーム。 */
+export interface HeroWork { hold?: Hold; frame: number }
 
 /**
  * 主人公の手作業（g.body.channel）の姿。住民の同じ仕事と同じ物を持ち、同じ拍子で動く（描くためだけ）。
@@ -42,15 +42,15 @@ export function heroWork(c: { kind: string; t: number; quell?: boolean } | null 
     case 'bury': case 'cleanse': return job === 'priest' ? { frame: priestFrame(c.t) } : { hold: 'pray', frame: prayFrame(c.t) };
     case 'keep': case 'swear': case 'unbind': return { hold: 'pray', frame: prayFrame(c.t) };
     case 'bell': return { hold: 'rope', frame: workFrame((c.t * BEAT) / ROPE_PULL) };
-    // 祭壇は手の武器で打ち続ける：溜め（振り上げる途中・振り上げ切る）→ 打つ → 振り抜く。
-    case 'altar': return c.quell ? { hold: 'pray', frame: prayFrame(c.t) } : { attack: true, frame: [0, 0, 1, 2][beat(WORK_RATE)] };
+    // 主の骸のまわりに、かがんで木を積む（薬草を摘むのと同じ、かがんで手を伸ばす姿）。
+    case 'pyre': return { hold: 'pluck', frame: beat(WORK_RATE) };
   }
   return null;
 }
 
-/** 道具を握る手作業か（松明を地面に立てる。祭壇は手の武器で打つので、松明は手に持ったまま）。 */
-export function plantsTorch(c: { kind: string; quell?: boolean } | null | undefined): boolean {
-  return c != null && (c.kind !== 'altar' || !!c.quell);
+/** 手作業か（両手を使うので、松明を地面に立てる）。 */
+export function plantsTorch(c: { kind: string } | null | undefined): boolean {
+  return c != null;
 }
 
 /** 狩り：一矢ごとの秒数（弓を上げてから放つまで）と、放った後に弓を下ろすまでその場に立つ秒数（residents.ts の hunt）。 */

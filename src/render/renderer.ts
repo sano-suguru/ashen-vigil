@@ -5,7 +5,7 @@
 //      WebGL が使えない時と「画面エフェクト：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop, LordRemains } from '../game/types';
 import { padSpots, padsKey } from './lift';
 import { pieceBase, wallPieces, ropeSplit, ropeSpans, onWallZ, stairParts, type Pieces } from './pieces';
 import { Ground, FLOW_STEP, FRINGE, bakedGroundAt, pokesThrough } from './ground';
@@ -40,7 +40,7 @@ import { MILL_WHEEL } from '../art/landmarks';
 import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
-import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
+import { sourceUp, sourceGlow, pyreFire, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -135,6 +135,8 @@ const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const BED_U = 0.5, BED_V = 0.5, BED_Z = 4;
 /** 場面の鴉の描く大きさ（模型に掛ける）。 */
 const CROW_SCALE = 1.3;
+/** 主の骸に火が付いてから、その場所の鴉が飛び去りきるまでの秒。 */
+const CROW_FLEE = 2.4;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
 function pecking(time: number, i: number): boolean {
   const t = time * 0.35 + i * 0.618, ph = t - Math.floor(t);
@@ -981,9 +983,10 @@ export class Renderer {
       pm('灯りの地図');
       const flow = this.buildFlowMap();
       pm('水の流れ');
-      const taint = g.world.sites.filter((st) => sourceUp(g, st)).map((st) => {
+      // 穢れの霧は、主の骸が燃える間に穢れの元へ縮んで晴れる。
+      const taint = g.world.sites.map((st) => ({ st, k: sourceGlow(g, st) })).filter((o) => o.k > 0).map(({ st, k }) => {
         const c = cam.toScreen(st.x, st.y);
-        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom * k, id: st.id };
       }).filter((t) => {
         // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
@@ -1322,10 +1325,11 @@ export class Renderer {
       blob((c.x + c.w / 2) * sc, (c.y + c.h / 2) * sc, cam.zoom * sc * 4, '170,24,24', 0.3 * w.a);
     }
     for (const st of g.world.sites) {
-      if (!sourceUp(g, st)) continue;
+      const k = sourceGlow(g, st); // 主の骸が燃える間に弱まる
+      if (k <= 0) continue;
       const s = cam.toScreen(st.sourceX, st.sourceY, 10);
       const pulse = breath(time, seedAt(st.sourceX, st.sourceY)); // 地面の光（flicker.ts の waver）と同じ鼓動
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3) * (0.4 + 0.6 * k), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk) * k);
     }
     e.globalCompositeOperation = 'source-over';
   }
@@ -2687,6 +2691,12 @@ export class Renderer {
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
+      // 主の骸に火が付くと、その場所の鴉は飛び去り、もう戻らない（設計書 §51）。
+      if (it.thing === 'crow' && it.site != null) {
+        const ss = g.siteState[it.site], lit = ss?.remains?.pyre;
+        if (lit != null) { if (lit < CROW_FLEE) list.push({ key: keyOf(it.x, it.y), draw: () => this.drawFleeingCrow(it, i, lit, cam.angle) }); return; }
+        if (ss?.ash?.length) return;
+      }
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
       if (it.thing === 'breach' || it.thing === 'charbeam' || shed || it.thing === 'crow') {
@@ -2716,7 +2726,18 @@ export class Renderer {
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
     for (const s of g.world.sites) {
       if (s.source || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
-      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
+      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
+    }
+    // 討たれた主の骸と、それを送る火、燃え尽きた後の灰の塚（設計書 §51）。灰の塚は、集落が建てば片付く。
+    for (const s of g.world.sites) {
+      const ss = g.siteState[s.id];
+      for (const a of ss?.ash ?? []) {
+        if (!inView(a.x, a.y, 20) || covered(a.x, a.y)) continue;
+        const rot = hash2(Math.round(a.x), Math.round(a.y)) * Math.PI * 2;
+        list.push({ key: keyOf(a.x, a.y), draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + rot, 0, 1, 1, 1, false, true) });
+      }
+      const rm = ss?.remains;
+      if (rm && inView(rm.x, rm.y, 40)) list.push({ key: keyOf(rm.x, rm.y), draw: () => this.drawLordRemains(g, s, rm, ex.time) });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -3886,6 +3907,35 @@ export class Renderer {
     ctx.fillRect(Math.round(s.x - z * 1.5), Math.round(s.y - z * 0.5), Math.ceil(z * 3), Math.ceil(z));
   }
 
+  /** 討たれた主の骸。火を付ける支度をしている間と燃える間は、下に井桁の薪を組み、上に炎を描く。骸は燃え尽きる前に崩れて消えていく。 */
+  private drawLordRemains(g: Game, s: Site, rm: LordRemains, time: number): void {
+    const cam = this.cam;
+    const fire = pyreFire(rm);
+    const ch = g.body.channel;
+    const laying = rm.pyre == null && ch?.kind === 'pyre' && ch.id === s.id;
+    const lifted = rm.pyre != null || laying;
+    if (lifted) {
+      this.shadow(rm.x, rm.y + 1, 14, 0.25);
+      this.drawModel('lordpyre', 0, rm.x, rm.y, cam.angle + rm.rot, rm.pyre != null ? Math.min(0.9, (rm.pyre / PYRE_TIME) * 1.2) : 0, 1, 1, 1);
+    } else this.shadow(rm.x, rm.y + 1, 9, 0.22);
+    const look = rm.boss ? bossLook(rm.boss) : null;
+    let sp: Sprite = undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
+    if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
+    const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
+    if (gone < 1) this.drawSprite(sp, rm.x, rm.y, lifted ? 2 : 0, 1 - gone, false, look?.scale ?? 1);
+    if (fire <= 0) return;
+    const c = Math.cos(cam.angle + rm.rot), sn = Math.sin(cam.angle + rm.rot);
+    for (let i = -1; i <= 1; i++) this.flame(rm.x + c * i * 8, rm.y + sn * i * 4, 3, time * (1 + i * 0.13) + i * 2.1, (1 + 1.1 * fire) * (i === 0 ? 1.15 : 0.85));
+  }
+
+  /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */
+  private drawFleeingCrow(it: { x: number; y: number; rot: number }, i: number, since: number, camA: number): void {
+    const p = since / CROW_FLEE, dir = it.rot + Math.PI + (hash2(i, 7) - 0.5) * 1.6;
+    const d = p * p * 160, x = it.x + Math.cos(dir) * d, y = it.y + Math.sin(dir) * d;
+    const sp = undeadFigure('crow', viewStep(worldStep(dir), camA), 'walk', Math.floor(since * 14 + i));
+    this.drawSprite(sp, x, y, 4 + p * 70, 1 - clamp((p - 0.7) / 0.3, 0, 1), false, CROW_SCALE);
+  }
+
   private flame(x: number, y: number, z: number, t: number, size: number): void {
     const s = this.cam.toScreen(x, y, z);
     const ctx = this.ctx, zz = this.cam.zoom;
@@ -4194,6 +4244,8 @@ export class Renderer {
     const dead = u.deadT > 0;
     // 討たれた屍騎士は、滑り終えた所に騎士の亡骸（g.corpses）が残るので、滑り終えたら倒れた姿を描かない（二人に見えないように）。
     if (dead && u.corpse && u.kbX == null && u.kbY == null) return;
+    // 討たれた主も同じく、滑り終えたら骸（siteState の remains。drawLordRemains）と入れ替わる。
+    if (dead && u.kind === 'sourcelord' && u.leash != null && u.kbX == null && u.kbY == null && this.game?.siteState[u.leash]?.remains) return;
     // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
     if (u.segs) {
       const a = undeadAlpha(u);
@@ -4361,10 +4413,9 @@ export class Renderer {
     // 松明の炎は、体のフレーム（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのフレームでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
     const hr = g.resident(k.rid ?? null);
-    // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
+    // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。
     // 倒れた住民の傷を縛っている間は、手当てと同じく両手をかざす（§45）。
     const hw = k.dead || k.down ? null : Motion.heroWork(k.binding ? { kind: 'tendwound', t: time } : k.channel, hr?.job);
-    if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
     // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は出さない（音も鳴らない）。
     const startled = g.startleT > 0 && Notice.canStartle(g);
     if (startled) pose = 'block';
@@ -4375,10 +4426,10 @@ export class Renderer {
     const aim = attacking && body.kind === 'armed' && body.weapon === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
     // 攻撃の終わりに引き戻すフレーム（3）がある体は、それも見せる（槍は突き切った姿から立ち姿へつなぐ。§38）。
     if (attacking && frame === 2 && attackFrames(body) > 3 && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
-    // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
+    // 手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い・主の骸に木を積む）は、
     // 住民の働く姿の 4 フレーム（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
     // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
-    const work = hw && !hw.attack ? hw : null;
+    const work = hw;
     const step = viewStep(worldStep(startled ? g.startleA + Math.PI : k.facing), this.cam.angle);
     const sp = work
       ? personFigure(body, 'work', { frame: work.frame, step, hold: work.hold })
@@ -4397,7 +4448,7 @@ export class Renderer {
     // 作業の進み具合。
     if (k.channel && !k.dead) {
       const s = this.cam.toScreen(k.x, k.y, top + 3);
-      this.bar(s.x, s.y, 16 * this.cam.zoom, Math.min(1, k.channel.t / k.channel.total), '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
+      this.bar(s.x, s.y, 16 * this.cam.zoom, Math.min(1, k.channel.t / k.channel.total), '#3a3633', k.channel.kind === 'pyre' ? '#c89060' : '#c8a860');
     }
     if (!k.dead) this.drawLoad(g, k.x, k.y, top);
   }

@@ -89,7 +89,8 @@ export type ModelName =
   | 'colossus'
   | 'colonnade'
   | 'wayshrine'
-  | 'pyre';
+  | 'pyre'
+  | 'lordpyre';
 
 /**
  * 長さの向き（x）に n 等分して坂に立てる物（柵・石壁・柵の踏み台と、石壁の内側の石段）。坂の上では一枚の絵の両端で地面の高さが大きく違い、
@@ -191,6 +192,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   colonnade: 2,
   wayshrine: 3,
   pyre: 2,
+  lordpyre: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -221,6 +223,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'colonnade': return colonnade(v);
     case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
+    case 'lordpyre': return lordPyre(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
@@ -743,6 +746,42 @@ function crate(m: VoxelModel, x0: number, y0: number, z0: number, sx: number, sy
 function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
   m.ell(cx, cy, z + 1.2, 1.4, 1.2, 1.6, (x, y, zz) => jit(0x6e6450, x, y, zz, 0.08));
   m.put(cx, cy, z + 3, C.rope);
+}
+
+/**
+ * 主の骸を送る火（設計書 §51）。v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く）、v1 は燃え尽きた後に残る灰の塚。
+ * 長い向きは x（骸の頭から足の向き）。
+ */
+function lordPyre(v: number): VoxelModel {
+  const m = new VoxelModel(38, 24, 5);
+  const cx = 18.5, cy = 11.5;
+  if (v === 0) {
+    // 下の段は長い薪を x に、上の段は短い薪を y に渡す。骸より一回り大きく組み、縁から薪の端がのぞく。
+    for (let j = 0; j < 5; j++) {
+      const y = 2 + j * 5;
+      for (let x = 1; x <= 36; x++) for (const dy of [0, 1]) m.put(x, y + dy, 0, jit(pick(C.bark, x, y + dy, 0), x, y + dy, 0, 0.08));
+      for (const x of [1, 36]) for (const dy of [0, 1]) m.put(x, y + dy, 0, jit(0x8a7048, x, y, 0, 0.06));
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = 3 + i * 5;
+      for (let y = 0; y <= 23; y++) for (const dx of [0, 1]) m.put(x + dx, y, 1, jit(pick(C.bark, x + dx, y, 1), x + dx, y, 1, 0.08));
+      for (const y of [0, 23]) for (const dx of [0, 1]) m.put(x + dx, y, 1, jit(0x7a6240, x, y, 1, 0.06));
+    }
+    return m;
+  }
+  // 灰の塚：低く盛り上がった白っぽい灰に、焼け残りの炭と、小さな骨がのぞく。
+  for (let y = 0; y < 24; y++)
+    for (let x = 0; x < 38; x++) {
+      const d = Math.hypot((x - cx) / 17.5, (y - cy) / 10.5);
+      if (d > 1) continue;
+      const h = Math.round((1 - d * d) * 3 + hh(x, y, 0, 3301) * 0.6);
+      for (let z = 0; z <= h; z++) {
+        const c = hh(x, y, z, 3302) < 0.14 ? pick(C.char, x, y, z) : mix(pick(C.ash, x, y, z), 0x9a948a, 0.55);
+        m.put(x, y, z, jit(c, x, y, z, 0.05));
+      }
+    }
+  for (const [x, y] of [[12, 9], [13, 9], [23, 14], [24, 14], [25, 14], [19, 7]]) m.put(x, y, 4, C.bone);
+  return m;
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */
