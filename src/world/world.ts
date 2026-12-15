@@ -9,7 +9,7 @@ import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } 
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
-import { makeGates as ringGates } from '../game/ring';
+import { gatesAt as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
@@ -219,7 +219,7 @@ export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
 /** 集落の門（東西に一つずつ）。 */
 /** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
 export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
-  return ringGates(x, y, lv);
+  return ringGates(x, y, RING_RADII[lv]);
 }
 
 /** 橋（設計書 §48）。ang は橋の向き（流れに直角）、half は半分の長さ。i は架かる川の点。 */

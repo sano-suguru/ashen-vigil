@@ -6,7 +6,7 @@ import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
-import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
+import { ringR, ringSegs, ringTier, wallLv, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
@@ -56,7 +56,7 @@ export function dutyOf(g: Game, s: Settlement): number[] {
   const rids: number[] = [];
   if (fenced(g, s) && !s.fallen) {
     const watchmen = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
-    const need = Math.max(0, POSTS[ringLv(s)] - watchmen);
+    const need = Math.max(0, POSTS[ringTier(s)] - watchmen);
     const served = g.watchServed;
     const cand = g.rOf(s).filter((r) => canWatch(g, r) && served.get(r.id)?.last !== day - 1)
       .sort((a, b) => (served.get(a.id)?.n ?? 0) - (served.get(b.id)?.n ?? 0) || a.id - b.id);
@@ -1270,7 +1270,7 @@ export function perchStep(g: Game, e: Aloft, x: number, y: number): { x: number;
   const s = g.settlement(b.sid);
   if (!s) return null;
   const R = Math.hypot(b.x - s.x, b.y - s.y) || 1;
-  const seg = (Math.PI * 2) / ringSegs(wallLv(b, s)); // 壁一枚ぶんの向き
+  const seg = (Math.PI * 2) / ringSegs(s, wallLv(b, s)); // 壁一枚ぶんの向き
   const a = Math.atan2(y - s.y, x - s.x);
   if (Math.abs(angleDiff(a, Math.atan2(b.y - s.y, b.x - s.x))) > WALK_SEGS * seg) return null;
   const px = s.x + Math.cos(a) * R, py = s.y + Math.sin(a) * R;

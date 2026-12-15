@@ -869,7 +869,9 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** 柵の輪の段（RING_RADII の添え字）。 */
+  /** これまでに立てた柵の輪の半径（小さい順）。ringLv・ringGrow・壁の ringLv はその添え字。 */
+  ringRadii: number[];
+  /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */
   ringGrow?: number;
