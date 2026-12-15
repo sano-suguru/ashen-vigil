@@ -471,7 +471,10 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   if (!u) return false;
   k.parryT = 0;
   parried(g, u, k.x, k.y);
-  g.kick(0.2, Math.atan2(u.y - k.y, u.x - k.x));
+  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す（§44）。住民・騎士の弾きは parried の小さな火花のまま。
+  const a = Math.atan2(u.y - k.y, u.x - k.x);
+  g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
+  g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;

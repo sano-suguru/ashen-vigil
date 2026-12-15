@@ -66,7 +66,7 @@ export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: num
   & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry';
   x: number;
   y: number;
   z: number;

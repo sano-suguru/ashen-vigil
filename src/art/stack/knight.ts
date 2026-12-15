@@ -224,7 +224,7 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
 export function knTrail(pose: KnPose, f: number, gear: KnGear = DEFAULT_GEAR): { p: V3; w: number }[] | null {
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = rigOf('shield', pose, 0), b = rigOf('shield', pose, 1);
-  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear) + 0.6, pose === 'attack3' ? 4.6 : 3.8); // 剣先（刃の長さの少し先）
+  return swingTrail(a.handR, a.sword, b.handR, b.sword, bladeLen(gear) + 0.6, pose === 'attack3' ? 6.6 : 3.8); // 剣先（刃の長さの少し先）。三段目の薙ぎは太く（§44）
 }
 
 /** 剣の段ごとの刃の長さ（ドット絵と同じく段ごとに 2 ずつ。既定の剣 1 で 12）。 */
