@@ -2,16 +2,16 @@
 // 一つの聖堂に誓える人数は oath.ts。倒れればその場で死に、年を取り、腹が減り、病む（住民と同じ）。
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
-import type { NpcKnight, Settlement, Undead } from './types';
+import type { NpcKnight, Settlement, Site, Undead } from './types';
 import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
 import { RING_R, PROWLING as PROWLING_ } from './constants';
-import { chapelOf } from './settlement';
+import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
+import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -179,10 +179,39 @@ function canLeave(g: Game, s: Settlement): boolean {
   return true;
 }
 
+/** 主人公が祭壇の主と戦える近さ。NPC の騎士はこの内なら数字でなく本当に斬り合い、見張りと遠くの騎士は数字で挑まない。 */
+const DUEL_NEAR = 400;
+
+/**
+ * 主人公が祭壇に挑みに来ているか（数字の挑戦を見送る時）。起きている主のそばにいるか、集落の柵の外で穢れの元のそばにいる。
+ * 柵の内にいるだけなら数えない（祭壇の近い集落で暮らす主人公が、その祭壇への挑戦を止め続けないように）。
+ */
+export function heroAtAltar(g: Game, st: Site): boolean {
+  if (g.body.dead) return false;
+  const lord = lordOf(g, st.id);
+  if (lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR) return true;
+  return !settlementAt(g, g.body.x, g.body.y) && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR;
+}
+
+/** 騎士のいない集落の見張りが挑むなら、率いる者・連れていく者・挑む先・強さ。挑めなければ undefined。 */
+export function watchPlan(g: Game, s: Settlement): { lead: Resident; others: Resident[]; st: Site; power: number } | undefined {
+  const lead = watchLeader(g, s);
+  if (!lead) return undefined;
+  const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
+  const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
+  const st = Miasma.assaultTarget(g, s, power);
+  return st ? { lead, others, st, power } : undefined;
+}
+
 /** 連れていく見張り（二人まで。夜の守りのため、見張りが三人以上いる時だけ）。 */
 function escortOf(g: Game, s: Settlement): Resident[] {
   const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 60 && r.id !== g.heroRid);
   return w.length >= 3 ? w.slice(0, 2) : w.length === 2 ? w.slice(0, 1) : [];
+}
+
+/** NPC の騎士が挑む先（自分の強さで勝てそうで、挑む要のある祭壇）。 */
+export function knightTarget(g: Game, n: NpcKnight, s: Settlement): Site | undefined {
+  return Miasma.assaultTarget(g, s, powerOf(g, n, s));
 }
 
 function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
@@ -240,12 +269,12 @@ export function watchAssault(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen || s.holy || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
     if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
-    const lead = watchLeader(g, s);
-    if (!lead) continue;
-    const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
-    const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
-    const st = Miasma.assaultTarget(g, s, power);
-    if (!st || g.rng.chance(0.4)) continue;
+    const plan = watchPlan(g, s);
+    if (!plan) continue;
+    const { lead, others, st, power } = plan;
+    if (g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。次の日に回す。
+    if (heroAtAltar(g, st)) continue;
     s.watchAssaultDay = g.clock.day;
     const lord = lordName(g, st);
     const win = Miasma.assaultWins(g, power, st);
@@ -271,8 +300,10 @@ export function abstractAssault(g: Game): void {
   for (const n of g.npcs) {
     const s = g.settlement(n.sid);
     if (!s || s.fallen || g.detailed.has(s.id) || !readyToAssault(g, n, s)) continue;
-    const target = Miasma.assaultTarget(g, s, powerOf(g, n, s));
+    const target = knightTarget(g, n, s);
     if (!target || g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（見張りと同じ）。次の日に回す。
+    if (heroAtAltar(g, target)) continue;
     n.assaultDay = g.clock.day;
     resolveAssault(g, n, s, target);
   }
@@ -587,7 +618,7 @@ export function update(g: Game, dt: number): void {
         const f = st.source ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400) {
+          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR) {
             n.duel = st.id;
             n.assault = undefined;
             n.pyreT = 0;
