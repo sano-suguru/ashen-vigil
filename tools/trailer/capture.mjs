@@ -78,6 +78,7 @@ const TOOLS = async () => {
   const { PARRIABLE } = await import('/src/game/arms.ts');
   const Watch = await import('/src/game/watch.ts');
   const { BOW_DRAW } = await import('/src/game/beat.ts');
+  const DeathMoment = await import('/src/game/deathmoment.ts');
   const st = document.createElement('style');
   st.textContent = `
     body:not(.tr-ui) #app > .ui { display: none !important; }
@@ -95,8 +96,6 @@ const TOOLS = async () => {
     .tr-title .logo { width: 1200px !important; height: 320px !important; margin: 0 !important; }
     .tr-title .logo canvas { width: 1200px !important; height: 320px !important; image-rendering: pixelated; display: block; }
     .tr-title .sub { font: 28px/1 'Shinonome', monospace; color: #b9a982; letter-spacing: 6px; margin-top: 18px; }
-    .tr-title .cta { margin-top: 84px; font: 42px/1 'Shinonome', monospace; color: #f2e4bd; letter-spacing: 6px; padding: 18px 40px;
-      border: 3px solid #8a7445; box-shadow: inset 0 0 0 3px #1b140c, 0 0 30px rgba(210,160,80,.18); background: #120d09; }
     .tr-title .embers { position: absolute; inset: 0; }
   `;
   document.head.appendChild(st);
@@ -109,7 +108,6 @@ const TOOLS = async () => {
   const emb = document.createElement('canvas'); emb.className = 'embers'; emb.width = 1920; emb.height = 1080; title.appendChild(emb);
   const logo = makeLogo(); title.appendChild(logo);
   const sub = document.createElement('div'); sub.className = 'sub'; sub.textContent = '― 灰の世に生まれ、灰に還る ―'; title.appendChild(sub);
-  const cta = document.createElement('div'); cta.className = 'cta'; cta.textContent = 'ウィッシュリストに追加'; title.appendChild(cta);
   await document.fonts.load("700 30px 'CinzelDeco'", 'LYCHGATE');
   await document.fonts.load("42px 'Shinonome'");
 
@@ -117,7 +115,7 @@ const TOOLS = async () => {
   const ease = (u) => u * u * (3 - 2 * u);
   let time = 1000;
   const T = (window.__T = {
-    Ti, Watch, cap, band, fade, title, logo, sub, cta, emb,
+    Ti, Watch, DeathMoment, cap, band, fade, title, logo, sub, emb,
     stats: { combo3: 0, parry: 0, arrows: 0 }, hero: 'idle', walk: null, cam: null, alive: true, renderT: null, rest: 0,
     /**
      * 主人公を動かす。walk は向きへ歩く。fight は近い死霊へ寄り、三連撃を通し（三段目は群れを薙ぐ）、息を整える間を置き、
@@ -195,6 +193,8 @@ const TOOLS = async () => {
       if (c) {
         const e = ease(Math.min(1, Math.max(0, u)));
         r.cam.frame = c.f0 + (c.f1 - c.f0) * e;
+        // 主人公が死んだ瞬間の寄せ（ゲームの main が毎フレームしていることを、ここでする）。
+        r.cam.close = T.DeathMoment.now(g).close;
         r.cam.fit(innerHeight);
         r.cam.rotIndex = c.rot ?? 0;
         r.cam.angle = r.cam.aim() + (c.a0 ?? 0) + ((c.a1 ?? 0) - (c.a0 ?? 0)) * e;
@@ -223,6 +223,8 @@ const TOOLS = async () => {
       // 描く時だけ時刻を差し替える（タイムラプスで、昼と夜の明滅なしに季節と村の育ちを見せる）。
       const saved = g.clock.t;
       if (T.renderT != null) g.clock.t = T.renderT(g);
+      // 写真モード（§57）：吹き出し・名札・棒を描かない。main のループを止めているので、ここで立てる。
+      r.photo = true;
       r.render(g, dt, { prompt: null, tracked: null, time });
       g.clock.t = saved;
     },
@@ -288,7 +290,6 @@ async function shoot(p, shot, setup, arg) {
         T.logo.style.opacity = a((t - 0.15) / 0.6);
         T.logo.style.transform = `scale(${1.06 - 0.06 * Math.min(1, t / 2.5)})`;
         T.sub.style.opacity = a((t - 0.8) / 0.5);
-        T.cta.style.opacity = a((t - 1.3) / 0.4);
         return;
       }
       T.title.style.display = 'none';
@@ -314,7 +315,7 @@ await shoot(p, S.holy, () => {
   T.hero = 'idle';
   const k = pl.precinct.r;
   const cx = pl.precinct.x + Math.cos(main) * k * 0.55, cy = pl.precinct.y + Math.sin(main) * k * 0.55;
-  T.cam = { x0: cx + Math.cos(main) * 60, y0: cy + Math.sin(main) * 60, x1: cx, y1: cy, f0: 0.04, f1: 0.05, rot: ri };
+  T.cam = { x0: cx + Math.cos(main) * 60, y0: cy + Math.sin(main) * 60, x1: cx, y1: cy, f0: 0.045, f1: 0.055, rot: ri, a0: 0.22, a1: 0.42 }; // 45° の刻みから外した斜めの向きで、ゆっくり回り込む
 });
 
 // ---- 特別な場所：処刑場の丘（絞首台の下で、場所の主に盾と剣で挑む）
@@ -397,9 +398,9 @@ await shoot(p, S.emerge, async () => {
     T.sim(1 / 30);
   };
   // 夜のまま動かし、描く時だけ暮れきる前の光にする（闇に沈むと這い出す姿が読めない）。
-  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 8;
   T.track = null;
-  T.cam = { track: 'undead', dx: 0, dy: 0, x0: s.x - 10, y0: s.y + 8, x1: 0, y1: 0, f0: 0.24, f1: 0.27, rot: 0 };
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 3;
+  T.cam = { track: 'undead', dx: 0, dy: -72, x0: s.x - 10, y0: s.y + 8, x1: 0, y1: 0, f0: 0.28, f1: 0.31, rot: 0 };
 });
 
 // ---- 冒頭：濃い野の石橋。靄の中を、地の下から出た死者の群れがさまよう
@@ -426,7 +427,7 @@ await shoot(p, S.horde, async () => {
   g.body.x = br.x + ax * (br.half + 520); g.body.y = br.y + ay * (br.half + 520);
   T.hero = 'idle';
   for (let i = 0; i < 30; i++) g.update(1 / 30, null);
-  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 8;
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 3; // 夜のままでは暗すぎて群れが読めない（暮れきる直前の光で描く）
   T.cam = { x0: br.x - ax * 50, y0: br.y - ay * 50 - 30, x1: br.x - ax * 20, y1: br.y - ay * 20 - 30, f0: 0.15, f1: 0.165, rot: 0 };
   T.stats.info = `石橋 ${Math.round(br.x)},${Math.round(br.y)} 濃さ${bw.toFixed(2)} ${ks.join('/')}`;
 });
@@ -458,15 +459,20 @@ const siegeSetup = async (o) => {
   if (o.dieAt) {
     const Body = await import('/src/game/body.ts');
     T.step = (i) => {
-      if (i === o.dieAt) { T.alive = false; T.hero = 'idle'; Body.heroDies(g, '夜襲で屍者に倒された'); }
-      T.sim(1 / 30);
+      if (i === o.dieAt) { T.alive = false; T.hero = 'idle'; Body.heroDies(g, '夜襲で屍者に倒された'); g.lifeOverT = 0; T.slow = 0; }
+      if (!g.lifeOver) { T.sim(1 / 30); return; }
+      // 死んだ瞬間は世界の進みを遅くする（main と同じ。1/60 刻みで溜めて進める）。
+      T.slow += (1 / 30) * T.DeathMoment.now(g).scale;
+      const steps = Math.floor(T.slow * 60); T.slow -= steps / 60;
+      if (steps > 0) T.sim(steps / 60);
+      g.lifeOverT += 1 / 30;
     };
   }
 };
 await shoot(p, S.siege, siegeSetup, { inner: 60, d0: 36, step: 13, kinds: ['zombie', 'zombie', 'skeleton', 'zombie', 'wraith', 'zombie', 'bloated', 'skeleton', 'zombie', 'zombie', 'banner', 'zombie'], f0: 0.115, f1: 0.135 });
 
 // ---- 5. 決戦の寄り（近くで斬り結ぶ）
-await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie'], f0: 0.15, f1: 0.17, rot: 7, offhand: 'shield' });
+await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'skeleton', 'zombie'], f0: 0.2, f1: 0.22, rot: 7, offhand: 'shield' });
 
 // ---- 見張り台から射る（夜。柵の外から寄る群れへ、主人公が弓を引く）
 await shoot(p, S.archer, () => {
@@ -496,7 +502,6 @@ await shoot(p, S.archer, () => {
   g.body.offhand = 'torch';
   T.hero = 'archer'; T.drawT = 0;
   // 夜のまま動かし、描く時だけ日の沈みかけの光にする（灯りの外の群れが闇に沈まないように）。
-  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 25;
   const cx = px + ox * 40, cy = py + oy * 40;
   T.cam = { x0: cx - oy * 10, y0: cy + ox * 10, x1: cx + oy * 10, y1: cy - ox * 10, f0: 0.12, f1: 0.13, rot: 0 };
 });
@@ -505,7 +510,7 @@ await shoot(p, S.archer, () => {
 await p.evaluate(() => { const { game: g } = window.__av; window.__T.Watch.clearHero(g); g.undead.length = 0; });
 
 // ---- 倒れる（門の前の乱戦の中で、主人公が倒れ伏す。1 秒戦ってから倒れ、倒れた後は守らない）
-await shoot(p, S.death, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie', 'zombie'], f0: 0.2, f1: 0.24, rot: 7, offhand: 'shield', dieAt: 30 });
+await shoot(p, S.death, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie', 'zombie'], f0: 0.22, f1: 0.26, rot: 7, offhand: 'shield', dieAt: 24 });
 
 // ---- 続ける人を選ぶ（ゲームの画面そのもの）
 await shoot(p, S.choose, async () => {
