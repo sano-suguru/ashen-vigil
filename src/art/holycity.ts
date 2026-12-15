@@ -994,8 +994,12 @@ export function stall(v: number): VoxelModel {
   for (let y = 1; y <= 11; y++)
     for (let x = 0; x <= 15; x++) {
       const z = 12 - Math.floor((y - 1) * 0.3);
-      // 捨てられた露店：布は破れて垂れ、色も褪せる。
-      if (vn(x, y, v, 2, 77) < 0.32) continue;
+      // 捨てられた露店：布は破れて垂れ、色も褪せる。風を受ける前と両脇の縁ほど裂けてほつれ、
+      // 中ほどは雨が溜まって腐った所に穴が一つ開く（でたらめに散らすと、虫食いのように見える）。
+      const edge = Math.min(11 - y, x, 15 - x);
+      if (hh(x, y, v, 77) < 0.5 - 0.2 * edge) continue;
+      const hx = 6 + (v % 3), hy = 5 + (v % 2);
+      if (Math.hypot(x - hx, (y - hy) * 1.4) < 1.6 + hh(x, y, v + 1, 77)) continue;
       m.put(x, y, z, withMat(shade(Math.floor(x / 2) % 2 ? shade(cloth, 1.1) : cloth, 0.75), MAT.board));
     }
   for (let x = 0; x <= 15; x++) if (hh(x, v, 3, 77) > 0.3) for (let z = 8 + (x % 2) - Math.floor(hh(x, v, 4, 77) * 4); z <= 9; z++) m.put(x, 11, z, withMat(shade(cloth, 0.7), MAT.board));
@@ -1196,11 +1200,15 @@ export function colonnade(v: number): VoxelModel {
   for (const x of [4, 12, 20]) {
     const fallen = v === 1 && x === 20;
     const top = fallen ? 7 : 29;
+    const drums = [4];
+    while (drums[drums.length - 1] < top - 4) drums.push(drums[drums.length - 1] + 5 + Math.floor(hh(x, drums.length, 5, S) * 4));
     m.cyl(x, 4.5, 2, 3, 2.6, (xx, y, z) => paleTop(xx, y, z, S + 1));
     m.cyl(x, 4.5, 4, top, 1.9, (xx, y, z) => {
       const a = Math.atan2(y - 4.5, xx - x);
-      const c = shade(pick(C.pale, z >> 3, 0, S + 2), Math.round(a * 4) % 2 ? 0.92 : 1); // 縦溝
-      return jit(vn(xx, y, z, 2, S + 3) > 0.72 ? shade(c, 0.8) : c, xx, y, z, 0.04); // 円柱は積み目のない石
+      // 円柱は鼓石を積む。鼓の高さは石ごとに違い、継ぎ目の高さは柱ごとにずれる（定規で揃えた帯にしない）。
+      const drum = drums.filter((d) => d <= z).length;
+      const c = shade(pick(C.pale, drum, x, S + 2), Math.round(a * 4) % 2 ? 0.92 : 1); // 縦溝
+      return jit(drums.includes(z) ? shade(c, 0.86) : c, xx, y, z, 0.04);
     });
     if (!fallen) m.box(x - 2, 2, 28, x + 2, 7, 30, (xx, y, z) => paleTop(xx, y, z, S + 4));
   }
