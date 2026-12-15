@@ -185,7 +185,7 @@ describe('住民・騎士の一撃と盾（主人公の剣と同じ決まり）'
   test('構えを持つ主も盾で受ける。構えのない主は受けない', () => {
     const g = newGame();
     const u = guarded(g, 'skeleton');
-    u.kind = 'altarlord';
+    u.kind = 'sourcelord';
     u.boss = 'x' as unknown as Undead['boss'];
     u.maxGuard = u.guard = 80;
     expect(UndeadSys.guardsFrom(u, 0)).toBe(true);

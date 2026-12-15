@@ -722,7 +722,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
 // ---- 番人と祭壇の主 ----
 
 export function lordOf(g: Game, siteId: number): Undead | undefined {
-  return g.undead.find((u) => u.kind === 'altarlord' && u.leash === siteId && u.deadT <= 0 && u.burnT <= 0);
+  return g.undead.find((u) => u.kind === 'sourcelord' && u.leash === siteId && u.deadT <= 0 && u.burnT <= 0);
 }
 
 /** 場所の強さ：最初の集落から遠いほど強い（0.8..1.4）。 */
@@ -808,7 +808,7 @@ function updateSites(g: Game): void {
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
     if (dSite < s.r + 110 && st.guardDay !== day) {
       st.guardDay = day;
-      for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
+      for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
       if (hasTree(g, s) && !st.treeDown && !g.undead.some((u) => u.kind === 'tree' && u.leash === s.id && u.deadT <= 0)) spawnTree(g, s);
       const n = Math.min(5, 2 + Math.floor(day / 3)) + (s.special ? 1 : 0);
@@ -836,7 +836,7 @@ function updateSites(g: Game): void {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
       const f = g.world.sourceFront(s);
-      const lord = spawnAt(g, 'altarlord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'altarlord', s.sourceX, s.sourceY, s.id, pw);
+      const lord = spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
       if (lord) {
         if (boss) {
           lord.boss = s.special;

@@ -73,7 +73,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
-  altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+  sourcelord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
   // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
   deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
   // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
@@ -2049,7 +2049,7 @@ export function drop(g: Game, u: Undead): void {
 
 /** 主（祭壇の主・特別な場所の主・屍騎士のような一体きりの者）は旗で勢いづかない。 */
 function rallyable(u: Undead): boolean {
-  return u.kind !== 'altarlord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
+  return u.kind !== 'sourcelord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
 }
 
 /** 旗のまわりのアンデッドに、勢いづいているかの印を付け直す（設計書 §28）。 */
@@ -2217,7 +2217,7 @@ export function update(g: Game, dt: number): void {
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
     if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
-      if (u.kind === 'altarlord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
+      if (u.kind === 'sourcelord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
       if (guardBehaviour(g, u, dt, speed)) continue;
     }
 
@@ -2265,7 +2265,7 @@ export function update(g: Game, dt: number): void {
         faceTo(u, tx - u.x, ty - u.y);
         u.sweepA = Math.atan2(ty - u.y, tx - u.x);
       }
-      if (u.kind === 'altarlord') g.play('swing', u.x, u.y, 0.4);
+      if (u.kind === 'sourcelord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
     // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き。回り込まれても、待つ間に向き直る）。
@@ -2383,7 +2383,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (u.anchor) return { hx: u.anchor.x, hy: u.anchor.y, R: u.anchor.r, lord: true };
   const s = g.world.sites[u.leash!];
   if (!s) return null;
-  const lord = u.kind === 'altarlord';
+  const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
   const f = s.source ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
@@ -2393,7 +2393,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const home = homeOf(g, u);
   if (!home) return false;
   const { hx, hy, R } = home;
-  const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
+  const lord = u.kind === 'sourcelord' || u.kind === 'deadknight';
   const k = g.body;
   if (u.targetKind === 'body' && (!preyBody(g, GROUND) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
@@ -2540,7 +2540,7 @@ function resolveAttack(g: Game, u: Undead): void {
   // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
   const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
   const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
-  if (u.kind === 'altarlord') {
+  if (u.kind === 'sourcelord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
     g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
@@ -2987,7 +2987,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.winding = false;
   // 人狼：獣が倒れると人の姿に戻り、その人の亡骸が残る（獣の姿は残らない）。
   if (u.kind === 'werewolf') { u.deadT = 2.5; Werewolf.slain(g, u); }
-  if (u.kind === 'altarlord' && u.leash != null) onLordDown(g, u);
+  if (u.kind === 'sourcelord' && u.leash != null) onLordDown(g, u);
   // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
   if (u.rid != null) {
     const r = g.resident(u.rid);

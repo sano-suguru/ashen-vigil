@@ -146,7 +146,7 @@ export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: {
 }
 
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
+  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', sourcelord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
 };
 
 export function onDusk(g: Game): void {
@@ -391,7 +391,7 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
     const near = dn < (n.patrol >= 0 || n.duel != null ? 170 : 120) || (night && u.sid === s.id && dist(u.x, u.y, s.x, s.y) < RING_R + 160);
     if (!near) continue;
     // 祭壇の主には挑まない（主人公と共に挑んでいる時だけ斬り合う。§26 J）。
-    if (u.kind === 'altarlord' && !(n.duel != null && u.leash === n.duel)) continue;
+    if (u.kind === 'sourcelord' && !(n.duel != null && u.leash === n.duel)) continue;
     // 近づけずに諦めた敵は、しばらく追わない。
     if (chaseMem.get(n)?.skip.has(u.id)) continue;
     const sc = aimScore(g, u, me, wits, cur, dn);
@@ -613,7 +613,7 @@ export function update(g: Game, dt: number): void {
     if (n.patrol >= 0) {
       const st = g.world.sites[n.patrol];
       const late = night || g.clock.t > dl * 0.62;
-      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'altarlord' && u.deadT <= 0 && u.burnT <= 0);
+      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0);
       if (late || !sourceUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
         n.patrol = -1;
       } else {
@@ -641,7 +641,7 @@ export function update(g: Game, dt: number): void {
 /** 共に挑んでいる間。主を討てば祭壇を砕く。夜になる・深手を負う・主人公が離れたら退く。扱ったら true。 */
 function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   const st = g.world.sites[n.duel!];
-  const lord = g.undead.find((u) => u.kind === 'altarlord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
+  const lord = g.undead.find((u) => u.kind === 'sourcelord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
   const down = g.siteState[st.id].lordDownDay === g.clock.day;
   if (!sourceUp(g, st) || g.night || n.hp < DEEP || (!lord && !down && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) > 500)) {
     n.duel = undefined;
