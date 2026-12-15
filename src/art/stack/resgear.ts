@@ -4,6 +4,7 @@ import { Part, hsh, add, lerp3, type Model, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
+  backShift,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -45,6 +46,20 @@ function walk(r: Rig, l: Look, f: number, swingR = true): number {
   return s;
 }
 
+/**
+ * 立つ・歩く時の姿勢の癖（§54 の体つき）：腰を軸に胴を a だけ前へ倒し、手と肘を肩と一緒に前へ出す
+ * （下げた手も、担いだ手も、肩から下がっているので肩と同じだけ動く）。
+ */
+function bend(r: Rig, l: Look, pose: ResPose, a: number): void {
+  if (pose !== 'idle' && pose !== 'walk') return;
+  const arm = l.sex === 'f' ? 7.3 : 8.2; // 腰から肩まで
+  const d: V3 = [0, arm * Math.sin(a), -arm * (1 - Math.cos(a))];
+  r.lean += a;
+  r.handR = add(r.handR, d); r.handL = add(r.handL, d);
+  if (r.elbowR) r.elbowR = add(r.elbowR, d);
+  if (r.elbowL) r.elbowL = add(r.elbowL, d);
+}
+
 export function rigJob(l: Look, pose: ResPose, f: number): Rig {
   if (l.age === 'elder') return rigElder(l, pose, f);
   switch (l.job) {
@@ -57,7 +72,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'gravekeeper': return rigGrave(l, pose, f);
     case 'peddler': return rigPeddler(l, pose, f);
     case 'bellringer': return rigBell(l, pose, f);
-    case 'exorcist': return rigBell(l, pose, f); // 香炉も手鐘と同じく、下げて振る
+    case 'exorcist': return rigExorcist(l, pose, f);
     default: return rest(l);
   }
 }
@@ -94,6 +109,7 @@ function rigGatherer(l: Look, pose: ResPose, f: number): Rig {
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; break;
   }
+  bend(r, l, pose, 0.1); // 斧を担いで少し前かがみ
   return r;
 }
 
@@ -243,6 +259,7 @@ function rigPeddler(l: Look, pose: ResPose, f: number): Rig {
     case 'work': case 'attack': swing(r, pose, f, dz); r.reach = 7.4; break; // 振る時は杖の中ほどを握る
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; r.noBasket = true; break;
   }
+  bend(r, l, pose, 0.15); // 背負子の重みで前かがみ
   return r;
 }
 
@@ -255,6 +272,14 @@ function rigBell(l: Look, pose: ResPose, f: number): Rig {
     case 'walk': { const s = walk(r, l, f); r.tool = [-0.45, 0.25 - s * 0.4, -1]; break; }
     case 'work': case 'attack': swing(r, pose, f, dz); break;
   }
+  if (l.job === 'bellringer' && (pose === 'idle' || pose === 'walk')) r.stoop = 0.55; // 肩が丸く、首が前へ出る
+  return r;
+}
+
+/** 祓い手：香炉も手鐘と同じく下げて振る。立つ・歩く時は背筋を伸ばす（胴を少し後ろへ）。 */
+function rigExorcist(l: Look, pose: ResPose, f: number): Rig {
+  const r = rigBell(l, pose, f);
+  bend(r, l, pose, -0.04);
   return r;
 }
 
@@ -309,8 +334,14 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
       if (f === 1) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
       break;
   }
+  if (pose === 'idle' || pose === 'walk') {
+    // 獲物に忍び寄る、腰を少し落とした構え。肩も同じだけ下がるので、手も下げる。
+    r.crouch += HUNTER_CROUCH; r.handR = add(r.handR, [0, 0, -HUNTER_CROUCH]); r.handL = add(r.handL, [0, 0, -HUNTER_CROUCH]);
+    bend(r, l, pose, 0.05);
+  }
   return r;
 }
+const HUNTER_CROUCH = 0.6;
 
 /**
  * 主人公（ドット絵の heroSprite：住民の姿のまま、手の物と左手の丸盾か松明で戦う。姿は騎士と同じ）。
@@ -761,15 +792,15 @@ export function beltOf(c: Ctx): boolean {
  * 胸当てのある短い前掛けの紐（大工。薬師と同じ作り）：首に掛ける紐と、背中で交差して腰で結ぶ紐（結び目と垂れ）。
  */
 function apronTies(c: Ctx): void {
-  const { m, T, sho, belt } = c;
+  const { m, Tb, sho, belt } = c;
   for (const sd of [-1, 1]) {
-    m.cap(Part.Body, T([sd * 1.7, 2.0, sho - 1.4]), T([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
-    m.cap(Part.Body, T([sd * 2.5, -1.55, sho - 0.7]), T([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
+    m.cap(Part.Body, Tb([sd * 1.7, 2.0, sho - 1.4]), Tb([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
+    m.cap(Part.Body, Tb([sd * 2.5, -1.55, sho - 0.7]), Tb([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
   }
-  const tie = T([0, -2.0, belt + 0.2]);
+  const tie = Tb([0, -2.0, belt + 0.2]);
   m.ell(Part.Body, tie, 0.75, 0.55, 0.55, APRON_D);
-  m.cap(Part.Body, tie, T([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
-  m.cap(Part.Body, tie, T([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
+  m.cap(Part.Body, tie, Tb([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
+  m.cap(Part.Body, tie, Tb([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
 }
 
 /**
@@ -1461,8 +1492,8 @@ export function axeTool(m: Model, hd: V3, tool: V3, blade: V3 | undefined, k: To
  * 胸には右肩から左腰への負い紐。
  */
 function quiver(c: Ctx): void {
-  const { m, T, sho, hip } = c;
-  const top = T([-1.9, -2.45, sho + 0.9]), bot = T([1.5, -2.3, hip + 1.6]);
+  const { m, T, Tb, sho, hip } = c, bs = backShift(c.F);
+  const top = T([-1.9, -2.45 + bs, sho + 0.9]), bot = T([1.5, -2.3 + bs, hip + 1.6]);
   m.cap(Part.Extra, top, bot, 1.0, (_x, _y, _z, t) => (t < 0.1 || t > 0.94 ? LEATHER_D : LEATHER));
   const ax = norm(sub(top, bot));
   for (const [ox, oy, h] of [[-0.45, 0.2, 1.7], [0.45, -0.1, 1.4], [0, -0.45, 1.9]] as [number, number, number][]) {
@@ -1470,7 +1501,7 @@ function quiver(c: Ctx): void {
     m.cap(Part.Extra, a, b, 0.5, (_x, _y, _z, t) => (t > 0.35 ? FEATHER : WOOD));
   }
   // 負い紐（胸の前を斜めに）。
-  m.cap(Part.Body, T([-2.7, 1.62, sho - 0.3]), T([2.5, 1.75, c.belt + 1.0]), 0.42, LEATHER_D);
+  m.cap(Part.Body, Tb([-2.7, 1.62, sho - 0.3]), Tb([2.5, 1.75, c.belt + 1.0]), 0.42, LEATHER_D);
 }
 
 /**
@@ -1611,8 +1642,8 @@ function stick(c: Ctx, len = 11.6): void {
  * 枠は帯の高さまで下り、肩には負い紐。荷の縄は暗い一段の帯。
  */
 function pack(c: Ctx): void {
-  const { m, T, Ti, sho, belt } = c;
-  const by0 = -4.7, by1 = -1.95, bz0 = sho - 1.0, bz1 = sho + 4.2;
+  const { m, Ti, Tb, sho, belt } = c, bs = backShift(c.F);
+  const by0 = -4.7 + bs, by1 = -1.95 + bs, bz0 = sho - 1.0, bz1 = sho + 4.2; // 荷の大きさは体つきで変えず、背の面に沿わせる
   m.fill(Part.Extra, ...c.B([-5, -7, bz0 - 2], [5, 2, bz1 + 3]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz < bz0 || lz > bz1 || ly < by0 || ly > by1) return 0;
@@ -1623,12 +1654,12 @@ function pack(c: Ctx): void {
     return LINEN;
   });
   for (const sd of [-1, 1]) {
-    rod(c, Part.Extra, T([sd * 2.55, -1.95, belt - 1.2]), T([sd * 2.55, -1.95, sho + 0.2]), WOOD, 0.62);
+    rod(c, Part.Extra, Tb([sd * 2.55, -1.95, belt - 1.2]), Tb([sd * 2.55, -1.95, sho + 0.2]), WOOD, 0.62);
     // 負い紐：枠の上から肩を越えて、脇の前へ。
-    m.cap(Part.Extra, T([sd * 1.9, -1.8, sho + 0.1]), T([sd * 2.4, 0.2, sho + 0.75]), 0.45, LEATHER_D);
-    m.cap(Part.Extra, T([sd * 2.4, 0.2, sho + 0.75]), T([sd * 2.8, 1.6, sho - 2.4]), 0.45, LEATHER_D);
+    m.cap(Part.Extra, Tb([sd * 1.9, -1.8, sho + 0.1]), Tb([sd * 2.4, 0.2, sho + 0.75]), 0.45, LEATHER_D);
+    m.cap(Part.Extra, Tb([sd * 2.4, 0.2, sho + 0.75]), Tb([sd * 2.8, 1.6, sho - 2.4]), 0.45, LEATHER_D);
   }
-  rod(c, Part.Extra, T([-2.55, -1.95, belt + 1.0]), T([2.55, -1.95, belt + 1.0]), WOOD, 0.62); // 横木
+  rod(c, Part.Extra, Tb([-2.55, -1.95, belt + 1.0]), Tb([2.55, -1.95, belt + 1.0]), WOOD, 0.62); // 横木
 }
 
 /**
@@ -1636,14 +1667,14 @@ function pack(c: Ctx): void {
  * （ドット絵：前の裾が一段短い）。裾の一回りは暗い一段。腕を上げても肩に残る。M は色の組の中の色（次の番号が暗い色）。
  */
 function capelet(c: Ctx, M: number): void {
-  const { m, Ti, sho, fem } = c;
-  const k = fem ? 0.92 : 1;
+  const { m, Ti, sho, fem, F } = c;
+  const k = (fem ? 0.92 : 1) * F.wide;
   m.fill(Part.Body, ...c.B([-6, -6, sho - 4], [6, 6, sho + 2]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const top = sho + 1.2, bot = sho - 2.9 + (ly > 0.6 ? 0.55 : 0);
     if (lz > top || lz < bot) return 0;
     const t = Math.min(1, (top - lz) / 2.4); // 0 首 … 1 肩の下
-    const hw = (1.9 + Math.min(1, t * 1.6) * 2.75 + Math.max(0, sho - 1.2 - lz) * 0.15) * k, hd = 1.75 + Math.min(1, t * 1.8) * 0.85;
+    const hw = (1.9 + Math.min(1, t * 1.6) * 2.75 + Math.max(0, sho - 1.2 - lz) * 0.15) * k, hd = (1.75 + Math.min(1, t * 1.8) * 0.85) * F.deep;
     const q = (lx / hw) ** 2 + ((ly + 0.05) / hd) ** 2;
     if (q > 1 || (q < 0.5 && lz < sho - 0.2)) return 0;
     if (ly > 0.2 && lz > sho + 0.55 && Math.abs(lx) < 1.25) return 0; // 首の前の開き
@@ -1680,19 +1711,19 @@ function bell(c: Ctx): void {
  * 布は殻として作る（中を詰めると、前の開きから見える上着を潰す）。
  */
 function mantle(c: Ctx): void {
-  const { m, Ti, sho, belt, hip, fem } = c;
-  const k = fem ? 0.92 : 1, hem = hip - 4.4;
+  const { m, Ti, sho, belt, hip, fem, F } = c;
+  const k = (fem ? 0.92 : 1) * F.wide, dp = F.deep, hem = hip - 4.4;
   m.fill(Part.Extra, ...c.B([-6, -6, hem - 1], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.7 || z < hem - 0.6) return 0;
     let hw: number, hdF: number, hdB: number;
-    if (lz > sho - 1.4) { hw = (3.9 - (lz - (sho - 1.4)) * 0.85) * k; hdF = hdB = 1.95; }
-    else if (lz > belt) { hw = 4.0 * k; hdF = hdB = 2.0; }
+    if (lz > sho - 1.4) { hw = (3.9 - (lz - (sho - 1.4)) * 0.85) * k; hdF = hdB = 1.95 * dp; }
+    else if (lz > belt) { hw = 4.0 * k; hdF = hdB = 2.0 * dp; }
     else {
       const t = Math.min(1, (belt - z) / (belt - hem));
       hw = (4.05 + t * 0.8) * k;
       const [fr, bk] = legSpan(c, z);
-      hdF = Math.max(2.05 + t * 0.4, fr + 0.4); hdB = Math.max(2.05 + t * 0.4, -bk + 0.4);
+      hdF = Math.max((2.05 + t * 0.4) * dp, fr + 0.4); hdB = Math.max((2.05 + t * 0.4) * dp, -bk + 0.4);
     }
     const yy = lz > belt ? ly : y, xx = lz > belt ? lx : x;
     const q = (xx / hw) ** 2 + (yy / (yy > 0 ? hdF : hdB)) ** 2;

@@ -11,7 +11,7 @@
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, ramp, type Mat, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, frameOf, type Look, type Garb3, type Frame } from './resmats';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, frameOf, backShift, type Look, type Garb3, type Frame } from './resmats';
 import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
@@ -649,6 +649,8 @@ export interface Ctx {
   T: (p: V3) => V3;
   /** 世界の点を胴の中へ。 */
   Ti: (x: number, y: number, z: number) => V3;
+  /** 胴の面に付く物（紐・帯の結び目・背の物）の点を、既定の体の寸法で書いたまま、体つき（§54）の幅と厚みに合わせて世界へ。 */
+  Tb: (p: V3) => V3;
   /** Ti で形を決める m.fill の範囲（胴をひねった時は、回した胴が収まるよう横に広げる）。 */
   B: (lo: V3, hi: V3) => [V3, V3];
   legs: [V3, V3, V3][];
@@ -705,7 +707,8 @@ function build(l: Look, g0: Rig, r: number): Model {
     ? (x: number, y: number, z: number): V3 => { const q = rot([x, y, z], pivot, -g.lean); return yaw(q, -twAt(q[2])); }
     : (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
   const B = (lo: V3, hi: V3): [V3, V3] => (tw ? twistBox(lo, hi, tw) : [lo, hi]);
-  const ctx: Ctx = { m, l, G, F, g, r, fem, kid, elder, hip, belt, sho, T, Ti, B, legs: [], hc: [0, 0, 0] };
+  const Tb = (p: V3): V3 => T([p[0] * F.wide, p[1] * F.deep, p[2]]);
+  const ctx: Ctx = { m, l, G, F, g, r, fem, kid, elder, hip, belt, sho, T, Ti, Tb, B, legs: [], hc: [0, 0, 0] };
 
   // 脚：ズボンと長靴。膝は前へ曲がる。
   const legs = ctx.legs;
@@ -726,10 +729,11 @@ function build(l: Look, g0: Rig, r: number): Model {
     }
     const top: V3 = [side * 1.0, 0, hip];
     const foot: V3 = g.dangle ? [side * 0.95, 0.2, 1.6] : [side * 1.2, g.stride[i], 1 + g.lift[i]];
-    const knee = add(lerp3(top, foot, 0.5), [0, g.dangle ? 0.15 : 0.6 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
+    // 膝は前へだけ曲げる（背の低い体つきが地面へ届く姿で腰を上げると、crouch が負になる。fitRig）。
+    const knee = add(lerp3(top, foot, 0.5), [0, g.dangle ? 0.15 : Math.max(0.1, 0.6 + g.crouch * 1.2) + g.lift[i] * 1.2, 0]);
     legs.push([top, knee, foot]);
-    m.cap(part, top, knee, 1.0, PANTS_M);
-    m.cap(part, knee, foot, 0.95, (_x, _y, z) => (z < foot[2] + 2.2 ? BOOTS : PANTS_M));
+    m.cap(part, top, knee, 1.0 * F.thigh, PANTS_M);
+    m.cap(part, knee, foot, 0.95 * Math.sqrt(F.thigh), (_x, _y, z) => (z < foot[2] + 2.2 ? BOOTS : PANTS_M));
     // 宙に吊られている時は、力の抜けた足先が下を向く（ドット絵の dangle）。
     if (g.dangle) m.box(part, foot[0] - 1, foot[1] - 0.8, foot[2] - 1.6, foot[0] + 1, foot[1] + 1.0, foot[2] + 0.2, BOOTS);
     else m.box(part, foot[0] - 1, foot[1] - 0.9, foot[2] - 1, foot[0] + 1, foot[1] + 1.9, foot[2] + 0.2, BOOTS);
@@ -754,7 +758,7 @@ function build(l: Look, g0: Rig, r: number): Model {
       const t = Math.min(1, (belt - z) / (belt - hem)); // 0 腰 … 1 裾
       const hw = (2.75 + t * 1.85) * F.wide, base = (1.9 + t * 1.35) * F.deep, k = t * t;
       const hd = y >= 0 ? Math.max(base, base + (reachF - base) * k) : Math.max(base, base + (reachB - base) * k);
-      const apron = apr && z >= apBot && y > 0 && Math.abs(x) <= 2.15 + t * 0.6;
+      const apron = apr && z >= apBot && y > 0 && Math.abs(x) <= (2.15 + t * 0.6) * F.wide;
       const e = (x / hw) ** 2 + (y / (hd + (apron ? 0.6 : 0))) ** 2;
       if (e > 1) return 0;
       if (apron && (x / hw) ** 2 + (y / hd) ** 2 > 0.8) return z < apBot + 0.6 ? APRON_D : APRON;
@@ -772,7 +776,7 @@ function build(l: Look, g0: Rig, r: number): Model {
       if (lz > sho - 1.2) { hw = 3.25 - (lz - (sho - 1.2)) * 0.85; hd = 1.6; }
       else { const t = Math.max(0, (lz - belt) / (sho - 1.2 - belt)); hw = 2.45 + t * 0.7; hd = 1.45 + t * 0.25; }
       hw *= F.wide; hd *= F.deep;
-      const bib = apr && Math.abs(lx) <= 2.0 && lz <= sho - 1.3;
+      const bib = apr && Math.abs(lx) <= 2.0 * F.wide && lz <= sho - 1.3;
       if (Math.abs(lx) > hw || ly2 < -hd || ly2 > hd + (bib ? 0.6 : 0)) return 0;
       // 丸い襟ぐり：首の前を少し開ける（閉じると、頭の下のくぼみが暗い影になり、髭のように見える）。
       if (ly2 > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0;
@@ -816,20 +820,20 @@ function build(l: Look, g0: Rig, r: number): Model {
     m.fill(Part.Body, ...B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt - 0.15) > 0.5) return 0;
-      return (lx / 3.0) ** 2 + (ly / (ly > 0 ? 2.8 : 2.05)) ** 2 <= 1 ? ROPE : 0;
+      return (lx / (3.0 * F.wide)) ** 2 + (ly / ((ly > 0 ? 2.8 : 2.05) * F.deep)) ** 2 <= 1 ? ROPE : 0;
     });
-    const knot = T([-0.7, 2.7, belt + 0.1]);
+    const knot = Tb([-0.7, 2.7, belt + 0.1]);
     m.ell(Part.Body, knot, 0.65, 0.6, 0.6, ROPE);
-    m.cap(Part.Body, knot, T([-1.0, 2.95, belt - 1.4]), 0.45, ROPE);
+    m.cap(Part.Body, knot, Tb([-1.0, 2.95, belt - 1.4]), 0.45, ROPE);
     // 前掛けの紐：首に掛ける紐と、背中で交差して腰で結ぶ紐（結び目と垂れ）。
     for (const sd of [-1, 1]) {
-      m.cap(Part.Body, T([sd * 1.7, 2.0, sho - 1.4]), T([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
-      m.cap(Part.Body, T([sd * 2.5, -1.55, sho - 0.7]), T([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
+      m.cap(Part.Body, Tb([sd * 1.7, 2.0, sho - 1.4]), Tb([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
+      m.cap(Part.Body, Tb([sd * 2.5, -1.55, sho - 0.7]), Tb([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
     }
-    const tie = T([0, -2.0, belt + 0.2]);
+    const tie = Tb([0, -2.0, belt + 0.2]);
     m.ell(Part.Body, tie, 0.75, 0.55, 0.55, APRON_D);
-    m.cap(Part.Body, tie, T([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
-    m.cap(Part.Body, tie, T([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
+    m.cap(Part.Body, tie, Tb([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
+    m.cap(Part.Body, tie, Tb([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
     // 右腰に吊った薬草の束：縄で縛った茎と、垂れた葉（若い葉は明るい）。脇の少し後ろ（鎌と重ならないように）。
     const hb: V3 = [-3.15, -0.5, belt - 0.2];
     m.ell(Part.ItemL, hb, 0.6, 0.6, 0.55, ROPE);
@@ -947,7 +951,8 @@ function build(l: Look, g0: Rig, r: number): Model {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。
     // 口からは摘んだ薬草がのぞく。籠の負い紐は肩に掛かり、正面から肩の上に見える。
     if (!g.noBasket) {
-      const bt = sho + 0.8, bb = sho - 4.9, bc: V3 = [0, -3.25, 0];
+      // 籠の大きさは体つきで変えず、背の面に沿うよう前後だけを動かす。
+      const bt = sho + 0.8, bb = sho - 4.9, bc: V3 = [0, -3.25 + backShift(F), 0];
       m.fill(Part.Extra, ...B([-4, -6, bb - 0.5], [4, 0, bt + 3]), (x, y, z) => {
         const [lx, ly, lz] = Ti(x, y, z);
         if (lz > bt || lz < bb) return 0;
@@ -962,13 +967,13 @@ function build(l: Look, g0: Rig, r: number): Model {
       });
       // 口からのぞく薬草の茎と葉。三角巾と色が続かないよう、真ん中を避けて左右と奥に、暗い緑を多く。
       for (const [dx, dy, h, c] of [[-1.5, -3.0, 1.6, HERB], [1.4, -3.2, 1.9, HERB], [-0.3, -4.0, 1.4, HERB_L], [0.7, -3.9, 1.0, HERB]] as [number, number, number, number][]) {
-        const a = T([dx, dy, bt - 0.5]), b2 = T([dx * 1.3, dy - 0.4, bt + h]);
+        const a = T([dx, dy + backShift(F), bt - 0.5]), b2 = T([dx * 1.3, dy - 0.4 + backShift(F), bt + h]);
         m.cap(Part.Extra, a, b2, 0.5, c);
         m.ell(Part.Extra, b2, 0.7, 0.7, 0.55, c);
       }
       // 負い紐：籠の口から肩を越え、脇の前へ。
       for (const sd of [-1, 1]) {
-        const p0 = T([sd * 1.6, -2.0, bt - 0.4]), p1 = T([sd * 2.3, 0.1, sho + 0.75]), p2 = T([sd * 2.7, 1.6, sho - 2.6]);
+        const p0 = T([sd * 1.6, -2.0 + backShift(F), bt - 0.4]), p1 = Tb([sd * 2.3, 0.1, sho + 0.75]), p2 = Tb([sd * 2.7, 1.6, sho - 2.6]);
         m.cap(Part.Extra, p0, p1, 0.45, STRAW_D);
         m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
       }
