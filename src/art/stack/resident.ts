@@ -108,11 +108,17 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 }
 
 function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
+  const r = rigPose(l, pose, f);
+  return quirk && !l.risen && (pose === 'idle' || pose === 'walk') ? posture(l, r) : r; // 持ち替えた物を持っていても、同じ職業なら同じ姿勢
+}
+
+/** 姿の骨組み（職業の姿勢の癖を付ける前）。 */
+function rigPose(l: Look, pose: ResPose, f: number): Rig {
   if (pose === 'climb') return rigClimb(l, f);
-  if (pose === 'hurt') return recoil(l, rigOf0(l, 'idle', 0, false));
+  if (pose === 'hurt') return recoil(l, rigPose(l, 'idle', 0));
   if (l.risen) return rigRisen(l, pose, f);
   // 鍬（畑の世話）・火ばさみと大槌（鍛える）は、その務めの働く姿を借りる（農夫・鍛冶屋でない主人公も同じ姿で振る）。
-  if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigOf0({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
+  if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigPose({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 フレーム（resgear.ts の rigHunter）。
   if (pose === 'work' && l.job === 'hunter' && l.age === 'adult') return rigBase(l, pose, f);
@@ -122,8 +128,7 @@ function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
     return f === 0 ? between(down, up, 0.5) : f === 1 ? up : f === 2 ? down : between(down, up, 0.2);
   }
   if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
-  const r = rigBase(l, pose, f);
-  return quirk && (pose === 'idle' || pose === 'walk') ? posture(l, r) : r;
+  return rigBase(l, pose, f);
 }
 
 /**
@@ -452,7 +457,7 @@ export function starved(l: Look, r = 1, bones = false): Model {
   return m;
 }
 /** 腰から肩までの胴の長さ（体を作る所と、飢えた骸で胴を測る所で同じ値を使う）。女の胴は一段短い。 */
-function torsoLen(l: Look): number {
+export function torsoLen(l: Look): number {
   return l.age === 'child' ? 5.6 : l.sex === 'f' ? 7.3 : 8.2;
 }
 /**
@@ -845,7 +850,7 @@ function build(l: Look, g0: Rig, r: number): Model {
     m.cap(Part.Body, tie, Tb([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
     m.cap(Part.Body, tie, Tb([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
     // 右腰に吊った薬草の束：縄で縛った茎と、垂れた葉（若い葉は明るい）。脇の少し後ろ（鎌と重ならないように）。
-    const hb: V3 = [-3.15, -0.5, belt - 0.2];
+    const hb: V3 = [-3.15 * F.wide, -0.5, belt - 0.2];
     m.ell(Part.ItemL, hb, 0.6, 0.6, 0.55, ROPE);
     m.fill(Part.ItemL, [hb[0] - 1.4, hb[1] - 1.4, hb[2] - 4], [hb[0] + 1.4, hb[1] + 1.4, hb[2]], (x, y, z) => {
       const dz = hb[2] - z; // 0..3.6

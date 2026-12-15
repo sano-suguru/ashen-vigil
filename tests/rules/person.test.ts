@@ -146,6 +146,18 @@ describe('職業の体つき（§54）', () => {
     }
   });
 
+  test('持ち替えた物を持って立つ・歩く時も、同じ職業なら同じ姿勢の癖', () => {
+    for (const [job, hold] of [['gatherer', 'stone'], ['gravekeeper', 'hoe'], ['peddler', 'bow']] as const) {
+      const l = { sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 } as const;
+      for (const pose of ['idle', 'walk'] as const) {
+        // 務めのない人と比べた傾きの差が、持ち替えても変わらない。
+        const quirk = (h?: typeof hold) => rigFor({ ...l, hold: h }, pose, 0).lean - rigFor({ ...l, job: 'none', hold: h }, pose, 0).lean;
+        expect(quirk(hold), `${job} ${hold} ${pose}`).toBeCloseTo(quirk());
+        expect(quirk(), job).not.toBe(0);
+      }
+    }
+  });
+
   test('背の低い体つきが地面へ届く姿で振り上げても、脚は伸びない（腰は立ち姿より上がらない）', () => {
     const hipTop = (m: Model) => top(m, Part.LegR);
     for (const job of ['farmer', 'herbalist'] as const) {

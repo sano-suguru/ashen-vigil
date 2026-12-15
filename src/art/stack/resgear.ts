@@ -6,7 +6,7 @@ import {
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
   backShift, frameOf,
 } from './resmats';
-import type { Ctx, Rig, ResPose } from './resident';
+import { torsoLen, type Ctx, type Rig, type ResPose } from './resident';
 import type { Look } from './resmats';
 
 // ---------------------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ export function posture(l: Look, r: Rig): Rig {
   if (l.age !== 'adult') return r;
   switch (l.job) {
     // 墓守：背を丸めて前へ倒れ、手も肩と一緒に前へ出る。
-    case 'gravekeeper': r.lean += 0.22; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); break;
+    case 'gravekeeper': r.lean += 0.22; shiftHands(r, [0, 1.3, -0.3]); break;
     case 'gatherer': bend(r, l, 0.1); break; // 斧を担いで少し前かがみ
     case 'peddler': bend(r, l, 0.15); break; // 背負子の重みで前かがみ
     case 'bellringer': r.stoop = 0.55; break; // 肩が丸く、首が前へ出る
@@ -62,7 +62,7 @@ export function posture(l: Look, r: Rig): Rig {
     case 'hunter': {
       // 獲物に忍び寄る、腰を少し落とした構え。肩も同じだけ下がるので、手も下げる。
       const c = 0.6;
-      r.crouch += c; r.handR = add(r.handR, [0, 0, -c]); r.handL = add(r.handL, [0, 0, -c]);
+      r.crouch += c; shiftHands(r, [0, 0, -c]);
       bend(r, l, 0.05);
       break;
     }
@@ -74,12 +74,16 @@ export function posture(l: Look, r: Rig): Rig {
  * 腰を軸に胴を a だけ前へ倒し、手と肘を肩と一緒に前へ出す（下げた手も、担いだ手も、肩から下がっているので肩と同じだけ動く）。
  */
 function bend(r: Rig, l: Look, a: number): void {
-  const arm = (l.sex === 'f' ? 7.3 : 8.2) + frameOf(l).torso; // 腰から肩まで
-  const d: V3 = [0, arm * Math.sin(a), -arm * (1 - Math.cos(a))];
+  const arm = torsoLen(l) + frameOf(l).torso; // 腰から肩まで
   r.lean += a;
+  shiftHands(r, [0, arm * Math.sin(a), -arm * (1 - Math.cos(a))]);
+}
+
+/** 手と肘、手に付いた物（抱えた石・摘んだ薬草・穂の束・鐘の綱）を、肩と一緒に d だけ動かす。 */
+function shiftHands(r: Rig, d: V3): void {
+  const o = (p: V3 | undefined): V3 | undefined => (p ? add(p, d) : undefined);
   r.handR = add(r.handR, d); r.handL = add(r.handL, d);
-  if (r.elbowR) r.elbowR = add(r.elbowR, d);
-  if (r.elbowL) r.elbowL = add(r.elbowL, d);
+  r.elbowR = o(r.elbowR); r.elbowL = o(r.elbowL); r.stone = o(r.stone); r.herb = o(r.herb); r.sheaf = o(r.sheaf); r.rope = o(r.rope);
 }
 
 export function rigJob(l: Look, pose: ResPose, f: number): Rig {
