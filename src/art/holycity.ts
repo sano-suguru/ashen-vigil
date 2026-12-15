@@ -104,9 +104,12 @@ function slateWear(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower:
     if (a >= tA0 && a <= tA1) continue;
     const h = fromHole(a);
     if (h < 6 && hh(a, 1, 3, s) < 0.8 - h * 0.12) continue;
-    const [x, y] = P(a, ridge);
-    if (!at(a, ridge, peak)) continue;
-    m.put(x, y, peak + 1, S_(jit(shade(0x3a3f45, (a - a0) % 2 ? 0.9 : 1.05), x, y, peak + 1, 0.05, s)));
+    // 屋根の幅が奇数だと棟は二列になるので、両方に載せる（片側だけだと棟が片寄って見える）。
+    for (const rt of [ridge - 1, ridge, ridge + 1]) {
+      if (top(mid, rt) !== peak || !at(a, rt, peak)) continue;
+      const [x, y] = P(a, rt);
+      m.put(x, y, peak + 1, S_(jit(shade(0x3a3f45, (a - a0) % 2 ? 0.9 : 1.05), x, y, peak + 1, 0.05, s)));
+    }
   }
   // 色。柱の層をみな塗る（切り口に元の色の帯を残さない）。
   const tT0 = along === 'x' ? tower.y0 : tower.x0, tT1 = along === 'x' ? tower.y1 : tower.x1;
