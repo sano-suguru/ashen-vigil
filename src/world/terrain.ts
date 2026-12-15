@@ -143,6 +143,7 @@ export class Terrain {
   /** 古戦場を塗る（歴史が決めた戦いの場所。沼と高地の上は避ける）。 */
   /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように。§18）。 */
   paintBattle(cx: number, cy: number, r: number, avoid: { x: number; y: number; r: number }[] = []): void {
+    this.rowCount = null;
     const kept = (x: number, y: number) => avoid.some((a) => Math.hypot(x - a.x, y - a.y) < a.r);
     const s = this.seed;
     const g0x = Math.max(0, Math.floor((cx - r * 1.3) / CELL)), g1x = Math.min(GRID_W - 1, Math.ceil((cx + r * 1.3) / CELL));
@@ -174,16 +175,44 @@ export class Terrain {
     return this.biomeShare(x, y, r).biome;
   }
 
+  /**
+   * 種類ごとの、行の頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
+   * 円の一行ぶんを引き算一つで数えるため。cb を塗り替えたら捨てる。
+   */
+  private rowCount: Int32Array[] | null = null;
+
+  private counts(): Int32Array[] {
+    if (this.rowCount) return this.rowCount;
+    const rc = Array.from({ length: 6 }, () => new Int32Array((TW + 1) * TH));
+    for (let ty = 0; ty < TH; ty++) {
+      const o = ty * (TW + 1);
+      for (let tx = 0; tx < TW; tx++) {
+        const c = this.cb[tx + ty * TW];
+        for (let b = 0; b < 6; b++) rc[b][o + tx + 1] = rc[b][o + tx] + (b === c ? 1 : 0);
+      }
+    }
+    return (this.rowCount = rc);
+  }
+
   /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
   biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
+    // 円の中の点を TCELL おきに取ってマスを数える。一行の点は続いたマスに一つずつ落ちるので、行の端のマスだけ求めて数を引く。
+    const rc = this.counts();
     const cnt = [0, 0, 0, 0, 0, 0];
-    for (let dy = -r; dy <= r; dy += TCELL)
-      for (let dx = -r; dx <= r; dx += TCELL) {
-        if (dx * dx + dy * dy > r * r) continue;
-        const tx = Math.floor((x + dx) / TCELL), ty = Math.floor((y + dy) / TCELL);
-        if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
-        cnt[this.cb[tx + ty * TW]]++;
-      }
+    for (let dy = -r; dy <= r; dy += TCELL) {
+      const ty = Math.floor((y + dy) / TCELL);
+      if (ty < 0 || ty >= TH) continue;
+      const last = Math.floor((2 * r) / TCELL);
+      let k0 = 0, k1 = last;
+      while (k0 <= last && (-r + k0 * TCELL) ** 2 + dy * dy > r * r) k0++;
+      if (k0 > last) continue;
+      while ((-r + k1 * TCELL) ** 2 + dy * dy > r * r) k1--;
+      const lo = -r + k0 * TCELL, hi = -r + k1 * TCELL;
+      const t0 = Math.max(0, Math.floor((x + lo) / TCELL)), t1 = Math.min(TW - 1, Math.floor((x + hi) / TCELL));
+      if (t1 < t0) continue;
+      const o = ty * (TW + 1);
+      for (let b = 0; b < 6; b++) cnt[b] += rc[b][o + t1 + 1] - rc[b][o + t0];
+    }
     let best = 0, all = 0;
     for (let i = 0; i < 6; i++) all += cnt[i];
     for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
