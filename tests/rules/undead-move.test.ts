@@ -130,4 +130,22 @@ describe('屍者の歩み', () => {
     expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
     expect(wall.broken, '立っている柵をかじっていない').toBeFalsy();
   });
+
+  test('柵の上の屍者は、外へ降りる先が塞がっていても（水・木・岩）、内へは降りない', () => {
+    const g = newGame();
+    noRaids(g);
+    jumpToDusk(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id; // 集落（内）は西
+    // 足元の縦一列を柵にし、その外（東）の 3 列を塞ぐ。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -6; dy <= 6; dy++) {
+      g.world.nav[c + dy * GRID_W] = N_WALL;
+      for (let dx = 1; dx <= 3; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    }
+    let west = Infinity;
+    run(g, 4, { each: () => { z.burnT = 0; west = Math.min(west, z.x); } });
+    expect(west, '内（西）へ降りていない').toBeGreaterThan(p.x - CELL / 2);
+  });
 });

@@ -262,6 +262,9 @@ function trappedStep(g: Game, x: number, y: number): boolean {
   return v !== N_WALL && v !== N_GATE;
 }
 
+/** 柵の上から降りる向き：集落の真ん中から真っすぐ外、塞がっていれば外寄りへ振る。 */
+const OFF_WALL_TURNS = [0, 0.5, -0.5, 1, -1, 1.4, -1.4];
+
 /** 柵の上から降りる決まりに入らない者：宙を行く者と、自分では歩かない主たち。 */
 const WALL_SKIP: Partial<Record<UndeadKind, true>> = { crow: true, wraith: true, tree: true, bell: true, cart: true };
 
@@ -300,17 +303,28 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number, offWall = false)
   // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
   const foot = fly ? N_FREE : w.nav[w.cellOf(u.x, u.y)];
   let trapped = foot !== N_FREE;
-  // 直した柵・石壁の上に立っていたら（直した時にそこにいた）、壁を建てた集落の真ん中から離れる向きへ、柵の外へ降りる
-  // （直した柵が、内へ入る抜け道にならないように）。
-  let onWall = offWall && (foot === N_WALL || foot === N_GATE);
-  if (onWall) {
+  // 柵・石壁・閉じた門の上に立っていたら（建つ・直す時にそこにいた）、壁を建てた集落の真ん中から離れる向きへ、柵の外へ降りる
+  // （直した柵が、内へ入る抜け道にならないように）。真っすぐ外が塞がっていれば（水・木・岩）、外寄りの向きへ振って探す。
+  // 降りる一歩でない時（降りられずにいつもの動きに戻った時など）も、内へは踏み出さない。
+  const wallFoot = foot === N_WALL || foot === N_GATE;
+  let onWall = offWall && wallFoot;
+  if (wallFoot) {
     const s = wallHome(g, u.x, u.y), len = Math.hypot(dx, dy);
     if (s && len > 0) {
-      const d = Math.hypot(u.x - s.x, u.y - s.y) || 1;
-      dx = ((u.x - s.x) / d) * len;
-      dy = ((u.y - s.y) / d) * len;
+      const d = Math.hypot(u.x - s.x, u.y - s.y) || 1, rx = (u.x - s.x) / d, ry = (u.y - s.y) / d;
+      if (onWall) {
+        let found = false;
+        for (const a of OFF_WALL_TURNS) {
+          const c = Math.cos(a), sn = Math.sin(a), ux = rx * c - ry * sn, uy = rx * sn + ry * c;
+          if (!stepOk(g, u, u.x + ux * len, u.y + uy * len, true, true)) continue;
+          dx = ux * len; dy = uy * len; found = true;
+          break;
+        }
+        if (!found) dx = dy = 0;
+      } else if (dx * rx + dy * ry < 0) dx = dy = 0;
     }
-  } else if (trapped) {
+  }
+  if (!onWall && trapped && (dx !== 0 || dy !== 0)) {
     // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）。近くに立てるマスがなければ動かない（行き先へ向かうと、広く塞がった所を渡り切る）。
     const o = outward(w, u.x, u.y, dx, dy);
     if (o) [dx, dy] = o; else dx = dy = 0;
@@ -2180,11 +2194,17 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     // 直した柵・石壁の上に立っている者は、まず外へ降りる（降りる前に向きを決めると、立っている壁を目の前の壁と見てかじり始める）。
-    // 跳び越えている人狼は除く。外へ降りる先が塞がっていれば（木や岩）、いつもの動きに任せる（柵の上で固まらないように）。
-    if (!WALL_SKIP[u.kind] && !u.hang && !((u.hopT ?? 0) > 0) && footOnWall(g, u) && moveUndead(g, u, USTATS[u.kind].speed * (u.spd ?? 1) * dt, 0, true)) {
-      u.moving = true;
-      u.anim += dt;
-      continue;
+    // 跳び越えている人狼・よろめく者・這い出している者は除く。外へ降りる先が塞がっていれば（木や岩）、いつもの動きに任せる
+    // （柵の上で固まらないように。内へは踏み出さない。moveUndead）。
+    if (!WALL_SKIP[u.kind] && !u.hang && !u.emerge && u.staggerT <= 0 && !((u.hopT ?? 0) > 0) && footOnWall(g, u)) {
+      const x0 = u.x, y0 = u.y;
+      if (moveUndead(g, u, USTATS[u.kind].speed * (u.spd ?? 1) * dt, 0, true)) {
+        faceTo(u, u.x - x0, u.y - y0);
+        u.winding = false;
+        u.moving = true;
+        u.anim += dt;
+        continue;
+      }
     }
     // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
     if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }
