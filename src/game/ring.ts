@@ -38,7 +38,7 @@ export function nextRingR(s: Settlement): number | null {
 }
 
 /** 半径 r の輪の区画の数（どの輪でも一区画の長さがほぼ同じになるように）。 */
-export function segsOf(r: number): number {
+function segsOf(r: number): number {
   return Math.round((RING_SEGMENTS * r) / RING_R);
 }
 
