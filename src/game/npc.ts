@@ -32,7 +32,8 @@ const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = next
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
-import { hasSourceThing } from '../world/source';
+import { hasSourceThing as hasSourceThing_ } from '../world/source';
+const hasSourceThing = hasSourceThing_;
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';

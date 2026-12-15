@@ -567,7 +567,7 @@ export class Post {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     // 水の模様は仕上げで 9 枚目の絵（流れの絵）を読む。WebGL が保証するのは 8 枚までなので、読めない機械では水を動かさない。
-    // 目印の形はもう 1 枚（10 枚目）。読めない機械では目印の縁を灯さない。
+    // 目印の形はもう 1 枚（10 枚目）。読めない機械では目印を明るく見せない（描く側が代わりに丸い光を灯す）。
     const units = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number;
     this.waterFlow = units >= 9;
     this.markShapes = units >= 10;

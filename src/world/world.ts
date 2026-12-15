@@ -24,10 +24,11 @@ import { segDistance, growCluster, type Seg, density as density_, near as near_,
 const density = density_, near = near_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
-import { makeSource, markSource, hasSourceThing, type SourceCore } from './source';
+import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
 import { cityLot } from '../game/buildings';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;

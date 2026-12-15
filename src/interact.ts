@@ -19,7 +19,8 @@ import { dist } from './core/math';
 import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
-import { sourceTell, markSource } from './world/source';
+import { sourceTell, markSource as markSource_, litByShape as litByShape_ } from './world/source';
+const markSource = markSource_, litByShape = litByShape_; // 調べる物を探す繰り返しで呼ぶので、手元に写す
 import { settlementAt, canReach } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
@@ -446,8 +447,8 @@ function placeLore(g: Game, s: Site, body: string[]): void {
 /** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */
 function inspectPlace(g: Game, ui: UI, s: Site): void {
   const body: string[] = [];
-  if (markSource(s)) placeLore(g, s, body);
-  else {
+  // 特別な場所・歴史の場所の目印は穢れの元として調べる（inspectAltar が言い伝えも読む）。ここへ来るのは町の目印だけ。
+  {
     const rec = g.world.lore.find((r) => r.id === `town:${s.town}`);
     if (rec) body.push(rec.text);
     if (s.town != null) reveal(g, `town:${s.town}`);
@@ -460,7 +461,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   if (!Miasma.sourceUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
   const an = Miasma.sourceName(s), q = Miasma.quell(s);
-  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : markSource(s) ? `${s.name}の${an}。内から病んだ光が滲み、脈打っている。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : markSource(s) ? `${s.name}の${an}。黒い染みが伝い、夜の闇にも沈まずに浮かんでいる。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   if (markSource(s)) placeLore(g, s, body);
   const opts: DialogOption[] = [];
   if (canBreakAltar(g, s)) {
@@ -481,7 +482,7 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));
   const bones = Miasma.bonesOf(g, s).length;
-  const was = Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
+  const was = litByShape(s) ? `${Miasma.sourceName(s)}を覆っていた穢れは引いた。` : Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
   const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
   if (markSource(s)) placeLore(g, s, body);
   body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${Miasma.hasSource(s) ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);

@@ -105,7 +105,7 @@ import { HEART_BEAT, PROWLING } from '../game/constants';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
-/** 目印を探す、場所の真ん中（特別な場所）・穢れの元（廃村）からの距離。聖堂の跡の目印は、穢れの元の戸口から少し離れて立つ。 */
+/** 明るく見せる目印を探す、場所の真ん中（特別な場所・歴史の場所）・穢れの元（廃村の町の目印）からの距離。 */
 const MARK_NEAR = 60;
 /** 物の裏に隠れた人物の輪郭の色（設計書 §10）：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
 const XRAY_HERO = 'rgb(150,190,220)';
@@ -485,6 +485,8 @@ export class Renderer {
   /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から、その鼓動の強さへ。 */
   private markOf = new Map<number, number>();
   /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
+  /** 目印の形を一つずつ作る下書き（drawMark）。 */
+  private markTmp: HTMLCanvasElement | null = null;
   private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
   /** このフレームに光る物の絵へ何か描いたか・前のフレームに描いたか（空のままなら消さず、仕上げへ渡し直さない）。 */
   private emisUsed = false;
@@ -3233,7 +3235,10 @@ export class Renderer {
   /** 描く灯り。人を描かない早送りの景色では、人の持つ灯り（松明）を灯さない。 */
   private lightsOf(g: Game): LightSource[] {
     const all = lightSources(g);
-    if (g.flowing?.between || this.scenery) return all.filter((l) => !l.person);
+    if (g.flowing?.between || this.scenery) {
+      const shown = all.filter((l) => !l.person);
+      return this.markable ? shown : this.addSourceLights(g, shown);
+    }
     // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
     const kp = heroPose(g), shown = kp && this.heroShown(g);
     const out = shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
@@ -3570,7 +3575,7 @@ export class Renderer {
     if (part) this.nctx.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx, dy, dw, dh);
     else this.nctx.drawImage(src, dx, dy, dw, dh);
     if (this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
-      // 目印より手前に描いた物は、目印の形から抜く（手前の木や人に目印の縁が灯らないように）。
+      // 目印より手前に描いた物は、目印の形から抜く（手前の木や人まで明るくしないように）。
       const m = this.mctx;
       m.globalCompositeOperation = 'destination-out';
       if (part) m.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx, dy, dw, dh);
@@ -3626,15 +3631,25 @@ export class Renderer {
 
   /** 目印の形を、目印の形の絵に描く。holed なら、目印の裏の主人公を見せる抜きと同じ形に抜く（抜いた所の主人公に灯さない）。 */
   private drawMark(b: Baked, dx: number, dy: number, dw: number, dh: number, holed: boolean, lean: number, by: number): void {
-    const m = this.mctx;
-    if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, m, true, b);
-    else m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
-    // 色の所に鼓動の強さを書く（形は透けぐあいに残る）。
+    // 下書きに形を描いて色の所に鼓動の強さを書き（形は透けぐあいに残る）、それから目印の形の絵へ重ねる。
+    // 目印の形の絵の上で直に塗ると、四角に重なった別の場所の目印まで、この鼓動で塗り替えてしまう。
+    const W = Math.ceil(dw) + 1, H = Math.ceil(dh) + 1;
+    const cv = (this.markTmp ??= document.createElement('canvas'));
+    if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
+    const c = cv.getContext('2d')!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, W, H);
+    c.imageSmoothingEnabled = false;
+    c.setTransform(1, 0, 0, 1, -dx, -dy);
+    if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, c, true, b);
+    else c.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    c.setTransform(1, 0, 0, 1, 0, 0);
     const v = Math.round(Math.min(1, this.markK) * 255);
-    m.globalCompositeOperation = 'source-atop';
-    m.fillStyle = `rgb(${v},${v},${v})`;
-    m.fillRect(dx, dy, dw, dh);
-    m.globalCompositeOperation = 'source-over';
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = `rgb(${v},${v},${v})`;
+    c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'source-over';
+    this.mctx.drawImage(cv, 0, 0, W, H, dx, dy, W, H);
     this.markRects.push(dx, dy, dx + dw, dy + dh);
     this.markUsed = true;
   }

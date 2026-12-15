@@ -52,7 +52,8 @@ import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
 import * as Wander from './wander';
-import { hasSourceThing } from '../world/source';
+import { hasSourceThing as hasSourceThing_ } from '../world/source';
+const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、手元に写す
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
