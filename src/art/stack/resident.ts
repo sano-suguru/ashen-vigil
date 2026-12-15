@@ -649,10 +649,10 @@ function fallenRig(l: Look, f: number): Rig {
 /** 倒れの姿（道具を体に沿わせた立ち姿。寝かせる前）。 */
 function downRig(l: Look): Rig {
   const old = l.age !== 'elder' && (l.job === 'herbalist' || l.job === 'farmer' || (l.age === 'child' && l.sex === 'm'));
-  return l.age === 'child' && !old ? rigOf(l, 'idle', 0) : !old ? rigJob(l, 'down', 0)
+  return l.age === 'child' && !old ? rigOf(l, 'idle', 0, false) : !old ? rigJob(l, 'down', 0)
     : l.job === 'herbalist'
-    ? { ...rigOf(l, 'idle', 0), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
-    : { ...rigOf(l, 'idle', 0), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
+    ? { ...rigOf(l, 'idle', 0, false), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
+    : { ...rigOf(l, 'idle', 0, false), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
 }
 
 export interface Ctx {
@@ -680,14 +680,15 @@ export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g,
 /**
  * 姿の骨組みは、体つき（§54 の職業の体）を重ねる前の体の寸法で作ってある。体つきで肩が上下した分だけ、手と手に付いた物を肩と一緒に動かす
  * （肩幅の差は、腕の向きで吸わせる）。地面や台へ届く姿（low）は、手を動かさずに膝を曲げ伸ばしして肩を元の高さへ戻す（道具が浮かず、沈まない）。
- * 背の低い体は、しゃがんでいる分までしか腰を上げられないので、振り上げた姿では手が下がる（打つ姿は深くしゃがむので、道具は届く）。
+ * 背の低い体は、しゃがんでいる分までしか腰を上げられないので、振り上げた姿では手が下がる（打つ姿はしゃがむので、道具は届く）。
  * 描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通した骨組みを使う。
  */
+const KNEE_SLACK = 0.2;
 export function fitRig(l: Look, g: Rig): Rig {
   const F = frameOf(l), dz = F.leg + F.torso;
   if (!dz) return g;
-  // 背の低い体が膝を伸ばして腰を上げられるのは、その姿でしゃがんでいる分まで（脚の長さは変えない）。足りない分は手を下げる。
-  const lift = g.low ? Math.max(dz, -Math.max(0, g.crouch)) : 0, rest = dz - lift;
+  // 背の低い体が膝を伸ばして腰を上げられるのは、その姿でしゃがんでいる分と、曲げた膝のゆとりまで（脚を伸ばさない）。足りない分は手を下げる。
+  const lift = g.low ? Math.max(dz, -Math.max(0, g.crouch) - KNEE_SLACK) : 0, rest = dz - lift;
   if (g.low && !rest) return { ...g, crouch: g.crouch + dz };
   const up = (p: V3): V3 => [p[0], p[1], p[2] + rest];
   const o = (p: V3 | undefined): V3 | undefined => (p ? up(p) : undefined);

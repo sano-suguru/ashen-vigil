@@ -57,7 +57,7 @@ export function posture(l: Look, r: Rig): Rig {
     case 'gravekeeper': r.lean += 0.22; shiftHands(r, [0, 1.3, -0.3]); break;
     case 'gatherer': bend(r, l, 0.1); break; // 斧を担いで少し前かがみ
     case 'peddler': bend(r, l, 0.15); break; // 背負子の重みで前かがみ
-    case 'bellringer': r.stoop = 0.55; break; // 肩が丸く、首が前へ出る
+    case 'bellringer': r.stoop = (r.stoop ?? 0) + 0.55; break; // 肩が丸く、首が前へ出る
     case 'exorcist': bend(r, l, -0.04); break; // 背筋を伸ばす
     case 'hunter': {
       // 獲物に忍び寄る、腰を少し落とした構え。肩も同じだけ下がるので、手も下げる。

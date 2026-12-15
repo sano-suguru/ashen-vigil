@@ -112,8 +112,8 @@ describe('職業の体つき（§54）', () => {
   const TALL = ['priest', 'watchman', 'exorcist', 'hunter'] as const, SHORT = ['farmer', 'herbalist', 'gravekeeper', 'blacksmith'] as const;
 
   test('背の高さが違っても、働く姿の道具は同じ高さまで届く（地面や金床から浮かない・沈まない）', () => {
-    for (const hold of ['hoe', 'smith'] as const) {
-      const at = (job: (typeof TALL)[number] | (typeof SHORT)[number] | 'none') => lowest(resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold }, 'work', 2), Part.ItemR);
+    for (const hold of ['hoe', 'smith', 'axe', 'hammer', 'pick'] as const) {
+      const at = (job: (typeof TALL)[number] | (typeof SHORT)[number] | 'none') => lowest(resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold }, 'work', 2, 2), Part.ItemR);
       for (const job of [...TALL, ...SHORT]) expect(at(job), `${job} ${hold}`).toBe(at('none'));
     }
   });
@@ -158,11 +158,12 @@ describe('職業の体つき（§54）', () => {
     }
   });
 
-  test('背の低い体つきが地面へ届く姿で振り上げても、脚は伸びない（腰は立ち姿より上がらない）', () => {
+  test('背の低い体つきが地面へ届く姿で振り上げても、脚は伸びない（腰は立ち姿よりほとんど上がらない）', () => {
     const hipTop = (m: Model) => top(m, Part.LegR);
     for (const job of ['farmer', 'herbalist'] as const) {
       const l = { sex: 'f', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold: 'hoe' } as const;
-      for (const f of [0, 1, 2, 3]) expect(hipTop(resident(l, 'work', f, 2)), `${job} ${f}`).toBeLessThanOrEqual(hipTop(resident({ ...l, hold: undefined }, 'idle', 0, 2)));
+      // 曲げた膝のゆとり（fitRig の KNEE_SLACK）までは上がってよいので、細かい刻みで 1 ボクセルまで許す。
+      for (const f of [0, 1, 2, 3]) expect(hipTop(resident(l, 'work', f, 4)), `${job} ${f}`).toBeLessThanOrEqual(hipTop(resident({ ...l, hold: undefined }, 'idle', 0, 4)) + 1);
     }
   });
 
