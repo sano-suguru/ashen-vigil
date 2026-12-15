@@ -41,7 +41,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/4
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # 必須の確かめはこの名前で登録してある。前のジョブが落ちると、always() がなければこのジョブは飛ばされ、
   # 飛ばされた必須の確かめは通った扱いになるので、結果を自分で見て落とす。
