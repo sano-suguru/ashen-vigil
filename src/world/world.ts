@@ -402,7 +402,7 @@ export class World {
   /** 場所 ID → 言い伝え。 */
   readonly siteLore = new Map<number, SiteLore>();
   readonly ground: Uint8Array;
-  /** 町の跡の通りと広場として道の色に塗ったマス（世界を作る間だけ使う。外から来る道は入らない）。 */
+  /** 町の跡の通りと広場として道の色に塗ったマスのうち、町の円の内の物（場面を置く間だけ使い、置いたら空にする）。 */
   private readonly townStreetCells = new Set<number>();
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
@@ -580,6 +580,7 @@ export class World {
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
     // 場面。ほかの生成に影響しないよう、別のくじで。
     this.genScenes(new Rng(seed ^ 0x5ce4e5));
+    this.townStreetCells.clear();
     // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
     yield 'dead';
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
@@ -1654,7 +1655,7 @@ export class World {
     // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
     // street：町の跡の通りと広場（道の色に塗ったマス）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
-    // 外から来る道と、町の外へ延びる渡し場への道は、道のまま置かない。
+    // 外から来る道と、町の円の外へ延びる所（渡し場への道・本通りの端）には置かない。
     const okAt = (x: number, y: number, street?: boolean): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
       if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
@@ -2448,7 +2449,9 @@ export class World {
           const k = gx + gy * GRID_W;
           if (this.ground[k] !== G_RUIN) continue;
           const x = gx * CELL + 4, y = gy * CELL + 4;
-          if (onTownStreet(t, x, y)) { this.ground[k] = G_ROAD; this.townStreetCells.add(k); }
+          if (!onTownStreet(t, x, y)) continue;
+          this.ground[k] = G_ROAD;
+          if (dist(x, y, s.x, s.y) < s.r) this.townStreetCells.add(k); // 町の円の外へ出る通りの端は、穢れの元の跡を置く所に数えない
         }
     }
     this.paintHoly();
@@ -3483,7 +3486,7 @@ export function shedOutline(x: number, y: number, rot: number, R: number): [numb
   return out;
 }
 /** 建物の四角の内を、マスの半分おきに埋める点（建てる所を選ぶ時に、間の小さな物も見落とさない）。 */
-function shedArea(x: number, y: number, rot: number, R: number): [number, number][] {
+export function shedArea(x: number, y: number, rot: number, R: number): [number, number][] {
   const c = Math.cos(rot), sn = Math.sin(rot), out: [number, number][] = [];
   for (let u = -R; u <= R + CELL / 2 - 1e-9; u += CELL / 2)
     for (let v = -R; v <= R + CELL / 2 - 1e-9; v += CELL / 2) { const uu = Math.min(u, R), vv = Math.min(v, R); out.push([x + uu * c - vv * sn, y + uu * sn + vv * c]); } // 端の値も必ず見る

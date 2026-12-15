@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
+import { World, shedOutline, shedArea, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
 import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
@@ -355,12 +355,16 @@ describe('穢れの元', () => {
 
   test('跡の建物（蔵・鐘の台・閉ざした家）は、町の跡の通りと広場には建たない（歩けなくなり、通りを塞ぐ）', () => {
     let n = 0;
-    for (const w of [...worlds, ...worldsWithCause('famine', 2), ...forsakenWorlds()]) {
+    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea, DOOR = GRANARY_DOOR; // 繰り返しの中で使うので手元に写す（CLAUDE.md）
+    for (const w of [...worlds, ...famineWorlds(), ...forsakenWorlds()]) {
       for (const it of w.sceneItems) {
-        const solid = SOLID_SCENE[it.thing];
+        const solid = solidOf[it.thing];
         if (!solid) continue;
         n++;
-        for (const [x, y] of shedOutline(it.x, it.y, it.rot, solid.r)) expect(w.groundAt(x, y), `${w.sites[it.site].name} ${it.thing}`).not.toBe(G_ROAD);
+        const pts = [...outline(it.x, it.y, it.rot, solid.r), ...area(it.x, it.y, it.rot, solid.r)];
+        // 蔵は戸口の先も空ける。
+        if (it.thing === 'granary') pts.push([it.x - Math.sin(it.rot) * DOOR, it.y + Math.cos(it.rot) * DOOR]);
+        for (const [x, y] of pts) expect(w.groundAt(x, y), `${w.sites[it.site].name} ${it.thing}`).not.toBe(G_ROAD);
       }
     }
     expect(n).toBeGreaterThan(0);
