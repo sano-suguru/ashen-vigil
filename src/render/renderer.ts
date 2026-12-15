@@ -4404,7 +4404,13 @@ export class Renderer {
     if (pose === 'attack3' && frame >= 2 && !hw && !k.down) {
       const u = (k.actionT - BODY.attackHit - 0.1) / HEAVY_TRAIL_FADE;
       const tr = u < 1 ? heavyTrail(body, step) : null;
-      if (tr) this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false);
+      if (tr) {
+        // 軌跡だけの絵なので、体として扱わない（主人公の形に抜かず、物陰の輪郭・面の向き・水面の輪も描かない）。
+        const tint = this.figTint, hero = this.figHero, nrm = this.normalsOn;
+        this.figTint = null; this.figHero = false; this.normalsOn = false;
+        this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false, 1, false);
+        this.figTint = tint; this.figHero = hero; this.normalsOn = nrm;
+      }
     }
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
     this.drawHeroWound(g);
@@ -5064,14 +5070,11 @@ export class Renderer {
               ctx.fillRect(Math.round(s.x + Math.cos(a) * r2 - sz / 2), Math.round(s.y + Math.sin(a) * r2 * 0.75 - sz / 2), sz, sz);
             }
           }
-          // 閃光：白い芯と、横に長く縦に短い光の筋。始めの一瞬だけ。
+          // 閃光：始めの一瞬だけの白い芯（線の筋は引かない。まわりの光は光る物の層の emitFx）。
           if (p < 0.28) {
-            const q = 1 - p / 0.28, c = Math.max(2, Math.round((3 + 5 * q) * z)), lx = Math.round(18 * q * z), ly = Math.round(9 * q * z), w = Math.max(1, Math.round(z));
+            const q = 1 - p / 0.28, c = Math.max(2, Math.round((3 + 5 * q) * z));
             ctx.fillStyle = `rgba(255,252,240,${Math.min(1, 0.4 + q)})`;
             ctx.fillRect(Math.round(s.x - c / 2), Math.round(s.y - c / 2), c, c);
-            ctx.fillStyle = `rgba(255,248,226,${0.85 * q})`;
-            ctx.fillRect(Math.round(s.x - lx), Math.round(s.y - w / 2), lx * 2, w);
-            ctx.fillRect(Math.round(s.x - w / 2), Math.round(s.y - ly), w, ly * 2);
           }
           break;
         }
