@@ -400,8 +400,6 @@ export interface Trip {
   siteId?: number;
   /** 主人公の後をついて歩いている（案内・護衛）。 */
   follow?: boolean;
-  /** 門の外で迎え入れを待っている集落（流れ者）。 */
-  waitAt?: number;
   /** 夜をしのいでいる集落。 */
   shelter?: number;
   /** 夜に聖堂へ逃げている途中（逃げ始めたら、主人公から離れても聖堂まで逃げ切る）。 */
@@ -902,8 +900,6 @@ export interface Settlement {
   stock: Stock;
   /** 見張り台・石壁の上から射る矢の数（狩人が昼に木材から作る。§36）。資材とは別に数え、交易や運搬はしない。 */
   arrows?: number;
-  /** 主人公が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
-  priority: BuildingType | null;
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */

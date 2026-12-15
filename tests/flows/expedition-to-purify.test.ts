@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
+import { findSpot } from '../../src/game/village';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, sourceApproach } from '../helpers/game';
@@ -82,8 +83,10 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 夜を越し、鍛冶場を建てて鉄の剣を打ってもらう。
   run(g, 400, { ...defend(), until: () => !g.night });
   g.home.stock.wood += 200; g.home.stock.stone += 120; g.home.stock.iron += 80; g.home.stock.food += 60;
-  g.home.priority = 'smithy';
-  run(g, 300, { ...defend(), until: () => !!Ex.smithy(g, g.home) });
+  // 鍛冶場は住民が倉庫と人手のそろった時に建てるので、ここでは建て上がった物を置く（建つまでを待つのは smithy.test）。
+  const spot = findSpot(g, g.home, 'smithy')!;
+  Residents.completed(g, g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true), null);
+  run(g, 300, { ...defend(), until: () => Ex.hasBlacksmith(g, g.home) });
   expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
   // 聖堂の剣を返した者として、鉄の剣を打ってもらう（鍛冶場で打つところまでを見るため）。
   g.body.gear.sword = 0;

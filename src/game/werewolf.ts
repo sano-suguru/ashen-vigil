@@ -3,7 +3,7 @@
 //   - 変わる夜：呪われた日を 1 日目として、3 日目の夜から一晩おき。夕暮れから少しして、その場で獣になる（家の中なら戸を内から破る）。
 //   - 夜明け：人へ戻り、その場に倒れて眠る。眠っている所を見られると、正体が知られる。祓い手は、近くに寄れば見抜く。
 //   - 治す：初めて変わる前なら、司祭が薬草一つで治す。一度でも変わったら、もう治らない。
-//   - 追い出す：住民は疑いの強い者を追い出す（濡れ衣のこともある）。主人公が決められる集落では、主人公が言い渡す。
+//   - 追い出す：住民は疑いの強い者を追い出す（濡れ衣のこともある）。
 //   - まれにならず、多すぎもしない：6 日目から。呪われた者のいない日が続くと、呪われた流れ者が来やすくなる。同時に 2 人まで。
 // 獣の姿の動き（柵を跳ぶ・一撃離脱・闇へ退いて癒える・火の傷は癒えない）は undead.ts。
 import * as Holy from './holy';
@@ -19,7 +19,7 @@ import { spawn } from './undead';
 import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
-import { startTrip, heroDecides, followers, follow } from './travel';
+import { startTrip, followers, follow } from './travel';
 import { lowerCorpse } from './funeral';
 import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
@@ -309,7 +309,6 @@ export function onDawn(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) continue;
     const people = g.rOf(s);
-    const decides = s.id === g.homeSid && heroDecides(g);
     for (const r of [...people]) {
       if (!cursed(r) || r.exposedDay == null || r.id === g.heroRid) continue;
       if (r.turnedDay == null) {
@@ -317,19 +316,9 @@ export function onDawn(g: Game): void {
         const priest = people.find((o) => o.job === 'priest' && o.age >= 15 && o !== r);
         if (priest && cure(g, s, r, priest)) continue;
       }
-      if (decides) {
-        // 主人公が決める集落：主人公が言い渡すまで、皆の目が主人公に向く。
-        const h = Hero.heroOf(g);
-        if (h && h.sid === s.id) h.stigmaUntil = Math.max(h.stigmaUntil ?? 0, g.clock.day + 2);
-        // できごとには、正体が知られてから最初の夜明けに一度だけ。その後は、まわりの住民が口々に迫る（lineFor。設計書 §41）。
-        // 知られるのは昼のうち（眠っているところ・祓い手）が多いので、知られた日では決めず、出したかを覚えておく。
-        const key = `${r.id}:${r.exposedDay}`;
-        if (!g.wolfPressed.has(key)) { g.wolfPressed.add(key); g.addLog(`皆が、${r.name}を追い出せと${Hero.heroCall(g)}に迫っている。`, 'bad'); }
-        continue;
-      }
-      banish(g, r, false);
+      banish(g, r);
     }
-    if (!decides && s.wolfDay === night && !people.some((r) => r.exposedDay != null && cursed(r))) suspect(g, s);
+    if (s.wolfDay === night && !people.some((r) => r.exposedDay != null && cursed(r))) suspect(g, s);
   }
   // 呪われた者がいる間は、流れ者の間隔を数え直さない。
   if (cursedCount(g) > 0) g.wolfFree = g.clock.day;
@@ -397,8 +386,8 @@ export function expose(g: Game, r: Resident, how: 'hero' | 'resident' | 'exorcis
   g.note(r, '獣の呪いを受けていることが、皆に知られた。');
 }
 
-/** 追い出す（主人公が言い渡す・住民が決める）。濡れ衣のこともある。追い出された者は流れ者になり、ほかの集落へ向かう。 */
-export function banish(g: Game, r: Resident, byHero: boolean): string {
+/** 住民が追い出す。濡れ衣のこともある。追い出された者は流れ者になり、ほかの集落へ向かう。 */
+export function banish(g: Game, r: Resident): string {
   const s = g.settlement(r.sid);
   if (!s || !r.alive) return '';
   r.banishedDay = g.clock.day;
@@ -421,9 +410,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
     const o = g.resident(id);
     if (o && o.alive && o.sid === s.id) g.note(o, `${r.name}が、人狼と${innocent ? '疑われて' : 'して'}追い出された。`);
   }
-  const text = byHero
-    ? `${Hero.heroCall(g)}は、${r.name}に${s.name}を出ていけと言い渡した。${r.name}は振り返らずに去った。`
-    : `${s.id === g.homeSid ? '' : s.name + 'で、'}皆が${r.name}を人狼と${known ? 'して' : '疑い'}、集落から追い出した。`;
+  const text = `${s.id === g.homeSid ? '' : s.name + 'で、'}皆が${r.name}を人狼と${known ? 'して' : '疑い'}、集落から追い出した。`;
   g.report(s, text, 'bad', true);
   return text;
 }
@@ -470,7 +457,7 @@ function suspect(g: Game, s: Settlement): void {
     if (r.age < 25) sc += 0.2;
     if (sc > bs) { bs = sc; best = r; }
   }
-  if (best && bs >= WOLF.suspectAt) banish(g, best, false);
+  if (best && bs >= WOLF.suspectAt) banish(g, best);
 }
 
 /**
@@ -594,15 +581,6 @@ export function lineFor(g: Game, r: Resident): string | null {
   const rng = new Rng((g.world.seed ^ r.id * 911) + Math.floor(g.clock.t / 20) + g.clock.day * 7);
   if (cursed(r) && rng.chance(0.35)) return CURSED_LINES[rng.int(0, CURSED_LINES.length - 1)];
   const s = r.sid >= 0 ? g.settlement(r.sid) : undefined;
-  // 正体が知られた者の裁きを主人公に委ねている間は、皆が口々に迫る（設計書 §41）。
-  if (s && s.id === g.homeSid && heroDecides(g) && rng.chance(0.7)) {
-    const wolf = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && cursed(o) && o.exposedDay != null);
-    if (wolf) {
-      const call = Hero.heroCall(g);
-      const lines = [`${wolf.name}を、柵の外へ出してくれ。`, `${call}、${wolf.name}のことを早く決めてくれ。`, `${wolf.name}を置いておく気か？　次は誰が裂かれる。`, `子どもを${wolf.name}に近づけたくない。`];
-      return lines[rng.int(0, lines.length - 1)];
-    }
-  }
   if (!s || !rng.chance(0.4)) return null;
   const out: string[] = [];
   for (const o of g.rOf(s)) {

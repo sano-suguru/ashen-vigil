@@ -505,7 +505,6 @@ describe('畑の数', () => {
     const s = campOf(g);
     while (g.rOf(s).length < 9) addAdults(g, s, 1);
     if (ash) s.biome = B_ASH;
-    s.priority = null;
     s.stock.wood = s.stock.stone = s.stock.food = 9999;
     for (let n = 0; n < 200; n++) { const b = Village.chooseConstruction(g, s); if (!b) break; b.progress = 1; b.hp = b.maxHp; }
     return { farms: g.bOf(s).filter((b) => b.type === 'farm').length, alive: g.rOf(s).length };

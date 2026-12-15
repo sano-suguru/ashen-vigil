@@ -37,7 +37,6 @@ describe('置き場所探し', () => {
     const s = g.home;
     const other = g.settlements.find((o) => o.id !== s.id && !o.fallen)!;
     for (const b of g.bOf(s)) { if (b.progress < 1) g.removeBuilding(b); else { b.hp = b.maxHp; b.broken = false; } }
-    s.priority = null;
     s.stock.wood = s.stock.stone = s.stock.food = 9999;
     // 地面をすべて塞ぎ、置き場所探しが必ず失敗するようにする。探したかは、地面を読んだ回数で見る。
     const w = g.world;

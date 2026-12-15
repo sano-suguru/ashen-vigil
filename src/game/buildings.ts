@@ -20,27 +20,25 @@ export interface BuildDef {
   walkable?: boolean;
   /** 住める人数。 */
   capacity?: number;
-  /** 優先に選べるか（第1段階）。 */
-  choosable?: boolean;
   desc: string;
 }
 
 const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   chapel: { name: '聖堂', model: 'chapel', maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が誓いを立てる場所。司祭が傷を癒し、亡骸を弔う。' },
-  house: { name: '家', model: 'house', maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, choosable: true, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
-  storehouse: { name: '倉庫', model: 'storehouse', maxHp: 260, cost: { wood: 18, stone: 8 }, work: 55, choosable: true, desc: '資材と食料を蓄える。石壁を築くには倉庫が要る。' },
+  house: { name: '家', model: 'house', maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
+  storehouse: { name: '倉庫', model: 'storehouse', maxHp: 260, cost: { wood: 18, stone: 8 }, work: 55, desc: '資材と食料を蓄える。石壁を築くには倉庫が要る。' },
   well: { name: '井戸', model: 'well', maxHp: 9999, cost: {}, work: 10, desc: '村の水場。' },
-  farm: { name: '畑', model: 'farm', maxHp: 60, cost: { wood: 6 }, work: 25, walkable: true, choosable: true, desc: '農夫が耕し、実れば食料になる。冬は育たない。' },
-  palisade: { name: '柵', model: 'palisade', maxHp: 170, cost: { wood: 4 }, work: 12, choosable: true, desc: '村を囲む丸太の柵。屍者と骸骨兵を食い止める。死霊はすり抜ける。' },
+  farm: { name: '畑', model: 'farm', maxHp: 60, cost: { wood: 6 }, work: 25, walkable: true, desc: '農夫が耕し、実れば食料になる。冬は育たない。' },
+  palisade: { name: '柵', model: 'palisade', maxHp: 170, cost: { wood: 4 }, work: 12, desc: '村を囲む丸太の柵。屍者と骸骨兵を食い止める。死霊はすり抜ける。' },
   palisade_gate: { name: '門', model: 'palisade_gate', maxHp: 280, cost: { wood: 10 }, work: 25, desc: '昼は開いていて誰でも通れる。日暮れに閉ざし、夜は見張りが少しだけ開けて人を通す。閉じた門は、アンデッドは壊さないと通れない。' },
-  stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, choosable: true, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
+  stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
   fencestep: { name: '踏み台', model: 'fencestep', maxHp: 120, cost: { wood: 6 }, work: 15, walkable: true, desc: '柵の内側に据える低い台。上に立てば、柵に取りついた敵を柵越しに突ける。' },
-  watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
-  brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
-  noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
-  smithy: { name: '鍛冶場', model: 'smithy', maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
-  graveplot: { name: '墓地', model: 'graveplot', maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, choosable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
+  watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
+  brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
+  noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '集落の様子と、次に建てる物とその理由が貼り出されている。' },
+  smithy: { name: '鍛冶場', model: 'smithy', maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
+  graveplot: { name: '墓地', model: 'graveplot', maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
   cathedral: { name: '大聖堂', model: 'cathedral', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大聖堂（試作）。' },
   citywall: { name: '市壁', model: 'citywall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市壁（試作）。' },
   walltower: { name: '壁の塔', model: 'walltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の壁の塔（試作）。' },
@@ -167,9 +165,6 @@ export function costText(cost: Partial<Stock>): string {
   const parts = Object.entries(cost).filter(([, v]) => v && v > 0).map(([k, v]) => `${names[k]}${v}`);
   return parts.length ? parts.join('・') : 'なし';
 }
-
-/** 優先に選べる建物。 */
-export const CHOOSABLE: BuildingType[] = (Object.keys(BUILD_DEFS) as BuildingType[]).filter((t) => BUILD_DEFS[t].choosable);
 
 /** 墓地一つの区画の数（設計書 §19）。 */
 export const GRAVE_SLOTS = 6;

@@ -340,7 +340,7 @@ async function partB(p) {
     const home = g.home;
     const v = g.settlement(window.__vil);
     const who = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15).slice(0, 2);
-    for (const x of who) window.__travel.askToMove(g, x, v);
+    for (const x of who) { window.__travel.startTrip(g, x, 'migrant', v, v.x, v.y); window.__travel.follow(g, x, true); }
     const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
     g.body.x = mx; g.body.y = my;
     who.forEach((x, k) => { x.inside = null; x.x = mx - 24 - k * 16; x.y = my + 8 + k * 10; x.path = []; });

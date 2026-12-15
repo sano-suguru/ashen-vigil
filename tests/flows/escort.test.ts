@@ -10,7 +10,8 @@ test('移り住みを頼んだ住民を、ほかの集落まで連れていく�
   toDay(g);
   const asked = g.rOf(g.home).find((r) => r.age >= 15)!;
   teleport(g, asked.x, asked.y + 10);
-  Travel.askToMove(g, asked, vs);
+  Travel.startTrip(g, asked, 'migrant', vs, vs.x, vs.y);
+  Travel.follow(g, asked, true);
   run(g, dayLen(g.cal, g.clock.day) - 40 - g.clock.t, {
     input: walker(g, vs.x, vs.y, [asked]),
     // 道のりで番人のそばを通ることもある。仕組みを見る確かめなので、連れている人は倒れないようにする。
