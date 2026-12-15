@@ -175,4 +175,30 @@ describe('屍者の歩み', () => {
     expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
     expect(g.world.nav[g.world.cellOf(z.x, z.y)], '柵から降りた').toBe(N_FREE);
   });
+
+  test('柵のすぐ外が広く塞がっていても、柵に沿って横の内のマスへは置き直さない', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    // いちばん内に出た柵のマス。
+    let k = -1, bd = Infinity;
+    g.world.navOwner.forEach((o, i) => {
+      if (g.world.nav[i] !== N_WALL || g.building(o)?.sid !== s.id || !isWall(g.building(o)!.type) || isGate(g.building(o)!.type)) return;
+      const c = cellCenter(i), d = Math.hypot(c.x - s.x, c.y - s.y);
+      if (d < bd) { bd = d; k = i; }
+    });
+    const c = cellCenter(k);
+    // まわり 6 マスの、柵の外（真ん中から遠い）の空いたマスをすべて塞ぐ。内は空けたまま。
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const n = k + dx + dy * GRID_W, q = cellCenter(n);
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > bd + CELL) g.world.nav[n] = N_BLOCK;
+    }
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id;
+    let inner = Infinity;
+    run(g, 2, { each: () => { z.burnT = 0; inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y)); } });
+    expect(inner, '内へ置き直されていない').toBeGreaterThan(bd - CELL);
+  });
 });

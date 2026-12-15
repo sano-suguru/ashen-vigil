@@ -297,7 +297,8 @@ function offWallCell(g: Game, u: Undead): number {
       const k = gx + gy * GRID_W;
       if (w.nav[k] !== N_FREE) continue;
       const c = cellCenter(k);
-      if (Math.hypot(c.x - s.x, c.y - s.y) <= d0) continue;
+      // 真ん中から遠いだけでは足りない（まっすぐな柵に沿って横へ離れると、内のマスも遠くなる）。真ん中との間に壁があるマスだけ。
+      if (Math.hypot(c.x - s.x, c.y - s.y) <= d0 || !wallBetween(w, s.x, s.y, c.x, c.y)) continue;
       const d = (c.x - u.x) ** 2 + (c.y - u.y) ** 2;
       if (d < bd) { bd = d; best = k; }
     }
@@ -2198,11 +2199,10 @@ export function update(g: Game, dt: number): void {
       if (u.burnT > 1.6 + (u.id % 7) * 0.3) kill(g, u, false);
       continue;
     }
-    // 直した柵・石壁の上に立っている者は、まず外へ降りる（降りる前に向きを決めると、立っている壁を目の前の壁と見てかじり始める）。
     // 柵・石壁・閉じた門の上に立っている者（建つ・直す時にそこにいた）は、柵の外の空いたマスへ置き直す（直した柵が、内へ入る
-    // 抜け道にならないように。立っている壁を目の前の壁と見てかじり始めないように）。跳び越えている人狼は除く。
+    // 抜け道にならないように。立っている壁を目の前の壁と見てかじり始めないように）。跳び越えている人狼と、這い出している者は除く。
     // 外に空いたマスがなければ、いつもの動きに任せる（内へは踏み出さない。moveUndead）。
-    if (!WALL_SKIP[u.kind] && !u.hang && !((u.hopT ?? 0) > 0) && footOnWall(g, u)) {
+    if (!WALL_SKIP[u.kind] && !u.hang && !u.emerge && !((u.hopT ?? 0) > 0) && footOnWall(g, u)) {
       const k = offWallCell(g, u);
       if (k >= 0) { const c = cellCenter(k); u.x = c.x; u.y = c.y; u.winding = false; }
     }
