@@ -439,14 +439,15 @@ function atDestination(r: Resident, s: Settlement): boolean {
 
 /** 守って歩いてきた人が行き先に着いた：ほかの旅人と同じく、迎えるかは住民が決める（arrive）。迎えられなければ一人で旅を続ける。 */
 function escortedArrive(g: Game, r: Resident, s: Settlement): void {
-  const kind = r.trip!.kind;
-  const banished = r.banishedFrom?.includes(s.id);
+  const { kind, from } = r.trip!;
+  // 追い出した者を追い返す時は、arrive が知らせる（聖都の門前がいっぱいの時は、その前に別の所へ向かう）。
+  const told = kind !== 'peddler' && !!r.banishedFrom?.includes(s.id) && !(s.holy && Holy.gateFull(g, s));
   arrive(g, r);
-  if (r.sid === s.id) { g.toasts.push(kind === 'peddler' ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
+  if (r.sid === s.id) { g.toasts.push(kind === 'peddler' && s.id === from ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
   if (r.trip) r.trip.follow = undefined;
-  // 行商人は荷を届けて帰る。闇へ去った人と、追い出した者を追い返した時は、arrive がもう知らせている。
-  if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);
-  else if (r.alive && !banished) g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
+  if (!r.alive) g.addLog(`${s.name}に迎えられなかった${r.name}は、行く当てを失い、闇の中へ去った。`, 'bad');
+  else if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);
+  else if (!told) g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
 }
 
 // ---- 川を渡れない時（足止め） ----
@@ -564,7 +565,8 @@ export function update(g: Game, dt: number): void {
     // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
     // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
     if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR)) {
-      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o));
+      // 人狼と疑って追い出した集落は、夜も聖堂に入れない。
+      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o) && !r.banishedFrom?.includes(o.id));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
         t.flee = true;

@@ -144,7 +144,8 @@ describe('道中を守る', () => {
     Travel.follow(g, r, true);
     run(g, 3);
     expect(r.sid).not.toBe(vs.id);
-    if (r.alive) expect(r.trip?.kind).toBe('wanderer');
+    expect(r.alive).toBe(true);
+    expect(r.trip?.kind).toBe('wanderer');
   });
 
   test('流れ者の道中を守れる（後についてくる）', () => {
