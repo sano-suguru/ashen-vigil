@@ -5,7 +5,7 @@ import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import type { BodyInput } from '../../src/game/body';
 import { BODY, COMBO, PARRY, hurtBody } from '../../src/game/body';
-import { ARMOR, FINISH, damageUndead, strikeArmor, strikeByHero } from '../../src/game/undead';
+import { ARMOR, FINISH, damageUndead, parried, strikeArmor, strikeByHero } from '../../src/game/undead';
 import { noRaids, toDay } from '../helpers/game';
 
 /** 務め job（と剣）を持つ大人の主人公。敵は除く。 */
@@ -191,7 +191,7 @@ describe('武器ごとの連撃（§44）', () => {
     expect(horse.staggerT).toBe(0);
     // 祭壇の主も、棒の二打目では止まらない。
     g.undead.length = 0;
-    const lord = g.spawnUndead('altarlord', k.x + 18, k.y, -1);
+    const lord = g.spawnUndead('sourcelord', k.x + 18, k.y, -1);
     lord.hp = 1e5; lord.winding = true; lord.attackT = 0.5;
     k.combo = 1; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
     g.update(STEP, null);
@@ -224,6 +224,17 @@ describe('パリィ（§44）', () => {
     expect(staminaLost).toBeLessThanOrEqual(0);
     expect(u.staggerT).toBeGreaterThan(0);
     expect(u.guard).toBe(0);
+  });
+
+  test('主人公が弾いた時だけ、盾の縁に閃光と大きな火花を出す（住民・騎士の弾きは小さな火花のまま）', () => {
+    const { g, u } = block(0);
+    const fx = g.fx.filter((f) => f.kind === 'parry');
+    expect(fx).toHaveLength(1);
+    expect(fx[0].angle).toBeCloseTo(Math.atan2(u.y - g.body.y, u.x - g.body.x)); // 打った者の方へ
+    g.fx.length = 0;
+    parried(g, u, u.x - 10, u.y); // 住民・騎士の弾き
+    expect(g.fx.some((f) => f.kind === 'parry')).toBe(false);
+    expect(g.fx.some((f) => f.kind === 'spark')).toBe(true);
   });
 
   test('弾いてよろめくのは打った者（打った所のそばの、ほかの種類の者ではない）', () => {

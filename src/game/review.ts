@@ -10,6 +10,7 @@ import { relicName } from './expedition';
 import { BIRTHS, birthName, memories } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
+import { returnGear } from './oath';
 import { yearLabel, bornEra } from './calendar';
 import { eraOf, eraText, seasonName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
@@ -106,7 +107,7 @@ function grewWith(g: Game, r: Resident): string {
 export function review(g: Game, r: Resident): Review {
   const birth = r.birth ? birthName(r.birth) : '';
   const s = g.settlement(r.sid);
-  const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
+  const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex, r.role)}・${r.sex === 'm' ? '男' : '女'}`;
   const born = `${yearLabel(g, bornEra(g, r), kanjiNum)}に生まれた。`;
   const dEra = eraOf(g.cal, r.deathDay ?? g.clock.day);
   const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}の${seasonName(g.cal, r.deathDay ?? g.clock.day)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
@@ -136,7 +137,7 @@ export function review(g: Game, r: Resident): Review {
   const peers = g.life.peers.filter((id) => id !== r.id).map((id) => rel(g, id)).filter((o): o is Resident => !!o).map((p) => {
     const ps = g.settlement(p.sid);
     return p.alive
-      ? `${p.name}（${ps?.name ?? '旅の空'}・${personLabel(p.age, p.job, p.sex)}・${Math.floor(p.age)}歳）`
+      ? `${p.name}（${ps?.name ?? '旅の空'}・${personLabel(p.age, p.job, p.sex, p.role)}・${Math.floor(p.age)}歳）`
       : `${p.name}（${p.deathDay}日目、${Math.floor(p.age)}歳で死んだ。${p.deathCause ?? ''}）`;
   });
   return { name: r.name, head, born, death, path, answers: (r.answers ?? []).slice().sort((a, b) => a.age - b.age), family: fam, skills: sk, titles, peers };
@@ -153,7 +154,9 @@ export interface Successor {
 }
 
 function usable(g: Game, o: Resident | undefined): o is Resident {
-  return !!o && o.alive && o.age >= 15 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
+  // 聖都の住民は続けられない（主人公はまだ聖都に住まない。設計書 §13・§56）。
+  const s = o && o.sid >= 0 ? g.settlement(o.sid) : undefined;
+  return !!o && o.alive && o.age >= 15 && !!s && !s.fallen && !s.holy && !o.trip;
 }
 
 /** 続けられる人（3〜5 人）。 */
@@ -164,7 +167,7 @@ export function successors(g: Game, r: Resident): Successor[] {
     if (seen.has(o.id)) return;
     seen.add(o.id);
     const s = g.settlement(o.sid);
-    out.push({ kind, rid: o.id, label: `${label}の${o.name}`, note: `${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳・${s?.name ?? ''}` });
+    out.push({ kind, rid: o.id, label: `${label}の${o.name}`, note: `${personLabel(o.age, o.job, o.sex, o.role)}・${Math.floor(o.age)}歳・${s?.name ?? ''}` });
   };
   const { kids, grand } = descendants(g, r);
   for (const k of kids.filter((o) => usable(g, o)).sort((a, b) => b.age - a.age).slice(0, 2)) add('child', k, k.sex === 'm' ? '息子' : '娘');
@@ -194,6 +197,8 @@ export function isFamily(g: Game, dead: Resident, o: Resident): boolean {
 export function continueAs(g: Game, dead: Resident, o: Resident): string {
   const heir = isFamily(g, dead, o);
   const kit = dead.kit;
+  // 聖堂の剣と鎧は誓いに付いて授かった物なので、亡骸と共に葬られ、家族にも残らない。鍛冶場で打ち直した物は形見に残る。
+  if (kit && dead.oathGear) returnGear(kit.gear, dead.oathGear);
   let text = '';
   if (heir && kit && (kit.relics.length || kit.gear.sword + kit.gear.armor + kit.gear.shield > 0)) {
     const mine = o.kit ?? { gear: { sword: 0, armor: 0, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
@@ -203,14 +208,10 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
       equip: { ...kit.equip },
     };
     const names = kit.relics.map((id) => relicName(g, id));
-    // 騎士の聖堂の剣と鎧は、家族に形見として残る（§29）。
-    if (dead.oathGear && (dead.oathGear.sword != null || dead.oathGear.armor != null)) names.unshift('聖堂の剣と鎧');
     text = `${dead.name}の形見${names.length ? `（${names.join('・')}）` : ''}を受け継いだ。`;
     g.note(o, text);
     dead.kit = undefined;
   }
-  // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
-  if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
   // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);

@@ -4,8 +4,10 @@ import type { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Residents from '../../src/game/residents';
+import * as Village from '../../src/game/village';
 import { findSpot } from '../../src/game/village';
 import * as Npc from '../../src/game/npc';
+import * as Oath from '../../src/game/oath';
 import { newGame, run, guard, addAdults, fencedOf, knightOf } from '../helpers/game';
 
 /** 鍛冶場を建て上がった状態で置く（大工の仕事を待たない）。 */
@@ -15,8 +17,6 @@ function buildSmithy(g: Game, s: Settlement, tier = 1): void {
   Residents.completed(g, b, null);
   b.tier = tier;
 }
-
-const rich = (s: Settlement) => { s.stock.wood += 200; s.stock.stone += 120; s.stock.iron += 80; s.stock.food += 60; };
 
 describe('鍛冶場の増築', () => {
   test('増築が済むと段が上がり、上がった日を覚える（これまでの早送りで、その年の段で描く）', () => {
@@ -32,25 +32,41 @@ describe('鍛冶場の増築', () => {
 });
 
 describe('鍛冶場を建てる', () => {
-  test('優先に選ぶと鍛冶場が建ち、鍛冶屋が決まる', () => {
+  /** 建てたい物を、選ばれなくなるまで建て上がったことにする（大工の仕事を待たない）。 */
+  function buildAll(g: Game, s: Settlement): void {
+    for (let n = 0; n < 200; n++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b.upgrade) { b.upgrade.progress = 1; Residents.tierUp(g, b); } else { b.progress = 1; b.hp = b.maxHp; }
+    }
+  }
+  /** 騎士のいない、倉庫のある始まりの町（主人公の誓いを解く）。 */
+  function camp(g: Game): Settlement {
+    const s = g.home;
+    Oath.release(g, g.resident(g.heroRid)!, s);
+    while (g.rOf(s).length < 7) addAdults(g, s, 1);
+    s.stock.wood = s.stock.stone = s.stock.food = 9999;
+    s.stock.iron = 0;
+    if (!g.bOf(s).some((b) => b.type === 'storehouse')) { const at = findSpot(g, s, 'storehouse')!; g.addBuilding(s, 'storehouse', at.x, at.y, 0, true); }
+    return s;
+  }
+
+  test('騎士のいない集落は、鉄が蓄えになければ鍛冶場を建てたがらず、鉄が入ると建てたがる', () => {
     const g = newGame();
-    rich(g.home);
-    g.home.priority = 'smithy';
-    run(g, 600, { each: () => guard(g), until: () => !!Ex.smithy(g, g.home) });
-    expect(Ex.smithy(g, g.home)).toBeDefined();
-    expect(Ex.smithyTier(g, g.home)).toBe(1);
-    expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
+    const s = camp(g);
+    const wants = () => Village.wishes(g, s, g.bOf(s)).wants.some((w) => w.t === 'smithy');
+    expect(wants()).toBe(false);
+    s.stock.iron = 5;
+    expect(wants()).toBe(true);
   });
 
-  test('優先に選ぶと、二段目・三段目へ増築される', () => {
+  test('増築に足りる鉄が蓄えにあれば、住民が三段目まで増築する', () => {
     const g = newGame();
-    buildSmithy(g, g.home);
-    rich(g.home);
-    for (const to of [2, 3]) {
-      g.home.priority = 'smithy';
-      const ok = run(g, 900, { each: () => guard(g), until: () => Ex.smithyTier(g, g.home) >= to });
-      expect(ok, `${to}段目`).toBe(true);
-    }
+    const s = camp(g);
+    buildSmithy(g, s);
+    s.stock.iron = 999;
+    buildAll(g, s);
+    expect(Ex.smithyTier(g, s)).toBe(3);
   });
 });
 

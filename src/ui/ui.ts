@@ -56,16 +56,16 @@ const GUIDE: [string, string][] = [
   ['食べる・休む', '腹の具合は、画面下のパンのアイコンのゲージ。減ると、自分の集落の中なら蓄えから、外なら運んでいる食料から勝手に食べる。遠出の前は聖堂か倉庫で食料を受け取っておけ。腹が空になると体力が減っていく。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
   ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。'],
-  ['建てる', '自分の集落の掲示板で、次に建てる物を一つだけ示せる（15 歳から。ほかの集落では「建てる」60 で）。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
+  ['建てる', '何を建てるかは住民が決める。掲示板に、次に建てる物とその理由が出る。'],
   ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
-  ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ（廃村では、町の目印や聖堂の跡が穢れの元になる）、主と番人が出て、夜に死者が湧く。祭壇と穢れの元は夜ごとに穢れを育てる。'],
-  ['浄化', '主を討ったその日のうちに祭壇を砕くか穢れの元を鎮めれば、穢れが 40 減り、死者は湧かなくなる（鎮まりかけ）。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
+  ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ（廃村では町の目印や聖堂の跡、特別な場所と歴史の場所では真ん中の目印が穢れの元になる）、主と番人が出て、夜に死者が湧く。祭壇と穢れの元は夜ごとに穢れを育てる。'],
+  ['浄化', 'その地の主を討てば死者は湧かなくなり（鎮まりかけ）、残った骸を火に送るまでに穢れが 40 以上減る。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
   ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
   ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
   ['担ぐ', '亡骸と骨は F で担げる。担いでいる間は歩みが遅く、跳んでかわせない。斬る・盾を構えるとその場に下ろす。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろして弔ってもらえる。周りに何もない所で F を押すと、その場に下ろす。'],
   ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
   ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れて始まる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
-  ['運ぶ・案内', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「ついて来い」で 3 人まで連れていける。'],
+  ['運ぶ・守る', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「道中を守る」で数人まで（「運ぶ」の技で増える）、行き先まで守って歩ける。'],
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
   ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
   ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
@@ -185,6 +185,13 @@ export class UI {
   onLapseSkip: (() => void) | null = null;
   /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙のページで見せる。 */
   onMemories: ((onStart: () => void) => void) | null = null;
+  /** 一時停止のメニューの「写真モード」（main が持つ写真モードに入る。§57）。メニューを閉じてから呼ぶ。 */
+  onPhoto: (() => void) | null = null;
+
+  /** 写真モード（§57）の間は HUD を丸ごと隠す。状態は main が持つ（ui/photo.ts）。 */
+  set photo(on: boolean) {
+    this.root.classList.toggle('photo', on);
+  }
   private lapseHead: HTMLElement;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
@@ -329,7 +336,7 @@ export class UI {
       if (this.who.dataset.k !== wk) {
         this.who.dataset.k = wk;
         this.who.innerHTML = '';
-        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex)}`));
+        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex, hr.role)}`));
         // 腹が空になると体力が減っていくので、ただの空腹と言い分ける。
         if (hungry) this.who.append(el('span', 'small warn', hungry === 'starving' ? '飢え' : '空腹'));
         if (sick) this.who.append(el('span', 'small warn', '感染'));
@@ -698,7 +705,7 @@ export class UI {
       o.el.classList.add('nb-row');
       if (!r.alive) o.el.classList.add('dead');
       o.el.innerHTML = '';
-      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
+      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex, r.role) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
       if (this.tracked === r.id) o.el.append(el('span', 'small', '◆'));
       o.el.onmouseenter = () => this.setCursor(i);
     });
@@ -730,7 +737,7 @@ export class UI {
     };
     if (r) {
       const s = g.settlement(r.sid);
-      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
+      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex, r.role)}`;
       // 開発の既定の騎士（startKnight）には生まれが無いので、その時は生まれを書かない。
       const born = Birth.birthName(r.birth);
       line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${born ? `${born}。` : ''}`, 'good');
@@ -755,7 +762,7 @@ export class UI {
         box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
         for (const o of peers) {
           const os = g.settlement(o.sid);
-          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
+          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex, o.role)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
         }
       }
     }
@@ -946,7 +953,7 @@ export class UI {
   private renderPerson(g: Game, r: Resident, d: HTMLElement): void {
     d.appendChild(el('h3', '', Kin.fullName(r)));
     const sub = r.alive
-      ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
+      ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
       : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;
     d.appendChild(el('div', 'nb-sub', sub));
     if (!r.alive && r.deathCause) d.appendChild(el('div', 'nb-sub', r.deathCause));
@@ -1018,6 +1025,7 @@ export class UI {
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
       ...(g.body.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
+      ...(this.onPhoto ? [{ label: '写真モード', note: '（P でも入る・戻る）', action: () => { this.closeModal(); this.onPhoto?.(); } }] : []),
       { label: '遊び方', action: () => this.howto(false, () => this.menu(g)) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
@@ -1191,7 +1199,7 @@ export class UI {
     const rows: [string, string][] = [
       ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '身をかわす'],
       ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
-      ['Tab', '手帳（あなた・住民…）'], ['Esc', 'メニュー'],
+      ['Tab', '手帳（あなた・住民…）'], ['P', '写真モード（画面の文字を消す）'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {
       const r = el('div', 'key-row');
@@ -1441,7 +1449,7 @@ export class UI {
     const o = Events.pendingProposal(g);
     if (!o) { onDone(); return; }
     const s = g.settlement(o.sid);
-    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex)}）が、連れ合いにと申し出てきた。`];
+    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex, o.role)}）が、連れ合いにと申し出てきた。`];
     if (s) body.push(`（結ばれれば、${s.name}のひとつ屋根の下で暮らす。守るものが増える。）`);
     this.ask('申し出', body, [
       { label: `${o.name}と結ばれる`, action: () => { Events.answerProposal(g, true); this.startLifeQuiet(); onDone(); } },

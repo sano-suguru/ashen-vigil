@@ -11,7 +11,7 @@ import * as Hero from '../../src/game/hero';
 import { canDeliverAt } from '../../src/game/marks';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf, campOf } from '../helpers/game';
+import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, slayLord, fencedOf, knightOf, campOf } from '../helpers/game';
 import * as Life from '../../src/game/life';
 import * as Village from '../../src/game/village';
 import { B_ASH } from '../../src/world/terrain';
@@ -259,7 +259,7 @@ describe('祓い手', () => {
     withJob(g, 'exorcist', village);
     expect(Miasma.npcPower(g, village, n.gear)).toBeGreaterThan(before);
     const site = g.world.sites.find((o) => o.kind === 'graveyard')!;
-    breakAltar(g, site);
+    slayLord(g, site);
     const m = Miasma.miasma(g, site);
     for (const p of g.rOf(village).filter((r) => r.job === 'priest')) p.job = 'farmer';
     village.cleanseDay = -1;
@@ -505,7 +505,6 @@ describe('畑の数', () => {
     const s = campOf(g);
     while (g.rOf(s).length < 9) addAdults(g, s, 1);
     if (ash) s.biome = B_ASH;
-    s.priority = null;
     s.stock.wood = s.stock.stone = s.stock.food = 9999;
     for (let n = 0; n < 200; n++) { const b = Village.chooseConstruction(g, s); if (!b) break; b.progress = 1; b.hp = b.maxHp; }
     return { farms: g.bOf(s).filter((b) => b.type === 'farm').length, alive: g.rOf(s).length };

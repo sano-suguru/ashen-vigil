@@ -24,7 +24,7 @@ const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
   c: ['36_commoner', '37_self_page', '38_work_farm', '39_proposal', '42_new_jobs', '43_life_review'],
-  d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
+  d: ['44_oath', '45_sworn_knight', '46_knight_death', '46b_knight_death_late', '47_knight_review'],
   e: ['48_all_fallen', '49_ruin_camp', '50_resettled', '51_drifter_choice', '52_drifter_start'],
   f: ['53_gate_day', '54_gate_night', '55_gate_ajar', '56_stone_gate_day', '57_stone_gate_night'],
 };
@@ -252,7 +252,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
     g.body.channel = null;
-    g.undead = g.undead.filter((u) => u.kind === 'altarlord');
+    g.undead = g.undead.filter((u) => u.kind === 'sourcelord');
     const f = g.world.sourceFront(s); // 穢れの元は大きいので、主はその手前に立つ
     g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);
@@ -304,7 +304,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
     if (!window.__mi) window.__mi = await import('/src/game/miasma.ts');
-    if (!s.purified) { g.siteState[s.id].lordDownDay = g.clock.day; window.__ex.purify(g, s); }
+    if (!s.purified) { const f = g.world.sourceFront(s); window.__mi.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null); window.__mi.sendRemains(g, s, null); } // 主を討ち、骸を火に送った
     if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
@@ -334,13 +334,13 @@ async function partB(p) {
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
-  // 12. 移り住みを頼まれた住民を連れて歩く（案内・護衛）
+  // 12. 移り住む住民の道中を守って歩く
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const home = g.home;
     const v = g.settlement(window.__vil);
     const who = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15).slice(0, 2);
-    for (const x of who) window.__travel.askToMove(g, x, v);
+    for (const x of who) { window.__travel.startTrip(g, x, 'migrant', v, v.x, v.y); window.__travel.follow(g, x, true); }
     const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
     g.body.x = mx; g.body.y = my;
     who.forEach((x, k) => { x.inside = null; x.x = mx - 24 - k * 16; x.y = my + 8 + k * 10; x.path = []; });
@@ -650,8 +650,8 @@ async function partB(p) {
     while (g.clock.t < 90) g.update(1 / 30, null);
     await window.__thawDay(g); g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
     const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.sourceUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
-    g.siteState[s.id].lordDownDay = g.clock.day;
-    window.__ex.purify(g, s);
+    const sf = g.world.sourceFront(s);
+    M.lordFell(g, s, { x: sf.x, y: sf.y, rot: 0 }, null); M.sendRemains(g, s, null); // 主を討ち、骸を火に送った
     g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
     window.__fu.updateBlight(g);
     const bones = M.bonesOf(g, s);
@@ -835,6 +835,10 @@ async function oath(b, errs) {
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'd', '46_knight_death')) return;
+  // 46b. 死んだ瞬間の見せ方を見終える頃（振り返りが開く少し前。亡骸へ寄り、色が抜けきる）。撮影はこま数が少なく、死んでからの秒が実時間より遅れるので、手で進める。
+  await p.evaluate(async () => { const D = await import('/src/game/deathmoment.ts'); window.__av.game.lifeOverT = D.DEATH_HOLD * 0.85; });
+  await p.waitForTimeout(400);
+  if (await shot(p, 'd', '46b_knight_death_late')) return;
   // 47. 騎士として生きた一生の振り返り
   await p.waitForTimeout(3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });

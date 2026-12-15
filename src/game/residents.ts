@@ -4,14 +4,15 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, 
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_, residentPassable = residentPassable_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
 const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
+import * as Holy from './holy';
 import * as Brawl from './brawl';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -21,7 +22,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -180,8 +181,10 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   // 水の中では足が重い。
   const sp = w.wadeSpeed(r.x, r.y);
   dx *= sp; dy *= sp;
-  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
+  // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  if (trapped) { const o = outward(w, r.x, r.y, dx, dy); if (o) [dx, dy] = o; } // 近くに立てるマスがなければ、行き先へ向かって出る
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;
@@ -479,6 +482,8 @@ export function update(g: Game, dt: number): void {
     // 吹き出しの残りは、下で動かさない人（主人公・騎士・獣の姿・眠っている人狼）でも減らす。残すと出たままになる。
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     if (r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
+    // 聖都の住民は、区画ごとに動かし、聖都の暮らし（holy.ts）で動く（設計書 §56）。獣の姿・眠り・倒れ伏しは、ほかの住民と同じく下で扱う。
+    if (r.role != null && !Holy.live(g, r)) continue;
     // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
     if (r.beast != null) continue;
     if (r.slumberT != null) { needs(g, r, dt); r.state = 'sleep'; continue; }
@@ -492,6 +497,7 @@ export function update(g: Game, dt: number): void {
       r.moving = false; r.state = 'idle'; r.task = null; r.dodge = undefined;
       continue;
     }
+    if (r.role != null) { Holy.step(g, r, dt); continue; }
     r.cooldown = Math.max(0, r.cooldown - dt);
     if (r.stamina != null) recover(r, staminaOf(r), dt, dodgeB().braced(g, { kind: 'resident', id: r.id, x: r.x, y: r.y }) ? STAMINA.guard : 1);
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
@@ -761,7 +767,7 @@ const FOE_SEE = 120, FOE_RUN = 90;
 const FOE_FLIGHT = -2;
 
 /** (x, y) から d の内にいる、地面の住民を襲える敵（いちばん近いもの）。 */
-function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
+export function foeNear(g: Game, x: number, y: number, d: number): Undead | undefined {
   let best: Undead | undefined, bd = d;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.hp <= 0 || u.kind === 'crow' || !hits(W_FOOT, u)) continue; // 鴉は亡骸についばみに来るだけで、追って来ない
@@ -1129,6 +1135,8 @@ function pickDayTask(g: Game, r: Resident): void {
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   switch (job) {
     case 'farmer': {
+      // 聖都に寄りかかる村の農夫は、余った実りを聖都の市へ運ぶ（§56）。
+      if (Holy.marketTask(g, r, s)) return;
       if (!winter) {
         const farm = pickFarm(g, r);
         // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎フレーム変えると、そのたびに道を引き直す）。
@@ -1252,8 +1260,11 @@ function cleanseTask(g: Game, r: Resident): boolean {
   const site = Miasma.cleanseTarget(g, s, busy);
   if (!site) return false;
   r.cleanseDay = g.clock.day;
+  // 主の骸が残っていれば、骸のそばに立つ（着いてまず火に送る。離れた所から火を付けない）。
+  const rm = g.siteState[site.id].remains;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
-  setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
+  if (rm && rm.pyre == null) setTask(g, r, 'cleanse', rm.x, rm.y + 16, site.id);
+  else setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
   return true;
 }
 
@@ -1878,7 +1889,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id); }
+        if (walkTo(g, r, t.x, t.y, dt, 14)) {
+          t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id);
+          // 主の骸が残っていれば、着いてまず火に送る（§51。燃える間に骨を弔い、清める）。
+          if (g.siteState[site.id].remains) Miasma.lightPyre(g, site, `司祭${r.name}`, r.id);
+        }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
@@ -1938,6 +1953,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       return;
     }
+    case 'market':
+      if (walkTo(g, r, t.x, t.y, dt, 10)) Holy.unload(g, r);
+      else if ((r.pathFail ?? 0) > 2) { if (r.carrying) { home.stock.food += r.carrying.amt; r.carrying = null; } r.task = null; }
+      return;
     case 'haul': {
       // 亡骸を弔いの場まで運ぶ（設計書 §19）。
       const c = Funeral.corpseOf(g, t.targetId);
@@ -3167,6 +3186,9 @@ export function openingScene(g: Game): void {
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
+  // 柵のない村の見張りは、柵の線（何もない野）でなく、夜に皆が籠もる聖堂の戸口の前に立つ。
+  const ch = Watch.fenced(g, s) ? undefined : chapelOf(g, s);
+  if (ch && isStanding(ch)) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
   return { x: s.x + Math.cos(a) * (ringR(s) - 22), y: s.y + Math.sin(a) * (ringR(s) - 22) };
@@ -3310,6 +3332,8 @@ const SITE_NEAR = 60;
  */
 export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false): void {
   if (!r.alive) return;
+  // 一人ずつ動かす夜に獣に人を奪われた集落も、主人公が離れた後の夜（数字の夜）に獣を待ち構える。倒れ伏したまま息絶えた人も数える。
+  if (!numeric && cause.startsWith('獣に裂かれた')) { const st = sOf(g, r); if (st) Werewolf.noteWolfLoss(st, g.clock.day); }
   // 主人公は体の倒れた所で（住民の記録の位置は、家の中では戸口のまま）。亡骸も、集落のそばかを測るのも、ここ。
   if (r.id === g.heroRid && g.body.inside == null) { r.x = g.body.x; r.y = g.body.y; }
   Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）
@@ -3338,8 +3362,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
   // 獣の姿で討たれた騎士は、守って倒れたのではない（§28）。
   if (cause !== BEAST_SLAIN) Keepsakes.knightFell(g, r);
-  // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
-  Funeral.addCorpse(g, r, infected || r.infectedDay != null);
+  // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。聖都の住民は、聖域の墓所に葬られる（§56）。
+  if (!Holy.entomb(g, r)) Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;
   r.hp = 0;
   r.deathDay = g.clock.day;
@@ -3366,7 +3390,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
   const known = !s || s.id === g.homeSid || g.detailed.has(s.id) || dist(r.x, r.y, g.body.x, g.body.y) < 600;
-  if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex)}）が死んだ。${cause}。`, 'death', true);
+  if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）が死んだ。${cause}。`, 'death', true);
   g.play('death', r.x, r.y);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
@@ -3396,7 +3420,8 @@ export function onDawn(g: Game): void {
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
   g.homeHold.clear();
   for (const s of g.settlements) {
-    if (s.fallen) continue;
+    // 聖都の住まいと役目は holy.ts で決める（§56）。
+    if (s.fallen || s.holy) continue;
     assignHomes(g, s);
     marriages(g, s);
     births(g, s);
@@ -3406,6 +3431,7 @@ export function onDawn(g: Game): void {
 }
 
 export function assignHomes(g: Game, s: Settlement): void {
+  if (s.holy) return; // 聖都の住まいは holy.ts で決める（§56）
   const houses = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1);
   const cap = new Map<number, number>();
   for (const h of houses) cap.set(h.id, BUILD_DEFS.house.capacity!);
@@ -3446,7 +3472,7 @@ export function assignHomes(g: Game, s: Settlement): void {
   }
 }
 
-function marriages(g: Game, s: Settlement): void {
+export function marriages(g: Game, s: Settlement): void {
   const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 36 && !isOld(r) && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
@@ -3500,6 +3526,7 @@ export function births(g: Game, s: Settlement): void {
  * （人が来た・鍛冶場ができた・年が明けた時に呼ばれても、昼のうちに採集人を持ち場へ回したり、一度の夜明けに二人回したりしない）。
  */
 export function assignJobs(g: Game, s: Settlement, dawn = false): void {
+  if (s.holy) return; // 聖都の役目は holy.ts で決める（§56）
   // 主人公は自分で務めを選ぶので、足りているかを数える時に入れない（主人公が農夫でも、集落の畑を見る者はいない）。
   const adults = g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
@@ -3598,7 +3625,7 @@ export function onPost(r: Resident): boolean {
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
 export function watchWant(n: number): number {
-  return n >= 5 ? Math.floor(n / 4) : 0;
+  return n >= GUARD_FROM ? Math.floor(n / 4) : 0;
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
@@ -3692,7 +3719,7 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     if (at && near(at.x, at.y)) return true;
   }
   for (const a of g.animals) if (near(a.x, a.y)) return true;
-  // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  // 屍者も（幹の中に描かれる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }

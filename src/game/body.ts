@@ -4,10 +4,10 @@ import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
-import { friendlyPassable, wallBetween } from '../world/nav';
+import { friendlyPassable, wallBetween, outward as outward_ } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
-import { gearDef, dropCarried, updateChannel } from './expedition';
+import { gearDef, dropCarried, updateChannel, lordDeathText, lordSiteNear } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
 import * as Werewolf from './werewolf';
 import * as Hero from './hero';
@@ -78,6 +78,7 @@ export const CARRY_WALK = 0.7;
 const COMBO_GAP = 0.3;
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
 const STAND_HOLD = STAND_.hold;
+const outward = outward_;
 const PARRIABLE = PARRIABLE_;
 
 /** 今の連撃の段。 */
@@ -101,7 +102,7 @@ export function lightRadius(k: Body): number {
 }
 
 /**
- * 道具を握る手作業（祭壇を砕くほかのすべて）の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
+ * 手作業の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
  * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {
@@ -135,7 +136,9 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
   const sp = w.wadeSpeed(o.x, o.y);
   dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 行き先へ向かったままだと増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
+  if (trapped) { const t = outward(w, o.x, o.y, dx, dy); if (t) [dx, dy] = t; } // 近くに立てるマスがなければ、押した向きへ出る
   const nx = o.x + dx;
   let wet = false; // 水際で止められた（壁ではなく）
   if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { if (trapped || w.canWade(o.x, o.y, nx, o.y)) { o.x = nx; moved = true; } else wet = true; }
@@ -326,7 +329,7 @@ function swingHit(g: Game): void {
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
     const d = dist(k.x, k.y, at.x, at.y);
-    const reach = range + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
+    const reach = range + (u.kind === 'sourcelord' || u.kind === 'tree' ? 10 : 4);
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
@@ -468,7 +471,10 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   if (!u) return false;
   k.parryT = 0;
   parried(g, u, k.x, k.y);
-  g.kick(0.2, Math.atan2(u.y - k.y, u.x - k.x));
+  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す（§44）。住民・騎士の弾きは parried の小さな火花のまま。
+  const a = Math.atan2(u.y - k.y, u.x - k.x);
+  g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
+  g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;
@@ -491,13 +497,13 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
 };
 
 function bodyDown(g: Game): void {
   // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（§45。騎士も同じ）。
   if (Downed.bodyCanFall(g)) { Downed.bodyFall(g, lastBy); return; }
-  heroDies(g, DEATH_BY[lastBy] ?? '倒れた');
+  heroDies(g, lastBy === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, g.body.x, g.body.y)) : DEATH_BY[lastBy] ?? '倒れた'); // 主は場所と主の名前で言う
 }
 
 /** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで閉じる。 */

@@ -12,7 +12,7 @@ import * as Village from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
 import * as Life from '../../src/game/life';
 import * as Travel from '../../src/game/travel';
-import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
+import { newGame, run, toDay, addAdults, noRaids, slayLord, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, findPath, residentPassable, standCell } from '../../src/world/nav';
 import { CELL, RAID_RANGE } from '../../src/game/constants';
@@ -244,6 +244,25 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
     expect(mine()).toBe(before);
   });
+
+  test('遠くの集落の騎士も、主人公が挑む先のそばにいる間は数字で挑まない。離れれば挑む', () => {
+    const g = newGame();
+    const { s, n } = village(g);
+    Npc.residentOf(g, n)!.skills!.fight = 100;
+    n.gear = { sword: 3, armor: 3, shield: 2 };
+    s.lossDay = undefined;
+    g.detailed.delete(s.id);
+    const st = Npc.knightTarget(g, n, s)!;
+    expect(st).toBeDefined();
+    const rid = Npc.residentOf(g, n)!.id;
+    const mine = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id && d.byRid === rid);
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(false);
+    g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
+    for (let i = 0; i < 40 && !mine(); i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(true);
+  });
 });
 
 describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () => {
@@ -270,6 +289,48 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     expect(by.job).toBe('watchman');
     expect(deed.byWatch).toBe(true);
     expect(Records.memoryLines(g, s, by).some((l) => l.includes(by.name))).toBe(false);
+  });
+
+  test('主人公が挑む先のそばにいる間は、見張りは数字で挑まない（火の場面を飛ばさない）。離れれば挑む', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const st = Npc.watchPlan(g, s)!.st;
+    const altarAt = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id);
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(false);
+    expect(Miasma.sourceUp(g, st)).toBe(true);
+    // 400 より離れていれば挑む。起きたまま残った主がいても、主からも離れていれば挑む
+    // （集落で寝ている主人公や、一度主を起こして立ち去った主人公が、祭壇への挑戦を止め続けない）。
+    const lord = g.spawnUndead('sourcelord', st.sourceX, st.sourceY, st.id);
+    lord.leash = st.id;
+    expect(Ex.lordOf(g, st.id)).toBe(lord);
+    g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
+    for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(true);
+  });
+
+  test('祭壇の近い集落の柵の内にいるだけの主人公は、見張りの挑戦を止めない', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const st = Npc.watchPlan(g, s)!.st;
+    // 主人公は集落の真ん中に立ち、穢れの元はその 300 先にある（主は起きていない）。
+    const home = g.home;
+    g.body.x = home.x; g.body.y = home.y;
+    st.sourceX = home.x + 300; st.sourceY = home.y;
+    const altarAt = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id);
+    for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(true);
   });
 
   test('「戦う」が 60 に届かない見張りしかいなければ挑まない', () => {
@@ -300,7 +361,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
     s.stock.iron = 0;
     const ruin = g.world.sites.filter((o) => o.kind === 'ruin').sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-    breakAltar(g, ruin);
+    slayLord(g, ruin);
     g.world.piles.forEach((q, i) => { if (q.siteId === ruin.id) g.piles[i] = 9; });
     return { s, n, ruin };
   }
@@ -557,6 +618,102 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     void s;
     run(g, 4);
     expect(Ex.lordOf(g, st.id)).toBeDefined();
+  });
+
+  test('斬り合いで主を討った騎士は、その骸のそばへ行き、木を積んで火に送る（§51）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    expect(lord).toBeDefined();
+    lord.hp = 0; lord.deadT = 0.01;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, false);
+    expect(g.siteState[st.id].remains).toBeTruthy();
+    const lit = run(g, 20, { until: () => g.siteState[st.id].remains?.pyre != null });
+    expect(lit).toBe(true);
+    run(g, Miasma.PYRE_TIME + 1);
+    expect(g.siteState[st.id].remains ?? null).toBeNull();
+    expect(g.deeds.some((d) => d.kind === 'pyre' && d.site === st.id && d.by === `騎士${n.name}`)).toBe(true);
+  });
+
+  test('斬り合いの最中に主人公がとどめを刺しても、騎士と共に討った手柄にする', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    lord.hp = 0; lord.deadT = 0.01;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, true);
+    const d = g.deeds.find((o) => o.kind === 'altar' && o.site === st.id)!;
+    expect(d.by).toBe(n.name);
+    expect(d.byRid).toBe(n.rid);
+    expect(d.hero).toBeUndefined();
+  });
+
+  test('主人公と共に討った騎士の噂は、一人で鎮めたとは言わない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    lord.hp = 0; lord.deadT = 0.01;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, false);
+    g.deeds = g.deeds.filter((o) => o.kind === 'altar' && o.site === st.id);
+    g.lineBag.length = 0;
+    const story = Records.eventStory(g)!;
+    expect(story).toContain(`騎士${n.name}様`);
+    expect(story).not.toContain('一人で');
+  });
+
+  test('斬り合いの途中で主人公が離れていれば、騎士が一人で討ったことにする', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    lord.hp = 0; lord.deadT = 0.01;
+    g.body.x = f.x + 3000;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, false);
+    const d = g.deeds.find((o) => o.kind === 'altar' && o.site === st.id)!;
+    expect(d.by).toBe(n.name);
+    expect(d.withHero).toBeUndefined();
   });
 });
 

@@ -200,10 +200,23 @@ if (view === 'stack') {
   put(undeadSprite('skeleton', 0, 'guard', 0), 370, 880);
   put(undeadSprite('skeleton', 1, 'stagger', 0), 520, 880);
   put(undeadSprite('wraith', 0, 'walk', 1), 670, 880);
-  put(undeadSprite('altarlord', 0, 'attack', 1), 860, 900);
+  put(undeadSprite('sourcelord', 0, 'attack', 1), 860, 900);
   put(animalSprite('deer', 1, 'walk', 1), 1060, 880);
   put(animalSprite('boar', 2, 'run', 1), 1220, 880);
   put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
+} else if (view === 'holy') {
+  // 聖都の役目の装い（設計書 §56）：大司教・修道士・聖騎士・衛兵・商人・パン焼き・織り手を 4 方向で。
+  const z = 5, W = 30 * z, H = 40 * z;
+  const garbs = [['archbishop', 'priest', 'm'], ['monk', 'priest', 'm'], ['templar', 'watchman', 'm'], ['templar', 'watchman', 'f'], ['guard', 'watchman', 'm'], ['merchant', 'none', 'f'], ['baker', 'none', 'm'], ['weaver', 'none', 'f']];
+  size(160 + 5 * W, 80 + garbs.length * H);
+  text('聖都の役目の装い（4 方向と歩き）', 24, 14, GOLD, 2);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  garbs.forEach(([garb, job, sex], row) => {
+    const look = { sex, age: 'adult', job, hair: row % 6, skin: row % 4, cloth: row % 6, garb };
+    text(garb, 16, 80 + row * H + H / 2);
+    for (let d = 0; d < 4; d++) put(F.residentFigure(look, d * 4, 'idle', 0, false), 160 + d * W + W / 2, 80 + row * H + H - 16);
+    put(F.residentFigure(look, 2, 'walk', 1, false), 160 + 4 * W + W / 2, 80 + row * H + H - 16);
+  });
 } else if (view === 'motions') {
   // 動きの一覧：務めごとに、働く・攻撃（と、高い所の弓・石、木を切る・石を割る）のコマを斜め前から並べる。
   const { RES_POSES } = await import('/src/art/stack/resident.ts');

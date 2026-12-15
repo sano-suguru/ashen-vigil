@@ -12,6 +12,7 @@ import { ringLv, ringR, segAngle } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
+import * as DeathMoment from './deathmoment';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
@@ -19,6 +20,8 @@ import type { UndeadKind } from '../art/kinds';
 import type { Weapon } from './height';
 import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
+import type { Wards } from './holywards';
+import * as Holy from './holy';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
@@ -63,7 +66,7 @@ export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: num
   & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry';
   x: number;
   y: number;
   z: number;
@@ -123,7 +126,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 80;
+export const SAVE_VERSION = 91;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -499,6 +502,9 @@ export class Game {
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
+  /** 聖都の区画（骨組みから作る。保存しない。holywards.ts）と、住民を一人ずつ動かしている区画（holy.ts。保存しない）。 */
+  holyWards: Wards | null = null;
+  holyLive = new Set<number>();
   detailT = 0;
   fx: Fx[] = [];
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の確率を引いた住民。保存しない。 */
@@ -508,8 +514,6 @@ export class Game {
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
    */
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
-  /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
-  wolfPressed = new Set<string>();
   /**
    * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす次の鐘）。
    * 見せるだけの物で、保存しない（設計書 §41）。
@@ -533,6 +537,8 @@ export class Game {
   finishAt = -1;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描画側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
+  /** 主人公が死んでからの実時間の秒（死んだ瞬間の見せ方。deathmoment.ts）。main.ts が進める。保存しない（読み込み直すと、見せ方は初めからになる）。 */
+  lifeOverT = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44）。保存しない。 */
   heroFightT = 0;
   /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。melee は手の武器。保存しない。 */
@@ -841,7 +847,7 @@ export class Game {
 
   /** 柵の輪の区画 i の位置（lv は輪の段。既定はいまの輪）。 */
   ringPos(s: Settlement, i: number, lv = ringLv(s)): { x: number; y: number; rot: number } {
-    const a = segAngle(i, lv), r = ringR(s, lv);
+    const a = segAngle(s, i, lv), r = ringR(s, lv);
     return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, rot: a + Math.PI / 2 };
   }
 
@@ -977,10 +983,12 @@ export class Game {
     Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
+    Miasma.updatePyres(this, dt);
     tm?.mark('弔い・騎士・遠征');
     Village.update(this, dt);
     tm?.mark('集落');
     Residents.update(this, dt);
+    Holy.update(this, dt);
     Residents.landShots(this, dt);
     Downed.update(this, dt);
     Hands.update(this, dt);
@@ -1020,7 +1028,8 @@ export class Game {
       this.play('thunder');
     }
     if (this.banner) {
-      this.banner.t += dt;
+      // 帯は実時間で出す（主人公が死んだ瞬間に世界を遅くしても、「〇〇は死んだ」を振り返りより前に読めるように）。main.ts が scale 倍の dt で呼ぶのを前提にする。
+      this.banner.t += dt / DeathMoment.now(this).scale;
       if (this.banner.t > 5) this.banner = null;
     }
     // 川の様子は、フレームの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、
@@ -1089,6 +1098,7 @@ export class Game {
     this.boneSkip.clear();
     this.boneAim.clear();
     Residents.onDawn(this);
+    Holy.onDawn(this);
     Downed.onDawn(this);
     tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);
@@ -1173,7 +1183,7 @@ export class Game {
    * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
    */
   checkFall(s?: Settlement): void {
-    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34）。
+    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34・§56）。
     if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
     if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {

@@ -226,7 +226,8 @@ describe('連れている人の届け先', () => {
     const g = newGame();
     const vs = fencedOf(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
-    Travel.askToMove(g, r, vs);
+    Travel.startTrip(g, r, 'migrant', vs, vs.x, vs.y);
+    Travel.follow(g, r, true);
     const { marks, arrow } = Marks.destinations(g);
     expect(marks).toHaveLength(1);
     expect(marks[0].sid).toBe(vs.id);
@@ -261,13 +262,14 @@ describe('連れている人の届け先', () => {
     expect(arrow).toBe(marks[0]);
   });
 
-  test('行き先の決まっていない移り住む人は、出てきた集落も含めて一番近い集落へ', () => {
+  test('行き先の集落が落ちた旅には、行き先の印を出さない（主人公は行き先を変えられない）', () => {
     const g = newGame();
+    const vs = fencedOf(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
-    Travel.startTrip(g, r, 'migrant', undefined, r.x, r.y, { follow: true });
-    r.x = g.home.x + 30; r.y = g.home.y;
-    expect(r.trip?.from).toBe(g.home.id);
-    expect(Marks.followerDest(g, r.id)?.id).toBe(g.home.id);
+    Travel.startTrip(g, r, 'migrant', vs, vs.x, vs.y, { follow: true });
+    expect(Marks.followerDest(g, r.id)?.id).toBe(vs.id);
+    vs.fallen = true;
+    expect(Marks.followerDest(g, r.id)).toBeUndefined();
   });
 });
 

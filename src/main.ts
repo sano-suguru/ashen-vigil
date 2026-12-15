@@ -4,6 +4,7 @@ import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
 import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
+import { PhotoMode, type PhotoContext } from './ui/photo';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
 import { AudioEngine, WIND_WEATHER } from './audio/audio';
@@ -26,6 +27,7 @@ import * as Hero from './game/hero';
 import * as Funeral from './game/funeral';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
+import * as DeathMoment from './game/deathmoment';
 import * as Flow from './game/flow';
 import * as Memory from './game/memorylapse';
 import * as Past from './game/past';
@@ -71,7 +73,6 @@ const audio = new AudioEngine();
 let game: Game;
 let started = false;
 let saveT = 0;
-let lifeT = 0;
 
 /**
  * 振り返りの後、時を流す（§33 の 7・20）。流す前の状態を保存しておき、途中で閉じられたら、
@@ -113,6 +114,7 @@ function beginLapse(years: number): void {
   // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
   const v = lapseView(game.flowing!.snap.sid);
   renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵が窓に収まるように。fit は毎フレーム呼ばれる）
   lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
 }
@@ -124,11 +126,23 @@ function beginLapse(years: number): void {
 let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
 
 
+/** 写真モード（§57）。見せ方の状態なので Game に置かず、保存にも入れない（ui/photo.ts）。 */
+const photo = new PhotoMode();
+function photoCtx(): PhotoContext {
+  return { started, uiIdle: ui.mode === 'none', busy: !!lapse || !!memory || !!game.flowing || !!game.lifeOver || Loading.isOpen() };
+}
+/** 写真モードを描画と UI に渡す。 */
+function syncPhoto(): void {
+  renderer.photo = photo.on;
+  ui.photo = photo.on;
+}
+
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
   renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
+  renderer.cam.close = 0; // 死んだ瞬間の寄せも持ち越さない（引きの絵が窓に収まるように。fit は毎フレーム呼ばれる）
   memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
@@ -166,14 +180,14 @@ function pickSuccessor(c: Review.Successor): void {
   if (c.kind === 'drifter') {
     Review.continueAsDrifter(game, dead);
     ui.tracked = null;
-    lifeT = 0;
+    game.lifeOverT = 0;
     game.play('bell_dawn');
     game.persist();
     return;
   }
   if (c.kind === 'lottery') {
     Birth.lotteryLife(game);
-    lifeT = 0;
+    game.lifeOverT = 0;
     ui.birth(game, () => { lifeBanner(game); game.persist(); });
     return;
   }
@@ -181,7 +195,7 @@ function pickSuccessor(c: Review.Successor): void {
   if (!o) return;
   const text = Review.continueAs(game, dead, o);
   ui.tracked = null;
-  lifeT = 0;
+  game.lifeOverT = 0;
   // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。知らせは、早送りが終わって遊び始める時に出す。
   ui.memoryScreen(game, () => { if (text) ui.toast(text); lifeBanner(game); game.persist(); });
 }
@@ -434,6 +448,9 @@ if (import.meta.env.DEV) {
     get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
+    /** 写真モード（§57。撮影の道具が使う）。入れない時（対話が開いている・早送りの間）は false のまま。 */
+    get photo() { return photo.on; },
+    set photo(on: boolean) { if (on) photo.enter(photoCtx()); else photo.on = false; syncPhoto(); },
     /** 1 フレームの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
     prof() { return renderer.profText(); },
   };
@@ -443,6 +460,7 @@ function newWorld(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
   game = newGame(newSeed());
   renderer.setWorld(game);
+  renderer.cam.closeTo(0, window.innerHeight); // 前の世界で死んだ瞬間の寄せを、題字の間に持ち越さない
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
@@ -485,6 +503,8 @@ input.onKey = (code) => {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
   }
+  // 写真モード（§57）：P で入る・戻る。入っている間の Esc は戻るだけ。
+  if (photo.key(code, photoCtx())) { syncPhoto(); return true; }
   // 開始画面・陥落画面は、始まる前でも操作できる。
   const menuLike = ui.mode !== 'none';
   if (menuLike) {
@@ -517,6 +537,7 @@ input.onKey = (code) => {
   }
   return ui.blocking;
 };
+ui.onPhoto = () => { photo.enter(photoCtx()); syncPhoto(); };
 ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.7 : 0.6 });
 ui.onClose = () => input.clear();
 
@@ -632,6 +653,9 @@ function memoryFrame(dt: number): void {
 }
 
 function frame(dt: number): void {
+  // 早送りの景色の間は下の描画まで来ないので、ここでも写真モードから戻す。
+  photo.update(photoCtx());
+  syncPhoto();
   time += dt;
   if (memory) {
     memoryFrame(dt);
@@ -683,7 +707,8 @@ function frame(dt: number): void {
         game.hitStop -= dt;
         held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap, blockTap: held.blockTap || (inp.block && !lastBlock) };
       } else {
-        acc += dt;
+        // 主人公が死んだ瞬間は、世界の進みを遅くする（deathmoment.ts）。
+        acc += dt * DeathMoment.now(game).scale;
         let first = true;
         while (acc >= STEP) {
           const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, blockTap: held.blockTap } : { ...inp, attack: false, dodge: false, swap: false };
@@ -707,6 +732,9 @@ function frame(dt: number): void {
   // カメラ。倒れている間は聖堂を映す。
   const k = game.body;
   const { x: fx, y: fy } = follow(game);
+  // 主人公が死んだ瞬間は、亡骸へ寄せる（deathmoment.ts。遊んでいる間と早送りの間は 0）。その場で次の一生へ移る時（流れ着いた誰か・くじ）は、跳ばずに引き戻す（早送りへ移る時は beginLapse・beginMemory で 0 にする）。
+  const close = DeathMoment.now(game).close, cam0 = renderer.cam.close;
+  renderer.cam.closeTo(close >= cam0 || cam0 - close < 0.002 ? close : cam0 + (close - cam0) * (1 - Math.exp(-dt * 3)), window.innerHeight);
   if (lapse) {
     // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
     const cam = renderer.cam;
@@ -730,6 +758,9 @@ function frame(dt: number): void {
     const p = promptText(target, game);
     prompt = p;
   }
+  // F で開いた対話などを、このフレームから見せる。
+  photo.update(photoCtx());
+  syncPhoto();
   renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
   ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);
@@ -815,16 +846,16 @@ function frame(dt: number): void {
 
   // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
   if (game.lifeOver) {
-    if (lifeT === 0 && !game.flowing) game.persist();
-    lifeT += dt;
-    if (lifeT > 3 && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
+    if (game.lifeOverT === 0 && !game.flowing) game.persist();
+    game.lifeOverT += dt;
+    if (game.lifeOverT > DeathMoment.DEATH_HOLD && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
       ui.closeModal();
       // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのフレームで流し切ると画面が長く固まるので、毎フレーム少しずつ）。
       const pending = game.life.interlude;
       if (pending && !pending.done) beginLapse(pending.years);
       else ui.lifeReview(game, pickSuccessor, startInterlude);
     }
-  } else lifeT = 0;
+  } else game.lifeOverT = 0;
 
   // 自動保存。
   saveT += dt;

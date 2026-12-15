@@ -238,19 +238,19 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (r && s) out.push({ key: `risen:${r.id}`, text: `${s.name}にいた頃、${r.name}が弔われないまま起き上がるのを見た。${d.day}日目の夜だった。あの顔のまま歩いていた。` });
         break;
       case 'slain':
-        if (r) out.push({ key: `slain:${r.id}`, text: `屍者になった${r.name}を、${heroRumor(d.hero)}が斬ったと聞いた。せめて、それで眠れたならいい。` });
+        if (r) out.push({ key: `slain:${r.id}`, text: `${r.job === 'knight' ? '屍騎士' : '屍者'}になった${r.name}を、${heroRumor(d.hero)}が斬ったと聞いた。せめて、それで眠れたならいい。` });
         break;
       case 'fell':
         if (s) out.push({ key: `fell:${s.id}`, text: `${s.name}が落ちたのは${d.day}日目だった。${s.fallRecord?.last ? `最後まで残ったのは${s.fallRecord.last}だったそうだ。` : ''}私はその前の日に出ていた。` });
         break;
       case 'defiled':
-        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。${site.source ? site.source.name : '祭壇'}に、黒いものが戻っていた。` });
+        if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。${Miasma.sourceName(site)}に、黒いものが戻っていた。` });
         break;
       case 'purified':
         if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });
         break;
       case 'altar':
-        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、見張りを率いて${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}のを見た。` : `騎士${d.by}様が、${Miasma.sourceTitle(site)}を一人で${Miasma.quell(site).did}のを見た。`) : d.hero && !d.hero.knight ? `${d.hero.name}という人が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。` : `どこかの騎士が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。` });
+        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、見張りを率いて${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}のを見た。` : `騎士${d.by}様が、${Miasma.sourceTitle(site)}を${d.withHero ? 'もう一人と共に' : '一人で'}${Miasma.quell(site).did}のを見た。`) : `${!d.hero ? '誰か' : d.hero.knight ? 'どこかの騎士' : `${d.hero.name}という人`}が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。` });
         break;
       case 'bones':
         if (site && d.by) out.push({ key: `bones:${site.id}`, text: `${site.name}で、${d.by}が名もない骨を弔っていた。あの骨にも、名前はあったはずだ。` });
@@ -361,7 +361,7 @@ export function pickFresh(g: Game, lines: string[]): string | null {
 
 /** 世界を閉じる画面の一言。 */
 export function personLine(r: Resident): string {
-  const s = r.alive ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳` : `故人・享年${Math.floor(r.age)}`;
+  const s = r.alive ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳` : `故人・享年${Math.floor(r.age)}`;
   return s;
 }
 

@@ -5,6 +5,7 @@
 //   - 噛まれた住民は 4 割で感染し、3 日目の夕暮れに死んで、その夜のうちに起き上がる。司祭と薬草で治る。
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
 //   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の荒れた跡）は、日がたつと草が戻る。
+import { USTATS } from './undead';
 import type { Game } from './game';
 import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
@@ -30,6 +31,7 @@ import { fullName } from './kin';
 import { tally } from './tally';
 import { townLabel } from '../world/history';
 import * as Wx from './weather';
+import { CHAPEL_GEAR } from './oath';
 
 /** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
 function townOf(g: Game, id: number): string {
@@ -66,6 +68,13 @@ export function corpseName(g: Game, c: Corpse): string {
   return g.resident(c.rid)?.name ?? '誰か';
 }
 
+/** 騎士が倒れた時に着けていた剣と鎧の段（NPC の騎士は体の物、主人公の騎士は主人公の物）。 */
+function knightGear(g: Game, r: Resident): { sword: number; armor: number } | undefined {
+  const n = g.npcs.find((o) => o.rid === r.id);
+  const gear = n?.gear ?? (g.body.rid === r.id ? g.body.gear : undefined);
+  return gear && { sword: gear.sword, armor: gear.armor };
+}
+
 /** 死んだ住民の亡骸を置く。 */
 export function addCorpse(g: Game, r: Resident, infected: boolean): Corpse {
   const s = r.sid >= 0 && !r.trip ? g.settlement(r.sid) : undefined;
@@ -76,6 +85,7 @@ export function addCorpse(g: Game, r: Resident, infected: boolean): Corpse {
     // 死んだ後の最初の夜明けを越えた、次の夕暮れ（夜に死んでも昼に死んでも「次の日の夕暮れ」）。
     riseDay: infected ? g.clock.day : g.clock.day + 1,
     infected: infected || undefined,
+    gear: r.job === 'knight' ? knightGear(g, r) : undefined,
   };
   g.corpses.push(c);
   return c;
@@ -282,37 +292,42 @@ export function rise(g: Game, c: Corpse): void {
   r.restDay = g.clock.day;
   const s = g.settlement(c.sid);
   r.restSid = s?.id;
+  // 騎士は、授かった剣と鎧を着けたまま屍騎士となって起き上がる。早く弔わないと、強い敵が生まれる。
+  const knight = r.job === 'knight';
+  const as = knight ? '屍騎士' : '屍者';
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
-    if (o && o.alive) g.note(o, `${r.name}が屍者となって起き上がった。`);
+    if (o && o.alive) g.note(o, `${r.name}が${as}となって起き上がった。`);
   }
   const where = s ? (s.id === g.homeSid ? '' : `${s.name}で、`) : '';
   const near = dist(c.x, c.y, g.body.x, g.body.y) < 1100 || (!!s && g.detailed.has(s.id));
-  const text = `${where}弔われなかった${r.name}が、屍者となって起き上がった。`;
+  const text = `${where}弔われなかった${r.name}が、${as}となって起き上がった。`;
   if (near || s?.id === g.homeSid) g.addLog(text, 'bad', true);
   else g.addChronicle(text, 'bad');
   g.deeds.push({ kind: 'risen', day: g.clock.day, rid: r.id, sid: s?.id });
   Miasma.onRise(g, c.x, c.y);
   // 襲う集落：その人の集落（落ちていれば一番近い集落）。
   const target = s && !s.fallen ? s : nearestSettlement(g, c.x, c.y, (o) => !o.fallen && dist(o.x, o.y, c.x, c.y) < RAID_RANGE);
+  const power = knight ? USTATS.deadknight.cost : RISEN_POWER; // 屍騎士は、屍騎士一体の重みで襲撃を強める
   if (near) {
-    const u = g.spawnUndead('zombie', c.x, c.y, -1);
+    const u = g.spawnUndead(knight ? 'deadknight' : 'zombie', c.x, c.y, -1);
     u.rid = r.id;
+    if (knight) u.gear = { ...(c.gear ?? CHAPEL_GEAR) };
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
     // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
     //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
-    u.adds = RISEN_POWER;
+    u.adds = power;
     // 亡骸の伏せた姿のまま、うごめいてから立ち上がる（荷車から降ろされた亡骸と同じ見せ方）。
     u.rising = true;
     u.staggerT = RISE_SECONDS;
     g.addFx({ kind: 'dust', x: c.x, y: c.y, z: 2, life: 0.8 });
-    g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `屍者となった${r.name}`, color: '#b8c890' });
+    g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `${as}となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {
     // 数字で進む所：その夜の襲撃が強まり、朝には骨だけが残る。
-    if (target?.raid) target.raid.budget += RISEN_POWER;
+    if (target?.raid) target.raid.budget += power;
     addRemains(g, r.id, c.x, c.y);
   }
 }
@@ -485,7 +500,7 @@ export function epitaph(g: Game, id: number): string {
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
-  return `${fullName(r)}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
+  return `${fullName(r)}　${(r.role && r.age >= 15 ? undefined : WORK_OF[r.age < 15 ? 'child' : r.job]) ?? personLabel(r.age, r.job, r.sex, r.role)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
 }
 
 const WORK_OF: Record<string, string> = {
@@ -514,14 +529,15 @@ export function slainBy(g: Game, r: Resident): DeedHero | undefined {
 /** 亡骸の行く末を一言で（手帳・骨を調べた時）。 */
 export function restText(g: Game, r: Resident): string {
   const s = g.settlement(r.restSid);
+  const as = r.job === 'knight' ? '屍騎士' : '屍者';
   switch (r.rest) {
     case 'buried': return `${s ? s.name + 'の' : ''}墓地に眠る。`;
     case 'burned': return `荼毘に付され、${s ? s.name + 'の' : ''}灰の碑に名が刻まれた。`;
     case 'slain': {
       const h = slainBy(g, r);
-      return h ? `屍者となり、${h.knight ? '騎士' : ''}${h.name}に討たれた。` : '屍者となり、討たれた。';
+      return h ? `${as}となり、${h.knight ? '騎士' : ''}${h.name}に討たれた。` : `${as}となり、討たれた。`;
     }
-    case 'risen': return '弔われず、屍者となって起き上がった。';
+    case 'risen': return `弔われず、${as}となって起き上がった。`;
     default: return g.corpses.some((c) => c.rid === r.id) ? 'まだ弔われていない。' : '';
   }
 }
@@ -586,12 +602,12 @@ export function graveBody(g: Game, b: Building): string[] {
 export function risenName(g: Game, rid: number | undefined): string | null {
   if (rid == null) return null;
   const r = g.resident(rid);
-  return r ? `屍者となった${r.name}` : null;
+  return r ? `${r.job === 'knight' ? '屍騎士' : '屍者'}となった${r.name}` : null;
 }
 
 /** 住民の仕事の名（墓碑の言葉に使う）。 */
 export function jobWord(r: Resident): string {
-  return JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex);
+  return (r.role ? '' : JOB_NAMES[r.job]) || personLabel(r.age, r.job, r.sex, r.role); // 聖都の住民は役目の名で
 }
 
 /** 沼の水たまりの近くか（溺れ屍が現れる所）。 */

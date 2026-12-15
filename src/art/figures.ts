@@ -44,9 +44,14 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
 // 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
 const FOE_ARC = 'rgba(216,176,160,0.62)';
 const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
+/** 剣の三段目の薙ぎの軌跡：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
+const HEAVY_ARC = 'rgba(250,246,234,0.82)';
+const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
+/** 感染して死んだ騎士の亡骸（病の斑の灰緑へ寄せる）。 */
+const SICK_CORPSE_TINT: [number, number, boolean] = [0x6f7d5c, 0.4, true];
 const SHROUD_TINT: [number, number, boolean] = [0x48463f, 0.2, true]; // 布の暗さを保つ（明るく寄せると、骨の山と同じ淡い塊になる）
 
 type Poses = [string, number][];
@@ -125,8 +130,18 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
-    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
+    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
   }));
+}
+
+/**
+ * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけの絵。振り終えた後の姿に重ね、薄れさせて描く（描く側が透けぐあいを決める）。
+ */
+export function knightHeavyTrail(step: number, gear: KnGear): Sprite | null {
+  const tr = knTrail('attack3', 1, gear);
+  if (!tr) return null;
+  const name = `kntr:${gearKey(gear)}`;
+  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 
 /** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 フレーム。両手で道具を握るので、盾・松明は持たない）。 */
@@ -141,6 +156,12 @@ export function plantedTorchFigure(step: number, flick: number): Sprite {
   return figure(`torch:${phase}`, step, (a) => layers('torch', plantedTorch(), a, { flame: PLANTED_FLAME, phase }));
 }
 
+/** 集落の騎士の亡骸：授かった剣と鎧を着けたまま倒れている。住民の亡骸と同じく血の気のない灰へ寄せ、感染していれば病の色へ寄せる（鎧で肌が見えないので、斑でなく色で）。 */
+export function knightFallenFigure(gear: KnGear, step: number, sick = false): Sprite {
+  const name = `knf:${gearKey(gear)}${sick ? ':s' : ''}`;
+  return figure(name, step, (a) => layers(name, knight('shield', 'down', 0, 1, gear), a, { tint: sick ? SICK_CORPSE_TINT : CORPSE_TINT }));
+}
+
 /** 騎士の亡骸（行方知れずの騎士）。錆びて色の抜けた鎧で仰向けに横たわる。 */
 export function knightCorpseFigure(step: number): Sprite {
   return figure('knc', step, (a) => layers('knc', knightCorpse(), a, { tint: KNIGHT_CORPSE_TINT }));
@@ -150,8 +171,8 @@ export function knightCorpseFigure(step: number): Sprite {
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
-const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.garb ?? ''}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
+const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...(l.garb ? { garb: l.garb } : {}), ...extra });
 
 /** 傷の姿（§40）：深手（前かがみ）と包帯。 */
 export interface Wound { hurt?: boolean; bandage?: boolean }
@@ -177,8 +198,17 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f, weapon), phase,
+    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: arcOf(pose), flame: heroFlame(l, off, pose, f, weapon), phase,
   }));
+}
+
+/** 騎士でない主人公の三段目の薙ぎの残像（knightHeavyTrail と同じ）。 */
+export function heroHeavyTrail(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, armorTier = 0): Sprite | null {
+  const l = toLook(look, armorTier > 0 ? { armor: Math.min(2, armorTier) } : {});
+  const tr = heroTrail(l, off, weapon, 'attack3', 1);
+  if (!tr) return null;
+  const name = `herotr:${lookKey(l)}:${off}:${weapon}`;
+  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 
 /**
@@ -254,7 +284,7 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
   zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
-  altarlord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
+  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f), trail: (p, f) => knTrail(p as never, f), arc: KNIGHT_ARC },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
@@ -272,10 +302,12 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 };
 
 /** アンデッド一体（変わり種は屍者だけ）。 */
-export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, gear?: KnGear): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
-  const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
+  // 集落の騎士が起き上がった屍騎士は、亡骸と共にあった剣と鎧の段で描く。
+  const kg = kind === 'deadknight' ? gear : undefined;
+  const name = `ud:${kind}:${v ?? ''}:${kg ? gearKey(kg) : ''}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, kg ? deadKnight(pose as never, f, 1, kg) : d.model(pose, f, v), a, { trail: kg ? knTrail(pose as never, f, kg) : d.trail?.(pose, f), arc: d.arc }));
 }
 
 // ---- 土の下から這い出す（設計書 §7） ----

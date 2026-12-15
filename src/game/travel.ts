@@ -1,4 +1,4 @@
-// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。主人公は案内・護衛できる。設計書 §3・§5・§14。
+// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。主人公は道中を守れる。設計書 §3・§5・§14。
 // 旅人は、主人公の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
@@ -7,11 +7,12 @@ import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } fro
 import * as Gate from './gate';
 import { ringR } from './ring';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL, AREA_K } from './constants';
-import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
+import { JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity, tier } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
+import * as Holy from './holy';
 import { dropResident } from './watch';
 import type { Job } from '../art/kinds';
 import { wandererStory, townLabel, type Town } from '../world/history';
@@ -20,7 +21,7 @@ import * as Hero from './hero';
 import * as Jobs from './jobs';
 import { practice } from './skills';
 import { skill } from './skills';
-import { swornCount, isKnight, distrusted } from './oath';
+import { swornCount } from './oath';
 import * as Miasma from './miasma';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
@@ -100,6 +101,9 @@ export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   if (t && t.kind !== 'pioneer') tally(s, 'joined');
   Residents.leave(g, r);
   r.sid = s.id;
+  if (s.holy) { joinHoly(g, r, s, how); return; }
+  Holy.clearRole(r); // 聖都を出た人は、ほかの集落の務めで暮らす
+
   r.trip = null;
   r.task = null;
   r.path = [];
@@ -121,17 +125,32 @@ export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   else g.addChronicle(text, 'good');
 }
 
-/** 行き先の集落が受け入れるか（主人公が決めない集落では住民が決める。設計書 §6）。 */
+/** 聖都に着いた：門前に身を寄せる（聖都は迎え入れ、空いた家を得るまで門前で暮らす。設計書 §56）。 */
+function joinHoly(g: Game, r: Resident, s: Settlement, how: string): void {
+  const t = r.trip;
+  r.trip = null;
+  r.task = null;
+  r.path = [];
+  r.pathFor = '';
+  g.residentsChanged();
+  g.note(r, how);
+  Holy.admit(g, r);
+  const from = t && t.from >= 0 ? g.settlement(t.from) : undefined;
+  const text = `${t?.kind === 'wanderer' ? '流れ者の' : ''}${r.name}が${from ? from.name + 'から' : ''}${s.name}にたどり着き、門前に身を寄せた。`;
+  if (t?.follow || g.detailed.has(s.id)) g.addLog(text, 'good', true);
+  else g.addChronicle(text, 'good');
+}
+
+/** 行き先の集落の住民が受け入れるか（設計書 §6）。 */
 function residentsAccept(g: Game, s: Settlement): boolean {
   const pop = g.rOf(s).length;
   return s.stock.food >= pop * 2 && (housingCapacity(g, s) > pop || pop < 6);
 }
 
 /** 流れ者を、ほかの集落へ向かわせる（なければ闇へ去る）。 */
-function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
-  const t = r.trip!;
-  t.waitAt = undefined;
-  const near = g.settlements.filter((o) => !o.fallen && !o.holy && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
+export function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
+  // 聖都も迎え入れる（§56）。
+  const near = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
   // 人狼と疑われて追い出された集落へは、ほかに行く先があれば向かわない（設計書 §28）。
   const open = near.filter((o) => !r.banishedFrom?.includes(o.id));
   const others = open.length ? open : near;
@@ -176,6 +195,15 @@ function arrive(g: Game, r: Resident): void {
     else moveOn(g, r, undefined);
     return;
   }
+  // 門前で家を待つ人がいっぱいなら、聖都はそれ以上迎えない。ほかを当たる（§56）。
+  if (s.holy && Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
+  // 人狼と疑って追い出した者は、住民が門の外で追い返す（移り住む人も）。追い返された人は流れ者として、次の集落の住民に迎えるかを任せる。
+  if (t.kind !== 'peddler' && !s.holy && r.banishedFrom?.includes(s.id)) {
+    g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
+    t.kind = 'wanderer';
+    moveOn(g, r, s);
+    return;
+  }
   if (t.kind === 'migrant') {
     // 行商の途中で行き先を変えた人は、背負ってきた荷を移り住む集落に納める。
     if (r.carrying) { s.stock[r.carrying.res] += r.carrying.amt; r.carrying = null; }
@@ -183,26 +211,7 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
-  // 人狼と疑って追い出した者は、住民が門の外で追い返す（主人公が決める集落では、主人公が決める。設計書 §28）。
-  if (r.banishedFrom?.includes(s.id) && !(s.id === g.homeSid && heroDecides(g))) {
-    g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
-    moveOn(g, r, s);
-    return;
-  }
-  // 流れ者：主人公の集落では、主人公が決められる時（騎士か、「話す」60 以上。§26 I）は門の外で待つ。ほかは住民が決める。
-  if (s.id === g.homeSid && heroDecides(g)) {
-    if (t.waitAt == null) {
-      t.waitAt = s.id;
-      const gate = g.rng.pick(s.gates);
-      t.tx = gate.x + Math.cos(gate.angle) * 34;
-      t.ty = gate.y + Math.sin(gate.angle) * 34;
-      r.x = t.tx;
-      r.y = t.ty;
-      r.path = [];
-      g.addLog(`門の外に流れ者が立っている。（${JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex)}の${r.name}）`, 'info');
-    }
-    return;
-  }
+  if (s.holy) { join(g, r, s, `${s.name}にたどり着いた。`); return; }
   if (residentsAccept(g, s)) join(g, r, s, `流れ者として${s.name}に迎えられた。`);
   else {
     // 迎え入れられなかった：うなだれて門を離れる（主人公のそばなら一言。設計書 §41）。
@@ -267,54 +276,29 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
   r.job = 'peddler';
 }
 
-/**
- * 主人公が、自分の集落の流れ者の迎え入れを決められるか（§29）：「話す」60 以上。騎士は敬われるので「話す」40 で。
- * 誓いを破って信頼を失っている間と、時が流れている間は、住民が決める。
- */
-export function heroDecides(g: Game): boolean {
-  if (g.flowing || g.lifeOver) return false;
-  const r = Hero.heroOf(g);
-  if (!r || distrusted(g, r)) return false;
-  return skill(r, 'talk') >= (isKnight(r) ? KNIGHT_TALK : 60);
+/** 守れない理由（守れるなら null）：行き先が決まっていて、いま歩いて行ける旅だけを守れる（行き先は主人公が変えられない。§5）。 */
+export function escortBlocker(g: Game, r: Resident): string | null {
+  const t = r.trip;
+  if (!t) return '';
+  const dest = g.settlement(t.to);
+  if (dest?.fallen) return `${r.name}の行き先の${dest.name}は、もうない。`;
+  if (!dest) return t.ruin != null ? `${r.name}は廃村へ向かっている。` : `${r.name}は、まだ行き先を決めかねている。`;
+  if (!canReach(g, r.x, r.y, dest)) return `${r.name}の行き先の${dest.name}へは、いま歩いて行けない。`;
+  return null;
 }
 
-/** 騎士が迎え入れを決められる「話す」の技（敬われる分、低い。§29）。 */
-export const KNIGHT_TALK = 40;
-
-/** 主人公が流れ者を迎え入れる（主人公の集落の門の外で）。 */
-export function acceptWanderer(g: Game, r: Resident): void {
-  const s = g.settlement(r.trip?.waitAt);
-  if (!s) return;
-  const story = r.record.find((n) => n.text.startsWith('「'))?.text ?? '';
-  join(g, r, s, `流れ者として${s.name}に迎えられた。${story}`);
-}
-
-export function refuseWanderer(g: Game, r: Resident): void {
-  g.addLog(`流れ者の${r.name}を追い返した。`, 'bad');
-  moveOn(g, r, g.settlement(r.trip?.waitAt));
-}
-
-/** 案内する：主人公の後をついて歩かせる。 */
+/** 道中を守る：主人公の後をついて歩かせる。行き先はその人が決めた集落のまま（atDestination）。 */
 export function follow(g: Game, r: Resident, on: boolean): string {
   if (!r.trip) return '';
   if (on && followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
+  const why = on ? escortBlocker(g, r) : null;
+  if (why) return why;
   r.trip.follow = on;
-  r.trip.waitAt = undefined;
   r.path = [];
   r.pathFor = '';
   if (!on) planLater(r);
-  return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
-}
-
-/** 主人公の集落の住民に、ほかの集落へ移り住んでくれと頼む。主人公が連れていく。 */
-export function askToMove(g: Game, r: Resident, to: Settlement): string {
-  if (r.job === 'knight') return `${r.name}は騎士だ。誓った集落を離れない。`;
-  if (followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
-  const from = g.settlement(r.sid);
-  startTrip(g, r, 'migrant', to, to.x, to.y, { follow: true });
-  g.note(r, `${Hero.heroCall(g)}に頼まれ、${from?.name ?? ''}を発って${to.name}へ向かった。`);
-  g.addLog(`${r.name}が、${to.name}へ移り住むために${from?.name ?? '村'}を発った。${Hero.heroCall(g)}が連れていく。`, 'info', true);
-  return `${r.name}は${to.name}へ移り住む。${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）`;
+  const to = g.settlement(r.trip.to);
+  return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。${to ? `行き先は${to.name}だ。` : ''}（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
 /** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */
@@ -352,7 +336,8 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen && !s.holy);
   if (!living.length) return null;
-  const to = g.rng.pick(living);
+  // 聖都を目指す流れ者もいる（聖都は迎え入れる。§56）。
+  const to = g.rng.pick([...living, ...g.settlements.filter((s) => s.holy)]);
   for (let t = 0; t < 30; t++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(900, 1700);
     const x = to.x + Math.cos(a) * d, y = to.y + Math.sin(a) * d * 0.7;
@@ -443,12 +428,26 @@ function advance(g: Game, r: Resident, dt: number): boolean {
   return dist(r.x, r.y, t.tx, t.ty) < 40;
 }
 
-/** 連れている人は、目的の集落（行き先のない流れ者はどの集落でも）の柵の内側に入ると、その集落の住民になる。 */
-function joinsHere(r: Resident, s: Settlement): boolean {
+/**
+ * 守って歩いている人が、自分の行き先の集落に着いたか。
+ * 行き先はその人が決め、主人公は道中を守るだけ（設計書 §5）。ほかの集落に入っても住みつかない。
+ */
+function atDestination(r: Resident, s: Settlement): boolean {
   const t = r.trip!;
-  if (t.kind === 'migrant') return t.to === s.id || t.to < 0;
-  if (t.kind === 'pioneer') return false;
-  return s.id !== t.from;
+  return t.kind !== 'pioneer' && t.to === s.id;
+}
+
+/** 守って歩いてきた人が行き先に着いた：ほかの旅人と同じく、迎えるかは住民が決める（arrive）。迎えられなければ一人で旅を続ける。 */
+function escortedArrive(g: Game, r: Resident, s: Settlement): void {
+  const { kind, from } = r.trip!;
+  // 追い出した者を追い返す時は、arrive が知らせる（聖都は誰でも迎えるので追い返さない）。
+  const told = kind !== 'peddler' && !s.holy && !!r.banishedFrom?.includes(s.id);
+  arrive(g, r);
+  if (r.sid === s.id) { g.toasts.push(kind === 'peddler' && s.id === from ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
+  if (r.trip) r.trip.follow = undefined;
+  if (!r.alive) g.addLog(`${s.name}に迎えられなかった${r.name}は、行く当てを失い、闇の中へ去った。`, 'bad');
+  else if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);
+  else if (!told) g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
 }
 
 // ---- 川を渡れない時（足止め） ----
@@ -504,7 +503,8 @@ function stopAtBank(g: Game, r: Resident): void {
 function giveUp(g: Game, r: Resident): void {
   const t = r.trip!;
   t.stuck = undefined;
-  const reach = (o: Settlement | undefined): o is Settlement => !!o && !o.fallen && !o.holy && canReach(g, r.x, r.y, o);
+  // 聖都も、流れ者と移り住む人を迎える（§56）。開拓者は聖都に身を寄せない。
+  const reach = (o: Settlement | undefined): o is Settlement => !!o && !o.fallen && !(o.holy && t.kind === 'pioneer') && canReach(g, r.x, r.y, o);
   const home = g.settlement(t.from);
   // 行商人は、荷を届けに行く途中なら家へ戻る。
   let to: Settlement | undefined = t.kind === 'peddler' && !t.back && reach(home) ? home : undefined;
@@ -532,7 +532,7 @@ export function update(g: Game, dt: number): void {
   let waiting = 0;
   for (const r of g.residents) {
     const t = r.trip;
-    if (r.pathFor === PLAN && r.alive && t && !t.follow && t.shelter == null && !t.camp && t.waitAt == null) waiting++;
+    if (r.pathFor === PLAN && r.alive && t && !t.follow && t.shelter == null && !t.camp) waiting++;
   }
   plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
   plan.held = false;
@@ -564,14 +564,17 @@ export function update(g: Game, dt: number): void {
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
     // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
     // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
-    if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR) && t.waitAt == null) {
-      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o));
+    if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR)) {
+      // 人狼と疑って追い出した集落は、夜も聖堂に入れない。
+      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o) && !r.banishedFrom?.includes(o.id));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
         t.flee = true;
         if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           t.flee = undefined;
-          if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
+          if (t.follow && atDestination(r, s)) { escortedArrive(g, r, s); continue; }
+          // 行き先でない集落で夜を明かす人は、守るのをやめる（聖堂の中では守れず、明けたら一人で旅を続ける）。
+          if (t.follow) { t.follow = undefined; g.addLog(`${r.name}は${s.name}の聖堂で夜を明かし、明けたら一人で旅を続ける。`, 'info'); }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
         }
@@ -587,10 +590,16 @@ export function update(g: Game, dt: number): void {
         follow(g, r, false);
         continue;
       }
+      // 行き先が落ちた：守るのをやめ、その人は一人で次の行き先を探す。
+      const dest = g.settlement(t.to);
+      if (!dest || dest.fallen) {
+        g.addLog(`${r.name}の行き先は、もうない。${r.name}は一人で旅を続ける。`, 'bad');
+        follow(g, r, false);
+        continue;
+      }
       const s = settlementAt(g, r.x, r.y, -20);
-      if (s && joinsHere(r, s)) {
-        join(g, r, s, `${Hero.heroCall(g)}に連れられて${s.name}に着いた。`);
-        g.toasts.push(`${r.name}が${s.name}の住民になった。`);
+      if (s && atDestination(r, s)) {
+        escortedArrive(g, r, s);
         continue;
       }
       const d = dist(r.x, r.y, k.x, k.y);
@@ -603,15 +612,6 @@ export function update(g: Game, dt: number): void {
         Residents.walkToSpot(g, r, qx, qy, dt, 10);
         r.state = 'walk';
       } else { r.moving = false; r.state = 'idle'; }
-      continue;
-    }
-    if (t.waitAt != null) {
-      // 門の外で待つ。
-      r.moving = false;
-      r.state = 'idle';
-      const s = g.settlement(t.waitAt);
-      if (!s || s.fallen) moveOn(g, r, s);
-      else { r.heading = Math.atan2(s.y - r.y, s.x - r.x); }
       continue;
     }
     // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への道を持っている：旅の道を引き直させる。
@@ -633,13 +633,13 @@ export function update(g: Game, dt: number): void {
 
 /**
  * 1 フレームの旅の経路探索の量の残りと、引きかけの道の持ち主がこのフレームに道を待つ所まで来たか
- * （聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
+ * （聖堂に入ったなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
  */
 const planState = { budget: 0, held: false };
 
 /**
  * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、1 フレームに残りの量ずつ探す。
- * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
+ * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げるなどは、道を待つ間も先に済ませる）。
  */
 function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   if (r.pathFor !== PLAN) return true;
@@ -673,12 +673,6 @@ export function onDusk(g: Game): void {
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
-    // 門の外で待っていた流れ者は、闇の中へ去る（ほかの集落を目指す）。
-    if (t.waitAt != null) {
-      g.addLog(`流れ者の${r.name}は、闇の中へ去っていった。`, 'bad');
-      moveOn(g, r, g.settlement(t.waitAt));
-      continue;
-    }
     if (t.follow) continue;
     // 廃村で待つ流れ者は、夜ごとに確率で死ぬ（祭壇が立っていれば倍。§30）。主人公の近くでも同じ。
     if (t.camp) {
@@ -722,7 +716,7 @@ export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
 
 /** 集落が落ちる最後の夜に逃げ延びた人を、流れ者にする（設計書 §19）。 */
 export function flee(g: Game, r: Resident, s: Settlement, story: string): void {
-  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && !o.holy && o.id !== s.id && canReach(g, s.x, s.y, o));
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id && canReach(g, s.x, s.y, o));
   g.note(r, `${s.name}が落ちる最後の夜に逃げ延びた。`);
   g.note(r, `「${story}」`);
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);

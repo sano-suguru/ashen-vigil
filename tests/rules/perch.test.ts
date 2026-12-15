@@ -673,7 +673,7 @@ describe('高い所の上を歩く（§36）', () => {
     expect(Watch.heroClimb(g)).toBe(true);
     run(g, Watch.STAIR_TIME + 0.2);
     const e = Watch.heroAloft(g)!;
-    const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(wallLv(w, s));
+    const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(s, wallLv(w, s));
     // 輪に沿って一方へ歩き続ける。
     const tan = () => { const p = e.perch, a = Math.atan2(p.y - s.y, p.x - s.x); return { mx: -Math.sin(a), my: Math.cos(a) }; };
     run(g, 12, { input: () => { const t = tan(); return walk(t.mx, t.my); } });
@@ -735,7 +735,7 @@ function onWall() {
   expect(Watch.heroClimb(g)).toBe(true);
   run(g, Watch.STAIR_TIME + 0.2);
   const e = Watch.heroAloft(g)!;
-  const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(wallLv(w, s));
+  const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(s, wallLv(w, s));
   return { g, s, e, w, seg, R, a0 };
 }
 
@@ -743,7 +743,7 @@ function onWall() {
 function flankedStair(g: Game, s: Settlement): Game['buildings'][number] {
   const w = g.bOf(s).find((b) => {
     if (!Watch.hasStair(b) || b.progress < 1 || b.broken) return false;
-    const R = Math.hypot(b.x - s.x, b.y - s.y), a0 = Math.atan2(b.y - s.y, b.x - s.x), seg = (Math.PI * 2) / ringSegs(wallLv(b, s));
+    const R = Math.hypot(b.x - s.x, b.y - s.y), a0 = Math.atan2(b.y - s.y, b.x - s.x), seg = (Math.PI * 2) / ringSegs(s, wallLv(b, s));
     return [1, -1].every((k) => g.bOf(s).some((o) => o.type === 'stonewall' && Math.hypot(o.x - s.x - Math.cos(a0 + k * seg) * R, o.y - s.y - Math.sin(a0 + k * seg) * R) < 6));
   });
   expect(w, '両隣が石壁の石段').toBeTruthy();

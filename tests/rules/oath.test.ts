@@ -14,7 +14,6 @@ import { ringR } from '../../src/game/ring';
 import { RAID_RANGE } from '../../src/game/constants';
 import * as Sortie from '../../src/game/sortie';
 import * as Watch from '../../src/game/watch';
-import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
 import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
@@ -252,19 +251,14 @@ describe('誓いを破る（§29）', () => {
     g.body.x = s.x; g.body.y = s.y + 40;
   }
 
-  test('夜に誓った集落を遠く離れ、その夜に人が死ねば、信頼を失う（8 日のあいだ怖がられ、掲示板と迎え入れも使えない）', () => {
+  test('夜に誓った集落を遠く離れ、その夜に人が死ねば、信頼を失う（8 日のあいだ怖がられる）', () => {
     const g = newGame();
     noRaids(g);
     const r = Hero.heroOf(g)!;
-    r.skills = { ...r.skills, talk: 70 };
-    expect(Oath.canDirect(g, g.home)).toBe(true);
-    expect(Travel.heroDecides(g)).toBe(true);
     awayNight(g, true);
     expect(Oath.distrusted(g, r)).toBe(true);
     expect(r.distrustUntil).toBe(g.clock.day + Oath.DISTRUST_DAYS);
     expect((r.stigmaUntil ?? 0)).toBeGreaterThan(g.clock.day);
-    expect(Oath.canDirect(g, g.home)).toBe(false);
-    expect(Travel.heroDecides(g)).toBe(false);
     expect(Hero.sworn(g)).toBe(true);
   });
 
@@ -471,7 +465,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     return { r, sib, other };
   }
 
-  test('騎士が倒れれば一生が終わり、振り返りの後に別の誰かとして続ける。家族として続ければ聖堂の剣と鎧は形見として残る', () => {
+  test('騎士が倒れれば一生が終わり、振り返りの後に別の誰かとして続ける。聖堂の剣と鎧は亡骸と共に葬られ、家族として続けても受け継がない', () => {
     const g = newGame();
     noRaids(g);
     const { r, sib } = withKin(g);
@@ -480,20 +474,69 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     expect(g.lifeOver?.rid).toBe(r.id);
     expect(Review.successors(g, r).some((o) => o.rid === sib.id)).toBe(true);
     const text = Review.continueAs(g, r, sib);
-    expect(text).toContain('聖堂の剣と鎧');
+    expect(text).not.toContain('聖堂の剣と鎧');
     expect(Hero.heroOf(g)).toBe(sib);
-    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.gear.sword).toBe(0);
+    expect(g.body.gear.armor).toBe(0);
     expect(Hero.sworn(g)).toBe(false);
   });
 
-  test('家族でない人として続ければ、剣と鎧は聖堂に返る', () => {
+  test('鍛冶場で打ち直した物は、聖堂の剣と鎧と違って家族に形見として残る', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, sib } = withKin(g);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1; // 聖堂の剣より良い剣に打ち直した
+    knockDown(g);
+    Review.continueAs(g, r, sib);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
+    expect(g.body.gear.armor).toBe(0);
+  });
+
+  test('騎士の亡骸は、倒れた時に着けていた剣と鎧のまま残る（別の人として続けた後も）', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, other } = withKin(g);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1;
+    knockDown(g);
+    Review.continueAs(g, r, other);
+    const c = g.corpses.find((o) => o.rid === r.id)!;
+    expect(c.gear).toEqual({ sword: Oath.CHAPEL_GEAR.sword + 1, armor: Oath.CHAPEL_GEAR.armor });
+  });
+
+  test('家族の NPC の騎士として続けても、打ち直した剣と遺物は形見として残る', () => {
+    const g = newGame();
+    noRaids(g);
+    const { r, sib } = withKin(g);
+    sib.job = 'knight';
+    Npc.create(g, g.home, sib);
+    g.body.gear.sword = Oath.CHAPEL_GEAR.sword + 1;
+    g.body.relics.push('headsman');
+    knockDown(g);
+    Review.continueAs(g, r, sib);
+    expect(Hero.heroOf(g)).toBe(sib);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword + 1);
+    expect(g.body.relics).toContain('headsman');
+  });
+
+  test('受け継いだ打ち直しの鎧は、NPC の騎士の体に乗り移った後に誓いを解いても返さない', () => {
+    const g = newGame();
+    noRaids(g);
+    const { sib } = withKin(g);
+    sib.job = 'knight';
+    Npc.create(g, g.home, sib);
+    sib.kit = { gear: { sword: 0, armor: Oath.CHAPEL_GEAR.armor, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    Hero.possess(g, sib);
+    Oath.release(g, sib, g.home);
+    expect(g.body.gear.armor).toBe(Oath.CHAPEL_GEAR.armor);
+  });
+
+  test('家族でない人として続ければ、剣と鎧は受け継がない', () => {
     const g = newGame();
     noRaids(g);
     const { r, other } = withKin(g);
     knockDown(g);
     Review.continueAs(g, r, other);
     expect(g.body.gear.sword).toBe(0);
-    expect(g.log.some((l) => l.text.includes('聖堂に返された'))).toBe(true);
   });
 
   test('振り返りに「誓いを立て、騎士として生きた」が残る', () => {
@@ -522,32 +565,6 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
   });
 });
 
-describe('掲示板と流れ者の迎え入れ（§29）', () => {
-  test('掲示板：自分の集落では 15 歳以上なら誰でも（騎士がいても）。ほかの集落は「建てる」60 で', () => {
-    const g = new Game(12345, undefined, { birth: 'farmer' });
-    const r = Hero.heroOf(g)!;
-    const own = g.settlement(r.sid)!;
-    const other = g.settlements.find((o) => o.id !== own.id)!;
-    r.age = 14;
-    expect(Oath.canDirect(g, own)).toBe(false);
-    r.age = 15;
-    expect(Oath.canDirect(g, own)).toBe(true);
-    expect(Oath.canDirect(g, other)).toBe(false);
-    r.skills = { ...r.skills, build: 60 };
-    expect(Oath.canDirect(g, other)).toBe(true);
-  });
-
-  test('迎え入れ：「話す」60 で決められる。騎士は敬われるので「話す」40 で', () => {
-    const g = commoner();
-    const r = Hero.heroOf(g)!;
-    r.skills = { ...r.skills, talk: 45 };
-    expect(Travel.heroDecides(g)).toBe(false);
-    swear(g);
-    expect(Travel.heroDecides(g)).toBe(true);
-    r.skills.talk = 35;
-    expect(Travel.heroDecides(g)).toBe(false);
-  });
-});
 
 describe('守りの計算：騎士も見張りと同じ「守り手の一人」（§29）', () => {
   test('守り手一人の値は「2 ＋ 戦う÷30 ＋ 武具の段×0.5」。騎士も見張りも同じ式で、騎士だけの上乗せはない', () => {

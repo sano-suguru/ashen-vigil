@@ -3,15 +3,21 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
+import { World, shedOutline, shedArea, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
 import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
-import { causeOfFall, makeSource } from '../../src/world/source';
+import { causeOfFall, makeSource, markSource } from '../../src/world/source';
+import * as Miasma from '../../src/game/miasma';
+import { findTarget } from '../../src/interact';
+import { teleport, run, toDay } from '../helpers/game';
+import { lordOf } from '../../src/game/expedition';
 import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 import { CELL as CELL__ } from '../../src/game/constants';
+import { onTownStreet as onTownStreet_ } from '../../src/world/town';
 // 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+const onTownStreet = onTownStreet_;
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
@@ -38,6 +44,71 @@ function segSeg(a: Seg, b: Seg): number {
 const axisGap = segSeg;
 
 describe('穢れの元', () => {
+  test('特別な場所・歴史の場所は、真ん中の目印が穢れの元で、祭壇は置かない（§59）', () => {
+    const g = newGame();
+    const w = g.world;
+    const marks = w.sites.filter((s) => markSource(s));
+    expect(marks.length).toBeGreaterThan(0);
+    for (const s of marks) {
+      const lm = w.props.find((p) => p.kind === 'landmark' && Math.hypot(p.x - s.x, p.y - s.y) < 1);
+      expect(lm, s.name).toBeTruthy();
+      // 崩れた大橋は目印が川の上なので、鎮める所だけ岸辺に置く。
+      if (s.special !== 'bridge') expect([s.sourceX, s.sourceY]).toEqual([s.x, s.y]);
+      expect(Miasma.hasSource(s)).toBe(true);
+      expect(Miasma.quell(s).now).toBe('鎮める'); // 打ち砕かず、ひざまずいて祈る
+      expect(Miasma.sourceName(s)).not.toBe('祭壇');
+      // 前の立てる所から、穢れの元として調べられる。
+      const f = w.sourceFront(s);
+      expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), s.name).toBe(true);
+      teleport(g, f.x, f.y);
+      const t = findTarget(g);
+      expect(t?.kind, s.name).toBe('altar');
+    }
+    // 主は、目印の前に立つと起きる（大きな目印の真ん中からは測らない）。
+    toDay(g);
+    for (const s of marks) {
+      const f = w.sourceFront(s);
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      teleport(g, f.x, f.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), s.name).toBeTruthy();
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+    }
+    // 目印のどの側から近づいても、主は起きる（前の立てる所の反対側の、北の縁からでも）。
+    for (const s of marks) {
+      if (s.special === 'bridge') continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      let at: { x: number; y: number } | null = null;
+      for (let d = 10; d < 200 && !at; d += 4) if (friendlyPassable(w.nav[w.cellOf(s.x, s.y - d)])) at = { x: s.x, y: s.y - d };
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.5);
+      expect(lordOf(g, s.id), `${s.name}（北の縁）`).toBeTruthy();
+      expect(findTarget(g)?.kind, `${s.name}（北の縁から調べる）`).toBe('altar');
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+    }
+    // 縁は模型の形で見る：外接する円の内でも、模型から離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
+    for (const s of marks) {
+      const i = w.markIndex(s), R = w.markReach(s);
+      if (i < 0) continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      const f = w.sourceFront(s);
+      let at: { x: number; y: number } | null = null;
+      for (let a = 0; a < 6.3 && !at; a += 0.2) {
+        const x = s.x + Math.cos(a) * (R + 20), y = s.y + Math.sin(a) * (R + 20);
+        if (friendlyPassable(w.nav[w.cellOf(x, y)]) && !w.nearProp(i, x, y, 40) && Math.hypot(x - f.x, y - f.y) > 90) at = { x, y };
+      }
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.3);
+      expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
+    }
+    // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
+    for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
+  });
+
   test('名は死に方の言葉と物の名で、同じ落ち方が並ぶと言葉を変える', () => {
     expect(makeSource('mill', 'plague', 0).name).toBe('病み死者の水車');
     expect(makeSource('mill', 'plague', 1).name).toBe('膿んだ水車');
@@ -351,6 +422,21 @@ describe('穢れの元', () => {
     }
   });
 
+  test('跡の建物（蔵・鐘の台・閉ざした家）は、町の跡の通りと広場には建たない（歩けなくなり、通りを塞ぐ）', () => {
+    let n = 0;
+    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // 繰り返しの中で使うので手元に写す（CLAUDE.md）
+    for (const w of [...worlds, ...famineWorlds(), ...forsakenWorlds()]) {
+      for (const it of w.sceneItems) {
+        const solid = solidOf[it.thing];
+        if (!solid) continue;
+        n++;
+        const pts = [...outline(it.x, it.y, it.rot, solid.r), ...area(it.x, it.y, it.rot, solid.r)];
+        for (const [x, y] of pts) expect(w.groundAt(x, y), `${w.sites[it.site].name} ${it.thing}`).not.toBe(G_ROAD);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('黒い水の溜まりは、布の亡骸の下に広がらない（溜まりは平たく描くので、かかると亡骸の下の方が塗られる）', () => {
     let n = 0;
     for (const w of [...worlds, ...worldsWithCause('plague', 3)]) {
@@ -360,15 +446,16 @@ describe('穢れの元', () => {
           // 溜まりの半ばの長さの丸（どの向きに回しても楕円はこの内）に、亡骸の体（真ん中から体の角まで）がかからない。
           expect(Math.hypot(b.x - p.x, b.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + SHROUD_HALF - 1e-9);
         }
-        // 二つの溜まりは重ならず、溜まりの広がりは道や水や渡り場にかからない。
+        // 二つの溜まりは重ならず、溜まりの広がりは道（町の跡の通りと広場のほか）や水や渡り場にかからない。
         for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF * 2);
         // 丸に少しでもかかるマスをすべて見る（縁をかすめるだけのマスも）。
         for (let gy = Math.floor((p.y - POOL_HALF) / CELL); gy <= Math.floor((p.y + POOL_HALF) / CELL); gy++)
           for (let gx = Math.floor((p.x - POOL_HALF) / CELL); gx <= Math.floor((p.x + POOL_HALF) / CELL); gx++) {
             const nx = Math.min(Math.max(p.x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(p.y, gy * CELL), (gy + 1) * CELL);
             if (Math.hypot(nx - p.x, ny - p.y) >= POOL_HALF) continue;
-            const g = w.groundAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
-            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${gx}, ${gy})`).toBe(false);
+            const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, g = w.groundAt(x, y), site = w.sites[p.site];
+            const town = w.towns.find((t) => t.siteId === p.site), street = g === G_ROAD && !!town && onTownStreet(town, x, y) && Math.hypot(x - site.x, y - site.y) < site.r;
+            expect((g === G_ROAD && !street) || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${site.name} (${gx}, ${gy})`).toBe(false);
           }
       }
     }

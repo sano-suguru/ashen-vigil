@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
+import { findSpot } from '../../src/game/village';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, sourceApproach } from '../helpers/game';
@@ -59,10 +60,10 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 途中で湧いた屍者とも戦うので、樹を倒し終えるまでの時間には幅を持たせる。
   run(g, 120, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);
-  g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
+  g.undead = g.undead.filter((u) => u.kind !== 'sourcelord');
   for (const { p, i } of g.world.piles.map((p, i) => ({ p, i })).filter((o) => o.p.siteId === ruin.id).slice(0, 4)) {
     run(g, 1, defend());
-    g.undead = g.undead.filter((u) => u.kind !== 'altarlord'); // 祭壇の近くの山では主がまた現れるので、掘る前に除く
+    g.undead = g.undead.filter((u) => u.kind !== 'sourcelord'); // 祭壇の近くの山では主がまた現れるので、掘る前に除く
     teleport(g, p.x, p.y + 6);
     if (Ex.startSalvage(g, i)) break;
     run(g, Ex.SALVAGE_TIME + 0.5, defend());
@@ -82,15 +83,17 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 夜を越し、鍛冶場を建てて鉄の剣を打ってもらう。
   run(g, 400, { ...defend(), until: () => !g.night });
   g.home.stock.wood += 200; g.home.stock.stone += 120; g.home.stock.iron += 80; g.home.stock.food += 60;
-  g.home.priority = 'smithy';
-  run(g, 300, { ...defend(), until: () => !!Ex.smithy(g, g.home) });
+  // 鍛冶場は住民が倉庫と人手のそろった時に建てるので、ここでは建て上がった物を置く（建つまでを待つのは smithy.test）。
+  const spot = findSpot(g, g.home, 'smithy')!;
+  Residents.completed(g, g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true), null);
+  run(g, 300, { ...defend(), until: () => Ex.hasBlacksmith(g, g.home) });
   expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
   // 聖堂の剣を返した者として、鉄の剣を打ってもらう（鍛冶場で打つところまでを見るため）。
   g.body.gear.sword = 0;
   Ex.orderForge(g, g.home, 'sword', 1);
   expect(run(g, 900, { ...defend(), until: () => g.body.gear.sword === 1 })).toBe(true);
 
-  // 剣を手に祭壇の主を討ち、祭壇を砕いて、浄化まで仕上げる。
+  // 剣を手に祭壇の主を討ち、骸を火に送って、浄化まで仕上げる。
   while (g.night) run(g, 5, defend());
   toDay(g);
   const near = sourceApproach(g, ruin, Ex.LORD_WAKE + 10);
@@ -102,10 +105,13 @@ test('遠征から浄化まで、一続きに進められる', () => {
   expect(run(g, 240, { ...defend(hit), until: () => !Ex.lordOf(g, ruin.id) })).toBe(true);
   run(g, 60, { ...defend(fighter(g, undefined, STEP)), until: () => !g.undead.some((u) => u.leash === ruin.id && u.deadT <= 0 && u.burnT <= 0) });
   run(g, 1, defend());
-  teleport(g, ruin.sourceX, ruin.sourceY + 20);
-  Ex.startBreakAltar(g, ruin);
-  run(g, Ex.ALTAR_TIME + 0.5, defend());
   expect(Miasma.sourceUp(g, ruin)).toBe(false);
+  const rm = g.siteState[ruin.id].remains!;
+  teleport(g, rm.x, rm.y + 12);
+  Ex.startPyre(g, ruin);
+  run(g, Ex.PYRE_LIGHT_TIME + Miasma.PYRE_TIME + 2, defend());
+  expect(g.siteState[ruin.id].remains ?? null).toBeNull();
+  expect(g.siteState[ruin.id].scorch).toHaveLength(1);
   finishCleanse(g, ruin);
   expect(ruin.purified).toBe(true);
 });

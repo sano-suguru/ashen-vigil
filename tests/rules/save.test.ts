@@ -8,7 +8,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
-import { newGame, reload, run, teleport, killAll, breakAltar, adultOf, campOf } from '../helpers/game';
+import { newGame, reload, run, teleport, killAll, slayLord, adultOf, campOf } from '../helpers/game';
 import { seedWith } from '../helpers/worlds';
 
 describe('保存と読み込み', () => {
@@ -16,7 +16,7 @@ describe('保存と読み込み', () => {
     const g = newGame();
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     g.siteState[site.id].miasma = 60;
-    breakAltar(g, site);
+    slayLord(g, site);
     expect(site.purified).toBe(true);
     g.body.gear.sword = 1;
     const pileI = g.world.piles.findIndex((p) => p.siteId === site.id);

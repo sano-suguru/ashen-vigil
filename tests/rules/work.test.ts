@@ -11,7 +11,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
-import { noRaids, run, toDay, breakAltar, workOff } from '../helpers/game';
+import { noRaids, run, toDay, slayLord, workOff } from '../helpers/game';
 import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -329,6 +329,22 @@ describe('主人公の仕事（§26 E）', () => {
     expect(w.broken).toBe(false);
   });
 
+  test('「建てる」が 60 に届くと、一度の手伝いで進む量が 30 の時より増える', () => {
+    const step = (lv: number) => {
+      const g = adult('carpenter');
+      const r = Hero.heroOf(g)!;
+      r.skills = { ...r.skills, build: lv };
+      const s = g.settlement(r.sid)!;
+      s.stock.wood += 100; s.stock.stone += 100;
+      const spot = findHouseSpot(g, s)!;
+      const b = g.addBuilding(s, 'house', spot.x, spot.y, 0, false, undefined, spot.variant);
+      Work.startBuild(g, b);
+      finish(g);
+      return b.progress;
+    };
+    expect(step(60)).toBeGreaterThan(step(30));
+  });
+
   test('建てる間は、建物の方を向き、住民と同じ拍子で一振りごとに槌の音を鳴らす（終わりに重ねない）', () => {
     const g = adult('carpenter');
     const s = g.settlement(Hero.heroOf(g)!.sid)!;
@@ -409,7 +425,7 @@ describe('主人公の仕事（§26 E）', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
     const site = g.world.sites.find((s) => s.kind === 'graveyard')!;
-    breakAltar(g, site);
+    slayLord(g, site);
     const m = Miasma.miasma(g, site);
     expect(Work.cleanseBlocker(g, site)).toContain('弔う');
     r.skills = { ...r.skills, rite: 61 };

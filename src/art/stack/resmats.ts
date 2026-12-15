@@ -17,6 +17,8 @@ export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
   /** 老いが来て髪が白い（§33 の 18）。姿と務めの装いはそのまま、髪の色だけが変わる。 */
   grey?: boolean;
+  /** 聖都の役目の装い（§56）。 */
+  garb?: import('../kinds').HolyGarb;
   sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
   /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
@@ -48,6 +50,8 @@ export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STI
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 /** 手当ての包帯（§40）。 */
 export const BANDAGE = 57;
+/** 聖騎士団の陣羽織の赤い十字（§56）。 */
+export const MARK = 58;
 
 /** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -59,7 +63,7 @@ export interface Garb3 {
   hair: 'short' | 'long' | 'bun' | 'bald';
   beard: boolean;
   belt: 'leather' | 'rope' | 'none';
-  hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'none';
+  hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'mitre' | 'none';
   /** 頭巾・帽子の色。 */
   hatCol?: number;
   coil?: boolean;
@@ -72,8 +76,6 @@ export interface Garb3 {
   symbol?: boolean;
   /** 綿入れの刺し子（見張り）。 */
   quilt?: boolean;
-  /** 肩幅の広い厚い体（鍛冶屋）。 */
-  broad?: boolean;
   /** 腰の道具袋（大工）。 */
   pouch?: boolean;
   /** 肩を覆う短いケープ（鐘つきの紫・老いた女の肩掛け）。色の組の番号（CAPE か SHAWL）。 */
@@ -84,6 +86,8 @@ export interface Garb3 {
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
+  /** 胸の赤い十字（聖騎士団の白い陣羽織。§56）。 */
+  cross?: boolean;
 }
 
 export function garbOf(l: Look): Garb3 {
@@ -100,7 +104,7 @@ export function garbOf(l: Look): Garb3 {
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
     case 'carpenter': g.hat = 'cap'; g.hatCol = 0x867e69; g.apron = 'short'; g.apronCol = 0x867e69; g.pouch = true; break; // 布の頭巾・亜麻の前掛け・腰の道具袋
-    case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; g.broad = true; break; // 広い肩・膝までの革の前掛け・むき出しの腕
+    case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; break; // 膝までの革の前掛け・むき出しの腕
     case 'priest': g.robe = true; g.shirt = 0x57544f; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'cowl'; g.hatCol = 0x57544f; g.symbol = true; g.belt = 'rope'; break;
     case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
     case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
@@ -109,11 +113,71 @@ export function garbOf(l: Look): Garb3 {
     // 祓い手：暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
     case 'exorcist': g.mantle = true; g.hat = 'hood'; g.hatCol = 0x8a8478; g.shirt = 0x2e2b30; g.sleeve = 'hood'; g.skirt = false; break;
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
-    case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民（亡骸・起き上がった姿）：綿入れ・鍋兜
+    case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民を住民の体で描く時（騎士の体と屍騎士の姿で描かない所）：綿入れ・鍋兜
     default: break;
   }
+  if (!child && l.garb) holyGarb(g, l.garb);
   if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }
   return g;
+}
+
+/**
+ * 聖都の役目の装い（§56）。務めの装いの上に重ねる。
+ * 大司教は白い長衣に冠と緋の肩掛け、修道士は茶の長衣と頭巾、聖騎士団は白い陣羽織に赤い十字と兜、
+ * 衛兵は都の青い綿入れ、商人は背負子を下ろして赤いつばの帽子と前掛け、パン焼きは白い頭巾と前掛け、織り手は青い前掛けと三角巾。
+ */
+function holyGarb(g: Garb3, k: import('../kinds').HolyGarb): void {
+  switch (k) {
+    case 'archbishop': g.robe = true; g.shirt = 0xd6cfbc; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'mitre'; g.symbol = true; g.capelet = CAPE; g.belt = 'none'; break;
+    case 'monk': g.robe = true; g.shirt = 0x5a4632; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x5a4632; g.symbol = false; g.belt = 'rope'; break;
+    case 'templar': g.shirt = 0xd2cbb7; g.sleeve = 'shirt'; g.quilt = false; g.hat = 'kettle'; g.skirt = false; g.cross = true; break;
+    case 'guard': g.shirt = 0x3e4a5c; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break;
+    case 'merchant': g.pack = false; g.hat = 'brim'; g.hatCol = 0x6b2f2a; g.apron = 'short'; g.apronCol = 0x7a6a4a; break;
+    case 'baker': g.hat = 'cap'; g.hatCol = 0xd6cfbd; g.apron = 'short'; g.apronCol = 0xd6cfbd; break;
+    case 'weaver': g.hat = 'scarf'; g.apron = 'short'; g.apronCol = 0x4a5a7a; break;
+  }
+}
+
+/**
+ * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕と脚の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
+ * 性別と年齢の体つきの上に重ね、同じ職業なら誰でも同じ（人ごとの差は付けない）。子どもは務めがないので、どれも重ねない。
+ */
+export interface Frame {
+  /** 脚を伸ばす長さ（腰が上がる）。 */
+  leg: number;
+  /** 胴を伸ばす長さ（肩が上がる）。 */
+  torso: number;
+  /** 肩と胴の幅の倍。 */
+  wide: number;
+  /** 胴の厚みの倍。 */
+  deep: number;
+  /** 腕の太さの倍。 */
+  arm: number;
+  /** 脚の太さの倍。 */
+  thigh: number;
+}
+const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1, thigh: 1 };
+// 表にない職業を作れないよう、すべての職業に答える。騎士（騎士の体で描く）と務めのない人は既定の体。
+// 前かがみ・腰を落とすなどの姿勢の癖は、ここに入れると横たわる姿にもかかるので、立つ・歩く姿だけに付ける resgear.ts の posture に置く。
+const FRAMES: Record<Job, Frame> = {
+  knight: PLAIN, none: PLAIN,
+  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, thigh: 1 }, // 炉の前の厚い胸と太い腕
+  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88, thigh: 1 }, // 細く背が高く、背筋が伸びる
+  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, thigh: 1 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
+  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85, thigh: 1 }, // 痩せて、立つ・歩く時は背を丸める（resgear の posture）
+  farmer: { leg: -0.5, torso: -0.2, wide: 1.12, deep: 1.12, arm: 1.1, thigh: 1.22 }, // 畑で踏ん張る、ずんぐりした体と太い脚
+  gatherer: { leg: 0, torso: 0, wide: 1.06, deep: 1.04, arm: 1.28, thigh: 1 }, // 斧を振る太い腕。立つ・歩く時は少し前かがみ（resgear の posture）
+  hunter: { leg: 0.7, torso: 0.2, wide: 0.9, deep: 0.88, arm: 0.95, thigh: 0.92 }, // 細身でやや背が高い。立つ・歩く時は腰を少し落とす（resgear の posture）
+  carpenter: { leg: 0, torso: 0.1, wide: 1.06, deep: 1.22, arm: 1.12, thigh: 1.05 }, // 中背で、木を担ぐ厚い胴
+  herbalist: { leg: -0.6, torso: -0.3, wide: 0.86, deep: 0.86, arm: 0.86, thigh: 0.9 }, // 小柄で細い
+  peddler: { leg: 0, torso: 0, wide: 1.02, deep: 1, arm: 1, thigh: 1.06 }, // 中背。背負子の重みで、立つ・歩く時は前かがみ（resgear の posture）
+  bellringer: { leg: 0, torso: 0, wide: 1.04, deep: 1.06, arm: 1.15, thigh: 1 }, // 綱を引く腕。立つ・歩く時は肩が丸い（resgear の posture）
+  exorcist: { leg: 0.8, torso: 0.6, wide: 0.86, deep: 0.86, arm: 0.88, thigh: 0.95 }, // 細く背が高く、背筋が伸びる（司祭より少し低く、外套で輪郭が違う）
+};
+/** 背に負う物（籠・背負子・矢筒）を、胴の厚みで背の面が前後した分だけ動かす量（既定の体の背の面は 1.8 ほど後ろ）。物の大きさは変えない。 */
+export const backShift = (F: Frame): number => -1.8 * (F.deep - 1);
+export function frameOf(l: Look): Frame {
+  return l.age === 'child' ? PLAIN : FRAMES[l.job];
 }
 
 const VARIANTS: Record<NonNullable<Look['variant']>, { skin: number; hi: number; lo: number; shirt: number; pants: number; hair: number }> = {
@@ -181,7 +245,8 @@ export function matsOf(l: Look): Mat[] {
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
   const G = garbOf(l);
   if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
-  if (G.capelet === CAPE) setPair(M, CAPE, 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫
+  if (G.capelet === CAPE) setPair(M, CAPE, l.garb === 'archbishop' ? 0x7a2a26 : 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫（大司教は緋）
+  M[MARK] = { r: ramp(0x8e2a24, 0.22, 0.3) };
   if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   if (l.armor) setPair(M, SHIRT, G.shirt!, l.armor >= 2 ? 0.38 : 0.3, l.armor >= 2 ? 0.4 : 0.36); // 鎧は明るい段が強い（磨いた鉄）

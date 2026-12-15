@@ -193,7 +193,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
   const s = g.settlement(b.sid);
   if (!s) return;
   const work = BUILD_DEFS[b.type].work;
-  const m = yieldMul(r, 'build') * (skill(r, 'build') >= 30 ? 1.5 : 1);
+  const m = yieldMul(r, 'build') * (skill(r, 'build') >= 60 ? 2 : skill(r, 'build') >= 30 ? 1.5 : 1);
   if (b.progress < 1) {
     if (!b.supplied && !Residents.payFor(g, s, b, null)) return;
     b.progress = Math.min(1, b.progress + (WORK_TIME.build / work) * m * 1.5);
@@ -348,7 +348,7 @@ function finishBury(g: Game, s: Settlement | undefined, id: number | undefined):
 export function cleanseBlocker(g: Game, site: Site): string | null {
   const r = hero(g);
   if (!r) return '';
-  if (Miasma.sourceUp(g, site)) return site.source ? '穢れの元が鎮まるまでは清められない' : '祭壇がある間は清められない';
+  if (Miasma.sourceUp(g, site)) return Miasma.hasSource(site) ? '穢れの元が鎮まるまでは清められない' : '祭壇がある間は清められない';
   if (!Miasma.calming(g, site) && Miasma.miasma(g, site) <= 0) return '清める穢れはない';
   if (r.job !== 'priest' && r.job !== 'exorcist' && skill(r, 'rite') < 60) return need('rite', 60, '弔う');
   if (g.night) return '夜は清められない';

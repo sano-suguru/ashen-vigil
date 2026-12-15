@@ -6,7 +6,7 @@ import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
-import { ringLv, ringR, ringSegs, wallLv } from '../../src/game/ring';
+import { ringLv, ringR, ringSegs, wallLv, nextRingR } from '../../src/game/ring';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
 import { newGame, fencedOf } from '../helpers/game';
@@ -31,6 +31,12 @@ const straddles = (s: Settlement, f: Building, r: number) => {
 };
 const walls = (g: Game, s: Settlement, lv: number) => g.bOf(s).filter((b) => isWall(b.type) && b.ring != null && wallLv(b, s) === lv);
 
+/** 広げる前の、次の輪（段1）の線の上の区画 i の位置（輪の半径は広げ始める時に足されるので、ここでは仮に足して測る）。 */
+function nextLinePos(g: Game, s: Settlement, i: number): { x: number; y: number; rot: number } {
+  s.ringRadii.push(nextRingR(s)!);
+  try { return g.ringPos(s, i, s.ringRadii.length - 1); } finally { s.ringRadii.pop(); }
+}
+
 describe('柵の輪', () => {
   test('プレイヤーの集落は最も小さい輪から始まり、柵はその輪の上に立つ', () => {
     const g = newGame();
@@ -38,7 +44,7 @@ describe('柵の輪', () => {
     expect(ringLv(s)).toBe(0);
     buildRing(g, s);
     expect(Village.ringComplete(g, s)).toBe(true);
-    expect(walls(g, s, 0)).toHaveLength(ringSegs(0));
+    expect(walls(g, s, 0)).toHaveLength(ringSegs(s, 0));
     for (const b of walls(g, s, 0)) expect(Math.hypot(b.x - s.x, b.y - s.y)).toBeCloseTo(RING_RADII[0], 0);
     // 輪の内側かどうかは、いまの輪で決まる。
     expect(inRing(s, s.x + RING_RADII[0] - 10, s.y)).toBe(true);
@@ -59,9 +65,9 @@ describe('柵の輪', () => {
     expect(s.ringGrow).toBe(1);
     // 新しい柵は外の輪に立つ（古い輪はまだ残る）。
     buildRing(g, s);
-    expect(walls(g, s, 1)).toHaveLength(ringSegs(1));
+    expect(walls(g, s, 1)).toHaveLength(ringSegs(s, 1));
     for (const b of walls(g, s, 1)) expect(Math.hypot(b.x - s.x, b.y - s.y)).toBeCloseTo(RING_RADII[1], 0);
-    expect(walls(g, s, 0)).toHaveLength(ringSegs(0));
+    expect(walls(g, s, 0)).toHaveLength(ringSegs(s, 0));
     const old = walls(g, s, 0);
     const refund = old.filter((b) => b.type === 'palisade').length * 2 + old.filter((b) => b.type === 'palisade_gate').length * 5;
     const wood = s.stock.wood;
@@ -78,6 +84,7 @@ describe('柵の輪', () => {
   test('最も広い輪からは、もう広げない', () => {
     const g = newGame();
     const s = g.home;
+    s.ringRadii = [...RING_RADII];
     s.ringLv = RING_RADII.length - 1;
     buildRing(g, s);
     s.cramped = true;
@@ -115,7 +122,7 @@ describe('柵の輪', () => {
     buildRing(g, s);
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 新しい輪（段1）の線に、実りかけの畑（線のすぐ外に寄って、隅だけがかかる）と、まだ耕していない畑を置く。
-    const p = g.ringPos(s, 3, 1), q = g.ringPos(s, 11, 1);
+    const p = nextLinePos(g, s, 3), q = nextLinePos(g, s, 11);
     const a = Math.atan2(p.y - s.y, p.x - s.x), off = 40;
     const farm = g.addBuilding(s, 'farm', p.x + Math.cos(a) * off, p.y + Math.sin(a) * off, 0, true);
     farm.growth = 0.5;
@@ -134,7 +141,7 @@ describe('柵の輪', () => {
     expect(Village.ringComplete(g, s, false, 1)).toBe(false);
     // 隣の区画の柵も、畑にめり込まない。
     expect(walls(g, s, 1).some((w) => onWall(farm, w))).toBe(false);
-    expect(Village.priorityBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
+    expect(Village.buildBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
     Village.growRing(g, s);
     expect(ringLv(s)).toBe(0);
     // 代わりの畑を先に外へ作る（直す物は無い状態で）。
@@ -158,7 +165,7 @@ describe('柵の輪', () => {
     const g = newGame();
     const s = g.home;
     buildRing(g, s);
-    const p = g.ringPos(s, 3, 1), q = g.ringPos(s, 19, 1);
+    const p = nextLinePos(g, s, 3), q = nextLinePos(g, s, 19);
     const farm = g.addBuilding(s, 'farm', p.x, p.y, 0, true);
     const ruined = g.addBuilding(s, 'farm', q.x, q.y, 0, true);
     s.cramped = true;

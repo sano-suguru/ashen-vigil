@@ -1,6 +1,6 @@
 // 川を流れてくる物（設計書 §48「季節」）：秋は岸の広葉樹から落ちた葉が下流へ流れ、増水の間は枝が流れる。
 // 流れ方は場所から決まり（曲がりの外へ寄る・岸と淀みに捕まってやがて離れる）、新しい物は画面の外から流れ込む。
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import { Drift, EDGE, type Where } from '../../src/render/drift';
 import { riverLooks } from '../../src/render/shore';
 import { newGame } from '../helpers/game';
@@ -9,6 +9,19 @@ import { newGame } from '../helpers/game';
 interface Item { ri: number; t: number; off: number; branch: boolean; head: number; vel: number; hold: number; eddy: boolean; cool: number; seed: number; age: number; gone: number }
 
 describe('川を流れてくる物', () => {
+  // 流れる物の揺れと足す場所は描画側の Math.random で振るので、テストごとに決まった列に替える
+  // （そのままだと、引いた瞬間に新しく映った所へ一つも並ばない回が 20 回に 1 回ほど出て、落ちたり通ったりする）。
+  let rand: MockInstance<() => number>;
+  beforeEach(() => {
+    let a = 12345;
+    rand = vi.spyOn(Math, 'random').mockImplementation(() => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    });
+  });
+  afterEach(() => { rand.mockRestore(); });
   const w = newGame(6).world;
   // 葉の多い所：岸の広葉樹の多い川の点（湖の外）。
   const d0 = new Drift();

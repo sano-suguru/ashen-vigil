@@ -576,7 +576,7 @@ export function kinLabel(g: Game, r: Resident, o: Resident): string | undefined 
 /**
  * これまでの歩み（§33 の 31）。始まる前の歴史から作る行（childhood）に、遊んでいる間に本当に起きたこと（年代記）を足す。
  * 選ぶ順（ユーザーと決めた）：家族の出来事 → 前の主人公の行い → 自分の集落の出来事 → 世界の大きな出来事。一つの年に一つ、MEMORY_MAX 行まで。
- * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を砕いた」）。縁がなければ「騎士◯◯が」。
+ * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を鎮めた」）。縁がなければ「騎士◯◯が」。
  */
 export function memories(g: Game, r: Resident): StoryLine[] {
   const now = g.clock.day, yd = yearDays(g);
@@ -616,7 +616,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
     if (!d.hero || d.hero.rid === r.id) continue;
     const site = d.site != null ? g.world.sites[d.site] : undefined;
     if (d.kind === 'altar' && site) add(d.day, `${callOf(d.hero)}が、${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}。`, 1);
-    else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、屍者となった${v.name}を討った。`, 1); }
+    else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、${v.job === 'knight' ? '屍騎士' : '屍者'}となった${v.name}を討った。`, 1); }
   }
   // 3 自分の集落：開かれた・段階が上がった・守って倒れた騎士。
   const s = g.settlement(r.sid);

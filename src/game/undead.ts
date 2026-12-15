@@ -7,9 +7,9 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, outward = outward_, nearestSettlement = nearestSettlement_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
@@ -36,7 +36,7 @@ import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
 import { HURT_T } from './motion';
 import { resolveRaid, detailFocus } from './life';
@@ -46,12 +46,14 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { sourceUp } from './miasma';
-import { ringBell } from './settlement';
+import { ringBell, nearestSettlement as nearestSettlement_ } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
 import * as Wander from './wander';
+import { hasSourceThing as hasSourceThing_ } from '../world/source';
+const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、手元に写す
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
@@ -73,7 +75,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
-  altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+  sourcelord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
   // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
   deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
   // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
@@ -251,15 +253,95 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
 
+function inWorld(x: number, y: number): boolean {
+  return x >= 8 && y >= 8 && x <= WORLD_W - 8 && y <= WORLD_H - 8;
+}
+
+/** 足元が塞がった屍者が踏み出せるか：世界の内で、柵・石壁・門でなければ、塞がったマスへも踏み出せる。 */
+function trappedStep(g: Game, x: number, y: number): boolean {
+  if (!inWorld(x, y)) return false;
+  const v = g.world.nav[g.world.cellOf(x, y)];
+  return v !== N_WALL && v !== N_GATE;
+}
+
+/** 柵の上から降ろす決まりに入らない者：宙を行く者と、自分では歩かない主たち。 */
+const WALL_SKIP: Partial<Record<UndeadKind, true>> = { crow: true, wraith: true, tree: true, bell: true, cart: true };
+
+/** 柵の上から降ろす先を探す広さ（マス）。柵・石壁の厚みより広く。 */
+const OFF_WALL_REACH = 5;
+
+/** 歩く屍者が柵・石壁・閉じた門のマスの上に立っているか。 */
+function footOnWall(g: Game, u: Undead): boolean {
+  const v = g.world.nav[g.world.cellOf(u.x, u.y)];
+  return v === N_WALL || v === N_GATE;
+}
+
+/** (x, y) の柵・石壁を建てた集落（持ち主の分からない壁なら、いちばん近い集落）。外は、この真ん中から遠い側。 */
+function wallHome(g: Game, x: number, y: number): Settlement | undefined {
+  const b = g.building(g.world.navOwner[g.world.cellOf(x, y)]);
+  return g.settlement(b?.sid) ?? nearestSettlement(g, x, y, (o) => !o.fallen);
+}
+
+/**
+ * 柵・石壁・閉じた門の上に立つ屍者を降ろすマス：壁を建てた集落の真ん中から、立っているマスより遠い空いたマスのうち、
+ * いちばん近い物（なければ -1）。歩かせて降ろすと、階段状に並ぶ柵のマスの角から内へ渡ってしまうので、マスで外を選んで置き直す。
+ */
+function offWallCell(g: Game, u: Undead): number {
+  const w = g.world, s = wallHome(g, u.x, u.y);
+  if (!s) return -1;
+  const k0 = w.cellOf(u.x, u.y), c0 = cellCenter(k0), d0 = Math.hypot(c0.x - s.x, c0.y - s.y);
+  const gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
+  let best = -1, bd = Infinity;
+  for (let dy = -OFF_WALL_REACH; dy <= OFF_WALL_REACH; dy++)
+    for (let dx = -OFF_WALL_REACH; dx <= OFF_WALL_REACH; dx++) {
+      const gx = gx0 + dx, gy = gy0 + dy;
+      if (gx < 1 || gy < 1 || gx >= GRID_W - 1 || gy >= GRID_H - 1) continue;
+      const k = gx + gy * GRID_W;
+      if (w.nav[k] !== N_FREE) continue;
+      const c = cellCenter(k);
+      // 真ん中から遠いだけでは足りない（まっすぐな柵に沿って横へ離れると、内のマスも遠くなる）。真ん中との間に壁があるマスだけ。
+      if (Math.hypot(c.x - s.x, c.y - s.y) <= d0 || !wallBetween(w, s.x, s.y, c.x, c.y)) continue;
+      const d = (c.x - u.x) ** 2 + (c.y - u.y) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
+  return best;
+}
+
+/** 柵の上に立つ屍者の一歩 (x, y) が、壁を建てた集落の内へ寄るか（立っているマスより真ん中に近いマスへ）。 */
+function inwardFromWall(g: Game, u: Undead, x: number, y: number): boolean {
+  const w = g.world, k = w.cellOf(x, y), k0 = w.cellOf(u.x, u.y);
+  if (k === k0) return false;
+  const s = wallHome(g, u.x, u.y);
+  if (!s) return false;
+  const c = cellCenter(k), c0 = cellCenter(k0);
+  return Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(c0.x - s.x, c0.y - s.y);
+}
+
+/** 屍者が (x, y) へ踏み出せるか。柵の上からは、内へ寄るマスへは踏み出さない（直した柵をすり抜けて入らないように）。 */
+function stepOk(g: Game, u: Undead, x: number, y: number, wallFoot: boolean, trapped: boolean): boolean {
+  if (wallFoot && inwardFromWall(g, u, x, y)) return false;
+  return trapped ? trappedStep(g, x, y) : passable(g, u, x, y);
+}
+
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
   // 飛ぶ者のほかは、絵の水際を越えて水へ踏み込まない（world.canWade）。
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
   // 水の中では足が重い（飛ぶ者のほか）。
   if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
+  // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、いちばん近い立てるマスへ向きを変え、
+  // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
+  // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
+  const foot = fly ? N_FREE : w.nav[w.cellOf(u.x, u.y)];
+  const trapped = foot !== N_FREE, wallFoot = foot === N_WALL || foot === N_GATE;
+  if (trapped) {
+    // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）。近くに立てるマスがなければ動かない（行き先へ向かうと、広く塞がった所を渡り切る）。
+    const o = outward(w, u.x, u.y, dx, dy);
+    if (o) [dx, dy] = o; else dx = dy = 0;
+  }
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { if (fly || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
-  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { if (fly || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  if (dx !== 0 && stepOk(g, u, u.x + dx, u.y, wallFoot, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && stepOk(g, u, u.x, u.y + dy, wallFoot, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (!moved && wet) {
     const s = w.shoreSlide(u.x, u.y, dx, dy);
@@ -479,6 +561,9 @@ export function hordeMul(g: Game, s: Settlement): number {
  */
 const RAID_SCALE = 0.65;
 
+/** 住民一人が引き寄せる死者の多さ（夜襲の大きさの倍率。5 人で前の倍率の下限の曲線と同じになる）。 */
+const POP_DRAW = 0.185;
+
 /**
  * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
  * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
@@ -492,7 +577,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
   const base = (2 + growth(age) + near * 0.5) * RAID_SCALE;
   const pop = g.rOf(s).length;
-  const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
+  // 死者は生きた者に引き寄せられるので、人の少ない集落ほど寄る群れも小さい。数人の村には、聖堂に籠もって夜明けまで持ちこたえられる
+  //   ほどしか来ない（大きな村と同じほど来ると、柵のない数人の村はただ落ちる）。5 人からは前と同じ。
+  const popF = Math.min(Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075)), pop * POP_DRAW);
   // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
@@ -730,7 +817,7 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
   const flanks = raid.flanks ?? (raid.flanks = []);
   const ma = Math.atan2(main.y - st.y, main.x - st.x);
   const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
-  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
+  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（主の骸を火に送って浄化した）時は、本隊と離れているかを見直す。
   //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（選んだ時の本隊の場所は raid.flankOf に覚える）。
   const had = flanks[w];
   if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
@@ -2049,7 +2136,7 @@ export function drop(g: Game, u: Undead): void {
 
 /** 主（祭壇の主・特別な場所の主・屍騎士のような一体きりの者）は旗で勢いづかない。 */
 function rallyable(u: Undead): boolean {
-  return u.kind !== 'altarlord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
+  return u.kind !== 'sourcelord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
 }
 
 /** 旗のまわりのアンデッドに、勢いづいているかの印を付け直す（設計書 §28）。 */
@@ -2118,6 +2205,13 @@ export function update(g: Game, dt: number): void {
       if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
       if (u.burnT > 1.6 + (u.id % 7) * 0.3) kill(g, u, false);
       continue;
+    }
+    // 柵・石壁・閉じた門の上に立っている者（建つ・直す時にそこにいた）は、柵の外の空いたマスへ置き直す（直した柵が、内へ入る
+    // 抜け道にならないように。立っている壁を目の前の壁と見てかじり始めないように）。跳び越えている人狼と、這い出している者は除く。
+    // 外に空いたマスがなければ、いつもの動きに任せる（内へは踏み出さない。moveUndead）。
+    if (!WALL_SKIP[u.kind] && !u.hang && !u.emerge && !((u.hopT ?? 0) > 0) && footOnWall(g, u)) {
+      const k = offWallCell(g, u);
+      if (k >= 0) { const c = cellCenter(k); u.x = c.x; u.y = c.y; u.winding = false; }
     }
     // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
     if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }
@@ -2217,7 +2311,7 @@ export function update(g: Game, dt: number): void {
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
     if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
-      if (u.kind === 'altarlord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
+      if (u.kind === 'sourcelord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
       if (guardBehaviour(g, u, dt, speed)) continue;
     }
 
@@ -2265,7 +2359,7 @@ export function update(g: Game, dt: number): void {
         faceTo(u, tx - u.x, ty - u.y);
         u.sweepA = Math.atan2(ty - u.y, tx - u.x);
       }
-      if (u.kind === 'altarlord') g.play('swing', u.x, u.y, 0.4);
+      if (u.kind === 'sourcelord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
     // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き。回り込まれても、待つ間に向き直る）。
@@ -2325,7 +2419,7 @@ function updateCamp(g: Game): void {
   if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
   if (!preyBody(g, NEAR) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
-  if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
+  if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.rid == null && u.deadT <= 0)) return; // 集落の騎士が起き上がった屍騎士（rid がある）は別の者
   g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const u = spawn(g, 'deadknight', camp.x + 18, camp.y + 10, -1);
@@ -2383,9 +2477,9 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (u.anchor) return { hx: u.anchor.x, hy: u.anchor.y, R: u.anchor.r, lord: true };
   const s = g.world.sites[u.leash!];
   if (!s) return null;
-  const lord = u.kind === 'altarlord';
+  const lord = u.kind === 'sourcelord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
-  const f = s.source ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
+  const f = hasSourceThing(s) ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
 
@@ -2393,7 +2487,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const home = homeOf(g, u);
   if (!home) return false;
   const { hx, hy, R } = home;
-  const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
+  const lord = u.kind === 'sourcelord' || u.kind === 'deadknight';
   const k = g.body;
   if (u.targetKind === 'body' && (!preyBody(g, GROUND) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
@@ -2540,7 +2634,7 @@ function resolveAttack(g: Game, u: Undead): void {
   // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
   const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
   const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
-  if (u.kind === 'altarlord') {
+  if (u.kind === 'sourcelord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
     g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
@@ -2987,7 +3081,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.winding = false;
   // 人狼：獣が倒れると人の姿に戻り、その人の亡骸が残る（獣の姿は残らない）。
   if (u.kind === 'werewolf') { u.deadT = 2.5; Werewolf.slain(g, u); }
-  if (u.kind === 'altarlord' && u.leash != null) onLordDown(g, u);
+  if (u.kind === 'sourcelord' && u.leash != null && byHand) onLordDown(g, u, rest(), byHero);
   // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
   if (u.rid != null) {
     const r = g.resident(u.rid);
@@ -2996,7 +3090,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
         r.rest = 'slain';
         r.restDay = g.clock.day;
         g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
-        g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
+        g.addLog(`${u.kind === 'deadknight' ? '屍騎士' : '屍者'}となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
       Funeral.addRemains(g, r.id, rest().x, rest().y);
     }
@@ -3006,8 +3100,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 6, life: 5 });
     g.play('dodge', u.x, u.y, 0.6);
   }
-  // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
-  if (u.kind === 'deadknight' && byHand) {
+  // 行方知れずの騎士の屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。集落の騎士が起き上がった屍騎士は、ほかの起き上がった住民と同じく骨が残る（上）。
+  if (u.kind === 'deadknight' && u.rid == null && byHand) {
     if (Funeral.addKnightCorpse(g, rest().x, rest().y)) u.corpse = true;
     const mk = g.world.history.knights.find((o) => o.fate === 'missing');
     g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);

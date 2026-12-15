@@ -101,6 +101,8 @@ export interface LifeNote {
 export interface Down {
   t: number;
   by: string;
+  /** 主に倒された時、その主の場所の ID。 */
+  lordSite?: number;
   raise: number;
   who?: number;
   /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎フレーム downed.ts が求める。 */
@@ -119,6 +121,10 @@ export interface Down {
 
 export interface Resident {
   id: number;
+  /** 聖都の住民の役目（設計書 §56）。聖都の外の住民は持たない。姿は job で描く。 */
+  role?: import('./holy').HolyRole;
+  /** 門前に身を寄せた日（聖都に着いた流れ者。家を得て町の人になれば消える。§56）。 */
+  newDay?: number;
   /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
   sid: number;
   /** 旅（開拓・移り住み・流れ者）。 */
@@ -294,6 +300,8 @@ export interface Corpse {
   work?: number;
   /** 行方知れずの騎士の亡骸。 */
   knight?: boolean;
+  /** 集落の騎士の亡骸が着けていた剣と鎧の段（倒れた時のまま描く。主人公の騎士は、続けた後も前の体の物で）。 */
+  gear?: { sword: number; armor: number };
   /** 主人公が運んできた（住民の言葉に出る）。 */
   byBody?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
@@ -310,7 +318,7 @@ export interface Corpse {
 
 /** 遊んでいる間に起きたこと（住民の言葉と流れ者の身の上の元。設計書 §15 の 5・§19）。 */
 export interface Deed {
-  kind: 'buried' | 'risen' | 'slain' | 'defiled' | 'purified' | 'fell' | 'missing' | 'altar' | 'bones' | 'cleanse';
+  kind: 'buried' | 'risen' | 'slain' | 'defiled' | 'purified' | 'fell' | 'missing' | 'altar' | 'pyre' | 'bones' | 'cleanse';
   day: number;
   rid?: number;
   sid?: number;
@@ -319,8 +327,10 @@ export interface Deed {
   by?: string;
   /** した人の住民 ID（その人が自分のことを人ごとのように語らないため）。 */
   byRid?: number;
-  /** 祭壇を砕いたのが騎士でなく、見張りを率いた見張りだった。 */
+  /** 主を討ったのが騎士でなく、見張りを率いた見張りだった。 */
   byWatch?: true;
+  /** 主を討った騎士の脇に主人公がいた（斬り合いに加わった。噂で「一人で」と言わない）。 */
+  withHero?: true;
   /** 主人公がした事なら、その時の主人公（住民の言葉で呼び方を分ける。§31）。 */
   hero?: DeedHero;
 }
@@ -392,10 +402,8 @@ export interface Trip {
   ty: number;
   /** 開拓の行き先が浄化した廃村なら、その場所 ID。 */
   siteId?: number;
-  /** 主人公の後をついて歩いている（案内・護衛）。 */
+  /** 主人公の後をついて歩いている（道中を守ってもらう）。 */
   follow?: boolean;
-  /** 門の外で迎え入れを待っている集落（流れ者）。 */
-  waitAt?: number;
   /** 夜をしのいでいる集落。 */
   shelter?: number;
   /** 夜に聖堂へ逃げている途中（逃げ始めたら、主人公から離れても聖堂まで逃げ切る）。 */
@@ -418,7 +426,7 @@ export interface Trip {
   camp?: boolean;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch' | 'market';
 
 export interface Task {
   kind: TaskKind;
@@ -555,6 +563,8 @@ export interface Undead {
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
   rid?: number;
+  /** 集落の騎士が起き上がった屍騎士の、亡骸と共にあった剣と鎧の段（絵だけ。強さは変えない）。 */
+  gear?: { sword: number; armor: number };
   /** 土地ごとの変わり種。 */
   variant?: UndeadVariant;
   /** 枝絡み：木の間に潜んでいる。 */
@@ -673,14 +683,12 @@ export type GearSlot = keyof Gear;
 
 export interface Channel {
   /** 第6段階で、住民の仕事（§26 E）を足した：耕す・刈る・伐る・割る・捌く・建てる・打つ・手当て・弔う・清める・見守る・鐘。 */
-  kind: 'salvage' | 'altar' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
+  kind: 'salvage' | 'pyre' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
   /** 打つ物（forge）。 */
   slot?: GearSlot;
   level?: number;
   /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
-  /** 穢れの元を鎮める（altar。打ち砕かず、ひざまずいて祈る。設計書 §51）。 */
-  quell?: boolean;
   t: number;
   total: number;
   /** 弔う亡骸（bury。弔い始めに弔いの場へ下ろす）。 */
@@ -715,8 +723,12 @@ export interface SiteState {
   stone: number;
   /** 番人を出した日（1 日に 1 度だけ出る）。 */
   guardDay: number;
-  /** 祭壇の主を倒した日（その日のうちに祭壇を壊せる。翌日にはまた現れる）。 */
+  /** 祭壇の主を倒した日（その日のうちは主が現れない）。 */
   lordDownDay: number;
+  /** 倒れた主の骸（火に送られるまで残る。§51）。 */
+  remains?: LordRemains | null;
+  /** 主の骸を火に送った焼け跡（弔った場所の印。新しい三つまで残す）。rot は組んだ薪の向き、day は燃え尽きた日（燻る間を数える）。 */
+  scorch?: { x: number; y: number; rot: number; day: number }[];
   /** 穢れの広がり（祭壇からの半径）。 */
   blight?: number;
   /** 穢れの樹を倒した（二度と生えない。設計書 §28）。 */
@@ -727,12 +739,29 @@ export interface SiteState {
   defiled?: number;
   /** 穢れ 0..100（§20）。 */
   miasma?: number;
-  /** 鎮まりかけ（祭壇は砕かれたが、穢れが 25 以上残る）。 */
+  /** 鎮まりかけ（主が討たれたが、穢れが 25 以上残るか、主の骸がまだ火に送られていない）。 */
   calming?: boolean;
   /** 報酬が祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
   rewardLeft?: boolean;
   /** 一度でも浄化された（拾える資材は最初の一度だけ置く）。 */
   everPurified?: boolean;
+}
+
+/** 倒れた主の骸（§51）。 */
+export interface LordRemains {
+  x: number;
+  y: number;
+  /** 倒れた向き（ワールドの角）。 */
+  rot: number;
+  /** 特別な場所の主（色と大きさ）。 */
+  boss?: SpecialId;
+  /** 火に送った時に下がる穢れ（討った時に決める。祭壇を砕いていた頃と同じ所まで下がる）。 */
+  share: number;
+  /** 火に送ってからの秒（火を付けるまでは無い）。 */
+  pyre?: number;
+  /** 火を付けた者の名と住民 ID（NPC の騎士。無ければプレイヤー）。 */
+  by?: string;
+  byRid?: number;
 }
 
 /** 廃村の瓦礫（鉄が埋もれている）。 */
@@ -768,7 +797,7 @@ export interface Site {
   y: number;
   r: number;
   purified: boolean;
-  /** 穢れの元の立つ所（墓所と特別な場所では、まだ祭壇がここに立つ）。 */
+  /** 穢れの元の立つ所（墓所では祭壇、特別な場所と歴史の場所では真ん中の目印。崩れた大橋だけは岸辺の鎮める所）。 */
   sourceX: number;
   sourceY: number;
   /** 特別な場所の種類（特別な場所・歴史の場所）。 */
@@ -777,7 +806,7 @@ export interface Site {
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
-  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇が穢れの元の役をする）。 */
+  /** 廃村の穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ。特別な場所と歴史の場所は目印が穢れの元（world/source.ts の markSource）、墓所はまだ祭壇。 */
   source?: MiasmaSource;
 }
 
@@ -867,7 +896,9 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** 柵の輪の段（RING_RADII の添え字）。 */
+  /** これまでに立てた柵の輪の半径（小さい順）。ringLv・ringGrow・壁の ringLv はその添え字。 */
+  ringRadii: number[];
+  /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */
   ringGrow?: number;
@@ -881,13 +912,17 @@ export interface Settlement {
    * 夜襲も大群も来ず、落ちない（いまの段階）。
    */
   holy?: boolean;
+  /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§56）。 */
+  marketDay?: number;
+  /** その日に市へ運んでいる農夫（§56）。 */
+  marketRid?: number;
+  /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §56）。 */
+  mend?: { id: number; work: number };
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;
   /** 見張り台・石壁の上から射る矢の数（狩人が昼に木材から作る。§36）。資材とは別に数え、交易や運搬はしない。 */
   arrows?: number;
-  /** 主人公が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
-  priority: BuildingType | null;
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
@@ -933,6 +968,9 @@ export interface Settlement {
   knightGoneDay?: number;
   /** 最後に人狼が人を襲った夜（その日。噂のもと。設計書 §28）。 */
   wolfDay?: number;
+  /** 獣に人を奪われて、守り手が獣を待ち構えている間に奪われた人の数と、最後に奪われた夜（遠くの集落。設計書 §28）。 */
+  wolfLost?: number;
+  wolfLostDay?: number;
 }
 
 /** その年の名前の候補になる出来事（設計書 §27）。年ごとに rank が一番小さく、早い物が名前になる。 */
@@ -1006,8 +1044,8 @@ export interface NpcKnight {
   rid?: number;
   /** 主人公と共に、祭壇の主と本当に斬り合っている場所 ID（§26 J）。 */
   duel?: number;
-  /** 祭壇を砕いている秒。 */
-  breakT?: number;
+  /** 討った主の骸に木を積んでいる秒（§51）。 */
+  pyreT?: number;
   /** 連れていく見張りの数（§26 J）。 */
   escort?: number;
   /** 最後に祭壇に挑んだ日。 */

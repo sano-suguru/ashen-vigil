@@ -20,6 +20,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
 import * as Wx from './weather';
+import { lordDeathText, lordSiteNear } from './expedition';
 
 // 毎フレーム使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
@@ -102,12 +103,17 @@ export function canFall(g: Game, r: Resident, by: string): boolean {
 const FALL_CRY = ['うっ…！', 'ぐあっ…', 'やられた…！', '足が…！', 'まだ…', ''];
 const WEAK_CRY = ['助けてくれ…', '誰か…', 'ここだ…', '置いて行かないでくれ…', '…', '血が…止まらない…'];
 
+/** 主に倒されたなら、その主の場所の ID（死因を、倒れた後に動かされても倒された場所で言うため）。 */
+function lordSiteAt(g: Game, by: string, x: number, y: number): number | undefined {
+  return by === 'sourcelord' ? lordSiteNear(g, x, y)?.id : undefined;
+}
+
 /** 住民が倒れ伏す（体力が尽きた）。最大体力を減らし、狙っていた屍者は狙い直す。 */
 export function fall(g: Game, r: Resident, by: string): void {
   Watch.dropResident(g, r); // 高い所で倒れた者は、登り口に落ちる
   r.hp = 0;
   r.cut = Math.min(100 * (1 - DOWN.minCap), (r.cut ?? 0) + 100 * DOWN.cut);
-  r.down = { t: DOWN.bleed, by, raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) };
+  r.down = { t: DOWN.bleed, by, lordSite: lordSiteAt(g, by, r.x, r.y), raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) };
   trailLast.delete(r); // 前に倒れた時の跡から筋をつながない
   r.task = null;
   r.attackT = 0;
@@ -131,7 +137,7 @@ export function bodyFall(g: Game, by: string): void {
   Watch.dropHero(g);
   k.hp = 0;
   k.cut = Math.min(k.maxHp * (1 - DOWN.minCap), (k.cut ?? 0) + k.maxHp * DOWN.cut);
-  k.down = { t: DOWN.heroBleed, by, raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0, lie: k.facing }, callT: 0 };
+  k.down = { t: DOWN.heroBleed, by, lordSite: lordSiteAt(g, by, k.x, k.y), raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0, lie: k.facing }, callT: 0 };
   trailLast.delete(k); // 前に倒れた時の跡から筋をつながない
   k.action = 'none';
   k.actionT = 0;
@@ -212,20 +218,25 @@ function residentDies(g: Game, r: Resident, cause: string): void {
 const DEATH_OF: Record<string, string> = {
   zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた',
   worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
-  altarlord: '祭壇の主に打ち倒された', wraith: '死霊に命を啜られた',
+  wraith: '死霊に命を啜られた',
+  // 主（sourcelord）に打ち倒された時は、場所と主の名前で言う（lordDeathText）。
 };
-/** 倒れたまま死んだ時の死因。bled は血を流し尽くした（倒れている間に打たれたのは、ふつうの死因のまま）。 */
-export function causeOf(by: string, bled: boolean): string {
-  const first = DEATH_OF[by] ?? '倒れた';
+/**
+ * 倒れたまま死んだ時の死因。bled は血を流し尽くした（倒れている間に打たれたのは、ふつうの死因のまま）。
+ * 主に倒された者が引きずられ・這って場所を離れても、倒した主の場所で言う（d.lordSite）。
+ */
+export function causeOf(g: Game, by: string, bled: boolean, d: Down | undefined, x: number, y: number): string {
+  const lordSite = bled && d?.lordSite != null ? g.world.sites[d.lordSite] : undefined;
+  const first = by === 'sourcelord' ? lordDeathText(g, lordSite ?? lordSiteNear(g, x, y)) : DEATH_OF[by] ?? '倒れた';
   return bled ? `${first}。倒れたまま、血を流し尽くした` : first;
 }
 
 /** 倒れている者が、また打たれた（死ぬ）。by はとどめを刺した者（死因はそれで言う）。 */
 export function struckDown(g: Game, r: Resident, by = r.down?.by ?? 'zombie'): void {
-  residentDies(g, r, causeOf(by, false));
+  residentDies(g, r, causeOf(g, by, false, r.down, r.x, r.y));
 }
 export function bodyStruckDown(g: Game, by = g.body.down?.by ?? 'zombie'): void {
-  bodyDies(g, causeOf(by, false));
+  bodyDies(g, causeOf(g, by, false, g.body.down, g.body.x, g.body.y));
 }
 
 // ---- 毎フレーム ----
@@ -263,7 +274,7 @@ export function update(g: Game, dt: number): void {
     d.since += dt;
     bleed(g, d, r.x, r.y, r.heading, dt);
     d.t -= dt;
-    if (d.t <= 0) { residentDies(g, r, causeOf(d.by, true)); continue; }
+    if (d.t <= 0) { residentDies(g, r, causeOf(g, d.by, true, d, r.x, r.y)); continue; }
     d.safe = guarded(g, r.x, r.y, r.id);
     dropClaim(g, d, r.x, r.y, dt);
     if (d.who === HERO && g.body.grip !== r.id) d.who = undefined;
@@ -320,7 +331,7 @@ export function bodyUpdate(g: Game, dt: number, mx: number, my: number): void {
   bleed(g, d, k.x, k.y, k.facing, dt);
   d.t -= dt;
   if (d.callT > 0) d.callT = Math.max(0, d.callT - dt);
-  if (d.t <= 0) { bodyDies(g, causeOf(d.by, true)); return; }
+  if (d.t <= 0) { bodyDies(g, causeOf(g, d.by, true, d, k.x, k.y)); return; }
   k.moving = false;
   const len = Math.hypot(mx, my);
   // 傷を縛られている間は這わない（手当てを受ける）。向かってくる者を待つ間は這える。

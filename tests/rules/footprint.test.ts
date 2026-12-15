@@ -1,5 +1,6 @@
 // 模型の上から見た形（足あと）の表が、いまの模型と合っているか（設計書 §31「絵とマス」）。
 // 模型を作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
+import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { BUILDING_SCALE, PROP_SCALE } from '../../src/game/constants';
@@ -216,7 +217,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
   test('場所の祭壇と穢れの元は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
     const g = newGame();
     const w = g.world;
-    const altar = w.sites.find((s) => !s.source)!;
+    const altar = w.sites.find((s) => !hasSourceThing(s))!;
     const k = w.cellOf(altar.sourceX, altar.sourceY);
     expect(w.baseNav[k]).toBe(N_BLOCK);
     expect(residentPassable(w, k)).toBe(false);
@@ -224,12 +225,13 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(altar.sourceX + Math.cos(a) * 28, altar.sourceY + Math.sin(a) * 28)])) near = true;
     expect(near).toBe(true);
     // 穢れの元（町の目印）は目印の形のとおりに塞ぎ（祭壇の台は足さない）、その前に立てる所がある。
-    const sources = w.sites.filter((s) => s.source);
+    const sources = w.sites.filter((s) => hasSourceThing(s));
     expect(sources.length).toBeGreaterThan(0);
     for (const s of sources) {
       const f = w.sourceFront(s);
       expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)])).toBe(true);
-      expect(Math.hypot(f.x - s.sourceX, f.y - s.sourceY)).toBeLessThan(80);
+      // 町の目印・聖堂の跡はすぐ前に立てる。場所の目印は大きく中を囲む物もあるので、模型の外に立つ（調べられることは source.test.ts）。
+      if (s.source) expect(Math.hypot(f.x - s.sourceX, f.y - s.sourceY)).toBeLessThan(80);
     }
   });
 

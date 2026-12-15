@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { buildModel, type ModelName } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 import { rafterHold, rafters, shingleCourses } from '../../src/render/stack';
-import { BUILDING_SCALE } from '../../src/game/constants';
+import { BUILDING_SCALE, CATHEDRAL_BODY } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
   // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
@@ -90,6 +90,12 @@ describe('斜面に削って焼く板屋根', () => {
     for (let i = 1; i + 1 < raft.length; i++) expect(at(raft[i])).toBeGreaterThan(at((raft[i] + raft[i + 1]) / 2));
     // ほかの削る屋根（と、屋根の崩れた水車小屋）は、選んだ時だけ。
     for (const [name, v] of [['storehouse', 0], ['smithy', 1], ['townmark', 0]] as [ModelName, number][]) expect(buildModel(name, v).shingleRoof!.rafters).toBeFalsy();
+  });
+
+  test('聖都の町家の板屋根も、棟が垂木の所で波打つ（スレートの町家は焼く時に削らない）', () => {
+    // 型 1・2 は板屋根、0 はスレート。
+    for (const v of [1, 2]) expect(buildModel('townhouse', v).shingleRoof!.rafters).toBe(true);
+    expect(buildModel('townhouse', 0).shingleRoof).toBeUndefined();
   });
 });
 
@@ -276,5 +282,97 @@ describe('井戸', () => {
       for (const slip of [r.slipLo, r.slipHi]) expect(small && slip[1] > slip[0], `${name}:${v}`).toBe(false);
       if (name === 'well') expect(small).toBe(true);
     }
+  });
+});
+
+describe('大聖堂の屋根', () => {
+  const m = buildModel('cathedral', 0);
+  // 模型の中の本体の置き場所（基壇の張り出しと高さ）。身廊の屋根は本体の x 22..44・y 22..92、棟は x 33。
+  const P = CATHEDRAL_BODY.x;
+  const slateTop = (x: number, y: number): number => {
+    for (let z = m.h - 1; z > CATHEDRAL_BODY.z; z--) {
+      const v = m.get(x + P, y + P, z);
+      if (v && matOf(v) === MAT.slate) return z;
+    }
+    return -1;
+  };
+
+  test('身廊の段の縁は、風上の西を向く斜面ほど所々ずれて、一直線に揃わない', () => {
+    // 斜面の各列（x）で、棟に沿ってその列のふつうの高さより一つ高い所（棟側の段のスレートがずれて重なった所）の数。
+    // 塔と抜けた柱間の間（y 50..58）で見る。
+    const jogs = (xs: number[]): number => {
+      let n = 0;
+      for (const x of xs) {
+        const hs = [...Array(9).keys()].map((i) => slateTop(x, 50 + i));
+        const base = Math.min(...hs);
+        n += hs.filter((h) => h > base).length;
+      }
+      return n;
+    };
+    const west = jogs([24, 25, 26, 27, 28, 29, 30, 31]), east = jogs([35, 36, 37, 38, 39, 40, 41, 42]);
+    expect(west).toBeGreaterThan(8);
+    expect(west).toBeGreaterThan(east * 1.5);
+  });
+
+  test('身廊の棟瓦は棟に並び、抜けた柱間に近い所だけ飛んでいる', () => {
+    const cap = slateTop(33, 80);
+    for (let y = 78; y <= 82; y++) expect(slateTop(33, y), `${y}`).toBe(cap);
+    let gone = 0;
+    for (let y = 72; y <= 76; y++) if (slateTop(33, y) < cap) gone++;
+    expect(gone).toBeGreaterThan(0);
+  });
+
+  test('身廊の屋根の表は、苔や煤の付いた所もスレートの印を持つ', () => {
+    for (let y = 50; y <= 58; y++)
+      for (let x = 23; x <= 43; x++) {
+        let z = m.h - 1;
+        while (z > 0 && !m.get(x + P, y + P, z)) z--;
+        expect(matOf(m.get(x + P, y + P, z)), `${x},${y},${z}`).toBe(MAT.slate);
+      }
+  });
+});
+
+describe('聖都の寄棟と急な切妻のスレート屋根', () => {
+  test('市の館の寄棟は、端の面の段の縁を揃えたまま（稜線をぎざぎざにしない）', () => {
+    const m = buildModel('markethall', 0);
+    // 屋根の外枠（x 0..43・y 1..23、軒の高さ 21、勾配 1.25、寄棟 1.25）。roof() と同じ式で各柱の表の高さを出す。
+    const top = (x: number, y: number): number => {
+      const t = y - 1, l = x;
+      const d = Math.min(Math.min(t, 22 - t), Math.min(l, 43 - l) * 1.25);
+      return 21 + Math.floor(d * 1.25 + 1e-6);
+    };
+    let ends = 0;
+    for (let y = 2; y <= 22; y++)
+      for (let x = 1; x <= 42; x++) {
+        if (top(x, y) === top(21, y)) continue; // 長い斜面
+        ends++;
+        let z = m.h - 1;
+        while (z > 0 && !m.get(x, y, z)) z--;
+        expect(z, `${x},${y}`).toBe(top(x, y));
+      }
+    expect(ends).toBeGreaterThan(50);
+  });
+
+  test('市の館の寄棟も、棟（端の面の間）に棟瓦が並ぶ', () => {
+    const m = buildModel('markethall', 0);
+    // 棟は y 12、高さ 34（軒 21 + 11 × 1.25）。端の面の間は x 9..34、鐘の小塔は x 19..23。
+    for (let x = 10; x <= 17; x++) expect(m.get(x, 12, 35), `${x}`).toBeTruthy();
+  });
+
+  test('小礼拝堂の急な屋根も、風上の西の斜面ほど段の縁にスレートが一枚載る', () => {
+    const m = buildModel('oratory', 0);
+    // 屋根は x 3..22・y 4..34、棟は x 12.5。棟に沿って、列のふつうの高さより高い所を数える（鐘楼の下の南の端は除く）。
+    const surf = (x: number, y: number): number => { let z = m.h - 1; while (z > 0 && !m.get(x, y, z)) z--; return z; };
+    const extra = (xs: number[]): number => {
+      let n = 0;
+      for (const x of xs) {
+        const hs = [...Array(20).keys()].map((i) => surf(x, 6 + i));
+        n += hs.filter((h) => h > Math.min(...hs)).length;
+      }
+      return n;
+    };
+    const west = extra([5, 6, 7, 8, 9, 10]), east = extra([15, 16, 17, 18, 19, 20]);
+    expect(west).toBeGreaterThan(6);
+    expect(west).toBeGreaterThan(east * 1.5);
   });
 });
