@@ -71,6 +71,7 @@ function dodgeFrame(d: Dodge, facing: number): number {
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Oath from '../game/oath';
+import * as DeathMoment from '../game/deathmoment';
 import * as Funeral from '../game/funeral';
 import * as Notice from '../game/notice';
 import * as Brawl from '../game/brawl';
@@ -1005,6 +1006,7 @@ export class Renderer {
         moon: dk * byWeather(wxw, MOON_WEATHER) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
+        grey: DeathMoment.now(g).grey,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
         flow,
@@ -1022,6 +1024,16 @@ export class Renderer {
       if (g.lightning > 0) {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      }
+      // 主人公が死んだ瞬間の色抜き（強さは WebGL の仕上げと同じ。灰の温かみと周辺を暗くする分は付けない）。
+      const grey = DeathMoment.now(g).grey;
+      if (grey > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'saturation';
+        ctx.globalAlpha = grey;
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.restore();
       }
       this.drawVignette();
       pm('闇（エフェクト：切）');

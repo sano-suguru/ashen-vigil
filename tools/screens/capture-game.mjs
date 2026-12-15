@@ -24,7 +24,7 @@ const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
   c: ['36_commoner', '37_self_page', '38_work_farm', '39_proposal', '42_new_jobs', '43_life_review'],
-  d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
+  d: ['44_oath', '45_sworn_knight', '46_knight_death', '46b_knight_death_late', '47_knight_review'],
   e: ['48_all_fallen', '49_ruin_camp', '50_resettled', '51_drifter_choice', '52_drifter_start'],
   f: ['53_gate_day', '54_gate_night', '55_gate_ajar', '56_stone_gate_day', '57_stone_gate_night'],
 };
@@ -835,6 +835,10 @@ async function oath(b, errs) {
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'd', '46_knight_death')) return;
+  // 46b. 死んだ瞬間の見せ方を見終える頃（振り返りが開く少し前。亡骸へ寄り、色が抜けきる）。撮影はこま数が少なく、死んでからの秒が実時間より遅れるので、手で進める。
+  await p.evaluate(async () => { const D = await import('/src/game/deathmoment.ts'); window.__av.game.lifeOverT = D.DEATH_HOLD * 0.85; });
+  await p.waitForTimeout(400);
+  if (await shot(p, 'd', '46b_knight_death_late')) return;
   // 47. 騎士として生きた一生の振り返り
   await p.waitForTimeout(3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });

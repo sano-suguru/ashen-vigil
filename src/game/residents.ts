@@ -4,9 +4,9 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, 
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_, residentPassable = residentPassable_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
@@ -22,7 +22,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -181,8 +181,10 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   // 水の中では足が重い。
   const sp = w.wadeSpeed(r.x, r.y);
   dx *= sp; dy *= sp;
-  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
+  // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  if (trapped) { const o = outward(w, r.x, r.y, dx, dy); if (o) [dx, dy] = o; } // 近くに立てるマスがなければ、行き先へ向かって出る
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;
@@ -3177,6 +3179,9 @@ export function openingScene(g: Game): void {
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
+  // 柵のない村の見張りは、柵の線（何もない野）でなく、夜に皆が籠もる聖堂の戸口の前に立つ。
+  const ch = Watch.fenced(g, s) ? undefined : chapelOf(g, s);
+  if (ch && isStanding(ch)) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
   return { x: s.x + Math.cos(a) * (ringR(s) - 22), y: s.y + Math.sin(a) * (ringR(s) - 22) };
@@ -3613,7 +3618,7 @@ export function onPost(r: Resident): boolean {
 
 /** 大人 n 人（主人公も入れる）の集落に置く見張りの目安。 */
 export function watchWant(n: number): number {
-  return n >= 5 ? Math.floor(n / 4) : 0;
+  return n >= GUARD_FROM ? Math.floor(n / 4) : 0;
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
@@ -3707,7 +3712,7 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     if (at && near(at.x, at.y)) return true;
   }
   for (const a of g.animals) if (near(a.x, a.y)) return true;
-  // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  // 屍者も（幹の中に描かれる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }
