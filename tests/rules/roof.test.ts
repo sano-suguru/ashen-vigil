@@ -91,6 +91,12 @@ describe('斜面に削って焼く板屋根', () => {
     // ほかの削る屋根（と、屋根の崩れた水車小屋）は、選んだ時だけ。
     for (const [name, v] of [['storehouse', 0], ['smithy', 1], ['townmark', 0]] as [ModelName, number][]) expect(buildModel(name, v).shingleRoof!.rafters).toBeFalsy();
   });
+
+  test('聖都の町家の板屋根も、棟が垂木の所で波打つ（スレートの町家は焼く時に削らない）', () => {
+    // 型 1・2 は板屋根、0 はスレート。
+    for (const v of [1, 2]) expect(buildModel('townhouse', v).shingleRoof!.rafters).toBe(true);
+    expect(buildModel('townhouse', 0).shingleRoof).toBeUndefined();
+  });
 });
 
 describe('一層の屋根', () => {

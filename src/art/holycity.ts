@@ -766,7 +766,7 @@ function burnOut(m: VoxelModel, S: number, wallTop: number): void {
  * 町家の屋根の揺らぎ。どれもこの家の事情から付ける（棟は南北に通り、斜面は東と西を向く）。
  * - 棟のたわみ：古い家で、棟木が支えのない中ほどで下がる。傾いた家ほど深い。
  * - ずれた屋根材：傾いて下がった側の斜面ほど、スレートが段の縁からずれて一つ先まで重なる。
- *   板屋根は焼く時に斜面へ削り（村の倉庫と同じ）、下がった側の軒の板が中ほどでずり下がる。
+ *   板屋根は焼く時に斜面へ削り（村の倉庫と同じ）、下がった側の軒の板が中ほどでずり下がる。棟の線は型1の民家と同じく、手で据えた垂木の所で支えて波打つ。
  * - 煙突の下：煤の筋が棟から軒へ流れる。
  * - 裏（北の妻寄り）：裏の小路は日が当たらず、軒寄りに苔が付く。
  * 屋根の外枠（当たり）を広げないよう、どれも屋根のある柱の中で足し引きする。
@@ -781,7 +781,7 @@ function townhouseRoof(m: VoxelModel, r: RoofSpec, info: RoofInfo, kind: 'slate'
   if (kind === 'shingle') {
     // 下がった側の軒の板が、たわんだ中ほどでずり下がる。
     const slip: [number, number] = [ya + 1 + Math.floor(hh(1, 2, 3, s) * 3), yb - 1 - Math.floor(hh(2, 3, 4, s) * 3)];
-    m.shingleRoof = fineShingleRoof(r, info, down < 0 ? slip : [0, 0], down > 0 ? slip : [0, 0], 17 + (s % 11));
+    m.shingleRoof = fineShingleRoof(r, info, down < 0 ? slip : [0, 0], down > 0 ? slip : [0, 0], 17 + (s % 11), true);
   }
   // 棟のたわみ：中ほどの棟寄りの層を、たわみの深さだけ除く。
   const depth = Math.abs(lean) >= 2 ? 2 : 1;
@@ -867,7 +867,7 @@ function townhouseWhole(v: number): VoxelModel {
     top = zh;
   }
   // 屋根：棟を南北に通し、妻を通りへ。
-  const rs: RoofSpec = { x0: x0 - 1, y0: fy0 - 1, x1: x1 + 1, y1: fy1 + 1, z0: top, axis: 'y', slope: 1.45, color: roofColor(roofK, S, 0.3) };
+  const rs: RoofSpec = { x0: x0 - 1, y0: fy0 - 1, x1: x1 + 1, y1: fy1 + 1, z0: top, axis: 'y', slope: 1.45, color: roofColor(roofK, S, 0) };
   const ri = roof(m, rs);
   const chx = (v % 2) ? x0 + 1 : x1 - 2;
   townhouseRoof(m, rs, ri, roofK, S + 9, thDims(v).lean, { x0: chx, y0: fy0 + 3, x1: chx + 1, y1: fy0 + 4 });
