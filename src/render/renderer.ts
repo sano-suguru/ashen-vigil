@@ -135,6 +135,8 @@ const FIRE_SHADOW_ARC = Math.PI / 8, FIRE_SHADOW_STEP = 0.2;
 const BED_U = 0.5, BED_V = 0.5, BED_Z = 4;
 /** 場面の鴉の描く大きさ（模型に掛ける）。 */
 const CROW_SCALE = 1.3;
+/** 主の骸を送る井桁の薪の高さ（骸と炎はこの上に置く。art/models.ts の lordPyre）。 */
+const PYRE_BED_Z = 4;
 /** 主の骸に火が付いてから、その場所の鴉が飛び去りきるまでの秒。 */
 const CROW_FLEE = 2.4;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
@@ -1531,6 +1533,13 @@ export class Renderer {
       if (!puff || !v || !seen) continue;
       if (forging) this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (10 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
       else this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (7 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'idle' });
+    }
+    // 主の骸を送る火（設計書 §51）：太い煙が上り、火の粉が跳ねる。火の強さに合わせて増え、燠になると煙だけ細く残る。
+    for (const st of g.world.sites) {
+      const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
+      if (fire <= 0 || !columnSeen(rm!.x, rm!.y, 140, 0, (hearthReach + 40) * cam.zoom)) continue;
+      if (rng() < dt * (low ? 7 : 14) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 16, y: rm!.y + (rng() - 0.5) * 8, z: 14 * fire, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
+      if (!smokeOnly && rng() < dt * (low ? 8 : 16) * fire) this.motes.push({ x: rm!.x + (rng() - 0.5) * 18, y: rm!.y + (rng() - 0.5) * 8, z: 6 + rng() * 8, vx: (rng() - 0.5) * 12, vy: (rng() - 0.5) * 8, vz: 20 + rng() * 26, life: 0, max: 0.8 + rng() * 1.4, kind: 'ember' });
     }
     // 祭壇ができる手前まで穢れた場所（設計書 §41）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
     // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い。§15）から選ぶ。
@@ -3922,10 +3931,19 @@ export class Renderer {
     let sp: Sprite = undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
     if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
     const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
-    if (gone < 1) this.drawSprite(sp, rm.x, rm.y, lifted ? 2 : 0, 1 - gone, false, look?.scale ?? 1);
+    const z = lifted ? PYRE_BED_Z : 0, sc = look?.scale ?? 1;
+    // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
+    if (gone < 1) {
+      this.drawRim(sp, rm.x, rm.y, z, z, sc, 0.55 * (1 - gone), 'rgb(150,142,126)');
+      this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, sc);
+    }
     if (fire <= 0) return;
-    const c = Math.cos(cam.angle + rm.rot), sn = Math.sin(cam.angle + rm.rot);
-    for (let i = -1; i <= 1; i++) this.flame(rm.x + c * i * 8, rm.y + sn * i * 4, 3, time * (1 + i * 0.13) + i * 2.1, (1 + 1.1 * fire) * (i === 0 ? 1.15 : 0.85));
+    // 炎は井桁の長い向きに沿って五つ並べ、真ん中ほど高く、燃え上がるほど大きくする。
+    const a = cam.angle + rm.rot, c = Math.cos(a), sn = Math.sin(a);
+    for (let i = -2; i <= 2; i++) {
+      const mid = 1 - Math.abs(i) * 0.22;
+      this.flame(rm.x + c * i * 7, rm.y + sn * i * 7, PYRE_BED_Z, time * (1 + i * 0.11) + i * 2.1, (1.2 + 1.8 * fire) * mid);
+    }
   }
 
   /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */
@@ -3951,10 +3969,10 @@ export class Renderer {
   }
 
   /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。bz は台に隠れる切り口を測る高さ（drawSprite と同じ、水に沈めない高さ）。 */
-  private drawRim(sp: Sprite, x: number, y: number, z: number, bz: number, scale: number, alpha = 1): void {
+  private drawRim(sp: Sprite, x: number, y: number, z: number, bz: number, scale: number, alpha = 1, color?: string): void {
     const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
-    const rim = rimOf(sp.canvas), o = Math.max(1, Math.round(k));
+    const rim = rimOf(sp.canvas, color), o = Math.max(1, Math.round(k));
     // 手前の持ち上がった台に隠れた下の方には、縁も描かない（drawSprite と同じ切り口で。縁は一画素外へはみ出すので、その分広く測る）。
     const edge = this.cam.buryEdge(x, y, bz, Math.max(sp.ax, sp.canvas.width - sp.ax) * k + o);
     if (edge) this.clipAbove(edge);
@@ -5671,20 +5689,22 @@ function pixelLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: nu
   }
 }
 
-const rimCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const rimCache = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
 
 /** 縁取りの色の形（狙う敵の縁。飛び道具の落ちる所の目印と同じ金）。 */
-function rimOf(src: HTMLCanvasElement): HTMLCanvasElement {
-  let w = rimCache.get(src);
+function rimOf(src: HTMLCanvasElement, color = 'rgb(224,192,112)'): HTMLCanvasElement {
+  let byColor = rimCache.get(color);
+  if (!byColor) rimCache.set(color, (byColor = new WeakMap()));
+  let w = byColor.get(src);
   if (w) return w;
   w = document.createElement('canvas');
   w.width = src.width; w.height = src.height;
   const c = w.getContext('2d')!;
   c.drawImage(src, 0, 0);
   c.globalCompositeOperation = 'source-in';
-  c.fillStyle = 'rgb(224,192,112)';
+  c.fillStyle = color;
   c.fillRect(0, 0, w.width, w.height);
-  rimCache.set(src, w);
+  byColor.set(src, w);
   return w;
 }
 

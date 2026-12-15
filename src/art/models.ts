@@ -749,38 +749,42 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /**
- * 主の骸を送る火（設計書 §51）。v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く）、v1 は燃え尽きた後に残る灰の塚。
- * 長い向きは x（骸の頭から足の向き）。
+ * 主の骸を送る火（設計書 §51）。v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）、
+ * v1 は燃え尽きた後に残る灰の塚。長い向きは x（骸の頭から足の向き）。
+ * 主の骸は大きく、薪が隠れて「積んで火を付けた」ことが見えなくなるので、骸より一回り大きく組み、明るい木口を縁に並べる。
  */
 function lordPyre(v: number): VoxelModel {
-  const m = new VoxelModel(38, 24, 5);
-  const cx = 18.5, cy = 11.5;
+  const m = new VoxelModel(50, 32, 6);
+  const cx = 24.5, cy = 15.5;
+  const log = (x: number, y: number, z: number, end: boolean) => m.put(x, y, z, end ? jit(0xb08a58, x, y, z, 0.07) : woodC(x, y, z));
   if (v === 0) {
-    // 下の段は長い薪を x に、上の段は短い薪を y に渡す。骸より一回り大きく組み、縁から薪の端がのぞく。
-    for (let j = 0; j < 5; j++) {
-      const y = 2 + j * 5;
-      for (let x = 1; x <= 36; x++) for (const dy of [0, 1]) m.put(x, y + dy, 0, jit(pick(C.bark, x, y + dy, 0), x, y + dy, 0, 0.08));
-      for (const x of [1, 36]) for (const dy of [0, 1]) m.put(x, y + dy, 0, jit(0x8a7048, x, y, 0, 0.06));
-    }
-    for (let i = 0; i < 7; i++) {
-      const x = 3 + i * 5;
-      for (let y = 0; y <= 23; y++) for (const dx of [0, 1]) m.put(x + dx, y, 1, jit(pick(C.bark, x + dx, y, 1), x + dx, y, 1, 0.08));
-      for (const y of [0, 23]) for (const dx of [0, 1]) m.put(x + dx, y, 1, jit(0x7a6240, x, y, 1, 0.06));
+    // 長い薪（x 向き）と短い薪（y 向き）を二段ずつ交互に渡す。薪は太さ 2。
+    for (let layer = 0; layer < 4; layer++) {
+      const along = layer % 2 === 0;
+      for (let k = 0; k < (along ? 6 : 8); k++) {
+        const off = along ? 2 + k * 5 + (layer >> 1) * 2 : 2 + k * 6 + (layer >> 1) * 3;
+        for (let t = 0; t < (along ? 50 : 32); t++)
+          for (const d of [0, 1]) {
+            const x = along ? t : off + d, y = along ? off + d : t;
+            if (x >= 50 || y >= 32) continue;
+            log(x, y, layer, along ? t < 1 || t > 48 : t < 1 || t > 30);
+          }
+      }
     }
     return m;
   }
   // 灰の塚：低く盛り上がった白っぽい灰に、焼け残りの炭と、小さな骨がのぞく。
-  for (let y = 0; y < 24; y++)
-    for (let x = 0; x < 38; x++) {
-      const d = Math.hypot((x - cx) / 17.5, (y - cy) / 10.5);
+  for (let y = 0; y < 32; y++)
+    for (let x = 0; x < 50; x++) {
+      const d = Math.hypot((x - cx) / 23.5, (y - cy) / 14.5);
       if (d > 1) continue;
-      const h = Math.round((1 - d * d) * 3 + hh(x, y, 0, 3301) * 0.6);
+      const h = Math.round((1 - d * d) * 4 + hh(x, y, 0, 3301) * 0.7);
       for (let z = 0; z <= h; z++) {
-        const c = hh(x, y, z, 3302) < 0.14 ? pick(C.char, x, y, z) : mix(pick(C.ash, x, y, z), 0x9a948a, 0.55);
+        const c = hh(x, y, z, 3302) < 0.12 ? pick(C.char, x, y, z) : mix(pick(C.ash, x, y, z), 0xb4aea2, 0.65);
         m.put(x, y, z, jit(c, x, y, z, 0.05));
       }
     }
-  for (const [x, y] of [[12, 9], [13, 9], [23, 14], [24, 14], [25, 14], [19, 7]]) m.put(x, y, 4, C.bone);
+  for (const [x, y] of [[16, 12], [17, 12], [31, 19], [32, 19], [33, 19], [25, 9], [21, 21]]) m.put(x, y, 5, C.bone);
   return m;
 }
 
