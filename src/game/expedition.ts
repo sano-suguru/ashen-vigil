@@ -861,7 +861,7 @@ export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byH
   g.siteState[s.id].lordDownDay = g.clock.day;
   const duel = byHero ? undefined : g.npcs.find((n) => n.duel === s.id && !n.dead);
   const r = duel?.rid != null ? g.resident(duel.rid) : undefined;
-  Miasma.lordFell(g, s, { x: at.x, y: at.y, rot: u.heading }, duel ? duel.name : null, duel ? r?.id : undefined);
+  Miasma.lordFell(g, s, { x: at.x, y: at.y, rot: u.heading }, duel ? duel.name : byHero ? null : false, duel ? r?.id : undefined);
   if (duel) {
     if (r) { practice(g, r, 'fight', 200); g.note(r, `${s.name}の主を、共に戦った者と討った。`); }
     const h = heroOfGame(g);

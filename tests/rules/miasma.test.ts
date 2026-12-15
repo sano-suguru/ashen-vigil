@@ -187,6 +187,20 @@ describe('誰が浄化するか', () => {
     expect(g.siteState[near.id].scorch).toHaveLength(1);
   });
 
+  test('穢れが 0 まで引いても、主の骸が残る場所には司祭が出向く（骸を送らなければ浄化されない）', () => {
+    const g = newGame();
+    const home = g.home;
+    const near = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const f = g.world.sourceFront(near);
+    M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
+    M.add(g, near, -100);
+    expect(M.miasma(g, near)).toBe(0);
+    expect(near.purified).toBeFalsy();
+    expect(M.cleanseTarget(g, home)).toBe(near);
+  });
+
   it('清めに出向いた司祭が、腹が減って食べに戻っても、食べた後にもう一度出向いて清める', () => {
     const g = newGame();
     const home = g.home;

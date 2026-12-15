@@ -154,12 +154,13 @@ export const PYRE_TIME = 14;
 const PYRE_STEPS = 3;
 
 /**
- * 主が討たれた（プレイヤーか NPC の騎士か、見張りを率いた見張り＝watch）。場所は鎮まりかけになり、骸が at に残る。
+ * 主が討たれた。by は討った NPC の騎士・見張り（watch）の名、null は主人公、false は名の残らない誰か（主人公の手柄にしない）。場所は鎮まりかけになり、骸が at に残る。
  * 穢れは、近くで一人起き上がっても祭壇が戻らない所（境目より RISE_ADD 下）まで下がる。骸を送らずに立ち去っても、
  * すぐに主が戻らないようにする。残りの分（祭壇を砕いていた頃と同じ所まで）は骸を火に送った時に下がる。
- * 濃い場所ほど討った時に多く下がり、送る時の分は小さい（送った後の値を変えずに、討った後の余裕を先に取る）。
+ * 濃い場所ほど討った時に多く下がり、送る時の分は小さい（送った後の値を変えずに、討った後の余裕を先に取る。
+ * 穢れが境目より BREAK_SUB - RISE_ADD 以上濃い場所は、送った後も討った時の値のままで、砕いていた頃より低い）。
  */
-export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null, byRid?: number, watch = false): void {
+export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null | false, byRid?: number, watch = false): void {
   const st = g.siteState[s.id];
   if (!sourceUp(g, s)) return;
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
@@ -173,8 +174,8 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   g.flowDirty = true;
   g.play('bell_dawn', at.x, at.y);
   g.shake = Math.max(g.shake, 0.4);
-  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
-  if (!by) Hero.mark(g, 'altar');
+  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by || undefined, byRid, byWatch: watch || undefined, hero: by === null ? Hero.stamp(g) : undefined });
+  if (by === null) Hero.mark(g, 'altar');
   const what = `${s.name}の${lordName(g, s)}`;
   if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を討った。`, 'good', true);
   else g.addLog(`${what}が崩れ落ちた。この地からは、もう死者は湧かない。`, 'good', true);
@@ -470,10 +471,10 @@ export function cleanse(g: Game, s: Site, by: Resident | null): void {
 
 // ---- 司祭が出向く ----
 
-/** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れが残る場所（濃い順）。 */
+/** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れか主の骸が残る場所（濃い順。骸が残る間は穢れが 0 でも浄化されないので、送りに行く）。 */
 export function cleanseTarget(g: Game, s: Settlement, except: Set<number> = new Set()): Site | undefined {
   return g.world.sites
-    .filter((o) => !sourceUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
+    .filter((o) => !sourceUp(g, o) && !except.has(o.id) && (miasma(g, o) > 0 || !!g.siteState[o.id]?.remains) && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
     .sort((a, b) => miasma(g, b) + bonesOf(g, b).length * 3 - (miasma(g, a) + bonesOf(g, a).length * 3))[0];
 }
 

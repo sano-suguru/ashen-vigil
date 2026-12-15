@@ -7,6 +7,7 @@ import { CELL } from '../../src/game/constants';
 import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
+import * as Undead from '../../src/game/undead';
 import * as Light from '../../src/game/light';
 import { findTarget } from '../../src/interact';
 import * as Lore from '../../src/game/lore';
@@ -42,6 +43,16 @@ describe('祭壇の主', () => {
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !!lord!.summoned });
     expect(lord!.summoned).toBe(true);
     expect(g.undead.some((u) => u !== lord && u.leash === site.id && u.deadT <= 0)).toBe(true);
+  });
+
+  test('主人公でも斬り合いの騎士でもない手で主が討たれても、主人公の手柄にしない', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const lord = wake(g, site)!;
+    Undead.damageUndead(g, lord, lord.hp + 100, 0, 0);
+    expect(g.siteState[site.id].remains).toBeTruthy();
+    const deed = g.deeds.find((d) => d.kind === 'altar' && d.site === site.id)!;
+    expect(deed.hero).toBeUndefined();
   });
 
   test('主を倒すと、その地はすぐ鎮まりかけになり、主の骸が残る', () => {
