@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
-import { knight, hurtPose } from '../../src/art/stack/knight';
+import { knight, hurtPose, deadKnight, knTrail } from '../../src/art/stack/knight';
 import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
 import { hero } from '../../src/art/stack/hero';
 import { frameOf } from '../../src/art/stack/resmats';
@@ -54,6 +54,28 @@ describe('騎士の高い所ののけぞり', () => {
     expect(knight('shield', hurt, 0)).not.toEqual(knight('shield', idle, 0));
     expect(hurtPose(hurt)).toBe(true);
     expect(hurtPose(idle)).toBe(false);
+  });
+});
+
+describe('屍騎士の姿', () => {
+  test('集落の騎士が起き上がった屍騎士は、剣と鎧の段ごとに違う姿で、行方知れずの騎士とも違う', () => {
+    const look = (gear?: { sword: number; armor: number }) => Array.from(deadKnight('walk', 0, 1, gear).mat).join();
+    const missing = look(), mail = look({ sword: 1, armor: 1 }), plate = look({ sword: 2, armor: 2 });
+    expect(new Set([missing, mail, plate]).size).toBe(3);
+  });
+
+  test('起き上がった騎士は、鎧の段の鉄と陣羽織の色を残す（行方知れずの騎士の錆びた色にしない）', () => {
+    // 色の組の番号：1 鉄・3 陣羽織（knight.ts）。
+    const col = (gear?: { sword: number; armor: number }) => { const m = deadKnight('walk', 0, 1, gear).mats; return [m[1].r.join(), m[3].r.join()]; };
+    const missing = col(), mail = col({ sword: 1, armor: 1 }), plate = col({ sword: 2, armor: 2 });
+    expect(mail[0]).not.toBe(missing[0]); expect(mail[1]).not.toBe(missing[1]);
+    expect(plate[0]).not.toBe(mail[0]); expect(plate[1]).not.toBe(mail[1]);
+  });
+
+  test('騎士の振りの軌跡は、剣の段の長さの剣先を通る', () => {
+    const far = (sword: number) => { const t = knTrail('attack', 1, { sword, armor: 0 })!; return Math.max(...t.map((q) => Math.hypot(q.p[0], q.p[1], q.p[2] - 20))); };
+    expect(far(2) - far(1)).toBeGreaterThan(1.5);
+    expect(far(1) - far(0)).toBeGreaterThan(1.5);
   });
 });
 
