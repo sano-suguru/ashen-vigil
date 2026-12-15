@@ -403,7 +403,7 @@ export class World {
   readonly siteLore = new Map<number, SiteLore>();
   readonly ground: Uint8Array;
   /** 町の跡の通りと広場として道の色に塗ったマスのうち、町の円の内の物（場面を置く間だけ使い、置いたら空にする）。 */
-  private readonly townStreetCells = new Set<number>();
+  private readonly townStreetCells = new Map<number, Set<number>>(); // 場所の番号 → マス
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
   /** 持ち上げた台。 */
@@ -1656,11 +1656,11 @@ export class World {
     const sheds: { x: number; y: number; clear: number }[] = [];
     // street：町の跡の通りと広場（道の色に塗ったマス）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
     // 外から来る道と、町の円の外へ延びる所（渡し場への道・本通りの端）には置かない。
-    const okAt = (x: number, y: number, street?: boolean): boolean => {
+    const okAt = (x: number, y: number, street?: Set<number>): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
       if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
       const g = this.groundAt(x, y);
-      if (g === G_ROAD && street && this.townStreetCells.has(this.cellOf(x, y))) { /* 町の跡の通り・広場 */ }
+      if (g === G_ROAD && street?.has(this.cellOf(x, y))) { /* 町の跡の通り・広場 */ }
       else if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 40)) return false;
@@ -1683,7 +1683,8 @@ export class World {
       if (!s?.source || !a || !mark) continue;
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
-      const free1 = (x: number, y: number) => okAt(x, y, true) && !under.has(this.cellOf(x, y));
+      const streets = this.townStreetCells.get(t.siteId); // ほかの町の跡の通りには置かない
+      const free1 = (x: number, y: number) => okAt(x, y, streets) && !under.has(this.cellOf(x, y));
       // 建物（蔵・鐘の台・閉ざした家）は通りと広場に建てない（歩けなくなり、通りを塞ぐ。穢れの元の前の、主の立つ所も塞ぐ）。
       const freeSolid = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
@@ -1723,8 +1724,8 @@ export class World {
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
           const r = solidRot(x, y, thing), clear = solidClear(thing);
           if (shedOutline(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py))) return false;
-          // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように）。
-          if (thing === 'granary' && !freeSolid(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
+          // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように。通りや広場に面するのはよい）。
+          if (thing === 'granary' && !free1(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
           const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
@@ -2451,7 +2452,10 @@ export class World {
           const x = gx * CELL + 4, y = gy * CELL + 4;
           if (!onTownStreet(t, x, y)) continue;
           this.ground[k] = G_ROAD;
-          if (dist(x, y, s.x, s.y) < s.r) this.townStreetCells.add(k); // 町の円の外へ出る通りの端は、穢れの元の跡を置く所に数えない
+          if (dist(x, y, s.x, s.y) >= s.r) continue; // 町の円の外へ出る通りの端は、穢れの元の跡を置く所に数えない
+          let cells = this.townStreetCells.get(t.siteId);
+          if (!cells) this.townStreetCells.set(t.siteId, (cells = new Set()));
+          cells.add(k);
         }
     }
     this.paintHoly();
