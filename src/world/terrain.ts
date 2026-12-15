@@ -2,13 +2,13 @@
 // まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
 // 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
 import { hypot as hypot_ } from '../core/math';
-import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
+import { RowNoise, RowFbm, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
-const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+const valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
 export type Biome = 0 | 1 | 2 | 3 | 4 | 5;
@@ -35,16 +35,17 @@ export class Terrain {
 
   constructor(readonly seed: number, readonly mods: WorldMods) {
     // 高さ：大きなうねりに、中くらいの起伏を足す。世界の端は少しだけ高くする（山並みに囲まれた盆地）。
+    const fBig = new RowFbm(seed + 101, 3), fMid = new RowFbm(seed + 131, 3), fRain = new RowFbm(seed + 211, 3), fRain2 = new RowFbm(seed + 223, 2);
     for (let ty = 0; ty < TH; ty++)
       for (let tx = 0; tx < TW; tx++) {
         const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
-        const big = fbm(x / 2300, y / 2300, seed + 101, 3);
-        const mid = fbm(x / 700, y / 700, seed + 131, 3);
+        const big = fBig.at(x / 2300, y / 2300);
+        const mid = fMid.at(x / 700, y / 700);
         const ex = Math.min(x, WORLD_W - x) / WORLD_W, ey = Math.min(y, WORLD_H - y) / WORLD_H;
         const rim = Math.max(0, 0.08 - Math.min(ex, ey * 2)) * 0.5;
         this.h[tx + ty * TW] = big * 0.68 + mid * 0.32 + rim;
         // 雨の模様（湿り気の元）。
-        this.m[tx + ty * TW] = fbm(x / 1500, y / 1500, seed + 211, 3) * 0.75 + fbm(x / 420, y / 420, seed + 223, 2) * 0.25;
+        this.m[tx + ty * TW] = fRain.at(x / 1500, y / 1500) * 0.75 + fRain2.at(x / 420, y / 420) * 0.25;
       }
   }
 
@@ -131,12 +132,12 @@ export class Terrain {
 
   /** 細かいマスへ。境目は少しぎざぎざに。 */
   refine(): void {
-    const s = this.seed;
+    const s = this.seed, nx = new RowNoise(s + 7), ny = new RowNoise(s + 8);
     for (let gy = 0; gy < GRID_H; gy++)
       for (let gx = 0; gx < GRID_W; gx++) {
         const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-        const jx = x + (valueNoise(x / 40, y / 40, s + 7) - 0.5) * 44 + (hash2(gx, gy, s) - 0.5) * 6;
-        const jy = y + (valueNoise(x / 40, y / 40, s + 8) - 0.5) * 44 + (hash2(gy, gx, s) - 0.5) * 6;
+        const jx = x + (nx.at(x / 40, y / 40) - 0.5) * 44 + (hash2(gx, gy, s) - 0.5) * 6;
+        const jy = y + (ny.at(x / 40, y / 40) - 0.5) * 44 + (hash2(gy, gx, s) - 0.5) * 6;
         const tx = Math.max(0, Math.min(TW - 1, Math.floor(jx / TCELL))), ty = Math.max(0, Math.min(TH - 1, Math.floor(jy / TCELL)));
         this.biome[gx + gy * GRID_W] = this.cb[tx + ty * TW];
       }

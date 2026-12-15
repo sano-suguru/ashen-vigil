@@ -4,7 +4,7 @@
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
-import { Rng, RowNoise, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
+import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
@@ -2345,6 +2345,7 @@ export class World {
 
   private paintGround(roads: { x: number; y: number }[][], oldRoads: { x: number; y: number }[][]): void {
     const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
+    const fField = new RowFbm(this.seed + 33, 3), fWood = new RowFbm(this.seed + 21, 3), fGlade = new RowFbm(this.seed + 25, 3); // fField は fieldNoise と同じ値
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
         const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
@@ -2352,10 +2353,10 @@ export class World {
         let g = BASE[b] ?? G_GRASS;
         // 農地には、捨てられた畑の跡と、ところどころの林。
         if (b === B_FARM) {
-          if (fieldNoise(x, y, this.seed) > FIELD_AT) g = G_FIELD;
-          else if (fbm(x / 300, y / 300, this.seed + 21, 3) > 0.66) g = G_FOREST;
+          if (fField.at(x / 260, y / 260) > FIELD_AT) g = G_FIELD;
+          else if (fWood.at(x / 300, y / 300) > 0.66) g = G_FOREST;
         }
-        if (b === B_FOREST && fbm(x / 200, y / 200, this.seed + 25, 3) < 0.3) g = G_GRASS; // 森の中の空き地
+        if (b === B_FOREST && fGlade.at(x / 200, y / 200) < 0.3) g = G_GRASS; // 森の中の空き地
         this.ground[gx + gy * GRID_W] = g;
       }
     }
