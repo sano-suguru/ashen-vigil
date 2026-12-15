@@ -15,9 +15,9 @@ import { seasonOf, darkness, dayLen } from './time';
 import { nextLightFrame } from './light';
 import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
-import { KIND_LAYOUT, KIND_HOUSES } from './character';
+import { KIND_LAYOUT, KIND_HOUSES, workMul } from './character';
 import { scorch, ensureGraveplot } from './funeral';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
@@ -510,7 +510,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   }
   // 空いた区画がなければ、脅威の方角は見なくてよい（輪が閉じているかを問うだけの呼び出しが多い）。
   if (!open.length) return null;
-  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
+  const threats = g.world.sites.filter((s) => sourceUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
   let best: number | null = null, bs = 1e9;
   for (const i of open) {
     const a = segAngle(i, lv);
@@ -628,7 +628,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
+    if (Math.hypot(x - s.sourceX, y - s.sourceY) < 40) continue;
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10, own)) continue;
     if (farms.some((b) => Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
     if (blockedGround(g, x, y, def.w, def.d)) continue;
@@ -852,14 +852,16 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
-  if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
+  // 畑の数は食べる量を賄えるだけ：取れ高の低い土地では、その分だけ広げる（人の数だけで決めると、痩せた土地の村が飢え続ける）。
+  const farmNeed = Math.ceil(alive / (3 * Math.min(1, workMul(g, s, 'farm'))));
+  if (evicted && farms < Math.max(1, farmNeed)) wants.push('farm');
   if (houses < alive) wants.push('house');
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
-  if (farms < Math.ceil(alive / 3)) wants.push('farm');
+  if (farms < farmNeed) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) wants.push('sitefarm');
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
-import { altarUp } from '../../src/game/miasma';
+import { sourceUp } from '../../src/game/miasma';
 import { B_FARM } from '../../src/world/terrain';
 import * as Undead from '../../src/game/undead';
 import * as Horde from '../../src/game/horde';
@@ -26,8 +26,8 @@ const lastOf = (g: Game, season: number, from = 21) => dayWhere((d) => seasonEnd
 const midDay = (g: Game, from = 21) => dayWhere((d) => !seasonEnd(g.cal, d) && !seasonEnd(g.cal, d + 1), from);
 
 /** 浄化していない祭壇を三つ、集落の襲撃の届く所（柵の輪の外）へ寄せる。世界の並びによらず、夜に死者が来る集落にする。 */
-function altarsNear(g: Game, s: Settlement): Settlement {
-  const near = g.world.sites.filter((o) => altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, 3);
+function sourcesNear(g: Game, s: Settlement): Settlement {
+  const near = g.world.sites.filter((o) => sourceUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y)).slice(0, 3);
   near.forEach((o, i) => { const a = (i / 3) * Math.PI * 2; o.x = s.x + Math.cos(a) * 600; o.y = s.y + Math.sin(a) * 600; });
   // もとから届く所にあったほかの場所は、浄めておく（三つだけにする）。
   for (const o of Undead.raidSites(g, s)) if (!near.includes(o)) o.purified = true;
@@ -50,7 +50,7 @@ function rolls(g: Game, s: Settlement, n = 400): { sizes: Record<string, number>
 describe('季節の終わりの大群（§33 の 13・14）', () => {
   test('季節の最後の夜は必ず大群で、ほかの夜には大群は来ない', () => {
     const g = newGame();
-    const s = altarsNear(g, fencedOf(g));
+    const s = sourcesNear(g, fencedOf(g));
     g.clock.day = midDay(g);
     const plain = rolls(g, s);
     expect(plain.sizes.horde ?? 0).toBe(0);
@@ -62,7 +62,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
 
   test('夜ごとの揺らぎは、静かな夜・ふつう・騒がしい夜だけ（前の「大きな群れ」はない）', () => {
     const g = newGame();
-    const s = altarsNear(g, fencedOf(g));
+    const s = sourcesNear(g, fencedOf(g));
     g.clock.day = midDay(g, 31);
     const r = rolls(g, s);
     expect(Object.keys(r.sizes).sort()).toEqual(['normal', 'quiet', 'restless']);
@@ -70,7 +70,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
 
   test('騒がしい夜は 15% まで、静かな夜は 2 割ほど（前の「大きな群れ」の半分ほど。§33 の 14）', () => {
     const g = newGame();
-    const s = altarsNear(g, fencedOf(g));
+    const s = sourcesNear(g, fencedOf(g));
     g.clock.day = midDay(g, 31);
     s.lossDay = undefined;
     const r = rolls(g, s, 3000);
@@ -81,7 +81,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
 
   test('大群の前の晩は、騒がしい夜は来ない（二晩続けて山場にしない）', () => {
     const g = newGame();
-    const s = altarsNear(g, fencedOf(g));
+    const s = sourcesNear(g, fencedOf(g));
     s.lossDay = undefined;
     g.clock.day = lastOf(g, 1, 31) - 1;
     expect(rolls(g, s, 1000).sizes.restless ?? 0).toBe(0);

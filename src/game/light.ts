@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, BRAZIER_FIRE_Z, TOWNHOUSE_FRONT, townhouseLamp } from './constants';
@@ -262,9 +262,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   }
   // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
   for (const s of g.world.sites) {
-    if (!near(s.altarX, s.altarY)) continue;
-    if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
-    else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
+    if (!near(s.sourceX, s.sourceY)) continue;
+    if (sourceUp(g, s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
+    else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
   // 狼煙の高さは、目印の模型（landmarks.ts の beaconFort）の灯り（52 段 × 目印の大きさ 2.5）に合わせる。煙の出る所（renderer.ts の ventOf）も同じ所。

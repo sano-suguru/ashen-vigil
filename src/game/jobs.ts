@@ -40,7 +40,7 @@ export function wantSpecial(g: Game, s: Settlement, n: number, count: (j: Job) =
   const others = g.settlements.some((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600);
   if (n >= 8 && count('peddler') < 1 && others) return 'peddler';
   if (n >= 9 && count('bellringer') < 1 && chapelStanding(g, s)) return 'bellringer';
-  const tainted = g.world.sites.some((o) => !Miasma.altarUp(g, o) && Miasma.miasma(g, o) > 0 && dist(o.x, o.y, s.x, s.y) < 900);
+  const tainted = g.world.sites.some((o) => !Miasma.sourceUp(g, o) && Miasma.miasma(g, o) > 0 && dist(o.x, o.y, s.x, s.y) < 900);
   if (n >= 8 && count('exorcist') < 1 && (s.kind === 'abbey' || tainted)) return 'exorcist';
   return null;
 }

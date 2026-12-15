@@ -144,8 +144,8 @@ function detect(g: Game): void {
     const d = dist(k.x, k.y, s.x, s.y);
     if (d > s.r + 80) continue;
     if (s.kind === 'ruin') want(g, 'ruin');
-    // 祭壇があるか（miasma.altarUp と同じ。import の循環を避けて直接見る）。
-    if (!s.purified && !g.siteState[s.id]?.calming && dist(k.x, k.y, s.altarX, s.altarY) < 260) want(g, 'altar');
+    // 祭壇があるか（miasma.sourceUp と同じ。import の循環を避けて直接見る）。
+    if (!s.purified && !g.siteState[s.id]?.calming && dist(k.x, k.y, s.sourceX, s.sourceY) < 260) want(g, 'altar');
   }
   // ほかの集落を初めて知った。
   if (g.settlements.some((s) => s.id !== g.homeSid && s.seen && !s.fallen)) want(g, 'town');

@@ -107,7 +107,7 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
 describe('地面の塊を何フレームかに分けて焼く', () => {
   const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
   type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
-  /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、壁の時計によらず 1 フレームに数行ぶんになる。 */
+  /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
 
   test('先の塊は何フレームかけて焼き、焼き終えるまで覚えない', () => {

@@ -770,15 +770,16 @@ export interface Site {
   y: number;
   r: number;
   purified: boolean;
-  altarX: number;
-  altarY: number;
+  /** 穢れの元の立つ所（墓所と特別な場所では、まだ祭壇がここに立つ）。 */
+  sourceX: number;
+  sourceY: number;
   /** 特別な場所の種類（特別な場所・歴史の場所）。 */
   special?: SpecialId;
   /** 歴史の町（廃村はその町、墓所はそこの死者が眠る町）。 */
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
-  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが altarX/altarY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇）。 */
+  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇が穢れの元の役をする）。 */
   source?: MiasmaSource;
 }
 

@@ -2,10 +2,12 @@
 //   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
 // 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
+import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import { TOWN_NEAR_RIVER, type TownKind } from './history';
 import { CELL as CELL_ } from '../game/constants';
 import { type Anchor, type Seg, segDistance as segDistance_ } from './place';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 
 /** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
 export const HOUSE_R = 30;
@@ -140,7 +142,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     const nearA = (chapel.x - M.x) * Math.cos(cross) + (chapel.y - M.y) * Math.sin(cross) >= 0;
     // 交わる所（M）の手前で止める（聖堂の跡が交わる所のすぐそばにあっても、その側の通りを消さない）。
     for (let k = 0; k < 40 && segDistance(chapel.x, chapel.y, s) < CHAPEL_CLEAR; k++) {
-      const ex = nearA ? s.bx : s.ax, ey = nearA ? s.by : s.ay, l = Math.hypot(ex - M.x, ey - M.y);
+      const ex = nearA ? s.bx : s.ax, ey = nearA ? s.by : s.ay, l = hypot(ex - M.x, ey - M.y);
       if (l < 8 + CROSS_MIN) break;
       const f = (l - 8) / l, nx = M.x + (ex - M.x) * f, ny = M.y + (ey - M.y) * f;
       if (nearA) { s.bx = nx; s.by = ny; } else { s.ax = nx; s.ay = ny; }
@@ -157,7 +159,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
-    { kind: 'altar', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
+    { kind: 'source', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
     { kind: 'chapel', x: chapel.x, y: chapel.y, dir: chapel.door, r: HOUSE_R, site: siteId },
   ];
   if (market) anchors.push({ kind: 'square', x: market.x, y: market.y, dir: entry, r: 0, site: siteId });
@@ -166,10 +168,10 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     if ((x - cx) ** 2 + (y - cy) ** 2 > (R * 0.95 - m * 0.4) ** 2) return true;
     if (env.water(x, y) < m) return true;
     // 家の区画は家の半径（m より広い）だけ広場から離す（m だけだと、家の壁が広場に掛かる）。
-    if (Math.hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
-    if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
-    if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
-    if (Math.hypot(x - mark.x, y - mark.y) < MARK_CLEAR + m) return true;
+    if (hypot(x - Q.x, y - Q.y) < sqR + Math.max(m, HOUSE_R)) return true;
+    if (market && hypot(x - market.x, y - market.y) < market.r + m) return true;
+    if (hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
+    if (hypot(x - mark.x, y - mark.y) < MARK_CLEAR + m) return true;
     // 桟橋（陸の端から水の上の先まで）の上に家を建てない。
     if (pier && segDistance(x, y, pier) < PIER_HALF_W + m) return true;
     for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
@@ -179,7 +181,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const faced = new Set<Lot>();
   const tryLot = (x: number, y: number, gap: number): Lot | null => {
     if (blocked(x, y, 26)) return null;
-    if (cand.some((o) => Math.hypot(o.x - x, o.y - y) < gap * 0.85)) return null;
+    if (cand.some((o) => hypot(o.x - x, o.y - y) < gap * 0.85)) return null;
     const l = { x, y, door: 0, house: true };
     cand.push(l);
     return l;
@@ -193,7 +195,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   for (const [gap, back] of [[LOT_GAP, 0.5], [LOT_GAP * 0.9, 1]] as const) {
     if (gap !== LOT_GAP && cand.length >= 5) break;
     for (const s of streets) {
-      const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+      const len = hypot(s.bx - s.ax, s.by - s.ay);
       if (len < 20) continue;
       const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
       for (const [side, off, p] of [[1, LOT_OFF, 1], [-1, LOT_OFF, 1], [1, LOT_OFF + 74, back], [-1, LOT_OFF + 74, back]]) {
@@ -210,14 +212,14 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     let bd = 1e9, bx = l.x, by = l.y;
     for (const s of streets) {
       const p = closest(l.x, l.y, s);
-      const d = Math.hypot(p.x - l.x, p.y - l.y);
+      const d = hypot(p.x - l.x, p.y - l.y);
       if (d < bd) { bd = d; bx = p.x; by = p.y; }
     }
     l.door = Math.atan2(by - l.y, bx - l.x);
   }
   // 区画の三割ほどは焼け落ちた跡（区画が四つ以上なら少なくとも一つ）。町の真ん中ほど家が残りやすい。
   // 立っている家は三つは残す（区画の少ない狭い町で、二つだけでは町の跡に見えない）。
-  const far2 = new Map(cand.map((l) => [l, Math.hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
+  const far2 = new Map(cand.map((l) => [l, hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
   cand.sort((a, b) => far2.get(a)! - far2.get(b)!);
   const burned = cand.length >= 3 ? Math.min(cand.length - 3, Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38)))) : 0;
   cand.forEach((l, i) => (l.house = i < cand.length - burned));
@@ -247,13 +249,13 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const inTown = streets.filter((s) => !lane.includes(s));
   const edge: { x: number; y: number; w: number }[] = [];
   for (const s of inTown) {
-    const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+    const len = hypot(s.bx - s.ax, s.by - s.ay);
     if (len < 1) continue;
     const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
     for (let t = 12; t < len - 8; t += 20) {
       const side = rng.chance(0.5) ? 1 : -1, off = rng.range(10, 20) * side;
       const x = s.ax + ux * t - uy * off, y = s.ay + uy * t + ux * off;
-      const nearLot = Math.min(...lots.map((l) => Math.hypot(l.x - x, l.y - y)), 999);
+      const nearLot = Math.min(...lots.map((l) => hypot(l.x - x, l.y - y)), 999);
       edge.push({ x, y, w: nearLot + rng.range(0, 30) });
     }
   }
@@ -319,13 +321,13 @@ const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => s
  */
 function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): { x: number; y: number; rot: number } {
   if (kind === 'market' || kind === 'abbey' || !onStreet(m.x, m.y, streets)) return { x: m.x, y: m.y, rot: m.rot };
-  const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(Math.hypot(m.x - cx, m.y - cy), R * 0.8);
+  const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(hypot(m.x - cx, m.y - cy), R * 0.8);
   for (let k = 1; k <= 12; k++) {
     for (const sg of [1, -1]) {
       for (const d of [d0, d0 + 20, d0 - 20]) {
         const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
         if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
-        if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
+        if (hypot(x - chapel.x, y - chapel.y) < 70) continue;
         // 水車小屋は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。
         if (kind === 'mill') return { x, y, rot: m.rot };
         // 渡し舟は、寄せた所から近い川へ舟を繋いだ杭（模型の北）を向け直す（町の中心のまわりに回すので、もとの向きのままだと杭が川から外れた）。
@@ -336,7 +338,7 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
           if (to != null) return { x, y, rot: doorRot(to) + Math.PI };
         }
         let bd = 1e9, phi = 0;
-        for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
+        for (const s of streets) { const p = closest(x, y, s); const dd = hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
         return { x, y, rot: doorRot(phi) };
       }
     }
@@ -361,7 +363,7 @@ function lastResort(cx: number, cy: number, R: number, a: number, env: TownEnv, 
     for (let i = 15; i >= 4; i--) {
       const f = i * 0.05, x = cx + Math.cos(b) * R * f, y = cy + Math.sin(b) * R * f;
       if (env.water(x, y) < MARK_R || !dryLine(cx, cy, b, R * f, env)) continue;
-      if (Math.hypot(x - chapel.x, y - chapel.y) >= 70 && !onStreet(x, y, streets)) return { x, y };
+      if (hypot(x - chapel.x, y - chapel.y) >= 70 && !onStreet(x, y, streets)) return { x, y };
       dry ??= { x, y };
     }
   return dry ?? { x: cx + Math.cos(a) * R * 0.2, y: cy + Math.sin(a) * R * 0.2 };
@@ -388,7 +390,7 @@ function millSpot(
       for (const f of [0.55, 0.65, 0.75, 0.85]) {
         const x = cx + Math.cos(a) * R * f, y = cy + Math.sin(a) * R * f, e = env.water(x, y);
         if (e < MARK_R) continue;
-        if (Math.hypot(x - chapel.x, y - chapel.y) < gap) continue;
+        if (hypot(x - chapel.x, y - chapel.y) < gap) continue;
         if (onStreet(x, y, streets)) continue;
         if (!dryLine(cx, cy, a, R * f, env)) continue;
         // 川があれば、川の側ほど（脇へずれるほど悪く）、水に近いほど良い。なければ、低いほど良い（水の集まる所）。
@@ -466,7 +468,7 @@ function ferryLanding(
 ): { landing: MarkSpot; lane: Seg[] } | null {
   const river = waterDir(cx, cy, env, NEAR_RIVER, 64, R * 0.3);
   if (river == null) return null;
-  const ok = (x: number, y: number, gap: number) => Math.hypot(x - chapel.x, y - chapel.y) >= gap && Math.hypot(x - mark.x, y - mark.y) >= LANDING_MARK_GAP &&
+  const ok = (x: number, y: number, gap: number) => hypot(x - chapel.x, y - chapel.y) >= gap && hypot(x - mark.x, y - mark.y) >= LANDING_MARK_GAP &&
     !onStreet(x, y, streets) && (env.free?.(x, y) ?? true);
   for (const gap of FERRY_GAPS) {
     const cand: { x: number; y: number; score: number }[] = [];
@@ -504,7 +506,7 @@ function ferryLanding(
       if (back > PIER_BACK_MAX) continue;
       const landing = { x: wx - c * back, y: wy - sn * back, rot: doorRot(phi) }, pier = pierSeg(landing);
       if (!pierFits(wx, wy, pier, env)) continue;
-      if (Math.hypot(landing.x - chapel.x, landing.y - chapel.y) < gap || Math.hypot(landing.x - mark.x, landing.y - mark.y) < LANDING_MARK_GAP) continue;
+      if (hypot(landing.x - chapel.x, landing.y - chapel.y) < gap || hypot(landing.x - mark.x, landing.y - mark.y) < LANDING_MARK_GAP) continue;
       // 桟橋は置き場から陸へも伸びるので、置き場だけでなく桟橋の芯で、陸の端（杭と綱）が広場・市・聖堂の跡・目印・通りに掛からないか見る。
       if ([square, market].some((q) => q && segDistance(q.x, q.y, pier) < q.r + PIER_HALF_W + 10)) continue;
       if (segDistance(chapel.x, chapel.y, pier) < HOUSE_R + PIER_HALF_W + 8 || segDistance(mark.x, mark.y, pier) < MARK_R + PIER_HALF_W + 8) continue;
@@ -538,7 +540,7 @@ function ferryLane(
     ...[1, -1].map((k) => ({ x: lx + sx * PIER_HALF_W * k, y: ly + sy * PIER_HALF_W * k, r: STREET_HALF + 4 })),
   ];
   const clear = (ax: number, ay: number, bx: number, by: number): boolean => {
-    const lane = { ax, ay, bx, by }, l = Math.hypot(bx - ax, by - ay);
+    const lane = { ax, ay, bx, by }, l = hypot(bx - ax, by - ay);
     if (segDistance(landing.x, landing.y, lane) < off - 0.5) return false;
     if (blocks.some((b) => segDistance(b.x, b.y, lane) < b.r)) return false;
     for (let t = 0; t <= 1; t += 8 / Math.max(8, l)) {
@@ -559,13 +561,13 @@ function ferryLane(
   }
   let best: Seg[] | null = null, bl = Infinity;
   for (const s of streets) {
-    const len = Math.hypot(s.bx - s.ax, s.by - s.ay), n = Math.max(1, Math.ceil(len / 12));
+    const len = hypot(s.bx - s.ax, s.by - s.ay), n = Math.max(1, Math.ceil(len / 12));
     for (let k = 0; k <= n; k++) {
       const ax = s.ax + ((s.bx - s.ax) * k) / n, ay = s.ay + ((s.by - s.ay) * k) / n;
-      const l = Math.hypot(fx - ax, fy - ay);
+      const l = hypot(fx - ax, fy - ay);
       if (l < bl && clear(ax, ay, fx, fy)) { bl = l; best = [{ ax, ay, bx: fx, by: fy }]; }
       for (const w of bends) {
-        const lw = Math.hypot(w.x - ax, w.y - ay) + Math.hypot(fx - w.x, fy - w.y);
+        const lw = hypot(w.x - ax, w.y - ay) + hypot(fx - w.x, fy - w.y);
         if (lw < bl && clear(ax, ay, w.x, w.y)) { bl = lw; best = [{ ax, ay, bx: w.x, by: w.y }, { ax: w.x, ay: w.y, bx: fx, by: fy }]; }
       }
     }
@@ -579,7 +581,7 @@ function streetFacing(streets: Seg[]): (x: number, y: number) => number {
     let bd = 1e9, phi = 0;
     for (const s of streets) {
       const p = closest(x, y, s);
-      const d = Math.hypot(p.x - x, p.y - y);
+      const d = hypot(p.x - x, p.y - y);
       if (d < bd) { bd = d; phi = Math.atan2(p.y - y, p.x - x); }
     }
     return doorRot(phi);
@@ -629,7 +631,7 @@ function markSpot(
         const a = (i / 16) * TAU;
         if (Math.abs(Math.atan2(Math.sin(a - entry), Math.cos(a - entry))) < 0.6) continue; // 入口は塞がない
         const p = at(a, R * 0.74);
-        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 100) continue;
+        if (hypot(p.x - chapel.x, p.y - chapel.y) < 100) continue;
         const h = env.height(p.x, p.y) + rng.range(0, 0.01);
         if (h > bh) { bh = h; best = p; }
       }

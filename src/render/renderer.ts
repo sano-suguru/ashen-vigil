@@ -40,7 +40,7 @@ import { MILL_WHEEL } from '../art/landmarks';
 import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
-import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
+import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -981,7 +981,7 @@ export class Renderer {
       pm('灯りの地図');
       const flow = this.buildFlowMap();
       pm('水の流れ');
-      const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
+      const taint = g.world.sites.filter((st) => sourceUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
       }).filter((t) => {
@@ -1322,9 +1322,9 @@ export class Renderer {
       blob((c.x + c.w / 2) * sc, (c.y + c.h / 2) * sc, cam.zoom * sc * 4, '170,24,24', 0.3 * w.a);
     }
     for (const st of g.world.sites) {
-      if (!altarUp(g, st)) continue;
-      const s = cam.toScreen(st.altarX, st.altarY, 10);
-      const pulse = breath(time, seedAt(st.altarX, st.altarY)); // 地面の光（flicker.ts の waver）と同じ鼓動
+      if (!sourceUp(g, st)) continue;
+      const s = cam.toScreen(st.sourceX, st.sourceY, 10);
+      const pulse = breath(time, seedAt(st.sourceX, st.sourceY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
@@ -1531,7 +1531,7 @@ export class Renderer {
     // 祭壇ができる手前まで穢れた場所（設計書 §41）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
     // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い。§15）から選ぶ。
     for (const st of g.world.sites) {
-      if (altarUp(g, st)) continue;
+      if (sourceUp(g, st)) continue;
       const m = miasma(g, st);
       if (m < ALTAR_AT - RISE_ADD * 2) continue;
       const r = blightRadius(g, st);
@@ -2425,7 +2425,7 @@ export class Renderer {
         const p = props[i];
         if (p.kind !== 'ruin' && p.kind !== 'townmark') continue;
         if (Math.hypot(p.x - s.x, p.y - s.y) >= s.r * BURNT_OUT) continue;
-        const near = Math.max(0, 1 - Math.hypot(p.x - s.altarX, p.y - s.altarY) / s.r);
+        const near = Math.max(0, 1 - Math.hypot(p.x - s.sourceX, p.y - s.sourceY) / s.r);
         if (p.kind === 'ruin' && seedHash(i, s.id, 913) > 0.2 + 0.7 * near) continue;
         const n = p.kind === 'townmark' ? 2 : 1;
         for (let k = 0; k < n; k++) {
@@ -2715,8 +2715,8 @@ export class Renderer {
 
     // 穢れた祭壇（廃村は穢れの元。設計書 §51）。
     for (const s of g.world.sites) {
-      if (s.source || !inView(s.altarX, s.altarY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
-      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : altarUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
+      if (s.source || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
+      list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : sourceUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。

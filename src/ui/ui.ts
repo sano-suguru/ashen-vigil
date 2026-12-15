@@ -531,7 +531,7 @@ export class UI {
       row.onclick = () => {
         if (o.disabled) return;
         this.setCursor(i);
-        // 選択肢を押したのは、選んだということ。文字送りの途中でも、出し切ってそのまま進む（キーの決定は、まず全文を出す）。
+        // 選択肢を押したら、選んだものとして扱う。文字送りの途中でも、出し切ってそのまま進む（キーの決定は、まず全文を出す）。
         this.finishTyping();
         this.confirm();
       };
@@ -805,7 +805,7 @@ export class UI {
       box.appendChild(d);
     }
     // 祭壇のない場所の穢れ（§20）。50 に戻れば、また祭壇ができる。
-    const quiet = g.world.sites.filter((s) => !Miasma.altarUp(g, s) && g.seen(s.x, s.y));
+    const quiet = g.world.sites.filter((s) => !Miasma.sourceUp(g, s) && g.seen(s.x, s.y));
     if (quiet.length) {
       const d = el('div', 'chron-line info');
       d.append(el('span', 'd small', '祭壇のない地'), el('span', '', quiet.map((s) => `${s.name}（${Miasma.stateName(g, s)}・穢れ ${Math.round(Miasma.miasma(g, s))}）`).join('、')));
