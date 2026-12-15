@@ -179,6 +179,17 @@ function canLeave(g: Game, s: Settlement): boolean {
   return true;
 }
 
+/** 主人公が祭壇の主と戦える近さ。NPC の騎士はこの内なら数字でなく本当に斬り合い、見張りは数字で挑まない。 */
+const DUEL_NEAR = 400;
+
+/** 主人公が祭壇のそばにいるか（穢れの元か、起きている主から DUEL_NEAR 以内）。 */
+export function heroAtAltar(g: Game, st: Site): boolean {
+  if (g.body.dead) return false;
+  if (dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR) return true;
+  const lord = lordOf(g, st.id);
+  return !!lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR;
+}
+
 /** 騎士のいない集落の見張りが挑むなら、率いる者・連れていく者・挑む先・強さ。挑めなければ undefined。 */
 export function watchPlan(g: Game, s: Settlement): { lead: Resident; others: Resident[]; st: Site; power: number } | undefined {
   const lead = watchLeader(g, s);
@@ -254,9 +265,8 @@ export function watchAssault(g: Game): void {
     if (!plan) continue;
     const { lead, others, st, power } = plan;
     if (g.rng.chance(0.4)) continue;
-    // 主人公が挑む先で主と戦っている・そばにいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。
-    // 近さは、騎士が数字でなく本当に斬り合う近さ（400）と揃える。次の日に回す。
-    if (!g.body.dead && (lordOf(g, st.id) || dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。次の日に回す。
+    if (heroAtAltar(g, st)) continue;
     s.watchAssaultDay = g.clock.day;
     const lord = lordName(g, st);
     const win = Miasma.assaultWins(g, power, st);
@@ -598,7 +608,7 @@ export function update(g: Game, dt: number): void {
         const f = st.source ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400) {
+          if (heroAtAltar(g, st)) {
             n.duel = st.id;
             n.assault = undefined;
             n.pyreT = 0;

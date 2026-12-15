@@ -286,7 +286,11 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     for (let i = 0; i < 40; i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
     expect(altarAt()).toBe(false);
     expect(Miasma.sourceUp(g, st)).toBe(true);
-    // 主が起きていなければ、見える所にいても 400 より離れていれば挑む（集落で寝ている主人公が、近くの祭壇への挑戦を止め続けない）。
+    // 400 より離れていれば挑む。起きたまま残った主がいても、主からも離れていれば挑む
+    // （集落で寝ている主人公や、一度主を起こして立ち去った主人公が、祭壇への挑戦を止め続けない）。
+    const lord = g.spawnUndead('sourcelord', st.sourceX, st.sourceY, st.id);
+    lord.leash = st.id;
+    expect(Ex.lordOf(g, st.id)).toBe(lord);
     g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
     for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
     expect(altarAt()).toBe(true);
