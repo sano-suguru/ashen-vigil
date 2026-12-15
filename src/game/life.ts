@@ -7,7 +7,7 @@ import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
-import { ringLv, ringSegs } from './ring';
+import { ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
 import * as Village from './village';
@@ -259,7 +259,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
   const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.1 + fires * 0.4;
+  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(s)) * 10 + towers * 1.1 + fires * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);

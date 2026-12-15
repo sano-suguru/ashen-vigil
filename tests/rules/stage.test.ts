@@ -13,7 +13,7 @@ import * as Miasma from '../../src/game/miasma';
 import { localLines } from '../../src/game/character';
 import { review } from '../../src/game/review';
 import { tallyOf } from '../../src/game/tally';
-import { ringSegs, ringLv } from '../../src/game/ring';
+import { ringSegs } from '../../src/game/ring';
 import { KIND_NAMES, KIND_SUFFIX, STAGE_NAMES, PEAK_NAMES, stageName, type SettlementKind } from '../../src/world/names';
 import { B_FARM } from '../../src/world/terrain';
 import { RING_R } from '../../src/game/constants';
@@ -29,7 +29,7 @@ function told(g: Game): string[] {
 
 /** 集落の柵の輪を建て終え、最後の一つが建った時の処理を通す。 */
 function closeRing(g: Game, s: Settlement): void {
-  const segs = ringSegs(ringLv(s));
+  const segs = ringSegs(s);
   let last = null;
   for (let i = 0; i < segs; i++) {
     const b = Village.plan(g, s, 'palisade');

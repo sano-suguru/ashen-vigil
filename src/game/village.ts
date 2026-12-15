@@ -4,8 +4,8 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
+import { ringLv, ringR, ringSegs, segAngle, ringTier, nextRingR, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -22,7 +22,7 @@ import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
-const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_;
 const stairWall = Watch.stairWall;
 
@@ -112,7 +112,7 @@ export interface Tier {
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
 export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(s)): boolean {
-  const n = ringSegs(lv);
+  const n = ringSegs(s, lv);
   const done = new Uint8Array(n);
   let left = n;
   for (const b of g.bOf(s)) {
@@ -143,7 +143,7 @@ function tierIndex(g: Game, s: Settlement): number {
   const houses = bs.filter((b) => b.type === 'house' && b.progress >= 1).length;
   const towers = bs.filter((b) => b.type === 'watchtower' && b.progress >= 1).length;
   const stone = stoneCount(g, s);
-  const segs = ringSegs(ringLv(s));
+  const segs = ringSegs(s);
   if (stone >= segs && houses >= 8 && towers >= 3) return 3;
   if (stone >= segs / 2 && towers >= 2) return 2;
   if (ringComplete(g, s)) return 1;
@@ -494,7 +494,7 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
 function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   if (stone && st.ringGrow != null) return null;
   const lv = stone ? ringLv(st) : st.ringGrow ?? ringLv(st);
-  const n = ringSegs(lv);
+  const n = ringSegs(st, lv);
   // 埋まった区画（柵なら何かある、石壁なら石壁がある）。
   const filled = new Uint8Array(n);
   for (const b of g.bOf(st)) {
@@ -513,7 +513,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   const threats = g.world.sites.filter((s) => sourceUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
   let best: number | null = null, bs = 1e9;
   for (const i of open) {
-    const a = segAngle(i, lv);
+    const a = segAngle(st, i, lv);
     let s = 10;
     for (const t of threats) s = Math.min(s, Math.abs(angleDiff(a, t)));
     if (isGateSeg(st, i, lv)) s -= 0.4;
@@ -720,22 +720,28 @@ export function growRing(g: Game, s: Settlement): void {
     }
     s.ringLv = s.ringGrow;
     s.ringGrow = undefined;
-    s.gates = makeGates(s.x, s.y, s.ringLv);
+    s.gates = makeGates(s);
     g.world.paintVillage(s.x, s.y, ringR(s) + 30); // 村の土も新しい柵まで
     g.navDirty = true;
     g.addChronicle(`${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     return;
   }
-  if (!s.cramped || lv >= RING_RADII.length - 1 || !ringComplete(g, s)) return;
+  const nr = nextRingR(s);
+  if (!s.cramped || nr == null || !ringComplete(g, s)) return;
   s.cramped = false;
-  // 新しい柵の線が水や崖・世界の端にかかるなら、広げない。
-  for (let i = 0; i < ringSegs(lv + 1); i++) {
-    const p = g.ringPos(s, i, lv + 1);
-    if (p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20) return;
-    const k = g.world.cellOf(p.x, p.y);
-    if (g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
+  // 新しい輪を立てる候補として半径を足し、柵の線が水や崖・世界の端にかかるなら、取り下げて広げない。
+  s.ringRadii.push(nr);
+  const next = s.ringRadii.length - 1;
+  for (let i = 0; i < ringSegs(s, next); i++) {
+    const p = g.ringPos(s, i, next);
+    const edge = p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20;
+    const k = edge ? -1 : g.world.cellOf(p.x, p.y);
+    if (edge || g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) {
+      s.ringRadii.pop();
+      return;
+    }
   }
-  s.ringGrow = lv + 1;
+  s.ringGrow = next;
   g.addChronicle(`${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
   markLineFarms(g, s);
 }
@@ -773,7 +779,7 @@ function markLineFarms(g: Game, s: Settlement): void {
     if (b.evict && b.broken) { clearFarm(g, b, '荒らされた畑を片づけ、新しい柵を通す。'); continue; }
     if (b.evict) continue;
     let on = false;
-    for (let i = 0; i < ringSegs(lv) && !on; i++) on = farmOnSeg(g, s, b, i, lv);
+    for (let i = 0; i < ringSegs(s, lv) && !on; i++) on = farmOnSeg(g, s, b, i, lv);
     if (!on) continue;
     if (b.progress < 1) {
       // 資材を運び込んでいれば、そのまま蓄えに戻す（まだ何も作っていない）。
@@ -859,7 +865,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, own) : [];
-  if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
+  if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
   if (farms < farmNeed) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
@@ -875,7 +881,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
   if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
-  const lvNow = ringLv(s);
+  const lvNow = ringTier(s);
   if (ring && towers < Math.min(2, lvNow + 1)) wants.push('watchtower');
   if (houses < alive + 2) wants.push('house');
   if (braziers < [2, 3, 5][lvNow] && ring) wants.push('brazier');
