@@ -37,6 +37,8 @@ export interface PostParams {
   grade: number;
   /** 明るい所を暖色へ寄せる強さ 0..1（冬は 0：雪が黄ばまないように）。 */
   gradeWarm: number;
+  /** 色を抜く強さ 0..1（主人公が死んだ瞬間。src/game/deathmoment.ts）。周辺も暗くする。 */
+  grey: number;
   /** 地面に落ちる雲の影（clouds.ts）。 */
   cloud: CloudParams;
   /** 水の流れの絵（renderer の buildFlowMap）。same は前のフレームと同じ絵か。null なら水の模様を動かさない。 */
@@ -328,7 +330,7 @@ const FS: Record<string, string> = {
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
     // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
     uniform float emisOn, ldOn;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN, rim, grainK;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, grey, cK, taintN, rim, grainK;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
     uniform vec3 sun;
@@ -480,12 +482,14 @@ ${WATER}
       }
       c = c / (1. + max(c - 1., 0.));
       c = mix(c, c * c * (3. - 2. * c), 0.22);
+      // 主人公が死んだ瞬間：色を抜き、灰はわずかに温かく（冷たい青にしない。弔いの灰の色）。
+      if (grey > 0.) c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(1.02, 0.99, 0.94), grey);
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
       HP vec2 vq = floor(gl_FragCoord.xy / vigPx);
       // 網点は地面の画素だけ（雲の影と同じ）。ほかはなめらかなまま。
-      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * (0.9 + grey * 0.4);
       c *= 1. - (dg ? banded(vg, 0.06, bayer4(mod(vq, 4.))) : vg);
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
       // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
@@ -718,7 +722,7 @@ export class Post {
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water }, {
       cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
       ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.width, nrm.height], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
