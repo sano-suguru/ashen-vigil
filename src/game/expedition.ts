@@ -891,9 +891,13 @@ export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byH
   if (duel) {
     if (r) { practice(g, r, 'fight', 200); g.note(r, `${s.name}の主を、共に戦った者と討った。`); }
     const h = heroOfGame(g);
-    if (h) { heroMark(g, 'altarWith'); g.note(h, `騎士${duel.name}と共に、${s.name}の主を討った。`); }
-    const d = g.deeds[g.deeds.length - 1];
-    if (d?.kind === 'altar' && d.site === s.id) d.withHero = true;
+    // 斬り合いの途中で主人公が離れていれば、騎士が一人で討ったことにする。
+    if (h && dist(g.body.x, g.body.y, at.x, at.y) < s.r + 500) {
+      heroMark(g, 'altarWith');
+      g.note(h, `騎士${duel.name}と共に、${s.name}の主を討った。`);
+      const d = g.deeds[g.deeds.length - 1];
+      if (d?.kind === 'altar' && d.site === s.id) d.withHero = true;
+    }
   }
   if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で火に送れ。`);
 }

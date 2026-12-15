@@ -493,8 +493,9 @@ export function abstractCleanse(g: Game, s: Settlement): void {
     if (!site) break;
     used.add(site.id);
     // 主人公の目の前の骸・燃えている骸は、数字で消さない（火と穢れの引く様子を見せる場面を飛ばさない）。
+    // 時が流れる間は何も描かれず主人公も動かないので、目の前でも送る（送らないと流れる間ずっと浄化されない）。
     const rm = g.siteState[site.id].remains;
-    if (rm && rm.pyre == null && dist(rm.x, rm.y, g.body.x, g.body.y) >= site.r + 400) {
+    if (rm && rm.pyre == null && (g.flowing || dist(rm.x, rm.y, g.body.x, g.body.y) >= site.r + 400)) {
       sendRemains(g, site, `司祭${p.name}`, p.id);
       if (site.purified) continue;
     }

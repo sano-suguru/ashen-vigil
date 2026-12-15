@@ -729,7 +729,7 @@ export interface SiteState {
   lordDownDay: number;
   /** 倒れた主の骸（火に送られるまで残る。§51）。 */
   remains?: LordRemains | null;
-  /** 主の骸を火に送った焼け跡（弔った場所の印としてずっと残る）。rot は組んだ薪の向き、day は燃え尽きた日（燻る間を数える）。 */
+  /** 主の骸を火に送った焼け跡（弔った場所の印。新しい三つまで残す）。rot は組んだ薪の向き、day は燃え尽きた日（燻る間を数える）。 */
   scorch?: { x: number; y: number; rot: number; day: number }[];
   /** 穢れの広がり（祭壇からの半径）。 */
   blight?: number;

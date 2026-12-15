@@ -215,6 +215,12 @@ describe('誰が浄化するか', () => {
     home.cleanseDay = undefined;
     M.abstractCleanse(g, home);
     expect(g.siteState[near.id].remains).toBeTruthy();
+    // 時が流れる間は、目の前の骸でも送る（流れる間ずっと浄化されないままにしない）。
+    g.flowing = {} as NonNullable<typeof g.flowing>;
+    home.cleanseDay = undefined;
+    M.abstractCleanse(g, home);
+    g.flowing = null;
+    expect(g.siteState[near.id].remains ?? null).toBeNull();
   });
 
   test('数字で進む集落の司祭が骸を送って浄化に届けば、その場所を清めた行いは残さない', () => {

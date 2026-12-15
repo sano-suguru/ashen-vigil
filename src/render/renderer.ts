@@ -2751,7 +2751,7 @@ export class Renderer {
       if (it.thing === 'crow' && it.site != null) {
         const ss = g.siteState[it.site], lit = ss?.remains?.pyre;
         if (lit != null) { if (lit < CROW_FLEE) list.push({ key: keyOf(it.x, it.y), draw: () => this.drawFleeingCrow(it, i, lit, cam.angle) }); return; }
-        if (ss?.scorch?.length && !sourceUp(g, g.world.sites[it.site])) return;
+        if (ss?.scorch?.length && !ss.remains && !sourceUp(g, g.world.sites[it.site])) return;
       }
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
