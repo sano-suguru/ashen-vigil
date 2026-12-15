@@ -742,6 +742,30 @@ export function lordName(g: Game, s: Site): string {
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
+/**
+ * (x, y) で打ち倒した主のいる場所：いちばん近い、生きている主の場所。主が見つからなければ、(x, y) を番人の範囲に含む場所。
+ */
+export function lordSiteNear(g: Game, x: number, y: number): Site | undefined {
+  let lord: Undead | undefined, ld = Infinity;
+  for (const u of g.undead) {
+    if (u.kind !== 'sourcelord' || u.leash == null || u.deadT > 0 || u.burnT > 0) continue;
+    const d = Math.hypot(u.x - x, u.y - y);
+    if (d < ld) { ld = d; lord = u; }
+  }
+  if (lord && ld < 300) return g.world.sites[lord.leash!];
+  let best: Site | undefined, bd = Infinity;
+  for (const s of g.world.sites) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d < leashRadius(s) + 60 && d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+
+/** 主に打ち倒された時の死因の文：どの場所の、何という主か（人物の記録に一生の終わりとして残るので、場所と主の名前で書く）。 */
+export function lordDeathText(g: Game, s: Site | undefined): string {
+  return s ? `${s.name}の${lordName(g, s)}に打ち倒された` : '穢れの主に打ち倒された';
+}
+
 /** 番人が離れない範囲（場所の中心から）。 */
 export function leashRadius(s: Site): number {
   return s.r + 50;

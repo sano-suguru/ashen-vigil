@@ -30,7 +30,7 @@ export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: strin
   if (!pose.startsWith('attack') || f !== 1) return null;
   const a = fitRig(l, rigHero(l, off, pose, 0, weapon)), b = fitRig(l, rigHero(l, off, pose, 1, weapon));
   if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon));
-  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), pose === 'attack3' ? 4 : 3.2);
+  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), pose === 'attack3' ? 6 : 3.2); // 三段目の薙ぎは太く（§44）
 }
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */

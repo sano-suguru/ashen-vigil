@@ -7,7 +7,7 @@ import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
 import { friendlyPassable, wallBetween, outward as outward_ } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
-import { gearDef, dropCarried, updateChannel } from './expedition';
+import { gearDef, dropCarried, updateChannel, lordDeathText, lordSiteNear } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
 import * as Werewolf from './werewolf';
 import * as Hero from './hero';
@@ -471,7 +471,10 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   if (!u) return false;
   k.parryT = 0;
   parried(g, u, k.x, k.y);
-  g.kick(0.2, Math.atan2(u.y - k.y, u.x - k.x));
+  // 主人公の弾きだけ、盾の縁に白い閃光と大きな火花の扇を出す（§44）。住民・騎士の弾きは parried の小さな火花のまま。
+  const a = Math.atan2(u.y - k.y, u.x - k.x);
+  g.addFx({ kind: 'parry', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, angle: a, life: 0.45 });
+  g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;
@@ -494,13 +497,13 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', sourcelord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
 };
 
 function bodyDown(g: Game): void {
   // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（§45。騎士も同じ）。
   if (Downed.bodyCanFall(g)) { Downed.bodyFall(g, lastBy); return; }
-  heroDies(g, DEATH_BY[lastBy] ?? '倒れた');
+  heroDies(g, lastBy === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, g.body.x, g.body.y)) : DEATH_BY[lastBy] ?? '倒れた'); // 主は場所と主の名前で言う
 }
 
 /** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで閉じる。 */
