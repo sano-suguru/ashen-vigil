@@ -3310,6 +3310,8 @@ const SITE_NEAR = 60;
  */
 export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false): void {
   if (!r.alive) return;
+  // 一人ずつ動かす夜に獣に人を奪われた集落も、主人公が離れた後の夜（数字の夜）に獣を待ち構える。倒れ伏したまま息絶えた人も数える。
+  if (!numeric && cause.startsWith('獣に裂かれた')) { const st = sOf(g, r); if (st) Werewolf.noteWolfLoss(st, g.clock.day); }
   // 主人公は体の倒れた所で（住民の記録の位置は、家の中では戸口のまま）。亡骸も、集落のそばかを測るのも、ここ。
   if (r.id === g.heroRid && g.body.inside == null) { r.x = g.body.x; r.y = g.body.y; }
   Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）

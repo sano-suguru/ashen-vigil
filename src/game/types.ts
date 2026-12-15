@@ -935,6 +935,9 @@ export interface Settlement {
   knightGoneDay?: number;
   /** 最後に人狼が人を襲った夜（その日。噂のもと。設計書 §28）。 */
   wolfDay?: number;
+  /** 獣に人を奪われて、守り手が獣を待ち構えている間に奪われた人の数と、最後に奪われた夜（遠くの集落。設計書 §28）。 */
+  wolfLost?: number;
+  wolfLostDay?: number;
 }
 
 /** その年の名前の候補になる出来事（設計書 §27）。年ごとに rank が一番小さく、早い物が名前になる。 */
