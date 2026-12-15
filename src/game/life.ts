@@ -483,7 +483,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人も、自分からは出ていかない
-  // （主人公の手の中で急に消えないように。家族は主人公が頼めば移る）。
+  // （主人公の手の中で急に消えないように）。
   if (tiedToHero(g, r)) return false;
   if (g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));

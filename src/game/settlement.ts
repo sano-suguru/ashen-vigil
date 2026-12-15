@@ -245,7 +245,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
     id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome, honor), x, y, kind: k, biome, gates: gatesAt(x, y, RING_RADII[0]), ringRadii: [RING_RADII[0]], ringLv: 0, foundedDay, fallen: false,
-    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, forge: null,
     raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
   g.settlements.push(s);
@@ -344,7 +344,7 @@ function holyStart(g: Game): void {
   const h = g.world.holy;
   const s: Settlement = {
     id: g.settlements.length, name: h.name, x: h.x, y: h.y, kind: 'abbey', biome: g.world.terrain.biomeAround(h.x, h.y, RING_R), gates: [], ringRadii: [], ringLv: 0, foundedDay: -9, fallen: false,
-    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, forge: null,
     raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: 1e9, nextMigrantDay: 1e9, holy: true,
   };
   g.settlements.push(s);
@@ -476,7 +476,6 @@ export function fall(g: Game, s: Settlement): void {
   g.deeds.push({ kind: 'fell', day: g.clock.day, sid: s.id });
   s.raid = null;
   s.forge = null;
-  s.priority = null;
   const fell: Building[] = [];
   for (const b of g.bOf(s)) {
     if (b.maxHp >= 9000) continue;
@@ -524,8 +523,6 @@ export function fall(g: Game, s: Settlement): void {
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
   g.world.burnSettlement(s.x, s.y);
-  // 門の外で待っていた者は、また旅に出る。
-  for (const r of g.residents) if (r.alive && r.trip?.waitAt === s.id) r.trip.waitAt = undefined;
   g.flows.delete(s.id);
   g.navDirty = true;
   g.flowDirty = true;

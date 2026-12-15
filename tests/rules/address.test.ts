@@ -12,7 +12,7 @@ import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import * as Records from '../../src/game/records';
 import * as Residents from '../../src/game/residents';
-import { askToMove } from '../../src/game/travel';
+import { follow, startTrip } from '../../src/game/travel';
 import { damageUndead, strikeByHero } from '../../src/game/undead';
 import { newGame, teleport, toDay, addAdults, adultOf, nearestRuin, slayLord } from '../helpers/game';
 
@@ -215,7 +215,8 @@ describe('案内の文と助言（§31）', () => {
     const hr = Hero.heroOf(g)!;
     const other = g.settlements.find((s) => s.id !== g.home.id && !s.fallen)!;
     const r = g.rOf(g.home).find((o) => o.age >= 15 && o !== hr)!;
-    const msg = askToMove(g, r, other);
+    startTrip(g, r, 'migrant', other, other.x, other.y);
+    const msg = follow(g, r, true);
     expect(msg).toContain(`${hr.name}の後についてくる`);
     expect(msg).not.toContain('騎士');
 
@@ -223,7 +224,8 @@ describe('案内の文と助言（§31）', () => {
     knight(g2);
     const other2 = g2.settlements.find((s) => s.id !== g2.home.id && !s.fallen)!;
     const r2 = g2.rOf(g2.home).find((o) => o.age >= 15 && o.id !== g2.body.rid)!;
-    expect(askToMove(g2, r2, other2)).toContain('騎士の後についてくる');
+    startTrip(g2, r2, 'migrant', other2, other2.x, other2.y);
+    expect(follow(g2, r2, true)).toContain('騎士の後についてくる');
   });
 
   test('助言とつぶやきの呼び方は、同じ物（誓いを立てたか）で分ける', () => {

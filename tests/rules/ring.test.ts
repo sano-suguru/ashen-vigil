@@ -141,7 +141,7 @@ describe('柵の輪', () => {
     expect(Village.ringComplete(g, s, false, 1)).toBe(false);
     // 隣の区画の柵も、畑にめり込まない。
     expect(walls(g, s, 1).some((w) => onWall(farm, w))).toBe(false);
-    expect(Village.priorityBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
+    expect(Village.buildBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
     Village.growRing(g, s);
     expect(ringLv(s)).toBe(0);
     // 代わりの畑を先に外へ作る（直す物は無い状態で）。

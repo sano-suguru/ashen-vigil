@@ -525,15 +525,22 @@ export function canPropose(_g: Game, r: Resident, o: Resident): boolean {
   return true;
 }
 
+/** 申し込みを受けてもらえる見込み。「話す」が 30・60 に届くと一段ずつ上がる（技の段。skills.ts の SKILL_UNLOCKS）。怖がられている時・墓守は下がる。 */
+export function acceptChance(g: Game, r: Resident): number {
+  const talk = skill(r, 'talk');
+  let p = 0.4 + (talk >= 60 ? 0.3 : talk >= 30 ? 0.15 : 0);
+  if ((r.stigmaUntil ?? 0) > g.clock.day) p -= 0.2;
+  if (r.job === 'gravekeeper') p -= 0.15;
+  return p;
+}
+
 /** 申し込む。「話す」が高いほど受けてもらいやすい。怖がられている時・墓守は受けてもらいにくい。 */
 export function propose(g: Game, r: Resident, o: Resident): string {
   const key = `ask${o.id}`;
   if ((r.deedsOf?.[key] ?? -99) > g.clock.day - 2) return `${o.name}は、まだ返事を考えている。`;
   if (!r.deedsOf) r.deedsOf = {};
   r.deedsOf[key] = g.clock.day;
-  let p = 0.35 + skill(r, 'talk') / 200;
-  if ((r.stigmaUntil ?? 0) > g.clock.day) p -= 0.2;
-  if (r.job === 'gravekeeper') p -= 0.15;
+  const p = acceptChance(g, r);
   practice(g, r, 'talk', 30);
   const rng = new Rng((g.world.seed ^ (r.id * 9176 + o.id * 331)) + g.clock.day);
   if (!rng.chance(Math.max(0.05, p))) {

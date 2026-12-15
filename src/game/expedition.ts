@@ -151,7 +151,7 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 
 /**
  * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
- * 騎士のいる集落（主人公の集落と、騎士が主人公の時も）が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
+ * 騎士が増築の鉄を取りに行くか（npc の ironWanted）で使う。
  */
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
   const tier = smithy(g, s)?.tier ?? 1;
@@ -169,8 +169,8 @@ export function knightsNeedTier(g: Game, s: Settlement): boolean {
   return better && tier < 3;
 }
 
-/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
-export function heroNextIron(g: Game, s: Settlement, tier: number): number {
+/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。most なら、いちばん多い鉄（どれを頼んでも払えるだけ）。 */
+export function heroNextIron(g: Game, s: Settlement, tier: number, most = false): number {
   // 主人公がいない（倒れた・ほかの集落に住む）なら、残す分はない。
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (g.body.dead || !hr || !hr.alive || hr.sid !== s.id) return 0;
@@ -180,7 +180,27 @@ export function heroNextIron(g: Game, s: Settlement, tier: number): number {
     const def = GEAR[slot][level];
     if (!def || def.tier > tier) continue;
     const iron = forgeIron(s, slot, level);
-    if (need === 0 || iron < need) need = iron;
+    if (need === 0 || (most ? iron > need : iron < need)) need = iron;
+  }
+  return need;
+}
+
+/** 騎士が武具を打ち始める時に、打つ物の鉄のほかに蓄えに残す鉄（npc.ts の armKnights・ironWanted と、増築の残す分で同じ値を使う）。 */
+export const KNIGHT_FORGE_SPARE = 6;
+
+/** NPC の騎士が今の段で次に打つ物に要る鉄（いちばん少ない物。打つ物がなければ 0）。打ち始める時の余りも含める。増築で、この鉄を使わない。 */
+export function knightNextIron(g: Game, s: Settlement, tier: number): number {
+  let need = 0;
+  for (const n of g.npcs) {
+    // 打っている最中の騎士は、その鉄をもう払っている（武具は打ち上がるまで変わらないので、数えると二重になる）。
+    if (n.gone || n.dead || n.sid !== s.id || s.forge?.npc === n.id) continue;
+    for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+      const level = n.gear[slot] + 1;
+      const def = GEAR[slot][level];
+      if (!def || def.tier > tier) continue;
+      const iron = forgeIron(s, slot, level) + KNIGHT_FORGE_SPARE;
+      if (need === 0 || iron < need) need = iron;
+    }
   }
   return need;
 }

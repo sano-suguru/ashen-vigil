@@ -14,7 +14,6 @@ import { ringR } from '../../src/game/ring';
 import { RAID_RANGE } from '../../src/game/constants';
 import * as Sortie from '../../src/game/sortie';
 import * as Watch from '../../src/game/watch';
-import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
 import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
@@ -252,19 +251,14 @@ describe('誓いを破る（§29）', () => {
     g.body.x = s.x; g.body.y = s.y + 40;
   }
 
-  test('夜に誓った集落を遠く離れ、その夜に人が死ねば、信頼を失う（8 日のあいだ怖がられ、掲示板と迎え入れも使えない）', () => {
+  test('夜に誓った集落を遠く離れ、その夜に人が死ねば、信頼を失う（8 日のあいだ怖がられる）', () => {
     const g = newGame();
     noRaids(g);
     const r = Hero.heroOf(g)!;
-    r.skills = { ...r.skills, talk: 70 };
-    expect(Oath.canDirect(g, g.home)).toBe(true);
-    expect(Travel.heroDecides(g)).toBe(true);
     awayNight(g, true);
     expect(Oath.distrusted(g, r)).toBe(true);
     expect(r.distrustUntil).toBe(g.clock.day + Oath.DISTRUST_DAYS);
     expect((r.stigmaUntil ?? 0)).toBeGreaterThan(g.clock.day);
-    expect(Oath.canDirect(g, g.home)).toBe(false);
-    expect(Travel.heroDecides(g)).toBe(false);
     expect(Hero.sworn(g)).toBe(true);
   });
 
@@ -571,32 +565,6 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
   });
 });
 
-describe('掲示板と流れ者の迎え入れ（§29）', () => {
-  test('掲示板：自分の集落では 15 歳以上なら誰でも（騎士がいても）。ほかの集落は「建てる」60 で', () => {
-    const g = new Game(12345, undefined, { birth: 'farmer' });
-    const r = Hero.heroOf(g)!;
-    const own = g.settlement(r.sid)!;
-    const other = g.settlements.find((o) => o.id !== own.id)!;
-    r.age = 14;
-    expect(Oath.canDirect(g, own)).toBe(false);
-    r.age = 15;
-    expect(Oath.canDirect(g, own)).toBe(true);
-    expect(Oath.canDirect(g, other)).toBe(false);
-    r.skills = { ...r.skills, build: 60 };
-    expect(Oath.canDirect(g, other)).toBe(true);
-  });
-
-  test('迎え入れ：「話す」60 で決められる。騎士は敬われるので「話す」40 で', () => {
-    const g = commoner();
-    const r = Hero.heroOf(g)!;
-    r.skills = { ...r.skills, talk: 45 };
-    expect(Travel.heroDecides(g)).toBe(false);
-    swear(g);
-    expect(Travel.heroDecides(g)).toBe(true);
-    r.skills.talk = 35;
-    expect(Travel.heroDecides(g)).toBe(false);
-  });
-});
 
 describe('守りの計算：騎士も見張りと同じ「守り手の一人」（§29）', () => {
   test('守り手一人の値は「2 ＋ 戦う÷30 ＋ 武具の段×0.5」。騎士も見張りも同じ式で、騎士だけの上乗せはない', () => {
