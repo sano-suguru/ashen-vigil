@@ -1427,8 +1427,8 @@ export class World {
         const ang = snapAngle(Math.atan2(f.y, f.x) + Math.PI / 2);
         const ax = Math.cos(ang), ay = Math.sin(ang);
         const side = (this.starts[0].x - x) * ax + (this.starts[0].y - y) * ay > 0 ? 1 : -1;
-        s.altarX = x + side * ax * (rp.w + 60);
-        s.altarY = y + side * ay * (rp.w + 60);
+        s.sourceX = x + side * ax * (rp.w + 60);
+        s.sourceY = y + side * ay * (rp.w + 60);
         this.brokenBridge = { x, y, ang, half: rp.w + 30, siteId: s.id };
       }
       return true;
@@ -1456,7 +1456,7 @@ export class World {
       if (d > 1 && d < nd) { nd = d; nx = s.x; ny = s.y; }
     }
     const ang = Math.atan2(y - ny, x - nx);
-    return { id, kind, name, x, y, r, purified: false, altarX: x + Math.cos(ang) * r * 0.55, altarY: y + Math.sin(ang) * r * 0.55 };
+    return { id, kind, name, x, y, r, purified: false, sourceX: x + Math.cos(ang) * r * 0.55, sourceY: y + Math.sin(ang) * r * 0.55 };
   }
 
   /**
@@ -1519,8 +1519,8 @@ export class World {
         free: (x, y, roads = true) => this.townOutskirtFree(s, x, y, roads),
       });
       // 穢れの元は、町の種類の目印（設計書 §51）。
-      s.altarX = plan.mark.x;
-      s.altarY = plan.mark.y;
+      s.sourceX = plan.mark.x;
+      s.sourceY = plan.mark.y;
       s.source = makeSource(tw.kind, tw.cause, this.sites.filter((o) => o.source?.cause === tw.cause).length);
       this.towns.push(plan);
       this.anchors.push(...plan.anchors);
@@ -1661,12 +1661,12 @@ export class World {
       }
       if (this.piles.some((p) => Math.abs(p.x - x) < 14 && dist(p.x, p.y, x, y) < 14)) return false;
       if (this.caches.some((c) => Math.abs(c.x - x) < 10 && dist(c.x, c.y, x, y) < 10)) return false;
-      if (this.sites.some((s) => Math.abs(s.altarX - x) < 12 && dist(s.altarX, s.altarY, x, y) < 12)) return false;
+      if (this.sites.some((s) => Math.abs(s.sourceX - x) < 12 && dist(s.sourceX, s.sourceY, x, y) < 12)) return false;
       return true;
     };
     // 穢れの元（§51）：穢れの元の前に落ち方の跡を寄せ、外へ行くほどまばらにする。目印の形の上には置かない。
     for (const t of this.towns) {
-      const s = this.sites[t.siteId], a = this.anchors.find((o) => o.kind === 'altar' && o.site === t.siteId);
+      const s = this.sites[t.siteId], a = this.anchors.find((o) => o.kind === 'source' && o.site === t.siteId);
       const mark = this.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y);
       if (!s?.source || !a || !mark) continue;
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
@@ -1676,7 +1676,7 @@ export class World {
       // 鐘の台だけは綱の垂れる側（+y）を外へ向ける（綱を握った骸は台の外に倒れ、穢れの元の側には横たわる場所がない）。
       // 閉ざした家は、寝床の骸の絵と向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
       const solidRot = (x: number, y: number, thing?: SceneThing) => {
-        const r = Math.atan2(y - s.altarY, x - s.altarX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
+        const r = Math.atan2(y - s.sourceY, x - s.sourceX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
         return thing === 'barredhut' ? Math.round(r / BODY_STEP) * BODY_STEP : r;
       };
       // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
@@ -1686,7 +1686,7 @@ export class World {
       // 骸の体（頭から足まで）が、ほかの骸・袋・建物・目印にかからない向き。穢れの元から外へ向いた向きから順に回して探し、
       // 描く向き（16 の向き）に揃える（揃える前の向きで確かめると、描いた時に端がずれて重なる）。なければ置かない。
       const bodyRot = (x: number, y: number): number | null => {
-        const base = Math.atan2(y - s.altarY, x - s.altarX);
+        const base = Math.atan2(y - s.sourceY, x - s.sourceX);
         for (let k = 0; k < 8; k++) {
           const rot = Math.round((base + (k * Math.PI) / 8) / BODY_STEP) * BODY_STEP, ax = bodyAxis(x, y, rot);
           if (!free1(ax[0], ax[1]) || !free1(ax[2], ax[3])) continue;
@@ -1760,7 +1760,7 @@ export class World {
       // 初めに形の揃った町では、置き直しのくじは引き足さない。
       if (s.source.cause === 'famine') {
         const cause = s.source.cause;
-        refamine(out, from, placed, placedFrom, scene, s.altarX, s.altarY, (bare) => {
+        refamine(out, from, placed, placedFrom, scene, s.sourceX, s.sourceY, (bare) => {
           noShed = bare;
           placeScenes(rng, bag, sides, { where: 'source', cause }, 1, free, out, placed, false, begin);
           noShed = false;
@@ -1774,7 +1774,7 @@ export class World {
       const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
       if (s.source.cause !== 'famine' && !hasKey()) {
         const ctx: SceneCtx = { where: 'source', cause: s.source.cause };
-        const reach = Math.max(0, ...SCENES.filter((b) => b.anchors.includes('altar') && (b.fit?.(ctx) ?? 1) > 0).map((b) => b.clear));
+        const reach = Math.max(0, ...SCENES.filter((b) => b.anchors.includes('source') && (b.fit?.(ctx) ?? 1) > 0).map((b) => b.clear));
         const first = out.splice(from), firstPlaced = placed.splice(placedFrom);
         for (let far = 0; !hasKey() && far <= FAR_MAX; far += 20) {
           const round = Array.from({ length: 8 }, (_, i) => ({ ...a, dir: a.dir + (i * Math.PI) / 4, r: sides[0].r + far }))
@@ -1788,7 +1788,7 @@ export class World {
         if (!hasKey()) { out.length = from; out.push(...first); placed.length = placedFrom; placed.push(...firstPlaced); }
       }
       // 破られた囲いは、穢れの元の前を横切って立つ（倒れた卓の脚は内へ）。
-      for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.altarY, it.x - s.altarX) + Math.PI / 2;
+      for (const it of out.slice(from)) if (it.thing === 'breach') it.rot = Math.atan2(it.y - s.sourceY, it.x - s.sourceX) + Math.PI / 2;
       for (const it of out.slice(from)) if (SOLID_SCENE[it.thing]) it.rot = solidRot(it.x, it.y, it.thing);
       // 鐘を鳴らし続けた者：鐘の台の綱の端を握ったまま、台の外の側に倒れている（頭は台の側）。
       // 真っすぐ外へ横たわる所がふさがっていれば（木や物が足もとにある）、綱の端を握ったまま体を少しずつ振って探す。どの向きも置けなければ置かない。
@@ -1838,7 +1838,7 @@ export class World {
       // 焼けた骸は、穢れの元のそばのものを二人ずつ寄り添わせる（抱き合ったまま焼けた）。寄り添う相手は、体の横に同じ向きで。
       // 相手を置く所に、ほかの物（別の骸・梁）がかかれば寄り添わせない（重ねて描くと二つの骸が一つに潰れる）。灰の床は骸が横たわる所なので見ない。
       for (const it of out.slice(from)) {
-        if (it.thing !== 'charred' || hypot(it.x - s.altarX, it.y - s.altarY) > f.reach * 0.7 + mark.r + 20) continue;
+        if (it.thing !== 'charred' || hypot(it.x - s.sourceX, it.y - s.sourceY) > f.reach * 0.7 + mark.r + 20) continue;
         const x = it.x - Math.sin(it.rot) * PAIR_GAP, y = it.y + Math.cos(it.rot) * PAIR_GAP;
         const crowded = out.slice(from).some((o) => o !== it && o.thing !== 'ashbed' && hypot(o.x - x, o.y - y) < PAIR_GAP);
         if (!crowded && free(x, y)) out.push({ ...it, x, y, rot: it.rot + 0.25 });
@@ -1898,7 +1898,7 @@ export class World {
     // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
     for (const s of this.sites) {
       if (!rng.chance(0.4)) continue;
-      placeScenes(rng, bag, [{ kind: 'altar', x: s.altarX, y: s.altarY, dir: 0, r: s.source ? 45 : 10, site: s.id }], { where: 'altar' }, 1, ok, out, placed, true);
+      placeScenes(rng, bag, [{ kind: 'source', x: s.sourceX, y: s.sourceY, dir: 0, r: s.source ? 45 : 10, site: s.id }], { where: 'purified' }, 1, ok, out, placed, true);
     }
   }
 
@@ -1916,7 +1916,7 @@ export class World {
       } else if (!this.freeSpot(x, y, 8)) return false;
       if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
       if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
-      if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
+      if (this.sites.some((s) => dist(x, y, s.sourceX, s.sourceY) < 40)) return false;
       const kind = rng.chance(lean.pot) ? 'pot' : 'crate';
       const full = rng.chance(kind === 'pot' ? lean.food : lean.wood);
       this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(lean.amt[0], lean.amt[1]) : 0 });
@@ -1954,7 +1954,7 @@ export class World {
     let placed = 0;
     // reach：場所の中心からどこまで置くか（呼び手が渡した候補は、場所の円より外の崩れた家の脇でもよい）。
     const tryAt = (x: number, y: number, reach = s.r * 0.95): boolean => {
-      if (dist(x, y, s.altarX, s.altarY) < 100 || dist(x, y, s.x, s.y) > reach) return false;
+      if (dist(x, y, s.sourceX, s.sourceY) < 100 || dist(x, y, s.x, s.y) > reach) return false;
       if (this.waterEdge(x, y) < 10) return false;
       // 物は索引で近くだけを見る（陥落の跡に置く時は夜明けのフレームで、世界じゅうの物を候補ごとになめると重い）。
       let hit = false;
@@ -2040,7 +2040,7 @@ export class World {
       for (const s of this.sites) {
         if (dist(st.x, st.y, s.x, s.y) > 1300) continue;
         // 崩れた大橋は川の真ん中なので、岸の祭壇へ引く（真ん中へ引くと、渡れない水の手前で道が切れて橋が架かる）。
-        const at = s.special === 'bridge' && this.brokenBridge ? { x: s.altarX, y: s.altarY } : s;
+        const at = s.special === 'bridge' && this.brokenBridge ? { x: s.sourceX, y: s.sourceY } : s;
         road(nearestGate(st.x, st.y, at.x, at.y), at.x, at.y, false);
       }
     });
@@ -2634,9 +2634,9 @@ export class World {
         // 崩れた大橋の模型は、橋の向き（流れに直角）に回して置く（模型は x の向きに架かる）。
         const bb = s.special === 'bridge' ? this.brokenBridge : null;
         addProp({ kind: 'landmark', variant: v, x: s.x, y: s.y, r: big, amount: 0, ...(bb ? { rot: bb.ang } : {}) });
-        if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
+        if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
         else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => siteTree(x, y, rng.int(5, 6)));
-        else if (s.special === 'knightgrave') ring(s, 8, 0.4, 0.8, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 26 && dist(x, y, s.x, s.y) > 26) addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 }); });
+        else if (s.special === 'knightgrave') ring(s, 8, 0.4, 0.8, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 26 && dist(x, y, s.x, s.y) > 26) addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 }); });
         else if (s.special !== 'bridge') ring(s, 5, 0.6, 1.2, (x, y) => siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
       }
     }
@@ -2802,7 +2802,7 @@ export class World {
       for (let i = 0; i < 7; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(34, s.r * 0.85);
         const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-        if (dist(x, y, s.altarX, s.altarY) < 24) continue;
+        if (dist(x, y, s.sourceX, s.sourceY) < 24) continue;
         addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 });
       }
       for (let i = 0; i < 5; i++) {
@@ -2819,7 +2819,7 @@ export class World {
         const jit = form === 'rows' ? 2 : 5;
         const lx = (c - (cols - 1) / 2) * 22 + rng.range(-jit, jit), ly = (r - (rows - 1) / 2) * 22 + rng.range(-jit, jit);
         const x = s.x + lx * Math.cos(ang) - ly * Math.sin(ang), y = s.y + lx * Math.sin(ang) + ly * Math.cos(ang);
-        if (dist(x, y, s.altarX, s.altarY) < 22) continue;
+        if (dist(x, y, s.sourceX, s.sourceY) < 22) continue;
         const variant = form === 'sunken' ? rng.int(4, 5) : form === 'charred' ? 6 : rng.int(0, 3);
         addProp({ kind: 'gravestone', variant, x, y, r: 3, amount: 0 });
       }
@@ -2827,7 +2827,7 @@ export class World {
     for (let i = 0; i < nTrees; i++) {
       const a = rng.range(0, Math.PI * 2), d = form === 'grove' ? rng.range(s.r * 0.3, s.r * 1.1) : rng.range(s.r * 0.7, s.r * 1.1);
       const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-      if (dist(x, y, s.altarX, s.altarY) < 26) continue;
+      if (dist(x, y, s.sourceX, s.sourceY) < 26) continue;
       tree(x, y, form === 'grove' ? rng.int(3, 4) : form === 'charred' ? 7 : rng.int(5, 6));
     }
   }
@@ -2918,12 +2918,12 @@ export class World {
     const s = this.makeSite(this.sites.length, kind, name, x, y, r);
     const a = rng.range(0, Math.PI * 2); // 穢れの元があっても引く（跡のほかの物のくじをずらさない）
     if (core) {
-      s.altarX = core.x;
-      s.altarY = core.y;
+      s.sourceX = core.x;
+      s.sourceY = core.y;
       s.source = makeSource(core.core, core.cause, this.sites.filter((o) => o.source?.cause === core.cause).length);
     } else {
-      s.altarX = x + Math.cos(a) * r * 0.5;
-      s.altarY = y + Math.sin(a) * r * 0.5;
+      s.sourceX = x + Math.cos(a) * r * 0.5;
+      s.sourceY = y + Math.sin(a) * r * 0.5;
     }
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
@@ -2941,20 +2941,20 @@ export class World {
    * 穢れの元・祭壇の前の、立てる所（主が現れ、挑む者が立ち、調べる所）。祭壇は小さいのですぐ手前、
    * 穢れの元（目印・聖堂の跡）は大きいので、そこから場所の真ん中へ向かって最初に空いた所。
    */
-  altarFront(s: Site): { x: number; y: number } {
-    if (!s.source) return { x: s.altarX, y: s.altarY + 14 };
-    const d0 = hypot(s.x - s.altarX, s.y - s.altarY);
-    const base = d0 > 1 ? Math.atan2(s.y - s.altarY, s.x - s.altarX) : Math.PI / 2;
+  sourceFront(s: Site): { x: number; y: number } {
+    if (!s.source) return { x: s.sourceX, y: s.sourceY + 14 };
+    const d0 = hypot(s.x - s.sourceX, s.y - s.sourceY);
+    const base = d0 > 1 ? Math.atan2(s.y - s.sourceY, s.x - s.sourceX) : Math.PI / 2;
     const open = (x: number, y: number) => {
       for (const [dx, dy] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) if (this.nav[this.cellOf(x + dx, y + dy)] !== N_FREE) return false;
       return true;
     };
     for (let d = 16; d < 120; d += CELL / 2)
       for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3]) {
-        const x = s.altarX + Math.cos(base + da) * d, y = s.altarY + Math.sin(base + da) * d;
+        const x = s.sourceX + Math.cos(base + da) * d, y = s.sourceY + Math.sin(base + da) * d;
         if (open(x, y)) return { x, y };
       }
-    return { x: s.altarX, y: s.altarY + 14 };
+    return { x: s.sourceX, y: s.sourceY + 14 };
   }
 
 
@@ -3158,7 +3158,7 @@ export class World {
   /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockAltar(s: Site, blocked?: number[]): void {
     if (s.source) return; // 穢れの元は、目印や聖堂の跡そのもの（それぞれの物が塞ぐ）
-    eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
+    eachFootCell(footprint('altar:0')!, s.sourceX, s.sourceY, 0, (k) => {
       if (blocked) blocked.push(k);
       this.baseNav[k] = N_BLOCK;
       this.propCell[k] = -1;
@@ -3360,7 +3360,7 @@ export class World {
       if (touches(q.x, q.y, (q.kind === 'cliff' ? CLIFF_CELL_REACH : Math.max(q.r, fq ? fq.reach : 0)) + CELL)) this.markProp(j, opened);
     }
     const altar = footprint('altar:0')!;
-    for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
+    for (const s of this.sites) if (touches(s.sourceX, s.sourceY, altar.reach + CELL)) this.blockAltar(s);
     for (const it of this.sceneItems) if (SOLID_SCENE[it.thing] && touches(it.x, it.y, solidClear(it.thing) + CELL)) this.blockShed(it);
   }
 }

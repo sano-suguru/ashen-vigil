@@ -159,7 +159,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
-    { kind: 'altar', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
+    { kind: 'source', x: mark.x, y: mark.y, dir: Math.atan2(Q.y - mark.y, Q.x - mark.x), r: 10, site: siteId },
     { kind: 'chapel', x: chapel.x, y: chapel.y, dir: chapel.door, r: HOUSE_R, site: siteId },
   ];
   if (market) anchors.push({ kind: 'square', x: market.x, y: market.y, dir: entry, r: 0, site: siteId });

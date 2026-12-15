@@ -45,7 +45,7 @@ import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import { ringBell } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
@@ -436,7 +436,7 @@ export function computeFlow(g: Game, s: Settlement, now = true): void {
 
 /** 集落の近くの、浄化していない場所。 */
 export function raidSites(g: Game, s: Settlement) {
-  return g.world.sites.filter((o) => altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
+  return g.world.sites.filter((o) => sourceUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
 }
 
 /** 集落が生き延びた日数（襲撃の強さの元）。 */
@@ -1075,12 +1075,12 @@ function hash01(a: number, b: number): number {
 }
 
 /** 場所に穢れの樹を立てる（祭壇から少し離れた、歩ける地面に）。 */
-export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; altarX: number; altarY: number }): Undead | null {
+export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; sourceX: number; sourceY: number }): Undead | null {
   const a0 = hash01(g.world.seed + 7, s.id) * Math.PI * 2;
   for (let t = 0; t < 16; t++) {
     const a = a0 + t * 0.7, d = s.r * (0.45 + (t % 3) * 0.12);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.altarX, s.altarY) < 50) continue;
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.sourceX, s.sourceY) < 50) continue;
     const u = spawn(g, 'tree', x, y, s.id);
     u.leash = s.id;
     u.rootT = TREE.every;
@@ -2385,7 +2385,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (!s) return null;
   const lord = u.kind === 'altarlord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
-  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
+  const f = s.source ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
 

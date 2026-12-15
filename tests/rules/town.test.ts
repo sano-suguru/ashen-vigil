@@ -26,7 +26,7 @@ describe('町の跡の骨組み', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
     for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
-      expect([s.altarX, s.altarY]).toEqual([t.mark.x, t.mark.y]);
+      expect([s.sourceX, s.sourceY]).toEqual([t.mark.x, t.mark.y]);
       const tw = w.history.towns.find((o) => o.id === s.town)!;
       expect(s.source?.core).toBe(tw.kind);
       expect(s.source?.cause).toBe(tw.cause);
@@ -65,7 +65,7 @@ describe('町の跡の骨組み', () => {
       const piles = w.piles.filter((p) => p.siteId === s.id);
       expect(piles.length).toBeGreaterThan(0);
       for (const p of piles) {
-        expect(Math.hypot(p.x - s.altarX, p.y - s.altarY)).toBeGreaterThanOrEqual(100);
+        expect(Math.hypot(p.x - s.sourceX, p.y - s.sourceY)).toBeGreaterThanOrEqual(100);
         const nearLot = Math.min(...t.lots.map((l) => Math.hypot(l.x - p.x, l.y - p.y)));
         expect(nearLot < 100 || streetDist(t, p.x, p.y) < 50).toBe(true);
       }
@@ -436,7 +436,7 @@ describe('町の跡の骨組み', () => {
   test('骨組みのアンカー（戸口・広場・祭壇）がある', () => {
     for (const { w, s } of towns) {
       const a = w.anchors.filter((o) => o.site === s.id);
-      for (const k of ['door', 'square', 'altar', 'chapel'] as const) expect(a.some((o) => o.kind === k)).toBe(true);
+      for (const k of ['door', 'square', 'source', 'chapel'] as const) expect(a.some((o) => o.kind === k)).toBe(true);
     }
   });
 });
@@ -447,7 +447,7 @@ describe('町の跡の名もない骨（§20）', () => {
     const g = newGame();
     let n = 0;
     for (const t of g.world.towns) {
-      const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'altar'));
+      const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'source'));
       // 古戦場の骨は、いちばん近い場所（町の跡のこともある）の物になるので除く。
       const b = g.world.history.battle;
       for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1 && Math.hypot(o.x - b.x, o.y - b.y) > b.r * 0.7)) {

@@ -253,7 +253,7 @@ async function partB(p) {
     const s = g.world.sites[window.__site];
     g.body.channel = null;
     g.undead = g.undead.filter((u) => u.kind === 'altarlord');
-    const f = g.world.altarFront(s); // 穢れの元は大きいので、主はその手前に立つ
+    const f = g.world.sourceFront(s); // 穢れの元は大きいので、主はその手前に立つ
     g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);
     g.body.x = f.x; g.body.y = f.y + 56;
@@ -384,11 +384,11 @@ async function partB(p) {
     window.__sp = s.id;
     g.undead = g.undead.filter((u) => u.leash !== s.id);
     g.siteState[s.id].guardDay = g.clock.day; g.siteState[s.id].lordDownDay = 0;
-    g.body.x = s.altarX; g.body.y = s.altarY + 60;
+    g.body.x = s.sourceX; g.body.y = s.sourceY + 60;
     for (let i = 0; i < 4; i++) g.update(1 / 30, null);
-    g.body.x = s.altarX + 10; g.body.y = s.altarY + 70;
+    g.body.x = s.sourceX + 10; g.body.y = s.sourceY + 70;
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = (s.y + s.altarY) / 2 + 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = (s.y + s.sourceY) / 2 + 20;
   });
   await p.waitForTimeout(1800);
   if (await shot(p, 'b', '15_special_place')) return;
@@ -649,7 +649,7 @@ async function partB(p) {
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 90) g.update(1 / 30, null);
     await window.__thawDay(g); g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
-    const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
+    const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.sourceUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
     g.siteState[s.id].lordDownDay = g.clock.day;
     window.__ex.purify(g, s);
     g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
@@ -659,11 +659,11 @@ async function partB(p) {
     pr.inside = null; pr.trip = null;
     const b0 = bones[0] ?? { x: s.x, y: s.y };
     pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.heading = -Math.PI / 2;
-    const f = g.world.altarFront(s);
+    const f = g.world.sourceFront(s);
     g.body.x = f.x + 30; g.body.y = f.y + 26; g.body.offhand = 'shield';
     window.__upd10 = g.update; g.update = () => {};
     window.__sitec = s.id;
-    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.sourceX) / 2; r.cam.y = (b0.y + s.sourceY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
   // 28 の冬から次の春の一日目へ進めたので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
@@ -673,7 +673,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g } = window.__av;
     const s = g.world.sites[window.__sitec];
-    const f = g.world.altarFront(s);
+    const f = g.world.sourceFront(s);
     g.body.x = f.x; g.body.y = f.y + 6;
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.body.x, x.y - g.body.y) < 60) x.x += 120;
   });

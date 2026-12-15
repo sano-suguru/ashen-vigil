@@ -21,7 +21,7 @@ describe('壺と木箱の置き場所', () => {
     expect(cs.length - inRuin.length).toBeGreaterThan(0); // 道ばた
     for (const c of cs) {
       expect(Math.hypot(c.x - g.home.x, c.y - g.home.y)).toBeGreaterThan(260);
-      for (const s of g.world.sites) expect(Math.hypot(c.x - s.altarX, c.y - s.altarY)).toBeGreaterThanOrEqual(40);
+      for (const s of g.world.sites) expect(Math.hypot(c.x - s.sourceX, c.y - s.sourceY)).toBeGreaterThanOrEqual(40);
     }
   });
 
