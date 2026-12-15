@@ -101,6 +101,8 @@ export interface LifeNote {
 export interface Down {
   t: number;
   by: string;
+  /** 主に倒された時、その主の場所の ID。 */
+  lordSite?: number;
   raise: number;
   who?: number;
   /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎フレーム downed.ts が求める。 */

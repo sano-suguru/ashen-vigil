@@ -978,7 +978,7 @@ describe('人狼：遠くの集落と噂', () => {
     s.wolfLost = undefined; s.wolfLostDay = undefined;
     const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
     // 獣に倒されて、倒れ伏したまま血を流し尽くした（死因は「獣に裂かれた。倒れたまま…」）。
-    Residents.die(g, r, Downed.causeOf(g, 'werewolf', true, r.x, r.y), false, true);
+    Residents.die(g, r, Downed.causeOf(g, 'werewolf', true, r.down, r.x, r.y), false, true);
     expect(s.wolfLost).toBe(1);
     expect(Werewolf.farSlayChance(s, g.clock.day + 1)).toBeGreaterThan(WOLF.farSlay);
   });

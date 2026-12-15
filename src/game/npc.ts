@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, lordDeathText, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
+import { leashRadius, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -134,7 +134,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   if (n.hp <= 0) {
     g.play('knight_down', n.x, n.y, 0.8);
     const s = g.settlement(n.sid);
-    fall(g, n, by === 'sourcelord' ? lordDeathText(g, n.x, n.y) : DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
+    fall(g, n, by === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, n.x, n.y)) : DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
   }
 }
 

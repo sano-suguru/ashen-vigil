@@ -7,7 +7,7 @@ import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
 import { friendlyPassable, wallBetween, outward as outward_ } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
-import { gearDef, dropCarried, updateChannel, lordDeathText } from './expedition';
+import { gearDef, dropCarried, updateChannel, lordDeathText, lordSiteNear } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
 import * as Werewolf from './werewolf';
 import * as Hero from './hero';
@@ -500,7 +500,7 @@ const DEATH_BY: Record<string, string> = {
 function bodyDown(g: Game): void {
   // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（§45。騎士も同じ）。
   if (Downed.bodyCanFall(g)) { Downed.bodyFall(g, lastBy); return; }
-  heroDies(g, lastBy === 'sourcelord' ? lordDeathText(g, g.body.x, g.body.y) : DEATH_BY[lastBy] ?? '倒れた'); // 主は場所と主の名前で言う
+  heroDies(g, lastBy === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, g.body.x, g.body.y)) : DEATH_BY[lastBy] ?? '倒れた'); // 主は場所と主の名前で言う
 }
 
 /** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで閉じる。 */
