@@ -4370,7 +4370,7 @@ export class Renderer {
     // 足元で盛り上がる土：割れた輪は奥の半分を体の後ろに、手前の半分を前に描く（手前の土が体の切り口を隠す）。
     const mst = md ? viewStep(worldStep(u.id * 2.4), this.cam.angle) : 0;
     if (md?.stage === 'open') this.drawSoil(moundFigure('open', 'back', md.size, md.lift, mst), u.x, u.y, boss?.scale ?? 1);
-    // 闇の中の縁と光る目（§58）。潜む枝絡みと、根の予兆までの穢れの樹は出さない（目で居場所が透けると、現れる驚きが消える）。
+    // 闇の中の縁と光る目。潜む枝絡みと、根の予兆までの穢れの樹は出さない（目で居場所が透けると、現れる驚きが消える）。
     this.figFoe = !dead && !u.lurk && (u.kind !== 'tree' || (u.shown ?? 0) > 0);
     if (sink > 0) this.drawEmerging(sp, u.x, u.y, sink, alpha, u.hurtT / 0.2, boss?.scale ?? 1);
     else this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, wade); // 倒れた者は白で覆わない
