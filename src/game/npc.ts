@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
+import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -748,7 +748,7 @@ export function armKnights(g: Game): void {
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
       const iron = forgeIron(s, slot, level);
-      if (s.stock.iron < iron + 6 + keep) continue;
+      if (s.stock.iron < iron + KNIGHT_FORGE_SPARE + keep) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
       break;
@@ -775,11 +775,12 @@ export function ironWanted(g: Game, s: Settlement): number {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
-      need = Math.min(need, forgeIron(s, slot, level) + 6 + keep - s.stock.iron);
+      need = Math.min(need, forgeIron(s, slot, level) + KNIGHT_FORGE_SPARE + keep - s.stock.iron);
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
-  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + keep - s.stock.iron;
+  //   増築は主人公がどれを頼んでも払える鉄を残してから始めるので（village の upgradeReady）、その分まで取ってくる。
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + (s.id === g.homeSid ? heroNextIron(g, s, tier, true) : 0) - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 

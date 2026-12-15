@@ -1,8 +1,9 @@
 // 届ける・案内（設計書 §5・§14）：ほかの集落に手渡しで納める・食料を受け取る・運べる量・
-// 移り住みを頼む・流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
+// 流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
+import * as Hero from '../../src/game/hero';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
@@ -60,25 +61,18 @@ describe('案内', () => {
     expect(vs.seen).toBeTruthy();
   });
 
-  test('自分の集落の住民に、移り住みを頼める（主人公の後についてくる）', () => {
+  test('主人公の集落に来た流れ者も、住民が迎えるか決める（門の外で主人公を待たない）', () => {
     const g = newGame();
-    const vs = fencedOf(g);
-    const asked = g.rOf(g.home).find((r) => r.age >= 15)!;
-    const msg = Travel.askToMove(g, asked, vs);
-    expect(asked.trip?.follow, msg).toBe(true);
-    expect(asked.sid).toBe(-1);
-    expect(asked.trip?.to).toBe(vs.id);
-  });
-
-  test('騎士には移り住みを頼めない（誓った集落を離れない。§29）', () => {
-    const g = newGame();
-    const vs = fencedOf(g);
-    const kr = g.residents.find((r) => r.alive && r.job === 'knight' && r.sid !== vs.id)!;
-    const sid = kr.sid;
-    const msg = Travel.askToMove(g, kr, vs);
-    expect(msg).toContain('離れない');
-    expect(kr.trip).toBeFalsy();
-    expect(kr.sid).toBe(sid);
+    toDay(g);
+    const hero = Hero.heroOf(g)!;
+    hero.skills = { ...hero.skills, talk: 100 };
+    g.home.stock.food = 999;
+    const w = Travel.spawnWanderer(g)!;
+    const gate = g.home.gates[0];
+    w.x = gate.x + Math.cos(gate.angle) * 40; w.y = gate.y + Math.sin(gate.angle) * 40; w.path = [];
+    Travel.startTrip(g, w, 'wanderer', g.home, g.home.x, g.home.y);
+    teleport(g, g.home.x + 600, g.home.y);
+    expect(run(g, 60, { until: () => w.sid === g.home.id })).toBe(true);
   });
 
   test('流れ者に「ついて来い」と言える', () => {
@@ -102,7 +96,6 @@ describe('案内', () => {
     expect(Travel.FOLLOW_MAX).toBe(3);
     expect(Travel.follow(g, ws[3], true)).toContain('3人まで');
     expect(ws[3].trip?.follow).toBeFalsy();
-    expect(Travel.askToMove(g, g.rOf(g.home).find((r) => r.age >= 15)!, fencedOf(g))).toContain('3人まで');
   });
 });
 
@@ -147,7 +140,7 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     expect(n).toBeGreaterThan(10);
   });
 
-  test('追い返された流れ者は、歩いて行けない集落を次の行き先に選ばない', () => {
+  test('迎えられなかった流れ者は、歩いて行けない集落を次の行き先に選ばない', () => {
     const g = newGame();
     const b = campOf(g);
     moat(g, b);
@@ -157,8 +150,7 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     if (!w) throw new Error('流れ者が生まれない');
     w.x = g.home.x + 300; w.y = g.home.y;
     for (let i = 0; i < 20; i++) {
-      w.trip!.waitAt = g.home.id;
-      Travel.refuseWanderer(g, w);
+      Travel.moveOn(g, w, g.home);
       expect(w.alive).toBe(true);
       expect(w.trip!.to).not.toBe(b.id);
     }
