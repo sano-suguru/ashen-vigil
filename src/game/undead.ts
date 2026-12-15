@@ -257,9 +257,13 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
   // 水の中では足が重い（飛ぶ者のほか）。
   if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
+  // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、出るまでは塞がったマスも歩ける。
+  // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
+  const trapped = !fly && w.nav[w.cellOf(u.x, u.y)] !== N_FREE;
+  const ok = (x: number, y: number): boolean => passable(g, u, x, y) || (trapped && x >= 8 && y >= 8 && x <= WORLD_W - 8 && y <= WORLD_H - 8 && w.nav[w.cellOf(x, y)] !== N_WALL && w.nav[w.cellOf(x, y)] !== N_GATE);
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { if (fly || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
-  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { if (fly || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  if (dx !== 0 && ok(u.x + dx, u.y)) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && ok(u.x, u.y + dy)) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (!moved && wet) {
     const s = w.shoreSlide(u.x, u.y, dx, dy);

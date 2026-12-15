@@ -1,0 +1,36 @@
+// 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { N_BLOCK, N_FREE } from '../../src/world/world';
+import { GRID_W } from '../../src/game/constants';
+
+/** 集落の東の、まわりが開けた所（集落へ向かう道筋に木や岩がない）。 */
+function field(g: Game): { x: number; y: number } {
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
+  for (let d = 500; d < 800; d += 8)
+    for (const oy of [0, -40, 40, -80, 80]) {
+      const x = g.home.x + d, y = g.home.y + oy;
+      let open = true;
+      for (let dy = -24; dy <= 24 && open; dy += 8) for (let dx = -120; dx <= 24 && open; dx += 8) open = g.world.nav[g.world.cellOf(x + dx, y + dy)] === N_FREE;
+      if (open) return { x, y };
+    }
+  throw new Error('東に開けた所がない');
+}
+
+describe('屍者の歩み', () => {
+  test('足元とまわりのマスが塞がっても、屍者は閉じ込められず、集落へ向かって歩き出す', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id;
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    const d0 = Math.hypot(z.x - g.home.x, z.y - g.home.y);
+    run(g, 4, { each: () => { z.burnT = 0; } });
+    expect(g.world.nav[g.world.cellOf(z.x, z.y)]).toBe(N_FREE);
+    expect(d0 - Math.hypot(z.x - g.home.x, z.y - g.home.y)).toBeGreaterThan(5);
+  });
+});
