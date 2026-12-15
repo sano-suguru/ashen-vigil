@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
+import { World, shedOutline, shedArea, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
 import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
@@ -11,7 +11,9 @@ import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 import { CELL as CELL__ } from '../../src/game/constants';
+import { onTownStreet as onTownStreet_ } from '../../src/world/town';
 // 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+const onTownStreet = onTownStreet_;
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
@@ -351,6 +353,21 @@ describe('穢れの元', () => {
     }
   });
 
+  test('跡の建物（蔵・鐘の台・閉ざした家）は、町の跡の通りと広場には建たない（歩けなくなり、通りを塞ぐ）', () => {
+    let n = 0;
+    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // 繰り返しの中で使うので手元に写す（CLAUDE.md）
+    for (const w of [...worlds, ...famineWorlds(), ...forsakenWorlds()]) {
+      for (const it of w.sceneItems) {
+        const solid = solidOf[it.thing];
+        if (!solid) continue;
+        n++;
+        const pts = [...outline(it.x, it.y, it.rot, solid.r), ...area(it.x, it.y, it.rot, solid.r)];
+        for (const [x, y] of pts) expect(w.groundAt(x, y), `${w.sites[it.site].name} ${it.thing}`).not.toBe(G_ROAD);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
   test('黒い水の溜まりは、布の亡骸の下に広がらない（溜まりは平たく描くので、かかると亡骸の下の方が塗られる）', () => {
     let n = 0;
     for (const w of [...worlds, ...worldsWithCause('plague', 3)]) {
@@ -360,15 +377,16 @@ describe('穢れの元', () => {
           // 溜まりの半ばの長さの丸（どの向きに回しても楕円はこの内）に、亡骸の体（真ん中から体の角まで）がかからない。
           expect(Math.hypot(b.x - p.x, b.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + SHROUD_HALF - 1e-9);
         }
-        // 二つの溜まりは重ならず、溜まりの広がりは道や水や渡り場にかからない。
+        // 二つの溜まりは重ならず、溜まりの広がりは道（町の跡の通りと広場のほか）や水や渡り場にかからない。
         for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF * 2);
         // 丸に少しでもかかるマスをすべて見る（縁をかすめるだけのマスも）。
         for (let gy = Math.floor((p.y - POOL_HALF) / CELL); gy <= Math.floor((p.y + POOL_HALF) / CELL); gy++)
           for (let gx = Math.floor((p.x - POOL_HALF) / CELL); gx <= Math.floor((p.x + POOL_HALF) / CELL); gx++) {
             const nx = Math.min(Math.max(p.x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(p.y, gy * CELL), (gy + 1) * CELL);
             if (Math.hypot(nx - p.x, ny - p.y) >= POOL_HALF) continue;
-            const g = w.groundAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
-            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${gx}, ${gy})`).toBe(false);
+            const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, g = w.groundAt(x, y), site = w.sites[p.site];
+            const town = w.towns.find((t) => t.siteId === p.site), street = g === G_ROAD && !!town && onTownStreet(town, x, y) && Math.hypot(x - site.x, y - site.y) < site.r;
+            expect((g === G_ROAD && !street) || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${site.name} (${gx}, ${gy})`).toBe(false);
           }
       }
     }

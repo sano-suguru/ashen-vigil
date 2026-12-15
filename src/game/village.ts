@@ -4,7 +4,7 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, ringTier, nextRingR, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -108,6 +108,15 @@ export function rebuildNav(g: Game): void {
 export interface Tier {
   index: number;
   name: string;
+}
+
+/**
+ * 村を柵で囲うか：柵か石壁がもう一枚でも立っているか、夜に見張りと夜番を立てて守れる大人の数（主人公も入れる）がいるか。
+ * それより少ない村は囲わず、夜は聖堂に籠もる（設計書 §55）。
+ */
+export function enclosing(g: Game, s: Settlement): boolean {
+  if (g.bOf(s).some((b) => isWall(b.type) && b.progress > 0)) return true;
+  return g.rOf(s).filter((r) => r.age >= 15).length >= GUARD_FROM;
 }
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
@@ -305,6 +314,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
+  // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない）。
+  const chapelFire = type === 'brazier' && !among && !enclosing(g, s);
   // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に数えておく。
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
   const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
@@ -335,7 +346,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -866,7 +877,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) wants.push('step');
-  if (nextRingIndex(g, s, false) != null) wants.push('palisade');
+  // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
+  if (nextRingIndex(g, s, false) != null && enclosing(g, s)) wants.push('palisade');
   if (farms < farmNeed) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) wants.push('sitefarm');

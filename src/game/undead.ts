@@ -495,6 +495,9 @@ export function hordeMul(g: Game, s: Settlement): number {
  */
 const RAID_SCALE = 0.65;
 
+/** 住民一人が引き寄せる死者の多さ（夜襲の大きさの倍率。5 人で前の倍率の下限の曲線と同じになる）。 */
+const POP_DRAW = 0.185;
+
 /**
  * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
  * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
@@ -508,7 +511,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
   const base = (2 + growth(age) + near * 0.5) * RAID_SCALE;
   const pop = g.rOf(s).length;
-  const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
+  // 死者は生きた者に引き寄せられるので、人の少ない集落ほど寄る群れも小さい。数人の村には、聖堂に籠もって夜明けまで持ちこたえられる
+  //   ほどしか来ない（大きな村と同じほど来ると、柵のない数人の村はただ落ちる）。5 人からは前と同じ。
+  const popF = Math.min(Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075)), pop * POP_DRAW);
   // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
