@@ -201,6 +201,7 @@ export class Terrain {
   /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
   biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
     // 円の中の点を TCELL おきに取ってマスを数える。一行の点は続いたマスに一つずつ落ちるので、行の端のマスだけ求めて数を引く。
+    // （x + dx の丸めが升の境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、くじで決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
     const rc = this.counts();
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let dy = -r; dy <= r; dy += TCELL) {
