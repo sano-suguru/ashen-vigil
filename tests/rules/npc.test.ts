@@ -607,6 +607,30 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     expect(d.byRid).toBe(n.rid);
     expect(d.hero).toBeUndefined();
   });
+
+  test('主人公と共に討った騎士の噂は、一人で鎮めたとは言わない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { n } = village(g);
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.siteState[st.id].guardDay = g.clock.day;
+    const f = g.world.sourceFront(st);
+    g.body.x = f.x + 30; g.body.y = f.y + 110;
+    run(g, 1.5);
+    g.undead = g.undead.filter((u) => u.leash !== st.id);
+    n.x = f.x; n.y = f.y;
+    n.assault = st.id;
+    run(g, 6, { until: () => !!Ex.lordOf(g, st.id) });
+    const lord = Ex.lordOf(g, st.id)!;
+    lord.hp = 0; lord.deadT = 0.01;
+    Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, false);
+    g.deeds = g.deeds.filter((o) => o.kind === 'altar' && o.site === st.id);
+    g.lineBag.length = 0;
+    const story = Records.eventStory(g)!;
+    expect(story).toContain(`騎士${n.name}様`);
+    expect(story).not.toContain('一人で');
+  });
 });
 
 describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
