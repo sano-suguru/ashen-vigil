@@ -32,7 +32,7 @@ class BalancedSequencer extends BaseSequencer {
     const { index, count } = this.ctx.config.shard!;
     const root = this.ctx.config.root;
     const weight = (s: TestSpecification) => HEAVY[relative(root, s.moduleId).replaceAll('\\', '/')] ?? 3;
-    const order = [...files].sort((a, b) => weight(b) - weight(a) || (a.moduleId < b.moduleId ? -1 : 1));
+    const order = [...files].sort((a, b) => weight(b) - weight(a) || (a.moduleId < b.moduleId ? -1 : a.moduleId > b.moduleId ? 1 : 0) || (a.project.name < b.project.name ? -1 : a.project.name > b.project.name ? 1 : 0));
     const load = new Array<number>(count).fill(0);
     const mine: TestSpecification[] = [];
     for (const s of order) {

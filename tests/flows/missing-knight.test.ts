@@ -13,10 +13,10 @@ import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../hel
 
 /**
  * 行方知れずの騎士の結末が end のシード。世界の作りが変わると入れ替わるので決め打ちにせず、前に見つけたシード（hint）を先に試し、
- * 合わなければシード 1〜40 から探す（出どころの結末は 34 まで出ず、毎回探すと世界を 34 回作ることになる）。
+ * 合わなければシード 1〜40 から探す（出どころの結末は大きなシードまで出ないことがあり、毎回探すと世界を何十回も作ることになる）。
  */
 function seedWith(end: 'risen' | 'origin', hint: number): number {
-  for (const s of [hint, ...Array.from({ length: 40 }, (_, i) => i + 1)]) if (new World(s).history.knights.find((k) => k.fate === 'missing')?.end === end) return s;
+  for (const s of [hint, ...Array.from({ length: 40 }, (_, i) => i + 1).filter((i) => i !== hint)]) if (new World(s).history.knights.find((k) => k.fate === 'missing')?.end === end) return s;
   throw new Error(`結末が ${end} のシードがない`);
 }
 const RISEN_SEED = seedWith('risen', 3);
