@@ -224,8 +224,11 @@ function rigGrave(l: Look, pose: ResPose, f: number): Rig {
     case 'work': case 'attack': swing(r, pose, f, dz); break;
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; break;
   }
+  // 立つ・歩く時は背を丸めて前へ倒れ（猫背の体つき。resmats の体つき）、手も肩と一緒に前へ出る。
+  if (pose === 'idle' || pose === 'walk') { r.lean += GRAVE_LEAN; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); }
   return r;
 }
+const GRAVE_LEAN = 0.22;
 
 /**
  * 行商人：杖は右手で上の方を握り、ふだんは体の脇の少し前に突く（tool は手から杖の先への向き）。
@@ -572,7 +575,7 @@ export function legSpan(c: Ctx, z: number, rad = 1.05): [number, number] {
  */
 function tunicF(c: Ctx): void {
   const { m, Ti, sho, belt, hip, fem, G } = c;
-  const k = fem ? 0.9 : 1, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
+  const k = (fem ? 0.9 : 1) * c.F.wide, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
   m.fill(Part.Body, ...c.B([-5, -4, hip - 4], [5, 5, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.6 || lz < hip - 3) return 0;
@@ -580,7 +583,7 @@ function tunicF(c: Ctx): void {
     if (lz < belt) { const t = (belt - lz) / 3; hw = 3.2 + t * 0.7; hd = 1.8 + t * 0.5; }
     else if (lz > sho - 1.2) hw = 3.6 - (lz - (sho - 1.2)) * 0.8;
     else hw = 3.0 + (lz - belt) * 0.08;
-    hw *= k;
+    hw *= k; hd *= c.F.deep;
     if (Math.abs(lx) > hw || Math.abs(ly) > hd) return 0;
     if (ly > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0; // 襟ぐり
     if (lz < hip - 2.2) return hsh(lx, 0, 0, 9) < 0.3 ? 0 : SHD;
@@ -671,7 +674,7 @@ export function girlHead(c: Ctx): void {
  */
 function robe(c: Ctx): void {
   const { m, Ti, sho, belt, hip } = c;
-  const wide = c.fem ? 0.9 : 1;
+  const wide = (c.fem ? 0.9 : 1) * c.F.wide, deep = c.F.deep;
   const bot = 0.55;
   m.fill(Part.Body, ...c.B([-6, -6, bot - 0.5], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
@@ -680,13 +683,13 @@ function robe(c: Ctx): void {
     let hw: number, hdF: number, hdB: number;
     if (lz > belt) {
       hw = (lz > sho - 1.2 ? 3.6 - (lz - (sho - 1.2)) * 0.8 : 3.15 + (lz - belt) * 0.06) * wide;
-      hdF = hdB = 1.65;
+      hdF = hdB = 1.65 * deep;
     } else {
       const t = Math.min(1, (belt - z) / (belt - bot)); // 0 腰 … 1 裾
       hw = (3.2 + t * 1.15) * wide;
       const [fr, bk] = legSpan(c, z);
-      hdF = Math.max(1.75 + t * 0.6, fr + 0.35);
-      hdB = Math.max(1.75 + t * 0.6, -bk + 0.35);
+      hdF = Math.max((1.75 + t * 0.6) * deep, fr + 0.35);
+      hdB = Math.max((1.75 + t * 0.6) * deep, -bk + 0.35);
     }
     const yy = lz > belt ? ly : y, xx = lz > belt ? lx : x;
     if ((xx / hw) ** 2 + (yy / (yy > 0 ? hdF : hdB)) ** 2 > 1) return 0;
@@ -703,8 +706,9 @@ function robe(c: Ctx): void {
     // 胸の金の聖印（縦 4・横 3。ドット絵と同じ形）。
     const { T } = c;
     // 頭巾の肩のケープ（裾は肩の 2.1 下）より下に置く。
-    m.cap(Part.Body, T([-0.2, 1.8, sho - 2.2]), T([-0.2, 1.8, sho - 5.4]), 0.5, GOLD);
-    m.cap(Part.Body, T([-1.45, 1.8, sho - 3.1]), T([1.05, 1.8, sho - 3.1]), 0.5, GOLD);
+    const y = 1.8 * c.F.deep; // 胸の面（長衣の奥行きは体つきで変わる）
+    m.cap(Part.Body, T([-0.2, y, sho - 2.2]), T([-0.2, y, sho - 5.4]), 0.5, GOLD);
+    m.cap(Part.Body, T([-1.45, y, sho - 3.1]), T([1.05, y, sho - 3.1]), 0.5, GOLD);
   }
 }
 
@@ -724,11 +728,10 @@ export function beltOf(c: Ctx): boolean {
     m.feature(T([-0.6, 1.8, belt]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
     return true;
   }
-  const wd = G.broad ? 1.15 : 1;
-  const rx = (fem ? 2.95 : 3.45) * wd;
-  let ryF = (fem ? 2.12 : 1.95) * (G.broad ? 1.08 : 1), ryB = (fem ? 2.02 : 1.95) * (G.broad ? 1.08 : 1);
+  const rx = (fem ? 2.95 : 3.45) * c.F.wide;
+  let ryF = (fem ? 2.12 : 1.95) * c.F.deep, ryB = (fem ? 2.02 : 1.95) * c.F.deep;
   const at = belt + (fem ? 0.15 : 0.4);
-  if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82; } // スカートのない女の上着の腰
+  if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82 * c.F.deep; } // スカートのない女の上着の腰
   if (G.belt === 'rope') {
     m.fill(Part.Body, ...c.B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
@@ -789,9 +792,9 @@ function longApron(c: Ctx, ryF: number): void {
   m.fill(Part.Body, ...c.B([-5, -3, bot - 1], [5, 7, top + 1]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > top || lz < bot) return 0;
-    const hw = lz > belt ? 2.55 - Math.max(0, lz - (top - 1.2)) * 0.35 : 2.75 + (belt - lz) * 0.09;
+    const hw = (lz > belt ? 2.55 - Math.max(0, lz - (top - 1.2)) * 0.35 : 2.75 + (belt - lz) * 0.09) * c.F.wide;
     if (Math.abs(lx) > hw) return 0;
-    const front = lz > belt ? 1.75 * (c.G.broad ? 1.08 : 1) : Math.max(ryF - 0.1, legFront(z) + 0.05);
+    const front = lz > belt ? 1.75 * c.F.deep : Math.max(ryF - 0.1, legFront(z) + 0.05);
     if (ly < front - 0.15 || ly > front + 0.75) return 0;
     if (Math.abs(lx) > hw - 0.5 || lz < bot + 0.6) return APRON_D;
     return APRON;

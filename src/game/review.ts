@@ -10,6 +10,7 @@ import { relicName } from './expedition';
 import { BIRTHS, birthName, memories } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
+import { returnGear } from './oath';
 import { yearLabel, bornEra } from './calendar';
 import { eraOf, eraText, seasonName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
@@ -194,6 +195,8 @@ export function isFamily(g: Game, dead: Resident, o: Resident): boolean {
 export function continueAs(g: Game, dead: Resident, o: Resident): string {
   const heir = isFamily(g, dead, o);
   const kit = dead.kit;
+  // 聖堂の剣と鎧は誓いに付いて授かった物なので、亡骸と共に葬られ、家族にも残らない。鍛冶場で打ち直した物は形見に残る。
+  if (kit && dead.oathGear) returnGear(kit.gear, dead.oathGear);
   let text = '';
   if (heir && kit && (kit.relics.length || kit.gear.sword + kit.gear.armor + kit.gear.shield > 0)) {
     const mine = o.kit ?? { gear: { sword: 0, armor: 0, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
@@ -203,14 +206,10 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
       equip: { ...kit.equip },
     };
     const names = kit.relics.map((id) => relicName(g, id));
-    // 騎士の聖堂の剣と鎧は、家族に形見として残る（§29）。
-    if (dead.oathGear && (dead.oathGear.sword != null || dead.oathGear.armor != null)) names.unshift('聖堂の剣と鎧');
     text = `${dead.name}の形見${names.length ? `（${names.join('・')}）` : ''}を受け継いだ。`;
     g.note(o, text);
     dead.kit = undefined;
   }
-  // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
-  if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
   // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);

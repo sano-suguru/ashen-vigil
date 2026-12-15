@@ -47,6 +47,8 @@ const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
+/** 感染して死んだ騎士の亡骸（病の斑の灰緑へ寄せる）。 */
+const SICK_CORPSE_TINT: [number, number, boolean] = [0x6f7d5c, 0.4, true];
 const SHROUD_TINT: [number, number, boolean] = [0x48463f, 0.2, true]; // 布の暗さを保つ（明るく寄せると、骨の山と同じ淡い塊になる）
 
 type Poses = [string, number][];
@@ -139,6 +141,12 @@ export function knightWorkFigure(hold: KnWork, step: number, frame: number, gear
 export function plantedTorchFigure(step: number, flick: number): Sprite {
   const phase = wrap(flick, 4);
   return figure(`torch:${phase}`, step, (a) => layers('torch', plantedTorch(), a, { flame: PLANTED_FLAME, phase }));
+}
+
+/** 集落の騎士の亡骸：授かった剣と鎧を着けたまま倒れている。住民の亡骸と同じく血の気のない灰へ寄せ、感染していれば病の色へ寄せる（鎧で肌が見えないので、斑でなく色で）。 */
+export function knightFallenFigure(gear: KnGear, step: number, sick = false): Sprite {
+  const name = `knf:${gearKey(gear)}${sick ? ':s' : ''}`;
+  return figure(name, step, (a) => layers(name, knight('shield', 'down', 0, 1, gear), a, { tint: sick ? SICK_CORPSE_TINT : CORPSE_TINT }));
 }
 
 /** 騎士の亡骸（行方知れずの騎士）。錆びて色の抜けた鎧で仰向けに横たわる。 */
