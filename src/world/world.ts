@@ -2523,6 +2523,8 @@ export class World {
           if (cx < 0 || cy < 0 || cx >= rbW || cy >= rbH) continue;
           for (const [ri, i] of roadBins[cx + cy * rbW]) {
             const a = roads[ri][i], b = roads[ri][i + 1];
+            // 区間を囲む四角から m より 1 以上離れていれば、近い点の誤差を見込んでも m より遠い（segDist を求めずに済ます）。
+            if (x < (a.x < b.x ? a.x : b.x) - m - 1 || x > (a.x > b.x ? a.x : b.x) + m + 1 || y < (a.y < b.y ? a.y : b.y) - m - 1 || y > (a.y > b.y ? a.y : b.y) + m + 1) continue;
             if (segDist(x, y, a.x, a.y, b.x, b.y) < m) return true;
           }
         }
@@ -2545,15 +2547,21 @@ export class World {
     // 物の重なりは、粗いマスで引く。
     const PB = 32, pbW = Math.ceil(WORLD_W / PB), pbH = Math.ceil(WORLD_H / PB);
     const propBins: number[][] = Array.from({ length: pbW * pbH }, () => []);
+    let maxR = 0; // 升に入れた物の r の一番大きい値（重なりを見る升の幅を決める）
     const addProp = (p: Prop) => {
       const bx = clamp(Math.floor(p.x / PB), 0, pbW - 1), by = clamp(Math.floor(p.y / PB), 0, pbH - 1);
       propBins[bx + by * pbW].push(this.props.length);
       this.props.push(p);
+      if (p.r > maxR) maxR = p.r;
     };
     const crowded = (x: number, y: number, m: number) => {
       const bx = Math.floor(x / PB), by = Math.floor(y / PB);
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++) {
+      // 重なりうるのは、物の x・y が mm（m と r + 8 の大きい方）より近い升だけ。前後 2 升のうち、そこに掛かる升だけを見る。
+      const reach = m > maxR + 8 ? m : maxR + 8;
+      const dx0 = Math.max(-2, Math.floor((x - reach) / PB) - bx), dx1 = Math.min(2, Math.floor((x + reach) / PB) - bx);
+      const dy0 = Math.max(-2, Math.floor((y - reach) / PB) - by), dy1 = Math.min(2, Math.floor((y + reach) / PB) - by);
+      for (let dy = dy0; dy <= dy1; dy++)
+        for (let dx = dx0; dx <= dx1; dx++) {
           const cx = bx + dx, cy = by + dy;
           if (cx < 0 || cy < 0 || cx >= pbW || cy >= pbH) continue;
           for (const i of propBins[cx + cy * pbW]) {

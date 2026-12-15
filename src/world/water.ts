@@ -829,7 +829,11 @@ export class WaterField {
             const k = gx + gy * GRID_W;
             let wn = wobs[k];
             if (wobsOf[k] !== ri) { wn = wobs[k] = valueNoise(x / 23, y / 23, r.seed + 5) - 0.5; wobsOf[k] = ri; }
-            const d = hypot(x - a.x - dx * t, y - a.y - dy * t) - (a.w + (b.w - a.w) * t) - wn * Math.min(5, a.w * 0.4);
+            // hypot は大きい方の差より小さくならないので、それで測っても縮まらないマスは hypot を求めずに飛ばす（結果は同じ）。
+            const ex = x - a.x - dx * t, ey = y - a.y - dy * t, w = a.w + (b.w - a.w) * t, wob = wn * Math.min(5, a.w * 0.4);
+            const ax = ex < 0 ? -ex : ex, ay = ey < 0 ? -ey : ey;
+            if ((ax > ay ? ax : ay) - w - wob >= edge[k]) continue;
+            const d = hypot(ex, ey) - w - wob;
             if (d < edge[k]) { edge[k] = d; near[k] = (ri << 16) | (t < 0.5 ? i : i + 1); }
           }
       }
