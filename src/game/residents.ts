@@ -4,9 +4,9 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, 
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_, residentPassable = residentPassable_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
@@ -181,8 +181,10 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   // 水の中では足が重い。
   const sp = w.wadeSpeed(r.x, r.y);
   dx *= sp; dy *= sp;
-  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
+  // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  if (trapped) { const o = outward(w, r.x, r.y, dx, dy); if (o) [dx, dy] = o; } // 近くに立てるマスがなければ、行き先へ向かって出る
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;
@@ -3710,7 +3712,7 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     if (at && near(at.x, at.y)) return true;
   }
   for (const a of g.animals) if (near(a.x, a.y)) return true;
-  // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  // 屍者も（幹の中に描かれる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }
