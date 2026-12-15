@@ -64,7 +64,9 @@ describe('掲示板の予定', () => {
     s.stock.wood = s.stock.stone = 0;
     for (let i = 0; i < 2; i++) { const at = Village.findSpot(g, s, 'house')!; g.addBuilding(s, 'house', at.x, at.y, 0, false); }
     const { doing } = Village.boardPlans(g, s);
+    const plans = Village.boardPlans(g, s);
     expect(doing).toEqual(['家 ×2（資材を待っている）']);
+    expect(plans.stalled).toBe(true);
   });
 
   test('今日は置き場所が見つからなかった物は、次に建てる物に出さない', () => {
@@ -77,6 +79,18 @@ describe('掲示板の予定', () => {
     g.planFailDay = g.clock.day;
     g.planFail.set(Village.failKey(g, s, g.bOf(s))(first.t), g.clock.day);
     expect(Village.boardPlans(g, s).next).not.toContain(before[0]);
+  });
+
+  test('資材のそろった物を、待つ物より先に出す（大工はそろった最初の物に取りかかる）', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const b of g.bOf(s)) if (b.progress < 1) g.removeBuilding(b);
+    addAdults(g, s, 6);
+    s.stock.wood = 3; s.stock.stone = 10; // 篝火（木材2・石2）は建てられ、家（木材18）は建てられない
+    const { next } = Village.boardPlans(g, s);
+    const waits = next.map((l) => l.includes('資材を待っている'));
+    expect(waits).toContain(false);
+    expect(waits.indexOf(true) === -1 || waits.lastIndexOf(false) < waits.indexOf(true)).toBe(true);
   });
 });
 

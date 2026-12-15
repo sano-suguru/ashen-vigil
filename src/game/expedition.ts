@@ -168,8 +168,8 @@ export function knightsNeedTier(g: Game, s: Settlement): boolean {
   return better && tier < 3;
 }
 
-/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
-export function heroNextIron(g: Game, s: Settlement, tier: number): number {
+/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。most なら、いちばん多い鉄（どれを頼んでも払えるだけ）。 */
+export function heroNextIron(g: Game, s: Settlement, tier: number, most = false): number {
   // 主人公がいない（倒れた・ほかの集落に住む）なら、残す分はない。
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (g.body.dead || !hr || !hr.alive || hr.sid !== s.id) return 0;
@@ -179,7 +179,7 @@ export function heroNextIron(g: Game, s: Settlement, tier: number): number {
     const def = GEAR[slot][level];
     if (!def || def.tier > tier) continue;
     const iron = forgeIron(s, slot, level);
-    if (need === 0 || iron < need) need = iron;
+    if (need === 0 || (most ? iron > need : iron < need)) need = iron;
   }
   return need;
 }
@@ -188,7 +188,8 @@ export function heroNextIron(g: Game, s: Settlement, tier: number): number {
 export function knightNextIron(g: Game, s: Settlement, tier: number): number {
   let need = 0;
   for (const n of g.npcs) {
-    if (n.gone || n.dead || n.sid !== s.id) continue;
+    // 打っている最中の騎士は、その鉄をもう払っている（武具は打ち上がるまで変わらないので、数えると二重になる）。
+    if (n.gone || n.dead || n.sid !== s.id || s.forge?.npc === n.id) continue;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];

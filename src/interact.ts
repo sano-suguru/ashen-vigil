@@ -806,8 +806,9 @@ function settlementBoard(g: Game, ui: UI, s: Settlement): void {
     `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
     `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
-  const { doing, next } = boardPlans(g, s);
+  const { doing, next, stalled } = boardPlans(g, s);
   if (doing.length) body.push(`建てている：${doing.join('、')}`);
+  if (stalled && next.length) body.push('（資材を待っている普請が済むまで、新しい物には手を付けない）');
   if (next.length) body.push('次に建てる：', ...next.map((t) => `・${t}`));
   else body.push('次に建てる物は、いまはない。');
   const un = Funeral.unburiedText(g, s);

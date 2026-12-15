@@ -894,7 +894,7 @@ export function failKey(g: Game, s: Settlement, own: Building[]): (t: Wish['t'])
 }
 
 /** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで。一つの建物は一度だけ）とその理由（§5）。 */
-export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: string[] } {
+export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: string[]; stalled: boolean } {
   const own = g.bOf(s);
   // 建てている物：同じ物はまとめて数を添え、資材が届かず手を付けられない物には印を付ける（大工はそれを先に建てる）。
   const counts = new Map<string, { n: number; stuck: boolean }>();
@@ -907,11 +907,11 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     counts.set(name, c);
   }
   const doing = [...counts].map(([name, c]) => `${name}${c.n > 1 ? ` ×${c.n}` : ''}${c.stuck ? '（資材を待っている）' : ''}`);
-  const next: string[] = [];
+  // 次に建てる物：大工は建てたい順に見て、資材のそろった最初の物に取りかかるので、そろった物を先に、待つ物を後に並べる。
+  const ready: string[] = [], wait: string[] = [];
   const seen = new Set<BuildingType>();
   const keyOf = failKey(g, s, own);
   for (const { t, why } of wishes(g, s, own).wants) {
-    if (next.length >= 3) break;
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t;
     if (seen.has(type) || (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type))) continue;
     // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
@@ -919,10 +919,14 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     seen.add(type);
     // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
     const forging = t === 'smithyup' && heroForging(g, s);
-    const ready = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
-    next.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : ready ? '' : '（資材を待っている）'}`);
+    const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
+    if (can) ready.push(`${planName(g, s, type)} ― ${why}`);
+    else wait.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : '（資材を待っている）'}`);
   }
-  return { doing, next };
+  const next = [...ready, ...wait].slice(0, 3);
+  // 資材を待っている計画があると、大工はそれが済むまで新しい物に手を付けない（chooseConstruction の waiting）。
+  const stalled = own.some((b) => b.progress < 1 && !b.upgrade && !b.supplied && !canAfford(g, s, b.type));
+  return { doing, next, stalled };
 }
 
 /** 鍛冶場を増築できない（ない・建てている・壊れている・三段目）。 */
@@ -943,7 +947,7 @@ function stepAffordable(s: Settlement, own: Building[]): boolean {
 
 /**
  * いま鍛冶場を一段増築するか：蓄えの石と鉄が足りる時（足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
- * 鉄は、先に打つ物の分を残す：自分の集落では主人公が今の段で次に頼める物、騎士のいる集落では騎士が今の段で次に打つ物。
+ * 鉄は、先に打つ物の分を残す：自分の集落では主人公が今の段で次に頼める物（どれを頼んでも払えるだけ）、騎士のいる集落では騎士が今の段で次に打つ物。
  */
 function upgradeReady(g: Game, s: Settlement): boolean {
   if (smithyBusy(g, s)) return false;
@@ -951,7 +955,8 @@ function upgradeReady(g: Game, s: Settlement): boolean {
   const tier = smithyOf(g, s)!.tier ?? 1;
   const cost = SMITHY_UPGRADE[tier + 1];
   if (!cost) return false;
-  const keep = (s.id === g.homeSid ? heroNextIron(g, s, tier) : 0) + knightNextIron(g, s, tier);
+  // 主人公の分は、次にどれを頼んでも払えるだけ残す（運んで納めた鉄を、頼む前に増築で使わない）。
+  const keep = (s.id === g.homeSid ? heroNextIron(g, s, tier, true) : 0) + knightNextIron(g, s, tier);
   return (Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0));
 }
 
