@@ -202,9 +202,10 @@ export function finishPurify(g: Game, s: Site): void {
   // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
-    // 穢れの元（黒い井戸）は大きく、その上には置けないので、前の立てる所の脇に。
+    // 穢れの元（黒い井戸）は大きく、その上には置けないので、前の立てる所の脇に。前の立てる所から 30 の内は穢れの元を調べる所なので、
+    // その外に置く（内に置くと、亡骸の上で F を押しても穢れの元を調べてしまい、担げない）。
     const f = g.world.sourceFront(s);
-    Funeral.addKnightCorpse(g, f.x + 16, f.y + 8);
+    Funeral.addKnightCorpse(g, f.x + 36, f.y + 12);
   }
   const k = g.body;
   const here = !k.dead && dist(k.x, k.y, s.x, s.y) < s.r + 300;
