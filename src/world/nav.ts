@@ -1,6 +1,8 @@
 // 経路探索。住民と NPC の騎士は A*、アンデッドはフローフィールド（Dijkstra）で村へ向かう。
+import { hypot as hypot_ } from '../core/math';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import { World, N_FREE as N_FREE_, N_BLOCK as N_BLOCK_, N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from './world';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_BLOCK = N_BLOCK_, N_BUILDING = N_BUILDING_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
@@ -311,7 +313,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
 export function wallBetween(world: World, x0: number, y0: number, x1: number, y1: number): boolean {
   const k0 = world.cellOf(x0, y0), k1 = world.cellOf(x1, y1);
   if (k0 === k1) return false;
-  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));
+  const n = Math.ceil(hypot(x1 - x0, y1 - y0) / (CELL / 3));
   const nav = world.nav;
   for (let i = 1; i < n; i++) {
     const t = i / n;

@@ -1,9 +1,11 @@
 // 高さと湿り気、土地の種類（バイオーム）。設計書 §15 の 1・§17。
 // まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
 // 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
+import { hypot as hypot_ } from '../core/math';
 import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
@@ -91,12 +93,12 @@ export class Terrain {
       const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    // 並べた時に下から p の所の値。並べ直しは重いので、並べた配列を渡す（sorted が並べる）。
+    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（sorted が写しを作り、選ぶたびに写しを入れ替える）。
     const q = (s: Float64Array, p: number) => {
       if (!s.length) return 1;
-      return s[Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length)))];
+      return selectKth(s, Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length))));
     };
-    const sorted = (arr: ArrayLike<number>) => Float64Array.from(arr).sort();
+    const sorted = (arr: ArrayLike<number>) => Float64Array.from(arr);
     const all = sorted(this.h);
     const highP = Math.min(0.3, 0.14 + mods.highShare);
     this.highLevel = q(all, 1 - highP);
@@ -144,7 +146,7 @@ export class Terrain {
   /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように。§18）。 */
   paintBattle(cx: number, cy: number, r: number, avoid: { x: number; y: number; r: number }[] = []): void {
     this.rowCount = null;
-    const kept = (x: number, y: number) => avoid.some((a) => Math.hypot(x - a.x, y - a.y) < a.r);
+    const kept = (x: number, y: number) => avoid.some((a) => hypot(x - a.x, y - a.y) < a.r);
     const s = this.seed;
     const g0x = Math.max(0, Math.floor((cx - r * 1.3) / CELL)), g1x = Math.min(GRID_W - 1, Math.ceil((cx + r * 1.3) / CELL));
     const g0y = Math.max(0, Math.floor((cy - r * 1.3) / CELL)), g1y = Math.min(GRID_H - 1, Math.ceil((cy + r * 1.3) / CELL));
@@ -156,12 +158,12 @@ export class Terrain {
         if (b === B_SWAMP || b === B_HIGH) continue;
         const a = Math.atan2(y - cy, x - cx);
         const edge = r * (0.75 + valueNoise(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, s + 61) * 0.5);
-        if (Math.hypot(x - cx, y - cy) < edge && !kept(x, y)) this.biome[k] = B_BATTLE;
+        if (hypot(x - cx, y - cy) < edge && !kept(x, y)) this.biome[k] = B_BATTLE;
       }
     for (let ty = 0; ty < TH; ty++)
       for (let tx = 0; tx < TW; tx++) {
         const x = tx * TCELL + 8, y = ty * TCELL + 8;
-        if (Math.hypot(x - cx, y - cy) < r * 0.9 && !kept(x, y) && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
+        if (hypot(x - cx, y - cy) < r * 0.9 && !kept(x, y) && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
       }
   }
 
@@ -225,4 +227,25 @@ export class Terrain {
     for (let i = 0; i < this.cb.length; i++) cnt[this.cb[i]]++;
     return cnt.map((c) => c / this.cb.length);
   }
+}
+
+/** a を入れ替えて、小さい方から k 番目（0 から）の値を返す（並べた時の a[k]）。 */
+function selectKth(a: Float64Array, k: number): number {
+  let lo = 0, hi = a.length - 1;
+  while (hi > lo) {
+    const mid = (lo + hi) >> 1;
+    // 真ん中・両端の中ほどの値を区切りにする（並んだ値でも遅くならない）。
+    const x = a[lo], y = a[mid], z = a[hi];
+    const pivot = x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k];
+  }
+  return a[k];
 }
