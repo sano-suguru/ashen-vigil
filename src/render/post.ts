@@ -371,7 +371,8 @@ ${WATER}
     vec3 upright(vec4 z){ return isGround(z) ? vec3(0.5, 0.5, 1.) : z.rgb; }
     HP float liftOf(vec4 z){ return floor(z.r * 255. + 0.5) - ${ZCODE_R.toFixed(1)} + floor(z.g * 255. + 0.5) / 256.; }
     // 死者の画素（体と光る画素）も人物の画素に入る（renderer.ts の undeadNormal。上向きだけを人物の目印から下げた値）。
-    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && (abs(n.z - 0.8) < 0.03 || abs(n.z - ${(215 / 255 * 2 - 1).toFixed(4)}) < 0.03 || abs(n.z - ${(200 / 255 * 2 - 1).toFixed(4)}) < 0.03); }
+    // 上向きは、光る画素の印から人物の目印までを切れ目なく受ける（四つの画素を混ぜた N では、目と体・死者と住民の境で間の値になる）。
+    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && n.z > ${(200 / 255 * 2 - 1 - 0.03).toFixed(4)} && n.z < 0.83; }
     // 死者の印：0 はほか、1 は死者の体、2 は死者の光る画素（renderer.ts の undeadNormal）。混ぜずに画素の真ん中で引いた値で見る。
     float foeCode(vec4 z){ return abs(z.r * 255. - 128.) < 3. && abs(z.g * 255. - 204.) < 3. ? (abs(z.b * 255. - 215.) < 3. ? 1. : abs(z.b * 255. - 200.) < 3. ? 2. : 0.) : 0.; }
     void main(){

@@ -4030,19 +4030,17 @@ export class Renderer {
     c.width = src.width;
     c.height = src.height;
     const x = c.getContext('2d')!;
-    x.drawImage(src, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    x.fillStyle = body ? 'rgb(128,204,215)' : 'rgb(128,214,230)';
-    x.fillRect(0, 0, c.width, c.height);
+    // 絵の画素を一度だけ読み、形の透けぐあいのまま目印の色で塗る（spriteNormal の source-in と同じ結果）。
     const from = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
-    const img = x.getImageData(0, 0, c.width, c.height), d = img.data;
-    let any = false;
-    for (let i = 3; i < from.length; i += 4) {
-      if (from[i] !== GLOW_ALPHA) continue;
-      d[i - 3] = 128; d[i - 2] = 204; d[i - 1] = 200; d[i] = 255;
-      any = true;
+    const img = x.createImageData(c.width, c.height), d = img.data;
+    const g = body ? 204 : 214, b = body ? 215 : 230;
+    for (let i = 0; i < from.length; i += 4) {
+      const a = from[i + 3];
+      if (!a) continue;
+      const glow = a === GLOW_ALPHA;
+      d[i] = 128; d[i + 1] = glow ? 204 : g; d[i + 2] = glow ? 200 : b; d[i + 3] = glow ? 255 : a;
     }
-    if (any) x.putImageData(img, 0, 0);
+    x.putImageData(img, 0, 0);
     map.set(src, c);
     return c;
   }
