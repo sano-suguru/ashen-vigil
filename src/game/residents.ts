@@ -3458,7 +3458,7 @@ export function assignHomes(g: Game, s: Settlement): void {
   }
 }
 
-function marriages(g: Game, s: Settlement): void {
+export function marriages(g: Game, s: Settlement): void {
   const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 36 && !isOld(r) && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));

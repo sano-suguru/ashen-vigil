@@ -544,11 +544,12 @@ function run(g: Game, r: Resident, dt: number): void {
 // ---- 夜明け・人の出入り・弔い ----
 
 /**
- * 夜明け（Game.onDawn から）：数字で進める区画の大工の手間を積む。門前で日を過ごした流れ者は、空いた町家を得て町の人になる。
+ * 夜明け（Game.onDawn から）：夫婦と子が生まれ、欠けた役目を埋める。数字で進める区画の大工の手間を積む。門前で日を過ごした流れ者は、空いた町家を得て町の人になる。
  */
 export function onDawn(g: Game): void {
   const s = holyOf(g);
   if (!s) return;
+  Residents.marriages(g, s);
   births(g, s);
   refill(g, s);
   marketDawn(g, s);

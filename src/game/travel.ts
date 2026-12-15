@@ -197,6 +197,8 @@ function arrive(g: Game, r: Resident): void {
     else moveOn(g, r, undefined);
     return;
   }
+  // 門前で家を待つ人がいっぱいなら、聖都はそれ以上迎えない。ほかを当たる（§55）。
+  if (s.holy && Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
   if (t.kind === 'migrant') {
     // 行商の途中で行き先を変えた人は、背負ってきた荷を移り住む集落に納める。
     if (r.carrying) { s.stock[r.carrying.res] += r.carrying.amt; r.carrying = null; }
@@ -204,12 +206,7 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
-  if (s.holy) {
-    // 門前で家を待つ人がいっぱいなら、ほかを当たる（§55）。
-    if (Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
-    join(g, r, s, `${s.name}にたどり着いた。`);
-    return;
-  }
+  if (s.holy) { join(g, r, s, `${s.name}にたどり着いた。`); return; }
   // 人狼と疑って追い出した者は、住民が門の外で追い返す（主人公が決める集落では、主人公が決める。設計書 §28）。
   if (r.banishedFrom?.includes(s.id) && !(s.id === g.homeSid && heroDecides(g))) {
     g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');

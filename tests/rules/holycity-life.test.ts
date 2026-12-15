@@ -417,5 +417,27 @@ describe('レビューで見つかった食い違い', () => {
     run(g, 20, { until: () => r.inside != null });
     expect(r.inside).not.toBeNull();
   });
+
+  test('聖都の町の人も、夜明けに夫婦になる', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const single = g.rOf(s).filter((o) => o.role === 'townsfolk' && o.spouseId == null && o.age >= 17 && o.age <= 36);
+    const m = single.find((o) => o.sex === 'm'), f = single.find((o) => o.sex === 'f');
+    expect(m && f).toBeTruthy();
+    for (const o of g.rOf(s)) if (o !== m && o !== f && o.spouseId == null) o.vow = true; // ほかの独り身は数えない
+    f!.age = m!.age;
+    // 夜明けごとのくじなので、聖都の夜明けを何度も回す。
+    for (let d = 0; d < 400 && m!.spouseId == null; d++) Holy.onDawn(g);
+    expect(m!.spouseId).toBe(f!.id);
+  });
+
+  test('門前がいっぱいなら、移り住む人も迎えない', () => {
+    const g = newGame(12345), s = Holy.holyOf(g)!;
+    const others = g.residents.filter((o) => o.alive && o.sid >= 0 && o.sid !== s.id && o.age > 15 && o.id !== g.heroRid && o.job !== 'knight');
+    for (const o of others.slice(0, Holy.NEWCOMER_CAP)) Travel.join(g, o, s, 'test');
+    const r = others[Holy.NEWCOMER_CAP];
+    Travel.startTrip(g, r, 'migrant', s, s.x, s.y);
+    run(g, 600, { until: () => !r.trip || r.trip.to !== s.id });
+    expect(r.sid === s.id && !r.trip).toBe(false);
+  });
 });
 
