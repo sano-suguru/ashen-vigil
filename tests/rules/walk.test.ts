@@ -8,6 +8,7 @@ import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/w
 import { N_WALL, N_BLOCK } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
 import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
@@ -742,5 +743,51 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     expect(Residents.gatherSpot(g, mid)).toBeNull();
     // 角の木は外側から切れる。
     expect(Residents.gatherSpot(g, mid - 4)).not.toBeNull();
+  });
+});
+
+describe('足元が塞がった人', () => {
+  test('塞がった所に閉じ込められた住民は、行き先の側へ突き抜けず、いちばん近い立てるマスへ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    const r = g.rOf(g.home).find((o) => o.alive)!;
+    r.x = p.x; r.y = p.y; r.inside = null;
+    // 住民の足元から西へ 7 マス、上下 3 マスを塞ぐ。いちばん近い立てるマスは東。
+    const c = g.world.cellOf(r.x, r.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    // 西へ歩かせる。
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, -1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
+    expect(r.x).toBeGreaterThan(p.x);
+  });
+
+  test('塞がった所に閉じ込められた主人公も、押した向きへ突き抜けず、いちばん近い立てるマスへ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    teleport(g, p.x, p.y);
+    const c = g.world.cellOf(g.body.x, g.body.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y)); i++) Body.moveFriendly(g, g.body, -1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y))).toBe(true);
+    expect(g.body.x).toBeGreaterThan(p.x);
+  });
+
+  test('足元に柵が建った住民は、近い側ではなく、歩いていた向きへ柵を降りる（どちらが内か分からないので）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    const r = g.rOf(g.home).find((o) => o.alive)!;
+    r.x = p.x; r.y = p.y; r.inside = null;
+    // 足元の縦一列を柵にし、その東の 1 マスを塞ぐ（いちばん近い立てるマスは西）。東へ歩かせる。
+    const c = g.world.cellOf(r.x, r.y);
+    for (let dy = -3; dy <= 3; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_BLOCK; }
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, 1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
+    expect(r.x).toBeGreaterThan(p.x);
   });
 });
