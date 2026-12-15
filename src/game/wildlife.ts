@@ -126,7 +126,10 @@ export function update(g: Game, dt: number): void {
       a.state = 'run';
       a.t = 1;
       a.anim += dt * 10;
-      if (d <= step) { a.x = c.x; a.y = c.y; } else { a.x += (a.vx / RUN[a.kind]) * step; a.y += (a.vy / RUN[a.kind]) * step; }
+      // 真ん中まで寄せず、立てるマスに入った所で止まる（群れがそろって塞がれても、一点に重ならない）。
+      const m = Math.min(step, d);
+      a.x += (a.vx / RUN[a.kind]) * m;
+      a.y += (a.vy / RUN[a.kind]) * m;
       continue;
     }
     a.t -= dt;
@@ -145,6 +148,15 @@ export function update(g: Game, dt: number): void {
       if (Math.abs(x - a.x) >= 100 || Math.abs(a.y - y) >= 100) continue;
       const d = dist(a.x, a.y, x, y);
       if (d < 100) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+    }
+    // 集落の輪の内に入ってしまった獣（輪が広がった・塞がったマスから出た先が輪の内）は、輪の内への一歩がすべて断られて足踏みし続けるので、
+    // 真ん中から逃げるように輪の外へ歩かせ、出るまでは輪の内でも歩ける。
+    let inside = false;
+    for (let i = 0; i < sx.length; i++) {
+      const R = sr[i];
+      if (Math.abs(a.x - sx[i]) >= R || Math.abs(a.y - sy[i]) >= R) continue;
+      const d = dist(a.x, a.y, sx[i], sy[i]);
+      if (d < R) { threatX += (a.x - sx[i]) / (d || 1); threatY += (a.y - sy[i]) / (d || 1); threat = true; inside = true; }
     }
     // 向きは、速さを変えた時だけ求め直す（同じ速さなら同じ向き）。
     let turned = false;
@@ -174,9 +186,9 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const sp = w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
-      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
+      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && (inside || !nearLiving(nx, a.y))) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
-      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
+      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && (inside || !nearLiving(a.x, ny))) a.y = ny;
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);

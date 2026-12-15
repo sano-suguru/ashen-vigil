@@ -4,6 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
 import { newGame, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
+import { landR } from '../../src/game/ring';
 import * as Wildlife from '../../src/game/wildlife';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, RING_R } from '../../src/game/constants';
@@ -71,6 +72,25 @@ describe('獣', () => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
     for (let i = 0; i < 200; i++) Wildlife.update(g, STEP);
     expect(g.world.nav[g.world.cellOf(a.x, a.y)]).toBe(N_FREE);
+  });
+
+  test('集落の輪の内に入ってしまった獣（輪が広がった・塞がったマスから出た先が輪の内）は、そこで足踏みせず輪の外へ出る', () => {
+    const g = newGame();
+    const s = g.settlements[0];
+    const R = landR(s) + 20;
+    // 輪の縁の少し内の、歩けるマスに置く。
+    let a: Animal | null = null;
+    for (let ang = 0; ang < Math.PI * 2 && !a; ang += 0.1) {
+      const x = s.x + Math.cos(ang) * (R - 12), y = s.y + Math.sin(ang) * (R - 12);
+      if (g.world.nav[g.world.cellOf(x, y)] === N_FREE) a = { id: g.id(), kind: 'deer', x, y, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 0, anim: 0, homeX: x, homeY: y };
+    }
+    expect(a, '輪の縁の内の歩けるマス').toBeTruthy();
+    g.animals.push(a!);
+    g.body.x = s.x + 2000;
+    g.body.y = s.y;
+    g.body.dead = false;
+    for (let i = 0; i < 400; i++) Wildlife.update(g, STEP);
+    expect(Math.hypot(a!.x - s.x, a!.y - s.y)).toBeGreaterThanOrEqual(R);
   });
 
   test('遠い獣は動かず、主人公が近づくとまた動く', () => {
