@@ -2,7 +2,7 @@
 // 一つの聖堂に誓える人数は oath.ts。倒れればその場で死に、年を取り、腹が減り、病む（住民と同じ）。
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
-import type { NpcKnight, Settlement, Undead } from './types';
+import type { NpcKnight, Settlement, Site, Undead } from './types';
 import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
@@ -11,7 +11,7 @@ import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
+import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -179,6 +179,16 @@ function canLeave(g: Game, s: Settlement): boolean {
   return true;
 }
 
+/** 騎士のいない集落の見張りが挑むなら、率いる者・連れていく者・挑む先・強さ。挑めなければ undefined。 */
+export function watchPlan(g: Game, s: Settlement): { lead: Resident; others: Resident[]; st: Site; power: number } | undefined {
+  const lead = watchLeader(g, s);
+  if (!lead) return undefined;
+  const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
+  const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
+  const st = Miasma.assaultTarget(g, s, power);
+  return st ? { lead, others, st, power } : undefined;
+}
+
 /** 連れていく見張り（二人まで。夜の守りのため、見張りが三人以上いる時だけ）。 */
 function escortOf(g: Game, s: Settlement): Resident[] {
   const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 60 && r.id !== g.heroRid);
@@ -240,14 +250,13 @@ export function watchAssault(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen || s.holy || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
     if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
-    const lead = watchLeader(g, s);
-    if (!lead) continue;
-    const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
-    const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
-    const st = Miasma.assaultTarget(g, s, power);
-    if (!st || g.rng.chance(0.4)) continue;
-    // 主人公が挑む先にいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。次の日に回す。
-    if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < st.r + 400) continue;
+    const plan = watchPlan(g, s);
+    if (!plan) continue;
+    const { lead, others, st, power } = plan;
+    if (g.rng.chance(0.4)) continue;
+    // 主人公が挑む先で主と戦っている・そばにいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。
+    // 近さは、騎士が数字でなく本当に斬り合う近さ（400）と揃える。次の日に回す。
+    if (!g.body.dead && (lordOf(g, st.id) || dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400)) continue;
     s.watchAssaultDay = g.clock.day;
     const lord = lordName(g, st);
     const win = Miasma.assaultWins(g, power, st);
