@@ -212,6 +212,30 @@ export function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: num
   return false;
 }
 
+/**
+ * overlapsAny で見る建物の枠（中心と、回した物は回した敷地を囲む幅・奥行き）を、x・y・幅・奥行きの順に並べたもの。
+ * 置き場所を探す格子は候補が数千あり、候補ごとに回した建物の三角関数を引くと重いので、格子の前に一度だけ数える。
+ * 数え方は overlapsAny と同じ式にする（式を変えると丸めが変わり、境目の候補の答えが変わる）。
+ */
+function footBoxes(list: readonly Building[]): Float64Array {
+  const out = new Float64Array(list.length * 4);
+  let n = 0;
+  for (const b of list) {
+    if (isWall(b.type)) continue;
+    let bw = b.w, bd = b.d;
+    if (b.rot) { const c = Math.abs(Math.cos(b.rot)), sn = Math.abs(Math.sin(b.rot)); bw = c * b.w + sn * b.d; bd = sn * b.w + c * b.d; }
+    out[n++] = b.x; out[n++] = b.y; out[n++] = bw; out[n++] = bd;
+  }
+  return out.subarray(0, n);
+}
+
+/** footBoxes で数えた枠について、overlapsAny と同じ答えを返す。 */
+function overlapsBox(box: Float64Array, x: number, y: number, w: number, d: number, margin: number): boolean {
+  for (let i = 0; i < box.length; i += 4)
+    if (Math.abs(box[i] - x) < (box[i + 2] + w) / 2 + margin && Math.abs(box[i + 1] - y) < (box[i + 3] + d) / 2 + margin) return true;
+  return false;
+}
+
 /** 門から聖堂への通り道を空けておく。rot：回して建てる物（見張り台）の向き。 */
 export function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null, rot = 0): boolean {
   const ch = chapel === undefined ? chapelOf(g, s) : chapel;
@@ -312,6 +336,14 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const tower = type === 'watchtower', reachW = tower ? Math.hypot(def.w, def.d + 12) : def.w, reachD = tower ? reachW : def.d + 12;
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
+  const boxes = footBoxes([...own, ...others]);
+  // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）。候補ごとに数え直さない。
+  const doors: number[] = [], backs: number[] = [];
+  if (among) for (const b of own) {
+    if (b.doorX != null) doors.push(b.doorX, b.doorY);
+    const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null;
+    backs.push(b.x, b.y, t ? t.hw : b.w / 2, t ? t.hd : b.d / 2);
+  }
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない）。
@@ -335,12 +367,12 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       const rot = tower ? towerRot(s, x, y) : 0;
       let lw = def.w, ld = def.d + 12;
       if (tower) { const t = turnedHalf(def.w, def.d + 12, rot); lw = t.hw * 2; ld = t.hd * 2; }
-      if (overlapsAny(g, s, x, y, lw, ld, margin, own) || (others.length && overlapsAny(g, s, x, y, lw, ld, margin, others))) continue;
+      if (overlapsBox(boxes, x, y, lw, ld, margin)) continue;
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch, rot)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
-      if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
+      if (among && nearDoor(doors, x, y)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
-      if (among && own.some((b) => { const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null, hw = t ? t.hw : b.w / 2, hd = t ? t.hd : b.d / 2; return Math.abs(x - b.x) < hw + 12 && y < b.y && y > b.y - hd - BEHIND_CLEAR; })) continue;
+      if (among && behindAny(backs, x, y)) continue;
       if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
@@ -370,6 +402,22 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       best = { x, y };
     }
   return best;
+}
+
+/** 戸口（findSpot の doors）から DOOR_CLEAR 未満か。縦か横に DOOR_CLEAR 以上離れていれば、距離を測らずに外す。 */
+function nearDoor(doors: readonly number[], x: number, y: number): boolean {
+  for (let i = 0; i < doors.length; i += 2) {
+    const dx = doors[i] - x, dy = doors[i + 1] - y;
+    if (Math.abs(dx) < DOOR_CLEAR && Math.abs(dy) < DOOR_CLEAR && dist(x, y, doors[i], doors[i + 1]) < DOOR_CLEAR) return true;
+  }
+  return false;
+}
+
+/** 建物のすぐ裏（北。findSpot の backs）か。 */
+function behindAny(backs: readonly number[], x: number, y: number): boolean {
+  for (let i = 0; i < backs.length; i += 4)
+    if (Math.abs(x - backs[i]) < backs[i + 2] + 12 && y < backs[i + 1] && y > backs[i + 1] - backs[i + 3] - BEHIND_CLEAR) return true;
+  return false;
 }
 
 /** findSpot で、足元の高さの差 1 を、好みの点のいくつ分に数えるか（坂の一段で、家並みの好みから家一軒ぶん外れるのと同じくらい）。 */
@@ -595,9 +643,13 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
   const had = byWorld.get(s.id);
   if (had && had.count === w.props.length && had.reach === reach) return had;
   const def = BUILD_DEFS.farm;
-  const near = w.props.filter((p) => p.r > 0
-    && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
-    && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
+  // 世界の物は数万あるので、すべてをなめずに、物の索引から場所のまわりのマスの物だけを拾う（丸が届く物まで拾うよう、いちばん大きな丸の分だけ広げる）。
+  const near: { x: number; y: number; r: number }[] = [];
+  const pad = w.propMaxR() + 4, mx = reach + def.w / 2 + pad, my = reach + def.d / 2 + pad;
+  w.eachPropNear(s.x - mx, s.y - my, s.x + mx, s.y + my, (i) => {
+    const p = w.props[i];
+    if (p.r > 0 && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4 && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4) near.push(p);
+  });
   const x0 = s.x - reach - def.w / 2 - SITE_BIN, y0 = s.y - reach - def.d / 2 - SITE_BIN;
   const cols = Math.ceil((2 * (reach + def.w / 2 + SITE_BIN)) / SITE_BIN) + 1;
   const rows = Math.ceil((2 * (reach + def.d / 2 + SITE_BIN)) / SITE_BIN) + 1;

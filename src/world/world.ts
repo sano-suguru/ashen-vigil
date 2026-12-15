@@ -3062,6 +3062,11 @@ export class World {
     return pb;
   }
 
+  /** 物の丸の半径のいちばん大きなもの（eachPropNear で、丸が四角にかかる物まで拾うには、四角をこれだけ広げる）。 */
+  propMaxR(): number {
+    return this.propIndex().maxR;
+  }
+
   /** 真ん中が [x0, x1] × [y0, y1] にかかるマスの物の番号を、一つずつ渡す（マスの中の物は、四角の外のこともある）。 */
   eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
     const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
