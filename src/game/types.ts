@@ -557,6 +557,8 @@ export interface Undead {
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
   rid?: number;
+  /** 集落の騎士が起き上がった屍騎士の、亡骸と共にあった剣と鎧の段（絵だけ。強さは変えない）。 */
+  gear?: { sword: number; armor: number };
   /** 土地ごとの変わり種。 */
   variant?: UndeadVariant;
   /** 枝絡み：木の間に潜んでいる。 */

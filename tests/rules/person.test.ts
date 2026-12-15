@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
-import { knight, hurtPose } from '../../src/art/stack/knight';
+import { knight, hurtPose, deadKnight } from '../../src/art/stack/knight';
 import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
 import { hero } from '../../src/art/stack/hero';
 import { frameOf } from '../../src/art/stack/resmats';
@@ -54,6 +54,14 @@ describe('騎士の高い所ののけぞり', () => {
     expect(knight('shield', hurt, 0)).not.toEqual(knight('shield', idle, 0));
     expect(hurtPose(hurt)).toBe(true);
     expect(hurtPose(idle)).toBe(false);
+  });
+});
+
+describe('屍騎士の姿', () => {
+  test('集落の騎士が起き上がった屍騎士は、剣と鎧の段ごとに違う姿で、行方知れずの騎士とも違う', () => {
+    const look = (gear?: { sword: number; armor: number }) => Array.from(deadKnight('walk', 0, 1, gear).mat).join();
+    const missing = look(), mail = look({ sword: 1, armor: 1 }), plate = look({ sword: 2, armor: 2 });
+    expect(new Set([missing, mail, plate]).size).toBe(3);
   });
 });
 
