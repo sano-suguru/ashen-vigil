@@ -171,18 +171,60 @@ def harp_line(t0, t1, notes, beat, gain=0.5, ins='harp', pan=0.25):
         t += d * beat
 
 
-# ---- 低い響き（D と A）：題字の前まで
-drone(0.0, TITLE - 0.05, [36.7, 55.0], 1.0)
+# ---- 低い響き（D と A）：題字の前まで。主人公が倒れた所で途切れ、継ぐ所から戻る。
+DEATH = next((c for c in CLIPS if c['shot'] == 'death'), None)
+T_DIE = DEATH['start'] + max(0.0, 1.0 - DEATH['in']) if DEATH else None  # 撮影で 1 秒目に倒れる
+HEIR = next((c['start'] for c in CLIPS if c['cue'] == 'heir'), None)
+if T_DIE is not None:
+    drone(0.0, T_DIE, [36.7, 55.0], 1.0)
+    drone(HEIR, TITLE - 0.05, [36.7, 55.0], 0.7)
+else:
+    drone(0.0, TITLE - 0.05, [36.7, 55.0], 1.0)
 
 for k, (cue, t0, t1) in enumerate(SECS):
     L_ = t1 - t0
-    if k > 0 and cue != 'title':
+    if k > 0 and cue in ('night', 'life', 'lapse', 'winter'):
         boom(t0, 0.9 if cue == 'night' else 0.5)
-    if cue == 'world':
+    if cue == 'dread':
+        # 冒頭：低い弦のふるえと土の鳴り、遠い鐘。死者が出るたびに低い打撃。
+        noise_bed(t0, t1 + 0.4, 220, 0.4, pan=-0.1)
+        boom(t0 + 0.05, 0.6)
+        bell(t0 + 0.4, 73.4, 0.4)
+        n = int(L_ * SR)
+        s3 = sample('cello', 'D3')
+        s3 = np.tile(s3, int(np.ceil(n / len(s3))))[:n]
+        tr = 0.6 + 0.4 * np.sin(2 * np.pi * 9 * np.arange(n) / SR)
+        put(s3 * np.linspace(0.3, 1, n) * tr * env(n, 0.8, 0.5), t0, 0.32, pan=-0.2)
+        put(shaped('celloP', 'D2', 0.0, 0.4), t0 + 1.2, 0.6, pan=-0.2)
+        put(shaped('celloP', 'D2', 0.0, 0.4), t0 + 2.1, 0.6, pan=-0.2)
+        for c in CLIPS:
+            if c['cue'] == 'dread' and t0 + 0.5 < c['start'] < t1 - 0.01:
+                boom(c['start'], 0.8)
+                bell(c['start'] + 0.1, 65.4, 0.45)
+        harp_line(t1 - 1.4, t1, [('D4', 2), ('A3', 3)], 0.42, 0.3, ins='harp', pan=-0.3)
+    elif cue == 'death':
+        # 戦いの刻みを倒れる所まで続け、倒れた所で重い一打のあと黙る。
+        n = int((T_DIE - t0) * SR)
+        if n > 0:
+            put(rain[:n] * env(n, 0.05, 0.05), t0, 0.32)
+            t = t0
+            while t < T_DIE - 0.05:
+                put(sample('celloP', 'D2'), t, 0.8, pan=-0.2, dur=0.15, rel=0.05)
+                t += 0.17
+        boom(T_DIE, 1.1)
+        put(shaped('cello', 'D2', 0.0, 1.8), T_DIE, 0.55, pan=0.0, dur=1.4, rel=0.8)
+        bell(T_DIE + 0.9, 55.0, 0.35)
+    elif cue == 'heir':
+        # 継ぐ：静けさの中に鐘ひとつ、竪琴の主題をゆっくり戻す。
+        bell(t0 + 0.1, 146.8, 0.35)
+        noise_bed(t0, t1 + 0.4, 700, 0.18, pan=0.2)
+        harp_line(t0 + 0.6, t1 + 0.4, [('A4', 1), ('D5', 1), ('E5', 1), ('F5', 2), ('E5', 1), ('D5', 3)], 0.5, 0.5)
+        put(shaped('viola', 'A4', 1.2, 1.5), t0 + 1.0, 0.25, pan=0.2, dur=L_, rel=0.8)
+    elif cue == 'world':
         noise_bed(t0, t1 + 0.4, 450, 0.3, pan=-0.2)
         if k == 0:
             boom(t0 + 0.05, 0.7)
-            bell(t0 + 0.3, 110.0, 0.45)
+        bell(t0 + 0.3, 110.0, 0.45)
         put(shaped('cello', 'D3', 1.2, 1.5), t0 + 0.2, 0.4, pan=-0.2)
         harp_line(t0 + 1.0, t1, [('A4', 2), ('D5', 2), ('E5', 1), ('F5', 3), ('E5', 2), ('D5', 4)], 0.42, 0.4)
         # 長い時（特別な場所を回る）：場所が変わるごとに遠い鐘、後半は低く重ねて沈める。

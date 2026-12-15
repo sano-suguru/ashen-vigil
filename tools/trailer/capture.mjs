@@ -21,25 +21,29 @@ const SEED = Number(process.env.SEED || 12345);
 
 // 撮る場面と長さ（秒）。どこを使うかは edits.json。
 const SHOTS = [
-  { name: 'river', sec: 5 },
-  { name: 'fort', sec: 4 },
+  { name: 'emerge', sec: 4 },
+  { name: 'horde', sec: 4.5 },
+  { name: 'holy', sec: 4 },
+  { name: 'gallows', sec: 4 },
   { name: 'village', sec: 4.5 },
   { name: 'funeral', sec: 3 },
   { name: 'siege', sec: 4 },
   { name: 'clash', sec: 3.2 },
   { name: 'archer', sec: 3.2 },
-  { name: 'swords', sec: 4 },
-  { name: 'gallows', sec: 4 },
-  { name: 'winter', sec: 3 },
+  { name: 'death', sec: 3.5 },
+  { name: 'choose', sec: 2.5 },
+  { name: 'grave', sec: 4.5 },
   { name: 'lapse', sec: 9 },
   { name: 'title', sec: 4.6 },
 ];
 // 字幕（ゲームの遊び方の画面の文から）。編集が番号で指す。
 const CAPTIONS = [
-  '死者が起き上がり、国は滅んだ。',
+  '死者が起き上がり、',
+  '国は滅んだ。',
   '焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
   'あなたが倒れても、世は続く。',
   '次は、子か、縁者か、見知らぬ誰かとして。',
+  '死者が起き上がり、国は滅んだ。',
 ];
 
 const b = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
@@ -76,7 +80,10 @@ const TOOLS = async () => {
   const { BOW_DRAW } = await import('/src/game/beat.ts');
   const st = document.createElement('style');
   st.textContent = `
-    #app > .ui { display: none !important; }
+    body:not(.tr-ui) #app > .ui { display: none !important; }
+    body.tr-ui #app > .ui > *:not(.modal) { visibility: hidden !important; }
+    body.tr-ui .modal { background: rgba(6, 6, 8, 0.62) !important; }
+    body.tr-ui .modal .panel { zoom: 1.7; height: auto !important; min-height: 0 !important; animation: none !important; }
     .tr-cap { position: fixed; left: 0; right: 0; bottom: 120px; text-align: center; font: 42px/1 'Shinonome', monospace;
       color: #efe3c4; letter-spacing: 4px; text-shadow: 0 3px 0 #000, 0 0 18px rgba(0,0,0,.9), 0 0 4px #000; opacity: 0; z-index: 50; }
     .tr-band { position: fixed; left: 0; right: 0; bottom: 0; height: 320px; z-index: 45; opacity: 0; pointer-events: none;
@@ -192,7 +199,15 @@ const TOOLS = async () => {
         r.cam.rotIndex = c.rot ?? 0;
         r.cam.angle = r.cam.aim() + (c.a0 ?? 0) + ((c.a1 ?? 0) - (c.a0 ?? 0)) * e;
         let tx = c.x0 + (c.x1 - c.x0) * e, ty = c.y0 + (c.y1 - c.y0) * e;
-        if (c.track) {
+        if (c.track === 'undead') {
+          // 死者の群れを追う：生きている死者の真ん中へ（まだいなければ決めた点）。
+          let sx = 0, sy = 0, n = 0;
+          for (const m of g.undead) if (m.deadT <= 0 && Math.hypot(m.x - c.x0, m.y - c.y0) < 110) { sx += m.x; sy += m.y; n++; }
+          const ax = (n ? sx / n : c.x0) + c.dx, ay = (n ? sy / n : c.y0) + c.dy;
+          if (!T.track || dt === 0 && u === 0) T.track = { x: ax, y: ay };
+          if (dt > 0) { T.track.x += (ax - T.track.x) * 0.06; T.track.y += (ay - T.track.y) * 0.06; }
+          tx = T.track.x; ty = T.track.y;
+        } else if (c.track) {
           // 戦いを追う：主人公と、まわりの死霊の真ん中へ、なめらかに寄せる。
           const k = g.body;
           let sx = k.x * 4, sy = k.y * 4, n = 4;
@@ -286,50 +301,35 @@ async function shoot(p, shot, setup, arg) {
 }
 const S = Object.fromEntries(SHOTS.map((s) => [s.name, s]));
 
-// ---- 引きの景色：曲がる川と、穢れに沈んだ廃村と、落ちた橋
-await shoot(p, S.river, () => {
+// ---- 聖都（昼。聖域の白い台と大聖堂へ、広場の側からゆっくり寄る）
+await shoot(p, S.holy, () => {
   const { game: g } = window.__av, T = window.__T;
-  const s = g.world.sites[2];
+  const pl = g.world.holy.plan;
   g.undead.length = 0;
   g.weather = 'clear'; g.applyWeather?.();
-  g.body.x = s.x + 60; g.body.y = s.y + 140; // 主人公は絵の外の近くに（近くの生き物と住民を動かすため）
+  const cat = pl.pieces.find((q) => q.type === 'cathedral');
+  const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
+  const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 9) % 8;
+  g.body.x = pl.plaza.x; g.body.y = pl.plaza.y; // 主人公は広場に（都の住民を動かすため）
   T.hero = 'idle';
-  T.cam = { x0: s.x - 150, y0: s.y - 70, x1: s.x - 40, y1: s.y - 40, f0: 0.044, f1: 0.05, rot: 0 };
+  const k = pl.precinct.r;
+  const cx = pl.precinct.x + Math.cos(main) * k * 0.55, cy = pl.precinct.y + Math.sin(main) * k * 0.55;
+  T.cam = { x0: cx + Math.cos(main) * 60, y0: cy + Math.sin(main) * 60, x1: cx, y1: cy, f0: 0.04, f1: 0.05, rot: ri };
 });
 
-// ---- 引きの景色：狼煙の砦の塔と、その麓の村
-await shoot(p, S.fort, () => {
+// ---- 特別な場所：処刑場の丘（絞首台の下で、場所の主に盾と剣で挑む）
+await shoot(p, S.gallows, () => {
   const { game: g } = window.__av, T = window.__T;
-  const f = g.world.sites[14];
+  const s = g.world.sites.find((x) => x.special === 'gallows');
   g.undead.length = 0;
-  // 主人公は砦の前に（麓の村の住民を一人ずつ動かすため。下見で塔と村が一枚に収まった置き方）。
-  g.body.x = f.x; g.body.y = f.y + 60;
-  T.hero = 'idle';
-  T.cam = { x0: f.x + 50, y0: f.y + 40, x1: f.x - 10, y1: f.y + 75, f0: 0.05, f1: 0.055, rot: 0 };
+  // 場所の主が湧くまで、主人公を場所の中で少し待たせる。
+  g.body.x = s.x + 10; g.body.y = s.y + 40;
+  for (let i = 0; i < 120; i++) g.update(1 / 60, null);
+  g.body.offhand = 'shield';
+  T.hero = 'fight';
+  T.track = null;
+  T.cam = { track: true, dx: 0, dy: -40, x0: 0, y0: 0, x1: 0, y1: 0, f0: 0.12, f1: 0.135, rot: 0 };
 });
-
-// ---- 特別な場所：千の剣の野（古い戦の跡に、無数の剣が突き立つ）と処刑場の丘
-for (const [name, id, rot] of [['swords', 12, 1], ['gallows', 13, 0]]) {
-  await shoot(p, S[name], ({ id, rot, name }) => {
-    const { game: g } = window.__av, T = window.__T;
-    const s = g.world.sites[id];
-    g.undead.length = 0;
-    // 場所の主が湧くまで、主人公を場所の中で少し待たせる。
-    g.body.x = s.x + 10; g.body.y = s.y + 40;
-    for (let i = 0; i < 120; i++) g.update(1 / 60, null);
-    if (name === 'swords') {
-      // 千の剣の野：主（名もなき軍の旗手）に盾と剣で挑む。
-      g.body.offhand = 'shield';
-      T.hero = 'fight';
-      T.track = null;
-      T.cam = { track: true, dx: 0, dy: -75, x0: 0, y0: 0, x1: 0, y1: 0, f0: 0.13, f1: 0.145, rot: 0 };
-    } else {
-      // 処刑場の丘：絞首台へ、ゆっくり寄る。
-      T.hero = 'idle';
-      T.cam = { x0: s.x - 30, y0: s.y - 20, x1: s.x - 10, y1: s.y - 30, f0: 0.12, f1: 0.145, rot };
-    }
-  }, { id, rot, name });
-}
 
 // ---- 村へ寄る（引きから、住民が働く昼の村へ）
 await shoot(p, S.village, () => {
@@ -373,8 +373,66 @@ await shoot(p, S.funeral, async () => {
   T.cam = { x0: fx - 14, y0: fy + 6, x1: fx + 4, y1: fy - 2, f0: 0.14, f1: 0.158, rot: 0 };
 });
 
+// ---- 冒頭：夜の墓所で、死者が土の下から一体ずつ這い出す
+await shoot(p, S.emerge, async () => {
+  const { game: g } = window.__av, T = window.__T;
+  const U = await import('/src/game/undead.ts');
+  const dl = T.Ti.dayLen(g.cal, g.clock.day);
+  if (!g.night) while (g.clock.t < dl + 40) g.update(1 / 30, null);
+  g.weather = 'clear'; g.applyWeather?.();
+  g.undead.length = 0;
+  const s = g.world.sites.find((x) => x.kind === 'graveyard' && x.name.startsWith(g.home.name)) ?? g.world.sites.find((x) => x.kind === 'graveyard');
+  // 主人公は絵の外の近く（墓所のまわりを一人ずつ動かすため）。死者は主人公でなく、集落の方を向いて出る。
+  g.body.x = s.x + 160; g.body.y = s.y + 160;
+  T.hero = 'idle';
+  // 墓の列のあちこちから、間をずらして這い出す（数が増えていく）。
+  const spots = [[-10, 8, 0], [22, -6, 12], [-34, -18, 26], [40, 20, 40], [4, -34, 52], [-46, 22, 64], [30, -30, 76], [-20, 36, 88]];
+  const kinds = ['zombie', 'skeleton', 'zombie', 'zombie', 'skeleton', 'zombie', 'bloated', 'zombie'];
+  T.step = (i) => {
+    for (const [j, [dx, dy, at]] of spots.entries()) if (i === at) {
+      const u = g.spawnUndead(kinds[j], s.x + dx, s.y + dy, -1);
+      u.sid = g.home.id;
+      U.riseFromGround(g, u, 1.5);
+    }
+    T.sim(1 / 30);
+  };
+  // 夜のまま動かし、描く時だけ暮れきる前の光にする（闇に沈むと這い出す姿が読めない）。
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 8;
+  T.track = null;
+  T.cam = { track: 'undead', dx: 0, dy: 0, x0: s.x - 10, y0: s.y + 8, x1: 0, y1: 0, f0: 0.24, f1: 0.27, rot: 0 };
+});
+
+// ---- 冒頭：濃い野の石橋。靄の中を、地の下から出た死者の群れがさまよう
+await shoot(p, S.horde, async () => {
+  const { game: g } = window.__av, T = window.__T;
+  const W = await import('/src/game/wander.ts');
+  g.undead.length = 0;
+  // いちばん濃い野にかかる石の橋。
+  let br = null, bw = 0;
+  for (const b of g.world.bridges) if (b.kind === 'stone') { const w = W.wildAt(g, b.x, b.y); if (w > bw) { bw = w; br = b; } }
+  const src = W.sourceAt(g, br.x, br.y);
+  const roster = src ? W.rosterAt(g, src, br.x, br.y) : { w: { zombie: 1 } };
+  const ks = Object.keys(roster.w).sort((a, b) => roster.w[b] - roster.w[a]);
+  // 橋の手前の岸に群れを置き、橋へ向かってさまよわせる。
+  const ax = Math.cos(br.ang), ay = Math.sin(br.ang);
+  for (let i = 0; i < 18; i++) {
+    const along = -br.half - 30 - (i % 6) * 18, side = ((i * 37) % 11 - 5) * 9;
+    const x = br.x + ax * along - ay * side, y = br.y + ay * along + ax * side;
+    const kind = i % 5 === 3 && ks[1] ? ks[1] : ks[0];
+    const u = g.spawnUndead(kind, x, y, -1);
+    u.wander = true; u.anchor = { x: br.x + ax * (br.half + 120), y: br.y + ay * (br.half + 120), r: 60 };
+  }
+  // 主人公は橋の向こう岸の外に（一人ずつ動かすため。群れは主人公でなく持ち場へ歩く）。
+  g.body.x = br.x + ax * (br.half + 520); g.body.y = br.y + ay * (br.half + 520);
+  T.hero = 'idle';
+  for (let i = 0; i < 30; i++) g.update(1 / 30, null);
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) - 8;
+  T.cam = { x0: br.x - ax * 50, y0: br.y - ay * 50 - 30, x1: br.x - ax * 20, y1: br.y - ay * 20 - 30, f0: 0.15, f1: 0.165, rot: 0 };
+  T.stats.info = `石橋 ${Math.round(br.x)},${Math.round(br.y)} 濃さ${bw.toFixed(2)} ${ks.join('/')}`;
+});
+
 // ---- 1. 夜の襲撃（破られた門から死霊が流れ込み、松明を掲げた騎士が迎え撃つ）
-const siegeSetup = (o) => {
+const siegeSetup = async (o) => {
   const { game: g } = window.__av, T = window.__T;
   const Ti = T.Ti;
   const dl = Ti.dayLen(g.cal, g.clock.day);
@@ -397,6 +455,13 @@ const siegeSetup = (o) => {
   T.hero = 'fight'; T.swing = 0;
   T.track = null;
   T.cam = { track: true, dx: 0, dy: 6, x0: 0, y0: 0, x1: 0, y1: 0, f0: o.f0, f1: o.f1, rot: o.rot ?? 0 };
+  if (o.dieAt) {
+    const Body = await import('/src/game/body.ts');
+    T.step = (i) => {
+      if (i === o.dieAt) { T.alive = false; T.hero = 'idle'; Body.heroDies(g, '夜襲で屍者に倒された'); }
+      T.sim(1 / 30);
+    };
+  }
 };
 await shoot(p, S.siege, siegeSetup, { inner: 60, d0: 36, step: 13, kinds: ['zombie', 'zombie', 'skeleton', 'zombie', 'wraith', 'zombie', 'bloated', 'skeleton', 'zombie', 'zombie', 'banner', 'zombie'], f0: 0.115, f1: 0.135 });
 
@@ -439,24 +504,52 @@ await shoot(p, S.archer, () => {
 // ---- 見張り台から降ろす
 await p.evaluate(() => { const { game: g } = window.__av; window.__T.Watch.clearHero(g); g.undead.length = 0; });
 
-// ---- 4. 冬の村（雪の中、主人公が足跡を残して歩く）
-await shoot(p, S.winter, async () => {
-  const { game: g } = window.__av, T = window.__T;
+// ---- 倒れる（門の前の乱戦の中で、主人公が倒れ伏す。1 秒戦ってから倒れ、倒れた後は守らない）
+await shoot(p, S.death, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie', 'zombie'], f0: 0.2, f1: 0.24, rot: 7, offhand: 'shield', dieAt: 30 });
+
+// ---- 続ける人を選ぶ（ゲームの画面そのもの）
+await shoot(p, S.choose, async () => {
+  const { game: g, ui } = window.__av, T = window.__T;
+  document.body.classList.add('tr-ui');
+  T.stats.info = `lifeOver ${!!g.lifeOver}`;
+  ui.successorList(g, () => {}, () => {}, null);
+  T.step = () => {}; // 世界は止めて、画面だけ映す
+});
+
+// ---- 継ぐ（朝の墓地。新しい墓の前に、続ける人が立つ。引くと村は動いている）
+await shoot(p, S.grave, async () => {
+  const { game: g, ui } = window.__av, T = window.__T;
+  const Review = await import('/src/game/review.ts');
+  const F = await import('/src/game/funeral.ts');
+  ui.closeModal?.();
+  document.body.classList.remove('tr-ui');
+  const dead = g.resident(g.lifeOver?.rid);
+  const cs = Review.successors(g, dead).filter((c) => c.rid >= 0);
+  const pick = cs.find((c) => c.kind === 'child') ?? cs.find((c) => c.kind === 'kin') ?? cs[0];
+  const o = g.resident(pick.rid);
+  Review.continueAs(g, dead, o);
+  T.alive = true;
   g.undead.length = 0;
-  const Ti = T.Ti;
-  // 冬の日の昼へ（雪の積もりは季節の進みで決まる）。
-  let d = g.clock.day; while (Ti.seasonOf(g.cal, d) !== 3) d++;
-  g.clock.day = d + Math.floor(g.cal.plan[3] / 2); g.clock.t = Ti.dayLen(g.cal, g.clock.day) * 0.3;
-  g.weather = 'snow'; g.applyWeather?.();
-  for (let i = 0; i < 120; i++) g.update(1 / 30, null);
-  g.undead.length = 0;
-  const vx = g.world.vx, vy = g.world.vy;
-  g.body.x = vx + 40; g.body.y = vy + 120; g.body.offhand = 'torch';
-  T.hero = 'walk'; T.walk = { x: -0.35, y: -0.94 };
-  // 地面の雪の段の替わりを済ませる（替わり目は少しずつ重ねて描くので、時を流しながら描く）。
-  for (let i = 0; i < 150; i++) { T.draw(0, 1 / 30); if (i % 10 === 0) await new Promise((r) => setTimeout(r, 20)); }
-  g.body.x = vx + 40; g.body.y = vy + 120;
-  T.cam = { x0: vx + 30, y0: vy + 80, x1: vx + 20, y1: vy + 40, f0: 0.085, f1: 0.095, rot: 3 };
+  // 朝へ。
+  let guard = 0;
+  while ((g.night || g.clock.t < T.Ti.dayLen(g.cal, g.clock.day) * 0.3) && guard++ < 60000) { g.update(1 / 30, null); g.undead.length = 0; }
+  g.weather = 'clear'; g.applyWeather?.();
+  // 前の自分を墓に納める（墓地の一つ目の墓地に）。
+  const h = g.home;
+  const gp = F.graveplots(g, h)[0];
+  g.corpses = g.corpses.filter((c) => c.rid !== dead.id);
+  dead.rest = 'buried';
+  gp.graves ??= [];
+  // 先に眠る者がいなければ足す（墓石の並びで、ここが墓地だと分かるように）。
+  while (gp.graves.length < 4) {
+    const v = g.makeResident(h.id, 'm', 40, 'farmer', 'founder', gp.x, gp.y); v.alive = false; v.deathDay = g.clock.day - 3; v.deathCause = '夜襲で屍者に襲われた'; v.rest = 'buried'; gp.graves.push(v.id);
+  }
+  if (!gp.graves.includes(dead.id)) gp.graves.push(dead.id);
+  g.body.x = gp.x + 6; g.body.y = gp.y + gp.d / 2 + 18; g.body.facing = -Math.PI / 2;
+  T.hero = 'idle';
+  const fx = gp.x, fy = gp.y + 8;
+  T.cam = { x0: fx, y0: fy, x1: (fx + h.x) / 2, y1: (fy + h.y) / 2, f0: 0.17, f1: 0.07, rot: 0 };
+  T.stats.info = `${o.name}（${pick.kind}）`;
 });
 
 // ---- 題字

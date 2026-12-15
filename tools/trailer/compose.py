@@ -21,6 +21,8 @@ GRADE = {
     'river': (1.25, 0.02, 1.08), 'fort': (1.2, 0.02, 1.06), 'village': (1.15, 0.02, 1.08), 'funeral': (1.2, 0.02, 1.0),
     'siege': (1.35, 0.03, 1.15), 'clash': (1.35, 0.03, 1.2), 'winter': (1.15, 0.02, 0.95), 'lapse': (1.3, 0.03, 1.08),
     'swords': (1.4, 0.03, 1.1), 'gallows': (1.4, 0.03, 1.05), 'archer': (1.2, 0.02, 1.1),
+    'emerge': (1.55, 0.03, 1.1), 'horde': (1.55, 0.03, 1.05), 'holy': (1.15, 0.02, 1.05), 'death': (1.35, 0.03, 1.15),
+    'choose': None, 'grave': (1.2, 0.02, 1.0),
     'title': None,
 }
 
@@ -109,17 +111,21 @@ def main(version):
         if nxt and nxt.get('trans') == 'black':
             left = c['dur'] - lt
             img = img * clamp01(left / nxt['tlen'])
-        if 'cap' in c:
-            a = clamp01((lt - c['capAt']) / 0.35) * clamp01((c['capAt'] + c['capDur'] - lt) / 0.35)
-            ab = clamp01((lt - c['capAt'] + 0.2) / 0.35) * clamp01((c['capAt'] + c['capDur'] + 0.15 - lt) / 0.35)
+        if ed.get('fadeIn') and t < ed['fadeIn']:
+            img = img * (t / ed['fadeIn'])
+        # 字幕は切れ目と暗転の上に重ねる（場面をまたいで出し続けられ、暗転の中でも読める）。
+        for cc in clips:
+            if 'cap' not in cc:
+                continue
+            ct = t - cc['start']
+            a = clamp01((ct - cc['capAt']) / 0.35) * clamp01((cc['capAt'] + cc['capDur'] - ct) / 0.35)
+            ab = clamp01((ct - cc['capAt'] + 0.2) / 0.35) * clamp01((cc['capAt'] + cc['capDur'] + 0.15 - ct) / 0.35)
             if ab > 0:
                 img = img * (1 - band * ab)
             if a > 0:
-                cap = caps[c['cap']]
+                cap = caps[cc['cap']]
                 al = cap[..., 3:4] * a
                 img = img * (1 - al) + cap[..., :3] * 255 * al
-        if ed.get('fadeIn') and t < ed['fadeIn']:
-            img = img * (t / ed['fadeIn'])
         if total - t < 0.5:
             img = img * clamp01((total - t) / 0.5)
         ff.stdin.write(np.clip(img, 0, 255).astype(np.uint8).tobytes())
