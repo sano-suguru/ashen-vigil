@@ -13,6 +13,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Records from '../../src/game/records';
 import * as Residents from '../../src/game/residents';
 import { follow, startTrip } from '../../src/game/travel';
+import { canReach } from '../../src/game/settlement';
 import { damageUndead, strikeByHero } from '../../src/game/undead';
 import { newGame, teleport, toDay, addAdults, adultOf, nearestRuin, slayLord } from '../helpers/game';
 
@@ -213,8 +214,8 @@ describe('案内の文と助言（§31）', () => {
   test('人を連れていく文は、騎士なら「騎士」、そうでなければ主人公の名前で書く', () => {
     const g = village();
     const hr = Hero.heroOf(g)!;
-    const other = g.settlements.find((s) => s.id !== g.home.id && !s.fallen)!;
     const r = g.rOf(g.home).find((o) => o.age >= 15 && o !== hr)!;
+    const other = g.settlements.find((s) => s.id !== g.home.id && !s.fallen && !s.holy && canReach(g, r.x, r.y, s))!;
     startTrip(g, r, 'migrant', other, other.x, other.y);
     const msg = follow(g, r, true);
     expect(msg).toContain(`${hr.name}の後についてくる`);

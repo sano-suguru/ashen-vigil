@@ -198,7 +198,7 @@ function arrive(g: Game, r: Resident): void {
   // 門前で家を待つ人がいっぱいなら、聖都はそれ以上迎えない。ほかを当たる（§56）。
   if (s.holy && Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
   // 人狼と疑って追い出した者は、住民が門の外で追い返す（移り住む人も）。追い返された人は流れ者として、次の集落の住民に迎えるかを任せる。
-  if (t.kind !== 'peddler' && r.banishedFrom?.includes(s.id)) {
+  if (t.kind !== 'peddler' && !s.holy && r.banishedFrom?.includes(s.id)) {
     g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
     t.kind = 'wanderer';
     moveOn(g, r, s);
@@ -440,8 +440,8 @@ function atDestination(r: Resident, s: Settlement): boolean {
 /** 守って歩いてきた人が行き先に着いた：ほかの旅人と同じく、迎えるかは住民が決める（arrive）。迎えられなければ一人で旅を続ける。 */
 function escortedArrive(g: Game, r: Resident, s: Settlement): void {
   const { kind, from } = r.trip!;
-  // 追い出した者を追い返す時は、arrive が知らせる（聖都の門前がいっぱいの時は、その前に別の所へ向かう）。
-  const told = kind !== 'peddler' && !!r.banishedFrom?.includes(s.id) && !(s.holy && Holy.gateFull(g, s));
+  // 追い出した者を追い返す時は、arrive が知らせる（聖都は誰でも迎えるので追い返さない）。
+  const told = kind !== 'peddler' && !s.holy && !!r.banishedFrom?.includes(s.id);
   arrive(g, r);
   if (r.sid === s.id) { g.toasts.push(kind === 'peddler' && s.id === from ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
   if (r.trip) r.trip.follow = undefined;
@@ -573,6 +573,8 @@ export function update(g: Game, dt: number): void {
         if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           t.flee = undefined;
           if (t.follow && atDestination(r, s)) { escortedArrive(g, r, s); continue; }
+          // 行き先でない集落で夜を明かす人は、守るのをやめる（聖堂の中では守れず、明けたら一人で旅を続ける）。
+          if (t.follow) { t.follow = undefined; g.addLog(`${r.name}は${s.name}の聖堂で夜を明かし、明けたら一人で旅を続ける。`, 'info'); }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
         }

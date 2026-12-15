@@ -564,7 +564,7 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
     body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
   }
-  if (t.follow && to) body.push(t.kind === 'peddler' ? `（${Hero.heroCall(g)}の後についてきている。${to.name}に着くと、荷を届けて帰っていく。）` : `（${Hero.heroCall(g)}の後についてきている。${to.name}の柵の内側に入ると、迎えるかを${to.name}の住民が決める。）`);
+  if (t.follow && to) body.push(t.kind === 'peddler' ? `（${Hero.heroCall(g)}の後についてきている。${to.name}に着くと、${t.back ? '家に戻る' : '荷を届けて帰っていく'}。）` : `（${Hero.heroCall(g)}の後についてきている。${to.name}の柵の内側に入ると、迎えるかを${to.name}の住民が決める。）`);
   const opts: DialogOption[] = [];
   if (t.kind !== 'pioneer') {
     if (!t.follow) {
