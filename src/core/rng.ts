@@ -148,4 +148,26 @@ export function fbm(x: number, y: number, seed: number, octaves = 4): number {
   return sum / norm;
 }
 
+/**
+ * fbm と同じ値を返す。音の高さ（オクターブ）ごとに RowNoise を持つので、画素を左から右へ走る繰り返しで速く引ける
+ * （どんな順に引いても値は fbm と同じ）。
+ */
+export class RowFbm {
+  private readonly n: RowNoise[];
+  constructor(seed: number, private readonly octaves = 4) {
+    this.n = Array.from({ length: octaves }, (_, i) => new RowNoise(seed + i * 101));
+  }
+
+  at(x: number, y: number): number {
+    let sum = 0, amp = 0.5, freq = 1, norm = 0;
+    for (let i = 0; i < this.octaves; i++) {
+      sum += this.n[i].at(x * freq, y * freq) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return sum / norm;
+  }
+}
+
 export { hash2 };
