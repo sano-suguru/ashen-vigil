@@ -11,8 +11,9 @@ import { animalMul } from './character';
 import { landR as landR_ } from './ring';
 import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 import { detailFocus } from './life';
+import { standCell as standCell_, cellCenter as cellCenter_ } from '../world/nav';
 // 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
-const dist = dist_, landR = landR_;
+const dist = dist_, landR = landR_, standCell = standCell_, cellCenter = cellCenter_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
@@ -114,6 +115,20 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && !hunted.includes(a.id)) continue;
+    // 足元が塞がった（水が上がった・物が建った）獣は、どの向きへも一歩目が塞がれて足踏みし続けるので、いちばん近い立てるマスへまっすぐ出る。
+    if (nav[w.cellOf(a.x, a.y)] !== FREE) {
+      const out = standCell(w, a.x, a.y);
+      if (out < 0) continue;
+      const c = cellCenter(out), d = dist(a.x, a.y, c.x, c.y), step = RUN[a.kind] * dt;
+      a.vx = ((c.x - a.x) / (d || 1)) * RUN[a.kind];
+      a.vy = ((c.y - a.y) / (d || 1)) * RUN[a.kind];
+      a.heading = Math.atan2(a.vy, a.vx);
+      a.state = 'run';
+      a.t = 1;
+      a.anim += dt * 10;
+      if (d <= step) { a.x = c.x; a.y = c.y; } else { a.x += (a.vx / RUN[a.kind]) * step; a.y += (a.vy / RUN[a.kind]) * step; }
+      continue;
+    }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。

@@ -59,6 +59,20 @@ describe('獣', () => {
     expect(a.x).toBeGreaterThan(x0);
   });
 
+  test('足元のマスが塞がっても（水が上がる・物が建つ）、獣はそこに閉じ込められず、歩けるマスへ出る', () => {
+    const g = newGame();
+    const p = openGround(g);
+    const a: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
+    g.animals.push(a);
+    g.body.x = a.x + 200;
+    g.body.y = a.y;
+    // 獣の足元とまわり 1 マスを塞ぐ。
+    const c = g.world.cellOf(a.x, a.y);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let i = 0; i < 200; i++) Wildlife.update(g, STEP);
+    expect(g.world.nav[g.world.cellOf(a.x, a.y)]).toBe(N_FREE);
+  });
+
   test('遠い獣は動かず、主人公が近づくとまた動く', () => {
     const g = newGame();
     const a = farAnimal(g);
