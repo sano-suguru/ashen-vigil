@@ -1,4 +1,4 @@
-// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。主人公は案内・護衛できる。設計書 §3・§5・§14。
+// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。主人公は道中を守れる。設計書 §3・§5・§14。
 // 旅人は、主人公の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
@@ -197,6 +197,13 @@ function arrive(g: Game, r: Resident): void {
   }
   // 門前で家を待つ人がいっぱいなら、聖都はそれ以上迎えない。ほかを当たる（§56）。
   if (s.holy && Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
+  // 人狼と疑って追い出した者は、住民が門の外で追い返す（移り住む人も）。追い返された人は流れ者として、次の集落の住民に迎えるかを任せる。
+  if (t.kind !== 'peddler' && !s.holy && r.banishedFrom?.includes(s.id)) {
+    g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
+    t.kind = 'wanderer';
+    moveOn(g, r, s);
+    return;
+  }
   if (t.kind === 'migrant') {
     // 行商の途中で行き先を変えた人は、背負ってきた荷を移り住む集落に納める。
     if (r.carrying) { s.stock[r.carrying.res] += r.carrying.amt; r.carrying = null; }
@@ -205,12 +212,6 @@ function arrive(g: Game, r: Resident): void {
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
   if (s.holy) { join(g, r, s, `${s.name}にたどり着いた。`); return; }
-  // 人狼と疑って追い出した者は、住民が門の外で追い返す。
-  if (r.banishedFrom?.includes(s.id)) {
-    g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
-    moveOn(g, r, s);
-    return;
-  }
   if (residentsAccept(g, s)) join(g, r, s, `流れ者として${s.name}に迎えられた。`);
   else {
     // 迎え入れられなかった：うなだれて門を離れる（主人公のそばなら一言。設計書 §41）。
@@ -275,15 +276,29 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
   r.job = 'peddler';
 }
 
-/** 案内する：主人公の後をついて歩かせる。 */
+/** 守れない理由（守れるなら null）：行き先が決まっていて、いま歩いて行ける旅だけを守れる（行き先は主人公が変えられない。§5）。 */
+export function escortBlocker(g: Game, r: Resident): string | null {
+  const t = r.trip;
+  if (!t) return '';
+  const dest = g.settlement(t.to);
+  if (dest?.fallen) return `${r.name}の行き先の${dest.name}は、もうない。`;
+  if (!dest) return t.ruin != null ? `${r.name}は廃村へ向かっている。` : `${r.name}は、まだ行き先を決めかねている。`;
+  if (!canReach(g, r.x, r.y, dest)) return `${r.name}の行き先の${dest.name}へは、いま歩いて行けない。`;
+  return null;
+}
+
+/** 道中を守る：主人公の後をついて歩かせる。行き先はその人が決めた集落のまま（atDestination）。 */
 export function follow(g: Game, r: Resident, on: boolean): string {
   if (!r.trip) return '';
   if (on && followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
+  const why = on ? escortBlocker(g, r) : null;
+  if (why) return why;
   r.trip.follow = on;
   r.path = [];
   r.pathFor = '';
   if (!on) planLater(r);
-  return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
+  const to = g.settlement(r.trip.to);
+  return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。${to ? `行き先は${to.name}だ。` : ''}（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
 /** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */
@@ -413,12 +428,26 @@ function advance(g: Game, r: Resident, dt: number): boolean {
   return dist(r.x, r.y, t.tx, t.ty) < 40;
 }
 
-/** 連れている人は、目的の集落（行き先のない流れ者はどの集落でも）の柵の内側に入ると、その集落の住民になる。 */
-function joinsHere(r: Resident, s: Settlement): boolean {
+/**
+ * 守って歩いている人が、自分の行き先の集落に着いたか。
+ * 行き先はその人が決め、主人公は道中を守るだけ（設計書 §5）。ほかの集落に入っても住みつかない。
+ */
+function atDestination(r: Resident, s: Settlement): boolean {
   const t = r.trip!;
-  if (t.kind === 'migrant') return t.to === s.id || t.to < 0;
-  if (t.kind === 'pioneer') return false;
-  return s.id !== t.from;
+  return t.kind !== 'pioneer' && t.to === s.id;
+}
+
+/** 守って歩いてきた人が行き先に着いた：ほかの旅人と同じく、迎えるかは住民が決める（arrive）。迎えられなければ一人で旅を続ける。 */
+function escortedArrive(g: Game, r: Resident, s: Settlement): void {
+  const { kind, from } = r.trip!;
+  // 追い出した者を追い返す時は、arrive が知らせる（聖都は誰でも迎えるので追い返さない）。
+  const told = kind !== 'peddler' && !s.holy && !!r.banishedFrom?.includes(s.id);
+  arrive(g, r);
+  if (r.sid === s.id) { g.toasts.push(kind === 'peddler' && s.id === from ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
+  if (r.trip) r.trip.follow = undefined;
+  if (!r.alive) g.addLog(`${s.name}に迎えられなかった${r.name}は、行く当てを失い、闇の中へ去った。`, 'bad');
+  else if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);
+  else if (!told) g.addLog(`${s.name}は${r.name}を迎えなかった。${r.name}は一人で旅を続ける。`, 'bad');
 }
 
 // ---- 川を渡れない時（足止め） ----
@@ -536,13 +565,16 @@ export function update(g: Game, dt: number): void {
     // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
     // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
     if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR)) {
-      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o));
+      // 人狼と疑って追い出した集落は、夜も聖堂に入れない。
+      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o) && !r.banishedFrom?.includes(o.id));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
         t.flee = true;
         if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           t.flee = undefined;
-          if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
+          if (t.follow && atDestination(r, s)) { escortedArrive(g, r, s); continue; }
+          // 行き先でない集落で夜を明かす人は、守るのをやめる（聖堂の中では守れず、明けたら一人で旅を続ける）。
+          if (t.follow) { t.follow = undefined; g.addLog(`${r.name}は${s.name}の聖堂で夜を明かし、明けたら一人で旅を続ける。`, 'info'); }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
         }
@@ -558,10 +590,16 @@ export function update(g: Game, dt: number): void {
         follow(g, r, false);
         continue;
       }
+      // 行き先が落ちた：守るのをやめ、その人は一人で次の行き先を探す。
+      const dest = g.settlement(t.to);
+      if (!dest || dest.fallen) {
+        g.addLog(`${r.name}の行き先は、もうない。${r.name}は一人で旅を続ける。`, 'bad');
+        follow(g, r, false);
+        continue;
+      }
       const s = settlementAt(g, r.x, r.y, -20);
-      if (s && joinsHere(r, s)) {
-        join(g, r, s, `${Hero.heroCall(g)}に連れられて${s.name}に着いた。`);
-        g.toasts.push(`${r.name}が${s.name}の住民になった。`);
+      if (s && atDestination(r, s)) {
+        escortedArrive(g, r, s);
         continue;
       }
       const d = dist(r.x, r.y, k.x, k.y);

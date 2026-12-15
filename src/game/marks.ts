@@ -83,24 +83,12 @@ export function deliverableRes(g: Game, sid: number): (keyof Stock)[] {
   return RES_ORDER.filter((r) => deliverable(g, sid, r) > 0);
 }
 
-/** 連れている人の行き先の集落（決まっていなければ、着けば住みつく集落のうち一番近い所。travel の joinsHere と同じ決まり：
- *  移り住む人はどこでもよく、ほかの旅の人は出てきた集落のほか）。開拓者は集落でなく地点へ向かうので undefined。 */
+/** 守って歩いている人の行き先の集落（その人が決めた所。travel の atDestination と同じ）。開拓者は集落でなく地点へ向かうので undefined。 */
 export function followerDest(g: Game, rid: number): Settlement | undefined {
-  const r = g.resident(rid);
-  const t = r?.trip;
-  if (!r || !t) return undefined;
-  if (t.to >= 0) {
-    const s = g.settlement(t.to);
-    return s && !s.fallen ? s : undefined;
-  }
-  if (t.kind === 'pioneer') return undefined;
-  let best: Settlement | undefined, bd = Infinity;
-  for (const s of g.settlements) {
-    if (s.fallen || s.holy || (t.kind !== 'migrant' && s.id === t.from)) continue;
-    const d = dist(r.x, r.y, s.x, s.y);
-    if (d < bd) { bd = d; best = s; }
-  }
-  return best;
+  const t = g.resident(rid)?.trip;
+  if (!t || t.kind === 'pioneer') return undefined;
+  const s = g.settlement(t.to);
+  return s && !s.fallen ? s : undefined;
 }
 
 export function destinations(g: Game): Destinations {
