@@ -1,8 +1,9 @@
 // 届ける・案内（設計書 §5・§14）：ほかの集落に手渡しで納める・食料を受け取る・運べる量・
-// 移り住みを頼む・流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
+// 流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
+import * as Hero from '../../src/game/hero';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
@@ -58,6 +59,20 @@ describe('案内', () => {
     teleport(g, vs.x, vs.y + 40);
     run(g, 1);
     expect(vs.seen).toBeTruthy();
+  });
+
+  test('主人公の集落に来た流れ者も、住民が迎えるか決める（門の外で主人公を待たない）', () => {
+    const g = newGame();
+    toDay(g);
+    const hero = Hero.heroOf(g)!;
+    hero.skills = { ...hero.skills, talk: 100 };
+    g.home.stock.food = 999;
+    const w = Travel.spawnWanderer(g)!;
+    const gate = g.home.gates[0];
+    w.x = gate.x + Math.cos(gate.angle) * 40; w.y = gate.y + Math.sin(gate.angle) * 40; w.path = [];
+    Travel.startTrip(g, w, 'wanderer', g.home, g.home.x, g.home.y);
+    teleport(g, g.home.x + 600, g.home.y);
+    expect(run(g, 60, { until: () => w.sid === g.home.id })).toBe(true);
   });
 
   test('流れ者に「ついて来い」と言える', () => {

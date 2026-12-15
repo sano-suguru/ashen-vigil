@@ -485,7 +485,7 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
 function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
   const tierN = smithyTier(g, s);
   body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
-  if (tierN < 3 && !b.upgrade) body.push(`蓄えに足りれば、住民が増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (tierN < 3 && !b.upgrade) body.push(`蓄えに足り、先に打つ物の鉄も残れば、住民が増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
   if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
   if (s.forge) {
     const f = s.forge;
@@ -544,8 +544,8 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
     // 呪われた流れ者は、腕の噛み傷を布で隠している（呪われていない者が巻いていることもある。設計書 §28）。
     if (Werewolf.bandaged(g, r)) body.push('（腕に、汚れた布をきつく巻いている）');
-    const home = g.settlement(g.homeSid);
-    if (home && r.banishedFrom?.includes(home.id)) body.push(`（かつて人狼と疑われ、${home.name}を追い出された者だ）`);
+    const near = settlementAt(g, r.x, r.y, 300);
+    for (const o of [near, to]) if (o && r.banishedFrom?.includes(o.id)) { body.push(`（かつて人狼と疑われ、${o.name}を追い出された者だ）`); break; }
   } else if (t.kind === 'migrant') {
     body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex, r.role)}。`);
     body.push(t.follow ? `「${Hero.youCall(g)}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');

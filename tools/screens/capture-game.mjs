@@ -334,7 +334,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
-  // 12. 移り住みを頼まれた住民を連れて歩く（案内・護衛）
+  // 12. 移り住む住民を連れて歩く（案内・護衛）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const home = g.home;

@@ -51,7 +51,7 @@ describe('掲示板の予定', () => {
     let started = false;
     for (let i = 0; i < 40 && !started; i++) { const b = Village.chooseConstruction(g, s); if (!b) break; if (b.upgrade) started = true; else { b.progress = 1; b.hp = b.maxHp; } }
     expect(started).toBe(false);
-    if (line()) expect(line()).toContain('資材を待っている');
+    expect(line() === undefined || line()!.includes('資材を待っている')).toBe(true);
     s.stock.iron = 10 + Ex.knightNextIron(g, s, 1);
     for (let i = 0; i < 40 && !started; i++) { const b = Village.chooseConstruction(g, s); if (!b) break; if (b.upgrade) started = true; else { b.progress = 1; b.hp = b.maxHp; } }
     expect(started).toBe(true);
@@ -63,9 +63,8 @@ describe('掲示板の予定', () => {
     for (const b of g.bOf(s)) if (b.progress < 1) g.removeBuilding(b);
     s.stock.wood = s.stock.stone = 0;
     for (let i = 0; i < 2; i++) { const at = Village.findSpot(g, s, 'house')!; g.addBuilding(s, 'house', at.x, at.y, 0, false); }
-    const { doing } = Village.boardPlans(g, s);
     const plans = Village.boardPlans(g, s);
-    expect(doing).toEqual(['家 ×2（資材を待っている）']);
+    expect(plans.doing).toEqual(['家 ×2（資材を待っている）']);
     expect(plans.stalled).toBe(true);
   });
 

@@ -141,7 +141,7 @@ function joinHoly(g: Game, r: Resident, s: Settlement, how: string): void {
   else g.addChronicle(text, 'good');
 }
 
-/** 行き先の集落が受け入れるか（主人公が決めない集落では住民が決める。設計書 §6）。 */
+/** 行き先の集落の住民が受け入れるか（設計書 §6）。 */
 function residentsAccept(g: Game, s: Settlement): boolean {
   const pop = g.rOf(s).length;
   return s.stock.food >= pop * 2 && (housingCapacity(g, s) > pop || pop < 6);
@@ -595,13 +595,13 @@ export function update(g: Game, dt: number): void {
 
 /**
  * 1 フレームの旅の経路探索の量の残りと、引きかけの道の持ち主がこのフレームに道を待つ所まで来たか
- * （聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
+ * （聖堂に入ったなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
  */
 const planState = { budget: 0, held: false };
 
 /**
  * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、1 フレームに残りの量ずつ探す。
- * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
+ * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げるなどは、道を待つ間も先に済ませる）。
  */
 function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   if (r.pathFor !== PLAN) return true;

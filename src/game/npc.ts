@@ -750,7 +750,8 @@ export function ironWanted(g: Game, s: Settlement): number {
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
-  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + keep - s.stock.iron;
+  //   増築は主人公がどれを頼んでも払える鉄を残してから始めるので（village の upgradeReady）、その分まで取ってくる。
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + (s.id === g.homeSid ? heroNextIron(g, s, tier, true) : 0) - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 

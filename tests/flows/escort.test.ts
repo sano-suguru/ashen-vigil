@@ -4,7 +4,7 @@ import * as Travel from '../../src/game/travel';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, toDay, walker, fieldSpot, fencedOf } from '../helpers/game';
 
-test('移り住みを頼んだ住民を、ほかの集落まで連れていくと、その集落の住民になる', () => {
+test('移り住む住民を、ほかの集落まで連れていくと、その集落の住民になる', () => {
   const g = newGame();
   const vs = fencedOf(g);
   toDay(g);

@@ -714,7 +714,6 @@ export function housingCapacity(g: Game, s: Settlement): number {
   return cap;
 }
 
-/** 大工が次に手を付ける仕事を決める。修理 → 建設中 → 建てたい物（wishes）。 */
 /** 柵の輪を広げる（設計書 §6）。輪が閉じていて手狭なら、外に一回り大きな輪を立て始める。
  * 新しい輪が閉じたら、古い輪を取り壊して資材の半分を蓄えに戻す。 */
 export function growRing(g: Game, s: Settlement): void {
@@ -963,6 +962,7 @@ function upgradeReady(g: Game, s: Settlement): boolean {
 /** 柵の内に置けなかった時、輪を広げるきっかけにする物（住まいと仕事場。見張り台や篝火の置き場がないだけでは広げない）。 */
 const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy']);
 
+/** 大工が次に手を付ける仕事を決める。修理 → 建設中 → 建てたい物（wishes）。 */
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 聖都の建物は骨組みのとおりで、建て足さない。
   if (s.holy) return null;
