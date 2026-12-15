@@ -477,8 +477,18 @@ function suspect(g: Game, s: Settlement): void {
  * 構えはこの夜より前に奪われた分だけで決める（この夜の分は、次の変わる夜から効く）。
  */
 export function farSlayChance(s: Settlement, night: number): number {
-  if (s.wolfLostDay != null && night - s.wolfLostDay > WOLF.alertNights) s.wolfLost = 0;
-  return Math.min(WOLF.farSlayMax, WOLF.farSlay + WOLF.farAlert * (s.wolfLost ?? 0));
+  return Math.min(WOLF.farSlayMax, WOLF.farSlay + WOLF.farAlert * alertLost(s, night));
+}
+
+/** その夜の構えに数える、獣に奪われた人の数（獣の出ない夜が続いた後は 0）。 */
+function alertLost(s: Settlement, night: number): number {
+  return s.wolfLostDay != null && night - s.wolfLostDay > WOLF.alertNights ? 0 : s.wolfLost ?? 0;
+}
+
+/** 獣に人を奪われた夜を、その集落の構えに数える（一人ずつ動かす夜も、数字の夜も）。 */
+export function noteWolfLoss(s: Settlement, night: number): void {
+  s.wolfLost = alertLost(s, night) + 1;
+  s.wolfLostDay = night;
 }
 
 /** 遠くの集落・旅の途中の呪われた者の変わる夜を、数字で決める。 */
@@ -493,8 +503,7 @@ function farNight(g: Game, r: Resident, night: number): void {
   if (others.length && rng.chance(WOLF.farKill)) {
     const v = others[rng.int(0, others.length - 1)];
     s.wolfDay = night;
-    s.wolfLost = (s.wolfLost ?? 0) + 1;
-    s.wolfLostDay = night;
+    noteWolfLoss(s, night);
     Residents.die(g, v, '夜、獣に裂かれた', false, true, true);
     s.lossDay = night; // 夜明けに決まるので、その夜の日付で覚える（騎士の誓い・襲撃の和らぎ）
   } else if (others.length && rng.chance(WOLF.farCurse)) curse(g, others[rng.int(0, others.length - 1)]);

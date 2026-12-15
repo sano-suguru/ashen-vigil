@@ -10,6 +10,7 @@ import * as Werewolf from '../../src/game/werewolf';
 import * as Hero from '../../src/game/hero';
 import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
+import * as Downed from '../../src/game/downed';
 import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
@@ -944,9 +945,23 @@ describe('人狼：遠くの集落と噂', () => {
     expect(twice).toBeGreaterThan(once);
     s.wolfLost = 99;
     expect(Werewolf.farSlayChance(s, 13), '上限がある').toBe(WOLF.farSlayMax);
-    // 獣の出ない夜が続いた後は、構えが解ける。
+    // 獣の出ない夜が続いた後は、構えが解ける（確率を尋ねるだけでは覚えを変えない）。
     expect(Werewolf.farSlayChance(s, 11 + WOLF.alertNights + 1)).toBe(base);
-    expect(s.wolfLost).toBe(0);
+    expect(s.wolfLost).toBe(99);
+    // 構えが解けた後に奪われたら、一人目から数え直す。
+    Werewolf.noteWolfLoss(s, 11 + WOLF.alertNights + 1);
+    expect(s.wolfLost).toBe(1);
+  });
+
+  test('主人公のそばで獣に人を奪われても、その集落の構えに数える（主人公が離れた後の数字の夜に効く）', () => {
+    const g = newGame();
+    const s = g.home;
+    s.wolfLost = undefined; s.wolfLostDay = undefined;
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
+    // 獣に倒されて、倒れ伏したまま血を流し尽くした（死因は「獣に裂かれた。倒れたまま…」）。
+    Residents.die(g, r, Downed.causeOf('werewolf', true), false, true);
+    expect(s.wolfLost).toBe(1);
+    expect(Werewolf.farSlayChance(s, g.clock.day + 1)).toBeGreaterThan(WOLF.farSlay);
   });
 
   test('遠くの集落で獣に人を奪われると、その集落の構えに数える', () => {
