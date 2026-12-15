@@ -10,7 +10,7 @@ import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
-import { makeGates, ringR, ringSegs } from './ring';
+import { makeGates, gatesAt, ringR, ringSegs } from './ring';
 import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
@@ -244,7 +244,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   const biome = g.world.terrain.biomeAround(x, y, RING_R);
   const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
-    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome, honor), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
+    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome, honor), x, y, kind: k, biome, gates: gatesAt(x, y, RING_RADII[0]), ringRadii: [RING_RADII[0]], ringLv: 0, foundedDay, fallen: false,
     stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
     raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
@@ -337,13 +337,13 @@ export function setupWorld(g: Game): void {
 }
 
 /**
- * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置き、住民を置く（§55）。地面は世界を作る時に塗ってある。
+ * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置き、住民を置く（§56）。地面は世界を作る時に塗ってある。
  * 灯る物（町家・門・塔・祠）は骨組みの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
  */
 function holyStart(g: Game): void {
   const h = g.world.holy;
   const s: Settlement = {
-    id: g.settlements.length, name: h.name, x: h.x, y: h.y, kind: 'abbey', biome: g.world.terrain.biomeAround(h.x, h.y, RING_R), gates: [], ringLv: 0, foundedDay: -9, fallen: false,
+    id: g.settlements.length, name: h.name, x: h.x, y: h.y, kind: 'abbey', biome: g.world.terrain.biomeAround(h.x, h.y, RING_R), gates: [], ringRadii: [], ringLv: 0, foundedDay: -9, fallen: false,
     stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
     raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: 1e9, nextMigrantDay: 1e9, holy: true,
   };
@@ -364,11 +364,12 @@ function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
   g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
   // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
+  s.ringRadii.push(RING_RADII[1]);
   s.ringLv = 1;
-  s.gates = makeGates(s.x, s.y, 1);
+  s.gates = makeGates(s);
   g.world.paintVillage(s.x, s.y, ringR(s) + 30);
   for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
-  for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
+  for (let i = 0; i < ringSegs(s); i++) done(Village.plan(g, s, 'palisade'));
   done(Village.plan(g, s, 'watchtower'));
   s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
   s.arrows = 30; // 見張り台の射手の矢（§36）

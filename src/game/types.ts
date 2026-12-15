@@ -119,9 +119,9 @@ export interface Down {
 
 export interface Resident {
   id: number;
-  /** 聖都の住民の役目（設計書 §55）。聖都の外の住民は持たない。姿は job で描く。 */
+  /** 聖都の住民の役目（設計書 §56）。聖都の外の住民は持たない。姿は job で描く。 */
   role?: import('./holy').HolyRole;
-  /** 門前に身を寄せた日（聖都に着いた流れ者。家を得て町の人になれば消える。§55）。 */
+  /** 門前に身を寄せた日（聖都に着いた流れ者。家を得て町の人になれば消える。§56）。 */
   newDay?: number;
   /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
   sid: number;
@@ -298,6 +298,8 @@ export interface Corpse {
   work?: number;
   /** 行方知れずの騎士の亡骸。 */
   knight?: boolean;
+  /** 集落の騎士の亡骸が着けていた剣と鎧の段（倒れた時のまま描く。主人公の騎士は、続けた後も前の体の物で）。 */
+  gear?: { sword: number; armor: number };
   /** 主人公が運んできた（住民の言葉に出る）。 */
   byBody?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
@@ -871,7 +873,9 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** 柵の輪の段（RING_RADII の添え字）。 */
+  /** これまでに立てた柵の輪の半径（小さい順）。ringLv・ringGrow・壁の ringLv はその添え字。 */
+  ringRadii: number[];
+  /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */
   ringGrow?: number;
@@ -885,11 +889,11 @@ export interface Settlement {
    * 夜襲も大群も来ず、落ちない（いまの段階）。
    */
   holy?: boolean;
-  /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§55）。 */
+  /** 聖都の市へ食べ物を運んだ日（聖都に寄りかかる村。§56）。 */
   marketDay?: number;
-  /** その日に市へ運んでいる農夫（§55）。 */
+  /** その日に市へ運んでいる農夫（§56）。 */
   marketRid?: number;
-  /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §55）。 */
+  /** 聖都の大工が建て直している焼けた町家と、積んだ手間（設計書 §56）。 */
   mend?: { id: number; work: number };
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
@@ -943,6 +947,9 @@ export interface Settlement {
   knightGoneDay?: number;
   /** 最後に人狼が人を襲った夜（その日。噂のもと。設計書 §28）。 */
   wolfDay?: number;
+  /** 獣に人を奪われて、守り手が獣を待ち構えている間に奪われた人の数と、最後に奪われた夜（遠くの集落。設計書 §28）。 */
+  wolfLost?: number;
+  wolfLostDay?: number;
 }
 
 /** その年の名前の候補になる出来事（設計書 §27）。年ごとに rank が一番小さく、早い物が名前になる。 */

@@ -59,10 +59,10 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 途中で湧いた屍者とも戦うので、樹を倒し終えるまでの時間には幅を持たせる。
   run(g, 120, { ...defend(fight2), until: () => guardsOf(g, ruin).length === 0 });
   expect(guardsOf(g, ruin)).toHaveLength(0);
-  g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
+  g.undead = g.undead.filter((u) => u.kind !== 'sourcelord');
   for (const { p, i } of g.world.piles.map((p, i) => ({ p, i })).filter((o) => o.p.siteId === ruin.id).slice(0, 4)) {
     run(g, 1, defend());
-    g.undead = g.undead.filter((u) => u.kind !== 'altarlord'); // 祭壇の近くの山では主がまた現れるので、掘る前に除く
+    g.undead = g.undead.filter((u) => u.kind !== 'sourcelord'); // 祭壇の近くの山では主がまた現れるので、掘る前に除く
     teleport(g, p.x, p.y + 6);
     if (Ex.startSalvage(g, i)) break;
     run(g, Ex.SALVAGE_TIME + 0.5, defend());

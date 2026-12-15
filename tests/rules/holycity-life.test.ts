@@ -1,4 +1,4 @@
-// 聖都の暮らし（設計書 §55）：区画・住民と役目・区画ごとの LOD・時課の鐘・門前の流れ者・弔い・寄りかかる村の運び込み・人の土地の畑と道。
+// 聖都の暮らし（設計書 §56）：区画・住民と役目・区画ごとの LOD・時課の鐘・門前の流れ者・弔い・寄りかかる村の運び込み・人の土地の畑と道。
 import { describe, expect, test } from 'vitest';
 import { newGame, run, teleport, reload } from '../helpers/game';
 import * as Holy from '../../src/game/holy';

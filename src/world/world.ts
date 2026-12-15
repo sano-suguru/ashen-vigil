@@ -11,7 +11,7 @@ import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID
 /** 重い繰り返しで読むので手元に写す（CLAUDE.md）。 */
 const HOLY_LAND_ = HOLY_LAND;
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
-import { makeGates as ringGates } from '../game/ring';
+import { gatesAt as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
@@ -75,7 +75,7 @@ export const G_PAVE = 14;
 export const G_HOLY = 15;
 /** 古い街道（設計書 §52）：草に埋もれかけた、踏み固められた土の筋。 */
 export const G_OLDROAD = 16;
-/** 耕された畑（聖都のまわりの人の土地。§55）：畝の筋に作物が並ぶ、手入れの行き届いた土。捨てられた畑の跡（G_FIELD）と分ける。 */
+/** 耕された畑（聖都のまわりの人の土地。§56）：畝の筋に作物が並ぶ、手入れの行き届いた土。捨てられた畑の跡（G_FIELD）と分ける。 */
 export const G_TILLED = 17;
 /** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
 export const FIELD_AT = 0.6;
@@ -223,7 +223,7 @@ export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
 /** 集落の門（東西に一つずつ）。 */
 /** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
 export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
-  return ringGates(x, y, lv);
+  return ringGates(x, y, RING_RADII[lv]);
 }
 
 /** 橋（設計書 §48）。ang は橋の向き（流れに直角）、half は半分の長さ。i は架かる川の点。 */
@@ -2399,7 +2399,7 @@ export class World {
             const k = gx + gy * GRID_W, cur = this.ground[k];
             if (cur === G_VILLAGE || cur === G_GRAVE || cur === G_RUIN || cur === G_OLDROAD) continue;
             const x = gx * CELL + 4, y = gy * CELL + 4;
-            // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§55）。
+            // 聖都の人の土地では、古い街道も今の人が通い、踏み固められた道のまま途切れない（§56）。
             if (this.holy && dist(x, y, this.holy.x, this.holy.y) < HOLY_WALL + HOLY_LAND_) {
               if (segDist(x, y, a.x, a.y, b.x, b.y) < 11) this.ground[k] = G_ROAD;
               continue;
@@ -2458,7 +2458,7 @@ export class World {
 
   /**
    * 聖都の地面（§34）：市壁の内は村の土。聖域の台の上は一面の白い敷石（上の神の都）、下の町の通りと広場は擦り減った石畳、
-   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にし、そこに耕された畑を開く（§55。残りは牧草地）。
+   * 小路は踏み固めた道（人の町）。まわりの人の土地は森と荒れ地を開いた草地にし、そこに耕された畑を開く（§56。残りは牧草地）。
    * 畑は都から外へ伸びる細長い短冊で、短冊の間には畦の草が残る。壁と道に近いほど多く開かれ、遠いほど牧草地が多い。
    */
   private paintHoly(): void {

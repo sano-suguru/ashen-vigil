@@ -99,6 +99,23 @@ describe('墓地と亡骸', () => {
 });
 
 describe('弔われない死者', () => {
+  test('弔われなかった騎士は、剣と鎧を着けたまま屍騎士となって起き上がり、討つとほかの者と同じく骨が残る（行方知れずの騎士の亡骸にはならない）', () => {
+    const g = village();
+    const each = noRites(g);
+    const v = adultOf(g, g.home)!;
+    v.job = 'knight';
+    Residents.die(g, v, '屍者に襲われた');
+    Funeral.rise(g, g.corpses.find((c) => c.rid === v.id)!);
+    const risen = g.undead.find((u) => u.rid === v.id)!;
+    expect(risen.kind).toBe('deadknight');
+    expect(Funeral.risenName(g, risen.rid)).toBe(`屍騎士となった${v.name}`);
+    damageUndead(g, risen, 9999, 0, 0);
+    each();
+    expect(v.rest).toBe('slain');
+    expect(g.remains.some((r) => r.rid === v.id)).toBe(true);
+    expect(g.corpses.some((c) => c.knight)).toBe(false);
+  });
+
   test('墓地が埋まり木材もなければ、弔えずに残る', () => {
     const g = village();
     const each = noRites(g);

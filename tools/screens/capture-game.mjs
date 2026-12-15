@@ -252,7 +252,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
     g.body.channel = null;
-    g.undead = g.undead.filter((u) => u.kind === 'altarlord');
+    g.undead = g.undead.filter((u) => u.kind === 'sourcelord');
     const f = g.world.sourceFront(s); // 穢れの元は大きいので、主はその手前に立つ
     g.body.x = f.x; g.body.y = f.y + 46;
     for (let k = 0; k < 5; k++) g.update(1 / 30, null);

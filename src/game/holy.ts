@@ -1,4 +1,4 @@
-// 聖都の暮らし（設計書 §55）。
+// 聖都の暮らし（設計書 §56）。
 //   - 住民を置く：灯る町家ごとに一家、聖域に大司教・司祭・修道士・鐘つき・墓守・聖騎士団。家の区画で役目が決まる（門の内は衛兵、市は商人とパン焼き、ほかは職人）。
 //   - 区画の LOD：主人公のいる区画と隣だけ住民を一人ずつ動かし、ほかの区画の住民は家の中にいることにする。
 //   - 役目ごとの一日：時課の鐘で修道士が小礼拝堂から列になって大聖堂へ入る。昼に大司教が騎士を連れて参道を下りる。衛兵は門に立つ。
@@ -34,10 +34,10 @@ const ROLE_GARB: Partial<Record<HolyRole, HolyGarb>> = {
   archbishop: 'archbishop', monk: 'monk', templar: 'templar', guard: 'guard', merchant: 'merchant', baker: 'baker', weaver: 'weaver',
 };
 
-/** 誓いを立てて独り身で仕える役目（修道士・司祭・大司教・聖騎士団。§55）。結婚の相手にならない。 */
+/** 誓いを立てて独り身で仕える役目（修道士・司祭・大司教・聖騎士団。§56）。結婚の相手にならない。 */
 const VOWED: ReadonlySet<HolyRole> = new Set(['archbishop', 'priest', 'monk', 'templar']);
 
-/** 聖都の役目を外す（聖都を出てほかの集落に住んだ人。§55）。聖都の誓いも解く。 */
+/** 聖都の役目を外す（聖都を出てほかの集落に住んだ人。§56）。聖都の誓いも解く。 */
 export function clearRole(r: Resident): void {
   if (r.role == null) return;
   if (VOWED.has(r.role)) r.vow = undefined;
@@ -280,7 +280,7 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている聖都の住民の一コマ（residents.ts の update から。needs の後）。 */
 export function step(g: Game, r: Resident, dt: number): void {
   const s = g.settlement(r.sid)!;
-  // 腹が減れば倉から食べる（市で買う）。聖都はいまは飢えない：倉が尽きても腹は減り切らない（設計書 §55）。
+  // 腹が減れば倉から食べる（市で買う）。聖都はいまは飢えない：倉が尽きても腹は減り切らない（設計書 §56）。
   if (r.satiety < 45 && s.stock.food >= 1) { s.stock.food -= 1; r.satiety = Math.min(100, r.satiety + 55); r.lastAte = g.clock.day; }
   if (r.satiety < 40) r.satiety = 40;
   const dl = dayLen(g.cal, g.clock.day);
@@ -493,7 +493,7 @@ function inward(g: Game, gate: Building, d: number): { x: number; y: number } {
   return Residents.standPoint(g, gate.x - Math.cos(a) * d, gate.y - Math.sin(a) * d);
 }
 
-/** 建て直す町家：建て直している家、なければ破れ目に近い焼けた家から（襲撃の傷の口から塞ぐ。§55）。 */
+/** 建て直す町家：建て直している家、なければ破れ目に近い焼けた家から（襲撃の傷の口から塞ぐ。§56）。 */
 export function mendTarget(g: Game, s: Settlement): Building | undefined {
   const cur = s.mend && g.building(s.mend.id);
   if (cur && cur.variant >= SHAPES) return cur;

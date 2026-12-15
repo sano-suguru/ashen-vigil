@@ -45,7 +45,7 @@ export const JOB_NAMES: Record<Job, string> = {
   none: '',
 };
 
-/** 聖都の役目の呼び名（設計書 §55）。 */
+/** 聖都の役目の呼び名（設計書 §56）。 */
 export const ROLE_NAMES: Record<import('./holy').HolyRole, string> = {
   archbishop: '大司教', priest: '司祭', monk: '修道士', bellringer: '鐘つき', gravekeeper: '墓守', templar: '聖騎士', guard: '衛兵',
   merchant: '商人', baker: 'パン焼き', smith: '鍛冶屋', carpenter: '大工', weaver: '織り手', townsfolk: '町の人', newcomer: '門前の流れ者',
