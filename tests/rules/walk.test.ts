@@ -744,3 +744,22 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     expect(Residents.gatherSpot(g, mid - 4)).not.toBeNull();
   });
 });
+
+describe('足元が塞がった人', () => {
+  // もとからある問題（屍者の閉じ込めを直した時のレビューで見つかった）：足元が塞がった人は、行き先へ向かったまま塞がったマスを歩き続ける。
+  test.fails('塞がった所に閉じ込められた住民は、行き先の側へ突き抜けず、いちばん近い立てるマスへ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    const r = g.rOf(g.home).find((o) => o.alive)!;
+    r.x = p.x; r.y = p.y; r.inside = null;
+    // 住民の足元から西へ 7 マス、上下 3 マスを塞ぐ。いちばん近い立てるマスは東。
+    const c = g.world.cellOf(r.x, r.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    // 西へ歩かせる。
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, -1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
+    expect(r.x).toBeGreaterThan(p.x);
+  });
+});

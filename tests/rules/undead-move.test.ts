@@ -33,4 +33,20 @@ describe('屍者の歩み', () => {
     expect(g.world.nav[g.world.cellOf(z.x, z.y)]).toBe(N_FREE);
     expect(d0 - Math.hypot(z.x - g.home.x, z.y - g.home.y)).toBeGreaterThan(5);
   });
+
+  test('塞がった所（増水した川など）に閉じ込められた屍者は、行き先の側へ突き抜けず、いちばん近い歩けるマスへ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id; // 集落は西
+    // 屍者の足元から西へ 7 マス、上下 3 マスを塞ぐ（屍者は東の縁から 2 マス内）。いちばん近い歩けるマスは東。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    let out: { x: number } | null = null;
+    run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
+    expect(out, '歩けるマスへ出た').toBeTruthy();
+    expect(out!.x).toBeGreaterThan(p.x);
+  });
 });

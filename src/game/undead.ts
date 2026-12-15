@@ -7,9 +7,9 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_, standCell as standCell_ } from '../world/nav';
 /** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, standCell = standCell_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
@@ -251,19 +251,35 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
 
+/** 足元が塞がった屍者が踏み出せるか：世界の内で、柵・石壁・門でなければ、塞がったマスへも踏み出せる。 */
+function trappedStep(g: Game, x: number, y: number): boolean {
+  if (x < 8 || y < 8 || x > WORLD_W - 8 || y > WORLD_H - 8) return false;
+  const v = g.world.nav[g.world.cellOf(x, y)];
+  return v !== N_WALL && v !== N_GATE;
+}
+
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
   // 飛ぶ者のほかは、絵の水際を越えて水へ踏み込まない（world.canWade）。
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
   // 水の中では足が重い（飛ぶ者のほか）。
   if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
-  // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、出るまでは塞がったマスも歩ける。
+  // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、いちばん近い立てるマスへ向きを変え、
+  // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
   // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
   const trapped = !fly && w.nav[w.cellOf(u.x, u.y)] !== N_FREE;
-  const ok = (x: number, y: number): boolean => passable(g, u, x, y) || (trapped && x >= 8 && y >= 8 && x <= WORLD_W - 8 && y <= WORLD_H - 8 && w.nav[w.cellOf(x, y)] !== N_WALL && w.nav[w.cellOf(x, y)] !== N_GATE);
+  if (trapped) {
+    const out = standCell(w, u.x, u.y);
+    const len = Math.hypot(dx, dy);
+    if (out >= 0 && len > 0) {
+      const c = cellCenter(out), d = Math.hypot(c.x - u.x, c.y - u.y) || 1;
+      dx = ((c.x - u.x) / d) * len;
+      dy = ((c.y - u.y) / d) * len;
+    }
+  }
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && ok(u.x + dx, u.y)) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
-  if (dy !== 0 && ok(u.x, u.y + dy)) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  if (dx !== 0 && (trapped ? trappedStep(g, u.x + dx, u.y) : passable(g, u, u.x + dx, u.y))) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && (trapped ? trappedStep(g, u.x, u.y + dy) : passable(g, u, u.x, u.y + dy))) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (!moved && wet) {
     const s = w.shoreSlide(u.x, u.y, dx, dy);
