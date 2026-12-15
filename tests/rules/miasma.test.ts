@@ -184,7 +184,7 @@ describe('誰が浄化するか', () => {
     home.cleanseDay = undefined;
     M.abstractCleanse(g, home);
     expect(g.siteState[near.id].remains ?? null).toBeNull();
-    expect(g.siteState[near.id].ash).toHaveLength(1);
+    expect(g.siteState[near.id].scorch).toHaveLength(1);
   });
 
   it('清めに出向いた司祭が、腹が減って食べに戻っても、食べた後にもう一度出向いて清める', () => {

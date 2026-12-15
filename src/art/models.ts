@@ -192,7 +192,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   colonnade: 2,
   wayshrine: 3,
   pyre: 2,
-  lordpyre: 2,
+  lordpyre: 9,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -749,42 +749,68 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /**
- * 主の骸を送る火（設計書 §51）。v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）、
- * v1 は燃え尽きた後に残る灰の塚。長い向きは x（骸の頭から足の向き）。
- * 主の骸は大きく、薪が隠れて「積んで火を付けた」ことが見えなくなるので、骸より一回り大きく組み、明るい木口を縁に並べる。
+ * 主の骸を送る火（設計書 §51）。長い向きは x（骸の頭から足の向き）。
+ * v0 は骸の下に井桁に組んだ薪（骸は上に重ねて描く。高さは renderer.ts の PYRE_BED_Z）。
+ * v1 は燃え尽きた後の焼け跡（焦げた薪の残りと灰と骨のかけらが、地面に低く広がる）。
+ * v2〜v8 は骸の上に渡した薪（1〜7 本。積む一振りごとに増える）。骸は大きく、下の井桁だけでは隠れて「積んだ」ことが見えないので、上からも覆う。
+ * 主の骸より一回り大きく組み、明るい木口を縁に並べる。
  */
 function lordPyre(v: number): VoxelModel {
-  const m = new VoxelModel(50, 32, 6);
+  const W = 50, D = 32;
+  const m = new VoxelModel(W, D, 15);
   const cx = 24.5, cy = 15.5;
-  const log = (x: number, y: number, z: number, end: boolean) => m.put(x, y, z, end ? jit(0xb08a58, x, y, z, 0.07) : woodC(x, y, z));
+  // 薪は暗い骸の上でも見えるよう、明るい割り木の色にする。
+  const log = (x: number, y: number, z: number, end: boolean) => m.put(x, y, z, end ? jit(0xc09a64, x, y, z, 0.07) : mix(woodC(x, y, z), 0x9a7448, 0.55));
   if (v === 0) {
     // 長い薪（x 向き）と短い薪（y 向き）を二段ずつ交互に渡す。薪は太さ 2。
     for (let layer = 0; layer < 4; layer++) {
       const along = layer % 2 === 0;
       for (let k = 0; k < (along ? 6 : 8); k++) {
         const off = along ? 2 + k * 5 + (layer >> 1) * 2 : 2 + k * 6 + (layer >> 1) * 3;
-        for (let t = 0; t < (along ? 50 : 32); t++)
+        for (let t = 0; t < (along ? W : D); t++)
           for (const d of [0, 1]) {
             const x = along ? t : off + d, y = along ? off + d : t;
-            if (x >= 50 || y >= 32) continue;
-            log(x, y, layer, along ? t < 1 || t > 48 : t < 1 || t > 30);
+            if (x >= W || y >= D) continue;
+            log(x, y, layer, along ? t < 1 || t > W - 2 : t < 1 || t > D - 2);
           }
       }
     }
     return m;
   }
-  // 灰の塚：低く盛り上がった白っぽい灰に、焼け残りの炭と、小さな骨がのぞく。
-  for (let y = 0; y < 32; y++)
-    for (let x = 0; x < 50; x++) {
-      const d = Math.hypot((x - cx) / 23.5, (y - cy) / 14.5);
-      if (d > 1) continue;
-      const h = Math.round((1 - d * d) * 4 + hh(x, y, 0, 3301) * 0.7);
-      for (let z = 0; z <= h; z++) {
-        const c = hh(x, y, z, 3302) < 0.12 ? pick(C.char, x, y, z) : mix(pick(C.ash, x, y, z), 0xb4aea2, 0.65);
-        m.put(x, y, z, jit(c, x, y, z, 0.05));
+  if (v === 1) {
+    // 焼け跡：焦げた土の上に、燃え残った井桁の薪が途切れ途切れに残り、白い灰が吹き溜まり、骨のかけらがのぞく。
+    for (let y = 0; y < D; y++)
+      for (let x = 0; x < W; x++) {
+        const d = Math.hypot((x - cx) / 25, (y - cy) / 16);
+        if (d > 1 || (d > 0.85 && hh(x, y, 0, 3300) < (d - 0.85) * 6)) continue;
+        const n = hh(x >> 1, y >> 1, 0, 3301);
+        m.put(x, y, 0, jit(n < 0.55 ? pick(C.char, x, y, 0) : mix(pick(C.ash, x, y, 0), 0xa8a296, 0.5), x, y, 0, 0.06));
+      }
+    for (let k = 0; k < 6; k++) {
+      const y = 2 + k * 5;
+      for (let x = 2; x < W - 2; x++) {
+        if (hh(x >> 2, k, 1, 3303) < 0.4) continue; // 燃え落ちて途切れる
+        for (const d of [0, 1]) m.put(x, y + d, 1, jit(pick(C.char, x, y + d, 1), x, y + d, 1, 0.05));
       }
     }
-  for (const [x, y] of [[16, 12], [17, 12], [31, 19], [32, 19], [33, 19], [25, 9], [21, 21]]) m.put(x, y, 5, C.bone);
+    for (let k = 0; k < 9; k++) {
+      const x = 4 + Math.floor(hh(k, 2, 0, 3304) * (W - 8)), y = 4 + Math.floor(hh(k, 3, 0, 3304) * (D - 8));
+      m.put(x, y, 1, mix(pick(C.ash, x, y, 1), 0xc4beb2, 0.7));
+      m.put(x + 1, y, 1, mix(pick(C.ash, x, y, 1), 0xc4beb2, 0.6));
+    }
+    for (const [x, y] of [[16, 12], [17, 12], [31, 19], [32, 19], [25, 9], [21, 21]]) m.put(x, y, 2, C.bone);
+    return m;
+  }
+  // 骸の上に渡した薪：骸の胴の上で高く、両端は下の井桁まで下がる弓なりに置く。置く順は真ん中から外へ。
+  const n = v - 1;
+  const order = [3, 2, 4, 1, 5, 0, 6];
+  for (let q = 0; q < n; q++) {
+    const i = order[q], x0 = 7 + i * 6 + (i % 2);
+    for (let y = 1; y < D - 1; y++) {
+      const z = 4 + Math.round(Math.sin(Math.PI * (y - 1) / (D - 3)) * (i === 0 || i === 6 ? 4 : 7));
+      for (const d of [0, 1, 2]) for (const h of [0, 1]) log(x0 + d, y, z + h, y < 2 || y > D - 3);
+    }
+  }
   return m;
 }
 

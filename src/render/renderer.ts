@@ -42,7 +42,7 @@ import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -138,7 +138,7 @@ const CROW_SCALE = 1.3;
 /** 主の骸を送る井桁の薪の高さ（骸と炎はこの上に置く。art/models.ts の lordPyre）。 */
 const PYRE_BED_Z = 4;
 /** 主の骸に火が付いてから、その場所の鴉が飛び去りきるまでの秒。 */
-const CROW_FLEE = 2.4;
+const CROW_FLEE = 3.2;
 /** 場面の鴉が首を下げている間か（数秒おきに二度つつく。i で鴉ごとに拍子をずらす）。 */
 function pecking(time: number, i: number): boolean {
   const t = time * 0.35 + i * 0.618, ph = t - Math.floor(t);
@@ -1538,7 +1538,7 @@ export class Renderer {
     for (const st of g.world.sites) {
       const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
       if (fire <= 0 || !columnSeen(rm!.x, rm!.y, 140, 0, (hearthReach + 40) * cam.zoom)) continue;
-      if (rng() < dt * (low ? 7 : 14) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 16, y: rm!.y + (rng() - 0.5) * 8, z: 14 * fire, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
+      for (let n = 0; n < 2; n++) if (rng() < dt * (low ? 12 : 24) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 20, y: rm!.y + (rng() - 0.5) * 10, z: 10 + 18 * fire, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
       if (!smokeOnly && rng() < dt * (low ? 8 : 16) * fire) this.motes.push({ x: rm!.x + (rng() - 0.5) * 18, y: rm!.y + (rng() - 0.5) * 8, z: 6 + rng() * 8, vx: (rng() - 0.5) * 12, vy: (rng() - 0.5) * 8, vz: 20 + rng() * 26, life: 0, max: 0.8 + rng() * 1.4, kind: 'ember' });
     }
     // 祭壇ができる手前まで穢れた場所（設計書 §41）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
@@ -2704,7 +2704,7 @@ export class Renderer {
       if (it.thing === 'crow' && it.site != null) {
         const ss = g.siteState[it.site], lit = ss?.remains?.pyre;
         if (lit != null) { if (lit < CROW_FLEE) list.push({ key: keyOf(it.x, it.y), draw: () => this.drawFleeingCrow(it, i, lit, cam.angle) }); return; }
-        if (ss?.ash?.length) return;
+        if (ss?.scorch?.length) return;
       }
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
@@ -2737,13 +2737,13 @@ export class Renderer {
       if (s.source || !inView(s.sourceX, s.sourceY, 40)) continue; // 穢れの元は、目印や聖堂の跡そのもの
       list.push({ key: keyOf(s.sourceX, s.sourceY), draw: () => this.drawModel('altar', 0, s.sourceX, s.sourceY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
     }
-    // 討たれた主の骸と、それを送る火、燃え尽きた後の灰の塚（設計書 §51）。灰の塚は、集落が建てば片付く。
+    // 討たれた主の骸と、それを送る火、燃え尽きた後の焼け跡（設計書 §51）。焼け跡は、集落が建てば片付く。
     for (const s of g.world.sites) {
       const ss = g.siteState[s.id];
-      for (const a of ss?.ash ?? []) {
-        if (!inView(a.x, a.y, 20) || covered(a.x, a.y)) continue;
-        const rot = hash2(Math.round(a.x), Math.round(a.y)) * Math.PI * 2;
-        list.push({ key: keyOf(a.x, a.y), draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + rot, 0, 1, 1, 1, false, true) });
+      const psc = s.special ? bossLook(s.special)?.scale ?? 1 : 1; // 薪と焼け跡は、主の大きさに合わせる
+      for (const a of ss?.scorch ?? []) {
+        if (!inView(a.x, a.y, 30) || covered(a.x, a.y)) continue;
+        list.push({ key: keyOf(a.x, a.y) - 0.5, draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + a.rot, 0, 1, 1, psc, false, true) });
       }
       const rm = ss?.remains;
       if (rm && inView(rm.x, rm.y, 40)) list.push({ key: keyOf(rm.x, rm.y), draw: () => this.drawLordRemains(g, s, rm, ex.time) });
@@ -3920,38 +3920,49 @@ export class Renderer {
   private drawLordRemains(g: Game, s: Site, rm: LordRemains, time: number): void {
     const cam = this.cam;
     const fire = pyreFire(rm);
+    const look = rm.boss ? bossLook(rm.boss) : null, sc = look?.scale ?? 1;
+    // 薪を積んだ割合（0..1）：主人公か、斬り合いで勝った騎士（npc.ts の duel）が積んでいる間に増え、火が付けば積み終えている。
     const ch = g.body.channel;
-    const laying = rm.pyre == null && ch?.kind === 'pyre' && ch.id === s.id;
-    const lifted = rm.pyre != null || laying;
+    const npc = g.npcs.find((n) => n.duel === s.id && (n.pyreT ?? 0) > 0);
+    const laid = rm.pyre != null ? 1 : ch?.kind === 'pyre' && ch.id === s.id ? ch.t / ch.total : npc ? npc.pyreT! / PYRE_LIGHT_TIME : 0;
+    const lifted = laid > 0;
+    const char = rm.pyre != null ? Math.min(0.9, (rm.pyre / PYRE_TIME) * 1.2) : 0; // 燃えるほど薪が焦げる
+    const a = cam.angle + rm.rot;
     if (lifted) {
-      this.shadow(rm.x, rm.y + 1, 14, 0.25);
-      this.drawModel('lordpyre', 0, rm.x, rm.y, cam.angle + rm.rot, rm.pyre != null ? Math.min(0.9, (rm.pyre / PYRE_TIME) * 1.2) : 0, 1, 1, 1);
-    } else this.shadow(rm.x, rm.y + 1, 9, 0.22);
-    const look = rm.boss ? bossLook(rm.boss) : null;
+      this.shadow(rm.x, rm.y + 1, 18 * sc, 0.25);
+      this.drawModel('lordpyre', 0, rm.x, rm.y, a, char, 1, 1, sc);
+    } else this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
     let sp: Sprite = undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
     if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
     const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
-    const z = lifted ? PYRE_BED_Z : 0, sc = look?.scale ?? 1;
+    const z = lifted ? PYRE_BED_Z * sc : 0;
     // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
     if (gone < 1) {
       this.drawRim(sp, rm.x, rm.y, z, z, sc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, sc);
     }
+    // 骸の上に渡す薪は、積む一振りごとに一本ずつ増える（7 本）。
+    if (lifted) this.drawModel('lordpyre', 1 + Math.max(1, Math.min(7, Math.ceil(laid * 7))), rm.x, rm.y, a, char, 1, 1, sc);
     if (fire <= 0) return;
-    // 炎は井桁の長い向きに沿って五つ並べ、真ん中ほど高く、燃え上がるほど大きくする。
-    const a = cam.angle + rm.rot, c = Math.cos(a), sn = Math.sin(a);
-    for (let i = -2; i <= 2; i++) {
-      const mid = 1 - Math.abs(i) * 0.22;
-      this.flame(rm.x + c * i * 7, rm.y + sn * i * 7, PYRE_BED_Z, time * (1 + i * 0.11) + i * 2.1, (1.2 + 1.8 * fire) * mid);
-    }
+    // 炎は薪の長い向きに沿って、奥と手前の二列に並べ、骸の全体を包む。真ん中ほど高く、燃え上がるほど大きくする。
+    // 一つの炎を大きくすると細長い棒に見えるので、大きな主ほど炎の数を増やす。
+    const c = Math.cos(a), sn = Math.sin(a), n = Math.round(2 * sc);
+    for (const row of [-1, 1])
+      for (let i = -n; i <= n; i++) {
+        const u = (i + row * 0.25) * (16 / (2 * n + 1)) * sc, w = row * 4 * sc, mid = 1 - (Math.abs(i) / (n + 1)) * 0.6;
+        this.flame(rm.x + c * u - sn * w, rm.y + sn * u + c * w, PYRE_BED_Z * sc + 2, time * (1 + i * 0.11) + i * 2.1 + row, (1 + 1.3 * fire) * mid * (row < 0 ? 1.1 : 0.9));
+      }
   }
 
   /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */
-  private drawFleeingCrow(it: { x: number; y: number; rot: number }, i: number, since: number, camA: number): void {
-    const p = since / CROW_FLEE, dir = it.rot + Math.PI + (hash2(i, 7) - 0.5) * 1.6;
-    const d = p * p * 160, x = it.x + Math.cos(dir) * d, y = it.y + Math.sin(dir) * d;
-    const sp = undeadFigure('crow', viewStep(worldStep(dir), camA), 'walk', Math.floor(since * 14 + i));
-    this.drawSprite(sp, x, y, 4 + p * 70, 1 - clamp((p - 0.7) / 0.3, 0, 1), false, CROW_SCALE);
+  private drawFleeingCrow(it: { x: number; y: number; site?: number }, i: number, since: number, camA: number): void {
+    // 群れはその場所ごとに決めた一つの向きへ、まとまって飛び立つ（一羽ずつ別の向きに散ると、飛び去ったと読めない）。
+    // 飛び立つ瞬間は鴉ごとに少しずらし、上がるほど大きく描く（空へ近づいて見える）。
+    const t = Math.max(0, since - hash2(i, 3) * 0.3), p = Math.min(1, t / (CROW_FLEE - 0.3));
+    const dir = hash2(it.site ?? 0, 5) * Math.PI * 2 + (hash2(i, 7) - 0.5) * 0.5;
+    const d = p * p * 220, x = it.x + Math.cos(dir) * d, y = it.y + Math.sin(dir) * d;
+    const sp = undeadFigure('crow', viewStep(worldStep(dir), camA), 'walk', Math.floor(since * 16 + i));
+    this.drawSprite(sp, x, y, 3 + p * 110, 1 - clamp((p - 0.75) / 0.25, 0, 1), false, CROW_SCALE * (1 + p * 0.5));
   }
 
   private flame(x: number, y: number, z: number, t: number, size: number): void {

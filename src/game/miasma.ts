@@ -205,9 +205,12 @@ export function lightPyre(g: Game, s: Site, by: string | null = null, byRid?: nu
   if (by) { rm.by = by; rm.byRid = byRid; }
   g.play('torch_swap', rm.x, rm.y, 1);
   g.addFx({ kind: 'dust', x: rm.x, y: rm.y, z: 4, life: 0.8 });
+  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（絵は renderer.ts の drawFleeingCrow）。
+  const crow = g.world.sceneItems.find((it) => it.thing === 'crow' && it.site === s.id);
+  if (crow) { g.play('crow_caw', crow.x, crow.y, 0.9); g.play('wings', crow.x, crow.y, 0.9); }
 }
 
-/** 燃えている骸の火を進める。燃える間に穢れを少しずつ下げ、燃え尽きたら灰の塚を残す。 */
+/** 燃えている骸の火を進める。燃える間に穢れを少しずつ下げ、燃え尽きたら焼け跡を残す。 */
 export function updatePyres(g: Game, dt: number): void {
   let redraw = false;
   for (const s of g.world.sites) {
@@ -243,7 +246,7 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
   const left = rm.share * (1 - done / PYRE_STEPS);
   st.miasma = Math.max(0, (st.miasma ?? 0) - left);
   st.remains = null;
-  (st.ash ??= []).push({ x: rm.x, y: rm.y });
+  (st.scorch ??= []).push({ x: rm.x, y: rm.y, rot: rm.rot });
   g.wild = null;
   g.flowDirty = true;
   g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });

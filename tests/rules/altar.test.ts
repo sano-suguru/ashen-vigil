@@ -65,7 +65,7 @@ describe('主の骸を火に送る', () => {
     Miasma.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
   };
 
-  test('骸を火に送り終えると、穢れが薄ければ浄化され、湧く場所が一つ減り、灰の塚が残る', () => {
+  test('骸を火に送り終えると、穢れが薄ければ浄化され、湧く場所が一つ減り、焼け跡が残る', () => {
     const g = newGame();
     toDay(g);
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
@@ -89,7 +89,7 @@ describe('主の骸を火に送る', () => {
     run(g, Miasma.PYRE_TIME / 2 + 0.5, { each: () => guard(g) });
     expect(g.siteState[site.id].miasma).toBeCloseTo(20);
     expect(g.siteState[site.id].remains ?? null).toBeNull();
-    expect(g.siteState[site.id].ash).toHaveLength(1);
+    expect(g.siteState[site.id].scorch).toHaveLength(1);
     expect(site.purified).toBe(true);
     expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1);
   });

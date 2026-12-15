@@ -108,7 +108,7 @@ test('遠征から浄化まで、一続きに進められる', () => {
   Ex.startPyre(g, ruin);
   run(g, Ex.PYRE_LIGHT_TIME + Miasma.PYRE_TIME + 2, defend());
   expect(g.siteState[ruin.id].remains ?? null).toBeNull();
-  expect(g.siteState[ruin.id].ash).toHaveLength(1);
+  expect(g.siteState[ruin.id].scorch).toHaveLength(1);
   finishCleanse(g, ruin);
   expect(ruin.purified).toBe(true);
 });
