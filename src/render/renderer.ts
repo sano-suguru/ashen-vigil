@@ -5119,9 +5119,9 @@ export class Renderer {
     for (const f of g.fx) {
       // 弾きの閃光（drawFx の 'parry'）は、光る物の層にも置いて夜の暗さに沈まないようにする。
       if (f.kind === 'parry' && f.t < f.life * 0.3 && cam.buried(f.x, f.y) <= f.z + 2) {
-        const q = 1 - f.t / (f.life * 0.3), s = cam.toScreen(f.x, f.y, f.z), r = (10 + 14 * q) * z * esc;
+        const q = 1 - f.t / (f.life * 0.3), s = cam.toScreen(f.x, f.y, f.z), r = (6 + 7 * q) * z * esc; // 体の形を覆わない広さ
         const glow = e.createRadialGradient(s.x * esc, s.y * esc, 0, s.x * esc, s.y * esc, r);
-        glow.addColorStop(0, `rgba(255,246,224,${0.9 * q})`);
+        glow.addColorStop(0, `rgba(255,246,224,${0.45 * q})`);
         glow.addColorStop(1, 'rgba(255,236,200,0)');
         e.fillStyle = glow;
         e.fillRect(s.x * esc - r, s.y * esc - r, r * 2, r * 2);
