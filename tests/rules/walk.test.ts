@@ -775,4 +775,19 @@ describe('足元が塞がった人', () => {
     expect(residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y))).toBe(true);
     expect(g.body.x).toBeGreaterThan(p.x);
   });
+
+  test('足元に柵が建った住民は、近い側ではなく、歩いていた向きへ柵を降りる（どちらが内か分からないので）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    const r = g.rOf(g.home).find((o) => o.alive)!;
+    r.x = p.x; r.y = p.y; r.inside = null;
+    // 足元の縦一列を柵にし、その東の 1 マスを塞ぐ（いちばん近い立てるマスは西）。東へ歩かせる。
+    const c = g.world.cellOf(r.x, r.y);
+    for (let dy = -3; dy <= 3; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_BLOCK; }
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, 1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
+    expect(r.x).toBeGreaterThan(p.x);
+  });
 });

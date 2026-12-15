@@ -68,4 +68,18 @@ describe('屍者の歩み', () => {
     expect(out, '歩けるマスへ出た').toBeTruthy();
     expect(out!.x).toBeGreaterThan(p.x);
   });
+
+  test('近くに歩けるマスがないほど広く塞がった所では、屍者は行き先へ渡り切らずに止まる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id;
+    // 屍者のまわり 8 マスを塞ぐ（いちばん近い立てるマスを探す輪より広い）。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    run(g, 4, { each: () => { z.burnT = 0; } });
+    expect(Math.hypot(z.x - p.x, z.y - p.y)).toBeLessThan(1);
+  });
 });

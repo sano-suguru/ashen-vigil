@@ -184,7 +184,7 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
   // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
-  if (trapped) [dx, dy] = outward(w, r.x, r.y, dx, dy);
+  if (trapped) { const o = outward(w, r.x, r.y, dx, dy); if (o) [dx, dy] = o; } // 近くに立てるマスがなければ、行き先へ向かって出る
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;
