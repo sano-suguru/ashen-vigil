@@ -244,6 +244,25 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
     expect(mine()).toBe(before);
   });
+
+  test('遠くの集落の騎士も、主人公が挑む先のそばにいる間は数字で挑まない。離れれば挑む', () => {
+    const g = newGame();
+    const { s, n } = village(g);
+    Npc.residentOf(g, n)!.skills!.fight = 100;
+    n.gear = { sword: 3, armor: 3, shield: 2 };
+    s.lossDay = undefined;
+    g.detailed.delete(s.id);
+    const st = Npc.knightTarget(g, n, s)!;
+    expect(st).toBeDefined();
+    const rid = Npc.residentOf(g, n)!.id;
+    const mine = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id && d.byRid === rid);
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(false);
+    g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
+    for (let i = 0; i < 40 && !mine(); i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(true);
+  });
 });
 
 describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () => {
@@ -270,6 +289,48 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     expect(by.job).toBe('watchman');
     expect(deed.byWatch).toBe(true);
     expect(Records.memoryLines(g, s, by).some((l) => l.includes(by.name))).toBe(false);
+  });
+
+  test('主人公が挑む先のそばにいる間は、見張りは数字で挑まない（火の場面を飛ばさない）。離れれば挑む', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const st = Npc.watchPlan(g, s)!.st;
+    const altarAt = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id);
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(false);
+    expect(Miasma.sourceUp(g, st)).toBe(true);
+    // 400 より離れていれば挑む。起きたまま残った主がいても、主からも離れていれば挑む
+    // （集落で寝ている主人公や、一度主を起こして立ち去った主人公が、祭壇への挑戦を止め続けない）。
+    const lord = g.spawnUndead('sourcelord', st.sourceX, st.sourceY, st.id);
+    lord.leash = st.id;
+    expect(Ex.lordOf(g, st.id)).toBe(lord);
+    g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
+    for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(true);
+  });
+
+  test('祭壇の近い集落の柵の内にいるだけの主人公は、見張りの挑戦を止めない', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const st = Npc.watchPlan(g, s)!.st;
+    // 主人公は集落の真ん中に立ち、穢れの元はその 300 先にある（主は起きていない）。
+    const home = g.home;
+    g.body.x = home.x; g.body.y = home.y;
+    st.sourceX = home.x + 300; st.sourceY = home.y;
+    const altarAt = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id);
+    for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(true);
   });
 
   test('「戦う」が 60 に届かない見張りしかいなければ挑まない', () => {

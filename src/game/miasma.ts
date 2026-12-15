@@ -160,7 +160,7 @@ const PYRE_STEPS = 3;
  * 濃い場所ほど討った時に多く下がり、送る時の分は小さい（送った後の値を変えずに、討った後の余裕を先に取る。
  * 穢れが境目より BREAK_SUB - RISE_ADD 以上濃い場所は、送った後も討った時の値のままで、砕いていた頃より低い）。
  */
-export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null | false, byRid?: number, watch = false): void {
+export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null | false, byRid?: number, watch = false, sent = false): void {
   const st = g.siteState[s.id];
   if (!sourceUp(g, s)) return;
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
@@ -177,7 +177,7 @@ export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: numb
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by || undefined, byRid, byWatch: watch || undefined, hero: by === null ? Hero.stamp(g) : undefined });
   if (by === null) Hero.mark(g, 'altar');
   const what = `${s.name}の${lordName(g, s)}`;
-  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を討った。`, 'good', true);
+  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${sent ? '討ち、骸を火に送った' : '討った'}。`, 'good', true);
   else g.addLog(`${what}が崩れ落ちた。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${s.name}の${sourceName(s)}が${quell(s).done}`);
 }
@@ -249,8 +249,8 @@ export function settlePyres(g: Game): void {
   for (const s of g.world.sites) { const rm = g.siteState[s.id]?.remains; if (rm?.pyre != null) sendRemains(g, s, rm.by ?? null, rm.byRid); }
 }
 
-/** 主の骸が火に送られた（燃え尽きた）。by は送った者の名（集落の司祭・NPC の騎士。null はプレイヤー）。 */
-export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number): void {
+/** 主の骸が火に送られた（燃え尽きた）。by は送った者の名（集落の司祭・NPC の騎士。null はプレイヤー）。told は、討ったことと一緒にもう知らせてある時。 */
+export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number, told = false): void {
   const st = g.siteState[s.id];
   const rm = st.remains;
   if (!rm) return;
@@ -267,7 +267,7 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
   g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });
   const near = dist(rm.x, rm.y, g.body.x, g.body.y) < s.r + 400;
   const what = `${s.name}の${lordName(g, s)}`;
-  if (by) g.report(nearestLiving(g, s), `${by}が、${what}の骸を火に送った。`, 'good');
+  if (by) { if (!told) g.report(nearestLiving(g, s), `${by}が、${what}の骸を火に送った。`, 'good'); }
   else if (near) {
     g.play('collapse_wood', rm.x, rm.y, 0.6);
     g.addLog(`${what}の骸は燃え尽き、灰になった。`, 'good', true);
@@ -283,10 +283,13 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
 
 /** 主を討ち、骸もその場で火に送る（数字で決めた NPC の騎士・見張りの勝ち。骸は穢れの元の前に倒れる）。 */
 export function lordFellAndSent(g: Game, s: Site, by: string, byRid?: number, watch = false): void {
+  // 主がもう討たれていれば（lordFell が何もしない時）、残った骸を黙って送らない。
+  if (!sourceUp(g, s)) return;
   const f = g.world.sourceFront(s);
-  lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch);
+  // できごとには、討ったことと送ったことを一行で出す（同じ時に起きた一つの勝ちを、二行に分けない）。
+  lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch, true);
   // 討った行いは名だけを持ち（読む側で肩書きを付ける）、送った行いは火を付けた者と同じく肩書き付きの名で残す。
-  sendRemains(g, s, watch ? `見張りの${by}` : `騎士${by}`, byRid);
+  sendRemains(g, s, watch ? `見張りの${by}` : `騎士${by}`, byRid, true);
 }
 
 /** 浄化された（穢れが 25 を切った）。報酬は、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */
