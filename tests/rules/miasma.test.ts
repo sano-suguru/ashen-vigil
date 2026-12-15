@@ -162,9 +162,23 @@ describe('誰が浄化するか', () => {
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
     const f = g.world.sourceFront(site);
     M.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
+    // 骸は、場所の向こう側（集落から遠い側）に倒れていても、司祭は骸のそばまで行って火を付ける。
+    const rm = g.siteState[site.id].remains!;
+    const away = Math.atan2(site.y - home.y, site.x - home.x);
+    rm.x = site.x + Math.cos(away) * site.r * 0.5; rm.y = site.y + Math.sin(away) * site.r * 0.5;
     teleport(g, home.x, home.y + 40);
-    toDawn(g);
-    toDay(g);
+    let gap = Infinity;
+    const lit = run(g, 3000, {
+      each: () => { for (const r of g.rOf(home)) r.satiety = 100; },
+      until: () => {
+        if (rm.pyre == null) return false;
+        const p = g.resident(rm.byRid!)!;
+        gap = Math.hypot(p.x - rm.x, p.y - rm.y);
+        return true;
+      },
+    });
+    expect(lit).toBe(true);
+    expect(gap).toBeLessThan(40);
     const sent = run(g, 360, { each: () => { for (const r of g.rOf(home)) r.satiety = 100; }, until: () => g.deeds.some((d) => d.kind === 'pyre' && d.site === site.id) });
     expect(sent).toBe(true);
     expect(g.siteState[site.id].remains ?? null).toBeNull();

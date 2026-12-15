@@ -1260,8 +1260,11 @@ function cleanseTask(g: Game, r: Resident): boolean {
   const site = Miasma.cleanseTarget(g, s, busy);
   if (!site) return false;
   r.cleanseDay = g.clock.day;
+  // 主の骸が残っていれば、骸のそばに立つ（着いてまず火に送る。離れた所から火を付けない）。
+  const rm = g.siteState[site.id].remains;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
-  setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
+  if (rm && rm.pyre == null) setTask(g, r, 'cleanse', rm.x, rm.y + 16, site.id);
+  else setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
   return true;
 }
 
