@@ -6,6 +6,7 @@ import { valueNoise as valueNoise_ } from '../core/rng';
 import { pieceBase as pieceBase_ } from './pieces';
 import { isGate as isGate_ } from '../game/buildings';
 import type { Building } from '../game/types';
+import type { Terrace } from '../world/world';
 
 /** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
@@ -36,9 +37,15 @@ const PAD_STONE_SIZE = 17, PAD_STONE_TALL = 22, PAD_STONE_FIELD = 44;
 const GATE_RAMP_SLOPE = 0.3, GATE_RAMP = 90;
 export const PAD_HARD = 2;
 
+/**
+ * 台（World.terraces）の縁に地面から立つ物。土台を据えない：据えると台より低い土台になり、台の縁をその高さへ押さえて削る（padLift）。
+ * 擁壁と大階段は地面から台の上まで積んだ絵で、台の縁の石積みを隠す。
+ */
+const AT_DECK_EDGE = new Set<Building['type']>(['sanctumwall', 'grandstair', 'colossus']);
+
 /** 土台を据える物か（padSpots の選び方）。 */
 export function padded(b: Building): boolean {
-  return b.progress > 0 && !pieceBase(b.type);
+  return b.progress > 0 && !pieceBase(b.type) && !AT_DECK_EDGE.has(b.type);
 }
 
 /**
@@ -56,8 +63,11 @@ export function padsKey(list: readonly Building[]): number {
  * 建物の一覧から、土台を据える物を選ぶ。柵・石壁と柵の踏み台は輪に沿って長く並ぶので据えず、坂では切って立てる（render/pieces.ts）。
  * 建て始める前の予定地にも据えない（何もない坂に、ならした段が先に現れないように）。
  */
-export function padSpots(list: readonly Building[]): PadSpot[] {
+export function padSpots(list: readonly Building[], terraces: readonly Terrace[] = []): PadSpot[] {
   const out: PadSpot[] = [];
+  // 台は建物と番号が重ならないよう、負の番号にする。
+  // 台の w・d は台の上の面の広さ（土台は物のまわりに PAD_MARGIN を足すので、その分を引いて渡す）。
+  terraces.forEach((t, i) => out.push({ id: -1 - i, x: t.x, y: t.y, rot: t.rot, w: t.w - PAD_MARGIN * 2, d: t.d - PAD_MARGIN * 2, field: false, deck: true, raise: t.raise }));
   for (const b of list) {
     if (!padded(b)) continue;
     out.push({ id: b.id, x: b.x, y: b.y, rot: b.rot, w: b.w, d: b.d, field: b.type === 'farm' || b.type === 'graveplot', ramp: isGate(b.type) });
@@ -66,13 +76,15 @@ export function padSpots(list: readonly Building[]): PadSpot[] {
 }
 
 /** 土台を据える物（中心・向き・幅と奥行き）。ramp は門（通り抜ける向きの縁を坂で下ろす：GATE_RAMP）。 */
-export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean }
+export interface PadSpot { id: number; x: number; y: number; rot: number; w: number; d: number; field: boolean; ramp?: boolean; deck?: boolean; raise?: number }
 /**
+ * deck は台（World.terraces）。raise は、台が載る所（下の台か地面）より持ち上げる高さ。
+ * on は、中心がその上に載るいちばん内の台（載る物は台の高さより下げない。台の上の台は、下の台の高さに raise を足す）。
  * level はならす高さ（初めて使う時に levelOf で測る。それまでは NaN）。off は崖の壁にかかって土台を据えない物（levelOf が決める）。
  * tiles はかかる一枚の番号（padTiles から外す時に使う）。ramp は門の土台（GATE_RAMP）。rPos・rNeg は v の正・負の側の坂の長さ、
  * ePos・eNeg はその側の縁の線の上の地面の高さを、門柱の外の土手の届く所まで等しい間で測った物（どれも levelOf が決める）。
  */
-interface Pad { map: CliffMap; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
+interface Pad { map: CliffMap; deck: boolean; raise: number; on: Pad | null; tall: number; x: number; y: number; c: number; s: number; hw: number; hd: number; ramp: boolean; rPos: number; rNeg: number; ePos: Float64Array; eNeg: Float64Array; level: number; off: boolean; x0: number; y0: number; x1: number; y1: number; key: string; tiles: number[] }
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
@@ -170,7 +182,7 @@ export class LiftField {
     const seen = new Set<number>();
     for (const sp of spots) {
       seen.add(sp.id);
-      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field},${!!sp.ramp}`;
+      const key = `${sp.x},${sp.y},${sp.rot},${sp.w},${sp.d},${sp.field},${!!sp.ramp},${!!sp.deck},${sp.raise ?? 0}`;
       const had = this.pads.get(sp.id);
       if (had && had.key === key) continue;
       if (had) { this.unindex(had); out.push(had); }
@@ -180,6 +192,17 @@ export class LiftField {
       out.push(p);
     }
     for (const [id, p] of this.pads) if (!seen.has(id)) { this.pads.delete(id); this.unindex(p); out.push(p); }
+    // 台の上に載る物を決め直す（台が増えた・消えた・載る物が動いた時に、載る物の高さが変わる）。
+    const decks = [...this.pads.values()].filter((p) => p.deck);
+    for (const p of this.pads.values()) {
+      // 重なった台（台の上の台）の上では、中心を含むいちばん内（狭い）の台に載る。
+      let on: Pad | null = null;
+      for (const q of decks)
+        if (q !== p && q.hw * q.hd > p.hw * p.hd && Math.abs((p.x - q.x) * q.c + (p.y - q.y) * q.s) < q.hw && Math.abs(-(p.x - q.x) * q.s + (p.y - q.y) * q.c) < q.hd && (!on || q.hw * q.hd < on.hw * on.hd)) on = q;
+      if (on === p.on) continue;
+      p.on = on; p.level = NaN;
+      if (!out.includes(p)) out.push(p);
+    }
     // ほかの土台のならす高さは崖だけで測るので、覚えた高さを捨てるだけで、測り直さない。
     for (const r of out) this.drop(r.x0, r.y0, r.x1, r.y1);
     return out.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }));
@@ -190,7 +213,7 @@ export class LiftField {
     const rv = ramp ? Math.max(PAD_REACH, GATE_RAMP) : PAD_REACH; // 奥行きの向き（v）に下ろす所が届く長さ
     // 囲む四角は、levelOf が崖の壁を探す四角（土台の四角を下ろす所の届くまで広げ、向きに合わせて回した物）を囲む。
     const ex = Math.abs(c) * (hw + PAD_REACH) + Math.abs(s) * (hd + rv), ey = Math.abs(s) * (hw + PAD_REACH) + Math.abs(c) * (hd + rv);
-    return { map: this.map, tall: sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
+    return { map: this.map, deck: !!sp.deck, raise: sp.raise ?? 0, on: null, tall: sp.deck ? 1 : sp.field ? PAD_STONE_FIELD : PAD_STONE_TALL, x: sp.x, y: sp.y, c, s, hw, hd, ramp, rPos: 0, rNeg: 0, ePos: NO_EDGE, eNeg: NO_EDGE, level: NaN, off: false, x0: sp.x - ex, y0: sp.y - ey, x1: sp.x + ex, y1: sp.y + ey, key, tiles: [] };
   }
 
   private keyOf(x: number, y: number): number {
@@ -296,7 +319,10 @@ function levelOf(p: Pad): number {
     if (l > hi && Math.abs(u) <= p.hw + 1e-6 && Math.abs(v) <= p.hd + 1e-6) hi = l;
   }
   p.off = off;
-  p.level = hi === -Infinity ? p.map.lift(p.x, p.y) : hi;
+  p.level = (hi === -Infinity ? p.map.lift(p.x, p.y) : hi) + p.raise;
+  // 台に載る物は台の高さに、台の上の台は下の台の高さに raise を足した高さにそろえる
+  // （地面のいちばん高い所で測ると、台の縁に地面から積んだ擁壁の上と台の高さが、坂の分だけずれた）。
+  if (p.on && !p.on.off) p.level = p.deck ? levelOf(p.on) + p.raise : Math.max(p.level, levelOf(p.on));
   // 崖の際で土台を据えない門は、坂も測らない（使わない）。
   if (p.ramp && !p.off) { p.ePos = edgeOf(p, 1); p.eNeg = edgeOf(p, -1); p.rPos = rampOf(p, 1, p.ePos); p.rNeg = rampOf(p, -1, p.eNeg); }
   return p.level;
@@ -380,7 +406,10 @@ function padLift(list: readonly Pad[], x: number, y: number, base: number, cap: 
   for (let i = 0; i < n; i++) {
     const e = ES[i];
     if (e !== e) continue;
-    const q = list[i], l = levelOf(q);
+    const q = list[i];
+    // 台は押さえない（台の上の台や、台に寄せて建つ物の土台が、低い台の高さへ下げられないように）。
+    if (q.deck) continue;
+    const l = levelOf(q);
     if (l >= h) continue;
     // e は縁の揺れを除いた距離。
     const ee = e + PAD_GAP, k = ee <= 0 ? l : ee >= PAD_BANK ? h : l + ((h - l) * ee) / PAD_BANK;

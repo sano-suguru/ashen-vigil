@@ -87,7 +87,7 @@ import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
 import { knightBody as knightBody_, outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
@@ -1377,7 +1377,7 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
   const near: { i: number; d: number }[] = [];
   const props = g.world.props;
   // 墓所や廃村には近づかない（祭壇の立つ場所のうち、この範囲にかかる物だけを先に選ぶ）。
-  const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && altarUp(g, s));
+  const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && sourceUp(g, s));
   // 集落のまわりのマスの物だけを見る（世界じゅうの物をなめない。World.eachPropNear）。
   g.world.eachPropNear(vx - range, vy - range, vx + range, vy + range, (i) => {
     const p = props[i];
@@ -1874,7 +1874,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
     case 'cleanse': {
       // 司祭が出向いた先で、骨を二つまで弔い、清める（§20）。
       const site = g.world.sites[t.targetId];
-      if (!site || Miasma.altarUp(g, site) || g.clock.t > dayLen(g.cal, g.clock.day) * 0.7) { r.task = null; return; }
+      if (!site || Miasma.sourceUp(g, site) || g.clock.t > dayLen(g.cal, g.clock.day) * 0.7) { r.task = null; return; }
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
@@ -2564,11 +2564,11 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
-        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('bow', p.x, p.y, 0.45);
       } else {
         home.stock.stone -= 1;
-        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45 });
+        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45, perch: { bid: p.bid, z: p.z, body: p.z } });
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
@@ -3197,7 +3197,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   if (r.down) { Downed.struckDown(g, r, by); return; }
   // 健康（r.hp）は体の大きさに対する割合なので、受けた傷は体の大きさで割る（主人公と同じ体で、同じ一撃が同じだけ効く。§44）。
   r.hp -= dmg * 100 / bodyOf(r.job, r.age).hp;
-  r.hurtT = 0.3;
+  r.hurtT = Motion.HURT_T;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
   if (roused?.has(r.id)) roused.set(r.id, true);
@@ -3205,7 +3205,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string, bloc
   // 家の中で壁越しに啜られた血は、外からは見えない（描けば屋根の上に出る）。
   if (r.inside == null) {
     const at = Watch.bleedOf(g, r);
-    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot);
+    g.addBlood(at.x, at.y, at.z + 8, 0.5, awayFrom(at.x, at.y, from), at.surface, at.foot, at.perch);
   }
   g.play('hurt', r.x, r.y, 0.6);
   // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
@@ -3304,9 +3304,11 @@ const SITE_NEAR = 60;
 
 /**
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
- * 襲撃の和らぎと、騎士の誓いの判定に効く）。
+ * 襲撃の和らぎと、騎士の誓いの判定に効く）。numeric は、数字の決まり（数字の夜襲・死霊の分など）で死んだか（その集落で死んだものと
+ * する。数字で進む集落の住民の位置は、一人ずつ動いていた頃のままなので測らない。数字の決まりは夜明けに決まるので、人を失った日は
+ * 呼ぶ側が覚え、ここで効くのは死霊に奪われた数）。
  */
-export function die(g: Game, r: Resident, cause: string, infected = false, foe = false): void {
+export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false): void {
   if (!r.alive) return;
   // 主人公は体の倒れた所で（住民の記録の位置は、家の中では戸口のまま）。亡骸も、集落のそばかを測るのも、ここ。
   if (r.id === g.heroRid && g.body.inside == null) { r.x = g.body.x; r.y = g.body.y; }
@@ -3353,9 +3355,10 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   const ls = sOf(g, r);
   //   屍者の湧く場所は、祭壇の立っている場所（浄めた場所・住み直した廃村の跡は数えない）。柵から打って出られる所までは、そばに場所が
   //   あっても集落の守りの内として数える。
+  //   数字の決まりで死んだ人は、その集落で死んだものとする（位置は測らない）。
   const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
-  const home = !!ls && d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
-    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && altarUp(g, st)));
+  const home = !!ls && (numeric || d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
+    || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && sourceUp(g, st))));
   if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
   if (ls && home && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
@@ -3528,12 +3531,20 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     }
   }
   // 欠けた大事な役目は、採集人か狩人から回す（鍛冶屋は鍛冶場ができてから）。
-  for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
+  // 大工を先に埋める（一人しか回せない時、大工がいないと畑が一面も作れずに飢える）。
+  for (const j of (smithyUp ? ['carpenter', 'priest', 'blacksmith'] : ['carpenter', 'priest']) as Job[]) {
     if (count(j) === 0) {
       // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
       const want = JOB_SKILL[j]!;
       const pool = adults.filter((r) => r.job === 'gatherer' || r.job === 'hunter').sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
-      const c = pool[0];
+      // 採集人も狩人もいなければ（開拓者は元の集落の務めのまま来るので、鍛冶屋や見張りだけで開いた村もある）、ほかの務めから回す。
+      //   大工がいないと畑が一面も作れずに飢え、司祭がいないと弔えない。手放して困らない順：鍛冶場のない鍛冶屋・見張り・二人目からの農夫。
+      const spare = pool.length ? [] : [
+        ...adults.filter((r) => r.job === 'blacksmith' && !smithyUp),
+        ...adults.filter((r) => r.job === 'watchman'),
+        ...adults.filter((r) => r.job === 'farmer').slice(1),
+      ];
+      const c = pool[0] ?? spare[0];
       if (c) setJob(g, s, c, j);
     }
   }
@@ -3565,9 +3576,17 @@ export function assignJobs(g: Game, s: Settlement, dawn = false): void {
     const c = gatherers.length >= 2 ? gatherers[0] : spareFarmers[0] ?? of('hunter')[0];
     if (c) setJob(g, s, c, 'watchman');
   }
+  // 見張りを埋めた後で、蓄えが細っていて、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（一人は残す。木と石が止まると柵を直せない）。
+  //   畑を広げても刈る手が足りないと、取れ高の低い土地の村は飢えたままになる。見張りより後にするのは、夜に持ち場が空くと畑より先に人と家を失うため。
+  //   数えるのは実る畑（出来上がって、穢れた地面の上でない）だけ。建てかけや穢れた畑のために採集人を減らさない。
+  const growing = () => g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken && !g.world.blightSpot(b.x, b.y)).length;
+  if (dawn && farming && s.stock.food < n * 3 && count('farmer') < Math.ceil(growing() * 0.75)) {
+    const gs = adults.filter((r) => r.job === 'gatherer' && r.infectedDay == null && r.exiled == null).sort((a, b) => skillOf(b, 'farm') - skillOf(a, 'farm'));
+    if (gs.length >= 2) setJob(g, s, gs[0], 'farmer');
+  }
 }
 
-/** 畑を見る農夫の目安（出来上がった畑の数で決まる。新しい大人に割り振る時と同じ）。 */
+/** 畑を見る農夫の目安（建てかけも含めた畑の数で決まる。新しい大人に割り振る時と同じ）。 */
 function farmWant(g: Game, s: Settlement): number {
   return Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75));
 }

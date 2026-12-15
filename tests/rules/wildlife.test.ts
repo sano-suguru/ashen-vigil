@@ -1,9 +1,10 @@
-// 獣（設計書 §17）：主人公から遠い獣は、毎フレームではなく、何フレームかぶんをまとめて動かす（画面にも狩りにも出ないため）。
+// 獣（設計書 §17）：一人ずつ動かす集落を選ぶ中心から遠い獣は、動かさずに置いておく（画面にも狩りにも出ないため）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
+import { newGame, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
+import * as Wildlife from '../../src/game/wildlife';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, RING_R } from '../../src/game/constants';
 
@@ -25,9 +26,10 @@ function openGround(g: Game): { x: number; y: number } {
   const clear = (x: number, y: number) => {
     for (let dy = -48; dy <= 48; dy += CELL) for (let dx = -48; dx <= 48; dx += CELL) if (g.world.nav[g.world.cellOf(x + dx, y + dy)] !== N_FREE) return false;
     const far = (o: { x: number; y: number }, r: number) => Math.hypot(o.x - x, o.y - y) > r;
-    return g.settlements.every((o) => far(o, RING_R + 120)) && g.undead.every((u) => far(u, 200)) && g.animals.every((o) => far(o, 300));
+    // 場所から離す（主人公が場所に近づくと番人が起き上がり、獣が逃げる）。
+    return g.settlements.every((o) => far(o, RING_R + 120)) && g.world.sites.every((o) => far(o, o.r + 600)) && g.undead.every((u) => far(u, 200)) && g.animals.every((o) => far(o, 300));
   };
-  for (let r = 500; r < 2000; r += 50) {
+  for (let r = 500; r < 3500; r += 50) {
     const p = standSpot(g, g.home.x, g.home.y, r, clear);
     if (p) return p;
   }
@@ -57,21 +59,53 @@ describe('獣', () => {
     expect(a.x).toBeGreaterThan(x0);
   });
 
-  test('遠い獣は溜めた時間でまとめて動き、動いた道のりは毎フレーム動いた時と同じ。読み込んでも溜めた分は残る', () => {
+  test('遠い獣は動かず、主人公が近づくとまた動く', () => {
     const g = newGame();
     const a = farAnimal(g);
-    const x0 = a.x;
-    const step = 0.025; // 4 フレームで 0.1 秒
-    g.update(step, null);
-    expect(a.x).toBe(x0);
-    expect(a.lag).toBeCloseTo(step, 6);
-    const g2 = reload(g);
-    const b = g2.animals.find((o) => o.id === a.id)!;
-    for (const x of [g, g2]) for (let i = 0; i < 3; i++) x.update(step, null);
-    for (const o of [a, b]) {
-      expect(o.x).toBeCloseTo(x0 + 0.1, 6);
-      expect(o.lag).toBe(0);
-    }
+    const x0 = a.x, y0 = a.y;
+    for (let i = 0; i < 20; i++) g.update(STEP, null);
+    expect([a.x, a.y]).toEqual([x0, y0]);
+    teleport(g, a.x + 200, a.y);
+    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    expect(a.x === x0 && a.y === y0).toBe(false);
+  });
+
+  test('狩人が追っている獲物は、遠くへ逃げても止めない（止まった獲物を射たないように）', () => {
+    const g = newGame();
+    const a = farAnimal(g);
+    const r = g.residents.find((o) => o.alive)!;
+    r.task = { kind: 'hunt', phase: 0, t: 0, targetId: a.id, x: a.x, y: a.y };
+    const x0 = a.x, y0 = a.y;
+    // 住民の仕事が先に変わらないよう、獣だけを進める。
+    for (let i = 0; i < 4; i++) Wildlife.update(g, STEP);
+    expect(a.x === x0 && a.y === y0).toBe(false);
+  });
+
+  test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
+    const g = newGame();
+    const a = farAnimal(g);
+    a.state = 'down';
+    a.t = 240 - STEP / 2;
+    g.update(STEP, null);
+    expect(g.animals).not.toContain(a);
+  });
+
+  test('主人公が倒れている間は、体のそばでなく聖堂のまわりの獣を動かす（一人ずつ動かす集落と同じ中心から測る）', () => {
+    const g = newGame();
+    expect(g.chapel, '始まりの集落の聖堂').toBeTruthy();
+    const a = farAnimal(g);
+    teleport(g, a.x + 200, a.y);
+    g.body.dead = true;
+    const x0 = a.x, y0 = a.y;
+    // 聖堂のそばの獣は動く（ほかの獣はどけて、聖堂の近くに開けた所を探す）。
+    g.animals = [a];
+    const p = openGround(g);
+    expect(Math.hypot(p.x - g.chapel!.x, p.y - g.chapel!.y), '聖堂からの遠さ').toBeLessThan(2000);
+    const b: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
+    g.animals.push(b);
+    for (let i = 0; i < 4; i++) g.update(STEP, null);
+    expect([a.x, a.y]).toEqual([x0, y0]);
+    expect(b.x).toBeGreaterThan(p.x);
   });
 
   test('狩人は、大きく回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {

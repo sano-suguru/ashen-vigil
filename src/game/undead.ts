@@ -2,7 +2,7 @@
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
-import type { UndeadKind, UndeadVariant } from '../art/kinds';
+import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -38,18 +38,20 @@ import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './e
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
 import { hurtNpc, chipNpc } from './npc';
+import { HURT_T } from './motion';
 import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import { ringBell } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
+import * as Wander from './wander';
 /** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
@@ -112,8 +114,69 @@ export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
- * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
-export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
+ * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数（呼ばれた屍者は EMERGE_SECONDS かけて這い出す）。 */
+/** 土の下から這い出しきるまでの秒（片手が出てから、前かがみに立つまで）。 */
+export const EMERGE_SECONDS = 2.4;
+
+/**
+ * 地面から這い出させる。土の下から這い出せる者（這い出す姿のある者）は EMERGE_SECONDS かけて這い出し、
+ * それ以外の者は secs の間、伏せた姿から起き上がる。どちらもその間は動かない。
+ * 向かう集落があればそちら、なければ（野の死者）いちばん近い生きた集落の方を向いて出る。一体ごとに少しずつ向きがずれ、群れが一斉に同じ向きで出ない。
+ */
+export function riseFromGround(g: Game, u: Undead, secs: number): void {
+  const st = g.settlement(u.sid ?? -1) ?? nearestLiving(g, u);
+  if (st) u.heading = Math.atan2(st.y - u.y, st.x - u.x) + riseTurn(u);
+  u.rising = true;
+  if (!EMERGE_KINDS.has(u.kind)) {
+    u.parryGuard = u.guard; // 立ち上がった時に構えを半分に崩さない（よろめきの後と同じく、前の構えに戻す）
+    u.staggerT = secs;
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+    return;
+  }
+  // 土の下から出る者は、土くれだけで見せる（土埃は地面に平らな丸く広がる粒で、足もとに置いた円盤に見える）。
+  u.staggerT = u.emerge = EMERGE_SECONDS;
+  u.emergeT = 0;
+  soilSpray(g, u, 0);
+}
+
+/** 這い出した割合（0 で土の下、1 で這い出しきった。這い出していない者は 1）。 */
+export function emergeProgress(u: Undead): number {
+  return u.emerge ? Math.min(1, Math.max(0, (u.emergeT ?? 0) / u.emerge)) : 1;
+}
+
+/** 這い出す時の向きのずれ（±RISE_TURN）。一体ごとに決まり、世界のくじの流れは変えない。 */
+const RISE_TURN = Math.PI / 6;
+function riseTurn(u: Undead): number {
+  const h = Math.sin(u.id * 12.9898 + 4.1414) * 43758.5453;
+  return (h - Math.floor(h) - 0.5) * 2 * RISE_TURN;
+}
+function nearestLiving(g: Game, u: Undead): Settlement | undefined {
+  let best: Settlement | undefined, bd = Infinity;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const d = Math.hypot(s.x - u.x, s.y - u.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+
+/** 這い出す途中で土くれが跳ねる頃（這い出した割合）。手が土をつかむ・頭と肩・腰・脚が土を割る時（姿 0〜3 の終わり）。 */
+const SPRAY_AT = EMERGE_ENDS.slice(0, 4);
+
+/**
+ * 這い出す者のまわりで土が割れ、土くれが跳ねる（埋葬で土を盛る時・墓所の土が蠢く兆しと同じ粒。土埃は添えない）。
+ * 跳ねる向きと数は、屍ごと・回ごとにずらす（毎回同じ向きに等しく散ると、飾りの模様に見える）。
+ */
+function soilSpray(g: Game, u: Undead, k: number): void {
+  const n = 2 + ((u.id + k) % 2);
+  for (let i = 0; i < n; i++) {
+    const a = u.id * 1.7 + k * 2.3 + i * 2.6;
+    const r = 2 + ((u.id * 7 + i * 3 + k) % 4);
+    g.addFx({ kind: 'chips', x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: 1, life: 0.6, color: 'soil', angle: a });
+  }
+}
+
+export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80 };
 
 /** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
  * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
@@ -247,7 +310,7 @@ const APPROACH_R = DETAIL_NEAR + PRE_NEAR;
 
 /** 夜（か夕暮れの少し前）に、まだ数字で進めている集落のそばまで主人公が来ていて、もうすぐ住民を一人ずつ動かし始めるか（時が流れる間は、どの集落も動かさない）。 */
 function approaching(g: Game, s: Settlement, focus: { x: number; y: number }, dusk: boolean): boolean {
-  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
+  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && !s.holy && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
 }
 
 /** 襲撃を受けている、住民一人ずつ動かしている集落のフローフィールドを計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
@@ -261,7 +324,8 @@ export function computeFlows(g: Game): void {
     if (!s || !approaching(g, s, focus, dusk)) g.flows.delete(id);
   }
   for (const s of g.settlements) {
-    if (!g.detailed.has(s.id)) continue;
+    // 聖都には夜襲が来ないので、死者の道筋を持たない。
+    if (!g.detailed.has(s.id) || s.holy) continue;
     // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落のフローフィールドを持たない（夕暮れの少し前からは持つ）。
     // 夜明けに焼け崩れていく屍者はフローフィールドを使わないので、数えない（夜明けのフレームに、使わないフローフィールドを計算し直さないように）。
     if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0 && u.burnT <= 0))) { g.flows.delete(s.id); continue; }
@@ -280,7 +344,7 @@ export function stepFlows(g: Game): void {
   const dusk = nearDusk(g);
   // 夕暮れが近いのにフローフィールドのない集落があれば、計算し始めるよう頼む（computeFlows）。
   if (!g.flowDirty && dusk) {
-    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
+    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !s.holy && !g.flows.has(s.id)) { g.flowDirty = true; break; }
   }
   let n = 0, pre = 0;
   const focus = detailFocus(g);
@@ -372,7 +436,7 @@ export function computeFlow(g: Game, s: Settlement, now = true): void {
 
 /** 集落の近くの、浄化していない場所。 */
 export function raidSites(g: Game, s: Settlement) {
-  return g.world.sites.filter((o) => altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
+  return g.world.sites.filter((o) => sourceUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
 }
 
 /** 集落が生き延びた日数（襲撃の強さの元）。 */
@@ -498,7 +562,8 @@ export function beginNight(g: Game): void {
   // 明け方に霧の出る夜も、夕方には分かっている（§49）。
   const fog = Wx.foggyNight(g);
   for (const s of g.settlements) {
-    if (s.fallen) { s.raid = null; continue; }
+    // 聖都には夜襲も大群も来ない（厚い市壁と聖域の清め。§34）。
+    if (s.fallen || s.holy) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
     s.raid = { budget, spawned: 0, size, wraithShare: budget > 0 ? wraithsOf(g, s, budget) / budget : 0 };
     // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。
@@ -542,7 +607,7 @@ export function beginNight(g: Game): void {
 
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
-  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf' && (!u.wander || Wander.sinksAtDawn(g, u))) u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
   const killed = g.stats.killed - g.killedAtDusk;
   const deaths = g.stats.deaths - g.deathsAtDusk;
   // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
@@ -751,6 +816,7 @@ function updateSpawning(g: Game, dt: number): void {
       m.wave = wave;
       if (flank) m.flank = true;
       applyVariant(g, m, v);
+      if (s.kind === 'graveyard') riseFromGround(g, m, 0);
       raid.spawned += USTATS.zombie.cost;
       m.paid = USTATS.zombie.cost;
       continue;
@@ -830,6 +896,8 @@ function updateSpawning(g: Game, dt: number): void {
     if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
+    // 墓所から来る者は、墓所の土から這い出す（木に吊られた者と、木の間で待つ枝絡みは除く）。
+    if (s.kind === 'graveyard' && EMERGE_KINDS.has(kind) && !hangAt && v !== 'thorn') riseFromGround(g, u, 0);
     // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
@@ -1007,12 +1075,12 @@ function hash01(a: number, b: number): number {
 }
 
 /** 場所に穢れの樹を立てる（祭壇から少し離れた、歩ける地面に）。 */
-export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; altarX: number; altarY: number }): Undead | null {
+export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; sourceX: number; sourceY: number }): Undead | null {
   const a0 = hash01(g.world.seed + 7, s.id) * Math.PI * 2;
   for (let t = 0; t < 16; t++) {
     const a = a0 + t * 0.7, d = s.r * (0.45 + (t % 3) * 0.12);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.altarX, s.altarY) < 50) continue;
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.sourceX, s.sourceY) < 50) continue;
     const u = spawn(g, 'tree', x, y, s.id);
     u.leash = s.id;
     u.rootT = TREE.every;
@@ -1206,9 +1274,7 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     z.sid = u.sid;
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
-    z.rising = true;
-    z.staggerT = BELL.rise;
-    g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
+    riseFromGround(g, z, 0);
   }
   u.called = (u.called ?? 0) + n;
 }
@@ -2032,6 +2098,8 @@ export function update(g: Game, dt: number): void {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
     // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
+    // 這い出している者は、まだ土の中にいるので押し戻されない（土ごと地面を滑って見える）。
+    if (u.emerge && u.hp > 0) { delete u.kbX; delete u.kbY; }
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
@@ -2044,7 +2112,7 @@ export function update(g: Game, dt: number): void {
     }
     u.cooldown = Math.max(0, u.cooldown - dt);
     // 墓虫は夜明けに土に潜って消える（焼け崩れない）。
-    if (u.burnT > 0 && u.kind === 'beetle') { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
+    if (u.burnT > 0 && (u.kind === 'beetle' || u.wander)) { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
     if (u.burnT > 0) {
       u.burnT += dt;
       if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
@@ -2062,6 +2130,20 @@ export function update(g: Game, dt: number): void {
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
+      if (u.emerge) {
+        // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
+        const t0 = u.emergeT ?? 0, t1 = t0 + dt;
+        SPRAY_AT.forEach((at, i) => { if (t0 < at * u.emerge! && t1 >= at * u.emerge!) soilSpray(g, u, i + 1); });
+        if (t1 < u.emerge) { u.emergeT = t1; u.staggerT = Math.max(u.staggerT - dt, u.emerge - t1); continue; }
+        u.rising = u.emerge = u.emergeT = undefined;
+        // 這い出す間に構えを崩された者は、崩された時のよろめきの残りを続ける（立ち直る時の構えは、ふつうに崩された時と同じ）。
+        if (u.staggerT - dt > 0) { u.staggerT -= dt; continue; }
+        // 這い出しきった：土の中で構えは減らない。弾かれていれば弾かれる前の構え、崩されていれば半ばに戻る。
+        u.staggerT = 0;
+        u.guard = u.parryGuard ?? (u.guard > 0 ? u.guard : u.maxGuard * 0.5);
+        u.parryGuard = undefined;
+        continue;
+      }
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
         // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。
@@ -2091,6 +2173,8 @@ export function update(g: Game, dt: number): void {
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
+    // 昼も残ったさまよう死者は、日の下で鈍る（§53）。
+    if (u.wander && !g.night) speed *= Wander.DAY_SPEED;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
     // 群れの動き（回り込む・跳ぶ・火から退く・逃げる）に移ったら、ふつうの攻撃の構え（建物をかじる時など）は解く
     //   （構えた姿のまま走らず、後で古い的へ打ちかからないように）。
@@ -2301,7 +2385,7 @@ function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: 
   if (!s) return null;
   const lord = u.kind === 'altarlord';
   if (!lord) return { hx: s.x, hy: s.y, R: leashRadius(s), lord };
-  const f = s.source ? g.world.altarFront(s) : { x: s.altarX, y: s.altarY }; // 穢れの元は大きく、その上には立てない
+  const f = s.source ? g.world.sourceFront(s) : { x: s.sourceX, y: s.sourceY }; // 穢れの元は大きく、その上には立てない
   return { hx: f.x, hy: f.y, R: 150, lord };
 }
 
@@ -2568,7 +2652,7 @@ function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: n
   // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
   if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind, u); return; }
   hurtResident(g, r, dmg * 0.5, u.kind, true, u);
-  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
+  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = HURT_T; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
 function hitBuilding(g: Game, u: Undead, b: Building): void {
@@ -2595,8 +2679,9 @@ function separate(g: Game): void {
       const d2 = dx * dx + dy * dy;
       if (d2 > 0 && d2 < 100) {
         const d = Math.sqrt(d2), push = (10 - d) * 0.25;
-        moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
-        moveUndead(g, b, (dx / d) * push, (dy / d) * push);
+        // 這い出している者は、まだ土の中にいるので押されない（押し戻しと同じ。土ごと地面を滑って見える）。相手だけが離れる。
+        if (!a.emerge) moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
+        if (!b.emerge) moveUndead(g, b, (dx / d) * push, (dy / d) * push);
       }
     }
   }

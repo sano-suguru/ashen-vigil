@@ -98,8 +98,9 @@ function fold(g: Game, s: Settlement): void {
     r.path = [];
     r.pathFor = '';
     r.moving = false;
-    // 止めた所で、働く・構えた姿のまま立たせない（描く姿は r.state と r.attackT で決まる。motion.ts の groundPose）。
+    // 止めた所で、働く・構えた・のけぞった姿のまま立たせない（描く姿は r.state・r.attackT・r.hurtT で決まる。motion.ts の groundPose）。
     r.attackT = 0;
+    r.hurtT = 0;
     if (r.inside == null) r.state = 'idle';
     r.sayText = null;
   }
@@ -137,7 +138,8 @@ export function update(g: Game, dt: number): void {
   const step = g.abstractT;
   g.abstractT = 0;
   for (const s of g.settlements) {
-    if (s.fallen || g.detailed.has(s.id)) continue;
+    // 聖都の暮らしは、まだ数字で進めない（住民を置く時に、区画ごとの進め方と一緒に作る）。
+    if (s.fallen || s.holy || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
   }
 }
@@ -172,7 +174,11 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
-  let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
+  // 鍛冶屋は、頼まれた武具を打つ間のほかは採集に出る（一人ずつ動く時と同じ。鍛冶場のない開拓地でも、ただ食べるだけにしない）。
+  // 鍛冶場が壊れている間は打てない（一人ずつ動く時と同じ）。
+  const sm = s.forge ? smithy(g, s) : undefined;
+  const forging = !!sm && isStanding(sm);
+  let gatherers = count('gatherer') + (winter ? farmers : 0) + (forging ? 0 : count('blacksmith'));
   const hunters = count('hunter');
   s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
@@ -196,7 +202,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     buildAbstract(g, s, b, dt * 0.5 * avgMul([carps[i]], 'build'));
   }
   // 鍛冶屋が、主人公の頼んだ武具と NPC の騎士の武具を打つ。
-  if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
+  if (forging && count('blacksmith')) forgeWork(g, s, dt);
   // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
   Jobs.abstractHerbalist(g, s, dt);
   if (count('priest') || count('herbalist')) {
@@ -332,7 +338,7 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
     let x = g.rng.next() * sum, k = 0;
     while (k < pool.length - 1 && x >= ws[k]) x -= ws[k++];
     const r = pool.splice(k, 1)[0];
-    Residents.die(g, r, '死霊に命を啜られた');
+    Residents.die(g, r, '死霊に命を啜られた', false, true, true);
     n++;
   }
   // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。その夜の日付で覚える）。
@@ -440,7 +446,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     if (!r.alive) continue;
     // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
     Keepsakes.knightFell(g, r, '門');
-    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
+    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた', false, true, true);
   }
 }
 
@@ -448,7 +454,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen) continue;
+    // 聖都からは開拓者も移り住む人も出ない（人の出入りは、聖都の暮らしを作る時に決める）。
+    if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
   }
@@ -456,7 +463,7 @@ export function onDawn(g: Game): void {
   beaconNews(g);
   // 誰もいない世界の流れ者と住み直し（§30）。生き残りの集落があれば、今までの流れ者。
   ruinDawn(g);
-  if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
+  if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen && !s.holy) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
   updateSeen(g);
 }
 
@@ -478,7 +485,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
 /** 開拓者が出る（設計書 §14：人口 8 人以上で食料に余裕のある集落から、季節に一度ほど）。 */
 function maybePioneer(g: Game, s: Settlement): void {
   const day = g.clock.day;
-  const living = g.settlements.filter((o) => !o.fallen).length;
+  const living = g.settlements.filter((o) => !o.fallen && !o.holy).length;
   if (living >= MAX_SETTLEMENTS || day < g.nextFoundDay || day < s.nextPioneerDay) return;
   if (g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) return;
   const pop = g.rOf(s).length;
@@ -521,7 +528,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
   if (pop < 8) return;
   const crowded = pop > Village.housingCapacity(g, s) || pop >= 14;
   const target = g.settlements
-    .filter((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
+    .filter((o) => !o.fallen && !o.holy && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
     .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
   if (!target) return;

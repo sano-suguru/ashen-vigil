@@ -96,7 +96,8 @@ describe('騎士の傷の癒え方（§39）', () => {
     teleport(g, s.x, s.y + 60);
     toDay(g);
     n.hp = 30;
-    expect(run(g, 120, { until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
+    // 診てもらう間に、さまよう死者と斬り合って傷を増やさないように。
+    expect(run(g, 120, { each: () => { g.undead.length = 0; }, until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
   });
 
   test('数字で進める集落でも、司祭が騎士の体の傷を診る', () => {
@@ -222,8 +223,8 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const g = newGame();
     const { s } = village(g);
     // 世界の並びによらず、いちばん近い祭壇を、死者を送ってくる所（1000 以内）へ寄せる。
-    const altars = g.world.sites.filter((o) => Miasma.altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
-    altars[0].x = s.x + 600; altars[0].y = s.y;
+    const sources = g.world.sites.filter((o) => Miasma.sourceUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+    sources[0].x = s.x + 600; sources[0].y = s.y;
     const t = Miasma.assaultTarget(g, s, 99);
     expect(t).toBeDefined();
     expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
@@ -236,9 +237,12 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     n.gear = { sword: 2, armor: 2, shield: 1 };
     s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で覚える）
     n.assaultDay = -99;
-    const before = g.deeds.filter((d) => d.kind === 'altar').length;
+    // ほかの集落の騎士の挑みは数えない（広い世界では騎士のいる集落がいくつもある）。
+    const rid = Npc.residentOf(g, n)!.id;
+    const mine = () => g.deeds.filter((d) => d.kind === 'altar' && d.byRid === rid).length;
+    const before = mine();
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
-    expect(g.deeds.filter((d) => d.kind === 'altar').length).toBe(before);
+    expect(mine()).toBe(before);
   });
 });
 
@@ -538,10 +542,10 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     noRaids(g);
     toDay(g);
     const { s, n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.altarUp(g, o))!;
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
-    const f = g.world.altarFront(st); // 穢れの元は大きいので、その前の立てる所から測る
+    const f = g.world.sourceFront(st); // 穢れの元は大きいので、その前の立てる所から測る
     g.body.x = f.x + 30; g.body.y = f.y + 110;
     // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);

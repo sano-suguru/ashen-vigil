@@ -31,6 +31,7 @@ import * as Sortie from './sortie';
 import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
+import * as Wander from './wander';
 import * as Notice from './notice';
 import * as Expedition from './expedition';
 import * as Places from './settlement';
@@ -75,6 +76,8 @@ export interface Fx {
   style?: Strike;
   /** 血が落ちる高さ（立っている面まで）。なければ z（地面まで）。 */
   fall?: number;
+  /** 高い所で散った血・放った矢と石の、上っている台・壁と体の高さ（描く時に、出る所を体と同じだけずらす）。 */
+  perch?: { bid: number; z: number; body: number };
   /** とどめの一撃の火の粉・血（§44）：多く、遠くまで散る。 */
   big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
@@ -120,7 +123,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 71;
+export const SAVE_VERSION = 80;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -233,6 +236,11 @@ export class Game {
   residents: Resident[] = [];
   npcs: NpcKnight[] = [];
   undead: Undead[] = [];
+  /** 野の濃さの升（§53。場所の穢れから作り直せるので保存しない）と、さまよう死者を這い出させる間合い。 */
+  wild: { key: number; grid: Float32Array } | null = null;
+  wanderT = 0;
+  /** 今夜（今日）、野の区切りごとに這い出させた数（§53。昼夜で数え直す。保存しない：読み込み直すと、その夜の分は数え直しになる）。 */
+  wanderSpent: { key: number; used: Map<number, number> } | null = null;
   animals: Animal[] = [];
   body: Body;
   log: LogEntry[] = [];
@@ -901,8 +909,8 @@ export class Game {
    * 打たれた体から血が散る（§44）。x・y・z は体を描く所と血の出る高さ、surface は血の落ちる面の高さ（Watch.heroBleed・bleedOf）。
    * 向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る（foot。なければ x・y）。台の上に落ちた血は、地面には残さない。
    */
-  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }): void {
-    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle });
+  addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }, perch?: { bid: number; z: number; body: number }): void {
+    this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle, perch });
     if (angle != null && surface <= 0) this.addFx({ kind: 'stain', x: foot?.x ?? x, y: foot?.y ?? y, z: 0, life: 3.5, angle });
   }
 
@@ -982,6 +990,7 @@ export class Game {
     Life.update(this, dt);
     tm?.mark('遠くの集落');
     Werewolf.update(this, dt);
+    Wander.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
     tm?.mark('アンデッド');
@@ -1164,13 +1173,14 @@ export class Game {
    * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
    */
   checkFall(s?: Settlement): void {
-    if (s && !s.fallen && this.rOf(s).length === 0) Places.fall(this, s);
+    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34）。
+    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
     if (this.emptySince != null) return;
-    if (this.settlements.every((o) => o.fallen) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
+    if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
       this.emptySince = this.clock.day;
-      this.addLog('生き残りの集落は、すべて落ちた。この世界に、灯はもうない。', 'death', true);
+      this.addLog('聖都のほかの集落は、すべて落ちた。この辺りに、灯はもうない。', 'death', true);
       // 主人公の死の知らせは上書きしない（振り返りの前に、自分の死を見せる）。
-      if (!this.lifeOver) this.banner = { text: '生き残りの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
+      if (!this.lifeOver) this.banner = { text: '聖都のほかの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
     }
   }
 
@@ -1301,6 +1311,8 @@ export class Game {
     this.homeSid = s.homeSid;
     // 後から変わった地面（集落の誕生と陥落）を描き直す。
     for (const st of this.settlements) {
+      // 聖都の地面は世界を作る時に塗る。
+      if (st.holy) continue;
       this.world.openSettlement(st.x, st.y, ringR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }

@@ -1,12 +1,14 @@
 // 高さと湿り気、土地の種類（バイオーム）。設計書 §15 の 1・§17。
 // まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
 // 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
-import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
+import { hypot as hypot_ } from '../core/math';
+import { RowNoise, RowFbm, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
-const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+const valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
 export type Biome = 0 | 1 | 2 | 3 | 4 | 5;
@@ -33,16 +35,17 @@ export class Terrain {
 
   constructor(readonly seed: number, readonly mods: WorldMods) {
     // 高さ：大きなうねりに、中くらいの起伏を足す。世界の端は少しだけ高くする（山並みに囲まれた盆地）。
+    const fBig = new RowFbm(seed + 101, 3), fMid = new RowFbm(seed + 131, 3), fRain = new RowFbm(seed + 211, 3), fRain2 = new RowFbm(seed + 223, 2);
     for (let ty = 0; ty < TH; ty++)
       for (let tx = 0; tx < TW; tx++) {
         const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
-        const big = fbm(x / 2300, y / 2300, seed + 101, 3);
-        const mid = fbm(x / 700, y / 700, seed + 131, 3);
+        const big = fBig.at(x / 2300, y / 2300);
+        const mid = fMid.at(x / 700, y / 700);
         const ex = Math.min(x, WORLD_W - x) / WORLD_W, ey = Math.min(y, WORLD_H - y) / WORLD_H;
         const rim = Math.max(0, 0.08 - Math.min(ex, ey * 2)) * 0.5;
         this.h[tx + ty * TW] = big * 0.68 + mid * 0.32 + rim;
         // 雨の模様（湿り気の元）。
-        this.m[tx + ty * TW] = fbm(x / 1500, y / 1500, seed + 211, 3) * 0.75 + fbm(x / 420, y / 420, seed + 223, 2) * 0.25;
+        this.m[tx + ty * TW] = fRain.at(x / 1500, y / 1500) * 0.75 + fRain2.at(x / 420, y / 420) * 0.25;
       }
   }
 
@@ -85,19 +88,20 @@ export class Terrain {
 
   /** 川と湖ができた後：水の近さと低さで湿り気を足し、土地の種類を決める。 */
   classify(riverDist: (x: number, y: number) => number): void {
+    this.rowCount = null;
     const N = TW * TH, mods = this.mods;
     for (let i = 0; i < N; i++) {
       const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
       const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    // 並べた時に下から p の所の値。並べ直しは重いので、並べた配列を渡す（sorted が並べる）。
+    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf が写しを作り、選ぶたびに写しを入れ替える）。
     const q = (s: Float64Array, p: number) => {
       if (!s.length) return 1;
-      return s[Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length)))];
+      return selectKth(s, Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length))));
     };
-    const sorted = (arr: ArrayLike<number>) => Float64Array.from(arr).sort();
-    const all = sorted(this.h);
+    const copyOf = (arr: ArrayLike<number>) => Float64Array.from(arr);
+    const all = copyOf(this.h);
     const highP = Math.min(0.3, 0.14 + mods.highShare);
     this.highLevel = q(all, 1 - highP);
     // 崖は高地の始まりより上の、二本の等高線。
@@ -107,7 +111,7 @@ export class Terrain {
     const swampScore: number[] = [];
     for (let i = 0; i < N; i++) if (this.h[i] < this.highLevel && this.h[i] < medH) swampScore.push(this.m[i] - this.h[i] * 0.6);
     const swampP = Math.max(0.03, 0.09 + mods.swampShare);
-    const swampCut = q(sorted(swampScore), 1 - (swampP * N) / Math.max(1, swampScore.length));
+    const swampCut = q(copyOf(swampScore), 1 - (swampP * N) / Math.max(1, swampScore.length));
     const rest: number[] = [];
     for (let i = 0; i < N; i++) {
       const h = this.h[i];
@@ -117,9 +121,9 @@ export class Terrain {
       rest.push(this.m[i]);
     }
     const ashP = Math.max(0.04, 0.11 + mods.ashShare), forestP = 0.22 + mods.forestShare;
-    const restSorted = sorted(rest);
-    const ashCut = q(restSorted, (ashP * N) / Math.max(1, rest.length));
-    const forestCut = q(restSorted, 1 - (forestP * N) / Math.max(1, rest.length));
+    const restCopy = copyOf(rest);
+    const ashCut = q(restCopy, (ashP * N) / Math.max(1, rest.length));
+    const forestCut = q(restCopy, 1 - (forestP * N) / Math.max(1, rest.length));
     for (let i = 0; i < N; i++) {
       if (this.cb[i] !== 255) continue;
       this.cb[i] = this.m[i] <= ashCut ? B_ASH : this.m[i] >= forestCut ? B_FOREST : B_FARM;
@@ -129,12 +133,12 @@ export class Terrain {
 
   /** 細かいマスへ。境目は少しぎざぎざに。 */
   refine(): void {
-    const s = this.seed;
+    const s = this.seed, nx = new RowNoise(s + 7), ny = new RowNoise(s + 8);
     for (let gy = 0; gy < GRID_H; gy++)
       for (let gx = 0; gx < GRID_W; gx++) {
         const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
-        const jx = x + (valueNoise(x / 40, y / 40, s + 7) - 0.5) * 44 + (hash2(gx, gy, s) - 0.5) * 6;
-        const jy = y + (valueNoise(x / 40, y / 40, s + 8) - 0.5) * 44 + (hash2(gy, gx, s) - 0.5) * 6;
+        const jx = x + (nx.at(x / 40, y / 40) - 0.5) * 44 + (hash2(gx, gy, s) - 0.5) * 6;
+        const jy = y + (ny.at(x / 40, y / 40) - 0.5) * 44 + (hash2(gy, gx, s) - 0.5) * 6;
         const tx = Math.max(0, Math.min(TW - 1, Math.floor(jx / TCELL))), ty = Math.max(0, Math.min(TH - 1, Math.floor(jy / TCELL)));
         this.biome[gx + gy * GRID_W] = this.cb[tx + ty * TW];
       }
@@ -143,7 +147,8 @@ export class Terrain {
   /** 古戦場を塗る（歴史が決めた戦いの場所。沼と高地の上は避ける）。 */
   /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように。§18）。 */
   paintBattle(cx: number, cy: number, r: number, avoid: { x: number; y: number; r: number }[] = []): void {
-    const kept = (x: number, y: number) => avoid.some((a) => Math.hypot(x - a.x, y - a.y) < a.r);
+    this.rowCount = null;
+    const kept = (x: number, y: number) => avoid.some((a) => hypot(x - a.x, y - a.y) < a.r);
     const s = this.seed;
     const g0x = Math.max(0, Math.floor((cx - r * 1.3) / CELL)), g1x = Math.min(GRID_W - 1, Math.ceil((cx + r * 1.3) / CELL));
     const g0y = Math.max(0, Math.floor((cy - r * 1.3) / CELL)), g1y = Math.min(GRID_H - 1, Math.ceil((cy + r * 1.3) / CELL));
@@ -155,12 +160,12 @@ export class Terrain {
         if (b === B_SWAMP || b === B_HIGH) continue;
         const a = Math.atan2(y - cy, x - cx);
         const edge = r * (0.75 + valueNoise(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, s + 61) * 0.5);
-        if (Math.hypot(x - cx, y - cy) < edge && !kept(x, y)) this.biome[k] = B_BATTLE;
+        if (hypot(x - cx, y - cy) < edge && !kept(x, y)) this.biome[k] = B_BATTLE;
       }
     for (let ty = 0; ty < TH; ty++)
       for (let tx = 0; tx < TW; tx++) {
         const x = tx * TCELL + 8, y = ty * TCELL + 8;
-        if (Math.hypot(x - cx, y - cy) < r * 0.9 && !kept(x, y) && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
+        if (hypot(x - cx, y - cy) < r * 0.9 && !kept(x, y) && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
       }
   }
 
@@ -174,16 +179,45 @@ export class Terrain {
     return this.biomeShare(x, y, r).biome;
   }
 
+  /**
+   * 種類ごとの、行の頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
+   * 円の一行ぶんを引き算一つで数えるため。cb を塗り替えたら捨てる。
+   */
+  private rowCount: Uint16Array[] | null = null;
+
+  private counts(): Uint16Array[] {
+    if (this.rowCount) return this.rowCount;
+    const rc = Array.from({ length: 6 }, () => new Uint16Array((TW + 1) * TH)); // 一行の数は TW を超えない
+    for (let ty = 0; ty < TH; ty++) {
+      const o = ty * (TW + 1);
+      for (let tx = 0; tx < TW; tx++) {
+        const c = this.cb[tx + ty * TW];
+        for (let b = 0; b < 6; b++) rc[b][o + tx + 1] = rc[b][o + tx] + (b === c ? 1 : 0);
+      }
+    }
+    return (this.rowCount = rc);
+  }
+
   /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
   biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
+    // 円の中の点を TCELL おきに取ってマスを数える。一行の点は続いたマスに一つずつ落ちるので、行の端のマスだけ求めて数を引く。
+    // （x + dx の丸めが升の境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、くじで決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
+    const rc = this.counts();
     const cnt = [0, 0, 0, 0, 0, 0];
-    for (let dy = -r; dy <= r; dy += TCELL)
-      for (let dx = -r; dx <= r; dx += TCELL) {
-        if (dx * dx + dy * dy > r * r) continue;
-        const tx = Math.floor((x + dx) / TCELL), ty = Math.floor((y + dy) / TCELL);
-        if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
-        cnt[this.cb[tx + ty * TW]]++;
-      }
+    for (let dy = -r; dy <= r; dy += TCELL) {
+      const ty = Math.floor((y + dy) / TCELL);
+      if (ty < 0 || ty >= TH) continue;
+      const last = Math.floor((2 * r) / TCELL);
+      let k0 = 0, k1 = last;
+      while (k0 <= last && (-r + k0 * TCELL) ** 2 + dy * dy > r * r) k0++;
+      if (k0 > last) continue;
+      while ((-r + k1 * TCELL) ** 2 + dy * dy > r * r) k1--;
+      const lo = -r + k0 * TCELL, hi = -r + k1 * TCELL;
+      const t0 = Math.max(0, Math.floor((x + lo) / TCELL)), t1 = Math.min(TW - 1, Math.floor((x + hi) / TCELL));
+      if (t1 < t0) continue;
+      const o = ty * (TW + 1);
+      for (let b = 0; b < 6; b++) cnt[b] += rc[b][o + t1 + 1] - rc[b][o + t0];
+    }
     let best = 0, all = 0;
     for (let i = 0; i < 6; i++) all += cnt[i];
     for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
@@ -196,4 +230,25 @@ export class Terrain {
     for (let i = 0; i < this.cb.length; i++) cnt[this.cb[i]]++;
     return cnt.map((c) => c / this.cb.length);
   }
+}
+
+/** a を入れ替えて、小さい方から k 番目（0 から）の値を返す（並べた時の a[k]）。 */
+export function selectKth(a: Float64Array, k: number): number {
+  let lo = 0, hi = a.length - 1;
+  while (hi > lo) {
+    const mid = (lo + hi) >> 1;
+    // 真ん中・両端の中ほどの値を区切りにする（並んだ値でも遅くならない）。
+    const x = a[lo], y = a[mid], z = a[hi];
+    const pivot = x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k];
+  }
+  return a[k];
 }

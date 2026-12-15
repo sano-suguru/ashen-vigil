@@ -12,7 +12,7 @@ import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
-import { dist } from '../core/math';
+import { dist as dist_ } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
@@ -34,6 +34,10 @@ import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 /** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
 const npcAfoot = npcAfoot_;
+// 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
+// miasma.ts とは読み込みが巡るので、sourceUp は初めて呼ぶ時に写す。
+const dist = dist_;
+let sourceUp_: typeof Miasma.sourceUp | undefined;
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -551,14 +555,14 @@ export function openCache(g: Game, i: number): string {
 
 /** 祭壇を壊せるか（主を倒した日のうち）。 */
 export function canBreakAltar(g: Game, s: Site): boolean {
-  if (!Miasma.altarUp(g, s)) return false;
+  if (!Miasma.sourceUp(g, s)) return false;
   const st = g.siteState[s.id];
   return st.lordDownDay === g.clock.day && !lordOf(g, s.id);
 }
 
 export function startBreakAltar(g: Game, s: Site): void {
   if (g.body.corpse != null) g.toasts.push(Funeral.lowerCorpse(g)); // 武器で打つので、斬る時と同じく下ろす
-  g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ（穢れの元へは向いて祈る）
+  g.body.facing = Math.atan2(s.sourceY - g.body.y, s.sourceX - g.body.x); // 祭壇の方を向いて打つ（穢れの元へは向いて祈る）
   g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME, ...(s.source ? { quell: true } : {}) };
 }
 
@@ -650,7 +654,7 @@ function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: numb
     case 'tendwound': { const o = g.resident(c.id); return o && o.alive && o.inside == null && dist(o.x, o.y, g.body.x, g.body.y) <= TEND_REACH ? o : null; }
     case 'keep': return g.corpses.find((o) => o.id === c.id && o.carrier == null) ?? null;
     case 'bury': return c.corpse == null ? g.body : g.corpses.find((o) => o.id === c.corpse && o.carrier == null) ?? null;
-    case 'altar': { const st = g.world.sites[c.id]; return st ? { x: st.altarX, y: st.altarY } : null; }
+    case 'altar': { const st = g.world.sites[c.id]; return st ? { x: st.sourceX, y: st.sourceY } : null; }
     default: return g.body;
   }
 }
@@ -781,14 +785,23 @@ export function summonMinions(g: Game, lord: Undead): void {
 
 /** 主人公や、昼に番人を減らしに行く NPC の騎士が近づくと、番人が出る。 */
 function updateSites(g: Game): void {
+  const sourceUp = (sourceUp_ ??= Miasma.sourceUp);
   const k = g.body;
   const day = g.clock.day;
   const knights: { x: number; y: number }[] = [];
   if (!k.dead) knights.push(k);
   for (const n of g.npcs) if (npcAfoot(g, n) && (n.patrol >= 0 || n.duel != null)) knights.push(n);
   if (!knights.length) return;
+  // 主人公と共に祭壇の主に挑んでいる騎士（場所ごとに騎士の一覧をなめ直さない）。
+  let duels: { x: number; y: number; duel: number }[] | null = null;
+  for (const n of g.npcs) if (n.duel != null && !n.dead) (duels ??= []).push({ x: n.x, y: n.y, duel: n.duel });
   for (const s of g.world.sites) {
-    if (!Miasma.altarUp(g, s)) continue;
+    // 番人が起きる所（s.r + 110）と主が起きる所（祭壇から LORD_WAKE）のどちらにも、縦か横に届かない騎士は数えない。
+    const reach = s.r + 110 + LORD_WAKE + Math.hypot(s.sourceX - s.x, s.sourceY - s.y);
+    let near = false;
+    for (const kn of knights) if (Math.abs(kn.x - s.x) < reach && Math.abs(kn.y - s.y) < reach) { near = true; break; }
+    if (!near && !duels) continue;
+    if (!sourceUp(g, s)) continue;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
@@ -818,12 +831,12 @@ function updateSites(g: Game): void {
       }
     }
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
-    const wake = (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE) || g.npcs.some((n) => n.duel === s.id && !n.dead && dist(n.x, n.y, s.altarX, s.altarY) < LORD_WAKE);
+    const wake = (!k.dead && dist(k.x, k.y, s.sourceX, s.sourceY) < LORD_WAKE) || !!duels?.some((n) => n.duel === s.id && dist(n.x, n.y, s.sourceX, s.sourceY) < LORD_WAKE);
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
-      const f = g.world.altarFront(s);
-      const lord = spawnAt(g, 'altarlord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, pw);
+      const f = g.world.sourceFront(s);
+      const lord = spawnAt(g, 'altarlord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'altarlord', s.sourceX, s.sourceY, s.id, pw);
       if (lord) {
         if (boss) {
           lord.boss = s.special;
@@ -846,7 +859,7 @@ export function onLordDown(g: Game, u: Undead): void {
   const s = g.world.sites[u.leash!];
   if (!s) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
-  const an = Miasma.altarName(s);
+  const an = Miasma.sourceName(s);
   g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに${an}を${s.source ? '鎮めよ' : '壊せ'}。`, 'good', true);
   g.toasts.push(s.source ? `主を討った。${an}を調べて鎮めよ（今日のうちに）。` : '祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
 }

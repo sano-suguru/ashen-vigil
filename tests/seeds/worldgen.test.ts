@@ -6,7 +6,7 @@ import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../.
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
 import { edgeCoords, waterLimit } from '../../src/world/water';
-import { RING_R } from '../../src/game/constants';
+import { RING_R, AREA_K, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
 
@@ -37,20 +37,20 @@ describe.each(SEEDS)('シード %i', (sd) => {
     expect(shares[0], text).toBeLessThan(0.55);
   });
 
-  test('廃村 5〜7・墓所は性格どおり・歴史の場所 2（騎士の墓と疫病の出どころ）', () => {
+  test('廃村は 5〜7 を広さに合わせて増やした数・墓所は性格どおり・歴史の場所 2（騎士の墓と疫病の出どころ）', () => {
     const w = world(sd);
-    expect(ruinsOf(w).length).toBeGreaterThanOrEqual(5);
-    expect(ruinsOf(w).length).toBeLessThanOrEqual(7);
-    expect(w.sites.filter((s) => s.kind === 'graveyard').length).toBe(w.mods.graves);
+    expect(ruinsOf(w).length).toBeGreaterThanOrEqual(Math.round(5 * AREA_K));
+    expect(ruinsOf(w).length).toBeLessThanOrEqual(Math.round(7 * AREA_K));
+    expect(w.sites.filter((s) => s.kind === 'graveyard').length).toBe(Math.round(w.mods.graves * AREA_K));
     expect(w.sites.some((s) => s.kind === 'knightgrave')).toBe(true);
     expect(w.sites.some((s) => s.kind === 'origin')).toBe(true);
   });
 
-  test('特別な場所は 2〜4 で同じ物なし、まれは一つまで、合う土地に置く', () => {
+  test('特別な場所は 3〜5 で同じ物なし、まれは一つまで、合う土地に置く', () => {
     const w = world(sd);
     const sp = specialsOf(w);
-    expect(sp.length).toBeGreaterThanOrEqual(2);
-    expect(sp.length).toBeLessThanOrEqual(4);
+    expect(sp.length).toBeGreaterThanOrEqual(3);
+    expect(sp.length).toBeLessThanOrEqual(5);
     expect(new Set(sp.map((s) => s.special)).size).toBe(sp.length);
     expect(sp.filter((s) => SPECIALS[s.special as keyof typeof SPECIALS].rarity === 'rare').length).toBeLessThanOrEqual(1);
     for (const s of sp) {
@@ -102,7 +102,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
 
   test('特別な場所と歴史の場所は世界の端から離れている', () => {
     const EDGE = 550;
-    const bad = world(sd).sites.filter((s) => (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') && (s.x < EDGE || s.y < EDGE || s.x > 6144 - EDGE || s.y > 3072 - EDGE));
+    const bad = world(sd).sites.filter((s) => (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') && (s.x < EDGE || s.y < EDGE || s.x > WORLD_W - EDGE || s.y > WORLD_H - EDGE));
     expect(bad.map((s) => s.name)).toEqual([]);
   });
 
@@ -111,17 +111,17 @@ describe.each(SEEDS)('シード %i', (sd) => {
     for (const s of ruinsOf(w)) expect(w.history.towns.some((t) => s.name.startsWith(t.name) && t.siteId === s.id), s.name).toBe(true);
   });
 
-  test('鉄の総量は 190〜290', () => {
+  test('鉄の総量は 190〜290 を広さに合わせて増やした量', () => {
     // 鉄の最低限。
     const iron = world(sd).piles.reduce((a, p) => a + (p.iron ?? 3), 0);
-    expect(iron).toBeGreaterThanOrEqual(190);
-    expect(iron).toBeLessThanOrEqual(290);
+    expect(iron).toBeGreaterThanOrEqual(190 * AREA_K);
+    expect(iron).toBeLessThanOrEqual(290 * AREA_K);
   });
 
   test('川は低い所を流れる', () => {
     const w = world(sd);
     let hr = 0, nr = 0, ha = 0, na = 0;
-    for (const r of w.rivers) for (const p of r.pts) if (p.y > 0 && p.y < 3072) { hr += w.terrain.hAt(p.x, p.y); nr++; }
+    for (const r of w.rivers) for (const p of r.pts) if (p.y > 0 && p.y < WORLD_H) { hr += w.terrain.hAt(p.x, p.y); nr++; }
     for (let i = 0; i < w.terrain.h.length; i += 37) { ha += w.terrain.h[i]; na++; }
     expect(hr / nr).toBeLessThan(ha / na);
   });
@@ -177,10 +177,12 @@ describe.each(SEEDS)('シード %i', (sd) => {
 
   test('すべての場所と集落へ歩いて行ける（崖で閉じ込めていない）', () => {
     // 場所は祭壇の前を目指す（石切り場の奈落のように、目印の模型が囲む穴の底は誰も入れない）。
+    // 調べるマスの数に上限を置かない（道がなければ、陸を調べ尽くして終わる）。行き先が小さな物の陰にあると、
+    // 開けた広い世界では同じ長さの道筋がほぼ無数にあり、それを調べ尽くすまで着かないので、数十万マスでは行けないと出ることがある。
     const w = world(sd);
     const unreachable: string[] = [];
     for (const t of [...w.sites, ...w.starts.slice(1)]) {
-      const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, 600000);
+      const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
       if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
     }
     expect(unreachable).toEqual([]);
@@ -192,7 +194,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     try {
       const unreachable: string[] = [];
       for (const t of [...w.sites, ...w.starts.slice(1)]) {
-        const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, 600000);
+        const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
         if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
       }
       expect(unreachable).toEqual([]);

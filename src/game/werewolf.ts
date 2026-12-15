@@ -398,7 +398,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   r.banishedDay = g.clock.day;
   r.banishedFrom = [...(r.banishedFrom ?? []), s.id];
   const innocent = r.curseDay == null;
-  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && !o.holy && o.id !== s.id);
   if (r.inside != null && r.inside >= 0) Residents.leave(g, r);
   if (r.job === 'knight') leaveOath(g, r, s); // 体の所から旅立つ
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
@@ -478,7 +478,7 @@ function farNight(g: Game, r: Resident, night: number): void {
   if (others.length && rng.chance(WOLF.farKill)) {
     const v = others[rng.int(0, others.length - 1)];
     s.wolfDay = night;
-    Residents.die(g, v, '夜、獣に裂かれた');
+    Residents.die(g, v, '夜、獣に裂かれた', false, true, true);
     s.lossDay = night; // 夜明けに決まるので、その夜の日付で覚える（騎士の誓い・襲撃の和らぎ）
   } else if (others.length && rng.chance(WOLF.farCurse)) curse(g, others[rng.int(0, others.length - 1)]);
   // 見張りや騎士が、獣の姿のまま討つことがある（討たれれば、人の亡骸が残り、誰だったかが知られる）。

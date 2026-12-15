@@ -1,12 +1,14 @@
 // 世界と時間の定数。設計書 §3・§4 に対応。
 
-/** 世界の広さ（元ゲームと同じ。設計書 §3）。 */
-export const WORLD_W = 6144;
-export const WORLD_H = 3072;
+/** 世界の広さ（設計書 §3）。 */
+export const WORLD_W = 12288;
+export const WORLD_H = 6144;
 /** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
+/** 世界の面積の、参考の箱庭ゲームの広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす（設計書 §3）。 */
+export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /** 柵の輪。 */
 /**
@@ -15,7 +17,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, herb: 1.2, landmark: 2.5, townmark: 2.5, landing: 2.5, wreck: 1.3 };
 
 /** 崖の岩肌の帯の、等高線を横切る幅の半分（src/world/cliffs.ts）。 */
 export const CLIFF_HALF_W = 9;
@@ -50,7 +52,7 @@ export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
 export const DETAIL_NEAR = 900;
 export const DETAIL_FAR = 1100;
 /** 集落の数の上限。 */
-export const MAX_SETTLEMENTS = 8;
+export const MAX_SETTLEMENTS = Math.round(8 * AREA_K);
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
@@ -70,7 +72,57 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  * 聖堂の模型で、夜に内から灯る色ガラスの尖頭窓（模型の左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
+/**
+ * 聖都の町家の形（型ごとの階数・一階の間口・奥行き。模型のマス）と、上の階ごとの通りへのせり出し。
+ * 模型（art/holycity.ts）と、夜に戸口の脇に灯る吊り灯の所（townhouseLamp。light.ts）が同じ形を使う。
+ */
+export const TOWNHOUSE_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TOWNHOUSE_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TOWNHOUSE_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
+export const TOWNHOUSE_JET = 2;
+/** 町家の模型の大きさ（一階の間口・奥行き。模型のマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
+export function townhouseSize(v: number): { w: number; d: number } {
+  const i = v % TOWNHOUSE_FRONT.length;
+  return { w: TOWNHOUSE_FRONT[i] + 2, d: TOWNHOUSE_DEPTH[i] + TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[i] - 1) + 4 };
+}
+/** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、模型の真ん中からのずれと高さ（模型のマス）。 */
+export function townhouseLamp(shape: number): { x: number; y: number; z: number } {
+  const fw = TOWNHOUSE_FRONT[shape], dep = TOWNHOUSE_DEPTH[shape], jet = TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[shape] - 1);
+  return { x: 1.5 - fw / 2, y: (dep - jet) / 2 + 0.5, z: 5.5 };
+}
+
+/**
+ * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
+ * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の絵と夜の灯りが同じ高さを使う）。
+ */
+export const BRAZIER_FIRE_Z = [11, 41] as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
+/** 聖都の大聖堂の薔薇窓の真ん中（模型のマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
+export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
+/**
+ * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
+ * 台は world/holycity.ts が置き、縁の擁壁と大階段の絵（art/holycity.ts）は、この高さまで積む。
+ */
+/** 聖都の大きさ（市壁の線の半径のおおよそ。線は揺れて、いちばん外でこの 1.085 倍。world/holycity.ts）。集落の柵の輪に当たる広さ。 */
+export const HOLY_R = 500;
+/** 聖都の市壁のいちばん外。 */
+export const HOLY_WALL = Math.ceil(HOLY_R * 1.085);
+/** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く。§53）。 */
+export const HOLY_LAND = 700;
+export const HOLY_DECK = { outer: 30, inner: 25 } as const;
+/** 台へ上る大階段の型ごとの大きさ（模型のマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
+export function grandStairSize(v: number): { w: number; d: number } {
+  const T = Math.round((v ? HOLY_DECK.inner : HOLY_DECK.outer) / BUILDING_SCALE);
+  return { w: (v ? 36 : 44) + 6, d: T * 2 + 4 };
+}
+/** 聖都の大聖堂の模型で、建物の体（基壇と大階段を除いた所）の置き場所（模型のマス。基壇の張り出しと高さ）。 */
+export const CATHEDRAL_BODY = { x: 4, y: 4, z: 7 } as const;
+/**
+ * 聖都の大聖堂で、夜に内から灯る色ガラスの尖頭窓（建物の体のマス。窓の左下の x・y・下の z、高さ、外向き。幅 2 の窓が壁に沿う）。
+ * 側廊・身廊の高窓・袖廊の窓。絵（art/holycity.ts の cathedral）と夜の灯り（game/light.ts）が同じ並びを使う。
+ */
+export const CATHEDRAL_LANCETS: readonly (readonly [number, number, number, number, 'w' | 'e' | 's' | 'n'])[] = [
+  ...[58, 66, 74, 82].flatMap((y) => [[13, y, 5, 9, 'w'], [53, y, 5, 9, 'e'], [23, y, 26, 12, 'w'], [43, y, 26, 12, 'e']] as const),
+  ...[10, 17, 47, 54].flatMap((x) => [[x, 48, 6, 14, 's'], [x, 36, 6, 14, 'n']] as const),
+];
 /**
  * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と
  * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、lampCap は灯から灯室の天井までの高さ、

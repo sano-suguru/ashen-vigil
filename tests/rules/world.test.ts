@@ -13,33 +13,41 @@ import { Rng } from '../../src/core/rng';
 import { SPECIALS } from '../../src/world/specials';
 import { kindAt } from '../../src/game/wildlife';
 import { valueNoise } from '../../src/core/rng';
-import { CELL, RING_R } from '../../src/game/constants';
+import { CELL, RING_R, AREA_K } from '../../src/game/constants';
 
 describe('世界のはじまり', () => {
-  test('地図は 6144×3072', () => {
-    // 世界の広さの定数。
-    expect(WORLD_W).toBe(6144);
-    expect(WORLD_H).toBe(3072);
+  test('地図は 12288×6144（参考の箱庭ゲームの一辺の倍。§3）', () => {
+    expect(WORLD_W).toBe(12288);
+    expect(WORLD_H).toBe(6144);
+    expect(AREA_K).toBe(4);
   });
 
-  test('集落が三つで始まる：プレイヤーの集落（住民 4 人）・騎士のいる柵の村・騎士のいない野営地', () => {
+  test('集落は面積に合わせた数で始まる：プレイヤーの集落（住民 4 人）と、騎士のいる柵の村・騎士のいない野営地を代わる代わる', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    expect(g.settlements).toHaveLength(3);
+    // ほかに聖都が一つ（§34）。聖都に寄せた村は二つとも小屋だけの集落なので、騎士のいる村は一つ減る。
+    expect(g.settlements.filter((s) => !s.holy)).toHaveLength(1 + 2 * AREA_K);
+    expect(g.settlements.filter((s) => s.holy)).toHaveLength(1);
+    const others = g.settlements.slice(1).filter((s) => !s.holy);
+    expect(others.filter((s) => !!knightOf(g, s))).toHaveLength(AREA_K - 1);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
     expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人（§29）
     expect(knightOf(g, village!)).toBeTruthy();
     expect(tier(g, village!).index).toBeGreaterThanOrEqual(1);
-    const gaps = g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
-    expect(Math.min(...gaps)).toBeGreaterThan(1000);
+    // 聖都に寄りかかる二つの村は、聖都の市壁のすぐ外に寄り合うので、ほかより近くてよい（聖都との間は rules/holycity-world.test.ts）。
+    const leaning = (a: { x: number; y: number }) => g.world.starts.some((st) => st.holy && Math.hypot(st.x - a.x, st.y - a.y) < 1);
+    const towns = g.settlements.filter((s) => !s.holy);
+    const gaps = towns.flatMap((a, i) => towns.slice(i + 1).map((b) => ({ d: Math.hypot(a.x - b.x, a.y - b.y), both: leaning(a) && leaning(b) })));
+    expect(Math.min(...gaps.filter((o) => !o.both).map((o) => o.d))).toBeGreaterThan(1000);
+    expect(Math.min(...gaps.map((o) => o.d))).toBeGreaterThan(640);
   });
 
-  test('墓所は世界の性格どおりの数、廃村は 5〜7', () => {
+  test('墓所は世界の性格どおりの数、廃村は 5〜7、どちらも面積に合わせて増える', () => {
     const g = newGame();
-    expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves);
-    expect([5, 6, 7]).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
+    expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves * AREA_K);
+    expect([5, 6, 7].map((n) => n * AREA_K)).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
   });
 
   test('集落の門の前は水に掛からず、門から出る道は陸から始まる（§48「門の前」）', () => {
@@ -99,7 +107,7 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
 describe('地面の塊を何フレームかに分けて焼く', () => {
   const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
   type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
-  /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、壁の時計によらず 1 フレームに数行ぶんになる。 */
+  /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
 
   test('先の塊は何フレームかけて焼き、焼き終えるまで覚えない', () => {
@@ -116,6 +124,31 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       while (ground.count === n && frames < 1000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
       expect(ground.count).toBe(n + 1);
       expect(frames).toBeGreaterThan(4);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('写しの印は、写す範囲の外の塊を焼いても変わらず、範囲の中の塊を焼き直すと変わる', () => {
+    const g = newGame(), k = g.body, ground = new Ground(g.world);
+    const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
+    [...ground.warm(view)];
+    const stamp = ground.viewStamp(view);
+    const clock = steppingClock();
+    try {
+      // 広く見て、範囲の外の塊を焼く。
+      const wide = { x0: view.x0 - 600, y0: view.y0 - 400, x1: view.x1 + 600, y1: view.y1 + 400 };
+      const n = ground.baked;
+      for (let i = 0; i < 1000 && ground.baked === n; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], wide);
+      expect(ground.baked).toBeGreaterThan(n);
+      expect(ground.viewStamp(view)).toBe(stamp);
+      // 範囲の中の地面が変わると、網を作り直すのですぐ変わり、塊を焼き直し終えるとまた変わる。
+      g.world.groundDirty.push({ x0: k.x - 1, y0: k.y - 1, x1: k.x + 1, y1: k.y + 1 });
+      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      const dirty = ground.viewStamp(view);
+      expect(dirty).not.toBe(stamp);
+      for (let i = 0; i < 1000 && ground.viewStamp(view) === dirty; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      expect(ground.viewStamp(view)).not.toBe(dirty);
     } finally {
       clock.mockRestore();
     }

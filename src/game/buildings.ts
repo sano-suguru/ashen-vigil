@@ -1,7 +1,7 @@
 // 建物の定義と、村の建設計画。
 import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
-import { BUILDING_SCALE } from './constants';
+import { BUILDING_SCALE, townhouseSize, grandStairSize } from './constants';
 import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
 // テスト（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
 const MODEL_DATA = MODEL_DATA_;
@@ -41,6 +41,28 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
   smithy: { name: '鍛冶場', model: 'smithy', maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
   graveplot: { name: '墓地', model: 'graveplot', maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, choosable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
+  cathedral: { name: '大聖堂', model: 'cathedral', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大聖堂（試作）。' },
+  citywall: { name: '市壁', model: 'citywall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市壁（試作）。' },
+  walltower: { name: '壁の塔', model: 'walltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の壁の塔（試作）。' },
+  citygate: { name: '大門', model: 'citygate', maxHp: 9999, cost: {}, work: 1, desc: '聖都の大門（試作）。' },
+  townhouse: { name: '町家', model: 'townhouse', maxHp: 9999, cost: {}, work: 1, desc: '聖都の町家（試作）。' },
+  markethall: { name: '市の館', model: 'markethall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の市の館（試作）。' },
+  fountain: { name: '噴水', model: 'fountain', maxHp: 9999, cost: {}, work: 1, desc: '聖都の噴水（試作）。' },
+  stall: { name: '露店', model: 'stall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の露店（試作）。' },
+  sanctumwall: { name: '聖域の壁', model: 'sanctumwall', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域の壁（試作）。' },
+  oratory: { name: '小礼拝堂', model: 'oratory', maxHp: 9999, cost: {}, work: 1, desc: '聖都の小礼拝堂（試作）。' },
+  belltower: { name: '鐘楼', model: 'belltower', maxHp: 9999, cost: {}, work: 1, desc: '聖都の鐘楼（試作）。' },
+  saint: { name: '聖人の像', model: 'saint', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖人の像（試作）。' },
+  ossuary: { name: '納骨堂', model: 'ossuary', maxHp: 9999, cost: {}, work: 1, desc: '聖都の納骨堂（試作）。' },
+  cryptgate: { name: '地下墓所の入口', model: 'cryptgate', maxHp: 9999, cost: {}, work: 1, desc: '聖都の地下墓所の入口（試作）。' },
+  tomb: { name: '都の墓', model: 'tomb', maxHp: 9999, cost: {}, work: 1, desc: '聖都の都の墓（試作）。' },
+  barricade: { name: 'バリケード', model: 'barricade', maxHp: 9999, cost: {}, work: 1, desc: '聖都のバリケード（試作）。' },
+  gibbet: { name: '吊り檻', model: 'gibbet', maxHp: 9999, cost: {}, work: 1, desc: '聖都の吊り檻（試作）。' },
+  grandstair: { name: '大階段', model: 'grandstair', maxHp: 9999, cost: {}, work: 1, walkable: true, desc: '聖都の聖域へ上る大階段（試作）。' },
+  colossus: { name: '巨像', model: 'colossus', maxHp: 9999, cost: {}, work: 1, desc: '聖都の巨大な聖人の像（試作）。' },
+  colonnade: { name: '柱廊', model: 'colonnade', maxHp: 9999, cost: {}, work: 1, desc: '聖都の聖域の柱廊（試作）。' },
+  wayshrine: { name: '辻の祠', model: 'wayshrine', maxHp: 9999, cost: {}, work: 1, desc: '聖都の下の町の辻の祠（試作）。' },
+  pyre: { name: '火刑台', model: 'pyre', maxHp: 9999, cost: {}, work: 1, desc: '聖都の下の町の火刑台（試作）。' },
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 
@@ -63,6 +85,13 @@ export function lotOf(type: BuildingType, variant = 0): { w: number; d: number }
   const rows = def.model === 'house' ? MODEL_DATA.house?.body : undefined;
   const row = rows?.[Math.min(rows.length - 1, Math.max(0, variant))];
   return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
+}
+
+/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、模型の大きさから。ほかは lotOf）。 */
+export function cityLot(type: BuildingType, variant = 0): { w: number; d: number } {
+  if (type !== 'townhouse' && type !== 'grandstair') return lotOf(type, variant);
+  const z = type === 'townhouse' ? townhouseSize(variant) : grandStairSize(variant);
+  return { w: Math.round(z.w * BUILDING_SCALE), d: Math.round(z.d * BUILDING_SCALE) };
 }
 
 /**

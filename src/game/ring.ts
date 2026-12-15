@@ -1,6 +1,6 @@
 // 集落の柵の輪（設計書 §6）。輪は小さく始まり、手狭になると外へ広げる。
 // 集落の土地（RING_R）は輪が最も広がった時の広さで、世界の置き方はそちらで決める。
-import { RING_R, RING_RADII, RING_SEGMENTS } from './constants';
+import { RING_R, RING_RADII, RING_SEGMENTS, HOLY_R, HOLY_WALL } from './constants';
 import type { Building, Gate, Settlement } from './types';
 
 /** いまの輪の段（0 が最も小さい）。 */
@@ -8,9 +8,14 @@ export function ringLv(s: Settlement): number {
   return s.ringLv;
 }
 
-/** 輪の半径。 */
+/** 輪の半径。聖都は柵の輪を持たず、市壁の線のおおよその半径。 */
 export function ringR(s: Settlement, lv = ringLv(s)): number {
-  return RING_RADII[lv];
+  return s.holy ? HOLY_R : RING_RADII[lv];
+}
+
+/** 集落の土地の半径（輪が最も広がった時の広さ。聖都は市壁のいちばん外）。 */
+export function landR(s: Settlement): number {
+  return s.holy ? HOLY_WALL : RING_R;
 }
 
 /** その段の輪の区画の数（どの段でも一区画の長さがほぼ同じになるように）。 */

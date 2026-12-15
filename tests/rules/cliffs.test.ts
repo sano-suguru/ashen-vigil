@@ -214,7 +214,9 @@ test('裾は柔らかい崖の足元にだけあり、硬い崖の足元は平�
     // 壁の下の端の少し先（低い側）の、裾より先の地面からの高さ（下の段の崖の台の上にある崖もあるので、差で見る）。
     const apron = m.apron, soft = m.soft, nx = m.nx, ny = m.ny, d = CLIFF_WALL / 2 + 1 - m.v;
     const z = m.lift(p.x + nx * d, p.y + ny * d) - m.lift(p.x + nx * (d + 10), p.y + ny * (d + 10));
-    if (apron < 0.01) { bare++; expect(z, `硬い崖 (${p.x | 0},${p.y | 0}) の足元`).toBeLessThan(1); }
+    // 足元の先がすぐまた坂（隣の段や丘）の所は、平らかを見られないので数えない。
+    const beyond = Math.abs(m.lift(p.x + nx * (d + 10), p.y + ny * (d + 10)) - m.lift(p.x + nx * (d + 30), p.y + ny * (d + 30)));
+    if (apron < 0.01 && beyond < 1) { bare++; expect(z, `硬い崖 (${p.x | 0},${p.y | 0}) の足元`).toBeLessThan(1); }
     if (soft > 0.9) { withApron++; expect(z, `柔らかい崖 (${p.x | 0},${p.y | 0}) の足元`).toBeGreaterThan(m.rise * 0.05); }
   }
   expect(n).toBeGreaterThan(50);

@@ -9,7 +9,7 @@ import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
 import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
@@ -207,7 +207,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
     Miasma.breakAltar(g, st, n.name, n.rid);
-    if (r) g.note(r, `${Miasma.altarAt(st)}を${Miasma.quell(st).did}。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+    if (r) g.note(r, `${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
 
@@ -239,7 +239,7 @@ export function watchLeader(g: Game, s: Settlement): Resident | undefined {
  */
 export function watchAssault(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
+    if (s.fallen || s.holy || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
     if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
     const lead = watchLeader(g, s);
     if (!lead) continue;
@@ -257,7 +257,7 @@ export function watchAssault(g: Game): void {
     practice(g, lead, 'fight', 200);
     if (win) {
       Miasma.breakAltar(g, st, lead.name, lead.id, true);
-      g.note(lead, `見張りを率いて、${Miasma.altarAt(st)}を${Miasma.quell(st).did}。`);
+      g.note(lead, `見張りを率いて、${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
     } else {
@@ -476,7 +476,7 @@ export function update(g: Game, dt: number): void {
       if (dist(n.x, n.y, g.body.x, g.body.y) > DETAIL_FAR) {
         const st = g.world.sites[n.assault ?? n.duel!];
         n.duel = undefined;
-        if (st && altarUp(g, st) && !n.dead) resolveAssault(g, n, s, st);
+        if (st && sourceUp(g, st) && !n.dead) resolveAssault(g, n, s, st);
         else n.assault = undefined;
         continue;
       }
@@ -582,13 +582,13 @@ export function update(g: Game, dt: number): void {
     if (n.duel != null) { if (duel(g, n, s, dt)) continue; }
     if (n.assault != null) {
       const st = g.world.sites[n.assault];
-      if (!st || night || g.clock.t > dl * 0.7 || !altarUp(g, st)) { n.assault = undefined; }
+      if (!st || night || g.clock.t > dl * 0.7 || !sourceUp(g, st)) { n.assault = undefined; }
       else {
-        const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
-        const f = st.source ? g.world.altarFront(st) : { x: st.altarX + Math.cos(a) * 40, y: st.altarY + Math.sin(a) * 40 };
+        const a = Math.atan2(s.y - st.sourceY, s.x - st.sourceX);
+        const f = st.source ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (!g.body.dead && dist(g.body.x, g.body.y, st.altarX, st.altarY) < 400) {
+          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400) {
             n.duel = st.id;
             n.assault = undefined;
             n.breakT = 0;
@@ -603,7 +603,7 @@ export function update(g: Game, dt: number): void {
     if (!night && n.patrol < 0 && !n.haul && n.guardRid == null && g.clock.t > 20 && g.clock.t < dl * 0.4 && n.hp >= 60 && n.patrolDay !== g.clock.day) {
       let best = -1, bd = 900;
       for (const st of g.world.sites) {
-        if (!altarUp(g, st)) continue;
+        if (!sourceUp(g, st)) continue;
         const d = dist(st.x, st.y, s.x, s.y);
         if (d < bd && g.siteState[st.id].guardDay !== g.clock.day) { bd = d; best = st.id; }
       }
@@ -614,7 +614,7 @@ export function update(g: Game, dt: number): void {
       const st = g.world.sites[n.patrol];
       const late = night || g.clock.t > dl * 0.62;
       const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'altarlord' && u.deadT <= 0 && u.burnT <= 0);
-      if (late || !altarUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
+      if (late || !sourceUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
         n.patrol = -1;
       } else {
         // 祭壇には近づかず、場所の手前の縁まで行く。
@@ -643,7 +643,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   const st = g.world.sites[n.duel!];
   const lord = g.undead.find((u) => u.kind === 'altarlord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
   const down = g.siteState[st.id].lordDownDay === g.clock.day;
-  if (!altarUp(g, st) || g.night || n.hp < DEEP || (!lord && !down && dist(g.body.x, g.body.y, st.altarX, st.altarY) > 500)) {
+  if (!sourceUp(g, st) || g.night || n.hp < DEEP || (!lord && !down && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) > 500)) {
     n.duel = undefined;
     return false;
   }
@@ -659,12 +659,12 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   }
   if (!down) {
     // 主がまだ起きていない：祭壇へ近づいて起こす。
-    const f = g.world.altarFront(st);
+    const f = g.world.sourceFront(st);
     walk(g, n, f.x, f.y + 6, dt, 10);
     return true;
   }
   // 主を討った：その日のうちに祭壇を砕く。
-  const front = g.world.altarFront(st);
+  const front = g.world.sourceFront(st);
   if (walk(g, n, front.x, front.y + 4, dt, 10)) {
     n.breakT = (n.breakT ?? 0) + dt;
     if (n.breakT >= ALTAR_TIME) {
@@ -672,7 +672,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
       n.breakT = 0;
       Miasma.breakAltar(g, st, n.name, n.rid);
       const r = residentOf(g, n);
-      if (r) { practice(g, r, 'fight', 200); g.note(r, `${Miasma.altarAt(st)}を、共に戦った者と${Miasma.quell(st).did}。`); }
+      if (r) { practice(g, r, 'fight', 200); g.note(r, `${Miasma.sourceTitle(st)}を、共に戦った者と${Miasma.quell(st).did}。`); }
       const h = Hero.heroOf(g);
       if (h) { Hero.mark(g, 'altarWith'); g.note(h, `騎士${n.name}と共に、${st.name}の主を討った。`); }
     }
@@ -685,7 +685,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
 /** 聖堂に空きのある集落で、戦う技の高い独り身の大人が、まれに自分から誓いを立てる（§26 I・§29）。 */
 export function ritual(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen || !oathRoom(g, s)) continue;
+    if (s.fallen || s.holy || !oathRoom(g, s)) continue;
     const since = Math.max(s.knightGoneDay ?? s.foundedDay, s.oathDay ?? -99);
     if (g.clock.day - since < 2) continue;
     const pop = g.rOf(s).length;
@@ -758,7 +758,7 @@ export function ironWanted(g: Game, s: Settlement): number {
 function ironSite(g: Game, s: Settlement): number | null {
   let best: number | null = null, bd = RAID_RANGE;
   for (const o of g.world.sites) {
-    if (altarUp(g, o)) continue;
+    if (sourceUp(g, o)) continue;
     const d = dist(o.x, o.y, s.x, s.y);
     if (d < bd && g.world.piles.some((p, i) => p.siteId === o.id && pileLeft(g, i) > 0)) { bd = d; best = o.id; }
   }

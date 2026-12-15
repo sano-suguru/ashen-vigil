@@ -9,8 +9,9 @@ import { BUILD_DEFS } from '../../src/game/buildings';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
-import { leave as leaveOf } from '../../src/game/residents';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, standSpot, teleport, toDay } from '../helpers/game';
+import { ringR } from '../../src/game/ring';
+import { leave as leaveOf, hurtResident } from '../../src/game/residents';
 
 function village(g: Game): Settlement {
   noRaids(g);
@@ -219,6 +220,8 @@ describe('矢を作る姿', () => {
     const s = village(g);
     toDay(g);
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    // ほかの狩人は矢を作らない（同じ戸口で削ると、削る音を数え違える）。
+    for (const o of g.rOf(s)) if (o.job === 'hunter' && o !== r) o.job = 'farmer';
     r.job = 'hunter'; r.inside = null;
     const b = g.bOf(s).find((o) => o.progress >= 1 && !o.broken)!;
     s.stock.wood = 20; s.arrows = 0;
@@ -231,7 +234,7 @@ describe('矢を作る姿', () => {
     const shavings = new Set<object>();
     for (let i = 0; i < 30 * 5; i++) {
       g.update(1 / 30, null);
-      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'shaving') shavings.add(f);
+      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'shaving' && Math.hypot(f.x - r.x, f.y - r.y) < 6) shavings.add(f); // ほかの集落の狩人の削り屑は数えない
       if (r.task?.kind !== 'fletch') break;
     }
     // 1.2 秒に一削り（r.anim が 1 秒に 2 進む）。
@@ -247,13 +250,9 @@ describe('薬草を摘む姿', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
-    let best = -1, bd = 1e9;
-    g.world.props.forEach((p, i) => {
-      if (p.kind !== 'herb' || p.amount <= 0) return;
-      const d = Math.hypot(p.x - s.x, p.y - s.y);
-      if (d < bd) { bd = d; best = i; }
-    });
-    expect(best).toBeGreaterThanOrEqual(0);
+    // 集落のそばに薬草を一株置く（沼が遠い世界でも、集落を一人ずつ動かす遠さのうちで摘む）。
+    const at = standSpot(g, s.x, s.y, ringR(s) + 80)!;
+    const best = g.world.props.push({ kind: 'herb', variant: 0, x: at.x, y: at.y, r: 0, amount: 2 }) - 1;
     const p = g.world.props[best];
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
     r.inside = null;
@@ -726,5 +725,44 @@ describe('前の行動の姿を引きずらない', () => {
     expect(g.detailed.has(s.id)).toBe(false);
     expect(Motion.groundPose(g, a).pose).toBe('idle');
     expect(Motion.groundPose(g, b).pose).toBe('idle');
+  });
+
+  test('打たれた直後に集落が数字に畳まれても、のけぞった姿のまま立っていない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    r.inside = null;
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('hurt');
+    teleport(g, s.x + 5000, s.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(Motion.groundPose(g, r).pose).toBe('idle');
+  });
+});
+
+describe('打たれた住民はのけぞる', () => {
+  test('働いている住民は、打たれた直後にのけぞり、間もなく元の姿へ戻る', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    atWork(g, s, r, 'chop'); r.state = 'work';
+    expect(Motion.groundPose(g, r).pose).toBe('work');
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('hurt');
+    r.hurtT = Math.max(0, r.hurtT - 0.29);
+    expect(Motion.groundPose(g, r).pose).toBe('work');
+  });
+
+  test('振っている最中に打たれた住民は、振りを止めた姿にしない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid)!;
+    r.inside = null; r.state = 'fight'; r.attackT = 0.2;
+    expect(Motion.groundPose(g, r).pose).toBe('attack');
+    hurtResident(g, r, 1, 'zombie');
+    expect(Motion.groundPose(g, r).pose).toBe('attack');
   });
 });

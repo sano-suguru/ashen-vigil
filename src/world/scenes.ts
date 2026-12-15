@@ -1,16 +1,18 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
 // どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
 // 場面の物はどれも飾り（調べられず、保存もしない）。シードから毎回同じに決まる。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
+import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
 export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack' | 'bellframe' | 'barredhut' | 'forsaken';
 
 /** 場面を選ぶ時に見る、その場所のこと。 */
 export interface SceneCtx {
-  where: 'town' | 'grave' | 'road' | 'battle' | 'water' | 'altar' | 'source';
+  where: 'town' | 'grave' | 'road' | 'battle' | 'water' | 'purified' | 'source';
   /** 町が落ちた理由（町の跡だけ）。 */
   cause?: FallCause;
   /** 町を守っていた名のある騎士が、そこで倒れたか。 */
@@ -18,6 +20,9 @@ export interface SceneCtx {
 }
 
 export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore' | 'forsakenBell';
+
+/** 空の蔵の置き場を試す回数（建つ所は狭いので、くじの外れで建たないことのないよう多く試す）。 */
+const GRANARY_TRIES = 60;
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
@@ -72,7 +77,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
     // 疫病の穢れの元（§51）：移るのを恐れた生き残りが、布に包んだ死者を穢れの元の前へ運んで積んだ山と、にじむ黒い水。
     // 山は穢れの元の前に寄せ、外へ行くほどまばらに（そこから外へ薄くなる。運びきれずに置かれた亡骸）。
-    id: 'plagueHeap', rarity: 'common', anchors: ['altar'], clear: 40,
+    id: 'plagueHeap', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
       { item: 'shrouded', rel: 'front', d: [2, 16], n: [4, 7] },
       { item: 'blackwater', rel: 'front', d: [36, 48], n: [1, 2], optional: true }, // 山の手前にじみ出る（溜まりの奥の縁が山の前の縁に届く所。亡骸にかかる所には置かない。world.ts）
@@ -84,7 +89,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
     // 死者の群れの穢れの元（§51）：最後に人々が穢れの元に立て籠もり、戸口の前に家具を積んだが、外から破られた。
     // 内には立て籠もった者の骨が折り重なり、破られた囲いの外へ、逃げ出そうとした者の骨と折れた武器が散る。
-    id: 'hordeBreach', rarity: 'common', anchors: ['altar'], clear: 40,
+    id: 'hordeBreach', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
       { item: 'boneheap', rel: 'front', d: [2, 6], n: [1, 1] },
       { item: 'breach', rel: 'front', d: [24, 30], n: [1, 1] },
@@ -97,7 +102,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   {
     // 大火の穢れの元（§51）：逃げ込んだ人ごと焼けた所。灰はいまも燻り、焦げた骸が二人ずつ抱き合ったまま残る。
     // 焼け落ちた梁が倒れかかり、外へ、燃えながら逃げ出して倒れた骸が少し。
-    id: 'fireAsh', rarity: 'common', anchors: ['altar'], clear: 40,
+    id: 'fireAsh', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
       { item: 'ashbed', rel: 'front', d: [2, 8], n: [1, 1] },
       { item: 'charred', rel: 'front', d: [2, 16], n: [2, 3] },
@@ -110,10 +115,10 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     // 飢えの穢れの元（§51）：蓄えの尽きた冬、人々は空になった蔵のそばの穢れの元に集まり、そこで一人ずつ力尽きた。
     // 弔う者も残らず、骸には鴉が群がる（鴉は骸ごとに world.ts で足す）。食べ物を探しに出て倒れた骸と空けた麻袋が、外へ行くほどまばらに残る。
     // 蔵は穢れの元の脇に寄せ（穢れの元の光の内に入れ、夜も見えるように）、建たなければ前の奥に建てる。
-    id: 'famineStore', rarity: 'common', anchors: ['altar'], clear: 40,
+    id: 'famineStore', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
-      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true },
-      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
+      { item: 'granary', rel: 'beside', d: [14, 26], n: [1, 1], optional: true, tries: GRANARY_TRIES },
+      { item: 'granary', rel: 'front', d: [30, 46], n: [1, 1], optional: true, tries: GRANARY_TRIES }, // 脇に建たなかった時だけ（world.ts）。どちらにも建たなければ骸と鴉だけでも残す
       { item: 'starved', rel: 'front', d: [4, 40], n: [3, 5] },
       { item: 'emptysack', rel: 'around', d: [20, 50], n: [1, 3], optional: true },
       { item: 'starved', rel: 'around', d: [40, 75], n: [2, 3], optional: true },
@@ -125,7 +130,7 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
     // 見捨てられた穢れの元（§51）：人々は町を捨てて散り、残った者は助けを呼んで鐘を鳴らし続けたが、誰も戻らなかった。
     // 穢れの元の脇に鐘の台が立ち、綱の端を握ったまま倒れた骸が足もとに残る（骸は world.ts で台に合わせて置く）。
     // まわりには、戸を内から閉ざした小さな家が、穢れの元から外へ行くほどまばらに残り、中で一人ずつ寝床のまま死んでいる（寝床の骸は描く側が家に合わせて描く）。
-    id: 'forsakenBell', rarity: 'common', anchors: ['altar'], clear: 40,
+    id: 'forsakenBell', rarity: 'common', anchors: ['source'], clear: 40,
     parts: [
       { item: 'bellframe', rel: 'beside', d: [10, 20], n: [1, 1], optional: true },
       { item: 'bellframe', rel: 'front', d: [20, 34], n: [1, 1], optional: true }, // 脇に立たなかった時だけ（world.ts）
@@ -142,9 +147,9 @@ export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
   },
   {
     // 花の咲いた草むら：水辺と、浄めた祭壇のまわりにまれに。
-    id: 'flowers', rarity: 'rare', anchors: ['water', 'altar'], clear: 24,
+    id: 'flowers', rarity: 'rare', anchors: ['water', 'source'], clear: 24,
     parts: [{ item: 'flowers', rel: 'around', d: [4, 20], n: [3, 6] }],
-    fit: (c) => (c.where === 'water' || c.where === 'altar' ? 1 : 0),
+    fit: (c) => (c.where === 'water' || c.where === 'purified' ? 1 : 0),
   },
 ];
 
@@ -190,7 +195,7 @@ export function placeScenes(
     if (ai < 0) continue;
     const a = free.splice(ai, 1)[0];
     // ほかの場面の空ける範囲には重ねない。
-    if (placed.some((p) => Math.hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
+    if (placed.some((p) => hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
     begin?.(); // 設計図を一つ試す前に（ok が試しの途中で覚える物を空にする）
     const items = placeBlueprint(bp as Blueprint<SceneThing, never>, a, rng, ok);
     if (!items?.length) continue; // 何も置けなかった設計図は置いたと数えない（どの部分も省ける設計図が、空のまま場所を取らないように）

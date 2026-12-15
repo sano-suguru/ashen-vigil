@@ -21,7 +21,7 @@ function clearField(g: Game, r = 160): { x: number; y: number } {
   const p = fieldSpot(g, g.home, 700);
   const w = g.world;
   for (const q of w.props) if (Math.hypot(q.x - p.x, q.y - p.y) < r + 120) q.hidden = true;
-  for (const s of w.sites) if (Math.hypot(s.altarX - p.x, s.altarY - p.y) < r + 80) { s.altarX += 4000; s.altarY += 0; }
+  for (const s of w.sites) if (Math.hypot(s.sourceX - p.x, s.sourceY - p.y) < r + 80) { s.sourceX += 4000; s.sourceY += 0; }
   for (let gy = Math.floor((p.y - r) / CELL); gy <= Math.floor((p.y + r) / CELL); gy++)
     for (let gx = Math.floor((p.x - r) / CELL); gx <= Math.floor((p.x + r) / CELL); gx++) w.ground[gx + gy * GRID_W] = G_GRASS;
   return { x: Math.round(p.x / CELL) * CELL + 3, y: Math.round(p.y / CELL) * CELL + 5 };
@@ -68,11 +68,11 @@ describe('模型の上から見た形', () => {
 });
 
 describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス」）', () => {
-  test('廃墟・目印・町の印・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
+  test('廃墟・目印・町の印・渡し場の桟橋・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
-    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['camp', 1, 10]];
+    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['landing', 1, 40], ['camp', 1, 10]];
     for (const [kind, n, r] of kinds)
       for (let v = 0; v < n; v++) {
         if (kind === 'landmark' && v === 2) continue; // 大橋は川の上にかかる物で、当たりがない（r = 0）
@@ -217,19 +217,19 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     const g = newGame();
     const w = g.world;
     const altar = w.sites.find((s) => !s.source)!;
-    const k = w.cellOf(altar.altarX, altar.altarY);
+    const k = w.cellOf(altar.sourceX, altar.sourceY);
     expect(w.baseNav[k]).toBe(N_BLOCK);
     expect(residentPassable(w, k)).toBe(false);
     let near = false;
-    for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(altar.altarX + Math.cos(a) * 28, altar.altarY + Math.sin(a) * 28)])) near = true;
+    for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(altar.sourceX + Math.cos(a) * 28, altar.sourceY + Math.sin(a) * 28)])) near = true;
     expect(near).toBe(true);
     // 穢れの元（町の目印）は目印の形のとおりに塞ぎ（祭壇の台は足さない）、その前に立てる所がある。
     const sources = w.sites.filter((s) => s.source);
     expect(sources.length).toBeGreaterThan(0);
     for (const s of sources) {
-      const f = w.altarFront(s);
+      const f = w.sourceFront(s);
       expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)])).toBe(true);
-      expect(Math.hypot(f.x - s.altarX, f.y - s.altarY)).toBeLessThan(80);
+      expect(Math.hypot(f.x - s.sourceX, f.y - s.sourceY)).toBeLessThan(80);
     }
   });
 
@@ -242,7 +242,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
     w.rebuildBaseNav();
     const s = w.addSite('ruin', '跡', at.x, at.y, 0, new Rng(1));
-    const k = w.cellOf(s.altarX, s.altarY);
+    const k = w.cellOf(s.sourceX, s.sourceY);
     expect(w.baseNav[k]).toBe(N_BLOCK);
     expect(residentPassable(w, k)).toBe(false);
     w.rebuildBaseNav();

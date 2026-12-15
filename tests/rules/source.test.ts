@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
 import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
-import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK } from '../../src/world/world';
+import { World, shedOutline, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
+import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
 import { friendlyPassable } from '../../src/world/nav';
 import { causeOfFall, makeSource } from '../../src/world/source';
 import * as Places from '../../src/game/settlement';
@@ -55,7 +56,7 @@ describe('穢れの元', () => {
     for (const w of worlds) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'plague')) {
         n++;
-        const near = w.sceneItems.filter((it) => it.thing === 'shrouded' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const near = w.sceneItems.filter((it) => it.thing === 'shrouded' && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 100);
         expect(near.length, s.name).toBeGreaterThanOrEqual(3);
       }
     }
@@ -67,7 +68,7 @@ describe('穢れの元', () => {
     for (const w of worlds) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'horde')) {
         n++;
-        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'hordeBreach' && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 100);
         expect(near('boneheap').length, s.name).toBe(1);
         expect(near('breach').length, s.name).toBe(1);
       }
@@ -80,7 +81,7 @@ describe('穢れの元', () => {
     for (const w of worlds) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'fire')) {
         n++;
-        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'fireAsh' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'fireAsh' && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 100);
         expect(near('ashbed').length, s.name).toBe(1);
         expect(near('charbeam').length, s.name).toBe(1);
         const ch = near('charred');
@@ -119,7 +120,7 @@ describe('穢れの元', () => {
     for (const w of famineWorlds()) {
       for (const s of w.sites.filter((o) => o.source?.cause === 'famine')) {
         n++;
-        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 100);
+        const near = (thing: string) => w.sceneItems.filter((it) => it.thing === thing && it.scene === 'famineStore' && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 100);
         const bodies = near('starved');
         expect(bodies.length, s.name).toBeGreaterThanOrEqual(2);
         // 蔵は脇にも前にも建たなければ建てない（骸と鴉だけでも残す。scenes.ts の famineStore）。建つのは一つまで。
@@ -129,11 +130,11 @@ describe('穢れの元', () => {
         if (!granary) continue;
         built++;
         // 戸口（模型の +y）は穢れの元の方を向く。
-        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.altarX - granary.x, y: s.altarY - granary.y };
+        const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.sourceX - granary.x, y: s.sourceY - granary.y };
         expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
         // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
-        const dg = Math.hypot(granary.x - s.altarX, granary.y - s.altarY);
-        expect(bodies.some((b) => Math.hypot(b.x - s.altarX, b.y - s.altarY) < dg), s.name).toBe(true);
+        const dg = Math.hypot(granary.x - s.sourceX, granary.y - s.sourceY);
+        expect(bodies.some((b) => Math.hypot(b.x - s.sourceX, b.y - s.sourceY) < dg), s.name).toBe(true);
       }
     }
     expect(n).toBeGreaterThan(0);
@@ -179,7 +180,7 @@ describe('穢れの元', () => {
         for (const b of near('bellframe')) {
           bells++;
           // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
-          const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.altarX - b.x, y: s.altarY - b.y };
+          const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.sourceX - b.x, y: s.sourceY - b.y };
           expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
           // 頭は綱の端（台の前）にあり、体はそこから外へ横たわる（足もとがふさがれば、描く向きの二刻みまで振る）。
           for (const r of near('forsaken')) {
@@ -192,7 +193,7 @@ describe('穢れの元', () => {
         for (const h of near('barredhut')) {
           huts++;
           // 閉ざした戸（模型の +y）は穢れの元の方を向く（寝床の骸と合わせて描く 16 の向きに揃えるので、ずれは刻みの半ばまで）。
-          const door = { x: -Math.sin(h.rot), y: Math.cos(h.rot) }, to = { x: s.altarX - h.x, y: s.altarY - h.y };
+          const door = { x: -Math.sin(h.rot), y: Math.cos(h.rot) }, to = { x: s.sourceX - h.x, y: s.sourceY - h.y };
           expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(Math.cos(Math.PI / 16) - 1e-9);
           expect(Math.abs(Math.round(h.rot / (Math.PI / 8)) * (Math.PI / 8) - h.rot)).toBeLessThan(1e-9);
         }
@@ -246,8 +247,8 @@ describe('穢れの元', () => {
         const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
         // 蔵の真ん中と奥は塞ぐ（壁と屋根の下。塞ぐマスの形そのものは、模型の足あとと突き合わせるテストで見る）。
         for (const v of [-5, 0]) expect(w.baseNav[at(v)], `${w.sites[it.site].name} (${v})`).toBe(N_BLOCK);
-        expect(w.baseNav[at(18)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
-        const f = w.altarFront(w.sites[it.site]);
+        expect(w.baseNav[at(GRANARY_DOOR)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
+        const f = w.sourceFront(w.sites[it.site]);
         expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)]), w.sites[it.site].name).toBe(true);
       }
     expect(n).toBeGreaterThan(0);
@@ -328,18 +329,24 @@ describe('穢れの元', () => {
       for (const s of w.sites) {
         const c = s.source?.cause;
         if (c !== 'plague' && c !== 'horde' && c !== 'fire' && c !== 'famine' || s.source?.core === 'chapel') continue;
-        expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
+        expect(w.sceneItems.some((it) => it.scene === scene[c] && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 120), `${s.name}（${s.source!.core}）`).toBe(true);
       }
   });
 
-  test('溜まりの広がりの点は、丸に少しでもかかるマスをすべて含み、丸の外へ出ない（置く所を選ぶ時と、集落に覆われて隠す時に見る）', () => {
+  test('溜まりの広がりの点と隠すかを見るマスは、丸に少しでもかかるマスをすべて含み、丸の外へ出ない（置く所を選ぶ時と、集落に覆われて隠す時に見る）', () => {
     for (const [x, y] of [[100, 100], [103.7, 98.2], [96.01, 111.99], [250.5, 77.3]]) {
       const pts = poolSpread(x, y), cells = new Set(pts.map(([px, py]) => `${Math.floor(px / CELL)},${Math.floor(py / CELL)}`));
       for (const [px, py] of pts) expect(Math.hypot(px - x, py - y)).toBeLessThanOrEqual(POOL_HALF + 1e-9);
+      // 描く側が隠すかを見るマスは、丸にかかるマスちょうどで、一つのマスを二度見ない。
+      const seen: string[] = [];
+      somePoolCell(x, y, (px, py) => { seen.push(`${Math.floor(px / CELL)},${Math.floor(py / CELL)}`); return false; });
+      expect(new Set(seen).size).toBe(seen.length);
       for (let gy = Math.floor((y - POOL_HALF) / CELL); gy <= Math.floor((y + POOL_HALF) / CELL); gy++)
         for (let gx = Math.floor((x - POOL_HALF) / CELL); gx <= Math.floor((x + POOL_HALF) / CELL); gx++) {
           const nx = Math.min(Math.max(x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(y, gy * CELL), (gy + 1) * CELL);
-          if (Math.hypot(nx - x, ny - y) < POOL_HALF) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          const over = Math.hypot(nx - x, ny - y) < POOL_HALF;
+          if (over) expect(cells.has(`${gx},${gy}`), `(${x}, ${y}) のマス ${gx},${gy}`).toBe(true);
+          expect(seen.includes(`${gx},${gy}`), `(${x}, ${y}) の隠すかを見るマス ${gx},${gy}`).toBe(over);
         }
     }
   });
@@ -383,7 +390,69 @@ describe('穢れの元', () => {
     const site = g.world.sites[g.world.sites.length - 1];
     expect(site.source?.core).toBe('chapel');
     expect(site.source?.cause).toBe(causeOfFall(s.fallRecord!.lastCause, s.fallRecord!.deaths));
-    expect([site.altarX, site.altarY]).toEqual([ch.doorX, ch.doorY]);
+    expect([site.sourceX, site.sourceY]).toEqual([ch.doorX, ch.doorY]);
     expect(site.source?.name.endsWith('聖堂')).toBe(true);
+  });
+
+  describe('飢えの町の跡の置き直し', () => {
+    // 穢れの元は原点。out と placed の頭には、前に置いたほかの場所の物を一つずつ置き、置き直しが触れないことも見る。
+    const item = (thing: SceneThing, x: number, y: number): SceneItem => ({ thing, x, y, rot: 0, scene: 'famineStore', site: 0 });
+    const lie = (it: SceneItem, rot: number): SceneMemo['lain'][number] => ({ x: it.x, y: it.y, rot, axis: [0, 0, 0, 0] });
+    const here: PlacedScene = { id: 'famineStore', x: 0, y: 0, clear: 40, site: 0 };
+    /** 初めの置き方：蔵（穢れの元から 30）より遠くにしか骸がいない（形が崩れている）。 */
+    function firstTry() {
+      const other = item('crow', 900, 900), granary = item('granary', 30, 0), a = item('starved', 50, 0), b = item('starved', 0, 60), sack = item('emptysack', 40, 20);
+      const otherPlaced: PlacedScene = { id: 'cart', x: 900, y: 900, clear: 20, site: 1 };
+      const scene: SceneMemo = { solids: [{ x: 30, y: 0, clear: 20, thing: 'granary' }], lain: [lie(a, 1.1), lie(b, 2.2)], sacks: [{ x: 40, y: 20 }], shrouds: [], pools: [] };
+      return { out: [other, granary, a, b, sack], placed: [otherPlaced, here], scene, other, otherPlaced, a, b, sack };
+    }
+    /**
+     * 置き直しの一度。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。置ける時は placeScenes と同じく場面の覚え書きを空けてから置き、
+     * 置けない時は空けない（placeScenes は、設計図がほかの場面との間合いで外れると begin を呼ばず、前の回の覚え書きが残る）。
+     */
+    function retry(t: ReturnType<typeof firstTry>, bare: boolean, bareWorks: boolean): void {
+      if (bare && !bareWorks) return; // 蔵なしでは場面が置けない
+      for (const k of ['solids', 'lain', 'sacks', 'shrouds', 'pools'] as const) t.scene[k].length = 0;
+      const body = item('starved', bare ? 10 : 80, 0);
+      if (!bare) { t.out.push(item('granary', 30, 0)); t.scene.solids.push({ x: 30, y: 0, clear: 20, thing: 'granary' }); }
+      t.out.push(body);
+      t.scene.lain.push(lie(body, bare ? 0.4 : 3.3));
+      t.placed.push(here);
+    }
+
+    test('どの置き直しも形にならなければ、初めの置き方から蔵を除いて戻し、骸は覚え書きの向きで横たわる', () => {
+      const t = firstTry(), tries: boolean[] = [];
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, (bare) => { tries.push(bare); retry(t, bare, false); });
+      expect(tries, '二度は蔵ありで、三度目は蔵なしで').toEqual([false, false, true]);
+      expect(t.out).toEqual([t.other, t.a, t.b, t.sack]);
+      expect(t.placed).toEqual([t.otherPlaced, here]);
+      // 蔵なしの回は置けず、覚え書きには蔵ありの二度目の回の物が残っていたが、戻すと初めの置き方の物だけになる。
+      expect(t.scene.solids.some((o) => o.thing === 'granary'), '覚え書きにも蔵は残らない').toBe(false);
+      expect(t.scene.lain.map((o) => o.rot)).toEqual([1.1, 2.2]);
+      expect(t.scene.sacks).toEqual([{ x: 40, y: 20 }]);
+      // 戻した骸の向きは、置き直しの覚え書きではなく、初めの置き方の覚え書きから読める。
+      layStarved(t.out.slice(1).filter((it) => it.thing === 'starved'), t.scene);
+      expect([t.a.rot, t.b.rot]).toEqual([1.1, 2.2]);
+    });
+
+    test('蔵ありの置き直しが二度とも形にならなければ、三度目は蔵なしで置き、その置き方を残す', () => {
+      const t = firstTry(), tries: boolean[] = [];
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, (bare) => { tries.push(bare); retry(t, bare, true); });
+      expect(tries).toEqual([false, false, true]);
+      const items = t.out.slice(1);
+      expect(t.out[0]).toBe(t.other);
+      expect(items.map((it) => it.thing)).toEqual(['starved']);
+      expect(t.scene.solids).toEqual([]);
+      layStarved(items, t.scene);
+      expect(items[0].rot).toBe(0.4);
+    });
+
+    test('初めから形の揃った町は、置き直さない', () => {
+      const t = firstTry();
+      t.out.push(item('starved', 10, 0));
+      const before = structuredClone({ out: t.out, placed: t.placed, scene: t.scene });
+      refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, () => { throw new Error('置き直した'); });
+      expect({ out: t.out, placed: t.placed, scene: t.scene }).toEqual(before);
+    });
   });
 });

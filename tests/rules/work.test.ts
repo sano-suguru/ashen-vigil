@@ -302,6 +302,8 @@ describe('主人公の仕事（§26 E）', () => {
     // 倉庫の戸口に立つ（満ちていても、ここで食料を納められる）。
     const st = g.bOf(g.home).find((b) => b.type === 'storehouse' && b.progress >= 1)!;
     g.body.x = st.doorX; g.body.y = st.doorY;
+    // 戸口に居合わせた住民は退かせる（話しかける相手が先に狙われる）。
+    for (const o of g.residents) if (o.alive && o.id !== g.heroRid && Math.hypot(o.x - st.doorX, o.y - st.doorY) < 80) { o.x = g.home.x + 200; o.y = g.home.y; }
     g.body.carrying = { food: Ex.carryMax(g) };
     const behind = findTarget(g);
     expect(behind?.kind).toBe('building');
@@ -419,6 +421,7 @@ describe('主人公の仕事（§26 E）', () => {
   test('「運ぶ」で運べる量と連れていける人数が増える', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
+    r.skills = { ...r.skills, carry: 0 }; // 生まれた時の技の振れ（世界のくじ）によらず、育つ前から見る
     expect(Ex.carryMax(g)).toBe(10);
     r.skills = { ...r.skills, carry: 31 };
     expect(Ex.carryMax(g)).toBe(12);

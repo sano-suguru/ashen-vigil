@@ -3,6 +3,7 @@
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
 import { VoxelModel, shade, pick, MAT, withMat, matOf } from '../render/voxel';
 import { LAMP_CHAPEL } from '../game/constants';
+import { PIER_W, PIER_D, PIER_H, PIER_LAND_ROW, PIER_X0, PIER_X1, PIER_Y1, PIER_DECK_Z, PIER_ROPE_X1, PIER_ROPE_Z, PIER_POSTS, PIER_BOXES, pierPartOf } from './pier';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney,
   barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, gables, type HouseSpec, type RoofSpec, type HomeDoor,
@@ -650,7 +651,7 @@ export function millWheel(): VoxelModel {
 
 function townMill(): VoxelModel {
   // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南（川の側）の壁ぎわに羽根の折れた水車が残る。
-  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7] } };
+  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7], seed: 3 } };
   const m = new VoxelModel(spec.w, spec.d, spec.h);
   buildHouseBody(m, spec);
   m.smallStones = true;
@@ -1192,6 +1193,50 @@ export function houseExtra(v: number): VoxelModel {
 /** 目印（LANDMARKS の並び）。 */
 export function landmark(v: number): VoxelModel {
   return [bellAbbey, gallows, brokenBridge, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, knightTomb, originWell][v]?.() ?? new VoxelModel(1, 1, 1);
+}
+
+/**
+ * 渡し場の朽ちた桟橋（渡し場の町の、川べりの飾り。穢れの元は町の中の渡し舟の目印。town.ts の ferryLanding）。
+ * 陸の端に舟を繋いだ杭と綱、南へ桁と板。板は所々抜け、先は崩れて杭だけが残る。形の決め（大きさ・陸の端・杭）は art/pier.ts。
+ * 陸の端・水の上の先・幅は world/town.ts の PIER_LAND・PIER_WATER・PIER_HALF_W が使うので、変えたら合わせる。
+ */
+export function ferryPier(): VoxelModel {
+  const m = new VoxelModel(PIER_W, PIER_D, PIER_H);
+  const S = 5310;
+  const plank = (x: number, y: number, z: number) => jit(shade(pick(C.woodGrey, y, x >> 2, S), hh(x, y, 0, S) < 0.3 ? 0.82 : 1), x, y, z, 0.06, S);
+  const X0 = PIER_X0, X1 = PIER_X1, Y0 = PIER_LAND_ROW, Y1 = PIER_Y1, D = PIER_DECK_Z;
+  const [moor, moor2, ...posts] = PIER_POSTS;
+  // 舟を繋いだ杭（陸の端の両脇）と綱。
+  for (const [x, y, h] of [moor, moor2]) m.box(x, y, 0, x, y, h, timberC);
+  m.box(moor[0], Y0, PIER_ROPE_Z, PIER_ROPE_X1, Y0, PIER_ROPE_Z, () => ROPE);
+  // 両脇の桁。
+  for (let y = Y0; y <= Y1 - 6; y++) {
+    m.put(X0, y, D - 1, timberC(X0, y, D - 1));
+    m.put(X1, y, D - 1, timberC(X1, y, D - 1));
+  }
+  for (let y = Y0; y <= Y1; y++) {
+    // 抜けた板：所々と、先へ行くほど多く。先の三列は崩れて杭だけ。先の方の板は片側が欠ける。
+    if (hh(0, y, 1, S) < 0.12 + (y - Y0) * 0.012 || y > Y1 - 3) continue;
+    const x0 = y > Y1 - 9 && hh(1, y, 0, S) < 0.5 ? X0 + 2 : X0, x1 = y > Y1 - 9 && hh(2, y, 0, S) < 0.4 ? X1 - 2 : X1;
+    for (let x = x0; x <= x1; x++) m.put(x, y, D, plank(x, y, D));
+  }
+  // 桁を支える杭：二列。一本は折れて短い。
+  for (const [x, y, h] of posts) m.box(x, y, 0, x, y, h, timberC);
+  return m;
+}
+
+/**
+ * 桟橋（全体の模型 src。冬は雪を積もらせた物）から、分けて描く型 v（art/pier.ts の pierPartOf。1 は板とその下、2 からは杭）を切り出す。
+ * 型の四角（PIER_BOXES）だけの小さな模型にする（全体の大きさのまま焼くと、杭一本ごとに桟橋全体の大きさの絵になる）。
+ * 雪は切る前の全体に積もらせる（切ってから積もらせると、板より下だけ残した杭の切り口のてっぺんに雪が載る）。
+ */
+export function ferryPierPart(src: VoxelModel, v: number): VoxelModel {
+  const [x0, x1, y0, y1] = PIER_BOXES[v], partOf = pierPartOf;
+  const m = new VoxelModel(x1 - x0, y1 - y0, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) if (partOf(x, y, z) === v) m.vox[m.idx(x - x0, y - y0, z)] = src.vox[src.idx(x, y, z)];
+  return m;
 }
 
 /** 町の目印（TOWN_KINDS の並び ＋ 納骨堂）。 */

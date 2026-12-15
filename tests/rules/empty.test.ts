@@ -123,7 +123,7 @@ describe('誰もいない世界の流れ者（§30）', () => {
     const [r] = campAt(g, s, 1);
     const seen: number[] = [];
     const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => { seen.push(p); return p === Travel.CAMP_DEATH_ALTAR || p === Travel.CAMP_DEATH; });
-    const altar = Miasma.altarUp(g, site);
+    const altar = Miasma.sourceUp(g, site);
     jumpToDusk(g);
     spy.mockRestore();
     expect(seen).toContain(altar ? Travel.CAMP_DEATH_ALTAR : Travel.CAMP_DEATH);
@@ -142,14 +142,14 @@ describe('廃村に住み直す（§30）', () => {
     g.siteState[site.id].miasma = 80;
     const group = campAt(g, s, 3);
     jumpToDawn(g);
-    const n = g.settlements.find((o) => !o.fallen);
+    const n = g.settlements.find((o) => !o.fallen && !o.holy);
     expect(n).toBeDefined();
     expect(n!.name).toBe(s.name);
     expect(Math.hypot(n!.x - s.x, n!.y - s.y)).toBeLessThan(1);
     for (const r of group) { expect(r.sid).toBe(n!.id); expect(r.trip).toBeNull(); }
     // 祭壇は残ったまま。蓄えは開拓より少ない。
     expect(site.purified).toBeFalsy();
-    expect(Miasma.altarUp(g, site)).toBe(true);
+    expect(Miasma.sourceUp(g, site)).toBe(true);
     expect(n!.stock.food).toBe(18);
     expect(n!.stock.wood).toBe(20);
     expect(g.emptySince).toBeNull();
@@ -165,7 +165,7 @@ describe('廃村に住み直す（§30）', () => {
     group[2].age = 12;
     vi.spyOn(g.rng, 'chance').mockReturnValue(false);
     jumpToDawn(g);
-    expect(g.settlements.every((o) => o.fallen)).toBe(true);
+    expect(g.settlements.every((o) => o.fallen || o.holy)).toBe(true);
   });
 
   test('家のない主人公が廃村の中にいれば、3 人のうちに数え、住み直した集落が自分の集落になる', () => {
@@ -179,7 +179,7 @@ describe('廃村に住み直す（§30）', () => {
     campAt(g, s, 2);
     place(g, s.x, s.y + 30);
     jumpToDawn(g);
-    const n = g.settlements.find((o) => !o.fallen)!;
+    const n = g.settlements.find((o) => !o.fallen && !o.holy)!;
     expect(n).toBeDefined();
     expect(hero.sid).toBe(n.id);
     expect(g.homeSid).toBe(n.id);
@@ -195,7 +195,7 @@ describe('廃村に住み直す（§30）', () => {
     campAt(g, s, 2);
     place(g, s.x + RING_R * 3, s.y);
     jumpToDawn(g);
-    expect(g.settlements.every((o) => o.fallen)).toBe(true);
+    expect(g.settlements.every((o) => o.fallen || o.holy)).toBe(true);
   });
 
   test('生き残りの集落ができたら、ほかの廃村で待っていた流れ者はそちらへ向かう', () => {
@@ -207,7 +207,7 @@ describe('廃村に住み直す（§30）', () => {
     campAt(g, a, 3);
     const [lone] = campAt(g, b, 1);
     jumpToDawn(g);
-    const n = g.settlements.find((o) => !o.fallen)!;
+    const n = g.settlements.find((o) => !o.fallen && !o.holy)!;
     expect(n).toBeDefined();
     jumpToDawn(g);
     expect(lone.alive).toBe(true);

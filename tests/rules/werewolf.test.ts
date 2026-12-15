@@ -432,6 +432,8 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
   test('体のない騎士の変わる夜は、獣も出ず、夜明けに数字でも決めない（一人ずつ動かしている集落で、見えない獣に人が死なない）', () => {
     const { g, s, n, kr } = cursedKnight();
     g.npcs = g.npcs.filter((o) => o !== n);
+    // 騎士の体がないので、見張りが祭壇に挑みに出ることがある（Npc.watchAssault）。獣のほかの死を数えないよう、この間は出さない。
+    s.watchAssaultDay = g.clock.day + 99;
     jumpToDusk(g);
     run(g, WOLF.after + 5);
     expect(kr.beast).toBeUndefined();

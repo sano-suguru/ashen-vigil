@@ -8,26 +8,28 @@ import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/ter
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
-import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR } from './constants';
+import { landR as landR_ } from './ring';
+import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
+import { detailFocus } from './life';
 // 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
-const dist = dist_, RING_R = RING_R_;
+const dist = dist_, landR = landR_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
 const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
-/**
- * 主人公からこれより遠い獣は（縦か横に）、毎フレームではなく FAR_STEP 秒ぶんずつまとめて動かす（画面にも狩りにも出ないので、
- * 細かく動かす要がない）。一人ずつ動かす集落（主人公から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、
- * 追って逃げる道のりより外。FAR_STEP は、走っても一度にマス一つぶんは進まない長さ。
- */
 /** 狩人が獲物を選ぶ、集落からの遠さ（residents.ts の pickAnimal）。 */
 export const HUNT_PICK = 700;
-const FAR = DETAIL_FAR + HUNT_PICK + 300, FAR_STEP = 0.1;
+/**
+ * 一人ずつ動かす集落を選ぶ中心（detailFocus）からこれより遠い獣は（縦か横に）、動かさずに置いておく。画面にも狩りにも出ず、
+ * 動かしても家のまわりをうろつくだけなので、止めておいても近づいた時の様子は変わらない。世界が広く獣が多いので、動かすと重い。
+ * 一人ずつ動かす集落（中心から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）より外に置く。追われて逃げた獲物がこれを越えても、追われている間は止めない。
+ */
+const FAR = DETAIL_FAR + HUNT_PICK + 300;
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 
 function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
-  return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
+  return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < landR(s) + m && dist(x, y, s.x, s.y) < landR(s) + m);
 }
 
 /**
@@ -58,7 +60,8 @@ export function populate(g: Game): void {
   let tries = 0;
   let alive = g.animals.filter((a) => a.state !== 'down').length;
   const target = Math.round(TARGET * g.world.mods.animalMul);
-  while (alive < target && tries++ < 1200) {
+  const maxTries = 1200 * AREA_K;
+  while (alive < target && tries++ < maxTries) {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
     if (gr === G_WATER || gr === G_ROAD || gr === G_VILLAGE) continue;
@@ -81,18 +84,22 @@ export function populate(g: Game): void {
   }
 }
 
-export function update(g: Game, dt0: number): void {
-  const k = g.body;
+export function update(g: Game, dt: number): void {
+  const k = g.body, f = detailFocus(g), fx = f.x, fy = f.y;
+  // 狩人が追っている獲物は、遠くへ逃げても止めない（追われて FAR を越え、止まったまま射たれないように）。
+  const hunted: number[] = [];
+  // 肉を運んでいる間（phase 2）の的は倉なので、数えない。
+  for (const r of g.residents) if (r.alive && r.task?.kind === 'hunt' && r.task.phase < 2) hunted.push(r.task.targetId);
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
   // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
-  const sx: number[] = [], sy: number[] = [];
-  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); }
-  const R = RING_R + 20;
+  const sx: number[] = [], sy: number[] = [], sr: number[] = [];
+  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); sr.push(landR(s) + 20); }
   const nearLiving = (x: number, y: number): boolean => {
     for (let i = 0; i < sx.length; i++) {
       // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
+      const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
       if (dist(x, y, sx[i], sy[i]) < R) return true;
     }
@@ -102,18 +109,11 @@ export function update(g: Game, dt0: number): void {
   let rot = false;
   for (const a of g.animals) {
     if (a.state === 'down') {
-      a.t += dt0;
+      a.t += dt;
       if (a.t >= 240) rot = true;
       continue;
     }
-    // 遠い獣は、溜めた時間でまとめて動かす。近づいたら、溜めた分を足して毎フレームに戻る。
-    let dt = dt0;
-    if (Math.abs(a.x - k.x) > FAR || Math.abs(a.y - k.y) > FAR) {
-      a.lag = (a.lag ?? 0) + dt0;
-      if (a.lag < FAR_STEP) continue;
-      dt = a.lag;
-      a.lag = 0;
-    } else if (a.lag) { dt = dt0 + a.lag; a.lag = 0; }
+    if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && !hunted.includes(a.id)) continue;
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。

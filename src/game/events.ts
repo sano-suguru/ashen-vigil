@@ -15,7 +15,7 @@ import { MILESTONE_AGES, mainValue } from './milestones';
 import { practice, JOB_SKILL } from './skills';
 import { inRing, chapelOf, nearestSettlement } from './settlement';
 import { inPeril } from './watch';
-import { altarUp } from './miasma';
+import { sourceUp } from './miasma';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Residents from './residents';
@@ -61,7 +61,7 @@ export function pathChoices(g: Game, r: Resident): PathChoice[] {
   if (fj) out.push({ path: 'inherit', label: `家の仕事を継ぐ（${JOB_NAMES[fj]}）`, note: '慣れた手と、家族のそば', job: fj });
   out.push({ path: 'other', label: '別の務めを選ぶ', note: '集落で足りない務め、得意な技を生かす務め' });
   out.push({ path: 'travel', label: '旅に出る（行商人として）', note: '世界を知るが、家族と集落を留守にする' });
-  const abbey = g.settlements.find((s) => !s.fallen && s.kind === 'abbey');
+  const abbey = g.settlements.find((s) => !s.fallen && !s.holy && s.kind === 'abbey');
   out.push({ path: 'abbey', label: abbey ? `修道院に入る（${abbey.name}）` : '修道の誓いを立てる', note: '祈りと弔いの道。結ばれることはない' });
   return out;
 }
@@ -80,7 +80,7 @@ export function choosePath(g: Game, r: Resident, c: PathChoice): void {
       practice(g, r, 'carry', 200);
       break;
     case 'abbey': {
-      const abbey = g.settlements.find((s) => !s.fallen && s.kind === 'abbey');
+      const abbey = g.settlements.find((s) => !s.fallen && !s.holy && s.kind === 'abbey');
       if (abbey && abbey.id !== r.sid) moveTo(g, r, abbey);
       setJob(g, r, 'priest');
       r.vow = true;
@@ -308,7 +308,7 @@ export function moments(g: Game, r: Resident): Moment[] {
   const watch = s ? g.rOf(s).find((o) => o.job === 'watchman' && o !== r && o.age >= 15) : undefined;
   if (watch) out.push({ value: 'duty', text: `見張りの${watch.name}が、夜の槍の構え方を教えてくれた。`, grow: ['fight', 25], who: watch, say: '腰を落とせ。槍は胸の高さで構えろ。' });
   out.push({ value: 'duty', text: '柵の杭が一本、傾いていた。土を寄せて立て直しておいた。', grow: ['build', 15] });
-  const far = g.world.sites.find((o) => g.sighted.includes(o.id) && altarUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
+  const far = g.world.sites.find((o) => g.sighted.includes(o.id) && sourceUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
   if (far) out.push({ value: 'wander', text: `遠くに、${far.name}の影が見えた。いつか、あそこまで行けるだろうか。` });
   const other = s ? nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s) : undefined;
   if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。`, grow: ['talk', 15] });

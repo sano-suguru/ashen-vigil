@@ -2,7 +2,7 @@
 // 雪は一様に塗らず、原因のある所で深く・薄くする：地面の種類（踏み固めた道と広場・風の払う岩場・湿った沼・燠の残る灰の地は薄い）、
 // 風の吹き溜まりのむら、人の住む家のまわりの暖かさ、建物の陰（日の当たらない側は溶けにくい）。冬の進みで、初めはうっすら・真冬は深く・終わりは溶けて地面が増える。
 import {
-  G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD,
+  G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD,
   REGROW_DAYS as REGROW_DAYS__,
 } from '../world/world';
 import { valueNoise } from '../core/rng';
@@ -34,6 +34,8 @@ HOLD[G_GRASS] = 1; HOLD[G_FIELD] = 1; HOLD[G_BATTLE] = 1; HOLD[G_GRAVE] = 0.95; 
 HOLD[G_FOREST] = 1.15;
 // 踏み固めた道と広場は、ほかより薄い（道が雪の中でも読めるように。通った数では変えない）。
 HOLD[G_VILLAGE] = 0.62; HOLD[G_ROAD] = 0.5;
+// 古い街道は踏む者がいないので、草地より少し薄いだけ（雪の下でかすかに筋が読める）。
+HOLD[G_OLDROAD] = 0.85;
 // 岩場は風に払われ、沼は湿って溶けやすく、灰の地は燠の熱が残る。
 HOLD[G_ROCK] = 0.45; HOLD[G_SWAMP] = 0.38; HOLD[G_WASTE] = 0.25;
 

@@ -286,13 +286,13 @@ export function nearestRuin(g: Game, from: { x: number; y: number } = g.home): S
  * 祭壇の主を起こしに行く立ち位置：祭壇から r 離れ、祭壇までまっすぐ立てる所が続く所と、祭壇へ向かう歩みの向き。
  * 祭壇のまわりには瓦礫や壺が転がるので、決まった向きから歩くと世界によって塞がれる。
  */
-export function altarApproach(g: Game, site: Site, r: number): { x: number; y: number; dx: number; dy: number } {
+export function sourceApproach(g: Game, site: Site, r: number): { x: number; y: number; dx: number; dy: number } {
   for (let k = 0; k < 32; k++) {
     const a = Math.PI / 2 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 16);
     const dx = -Math.cos(a), dy = -Math.sin(a);
     let open = true;
-    for (let d = r; d >= 20 && open; d -= 4) open = Residents.canStand(g, site.altarX - dx * d, site.altarY - dy * d);
-    if (open) return { x: site.altarX - dx * r, y: site.altarY - dy * r, dx, dy };
+    for (let d = r; d >= 20 && open; d -= 4) open = Residents.canStand(g, site.sourceX - dx * d, site.sourceY - dy * d);
+    if (open) return { x: site.sourceX - dx * r, y: site.sourceY - dy * r, dx, dy };
   }
   throw new Error(`祭壇 ${site.id} へまっすぐ歩いて近づける向きがない`);
 }
@@ -306,7 +306,7 @@ export function guardsOf(g: Game, site: Site): Undead[] {
 export function breakAltar(g: Game, s: Site): void {
   g.siteState[s.id].lordDownDay = g.clock.day;
   g.undead = g.undead.filter((u) => u.leash !== s.id);
-  teleport(g, s.altarX, s.altarY + 40);
+  teleport(g, s.sourceX, s.sourceY + 40);
   g.undead = g.undead.filter((u) => u.leash !== s.id);
   Ex.purify(g, s);
 }
@@ -321,7 +321,7 @@ export function cleanse(g: Game, s: Site): { name: string; boss: string | undefi
   while (g.night) run(g, 5);
   g.siteState[s.id].guardDay = g.clock.day;
   g.undead = g.undead.filter((u) => u.leash !== s.id);
-  teleport(g, s.altarX, s.altarY + 40);
+  teleport(g, s.sourceX, s.sourceY + 40);
   run(g, 1);
   const lord = Ex.lordOf(g, s.id);
   const name = lord ? Ex.lordName(g, s) : '';
@@ -331,7 +331,7 @@ export function cleanse(g: Game, s: Site): { name: string; boss: string | undefi
   // 近くをうろつく死者や獣に手を止められたら、片付けてやり直す。
   for (let tries = 0; tries < 3 && !s.purified && !Miasma.calming(g, s); tries++) {
     g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
-    teleport(g, s.altarX, s.altarY + 10);
+    teleport(g, s.sourceX, s.sourceY + 10);
     if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(g, Ex.ALTAR_TIME + 0.4); }
   }
   finishCleanse(g, s);
@@ -361,7 +361,8 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
 
 /** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
-  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
+  // 聖都の建物は骨組みが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
+  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken && !g.settlement(b.sid)?.holy);
   const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
   for (let i = 0; i < bs.length; i++)

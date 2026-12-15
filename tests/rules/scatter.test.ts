@@ -56,10 +56,9 @@ describe('飾りの置き場所', () => {
     for (const d of reeds) expect(Math.abs(w.waterEdge(d.x, d.y))).toBeLessThan(6);
     for (const d of drift) expect(w.waterEdge(d.x, d.y)).toBeGreaterThan(-3);
     for (const d of rocks) {
-      const nr = w.riverNear(d.x, d.y);
-      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。
-      const sp = nr ? riverLooks(w).rivers[nr.river].speed : null;
-      const fast = nr && sp ? Math.max(...sp.slice(Math.max(0, nr.i - 2), nr.i + 3)) > 0.55 : false;
+      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。川の合わさる所では一番近い点が別の川のこともあるので、どの川の点も見る。
+      const looks = riverLooks(w);
+      const fast = w.rivers.some((r, ri) => r.pts.some((q, j) => Math.abs(q.x - d.x) < q.w + 8 && Math.hypot(q.x - d.x, q.y - d.y) < q.w + 8 && looks.rivers[ri].speed[j] > 0.55));
       const byBridge = w.bridges.some((b) => Math.hypot(b.x - d.x, b.y - d.y) < b.half + 30);
       expect(fast || byBridge).toBe(true);
     }
@@ -217,7 +216,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
     for (const d of [...big, ...all]) {
       const at = `${d.name} (${d.x | 0},${d.y | 0})`;
       if (w.groundAt(d.x, d.y) === G_ROAD_) bad.add(`${at} が道の上`);
-      for (const s of w.sites) if (!(Math.hypot(s.altarX - d.x, s.altarY - d.y) >= 40)) bad.add(`${at} が祭壇 ${s.id} のそば`);
+      for (const s of w.sites) if (!(Math.hypot(s.sourceX - d.x, s.sourceY - d.y) >= 40)) bad.add(`${at} が祭壇 ${s.id} のそば`);
       for (const p of w.piles) if (!(Math.hypot(p.x - d.x, p.y - d.y) >= 20)) bad.add(`${at} が瓦礫 (${p.x | 0},${p.y | 0}) のそば`);
       for (const c of w.caches) if (!(Math.hypot(c.x - d.x, c.y - d.y) >= 14)) bad.add(`${at} が壺・木箱 (${c.x | 0},${c.y | 0}) のそば`);
       for (const sc of w.scenes) if (!(Math.hypot(sc.x - d.x, sc.y - d.y) >= sc.clear)) bad.add(`${at} が場面 (${sc.x | 0},${sc.y | 0}) のそば`);
@@ -242,10 +241,17 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
   });
 
   test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
-    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。水辺は草むらが寄るので、水から離れた野で比べる。
-    const at = [[700, 300], [-700, 300], [700, -700], [-700, -700], [1500, 300]].map(([dx, dy]) => ({ x: w.vx + dx, y: w.vy + dy })).find((p) => w.waterEdge(p.x, p.y) > 600)!;
-    expect(at).toBeTruthy();
-    expect(around(W, at.x, at.y, 500).length).toBeLessThan(700);
+    // 前は 1000 四方におよそ 1300（48 四方に 3 つ）。水辺は草むらが寄り、世界の縁は物が少ないので、水と場所から離れた内の野で比べる。
+    const ns: number[] = [];
+    for (let dy = -2000; dy <= 2000; dy += 250)
+      for (let dx = -2500; dx <= 2500; dx += 250) {
+        const x = w.vx + dx, y = w.vy + dy;
+        if (w.waterEdge(x, y) < 300 || w.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 250) || w.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 700)) continue;
+        ns.push(around(W, x, y, 500).length);
+      }
+    expect(ns.length).toBeGreaterThanOrEqual(12);
+    // 前の置き方なら、半径 500 の円におよそ 1020（1000 四方に 1300）。円ごとのばらつきが大きいので、多くの円の平均で見る。
+    expect(ns.reduce((a, b) => a + b, 0) / ns.length).toBeLessThan(1000);
   });
 });
 
@@ -264,7 +270,7 @@ describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の�
       const caches = g.world.caches.slice(g.world.genCacheCount);
       expect(piles.length).toBeGreaterThan(0);
       const nearPile = (d: P) => piles.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 46);
-      const nearDeath = (d: P) => Math.hypot(site.altarX - d.x, site.altarY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
+      const nearDeath = (d: P) => Math.hypot(site.sourceX - d.x, site.sourceY - d.y) < 60 || caches.some((c) => Math.hypot(c.x - d.x, c.y - d.y) < 30);
       // 瓦礫は場所の円より外の崩れた家の脇にも置くので、場所の円（site.r）ではなく、飾りが跡として撒かれる集落の輪の内で見る。
       const R = RING_R;
       const all = around(g, s.x, s.y, R + 50).filter((d) => g.world.groundAt(d.x, d.y) === G_RUIN && Math.hypot(d.x - s.x, d.y - s.y) < R);

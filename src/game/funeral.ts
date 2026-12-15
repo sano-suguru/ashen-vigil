@@ -17,6 +17,7 @@ import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
+import { landR } from './ring';
 import { relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
@@ -38,6 +39,8 @@ function townOf(g: Game, id: number): string {
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
+/** 弔われなかった亡骸が、地に伏せたままうごめいてから立ち上がるまでの秒。 */
+export const RISE_SECONDS = 2;
 /** 火葬に使う木材。 */
 export const BURN_WOOD = 10;
 /** 屍者に傷を負わされた時に感染する確率。 */
@@ -136,7 +139,7 @@ export function riteSpot(g: Game, s: Settlement, kind: RiteKind): { x: number; y
 
 /** 墓地を最初から持たせる（世界の始まりの集落と、新しく開かれた集落）。 */
 export function ensureGraveplot(g: Game, s: Settlement): void {
-  if (s.fallen || g.bOf(s).some((b) => b.type === 'graveplot')) return;
+  if (s.fallen || s.holy || g.bOf(s).some((b) => b.type === 'graveplot')) return;
   const b = Village.plan(g, s, 'graveplot');
   if (b) { b.progress = 1; b.supplied = true; b.graves = []; if (g.clock.day > 1) b.builtDay = g.clock.day; }
 }
@@ -301,6 +304,10 @@ export function rise(g: Game, c: Corpse): void {
     // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44）。
     //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
     u.adds = RISEN_POWER;
+    // 亡骸の伏せた姿のまま、うごめいてから立ち上がる（荷車から降ろされた亡骸と同じ見せ方）。
+    u.rising = true;
+    u.staggerT = RISE_SECONDS;
+    g.addFx({ kind: 'dust', x: c.x, y: c.y, z: 2, life: 0.8 });
     g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `屍者となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {
@@ -393,7 +400,7 @@ export function updateBlight(g: Game, _step = false): void {
   const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
-  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
+  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
     // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。
     const key = (z: { x: number; y: number; r: number }) => `${z.x},${z.y},${z.r}`;

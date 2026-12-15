@@ -7,12 +7,12 @@ import type { Site, Undead } from '../../src/game/types';
 import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, TREE, TREE_SEEN } from '../../src/game/undead';
-import { altarUp } from '../../src/game/miasma';
+import { sourceUp } from '../../src/game/miasma';
 import { newGame, run, addAdults, noRaids, toDay, teleport, breakAltar } from '../helpers/game';
 
 /** 樹のある、浄化していない場所。 */
 function treeSite(g: Game): Site {
-  const s = g.world.sites.find((o) => UndeadSys.hasTree(g, o) && altarUp(g, o));
+  const s = g.world.sites.find((o) => UndeadSys.hasTree(g, o) && sourceUp(g, o));
   if (!s) throw new Error('樹のある場所がない');
   return s;
 }

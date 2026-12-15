@@ -7,7 +7,7 @@ import { MODEL_VARIANTS } from '../../src/art/models';
 import { BUILD_DEFS, DOOR_OUT, bodyRect, bodyDist, bodyFootKey, lotOf, turnedHalf } from '../../src/game/buildings';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
-import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
+import { CELL, GRID_W, BUILDING_SCALE, RING_R, WORLD_W, WORLD_H } from '../../src/game/constants';
 import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BLOCK, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
@@ -523,6 +523,18 @@ describe('篝火（§6・§36）', () => {
   });
 });
 
+/** from から 1500 ほどの、ほかの集落と場所から離れた空いた土地（広い世界では最初の集落がいくつもある）。 */
+function openLand(g: Game, from: { x: number; y: number }): { x: number; y: number } {
+  for (let a = 0; a < Math.PI * 2; a += 0.2) {
+    const x = from.x + Math.cos(a) * 1500, y = from.y + Math.sin(a) * 1500;
+    if (x < 900 || y < 900 || x > WORLD_W - 900 || y > WORLD_H - 900) continue;
+    if (g.settlements.some((o) => Math.hypot(o.x - x, o.y - y) < RING_R * 3)) continue;
+    if (g.world.sites.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + RING_R + 100)) continue;
+    if (Residents.canStand(g, x, y)) return { x, y };
+  }
+  throw new Error('空いた土地がない');
+}
+
 describe('建物は重ならない（ほかの集落の建物とも）', () => {
   test('置き場所を探す時は、ほかの集落の建物も避ける', () => {
     const g = newGame();
@@ -539,7 +551,7 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
   test('住み直した所にあったほかの集落の畑は取り払われ、聖堂や墓地と重ならない', () => {
     const g = newGame();
     const from = g.home;
-    const x = from.x + 1500, y = from.y;
+    const { x, y } = openLand(g, from);
     // 聖堂が建つ所にかかる畑と、輪の外の畑。
     const under = g.addBuilding(from, 'farm', x, y - 40, 0, true);
     const far = g.addBuilding(from, 'farm', x + RING_R + 200, y, 0, true);
@@ -559,7 +571,8 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     const g = newGame();
     const from = g.home;
     const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
-    const s = Places.found(g, from.x + 1500, from.y, founders, from);
+    const at = openLand(g, from);
+    const s = Places.found(g, at.x, at.y, founders, from);
     const has = (t: BuildingType) => g.bOf(s).some((b) => b.type === t);
     expect(has('chapel')).toBe(true);
     expect(has('graveplot')).toBe(false);
@@ -576,7 +589,8 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     const g = newGame();
     const from = g.home;
     const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
-    const s = Places.found(g, from.x + 1500, from.y, founders, from);
+    const at = openLand(g, from);
+    const s = Places.found(g, at.x, at.y, founders, from);
     Village.plan(g, s, 'farm');
     g.update(STEP, null);
     g.update(STEP, null);
@@ -596,7 +610,7 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
   test('同じ所に何度住み直しても、前に落ちた集落の建物は残らない（名は一番新しく落ちた集落から継ぐ）', () => {
     const g = newGame();
     const from = g.home;
-    const x = from.x + 1500, y = from.y;
+    const { x, y } = openLand(g, from);
     const settle = () => Places.found(g, x, y, [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50)), from);
     const first = settle();
     Places.fall(g, first);

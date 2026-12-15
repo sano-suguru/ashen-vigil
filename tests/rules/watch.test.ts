@@ -549,6 +549,16 @@ describe('高い所にいる者を襲う敵（§36）', () => {
     Residents.hurtResident(g, r, 12, 'zombie');
     expect(r.hp).toBe(hp1);
   });
+
+  test('見張り台の上で鴉につつかれた住民は、地面と同じくのけぞり、間もなく戻る', () => {
+    const g = newGame();
+    const { r } = perched(g);
+    expect(Motion.recoiling(r)).toBe(false);
+    Residents.hurtResident(g, r, 4, 'crow');
+    expect(Motion.recoiling(r)).toBe(true);
+    run(g, 0.3);
+    expect(Motion.recoiling(r)).toBe(false);
+  });
 });
 
 describe('警鐘（§36）', () => {
@@ -642,7 +652,8 @@ describe('警鐘（§36）', () => {
     jumpToDusk(g);
     setDuty(g, s, []);
     g.undead.length = 0;
-    run(g, 1);
+    // 家に入った大人が二人そろうまで待つ（日暮れに家へ歩く間）。
+    run(g, 30, { until: () => g.rOf(s).filter((o) => o.job !== 'watchman' && Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).length >= 2 });
     // 起きる大人を一人だけにし、見張りはいなくして、騎士は遠ざけ、主人公は聖堂に入れる。
     for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
     const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
@@ -683,7 +694,8 @@ describe('警鐘（§36）', () => {
     jumpToDusk(g);
     setDuty(g, s, []);
     g.undead.length = 0;
-    run(g, 1);
+    // 家に入った大人が二人そろうまで待つ（日暮れに家へ歩く間）。
+    run(g, 30, { until: () => g.rOf(s).filter((o) => o.job !== 'watchman' && Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).length >= 2 });
     // 見張りはいなくし、騎士は遠ざけ、主人公は聖堂に入れる。起きた大人は二人だけ。
     for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
     const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);

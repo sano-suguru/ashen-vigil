@@ -7,7 +7,9 @@
 //   群れの広がり      ：シード点から、世代ごとに広がる確率を下げて広げる（真ん中が濃く、縁がまばら）。
 //   焦点のまわりを空ける：祭壇・壺・瓦礫・場面のまわりには細かい物を置かない。
 // どれも乱数は呼び手から受け取り（またはシードと座標から引き）、同じシードなら同じ結果になる。
+import { hypot as hypot_ } from '../core/math';
 import { Rng, valueNoise as valueNoise_ } from '../core/rng';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 
 const valueNoise = valueNoise_;
 
@@ -15,7 +17,7 @@ const valueNoise = valueNoise_;
 
 export type AnchorKind =
   | 'door' // 戸口（前＝外へ向かう向き）
-  | 'altar' // 祭壇
+  | 'source' // 穢れの元（墓所と特別な場所ではまだ祭壇）
   | 'square' // 広場の真ん中
   | 'chapel' // 聖堂の跡
   | 'grave' // 墓石（前＝墓石の正面）
@@ -93,6 +95,11 @@ export interface Part<I extends string = string> {
   n: [number, number];
   /** 置けなくても場面を成り立たせるか（飾りの部品）。既定は置けなければ場面ごとやめる。 */
   optional?: boolean;
+  /**
+   * 一つあたり、置き場をくじで試す回数（既定 12）。置ける所が狭い大事な部品（建物）は多く試す
+   * （少ないと、空いた所があっても、くじが外れれば置かれず、世界のほかの所の変化でくじの並びがずれるたびに置ける・置けないが入れ替わった）。
+   */
+  tries?: number;
 }
 
 export interface Blueprint<I extends string = string, C = unknown> {
@@ -125,7 +132,7 @@ export function placeBlueprint<I extends string>(bp: Blueprint<I, never>, a: Anc
   for (const part of bp.parts) {
     const n = rng.int(part.n[0], part.n[1]);
     let placed = 0;
-    for (let t = 0; t < n * 12 && placed < n; t++) {
+    for (let t = 0; t < n * (part.tries ?? 12) && placed < n; t++) {
       const d = a.r + rng.range(part.d[0], part.d[1]);
       let ang: number;
       switch (part.rel) {
@@ -323,5 +330,5 @@ export function segDistance(x: number, y: number, s: Seg): number {
   const dx = s.bx - s.ax, dy = s.by - s.ay;
   const l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / l2)) : 0;
-  return Math.hypot(x - (s.ax + dx * t), y - (s.ay + dy * t));
+  return hypot(x - (s.ax + dx * t), y - (s.ay + dy * t));
 }

@@ -24,6 +24,11 @@ function atTowerFoot(g: Game): { s: Settlement; tower: Game['buildings'][number]
   noRaids(g);
   const s = fencedOf(g);
   addAdults(g, s, 4);
+  // 狩人は矢を作らない（作った矢が足されると、射た矢の数え方を確かめられない）。作りかけの手も止める。
+  for (const o of g.rOf(s)) {
+    if (o.job === 'hunter') o.job = 'farmer';
+    if (o.task?.kind === 'fletch') o.task = null;
+  }
   teleport(g, s.x, s.y);
   run(g, 1);
   const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;

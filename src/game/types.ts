@@ -10,7 +10,9 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
+  | 'cathedral' | 'citywall' | 'walltower' | 'citygate' | 'townhouse' | 'markethall' | 'fountain' | 'stall'
+  | 'sanctumwall' | 'oratory' | 'belltower' | 'saint' | 'ossuary' | 'cryptgate' | 'tomb' | 'barricade' | 'gibbet' | 'grandstair' | 'colossus' | 'colonnade' | 'wayshrine' | 'pyre';
 
 export interface Building {
   id: number;
@@ -513,7 +515,7 @@ export interface Undead {
   leaveT?: number;
   /** 死者の荷車（設計書 §28）：load は積んだ亡骸の数、unloadT は次の亡骸を降ろすまでの経過、cartA は進む向き（ラジアン）、
    * halted は引き手が倒れて止まった。hitch は荷車を引く屍者が繋がれている荷車の ID と、左右の受け持ち（-1・1）。
-   * rising は荷車から降ろされた亡骸が、地面でうごめいてから起き上がるところ。 */
+   * rising は地に伏せた姿でうごめいてから起き上がるところ（荷車から降ろされた亡骸・弔われなかった亡骸・地面から這い出す者）。 */
   load?: number;
   unloadT?: number;
   cartA?: number;
@@ -521,6 +523,12 @@ export interface Undead {
   hitch?: number;
   hitchSide?: number;
   rising?: boolean;
+  /** 地面の下から這い出している者の、這い出しきるまでの秒（rising の間だけ。無い者は、伏せた姿から起き上がる）。 */
+  emerge?: number;
+  /** 這い出しはじめてからの秒（emerge の間だけ。打たれてよろめいても止まらずに進む）。 */
+  emergeT?: number;
+  /** 野をさまよう地の下の名もない死者（§53）。持ち場は anchor。 */
+  wander?: boolean;
   /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */
   tollT?: number;
   called?: number;
@@ -582,8 +590,6 @@ export interface Animal {
   anim: number;
   homeX: number;
   homeY: number;
-  /** 主人公から遠くて、まだ動かしていない時間（秒）。遠い獣は何フレームかぶんをまとめて動かす（wildlife.ts の FAR_STEP）。 */
-  lag?: number;
 }
 
 export type BodyAction = 'none' | 'attack' | 'dodge' | 'hurt' | 'down' | 'stagger';
@@ -762,19 +768,20 @@ export interface Site {
   y: number;
   r: number;
   purified: boolean;
-  altarX: number;
-  altarY: number;
+  /** 穢れの元の立つ所（墓所と特別な場所では、まだ祭壇がここに立つ）。 */
+  sourceX: number;
+  sourceY: number;
   /** 特別な場所の種類（特別な場所・歴史の場所）。 */
   special?: SpecialId;
   /** 歴史の町（廃村はその町、墓所はそこの死者が眠る町）。 */
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
-  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが altarX/altarY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇）。 */
+  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇が穢れの元の役をする）。 */
   source?: MiasmaSource;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck' | 'camp';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'landing' | 'wreck' | 'camp';
 
 export interface Prop {
   kind: PropKind;
@@ -869,6 +876,11 @@ export interface Settlement {
   foundedDay: number;
   fallen: boolean;
   fallenDay?: number;
+  /**
+   * 聖都（設計書 §34）。建物は骨組みのとおりで、柵の輪・門（gates）を持たず、広げも建て足しもしない。
+   * 夜襲も大群も来ず、落ちない（いまの段階）。
+   */
+  holy?: boolean;
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;

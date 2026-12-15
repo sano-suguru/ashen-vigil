@@ -26,6 +26,12 @@ const HM = 8, HN = CHUNK + HM * 2;
 /** 網の頂点一つの数の個数：位置 x, y, 高さ、高さの傾き x, y、壁の等高線からの距離・立ち具合・岩の硬さ（CliffWall）。 */
 const STRIDE = 8;
 
+/**
+ * 面の向きの絵の地面の画素に書く、地面の点の高さの印（仕上げの post.ts が読む）。R が ZCODE_R + 高さの整数の部分、G が端数（1/256 刻み）、B が 255。
+ * 物の面の向きは長さ 1 なので、B が 255（上向き）なら R はほぼ 128 で、ZCODE_R より大きくはならない。高さは ZCODE_MAX まで。
+ */
+export const ZCODE_R = 159, ZCODE_MAX = 255 - ZCODE_R;
+
 const VS = `#version 300 es
 in vec3 a_p;
 in vec2 a_g;
@@ -88,7 +94,9 @@ uniform vec4 u_has0;
 uniform vec4 u_has1;
 // 重ねる層（崖の影・流れ・照り返し）か。まわりの塊にその層の絵がなければ、そこには何も重ねない。
 uniform float u_overlay;
-out vec4 o;
+layout(location = 0) out vec4 o;
+// この画素に描いた地面の点の高さの印（ZCODE_R。render の withZ で描く時だけ受け取る）。
+layout(location = 1) out vec4 oz;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -119,19 +127,22 @@ float plateZ(vec2 c) {
 void main() {
   vec4 c = texture(u_tex, v_uv);
   float s = length(v_g);
+  // この画素に絵を引いた地面の点の高さ（平らな所は網の高さ、坂は選んだ板の高さ）。
+  float lz = v_w.z;
   // 傾いた面に焼いた地面の絵をそのまま貼ると、ドットが斜めの筋に引き伸ばされた。地面の点（1 単位）ごとに、点の真ん中の高さの
   // 小さな平らな板として描く：画面のこの点に写る板を、写る点から求め直して探す。平らな所では、そのままの絵と同じになる。
   // 板の高さは点の真ん中で測る（u_h）ので、隣り合う画素で同じ点を選ぶ。崖の壁と土台の石積みは、下でこの上から塗る。
   if (s > 1e-4) {
     vec2 d = u_r1.xy / dot(u_r1.xy, u_r1.xy);
-    vec2 q0 = v_w.xy - d * u_zk * (v_w.z - plateZ(floor(v_w.xy)));
+    float z0 = plateZ(floor(v_w.xy));
+    vec2 q0 = v_w.xy - d * u_zk * (v_w.z - z0);
     if (u_overlay > 0.0) c = ground(q0);
     else {
       // 板はどれも画面の縦の向き（d）にだけずれて写るので、この画素に写りうる板は、写る点を通る縦の向きの線にかかる点だけ。
       // その線の上の点を候補にし、板がこの画素に写るもののうち、カメラにいちばん近い（d の向きに進んだ）ものを選ぶ。
       // 坂が急な所では、板が重なる画素も、どの板も写らない隙間もある。重ねる層は、ずれが一点に満たないので最初の見積もりで描く。
       vec2 ev = normalize(u_r1.xy), q = q0, gapq = q0;
-      float best = -1e9, gap = 1e9;
+      float best = -1e9, gap = 1e9, gapz = lz;
       // 板のずれは、傾きが急なほど大きい（点の数で s * zk / |r1| ほど）。急な所（崖の裾など）は候補を二点先まで広げる。
       // 線の上を半点ずつたどる（一点ずつだと、線が斜めにかすめる点を飛ばした）。
       int r = s * u_zk / length(u_r1.xy) > 0.6 ? 4 : 2;
@@ -141,18 +152,24 @@ void main() {
         float h = plateZ(cc);
         vec2 qq = v_w.xy - d * u_zk * (v_w.z - h);
         float near = dot(cc, u_r1.xy);
-        if (floor(qq) == cc) { if (near > best) { best = near; q = qq; } }
+        if (floor(qq) == cc) { if (near > best) { best = near; q = qq; lz = h; } }
         else {
           // 隙間（板と板のあいだの小さな段）は、いちばん近い板の点で埋める（点が縦に少し長くなる。斜めの筋にはしない）。
           vec2 o = max(max(cc - qq, qq - cc - 1.0), 0.0);
           float g = max(o.x, o.y);
-          if (g < gap) { gap = g; gapq = cc + 0.5; }
+          // 高さの印には、この画素を写す線が点 cc を通る所の高さ（候補の点 q0 + ev·i/2 の高さ）を書く（板の高さを書くと、隙間の画素が隣の点の升になる）。
+          if (g < gap) { gap = g; gapq = cc + 0.5; gapz = z0 + float(i) * 0.5 * length(u_r1.xy) / u_zk; }
         }
       }
-      if (best < -1e8) q = gapq;
+      if (best < -1e8) { q = gapq; lz = gapz; }
       c = ground(q);
     }
   }
+  // 高さの印：1/256 刻みで、整数の部分を R（ZCODE_R から）、端数を G に書く。B は 1（仕上げが地面の印として見る）。
+  // 崖の壁と土台の石積みの上は、地面の点の網ではないので、網点をかけない印（ふつうの上向き）を書く。
+  float zq = floor(clamp(lz, 0.0, ${ZCODE_MAX.toFixed(1)}) * 256.0 + 0.5);
+  oz = u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF && s > 1e-4 ? vec4(128.0 / 255.0, 128.0 / 255.0, 1.0, 1.0)
+    : vec4((${ZCODE_R.toFixed(1)} + floor(zq / 256.0)) / 255.0, mod(zq, 256.0) / 255.0, 1.0, 1.0);
   if (u_wall > 0.0 && v_wall.y > 0.15 && abs(v_wall.x) < HALF + 3.0 && s > 1e-4) {
     float v = v_wall.x, hard = v_wall.z;
     // 土台の石積み（硬さ PAD_HARD）は、手で積んだ石の崩れた縁にする（崖の柔らかい岩ほど崩す）。
@@ -356,12 +373,19 @@ export class GroundGL {
 
   /**
    * 塊の絵（layer ごとに chunks[i].img）を、網に貼って w×h の大きさで描く。m はワールド→描く先の画素の行列、zk は高さ 1 を何画素に写すか。
-   * 描いた絵は canvas の左上 w×h にある。
+   * 描いた絵は canvas の左上 w×h にある。withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描いておき、次に描くまで copyZ で canvas に写せる
+   * （高さだけをもう一回描くと、坂の板を探す重い所を二度走らせることになる）。
    */
-  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[]): void {
+  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+    if (withZ) {
+      const fb = this.zTarget();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.zArea = withZ ? [w, h] : null;
     gl.viewport(0, cv.height - h, w, h);
     // box（画面の画素の x0, y0, x1, y1）を渡されたら、その中だけを消して描く（写す側もその中しか読まない）。
     if (box) {
@@ -418,6 +442,59 @@ export class GroundGL {
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
     }
+    if (withZ) this.blit(0);
+  }
+
+  /** render の withZ で描いた地面の色（0）か高さの印（1）を、canvas の同じ所へ写す。 */
+  private blit(att: number): void {
+    const gl = this.gl, cv = this.canvas;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.zFb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0 + att);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /**
+   * いちばん最後に withZ で描いた地面の点の高さの印を canvas の左上に写し、その大きさ（w, h）を返す。
+   * そのあとにほかの層を描いていれば（canvas を描き替えたので）、写さずに null。
+   */
+  copyZ(): readonly number[] | null {
+    if (!this.zArea) return null;
+    this.blit(1);
+    return this.zArea;
+  }
+
+  /** 高さの印も描く時の描き先（色・高さの印・近さ。canvas と同じ大きさ）。 */
+  private zFb: WebGLFramebuffer | null = null;
+  private zTex: [WebGLTexture, WebGLTexture] | null = null;
+  private zDepth: WebGLRenderbuffer | null = null;
+  private zSize = [0, 0];
+  /** いちばん最後に描いた層を withZ で描いていれば、その大きさ。 */
+  private zArea: number[] | null = null;
+
+  private zTarget(): WebGLFramebuffer {
+    const gl = this.gl, cv = this.canvas;
+    if (this.zFb && this.zSize[0] === cv.width && this.zSize[1] === cv.height) return this.zFb;
+    if (!this.zFb) {
+      this.zFb = gl.createFramebuffer()!;
+      this.zTex = [gl.createTexture()!, gl.createTexture()!];
+      this.zDepth = gl.createRenderbuffer()!;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.zFb);
+    this.zTex!.forEach((t, i) => {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+    });
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.zDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, cv.width, cv.height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.zDepth);
+    this.zSize = [cv.width, cv.height];
+    return this.zFb;
   }
 
   /**

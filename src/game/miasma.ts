@@ -10,8 +10,9 @@ import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
 import { dist } from '../core/math';
-import { RING_R, RAID_RANGE } from './constants';
+import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
+import { landR } from './ring';
 import { rewardOf, sitePower, bossOf, smithyTier } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
@@ -45,8 +46,8 @@ export function miasma(g: Game, s: Site): number {
   return g.siteState[s.id]?.miasma ?? 0;
 }
 
-/** 祭壇があるか（主と番人が出て、夜に死者が湧く）。 */
-export function altarUp(g: Game, s: Site): boolean {
+/** 穢れの元（祭壇を含む）が生きているか（主と番人が出て、夜に死者が湧く）。 */
+export function sourceUp(g: Game, s: Site): boolean {
   return !s.purified && !g.siteState[s.id]?.calming;
 }
 
@@ -61,13 +62,13 @@ export function stateName(g: Game, s: Site): string {
 }
 
 /** 祭壇か穢れの元かの呼び名（設計書 §51。廃村は穢れの元、墓所と特別な場所はまだ祭壇）。 */
-export function altarName(s: Site): string {
+export function sourceName(s: Site): string {
   return s.source?.name ?? '祭壇';
 }
 
 /** 「◯◯の跡の病み死者の水車」「◯◯の祭壇」。 */
-export function altarAt(s: Site): string {
-  return `${s.name}の${altarName(s)}`;
+export function sourceTitle(s: Site): string {
+  return `${s.name}の${sourceName(s)}`;
 }
 
 /**
@@ -115,7 +116,8 @@ export function add(g: Game, s: Site, amt: number): void {
   const st = g.siteState[s.id];
   if (!st) return;
   st.miasma = Math.max(0, Math.min(MIASMA_MAX, (st.miasma ?? 0) + amt));
-  if (amt > 0 && !altarUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
+  g.wild = null; // 野の濃さ（§53）は場所の穢れから作るので、作り直させる
+  if (amt > 0 && !sourceUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
   else if (calming(g, s) && st.miasma < CLEAN_BELOW) finishPurify(g, s);
 }
 
@@ -125,7 +127,7 @@ export function onRise(g: Game, x: number, y: number): void {
     if (owned(g, s) || dist(s.x, s.y, x, y) > RISE_R) continue;
     const before = miasma(g, s);
     add(g, s, RISE_ADD);
-    if (!altarUp(g, s) && before < ALTAR_AT - RISE_ADD && miasma(g, s) >= ALTAR_AT - RISE_ADD && dist(s.x, s.y, g.body.x, g.body.y) < 2200) {
+    if (!sourceUp(g, s) && before < ALTAR_AT - RISE_ADD && miasma(g, s) >= ALTAR_AT - RISE_ADD && dist(s.x, s.y, g.body.x, g.body.y) < 2200) {
       g.addLog(`${s.name}の土が、また黒ずみはじめている。弔われない死者が多すぎる。`, 'bad');
     }
   }
@@ -133,14 +135,14 @@ export function onRise(g: Game, x: number, y: number): void {
 
 /** 人が住み直した場所（集落の輪の中）は穢れの数を動かさない。 */
 function owned(g: Game, s: Site): boolean {
-  return g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < RING_R + s.r * 0.5);
+  return g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < landR(o) + s.r * 0.5);
 }
 
 /** 夜明け：祭壇は穢れを育て、近くに生きている集落があれば少しずつ引く。 */
 export function onDawn(g: Game): void {
   for (const s of g.world.sites) {
     if (owned(g, s)) continue;
-    if (altarUp(g, s)) { add(g, s, NIGHT_ADD); continue; }
+    if (sourceUp(g, s)) { add(g, s, NIGHT_ADD); continue; }
     if (g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < NEAR_R)) add(g, s, -NEAR_SUB);
   }
 }
@@ -154,20 +156,21 @@ export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, 
   st.calming = true;
   // 砕けば、いったん祭壇の境目より下まで下がる（濃い場所ほど、仕上げの弔いが多く要る）。
   st.miasma = Math.max(0, Math.min(ALTAR_AT - 1, (st.miasma ?? 0) - BREAK_SUB));
+  g.wild = null; // 野の濃さ（§53）も作り直させる
   g.flowDirty = true;
-  g.play('bell_dawn', s.altarX, s.altarY);
+  g.play('bell_dawn', s.sourceX, s.sourceY);
   g.shake = Math.max(g.shake, 0.4);
-  g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
+  g.addFx({ kind: 'heal', x: s.sourceX, y: s.sourceY, z: 10, life: 2 });
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
-  const what = `${s.name}の${altarName(s)}`, q = quell(s);
+  const what = `${s.name}の${sourceName(s)}`, q = quell(s);
   if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${q.did}。`, 'good', true);
   else g.addLog(`${what}を${q.did}。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${what}が${q.done}`);
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
   if (!by || near) {
-    g.banner = { text: `${altarName(s)}を${q.did}`, sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
+    g.banner = { text: `${sourceName(s)}を${q.did}`, sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
     g.addLog(`${s.name}の土には、まだ穢れが残っている（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, 'info');
   }
 }
@@ -192,7 +195,7 @@ export function finishPurify(g: Game, s: Site): void {
   Funeral.startRegrow(g, s);
   // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
-  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) Funeral.addKnightCorpse(g, s.altarX + 16, s.altarY + 8);
+  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) Funeral.addKnightCorpse(g, s.sourceX + 16, s.sourceY + 8);
   const k = g.body;
   const here = !k.dead && dist(k.x, k.y, s.x, s.y) < s.r + 300;
   let sub = `${s.name}は鎮まった。住民が資材を拾いに来られる。`;
@@ -295,7 +298,7 @@ export function placeBones(g: Game): void {
     if (s.purified) continue;
     if (s.kind === 'ruin') {
       const n = rng.int(6, 10);
-      const spots = g.world.anchors.filter((a) => a.site === s.id && (a.kind === 'door' || a.kind === 'square' || a.kind === 'altar'))
+      const spots = g.world.anchors.filter((a) => a.site === s.id && (a.kind === 'door' || a.kind === 'square' || a.kind === 'source'))
         .map((a) => ({ x: a.x, y: a.y, dir: a.dir, front: a.kind === 'door', w: a.kind === 'door' ? 1 : 2 }));
       put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, n, s.town) : n, s.town);
     } else if (s.kind === 'graveyard') {
@@ -358,7 +361,7 @@ export function cleanse(g: Game, s: Site, by: Resident | null): void {
 /** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れが残る場所（濃い順）。 */
 export function cleanseTarget(g: Game, s: Settlement, except: Set<number> = new Set()): Site | undefined {
   return g.world.sites
-    .filter((o) => !altarUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
+    .filter((o) => !sourceUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
     .sort((a, b) => miasma(g, b) + bonesOf(g, b).length * 3 - (miasma(g, a) + bonesOf(g, a).length * 3))[0];
 }
 
@@ -402,7 +405,7 @@ export function lordPower(g: Game, s: Site): number {
 export function assaultTarget(g: Game, s: Settlement, power: number): Site | undefined {
   const need = (o: Site) => (dist(o.x, o.y, s.x, s.y) < RAID_RANGE ? 2 : 0) + miasma(g, o) / 100 - dist(o.x, o.y, s.x, s.y) / 2000;
   return g.world.sites
-    .filter((o) => altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R && lordPower(g, o) <= power)
+    .filter((o) => sourceUp(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R && lordPower(g, o) <= power)
     .sort((a, b) => need(b) - need(a))[0];
 }
 
