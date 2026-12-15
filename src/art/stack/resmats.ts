@@ -115,7 +115,7 @@ export function garbOf(l: Look): Garb3 {
 }
 
 /**
- * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
+ * 体つき（設計書 §54）：職業ごとの背丈・肩幅・胴の厚み・腕と脚の太さ。身なりと合わせて、遠目の形で職業が分かるようにする。
  * 性別と年齢の体つきの上に重ね、同じ職業なら誰でも同じ（人ごとの差は付けない）。子どもは務めがないので、どれも重ねない。
  */
 export interface Frame {
@@ -129,16 +129,29 @@ export interface Frame {
   deep: number;
   /** 腕の太さの倍。 */
   arm: number;
+  /** 脚の太さの倍。 */
+  thigh: number;
 }
-const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1 };
-// 表にない職業を作れないよう、すべての職業に答える。まだ体つきを決めていない職業は PLAIN。
+const PLAIN: Frame = { leg: 0, torso: 0, wide: 1, deep: 1, arm: 1, thigh: 1 };
+// 表にない職業を作れないよう、すべての職業に答える。騎士（騎士の体で描く）と務めのない人は既定の体。
+// 前かがみ・腰を落とすなどの姿勢の癖は、ここに入れると横たわる姿にもかかるので、立つ・歩く姿だけに付ける resgear.ts の posture に置く。
 const FRAMES: Record<Job, Frame> = {
-  farmer: PLAIN, gatherer: PLAIN, hunter: PLAIN, carpenter: PLAIN, herbalist: PLAIN, peddler: PLAIN, bellringer: PLAIN, exorcist: PLAIN, knight: PLAIN, none: PLAIN,
-  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3 }, // 炉の前の厚い胸と太い腕
-  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88 }, // 細く背が高く、背筋が伸びる
-  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
-  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85 }, // 痩せて、立つ・歩く時は背を丸める（resgear の rigGrave）
+  knight: PLAIN, none: PLAIN,
+  blacksmith: { leg: -0.3, torso: 0, wide: 1.25, deep: 1.2, arm: 1.3, thigh: 1 }, // 炉の前の厚い胸と太い腕
+  priest: { leg: 1.2, torso: 0.9, wide: 0.82, deep: 0.88, arm: 0.88, thigh: 1 }, // 細く背が高く、背筋が伸びる
+  watchman: { leg: 0.5, torso: 0.5, wide: 1.15, deep: 1.12, arm: 1.15, thigh: 1 }, // 大柄でがっしり（§26 F：見張りの体は大きい）
+  gravekeeper: { leg: 0, torso: -0.3, wide: 0.8, deep: 0.85, arm: 0.85, thigh: 1 }, // 痩せて、立つ・歩く時は背を丸める（resgear の posture）
+  farmer: { leg: -0.5, torso: -0.2, wide: 1.12, deep: 1.12, arm: 1.1, thigh: 1.22 }, // 畑で踏ん張る、ずんぐりした体と太い脚
+  gatherer: { leg: 0, torso: 0, wide: 1.06, deep: 1.04, arm: 1.28, thigh: 1 }, // 斧を振る太い腕。立つ・歩く時は少し前かがみ（resgear の posture）
+  hunter: { leg: 0.7, torso: 0.2, wide: 0.9, deep: 0.88, arm: 0.95, thigh: 0.92 }, // 細身でやや背が高い。立つ・歩く時は腰を少し落とす（resgear の posture）
+  carpenter: { leg: 0, torso: 0.1, wide: 1.06, deep: 1.22, arm: 1.12, thigh: 1.05 }, // 中背で、木を担ぐ厚い胴
+  herbalist: { leg: -0.6, torso: -0.3, wide: 0.86, deep: 0.86, arm: 0.86, thigh: 0.9 }, // 小柄で細い
+  peddler: { leg: 0, torso: 0, wide: 1.02, deep: 1, arm: 1, thigh: 1.06 }, // 中背。背負子の重みで、立つ・歩く時は前かがみ（resgear の posture）
+  bellringer: { leg: 0, torso: 0, wide: 1.04, deep: 1.06, arm: 1.15, thigh: 1 }, // 綱を引く腕。立つ・歩く時は肩が丸い（resgear の posture）
+  exorcist: { leg: 0.8, torso: 0.6, wide: 0.86, deep: 0.86, arm: 0.88, thigh: 0.95 }, // 細く背が高く、背筋が伸びる（司祭より少し低く、外套で輪郭が違う）
 };
+/** 背に負う物（籠・背負子・矢筒）を、胴の厚みで背の面が前後した分だけ動かす量（既定の体の背の面は 1.8 ほど後ろ）。物の大きさは変えない。 */
+export const backShift = (F: Frame): number => -1.8 * (F.deep - 1);
 export function frameOf(l: Look): Frame {
   return l.age === 'child' ? PLAIN : FRAMES[l.job];
 }
