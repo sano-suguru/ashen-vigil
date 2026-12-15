@@ -77,7 +77,13 @@ export const G_OLDROAD = 16;
 export const FIELD_AT = 0.6;
 /** 古い畑の跡の広がりを決めるノイズ（0..1）。地面の描画も、畝を畑の縁で薄れさせるのに同じ値を使う。 */
 export function fieldNoise(x: number, y: number, seed: number): number {
-  return fbm(x / 260, y / 260, seed + 33, 3);
+  return fbm(x / FIELD_SCALE, y / FIELD_SCALE, seed + 33, 3);
+}
+const FIELD_SCALE = 260;
+/** fieldNoise と同じ値を、一行ずつ走る繰り返しで速く引く（at に x・y をそのまま渡す）。 */
+export function fieldNoiseRow(seed: number): { at(x: number, y: number): number } {
+  const f = new RowFbm(seed + 33, 3);
+  return { at: (x, y) => f.at(x / FIELD_SCALE, y / FIELD_SCALE) };
 }
 
 /** グリッドの通行状態。 */
@@ -2345,7 +2351,7 @@ export class World {
 
   private paintGround(roads: { x: number; y: number }[][], oldRoads: { x: number; y: number }[][]): void {
     const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
-    const fField = new RowFbm(this.seed + 33, 3), fWood = new RowFbm(this.seed + 21, 3), fGlade = new RowFbm(this.seed + 25, 3); // fField は fieldNoise と同じ値
+    const fField = fieldNoiseRow(this.seed), fWood = new RowFbm(this.seed + 21, 3), fGlade = new RowFbm(this.seed + 25, 3);
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
         const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
@@ -2353,7 +2359,7 @@ export class World {
         let g = BASE[b] ?? G_GRASS;
         // 農地には、捨てられた畑の跡と、ところどころの林。
         if (b === B_FARM) {
-          if (fField.at(x / 260, y / 260) > FIELD_AT) g = G_FIELD;
+          if (fField.at(x, y) > FIELD_AT) g = G_FIELD;
           else if (fWood.at(x / 300, y / 300) > 0.66) g = G_FOREST;
         }
         if (b === B_FOREST && fGlade.at(x / 200, y / 200) < 0.3) g = G_GRASS; // 森の中の空き地

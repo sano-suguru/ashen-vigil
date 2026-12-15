@@ -1036,16 +1036,16 @@ export class WaterField {
   }
 }
 
-/** 二乗距離の変換（Felzenszwalb）。f は 0（水）か大きな値で、二乗距離（マスの単位）に置き換わる。 */
 /** f の四角（両端を含む）の中だけで距離変換する。四角の外は変えない。 */
-function edt2dBox(f: Float64Array, W: number, x0: number, y0: number, x1: number, y1: number): void {
+export function edt2dBox(f: Float64Array, W: number, x0: number, y0: number, x1: number, y1: number): void {
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sub = new Float64Array(bw * bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) sub[x + y * bw] = f[x0 + x + (y0 + y) * W];
   edt2d(sub, bw, bh);
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) f[x0 + x + (y0 + y) * W] = sub[x + y * bw];
 }
 
-function edt2d(f: Float64Array, W: number, H: number): void {
+/** 二乗距離の変換（Felzenszwalb）。f は 0（水）か大きな値で、二乗距離（マスの単位）に置き換わる。 */
+export function edt2d(f: Float64Array, W: number, H: number): void {
   const n = Math.max(W, H);
   const buf = new Float64Array(n), out = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   const pass = (len: number) => {

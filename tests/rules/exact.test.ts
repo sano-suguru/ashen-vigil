@@ -1,0 +1,79 @@
+// 世界づくりを速くするための置き換えが、元の求め方と寸分違わない値を返すこと（違えば、同じシードで世界が変わる）。
+// hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
+import { describe, expect, test } from 'vitest';
+import { hypot } from '../../src/core/math';
+import { Rng } from '../../src/core/rng';
+import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
+import { edt2d, edt2dBox } from '../../src/world/water';
+import { newGame } from '../helpers/game';
+
+describe('二つの値の hypot', () => {
+  test('端の値（0・-0・無限・NaN・とても小さい値・とても大きい値・同じ値）で Math.hypot と同じ', () => {
+    const vals = [0, -0, 1, -1, 3, 4, 0.1, 1e-200, 1e-320, 5e-324, 1e308, -1e308, Infinity, -Infinity, NaN];
+    for (const a of vals) for (const b of vals) expect(Object.is(hypot(a, b), Math.hypot(a, b)), `${a}, ${b}`).toBe(true);
+  });
+
+  test('いろいろな大きさの値で Math.hypot と同じ', () => {
+    const rng = new Rng(11);
+    for (let i = 0; i < 200000; i++) {
+      const a = (rng.next() - 0.5) * 10 ** rng.range(-4, 8), b = i % 7 === 0 ? -a : (rng.next() - 0.5) * 10 ** rng.range(-4, 8);
+      if (!Object.is(hypot(a, b), Math.hypot(a, b))) expect([a, b, hypot(a, b)]).toEqual([a, b, Math.hypot(a, b)]);
+    }
+  });
+});
+
+describe('k 番目の値を選ぶ', () => {
+  test('並べ替えた配列の k 番目と同じ（同じ値が多い時・並んだ時も）', () => {
+    const rng = new Rng(5);
+    for (const make of [() => rng.next(), () => Math.floor(rng.next() * 4), () => 1]) {
+      const src = Float64Array.from({ length: 2001 }, make);
+      const sorted = Float64Array.from(src).sort();
+      for (const k of [0, 1, 500, 1000, 1999, 2000]) expect(selectKth(Float64Array.from(src), k)).toBe(sorted[k]);
+      const asc = Float64Array.from(sorted);
+      expect(selectKth(asc, 777)).toBe(sorted[777]);
+    }
+  });
+});
+
+describe('円の中の土地の種類', () => {
+  test('行ごとの数の表から数えても、円の中の点を一つずつ数えた時と同じ種類と割合', () => {
+    const t = newGame().world.terrain;
+    // 元の求め方：TCELL おきに円の中の点を取り、落ちたマスの種類を数える。
+    const slow = (x: number, y: number, r: number) => {
+      const cnt = [0, 0, 0, 0, 0, 0];
+      for (let dy = -r; dy <= r; dy += TCELL)
+        for (let dx = -r; dx <= r; dx += TCELL) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const tx = Math.floor((x + dx) / TCELL), ty = Math.floor((y + dy) / TCELL);
+          if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
+          cnt[t.cb[tx + ty * TW]]++;
+        }
+      let best = 0, all = 0;
+      for (let i = 0; i < 6; i++) all += cnt[i];
+      for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
+      return { biome: best, share: all ? cnt[best] / all : 0 };
+    };
+    const rng = new Rng(3);
+    for (let i = 0; i < 3000; i++) {
+      // 世界の外にはみ出す円と、マスの境目にちょうど乗る中心も混ぜる。
+      const x = i % 5 === 0 ? Math.round(rng.range(-300, TW * TCELL + 300) / TCELL) * TCELL : rng.range(-300, TW * TCELL + 300);
+      const y = i % 5 === 0 ? Math.round(rng.range(-300, TH * TCELL + 300) / TCELL) * TCELL : rng.range(-300, TH * TCELL + 300);
+      const r = [10, 16, 200, 330, 700][i % 5];
+      expect(t.biomeShare(x, y, r), `${x}, ${y}, ${r}`).toEqual(slow(x, y, r));
+    }
+  });
+});
+
+describe('四角の中だけの距離変換', () => {
+  test('四角の外に 0 がなく、四角の中の値が外の値より遠くない時、世界全体で変換した四角の中の値と同じ', () => {
+    const W = 120, H = 80, x0 = 20, y0 = 10, x1 = 90, y1 = 60;
+    const rng = new Rng(9);
+    const f = new Float64Array(W * H).fill(1e9);
+    // 0 は四角の一つ内側の輪より内にだけ置く（湖と、それを囲む余白の形）。
+    for (let i = 0; i < 40; i++) f[Math.floor(rng.range(x0 + 1, x1)) + Math.floor(rng.range(y0 + 1, y1)) * W] = 0;
+    const whole = Float64Array.from(f), box = Float64Array.from(f);
+    edt2d(whole, W, H);
+    edt2dBox(box, W, x0, y0, x1, y1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(box[x + y * W]).toBe(whole[x + y * W]);
+  });
+});

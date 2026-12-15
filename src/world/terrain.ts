@@ -88,19 +88,20 @@ export class Terrain {
 
   /** 川と湖ができた後：水の近さと低さで湿り気を足し、土地の種類を決める。 */
   classify(riverDist: (x: number, y: number) => number): void {
+    this.rowCount = null;
     const N = TW * TH, mods = this.mods;
     for (let i = 0; i < N; i++) {
       const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
       const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（sorted が写しを作り、選ぶたびに写しを入れ替える）。
+    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf が写しを作り、選ぶたびに写しを入れ替える）。
     const q = (s: Float64Array, p: number) => {
       if (!s.length) return 1;
       return selectKth(s, Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length))));
     };
-    const sorted = (arr: ArrayLike<number>) => Float64Array.from(arr);
-    const all = sorted(this.h);
+    const copyOf = (arr: ArrayLike<number>) => Float64Array.from(arr);
+    const all = copyOf(this.h);
     const highP = Math.min(0.3, 0.14 + mods.highShare);
     this.highLevel = q(all, 1 - highP);
     // 崖は高地の始まりより上の、二本の等高線。
@@ -110,7 +111,7 @@ export class Terrain {
     const swampScore: number[] = [];
     for (let i = 0; i < N; i++) if (this.h[i] < this.highLevel && this.h[i] < medH) swampScore.push(this.m[i] - this.h[i] * 0.6);
     const swampP = Math.max(0.03, 0.09 + mods.swampShare);
-    const swampCut = q(sorted(swampScore), 1 - (swampP * N) / Math.max(1, swampScore.length));
+    const swampCut = q(copyOf(swampScore), 1 - (swampP * N) / Math.max(1, swampScore.length));
     const rest: number[] = [];
     for (let i = 0; i < N; i++) {
       const h = this.h[i];
@@ -120,9 +121,9 @@ export class Terrain {
       rest.push(this.m[i]);
     }
     const ashP = Math.max(0.04, 0.11 + mods.ashShare), forestP = 0.22 + mods.forestShare;
-    const restSorted = sorted(rest);
-    const ashCut = q(restSorted, (ashP * N) / Math.max(1, rest.length));
-    const forestCut = q(restSorted, 1 - (forestP * N) / Math.max(1, rest.length));
+    const restCopy = copyOf(rest);
+    const ashCut = q(restCopy, (ashP * N) / Math.max(1, rest.length));
+    const forestCut = q(restCopy, 1 - (forestP * N) / Math.max(1, rest.length));
     for (let i = 0; i < N; i++) {
       if (this.cb[i] !== 255) continue;
       this.cb[i] = this.m[i] <= ashCut ? B_ASH : this.m[i] >= forestCut ? B_FOREST : B_FARM;
@@ -182,11 +183,11 @@ export class Terrain {
    * 種類ごとの、行の頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
    * 円の一行ぶんを引き算一つで数えるため。cb を塗り替えたら捨てる。
    */
-  private rowCount: Int32Array[] | null = null;
+  private rowCount: Uint16Array[] | null = null;
 
-  private counts(): Int32Array[] {
+  private counts(): Uint16Array[] {
     if (this.rowCount) return this.rowCount;
-    const rc = Array.from({ length: 6 }, () => new Int32Array((TW + 1) * TH));
+    const rc = Array.from({ length: 6 }, () => new Uint16Array((TW + 1) * TH)); // 一行の数は TW を超えない
     for (let ty = 0; ty < TH; ty++) {
       const o = ty * (TW + 1);
       for (let tx = 0; tx < TW; tx++) {
@@ -231,7 +232,7 @@ export class Terrain {
 }
 
 /** a を入れ替えて、小さい方から k 番目（0 から）の値を返す（並べた時の a[k]）。 */
-function selectKth(a: Float64Array, k: number): number {
+export function selectKth(a: Float64Array, k: number): number {
   let lo = 0, hi = a.length - 1;
   while (hi > lo) {
     const mid = (lo + hi) >> 1;
