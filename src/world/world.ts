@@ -18,7 +18,7 @@ import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWA
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
-import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
+import { planTown, doorRot, HOUSE_R, STREET_HALF, onTownStreet, type TownPlan } from './town';
 import { segDistance, growCluster, type Seg, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
@@ -1651,11 +1651,12 @@ export class World {
     // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
     // street：町の跡の通りと広場（道の色に塗った所）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
-    const okAt = (x: number, y: number, street?: Site): boolean => {
+    // 通りと広場は形から見る（場所の円の内でも、外から来る道は道のまま）。
+    const okAt = (x: number, y: number, street?: TownPlan): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
       if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
       const g = this.groundAt(x, y);
-      if (g === G_ROAD && street && dist(x, y, street.x, street.y) < street.r) { /* 町の跡の通り・広場 */ }
+      if (g === G_ROAD && street && onTownStreet(street, x, y)) { /* 町の跡の通り・広場 */ }
       else if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 40)) return false;
@@ -1678,7 +1679,9 @@ export class World {
       if (!s?.source || !a || !mark) continue;
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
-      const free1 = (x: number, y: number) => okAt(x, y, s) && !under.has(this.cellOf(x, y));
+      const free1 = (x: number, y: number) => okAt(x, y, t) && !under.has(this.cellOf(x, y));
+      // 建物（蔵・鐘の台・閉ざした家）は通りと広場に建てない（歩けなくなり、通りを塞ぐ。穢れの元の前の、主の立つ所も塞ぐ）。
+      const freeSolid = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
       // 鐘の台だけは綱の垂れる側（+y）を外へ向ける（綱を握った骸は台の外に倒れ、穢れの元の側には横たわる場所がない）。
       // 閉ざした家は、寝床の骸の絵と向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
@@ -1715,9 +1718,9 @@ export class World {
           // 人の背丈ほどの建物なので、回した形の縁がどこも空いた所に建てる（家の跡・目印・道に食い込ませない）。
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
           const r = solidRot(x, y, thing), clear = solidClear(thing);
-          if (shedOutline(x, y, r, solid.r).some(([px, py]) => !free1(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !free1(px, py))) return false;
+          if (shedOutline(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py))) return false;
           // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように）。
-          if (thing === 'granary' && !free1(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
+          if (thing === 'granary' && !freeSolid(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
           const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
@@ -2442,8 +2445,7 @@ export class World {
           const k = gx + gy * GRID_W;
           if (this.ground[k] !== G_RUIN) continue;
           const x = gx * CELL + 4, y = gy * CELL + 4;
-          const sq = dist(x, y, t.square.x, t.square.y) < t.square.r || (t.market != null && dist(x, y, t.market.x, t.market.y) < t.market.r);
-          if (sq || t.streets.some((st) => segDistance(x, y, st) < STREET_HALF + 1)) this.ground[k] = G_ROAD;
+          if (onTownStreet(t, x, y)) this.ground[k] = G_ROAD;
         }
     }
     this.paintHoly();

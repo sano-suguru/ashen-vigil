@@ -1,13 +1,16 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：倒れた騎士・逃げ遅れた者・最後の守り・倒れた荷車・手向けの跡・花の咲いた草むら。
-// アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない。
+// アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない（穢れの元の跡は、町の跡の通りと広場にも置く）。
 import { describe, expect, test } from 'vitest';
-import { World, G_ROAD } from '../../src/world/world';
+import { World, G_ROAD as G_ROAD_ } from '../../src/world/world';
+import { onTownStreet } from '../../src/world/town';
 import { SCENES, placeScenes, type SceneCtx, type SceneItem, type PlacedScene } from '../../src/world/scenes';
 import { Rng } from '../../src/core/rng';
 import { WeightedBag } from '../../src/world/place';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL as CELL_, GRID_W as GRID_W_ } from '../../src/game/constants';
 import { worldsWithCause } from '../helpers/worlds';
 
+// 場面の物と物を突き合わせる重い繰り返しで使うので、手元に写す（CLAUDE.md）。
+const G_ROAD = G_ROAD_, CELL = CELL_, GRID_W = GRID_W_;
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);
 
@@ -44,9 +47,9 @@ describe('場面の置き場所', () => {
       for (const it of w.sceneItems) {
         const road = w.ground[Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W] === G_ROAD;
         if (atSource.has(it.scene)) {
-          // 町の跡の外の道（本物の道）には置かない。
-          const site = w.sites[it.site];
-          if (road) { onStreet++; expect(site && Math.hypot(it.x - site.x, it.y - site.y)).toBeLessThan(site.r); }
+          // 町の跡の外から来る道（本物の道）には置かない。
+          const town = w.towns.find((t) => t.siteId === it.site);
+          if (road) { onStreet++; expect(!!town && onTownStreet(town, it.x, it.y)).toBe(true); }
         } else expect(road).toBe(false);
         for (const p of w.props) if (p.kind === 'ruin' && !p.hidden) expect(Math.hypot(p.x - it.x, p.y - it.y)).toBeGreaterThanOrEqual(20);
       }

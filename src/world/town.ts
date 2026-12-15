@@ -25,6 +25,13 @@ export interface Lot {
   house: boolean;
 }
 
+/** (x, y) が町の跡の通りか広場（市）の上か（地面を道の色に塗る所）。 */
+export function onTownStreet(t: TownPlan, x: number, y: number): boolean {
+  if (Math.hypot(x - t.square.x, y - t.square.y) < t.square.r) return true;
+  if (t.market != null && Math.hypot(x - t.market.x, y - t.market.y) < t.market.r) return true;
+  return t.streets.some((st) => segDistance(x, y, st) < STREET_HALF + 1);
+}
+
 export interface TownPlan {
   siteId: number;
   kind: TownKind;
@@ -534,7 +541,7 @@ function ferryLane(
   // 避ける物：聖堂の跡・目印・広場と市（骨や場面の寄る所を道が横切らない）・桟橋の陸の端の杭。
   const sx = -Math.sin(land), sy = Math.cos(land), lx = landing.x + Math.cos(land) * PIER_LAND, ly = landing.y + Math.sin(land) * PIER_LAND;
   const blocks = [
-    // 目印のまわりは、家の区画と同じく空ける（穢れの元の前の場面（蔵・骸）の建つ所。道が脇を通ると建たなかった）。
+    // 目印のまわりは、家の区画と同じく空ける（穢れの元の前の場面の蔵・鐘の台は通りに建てないので、道が脇を通ると建たない）。
     { x: chapel.x, y: chapel.y, r: CHAPEL_CLEAR }, { x: mark.x, y: mark.y, r: MARK_CLEAR },
     { x: square.x, y: square.y, r: square.r + STREET_HALF }, ...(market ? [{ x: market.x, y: market.y, r: market.r + STREET_HALF }] : []),
     ...[1, -1].map((k) => ({ x: lx + sx * PIER_HALF_W * k, y: ly + sy * PIER_HALF_W * k, r: STREET_HALF + 4 })),
