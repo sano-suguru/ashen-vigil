@@ -97,15 +97,17 @@ export function update(g: Game, dt: number): void {
   // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
   const sx: number[] = [], sy: number[] = [], sr: number[] = [];
   for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); sr.push(landR(s) + 20); }
-  const nearLiving = (x: number, y: number): boolean => {
+  /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
+  const ringOf = (x: number, y: number): number => {
     for (let i = 0; i < sx.length; i++) {
       // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
       const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
-      if (dist(x, y, sx[i], sy[i]) < R) return true;
+      if (dist(x, y, sx[i], sy[i]) < R) return i;
     }
-    return false;
+    return -1;
   };
+  const nearLiving = (x: number, y: number): boolean => ringOf(x, y) >= 0;
   const nav = g.world.nav, w = g.world, FREE = N_FREE;
   let rot = false;
   for (const a of g.animals) {
@@ -126,7 +128,7 @@ export function update(g: Game, dt: number): void {
       a.state = 'run';
       a.t = 1;
       a.anim += dt * 10;
-      // 真ん中まで寄せず、立てるマスに入った所で止まる（群れがそろって塞がれても、一点に重ならない）。
+      // 真ん中まで寄せず、立てるマスに入ればこの扱いを抜ける（群れがそろって塞がれても、一点に重ならない）。抜けた後も 1 秒ほどは同じ向きに走る。
       const m = Math.min(step, d);
       a.x += (a.vx / RUN[a.kind]) * m;
       a.y += (a.vy / RUN[a.kind]) * m;
@@ -151,12 +153,10 @@ export function update(g: Game, dt: number): void {
     }
     // 集落の輪の内に入ってしまった獣（輪が広がった・塞がったマスから出た先が輪の内）は、輪の内への一歩がすべて断られて足踏みし続けるので、
     // 真ん中から逃げるように輪の外へ歩かせ、出るまでは輪の内でも歩ける。
-    let inside = false;
-    for (let i = 0; i < sx.length; i++) {
-      const R = sr[i];
-      if (Math.abs(a.x - sx[i]) >= R || Math.abs(a.y - sy[i]) >= R) continue;
-      const d = dist(a.x, a.y, sx[i], sy[i]);
-      if (d < R) { threatX += (a.x - sx[i]) / (d || 1); threatY += (a.y - sy[i]) / (d || 1); threat = true; inside = true; }
+    const ring = ringOf(a.x, a.y), inside = ring >= 0;
+    if (inside) {
+      const d = dist(a.x, a.y, sx[ring], sy[ring]);
+      threatX += (a.x - sx[ring]) / (d || 1); threatY += (a.y - sy[ring]) / (d || 1); threat = true;
     }
     // 向きは、速さを変えた時だけ求め直す（同じ速さなら同じ向き）。
     let turned = false;
