@@ -148,4 +148,31 @@ describe('屍者の歩み', () => {
     run(g, 4, { each: () => { z.burnT = 0; west = Math.min(west, z.x); } });
     expect(west, '内（西）へ降りていない').toBeGreaterThan(p.x - CELL / 2);
   });
+
+  test('斜めに走る柵（マスは階段状）の上の屍者も、すぐ外が塞がっていても、内へは降りず外へ置き直される', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    // 集落の真ん中から斜め（45 度ほど）の向きにある柵のマス。
+    let k = -1, ba = Infinity;
+    g.world.navOwner.forEach((o, i) => {
+      if (g.world.nav[i] !== N_WALL || !isWall(g.building(o)?.type ?? 'house') || g.building(o)?.sid !== s.id) return;
+      const c = cellCenter(i), a = Math.abs(Math.abs(Math.atan2(c.y - s.y, c.x - s.x)) - Math.PI / 4);
+      if (a < ba) { ba = a; k = i; }
+    });
+    const c = cellCenter(k), d0 = Math.hypot(c.x - s.x, c.y - s.y);
+    // すぐ外（真ん中から遠い隣のマス）の空いたマスを塞ぐ（木や岩）。
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const n = k + dx + dy * GRID_W, q = cellCenter(n);
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > d0) g.world.nav[n] = N_BLOCK;
+    }
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id;
+    let inner = Infinity;
+    run(g, 3, { each: () => { z.burnT = 0; inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y)); } });
+    expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
+    expect(g.world.nav[g.world.cellOf(z.x, z.y)], '柵から降りた').toBe(N_FREE);
+  });
 });
