@@ -1,5 +1,6 @@
-# PR ごとの確かめ。二つのジョブを並べて走らせる。
-#   check：型チェックと速いテスト（規則の確かめと通しの流れ）。main の保護（ルールセット）がこれを必須にし、main より遅れた PR はマージできない。
+# PR ごとの確かめ。ジョブを並べて走らせる。
+#   check：型チェック（typecheck）と速いテスト（fast。規則の確かめと通しの流れ）が全部通ったかをまとめる。main の保護（ルールセット）がこれを必須にし、
+#          main より遅れた PR はマージできない。ほかの PR が入るたびに遅れた PR は check をやり直すので、速いテストは 4 台に分けて同時に走らせ、待ちを短くする。
 #   slow：多くのシードでの約束と長く流すテスト（tests/seeds・tests/long）。負荷の上限が GitHub の機械で揺れずに通るかを見ている間は、必須にしない。
 #         測った負荷と上限は、実行の要約（Summary）に表で出る（tests/helpers/cpu.ts の recordLoad）。文書だけの PR でも走るが、必須でないので止めはしない。
 name: Check
@@ -16,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  typecheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,7 +27,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+
+  fast:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # 必須の確かめはこの名前で登録してある。前のジョブが落ちると、always() がなければこのジョブは飛ばされ、
+  # 飛ばされた必須の確かめは通った扱いになるので、結果を自分で見て落とす。
+  check:
+    needs: [typecheck, fast]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [ "${{ needs.typecheck.result }}" = success ] && [ "${{ needs.fast.result }}" = success ] || { echo "typecheck: ${{ needs.typecheck.result }} / fast: ${{ needs.fast.result }}"; exit 1; }
 
   slow:
     runs-on: ubuntu-latest
