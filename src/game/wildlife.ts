@@ -11,8 +11,9 @@ import { animalMul } from './character';
 import { landR as landR_ } from './ring';
 import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 import { detailFocus } from './life';
+import { standCell as standCell_, cellCenter as cellCenter_ } from '../world/nav';
 // 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
-const dist = dist_, landR = landR_;
+const dist = dist_, landR = landR_, standCell = standCell_, cellCenter = cellCenter_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
@@ -96,15 +97,17 @@ export function update(g: Game, dt: number): void {
   // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
   const sx: number[] = [], sy: number[] = [], sr: number[] = [];
   for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); sr.push(landR(s) + 20); }
-  const nearLiving = (x: number, y: number): boolean => {
+  /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
+  const ringOf = (x: number, y: number): number => {
     for (let i = 0; i < sx.length; i++) {
       // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
       const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
-      if (dist(x, y, sx[i], sy[i]) < R) return true;
+      if (dist(x, y, sx[i], sy[i]) < R) return i;
     }
-    return false;
+    return -1;
   };
+  const nearLiving = (x: number, y: number): boolean => ringOf(x, y) >= 0;
   const nav = g.world.nav, w = g.world, FREE = N_FREE;
   let rot = false;
   for (const a of g.animals) {
@@ -114,6 +117,23 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     if ((Math.abs(a.x - fx) > FAR || Math.abs(a.y - fy) > FAR) && !hunted.includes(a.id)) continue;
+    // 足元が塞がった（水が上がった・物が建った）獣は、どの向きへも一歩目が塞がれて足踏みし続けるので、いちばん近い立てるマスへまっすぐ出る。
+    if (nav[w.cellOf(a.x, a.y)] !== FREE) {
+      const out = standCell(w, a.x, a.y);
+      if (out < 0) continue;
+      const c = cellCenter(out), d = dist(a.x, a.y, c.x, c.y), step = RUN[a.kind] * dt;
+      a.vx = ((c.x - a.x) / (d || 1)) * RUN[a.kind];
+      a.vy = ((c.y - a.y) / (d || 1)) * RUN[a.kind];
+      a.heading = Math.atan2(a.vy, a.vx);
+      a.state = 'run';
+      a.t = 1;
+      a.anim += dt * 10;
+      // 真ん中まで寄せず、立てるマスに入ればこの扱いを抜ける（群れがそろって塞がれても、一点に重ならない）。抜けた後も 1 秒ほどは同じ向きに走る。
+      const m = Math.min(step, d);
+      a.x += (a.vx / RUN[a.kind]) * m;
+      a.y += (a.vy / RUN[a.kind]) * m;
+      continue;
+    }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。
@@ -130,6 +150,13 @@ export function update(g: Game, dt: number): void {
       if (Math.abs(x - a.x) >= 100 || Math.abs(a.y - y) >= 100) continue;
       const d = dist(a.x, a.y, x, y);
       if (d < 100) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+    }
+    // 集落の輪の内に入ってしまった獣（輪が広がった・塞がったマスから出た先が輪の内）は、輪の内への一歩がすべて断られて足踏みし続けるので、
+    // 真ん中から逃げるように輪の外へ歩かせ、出るまでは輪の内でも歩ける。
+    const ring = ringOf(a.x, a.y), inside = ring >= 0;
+    if (inside) {
+      const d = dist(a.x, a.y, sx[ring], sy[ring]);
+      threatX += (a.x - sx[ring]) / (d || 1); threatY += (a.y - sy[ring]) / (d || 1); threat = true;
     }
     // 向きは、速さを変えた時だけ求め直す（同じ速さなら同じ向き）。
     let turned = false;
@@ -159,9 +186,9 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const sp = w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
-      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
+      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && (inside || !nearLiving(nx, a.y))) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
-      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
+      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && (inside || !nearLiving(a.x, ny))) a.y = ny;
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);

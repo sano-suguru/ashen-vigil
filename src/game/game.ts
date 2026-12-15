@@ -20,6 +20,8 @@ import type { UndeadKind } from '../art/kinds';
 import type { Weapon } from './height';
 import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
+import type { Wards } from './holywards';
+import * as Holy from './holy';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
@@ -124,7 +126,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 84;
+export const SAVE_VERSION = 86;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -500,6 +502,9 @@ export class Game {
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
+  /** 聖都の区画（骨組みから作る。保存しない。holywards.ts）と、住民を一人ずつ動かしている区画（holy.ts。保存しない）。 */
+  holyWards: Wards | null = null;
+  holyLive = new Set<number>();
   detailT = 0;
   fx: Fx[] = [];
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の確率を引いた住民。保存しない。 */
@@ -984,6 +989,7 @@ export class Game {
     Village.update(this, dt);
     tm?.mark('集落');
     Residents.update(this, dt);
+    Holy.update(this, dt);
     Residents.landShots(this, dt);
     Downed.update(this, dt);
     Hands.update(this, dt);
@@ -1093,6 +1099,7 @@ export class Game {
     this.boneSkip.clear();
     this.boneAim.clear();
     Residents.onDawn(this);
+    Holy.onDawn(this);
     Downed.onDawn(this);
     tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);
@@ -1177,7 +1184,7 @@ export class Game {
    * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
    */
   checkFall(s?: Settlement): void {
-    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34）。
+    // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34・§56）。
     if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
     if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {

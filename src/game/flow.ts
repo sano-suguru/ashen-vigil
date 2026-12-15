@@ -327,7 +327,8 @@ function onDawn(g: Game, f: FlowState): void {
 
 
 function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
-  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s);
+  // 聖都には身を寄せない（主人公はまだ聖都に住まない。設計書 §13・§56）。
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && !o.holy && o !== s);
   g.note(r, `${s.name}が落ちる最後の夜に逃げ延びた。`);
   Hero.mark(g, 'fled');
   if (to) {

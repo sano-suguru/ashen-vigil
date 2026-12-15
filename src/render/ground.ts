@@ -3,7 +3,7 @@
 import {
   World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
-  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__,
+  G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_SWAMP as G_SWAMP__, G_WASTE as G_WASTE__, G_ROCK as G_ROCK__, G_BATTLE as G_BATTLE__, G_FIELD as G_FIELD__, G_PAVE as G_PAVE__, G_HOLY as G_HOLY__, G_OLDROAD as G_OLDROAD__, G_TILLED as G_TILLED__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__, BLIGHT_REACH as BLIGHT_REACH__, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__,
   blightNoises, safeNoises,
   SHOAL_WALK, SHOAL_LOW,
@@ -28,7 +28,7 @@ export { CHUNK };
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
-const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__;
+const G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, G_SWAMP = G_SWAMP__, G_WASTE = G_WASTE__, G_ROCK = G_ROCK__, G_BATTLE = G_BATTLE__, G_FIELD = G_FIELD__, G_PAVE = G_PAVE__, G_HOLY = G_HOLY__, G_OLDROAD = G_OLDROAD__, G_TILLED = G_TILLED__;
 const REGROW_DAYS = REGROW_DAYS__, FIELD_AT = FIELD_AT__, fieldNoise = fieldNoise__, BLIGHT_REACH = BLIGHT_REACH__, B_ASH = B_ASH__;
 const paintCliff = paintCliff__, cliffShade = cliffShade__, CLIFF_REACH_ = CLIFF_REACH, CLIFF_VMAX_ = CLIFF_VMAX;
 const CELL = CELL__, GRID_W = GRID_W__, GRID_H = GRID_H__, hash2 = hash2__, valueNoise = valueNoise__;
@@ -369,10 +369,14 @@ const PAL: Record<number, RGB[]> = {
   [G_PAVE]: [[104, 100, 92], [96, 93, 86], [110, 105, 96], [90, 88, 82]],
   // 白い敷石：聖域の台の上の、淡い大きな切石（目地と石ごとの濃淡は下で足す）。
   [G_HOLY]: [[142, 137, 125], [136, 131, 120], [148, 142, 130], [131, 127, 117]],
+  // 耕された畑（聖都のまわり。§56）：掘り返した暗い土。作物の畝は下で足す。
+  [G_TILLED]: [[84, 68, 48], [78, 63, 45], [90, 73, 51], [74, 60, 43]],
 };
 /** 地面の種類ごとの色を [r, g, b, r, g, b, …] に並べたもの（PAL のない種類は草地の色）。 */
 const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat()));
 
+/** 耕された畑の畝の向きを揃える角度の区切り。 */
+const TILL_STEP = Math.PI / 36;
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
 const KEEP = 96;
 /**
@@ -563,6 +567,7 @@ class ChunkBake {
     for (const s of this.shade) { const iy = Math.floor(y - s.y) - s.m.y0; if (iy >= 0 && iy < s.m.h) rowShade.push(s); }
     const marked = rowBlights.length > 0 || rowScorches.length > 0; // この行に穢れか焦げ跡がかかるか
     const colRow = nCol.row(y), bigRow = nBig.row(y), spotRow = nSpot.row(y);
+    const holy = this.world.holy;
     micro.row(y);
     if (!(py & 1))
       for (let px = 0; px < CHUNK; px += 2) {
@@ -609,6 +614,17 @@ class ChunkBake {
           // 土の見える所（耕された土が、畝の背で草の間から覗く。畝の消えた所では見えない）。
           if (lo.k > 0.08 && lo.soil > 0.74 - rd * 0.1) { const sk = 0.55 * Math.min(1, lo.k * 2.5); r = r * (1 - sk) + 102 * sk; gg = gg * (1 - sk) + 86 * sk; b = b * (1 - sk) + 60 * sk; }
         }
+      }
+      // 耕された畑：都から外へ伸びる畝（短冊の向き）。畝の背に作物の緑が並び、溝は暗い土。
+      if (g === G_TILLED) {
+        // 畝の向きは、都から外へ向かう向きを角度の区切りごとに一つにする（一枚の畑の中で畝がまっすぐ並ぶ）。
+        const a = Math.round(Math.atan2(y - holy.y, x - holy.x) / TILL_STEP) * TILL_STEP;
+        const across = -x * Math.sin(a) + y * Math.cos(a), row = ((across % 4) + 4) % 4;
+        // 作物の色は畑のまとまりごとに、若い緑と実った麦の黄で分ける（一様にしない）。
+        const ripe = valueNoise(x / 150, y / 150, seed + 179) > 0.55;
+        const cr = ripe ? 138 : 92, cg = ripe ? 118 : 116, cb = ripe ? 62 : 56;
+        if (row < 1.8) { r = r * 0.3 + cr * 0.7; gg = gg * 0.3 + cg * 0.7; b = b * 0.3 + cb * 0.7; if (hash2(x, y, seed + 177) < 0.3) { r *= 1.1; gg *= 1.1; } }
+        else if (row >= 3) { r *= 0.74; gg *= 0.74; b *= 0.74; }
       }
       // 石畳：互い違いに並べた切石と、暗い目地。踏まれて角の丸い石ごとに濃淡が違い、目地には苔と土が溜まる。
       if (g === G_PAVE) {

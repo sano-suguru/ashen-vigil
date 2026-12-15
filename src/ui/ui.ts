@@ -185,6 +185,13 @@ export class UI {
   onLapseSkip: (() => void) | null = null;
   /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙のページで見せる。 */
   onMemories: ((onStart: () => void) => void) | null = null;
+  /** 一時停止のメニューの「写真モード」（main が持つ写真モードに入る。§57）。メニューを閉じてから呼ぶ。 */
+  onPhoto: (() => void) | null = null;
+
+  /** 写真モード（§57）の間は HUD を丸ごと隠す。状態は main が持つ（ui/photo.ts）。 */
+  set photo(on: boolean) {
+    this.root.classList.toggle('photo', on);
+  }
   private lapseHead: HTMLElement;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
@@ -329,7 +336,7 @@ export class UI {
       if (this.who.dataset.k !== wk) {
         this.who.dataset.k = wk;
         this.who.innerHTML = '';
-        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex)}`));
+        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex, hr.role)}`));
         // 腹が空になると体力が減っていくので、ただの空腹と言い分ける。
         if (hungry) this.who.append(el('span', 'small warn', hungry === 'starving' ? '飢え' : '空腹'));
         if (sick) this.who.append(el('span', 'small warn', '感染'));
@@ -698,7 +705,7 @@ export class UI {
       o.el.classList.add('nb-row');
       if (!r.alive) o.el.classList.add('dead');
       o.el.innerHTML = '';
-      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
+      o.el.append(el('span', 'nm', r.name), el('span', 'jb small', r.alive ? personLabel(r.age, r.job, r.sex, r.role) : '故人'), el('span', 'jb small', `${Math.floor(r.age)}`));
       if (this.tracked === r.id) o.el.append(el('span', 'small', '◆'));
       o.el.onmouseenter = () => this.setCursor(i);
     });
@@ -730,7 +737,7 @@ export class UI {
     };
     if (r) {
       const s = g.settlement(r.sid);
-      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
+      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex, r.role)}`;
       // 開発の既定の騎士（startKnight）には生まれが無いので、その時は生まれを書かない。
       const born = Birth.birthName(r.birth);
       line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${born ? `${born}。` : ''}`, 'good');
@@ -755,7 +762,7 @@ export class UI {
         box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
         for (const o of peers) {
           const os = g.settlement(o.sid);
-          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
+          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex, o.role)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
         }
       }
     }
@@ -946,7 +953,7 @@ export class UI {
   private renderPerson(g: Game, r: Resident, d: HTMLElement): void {
     d.appendChild(el('h3', '', Kin.fullName(r)));
     const sub = r.alive
-      ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
+      ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
       : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;
     d.appendChild(el('div', 'nb-sub', sub));
     if (!r.alive && r.deathCause) d.appendChild(el('div', 'nb-sub', r.deathCause));
@@ -1018,6 +1025,7 @@ export class UI {
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
       ...(g.body.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
+      ...(this.onPhoto ? [{ label: '写真モード', note: '（P でも入る・戻る）', action: () => { this.closeModal(); this.onPhoto?.(); } }] : []),
       { label: '遊び方', action: () => this.howto(false, () => this.menu(g)) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
@@ -1191,7 +1199,7 @@ export class UI {
     const rows: [string, string][] = [
       ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '身をかわす'],
       ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', 'ズーム'],
-      ['Tab', '手帳（あなた・住民…）'], ['Esc', 'メニュー'],
+      ['Tab', '手帳（あなた・住民…）'], ['P', '写真モード（画面の文字を消す）'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {
       const r = el('div', 'key-row');
@@ -1441,7 +1449,7 @@ export class UI {
     const o = Events.pendingProposal(g);
     if (!o) { onDone(); return; }
     const s = g.settlement(o.sid);
-    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex)}）が、連れ合いにと申し出てきた。`];
+    const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex, o.role)}）が、連れ合いにと申し出てきた。`];
     if (s) body.push(`（結ばれれば、${s.name}のひとつ屋根の下で暮らす。守るものが増える。）`);
     this.ask('申し出', body, [
       { label: `${o.name}と結ばれる`, action: () => { Events.answerProposal(g, true); this.startLifeQuiet(); onDone(); } },

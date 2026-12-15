@@ -4,6 +4,7 @@ import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
 import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
+import { PhotoMode, type PhotoContext } from './ui/photo';
 import { Input } from './input';
 import type { MusicState } from './audio/music';
 import { AudioEngine, WIND_WEATHER } from './audio/audio';
@@ -124,6 +125,17 @@ function beginLapse(years: number): void {
  */
 let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
 
+
+/** 写真モード（§57）。見せ方の状態なので Game に置かず、保存にも入れない（ui/photo.ts）。 */
+const photo = new PhotoMode();
+function photoCtx(): PhotoContext {
+  return { started, uiIdle: ui.mode === 'none', busy: !!lapse || !!memory || !!game.flowing || !!game.lifeOver || Loading.isOpen() };
+}
+/** 写真モードを描画と UI に渡す。 */
+function syncPhoto(): void {
+  renderer.photo = photo.on;
+  ui.photo = photo.on;
+}
 
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
@@ -436,6 +448,9 @@ if (import.meta.env.DEV) {
     get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
+    /** 写真モード（§57。撮影の道具が使う）。入れない時（対話が開いている・早送りの間）は false のまま。 */
+    get photo() { return photo.on; },
+    set photo(on: boolean) { if (on) photo.enter(photoCtx()); else photo.on = false; syncPhoto(); },
     /** 1 フレームの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
     prof() { return renderer.profText(); },
   };
@@ -488,6 +503,8 @@ input.onKey = (code) => {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
   }
+  // 写真モード（§57）：P で入る・戻る。入っている間の Esc は戻るだけ。
+  if (photo.key(code, photoCtx())) { syncPhoto(); return true; }
   // 開始画面・陥落画面は、始まる前でも操作できる。
   const menuLike = ui.mode !== 'none';
   if (menuLike) {
@@ -520,6 +537,7 @@ input.onKey = (code) => {
   }
   return ui.blocking;
 };
+ui.onPhoto = () => { photo.enter(photoCtx()); syncPhoto(); };
 ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.7 : 0.6 });
 ui.onClose = () => input.clear();
 
@@ -635,6 +653,9 @@ function memoryFrame(dt: number): void {
 }
 
 function frame(dt: number): void {
+  // 早送りの景色の間は下の描画まで来ないので、ここでも写真モードから戻す。
+  photo.update(photoCtx());
+  syncPhoto();
   time += dt;
   if (memory) {
     memoryFrame(dt);
@@ -737,6 +758,9 @@ function frame(dt: number): void {
     const p = promptText(target, game);
     prompt = p;
   }
+  // F で開いた対話などを、このフレームから見せる。
+  photo.update(photoCtx());
+  syncPhoto();
   renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
   ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);

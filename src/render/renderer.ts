@@ -365,6 +365,8 @@ const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520,
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
+  /** 写真モード（設計書 §57。main が ui/photo.ts から立てる）：吹き出し・名札・浮かぶ文字・棒・操作の印・建物の裏の縁取りを描かない。 */
+  photo = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
   /** 雪の溶ける暖かい所と、雪の残る建物の陰と、それを数えた時の様子（warmSpots）。 */
@@ -1045,15 +1047,19 @@ export class Renderer {
     this.drawRain(g, dt);
     this.drawSnow(g, dt);
     o.imageSmoothingEnabled = false;
-    this.endXray(o);
+    const ph = this.photo;
+    if (!ph) this.endXray(o);
     pm('物の裏の人物');
     if (g.body.down && !g.body.dead) this.drawFading(g, ex.time);
-    for (const d of this.deferred) d();
-    if (!sc) this.drawTextFx(g);
-    this.drawBubbles(g, ex);
-    if (!sc) this.drawMarks(g, ex);
-    this.drawPrompt(ex);
-    this.drawTracker(g, ex);
+    // 名札と棒（体力・構え・作業・荷）は、どれも deferred から描く。
+    if (!ph) {
+      for (const d of this.deferred) d();
+      if (!sc) this.drawTextFx(g);
+      this.drawBubbles(g, ex);
+      if (!sc) this.drawMarks(g, ex);
+      this.drawPrompt(ex);
+      this.drawTracker(g, ex);
+    }
     this.drawFps(performance.now() - t0, realDt);
     this.drawProf();
     this.ctx = this.sctx;
@@ -2033,7 +2039,7 @@ export class Renderer {
     this.drawTrails(g);
     this.drawPrints(g);
     const ha = heroAloft(g);
-    if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
+    if (ha && ha.draw > 0 && ha.tx != null && !this.photo) this.drawLanding(g);
   }
 
   /**
@@ -4166,7 +4172,7 @@ export class Renderer {
     if (r.down) {
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
       if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
-      if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
+      if (ex.tracked === r.id && !this.photo) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, this.liftAt(r.x, r.y));
@@ -4174,6 +4180,7 @@ export class Renderer {
 
   /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
   private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
+    if (this.photo) return; // 頭の上の印（運ぶ資源の箱・体力の棒・見守る人の三角）は、どれも遊ぶための印
     let zt = z0 + residentTopOf(r) + 3;
     if (r.carrying) {
       const s = this.cam.toScreen(x, y, zt + 1);
@@ -4310,7 +4317,7 @@ export class Renderer {
     // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
-    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
+    let sp: Sprite = rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
@@ -4320,7 +4327,7 @@ export class Renderer {
     // 這い出す者は、姿ごとに決まった深さまで絵を沈める（土の縁をつかむ間は、両手が土の線に着く深さ）。
     const md = emerging ? emergeMound(u.kind, rise) : null;
     const sink = em ? Math.max(0, em.sink - (md?.rim ?? 0)) * (boss?.scale ?? 1) : 0;
-    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
+    if (!dead && !emerging && hp && hp.draw > 0 && hp.aim === u.id && !this.photo) this.drawRim(sp, u.x + swayX, u.y, lz, z + deckLift(this.bridgesShown, u.x + swayX, u.y), boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     // 足元で盛り上がる土：割れた輪は奥の半分を体の後ろに、手前の半分を前に描く（手前の土が体の切り口を隠す）。
     const mst = md ? viewStep(worldStep(u.id * 2.4), this.cam.angle) : 0;
     if (md?.stage === 'open') this.drawSoil(moundFigure('open', 'back', md.size, md.lift, mst), u.x, u.y, boss?.scale ?? 1);
