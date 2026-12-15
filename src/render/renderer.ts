@@ -480,9 +480,9 @@ export class Renderer {
   private markDirty = true;
   /** このフレームに描いた目印の画面の四角（x0・y0・x1・y1 の並び）。手前の物で抜くかを、これに重なるかで決める。 */
   private markRects: number[] = [];
-  /** いま描いている物が目印なら 1（目印でなければ 0）。 */
+  /** いま描いている物が目印なら、その鼓動の強さ（0.25..1。目印でなければ 0）。 */
   private markK = 0;
-  /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から 1 へ。 */
+  /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から、その鼓動の強さへ。 */
   private markOf = new Map<number, number>();
   /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
   private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
@@ -931,7 +931,7 @@ export class Renderer {
       this.nctx.imageSmoothingEnabled = false;
       this.nctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     }
-    this.beginMarks(g, post);
+    this.beginMarks(g, post, ex.time);
     const view = cam.viewRect(120);
     pm('下ごしらえ');
     if (this.ground) {
@@ -3562,7 +3562,7 @@ export class Renderer {
    * 穢れの元の目印（設計書 §58）を浮かせる場所を決め、目印の形の絵を空にする。穢れの元が立っている場所だけ
    * （鎮まりかけ・浄化された場所では穢れの霧がかからないので、浮かせる物もない）。
    */
-  private beginMarks(g: Game, post: boolean): void {
+  private beginMarks(g: Game, post: boolean, time: number): void {
     this.markOf.clear();
     this.markRects.length = 0;
     this.markK = 0;
@@ -3576,7 +3576,8 @@ export class Renderer {
     this.mctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     // 半分の細かさに縮めて描くので、なめらかに縮める（点の粗さで縮めると、絞首台の細い柱のような一点幅の所が抜け落ちて光らない）。
     this.mctx.imageSmoothingEnabled = true;
-    for (const st of g.world.sites) if (sourceUp(g, st)) this.markOf.set(st.id, 1);
+    // 明るさは穢れの元の鼓動（drawGlows・灯りの揺れと同じ）でゆっくり揺らし、生きた物でない不気味さを出す。0 にはしない（目印でないと読まれる）。
+    for (const st of g.world.sites) if (sourceUp(g, st)) this.markOf.set(st.id, 0.25 + 0.75 * breath(time, seedAt(st.sourceX, st.sourceY)));
   }
 
   /**
@@ -3606,6 +3607,12 @@ export class Renderer {
     const m = this.mctx;
     if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, m, true, b);
     else m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    // 色の所に鼓動の強さを書く（形は透けぐあいに残る）。
+    const v = Math.round(Math.min(1, this.markK) * 255);
+    m.globalCompositeOperation = 'source-atop';
+    m.fillStyle = `rgb(${v},${v},${v})`;
+    m.fillRect(dx, dy, dw, dh);
+    m.globalCompositeOperation = 'source-over';
     this.markRects.push(dx, dy, dx + dw, dy + dh);
     this.markUsed = true;
   }

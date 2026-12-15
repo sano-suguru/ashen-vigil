@@ -62,8 +62,12 @@ import { ZCODE_R } from './groundgl';
 const MAX_TAINT = 6;
 /** 穢れの元の目印の形の上に残す、穢れの霧の割合。 */
 const MARK_FOG_KEEP = 0.35;
-/** 穢れの元の目印の明るさの底（灯りの地図と同じく半分にした値。昼の灯りのない所の明るさがおよそ 0.5）。 */
-const MARK_LIT = 0.45;
+/**
+ * 穢れの元の目印の明るさの底（灯りの地図と同じく半分にした値。昼の灯りのない所の明るさがおよそ 0.5）。病んだ灰緑に少し寄せる。
+ * MARK_PULSE は、そのうち穢れの元の鼓動で揺れる割合。
+ */
+const MARK_LIT = [0.4, 0.47, 0.34];
+const MARK_PULSE = 0.25;
 /** 周辺の暗さの網点の升（画面の画素）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -429,12 +433,12 @@ ${WATER}
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
       // 穢れの元の目印（設計書 §58）：夜や穢れの暗さに沈めず、模型の色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
-      // 面の向きの明暗は昼の光で付いた分を残し、暗い所だけを底上げする。
-      float mka = 0.;
+      // 面の向きの明暗は昼の光で付いた分を残し、暗い所だけを底上げする。底は病んだ灰緑に少し寄せ、穢れの元の鼓動（色の所に書いてある）でゆっくり揺らす。
+      float mka = 0., mkp = 1.;
 #ifdef MARK_SHAPE
-      if (markOn > 0.) mka = texture2D(markShape, uv).a;
+      if (markOn > 0.) { vec4 mt = texture2D(markShape, uv); mka = mt.a; mkp = mt.a > 0.004 ? mt.r / mt.a : 1.; }
 #endif
-      if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.toFixed(3)})), mka);
+      if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.map((v) => v.toFixed(3)).join(', ')}) * (${(1 - MARK_PULSE).toFixed(3)} + ${MARK_PULSE.toFixed(3)} * mkp)), mka);
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
