@@ -7,6 +7,7 @@ import { CELL } from '../../src/game/constants';
 import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
+import * as Light from '../../src/game/light';
 import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
@@ -92,6 +93,24 @@ describe('主の骸を火に送る', () => {
     expect(g.siteState[site.id].scorch).toHaveLength(1);
     expect(site.purified).toBe(true);
     expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1);
+  });
+
+  test('焼け跡は燃え尽きた日とその次の日だけ燻り、その間は赤い灯りになる', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    slayLord(g, site);
+    Miasma.sendRemains(g, site, null);
+    const a = g.siteState[site.id].scorch![0];
+    const ember = () => (Light.nextLightFrame(g), Light.lightSources(g).some((l) => l.x === a.x && l.y === a.y && l.power === 0 && l.fire));
+    expect(Miasma.smolder(g, a)).toBe(1);
+    teleport(g, a.x, a.y + 30);
+    expect(ember()).toBe(true);
+    g.clock.day += 1;
+    expect(Miasma.smolder(g, a)).toBeGreaterThan(0);
+    expect(Miasma.smolder(g, a)).toBeLessThan(1);
+    g.clock.day += 1;
+    expect(Miasma.smolder(g, a)).toBe(0);
+    expect(ember()).toBe(false);
   });
 
   test('討って送った後の穢れは、祭壇を砕いていた頃と同じだけ下がる', () => {

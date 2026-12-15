@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
-import { sourceGlow, pyreFire } from './miasma';
+import { sourceGlow, pyreFire, smolder } from './miasma';
 import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, BRAZIER_FIRE_Z, TOWNHOUSE_FRONT, townhouseLamp } from './constants';
@@ -81,6 +81,8 @@ export interface LightSource {
   hero?: boolean;
   /** ゆっくり脈打つ光（描画用。穢れた祭壇）。火のように細かく揺れない。 */
   pulse?: boolean;
+  /** 主の骸を送る火（描画用。芯の光を一つの丸でなく、炎の形のまま光らせる）。 */
+  pyre?: boolean;
   /** 人の住む家の灯り（描画用。蛾が寄る）。 */
   home?: boolean;
   /** 人の住む家（倉庫は除く）の戸口の灯りに付ける、その家の id（描画用）。描画はこの家の窓を灯し、夜半過ぎに戸口の光を狭める。 */
@@ -264,7 +266,12 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 主の骸を送る火は、篝火と同じ火の灯り（死霊は弱る）。
   for (const s of g.world.sites) {
     const rm = g.siteState[s.id]?.remains, fire = pyreFire(rm);
-    if (fire > 0 && near(rm!.x, rm!.y)) out.push({ x: rm!.x, y: rm!.y, z: 10, r: 120 * (0.4 + 0.6 * fire), flicker: 1, warm: 1, power: 0.9 * fire, fire: true });
+    if (fire > 0 && near(rm!.x, rm!.y)) out.push({ x: rm!.x, y: rm!.y, z: 10, r: 120 * (0.4 + 0.6 * fire), flicker: 1, warm: 1, power: 0.9 * fire, fire: true, pyre: true });
+    // 燃え尽きた後の燻る燠は、赤く低い灯り（死霊を弱らせるほどの火ではない）。
+    for (const a of g.siteState[s.id]?.scorch ?? []) {
+      const k = smolder(g, a);
+      if (k > 0 && near(a.x, a.y)) out.push({ x: a.x, y: a.y, z: 4, r: 30 + 30 * k, flicker: 0.7, warm: 1, power: 0, color: [0.9 * k, 0.32 * k, 0.1 * k], fire: true });
+    }
     if (!near(s.sourceX, s.sourceY)) continue;
     const glow = sourceGlow(g, s);
     if (glow > 0) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80 * (0.3 + 0.7 * glow), flicker: 0.5, warm: 0, power: 0, color: [0.55 * glow, 0.75 * glow, 0.35 * glow], pulse: true });

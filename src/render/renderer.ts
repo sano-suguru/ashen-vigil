@@ -40,7 +40,7 @@ import { MILL_WHEEL } from '../art/landmarks';
 import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
-import { sourceUp, sourceGlow, pyreFire, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
+import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -1282,10 +1282,15 @@ export class Renderer {
     };
     this.frameLights.forEach((l, i) => {
       // 手前の持ち上がった台に隠れた火は、台の上で光らせない。
-      if (!l.fire || dk <= 0.05 || l.hero || cam.buried(l.x, l.y) > l.z + 4) return;
+      if (!l.fire || l.pyre || dk <= 0.05 || l.hero || cam.buried(l.x, l.y) > l.z + 4) return;
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
+    // 主の骸を送る火は大きいので、一つの丸で光らせると炎の上に丸い明るみが浮く。炎の形のまま光らせる。
+    if (dk > 0.05) for (const st of g.world.sites) {
+      const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
+      if (fire > 0) this.drawPyreFire(rm!, time, fire, st.special ? bossLook(st.special)?.scale ?? 1 : 1, e, sc, Math.min(1, dk));
+    }
     // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
     this.frameLights.forEach((l, i) => {
       if (!l.core || dk <= 0.05 || cam.buried(l.x, l.y) > l.z || this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true, true)) return;
@@ -1538,6 +1543,13 @@ export class Renderer {
     }
     // 主の骸を送る火（設計書 §51）：太い煙が上り、火の粉が跳ねる。火の強さに合わせて増え、燠になると煙だけ細く残る。
     for (const st of g.world.sites) {
+      // 燃え尽きた後は、焼け跡から細い煙が上り、ときどき火の粉が爆ぜる（燻る間。smolder）。
+      for (const a of g.siteState[st.id]?.scorch ?? []) {
+        const k = smolder(g, a);
+        if (k <= 0 || !columnSeen(a.x, a.y, 100, 0, (hearthReach + 40) * cam.zoom)) continue;
+        if (rng() < dt * 3 * k) this.motes.push({ x: a.x + (rng() - 0.5) * 24, y: a.y + (rng() - 0.5) * 14, z: 3, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (6 + rng() * 4) * wx.rise, life: 0, max: (4 + rng() * 3) * wx.life, kind: 'idle' });
+        if (!smokeOnly && rng() < dt * 2.5 * k) this.motes.push({ x: a.x + (rng() - 0.5) * 30, y: a.y + (rng() - 0.5) * 18, z: 2, vx: (rng() - 0.5) * 8, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 0.6 + rng() * 1, kind: 'ember' });
+      }
       const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
       if (fire <= 0 || !columnSeen(rm!.x, rm!.y, 140, 0, (hearthReach + 40) * cam.zoom)) continue;
       for (let n = 0; n < 2; n++) if (rng() < dt * (low ? 12 : 24) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 20, y: rm!.y + (rng() - 0.5) * 10, z: 10 + 18 * fire, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
@@ -2745,7 +2757,11 @@ export class Renderer {
       const psc = s.special ? bossLook(s.special)?.scale ?? 1 : 1; // 薪と焼け跡は、主の大きさに合わせる
       for (const a of ss?.scorch ?? []) {
         if (!inView(a.x, a.y, 30) || covered(a.x, a.y)) continue;
-        list.push({ key: keyOf(a.x, a.y) - 0.5, draw: () => this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + a.rot, 0, 1, 1, psc * PYRE_SCALE, false, true) });
+        const sm = smolder(g, a);
+        list.push({ key: keyOf(a.x, a.y) - 0.5, draw: () => {
+          this.drawModel('lordpyre', 1, a.x, a.y, cam.angle + a.rot, 0, 1, 1, psc * PYRE_SCALE, false, true);
+          if (sm > 0) this.drawEmbers(a, sm, ex.time, psc);
+        } });
       }
       const rm = ss?.remains;
       if (rm && inView(rm.x, rm.y, 60)) this.pushLordRemains(g, s, rm, ex.time, list, keyOf);
@@ -3967,16 +3983,63 @@ export class Renderer {
       if (vNear >= 0) this.drawModel('lordpyre', vNear, rm.x, rm.y, a, char, 1, 1, msc);
     } });
     if (fire <= 0) return;
-    // 炎は、奥の脇の薪・骸・手前の脇の薪の三列から上げ、薪の枠の長さいっぱいに並べる。真ん中の列ほど高く、燃え上がるほど大きくする。
-    // 一つの炎を大きくすると細長い棒に見えるので、大きな主ほど炎の数を増やす。
-    list.push({ key: keyOf(qx, qy) + 0.01, draw: () => {
-      const c = Math.cos(a), sn = Math.sin(a), n = Math.round(2 * sc);
-      for (const row of [-1, 0, 1])
-        for (let i = -n; i <= n; i++) {
-          const u = ((i + row * 0.3) / n) * 20 * sc, w = row * 16 * sc, mid = 1 - (Math.abs(i) / (n + 1)) * 0.5;
-          this.flame(rm.x + c * u - sn * w, rm.y + sn * u + c * w, PYRE_BED_Z * sc + 2, time * (1 + i * 0.11) + i * 2.1 + row, (1 + 1.3 * fire) * mid * (row === 0 ? 1.15 : 0.85));
+    list.push({ key: keyOf(qx, qy) + 0.01, draw: () => this.drawPyreFire(rm, time, fire, sc) });
+  }
+
+  /**
+   * 焼け跡に燻る燠：灰の中のあちこちが赤く、ゆっくり明るくなっては沈む。燠の場所は薪を組んだ枠の内側に、真ん中ほど多く決める（§15）。
+   * k は燻りの強さ（miasma.ts の smolder）。
+   */
+  private drawEmbers(a: { x: number; y: number; rot: number }, k: number, time: number, sc: number): void {
+    const ctx = this.ctx, zz = this.cam.zoom, c = Math.cos(a.rot), s = Math.sin(a.rot);
+    const n = Math.round(14 * k * sc);
+    for (let i = 0; i < n; i++) {
+      // 真ん中寄り：二つの乱数の平均（三角の分布）で、枠の内側（長い向き ±22・短い向き ±14）に置く。
+      const u = (hash2(i, 11) + hash2(i, 12) - 1) * 44 * sc, w = (hash2(i, 13) + hash2(i, 14) - 1) * 28 * sc;
+      const glow = 0.5 + 0.5 * Math.sin(time * (0.9 + hash2(i, 15) * 1.4) + i * 2.3);
+      if (glow < 0.25) continue;
+      const p = this.cam.toScreen(a.x + c * u - s * w, a.y + s * u + c * w, 2);
+      const big = hash2(i, 16) < 0.35 ? 2 : 1;
+      ctx.fillStyle = glow > 0.8 ? `rgba(255,190,90,${k})` : `rgba(214,72,28,${0.9 * k})`;
+      ctx.fillRect(Math.round(p.x - zz * big / 2), Math.round(p.y - zz / 2), zz * big, zz);
+    }
+  }
+
+  /**
+   * 主の骸を送る火。薪の枠の内側から、炎の舌をいくつも上げる。舌は根元が太く先が細い形を一段ずつ描き、外の赤・中の橙・芯の黄を重ねる。
+   * 舌の場所は枠の内側に散らし（真ん中寄りに多く、§15）、真ん中ほど高い。奥の舌から描き、手前の舌が重なる。
+   * 一つの舌は、場所ごとに違う速さで伸び縮みし、先が横へ揺れる（同じ形が並ぶと、櫛の歯に見える）。
+   */
+  private drawPyreFire(rm: LordRemains, time: number, fire: number, sc: number, ctx: CanvasRenderingContext2D = this.ctx, k = 1, glow = 0): void {
+    const cam = this.cam, zz = cam.zoom * k, c = Math.cos(rm.rot), sn = Math.sin(rm.rot);
+    const n = Math.round(20 * sc);
+    const tongues: { x: number; y: number; h: number; w: number; sway: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      // 枠の内側（長い向き ±24・短い向き ±15）。二つの乱数の和で真ん中寄りにし、少し広げて端まで届かせる。
+      const du = clamp((hash2(i, 21) + hash2(i, 22) - 1) * 1.4, -1, 1), dw = clamp((hash2(i, 23) + hash2(i, 24) - 1) * 1.4, -1, 1);
+      const env = Math.max(0, 1 - 0.7 * (du * du + dw * dw)); // 真ん中ほど 1
+      const ph = hash2(i, 25) * 6.283, sp = 5 + hash2(i, 26) * 5;
+      const flick = 0.78 + 0.14 * Math.sin(time * sp + ph) + 0.08 * Math.sin(time * sp * 2.3 + ph * 1.7);
+      const h = (6 + 30 * env * env) * sc * (0.35 + 0.65 * fire) * flick;
+      const p = cam.toScreen(rm.x + c * du * 24 * sc - sn * dw * 15 * sc, rm.y + sn * du * 24 * sc + c * dw * 15 * sc, PYRE_BED_Z * sc + 2);
+      tongues.push({ x: p.x * k, y: p.y * k, h, w: (5 + 3 * env) * sc, sway: Math.sin(time * 3.1 + ph) * 0.18 + Math.sin(time * 7.3 + ph * 2) * 0.06 });
+    }
+    tongues.sort((p, q) => p.y - q.y);
+    // 光らせる時（glow）は、芯の黄だけを淡く重ねる。
+    const LAYERS: [number, string][] = glow > 0
+      ? [[0.7, `rgba(255,170,80,${0.35 * glow})`], [0.38, `rgba(255,220,150,${0.5 * glow})`]]
+      : [[1, 'rgba(200,72,28,0.95)'], [0.68, 'rgba(236,132,42,0.95)'], [0.38, 'rgba(255,216,124,0.95)']];
+    for (const t of tongues)
+      for (const [f0, col] of LAYERS) {
+        ctx.fillStyle = col;
+        const H = Math.max(1, Math.round(t.h * f0)), W = t.w * (0.5 + 0.5 * f0);
+        // 一段（1 単位）ずつ：上ほど細く（先は尖る）、上ほど横へ流れる。
+        for (let j = 0; j < H; j++) {
+          const f = j / H, half = Math.max(0.5, (W / 2) * (1 - f * f) * (f < 0.15 ? 0.75 + f / 0.6 : 1));
+          const off = t.sway * t.h * f * f;
+          ctx.fillRect(Math.round(t.x + (off - half) * zz), Math.round(t.y - (j + 1) * zz), Math.max(zz, Math.round(half * 2) * zz), zz);
         }
-    } });
+      }
   }
 
   /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */

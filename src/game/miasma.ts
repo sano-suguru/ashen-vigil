@@ -197,6 +197,15 @@ export function pyreFire(rm: { pyre?: number } | null | undefined): number {
   return Math.min(1, rm.pyre / 1.2, (PYRE_TIME - rm.pyre) / 3);
 }
 
+/**
+ * 焼け跡の燻り 0..1。燃え尽きた日は燠が赤く残り、次の日は弱まり、その次の夜明けに消える。
+ * 夜の焼け跡は暗い地面に沈んで見えないので、燻る燠と火の粉で、送ったばかりの所を夜にも見せる。
+ */
+export function smolder(g: Game, a: { day: number }): number {
+  const age = g.clock.day - a.day;
+  return age <= 0 ? 1 : age === 1 ? 0.45 : 0;
+}
+
 /** 主の骸に火を付ける（燃え尽きるまで PYRE_TIME 秒。updatePyres）。by は付けた NPC の騎士の名（null はプレイヤー）。 */
 export function lightPyre(g: Game, s: Site, by: string | null = null, byRid?: number): void {
   const rm = g.siteState[s.id].remains;
@@ -246,7 +255,7 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
   const left = rm.share * (1 - done / PYRE_STEPS);
   st.miasma = Math.max(0, (st.miasma ?? 0) - left);
   st.remains = null;
-  (st.scorch ??= []).push({ x: rm.x, y: rm.y, rot: rm.rot });
+  (st.scorch ??= []).push({ x: rm.x, y: rm.y, rot: rm.rot, day: g.clock.day });
   g.wild = null;
   g.flowDirty = true;
   g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });
