@@ -132,6 +132,21 @@ describe('道中を守る', () => {
     expect(w.trip?.follow).toBeFalsy();
   });
 
+  test('追い出した集落へ移り住もうとした人は、門の外で追い返され、流れ者として次の集落に任せる', () => {
+    const g = newGame();
+    toDay(g);
+    const r = adultOf(g, g.home)!;
+    const vs = fencedOf(g);
+    r.banishedFrom = [vs.id];
+    Travel.startTrip(g, r, 'migrant', vs, vs.x, vs.y);
+    teleport(g, vs.x, vs.y + 20);
+    r.x = g.body.x + 10; r.y = g.body.y; r.path = [];
+    Travel.follow(g, r, true);
+    run(g, 3);
+    expect(r.sid).not.toBe(vs.id);
+    if (r.alive) expect(r.trip?.kind).toBe('wanderer');
+  });
+
   test('流れ者の道中を守れる（後についてくる）', () => {
     const g = newGame();
     toDay(g);

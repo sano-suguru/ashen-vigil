@@ -197,9 +197,10 @@ function arrive(g: Game, r: Resident): void {
   }
   // 門前で家を待つ人がいっぱいなら、聖都はそれ以上迎えない。ほかを当たる（§56）。
   if (s.holy && Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
-  // 人狼と疑って追い出した者は、住民が門の外で追い返す（移り住む人も。§28 の「追い出した集落には、もう迎えられない」）。
+  // 人狼と疑って追い出した者は、住民が門の外で追い返す（移り住む人も）。追い返された人は流れ者として、次の集落の住民に迎えるかを任せる。
   if (t.kind !== 'peddler' && r.banishedFrom?.includes(s.id)) {
     g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
+    t.kind = 'wanderer';
     moveOn(g, r, s);
     return;
   }
@@ -275,13 +276,23 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
   r.job = 'peddler';
 }
 
+/** 守れない理由（守れるなら null）：行き先が決まっていて、いま歩いて行ける旅だけを守れる（行き先は主人公が変えられない。§5）。 */
+export function escortBlocker(g: Game, r: Resident): string | null {
+  const t = r.trip;
+  if (!t) return '';
+  const dest = g.settlement(t.to);
+  if (dest?.fallen) return `${r.name}の行き先の${dest.name}は、もうない。`;
+  if (!dest) return t.ruin != null ? `${r.name}は廃村へ向かっている。` : `${r.name}は、まだ行き先を決めかねている。`;
+  if (!canReach(g, r.x, r.y, dest)) return `${r.name}の行き先の${dest.name}へは、いま歩いて行けない。`;
+  return null;
+}
+
 /** 道中を守る：主人公の後をついて歩かせる。行き先はその人が決めた集落のまま（atDestination）。 */
 export function follow(g: Game, r: Resident, on: boolean): string {
   if (!r.trip) return '';
   if (on && followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
-  // 守れるのは、行き先が決まっていて、いま歩いて行ける旅だけ（行き先は主人公が変えられない。§5）。
-  const dest = g.settlement(r.trip.to);
-  if (on && (!dest || dest.fallen || !canReach(g, r.x, r.y, dest))) return dest && !dest.fallen ? `${r.name}の行き先の${dest.name}へは、いま歩いて行けない。` : `${r.name}は、まだ行き先を決めかねている。`;
+  const why = on ? escortBlocker(g, r) : null;
+  if (why) return why;
   r.trip.follow = on;
   r.path = [];
   r.pathFor = '';
@@ -431,7 +442,7 @@ function escortedArrive(g: Game, r: Resident, s: Settlement): void {
   const kind = r.trip!.kind;
   const banished = r.banishedFrom?.includes(s.id);
   arrive(g, r);
-  if (r.sid === s.id) { g.toasts.push(s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
+  if (r.sid === s.id) { g.toasts.push(kind === 'peddler' ? `${r.name}が${s.name}に戻った。` : s.holy ? `${r.name}が${s.name}の門前に身を寄せた。` : `${r.name}が${s.name}の住民になった。`); return; }
   if (r.trip) r.trip.follow = undefined;
   // 行商人は荷を届けて帰る。闇へ去った人と、追い出した者を追い返した時は、arrive がもう知らせている。
   if (kind === 'peddler') g.toasts.push(`${r.name}は${s.name}に荷を届けた。`);

@@ -545,7 +545,8 @@ function maybeMigrate(g: Game, s: Settlement): void {
     ?? (crowded ? g.settlements.find((o) => o.holy && dist(o.x, o.y, s.x, s.y) < 2600 && Holy.hasRoom(g, o) && canReach(g, s.x, s.y, o)) : undefined);
   if (!target) return;
   if (!crowded && !g.rng.chance(0.25)) return;
-  const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16).sort(() => g.rng.next() - 0.5)[0];
+  // 人狼と疑われて行き先を追い出された人は、そこへは移らない（門の外で追い返される）。
+  const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16 && !o.banishedFrom?.includes(target.id)).sort(() => g.rng.next() - 0.5)[0];
   if (!r) return;
   s.nextMigrantDay = day + 3;
   g.note(r, `人の多い${s.name}を離れ、${target.name}へ移り住むことにした。`);

@@ -12,7 +12,7 @@ import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
 import { eat, herbalistCure, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
-import { follow, followers, followMax, TRIP_NAMES } from './game/travel';
+import { follow, followers, followMax, escortBlocker, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
@@ -564,15 +564,16 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
     body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
   }
-  if (t.follow) body.push(`（${Hero.heroCall(g)}の後についてきている。${to ? `${to.name}の柵の内側に入ると、迎えるかを${to.name}の住民が決める。` : ''}）`);
+  if (t.follow && to) body.push(t.kind === 'peddler' ? `（${Hero.heroCall(g)}の後についてきている。${to.name}に着くと、荷を届けて帰っていく。）` : `（${Hero.heroCall(g)}の後についてきている。${to.name}の柵の内側に入ると、迎えるかを${to.name}の住民が決める。）`);
   const opts: DialogOption[] = [];
   if (t.kind !== 'pioneer') {
     if (!t.follow) {
       const full = followers(g).length >= followMax(g);
+      const why = escortBlocker(g, r);
       opts.push({
         label: '道中を守る（後についてこさせる）',
-        disabled: full,
-        note: full ? `（連れていけるのは${followMax(g)}人まで）` : `（連れている人 ${followers(g).length}/${followMax(g)}）`,
+        disabled: full || !!why,
+        note: why ? `（${why}）` : full ? `（連れていけるのは${followMax(g)}人まで）` : `（連れている人 ${followers(g).length}/${followMax(g)}）`,
         action: () => { ui.toast(follow(g, r, true)); close(ui, g); },
       });
     } else opts.push({ label: 'ここで別れる', action: () => { ui.toast(follow(g, r, false)); close(ui, g); } });
