@@ -472,7 +472,7 @@ export class Renderer {
   private ectx: CanvasRenderingContext2D;
   /**
    * 穢れの元の目印の形（設計書 §58。面の向きの絵と同じ細かさ・同じ順に描く）。R に縁の光の強さを持ち、後から手前に描いた物の形で抜く。
-   * 仕上げが、形の内の縁を灯し、形の上の穢れの霧を薄くする（post.ts の mark）。
+   * 仕上げが、形の内の縁を灯し、形の上の穢れの霧を薄くする（post.ts の markShape）。
    */
   private markCv: HTMLCanvasElement;
   private mctx: CanvasRenderingContext2D;
@@ -1035,7 +1035,7 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         grey: DeathMoment.now(g).grey,
-        mark: this.markUsed ? this.markCv : null,
+        markShape: this.markUsed ? this.markCv : null,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
         flow,
@@ -3510,10 +3510,19 @@ export class Renderer {
   private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, lean = 0, by = 0, homeId?: number): void {
     const ctx = this.ctx;
     const panes = b.panes && homeId != null && this.litHomes.has(homeId) ? b.panes : undefined;
-    if (this.markK > 0 && this.normalsOn && ctx === this.sctx) this.drawMark(b, dx, dy, dw, dh);
-    if (see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by)) {
+    const holed = see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by);
+    if (this.markK > 0 && this.normalsOn && ctx === this.sctx) this.drawMark(b, dx, dy, dw, dh, holed, lean, by);
+    if (holed) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
-      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
+      if (this.normalsOn && this.ctx === this.sctx) {
+        this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, this.nctx, true, b);
+        // drawNormal を通らないので、目印より手前の物として、ここで目印の形から抜く。
+        if (alpha >= 0.5 && this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
+          this.mctx.globalCompositeOperation = 'destination-out';
+          this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, this.mctx, true, b);
+          this.mctx.globalCompositeOperation = 'source-over';
+        }
+      }
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b, panes);
       return;
     }
@@ -3599,10 +3608,11 @@ export class Renderer {
     return mp.site.get(i) ?? -1;
   }
 
-  /** 目印の形を、目印の形の絵に描く（R に縁の光の強さ）。 */
-  private drawMark(b: Baked, dx: number, dy: number, dw: number, dh: number): void {
+  /** 目印の形を、目印の形の絵に描く（R に縁の光の強さ）。holed なら、目印の裏の主人公を見せる抜きと同じ形に抜く（抜いた所の主人公に灯さない）。 */
+  private drawMark(b: Baked, dx: number, dy: number, dw: number, dh: number, holed: boolean, lean: number, by: number): void {
     const m = this.mctx, v = Math.round(Math.min(1, this.markK) * 255);
-    m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, m, true, b);
+    else m.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     m.globalCompositeOperation = 'source-atop';
     m.fillStyle = `rgb(${v},${v},${v})`;
     m.fillRect(dx, dy, dw, dh);
