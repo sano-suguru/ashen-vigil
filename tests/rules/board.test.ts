@@ -51,7 +51,7 @@ describe('掲示板の予定', () => {
     let started = false;
     for (let i = 0; i < 40 && !started; i++) { const b = Village.chooseConstruction(g, s); if (!b) break; if (b.upgrade) started = true; else { b.progress = 1; b.hp = b.maxHp; } }
     expect(started).toBe(false);
-    expect(line() === undefined || line()!.includes('資材を待っている')).toBe(true);
+    expect(line() === undefined || line()!.includes('先に打つ武具の鉄を残している')).toBe(true);
     s.stock.iron = 10 + Ex.knightNextIron(g, s, 1);
     for (let i = 0; i < 40 && !started; i++) { const b = Village.chooseConstruction(g, s); if (!b) break; if (b.upgrade) started = true; else { b.progress = 1; b.hp = b.maxHp; } }
     expect(started).toBe(true);

@@ -197,7 +197,7 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる
+    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（泥と血にまみれて眠る姿を見て、人狼だと気づけるように。§28）
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }

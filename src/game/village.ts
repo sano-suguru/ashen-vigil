@@ -919,8 +919,9 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
     const forging = t === 'smithyup' && heroForging(g, s);
     const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
+    const reserved = t === 'smithyup' && !forging && canAfford(g, s, 'smithy');
     if (can) ready.push(`${planName(g, s, type)} ― ${why}`);
-    else wait.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : '（資材を待っている）'}`);
+    else wait.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : reserved ? '（先に打つ武具の鉄を残している）' : '（資材を待っている）'}`);
   }
   const next = [...ready, ...wait].slice(0, 3);
   // 資材を待っている計画があると、大工はそれが済むまで新しい物に手を付けない（chooseConstruction の waiting）。

@@ -184,7 +184,10 @@ export function heroNextIron(g: Game, s: Settlement, tier: number, most = false)
   return need;
 }
 
-/** NPC の騎士が今の段で次に打つ物に要る鉄（いちばん少ない物。打つ物がなければ 0）。打ち始める時の余り（npc.ts の armKnights の 6）も含める。増築で、この鉄を使わない。 */
+/** 騎士が武具を打ち始める時に、打つ物の鉄のほかに蓄えに残す鉄（npc.ts の armKnights・ironWanted と、増築の残す分で同じ値を使う）。 */
+export const KNIGHT_FORGE_SPARE = 6;
+
+/** NPC の騎士が今の段で次に打つ物に要る鉄（いちばん少ない物。打つ物がなければ 0）。打ち始める時の余りも含める。増築で、この鉄を使わない。 */
 export function knightNextIron(g: Game, s: Settlement, tier: number): number {
   let need = 0;
   for (const n of g.npcs) {
@@ -194,7 +197,7 @@ export function knightNextIron(g: Game, s: Settlement, tier: number): number {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
-      const iron = forgeIron(s, slot, level) + 6;
+      const iron = forgeIron(s, slot, level) + KNIGHT_FORGE_SPARE;
       if (need === 0 || iron < need) need = iron;
     }
   }
