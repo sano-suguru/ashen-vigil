@@ -2,7 +2,7 @@
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, matOf, MAT } from '../render/voxel';
 import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE, TOWNHOUSE_FLOORS, TOWNHOUSE_FRONT, TOWNHOUSE_DEPTH, TOWNHOUSE_JET } from '../game/constants';
-import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, homeWindow, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, fineShingleRoof, type Face, type RoofSpec, type RoofInfo } from './models';
+import { C, FACE, hh, jit, mix, vn, masonry, walls, roof, roofColor, gables, mossTops, windowAt, homeWindow, woodC, ironC, doorAt, chimney, timberC, rubble, charBeam, sootStone, fineShingleRoof, spireFace, spireHip, spireCourses, type Face, type RoofSpec, type RoofInfo } from './models';
 
 const stained = (seed: number) => (i: number, j: number): number => {
   if (j % 4 === 3) return 0x2a2826; // 鉛の横桟
@@ -17,24 +17,121 @@ function lancet(m: VoxelModel, face: Face, x: number, y: number, z: number, h: n
   m.put(x + f.ax, y + f.ay, z + h + 1, C.pale[0]);
 }
 
-/** 細い尖塔（四角錐）。頂に金の十字。 */
+/**
+ * 細い尖塔（四角錐）。頂に金の十字。村の聖堂の尖り屋根と同じく、面ごとにスレートを葺いて列を面の中でずらし、段の縁に所々一枚足す。
+ * 苔は日の当たらない北面の下の方だけ。風上の西面は雨風に晒されて色が抜けている。
+ */
 function spire(m: VoxelModel, x0: number, y0: number, x1: number, y1: number, z0: number, slope: number, S: number): number {
   const sp: RoofSpec = {
     x0, y0, x1, y1, z0, axis: 'x', slope, hip: 1,
-    color: (x, y, z, d) => {
-      let c = pick(C.slate, (x + y) >> 1, z >> 1, S);
-      if ((x + y + (z >> 2)) % 3 === 0) c = shade(c, 0.9);
-      if (d < 1) c = C.paleDark[0];
-      if (vn(x, y, z, 4, S) > 0.78) c = mix(c, C.moss[2], 0.35);
+    color: (x, y, z, d, maxD) => {
+      const face = spireFace(x, y, x0, y0, x1, y1);
+      const hip = spireHip(x, y, x0, y0, x1, y1);
+      const u = face === 'n' || face === 's' ? x : y;
+      const course = Math.floor((z + Math.floor(hh(u >> 1, face.charCodeAt(0), 0, S + 8) * 2)) / 2);
+      let c = pick(C.slate, u >> 1, course, S);
+      // 湿りの抜けない下の方ほど、黒ずんだ瓦が混じる。
+      if (hh(u, course, 1, S) < 0.3 - (z - z0) * 0.01) c = shade(c, 0.88);
+      if (d < 1) return jit(C.paleDark[0], x, y, z, 0.04);
+      if (hip && d < maxD - 0.5) c = shade(C.slate[2], 0.8);
+      if (!hip && face === 'n' && z < z0 + 14 && vn(x, y, z, 3, S) > 0.62 + (z - z0) * 0.02) c = mix(c, C.moss[2], 0.4);
+      if (!hip && face === 'w') c = mix(c, 0x8a8e90, 0.12);
       return jit(c, x, y, z, 0.05);
     },
   };
   const info = roof(m, sp);
+  spireCourses(m, sp, info, S);
   const cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
   const tip = info.top(cx, cy);
   m.box(cx, cy, tip + 1, cx, cy, Math.min(m.h - 1, tip + 6), C.gold);
   m.box(cx - 1, cy, tip + 4, cx + 1, cy, tip + 4, shade(C.gold, 0.9));
   return tip;
+}
+
+/**
+ * 聖都のスレート屋根の傷み（大聖堂・市の館・小礼拝堂・納骨堂）。揺らぎはどれもその建物の事情から付ける。
+ * - 段の縁：風上の西を向く斜面ほど、所々のスレートがずれて一つ先まで重なる。抜けた柱間（hole）の縁では、火で釘が緩んでどの斜面もずれる。
+ * - 棟瓦：棟に丸い瓦を並べる。抜けた柱間に近い所は飛んでいる。
+ * - 塔との取り合い：屋根に立つ塔（tower。交差部の塔・鐘の小塔・円蓋）の壁を伝い落ちる雨で、塔に近いほど苔と黒い筋（筋は斜面を軒へ流れる向き）。
+ * - 北を向く斜面：乾かないので地衣が付く（軒に近いほど多い）。
+ * - 抜けた柱間のまわり：燃え移りかけた煤。
+ * 屋根の外枠を広げないよう、どれも屋根のある柱の中で足し引きする。寄棟の端の面は段の縁を揃えたままにする（稜線がぎざぎざになる）。
+ */
+function slateWear(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower: { x0: number; y0: number; x1: number; y1: number }, hole?: [number, number]): void {
+  const along = r.axis; // 棟の通る向き
+  const a0 = along === 'x' ? r.x0 : r.y0, a1 = along === 'x' ? r.x1 : r.y1;
+  const t0 = along === 'x' ? r.y0 : r.x0, t1 = along === 'x' ? r.y1 : r.x1;
+  const ridge = Math.round((t0 + t1) / 2);
+  const P = (a: number, t: number): [number, number] => (along === 'x' ? [a, t] : [t, a]);
+  const top = (a: number, t: number) => info.top(...P(a, t));
+  const at = (a: number, t: number, z: number) => m.get(...P(a, t), z);
+  const isSlate = (c: number) => !!c && matOf(c) === MAT.slate;
+  const S_ = (c: number) => withMat(c, MAT.slate);
+  // 抜けた柱間からの距離（棟に沿って）。柱間のない屋根は遠い。
+  const fromHole = (a: number): number => (!hole || along !== 'y' ? 99 : a < hole[0] ? hole[0] - a : a > hole[1] ? a - hole[1] : 0);
+  // 長い斜面の上か（寄棟の端の面では、高さが棟に沿って変わる）。
+  const mid = Math.round((a0 + a1) / 2);
+  const side = (a: number, t: number) => top(a, t) === top(mid, t);
+  // 段の縁：棟側の段の表を、軒側の段へ一つ延ばす（一枚か二枚ずつ）。
+  for (const dir of [-1, 1]) {
+    // 西を向く斜面（棟が南北なら x の小さい側）が風上。棟が東西なら両斜面とも、西の端ほど風を受ける。
+    const windward = along === 'y' && dir < 0;
+    for (let t = ridge + dir; t > t0 && t < t1; t += dir) {
+      const te = t + dir;
+      if (te <= t0 || te >= t1) break;
+      for (let a = a0 + 1; a < a1; ) {
+        const west = along === 'x' ? 1 - (a - a0) / (a1 - a0) : 0;
+        const p = (windward ? 0.42 : 0.04) + 0.25 * west + (fromHole(a) < 5 ? 0.35 : 0);
+        const on = hh(a, t, 6, s) < p;
+        const len = 1 + (hh(a, t, 5, s) < 0.4 ? 1 : 0);
+        for (let i = 0; i < len && a + i < a1; i++) {
+          const aa = a + i, z = top(aa, t);
+          // 軒側の段の表の上に一枚載せる（勾配のきつい屋根では段の差が二つ以上あり、その段の縦の面の下の縁が欠ける）。
+          const zo = top(aa, te);
+          if (!on || !side(aa, t) || !side(aa, te) || zo >= z || at(aa, te, zo + 1) || !at(aa, te, zo)) continue;
+          const c = at(aa, t, z);
+          if (isSlate(c)) m.put(...P(aa, te), zo + 1, S_(shade(c & 0xffffff, 0.92)));
+        }
+        a += len + 1 + Math.floor(hh(a, t, 7, s) * 3);
+      }
+    }
+  }
+  // 棟瓦（塔の中は塔の壁があるので置かない。抜けた柱間に近い所は飛んでいる）。
+  const peak = top(a0, ridge);
+  const tA0 = along === 'x' ? tower.x0 : tower.y0, tA1 = along === 'x' ? tower.x1 : tower.y1;
+  for (let a = a0 + 1; a < a1; a++) {
+    if (a >= tA0 && a <= tA1) continue;
+    const h = fromHole(a);
+    if (h < 6 && hh(a, 1, 3, s) < 0.8 - h * 0.12) continue;
+    const [x, y] = P(a, ridge);
+    if (!at(a, ridge, peak)) continue;
+    m.put(x, y, peak + 1, S_(jit(shade(0x3a3f45, (a - a0) % 2 ? 0.9 : 1.05), x, y, peak + 1, 0.05, s)));
+  }
+  // 色。柱の層をみな塗る（切り口に元の色の帯を残さない）。
+  const tT0 = along === 'x' ? tower.y0 : tower.x0, tT1 = along === 'x' ? tower.y1 : tower.x1;
+  for (let a = a0; a <= a1; a++)
+    for (let t = t0; t <= t1; t++) {
+      // 塔の壁の前（斜面を横切る向きで塔の幅の中）だけ、塔からの近さ。
+      const inT = t >= tT0 && t <= tT1;
+      const gap = a < tA0 ? tA0 - a : a > tA1 ? a - tA1 : -1;
+      const near = inT && gap > 0 ? Math.max(0, 1 - gap / 6 - 0.3 * hh(a >> 1, t, 9, s)) : 0;
+      // 筋は雨の流れに沿って、棟から軒へ（棟に沿う位置が同じ続き）。
+      const streak = near > 0.2 && hh(a, 0, 10, s) < 0.45;
+      const north = along === 'x' && t < ridge - 3 && vn(a, t, 0, 3, s + 11) > 0.84 - 0.025 * (ridge - t);
+      const h = fromHole(a);
+      const soot = h > 0 && h < 5 && hh(a, t >> 1, 12, s) < 0.85 - h * 0.18;
+      if (near <= 0 && !north && !soot) continue;
+      for (let z = top(a, t) + 1; z > top(a, t) - info.thick; z--) {
+        const c = at(a, t, z);
+        if (!isSlate(c)) continue;
+        let col = c & 0xffffff;
+        if (near > 0) col = mix(col, pick(C.moss, a, t, 0), 0.5 * near);
+        if (streak) col = shade(col, 0.72);
+        if (north) col = mix(col, 0x7f8055, 0.3);
+        if (soot) col = mix(col, pick(C.char, a, t, z), 0.65 - h * 0.1);
+        m.put(...P(a, t), z, S_(jit(col, a, t, z, 0.03, s)));
+      }
+    }
 }
 
 /**
@@ -117,13 +214,17 @@ function cathedralBody(): VoxelModel {
   }
   // 身廊の壁と屋根
   walls(m, nx0, ny0, nx1, ny1, 1, nH, st(0.18));
-  const nr: RoofSpec = { x0: nx0 - 1, y0: ny0, x1: nx1 + 1, y1: ny1, z0: nH - 1, axis: 'y', slope: 1.15, color: roofColor('slate', S, 0.3) };
+  const nr: RoofSpec = { x0: nx0 - 1, y0: ny0, x1: nx1 + 1, y1: ny1, z0: nH - 1, axis: 'y', slope: 1.15, color: roofColor('slate', S, 0) };
   const nri = roof(m, nr);
+  // 交差部の塔（下で建てる）と、落ちた日に抜けた柱間（下で抜く）。
+  const crossing = { x0: 27, y0: 36, x1: 39, y1: 48 }, holeY: [number, number] = [60, 71];
+  slateWear(m, nr, nri, S, crossing, holeY);
   gables(m, nr, nri, nx0, ny0, nx1, ny1, nH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1, pale: true }));
   // 袖廊
   walls(m, tx0, ty0, tx1, ty1, 1, nH - 2, st(0.15));
-  const tr: RoofSpec = { x0: tx0, y0: ty0 - 1, x1: tx1, y1: ty1 + 1, z0: nH - 3, axis: 'x', slope: 1.15, color: roofColor('slate', S + 1, 0.3) };
+  const tr: RoofSpec = { x0: tx0, y0: ty0 - 1, x1: tx1, y1: ty1 + 1, z0: nH - 3, axis: 'x', slope: 1.15, color: roofColor('slate', S + 1, 0) };
   const tri = roof(m, tr);
+  slateWear(m, tr, tri, S + 1, crossing);
   gables(m, tr, tri, tx0, ty0, tx1, ty1, nH - 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0, soot: 0.1, pale: true }));
   // 袖廊の妻の丸窓
   for (const x of [tx0, tx1])
@@ -171,7 +272,7 @@ function cathedralBody(): VoxelModel {
     for (let z = 6; z <= 26; z++) m.put(x, y, z, z === 26 ? C.pale[0] : z % 4 === 3 ? 0x2a2826 : shade(pick(C.stained, z, y, 3), 0.92));
   }
   // 交差部の塔と細い尖塔
-  const cx0 = 27, cx1 = 39, cy0 = 36, cy1 = 48, cH = nH + 20;
+  const { x0: cx0, x1: cx1, y0: cy0, y1: cy1 } = crossing, cH = nH + 20;
   walls(m, cx0, cy0, cx1, cy1, nH - 4, cH, st(0.15));
   for (const face of ['s', 'n', 'e', 'w'] as Face[]) {
     const fx = face === 'e' ? cx1 : face === 'w' ? cx0 : 31, fy = face === 's' ? cy1 : face === 'n' ? cy0 : 40;
@@ -242,9 +343,9 @@ function cathedralBody(): VoxelModel {
       const cut = fH + 6 + Math.floor(hh(x, y, 1, S) * 5) + (x - ex0 > 7 ? 3 : 0);
       for (let z = cut; z < H; z++) m.put(x, y, z, 0);
     }
-  for (let y = 60; y <= 71; y++)
+  for (let y = holeY[0]; y <= holeY[1]; y++)
     for (let x = nx0 - 1; x <= nx1 + 1; x++) {
-      const edge = Math.min(y - 60, 71 - y) + hh(x, y, 2, S) * 2.5;
+      const edge = Math.min(y - holeY[0], holeY[1] - y) + hh(x, y, 2, S) * 2.5;
       if (edge < 1) continue;
       for (let z = nH - 1; z < cH; z++) {
         const v = m.get(x, y, z);
@@ -845,10 +946,11 @@ export function marketHall(): VoxelModel {
     windowAt(m, 's', x, y1, gH + 3, { w: 2, h: 3, frame: C.timber[0], lit: x % 3 === 0 });
     windowAt(m, 'n', x, y0, gH + 3, { w: 2, h: 3, frame: C.timber[0], lit: false });
   }
-  const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: uH, axis: 'x', slope: 1.25, hip: 1.25, color: roofColor('slate', S, 0.25) };
+  const rs: RoofSpec = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, z0: uH, axis: 'x', slope: 1.25, hip: 1.25, color: roofColor('slate', S, 0) };
   const ri = roof(m, rs);
   // 小さな鐘の塔
   const bx = 21, by = 12, bz = ri.top(bx, by);
+  slateWear(m, rs, ri, S, { x0: bx - 2, y0: by - 2, x1: bx + 2, y1: by + 2 });
   m.box(bx - 2, by - 2, bz - 2, bx + 2, by + 2, bz + 6, (x, y, z) => ((x === bx - 2 || x === bx + 2) && (y === by - 2 || y === by + 2)) || z <= bz || z >= bz + 6 ? timberC(x, y, z) : 0);
   m.box(bx - 1, by - 1, bz + 1, bx + 1, by + 1, bz + 3, C.bronze);
   for (let k = 0; k < 6; k++) m.box(bx - 3 + Math.ceil(k / 2), by - 3 + Math.ceil(k / 2), bz + 7 + k, bx + 3 - Math.ceil(k / 2), by + 3 - Math.ceil(k / 2), bz + 7 + k, (x, y, z) => jit(pick(C.slate, x, z, S), x, y, z, 0.05));
@@ -1129,8 +1231,10 @@ export function oratory(v: number): VoxelModel {
   doorAt(m, 's', 11, y1, 1, 4, 9, { frame: C.pale[0], arch: true, step: C.paleDark[0] });
   lancet(m, 's', 12, y1, 13, 9, S + 7, false);
   if (v === 0) {
-    const rs: RoofSpec = { x0: x0 - 1, y0: y0, x1: x1 + 1, y1: y1, z0: wH, axis: 'y', slope: 1.9, color: roofColor('slate', S, 0.35) };
+    const rs: RoofSpec = { x0: x0 - 1, y0: y0, x1: x1 + 1, y1: y1, z0: wH, axis: 'y', slope: 1.9, color: roofColor('slate', S, 0) };
     const ri = roof(m, rs);
+    // 南の妻の上の鐘楼（下で建てる）から伝う雨。
+    slateWear(m, rs, ri, S, { x0: 10, y0: y1 - 2, x1: 15, y1 });
     gables(m, rs, ri, x0, y0, x1, y1, wH + 1, (u, z, x, y) => masonry(u, z, S, x, y, { moss: 0.2, soot: 0.1, pale: true }));
     // 南の妻の上の鐘楼
     const bz = ri.top(12, y1) + 1;
@@ -1236,9 +1340,11 @@ export function ossuary(): VoxelModel {
   for (let x = 13; x <= 20; x++) m.put(x, y1, 13, C.pale[0]);
   skull(16, y1 + 1, 15); skull(17, y1 + 1, 15);
   // 低い寄棟の屋根と円蓋
-  const rs: RoofSpec = { x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1, z0: wH, axis: 'x', slope: 0.9, hip: 0.9, color: roofColor('slate', S, 0.5) };
+  const rs: RoofSpec = { x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1, z0: wH, axis: 'x', slope: 0.9, hip: 0.9, color: roofColor('slate', S, 0) };
   const ri = roof(m, rs);
   const dz = ri.top(16, 13);
+  // 真ん中の円蓋（下で載せる）から伝う雨。
+  slateWear(m, rs, ri, S, { x0: 12, y0: 9, x1: 21, y1: 18 });
   for (let z = 0; z <= 8; z++) {
     const r = Math.sqrt(Math.max(0, 1 - (z / 8.5) ** 2)) * 5;
     m.cyl(16.5, 13.5, dz + z, dz + z, r, (x, y, zz) => jit(pick(C.slate, x, zz, S), x, y, zz, 0.05));
