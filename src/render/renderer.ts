@@ -58,10 +58,12 @@ import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
 import { BODY, comboStep, laidCorpse, plantedTorch } from '../game/body';
-import { personFigure, attackFrames, heroAloftPose, type Body, type PersonPose } from '../art/person';
+import { personFigure, attackFrames, heroAloftPose, heavyTrail, type Body, type PersonPose } from '../art/person';
 import type { Wound } from '../art/figures';
 /** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: PersonPose[] = ['attack', 'attack2', 'attack3'];
+/** 三段目の薙ぎの残像が消えるまでの、振りの進み（actionT）の長さ。 */
+const HEAVY_TRAIL_FADE = 0.2;
 /** 回避のフレーム（主人公・住民・騎士で同じ）：宙と着地の 2 フレーム。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。 */
 function dodgeFrame(d: Dodge, facing: number): number {
   const fwd = d.vx * Math.cos(facing) + d.vy * Math.sin(facing) > 0.5 * Math.hypot(d.vx, d.vy);
@@ -4398,6 +4400,12 @@ export class Renderer {
     const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
     const jx = Math.cos(g.startleA) * jolt, jy = Math.sin(g.startleA) * jolt;
     this.drawSprite(sp, k.x + jx, k.y + jy, 0, flick, k.action === 'hurt');
+    // 剣の三段目の薙ぎは、振り終えた後も軌跡を残像として少し残し、薄れさせる（主人公だけ。§44）。
+    if (pose === 'attack3' && frame >= 2 && !hw && !k.down) {
+      const u = (k.actionT - BODY.attackHit - 0.1) / HEAVY_TRAIL_FADE;
+      const tr = u < 1 ? heavyTrail(body, step) : null;
+      if (tr) this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false);
+    }
     this.rememberCast(k, sp, !k.dead && !k.down, 1, jx, jy); // はっとして身を引く間も、影は足元から
     this.drawHeroWound(g);
     const top = this.liftAt(k.x, k.y) + spriteTop(sp) + 3;
@@ -5034,6 +5042,39 @@ export class Renderer {
           }
           break;
         }
+        case 'parry': {
+          // 主人公の弾き（§44）：盾の縁の白い閃光と、打った者の方へ大きく扇に飛ぶ火花。見下ろしの距離でも弾いたと分かる大きさにする。
+          // 火花は打った向きを芯に扇へ並べ、くじ（fxHash）は扇の中の揺らぎだけに使う（§15）。止まり（hitStop）の間は最初の閃光のまま止まる。
+          const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle ?? 0);
+          const base = Math.atan2(uy, ux), N = 18;
+          for (let i = 0; i < N; i++) {
+            const h = fxHash(f, i), v = fxHash(f, i + 31), life = 0.55 + v * 0.45;
+            if (p > life) continue;
+            const t = p / life, ease = 1 - (1 - t) * (1 - t);
+            const a = base + ((i + 0.5) / N - 0.5) * 2.2 + (h - 0.5) * 0.25, sp = (22 + v * 26) * z;
+            const r = ease * sp, cx = s.x + Math.cos(a) * r, cy = s.y + Math.sin(a) * r * 0.75 - (1 - t) * t * 10 * z + t * t * 8 * z;
+            const col = t < 0.3 ? [255, 246, 220] : t < 0.65 ? [250, 196, 104] : [196, 96, 48];
+            const al = t < 0.6 ? 1 : (1 - t) / 0.4, sz = Math.max(1, Math.round((t < 0.4 ? 2 : 1) * z));
+            ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${al})`;
+            ctx.fillRect(Math.round(cx - sz / 2), Math.round(cy - sz / 2), sz, sz);
+            // 速いうちは、来た所へ点を二つ残して筋に見せる（線は引かない）。
+            if (t < 0.45) for (let j = 1; j <= 2; j++) {
+              const b2 = Math.max(0, ease - 0.09 * j), r2 = b2 * sp;
+              ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${al * (0.6 - 0.22 * j)})`;
+              ctx.fillRect(Math.round(s.x + Math.cos(a) * r2 - sz / 2), Math.round(s.y + Math.sin(a) * r2 * 0.75 - sz / 2), sz, sz);
+            }
+          }
+          // 閃光：白い芯と、横に長く縦に短い光の筋。始めの一瞬だけ。
+          if (p < 0.28) {
+            const q = 1 - p / 0.28, c = Math.max(2, Math.round((3 + 5 * q) * z)), lx = Math.round(18 * q * z), ly = Math.round(9 * q * z), w = Math.max(1, Math.round(z));
+            ctx.fillStyle = `rgba(255,252,240,${Math.min(1, 0.4 + q)})`;
+            ctx.fillRect(Math.round(s.x - c / 2), Math.round(s.y - c / 2), c, c);
+            ctx.fillStyle = `rgba(255,248,226,${0.85 * q})`;
+            ctx.fillRect(Math.round(s.x - lx), Math.round(s.y - w / 2), lx * 2, w);
+            ctx.fillRect(Math.round(s.x - w / 2), Math.round(s.y - ly), w, ly * 2);
+          }
+          break;
+        }
         case 'stone': {
           // 高い所から落とした石（§36）：放り出して落ち、地面で少し転がって消える。
           const fl = Math.min(1, p / 0.7);
@@ -5073,6 +5114,16 @@ export class Renderer {
   private emitFx(g: Game, time: number): void {
     const cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
     for (const f of g.fx) {
+      // 弾きの閃光（drawFx の 'parry'）は、光る物の層にも置いて夜の暗さに沈まないようにする。
+      if (f.kind === 'parry' && f.t < f.life * 0.3 && cam.buried(f.x, f.y) <= f.z + 2) {
+        const q = 1 - f.t / (f.life * 0.3), s = cam.toScreen(f.x, f.y, f.z), r = (10 + 14 * q) * z * esc;
+        const glow = e.createRadialGradient(s.x * esc, s.y * esc, 0, s.x * esc, s.y * esc, r);
+        glow.addColorStop(0, `rgba(255,246,224,${0.9 * q})`);
+        glow.addColorStop(1, 'rgba(255,236,200,0)');
+        e.fillStyle = glow;
+        e.fillRect(s.x * esc - r, s.y * esc - r, r * 2, r * 2);
+        continue;
+      }
       if (f.kind !== 'heal' || cam.buried(f.x, f.y) > f.z + 2) continue; // 場面の粒（drawFx）と同じく、台に隠れた所では光らせない
       const p = f.t / f.life, s = cam.toScreen(f.x, f.y, f.z);
       e.fillStyle = `rgba(255,220,140,${0.8 * (1 - p)})`;

@@ -1,7 +1,7 @@
 // 人の姿（主人公・騎士・住民）を、体によらない一つの名前で頼む（設計書 §54）。
 // 描く側は姿を一度だけ決め、どの体でもこの名前で頼む。体ごとの表は、すべての姿を持たないと型で通らない。
 // その体にまだない姿は、表の中で今の代わりの姿を明示して埋め、「抜け」と書いておく。
-import { knightFigure, knightWorkFigure, heroFigure, heroWorkFigure, residentFigure, type Wound } from './figures';
+import { knightFigure, knightWorkFigure, heroFigure, heroWorkFigure, residentFigure, knightHeavyTrail, heroHeavyTrail, type Wound } from './figures';
 import type { KnPose, Off, KnGear, KnWork } from './stack/knight';
 import type { ResPose, Hold } from './stack/resident';
 import type { HeroWeapon } from './stack/hero';
@@ -101,4 +101,11 @@ export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting:
   if (s.hurt) return s.stone ? 'stoneHurt' : 'bowHurt';
   if (s.walking) return s.stone ? 'stoneWalk' : 'bowWalk';
   return s.stone ? 'stoneIdle' : 'bowIdle';
+}
+
+/** 剣の三段目の薙ぎの残像（§44。軌跡だけの絵）。三段目を振る体でなければ null。 */
+export function heavyTrail(b: Body, step: number): Sprite | null {
+  if (b.kind === 'knight') return knightHeavyTrail(step, 'attack3', b.gear);
+  if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, 'attack3', b.armor);
+  return null;
 }

@@ -44,6 +44,9 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
 // 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
 const FOE_ARC = 'rgba(216,176,160,0.62)';
 const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
+/** 剣の三段目の薙ぎの軌跡（§44）：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
+const HEAVY_ARC = 'rgba(250,246,234,0.82)';
+const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
 const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
@@ -127,8 +130,19 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
-    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
+    tint: hurtPose(pose) ? HURT : undefined, trail: knTrail(pose, f, gear), arc: arcOf(pose), flame: knFlame(off, pose, f), phase,
   }));
+}
+
+/**
+ * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけの絵。振り終えた後の姿に重ね、薄れさせて描く（描く側が透けぐあいを決める）。
+ * 三段目でなければ null。
+ */
+export function knightHeavyTrail(step: number, pose: KnPose, gear: KnGear): Sprite | null {
+  const tr = knTrail(pose, 1, gear);
+  if (!tr || pose !== 'attack3') return null;
+  const name = `kntr:${pose}:${gearKey(gear)}`;
+  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 
 /** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 フレーム。両手で道具を握るので、盾・松明は持たない）。 */
@@ -185,8 +199,18 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f, weapon), phase,
+    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: arcOf(pose), flame: heroFlame(l, off, pose, f, weapon), phase,
   }));
+}
+
+/** 騎士でない主人公の三段目の薙ぎの残像（knightHeavyTrail と同じ）。 */
+export function heroHeavyTrail(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, armorTier = 0): Sprite | null {
+  if (pose !== 'attack3') return null;
+  const l = toLook(look, armorTier > 0 ? { armor: Math.min(2, armorTier) } : {});
+  const tr = heroTrail(l, off, weapon, pose, 1);
+  if (!tr) return null;
+  const name = `herotr:${lookKey(l)}:${off}:${weapon}:${pose}`;
+  return figure(name, step, (a) => [{ b: bakeTrail(name, tr, a, 1, HEAVY_ARC), dx: 0, dy: 0 }]);
 }
 
 /**
