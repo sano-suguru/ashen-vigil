@@ -262,7 +262,7 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
   zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
-  altarlord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
+  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
   deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f), trail: (p, f) => knTrail(p as never, f), arc: KNIGHT_ARC },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
   banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },

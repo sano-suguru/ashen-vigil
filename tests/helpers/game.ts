@@ -299,7 +299,7 @@ export function sourceApproach(g: Game, site: Site, r: number): { x: number; y: 
 
 /** 番人（祭壇の主を除く、場所に繋がれた立っている死者）。 */
 export function guardsOf(g: Game, site: Site): Undead[] {
-  return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'altarlord');
+  return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'sourcelord');
 }
 
 /** 主を討った日にして、主人公が祭壇を砕く（Ex.purify）。主との戦いは省く。 */

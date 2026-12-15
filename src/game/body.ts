@@ -326,7 +326,7 @@ function swingHit(g: Game): void {
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
     const d = dist(k.x, k.y, at.x, at.y);
-    const reach = range + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
+    const reach = range + (u.kind === 'sourcelord' || u.kind === 'tree' ? 10 : 4);
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
@@ -491,7 +491,7 @@ function applyDamage(g: Game, dmg: number, from: number, bleedFrom: { x: number;
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', sourcelord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
 };
 
 function bodyDown(g: Game): void {
