@@ -64,6 +64,10 @@ export const WOLF = {
   farExpose: 0.25,
   /** 遠くの集落：変わる夜に、見張りか騎士が獣を討つ確率（守り手のいない集落はその 3 割）。 */
   farSlay: 0.2,
+  /** 獣に一人奪われるごとに、次の変わる夜から討つ確率に足す分と、その上限。獣の出ない夜がこれだけ続くと、構えが解ける。 */
+  farAlert: 0.2,
+  farSlayMax: 0.8,
+  alertNights: 8,
   /** 正体の知られていない集落で、住民が疑いの強い者を追い出す確率と、疑いの境。 */
   suspect: 0.35,
   suspectAt: 1.8,
@@ -467,6 +471,16 @@ function suspect(g: Game, s: Settlement): void {
   if (best && bs >= WOLF.suspectAt) banish(g, best, false);
 }
 
+/**
+ * 遠くの集落で、守り手がその夜に獣を討つ確率（守り手のいない集落はこの 3 割）。獣に人を奪われた集落は、守り手が獣を待ち構えるので、
+ * 奪われた人が多いほど討ちやすい。構えがないと、運の悪い集落では一体の獣が何晩も人を奪い続ける。獣の出ない夜が続けば構えは解ける。
+ * 構えはこの夜より前に奪われた分だけで決める（この夜の分は、次の変わる夜から効く）。
+ */
+export function farSlayChance(s: Settlement, night: number): number {
+  if (s.wolfLostDay != null && night - s.wolfLostDay > WOLF.alertNights) s.wolfLost = 0;
+  return Math.min(WOLF.farSlayMax, WOLF.farSlay + WOLF.farAlert * (s.wolfLost ?? 0));
+}
+
 /** 遠くの集落・旅の途中の呪われた者の変わる夜を、数字で決める。 */
 function farNight(g: Game, r: Resident, night: number): void {
   r.beastDay = night;
@@ -475,15 +489,18 @@ function farNight(g: Game, r: Resident, night: number): void {
   if (!s || s.fallen) return;
   const rng = new Rng((g.world.seed ^ r.id * 3301) + night * 13);
   const others = g.rOf(s).filter((o) => o !== r && o.id !== g.heroRid);
+  const slay = farSlayChance(s, night);
   if (others.length && rng.chance(WOLF.farKill)) {
     const v = others[rng.int(0, others.length - 1)];
     s.wolfDay = night;
+    s.wolfLost = (s.wolfLost ?? 0) + 1;
+    s.wolfLostDay = night;
     Residents.die(g, v, '夜、獣に裂かれた', false, true, true);
     s.lossDay = night; // 夜明けに決まるので、その夜の日付で覚える（騎士の誓い・襲撃の和らぎ）
   } else if (others.length && rng.chance(WOLF.farCurse)) curse(g, others[rng.int(0, others.length - 1)]);
   // 見張りや騎士が、獣の姿のまま討つことがある（討たれれば、人の亡骸が残り、誰だったかが知られる）。
   const guards = g.rOf(s).some((o) => (o.job === 'watchman' || o.job === 'knight') && o.age >= 15 && o !== r);
-  if (rng.chance(guards ? WOLF.farSlay : WOLF.farSlay * 0.3)) {
+  if (rng.chance(guards ? slay : slay * 0.3)) {
     s.wolfDay = night;
     r.exposedDay = g.clock.day;
     g.addChronicle(`${s.name}で、夜の獣が討たれた。人の姿に戻ったそれは、${r.name}だった。`, 'bad');

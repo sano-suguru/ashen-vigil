@@ -929,4 +929,46 @@ describe('人狼：遠くの集落と噂', () => {
     const s = far.find((o) => o.wolfDay != null)!;
     expect(s).toBeTruthy();
   });
+
+  test('獣に人を奪われた集落は、奪われた人が多いほど獣を討ちやすく、獣の出ない夜が続けば構えが解ける', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !o.holy)!;
+    s.wolfLost = undefined; s.wolfLostDay = undefined;
+    const base = Werewolf.farSlayChance(s, 10);
+    expect(base).toBe(WOLF.farSlay);
+    s.wolfLost = 1; s.wolfLostDay = 9;
+    const once = Werewolf.farSlayChance(s, 11);
+    s.wolfLost = 2; s.wolfLostDay = 11;
+    const twice = Werewolf.farSlayChance(s, 13);
+    expect(once).toBeGreaterThan(base);
+    expect(twice).toBeGreaterThan(once);
+    s.wolfLost = 99;
+    expect(Werewolf.farSlayChance(s, 13), '上限がある').toBe(WOLF.farSlayMax);
+    // 獣の出ない夜が続いた後は、構えが解ける。
+    expect(Werewolf.farSlayChance(s, 11 + WOLF.alertNights + 1)).toBe(base);
+    expect(s.wolfLost).toBe(0);
+  });
+
+  test('遠くの集落で獣に人を奪われると、その集落の構えに数える', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const far = g.settlements.filter((s) => !s.fallen && !s.holy && !g.detailed.has(s.id));
+    for (let i = 0; i < 20 && !far.some((s) => (s.wolfLost ?? 0) > 0); i++) {
+      for (const s of far) {
+        const r = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'knight');
+        if (!r) continue;
+        for (const o of g.residents) if (o !== r) o.curseDay = undefined;
+        r.curseDay = g.clock.day - (WOLF.first - 1);
+        r.beastDay = undefined;
+        r.exposedDay = 1;
+      }
+      jumpToDusk(g);
+      jumpToDawn(g);
+    }
+    const s = far.find((o) => (o.wolfLost ?? 0) > 0)!;
+    expect(s, '奪われた集落がある').toBeTruthy();
+    expect(s.wolfLostDay).toBe(s.wolfDay);
+    expect(g.residents.some((r) => !r.alive && r.sid === s.id && r.deathCause === '夜、獣に裂かれた')).toBe(true);
+  });
 });
