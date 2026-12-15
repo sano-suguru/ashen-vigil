@@ -97,7 +97,8 @@ function slateWear(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number, tower:
     }
   }
   // 棟瓦（塔の中は塔の壁があるので置かない。抜けた柱間に近い所は飛んでいる）。
-  const peak = top(a0, ridge);
+  // 棟の高さは棟の中ほどで測る（寄棟の端では軒の高さになる）。端の面の上には棟がないので、そこは下の有無で外れる。
+  const peak = top(mid, ridge);
   const tA0 = along === 'x' ? tower.x0 : tower.y0, tA1 = along === 'x' ? tower.x1 : tower.y1;
   for (let a = a0 + 1; a < a1; a++) {
     if (a >= tA0 && a <= tA1) continue;
@@ -1208,7 +1209,7 @@ export function colonnade(v: number): VoxelModel {
       // 円柱は鼓石を積む。鼓の高さは石ごとに違い、継ぎ目の高さは柱ごとにずれる（定規で揃えた帯にしない）。
       const drum = drums.filter((d) => d <= z).length;
       const c = shade(pick(C.pale, drum, x, S + 2), Math.round(a * 4) % 2 ? 0.92 : 1); // 縦溝
-      return jit(drums.includes(z) ? shade(c, 0.86) : c, xx, y, z, 0.04);
+      return jit(drums.indexOf(z) > 0 ? shade(c, 0.86) : c, xx, y, z, 0.04); // 根もとの石は台座に据わるので継ぎ目を見せない
     });
     if (!fallen) m.box(x - 2, 2, 28, x + 2, 7, 30, (xx, y, z) => paleTop(xx, y, z, S + 4));
   }
