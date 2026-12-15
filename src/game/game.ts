@@ -1023,7 +1023,7 @@ export class Game {
       this.play('thunder');
     }
     if (this.banner) {
-      // 帯は実時間で出す（主人公が死んだ瞬間に世界を遅くしても、「〇〇は死んだ」を振り返りより前に読めるように）。
+      // 帯は実時間で出す（主人公が死んだ瞬間に世界を遅くしても、「〇〇は死んだ」を振り返りより前に読めるように）。main.ts が scale 倍の dt で呼ぶのを前提にする。
       this.banner.t += dt / DeathMoment.now(this).scale;
       if (this.banner.t > 5) this.banner = null;
     }

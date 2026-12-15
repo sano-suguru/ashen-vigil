@@ -66,7 +66,7 @@ describe('主人公が死んだ瞬間の見せ方', () => {
 });
 
 describe('遅くした間の「〇〇は死んだ」の帯', () => {
-  test('帯は実時間で進み、振り返りが開く前に出きる', () => {
+  test('世界を遅くしても、帯は実時間で進む', () => {
     const g = newGame();
     Body.heroDies(g, '屍者に襲われた');
     expect(g.banner).toBeTruthy();

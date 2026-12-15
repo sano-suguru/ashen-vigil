@@ -1023,7 +1023,7 @@ export class Renderer {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
-      // 主人公が死んだ瞬間の色抜き（WebGL の仕上げと同じ強さ）。
+      // 主人公が死んだ瞬間の色抜き（強さは WebGL の仕上げと同じ。灰の温かみと周辺を暗くする分は付けない）。
       const grey = DeathMoment.now(g).grey;
       if (grey > 0) {
         ctx.save();
