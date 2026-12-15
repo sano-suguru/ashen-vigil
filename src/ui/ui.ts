@@ -805,7 +805,7 @@ export class UI {
       box.appendChild(d);
     }
     // 祭壇のない場所の穢れ（§20）。50 に戻れば、また祭壇ができる。
-    const quiet = g.world.sites.filter((s) => !Miasma.altarUp(g, s) && g.seen(s.x, s.y));
+    const quiet = g.world.sites.filter((s) => !Miasma.sourceUp(g, s) && g.seen(s.x, s.y));
     if (quiet.length) {
       const d = el('div', 'chron-line info');
       d.append(el('span', 'd small', '祭壇のない地'), el('span', '', quiet.map((s) => `${s.name}（${Miasma.stateName(g, s)}・穢れ ${Math.round(Miasma.miasma(g, s))}）`).join('、')));

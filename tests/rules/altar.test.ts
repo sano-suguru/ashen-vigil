@@ -11,7 +11,7 @@ import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
-import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, altarApproach } from '../helpers/game';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin, sourceApproach } from '../helpers/game';
 import { seedWith } from '../helpers/worlds';
 
 /** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
@@ -21,10 +21,10 @@ describe('祭壇の主', () => {
   /** 昼に祭壇へ歩いて近づき、主を起こす。 */
   function wake(g: Game, site: Site) {
     toDay(g);
-    const at = altarApproach(g, site, Ex.LORD_WAKE + 10);
+    const at = sourceApproach(g, site, Ex.LORD_WAKE + 10);
     teleport(g, at.x, at.y);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
-    run(g, 3, { step: 1 / 30, input: () => walk(g, at.dx, at.dy, { x: site.altarX, y: site.altarY }), until: () => !!Ex.lordOf(g, site.id) });
+    run(g, 3, { step: 1 / 30, input: () => walk(g, at.dx, at.dy, { x: site.sourceX, y: site.sourceY }), until: () => !!Ex.lordOf(g, site.id) });
     return Ex.lordOf(g, site.id);
   }
 
@@ -66,7 +66,7 @@ describe('祭壇を壊す', () => {
     g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day; // 番人は片付けた後
     const spawnable = g.world.sites.filter((s) => !s.purified).length;
-    teleport(g, site.altarX, site.altarY + 20);
+    teleport(g, site.sourceX, site.sourceY + 20);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
     expect(Ex.canBreakAltar(g, site)).toBe(true);
     Ex.startBreakAltar(g, site);

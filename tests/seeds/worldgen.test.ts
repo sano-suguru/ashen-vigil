@@ -182,7 +182,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     const w = world(sd);
     const unreachable: string[] = [];
     for (const t of [...w.sites, ...w.starts.slice(1)]) {
-      const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, Infinity);
+      const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
       if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
     }
     expect(unreachable).toEqual([]);
@@ -194,7 +194,7 @@ describe.each(SEEDS)('シード %i', (sd) => {
     try {
       const unreachable: string[] = [];
       for (const t of [...w.sites, ...w.starts.slice(1)]) {
-        const p = findPath(w, w.vx, w.vy + 30, 'altarX' in t ? t.altarX : t.x, 'altarY' in t ? t.altarY + 20 : t.y + 30, -1, Infinity);
+        const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
         if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
       }
       expect(unreachable).toEqual([]);

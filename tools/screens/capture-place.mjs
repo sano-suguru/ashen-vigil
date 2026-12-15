@@ -54,7 +54,7 @@ for (const seed of SEEDS) {
       }
     }
     // 飢えで落ちた町の穢れの元（空の蔵と骸の場面）。
-    g.world.sites.filter((s) => s.source?.cause === 'famine').forEach((s, i) => out.push({ name: `famine${i}`, x: s.altarX, y: s.altarY + 10, winter: false, site: s.id, frame: 0.14, hero: 70 }));
+    g.world.sites.filter((s) => s.source?.cause === 'famine').forEach((s, i) => out.push({ name: `famine${i}`, x: s.sourceX, y: s.sourceY + 10, winter: false, site: s.id, frame: 0.14, hero: 70 }));
     // 野原：集落から少し離れた、草地の多い所。
     let fx = g.world.vx + 520, fy = g.world.vy + 160;
     for (let t = 0; t < 200; t++) {

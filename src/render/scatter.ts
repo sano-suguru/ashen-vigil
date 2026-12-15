@@ -102,7 +102,7 @@ class Field {
   private focus(): Clearing {
     if (this.clear) return this.clear;
     const w = this.world, c = new Clearing();
-    for (const s of w.sites) if (!s.source) c.add(s.altarX, s.altarY, 40); // 穢れの元は目印・聖堂の跡で、それぞれが空ける
+    for (const s of w.sites) if (!s.source) c.add(s.sourceX, s.sourceY, 40); // 穢れの元は目印・聖堂の跡で、それぞれが空ける
     for (const p of w.piles) c.add(p.x, p.y, 20);
     for (const k of w.caches) c.add(k.x, k.y, 14);
     for (const s of w.scenes) c.add(s.x, s.y, s.clear);
@@ -127,7 +127,7 @@ class Field {
     const focus = this.focus();
     const battle = w.history.battle;
     const graves = w.sites.filter((s) => s.kind === 'graveyard' || s.kind === 'knightgrave');
-    const deathSpots = w.anchors.filter((a) => a.kind === 'door' || a.kind === 'altar' || a.kind === 'square');
+    const deathSpots = w.anchors.filter((a) => a.kind === 'door' || a.kind === 'source' || a.kind === 'square');
     // 原因の層。
     const water: Layer = { w: 0.7, at: (x, y) => near(w.waterEdge(x, y), 0, 70) };
     const nearKind = (x: number, y: number, kinds: string[], d0: number, d1: number): number => {
@@ -405,7 +405,7 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
       //   （§15 の置き場所の決まり 1・3。一様に撒かない）。
       const site = fallenAt(world, x, y);
       if (!site) continue;
-      let rub = 0, dead = near_(Math.hypot(x - site.altarX, y - site.altarY), 10, 60);
+      let rub = 0, dead = near_(Math.hypot(x - site.sourceX, y - site.sourceY), 10, 60);
       for (const p of pilesOf(world, site.id)) rub = Math.max(rub, near_(Math.hypot(p.x - x, p.y - y), 8, 46));
       for (let i = world.genCacheCount; i < world.caches.length; i++) {
         const c = world.caches[i];
