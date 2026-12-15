@@ -44,7 +44,7 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
 // 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
 const FOE_ARC = 'rgba(216,176,160,0.62)';
 const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
-/** 剣の三段目の薙ぎの軌跡（§44）：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
+/** 剣の三段目の薙ぎの軌跡：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
 const HEAVY_ARC = 'rgba(250,246,234,0.82)';
 const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];

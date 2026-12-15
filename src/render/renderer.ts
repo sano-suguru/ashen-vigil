@@ -4406,9 +4406,11 @@ export class Renderer {
       const tr = u < 1 ? heavyTrail(body, step) : null;
       if (tr) {
         // 軌跡だけの絵なので、体として扱わない（主人公の形に抜かず、物陰の輪郭・面の向き・水面の輪も描かない）。
+        // 水の中では、体の絵が沈むのと同じだけ下げる（打つフレームの軌跡は体と一緒に沈むので、残像だけ浮いて見えないように）。
+        const soak = this.game ? this.game.world.soakAt(k.x + jx, k.y + jy) : 0;
         const tint = this.figTint, hero = this.figHero, nrm = this.normalsOn;
         this.figTint = null; this.figHero = false; this.normalsOn = false;
-        this.drawSprite(tr, k.x + jx, k.y + jy, 0, 0.85 * (1 - u) * (1 - u), false, 1, false);
+        this.drawSprite(tr, k.x + jx, k.y + jy, soak > 0.04 ? -soak * WADE_SINK : 0, 0.85 * (1 - u) * (1 - u), false, 1, false);
         this.figTint = tint; this.figHero = hero; this.normalsOn = nrm;
       }
     }
@@ -5049,7 +5051,7 @@ export class Renderer {
           break;
         }
         case 'parry': {
-          // 主人公の弾き（§44）：盾の縁の白い閃光と、打った者の方へ大きく扇に飛ぶ火花。見下ろしの距離でも弾いたと分かる大きさにする。
+          // 主人公の弾き：盾の縁の白い閃光と、打った者の方へ大きく扇に飛ぶ火花。見下ろしの距離でも弾いたと分かる大きさにする。
           // 火花は打った向きを芯に扇へ並べ、くじ（fxHash）は扇の中の揺らぎだけに使う（§15）。止まり（hitStop）の間は最初の閃光のまま止まる。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle ?? 0);
           const base = Math.atan2(uy, ux), N = 18;
