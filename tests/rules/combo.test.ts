@@ -191,7 +191,7 @@ describe('武器ごとの連撃（§44）', () => {
     expect(horse.staggerT).toBe(0);
     // 祭壇の主も、棒の二打目では止まらない。
     g.undead.length = 0;
-    const lord = g.spawnUndead('altarlord', k.x + 18, k.y, -1);
+    const lord = g.spawnUndead('sourcelord', k.x + 18, k.y, -1);
     lord.hp = 1e5; lord.winding = true; lord.attackT = 0.5;
     k.combo = 1; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
     g.update(STEP, null);

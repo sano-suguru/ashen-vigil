@@ -62,7 +62,7 @@ describe('高さの表', () => {
     expect(row(R_GROUND)).toEqual([false, true, true, false, false]);
     expect(row(R_AIR)).toEqual([false, true, true, true, false]);
     expect(row(R_SPIRIT)).toEqual([false, true, true, true, true]);
-    for (const by of ['zombie', 'skeleton', 'dog', 'werewolf', 'horse', 'beetle', 'tree', 'bloated', 'hanged', 'worm', 'armor', 'deadknight', 'altarlord']) expect(Height.reachOf(by), by).toBe(R_GROUND);
+    for (const by of ['zombie', 'skeleton', 'dog', 'werewolf', 'horse', 'beetle', 'tree', 'bloated', 'hanged', 'worm', 'armor', 'deadknight', 'sourcelord']) expect(Height.reachOf(by), by).toBe(R_GROUND);
     expect(Height.reachOf('crow')).toBe(R_AIR);
     expect(Height.reachOf('wraith')).toBe(R_SPIRIT);
   });
