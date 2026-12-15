@@ -30,6 +30,7 @@ import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 import * as Gate from './game/gate';
+import * as Werewolf from './game/werewolf';
 import * as Kin from './game/kin';
 import * as Keepsakes from './game/keepsakes';
 import * as Watch from './game/watch';
@@ -541,6 +542,10 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
   if (t.kind === 'wanderer') {
     body.push(`${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}の流れ者。`, storyOf(r));
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
+    // 呪われた流れ者は、腕の噛み傷を布で隠している（呪われていない者が巻いていることもある。設計書 §28）。
+    if (Werewolf.bandaged(g, r)) body.push('（腕に、汚れた布をきつく巻いている）');
+    const home = g.settlement(g.homeSid);
+    if (home && r.banishedFrom?.includes(home.id)) body.push(`（かつて人狼と疑われ、${home.name}を追い出された者だ）`);
   } else if (t.kind === 'migrant') {
     body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex, r.role)}。`);
     body.push(t.follow ? `「${Hero.youCall(g)}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');

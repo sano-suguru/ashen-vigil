@@ -820,7 +820,7 @@ export function afterHarvest(g: Game, b: Building): void {
   if (b.evict) clearFarm(g, b, '刈り入れを済ませた畑を取り払い、新しい柵を通す。');
 }
 
-type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step'; why: string };
+export type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step'; why: string };
 
 /** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す（§5）。 */
 export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]; fences: Building[] } {
@@ -877,20 +877,50 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   return { wants, fences };
 }
 
+/** 置き場所が見つからなかった物を覚える鍵（g.planFail）。自分の集落の建物と柵の輪が変わると鍵も変わり、同じ日でも探し直す。 */
+export function failKey(g: Game, s: Settlement, own: Building[]): (t: Wish['t']) => string {
+  // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
+  let lastId = -1, done = 0;
+  for (const b of own) { if (b.id > lastId) lastId = b.id; if (b.progress >= 1) done++; }
+  const ownState = `${own.length}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
+  let siteState: string | null = null;
+  const siteFarmState = () => {
+    if (siteState != null) return siteState;
+    let farms = 0, farmId = -1;
+    for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
+    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+  };
+  return (t) => `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
+}
+
 /** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで。一つの建物は一度だけ）とその理由（§5）。 */
 export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: string[] } {
   const own = g.bOf(s);
-  const doing = own.filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? planName(g, s, 'smithy') : BUILD_DEFS[b.type].name));
+  // 建てている物：同じ物はまとめて数を添え、資材が届かず手を付けられない物には印を付ける（大工はそれを先に建てる）。
+  const counts = new Map<string, { n: number; stuck: boolean }>();
+  for (const b of own) {
+    if (b.progress >= 1 && !b.upgrade) continue;
+    const name = b.upgrade ? planName(g, s, 'smithy') : BUILD_DEFS[b.type].name;
+    const c = counts.get(name) ?? { n: 0, stuck: false };
+    c.n++;
+    if (!b.upgrade && !b.supplied && !canAfford(g, s, b.type)) c.stuck = true;
+    counts.set(name, c);
+  }
+  const doing = [...counts].map(([name, c]) => `${name}${c.n > 1 ? ` ×${c.n}` : ''}${c.stuck ? '（資材を待っている）' : ''}`);
   const next: string[] = [];
   const seen = new Set<BuildingType>();
+  const keyOf = failKey(g, s, own);
   for (const { t, why } of wishes(g, s, own).wants) {
     if (next.length >= 3) break;
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t;
     if (seen.has(type) || (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type))) continue;
+    // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
+    if (g.planFailDay === g.clock.day && g.planFail.get(keyOf(t)) === g.clock.day) continue;
     seen.add(type);
     // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
+    const forging = t === 'smithyup' && heroForging(g, s);
     const ready = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
-    next.push(`${planName(g, s, type)} ― ${why}${ready ? '' : '（資材を待っている）'}`);
+    next.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : ready ? '' : '（資材を待っている）'}`);
   }
   return { doing, next };
 }
@@ -899,6 +929,11 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
 function smithyBusy(g: Game, s: Settlement): boolean {
   const sm = smithyOf(g, s);
   return !sm || sm.progress < 1 || sm.broken || !!sm.upgrade || (sm.tier ?? 1) >= 3;
+}
+
+/** 主人公が自分の集落の炉で打っている（その間は増築しない。打っている物の鉄を使わない）。 */
+function heroForging(g: Game, s: Settlement): boolean {
+  return s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id;
 }
 
 /** 踏み台の木材があるか（夜の火の薪を残す）。 */
@@ -912,8 +947,7 @@ function stepAffordable(s: Settlement, own: Building[]): boolean {
  */
 function upgradeReady(g: Game, s: Settlement): boolean {
   if (smithyBusy(g, s)) return false;
-  // 主人公が自分の集落の炉で打っている間は、増築しない（打っている物の鉄を使わない）。
-  if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return false;
+  if (heroForging(g, s)) return false;
   const tier = smithyOf(g, s)!.tier ?? 1;
   const cost = SMITHY_UPGRADE[tier + 1];
   if (!cost) return false;
@@ -945,23 +979,13 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const day = g.clock.day;
   // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
   if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
-  // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
-  let lastId = -1, done = 0;
-  for (const b of own) { if (b.id > lastId) lastId = b.id; if (b.progress >= 1) done++; }
-  const ownState = `${own.length}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
-  let siteState: string | null = null;
-  const siteFarmState = () => {
-    if (siteState != null) return siteState;
-    let farms = 0, farmId = -1;
-    for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
-    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
-  };
+  const keyOf = failKey(g, s, own);
   for (const { t } of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（負荷対策。§26 で一生が長くなったため）。
     // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
     // 木や地形の変わりでは探し直さず、次の日を待つ（世界のどこかで木が切られるたびに探し直すと、同じ失敗を何度も繰り返す）。
     // 浄化した場所の畑は、ほかの集落の畑と、場所に住み直した集落も見るので、それらが変わった時も探し直す。
-    const key = `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
+    const key = keyOf(t);
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);

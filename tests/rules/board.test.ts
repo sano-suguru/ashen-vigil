@@ -56,4 +56,27 @@ describe('掲示板の予定', () => {
     for (let i = 0; i < 40 && !started; i++) { const b = Village.chooseConstruction(g, s); if (!b) break; if (b.upgrade) started = true; else { b.progress = 1; b.hp = b.maxHp; } }
     expect(started).toBe(true);
   });
+
+  test('資材が届かず手を付けられない計画は、建てている欄に資材待ちと出し、同じ物はまとめて数える', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const b of g.bOf(s)) if (b.progress < 1) g.removeBuilding(b);
+    s.stock.wood = s.stock.stone = 0;
+    for (let i = 0; i < 2; i++) { const at = Village.findSpot(g, s, 'house')!; g.addBuilding(s, 'house', at.x, at.y, 0, false); }
+    const { doing } = Village.boardPlans(g, s);
+    expect(doing).toEqual(['家 ×2（資材を待っている）']);
+  });
+
+  test('今日は置き場所が見つからなかった物は、次に建てる物に出さない', () => {
+    const g = newGame();
+    const s = g.home;
+    const before = Village.boardPlans(g, s).next;
+    expect(before.length).toBeGreaterThan(0);
+    // 大工が探して見つからなかったことにする（chooseConstruction と同じ鍵）。
+    const first = Village.wishes(g, s, g.bOf(s)).wants.find((w) => before[0].includes(w.why))!;
+    g.planFailDay = g.clock.day;
+    g.planFail.set(Village.failKey(g, s, g.bOf(s))(first.t), g.clock.day);
+    expect(Village.boardPlans(g, s).next).not.toContain(before[0]);
+  });
 });
+
