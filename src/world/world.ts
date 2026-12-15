@@ -215,6 +215,7 @@ export const IRON_MIN = Math.round(190 * AREA_K), IRON_MAX = Math.round(290 * AR
 
 /** 穢れの元の前の立てる所を探す向き（真ん中へ向かう向きからのずれ）。真ん中に立つ目印は、ぐるりと全部の向きを見る。 */
 const FRONT_TURNS = [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3];
+const NO_MARK = { r: 0, i: -1 };
 const FRONT_TURNS_ALL = [...FRONT_TURNS, 1.8, -1.8, 2.3, -2.3, 2.8, -2.8, Math.PI];
 
 /** 町の目印（townmark）のモデルの並び。 */
@@ -2995,29 +2996,48 @@ export class World {
   sourceFront(s: Site): { x: number; y: number } {
     if (!hasSourceThing(s)) return { x: s.sourceX, y: s.sourceY + 14 };
     // 毎フレーム（調べる・主が起きる）問われるので、歩ける所が変わるまで覚えておく。
+    // 門の開け閉めのように navVersion を上げずに変わるマスもあるので、覚えた所がまだ空いているかも見る。
     const c = this.fronts.get(s.id);
-    if (c && c.nav === this.navVersion) return c.at;
+    if (c && c.nav === this.navVersion && (!c.free || this.nav[this.cellOf(c.at.x, c.at.y)] === N_FREE)) return c.at;
     const at = this.findSourceFront(s);
-    this.fronts.set(s.id, { nav: this.navVersion, at });
+    this.fronts.set(s.id, { nav: this.navVersion, at, free: this.nav[this.cellOf(at.x, at.y)] === N_FREE });
     return at;
   }
-  private fronts = new Map<number, { nav: number; at: { x: number; y: number } }>();
+  private fronts = new Map<number, { nav: number; at: { x: number; y: number }; free: boolean }>();
 
   /**
    * 場所の真ん中に立つ目印が穢れの元の時、その模型の届く半径（目印の外の縁までのおおよその距離。外接する円なので、辺の中ほどでは縁より外）。
    * そうでなければ 0（祭壇・町の目印・聖堂の跡は小さく、穢れの元から測ってよい）。
    */
   markReach(s: Site): number {
-    if (!markSource(s) || s.sourceX !== s.x || s.sourceY !== s.y) return 0;
-    let r = this.reaches.get(s.id);
-    if (r == null) {
-      const lm = this.props.find((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
-      r = (lm ? footprint(`landmark:${lm.variant}`)?.reach : 0) ?? 0;
-      this.reaches.set(s.id, r);
-    }
-    return r;
+    return this.markInfo(s).r;
   }
-  private reaches = new Map<number, number>();
+
+  /** 場所の真ん中に立つ目印が穢れの元の時、その物の番号（そうでなければ -1）。 */
+  markIndex(s: Site): number {
+    return this.markInfo(s).i;
+  }
+
+  private markInfo(s: Site): { r: number; i: number } {
+    if (!markSource(s) || s.sourceX !== s.x || s.sourceY !== s.y) return NO_MARK;
+    let m = this.reaches.get(s.id);
+    if (!m) {
+      const i = this.props.findIndex((p) => p.kind === 'landmark' && p.x === s.x && p.y === s.y);
+      m = i < 0 ? NO_MARK : { r: footprint(`landmark:${this.props[i].variant}`)?.reach ?? 0, i };
+      this.reaches.set(s.id, m);
+    }
+    return m;
+  }
+  private reaches = new Map<number, { r: number; i: number }>();
+
+  /** (x, y) から d の内に、物 i が塞ぐマスがあるか（大きな物の縁に寄ったかを、外接する円でなく形で見る）。 */
+  nearProp(i: number, x: number, y: number, d: number): boolean {
+    for (let cy = y - d; cy <= y + d; cy += CELL)
+      for (let cx = x - d; cx <= x + d; cx += CELL) {
+        if (this.propCell[this.cellOf(cx, cy)] === i && hypot(cx - x, cy - y) <= d) return true;
+      }
+    return false;
+  }
 
   private findSourceFront(s: Site): { x: number; y: number } {
     const d0 = hypot(s.x - s.sourceX, s.y - s.sourceY);

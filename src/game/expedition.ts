@@ -56,8 +56,8 @@ export const ALTAR_TIME = 4;
 export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
-/** 場所の目印の外接する円から、主が起きる所までの幅。 */
-const MARK_WAKE = 30;
+/** 場所の目印の縁（模型が塞ぐマス）から、主が起きる所までの幅。 */
+const MARK_WAKE = 40;
 
 export interface GearDef {
   name: string;
@@ -835,9 +835,10 @@ function updateSites(g: Game): void {
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
     // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れない。目印のどの側から近づいても、
     // 縁に寄れば起きる（調べるのも、どの側の縁からでもできる）。前の立てる所（主が現れる所）に近づいても起きる。
-    const mReach = g.world.markReach(s), front = mReach > 0 ? g.world.sourceFront(s) : null;
+    // 縁は外接する円でなく模型の形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
+    const mReach = g.world.markReach(s), front = mReach > 0 ? g.world.sourceFront(s) : null, mi = g.world.markIndex(s);
     const nearSource = (x: number, y: number) => front
-      ? dist(x, y, s.x, s.y) < mReach + MARK_WAKE || dist(x, y, front.x, front.y) < LORD_WAKE
+      ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE
       : dist(x, y, s.sourceX, s.sourceY) < LORD_WAKE;
     const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y));
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {

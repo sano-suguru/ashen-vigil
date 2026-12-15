@@ -195,9 +195,9 @@ function findTargetInner(g: Game): Target | null {
     const p = g.world.props[i];
     if ((p.kind !== 'landmark' && p.kind !== 'townmark') || p.hidden || Math.abs(p.x - k.x) > 140 || Math.abs(p.y - k.y) > 140) continue;
     const s = g.world.sites.find((o) => dist(o.x, o.y, p.x, p.y) < o.r);
-    // 大きな目印は、外接する円の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。
-    const reach = s && p.kind === 'landmark' ? Math.max(p.r + 22, g.world.markReach(s) + 12) : p.r + 22;
-    if (dist(k.x, k.y, p.x, p.y) > reach) continue;
+    // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁は模型の形で見る。
+    const big = !!s && p.kind === 'landmark' && g.world.markIndex(s) === i;
+    if (dist(k.x, k.y, p.x, p.y) > p.r + 22 && !(big && g.world.nearProp(i, k.x, k.y, 22))) continue;
     // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§58）。
     if (s && markSource(s) && p.kind === 'landmark') return { kind: 'altar', s };
     if (s) return { kind: 'place', s, x: p.x, y: p.y };

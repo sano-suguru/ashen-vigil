@@ -86,6 +86,23 @@ describe('穢れの元', () => {
       expect(findTarget(g)?.kind, `${s.name}（北の縁から調べる）`).toBe('altar');
       g.undead = g.undead.filter((u) => u.leash !== s.id);
     }
+    // 縁は模型の形で見る：外接する円の内でも、模型から離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
+    for (const s of marks) {
+      const i = w.markIndex(s), R = w.markReach(s);
+      if (i < 0) continue;
+      g.undead = g.undead.filter((u) => u.leash !== s.id);
+      g.siteState[s.id].lordDownDay = -1;
+      const f = w.sourceFront(s);
+      let at: { x: number; y: number } | null = null;
+      for (let a = 0; a < 6.3 && !at; a += 0.2) {
+        const x = s.x + Math.cos(a) * (R + 20), y = s.y + Math.sin(a) * (R + 20);
+        if (friendlyPassable(w.nav[w.cellOf(x, y)]) && !w.nearProp(i, x, y, 40) && Math.hypot(x - f.x, y - f.y) > 90) at = { x, y };
+      }
+      if (!at) continue;
+      teleport(g, at.x, at.y);
+      run(g, 0.3);
+      expect(lordOf(g, s.id), `${s.name}（模型から離れた所）`).toBeFalsy();
+    }
     // 墓所は、まだ祭壇（眠る町の最初の死者の大きな墓を作るまで）。
     for (const s of w.sites.filter((o) => o.kind === 'graveyard')) expect(Miasma.hasSource(s)).toBe(false);
   });

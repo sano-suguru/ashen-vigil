@@ -41,7 +41,7 @@ import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, c
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
-import { hasSourceThing, litByShape } from '../world/source';
+import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
@@ -3611,6 +3611,7 @@ export class Renderer {
     if (!mp || mp.of !== props || mp.count !== props.length) {
       const site = new Map<number, number>();
       for (const st of g.world.sites) {
+        if (!markSource(st) && !litByShape(st)) continue; // 聖堂の跡は建物で、丸い光を灯す（近くの町の目印を明るくしない）
         let best = -1, bd = MARK_NEAR;
         props.forEach((p, j) => {
           const d = p.kind === 'landmark' ? Math.hypot(p.x - st.x, p.y - st.y) : p.kind === 'townmark' && st.source ? Math.hypot(p.x - st.sourceX, p.y - st.sourceY) : Infinity;

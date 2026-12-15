@@ -72,10 +72,12 @@ export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): bo
 
 /**
  * 穢れの元が模型（場所の目印・町の目印）で、描く側で模型を明るく見せる物か（設計書 §58）。丸い光は置かない。
- * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す。
+ * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す（崩れた大橋の岸辺も）。
  */
-export function litByShape(s: { kind: SiteKind; source?: MiasmaSource }): boolean {
-  return markSource(s) || (!!s.source && s.source.core !== 'chapel');
+export function litByShape(s: { kind: SiteKind; source?: MiasmaSource; x: number; y: number; sourceX: number; sourceY: number }): boolean {
+  // 崩れた大橋は、目印（川の上）を明るくしても、鎮める岸辺には何もない。岸辺に丸い光を残して、鎮める所を示す。
+  if (markSource(s)) return s.sourceX === s.x && s.sourceY === s.y;
+  return !!s.source && s.source.core !== 'chapel';
 }
 
 /** 目印の穢れの元の呼び名（手で作った場所ごとに、死に方の言葉と物の名を組む。§51）。 */
