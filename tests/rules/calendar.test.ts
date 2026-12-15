@@ -12,7 +12,7 @@ import * as Hero from '../../src/game/hero';
 import * as Birth from '../../src/game/birth';
 import * as Review from '../../src/game/review';
 import { World } from '../../src/world/world';
-import { SEED, newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, breakAltar } from '../helpers/game';
+import { SEED, newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, slayLord } from '../helpers/game';
 
 describe('紀年と季節（§27・§33）', () => {
   test('世界の一日目は「大崩れから（歴史の◯年前）年」の春。季節は 5 日で、四季で一年（20 日）', () => {
@@ -123,7 +123,7 @@ describe('年の出来事の名前（§27）', () => {
     Places.fall(g, camp);
     expect(g.yearMarks.some((m) => m.rank === 1 && m.text === `${camp.name}が落ちた`)).toBe(true);
     const site = nearestRuin(g);
-    breakAltar(g, site);
+    slayLord(g, site);
     expect(g.yearMarks.some((m) => m.rank === 2 && m.text === `${Miasma.sourceTitle(site)}が${Miasma.quell(site).done}`)).toBe(true);
     const from = g.home;
     const founders = addAdults(g, from, 2);

@@ -11,7 +11,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Body from '../../src/game/body';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
-import { noRaids, run, toDay, breakAltar, workOff } from '../helpers/game';
+import { noRaids, run, toDay, slayLord, workOff } from '../helpers/game';
 import { findTarget, promptText } from '../../src/interact';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -425,7 +425,7 @@ describe('主人公の仕事（§26 E）', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
     const site = g.world.sites.find((s) => s.kind === 'graveyard')!;
-    breakAltar(g, site);
+    slayLord(g, site);
     const m = Miasma.miasma(g, site);
     expect(Work.cleanseBlocker(g, site)).toContain('弔う');
     r.skills = { ...r.skills, rite: 61 };

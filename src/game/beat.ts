@@ -8,7 +8,7 @@ export const BEAT = 2.4;
 export const WORK_RATE = 3;
 /** 主人公の手作業ごとの拍子の速さ（作業の秒数に掛けて、働く姿の拍子 BEAT の単位にする。住民の同じ仕事の r.anim と同じ速さ）。 */
 export const CHANNEL_RATE: Record<string, number> = {
-  chop: WORK_RATE, mine: WORK_RATE, salvage: WORK_RATE, build: WORK_RATE, forge: WORK_RATE, herb: WORK_RATE, altar: WORK_RATE,
+  chop: WORK_RATE, mine: WORK_RATE, salvage: WORK_RATE, build: WORK_RATE, forge: WORK_RATE, herb: WORK_RATE, pyre: WORK_RATE,
   tend: 2.5, harvest: 2.5, butcher: 2, tendwound: 2,
 };
 /** 拍子の中で打つ所（0〜1）。ここで「打つ」のフレームに入り、音と木屑が出る。 */

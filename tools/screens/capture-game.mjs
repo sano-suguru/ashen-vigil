@@ -304,7 +304,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
     if (!window.__mi) window.__mi = await import('/src/game/miasma.ts');
-    if (!s.purified) { g.siteState[s.id].lordDownDay = g.clock.day; window.__ex.purify(g, s); }
+    if (!s.purified) { const f = g.world.sourceFront(s); window.__mi.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null); window.__mi.sendRemains(g, s, null); } // 主を討ち、骸を火に送った
     if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
@@ -650,8 +650,8 @@ async function partB(p) {
     while (g.clock.t < 90) g.update(1 / 30, null);
     await window.__thawDay(g); g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
     const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.sourceUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
-    g.siteState[s.id].lordDownDay = g.clock.day;
-    window.__ex.purify(g, s);
+    const sf = g.world.sourceFront(s);
+    M.lordFell(g, s, { x: sf.x, y: sf.y, rot: 0 }, null); M.sendRemains(g, s, null); // 主を討ち、骸を火に送った
     g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
     window.__fu.updateBlight(g);
     const bones = M.bonesOf(g, s);

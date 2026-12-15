@@ -8,7 +8,7 @@ import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, TREE, TREE_SEEN } from '../../src/game/undead';
 import { sourceUp } from '../../src/game/miasma';
-import { newGame, run, addAdults, noRaids, toDay, teleport, breakAltar } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, teleport, slayLord } from '../helpers/game';
 
 /** 樹のある、浄化していない場所。 */
 function treeSite(g: Game): Site {
@@ -184,7 +184,7 @@ describe('穢れの樹', () => {
     run(g, 0.5);
     const [u] = trees(g, s);
     const bones = g.remains.length;
-    breakAltar(g, s);
+    slayLord(g, s);
     run(g, 5);
     expect(g.undead.includes(u)).toBe(false);
     expect(g.remains.length).toBeLessThanOrEqual(bones);

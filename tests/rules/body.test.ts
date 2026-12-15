@@ -7,6 +7,7 @@ import { BODY, CARRY_WALK, laidCorpse, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
 import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk } from '../helpers/game';
+import * as Miasma from '../../src/game/miasma';
 
 describe('倒れる（§29：騎士も不死ではない）', () => {
   test('昼に倒れると、運んでいた物をその場に落とし、騎士でもその一生が終わる', () => {
@@ -174,9 +175,11 @@ describe('亡骸を担ぐ重み（§19）', () => {
     expect(c.carrier).toBeUndefined();
   });
 
-  test('祭壇を打ち始めると下ろす', () => {
+  test('主の骸に木を積み始めると下ろす', () => {
     const { g } = carrying();
-    Ex.startBreakAltar(g, g.world.sites[0]);
+    const s = g.world.sites[0], f = g.world.sourceFront(s);
+    Miasma.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null);
+    Ex.startPyre(g, s);
     expect(g.body.corpse ?? null).toBeNull();
   });
 
