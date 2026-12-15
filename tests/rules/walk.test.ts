@@ -8,6 +8,7 @@ import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/w
 import { N_WALL, N_BLOCK } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
 import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
@@ -746,8 +747,7 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
 });
 
 describe('足元が塞がった人', () => {
-  // もとからある問題（屍者の閉じ込めを直した時のレビューで見つかった）：足元が塞がった人は、行き先へ向かったまま塞がったマスを歩き続ける。
-  test.fails('塞がった所に閉じ込められた住民は、行き先の側へ突き抜けず、いちばん近い立てるマスへ出る', () => {
+  test('塞がった所に閉じ込められた住民は、行き先の側へ突き抜けず、いちばん近い立てるマスへ出る', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -761,5 +761,18 @@ describe('足元が塞がった人', () => {
     for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(r.x, r.y)); i++) Residents.moveFriendly(g, r, -1, 0);
     expect(residentPassable(g.world, g.world.cellOf(r.x, r.y))).toBe(true);
     expect(r.x).toBeGreaterThan(p.x);
+  });
+
+  test('塞がった所に閉じ込められた主人公も、押した向きへ突き抜けず、いちばん近い立てるマスへ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = fieldSpot(g, g.home);
+    teleport(g, p.x, p.y);
+    const c = g.world.cellOf(g.body.x, g.body.y);
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let i = 0; i < 200 && !residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y)); i++) Body.moveFriendly(g, g.body, -1, 0);
+    expect(residentPassable(g.world, g.world.cellOf(g.body.x, g.body.y))).toBe(true);
+    expect(g.body.x).toBeGreaterThan(p.x);
   });
 });

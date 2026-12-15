@@ -4,7 +4,7 @@ import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
-import { friendlyPassable, wallBetween } from '../world/nav';
+import { friendlyPassable, wallBetween, outward } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
@@ -135,7 +135,9 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
   const sp = w.wadeSpeed(o.x, o.y);
   dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 行き先へ向かったままだと増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
+  if (trapped) [dx, dy] = outward(w, o.x, o.y, dx, dy);
   const nx = o.x + dx;
   let wet = false; // 水際で止められた（壁ではなく）
   if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { if (trapped || w.canWade(o.x, o.y, nx, o.y)) { o.x = nx; moved = true; } else wet = true; }

@@ -4,9 +4,9 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, 
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_, residentPassable = residentPassable_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
@@ -181,8 +181,10 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   // 水の中では足が重い。
   const sp = w.wadeSpeed(r.x, r.y);
   dx *= sp; dy *= sp;
-  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。行き先へ向かったままだと塞がったマスを歩き続け、
+  // 増水した川を渡り切ってしまうので、いちばん近い立てるマスへ向きを変える。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  if (trapped) [dx, dy] = outward(w, r.x, r.y, dx, dy);
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   const x0 = r.x, y0 = r.y;

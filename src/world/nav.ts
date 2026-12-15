@@ -381,6 +381,18 @@ export function openCell(world: World, tx: number, ty: number): number {
   return k2 >= 0 ? k2 : standCell(world, tx, ty);
 }
 
+/**
+ * 足元が塞がって閉じ込められた者の一歩 (dx, dy) を、同じ長さのまま、いちばん近い立てるマス（openCell）へ向け直す。
+ * 行き先へ向かったままだと、塞がったマスを歩き続ける。立てるマスがなければそのまま返す。
+ */
+export function outward(world: World, x: number, y: number, dx: number, dy: number): [number, number] {
+  const out = openCell(world, x, y);
+  const len = Math.hypot(dx, dy);
+  if (out < 0 || len === 0) return [dx, dy];
+  const c = cellCenter(out), d = Math.hypot(c.x - x, c.y - y) || 1;
+  return [((c.x - x) / d) * len, ((c.y - y) / d) * len];
+}
+
 /** 隙間とみなす広さを数える時の入れ物（使い回す）。 */
 const shutQ = new Int32Array(POCKET);
 

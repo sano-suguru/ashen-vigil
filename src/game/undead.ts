@@ -7,9 +7,9 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-import { cellCenter, wallBetween as wallBetween_, openCell as openCell_ } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
-const wallBetween = wallBetween_, openCell = openCell_;
+const wallBetween = wallBetween_, outward = outward_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
@@ -268,15 +268,7 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
   // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
   const trapped = !fly && w.nav[w.cellOf(u.x, u.y)] !== N_FREE;
-  if (trapped) {
-    const out = openCell(w, u.x, u.y); // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）
-    const len = Math.hypot(dx, dy);
-    if (out >= 0 && len > 0) {
-      const c = cellCenter(out), d = Math.hypot(c.x - u.x, c.y - u.y) || 1;
-      dx = ((c.x - u.x) / d) * len;
-      dy = ((c.y - u.y) / d) * len;
-    }
-  }
+  if (trapped) [dx, dy] = outward(w, u.x, u.y, dx, dy); // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）
   let wet = false; // 水際で止められた（壁ではなく）
   if (dx !== 0 && (trapped ? trappedStep(g, u.x + dx, u.y) : passable(g, u, u.x + dx, u.y))) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
   if (dy !== 0 && (trapped ? trappedStep(g, u.x, u.y + dy) : passable(g, u, u.x, u.y + dy))) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
