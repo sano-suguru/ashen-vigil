@@ -12,6 +12,7 @@ import { ringLv, ringR, segAngle } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
+import * as DeathMoment from './deathmoment';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
@@ -125,7 +126,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 86;
+export const SAVE_VERSION = 88;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -538,6 +539,8 @@ export class Game {
   finishAt = -1;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描画側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
+  /** 主人公が死んでからの実時間の秒（死んだ瞬間の見せ方。deathmoment.ts）。main.ts が進める。保存しない（読み込み直すと、見せ方は初めからになる）。 */
+  lifeOverT = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44）。保存しない。 */
   heroFightT = 0;
   /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。melee は手の武器。保存しない。 */
@@ -1026,7 +1029,8 @@ export class Game {
       this.play('thunder');
     }
     if (this.banner) {
-      this.banner.t += dt;
+      // 帯は実時間で出す（主人公が死んだ瞬間に世界を遅くしても、「〇〇は死んだ」を振り返りより前に読めるように）。main.ts が scale 倍の dt で呼ぶのを前提にする。
+      this.banner.t += dt / DeathMoment.now(this).scale;
       if (this.banner.t > 5) this.banner = null;
     }
     // 川の様子は、フレームの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、

@@ -1288,16 +1288,21 @@ function spireFace(x: number, y: number, x0: number, y0: number, x1: number, y1:
   return (['w', 'e', 'n', 's'] as Face[])[i];
 }
 
+/** 尖り屋根の稜線（二つの面の境。いちばん近い縁が二つある所）の上か。底が正方形でなくても稜線を辿る。 */
+function spireHip(x: number, y: number, x0: number, y0: number, x1: number, y1: number): boolean {
+  const d = [x - x0, x1 - x, y - y0, y1 - y].sort((a, b) => a - b);
+  return d[0] === d[1];
+}
+
 /**
  * 鐘楼の尖り屋根の段の縁。勾配がきついので段ごとに縦の面が立ち、そのままでは水平な帯が積み上がる。
  * 段の下の縁に所々スレートを一枚足し、縁を一直線に揃えない。風上の西面ほど、雨水の集まる下の段ほど、ずれて重なった所が多い。
  */
 function spireCourses(m: VoxelModel, r: RoofSpec, info: RoofInfo, s: number): void {
-  const cx = (r.x0 + r.x1) >> 1, cy = (r.y0 + r.y1) >> 1;
   for (let y = r.y0 + 1; y < r.y1; y++)
     for (let x = r.x0 + 1; x < r.x1; x++) {
       // 稜線の上（二つの面の境）からは足さない。どちらかの面の向きに数えると、稜線の片側だけがぎざぎざになる。
-      if (Math.abs(x - cx) === Math.abs(y - cy)) continue;
+      if (spireHip(x, y, r.x0, r.y0, r.x1, r.y1)) continue;
       const face = spireFace(x, y, r.x0, r.y0, r.x1, r.y1);
       const [dx, dy] = face === 'w' ? [-1, 0] : face === 'e' ? [1, 0] : face === 'n' ? [0, -1] : [0, 1];
       const ox = x + dx, oy = y + dy;
@@ -3329,5 +3334,5 @@ function altar(): VoxelModel {
 
 // 第4段階の目印・新しい形（landmarks.ts）が使う部品。
 export type { HomeDoor };
-export { C, hh, jit, mix, vn, rng, ridgeCapC, type RoofInfo, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody, FACE };
+export { C, hh, jit, mix, vn, rng, ridgeCapC, spireFace, spireHip, spireCourses, type RoofInfo, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, homeWindow, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody, FACE };
 export type { HouseSpec, RoofSpec, Face };
