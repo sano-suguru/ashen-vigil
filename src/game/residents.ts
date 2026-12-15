@@ -3707,7 +3707,7 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     if (at && near(at.x, at.y)) return true;
   }
   for (const a of g.animals) if (near(a.x, a.y)) return true;
-  // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  // 屍者も（幹の中に描かれる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }
