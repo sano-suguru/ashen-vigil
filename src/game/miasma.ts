@@ -489,7 +489,12 @@ export function abstractCleanse(g: Game, s: Settlement): void {
     const site = cleanseTarget(g, s, used);
     if (!site) break;
     used.add(site.id);
-    if (g.siteState[site.id].remains) sendRemains(g, site, `司祭${p.name}`, p.id);
+    // 主人公の目の前の骸・燃えている骸は、数字で消さない（火と穢れの引く様子を見せる場面を飛ばさない）。
+    const rm = g.siteState[site.id].remains;
+    if (rm && rm.pyre == null && dist(rm.x, rm.y, g.body.x, g.body.y) >= site.r + 400) {
+      sendRemains(g, site, `司祭${p.name}`, p.id);
+      if (site.purified) continue;
+    }
     for (const b of bonesOf(g, site).slice(0, 2)) buryBoneHere(g, b, p);
     cleanse(g, site, p);
     if (p.job === 'exorcist') { cleanse(g, site, null); if (g.rng.chance(0.08)) Funeral.infect(g, p); }

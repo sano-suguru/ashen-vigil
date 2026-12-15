@@ -201,6 +201,39 @@ describe('誰が浄化するか', () => {
     expect(g.siteState[near.id].scorch).toHaveLength(1);
   });
 
+  test('数字で進む集落の司祭は、主人公の目の前の骸を数字で消さない', () => {
+    const g = newGame();
+    const home = g.home;
+    const near = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const f = g.world.sourceFront(near);
+    M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
+    toDay(g);
+    g.clock.t = Math.max(g.clock.t, 61);
+    g.body.x = f.x; g.body.y = f.y + 30;
+    home.cleanseDay = undefined;
+    M.abstractCleanse(g, home);
+    expect(g.siteState[near.id].remains).toBeTruthy();
+  });
+
+  test('数字で進む集落の司祭が骸を送って浄化に届けば、その場所を清めた行いは残さない', () => {
+    const g = newGame();
+    const home = g.home;
+    const near = g.world.sites
+      .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
+      .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const f = g.world.sourceFront(near);
+    M.lordFell(g, near, { x: f.x, y: f.y, rot: 0 }, null);
+    M.add(g, near, -100);
+    toDay(g);
+    g.clock.t = Math.max(g.clock.t, 61);
+    home.cleanseDay = undefined;
+    M.abstractCleanse(g, home);
+    expect(near.purified).toBe(true);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.site === near.id)).toBe(false);
+  });
+
   test('穢れが 0 まで引いても、主の骸が残る場所には司祭が出向く（骸を送らなければ浄化されない）', () => {
     const g = newGame();
     const home = g.home;
