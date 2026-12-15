@@ -38,7 +38,7 @@ export const DOOR_GUARD = 18;
 export const POST_R = 95;
 
 /** 集落に、立ち上がった柵・石壁があるか（夜番を立てる柵があるか）。 */
-function fenced(g: Game, s: Settlement): boolean {
+export function fenced(g: Game, s: Settlement): boolean {
   return g.bOf(s).some((b) => isWall(b.type) && b.progress >= 1);
 }
 
@@ -694,7 +694,7 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
  */
 export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Building): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
-  // 柵のない村は、破れ目へではなく聖堂の戸口の前へ集まって守り、ほかの者は皆で聖堂に籠もる（設計書 §55）。
+  // 柵のない村は、破れ目へではなく聖堂の戸口の前へ集まって守り、ほかの者は皆で聖堂に籠もる。
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
   const ch0 = fenced(g, s) ? undefined : chapelOf(g, s);
   const rally = ch0 && isStanding(ch0) ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };

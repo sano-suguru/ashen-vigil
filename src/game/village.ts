@@ -314,7 +314,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
-  // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない。設計書 §55）。
+  // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない）。
   const chapelFire = type === 'brazier' && !among && !enclosing(g, s);
   // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に数えておく。
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
@@ -877,7 +877,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   //   住まいの次に置く。数を抑え、夜の火の薪を残す。
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) wants.push('step');
-  // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める（設計書 §55）。一度立て始めた柵は、人が減っても立て続ける。
+  // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
   if (nextRingIndex(g, s, false) != null && enclosing(g, s)) wants.push('palisade');
   if (farms < farmNeed) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。

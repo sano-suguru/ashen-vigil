@@ -3167,6 +3167,9 @@ export function openingScene(g: Game): void {
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
+  // 柵のない村の見張りは、柵の線（何もない野）でなく、夜に皆が籠もる聖堂の戸口の前に立つ。
+  const ch = Watch.fenced(g, s) ? undefined : chapelOf(g, s);
+  if (ch && isStanding(ch)) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
   return { x: s.x + Math.cos(a) * (ringR(s) - 22), y: s.y + Math.sin(a) * (ringR(s) - 22) };

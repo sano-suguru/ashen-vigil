@@ -1444,4 +1444,14 @@ describe('柵のない村の夜（§55）', () => {
     }
     for (const m of g.watchMove) expect(m.to).toBe(ch.id);
   });
+
+  test('柵のない村の見張りは、柵の線でなく聖堂の戸口の前に立つ', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
+    r.job = 'watchman';
+    const ch = chapelOf(g, s)!;
+    const p = Residents.postOf(g, s, r);
+    expect(Math.hypot(p.x - ch.doorX, p.y - ch.doorY)).toBeLessThan(60);
+  });
 });
