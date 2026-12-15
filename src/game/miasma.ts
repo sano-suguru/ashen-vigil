@@ -259,7 +259,9 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
   const left = rm.share * (1 - done / PYRE_STEPS);
   st.miasma = Math.max(0, (st.miasma ?? 0) - left);
   st.remains = null;
+  // 焼け跡は新しい三つまで残す（汚れと浄化を繰り返す場所で、保存と描く数が増え続けないように）。
   (st.scorch ??= []).push({ x: rm.x, y: rm.y, rot: rm.rot, day: g.clock.day });
+  if (st.scorch.length > 3) st.scorch.shift();
   g.wild = null;
   g.flowDirty = true;
   g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });
@@ -283,7 +285,8 @@ export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number)
 export function lordFellAndSent(g: Game, s: Site, by: string, byRid?: number, watch = false): void {
   const f = g.world.sourceFront(s);
   lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch);
-  sendRemains(g, s, by, byRid);
+  // 討った行いは名だけを持ち（読む側で肩書きを付ける）、送った行いは火を付けた者と同じく肩書き付きの名で残す。
+  sendRemains(g, s, watch ? `見張りの${by}` : `騎士${by}`, byRid);
 }
 
 /** 浄化された（穢れが 25 を切った）。報酬は、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */

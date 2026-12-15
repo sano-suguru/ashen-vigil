@@ -51,7 +51,7 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   expect(Records.memoryLines(g, g.home).some((l) => l.includes('眠りにつかれた'))).toBe(true);
 });
 
-test('出どころで息絶えた騎士：出どころは砕いても鎮まりかけで、清めて鎮めると祭壇の前に亡骸と日誌が見つかる', () => {
+test('出どころで息絶えた騎士：主は討っても鎮まりかけで、清めて鎮めると祭壇の前に亡骸と日誌が見つかる', () => {
   const g = new Game(ORIGIN_SEED);
   expect(g.world.history.knights.find((k) => k.fate === 'missing')?.end).toBe('origin');
   const o = g.world.sites[g.world.history.originSiteId];

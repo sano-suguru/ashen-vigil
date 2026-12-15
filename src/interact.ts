@@ -280,7 +280,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
   if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
-  if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` + block() };
+  if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` };
   if (t.kind === 'altar') return { x: t.s.sourceX, y: t.s.sourceY, z: 30, text: t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.sourceUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
@@ -467,7 +467,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   const opts: DialogOption[] = [];
   if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);
   else body.push(`近づけば、${lordN}が起き上がるだろう。`);
-  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送るまでに ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送るまでに ${Miasma.BREAK_SUB} 以上減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(s.source ? Miasma.sourceName(s) : '穢れた祭壇', body, opts);
 }

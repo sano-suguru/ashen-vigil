@@ -26,7 +26,7 @@ export interface HeroWork { hold?: Hold; frame: number }
  * 主人公の手作業（g.body.channel）の姿。住民の同じ仕事と同じ物を持ち、同じ拍子で動く（描くためだけ）。
  * 司祭の弔い・清めは司祭の祈りの姿、薬師の薬草摘みは鎌のまま（住民と同じ）。手作業でなければ null。
  */
-export function heroWork(c: { kind: string; t: number; quell?: boolean } | null | undefined, job: string | undefined): HeroWork | null {
+export function heroWork(c: { kind: string; t: number } | null | undefined, job: string | undefined): HeroWork | null {
   if (!c) return null;
   const beat = (rate: number) => workFrame(c.t * rate);
   switch (c.kind) {

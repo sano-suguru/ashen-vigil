@@ -769,7 +769,7 @@ function lordPyre(v: number): VoxelModel {
     for (let layer = 0; layer < 2; layer++) {
       const along = layer === 0;
       for (let k = 0; k < (along ? 5 : 7); k++) {
-        const off = along ? 1 + k * 4 : 1 + k * 4;
+        const off = 1 + k * 4;
         for (let t = 0; t < (along ? BW : BD); t++) {
           const x = OX + (along ? t : off), y = OY + (along ? off : t);
           if (x >= OX + BW || y >= OY + BD) continue;

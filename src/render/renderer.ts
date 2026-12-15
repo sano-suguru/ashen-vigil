@@ -2747,11 +2747,11 @@ export class Renderer {
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
       // とまった鴉は飛び立たず、ときどき首を下げて二度ついばむ（飛ぶのは敵の屍喰い鴉と、弔いで飛び去る時だけ）。拍子は鴉ごとにずらし、止めている間は止まる。
-      // 主の骸に火が付くと、その場所の鴉は飛び去り、もう戻らない（設計書 §51）。
+      // 主の骸に火が付くと、その場所の鴉は飛び去り、また穢れて主が立つまで戻らない（設計書 §51）。
       if (it.thing === 'crow' && it.site != null) {
         const ss = g.siteState[it.site], lit = ss?.remains?.pyre;
         if (lit != null) { if (lit < CROW_FLEE) list.push({ key: keyOf(it.x, it.y), draw: () => this.drawFleeingCrow(it, i, lit, cam.angle) }); return; }
-        if (ss?.scorch?.length) return;
+        if (ss?.scorch?.length && !sourceUp(g, g.world.sites[it.site])) return;
       }
       const peck = it.thing === 'crow' && pecking(this.peckT, i);
       const variant = it.thing === 'bones' ? i % 3 : peck ? RELIC.crowpeck : RELIC[it.thing];
@@ -3967,7 +3967,6 @@ export class Renderer {
     ctx.fillRect(Math.round(s.x - z * 1.5), Math.round(s.y - z * 0.5), Math.ceil(z * 3), Math.ceil(z));
   }
 
-  /** 討たれた主の骸。火を付ける支度をしている間と燃える間は、下に井桁の薪を組み、上に炎を描く。骸は燃え尽きる前に崩れて消えていく。 */
   /**
    * 討たれた主の骸と、それを送る薪と火を奥行きの列に入れる（設計書 §51）。
    * 骸を囲む薪の枠は、奥の脇・骸・手前の脇と横木・炎の順に、それぞれの場所の奥行きで並べる（手前の薪に近づいた主人公の前後も合うように）。

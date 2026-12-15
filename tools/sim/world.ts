@@ -115,7 +115,7 @@ console.log(`浄化した場所：${g.world.sites.filter((s) => s.purified).map(
 console.log(`鎮まりかけの場所：${g.world.sites.filter((s) => Miasma.calming(g, s)).map((s) => `${s.name}(${Math.round(Miasma.miasma(g, s))})`).join('・') || 'なし'}`);
 console.log(`場所ごとの穢れ：${g.world.sites.map((s) => Math.round(Miasma.miasma(g, s))).join(' ')}　骨（名もない）${g.remains.filter((r) => r.rid < 0).length}`);
 const by = (k: string) => g.deeds.filter((d) => d.kind === k);
-console.log(`祭壇を砕いた：プレイヤー ${by('altar').filter((d) => !d.by).length}・NPC（騎士・見張り） ${by('altar').filter((d) => d.by).length}　司祭が清めた ${by('cleanse').length}・骨を弔った ${by('bones').length}`);
+console.log(`主を討った：プレイヤー ${by('altar').filter((d) => d.hero).length}・NPC（騎士・見張り） ${by('altar').filter((d) => d.by).length}・名の残らない手 ${by('altar').filter((d) => !d.by && !d.hero).length}　司祭が清めた ${by('cleanse').length}・骨を弔った ${by('bones').length}`);
 const bl = g.world.sites.filter((s) => !s.purified).map((s) => Math.round(g.siteState[s.id].blight ?? 0));
 console.log(`穢れの広がり（祭壇からの半径）：${bl.join(' ')}`);
 console.log(`骨 ${g.remains.length}・焦げ跡 ${g.world.scorches.length}・弔いを待つ亡骸 ${g.corpses.length}・遊んでいる間の出来事 ${g.deeds.length}`);

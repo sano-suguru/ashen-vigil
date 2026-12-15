@@ -881,7 +881,8 @@ function updateSites(g: Game): void {
  */
 export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byHero: boolean): void {
   const s = g.world.sites[u.leash!];
-  if (!s) return;
+  // 同じフレームで鎮まっていれば、骸は残らない（lordFell も何もしない）ので、手柄も知らせも出さない。
+  if (!s || !Miasma.sourceUp(g, s)) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
   // 斬り合いの騎士がいれば、とどめが主人公の手でも、騎士と共に討った手柄にする。
   const duel = g.npcs.find((n) => n.duel === s.id && !n.dead);
@@ -892,7 +893,7 @@ export function onLordDown(g: Game, u: Undead, at: { x: number; y: number }, byH
     const h = heroOfGame(g);
     if (h) { heroMark(g, 'altarWith'); g.note(h, `騎士${duel.name}と共に、${s.name}の主を討った。`); }
   }
-  if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で調べ、火に送れ。`);
+  if (dist(g.body.x, g.body.y, at.x, at.y) < s.r + 200) g.toasts.push(`${lordName(g, s)}の骸が残った。F で火に送れ。`);
 }
 
 // ---- 浄化した場所の畑 ----
