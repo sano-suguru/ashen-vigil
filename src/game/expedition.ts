@@ -745,6 +745,19 @@ export function lordName(g: Game, s: Site): string {
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
+/**
+ * 主に打ち倒された時の死因の文：どの場所の、何という主か（人物の記録に一生の終わりとして残るので、場所と主の名前で書く）。
+ * (x, y) は倒れた所。主は場所から離れない（leashRadius）ので、倒れた所にいちばん近い場所の主とする。
+ */
+export function lordDeathText(g: Game, x: number, y: number): string {
+  let best: Site | undefined, bd = Infinity;
+  for (const s of g.world.sites) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d < leashRadius(s) + 60 && d < bd) { bd = d; best = s; }
+  }
+  return best ? `${best.name}の${lordName(g, best)}に打ち倒された` : '穢れの主に打ち倒された';
+}
+
 /** 番人が離れない範囲（場所の中心から）。 */
 export function leashRadius(s: Site): number {
   return s.r + 50;

@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { PILES_PER_RUIN, IRON_PER_PILE } from '../../src/world/world';
 import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
+import * as Downed from '../../src/game/downed';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, toDay, toDawn, guard, fighter, nearestRuin, guardsOf } from '../helpers/game';
@@ -218,5 +220,28 @@ describe('土地の残骸（§17）', () => {
   test('古戦場に武具の残骸がある', () => {
     const g = newGame();
     expect(g.world.piles.some((p) => p.kind === 'arms')).toBe(true);
+  });
+});
+
+describe('主に打ち倒された時の死因', () => {
+  test('倒れた所にいちばん近い場所の名前と、その主の名前で書かれる', () => {
+    const g = newGame();
+    const source = g.world.sites.find((s) => s.source && !s.special)!;
+    const special = g.world.sites.find((s) => s.special)!;
+    expect(Ex.lordDeathText(g, source.x, source.y)).toBe(`${source.name}の穢れの主に打ち倒された`);
+    expect(Ex.lordName(g, special)).not.toBe('祭壇の主');
+    expect(Ex.lordDeathText(g, special.x, special.y)).toBe(`${special.name}の${Ex.lordName(g, special)}に打ち倒された`);
+  });
+
+  test('主人公が主に倒されて、とどめを刺されると、その文が一生の終わりとして残る', () => {
+    const g = newGame();
+    const source = g.world.sites.find((s) => s.source && !s.special)!;
+    const text = `${source.name}の穢れの主に打ち倒された`;
+    expect(Downed.causeOf(g, 'sourcelord', true, source.x, source.y)).toBe(`${text}。倒れたまま、血を流し尽くした`);
+    teleport(g, source.x + 40, source.y);
+    Body.hurtBody(g, 99999, source.x, source.y, 1, 'sourcelord', true, false);
+    expect(g.body.down).toBeTruthy();
+    Body.hurtBody(g, 99999, source.x, source.y, 1, 'sourcelord', true, false);
+    expect(g.lifeOver?.cause).toBe(text);
   });
 });
