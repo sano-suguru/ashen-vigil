@@ -244,6 +244,25 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     for (let i = 0; i < 10; i++) Npc.abstractAssault(g);
     expect(mine()).toBe(before);
   });
+
+  test('遠くの集落の騎士も、主人公が挑む先のそばにいる間は数字で挑まない。離れれば挑む', () => {
+    const g = newGame();
+    const { s, n } = village(g);
+    Npc.residentOf(g, n)!.skills!.fight = 100;
+    n.gear = { sword: 3, armor: 3, shield: 2 };
+    s.lossDay = undefined;
+    g.detailed.delete(s.id);
+    const st = Npc.knightTarget(g, n, s)!;
+    expect(st).toBeDefined();
+    const rid = Npc.residentOf(g, n)!.id;
+    const mine = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id && d.byRid === rid);
+    g.body.x = st.sourceX + 60; g.body.y = st.sourceY + 60;
+    for (let i = 0; i < 40; i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(false);
+    g.body.x = st.sourceX + 420; g.body.y = st.sourceY;
+    for (let i = 0; i < 40 && !mine(); i++) { n.assaultDay = -99; n.hp = n.maxHp; Npc.abstractAssault(g); }
+    expect(mine()).toBe(true);
+  });
 });
 
 describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () => {

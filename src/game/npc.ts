@@ -206,6 +206,11 @@ function escortOf(g: Game, s: Settlement): Resident[] {
   return w.length >= 3 ? w.slice(0, 2) : w.length === 2 ? w.slice(0, 1) : [];
 }
 
+/** NPC の騎士が挑む先（自分の強さで勝てそうで、挑む要のある祭壇）。 */
+export function knightTarget(g: Game, n: NpcKnight, s: Settlement): Site | undefined {
+  return Miasma.assaultTarget(g, s, powerOf(g, n, s));
+}
+
 function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
   n.escort = escortOf(g, s).length;
   return Miasma.npcPower(g, s, n.gear, n);
@@ -292,8 +297,10 @@ export function abstractAssault(g: Game): void {
   for (const n of g.npcs) {
     const s = g.settlement(n.sid);
     if (!s || s.fallen || g.detailed.has(s.id) || !readyToAssault(g, n, s)) continue;
-    const target = Miasma.assaultTarget(g, s, powerOf(g, n, s));
+    const target = knightTarget(g, n, s);
     if (!target || g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（見張りと同じ）。次の日に回す。
+    if (heroAtAltar(g, target)) continue;
     n.assaultDay = g.clock.day;
     resolveAssault(g, n, s, target);
   }
