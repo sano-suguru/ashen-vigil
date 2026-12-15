@@ -62,3 +62,20 @@ test('出どころで息絶えた騎士：出どころは砕いても鎮まり�
   expect(g.corpses.some((c) => c.knight && c.riseDay > 1e8)).toBe(true);
   expect(g.loreSeen).toContain('missing:journal');
 });
+
+test('集落の騎士が起き上がった屍騎士がいても、野営地の屍騎士は出る（別の者。討っても行方知れずの騎士の亡骸は残らない）', () => {
+  const g = new Game(RISEN_SEED);
+  const cp = g.world.camp!;
+  jumpToDusk(g);
+  g.undead.length = 0;
+  // 集落の騎士が起き上がった屍騎士（rid がある）が、集落のそばにいる。
+  const v = g.residents.find((r) => r.alive && r.age >= 15 && r.sid === g.homeSid && r.id !== g.heroRid)!;
+  v.job = 'knight';
+  const village = g.spawnUndead('deadknight', g.home.x, g.home.y, -1);
+  village.rid = v.id;
+  teleport(g, cp.x, cp.y + 60);
+  run(g, 1);
+  expect(g.undead.some((u) => u.kind === 'deadknight' && u.rid == null && u.deadT <= 0)).toBe(true);
+  damageUndead(g, village, 9999, 0, 0);
+  expect(g.corpses.some((o) => o.knight)).toBe(false);
+});
