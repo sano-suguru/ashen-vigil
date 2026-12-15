@@ -12,6 +12,7 @@ import { ringLv, ringR, segAngle } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
+import * as DeathMoment from './deathmoment';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
@@ -1022,7 +1023,8 @@ export class Game {
       this.play('thunder');
     }
     if (this.banner) {
-      this.banner.t += dt;
+      // 帯は実時間で出す（主人公が死んだ瞬間に世界を遅くしても、「〇〇は死んだ」を振り返りより前に読めるように）。
+      this.banner.t += dt / DeathMoment.now(this).scale;
       if (this.banner.t > 5) this.banner = null;
     }
     // 川の様子は、フレームの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、

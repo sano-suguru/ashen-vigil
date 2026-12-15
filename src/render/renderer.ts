@@ -1023,6 +1023,16 @@ export class Renderer {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
+      // 主人公が死んだ瞬間の色抜き（WebGL の仕上げと同じ強さ）。
+      const grey = DeathMoment.now(g).grey;
+      if (grey > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'saturation';
+        ctx.globalAlpha = grey;
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.restore();
+      }
       this.drawVignette();
       pm('闇（エフェクト：切）');
     }

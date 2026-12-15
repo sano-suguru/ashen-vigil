@@ -64,3 +64,19 @@ describe('主人公が死んだ瞬間の見せ方', () => {
     expect(cam.zoom).toBeCloseTo(zoom);
   });
 });
+
+describe('遅くした間の「〇〇は死んだ」の帯', () => {
+  test('帯は実時間で進み、振り返りが開く前に出きる', () => {
+    const g = newGame();
+    Body.heroDies(g, '屍者に襲われた');
+    expect(g.banner).toBeTruthy();
+    const STEP = 1 / 60;
+    let real = 0;
+    while (real < 1) {
+      g.update(STEP * DeathMoment.now(g).scale, null);
+      g.lifeOverT += STEP;
+      real += STEP;
+    }
+    expect(g.banner!.t).toBeGreaterThan(0.9);
+  });
+});

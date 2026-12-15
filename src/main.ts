@@ -708,8 +708,9 @@ function frame(dt: number): void {
   // カメラ。倒れている間は聖堂を映す。
   const k = game.body;
   const { x: fx, y: fy } = follow(game);
-  // 主人公が死んだ瞬間は、亡骸へ寄せる（deathmoment.ts。遊んでいる間と早送りの間は 0）。
-  renderer.cam.closeTo(DeathMoment.now(game).close, window.innerHeight);
+  // 主人公が死んだ瞬間は、亡骸へ寄せる（deathmoment.ts。遊んでいる間と早送りの間は 0）。次の一生へ移る時は、跳ばずに引き戻す。
+  const close = DeathMoment.now(game).close, cam0 = renderer.cam.close;
+  renderer.cam.closeTo(close >= cam0 || cam0 - close < 0.002 ? close : cam0 + (close - cam0) * (1 - Math.exp(-dt * 3)), window.innerHeight);
   if (lapse) {
     // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
     const cam = renderer.cam;
