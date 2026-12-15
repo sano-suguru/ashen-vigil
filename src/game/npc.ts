@@ -2,16 +2,16 @@
 // 一つの聖堂に誓える人数は oath.ts。倒れればその場で死に、年を取り、腹が減り、病む（住民と同じ）。
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
-import type { NpcKnight, Settlement, Undead } from './types';
+import type { NpcKnight, Settlement, Site, Undead } from './types';
 import { dist, angleDiff, awayFrom } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
 import { RING_R, PROWLING as PROWLING_ } from './constants';
-import { chapelOf } from './settlement';
+import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
+import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron, KNIGHT_FORGE_SPARE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -20,7 +20,6 @@ import { practice, skill as skillOf } from './skills';
 import { maybeInfect } from './funeral';
 import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './oath';
 import * as Residents from './residents';
-import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
@@ -136,7 +135,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   if (n.hp <= 0) {
     g.play('knight_down', n.x, n.y, 0.8);
     const s = g.settlement(n.sid);
-    fall(g, n, DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
+    fall(g, n, by === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, n.x, n.y)) : DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
   }
 }
 
@@ -148,7 +147,7 @@ export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string, from?: {
 }
 
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', sourcelord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
+  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
 };
 
 export function onDusk(g: Game): void {
@@ -182,10 +181,39 @@ function canLeave(g: Game, s: Settlement): boolean {
   return true;
 }
 
+/** 主人公が祭壇の主と戦える近さ。NPC の騎士はこの内なら数字でなく本当に斬り合い、見張りと遠くの騎士は数字で挑まない。 */
+const DUEL_NEAR = 400;
+
+/**
+ * 主人公が祭壇に挑みに来ているか（数字の挑戦を見送る時）。起きている主のそばにいるか、集落の柵の外で穢れの元のそばにいる。
+ * 柵の内にいるだけなら数えない（祭壇の近い集落で暮らす主人公が、その祭壇への挑戦を止め続けないように）。
+ */
+export function heroAtAltar(g: Game, st: Site): boolean {
+  if (g.body.dead) return false;
+  const lord = lordOf(g, st.id);
+  if (lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR) return true;
+  return !settlementAt(g, g.body.x, g.body.y) && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR;
+}
+
+/** 騎士のいない集落の見張りが挑むなら、率いる者・連れていく者・挑む先・強さ。挑めなければ undefined。 */
+export function watchPlan(g: Game, s: Settlement): { lead: Resident; others: Resident[]; st: Site; power: number } | undefined {
+  const lead = watchLeader(g, s);
+  if (!lead) return undefined;
+  const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
+  const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
+  const st = Miasma.assaultTarget(g, s, power);
+  return st ? { lead, others, st, power } : undefined;
+}
+
 /** 連れていく見張り（二人まで。夜の守りのため、見張りが三人以上いる時だけ）。 */
 function escortOf(g: Game, s: Settlement): Resident[] {
   const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 60 && r.id !== g.heroRid);
   return w.length >= 3 ? w.slice(0, 2) : w.length === 2 ? w.slice(0, 1) : [];
+}
+
+/** NPC の騎士が挑む先（自分の強さで勝てそうで、挑む要のある祭壇）。 */
+export function knightTarget(g: Game, n: NpcKnight, s: Settlement): Site | undefined {
+  return Miasma.assaultTarget(g, s, powerOf(g, n, s));
 }
 
 function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
@@ -193,7 +221,7 @@ function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
   return Miasma.npcPower(g, s, n.gear, n);
 }
 
-/** 祭壇の主との戦いを数字で決める。勝てば祭壇を砕く。負ければ半ば（LOSS_DEATH）は斃れ、残りは深手を負って戻る（§29）。 */
+/** 祭壇の主との戦いを数字で決める。勝てば主を討ち、骸をその場で火に送る。負ければ半ば（LOSS_DEATH）は斃れ、残りは深手を負って戻る（§29）。 */
 function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
   n.assault = undefined;
   const escort = escortOf(g, s);
@@ -208,8 +236,8 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   if (win) {
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
-    Miasma.breakAltar(g, st, n.name, n.rid);
-    if (r) g.note(r, `${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+    Miasma.lordFellAndSent(g, st, n.name, n.rid);
+    if (r) g.note(r, `${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。主の骸は火に送った。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
 
@@ -243,12 +271,12 @@ export function watchAssault(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen || s.holy || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
     if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
-    const lead = watchLeader(g, s);
-    if (!lead) continue;
-    const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
-    const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
-    const st = Miasma.assaultTarget(g, s, power);
-    if (!st || g.rng.chance(0.4)) continue;
+    const plan = watchPlan(g, s);
+    if (!plan) continue;
+    const { lead, others, st, power } = plan;
+    if (g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（主が急に消えて焼け跡になり、火の場面が飛ぶ）。次の日に回す。
+    if (heroAtAltar(g, st)) continue;
     s.watchAssaultDay = g.clock.day;
     const lord = lordName(g, st);
     const win = Miasma.assaultWins(g, power, st);
@@ -258,7 +286,7 @@ export function watchAssault(g: Game): void {
     }
     practice(g, lead, 'fight', 200);
     if (win) {
-      Miasma.breakAltar(g, st, lead.name, lead.id, true);
+      Miasma.lordFellAndSent(g, st, lead.name, lead.id, true);
       g.note(lead, `見張りを率いて、${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
@@ -274,8 +302,10 @@ export function abstractAssault(g: Game): void {
   for (const n of g.npcs) {
     const s = g.settlement(n.sid);
     if (!s || s.fallen || g.detailed.has(s.id) || !readyToAssault(g, n, s)) continue;
-    const target = Miasma.assaultTarget(g, s, powerOf(g, n, s));
+    const target = knightTarget(g, n, s);
     if (!target || g.rng.chance(0.4)) continue;
+    // 主人公が挑む先にいる間は、数字で決めない（見張りと同じ）。次の日に回す。
+    if (heroAtAltar(g, target)) continue;
     n.assaultDay = g.clock.day;
     resolveAssault(g, n, s, target);
   }
@@ -590,10 +620,10 @@ export function update(g: Game, dt: number): void {
         const f = hasSourceThing(st) ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < 400) {
+          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR) {
             n.duel = st.id;
             n.assault = undefined;
-            n.breakT = 0;
+            n.pyreT = 0;
             n.sayText = '共に来てくれたか。主を討つぞ';
             n.sayT = 5;
           } else resolveAssault(g, n, s, st);
@@ -640,13 +670,16 @@ export function update(g: Game, dt: number): void {
 
 // ---- 主人公と共に、祭壇の主と斬り合う（§26 J） ----
 
-/** 共に挑んでいる間。主を討てば祭壇を砕く。夜になる・深手を負う・主人公が離れたら退く。扱ったら true。 */
+/** 共に挑んでいる間。主を討てば、その骸を火に送る。夜になる・深手を負う・主人公が離れたら退く。扱ったら true。 */
 function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   const st = g.world.sites[n.duel!];
   const lord = g.undead.find((u) => u.kind === 'sourcelord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
-  const down = g.siteState[st.id].lordDownDay === g.clock.day;
-  if (!sourceUp(g, st) || g.night || n.hp < DEEP || (!lord && !down && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) > 500)) {
+  // 主を討った後は、骸がまだ火に送られていなければ送りに行く（主人公が先に火を付けたら、そこで退く）。
+  const rm = g.siteState[st.id].remains;
+  const send = !sourceUp(g, st) && !!rm && rm.pyre == null;
+  if ((!sourceUp(g, st) && !send) || g.night || n.hp < DEEP || (!lord && !send && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) > 500)) {
     n.duel = undefined;
+    n.pyreT = 0;
     return false;
   }
   if (lord) {
@@ -659,24 +692,20 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     }
     return true;
   }
-  if (!down) {
-    // 主がまだ起きていない：祭壇へ近づいて起こす。
+  if (!send) {
+    // 主がまだ起きていない：穢れの元へ近づいて起こす。
     const f = g.world.sourceFront(st);
     walk(g, n, f.x, f.y + 6, dt, 10);
     return true;
   }
-  // 主を討った：その日のうちに祭壇を砕く。
-  const front = g.world.sourceFront(st);
-  if (walk(g, n, front.x, front.y + 4, dt, 10)) {
-    n.breakT = (n.breakT ?? 0) + dt;
-    if (n.breakT >= ALTAR_TIME) {
+  // 主を討った：骸のそばで木を積み、火を付ける。
+  if (walk(g, n, rm!.x, rm!.y + 10, dt, 12)) {
+    n.facing = Math.atan2(rm!.y - n.y, rm!.x - n.x);
+    n.pyreT = (n.pyreT ?? 0) + dt;
+    if (n.pyreT >= PYRE_LIGHT_TIME) {
       n.duel = undefined;
-      n.breakT = 0;
-      Miasma.breakAltar(g, st, n.name, n.rid);
-      const r = residentOf(g, n);
-      if (r) { practice(g, r, 'fight', 200); g.note(r, `${Miasma.sourceTitle(st)}を、共に戦った者と${Miasma.quell(st).did}。`); }
-      const h = Hero.heroOf(g);
-      if (h) { Hero.mark(g, 'altarWith'); g.note(h, `騎士${n.name}と共に、${st.name}の主を討った。`); }
+      n.pyreT = 0;
+      Miasma.lightPyre(g, st, `騎士${n.name}`, n.rid);
     }
   }
   return true;
@@ -721,7 +750,7 @@ export function armKnights(g: Game): void {
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
       const iron = forgeIron(s, slot, level);
-      if (s.stock.iron < iron + 6 + keep) continue;
+      if (s.stock.iron < iron + KNIGHT_FORGE_SPARE + keep) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
       break;
@@ -748,11 +777,12 @@ export function ironWanted(g: Game, s: Settlement): number {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
-      need = Math.min(need, forgeIron(s, slot, level) + 6 + keep - s.stock.iron);
+      need = Math.min(need, forgeIron(s, slot, level) + KNIGHT_FORGE_SPARE + keep - s.stock.iron);
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
-  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + keep - s.stock.iron;
+  //   増築は主人公がどれを頼んでも払える鉄を残してから始めるので（village の upgradeReady）、その分まで取ってくる。
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + (s.id === g.homeSid ? heroNextIron(g, s, tier, true) : 0) - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 

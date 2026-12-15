@@ -7,7 +7,7 @@
 //   主人公は 2 日ごとに別の集落へ瞬間移動して立っている（いくつもの集落の住民を一人ずつ動かすため）。
 import { Game } from '../../src/game/game';
 import { giveUps, doorSpot } from '../../src/game/residents';
-import { canAfford, priorityCost } from '../../src/game/village';
+import { canAfford, buildCost } from '../../src/game/village';
 import type { Resident, Task, Trip } from '../../src/game/types';
 import { STEP, place } from '../../tests/helpers/game';
 
@@ -81,8 +81,8 @@ for (const seed of seeds) {
         const wait = own.find((b) => b.progress < 1);
         if (!wait) continue;
         waitS += sec;
-        // うち木材：その一つ目の計画に、木材が足りない（鍛冶場の増築などは canAfford と同じ priorityCost で見る）。
-        if ((priorityCost(g, s, wait.type).wood ?? 0) > s.stock.wood) woodS += sec;
+        // うち木材：その一つ目の計画に、木材が足りない（鍛冶場の増築などは canAfford と同じ buildCost で見る）。
+        if ((buildCost(g, s, wait.type).wood ?? 0) > s.stock.wood) woodS += sec;
       }
     }
     for (const r of g.residents) {
@@ -98,7 +98,7 @@ for (const seed of seeds) {
       if (!t && was) { trips.delete(r); ended++; }
       if (t?.stuck != null && !bankSeen.has(t)) { bankSeen.add(t); bank++; }
       // 立ち往生：歩く姿のまま、1 より動かない時間。門の前で開けてもらうのを待つ間も入るが、2 秒ほどで終わる。
-      const walking = r.state === 'walk' && (t ? !t.waitAt && t.shelter == null && !t.camp : g.detailed.has(r.sid));
+      const walking = r.state === 'walk' && (t ? t.shelter == null && !t.camp : g.detailed.has(r.sid));
       let s = still.get(r);
       if (!walking) { still.delete(r); continue; }
       if (!s || Math.hypot(r.x - s.x, r.y - s.y) > 1) { still.set(r, { x: r.x, y: r.y, t: 0, counted: false }); continue; }

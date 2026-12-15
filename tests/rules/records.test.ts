@@ -84,6 +84,16 @@ describe('流れ者の身の上', () => {
     expect(story).toBeTruthy();
     expect(story!.includes(camp.name) || g.residents.some((r) => story!.includes(r.name))).toBe(true);
   });
+
+  test('名の残らない手で討たれた主を、騎士が鎮めたとは噂しない', () => {
+    const g = newGame();
+    const site = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
+    g.deeds = [{ kind: 'altar', day: g.clock.day, site: site.id }];
+    g.lineBag.length = 0;
+    const story = Records.eventStory(g)!;
+    expect(story).toContain(site.name);
+    expect(story).not.toContain('騎士');
+  });
 });
 
 describe('住民の一言', () => {
@@ -106,11 +116,11 @@ describe('住民の一言', () => {
     expect(Records.memoryLines(g, g.home, priest).some(about)).toBe(false);
   });
 
-  test('見張りを率いて祭壇を砕いた見張りは、騎士とは呼ばれず、本人も人ごとのようには語らない', () => {
+  test('見張りを率いて主を討った見張りは、騎士とは呼ばれず、本人も人ごとのようには語らない', () => {
     const g = newGame();
     const { a: lead, b: other, site } = setup(g);
     lead.job = 'watchman';
-    Miasma.breakAltar(g, site, lead.name, lead.id, true);
+    Miasma.lordFellAndSent(g, site, lead.name, lead.id, true);
     const lines = Records.memoryLines(g, g.home, other).filter((l) => l.includes(lead.name));
     expect(lines.some((l) => l.includes(`見張りの${lead.name}が`))).toBe(true);
     expect(lines.some((l) => l.includes('騎士'))).toBe(false);

@@ -1,11 +1,12 @@
-// 穢れと浄化（設計書 §20）。
+// 穢れと浄化（設計書 §20・§51）。
 //   - 穢れは、その土地にたまった「弔われない死」の量。場所ごとに 0〜100 で持ち、地面の黒い広がりで見える。
-//   - 穢れが 50 以上の場所には祭壇ができる（主と番人が出て、夜に死者が湧く）。祭壇は砕かれるまで残る。
-//   - 祭壇を砕くと −40。まだ 25 以上なら「鎮まりかけ」（湧かないが、拾えず住めない）。25 未満で「浄化された」。
-//   - 鎮まりかけ・浄化された場所が再び 50 に達すると、祭壇がまたできる。
-//   - 増える：弔われずに起き上がった死者（1200 以内に +8）・陥落（跡に +60）・祭壇のある場所は夜ごとに +1。
-//   - 減る：祭壇を砕く −40・骨を弔う −5・司祭が清める −5・近くに生きている集落 一日 −1（祭壇がない時）。
-//   - 浄化するのはプレイヤーだけでない。住民の司祭が骨を弔い清め、NPC の騎士が弱い祭壇に挑む。
+//   - 穢れが 50 以上の場所には穢れの元（墓所と特別な場所はまだ祭壇）が生きる（主と番人が出て、夜に死者が湧く）。
+//   - 主を討つと「鎮まりかけ」（湧かないが、拾えず住めない）。主の骸が残り、火に送ると穢れが大きく下がる。
+//     骸を送り、穢れが 25 未満になれば「浄化された」。
+//   - 鎮まりかけ・浄化された場所が再び 50 に達すると、穢れの元がまた生きる。
+//   - 増える：弔われずに起き上がった死者（1200 以内に +8）・陥落（跡に +60）・穢れの元の生きる場所は夜ごとに +1。
+//   - 減る：主を討って骸を火に送る（合わせて −40）・骨を弔う −5・司祭が清める −5・近くに生きている集落 一日 −1（穢れの元が生きていない時）。
+//   - 浄化するのはプレイヤーだけでない。住民の司祭が骨を弔い清め、骸を送り、NPC の騎士が弱い主に挑む。
 import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
@@ -15,7 +16,7 @@ import { dist } from '../core/math';
 import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
 import { landR } from './ring';
-import { rewardOf, sitePower, bossOf, smithyTier } from './expedition';
+import { rewardOf, sitePower, bossOf, smithyTier, lordName } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
 import * as Hero from './hero';
@@ -78,12 +79,9 @@ export function sourceTitle(s: Site): string {
   return `${s.name}の${sourceName(s)}`;
 }
 
-/**
- * 主を討った後の一手の言葉。祭壇は打ち砕く。穢れの元は倒す相手ではない物なので、ひざまずいて祈り鎮める
- * （主の骸を火に送って締める形は §51 の次の段階）。
- */
-export function quell(s: Site): { now: string; did: string; can: string; done: string } {
-  return hasSource(s) ? { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' } : { now: '砕く', did: '砕いた', can: '砕ける', done: '砕かれた' };
+/** 主を討って場所を鎮めた時の言葉（祭壇も穢れの元も、もう打ち砕かない。主を討てば鎮まる。§51）。 */
+export function quell(_s: Site): { now: string; did: string; can: string; done: string } {
+  return { now: '鎮める', did: '鎮めた', can: '鎮められる', done: '鎮められた' };
 }
 
 /** 最初の濃さ（始まる前の歴史から。§20）。 */
@@ -125,7 +123,8 @@ export function add(g: Game, s: Site, amt: number): void {
   st.miasma = Math.max(0, Math.min(MIASMA_MAX, (st.miasma ?? 0) + amt));
   g.wild = null; // 野の濃さ（§53）は場所の穢れから作るので、作り直させる
   if (amt > 0 && !sourceUp(g, s) && st.miasma >= ALTAR_AT) raiseAltar(g, s);
-  else if (calming(g, s) && st.miasma < CLEAN_BELOW) finishPurify(g, s);
+  // 主の骸が火に送られるまでは浄化に届かない（骸はその地で一番大きな、弔われていない死）。
+  else if (calming(g, s) && st.miasma < CLEAN_BELOW && !st.remains) finishPurify(g, s);
 }
 
 /** 弔われずに起き上がった死者：近くの場所に穢れを足す。 */
@@ -154,32 +153,150 @@ export function onDawn(g: Game): void {
   }
 }
 
-// ---- 祭壇を砕く・浄化される・祭壇ができる ----
+// ---- 主を討つ・骸を火に送る・浄化される・穢れの元が生きかえる ----
 
-/** 祭壇を砕いた（プレイヤーか NPC の騎士か、見張りを率いた見張り＝watch）。穢れが残れば「鎮まりかけ」。 */
-export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, watch = false): void {
+/** 主の骸が燃え尽きるまでの秒。 */
+export const PYRE_TIME = 14;
+/** 燃える間に穢れを下げる回数（地面の黒い広がりを焼き直すので、毎フレームは下げない）。 */
+const PYRE_STEPS = 3;
+
+/**
+ * 主が討たれた。by は討った NPC の騎士・見張り（watch）の名、null は主人公、false は名の残らない誰か（主人公の手柄にしない）。場所は鎮まりかけになり、骸が at に残る。
+ * 穢れは、近くで一人起き上がっても祭壇が戻らない所（境目より RISE_ADD 下）まで下がる。骸を送らずに立ち去っても、
+ * すぐに主が戻らないようにする。残りの分（祭壇を砕いていた頃と同じ所まで）は骸を火に送った時に下がる。
+ * 濃い場所ほど討った時に多く下がり、送る時の分は小さい（送った後の値を変えずに、討った後の余裕を先に取る。
+ * 穢れが境目より BREAK_SUB - RISE_ADD 以上濃い場所は、送った後も討った時の値のままで、砕いていた頃より低い）。
+ */
+export function lordFell(g: Game, s: Site, at: { x: number; y: number; rot: number }, by: string | null | false, byRid?: number, watch = false, sent = false): void {
   const st = g.siteState[s.id];
+  if (!sourceUp(g, s)) return;
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
   st.calming = true;
-  // 砕けば、いったん祭壇の境目より下まで下がる（濃い場所ほど、仕上げの弔いが多く要る）。
-  st.miasma = Math.max(0, Math.min(ALTAR_AT - 1, (st.miasma ?? 0) - BREAK_SUB));
+  const m = st.miasma ?? 0;
+  const calm = Math.min(m, ALTAR_AT - 1 - RISE_ADD);
+  const end = Math.max(0, Math.min(calm, m - BREAK_SUB));
+  st.miasma = calm;
+  st.remains = { x: at.x, y: at.y, rot: at.rot, boss: s.special ?? undefined, share: st.miasma - end };
   g.wild = null; // 野の濃さ（§53）も作り直させる
   g.flowDirty = true;
-  g.play('bell_dawn', s.sourceX, s.sourceY);
+  g.play('bell_dawn', at.x, at.y);
   g.shake = Math.max(g.shake, 0.4);
-  g.addFx({ kind: 'heal', x: s.sourceX, y: s.sourceY, z: 10, life: 2 });
-  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
-  if (!by) Hero.mark(g, 'altar');
-  const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
-  const what = `${s.name}の${sourceName(s)}`, q = quell(s);
-  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${q.did}。`, 'good', true);
-  else g.addLog(`${what}を${q.did}。この地からは、もう死者は湧かない。`, 'good', true);
-  g.markYear(2, `${what}が${q.done}`);
+  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by || undefined, byRid, byWatch: watch || undefined, hero: by === null ? Hero.stamp(g) : undefined });
+  if (by === null) Hero.mark(g, 'altar');
+  const what = `${s.name}の${lordName(g, s)}`;
+  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${what}を${sent ? '討ち、骸を火に送った' : '討った'}。`, 'good', true);
+  else g.addLog(`${what}が崩れ落ちた。この地からは、もう死者は湧かない。`, 'good', true);
+  g.markYear(2, `${s.name}の${sourceName(s)}が${quell(s).done}`);
+}
+
+/** 燃え始めてから t 秒までに、燃える間に下げた回数（最後の一回は燃え尽きる時なので数えない）。 */
+function pyreSteps(t: number): number {
+  return Math.min(PYRE_STEPS - 1, Math.floor((t / PYRE_TIME) * PYRE_STEPS));
+}
+
+/** 穢れの元がまだどれだけ病んだ光を放つか（0..1）。主が立つ間と骸が残る間は 1、骸が燃える間に消えていく。 */
+export function sourceGlow(g: Game, s: Site): number {
+  if (sourceUp(g, s)) return 1;
+  const rm = g.siteState[s.id]?.remains;
+  if (!rm) return 0;
+  return rm.pyre == null ? 1 : Math.max(0, 1 - rm.pyre / PYRE_TIME);
+}
+
+/** 燃えている主の骸の火の強さ（0..1。付いてすぐ燃え上がり、終わりの 3 秒で燠になる）。燃えていなければ 0。 */
+export function pyreFire(rm: { pyre?: number } | null | undefined): number {
+  if (rm?.pyre == null) return 0;
+  return Math.min(1, rm.pyre / 1.2, (PYRE_TIME - rm.pyre) / 3);
+}
+
+/**
+ * 焼け跡の燻り 0..1。燃え尽きた日は燠が赤く残り、次の日は弱まり、その次の夜明けに消える。
+ * 夜の焼け跡は暗い地面に沈んで見えないので、燻る燠と火の粉で、送ったばかりの所を夜にも見せる。
+ */
+export function smolder(g: Game, a: { day: number }): number {
+  const age = g.clock.day - a.day;
+  return age <= 0 ? 1 : age === 1 ? 0.45 : 0;
+}
+
+/** 主の骸に火を付ける（燃え尽きるまで PYRE_TIME 秒。updatePyres）。by は付けた NPC の騎士の名（null はプレイヤー）。 */
+export function lightPyre(g: Game, s: Site, by: string | null = null, byRid?: number): void {
+  const rm = g.siteState[s.id].remains;
+  if (!rm || rm.pyre != null) return;
+  rm.pyre = 0;
+  if (by) { rm.by = by; rm.byRid = byRid; }
+  g.play('torch_swap', rm.x, rm.y, 1);
+  g.addFx({ kind: 'dust', x: rm.x, y: rm.y, z: 4, life: 0.8 });
+  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（絵は renderer.ts の drawFleeingCrow）。
+  const crow = g.world.sceneItems.find((it) => it.thing === 'crow' && it.site === s.id);
+  if (crow) { g.play('crow_caw', crow.x, crow.y, 0.9); g.play('wings', crow.x, crow.y, 0.9); }
+}
+
+/** 燃えている骸の火を進める。燃える間に穢れを少しずつ下げ、燃え尽きたら焼け跡を残す。 */
+export function updatePyres(g: Game, dt: number): void {
+  let redraw = false;
+  for (const s of g.world.sites) {
+    const rm = g.siteState[s.id]?.remains;
+    if (rm?.pyre == null) continue;
+    const prev = rm.pyre;
+    rm.pyre += dt;
+    // 燃え尽きる時の残り（sendRemains）と同じ数え方で、最後の一回は燃え尽きる時に下げる。
+    const was = pyreSteps(prev), now = pyreSteps(rm.pyre);
+    if (now > was) {
+      const st = g.siteState[s.id];
+      st.miasma = Math.max(0, (st.miasma ?? 0) - (rm.share * (now - was)) / PYRE_STEPS);
+      g.wild = null;
+      redraw = true;
+    }
+    if (rm.pyre >= PYRE_TIME) { sendRemains(g, s, rm.by ?? null, rm.byRid); redraw = false; }
+  }
+  if (redraw) Funeral.updateBlight(g);
+}
+
+/** 燃えている骸を、すぐに燃え尽きさせる（時を流す前に。§33）。 */
+export function settlePyres(g: Game): void {
+  for (const s of g.world.sites) { const rm = g.siteState[s.id]?.remains; if (rm?.pyre != null) sendRemains(g, s, rm.by ?? null, rm.byRid); }
+}
+
+/** 主の骸が火に送られた（燃え尽きた）。by は送った者の名（集落の司祭・NPC の騎士。null はプレイヤー）。told は、討ったことと一緒にもう知らせてある時。 */
+export function sendRemains(g: Game, s: Site, by: string | null, byRid?: number, told = false): void {
+  const st = g.siteState[s.id];
+  const rm = st.remains;
+  if (!rm) return;
+  // 燃えていた骸は、燃える間に下げた分（updatePyres）を引いた残りだけ下げる。
+  const done = rm.pyre != null ? pyreSteps(rm.pyre) : 0;
+  const left = rm.share * (1 - done / PYRE_STEPS);
+  st.miasma = Math.max(0, (st.miasma ?? 0) - left);
+  st.remains = null;
+  // 焼け跡は新しい三つまで残す（汚れと浄化を繰り返す場所で、保存と描く数が増え続けないように）。
+  (st.scorch ??= []).push({ x: rm.x, y: rm.y, rot: rm.rot, day: g.clock.day });
+  if (st.scorch.length > 3) st.scorch.shift();
+  g.wild = null;
+  g.flowDirty = true;
+  g.deeds.push({ kind: 'pyre', day: g.clock.day, site: s.id, by: by ?? undefined, byRid });
+  const near = dist(rm.x, rm.y, g.body.x, g.body.y) < s.r + 400;
+  const what = `${s.name}の${lordName(g, s)}`;
+  if (by) { if (!told) g.report(nearestLiving(g, s), `${by}が、${what}の骸を火に送った。`, 'good'); }
+  else if (near) {
+    g.play('collapse_wood', rm.x, rm.y, 0.6);
+    g.addLog(`${what}の骸は燃え尽き、灰になった。`, 'good', true);
+  }
+  Funeral.updateBlight(g);
+  if (s.purified) return;
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
-  if (!by || near) {
-    g.banner = { text: `${sourceName(s)}を${q.did}`, sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
+  if (!by && near) {
+    g.banner = { text: '骸を火に送った', sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };
     g.addLog(`${s.name}の土には、まだ穢れが残っている（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, 'info');
   }
+}
+
+/** 主を討ち、骸もその場で火に送る（数字で決めた NPC の騎士・見張りの勝ち。骸は穢れの元の前に倒れる）。 */
+export function lordFellAndSent(g: Game, s: Site, by: string, byRid?: number, watch = false): void {
+  // 主がもう討たれていれば（lordFell が何もしない時）、残った骸を黙って送らない。
+  if (!sourceUp(g, s)) return;
+  const f = g.world.sourceFront(s);
+  // できごとには、討ったことと送ったことを一行で出す（同じ時に起きた一つの勝ちを、二行に分けない）。
+  lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, by, byRid, watch, true);
+  // 討った行いは名だけを持ち（読む側で肩書きを付ける）、送った行いは火を付けた者と同じく肩書き付きの名で残す。
+  sendRemains(g, s, watch ? `見張りの${by}` : `騎士${by}`, byRid, true);
 }
 
 /** 浄化された（穢れが 25 を切った）。報酬は、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */
@@ -248,6 +365,8 @@ export function raiseAltar(g: Game, s: Site): void {
   st.calming = false;
   st.guardDay = 0;
   st.lordDownDay = 0;
+  // 火に送られなかった主の骸は、また主として起き上がる（骸はもう地面に残らない）。
+  st.remains = null;
   st.defiled = (st.defiled ?? 0) + 1;
   // 跡地の畑は荒れる。
   for (const b of g.buildings) {
@@ -376,10 +495,10 @@ export function cleanse(g: Game, s: Site, by: Resident | null): void {
 
 // ---- 司祭が出向く ----
 
-/** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れが残る場所（濃い順）。 */
+/** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れか主の骸が残る場所（濃い順。骸が残る間は穢れが 0 でも浄化されないので、送りに行く）。 */
 export function cleanseTarget(g: Game, s: Settlement, except: Set<number> = new Set()): Site | undefined {
   return g.world.sites
-    .filter((o) => !sourceUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
+    .filter((o) => !sourceUp(g, o) && !except.has(o.id) && (miasma(g, o) > 0 || !!g.siteState[o.id]?.remains) && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
     .sort((a, b) => miasma(g, b) + bonesOf(g, b).length * 3 - (miasma(g, a) + bonesOf(g, a).length * 3))[0];
 }
 
@@ -394,6 +513,13 @@ export function abstractCleanse(g: Game, s: Settlement): void {
     const site = cleanseTarget(g, s, used);
     if (!site) break;
     used.add(site.id);
+    // 主人公の目の前の骸・燃えている骸は、数字で消さない（火と穢れの引く様子を見せる場面を飛ばさない）。
+    // 時が流れる間は何も描かれず主人公も動かないので、目の前でも送る（送らないと流れる間ずっと浄化されない）。
+    const rm = g.siteState[site.id].remains;
+    if (rm && rm.pyre == null && (g.flowing || dist(rm.x, rm.y, g.body.x, g.body.y) >= site.r + 400)) {
+      sendRemains(g, site, `司祭${p.name}`, p.id);
+      if (site.purified) continue;
+    }
     for (const b of bonesOf(g, site).slice(0, 2)) buryBoneHere(g, b, p);
     cleanse(g, site, p);
     if (p.job === 'exorcist') { cleanse(g, site, null); if (g.rng.chance(0.08)) Funeral.infect(g, p); }

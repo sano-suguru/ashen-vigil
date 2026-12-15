@@ -1,6 +1,5 @@
 // 主人公の手作業の姿と音（設計書 §37）：住民の同じ仕事と同じ物を持ち、同じ拍子で動き、打つ瞬間に同じ音と屑を出す。
 // 打つ先の方を向き、打つ先がなくなれば手を止める。金槌の音を時間で鳴らす使い回しはしない。
-import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -8,6 +7,7 @@ import * as Work from '../../src/game/work';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Ex from '../../src/game/expedition';
+import * as Miasma from '../../src/game/miasma';
 import * as Body from '../../src/game/body';
 import { heroWork, plantsTorch } from '../../src/game/motion';
 import { findSpot } from '../../src/game/village';
@@ -52,15 +52,13 @@ describe('手作業の姿（描くためだけ）', () => {
     for (const k of ['bury', 'cleanse', 'keep', 'swear', 'unbind']) expect(at(k).hold).toBe('pray');
     expect(at('bury', 'priest').hold).toBeUndefined();
     expect(at('bell').hold).toBe('rope');
-    expect(at('altar').attack).toBe(true);
+    expect(at('pyre').hold).toBe('pluck');
     expect(heroWork(null, 'farmer')).toBeNull();
   });
 
-  test('祭壇を砕く間は手の武器で打つので、松明は手に持ったまま。穢れの元を鎮める祈りとほかの手作業では地面に立てる', () => {
-    expect(plantsTorch({ kind: 'altar' })).toBe(false);
-    expect(plantsTorch({ kind: 'altar', quell: true })).toBe(true);
-    expect(heroWork({ kind: 'altar', t: 0.5, quell: true }, 'farmer')?.hold).toBe('pray');
-    for (const kind of ['tend', 'harvest', 'forge', 'butcher', 'tendwound', 'bury', 'cleanse', 'keep', 'bell', 'swear', 'unbind', 'herb']) expect(plantsTorch({ kind })).toBe(true);
+  test('手作業の間は、両手を使うので松明を地面に立てる', () => {
+    expect(plantsTorch(null)).toBe(false);
+    for (const kind of ['tend', 'harvest', 'forge', 'butcher', 'tendwound', 'bury', 'cleanse', 'keep', 'bell', 'swear', 'unbind', 'herb', 'pyre']) expect(plantsTorch({ kind })).toBe(true);
   });
 
   test('騎士の体でも、どの手作業の姿も組める', async () => {
@@ -252,44 +250,24 @@ describe('手作業の音と向き', () => {
     expect(g.sfx.filter((e) => e.name === 'bell_strike')).toHaveLength(Places.RINGS.ring.strikes);
   });
 
-  test('祭壇を砕く：祭壇の方を向き、手の武器で打つたびに壁を打つ音と石片', () => {
-    const g = new Game(12345);
-    toDay(g);
-    const site = g.world.sites.find((s) => !hasSourceThing(s))!;
-    g.siteState[site.id].lordDownDay = g.clock.day;
-    g.siteState[site.id].guardDay = g.clock.day;
-    teleport(g, site.sourceX + 20, site.sourceY);
-    g.undead = g.undead.filter((u) => u.leash !== site.id);
-    expect(Ex.canBreakAltar(g, site)).toBe(true);
-    g.body.offhand = 'torch';
-    Ex.startBreakAltar(g, site);
-    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99);
-    expect(Body.plantedTorch(g.body)).toBeNull(); // 松明は手に持ったまま
-    g.sfx.length = 0;
-    run(g, 2, { each: () => guard(g) });
-    const n = g.sfx.filter((e) => e.name === 'wall_hit' && e.x === site.sourceX && e.y === site.sourceY).length;
-    expect(n).toBeGreaterThanOrEqual(2);
-    expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
-  });
-
-  test('穢れの元を鎮める：打ち砕かず、ひざまずいて祈る（松明は地面に立て、石を打つ音も石片も出ない。§51）', () => {
+  test('主の骸を火に送る：骸の方を向いてかがみ、木を積むたびに木屑が出て、積み終えると火が付く（§51）', () => {
     const g = new Game(12345);
     toDay(g);
     const site = g.world.sites.find((s) => s.source)!;
-    g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day;
-    const f = g.world.sourceFront(site);
-    teleport(g, f.x, f.y);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
-    expect(Ex.canBreakAltar(g, site)).toBe(true);
+    const f = g.world.sourceFront(site);
+    Miasma.lordFell(g, site, { x: f.x, y: f.y, rot: 0 }, null);
+    teleport(g, f.x + 20, f.y);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.canLightPyre(g, site)).toBe(true);
     g.body.offhand = 'torch';
-    Ex.startBreakAltar(g, site);
-    expect(g.body.channel?.quell).toBe(true);
+    Ex.startPyre(g, site);
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99);
     expect(Body.plantedTorch(g.body)).not.toBeNull();
-    g.sfx.length = 0;
-    g.fx.length = 0;
-    run(g, 2, { each: () => guard(g) });
-    expect(g.sfx.some((e) => e.name === 'wall_hit')).toBe(false);
-    expect(g.fx.some((e) => e.kind === 'chips')).toBe(false);
+    let chips = false;
+    run(g, Ex.PYRE_LIGHT_TIME + 1, { each: () => { guard(g); chips ||= g.fx.some((e) => e.kind === 'chips' && e.color === 'wood'); } });
+    expect(chips).toBe(true);
+    expect(g.siteState[site.id].remains?.pyre).toBeGreaterThan(0);
   });
 });

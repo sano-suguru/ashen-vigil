@@ -6,7 +6,6 @@ import type { Game } from './game';
 import type { Gear, NpcKnight, Resident, Settlement } from './types';
 import { chapelStanding } from './settlement';
 import * as Hero from './hero';
-import { skill } from './skills';
 
 /** 聖堂の剣と鎧（鍛冶場の一段目の剣・二段目の鎧と同じ強さ）。 */
 export const CHAPEL_GEAR: { sword: number; armor: number } = { sword: 1, armor: 1 };
@@ -121,10 +120,3 @@ export function release(g: Game, r: Resident, s: Settlement | undefined): void {
   Hero.refreshBody(g);
 }
 
-/** 掲示板で次に建てる物を示せるか（§29）：自分の集落では 15 歳以上なら誰でも。ほかの集落は「建てる」60 で。信頼を失っている間はできない。 */
-export function canDirect(g: Game, s: Settlement): boolean {
-  const r = Hero.heroOf(g);
-  if (!r || r.age < 15 || distrusted(g, r)) return false;
-  if (r.sid === s.id) return true;
-  return skill(r, 'build') >= 60;
-}

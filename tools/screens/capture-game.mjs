@@ -304,7 +304,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
     if (!window.__mi) window.__mi = await import('/src/game/miasma.ts');
-    if (!s.purified) { g.siteState[s.id].lordDownDay = g.clock.day; window.__ex.purify(g, s); }
+    if (!s.purified) { const f = g.world.sourceFront(s); window.__mi.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null); window.__mi.sendRemains(g, s, null); } // 主を討ち、骸を火に送った
     if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
@@ -334,13 +334,13 @@ async function partB(p) {
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
-  // 12. 移り住みを頼まれた住民を連れて歩く（案内・護衛）
+  // 12. 移り住む住民を連れて歩く（案内・護衛）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const home = g.home;
     const v = g.settlement(window.__vil);
     const who = g.living.filter((x) => window.__notHero(g, x) && x.age >= 15).slice(0, 2);
-    for (const x of who) window.__travel.askToMove(g, x, v);
+    for (const x of who) { window.__travel.startTrip(g, x, 'migrant', v, v.x, v.y); window.__travel.follow(g, x, true); }
     const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
     g.body.x = mx; g.body.y = my;
     who.forEach((x, k) => { x.inside = null; x.x = mx - 24 - k * 16; x.y = my + 8 + k * 10; x.path = []; });
@@ -650,8 +650,8 @@ async function partB(p) {
     while (g.clock.t < 90) g.update(1 / 30, null);
     await window.__thawDay(g); g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
     const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.sourceUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
-    g.siteState[s.id].lordDownDay = g.clock.day;
-    window.__ex.purify(g, s);
+    const sf = g.world.sourceFront(s);
+    M.lordFell(g, s, { x: sf.x, y: sf.y, rot: 0 }, null); M.sendRemains(g, s, null); // 主を討ち、骸を火に送った
     g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
     window.__fu.updateBlight(g);
     const bones = M.bonesOf(g, s);

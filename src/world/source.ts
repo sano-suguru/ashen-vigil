@@ -58,7 +58,7 @@ export function sourceTell(src: MiasmaSource): string {
 }
 
 /**
- * 特別な場所・歴史の場所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§58）。祭壇は置かない。
+ * 特別な場所・歴史の場所は、真ん中に立つ目印そのものが穢れの元（設計書 §51・§59）。祭壇は置かない。
  * 崩れた大橋は目印が川の上にあるので、鎮める所（sourceX/sourceY）だけ岸辺に置く。
  */
 export function markSource(s: { kind: SiteKind }): boolean {
@@ -71,7 +71,7 @@ export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): bo
 }
 
 /**
- * 穢れの元が模型（場所の目印・町の目印）で、描く側で模型を明るく見せる物か（設計書 §58）。丸い光は置かない。
+ * 穢れの元が模型（場所の目印・町の目印）で、描く側で模型を明るく見せる物か（設計書 §59）。丸い光は置かない。
  * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す（崩れた大橋の岸辺も）。
  */
 export function litByShape(s: { kind: SiteKind; source?: MiasmaSource; x: number; y: number; sourceX: number; sourceY: number }): boolean {

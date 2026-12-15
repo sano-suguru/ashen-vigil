@@ -12,7 +12,7 @@ import * as Residents from '../../src/game/residents';
 import * as Motion from '../../src/game/motion';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
+import { addAdults, campOf, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
 import * as UndeadSys from '../../src/game/undead';
 import { W_BOW } from '../../src/game/height';
 
@@ -716,10 +716,15 @@ describe('警鐘（§36）', () => {
     z.hp = z.maxHp = 9999;
     const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
     const a0 = Math.atan2(s.y - at.y, s.x - at.x);
+    // 建物のマスの上には置かない（足元が塞がった者は近くの立てるマスへ出るので、待つ所がずれる）。
     pair.forEach((o, i) => {
-      const a = a0 + (i ? 0.5 : -0.5);
-      o.x = at.x + Math.cos(a) * 62; o.y = at.y + Math.sin(a) * 62;
-      expect(wallBetween(g.world, o.x, o.y, z.x, z.y)).toBe(false);
+      const sign = i ? 1 : -1;
+      const a = [0.5, 0.6, 0.4, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2].map((d) => a0 + sign * d).find((a) => {
+        const x = at.x + Math.cos(a) * 62, y = at.y + Math.sin(a) * 62;
+        return residentPassable(g.world, g.world.cellOf(x, y)) && !wallBetween(g.world, x, y, z.x, z.y);
+      });
+      expect(a).toBeDefined();
+      o.x = at.x + Math.cos(a!) * 62; o.y = at.y + Math.sin(a!) * 62;
     });
     expect(run(g, 4, { ...hold, until: () => z.hp < 9999 })).toBe(true);
   });
@@ -1413,5 +1418,45 @@ describe('着けない持ち場（§36）', () => {
     r.x = q.x; r.y = q.y;
     run(g, 3);
     expect(Math.hypot(r.x - p0.x, r.y - p0.y), '持ち場の方へ戻る').toBeLessThan(Math.hypot(q.x - p0.x, q.y - p0.y) - 15);
+  });
+});
+
+describe('柵のない村の夜（§55）', () => {
+  test('警鐘が鳴ると、起きた大人は聖堂の戸口の前に集まり、ほかの者は家から聖堂へ移る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    expect(g.bOf(s).some((b) => isWall(b.type) && b.progress > 0), '柵のない村').toBe(false);
+    teleport(g, s.x, s.y + 60);
+    run(g, 1);
+    expect(g.detailed.has(s.id)).toBe(true);
+    jumpToDusk(g);
+    run(g, 30, { until: () => g.rOf(s).every((o) => o.inside != null) });
+    const ch = chapelOf(g, s)!;
+    const house = g.bOf(s).find((b) => b.type === 'house' && b.occupants.length)!;
+    expect(house, '人の籠もった家がある').toBeTruthy();
+    Watch.raise(g, s, house.x, house.y, house);
+    const rally = Watch.alarmOf(g, s)!;
+    expect(Math.hypot(rally.x - ch.doorX, rally.y - ch.doorY)).toBeLessThanOrEqual(Watch.DOOR_GUARD + 1);
+    const roused = g.watchRoused.get(s.id)!;
+    const movers = new Set(g.watchMove.map((m) => m.rid));
+    for (const b of g.bOf(s).filter((o) => o.type === 'house')) {
+      for (const id of b.occupants) {
+        if (id === g.heroRid) continue;
+        // 起きた大人は戸口を守りに出て、そのほか（子ども・司祭など）は聖堂へ移る。
+        expect(roused.has(id) || movers.has(id), `${g.resident(id)!.name}`).toBe(true);
+      }
+    }
+    for (const m of g.watchMove) expect(m.to).toBe(ch.id);
+  });
+
+  test('柵のない村の見張りは、柵の線でなく聖堂の戸口の前に立つ', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
+    r.job = 'watchman';
+    const ch = chapelOf(g, s)!;
+    const p = Residents.postOf(g, s, r);
+    expect(Math.hypot(p.x - ch.doorX, p.y - ch.doorY)).toBeLessThan(60);
   });
 });

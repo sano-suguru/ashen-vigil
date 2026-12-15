@@ -1,18 +1,18 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import * as Downed from './game/downed';
 import type { Game } from './game/game';
-import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
+import type { Building, Resident, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
-import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
+import { BUILD_DEFS, costText, isStanding, isWall, bodyDist } from './game/buildings';
+import { boardPlans } from './game/village';
+import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
 import { eat, herbalistCure, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
-import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
+import { follow, followers, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
@@ -21,7 +21,7 @@ import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
 import { sourceTell, markSource as markSource_, litByShape as litByShape_ } from './world/source';
 const markSource = markSource_, litByShape = litByShape_; // 調べる物を探す繰り返しで呼ぶので、手元に写す
-import { settlementAt, canReach } from './game/settlement';
+import { settlementAt } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
 import * as Flow from './game/flow';
@@ -31,10 +31,9 @@ import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 import * as Gate from './game/gate';
+import * as Werewolf from './game/werewolf';
 import * as Kin from './game/kin';
 import * as Keepsakes from './game/keepsakes';
-import * as Werewolf from './game/werewolf';
-import { heroDecides } from './game/travel';
 import * as Watch from './game/watch';
 import * as Sortie from './game/sortie';
 import * as Residents from './game/residents';
@@ -50,6 +49,7 @@ export type Target =
   | { kind: 'pile'; i: number; x: number; y: number }
   | { kind: 'cache'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site }
+  | { kind: 'lordbody'; s: Site; x: number; y: number }
   | { kind: 'herb'; i: number; x: number; y: number }
   | { kind: 'place'; s: Site; x: number; y: number }
   | { kind: 'corpse'; c: Corpse }
@@ -70,6 +70,9 @@ export interface InteractHooks {
   rest: () => void;
   shelter: (buildingId: number) => void;
 }
+
+/** 主の骸と送る火から、木と岩を選ばない広さ（薪の枠と、大きな主の炎がかぶる広さ）。 */
+const PYRE_CLEAR = 60;
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
@@ -134,6 +137,12 @@ function findTargetInner(g: Game): Target | null {
     if (dd < bd && cacheShown(g, i)) { bd = dd; best = { kind: 'cache', i, x: c.x, y: c.y }; }
   });
   if (best) return best;
+  // 倒れた主の骸（火を付けるまで。穢れの元より先：骸は穢れの元の前に倒れることが多い）。
+  for (const s of g.world.sites) {
+    const rm = g.siteState[s.id]?.remains;
+    if (!rm || rm.pyre != null || Math.abs(k.x - rm.x) > 30 || Math.abs(k.y - rm.y) > 30 || dist(k.x, k.y, rm.x, rm.y) > 26) continue;
+    return { kind: 'lordbody', s, x: rm.x, y: rm.y };
+  }
   for (const s of g.world.sites) {
     // 穢れの元は大きいので、その前の立てる所からも調べられる。
     // 前の立てる所は、穢れの元（大きな目印なら、その外接する円）から 120 より内。
@@ -199,31 +208,33 @@ function findTargetInner(g: Game): Target | null {
     // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁は模型の形で見る。
     const big = !!s && p.kind === 'landmark' && g.world.markIndex(s) === i;
     if (dist(k.x, k.y, p.x, p.y) > p.r + 22 && !(big && g.world.nearProp(i, k.x, k.y, 22))) continue;
-    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§58）。
+    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§59）。
     if (s && markSource(s) && p.kind === 'landmark') return { kind: 'altar', s };
     if (s) return { kind: 'place', s, x: p.x, y: p.y };
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（正体が知られた騎士を言い渡すため）
+    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（泥と血にまみれて眠る姿を見て、人狼だと気づけるように。§28）
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
   for (const r of g.residents) {
     // 高い所に上がっている（登り降りの途中も）者とは、地面からは話せない。
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40 || g.watchPerch.has(r.id)) continue;
-    // 門の外で待つ流れ者は、少し遠くからでも話せる。
-    const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);
-    if (d < reach && (best == null || d < bd)) { bd = d; best = { kind: 'resident', r }; }
+    if (d < 26 && (best == null || d < bd)) { bd = d; best = { kind: 'resident', r }; }
   }
   if (best) return best;
   // 木を伐る・石を割る（§26 E）。
+  // 主の骸と、それを送る火の近くの木と岩は選ばない（主は倒れた所に骸を残すので、岩の脇に骸があることが多い。
+  // 火が付くと骸は選べなくなり、脇の岩の「石を割る」が火の上に出てしまう）。
   {
     bd = 18;
+    const pyres = g.world.sites.map((s) => g.siteState[s.id]?.remains).filter((rm) => rm && Math.abs(rm.x - k.x) < 120 && Math.abs(rm.y - k.y) < 120);
     for (let i = 0; i < g.world.props.length; i++) {
       const p = g.world.props[i];
       if ((p.kind !== 'tree' && p.kind !== 'rock') || p.amount <= 0 || p.hidden || Math.abs(p.x - k.x) > 30 || Math.abs(p.y - k.y) > 30) continue;
+      if (pyres.some((rm) => dist(p.x, p.y, rm!.x, rm!.y) < PYRE_CLEAR)) continue;
       const dd = dist(k.x, k.y, p.x, p.y) - p.r;
       if (dd < bd) { bd = dd; best = { kind: 'gather', i, x: p.x, y: p.y, rock: p.kind === 'rock' }; }
     }
@@ -273,6 +284,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' + block() };
   if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: (t.rock ? 'F：石を割る' : 'F：木を伐る') + block() };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
+  if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` };
   if (t.kind === 'altar') {
     // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じ窓で読むので）。崩れた大橋は、案内を目印の上に出す。
     const mk = markSource(t.s);
@@ -281,7 +293,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
     const r = t.r;
-    const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
+    const what = r.trip ? TRIP_NAMES[r.trip.kind] : '';
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
   if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
@@ -316,6 +328,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   }
   if (t.kind === 'cache') { const msg = openCache(g, t.i); if (msg) ui.toast(msg); return; }
   if (t.kind === 'altar') return inspectAltar(g, ui, t.s);
+  if (t.kind === 'lordbody') { if (canLightPyre(g, t.s)) startPyre(g, t.s); return; }
   if (t.kind === 'herb') {
     const why = startHerb(g, t.i);
     if (why) ui.toast(why);
@@ -325,7 +338,6 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   if (t.kind === 'npc') return talkNpc(g, ui, t.n);
   if (t.kind === 'gate') { ui.toast(toggleGate(g, t.b)); return; }
   if (t.kind === 'resident') {
-    if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
     if (t.r.trip) return talkTraveler(g, ui, t.r);
     return talkResident(g, ui, t.r);
   }
@@ -460,19 +472,13 @@ function inspectPlace(g: Game, ui: UI, s: Site): void {
 function inspectAltar(g: Game, ui: UI, s: Site): void {
   if (!Miasma.sourceUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
-  const an = Miasma.sourceName(s), q = Miasma.quell(s);
+  const an = Miasma.sourceName(s);
   const body = [s.source ? `${s.name}の${s.source.name}。${sourceTell(s.source)}病んだ光が脈打っている。` : markSource(s) ? `${s.name}の${an}。黒い染みが伝い、夜の闇にも沈まずに浮かんでいる。` : `${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   if (markSource(s)) placeLore(g, s, body);
   const opts: DialogOption[] = [];
-  if (canBreakAltar(g, s)) {
-    body.push(`${lordN}は斃れた。いまなら${an}を${q.can}。`);
-    opts.push({ label: Miasma.hasSource(s) ? `${an}を鎮める` : '祭壇を壊す', note: Miasma.hasSource(s) ? '（ひざまずいて祈る。しばらく手が離せない）' : '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
-  } else if (lordOf(g, s.id)) {
-    body.push(`${lordN}が立ちはだかっている。主を討たねば、${an}には触れられない。`);
-  } else {
-    body.push(`近づけば、${lordN}が起き上がるだろう。`);
-  }
-  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。${an}を${q.now}と ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
+  if (lordOf(g, s.id)) body.push(`${lordN}が立ちはだかっている。主を討てば、この地は鎮まる。`);
+  else body.push(`近づけば、${lordN}が起き上がるだろう。`);
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。主を討ち、その骸を火に送るまでに ${Miasma.BREAK_SUB} 以上減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(markSource(s) ? s.name : s.source ? an : '穢れた祭壇', body, opts);
 }
@@ -482,13 +488,15 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));
   const bones = Miasma.bonesOf(g, s).length;
-  const was = litByShape(s) ? (s.purified ? `${Miasma.sourceName(s)}を覆っていた穢れは引いた。` : `${Miasma.sourceName(s)}を覆っていた穢れは薄れた。`) : Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
+  const was = litByShape(s) ? (s.purified ? `${Miasma.sourceName(s)}を覆っていた穢れは引いた。` : `${Miasma.sourceName(s)}を覆っていた穢れは薄れた。`) : `${Miasma.sourceName(s)}の病んだ光は消えた。`;
   const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
   if (markSource(s)) placeLore(g, s, body);
+  const rm = st.remains;
+  if (rm) body.push(rm.pyre != null ? `${lordName(g, s)}の骸が燃えている。` : `${lordName(g, s)}の骸が、まだ倒れたままだ。火に送るまで、この地は鎮まりきらない。`);
   body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${Miasma.hasSource(s) ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
   if (bones) body.push(`弔われていない骨が、まだ ${bones} つ残っている。担いで集落の墓地へ運べば弔える。`);
   const last = g.deeds.slice().reverse().find((d) => d.kind === 'altar' && d.site === s.id);
-  if (last?.by) body.push(`${Miasma.sourceName(s)}を${Miasma.quell(s).did}のは、騎士${last.by}だったという。`);
+  if (last?.by) body.push(`主を討って${Miasma.sourceName(s)}を${Miasma.quell(s).did}のは、${last.byWatch ? '見張りの' : '騎士'}${last.by}だったという。`);
   const opts: DialogOption[] = [];
   const cw = Work.cleanseBlocker(g, s);
   if (cw !== '清める穢れはない') opts.push({ label: 'この地を清める', disabled: !!cw, note: cw ? `　― ${cw}` : `（穢れ -${Miasma.CLEANSE_SUB}・しばらく手が離せない）`, action: () => { const w = Work.startCleanse(g, s); if (w) ui.toast(w); close(ui, g); } });
@@ -497,14 +505,14 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
     opts.push({ label: '残された物を受け取る', action: () => { const t = Miasma.claimReward(g, s); ui.toast(t ?? '何も残っていなかった。'); close(ui, g); } });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(markSource(s) ? s.name : s.source ? s.source.name : '祭壇の跡', body, opts);
+  ui.dialog(markSource(s) ? s.name : s.source ? s.source.name : '祭壇', body, opts);
 }
 
 /** 鍛冶場：武具を頼む（その集落の蓄えの鉄で払う）。 */
 function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
   const tierN = smithyTier(g, s);
   body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
-  if (tierN < 3 && !b.upgrade && s.id === g.homeSid) body.push(`掲示板で選べば増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (tierN < 3 && !b.upgrade) body.push(`蓄えに足り、先に打つ物の鉄も残れば、住民が増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
   if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
   if (s.forge) {
     const f = s.forge;
@@ -552,29 +560,6 @@ function storyOf(r: Resident): string {
   return r.record.find((n) => n.text.startsWith('「'))?.text ?? '「……」';
 }
 
-function talkWanderer(g: Game, ui: UI, r: Resident): void {
-  const s = g.settlement(r.trip?.waitAt)!;
-  const pop = g.rOf(s).length;
-  ui.dialog(`流れ者　${Kin.fullName(r)}`, [
-    `${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}。`,
-    storyOf(r),
-    // 呪われた流れ者は、腕の噛み傷を布で隠している（呪われていない者が巻いていることもある。設計書 §28）。
-    ...(Werewolf.bandaged(g, r) ? ['（腕に、汚れた布をきつく巻いている）'] : []),
-    ...(r.banishedFrom?.includes(s.id) ? ['（かつて人狼と疑われ、この集落を追い出された者だ）'] : []),
-    `受け入れれば働き手が増えるが、食い扶持も増える。（${s.name}の食料 ${Math.floor(s.stock.food)}・住民 ${pop}人）`,
-  ], [
-    { label: '村に迎え入れる', action: () => { acceptWanderer(g, r); close(ui, g); } },
-    { label: '追い返す', action: () => { refuseWanderer(g, r); close(ui, g); } },
-    {
-      label: 'ついて来い（ほかの集落へ連れていく）',
-      disabled: followers(g).length >= followMax(g),
-      note: followers(g).length >= followMax(g) ? `（連れていけるのは${followMax(g)}人まで）` : '',
-      action: () => { ui.toast(follow(g, r, true)); close(ui, g); },
-    },
-    { label: 'まだ決めない', action: () => close(ui, g) },
-  ]);
-}
-
 /** 旅の途中の者（開拓者・移り住む人・流れ者）。案内・護衛できる。 */
 function talkTraveler(g: Game, ui: UI, r: Resident): void {
   const t = r.trip!;
@@ -584,6 +569,10 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
   if (t.kind === 'wanderer') {
     body.push(`${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}の流れ者。`, storyOf(r));
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
+    // 呪われた流れ者は、腕の噛み傷を布で隠している（呪われていない者が巻いていることもある。設計書 §28）。
+    if (Werewolf.bandaged(g, r)) body.push('（腕に、汚れた布をきつく巻いている）');
+    const near = settlementAt(g, r.x, r.y, 300);
+    for (const o of [near, to]) if (o && r.banishedFrom?.includes(o.id)) { body.push(`（かつて人狼と疑われ、${o.name}を追い出された者だ）`); break; }
   } else if (t.kind === 'migrant') {
     body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex, r.role)}。`);
     body.push(t.follow ? `「${Hero.youCall(g)}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');
@@ -624,11 +613,6 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
   const opts: DialogOption[] = [];
-  // 正体が知られた騎士も、主人公が迎え入れを決められる自分の集落では、主人公が追い出しを言い渡す（皆が迫り続けるので、言い渡す手を残す。§28）。
-  // 疑いだけで騎士を追い出す手は出さない（住民の疑いのくじも騎士を疑わない）。
-  if (r && s && s.id === g.homeSid && heroDecides(g) && r.exposedDay != null && Werewolf.cursed(r)) {
-    opts.push({ label: '人狼として追い出す', note: '（皆が追い出せと迫っている。誓いは終わる）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
-  }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(`騎士　${n.name}`, body, opts);
 }
@@ -661,23 +645,6 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
   const hero = Hero.heroOf(g);
   if (hero && Flow.canPropose(g, hero, r)) opts.push({ label: '連れ合いに申し込む', note: `（「話す」${Math.floor(skill(hero, 'talk'))}）`, action: () => { ui.toast(Flow.propose(g, hero, r)); close(ui, g); } });
   if (hero) Flow.talked(g, hero, r);
-  const asks = (bound || skill(hero, 'talk') >= 30) && r.age >= 15;
-  if (asks) {
-    // 頼む：ほかの集落へ移り住んでくれ（主人公が連れていく）。
-    const known = g.settlements.filter((o) => !o.fallen && !o.holy && o.id !== s.id && o.seen && !o.seen.fallen);
-    const full = followers(g).length >= followMax(g);
-    const sworn = r.job === 'knight';
-    opts.push({
-      label: 'ほかの集落へ移り住んでくれ',
-      disabled: sworn || !known.length || full,
-      note: sworn ? '（騎士は誓った集落を離れない）' : !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
-      action: () => askMove(g, ui, r, known),
-    });
-  }
-  // 人狼と疑い、追い出す：主人公が迎え入れを決められる自分の集落で（濡れ衣かもしれない。設計書 §28）。
-  if (bound && heroDecides(g) && r.age >= 15 && r.id !== g.heroRid && r.job !== 'knight') {
-    opts.push({ label: '人狼と疑い、追い出す', note: r.exposedDay != null ? '（皆が追い出せと迫っている）' : '（濡れ衣かもしれない）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
-  }
   opts.push({ label: '住民手帳で見る', disabled: !bound, action: () => ui.notebook(g, r.id) });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   const status: string[] = [];
@@ -686,22 +653,7 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
   if (r.infectedDay != null) status.push(`感染している（${Funeral.infectionLeft(g, r) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, r)}日`}。司祭と薬草で治る）`);
   if (r.satiety < 30) status.push('飢えている');
   const where = bound ? '' : `${s.name}の`;
-  ui.dialog(`${Kin.fullName(r)}　${where}${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(asks ? [] : ['（頼み事ができるのは、自分の集落の住民だけだ。「話す」が 30 になれば、ほかの集落でも頼める。）'])], opts);
-}
-
-function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
-  const opts: DialogOption[] = known.map((o) => {
-    // 主人公も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
-    const cut = !canReach(g, r.x, r.y, o);
-    return {
-      label: `${o.name}へ`,
-      disabled: cut,
-      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.pop}人（${o.seen!.day}日目に${o.seen!.heard ? '聞いた' : '見た'}）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
-      action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
-    };
-  });
-  opts.push({ label: 'やめる', action: () => close(ui, g) });
-  ui.dialog(`${r.name}に頼む`, [`どの集落へ移り住んでもらうか。${Hero.heroCall(g)}が道中を連れていく。`, '（目的の集落の柵の内側に入ると、その集落の住民になる。夜になれば近くの集落へ逃げ込む。）'], opts);
+  ui.dialog(`${Kin.fullName(r)}　${where}${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : [])], opts);
 }
 
 function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): void {
@@ -723,7 +675,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     return;
   }
   const bound = s.id === g.homeSid;
-  if (b.type === 'noticeboard') return Oath.canDirect(g, s) ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
+  if (b.type === 'noticeboard') return settlementBoard(g, ui, s);
   if (b.type === 'graveplot' || b.type === 'ashstele') {
     const body = Funeral.graveBody(g, b);
     if (!bound) body.unshift(`${s.name}の${def.name}。`);
@@ -874,15 +826,18 @@ export function jobBoard(g: Game, ui: UI, after?: () => void): void {
   ui.dialog('務めを選ぶ', body, opts);
 }
 
+/** 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る（§5）。 */
 function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   const knights = Oath.knightsOf(g, s).map((n) => n.name);
-  const hr0 = Hero.heroOf(g);
-  const why = hr0 && Oath.distrusted(g, hr0) ? '（誓いを破ったあなたの言葉には、いまは誰も耳を貸さない。）' : '（ほかの集落の掲示板で示すには、「建てる」60 が要る。）';
   const body = [
-    `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。${why}`,
     `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
     `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
+  const { doing, next, stalled } = boardPlans(g, s);
+  if (doing.length) body.push(`建てている：${doing.join('、')}`);
+  if (stalled && next.length) body.push('（資材を待っている普請が済むまで、新しい物には手を付けない）');
+  if (next.length) body.push('次に建てる：', ...next.map((t) => `・${t}`));
+  else body.push('次に建てる物は、いまはない。');
   const un = Funeral.unburiedText(g, s);
   if (un) body.push(un);
   const r = Hero.heroOf(g);
@@ -890,34 +845,4 @@ function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   if (r && !Hero.sworn(g) && r.sid === s.id && r.age >= 15) opts.push({ label: '務めを選ぶ', action: () => jobBoard(g, ui) });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(`${s.name}の掲示板`, body, opts);
-}
-
-function priorityBoard(g: Game, ui: UI, s: Settlement): void {
-  const body = ['村の大工に、次に何を建てるかを示す。示せるのは一つだけ。他のことは住民に任せる。'];
-  body.push(`いまの優先：${s.priority ? priorityName(g, s, s.priority) : 'なし（住民に任せる）'}`);
-  body.push(`蓄え：木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`);
-  const un = Funeral.unburiedText(g, s);
-  if (un) body.push(un);
-  const pending = g.bOf(s).filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? '鍛冶場の増築' : BUILD_DEFS[b.type].name));
-  if (pending.length) body.push(`建設中：${pending.join('、')}`);
-  const opts: DialogOption[] = CHOOSABLE.map((t: BuildingType) => {
-    const blocker = priorityBlocker(g, s, t);
-    const afford = canAfford(g, s, t);
-    return {
-      label: `${priorityName(g, s, t)}${s.priority === t ? '（選択中）' : ''}`,
-      note: `　${costText(priorityCost(g, s, t))}${blocker ? `　― ${blocker}` : !afford ? '　― 資材が足りない' : ''}`,
-      disabled: !!blocker,
-      action: () => {
-        s.priority = t;
-        g.play('ui_select');
-        ui.toast(`次は${priorityName(g, s, t)}に取りかかるよう伝えた。`);
-        ui.closeModal();
-      },
-    };
-  });
-  opts.push({ label: '住民に任せる', action: () => { s.priority = null; ui.toast('建てる物は住民に任せた。'); ui.closeModal(); } });
-  const hr = Hero.heroOf(g);
-  if (hr && !Hero.sworn(g) && hr.sid === s.id && hr.age >= 15) opts.push({ label: '務めを選ぶ', action: () => jobBoard(g, ui) });
-  opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog('掲示板', body, opts);
 }

@@ -12,10 +12,9 @@ import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import * as Records from '../../src/game/records';
 import * as Residents from '../../src/game/residents';
-import { askToMove } from '../../src/game/travel';
+import { follow, startTrip } from '../../src/game/travel';
 import { damageUndead, strikeByHero } from '../../src/game/undead';
-import { breakAltar } from '../../src/game/miasma';
-import { newGame, teleport, toDay, addAdults, adultOf, nearestRuin } from '../helpers/game';
+import { newGame, teleport, toDay, addAdults, adultOf, nearestRuin, slayLord } from '../helpers/game';
 
 const KNIGHT_HERE = '騎士様がいなければ、とうに終わっていた。';
 const SPEAR = '槍はあんたほど上手くは振れないがね。';
@@ -193,16 +192,16 @@ describe('主人公のした事を語る言葉（§31）', () => {
     expect(Records.eventStory(g)).toContain(`屍騎士になった${v.name}`);
   });
 
-  test('騎士でない主人公が祭壇を砕けば、噂でも騎士とは言わない', () => {
+  test('騎士でない主人公が主を討てば、噂でも騎士とは言わない', () => {
     const g = village();
     const hr = Hero.heroOf(g)!;
     const site = nearestRuin(g);
     g.deeds.length = 0;
-    breakAltar(g, site, null);
+    slayLord(g, site);
     const d = g.deeds.find((o) => o.kind === 'altar')!;
     expect(d.hero).toEqual({ rid: hr.id, name: hr.name, knight: false });
     g.lineBag.length = 0;
-    // 祭壇を砕くと「鎮まった」噂も生まれ、どれを語るかは乱数で選ぶので、語れる噂を全部引き出して確かめる。
+    // 主を討つと「鎮まった」噂も生まれ、どれを語るかは乱数で選ぶので、語れる噂を全部引き出して確かめる。
     const stories: string[] = [];
     for (let st = Records.eventStory(g); st != null && stories.length < 50; st = Records.eventStory(g)) stories.push(st);
     expect(stories).toContain(`${hr.name}という人が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。`);
@@ -216,7 +215,8 @@ describe('案内の文と助言（§31）', () => {
     const hr = Hero.heroOf(g)!;
     const other = g.settlements.find((s) => s.id !== g.home.id && !s.fallen)!;
     const r = g.rOf(g.home).find((o) => o.age >= 15 && o !== hr)!;
-    const msg = askToMove(g, r, other);
+    startTrip(g, r, 'migrant', other, other.x, other.y);
+    const msg = follow(g, r, true);
     expect(msg).toContain(`${hr.name}の後についてくる`);
     expect(msg).not.toContain('騎士');
 
@@ -224,7 +224,8 @@ describe('案内の文と助言（§31）', () => {
     knight(g2);
     const other2 = g2.settlements.find((s) => s.id !== g2.home.id && !s.fallen)!;
     const r2 = g2.rOf(g2.home).find((o) => o.age >= 15 && o.id !== g2.body.rid)!;
-    expect(askToMove(g2, r2, other2)).toContain('騎士の後についてくる');
+    startTrip(g2, r2, 'migrant', other2, other2.x, other2.y);
+    expect(follow(g2, r2, true)).toContain('騎士の後についてくる');
   });
 
   test('助言とつぶやきの呼び方は、同じ物（誓いを立てたか）で分ける', () => {

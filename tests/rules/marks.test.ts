@@ -226,7 +226,8 @@ describe('連れている人の届け先', () => {
     const g = newGame();
     const vs = fencedOf(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
-    Travel.askToMove(g, r, vs);
+    Travel.startTrip(g, r, 'migrant', vs, vs.x, vs.y);
+    Travel.follow(g, r, true);
     const { marks, arrow } = Marks.destinations(g);
     expect(marks).toHaveLength(1);
     expect(marks[0].sid).toBe(vs.id);

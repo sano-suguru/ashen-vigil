@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import * as Skills from '../../src/game/skills';
 import { Game } from '../../src/game/game';
 import * as Residents from '../../src/game/residents';
+import * as Flow from '../../src/game/flow';
+import * as Hero from '../../src/game/hero';
 import { newGame, addAdults } from '../helpers/game';
 
 function fresh(g: Game, job: Parameters<Game['makeResident']>[3] = 'farmer', age = 20) {
@@ -99,5 +101,17 @@ describe('技の育ち方（§26 E）', () => {
     Residents.assignJobs(g, s);
     expect(b.job).toBe('carpenter');
     expect(a.job).toBe('gatherer');
+  });
+});
+
+describe('「話す」の段（連れ合いの申し込み）', () => {
+  test('「話す」が 30・60 に届くと、申し込みを受けてもらえる見込みが一段ずつ上がり、段の間では変わらない', () => {
+    const g = newGame();
+    const r = Hero.heroOf(g)!;
+    const at = (talk: number) => { r.skills = { ...r.skills, talk }; return Flow.acceptChance(g, r); };
+    expect(at(29)).toBe(at(0));
+    expect(at(30)).toBeGreaterThan(at(29));
+    expect(at(59)).toBe(at(30));
+    expect(at(60)).toBeGreaterThan(at(59));
   });
 });

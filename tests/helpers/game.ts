@@ -302,13 +302,15 @@ export function guardsOf(g: Game, site: Site): Undead[] {
   return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'sourcelord');
 }
 
-/** 主を討った日にして、主人公が祭壇を砕く（Ex.purify）。主との戦いは省く。 */
-export function breakAltar(g: Game, s: Site): void {
+/** 主人公が主を討ち、その骸をすぐ火に送る（主との戦いと、燃える間は省く）。 */
+export function slayLord(g: Game, s: Site): void {
   g.siteState[s.id].lordDownDay = g.clock.day;
   g.undead = g.undead.filter((u) => u.leash !== s.id);
   teleport(g, s.sourceX, s.sourceY + 40);
   g.undead = g.undead.filter((u) => u.leash !== s.id);
-  Ex.purify(g, s);
+  const f = g.world.sourceFront(s);
+  Miasma.lordFell(g, s, { x: f.x, y: f.y, rot: 0 }, null);
+  Miasma.sendRemains(g, s, null);
 }
 
 /** 鎮まりかけの場所を、司祭の清めで浄化まで仕上げる。 */
@@ -316,7 +318,7 @@ export function finishCleanse(g: Game, s: Site): void {
   for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
 }
 
-/** 祭壇の主を起こして討ち、祭壇を壊し、清めで浄化まで仕上げる（主人公の剣の強さは試しの道具が肩代わりする）。 */
+/** 祭壇の主を起こして討ち、骸を火に送り、清めで浄化まで仕上げる（主人公の剣の強さは試しの道具が肩代わりする）。 */
 export function cleanse(g: Game, s: Site): { name: string; boss: string | undefined } {
   while (g.night) run(g, 5);
   g.siteState[s.id].guardDay = g.clock.day;
@@ -326,14 +328,17 @@ export function cleanse(g: Game, s: Site): { name: string; boss: string | undefi
   const lord = Ex.lordOf(g, s.id);
   const name = lord ? Ex.lordName(g, s) : '';
   const boss = lord?.boss;
-  if (lord) { lord.hp = 0; lord.deadT = 0.01; Ex.onLordDown(g, lord); }
+  if (lord) { lord.hp = 0; lord.deadT = 0.01; Ex.onLordDown(g, lord, { x: lord.x, y: lord.y }, true); }
   g.undead = g.undead.filter((u) => u.leash !== s.id);
-  // 近くをうろつく死者や獣に手を止められたら、片付けてやり直す。
-  for (let tries = 0; tries < 3 && !s.purified && !Miasma.calming(g, s); tries++) {
+  // 骸のそばへ行き、木を積んで火を付ける。近くをうろつく死者や獣に手を止められたら、片付けてやり直す。
+  for (let tries = 0; tries < 3 && Ex.canLightPyre(g, s); tries++) {
     g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
-    teleport(g, s.sourceX, s.sourceY + 10);
-    if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(g, Ex.ALTAR_TIME + 0.4); }
+    const rm = g.siteState[s.id].remains!;
+    teleport(g, rm.x, rm.y + 10);
+    Ex.startPyre(g, s);
+    run(g, Ex.PYRE_LIGHT_TIME + 1); // 積み終えた後の一振りで火が付く
   }
+  Miasma.settlePyres(g); // 燃え尽きるまでは待たない
   finishCleanse(g, s);
   return { name, boss };
 }

@@ -66,7 +66,7 @@ export type Shot = ({ aid: number; uid?: undefined; w?: undefined } | { uid: num
   & { t: number; rid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx };
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind' | 'heat' | 'parry';
   x: number;
   y: number;
   z: number;
@@ -126,7 +126,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 87;
+export const SAVE_VERSION = 91;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -514,8 +514,6 @@ export class Game {
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
    */
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
-  /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
-  wolfPressed = new Set<string>();
   /**
    * 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・鳴らし方（打つ数などは settlement.ts の RINGS）・揺れが収まってから揺らす次の鐘）。
    * 見せるだけの物で、保存しない（設計書 §41）。
@@ -985,6 +983,7 @@ export class Game {
     Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
+    Miasma.updatePyres(this, dt);
     tm?.mark('弔い・騎士・遠征');
     Village.update(this, dt);
     tm?.mark('集落');

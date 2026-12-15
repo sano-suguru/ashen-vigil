@@ -12,7 +12,8 @@ import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
 import * as Downed from '../../src/game/downed';
 import * as Funeral from '../../src/game/funeral';
-import { PROWLING } from '../../src/game/constants';
+import { PROWLING, GRID_W, CELL } from '../../src/game/constants';
+import { N_WALL } from '../../src/world/world';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
 import { idle, newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
@@ -52,6 +53,24 @@ function clearGround(g: Game, x: number, y: number, r = 140): void {
   }
   w.baseVersion++;
 }
+
+describe('人狼：柵を跳ぶ', () => {
+  test('柵を跳び越えている人狼は、柵の上で外へ押し戻されず、向こうへ跳び降りる', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    const u = beastOf(g, r);
+    // 集落から離れた開けた所に、縦一列の柵（持ち主のない壁）を立て、集落の側へ跳ばせる。
+    const x = g.home.x + 700, y = g.home.y;
+    clearGround(g, x, y);
+    const c = g.world.cellOf(x, y);
+    for (let dy = -6; dy <= 6; dy++) g.world.nav[c + dy * GRID_W] = N_WALL;
+    u.x = x + BEAST.hopLen * 0.5; u.y = y;
+    u.hopT = BEAST.hop; u.dashX = -1; u.dashY = 0;
+    run(g, BEAST.hop + 0.05);
+    expect(u.x).toBeLessThan(x - CELL / 2);
+  });
+});
 
 describe('人狼：呪い', () => {
   test('獣の姿に裂かれた者は、屍者の感染とは別に、3 割ほどで呪われる', () => {
@@ -486,7 +505,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     kr.oathGear = { sword: 0, armor: 0 };
     kr.kit = { gear: { sword: Oath.CHAPEL_GEAR.sword, armor: Oath.CHAPEL_GEAR.armor, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
     kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
-    Werewolf.banish(g, kr, false);
+    Werewolf.banish(g, kr);
     expect(kr.kit.gear.sword).toBe(0);
     expect(kr.kit.gear.armor).toBe(0);
   });
@@ -502,7 +521,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     s.forge = { npc: n.id, slot: 'sword', level: 2, t: 0, total: 100 };
     const iron = s.stock.iron;
     kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
-    Werewolf.banish(g, kr, false);
+    Werewolf.banish(g, kr);
     expect(kr.kit?.gear.sword).toBe(0);
     expect(kr.kit?.gear.armor).toBe(2);
     expect(kr.kit?.gear.shield).toBe(1);
@@ -516,7 +535,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     kr.turnedDay = g.clock.day - 1;
     kr.exposedDay = g.clock.day;
     g.body.x = n.x + 20; g.body.y = n.y;
-    Werewolf.banish(g, kr, true);
+    Werewolf.banish(g, kr);
     Werewolf.update(g, 0.01);
     expect(kr.slumberT).toBeUndefined();
     expect(kr.exposedDay).toBeUndefined();
@@ -532,7 +551,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     n.hp = n.maxHp * 0.2;
     kr.hp = 100;
     kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
-    Werewolf.banish(g, kr, false);
+    Werewolf.banish(g, kr);
     expect(kr.hp).toBeCloseTo(20, 0);
   });
 
@@ -648,7 +667,7 @@ describe('人狼：治す・追い出す', () => {
     toDay(g);
     const s0 = g.settlements.find((o) => o.id !== g.homeSid && !o.fallen)!;
     const r = adultOf(g, s0)!;
-    Werewolf.banish(g, r, false);
+    Werewolf.banish(g, r);
     expect(r.banishedFrom).toContain(s0.id);
     // 追い出した集落の柵の内へ、その集落を行き先として着かせる。
     r.trip!.to = s0.id; r.trip!.tx = s0.x; r.trip!.ty = s0.y;
@@ -695,7 +714,7 @@ describe('人狼：治す・追い出す', () => {
     expect(r.sid).toBe(to.id);
   });
 
-  test('主人公が裁きを委ねられている間、まわりの住民が口々に追い出せと迫る。できごとには知られてから最初の夜明けに一度だけ（§41）', () => {
+  test('主人公の集落でも、正体が知られた者は住民が夜明けに追い出す（「話す」が高くても主人公は決めない）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -704,30 +723,20 @@ describe('人狼：治す・追い出す', () => {
     const r = adultOf(g, g.home, 'watchman')!;
     r.curseDay = g.clock.day - 3;
     r.turnedDay = g.clock.day - 1;
-    // 昼のうちに正体が知られた（夜明けの処理は、次の日の朝に来る）。
     r.exposedDay = g.clock.day - 1;
     g.home.stock.herb = 0;
-    const others = g.rOf(g.home).filter((o) => o !== r && o.id !== g.heroRid);
-    // 昼のつぶやき：何度か引けば、迫る言葉が出る。
-    const lines = new Set<string>();
-    for (let i = 0; i < 40; i++) { g.clock.t = 30 + i * 20; for (const o of others) { const l = Werewolf.lineFor(g, o); if (l) lines.add(l); } }
-    expect([...lines].some((l) => l.includes(r.name))).toBe(true);
-    // 知られてから最初の夜明け：できごとに一度。次の朝は出さない。
-    const count = () => g.log.filter((e) => e.text.includes(`${r.name}を追い出せと`)).length;
     Werewolf.onDawn(g);
-    expect(count()).toBe(1);
-    g.clock.day += 1;
-    Werewolf.onDawn(g);
-    expect(count()).toBe(1);
+    expect(r.sid).toBe(-1);
+    expect(r.banishedFrom).toContain(g.home.id);
   });
 
-  test('主人公が「人狼と疑い、追い出す」と言い渡せば、呪われていなくても追い出される（濡れ衣）', () => {
+  test('住民が濡れ衣で追い出した者には、身に覚えがなかったと記録に残る', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
     const r = adultOf(g, g.home)!;
     r.curseDay = undefined;
-    Werewolf.banish(g, r, true);
+    Werewolf.banish(g, r);
     expect(r.sid).toBe(-1);
     expect(r.record.some((n) => n.text.includes('身に覚えはなかった'))).toBe(true);
   });
@@ -959,7 +968,7 @@ describe('人狼：遠くの集落と噂', () => {
     s.wolfLost = undefined; s.wolfLostDay = undefined;
     const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
     // 獣に倒されて、倒れ伏したまま血を流し尽くした（死因は「獣に裂かれた。倒れたまま…」）。
-    Residents.die(g, r, Downed.causeOf('werewolf', true), false, true);
+    Residents.die(g, r, Downed.causeOf(g, 'werewolf', true, r.down, r.x, r.y), false, true);
     expect(s.wolfLost).toBe(1);
     expect(Werewolf.farSlayChance(s, g.clock.day + 1)).toBeGreaterThan(WOLF.farSlay);
   });
