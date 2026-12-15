@@ -794,7 +794,7 @@ export function jobBoard(g: Game, ui: UI, after?: () => void): void {
   ui.dialog('務めを選ぶ', body, opts);
 }
 
-/** 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る（§10）。 */
+/** 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る（§5）。 */
 function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   const knights = Oath.knightsOf(g, s).map((n) => n.name);
   const body = [

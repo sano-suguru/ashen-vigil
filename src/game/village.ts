@@ -13,7 +13,7 @@ import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf, darkness, dayLen } from './time';
 import { nextLightFrame } from './light';
-import { SMITHY_UPGRADE, knightGears, heroNextIron } from './expedition';
+import { SMITHY_UPGRADE, knightGears, heroNextIron, knightNextIron } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT, KIND_HOUSES, workMul } from './character';
 import { scorch, ensureGraveplot } from './funeral';
@@ -822,7 +822,7 @@ export function afterHarvest(g: Game, b: Building): void {
 
 type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step'; why: string };
 
-/** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す（§10）。 */
+/** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す（§5）。 */
 export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]; fences: Building[] } {
   const alive = g.rOf(s).length;
   const houses = housingCapacity(g, s);
@@ -877,25 +877,48 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   return { wants, fences };
 }
 
-/** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで）とその理由（§10）。 */
+/** 掲示板に出す村の予定：建てている物と、次に建てたい物（三つまで。一つの建物は一度だけ）とその理由（§5）。 */
 export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: string[] } {
   const own = g.bOf(s);
   const doing = own.filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? planName(g, s, 'smithy') : BUILD_DEFS[b.type].name));
   const next: string[] = [];
+  const seen = new Set<BuildingType>();
   for (const { t, why } of wishes(g, s, own).wants) {
     if (next.length >= 3) break;
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t;
-    if (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type)) continue;
-    const line = `${planName(g, s, type)} ― ${why}${canAfford(g, s, type) ? '' : '（資材を待っている）'}`;
-    if (!next.includes(line)) next.push(line);
+    if (seen.has(type) || (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type))) continue;
+    seen.add(type);
+    // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
+    const ready = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
+    next.push(`${planName(g, s, type)} ― ${why}${ready ? '' : '（資材を待っている）'}`);
   }
   return { doing, next };
 }
 
-/** 鍛冶場を増築できない（ない・建てている・三段目）。 */
+/** 鍛冶場を増築できない（ない・建てている・壊れている・三段目）。 */
 function smithyBusy(g: Game, s: Settlement): boolean {
   const sm = smithyOf(g, s);
-  return !sm || sm.progress < 1 || !!sm.upgrade || (sm.tier ?? 1) >= 3;
+  return !sm || sm.progress < 1 || sm.broken || !!sm.upgrade || (sm.tier ?? 1) >= 3;
+}
+
+/** 踏み台の木材があるか（夜の火の薪を残す）。 */
+function stepAffordable(s: Settlement, own: Building[]): boolean {
+  return s.stock.wood >= (BUILD_DEFS.fencestep.cost.wood ?? 0) + fireCount(own) * FIRE_FUEL * 2;
+}
+
+/**
+ * いま鍛冶場を一段増築するか：蓄えの石と鉄が足りる時（足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
+ * 鉄は、先に打つ物の分を残す：自分の集落では主人公が今の段で次に頼める物、騎士のいる集落では騎士が今の段で次に打つ物。
+ */
+function upgradeReady(g: Game, s: Settlement): boolean {
+  if (smithyBusy(g, s)) return false;
+  // 主人公が自分の集落の炉で打っている間は、増築しない（打っている物の鉄を使わない）。
+  if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return false;
+  const tier = smithyOf(g, s)!.tier ?? 1;
+  const cost = SMITHY_UPGRADE[tier + 1];
+  if (!cost) return false;
+  const keep = (s.id === g.homeSid ? heroNextIron(g, s, tier) : 0) + knightNextIron(g, s, tier);
+  return (Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0));
 }
 
 /** 柵の内に置けなかった時、輪を広げるきっかけにする物（住まいと仕事場。見張り台や篝火の置き場がないだけでは広げない）。 */
@@ -947,8 +970,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       continue;
     }
     if (t === 'step') {
-      const cost = BUILD_DEFS.fencestep.cost.wood ?? 0;
-      if (!fences.length || s.stock.wood < cost + fireCount(own) * FIRE_FUEL * 2) continue;
+      if (!fences.length || !stepAffordable(s, own)) continue;
       for (const f of fences) {
         const b = planStep(g, s, f);
         if (b) return b;
@@ -964,15 +986,10 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       continue;
     }
     if (t === 'smithyup') {
-      // 石と鉄がそろえば、鍛冶場を一段増築する（鉄が足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
       const sm = smithyOf(g, s);
-      const to = (sm?.tier ?? 1) + 1;
-      const cost = SMITHY_UPGRADE[to];
-      // 自分の集落では、主人公が今の段で次に頼める物の鉄を残す（主人公の頼みを待たせない）。
-      const keep = s.id === g.homeSid ? heroNextIron(g, s, sm?.tier ?? 1) : 0;
-      // 主人公が自分の集落の炉で打っている間は、増築しない（打っている物の鉄を使わない）。
-      if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) continue;
-      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0))) continue;
+      const cost = sm && upgradeReady(g, s) ? SMITHY_UPGRADE[(sm.tier ?? 1) + 1] : undefined;
+      if (!sm || !cost) continue;
+      const to = (sm.tier ?? 1) + 1;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
       for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
       sm.upgrade = { to, progress: 0, supplied: true };

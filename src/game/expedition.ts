@@ -150,7 +150,7 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 
 /**
  * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
- * 騎士のいる集落（主人公の集落と、騎士が主人公の時も）が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
+ * 騎士が増築の鉄を取りに行くか（npc の ironWanted）で使う。
  */
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
   const tier = smithy(g, s)?.tier ?? 1;
@@ -180,6 +180,22 @@ export function heroNextIron(g: Game, s: Settlement, tier: number): number {
     if (!def || def.tier > tier) continue;
     const iron = forgeIron(s, slot, level);
     if (need === 0 || iron < need) need = iron;
+  }
+  return need;
+}
+
+/** NPC の騎士が今の段で次に打つ物に要る鉄（いちばん少ない物。打つ物がなければ 0）。打ち始める時の余り（npc.ts の armKnights の 6）も含める。増築で、この鉄を使わない。 */
+export function knightNextIron(g: Game, s: Settlement, tier: number): number {
+  let need = 0;
+  for (const n of g.npcs) {
+    if (n.gone || n.dead || n.sid !== s.id) continue;
+    for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+      const level = n.gear[slot] + 1;
+      const def = GEAR[slot][level];
+      if (!def || def.tier > tier) continue;
+      const iron = forgeIron(s, slot, level) + 6;
+      if (need === 0 || iron < need) need = iron;
+    }
   }
   return need;
 }
