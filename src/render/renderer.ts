@@ -4009,7 +4009,8 @@ export class Renderer {
   /**
    * 主の骸を送る火。篝火と同じ炎（flame）を、大きくせずに薪の枠の内側へ散らして並べる。
    * 篝火の炎は細い縦の棒を重ねた形なので、大きくすると板に見え、列に並べると櫛の歯に見える。小さいまま散らすと、炎の群れに見える。
-   * 炎の場所は枠の内側の升目から、真ん中ほど残りやすく選び（§15）、真ん中ほど大きい。奥の炎から描き、手前の炎が重なる。
+   * 炎の場所は枠の内側の升目から、真ん中ほど残りやすく選び（§15）、真ん中ほど高い。外形を真ん中のとがった山形にし、枠の長方形をなぞらせない。
+   * 奥の炎から描き、手前の炎が重なる。
    * glow は夜の光（drawGlows）：炎ごとに小さな光を淡く重ねる（強く重ねると、炎の形が白い塊に埋もれる）。
    */
   private drawPyreFire(rm: LordRemains, time: number, fire: number, sc: number, ctx: CanvasRenderingContext2D = this.ctx, k = 1, glow = 0): void {
@@ -4020,10 +4021,10 @@ export class Renderer {
       for (let j = -nw; j <= nw; j++) {
         const h = i * 31 + j;
         const du = (i + (hash2(h, 31) - 0.5) * 0.8) / (nu + 0.4), dw = (j + (hash2(h, 32) - 0.5) * 0.8) / (nw + 0.4);
-        const env = Math.max(0, 1 - 0.8 * (du * du + dw * dw));
-        if (hash2(h, 33) > 0.35 + 0.65 * env) continue;
+        const env = Math.max(0, 1 - (du * du + dw * dw)); // 真ん中 1、四隅は 0（四隅に炎を置くと、夜の光で枠の長方形が浮く）
+        if (hash2(h, 33) > 0.1 + 0.9 * env) continue;
         const x = rm.x + c * du * 24 * sc - sn * dw * 15 * sc, y = rm.y + sn * du * 24 * sc + c * dw * 15 * sc;
-        spots.push({ x, y, sy: cam.toScreen(x, y).y, s: (1.1 + 0.9 * env) * (0.5 + 0.5 * fire), t: time + hash2(h, 34) * 9 });
+        spots.push({ x, y, sy: cam.toScreen(x, y).y, s: (0.7 + 1.5 * env * env) * (0.5 + 0.5 * fire), t: time + hash2(h, 34) * 9 });
       }
     spots.sort((p, q) => p.sy - q.sy);
     const z = PYRE_BED_Z * sc + 2;

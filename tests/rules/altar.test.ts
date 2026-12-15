@@ -8,6 +8,7 @@ import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Light from '../../src/game/light';
+import { findTarget } from '../../src/interact';
 import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
@@ -93,6 +94,25 @@ describe('主の骸を火に送る', () => {
     expect(g.siteState[site.id].scorch).toHaveLength(1);
     expect(site.purified).toBe(true);
     expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1);
+  });
+
+  test('骸と送る火の脇の岩は、石を割る的にならない（骸を火に送る表示や火に重ならない）', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    fell(g, site);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    const rm = g.siteState[site.id].remains!;
+    // 祭壇から離れた空き地へ移す（祭壇の前では、祭壇を調べる方が先に選ばれる）。
+    rm.x = g.home.x + 260; rm.y = g.home.y + 40;
+    g.world.props.push({ kind: 'rock', variant: 0, x: rm.x + 26, y: rm.y + 10, r: 4, amount: 3 });
+    const rock = g.world.props.length - 1;
+    teleport(g, rm.x + 16, rm.y + 10);
+    expect(findTarget(g)?.kind).toBe('lordbody');
+    Miasma.lightPyre(g, site);
+    expect(findTarget(g)?.kind).not.toBe('gather');
+    Miasma.sendRemains(g, site, null);
+    const t = findTarget(g);
+    expect(t?.kind === 'gather' && t.i === rock).toBe(true);
   });
 
   test('焼け跡は燃え尽きた日とその次の日だけ燻り、その間は赤い灯りになる', () => {

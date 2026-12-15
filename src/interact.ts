@@ -71,6 +71,9 @@ export interface InteractHooks {
   shelter: (buildingId: number) => void;
 }
 
+/** 主の骸と送る火から、木と岩を選ばない広さ（薪の枠と、大きな主の炎がかぶる広さ）。 */
+const PYRE_CLEAR = 60;
+
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
   return bodyDist(b, k.x, k.y);
@@ -219,11 +222,15 @@ function findTargetInner(g: Game): Target | null {
   }
   if (best) return best;
   // 木を伐る・石を割る（§26 E）。
+  // 主の骸と、それを送る火の近くの木と岩は選ばない（主は倒れた所に骸を残すので、岩の脇に骸があることが多い。
+  // 火が付くと骸は選べなくなり、脇の岩の「石を割る」が火の上に出てしまう）。
   {
     bd = 18;
+    const pyres = g.world.sites.map((s) => g.siteState[s.id]?.remains).filter((rm) => rm && Math.abs(rm.x - k.x) < 120 && Math.abs(rm.y - k.y) < 120);
     for (let i = 0; i < g.world.props.length; i++) {
       const p = g.world.props[i];
       if ((p.kind !== 'tree' && p.kind !== 'rock') || p.amount <= 0 || p.hidden || Math.abs(p.x - k.x) > 30 || Math.abs(p.y - k.y) > 30) continue;
+      if (pyres.some((rm) => dist(p.x, p.y, rm!.x, rm!.y) < PYRE_CLEAR)) continue;
       const dd = dist(k.x, k.y, p.x, p.y) - p.r;
       if (dd < bd) { bd = dd; best = { kind: 'gather', i, x: p.x, y: p.y, rock: p.kind === 'rock' }; }
     }
