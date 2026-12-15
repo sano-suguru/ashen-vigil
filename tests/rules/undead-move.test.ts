@@ -1,9 +1,11 @@
 // 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk } from '../helpers/game';
+import { isWall, isGate } from '../../src/game/buildings';
+import { cellCenter } from '../../src/world/nav';
 import { N_BLOCK, N_FREE, N_WALL } from '../../src/world/world';
-import { GRID_W } from '../../src/game/constants';
+import { GRID_W, CELL } from '../../src/game/constants';
 
 /** 集落の東の、まわりが開けた所（集落へ向かう道筋に木や岩がない）。 */
 function field(g: Game): { x: number; y: number } {
@@ -81,5 +83,122 @@ describe('屍者の歩み', () => {
     for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
     run(g, 4, { each: () => { z.burnT = 0; } });
     expect(Math.hypot(z.x - p.x, z.y - p.y)).toBeLessThan(1);
+  });
+
+  test('直した柵の上に立っていた屍者は、行き先（集落の内）ではなく、柵の外へ降りる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id; // 集落は西
+    // 足元の縦一列を柵にする（直した柵の上に立っている）。厚い壁でも降りられるよう、東の隣の列も柵にする。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -4; dy <= 4; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_WALL; }
+    let out: { x: number } | null = null;
+    run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
+    expect(out, '柵から降りた').toBeTruthy();
+    expect(out!.x).toBeGreaterThan(p.x);
+  });
+
+  test('建った柵の上に立っていた屍者は、立っている柵をかじらずに、柵の外へ降りる', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    const wall = g.bOf(s).find((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken)!;
+    // 壁のマスのうち、いちばん内の物（外へ降りるのに、壁の上をいちばん長く歩く）。
+    let k = -1;
+    g.world.navOwner.forEach((o, i) => {
+      if (o !== wall.id || g.world.nav[i] !== N_WALL) return;
+      const p = cellCenter(i), q = k >= 0 ? cellCenter(k) : null;
+      if (!q || Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(q.x - s.x, q.y - s.y)) k = i;
+    });
+    const c = cellCenter(k);
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id; // 集落の内を襲いに来た
+    const d0 = Math.hypot(c.x - s.x, c.y - s.y);
+    let out: { d: number } | null = null, inner = Infinity;
+    run(g, 4, { each: () => {
+      z.burnT = 0;
+      inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y));
+      if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { d: Math.hypot(z.x - s.x, z.y - s.y) };
+    } });
+    expect(out, '柵から降りた').toBeTruthy();
+    expect(out!.d).toBeGreaterThan(d0);
+    expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
+    expect(wall.broken, '立っている柵をかじっていない').toBeFalsy();
+  });
+
+  test('柵の上の屍者は、外へ降りる先が塞がっていても（水・木・岩）、内へは降りない', () => {
+    const g = newGame();
+    noRaids(g);
+    jumpToDusk(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id; // 集落（内）は西
+    // 足元の縦一列を柵にし、その外（東）の 3 列を塞ぐ。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -6; dy <= 6; dy++) {
+      g.world.nav[c + dy * GRID_W] = N_WALL;
+      for (let dx = 1; dx <= 3; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    }
+    let west = Infinity;
+    run(g, 4, { each: () => { z.burnT = 0; west = Math.min(west, z.x); } });
+    expect(west, '内（西）へ降りていない').toBeGreaterThan(p.x - CELL / 2);
+  });
+
+  test('斜めに走る柵（マスは階段状）の上の屍者も、すぐ外が塞がっていても、内へは降りず外へ置き直される', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    // 集落の真ん中から斜め（45 度ほど）の向きにある柵のマス。
+    let k = -1, ba = Infinity;
+    g.world.navOwner.forEach((o, i) => {
+      if (g.world.nav[i] !== N_WALL || !isWall(g.building(o)?.type ?? 'house') || g.building(o)?.sid !== s.id) return;
+      const c = cellCenter(i), a = Math.abs(Math.abs(Math.atan2(c.y - s.y, c.x - s.x)) - Math.PI / 4);
+      if (a < ba) { ba = a; k = i; }
+    });
+    const c = cellCenter(k), d0 = Math.hypot(c.x - s.x, c.y - s.y);
+    // すぐ外（真ん中から遠い隣のマス）の空いたマスを塞ぐ（木や岩）。
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const n = k + dx + dy * GRID_W, q = cellCenter(n);
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > d0) g.world.nav[n] = N_BLOCK;
+    }
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id;
+    let inner = Infinity;
+    run(g, 3, { each: () => { z.burnT = 0; inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y)); } });
+    expect(inner, '内へ降りていない').toBeGreaterThan(d0 - CELL);
+    expect(g.world.nav[g.world.cellOf(z.x, z.y)], '柵から降りた').toBe(N_FREE);
+  });
+
+  test('柵のすぐ外が広く塞がっていても、柵に沿って横の内のマスへは置き直さない', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    // いちばん内に出た柵のマス。
+    let k = -1, bd = Infinity;
+    g.world.navOwner.forEach((o, i) => {
+      if (g.world.nav[i] !== N_WALL || g.building(o)?.sid !== s.id || !isWall(g.building(o)!.type) || isGate(g.building(o)!.type)) return;
+      const c = cellCenter(i), d = Math.hypot(c.x - s.x, c.y - s.y);
+      if (d < bd) { bd = d; k = i; }
+    });
+    const c = cellCenter(k);
+    // まわり 6 マスの、柵の外（真ん中から遠い）の空いたマスをすべて塞ぐ。内は空けたまま。
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const n = k + dx + dy * GRID_W, q = cellCenter(n);
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > bd + CELL) g.world.nav[n] = N_BLOCK;
+    }
+    const z = g.spawnUndead('zombie', c.x, c.y, -1);
+    z.sid = s.id;
+    let inner = Infinity;
+    run(g, 2, { each: () => { z.burnT = 0; inner = Math.min(inner, Math.hypot(z.x - s.x, z.y - s.y)); } });
+    expect(inner, '内へ置き直されていない').toBeGreaterThan(bd - CELL);
   });
 });

@@ -12,7 +12,8 @@ import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
 import * as Downed from '../../src/game/downed';
 import * as Funeral from '../../src/game/funeral';
-import { PROWLING } from '../../src/game/constants';
+import { PROWLING, GRID_W, CELL } from '../../src/game/constants';
+import { N_WALL } from '../../src/world/world';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
 import { idle, newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
@@ -52,6 +53,24 @@ function clearGround(g: Game, x: number, y: number, r = 140): void {
   }
   w.baseVersion++;
 }
+
+describe('人狼：柵を跳ぶ', () => {
+  test('柵を跳び越えている人狼は、柵の上で外へ押し戻されず、向こうへ跳び降りる', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    const u = beastOf(g, r);
+    // 集落から離れた開けた所に、縦一列の柵（持ち主のない壁）を立て、集落の側へ跳ばせる。
+    const x = g.home.x + 700, y = g.home.y;
+    clearGround(g, x, y);
+    const c = g.world.cellOf(x, y);
+    for (let dy = -6; dy <= 6; dy++) g.world.nav[c + dy * GRID_W] = N_WALL;
+    u.x = x + BEAST.hopLen * 0.5; u.y = y;
+    u.hopT = BEAST.hop; u.dashX = -1; u.dashY = 0;
+    run(g, BEAST.hop + 0.05);
+    expect(u.x).toBeLessThan(x - CELL / 2);
+  });
+});
 
 describe('人狼：呪い', () => {
   test('獣の姿に裂かれた者は、屍者の感染とは別に、3 割ほどで呪われる', () => {
