@@ -35,14 +35,23 @@ describe('場面の置き場所', () => {
     expect(new World(7).sceneItems).toEqual(worlds[1].sceneItems);
   });
 
-  test('どの町の跡にも場面があり、通りと広場（道の地面）と家の中には置かない', () => {
+  test('どの町の跡にも場面があり、通りと広場（道の地面）と家の中には置かない（穢れの元の跡は通りと広場にも置く）', () => {
+    // 穢れの元の跡（落ち方の場面）は、町の跡の通りと広場にも置く。町が落ちた時、人は通りと広場で力尽きた。
+    const atSource = new Set(SCENES.filter((b) => b.anchors.length === 1 && b.anchors[0] === 'source').map((b) => b.id));
+    let onStreet = 0;
     for (const w of worlds) {
       for (const t of w.towns) expect(w.scenes.some((s) => s.site === t.siteId)).toBe(true);
       for (const it of w.sceneItems) {
-        expect(w.ground[Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W]).not.toBe(G_ROAD);
+        const road = w.ground[Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W] === G_ROAD;
+        if (atSource.has(it.scene)) {
+          // 町の跡の外の道（本物の道）には置かない。
+          const site = w.sites[it.site];
+          if (road) { onStreet++; expect(site && Math.hypot(it.x - site.x, it.y - site.y)).toBeLessThan(site.r); }
+        } else expect(road).toBe(false);
         for (const p of w.props) if (p.kind === 'ruin' && !p.hidden) expect(Math.hypot(p.x - it.x, p.y - it.y)).toBeGreaterThanOrEqual(20);
       }
     }
+    expect(onStreet, '穢れの元の跡が広場や通りの上にもある').toBeGreaterThan(0);
   });
 
   test('手向けの跡は墓石の前に、逃げ遅れた者と最後の守りは戸口の前に', () => {

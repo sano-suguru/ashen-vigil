@@ -360,15 +360,16 @@ describe('穢れの元', () => {
           // 溜まりの半ばの長さの丸（どの向きに回しても楕円はこの内）に、亡骸の体（真ん中から体の角まで）がかからない。
           expect(Math.hypot(b.x - p.x, b.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF + SHROUD_HALF - 1e-9);
         }
-        // 二つの溜まりは重ならず、溜まりの広がりは道や水や渡り場にかからない。
+        // 二つの溜まりは重ならず、溜まりの広がりは道（町の跡の通りと広場のほか）や水や渡り場にかからない。
         for (const q of w.sceneItems) if (q !== p && q.thing === 'blackwater') expect(Math.hypot(q.x - p.x, q.y - p.y), w.sites[p.site].name).toBeGreaterThanOrEqual(POOL_HALF * 2);
         // 丸に少しでもかかるマスをすべて見る（縁をかすめるだけのマスも）。
         for (let gy = Math.floor((p.y - POOL_HALF) / CELL); gy <= Math.floor((p.y + POOL_HALF) / CELL); gy++)
           for (let gx = Math.floor((p.x - POOL_HALF) / CELL); gx <= Math.floor((p.x + POOL_HALF) / CELL); gx++) {
             const nx = Math.min(Math.max(p.x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(p.y, gy * CELL), (gy + 1) * CELL);
             if (Math.hypot(nx - p.x, ny - p.y) >= POOL_HALF) continue;
-            const g = w.groundAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
-            expect(g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${w.sites[p.site].name} (${gx}, ${gy})`).toBe(false);
+            const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, g = w.groundAt(x, y), site = w.sites[p.site];
+            const street = g === G_ROAD && Math.hypot(x - site.x, y - site.y) < site.r;
+            expect((g === G_ROAD && !street) || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${site.name} (${gx}, ${gy})`).toBe(false);
           }
       }
     }
