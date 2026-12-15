@@ -2,7 +2,7 @@
 // アンカーのそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない（穢れの元の跡は、町の跡の通りと広場にも置く）。
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD as G_ROAD_ } from '../../src/world/world';
-import { onTownStreet } from '../../src/world/town';
+import { onTownStreet as onTownStreet_ } from '../../src/world/town';
 import { SCENES, placeScenes, type SceneCtx, type SceneItem, type PlacedScene } from '../../src/world/scenes';
 import { Rng } from '../../src/core/rng';
 import { WeightedBag } from '../../src/world/place';
@@ -10,7 +10,7 @@ import { CELL as CELL_, GRID_W as GRID_W_ } from '../../src/game/constants';
 import { worldsWithCause } from '../helpers/worlds';
 
 // 場面の物と物を突き合わせる重い繰り返しで使うので、手元に写す（CLAUDE.md）。
-const G_ROAD = G_ROAD_, CELL = CELL_, GRID_W = GRID_W_;
+const G_ROAD = G_ROAD_, CELL = CELL_, GRID_W = GRID_W_, onTownStreet = onTownStreet_;
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);
 
@@ -48,8 +48,10 @@ describe('場面の置き場所', () => {
         const road = w.ground[Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W] === G_ROAD;
         if (atSource.has(it.scene)) {
           // 町の跡の外から来る道（本物の道）には置かない。
-          const town = w.towns.find((t) => t.siteId === it.site);
-          if (road) { onStreet++; expect(!!town && onTownStreet(town, it.x, it.y)).toBe(true); }
+          // 通りか広場の形の上で、町の跡の円の内（渡し場への道は円の外へ延び、外から来る道は円の縁で通りにつながる）。マスの真ん中で見る（地面の塗りと同じ）。
+          const town = w.towns.find((t) => t.siteId === it.site), site = w.sites[it.site];
+          const cx = (Math.floor(it.x / CELL) + 0.5) * CELL, cy = (Math.floor(it.y / CELL) + 0.5) * CELL;
+          if (road) { onStreet++; expect(!!town && onTownStreet(town, cx, cy) && Math.hypot(cx - site.x, cy - site.y) < site.r).toBe(true); }
         } else expect(road).toBe(false);
         for (const p of w.props) if (p.kind === 'ruin' && !p.hidden) expect(Math.hypot(p.x - it.x, p.y - it.y)).toBeGreaterThanOrEqual(20);
       }

@@ -18,10 +18,11 @@ import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWA
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
-import { planTown, doorRot, HOUSE_R, STREET_HALF, onTownStreet, type TownPlan } from './town';
+import { planTown, doorRot, HOUSE_R, STREET_HALF, onTownStreet as onTownStreet_, type TownPlan } from './town';
 import { segDistance, growCluster, type Seg, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
+const onTownStreet = onTownStreet_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, type SourceCore } from './source';
@@ -401,6 +402,8 @@ export class World {
   /** 場所 ID → 言い伝え。 */
   readonly siteLore = new Map<number, SiteLore>();
   readonly ground: Uint8Array;
+  /** 町の跡の通りと広場として道の色に塗ったマス（世界を作る間だけ使う。外から来る道は入らない）。 */
+  private readonly townStreetCells = new Set<number>();
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
   /** 持ち上げた台。 */
@@ -1650,13 +1653,13 @@ export class World {
     };
     // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
-    // street：町の跡の通りと広場（道の色に塗った所）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
-    // 通りと広場は形から見る（場所の円の内でも、外から来る道は道のまま）。
-    const okAt = (x: number, y: number, street?: TownPlan): boolean => {
+    // street：町の跡の通りと広場（道の色に塗ったマス）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
+    // 外から来る道と、町の外へ延びる渡し場への道は、道のまま置かない。
+    const okAt = (x: number, y: number, street?: boolean): boolean => {
       if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
       if (sheds.some((o) => Math.abs(o.x - x) < o.clear + SCENE_HALF && dist(o.x, o.y, x, y) < o.clear + SCENE_HALF)) return false;
       const g = this.groundAt(x, y);
-      if (g === G_ROAD && street && onTownStreet(street, x, y)) { /* 町の跡の通り・広場 */ }
+      if (g === G_ROAD && street && this.townStreetCells.has(this.cellOf(x, y))) { /* 町の跡の通り・広場 */ }
       else if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
       if (this.waterEdge(x, y) < 6) return false;
       if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 40)) return false;
@@ -1679,7 +1682,7 @@ export class World {
       if (!s?.source || !a || !mark) continue;
       const f = footprint(`townmark:${mark.variant}`)!, under = new Set<number>();
       eachFootCell(f, mark.x, mark.y, mark.rot ?? 0, (k) => { under.add(k); });
-      const free1 = (x: number, y: number) => okAt(x, y, t) && !under.has(this.cellOf(x, y));
+      const free1 = (x: number, y: number) => okAt(x, y, true) && !under.has(this.cellOf(x, y));
       // 建物（蔵・鐘の台・閉ざした家）は通りと広場に建てない（歩けなくなり、通りを塞ぐ。穢れの元の前の、主の立つ所も塞ぐ）。
       const freeSolid = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
       // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
@@ -1760,7 +1763,7 @@ export class World {
         }
         return true;
       };
-      // 前が塞がっていれば（崖・家の跡など）、穢れの元の脇へ回して寄せる。
+      // 前が塞がっていれば（崖・家の跡、建物の場面なら通りも）、穢れの元の脇へ回して寄せる。
       // 小さな目印でも、目印そのものの空ける丸（物の r）の外から始める。
       const sides = [0, 1.1, -1.1, 2.2, -2.2].map((da) => ({ ...a, dir: a.dir + da, r: Math.max(f.reach * 0.7, mark.r + 4) }));
       const from = out.length, placedFrom = placed.length;
@@ -1776,7 +1779,7 @@ export class World {
           noShed = false;
         });
       }
-      // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・家の跡が
+      // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りや家の跡が
       // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
       // 要が置けた世界はくじを引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
       // FAR_NEAR より遠くは、その向きの場面の先（輪の上から空ける丸ほど先）が場所の内にある向きだけ（町の跡の外の野に跡を置かない）。
@@ -2445,7 +2448,7 @@ export class World {
           const k = gx + gy * GRID_W;
           if (this.ground[k] !== G_RUIN) continue;
           const x = gx * CELL + 4, y = gy * CELL + 4;
-          if (onTownStreet(t, x, y)) this.ground[k] = G_ROAD;
+          if (onTownStreet(t, x, y)) { this.ground[k] = G_ROAD; this.townStreetCells.add(k); }
         }
     }
     this.paintHoly();

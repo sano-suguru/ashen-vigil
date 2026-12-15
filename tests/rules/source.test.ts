@@ -11,8 +11,9 @@ import * as Places from '../../src/game/settlement';
 import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 import { CELL as CELL__ } from '../../src/game/constants';
-import { onTownStreet } from '../../src/world/town';
+import { onTownStreet as onTownStreet_ } from '../../src/world/town';
 // 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+const onTownStreet = onTownStreet_;
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
 import { corpse, starved } from '../../src/art/stack/resident';
@@ -382,7 +383,7 @@ describe('穢れの元', () => {
             const nx = Math.min(Math.max(p.x, gx * CELL), (gx + 1) * CELL), ny = Math.min(Math.max(p.y, gy * CELL), (gy + 1) * CELL);
             if (Math.hypot(nx - p.x, ny - p.y) >= POOL_HALF) continue;
             const x = (gx + 0.5) * CELL, y = (gy + 0.5) * CELL, g = w.groundAt(x, y), site = w.sites[p.site];
-            const town = w.towns.find((t) => t.siteId === p.site), street = g === G_ROAD && !!town && onTownStreet(town, x, y);
+            const town = w.towns.find((t) => t.siteId === p.site), street = g === G_ROAD && !!town && onTownStreet(town, x, y) && Math.hypot(x - site.x, y - site.y) < site.r;
             expect((g === G_ROAD && !street) || g === G_WATER || g === G_FORD || g === G_BRIDGE, `${site.name} (${gx}, ${gy})`).toBe(false);
           }
       }
