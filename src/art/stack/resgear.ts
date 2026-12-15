@@ -4,7 +4,7 @@ import { Part, hsh, add, lerp3, type Model, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
-  backShift,
+  backShift, frameOf,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -47,12 +47,34 @@ function walk(r: Rig, l: Look, f: number, swingR = true): number {
 }
 
 /**
- * 立つ・歩く時の姿勢の癖（§54 の体つき）：腰を軸に胴を a だけ前へ倒し、手と肘を肩と一緒に前へ出す
- * （下げた手も、担いだ手も、肩から下がっているので肩と同じだけ動く）。
+ * 職業の姿勢の癖（§54 の体つき）を、立つ・歩く姿の骨組みに付ける。ほかの姿（働く・攻撃・倒れる）や、
+ * 立ち姿から作る姿（のけぞる・倒れ伏す・攻撃の戻り）には付けない（resident.ts の rigOf0）。務めのない老人には付けない。
  */
-function bend(r: Rig, l: Look, pose: ResPose, a: number): void {
-  if (pose !== 'idle' && pose !== 'walk') return;
-  const arm = l.sex === 'f' ? 7.3 : 8.2; // 腰から肩まで
+export function posture(l: Look, r: Rig): Rig {
+  if (l.age !== 'adult') return r;
+  switch (l.job) {
+    // 墓守：背を丸めて前へ倒れ、手も肩と一緒に前へ出る。
+    case 'gravekeeper': r.lean += 0.22; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); break;
+    case 'gatherer': bend(r, l, 0.1); break; // 斧を担いで少し前かがみ
+    case 'peddler': bend(r, l, 0.15); break; // 背負子の重みで前かがみ
+    case 'bellringer': r.stoop = 0.55; break; // 肩が丸く、首が前へ出る
+    case 'exorcist': bend(r, l, -0.04); break; // 背筋を伸ばす
+    case 'hunter': {
+      // 獲物に忍び寄る、腰を少し落とした構え。肩も同じだけ下がるので、手も下げる。
+      const c = 0.6;
+      r.crouch += c; r.handR = add(r.handR, [0, 0, -c]); r.handL = add(r.handL, [0, 0, -c]);
+      bend(r, l, 0.05);
+      break;
+    }
+  }
+  return r;
+}
+
+/**
+ * 腰を軸に胴を a だけ前へ倒し、手と肘を肩と一緒に前へ出す（下げた手も、担いだ手も、肩から下がっているので肩と同じだけ動く）。
+ */
+function bend(r: Rig, l: Look, a: number): void {
+  const arm = (l.sex === 'f' ? 7.3 : 8.2) + frameOf(l).torso; // 腰から肩まで
   const d: V3 = [0, arm * Math.sin(a), -arm * (1 - Math.cos(a))];
   r.lean += a;
   r.handR = add(r.handR, d); r.handL = add(r.handL, d);
@@ -72,7 +94,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'gravekeeper': return rigGrave(l, pose, f);
     case 'peddler': return rigPeddler(l, pose, f);
     case 'bellringer': return rigBell(l, pose, f);
-    case 'exorcist': return rigExorcist(l, pose, f);
+    case 'exorcist': return rigBell(l, pose, f); // 香炉も手鐘と同じく、下げて振る
     default: return rest(l);
   }
 }
@@ -109,7 +131,6 @@ function rigGatherer(l: Look, pose: ResPose, f: number): Rig {
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; break;
   }
-  bend(r, l, pose, 0.1); // 斧を担いで少し前かがみ
   return r;
 }
 
@@ -240,11 +261,8 @@ function rigGrave(l: Look, pose: ResPose, f: number): Rig {
     case 'work': case 'attack': swing(r, pose, f, dz); break;
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; break;
   }
-  // 立つ・歩く時は背を丸めて前へ倒れ（猫背の体つき。resmats の体つき）、手も肩と一緒に前へ出る。
-  if (pose === 'idle' || pose === 'walk') { r.lean += GRAVE_LEAN; r.handR = add(r.handR, [0, 1.3, -0.3]); r.handL = add(r.handL, [0, 1.3, -0.3]); }
   return r;
 }
-const GRAVE_LEAN = 0.22;
 
 /**
  * 行商人：杖は右手で上の方を握り、ふだんは体の脇の少し前に突く（tool は手から杖の先への向き）。
@@ -259,7 +277,6 @@ function rigPeddler(l: Look, pose: ResPose, f: number): Rig {
     case 'work': case 'attack': swing(r, pose, f, dz); r.reach = 7.4; break; // 振る時は杖の中ほどを握る
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; r.noBasket = true; break;
   }
-  bend(r, l, pose, 0.15); // 背負子の重みで前かがみ
   return r;
 }
 
@@ -272,14 +289,6 @@ function rigBell(l: Look, pose: ResPose, f: number): Rig {
     case 'walk': { const s = walk(r, l, f); r.tool = [-0.45, 0.25 - s * 0.4, -1]; break; }
     case 'work': case 'attack': swing(r, pose, f, dz); break;
   }
-  if (l.job === 'bellringer' && (pose === 'idle' || pose === 'walk')) r.stoop = 0.55; // 肩が丸く、首が前へ出る
-  return r;
-}
-
-/** 祓い手：香炉も手鐘と同じく下げて振る。立つ・歩く時は背筋を伸ばす（胴を少し後ろへ）。 */
-function rigExorcist(l: Look, pose: ResPose, f: number): Rig {
-  const r = rigBell(l, pose, f);
-  bend(r, l, pose, -0.04);
   return r;
 }
 
@@ -334,14 +343,8 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
       if (f === 1) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
       break;
   }
-  if (pose === 'idle' || pose === 'walk') {
-    // 獲物に忍び寄る、腰を少し落とした構え。肩も同じだけ下がるので、手も下げる。
-    r.crouch += HUNTER_CROUCH; r.handR = add(r.handR, [0, 0, -HUNTER_CROUCH]); r.handL = add(r.handL, [0, 0, -HUNTER_CROUCH]);
-    bend(r, l, pose, 0.05);
-  }
   return r;
 }
-const HUNTER_CROUCH = 0.6;
 
 /**
  * 主人公（ドット絵の heroSprite：住民の姿のまま、手の物と左手の丸盾か松明で戦う。姿は騎士と同じ）。

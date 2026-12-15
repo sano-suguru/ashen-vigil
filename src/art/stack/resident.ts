@@ -12,7 +12,7 @@
 import { Model, Part, laid, laidProne, hsh, add, lerp3, thrustTrail, ramp, type Mat, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, frameOf, backShift, type Look, type Garb3, type Frame } from './resmats';
-import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
+import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, posture, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
@@ -81,8 +81,9 @@ export interface Rig {
   low?: boolean;
 }
 
-function rigOf(l: Look, pose: ResPose, f: number): Rig {
-  const r0 = rigOf0(l, pose, f), r = pose === 'work' && workReachesDown(l) ? { ...r0, low: true } : r0;
+/** quirk は職業の姿勢の癖（立つ・歩く姿だけ。resgear の posture）を付けるか。立ち姿から別の姿を作る時は付けない。 */
+function rigOf(l: Look, pose: ResPose, f: number, quirk = true): Rig {
+  const r0 = rigOf0(l, pose, f, quirk), r = pose === 'work' && workReachesDown(l) ? { ...r0, low: true } : r0;
   return l.hurt ? wounded(l, pose, r) : r;
 }
 
@@ -106,9 +107,9 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
   return r;
 }
 
-function rigOf0(l: Look, pose: ResPose, f: number): Rig {
+function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
   if (pose === 'climb') return rigClimb(l, f);
-  if (pose === 'hurt') return recoil(l, rigOf0(l, 'idle', 0));
+  if (pose === 'hurt') return recoil(l, rigOf0(l, 'idle', 0, false));
   if (l.risen) return rigRisen(l, pose, f);
   // 鍬（畑の世話）・火ばさみと大槌（鍛える）は、その務めの働く姿を借りる（農夫・鍛冶屋でない主人公も同じ姿で振る）。
   if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigOf0({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
@@ -121,7 +122,8 @@ function rigOf0(l: Look, pose: ResPose, f: number): Rig {
     return f === 0 ? between(down, up, 0.5) : f === 1 ? up : f === 2 ? down : between(down, up, 0.2);
   }
   if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
-  return rigBase(l, pose, f);
+  const r = rigBase(l, pose, f);
+  return quirk && (pose === 'idle' || pose === 'walk') ? posture(l, r) : r;
 }
 
 /**
@@ -534,13 +536,19 @@ const CHAR_MATS: Mat[] = [
   { r: ramp(0xc8642a), flat: 0xc8642a, glow: true },
 ];
 
+/** 姿の骨組み（倒れは寝かせる前の立ち姿・倒れ伏しは這う姿）。体つきを重ねる前（fitRig の前）。 */
+export function rigFor(l: Look, pose: ResPose, f: number): Rig {
+  return pose === 'down' ? downRig(l) : pose === 'fallen' ? fallenRig(l, f) : rigOf(l, pose, f);
+}
+
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
   const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
-    m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : pose === 'fallen' ? laidProne(build(l, fallenRig(l, f), r), FALLEN_H) : build(l, rigOf(l, pose, f), r);
+    const g = rigFor(l, pose, f);
+    m = pose === 'down' ? laid(build(l, g, r), 12) : pose === 'fallen' ? laidProne(build(l, g, r), FALLEN_H) : build(l, g, r);
     if (l.sick) sickSpots(m);
     if (l.risen) risenRot(m);
     if (l.variant) variantDetail(m, l.variant, f);
@@ -621,7 +629,7 @@ const FALLEN_H = 16;
 function fallenRig(l: Look, f: number): Rig {
   const kid = l.age === 'child';
   const k = kid ? 0.6 : 1;
-  const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
+  const r: Rig = { ...rigOf(l, 'idle', 0, false), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
   r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
   // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
   const sho = (kid ? 6 : l.age === 'elder' ? 10 : 11) + torsoLen(l);
@@ -667,15 +675,18 @@ export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g,
 /**
  * 姿の骨組みは、体つき（§54 の職業の体）を重ねる前の体の寸法で作ってある。体つきで肩が上下した分だけ、手と手に付いた物を肩と一緒に動かす
  * （肩幅の差は、腕の向きで吸わせる）。地面や台へ届く姿（low）は、手を動かさずに膝を曲げ伸ばしして肩を元の高さへ戻す（道具が浮かず、沈まない）。
+ * 背の低い体は、しゃがんでいる分までしか腰を上げられないので、振り上げた姿では手が下がる（打つ姿は深くしゃがむので、道具は届く）。
  * 描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通した骨組みを使う。
  */
 export function fitRig(l: Look, g: Rig): Rig {
   const F = frameOf(l), dz = F.leg + F.torso;
   if (!dz) return g;
-  if (g.low) return { ...g, crouch: g.crouch + dz };
-  const up = (p: V3): V3 => [p[0], p[1], p[2] + dz];
+  // 背の低い体が膝を伸ばして腰を上げられるのは、その姿でしゃがんでいる分まで（脚の長さは変えない）。足りない分は手を下げる。
+  const lift = g.low ? Math.max(dz, -Math.max(0, g.crouch)) : 0, rest = dz - lift;
+  if (g.low && !rest) return { ...g, crouch: g.crouch + dz };
+  const up = (p: V3): V3 => [p[0], p[1], p[2] + rest];
   const o = (p: V3 | undefined): V3 | undefined => (p ? up(p) : undefined);
-  return { ...g, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL), stone: o(g.stone), herb: o(g.herb), sheaf: o(g.sheaf), rope: o(g.rope) };
+  return { ...g, crouch: g.crouch + lift, handR: up(g.handR), handL: up(g.handL), elbowR: o(g.elbowR), elbowL: o(g.elbowL), stone: o(g.stone), herb: o(g.herb), sheaf: o(g.sheaf), rope: o(g.rope) };
 }
 
 function build(l: Look, g0: Rig, r: number): Model {
@@ -729,8 +740,7 @@ function build(l: Look, g0: Rig, r: number): Model {
     }
     const top: V3 = [side * 1.0, 0, hip];
     const foot: V3 = g.dangle ? [side * 0.95, 0.2, 1.6] : [side * 1.2, g.stride[i], 1 + g.lift[i]];
-    // 膝は前へだけ曲げる（背の低い体つきが地面へ届く姿で腰を上げると、crouch が負になる。fitRig）。
-    const knee = add(lerp3(top, foot, 0.5), [0, g.dangle ? 0.15 : Math.max(0.1, 0.6 + g.crouch * 1.2) + g.lift[i] * 1.2, 0]);
+    const knee = add(lerp3(top, foot, 0.5), [0, g.dangle ? 0.15 : 0.6 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
     legs.push([top, knee, foot]);
     m.cap(part, top, knee, 1.0 * F.thigh, PANTS_M);
     m.cap(part, knee, foot, 0.95 * Math.sqrt(F.thigh), (_x, _y, z) => (z < foot[2] + 2.2 ? BOOTS : PANTS_M));
@@ -858,9 +868,9 @@ function build(l: Look, g0: Rig, r: number): Model {
     m.fill(Part.Body, ...B([-5, -4, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt - 0.4) > 0.5) return 0;
-      return (lx / 3.45) ** 2 + (ly / 1.95) ** 2 <= 1 ? BELT : 0;
+      return (lx / (3.45 * F.wide)) ** 2 + (ly / (1.95 * F.deep)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean), BUCKLE);
+    m.feature(Tb([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean), BUCKLE);
   }
 
   // 腕：袖は上着の色、手は肌。肘は外へ少し張る。女の肩は細い。

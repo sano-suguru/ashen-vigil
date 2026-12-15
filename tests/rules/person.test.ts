@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { personFigure, heroAloftPose, PERSON_POSES, type Body } from '../../src/art/person';
 import { residentFigure } from '../../src/art/figures';
 import { knight, hurtPose } from '../../src/art/stack/knight';
-import { resident, resTrail } from '../../src/art/stack/resident';
+import { resident, resTrail, rigFor } from '../../src/art/stack/resident';
 import { hero } from '../../src/art/stack/hero';
 import { frameOf } from '../../src/art/stack/resmats';
 import { Part, type Model } from '../../src/art/stack/kit';
@@ -131,6 +131,27 @@ describe('職業の体つき（§54）', () => {
     // 頭のいちばん低い所（帽子や頭巾の形によらない）。
     const headLow = (job: 'gravekeeper' | 'gatherer' | 'peddler' | 'hunter' | 'bellringer' | 'none') => lowest(resident({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 }, 'down', 0), Part.Head);
     for (const job of ['gravekeeper', 'gatherer', 'peddler', 'hunter', 'bellringer'] as const) expect(headLow(job), job).toBe(headLow('none'));
+  });
+
+  test('倒れ伏す・のけぞる姿は、立ち姿から作っても職業の姿勢の癖を持ち込まない', () => {
+    // 体の傾き・しゃがみ・首の出が、既定の体と同じ（墓守・採集人・行商人の前かがみ、狩人の腰、鐘つきの丸い肩）。
+    const at = (job: 'gatherer' | 'peddler' | 'hunter' | 'bellringer' | 'gravekeeper' | 'none', pose: 'fallen' | 'hurt' | 'idle', f: number) => {
+      const g = rigFor({ sex: 'm', age: 'adult', job, hair: 1, skin: 1, cloth: 0 }, pose, f);
+      return [g.lean, g.crouch, g.stoop ?? 0];
+    };
+    for (const job of ['gatherer', 'peddler', 'hunter', 'bellringer', 'gravekeeper'] as const) {
+      expect(at(job, 'fallen', 0), job).toEqual(at('none', 'fallen', 0));
+      expect(at(job, 'hurt', 0), job).toEqual(at('none', 'hurt', 0));
+      expect(at(job, 'idle', 0), job).not.toEqual(at('none', 'idle', 0)); // 立ち姿には癖がある
+    }
+  });
+
+  test('背の低い体つきが地面へ届く姿で振り上げても、脚は伸びない（腰は立ち姿より上がらない）', () => {
+    const hipTop = (m: Model) => top(m, Part.LegR);
+    for (const job of ['farmer', 'herbalist'] as const) {
+      const l = { sex: 'f', age: 'adult', job, hair: 1, skin: 1, cloth: 0, hold: 'hoe' } as const;
+      for (const f of [0, 1, 2, 3]) expect(hipTop(resident(l, 'work', f, 2)), `${job} ${f}`).toBeLessThanOrEqual(hipTop(resident({ ...l, hold: undefined }, 'idle', 0, 2)));
+    }
   });
 
   test('子どもは務めがないので、体つきを重ねない', () => {
