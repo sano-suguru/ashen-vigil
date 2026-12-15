@@ -43,6 +43,8 @@ export class Camera {
   h = 600;
   /** 高い所に登って引いている度合い 0..1（§45）。 */
   lift = 0;
+  /** 主人公が死んだ時に寄せる度合い（寄せ具合をこの割合だけ大きくする。src/game/deathmoment.ts）。ホイールで決めた寄せ具合は変えない。 */
+  close = 0;
   /**
    * 地面の見た目の高さ（崖の高い側が持ち上がる。world/cliffs.ts の lift）。null なら地面は平ら。
    * 画面に写す点は、どれもその場所の地面の高さだけ持ち上げる。
@@ -58,7 +60,7 @@ export class Camera {
   /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
   fit(viewH: number): void {
     const f = this.frame + (Math.min(this.frame, FRAME_PERCH) - this.frame) * this.lift;
-    this.zoom = (f * viewH) / KNIGHT_TALL;
+    this.zoom = (f * (1 + this.close) * viewH) / KNIGHT_TALL;
   }
 
   /** 高い所に登っているか（aloft）で、引いている度合いを滑らかに移す。 */
@@ -74,6 +76,13 @@ export class Camera {
   /** 箱庭のぼかしの強さ 0..1：標準より引いた分だけ強くなり、いちばん引くと最大（設計書 §10）。標準とそれより寄せた時は 0。 */
   miniature(): number {
     return clamp((FRAME_STD - this.frame) / (FRAME_STD - FRAME_MIN), 0, 1);
+  }
+
+  /** 死んだ瞬間の寄せ（close）を移す。 */
+  closeTo(close: number, viewH: number): void {
+    if (this.close === close) return;
+    this.close = close;
+    this.fit(viewH);
   }
 
   /** ホイールで寄せ・引き（d > 0 で引く）。 */
