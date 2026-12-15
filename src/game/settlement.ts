@@ -17,6 +17,7 @@ import type { Biome } from '../world/terrain';
 import { Rng } from '../core/rng';
 import * as Village from './village';
 import * as Residents from './residents';
+import * as Holy from './holy';
 import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
@@ -336,7 +337,7 @@ export function setupWorld(g: Game): void {
 }
 
 /**
- * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置く。地面は世界を作る時に塗ってある。
+ * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置き、住民を置く（§56）。地面は世界を作る時に塗ってある。
  * 灯る物（町家・門・塔・祠）は骨組みの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
  */
 function holyStart(g: Game): void {
@@ -352,6 +353,7 @@ function holyStart(g: Game): void {
     const b = g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);
     if (LIT.has(p.type)) b.unlit = !p.lit;
   }
+  Holy.populate(g, s);
 }
 
 /** 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。 */

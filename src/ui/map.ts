@@ -5,7 +5,7 @@ import { followers } from '../game/travel';
 import { personAt } from '../game/whereabouts';
 import type { Game } from '../game/game';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R, HOLY_WALL } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_OLDROAD, G_PAVE, G_HOLY, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_OLDROAD, G_PAVE, G_HOLY, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_TILLED } from '../world/world';
 import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
 import * as Hero from '../game/hero';
@@ -65,6 +65,7 @@ export function buildGround(g: Game): Ground {
     else if (gr === G_ROCK) col = [96, 94, 86];
     else if (gr === G_BATTLE) col = [84, 70, 54];
     else if (gr === G_FIELD) col = [90, 86, 60];
+    else if (gr === G_TILLED) col = [86, 72, 50]; // 耕された畑
     if (gr !== G_WATER && gr !== G_FORD && gr !== G_BRIDGE) {
       const gx = i % GRID_W, gy = (i - gx) / GRID_W;
       const t = level(shadeOf(h[i], h[Math.max(0, gx - step) + Math.max(0, gy - step) * GRID_W]));

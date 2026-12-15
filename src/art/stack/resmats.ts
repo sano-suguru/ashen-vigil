@@ -17,6 +17,8 @@ export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
   /** 老いが来て髪が白い（§33 の 18）。姿と務めの装いはそのまま、髪の色だけが変わる。 */
   grey?: boolean;
+  /** 聖都の役目の装い（§56）。 */
+  garb?: import('../kinds').HolyGarb;
   sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
   /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
@@ -48,6 +50,8 @@ export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STI
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 /** 手当ての包帯（§40）。 */
 export const BANDAGE = 57;
+/** 聖騎士団の陣羽織の赤い十字（§56）。 */
+export const MARK = 58;
 
 /** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -59,7 +63,7 @@ export interface Garb3 {
   hair: 'short' | 'long' | 'bun' | 'bald';
   beard: boolean;
   belt: 'leather' | 'rope' | 'none';
-  hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'none';
+  hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'mitre' | 'none';
   /** 頭巾・帽子の色。 */
   hatCol?: number;
   coil?: boolean;
@@ -82,6 +86,8 @@ export interface Garb3 {
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
+  /** 胸の赤い十字（聖騎士団の白い陣羽織。§56）。 */
+  cross?: boolean;
 }
 
 export function garbOf(l: Look): Garb3 {
@@ -110,8 +116,26 @@ export function garbOf(l: Look): Garb3 {
     case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民を住民の体で描く時（騎士の体と屍騎士の姿で描かない所）：綿入れ・鍋兜
     default: break;
   }
+  if (!child && l.garb) holyGarb(g, l.garb);
   if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }
   return g;
+}
+
+/**
+ * 聖都の役目の装い（§56）。務めの装いの上に重ねる。
+ * 大司教は白い長衣に冠と緋の肩掛け、修道士は茶の長衣と頭巾、聖騎士団は白い陣羽織に赤い十字と兜、
+ * 衛兵は都の青い綿入れ、商人は背負子を下ろして赤いつばの帽子と前掛け、パン焼きは白い頭巾と前掛け、織り手は青い前掛けと三角巾。
+ */
+function holyGarb(g: Garb3, k: import('../kinds').HolyGarb): void {
+  switch (k) {
+    case 'archbishop': g.robe = true; g.shirt = 0xd6cfbc; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'mitre'; g.symbol = true; g.capelet = CAPE; g.belt = 'none'; break;
+    case 'monk': g.robe = true; g.shirt = 0x5a4632; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x5a4632; g.symbol = false; g.belt = 'rope'; break;
+    case 'templar': g.shirt = 0xd2cbb7; g.sleeve = 'shirt'; g.quilt = false; g.hat = 'kettle'; g.skirt = false; g.cross = true; break;
+    case 'guard': g.shirt = 0x3e4a5c; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break;
+    case 'merchant': g.pack = false; g.hat = 'brim'; g.hatCol = 0x6b2f2a; g.apron = 'short'; g.apronCol = 0x7a6a4a; break;
+    case 'baker': g.hat = 'cap'; g.hatCol = 0xd6cfbd; g.apron = 'short'; g.apronCol = 0xd6cfbd; break;
+    case 'weaver': g.hat = 'scarf'; g.apron = 'short'; g.apronCol = 0x4a5a7a; break;
+  }
 }
 
 /**
@@ -221,7 +245,8 @@ export function matsOf(l: Look): Mat[] {
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
   const G = garbOf(l);
   if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
-  if (G.capelet === CAPE) setPair(M, CAPE, 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫
+  if (G.capelet === CAPE) setPair(M, CAPE, l.garb === 'archbishop' ? 0x7a2a26 : 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫（大司教は緋）
+  M[MARK] = { r: ramp(0x8e2a24, 0.22, 0.3) };
   if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   if (l.armor) setPair(M, SHIRT, G.shirt!, l.armor >= 2 ? 0.38 : 0.3, l.armor >= 2 ? 0.4 : 0.36); // 鎧は明るい段が強い（磨いた鉄）

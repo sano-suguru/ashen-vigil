@@ -361,7 +361,7 @@ export function pickFresh(g: Game, lines: string[]): string | null {
 
 /** 世界を閉じる画面の一言。 */
 export function personLine(r: Resident): string {
-  const s = r.alive ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳` : `故人・享年${Math.floor(r.age)}`;
+  const s = r.alive ? `${personLabel(r.age, r.job, r.sex, r.role)}・${Math.floor(r.age)}歳` : `故人・享年${Math.floor(r.age)}`;
   return s;
 }
 
