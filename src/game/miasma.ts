@@ -10,6 +10,7 @@ import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { townLabel } from '../world/history';
 import { hasSourceThing, markSource, markSourceName } from '../world/source';
+import { friendlyPassable } from '../world/nav';
 import { dist } from '../core/math';
 import { RAID_RANGE } from './constants';
 import { inRing } from './settlement';
@@ -204,8 +205,14 @@ export function finishPurify(g: Game, s: Site): void {
   if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
     // 穢れの元（黒い井戸）は大きく、その上には置けないので、前の立てる所の脇に。前の立てる所から 30 の内は穢れの元を調べる所なので、
     // その外に置く（内に置くと、亡骸の上で F を押しても穢れの元を調べてしまい、担げない）。
-    const f = g.world.sourceFront(s);
-    Funeral.addKnightCorpse(g, f.x + 36, f.y + 12);
+    const f = g.world.sourceFront(s), w = g.world;
+    let at = { x: f.x + 36, y: f.y + 12 };
+    search: for (let d = 36; d < 90; d += 6)
+      for (let a = 0; a < Math.PI * 2; a += 0.4) {
+        const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d;
+        if (friendlyPassable(w.nav[w.cellOf(x, y)])) { at = { x, y }; break search; }
+      }
+    Funeral.addKnightCorpse(g, at.x, at.y);
   }
   const k = g.body;
   const here = !k.dead && dist(k.x, k.y, s.x, s.y) < s.r + 300;

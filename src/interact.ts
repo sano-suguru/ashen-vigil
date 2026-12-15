@@ -482,7 +482,7 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));
   const bones = Miasma.bonesOf(g, s).length;
-  const was = litByShape(s) ? `${Miasma.sourceName(s)}を覆っていた穢れは引いた。` : Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
+  const was = litByShape(s) ? (s.purified ? `${Miasma.sourceName(s)}を覆っていた穢れは引いた。` : `${Miasma.sourceName(s)}を覆っていた穢れは薄れた。`) : Miasma.hasSource(s) ? `${Miasma.sourceName(s)}の病んだ光は消えた。` : '砕かれた祭壇の跡。';
   const body = [s.purified ? `${was}${s.name}は鎮まっている。` : `${was}だが、土にはまだ穢れが残っている。`];
   if (markSource(s)) placeLore(g, s, body);
   body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、${Miasma.hasSource(s) ? 'また穢れる' : 'また祭壇ができる'}。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);

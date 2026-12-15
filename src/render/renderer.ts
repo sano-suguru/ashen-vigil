@@ -484,9 +484,9 @@ export class Renderer {
   private markK = 0;
   /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から、その鼓動の強さへ。 */
   private markOf = new Map<number, number>();
-  /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
   /** 目印の形を一つずつ作る下書き（drawMark）。 */
   private markTmp: HTMLCanvasElement | null = null;
+  /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
   private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
   /** このフレームに光る物の絵へ何か描いたか・前のフレームに描いたか（空のままなら消さず、仕上げへ渡し直さない）。 */
   private emisUsed = false;
@@ -654,7 +654,7 @@ export class Renderer {
     if (pmode !== 'off') {
       // 待つ時は、毎フレーム描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
       const prof = new FrameProf(pmode, () => {
-        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
+        for (const c of [this.sctx, this.nctx, this.mctx, this.lctx, this.ectx, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
         this.post?.sync();
       });
       this.prof = prof;
@@ -3598,7 +3598,7 @@ export class Renderer {
     }
     this.markDirty = false;
     this.markUsed = false;
-    if (!post) return;
+    if (!post || !this.post?.canMark) return; // 仕上げが読まない機械では描かない（描く側が丸い光を灯す）
     this.mctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     // 半分の細かさに縮めて描くので、なめらかに縮める（点の粗さで縮めると、絞首台の細い柱のような一点幅の所が抜け落ちて光らない）。
     this.mctx.imageSmoothingEnabled = true;
