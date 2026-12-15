@@ -315,6 +315,24 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     expect(altarAt()).toBe(true);
   });
 
+  test('祭壇の近い集落の柵の内にいるだけの主人公は、見張りの挑戦を止めない', () => {
+    const g = newGame();
+    const s = campOf(g);
+    const ws = addAdults(g, s, 8).filter((r) => r.job === 'watchman');
+    while (ws.length < 3) { const w = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40); ws.push(w); }
+    g.residentsChanged();
+    for (const w of ws) { w.skills = { ...w.skills, fight: 100 }; w.hp = 100; }
+    s.lossDay = undefined;
+    const st = Npc.watchPlan(g, s)!.st;
+    // 主人公は集落の真ん中に立ち、穢れの元はその 300 先にある（主は起きていない）。
+    const home = g.home;
+    g.body.x = home.x; g.body.y = home.y;
+    st.sourceX = home.x + 300; st.sourceY = home.y;
+    const altarAt = () => g.deeds.some((d) => d.kind === 'altar' && d.site === st.id);
+    for (let i = 0; i < 40 && !altarAt(); i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
+    expect(altarAt()).toBe(true);
+  });
+
   test('「戦う」が 60 に届かない見張りしかいなければ挑まない', () => {
     const g = newGame();
     const s = campOf(g);

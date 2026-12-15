@@ -8,7 +8,7 @@ import { findPath, cellCenter, residentPassable, wallBetween } from '../world/na
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
 import { RING_R, PROWLING as PROWLING_ } from './constants';
-import { chapelOf } from './settlement';
+import { chapelOf, settlementAt } from './settlement';
 import { sourceUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordOf, lordName, lordDeathText, lordSiteNear, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, PYRE_LIGHT_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
@@ -179,15 +179,18 @@ function canLeave(g: Game, s: Settlement): boolean {
   return true;
 }
 
-/** 主人公が祭壇の主と戦える近さ。NPC の騎士はこの内なら数字でなく本当に斬り合い、見張りは数字で挑まない。 */
+/** 主人公が祭壇の主と戦える近さ。NPC の騎士はこの内なら数字でなく本当に斬り合い、見張りと遠くの騎士は数字で挑まない。 */
 const DUEL_NEAR = 400;
 
-/** 主人公が祭壇のそばにいるか（穢れの元か、起きている主から DUEL_NEAR 以内）。 */
+/**
+ * 主人公が祭壇に挑みに来ているか（数字の挑戦を見送る時）。起きている主のそばにいるか、集落の柵の外で穢れの元のそばにいる。
+ * 柵の内にいるだけなら数えない（祭壇の近い集落で暮らす主人公が、その祭壇への挑戦を止め続けないように）。
+ */
 export function heroAtAltar(g: Game, st: Site): boolean {
   if (g.body.dead) return false;
-  if (dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR) return true;
   const lord = lordOf(g, st.id);
-  return !!lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR;
+  if (lord && dist(g.body.x, g.body.y, lord.x, lord.y) < DUEL_NEAR) return true;
+  return !settlementAt(g, g.body.x, g.body.y) && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR;
 }
 
 /** 騎士のいない集落の見張りが挑むなら、率いる者・連れていく者・挑む先・強さ。挑めなければ undefined。 */
@@ -615,7 +618,7 @@ export function update(g: Game, dt: number): void {
         const f = st.source ? g.world.sourceFront(st) : { x: st.sourceX + Math.cos(a) * 40, y: st.sourceY + Math.sin(a) * 40 };
         if (walk(g, n, f.x, f.y, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (heroAtAltar(g, st)) {
+          if (!g.body.dead && dist(g.body.x, g.body.y, st.sourceX, st.sourceY) < DUEL_NEAR) {
             n.duel = st.id;
             n.assault = undefined;
             n.pyreT = 0;
