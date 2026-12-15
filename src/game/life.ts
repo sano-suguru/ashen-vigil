@@ -66,7 +66,7 @@ export function updateDetail(g: Game, force: boolean): void {
     .sort((a, b) => a.d - b.d);
   let total = 0;
   const want = new Set<number>();
-  // 聖都は、主人公のいる区画と隣だけを一人ずつ動かす（設計書 §54）。数えるのも、その区画の住民だけ。
+  // 聖都は、主人公のいる区画と隣だけを一人ずつ動かす（設計書 §55）。数えるのも、その区画の住民だけ。
   let wards = new Set<number>();
   cands.forEach(({ s, d }, i) => {
     const on = g.detailed.has(s.id);
@@ -99,7 +99,7 @@ function fold(g: Game, s: Settlement): void {
   for (const r of g.rOf(s)) {
     // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない。§36）。
     Watch.dropResident(g, r);
-    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない。§54）。
+    // 聖都の市へ運んでいた農夫は、荷を村へ戻して家に入る（聖都の市に立ったまま止めない。§55）。
     const toMarket = r.task?.kind === 'market';
     if (r.carrying) Residents.deposit(g, r);
     if (toMarket) { const home = Residents.shelterOf(g, r, s); if (home) Residents.enter(g, r, home); }
@@ -148,7 +148,7 @@ export function update(g: Game, dt: number): void {
   const step = g.abstractT;
   g.abstractT = 0;
   for (const s of g.settlements) {
-    // 聖都は区画ごとに進め、数字の分は夜明けに holy.ts で進める（設計書 §54）。
+    // 聖都は区画ごとに進め、数字の分は夜明けに holy.ts で進める（設計書 §55）。
     if (s.fallen || s.holy || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
   }
@@ -184,7 +184,11 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
-  let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
+  // 鍛冶屋は、頼まれた武具を打つ間のほかは採集に出る（一人ずつ動く時と同じ。鍛冶場のない開拓地でも、ただ食べるだけにしない）。
+  // 鍛冶場が壊れている間は打てない（一人ずつ動く時と同じ）。
+  const sm = s.forge ? smithy(g, s) : undefined;
+  const forging = !!sm && isStanding(sm);
+  let gatherers = count('gatherer') + (winter ? farmers : 0) + (forging ? 0 : count('blacksmith'));
   const hunters = count('hunter');
   s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
@@ -208,7 +212,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     buildAbstract(g, s, b, dt * 0.5 * avgMul([carps[i]], 'build'));
   }
   // 鍛冶屋が、主人公の頼んだ武具と NPC の騎士の武具を打つ。
-  if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
+  if (forging && count('blacksmith')) forgeWork(g, s, dt);
   // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
   Jobs.abstractHerbalist(g, s, dt);
   if (count('priest') || count('herbalist')) {
@@ -460,7 +464,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
 
 export function onDawn(g: Game): void {
   for (const s of g.settlements) {
-    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ。設計書 §54）。
+    // 聖都からは開拓者も移り住む人も出ない（迎えるだけ。設計書 §55）。
     if (s.fallen || s.holy) continue;
     maybePioneer(g, s);
     maybeMigrate(g, s);
@@ -537,7 +541,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
     .filter((o) => !o.fallen && !o.holy && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
     .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0]
-    // 移り住む先のない混んだ集落からは、近くの聖都へ移り住む（聖都は迎えるだけ。§54）。
+    // 移り住む先のない混んだ集落からは、近くの聖都へ移り住む（聖都は迎えるだけ。§55）。
     ?? (crowded ? g.settlements.find((o) => o.holy && dist(o.x, o.y, s.x, s.y) < 2600 && Holy.hasRoom(g, o) && canReach(g, s.x, s.y, o)) : undefined);
   if (!target) return;
   if (!crowded && !g.rng.chance(0.25)) return;

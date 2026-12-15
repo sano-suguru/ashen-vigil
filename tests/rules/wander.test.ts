@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newGame, teleport, run, jumpToDusk, jumpToDawn, emptyWorld, fighter } from '../helpers/game';
 import * as Wander from '../../src/game/wander';
-import { miasma, altarUp, breakAltar } from '../../src/game/miasma';
+import { miasma, sourceUp, breakAltar } from '../../src/game/miasma';
 import { dist } from '../../src/core/math';
 import { RING_R, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { N_FREE } from '../../src/world/world';
@@ -36,7 +36,7 @@ describe('野の穢れ（§53）', () => {
 
   it('祭壇を砕くと、同じ昼夜のうちにまわりの野も薄まる（次の切り替わりを待たない）', () => {
     const g = newGame();
-    const s = g.world.sites.filter((o) => altarUp(g, o)).sort((a, b) => miasma(g, b) - miasma(g, a))[0];
+    const s = g.world.sites.filter((o) => sourceUp(g, o)).sort((a, b) => miasma(g, b) - miasma(g, a))[0];
     const at = { x: s.x + s.r + 200, y: s.y };
     const before = Wander.wildAt(g, at.x, at.y);
     breakAltar(g, s, null);
@@ -117,22 +117,40 @@ describe('さまよう死者（§53）', () => {
 
   it('濃い野の奥では、まとまった群れで這い出す', () => {
     const g = newGame();
-    const p = wildSpot(g, 0.9, 2, 120);
+    // 群れの大きさは湧いた所の濃さで決まるので、足元だけでなく、湧く輪（SPAWN_MIN〜SPAWN_MAX）の湧ける所（NIGHT_AT 以上）も濃い所に立つ。
+    let p = { x: 0, y: 0 }, best = -1;
+    // 重い探しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    const wildAt = Wander.wildAt, AT = Wander.NIGHT_AT, R = [Wander.SPAWN_MIN, Wander.SPAWN_MAX];
+    const d = dist, FREE = N_FREE, W = WORLD_W, H = WORLD_H;
+    for (let y = 1200; y < H - 1200; y += 160)
+      for (let x = 1200; x < W - 1200; x += 160) {
+        if (wildAt(g, x, y) < 0.85 || g.world.nav[g.world.cellOf(x, y)] !== FREE || g.world.sites.some((o) => d(o.x, o.y, x, y) < o.r + 120)) continue;
+        let sum = 0, n = 0;
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          for (const r of R) {
+            const w = wildAt(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
+            if (w >= AT) { sum += w; n++; }
+          }
+        }
+        // 湧ける所が少なすぎる所（輪のほとんどが薄い）は選ばない。
+        const score = n >= 12 ? sum / n : -1;
+        if (score > best) { best = score; p = { x, y }; }
+      }
+    expect(best, '湧く輪の湧ける所の濃さ').toBeGreaterThan(0.7);
     teleport(g, p.x, p.y);
+    jumpToDusk(g);
     let biggest = 0;
-    // 群れの大きさはくじも混ざるので、二晩のうちの大きい方で見る（一晩のくじに頼らない）。
-    for (let night = 0; night < 2 && biggest < 4; night++) {
-      jumpToDusk(g);
-      run(g, 60, {
-        each: () => {
-          g.body.x = p.x; g.body.y = p.y;
-          const by = new Map<string, number>();
-          for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
-          for (const n of by.values()) biggest = Math.max(biggest, n);
-        },
-      });
-      jumpToDawn(g);
-    }
+    run(g, 60, {
+      each: () => {
+        g.body.x = p.x; g.body.y = p.y;
+        const by = new Map<string, number>();
+        for (const u of wanderers(g)) { const k = `${u.anchor!.x},${u.anchor!.y}`; by.set(k, (by.get(k) ?? 0) + 1); }
+        for (const n of by.values()) biggest = Math.max(biggest, n);
+        // 数え終えた群れ（這い出しきった者）はどける：まわりの数の上限で次の群れが止まらないように（群れは一度に揃って這い出すので、這い出す間に数え終わる）。
+        g.undead = g.undead.filter((u) => !u.wander || u.rising);
+      },
+    });
     expect(biggest).toBeGreaterThanOrEqual(4);
   });
 

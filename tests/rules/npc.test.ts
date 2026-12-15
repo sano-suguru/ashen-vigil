@@ -223,8 +223,8 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const g = newGame();
     const { s } = village(g);
     // 世界の並びによらず、いちばん近い祭壇を、死者を送ってくる所（1000 以内）へ寄せる。
-    const altars = g.world.sites.filter((o) => Miasma.altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
-    altars[0].x = s.x + 600; altars[0].y = s.y;
+    const sources = g.world.sites.filter((o) => Miasma.sourceUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+    sources[0].x = s.x + 600; sources[0].y = s.y;
     const t = Miasma.assaultTarget(g, s, 99);
     expect(t).toBeDefined();
     expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
@@ -542,10 +542,10 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     noRaids(g);
     toDay(g);
     const { s, n } = village(g);
-    const st = g.world.sites.find((o) => Miasma.altarUp(g, o))!;
+    const st = g.world.sites.find((o) => Miasma.sourceUp(g, o))!;
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
-    const f = g.world.altarFront(st); // 穢れの元は大きいので、その前の立てる所から測る
+    const f = g.world.sourceFront(st); // 穢れの元は大きいので、その前の立てる所から測る
     g.body.x = f.x + 30; g.body.y = f.y + 110;
     // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);

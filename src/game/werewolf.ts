@@ -204,7 +204,7 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている所にいるか（その夜、本当に獣になる）。 */
 function here(g: Game, r: Resident): boolean {
   if (r.id === g.heroRid) return !g.body.dead && !g.flowing;
-  // 聖都の住民は、その人の区画を一人ずつ動かしている時だけ（§54）。
+  // 聖都の住民は、その人の区画を一人ずつ動かしている時だけ（§55）。
   return !r.trip && r.sid >= 0 && g.detailed.has(r.sid) && (r.role == null || Holy.live(g, r));
 }
 

@@ -17,7 +17,7 @@ export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
   /** 老いが来て髪が白い（§33 の 18）。姿と務めの装いはそのまま、髪の色だけが変わる。 */
   grey?: boolean;
-  /** 聖都の役目の装い（§54）。 */
+  /** 聖都の役目の装い（§55）。 */
   garb?: import('../kinds').HolyGarb;
   sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
   /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
@@ -50,7 +50,7 @@ export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STI
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 /** 手当ての包帯（§40）。 */
 export const BANDAGE = 57;
-/** 聖騎士団の陣羽織の赤い十字（§54）。 */
+/** 聖騎士団の陣羽織の赤い十字（§55）。 */
 export const MARK = 58;
 
 /** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
@@ -88,7 +88,7 @@ export interface Garb3 {
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
-  /** 胸の赤い十字（聖騎士団の白い陣羽織。§54）。 */
+  /** 胸の赤い十字（聖騎士団の白い陣羽織。§55）。 */
   cross?: boolean;
 }
 
@@ -124,7 +124,7 @@ export function garbOf(l: Look): Garb3 {
 }
 
 /**
- * 聖都の役目の装い（§54）。務めの装いの上に重ねる。
+ * 聖都の役目の装い（§55）。務めの装いの上に重ねる。
  * 大司教は白い長衣に冠と緋の肩掛け、修道士は茶の長衣と頭巾、聖騎士団は白い陣羽織に赤い十字と兜、
  * 衛兵は都の青い綿入れ、商人は背負子を下ろして赤いつばの帽子と前掛け、パン焼きは白い頭巾と前掛け、織り手は青い前掛けと三角巾。
  */

@@ -6,7 +6,7 @@ import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import type { Site } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
-import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, altarApproach } from '../helpers/game';
+import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse, sourceApproach } from '../helpers/game';
 
 const STEP = 1 / 30;
 
@@ -93,19 +93,19 @@ test('遠征から浄化まで、一続きに進められる', () => {
   // 剣を手に祭壇の主を討ち、祭壇を砕いて、浄化まで仕上げる。
   while (g.night) run(g, 5, defend());
   toDay(g);
-  const near = altarApproach(g, ruin, Ex.LORD_WAKE + 10);
+  const near = sourceApproach(g, ruin, Ex.LORD_WAKE + 10);
   teleport(g, near.x, near.y);
-  run(g, 3, { step: STEP, input: () => walk(g, near.dx, near.dy, { x: ruin.altarX, y: ruin.altarY }), until: () => !!Ex.lordOf(g, ruin.id) });
+  run(g, 3, { step: STEP, input: () => walk(g, near.dx, near.dy, { x: ruin.sourceX, y: ruin.sourceY }), until: () => !!Ex.lordOf(g, ruin.id) });
   const lord = Ex.lordOf(g, ruin.id)!;
   expect(lord).toBeDefined();
   const hit = fighter(g, () => (lord.deadT <= 0 ? lord : null), STEP);
   expect(run(g, 240, { ...defend(hit), until: () => !Ex.lordOf(g, ruin.id) })).toBe(true);
   run(g, 60, { ...defend(fighter(g, undefined, STEP)), until: () => !g.undead.some((u) => u.leash === ruin.id && u.deadT <= 0 && u.burnT <= 0) });
   run(g, 1, defend());
-  teleport(g, ruin.altarX, ruin.altarY + 20);
+  teleport(g, ruin.sourceX, ruin.sourceY + 20);
   Ex.startBreakAltar(g, ruin);
   run(g, Ex.ALTAR_TIME + 0.5, defend());
-  expect(Miasma.altarUp(g, ruin)).toBe(false);
+  expect(Miasma.sourceUp(g, ruin)).toBe(false);
   finishCleanse(g, ruin);
   expect(ruin.purified).toBe(true);
 });

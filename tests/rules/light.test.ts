@@ -115,13 +115,13 @@ describe('祈りと浄めの灯り', () => {
   test('浄めた祭壇には青白い光が残り、穢れた祭壇は病んだ緑', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'ruin')!;
-    g.body.x = s.altarX + 100; g.body.y = s.altarY;
-    const sick = fresh(g).find((o) => o.x === s.altarX && o.y === s.altarY)!;
+    g.body.x = s.sourceX + 100; g.body.y = s.sourceY;
+    const sick = fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY)!;
     expect(sick.color![1]).toBeGreaterThan(sick.color![2]);
     s.purified = true;
     const st = g.siteState[s.id];
     st.miasma = 0;
-    const clean = fresh(g).find((o) => o.x === s.altarX && o.y === s.altarY);
+    const clean = fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY);
     expect(clean).toBeDefined();
     expect(clean!.color![2]).toBeGreaterThan(clean!.color![0]);
     expect(clean!.power).toBe(0);

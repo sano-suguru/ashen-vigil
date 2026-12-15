@@ -257,7 +257,7 @@ describe('手作業の音と向き', () => {
     const site = g.world.sites.find((s) => !s.source)!;
     g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day;
-    teleport(g, site.altarX + 20, site.altarY);
+    teleport(g, site.sourceX + 20, site.sourceY);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
     expect(Ex.canBreakAltar(g, site)).toBe(true);
     g.body.offhand = 'torch';
@@ -266,7 +266,7 @@ describe('手作業の音と向き', () => {
     expect(Body.plantedTorch(g.body)).toBeNull(); // 松明は手に持ったまま
     g.sfx.length = 0;
     run(g, 2, { each: () => guard(g) });
-    const n = g.sfx.filter((e) => e.name === 'wall_hit' && e.x === site.altarX && e.y === site.altarY).length;
+    const n = g.sfx.filter((e) => e.name === 'wall_hit' && e.x === site.sourceX && e.y === site.sourceY).length;
     expect(n).toBeGreaterThanOrEqual(2);
     expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
   });
@@ -277,7 +277,7 @@ describe('手作業の音と向き', () => {
     const site = g.world.sites.find((s) => s.source)!;
     g.siteState[site.id].lordDownDay = g.clock.day;
     g.siteState[site.id].guardDay = g.clock.day;
-    const f = g.world.altarFront(site);
+    const f = g.world.sourceFront(site);
     teleport(g, f.x, f.y);
     g.undead = g.undead.filter((u) => u.leash !== site.id);
     expect(Ex.canBreakAltar(g, site)).toBe(true);

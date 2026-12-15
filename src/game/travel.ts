@@ -125,7 +125,7 @@ export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   else g.addChronicle(text, 'good');
 }
 
-/** 聖都に着いた：門前に身を寄せる（聖都は迎え入れ、空いた家を得るまで門前で暮らす。設計書 §54）。 */
+/** 聖都に着いた：門前に身を寄せる（聖都は迎え入れ、空いた家を得るまで門前で暮らす。設計書 §55）。 */
 function joinHoly(g: Game, r: Resident, s: Settlement, how: string): void {
   const t = r.trip;
   r.trip = null;
@@ -151,7 +151,7 @@ function residentsAccept(g: Game, s: Settlement): boolean {
 function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
   const t = r.trip!;
   t.waitAt = undefined;
-  // 聖都も迎え入れる（§54）。
+  // 聖都も迎え入れる（§55）。
   const near = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
   // 人狼と疑われて追い出された集落へは、ほかに行く先があれば向かわない（設計書 §28）。
   const open = near.filter((o) => !r.banishedFrom?.includes(o.id));
@@ -205,7 +205,7 @@ function arrive(g: Game, r: Resident): void {
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
   if (s.holy) {
-    // 門前で家を待つ人がいっぱいなら、ほかを当たる（§54）。
+    // 門前で家を待つ人がいっぱいなら、ほかを当たる（§55）。
     if (Holy.gateFull(g, s)) { moveOn(g, r, s); return; }
     join(g, r, s, `${s.name}にたどり着いた。`);
     return;
@@ -379,7 +379,7 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen && !s.holy);
   if (!living.length) return null;
-  // 聖都を目指す流れ者もいる（聖都は迎え入れる。§54）。生き残りの集落が一つもない世界の流れ者は、廃村へ向かう（§30）。
+  // 聖都を目指す流れ者もいる（聖都は迎え入れる。§55）。生き残りの集落が一つもない世界の流れ者は、廃村へ向かう（§30）。
   const to = g.rng.pick([...living, ...g.settlements.filter((s) => s.holy)]);
   for (let t = 0; t < 30; t++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(900, 1700);
@@ -532,7 +532,7 @@ function stopAtBank(g: Game, r: Resident): void {
 function giveUp(g: Game, r: Resident): void {
   const t = r.trip!;
   t.stuck = undefined;
-  // 聖都も、流れ者と移り住む人を迎える（§54）。開拓者は聖都に身を寄せない。
+  // 聖都も、流れ者と移り住む人を迎える（§55）。開拓者は聖都に身を寄せない。
   const reach = (o: Settlement | undefined): o is Settlement => !!o && !o.fallen && !(o.holy && t.kind === 'pioneer') && canReach(g, r.x, r.y, o);
   const home = g.settlement(t.from);
   // 行商人は、荷を届けに行く途中なら家へ戻る。
@@ -789,7 +789,7 @@ function ruinMiasma(g: Game, s: Settlement): number {
 /** 廃村の跡に祭壇が立っているか。 */
 export function ruinAltar(g: Game, s: Settlement): boolean {
   const site = ruinSite(g, s);
-  return !!site && Miasma.altarUp(g, site);
+  return !!site && Miasma.sourceUp(g, site);
 }
 
 /** 家のない主人公が、この廃村の中にいるか（住み直す仲間に数える）。 */

@@ -35,7 +35,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
     const m = Birth.memories(g, kid);
-    expect(m.some((l) => l.text === `父の${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
+    expect(m.some((l) => l.text === `父の${hero.name}が、${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('縁のない前の主人公は、名前（騎士なら「騎士◯◯」）で出る', () => {
@@ -47,7 +47,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     g.clock.day = 40;
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: true } });
-    expect(Birth.memories(g, other).some((l) => l.text === `騎士${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
+    expect(Birth.memories(g, other).some((l) => l.text === `騎士${hero.name}が、${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('同じ年なら、家族の出来事が世界の出来事より先に選ばれる', () => {
@@ -174,7 +174,7 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     const site = g.world.sites[0];
     g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
     Review.continueAs(g, hero, kid);
-    expect(kid.record.some((e) => e.text === `父の${hero.name}が、${Miasma.altarAt(site)}を${Miasma.quell(site).did}。`)).toBe(true);
+    expect(kid.record.some((e) => e.text === `父の${hero.name}が、${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}。`)).toBe(true);
   });
 
   test('世界で暮らしてきた人を継ぐと、これまでは本当に記した行と年の順に並び、本当の務めと食い違う行は入らない', () => {

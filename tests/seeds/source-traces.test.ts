@@ -13,7 +13,7 @@ test('疫病・群れ・大火・飢え・見捨てられたで落ちた廃村�
     for (const s of w.sites) {
       const c = s.source?.cause;
       if (!c || s.source?.core === 'chapel') continue;
-      const near = w.sceneItems.filter((it) => it.scene === SCENE[c] && it.site === s.id && Math.hypot(it.x - s.altarX, it.y - s.altarY) < 160);
+      const near = w.sceneItems.filter((it) => it.scene === SCENE[c] && it.site === s.id && Math.hypot(it.x - s.sourceX, it.y - s.sourceY) < 160);
       if (!near.length) missing.push(`${sd}:${s.name}（${c}/${s.source!.core}）`);
       if (c === 'abandoned') {
         abandoned++;

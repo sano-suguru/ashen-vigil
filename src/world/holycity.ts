@@ -4,10 +4,12 @@
 // 大きい物から順に決める：市壁の輪（地形に沿って少し歪む）→ 門（街道の来る向き）→ 破られた壁 → 聖域（大聖堂と墓所）→
 // 大聖堂前の広場 → 参道と通り → 市の広場 → 塞がれた通り → 通りに面した家並み → 残りの区画を埋める家。
 // 焼け・崩れは、破れ目と市の広場から広がった火の跡で決める（§15 の 5）。
+import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import type { BuildingType } from '../game/types';
 import { type Seg, segDistance } from './place';
 import { HOLY_DECK } from '../game/constants';
+const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 
 export interface CityPiece {
   type: BuildingType;
@@ -72,8 +74,12 @@ interface Box { x: number; y: number; rot: number; hw: number; hd: number }
 
 /** 回した長方形どうしが重なるか（分離軸）。 */
 function overlap(a: Box, b: Box, margin: number): boolean {
-  const axes = [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2];
   const dx = b.x - a.x, dy = b.y - a.y;
+  // 遠い箱は軸を調べずに離れているとする。a の二つの軸のどちらかは中心どうしの向きと 45° 以内なので、中心の距離が
+  // √2 ×（外接円の半径の和＋余白）より遠ければ、その軸で必ず離れて見える（町じゅうの箱と比べるので、ほとんどがここで済む）。
+  const reach = Math.sqrt(a.hw * a.hw + a.hd * a.hd) + Math.sqrt(b.hw * b.hw + b.hd * b.hd) + margin;
+  if (dx * dx + dy * dy > 2 * reach * reach) return false;
+  const axes = [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2];
   for (const ang of axes) {
     const ux = Math.cos(ang), uy = Math.sin(ang);
     const proj = (o: Box) => {
@@ -98,7 +104,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const p1 = rng.range(0, TAU), p2 = rng.range(0, TAU);
   const rAt = (a: number) => R * (1 + 0.05 * Math.sin(2 * a + p1) + 0.035 * Math.sin(3 * a + p2));
   const at = (a: number, k = 1) => ({ x: cx + Math.cos(a) * rAt(a) * k, y: cy + Math.sin(a) * rAt(a) * k });
-  const inside = (x: number, y: number, pad: number) => Math.hypot(x - cx, y - cy) < rAt(Math.atan2(y - cy, x - cx)) - pad;
+  const inside = (x: number, y: number, pad: number) => hypot(x - cx, y - cy) < rAt(Math.atan2(y - cy, x - cx)) - pad;
 
   // 市壁の線を細かく取り、長さに沿って区画を並べる。
   const N = 720;
@@ -106,7 +112,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const cum = [0];
   for (let i = 1; i <= N; i++) {
     const a = wall[i - 1], b = wall[i % N];
-    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, b.y - a.y));
+    cum.push(cum[i - 1] + hypot(b.x - a.x, b.y - a.y));
   }
   const perim = cum[N];
   const along = (s: number) => {
@@ -127,7 +133,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     let best = 0, bd = 1e9;
     const g = at(a);
     for (let i = 0; i < N; i++) {
-      const d = Math.hypot(wall[i].x - g.x, wall[i].y - g.y);
+      const d = hypot(wall[i].x - g.x, wall[i].y - g.y);
       if (d < bd) { bd = d; best = i; }
     }
     return cum[best];
@@ -156,7 +162,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const b = at(breachA);
     let best = 0, bd = 1e9;
     for (let i = 0; i < N; i++) {
-      const d = Math.hypot(wall[i].x - b.x, wall[i].y - b.y);
+      const d = hypot(wall[i].x - b.x, wall[i].y - b.y);
       if (d < bd) { bd = d; best = i; }
     }
     return cum[best];
@@ -322,7 +328,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   /** 死者の野：破れ目から聖域の裏までの焼けた区画（都の真ん中から見て破れ目の向きの扇）。通りも家も戻らなかった。 */
   const DEAD_HALF = 0.6;
   const deadField = (x: number, y: number, pad: number) => {
-    const a = Math.atan2(y - cy, x - cx), r = Math.hypot(x - cx, y - cy);
+    const a = Math.atan2(y - cy, x - cx), r = hypot(x - cx, y - cy);
     const off = Math.abs(Math.atan2(Math.sin(a - breachA), Math.cos(a - breachA)));
     return off < DEAD_HALF - pad / Math.max(r, 1) && !inPrecinct(x, y, -(30 + pad)) && inside(x, y, 40 + pad);
   };
@@ -335,7 +341,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         free('tomb', p.x, p.y, doorRot(main), rng.int(4, 7), 3); // 台の上は聖者の棺（人の墓は下の町の死者の野に）
       }
     // 外の墓所：聖域の台に沿う弧の列で、台の外から都の壁へ。ところどころ空ける（掘りかけ・崩れた所）。
-    const far = Math.hypot(HU, HV);
+    const far = hypot(HU, HV);
     for (let r = HV + 30 + tl.d / 2; r < R * 1.2; r += tl.d + 5) {
       for (let a = towardBreach - 1.2; a <= towardBreach + 1.2; a += (tl.w + 5) / r) {
         const p = polar(a, r);
@@ -400,7 +406,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   })();
   {
     const pts = paths[0].pts, cumP = [0];
-    for (let i = 1; i < pts.length; i++) cumP.push(cumP[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    for (let i = 1; i < pts.length; i++) cumP.push(cumP[i - 1] + hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const len = cumP[cumP.length - 1];
     let pair = 0;
     for (let t = 80; t < len - plazaR * 0.2 - 30; t += 54, pair++) {
@@ -419,7 +425,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const squares = [{ x: P.x, y: P.y, r: plazaR }, Mk];
   const onStreet = (x: number, y: number, pad: number) =>
     streets.some((st) => segDistance(x, y, st) < STREET_HALF + pad) || avenue.some((st) => segDistance(x, y, st) < AVENUE_HALF + pad) ||
-    lane.some((st) => segDistance(x, y, st) < LANE_HALF + pad) || squares.some((q) => Math.hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6) || belowStair(x, y);
+    lane.some((st) => segDistance(x, y, st) < LANE_HALF + pad) || squares.some((q) => hypot(x - q.x, y - q.y) < q.r + pad) || inPrecinct(x, y, -pad - 6) || belowStair(x, y);
   /** 広場 q の中心から r0..r1（広場の半径の割合）の所に火刑台を置く。通りの筋（広場を抜けて歩く所）からは外す。 */
   const pyreAt = (q: { x: number; y: number; r: number }, v: number, r0: number, r1: number) => {
     const pl = env.lot('pyre', v);
@@ -437,7 +443,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const sa = Math.atan2(gates[1].y - Mk.y, gates[1].x - Mk.x);
     const hl = env.lot('markethall');
     const edge = (b: Box) => { const c = corners(b); return [...c, ...c.map((q, i) => ({ x: (q.x + c[(i + 1) % 4].x) / 2, y: (q.y + c[(i + 1) % 4].y) / 2 })), { x: b.x, y: b.y }]; };
-    const clear = (b: Box, pad: number) => edge(b).every((c) => !allStreets.some((st) => segDistance(c.x, c.y, st) < STREET_HALF + pad) && !inPrecinct(c.x, c.y, -12) && !belowStair(c.x, c.y) && Math.hypot(c.x - P.x, c.y - P.y) > plazaR) && !boxes.some((o) => overlap(o, b, 6));
+    const clear = (b: Box, pad: number) => edge(b).every((c) => !allStreets.some((st) => segDistance(c.x, c.y, st) < STREET_HALF + pad) && !inPrecinct(c.x, c.y, -12) && !belowStair(c.x, c.y) && hypot(c.x - P.x, c.y - P.y) > plazaR) && !boxes.some((o) => overlap(o, b, 6));
     const first = rng.chance(0.5) ? 1 : -1;
     let na = sa + (Math.PI / 2) * first;
     hall: for (const back of [-6, 10, 26, 42, -30, -45, -60])
@@ -456,7 +462,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
         for (const side of [-1, 1]) {
           const a = aM + k * (Mk.r + hl.w / 2 + 6) / (RING * R);
           const p = at(a, RING), q = at(a + 0.001, RING);
-          const L = Math.hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / L, ty = (q.y - p.y) / L;
+          const L = hypot(q.x - p.x, q.y - p.y) || 1, tx = (q.x - p.x) / L, ty = (q.y - p.y) / L;
           // 通りの法線を都の外向きにそろえる。side=-1 は内側（聖域の側）、1 は外側（市壁の側）。
           let nx = -ty, ny = tx;
           if ((p.x - cx) * nx + (p.y - cy) * ny < 0) { nx = -nx; ny = -ny; }
@@ -497,14 +503,14 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   // 持ちこたえている都では、脇の門からの通りの関（入る者を確かめる）だけが残る。
   if (fallen) for (const da of [-0.85, 0.85]) {
     const a = breachA + da, p = at(a, RING), q = at(a + 0.01, RING);
-    const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-    if (!squares.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < s.r + 40)) barricadeAt(p.x, p.y, (q.x - p.x) / L, (q.y - p.y) / L);
+    const L = hypot(q.x - p.x, q.y - p.y) || 1;
+    if (!squares.some((s) => hypot(p.x - s.x, p.y - s.y) < s.r + 40)) barricadeAt(p.x, p.y, (q.x - p.x) / L, (q.y - p.y) / L);
   }
   for (const path of paths.slice(1, gates.length)) {
     const [a, b] = path.pts;
-    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const L = hypot(b.x - a.x, b.y - a.y) || 1;
     const x = (a.x + b.x) / 2 + (b.x - a.x) * 0.3, y = (a.y + b.y) / 2 + (b.y - a.y) * 0.3;
-    if (!squares.some((s) => Math.hypot(x - s.x, y - s.y) < s.r + 40)) barricadeAt(x, y, (b.x - a.x) / L, (b.y - a.y) / L);
+    if (!squares.some((s) => hypot(x - s.x, y - s.y) < s.r + 40)) barricadeAt(x, y, (b.x - a.x) / L, (b.y - a.y) / L);
   }
   for (const q of squares) {
     const rr = q.r - STREET_HALF + 2;
@@ -513,13 +519,13 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const nearestStreet = (x: number, y: number): { x: number; y: number } => {
     let best = { x: P.x, y: P.y }, bd = 1e9;
     for (const q of squares) {
-      const d = Math.hypot(x - q.x, y - q.y) - q.r;
+      const d = hypot(x - q.x, y - q.y) - q.r;
       if (d < bd) { bd = d; const k = q.r / (d + q.r); best = { x: q.x + (x - q.x) * k, y: q.y + (y - q.y) * k }; }
     }
     for (const s of allStreets) {
       const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * vx + (y - s.ay) * vy) / L2));
-      const qx = s.ax + vx * t, qy = s.ay + vy * t, d = Math.hypot(x - qx, y - qy);
+      const qx = s.ax + vx * t, qy = s.ay + vy * t, d = hypot(x - qx, y - qy);
       if (d < bd) { bd = d; best = { x: qx, y: qy }; }
     }
     return best;
@@ -569,7 +575,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     }
     gates.slice(1).forEach((g, i) => {
       const b = paths[i + 1].pts[1];
-      const L = Math.hypot(b.x - g.x, b.y - g.y) || 1;
+      const L = hypot(b.x - g.x, b.y - g.y) || 1;
       nearStreet('gibbet', { x: g.x + (b.x - g.x) * (110 / L), y: g.y + (b.y - g.y) * (110 / L) }, 0);
     });
     // 火刑台：大聖堂前の広場の縁に、組みかけの薪（落ちた日に、焼く前に町が落ちた。教会の裁き）。
@@ -602,7 +608,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   const fronts: { x: number; y: number; door: number; d: number }[] = [];
   for (const path of paths) {
     const pts = path.pts, cum = [0];
-    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const len = cum[cum.length - 1];
     const walk = (t: number) => {
       let i = 1;
@@ -643,7 +649,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const h = homeFor(x, y);
     const { d } = env.lot(h.type, h.v);
     const q = nearestStreet(x, y);
-    const sd = Math.hypot(q.x - x, q.y - y);
+    const sd = hypot(q.x - x, q.y - y);
     const face = Math.atan2(q.y - y, q.x - x);
     if (sd < STREET_HALF + d / 2 + 40) {
       const off = STREET_HALF + d / 2 + 3;

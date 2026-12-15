@@ -124,7 +124,7 @@ describe('年の出来事の名前（§27）', () => {
     expect(g.yearMarks.some((m) => m.rank === 1 && m.text === `${camp.name}が落ちた`)).toBe(true);
     const site = nearestRuin(g);
     breakAltar(g, site);
-    expect(g.yearMarks.some((m) => m.rank === 2 && m.text === `${Miasma.altarAt(site)}が${Miasma.quell(site).done}`)).toBe(true);
+    expect(g.yearMarks.some((m) => m.rank === 2 && m.text === `${Miasma.sourceTitle(site)}が${Miasma.quell(site).done}`)).toBe(true);
     const from = g.home;
     const founders = addAdults(g, from, 2);
     const s = Places.found(g, from.x + 1500, from.y, founders, from);
