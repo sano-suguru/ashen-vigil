@@ -1550,9 +1550,10 @@ export class Renderer {
         if (rng() < dt * 3 * k) this.motes.push({ x: a.x + (rng() - 0.5) * 24, y: a.y + (rng() - 0.5) * 14, z: 3, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (6 + rng() * 4) * wx.rise, life: 0, max: (4 + rng() * 3) * wx.life, kind: 'idle' });
         if (!smokeOnly && rng() < dt * 2.5 * k) this.motes.push({ x: a.x + (rng() - 0.5) * 30, y: a.y + (rng() - 0.5) * 18, z: 2, vx: (rng() - 0.5) * 8, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 0.6 + rng() * 1, kind: 'ember' });
       }
+      // 煙は炎の先の高さから上らせる。
       const rm = g.siteState[st.id]?.remains, fire = pyreFire(rm);
       if (fire <= 0 || !columnSeen(rm!.x, rm!.y, 140, 0, (hearthReach + 40) * cam.zoom)) continue;
-      for (let n = 0; n < 2; n++) if (rng() < dt * (low ? 12 : 24) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 20, y: rm!.y + (rng() - 0.5) * 10, z: 10 + 18 * fire, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
+      for (let n = 0; n < 2; n++) if (rng() < dt * (low ? 12 : 24) * Math.max(0.3, fire)) this.motes.push({ x: rm!.x + (rng() - 0.5) * 20, y: rm!.y + (rng() - 0.5) * 10, z: (st.special ? bossLook(st.special)?.scale ?? 1 : 1) * (PYRE_BED_Z + 16 * fire) + 6, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (12 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
       if (!smokeOnly && rng() < dt * (low ? 8 : 16) * fire) this.motes.push({ x: rm!.x + (rng() - 0.5) * 18, y: rm!.y + (rng() - 0.5) * 8, z: 6 + rng() * 8, vx: (rng() - 0.5) * 12, vy: (rng() - 0.5) * 8, vz: 20 + rng() * 26, life: 0, max: 0.8 + rng() * 1.4, kind: 'ember' });
     }
     // 祭壇ができる手前まで穢れた場所（設計書 §41）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
@@ -4006,40 +4007,36 @@ export class Renderer {
   }
 
   /**
-   * 主の骸を送る火。薪の枠の内側から、炎の舌をいくつも上げる。舌は根元が太く先が細い形を一段ずつ描き、外の赤・中の橙・芯の黄を重ねる。
-   * 舌の場所は枠の内側に散らし（真ん中寄りに多く、§15）、真ん中ほど高い。奥の舌から描き、手前の舌が重なる。
-   * 一つの舌は、場所ごとに違う速さで伸び縮みし、先が横へ揺れる（同じ形が並ぶと、櫛の歯に見える）。
+   * 主の骸を送る火。篝火と同じ炎（flame）を、大きくせずに薪の枠の内側へ散らして並べる。
+   * 篝火の炎は細い縦の棒を重ねた形なので、大きくすると板に見え、列に並べると櫛の歯に見える。小さいまま散らすと、炎の群れに見える。
+   * 炎の場所は枠の内側の升目から、真ん中ほど残りやすく選び（§15）、真ん中ほど大きい。奥の炎から描き、手前の炎が重なる。
+   * glow は夜の光（drawGlows）：炎ごとに小さな光を淡く重ねる（強く重ねると、炎の形が白い塊に埋もれる）。
    */
   private drawPyreFire(rm: LordRemains, time: number, fire: number, sc: number, ctx: CanvasRenderingContext2D = this.ctx, k = 1, glow = 0): void {
-    const cam = this.cam, zz = cam.zoom * k, c = Math.cos(rm.rot), sn = Math.sin(rm.rot);
-    const n = Math.round(20 * sc);
-    const tongues: { x: number; y: number; h: number; w: number; sway: number }[] = [];
-    for (let i = 0; i < n; i++) {
-      // 枠の内側（長い向き ±24・短い向き ±15）。二つの乱数の和で真ん中寄りにし、少し広げて端まで届かせる。
-      const du = clamp((hash2(i, 21) + hash2(i, 22) - 1) * 1.4, -1, 1), dw = clamp((hash2(i, 23) + hash2(i, 24) - 1) * 1.4, -1, 1);
-      const env = Math.max(0, 1 - 0.7 * (du * du + dw * dw)); // 真ん中ほど 1
-      const ph = hash2(i, 25) * 6.283, sp = 5 + hash2(i, 26) * 5;
-      const flick = 0.78 + 0.14 * Math.sin(time * sp + ph) + 0.08 * Math.sin(time * sp * 2.3 + ph * 1.7);
-      const h = (6 + 30 * env * env) * sc * (0.35 + 0.65 * fire) * flick;
-      const p = cam.toScreen(rm.x + c * du * 24 * sc - sn * dw * 15 * sc, rm.y + sn * du * 24 * sc + c * dw * 15 * sc, PYRE_BED_Z * sc + 2);
-      tongues.push({ x: p.x * k, y: p.y * k, h, w: (5 + 3 * env) * sc, sway: Math.sin(time * 3.1 + ph) * 0.18 + Math.sin(time * 7.3 + ph * 2) * 0.06 });
-    }
-    tongues.sort((p, q) => p.y - q.y);
-    // 光らせる時（glow）は、芯の黄だけを淡く重ねる。
-    const LAYERS: [number, string][] = glow > 0
-      ? [[0.7, `rgba(255,170,80,${0.35 * glow})`], [0.38, `rgba(255,220,150,${0.5 * glow})`]]
-      : [[1, 'rgba(200,72,28,0.95)'], [0.68, 'rgba(236,132,42,0.95)'], [0.38, 'rgba(255,216,124,0.95)']];
-    for (const t of tongues)
-      for (const [f0, col] of LAYERS) {
-        ctx.fillStyle = col;
-        const H = Math.max(1, Math.round(t.h * f0)), W = t.w * (0.5 + 0.5 * f0);
-        // 一段（1 単位）ずつ：上ほど細く（先は尖る）、上ほど横へ流れる。
-        for (let j = 0; j < H; j++) {
-          const f = j / H, half = Math.max(0.5, (W / 2) * (1 - f * f) * (f < 0.15 ? 0.75 + f / 0.6 : 1));
-          const off = t.sway * t.h * f * f;
-          ctx.fillRect(Math.round(t.x + (off - half) * zz), Math.round(t.y - (j + 1) * zz), Math.max(zz, Math.round(half * 2) * zz), zz);
-        }
+    const cam = this.cam, c = Math.cos(rm.rot), sn = Math.sin(rm.rot);
+    const spots: { x: number; y: number; sy: number; s: number; t: number }[] = [];
+    const nu = Math.round(3 * sc), nw = Math.round(2 * sc);
+    for (let i = -nu; i <= nu; i++)
+      for (let j = -nw; j <= nw; j++) {
+        const h = i * 31 + j;
+        const du = (i + (hash2(h, 31) - 0.5) * 0.8) / (nu + 0.4), dw = (j + (hash2(h, 32) - 0.5) * 0.8) / (nw + 0.4);
+        const env = Math.max(0, 1 - 0.8 * (du * du + dw * dw));
+        if (hash2(h, 33) > 0.35 + 0.65 * env) continue;
+        const x = rm.x + c * du * 24 * sc - sn * dw * 15 * sc, y = rm.y + sn * du * 24 * sc + c * dw * 15 * sc;
+        spots.push({ x, y, sy: cam.toScreen(x, y).y, s: (1.1 + 0.9 * env) * (0.5 + 0.5 * fire), t: time + hash2(h, 34) * 9 });
       }
+    spots.sort((p, q) => p.sy - q.sy);
+    const z = PYRE_BED_Z * sc + 2;
+    if (glow <= 0) { for (const f of spots) this.flame(f.x, f.y, z, f.t, f.s); return; }
+    for (const f of spots) {
+      const q = cam.toScreen(f.x, f.y, z + 4), r = cam.zoom * k * 7 * f.s, x = q.x * k, y = q.y * k;
+      const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, `rgba(255,200,120,${0.22 * glow})`);
+      grd.addColorStop(0.3, `rgba(255,200,120,${0.1 * glow})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
   }
 
   /** 主の骸に火が付いた時、骸の場所の鴉が羽ばたいて飛び去る（since は火が付いてからの秒）。 */
