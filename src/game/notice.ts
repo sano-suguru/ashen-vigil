@@ -38,7 +38,7 @@ const LOUD: Partial<Record<UndeadKind, number>> = {
   wraith: 0.55, dog: 0.6, werewolf: 0.6, hanged: 0.6, worm: 0.75,
 };
 /** いつも見せる者：祭壇の主は自分から挑む相手、穢れの樹は攻めている間だけ姿が出る（§28）。 */
-const ALWAYS: Partial<Record<UndeadKind, true>> = { altarlord: true, tree: true };
+const ALWAYS: Partial<Record<UndeadKind, true>> = { sourcelord: true, tree: true };
 
 /** この亡者に、いま誰かが気づいているか（描画が輪郭と体力バーを出すかに使う）。 */
 export function known(g: Game, u: Undead): boolean {

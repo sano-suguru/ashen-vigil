@@ -176,7 +176,7 @@ describe('敵に気づく', () => {
 
   test('祭壇の主はいつも見える', () => {
     const { g } = field(true);
-    const u = foe(g, 'altarlord', Math.PI, 300);
+    const u = foe(g, 'sourcelord', Math.PI, 300);
     expect(Notice.known(g, u)).toBe(true);
   });
 

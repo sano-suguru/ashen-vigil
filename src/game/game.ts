@@ -123,7 +123,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 82;
+export const SAVE_VERSION = 84;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -841,7 +841,7 @@ export class Game {
 
   /** 柵の輪の区画 i の位置（lv は輪の段。既定はいまの輪）。 */
   ringPos(s: Settlement, i: number, lv = ringLv(s)): { x: number; y: number; rot: number } {
-    const a = segAngle(i, lv), r = ringR(s, lv);
+    const a = segAngle(s, i, lv), r = ringR(s, lv);
     return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, rot: a + Math.PI / 2 };
   }
 

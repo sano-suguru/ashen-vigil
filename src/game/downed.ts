@@ -212,7 +212,7 @@ function residentDies(g: Game, r: Resident, cause: string): void {
 const DEATH_OF: Record<string, string> = {
   zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた',
   worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
-  altarlord: '祭壇の主に打ち倒された', wraith: '死霊に命を啜られた',
+  sourcelord: '祭壇の主に打ち倒された', wraith: '死霊に命を啜られた',
 };
 /** 倒れたまま死んだ時の死因。bled は血を流し尽くした（倒れている間に打たれたのは、ふつうの死因のまま）。 */
 export function causeOf(by: string, bled: boolean): string {
