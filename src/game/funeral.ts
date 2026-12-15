@@ -500,7 +500,7 @@ export function epitaph(g: Game, id: number): string {
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
-  return `${fullName(r)}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
+  return `${fullName(r)}　${(r.role && r.age >= 15 ? undefined : WORK_OF[r.age < 15 ? 'child' : r.job]) ?? personLabel(r.age, r.job, r.sex, r.role)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
 }
 
 const WORK_OF: Record<string, string> = {
@@ -607,7 +607,7 @@ export function risenName(g: Game, rid: number | undefined): string | null {
 
 /** 住民の仕事の名（墓碑の言葉に使う）。 */
 export function jobWord(r: Resident): string {
-  return JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex);
+  return (r.role ? '' : JOB_NAMES[r.job]) || personLabel(r.age, r.job, r.sex, r.role); // 聖都の住民は役目の名で
 }
 
 /** 沼の水たまりの近くか（溺れ屍が現れる所）。 */

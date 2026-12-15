@@ -158,8 +158,8 @@ export function knightCorpseFigure(step: number): Sprite {
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
-const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.garb ?? ''}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}`;
+const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...(l.garb ? { garb: l.garb } : {}), ...extra });
 
 /** 傷の姿（§40）：深手（前かがみ）と包帯。 */
 export interface Wound { hurt?: boolean; bandage?: boolean }
