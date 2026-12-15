@@ -46,7 +46,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { sourceUp } from './miasma';
-import { ringBell } from './settlement';
+import { ringBell, nearestSettlement } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
@@ -251,11 +251,20 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
 
+function inWorld(x: number, y: number): boolean {
+  return x >= 8 && y >= 8 && x <= WORLD_W - 8 && y <= WORLD_H - 8;
+}
+
 /** 足元が塞がった屍者が踏み出せるか：世界の内で、柵・石壁・門でなければ、塞がったマスへも踏み出せる。 */
 function trappedStep(g: Game, x: number, y: number): boolean {
-  if (x < 8 || y < 8 || x > WORLD_W - 8 || y > WORLD_H - 8) return false;
+  if (!inWorld(x, y)) return false;
   const v = g.world.nav[g.world.cellOf(x, y)];
   return v !== N_WALL && v !== N_GATE;
+}
+
+/** 屍者が (x, y) へ踏み出せるか。柵の上からは、厚い壁（隣のマスも壁）でも外へ歩いて降りる。 */
+function stepOk(g: Game, u: Undead, x: number, y: number, onWall: boolean, trapped: boolean): boolean {
+  return onWall ? inWorld(x, y) : trapped ? trappedStep(g, x, y) : passable(g, u, x, y);
 }
 
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
@@ -267,15 +276,25 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   // 足元が塞がった（水が上がった・物が建った）時は、どの向きへの一歩も断られて閉じ込められるので、いちばん近い立てるマスへ向きを変え、
   // 出るまでは塞がったマスも歩ける。行き先へ向かったままだと、増水した川をそのまま渡り切ってしまう。
   // 柵・石壁と門だけは越えない（屍者は柵を破って入る。塞がったマスに立つだけで、柵をすり抜けて内へ入れてしまわないように）。
-  const trapped = !fly && w.nav[w.cellOf(u.x, u.y)] !== N_FREE;
-  if (trapped) {
+  const foot = fly ? N_FREE : w.nav[w.cellOf(u.x, u.y)], trapped = foot !== N_FREE;
+  // 直した柵・石壁・門の上に立っていたら（直した時にそこにいた）、集落の真ん中から離れる向きへ、柵の外へ降りる
+  // （直した柵が、内へ入る抜け道にならないように。屍者が内へ入るのは、柵を破った時だけ）。
+  const onWall = foot === N_WALL || foot === N_GATE;
+  if (onWall) {
+    const s = nearestSettlement(g, u.x, u.y, (o) => !o.fallen), len = Math.hypot(dx, dy);
+    if (s && len > 0) {
+      const d = Math.hypot(u.x - s.x, u.y - s.y) || 1;
+      dx = ((u.x - s.x) / d) * len;
+      dy = ((u.y - s.y) / d) * len;
+    }
+  } else if (trapped) {
     // 柵・石壁の向こうのマスは選ばない（越えられず、突き当たって止まる）。近くに立てるマスがなければ動かない（行き先へ向かうと、広く塞がった所を渡り切る）。
     const o = outward(w, u.x, u.y, dx, dy);
     if (o) [dx, dy] = o; else dx = dy = 0;
   }
   let wet = false; // 水際で止められた（壁ではなく）
-  if (dx !== 0 && (trapped ? trappedStep(g, u.x + dx, u.y) : passable(g, u, u.x + dx, u.y))) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
-  if (dy !== 0 && (trapped ? trappedStep(g, u.x, u.y + dy) : passable(g, u, u.x, u.y + dy))) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
+  if (dx !== 0 && stepOk(g, u, u.x + dx, u.y, onWall, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
+  if (dy !== 0 && stepOk(g, u, u.x, u.y + dy, onWall, trapped)) { if (fly || trapped || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }
   // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
   if (!moved && wet) {
     const s = w.shoreSlide(u.x, u.y, dx, dy);

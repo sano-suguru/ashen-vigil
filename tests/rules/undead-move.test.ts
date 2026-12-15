@@ -82,4 +82,20 @@ describe('屍者の歩み', () => {
     run(g, 4, { each: () => { z.burnT = 0; } });
     expect(Math.hypot(z.x - p.x, z.y - p.y)).toBeLessThan(1);
   });
+
+  test('直した柵の上に立っていた屍者は、行き先（集落の内）ではなく、柵の外へ降りる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const z = g.spawnUndead('zombie', p.x, p.y, -1);
+    z.sid = g.home.id; // 集落は西
+    // 足元の縦一列を柵にする（直した柵の上に立っている）。厚い壁でも降りられるよう、東の隣の列も柵にする。
+    const c = g.world.cellOf(z.x, z.y);
+    for (let dy = -4; dy <= 4; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_WALL; }
+    let out: { x: number } | null = null;
+    run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
+    expect(out, '柵から降りた').toBeTruthy();
+    expect(out!.x).toBeGreaterThan(p.x);
+  });
 });
