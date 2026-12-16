@@ -767,8 +767,9 @@ export function startKnight(g: Game): Resident {
   const k = g.body;
   const r = g.makeResident(s.id, sex, 25, 'knight', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
   r.skills = { ...r.skills, fight: 25 };
-  // 誓う前のことは、年齢の問いとしてはもう過ぎた物として。
-  r.answers = [5, 15].map((x) => ({ age: x, q: '', a: '（覚えていない）' }));
+  // 開発とテストの始まりなので、生まれの問いは問わない（§26 K）。
+  r.answers = [{ age: 5, q: '', a: '' }];
+  r.purpose = 'duty';
   g.note(r, `${s.name}の焼け残った聖堂で誓いを立て、騎士となった。`);
   Residents.assignHomes(g, s);
   Hero.possess(g, r, false);

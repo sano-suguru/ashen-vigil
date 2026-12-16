@@ -7,7 +7,8 @@ import * as Hero from '../../src/game/hero';
 import * as Oath from '../../src/game/oath';
 import * as Events from '../../src/game/events';
 import type { BirthKind } from '../../src/game/types';
-import { SEED, run, toDusk, newGame, addAdults } from '../helpers/game';
+import { SEED, run, toDusk, newGame, addAdults, reload } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
 import { B_SWAMP, B_HIGH, B_FARM } from '../../src/world/terrain';
 import { AGE_DAYS } from '../../src/game/time';
 
@@ -210,5 +211,114 @@ describe('生まれる前に亡くなった人の死に方（§15 の 5）', () 
     const g = newGame();
     const rng = new Rng(3);
     for (let i = 0; i < 200; i++) expect(Birth.pastCause(g, g.home, 2, rng, ALL)).not.toBe('産褥で死んだ');
+  });
+});
+
+describe('生まれの候補（§26 A）', () => {
+  /** 候補を待つ世界（主人公はまだいない）。 */
+  function waiting(seed = SEED, first = false): Game {
+    return new Game(seed, undefined, { birth: 'choose', first });
+  }
+
+  test('候補を待つ世界には、まだ主人公がいない', () => {
+    const g = waiting();
+    expect(Hero.heroOf(g)).toBeUndefined();
+    expect(g.life.lives).toEqual([]);
+  });
+
+  test('候補を作っても世界は変わらず、何度作っても同じ顔ぶれになる', () => {
+    const g = waiting();
+    const before = JSON.stringify(g.save());
+    const a = Birth.firstCandidates(g);
+    expect(JSON.stringify(g.save())).toBe(before);
+    const b = Birth.firstCandidates(g);
+    expect(b.map((c) => c.card)).toEqual(a.map((c) => c.card));
+  });
+
+  test('候補は三、四人で、向きが重ならないように出る。務めは向きに合う', () => {
+    for (const seed of [SEED, 7, 21]) {
+      const cs = Birth.firstCandidates(waiting(seed));
+      expect(cs.length).toBeGreaterThanOrEqual(3);
+      expect(cs.length).toBeLessThanOrEqual(4);
+      expect(new Set(cs.map((c) => c.lean)).size).toBeGreaterThanOrEqual(3);
+      for (const c of cs) {
+        if (c.lean === 'fight') expect(c.job).toBe('watchman');
+        if (c.lean === 'carry') expect(c.job).toBe('peddler');
+        if (c.lean === 'rite' && c.job) expect(['gravekeeper', 'exorcist', 'bellringer', 'priest']).toContain(c.job);
+      }
+    }
+  });
+
+  test('選んだ候補は、見せた人と同じ人として生まれ、主人公になる', () => {
+    const g = waiting();
+    const cs = Birth.firstCandidates(g);
+    const c = cs[cs.length - 1];
+    const r = Birth.beginAs(g, c);
+    expect(Hero.heroOf(g)).toBe(r);
+    expect(r.name).toBe(c.card.name);
+    expect(r.sid).toBe(c.sid);
+    expect(Math.floor(r.age)).toBe(c.card.age);
+    expect(r.birth).toBe(c.kind);
+    if (c.job) expect(r.job).toBe(c.job);
+    expect(g.life.lives).toEqual([r.id]);
+  });
+
+  test('初めて遊ぶ時は、よくある生まれだけ。村を育てる向きの一人に、柵と騎士のいる集落で印が付く', () => {
+    for (const seed of [SEED, 7, 21]) {
+      const g = waiting(seed, true);
+      const cs = Birth.firstCandidates(g);
+      expect(cs.every((c) => c.card.rarity === 'common')).toBe(true);
+      expect(cs.every((c) => c.age >= 18 && c.age <= 25)).toBe(true);
+      const marked = cs.filter((c) => c.mark);
+      expect(marked.length).toBe(1);
+      expect(marked[0].lean).toBe('tend');
+      const s = g.settlement(marked[0].sid)!;
+      expect(Oath.knightsOf(g, s).length).toBeGreaterThan(0);
+      expect(g.bOf(s).some((b) => b.type === 'palisade' && b.progress >= 1)).toBe(true);
+    }
+  });
+
+  test('たまに・まれな生まれは、一つの画面に一人まで。二度目からは時々混ざる', () => {
+    let odd = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const cs = Birth.firstCandidates(waiting(seed));
+      const n = cs.filter((c) => c.card.rarity !== 'common').length;
+      expect(n).toBeLessThanOrEqual(1);
+      expect(cs.some((c) => c.mark)).toBe(false);
+      odd += n;
+    }
+    expect(odd).toBeGreaterThan(0);
+    expect(odd).toBeLessThan(12);
+  });
+
+  test('候補どうしで名前が重ならない', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const cs = Birth.firstCandidates(waiting(seed));
+      expect(new Set(cs.map((c) => c.card.name)).size).toBe(cs.length);
+    }
+  });
+
+  test('死んだ後の「生まれを選ぶ誰か」の候補は、読み込み直しても同じ。選ぶと一生が続く', () => {
+    const g = born('farmer');
+    const dead = Hero.heroOf(g)!;
+    Residents.die(g, dead, '老衰');
+    expect(g.lifeOver).not.toBeNull();
+    const a = Birth.laterCandidates(g);
+    expect(a.length).toBeGreaterThanOrEqual(3);
+    const b = Birth.laterCandidates(reload(g));
+    expect(b.map((c) => c.card)).toEqual(a.map((c) => c.card));
+    const r = Birth.beginAs(g, a[0]);
+    expect(g.lifeOver).toBeNull();
+    expect(Hero.heroOf(g)).toBe(r);
+    expect(g.life.lives).toEqual([dead.id, r.id]);
+    expect(r.name).toBe(a[0].card.name);
+  });
+
+  test('くじで始める世界（画面のない道具）は、候補の一人として生まれる', () => {
+    const g = born('lottery');
+    const r = Hero.heroOf(g)!;
+    expect(r).toBeDefined();
+    const cs = Birth.firstCandidates(waiting());
+    expect(cs.map((c) => c.card.name)).toContain(r.name);
   });
 });

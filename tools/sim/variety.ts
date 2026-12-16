@@ -104,15 +104,15 @@ let livesN = 0;
 for (const seed of seeds.slice(0, 8)) {
   const g = new Game(seed, undefined, { birth: 'lottery' });
   const r = Hero.heroOf(g)!;
+  // 生まれの問い（§26 K）は始める時だけ。答えはシードで散らす。15 歳で始まった人生は、続けて分かれ道。
+  Milestones.answer(g, r, Milestones.memoryQuestion(g, r), seed % 4);
+  Milestones.answer(g, r, Milestones.purposeQuestion(g, r), (seed >> 2) % 4);
+  if (r.age < 16 && r.job !== 'knight') { const cs = Events.pathChoices(g, r); Events.choosePath(g, r, cs[seed % cs.length]); if (r.job === 'none') Flow.setHeroJob(g, 'gatherer'); }
   for (let guard = 0; guard < 40 && r.alive; guard++) {
     const p = Hero.restPlace(g);
     if (p) { g.body.x = p.x; g.body.y = p.y; }
     g.life.flowDay = -99;
     const f = Flow.run(g, 5);
-    if (f.stop?.kind === 'milestone') {
-      Milestones.answer(g, r, Milestones.questionFor(g, r, f.stop.age!), (seed + f.stop.age!) % 3);
-      if (f.stop.age === 15 && r.job !== 'knight') { const cs = Events.pathChoices(g, r); Events.choosePath(g, r, cs[seed % cs.length]); if (r.job === 'none') Flow.setHeroJob(g, 'gatherer'); }
-    }
     if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
     if (f.stop?.kind === 'oldage') { while (r.alive && g.clock.day <= (g.life.lastDay ?? g.clock.day)) g.update(5, null); }
   }

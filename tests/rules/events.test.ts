@@ -8,6 +8,8 @@ import * as Milestones from '../../src/game/milestones';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Flow from '../../src/game/flow';
+import * as Skills from '../../src/game/skills';
+import * as Review from '../../src/game/review';
 import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
 import { inRing, chapelOf } from '../../src/game/settlement';
 import { PROWLING } from '../../src/game/constants';
@@ -32,37 +34,78 @@ function livingParent(g: Game): Resident {
   return m;
 }
 
-describe('年齢の問い（§26 K1）', () => {
-  test('年を取って節目の年齢になると問いが待つ。答えは記録と「何を大事にするか」に残る', () => {
+describe('生まれの問い（§26 K）', () => {
+  test('始めた人は二つの問いを待つ。古い記憶が先、答えると何のために生きるか', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    expect(Events.pendingMilestone(g)).toBeNull();
-    r.age = 15;
-    expect(Events.pendingMilestone(g)).toBe(15);
-    const q = Milestones.questionFor(g, r, 15);
-    expect(q.choices.length).toBeGreaterThanOrEqual(2);
+    r.answers = [];
+    r.purpose = undefined;
+    expect(Milestones.pendingQuestion(g)).toBe('memory');
+    Milestones.answer(g, r, Milestones.memoryQuestion(g, r), 1);
+    expect(Milestones.pendingQuestion(g)).toBe('purpose');
+    const q = Milestones.purposeQuestion(g, r);
     expect(q.choices.some((c) => c.label.includes(g.settlement(r.sid)!.name))).toBe(true);
     Milestones.answer(g, r, q, 1);
-    expect(Events.pendingMilestone(g)).toBeNull();
-    expect(r.values?.duty).toBe(1);
-    expect(r.record.some((n) => n.text.includes('15歳の問い'))).toBe(true);
+    expect(Milestones.pendingQuestion(g)).toBeNull();
+    expect(r.values?.duty).toBe(2);
+    expect(r.record.some((n) => n.text.includes('何のために生きる？'))).toBe(true);
   });
 
-  test('問いの選択肢は、その人の一生で本当にあったこと（家族の名）から作る', () => {
+  test('古い記憶は向き一つに一つで、答えた技が伸びやすくなる', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const q = Milestones.memoryQuestion(g, r);
+    expect(q.choices.map((c) => c.lean).sort()).toEqual(['carry', 'fight', 'rite', 'tend']);
+    const i = q.choices.findIndex((c) => c.lean === 'rite');
+    const before = Skills.aptitude(r, 'rite');
+    Milestones.answer(g, r, q, i);
+    expect(Skills.aptitude(r, 'rite')).toBeCloseTo(before * 1.5);
+  });
+
+  test('村を育てる向きの記憶は、親の仕事から作る', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.sex === 'f')!;
-    expect(Milestones.questionFor(g, r, 5).choices[0].label).toContain(mom.name);
+    const dad = r.parents.map((id) => g.resident(id)).find((p) => p?.sex === 'm')!;
+    const tend = Milestones.memoryQuestion(g, r).choices.find((c) => c.lean === 'tend')!;
+    expect(tend.label.includes(mom.name) || tend.label.includes(dad.name)).toBe(true);
   });
 
-  test('これまでを記した後に答えた 5 歳の問いも、記録では年の順に並ぶ', () => {
+  test('守るためなら補強した盾、祈りのためなら薬草を持って始める', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    expect(r.record.some((n) => (n.age ?? 0) > 5)).toBe(true);
-    Milestones.answer(g, r, Milestones.questionFor(g, r, 5), 0);
-    const ages = r.record.map((n) => n.age ?? 0);
-    expect(ages).toEqual(ages.slice().sort((a, b) => a - b));
-    expect(r.record.some((n) => n.text.includes('5歳の問い'))).toBe(true);
+    g.body.gear.shield = 0;
+    const q = Milestones.purposeQuestion(g, r);
+    Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'shield'));
+    expect(g.body.gear.shield).toBe(1);
+    const herb = g.body.carrying.herb ?? 0;
+    Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'herb'));
+    expect(g.body.carrying.herb).toBe(herb + Milestones.GIFT_HERBS);
+  });
+
+  test('家族のためなら、別の集落に暮らす年の近い人と縁ができ、続ける人の一覧に出る', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const other = g.settlements.find((s) => s.id !== r.sid && !s.fallen && !s.holy)!;
+    const friend = g.makeResident(other.id, 'f', Math.floor(r.age), 'gatherer', 'founder', other.x, other.y);
+    for (const o of g.residents) if (o !== friend && o.sid !== r.sid) o.age = Math.max(o.age, r.age + 10);
+    const q = Milestones.purposeQuestion(g, r);
+    Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'kinBond'));
+    expect(r.bondId).toBe(friend.id);
+    expect(friend.record.some((n) => n.text.includes(r.name))).toBe(true);
+    Residents.die(g, r, '老衰');
+    expect(Review.successors(g, r).some((c) => c.kind === 'bond' && c.rid === friend.id)).toBe(true);
+  });
+
+  test('縁にできる人がいなければ、代わりの持ち物で始める', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    for (const o of g.residents) if (o !== r) { o.job = o.job === 'peddler' ? 'farmer' : o.job; o.origin = 'founder'; }
+    const food = g.body.carrying.food ?? 0;
+    const q = Milestones.purposeQuestion(g, r);
+    Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'farBond'));
+    expect(r.bondId).toBeUndefined();
+    expect(g.body.carrying.food).toBe(food + Milestones.GIFT_FOOD);
   });
 
   test('答えの行も、記録の上限を超えない（最初の行は残す）', () => {
@@ -70,9 +113,18 @@ describe('年齢の問い（§26 K1）', () => {
     const r = Hero.heroOf(g)!;
     const first = r.record[0];
     while (r.record.length < 60) r.record.push({ day: g.clock.day, age: Math.floor(r.age), text: '暮らした。' });
-    Milestones.answer(g, r, Milestones.questionFor(g, r, 5), 0);
+    Milestones.answer(g, r, Milestones.memoryQuestion(g, r), 0);
     expect(r.record.length).toBe(60);
     expect(r.record[0]).toBe(first);
+  });
+
+  test('これまでを記した後に答えた古い記憶も、記録では年の順に並ぶ', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    expect(r.record.some((n) => (n.age ?? 0) > 5)).toBe(true);
+    Milestones.answer(g, r, Milestones.memoryQuestion(g, r), 0);
+    const ages = r.record.map((n) => n.age ?? 0);
+    expect(ages).toEqual(ages.slice().sort((a, b) => a - b));
   });
 });
 

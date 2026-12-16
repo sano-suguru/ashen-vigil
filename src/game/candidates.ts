@@ -235,8 +235,12 @@ function restore(g: Game, s: Snap): void {
   g.residentsChanged();
 }
 
-/** 候補を置く（選んだ時と、見せる物を拾う時の両方）。 */
+/**
+ * 候補を置く（選んだ時と、見せる物を拾う時の両方）。名前などは世界のくじ（g.rng）でも引くので、候補ごとの種から世界のくじを
+ * 決め直す（どの候補も置く前の世界から同じくじで置くと、同じ名前が並ぶ）。
+ */
 function place(g: Game, p: Plan): Resident {
+  g.rng.state = (g.rng.state ^ Math.imul(p.seed, 0x9e3779b1)) >>> 0 || 1;
   return realize(g, p.kind, p.age, new Rng(p.seed), { sid: p.sid, job: p.job });
 }
 
@@ -270,13 +274,20 @@ function cardOf(g: Game, r: Resident, p: Plan): CandidateCard {
 export function candidates(g: Game, first: boolean, seed: number): Candidate[] {
   const rng = new Rng(seed >>> 0);
   const ps = plans(g, rng, first);
-  return ps.map((p) => {
-    const before = snap(g);
-    const r = place(g, p);
-    const card = cardOf(g, r, p);
-    restore(g, before);
-    return { ...p, card };
-  });
+  const names = new Set<string>();
+  const out: Candidate[] = [];
+  for (const p of ps) {
+    // 名前は世界の名前の残りから引くので、候補どうしで重なることがある。重なれば種を変えて置き直す（同じ名の二人を並べない）。
+    for (let tries = 0; tries < 6; tries++) {
+      const before = snap(g);
+      const r = place(g, p);
+      const card = cardOf(g, r, p);
+      restore(g, before);
+      if (!names.has(card.name) || tries === 5) { names.add(card.name); out.push({ ...p, card }); break; }
+      p.seed = (p.seed * 48271 + 11) % 0x7fffffff || 1;
+    }
+  }
+  return out;
 }
 
 /** 世界の一日目の候補の種（世界のシードから）。 */

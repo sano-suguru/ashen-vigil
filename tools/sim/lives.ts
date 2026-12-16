@@ -6,7 +6,6 @@ import * as Flow from '../../src/game/flow';
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
-import * as Milestones from '../../src/game/milestones';
 import { jumpToDusk, run } from '../../tests/helpers/game';
 
 const seed = Number(process.argv[2] ?? 12345);
@@ -38,7 +37,6 @@ while (g.clock.day < days) {
   const f = Flow.run(g, 5);
   flowMs += performance.now() - m0;
   flowDays += g.clock.day - d0;
-  if (f.stop?.kind === 'milestone') Milestones.answer(g, r, Milestones.questionFor(g, r, f.stop.age!), 0);
   if (f.stop?.kind === 'proposal') { const o = g.resident(f.stop.rid!)!; r.spouseId = o.id; o.spouseId = r.id; }
   if (f.stop?.kind === 'oldage') { jumpToDusk(g); run(g, 2); }
   if (g.clock.day - last >= 20) { last = g.clock.day; line(); }

@@ -628,6 +628,13 @@ export class Game {
     }
     for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
+    if (!save && opts.birth === 'lottery') {
+      // 画面のない道具：候補を待つ世界と同じ候補から、くじで一人を選ぶ（§26 A）。
+      const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
+      if (c) Birth.beginAs(this, c);
+      else Birth.beginWorld(this, 'farmer', !!opts.first);
+      Life.updateDetail(this, true);
+    }
   }
 
   id(): number {
@@ -646,15 +653,8 @@ export class Game {
       Birth.startKnight(this);
       return;
     }
-    if (birth === 'choose' || birth === 'lottery') {
-      Birth.prepareWorld(this, !!opts.first);
-      if (birth === 'lottery') {
-        const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
-        if (c) Birth.beginAs(this, c);
-        else Birth.beginWorld(this, 'farmer', !!opts.first);
-      }
-      return;
-    }
+    // くじ（'lottery'）も、候補を待つ世界と同じ所（作り終えた後）で候補を作って選ぶ（constructor の終わり）。
+    if (birth === 'choose' || birth === 'lottery') { Birth.prepareWorld(this, !!opts.first); return; }
     Birth.beginWorld(this, birth === 'legacy' ? 'farmer' : birth, !!opts.first);
   }
 

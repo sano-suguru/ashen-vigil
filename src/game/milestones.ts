@@ -1,84 +1,193 @@
-// 節目の問い（設計書 §26 K）。5・15・30 歳で、立ち止まって振り返る短い問いを出す。
-//   答えは振り返りに残り、その後の小さな出来事の出方（何を大事にするか）に少しだけ効く。正解はない。
-//   選択肢は、その人の一生で本当にあったこと（家族・集落・出来事）から作る（§15 の 5）。
-//   寿命が 40 歳前後になったので、45・60 歳の問いはやめた（出来事をきっかけにした問いに変えるのは、あとで。§33 の 6）。
-//   5 歳の問いは、これまでの歩み（birth.childhood）の中で答える。
+// 生まれの問い（設計書 §26 K）。一生を始める時に二つだけ問う。年齢を迎えて問う形はやめた（人生の途中の問いが強さに効くと、答えが損得の計算になる）。
+//   - 「いちばん古い記憶は？」（これまでの早送りの五つの年）：向き（戦う・村を育てる・弔う・運ぶ）一つに一つの選択肢で、伸びやすい技が一つ決まる。
+//   - 「何のために生きる？」（今の年に着いた所。15 歳は成人の日）：家族・旅は縁の一人、守る・祈りは始まりの持ち物。
+//   選択肢の文は、その人の一生で本当にあったこと（家族・集落・歴史）から作る（§15 の 5）。
+//   答えは何を大事にするか（家族・祈り・務め・旅）に数え、小さな出来事の出方と手帳に効く。
 import type { Game } from './game';
-import type { Resident, ValueId } from './types';
+import type { Resident, SkillId, ValueId } from './types';
+import type { Job } from '../art/kinds';
+import type { Lean } from './candidates';
 import { townLabel } from '../world/history';
+import { JOB_SKILL } from './skills';
+import { personLabel } from './lines';
+import * as Hero from './hero';
 
-export const MILESTONE_AGES = [5, 15, 30];
+/** 「いちばん古い記憶は？」を問う年（これまでの早送りで止まる年）。 */
+export const MEMORY_AGE = 5;
+
+export type QuestionId = 'memory' | 'purpose';
+
+/** 「何のために生きる？」の答えで得る物。 */
+export type Gift = 'kinBond' | 'farBond' | 'shield' | 'herb';
 
 export interface Choice {
   label: string;
   value: ValueId;
+  /** 古い記憶の向きと、伸びやすくなる技。 */
+  lean?: Lean;
+  skill?: SkillId;
+  gift?: Gift;
 }
 
 export interface Question {
+  id: QuestionId;
   age: number;
   q: string;
   choices: Choice[];
 }
 
+/** 「祈りと弔いのために」で持って始める薬草の数・縁の人がいない時に代わりに持つ食べ物の数。 */
+export const GIFT_HERBS = 2;
+export const GIFT_FOOD = 4;
+
+const TEND_DEED: Partial<Record<Job, string>> = {
+  farmer: '畑を耕す', gatherer: '薪を背負って帰る', hunter: '弓の弦を張る', carpenter: '槌を振るう', blacksmith: '炉に鉄を入れる', priest: '聖堂の畑を耕す',
+};
+const TEND_SKILLS: SkillId[] = ['farm', 'gather', 'hunt', 'build', 'smith'];
+
 function family(g: Game, r: Resident) {
   const get = (id: number | null) => (id == null ? undefined : g.resident(id));
   const parents = r.parents.map(get).filter((p): p is Resident => !!p);
-  const spouse = get(r.spouseId);
-  const kids = r.children.map(get).filter((p): p is Resident => !!p);
-  return { parents, spouse, kids, mother: parents.find((p) => p.sex === 'f'), father: parents.find((p) => p.sex === 'm') };
+  return { parents, mother: parents.find((p) => p.sex === 'f'), father: parents.find((p) => p.sex === 'm') };
 }
 
-/** その年の問い。 */
-export function questionFor(g: Game, r: Resident, age: number): Question {
-  const f = family(g, r);
+/** 幼い日に仕事をしていた大人（親。徒弟は鍛冶屋の親方、捨て子は育ての司祭）。 */
+function elder(g: Game, r: Resident): { who: string; job: Job } | null {
   const s = g.settlement(r.sid);
-  const home = s?.name ?? 'この集落';
-  const ch: Choice[] = [];
-  switch (age) {
-    case 5: {
-      const p = f.mother ?? f.father;
-      ch.push({ label: p ? `${p.sex === 'f' ? '母' : '父'}の${p.name}が口ずさむ歌` : '誰かが口ずさんでいた歌', value: 'family' });
-      ch.push({ label: '朝と夕べの、聖堂の鐘の音', value: 'faith' });
-      ch.push({ label: '柵の外を、何かが歩く夜の音', value: 'duty' });
-      const t = g.world.history.towns.find((o) => !o.home);
-      ch.push({ label: `遠くに見えた、${t ? townLabel(t) + 'の' : '落ちた町の'}煙`, value: 'wander' });
-      return { age, q: 'いちばん古い記憶は？', choices: ch };
-    }
-    case 15:
-      ch.push({ label: f.parents.some((p) => p.alive) ? '家族のために' : '亡くした家族の分まで', value: 'family' });
-      ch.push({ label: `${home}を守るために`, value: 'duty' });
-      ch.push({ label: '祈りと弔いのために', value: 'faith' });
-      ch.push({ label: 'まだ見ぬ土地を見るために', value: 'wander' });
-      return { age, q: '大人になった。何のために生きる？', choices: ch };
-    default: {
-      if (f.spouse) ch.push({ label: `${f.spouse.name}と過ごした日々`, value: 'family' });
-      else if (f.kids[0]) ch.push({ label: `${f.kids[0].name}の寝顔`, value: 'family' });
-      else ch.push({ label: '家族の食卓', value: 'family' });
-      ch.push({ label: `${home}の柵の内の暮らし`, value: 'duty' });
-      const rite = r.record.find((n) => n.text.includes('弔'));
-      ch.push({ label: rite ? '死者を弔ってきたこと' : '鐘の鳴る朝ごとの祈り', value: 'faith' });
-      const seen = g.settlements.filter((o) => o.seen).length;
-      ch.push({ label: seen > 1 ? `${seen}つの集落を見てきたこと` : '一度も柵の外を知らないこと', value: 'wander' });
-      return { age, q: 'ここまでで、いちばん大事だったものは？', choices: ch };
-    }
-
+  if (r.birth === 'apprentice') return { who: '親方', job: 'blacksmith' };
+  if (r.birth === 'foundling') {
+    const pr = s ? g.rOf(s).find((o) => o.job === 'priest' && o.age >= 15 && o.id !== r.id) : undefined;
+    return { who: pr ? `司祭の${pr.name}` : '司祭', job: 'priest' };
   }
+  const { parents } = family(g, r);
+  const p = parents.find((o) => o.job !== 'none' && TEND_DEED[o.job]) ?? parents.find((o) => o.job !== 'none');
+  return p ? { who: `${p.sex === 'f' ? '母' : '父'}の${p.name}`, job: p.job } : null;
 }
 
-/** 答える。 */
-export function answer(g: Game, r: Resident, q: Question, i: number): void {
+/** 「いちばん古い記憶は？」。向き一つに一つ（§26 K）。 */
+export function memoryQuestion(g: Game, r: Resident): Question {
+  const ch: Choice[] = [];
+  // 村を育てる：幼い日に見た大人の仕事。技はその仕事の技（なければ集める）。
+  const e = elder(g, r);
+  const sk = e ? JOB_SKILL[e.job] : undefined;
+  const tendSkill = sk && TEND_SKILLS.includes(sk) ? sk : sk === 'rite' ? 'farm' : 'gather';
+  ch.push({ label: e ? `${e.who}が${TEND_DEED[e.job] ?? '働く'}背中` : '誰かが畑を耕す背中', value: 'family', lean: 'tend', skill: tendSkill });
+  // 戦う：夜の音。
+  ch.push({ label: '柵の外を、何かが歩く夜の音', value: 'duty', lean: 'fight', skill: 'fight' });
+  // 弔う：家族を弔った鐘（生まれる前に亡くした人がいれば）。
+  const { parents } = family(g, r);
+  const lost = parents.find((p) => !p.alive && (p.deathDay ?? 0) > (r.bornDay ?? 0));
+  ch.push({ label: lost ? `${lost.sex === 'f' ? '母' : '父'}の${lost.name}を送る、弔いの鐘` : '朝と夕べの、聖堂の鐘の音', value: 'faith', lean: 'rite', skill: 'rite' });
+  // 運ぶ：遠くの煙。
+  const t = g.world.history.towns.find((o) => !o.home);
+  ch.push({ label: `遠くに見えた、${t ? townLabel(t) + 'の' : '落ちた町の'}煙`, value: 'wander', lean: 'carry', skill: 'carry' });
+  return { id: 'memory', age: MEMORY_AGE, q: 'いちばん古い記憶は？', choices: ch };
+}
+
+/** 「何のために生きる？」（§26 K）。 */
+export function purposeQuestion(g: Game, r: Resident): Question {
+  const { parents } = family(g, r);
+  const home = g.settlement(r.sid)?.name ?? 'この集落';
+  return {
+    id: 'purpose', age: Math.floor(r.age), q: '何のために生きる？',
+    choices: [
+      { label: parents.some((p) => p.alive) ? '家族のために' : '亡くした家族の分まで', value: 'family', gift: 'kinBond' },
+      { label: `${home}を守るために`, value: 'duty', gift: 'shield' },
+      { label: '祈りと弔いのために', value: 'faith', gift: 'herb' },
+      { label: 'まだ見ぬ土地を見るために', value: 'wander', gift: 'farBond' },
+    ],
+  };
+}
+
+/** 縁にできる人：生きている大人で、主人公でなく、騎士の体で動いていない人。 */
+function bondable(g: Game, r: Resident, o: Resident | undefined): o is Resident {
+  const s = o ? g.settlement(o.sid) : undefined;
+  return !!o && o !== r && o.alive && o.age >= 15 && !!s && !s.fallen && !s.holy && o.job !== 'knight' && o.id !== g.heroRid;
+}
+
+/** 家族のために：別の集落に暮らす兄弟、いなければ別の集落の、年の近い幼なじみ。 */
+function kinBond(g: Game, r: Resident): { o: Resident; as: string } | null {
+  const ps = r.parents.map((id) => g.resident(id)).filter((p): p is Resident => !!p);
+  const sibs = [...new Set(ps.flatMap((p) => p.children))].map((id) => g.resident(id)).filter((o) => bondable(g, r, o) && o!.sid !== r.sid) as Resident[];
+  if (sibs.length) {
+    const o = sibs[0];
+    return { o, as: o.sex === 'm' ? (o.age > r.age ? '兄' : '弟') : o.age > r.age ? '姉' : '妹' };
+  }
+  const near = g.residents.filter((o) => bondable(g, r, o) && o.sid !== r.sid && Math.abs(o.age - r.age) <= 3).sort((a, b) => Math.abs(a.age - r.age) - Math.abs(b.age - r.age) || a.id - b.id);
+  return near[0] ? { o: near[0], as: '幼なじみ' } : null;
+}
+
+/** まだ見ぬ土地のために：行商人か、流れ着いた人（よその土地を知っている人）。 */
+function farBond(g: Game, r: Resident): { o: Resident; as: string } | null {
+  const pool = g.residents.filter((o) => bondable(g, r, o) && (o.job === 'peddler' || o.origin === 'wanderer'));
+  pool.sort((a, b) => (a.job === 'peddler' ? 0 : 1) - (b.job === 'peddler' ? 0 : 1) || a.id - b.id);
+  const o = pool[0];
+  return o ? { o, as: o.job === 'peddler' ? '行商人' : '流れ者' } : null;
+}
+
+/** 答える。答えの効き（伸びやすい技・縁・持ち物）もここで決まる。主人公でない人に答えさせると持ち物は渡らない。 */
+export function answer(g: Game, r: Resident, q: Question, i: number): string {
   const c = q.choices[i] ?? q.choices[0];
   if (!r.answers) r.answers = [];
   r.answers = r.answers.filter((a) => a.age !== q.age);
   r.answers.push({ age: q.age, q: q.q, a: c.label });
   if (!r.values) r.values = {};
   r.values[c.value] = (r.values[c.value] ?? 0) + 1;
-  // 年の順に差し込む。5 歳の問いは、これまで（今の年までの思い出の行）を記した後に答えるので、後ろに足すと後の年の行より後に並ぶ。
+  // 年の順に差し込む。古い記憶は、これまで（今の年までの思い出の行）を記した後に答えるので、後ろに足すと後の年の行より後に並ぶ。
   let at = r.record.length;
   while (at > 0 && (r.record[at - 1].age ?? 0) > q.age) at--;
-  r.record.splice(at, 0, { day: g.clock.day, age: q.age, text: `（${q.age}歳の問い）${q.q}――${c.label}。` });
+  r.record.splice(at, 0, { day: g.clock.day, age: q.age, text: `（${q.q}）${c.label}。` });
   // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
   if (r.record.length > 60) r.record.splice(1, r.record.length - 60);
+  if (q.id === 'memory') { r.aptPlus = c.skill; return ''; }
+  r.purpose = c.value;
+  return give(g, r, c.gift);
+}
+
+/** 「何のために」の答えの物を渡す。知らせる文を返す。縁の人がいなければ、代わりの持ち物にする（§26 K）。 */
+function give(g: Game, r: Resident, gift: Gift | undefined): string {
+  const hero = r.id === g.heroRid;
+  const k = g.body;
+  if (gift === 'kinBond' || gift === 'farBond') {
+    const b = gift === 'kinBond' ? kinBond(g, r) : farBond(g, r);
+    if (b) {
+      r.bondId = b.o.id;
+      const place = g.settlement(b.o.sid)?.name ?? '';
+      g.note(r, `${place}の${b.as}、${b.o.name}（${personLabel(b.o.age, b.o.job, b.o.sex, b.o.role)}）とは縁がある。`);
+      g.note(b.o, `${r.name}とは縁がある。`);
+      return `${place}の${b.as}、${b.o.name}とは縁がある。（手帳に載る）`;
+    }
+    // 縁にできる人がいない：家族のためなら薬草、旅のためなら食べ物を持って始める。
+    gift = gift === 'kinBond' ? 'herb' : undefined;
+    if (!gift) {
+      if (hero) k.carrying.food = (k.carrying.food ?? 0) + GIFT_FOOD;
+      return hero ? `旅の糧を${GIFT_FOOD}つ持っている。` : '';
+    }
+  }
+  if (!hero) return '';
+  if (gift === 'shield') {
+    k.gear.shield = Math.max(k.gear.shield, 1);
+    return '補強した盾を持っている。';
+  }
+  if (gift === 'herb') {
+    k.carrying.herb = (k.carrying.herb ?? 0) + GIFT_HERBS;
+    return `薬草を${GIFT_HERBS}つ持っている。`;
+  }
+  return '';
+}
+
+/** 古い記憶に答えたか。 */
+export function rememberedOldest(r: Resident): boolean {
+  return (r.answers ?? []).some((a) => a.age === MEMORY_AGE);
+}
+
+/** 主人公がまだ答えていない生まれの問い（時が流れていない時。古い記憶が先）。 */
+export function pendingQuestion(g: Game): QuestionId | null {
+  const r = Hero.heroOf(g);
+  if (!r || !r.alive || g.flowing || g.lifeOver) return null;
+  if (!rememberedOldest(r)) return 'memory';
+  if (r.purpose == null) return 'purpose';
+  return null;
 }
 
 /** いちばん大事にしていること（なければ undefined）。 */

@@ -32,6 +32,7 @@ import * as Flow from './game/flow';
 import * as Memory from './game/memorylapse';
 import * as Past from './game/past';
 import * as Events from './game/events';
+import * as Milestones from './game/milestones';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
@@ -186,7 +187,8 @@ function pickSuccessor(c: Review.Successor): void {
     return;
   }
   if (c.kind === 'lottery') {
-    Birth.lotteryLife(game);
+    if (c.cand) Birth.beginAs(game, c.cand);
+    else Birth.lotteryLife(game);
     game.lifeOverT = 0;
     ui.birth(game, () => { lifeBanner(game); game.persist(); });
     return;
@@ -290,11 +292,23 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
-/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶプレイヤーの最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+/** 新しい世界を作り、生まれの候補を待つ。初めて遊ぶプレイヤーの候補は、よくある生まれだけ（設計書 §26 A）。 */
 function newGame(seed: number, world?: World): Game {
   let first = true;
-  try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
-  return new Game(seed, undefined, { birth: 'lottery', first }, world);
+  try { first = localStorage.getItem(LIVED_KEY) !== '1'; } catch { /* なし */ }
+  return new Game(seed, undefined, { birth: 'choose', first }, world);
+}
+
+/**
+ * 世界の一日目に、生まれの候補を選んでから生まれの場面へ（§26 A・B）。初めて遊んだ印は、一生が始まった時に残す
+ * （候補の画面で読み込み直したら、まだ初めてのまま）。
+ */
+function chooseFirstLife(onStart: () => void): void {
+  ui.chooseBirth(Birth.firstCandidates(game), (c) => {
+    Birth.beginAs(game, c);
+    try { localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
+    ui.birth(game, onStart);
+  });
 }
 const LIVED_KEY = 'lychgate-lived';
 
@@ -425,7 +439,7 @@ async function boot(): Promise<void> {
     // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
     if (loaded.discarded) void Loading.closed.then(() => ui.toast('ゲームの更新で前のセーブデータが使えなくなったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
-    ui.howto(true, () => ui.birth(game, () => {
+    ui.howto(true, () => chooseFirstLife(() => {
       started = true;
       lifeBanner(game);
     }));
@@ -441,6 +455,8 @@ if (import.meta.env.DEV) {
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
+    /** 生まれの候補の画面（世界の一日目。撮影の道具が使う）。 */
+    choose() { chooseFirstLife(() => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
     /** 早送りの景色の状態（テストの道具が速さを測る）。 */
     get lapse() { return lapse; },
@@ -466,7 +482,7 @@ function newWorld(): void {
   ui.closeModal();
   started = false;
   ui.worldIntro = worldIntro(game);
-  ui.birth(game, () => {
+  chooseFirstLife(() => {
     started = true;
     lifeBanner(game);
     game.persist();
@@ -802,10 +818,10 @@ function frame(dt: number): void {
   game.music.length = 0;
   audio.updateMusic(musicState());
 
-  // 年齢の問いと、感染した家族を匿うか（§26 K）。
+  // 生まれの問いと、感染した家族を匿うか（§26 K）。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
-    const age = Events.pendingMilestone(game);
-    if (age != null) ui.milestone(game, age, () => input.clear());
+    const q = Milestones.pendingQuestion(game);
+    if (q) ui.birthQuestion(game, q, () => { input.clear(); game.persist(); });
     else if (Events.pendingProposal(game)) ui.proposalChoice(game, () => input.clear());
     else if (game.pendingHide.length) {
       const id = game.pendingHide.shift()!;
