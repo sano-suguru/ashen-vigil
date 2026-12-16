@@ -21,6 +21,30 @@ function field(g: Game): { x: number; y: number } {
 }
 
 describe('屍者の歩み', () => {
+  test.each(['zombie', 'sourcelord'] as const)('%s は持ち場の目印を回り込み、反対側に立つ主人公に打ちかかる', (kind) => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const c = g.world.cellOf(p.x - 48, p.y);
+    const { x, y } = cellCenter(c);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    teleport(g, x, y - (kind === 'sourcelord' ? 3 : 2) * CELL);
+    const z = g.spawnUndead(kind, x, y + 2 * CELL, -1);
+    z.anchor = { x, y, r: 100 };
+    z.targetKind = 'body';
+    let side = 0;
+    const attacked = run(g, 8, {
+      each: () => {
+        side = Math.max(side, Math.abs(z.x - x));
+        expect(g.world.nav[g.world.cellOf(z.x, z.y)]).toBe(N_FREE);
+      },
+      until: () => z.targetKind === 'body' && z.winding,
+    });
+    expect(side).toBeGreaterThanOrEqual(1.5 * CELL);
+    expect(attacked).toBe(true);
+  });
+
   test('足元とまわりのマスが塞がっても、屍者は閉じ込められず、集落へ向かって歩き出す', () => {
     const g = newGame();
     noRaids(g);
