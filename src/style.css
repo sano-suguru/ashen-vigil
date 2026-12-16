@@ -271,6 +271,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .key { color: var(--gold); flex: none; width: calc(var(--s) * 72px); }
 .howto-more { text-align: center; }
 .start-row { margin-top: calc(var(--s) * 6px); display: flex; justify-content: center; }
+/* 生まれの候補（§26 A）：選んでいる人の中身を、一覧の下に。高さをそろえて、カーソルを動かしても一覧が跳ねないように */
+.panel.howto.choose { width: calc(var(--s) * 560px); }
+.panel.howto.choose .cand { margin-top: calc(var(--s) * 6px); height: calc(var(--lh) * 10.5); overflow: hidden; }
+.cand-row { display: flex; gap: calc(var(--s) * 6px); }
+.cand-head { flex: none; width: calc(var(--s) * 84px); }
 
 /* 手帳 */
 .panel.notebook { width: calc(var(--s) * 600px); height: calc(var(--s) * 420px); max-height: 94vh; display: flex; flex-direction: column; }

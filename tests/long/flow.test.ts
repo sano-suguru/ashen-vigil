@@ -8,7 +8,6 @@ import * as Flow from '../../src/game/flow';
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
-import * as Milestones from '../../src/game/milestones';
 import { broken } from './long-run';
 import { jumpToDusk, run } from '../helpers/game';
 import { cpuMs, recordLoad } from '../helpers/cpu';
@@ -39,7 +38,6 @@ describe.each([777, 4242])('時を流し続ける（シード %i）', (seed) => 
       flowMs += ms;
       flowDays += g.clock.day - d0;
       worst = Math.max(worst, ms);
-      if (f.stop?.kind === 'milestone') Milestones.answer(g, r, Milestones.questionFor(g, r, f.stop.age!), 0);
       if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
       if (f.stop?.kind === 'oldage') { jumpToDusk(g); run(g, 2); }
       for (const b of broken(g)) problems.push(`${g.clock.day}日目 ${b}`);

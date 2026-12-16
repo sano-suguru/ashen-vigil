@@ -74,17 +74,6 @@ describe('流れる（§26 D）', () => {
     void sawDetail;
   });
 
-  test('年齢の節目で止まり、問いに答えるまで先へは進まない', () => {
-    const g = atHome('farmer', 29);
-    // 誓いの機会と結婚の申し出で止まらないよう、修道院の誓いを立てた身にしておく。
-    Hero.heroOf(g)!.vow = true;
-    const f = Flow.run(g, 3);
-    expect(f.stop?.kind).toBe('milestone');
-    expect(f.stop?.age).toBe(30);
-    expect(Hero.heroOf(g)!.age).toBe(30);
-    expect(f.left).toBeGreaterThan(0);
-  });
-
   test('子が生まれると止まる', () => {
     const g = atHome('farmer', 25);
     const r = Hero.heroOf(g)!;
@@ -100,10 +89,8 @@ describe('流れる（§26 D）', () => {
     Flow.marry(g, r, sp);
     s.stock.food += 500;
     for (let i = 0; i < 4; i++) g.addBuilding(s, 'house', s.x + 60 * i - 90, s.y - 120, 0, true);
-    // 30 歳の問いで止まると、同じ朝の誕生を見落とすので、先に答えておく。
-    r.answers!.push({ age: 30, q: '', a: '' });
     let stop = null as Flow.Stop | null;
-    for (let i = 0; i < 6 && !stop; i++) { g.life.flowDay = -99; stop = Flow.run(g, 2).stop; if (stop?.kind === 'milestone') { r.answers!.push({ age: stop.age!, q: '', a: '' }); stop = null; } }
+    for (let i = 0; i < 6 && !stop; i++) { g.life.flowDay = -99; stop = Flow.run(g, 2).stop; }
     expect(stop?.kind).toBe('birth');
     expect(r.children).toContain(stop!.rid);
   });

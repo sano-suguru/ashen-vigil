@@ -85,6 +85,8 @@ export function aptitude(r: Resident, id: SkillId): number {
   const b = r.birth ? BIRTH_APT[r.birth] : undefined;
   if (b?.up.includes(id)) m *= 1.5;
   else if (b?.down.includes(id)) m *= 0.6;
+  // いちばん古い記憶の答え（§26 K）。
+  if (r.aptPlus === id) m *= 1.5;
   return m;
 }
 

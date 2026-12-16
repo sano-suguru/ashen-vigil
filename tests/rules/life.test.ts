@@ -68,7 +68,7 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.life.titles!['birth:orphan']).toBe(1);
   });
 
-  test('続ける人：子・縁者・同じ集落の誰か・生まれのくじを引く誰か', () => {
+  test('続ける人：子・縁者・同じ集落の誰か・生まれを選ぶ誰か', () => {
     const g = commoner();
     const { r, kid } = grownWithFamily(g);
     knockDown(g);
@@ -108,7 +108,7 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.body.gear.sword).toBe(0);
   });
 
-  test('生まれのくじを引く誰か：いまの世界の集落の、15〜40 歳の誰かになる。時は流れない（§33 の 23）', () => {
+  test('生まれを選ぶ誰か（型を決めて）：いまの世界の集落の、15〜40 歳の誰かになる。時は流れない（§33 の 23）', () => {
     const g = commoner();
     knockDown(g);
     const day = g.clock.day;
