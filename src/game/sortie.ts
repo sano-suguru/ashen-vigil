@@ -10,7 +10,7 @@
 import type { Game } from './game';
 import type { Building, NpcKnight, Resident, Settlement } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
-import { ringR as ringR_ } from './ring';
+import { rimAt as rimAt_, reachR } from './ring';
 import { isGate as isGate_, isWall } from './buildings';
 import { skill } from './skills';
 import * as Watch from './watch';
@@ -21,7 +21,7 @@ import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
 
 // 毎フレーム使うので手元に写す（CLAUDE.md）。
-const dist = dist_, angleDiff = angleDiff_, ringR = ringR_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
+const dist = dist_, angleDiff = angleDiff_, rimAt = rimAt_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
 const workingGate = Gate.workingGate, openable = Gate.openable, setOpen = Gate.setOpen;
 // watch.ts とは読み込み合い（watch → npc → residents → この file）で、読み込んだ時にはまだ値がないので、初めて使う時に写す。
 let frontSee = 0;
@@ -58,26 +58,35 @@ function leaderAt(g: Game, s: Settlement, id: number, knight?: NpcKnight): { x: 
 }
 
 /**
- * 一番外に建っている柵・石壁の輪の半径。輪を広げている間は、今の輪（ringR）より外に新しい柵が建っているので、
+ * 一番外に建っている柵・石壁の輪の段。輪を広げている間は、今の輪より外に新しい柵が建っているので、
  * 柵の外へ出たか・柵の前の地面かは、一番外の柵で測る（二つの柵の間はまだ柵の内）。歩けるマスが変わるまで覚えておく。
  */
-export function fenceR(g: Game, s: Settlement): number {
+export function fenceLv(g: Game, s: Settlement): number {
   const m = g.fenceMemo.get(s.id);
-  if (m && m.nav === g.world.navVersion) return m.r;
+  if (m && m.nav === g.world.navVersion) return m.lv;
   let lv = s.ringLv;
   for (const b of g.bOf(s)) if (isWall(b.type) && b.progress >= 1 && b.ringLv != null && b.ringLv > lv) lv = b.ringLv;
-  const r = ringR(s, lv);
-  g.fenceMemo.set(s.id, { nav: g.world.navVersion, r });
-  return r;
+  g.fenceMemo.set(s.id, { nav: g.world.navVersion, lv });
+  return lv;
+}
+
+/** (x, y) の向きの、一番外の柵の線までの半径（fenceLv の輪で測る）。 */
+export function fenceR(g: Game, s: Settlement, x: number, y: number): number {
+  return rimAt(s, x, y, fenceLv(g, s));
+}
+
+/** 一番外の柵の線を包む円の半径（近くにいるかの粗い見分けに）。 */
+export function fenceReach(g: Game, s: Settlement): number {
+  return reachR(s, fenceLv(g, s));
 }
 
 /** 輪の外（一番外の柵から out より外）か。 */
 function outside(g: Game, s: Settlement, p: { x: number; y: number }): boolean {
-  return dist(p.x, p.y, s.x, s.y) > fenceR(g, s) + SORTIE.out;
+  return dist(p.x, p.y, s.x, s.y) > fenceR(g, s, p.x, p.y) + SORTIE.out;
 }
 /** 輪の内（一番外の柵から back より内）か。 */
 function inside(g: Game, s: Settlement, p: { x: number; y: number }): boolean {
-  return dist(p.x, p.y, s.x, s.y) < fenceR(g, s) - SORTIE.back;
+  return dist(p.x, p.y, s.x, s.y) < fenceR(g, s, p.x, p.y) - SORTIE.back;
 }
 
 // ---- 毎フレーム ----
@@ -90,7 +99,7 @@ export function update(g: Game, dt: number): void {
     const r = g.resident(id), s = r && g.settlement(r.sid);
     // 集落が数字で進むようになったら、居場所が分からなくなるので忘れる（後で別の死に方をした時に、打って出て斃れたと書かない）。
     //   昼は、柵の外に倒れたままの者だけを覚える（起こされた・歩いている者は、もう打って出た者ではない）。
-    if (!r?.alive || !s || !g.detailed.has(s.id) || (!g.night && !r.down) || dist(r.x, r.y, s.x, s.y) < fenceR(g, s)) g.sortieWent.delete(id);
+    if (!r?.alive || !s || !g.detailed.has(s.id) || (!g.night && !r.down) || dist(r.x, r.y, s.x, s.y) < fenceR(g, s, r.x, r.y)) g.sortieWent.delete(id);
   }
   if (!g.night) { if (g.sorties.size) clear(g); return; }
   for (const [sid, so] of g.sorties) {
@@ -108,7 +117,7 @@ export function update(g: Game, dt: number): void {
     // 群れが柵に着いた（柵・門が叩かれている・破られた）：柵の内へ戻る。
     else if (g.watchStruck.has(sid) || g.watchAlarm.has(sid)) end(g, sid, 'fence');
     // 見張りが群れに気づく遠さより先へは、ついて行かない（戻る間がなくなる）。
-    else if (dist(at.x, at.y, s.x, s.y) > fenceR(g, s) + seeR()) end(g, sid, 'far');
+    else if (dist(at.x, at.y, s.x, s.y) > fenceR(g, s, at.x, at.y) + seeR()) end(g, sid, 'far');
   }
   // 輪の内と外は、前線のない間（押し返した後・波の前）も見ておく（前線ができた時に、前から外にいた者を出たとみなさない）。
   for (const sid of g.detailed) {
@@ -128,7 +137,7 @@ function seeLeave(g: Game, s: Settlement, id: number, a: number | null, knight?:
   const key = s.id * 1e9 + id + 2; // 集落と先頭ごと（主人公は HERO = -2）。毎フレーム作るので文字にしない
   if (!at) { g.sortieSide.delete(key); return; }
   // 初めて見た時は、柵のどちら側にいるかで決める（夕暮れに門の中に立っていた・柵のそばで読み込み直した者も、出れば出たとみなす）。
-  const was = g.sortieSide.get(key) ?? dist(at.x, at.y, s.x, s.y) > fenceR(g, s);
+  const was = g.sortieSide.get(key) ?? dist(at.x, at.y, s.x, s.y) > fenceR(g, s, at.x, at.y);
   const now = outside(g, s, at) ? true : inside(g, s, at) ? false : was;
   if (was === false && now) {
     // 外にいると覚える。打って出るのは、出たその時に打って出られる時だけ（§45）：前線のない時・ほかの一団が出ている時・
@@ -265,7 +274,7 @@ export function followSpot(g: Game, s: Settlement, r: Resident): { x: number; y:
   const back = 14 + (i >> 1) * 6;
   let x = at.x - Math.cos(a) * back - Math.sin(a) * side * SORTIE.slot * 0.6, y = at.y - Math.sin(a) * back + Math.cos(a) * side * SORTIE.slot * 0.6;
   // 柵の上や内側に立つ所にしない（先頭が柵のすぐ外にいる時も、ついて行った者は輪の外に立つ）。
-  const R = fenceR(g, s) + SORTIE.out + 4, d = dist(x, y, s.x, s.y);
+  const R = fenceR(g, s, x, y) + SORTIE.out + 4, d = dist(x, y, s.x, s.y);
   if (d < R) { const b = Math.atan2(y - s.y, x - s.x); x = s.x + Math.cos(b) * R; y = s.y + Math.sin(b) * R; }
   return { x, y };
 }
@@ -303,7 +312,7 @@ function coming(g: Game, b: Building): boolean {
     const r = g.resident(id);
     // 柵を越えた者は出終えた。倒れた者・歩けずに立ち止まった者（道がない・詰まった）は出て来ないので待たない。
     //   柵の内で戦っている者は、片付けば出て来るので待つ（待つのは gateWait まで）。
-    if (r?.alive && !r.down && (r.moving || r.state === 'fight') && dist(r.x, r.y, s.x, s.y) <= fenceR(g, s)) return true;
+    if (r?.alive && !r.down && (r.moving || r.state === 'fight') && dist(r.x, r.y, s.x, s.y) <= fenceR(g, s, r.x, r.y)) return true;
   }
   return false;
 }
@@ -336,7 +345,7 @@ export function onDie(g: Game, r: Resident): void {
   g.sortieOut.delete(r.id);
   forget(g, r.id);
   const s = g.settlement(r.sid);
-  if (!s || dist(r.x, r.y, s.x, s.y) <= fenceR(g, s)) return; // 柵の内まで戻れた者は、連れ帰れた
+  if (!s || dist(r.x, r.y, s.x, s.y) <= fenceR(g, s, r.x, r.y)) return; // 柵の内まで戻れた者は、連れ帰れた
   g.sortieWent.delete(r.id);
   g.note(r, `${went.name}と打って出て、柵の外で斃れた。`);
   const kin: [Resident | undefined, keyof typeof WORDS][] = [
@@ -377,7 +386,7 @@ export function onDawn(g: Game): void {
   for (const id of g.gateCells.keys()) { const b = g.building(id); if (b?.heroOpen) b.heroOpen = undefined; } // 夜明けには、どのみち開く
   for (const [id] of g.sortieWent) {
     const r = g.resident(id), s = r && g.settlement(r.sid);
-    if (!r?.alive || !r.down || !s || dist(r.x, r.y, s.x, s.y) < fenceR(g, s)) g.sortieWent.delete(id);
+    if (!r?.alive || !r.down || !s || dist(r.x, r.y, s.x, s.y) < fenceR(g, s, r.x, r.y)) g.sortieWent.delete(id);
   }
 }
 

@@ -6,7 +6,9 @@ import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
-import { ringR, ringSegs, ringTier, wallLv, onRing as onRing_ } from './ring';
+import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
+/** 屍者ごとに毎フレーム呼ぶので手元に写す（CLAUDE.md）。 */
+const rimAt = rimAt_, insideRim = insideRim_;
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
@@ -274,8 +276,7 @@ function nearStair(g: Game, s: Settlement, x: number, y: number, max = 140): { x
 
 /** 輪の上の、向き a の持ち場（柵の内側）。石壁の輪なら、いちばん近い石段の下。 */
 function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
-  const R = ringR(s) - 22;
-  const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+  const { x, y } = rimPoint(s, a, 22);
   return nearStair(g, s, x, y) ?? standAt(g, x, y);
 }
 
@@ -626,7 +627,7 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   let inside = standAt(g, b.x - (ox / l) * 18, b.y - (oy / l) * 18);
   // 家が柵に寄って建ち、内側に立てる所が柵の外になる時は、輪の内の持ち場の形で立つ所を探す（門から出ないように）。
-  if (Math.hypot(inside.x - s.x, inside.y - s.y) > ringR(s) - 8) inside = ringPost(g, s, Math.atan2(oy, ox));
+  if (Math.hypot(inside.x - s.x, inside.y - s.y) > rimAt(s, inside.x, inside.y) - 8) inside = ringPost(g, s, Math.atan2(oy, ox));
   let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
   const feet = towers(g, s).map((t) => towerSpot(g, t));
   for (const o of g.bOf(s)) if (hasStair(o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
@@ -671,13 +672,12 @@ const PERIL_NEAR = 150;
  */
 export function inPeril(g: Game, s: Settlement | undefined, x: number, y: number): false | 'crow' | 'foe' {
   if (s && g.watchAlarm.has(s.id)) return 'foe';
-  const R = s ? ringR(s) : 0;
   let crow = false;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue; // 見えない（潜む）・手の届かない高さの敵は数えない（height.ts）
     const near = Math.hypot(u.x - x, u.y - y) < PERIL_NEAR;
     if (u.kind === 'crow') { if (near) crow = true; continue; }
-    if (near || (s && Math.hypot(u.x - s.x, u.y - s.y) < R)) return 'foe';
+    if (near || (s && insideRim(s, u.x, u.y))) return 'foe';
   }
   return crow ? 'crow' : false;
 }
@@ -902,12 +902,11 @@ function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, 
 
 /** 柵の内側の、敵のいる所（いなければ null）。死霊は壁を抜けるので数えない。 */
 function insider(g: Game, s: Settlement): { x: number; y: number } | null {
-  const R = ringR(s) - 12;
   let best: { x: number; y: number } | null = null, bd = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
     const d = dist(u.x, u.y, s.x, s.y);
-    if (d < R && d < bd) { bd = d; best = { x: u.x, y: u.y }; }
+    if (d < bd && insideRim(s, u.x, u.y, -12)) { bd = d; best = { x: u.x, y: u.y }; }
   }
   return best;
 }
@@ -969,9 +968,9 @@ const SITE_WORD: Record<string, string> = { graveyard: '墓所', ruin: '廃村',
 /** 群れに気づいたら方角を叫んで前線を作り、その波を倒し切ったら勝ち鬨を上げて前線を解く。 */
 function updateFront(g: Game, s: Settlement): void {
   const f = g.watchFront.get(s.id);
-  const reach = ringR(s) + FRONT.see;
+  const reach = reachR(s) + FRONT.see;
   // 輪のすぐそば（柵を叩いている・破れ目から入った）の者はいつも数える。それより外は、まだ来ている者だけ（止まって詰まった者は来ない）。
-  const near = ringR(s) + 40, far = ringR(s) + RAID_RANGE + 100, STUCK_T = 2;
+  const near = reachR(s) + 40, far = reachR(s) + RAID_RANGE + 100, STUCK_T = 2;
   let seen: Undead | null = null, sd = reach, left = 0, carts: Map<number, Undead> | undefined;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
@@ -1012,7 +1011,7 @@ function updateFront(g: Game, s: Settlement): void {
     const from = site ?? seen;
     const a = Math.atan2(from.y - s.y, from.x - s.x);
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
-    const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
+    const q = rimPoint(s, a, 22), p = standAt(g, q.x, q.y);
     g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y, gone: f?.gone });
     const who = crierOf(g, s);
     if (who) {
@@ -1098,10 +1097,10 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   let k = 0;
   for (let j = 0; j < i; j++) if (j % n >= tw + br && onLine(g, duty[j])) k++;
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
-  const a = f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22);
+  const a = f.a + (off * FRONT.gap) / Math.max(40, rimR(s, f.a) - 22);
   // 真ん中の一人だけが、すぐそばに石段があれば寄って上がる（離れた石段へ寄って前線を空けない）。ほかは輪の内側の地面に並ぶ
   //   （皆が同じ石段に寄って登らないように）。
-  const R = ringR(s) - 22, x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+  const { x, y } = rimPoint(s, a, 22);
   const stair = off === 0 ? nearStair(g, s, x, y, FRONT.gap) : null;
   if (stair) f.climber = r.id;
   return stair ?? standAt(g, x, y);
@@ -1279,15 +1278,16 @@ export function perchStep(g: Game, e: Aloft, x: number, y: number): { x: number;
   }
   const s = g.settlement(b.sid);
   if (!s) return null;
-  const R = Math.hypot(b.x - s.x, b.y - s.y) || 1;
-  const seg = (Math.PI * 2) / ringSegs(s, wallLv(b, s)); // 壁一枚ぶんの向き
+  const lv = wallLv(b, s), R = Math.hypot(b.x - s.x, b.y - s.y) || 1;
+  const seg = (Math.PI * 2) / ringSegs(s, lv); // 壁一枚ぶんの向き
   const a = Math.atan2(y - s.y, x - s.x);
   if (Math.abs(angleDiff(a, Math.atan2(b.y - s.y, b.x - s.x))) > WALK_SEGS * seg) return null;
-  const px = s.x + Math.cos(a) * R, py = s.y + Math.sin(a) * R;
+  // 壁の上の、向き a の点（壁の線は輪の線の上にある）。
+  const { x: px, y: py } = rimPoint(s, a, 0, lv);
   // 足もとが、同じ輪の立っている石壁（門・破れ目・塞いだ山でない）の上か。
   for (const o of g.bOf(s)) {
     if (o.type !== 'stonewall' || !isStanding(o) || o.plug || Math.abs(o.x - px) > R * seg || Math.abs(o.y - py) > R * seg) continue;
-    if (Math.abs(angleDiff(a, Math.atan2(o.y - s.y, o.x - s.x))) <= seg / 2 && Math.abs(Math.hypot(o.x - s.x, o.y - s.y) - R) < 6) return { x: px, y: py };
+    if (Math.abs(angleDiff(a, Math.atan2(o.y - s.y, o.x - s.x))) <= seg / 2 && Math.abs(Math.hypot(o.x - s.x, o.y - s.y) - rimAt(s, o.x, o.y, lv)) < 6) return { x: px, y: py };
   }
   return null;
 }

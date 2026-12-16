@@ -6,7 +6,7 @@ import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
-import { ringLv, ringR, ringSegs, wallLv, nextRingR } from '../../src/game/ring';
+import { ringLv, ringR, ringSegs, wallLv, nextRingR, rimPoint, rimR, rimAt, insideRim, reachR } from '../../src/game/ring';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
 import { newGame, fencedOf } from '../helpers/game';
@@ -193,5 +193,22 @@ describe('柵の輪', () => {
     expect(d).toBeLessThan(FIELD_R);
     const farm = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
     expect(isOutsideFarm(g, farm)).toBe(false);
+  });
+});
+
+describe('柵の線を向きで問う（設計書 §55 の囲い足しの土台）', () => {
+  test('線の上の点・内か外か・その向きの半径が、同じ線を指す', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const a of [0, 1, 2.5, 4]) {
+      const on = rimPoint(s, a, 0);
+      expect(Math.hypot(on.x - s.x, on.y - s.y)).toBeCloseTo(rimR(s, a));
+      expect(rimAt(s, on.x, on.y)).toBeCloseTo(rimR(s, a));
+      const inner = rimPoint(s, a, 10), outer = rimPoint(s, a, -10);
+      expect(insideRim(s, inner.x, inner.y)).toBe(true);
+      expect(insideRim(s, outer.x, outer.y)).toBe(false);
+      expect(insideRim(s, outer.x, outer.y, 20)).toBe(true);
+      expect(rimR(s, a)).toBeLessThanOrEqual(reachR(s));
+    }
   });
 });

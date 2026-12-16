@@ -5,7 +5,7 @@ import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, ringTier, nextRingR, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { ringLv, ringSegs, segAngle, ringTier, nextRingR, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -23,7 +23,7 @@ import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -325,10 +325,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const margin = type === 'brazier' ? 18 : 10;
   // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
   const field = type === 'farm' || type === 'graveplot';
-  const R = ringR(s), land = field ? FIELD_R : R;
+  const R = reachR(s), land = field ? FIELD_R : R;
   // 輪を広げている間は、新しい輪の線もまたがない（設計書 §6）。田畑の好みも新しい輪のすぐ外に。
-  const lines = s.ringGrow != null ? [R, ringR(s, s.ringGrow)] : [R];
-  const outer = lines[lines.length - 1];
+  const lvs = s.ringGrow != null ? [ringLv(s), s.ringGrow] : [ringLv(s)];
+  const outerLv = lvs[lvs.length - 1];
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
@@ -360,9 +360,11 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
     for (let x = vx - land; x <= vx + land; x += step) {
       // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§36）。
       const reach = type === 'watchtower' ? dist(x, y, vx, vy) + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
-      if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
+      // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
+      const rim = field ? land : rimAt(s, x, y);
+      if (reach > rim - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
-      if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
+      if (field && lvs.some((lv) => { const L = rimAt(s, x, y, lv); return reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12; })) continue;
       // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
       const rot = tower ? towerRot(s, x, y) : 0;
       let lw = def.w, ld = def.d + 12;
@@ -376,9 +378,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
-      if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
-      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(rimAt(s, x, y, outerLv) + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
+      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
+      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -389,7 +391,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
-        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - R * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
+        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - rimAt(s, x, y) * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
@@ -783,7 +785,7 @@ export function growRing(g: Game, s: Settlement): void {
     s.ringLv = s.ringGrow;
     s.ringGrow = undefined;
     s.gates = makeGates(s);
-    g.world.paintVillage(s.x, s.y, ringR(s) + 30); // 村の土も新しい柵まで
+    g.world.paintVillage(s.x, s.y, reachR(s) + 30); // 村の土も新しい柵まで
     g.navDirty = true;
     g.addChronicle(`${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     return;
