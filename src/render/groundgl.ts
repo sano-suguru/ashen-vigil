@@ -364,7 +364,8 @@ export class GroundGL {
 
   /**
    * 塊の絵（layer ごとに chunks[i].img）を、網に貼って w×h の大きさで描く。m はワールド→描く先の画素の行列、zk は高さ 1 を何画素に写すか。
-   * 描いた絵は canvas の左上 w×h にある。withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描いておき、次に地面を描くまで高さのテクスチャを保持する
+   * 水面は out に、上端がテクスチャの y=0 になる向きで描く。ほかの絵は canvas の左上 w×h に描く。
+   * withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描き、次に地面を描くまで高さのテクスチャを保持する
    * （高さだけをもう一回描くと、坂の板を探す重い所を二度走らせることになる）。
    */
   render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out: WebGLFramebuffer | null = null): void {
