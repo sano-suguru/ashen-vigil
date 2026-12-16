@@ -30,15 +30,25 @@ await page.addInitScript((where) => {
     const l = lines.find((x) => x.includes('/src/')) ?? lines[0] ?? '';
     return l.replace(/^\s*at\s+/, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:)]*/, '');
   };
+  // 消えたキャンバスの覚えは、覚えが倍に増えるたびに外す（作り置きの入れ替えで作られ続けるので、外さないと道具の覚えがページのメモリを押し上げ続ける）。
+  let prune = 1024;
+  const remember = (e) => {
+    list.push({ ref: new WeakRef(e), site: site() });
+    if (list.length < prune) return;
+    let k = 0;
+    for (const r of list) if (r.ref.deref()) list[k++] = r;
+    list.length = k;
+    prune = Math.max(1024, k * 2);
+  };
   const ce = Document.prototype.createElement;
   Document.prototype.createElement = function (t, ...r) {
     const e = ce.call(this, t, ...r);
-    if (String(t).toLowerCase() === 'canvas') list.push({ ref: new WeakRef(e), site: site() });
+    if (String(t).toLowerCase() === 'canvas') remember(e);
     return e;
   };
   if (window.OffscreenCanvas) {
     const O = window.OffscreenCanvas;
-    window.OffscreenCanvas = class extends O { constructor(w, h) { super(w, h); list.push({ ref: new WeakRef(this), site: site() }); } };
+    window.OffscreenCanvas = class extends O { constructor(w, h) { super(w, h); remember(this); } };
   }
 }, !!process.env.MEM_WHERE);
 const cdp = await page.context().newCDPSession(page);
