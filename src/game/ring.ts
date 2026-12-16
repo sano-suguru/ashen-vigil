@@ -100,8 +100,9 @@ function segOf(a: number, n: number): number {
  */
 export interface Seg { a: number; r: number; rot: number; side: boolean }
 
-/** 段の線を、区画の形の配列ごとに一度だけ作って覚える（形は囲い足す時に配列ごと替わる）。 */
+/** 段の線を、区画の形の配列ごとに一度だけ作って覚える（形は囲い足す時に配列ごと替わる）。丸い輪は半径ごとに覚える。 */
 const lineMemo = new WeakMap<number[], Seg[]>();
+const roundMemo = new Map<number, Seg[]>();
 
 /**
  * 長さ len の線を、何枚の柵で埋めるか（unit は土台の輪の一区画の長さ）。柵一枚は一区画より少し長く、隣と重なって隙間を作らない。
@@ -115,9 +116,12 @@ function piecesOf(len: number, unit: number): number {
 export function lineOf(s: Settlement, lv = ringLv(s)): Seg[] {
   const cells = ringCells(s, lv);
   if (!cells) {
-    const n = segsOf(ringR(s, lv));
+    const r = ringR(s, lv), had = roundMemo.get(r);
+    if (had) return had;
+    const n = segsOf(r);
     const out: Seg[] = [];
-    for (let i = 0; i < n; i++) { const a = angleOf(i, n); out.push({ a, r: ringR(s, lv), rot: a + Math.PI / 2, side: false }); }
+    for (let i = 0; i < n; i++) { const a = angleOf(i, n); out.push({ a, r, rot: a + Math.PI / 2, side: false }); }
+    roundMemo.set(r, out);
     return out;
   }
   const memo = lineMemo.get(cells);

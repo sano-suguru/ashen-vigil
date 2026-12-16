@@ -234,3 +234,15 @@ describe('柵の線を向きで問う（設計書 §55 の囲い足しの土台�
     }
   });
 });
+
+describe('囲い足し（設計書 §55）', () => {
+  test('二段目の輪から始まる柵の村も、門の外に区画を囲い足せる', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    expect(ringR(s)).toBe(RING_RADII[1]);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBe(ringLv(s) + 1);
+  });
+});

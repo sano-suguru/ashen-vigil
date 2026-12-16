@@ -795,6 +795,8 @@ export function housingCapacity(g: Game, s: Settlement): number {
 
 /** 囲い足す区画の奥行き（家一軒が、隣との間と戸口の前の空きを入れて建つ奥行き）。 */
 const ANNEX_DEPTH = 95;
+/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅。 */
+const ANNEX_OVER = 30;
 /** 一度に囲い足す土台の区画の数（家二、三軒が並ぶ幅）。 */
 const ANNEX_CELLS = 5;
 
@@ -806,8 +808,10 @@ export function annexShape(s: Settlement, gate: { angle: number }): number[] | n
   const base = ringR(s), cur = ringCells(s) ?? new Array<number>(lineOf(s).length).fill(base);
   const n = cur.length, k = cellOf(gate.angle, n), out = cur.slice();
   if (cur[k] === base) {
+    // 囲い足しは、集落の土地（RING_R）の縁を少し越えてよい（世界を作る時、物や場面は土地からさらに離して置く。
+    //   柵の線が水や物にかかれば growRing が取り下げる）。越えてよい幅がないと、二段目の輪（265）から始まる柵の村が広げられない。
     const r = base + ANNEX_DEPTH;
-    if (r > RING_R - 10) return null;
+    if (r > RING_R + ANNEX_OVER) return null;
     for (let j = -Math.floor(ANNEX_CELLS / 2); j <= Math.floor(ANNEX_CELLS / 2); j++) out[(k + j + n) % n] = Math.max(out[(k + j + n) % n], r);
     return out;
   }
