@@ -479,7 +479,7 @@ export function deliver(g: Game, s: Settlement): string {
   trimGifts(g, s.id);
   if (!parts.length) return load(g) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
   const hr = heroOfGame(g);
-  if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); practice(g, hr, 'talk', 20); heroMark(g, 'deliver'); }
+  if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); heroMark(g, 'deliver'); }
   // 行商人なら、礼の物を受け取る（§26 G）。
   if (hr && hr.job === 'peddler' && s.id !== hr.sid) {
     const gift = Jobs.gift(g, s, 'food', Math.max(4, total));

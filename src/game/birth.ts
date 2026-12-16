@@ -398,7 +398,6 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     const job = (g.resident(r.parents[0])?.alive ? g.resident(r.parents[0]) : g.resident(r.parents[1]))?.job;
     const main = kind === 'apprentice' ? 'smith' : kind === 'foundling' ? 'rite' : job ? Skills.JOB_SKILL[job] : undefined;
     if (main) Skills.seed(r, main, 0.15);
-    Skills.seed(r, 'talk', 0.05);
     if (kind === 'pioneer' || kind === 'orphan') Skills.seed(r, 'carry', 0.08);
   }
   const s = g.settlement(r.sid);

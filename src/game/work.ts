@@ -425,7 +425,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   if (!r || !s || bellBlocker(g, s)) return;
   s.belledDay = g.clock.day;
   Keepsakes.rang(g, s);
-  practice(g, r, 'talk', 30);
+  practice(g, r, 'rite', 30);
   ringBell(g, s, 'ring');
 }
 

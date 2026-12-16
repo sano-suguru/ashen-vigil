@@ -628,8 +628,7 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
   if (tw !== '傷はない' && !(tw ?? '').startsWith('「治す」')) opts.push({ label: r.infectedDay != null ? '薬草で感染を治す' : '傷を手当てする', disabled: !!tw, note: tw ? `　― ${tw}` : '', action: () => { const w = Work.startTend(g, r); if (w) ui.toast(w); close(ui, g); } });
   // 連れ合いに申し込む（§26 B）。
   const hero = Hero.heroOf(g);
-  if (hero && Flow.canPropose(g, hero, r)) opts.push({ label: '連れ合いに申し込む', note: `（「話す」${Math.floor(skill(hero, 'talk'))}）`, action: () => { ui.toast(Flow.propose(g, hero, r)); close(ui, g); } });
-  if (hero) Flow.talked(g, hero, r);
+  if (hero && Flow.canPropose(g, hero, r)) opts.push({ label: '連れ合いに申し込む', action: () => { ui.toast(Flow.propose(g, hero, r)); close(ui, g); } });
   opts.push({ label: '住民手帳で見る', disabled: !bound, action: () => ui.notebook(g, r.id) });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   const status: string[] = [];

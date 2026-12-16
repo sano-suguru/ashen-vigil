@@ -268,7 +268,7 @@ export interface Kit {
 }
 
 /** 技（設計書 §26 E）。 */
-export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 'rite' | 'fight' | 'carry' | 'talk';
+export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 'rite' | 'fight' | 'carry';
 /** 何を大事にするか（節目の問いの答え。§26 K）。 */
 export type ValueId = 'family' | 'faith' | 'duty' | 'wander';
 /** 生まれ（設計書 §26 A）。 */
