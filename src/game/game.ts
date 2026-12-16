@@ -105,8 +105,11 @@ export interface SfxEvent {
 
 /** 新しい世界の始め方（設計書 §26）。 */
 export interface GameOpts {
-  /** 主人公の生まれ。'lottery' でくじを引く。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。 */
-  birth?: BirthKind | 'lottery' | 'knight';
+  /**
+   * 主人公の生まれ。'choose' は生まれの候補を作り、主人公を置かずに待つ（遊ぶ時。プレイヤーが選んだら birth.beginAs）。
+   * 'lottery' は候補からくじで一人を選ぶ（画面のない道具）。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。
+   */
+  birth?: BirthKind | 'lottery' | 'choose' | 'knight';
   /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
   first?: boolean;
 }
@@ -643,7 +646,16 @@ export class Game {
       Birth.startKnight(this);
       return;
     }
-    Birth.beginWorld(this, birth, !!opts.first);
+    if (birth === 'choose' || birth === 'lottery') {
+      Birth.prepareWorld(this, !!opts.first);
+      if (birth === 'lottery') {
+        const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
+        if (c) Birth.beginAs(this, c);
+        else Birth.beginWorld(this, 'farmer', !!opts.first);
+      }
+      return;
+    }
+    Birth.beginWorld(this, birth === 'legacy' ? 'farmer' : birth, !!opts.first);
   }
 
   // ---- 集落・建物・住民の引き方 ----
@@ -698,6 +710,12 @@ export class Game {
 
   /** 住民の集落が変わった・旅に出た・死んだ時に呼ぶ。 */
   residentsChanged(): void {
+    this.rDirty = true;
+  }
+
+  /** 引き方の索引から住民を外す（試しに置いた生まれの候補を、置く前に戻す時。candidates.ts）。 */
+  forgetResident(id: number): void {
+    this.rIndex.delete(id);
     this.rDirty = true;
   }
 
