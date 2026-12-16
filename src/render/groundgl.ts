@@ -2,6 +2,7 @@
 // 画面に写す決まりはカメラと同じ（平らな地面の行列に、高さの分だけ画面の上へずらす）。奥を向いた崖の壁は、手前の台に
 // 隠れて見えない（近さの絵で、カメラに近い面を残す）。焼いた塊の絵（地面・崖の日の影・照り返し・流れ）を同じ網に貼る。
 // 描いた絵は、呼んだ側が drawImage で写す。
+import { program } from './gl';
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
 import { PAD_HARD, type LiftField } from './lift';
@@ -32,8 +33,7 @@ const STRIDE = 8;
  */
 export const ZCODE_R = 159, ZCODE_MAX = 255 - ZCODE_R;
 
-const VS = `#version 300 es
-in vec3 a_p;
+const VS = `in vec3 a_p;
 in vec2 a_g;
 in vec3 a_wall;
 uniform vec3 u_r0;
@@ -66,8 +66,7 @@ void main() {
 // 垂れ込んだ所は、引き伸ばした壁の絵でなく、すぐそばの平らな所の絵を写す。
 // 岩の層は、高さで一本の濃い線にすると壁を横切る黒い帯に見えたので、薄い層を何枚も重ね、層ごとに濃さを変え、所々で途切れさせ、
 // 丘ごとに少し傾ける。硬い岩ほど層がはっきり出る。
-const FS = `#version 300 es
-precision highp float;
+const FS = `precision highp float;
 in vec2 v_uv;
 in vec3 v_w;
 in vec2 v_g;
@@ -299,7 +298,7 @@ type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; hStale
 const KEEP_FRAMES = 120;
 
 export class GroundGL {
-  readonly canvas: HTMLCanvasElement;
+  readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
   /** 網を作る時の下書き（塊ごとに作り直すので使い回す）。 */
@@ -328,42 +327,32 @@ export class GroundGL {
   /** sweep を呼んだ回数（フレームの番号）。 */
   private frame = 0;
 
-  /** WebGL の文脈を失った（GPU の立て直しなど）。失った文脈では何も描けないので、呼ぶ側は平らな地面に戻す。 */
-  lost = false;
+  private readonly vao: WebGLVertexArrayObject;
 
-  /** 文脈を手放す（世界を替えて地面を作り直す時。ブラウザが一度に持てる文脈の数には限りがある）。 */
+  /** 世界を替える時は地面の分だけ手放す。仕上げと共有している描き場は次の世界でも使う。 */
   dispose(): void {
-    this.lost = true;
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = this.gl;
+    gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.prog);
+    gl.deleteFramebuffer(this.zFb);
+    gl.deleteRenderbuffer(this.zDepth);
+    this.zTex?.forEach(t => gl.deleteTexture(t));
+    gl.deleteTexture(this.blankTex);
+    for (const t of this.texes.values()) gl.deleteTexture(t.tex);
+    for (const m of this.meshes.values()) this.deleteMesh(m);
   }
 
-  static create(lift: LiftField): GroundGL | null {
-    try {
-      const cv = document.createElement('canvas');
-      const gl = cv.getContext('webgl2', { antialias: false, alpha: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
-      if (!gl) return null;
-      return new GroundGL(cv, gl, lift);
-    } catch {
-      return null;
-    }
+  private deleteMesh(m: Mesh): void {
+    this.gl.deleteBuffer(m.buf);
+    this.gl.deleteBuffer(m.idx);
+    this.gl.deleteTexture(m.h);
   }
 
-  private constructor(cv: HTMLCanvasElement, gl: WebGL2RenderingContext, private readonly lift: LiftField) {
-    this.canvas = cv;
+  constructor(gl: WebGL2RenderingContext, private readonly lift: LiftField) {
+    this.canvas = gl.canvas;
     this.gl = gl;
-    cv.addEventListener('webglcontextlost', () => { this.lost = true; });
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-      return s;
-    };
-    const p = gl.createProgram()!;
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
+    this.vao = gl.createVertexArray()!;
+    const p = program(gl, VS, FS);
     this.prog = p;
     for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
@@ -379,7 +368,7 @@ export class GroundGL {
   render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-    if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+    gl.bindVertexArray(this.vao);
     if (withZ) {
       const fb = this.zTarget();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -538,7 +527,7 @@ export class GroundGL {
   sweep(): void {
     const gl = this.gl, old = this.frame - KEEP_FRAMES;
     for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); if (mm.h) gl.deleteTexture(mm.h); this.meshes.delete(k); }
+    for (const [k, mm] of this.meshes) if (mm.seen < old) { this.deleteMesh(mm); this.meshes.delete(k); }
     this.frame++;
   }
 

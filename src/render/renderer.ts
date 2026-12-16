@@ -659,8 +659,7 @@ export class Renderer {
     this.nctx = this.nrmCv.getContext('2d')!;
     this.markCv = document.createElement('canvas');
     this.mctx = this.markCv.getContext('2d')!;
-    let post: Post | null = null;
-    try { post = Post.create(); } catch { post = null; }
+    const post = Post.create();
     this.post = post;
     for (const c of [this.canvas, post?.canvas]) {
       if (!c) continue;
@@ -722,7 +721,7 @@ export class Renderer {
 
   setWorld(g: Game): void {
     this.ground?.dispose();
-    this.ground = new Ground(g.world);
+    this.ground = new Ground(g.world, this.post?.gl);
     // 灰の荒野の広がりの地図も、ここで作っておく（最初に灰を描くフレームで作ると、そのフレームが重い）。
     prepareAirborne_(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
@@ -853,8 +852,6 @@ export class Renderer {
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったまとめ絵は、空けない
-    // 地面の WebGL の文脈を失ったら、地面は平らに描くので、画面に写す点も持ち上げない（持ち上げたままだと物が宙に浮く）。
-    if (this.cam.ground && this.ground && !this.ground.lifted) { this.cam.ground = null; this.cam.groundMax = null; this.cam.gz = 0; }
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
     // 物の雪は、地面の雪の段の替わり目に合わせる（替わり目の間は前の段で、新しい段の絵を地面と同じ濃さで重ねる：drawModel）。
@@ -1402,7 +1399,7 @@ export class Renderer {
       // 模型の穢れの元（町の目印・場所の目印）には丸い光を置かず、暗さを取り除いて模型そのものを明るく見せる（post.ts の markShape）。
       // 明るく見せられない時（仕上げの読める絵の枚数が足りない）は、祭壇と同じく丸く光る。
       const k = sourceGlow(g, st); // 主の骸が燃える間に弱まる
-      if (k <= 0 || (litByShape(st) && this.markable)) continue;
+      if (k <= 0 || (litByShape(st) && this.usingPost)) continue;
       const s = cam.toScreen(st.sourceX, st.sourceY, 10);
       const pulse = breath(time, seedAt(st.sourceX, st.sourceY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3) * (0.4 + 0.6 * k), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk) * k);
@@ -3304,17 +3301,12 @@ export class Renderer {
     const all = lightSources(g);
     if (g.flowing?.between || this.scenery) {
       const shown = all.filter((l) => !l.person);
-      return this.markable ? shown : this.addSourceLights(g, shown);
+      return this.usingPost ? shown : this.addSourceLights(g, shown);
     }
     // 石壁の石段と通路の上の主人公の灯りは、描く所（壁の切れの高さ）から。
     const kp = heroPose(g), shown = kp && this.heroShown(g);
     const out = shown && shown.z !== kp.z ? all.map((l) => (l.hero ? { ...l, z: l.z + shown.z - kp.z } : l)) : all;
-    return this.markable ? out : this.addSourceLights(g, out);
-  }
-
-  /** 仕上げで穢れの元の模型を明るく見せられるか（画面エフェクトが切か、仕上げの読める絵の枚数が足りなければ見せられない）。 */
-  private get markable(): boolean {
-    return this.usingPost && !!this.post?.canMark;
+    return this.usingPost ? out : this.addSourceLights(g, out);
   }
 
   /**
@@ -3666,7 +3658,7 @@ export class Renderer {
     }
     this.markDirty = false;
     this.markUsed = false;
-    if (!post || !this.post?.canMark) return; // 仕上げが読まない機械では描かない（描く側が丸い光を灯す）
+    if (!post) return;
     this.mctx.setTransform(this.nrmK, 0, 0, this.nrmK, 0, 0); // 場面の座標で描く
     // 半分の細かさに縮めて描くので、なめらかに縮める（点の粗さで縮めると、絞首台の細い柱のような一点幅の所が抜け落ちて光らない）。
     this.mctx.imageSmoothingEnabled = true;
