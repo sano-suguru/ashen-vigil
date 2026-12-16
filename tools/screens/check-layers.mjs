@@ -30,6 +30,21 @@ try {
     check('灯りの外', light, 0, 0, [26, 26, 26, 255]);
 
     const nrm = post.target('nrm', 9, 7), mark = post.target('mark', 9, 7);
+    // 高さは地面の描き先では下から、仕上げの絵では上から数える。
+    // 半分に縮める時、元の 2×2 の左上を使う（点の粗さで縮めた場面と揃える）。
+    const height = gl.createTexture(), pixels = new Uint8Array(18 * 14 * 4);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 18; x++)
+      pixels.set([159 + x * 4, (13 - y) * 8, 255, 255], (y * 18 + x) * 4);
+    gl.bindTexture(gl.TEXTURE_2D, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 18, 14, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    surfaces.start(nrm, 0.5, 159);
+    surfaces.lift(height);
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 9; x++)
+      check('地面の高さ', nrm, x, y, [159 + x * 8, y * 16, 255, 255]);
+    gl.deleteTexture(height);
+
     const src = document.createElement('canvas');
     src.width = src.height = 4;
     const c = src.getContext('2d');

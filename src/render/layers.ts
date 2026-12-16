@@ -129,6 +129,7 @@ interface Cached {
 export class Surfaces {
   private readonly prog;
   private readonly vao;
+  private readonly height;
   private readonly scratch;
   private readonly cache = new Map<Baked | HTMLCanvasElement, Cached>();
   private frame = 0;
@@ -154,6 +155,22 @@ export class Surfaces {
         vec2 p = gl_FragCoord.xy;
         p.x -= shear.x * p.y + shear.y;
         color = texture(img, (p - box.xy) / box.zw) * alpha;
+      }`);
+    this.height = program(gl, `
+      void main() {
+        ${CORNER}
+        gl_Position = vec4(corner * 2. - 1., 0., 1.);
+      }`, `
+      precision highp float;
+      uniform sampler2D img;
+      uniform float scale;
+      out vec4 color;
+      void main() {
+        // 二点の境に来たら、縮める前の左上を取る。上下を返してから丸めると下の点を拾う。
+        ivec2 p = ivec2(ceil(gl_FragCoord.xy / scale)) - 1;
+        ivec2 size = textureSize(img, 0);
+        if (any(greaterThanEqual(p, size))) discard;
+        color = texelFetch(img, ivec2(p.x, size.y - 1 - p.y), 0);
       }`);
     this.scratch = this.texture();
   }
@@ -190,8 +207,15 @@ export class Surfaces {
   }
 
   /** 地面の高さは画面用の向きで描いてあるので上下を返す。 */
-  lift(tex: WebGLTexture, w: number, h: number): void {
-    this.quad(this.normal, tex, 0, h, w, -h, 1, false);
+  lift(tex: WebGLTexture): void {
+    const gl = this.gl;
+    begin(gl, this.normal);
+    gl.bindVertexArray(this.vao);
+    gl.useProgram(this.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1f(gl.getUniformLocation(this.height, 'scale'), this.scale);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   private quad(out: Target, tex: WebGLTexture, x: number, y: number, w: number, h: number, a: number, erase: boolean): void {

@@ -918,7 +918,7 @@ export class Renderer {
       this.ground.wantLift = post && cam.zoom >= 2;
       this.ground.draw(ctx, cam.matrix(), view);
       const height = this.ground.heightTexture;
-      if (height) this.post!.surfaces.lift(height, this.canvas.width, this.canvas.height);
+      if (height) this.post!.surfaces.lift(height);
       this.snowFade = this.ground.snowFade;
       // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
       setSnow(this.ground.snowObjects);
