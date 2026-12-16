@@ -184,7 +184,7 @@ const TOOLS = async () => {
         if (k.action === 'attack' && k.combo === 2 && T.lastCombo !== 2) st.combo3++;
         if (k.parryT > 0 && !(T.lastParry > 0)) st.parry++;
         for (const u of g.undead) { if (u.staggerT > 1.15 && !(u._ps > 1.15) && T.hero === 'fight') { st.parried = (st.parried ?? 0) + 1; (st.pf ??= []).push(T.frame); } u._ps = u.staggerT; }
-        const ar = g.home.arrows ?? 0;
+        const ar = (T.arrowS ?? g.home).arrows ?? 0;
         if (ar < (T.lastArrows ?? ar)) st.arrows++;
         T.lastCombo = k.action === 'attack' ? k.combo : -1; T.lastParry = k.parryT; T.lastArrows = ar;
         g.banner = null;
@@ -260,11 +260,14 @@ const p = await openGame();
 await p.evaluate(() => {
   const g = window.__av.game;
   g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
+  // 撮るたびに同じ村になるよう、間引きのくじもシードから引く（Math.random だと場面の成り行きが撮るたびに変わる）。
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   let guard = 0;
   while (g.clock.day < 5 && guard++ < 200000) {
     g.update(1 / 30, null);
     g.body.hp = g.body.maxHp; g.body.dead = false;
-    if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
+    if (g.night) for (const u of g.undead) if (u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
     if (g.home.stock.wood < 30) g.home.stock.wood += 1;
     if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
   }
@@ -275,7 +278,7 @@ await p.evaluate(() => {
 /** 一つの場面を撮る。setup はページで場面を作り、カメラを決める。 */
 async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
-  await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
+  await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.arrowS = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
   await p.evaluate(setup, arg ?? null);
   await p.evaluate(() => window.__T.preroll());
   const n = Math.round(shot.sec * FPS);
@@ -488,39 +491,33 @@ await shoot(p, S.archer, () => {
   const { game: g } = window.__av, T = window.__T;
   const Watch = T.Watch;
   g.undead.length = 0;
-  const h = g.home;
-  h.arrows = 60;
-  // 前の場面（夜襲）で壊した門の建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
-  for (const b of g.bOf(h)) {
-    if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
-    if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
-  }
-  for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
-  // 輪に接した見張り台の登り口を探して登らせ、登り切った所から始める。
-  let ok = false;
-  // 見張り台がだめなら（村が育って輪の外になった台には登れない）、石壁の石段から登る。
-  const feet = [...g.bOf(h).filter((b) => b.type === 'watchtower').map((b) => ({ x: b.x, y: b.y })),
-    ...g.bOf(h).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot)];
-  for (const b of feet) {
-    for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
-      g.body.x = b.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = b.y + Math.sin(a / 24 * Math.PI * 2) * r;
-      if (Watch.heroClimbAt(g, g.body.x, g.body.y)) ok = Watch.heroClimb(g);
+  // 見張り台か石壁の石段に登らせ、登り切った所から始める。家の集落で登れなければ（村が育って輪が広がると、
+  // 前からの台は輪の内に取り残されて登れない）、近い集落から順に探す。
+  const sites = [g.home, ...g.settlements.filter((s) => s !== g.home && !s.fallen).sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))];
+  let ok = false, h = g.home;
+  for (const s of sites) {
+    h = s;
+    // 前の場面（夜襲）で壊した建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
+    for (const b of g.bOf(s)) {
+      if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
+      if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
+    }
+    const feet = [...g.bOf(s).filter((b) => b.type === 'watchtower').map((b) => ({ x: b.x, y: b.y })),
+      ...g.bOf(s).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot)];
+    if (!feet.length) continue;
+    g.body.x = feet[0].x; g.body.y = feet[0].y;
+    for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
+    for (const f of feet) {
+      for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
+        g.body.x = f.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = f.y + Math.sin(a / 24 * Math.PI * 2) * r;
+        if (Watch.heroClimbAt(g, g.body.x, g.body.y)) ok = Watch.heroClimb(g);
+      }
+      if (ok) break;
     }
     if (ok) break;
   }
-  // それでも登り口が見つからない時（前の場面の跡で、登り口までの道が塞がって見える時がある）は、台の上の立つ所へ直に置く。
-  let direct = false;
-  if (!ok) for (const b of g.bOf(h).filter((b) => b.type === 'watchtower')) {
-    for (let r = 0; r < 40 && !direct; r += 1) for (let a = 0; a < 48 && !direct; a++) {
-      const pc = Watch.perchAt(g, h, b.x + Math.cos(a / 48 * Math.PI * 2) * r, b.y + Math.sin(a / 48 * Math.PI * 2) * r);
-      if (!pc) continue;
-      g.body.x = pc.foot.x; g.body.y = pc.foot.y;
-      g.watchPerch.set(g.heroRid, { at: { x: pc.foot.x, y: pc.foot.y }, perch: pc, h: 0, up: true, hero: true, sid: h.id, draw: 0, loose: 0, home: { x: pc.x, y: pc.y } });
-      direct = true;
-    }
-    if (direct) break;
-  }
-  T.stats.direct = direct;
+  h.arrows = 60;
+  T.arrowS = h;
   const e = Watch.heroAloft(g);
   if (e) { e.h = 1; Watch.placeAloft(g.body, e); }
   const px = e ? e.perch.x : g.body.x, py = e ? e.perch.y : g.body.y;
@@ -532,8 +529,7 @@ await shoot(p, S.archer, () => {
   });
   g.body.offhand = 'torch';
   T.hero = 'archer'; T.drawT = 0;
-  const tw = g.bOf(h).filter((b) => b.type === 'watchtower');
-  T.stats.info = `登った ${ok} 台の上 ${!!e} 台 ${tw.length} 建てかけ ${tw.map((b) => b.progress).join('/')} 落ち ${h.fallen} 年 ${g.heroRid != null ? g.resident(g.heroRid)?.age : '-'} 既に ${g.watchPerch.has(g.heroRid)}`;
+  T.stats.info = `${h.name} で登った ${ok}`;
   // 夜のまま撮る（たいまつの灯りと、死者の輪郭の光で読める）。
   const cx = px + ox * 40, cy = py + oy * 40;
   T.cam = { x0: cx - oy * 10, y0: cy + ox * 10, x1: cx + oy * 10, y1: cy - ox * 10, f0: 0.12, f1: 0.13, rot: 0 };
