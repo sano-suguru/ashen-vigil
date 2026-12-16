@@ -74,14 +74,6 @@ const GUIDE: [string, string][] = [
   ['人物の記録', '住民のページから、その人の記録をファイルに保存・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
 ];
 
-/** 「何のために生きる？」の答えで得る物の添え書き（§26 K）。 */
-const GIFT_NOTE: Record<Milestones.Gift, string> = {
-  kinBond: '別の集落に暮らす家族か幼なじみと、縁がある',
-  farBond: '行商人か流れ者と、縁がある',
-  shield: '補強した盾を持って始める',
-  herb: `薬草を${Milestones.GIFT_HERBS}つ持って始める`,
-};
-
 export interface DialogOption {
   label: string;
   action: () => void;
@@ -1267,7 +1259,7 @@ export class UI {
       row('集落', `${d.place}。${d.defense}${d.taint}。`);
       row('家族', d.family.join('・') || '身寄りはない');
       row('伸びやすい技', d.apt.join('・') || 'とくにない');
-      if (c.mark) card.append(el('p', 'note', 'はじめての人向け：昼の仕事から覚えられ、柵と騎士のいる集落で、最初の夜を住民と一緒に越えられる。'));
+      if (c.mark) card.append(el('p', 'note', 'はじめての人向け：昼の仕事から覚えられ、夜は柵と騎士に守られている。'));
     };
     const opts: DialogOption[] = cands.map((c) => ({
       label: `${c.card.name}　${c.card.age}歳・${c.card.sex === 'm' ? '男' : '女'}`,
@@ -1467,7 +1459,7 @@ export class UI {
     const body = adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}、${Math.floor(r.age)}歳。`, q.q];
     this.ask(adult ? '成人の日' : '今日を生きる前に', body, q.choices.map((c, i) => ({
       label: c.label,
-      note: `　（${GIFT_NOTE[c.gift!]}）`,
+      note: `　（${Milestones.giftNote(g, r, c.gift!)}）`,
       action: () => {
         const text = Milestones.answer(g, r, q, i);
         if (text) this.toast(text);

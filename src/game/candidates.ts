@@ -55,7 +55,8 @@ function taintNear(g: Game, s: Settlement, r: number): { name: string; d: number
 function leanJob(g: Game, s: Settlement, lean: Lean, kind: Kind, rng: Rng): Job | undefined | null {
   switch (lean) {
     case 'tend': return undefined;
-    case 'fight': return palisaded(g, s) ? 'watchman' : null;
+    // 鍛冶屋の徒弟は、家の仕事（鍛冶屋）のまま戦う向き（武具を打つ生き方。ユーザーと決めた）。
+    case 'fight': return kind === 'apprentice' ? undefined : palisaded(g, s) ? 'watchman' : null;
     case 'rite': {
       const fits: Job[] = [];
       if (!hasJob(g, s, 'gravekeeper') && g.bOf(s).some((b) => b.type === 'graveplot')) fits.push('gravekeeper');
@@ -197,24 +198,30 @@ function plans(g: Game, rng: Rng, first: boolean): Plan[] {
 
 // ---- 試しに置いて、戻す ----
 
-/** 置く前の世界の写し（realize が触る物だけ）。 */
+/** 置く前の世界の写し（realize が触る物だけ）。記録の一覧は長さではなく中身ごと写す（上限を超えると頭から捨てるので、長さでは戻せない）。 */
 interface Snap {
   n: number;
   res: Resident[];
   nextId: number;
   rng: number;
-  lore: number;
-  log: number;
-  newLog: number;
-  chronicle: number;
-  toasts: number;
+  lore: string[];
+  log: Game['log'];
+  newLog: Game['newLog'];
+  chronicle: Game['chronicle'];
+  toasts: string[];
 }
 
 function snap(g: Game): Snap {
   return {
     n: g.residents.length, res: g.residents.map((r) => structuredClone(r)), nextId: g.nextId, rng: g.rng.state,
-    lore: g.loreSeen.length, log: g.log.length, newLog: g.newLog.length, chronicle: g.chronicle.length, toasts: g.toasts.length,
+    lore: [...g.loreSeen], log: [...g.log], newLog: [...g.newLog], chronicle: [...g.chronicle], toasts: [...g.toasts],
   };
+}
+
+/** 一覧の中身を写しに戻す（一覧そのものは、ほかの所が持っているかもしれないので取り替えない）。 */
+function refill<T>(a: T[], b: T[]): void {
+  a.length = 0;
+  a.push(...b);
 }
 
 /** 写しへ戻す。住民は同じ物のまま中身を戻す（ほかの所が持っている参照を切らない）。 */
@@ -227,11 +234,11 @@ function restore(g: Game, s: Snap): void {
   });
   g.nextId = s.nextId;
   g.rng.state = s.rng;
-  g.loreSeen.length = s.lore;
-  g.log.length = s.log;
-  g.newLog.length = s.newLog;
-  g.chronicle.length = s.chronicle;
-  g.toasts.length = s.toasts;
+  refill(g.loreSeen, s.lore);
+  refill(g.log, s.log);
+  refill(g.newLog, s.newLog);
+  refill(g.chronicle, s.chronicle);
+  refill(g.toasts, s.toasts);
   g.residentsChanged();
 }
 

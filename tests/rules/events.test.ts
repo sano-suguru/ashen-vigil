@@ -97,10 +97,22 @@ describe('生まれの問い（§26 K）', () => {
     expect(Review.successors(g, r).some((c) => c.kind === 'bond' && c.rid === friend.id)).toBe(true);
   });
 
+  test('まだ見ぬ土地のためなら、行商人も流れ者もいない世界の一日目でも、落ちた町から逃げ延びてきた人と縁ができる', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const q = Milestones.purposeQuestion(g, r);
+    const i = q.choices.findIndex((c) => c.gift === 'farBond');
+    expect(Milestones.giftNote(g, r, 'farBond')).toContain('縁がある');
+    Milestones.answer(g, r, q, i);
+    const o = g.resident(r.bondId ?? null)!;
+    expect(o).toBeDefined();
+    expect(o.job === 'peddler' || o.origin === 'wanderer' || o.record.some((n) => /生き延びた|逃げ延び/.test(n.text))).toBe(true);
+  });
+
   test('縁にできる人がいなければ、代わりの持ち物で始める', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    for (const o of g.residents) if (o !== r) { o.job = o.job === 'peddler' ? 'farmer' : o.job; o.origin = 'founder'; }
+    for (const o of g.residents) if (o !== r) { o.job = o.job === 'peddler' ? 'farmer' : o.job; o.origin = 'founder'; o.record = o.record.filter((n) => !/生き延びた|逃げ延び/.test(n.text)); }
     const food = g.body.carrying.food ?? 0;
     const q = Milestones.purposeQuestion(g, r);
     Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'farBond'));

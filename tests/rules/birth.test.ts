@@ -242,7 +242,7 @@ describe('生まれの候補（§26 A）', () => {
       expect(cs.length).toBeLessThanOrEqual(4);
       expect(new Set(cs.map((c) => c.lean)).size).toBeGreaterThanOrEqual(3);
       for (const c of cs) {
-        if (c.lean === 'fight') expect(c.job).toBe('watchman');
+        if (c.lean === 'fight') expect(c.job).toBe(c.kind === 'apprentice' ? undefined : 'watchman');
         if (c.lean === 'carry') expect(c.job).toBe('peddler');
         if (c.lean === 'rite' && c.job) expect(['gravekeeper', 'exorcist', 'bellringer', 'priest']).toContain(c.job);
       }
@@ -289,6 +289,22 @@ describe('生まれの候補（§26 A）', () => {
     }
     expect(odd).toBeGreaterThan(0);
     expect(odd).toBeLessThan(12);
+  });
+
+  test('長く続いた世界（記録の一覧が上限まで埋まった）でも、候補を作ると世界は元のまま', () => {
+    const g = born('infected');
+    for (let i = 0; i < 260; i++) g.addLog(`古い出来事${i}`);
+    Residents.die(g, Hero.heroOf(g)!, '老衰');
+    const before = JSON.stringify(g.save());
+    Birth.laterCandidates(g);
+    expect(JSON.stringify(g.save())).toBe(before);
+  });
+
+  test('候補を待つ間（主人公がまだいない）は保存しない', () => {
+    const g = waiting();
+    const n = g.persists;
+    g.persist();
+    expect(g.persists).toBe(n);
   });
 
   test('候補どうしで名前が重ならない', () => {

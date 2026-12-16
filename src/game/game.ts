@@ -1410,6 +1410,8 @@ export class Game {
   }
 
   persist(): void {
+    // 生まれの候補を待っている間（主人公がまだいない）は残さない。読み込むと、主人公のいない世界で遊び始めてしまう。
+    if (!this.life.lives.length) return;
     this.persists++;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));

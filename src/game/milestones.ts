@@ -119,12 +119,32 @@ function kinBond(g: Game, r: Resident): { o: Resident; as: string } | null {
   return near[0] ? { o: near[0], as: '幼なじみ' } : null;
 }
 
-/** まだ見ぬ土地のために：行商人か、流れ着いた人（よその土地を知っている人）。 */
+/** 落ちた町から逃げ延びてきた人か（始まりの集落の人たち・陥落を生き延びた人）。 */
+const FLED = /落ちた夜を生き延びた|逃げ延び/;
+
+/**
+ * まだ見ぬ土地のために：よその土地を知っている人。行商人、流れ着いた人、落ちた町から逃げ延びてきた人の順
+ * （世界の一日目には行商人も流れ者もいないので、前の夜に町から逃げてきた人たちが残る）。
+ */
 function farBond(g: Game, r: Resident): { o: Resident; as: string } | null {
-  const pool = g.residents.filter((o) => bondable(g, r, o) && (o.job === 'peddler' || o.origin === 'wanderer'));
-  pool.sort((a, b) => (a.job === 'peddler' ? 0 : 1) - (b.job === 'peddler' ? 0 : 1) || a.id - b.id);
+  const rank = (o: Resident) => (o.job === 'peddler' ? 0 : o.origin === 'wanderer' ? 1 : o.record.some((n) => FLED.test(n.text)) ? 2 : -1);
+  const pool = g.residents.filter((o) => bondable(g, r, o) && rank(o) >= 0);
+  pool.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
   const o = pool[0];
-  return o ? { o, as: o.job === 'peddler' ? '行商人' : '流れ者' } : null;
+  return o ? { o, as: ['行商人', '流れ者', '落ち延びてきた人'][rank(o)] } : null;
+}
+
+/**
+ * 答える前に見せる、その答えで得る物の一言（縁なら相手の名前。縁にできる人がいなければ、代わりの持ち物）。
+ * 縁の人は答えた時と同じ決まりで選ぶので、見せた人と縁ができる。
+ */
+export function giftNote(g: Game, r: Resident, gift: Gift): string {
+  if (gift === 'kinBond' || gift === 'farBond') {
+    const b = gift === 'kinBond' ? kinBond(g, r) : farBond(g, r);
+    if (b) return `${g.settlement(b.o.sid)?.name ?? ''}の${b.as}、${b.o.name}と縁がある`;
+    return gift === 'kinBond' ? `縁のある人はいない。薬草を${GIFT_HERBS}つ持って始める` : `縁のある人はいない。旅の糧を${GIFT_FOOD}つ持って始める`;
+  }
+  return gift === 'shield' ? '補強した盾を持って始める' : `薬草を${GIFT_HERBS}つ持って始める`;
 }
 
 /** 答える。答えの効き（伸びやすい技・縁・持ち物）もここで決まる。主人公でない人に答えさせると持ち物は渡らない。 */
