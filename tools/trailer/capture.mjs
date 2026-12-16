@@ -112,6 +112,10 @@ const TOOLS = async () => {
   await document.fonts.load("42px 'Shinonome'");
 
   const g0 = () => window.__av.game;
+  // 主人公は撮影のため倒れない：世界を進める間はいつも体力を大きく持たせる（場面の下ごしらえで夜を待つ間も。
+  // そこで斬られると、一生が閉じたまま後の場面を撮ることになる）。倒れる場面だけ T.alive を下ろす。棒は写真モードで描かない。
+  const G = g0(), upd = G.update.bind(G);
+  G.update = (dt, inp) => { const T = window.__T; if (T?.alive) G.body.hp = 1e4; upd(dt, inp); if (T?.alive) G.body.hp = G.body.maxHp; };
   const ease = (u) => u * u * (3 - 2 * u);
   let time = 1000;
   const T = (window.__T = {
@@ -137,7 +141,7 @@ const TOOLS = async () => {
         T.drawT = (T.drawT ?? 0) + 1 / 60;
         if (T.drawT < 1 / 60 + 1e-6) return { ...idle, ...aim, attack: true, draw: true };
         if (T.drawT < BOW_DRAW + 0.12) return { ...idle, ...aim, draw: true };
-        if (T.drawT > BOW_DRAW + 0.45) T.drawT = 0; // 放ってから次を番えるまで
+        if (T.drawT > BOW_DRAW + 0.3) T.drawT = 0; // 放ってから次を番えるまで
         return { ...idle, ...aim };
       }
       if (T.hero !== 'fight') return null;
@@ -160,7 +164,7 @@ const TOOLS = async () => {
       const aim = { aimX: best.x, aimY: best.y };
       // 三段目を振り終えたら、少し息を整える（連打だけに見えないように。その間に盾の構えが入る）。
       if (k.action === 'attack' && (k.combo ?? 0) >= 2) T.tired = true;
-      if (k.action !== 'attack' && T.tired) { T.tired = false; T.rest = 0.45; }
+      if (k.action !== 'attack' && T.tired) { T.tired = false; T.rest = T.restLen ?? 0.45; }
       if (T.rest > 0) { T.rest -= 1 / 60; return { ...idle, ...aim, mx: bd < 16 ? -dx * 0.4 : 0, my: bd < 16 ? -dy * 0.4 : 0 }; }
       if (bd > 26) return { ...idle, ...aim, mx: dx, my: dy };
       // 振っている間に次の段を溜める（三段目まで）。
@@ -179,7 +183,7 @@ const TOOLS = async () => {
         const k = g.body, st = T.stats;
         if (k.action === 'attack' && k.combo === 2 && T.lastCombo !== 2) st.combo3++;
         if (k.parryT > 0 && !(T.lastParry > 0)) st.parry++;
-        for (const u of g.undead) { if (u.staggerT > 1.15 && !(u._ps > 1.15)) st.parried = (st.parried ?? 0) + 1; u._ps = u.staggerT; }
+        for (const u of g.undead) { if (u.staggerT > 1.15 && !(u._ps > 1.15) && T.hero === 'fight') { st.parried = (st.parried ?? 0) + 1; (st.pf ??= []).push(T.frame); } u._ps = u.staggerT; }
         const ar = g.home.arrows ?? 0;
         if (ar < (T.lastArrows ?? ar)) st.arrows++;
         T.lastCombo = k.action === 'attack' ? k.combo : -1; T.lastParry = k.parryT; T.lastArrows = ar;
@@ -271,7 +275,7 @@ await p.evaluate(() => {
 /** 一つの場面を撮る。setup はページで場面を作り、カメラを決める。 */
 async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
-  await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
+  await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
   await p.evaluate(setup, arg ?? null);
   await p.evaluate(() => window.__T.preroll());
   const n = Math.round(shot.sec * FPS);
@@ -293,12 +297,15 @@ async function shoot(p, shot, setup, arg) {
         return;
       }
       T.title.style.display = 'none';
+      T.frame = i;
       if (T.step) T.step(i, n); else T.sim(1 / 30);
       T.draw(i / (n - 1), 1 / 30);
     }, { i, n, name: shot.name });
     if (!keep || keep.has(i)) await p.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.png`) });
   }
   console.log(`撮った：${shot.name}（${n} コマ）`, JSON.stringify(await p.evaluate(() => window.__T.stats)));
+  if (!['death', 'choose', 'grave', 'title'].includes(shot.name) && await p.evaluate(() => !!window.__av.game.lifeOver)) console.log(`！ ${shot.name} の間に主人公の一生が閉じた（後の場面が狂う）`);
+  if (process.env.DBG) console.log(await p.evaluate(() => { const g = window.__av.game, k = g.body, r = g.heroRid != null ? g.resident(g.heroRid) : null; return JSON.stringify({ lo: g.lifeOver, down: k.down, dead: k.dead, act: k.action, life: !!g.lifeOver, alive: r?.alive, hp: k.hp, max: k.maxHp }); }));
 }
 const S = Object.fromEntries(SHOTS.map((s) => [s.name, s]));
 
@@ -329,7 +336,9 @@ await shoot(p, S.gallows, () => {
   g.body.offhand = 'shield';
   T.hero = 'fight';
   T.track = null;
-  T.cam = { track: true, dx: 0, dy: -40, x0: 0, y0: 0, x1: 0, y1: 0, f0: 0.12, f1: 0.135, rot: 0 };
+  // 丘の上の絞首台と場所の主が、穢れの暗さと夜に沈まないよう、描く時だけ昼の光にする。
+  T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) * 0.35;
+  T.cam = { track: true, dx: -50, dy: -60, x0: 0, y0: 0, x1: 0, y1: 0, f0: 0.17, f1: 0.19, rot: 0 };
 });
 
 // ---- 村へ寄る（引きから、住民が働く昼の村へ）
@@ -453,7 +462,7 @@ const siegeSetup = async (o) => {
     u.siteId = 0;
   });
   for (let i = 0; i < 6; i++) g.update(1 / 60, null);
-  T.hero = 'fight'; T.swing = 0;
+  T.hero = 'fight'; T.swing = 0; T.restLen = o.restLen ?? null;
   T.track = null;
   T.cam = { track: true, dx: 0, dy: 6, x0: 0, y0: 0, x1: 0, y1: 0, f0: o.f0, f1: o.f1, rot: o.rot ?? 0 };
   if (o.dieAt) {
@@ -472,7 +481,7 @@ const siegeSetup = async (o) => {
 await shoot(p, S.siege, siegeSetup, { inner: 60, d0: 36, step: 13, kinds: ['zombie', 'zombie', 'skeleton', 'zombie', 'wraith', 'zombie', 'bloated', 'skeleton', 'zombie', 'zombie', 'banner', 'zombie'], f0: 0.115, f1: 0.135 });
 
 // ---- 5. 決戦の寄り（近くで斬り結ぶ）
-await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'skeleton', 'zombie'], f0: 0.2, f1: 0.22, rot: 7, offhand: 'shield' });
+await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'skeleton', 'zombie'], restLen: 0.9, f0: 0.2, f1: 0.22, rot: 7, offhand: 'shield' });
 
 // ---- 見張り台から射る（夜。柵の外から寄る群れへ、主人公が弓を引く）
 await shoot(p, S.archer, () => {
@@ -481,6 +490,8 @@ await shoot(p, S.archer, () => {
   g.undead.length = 0;
   const h = g.home;
   h.arrows = 60;
+  // 前の場面（夜襲）で壊した門の建物を直す（見張り台だと登れない）。
+  for (const b of g.bOf(h)) if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
   // 輪に接した見張り台の登り口を探して登らせ、登り切った所から始める。
   let ok = false;
   for (const b of g.bOf(h).filter((b) => b.type === 'watchtower')) {
@@ -501,7 +512,8 @@ await shoot(p, S.archer, () => {
   });
   g.body.offhand = 'torch';
   T.hero = 'archer'; T.drawT = 0;
-  // 夜のまま動かし、描く時だけ日の沈みかけの光にする（灯りの外の群れが闇に沈まないように）。
+  T.stats.info = `登った ${ok} 台の上 ${!!e} 矢 ${h.arrows} 手 ${g.body.weapon ?? '-'}`;
+  // 夜のまま撮る（たいまつの灯りと、死者の輪郭の光で読める）。
   const cx = px + ox * 40, cy = py + oy * 40;
   T.cam = { x0: cx - oy * 10, y0: cy + ox * 10, x1: cx + oy * 10, y1: cy - ox * 10, f0: 0.12, f1: 0.13, rot: 0 };
 });
@@ -585,7 +597,7 @@ if (want('lapse')) {
     T.step = () => { const d = g.clock.day; Flow.advance(g, 1e9, (T.Ti.dayLen(g.cal, d) + T.Ti.nightLen(g.cal, d)) * 2.5 / 30); };
     T.renderT = (gg) => T.Ti.dayLen(gg.cal, gg.clock.day) * 0.4;
     T.hero = 'idle';
-    T.cam = { x0: g.home.x, y0: g.home.y + 10, x1: g.home.x, y1: g.home.y + 10, f0: 0.04, f1: 0.047, rot: 1 };
+    T.cam = { x0: g.home.x, y0: g.home.y + 10, x1: g.home.x, y1: g.home.y + 10, f0: 0.065, f1: 0.075, rot: 1 };
   });
   await q.close();
 }
