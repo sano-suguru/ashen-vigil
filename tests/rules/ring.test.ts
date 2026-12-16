@@ -1,4 +1,4 @@
-// 柵の輪：小さく始まり、手狭になると外へ広げる（設計書 §6）。
+// 柵の輪：小さく始まり、手狭になると一方に区画を囲い足す（設計書 §6・§55）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
@@ -6,7 +6,7 @@ import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
-import { ringLv, ringR, ringSegs, wallLv, nextRingR, rimPoint, rimR, rimAt, insideRim, reachR } from '../../src/game/ring';
+import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf } from '../../src/game/ring';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
 import { newGame, fencedOf } from '../helpers/game';
@@ -31,10 +31,18 @@ const straddles = (s: Settlement, f: Building, r: number) => {
 };
 const walls = (g: Game, s: Settlement, lv: number) => g.bOf(s).filter((b) => isWall(b.type) && b.ring != null && wallLv(b, s) === lv);
 
-/** 広げる前の、次の輪（段1）の線の上の区画 i の位置（輪の半径は広げ始める時に足されるので、ここでは仮に足して測る）。 */
-function nextLinePos(g: Game, s: Settlement, i: number): { x: number; y: number; rot: number } {
-  s.ringRadii.push(nextRingR(s)!);
-  try { return g.ringPos(s, i, s.ringRadii.length - 1); } finally { s.ringRadii.pop(); }
+/**
+ * 広げる前の、次の段（最初の門の外へ囲い足した線）の、囲い足した区画のうち j 番目の位置
+ * （次の段の形は広げ始める時に足されるので、ここでは仮に足して測る）。
+ */
+function nextLinePos(g: Game, s: Settlement, j: number): { x: number; y: number; rot: number } {
+  s.ringRadii.push(ringR(s));
+  (s.ringShapes ??= [])[s.ringRadii.length - 1] = Village.annexShape(s, s.gates[0])!;
+  try {
+    const next = s.ringRadii.length - 1, keep = sharedSegs(s, ringLv(s), next);
+    const fresh = [...Array(ringSegs(s, next)).keys()].filter((i) => !keep.has(i) && !lineOf(s, next)[i].side);
+    return g.ringPos(s, fresh[j], next);
+  } finally { s.ringRadii.pop(); s.ringShapes.length = s.ringRadii.length; }
 }
 
 describe('柵の輪', () => {
@@ -51,11 +59,11 @@ describe('柵の輪', () => {
     expect(inRing(s, s.x + RING_RADII[0] + 10, s.y)).toBe(false);
   });
 
-  test('輪が閉じていて手狭なら、外に一回り大きな輪を立て、閉じたら古い輪を取り払って資材の半分が戻る', () => {
+  test('輪が閉じていて手狭なら、門の外に区画を囲い足し、閉じたら内に入った古い柵だけを取り払って資材の半分が戻る（設計書 §55）', () => {
     const g = newGame();
     const s = g.home;
     buildRing(g, s);
-    // 新しい輪の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下のテストで）。
+    // 新しい柵の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下のテストで）。
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 手狭でなければ広げない。
     Village.growRing(g, s);
@@ -63,33 +71,47 @@ describe('柵の輪', () => {
     s.cramped = true;
     Village.growRing(g, s);
     expect(s.ringGrow).toBe(1);
-    // 新しい柵は外の輪に立つ（古い輪はまだ残る）。
+    // 門の外の側だけが外へ出て、反対の側は今の輪のまま。
+    const gate = s.gates[0], other = s.gates[1];
+    expect(rimR(s, gate.angle, 1)).toBeGreaterThan(ringR(s) + 50);
+    expect(rimR(s, other.angle, 1)).toBe(ringR(s));
+    // 土台のままの所の柵は建て直さず、囲い足した区画の柵だけが新しく立つ。
+    const before = walls(g, s, 0).length;
+    const keep = sharedSegs(s, 0, 1);
     buildRing(g, s);
-    expect(walls(g, s, 1)).toHaveLength(ringSegs(s, 1));
-    for (const b of walls(g, s, 1)) expect(Math.hypot(b.x - s.x, b.y - s.y)).toBeCloseTo(RING_RADII[1], 0);
-    expect(walls(g, s, 0)).toHaveLength(ringSegs(s, 0));
-    const old = walls(g, s, 0);
+    expect(walls(g, s, 1)).toHaveLength(ringSegs(s, 1) - keep.size);
+    expect(walls(g, s, 0)).toHaveLength(before);
+    const old = walls(g, s, 0).filter((b) => ![...keep.values()].includes(b.ring!));
+    expect(old.length).toBeGreaterThan(0);
     const refund = old.filter((b) => b.type === 'palisade').length * 2 + old.filter((b) => b.type === 'palisade_gate').length * 5;
     const wood = s.stock.wood;
     Village.growRing(g, s);
     expect(ringLv(s)).toBe(1);
     expect(s.ringGrow).toBeUndefined();
     expect(walls(g, s, 0)).toHaveLength(0);
+    expect(walls(g, s, 1)).toHaveLength(ringSegs(s, 1));
+    expect(Village.ringComplete(g, s)).toBe(true);
     expect(s.stock.wood).toBe(wood + refund);
-    expect(ringR(s)).toBe(RING_RADII[1]);
-    // 門は同じ東西の向きのまま、新しい輪の上に。
-    for (const gt of s.gates) expect(Math.hypot(gt.x - s.x, gt.y - s.y)).toBeCloseTo(RING_RADII[1], 0);
+    // 囲い足した側の門は区画の外の柵へ移り、反対の門はそのまま。
+    expect(Math.hypot(s.gates[0].x - s.x, s.gates[0].y - s.y)).toBeCloseTo(rimR(s, gate.angle), 0);
+    expect(Math.hypot(s.gates[1].x - s.x, s.gates[1].y - s.y)).toBeCloseTo(ringR(s), 0);
+    for (const gt of s.gates) expect(walls(g, s, 1).find((b) => b.ring === gt.ring)?.type).toBe('palisade_gate');
+    // 囲い足した区画は、内に入る。
+    const deep = rimPoint(s, gate.angle, 20);
+    expect(inRing(s, deep.x, deep.y)).toBe(true);
   });
 
-  test('最も広い輪からは、もう広げない', () => {
+  test('囲い足しを重ねると、同じ門の外の区画が両脇へ広がる', () => {
     const g = newGame();
     const s = g.home;
-    s.ringRadii = [...RING_RADII];
-    s.ringLv = RING_RADII.length - 1;
-    buildRing(g, s);
-    s.cramped = true;
-    Village.growRing(g, s);
-    expect(s.ringGrow).toBeUndefined();
+    const first = Village.annexShape(s, s.gates[0])!;
+    s.ringRadii.push(ringR(s));
+    s.ringShapes = [undefined, first];
+    s.ringLv = 1;
+    const second = Village.annexShape(s, s.gates[0])!;
+    const wide = (cells: number[]) => cells.filter((r) => r > ringR(s)).length;
+    expect(wide(second)).toBe(wide(first) + 2);
+    expect(Math.max(...second)).toBe(Math.max(...first));
   });
 
   test('始まりからある柵の村の畑は、柵にかからない', () => {
@@ -111,8 +133,8 @@ describe('柵の輪', () => {
       const spot = Village.findSpot(g, s, 'farm')!;
       expect(spot).toBeTruthy();
       const f = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
-      expect(straddles(s, f, ringR(s, 0))).toBe(false);
-      expect(straddles(s, f, ringR(s, 1))).toBe(false);
+      expect(straddles(s, f, rimAt(s, f.x, f.y, 0))).toBe(false);
+      expect(straddles(s, f, rimAt(s, f.x, f.y, 1))).toBe(false);
     }
   });
 
@@ -122,7 +144,7 @@ describe('柵の輪', () => {
     buildRing(g, s);
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 新しい輪（段1）の線に、実りかけの畑（線のすぐ外に寄って、隅だけがかかる）と、まだ耕していない畑を置く。
-    const p = nextLinePos(g, s, 3), q = nextLinePos(g, s, 11);
+    const p = nextLinePos(g, s, 0), q = nextLinePos(g, s, 3);
     const a = Math.atan2(p.y - s.y, p.x - s.x), off = 40;
     const farm = g.addBuilding(s, 'farm', p.x + Math.cos(a) * off, p.y + Math.sin(a) * off, 0, true);
     farm.growth = 0.5;
@@ -165,7 +187,7 @@ describe('柵の輪', () => {
     const g = newGame();
     const s = g.home;
     buildRing(g, s);
-    const p = nextLinePos(g, s, 3), q = nextLinePos(g, s, 19);
+    const p = nextLinePos(g, s, 0), q = nextLinePos(g, s, 3);
     const farm = g.addBuilding(s, 'farm', p.x, p.y, 0, true);
     const ruined = g.addBuilding(s, 'farm', q.x, q.y, 0, true);
     s.cramped = true;
@@ -212,3 +234,36 @@ describe('柵の線を向きで問う（設計書 §55 の囲い足しの土台�
     }
   });
 });
+
+describe('囲い足し（設計書 §55）', () => {
+  test('二段目の輪から始まる柵の村も、門の外に区画を囲い足せる', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    expect(ringR(s)).toBe(RING_RADII[1]);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBe(ringLv(s) + 1);
+  });
+});
+
+describe('囲い足した区画と畑（設計書 §55）', () => {
+  test('囲い足した区画の内には畑を作らない（家を建てるために囲い足した所）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    // 東の門の外へ囲い足した形にする（柵は建て終えたことにしない。形だけで畑の置き場所を見る）。
+    s.ringRadii.push(ringR(s));
+    (s.ringShapes ??= [])[s.ringRadii.length - 1] = Village.annexShape(s, s.gates[0])!;
+    s.ringLv = s.ringRadii.length - 1;
+    for (let n = 0; n < 8; n++) {
+      const spot = Village.findSpot(g, s, 'farm');
+      if (!spot) break;
+      const f = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
+      const inside = Math.hypot(f.x - s.x, f.y - s.y) < rimAt(s, f.x, f.y);
+      expect(inside && rimAt(s, f.x, f.y) > ringR(s), '囲い足した区画の内').toBe(false);
+    }
+  });
+
+});
+
