@@ -5,7 +5,7 @@ import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM } from './constants';
-import { ringLv, ringSegs, segAngle, ringTier, nextRingR, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { ringLv, ringR, ringSegs, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -124,13 +124,36 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   const n = ringSegs(s, lv);
   const done = new Uint8Array(n);
   let left = n;
+  const at = wallIndex(s, lv);
   for (const b of g.bOf(s)) {
-    if (b.ring == null || b.ring >= n || done[b.ring] || b.progress < 1 || !isWall(b.type) || wallLv(b, s) !== lv) continue;
+    const i = at(b);
+    if (i == null || i >= n || done[i] || b.progress < 1) continue;
     if (stone && b.type !== 'stonewall' && b.type !== 'stonewall_gate') continue;
-    done[b.ring] = 1;
+    done[i] = 1;
     if (--left === 0) return true;
   }
   return left === 0;
+}
+
+/**
+ * 柵・石壁 b が段 lv の線のどの区画に立つか（立たなければ null）。囲い足している段では、今の段の柵のうち
+ * 土台のままの所に立つ物も、その段の区画に立つ物として数える（建て直さずに使い続ける。設計書 §55）。
+ */
+function wallIndex(s: Settlement, lv: number): (b: Building) => number | null {
+  const shared = lv === s.ringGrow ? reverse(sharedSegs(s, ringLv(s), lv)) : null;
+  return (b) => {
+    if (b.ring == null || !isWall(b.type)) return null;
+    const blv = wallLv(b, s);
+    if (blv === lv) return b.ring;
+    return shared && blv === ringLv(s) ? shared.get(b.ring) ?? null : null;
+  };
+}
+
+/** 対応を逆向きに（from の番号 → to の番号）。 */
+function reverse(m: Map<number, number>): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const [to, from] of m) out.set(from, to);
+  return out;
 }
 
 export function stoneCount(g: Game, s: Settlement): number {
@@ -558,9 +581,11 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   const n = ringSegs(st, lv);
   // 埋まった区画（柵なら何かある、石壁なら石壁がある）。
   const filled = new Uint8Array(n);
+  const at = wallIndex(st, lv);
   for (const b of g.bOf(st)) {
-    if (b.ring == null || b.ring >= n || !isWall(b.type) || wallLv(b, st) !== lv) continue;
-    if (!stone || b.type === 'stonewall' || b.type === 'stonewall_gate') filled[b.ring] = 1;
+    const i = at(b);
+    if (i == null || i >= n) continue;
+    if (!stone || b.type === 'stonewall' || b.type === 'stonewall_gate') filled[i] = 1;
   }
   const open: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -768,46 +793,90 @@ export function housingCapacity(g: Game, s: Settlement): number {
   return cap;
 }
 
-/** 柵の輪を広げる（設計書 §6）。輪が閉じていて手狭なら、外に一回り大きな輪を立て始める。
- * 新しい輪が閉じたら、古い輪を取り壊して資材の半分を蓄えに戻す。 */
+/** 囲い足す区画の奥行き（家一軒が、隣との間と戸口の前の空きを入れて建つ奥行き）。 */
+const ANNEX_DEPTH = 95;
+/** 一度に囲い足す土台の区画の数（家二、三軒が並ぶ幅）。 */
+const ANNEX_CELLS = 5;
+
+/**
+ * 門 gate の外の側へ囲い足した形（土台の区画ごとの半径）。まだ囲い足していなければ門の向きの ANNEX_CELLS 区画を
+ * ANNEX_DEPTH だけ外へ出し、囲い足してあれば、その区画を両脇へ一区画ずつ広げる。広げられなければ null。
+ */
+export function annexShape(s: Settlement, gate: { angle: number }): number[] | null {
+  const base = ringR(s), cur = ringCells(s) ?? new Array<number>(lineOf(s).length).fill(base);
+  const n = cur.length, k = cellOf(gate.angle, n), out = cur.slice();
+  if (cur[k] === base) {
+    const r = base + ANNEX_DEPTH;
+    if (r > RING_R - 10) return null;
+    for (let j = -Math.floor(ANNEX_CELLS / 2); j <= Math.floor(ANNEX_CELLS / 2); j++) out[(k + j + n) % n] = Math.max(out[(k + j + n) % n], r);
+    return out;
+  }
+  // 囲い足した区画の続き（門の区画と同じ半径の区画）を両脇へ一区画ずつ広げる。
+  const r = cur[k];
+  let lo = k, hi = k;
+  while (cur[(lo - 1 + n) % n] === r && (lo - 1 + n) % n !== k) lo = (lo - 1 + n) % n;
+  while (cur[(hi + 1) % n] === r && (hi + 1) % n !== lo) hi = (hi + 1) % n;
+  if ((hi - lo + n) % n + 3 > n) return null;
+  out[(lo - 1 + n) % n] = Math.max(out[(lo - 1 + n) % n], r);
+  out[(hi + 1) % n] = Math.max(out[(hi + 1) % n], r);
+  return out;
+}
+
+/**
+ * 柵の輪を広げる（設計書 §6・§55）。輪が閉じていて手狭なら、門の外の側に区画を囲い足し始める（ふさがれていれば、
+ * もう一つの門の側）。囲い足した区画の柵が閉じたら、区画の内に入った古い柵を取り払って資材の半分を蓄えに戻し、
+ * 土台のままの所の柵は新しい段の柵として使い続ける。
+ */
 export function growRing(g: Game, s: Settlement): void {
   const lv = ringLv(s);
   const where = s.id === g.homeSid ? '' : `${s.name}で`;
   if (s.ringGrow != null) {
     markLineFarms(g, s);
     if (!ringComplete(g, s, false, s.ringGrow)) return;
+    const next = s.ringGrow;
+    const keep = reverse(sharedSegs(s, lv, next));
+    const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     for (const b of g.bOf(s)) {
       if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
+      const to = keep.get(b.ring);
+      if (to != null) { b.ringLv = next; b.ring = to; continue; }
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
     }
-    s.ringLv = s.ringGrow;
+    s.ringLv = next;
     s.ringGrow = undefined;
     s.gates = makeGates(s);
-    g.world.paintVillage(s.x, s.y, reachR(s) + 30); // 村の土も新しい柵まで
+    // 村の土も、囲い足した区画まで（丸く塗ると、囲い足していない側の柵の外まで村の土になる）。
+    for (const sg of annex) g.world.paintVillage(s.x + Math.cos(sg.a) * (sg.r - 40), s.y + Math.sin(sg.a) * (sg.r - 40), 75);
     g.navDirty = true;
-    g.addChronicle(`${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+    g.addChronicle(`${where}囲い足した柵が閉じ、内に入った古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     return;
   }
-  const nr = nextRingR(s);
-  if (!s.cramped || nr == null || !ringComplete(g, s)) return;
+  if (!s.cramped || !ringComplete(g, s)) return;
   s.cramped = false;
-  // 新しい輪を立てる候補として半径を足し、柵の線が水や崖・世界の端にかかるなら、取り下げて広げない。
-  s.ringRadii.push(nr);
-  const next = s.ringRadii.length - 1;
-  for (let i = 0; i < ringSegs(s, next); i++) {
-    const p = g.ringPos(s, i, next);
-    const edge = p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20;
-    const k = edge ? -1 : g.world.cellOf(p.x, p.y);
-    if (edge || g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) {
-      s.ringRadii.pop();
-      return;
+  // 門の外の側から試し、柵の線が水や崖・世界の端にかかるなら、もう一つの門の側を試す。どちらもだめなら広げない。
+  for (const gate of s.gates) {
+    const shape = annexShape(s, gate);
+    if (!shape) continue;
+    s.ringRadii.push(ringR(s));
+    (s.ringShapes ??= [])[s.ringRadii.length - 1] = shape;
+    const next = s.ringRadii.length - 1;
+    const keep = sharedSegs(s, lv, next);
+    let ok = true;
+    for (let i = 0; i < ringSegs(s, next) && ok; i++) {
+      if (keep.has(i)) continue; // 今の柵の立つ所は、もう確かめてある
+      const p = g.ringPos(s, i, next);
+      const edge = p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20;
+      const k = edge ? -1 : g.world.cellOf(p.x, p.y);
+      if (edge || g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) ok = false;
     }
+    if (!ok) { s.ringRadii.pop(); s.ringShapes.length = s.ringRadii.length; continue; }
+    s.ringGrow = next;
+    g.addChronicle(`${where}柵の内が手狭になった。門の外に区画を囲い足し始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
+    markLineFarms(g, s);
+    return;
   }
-  s.ringGrow = next;
-  g.addChronicle(`${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
-  markLineFarms(g, s);
 }
 
 // ---- 新しい柵の線にかかる畑（設計書 §6） ----
