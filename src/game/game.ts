@@ -349,6 +349,8 @@ export class Game {
   pendingHide: number[] = [];
   /** 集落ごとのアンデッドのフローフィールド。 */
   flows = new Map<number, FlowField>();
+  /** 集落へ向かう流れを使えない屍者が、人を追う間だけ使う道。 */
+  undeadPaths?: WeakMap<Undead, { goal: number; path: number[]; index: number; until: number }>;
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
