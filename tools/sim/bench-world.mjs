@@ -1,4 +1,4 @@
-// 世界の広さを変えて bench-world.ts を走らせ、表にする。1 = いまの 6144×3072、0.5 = 第2段階の 3072×1536。
+// 世界の広さを変えて bench-world.ts を走らせ、表にする。倍率は、いまの constants.ts の WORLD_W・WORLD_H に対して掛ける（1 = いまの広さ）。
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -7,6 +7,22 @@ import { execFileSync } from 'node:child_process';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scales = (process.argv[2] ?? '0.5,1').split(',').map(Number);
+// keep：集落・場所・物の数を今の広さのまま据え置き、間だけを広げる（AREA_K を今の値に止める）。
+const keep = process.argv[3] === 'keep';
+
+/** constants.ts の世界の広さを s 倍に書き換える。広さの書き方が変わって当たらなければ止める（黙って今の広さで測らないように）。 */
+function scaleWorld(src, s) {
+  let hits = 0;
+  const out = src.replace(/(export const WORLD_[WH] = )(\d+);/g, (_m, head, n) => {
+    hits++;
+    return `${head}${Math.round(Number(n) * s)};`;
+  });
+  if (hits !== 2) throw new Error(`constants.ts の WORLD_W・WORLD_H が見つからない（${hits} 個）`);
+  if (!keep) return out;
+  const k = out.replace(/export const AREA_K = \(WORLD_W \* WORLD_H\)/, `export const AREA_K = (WORLD_W * WORLD_H) / ${s * s}`);
+  if (k === out) throw new Error('constants.ts の AREA_K が見つからない');
+  return k;
+}
 for (const s of scales) {
   const out = path.join(here, '.out', `bench-${s}.mjs`);
   await build({
@@ -15,7 +31,7 @@ for (const s of scales) {
       name: 'scale', setup(b) {
         b.onLoad({ filter: /game[\\/]constants\.ts$/ }, async (args) => ({
           loader: 'ts',
-          contents: fs.readFileSync(args.path, 'utf8').replace('WORLD_W = 6144', `WORLD_W = ${6144 * s}`).replace('WORLD_H = 3072', `WORLD_H = ${3072 * s}`),
+          contents: scaleWorld(fs.readFileSync(args.path, 'utf8'), s),
         }));
       },
     }],
