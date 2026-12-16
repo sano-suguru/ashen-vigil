@@ -17,7 +17,8 @@ const [MIN = 10, EVERY = 30] = process.argv.slice(2).map(Number);
 const server = await chromium.launchServer({ args: ['--enable-precise-memory-info'] });
 const root = server.process().pid;
 const browser = await chromium.connect(server.wsEndpoint());
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+// MEM_DPR=2 で高解像度の画面（Retina など）を真似る。ゲームは画素比 2 まで細かく描くので、画面の大きさの絵が 4 倍になる。
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: Number(process.env.MEM_DPR) || 1 });
 // ゲームが作ったキャンバスを覚える（消えた物は数えない）。
 await page.addInitScript(() => {
   const list = [];
