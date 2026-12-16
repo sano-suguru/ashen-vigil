@@ -490,17 +490,37 @@ await shoot(p, S.archer, () => {
   g.undead.length = 0;
   const h = g.home;
   h.arrows = 60;
-  // 前の場面（夜襲）で壊した門の建物を直す（見張り台だと登れない）。
-  for (const b of g.bOf(h)) if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
+  // 前の場面（夜襲）で壊した門の建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
+  for (const b of g.bOf(h)) {
+    if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
+    if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
+  }
+  for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
   // 輪に接した見張り台の登り口を探して登らせ、登り切った所から始める。
   let ok = false;
-  for (const b of g.bOf(h).filter((b) => b.type === 'watchtower')) {
-    for (let r = 0; r < 40 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
+  // 見張り台がだめなら（村が育って輪の外になった台には登れない）、石壁の石段から登る。
+  const feet = [...g.bOf(h).filter((b) => b.type === 'watchtower').map((b) => ({ x: b.x, y: b.y })),
+    ...g.bOf(h).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot)];
+  for (const b of feet) {
+    for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
       g.body.x = b.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = b.y + Math.sin(a / 24 * Math.PI * 2) * r;
       if (Watch.heroClimbAt(g, g.body.x, g.body.y)) ok = Watch.heroClimb(g);
     }
     if (ok) break;
   }
+  // それでも登り口が見つからない時（前の場面の跡で、登り口までの道が塞がって見える時がある）は、台の上の立つ所へ直に置く。
+  let direct = false;
+  if (!ok) for (const b of g.bOf(h).filter((b) => b.type === 'watchtower')) {
+    for (let r = 0; r < 40 && !direct; r += 1) for (let a = 0; a < 48 && !direct; a++) {
+      const pc = Watch.perchAt(g, h, b.x + Math.cos(a / 48 * Math.PI * 2) * r, b.y + Math.sin(a / 48 * Math.PI * 2) * r);
+      if (!pc) continue;
+      g.body.x = pc.foot.x; g.body.y = pc.foot.y;
+      g.watchPerch.set(g.heroRid, { at: { x: pc.foot.x, y: pc.foot.y }, perch: pc, h: 0, up: true, hero: true, sid: h.id, draw: 0, loose: 0, home: { x: pc.x, y: pc.y } });
+      direct = true;
+    }
+    if (direct) break;
+  }
+  T.stats.direct = direct;
   const e = Watch.heroAloft(g);
   if (e) { e.h = 1; Watch.placeAloft(g.body, e); }
   const px = e ? e.perch.x : g.body.x, py = e ? e.perch.y : g.body.y;
@@ -512,7 +532,8 @@ await shoot(p, S.archer, () => {
   });
   g.body.offhand = 'torch';
   T.hero = 'archer'; T.drawT = 0;
-  T.stats.info = `登った ${ok} 台の上 ${!!e} 矢 ${h.arrows} 手 ${g.body.weapon ?? '-'}`;
+  const tw = g.bOf(h).filter((b) => b.type === 'watchtower');
+  T.stats.info = `登った ${ok} 台の上 ${!!e} 台 ${tw.length} 建てかけ ${tw.map((b) => b.progress).join('/')} 落ち ${h.fallen} 年 ${g.heroRid != null ? g.resident(g.heroRid)?.age : '-'} 既に ${g.watchPerch.has(g.heroRid)}`;
   // 夜のまま撮る（たいまつの灯りと、死者の輪郭の光で読める）。
   const cx = px + ox * 40, cy = py + oy * 40;
   T.cam = { x0: cx - oy * 10, y0: cy + ox * 10, x1: cx + oy * 10, y1: cy - ox * 10, f0: 0.12, f1: 0.13, rot: 0 };
