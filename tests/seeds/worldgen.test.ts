@@ -176,13 +176,14 @@ describe.each(SEEDS)('シード %i', (sd) => {
   });
 
   test('すべての場所と集落へ歩いて行ける（崖で閉じ込めていない）', () => {
-    // 場所は祭壇の前を目指す（石切り場の奈落のように、目印の模型が囲む穴の底は誰も入れない）。
+    // 場所は穢れの元・祭壇の前の立てる所を目指す（石切り場の奈落のように、目印の模型が囲む穴の底は誰も入れない）。
     // 調べるマスの数に上限を置かない（道がなければ、陸を調べ尽くして終わる）。行き先が小さな物の陰にあると、
     // 開けた広い世界では同じ長さの道筋がほぼ無数にあり、それを調べ尽くすまで着かないので、数十万マスでは行けないと出ることがある。
     const w = world(sd);
     const unreachable: string[] = [];
     for (const t of [...w.sites, ...w.starts.slice(1)]) {
-      const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
+      const to = 'sourceX' in t ? w.sourceFront(t as Site) : { x: t.x, y: t.y + 30 };
+      const p = findPath(w, w.vx, w.vy + 30, to.x, to.y, -1, Infinity);
       if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
     }
     expect(unreachable).toEqual([]);
@@ -194,7 +195,8 @@ describe.each(SEEDS)('シード %i', (sd) => {
     try {
       const unreachable: string[] = [];
       for (const t of [...w.sites, ...w.starts.slice(1)]) {
-        const p = findPath(w, w.vx, w.vy + 30, 'sourceX' in t ? t.sourceX : t.x, 'sourceY' in t ? t.sourceY + 20 : t.y + 30, -1, Infinity);
+        const to = 'sourceX' in t ? w.sourceFront(t as Site) : { x: t.x, y: t.y + 30 };
+      const p = findPath(w, w.vx, w.vy + 30, to.x, to.y, -1, Infinity);
         if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
       }
       expect(unreachable).toEqual([]);

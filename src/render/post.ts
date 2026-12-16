@@ -26,6 +26,11 @@ export interface PostParams {
   flatGround: boolean;
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
+  /**
+   * 穢れの元の目印の形（renderer の drawMark。面の向きの絵と同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
+   * null なら画面に目印がない。
+   */
+  markShape?: HTMLCanvasElement | null;
   /** 雷の閃き 0..1。 */
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
@@ -59,6 +64,14 @@ import { CHUNK, CHUNK_OVER } from './chunk';
 import { ZCODE_R } from './groundgl';
 
 const MAX_TAINT = 6;
+/** 穢れの元の目印の形の上に残す、穢れの霧の割合。 */
+const MARK_FOG_KEEP = 0.35;
+/**
+ * 穢れの元の目印の明るさの底（灯りの地図と同じく半分にした値。昼の灯りのない所の明るさがおよそ 0.5）。病んだ灰緑に少し寄せる。
+ * MARK_PULSE は、そのうち穢れの元の鼓動で揺れる割合。
+ */
+const MARK_LIT = [0.4, 0.47, 0.34];
+const MARK_PULSE = 0.25;
 /** 周辺の暗さの網点の升（画面の画素）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -341,6 +354,9 @@ const FS: Record<string, string> = {
     uniform vec3 amb;
     uniform vec3 fogDay;
     uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
+#ifdef MARK_SHAPE
+    uniform sampler2D markShape; uniform float markOn;
+#endif
 ${NOISE}
     // なめらかなむら（雲の影・光のにじみ・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
     // （なめらかなグラデーションが、ドットで描いた地面や物の上で作った絵のように見えた）。網点は地面の点に張り付ける（dM・dCam。
@@ -424,6 +440,13 @@ ${WATER}
         lit *= 1. + sk2 * ds * (ds > 0. ? 1. : 0.6);
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
+      // 穢れの元の目印（設計書 §59）：夜や穢れの暗さに沈めず、模型の色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
+      // 面の向きの明暗は昼の光で付いた分を残し、暗い所だけを底上げする。底は病んだ灰緑に少し寄せ、穢れの元の鼓動（色の所に書いてある）でゆっくり揺らす。
+      float mka = 0., mkp = 1.;
+#ifdef MARK_SHAPE
+      if (markOn > 0.) { vec4 mt = texture2D(markShape, uv); mka = mt.a; mkp = mt.a > 0.004 ? mt.r / mt.a : 1.; }
+#endif
+      if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.map((v) => v.toFixed(3)).join(', ')}) * (${(1 - MARK_PULSE).toFixed(3)} + ${MARK_PULSE.toFixed(3)} * mkp)), mka);
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
@@ -481,6 +504,8 @@ ${WATER}
         float w = fbm(dr * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
+      // 穢れの元の目印は、形の上の穢れの霧を薄くする。
+      tn *= mix(1., ${MARK_FOG_KEEP.toFixed(3)}, mka);
       float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
       fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
@@ -527,7 +552,7 @@ export class Post {
   private gl: WebGLRenderingContext;
   private progs: Record<string, WebGLProgram> = {};
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
-  private tex: Record<'scene' | 'light' | 'emis' | 'nrm', WebGLTexture>;
+  private tex: Record<'scene' | 'light' | 'emis' | 'nrm' | 'markShape', WebGLTexture>;
   private targets: Record<string, Target> = {};
   /** 軽くする（にじみを、より粗い絵から作り、仕上げの最後の一回を縦横半分で描いて引き伸ばす）。 */
   lowQuality = false;
@@ -557,9 +582,13 @@ export class Post {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     // 水の模様は仕上げで 9 枚目の絵（流れの絵）を読む。WebGL が保証するのは 8 枚までなので、読めない機械では水を動かさない。
-    this.waterFlow = (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) >= 9;
-    for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(k === 'final' && this.waterFlow ? `#define WATER_FLOW\n${src}` : src);
-    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex() };
+    // 目印の形はもう 1 枚（10 枚目）。読めない機械では目印を明るく見せない（描く側が代わりに丸い光を灯す）。
+    const units = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number;
+    this.waterFlow = units >= 9;
+    this.markShapes = units >= 10;
+    const defs = (this.waterFlow ? '#define WATER_FLOW\n' : '') + (this.markShapes ? '#define MARK_SHAPE\n' : '');
+    for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(k === 'final' ? defs + src : src);
+    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex(), markShape: this.newTex() };
     // 雲の模様は一度だけ作り、地面に繰り返して貼る。
     this.cloudTex = this.newTex();
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -572,6 +601,9 @@ export class Post {
   private cloudTex: WebGLTexture;
   /** 仕上げで水の模様を動かせるか（読める絵の枚数が足りるか）。 */
   private waterFlow: boolean;
+  /** 仕上げで穢れの元の目印を明るく見せられるか（読める絵の枚数が足りるか）。 */
+  private markShapes: boolean;
+  get canMark(): boolean { return this.markShapes; }
   /** 水の流れの絵（4 分の 1 の画面。流れを動かさない時は noLight を渡す：B が 0 なので水でない所になる）。 */
   private flowTex: WebGLTexture;
   /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
@@ -674,6 +706,8 @@ export class Post {
     if (!same?.light) this.upload(this.tex.light, light);
     if (!same?.emis) this.upload(this.tex.emis, emis);
     this.upload(this.tex.nrm, nrm);
+    const marked = this.markShapes && !!p.markShape;
+    if (marked) this.upload(this.tex.markShape, p.markShape!);
     mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
@@ -734,12 +768,14 @@ export class Post {
       ldTex = ld.tex;
     }
     const water: Record<string, WebGLTexture> = this.waterFlow ? { flow: flow ? this.flowTex : this.noLight } : {};
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water }, {
+    const shapes: Record<string, WebGLTexture> = this.markShapes ? { markShape: marked ? this.tex.markShape : this.noLight } : {};
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex, ...water, ...shapes }, {
       cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
       ...(this.waterFlow ? { flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap) } : {}),
+      ...(this.markShapes ? { markOn: marked ? 1 : 0 } : {}),
       ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.width, nrm.height], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });
     mark?.('仕上げ：光と霧');

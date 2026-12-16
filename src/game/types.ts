@@ -797,7 +797,7 @@ export interface Site {
   y: number;
   r: number;
   purified: boolean;
-  /** 穢れの元の立つ所（墓所と特別な場所では、まだ祭壇がここに立つ）。 */
+  /** 穢れの元の立つ所（墓所では祭壇、特別な場所と歴史の場所では真ん中の目印。崩れた大橋だけは岸辺の鎮める所）。 */
   sourceX: number;
   sourceY: number;
   /** 特別な場所の種類（特別な場所・歴史の場所）。 */
@@ -806,7 +806,7 @@ export interface Site {
   town?: number;
   /** 場所の土地の種類。 */
   biome?: number;
-  /** 穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ（廃村だけ。墓所と特別な場所はまだ祭壇が穢れの元の役をする）。 */
+  /** 廃村の穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ。特別な場所と歴史の場所は目印が穢れの元（world/source.ts の markSource）、墓所はまだ祭壇。 */
   source?: MiasmaSource;
 }
 
