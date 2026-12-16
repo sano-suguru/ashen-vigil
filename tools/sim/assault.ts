@@ -8,6 +8,8 @@ import type { BodyInput } from '../../src/game/body';
 import type { Site, Undead } from '../../src/game/types';
 import { findPath, cellCenter, sameLand } from '../../src/world/nav';
 import { N_FREE } from '../../src/world/world';
+import { hits, W_HERO } from '../../src/game/height';
+import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import { lordOf, GEAR } from '../../src/game/expedition';
 import { sourceUp } from '../../src/game/miasma';
 import { dayLen } from '../../src/game/time';
@@ -50,6 +52,8 @@ function startFor(g: Game, s: Site, to: { x: number; y: number }): { x: number; 
   for (let i = 0; i < 64; i++) {
     const aa = a + (i % 2 ? 1 : -1) * Math.floor((i + 1) / 2) * 0.1, rr = R + (i % 3) * 40;
     const x = s.x + Math.cos(aa) * rr, y = s.y + Math.sin(aa) * rr;
+    // cellOf は世界の外を端のマスに寄せるので、世界の外の点は先に外す。
+    if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H) continue;
     if (w.nav[w.cellOf(x, y)] === N_FREE && sameLand(w, x, y, to.x, to.y)) return { x, y };
   }
   return null;
@@ -68,12 +72,17 @@ function attack(g: Game, s: Site, seed: number): Run {
   base.straight = Math.round(Math.hypot(front.x - k.x, front.y - k.y));
   let path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000);
   if (!path) return base;
-  base.route = Math.round(path.length * 8);
+  // 道の長さは、マスの真ん中をつないだ長さ（斜めの一歩はまっすぐの一歩より長い）。
+  let route = 0, px = k.x, py = k.y;
+  for (const c of path) { const p = cellCenter(c); route += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
+  base.route = Math.round(route);
   const run = { ...base, outcome: '時間切れ' as Outcome };
   const fought = new Set<number>();
   const killed0 = g0.stats.killed;
   let i = 0, t = 0, hp = k.hp, stuckT = 0, stucks = 0, lastX = k.x, lastY = k.y;
   let chase: number[] | null = null, chaseAt = -1, chaseId = -1, ci = 0;
+  /** 道の引けなかった敵と、その時刻。 */
+  const unreachable = new Map<number, number>();
   const dl = dayLen(g0.cal, g0.clock.day);
 
   /** 二点の間の歩けるマスが続いているか（4 単位ごとに見る）。 */
@@ -86,7 +95,9 @@ function attack(g: Game, s: Site, seed: number): Run {
   const foeNear = (): Undead | null => {
     let best: Undead | null = null, bd = 130;
     for (const u of g0.undead) {
-      if (u.deadT > 0 || u.burnT > 0 || u.kind === 'tree') continue;
+      // 剣の届かない敵（吊られた屍・潜む茨・高く飛ぶ鴉）と、少し前に道の引けなかった敵（水の向こうなど）は相手にしない（寄れず斬れず、その場で止まり続ける）。
+      // 陸の塊（sameLand）では見分けない：浅瀬に踏み込んだ主は別の陸と見なされ、寄れるのに相手にしなくなった。
+      if (u.deadT > 0 || u.burnT > 0 || u.kind === 'tree' || !hits(W_HERO, u) || t - (unreachable.get(u.id) ?? -Infinity) < 3) continue;
       const d = Math.hypot(u.x - k.x, u.y - k.y);
       if (d < bd) { bd = d; best = u; }
     }
@@ -104,7 +115,11 @@ function attack(g: Game, s: Site, seed: number): Run {
       // 離れた敵へは、間の物（目印・岩・家の跡）を回り込む道で寄る（まっすぐ押すと物に当たって止まる）。引き直しは半秒ごと。
       let mx = dx / d, my = dy / d;
       if (go && (d > 36 || !lineClear(k, foe))) {
-        if (t - chaseAt > 0.5 || chaseId !== foe.id) { chase = findPath(w, k.x, k.y, foe.x, foe.y, -1, 20000); chaseAt = t; chaseId = foe.id; ci = 0; }
+        if (t - chaseAt > 0.5 || chaseId !== foe.id) {
+          chase = findPath(w, k.x, k.y, foe.x, foe.y, -1, 20000); chaseAt = t; chaseId = foe.id; ci = 0;
+          // 道が引けなくても、剣の届く近さなら相手にし続ける（主は目印の際に立ち、立てるマスに寄せても道が引けないことがある）。
+          if (!chase && d > 40) unreachable.set(foe.id, t);
+        }
         while (chase && ci < chase.length && Math.hypot(cellCenter(chase[ci]).x - k.x, cellCenter(chase[ci]).y - k.y) < 10) ci++;
         if (chase && ci < chase.length) { const c = cellCenter(chase[ci]), l = Math.hypot(c.x - k.x, c.y - k.y) || 1; mx = (c.x - k.x) / l; my = (c.y - k.y) / l; }
       }
@@ -147,7 +162,8 @@ function attack(g: Game, s: Site, seed: number): Run {
     stuckT += STEP;
     if (stuckT >= 3) {
       const moved = Math.hypot(k.x - lastX, k.y - lastY);
-      if (moved < 8 && !foeNear() && !lordOf(g0, s.id)) {
+      // 主が生きていても、相手にできる敵がいないまま止まっていれば数える（寄れない所に主がいる時に、時間切れまで待たない）。
+      if (moved < 8 && !foeNear()) {
         if (++stucks >= 4) { run.outcome = '動けない'; break; }
         path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000); i = 0;
       }
