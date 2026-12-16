@@ -5,7 +5,7 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
-import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
+import { SAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, lineOf, reachR } from './ring';
@@ -714,6 +714,9 @@ export class Game {
   }
 
   /** 引き方の索引から住民を外す（試しに置いた生まれの候補を、置く前に戻す時。candidates.ts）。 */
+  /** 前の世界から託された記録を受け取ったが、まだ手放していない（主人公を選ぶ前。records.arriveFromPast）。 */
+  bequestHeld = false;
+
   /** 作り終えたか（世界の一日目の朝を、生まれを選んだ後に始めるかを見る。birth.beginAs）。 */
   ready = false;
 
@@ -1424,6 +1427,8 @@ export class Game {
     this.persists++;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));
+      // 前の世界から託された記録は、この世界を初めて残した時に手放す（records.arriveFromPast）。
+      if (this.bequestHeld) { localStorage.removeItem(RECORDS_KEY); this.bequestHeld = false; }
     } catch {
       /* 保存できない環境では何もしない */
     }

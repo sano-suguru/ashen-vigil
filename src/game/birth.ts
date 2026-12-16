@@ -274,7 +274,13 @@ function settledPlace(g: Game, rng: Rng, at?: number): Settlement {
   return pool[rng.int(0, pool.length - 1)];
 }
 
-/** 候補を作る時に決めた、生まれる集落と務め（candidates.ts）。集落は、生まれで決まる所（司祭の子・開拓者の子・捨て子）では使わない。 */
+/** 候補を作る時に決めた集落（落ちておらず聖都でなく、生まれの型の条件 ok に合う時だけ）。 */
+function plannedPlace(g: Game, sid: number | undefined, ok: (s: Settlement) => boolean): Settlement | undefined {
+  const s = g.settlement(sid);
+  return s && !s.fallen && !s.holy && ok(s) ? s : undefined;
+}
+
+/** 候補を作る時に決めた、生まれる集落と務め（candidates.ts）。生まれで決まる所（司祭の子・開拓者の子・捨て子）は、その条件に合う時だけ使う。 */
 export interface BirthAt {
   sid?: number;
   job?: Job;
@@ -292,7 +298,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   const homeTown = h.towns.find((t) => t.home);
   switch (kind) {
     case 'priest': {
-      const s = g.settlements.filter((o) => !o.fallen && !o.holy && priestOf(g, o))[0];
+      const s = plannedPlace(g, place.sid, (o) => !!priestOf(g, o)) ?? g.settlements.filter((o) => !o.fallen && !o.holy && priestOf(g, o))[0];
       const pr = priestOf(g, s)!;
       const p = at(s);
       // もう一人の親は、町が落ちた頃に亡くなっている。
@@ -327,7 +333,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'pioneer': {
-      const s = g.settlements.find((o) => !o.fallen && isCamp(g, o))!;
+      const s = plannedPlace(g, place.sid, (o) => isCamp(g, o)) ?? g.settlements.find((o) => !o.fallen && !o.holy && isCamp(g, o))!;
       const job: Job = g.rOf(s).some((o) => o.job === 'farmer') ? 'farmer' : g.rOf(s).some((o) => o.job === 'hunter') ? 'hunter' : 'carpenter';
       const [a, b] = parentsIn(g, s, job, true, age);
       const p = at(s);
@@ -365,7 +371,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'foundling': {
-      const s = g.settlements.find((o) => !o.fallen && !o.holy && o.kind === 'abbey' && priestOf(g, o))!;
+      const s = plannedPlace(g, place.sid, (o) => o.kind === 'abbey' && !!priestOf(g, o)) ?? g.settlements.find((o) => !o.fallen && !o.holy && o.kind === 'abbey' && priestOf(g, o))!;
       const pr = priestOf(g, s)!;
       const p = at(s);
       r = child(g, s, sex, age, [null, null], p.x, p.y);

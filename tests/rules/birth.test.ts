@@ -9,6 +9,7 @@ import * as Events from '../../src/game/events';
 import type { BirthKind } from '../../src/game/types';
 import { SEED, run, toDusk, newGame, addAdults, reload } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
+import { RECORDS_KEY } from '../../src/game/constants';
 import { B_SWAMP, B_HIGH, B_FARM } from '../../src/world/terrain';
 import { AGE_DAYS } from '../../src/game/time';
 
@@ -380,5 +381,29 @@ describe('生まれの候補：レビュー2回目で見つかったこと', () 
     expect(held.length).toBeGreaterThan(0);
     Birth.laterCandidates(g);
     for (const [r, t] of held) expect(r.task).toBe(t);
+  });
+});
+
+describe('生まれの候補：レビュー3回目で見つかったこと', () => {
+  test('生まれで集落が決まる型（開拓者の子）も、候補を作る時に決めた集落に置く', () => {
+    const g = born('farmer');
+    const camps = g.settlements.filter((s) => !s.fallen && !s.holy && g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1).length <= 1 && !g.bOf(s).some((b) => b.type === 'palisade' && b.progress >= 1));
+    expect(camps.length).toBeGreaterThan(1);
+    const want = camps[camps.length - 1];
+    const r = Birth.realize(g, 'pioneer', 16, new Rng(5), { sid: want.id });
+    expect(r.sid).toBe(want.id);
+  });
+
+  test('前の世界から託された記録は、候補を選んで世界を初めて残すまで手放さない', () => {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify({}));
+    try {
+      const g = new Game(SEED, undefined, { birth: 'choose' });
+      expect(localStorage.getItem(RECORDS_KEY)).not.toBeNull();
+      Birth.beginAs(g, Birth.firstCandidates(g)[0]);
+      g.persist();
+      expect(localStorage.getItem(RECORDS_KEY)).toBeNull();
+    } finally {
+      localStorage.clear();
+    }
   });
 });

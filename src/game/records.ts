@@ -159,7 +159,9 @@ export function arriveFromPast(g: Game): void {
   try {
     const raw = localStorage.getItem(RECORDS_KEY);
     if (raw) b = JSON.parse(raw) as Bequest;
-    localStorage.removeItem(RECORDS_KEY);
+    // 生まれの候補を待つ世界は、選ぶまで保存しない。その間に読み込み直しても受け取れるよう、消すのは最初の保存の時（Game.persist）。
+    if (g.life.lives.length) localStorage.removeItem(RECORDS_KEY);
+    else if (raw) g.bequestHeld = true;
   } catch { b = null; }
   if (!b) return;
   if (b.person && typeof validate(b.person) !== 'string') g.incoming.push(b.person);

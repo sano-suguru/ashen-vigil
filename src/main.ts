@@ -302,14 +302,17 @@ function newGame(seed: number, world?: World): Game {
 }
 
 /**
- * 世界の一日目に、生まれの候補を選んでから生まれの場面へ（§26 A・B）。初めて遊んだ印は、一生が始まった時に残す
- * （候補の画面で読み込み直したら、まだ初めてのまま）。
+ * 世界の一日目に、生まれの候補を選んでから生まれの場面へ（§26 A・B）。初めて遊んだ印と、選びかけの世界のシードは、
+ * 遊び始めて世界を初めて残した時に片付ける（それまでに読み込み直したら、同じ世界の同じ候補から、まだ初めてのまま選び直す）。
  */
 function chooseFirstLife(onStart: () => void): void {
   ui.chooseBirth(Birth.firstCandidates(game), (c) => {
     Birth.beginAs(game, c);
-    try { localStorage.setItem(LIVED_KEY, '1'); localStorage.removeItem(PENDING_KEY); } catch { /* なし */ }
-    ui.birth(game, onStart);
+    ui.birth(game, () => {
+      onStart();
+      game.persist();
+      try { localStorage.setItem(LIVED_KEY, '1'); localStorage.removeItem(PENDING_KEY); } catch { /* なし */ }
+    });
   });
 }
 const LIVED_KEY = 'lychgate-lived';
