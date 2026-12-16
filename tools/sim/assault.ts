@@ -40,7 +40,8 @@ interface Run {
   /** 場所の縁を越えた・初めて敵と戦った・主が現れた・終えた時刻（置いてからの秒）。 */
   tEdge: number | null; tFirst: number | null; tLord: number | null; tEnd: number;
   /** 戦った敵の数（主を除く）・討った数・受けた傷の合計・いちばん減った体力。 */
-  fought: number; killed: number; hurt: number; hpMin: number;
+  /** 戦った敵の数（主を除く）・その場所の敵（主を除く）が討たれた数・受けた傷の合計・いちばん減った体力・倒れかけた回数（倒れない時）。 */
+  fought: number; killed: number; hurt: number; hpMin: number; downs: number;
 }
 
 /** 場所の外の、置く所：いちばん近い集落の向きに、縁から少し外。歩けて、祭壇の前と同じ陸にある所を、まわりから探す。 */
@@ -65,7 +66,7 @@ function attack(g: Game, s: Site, seed: number): Run {
   for (const slot of ['sword', 'armor', 'shield'] as const) k.gear[slot] = Math.min(gear, GEAR[slot].length - 1);
   const front = w.sourceFront(s);
   const kindName = s.kind === 'special' ? '特別' : s.kind === 'knightgrave' ? '騎士の墓' : s.kind === 'origin' ? '出どころ' : s.kind === 'graveyard' ? '墓所' : '廃村';
-  const base: Run = { seed, site: s.name, kind: kindName, r: s.r, straight: 0, route: 0, outcome: '道がない', tEdge: null, tFirst: null, tLord: null, tEnd: 0, fought: 0, killed: 0, hurt: 0, hpMin: k.hp };
+  const base: Run = { seed, site: s.name, kind: kindName, r: s.r, straight: 0, route: 0, outcome: '道がない', tEdge: null, tFirst: null, tLord: null, tEnd: 0, fought: 0, killed: 0, hurt: 0, hpMin: k.hp, downs: 0 };
   const start = startFor(g0, s, front);
   if (!start) return base;
   k.x = start.x; k.y = start.y;
@@ -78,7 +79,8 @@ function attack(g: Game, s: Site, seed: number): Run {
   base.route = Math.round(route);
   const run = { ...base, outcome: '時間切れ' as Outcome };
   const fought = new Set<number>();
-  const killed0 = g0.stats.killed;
+  // その場所の敵（番人と呼ばれた配下）を覚え、消えた・倒れた物を討たれた数にする。g.stats.killed は世界じゅうの討ち取りを数えるので使わない。
+  const seen = new Set<number>(), gone = new Set<number>();
   let i = 0, t = 0, hp = k.hp, stuckT = 0, stucks = 0, lastX = k.x, lastY = k.y;
   let chase: number[] | null = null, chaseAt = -1, chaseId = -1, ci = 0;
   /** 道の引けなかった敵と、その時刻。 */
@@ -145,7 +147,13 @@ function attack(g: Game, s: Site, seed: number): Run {
     t += STEP;
     if (k.hp < hp) run.hurt += hp - k.hp;
     run.hpMin = Math.min(run.hpMin, k.hp);
-    if (!mortal && !k.dead) k.hp = k.maxHp;
+    // 倒れない時は、倒れた姿（体力が 0 になると k.down が付き、k.dead は付かない）からも起こし、回数を数える。
+    if (!mortal && !k.dead) {
+      if (k.down) { run.downs++; k.down = undefined; k.cut = 0; }
+      k.hp = k.maxHp;
+    }
+    for (const u of g0.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0) seen.add(u.id);
+    for (const id of seen) { const u = g0.undead.find((v) => v.id === id); if (!u || u.deadT > 0 || u.burnT > 0) gone.add(id); }
     // ASSAULT_DEBUG=1：10 秒ごとに、主人公・主・いちばん近い敵の様子を出す（止まった時に、何に阻まれているかを見る）。
     if (process.env.ASSAULT_DEBUG && t % 10 < STEP) {
       const l = lordOf(g0, s.id), f = foeNear();
@@ -156,14 +164,15 @@ function attack(g: Game, s: Site, seed: number): Run {
     if (run.tEdge == null && Math.hypot(k.x - s.x, k.y - s.y) < s.r) run.tEdge = t;
     if (run.tLord == null && lordOf(g0, s.id)) run.tLord = t;
     if (!sourceUp(g0, s) || g0.siteState[s.id].lordDownDay === g0.clock.day) { run.outcome = '討った'; break; }
-    if (k.dead) { run.outcome = '倒れた'; break; }
+    if (k.dead || k.down) { run.outcome = '倒れた'; break; }
     if (g0.clock.t >= dl) { run.outcome = '日暮れ'; break; }
     // 敵のいない所で 3 秒ほとんど動けなければ、道を引き直す。何度も続けば、閉じ込められたとみなす。
     stuckT += STEP;
     if (stuckT >= 3) {
       const moved = Math.hypot(k.x - lastX, k.y - lastY);
       // 主が生きていても、相手にできる敵がいないまま止まっていれば数える（寄れない所に主がいる時に、時間切れまで待たない）。
-      if (moved < 8 && !foeNear()) {
+      if (moved >= 8 || foeNear()) stucks = 0; // 続けて止まった時だけ数える
+      else {
         if (++stucks >= 4) { run.outcome = '動けない'; break; }
         path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000); i = 0;
       }
@@ -172,7 +181,7 @@ function attack(g: Game, s: Site, seed: number): Run {
   }
   run.tEnd = t;
   run.fought = fought.size;
-  run.killed = g0.stats.killed - killed0;
+  run.killed = gone.size;
   return run;
 }
 
@@ -191,9 +200,9 @@ for (const seed of seeds) {
 
 const sec = (v: number | null) => (v == null ? '-' : v.toFixed(0));
 console.log(mortal ? '主人公は本当に倒れる（--mortal）' : '主人公は倒れない（体力を毎歩もとに戻し、受けた傷だけ数える）');
-console.log('シード  場所（種類・半径）  まっすぐ/道  結果  縁・初戦・主・終わり(秒)  戦った/討った  傷/最低体力');
+console.log('シード  場所（種類・半径）  まっすぐ/道  結果  縁・初戦・主・終わり(秒)  戦った/討たれた  傷/最低体力/倒れかけ');
 for (const r of runs) {
-  console.log(`${r.seed}  ${r.site}（${r.kind}・${r.r}）  ${r.straight}/${r.route}  ${r.outcome}  ${sec(r.tEdge)}・${sec(r.tFirst)}・${sec(r.tLord)}・${sec(r.tEnd)}  ${r.fought}/${r.killed}  ${Math.round(r.hurt)}/${Math.round(r.hpMin)}`);
+  console.log(`${r.seed}  ${r.site}（${r.kind}・${r.r}）  ${r.straight}/${r.route}  ${r.outcome}  ${sec(r.tEdge)}・${sec(r.tFirst)}・${sec(r.tLord)}・${sec(r.tEnd)}  ${r.fought}/${r.killed}  ${Math.round(r.hurt)}/${Math.round(r.hpMin)}/${r.downs}`);
 }
 // 縁から主が現れるまでの秒（場所の中を歩いて戦う長さ）の、まとめ。
 // 主は縁より先に起きることがある（祭壇が縁に近い場所）。その時は 0 秒とする。
