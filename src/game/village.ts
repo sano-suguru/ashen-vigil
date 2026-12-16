@@ -352,6 +352,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // 輪を広げている間は、新しい輪の線もまたがない（設計書 §6）。田畑の好みも新しい輪のすぐ外に。
   const lvs = s.ringGrow != null ? [ringLv(s), s.ringGrow] : [ringLv(s)];
   const outerLv = lvs[lvs.length - 1];
+  const baseR = ringR(s);
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
@@ -386,6 +387,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
       const rim = field ? land : rimAt(s, x, y);
       if (reach > rim - (type === 'watchtower' ? 0 : 16)) continue;
+      // 囲い足した区画の内には畑を作らない（手狭になって家を建てるために囲い足した所。設計書 §55）。
+      if (type === 'farm' && dist(x, y, vx, vy) < rimAt(s, x, y) && rimAt(s, x, y) > baseR) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lvs.some((lv) => { const L = rimAt(s, x, y, lv); return reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12; })) continue;
       // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。
@@ -401,7 +404,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (!tower && blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
-      if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(rimAt(s, x, y, outerLv) + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
+      // 柵のすぐ外の田畑（深く囲い足した向きでも、柵の内に寄せない。囲い足した区画は家を建てる所）。
+      if (type === 'farm') { const rim = rimAt(s, x, y, outerLv); score = Math.abs(dist(x, y, vx, vy) - Math.max(rim + 40, Math.min(rim + 75, FIELD_R - 70))); }
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
       if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : chapelFire && ch ? Math.min(dist(x, y, ch.doorX - 55, ch.doorY + 30), dist(x, y, ch.doorX + 55, ch.doorY + 30)) + nearestOfType(g, s, 'brazier', x, y) * 0.5 : Math.abs(dist(x, y, vx, vy) - (rimAt(s, x, y) - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。

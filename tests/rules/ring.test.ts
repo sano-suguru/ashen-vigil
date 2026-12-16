@@ -246,3 +246,22 @@ describe('囲い足し（設計書 §55）', () => {
     expect(s.ringGrow).toBe(ringLv(s) + 1);
   });
 });
+
+describe('囲い足した区画と畑（設計書 §55）', () => {
+  test('囲い足した区画の内には畑を作らない（家を建てるために囲い足した所）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    // 東の門の外へ囲い足した形にする（柵は建て終えたことにしない。形だけで畑の置き場所を見る）。
+    s.ringRadii.push(ringR(s));
+    (s.ringShapes ??= [])[s.ringRadii.length - 1] = Village.annexShape(s, s.gates[0])!;
+    s.ringLv = s.ringRadii.length - 1;
+    for (let n = 0; n < 8; n++) {
+      const spot = Village.findSpot(g, s, 'farm');
+      if (!spot) break;
+      const f = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
+      const inside = Math.hypot(f.x - s.x, f.y - s.y) < rimAt(s, f.x, f.y);
+      expect(inside && rimAt(s, f.x, f.y) > ringR(s), '囲い足した区画の内').toBe(false);
+    }
+  });
+});
