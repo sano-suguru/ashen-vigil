@@ -1,30 +1,46 @@
 ---
 name: grilling
-description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
+description: 計画・決め・考えを、質問を重ねて詰める。ユーザーが考えを確かめたい時、設計書に書かれていないことを決める時、「grill」「詰めて」と言われた時に使う。
 ---
 
-Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
+# 質問で詰める
 
-Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
+ユーザーと同じ理解に着くまで質問する。決めることは**決めの木**として捉える。一つの決めから、それに続く決めが枝分かれする。
 
-Format a round like so:
+## 回
+
+質問は**回**に分けて出す。前提がすべて決まった決め（まだ聞いていない答えを推測せずに今聞ける決め）を一回にまとめて出し、答えを待つ。同じ回の別の質問の答え次第で変わる質問は、次の回に回す。
+
+最初の回では、何を作るのか・何を決めたいのかを確かめる。目的が決まる前に細部へ進まない。
+
+答えを受けたら木を直して、次の回を出す。目的や範囲が訂正されたら、直した目的を言い直し、古い目的に乗っていた枝を捨ててから続ける。
+
+## 質問の書き方
 
 ```
-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+❓ **Q1 <短い題>**: <質問。決めるのに要る事情も書く>
+- (a) <選択肢>
+- (b) <選択肢>
 
-➡️ <your recommended answer>
+➡️ <推す答え>。<理由>
 
 ---
-
-❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
-
-➡️ <your recommended answer>
 ```
 
-Word each question so "yes" accepts your recommended answer.
+- 番号は会話全体で通す。次の回は前の続きから振り、答えが出なかった質問は同じ番号のまま次の回に入れる。
+- 前の質問を指す時は「Q3（保存の形）」のように番号と題を並べる。
+- 質問だけを読んで決められるように書く。途中で付けた呼び名、ユーザーが見ていないファイル・チケット・調べた結果は、中身を一言添えて書く。
+- 実際の問いとして書き、ほかの選択肢も推す答えと同じ詳しさで並べる。推す答えを言い切りの文にして「はい」を待つだけの質問にしない。
+- コードの名前ではなく、ユーザーから見た振る舞いで聞く。
 
-Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
+## 聞かないこと
 
-Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. The _decisions_ are the user's: put each to them and wait.
+- **事実**は自分で調べる（ファイル・ツール・設計書）。調べられることをユーザーに聞かない。サブエージェントに渡すか自分で読むかは、その場の指示に従う。調べ終わってから、その結果に関わる質問を出す。関わるか迷ったら待つ。
+- 答えがほぼ決まっていて、外れても戻すのが軽い決めは聞かない。回の末尾に「前提にしたこと」として並べ、ユーザーが異を唱えられるようにする。
+- **決め**はユーザーが行う。自分で決めず、聞いて待つ。
 
-The session is done when the frontier is empty: every branch of the design tree visited, every fact looked up, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+## 終わり
+
+決めの木をすべて回り、要る事実をすべて調べ、黙って置いた前提がなくなったら終わる。決めたことを番号と題つきでまとめ、同じ理解かを確かめる。
+
+確かめへの返事（「はい」「lgtm」など）は、まとめが合っているという返事であり、実装の許可ではない。実装は別に頼まれてから始める。返事に新しい事実や資料が付いていたら、それを読んで木を直し、要れば次の回を出す。
