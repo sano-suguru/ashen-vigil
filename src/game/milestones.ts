@@ -229,9 +229,12 @@ export function mainValue(r: Resident): ValueId | undefined {
 
 export const VALUE_NAMES: Record<ValueId, string> = { family: '家族', faith: '祈り', duty: '務め', wander: '旅' };
 
-/** 15 歳で始まった人生か（始まった日に、まだ 16 にならない）。成人の節目の場面から始める（§33 の 22）。 */
-export function startsAtAdulthood(g: Game, r: Resident): boolean {
-  return r.age < 16 && g.life.since === g.clock.day;
+/**
+ * 15 歳で始まり、まだ務めを選んでいない人生か。成人の節目の場面から始め、分かれ道を選ぶ（§33 の 22）。
+ * 始まった日では見ない（夜明け前に始まった人生は、生まれの問いに答える前に日が変わる）。
+ */
+export function startsAtAdulthood(r: Resident): boolean {
+  return r.age < 16 && r.job === 'none';
 }
 
 /** 成人の節目の場面：集落の人に迎えられ、大人と認められる。いま生きている人の名前で書く（§15 の 5）。 */

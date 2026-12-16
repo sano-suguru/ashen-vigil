@@ -1455,7 +1455,7 @@ export class UI {
       return;
     }
     const q = Milestones.purposeQuestion(g, r);
-    const adult = Milestones.startsAtAdulthood(g, r);
+    const adult = Milestones.startsAtAdulthood(r);
     const body = adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}、${Math.floor(r.age)}歳。`, q.q];
     this.ask(adult ? '成人の日' : '今日を生きる前に', body, q.choices.map((c, i) => ({
       label: c.label,
