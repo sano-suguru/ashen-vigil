@@ -494,23 +494,35 @@ await shoot(p, S.archer, () => {
   // 見張り台か石壁の石段に登らせ、登り切った所から始める。家の集落で登れなければ（村が育って輪が広がると、
   // 前からの台は輪の内に取り残されて登れない）、近い集落から順に探す。
   const sites = [g.home, ...g.settlements.filter((s) => s !== g.home && !s.fallen).sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))];
+  // 登れても、足もとの壁が塞がれていたりすると、すぐ降ろされる。少し進めて上に居続けるのを確かめてから決める。
+  // 見張り台を先に、石段は後に試す。
+  const stays = () => {
+    const e = Watch.heroAloft(g);
+    if (!e) return false;
+    e.h = 1; Watch.placeAloft(g.body, e);
+    for (let i = 0; i < 30; i++) g.update(1 / 60, null);
+    return !!Watch.heroAloft(g);
+  };
   let ok = false, h = g.home;
-  for (const s of sites) {
-    h = s;
-    // 前の場面（夜襲）で壊した建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
-    for (const b of g.bOf(s)) {
-      if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
-      if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
-    }
-    const feet = [...g.bOf(s).filter((b) => b.type === 'watchtower').map((b) => ({ x: b.x, y: b.y })),
-      ...g.bOf(s).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot)];
-    if (!feet.length) continue;
-    g.body.x = feet[0].x; g.body.y = feet[0].y;
-    for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
-    for (const f of feet) {
-      for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
-        g.body.x = f.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = f.y + Math.sin(a / 24 * Math.PI * 2) * r;
-        if (Watch.heroClimbAt(g, g.body.x, g.body.y)) ok = Watch.heroClimb(g);
+  for (const pass of ['tower', 'stair']) {
+    for (const s of sites) {
+      h = s;
+      // 前の場面（夜襲）で壊した建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
+      for (const b of g.bOf(s)) {
+        if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
+        if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
+      }
+      const feet = pass === 'tower' ? g.bOf(s).filter((b) => b.type === 'watchtower').map((b) => ({ x: b.x, y: b.y }))
+        : g.bOf(s).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot);
+      if (!feet.length) continue;
+      g.body.x = feet[0].x; g.body.y = feet[0].y;
+      for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
+      for (const f of feet) {
+        for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
+          g.body.x = f.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = f.y + Math.sin(a / 24 * Math.PI * 2) * r;
+          if (Watch.heroClimbAt(g, g.body.x, g.body.y) && Watch.heroClimb(g)) { ok = stays(); if (!ok) Watch.clearHero(g); }
+        }
+        if (ok) break;
       }
       if (ok) break;
     }
