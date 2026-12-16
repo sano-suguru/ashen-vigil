@@ -147,6 +147,7 @@ export class Surfaces {
       precision highp float;
       uniform sampler2D img;
       uniform float alpha;
+      uniform bool figure;
       uniform vec4 box;
       uniform vec2 shear;
       out vec4 color;
@@ -154,7 +155,12 @@ export class Surfaces {
         // 四角の頂点が画素の端に丸められても、絵の中の点は場面と同じ座標で選ぶ。
         vec2 p = gl_FragCoord.xy;
         p.x -= shear.x * p.y + shear.y;
-        color = texture(img, (p - box.xy) / box.zw) * alpha;
+        if (figure) {
+          // 人物一枚の原点は (0,0)。境目で一つ右や下の点を取ると、光る目が体の印に替わる。
+          ivec2 size = textureSize(img, 0);
+          ivec2 pt = ivec2(ceil((p - box.xy) * vec2(size) / box.zw)) - 1;
+          color = texelFetch(img, clamp(pt, ivec2(0), size - 1), 0);
+        } else color = texture(img, (p - box.xy) / box.zw) * alpha;
       }`);
     this.height = program(gl, `
       void main() {
@@ -218,7 +224,7 @@ export class Surfaces {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private quad(out: Target, tex: WebGLTexture, x: number, y: number, w: number, h: number, a: number, erase: boolean): void {
+  private quad(out: Target, tex: WebGLTexture, x: number, y: number, w: number, h: number, a: number, erase: boolean, figure: boolean): void {
     const gl = this.gl, p = this.prog, k = this.scale;
     begin(gl, out);
     if (erase) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
@@ -230,6 +236,7 @@ export class Surfaces {
     gl.uniform2f(gl.getUniformLocation(p, 'shear'), -this.lean, this.lean * this.base * k);
     gl.uniform4f(gl.getUniformLocation(p, 'box'), x * k, y * k, w * k, h * k);
     gl.uniform1f(gl.getUniformLocation(p, 'alpha'), a);
+    gl.uniform1i(gl.getUniformLocation(p, 'figure'), +figure);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -280,7 +287,7 @@ export class Surfaces {
     const filter = mode === 'normal' ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    this.quad(out, tex, x, y, w, h, alpha, mode === 'erase');
+    this.quad(out, tex, x, y, w, h, alpha, mode === 'erase', mode === 'normal' && !part && !temporary);
     this.lean = lean;
   }
 }

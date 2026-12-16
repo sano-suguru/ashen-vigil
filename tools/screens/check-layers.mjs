@@ -50,6 +50,18 @@ try {
     const c = src.getContext('2d');
     c.fillStyle = 'rgb(128,204,200)';
     c.fillRect(1, 2, 1, 1);
+    // 縮めた死者の光る目を、元の絵と同じ点に残す。
+    surfaces.start(nrm, 0.5, 159);
+    const eye = document.createElement('canvas');
+    eye.width = eye.height = 2;
+    const face = eye.getContext('2d');
+    face.fillStyle = 'rgb(128,204,215)';
+    face.fillRect(0, 0, 2, 2);
+    face.fillStyle = 'rgb(128,204,200)';
+    face.fillRect(0, 0, 1, 1);
+    surfaces.draw(eye, 0, 0, 2, 2, 'normal');
+    check('死者の光る目', nrm, 0, 0, [128, 204, 200, 255]);
+
     const part = { sx: 1, sy: 2, sw: 1, sh: 1 };
     surfaces.start(nrm, 0.5, 159);
     surfaces.draw(src, 2, 4, 4, 4, 'normal', part);
