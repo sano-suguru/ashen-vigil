@@ -19,21 +19,28 @@ const root = server.process().pid;
 const browser = await chromium.connect(server.wsEndpoint());
 // MEM_DPR=2 で高解像度の画面（Retina など）を真似る。ゲームは画素比 2 まで細かく描くので、画面の大きさの絵が 4 倍になる。
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: Number(process.env.MEM_DPR) || 1 });
-// ゲームが作ったキャンバスを覚える（消えた物は数えない）。
-await page.addInitScript(() => {
+// ゲームが作ったキャンバスを覚える（消えた物は数えない）。MEM_WHERE=1 なら、作ったコードの場所も覚える（呼び出しの跡を取るので重くなる）。
+await page.addInitScript((where) => {
   const list = [];
   window.__memCanvases = list;
+  // 呼び出しの跡から、この覚える仕掛けの外で最初の場所（開発サーバーなら src のファイルと行）を取る。
+  const site = () => {
+    if (!where) return '';
+    const lines = (new Error().stack ?? '').split('\n').slice(3);
+    const l = lines.find((x) => x.includes('/src/')) ?? lines[0] ?? '';
+    return l.replace(/^\s*at\s+/, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:)]*/, '');
+  };
   const ce = Document.prototype.createElement;
   Document.prototype.createElement = function (t, ...r) {
     const e = ce.call(this, t, ...r);
-    if (String(t).toLowerCase() === 'canvas') list.push(new WeakRef(e));
+    if (String(t).toLowerCase() === 'canvas') list.push({ ref: new WeakRef(e), site: site() });
     return e;
   };
   if (window.OffscreenCanvas) {
     const O = window.OffscreenCanvas;
-    window.OffscreenCanvas = class extends O { constructor(w, h) { super(w, h); list.push(new WeakRef(this)); } };
+    window.OffscreenCanvas = class extends O { constructor(w, h) { super(w, h); list.push({ ref: new WeakRef(this), site: site() }); } };
   }
-});
+}, !!process.env.MEM_WHERE);
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('Performance.enable');
 
@@ -62,7 +69,7 @@ async function sample(t0) {
   const heap = Math.round(m.find((x) => x.name === 'JSHeapUsedSize').value / 1048576);
   const c = await page.evaluate(() => {
     let n = 0, px = 0;
-    for (const r of window.__memCanvases) { const e = r.deref(); if (e) { n++; px += e.width * e.height; } }
+    for (const r of window.__memCanvases) { const e = r.ref.deref(); if (e) { n++; px += e.width * e.height; } }
     const g = window.__av?.game;
     return { n, mb: Math.round((px * 4) / 1048576), day: g?.clock.day, dead: g?.body.dead };
   });
@@ -70,6 +77,22 @@ async function sample(t0) {
   const min = ((Date.now() - t0) / 60000).toFixed(1);
   console.log([`${min}分`, `タブ ${r.renderer}MB`, `描画 ${r.gpu}MB`, `ヒープ ${heap}MB`, `キャンバス ${c.n}枚 ${c.mb}MB`,
     c.day != null ? `${c.day}日目${c.dead ? '（主人公は死んでいる）' : ''}` : ''].filter(Boolean).join('  '));
+}
+
+/** 生きているキャンバスを、作ったコードの場所ごとに、枚数の多い順に出す（MEM_WHERE=1 の時）。 */
+async function where() {
+  const rows = await page.evaluate(() => {
+    const by = new Map();
+    for (const r of window.__memCanvases) {
+      const e = r.ref.deref();
+      if (!e) continue;
+      const o = by.get(r.site) ?? { n: 0, px: 0 };
+      o.n++; o.px += e.width * e.height;
+      by.set(r.site, o);
+    }
+    return [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 12);
+  });
+  for (const [site, o] of rows) console.log(`  ${String(o.n).padStart(5)}枚 ${((o.px * 4) / 1048576).toFixed(1).padStart(6)}MB  ${site}`);
 }
 
 /**
@@ -93,6 +116,7 @@ if (!dev) {
   await clickThrough();
 }
 console.log(dev ? '開発サーバー（シード 12345・騎士）' : '公開版の作り（シードは毎回違う）');
+if (process.env.MEM_WHERE) await where();
 // 歩き始める前の画面を残す（公開版で、始まりの画面を抜けられたかを確かめる）。
 if (process.env.MEM_SHOT) await page.screenshot({ path: process.env.MEM_SHOT });
 
@@ -113,5 +137,6 @@ while (Date.now() - t0 < MIN * 60000) {
   leg++;
 }
 await sample(t0);
+if (process.env.MEM_WHERE) await where();
 await browser.close();
 await server.close();
