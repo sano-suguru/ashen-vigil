@@ -21,7 +21,7 @@ const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
 // 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
 const PARTS = {
-  a: ['01_title', '34_birth', '35_childhood'],
+  a: ['01_title', '34a_choose', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
   c: ['36_commoner', '37_self_page', '38_work_farm', '39_proposal', '42_new_jobs', '43_life_review'],
   d: ['44_oath', '45_sworn_knight', '46_knight_death', '46b_knight_death_late', '47_knight_review'],
@@ -94,9 +94,13 @@ async function partA(p) {
   await p.waitForSelector('#loading', { state: 'detached', timeout: 30000 });
   await p.waitForTimeout(800);
   if (await shot(p, 'a', '01_title')) return;
-  // 34・35. 生まれとこれまで（第6段階 §26）
+  // 34a〜35. 生まれの候補・生まれ・これまで（第6段階 §26）
   await p.keyboard.press('KeyF');
-  await p.waitForSelector('.birth', { timeout: 30000 });
+  await p.waitForSelector('.choose', { timeout: 30000 });
+  await p.waitForTimeout(800);
+  if (await shot(p, 'a', '34a_choose')) return;
+  await p.keyboard.press('KeyF');
+  await p.waitForSelector('.birth:not(.choose)', { timeout: 30000 });
   await p.waitForTimeout(2500);
   if (await shot(p, 'a', '34_birth')) return;
   await p.keyboard.press('KeyF'); await p.waitForTimeout(300); await p.keyboard.press('KeyF');
@@ -694,6 +698,7 @@ async function sixth(b, errs) {
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
   await p.goto(`${BASE}/?seed=777&birth=farmer`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await answerBirth(p);
   await p.waitForTimeout(600);
   // 36. 騎士でない主人公（くじの年齢の大人）の昼の集落
   await p.evaluate(() => {
@@ -771,6 +776,7 @@ async function oath(b, errs) {
   p.on('pageerror', (e) => errs.push('d: ' + e.message));
   await p.goto(`${BASE}/?seed=4242&birth=hunter`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await answerBirth(p);
   await p.waitForTimeout(600);
   // 44. 大人になった主人公が、自分の集落の聖堂で誓いを立てる（得る物と手放す物）
   await p.evaluate(async () => {
@@ -1032,4 +1038,16 @@ async function gates(b, errs) {
   await p.waitForTimeout(1200);
   if (await shot(p, 'f', '57_stone_gate_night')) return;
   await p.close();
+}
+
+/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いの窓が場面を覆わないように）。 */
+async function answerBirth(p) {
+  await p.evaluate(async () => {
+    const g = window.__av.game;
+    const M = await import('/src/game/milestones.ts');
+    const r = g.resident(g.body.rid);
+    if (!r) return;
+    if (!M.rememberedOldest(r)) M.answer(g, r, M.memoryQuestion(g, r), 0);
+    if (r.purpose == null) M.answer(g, r, M.purposeQuestion(g, r), 1);
+  });
 }

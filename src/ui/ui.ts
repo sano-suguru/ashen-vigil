@@ -1370,6 +1370,7 @@ export class UI {
     // 速めるために押していた Space では答えない（main.ts）ので、案内も F/Enter に。
     this.ask('五つの年', [q.q], q.choices.map((c, i) => ({
       label: c.label,
+      note: c.skill ? `　（${Skills.SKILL_NAMES[c.skill]}が伸びやすい）` : '',
       action: () => {
         Milestones.answer(g, r, q, i);
         this.modal.innerHTML = '';

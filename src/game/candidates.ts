@@ -237,10 +237,11 @@ function restore(g: Game, s: Snap): void {
 
 /**
  * 候補を置く（選んだ時と、見せる物を拾う時の両方）。名前などは世界のくじ（g.rng）でも引くので、候補ごとの種から世界のくじを
- * 決め直す（どの候補も置く前の世界から同じくじで置くと、同じ名前が並ぶ）。
+ * 決め直す（どの候補も置く前の世界から同じくじで置くと、同じ名前が並ぶ）。いまの世界のくじの進みには寄せない（画面を開き直すまでに
+ * 世界のくじが進んでいても、同じ候補になるように）。
  */
 function place(g: Game, p: Plan): Resident {
-  g.rng.state = (g.rng.state ^ Math.imul(p.seed, 0x9e3779b1)) >>> 0 || 1;
+  g.rng.state = Math.imul(p.seed, 0x9e3779b1) >>> 0 || 1;
   return realize(g, p.kind, p.age, new Rng(p.seed), { sid: p.sid, job: p.job });
 }
 

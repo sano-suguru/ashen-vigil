@@ -52,7 +52,7 @@ function family(g: Game, r: Resident) {
 }
 
 /** 幼い日に仕事をしていた大人（親。徒弟は鍛冶屋の親方、捨て子は育ての司祭）。 */
-function elder(g: Game, r: Resident): { who: string; job: Job } | null {
+function elder(g: Game, r: Resident): { who: string; job: Job; id?: number } | null {
   const s = g.settlement(r.sid);
   if (r.birth === 'apprentice') return { who: '親方', job: 'blacksmith' };
   if (r.birth === 'foundling') {
@@ -61,7 +61,7 @@ function elder(g: Game, r: Resident): { who: string; job: Job } | null {
   }
   const { parents } = family(g, r);
   const p = parents.find((o) => o.job !== 'none' && TEND_DEED[o.job]) ?? parents.find((o) => o.job !== 'none');
-  return p ? { who: `${p.sex === 'f' ? '母' : '父'}の${p.name}`, job: p.job } : null;
+  return p ? { who: `${p.sex === 'f' ? '母' : '父'}の${p.name}`, job: p.job, id: p.id } : null;
 }
 
 /** 「いちばん古い記憶は？」。向き一つに一つ（§26 K）。 */
@@ -76,7 +76,9 @@ export function memoryQuestion(g: Game, r: Resident): Question {
   ch.push({ label: '柵の外を、何かが歩く夜の音', value: 'duty', lean: 'fight', skill: 'fight' });
   // 弔う：家族を弔った鐘（生まれる前に亡くした人がいれば）。
   const { parents } = family(g, r);
-  const lost = parents.find((p) => !p.alive && (p.deathDay ?? 0) > (r.bornDay ?? 0));
+  // 仕事の背中と同じ親は避ける（同じ人が二つの選択肢に並ばないように）。
+  const gone = parents.filter((p) => !p.alive && (p.deathDay ?? 0) > (r.bornDay ?? 0));
+  const lost = gone.find((p) => p.id !== e?.id) ?? (gone.length && parents.length < 2 ? gone[0] : undefined);
   ch.push({ label: lost ? `${lost.sex === 'f' ? '母' : '父'}の${lost.name}を送る、弔いの鐘` : '朝と夕べの、聖堂の鐘の音', value: 'faith', lean: 'rite', skill: 'rite' });
   // 運ぶ：遠くの煙。
   const t = g.world.history.towns.find((o) => !o.home);
