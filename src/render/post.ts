@@ -30,7 +30,8 @@ export interface PostParams {
    * 穢れの元の目印の形（renderer の drawMark。面の向きの絵と同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
    * null なら画面に目印がない。
    */
-  markShape?: HTMLCanvasElement | null;
+  markShape: WebGLTexture | null;
+  emisOn: boolean;
   /** 雷の閃き 0..1。 */
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
@@ -46,8 +47,8 @@ export interface PostParams {
   grey: number;
   /** 地面に落ちる雲の影（clouds.ts）。 */
   cloud: CloudParams;
-  /** 水の流れの絵（renderer の buildFlowMap）。same は前のフレームと同じ絵か。null なら水の模様を動かさない。 */
-  flow?: { cv: HTMLCanvasElement; same: boolean } | null;
+  /** 水の流れの絵（renderer の buildFlowMap）。null なら水の模様を動かさない。 */
+  flow: WebGLTexture | null;
   /** 人物の縁の光を見る隣の画素までの距離（画面の画素）。人物の大きさに合わせて窓の高さで決める（renderer の VIEW_REF_H）。 */
   rim: number;
   /** 闇の中の死者の縁（月の側の淡い光）の強さ 0..1。死者の画素だけに、絵の色によらず足す。 */
@@ -58,6 +59,7 @@ export interface PostParams {
   grainK: number;
 }
 
+import { Surfaces, Emission } from './layers';
 import { program } from './gl';
 import { CLOUD_TEX, CLOUD_MIX, CLOUD_SOFT, CLOUD_SHARP, texData, type CloudParams } from './clouds';
 import { SQ } from './stack';
@@ -275,6 +277,38 @@ export function fogOffsets(time: number, camX: number, camY: number): { oG01: nu
 }
 
 const FS: Record<string, string> = {
+  lamps: `precision highp float;
+    in vec2 uv; out vec4 color;
+    uniform highp sampler2D lights, sheen;
+    uniform float count, gain, dark;
+    uniform vec3 amb;
+    vec3 byteColor(vec3 c) { return floor(clamp(c, 0., 1.) * 255. + .5) / 255.; }
+    void main() {
+      vec3 lit = vec3(0.);
+      float shade = dark;
+      for (int i = 0; i < int(count); i++) {
+        vec3 p = texelFetch(lights, ivec2(0, i), 0).xyz;
+        float t = length((gl_FragCoord.xy - p.xy) / vec2(1., .62)) / p.z;
+        if (t >= 1.) continue;
+        if (dark > 0.) {
+          shade *= t < .45 ? .15 * t / .45 : mix(.15, 1., (t - .45) / .55);
+          continue;
+        }
+        vec4 lamp = texelFetch(lights, ivec2(1, i), 0);
+        vec3 c = lamp.rgb * lamp.a;
+        vec3 a = byteColor(c * 1.15), b = byteColor(c * .7), d = byteColor(c * .2);
+        // 外縁は透明な黒へ補間。lighten は透けぐあいの分だけ明るい方へ寄せる。
+        float k = min(1., (1. - t) / .35);
+        vec3 v = t < .3 ? mix(a, b, t / .3) : t < .65 ? mix(b, d, (t - .3) / .35) : d * k;
+        lit = byteColor(mix(lit, max(lit, v), k));
+      }
+      if (dark > 0.) { color = vec4(vec3(4., 8., 26.) / 255. * shade, shade); return; }
+      if (gain > 0.) {
+        vec4 s = texture(sheen, uv);
+        lit += gain * max(vec3(0.), s.rgb - lit * s.a);
+      }
+      color = vec4(lit + amb, 1.);
+    }`,
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
   // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなく仕上げで求める（WATER）。
   sky: `${HIGH}precision mediump float; in vec2 uv; out vec4 color; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
@@ -533,7 +567,8 @@ ${WATER}
     }`,
 };
 
-interface Target {
+export interface Target {
+  depth?: WebGLRenderbuffer;
   fb: WebGLFramebuffer;
   tex: WebGLTexture;
   w: number;
@@ -546,7 +581,10 @@ export class Post {
   private readonly vao: WebGLVertexArrayObject;
   private progs: Record<string, WebGLProgram> = {};
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
-  private tex: Record<'scene' | 'light' | 'emis' | 'nrm' | 'markShape', WebGLTexture>;
+  private scene: WebGLTexture;
+  private lamps: WebGLTexture;
+  readonly surfaces: Surfaces;
+  readonly emission: Emission;
   private targets: Record<string, Target> = {};
   /** 軽くする（にじみを、より粗い絵から作り、仕上げの最後の一回を縦横半分で描いて引き伸ばす）。 */
   lowQuality = false;
@@ -582,19 +620,21 @@ export class Post {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     // WebGL2 では同時に 16 枚以上読めるので、水の流れと目印を含む 10 枚を常に渡せる。
     for (const [k, src] of Object.entries(FS)) this.progs[k] = program(gl, VS, src);
-    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex(), markShape: this.newTex() };
+    this.surfaces = new Surfaces(gl);
+    this.emission = new Emission(gl);
+    this.scene = this.newTex();
+    this.lamps = this.newTex();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     // 雲の模様は一度だけ作り、地面に繰り返して貼る。
     this.cloudTex = this.newTex();
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
-    this.flowTex = this.newTex();
     this.noLight = this.newTex();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 0]));
   }
   private cloudTex: WebGLTexture;
-  /** 水の流れの絵（4 分の 1 の画面。流れを動かさない時は noLight を渡す：B が 0 なので水でない所になる）。 */
-  private flowTex: WebGLTexture;
   /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
   private noLight: WebGLTexture;
 
@@ -615,17 +655,64 @@ export class Post {
     return t;
   }
 
-  private target(name: string, w: number, h: number): Target {
+  target(name: string, w: number, h: number): Target {
     const old = this.targets[name];
     if (old && old.w === w && old.h === h) return old;
     const gl = this.gl;
-    if (old) { gl.deleteTexture(old.tex); gl.deleteFramebuffer(old.fb); }
+    if (old) this.release(name);
     const tex = this.newTex();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fb = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    return (this.targets[name] = { fb, tex, w, h });
+    const t: Target = { fb, tex, w, h };
+    if (name === 'sheen' || name === 'flow') {
+      t.depth = gl.createRenderbuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth);
+    }
+    return this.targets[name] = t;
+  }
+
+  private release(name: string): void {
+    const gl = this.gl, t = this.targets[name];
+    gl.deleteTexture(t.tex);
+    gl.deleteFramebuffer(t.fb);
+    if (t.depth) gl.deleteRenderbuffer(t.depth);
+    delete this.targets[name];
+  }
+
+  resize(): void {
+    for (const key of Object.keys(this.targets)) this.release(key);
+  }
+
+  /** 灯りは位置と半径・色と強さだけを送り、画素ごとに描いた順で明るい方を取る。切では同じ描き先に闇を描く。 */
+  lightMap(out: Target, lamps: number[], amb: number[], sheen: WebGLTexture | null, gain: number, dark = 0): void {
+    const gl = this.gl;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.vao);
+    if (!lamps.length && !sheen && !dark) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb);
+      gl.clearColor(amb[0], amb[1], amb[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    const count = lamps.length / 8;
+    if (count) {
+      gl.bindTexture(gl.TEXTURE_2D, this.lamps);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, count, 0, gl.RGBA, gl.FLOAT, new Float32Array(lamps));
+    }
+    this.pass('lamps', out, { lights: count ? this.lamps : this.noLight, sheen: sheen ?? this.noLight },
+      { count, amb, gain: sheen ? gain : 0, dark });
+    if (dark) {
+      // 「切」は場面が 2D。端で描いた範囲の外を拾わないよう、拡大まで済ませてから重ねる。
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, out.w, out.h, 0, this.canvas.height, this.canvas.width, 0, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
   }
 
   /** uni の値：数は float、2〜4 個の配列は vec2〜vec4、それより長い配列は vec3 の並び、{ vec4 } は vec4 の並び。 */
@@ -653,35 +740,23 @@ export class Post {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private upload(t: WebGLTexture, src: HTMLCanvasElement): void {
-    const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-  }
-
-  /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean; emisEmpty?: boolean }): void {
+  render(scene: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void): void {
+    const { light, emis, nrm } = this.targets;
     const gl = this.gl, W = scene.width, H = scene.height;
     // 「低」では、画素ごとに走る最後の一回を縦横半分で描き、画面に置く時に引き伸ばす（GPU のない環境では、ここがいちばん重い）。
     const cw = this.lowQuality ? Math.ceil(W / 2) : W, ch = this.lowQuality ? Math.ceil(H / 2) : H;
+    gl.disable(gl.BLEND);
     // 地面の最後の描画範囲や深度、頂点の並びを仕上げに持ち越さない。
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
     // 地面と共用する canvas は場面と同じ大きさに保つ。「低」のたびに縮めると次の地面でまた広げることになる。
     const low = this.lowQuality ? this.target('low', cw, ch) : null;
-    // 絵は上下を返さず、色に透けぐあいを掛けた形のまま渡す（canvas が持っている形なので、ブラウザが画素ごとに直さずに済む。
-    // GPU のない環境では、返す・割り戻す分だけ渡す時間が大きく延びる）。
-    // 場面・灯りの地図・面の向きの絵・水の流れの絵はどこも不透明に塗るので、掛けても掛けなくても同じ色が届く。
-    // 光る物は掛けた形でなければならない（シェーダーは rgb を足すだけなので。割り戻した色だと、消えかけの火の粉も光の縁も最も明るい色のまま足される）。
+    // 場面だけが 2D。ほかの層と同じく、左上を原点にして透けぐあいを掛けた色で読む。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    this.upload(this.tex.scene, scene);
-    // 前のフレームと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
-    if (!same?.light) this.upload(this.tex.light, light);
-    if (!same?.emis) this.upload(this.tex.emis, emis);
-    this.upload(this.tex.nrm, nrm);
-    const marked = !!p.markShape;
-    if (marked) this.upload(this.tex.markShape, p.markShape!);
+    gl.bindTexture(gl.TEXTURE_2D, this.scene);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
@@ -692,17 +767,11 @@ export class Post {
     const cl = p.cloud;
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
     const flow = p.flow;
-    if (flow && !flow.same) {
-      gl.bindTexture(gl.TEXTURE_2D, this.flowTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flow.cv);
-    }
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.pass('sky', sky, { cloud: this.cloudTex }, {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
-    const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
-    // 光る物の絵が空なら、テクスチャも空（空にしたフレームに渡してある）なので読まない。
-    const emisOn = same?.emisEmpty ? 0 : 1;
+    const inputs = { scene: this.scene, light: light.tex, emis: emis.tex, sky: sky.tex };
+    const emisOn = p.emisOn ? 1 : 0;
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
       this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA, emisOn });
@@ -742,15 +811,15 @@ export class Post {
       ldTex = ld.tex;
     }
     this.pass('final', low, {
-      ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex,
-      flow: flow ? this.flowTex : this.noLight, markShape: marked ? this.tex.markShape : this.noLight,
+      ...inputs, soft: s1.tex, bloom: b1.tex, nrm: nrm.tex, ldir: ldTex,
+      flow: flow ?? this.noLight, markShape: p.markShape ?? this.noLight,
     }, {
       cK: cl.k, emisOn, ldOn: ldTex === this.noLight ? 0 : 1,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
-      flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap), markOn: marked ? 1 : 0,
-      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.width, nrm.height], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
+      flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap), markOn: p.markShape ? 1 : 0,
+      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.w, nrm.h], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
     });
     if (low) {
       // canvas.view の pixelated と同じく、隣の色を混ぜずに引き伸ばす。

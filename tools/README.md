@@ -72,6 +72,8 @@
 
 ## スクリーンショット（`shots:*`）
 
+`node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前の画素を読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、描き先の解放を確かめる。
+
 先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm install` で入る）。ブラウザは別に要るので、手元で初めて撮る時と Playwright の版を上げた時は `npx playwright install chromium` で入れる（版とブラウザが合わないと起動できない）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
 ```bash

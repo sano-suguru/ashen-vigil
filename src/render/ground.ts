@@ -17,6 +17,7 @@ import { CAM_BASE } from './camera';
 import { burntTowns, BURNT_OUT as BURNT_OUT__, EMBER_SOOT as EMBER_SOOT__ } from './burnt';
 import { cliffsNear, paintCliff as paintCliff__, cliffShade as cliffShade__, CLIFF_REACH, CLIFF_VMAX } from './cliffpaint';
 import { LiftField, type PadSpot } from './lift';
+import type { Target } from './post';
 import { GroundGL, type GlChunk } from './groundgl';
 import { WORLD_W as WORLD_W__, WORLD_H as WORLD_H__ } from '../game/constants';
 import type { CliffMap } from '../world/cliffs';
@@ -984,7 +985,7 @@ export class Ground {
   /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
   /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
   /** alpha を渡すと、写した絵をその濃さで重ねる。 */
-  /** withZ なら、地面の点の高さの印も描いておく（drawLift が写す）。 */
+  /** withZ なら、地面の点の高さの印も描いておく（面の向きの絵に使う）。 */
   private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
     const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
@@ -994,6 +995,7 @@ export class Ground {
       x1 = Math.min(W, Math.ceil(box[2])); y1 = Math.min(H, Math.ceil(box[3]));
       if (x1 <= x0 || y1 <= y0) return true;
     }
+    if (withZ) this.liftFresh = true;
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1023,14 +1025,13 @@ export class Ground {
       return;
     }
     st.held = false;
-    if (!same) { if (this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift)) this.copyLift(); return; }
+    if (!same) { this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift); return; }
     // 二フレーム目：WebGL の絵（ほかの層の描き込みで消えている）を描き直し、覚えてから写す。
     const cv = (st.cv ??= document.createElement('canvas'));
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const sc = cv.getContext('2d')!;
     sc.clearRect(0, 0, W, H);
-    if (!this.glDraw(sc, 'c', chunks, m, undefined, 1, this.wantLift)) { if (this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift)) this.copyLift(); return; }
-    this.copyLift();
+    if (!this.glDraw(sc, 'c', chunks, m, undefined, 1, this.wantLift)) { this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift); return; }
     st.held = true;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1040,36 +1041,11 @@ export class Ground {
 
   /** 地面の絵と一緒に、地面の点の高さの印を描くか（仕上げが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
   wantLift = false;
-  /** このフレームに地面の絵と一緒に描いた、地面の点の高さの印（場面の大きさ）。止まった画面では、覚えた地面の絵と一緒に覚えておく。 */
-  private liftCv: HTMLCanvasElement | null = null;
-  /** liftCv がこのフレームに描いたものか（止まった画面で覚えた絵を写すフレームは描かないので、前のを使う）。 */
   private liftFresh = false;
 
-  /** 地面の絵と一緒に描いた高さの印を、WebGL から liftCv へ写す（後でほかの層を描くと消えるので、地面の絵を描いたすぐ後に）。 */
-  private copyLift(): void {
-    const a = this.gl!.copyZ();
-    if (!a) return;
-    const cv = (this.liftCv ??= document.createElement('canvas'));
-    if (cv.width !== a[0] || cv.height !== a[1]) { cv.width = a[0]; cv.height = a[1]; }
-    const c = cv.getContext('2d')!;
-    c.clearRect(0, 0, a[0], a[1]);
-    c.drawImage(this.gl!.canvas, 0, 0, a[0], a[1], 0, 0, a[0], a[1]);
-    this.liftFresh = true;
-  }
-
-  /**
-   * 面の向きの絵（ctx。場面の k 倍の細かさ）の地面の画素に、そこに描いた地面の点の高さの印（groundgl.ts の ZCODE_R）を描く。
-   * 仕上げは、それで網点を地面の点に張り付ける（高さを知らずに真ん中の高さの平らな地面とみなすと、台や坂の上で網点の升が地面の点からずれ、
-   * 坂を上り下りする間は網点が地面の上を滑る）。地面を持ち上げて描かない時は何もしない。
-   */
-  drawLift(ctx: CanvasRenderingContext2D, k: number): void {
-    const cv = this.liftCv;
-    if (!this.wantLift || !this.gl || !cv || (!this.liftFresh && !this.still.held)) return;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, cv.width * k, cv.height * k);
-    ctx.restore();
+  /** 止まった画面では色と同じく前の高さを使う。雪の重ね描きや水面はこの描き先を変えない。 */
+  get heightTexture(): WebGLTexture | null {
+    return this.wantLift && (this.liftFresh || this.still.held) ? this.gl?.heightTexture ?? null : null;
   }
 
   /**
@@ -1305,48 +1281,12 @@ export class Ground {
     }
   }
 
-  /**
-   * 夜の水面の照り返し（moonSheen）を、灯りの地図へ明るい方を取って重ねる。描くのは焼いてある塊だけ（この時のために焼かない）。
-   * m は灯りの地図の画素へ写す行列。
-   */
-  drawSheen(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
-    if (this.gl) return this.glDraw(ctx, 's', this.glChunks(view, (e) => e.s), m);
-    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
-    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
-    let drew = false;
-    for (let cy = cy0; cy <= cy1; cy++)
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const s = this.chunks.get(cx + cy * this.cols)?.s;
-        if (!s) continue;
-        const ox = cx * CHUNK, oy = cy * CHUNK;
-        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
-        ctx.drawImage(s, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
-        drew = true;
-      }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return drew;
-  }
-
-  /**
-   * 流れの絵（FLOW_STEP 分の 1）を、止まった水でも水でもない色（128,128,0）の上に写す。描くのは焼いてある塊だけ。
-   * m は流れの絵の画素へ写す行列。写した物があれば true。
-   */
-  drawFlow(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
-    if (this.gl) return this.glDraw(ctx, 'f', this.glChunks(view, (e) => e.f), m);
-    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
-    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
-    let drew = false;
-    for (let cy = cy0; cy <= cy1; cy++)
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const f = this.chunks.get(cx + cy * this.cols)?.f;
-        if (!f) continue;
-        const ox = cx * CHUNK, oy = cy * CHUNK;
-        ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
-        ctx.drawImage(f, 0, 0, CHUNK + CHUNK_OVER, CHUNK + CHUNK_OVER);
-        drew = true;
-      }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return drew;
+  /** 仕上げの照り返しと流れは、焼いてある塊をそれぞれの解像度で直接描く。 */
+  water(layer: 's' | 'f', out: Target, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
+    const chunks = this.glChunks(view, e => e[layer]);
+    if (!chunks.some(c => c.img)) return false;
+    this.gl!.render(layer, chunks, m, Math.hypot(m[0], m[2]), out.w, out.h, undefined, false, out.fb);
+    return true;
   }
 
   /** 見える所に、崖の日の影を焼いた塊があるか。 */
@@ -1554,7 +1494,7 @@ export class Ground {
     else if (fade) {
       // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
       this.still.key = ''; this.still.held = false;
-      if (this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m, undefined, 1, this.wantLift)) this.copyLift();
+      this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m, undefined, 1, this.wantLift);
       // 新しい絵のない塊も前の絵で描く（飛ばすと、持ち上げた地面の奥の崖や地面が、その塊越しに透けて重なる）。
       this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else this.drawStill(ctx, m, view);
