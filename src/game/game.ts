@@ -8,7 +8,7 @@ import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav'
 import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
-import { ringLv, ringR, segAngle } from './ring';
+import { ringLv, segAngle, rimPoint, reachR } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
@@ -587,7 +587,7 @@ export class Game {
   /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */
   sortieWent = new Map<number, { name: string; /** 先に立ったのが主人公なら、その時の主人公の住民 ID */ hero: number | null; day: number }>();
   /** 一番外に建っている柵の輪の半径（集落ごと。歩けるマスが変わるまで覚える。§45）。 */
-  fenceMemo = new Map<number, { nav: number; r: number }>();
+  fenceMemo = new Map<number, { nav: number; lv: number }>();
   /** 柵の外の仲間（射手が守って射る。集落ごとにフレームに一度集める。§45）。 */
   alliesMemo = new Map<number, { frame: number; list: { x: number; y: number }[] }>();
   /** 夜に開いている門から主人公が離れていた秒（ついて来る者を待って閉める。§45）。 */
@@ -847,8 +847,8 @@ export class Game {
 
   /** 柵の輪の区画 i の位置（lv は輪の段。既定はいまの輪）。 */
   ringPos(s: Settlement, i: number, lv = ringLv(s)): { x: number; y: number; rot: number } {
-    const a = segAngle(s, i, lv), r = ringR(s, lv);
-    return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, rot: a + Math.PI / 2 };
+    const a = segAngle(s, i, lv), p = rimPoint(s, a, 0, lv);
+    return { x: p.x, y: p.y, rot: a + Math.PI / 2 };
   }
 
   // ---- 記録 ----
@@ -1323,7 +1323,7 @@ export class Game {
     for (const st of this.settlements) {
       // 聖都の地面は世界を作る時に塗る。
       if (st.holy) continue;
-      this.world.openSettlement(st.x, st.y, ringR(st) + 30);
+      this.world.openSettlement(st.x, st.y, reachR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }
     this.world.groundDirty.length = 0;

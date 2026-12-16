@@ -383,7 +383,7 @@ describe('誓いを破る（§29）', () => {
     const r = Hero.heroOf(g)!;
     const site = nearSite(g, s);
     expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
-    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s, site.x, site.y) + Watch.FRONT.see);
     r.x = s.x; r.y = s.y; // 記録の位置は集落の真ん中
     g.body.inside = null; g.body.x = site.x; g.body.y = site.y; // 体は祭壇に
     s.lossDay = undefined;
@@ -399,7 +399,7 @@ describe('誓いを破る（§29）', () => {
     run(g, 1);
     const site = nearSite(g, s);
     expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
-    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s, site.x, site.y) + Watch.FRONT.see);
     site.purified = true;
     const v = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight' && !g.watchPerch.has(o.id))!;
     Residents.leave(g, v);
@@ -418,7 +418,7 @@ describe('誓いを破る（§29）', () => {
     run(g, 1);
     const site = nearSite(g, s);
     expect(site, '集落のそばに屍者の湧く場所がある').toBeTruthy();
-    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s) + Watch.FRONT.see);
+    expect(Math.hypot(site.x - s.x, site.y - s.y), '打って出られる所より外').toBeGreaterThan(Sortie.fenceR(g, s, site.x, site.y) + Watch.FRONT.see);
     expect(g.detailed.has(s.id), '数字で進む').toBe(false);
     const people = g.rOf(s).filter((o) => o.job !== 'knight');
     expect(people.length).toBeGreaterThanOrEqual(2);

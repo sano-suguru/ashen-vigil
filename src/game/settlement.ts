@@ -10,7 +10,9 @@ import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
-import { makeGates, gatesAt, ringR, ringSegs } from './ring';
+import { makeGates, gatesAt, ringSegs, insideRim as insideRim_, reachR } from './ring';
+/** 集落を探すたびに呼ぶので手元に写す（CLAUDE.md）。 */
+const insideRim = insideRim_;
 import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
@@ -137,8 +139,7 @@ export function chapelStanding(g: Game, s: Settlement | undefined): boolean {
 
 /** 柵の輪の内側（margin だけ広げて）にあるか。 */
 export function inRing(s: Settlement, x: number, y: number, margin = 0): boolean {
-  const r = ringR(s);
-  return Math.abs(x - s.x) < r + margin && dist(x, y, s.x, s.y) < r + margin;
+  return insideRim(s, x, y, margin);
 }
 
 /** その地点を囲む、生きている集落。 */
@@ -367,7 +368,7 @@ function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
   s.ringRadii.push(RING_RADII[1]);
   s.ringLv = 1;
   s.gates = makeGates(s);
-  g.world.paintVillage(s.x, s.y, ringR(s) + 30);
+  g.world.paintVillage(s.x, s.y, reachR(s) + 30);
   for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
   for (let i = 0; i < ringSegs(s); i++) done(Village.plan(g, s, 'palisade'));
   done(Village.plan(g, s, 'watchtower'));
