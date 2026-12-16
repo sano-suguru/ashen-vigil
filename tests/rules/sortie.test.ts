@@ -576,7 +576,7 @@ describe('輪を広げている間（§45）', () => {
     try {
       wall.ringLv = lv0 + 1;
       g.world.navVersion++;
-      const R = Sortie.fenceR(g, s);
+      const R = Sortie.fenceR(g, s, s.x + 1, s.y);
       expect(R).toBeGreaterThan(r0);
       const { pin } = horde(g, s, 0);
       run(g, 1, { each: pin });

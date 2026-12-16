@@ -706,7 +706,7 @@ async function sixth(b, errs) {
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '36_commoner')) return;
   // 37. 手帳「あなた」のページ
-  await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
+  await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, carry: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
   if (await shot(p, 'c', '37_self_page')) return;
   await closeUi(p);

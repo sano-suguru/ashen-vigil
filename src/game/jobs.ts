@@ -83,7 +83,7 @@ export function ringBells(g: Game): void {
     if (!ringer) continue;
     s.belledDay = g.clock.day;
     Keepsakes.rang(g, s);
-    practice(g, ringer, 'talk', 20);
+    practice(g, ringer, 'rite', 20);
     if (s.id === g.homeSid || g.detailed.has(s.id)) {
       ringBell(g, s, horde ? 'alarm' : 'ring');
       if (horde) g.report(s, `鐘つき${ringer.name}が、いつもより早く、早鐘を打ち続けた。皆が薪を運び、子どもを家に入れる。`, 'bad');

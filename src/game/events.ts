@@ -8,7 +8,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, ValueId } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { ringR } from './ring';
+import { rimPoint } from './ring';
 import { dayLen } from './time';
 import { JOB_NAMES } from './lines';
 import { MILESTONE_AGES, mainValue } from './milestones';
@@ -209,7 +209,7 @@ export function onDawn(g: Game): void {
 export function shedOf(g: Game, s: Settlement): { x: number; y: number } {
   const ch = chapelOf(g, s);
   const a = ch ? Math.atan2(s.y - ch.y, s.x - ch.x) : Math.PI / 2;
-  return { x: s.x + Math.cos(a) * (ringR(s) + 30), y: s.y + Math.sin(a) * (ringR(s) + 30) };
+  return rimPoint(s, a, -30);
 }
 
 // ---- 初めての出来事 ----
@@ -311,7 +311,7 @@ export function moments(g: Game, r: Resident): Moment[] {
   const far = g.world.sites.find((o) => g.sighted.includes(o.id) && sourceUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
   if (far) out.push({ value: 'wander', text: `遠くに、${far.name}の影が見えた。いつか、あそこまで行けるだろうか。` });
   const other = s ? nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s) : undefined;
-  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。`, grow: ['talk', 15] });
+  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。` });
   return out;
 }
 

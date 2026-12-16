@@ -10,7 +10,7 @@ const wallBetween = wallBetween_, residentPassable = residentPassable_, outward 
 // 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
-const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
+const footprint = footprint_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
 import * as Holy from './holy';
 import * as Brawl from './brawl';
@@ -72,8 +72,8 @@ const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g,
 const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
 const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
 // 打って出た者の立つ所（sortie.ts。読み込み合いのため、初めて使う時に写す）。
-let fenceRL: typeof Sortie.fenceR | undefined;
-const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
+let fenceLvL: typeof Sortie.fenceLv | undefined;
+const fenceLv: typeof Sortie.fenceLv = (g, s) => (fenceLvL ??= Sortie.fenceLv)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
 // 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎フレーム呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
@@ -82,7 +82,9 @@ const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.stan
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
-import { ringLv, ringR as ringR_, wallLv as wallLv_ } from './ring';
+import { ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim } from './ring';
+// 守り手ごとに毎フレーム使うので手元に写す（CLAUDE.md）。
+const rimAt = rimAt_, reachR = reachR_;
 import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -816,7 +818,8 @@ const RUN_MIN = 16;
  */
 function runSpot(g: Game, r: Resident, u: Undead): { x: number; y: number } | null {
   const s = sOf(g, r);
-  const lim = s && dist(r.x, r.y, s.x, s.y) < ringR(s) ? Math.max(ringR(s) - 20, dist(r.x, r.y, s.x, s.y)) : Infinity;
+  const rim = s ? rimAt(s, r.x, r.y) : 0;
+  const lim = s && dist(r.x, r.y, s.x, s.y) < rim ? Math.max(rim - 20, dist(r.x, r.y, s.x, s.y)) : Infinity;
   let a = Math.atan2(r.y - u.y, r.x - u.x);
   if (dist(r.x, r.y, u.x, u.y) < 1) a = s ? Math.atan2(s.y - u.y, s.x - u.x) : 0;
   const now = dist(r.x, r.y, u.x, u.y);
@@ -1233,7 +1236,7 @@ function pickDayTask(g: Game, r: Resident): void {
   const p = standSpotNear(g, () => {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, far);
     return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d };
-  }, (x, y) => dist(x, y, s.x, s.y) <= ringR(s) - 20) ?? { x: s.x, y: s.y + 40 };
+  }, (x, y) => dist(x, y, s.x, s.y) <= rimAt(s, x, y) - 20) ?? { x: s.x, y: s.y + 40 };
   setTask(g, r, 'wander', p.x, p.y);
 }
 
@@ -2544,7 +2547,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにフレームに一度）。
   let allies: { x: number; y: number }[] | null = null;
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
-  const holdR = fenceR(g, home) + VOLLEY_HOLD; // 輪を広げている間は、一番外の柵から測る
+  const fenceLvH = fenceLv(g, home); // 輪を広げている間は、一番外の柵から測る
   let foe = null as Game['undead'][number] | null, fd = reach, cover = false, held: Game['undead'][number] | null = null;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
@@ -2555,7 +2558,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       allies ??= alliesOutside(g, home);
       let near = false;
       for (const a of allies) if (Math.abs(a.x - u.x) < VOLLEY_COVER && Math.hypot(a.x - u.x, a.y - u.y) < VOLLEY_COVER) { near = true; break; }
-      if (!near && (cover || dist(u.x, u.y, home.x, home.y) > holdR)) { held ??= u; continue; } // 引きつけて待つ
+      if (!near && (cover || dist(u.x, u.y, home.x, home.y) > rimAt(home, u.x, u.y, fenceLvH) + VOLLEY_HOLD)) { held ??= u; continue; } // 引きつけて待つ
       if (near && !cover) { cover = true; fd = reach; }
     }
     if (d < fd) { fd = d; foe = u; }
@@ -2612,20 +2615,20 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   // 集落ごとにフレームに一度だけ集める（射手ごとに集め直さない）。
   const memo = g.alliesMemo.get(s.id);
   if (memo && memo.frame === g.frame) return memo.list;
-  const R = fenceR(g, s), out: { x: number; y: number }[] = [];
+  const lv = fenceLv(g, s), out: { x: number; y: number }[] = [];
   g.alliesMemo.set(s.id, { frame: g.frame, list: out });
-  const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R + OUT_MARGIN;
+  const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > rimAt(s, x, y, lv) + OUT_MARGIN;
   const k = g.body;
   if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
   // 柵の外の人はみな守る：打って出た者・戻る途中の者・倒れた者・夜に門へ逃げ込む旅人や家へ戻る住民（射手の届く所まで）。
-  const near = R + Watch.TOWER_REACH + VOLLEY_COVER;
+  const near = reachR(s, lv) + Watch.TOWER_REACH + VOLLEY_COVER;
   // 外で戦う騎士も守る（騎士は体の所。whereabouts.ts）。
   for (const r of g.residents) {
     if (r.hidden || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない（獣の姿で出ている人は outdoorsOf が外さない）
     const at = outdoorsOf(g, r);
     if (!at || Math.abs(at.x - s.x) > near || Math.abs(at.y - s.y) > near) continue;
     const d = dist(at.x, at.y, s.x, s.y);
-    if (d > R + OUT_MARGIN && d < near) out.push(at); // 柵の上・門の中に立つ守り手は数えない
+    if (d > rimAt(s, at.x, at.y, lv) + OUT_MARGIN && d < near) out.push(at); // 柵の上・門の中に立つ守り手は数えない
   }
   return out;
 }
@@ -2981,8 +2984,8 @@ function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number }
     const qx = b.x - (ox / l) * d, qy = b.y - (oy / l) * d;
     if (standCell(g.world, qx, qy) < 0) continue; // 家などで立てるマスがない
     const p = standPoint(g, qx, qy);
-    // 輪を広げている間の外の輪の壁なら、その輪の内（ringR は今の輪）。
-    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(b, p.x, p.y)) return p;
+    // 輪を広げている間の外の輪の壁なら、その輪の内（壁の段の線で測る）。
+    if (Math.hypot(p.x - s.x, p.y - s.y) < rimAt(s, p.x, p.y, wallLv(b, s)) - 8 && !onWall(b, p.x, p.y)) return p;
   }
   return null;
 }
@@ -3191,7 +3194,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
   if (ch && isStanding(ch)) return { x: ch.doorX + (i % 2 ? 24 : -24) * (1 + Math.floor(i / 2)), y: ch.doorY + Watch.DOOR_GUARD };
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
-  return { x: s.x + Math.cos(a) * (ringR(s) - 22), y: s.y + Math.sin(a) * (ringR(s) - 22) };
+  return rimPoint(s, a, 22);
 }
 
 // ---- 被害と死 ----
@@ -3381,7 +3384,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   //   あっても集落の守りの内として数える。
   //   数字の決まりで死んだ人は、その集落で死んだものとする（位置は測らない）。
   const d = ls ? dist(r.x, r.y, ls.x, ls.y) : 0;
-  const home = !!ls && (numeric || d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls) + Watch.FRONT.see
+  const home = !!ls && (numeric || d <= RAID_RANGE && (d <= Sortie.fenceR(g, ls, r.x, r.y) + Watch.FRONT.see
     || !g.world.sites.some((st) => dist(st.x, st.y, r.x, r.y) < st.r + SITE_NEAR && dist(st.x, st.y, ls.x, ls.y) > RING_R && sourceUp(g, st))));
   if (ls && home && g.night && foe) ls.lossDay = g.clock.day;
   // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
@@ -3732,8 +3735,7 @@ export function regrowCovered(g: Game, x: number, y: number, r: number): boolean
   }
   for (const s of g.settlements) {
     if (s.fallen) continue;
-    const rr = Math.max(ringR(s), s.ringGrow != null ? ringR(s, s.ringGrow) : 0) + 24;
-    if (dist(s.x, s.y, x, y) < rr) return true;
+    if (insideRim(s, x, y, 24) || (s.ringGrow != null && insideRim(s, x, y, 24, s.ringGrow))) return true;
   }
   return false;
 }
