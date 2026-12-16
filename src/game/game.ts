@@ -628,12 +628,12 @@ export class Game {
     }
     for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
+    this.ready = true;
     if (!save && opts.birth === 'lottery') {
       // 画面のない道具：候補を待つ世界と同じ候補から、くじで一人を選ぶ（§26 A）。
       const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
       if (c) Birth.beginAs(this, c);
       else Birth.beginWorld(this, 'farmer', !!opts.first);
-      Life.updateDetail(this, true);
     }
   }
 
@@ -714,6 +714,9 @@ export class Game {
   }
 
   /** 引き方の索引から住民を外す（試しに置いた生まれの候補を、置く前に戻す時。candidates.ts）。 */
+  /** 作り終えたか（世界の一日目の朝を、生まれを選んだ後に始めるかを見る。birth.beginAs）。 */
+  ready = false;
+
   forgetResident(id: number): void {
     this.rIndex.delete(id);
     this.rDirty = true;
@@ -737,9 +740,6 @@ export class Game {
     const home = this.world.history.towns.find((t) => t.home);
     if (home) Lore.reveal(this, `town:${home.id}`, true);
     this.addLog(`この世界は、${this.world.traits.map((t) => TRAITS[t].name).join('であり、')}。`, 'info', true);
-    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
-    if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
-    else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
     // 歩けるマス（nav）は、世界を作った直後はまだ木も岩も建物も入っていない。獣と一日目の朝の様子（設計書 §6）の
     // 立てる場所を、動く時と同じマスで見るため、置く前に作っておく。
     Village.rebuildNav(this);
@@ -754,8 +754,17 @@ export class Game {
       Village.rebuildNav(this);
       this.navDirty = false;
     }
-    Residents.openingScene(this);
     Records.arriveFromPast(this);
+    // 生まれの候補を待つ世界は、選んだ後に一日目の朝を始める（birth.beginAs。主人公の家族は選んだ時に置かれる）。
+    if (Hero.heroOf(this)) this.openFirstDay();
+  }
+
+  /** 世界の一日目の朝：主人公の集落の知らせと、住民の朝の様子（設計書 §6）。主人公を置いた後に一度だけ呼ぶ。 */
+  openFirstDay(): void {
+    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
+    if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
+    else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
+    Residents.openingScene(this);
   }
 
   makeResident(sid: number, sex: 'm' | 'f', age: number, job: Job, origin: Resident['origin'], x: number, y: number, name?: string, rng: Rng = this.rng): Resident {

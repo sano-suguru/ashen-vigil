@@ -13,6 +13,7 @@ import * as Review from '../../src/game/review';
 import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
 import { inRing, chapelOf } from '../../src/game/settlement';
 import { PROWLING } from '../../src/game/constants';
+import { AGE_DAYS } from '../../src/game/time';
 
 function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -442,5 +443,27 @@ describe('同じ季節の子（§26 K4）', () => {
     g.body.x = p.x; g.body.y = p.y + 10;
     run(g, 1.2, { each: prowl });
     expect(Hero.marked(r, 'peers')).toBe(0);
+  });
+});
+
+describe('生まれの問い：レビューで見つかったこと', () => {
+  test('古い記憶の弔いの鐘は、五つの年までに亡くした親だけを名指す', () => {
+    const g = new Game(12345, undefined, { birth: 'orphan' });
+    const r = Hero.heroOf(g)!;
+    const late = r.parents.map((id) => g.resident(id)).filter((p) => p && !p.alive && (p.deathDay ?? 0) > (r.bornDay ?? 0) + 5 * AGE_DAYS);
+    expect(late.length).toBeGreaterThan(0);
+    const rite = Milestones.memoryQuestion(g, r).choices.find((c) => c.lean === 'rite')!;
+    for (const p of late) expect(rite.label).not.toContain(p!.name);
+  });
+
+  test('まだ見ぬ土地の縁は、自分の家族には結ばない', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const mom = livingParent(g);
+    for (const o of g.residents) if (o !== r) { o.job = o.job === 'peddler' ? 'farmer' : o.job; o.origin = 'founder'; o.record = o.record.filter((n) => !/生き延びた|逃げ延び/.test(n.text)); }
+    mom.record.push({ day: 1, age: 20, text: '灰原が落ちた夜を生き延びた。' });
+    const q = Milestones.purposeQuestion(g, r);
+    Milestones.answer(g, r, q, q.choices.findIndex((c) => c.gift === 'farBond'));
+    expect(r.bondId).not.toBe(mom.id);
   });
 });

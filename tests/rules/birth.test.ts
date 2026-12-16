@@ -338,3 +338,26 @@ describe('生まれの候補（§26 A）', () => {
     expect(cs.map((c) => c.card.name)).toContain(r.name);
   });
 });
+
+describe('生まれの候補：レビューで見つかったこと', () => {
+  test('落ち着いた集落が無く、野営地だけが残った世界でも、候補が出る', () => {
+    const g = born('farmer');
+    const live = g.settlements.filter((s) => !s.fallen && !s.holy);
+    const camp = live[live.length - 1];
+    for (const s of live) if (s !== camp) s.fallen = true;
+    for (const b of g.bOf(camp)) if (b.type === 'palisade' || b.type === 'house') b.progress = 0.5;
+    Residents.die(g, Hero.heroOf(g)!, '老衰');
+    expect(Birth.laterCandidates(g).length).toBeGreaterThan(0);
+  });
+
+  test('世界の一日目に選んだ候補の集落は、細かく動かす集落に入り、一日目の知らせはその集落の言葉になる', () => {
+    const g = new Game(SEED, undefined, { birth: 'choose' });
+    const cs = Birth.firstCandidates(g);
+    const c = cs.find((o) => o.sid !== 0) ?? cs[0];
+    const r = Birth.beginAs(g, c);
+    expect(g.detailed.has(r.sid)).toBe(true);
+    const s = g.settlement(r.sid)!;
+    const want = r.sid === 0 ? `${s.name}の生き残りは` : `${s.name}の朝。`;
+    expect(g.log.some((e) => e.text.includes(want))).toBe(true);
+  });
+});

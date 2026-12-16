@@ -27,6 +27,7 @@ import * as Events from './events';
 import * as Calendar from './calendar';
 import * as Oath from './oath';
 import * as Cands from './candidates';
+import * as Life from './life';
 import type { Candidate } from './candidates';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
@@ -705,6 +706,8 @@ function beginAt(g: Game, r: Resident): Resident {
   g.life.lastDay = undefined;
   pickPeers(g, r);
   if (!worldStart) g.addLog(`${g.settlement(r.sid)?.name ?? ''}の${r.name}として、一生が始まる。`, 'good', true);
+  // 世界の一日目に候補から選んだ（作り終えた世界に後から置いた）：一日目の朝を始め、主人公のそばの集落を細かく動かし直す。
+  else if (g.ready) { g.openFirstDay(); Life.updateDetail(g, true); }
   return r;
 }
 

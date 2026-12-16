@@ -86,9 +86,11 @@ function kindPlace(g: Game, kind: Kind): Settlement[] | undefined {
   return undefined;
 }
 
-/** 落ち着いた集落（よくある生まれの置き場所。野営地は開拓者の子だけ）。 */
+/** 落ち着いた集落（よくある生まれの置き場所。野営地は開拓者の子だけ）。落ち着いた集落が一つもなければ、残っている集落のどこでも。 */
 function settled(g: Game): Settlement[] {
-  return g.settlements.filter((s) => !s.fallen && !s.holy && (g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1).length > 1 || palisaded(g, s)));
+  const live = g.settlements.filter((s) => !s.fallen && !s.holy);
+  const calm = live.filter((s) => g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1).length > 1 || palisaded(g, s));
+  return calm.length ? calm : live;
 }
 
 export interface CandidateCard {

@@ -11,6 +11,7 @@ import { townLabel } from '../world/history';
 import { JOB_SKILL } from './skills';
 import { personLabel } from './lines';
 import * as Hero from './hero';
+import { AGE_DAYS } from './time';
 
 /** 「いちばん古い記憶は？」を問う年（これまでの早送りで止まる年）。 */
 export const MEMORY_AGE = 5;
@@ -74,10 +75,11 @@ export function memoryQuestion(g: Game, r: Resident): Question {
   ch.push({ label: e ? `${e.who}が${TEND_DEED[e.job] ?? '働く'}背中` : '誰かが畑を耕す背中', value: 'family', lean: 'tend', skill: tendSkill });
   // 戦う：夜の音。
   ch.push({ label: '柵の外を、何かが歩く夜の音', value: 'duty', lean: 'fight', skill: 'fight' });
-  // 弔う：家族を弔った鐘（生まれる前に亡くした人がいれば）。
+  // 弔う：家族を弔った鐘（生まれてから五つの年までに亡くした親がいれば。それより後の死は、まだ覚えていない）。
   const { parents } = family(g, r);
+  const born = r.bornDay ?? 0;
   // 仕事の背中と同じ親は避ける（同じ人が二つの選択肢に並ばないように）。
-  const gone = parents.filter((p) => !p.alive && (p.deathDay ?? 0) > (r.bornDay ?? 0));
+  const gone = parents.filter((p) => !p.alive && (p.deathDay ?? 0) > born && (p.deathDay ?? 0) <= born + MEMORY_AGE * AGE_DAYS);
   const lost = gone.find((p) => p.id !== e?.id) ?? (gone.length && parents.length < 2 ? gone[0] : undefined);
   ch.push({ label: lost ? `${lost.sex === 'f' ? '母' : '父'}の${lost.name}を送る、弔いの鐘` : '朝と夕べの、聖堂の鐘の音', value: 'faith', lean: 'rite', skill: 'rite' });
   // 運ぶ：遠くの煙。
@@ -101,6 +103,12 @@ export function purposeQuestion(g: Game, r: Resident): Question {
   };
 }
 
+/** 親・連れ合い・子・兄弟（縁は家族の外の人と結ぶ。兄弟は家族のための縁で別に選ぶ）。 */
+function kinOf(r: Resident, o: Resident): boolean {
+  if (r.parents.includes(o.id) || r.spouseId === o.id || r.children.includes(o.id)) return true;
+  return o.parents.some((id) => id != null && r.parents.includes(id));
+}
+
 /** 縁にできる人：生きている大人で、主人公でなく、騎士の体で動いていない人。 */
 function bondable(g: Game, r: Resident, o: Resident | undefined): o is Resident {
   const s = o ? g.settlement(o.sid) : undefined;
@@ -115,7 +123,7 @@ function kinBond(g: Game, r: Resident): { o: Resident; as: string } | null {
     const o = sibs[0];
     return { o, as: o.sex === 'm' ? (o.age > r.age ? '兄' : '弟') : o.age > r.age ? '姉' : '妹' };
   }
-  const near = g.residents.filter((o) => bondable(g, r, o) && o.sid !== r.sid && Math.abs(o.age - r.age) <= 3).sort((a, b) => Math.abs(a.age - r.age) - Math.abs(b.age - r.age) || a.id - b.id);
+  const near = g.residents.filter((o) => bondable(g, r, o) && !kinOf(r, o) && o.sid !== r.sid && Math.abs(o.age - r.age) <= 3).sort((a, b) => Math.abs(a.age - r.age) - Math.abs(b.age - r.age) || a.id - b.id);
   return near[0] ? { o: near[0], as: '幼なじみ' } : null;
 }
 
@@ -128,7 +136,7 @@ const FLED = /落ちた夜を生き延びた|逃げ延び/;
  */
 function farBond(g: Game, r: Resident): { o: Resident; as: string } | null {
   const rank = (o: Resident) => (o.job === 'peddler' ? 0 : o.origin === 'wanderer' ? 1 : o.record.some((n) => FLED.test(n.text)) ? 2 : -1);
-  const pool = g.residents.filter((o) => bondable(g, r, o) && rank(o) >= 0);
+  const pool = g.residents.filter((o) => bondable(g, r, o) && !kinOf(r, o) && rank(o) >= 0);
   pool.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
   const o = pool[0];
   return o ? { o, as: ['行商人', '流れ者', '落ち延びてきた人'][rank(o)] } : null;
