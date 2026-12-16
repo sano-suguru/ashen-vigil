@@ -194,16 +194,25 @@ function plans(g: Game, rng: Rng, first: boolean): Plan[] {
     const p = plan(g, rng, lean, rng.pick(COMMON), first, used, same);
     if (p) { used.add(p.sid); out.push(p); }
   }
+  // 別の集落にも置けなければ（集落が一つしか残っていない）、同じ集落・同じ向きの別の生まれで埋める（候補は三人から）。
+  for (let i = 0; out.length > 0 && out.length < 3 && i < 6; i++) {
+    const p = plan(g, rng, out[i % out.length].lean, rng.pick(COMMON), first, used);
+    if (p) out.push(p);
+  }
   // 並びは向きの順（画面で、毎回同じ所に同じ向きがある）。
   return out.sort((a, b) => LEANS.indexOf(a.lean) - LEANS.indexOf(b.lean));
 }
 
 // ---- 試しに置いて、戻す ----
 
-/** 置く前の世界の写し（realize が触る物だけ）。記録の一覧は長さではなく中身ごと写す（上限を超えると頭から捨てるので、長さでは戻せない）。 */
+/**
+ * 置く前の世界の写し（realize が触る物だけ）。住民は、置く集落に暮らす人だけを写す（realize が手を入れるのは、その集落の親・連れ合い・
+ * 親方・司祭と、新しく加える人だけ。長く続いた世界の全員を候補ごとに写すと重い）。
+ * 記録の一覧は長さではなく中身ごと写す（上限を超えると頭から捨てるので、長さでは戻せない）。
+ */
 interface Snap {
   n: number;
-  res: Resident[];
+  res: [Resident, Resident][];
   nextId: number;
   rng: number;
   lore: string[];
@@ -213,9 +222,9 @@ interface Snap {
   toasts: string[];
 }
 
-function snap(g: Game): Snap {
+function snap(g: Game, sid: number): Snap {
   return {
-    n: g.residents.length, res: g.residents.map((r) => structuredClone(r)), nextId: g.nextId, rng: g.rng.state,
+    n: g.residents.length, res: g.residents.filter((r) => r.sid === sid).map((r) => [r, structuredClone(r)]), nextId: g.nextId, rng: g.rng.state,
     lore: [...g.loreSeen], log: [...g.log], newLog: [...g.newLog], chronicle: [...g.chronicle], toasts: [...g.toasts],
   };
 }
@@ -226,14 +235,17 @@ function refill<T>(a: T[], b: T[]): void {
   a.push(...b);
 }
 
-/** 写しへ戻す。住民は同じ物のまま中身を戻す（ほかの所が持っている参照を切らない）。 */
+/**
+ * 写しへ戻す。住民は同じ物のまま、変わった項目だけを写しに戻す（務め・旅・倒れた様子などの持ち物を、ほかの所が持っているかもしれないので、
+ * 変わっていない物は取り替えない）。
+ */
 function restore(g: Game, s: Snap): void {
   for (const r of g.residents.splice(s.n)) g.forgetResident(r.id);
-  s.res.forEach((o, i) => {
-    const r = g.residents[i] as unknown as Record<string, unknown>;
+  for (const [live, was] of s.res) {
+    const r = live as unknown as Record<string, unknown>, o = was as unknown as Record<string, unknown>;
     for (const k of Object.keys(r)) if (!(k in o)) delete r[k];
-    Object.assign(r, o);
-  });
+    for (const k of Object.keys(o)) if (JSON.stringify(r[k]) !== JSON.stringify(o[k])) r[k] = o[k];
+  }
   g.nextId = s.nextId;
   g.rng.state = s.rng;
   refill(g.loreSeen, s.lore);
@@ -289,7 +301,7 @@ export function candidates(g: Game, first: boolean, seed: number): Candidate[] {
   for (const p of ps) {
     // 名前は世界の名前の残りから引くので、候補どうしで重なることがある。重なれば種を変えて置き直す（同じ名の二人を並べない）。
     for (let tries = 0; tries < 6; tries++) {
-      const before = snap(g);
+      const before = snap(g, p.sid);
       const r = place(g, p);
       const card = cardOf(g, r, p);
       restore(g, before);

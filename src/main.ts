@@ -296,6 +296,8 @@ function newSeed(): number {
 function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; } catch { /* なし */ }
+  // 候補を選ぶまでは保存しないので、世界のシードだけを残す。読み込み直しても同じ世界・同じ候補が出る（引き直しはない。§26 A）。
+  try { localStorage.setItem(PENDING_KEY, String(seed)); } catch { /* なし */ }
   return new Game(seed, undefined, { birth: 'choose', first }, world);
 }
 
@@ -306,11 +308,21 @@ function newGame(seed: number, world?: World): Game {
 function chooseFirstLife(onStart: () => void): void {
   ui.chooseBirth(Birth.firstCandidates(game), (c) => {
     Birth.beginAs(game, c);
-    try { localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
+    try { localStorage.setItem(LIVED_KEY, '1'); localStorage.removeItem(PENDING_KEY); } catch { /* なし */ }
     ui.birth(game, onStart);
   });
 }
 const LIVED_KEY = 'lychgate-lived';
+/** 生まれの候補を選んでいる世界のシード（選ぶ前に読み込み直した時に、同じ世界で開き直す）。 */
+const PENDING_KEY = 'lychgate-pending-seed';
+
+/** 候補を選びかけの世界のシード（なければ undefined）。 */
+function pendingSeed(): number | undefined {
+  try {
+    const v = localStorage.getItem(PENDING_KEY);
+    return v != null && /^-?\d+$/.test(v) ? Number(v) : undefined;
+  } catch { return undefined; }
+}
 
 /** 一生の始まりの一言。 */
 function lifeBanner(g: Game): void {
@@ -427,7 +439,7 @@ async function boot(): Promise<void> {
   }
   const loaded = loadSave();
   const save = loaded.save;
-  const seed = save ? save.seed : newSeed();
+  const seed = save ? save.seed : pendingSeed() ?? newSeed();
   const built = await build(seed, !!save, (world) => (save ? new Game(seed, save, {}, world) : newGame(seed, world)));
   game = built.game;
   closeAt = built.closeAt;

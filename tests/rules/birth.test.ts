@@ -361,3 +361,24 @@ describe('生まれの候補：レビューで見つかったこと', () => {
     expect(g.log.some((e) => e.text.includes(want))).toBe(true);
   });
 });
+
+describe('生まれの候補：レビュー2回目で見つかったこと', () => {
+  test('集落が一つしか残らず、置ける向きが一つでも、候補は三人出る', () => {
+    const g = born('farmer');
+    const live = g.settlements.filter((s) => !s.fallen && !s.holy);
+    const last = live[live.length - 1];
+    for (const s of live) if (s !== last) s.fallen = true;
+    for (const b of g.bOf(last)) if (b.type === 'palisade' || b.type === 'chapel' || b.type === 'graveplot') b.progress = 0.5;
+    Residents.die(g, Hero.heroOf(g)!, '老衰');
+    expect(Birth.laterCandidates(g).length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('候補を作っても、住民が持つ物（務め・旅）は同じ物のまま', () => {
+    const g = born('farmer');
+    Residents.die(g, Hero.heroOf(g)!, '老衰');
+    const held = g.residents.filter((r) => r.alive && r.task).map((r) => [r, r.task] as const);
+    expect(held.length).toBeGreaterThan(0);
+    Birth.laterCandidates(g);
+    for (const [r, t] of held) expect(r.task).toBe(t);
+  });
+});
