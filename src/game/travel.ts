@@ -5,7 +5,7 @@ import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types
 import { dist } from '../core/math';
 import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
-import { ringR } from './ring';
+import { insideRim } from './ring';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL, AREA_K } from './constants';
 import { JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
@@ -343,7 +343,7 @@ export function spawnWanderer(g: Game): Resident | null {
     if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) continue;
     const k = g.world.cellOf(x, y);
     if (g.world.baseNav[k] !== 0) continue;
-    if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < ringR(s) + 200)) continue;
+    if (g.settlements.some((s) => !s.fallen && insideRim(s, x, y, 200))) continue;
     // 行き先の集落へ歩いて行ける所に生む（川向こうの、渡れない側には生まない）。
     if (!sameLand(g.world, x, y, to.x, to.y)) continue;
     const r = makeWanderer(g, x, y, 17, 37);

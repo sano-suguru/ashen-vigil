@@ -1,7 +1,9 @@
 // 集落の柵の輪（設計書 §6）。輪は小さく始まり、手狭になると外へ広げる。
 // 集落の土地（RING_R）は輪が最も広がった時の広さで、世界の置き方はそちらで決める。
 // 輪の大きさは集落ごとに持つ（ringRadii：これまでに立てた輪の半径を、小さい順に。ringLv・ringGrow・壁の ringLv はその添え字）。
-// 輪の形（区画・門・見張り台の数など）は、すべてこのファイルの関数で半径から求める。
+// 輪の形（区画・門・見張り台の数など）は、すべてこのファイルの関数で求める。
+// 柵の線は、集落の真ん中から見た向きごとの半径（rimR）で表す。手狭になると一方に区画を囲い足すので（設計書 §55）、
+// 線の上の点・内か外か・線までの近さは、向きを添えて rimR から求め、ringR（輪の丸い所の半径）を直に使わない。
 import { RING_R, RING_RADII, RING_SEGMENTS, HOLY_R, HOLY_WALL } from './constants';
 import type { Building, Gate, Settlement } from './types';
 
@@ -10,9 +12,37 @@ export function ringLv(s: Settlement): number {
   return s.ringLv;
 }
 
-/** 輪の半径。聖都は柵の輪を持たず、市壁の線のおおよその半径。 */
+/** 輪の丸い所の半径（囲い足した区画を除く）。聖都は柵の輪を持たず、市壁の線のおおよその半径。 */
 export function ringR(s: Settlement, lv = ringLv(s)): number {
   return s.holy ? HOLY_R : s.ringRadii[lv];
+}
+
+/** 向き a（集落の真ん中から見た角度）の柵の線までの半径。 */
+export function rimR(s: Settlement, _a: number, lv = ringLv(s)): number {
+  return ringR(s, lv);
+}
+
+/** 柵の線のいちばん遠い所までの半径（線を包む円。土を塗る広さ・近くにいるかの粗い見分けに使う）。 */
+export function reachR(s: Settlement, lv = ringLv(s)): number {
+  return ringR(s, lv);
+}
+
+/** (x, y) から見た、柵の線の半径（x, y の向きの rimR）。 */
+export function rimAt(s: Settlement, x: number, y: number, lv = ringLv(s)): number {
+  return rimR(s, Math.atan2(y - s.y, x - s.x), lv);
+}
+
+/** 向き a で、柵の線から内へ inset だけ入った点（inset が負なら外）。 */
+export function rimPoint(s: Settlement, a: number, inset: number, lv = ringLv(s)): { x: number; y: number } {
+  const r = rimR(s, a, lv) - inset;
+  return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r };
+}
+
+/** (x, y) が柵の線の内側（margin だけ広げて。負なら線から margin だけ内に入った所まで）にあるか。 */
+export function insideRim(s: Settlement, x: number, y: number, margin = 0, lv = ringLv(s)): boolean {
+  const dx = x - s.x, dy = y - s.y, out = reachR(s, lv) + margin;
+  if (Math.abs(dx) >= out || Math.abs(dy) >= out) return false;
+  return Math.hypot(dx, dy) < rimAt(s, x, y, lv) + margin;
 }
 
 /** 集落の土地の半径（輪が最も広がった時の広さ。聖都は市壁のいちばん外）。 */
@@ -77,7 +107,7 @@ export const TOWER_INSET = 28;
 
 /** 今の輪に接した見張り台か（輪を広げた後の古い見張り台は、灯りとして残るだけ）。 */
 export function onRing(s: Settlement, b: Pick<Building, 'x' | 'y'>): boolean {
-  return Math.abs(Math.hypot(b.x - s.x, b.y - s.y) - (ringR(s) - TOWER_INSET)) < 16;
+  return Math.abs(Math.hypot(b.x - s.x, b.y - s.y) - (rimAt(s, b.x, b.y) - TOWER_INSET)) < 16;
 }
 
 /** 区画 i が門か（門は東西の向きで決まり、輪が広がっても同じ向きに開く）。 */

@@ -8,7 +8,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, ValueId } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { ringR } from './ring';
+import { rimPoint } from './ring';
 import { dayLen } from './time';
 import { JOB_NAMES } from './lines';
 import { MILESTONE_AGES, mainValue } from './milestones';
@@ -209,7 +209,7 @@ export function onDawn(g: Game): void {
 export function shedOf(g: Game, s: Settlement): { x: number; y: number } {
   const ch = chapelOf(g, s);
   const a = ch ? Math.atan2(s.y - ch.y, s.x - ch.x) : Math.PI / 2;
-  return { x: s.x + Math.cos(a) * (ringR(s) + 30), y: s.y + Math.sin(a) * (ringR(s) + 30) };
+  return rimPoint(s, a, -30);
 }
 
 // ---- 初めての出来事 ----
