@@ -387,8 +387,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 建物は柵の線の内に（その向きの線まで）。畑と墓地は集落の土地の内に。
       const rim = field ? land : rimAt(s, x, y);
       if (reach > rim - (type === 'watchtower' ? 0 : 16)) continue;
-      // 囲い足した区画の内には畑を作らない（手狭になって家を建てるために囲い足した所。設計書 §55）。
-      if (type === 'farm' && dist(x, y, vx, vy) < rimAt(s, x, y) && rimAt(s, x, y) > baseR) continue;
+      // 囲い足した区画の内には畑を作らない（手狭になって家を建てるために囲い足した所。設計書 §55）。囲い足している最中は、
+      //   建てている線で見る（閉じた後に区画の内に畑が残らないように）。
+      if (type === 'farm') { const out = rimAt(s, x, y, outerLv); if (dist(x, y, vx, vy) < out && out > baseR) continue; }
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lvs.some((lv) => { const L = rimAt(s, x, y, lv); return reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12; })) continue;
       // 見張り台は置いた所で集落の真ん中へ向けて回すので、回した敷地を囲む枠で空きを見る。

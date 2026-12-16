@@ -264,4 +264,6 @@ describe('囲い足した区画と畑（設計書 §55）', () => {
       expect(inside && rimAt(s, f.x, f.y) > ringR(s), '囲い足した区画の内').toBe(false);
     }
   });
+
 });
+
