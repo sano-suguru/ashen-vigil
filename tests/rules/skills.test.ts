@@ -51,7 +51,7 @@ describe('技の育ち方（§26 E）', () => {
     expect(Skills.aptitude(child, 'farm')).toBeGreaterThan(Skills.aptitude(adult, 'farm'));
     expect(Skills.aptitude(old, 'farm')).toBe(Skills.aptitude(adult, 'farm'));
     const smith = fresh(g, 'blacksmith');
-    expect(Skills.aptitude(smith, 'smith')).toBeGreaterThan(Skills.aptitude(smith, 'talk'));
+    expect(Skills.aptitude(smith, 'smith')).toBeGreaterThan(Skills.aptitude(smith, 'hunt'));
     smith.birth = 'apprentice';
     expect(Skills.aptitude(smith, 'smith')).toBeCloseTo(1.5 * 1.5);
   });
@@ -104,14 +104,22 @@ describe('技の育ち方（§26 E）', () => {
   });
 });
 
-describe('「話す」の段（連れ合いの申し込み）', () => {
-  test('「話す」が 30・60 に届くと、申し込みを受けてもらえる見込みが一段ずつ上がり、段の間では変わらない', () => {
+describe('連れ合いの申し込み', () => {
+  test('受けてもらえる見込みは技によらず、怖がられている時と墓守の時に下がる', () => {
     const g = newGame();
     const r = Hero.heroOf(g)!;
-    const at = (talk: number) => { r.skills = { ...r.skills, talk }; return Flow.acceptChance(g, r); };
-    expect(at(29)).toBe(at(0));
-    expect(at(30)).toBeGreaterThan(at(29));
-    expect(at(59)).toBe(at(30));
-    expect(at(60)).toBeGreaterThan(at(59));
+    const base = Flow.acceptChance(g, r);
+    r.skills = { ...r.skills, fight: 100, carry: 100 };
+    expect(Flow.acceptChance(g, r)).toBe(base);
+    r.stigmaUntil = g.clock.day + 3;
+    expect(Flow.acceptChance(g, r)).toBeLessThan(base);
+    r.stigmaUntil = undefined;
+    r.job = 'gravekeeper';
+    expect(Flow.acceptChance(g, r)).toBeLessThan(base);
+  });
+
+  test('技の一覧に「話す」はない（話しかけて上げる技は置かない。§26 E）', () => {
+    expect(Skills.SKILLS).toHaveLength(9);
+    expect(Object.values(Skills.SKILL_NAMES)).not.toContain('話す');
   });
 });

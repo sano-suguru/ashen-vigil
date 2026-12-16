@@ -255,7 +255,6 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
     g.play('pick_up', r.x, r.y, 0.5);
     if (dist(r.x, r.y, g.body.x, g.body.y) < 300) { r.sayText = home ? `${home.name}からの荷だ。確かに届けたよ。` : '荷を届けに来た。'; r.sayT = 4.5; }
     practice(g, r, 'carry', 80);
-    practice(g, r, 'talk', 30);
     g.note(r, `${s.name}へ荷を運んだ。`);
     if (home && !home.fallen) {
       t.back = true;

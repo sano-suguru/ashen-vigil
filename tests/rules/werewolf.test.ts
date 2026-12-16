@@ -714,12 +714,10 @@ describe('人狼：治す・追い出す', () => {
     expect(r.sid).toBe(to.id);
   });
 
-  test('主人公の集落でも、正体が知られた者は住民が夜明けに追い出す（「話す」が高くても主人公は決めない）', () => {
+  test('主人公の集落でも、正体が知られた者は住民が夜明けに追い出す（主人公は決めない）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
-    const hero = g.resident(g.heroRid)!;
-    hero.skills = { ...hero.skills, talk: 100 };
     const r = adultOf(g, g.home, 'watchman')!;
     r.curseDay = g.clock.day - 3;
     r.turnedDay = g.clock.day - 1;

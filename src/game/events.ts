@@ -311,7 +311,7 @@ export function moments(g: Game, r: Resident): Moment[] {
   const far = g.world.sites.find((o) => g.sighted.includes(o.id) && sourceUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
   if (far) out.push({ value: 'wander', text: `遠くに、${far.name}の影が見えた。いつか、あそこまで行けるだろうか。` });
   const other = s ? nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s) : undefined;
-  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。`, grow: ['talk', 15] });
+  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。` });
   return out;
 }
 
