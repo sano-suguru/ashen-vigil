@@ -25,6 +25,13 @@ const HEAVY: Record<string, number> = {
 for (const f of Object.keys(HEAVY)) if (!existsSync(resolve(import.meta.dirname, f))) throw new Error(`vitest.config.ts の HEAVY にあるファイルがない：${f}`);
 
 class BalancedSequencer extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    // 全件実行では、40シードなど時間のかかる検査を先に配る。最後に一台だけ残るのを避ける。
+    // 同じ組の中では、前回落ちたファイルや長くかかったファイルを先にする Vitest の順を保つ。
+    const order = await super.sort(files);
+    return order.sort((a, b) => Number(b.project.name === 'slow') - Number(a.project.name === 'slow'));
+  }
+
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { index, count } = this.ctx.config.shard!;
     const root = this.ctx.config.root;
@@ -49,7 +56,7 @@ const workers = Math.max(1, Math.min(Math.ceil(availableParallelism() * 0.75), M
 
 // テストの道具（Vitest）。ゲームの状態部分は画面なしで動くので、node の上で走らせる。
 //   fast：① 規則のテスト（tests/rules）と ② 通しの流れ（tests/flows）。ふだん走らせる。
-//   slow：③ 多くのシードでの約束（tests/seeds）と ④ 長く流すテスト（tests/long）。変更を終えた時に走らせる。
+//   slow：③ 多くのシードでの約束（tests/seeds）。load：④ 長く流すテスト（tests/long）。変更を終えた時に両方走らせる。
 // 使い方は tools/README.md。
 export default defineConfig({
   test: {
@@ -67,7 +74,13 @@ export default defineConfig({
     sequence: { sequencer: BalancedSequencer },
     projects: [
       { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.ts', 'tests/flows/**/*.test.ts'] } },
-      { extends: true, test: { name: 'slow', include: ['tests/seeds/**/*.test.ts', 'tests/long/**/*.test.ts'] } },
+      { extends: true, test: { name: 'slow', include: ['tests/seeds/**/*.test.ts'] } },
+      // ほかのテストと競合すると、メインスレッドの CPU 時間でも負荷の上限を超えることがある。
+      // 同時に一つだけ、ファイルごとに新しいプロセスで測る。作り置きや直前の処理の影響も持ち越さない。
+      { extends: true, test: {
+        name: 'load', include: ['tests/long/**/*.test.ts'],
+        sequence: { groupOrder: 1 }, fileParallelism: false, isolate: true,
+      } },
     ],
   },
 });
