@@ -440,7 +440,7 @@ function notice(g: Game, r: Resident): void {
   const s = g.settlements.find((o) => !o.fallen && inRing(o, k.x, k.y, 20));
   if (s && !marked(r, `v${s.id}`)) {
     mark(g, `v${s.id}`);
-    if (s.id !== r.sid && Object.keys(r.deedsOf ?? {}).filter((x) => x.startsWith('v')).length === 2) g.note(r, `初めて、生まれた集落の外の集落（${s.name}）を見た。`);
+    if (s.id !== r.sid && Object.keys(r.deedsOf ?? {}).filter((x) => x.startsWith('v')).length === 2) g.note(r, `初めて、故郷のほかの集落（${s.name}）を見た。`);
   }
   for (const id of g.life.peers) {
     if (id === r.id || marked(r, `p${id}`)) continue;

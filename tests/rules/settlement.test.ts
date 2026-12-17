@@ -404,7 +404,7 @@ describe('世界は終わらない（§30）', () => {
     for (const s of g.settlements) killAll(g, s);
     expect(g.settlements.every((s) => s.fallen || s.holy)).toBe(true);
     expect(g.emptySince).toBe(g.clock.day);
-    expect(g.banner?.text).toBe('聖都のほかの集落は、すべて落ちた');
+    expect(g.banner?.text).toBe('聖都を残して、集落はすべて落ちた');
     const day = g.clock.day;
     toDawn(g);
     toDawn(g);

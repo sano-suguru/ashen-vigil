@@ -996,7 +996,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
   const lvNow = ringTier(s);
   if (ring && towers < Math.min(2, lvNow + 1)) want('watchtower', '高い所から見張る');
-  if (houses < alive + 2) want('house', '家に空きを持たせる');
+  if (houses < alive + 2) want('house', '空き家を用意しておく');
   if (braziers < [2, 3, 5][lvNow] && ring) want('brazier', '柵の際の灯りを足す');
   if (store && ring && nextRingIndex(g, s, true) != null) want('stonewall', '柵を石で築き直す');
   if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');

@@ -1220,9 +1220,9 @@ export class Game {
     if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
       this.emptySince = this.clock.day;
-      this.addLog('聖都のほかの集落は、すべて落ちた。この辺りに、灯はもうない。', 'death', true);
+      this.addLog('聖都を残して、集落はすべて落ちた。この辺りに、灯はもうない。', 'death', true);
       // 主人公の死の知らせは上書きしない（振り返りの前に、自分の死を見せる）。
-      if (!this.lifeOver) this.banner = { text: '聖都のほかの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
+      if (!this.lifeOver) this.banner = { text: '聖都を残して、集落はすべて落ちた', sub: 'それでも世界は続く。', t: 0 };
     }
   }
 
