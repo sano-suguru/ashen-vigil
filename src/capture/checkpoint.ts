@@ -32,11 +32,12 @@ function copyGame(g: Game): Game {
   // 計測・通知先は呼び出し側でつなぎ直す。人物と索引、飛翔中の矢と描画用の fx などは一度に写して参照を保つ。
   const state = { ...g, timing: null, onCapture: undefined, undeadPaths: undefined };
   const cost = wallCostOf.bind(undefined, next); // 対応表ごと元の世界を保持しない
-  Object.assign(next, deepClone(state, memo, (name) => {
+  function bind(name: string) {
     // 計算途中のフローフィールドにも柵の体力を読む関数がある。元のゲームを参照し続けないようにする。
     if (name === 'wallCost') return cost;
     throw new Error(`撮影の保存対象に未対応の関数があります（${name}）。`);
-  }));
+  }
+  Object.assign(next, deepClone(state, memo, { bind }));
 
   // WeakMap は列挙できない。次の判断に関わる値だけを、同じ対応表で写す。
   const copy: CopyMemory = (key, ...tables) => {

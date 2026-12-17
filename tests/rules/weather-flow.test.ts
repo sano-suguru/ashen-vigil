@@ -7,7 +7,7 @@ import { World } from '../../src/world/world';
 import { DAYS_PER_SEASON } from '../../src/game/constants';
 import { dayLen, nightLen, seasonOf, makeCalendar } from '../../src/game/time';
 import { lightSources, nextLightFrame } from '../../src/game/light';
-import { newGame, toDusk, run } from '../helpers/game';
+import { newGame, jumpToDusk } from '../helpers/game';
 
 /** 天気が移った一つ。at はその日の夜明けからの秒。 */
 interface Change { day: number; at: number; night: boolean; from: Weather; to: Weather; told: boolean }
@@ -409,8 +409,8 @@ describe('面白さのための手', () => {
 describe('見た目と効きは少しずつ移る', () => {
   test('降り始めは、篝火の弱まりも雨の強さに合わせて間をとる', () => {
     const g = newGame();
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true);
     g.weather = 'clear'; nextLightFrame(g);
     const r0 = lightSources(g).filter((l) => l.fire)[0].r;
@@ -484,10 +484,11 @@ describe('レビューで見つかった筋書き', () => {
     expect(g.wx.plan.some((e) => e.w === 'storm' || e.w === 'rain')).toBe(false);
   });
 
-  test('霧へ移り始めたばかりの時は、矢の外れやすさも晴れの時とほとんど同じ（効きも見た目と同じ速さで移る）', async () => {
+  test.each(['昼', '夜'])('霧へ移り始めたばかりの時は、矢の外れやすさも晴れの時とほとんど同じ（%s）', async (time) => {
     const Residents = await import('../../src/game/residents');
     const g = newGame();
-    toDusk(g); // 昼（闇の外れを入れない）
+    if (time === '夜') jumpToDusk(g);
+    expect(g.night).toBe(time === '夜');
     const foe = { x: g.home.x + 100, y: g.home.y };
     g.weather = 'clear';
     const clear = Residents.arrowMiss(g, 'farmer', 60, 130, foe);
