@@ -120,11 +120,11 @@ npm run -s capture -- seek --time 1.5
 npm run -s capture -- events --event spawn
 ```
 
-例えば1秒で現れる敵の `actor` が1209なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
+例えば1秒で現れる敵の `actor` が1216なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
 
 ```bash
-npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1209"}]'
-npm run -s capture -- inspect --target enemy:1209
+npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1216"}]'
+npm run -s capture -- inspect --target enemy:1216
 npm run -s capture -- still --times 0.9,1,1.25,1.5
 ```
 
@@ -163,7 +163,7 @@ node tools/capture/examples/follow-spawn.mjs
 npm run -s capture -- preview --event spawn --occurrence 1 --before 0.35 --after 3.25
 ```
 
-時刻と敵の番号は探索結果から決まり、ゲームが進む速さと敵の行動は構図や光を替えても同じです。手元の撮影では、シード 12345 の18.15秒に出現した死者を、朝の光と112.5度の組み合わせで撮りました。
+時刻と敵の番号は探索結果から決まり、ゲームが進む速さと敵の行動は構図や光を替えても同じです。シード 12345 の例では、18.05秒と18.15秒に2体が近くに現れました。朝の光で3つの角度を試すと、112.5度では2体が縦に重なり、22.5度では背中が見えました。顔と歩き始めが両方見える202.5度を選びました。画面内の数が同じでも、重なり方は変わります。
 
 ## 明るさと角度を比較する
 
