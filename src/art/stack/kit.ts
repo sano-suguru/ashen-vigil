@@ -8,6 +8,7 @@ import { figures, type Tile } from '../../render/atlas';
 import { hash3 } from '../../render/voxel';
 import { SQ } from '../../render/stack';
 
+export type TrailColor = readonly [number, number, number, number];
 export type V3 = [number, number, number];
 export type Ramp = [number, number, number, number];
 
@@ -367,7 +368,7 @@ export function thrustTrail(hand: V3, dir: V3, len: number): { p: V3; w: number 
  * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu 画素。
  * 半ば透ける一色（ドット絵の ARC_FOE と同じ色）で、縁取りはしない。
  */
-export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color = 'rgba(216,176,160,0.62)'): Baked {
+export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color: TrailColor = [216, 176, 160, 158]): Baked {
   const ck = `trail:${key}:${angle.toFixed(4)}:${ppu}`;
   const hit = bcache.get(ck);
   if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
@@ -378,8 +379,6 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
   const W = x1 - x0, H = y1 - y0;
   const tile = figures.allocate(W, H);
   const img = tile.image();
-  const [r, g, b, a] = color.slice(5, -1).split(',').map(Number);
-  const rgba = [r, g, b, Math.round(a * 255)];
   // 画素ごとに、線までの近さと、その場所の太さを比べる（ぼかさない）。
   for (let Y = 0; Y < H; Y++)
     for (let X = 0; X < W; X++) {
@@ -388,7 +387,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
         const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2));
         const w = (a.w + (b.w - a.w) * t) / 2;
-        if ((px - a.x - dx * t) ** 2 + (py - a.y - dy * t) ** 2 <= w * w) { img.data.set(rgba, (Y * W + X) * 4); break; }
+        if ((px - a.x - dx * t) ** 2 + (py - a.y - dy * t) ** 2 <= w * w) { img.data.set(color, (Y * W + X) * 4); break; }
       }
     }
   tile.put(img);

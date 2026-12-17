@@ -1,11 +1,10 @@
 import { figures } from '../render/atlas';
-import { clearBakes } from './stack/kit';
 // 積み重ねの立体で描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 画素なので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
-import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { risenEmergeGrip } from './stack/resgear';
@@ -44,10 +43,10 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
 }
 
 // 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
-const FOE_ARC = 'rgba(216,176,160,0.62)';
-const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
+const FOE_ARC: TrailColor = [216, 176, 160, 158];
+const KNIGHT_ARC: TrailColor = [239, 233, 216, 150];
 /** 剣の三段目の薙ぎの軌跡：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
-const HEAVY_ARC = 'rgba(250,246,234,0.82)';
+const HEAVY_ARC: TrailColor = [250, 246, 234, 209];
 const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
@@ -117,7 +116,7 @@ function compose(layers: Layer[]): Sprite {
 }
 
 /** 立体ひとつ（と、軌跡・炎）の層。 */
-function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: string; flame?: V3 | null; phase?: number } = {}): Layer[] {
+function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number } = {}): Layer[] {
   const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
   if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
@@ -125,7 +124,7 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
 }
 
 // 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具。騎士が斧・つるはしを振る時も同じ）。
-const RES_ARC = 'rgba(232,224,204,0.5)';
+const RES_ARC: TrailColor = [232, 224, 204, 128];
 
 const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0, Math.min(2, g.armor))}`;
 
@@ -288,7 +287,7 @@ const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
-interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: string }
+interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: TrailColor }
 const UNDEAD: Record<UndeadKind, UndeadDef> = {
   zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },
