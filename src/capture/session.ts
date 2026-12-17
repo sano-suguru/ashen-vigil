@@ -88,6 +88,9 @@ export class Session {
     const same = this.origin && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
     const cached = this.worlds.get(key(day)) ?? this.worlds.get(key(0));
     const reuse = same ? 'scene' : this.worlds.has(key(day)) ? 'world' : cached ? 'seed' : 'none';
+    const previous = this.timeline && this.origin && {
+      origin: this.origin, tick: this.timeline.state.tick, camera: this.camera,
+    };
     let timeline!: Timeline;
     try {
       if (same) restoreMs = measured(() => { timeline = Timeline.resume(this.origin!); });
@@ -108,8 +111,18 @@ export class Session {
       this.install(timeline, timeline.state.stage.camera);
       return { ...this.recipe(), reuse, generationMs, growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
     } catch (error) {
-      // 経路探索が途中で止まった場合にも前の場面の続きを使わない。
+      // 配置に失敗した場合も調整中の場面を残す。経路探索や描画の作業領域も元の世界で作り直す。
       this.timeline = this.origin = undefined;
+      if (previous) {
+        try {
+          this.origin = previous.origin;
+          this.install(Timeline.resume(previous.origin), previous.camera);
+          this.seek(previous.tick);
+        } catch (recovery) {
+          this.timeline = this.origin = undefined;
+          throw new Error(`${error}。前の場面を復元できませんでした。load で準備し直してください（${recovery}）`);
+        }
+      }
       throw error;
     }
   }

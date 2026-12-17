@@ -62,6 +62,12 @@ try {
   const untilParry = await cli(['advance', '--until', 'parry', '--seconds', '2']);
   assert.equal(untilParry.tick, untilParry.found.tick);
   const mid = await cli(['save', 'duel']);
+  // 構文が正しくても実在しない集落を指定したとき、調整中の戦闘とカメラを失わない。
+  const beforeFailure = await cli(['recipe']);
+  await cli(['edit', '--set', '{"settlement":999999}'], false);
+  const unchanged = await cli(['recipe']);
+  for (const key of ['scene', 'tick', 'camera']) assert.deepEqual(unchanged[key], beforeFailure[key]);
+  assert.equal((await cli(['save', 'after-failure'])).digest, mid.digest);
   const end = await cli(['find', '--event', 'parry', '--then', 'hit', '--seconds', '2']);
   assert.equal(end.found.tick, untilParry.tick);
   assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
