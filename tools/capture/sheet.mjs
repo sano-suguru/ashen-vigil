@@ -1,4 +1,4 @@
-// 以前の撮影から一枚ずつ取り出して並べる。既存の素材を読むだけなので、別の場面を開いていても使える。
+// 撮影済みの素材からフレームを抽出して並べる。現在のシーンには依存しない。
 import { join } from 'node:path';
 import { createTake, fileHash, finishTake, mediaPath, readTake, sourceVersion } from './files.mjs';
 import { fileInfo, focusIndex, runAnalysis, sheetFrames } from './verify.mjs';

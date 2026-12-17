@@ -1,4 +1,4 @@
-// CLI・一括実行・Node API の項目名をそろえ、help から指定できる条件を列挙する。
+// CLI、バッチ処理、Node.js API でコマンド定義を共有し、help にオプションを一覧表示する。
 import { readFileSync } from 'node:fs';
 import { CAPTURE_EVENTS } from '../../src/game/capture-event.ts';
 import { checkedName, historyKinds, object, sceneOf } from './files.mjs';
@@ -45,13 +45,13 @@ export const help = {
     'npm run -s capture -- stop',
   ],
   files: ['tools/capture/README.md', 'tools/capture/SCENES.md', 'tools/capture/CAMERA.md', 'tools/capture/REFERENCE.md'],
-  input: '単発は --once を追加。場面名の代わりに JSON ファイルのパスも使えます。--set は場面への変更、--camera と --expect は JSON オブジェクトです。',
-  units: 'angle は度、frame は騎士の高さの画面比、time は場面の秒、duration は出力秒、before と after は出来事の前後の場面秒です。',
+  input: '単発実行には --once を付けます。シーン名の代わりに JSON ファイルのパスも使えます。--set にシーンの変更点、--camera にカメラ設定、--expect に検証条件を JSON オブジェクトで指定します。',
+  units: 'angle は度、frame は立った騎士の背丈が画面の高さに占める割合です。time はシーン開始からの秒数、before と after はイベント前後のシーン内の秒数、duration は出力動画の秒数です。',
   targets: ['hero', 'battle', 'enemies', 'enemy:ID', 'resident:ID', 'npc:ID', 'building:ID', 'home', 'gate', 'holy', 'survey の ID'],
   expect: ['heroVisible', 'alive', 'minEnemies', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
 };
 
-// 項目名と値の形式が分かるよう、batch や Node API にそのまま渡せる例を返す。
+// help では cmd を加えて、batch や Node.js API にそのまま渡せる例を返す。
 const examples = {
   load: { scene: 'winter-raid', set: { enemies: { count: 50 } } },
   edit: { set: { weather: 'snow', season: 'winter' } },
@@ -77,7 +77,7 @@ const examples = {
 export function describe({ cmd, topic, scene }) {
   if (cmd === 'scenes') return { scene: sceneOf(scene) };
   if (!topic) return help;
-  if (!Object.hasOwn(commands, topic)) throw new Error('命令名は help で確認してください');
+  if (!Object.hasOwn(commands, topic)) throw new Error('コマンド名は help で確認してください');
   const example = examples[topic] ? { cmd: topic, ...examples[topic] } : undefined;
   const manual = ['compare', 'camera', 'survey', 'inspect'].includes(topic) ? 'CAMERA'
     : ['load', 'edit', 'validate'].includes(topic) ? 'SCENES' : 'REFERENCE';
@@ -95,9 +95,9 @@ export function cameraArgs(args) {
 }
 
 export function validate(request) {
-  object(request, '命令');
+  object(request, 'コマンド');
   const { cmd, ...args } = request;
-  if (typeof cmd !== 'string' || !Object.hasOwn(commands, cmd)) throw new Error(`命令「${cmd}」がありません。help で確認してください`);
+  if (typeof cmd !== 'string' || !Object.hasOwn(commands, cmd)) throw new Error(`コマンド「${cmd}」がありません。help で確認してください`);
   const allowed = commands[cmd].split(' ');
   for (const [k, v] of Object.entries(args)) {
     if (!k || !allowed.includes(k)) throw new Error(`${cmd} で ${k} は使えません。指定できる項目は ${allowed.join(', ')} です`);
@@ -114,7 +114,7 @@ export function validate(request) {
         if (!v.every(Number.isFinite)) throw new Error('angles に角度を数値で指定してください');
       } else range(v, 'angles', 1, 32, true);
     }
-    if (['event', 'then', 'until'].includes(k) && !CAPTURE_EVENTS.includes(v)) throw new Error(`未知の出来事「${v}」です。 ${CAPTURE_EVENTS.join(', ')}`);
+    if (['event', 'then', 'until'].includes(k) && !CAPTURE_EVENTS.includes(v)) throw new Error(`未知のイベント「${v}」です。 ${CAPTURE_EVENTS.join(', ')}`);
     if (numbers.has(k) && !Number.isFinite(v)) throw new Error(`${k} は数値で指定してください`);
     if (booleans.has(k) && typeof v !== 'boolean') throw new Error(`${k} は true か false で指定してください`);
     if ((lists.has(k) || k === 'variants' || k === 'steps') && (!Array.isArray(v) || !v.length || v.length > 100)) {
@@ -137,7 +137,7 @@ export function validate(request) {
     if (args.scene != null) checkedName(args.scene);
     if (args.kind != null && !historyKinds.includes(args.kind)) throw new Error('kind は ' + historyKinds.join(', ') + ' から指定してください');
   }
-  if (cmd === 'validate' && args.scene == null) throw new Error('validate に場面名か JSON ファイルを指定してください');
+  if (cmd === 'validate' && args.scene == null) throw new Error('validate にシーン名か JSON ファイルを指定してください');
   if (cmd === 'edit' && !args.set && args.seed == null) throw new Error('edit に --set または --seed を指定してください');
   if (args.occurrence != null) range(args.occurrence, 'occurrence', 1, 10000, true);
   if (args.before != null) range(args.before, 'before', 0, 600);
@@ -150,14 +150,14 @@ export function validate(request) {
     throw new Error('下見で光・角度・画角を指定するときは --thumbnails も指定してください');
   }
   if (args.scenes && (args.angles || args.sizes || args.lights || args.weathers || args.variants || args.scene || args.set || args.seed != null)) {
-    throw new Error('scenes で複数の場面を並べる時は場面や条件の組み合わせを外してください');
+    throw new Error('scenes で複数のシーンを指定する場合は scene や条件の組み合わせを外してください');
   }
   for (const id of ['sid', 'actor', 'targetId']) if (args[id] !== undefined) range(args[id], id, 0, Number.MAX_SAFE_INTEGER, true);
   if (args.near !== undefined && (!Array.isArray(args.near) || args.near.length !== 3 ||
       !args.near.every(Number.isFinite) || args.near[2] <= 0)) throw new Error('near は [世界の x, y, 正の半径] で指定してください');
   if (args.kind !== undefined && (typeof args.kind !== 'string' || !args.kind)) throw new Error('kind は名前で指定してください');
   if (args.peak && (args.cluster || query.split(' ').some(k => Object.hasOwn(args, k)))) {
-    throw new Error('peak は画面内の敵の数だけで選びます。出来事の指定は外してください');
+    throw new Error('peak は画面内の敵の数だけで選びます。イベントの指定は外してください');
   }
   if (args.minEnemies !== undefined && cmd !== 'survey') {
     if (!args.peak) throw new Error('画面内の敵を minEnemies で絞る時は peak を指定してください');
@@ -175,7 +175,7 @@ export function validate(request) {
     throw new Error('sheet --ids で撮影 ID（コマ指定は @0 から）か比較候補 ID を1〜64件指定してください');
   }
   if (cmd === 'batch') {
-    if (!args.steps) throw new Error('batch には命令の配列を指定してください');
+    if (!args.steps) throw new Error('batch にはコマンドの配列を指定してください');
     for (const step of args.steps) {
       if (['batch', 'start', 'stop', 'status', 'reset'].includes(step?.cmd)) throw new Error('batch 内では起動・終了・再初期化と入れ子の batch は使えません');
       validate(step);

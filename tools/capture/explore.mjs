@@ -1,4 +1,4 @@
-// 候補は ID と条件で残す。画像を見た後に同じ ID を pick すると入力探索をやり直さずに済む。
+// 候補ごとに ID と撮影条件を保存する。pick で候補 ID を指定すれば、入力を再探索せずに再現できる。
 import { join } from 'node:path';
 import { cameraArgs, subset } from './commands.mjs';
 import { createTake, finishTake, hash, merge, object, sceneOf } from './files.mjs';
@@ -10,15 +10,15 @@ const candidateId = (take, i) => take.id + '-' + String(i + 1).padStart(2, '0');
 
 export async function visit(rt, recipe) {
   const info = await rt.call('info');
-  // 直前の再生で止まった原因が残っていると recipe が失敗する。復元では保存済みの条件から始める。
+  // 再生エラーが残っていると recipe が失敗するため、保存済みのシーンを直接読み込む。
   const current = info.scene && info.playError == null && await rt.call('recipe');
   if (!current || hash(current.scene) !== hash(recipe.scene)) await rt.call('load', recipe.scene);
   await rt.call('setCamera', recipe.camera, true);
   return rt.call('seek', recipe.tick);
 }
 
-// 時刻や装備だけを変えた時には、調整済みのカメラで探索・撮影を続ける。
-// 別の世界や、尺の変更で基本のキーが変わった場面には前の座標を持ち込まない。
+// 時刻や装備だけを変更した場合は、調整済みのカメラ設定を引き継ぐ。
+// シードやシーン既定のカメラ設定が変わった場合は、変更後の設定を使う。
 export async function loadVariant(rt, scene, patch, previous, base) {
   const loaded = await rt.call('load', scene);
   if (!previous || Object.hasOwn(patch ?? {}, 'camera') ||
@@ -28,7 +28,7 @@ export async function loadVariant(rt, scene, patch, previous, base) {
     await rt.call('setCamera', previous.camera, true);
     return { ...loaded, camera: previous.camera };
   } catch (error) {
-    // 場面が作れても、前の追従先が消えることがある。編集前の時点を失わない。
+    // 変更後のシーンに追従対象が存在しない場合などは、編集前の状態を復元する。
     await visit(rt, previous);
     throw error;
   }
@@ -44,7 +44,7 @@ export async function bookmark(rt, work) {
 }
 
 export function checkEvent(rt, name) {
-  if (name != null && !rt.capabilities.events.includes(name)) throw new Error(`未知の出来事「${name}」です。 ${rt.capabilities.events.join(', ')}`);
+  if (name != null && !rt.capabilities.events.includes(name)) throw new Error(`未知のイベント「${name}」です。 ${rt.capabilities.events.join(', ')}`);
 }
 
 export async function locate(rt, args, optional = false, throughTick = 0) {
@@ -63,7 +63,7 @@ export async function locate(rt, args, optional = false, throughTick = 0) {
 }
 
 async function simulate(rt, args, deadline) {
-  if (!args.event && !args.peak && !args.cluster) throw new Error('event、peak（敵の最多）、cluster（出来事の密度）のいずれかを指定してください');
+  if (!args.event && !args.peak && !args.cluster) throw new Error('event、peak（敵の最多）、cluster（イベントの密度）のいずれかを指定してください');
   checkEvent(rt, args.event);
   checkEvent(rt, args.then);
   const recipe = await rt.call('recipe');
@@ -85,7 +85,7 @@ async function simulate(rt, args, deadline) {
 export async function find(rt, args) {
   const match = await simulate(rt, args, Date.now() + (args.maxMs ?? 30000));
   const { recipe, ...result } = match;
-  return { ...result, success: !!recipe, error: match.timedOut ? '探索の時間を超えました' : recipe ? undefined : '指定区間に一致する出来事がありません' };
+  return { ...result, success: !!recipe, error: match.timedOut ? '探索の時間を超えました' : recipe ? undefined : '指定区間に条件と一致するイベントがありません' };
 }
 
 export async function search(rt, args) {
@@ -165,7 +165,7 @@ async function shootCandidates(rt, args, list, take) {
         current = scene;
       }
       if (args.event && !eventChecked) {
-        // 照明などを替えて履歴が消えても、尺を越えて選んだ時点までは各候補で探す。
+        // 照明の変更などでイベント履歴が消えても、シーンの長さを超えて選んだ時点まで再探索する。
         tick = (await locate(rt, args, true, recipe.tick))?.tick;
         eventChecked = true;
         if (tick !== undefined) await rt.call('seek', 0);
@@ -174,7 +174,7 @@ async function shootCandidates(rt, args, list, take) {
         take.omitted.push({ index: i, scene: scene.name, reason: `${args.event} が指定の回数だけ発生しませんでした` });
         continue;
       }
-      // 煙や追従をその向きで進め直す時間は、次の frame からは見えない。
+      // 煙やカメラ追従の再計算は readFrame の計測に含まれないため、setCamera の処理時間を別に計測する。
       const start = performance.now();
       try { await rt.call('setCamera', patch, false, base); }
       finally { take.timing.cameraMs += performance.now() - start; }
@@ -204,7 +204,7 @@ export async function compare(rt, args, places) {
   const output = options('compare', args, recipe?.scene ?? list[0].scene);
   const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
     frames: [], files: [], candidates: [], omitted: [], timing: { ...startTiming(), cameraMs: 0 }, expect: args.expect ?? {} };
-  // 場面を列挙した時は、最初に準備できた場面を比較後の戻り先にする。
+  // 複数のシーンを指定した場合は、最初にロードできたシーンを比較後に復元する。
   if (args.scenes) for (const [i, { scene }] of list.entries()) {
     try {
       take.recipe = subset(await rt.call('load', scene), 'scene camera tick time');
@@ -213,7 +213,7 @@ export async function compare(rt, args, places) {
   }
   if (take.recipe) {
     const shoot = () => shootCandidates(rt, args, list, take);
-    // 下見は survey がシードを替える前の場面を保存済み。
+    // 下見ではシードの変更前に survey の呼び出し元がシーンを保存している。
     if (places) await shoot();
     else await bookmark(rt, shoot);
   }
@@ -252,7 +252,7 @@ export async function survey(rt, args) {
       places.push({ ...p, seed });
       const patch = { x: p.x, y: p.y, keys: [], dx: 0, dy: 0, lag: 0, anchor: [0.5, 0.5],
         angle: args.angle ?? 22.5, frame: args.frame ?? Math.max(0.04, Math.min(0.16, 16 / p.r)) };
-      // 探した世界の時計と戦闘に影響しないように下見の画像だけ光を替える。
+      // ゲーム内の時刻と戦闘に影響しないよう、サムネイルの照明だけを変更する。
       const view = args.light != null ? { ...variant, light: args.light } : variant;
       candidates.push({ scene: view, patch, place: p.id });
     }

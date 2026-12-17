@@ -1,4 +1,4 @@
-// 公開用に実際に使われる入口を Vite で組み、開発用の操作・記録・保存処理が混ざらないことを調べる。
+// 本番用エントリーポイントを Vite でビルドし、開発用の操作・記録・保存処理が含まれないことを検証する。
 import assert from 'node:assert/strict';
 import { build } from 'vite';
 

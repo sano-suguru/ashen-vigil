@@ -1,4 +1,4 @@
-// 撮影用のエントリーだけを開く。プレイヤーのプロファイル・セーブや外部の開発サーバーに依存しない。
+// 撮影専用のエントリーポイントを使う。プレイヤーのプロファイルやセーブデータ、外部の開発サーバーには依存しない。
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -109,7 +109,7 @@ export class Runtime {
   async #invoke(name, args) {
     this.check();
     const result = await this.page.evaluate(([name, args]) => {
-      // Playwright は例外に付けた属性を転送しない。被写体がない場合だけを区別する。
+      // Playwright は例外の追加プロパティを転送しないため、被写体がない場合は missingSubject を戻り値に含める。
       try { return window.__av.capture[name](...args); }
       catch (error) {
         if (error?.missingSubject && ['load', 'setCamera', 'seek', 'frame'].includes(name)) return { missingSubject: error.message };

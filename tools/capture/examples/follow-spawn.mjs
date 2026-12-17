@@ -18,7 +18,7 @@ try {
   const { found: e, same } = await run('pick', { id: best.id });
   if (!same) throw new Error('出現時の状態が変わりました。もう一度探索してください');
 
-  // 同時に出現しても場所が離れることがある。選んだ時間帯の最初の1体が現れる地点で待つ。
+  // 同時に出現する敵の位置は異なる場合があるため、選んだ時間帯の最初の1体の出現地点にカメラを合わせる。
   const camera = {
     x: e.x, y: e.y, frame: 0.28, lag: 0.1,
     keys: [{ time: e.time }, { time: e.time + 0.25, target: `enemy:${e.actor}` }],

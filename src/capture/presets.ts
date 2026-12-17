@@ -1,4 +1,4 @@
-// 地形や人物の関係から位置を決める場面。単なる配置・入力・数値の指定は tools/capture/scenes 側。
+// 地形や人物の位置に依存するシーンをここで準備する。固定の配置・入力・パラメーターは tools/capture/scenes で指定する。
 import type { Game } from '../game/game';
 import type { UndeadKind } from '../art/kinds';
 import type { Settlement } from '../game/types';
@@ -78,7 +78,7 @@ function archer(g: Game, scene: Scene, state: StageState): CameraSpec {
     const foot = tower ? Watch.standAt(g, b.doorX, b.doorY) : Watch.stairOf(b).foot;
     g.body.x = foot.x;
     g.body.y = foot.y;
-    // 元の集落を数字で進め始める時、所属する住民全員の見張りを解く。よその台に登る前に切り替える。
+    // 元の集落の LOD が切り替わると所属住民全員の見張りが解除されるため、別の集落の見張り台に登る前に LOD を更新する。
     if (!Watch.heroClimbAt(g, foot.x, foot.y)) continue;
     Life.updateDetail(g, false);
     if (!Watch.heroClimb(g)) continue;
@@ -122,7 +122,7 @@ function cemetery(g: Game, s: Settlement) {
 }
 
 function funeral(g: Game, s: Settlement, time: number): CameraSpec {
-  // 住民を一人ずつ動かし始める際に仕事が解かれるため、弔いを頼む前に切り替える。
+  // 集落の LOD が個別シミュレーションに切り替わると住民のタスクが解除されるため、弔いの割り当て前に LOD を更新する。
   g.body.x = s.x;
   g.body.y = s.y;
   Life.updateDetail(g, false);
@@ -152,7 +152,7 @@ function funeral(g: Game, s: Settlement, time: number): CameraSpec {
   return { x: x - 4, y: y + 10, frame: 0.14, keys: [{ time, x: x + 14, y: y + 2, frame: 0.158 }] };
 }
 
-/** 続ける人の画面とその後の墓参りは、どちらも単独で一生を閉じて用意する。 */
+/** 継承画面と墓参りを独立して撮影できるように、各シーンで主人公の死亡処理を実行する。 */
 function succession(g: Game, choose: boolean, time: number): CameraSpec {
   const home = g.home;
   forceDeath(g);

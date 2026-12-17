@@ -12,7 +12,7 @@ export interface Expect {
   unobstructed?: boolean;
 }
 
-/** 投影・生存・敵の数は撮った全コマ、出来事は撮影区間全体に対する条件。 */
+/** 投影位置・生存・敵の数は各出力フレームで、イベントは撮影区間全体で検証する。 */
 export function validateExpect(value: unknown): asserts value is Expect {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expect はオブジェクトで指定してください');
   for (const [key, v] of Object.entries(value)) {

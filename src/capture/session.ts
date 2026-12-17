@@ -1,4 +1,4 @@
-// 開発用の撮影ページ一つにつき一つ。世界と場面は別々に覚え、カメラを替えても世界のくじを引き直さない。
+// 撮影ページごとにセッションを作る。カメラを変更しても世界を再生成せずに済むよう、世界とシーンを別々にキャッシュする。
 import { keep, measured, prepareWorld, worldKey, type PreparedWorld } from './worlds';
 import { CAPTURE_EVENTS, type CaptureEvent } from '../game/capture-event';
 import * as DeathMoment from '../game/deathmoment';
@@ -71,14 +71,14 @@ export class Session {
     if (camera !== undefined) validateCamera(camera);
   }
 
-  // メモリにない村や、まだ撮影プロセスに渡していない村だけ、ディスクの写しを扱う。
+  // メモリにない村と、撮影プロセスへの転送待ちの村だけをディスクキャッシュの対象にする。
   villageKey(scene: Scene) {
     validateScene(scene);
     const key = worldKey(scene), world = this.worlds.get(key);
     if (scene.resumeVillage && (!world || world.pendingVillage)) return key;
   }
 
-  // 書き込みに失敗した時だけ写しを預かり直し、次の load で同じ村を渡す。
+  // ディスクへの書き込みに失敗した場合は、次の load で再送できるようセーブデータを保持する。
   retryVillage(key: string, data: string) {
     const world = this.worlds.get(key);
     if (world) world.pendingVillage = data;
@@ -114,7 +114,7 @@ export class Session {
     }
   }
 
-  // 初期配置や途中の入力が不成立なら、途中まで変更したゲーム・経路・演出を次の命令に引き継がない。
+  // 初期配置や再生中の入力に失敗した場合は、次のコマンドに備えてゲームと経路探索、エフェクトの状態を復元する。
   private recover(error: unknown, previous?: { origin: StillPoint; tick: number; camera: CameraSpec }): never {
     this.timeline = this.origin = undefined;
     if (previous) {
@@ -132,7 +132,7 @@ export class Session {
 
   private install(timeline: Timeline, spec: CameraSpec, pose?: CameraState, effects?: Mark['effects']) {
     this.timeline = timeline;
-    // 継承の画面は通常プレイ中の Escape で閉じられない。場面の読み直しでは必ず閉じる。
+    // 継承画面は通常プレイ中の Escape で閉じられないため、シーンのロード時に明示的に閉じる。
     this.ui.mode = 'none';
     this.ui.closeModal();
     this.ui.resetWorld();
@@ -183,8 +183,8 @@ export class Session {
     this.marks.clear();
   }
 
-  // 追従の遅れだけでなく、画面付近で進める煙や足跡も、それまでの画角に依存する。
-  // 変更したカメラを最初から適用し、同じ条件で撮り直せるようにする。
+  // カメラの追従遅延や、画面付近で更新する煙や足跡のエフェクトは、それまでの画角に依存する。
+  // 撮り直しでこれらを再現するため、変更後のカメラ設定をシーンの先頭から適用する。
   private reframe(spec: CameraSpec) {
     const tick = this.current.state.tick;
     this.install(tick ? Timeline.resume(this.origin!) : this.current, spec);
@@ -241,7 +241,7 @@ export class Session {
   private travel(tick: number, options: Travel) {
     const start = performance.now();
     if (this.current.state.tick > tick) {
-      // 途中の写しを使えるのは、同じ開始状態から同じカメラで進んだ場合だけ。
+      // 初期状態・カメラ設定・解像度・エフェクト品質が一致するチェックポイントだけを再利用する。
       const closest = [...this.marks.values()].filter(m => m.origin === this.origin && m.point.state.tick <= tick
         && m.picture === this.picture && JSON.stringify(m.spec) === JSON.stringify(this.camera))
         .sort((a, b) => b.point.state.tick - a.point.state.tick)[0];
@@ -272,7 +272,7 @@ export class Session {
       found, peak, timedOut, advanceMs: performance.now() - start };
   }
 
-  /** 再生中は無操作による終了を待つ。再生の終了・中断・失敗はどれも pause を通る。 */
+  /** 再生中はアイドルタイムアウトを無効にする。再生終了・中断・失敗のいずれも pause を通る。 */
   playbackIdleMs() {
     return this.playing == null ? performance.now() - this.stoppedAt : 0;
   }
@@ -286,7 +286,7 @@ export class Session {
     return this.info();
   }
 
-  /** 常駐時の明示的な再生だけ実時間を読む。出力時は必ず整数のコマで指定する。 */
+  /** 常駐セッションでの明示的な再生だけを実時間で進める。出力時刻は整数の tick で指定する。 */
   resume(seconds: number, repeat = 1, speed = 1) {
     this.pause();
     if (!Number.isFinite(seconds) || seconds < 0) throw new Error('seconds は0以上の秒数です');
@@ -303,7 +303,7 @@ export class Session {
         if (next < stop) return;
         if (--repeat === 0) this.pause();
         else {
-          // 途中からの再生では、復元にかかった実時間を次の周の進行に入れない。
+          // ループ再生の経過時間にチェックポイントの復元時間を含めない。
           this.seek(tick);
           start = performance.now();
         }
@@ -322,7 +322,7 @@ export class Session {
     this.hud = hud;
     this.ui.photo = !hud;
     this.renderer.photo = !hud || this.timeline?.scene.preset === 'choose';
-    // 雨・雪や火の粉は解像度とエフェクト品質で数が変わる。同じ条件に以前の粒子を持ち込まない。
+    // 雨・雪・火の粉のパーティクル数は解像度とエフェクト品質で変わるため、設定を変更したら再計算する。
     if ((resize || changeFx) && this.timeline) this.reframe(this.camera);
   }
 
@@ -333,7 +333,7 @@ export class Session {
     this.ui.closeModal();
   }
 
-  /** 通常は一度に行う読み戻しと圧縮を、計測時だけメモリ上の Canvas を挟んで分ける。 */
+  /** GPU からの読み戻しと画像圧縮を個別に計測するため、計測時だけメモリ上の Canvas にコピーする。 */
   profile() {
     const t = performance.now();
     const { prepareMs, drawMs } = this.frame(this.current.state.tick, 'page');
@@ -353,7 +353,7 @@ export class Session {
       jpegMs: performance.now() - compressed, pngBase64: png, jpegBase64: jpeg };
   }
 
-  /** WebGL の左下を原点とする RGBA。上下の反転は動画にする時に一度だけ行う。 */
+  /** WebGL の左下を原点に RGBA データを取得する。上下反転は動画エンコード時に一度だけ行う。 */
   pixels(tick: number) {
     if (this.hud) throw new Error('HUD を含む画面はページごと撮影してください');
     const frame = this.frame(tick, 'page');
@@ -366,7 +366,7 @@ export class Session {
     return { ...frame, pixels, captureMs: performance.now() - start };
   }
 
-  /** 描いたタスクの中で読み取る。WebGL の描画バッファは次のタスクまで残るとは限らない。 */
+  /** WebGL の描画バッファは次のタスクまで残るとは限らないため、描画と同じタスクで読み取る。 */
   frame(tick: number, format: 'png' | 'jpeg' | 'page') {
     const { advanceMs, steps } = this.seek(tick);
     const { game, state, scene } = this.current;
@@ -378,7 +378,7 @@ export class Session {
       info.heroVisible = false;
       info.visibleEnemies = 0;
     }
-    // 題字で全面を覆うコマは、下に隠れた世界を描かない。
+    // タイトルが画面全体を覆うフレームでは背景の描画を省く。
     const result = scene.preset === 'title' && format === 'page'
       ? { ready: true, prepareMs: 0, drawMs: 0, chunksBaked: 0, modelsBaked: 0, canvas: renderer.canvas }
       : this.draw.frame(game, tick, displayTime);

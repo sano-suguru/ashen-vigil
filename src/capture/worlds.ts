@@ -1,4 +1,4 @@
-// 育てた時点、またはその朝のセーブから再開した時点を覚える。撮影用に人物や敵を配置する前で区切る。
+// 育成直後か、育成した村のセーブデータをロードした直後に、シーン固有の人物や敵を配置する前の世界をキャッシュする。
 import { Game, SAVE_VERSION, type SaveData } from '../game/game';
 import { World } from '../world/world';
 import { snapshot, restore, type Checkpoint } from './checkpoint';
@@ -24,10 +24,10 @@ function readVillage(text: string, seed: number, day: number) {
   try {
     const s: SaveData = JSON.parse(text);
     if (s.version === SAVE_VERSION && s.seed === seed && s.clock.day === day) return s;
-  } catch { /* 読めない時は育て直す */ }
+  } catch { /* ロードできなければ育成からやり直す。 */ }
 }
 
-// 配置が失敗した時は、同じ村で次に準備ができた回まで書き出す前の写しも残す。
+// シーンの配置に失敗した場合は、同じ村で次に配置が成功するまで書き込み待ちのセーブデータを保持する。
 export interface PreparedWorld extends Checkpoint { pendingVillage?: string }
 
 export function prepareWorld(cache: Map<string, PreparedWorld>, scene: Scene, saved?: string) {
@@ -59,7 +59,7 @@ export function prepareWorld(cache: Map<string, PreparedWorld>, scene: Scene, sa
       growthMs = measured(() => grow(game, day));
       let villageData: string | undefined;
       if (scene.resumeVillage) {
-        // 通常の再開で位置や仕事が変わる。作った回も必ず同じ保存を読み、撮影の出発点をそろえる。
+        // ロード時に人物の位置や仕事が変わるため、初回もセーブデータをロードして同じ初期状態から撮影する。
         saveMs += measured(() => { villageData = JSON.stringify(game.save()); });
         create(JSON.parse(villageData!));
       }

@@ -1,4 +1,4 @@
-// 実環境で複数回 CLI を起動する試験。プレイヤーのセーブと、他の作業の撮影履歴には触らない。
+// 実環境で CLI を繰り返し起動する。プレイヤーのセーブデータと他の作業の撮影履歴は変更しない。
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ async function until(predicate) {
 
 try {
   const start = performance.now();
-  // 編集のためにディレクトリを移ると、相対指定した連番が見つからなくなる。
+  // 編集時に作業ディレクトリが変わると、相対パスで指定した連番画像を参照できなくなる。
   const editor = mkdtempSync(join(out, 'editor-'));
   copyFileSync(join(root, 'tools/trailer/make.sh'), join(editor, 'make.sh'));
   writeFileSync(join(editor, 'compose.py'),
@@ -122,7 +122,7 @@ try {
     assert.deepEqual(result.candidates.map(c => c.index), [1]);
     assert.equal((await cli(['recipe'])).tick, untilParry.tick);
   }
-  // 先頭の場面が開けない時は、最初に開けた場面を残す。全滅した場合は直前の戦闘を維持する。
+  // 先頭のシーンを読み込めない場合は最初に読み込めたシーンを保持し、すべて失敗した場合は直前の戦闘を維持する。
   const missing = { name: 'missing', duration: 2, settlement: 99999999 };
   const none = await cli(['compare', '--scenes', JSON.stringify([missing])], false);
   assert.deepEqual(none.omitted.map(c => c.index), [0]);
@@ -136,7 +136,7 @@ try {
   assert.equal(listed.candidates[0].id, listed.id + '-01');
   assert.equal((await cli(['recipe'])).tick, 0);
   assert.equal((await cli(['pick', listed.candidates[0].id])).digest, mid.digest);
-  // 同じ一枚目でも、場面を替えれば日付や天候も替わる。比較後は元の時点から続けられる。
+  // 各シーンの最初のフレームにその日付や天候が反映され、比較後は元の時点から再開できる。
   const hud = await cli(['compare', '--hud', '--time', '0', '--variants', '[{"weather":"clear"},{"weather":"snow"}]']);
   const titles = json(hud.manifest).frames.map(f => f.hudText);
   assert.match(titles[0], /晴れ/);
@@ -155,7 +155,7 @@ try {
   const args = ['--event', 'parry', '--before', '0.25', '--end', '2', '--size', '384x216'];
   const master = await cli(['render', ...args, '--fps', '30']);
   const backup = readFileSync(master.output);
-  // WebGL の画素は下から上に並ぶ。動画の最初のフレームを通常の PNG と同じ向きで復号できること。
+  // WebGL の画素は下から上に並ぶ。動画の先頭フレームをデコードして通常の PNG と同じ向きであることを確認する。
   const reference = await cli(['still', '--time', String(master.times[0]), '--size', '384x216']);
   const decode = async path => (await run('ffmpeg', ['-v', 'error', '-i', path, '-frames:v', '1',
     '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer' })).stdout;
@@ -187,7 +187,7 @@ try {
   const failed = await cli(['still', '--expect', '{"minEnemies":10000}'], false);
   assert.match(failed.validation.errors.join(), /敵/);
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);
-  // 終点までの戦闘は同じ。10fps の最後のコマ（60）にはまだ写らないパリィ（65）。
+  // 戦闘は終点まで進むが、10 fps では最終フレーム（tick 60）後のパリィ（tick 65）は映らない。
   const tail = await cli(['preview', '--time', '0.9', '--end', '1.1', '--fps', '10', '--size', '384x216',
     '--expect', '{"events":["parry"]}'], false);
   assert.equal(tail.counts.parry, undefined);
@@ -198,7 +198,7 @@ try {
   assert.equal(smooth.counts.parry, 1);
   assert.equal(smooth.afterLastFrame, undefined);
   assert.equal((await cli(['recipe'])).tick, 54);
-  // 先頭のコマを死亡（48）に合わせると、予定の開始時刻（47）に出た敵は出現の検証には使えない。
+  // 先頭フレームを死亡時（tick 48）に合わせると、開始予定時刻（tick 47）の出現イベントは検証対象から外れる。
   const entrance = { at: 0.78, spawn: { count: 1 } };
   const short = { name: '先頭', duration: 1, time: 'morning', clearEnemies: true, actions: [entrance, { at: 0.8, die: true }] };
   const lead = await cli(['preview', JSON.stringify(short), '--event', 'death', '--before', '0.02', '--after', '0.2',
@@ -211,15 +211,15 @@ try {
   assert.equal((await cli(['analyze', tail.id])).afterLastFrame.parry, 1);
   assert.equal(json(lead.manifest).leadEvents.find(e => e.type === 'spawn').tick, 47);
   assert.match((await cli(['verify', lead.id], false)).errors.join(), /spawn/);
-  // 同じ区間の30 fps は出現を含み、15 fps に替えると最初のコマより前に移る。
+  // 30 fps の本番動画には出現イベントが含まれる。15 fps のプレビューでは先頭フレームより前に発生している。
   const leading = await cli(['render', JSON.stringify(short), '--event', 'death', '--before', '0.035', '--after', '0.2', '--size', '320x180']);
   assert.equal(leading.counts.spawn, 1);
-  // 場面の既定の長さを越えて見つけた出来事を、光を替えても同じ時刻に撮る。
+  // シーンの既定の長さを超えて検出したイベントも、照明を変えて同じ時刻に撮影できる。
   await cli(['load', JSON.stringify({ ...short, duration: 0.2, light: 'dusk' })]);
   const late = await cli(['find', '--event', 'death', '--seconds', '1']);
   const lights = await cli(['compare', '--event', 'death', '--lights', 'dusk,noon,dusk', '--size', '320x180']);
   assert.deepEqual(lights.candidates.map(c => c.time), [late.found.time, late.found.time, late.found.time]);
-  // 画面に入らなかった一体目も、場面の先頭から数える発生順には含める。
+  // 先頭フレームより前の出現イベントも、シーン開始からの発生順には含める。
   const twice = { ...short, actions: [entrance, { at: 0.8, spawn: { count: 1 } }] };
   const second = await cli(['still', JSON.stringify(twice), '--event', 'spawn', '--occurrence', '2', '--before', '0.02',
     '--stills', '1', '--size', '384x216']);
@@ -244,7 +244,7 @@ try {
   const script = join(out, 'shot.json');
   writeFileSync(script, JSON.stringify(await cli(['recipe', again.id])));
   assert.equal((await cli(['batch', script])).results[1].digest, again.digest);
-  // 読めない記録が混じっても前後の素材を撮り直し、撮影の成否と再現の判定を別に返す。
+  // 読み込めない撮影記録があっても前後の素材を再撮影し、撮影と再現の成否を別々に返す。
   const recheck = await run(process.execPath, ['tools/capture/examples/recheck.mjs', one.id, 'missing', master.id, leading.id],
     { cwd: root, env, timeout: 340000 }).catch(error => error);
   assert.equal(recheck.code, 1);
@@ -263,7 +263,7 @@ try {
   assert.equal((await cli(['status'])).scene, undefined);
   assert.equal((await cli(['restore', 'duel'])).same, true);
   const village = ['load', 'village', '--set', '{"grow":1,"resumeVillage":true}'];
-  // 保存先を作れない間は警告し、直ったら同じ場面の村を育て直さずに保存する。
+  // 保存先を作成できない間は警告し、復旧後は同じシーンの村を育て直さずに保存する。
   const blocked = join(out, 'villages');
   writeFileSync(blocked, '', { flag: 'wx' });
   const failedWrite = await cli(village);
@@ -300,7 +300,7 @@ try {
   assert.equal(restored.mode, 'replay');
   assert.equal(restored.same, true);
   assert.equal(restored.digest, mid.digest);
-  // 無操作の制限より長い再生でも最後まで進み、再生が終わると自動で終了する。
+  // 再生中はアイドルタイムアウトを超えても撮影プロセスが停止せず、再生後に自動終了する。
   await cli(['resume', '--seconds', '0.5', '--speed', '0.1']);
   await wait(restarted.idleMs + 250);
   assert.equal((await cli(['status'])).running, true);
@@ -309,7 +309,7 @@ try {
   await wait(restarted.idleMs + 500);
   assert.equal((await cli(['status'])).running, false);
   env.CAPTURE_IDLE_MS = '600000';
-  // reset はブラウザの再起動にも制限時間を適用する。
+  // reset ではブラウザの再起動にもタイムアウトが適用される。
   env.CAPTURE_TIMEOUT_MS = '30';
   await cli(['start']);
   assert.match((await cli(['reset'], false)).error, /制限時間/);

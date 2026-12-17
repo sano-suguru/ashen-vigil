@@ -1,4 +1,4 @@
-// 下見の ID は、候補を並べた順でなく、世界の中の場所から決める。同じ ID をカメラと場面の指定にも使う。
+// 候補の並び順に依存しない場所 ID を発行し、カメラとシーンの設定で再利用する。
 import { BUILD_DEFS, isGate, isStanding } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
@@ -10,7 +10,7 @@ import { wildAt } from '../game/wander';
 import { onRing } from '../world/execution';
 import { BIOME_NAMES, B_FOREST, B_HIGH } from '../world/terrain';
 
-// 指定自体は正しくても、その世界や時点に被写体がいなければ比較の候補から外せる。
+// 設定が有効でも指定した世界や時点に被写体が存在しない場合は、比較対象からその候補だけを除外できる。
 export class MissingSubject extends Error {
   readonly missingSubject = true;
 }
@@ -41,9 +41,9 @@ interface Landmark extends Point {
   special?: string;
   entrances?: ReturnType<typeof entrances>;
   home?: boolean;
-  /** 所属する集落の ID。 */
+  /** 場所が属する集落の ID を格納する。 */
   sid?: number;
-  /** 1〜4 段。滅んだ集落は 0。 */
+  /** 集落の発展段階を 1〜4 で表す。廃村は 0 とする。 */
   stage?: number;
   stageName?: string;
   trees?: number;
@@ -57,7 +57,7 @@ export interface Place extends Landmark {
   enemies: number;
 }
 
-// 名前が付かない景色は、同じ地点を後から引けるように格子の番号を使う。
+// 名前のない場所は同じ地点を後から指定できるように、グリッドのインデックスを ID に使う。
 const STEP = 200, COLS = Math.floor(WORLD_W / STEP), ROWS = Math.floor(WORLD_H / STEP);
 function cell(index: number): Point {
   return { x: (index % COLS + 0.5) * STEP, y: (Math.floor(index / COLS) + 0.5) * STEP };
@@ -66,7 +66,7 @@ function cell(index: number): Point {
 function middle<T>(xs: T[]) { return xs[Math.floor(xs.length / 2)]; }
 export const PLACE_ID = /^(?:home|gate|holy|site:\d+(?::(?:gate|breach))?|(?:village|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
 
-/** 生成した柵の向きから、杭の列を通り抜ける所を引く。門の外に立つ番人の位置とは異なる。 */
+/** 生成時の柵の向きから門と破れ目の座標を求める。門の外に立つ番人の座標とは異なる。 */
 function entrances(s: Site) {
   const e = s.enclosure;
   if (!e) return;
@@ -76,7 +76,7 @@ function entrances(s: Site) {
   return { gate: point('gate'), breach: point('breach') };
 }
 
-/** 集落や建物の参照を返さず、場面の準備で座標を動かしても元の場所は動かないようにする。 */
+/** シーンの準備で座標を調整しても元の集落や建物が移動しないよう、座標のコピーを返す。 */
 export function place(g: Game, id: string): Point {
   const w = g.world;
   const [kind, index, part] = id.split(':'), i = Number(index);
@@ -125,7 +125,7 @@ function terrain(g: Game, kind: Kind): Landmark[] {
       if (score > 0.3) points.push({ id, kind, x, y, r: 150, name: '穢れた野', score });
     }
   }
-  // すぐ隣の景色で一覧を埋めない。森は木の数、高地は高さ、野は穢れの濃さで選ぶ。
+  // 森は木の数、高地は標高、野は穢れの濃さで候補を選び、近接する候補を除外する。
   const spots: Landmark[] = [];
   for (const { score: _, ...q } of points.sort((a, b) => b.score - a.score)) {
     if (!spots.some(p => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < (STEP * 3) ** 2)) spots.push(q);
@@ -230,7 +230,7 @@ export function survey(g: Game, options: SurveyOptions = {}): Place[] {
     }
     return out.slice(offset, offset + limit);
   } finally {
-    // wildAt は未計算なら撮影中の世界にも升を作る。下見したかどうかで最初の一枚が変わらないように戻す。
+    // wildAt は穢れのグリッドを遅延生成する。探索の有無で最初のフレームが変わらないように元の状態に戻す。
     g.wild = prior;
   }
 }

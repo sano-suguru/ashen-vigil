@@ -23,7 +23,7 @@ export function send(command) {
   prepare();
   return new Promise((resolve, reject) => {
     const req = request({ socketPath: socket, path: '/', method: 'POST', agent: false }, res => {
-      // 起動時に延ばした制限時間を、別のシェルから送った長い命令にも使う。
+      // 別のシェルから送るコマンドにも、起動時に延長したタイムアウトを適用する。
       const timeout = Number(res.headers['x-capture-timeout-ms']);
       if (command.cmd !== 'status' && timeout > 0) res.setTimeout(timeout + 30000);
       const chunks = [];

@@ -1,4 +1,4 @@
-// 撮影の出来事は、操作を試みた時と結果の決まった時を分ける。
+// 操作入力と結果確定のタイミングを区別して撮影イベントを記録する。
 import { describe, expect, test } from 'vitest';
 import { addAdults, campOf, fencedOf, idle, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 import type { Game } from '../../src/game/game';
@@ -53,7 +53,7 @@ describe('撮影中の戦い', () => {
     expect(log).toMatchObject(born.map(z => ({ type: 'spawn', actor: z.id, x: u.x, y: u.y })));
   });
 
-  test('盾を構えただけでは弾きにならず、弾いた一撃だけを拾う', () => {
+  test('盾を構えた時点ではパリィイベントは発生せず、攻撃を弾いた時点で一度だけ発生する', () => {
     const g = newGame(), k = g.body;
     k.offhand = 'shield';
     const u = g.spawnUndead('skeleton', k.x + 12, k.y, -1);
@@ -72,7 +72,7 @@ describe('撮影中の戦い', () => {
     { result: '三段目だけ空振り', miss: 3, steps: [1, 2] },
     { result: '三段目を盾で防がれた', guard: true, steps: [1, 2] },
     { result: 'すべて命中', steps: [1, 2, 3] },
-  ])('剣の三連撃はすべての段で傷が通った時だけ（$result）', ({ miss, guard, steps }) => {
+  ])('剣の三連撃は全段でダメージを与えた場合だけ記録される（$result）', ({ miss, guard, steps }) => {
     const g = newGame(), k = g.body;
     g.undead.length = 0;
     const foes = [-2, 2].map((dy) => g.spawnUndead('skeleton', k.x + 14, k.y + dy, -1));
@@ -97,7 +97,7 @@ describe('撮影中の戦い', () => {
     expect('captureComboHits' in g.save()).toBe(false);
   });
 
-  test.each([false, true])('矢を引いただけでは射ていない。着いて当たった矢だけを数える（命中 %s）', (connect) => {
+  test.each([false, true])('弓を引いた時点では発射イベントは発生せず、発射後に矢が当たると命中が記録される（命中 %s）', (connect) => {
     const g = newGame(), s = fencedOf(g);
     noRaids(g);
     teleport(g, s.x, s.y);
@@ -151,7 +151,7 @@ describe('撮影中の戦い', () => {
     ]);
   });
 
-  test('盾で受けた矢の傷は 0 で、次の打撃を矢の命中に含めない', () => {
+  test('盾で受けた矢のダメージは 0 で、次の打撃を矢の命中に含めない', () => {
     const g = newGame(), k = g.body;
     const u = g.spawnUndead('skeleton', k.x + 40, k.y, -1);
     u.heading = Math.PI;
@@ -163,7 +163,7 @@ describe('撮影中の戦い', () => {
     expect(log).toMatchObject([{ type: 'arrowHit', target: u.id, actor: g.heroRid, damage: 0 }]);
   });
 
-  test('夜の門の破壊と、敵が実際に柵の内へ踏み込んだ一歩を分ける', () => {
+  test('夜の門の破壊と敵の柵内への侵入は別々のイベントとして記録される', () => {
     const g = newGame(), s = fencedOf(g);
     noRaids(g);
     teleport(g, s.x, s.y);
@@ -185,7 +185,7 @@ describe('撮影中の戦い', () => {
     expect(log.filter((e) => e.type === 'invasion')).toMatchObject([{ actor: u.id, sid: s.id }]);
   });
 
-  test('数字の夜襲で破られた門は、目の前で壊れた門と区別する', () => {
+  test('夜襲の数値処理による門の破壊は abstract フラグで区別される', () => {
     const g = newGame(), s = fencedOf(g);
     const gate = g.bOf(s).find((b) => isGate(b.type) && !b.broken && b.progress >= 1)!;
     const log = observe(g);
@@ -198,7 +198,7 @@ describe('撮影中の戦い', () => {
 });
 
 describe('撮影中の暮らし', () => {
-  test('遠くの旅人が夕暮れのくじで死んだ時と、そばの旅人が実際に襲われた時を分ける', () => {
+  test('夕暮れの抽選で死亡した遠くの旅人と、攻撃で死亡した近くの旅人は abstract フラグで区別される', () => {
     const g = newGame(), s = g.home;
     const far = g.makeResident(-1, 'm', 25, 'gatherer', 'wanderer', 20, 20);
     const near = g.makeResident(-1, 'f', 25, 'gatherer', 'wanderer', g.body.x + 10, g.body.y);
@@ -215,7 +215,7 @@ describe('撮影中の暮らし', () => {
     ]);
   });
 
-  test('廃村で待つ旅人の夜越しも、夕暮れにくじで決まる', () => {
+  test('廃村で待つ旅人が夕暮れの抽選で死亡した場合も abstract フラグが付く', () => {
     const g = newGame(), s = campOf(g);
     Places.fall(g, s);
     const r = g.makeResident(-1, 'm', 25, 'gatherer', 'wanderer', s.x, s.y);
@@ -227,7 +227,7 @@ describe('撮影中の暮らし', () => {
     expect(log.find(e => e.type === 'residentDeath' && e.actor === r.id)).toMatchObject({ abstract: true });
   });
 
-  test.each([true, false])('近くの集落でも、出なかった群れの分で落ちたなら数字の陥落（最後の人が逃げた %s）', flee => {
+  test.each([true, false])('近くの集落でも未出現の群れによる陥落には abstract フラグが付く（最後の人が逃げた %s）', flee => {
     const g = newGame(), s = fencedOf(g);
     g.detailed.add(s.id);
     const last = g.rOf(s).find(r => r.age >= 15 && r.job !== 'knight')!;
@@ -262,7 +262,7 @@ describe('撮影中の暮らし', () => {
     });
   });
 
-  test('近くの集落の見張りが数字で祭壇に挑んだ時も、村に立つ本人の位置を記録しない', () => {
+  test('近くの集落の見張りが祭壇を襲った結果を数値処理する場合、死亡位置には集落の座標が記録される', () => {
     const g = newGame(), s = campOf(g);
     g.detailed.add(s.id);
     g.body.x = s.x; g.body.y = s.y;
@@ -281,7 +281,7 @@ describe('撮影中の暮らし', () => {
     });
   });
 
-  test('遠くの住民の餓死は、目の前の出来事と区別して集落の座標で記録する', () => {
+  test('遠くの住民の餓死には abstract フラグと集落の座標が記録される', () => {
     const g = newGame();
     const s = g.settlements.find(o => !o.holy && !o.fallen && !g.detailed.has(o.id) && g.rOf(o).length > 1)!;
     const r = g.rOf(s).find(o => !o.trip)!;
@@ -294,7 +294,7 @@ describe('撮影中の暮らし', () => {
     });
   });
 
-  test('遠くの集落の陥落は、目の前の出来事と区別する', () => {
+  test('遠くの集落の陥落には abstract フラグが付く', () => {
     const g = newGame();
     const s = g.settlements.find(o => !o.holy && !o.fallen && !g.detailed.has(o.id))!;
     const log = observe(g);
@@ -337,7 +337,7 @@ describe('撮影中の暮らし', () => {
     ]);
   });
 
-  test('倒れた住民を助け、亡くなった住民を葬り、主人公の一生が閉じて次の人が継ぐ', () => {
+  test('住民の救助・死亡・弔い、主人公の死亡・世代交代が順に記録される', () => {
     const g = newGame(), h = g.home, dead = g.resident(g.heroRid)!;
     const [v, next] = addAdults(g, h, 2);
     const priest = g.makeResident(h.id, 'f', 40, 'priest', 'founder', h.x, h.y);
@@ -360,7 +360,7 @@ describe('撮影中の暮らし', () => {
     ]);
   });
 
-  test('季節の変わり目に一度だけ知らせ、通知の有無で保存や乱数は変わらない', () => {
+  test('季節の変わり目に一度だけイベントが発生し、記録の有無でセーブデータや乱数は変わらない', () => {
     const action = (g: Game) => {
       g.clock.day = g.cal.plan[0];
       g.passNight();

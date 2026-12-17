@@ -1,4 +1,4 @@
-// 投影した中心点が画面内にあるかと、絵として見えるかを分ける。姿勢・手前の物・暗さまでは投影だけでは判定できない。
+// 中心点が画面内に投影されても、姿勢や手前の物体、暗さで被写体が見えない場合がある。
 import { EMERGE_ENDS } from '../art/kinds';
 import type { ModelName } from '../art/models';
 import { PROWLING } from '../game/constants';
@@ -24,7 +24,7 @@ const angle = (r: number) => round(r * 180 / Math.PI);
 function project(cam: Camera, p: Point) {
   const q = cam.toScreen(p.x, p.y, p.z ?? 0);
   const u = q.x / cam.w, v = q.y / cam.h, h = (p.half ?? 0) * cam.zoom;
-  // 端までの余白は、体の高さを含めた目安。inFrame は中心点だけを見る。
+  // edge は身長を考慮した画面端までの余白の推定値で、inFrame は中心点だけで判定する。
   const edge = Math.min(u - h / cam.w, 1 - u - h / cam.w, v - h / cam.h, 1 - v - h / cam.h);
   return {
     x: round(q.x), y: round(q.y), u: round(u), v: round(v), inFrame: q.x >= 0 && q.x < cam.w && q.y >= 0 && q.y < cam.h,
@@ -33,9 +33,9 @@ function project(cam: Camera, p: Point) {
 }
 
 /**
- * 建物の外枠だけでは、尖塔の脇の空や門の隙間まで隠れてしまう。焼き込みと同じ向き・縮尺で、
- * 頭・胴・脚に相当する画面の三点から模型へ逆にたどり、中身に重なる点の数を返す。
- * 人物を透かす処理、損傷・雪・枝の揺れは含まないので、隠れた画素の割合とは区別する。
+ * 建物の外接矩形で遮蔽を判定すると、尖塔の脇や門の隙間でも誤検出する。
+ * ベイク時の向きと縮尺で頭・胴・脚の画面座標をモデルに逆投影し、ボクセルと交差する点の数を返す。
+ * 透過処理・損傷・雪・枝の揺れは考慮しないため、実際に隠れた画素の割合は分からない。
  */
 function blocked(cam: Camera, screen: Point, half: number, kind: ModelName, variant: number, at: Point, rot: number, scale: number) {
   const m = model(kind, variant, false), base = cam.toScreen(at.x, at.y);
@@ -44,7 +44,7 @@ function blocked(cam: Camera, screen: Point, half: number, kind: ModelName, vari
   const x = (screen.x - base.x) / unit;
   const hit = (offset: number) => {
     const y = (screen.y - base.y) / unit + offset / scale;
-    // 画面上で同じ点に写る模型の各層。縦のつぶれ（SQ）の分、奥行きも細かくたどる。
+    // 同じ画面座標に投影されるボクセルを調べる。奥行き方向でボクセルを飛ばさないよう縦の圧縮率 SQ を刻み幅にする。
     for (let z = SQ / 2; z < m.h; z += SQ) {
       const d = (y + z) / SQ;
       if (m.get(Math.floor(m.w / 2 + x * c + d * s), Math.floor(m.d / 2 - x * s + d * c), Math.floor(z))) return 1;
@@ -79,7 +79,7 @@ function inFrame(cam: Camera, p: Point) {
   return q.x >= 0 && q.x < cam.w && q.y >= 0 && q.y < cam.h;
 }
 
-/** 探索と検証では、住民や建物の一覧を作らず、主人公の投影と生きた敵の数を返す。 */
+/** 探索と検証では住民や建物の一覧を省き、主人公の投影位置と画面内の敵の数を取得する。 */
 export function measure(g: Game, cam: Camera, renderer?: Occluders, time = g.clock.t) {
   const k = g.body;
   const screen = actorScreen(g, cam, k, time, renderer);

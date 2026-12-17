@@ -11,7 +11,7 @@ import { Camera } from '../../src/render/camera';
 import { Renderer, type FrameControl } from '../../src/render/renderer';
 import { newGame } from '../helpers/game';
 
-test('夜の光を当てても撮った集落だけ夜番が選ばれず、決まった夜番の装備は昼の光でも残る', () => {
+test('撮影用の照明を夜にしても夜番は選ばれず、選出済みの夜番の装備は昼の照明でも表示される', () => {
   const g = newGame(), s = g.home;
   const r = g.rOf(s).find(o => o.id !== g.heroRid && o.age >= 15 && o.job !== 'knight' && o.job !== 'watchman')!;
   Object.assign(r, { state: 'idle', inside: undefined });
@@ -33,7 +33,7 @@ test('夜の光を当てても撮った集落だけ夜番が選ばれず、決�
   g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
   draw.step(g, 2, 12);
   expect(seen).toEqual([false, false, true]);
-  // 通常の進行で呼ぶと、これまでどおり夜番を選ぶ。
+  // 通常プレイでは armed の呼び出し時に夜番が選ばれる。
   g.watchDuty.clear();
   armed(g, r);
   expect(g.watchDuty.has(s.id)).toBe(true);
@@ -56,7 +56,7 @@ test('光だけ夜にしても、盾・弓・聖堂の手当て・前日の骸�
   g.chapelTend.set(chapel.id, now);
   g.debris.push({ x, y, day: 1, bone: true, clear: clock.t + 2 });
 
-  // 演出を進める時と、選んだコマを描く時の両方で、姿や灯りの実際の判定を通す。
+  // 演出の更新時と指定フレームの描画時の両方で、装備や光源の実際の判定を使う。
   const cam = Object.assign(new Camera(), { x, y, w: 640, h: 360 });
   const check = vi.fn(() => {
     expect(g.night).toBe(true);

@@ -1,4 +1,4 @@
-// 撮影時の一枚。ゲームと演出は 60 回/秒、描くのは取り出すコマだけ。ゲームの乱数には触れない。
+// シミュレーションとエフェクトは 60 Hz で更新し、出力フレームだけを描画する。描画用の乱数はゲームから分離する。
 import { Rng } from '../core/rng';
 import type { Game } from '../game/game';
 import { STEP } from '../game/play-step';
@@ -7,7 +7,7 @@ import type { FrameControl, Renderer } from '../render/renderer';
 import { bakeCount } from '../render/stack';
 import type { World } from '../world/world';
 
-// 空・窓・火の粉には撮影用の光を当てても、振りかぶりや手当てはゲームで始まった時刻から数える。
+// 空・建物の窓・火の粉には撮影用の時刻を使う。攻撃や手当てのアニメーションにはゲーム内時刻を使う。
 function withLight<T>(g: Game, t: number, work: () => T): T {
   const clock = g.clock;
   if (t === clock.t) return work();
@@ -16,8 +16,8 @@ function withLight<T>(g: Game, t: number, work: () => T): T {
   finally { g.clock = clock; }
 }
 
-// 地面の絵（ground.ts の ChunkBake）が読む値。地形と水は checkpoint.ts が共有する不変のもの。
-// 土台は Ground.setPads が、雪の段・建物の陰・熱源は Ground.setSnow が変更を判定する。
+// 地面チャンクのベイク（ground.ts の ChunkBake）に使う可変データを比較する。地形と水はチェックポイント間で共有する。
+// 土台の変更は Ground.setPads が、積雪量・建物の影・熱源の変更は Ground.setSnow が検出する。
 function changes(w: World): string {
   return JSON.stringify([w.blights, w.blightSafe, w.scorches, burntTowns(w), w.cliffs.levels, w.props.filter(p => p.kind === 'cliff')]);
 }
@@ -45,7 +45,7 @@ export class CaptureDraw {
     resume?.(g);
   }
 
-  /** GPU の絵は持たず、同じ撮影環境の中で演出を再開する。 */
+  /** 同じ撮影セッションでエフェクトを復元できるように状態を保存する。GPU リソースは含めない。 */
   save(): (next: Game) => void {
     return this.control.save!();
   }
@@ -70,8 +70,8 @@ export class CaptureDraw {
     const { x, y, zoom } = cam;
     const start = performance.now(), chunks = r.ground.baked, models = bakeCount;
     try {
-      // 画面内の地面だけを準備する。建物、揺れで追加された塊は render がその場で焼き終える。
-      for (const _ of r.warm()) { /* 全範囲 */ }
+      // 画面内の地面を先にベイクする。建物と、画面揺れで追加された地面チャンクは render 内でベイクする。
+      for (const _ of r.warm()) { /* 描画前に全チャンクの準備を終える。 */ }
       const prepared = performance.now();
       this.rng.state = g.world.seed ^ Math.imul(tick + 1, 0x85ebca6b);
       r.render(g, 0, { time: tick * STEP, prompt: null, tracked: null });
@@ -80,7 +80,7 @@ export class CaptureDraw {
       return { ready: true, canvas, prepareMs: prepared - start, drawMs: performance.now() - prepared,
         chunksBaked: r.ground.baked - chunks, modelsBaked: bakeCount - models };
     } finally {
-      // 揺れを引く丸めや、エラーでの中断が次のカメラに残らないようにする。
+      // 画面揺れを戻す際の丸め誤差や描画中の例外でカメラ位置がずれるのを防ぐ。
       Object.assign(cam, { x, y, zoom });
     }
   }

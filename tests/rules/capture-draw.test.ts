@@ -1,4 +1,4 @@
-// 撮影の一枚目で待つものと、再撮影へ持ち越すもの。画素は実際の WebGL の試写でも確かめる。
+// 初回描画に必要な処理と再撮影時のキャッシュを検証する。画素は実際の WebGL の試写でも確かめる。
 import { expect, test, vi } from 'vitest';
 import { restore, snapshot } from '../../src/capture/checkpoint';
 import { CaptureDraw, sameGround } from '../../src/capture/draw';
@@ -20,7 +20,7 @@ import type { World } from '../../src/world/world';
 import { B_HIGH, B_SWAMP } from '../../src/world/terrain';
 import { newGame } from '../helpers/game';
 
-// 演出を更新・保存する所まで動かす。画面と文字の用意だけを省く。
+// 演出の更新と保存には実際の Renderer を使い、画面と文字の初期化だけを省く。
 function withoutScreen() {
   const canvas = { style: {} } as HTMLCanvasElement;
   const post = vi.spyOn(Post, 'create').mockReturnValue({
@@ -38,7 +38,7 @@ function withoutScreen() {
   }
 }
 
-test('冬の撮り直しは同じ地形の陰の形を使い、柵の位置・姿・有無を調べ直す', () => {
+test('冬の再撮影で同じ地形を再利用すると、移動した柵の陰影マスクは再利用され、補修や破損は反映される', () => {
   const g = newGame(), r = withoutScreen();
   // Ground は画面なしで地面の雪まで準備する。
   Object.assign(r, { post: undefined });
@@ -66,7 +66,7 @@ test('冬の撮り直しは同じ地形の陰の形を使い、柵の位置・�
   }
 });
 
-test('篝火が消え柵が倒れた直後の写しでも、同じ刻みに地面の雪が変わる', () => {
+test('篝火が消えて柵が倒れた直後のスナップショットから復元しても、同じタイミングで積雪が更新される', () => {
   const g = newGame(), r = withoutScreen();
   const b = { ...g.buildings[0], broken: false, progress: 1, variant: 0 };
   g.buildings = [{ ...b, id: 1, type: 'brazier', unlit: false }, { ...b, id: 2, type: 'palisade' }];
@@ -83,7 +83,7 @@ test('篝火が消え柵が倒れた直後の写しでも、同じ刻みに地�
   expect(first[0]).toEqual([1, 1]);
   expect(first.at(-1)).toEqual([0, 0]);
   for (let i = 0; i < 2; i++) {
-    // setWorld が撮影を再開する前に、現在の建物で雪の状態を作り直す。
+    // setWorld による撮影再開前の初期化を再現するため、現在の建物から積雪を再計算する。
     r['warmQuick'] = r['warmKey'] = '';
     step();
     resume(g);
@@ -91,7 +91,7 @@ test('篝火が消え柵が倒れた直後の写しでも、同じ刻みに地�
   }
 });
 
-test('夜に主人公から離れた広角の端にも灯りがあり、通常の灯りと死霊の判定には持ち込まない', () => {
+test('夜の広角撮影では主人公から離れた画面端の光源も描画され、通常描画と死霊の判定に使う光源は変わらない', () => {
   const g = newGame(), r = withoutScreen();
   const chapel = g.bOf(g.home).find(b => b.type === 'chapel')!;
   g.clock.t = dayLen(g.cal, g.clock.day) + 50;
@@ -110,7 +110,7 @@ test('夜に主人公から離れた広角の端にも灯りがあり、通常�
   expect(lightSources(g, true)).toBe(rule);
 });
 
-test('撮影の初めからカメラの土地の霧になり、時刻を演出しても足跡は本来の経過で進む', () => {
+test('撮影開始時からカメラ位置の霧が適用され、照明の時刻を変更しても足跡はゲーム内時間に従って更新される', () => {
   const g = newGame(), r = withoutScreen();
   r.cam.x = g.body.x + 2500;
   g.world.biomeAt = x => x === g.body.x ? B_HIGH : B_SWAMP;
@@ -124,11 +124,11 @@ test('撮影の初めからカメラの土地の霧になり、時刻を演出�
   expect(r['atmo'].fog).toBeCloseTo(0.75);
 });
 
-test('戻った時の地面は同じ写しからだけ再利用し、見える範囲は変更したコマで焼き終える', () => {
+test('同じスナップショットからのみ地面を再利用し、地面が変更されたフレーム内で可視範囲のベイクを完了する', () => {
   const game = newGame(), w = game.world, point = snapshot(game);
   const a = new Ground(w), box = { x0: 20, y0: 20, x1: 40, y1: 40 }, m = [1, 0, 0, 1, 0, 0];
   a.draw(m, box, 0, true);
-  expect(a.count).toBe(1); // 周囲の塊を先読みしない
+  expect(a.count).toBe(1); // 周囲のチャンクを先読みしない
   const next = restore(point).world;
   expect(sameGround(w, next)).toBe(true);
   const b = new Ground(next, undefined, a);
@@ -155,12 +155,12 @@ test('戻った時の地面は同じ写しからだけ再利用し、見える�
   expect(sameGround(w, next)).toBe(false);
 });
 
-test('広角でも水面まで全ての塊を残し、同じ画角では焼き直さず、離れたら網も手放す', () => {
+test('広角でも水面描画まで可視範囲の全チャンクを保持し、同じ画角では再ベイクせず、離れたらメッシュも解放する', () => {
   const ground = new Ground({ groundDirty: [] } as unknown as World);
   const cam = Object.assign(new Camera(), { w: 640, h: 360, x: 6144, y: 3072, frame: 0.04, angle: Math.PI / 4 });
   cam.fit(cam.h);
   const view = cam.viewRect(120), m = cam.matrix();
-  // 絵を焼く計算と WebGL への転送だけ省き、実際の画角、塊の生成、入れ替え、水面の列挙を使う。
+  // 画像のベイクと WebGL への転送だけを省き、画角の計算、チャンクの生成・入れ替え、水面の列挙は通常どおり行う。
   const meshes = new Map<number, { seen: number }>();
   let painted = 0, released = 0;
   const gl = Object.assign(Object.create(GroundGL.prototype), {
@@ -190,7 +190,7 @@ test('広角でも水面まで全ての塊を残し、同じ画角では焼き�
   expect(released).toBe(warmed - ground.count + 1);
   expect(meshes.size).toBe(ground.count - 1); // 新しい場所の水面はまだ描いていない
 
-  // 一番引いた16:9は入り、さらに横に広い時は画像を確保する前に止める。
+  // 最大限ズームアウトした 16:9 では描画でき、さらに横長の画面では画像用メモリを確保する前に例外が発生する。
   cam.frame = 0.015;
   cam.fit(cam.h);
   const widest = [...ground.warm(cam.viewRect(120), true)].length;
@@ -204,7 +204,7 @@ test('広角でも水面まで全ての塊を残し、同じ画角では焼き�
   expect(ground.count).toBe(widest);
 });
 
-test('同じ歩行の途中の写しに何度戻っても、次の向きと雪の足跡を引き継ぐ', () => {
+test('歩行中のスナップショットを何度復元しても、次の向きと雪の足跡が一致する', () => {
   const actor = {}, facing = new SteadyFacing(), snow = new SnowPrints();
   const walk = (key: object, x: number) => snow.update(x / 40, [{ key, x, y: 0, feet: 'boot' }], () => 1, () => 0.5);
   facing.step(actor, 1, true, 1, 0);
@@ -225,9 +225,9 @@ test('同じ歩行の途中の写しに何度戻っても、次の向きと雪�
   }
 });
 
-test('夜の一枚目でも火の影にはその姿を使い、前の角度や立ち姿が次の一枚に残らない', () => {
+test('夜の最初のフレームから火の影に現在のスプライトが使われ、直前の角度やポーズが残らない', () => {
   const game = newGame(), actor = game.body;
-  // 日の影を描かない所までなら、WebGL なしで姿を決められる。
+  // 日光による影の描画を省けば、WebGL なしでスプライトを特定できる。
   const r = Object.assign(Object.create(Renderer.prototype), {
     control: {}, castBy: new WeakMap(), lookFrame: 0, sunState: () => ({ k: 0 }),
   });
@@ -246,7 +246,7 @@ test('夜の一枚目でも火の影にはその姿を使い、前の角度や�
   expect(night('通常のプレイでは描く前に姿を作らない')).toBeUndefined();
 });
 
-test('岸の木を伐った日の写しに戻っても、翌日までは通し撮りと同じ葉が流れる', () => {
+test('岸の木を伐った日のスナップショットを復元しても、翌日までは通し撮りと同じ葉が流れる', () => {
   // 川を画面外に置いてその日の葉の量を決め、伐採後に初めて川を映す。
   const pts = [1000, 1008, 1016].map(x => ({ x, y: 1000, w: 5, v: 1 }));
   const tree = { x: 1000, y: 1020, kind: 'tree', variant: 1, amount: 1 };
@@ -271,7 +271,7 @@ test('岸の木を伐った日の写しに戻っても、翌日までは通し�
   expect(replay.count).toBe(0);
 });
 
-test('流木は撮らないコマでも向きの境を越え、同時刻の試し撮りは向きの覚えを変えない', () => {
+test('描画を省いたフレームでも流木の向きが更新され、同じ時刻に再描画しても保持中の向きは変わらない', () => {
   const world = { rivers: [{ pts: [{ x: 0, y: 0, w: 5 }, { x: 1, y: 0, w: 5 }] }] } as unknown as World;
   const plain = new Drift(), fixed = new Drift(), start = plain.motion();
   start.items.push({
@@ -296,7 +296,7 @@ test('流木は撮らないコマでも向きの境を越え、同時刻の試�
   expect(draw(fixed, 0.55)).toBe(1);
 });
 
-test('撮影の更新と描画の乱数を分け、WebGL 失敗時にも揺れや拡大を持ち越さない', () => {
+test('撮影時の更新と描画で乱数を分離し、WebGL エラーが発生してもカメラの揺れやズームが残らない', () => {
   const game = newGame(), before = game.rng.state;
   const eye = { x: 12, y: 32, zoom: 2 };
   const gl = { isContextLost: () => false, drawingBufferWidth: 64, drawingBufferHeight: 36, NO_ERROR: 0, getError: () => 0 };

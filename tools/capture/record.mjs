@@ -1,4 +1,4 @@
-// 出力側で世界を動かすルールを持たない。ブラウザが返したコマはメモリから直接 ffmpeg に渡す。
+// シミュレーションはゲーム側で実行し、ブラウザが返すフレームをメモリから直接 ffmpeg に渡す。
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -36,7 +36,7 @@ function encoder(path, { width, height, format, fps, crf }, preview, signal) {
   };
 }
 
-// analyze と撮影直後の報告で、画面の外にある時刻の出来事を同じように区別する。
+// analyze と撮影直後のレポートで、先頭フレームより前と最終フレームより後のイベントを別々に集計する。
 export function eventCounts(take) {
   return {
     counts: summarize(take.events),
@@ -65,7 +65,7 @@ export function startTiming() {
     captureMs: 0, transportMs: 0, diskMs: 0, feedMs: 0, flushMs: 0, verifyMs: 0 };
 }
 
-/** 文字を含むゲーム UI はページごと、通常は Canvas だけを読む。 */
+/** 文字を含むゲーム UI も撮影するときはページ全体を、それ以外は Canvas だけを取得する。 */
 export async function readFrame(rt, tick, output, timing, cards) {
   const start = performance.now();
   const frame = output.format === 'rgba'
@@ -118,7 +118,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
   const key = hash({ source: rt.version, platform, kind, recipe, plan, output, expect, range, focus });
   const existing = !fresh && cached(key);
   if (existing) {
-    // 続けて inspect や find --peak を使う時も撮り直した場合と同じ画角にする。
+    // キャッシュを使った後の inspect や find --peak でも、再撮影時と同じ画角を使う。
     await rt.configure({ ...output, hud: false });
     return summary(existing, true);
   }
@@ -134,7 +134,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     let previous;
     for (let i = 0; i < plan.samples.length; i++) {
       const tick = plan.samples[i];
-      // 同じ tick のスローモーションは一度だけ描く。
+      // スロー再生で同じ tick が続く場合は、描画済みのフレームを再利用する。
       const next = tick === previous?.meta.tick ? previous : await readFrame(rt, tick, output, timing, overlay?.show);
       previous = next;
       take.frames.push({ ...next.meta, index: i });
@@ -157,10 +157,10 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     take.digest = await rt.call('digest');
     const events = await rt.call('events');
     const first = plan.samples[0], last = plan.samples.at(-1);
-    // 出来事に先頭を合わせた場合も、発生順は場面の初めから数える。
+    // イベント発生時に撮影を開始しても、発生順はシーンの先頭から数える。
     if (focus) take.priorOccurrences = events.filter(e => !e.abstract && !e.setup && e.type === focus.type && e.tick < first).length;
     take.events = events.filter(e => e.tick >= first && e.tick <= last);
-    // 指定区間のうち、実際に写した先頭より前・末尾より後の出来事は検証に含めない。
+    // 指定区間内でも、先頭フレームより前と最終フレームより後のイベントは検証対象から除く。
     const lead = events.filter(e => e.tick >= plan.startTick && e.tick < first);
     const tail = events.filter(e => e.tick > last && e.tick < plan.stopTick);
     if (lead.length) take.leadEvents = lead;

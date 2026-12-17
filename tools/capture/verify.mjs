@@ -8,7 +8,7 @@ import { ticks } from './plan.mjs';
 
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
-// 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
+// バージョンが変わると同じ入力でもイベントの発生時刻がずれる場合がある。指定したイベントと撮影フレームの両方を確認する。
 function matchFocus({ focus, events, frames, range, priorOccurrences }) {
   if (!focus) return { index: -1 };
   const { type, tick } = focus;
@@ -17,7 +17,7 @@ function matchFocus({ focus, events, frames, range, priorOccurrences }) {
   // 住民による撃破には主人公の ID が付かない。行動者や標的の有無も区別する。
   const keys = ['tick', 'actor', 'target', 'sid', 'kind', 'step', 'count', 'kills', 'stage'];
   const matches = events.filter(e => !e.setup && !e.abstract && e.type === type);
-  // 古い記録では何回目かを確かめられない。完全に一致する一件がなければ同じ時刻のものと比べる。
+  // 発生順を記録していない旧形式では、完全に一致するイベントがなければ同じ tick のイベントと比較する。
   const actual = priorOccurrences == null
     ? matches.find(e => keys.every(k => e[k] === focus[k])) ?? matches.find(e => e.tick === tick)
     : matches[occurrence - 1 - priorOccurrences];
@@ -40,7 +40,7 @@ function explainFocus({ type, tick, occurrence, reason, changes }) {
   return `${label}が元の記録と異なります（${diff.join('、')}）。find で確認し、選び直す時は recipe で条件を取り出し、指定した ID を確かめてから batch で実行してください`;
 }
 
-/** 出来事を指定した試写では、等間隔の抜粋がちょうど瞬間を飛ばしても必ず一覧に残す。 */
+/** 比較画像には、等間隔の抽出で選ばれなかった場合も指定イベントのフレームを含める。 */
 export function sheetFrames(take) {
   const frames = take.frames;
   const index = focusIndex(take);
@@ -78,11 +78,11 @@ export async function analyze(take, makeSheet, signal) {
 }
 
 export async function runAnalysis(input, signal) {
-  // 復号を待つ間も status に応答し、撮影環境を終了したら検査も止める。
+  // デコード中も status に応答できるように非同期で検証し、撮影環境の終了時に検証も中止する。
   const result = run('python3', [join(import.meta.dirname, 'analyze.py')], {
     encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300000, signal,
   });
-  // 検査側が先に失敗した場合、書き込み口の切断よりも終了理由を報告する。
+  // 検証プロセスが先に異常終了した場合は、標準入力の書き込みエラーよりも検証エラーを優先して報告する。
   result.child.stdin.on('error', () => {});
   result.child.stdin.end(JSON.stringify(input));
   try { return JSON.parse((await result).stdout); }
@@ -156,7 +156,7 @@ export function fileInfo(dir, name) {
   return { name, bytes: statSync(path).size, hash: fileHash(path) };
 }
 
-// 比較画像は、見比べた一枚ずつ期待条件が異なる。少なくとも一枚採れることを成功とする。
+// 比較画像は候補ごとに条件を検証し、1 件以上が条件を満たせば成功とする。
 export function evaluateComparison(take, stats) {
   if (take.candidates.length !== take.frames.length || stats.length !== take.frames.length) throw new Error('比較画像の枚数が一致しません');
   for (const [i, c] of take.candidates.entries()) {

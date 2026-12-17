@@ -1,4 +1,4 @@
-// 撮影専用。育成済みの世界を出発点とし、シーンごとの下ごしらえと再生中の入力を分ける。
+// 育成済みの世界を複数の撮影に再利用できるよう、シーンの初期化と再生中の入力を分ける。
 import type { Game } from '../game/game';
 import type { CaptureEvent } from '../game/capture-event';
 import type { BodyInput } from '../game/body';
@@ -20,7 +20,7 @@ import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDa
 import { MissingSubject } from './survey';
 export { validateScene, type Scene } from './scene';
 
-/** Game のオブジェクト・関数への参照は持たない。世界を復元したら ID で引き直す。 */
+/** 復元前の Game への参照が残らないように、オブジェクトは復元後に ID で再取得する。 */
 export interface StageState {
   camera: CameraSpec;
   light?: TimeOfDay;
@@ -43,7 +43,7 @@ function health(g: Game, hp: number) {
   if (r) r.hp = 100 * g.body.hp / g.body.maxHp;
 }
 
-/** 旧 trailer の育成。grow は目標の日（5 なら 5 日目の午前）。撮影時だけ物資を補給し夜の敵を間引く。 */
+/** 旧 trailer と同じく、撮影用の育成中は物資を補給し夜の敵を間引く。grow で指定した日の午前まで進める。 */
 export function grow(g: Game, days: number) {
   if (!days) return;
   if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('grow は 0〜30 の整数で指定してください。');
@@ -69,7 +69,7 @@ export function grow(g: Game, days: number) {
   g.banner = null;
 }
 
-/** 数値は夜明けを 0 とするゲーム内の秒数。light だけなら進行時の時計は変えない。 */
+/** 数値は夜明けからのゲーム内秒数を表す。light だけを指定した場合はゲーム内時刻を変更しない。 */
 export function lightTime(g: Game, when?: TimeOfDay): number {
   const dl = dayLen(g.cal, g.clock.day);
   switch (when) {
@@ -82,7 +82,7 @@ export function lightTime(g: Game, when?: TimeOfDay): number {
   }
 }
 
-/** 日付や季節の変更は撮影の初期条件。経過した日々の暮らしも必要なら grow または lapse を使う。 */
+/** 日付と季節はシーンの初期条件として設定する。経過日数分のシミュレーションには grow または lapse を使う。 */
 function conditions(g: Game, scene: Scene) {
   const wasWinter = seasonOf(g.cal, g.clock.day) === 3;
   const season = scene.season ?? (scene.day == null && scene.weather === 'snow' ? 'winter' : undefined);
@@ -106,7 +106,7 @@ function conditions(g: Game, scene: Scene) {
   g.applyWeather();
   const t = lightTime(g, scene.time), dl = dayLen(g.cal, g.clock.day);
   if (t >= dl && !g.night) {
-    // 夕暮れの一歩を通し、襲撃・夜番・門の戸・篝火をゲーム側で切り替える。
+    // 日没をまたいで Game.update を呼び、襲撃・夜番・門の開閉・篝火を通常プレイと同じ処理で切り替える。
     g.clock.t = dl - STEP / 2;
     const closing = Math.ceil(Math.max(Gate.SWING.open.open, Gate.SWING.open.shut) / STEP);
     for (let i = 0; i <= Math.min(closing, Math.floor((t - dl) / STEP)); i++) g.update(STEP, null);
@@ -174,14 +174,14 @@ export function stage(g: Game, scene: Scene): StageState {
   };
   conditions(g, scene);
   if (scene.clearEnemies) {
-    Werewolf.onLoad(g); // 獣だけを消して、対応する住民を消えたままにしない。
+    Werewolf.onLoad(g); // 人狼を削除する前に、変身した住民を元に戻す。
     g.undead.length = 0;
     g.flowDirty = true;
   }
   Hero.unshelter(g);
   const k = g.body;
   const position = () => ({ x: (h?.x ?? k.x) + (h?.dx ?? 0), y: (h?.y ?? k.y) + (h?.dy ?? 0) });
-  // 先に主人公の位置を仮決めする。離れた集落でも門の破壊を夜番が知り、警鐘を鳴らせる。
+  // 門の破壊時に離れた集落でも夜番が警鐘を鳴らせるよう、先に主人公を仮配置して LOD を更新する。
   let view: CameraSpec | undefined;
   if (scene.preset === 'siege' || !scene.preset || scene.preset === 'open') {
     view = preparePreset(g, scene, state);
@@ -215,8 +215,8 @@ export function stage(g: Game, scene: Scene): StageState {
   if (scene.enemies) wave(g, state, scene.enemies, 0);
   syncNav(g);
   nextLightFrame(g, true);
-  // 場所の主が現れるまで待つ。石橋では群れが歩き始めるまで待つ。
-  // 敵を指定した場合は、先頭の個体だけが撮影前に行動しないよう待たない。
+  // 処刑場の主が出現するか石橋で群れが歩き始めるまで、撮影前にシミュレーションを進める。
+  // 敵の配置を指定した場合は先頭の個体だけが先に動かないように、事前のシミュレーションを省く。
   const warm = scene.enemies ? 0 : scene.preset === 'gallows' ? 120 : scene.preset === 'horde' ? 60 : 0;
   if (warm && g.clock.t + warm * STEP >= dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day)) {
     throw new Error(`${scene.preset} の準備中に日付が変わります。time を ${warm * STEP} 秒以上早めてください。`);
@@ -246,7 +246,7 @@ export function beforeTick(g: Game, state: StageState, scene: Scene, tick: numbe
     input = { ...input, ...a };
   }
   if (g.lifeOver || g.body.dead) return null;
-  if (state.hp != null) g.body.hp = 1e4; // invulnT は命中や弾きの判定そのものを消してしまう。
+  if (state.hp != null) g.body.hp = 1e4; // invulnT を使うと命中やパリィの判定まで無効になる。
   if (state.infiniteStamina) g.body.stamina = g.body.maxStamina;
   return controls(g, state, scene, input);
 }
@@ -260,7 +260,7 @@ export function afterTick(g: Game, state: StageState, events: CaptureEvent[] = [
   }
 }
 
-/** 早送り本体は 5 秒ずつ進む。端数を持ち越して出力 fps によらず同じ日数を流す。 */
+/** 早送りは 5 秒刻みで進むため、端数を次の tick に持ち越して出力 fps による経過日数の差を防ぐ。 */
 export function lapseTick(g: Game, state: StageState, scene: Scene) {
   if (g.flowing?.done) throw new Error(`${g.clock.day} 日目に早送りが終わりました。duration または daysPerSecond を短くしてください。`);
   const day = g.clock.day;

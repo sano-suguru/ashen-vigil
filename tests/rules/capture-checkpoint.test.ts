@@ -12,7 +12,7 @@ import { heroClimb, heroPerchOf, LADDER_TIME } from '../../src/game/watch';
 import { PathJob, resetPathJobs, sameLand } from '../../src/world/nav';
 import { fencedOf, idle, newGame, run, teleport } from '../helpers/game';
 
-test('撮影の写しは地形を共有し、伐採・通行・手当て中の判断と人物の索引を別々に戻す。通常の保存は変えない', () => {
+test('撮影用スナップショットでは地形を共有し、伐採状態・歩行グリッド・AI の状態・住民インデックスを独立に復元できる。通常のセーブは変わらない', () => {
   const g = newGame();
   localStorage.setItem(SAVE_KEY, 'プレイヤーの保存');
   const u = g.spawnUndead('zombie', g.body.x + 40, g.body.y, -1);
@@ -77,7 +77,7 @@ test('盾で弾いた瞬間から、ヒットストップ・連撃・敵と住�
   for (let i = 0; i < 2; i++) expect(play(restore(cp))).toEqual(expected);
 });
 
-test('見張り台から放った矢を飛んでいる途中で戻すと、同じ敵に当たり、矢の絵と残り時間が連動する', () => {
+test('見張り台の矢を飛翔中に復元しても、矢のエフェクトへの参照が保たれ、同じ敵に命中する', () => {
   const g = newGame();
   const s = fencedOf(g);
   teleport(g, s.x, s.y);
@@ -107,7 +107,7 @@ test('見張り台から放った矢を飛んでいる途中で戻すと、同�
   expect(replay.fx).toEqual(g.fx);
 });
 
-test('柵を越える手間の計算中に保存しても、再開した時に前の場面の建物を参照しない', () => {
+test('柵の通過コストの計算中に保存しても、復元時に前のシーンの建物を参照しない', () => {
   const g = newGame(), s = fencedOf(g);
   g.flows.delete(s.id);
   computeFlow(g, s, false);
@@ -125,7 +125,7 @@ test('柵を越える手間の計算中に保存しても、再開した時に�
   expect(copy.pending).toBe(false);
 });
 
-test('進行中の旅の経路探索は、元の探索が終わっても、同じ途中のマスから続けられる', () => {
+test('旅の経路探索を途中で保存すれば、元の探索が終了しても同じノードから再開できる', () => {
   const g = newGame(), a = g.home;
   const b = g.settlements.find((s) => s !== a && sameLand(g.world, a.x, a.y, s.x, s.y))!;
   const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 1600000);

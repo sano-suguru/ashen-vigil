@@ -1,4 +1,4 @@
-// 撮影条件は JSON のまま保存する。未知のキーや単位の間違いは、世界を作る前に位置を添えて返す。
+// 撮影条件は JSON で保存する。未知のキーや範囲外の値は世界生成前に検出し、該当する設定項目をエラーに含める。
 import type { Job, UndeadKind } from '../art/kinds';
 import { START_BIRTHS, type StartBirth } from '../game/birth';
 import { WORLD_W, WORLD_H, DAY_LEN, NIGHT_LEN } from '../game/constants';
@@ -17,7 +17,7 @@ const MODES = ['idle', 'walk', 'fight', 'guard', 'counter', 'archer'] as const;
 const PLANS = ['house', 'storehouse', 'farm', 'palisade', 'stonewall', 'watchtower', 'brazier', 'smithy', 'graveplot'] as const satisfies readonly BuildingType[];
 const CHANGES = ['plan', 'complete', 'damage', 'break', 'repair', 'open', 'close', 'kindle'] as const;
 
-// CLI の一覧と設定の検証で同じ値を使う。gear は配列の添字が装備番号。
+// CLI の一覧と設定の検証で選択肢を共有する。gear は配列のインデックスを装備番号に使う。
 export const sceneChoices = {
   presets: PRESETS, times: TIMES, seasons: SEASONS, modes: MODES, buildings: PLANS, changes: CHANGES, births: START_BIRTHS,
   weather: ['clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'] satisfies Weather[],
@@ -52,16 +52,16 @@ interface Hero extends Position {
 export interface Wave {
   kinds?: UndeadKind[];
   count?: number;
-  /** x, y は配置の基準。angle の向きに distance、その先へ列ごとに step、列内で横に spread ずつずらす。 */
+  /** (x, y) から angle 方向に distance 進んだ位置を基準に、前後の間隔を step、左右の間隔を spread で指定する。 */
   x?: number; y?: number; angle?: number; facing?: number;
   distance?: number; step?: number; columns?: number; spread?: number;
-  /** 各人を基準の位置から [前後, 左右] だけずらす。短い配列は繰り返す。 */
+  /** 各個体の基準位置からのオフセットを [前後, 左右] で指定する。配列が短ければ繰り返し使う。 */
   offsets?: Pair[];
   interval?: number;
   attackDelay?: number;
   rise?: boolean;
   wave?: number;
-  /** 最初の標的。その後は通常の敵の判断で狙い直す。 */
+  /** 初期の攻撃対象を指定する。出現後は通常の敵 AI が対象を選び直す。 */
   target?: string;
 }
 export interface ResidentSpec extends Position {

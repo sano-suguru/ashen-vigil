@@ -25,8 +25,8 @@ function advance(t: Timeline, tick: number) {
   while (t.state.tick < tick) t.step();
 }
 
-describe('撮影用の場面', () => {
-  test('HUD の通知と体力の残像を描画なしで進め、保存したコマから同じ速さで消す', () => {
+describe('撮影用シーン', () => {
+  test('HUD の通知と体力の残像は描画を省いても更新され、保存したフレームから復元しても同じ速さで消える', () => {
     const t = new Timeline(newGame(), { name: '通知', duration: 5, clearEnemies: true });
     const g = t.game;
     g.body.hp = g.body.maxHp / 2;
@@ -48,7 +48,7 @@ describe('撮影用の場面', () => {
     expect(again.state.hud.ghostHp).toBeCloseTo(0.5);
   });
 
-  test('保存した条件は場面名だけで見つかり、未知のキーや不正な入力を読み飛ばさない', () => {
+  test('シーン名だけで保存済みの撮影条件を取得でき、未知のキーや不正な入力はエラーになる', () => {
     for (const name of ['parry', 'combo', 'winter-raid', 'emerge', 'horde', 'holy', 'gallows', 'village', 'funeral',
       'siege', 'clash', 'archer', 'death', 'choose', 'grave', 'lapse', 'title']) expect(scene(name).name).toBe(name);
     const base = { name: '村', duration: 2 };
@@ -137,8 +137,8 @@ describe('撮影用の場面', () => {
     ]);
   });
 
-  test('半コマを切り上げ、入力と増援を撮影予定と同じ時刻にそろえる', () => {
-    // 1.025 秒は 61.5 コマだが、小数のまま計算すると 61.49999999999999 になる。
+  test('半フレームを切り上げ、入力と増援の時刻を撮影予定に合わせる', () => {
+    // 1.025 秒は 61.5 フレームだが、浮動小数点演算では 61.49999999999999 になる。
     const g = newGame();
     const t = new Timeline(g, {
       name: '時刻', duration: 2, time: 'morning', clearEnemies: true,
@@ -185,7 +185,7 @@ describe('撮影用の場面', () => {
     expect(t.state.events.some(e => e.type === 'arrow' && e.actor === t.game.heroRid)).toBe(true);
   });
 
-  test('家が完成する。門の破損と修理の都度、歩行用の格子と門の登録が変わる', () => {
+  test('家を完成させ、門を破損・修理するたびに歩行グリッドと門の登録が更新される', () => {
     const g = newGame();
     const s = g.settlement(1)!;
     const before = g.bOf(s).filter(b => b.type === 'house').length;
@@ -231,7 +231,7 @@ describe('撮影用の場面', () => {
     for (const b of [broken, plugged]) expect(b.patchedDay).toBe(g.clock.day);
   });
 
-  test('壊れていない篝火の修理では薪をくべず、通行の格子も作り直さない', () => {
+  test('壊れていない篝火を修理しても薪は補充されず、歩行グリッドも再生成されない', () => {
     const g = newGame(), s = g.settlement(1)!;
     const fire = g.addBuilding(s, 'brazier', s.x, s.y, 0, true);
     const t = new Timeline(g, {
@@ -261,7 +261,7 @@ describe('撮影用の場面', () => {
     expect(t.state.events.some(e => !e.setup && e.type === 'season')).toBe(true);
   });
 
-  test('弔い・選択画面・墓参りは、直前の場面で主人公を死なせずに用意できる', () => {
+  test('直前のシーンでの主人公の死亡に依存せず、弔い・選択画面・墓参りを個別に準備できる', () => {
     const f = new Timeline(newGame(), { ...scene('funeral'), grow: 0 });
     advance(f, 130);
     expect(f.state.events.some(e => e.type === 'funeral' && !e.setup && e.kind === 'burial')).toBe(true);
@@ -278,7 +278,7 @@ describe('撮影用の場面', () => {
 });
 
 describe('撮影時の配置と所属', () => {
-  test('荷車を集落と逆に向けると、最初のコマから引き手がその前に並ぶ', () => {
+  test('荷車を集落と逆に向けると、最初のフレームから引き手がその前に並ぶ', () => {
     const g = newGame();
     new Timeline(g, {
       name: '荷車', duration: 1, clearEnemies: true,
@@ -467,7 +467,7 @@ describe('撮影時の配置と所属', () => {
     expect(working.task?.kind).not.toBe('farm');
   });
 
-  test('呼出元、保存、再開で場面の指定と操作列を共有しない', () => {
+  test('呼び出し元・保存時・復元後でシーン設定やアクション配列の参照を共有しない', () => {
     const s: Scene = { name: '保存', duration: 1, hero: { hp: 70 }, actions: [{ at: 0.25, die: true }] };
     const t = new Timeline(newGame(), s);
     s.actions![0].die = false;

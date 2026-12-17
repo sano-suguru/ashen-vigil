@@ -1,4 +1,4 @@
-// 育成直後だけに使う再生成可能な写し。プレイヤーの保存先や save の再生条件とは別に古いものから整理する。
+// 育成直後の村をキャッシュする。プレイヤーのセーブデータや save の再生条件とは別に管理し、古いキャッシュから削除する。
 import { existsSync, lstatSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { hash, json, out, writeJson } from './files.mjs';
@@ -30,7 +30,7 @@ export function villageCache(world, version, { chromium, os, arch }) {
         if (!s.isFile() || s.size > maxBytes) return;
         const { data, digest } = json(path(key));
         if (typeof data === 'string' && digest === hash([key, data])) return data;
-      } catch { /* キャッシュがなければ、または破損していれば育成から */ }
+      } catch { /* キャッシュがない場合や破損している場合は村を育成し直す。 */ }
     },
     write(data) {
       const record = { world, data, digest: hash([key, data]) };

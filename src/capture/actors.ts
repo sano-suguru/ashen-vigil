@@ -1,4 +1,4 @@
-// 主人公の構え・連撃・弓は通常の入力を送る。成功の判定や相手の動きはゲーム本体に任せる。
+// 主人公の構え・連撃・弓には通常プレイと同じ入力を使い、成否の判定と敵の行動はゲーム本体に任せる。
 import type { Game } from '../game/game';
 import type { UndeadKind } from '../art/kinds';
 import type { Resident, Settlement, Undead } from '../game/types';
@@ -73,7 +73,7 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
       const y = (o.y ?? g.body.y) + (o.dy ?? 0);
       const r = o.job ? g.makeResident(s.id, i % 2 ? 'm' : 'f', 25 + i % 14, o.job, 'founder', x, y) : g.resident(o.id!);
       if (!r || r.sid !== s.id) throw new MissingSubject(`集落 ${s.id} に resident:${o.id} がいません。`);
-      // 聖都で住民が動くかどうかは、現在地を変えても、その人の家のある区画で決まる。
+      // 聖都の住民を個別にシミュレートするかは、移動後も自宅のある区画で決まる。
       if (r.role != null && !Holy.live(g, r)) {
         throw new Error(`resident:${r.id} の住む区画は今は動いていません。主人公をその区画に近づけるか、近くに住む人を選んでください。`);
       }
@@ -103,7 +103,7 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
   R.assignHomes(g, s);
 }
 
-// 柵の拡張や石門の完成で建物の ID は変わる。建て替え中は働いている門を優先する。
+// 柵の拡張や石門の完成で建物 ID が変わるため、建て替え中は完成済みの門を優先する。
 export function currentGate(g: Game, s: Settlement, index: number) {
   const gate = s.gates[index];
   if (!gate) return;
@@ -151,7 +151,7 @@ function spawn(g: Game, state: StageState, o: Spawn) {
   g.flowTimer = 0;
 }
 
-/** 一波の起点と向きは、命令を受けた時に固定する。撮り直す時に同じ列へ続きが来る。 */
+/** 後続の敵を同じ隊列に配置するため、出現コマンドの実行時に起点と向きを固定する。 */
 export function wave(g: Game, state: StageState, o: Wave, tick: number, delay = 0) {
   const kinds: UndeadKind[] = o.kinds ?? ['zombie'];
   const n = o.count ?? kinds.length, cols = o.columns ?? 1;
@@ -171,7 +171,7 @@ export function wave(g: Game, state: StageState, o: Wave, tick: number, delay = 
       target: o.target, rise: o.rise, attackDelay: o.attackDelay,
     };
     if (pending.kind === 'dog') {
-      // 連続して同じコマに出る屍犬を、先頭の位置を中心にゲームの群れとして出す。
+      // 同じ tick に連続する屍犬は、先頭の座標を中心にゲーム本体の群れとして生成する。
       let size = 1;
       while (size < 4 && i + size < n && kinds[(i + size) % kinds.length] === 'dog' && at(i + size) === pending.tick) size++;
       pending.packSize = size;
@@ -217,7 +217,7 @@ function controlled(g: Game, state: StageState, scene: Scene): BodyInput {
     return { ...aim, attack: e.draw <= 0 && e.loose === 0, draw: e.draw < BOW_DRAW };
   }
   if (state.mode === 'guard') return { ...aim, block: true };
-  if (state.mode === 'counter') return aim; // 弾きが成立した後に fight へ移る。
+  if (state.mode === 'counter') return aim; // パリィ成功時に afterTick で fight に切り替える。
   if (k.action === 'attack' && (k.combo ?? 0) >= 2) state.tired = true;
   if (k.action !== 'attack' && state.tired) { state.tired = false; state.rest = scene.hero?.rest ?? 0.45; }
   const mx = (best.x - k.x) / (distance || 1), my = (best.y - k.y) / (distance || 1);

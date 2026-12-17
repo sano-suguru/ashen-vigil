@@ -6,7 +6,7 @@ import { Camera } from '../../src/render/camera';
 import type { FrameControl, Renderer } from '../../src/render/renderer';
 import type { UI } from '../../src/ui/ui';
 
-// ブラウザは立ち上げず、同じ撮影ページに繰り返し命令する。描画への受け渡しまでを調べる。
+// ブラウザを起動せずに同じ撮影セッションで複数のコマンドを実行し、描画処理に渡される値を検証する。
 function recording() {
   vi.stubGlobal('innerWidth', 640);
   vi.stubGlobal('innerHeight', 360);
@@ -26,7 +26,7 @@ function recording() {
 }
 afterEach(() => { vi.unstubAllGlobals(); });
 
-test('途中の指示が失敗したら元の時点とカメラを保ち、再試行や保存後に指示が消えない', async () => {
+test('途中のアクションが失敗しても元の時刻とカメラ設定が保たれ、再試行や保存後もアクションが残る', async () => {
   const { page } = recording();
   page.load({ name: 'mistake', duration: 2, actions: [
     { at: 0.1, building: { id: 99999999, op: 'break' } },
@@ -44,7 +44,7 @@ test('途中の指示が失敗したら元の時点とカメラを保ち、再�
   expect(page.seek(5).tick).toBe(5);
 });
 
-test('光だけ夜にした時は、描かないコマでも夜の演出に進み、足跡とゲームは昼の時計を使う', async () => {
+test('照明だけ夜にすると、描画を省いたフレームでも夜の演出が進み、足跡とゲームの更新には昼の時刻が使われる', async () => {
   const { page, seen } = recording();
   page.load({ name: 'light', duration: 1, time: 'noon', light: 'night' });
   page.seek(6);
@@ -68,7 +68,7 @@ test('全面を覆う題字の背後の人物・建物は画面内に数えな�
   expect(page.seek(42, { peak: true }).peak?.count).toBe(0);
 });
 
-test('実時間の再生で失敗した後も、明示的な復元では前の失敗を持ち越さない', () => {
+test('リアルタイム再生で失敗しても、明示的に復元すると再生エラーがクリアされる', () => {
   const { page } = recording();
   let play!: () => void, now = 0;
   vi.stubGlobal('window', { clearInterval() {}, setInterval(cb: () => void) { play = cb; return 1; } });
@@ -86,7 +86,7 @@ test('実時間の再生で失敗した後も、明示的な復元では前の�
   expect(page.seek(7).tick).toBe(7);
 });
 
-test('再生が止まった理由を読め、メモリ上に写しがなくても保存した条件から撮り直せる', async () => {
+test('再生の停止理由を取得でき、メモリ上にスナップショットがなくても保存した条件から再撮影できる', async () => {
   const { page } = recording();
   const runtime = { call: (name: keyof Session, ...args: unknown[]) => Reflect.apply(page[name], page, args) };
   const { visit } = await vi.importActual<{
@@ -111,7 +111,7 @@ test('再生が止まった理由を読め、メモリ上に写しがなくて�
   expect(page.info()).toMatchObject({ playError: undefined });
 });
 
-test('育成後の普通の保存から始める時は、作った回と再起動して読む回が同じ結果になる', async () => {
+test('育成済みの村を通常のセーブデータから読み込む場合、初回と再起動後の結果が一致する', async () => {
   const scene = { name: 'grown', duration: 2, grow: 1, resumeVillage: true };
   const { page } = recording();
   expect(() => page.load({ ...scene, grow: 0 })).toThrow(/grow/);
@@ -132,13 +132,13 @@ test('育成後の普通の保存から始める時は、作った回と再起�
   expect(page.load(scene)).toMatchObject({ reuse: 'world', growthMs: 0 });
 });
 
-test('配置に失敗しても育成済みの村を一度だけ返し、キャッシュを空にした後は同じ場面でも村を作り直す', () => {
+test('配置に失敗しても育成済みの村が一度だけ返され、キャッシュを削除した後は同じシーンでも村が再生成される', () => {
   const { page } = recording();
   const scene = { name: 'grown', duration: 2, grow: 1, resumeVillage: true };
   const key = page.villageKey(scene);
   expect(key).toBeTypeOf('string');
   expect(() => page.load({ ...scene, buildings: [{ id: 99999999, op: 'break' }] })).toThrow(/建物/);
-  // 撮影プロセスは villageKey が返った回だけ、村の写しを受け取ってディスクに残す。
+  // 撮影プロセスでは villageKey が返された場合だけ村のセーブデータを受け取り、ディスクに保存する。
   expect(page.villageKey(scene)).toBe(key);
   const corrected = page.load(scene);
   expect(corrected).toMatchObject({ reuse: 'world', growthMs: 0, villageData: expect.any(String) });
@@ -149,7 +149,7 @@ test('配置に失敗しても育成済みの村を一度だけ返し、キャ�
   expect(page.load(scene)).toMatchObject({ reuse: 'none', villageData: expect.any(String) });
 });
 
-test('途中から半速で同じ区間を繰り返し、出来事を重ねずに最後のコマで止まる', async () => {
+test('同じ区間を途中から半速で繰り返し再生してもイベントが重複せず、最終フレームで停止する', async () => {
   const { page } = recording();
   let play!: () => void, now = 0;
   vi.stubGlobal('window', { clearInterval() {}, setInterval(cb: () => void) { play = cb; return 1; } });

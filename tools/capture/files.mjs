@@ -1,10 +1,10 @@
-// 再生条件と素材を分ける。同じ条件の再撮影も新しいディレクトリに入れ、成功してから索引に載せる。
+// 再生条件と素材は別々に保存する。同じ条件の再撮影にも新しいディレクトリを作り、成功後にキャッシュインデックスを更新する。
 import { createHash, randomBytes } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 
 export const root = resolve(import.meta.dirname, '../..');
-// 試験・別の作業者は保存先を分けられる。制御用ソケットも保存先ごとに分かれる。
+// テストや作業者ごとに出力先を変えると、制御用ソケットも分かれる。
 export const out = process.env.CAPTURE_OUT ? resolve(process.env.CAPTURE_OUT) : join(import.meta.dirname, 'out');
 const scenesDir = join(import.meta.dirname, 'scenes');
 const types = { c: 'compare', i: 'still', p: 'preview', r: 'render', s: 'search', f: 'frames', b: 'benchmark', g: 'sheet' };
@@ -15,7 +15,7 @@ export function object(value, label) {
   return value;
 }
 
-// 配列は要素を差し替える。null は元の設定を外す指定（day と season の切り替えなど）。
+// 配列は全体を置換する。day と season を切り替える場合など、設定を削除するには null を指定する。
 export function merge(base, patch) {
   const result = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
   for (const [key, v] of Object.entries(object(patch, '変更内容'))) {
@@ -83,10 +83,10 @@ export function checkedName(name) {
 }
 
 export function sceneOf(value) {
-  if (typeof value !== 'string') return object(value, '場面');
+  if (typeof value !== 'string') return object(value, 'シーン');
   const file = value.endsWith('.json') ? resolve(root, value) : join(scenesDir, checkedName(value) + '.json');
-  if (!existsSync(file)) throw new Error(`場面「${value}」がありません。scenes で一覧を確認してください`);
-  return object(json(file), '場面');
+  if (!existsSync(file)) throw new Error(`シーン「${value}」がありません。scenes で一覧を確認してください`);
+  return object(json(file), 'シーン');
 }
 
 export function scenes() {
@@ -155,7 +155,7 @@ export function cached(key) {
     const take = readTake(id);
     if (take.key !== key || !take.validation.ok || !take.files.length) return;
     if (take.files.every(f => fileHash(mediaPath(take.dir, f.name)) === f.hash)) return take;
-  } catch { /* 読めない・途中の結果は使わずに撮り直す。 */ }
+  } catch { /* キャッシュが読めない場合や不完全な場合は再撮影する。 */ }
 }
 
 export function cacheInfo({ clear, limit = 20, offset = 0 } = {}) {
@@ -175,7 +175,7 @@ export function cacheInfo({ clear, limit = 20, offset = 0 } = {}) {
   return { bytes, removed, count: entries.length, entries: entries.slice(offset, offset + limit) };
 }
 
-// 依頼された試写だけを片付ける。ID と目録から認識できるファイルだけを扱う。本番と保存条件は対象外。
+// 指定したプレビュー ID とマニフェストで特定できるファイルだけを削除する。本番素材と保存済みの撮影条件は維持する。
 export function prune({ ids, apply }) {
   if (!ids?.length) throw new Error('prune --ids p... のようにプレビューの ID を指定してください');
   const plans = [...new Set(ids)].map(id => {
@@ -198,7 +198,7 @@ export function prune({ ids, apply }) {
     rmdirSync(dir);
     if (/^[0-9a-f]{64}$/.test(key)) {
       const entry = join(cache, key + '.json');
-      // 破損した索引からは参照先を確認できない。別の試写の索引を消さず、残りの処理を続ける。
+      // 別のプレビューへの参照を誤って削除しないよう、破損したインデックスはスキップする。
       try { if (existsSync(entry) && json(entry).id === id) unlinkSync(entry); }
       catch { warnings.push(`${id} の索引を確認できません。cache --clear で索引だけ外せます`); }
     }
@@ -206,7 +206,7 @@ export function prune({ ids, apply }) {
   return { dryRun: !apply, warnings, previews: plans.map(({ id, bytes }) => ({ id, bytes })) };
 }
 
-// 撮影環境が停止中でも、残した素材と名前付き保存点をたどる。動画本体を開かず、必要な目録だけを読む。
+// 撮影環境の停止中も、マニフェストと名前付きの保存データから履歴を取得できる。動画本体は読み込まない。
 export const historyKinds = ['saved', ...Object.values(types)];
 export function history({ kind, scene, limit = 12, offset = 0 } = {}) {
   const files = [];
@@ -228,15 +228,15 @@ export function history({ kind, scene, limit = 12, offset = 0 } = {}) {
     const row = { kind: type, ...(saved ? { name: key } : { id: key }), modifiedAt: new Date(at).toISOString() };
     try {
       const m = saved ? json(file) : readTake(key);
-      if (saved && (m.version !== version || !m.recipe?.scene?.name)) throw new Error('保存点の版か条件が不明です');
-      // 比較の recipe は試す前の場面。実際に残った候補だけを調べ、同じ瞬間の別角度はまとめる。
+      if (saved && (m.version !== version || !m.recipe?.scene?.name)) throw new Error('保存データのバージョンか再生条件が不明です');
+      // 比較画像の recipe は比較前のシーンを示すため、撮影済みの各候補を参照し、シーンと時刻が同じ候補をまとめる。
       const moments = [];
       let sourceChanged = m.source !== source;
       for (const candidate of m.candidates ?? [m]) {
         const { recipe } = candidate;
         const name = recipe?.scene?.name;
         if (!name || (scene && name !== scene)) continue;
-        // 新しく作った一覧にも旧版の画像が混ざる。時刻が同じでも撮影元の版は一つずつ見る。
+        // 新しい比較画像にも旧バージョンで撮影した素材を使えるため、同じ時刻でも候補ごとにバージョンを確認する。
         if ((candidate.source ?? m.source) !== source) sourceChanged = true;
         if (!moments.some(v => v.scene === name && v.time === recipe.time)) moments.push({ scene: name, time: recipe.time });
       }

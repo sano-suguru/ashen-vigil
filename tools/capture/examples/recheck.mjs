@@ -1,4 +1,4 @@
-// 古い静止画や本番を、開いている撮影環境で順に撮り直す。元の素材は残す。
+// 起動中の撮影環境で以前の静止画や本番動画を順に再撮影する。元の素材は残す。
 import { isDeepStrictEqual } from 'node:util';
 import { send } from '../client.mjs';
 import { readTake } from '../files.mjs';
@@ -17,7 +17,7 @@ async function retake(original) {
   const r = await send({ cmd: 'replay', id: original, ...(old.kind !== 'still' && { as: 'preview' }) });
   if (!r.id) throw new Error(r.error ?? '撮り直せませんでした');
   const now = readTake(r.id);
-  // fps が変わっても、同じゲーム内の瞬間に最も近いコマどうしを並べる。
+  // fps が異なる場合も、シミュレーション時刻が最も近いフレーム同士を並べる。
   const tick = old.focus?.tick ?? old.frames[Math.floor(old.frames.length / 2)].tick;
   const b = nearest(now, tick), a = nearest(old, b.tick);
   const times = take => events(take).map(e => [e.type, e.tick]);

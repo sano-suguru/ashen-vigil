@@ -1,4 +1,4 @@
-// 使い始めの一回と同じ場面での再撮影を分ける。済んだ素材を読む時間は実写の時間に数えない。
+// 同じシーンの初回撮影、再撮影、キャッシュ読み込みを分けて計測する。
 import { availableParallelism, cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { createTake, finishTake, hash, readTake } from './files.mjs';
@@ -23,7 +23,7 @@ async function stress(rt, n, tick) {
     let expected;
     for (let i = 0; i < n; i++) {
       const t = performance.now();
-      if (!await rt.call('restore', '@benchmark')) throw new Error('繰り返し試験の保存点が失われました');
+      if (!await rt.call('restore', '@benchmark')) throw new Error('反復テスト用のチェックポイントが失われました');
       const f = await rt.call('frame', tick, 'png');
       if (!f.image || !f.meta.ready) throw new Error(`${i + 1} 回目の描画に失敗しました`);
       pixels.add(hash(Buffer.from(f.image, 'base64')));
@@ -44,7 +44,7 @@ export async function benchmark(rt, run, args, load) {
   const n = range(args.stress ?? 0, 'stress', 0, 2000, true);
   const recipe = await rt.call('recipe');
   const { scene } = recipe;
-  if (['choose', 'title'].includes(scene.preset)) throw new Error('benchmark には clash など風景や人物の場面を指定してください');
+  if (['choose', 'title'].includes(scene.preset)) throw new Error('benchmark には clash など風景や人物を撮影するシーンを指定してください');
   const seconds = Math.min(3, scene.duration);
   const middle = Math.floor(seconds * 15 / 2) / 15;
   const take = { ...createTake('benchmark'), source: rt.version, recipe, args, boot: rt.timing, load, trials: [],
@@ -67,7 +67,7 @@ export async function benchmark(rt, run, args, load) {
     take.trials.push(row);
     return result;
   };
-  // 初回描画にはシェーダーの準備が含まれる。二回目以降に混ぜない。
+  // 初回描画にはシェーダーの準備時間も含まれるため、2 回目以降と分けて計測する。
   await measure('first', 0, () => run({ cmd: 'still', fresh: true }));
   for (let i = 1; i <= repeat; i++) {
     const test = (name, fn) => measure(name, i, fn);

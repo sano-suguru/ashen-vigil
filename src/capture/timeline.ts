@@ -1,4 +1,4 @@
-// 撮影の時刻は 1/60 秒の整数 tick。時計（昼夜）や Game.frame（止まり・死亡時に遅れる）とは別に持つ。
+// 撮影時刻は 1/60 秒単位の整数 tick で管理する。ゲーム内時刻やヒットストップ・死亡演出で遅れる Game.frame と分ける。
 import { advancePlay, playClock } from '../game/play-step';
 import { HZ, STEP } from '../core/ticks';
 import type { Game } from '../game/game';
@@ -26,7 +26,7 @@ export function checkTick(tick: number): void {
   }
 }
 
-/** 判定を受け取るのはこの撮影だけ。準備中に起きたことを映像中の成功に数えない。 */
+/** 撮影中のゲームからイベントを受け取る。シーン準備中のイベントには setup を付けて撮影区間の検証から除外する。 */
 export class Timeline {
   readonly state: Playback;
   readonly scene: Scene;
@@ -68,11 +68,11 @@ export class Timeline {
     }
     advanceHud(g, STEP, s.hud);
     g.toasts.length = g.newLog.length = 0;
-    // 撮影用のページには AudioEngine がいない。通常のフレームの終わりと同じように空にする。
+    // 撮影ページでは AudioEngine を起動しないため、通常プレイと同じくフレーム末尾で音声キューをクリアする。
     g.sfx.length = g.music.length = 0;
   }
 
-  /** 途中で比較できるように、位置・行動・結果をまとめる。カメラと描画専用の値は入れない。 */
+  /** リプレイの途中でも位置・行動・戦闘結果を比較できるように、カメラや描画専用の値を除外する。 */
   fingerprint() {
     const { game: g, state: s } = this;
     const k = g.body;

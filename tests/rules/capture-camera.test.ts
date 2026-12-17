@@ -21,8 +21,8 @@ function scene() {
   return g;
 }
 
-describe('撮影の指定', () => {
-  test('不明な項目、座標の片方だけ、範囲外の値、キーの順序の誤りは通さない', () => {
+describe('撮影カメラの設定', () => {
+  test('不明な項目、座標の片方だけの指定、範囲外の値、キーフレームの順序の誤りを検出する', () => {
     for (const spec of [null, 1, { target: [] }, { fps: 30 }, { x: 20 }, { x: 200, y: 300, target: 'hero' },
       { angle: NaN }, { frame: Infinity }, { lag: -1 }, { frame: 0 }, { anchor: [1, 2] }, { keys: [{ time: 1 }, { time: 1 }] },
       { keys: [{ time: 2 }, { time: 1 }] }, { keys: [{ target: 'home' }] }, { keys: [{ time: 1, lag: 2 }] }, { target: 'foo:0' }]) {
@@ -31,7 +31,7 @@ describe('撮影の指定', () => {
     validateCamera({ target: ['hero', 'enemy:23'], fit: true, angle: 90, keys: [{ time: 2, x: 100, y: 200 }] });
   });
 
-  test('既定の動きから、変更した項目だけを外す。元の指定を壊さない', () => {
+  test('カメラ設定を上書きすると対応する項目だけがキーフレームから外れ、元の設定は変わらない', () => {
     const base = { x: 200, y: 300, angle: 12, frame: 0.1, keys: [{ time: 4, x: 300, y: 500, angle: 20, frame: 0.2 }] };
     const override = mergeCamera(base, { target: 'hero', angle: 30 });
     expect(override).toEqual({ target: 'hero', angle: 30, frame: 0.1, keys: [{ time: 4, frame: 0.2 }] });
@@ -39,7 +39,7 @@ describe('撮影の指定', () => {
     expect(base.keys[0].angle).toBe(20);
   });
 
-  test('後半のキーや対象の組に集団があれば、途中からの撮り直しでも遅れを考慮する', () => {
+  test('途中から再撮影するときも、後半のキーフレームや複数の追従対象に集団が含まれれば追従遅延が適用される', () => {
     expect(cameraLag({ target: 'hero' })).toBe(0);
     expect(cameraLag({ keys: [{ time: 1, target: ['gate', 'enemies'] }] })).toBeGreaterThan(0);
     expect(cameraLag({ target: 'battle', lag: 0 })).toBe(0);
@@ -58,7 +58,7 @@ describe('構図と時刻', () => {
     }
   });
 
-  test('キーは足りない項目を引き継ぎ、角度の境界を短い向きに通る。1回転も指定できる', () => {
+  test('キーフレーム間で未指定の項目は引き継がれ、角度は最短方向に補間される。1回転も指定できる', () => {
     const g = scene(), cam = camera(), spec: CameraSpec = {
       x: 2000, y: 2200, angle: 350, frame: 0.1,
       keys: [{ time: 2, x: 2400, y: 2600, frame: 0.2, angle: 10 }, { time: 4, target: 'hero' }],
@@ -74,7 +74,7 @@ describe('構図と時刻', () => {
     expect(applyCamera(g, cam, { angle: 0, keys: [{ time: 2, angle: 360 }] }, 1).angle).toBeCloseTo(180);
   });
 
-  test('同じ時刻を描き直しても追従の遅れは進まず、途中で保存した状態から同じ道を通る', () => {
+  test('同じ時刻に再描画しても追従位置は変わらず、途中からの復元でも同じカメラ軌道を再現できる', () => {
     const g = scene(), cam = camera();
     const spec = { target: 'hero', lag: 0.1 };
     let s = applyCamera(g, cam, spec, 0);
@@ -92,7 +92,7 @@ describe('構図と時刻', () => {
     expect(replay(mark)).toEqual(s);
   });
 
-  test('複数人の距離から引き、両方を収める。いなくなった敵の位置から飛ばない', () => {
+  test('被写体間の距離に合わせて両者が収まるまでズームアウトし、追従対象が消えたら直前のカメラ位置を保つ', () => {
     const g = scene(), cam = camera();
     const u = g.spawnUndead('zombie', g.body.x + 270, g.body.y + 100, -1);
     const id = `enemy:${u.id}`;
@@ -109,7 +109,7 @@ describe('構図と時刻', () => {
     expect(() => applyCamera(g, cam, { target: id }, 0)).toThrow(/camera.target/);
   });
 
-  test('追っていた敵が消えても、同じ時刻の保存点に戻しただけで次のキーに寄らない', () => {
+  test('追従対象の敵が消えても、同じ時刻のチェックポイントを復元しただけでは次のキーフレームへの補間が進まない', () => {
     const g = scene(), cam = camera();
     g.spawnUndead('zombie', g.body.x + 10, g.body.y, -1);
     const spec = { target: 'enemies', angle: 0, lag: 0, keys: [{ time: 2, x: g.body.x + 110, y: g.body.y }] };
@@ -170,7 +170,7 @@ describe('構図と時刻', () => {
 });
 
 describe('撮影場所と人物の下見', () => {
-  test('石橋を絞って同じ ID から引ける。下見は乱数も野の地図も変えない', () => {
+  test('石橋を検索して ID から座標を取得できる。検索しても乱数の状態と野の濃さのグリッドは変わらない', () => {
     const g = scene(), rnd = g.rng.state;
     g.wild = null;
     const found = survey(g, { kind: 'bridge', material: 'stone', limit: 2 });
@@ -207,7 +207,7 @@ describe('撮影場所と人物の下見', () => {
     expect(() => validateCamera({ target: 'village:1:breach' })).toThrow(/target/);
   });
 
-  test('丘の杭が手前で主人公に重なったときだけ、遮りの候補に入る', () => {
+  test('丘の杭が手前で主人公に重なったときだけ遮蔽候補に含まれる', () => {
     const g = newGame(2), cam = new Camera();
     cam.w = 640; cam.h = 360;
     const renderer = Object.assign(Object.create(Renderer.prototype), { cam });
@@ -227,7 +227,7 @@ describe('撮影場所と人物の下見', () => {
     expect(blocker(0)).toBeUndefined();
   });
 
-  test('一覧には異なる種類が並ぶ。見付けた ID を単独で指定できる', () => {
+  test('検索結果には複数の種類の撮影場所が含まれ、各 ID をカメラの対象に指定できる', () => {
     const g = scene(), cam = camera();
     const places = survey(g, { limit: 15 });
     expect(new Set(places.map(p => p.kind)).size).toBeGreaterThanOrEqual(10);
@@ -257,7 +257,7 @@ describe('撮影場所と人物の下見', () => {
     expect(() => inspect(g, cam, { ...{ unknown: true }, limit: 2 })).toThrow(/inspect.unknown/);
   });
 
-  test('投影できた主人公にも、木や建物の陰に入る可能性を付ける。住民 ID からも同じ値を取得できる', () => {
+  test('主人公の投影座標が画面内でも木や建物による遮蔽の可能性を取得でき、住民 ID での取得結果と一致する', () => {
     const g = scene(), cam = camera();
     applyCamera(g, cam, { target: 'hero' }, 0);
     const result = inspect(g, cam, { target: `resident:${g.heroRid}` }, { paneHidden: () => true });
@@ -267,10 +267,10 @@ describe('撮影場所と人物の下見', () => {
     expect(result.warnings.join()).toMatch(/木か建物/);
   });
 
-  test('パリィ試写の8方向のうち、遠くの聖堂の塔が手前に来る角度だけ両者の遮りを検出する', () => {
+  test('パリィ試写の8方向のうち、聖堂の塔が手前に来る角度だけ主人公と敵の遮蔽が検出される', () => {
     const g = scene(), cam = new Camera();
     cam.w = 640; cam.h = 360;
-    // 照明の遮りを調べる時と同じ関数を使う。描画面や WebGL は作らない。
+    // 照明の遮蔽判定と同じ関数を使う。Canvas や WebGL コンテキストは作成しない。
     const renderer = Object.assign(Object.create(Renderer.prototype), { cam });
     const chapel = g.bOf(g.home).find(b => b.type === 'chapel')!;
     g.body.x = chapel.x + 217;
@@ -288,7 +288,7 @@ describe('撮影場所と人物の下見', () => {
     }
   });
 
-  test('宙に浮く敵はゲーム内の昼夜の時刻ではなく、撮影時刻の姿を追う', () => {
+  test('宙に浮く敵を追従すると、撮影時刻に応じた浮遊位置が画面中央に投影される', () => {
     const g = scene(), cam = camera();
     const enemy = g.spawnUndead('wraith', g.body.x + 20, g.body.y, -1);
     const target = `enemy:${enemy.id}`;

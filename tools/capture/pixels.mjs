@@ -1,5 +1,5 @@
-// 文字を重ねない本番動画は、PNG の圧縮、文字列化、展開を挟まずに 1 コマずつ受け取る。
-// Vite のループバック接続で、待っている画像 1 枚だけを書き込める。命令もファイル名も受け付けない。
+// 文字を重ねない本番動画は、PNG 圧縮や Base64 エンコードを省き、RGBA データを 1 フレームずつ受信する。
+// Vite のループバック接続で、要求した 1 フレームだけを受け付ける。コマンドやファイル名は受け付けない。
 import { randomUUID } from 'node:crypto';
 
 export class PixelPipe {
@@ -39,7 +39,7 @@ export class PixelPipe {
     try {
       const frame = await page.evaluate(async ([tick, path]) => {
         const { pixels, ...result } = window.__av.capture.pixels(tick);
-        // 配列のまま渡すと DevTools にも全画素が複製され、転送に時間がかかる。
+        // 配列をそのまま返すと DevTools でも全ピクセルをコピーするため、転送に時間がかかる。
         const res = await fetch(path, { method: 'POST', body: new Blob([pixels]), signal: AbortSignal.timeout(60000) });
         if (!res.ok) throw new Error('画素の転送に失敗しました。解像度を確認してください');
         return result;

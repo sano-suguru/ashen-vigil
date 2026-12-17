@@ -24,11 +24,11 @@ function expire(delay = idleMs) {
   clearTimeout(idle);
   if (!(idleMs > 0)) return;
   idle = setTimeout(async () => {
-    // 再生は命令が返った後も続く。期限にだけ確認し、ブラウザが応答しなくても終了する。
+    // コマンド完了後も再生は続くため、タイムアウト時に再生停止からの経過時間を確認する。ブラウザが応答しなければ終了する。
     const guard = setTimeout(stop, maxMs);
     idle = guard;
     const elapsed = await studio.runtime.call('playbackIdleMs').catch(() => idleMs);
-    if (closing || busy || idle !== guard) return; // 確認中に次の命令が届いた
+    if (closing || busy || idle !== guard) return; // 確認中に次のコマンドを受信した場合などは終了処理を中止する。
     if (elapsed < idleMs) expire(idleMs - elapsed);
     else await stop();
   }, delay);
@@ -38,7 +38,7 @@ async function reset() {
   await studio?.close();
   if (closing) throw new Error('撮影環境は終了中です');
   const opened = await Studio.open();
-  // 起動の途中で停止が届いた場合も、あとから開いたブラウザと Vite を残さない。
+  // 起動中に停止リクエストを受信した場合も、起動後にブラウザと Vite を終了する。
   if (closing) {
     await opened.close();
     throw new Error('起動中に撮影環境が終了しました');
@@ -68,7 +68,7 @@ async function execute(command) {
     }
     if (!studio.runtime.healthy) {
       await reset();
-      if (!command.scene && !['load', 'restore', 'pick', 'replay'].includes(command.cmd)) throw new Error('ブラウザを再起動しました。load か restore で場面を開いてください');
+      if (!command.scene && !['load', 'restore', 'pick', 'replay'].includes(command.cmd)) throw new Error('ブラウザを再起動しました。load か restore でシーンを開いてください');
     }
     const result = await studio.run(command);
     last = await studio.run({ cmd: 'status' });
@@ -93,7 +93,7 @@ async function execute(command) {
 async function handle(req, res) {
   res.setHeader('content-type', 'application/json');
   try {
-    if (req.method !== 'POST' || req.url !== '/') throw new Error('撮影命令を送ってください');
+    if (req.method !== 'POST' || req.url !== '/') throw new Error('撮影コマンドを送ってください');
     const data = [];
     let length = 0;
     for await (const chunk of req) {

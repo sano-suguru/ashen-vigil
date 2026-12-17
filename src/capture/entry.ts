@@ -1,4 +1,4 @@
-// tools/capture/frame.html 専用。遊ぶページからは読み込まない。入力・音・自動保存・実時間のループを起動しない。
+// tools/capture/frame.html だけが読み込む。実時間のゲームループや入力・音声・自動セーブは起動しない。
 import '../loading.css';
 import '../style.css';
 import { Renderer } from '../render/renderer';

@@ -1,5 +1,5 @@
-// 撮影カメラ。座標指定と追従を同じ「その時点の焦点」に直してから、次の焦点まで補間する。
-// 画面の高さに対する騎士の背丈を frame とする（通常の Camera.fit と同じ）。角度指定だけは度。
+// 固定座標と追従対象を現在のワールド座標に変換し、キーフレーム間でカメラの焦点を補間する。
+// frame は Camera.fit と同じく騎士の身長が画面の高さに占める割合を表す。angle は度で指定する。
 import { lerp, smoothstep } from '../core/math';
 import { WORLD_H, WORLD_W } from '../game/constants';
 import type { Game } from '../game/game';
@@ -21,11 +21,11 @@ interface View {
   dy?: number;
   angle?: number;
   frame?: number;
-  /** 画面内で焦点を置く位置。左上が [0,0]、右下が [1,1]。 */
+  /** 焦点の画面座標を左上 [0,0]、右下 [1,1] に正規化して指定する。 */
   anchor?: [number, number];
-  /** frame を上限として、指定した全員が収まるまで引く。 */
+  /** frame を上限に、指定した被写体がすべて収まるようにズームアウトする。 */
   fit?: boolean;
-  /** enemies と battle で追う範囲（ワールド座標）。 */
+  /** enemies と battle の追従範囲をワールド座標の半径で指定する。 */
   radius?: number;
 }
 export interface CameraKey extends View { time: number }
@@ -39,10 +39,10 @@ export interface CameraState {
   angle: number;
   frame: number;
   target?: string | string[];
-  /** 追跡中に姿を消した対象。 */
+  /** 見失った追従対象の ID を記録する。 */
   lost?: string[];
   clamped: boolean;
-  /** 移動中の両端のうち、追従先が消えた時に使う補間前の焦点だけを残す。 */
+  /** 追従対象が消えた場合に備えて、補間区間の始点と終点の焦点を個別に保持する。 */
   from?: Focus;
   to?: Focus;
 }
@@ -96,7 +96,7 @@ export function validateCamera(spec: unknown): asserts spec is CameraSpec {
   }
 }
 
-/** 角度などを一つ上書きしたら、既存のキーでもその項目を固定する。ほかの動きは残す。 */
+/** 上書きした項目だけを既存の全キーフレームで固定し、ほかのカメラワークを維持する。 */
 export function mergeCamera(base: CameraSpec, patch?: CameraSpec): CameraSpec {
   if (!patch) return base;
   validateCamera(patch);
@@ -113,7 +113,7 @@ export function mergeCamera(base: CameraSpec, patch?: CameraSpec): CameraSpec {
   return result;
 }
 
-/** 集団を含む移動では、出入りで焦点が跳ねないよう、最初から少し遅れて追う。 */
+/** 集団を追う時は、敵の出入りで焦点が急に動かないよう、最初から追従に遅延を加える。 */
 export function cameraLag(spec: CameraSpec): number {
   if (spec.lag != null) return spec.lag;
   const group = (name?: string) => name === 'enemies' || name === 'battle';
@@ -125,7 +125,7 @@ export type Actor = Body | Resident | NpcKnight | Undead;
 type Point = { x: number; y: number; z: number };
 type Subject = Point & { half: number };
 
-/** 見張り台・橋・空中では足元の高さを足す。姿勢による背丈は目安。 */
+/** 見張り台・橋・空中では足元の高さを加算する。姿勢による身長の変化は概算する。 */
 export function actorPoint(g: Game, a: Actor, time: number): Subject {
   const corpse = 'offhand' in a && a.dead && g.lifeOver ? g.corpses.find(c => c.rid === a.rid) : undefined;
   const pose = 'offhand' in a ? heroPose(g) : 'job' in a ? poseOf(g, a) : null;
@@ -160,7 +160,7 @@ function subjects(g: Game, v: View, lost: string[], time: number): Subject[] {
   const list: Subject[] = [], ids = Array.isArray(v.target) ? v.target : [v.target ?? 'hero'];
   for (const id of ids) {
     if (id === 'battle' || id === 'enemies') {
-      // 戦闘は主人公を重くして、倒れた敵が群れから抜けても焦点が飛びにくくする。
+      // battle では主人公の重みを増やし、敵が倒れた時の焦点移動を抑える。
       if (id === 'battle') list.push(...Array<Subject>(4).fill(actorPoint(g, g.body, time)));
       const p = id === 'battle' ? g.body : list[0] ?? g.body;
       const before = list.length;
@@ -188,14 +188,14 @@ function subjects(g: Game, v: View, lost: string[], time: number): Subject[] {
   return list;
 }
 
-/** 次のキーで指定しなかった項目を引き継ぐ。位置を座標で指定したらそれまでの追従を切る。 */
+/** 省略した項目は前のキーフレームから引き継ぐ。固定座標を指定すると追従を解除する。 */
 function span(spec: CameraSpec, time: number): [CameraKey, CameraKey, number] {
   let a: CameraKey = { ...spec, time: 0 };
   for (const key of spec.keys ?? []) {
     const b = { ...a, ...key };
     if (key.x != null) delete b.target;
     if (key.target != null) { delete b.x; delete b.y; }
-    // 350°→10° は短い向きに回す。一周以上回す時は 360° 以降（逆回しなら負の角度）を直接指定する。
+    // 350°→10° は最短方向に回転する。一周以上回す場合は 360° 以上か負の角度を指定する。
     if (b.angle != null && key.angle != null && key.angle >= 0 && key.angle < 360 && key.time > 0) {
       const from = a.angle ?? CAM_BASE / DEG;
       b.angle += 360 * Math.round((from - b.angle) / 360);
@@ -220,7 +220,7 @@ function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number)
   cam.frame = key.frame ?? FRAME_STD;
   cam.fit(cam.h);
   if (key.fit) {
-    // 投影してから、左右・上下それぞれに必要な余白を調べる。高さ、角度、画面の縦横比を含める。
+    // 高さ・角度・アスペクト比を反映した画面座標から、上下左右に必要な余白を求める。
     cam.jump(x, y);
     let k = 1;
     for (const p of points) {
@@ -236,7 +236,7 @@ function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number)
   return { keyTime: key.time, x, y, z, u, v, gz, frame: cam.frame };
 }
 
-/** 1/60 秒の進行ごとに呼ぶ。描画の有無で追従の遅れは変わらない。撮影ページでは DPR=1。 */
+/** 追従の遅延が描画頻度に依存しないよう 1/60 秒ごとに更新する。撮影ページの DPR は 1 に固定する。 */
 export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number, previous?: CameraState): CameraState {
   const [a, b, t] = span(spec, time);
   const angle = lerp(a.angle ?? CAM_BASE / DEG, b.angle ?? CAM_BASE / DEG, t);
@@ -244,7 +244,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   cam.rotIndex = (Math.round((angle - CAM_BASE / DEG) / 45) % 8 + 8) % 8;
   const lost: string[] = [];
   // 補間済みの位置を毎回始点に使うと、追従先が消えた瞬間に移動が加速する。
-  // キーをまたぐ時は前の終点が次の始点になる。
+  // キーフレームをまたぐ時は前の区間の終点を次の始点にする。
   const focus = (key: CameraKey) => aim(g, cam, key, lost, time) ??
     (previous?.from?.keyTime === key.time ? previous.from : previous?.to?.keyTime === key.time ? previous.to : undefined);
   const start = focus(a) ?? (previous && {
@@ -256,7 +256,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   }
   const end = to ?? start;
   const lag = cameraLag(spec);
-  // 復元したコマで追従の遅れを二度進めない。
+  // 復元した tick で追従を二重に更新しない。
   const k = previous?.time === time ? 0 : lag && previous && time > previous.time ? 1 - Math.exp(-(time - previous.time) / lag) : 1;
   const between = (q: 'x' | 'y' | 'z' | 'u' | 'v' | 'gz' | 'frame') => lerp(start[q], end[q], t);
   const follow = (q: 'x' | 'y' | 'gz' | 'frame', d = 0) => {
@@ -265,7 +265,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   };
   cam.frame = follow('frame');
   cam.fit(cam.h);
-  // 寄せながら回っても、体を置く画面内の割合を保つ。縦方向は見下ろす角度で短くなっている。
+  // ズームや回転中も被写体の画面座標を保つため、俯角による縦の圧縮を補正する。
   const d = cam.screenDirToWorld((0.5 - between('u')) * cam.w / cam.zoom, ((0.5 - between('v')) * cam.h / cam.zoom - between('z')) / SQ);
   const x = follow('x', d.x), y = follow('y', d.y);
   cam.x = x;

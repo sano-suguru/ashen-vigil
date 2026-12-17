@@ -1,4 +1,4 @@
-"""保存した素材を読み直し、縮小画像の輝度・前のコマとの差と、ID 入りの比較画像を返す。"""
+"""保存した素材を読み込み、縮小画像の輝度、前フレームとの差分、ID 入りの比較画像を返す。"""
 import json
 import math
 from fractions import Fraction
@@ -22,7 +22,7 @@ def decode(path, width, height, fps, count, indices=None):
         raise ValueError(f"長さが違います。{stream['duration']}秒（予定 {count / fps}秒）")
     scale = 384 / max(width, height)
     w, h = max(1, round(width * scale)), max(1, round(height * scale))
-    # 検査時はメタデータのフレーム数を信用せず最後まで復号する。抜粋だけなら原画のコマ番号で絞る。
+    # 検証時は最後までデコードして実際のフレーム数を確認する。抜粋時は元の動画のフレーム番号で絞り込む。
     select = '' if not indices else "select='" + '+'.join(f'eq(n,{i})' for i in indices) + "',"
     limit = [] if not indices else ['-frames:v', str(len(indices))]
     with subprocess.Popen([
@@ -70,7 +70,7 @@ def sheet(tiles, path):
 
 
 def extract(items):
-    # 同じ動画から何枚選んでも一度だけ開く。並び順と、同じコマの重複は指定通りに戻す。
+    # 各動画は 1 回だけ開く。重複を含め、指定された順にフレームを並べる。
     groups = {}
     for item in items:
         groups.setdefault(item['path'], []).append(item)

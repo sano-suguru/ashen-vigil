@@ -1,4 +1,4 @@
-// 一度開いた Studio に、CLI と同じ JSON 命令を送る。ゲーム側に触れるのは Runtime.call 経由だけ。
+// 起動済みの Studio に CLI と同形式の JSON コマンドを送る。ゲームの操作には Runtime.call を使う。
 import { join } from 'node:path';
 import { Runtime } from './runtime.mjs';
 import { cameraArgs, describe, subset, validate } from './commands.mjs';
@@ -31,8 +31,8 @@ export function timings(start, scene, args, fps, movie, found) {
   if (end == null && duration == null) end = scene.duration;
   const plan = schedule({ start, duration, end, fps, speed: args.speed, every: args.every, stills: movie ? undefined : args.stills ?? 3 });
   if (found) {
-    if (found.tick < plan.startTick || found.tick > plan.stopTick) throw new Error('指定の区間に出来事が入りません。before と duration を確認してください');
-    // 端数のある倍率でも、成立した瞬間は一コマ残す。
+    if (found.tick < plan.startTick || found.tick > plan.stopTick) throw new Error('指定したイベントが撮影区間に含まれません。before と duration を確認してください');
+    // 再生速度にかかわらず、イベント発生時の tick を撮影対象に含める。
     const nearest = plan.samples.reduce((a, b) => Math.abs(a - found.tick) <= Math.abs(b - found.tick) ? a : b);
     const at = nearest < found.tick ? plan.samples.lastIndexOf(nearest) : plan.samples.indexOf(nearest);
     plan.samples[at] = found.tick;
@@ -49,7 +49,7 @@ async function shoot(rt, args, output) {
   const plan = timings(args.time ?? original.time, original.scene, args, output.fps, movie, found);
   const { scene, camera } = original;
   const expect = { ...scene.expect, ...args.expect };
-  // ある瞬間だけを見る時は場面全体の出来事を要求しない。明示した条件は必ず調べる。
+  // 静止画では、シーン全体に対する events と deathAt を明示した場合だけ検証する。
   if (!movie) {
     if (args.expect?.events == null) delete expect.events;
     if (args.expect?.deathAt == null) delete expect.deathAt;
@@ -63,7 +63,7 @@ async function shoot(rt, args, output) {
   return record(rt, { kind, recipe, plan, output, expect, range, focus: found, fresh: args.fresh, cards });
 }
 
-// 採用した試写の時間と入力を保ったまま、画角と書き出し方だけ替えられる。探索をやり直さない。
+// 再探索を省くため、撮影区間と入力を再利用し、カメラや出力設定だけを変更する。
 export function recapture(take, args) {
   if (!take.plan) throw new Error('画像か動画の ID を指定してください。候補は pick で選びます');
   const kind = args.as ?? take.kind;
@@ -89,7 +89,7 @@ function exportRecipe(id) {
   const { width, height, fx, hud, fps, crf } = take.output;
   const { scene, camera } = take.recipe;
   const steps = [{ cmd: 'load', scene }];
-  // advance や find で既定の尺を越えたときは、出来事を再び探せる時点まで履歴を作る。
+  // advance や find でシーンの長さを超えた場合は、対象イベントの発生時刻まで seek して履歴を再生成する。
   if (take.focus?.tick > ticks(scene.duration)) steps.push({ cmd: 'seek', time: take.focus.tick / HZ });
   steps.push({ cmd: take.kind, camera, size: `${width}x${height}`, fx, hud, fps,
     ...(crf != null && { crf }), ...take.range, expect: take.expect });
@@ -98,7 +98,7 @@ function exportRecipe(id) {
 
 async function restore(rt, saved, key) {
   const { source, recipe, digest, version } = saved;
-  if (version !== 1 || !recipe) throw new Error('保存形式が異なります。場面の JSON から load してください');
+  if (version !== 1 || !recipe) throw new Error('保存形式が異なります。シーンの JSON から load してください');
   await rt.call('validate', recipe.scene, undefined, recipe.camera);
   const start = performance.now();
   const local = key && source === rt.version && await rt.call('restore', key);
@@ -193,8 +193,8 @@ export class Studio {
       }
     }
     const info = await rt.call('pause');
-    // 別の場面を開いてからでないと分からない失敗もある。切り替える前の時刻・構図は条件だけ退避し、
-    // 例外の時だけ戻す。素材の検査結果（success: false）は原因を調べられるようにその場面に残す。
+    // シーンを切り替える前に時刻と構図を含む再生条件を保存し、例外発生時に復元する。
+    // 素材の検証に失敗した場合（success: false）は、原因を調べられるように撮影したシーンを維持する。
     const switching = args.scene != null || args.seed != null || args.set || args.scenes || ['pick', 'restore', 'replay'].includes(cmd);
     const previous = switching && info.scene && !info.playError && await rt.call('recipe');
     try { return await this.#operate(args); }
@@ -246,7 +246,7 @@ export class Studio {
         cmd === 'benchmark' ? sceneOf('clash') : { name: 'world', duration: 5 };
       const scene = merge(base, args.set ?? {});
       if (args.seed != null) scene.seed = args.seed;
-      // 出力形式を誤ったときに、別の場面を開いて調整中の時刻や構図を失わない。
+      // 調整中の時刻と構図を維持するため、シーンを切り替える前に出力形式を検証する。
       if (shooting || cmd === 'compare') output = options(cmd, args, scene);
       const previousBase = current && await rt.call('baseCamera');
       load = await loadVariant(rt, scene, args.set, current, previousBase);
@@ -259,7 +259,7 @@ export class Studio {
     if (cmd === 'advance' || cmd === 'step') {
       const delta = cmd === 'step' ? range(args.frames ?? 1, 'frames', 1, 36000, true) : ticks(args.seconds ?? (args.until ? 10 : 1));
       const result = await rt.call('seek', recipe.tick + delta, { until: args.until });
-      return args.until && !result.found ? { ...result, success: false, error: '指定区間に出来事がありません' } : result;
+      return args.until && !result.found ? { ...result, success: false, error: '指定区間にイベントがありません' } : result;
     }
     if (cmd === 'find') return find(rt, args);
     if (cmd === 'benchmark') return (await import('./benchmark.mjs')).benchmark(rt, step => this.#runStep(validate(step)), args, load);
@@ -273,7 +273,7 @@ export class Studio {
         if (moved) await rt.call('setCamera', patch);
         return shoot(rt, args, output);
       };
-      // そのままの一枚は、チェックポイントを複製せずに撮れる。
+      // 現在の時刻と構図で静止画を 1 枚撮る場合は、チェックポイントの作成を省く。
       const single = cmd === 'still' && !moved && ['event', 'time', 'times', 'stills', 'every', 'duration', 'end'].every(k => args[k] == null);
       return single ? run() : bookmark(rt, run);
     }

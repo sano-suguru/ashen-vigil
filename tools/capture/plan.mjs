@@ -1,4 +1,4 @@
-// 出力の時間を先に決め、各コマに対応する 60 Hz の時刻だけを描く。fps ごとの丸め誤差を積み重ねない。
+// 丸め誤差の累積を避けるため、各出力フレームの時刻を 60 Hz の tick に変換し、該当する tick だけを描画する。
 import { HZ, roundFrame, ticks } from '../../src/core/ticks.ts';
 export { HZ, ticks };
 export const MAX_TIME = 600;
@@ -30,7 +30,7 @@ export function options(kind, args, scene) {
   return { width, height, fps, fx, hud, format, crf };
 }
 
-/** speed は倍率か、場面の time 秒から倍率を替える配列。積分して場面の時刻と動画の時刻を行き来する。 */
+/** speed は再生倍率か、シーン内の時刻と倍率を指定する配列。区間ごとの再生時間を累積し、シーンと動画の時刻を相互変換する。 */
 function rateMap(speed = 1) {
   const curve = Array.isArray(speed) ? speed : [{ time: 0, speed }];
   if (!curve.length || curve.length > 256) throw new Error('speed の配列は 1〜256 件で指定してください');
@@ -78,7 +78,7 @@ export function schedule({ start, duration, end, fps, speed, every, stills }) {
   const stop = rate.toSource(base + duration);
   range(stop, '終了時刻', start, MAX_TIME + 1e-8);
   const startTick = ticks(start), stopTick = ticks(stop);
-  // スロー時は四捨五入で次のカットの先頭まで写さない。
+  // スロー再生時に四捨五入で次のカットの先頭が入らないよう、最後の tick を制限する。
   const sample = video => Math.min(ticks(rate.toSource(base + video)), Math.max(startTick, stopTick - 1));
   const frame = i => sample(i / fps);
   let samples;
@@ -91,7 +91,7 @@ export function schedule({ start, duration, end, fps, speed, every, stills }) {
     range(stills, 'stills', 1, 100, true);
     samples = Array.from({ length: stills }, (_, i) => frame(Math.round((count - 1) * i / Math.max(1, stills - 1))));
   } else samples = Array.from({ length: count }, (_, i) => frame(i));
-  // 表示区間は半開区間。最後のコマの後も終点まで進め、fps によらず同じ状態で比較できるようにする。
+  // 描画区間は半開区間とする。fps によらず同じ状態で比較できるよう、最終フレームの後も stopTick まで進める。
   return { samples, startTick, stopTick, duration: count / fps, fps };
 }
 
@@ -102,7 +102,7 @@ export function matchEvents(events, { event, then, within = 2, minKills = 0, min
   range(minCount, 'minCount', 0, 10000, true);
   const list = events.filter(e => (abstract || !e.abstract) && (setup || !e.setup) &&
     (!near || Math.hypot(e.x - near[0], e.y - near[1]) <= near[2]));
-  // 後に続く出来事を末尾から一度だけたどる。同じ tick にあれば記録順で前後を区別する。
+  // 後続イベントを探すため、リストを末尾から 1 回だけ走査する。同じ tick のイベントは記録順で区別する。
   // 2.05 秒に 60 を掛けると 123 をわずかに下回るため、間隔を秒に直して上限と比べる。
   const results = [];
   let next = Infinity;
@@ -125,7 +125,7 @@ export function summarize(events) {
   return counts;
 }
 
-/** 画面内の敵の最多、連続した出来事、または時間内に起きた出来事の密度を探す。 */
+/** 画面内の敵が最も多い時点、指定イベントの発生時点、または指定時間内のイベント数が最大になる区間を探す。 */
 export function highlight(events, peak, query) {
   if (peak) return peak.count < (query.minEnemies ?? 1) ? undefined
     : { tick: peak.tick, time: peak.tick / HZ, count: peak.count, type: 'peak' };
@@ -146,7 +146,7 @@ export function highlight(events, peak, query) {
     const radius = window.reduce((r, e) => Math.max(r, Math.hypot(e.x - x, e.y - y)), 0);
     group = { count, lastTick: window.at(-1).tick, center: [x, y], radius };
   }
-  // 撮影で使う番号は絞り込み前の全件の中で数える。同じ tick の出来事も区別する。
+  // 同じ tick のイベントを区別するため、絞り込み前の同種のイベントを記録順に数える。
   const occurrence = first.setup || first.abstract ? undefined :
     events.slice(0, events.indexOf(first) + 1).filter(e => e.type === first.type && !e.setup && !e.abstract).length;
   return { ...first, ...group, occurrence };

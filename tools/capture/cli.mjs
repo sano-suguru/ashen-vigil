@@ -24,7 +24,7 @@ async function main({ request, once }) {
   try { return await send(request); }
   catch (error) {
     if (!['ENOENT', 'ECONNREFUSED'].includes(error.code)) throw error;
-    throw new Error('撮影環境が起動していません。start を実行するか、単発の命令には --once を付けてください');
+    throw new Error('撮影環境が起動していません。start を実行するか、単発実行には --once を付けてください');
   }
 }
 
