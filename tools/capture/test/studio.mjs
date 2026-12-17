@@ -89,9 +89,20 @@ try {
   assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
 
   const one = await cli(['still', '--fresh']);
-  const mixed = await cli(['compare', '--event', 'parry', '--variants', '[{"clearEnemies":true,"enemies":null},{}]']);
-  assert.equal(mixed.omitted.length, 1);
+  // 門がない村やその場にいない人物が混じっても、撮れる構図の比較は続ける。
+  const absent = { camera: { target: 'enemy:99999999' } };
+  const mixed = await cli(['compare', '--event', 'parry', '--variants', JSON.stringify([
+    { clearEnemies: true, enemies: null }, { buildings: [{ id: 99999999, op: 'break' }] }, absent, {},
+  ])]);
+  assert.deepEqual(mixed.omitted.map(c => c.index), [0, 1, 2]);
+  assert.match(mixed.omitted[1].reason, /建物/);
+  assert.match(mixed.omitted[2].reason, /camera.target/);
   assert.equal(mixed.candidates[0].id, mixed.id + '-01');
+  assert.equal(mixed.candidates[0].index, 3);
+  const empty = await cli(['compare', '--variants', JSON.stringify([absent])], false);
+  assert.match(empty.error, /camera.target/);
+  assert.equal(empty.omitted.length, 1);
+  assert.match((await cli(['compare', '--variants', '[{"bad":1},{}]'], false)).error, /bad/);
   const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
   assert.equal(many.candidates.length, 3);
   assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));

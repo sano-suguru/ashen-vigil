@@ -15,11 +15,11 @@ import { forceDeath, moveResident, standing, wave } from './actors';
 import type { CameraSpec } from './camera';
 import type { Scene } from './scene';
 import type { StageState } from './stage';
-import { place } from './survey';
+import { MissingSubject, place } from './survey';
 
 function holy(g: Game, time: number): CameraSpec {
   const pl = g.world.holy?.plan, cat = pl?.pieces.find(q => q.type === 'cathedral');
-  if (!pl || !cat) throw new Error('この世界には聖都の大聖堂がありません。seed を変えてください。');
+  if (!pl || !cat) throw new MissingSubject('この世界には聖都の大聖堂がありません。seed を変えてください。');
   const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
   const rot = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 9) % 8;
   const angle = 22.5 + rot * 45;
@@ -33,7 +33,7 @@ function holy(g: Game, time: number): CameraSpec {
 function emerge(g: Game, state: StageState, time: number): CameraSpec {
   const sites = g.world.sites.filter(s => s.kind === 'graveyard');
   const s = sites.find(o => o.name.startsWith(g.home.name)) ?? sites[0];
-  if (!s) throw new Error('この世界には墓所がありません。seed を変えてください。');
+  if (!s) throw new MissingSubject('この世界には墓所がありません。seed を変えてください。');
   g.body.x = s.x + 160;
   g.body.y = s.y + 160;
   const spots = [[-10, 8, 0], [22, -6, 12], [-34, -18, 26], [40, 20, 40], [4, -34, 52], [-46, 22, 64], [30, -30, 76], [-20, 36, 88]];
@@ -47,7 +47,7 @@ function emerge(g: Game, state: StageState, time: number): CameraSpec {
 function horde(g: Game, time: number): CameraSpec {
   const stone = g.world.bridges.filter(b => b.kind === 'stone');
   const br = stone.sort((a, b) => Wander.wildAt(g, b.x, b.y) - Wander.wildAt(g, a.x, a.y))[0];
-  if (!br) throw new Error('この世界には石橋がありません。seed を変えてください。');
+  if (!br) throw new MissingSubject('この世界には石橋がありません。seed を変えてください。');
   const src = Wander.sourceAt(g, br.x, br.y);
   const roster = src ? Wander.rosterAt(g, src, br.x, br.y).w : { zombie: 1 };
   const kinds = Object.entries(roster).sort((a, b) => b[1] - a[1]).map(([k]) => k as UndeadKind);
@@ -97,12 +97,12 @@ function archer(g: Game, scene: Scene, state: StageState): CameraSpec {
       keys: [{ time: scene.duration, x: x + ay * 10, y: y - ax * 10, frame: 0.13 }],
     };
   }
-  throw new Error('登れる見張り台や石段がありません。seed か settlement を変えてください。');
+  throw new MissingSubject('登れる見張り台や石段がありません。seed か settlement を変えてください。');
 }
 
 function cemetery(g: Game, s: Settlement) {
   const gp = Funeral.freePlot(g, s);
-  if (!gp) throw new Error(`${s.name} に空きのある墓地がありません。buildings で graveplot を追加してください。`);
+  if (!gp) throw new MissingSubject(`${s.name} に空きのある墓地がありません。buildings で graveplot を追加してください。`);
   const priest = g.rOf(s).find(r => r.job === 'priest' && r.id !== g.heroRid && !r.down && r.beast == null && !r.trip && !r.hidden && r.task?.kind !== 'haul')
     ?? g.makeResident(s.id, 'm', 50, 'priest', 'founder', gp.x, gp.y);
   // 既にある墓は残す。墓石の並びが分かるよう、空きが多ければ以前に弔われた故人を加える。
@@ -189,14 +189,14 @@ export function preparePreset(g: Game, scene: Scene, state: StageState): CameraS
     }
     case 'gallows': {
       const site = g.world.sites.find(o => o.special === 'gallows');
-      if (!site) throw new Error('この世界には処刑場の丘がありません。seed を変えてください。');
+      if (!site) throw new MissingSubject('この世界には処刑場の丘がありません。seed を変えてください。');
       g.body.x = site.x + 10;
       g.body.y = site.y + 40;
       return { target: 'battle' };
     }
     case 'siege': {
       const gate = s.gates[scene.gate ?? 0];
-      if (!gate) throw new Error(`${s.name} に指定した門がありません。gate か settlement を変えてください。`);
+      if (!gate) throw new MissingSubject(`${s.name} に指定した門がありません。gate か settlement を変えてください。`);
       g.body.x = gate.x - Math.cos(gate.angle) * (scene.inner ?? 30);
       g.body.y = gate.y - Math.sin(gate.angle) * (scene.inner ?? 30);
       g.body.facing = gate.angle;

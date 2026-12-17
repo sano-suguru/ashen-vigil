@@ -14,6 +14,7 @@ import * as R from '../game/residents';
 import * as U from '../game/undead';
 import * as Watch from '../game/watch';
 import type { Action, ResidentSpec, Scene, Wave } from './scene';
+import { MissingSubject } from './survey';
 import type { StageState } from './stage';
 
 export const DEG = Math.PI / 180;
@@ -55,7 +56,7 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
       const x = (o.x ?? g.body.x) + (o.dx ?? 0) + (i - (n - 1) / 2) * 12;
       const y = (o.y ?? g.body.y) + (o.dy ?? 0);
       const r = o.job ? g.makeResident(s.id, i % 2 ? 'm' : 'f', 25 + i % 14, o.job, 'founder', x, y) : g.resident(o.id!);
-      if (!r || r.sid !== s.id) throw new Error(`集落 ${s.id} に resident:${o.id} がいません。`);
+      if (!r || r.sid !== s.id) throw new MissingSubject(`集落 ${s.id} に resident:${o.id} がいません。`);
       moveResident(g, r, x, y);
       if (o.facing != null) r.heading = o.facing * DEG;
       if (o.walkTo) R.setTask(g, r, 'wander', ...o.walkTo);
@@ -118,7 +119,7 @@ function spawn(g: Game, state: StageState, o: Spawn) {
     else if (o.target && o.target !== 'auto') {
       const resident = o.target.startsWith('resident:');
       const id = o.target === 'gate' ? currentGate(g, s, state.gate)?.id : Number(o.target.split(':')[1]);
-      if (id == null || !(resident ? g.resident(id)?.alive : g.building(id))) throw new Error(`攻撃対象 ${o.target} が見つかりません。`);
+      if (id == null || !(resident ? g.resident(id)?.alive : g.building(id))) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
       u.targetKind = resident ? 'resident' : 'building';
       u.targetId = id;
     }

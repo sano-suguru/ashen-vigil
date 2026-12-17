@@ -17,6 +17,7 @@ import { controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
+import { MissingSubject } from './survey';
 export { validateScene, type Scene } from './scene';
 
 /** Game のオブジェクト・関数への参照は持たない。世界を復元したら ID で引き直す。 */
@@ -117,7 +118,7 @@ function change(g: Game, state: StageState, request: Change) {
   const s = g.settlement(state.sid)!;
   if (build && (s.holy || s.fallen)) throw new Error('聖都や廃村を除く集落を指定してください。');
   const b = build ? Village.plan(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
-  if (!b) throw new Error(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
+  if (!b) throw new MissingSubject(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
   switch (op) {
     case 'plan': break;
@@ -162,7 +163,7 @@ function syncNav(g: Game) {
 
 export function stage(g: Game, scene: Scene): StageState {
   const s = g.settlement(scene.settlement ?? g.homeSid);
-  if (!s) throw new Error(`集落 ${scene.settlement} が見つかりません。survey で集落を確認してください。`);
+  if (!s) throw new MissingSubject(`集落 ${scene.settlement} が見つかりません。survey で集落を確認してください。`);
   const h = scene.hero;
   const state: StageState = {
     sid: s.id, gate: scene.gate ?? 0, light: scene.light, camera: {}, credit: 0, pending: [], rest: 0, tired: false,

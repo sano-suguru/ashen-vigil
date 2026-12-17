@@ -11,7 +11,7 @@ import { brokenBridgeOf, deckLift } from '../render/bridges';
 import { CAM_BASE, FRAME_STD, type Camera } from '../render/camera';
 import { clampCam } from '../render/renderer';
 import { SQ } from '../render/stack';
-import { place, PLACE_ID } from './survey';
+import { MissingSubject, place, PLACE_ID } from './survey';
 
 interface View {
   target?: string | string[];
@@ -252,7 +252,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   });
   const to = t ? focus(b) : undefined;
   if (!start || (!previous && lost.length)) {
-    throw new Error(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。途中で出現する対象は、出現時刻にキーを置き、次のキーで target を指定します。`);
+    throw new MissingSubject(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。途中で出現する対象は、出現時刻にキーを置き、次のキーで target を指定します。`);
   }
   const end = to ?? start;
   const lag = cameraLag(spec);

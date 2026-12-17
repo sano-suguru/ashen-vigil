@@ -145,6 +145,16 @@ npm run -s capture -- compare --weathers clear,fog,rain --time 1
 
 `--angles 8` は22.5度から等間隔の8方向です。角度そのものを選ぶときは配列で指定します。`--sizes` は `frame` の候補です。条件を組み合わせると、すべての組が撮られます。`--lights` では描画の時刻だけが変更されます。天候・季節・ゲームの時計を変えると戦闘の結果も変わり得ます。冬の雪は `--set '{"season":"winter"}' --weathers clear,snow` で比べます。
 
+### いくつかの村で夜襲を比べる
+
+```bash
+npm run -s capture -- load winter-raid
+npm run -s capture -- survey --kind gate --limit 25
+npm run -s capture -- compare --time 1.2 --frame 0.135 --angle 200 --variants '[{"settlement":1,"gate":0},{"settlement":2,"gate":0},{"settlement":5,"gate":0},{"settlement":7,"gate":0}]'
+```
+
+`settlement` は下見で得た集落の番号、`gate` はその集落で門を選ぶ順番（0から）です。集落に門がないときは `omitted` に理由が出ます。残った画像の `candidates[].index` は除外前の順番（0から）です。同じ行の `settlement` と `gate` で撮った場所を確かめ、`id` を `pick` に渡します。見つからなかった門を撮るには `grow` を増やしてから再度下見します。
+
 ## 投影と遮りを読む
 
 - `inspect` の `world` でシード・日・時刻・季節・天気を、`tick` と `time` で撮影の更新番号と秒を確認します。最上位の `frame` はゲームの更新番号です。`camera.frame` は画角を表します。`pose` には焦点と追従先が入り、世界の端でカメラ位置が制限されると `clamped` が真になります。

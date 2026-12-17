@@ -8,6 +8,11 @@ import { tier } from '../game/village';
 import { wildAt } from '../game/wander';
 import { BIOME_NAMES, B_FOREST, B_HIGH } from '../world/terrain';
 
+// 指定自体は正しくても、その世界や時点に被写体がいなければ比較の候補から外せる。
+export class MissingSubject extends Error {
+  readonly missingSubject = true;
+}
+
 export const PLACE_KINDS = [
   'holy', 'village', 'bridge', 'ruin', 'graveyard', 'special', 'forest', 'hill', 'river', 'lake',
   'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin',
@@ -80,7 +85,7 @@ export function place(g: Game, id: string): Point {
         if (kind === 'wild' || w.biomeAt(q.x, q.y) === (kind === 'forest' ? B_FOREST : B_HIGH)) p = q;
       }
   }
-  if (!p) throw new Error(`場所「${id}」がない。survey でこのシードの ID を確認してください。`);
+  if (!p) throw new MissingSubject(`場所「${id}」がない。survey でこのシードの ID を確認してください。`);
   return { x: p.x, y: p.y };
 }
 

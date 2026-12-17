@@ -105,8 +105,16 @@ export class Runtime {
 
   async #invoke(name, args) {
     this.check();
-    const result = await this.page.evaluate(([name, args]) => window.__av.capture[name](...args), [name, args]);
+    const result = await this.page.evaluate(([name, args]) => {
+      // Playwright は例外に付けた属性を転送しない。被写体がない場合だけを区別する。
+      try { return window.__av.capture[name](...args); }
+      catch (error) {
+        if (error?.missingSubject && (name === 'load' || name === 'setCamera')) return { missingSubject: error.message };
+        throw error;
+      }
+    }, [name, args]);
     this.check();
+    if (result?.missingSubject) throw Object.assign(new Error(result.missingSubject), { missingSubject: true });
     return result;
   }
 
