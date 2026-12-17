@@ -1,0 +1,213 @@
+// 下見の ID は、候補を並べた順でなく、世界の中の場所から決める。同じ ID をカメラと場面の指定にも使う。
+import { BUILD_DEFS, isGate, isStanding } from '../game/buildings';
+import { WORLD_W, WORLD_H } from '../game/constants';
+import type { Game } from '../game/game';
+import { miasma } from '../game/miasma';
+import { reachR } from '../game/ring';
+import { tier } from '../game/village';
+import { wildAt } from '../game/wander';
+import { BIOME_NAMES, B_FOREST, B_HIGH } from '../world/terrain';
+
+export const PLACE_KINDS = [
+  'holy', 'village', 'bridge', 'ruin', 'graveyard', 'special', 'forest', 'hill', 'river', 'lake',
+  'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin',
+] as const;
+type Kind = typeof PLACE_KINDS[number];
+type Point = { x: number; y: number };
+export interface SurveyOptions {
+  kind?: string;
+  material?: 'stone' | 'wood' | 'log';
+  minEnemies?: number;
+  minBuildings?: number;
+  offset?: number;
+  limit?: number;
+}
+
+interface Landmark extends Point {
+  id: string;
+  name: string;
+  kind: Kind;
+  r: number;
+  material?: string;
+  angle?: number;
+  miasma?: number;
+  special?: string;
+  home?: boolean;
+  /** 所属する集落の ID。 */
+  sid?: number;
+  /** 1〜4 段。滅んだ集落は 0。 */
+  stage?: number;
+  stageName?: string;
+  trees?: number;
+}
+export interface Place extends Landmark {
+  biome: string;
+  wild: number;
+  buildings: number;
+  types: string[];
+  residents: number;
+  enemies: number;
+}
+
+// 名前が付かない景色は、同じ地点を後から引けるように格子の番号を使う。
+const STEP = 200, COLS = Math.floor(WORLD_W / STEP), ROWS = Math.floor(WORLD_H / STEP);
+function cell(index: number): Point {
+  return { x: (index % COLS + 0.5) * STEP, y: (Math.floor(index / COLS) + 0.5) * STEP };
+}
+
+function middle<T>(xs: T[]) { return xs[Math.floor(xs.length / 2)]; }
+export const PLACE_ID = /^(?:home|gate|holy|(?:village|site|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
+
+/** 集落や建物の参照を返さず、場面の準備で座標を動かしても元の場所は動かないようにする。 */
+export function place(g: Game, id: string): Point {
+  const w = g.world;
+  const [kind, index] = id.split(':'), i = Number(index);
+  let p: Point | undefined;
+  if (PLACE_ID.test(id)) switch (kind) {
+    case 'home': p = g.home; break;
+    case 'gate': p = g.home.gates[0]; break;
+    case 'holy': p = w.holy; break;
+    case 'village': p = g.settlement(i); break;
+    case 'site': p = w.sites[i]; break;
+    case 'building': p = g.building(i); break;
+    case 'bridge': p = w.bridges[i]; break;
+    case 'river': p = middle(w.rivers[i]?.pts ?? []); break;
+    case 'lake': p = w.lakes[i]; break;
+    case 'road': p = middle(w.oldRoads[i] ?? []); break;
+    case 'forest': case 'hill': case 'wild':
+      if (i < COLS * ROWS) {
+        const q = cell(i);
+        if (kind === 'wild' || w.biomeAt(q.x, q.y) === (kind === 'forest' ? B_FOREST : B_HIGH)) p = q;
+      }
+  }
+  if (!p) throw new Error(`場所「${id}」がない。survey でこのシードの ID を確認してください。`);
+  return { x: p.x, y: p.y };
+}
+
+function terrain(g: Game, kind: Kind): Landmark[] {
+  const w = g.world, points: (Landmark & { score: number })[] = [];
+  const forest = B_FOREST, high = B_HIGH, wild = wildAt;
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const { x, y } = cell(i), biome = w.biomeAt(x, y), id = `${kind}:${i}`;
+    if (kind === 'forest' && biome === forest) {
+      let trees = 0;
+      w.eachPropNear(x - 100, y - 100, x + 100, y + 100, j => {
+        const t = w.props[j];
+        if (t.kind === 'tree' && !t.hidden && (t.x - x) ** 2 + (t.y - y) ** 2 < 100 ** 2) trees++;
+      });
+      if (trees) points.push({ id, kind, x, y, r: 100, name: '深い森', trees, score: trees });
+    } else if (kind === 'hill' && biome === high) {
+      points.push({ id, kind, x, y, r: 150, name: '高地', score: w.terrain.hAt(x, y) });
+    } else if (kind === 'wild') {
+      const score = wild(g, x, y);
+      if (score > 0.3) points.push({ id, kind, x, y, r: 150, name: '穢れた野', score });
+    }
+  }
+  // すぐ隣の景色で一覧を埋めない。森は木の数、高地は高さ、野は穢れの濃さで選ぶ。
+  const spots: Landmark[] = [];
+  for (const { score: _, ...q } of points.sort((a, b) => b.score - a.score)) {
+    if (!spots.some(p => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < (STEP * 3) ** 2)) spots.push(q);
+  }
+  return spots;
+}
+
+function settlements(g: Game, kind: 'village' | 'holy' | 'ruin'): Landmark[] {
+  return g.settlements.filter(s => kind === 'ruin' ? s.fallen : !s.fallen && !!s.holy === (kind === 'holy')).map(s => {
+    const t = tier(g, s);
+    return {
+      kind, id: s.holy ? 'holy' : `village:${s.id}`, name: s.name, x: s.x, y: s.y, sid: s.id, home: s === g.home,
+      r: reachR(s), stage: t.index + 1, stageName: t.name,
+    };
+  });
+}
+
+function landmarks(g: Game, kind: Kind): Landmark[] {
+  const w = g.world;
+  switch (kind) {
+    case 'holy': case 'village': return settlements(g, kind);
+    case 'graveplot': case 'gate': case 'cathedral':
+      return g.buildings.filter(b => kind === 'gate' ? isGate(b.type) : b.type === kind).map(b => ({
+        kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${BUILD_DEFS[b.type].name}`,
+        x: b.x, y: b.y, sid: b.sid, r: Math.ceil(Math.hypot(b.w, b.d) / 2),
+      }));
+    case 'bridge':
+      return w.bridges.map((b, i) => ({
+        kind, id: `bridge:${i}`, name: { log: '丸木橋', wood: '木橋', stone: '石橋' }[b.kind], material: b.kind,
+        x: b.x, y: b.y, r: b.half, angle: Math.round(b.ang * 180 / Math.PI),
+      }));
+    case 'river': case 'road': {
+      const paths = kind === 'river' ? w.rivers.map(v => v.pts) : w.oldRoads;
+      return paths.flatMap((path, i) => {
+        const p = middle(path);
+        return p ? [{ kind, id: `${kind}:${i}`, x: p.x, y: p.y, r: 120, name: kind === 'river' ? '川' : '古い街道' }] : [];
+      });
+    }
+    case 'lake': return w.lakes.map(({ x, y, r }, i) => ({ kind, id: `lake:${i}`, name: '湖', x, y, r }));
+    case 'horde':
+      return g.undead.filter(u => u.hp > 0 && u.deadT <= 0).map(u => ({
+        kind, id: `enemy:${u.id}`, name: u.kind, x: u.x, y: u.y, r: 140,
+      }));
+    case 'forest': case 'hill': case 'wild': return terrain(g, kind);
+    default: {
+      const sites = w.sites.filter(s => s.kind === kind).map(s => ({
+        kind, id: `site:${s.id}`, name: s.name, special: s.special, x: s.x, y: s.y, r: s.r, miasma: miasma(g, s),
+      }));
+      return kind === 'ruin' ? [...settlements(g, kind), ...sites] : sites;
+    }
+  }
+}
+
+function describe(g: Game, p: Landmark): Place {
+  const near = (q: Point) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= Math.max(p.r, 140) ** 2;
+  const village = p.stage != null;
+  const bs = g.buildings.filter(b => isStanding(b) && (village ? b.sid === p.sid : near(b)));
+  const residents = g.residents.filter(r => r.alive && (village ? r.sid === p.sid : near(r))).length;
+  const enemies = g.undead.filter(u => u.hp > 0 && u.deadT <= 0 && near(u)).length;
+  return {
+    ...p, biome: BIOME_NAMES[g.world.biomeAt(p.x, p.y)], wild: Math.round(wildAt(g, p.x, p.y) * 1000) / 1000,
+    buildings: bs.length, types: [...new Set(bs.map(b => b.type))], residents, enemies,
+  };
+}
+
+/** 種類を指定しなければ、各種類の最初の候補を先に返す。 */
+export function survey(g: Game, options: SurveyOptions = {}): Place[] {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('survey はオブジェクトで指定してください。');
+  for (const k of Object.keys(options)) {
+    if (!['kind', 'material', 'minEnemies', 'minBuildings', 'limit', 'offset'].includes(k)) throw new Error(`survey.${k} は使えません。`);
+  }
+  const { kind, material, minEnemies = 0, minBuildings = 0, limit = 12, offset = 0 } = options;
+  if (kind !== undefined && !PLACE_KINDS.some(k => kind === k)) throw new Error(`survey.kind は ${PLACE_KINDS.join(' / ')} から選んでください。`);
+  if (material !== undefined && (!['stone', 'wood', 'log'].includes(material) || (kind && kind !== 'bridge'))) {
+    throw new Error('survey.material は橋の種類（stone / wood / log）を指定します。');
+  }
+  for (const [key, v] of Object.entries({ minEnemies, minBuildings, limit, offset })) {
+    if (!Number.isSafeInteger(v) || v < 0 || (key === 'limit' && (v < 1 || v > 200))) {
+      throw new Error(`survey.${key} は${key === 'limit' ? '1〜200' : '0以上'}の整数で指定してください。`);
+    }
+  }
+  const prior = g.wild;
+  try {
+    const groups = PLACE_KINDS.filter(k => (!kind || kind === k) && (!material || k === 'bridge')).map(k => {
+      const list = landmarks(g, k).filter(p => !material || p.material === material).map(p => describe(g, p))
+        .filter(p => p.enemies >= minEnemies && p.buildings >= minBuildings);
+      if (k === 'village') list.sort((a, b) => b.buildings - a.buildings);
+      if (k === 'bridge' || k === 'road') list.sort((a, b) => b.wild - a.wild);
+      if (k === 'horde') {
+        const groups: Place[] = [];
+        for (const p of list.sort((a, b) => b.enemies - a.enemies)) {
+          if (!groups.some(q => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < p.r ** 2)) groups.push(p);
+        }
+        return groups;
+      }
+      return list;
+    });
+    const out: Place[] = [];
+    for (let i = 0; groups.some(group => i < group.length) && out.length < offset + limit; i++) {
+      for (const list of groups) if (list[i]) out.push(list[i]);
+    }
+    return out.slice(offset, offset + limit);
+  } finally {
+    // wildAt は未計算なら撮影中の世界にも升を作る。下見したかどうかで最初の一枚が変わらないように戻す。
+    g.wild = prior;
+  }
+}

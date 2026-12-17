@@ -1,0 +1,212 @@
+import { describe, expect, test } from 'vitest';
+import { Camera } from '../../src/render/camera';
+import { Renderer } from '../../src/render/renderer';
+import { applyCamera, cameraLag, mergeCamera, validateCamera, type CameraSpec, type CameraState } from '../../src/capture/camera';
+import { inspect, measure } from '../../src/capture/inspect';
+import { place, survey } from '../../src/capture/survey';
+import { newGame } from '../helpers/game';
+
+function camera(height = 360) {
+  const cam = new Camera();
+  cam.h = height; cam.w = height * 16 / 9;
+  cam.ground = (x, y) => 20 + 15 * Math.sin((x + y) / 40);
+  return cam;
+}
+
+function scene() {
+  const g = newGame();
+  g.body.x = 6000; g.body.y = 3000; g.body.inside = null;
+  g.undead.length = 0;
+  return g;
+}
+
+describe('撮影の指定', () => {
+  test('不明な項目、座標の片方だけ、範囲外の値、キーの順序の誤りは通さない', () => {
+    for (const spec of [null, 1, { target: [] }, { fps: 30 }, { x: 20 }, { x: 200, y: 300, target: 'hero' },
+      { angle: NaN }, { frame: Infinity }, { lag: -1 }, { frame: 0 }, { anchor: [1, 2] }, { keys: [{ time: 1 }, { time: 1 }] },
+      { keys: [{ time: 2 }, { time: 1 }] }, { keys: [{ target: 'home' }] }, { keys: [{ time: 1, lag: 2 }] }, { target: 'foo:0' }]) {
+      expect(() => validateCamera(spec)).toThrow(/camera/);
+    }
+    validateCamera({ target: ['hero', 'enemy:23'], fit: true, angle: 90, keys: [{ time: 2, x: 100, y: 200 }] });
+  });
+
+  test('既定の動きから、変更した項目だけを外す。元の指定を壊さない', () => {
+    const base = { x: 200, y: 300, angle: 12, frame: 0.1, keys: [{ time: 4, x: 300, y: 500, angle: 20, frame: 0.2 }] };
+    const override = mergeCamera(base, { target: 'hero', angle: 30 });
+    expect(override).toEqual({ target: 'hero', angle: 30, frame: 0.1, keys: [{ time: 4, frame: 0.2 }] });
+    expect(mergeCamera(override, { x: 2, y: 3, keys: [] })).toEqual({ x: 2, y: 3, angle: 30, frame: 0.1, keys: [] });
+    expect(base.keys[0].angle).toBe(20);
+  });
+
+  test('後半のキーや対象の組に集団があれば、途中からの撮り直しでも遅れを考慮する', () => {
+    expect(cameraLag({ target: 'hero' })).toBe(0);
+    expect(cameraLag({ keys: [{ time: 1, target: ['gate', 'enemies'] }] })).toBeGreaterThan(0);
+    expect(cameraLag({ target: 'battle', lag: 0 })).toBe(0);
+  });
+});
+
+describe('構図と時刻', () => {
+  test('傾いた地面でも、解像度・角度によらず主人公の胴を左の三分の一に置く', () => {
+    const g = scene();
+    for (const h of [360, 1080]) for (let angle = 0; angle < 360; angle += 45) {
+      const cam = camera(h);
+      applyCamera(g, cam, { target: 'hero', frame: 0.1, angle, anchor: [1 / 3, 0.6], keys: [{ time: 2, frame: 0.3 }] }, 1);
+      const { hero, heroVisible } = measure(g, cam);
+      expect(heroVisible).toBe(true);
+      expect(hero.screen).toMatchObject({ u: 0.333, v: 0.6, height: 0.2 });
+    }
+  });
+
+  test('キーは足りない項目を引き継ぎ、角度の境界を短い向きに通る。1回転も指定できる', () => {
+    const g = scene(), cam = camera(), spec: CameraSpec = {
+      x: 2000, y: 2200, angle: 350, frame: 0.1,
+      keys: [{ time: 2, x: 2400, y: 2600, frame: 0.2, angle: 10 }, { time: 4, target: 'hero' }],
+    };
+    const half = applyCamera(g, cam, spec, 1);
+    expect(half.x).toBeCloseTo(2200);
+    expect(half.y).toBeCloseTo(2400);
+    expect(half.frame).toBeCloseTo(0.15);
+    expect(half.angle).toBeCloseTo(360);
+    expect(applyCamera(g, cam, spec, 3).frame).toBeCloseTo(0.2);
+    applyCamera(g, cam, spec, 4);
+    expect(measure(g, cam).hero.screen).toMatchObject({ u: 0.5, v: 0.5 });
+    expect(applyCamera(g, cam, { angle: 0, keys: [{ time: 2, angle: 360 }] }, 1).angle).toBeCloseTo(180);
+  });
+
+  test('同じ時刻を描き直しても追従の遅れは進まず、途中で保存した状態から同じ道を通る', () => {
+    const g = scene(), cam = camera();
+    const spec = { target: 'hero', lag: 0.1 };
+    let s = applyCamera(g, cam, spec, 0);
+    const replay = (state: CameraState) => {
+      for (let i = 1; i <= 60; i++) {
+        g.body.x = 6000 + i * 2;
+        state = applyCamera(g, cam, spec, i / 60, state);
+      }
+      return state;
+    };
+    const mark = structuredClone(s);
+    s = replay(s);
+    expect(s.x).toBeLessThan(applyCamera(g, cam, spec, 1).x);
+    expect(applyCamera(g, cam, spec, 1, s)).toEqual(s);
+    expect(replay(mark)).toEqual(s);
+  });
+
+  test('複数人の距離から引き、両方を収める。いなくなった敵の位置から飛ばない', () => {
+    const g = scene(), cam = camera();
+    const u = g.spawnUndead('zombie', g.body.x + 270, g.body.y + 100, -1);
+    const id = `enemy:${u.id}`;
+    applyCamera(g, cam, { target: ['hero', id], angle: 25, frame: 0.4, fit: true }, 0);
+    expect(cam.frame).toBeLessThan(0.4);
+    expect(measure(g, cam)).toMatchObject({ heroVisible: true, visibleEnemies: 1 });
+    applyCamera(g, cam, { target: 'hero', frame: 0.4, anchor: [0.5, 0.94], fit: true }, 0);
+    expect(measure(g, cam).hero.screen.edge).toBeGreaterThan(0);
+    const spec = { target: 'enemies', radius: 350 };
+    const before = applyCamera(g, cam, spec, 0);
+    g.undead.length = 0;
+    const after = applyCamera(g, cam, spec, 0.5, before);
+    expect(after).toMatchObject({ x: before.x, y: before.y, lost: ['enemies'] });
+    expect(() => applyCamera(g, cam, { target: id }, 0)).toThrow(/camera.target/);
+  });
+
+  test('世界の端では本体と同じ制限をかけ、焦点のずれを返す', () => {
+    const g = scene(), cam = camera();
+    const spec = { x: 0, y: 0, lag: 0.1 };
+    const edge = applyCamera(g, cam, spec, 0);
+    expect(edge.clamped).toBe(true);
+    expect(edge.x).toBeGreaterThan(0);
+    expect(edge.y).toBeGreaterThan(0);
+    expect(applyCamera(g, cam, spec, 0, edge)).toEqual(edge);
+    expect(measure(g, cam).heroVisible).toBe(false);
+  });
+});
+
+describe('撮影場所と人物の下見', () => {
+  test('石橋を絞って同じ ID から引ける。下見は乱数も野の地図も変えない', () => {
+    const g = scene(), rnd = g.rng.state;
+    g.wild = null;
+    const found = survey(g, { kind: 'bridge', material: 'stone', limit: 2 });
+    expect(found.length).toBeGreaterThan(0);
+    for (const b of found) {
+      expect(b.material).toBe('stone');
+      expect(place(g, b.id)).toEqual({ x: b.x, y: b.y });
+    }
+    expect(survey(g, { kind: 'bridge', material: 'stone', limit: 1, offset: 1 })).toEqual(found.slice(1));
+    expect(g.wild).toBeNull();
+    expect(g.rng.state).toBe(rnd);
+    expect(() => survey(g, { kind: 'unknown' })).toThrow(/survey.kind/);
+    expect(() => survey(g, { limit: -1 })).toThrow(/survey.limit/);
+    expect(() => survey(g, { ...{ angle: 5 }, limit: 1 })).toThrow(/survey.angle/);
+    expect(() => place(g, 'bridge:999999')).toThrow(/survey/);
+  });
+
+  test('一覧には異なる種類が並ぶ。見付けた ID を単独で指定できる', () => {
+    const g = scene(), cam = camera();
+    const places = survey(g, { limit: 15 });
+    expect(new Set(places.map(p => p.kind)).size).toBeGreaterThanOrEqual(10);
+    expect(places.find(p => p.kind === 'village')?.stage).toBeGreaterThan(0);
+    for (const p of places) {
+      const pose = applyCamera(g, cam, { target: p.id }, 0);
+      if (!pose.clamped) expect(pose).toMatchObject({ x: p.x, y: p.y });
+    }
+  });
+
+  test('画面の外・倒した敵・家の中の主人公を数えない。詳細の件数は制限できる', () => {
+    const g = scene(), cam = camera();
+    const u = g.spawnUndead('skeleton', g.body.x + 20, g.body.y, -1);
+    g.spawnUndead('zombie', g.body.x + 35, g.body.y, -1);
+    g.spawnUndead('zombie', g.body.x + 4, g.body.y, -1).hp = 0;
+    g.spawnUndead('zombie', g.body.x + 3000, g.body.y, -1);
+    applyCamera(g, cam, { target: 'hero' }, 0);
+    expect(inspect(g, cam).actors).toBeUndefined();
+    const result = inspect(g, cam, { visible: true, target: `enemy:${u.id}`, limit: 1 });
+    expect(result.actors).toHaveLength(1);
+    expect(result.visibleEnemies).toEqual(2);
+    expect(result.subject).toMatchObject({ id: `enemy:${u.id}`, kind: 'skeleton', alive: true });
+    expect(survey(g, { kind: 'horde', minEnemies: 2 })).toHaveLength(1);
+    g.body.inside = 10;
+    expect(inspect(g, cam, { target: 'hero' }).heroVisible).toBe(false);
+    expect(() => inspect(g, cam, { target: 'resident:999999' })).toThrow(/inspect.target/);
+    expect(() => inspect(g, cam, { ...{ unknown: true }, limit: 2 })).toThrow(/inspect.unknown/);
+  });
+
+  test('投影できた主人公にも、木や建物の陰に入る可能性を付ける。住民 ID からも同じ値を取得できる', () => {
+    const g = scene(), cam = camera();
+    applyCamera(g, cam, { target: 'hero' }, 0);
+    const result = inspect(g, cam, { target: `resident:${g.heroRid}` }, { paneHidden: () => true });
+    expect(result.heroVisible).toBe(true);
+    expect(result.hero.screen.occlusion).toBe('possible');
+    expect(result.subject).toMatchObject({ alive: true, screen: result.hero.screen });
+    expect(result.warnings.join()).toMatch(/木か建物/);
+  });
+
+  test('パリィ試写の8方向のうち、遠くの聖堂の塔が手前に来る角度だけ両者の遮りを検出する', () => {
+    const g = scene(), cam = new Camera();
+    cam.w = 640; cam.h = 360;
+    // 照明の遮りを調べる時と同じ関数を使う。描画面や WebGL は作らない。
+    const renderer = Object.assign(Object.create(Renderer.prototype), { cam });
+    const chapel = g.bOf(g.home).find(b => b.type === 'chapel')!;
+    g.body.x = chapel.x + 217;
+    g.body.y = chapel.y + 78;
+    g.spawnUndead('deadknight', g.body.x + 24, g.body.y, -1);
+    for (let angle = 22.5; angle < 360; angle += 45) {
+      applyCamera(g, cam, { target: 'battle', angle, frame: 0.27 }, 0);
+      const result = inspect(g, cam, { visible: true }, renderer);
+      expect(result).toMatchObject({ heroVisible: true, visibleEnemies: 1 });
+      for (const s of [result.hero.screen, result.actors![0].screen]) {
+        if (angle === 247.5) expect(s.blocker).toEqual({ id: `building:${chapel.id}`, kind: 'chapel', samples: 3 });
+        else expect(s.blocker).toBeUndefined();
+      }
+      expect(result.warnings.length > 0).toBe(angle === 247.5);
+    }
+  });
+
+  test('宙に浮く敵はゲーム内の昼夜の時刻ではなく、撮影時刻の姿を追う', () => {
+    const g = scene(), cam = camera();
+    const enemy = g.spawnUndead('wraith', g.body.x + 20, g.body.y, -1);
+    const target = `enemy:${enemy.id}`;
+    for (const t of [0, 0.25, 0.5, 1]) {
+      applyCamera(g, cam, { target }, t);
+      expect(inspect(g, cam, { target }, undefined, t).subject?.screen).toMatchObject({ u: 0.5, v: 0.5 });
+    }
+  });
+});
