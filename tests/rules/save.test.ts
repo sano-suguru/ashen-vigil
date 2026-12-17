@@ -12,6 +12,17 @@ import { newGame, reload, run, teleport, killAll, slayLord, adultOf, campOf } fr
 import { seedWith } from '../helpers/worlds';
 
 describe('保存と読み込み', () => {
+  test('乱数の状態が 0 になった瞬間に保存しても、続きのくじが変わらない', () => {
+    const g = newGame();
+    // mulberry32 が次の一回でちょうど 32 ビットを一周する所から始める。
+    g.rng.state = (-0x6d2b79f5) >>> 0;
+    g.rng.next();
+    expect(g.rng.state).toBe(0);
+    const loaded = reload(g);
+    expect(loaded.rng.state).toBe(g.rng.state);
+    expect(loaded.rng.next()).toBe(g.rng.next());
+  });
+
   test('浄化した場所・打った武具・漁った瓦礫・鍛冶場の段が残る', () => {
     const g = newGame();
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;

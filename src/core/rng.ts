@@ -9,7 +9,8 @@ export class Rng {
     return this.s;
   }
   set state(v: number) {
-    this.s = v >>> 0 || 1;
+    // 途中の状態は 0 にもなるので、初期シードと違って 1 に置き換えない。
+    this.s = v >>> 0;
   }
   /** 0 以上 1 未満。mulberry32。 */
   next(): number {
