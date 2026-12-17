@@ -36,6 +36,15 @@ function encoder(path, { width, height, format, fps, crf }, preview, signal) {
   };
 }
 
+// analyze と撮影直後の報告で、画面の外にある時刻の出来事を同じように区別する。
+export function eventCounts(take) {
+  return {
+    counts: summarize(take.events),
+    beforeFirstFrame: take.leadEvents && summarize(take.leadEvents),
+    afterLastFrame: take.tailEvents && summarize(take.tailEvents),
+  };
+}
+
 export function summary(take, cacheHit = false) {
   const { id, frames, recipe, validation, dir, kind } = take;
   const { width, height, fps } = take.output;
@@ -45,8 +54,7 @@ export function summary(take, cacheHit = false) {
     success: validation.ok, id, scene: recipe.scene.name, kind, cacheHit, count: frames.length, size: [width, height],
     fps: movie ? fps : undefined, duration: movie ? frames.length / fps : undefined,
     times: samples.map(f => f.time), visibleEnemies: samples.map(f => f.visibleEnemies), heroVisible: samples.map(f => f.heroVisible),
-    counts: summarize(take.events), afterLastFrame: take.tailEvents && summarize(take.tailEvents),
-    digest: take.digest, validation, output: join(dir, take.files[0].name),
+    ...eventCounts(take), digest: take.digest, validation, output: join(dir, take.files[0].name),
     sheet: take.sheet ? join(dir, take.sheet) : undefined, manifest: join(dir, 'manifest.json'),
     timing: cacheHit ? undefined : take.timing,
   };
@@ -148,11 +156,14 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     timing.steps += end.steps;
     take.digest = await rt.call('digest');
     const events = await rt.call('events');
-    // 区間より前に成立した分も数え、同じ時刻の二体への命中などを版が変わっても取り違えない。
-    if (focus) take.priorOccurrences = events.filter(e => !e.abstract && !e.setup && e.type === focus.type && e.tick < plan.startTick).length;
-    take.events = events.filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
-    // 出力 fps で最後の標本時刻が変わる。区間内でも最後のコマより後の出来事は検証に含めない。
-    const tail = events.filter(e => e.tick > plan.samples.at(-1) && e.tick < plan.stopTick);
+    const first = plan.samples[0], last = plan.samples.at(-1);
+    // 出来事に先頭を合わせた場合も、発生順は場面の初めから数える。
+    if (focus) take.priorOccurrences = events.filter(e => !e.abstract && !e.setup && e.type === focus.type && e.tick < first).length;
+    take.events = events.filter(e => e.tick >= first && e.tick <= last);
+    // 指定区間のうち、実際に写した先頭より前・末尾より後の出来事は検証に含めない。
+    const lead = events.filter(e => e.tick >= plan.startTick && e.tick < first);
+    const tail = events.filter(e => e.tick > last && e.tick < plan.stopTick);
+    if (lead.length) take.leadEvents = lead;
     if (tail.length) take.tailEvents = tail;
     take.validation = evaluate(take, await inspectMedia(take, rt.signal));
     if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');

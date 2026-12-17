@@ -10,7 +10,8 @@ import { inspect, measure } from './inspect';
 import { sceneChoices } from './scene';
 import { lightTime, type Scene, validateScene } from './stage';
 import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
-import { Timeline, checkTick, HZ, type StillPoint } from './timeline';
+import { Timeline, checkTick, type StillPoint } from './timeline';
+import { HZ, ticks } from '../core/ticks';
 import { validateExpect } from './expect';
 
 interface Mark {
@@ -37,6 +38,7 @@ export class Session {
   private camera!: CameraSpec;
   private pose!: CameraState;
   private playing?: number;
+  private stoppedAt = 0;
   private playError?: Error;
   private ready = false;
   private hud = false;
@@ -270,9 +272,17 @@ export class Session {
       found, peak, timedOut, advanceMs: performance.now() - start };
   }
 
+  /** 再生中は無操作による終了を待つ。再生の終了・中断・失敗はどれも pause を通る。 */
+  playbackIdleMs() {
+    return this.playing == null ? performance.now() - this.stoppedAt : 0;
+  }
+
   pause() {
-    if (this.playing != null) window.clearInterval(this.playing);
-    this.playing = undefined;
+    if (this.playing != null) {
+      window.clearInterval(this.playing);
+      this.playing = undefined;
+      this.stoppedAt = performance.now();
+    }
     return this.info();
   }
 
@@ -283,7 +293,7 @@ export class Session {
     if (!Number.isInteger(repeat) || repeat < 1 || repeat > 100) throw new Error('repeat は 1〜100 回です');
     if (!Number.isFinite(speed) || speed < 0.05 || speed > 60) throw new Error('speed は 0.05〜60 倍です');
     const tick = this.current.state.tick;
-    const stop = tick + Math.round(seconds * HZ);
+    const stop = tick + ticks(seconds);
     let start = performance.now();
     checkTick(stop);
     this.playing = window.setInterval(() => {

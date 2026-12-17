@@ -70,8 +70,16 @@ try {
   const untilParry = await cli(['advance', '--until', 'parry', '--seconds', '2']);
   assert.equal(untilParry.tick, untilParry.found.tick);
   const mid = await cli(['save', 'duel']);
-  // 構文が正しくても実在しない集落を指定したとき、調整中の戦闘とカメラを失わない。
+  // 出力設定を間違えたり、実在しない集落を指定したりしても調整中の戦闘とカメラを失わない。
   const beforeFailure = await cli(['recipe']);
+  for (const request of [
+    ['still', 'holy', '--size', '405x720'], ['preview', 'holy', '--fps', '61'],
+    ['compare', 'holy', '--fx', 'typo'], ['frames', 'title', '--hud'],
+  ]) {
+    await cli(request, false);
+    const current = await cli(['recipe']);
+    for (const key of ['scene', 'tick', 'camera']) assert.deepEqual(current[key], beforeFailure[key]);
+  }
   await cli(['edit', '--set', '{"settlement":999999}'], false);
   const unchanged = await cli(['recipe']);
   for (const key of ['scene', 'tick', 'camera']) assert.deepEqual(unchanged[key], beforeFailure[key]);
@@ -186,6 +194,25 @@ try {
   assert.equal(smooth.counts.parry, 1);
   assert.equal(smooth.afterLastFrame, undefined);
   assert.equal((await cli(['recipe'])).tick, 54);
+  // 先頭のコマを死亡（48）に合わせると、予定の開始時刻（47）に出た敵は出現の検証には使えない。
+  const entrance = { at: 0.78, spawn: { count: 1 } };
+  const short = { name: '先頭', duration: 1, time: 'morning', clearEnemies: true, actions: [entrance, { at: 0.8, die: true }] };
+  const lead = await cli(['preview', JSON.stringify(short), '--event', 'death', '--before', '0.02', '--after', '0.2',
+    '--fps', '15', '--size', '384x216', '--expect', '{"events":["spawn"]}'], false);
+  assert.equal(lead.times[0], 0.8);
+  assert.equal(lead.counts.death, 1);
+  assert.equal(lead.counts.spawn, undefined);
+  assert.equal(lead.beforeFirstFrame.spawn, 1);
+  assert.equal((await cli(['analyze', lead.id])).beforeFirstFrame.spawn, 1);
+  assert.equal((await cli(['analyze', tail.id])).afterLastFrame.parry, 1);
+  assert.equal(json(lead.manifest).leadEvents.find(e => e.type === 'spawn').tick, 47);
+  assert.match((await cli(['verify', lead.id], false)).errors.join(), /spawn/);
+  // 画面に入らなかった一体目も、場面の先頭から数える発生順には含める。
+  const twice = { ...short, actions: [entrance, { at: 0.8, spawn: { count: 1 } }] };
+  const second = await cli(['still', JSON.stringify(twice), '--event', 'spawn', '--occurrence', '2', '--before', '0.02',
+    '--stills', '1', '--size', '384x216']);
+  assert.equal(second.counts.spawn, 1);
+  assert.equal(json(second.manifest).priorOccurrences, 1);
   const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
     { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
   assert.deepEqual(step.results[3].found, step.results[5].found);
@@ -231,6 +258,7 @@ try {
     many.candidates.indexOf(chosen), 2]);
   assert.equal((await cli(['verify', sheet.id])).count, 5);
   assert.equal((await cli(['status'])).running, false);
+  env.CAPTURE_IDLE_MS = '3000';
   const restarted = await cli(['start']);
   assert.notEqual(restarted.pid, first.pid);
   const reusedVillage = await cli(village);
@@ -245,7 +273,15 @@ try {
   assert.equal(restored.mode, 'replay');
   assert.equal(restored.same, true);
   assert.equal(restored.digest, mid.digest);
-  await cli(['stop']);
+  // 無操作の制限より長い再生でも最後まで進み、再生が終わると自動で終了する。
+  await cli(['resume', '--seconds', '0.5', '--speed', '0.1']);
+  await wait(restarted.idleMs + 250);
+  assert.equal((await cli(['status'])).running, true);
+  await until(s => !s.playing);
+  assert.equal((await cli(['status'])).tick, restored.tick + 30);
+  await wait(restarted.idleMs + 500);
+  assert.equal((await cli(['status'])).running, false);
+  env.CAPTURE_IDLE_MS = '600000';
   // reset はブラウザの再起動にも制限時間を適用する。
   env.CAPTURE_TIMEOUT_MS = '30';
   await cli(['start']);

@@ -5,8 +5,8 @@ import { cameraArgs, describe, subset, validate } from './commands.mjs';
 import { villages } from './villages.mjs';
 import { cacheInfo, hash, history, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
 import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
-import { HZ, matchEvents, options, range, schedule, summarize, ticks } from './plan.mjs';
-import { record } from './record.mjs';
+import { HZ, matchEvents, options, range, schedule, ticks } from './plan.mjs';
+import { eventCounts, record } from './record.mjs';
 import { verify } from './verify.mjs';
 import { makeSheet } from './sheet.mjs';
 
@@ -40,11 +40,11 @@ export function timings(start, scene, args, fps, movie, found) {
   return plan;
 }
 
-async function shoot(rt, args) {
+async function shoot(rt, args, output) {
   const original = await rt.call('recipe');
-  const found = args.event ? await locate(rt, args) : undefined;
   const kind = args.cmd;
-  const output = options(kind, args, original.scene);
+  output ??= options(kind, args, original.scene);
+  const found = args.event ? await locate(rt, args) : undefined;
   const movie = kind !== 'still';
   const plan = timings(args.time ?? original.time, original.scene, args, output.fps, movie, found);
   const { scene, camera } = original;
@@ -125,7 +125,7 @@ export async function metadata(args, signal) {
       const take = readTake(args.id);
       if (!take.frames?.length) throw new Error('画像または動画の ID を指定してください');
       const sample = take.frames.filter((_, i) => i % Math.max(1, Math.ceil(take.frames.length / (args.limit ?? 4))) === 0);
-      return { id: take.id, recipe: take.recipe, output: take.output, counts: summarize(take.events), frames: sample,
+      return { id: take.id, recipe: take.recipe, output: take.output, ...eventCounts(take), frames: sample,
         validation: take.validation, manifest: join(take.dir, 'manifest.json') };
     }
   }
@@ -222,7 +222,8 @@ export class Studio {
       });
       return { ...result, sourceChanged, same: result.digest === take.digest };
     }
-    let load;
+    const shooting = ['still', 'preview', 'render', 'frames'].includes(cmd);
+    let load, output;
     const source = args.scene;
     const auto = source == null && cmd !== 'edit' && (args.seed != null || args.set || ['survey', 'benchmark'].includes(cmd))
       && !(await rt.call('info')).scene;
@@ -232,6 +233,8 @@ export class Studio {
         cmd === 'benchmark' ? sceneOf('clash') : { name: 'world', duration: 5 };
       const scene = merge(base, args.set ?? {});
       if (args.seed != null) scene.seed = args.seed;
+      // 出力形式を誤ったときに、別の場面を開いて調整中の時刻や構図を失わない。
+      if (shooting || cmd === 'compare') output = options(cmd, args, scene);
       const previousBase = current && await rt.call('baseCamera');
       load = await loadVariant(rt, scene, args.set, current, previousBase);
       if (cmd === 'load' || cmd === 'edit') return load;
@@ -250,12 +253,12 @@ export class Studio {
     if (cmd === 'survey' && !args.seeds && !args.thumbnails) return survey(rt, args);
     if (cmd === 'search') return bookmark(rt, () => search(rt, args));
     if (cmd === 'survey') return bookmark(rt, () => survey(rt, args));
-    if (['still', 'preview', 'render', 'frames'].includes(cmd)) {
+    if (shooting) {
       const patch = cameraArgs(args);
       const moved = Object.keys(patch).length > 0;
       const run = async () => {
         if (moved) await rt.call('setCamera', patch);
-        return shoot(rt, args);
+        return shoot(rt, args, output);
       };
       // そのままの一枚は、チェックポイントを複製せずに撮れる。
       const single = cmd === 'still' && !moved && ['event', 'time', 'times', 'stills', 'every', 'duration', 'end'].every(k => args[k] == null);

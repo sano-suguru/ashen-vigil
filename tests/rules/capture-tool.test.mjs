@@ -209,6 +209,21 @@ describe('撮影と探索の時刻', () => {
     expect(() => schedule({ start: 0, fps: 60, speed: 6, duration: 110 })).toThrow();
   });
 
+  it('端数が半コマになる区間でも、終了時刻と長さのどちらで指定しても同じコマを撮る', () => {
+    const args = { start: 0.75, fps: 15 };
+    const plan = schedule({ ...args, end: 0.85 });
+    expect(plan).toEqual(schedule({ ...args, duration: 0.1 }));
+    expect(plan.samples).toEqual([45, 49]);
+    expect(schedule({ ...args, end: 0.84999 }).samples).toEqual([45]);
+  });
+
+  it('終点が場面の刻みのちょうど中間でも、終了時刻と長さで進める先がずれない', () => {
+    const args = { start: 0.02, fps: 15 };
+    const plan = schedule({ ...args, end: 0.225 });
+    expect(plan).toEqual(schedule({ ...args, duration: 0.205 }));
+    expect(plan.stopTick).toBe(14);
+  });
+
   it('遅い演出で次の区間の先頭を取り込まない', () => {
     for (const fps of [15, 30, 60]) {
       const plan = schedule({ start: 0, duration: 1, fps, speed: 0.25 });
@@ -543,6 +558,26 @@ it('比較の履歴には実際に撮った場面と時刻が残り、除外し�
     assert.deepEqual(rows('holy'), []);
     assert.equal(rows()[0].scene, undefined);
   `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'history') } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+});
+
+it('一覧の履歴は絞り込み後に残った撮影元と一覧自体の両方で版の違いを知らせる', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { createTake, finishTake, history, sourceVersion } from './tools/capture/files.mjs';
+    const current = sourceVersion();
+    const candidate = (name, source) => ({ recipe: { scene: { name }, time: 1 }, source });
+    const take = { ...createTake('sheet'), source: current, candidates: [
+      candidate('holy', current), candidate('parry', current), candidate('parry', 'old')
+    ] };
+    const changed = scene => history({ kind: 'sheet', scene }).entries[0].sourceChanged;
+    finishTake(take);
+    assert.deepEqual([changed(), changed('parry'), changed('holy')], [true, true, false]);
+    take.source = 'old';
+    finishTake(take);
+    assert.equal(changed('holy'), true);
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'sheet-history') } });
   expect(r.stderr).toBe('');
   expect(r.status).toBe(0);
 });

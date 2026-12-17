@@ -20,9 +20,18 @@ async function stop() {
   await studio?.close();
 }
 
-function expire() {
+function expire(delay = idleMs) {
   clearTimeout(idle);
-  if (idleMs > 0) idle = setTimeout(stop, idleMs);
+  if (!(idleMs > 0)) return;
+  idle = setTimeout(async () => {
+    // 再生は命令が返った後も続く。期限にだけ確認し、ブラウザが応答しなくても終了する。
+    const guard = setTimeout(stop, maxMs);
+    idle = guard;
+    const elapsed = await studio.runtime.call('playbackIdleMs').catch(() => idleMs);
+    if (closing || busy || idle !== guard) return; // 確認中に次の命令が届いた
+    if (elapsed < idleMs) expire(idleMs - elapsed);
+    else await stop();
+  }, delay);
 }
 
 async function reset() {

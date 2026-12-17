@@ -231,16 +231,20 @@ export function history({ kind, scene, limit = 12, offset = 0 } = {}) {
       if (saved && (m.version !== version || !m.recipe?.scene?.name)) throw new Error('保存点の版か条件が不明です');
       // 比較の recipe は試す前の場面。実際に残った候補だけを調べ、同じ瞬間の別角度はまとめる。
       const moments = [];
-      for (const recipe of m.candidates?.map(c => c.recipe) ?? [m.recipe]) {
+      let sourceChanged = m.source !== source;
+      for (const candidate of m.candidates ?? [m]) {
+        const { recipe } = candidate;
         const name = recipe?.scene?.name;
         if (!name || (scene && name !== scene)) continue;
+        // 新しく作った一覧にも旧版の画像が混ざる。時刻が同じでも撮影元の版は一つずつ見る。
+        if ((candidate.source ?? m.source) !== source) sourceChanged = true;
         if (!moments.some(v => v.scene === name && v.time === recipe.time)) moments.push({ scene: name, time: recipe.time });
       }
       if (scene && !moments.length) continue;
       if (moments.length > 1) row.moments = moments;
       if (moments.length && moments.every(v => v.scene === moments[0].scene)) row.scene = moments[0].scene;
       if (moments.length && moments.every(v => v.time === moments[0].time)) row.time = moments[0].time;
-      Object.assign(row, { sourceChanged: m.source !== source,
+      Object.assign(row, { sourceChanged,
         okAtCapture: m.validation?.ok, bytes: m.files?.reduce((sum, f) => sum + f.bytes, 0) });
     } catch {
       if (scene) continue;

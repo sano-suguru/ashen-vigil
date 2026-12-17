@@ -1,7 +1,7 @@
 // 出力の時間を先に決め、各コマに対応する 60 Hz の時刻だけを描く。fps ごとの丸め誤差を積み重ねない。
-export const HZ = 60;
+import { HZ, roundFrame, ticks } from '../../src/core/ticks.ts';
+export { HZ, ticks };
 export const MAX_TIME = 600;
-export const ticks = seconds => Math.round(seconds * HZ);
 
 export function range(value, key, min, max, int = false) {
   if (!Number.isFinite(value) || value < min || value > max || (int && !Number.isInteger(value))) {
@@ -74,7 +74,7 @@ export function schedule({ start, duration, end, fps, speed, every, stills }) {
     duration = rate.toVideo(end) - base;
   }
   range(duration, 'duration', 1 / HZ - 1e-9, MAX_TIME);
-  const count = Math.max(1, Math.round(duration * fps));
+  const count = Math.max(1, roundFrame(duration * fps));
   const stop = rate.toSource(base + duration);
   range(stop, '終了時刻', start, MAX_TIME + 1e-8);
   const startTick = ticks(start), stopTick = ticks(stop);
