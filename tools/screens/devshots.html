@@ -381,6 +381,25 @@ if (view === 'stack') {
     text(`${p}${f}`, 40 + i * 175, 340, DIM);
     for (let d = 0; d < 4; d++) put(undeadSprite('werewolf', d, p, f), 90 + i * 175, 540 + d * 220);
   });
+} else if (view === 'famished') {
+  // 飢えの獣（設計書 §51）：騎士・人狼と並べた大きさ（ゲームと同じ倍率）、姿ごとの 4 つの向き、骸を食べて腹が垂れた姿。
+  const z = 4, BIG = 1.8; // BIG は renderer.ts の FAMISHED_SCALE と同じ
+  size(1800, 1500);
+  text('飢えの獣：大きさの比べ（騎士・人狼）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k = 1) => sp.tile.draw(ctx, x - sp.ax * z * k, y - sp.ay * z * k, sp.tile.width * z * k, sp.tile.height * z * k);
+  const beast = (d, p, f, fed = 0) => F.famishedFigure(STEP[d], p, f, fed);
+  put(knightSprite('shield', 0, 'idle', 0), 100, 330);
+  put(undeadSprite('werewolf', 2, 'walk', 0), 230, 330);
+  put(beast(2, 'walk', 0), 560, 330, BIG);
+  put(beast(2, 'walk', 0, 4), 1000, 330, BIG);
+  put(beast(0, 'walk', 0), 1400, 330, BIG);
+  text('騎士・人狼・獣（右向き）・骸を四つ食べた獣・獣（前）', 24, 360);
+  const poses = [['walk', 1], ['attack', 0], ['attack', 1], ['attack', 2], ['guard', 0], ['chain', 0], ['chain', 1], ['stagger', 0], ['down', 0]];
+  const zz = 1.9, putS = (sp, x, y) => sp.tile.draw(ctx, x - sp.ax * zz * BIG, y - sp.ay * zz * BIG, sp.tile.width * zz * BIG, sp.tile.height * zz * BIG);
+  poses.forEach(([p, f], i) => {
+    text(`${p}${f}`, 30 + i * 195, 400, DIM);
+    for (let d = 0; d < 4; d++) putS(beast(d, p, f), 100 + i * 195, 540 + d * 240);
+  });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;
