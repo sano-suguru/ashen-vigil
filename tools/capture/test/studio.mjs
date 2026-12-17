@@ -75,6 +75,8 @@ try {
   for (const request of [
     ['still', 'holy', '--size', '405x720'], ['preview', 'holy', '--fps', '61'],
     ['compare', 'holy', '--fx', 'typo'], ['frames', 'title', '--hud'],
+    ['preview', 'holy', '--speed', '0'], ['preview', 'holy', '--duration', '-1'],
+    ['still', 'holy', '--times', '1,0'], ['still', 'holy', '--target', 'enemy:999999'],
   ]) {
     await cli(request, false);
     const current = await cli(['recipe']);
@@ -207,6 +209,14 @@ try {
   assert.equal((await cli(['analyze', tail.id])).afterLastFrame.parry, 1);
   assert.equal(json(lead.manifest).leadEvents.find(e => e.type === 'spawn').tick, 47);
   assert.match((await cli(['verify', lead.id], false)).errors.join(), /spawn/);
+  // 同じ区間の30 fps は出現を含み、15 fps に替えると最初のコマより前に移る。
+  const leading = await cli(['render', JSON.stringify(short), '--event', 'death', '--before', '0.035', '--after', '0.2', '--size', '320x180']);
+  assert.equal(leading.counts.spawn, 1);
+  // 場面の既定の長さを越えて見つけた出来事を、光を替えても同じ時刻に撮る。
+  await cli(['load', JSON.stringify({ ...short, duration: 0.2, light: 'dusk' })]);
+  const late = await cli(['find', '--event', 'death', '--seconds', '1']);
+  const lights = await cli(['compare', '--event', 'death', '--lights', 'dusk,noon,dusk', '--size', '320x180']);
+  assert.deepEqual(lights.candidates.map(c => c.time), [late.found.time, late.found.time, late.found.time]);
   // 画面に入らなかった一体目も、場面の先頭から数える発生順には含める。
   const twice = { ...short, actions: [entrance, { at: 0.8, spawn: { count: 1 } }] };
   const second = await cli(['still', JSON.stringify(twice), '--event', 'spawn', '--occurrence', '2', '--before', '0.02',
@@ -233,14 +243,17 @@ try {
   writeFileSync(script, JSON.stringify(await cli(['recipe', again.id])));
   assert.equal((await cli(['batch', script])).results[1].digest, again.digest);
   // 読めない記録が混じっても前後の素材を撮り直し、撮影の成否と再現の判定を別に返す。
-  const recheck = await run(process.execPath, ['tools/capture/examples/recheck.mjs', one.id, 'missing', master.id],
+  const recheck = await run(process.execPath, ['tools/capture/examples/recheck.mjs', one.id, 'missing', master.id, leading.id],
     { cwd: root, env, timeout: 340000 }).catch(error => error);
   assert.equal(recheck.code, 1);
   const report = JSON.parse(recheck.stdout);
   assert.equal(report.success, false);
-  assert.deepEqual(report.results.map(r => r.success), [true, false, true]);
-  assert.deepEqual(report.sheets[0].originals, [one.id, master.id]);
-  assert.equal((await cli(['verify', report.sheets[0].id])).count, 4);
+  assert.deepEqual(report.results.map(r => r.success), [true, false, true, true]);
+  assert.deepEqual(report.sheets[0].originals, [one.id, master.id, leading.id]);
+  assert.equal((await cli(['verify', report.sheets[0].id])).count, 6);
+  const lower = report.results[3];
+  assert.equal((await cli(['analyze', lower.id])).beforeFirstFrame.spawn, 1);
+  assert.ok(lower.same && lower.sameTimes && lower.sameEvents);
   assert.equal(report.results[2].sameEvents, true);
   assert.deepEqual(report.results[2].ticks, [untilParry.tick, untilParry.tick]);
   assert.deepEqual(readFileSync(master.output), backup);

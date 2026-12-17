@@ -4,7 +4,7 @@ import { send } from '../client.mjs';
 import { readTake } from '../files.mjs';
 
 function events(take) {
-  return [...take.events, ...(take.tailEvents ?? [])].filter(e => !e.setup && !e.abstract);
+  return [...(take.leadEvents ?? []), ...take.events, ...(take.tailEvents ?? [])].filter(e => !e.setup && !e.abstract);
 }
 
 function nearest(take, tick) {

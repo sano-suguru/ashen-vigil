@@ -47,14 +47,15 @@ export function checkEvent(rt, name) {
   if (name != null && !rt.capabilities.events.includes(name)) throw new Error(`未知の出来事「${name}」です。 ${rt.capabilities.events.join(', ')}`);
 }
 
-export async function locate(rt, args, optional = false) {
+export async function locate(rt, args, optional = false, throughTick = 0) {
   checkEvent(rt, args.event);
   const at = range(args.occurrence ?? 1, 'occurrence', 1, 10000, true);
   const match = async () => matchEvents(await rt.call('events'), args)[at - 1];
   let found = await match();
   if (!found) {
     const { scene, tick } = await rt.call('recipe');
-    if (tick < ticks(scene.duration)) await rt.call('seek', ticks(scene.duration));
+    const end = Math.max(ticks(scene.duration), throughTick);
+    if (tick < end) await rt.call('seek', end);
     found = await match();
   }
   if (!found && !optional) throw new Error(`${args.event} が ${at} 回見つかりません。search で配置か入力を変えてください`);
@@ -164,7 +165,8 @@ async function shootCandidates(rt, args, list, take) {
         current = scene;
       }
       if (args.event && !eventChecked) {
-        tick = (await locate(rt, args, true))?.tick;
+        // 照明などを替えて履歴が消えても、尺を越えて選んだ時点までは各候補で探す。
+        tick = (await locate(rt, args, true, recipe.tick))?.tick;
         eventChecked = true;
         if (tick !== undefined) await rt.call('seek', 0);
       }

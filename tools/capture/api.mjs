@@ -192,7 +192,20 @@ export class Studio {
         return { count: events.length, events: events.slice(0, args.limit ?? 20) };
       }
     }
-    await rt.call('pause');
+    const info = await rt.call('pause');
+    // 別の場面を開いてからでないと分からない失敗もある。切り替える前の時刻・構図は条件だけ退避し、
+    // 例外の時だけ戻す。素材の検査結果（success: false）は原因を調べられるようにその場面に残す。
+    const switching = args.scene != null || args.seed != null || args.set || args.scenes || ['pick', 'restore', 'replay'].includes(cmd);
+    const previous = switching && info.scene && !info.playError && await rt.call('recipe');
+    try { return await this.#operate(args); }
+    catch (error) {
+      if (previous && rt.healthy) await visit(rt, previous);
+      throw error;
+    }
+  }
+
+  async #operate(args) {
+    const rt = this.runtime, { cmd } = args;
     if (cmd === 'save') {
       const path = saveFile(args.name);
       const { saveMs, ...recipe } = await rt.call('save', args.name);
