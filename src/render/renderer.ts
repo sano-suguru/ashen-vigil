@@ -1,3 +1,6 @@
+import { masks, figures, shades, type Tile } from './atlas';
+import { clearFigures } from '../art/figures';
+import { resetBakes } from './stack';
 // 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、灯り、天候。
 // 3 つの層に分けて描く。
 //   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
@@ -15,7 +18,6 @@ import { hash2 as seedHash } from '../core/rng';
 import { ashAt, dustAt, LANE_MEAN, prepareAirborne } from './airborne';
 import { SnowPrints, type Walker, type Feet } from './prints';
 import { MAX_FALL, getBaked, bakedFor, beginBakeFrame, type Baked, type PaneMask, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, fallingRuin, bakedFall, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel, shadeMask, hasShadeMask, clearShadeMasks, SCORCHED } from './stack';
-import { GLOW_ALPHA } from '../art/stack/kit';
 import { treeVariant, GATE_POST, pieceVariant } from '../art/models';
 import { Drift, type DrawBranch } from './drift';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
@@ -36,7 +38,7 @@ import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
 import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
-import { figureShadow } from './figshadow';
+import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
 import { knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -462,15 +464,10 @@ export class Renderer {
   /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
   private bridgesShown: readonly LiftBridge[] = [];
   private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
-  /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
-  private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-  private unmarkedNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-  private undeadNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-  private undeadGlowNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   /** いま描いている絵が、闇の中で縁と目の見える死者か（drawUndead の間だけ立つ。仕上げの post.ts が面の向きの絵の印で見分ける）。 */
   private figFoe = false;
-  private emergeCasts = new WeakMap<HTMLCanvasElement, Map<string, Sprite>>();
-  private canvasIds = new WeakMap<HTMLCanvasElement, number>();
+  private emergeCasts = new WeakMap<Tile, Map<string, Sprite>>();
+  private canvasIds = new WeakMap<Tile, number>();
   private nextCanvasId = 0;
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
   private shadeLights: number[] = [];
@@ -522,13 +519,13 @@ export class Renderer {
   private cutHero = false;
   /** このフレームに描いた主人公の絵と画面の四角（抜く形）。 */
   /** clip：描いた時に場面を切り抜いていた形（台・壁の上で胸壁より下を描かない時。clipAloft）。抜く形にも同じ切り抜きを当てる。 */
-  private heroParts: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
+  private heroParts: { src: Tile; dx: number; dy: number; dw: number; dh: number; clip: Path2D | null }[] = [];
   /** clipAloft で場面を切り抜いている間の形（unclipAloft で外す）。 */
   private aloftClip: Path2D | null = null;
   /** いま描いている人物の、手前の台に隠れた所の上の端（buryEdge の折れ線）。隠れていなければ null。 */
   private buryCut: number[] | null = null;
   /** 主人公の姿ごとの抜き型（heroCut）。 */
-  private heroCuts = new WeakMap<HTMLCanvasElement, { fade: HTMLCanvasElement; solid: HTMLCanvasElement }>();
+  private heroCuts = new WeakMap<Tile, { fade: Tile; solid: Tile }>();
   private holeCv: HTMLCanvasElement | null = null;
   /** 物の裏に隠れた人物の輪郭（設計書 §10）。このフレームで描いた人物（輪郭を出す者）と、その後に描いた背の高い物で人物にかかった物。 */
   private figs: XrayFig[] = [];
@@ -545,7 +542,7 @@ export class Renderer {
   /** いま描いている物が、人物を隠す背の高い物か。 */
   private occluding = false;
   /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
-  private xraySprites = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+  private xraySprites = new WeakMap<Tile, Map<string, Tile>>();
   private frameDk = 0;
   /** このフレームの天気の重み（移る途中は前の天気と混ぜる。§49）。 */
   private wxw: Record<Weather, number> = { clear: 1, cloudy: 0, rain: 0, storm: 0, snow: 0, fog: 0 };
@@ -687,7 +684,14 @@ export class Renderer {
 
   setWorld(g: Game): void {
     this.ground?.dispose();
-    this.post?.surfaces.reset();
+    resetBakes(this.post?.gl);
+    clearFigures();
+    dotEllipses.clear();
+    clearFigureShadows();
+    this.beginXray();
+    this.castBy = new WeakMap();
+    this.shadowLook = '';
+    for (const d of [this.shadowDraws, this.shadowDrawn, this.figDraws]) d.cvs.length = 0;
     this.flowKey = this.sheenKey = this.lightKey = '';
     this.ground = new Ground(g.world, this.post?.gl);
     // 灰の荒野の広がりの地図も、ここで作っておく（最初に灰を描くフレームで作ると、そのフレームが重い）。
@@ -2268,7 +2272,7 @@ export class Renderer {
       sc.setTransform(1, 0, 0, 1, 0, 0);
       sc.imageSmoothingEnabled = false;
       const r = draws.rect;
-      for (let i = 0; i < draws.cvs.length; i++) sc.drawImage(draws.cvs[i], r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
+      for (let i = 0; i < draws.cvs.length; i++) draws.cvs[i].draw(sc, r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
       if (draws.cliff) this.ground!.drawCliffShade(sc, this.cam.matrix(), cliffView, draws.crect);
       this.shadowBoxes = shadowBoxes(draws.crect.length ? r.concat(draws.crect) : r, W, H, SHADOW_TILE * this.dpr);
       this.shadowLook = look;
@@ -2302,7 +2306,7 @@ export class Renderer {
       // 人物の影は物の影より濃く重ねる。写しは人物の濃さで場面に重ねるので、物の影は写しへ薄めて写す。
       // 物の影の中にいる人物の影は、物の影の分だけ先に抜いておき、物の影と重なっても濃くならないようにする。
       const fr = figs.rect;
-      for (let i = 0; i < figs.cvs.length; i++) wc.drawImage(figs.cvs[i], fr[i * 4], fr[i * 4 + 1], fr[i * 4 + 2], fr[i * 4 + 3]);
+      for (let i = 0; i < figs.cvs.length; i++) figs.cvs[i].draw(wc, fr[i * 4], fr[i * 4 + 1], fr[i * 4 + 2], fr[i * 4 + 3]);
       if (figs.cvs.length) {
         wc.globalCompositeOperation = 'destination-out';
         for (let i = 0; i < figs.cvs.length; i++) {
@@ -2437,7 +2441,7 @@ export class Renderer {
       }
     }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
-    const cv = sh.canvas(sun.nearA, sun.farA);
+    const cv = sh.tile(sun.nearA, sun.farA);
     const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = cv.width * k, rh = cv.height * k;
     // 物を集める範囲は画面より広く、その影の多くは画面にかからない（描くと影の絵を描き直すたびに重い）。
     if (this.offCanvas(rx, ry, rw, rh)) return;
@@ -2470,9 +2474,9 @@ export class Renderer {
     const sun = this.frameSun;
     const sh = figureShadow(c.sp, sun.unit[0], sun.unit[1]);
     const s = this.cam.toScreen(x + c.ox, y + c.oy, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * c.scale;
-    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = sh.canvas.width * k, rh = sh.canvas.height * k;
+    const rx = Math.round(s.x - sh.ax * k), ry = Math.round(s.y - sh.ay * k), rw = sh.tile.width * k, rh = sh.tile.height * k;
     if (this.offCanvas(rx, ry, rw, rh)) return;
-    this.figDraws.cvs.push(sh.canvas);
+    this.figDraws.cvs.push(sh.tile);
     this.figDraws.rect.push(rx, ry, rw, rh);
   }
 
@@ -2518,7 +2522,7 @@ export class Renderer {
           const kz = this.cam.zoom * cast.scale, fs = this.cam.toScreen(x + cast.ox, y + cast.oy, deckLift(this.bridgesShown, x, y));
           ctx.imageSmoothingEnabled = false;
           ctx.globalAlpha = Math.min(0.5, 0.6 * k);
-          ctx.drawImage(sh.canvas, Math.round(fs.x - sh.ax * kz), Math.round(fs.y - sh.ay * kz), sh.canvas.width * kz, sh.canvas.height * kz);
+          sh.tile.draw(ctx, Math.round(fs.x - sh.ax * kz), Math.round(fs.y - sh.ay * kz), sh.tile.width * kz, sh.tile.height * kz);
           ctx.globalAlpha = 1;
           lit = Math.max(lit, Math.min(1, k * 1.5));
           continue;
@@ -2529,7 +2533,7 @@ export class Renderer {
         const dot = dotEllipse(len * 0.6, r * 0.55, ang), z = this.cam.zoom;
         ctx.imageSmoothingEnabled = false;
         ctx.globalAlpha = 0.32 * k;
-        ctx.drawImage(dot, Math.round(ex.x - (dot.width / 2) * z), Math.round(ex.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+        dot.draw(ctx, Math.round(ex.x - (dot.width / 2) * z), Math.round(ex.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
         ctx.globalAlpha = 1;
       }
     }
@@ -2540,7 +2544,7 @@ export class Renderer {
     const z = this.cam.zoom;
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = a;
-    ctx.drawImage(dot, Math.round(s.x - (dot.width / 2) * z), Math.round(s.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
+    dot.draw(ctx, Math.round(s.x - (dot.width / 2) * z), Math.round(s.y - (dot.height / 2) * z), dot.width * z, dot.height * z);
     ctx.globalAlpha = 1;
   }
 
@@ -3028,7 +3032,7 @@ export class Renderer {
     const ctx = this.ctx, k = this.cam.zoom;
     const s = this.cam.toScreen(c.x, c.y, 0);
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
-    const b = opaqueBounds(sp.canvas);
+    const b = opaqueBounds(sp.tile);
     // 体の地面に触れている辺り（絵の下寄り）を中心に、体より 3 画素外を囲む。
     const cx = (b.x0 + b.x1) / 2, cy = b.y0 + (b.y1 - b.y0) * 0.6;
     const rx = (b.x1 - b.x0) / 2 + 3, ry = Math.max(3, (b.y1 - b.y0) / 2 + 1.5);
@@ -3487,7 +3491,7 @@ export class Renderer {
     if (holed) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) {
-        this.drawHoled(b.normal, dx, dy, dw, dh, alpha, lean, by, 'normal', true, b);
+        this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, 'normal', true, b);
         // drawNormal を通らないので、目印より手前の物として、ここで目印の形から抜く。
         if (alpha >= 0.5 && this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
           this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, 'erase', true, b);
@@ -3496,7 +3500,7 @@ export class Renderer {
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b, panes);
       return;
     }
-    if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha, b);
+    if (!flat) this.drawNormal(b, dx, dy, dw, dh, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
@@ -3518,13 +3522,13 @@ export class Renderer {
   /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。
    * 向きは透けぐあいで混ぜない。混ぜると下の向きとの間の、どちらでもない向きになり、人物の目印（post.ts の isFigure）も外れて、
    * 避けている間の主人公（0.7）に日と月の光がかかり縁の光が消える。半分より濃ければ物の向き、薄ければ下の向きのまま。 */
-  private drawNormal(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha = 1, part?: Baked): void {
+  private drawNormal(src: Baked | Tile, dx: number, dy: number, dw: number, dh: number, alpha = 1, mark: 'person' | 'dead' | 'plain' | 'eyes' = 'person'): void {
     if (!this.normalsOn || this.ctx !== this.sctx || alpha < 0.5) return;
     const surfaces = this.post!.surfaces;
-    surfaces.draw(src, dx, dy, dw, dh, 'normal', part);
+    surfaces.draw(src, dx, dy, dw, dh, 'normal', mark);
     if (this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
       // 目印より手前に描いた物は、目印の形から抜く（手前の木や人まで明るくしないように）。
-      surfaces.draw(src, dx, dy, dw, dh, 'erase', part);
+      surfaces.draw(src, dx, dy, dw, dh, 'erase', mark);
     }
   }
 
@@ -3595,7 +3599,7 @@ export class Renderer {
     const shape = p.target('mark', this.layerW, this.layerH);
     p.surfaces.markTarget(shape);
     this.markShape = shape.tex;
-    p.surfaces.draw(cv, dx, dy, W, H, 'mark', undefined, true, this.markA);
+    p.surfaces.draw(cv, dx, dy, W, H, 'mark', undefined, this.markA);
     this.markRects.push(dx, dy, dx + dw, dy + dh);
   }
 
@@ -3604,24 +3608,6 @@ export class Renderer {
     const r = this.markRects;
     for (let k = 0; k < r.length; k += 4) if (x0 < r[k + 2] && x1 > r[k] && y0 < r[k + 3] && y1 > r[k + 1]) return true;
     return false;
-  }
-
-  /** 人物の面の向きの絵：姿の形を、手前やや上を向いた向きで塗る（灯りが手前にあれば照らされ、奥にあれば影になる）。 */
-  private spriteNormal(src: HTMLCanvasElement): HTMLCanvasElement {
-    let c = this.spriteNormals.get(src);
-    if (c) return c;
-    c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
-    const x = c.getContext('2d')!;
-    x.drawImage(src, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    // 手前 0.6・上 0.8 ほど。積み重ねの絵の面の向き（側面は上が 0.58 まで、上面は真上）とは重ならない値にして、
-    // 仕上げで「人物の画素」を見分ける目印にもする（post.ts の isFigure）。
-    x.fillStyle = 'rgb(128,204,230)';
-    x.fillRect(0, 0, c.width, c.height);
-    this.spriteNormals.set(src, c);
-    return c;
   }
 
   // ---- 物の裏の人物（設計書 §10） ----
@@ -3637,17 +3623,17 @@ export class Renderer {
 
   /** 姿の輪郭の絵（姿ごと・色ごとに一度だけ作る）：姿の外側の縁を XRAY_EDGE、中を XRAY_FILL の濃さで一色に塗る（edgeOnly なら縁だけ）。
    * 姿と同じ細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の 1 画素の太さ。絵の画素より細い線は、ドット絵の上に重ねた別の線に見える）。 */
-  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean): HTMLCanvasElement {
+  private xraySprite(src: Tile, col: string, edgeOnly: boolean): Tile {
     let m = this.xraySprites.get(src);
     if (!m) this.xraySprites.set(src, (m = new Map()));
     const key = `${col}/${edgeOnly ? 'e' : 'f'}`;
     let c = m.get(key);
-    if (c) return c;
+    if (c?.touch()) return c;
     const W = src.width + 2, H = src.height + 2;
     const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; const x = v.getContext('2d')!; x.imageSmoothingEnabled = false; return { v, x }; };
     // 姿の形を一色で。
     const shape = mk();
-    shape.x.drawImage(src, 1, 1);
+    src.draw(shape.x, 1, 1);
     shape.x.globalCompositeOperation = 'source-in';
     shape.x.fillStyle = col;
     shape.x.fillRect(0, 0, W, H);
@@ -3660,12 +3646,13 @@ export class Renderer {
     if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
     out.x.globalAlpha = XRAY_EDGE;
     out.x.drawImage(edge.v, 0, 0);
-    c = out.v;
+    c = masks.allocate(W, H);
+    c.paint(ctx => ctx.drawImage(out.v, 0, 0));
     m.set(key, c);
     return c;
   }
 
-  private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
+  private xrayFigure(src: Tile, dx: number, dy: number, dw: number, dh: number): void {
     // 輪郭の絵の余白（姿の 1 画素）の分だけ広げた四角で覚える。
     const px = dw / src.width, py = dh / src.height;
     const bury = this.buryCut;
@@ -3740,7 +3727,7 @@ export class Renderer {
       if (!any) continue;
       // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：抜いた所から本当の姿が見えている）。
       x.globalCompositeOperation = 'source-in';
-      x.drawImage(this.xraySprite(p.src, p.tint, p.hero), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      this.xraySprite(p.src, p.tint, p.hero).draw(x, p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
       o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
@@ -3770,11 +3757,11 @@ export class Renderer {
    * 抜いた所のすぐ外で物が元の濃さに戻ると、主人公を物の上に貼ったように見えるので、まわりをなじませる。
    * solid（面の向きの絵に使う。混ぜない絵なので濃さを持たない）：姿を 1 画素広げた所をすっかり抜く。
    */
-  private heroCut(src: HTMLCanvasElement): { fade: HTMLCanvasElement; solid: HTMLCanvasElement } {
+  private heroCut(src: Tile): { fade: Tile; solid: Tile } {
     let c = this.heroCuts.get(src);
-    if (c) return c;
+    if (c?.fade.touch() && c.solid.touch()) return c;
     const sw = src.width, sh = src.height, M = HERO_FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M;
-    const a = src.getContext('2d')!.getImageData(0, 0, sw, sh).data;
+    const a = src.read().data;
     // 姿の画素からのいちばん近い距離（縦横 1・斜め √2 の歩みで測る。行き帰りの 2 回なめる）。
     const d = new Float32Array(W * H).fill(Infinity);
     for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (a[(y * sw + x) * 4 + 3] > 0) d[(y + M) * W + x + M] = 0;
@@ -3803,10 +3790,8 @@ export class Renderer {
         }
         d[i] = v;
       }
-    const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; return v; };
-    const fade = mk(), solid = mk();
-    const fx = fade.getContext('2d')!, sx = solid.getContext('2d')!;
-    const fi = fx.createImageData(W, H), si = sx.createImageData(W, H);
+    const fade = masks.allocate(W, H), solid = masks.allocate(W, H);
+    const fi = fade.image(), si = solid.image();
     for (let i = 0; i < W * H; i++) {
       const k = d[i];
       // 斜めの隣（√2）までを「1 画素広げた所」に入れる。
@@ -3814,8 +3799,8 @@ export class Renderer {
       fi.data[i * 4 + 3] = Math.round(255 * (near ? 1 - HERO_VEIL : k < HERO_FADE_PX + 1 ? HERO_FADE * (1 - (k - 1) / HERO_FADE_PX) : 0));
       si.data[i * 4 + 3] = near ? 255 : 0;
     }
-    fx.putImageData(fi, 0, 0);
-    sx.putImageData(si, 0, 0);
+    fade.put(fi);
+    solid.put(si);
     c = { fade, solid };
     this.heroCuts.set(src, c);
     return c;
@@ -3841,7 +3826,8 @@ export class Renderer {
     c.clearRect(0, 0, W, H);
     c.imageSmoothingEnabled = false;
     c.globalAlpha = alpha;
-    if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
+    if (out === 'normal') c.fillRect(dx - ox, dy - oy, dw, dh);
+    else if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
     else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
     // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
@@ -3859,12 +3845,13 @@ export class Renderer {
       const px = p.dw / p.src.width, py = p.dh / p.src.height, cut = this.heroCut(p.src);
       // 胸壁に隠れて描かなかった体の所は抜かない（抜くと、見えない脚の形に手前の物が欠ける）。
       if (p.clip) { c.save(); c.clip(p.clip); }
-      c.drawImage(clear ? cut.solid : cut.fade, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
+      (clear ? cut.solid : cut.fade).draw(c, p.dx - M * px, p.dy - M * py, p.dw + 2 * M * px, p.dh + 2 * M * py);
       if (p.clip) c.restore();
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
-    if (typeof out === 'string') this.post!.surfaces.draw(cv, ox, oy, W, H, out, undefined, true);
+    if (out === 'normal') this.post!.surfaces.draw(part!, dx, dy, dw, dh, out, undefined, 1, cv);
+    else if (out === 'erase') this.post!.surfaces.draw(cv, ox, oy, W, H, out);
     else out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
   }
 
@@ -4137,14 +4124,14 @@ export class Renderer {
   /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。bz は台に隠れる切り口を測る高さ（drawSprite と同じ、水に沈めない高さ）。 */
   private drawRim(sp: Sprite, x: number, y: number, z: number, bz: number, scale: number, alpha = 1, color?: string): void {
     const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
-    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
-    const rim = rimOf(sp.canvas, color), o = Math.max(1, Math.round(k));
+    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.tile.width * k, h = sp.tile.height * k;
+    const rim = rimOf(sp.tile, color), o = Math.max(1, Math.round(k));
     // 手前の持ち上がった台に隠れた下の方には、縁も描かない（drawSprite と同じ切り口で。縁は一画素外へはみ出すので、その分広く測る）。
-    const edge = this.cam.buryEdge(x, y, bz, Math.max(sp.ax, sp.canvas.width - sp.ax) * k + o);
+    const edge = this.cam.buryEdge(x, y, bz, Math.max(sp.ax, sp.tile.width - sp.ax) * k + o);
     if (edge) this.clipAbove(edge);
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 0.7 * alpha;
-    for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(rim, dx + i * o, dy + j * o, w, h);
+    for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) rim.draw(ctx, dx + i * o, dy + j * o, w, h);
     ctx.globalAlpha = 1;
     if (edge) this.unclip();
   }
@@ -4153,7 +4140,7 @@ export class Renderer {
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
     // 手前の持ち上がった台に隠れる下の方は描かず、隠れた所は輪郭で見せる（xrayFigure）。
     // 橋の床の上に立つ者は、床の高さから測る（足元の地面から測ると、床より低い所で切られて、切り口の輪郭が出る）。
-    const edge = this.cam.buryEdge(x, y, z + deckLift(this.bridgesShown, x, y), (sp.canvas.width - sp.ax > sp.ax ? sp.canvas.width - sp.ax : sp.ax) * this.cam.zoom * scale);
+    const edge = this.cam.buryEdge(x, y, z + deckLift(this.bridgesShown, x, y), (sp.tile.width - sp.ax > sp.ax ? sp.tile.width - sp.ax : sp.ax) * this.cam.zoom * scale);
     if (edge) {
       this.buryCut = edge;
       this.clipAbove(edge);
@@ -4180,7 +4167,7 @@ export class Renderer {
     this.figTint = tint; this.normalsOn = was;
     if (was && ctx === this.sctx) {
       this.post!.surfaces.clips.push(path);
-      this.drawNormal(this.figFoe ? this.undeadNormal(sp.canvas, false) : this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, alpha);
+      this.drawNormal(sp.tile, Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.tile.width * k, sp.tile.height * k, alpha, this.figFoe ? 'eyes' : 'plain');
       this.post!.surfaces.clips.pop();
     }
     ctx.restore();
@@ -4192,23 +4179,23 @@ export class Renderer {
    */
   private emergeCast(sp: Sprite, sink: number, soil: Sprite[]): Sprite {
     const body = sp.body ?? sp, s = Math.round(sink);
-    let byBody = this.emergeCasts.get(body.canvas);
-    if (!byBody) { byBody = new Map(); this.emergeCasts.set(body.canvas, byBody); }
-    const key = `${s}:${soil.map((m) => this.canvasId(m.canvas)).join(',')}`;
+    let byBody = this.emergeCasts.get(body.tile);
+    if (!byBody) { byBody = new Map(); this.emergeCasts.set(body.tile, byBody); }
+    const key = `${s}:${soil.map((m) => this.canvasId(m.tile)).join(',')}`;
     const hit = byBody.get(key);
-    if (hit) return hit;
-    const parts = [{ c: body.canvas, ax: body.ax, ay: body.ay - s }, ...soil.map((m) => ({ c: m.canvas, ax: m.ax, ay: m.ay }))];
+    if (hit?.tile.touch()) return hit;
+    const parts = [{ c: body.tile, ax: body.ax, ay: body.ay - s }, ...soil.map((m) => ({ c: m.tile, ax: m.ax, ay: m.ay }))];
     let x0 = 0, x1 = 1, y0 = -1;
     for (const p of parts) { x0 = Math.min(x0, -p.ax); x1 = Math.max(x1, p.c.width - p.ax); y0 = Math.min(y0, -p.ay); }
-    const cv = document.createElement('canvas');
-    cv.width = x1 - x0; cv.height = -y0;
-    const x = cv.getContext('2d')!;
-    for (const p of parts) x.drawImage(p.c, -x0 - p.ax, -y0 - p.ay);
-    const out: Sprite = { canvas: cv, ax: -x0, ay: -y0 };
+    const tile = figures.allocate(x1 - x0, -y0);
+    tile.paint(x => {
+      for (const p of parts) p.c.draw(x, -x0 - p.ax, -y0 - p.ay);
+    });
+    const out: Sprite = { tile, ax: -x0, ay: -y0 };
     byBody.set(key, out);
     return out;
   }
-  private canvasId(c: HTMLCanvasElement): number {
+  private canvasId(c: Tile): number {
     let id = this.canvasIds.get(c);
     if (id == null) this.canvasIds.set(c, (id = this.nextCanvasId++));
     return id;
@@ -4221,50 +4208,7 @@ export class Renderer {
     this.figTint = null; this.normalsOn = false;
     this.drawSpriteAt(sp, s.x, s.y, k, 1, false);
     this.figTint = tint; this.normalsOn = was;
-    if (was && this.ctx === this.sctx) this.drawNormal(this.unmarkedNormal(sp.canvas), Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.canvas.width * k, sp.canvas.height * k, 1);
-  }
-
-  /**
-   * 死者の面の向きの絵：体は死者の目印（人物の目印から上向きだけを下げた値）、光る画素（kit.ts の GLOW_ALPHA）は光る目印で塗る。
-   * body が偽なら体は目印なし（這い出す途中。unmarkedNormal と同じ）で、光る画素だけに印を付ける。
-   */
-  private undeadNormal(src: HTMLCanvasElement, body: boolean): HTMLCanvasElement {
-    const map = body ? this.undeadNormals : this.undeadGlowNormals;
-    let c = map.get(src);
-    if (c) return c;
-    c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
-    const x = c.getContext('2d')!;
-    // 絵の画素を一度だけ読み、形の透けぐあいのまま目印の色で塗る（spriteNormal の source-in と同じ結果）。
-    const from = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
-    const img = x.createImageData(c.width, c.height), d = img.data;
-    const g = body ? 204 : 214, b = body ? 215 : 230;
-    for (let i = 0; i < from.length; i += 4) {
-      const a = from[i + 3];
-      if (!a) continue;
-      const glow = a === GLOW_ALPHA;
-      d[i] = 128; d[i + 1] = glow ? 204 : g; d[i + 2] = glow ? 200 : b; d[i + 3] = glow ? 255 : a;
-    }
-    x.putImageData(img, 0, 0);
-    map.set(src, c);
-    return c;
-  }
-
-  /** 人物の面の向きの絵と同じ向きで、人物の目印（post.ts の isFigure）から外した色の絵。照らされ方は人物と変わらず、縁の光だけが付かない。 */
-  private unmarkedNormal(src: HTMLCanvasElement): HTMLCanvasElement {
-    let c = this.unmarkedNormals.get(src);
-    if (c) return c;
-    c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
-    const x = c.getContext('2d')!;
-    x.drawImage(src, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    x.fillStyle = 'rgb(128,214,230)'; // 人物の目印 rgb(128,204,230) から、上向きを目印の幅の外まで少しだけずらす
-    x.fillRect(0, 0, c.width, c.height);
-    this.unmarkedNormals.set(src, c);
-    return c;
+    if (was && this.ctx === this.sctx) this.drawNormal(sp.tile, Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.tile.width * k, sp.tile.height * k, 1, 'plain');
   }
 
   /** 画面の折れ線 edge（buryEdge）より上だけに描く（場面と面の向きの絵の両方）。unclip で戻す。 */
@@ -4340,25 +4284,25 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
     const dx = Math.round(sx - sp.ax * k), dy = Math.round(sy - sp.ay * k);
-    if (!extra) { ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k); ctx.globalAlpha = 1; return; }
-    if (this.normalsOn) this.drawNormal(this.figFoe ? this.undeadNormal(sp.canvas, true) : this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
-    ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
-    if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+    if (!extra) { sp.tile.draw(ctx, dx, dy, sp.tile.width * k, sp.tile.height * k); ctx.globalAlpha = 1; return; }
+    if (this.normalsOn) this.drawNormal(sp.tile, dx, dy, sp.tile.width * k, sp.tile.height * k, alpha, this.figFoe ? 'dead' : 'person');
+    sp.tile.draw(ctx, dx, dy, sp.tile.width * k, sp.tile.height * k);
+    if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.tile, dx, dy, sp.tile.width * k, sp.tile.height * k);
     if (this.figHero && ctx === this.sctx) {
       // 主人公の形に抜くのは体だけ（振りの軌跡・松明の炎まで抜くと、振るたびに物が三日月形に欠ける）。体の絵も足元は同じ。
       const b = sp.body ?? sp;
-      this.heroParts.push({ src: b.canvas, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.canvas.width * k, dh: b.canvas.height * k, clip: this.aloftClip });
+      this.heroParts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k, clip: this.aloftClip });
     }
     if (typeof flash === 'number' && flash > 0.84) {
       // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
       // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44）。
       ctx.globalAlpha = alpha * 0.6;
-      ctx.drawImage(whiteOf(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+      rimOf(sp.tile, 'rgb(226,218,200)').draw(ctx, dx, dy, sp.tile.width * k, sp.tile.height * k);
     } else if (flash) {
       ctx.globalCompositeOperation = 'lighter';
       const fl = typeof flash === 'number' ? flash / 0.84 : 1;
       ctx.globalAlpha = 0.5 * (typeof flash === 'number' ? fl * fl * 0.6 : 1);
-      ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+      sp.tile.draw(ctx, dx, dy, sp.tile.width * k, sp.tile.height * k);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;
@@ -5792,7 +5736,7 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
 }
 
 /** 足元の影と火の影の楕円の絵（半径と傾きごと。使った順に並べ、古い物から捨てる）。 */
-const dotEllipses = new Map<string, HTMLCanvasElement>();
+const dotEllipses = new Map<string, Tile>();
 /** 覚えておく楕円の絵の数。火の影の長さは火との隔たりと揺れで変わるので、組がいくらでも増える。 */
 const MAX_DOT_ELLIPSES = 256;
 /** 火の影の楕円の傾きを丸める刻み（火の揺れと歩く向きで、絵を作り直し続けないように）。 */
@@ -5801,35 +5745,34 @@ const DOT_ELLIPSE_ARC = Math.PI / 16;
  * 半径 rx・ry（画面の向きで、寄せ具合 1 の画素）を、画面の上で ang だけ傾けた楕円の、1 単位＝1 画素の絵（濃さは重ねる側で決める）。
  * 傾けても画素は画面の縦横に並べたまま塗る（絵を回すと画素が斜めになる）。幅と高さは偶数にして、中心が画素の境目に来るようにする（人物の絵の画素と並びがそろう）。
  */
-function dotEllipse(rx: number, ry: number, ang: number): HTMLCanvasElement {
+function dotEllipse(rx: number, ry: number, ang: number): Tile {
   rx = Math.max(0.5, Math.round(rx * 2) / 2); ry = Math.max(0.5, Math.round(ry * 2) / 2);
   const q = ((Math.round(ang / DOT_ELLIPSE_ARC) % 16) + 16) % 16; // 楕円は半回りで同じ形
   const key = `${rx}:${ry}:${q}`;
   let cv = dotEllipses.get(key);
-  if (cv) { dotEllipses.delete(key); dotEllipses.set(key, cv); return cv; }
+  if (cv?.touch()) { dotEllipses.delete(key); dotEllipses.set(key, cv); return cv; }
   const a = q * DOT_ELLIPSE_ARC, ca = Math.cos(a), sa = Math.sin(a);
   // 傾けた楕円を囲む四角の半分の幅と高さ。
   const hw = Math.hypot(rx * ca, ry * sa), hh = Math.hypot(rx * sa, ry * ca);
   const w = Math.max(2, Math.ceil(hw) * 2), h = Math.max(2, Math.ceil(hh) * 2);
-  cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  const c = cv.getContext('2d')!;
-  c.fillStyle = 'rgb(8,8,11)';
+  cv = shades.allocate(w, h);
+  const img = cv.image();
   for (let y = 0; y < h; y++) {
     const py = y + 0.5 - h / 2;
     for (let x = 0; x < w; x++) {
       const px = x + 0.5 - w / 2;
       const u = (px * ca + py * sa) / rx, v = (-px * sa + py * ca) / ry;
-      if (u * u + v * v <= 1) c.fillRect(x, y, 1, 1);
+      if (u * u + v * v <= 1) img.data.set([8, 8, 11, 255], (y * w + x) * 4);
     }
   }
+  cv.put(img);
   dotEllipses.set(key, cv);
   if (dotEllipses.size > MAX_DOT_ELLIPSES) dotEllipses.delete(dotEllipses.keys().next().value!);
   return cv;
 }
 
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
-const topCache = new WeakMap<HTMLCanvasElement, number>();
+const topCache = new WeakMap<Tile, number>();
 /** 呪われた傷の形（絵の画素で、傷の真ん中からのずれ）と、傷の高さ（胴）。 */
 const WOUND_SHAPE: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [-1, 3]];
 const WOUND_Z = 13;
@@ -5850,14 +5793,13 @@ function residentTopOf(r: Resident): number {
   return spriteTop(personFigure(plainBody(r, {}), 'idle', { frame: 0, step: 0 }));
 }
 /** 絵の中で描かれている範囲（透けていない画素の外枠）。絵ごとに一度だけ数える。 */
-const boundsCache = new WeakMap<HTMLCanvasElement, { x0: number; y0: number; x1: number; y1: number }>();
-function opaqueBounds(cv: HTMLCanvasElement): { x0: number; y0: number; x1: number; y1: number } {
+const boundsCache = new WeakMap<Tile, { x0: number; y0: number; x1: number; y1: number }>();
+function opaqueBounds(cv: Tile): { x0: number; y0: number; x1: number; y1: number } {
   const hit = boundsCache.get(cv);
   if (hit) return hit;
   let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
-  const ctx = cv.getContext('2d');
-  if (ctx) {
-    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  {
+    const d = cv.read().data;
     for (let y = 0; y < cv.height; y++)
       for (let x = 0; x < cv.width; x++)
         if (d[(y * cv.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -5872,19 +5814,18 @@ function hash2(a: number, b: number): number {
   return v - Math.floor(v);
 }
 function spriteTop(sp: Sprite): number {
-  const hit = topCache.get(sp.canvas);
+  const hit = topCache.get(sp.tile);
   if (hit != null) return hit;
   let top = sp.ay;
-  const ctx = sp.canvas.getContext('2d');
-  if (ctx) {
-    const { width: w, height: h } = sp.canvas, d = ctx.getImageData(0, 0, w, h).data;
+  {
+    const { width: w, height: h } = sp.tile, d = sp.tile.read().data;
     for (let y = 0; y < h; y++) {
       let any = false;
       for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 0) { any = true; break; }
       if (any) { top = sp.ay - y; break; }
     }
   }
-  topCache.set(sp.canvas, top);
+  topCache.set(sp.tile, top);
   return top;
 }
 
@@ -5898,22 +5839,6 @@ function bossLook(id: SpecialId): BossDef | null {
 function fxHash(f: { x: number; y: number }, i: number): number {
   const v = Math.sin(f.x * 12.9898 + f.y * 78.233 + i * 37.719) * 43758.5453;
   return v - Math.floor(v);
-}
-
-/** 絵の形のまま白く塗りつぶした写し（打たれた瞬間の光。§38）。 */
-const whiteCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-function whiteOf(src: HTMLCanvasElement): HTMLCanvasElement {
-  let w = whiteCache.get(src);
-  if (w) return w;
-  w = document.createElement('canvas');
-  w.width = src.width; w.height = src.height;
-  const c = w.getContext('2d')!;
-  c.drawImage(src, 0, 0);
-  c.globalCompositeOperation = 'source-in';
-  c.fillStyle = 'rgb(226,218,200)';
-  c.fillRect(0, 0, w.width, w.height);
-  whiteCache.set(src, w);
-  return w;
 }
 
 /** 地面に刺さって残っている矢か（着いた後の、外れた矢）。 */
@@ -5933,21 +5858,21 @@ function pixelLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: nu
   }
 }
 
-const rimCache = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
+const rimCache = new Map<string, WeakMap<Tile, Tile>>();
 
 /** 縁取りの色の形（狙う敵の縁。飛び道具の落ちる所の目印と同じ金）。 */
-function rimOf(src: HTMLCanvasElement, color = 'rgb(224,192,112)'): HTMLCanvasElement {
+function rimOf(src: Tile, color = 'rgb(224,192,112)'): Tile {
   let byColor = rimCache.get(color);
   if (!byColor) rimCache.set(color, (byColor = new WeakMap()));
   let w = byColor.get(src);
-  if (w) return w;
-  w = document.createElement('canvas');
-  w.width = src.width; w.height = src.height;
-  const c = w.getContext('2d')!;
-  c.drawImage(src, 0, 0);
-  c.globalCompositeOperation = 'source-in';
-  c.fillStyle = color;
-  c.fillRect(0, 0, w.width, w.height);
+  if (w?.touch()) return w;
+  w = masks.allocate(src.width, src.height);
+  w.paint(c => {
+    src.draw(c, 0, 0);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = color;
+    c.fillRect(0, 0, src.width, src.height);
+  });
   byColor.set(src, w);
   return w;
 }
@@ -5965,13 +5890,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
   let m = tintCache.get(sp);
   if (!m) tintCache.set(sp, (m = new Map()));
   const hit = m.get(key);
-  if (hit) return hit;
-  const c = document.createElement('canvas');
-  c.width = sp.canvas.width;
-  c.height = sp.canvas.height;
-  const ctx = c.getContext('2d')!;
-  ctx.drawImage(sp.canvas, 0, 0);
-  const img = ctx.getImageData(0, 0, c.width, c.height);
+  if (hit?.tile.touch()) return hit;
+  const img = sp.tile.read();
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
@@ -5981,8 +5901,9 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
     d[i + 2] = Math.min(255, d[i + 2] * tint[2]);
     if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
   }
-  ctx.putImageData(img, 0, 0);
-  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay, body: sp.body };
+  const tile = figures.allocate(img.width, img.height);
+  tile.put(img);
+  const out: Sprite = { tile, ax: sp.ax, ay: sp.ay, body: sp.body };
   m.set(key, out);
   return out;
 }
@@ -6076,7 +5997,7 @@ export function clampCam(cam: Camera): void {
 /** 輪郭を出す人物の、このフレームの姿と画面の四角。hit は背の高い物がかかったか。 */
 /** clip：描いた時に場面を切り抜いていた形（clipAloft）。隠れた所もその内だけにする。 */
 /** bury：手前の持ち上がった台に隠れた所の上の端（buryEdge の折れ線。その下が隠れている）。隠れていなければ null。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number[] | null };
+type XrayFig = { src: Tile; tint: string; hero: boolean; alpha: number; x0: number; y0: number; x1: number; y1: number; hit: boolean; clip: Path2D | null; bury: number[] | null };
 
 /**
  * 折れ線 edge（x, y, x, y, … を左から右へ）と、画面の縦の far（上なら負の大きな数、下なら正の大きな数）の間の形。
@@ -6112,7 +6033,7 @@ function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCa
  * cliff は崖の影を写す時の様子（カメラの行列と焼いた塊の数。崖の影がなければ空）、crect は崖の影を写した塊の画面の四角。
  */
 interface ShadowDraws {
-  cvs: HTMLCanvasElement[];
+  cvs: Tile[];
   rect: number[];
   cliff: string;
   crect: number[];

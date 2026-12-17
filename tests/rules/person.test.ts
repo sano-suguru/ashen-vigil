@@ -23,7 +23,7 @@ describe('人の姿', () => {
   test.each(BODIES)('%s は、すべての姿をどのフレームでも描ける', (_name, b) => {
     for (const pose of PERSON_POSES) for (let frame = 0; frame < 4; frame++) {
       const sp = personFigure(b, pose, { frame, step: frame * 3, hold: pose === 'work' ? 'axe' : undefined });
-      expect(sp.canvas, `${pose} ${frame}`).toBeTruthy();
+      expect(sp.tile, `${pose} ${frame}`).toBeTruthy();
     }
   });
 });
