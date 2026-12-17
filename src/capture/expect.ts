@@ -1,0 +1,35 @@
+import { CAPTURE_EVENTS } from '../game/capture-event';
+
+export interface Expect {
+  heroVisible?: boolean;
+  alive?: boolean;
+  minEnemies?: number;
+  events?: string[];
+  deathAt?: number;
+  maxOffset?: number;
+  minHeight?: number;
+  allowStatic?: boolean;
+  unobstructed?: boolean;
+}
+
+/** 投影・生存・敵の数は撮った全コマ、出来事は撮影区間全体に対する条件。 */
+export function validateExpect(value: unknown): asserts value is Expect {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expect はオブジェクトで指定してください');
+  for (const [key, v] of Object.entries(value)) {
+    switch (key) {
+      case 'heroVisible': case 'alive': case 'allowStatic': case 'unobstructed':
+        if (typeof v !== 'boolean') throw new Error(`expect.${key} は true または false で指定してください`);
+        break;
+      case 'minEnemies': case 'deathAt': case 'minHeight': case 'maxOffset':
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (key === 'minEnemies' && !Number.isInteger(v))
+            || ((key === 'maxOffset' || key === 'minHeight') && v > 1)) {
+          throw new Error(`expect.${key} の範囲を確認してください（人数は 0 以上の整数、時刻は秒、位置と高さは 0〜1）`);
+        }
+        break;
+      case 'events':
+        if (!Array.isArray(v) || !v.every(e => CAPTURE_EVENTS.includes(e))) throw new Error(`expect.events には次の名前を配列で指定してください。 ${CAPTURE_EVENTS.join(', ')}`);
+        break;
+      default: throw new Error(`expect.${key} は使えません。capture help で条件を確認してください`);
+    }
+  }
+}

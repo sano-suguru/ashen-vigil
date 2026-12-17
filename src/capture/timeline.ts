@@ -1,0 +1,85 @@
+// 撮影の時刻は 1/60 秒の整数 tick。時計（昼夜）や Game.frame（止まり・死亡時に遅れる）とは別に持つ。
+import { advancePlay, playClock, STEP } from '../game/play-step';
+import type { Game } from '../game/game';
+import type { CaptureEvent } from '../game/capture-event';
+import { snapshot, restore, type Checkpoint } from './checkpoint';
+import { afterTick, beforeTick, lapseTick, stage, type Scene, type StageState } from './stage';
+
+export type Moment = CaptureEvent & { tick: number; time: number; frame: number; day: number; setup?: true };
+interface Playback {
+  tick: number;
+  clock: ReturnType<typeof playClock>;
+  stage: StageState;
+  events: Moment[];
+}
+
+export interface StillPoint { world: Checkpoint; state: Playback; scene: Scene }
+
+export const HZ = 1 / STEP;
+export const MAX_TICK = 600 * HZ;
+
+export function checkTick(tick: number): void {
+  if (!Number.isInteger(tick) || tick < 0 || tick > MAX_TICK) {
+    throw new Error(`撮影時刻は 0〜${MAX_TICK / HZ} 秒で指定してください。長い期間は lapse で進められます`);
+  }
+}
+
+/** 判定を受け取るのはこの撮影だけ。準備中に起きたことを映像中の成功に数えない。 */
+export class Timeline {
+  readonly state: Playback;
+
+  constructor(readonly game: Game, readonly scene: Scene, saved?: Playback) {
+    const events: Moment[] = saved?.events ?? [];
+    game.onCapture = (event) => {
+      if (events.length >= 50_000) throw new Error('出来事が 5 万件を超えました。探索区間を短くしてください');
+      const tick = this.state?.tick ?? 0;
+      const moment: Moment = { ...event, tick, time: tick / HZ, frame: game.frame, day: game.clock.day };
+      if (!this.state) moment.setup = true;
+      events.push(moment);
+    };
+    this.state = saved ?? { tick: 0, stage: stage(game, scene), clock: playClock(), events };
+    game.sfx.length = game.music.length = 0;
+  }
+
+  save(): StillPoint {
+    return { world: snapshot(this.game), scene: this.scene, state: structuredClone(this.state) };
+  }
+
+  static resume(point: StillPoint): Timeline {
+    return new Timeline(restore(point.world), point.scene, structuredClone(point.state));
+  }
+
+  step(): void {
+    const { game: g, state: s, scene } = this;
+    s.tick++;
+    if (scene.preset === 'title' || scene.preset === 'choose') return;
+    if (scene.preset === 'lapse') lapseTick(g, s.stage, scene);
+    else {
+      const eventIndex = s.events.length;
+      const input = beforeTick(g, s.stage, scene, s.tick);
+      advancePlay(g, s.clock, STEP, input);
+      afterTick(g, s.stage, s.events, eventIndex);
+      g.lifeOverT = g.lifeOver ? g.lifeOverT + STEP : 0;
+    }
+    // 撮影用のページには AudioEngine がいない。通常のフレームの終わりと同じように空にする。
+    g.sfx.length = g.music.length = 0;
+  }
+
+  /** 途中で比較できるように、位置・行動・結果をまとめる。カメラと描画専用の値は入れない。 */
+  fingerprint() {
+    const { game: g, state: s } = this;
+    const k = g.body;
+    return {
+      tick: s.tick, frame: g.frame, day: g.clock.day, t: g.clock.t, rng: g.rng.state, noticeRng: g.noticeRng.state,
+      hero: [g.heroRid, k.x, k.y, k.facing, k.action, k.actionT, k.combo, k.hp, k.stamina, k.dead],
+      enemies: g.undead.map(u => [u.id, u.kind, u.x, u.y, u.heading, u.hp, u.targetKind, u.targetId, u.attackT, u.staggerT]),
+      residents: g.residents.map(r => [r.id, r.x, r.y, r.hp, r.alive, r.state, r.task?.kind]),
+      knights: g.npcs.map(n => [n.id, n.x, n.y, n.facing, n.hp, n.action, n.actionT]),
+      hitStop: g.hitStop, effects: g.fx.map(f => [f.kind, f.x, f.y, f.z, f.t, f.life]),
+      heroShots: g.heroShots.map(a => [a.uid, a.rid, a.x, a.y, a.t, a.dmg, a.stone]),
+      shots: g.shots.map(a => [a.uid, a.rid, a.t, a.hit, a.dmg]),
+      buildings: g.buildings.map(b => [b.id, b.hp, b.progress, b.broken]),
+      events: s.events,
+    };
+  }
+}

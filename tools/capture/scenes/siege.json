@@ -1,0 +1,15 @@
+{
+  "name": "siege",
+  "duration": 4,
+  "preset": "siege",
+  "grow": 5,
+  "gate": 0,
+  "inner": 60,
+  "time": "night",
+  "weather": "clear",
+  "clearEnemies": true,
+  "buildings": [{"id": "gate", "op": "break"}],
+  "hero": {"offhand": "torch", "mode": "fight", "invincible": true, "infiniteStamina": true},
+  "enemies": {"kinds": ["zombie", "zombie", "skeleton", "zombie", "wraith", "zombie", "bloated", "skeleton", "zombie", "zombie", "banner", "zombie"], "distance": 36, "step": 23, "columns": 3, "spread": 19},
+  "camera": {"target": "battle", "radius": 90, "dy": 6, "frame": 0.115, "lag": 0.13, "keys": [{"time": 4, "frame": 0.135}]}
+}

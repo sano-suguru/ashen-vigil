@@ -1,0 +1,11 @@
+{
+  "name": "archer",
+  "duration": 3.2,
+  "preset": "archer",
+  "grow": 5,
+  "time": "night",
+  "weather": "clear",
+  "clearEnemies": true,
+  "hero": {"offhand": "torch", "mode": "archer", "invincible": true, "infiniteStamina": true},
+  "enemies": {"kinds": ["zombie", "zombie", "skeleton", "zombie", "zombie", "wraith", "zombie", "bloated", "zombie", "skeleton", "zombie", "zombie"], "distance": 70, "step": 22, "columns": 3, "spread": 24}
+}
