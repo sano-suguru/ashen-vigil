@@ -1,0 +1,99 @@
+"""保存した素材を読み直し、縮小画像の輝度・前のコマとの差と、ID 入りの比較画像を返す。"""
+import json
+import math
+from fractions import Fraction
+from pathlib import Path
+import subprocess
+import sys
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
+
+
+def decode(path, width, height, fps, count):
+    probe = subprocess.check_output([
+        'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', path,
+    ])
+    stream = json.loads(probe)['streams'][0]
+    if (stream['width'], stream['height']) != (width, height):
+        raise ValueError(f"解像度が違います。{stream['width']}×{stream['height']}（予定 {width}×{height}）")
+    if stream['codec_name'] != 'h264' or Fraction(stream['avg_frame_rate']) != fps:
+        raise ValueError(f"映像形式・fps が違います。{stream['codec_name']} {stream['avg_frame_rate']}")
+    if abs(float(stream['duration']) - count / fps) > 0.5 / fps:
+        raise ValueError(f"長さが違います。{stream['duration']}秒（予定 {count / fps}秒）")
+    w, h = 384, round(384 * height / width)
+    # メタデータのフレーム数を信用せず最後まで復号する。壊れたコマを黙って補わない。
+    with subprocess.Popen([
+        'ffmpeg', '-v', 'error', '-xerror', '-threads', '2', '-i', path, '-map', '0:v:0',
+        '-vf', f'scale={w}:{h}:flags=area', '-fps_mode', 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
+    ], stdout=subprocess.PIPE) as proc:
+        while data := proc.stdout.read(w * h * 3):
+            yield Image.frombytes('RGB', (w, h), data)
+    if proc.returncode:
+        raise ValueError('動画を最後まで復号できません')
+
+
+def pictures(paths, width, height):
+    for path in paths:
+        with Image.open(path) as im:
+            if im.size != (width, height) or im.format != 'PNG':
+                raise ValueError(f'{path.name} の形式または解像度が違います')
+            im.thumbnail((384, 384), Image.Resampling.LANCZOS)
+            yield im.convert('RGB')
+
+
+def sheet(tiles, path):
+    cols = min(len(tiles), 4 if len(tiles) != 3 else 3)
+    w = max(im.width for _, im in tiles)
+    h = max(im.height for _, im in tiles)
+    pad, bar = 6, 26
+    image = Image.new('RGB', ((w + pad) * cols + pad, (h + pad + bar) * math.ceil(len(tiles) / cols) + pad), '#11161c')
+    draw = ImageDraw.Draw(image)
+    try:
+        font = ImageFont.truetype('DejaVuSans.ttf', 14)
+    except OSError:
+        font = ImageFont.load_default()
+    for i, (label, tile) in enumerate(tiles):
+        x, y = pad + (i % cols) * (w + pad), pad + (i // cols) * (h + bar + pad)
+        image.paste(tile, (x, y))
+        draw.text((x + 4, y + h + 4), label, font=font, fill='#f0dbac')
+    image.save(path, compress_level=2)
+
+
+def main(args):
+    width, height, fps = (args[k] for k in ('width', 'height', 'fps'))
+    paths = [Path(p) for p in args['files']]
+    frames = args['frames']
+    count = len(frames)
+    movie = len(paths) == 1 and paths[0].suffix == '.mp4'
+    images = decode(paths[0], width, height, fps, count) if movie else pictures(paths, width, height)
+    tiles, stats = [], []
+    indices = {round((count - 1) * i / 7) for i in range(8)} if movie or count > 100 else set(range(count))
+    previous = None
+    for i, im in enumerate(images):
+        if i >= count:
+            raise ValueError(f'予定の {count} コマより多く入っています')
+        if i in indices and args.get('sheet'):
+            tiles.append((frames[i]['label'], im))
+        gray = im.convert('L').resize((96, 54), Image.Resampling.BOX)
+        stat = ImageStat.Stat(gray)
+        x, y = frames[i]['center']
+        crop = gray.crop((max(0, x - 5), max(0, y - 5), min(96, x + 5), min(54, y + 5)))
+        stats.append({
+            'mean': round(stat.mean[0], 2), 'contrast': round(stat.stddev[0], 2),
+            'heroContrast': round(ImageStat.Stat(crop).stddev[0], 2),
+            'diff': round(ImageStat.Stat(ImageChops.difference(gray, previous)).mean[0], 3) if previous else None,
+            'min': stat.extrema[0][0], 'max': stat.extrema[0][1],
+        })
+        previous = gray
+    if len(stats) != count:
+        raise ValueError(f'{len(stats)} コマしかありません（予定 {count} コマ）')
+    if tiles:
+        sheet(tiles, args['sheet'])
+    return stats
+
+
+if __name__ == '__main__':
+    try:
+        print(json.dumps(main(json.load(sys.stdin))))
+    except Exception as error:
+        sys.exit(f'素材の検査に失敗しました。{error}')

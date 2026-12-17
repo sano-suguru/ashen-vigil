@@ -1,0 +1,197 @@
+// ブラウザを必要としない、撮影命令・時間・検査・保存の約束。
+import { afterAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { cameraArgs, parse, validate } from '../../tools/capture/commands.mjs';
+import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
+import { evaluate, evaluateComparison } from '../../tools/capture/verify.mjs';
+import { timings, recapture } from '../../tools/capture/api.mjs';
+import { hash, merge, sceneOf, scenes } from '../../tools/capture/files.mjs';
+
+const path = mkdtempSync(join(tmpdir(), 'lychgate-capture-test-'));
+afterAll(() => rmSync(path, { recursive: true, force: true }));
+
+describe('撮影命令', () => {
+  it('CLI と一括実行の設定が同じ。単発、負の値、複数の時刻、JSON を読める', () => {
+    const { once, request } = parse(['still', 'parry', '--once', '--angle', '-22.5', '--times', '0,1,2', '--camera', '{"target":"hero"}', '--full']);
+    expect(once).toBe(true);
+    expect(cameraArgs(request)).toEqual({ target: 'hero', angle: -22.5 });
+    expect(request.times).toEqual([0, 1, 2]);
+    expect(parse(['batch', JSON.stringify([request])]).request.steps[0]).toEqual(request);
+    expect(options('still', request, {})).toMatchObject({ width: 1920, height: 1080, format: 'png' });
+    expect(options('preview', {}, {})).toMatchObject({ width: 640, height: 360, fps: 15, format: 'jpeg' });
+    expect(options('render', {}, {})).toMatchObject({ width: 1920, height: 1080, fps: 30, format: 'png' });
+    expect(() => options('preview', { size: '647x360' }, {})).toThrow(/偶数/);
+  });
+
+  it('不明な指定・矛盾・危険なパス・上限超過を拒む', () => {
+    for (const bad of [
+      ['prview'], ['preview', '--druation', '2'], ['load', '../example'], ['seek', '--time', 'NaN'],
+      ['advance', '--until', 'notAnEvent'], ['render', '--time', '1', '--event', 'parry'],
+      ['find', '--event', 'hit', '--peak'], ['search'], ['step', '--frames', '1', '--frames', '2'],
+      ['batch', '[{"cmd":"stop"}]'], ['compare', '--angles', '[]'], ['survey', '--limit', '0'],
+      ['compare', '--angles', '[1,2]', '--angle', '24'], ['still', '--times', '1,,2'],
+    ]) expect(() => parse(bad), bad.join(' ')).toThrow();
+    expect(() => validate({ cmd: 'batch', steps: Array(101).fill({ cmd: 'inspect' }) })).toThrow(/100/);
+    expect(() => merge({}, JSON.parse('{"__proto__":{"hello":true}}'))).toThrow();
+  });
+
+  it('複製の変更が元の場面に漏れない。配列は差し替え、null は削除', () => {
+    const src = sceneOf('parry');
+    const copy = merge(src, { time: null, hero: { offhand: 'torch' }, enemies: { kinds: ['zombie'] } });
+    expect(copy.time).toBeUndefined();
+    expect(copy.hero.mode).toBe(src.hero.mode);
+    expect(copy.enemies.kinds).toEqual(['zombie']);
+    expect(src).toEqual(sceneOf('parry'));
+    expect(scenes().map(s => s.name)).toEqual(expect.arrayContaining(['holy', 'clash', 'parry', 'winter-raid', 'grave']));
+  });
+
+  it('エラーでも標準出力は一つの JSON で、終了コードは 1', () => {
+    const r = spawnSync(process.execPath, ['tools/capture/cli.mjs', 'find', '--event', 'misspelt'], { encoding: 'utf8' });
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.stdout)).toMatchObject({ success: false, error: expect.stringContaining('misspelt') });
+  });
+});
+
+describe('撮影と探索の時刻', () => {
+  it('速度が変わっても 15・30・60 fps は同じ実時間に同じ時刻のコマを撮る', () => {
+    const args = { start: 0.5, end: 3, speed: [{ time: 1, speed: 0.25 }, { time: 1.25, speed: 2 }] };
+    const reference = schedule({ ...args, fps: 60 });
+    for (const fps of [15, 30]) {
+      const plan = schedule({ ...args, fps });
+      expect(plan.stopTick).toBe(180);
+      expect(plan.samples).toEqual(plan.samples.map((_, i) => reference.samples[i * 60 / fps]));
+    }
+    expect(reference.samples[30]).toBe(60);
+    expect(reference.samples[90]).toBe(75);
+    expect(() => schedule({ ...args, fps: 30, speed: [{ time: 1, speed: 0 }] })).toThrow(/speed/);
+    expect(() => schedule({ start: 0, fps: 60, speed: 6, duration: 110 })).toThrow();
+  });
+
+  it('三枚の試写は動画の始め、中央、末尾。間隔と絶対時刻は別に指定できる', () => {
+    const scene = { duration: 3 };
+    expect(timings(0, scene, { stills: 3 }, 15, false).samples).toEqual([0, 88, 176]);
+    expect(timings(0, scene, { every: 1 }, 15, false).samples).toEqual([0, 60, 120]);
+    expect(timings(0, scene, { times: [0, 0.2, 1] }, 15, false).samples).toEqual([0, 12, 60]);
+    expect(() => timings(0, scene, { times: [1, 0] }, 15, false)).toThrow();
+    expect(() => timings(0, scene, { stills: 0 }, 15, false)).toThrow();
+  });
+
+  it('出来事の瞬間は低 fps でも外さない。直前に同じ時刻を複数回写しても逆行しない', () => {
+    const scene = { duration: 4 }, event = { tick: 65, time: 65 / 60 };
+    const plan = timings(0, scene, { before: 0.4, after: 1.1, speed: 0.4 }, 15, true, event);
+    expect(plan.samples).toContain(65);
+    expect(plan.startTick).toBe(41);
+    expect(plan.stopTick).toBe(131);
+    const mixed = timings(0, scene, { before: 65 / 60, after: 2, speed: [{ time: 0, speed: 0.1 }, { time: 64 / 60, speed: 12 }] }, 15, true, event);
+    expect(mixed.samples.every((t, i) => !i || t >= mixed.samples[i - 1])).toBe(true);
+  });
+
+  it('試写で選んだ出来事と速度は撮り直しの解像度や fps に依存しない', () => {
+    const scene = { name: 'parry', duration: 4 };
+    const focus = { tick: 65, time: 65 / 60, type: 'parry' };
+    const range = { event: 'parry', before: 0.4, after: 1, speed: [{ time: 1, speed: 0.4 }, { time: 1.36, speed: 1 }] };
+    const take = { kind: 'preview', recipe: { scene }, expect: { events: ['parry'] }, range, focus, output: options('preview', {}, scene),
+      plan: timings(0, scene, range, 15, true, focus) };
+    const args = parse(['replay', 'p000000000000', '--as', 'render', '--angle', '55', '--fps', '60']).request;
+    const result = recapture(take, args);
+    expect(result.output).toMatchObject({ width: 1920, height: 1080, fps: 60, format: 'png' });
+    expect(result.plan.stopTick).toBe(take.plan.stopTick);
+    expect(result.plan.startTick).toBe(take.plan.startTick);
+    expect(result.plan.samples).toContain(65);
+    expect(result.plan.samples).toEqual(timings(0, scene, range, 60, true, focus).samples);
+    expect(recapture(take, { cmd: 'replay' }).plan).toEqual(take.plan);
+    expect(() => recapture(take, { as: 'still' })).toThrow();
+  });
+
+  it('準備や遠方の出来事は明示指定がある時だけ。順番・集団・最大密度を扱う', () => {
+    const events = [
+      { type: 'hit', tick: 0, setup: true }, { type: 'hit', tick: 1, abstract: true },
+      { type: 'hit', tick: 58 }, { type: 'parry', tick: 60 }, { type: 'hit', tick: 60, kills: 2, count: 3 },
+      { type: 'parry', tick: 150 }, { type: 'hit', tick: 200 },
+    ];
+    expect(summarize(events)).toEqual({ hit: 3, parry: 2 });
+    expect(matchEvents(events, { setup: true, abstract: true })).toHaveLength(7);
+    expect(matchEvents(events, { event: 'parry', then: 'hit', within: 0 })).toEqual([events[3]]);
+    expect(matchEvents(events, { minKills: 2, minCount: 3 })).toEqual([events[4]]);
+    expect(highlight(events, null, { cluster: true, within: 0.1 })).toMatchObject({ tick: 58, count: 3 });
+    expect(highlight([], { tick: 30, count: 50 }, {})).toMatchObject({ time: 0.5, count: 50 });
+  });
+});
+
+const stat = { mean: 80, max: 190, min: 15, contrast: 30, heroContrast: 22, diff: 12 };
+const frame = { ready: true, hud: false, menu: 'none', heroVisible: true, visibleEnemies: 2, index: 0, tick: 0, time: 0,
+  hero: { alive: true, screen: { u: 0.4, v: 0.5, height: 0.3, edge: 0.3 } }, camera: { x: 10, y: 50, frame: 0.3, zoom: 2, angle: 0 } };
+const base = { kind: 'render', recipe: { scene: {}, tick: 0 }, frames: [frame], events: [], expect: {}, output: { height: 360, fps: 15, hud: false } };
+
+describe('画面と映像の検査', () => {
+  it('未完成・メニュー・黒白・コマ違い・出来事違いを成功扱いしない', () => {
+    expect(evaluate(base, [stat]).ok).toBe(true);
+    for (const patch of [{ loading: true }, { ready: false }, { menu: 'pause' }, { hud: true }]) {
+      expect(evaluate({ ...base, frames: [{ ...frame, ...patch }] }, [stat]).ok).toBe(false);
+    }
+    for (const patch of [{ max: 4 }, { min: 251 }, { contrast: 0.1 }]) expect(evaluate(base, [{ ...stat, ...patch }]).ok).toBe(false);
+    expect(evaluate({ ...base, plan: { samples: [1] } }, [stat]).ok).toBe(false);
+    expect(evaluate({ ...base, expect: { events: ['parry'] }, events: [{ type: 'parry', setup: true }] }, [stat]).ok).toBe(false);
+    expect(evaluate({ ...base, expect: { deathAt: 0.8 }, events: [{ type: 'death', tick: 55 }] }, [stat]).ok).toBe(false);
+    expect(evaluate({ ...base, expect: { minEnemies: 3, minHeight: 0.5, maxOffset: 0.05 } }, [stat]).errors).toHaveLength(3);
+  });
+
+  it('静止と早すぎる回転を区別し、意図した静止は許可できる', () => {
+    const frames = Array.from({ length: 16 }, (_, i) => ({ ...frame, tick: 4 * i, camera: { ...frame.camera, angle: i * 30 } }));
+    const stats = frames.map(() => ({ ...stat, diff: 0 }));
+    const result = evaluate({ ...base, frames }, stats);
+    expect(result.errors.join()).toMatch(/静止/);
+    expect(result.warnings.join()).toMatch(/カメラ/);
+    expect(evaluate({ ...base, frames, expect: { allowStatic: true } }, stats).ok).toBe(true);
+  });
+
+  it('候補ごとに遮蔽と画面外を判定する。一枚でも採用できれば全体は成功', () => {
+    const frames = [frame, { ...frame, heroVisible: false }, { ...frame, hero: { ...frame.hero, screen: { ...frame.hero.screen, occlusion: 'possible' } } }]
+      .map((f, i) => ({ ...f, id: String(i) }));
+    const candidates = frames.map(({ id }) => ({ id, recipe: base.recipe, expect: { unobstructed: true }, events: [] }));
+    expect(evaluateComparison({ ...base, kind: 'compare', frames, candidates }, frames.map(() => stat))).toMatchObject({ ok: true, approved: 1 });
+    expect(candidates.map(c => c.validation.ok)).toEqual([true, false, false]);
+  });
+});
+
+it('保存先を分離し、キャッシュ破損・変更時は再利用しない。整理できる対象は指定した試写だけ', () => {
+  // 別プロセスに試験専用の出力先を渡し、撮影中の保存条件や素材と混ざらないようにする。
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { writeFileSync, existsSync } from 'node:fs';
+    import { join } from 'node:path';
+    import assert from 'node:assert/strict';
+    import { cacheInfo, cached, createTake, finishTake, hash, idDir, prune, saveFile, mediaPath } from './tools/capture/files.mjs';
+    const make = kind => {
+      const take = createTake(kind), data = Buffer.from('image');
+      writeFileSync(join(take.dir, 'clip.mp4'), data);
+      take.key = hash({ kind });
+      Object.assign(take, { files: [{ name: 'clip.mp4', hash: hash(data) }], recipe: { scene: { name: 'parry' } }, validation: { ok: true } });
+      finishTake(take, take.key);
+      return take;
+    };
+    assert.throws(() => saveFile('../foo'));
+    assert.throws(() => idDir('../../'));
+    assert.throws(() => mediaPath('.', '../x.png'));
+    const p = make('preview'), r = make('render');
+    assert.equal(cached(p.key).id, p.id);
+    assert.equal(cached(hash({ kind: 'preview', angle: 90 })), undefined);
+    assert.equal(cacheInfo().count, 2);
+    assert.throws(() => prune({ ids: [p.id, r.id], apply: true }));
+    assert.equal(prune({ ids: [p.id] }).dryRun, true);
+    assert.equal(existsSync(p.dir), true);
+    writeFileSync(join(p.dir, 'clip.mp4'), 'corrupt');
+    assert.equal(cached(p.key), undefined);
+    prune({ ids: [p.id], apply: true });
+    assert.equal(existsSync(p.dir), false);
+    assert.equal(cached(r.key).id, r.id);
+    assert.equal(cacheInfo({ clear: true }).removed, 1);
+    assert.equal(existsSync(join(r.dir, 'clip.mp4')), true);
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: path } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  expect(existsSync(join(path, 'render'))).toBe(true);
+  expect(hash({ b: 1, a: 2 })).toBe(hash({ a: 2, b: 1 }));
+});

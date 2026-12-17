@@ -1,0 +1,193 @@
+// 候補は ID と条件で残す。画像を見た後に同じ ID を pick すると入力探索をやり直さずに済む。
+import { join } from 'node:path';
+import { cameraArgs, subset } from './commands.mjs';
+import { createTake, finishTake, hash, merge, object, sceneOf } from './files.mjs';
+import { HZ, highlight, matchEvents, options, range, summarize, ticks } from './plan.mjs';
+import { inspectMedia, readFrame, saveImage, startTiming } from './record.mjs';
+import { evaluateComparison } from './verify.mjs';
+
+const candidateId = (take, i) => take.id + '-' + String(i + 1).padStart(2, '0');
+
+export async function visit(rt, recipe) {
+  const info = await rt.call('info');
+  const current = info.scene && await rt.call('recipe');
+  if (!current || hash(current.scene) !== hash(recipe.scene)) await rt.call('load', recipe.scene);
+  await rt.call('setCamera', recipe.camera, true);
+  return rt.call('seek', recipe.tick);
+}
+
+export async function bookmark(rt, work) {
+  const previous = await rt.call('save', '@return');
+  try { return await work(); }
+  finally {
+    if (rt.healthy) await rt.call('hideUi');
+    if (rt.healthy && !await rt.call('restore', '@return')) await visit(rt, previous);
+  }
+}
+
+export function checkEvent(rt, name) {
+  if (name != null && !rt.capabilities.events.includes(name)) throw new Error(`未知の出来事「${name}」です。 ${rt.capabilities.events.join(', ')}`);
+}
+
+export async function locate(rt, args) {
+  checkEvent(rt, args.event);
+  const at = range(args.occurrence ?? 1, 'occurrence', 1, 10000, true);
+  const match = async () => matchEvents(await rt.call('events'), args)[at - 1];
+  let found = await match();
+  if (!found) {
+    const { scene, tick } = await rt.call('recipe');
+    if (tick < ticks(scene.duration)) await rt.call('seek', ticks(scene.duration));
+    found = await match();
+  }
+  if (!found) throw new Error(`${args.event} が ${at} 回見つかりません。search で配置か入力を変えてください`);
+  return found;
+}
+
+async function simulate(rt, args, deadline) {
+  if (!args.event && !args.peak && !args.cluster) throw new Error('event、peak（敵の最多）、cluster（出来事の密度）のいずれかを指定してください');
+  checkEvent(rt, args.event);
+  checkEvent(rt, args.then);
+  const recipe = await rt.call('recipe');
+  const tick = ticks(args.seconds ?? recipe.scene.duration);
+  await rt.call('seek', 0);
+  const progress = await rt.call('seek', tick, { deadline, peak: !!args.peak });
+  const events = await rt.call('events');
+  const found = highlight(events, progress.peak, args);
+  const endDigest = await rt.call('digest');
+  const result = { found, counts: summarize(events), endDigest, endTick: progress.tick, advanceMs: progress.advanceMs, timedOut: progress.timedOut };
+  if (found && !progress.timedOut) {
+    await rt.call('seek', found.tick);
+    result.recipe = await rt.call('recipe');
+    result.digest = await rt.call('digest');
+  }
+  return result;
+}
+
+export async function find(rt, args) {
+  const match = await simulate(rt, args, Date.now() + (args.maxMs ?? 30000));
+  const { recipe, ...result } = match;
+  return { ...result, success: !!recipe, error: match.timedOut ? '探索の時間を超えました' : recipe ? undefined : '指定区間に一致する出来事がありません' };
+}
+
+export async function search(rt, args) {
+  const { scene } = await rt.call('recipe');
+  const take = { ...createTake('search'), source: rt.version, query: args, candidates: [] };
+  const variants = args.variants ?? [{}], seeds = args.seeds ?? [scene.seed ?? 12345];
+  const tries = range(args.tries ?? Math.min(variants.length * seeds.length, 100), 'tries', 1, 100, true);
+  const deadline = Date.now() + (args.maxMs ?? 30000);
+  let timedOut = false;
+  for (const seed of seeds) {
+    for (const patch of variants) {
+      if (take.candidates.length >= tries || Date.now() >= deadline) { timedOut = Date.now() >= deadline; break; }
+      const id = candidateId(take, take.candidates.length);
+      const variant = merge({ ...scene, seed }, patch);
+      await rt.call('validate', variant);
+      try {
+        await rt.call('load', variant);
+        const result = await simulate(rt, args, deadline);
+        take.candidates.push({ id, seed: variant.seed, patch, ...result });
+        if (result.timedOut) { timedOut = true; break; }
+      } catch (error) {
+        if (!rt.healthy) throw error;
+        take.candidates.push({ id, seed: variant.seed, patch, error: error.message });
+      }
+      if (args.first && take.candidates.at(-1).recipe) break;
+    }
+    if (timedOut || take.candidates.length >= tries || (args.first && take.candidates.at(-1)?.recipe)) break;
+  }
+  finishTake(take);
+  const matches = take.candidates.filter(c => c.recipe);
+  return { success: !!matches.length, id: take.id, attempts: take.candidates.length, timedOut, matches: matches.length,
+    candidates: take.candidates.map(({ id, seed, counts, found, error, recipe }) => ({ id, seed, counts, found, error, selectable: !!recipe })),
+    manifest: join(take.dir, 'manifest.json'), error: matches.length ? undefined : '一致する候補がありません。時間、入力、配置を確認してください' };
+}
+
+function compareList(recipe, args) {
+  if (args.scenes) return args.scenes.map(name => ({ scene: sceneOf(name), patch: cameraArgs(args) }));
+  const base = cameraArgs(args);
+  const angles = args.angles ?? (base.angle != null || args.sizes || args.lights || args.weathers || args.variants ? [undefined] : 8);
+  const rotations = Array.isArray(angles) ? angles : Array.from({ length: range(angles, 'angles', 1, 32, true) }, (_, i) => 22.5 + i * 360 / angles);
+  const requests = [];
+  for (const variant of args.variants ?? [{}]) for (const light of args.lights ?? [undefined]) for (const weather of args.weathers ?? [undefined]) {
+    const { camera = {}, ...change } = object(variant, 'variants');
+    if (light !== undefined) change.light = light;
+    if (weather !== undefined) change.weather = weather;
+    const scene = merge(recipe.scene, change);
+    for (const frame of args.sizes ?? [undefined]) for (const angle of rotations) {
+      const patch = { ...base, ...object(camera, 'camera') };
+      if (frame !== undefined) patch.frame = frame;
+      if (angle !== undefined) patch.angle = angle;
+      requests.push({ scene, patch, keepCamera: Object.keys(change).every(key => ['light', 'weather', 'day', 'time', 'season'].includes(key)) });
+      if (requests.length > 64) throw new Error('一度に比較できるのは64通りまでです。角度・場所・時刻を絞ってください');
+    }
+  }
+  return requests;
+}
+
+export async function compare(rt, args, places) {
+  const start = performance.now();
+  const recipe = await rt.call('recipe');
+  let tick = args.event ? (await locate(rt, args)).tick : args.time == null ? recipe.tick : ticks(args.time);
+  const list = places ?? compareList(recipe, args);
+  range(list.length, '比較枚数', 1, 64, true);
+  const output = options('compare', args, recipe.scene);
+  const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
+    frames: [], files: [], candidates: [], timing: startTiming(), expect: args.expect ?? {} };
+  await rt.configure(output);
+  let current = recipe.scene, base = recipe.camera;
+  for (const [i, { scene, patch, place, keepCamera }] of list.entries()) {
+    if (scene.preset === 'choose' || scene.preset === 'title') throw new Error('題字・継承画面は still で撮ってください');
+    await rt.call('validate', scene, args.expect, patch);
+    if (hash(scene) !== hash(current)) {
+      const loaded = await rt.call('load', scene);
+      base = keepCamera || hash(scene) === hash(recipe.scene) ? recipe.camera : loaded.camera;
+      if (args.event) tick = (await locate(rt, args)).tick;
+      current = scene;
+    }
+    await rt.call('setCamera', patch, false, base);
+    const { data, meta } = await readFrame(rt, tick, output, take.timing);
+    const id = candidateId(take, i);
+    saveImage(take, id + '.png', data);
+    take.frames.push({ ...meta, id });
+    const events = (await rt.call('events')).filter(e => e.tick === tick);
+    take.candidates.push({ id, place, recipe: await rt.call('recipe'), digest: await rt.call('digest'), events });
+  }
+  const stats = inspectMedia(take);
+  for (const [i, c] of take.candidates.entries()) {
+    const { heroVisible, visibleEnemies, camera } = take.frames[i];
+    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible alive minEnemies maxOffset minHeight unobstructed'), ...args.expect };
+    if (args.event) expect.events = [...new Set([...(expect.events ?? []), args.event])];
+    Object.assign(c, { expect, heroVisible, visibleEnemies, angle: camera.angle, height: camera.frame, brightness: stats[i].mean });
+  }
+  take.validation = evaluateComparison(take, stats);
+  take.timing.totalMs = performance.now() - start;
+  finishTake(take);
+  return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === tick) ? tick / HZ : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
+    manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved,
+    candidates: take.candidates.map(({ id, angle, place, height, brightness, visibleEnemies, heroVisible, validation, recipe: r }) =>
+      ({ id, angle, place, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, light: r.scene.light, weather: r.scene.weather,
+        ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };
+}
+
+export async function survey(rt, args) {
+  const { scene } = await rt.call('recipe');
+  const seeds = args.seeds ?? [scene.seed ?? 12345];
+  range(seeds.length, 'seeds', 1, 20, true);
+  const request = subset(args, 'kind material minEnemies minBuildings limit offset');
+  const candidates = [], places = [];
+  for (const seed of seeds) {
+    const variant = { ...scene, seed };
+    if (seeds.length > 1 || seed !== (scene.seed ?? 12345)) await rt.call('load', variant);
+    const found = await rt.call('survey', { limit: args.thumbnails ? 8 : 20, ...request });
+    for (const p of found) {
+      places.push({ ...p, seed });
+      const patch = { x: p.x, y: p.y, keys: [], dx: 0, dy: 0, lag: 0, anchor: [0.5, 0.5],
+        angle: args.angle ?? 22.5, frame: args.frame ?? Math.max(0.04, Math.min(0.16, 16 / p.r)) };
+      candidates.push({ scene: variant, patch, place: p.id });
+    }
+  }
+  if (!args.thumbnails || !places.length) return { places };
+  const result = await compare(rt, { ...args, time: seeds.length === 1 && seeds[0] === (scene.seed ?? 12345)
+    ? (await rt.call('recipe')).time : 0 }, candidates);
+  return { ...result, places: places.map((place, i) => ({ ...place, candidate: result.candidates[i].id })) };
+}

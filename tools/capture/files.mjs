@@ -1,0 +1,201 @@
+// 再生条件と素材を分ける。同じ条件の再撮影も新しいディレクトリに入れ、成功してから索引に載せる。
+import { createHash, randomBytes } from 'node:crypto';
+import { basename, join, resolve } from 'node:path';
+import { closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+
+export const root = resolve(import.meta.dirname, '../..');
+// 試験・別の作業者は保存先を分けられる。制御用ソケットも保存先ごとに分かれる。
+export const out = process.env.CAPTURE_OUT ? resolve(process.env.CAPTURE_OUT) : join(import.meta.dirname, 'out');
+const scenesDir = join(import.meta.dirname, 'scenes');
+const types = { c: 'compare', i: 'still', p: 'preview', r: 'render', s: 'search', f: 'frames', b: 'benchmark' };
+const version = 1;
+
+export function object(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} は JSON オブジェクトで指定してください`);
+  return value;
+}
+
+// 配列は要素を差し替える。null は元の設定を外す指定（day と season の切り替えなど）。
+export function merge(base, patch) {
+  const result = { ...base };
+  for (const [key, v] of Object.entries(object(patch, '変更内容'))) {
+    if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error(`変更できない項目です。 ${key}`);
+    if (v === null) delete result[key];
+    else if (typeof v === 'object' && !Array.isArray(v)) result[key] = merge(result[key] ?? {}, v);
+    else result[key] = v;
+  }
+  return result;
+}
+
+function canonical(v) {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])]));
+  return v;
+}
+
+export const hash = value => createHash('sha256').update(Buffer.isBuffer(value) ? value : JSON.stringify(canonical(value))).digest('hex');
+
+export function fileHash(path) {
+  if (statSync(path).size < 8 * 1024 * 1024) return hash(readFileSync(path));
+  const digest = createHash('sha256'), chunk = Buffer.allocUnsafe(1024 * 1024);
+  const file = openSync(path, 'r');
+  try {
+    let size;
+    while ((size = readSync(file, chunk))) digest.update(chunk.subarray(0, size));
+    return digest.digest('hex');
+  } finally { closeSync(file); }
+}
+
+let previous = new Map();
+export function sourceVersion() {
+  // Git の最新コミットだけでは未コミットの描画変更やアセット変更を見落とす。
+  const digest = createHash('sha256');
+  const current = new Map();
+  const files = globSync(['src/**/*', 'tools/capture/*.{mjs,html,py}', 'tools/trailer/cards.mjs', 'vite.config.ts', 'package*.json'], { cwd: root });
+  for (const name of files.sort()) {
+    const path = join(root, name);
+    const st = statSync(path, { bigint: true });
+    if (!st.isFile()) continue;
+    const last = previous.get(name);
+    const stamp = [st.ino, st.size, st.ctimeNs, st.mtimeNs].join('/');
+    const content = last?.stamp === stamp ? last.content : fileHash(path);
+    current.set(name, { stamp, content });
+    digest.update(name).update('\0').update(content);
+  }
+  previous = current;
+  return digest.digest('hex');
+}
+
+export function json(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); }
+  catch (error) { throw new Error(`${path} を読み込めません。 ${error.message}`); }
+}
+
+export function writeJson(path, data) {
+  const temp = path + '.' + randomBytes(5).toString('hex') + '.tmp';
+  writeFileSync(temp, JSON.stringify(data, null, 2) + '\n');
+  renameSync(temp, path);
+}
+
+export function checkedName(name) {
+  if (typeof name !== 'string' || !/^[\p{L}\p{N}_-]{1,80}$/u.test(name)) throw new Error('名前は80文字以内の文字・数字・_・- で指定してください');
+  return name;
+}
+
+export function sceneOf(value) {
+  if (typeof value !== 'string') return object(value, '場面');
+  const file = value.endsWith('.json') ? resolve(root, value) : join(scenesDir, checkedName(value) + '.json');
+  if (!existsSync(file)) throw new Error(`場面「${value}」がありません。scenes で一覧を確認してください`);
+  return object(json(file), '場面');
+}
+
+export function scenes() {
+  return readdirSync(scenesDir).filter(f => f.endsWith('.json')).sort().map(f => {
+    const { name, duration, preset = 'open', grow, expect } = sceneOf(basename(f, '.json'));
+    return { name, duration, preset, grow, expect };
+  });
+}
+
+export function saveFile(name) {
+  const file = checkedName(name) + '.json';
+  const dir = join(out, 'saved');
+  mkdirSync(dir, { recursive: true });
+  return join(dir, file);
+}
+
+export function idDir(id) {
+  if (typeof id !== 'string' || !/^[ciprsfb][0-9a-f]{12}$/.test(id)) throw new Error('撮影結果の ID を指定してください');
+  return join(out, types[id[0]], id);
+}
+
+export function createTake(kind) {
+  const prefix = Object.keys(types).find(k => types[k] === kind);
+  const id = prefix + randomBytes(6).toString('hex');
+  const dir = idDir(id);
+  mkdirSync(dir, { recursive: true });
+  return { version, id, kind, dir };
+}
+
+export function readTake(id) {
+  const dir = idDir(id), data = json(join(dir, 'manifest.json'));
+  if (data.id !== id || data.version !== version || data.kind !== types[id[0]]) throw new Error('撮影データの版か ID が異なります。条件から撮り直してください');
+  return { ...data, dir };
+}
+
+export function selected(value) {
+  const [id, index] = String(value).split('-');
+  const entry = readTake(id).candidates?.[Number(index) - 1];
+  if (!entry || entry.id !== value || !entry.recipe) throw new Error('比較画像か探索結果に出た候補の ID を指定してください');
+  return entry;
+}
+
+export function mediaPath(dir, file) {
+  if (!file || basename(file) !== file || !/^[\w-]+\.(png|mp4)$/.test(file)) throw new Error('素材のファイル名が不正です');
+  return join(dir, file);
+}
+
+const cache = join(out, 'cache');
+export function finishTake(take, cacheKey) {
+  const { dir, ...data } = take;
+  const file = join(dir, 'manifest.json');
+  writeJson(file, data);
+  if (cacheKey && data.validation.ok) {
+    mkdirSync(cache, { recursive: true });
+    writeJson(join(cache, cacheKey + '.json'), { id: data.id, manifest: hash(readFileSync(file)) });
+  }
+}
+
+export function cached(key) {
+  const file = join(cache, key + '.json');
+  if (!existsSync(file)) return;
+  try {
+    const { id, manifest } = json(file);
+    if (hash(readFileSync(join(idDir(id), 'manifest.json'))) !== manifest) return;
+    const take = readTake(id);
+    if (take.key !== key || !take.validation.ok || !take.files.length) return;
+    if (take.files.every(f => fileHash(mediaPath(take.dir, f.name)) === f.hash)) return take;
+  } catch { /* 読めない・途中の結果は使わずに撮り直す。 */ }
+}
+
+export function cacheInfo({ clear, limit = 20, offset = 0 } = {}) {
+  const entries = [];
+  let bytes = 0, removed = 0;
+  for (const name of existsSync(cache) ? readdirSync(cache) : []) {
+    if (!/^[0-9a-f]{64}\.json$/.test(name)) continue;
+    const file = join(cache, name);
+    if (clear) { unlinkSync(file); removed++; continue; }
+    try {
+      const take = readTake(json(file).id);
+      const size = take.files.reduce((n, f) => n + statSync(mediaPath(take.dir, f.name)).size, 0);
+      bytes += size;
+      entries.push({ id: take.id, scene: take.recipe.scene.name, bytes: size });
+    } catch { entries.push({ invalid: name }); }
+  }
+  return { bytes, removed, count: entries.length, entries: entries.slice(offset, offset + limit) };
+}
+
+// 依頼された試写だけを片付ける。ID と目録から認識できるファイルだけを扱う。本番と保存条件は対象外。
+export function prune({ ids, apply }) {
+  if (!ids?.length) throw new Error('prune --ids p... のようにプレビューの ID を指定してください');
+  const plans = [...new Set(ids)].map(id => {
+    const dir = idDir(id);
+    if (!id.startsWith('p') || !lstatSync(join(out, 'preview')).isDirectory() || !lstatSync(dir).isDirectory()) {
+      throw new Error('prune は preview の ID だけ指定できます');
+    }
+    const take = readTake(id);
+    const files = [...take.files.map(f => mediaPath(dir, f.name)), join(dir, 'manifest.json')];
+    if (files.length !== readdirSync(dir).length || files.some(f => !lstatSync(f).isFile())) {
+      throw new Error(`${id} に未登録のファイルか欠落があります。出力先を確認してください`);
+    }
+    return { id, dir, files, key: take.key, bytes: files.reduce((n, f) => n + statSync(f).size, 0) };
+  });
+  if (apply) for (const { id, dir, files, key } of plans) {
+    for (const file of files) unlinkSync(file);
+    rmdirSync(dir);
+    if (/^[0-9a-f]{64}$/.test(key)) {
+      const entry = join(cache, key + '.json');
+      if (existsSync(entry) && json(entry).id === id) unlinkSync(entry);
+    }
+  }
+  return { dryRun: !apply, previews: plans.map(({ id, bytes }) => ({ id, bytes })) };
+}

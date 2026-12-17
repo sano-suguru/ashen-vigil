@@ -1,0 +1,109 @@
+// カメラの投影と画像からの推定を分ける。警告の件数で迫力や美しさの順は決めない。
+import { spawnSync } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileHash, mediaPath, readTake } from './files.mjs';
+import { ticks } from './plan.mjs';
+
+function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
+
+export function analyze(take, makeSheet) {
+  const { width, height, fps } = take.output;
+  const frames = take.frames.map((f, i) => ({
+    label: `${f.id ?? '#' + i}   ${f.time.toFixed(3)}s   ${f.camera.angle.toFixed(1)} deg`,
+    center: [pixel(f.hero.screen.u, 96), pixel(f.hero.screen.v, 54)],
+  }));
+  const files = take.files.filter(f => f.name !== 'sheet.png').map(f => mediaPath(take.dir, f.name));
+  const sheet = makeSheet ? join(take.dir, 'sheet.png') : undefined;
+  const result = spawnSync('python3', [join(import.meta.dirname, 'analyze.py')], {
+    input: JSON.stringify({ width, height, fps, frames, files, sheet }), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300000,
+  });
+  if (result.error) throw result.error;
+  if (result.status) throw new Error(result.stderr.trim() || '映像を検査できません。Python、Pillow、ffmpeg、ffprobe を確認してください');
+  return JSON.parse(result.stdout);
+}
+
+export function evaluate(take, stats) {
+  const { expect, output, frames, events } = take;
+  const errors = new Map(), warnings = new Map();
+  const add = (list, why, i) => { if (!list.has(why)) list.set(why, i === undefined ? why : `${i} コマ目（${frames[i].time.toFixed(3)} 秒） ${why}`); };
+  const card = take.recipe.scene.preset === 'title';
+  const choice = take.recipe.scene.preset === 'choose';
+  let frozen = 0;
+  if (take.plan && (take.plan.samples.length !== frames.length ||
+      frames.some((f, i) => f.index !== i || f.tick !== take.plan.samples[i]))) add(errors, '撮影予定と記録のコマ・時刻が異なります');
+  if (take.expectedDigest && take.digest !== take.expectedDigest) add(errors, '再生結果が元の戦闘と異なります。出来事と撮影条件を確認してください');
+  if (!frames.length || frames.length !== stats.length) add(errors, '予定のコマが不足しています');
+  for (const [i, f] of frames.entries()) {
+    const stat = stats[i], screen = f.hero.screen;
+    const error = reason => add(errors, reason, i);
+    const warn = reason => add(warnings, reason, i);
+    if (!stat || !f.ready || f.loading) { error('描画が完了していません'); continue; }
+    if (f.hud !== output.hud || (!choice && f.menu !== 'none') || (choice && f.menu === 'none')) error('HUD またはメニューが指定と異なります');
+    if (!card && (stat.max < 6 || stat.min > 250 || stat.contrast < 0.35)) error('全面がほぼ単色です。光と描画状態を確認してください');
+    if (stat.mean < 19 && !card) warn('暗い画面です。松明・時刻・light を確認してください');
+    if (stat.mean > 230) warn('明るい画面です。雪や光を確認してください');
+    if (f.lost?.length) warn('追従先が画面から消えました。inspect で ID を確認してください');
+    if (f.clamped) warn('カメラが世界の端で制限されています');
+    if (f.heroVisible && screen.edge < 0.025) warn('主人公の体が画面端にかかる可能性があります');
+    if (f.heroVisible && stat.heroContrast < 8) warn('主人公の付近の明暗差が小さく、背景と重なって見える可能性があります');
+    if (f.heroVisible && screen.occlusion === 'possible') {
+      const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
+      (expect.unobstructed ? error : warn)('主人公の手前に建物か木がある可能性があります' + detail);
+    }
+    if (expect.unobstructed && !f.heroVisible) error('主人公が画面外にいます');
+    if (expect.heroVisible != null && expect.heroVisible !== f.heroVisible) error('主人公の投影位置が期待と違います。target や frame を確認してください');
+    if (expect.alive != null && f.hero.alive !== expect.alive) error('主人公の生死が期待と違います');
+    if (f.visibleEnemies < (expect.minEnemies ?? 0)) error(`画面内の敵が ${expect.minEnemies} 体に達していません。frame か radius を調整してください`);
+    if (expect.maxOffset != null && Math.hypot(screen.u - 0.5, screen.v - 0.5) > expect.maxOffset) error('主人公が中心から離れすぎています');
+    if (expect.minHeight != null && screen.height < expect.minHeight) error('主人公が小さすぎます。frame を大きくしてください');
+    if (i && take.kind !== 'compare' && take.kind !== 'still') {
+      const a = frames[i - 1].camera, b = f.camera;
+      const angle = Math.abs(((b.angle - a.angle) % 360 + 540) % 360 - 180);
+      if (Math.hypot(b.x - a.x, b.y - a.y) * b.zoom > output.height * 0.3 || angle > 25 || Math.abs(Math.log(b.frame / a.frame)) > 0.3) {
+        warn('カメラが急に動いています。キーの間隔か lag を確認してください');
+      }
+      frozen = stat.diff < 0.08 ? frozen + 1 : 0;
+      if (!expect.allowStatic && !choice && !card && frozen >= Math.min(frames.length - 1, output.fps) &&
+          f.tick - frames[i - frozen].tick >= 12) error('映像がほぼ静止しています。意図した静止なら expect.allowStatic を指定してください');
+    }
+  }
+  const distinct = events.filter(e => !e.abstract && !e.setup);
+  for (const name of expect.events ?? []) {
+    if (!distinct.some(e => e.type === name)) add(errors, `撮影区間に ${name} がありません。find で時刻を調べてください`);
+  }
+  if (expect.alive === true && distinct.some(e => e.type === 'death')) add(errors, '撮影区間で主人公が死亡しました');
+  if (expect.deathAt != null && !distinct.some(e => e.type === 'death' && Math.abs(e.tick - ticks(expect.deathAt)) <= 1)) {
+    add(errors, `${expect.deathAt} 秒に主人公が死亡していません`);
+  }
+  return { ok: !errors.size, errors: [...errors.values()], warnings: [...warnings.values()] };
+}
+
+export function fileInfo(dir, name) {
+  const path = mediaPath(dir, name);
+  return { name, bytes: statSync(path).size, hash: fileHash(path) };
+}
+
+// 比較画像は、見比べた一枚ずつ期待条件が異なる。少なくとも一枚採れることを成功とする。
+export function evaluateComparison(take, stats) {
+  if (take.candidates.length !== take.frames.length || stats.length !== take.frames.length) throw new Error('比較画像の枚数が一致しません');
+  for (const [i, c] of take.candidates.entries()) {
+    const frame = take.frames[i];
+    if (c.id !== frame.id || c.recipe.tick !== frame.tick) throw new Error('候補 ID と撮影時刻が一致しません');
+    c.validation = evaluate({ ...take, recipe: c.recipe, expect: c.expect, frames: [frame], events: c.events }, [stats[i]]);
+  }
+  const approved = take.candidates.filter(c => c.validation.ok).length;
+  return { ok: !!approved, approved, errors: approved ? [] : ['条件を満たす候補がありません'], warnings: [] };
+}
+
+export function verify(id) {
+  const take = readTake(id);
+  if (!take.files?.length || !take.frames?.length) throw new Error('静止画・比較画像・動画の ID を指定してください');
+  for (const f of take.files) {
+    const { hash, bytes } = fileInfo(take.dir, f.name);
+    if (hash !== f.hash || bytes !== f.bytes) throw new Error(`${f.name} が保存時と異なります。--fresh で撮り直してください`);
+  }
+  const stats = analyze(take, false);
+  const result = take.kind === 'compare' ? evaluateComparison(take, stats) : evaluate(take, stats);
+  return { id, count: stats.length, ...result };
+}

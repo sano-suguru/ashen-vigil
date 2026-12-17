@@ -1,0 +1,152 @@
+// 出力側で世界を動かすルールを持たない。ブラウザが返したコマはメモリから直接 ffmpeg に渡す。
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { finished } from 'node:stream/promises';
+import { analyze, evaluate, fileInfo } from './verify.mjs';
+import { cached, createTake, finishTake, hash, sourceVersion, writeJson } from './files.mjs';
+import { summarize } from './plan.mjs';
+
+function encoder(path, { format, fps }, preview) {
+  const ff = spawn('ffmpeg', [
+    '-nostdin', '-v', 'error', '-xerror', '-f', 'image2pipe', '-framerate', String(fps),
+    '-c:v', format === 'jpeg' ? 'mjpeg' : 'png', '-i', 'pipe:0', '-an', '-c:v', 'libx264',
+    '-threads', '3', '-preset', preview ? 'veryfast' : 'medium', '-crf', preview ? '22' : '15',
+    '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
+  ], { stdio: ['pipe', 'ignore', 'pipe'] });
+  let error = '';
+  ff.stderr.setEncoding('utf8').on('data', chunk => { error = (error + chunk).slice(-4000); });
+  const done = once(ff, 'close').catch(e => { error = e.message; return [-1]; });
+  const writing = finished(ff.stdin).catch(e => { error ||= e.message; });
+  return {
+    async feed(data) {
+      if (error || ff.stdin.destroyed) throw new Error(`ffmpeg が止まりました。 ${error}`);
+      if (!ff.stdin.write(data)) await Promise.race([once(ff.stdin, 'drain'), writing]);
+    },
+    async close(cancel) {
+      if (cancel) ff.kill();
+      ff.stdin.end();
+      const [code] = await done;
+      await writing;
+      if (!cancel && (code !== 0 || error)) throw new Error(`ffmpeg が失敗しました（${code}）。 ${error}`);
+    },
+  };
+}
+
+export function summary(take, cacheHit = false) {
+  const { id, frames, recipe, validation, dir, kind } = take;
+  const { width, height, fps } = take.output;
+  const movie = ['preview', 'render'].includes(kind);
+  const samples = frames.length === 1 ? frames : [frames[0], frames.at(-1)];
+  return {
+    success: validation.ok, id, scene: recipe.scene.name, kind, cacheHit, count: frames.length, size: [width, height],
+    fps: movie ? fps : undefined, duration: movie ? frames.length / fps : undefined,
+    times: samples.map(f => f.time), visibleEnemies: samples.map(f => f.visibleEnemies), heroVisible: samples.map(f => f.heroVisible),
+    counts: summarize(take.events), digest: take.digest, validation, output: join(dir, take.files[0].name),
+    sheet: take.sheet ? join(dir, take.sheet) : undefined, manifest: join(dir, 'manifest.json'),
+    timing: cacheHit ? undefined : take.timing,
+  };
+}
+
+export function startTiming() {
+  return { steps: 0, advanceMs: 0, prepareMs: 0, drawMs: 0, encodeMs: 0, chunksBaked: 0, modelsBaked: 0,
+    captureMs: 0, transportMs: 0, diskMs: 0, feedMs: 0, flushMs: 0, verifyMs: 0 };
+}
+
+/** 文字を含むゲーム UI はページごと、通常は Canvas だけを読む。 */
+export async function readFrame(rt, tick, output, timing, cards) {
+  const start = performance.now();
+  const frame = await rt.call('frame', tick, output.format);
+  const end = performance.now();
+  const { meta, image, ...times } = frame;
+  for (const key of Object.keys(times)) timing[key] += times[key];
+  timing.transportMs += Math.max(0, end - start - times.advanceMs - times.prepareMs - times.drawMs - times.encodeMs);
+  let data;
+  if (output.format === 'page') {
+    if (cards) await cards(tick);
+    data = await rt.page.screenshot({ type: 'png', animations: 'disabled' });
+    rt.check();
+  } else {
+    if (!image) throw new Error('描画面から画像を取り出せませんでした。解像度を確認してください');
+    data = Buffer.from(image, 'base64');
+  }
+  timing.captureMs += performance.now() - end;
+  return { data, meta };
+}
+
+export function saveImage(take, name, data) {
+  const start = performance.now();
+  writeFileSync(join(take.dir, name), data, { flag: 'wx' });
+  take.timing.diskMs += performance.now() - start;
+  take.files.push({ name, hash: hash(data), bytes: data.length });
+}
+
+export function inspectMedia(take) {
+  const start = performance.now();
+  const sheet = take.frames.length > 1;
+  const stats = analyze(take, sheet);
+  if (sheet) {
+    take.sheet = 'sheet.png';
+    take.files.push(fileInfo(take.dir, take.sheet));
+  }
+  for (const [i, stat] of stats.entries()) take.frames[i].image = stat;
+  take.timing.verifyMs += performance.now() - start;
+  return stats;
+}
+
+export async function record(rt, { kind, recipe, plan, output, expect, fresh, cards, range, focus, replayOf, expectedDigest }) {
+  const start = performance.now();
+  const video = kind === 'render' || kind === 'preview';
+  const platform = video ? rt.moviePlatform() : rt.platform;
+  const key = hash({ source: rt.version, platform, kind, recipe, plan, output, expect, range, focus });
+  const existing = !fresh && cached(key);
+  if (existing) return summary(existing, true);
+
+  const take = { ...createTake(kind), source: rt.version, platform, key, recipe, plan, output, expect, range, focus, replayOf, expectedDigest,
+    files: [], frames: [], timing: startTiming() };
+  const { dir, timing } = take;
+  const movie = video ? encoder(join(dir, 'clip.mp4'), output, kind === 'preview') : null;
+  let overlay, closed = false;
+  try {
+    await rt.configure(output);
+    if (cards) overlay = await cards(rt.page, recipe.scene);
+    let previous;
+    for (let i = 0; i < plan.samples.length; i++) {
+      const tick = plan.samples[i];
+      // 同じ tick のスローモーションは一度だけ描く。
+      const next = tick === previous?.meta.tick ? previous : await readFrame(rt, tick, output, timing, overlay?.show);
+      previous = next;
+      take.frames.push({ ...next.meta, index: i });
+      if (movie) {
+        const t = performance.now();
+        await movie.feed(next.data);
+        timing.feedMs += performance.now() - t;
+      } else saveImage(take, String(i).padStart(4, '0') + '.png', next.data);
+    }
+    if (movie) {
+      const t = performance.now();
+      await movie.close(false);
+      closed = true;
+      timing.flushMs = performance.now() - t;
+      take.files.push(fileInfo(dir, 'clip.mp4'));
+    }
+    const end = await rt.call('seek', plan.stopTick);
+    timing.advanceMs += end.advanceMs;
+    timing.steps += end.steps;
+    take.digest = await rt.call('digest');
+    take.events = (await rt.call('events')).filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
+    take.validation = evaluate(take, inspectMedia(take));
+    if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');
+    timing.totalMs = performance.now() - start;
+    finishTake(take, key);
+    return summary(take);
+  } catch (error) {
+    writeJson(join(dir, 'failed.json'), { message: error.message, source: take.source, kind, recipe, plan, output, timing, errors: rt.errors });
+    throw error;
+  } finally {
+    if (movie && !closed) await movie.close(true);
+    await overlay?.close();
+    if (output.hud && rt.healthy) await rt.call('hideUi');
+  }
+}

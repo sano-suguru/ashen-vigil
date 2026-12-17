@@ -1,0 +1,166 @@
+// CLI・一括実行・Node API の項目名をそろえ、help から指定できる条件を列挙する。
+import { readFileSync } from 'node:fs';
+import { CAPTURE_EVENTS } from '../../src/game/capture-event.ts';
+import { checkedName, object, sceneOf } from './files.mjs';
+import { range } from './plan.mjs';
+
+const scene = 'scene set seed';
+const camera = 'camera angle frame target anchor fit lag x y dx dy radius keys';
+const shot = 'time event before after occurrence';
+const output = 'size full fx hud expect';
+const movie = `${scene} ${camera} ${shot} ${output} duration end speed fps fresh`;
+const query = 'event then within minCount minKills abstract setup';
+const search = `${query} seconds maxMs peak cluster`;
+
+export const commands = {
+  start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
+  catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
+  inspect: 'target visible limit', camera, pause: '', resume: 'seconds',
+  step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
+  find: `${scene} ${search}`, search: `${scene} ${search} variants tries seeds first`,
+  survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame`,
+  still: `${scene} ${camera} ${shot} ${output} fresh times every duration end stills fps`,
+  compare: `${scene} ${camera} time event occurrence ${output} angles sizes lights weathers variants scenes`,
+  preview: movie, render: movie, frames: movie, verify: 'id', analyze: 'id limit',
+  benchmark: `${scene} repeat videos production stress`,
+};
+
+const booleans = new Set('apply abstract setup first peak cluster clear visible thumbnails fresh full hud fit videos production'.split(' '));
+const lists = new Set('ids sizes lights weathers seeds times scenes'.split(' '));
+const numbers = new Set(('seed frames seconds time within minCount minKills limit maxMs tries minEnemies minBuildings offset ' +
+  'angle frame lag x y dx dy radius before after occurrence duration end every stills fps repeat stress').split(' '));
+
+export const help = {
+  commands: Object.fromEntries(Object.entries(commands).map(([k, fields]) => [k, fields.split(' ').filter(Boolean)])),
+  events: CAPTURE_EVENTS,
+  usage: [
+    'npm run -s capture -- start',
+    'npm run -s capture -- load parry',
+    'npm run -s capture -- find --event parry --then hit',
+    'npm run -s capture -- compare --angles 8',
+    'npm run -s capture -- pick <候補ID>',
+    'npm run -s capture -- preview --event parry --before 0.5 --after 1.2 --speed 0.5',
+    'npm run -s capture -- render --time 0 --duration 3',
+    'npm run -s capture -- stop',
+  ],
+  files: ['tools/capture/README.md', 'tools/capture/SCENES.md', 'tools/capture/CAMERA.md', 'tools/capture/REFERENCE.md'],
+  input: '単発は --once を追加。場面名の代わりに JSON ファイルのパスも使えます。--set は場面への変更、--camera と --expect は JSON オブジェクトです。',
+  units: 'angle は度、frame は騎士の高さの画面比、time は場面の秒、duration は出力秒、before と after は出来事の前後の場面秒です。',
+  targets: ['hero', 'battle', 'enemies', 'enemy:ID', 'resident:ID', 'npc:ID', 'building:ID', 'home', 'gate', 'holy', 'survey の ID'],
+  expect: ['heroVisible', 'alive', 'minEnemies', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
+};
+
+export function describe({ cmd, topic, scene }) {
+  if (cmd === 'scenes') return { scene: sceneOf(scene) };
+  if (!topic) return help;
+  if (!Object.hasOwn(commands, topic)) throw new Error('命令名は help で確認してください');
+  return { cmd: topic, options: help.commands[topic], input: help.input, units: help.units, manual: 'tools/capture/REFERENCE.md' };
+}
+
+export function subset(args, keys) {
+  return Object.fromEntries(keys.split(' ').filter(k => Object.hasOwn(args, k)).map(k => [k, args[k]]));
+}
+
+export function cameraArgs(args) {
+  const { camera: patch = {}, ...keys } = subset(args, camera);
+  return { ...object(patch, 'camera'), ...keys };
+}
+
+export function validate(request) {
+  object(request, '命令');
+  const { cmd, ...args } = request;
+  if (typeof cmd !== 'string' || !Object.hasOwn(commands, cmd)) throw new Error(`命令「${cmd}」がありません。help で確認してください`);
+  const allowed = commands[cmd].split(' ');
+  for (const [k, v] of Object.entries(args)) {
+    if (!k || !allowed.includes(k)) throw new Error(`${cmd} で ${k} は使えません。指定できる項目は ${allowed.join(', ')} です`);
+    if (v == null) throw new Error(`${k} の値を指定してください`);
+    if (['set', 'camera', 'expect'].includes(k)) object(v, k);
+    if (k === 'scene') {
+      if (typeof v !== 'string') object(v, 'scene');
+      else if (!v.endsWith('.json')) checkedName(v);
+    }
+    if (k === 'name') checkedName(v);
+    if (k === 'angles') {
+      if (Array.isArray(v)) {
+        range(v.length, 'angles の件数', 1, 64, true);
+        if (!v.every(Number.isFinite)) throw new Error('angles に角度を数値で指定してください');
+      } else range(v, 'angles', 1, 32, true);
+    }
+    if (['event', 'then', 'until'].includes(k) && !CAPTURE_EVENTS.includes(v)) throw new Error(`未知の出来事「${v}」です。 ${CAPTURE_EVENTS.join(', ')}`);
+    if (numbers.has(k) && !Number.isFinite(v)) throw new Error(`${k} は数値で指定してください`);
+    if (booleans.has(k) && typeof v !== 'boolean') throw new Error(`${k} は true か false で指定してください`);
+    if ((lists.has(k) || k === 'variants' || k === 'steps') && (!Array.isArray(v) || !v.length || v.length > 100)) {
+      throw new Error(`${k} は 1〜100 件の配列で指定してください`);
+    }
+  }
+  if (args.offset !== undefined) range(args.offset, 'offset', 0, 100000, true);
+  if (args.limit !== undefined) range(args.limit, 'limit', 1, 200, true);
+  if (args.maxMs !== undefined) range(args.maxMs, 'maxMs', 1, 3600000, true);
+  if (args.seconds !== undefined) range(args.seconds, 'seconds', 0, 600);
+  if (args.time !== undefined) range(args.time, 'time', 0, 600);
+  if (args.event && args.time != null) throw new Error('time と event はどちらかだけを指定してください');
+  if (!args.event && [args.before, args.after, args.occurrence, args.then].some(v => v != null)) throw new Error('event を一緒に指定してください');
+  if (cmd === 'validate' && args.scene == null) throw new Error('validate に場面名か JSON ファイルを指定してください');
+  if (cmd === 'edit' && !args.set && args.seed == null) throw new Error('edit に --set または --seed を指定してください');
+  if (args.occurrence != null) range(args.occurrence, 'occurrence', 1, 10000, true);
+  if (args.before != null) range(args.before, 'before', 0, 600);
+  if (args.after != null) range(args.after, 'after', 0, 600);
+  if (args.after != null && (args.end != null || args.duration != null)) throw new Error('after を使う時は duration と end を外してください');
+  if (args.end != null && args.duration != null) throw new Error('end と duration はどちらか一つを指定してください');
+  if (args.stills != null && args.every != null) throw new Error('stills と every はどちらか一つを指定してください');
+  if (args.angles != null && args.angle != null) throw new Error('angles と angle はどちらか一つを指定してください');
+  if (args.scenes && (args.angles || args.sizes || args.lights || args.weathers || args.variants || args.scene || args.set || args.seed != null)) {
+    throw new Error('scenes で複数の場面を並べる時は場面や条件の組み合わせを外してください');
+  }
+  if (args.peak && (args.cluster || args.event || args.minKills || args.minCount)) throw new Error('peak は画面内の敵の数だけで選びます。出来事の指定は外してください');
+  if (['find', 'search'].includes(cmd) && !args.peak && !args.cluster && !args.event) throw new Error('event、peak、cluster のいずれかを指定してください');
+  if (['save', 'restore'].includes(cmd) && !args.name) throw new Error(`${cmd} に保存名を指定してください`);
+  if (['pick', 'analyze', 'verify', 'replay'].includes(cmd) && !args.id) throw new Error(`${cmd} に ID を指定してください`);
+  if (cmd === 'batch') {
+    if (!args.steps) throw new Error('batch には命令の配列を指定してください');
+    for (const step of args.steps) {
+      if (['batch', 'start', 'stop', 'status', 'reset'].includes(step?.cmd)) throw new Error('batch 内では起動・終了・再初期化と入れ子の batch は使えません');
+      validate(step);
+    }
+  }
+  return request;
+}
+
+function value(key, text) {
+  if (key === 'steps' && !text.trim().startsWith('[')) {
+    const input = JSON.parse(readFileSync(text === '-' ? 0 : text, 'utf8'));
+    return Array.isArray(input) ? input : input.steps;
+  }
+  if (!text.trim()) throw new Error(`${key} の値を指定してください`);
+  if (numbers.has(key)) return Number(text);
+  if (key === 'angles' && !text.trimStart().startsWith('[') && text.includes(',')) {
+    return text.split(',').map(v => v.trim() ? Number(v) : NaN);
+  }
+  if (text.startsWith('[') || text.startsWith('{') || ['speed', 'angles'].includes(key) || booleans.has(key)) {
+    try { return JSON.parse(text); } catch { throw new Error(`${key} の JSON を確認してください`); }
+  }
+  if (lists.has(key)) return text.split(',').map(v => {
+    if (!v.trim()) throw new Error(`${key} の各値を指定してください`);
+    return ['sizes', 'seeds', 'times'].includes(key) ? Number(v) : v.trim();
+  });
+  return text;
+}
+
+export function parse(argv) {
+  const once = argv.includes('--once');
+  const [cmd = 'help', ...tokens] = argv.filter(t => t !== '--once');
+  const args = { cmd: cmd === '--help' ? 'help' : cmd };
+  const positional = { help: 'topic', batch: 'steps', recipe: 'id', save: 'name', restore: 'name', pick: 'id', replay: 'id', verify: 'id', analyze: 'id' }[cmd] ?? 'scene';
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const key = token.startsWith('--') ? token.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase()) : positional;
+    if (Object.hasOwn(args, key) || key === '__proto__') throw new Error(`${key} の指定が重複しています`);
+    if (booleans.has(key) && !['true', 'false'].includes(tokens[i + 1])) args[key] = true;
+    else {
+      const raw = token.startsWith('--') ? tokens[++i] : token;
+      if (raw == null || raw.startsWith('--')) throw new Error(`${key} の値を指定してください`);
+      args[key] = value(key, raw);
+    }
+  }
+  return { once, request: validate(args) };
+}

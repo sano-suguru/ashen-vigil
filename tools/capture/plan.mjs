@@ -1,0 +1,128 @@
+// 出力の時間を先に決め、各コマに対応する 60 Hz の時刻だけを描く。fps ごとの丸め誤差を積み重ねない。
+export const HZ = 60;
+export const MAX_TIME = 600;
+export const ticks = seconds => Math.round(seconds * HZ);
+
+export function range(value, key, min, max, int = false) {
+  if (!Number.isFinite(value) || value < min || value > max || (int && !Number.isInteger(value))) {
+    throw new Error(`${key} は ${min}〜${max} の${int ? '整数' : '数'}を指定してください`);
+  }
+  return value;
+}
+
+export function options(kind, args, scene) {
+  const high = ['render', 'frames'].includes(kind) || args.full;
+  const size = args.size ?? (high ? '1920x1080' : '640x360');
+  if (typeof size !== 'string' || !/^\d+x\d+$/.test(size)) throw new Error('size には 1920x1080 のように幅と高さを指定してください');
+  const [width, height] = size.split('x').map(Number);
+  range(width, 'width', 160, 4096, true);
+  range(height, 'height', 90, 4096, true);
+  if ((width | height) & 1) throw new Error('幅と高さは偶数で指定してください');
+  const fps = range(args.fps ?? (high ? 30 : 15), 'fps', 1, 60, true);
+  const fx = args.fx ?? 'high';
+  if (fx !== 'high' && fx !== 'low') throw new Error('fx には high または low を指定してください');
+  if (scene.preset === 'title' && args.hud) throw new Error('題字には HUD を表示できません');
+  const hud = !!args.hud || scene.preset === 'choose';
+  const format = hud || ['choose', 'title'].includes(scene.preset) ? 'page' : kind === 'preview' ? 'jpeg' : 'png';
+  return { width, height, fps, fx, hud, format };
+}
+
+/** speed は倍率か、場面の time 秒から倍率を替える配列。積分して場面の時刻と動画の時刻を行き来する。 */
+function rateMap(speed = 1) {
+  const curve = Array.isArray(speed) ? speed : [{ time: 0, speed }];
+  if (!curve.length || curve.length > 256) throw new Error('speed の配列は 1〜256 件で指定してください');
+  let last = -1;
+  const keys = [];
+  for (const key of curve) {
+    const { time, speed } = key ?? {};
+    if (Object.keys(key ?? {}).some(k => !['time', 'speed'].includes(k))) throw new Error('speed の各点には time と speed を指定してください');
+    range(time, 'speed.time', 0, MAX_TIME);
+    if (time <= last) throw new Error('speed.time は時刻が増える順に指定してください');
+    range(speed, 'speed', 0.05, 60);
+    last = time;
+    keys.push({ time, speed });
+  }
+  if (keys[0].time !== 0) keys.unshift({ time: 0, speed: 1 });
+  let video = 0;
+  for (let i = 0; i < keys.length; i++) {
+    if (i) video += (keys[i].time - keys[i - 1].time) / keys[i - 1].speed;
+    keys[i].video = video;
+  }
+  return {
+    toVideo(time) {
+      const k = keys.findLast(k => k.time <= time);
+      return k.video + (time - k.time) / k.speed;
+    },
+    toSource(video) {
+      const k = keys.findLast(k => k.video <= video);
+      return k.time + (video - k.video) * k.speed;
+    },
+  };
+}
+
+export function schedule({ start, duration, end, fps, speed, every, stills }) {
+  range(start, 'time', 0, MAX_TIME);
+  range(fps, 'fps', 1, 60, true);
+  const rate = rateMap(speed);
+  if (duration !== undefined && end !== undefined) throw new Error('duration と end はどちらか一つを指定してください');
+  const base = rate.toVideo(start);
+  if (end !== undefined) {
+    range(end, 'end', start + 1e-9, MAX_TIME);
+    duration = rate.toVideo(end) - base;
+  }
+  range(duration, 'duration', 1 / HZ - 1e-9, MAX_TIME);
+  const count = Math.max(1, Math.round(duration * fps));
+  const stop = rate.toSource(base + duration);
+  range(stop, '終了時刻', start, MAX_TIME + 1e-8);
+  const frame = i => ticks(rate.toSource(base + i / fps));
+  let samples;
+  if (every !== undefined) {
+    range(every, 'every', 1 / HZ, MAX_TIME);
+    const n = Math.ceil(duration / every - 1e-9);
+    range(n, '比較枚数', 1, 100, true);
+    samples = Array.from({ length: n }, (_, i) => ticks(rate.toSource(base + i * every)));
+  } else if (stills !== undefined) {
+    range(stills, 'stills', 1, 100, true);
+    samples = Array.from({ length: stills }, (_, i) => frame(Math.round((count - 1) * i / Math.max(1, stills - 1))));
+  } else samples = Array.from({ length: count }, (_, i) => frame(i));
+  // 表示区間は半開区間。最後のコマの後も終点まで進め、fps によらず同じ状態で比較できるようにする。
+  return { samples, startTick: ticks(start), stopTick: ticks(stop), duration: count / fps, fps };
+}
+
+export function matchEvents(events, { event, then, within = 2, minKills = 0, minCount = 0, abstract = false, setup = false }) {
+  range(within, 'within', 0, MAX_TIME);
+  range(minKills, 'minKills', 0, 10000, true);
+  range(minCount, 'minCount', 0, 10000, true);
+  const list = events.filter(e => (abstract || !e.abstract) && (setup || !e.setup));
+  // 後に続く出来事を末尾から一度だけたどる。同じ tick にあれば記録順で前後を区別する。
+  const results = [];
+  let next = Infinity;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const e = list[i];
+    if ((!event || e.type === event) && (e.kills ?? 0) >= minKills && (e.count ?? 0) >= minCount &&
+        (!then || next - e.tick <= within * HZ)) results.push(e);
+    if (e.type === then) next = e.tick;
+  }
+  return results.reverse();
+}
+
+export function summarize(events) {
+  const counts = {};
+  for (const { type, setup, abstract } of events) {
+    if (!setup && !abstract) counts[type] = (counts[type] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** 画面内の敵の最多、連続した出来事、または時間内に起きた出来事の密度を探す。 */
+export function highlight(events, peak, query) {
+  if (peak) return { tick: peak.tick, time: peak.tick / HZ, count: peak.count, type: 'peak' };
+  const matches = matchEvents(events, query);
+  if (!query.cluster) return matches[0];
+  let best, left = 0;
+  for (let i = 0; i < matches.length; i++) {
+    while (matches[i].tick - matches[left].tick > (query.within ?? 2) * HZ) left++;
+    if (!best || best.count < i + 1 - left) best = { ...matches[left], count: i + 1 - left };
+  }
+  return best;
+}

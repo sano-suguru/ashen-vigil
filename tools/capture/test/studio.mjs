@@ -1,0 +1,132 @@
+// 実環境で複数回 CLI を起動する試験。プレイヤーのセーブと、他の作業の撮影履歴には触らない。
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
+import { promisify } from 'node:util';
+
+const root = resolve(import.meta.dirname, '../../..');
+const out = mkdtempSync(join(tmpdir(), 'lychgate-studio-test-'));
+const env = { ...process.env, CAPTURE_OUT: out, CAPTURE_IDLE_MS: '600000', CAPTURE_TIMEOUT_MS: '300000' };
+const run = promisify(execFile);
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+
+async function cli(args, success = true) {
+  let result;
+  try {
+    result = await run(process.execPath, ['tools/capture/cli.mjs', ...args], { cwd: root, env, timeout: 340000 });
+  } catch (error) {
+    if (error.code !== 1 || !error.stdout) throw error;
+    result = error;
+  }
+  const data = JSON.parse(result.stdout);
+  assert.equal(data.success, success, JSON.stringify({ args, data }));
+  assert.equal(result.code ?? 0, success ? 0 : 1);
+  return data;
+}
+
+async function until(predicate) {
+  for (let i = 0; i < 100; i++) {
+    if (predicate(await cli(['status']))) return;
+    await wait(100);
+  }
+  throw new Error('撮影環境の状態が変わりません');
+}
+
+try {
+  const start = performance.now();
+  assert.equal((await cli(['status'])).running, false);
+  const first = await cli(['start']);
+  assert.equal(first.healthy, true);
+  assert.equal((await cli(['start'])).pid, first.pid);
+
+  assert.ok((await cli(['catalog'])).enemies.includes('zombie'));
+  assert.equal((await cli(['validate', 'parry'])).valid, true);
+  await cli(['validate', 'parry', '--set', '{"enemies":{"kinds":["typo"]}}'], false);
+  const pending = cli(['load', 'parry']);
+  await until(s => s.busy === 'load');
+  assert.match((await cli(['seek', '--time', '0'], false)).error, /実行中/);
+  assert.equal((await pending).reuse, 'none');
+  assert.equal((await cli(['status'])).pid, first.pid);
+  assert.equal((await cli(['inspect', '--target', 'hero'])).hero.alive, true);
+  await cli(['edit', '--set', '{"typo":123}'], false);
+  await cli(['camera', '--target', 'enemy:999999'], false);
+  assert.equal((await cli(['recipe'])).scene.name, 'parry');
+  assert.equal((await cli(['step', '--frames', '7'])).tick, 7);
+  await cli(['resume', '--seconds', '0.1']);
+  await until(s => !s.playing);
+  assert.equal((await cli(['pause'])).tick, 13);
+  const untilParry = await cli(['advance', '--until', 'parry', '--seconds', '2']);
+  assert.equal(untilParry.tick, untilParry.found.tick);
+  const mid = await cli(['save', 'duel']);
+  const end = await cli(['find', '--event', 'parry', '--then', 'hit', '--seconds', '2']);
+  assert.equal(end.found.tick, untilParry.tick);
+  assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
+
+  const one = await cli(['still', '--fresh']);
+  const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
+  assert.equal(many.candidates.length, 3);
+  assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));
+  const chosen = many.candidates.find(c => c.ok);
+  assert.equal((await cli(['pick', chosen.id])).same, true);
+  assert.equal((await cli(['recipe'])).camera.angle, chosen.angle);
+  assert.equal((await cli(['verify', many.id])).ok, true);
+  await cli(['restore', 'duel']);
+  const args = ['--event', 'parry', '--before', '0.25', '--end', '2', '--size', '384x216'];
+  const master = await cli(['render', ...args, '--fps', '30']);
+  const backup = readFileSync(master.output);
+  const preview = await cli(['preview', ...args, '--fps', '15', '--angle', '22.5']);
+  assert.equal(master.digest, end.endDigest);
+  assert.equal(preview.digest, end.endDigest);
+  assert.equal(preview.counts.parry, 1);
+  assert.deepEqual(json(master.manifest).events, json(preview.manifest).events);
+  const reused = await cli(['preview', ...args, '--fps', '15', '--angle', '22.5']);
+  assert.equal(reused.cacheHit, true);
+  assert.equal(reused.id, preview.id);
+  writeFileSync(preview.output, backup.subarray(0, 12));
+  await cli(['verify', preview.id], false);
+  const fresh = await cli(['preview', ...args, '--fps', '15', '--angle', '22.5']);
+  assert.notEqual(fresh.id, preview.id);
+  await cli(['prune', '--ids', master.id, '--apply'], false);
+  await cli(['prune', '--ids', preview.id, '--apply']);
+  assert.deepEqual(readFileSync(master.output), backup);
+  assert.equal((await cli(['verify', master.id])).ok, true);
+  const failed = await cli(['still', '--expect', '{"minEnemies":10000}'], false);
+  assert.match(failed.validation.errors.join(), /敵/);
+  assert.equal((await cli(['recipe'])).tick, untilParry.tick);
+  const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
+    { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
+  assert.deepEqual(step.results[3].found, step.results[5].found);
+  const same = await cli(['still', 'parry', '--time', String(mid.time), '--fresh']);
+  assert.equal(same.digest, one.digest);
+  assert.deepEqual(readFileSync(same.output), readFileSync(one.output), '順序・解像度を替えても同じ場面で同じ静止画になる');
+  const again = await cli(['replay', master.id, '--as', 'preview', '--angle', '22.5', '--size', '384x216']);
+  assert.equal(again.same, true);
+  assert.equal(again.fps, 15);
+  const script = join(out, 'shot.json');
+  writeFileSync(script, JSON.stringify(await cli(['recipe', again.id])));
+  assert.equal((await cli(['batch', script])).results[1].digest, again.digest);
+  await cli(['reset']);
+  assert.equal((await cli(['status'])).scene, undefined);
+  assert.equal((await cli(['restore', 'duel'])).same, true);
+  await cli(['stop']);
+  assert.equal((await cli(['status'])).running, false);
+  const restarted = await cli(['start']);
+  assert.notEqual(restarted.pid, first.pid);
+  const restored = await cli(['restore', 'duel']);
+  assert.equal(restored.mode, 'replay');
+  assert.equal(restored.same, true);
+  assert.equal(restored.digest, mid.digest);
+  await cli(['stop']);
+  const solo = await cli(['--once', 'load', 'parry']);
+  assert.equal(solo.scene.name, 'parry');
+  assert.equal((await cli(['status'])).running, false);
+  console.log(JSON.stringify({ success: true, pid: first.pid, parry: untilParry.tick, arrowHit: step.results[3].found.tick,
+    digest: end.endDigest, identicalPng: true, elapsedMs: performance.now() - start }));
+} finally {
+  const s = await cli(['status']);
+  if (s.running && !s.busy) await cli(['stop']);
+  if (!s.busy) rmSync(out, { recursive: true, force: true });
+}

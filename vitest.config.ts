@@ -65,7 +65,7 @@ export default defineConfig({
     isolate: false,
     sequence: { sequencer: BalancedSequencer },
     projects: [
-      { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.ts', 'tests/flows/**/*.test.ts'] } },
+      { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.{ts,mjs}', 'tests/flows/**/*.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['tests/seeds/**/*.test.ts', 'tests/long/**/*.test.ts'] } },
     ],
   },
