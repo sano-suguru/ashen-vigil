@@ -232,6 +232,18 @@ try {
   const script = join(out, 'shot.json');
   writeFileSync(script, JSON.stringify(await cli(['recipe', again.id])));
   assert.equal((await cli(['batch', script])).results[1].digest, again.digest);
+  // 読めない記録が混じっても前後の素材を撮り直し、撮影の成否と再現の判定を別に返す。
+  const recheck = await run(process.execPath, ['tools/capture/examples/recheck.mjs', one.id, 'missing', master.id],
+    { cwd: root, env, timeout: 340000 }).catch(error => error);
+  assert.equal(recheck.code, 1);
+  const report = JSON.parse(recheck.stdout);
+  assert.equal(report.success, false);
+  assert.deepEqual(report.results.map(r => r.success), [true, false, true]);
+  assert.deepEqual(report.sheets[0].originals, [one.id, master.id]);
+  assert.equal((await cli(['verify', report.sheets[0].id])).count, 4);
+  assert.equal(report.results[2].sameEvents, true);
+  assert.deepEqual(report.results[2].ticks, [untilParry.tick, untilParry.tick]);
+  assert.deepEqual(readFileSync(master.output), backup);
   await cli(['reset']);
   assert.equal((await cli(['status'])).scene, undefined);
   assert.equal((await cli(['restore', 'duel'])).same, true);

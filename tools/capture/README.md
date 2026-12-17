@@ -49,6 +49,8 @@ npm run -s capture -- preview parry --duration 3 --once
 npm run -s capture -- preview winter-raid --duration 3 --size 480x270 --fps 10 --fx low
 ```
 
+ゲームを更新したら、[複数の撮影をやり直す手順](REFERENCE.md#ゲームの更新後に複数の撮影をやり直す) で前の画像と新しい試写を並べ、見せ場の時刻や相手の変化を確かめます。
+
 前回の ID が分からない時は、起動前でも `capture history parry --kind render` で本番の履歴、`capture history --kind saved` で保存点の名前を調べられます。`capture compare --help` などで命令の項目と例を確認できます。
 
 ## 試した条件から始める
