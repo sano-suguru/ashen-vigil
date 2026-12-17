@@ -577,6 +577,7 @@ await shoot(p, S.death, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skel
 // ---- 続ける人を選ぶ（ゲームの画面そのもの）
 await shoot(p, S.choose, async () => {
   const { game: g, ui } = window.__av, T = window.__T;
+  if (!g.lifeOver) return '一生が閉じていない（倒れる場面を撮っていない）';
   document.body.classList.add('tr-ui');
   T.stats.info = `lifeOver ${!!g.lifeOver}`;
   ui.successorList(g, () => {}, () => {}, null);
