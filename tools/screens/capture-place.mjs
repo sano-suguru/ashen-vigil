@@ -96,9 +96,10 @@ for (const seed of SEEDS) {
     // 主人公は場所の真ん中の目印から少し手前に置く（カメラは主人公を追うので、遠くに置くと場所が画面から外れる）。
     for (const s of W.sites.filter((o) => o.kind === 'special')) {
       const fy = s.y + Math.min(140, s.r * 0.5);
+      // 浄めた姿は、浄めた状態が後の場面に残るので、同じ場所の穢れた姿を撮り終えてから撮る。
       out.push({ name: `special_${s.special}`, x: s.x, y: s.y + 20, winter: false, site: s.id, keep: true, frame: 0.05, at: { x: s.x, y: fy } });
-      out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
       out.push({ name: `special_${s.special}_near`, x: s.x, y: fy - 40, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: fy } });
+      out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
     }
     // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
     let wd = g.clock.day;

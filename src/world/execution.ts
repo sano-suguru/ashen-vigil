@@ -77,18 +77,31 @@ export function angleGap(a: number, b: number): number {
 }
 
 /**
+ * 番人が持ち場から追う遠さ（持ち場から）。持ち場の番人は、この内に入った者だけを追い、追い終えたら持ち場へ戻る。
+ * 場所の真ん中から追う遠さで決めると、門の番人が丘を回って裏手の切れ目まで追ってきて、切れ目が番人を避ける道にならなかった。
+ */
+export const POST_R = 140;
+
+/**
  * 番人の持ち場（設計書 §60 の段階）：門の外に並ぶ者、門を入った所、真ん中の手前（主の縄張りの手前）。
  * 正面は番人が並び、裏手の切れ目には置かない（避けて入れる道にする）。
+ * 番人の数は日に日に増えるので、少ない日にも門の外・門の内・刑場に一人ずつ立つ順に並べる。
  */
 export function guardPosts(s: { x: number; y: number; enclosure?: Enclosure }): { x: number; y: number }[] {
   const e = s.enclosure!;
   const g = e.gate;
   return [
     onRing(s, g - 0.12, e.r + DITCH_OUT + 34),
-    onRing(s, g + 0.12, e.r + DITCH_OUT + 34),
     onRing(s, g, e.r - 40),
     onRing(s, g - 0.7, PLAZA_R),
+    onRing(s, g + 0.12, e.r + DITCH_OUT + 34),
     onRing(s, g + 0.7, PLAZA_R),
     onRing(s, g, e.r + DITCH_OUT + 90),
   ];
+}
+
+/** NPC の騎士が番人を減らしに行く所：門の外の番人の持ち場の外（番人は門に並ぶので、ほかの向きで待っても出会わない）。 */
+export function patrolSpot(s: { x: number; y: number; enclosure?: Enclosure }): { x: number; y: number } {
+  const e = s.enclosure!;
+  return onRing(s, e.gate, e.r + DITCH_OUT + 70);
 }

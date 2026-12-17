@@ -2914,7 +2914,7 @@ export class World {
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
         else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => siteTree(x, y, rng.int(5, 6)));
         else if (s.special === 'knightgrave') ring(s, 8, 0.4, 0.8, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 26 && dist(x, y, s.x, s.y) > 26) addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 }); });
-        else if (s.enclosure) this.executionGround(s, new Rng(this.seed ^ 0x9a12 ^ (s.id << 8)), addProp);
+        else if (s.enclosure) this.executionGround(s, new Rng(this.seed ^ 0x9a12 ^ (s.id << 8)), addProp, (x, y) => this.waterEdge(x, y) > 14 && !onRoad(x, y, 9) && !this.props.some((p) => p.r > 0 && dist(p.x, p.y, x, y) < p.r + 6));
         else if (s.special !== 'bridge') ring(s, 5, 0.6, 1.2, (x, y) => siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
       }
     }
@@ -3087,7 +3087,7 @@ export class World {
    * 丘の頂の絞首台（目印）の前に首切り台、頂の縁に吊り籠、門の外の道の脇に晒し台。
    * くじは呼ぶ側が別に用意する（ほかの生成に影響しないよう）。
    */
-  private executionGround(s: Site, rng: Rng, addProp: (p: Prop) => void): void {
+  private executionGround(s: Site, rng: Rng, addProp: (p: Prop) => void, clear: (x: number, y: number) => boolean): void {
     const e = s.enclosure!;
     const segLen = SEG_W * EX_SCALE;
     // 一切れの幅より少し狭い間隔で並べ、輪の曲がりで杭の列に隙間を空けない。
@@ -3103,12 +3103,16 @@ export class World {
       const c = onRing(s, a, e.r + out);
       addProp({ kind: 'execution', variant, x: c.x, y: c.y, r: segLen / 2, amount: 0, rot: a - Math.PI / 2 });
     }
-    const put = (variant: number, at: { x: number; y: number }, rot: number, r: number) => addProp({ kind: 'execution', variant, x: at.x, y: at.y, r, amount: 0, rot });
+    // 柵の輪の外に立てる物は、水・道の上と、ほかの物の上には立てない（晒しの道は場所の縁の外まで延び、川や橋にかかることがある）。
+    const put = (variant: number, at: { x: number; y: number }, rot: number, r: number, outside = false) => {
+      if (outside && !clear(at.x, at.y)) return;
+      addProp({ kind: 'execution', variant, x: at.x, y: at.y, r, amount: 0, rot });
+    };
     // 首切り台は絞首台の前（門の側）。吊り籠は頂の縁の、門から見て左右。晒し台は門の外の道の脇。
     put(EX_BLOCK, onRing(s, e.gate, 74), e.gate, 8);
     put(EX_GIBBET, onRing(s, e.gate + 2.1, 96), e.gate + 2.1, 8);
     put(EX_GIBBET, onRing(s, e.gate - 2.3, 92), e.gate - 2.3, 8);
-    put(EX_PILLORY, onRing(s, e.gate + 0.42, e.r + DITCH_OUT + 26), e.gate + Math.PI / 2, 8);
+    put(EX_PILLORY, onRing(s, e.gate + 0.42, e.r + DITCH_OUT + 26), e.gate + Math.PI / 2, 8, true);
     // 晒しの道：門を出た道をたどり、両脇に首の杭を立てる。門から離れるほど疎らにする（§15）。
     const o = gateOut(s);
     const road = this.roads.find((r) => r.some((p) => dist(p.x, p.y, o.x, o.y) < 4));
@@ -3126,7 +3130,7 @@ export class World {
       while (along + L >= next) {
         const t = (next - along) / L, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t;
         const nx = -(q.y - p.y) / L, ny = (q.x - p.x) / L;
-        if (rng.chance(Math.max(0.1, 0.95 - next / 230))) put(EX_STAKE, { x: x + nx * 16 * side, y: y + ny * 16 * side }, rng.range(0, Math.PI * 2), 3);
+        if (rng.chance(Math.max(0.1, 0.95 - next / 230))) put(EX_STAKE, { x: x + nx * 16 * side, y: y + ny * 16 * side }, rng.range(0, Math.PI * 2), 3, true);
         side = -side;
         next += 24 + rng.range(-4, 6);
       }

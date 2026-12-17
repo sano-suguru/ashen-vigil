@@ -9,7 +9,7 @@ import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
-import { guardPosts } from '../world/execution';
+import { guardPosts, POST_R } from '../world/execution';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
@@ -872,6 +872,8 @@ function updateSites(g: Game): void {
           if (u) {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
+            // 持ち場の番人は、持ち場のまわりだけを追い、追い終えたら持ち場へ戻る。
+            if (post) u.anchor = { x: post.x, y: post.y, r: POST_R };
             break;
           }
         }

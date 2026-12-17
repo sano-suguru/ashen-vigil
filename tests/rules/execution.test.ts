@@ -4,10 +4,9 @@ import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
 import { N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { gateOut, onRing, guardPosts, DITCH_OUT } from '../../src/world/execution';
+import { gateOut, onRing, guardPosts, patrolSpot, DITCH_OUT, POST_R, EX_STAKE, EX_PILLORY } from '../../src/world/execution';
 import { findPath } from '../../src/world/nav';
 import { REACH_R } from '../../src/game/miasma';
-import { leashRadius } from '../../src/game/expedition';
 import { spawnSpot } from '../../src/game/undead';
 import { newGame, standSpot, teleport, run } from '../helpers/game';
 
@@ -101,13 +100,12 @@ describe('処刑場の丘へ人が出入りできる', () => {
     }
   });
 
-  test.each(SEEDS)('騎士が番人を減らしに行く場所の手前は、歩けるマス（シード %i）', (seed) => {
+  test.each(SEEDS)('騎士が番人を減らしに行く所は、門の外の番人の持ち場に届く、歩けるマス（シード %i）', (seed) => {
     const { g, s } = gallowsWorld(seed);
-    for (const o of g.settlements.filter((t) => Math.hypot(t.x - s.x, t.y - s.y) < REACH_R)) {
-      const a = Math.atan2(o.y - s.y, o.x - s.x);
-      const p = onRing(s, a, leashRadius(s) * 0.55);
-      expect(g.world.nav[g.world.cellOf(p.x, p.y)], o.name).toBe(N_FREE);
-    }
+    const p = patrolSpot(s);
+    expect(g.world.nav[g.world.cellOf(p.x, p.y)]).toBe(N_FREE);
+    // 門の外の番人は、持ち場から追う遠さの内に来た者を追う。
+    expect(Math.hypot(p.x - guardPosts(s)[0].x, p.y - guardPosts(s)[0].y)).toBeLessThan(POST_R);
   });
 
   test.each(SEEDS)('番人は門の外・門の内・刑場の持ち場に出る（シード %i）', (seed) => {
@@ -120,6 +118,24 @@ describe('処刑場の丘へ人が出入りできる', () => {
     expect(guards.length).toBeGreaterThan(0);
     const posts = guardPosts(s);
     for (const u of guards) expect(Math.min(...posts.map((p) => Math.hypot(p.x - u.x, p.y - u.y))), u.kind).toBeLessThan(40);
+    // 番人の少ない始めの日にも、門の外・門の内・刑場に一人ずつ立つ。
+    for (const p of posts.slice(0, 3)) expect(guards.some((u) => Math.hypot(p.x - u.x, p.y - u.y) < 40)).toBe(true);
+  });
+
+  test.each(SEEDS)('裏手の切れ目から入る者を、門の番人は追ってこない（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const e = s.enclosure!;
+    g.undead.length = 0;
+    const o = gateOut(s);
+    teleport(g, o.x, o.y);
+    run(g, 1);
+    const gateGuards = g.undead.filter((u) => u.leash === s.id && u.anchor && Math.hypot(u.anchor.x - o.x, u.anchor.y - o.y) < 60);
+    expect(gateGuards.length).toBeGreaterThan(0);
+    // 切れ目の外へ移り、しばらく待つ。
+    const b = onRing(s, e.breach, e.r + DITCH_OUT + 20);
+    teleport(g, b.x, b.y);
+    run(g, 6, { each: () => { g.body.hp = g.body.maxHp; } });
+    for (const u of gateGuards) expect(Math.hypot(u.x - u.anchor!.x, u.y - u.anchor!.y), u.kind).toBeLessThan(POST_R);
   });
 });
 
@@ -133,5 +149,14 @@ describe('夜の群れ', () => {
         expect(Math.hypot(p.x - s.x, p.y - s.y)).toBeGreaterThan(e.r + DITCH_OUT);
       }
     }
+  });
+});
+
+describe('柵の外に立てる物', () => {
+  test.each(SEEDS)('晒しの道の首の杭と晒し台は、水の上に立たない（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const out = g.world.props.filter((p) => p.kind === 'execution' && (p.variant === EX_STAKE || p.variant === EX_PILLORY) && Math.hypot(p.x - s.x, p.y - s.y) < s.r + 200);
+    expect(out.length).toBeGreaterThan(0);
+    for (const p of out) expect(g.world.waterEdge(p.x, p.y)).toBeGreaterThan(14);
   });
 });
