@@ -341,3 +341,22 @@ describe('見えている範囲', () => {
     expect([v.x0, v.y0, v.x1, v.y1].map((n) => Math.round(n))).toEqual([a.x - 50, a.y - 50, b.x + 50, b.y + 50].map((n) => Math.round(n)));
   });
 });
+
+test('回転・寄せ・足元の高さを変えても地面と人物と文字が同じ画素に来る', () => {
+  const cam = new Camera();
+  cam.ground = (x, y) => (x + y) % 11;
+  for (const angle of restAndTurning([0, 1, 3, 5, 7])) {
+    cam.angle = angle;
+    cam.jump(705.5 + angle, 911.3);
+    for (const dpr of [1, 2]) {
+      cam.w = 1280 * dpr;
+      cam.h = 721 * dpr;
+      cam.fit(cam.h);
+      const [a, b, c, d, e, f] = cam.matrix();
+      const x = 711, y = 902;
+      expect(cam.toScreen(x, y, 3)).toEqual({
+        x: a * x + c * y + e, y: b * x + d * y + f - (3 + cam.groundAt(x, y)) * cam.zoom,
+      });
+    }
+  }
+});

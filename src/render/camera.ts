@@ -123,11 +123,9 @@ export class Camera {
 
   /** ワールド→画面。z は足元の地面からの高さ（地面の見た目の高さを足して写す）。 */
   toScreen(x: number, y: number, z = 0): { x: number; y: number } {
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    const dx = x - this.x, dy = y - this.y;
-    const rx = dx * c - dy * s, ry = dx * s + dy * c;
-    const gz = this.ground ? this.ground(x, y) - this.gz : 0;
-    return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - (z + gz) * this.zoom };
+    // 地面と同じ行列で足元を求める。画素に丸める前の位置は印や文字でも使う。
+    const m = this.projection();
+    return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] - (z + this.groundAt(x, y)) * this.zoom };
   }
 
   /** (x, y) の地面の見た目の高さ（地面が平らなら 0）。 */
@@ -246,12 +244,21 @@ export class Camera {
     return { x: dx * c + dy * s, y: -dx * s + dy * c };
   }
 
-  matrix(): number[] {
+  matrix(): number[] { return this.projection().slice(); }
+
+  private last?: { x: number; y: number; angle: number; z: number; w: number; h: number; gz: number; m: number[] };
+
+  private projection(): number[] {
+    const { x, y, angle, w, h } = this, gz = this.ground ? this.gz : 0;
+    const p = this.last;
+    if (p && p.x === x && p.y === y && p.angle === angle && p.z === this.zoom && p.w === w && p.h === h && p.gz === gz) return p.m;
     const c = Math.cos(this.angle), s = Math.sin(this.angle), z = this.zoom;
     const a = z * c, b = z * SQ * s, cc = -z * s, d = z * SQ * c;
     const e = this.w / 2 - (a * this.x + cc * this.y);
-    const f = this.h / 2 - (b * this.x + d * this.y) + this.gz * z;
-    return [a, b, cc, d, e, f];
+    const f = this.h / 2 - (b * this.x + d * this.y) + gz * z;
+    const m = [a, b, cc, d, e, f];
+    this.last = { x, y, angle, w, h, z, gz, m };
+    return m;
   }
 
   /**

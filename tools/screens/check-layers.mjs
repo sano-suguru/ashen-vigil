@@ -8,11 +8,12 @@ try {
   await page.route('**/layers.html', route => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }));
   await page.goto((process.env.BASE_URL || 'http://localhost:5173') + '/layers.html');
   await page.evaluate(async () => {
-    const { Post } = await import('/src/render/post.ts');
+    const { Renderer, Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
     const post = Post.create();
     if (!post) throw new Error('WebGL2 の仕上げを作れない');
     const { gl, surfaces, emission } = post;
     const check = (name, out, x, y, expected) => {
+      surfaces.flush();
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb);
       const pixel = new Uint8Array(4);
       gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -45,9 +46,7 @@ try {
       check('地面の高さ', nrm, x, y, [159 + x * 8, y * 16, 255, 255]);
     gl.deleteTexture(height);
 
-    const { figures, resetAtlases, NormalPage } = await import('/src/render/atlas.ts');
-    const { resetBakes, getBaked, setSnow } = await import('/src/render/stack.ts');
-    resetAtlases(gl);
+    resetAtlases(post);
     // ページの途中に入れた死者。半分に縮めても左上の光る目を拾う。
     surfaces.start(nrm, 0.5, 159);
     figures.allocate(5, 3);
@@ -69,7 +68,7 @@ try {
     surfaces.draw(eye, 10, 0, 4, 4, 'normal');
     check('住民', nrm, 6, 0, [128, 204, 230, 255]);
 
-    const normal = new NormalPage(4, 4);
+    const normal = new TexturePage(4, 4);
     normal.put(1, 2, 2, 1, new Uint8ClampedArray([128,204,200,255, 255,0,0,255]));
     const part = { normal, sx: 1, sy: 2, sw: 1, sh: 1 };
     surfaces.start(nrm, 0.5, 159);
@@ -92,23 +91,95 @@ try {
     surfaces.clips.pop();
     check('崖の前', nrm, 1, 1, [128, 204, 230, 255]);
     check('崖の裏', nrm, 2, 1, [159, 0, 255, 255]);
-    const hole = document.createElement('canvas');
-    hole.width = hole.height = 4;
-    hole.getContext('2d').fillRect(2, 0, 2, 4);
+    const hole = post.target('hole', 4, 4);
+    post.work.begin(hole);
+    post.work.fillRect(2, 0, 2, 4);
+    post.work.flush();
     surfaces.draw(part, 0, 0, 4, 4, 'normal', undefined, 1, hole);
     check('主人公の形に抜いた所', nrm, 1, 1, [128, 204, 230, 255]);
     check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
     normal.dispose();
-    const { flameSprite } = await import('/src/art/stack/kit.ts');
+    // 同じページ内で合成し、左右を反転しても範囲外の色を拾わない。
+    const strip = figures.allocate(2, 1), pair = figures.allocate(3, 1);
+    const ink = strip.image();
+    ink.data.set([255, 0, 0, 255, 0, 255, 0, 128]);
+    strip.put(ink);
+    pair.compose([{ tile: strip, x: 0, y: 0 }, { tile: strip, x: 1, y: 0 }]);
+    const scene = post.scene;
+    scene.begin(post.target('scene', 9, 7));
+    scene.save();
+    scene.transform(-1, 0, 0, 1, 6, 0);
+    pair.draw(scene, 0, 0, 6, 2);
+    scene.restore();
+    const calls = scene.batch.calls;
+    scene.fillStyle = '#0000ff';
+    for (let i = 0; i < 2048; i++) scene.fillRect(1, 2, 1, 1);
+    scene.flush();
+    const out = post.target('scene', 9, 7);
+    if (scene.batch.calls - calls !== 2) throw new Error('一度に送る四角の数が違う');
+    check('半透明の縁', out, 0, 1, [0, 128, 0, 128]);
+    check('合成の順番', out, 2, 1, [255, 0, 0, 255]);
+    check('反転した先頭', out, 5, 0, [255, 0, 0, 255]);
+    check('反転した絵の外', out, 6, 0, [0, 0, 0, 0]);
+    check('次のまとまり', out, 1, 2, [0, 0, 255, 255]);
+
+    // 読み口に収まらない数のページを使い、境目にも半透明の絵を重ねる。
+    const pages = Array.from({ length: 9 }, () => new TexturePage(1, 1));
+    scene.begin(out);
+    for (const [i, p] of pages.entries()) {
+      p.put(0, 0, 1, 1, new Uint8ClampedArray([i === 8 ? 0 : 255, 0, i === 8 ? 255 : 0, 128]));
+      scene.image(p.tex, 0, 0, 1, 1, i, 0, 2, 1);
+    }
+    scene.flush();
+    check('ページを替えた時の順番', out, 8, 0, [64, 0, 128, 192]);
+    for (const p of pages) p.dispose();
+    // 寄せ具合0.11の住民。出力の51.5は元絵の26とちょうど重なるので、左の25を選ぶ。
+    const outline = figures.allocate(49, 1);
+    const line = outline.image();
+    line.data.set([220, 206, 170, 255], 25 * 4);
+    outline.put(line);
+    const silhouette = post.target('xray', 98, 1);
+    scene.begin(silhouette);
+    scene.fillRect(0, 0, 98, 1);
+    scene.globalCompositeOperation = 'source-in';
+    outline.draw(scene, 0.02, 0, 97.02, 1);
+    scene.flush();
+    check('隠れた住民の輪郭', silhouette, 51, 0, [220, 206, 170, 255]);
+    check('輪郭の外', silhouette, 52, 0, [0, 0, 0, 0]);
+
+    // 前の抜き型を場面に写す前に、次の大きな抜き型でテクスチャを作り直さない。
+    const mock = { usingPost: true, post, heroParts: [] };
+    const wall = { color: strip.page.color, sx: strip.sx, sy: strip.sy, sw: 1, sh: 1 };
+    scene.begin(out);
+    for (const [x, w] of [[0, 2], [4, 65]]) {
+      Renderer.prototype.drawHoled.call(mock, wall, x, 0, w, 2, 1, 0, 0, scene, false);
+    }
+    scene.flush();
+    check('下書きを広げる前の建物', out, 0, 0, [255, 0, 0, 255]);
+    check('下書きを広げた後の建物', out, 4, 0, [255, 0, 0, 255]);
+
+    // 祭壇の主の色を明るくしても、透明度を掛けた色は透明度を超えない。
+    const bright = figures.allocate(2, 1);
+    bright.tinted(strip, [1.2, 1.15, 1]);
+    scene.begin(out);
+    bright.draw(scene, 0, 0);
+    scene.flush();
+    check('半透明の色替え', out, 1, 0, [0, 128, 0, 128]);
+
     for (let i = 0; i < 4; i++) {
       const { tile } = flameSprite(i);
-      if (tile.read().data[(9 * 9 + 4) * 4 + 3] !== 41) throw new Error('松明の根元の光が違う');
+      post.work.begin(nrm);
+      tile.draw(post.work, 0, -9);
+      post.work.flush();
+      const a = new Uint8Array(4);
+      gl.readPixels(4, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, a);
+      if (a[3] !== 41) throw new Error('松明の根元の光が違う');
     }
     setSnow(3);
     const house = getBaked('house', 1, 0);
     const tex = eye.normal.tex;
     if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('まとめ絵がない');
-    resetBakes(gl);
+    resetBakes(post);
     if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のまとめ絵が残っている');
 
     const emis = post.target('emis', 9, 7);

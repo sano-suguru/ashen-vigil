@@ -45,11 +45,11 @@ test('風には世界ごとに吹きやすい向きがあり、日ごとの振�
 });
 
 describe('日の影を薄める雲の影の絵', () => {
-  type Inner = { started: boolean; cov: number; k: number; night: number; ang: number; spd: number; offX: number; offY: number; shown: number; maskAt: unknown; maskImg: { data: Uint8ClampedArray } | null; mask: { cv: { width: number; height: number }; x0: number; y0: number; kx: number; ky: number; fade: number }; maskBuilds: number; drift(dt: number): void };
+  type Inner = { started: boolean; cov: number; k: number; night: number; ang: number; spd: number; offX: number; offY: number; shown: number; maskAt: unknown; maskImg: { data: Uint8ClampedArray } | null; mask: { width: number; height: number; x0: number; y0: number; kx: number; ky: number; fade: number }; maskBuilds: number; drift(dt: number): void };
   const W = 1600, H = 900;
   /** 引き伸ばして描く時と同じ、なめらかな読み方での濃さ。 */
   const smooth = (c: Inner, x: number, y: number): number => {
-    const img = c.maskImg!, mk = c.mask!, iw = mk.cv.width, ih = mk.cv.height;
+    const img = c.maskImg!, mk = c.mask!, iw = mk.width, ih = mk.height;
     const fx = (x - mk.x0) * mk.kx - 0.5, fy = (y - mk.y0) * mk.ky - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
     const at = (a: number, b: number) => img.data[(Math.min(ih - 1, Math.max(0, b)) * iw + Math.min(iw - 1, Math.max(0, a))) * 4 + 3] / 255;
     return ((at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay) * mk.fade;

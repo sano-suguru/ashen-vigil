@@ -1,9 +1,11 @@
+import { Scene, type Paint } from './scene';
+import type { Target } from './post';
 import { masks, figures, shades, type Tile } from './atlas';
 import { clearFigures } from '../art/figures';
 import { resetBakes } from './stack';
 // 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、灯り、天候。
 // 3 つの層に分けて描く。
-//   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
+//   1. 場面（scene）：地面・建物・人物・天候。高・低は WebGL2、切だけ Canvas 2D。
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
 //      WebGL が使えない時と「画面エフェクト：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
@@ -405,13 +407,14 @@ export class Renderer {
   private printDay = 0;
   private printT = 0;
   private printGameDt = 0;
-  /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
-  readonly canvas: HTMLCanvasElement;
+  /** 文字の下に表示する場面。撮影でも表示中の方を使う。 */
+  get canvas(): HTMLCanvasElement { return this.usingPost ? this.post!.canvas : this.flat.canvas; }
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
   readonly overlay: HTMLCanvasElement;
   /** いま描いている先。場面の時は場面、文字の時は overlay。 */
-  ctx: CanvasRenderingContext2D;
-  private sctx: CanvasRenderingContext2D;
+  ctx: Paint;
+  private sctx: Paint;
+  private readonly flat: CanvasRenderingContext2D;
   private octx: CanvasRenderingContext2D;
   /** 吹き出しの台詞を行に分けた物（台詞と細かさごと）。 */
   private bubbleCache = new Map<string, string[]>();
@@ -488,7 +491,6 @@ export class Renderer {
   /** このフレームに目印を浮かせる場所（穢れの元が立っている場所）の番号から、その鼓動の強さへ。 */
   private markOf = new Map<number, number>();
   /** 目印の形を一つずつ作る下書き（drawMark）。 */
-  private markTmp: HTMLCanvasElement | null = null;
   /** 目印になる物（特別な場所の目印・廃村の穢れの元の町の目印）の番号から、その場所の番号へ。世界ごとに一度だけ作る。 */
   private markProps: { of: readonly Prop[]; count: number; site: Map<number, number> } | null = null;
   /** 灯りのない一様な絵は、同じ明るさなら塗り直さない。 */
@@ -579,6 +581,7 @@ export class Renderer {
   private shadowDraws: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   private shadowDrawn: ShadowDraws = { cvs: [], rect: [], cliff: '', crect: [] };
   /** 影の絵の描き方（大きさ・縁の濃さ）。 */
+  private cloudVersion = -1;
   private shadowLook = '';
   /** 影の絵の中で、影のある所を囲む四角（x, y, w, h の並び）。雲を引く・場面に重ねるのはここだけ。 */
   private shadowBoxes: number[] = [];
@@ -619,12 +622,11 @@ export class Renderer {
   constructor(overlay: HTMLCanvasElement) {
     this.overlay = overlay;
     this.octx = overlay.getContext('2d')!;
-    this.canvas = document.createElement('canvas');
-    this.sctx = this.canvas.getContext('2d')!;
+    this.sctx = this.flat = document.createElement('canvas').getContext('2d')!;
     this.ctx = this.sctx;
     const post = Post.create();
     this.post = post;
-    for (const c of [this.canvas, post?.canvas]) {
+    for (const c of [this.flat.canvas, post?.canvas]) {
       if (!c) continue;
       c.className = 'view';
       c.style.pointerEvents = 'none';
@@ -636,7 +638,7 @@ export class Renderer {
     if (pmode !== 'off') {
       // 待つ時は、毎フレーム描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
       const prof = new FrameProf(pmode, () => {
-        for (const c of [this.sctx, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
+        for (const c of [this.usingPost ? null : this.flat, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
         this.post?.sync();
       });
       this.prof = prof;
@@ -657,13 +659,21 @@ export class Renderer {
 
   /** 画面エフェクトの段階を変える。 */
   setFx(level: FxLevel): void {
+    const was = this.sctx instanceof Scene;
     this.fx = level;
     const usePost = !!this.post && level !== 'off';
     if (this.post) {
       this.post.canvas.style.display = usePost ? '' : 'none';
       this.post.lowQuality = level === 'low';
     }
-    this.canvas.style.display = usePost ? 'none' : '';
+    this.sctx = this.ctx = usePost ? this.post!.scene : this.flat;
+    if (was !== usePost) {
+      this.resetPictures();
+      this.shadowCv = this.shadowCtx = this.shadowWork = null;
+      this.holeCv = null;
+      this.xcv = null;
+    }
+    this.flat.canvas.style.display = usePost ? 'none' : '';
     this.motes = [];
     this.resize();
   }
@@ -682,9 +692,8 @@ export class Renderer {
     return !!this.post && this.fx !== 'off';
   }
 
-  setWorld(g: Game): void {
-    this.ground?.dispose();
-    resetBakes(this.post?.gl);
+  private resetPictures(): void {
+    resetBakes(this.usingPost ? this.post! : undefined);
     clearFigures();
     dotEllipses.clear();
     clearFigureShadows();
@@ -692,8 +701,16 @@ export class Renderer {
     this.castBy = new WeakMap();
     this.shadowLook = '';
     for (const d of [this.shadowDraws, this.shadowDrawn, this.figDraws]) d.cvs.length = 0;
+  }
+
+  setWorld(g: Game): void {
+    this.ground?.dispose();
+    this.resetPictures();
+    this.cloudVersion = -1;
+    this.post?.resize();
+    this.shadowLook = '';
     this.flowKey = this.sheenKey = this.lightKey = '';
-    this.ground = new Ground(g.world, this.post?.gl);
+    this.ground = new Ground(g.world, this.post?.gl, this.post ?? undefined);
     // 灰の荒野の広がりの地図も、ここで作っておく（最初に灰を描くフレームで作ると、そのフレームが重い）。
     prepareAirborne_(g.world);
     // 起動の画面で前もって焼く地面も、その日の雪で焼く（最初のフレームで焼き直さないように）。
@@ -750,7 +767,9 @@ export class Renderer {
     // 「低」では高解像度の画面でも 1 倍で描く（描く量と、絵を GPU に渡す量が 4 分の 1 になる）。
     this.dpr = Math.min(this.fx === 'low' ? 1 : 2, window.devicePixelRatio || 1);
     const w = window.innerWidth, h = window.innerHeight;
-    for (const c of [this.canvas, this.overlay, this.post?.canvas]) {
+    // 「切」も地面に WebGL を使う。逆に高・低では場面用の 2D の描き先を空ける。
+    if (this.usingPost) this.flat.canvas.width = this.flat.canvas.height = 1;
+    for (const c of [this.usingPost ? null : this.flat.canvas, this.overlay, this.post?.canvas]) {
       if (!c) continue;
       c.width = Math.round(w * this.dpr);
       c.height = Math.round(h * this.dpr);
@@ -760,11 +779,14 @@ export class Renderer {
     // 面の向きの絵（と光る物の絵）は、基準の窓を 2 倍で描いた時に半分の細かさ。
     // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
     // 「低」は軽さを優先して半分のまま。
+    this.ground?.resetStill();
     this.viewK = this.canvas.height / (VIEW_REF_H * 2);
     this.nrmK = this.fx === 'low' ? 0.5 : clamp(0.5 / Math.max(this.viewK, 1e-6), 0.5, 1);
     this.layerW = Math.ceil(this.canvas.width * this.nrmK);
     this.layerH = Math.ceil(this.canvas.height * this.nrmK);
+    this.cloudVersion = -1;
     this.post?.resize();
+    this.shadowLook = '';
     this.flowKey = this.sheenKey = this.lightKey = '';
     this.cam.w = this.canvas.width;
     this.cam.h = this.canvas.height;
@@ -826,6 +848,11 @@ export class Renderer {
     const t0 = performance.now();
     this.game = g;
     nextLightFrame(g);
+    if (this.sctx instanceof Scene) {
+      const c = this.sctx;
+      c.batch.calls = c.batch.instances = 0;
+      c.begin(this.post!.target('scene', this.canvas.width, this.canvas.height));
+    }
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
@@ -976,8 +1003,9 @@ export class Renderer {
       if (!sc) this.emitMoths();
       if (!sc) this.emitEmbers(g, ex.time);
       pm('効果（光る物）');
-      this.drawWeather(g);
-      pm('天候');
+      p.scene.flush();
+      p.surfaces.flush();
+      pm('場面を送る');
       this.drawGlows(g, ex.time);
       const emisOn = p.emission.draw(p.target('emis', this.layerW, this.layerH));
       pm('光る物');
@@ -996,7 +1024,7 @@ export class Renderer {
       });
       const rainy = wxw.rain + wxw.storm;
       const veil = fogVeil(g);
-      p.render(this.canvas, {
+      p.render({
         emisOn,
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: byWeather(wxw, FOG_WEATHER) * this.atmo.fog * g.world.mods.fogMul,
@@ -1048,11 +1076,15 @@ export class Renderer {
     const o = this.octx;
     o.setTransform(1, 0, 0, 1, 0, 0);
     o.clearRect(0, 0, this.overlay.width, this.overlay.height);
-    this.drawRain(g, dt);
-    this.drawSnow(g, dt);
+    // 雨と雪、隠れた人物の輪郭は仕上げの後、文字の下に重ねる。
+    const top = post ? this.post!.scene : o;
+    if (top instanceof Scene) top.begin(null, false);
+    this.drawRain(g, dt, top);
+    this.drawSnow(g, dt, top);
     o.imageSmoothingEnabled = false;
     const ph = this.photo;
-    if (!ph) this.endXray(o);
+    if (!ph) this.endXray(top);
+    if (top instanceof Scene) top.flush();
     pm('物の裏の人物');
     if (g.body.down && !g.body.dead) this.drawFading(g, ex.time);
     // 名札と棒（体力・構え・作業・荷）は、どれも deferred から描く。
@@ -2255,8 +2287,9 @@ export class Renderer {
     this.frameSun = sun;
     this.frameCloudMask = false;
     if (sun.k <= 0.02 || T.sh <= 0) return;
-    const cv = (this.shadowCv ??= document.createElement('canvas'));
-    const sc = (this.shadowCtx ??= cv.getContext('2d')!);
+    const gpu = this.usingPost ? this.post! : null;
+    const W = this.canvas.width, H = this.canvas.height;
+    const cv = gpu ? gpu.target('shadows', W, H) : this.shadowCv ??= document.createElement('canvas');
     const draws = this.shadowDraws, figs = this.figDraws;
     draws.cvs.length = draws.rect.length = draws.crect.length = 0;
     figs.cvs.length = figs.rect.length = 0;
@@ -2264,16 +2297,23 @@ export class Renderer {
     // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
     const cliffView = this.cam.viewRect(40);
     draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.viewStamp(cliffView)}` : '';
-    const W = this.canvas.width, H = this.canvas.height;
     const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
     if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
-      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-      else this.clearShadowBoxes(sc);
+      let sc: Paint;
+      if ('fb' in cv) {
+        sc = gpu!.shade;
+        sc.begin(cv);
+      } else {
+        sc = this.shadowCtx ??= cv.getContext('2d')!;
+        if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+        else this.clearShadowBoxes(sc);
+      }
       sc.setTransform(1, 0, 0, 1, 0, 0);
       sc.imageSmoothingEnabled = false;
       const r = draws.rect;
       for (let i = 0; i < draws.cvs.length; i++) draws.cvs[i].draw(sc, r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
       if (draws.cliff) this.ground!.drawCliffShade(sc, this.cam.matrix(), cliffView, draws.crect);
+      if (sc instanceof Scene) sc.flush();
       this.shadowBoxes = shadowBoxes(draws.crect.length ? r.concat(draws.crect) : r, W, H, SHADOW_TILE * this.dpr);
       this.shadowLook = look;
       // 描いた物を覚える（次のフレームはもう一方の入れ物に集める）。
@@ -2293,16 +2333,21 @@ export class Renderer {
     if (mask) for (let i = 0; i < boxes.length; i += 4) if (this.clouds.coversIn(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3])) veiled.push(i);
     let src = cv;
     if (veiled.length || figs.cvs.length) {
-      const wk = (this.shadowWork ??= document.createElement('canvas'));
-      const wc = wk.getContext('2d')!;
-      wc.setTransform(1, 0, 0, 1, 0, 0);
-      // 写しの四角の外は透明にしておく（場面には写し全体を重ねる）。
-      if (wk.width !== W || wk.height !== H) { wk.width = W; wk.height = H; this.workBoxes = []; }
-      const old = this.workBoxes;
-      if (old !== boxes) for (let i = 0; i < old.length; i += 4) wc.clearRect(old[i], old[i + 1], old[i + 2], old[i + 3]);
-      this.workBoxes = boxes;
-      wc.imageSmoothingEnabled = false;
-      for (let i = 0; i < boxes.length; i += 4) wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      const wk = gpu ? gpu.target('shadowWork', W, H) : this.shadowWork ??= document.createElement('canvas');
+      let wc: Paint;
+      if ('fb' in wk) {
+        wc = gpu!.shade;
+        wc.begin(wk);
+      } else {
+        wc = wk.getContext('2d')!;
+        wc.setTransform(1, 0, 0, 1, 0, 0);
+        if (wk.width !== W || wk.height !== H) { wk.width = W; wk.height = H; this.workBoxes = []; }
+        const old = this.workBoxes;
+        if (old !== boxes) for (let i = 0; i < old.length; i += 4) wc.clearRect(old[i], old[i + 1], old[i + 2], old[i + 3]);
+        this.workBoxes = boxes;
+        for (let i = 0; i < boxes.length; i += 4) wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+        wc.imageSmoothingEnabled = false;
+      }
       // 人物の影は物の影より濃く重ねる。写しは人物の濃さで場面に重ねるので、物の影は写しへ薄めて写す。
       // 物の影の中にいる人物の影は、物の影の分だけ先に抜いておき、物の影と重なっても濃くならないようにする。
       const fr = figs.rect;
@@ -2311,32 +2356,36 @@ export class Renderer {
         wc.globalCompositeOperation = 'destination-out';
         for (let i = 0; i < figs.cvs.length; i++) {
           const x = fr[i * 4], y = fr[i * 4 + 1], w = fr[i * 4 + 2], h = fr[i * 4 + 3];
-          wc.drawImage(cv, x, y, w, h, x, y, w, h);
+          copyShadow(wc, cv, x, y, w, h);
         }
         wc.globalCompositeOperation = 'source-over';
       }
       wc.globalAlpha = figs.cvs.length ? Math.min(1, (T.sh * sun.k) / figShade(sun.k)) : 1;
-      for (let i = 0; i < boxes.length; i += 4) wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      for (let i = 0; i < boxes.length; i += 4) copyShadow(wc, cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
       wc.globalAlpha = 1;
       // 雲の影の絵は画面いっぱいに引き伸ばす。雲のかかる四角ごとに、その四角に写る所だけを引き伸ばして引く。
-      if (mask && veiled.length) {
-        wc.globalCompositeOperation = 'destination-out';
-        wc.imageSmoothingEnabled = true;
-        wc.globalAlpha = mask.fade;
-        const { kx, ky, x0, y0 } = mask;
-        for (const i of veiled) {
-          const x = boxes[i], y = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
-          wc.drawImage(mask.cv, (x - x0) * kx, (y - y0) * ky, w * kx, h * ky, x, y, w, h);
+      if (mask && veiled.length && wc instanceof Scene) {
+        const cloud = gpu!.target('cloudShadow', mask.width, mask.height);
+        if (mask.version !== this.cloudVersion) {
+          const gl = gpu!.gl;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, cloud.tex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, mask.width, mask.height, gl.RGBA, gl.UNSIGNED_BYTE, mask.data);
+          this.cloudVersion = mask.version;
         }
+        wc.globalCompositeOperation = 'destination-out';
+        wc.globalAlpha = mask.fade;
+        wc.image(cloud.tex, 0, 0, mask.width, mask.height, mask.x0, mask.y0, mask.width / mask.kx, mask.height / mask.ky, 3);
         wc.globalAlpha = 1;
       }
       wc.globalCompositeOperation = 'source-over';
+      if (wc instanceof Scene) wc.flush();
       src = wk;
     }
     const ctx = this.ctx;
     ctx.globalAlpha = figs.cvs.length ? figShade(sun.k) : T.sh * sun.k;
     // 影のない所は透明なので、影のある四角だけを重ねる（画面いっぱいに重ねると、影の少ない画面でも全体を塗る）。
-    for (let i = 0; i < boxes.length; i += 4) ctx.drawImage(src, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+    for (let i = 0; i < boxes.length; i += 4) copyShadow(ctx, src, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
     ctx.globalAlpha = 1;
   }
 
@@ -3357,7 +3406,7 @@ export class Renderer {
 
   /** 世界の位置に、小さな名札を出す（文字の層）。 */
   private labelAt(x: number, y: number, z: number, text: string, color: string): void {
-    const ctx = this.ctx;
+    const ctx = this.octx;
     const s = this.cam.toScreen(x, y, z);
     ctx.font = this.pixelFont(true);
     ctx.textAlign = 'center';
@@ -3491,30 +3540,30 @@ export class Renderer {
     if (holed) {
       // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) {
-        this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, 'normal', true, b);
+        this.drawHoled(b, dx, dy, dw, dh, alpha, lean, by, 'normal', true);
         // drawNormal を通らないので、目印より手前の物として、ここで目印の形から抜く。
         if (alpha >= 0.5 && this.markK === 0 && this.markRects.length && this.overMark(dx, dy, dx + dw, dy + dh)) {
-          this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, 'erase', true, b);
+          this.drawHoled(b, dx, dy, dw, dh, 1, lean, by, 'erase', true);
         }
       }
-      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, b, panes);
+      this.drawHoled(b, dx, dy, dw, dh, alpha, lean, by, this.ctx, false, panes);
       return;
     }
     if (!flat) this.drawNormal(b, dx, dy, dw, dh, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    b.color.draw(ctx, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
     if (panes) this.drawPanes(ctx, panes, dx, dy, dw, dh, alpha, b.sw, b.sh);
   }
 
   /** over：窓の上を濃さ over の絵で覆った後に描き足す（覆う前の明るさに戻る濃さで描く。覆った絵の窓が暗ければ、ほぼ元に戻る）。 */
-  private drawPanes(ctx: CanvasRenderingContext2D, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number, over?: number): void {
+  private drawPanes(ctx: Paint, panes: PaneMask[], dx: number, dy: number, dw: number, dh: number, alpha: number, sw: number, sh: number, over?: number): void {
     const kx = dw / sw, ky = dh / sh;
     for (const p of panes) {
       const light = this.paneLight[p.group];
       if (light <= 0) continue;
       ctx.globalAlpha = over == null ? alpha * light : (light * over) / (1 - light + light * over);
-      ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
+      p.src.draw(ctx, p.sx, p.sy, p.w, p.h, dx + p.ox * kx, dy + p.oy * ky, p.w * kx, p.h * ky);
     }
     ctx.globalAlpha = 1;
   }
@@ -3580,22 +3629,18 @@ export class Renderer {
     // 下書きに形を描いて色の所に鼓動の強さを書き（形は透けぐあいに残る）、それから目印の形の絵へ重ねる。
     // 目印の形の絵の上で直に塗ると、四角に重なった別の場所の目印まで、この鼓動で塗り替えてしまう。
     const W = Math.ceil(dw) + 1, H = Math.ceil(dh) + 1;
-    const cv = (this.markTmp ??= document.createElement('canvas'));
-    if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
-    const c = cv.getContext('2d')!;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.clearRect(0, 0, W, H);
-    c.imageSmoothingEnabled = false;
+    const p = this.post!, cv = p.scratch('markTmp', W, H), c = p.shade;
+    c.begin(cv);
     c.setTransform(1, 0, 0, 1, -dx, -dy);
-    if (holed) this.drawHoled(b.canvas, dx, dy, dw, dh, 1, lean, by, c, true, b);
-    else c.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
+    if (holed) this.drawHoled(b, dx, dy, dw, dh, 1, lean, by, c, true);
+    else b.color.draw(c, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     c.setTransform(1, 0, 0, 1, 0, 0);
     const v = Math.round(Math.min(1, this.markK) * 255);
     c.globalCompositeOperation = 'source-atop';
     c.fillStyle = `rgb(${v},${v},${v})`;
     c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over';
-    const p = this.post!;
+    c.flush();
     const shape = p.target('mark', this.layerW, this.layerH);
     p.surfaces.markTarget(shape);
     this.markShape = shape.tex;
@@ -3613,7 +3658,7 @@ export class Renderer {
   // ---- 物の裏の人物（設計書 §10） ----
   // 人物を描くたびにその姿を覚え、その後に描いた背の高い物のうち人物の四角にかかる物も覚える。描く順は奥から手前なので、
   // 人物より後に描いた物が「人物より手前の物」。最後に一人ずつ、姿と手前の物の形が重なる所（隠れた所）を小さな下書きで作り、
-  // 文字の層に輪郭と薄い塗りで描く。
+  // 仕上げの後、文字の下に輪郭と薄い塗りで描く。
 
   private beginXray(): void {
     this.figs.length = 0;
@@ -3630,24 +3675,25 @@ export class Renderer {
     let c = m.get(key);
     if (c?.touch()) return c;
     const W = src.width + 2, H = src.height + 2;
-    const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; const x = v.getContext('2d')!; x.imageSmoothingEnabled = false; return { v, x }; };
-    // 姿の形を一色で。
-    const shape = mk();
-    src.draw(shape.x, 1, 1);
-    shape.x.globalCompositeOperation = 'source-in';
-    shape.x.fillStyle = col;
-    shape.x.fillRect(0, 0, W, H);
-    // 縁：形を上下左右にずらして重ね、形そのものを抜いた外側。
-    const edge = mk();
-    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.x.drawImage(shape.v, ox, oy);
-    edge.x.globalCompositeOperation = 'destination-out';
-    edge.x.drawImage(shape.v, 0, 0);
-    const out = mk();
-    if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
-    out.x.globalAlpha = XRAY_EDGE;
-    out.x.drawImage(edge.v, 0, 0);
+    const shape = masks.allocate(W, H);
+    shape.paint(x => {
+      src.draw(x, 1, 1);
+      x.globalCompositeOperation = 'source-in';
+      x.fillStyle = col;
+      x.fillRect(0, 0, W, H);
+    });
+    const edge = masks.allocate(W, H);
+    edge.paint(x => {
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shape.draw(x, ox, oy);
+      x.globalCompositeOperation = 'destination-out';
+      shape.draw(x, 0, 0);
+    });
     c = masks.allocate(W, H);
-    c.paint(ctx => ctx.drawImage(out.v, 0, 0));
+    c.paint(x => {
+      if (!edgeOnly) { x.globalAlpha = XRAY_FILL; shape.draw(x, 0, 0); }
+      x.globalAlpha = XRAY_EDGE;
+      edge.draw(x, 0, 0);
+    });
     m.set(key, c);
     return c;
   }
@@ -3677,13 +3723,12 @@ export class Renderer {
     if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by, cut });
   }
 
-  /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
-  private endXray(o: CanvasRenderingContext2D): void {
+  /** 隠れた所の輪郭は仕上げの後、文字の下に重ねる。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
+  private endXray(o: Paint): void {
     const f = this.figs, oc = this.occs;
     if (!oc.length && !f.some((p) => p.bury != null)) return;
     // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
-    const xc = (this.xcv ??= xrayCanvas());
-    const { cv, x, off } = xc;
+    const xc = o instanceof Scene ? null : this.xcv ??= xrayCanvas();
     const night = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
@@ -3691,8 +3736,12 @@ export class Renderer {
       const ox = Math.floor(p.x0), oy = Math.floor(p.y0);
       const W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
       // 大きさを一人ごとに合わせる（合わせると中身も空になる）。
-      cv.width = W;
-      cv.height = H;
+      const tmp = xc ? null : this.post!.scratch('xray', W, H);
+      const x = xc ? xc.x : this.post!.work;
+      if (xc) {
+        xc.cv.width = W;
+        xc.cv.height = H;
+      } else this.post!.work.begin(tmp);
       x.imageSmoothingEnabled = false;
       // 手前の物の形（この人物より後に描いた物）。胸壁に隠れて描かなかった体の所には、輪郭も出さない。
       if (p.clip) {
@@ -3711,9 +3760,9 @@ export class Renderer {
           // 場面に描いた時と同じだけ傾ける。
           x.save();
           x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0);
-          x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+          q.b.color.draw(x, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
           x.restore();
-        } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        } else q.b.color.draw(x, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         if (q.cut) x.restore();
         any = true;
       }
@@ -3731,11 +3780,15 @@ export class Renderer {
       x.globalCompositeOperation = 'source-over';
       o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
-      if (off) {
-        const bm = (cv as OffscreenCanvas).transferToImageBitmap();
+      if (o instanceof Scene) {
+        this.post!.work.flush();
+        o.image(tmp!.tex, 0, 0, W, H, ox, oy, W, H);
+        o.flush();
+      } else if (xc!.off) {
+        const bm = (xc!.cv as OffscreenCanvas).transferToImageBitmap();
         o.drawImage(bm, ox, oy);
         bm.close();
-      } else o.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+      } else o.drawImage(xc!.cv, 0, 0, W, H, ox, oy, W, H);
     }
     o.globalAlpha = 1;
   }
@@ -3761,10 +3814,10 @@ export class Renderer {
     let c = this.heroCuts.get(src);
     if (c?.fade.touch() && c.solid.touch()) return c;
     const sw = src.width, sh = src.height, M = HERO_FADE_PX + 2, W = sw + 2 * M, H = sh + 2 * M;
-    const a = src.read().data;
+
     // 姿の画素からのいちばん近い距離（縦横 1・斜め √2 の歩みで測る。行き帰りの 2 回なめる）。
     const d = new Float32Array(W * H).fill(Infinity);
-    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (a[(y * sw + x) * 4 + 3] > 0) d[(y + M) * W + x + M] = 0;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (src.opaque(y * sw + x)) d[(y + M) * W + x + M] = 0;
     const R2 = Math.SQRT2;
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -3806,9 +3859,8 @@ export class Renderer {
     return c;
   }
 
-  /** 絵を下書きの canvas に描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
-  /** part：src のうち描く所（まとめ絵から切り出す時）。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: CanvasRenderingContext2D | 'normal' | 'erase' = this.ctx, clear = false, part?: Baked, panes?: PaneMask[]): void {
+  /** 絵を下書きに描き、主人公の形（heroCut）を抜いてから場面へ写す。lean・by は drawModel の傾き。 */
+  private drawHoled(part: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, lean: number, by: number, out: Paint | 'normal' | 'erase', clear: boolean, panes?: PaneMask[]): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -3817,24 +3869,34 @@ export class Renderer {
       if (alpha < 0.5) return;
       alpha = 1;
     }
-    const cv = (this.holeCv ??= document.createElement('canvas'));
-    if (cv.width < W || cv.height < H) {
-      cv.width = Math.max(cv.width, W);
-      cv.height = Math.max(cv.height, H);
+    let c: Paint;
+    let tmp: Target | undefined;
+    if (this.usingPost) {
+      // scratch が下書きを広げると前の絵を解放する。先に場面に写し終えておく。
+      if (out instanceof Scene) out.flush();
+      this.post!.scene.flush();
+      tmp = this.post!.scratch('hole', W, H);
+      c = this.post!.work;
+      c.begin(tmp);
+    } else {
+      const cv = this.holeCv ??= document.createElement('canvas');
+      if (cv.width < W || cv.height < H) {
+        cv.width = Math.max(cv.width, W);
+        cv.height = Math.max(cv.height, H);
+      }
+      c = cv.getContext('2d')!;
+      c.clearRect(0, 0, W, H);
+      c.imageSmoothingEnabled = false;
     }
-    const c = cv.getContext('2d')!;
-    c.clearRect(0, 0, W, H);
-    c.imageSmoothingEnabled = false;
     c.globalAlpha = alpha;
     if (out === 'normal') c.fillRect(dx - ox, dy - oy, dw, dh);
-    else if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
-    else c.drawImage(src, dx - ox, dy - oy, dw, dh);
+    else part.color.draw(c, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
     // ガラスと本体を合わせてから一度だけ抜き、窓の下でも主人公の見え方を揃える。
     // 透けぐあいは本体の画素にもう入っていて、場面へ写す時に効くので、ガラスには掛けない（掛けると二重になる）。
     if (panes) {
       c.globalCompositeOperation = 'source-atop';
-      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1, part!.sw, part!.sh);
+      this.drawPanes(c, panes, dx - ox, dy - oy, dw, dh, 1, part.sw, part.sh);
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（場面では out の傾きで、主人公の所へ来る）。
@@ -3850,9 +3912,11 @@ export class Renderer {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
-    if (out === 'normal') this.post!.surfaces.draw(part!, dx, dy, dw, dh, out, undefined, 1, cv);
-    else if (out === 'erase') this.post!.surfaces.draw(cv, ox, oy, W, H, out);
-    else out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+    if (c instanceof Scene) c.flush();
+    if (out === 'normal') this.post!.surfaces.draw(part, dx, dy, dw, dh, out, undefined, 1, tmp!);
+    else if (out === 'erase') this.post!.surfaces.draw(tmp!, ox, oy, W, H, out);
+    else if (out instanceof Scene) out.image(tmp!.tex, 0, 0, W, H, ox, oy, W, H);
+    else out.drawImage(this.holeCv!, 0, 0, W, H, ox, oy, W, H);
   }
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
@@ -4188,9 +4252,7 @@ export class Renderer {
     let x0 = 0, x1 = 1, y0 = -1;
     for (const p of parts) { x0 = Math.min(x0, -p.ax); x1 = Math.max(x1, p.c.width - p.ax); y0 = Math.min(y0, -p.ay); }
     const tile = figures.allocate(x1 - x0, -y0);
-    tile.paint(x => {
-      for (const p of parts) p.c.draw(x, -x0 - p.ax, -y0 - p.ay);
-    });
+    tile.compose(parts.map(p => ({ tile: p.c, x: -x0 - p.ax, y: -y0 - p.ay })));
     const out: Sprite = { tile, ax: -x0, ay: -y0 };
     byBody.set(key, out);
     return out;
@@ -5328,7 +5390,7 @@ export class Renderer {
 
   /** 浮かぶ文字（文字の層）。 */
   private drawTextFx(g: Game): void {
-    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const ctx = this.octx, cam = this.cam, z = cam.zoom;
     ctx.font = this.pixelFont();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -5356,7 +5418,7 @@ export class Renderer {
 
   /** ドットの枠の箱。kind: 羊皮紙（吹き出し）か黒鉄（案内）。 */
   private pixelBox(x: number, y: number, w: number, h: number, kind: 'parch' | 'iron'): void {
-    const ctx = this.ctx, u = this.up;
+    const ctx = this.octx, u = this.up;
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     const [outer, edge, fill] = kind === 'parch' ? ['#2a1f16', '#a88a5c', '#d2bf96'] : ['#09080a', '#6b6560', '#1e1d20'];
     ctx.fillStyle = outer;
@@ -5369,7 +5431,7 @@ export class Renderer {
   }
 
   private drawBubbles(g: Game, ex: RenderExtras): void {
-    const ctx = this.ctx, cam = this.cam, u = this.up;
+    const ctx = this.octx, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
     // 「F：話す」などの案内の表示（drawPrompt と同じ高さ）。吹き出しが重なれば、表示の上へ逃がす。
     const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
@@ -5420,7 +5482,7 @@ export class Renderer {
     const key = `${this.up}|${text}`;
     let lines = this.bubbleCache.get(key);
     if (!lines) {
-      const ctx = this.ctx;
+      const ctx = this.octx;
       const widths = new Map<string, number>();
       const widthOf = (ch: string) => {
         let v = widths.get(ch);
@@ -5436,7 +5498,7 @@ export class Renderer {
 
   private drawPrompt(ex: RenderExtras): void {
     if (!ex.prompt) return;
-    const ctx = this.ctx, u = this.up;
+    const ctx = this.octx, u = this.up;
     const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
     ctx.font = this.pixelFont();
     ctx.textAlign = 'left';
@@ -5471,7 +5533,7 @@ export class Renderer {
     const edge = this.edgeArrow(x, y, 10);
     if (!edge) return;
     const { px, py, dx, dy } = edge;
-    const ctx = this.ctx, u = this.up;
+    const ctx = this.octx, u = this.up;
     ctx.font = this.pixelFont();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -5502,7 +5564,7 @@ export class Renderer {
 
   /** 絵を並べた小さな表示（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
   private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
-    const ctx = this.ctx, u = this.up, q = 2 * u;
+    const ctx = this.octx, u = this.up, q = 2 * u;
     const cvs = icons.map((i) => iconCanvas(i)).filter((c): c is HTMLCanvasElement => !!c);
     if (!cvs.length) return;
     const iw = cvs.reduce((a, c) => a + c.width * q, 0) + (cvs.length - 1) * 3 * u;
@@ -5536,7 +5598,7 @@ export class Renderer {
     const a = Math.atan2(s.y - cy, s.x - cx);
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
     const px = Math.round(cx + Math.cos(a) * t), py = Math.round(cy + Math.sin(a) * t);
-    const ctx = this.ctx;
+    const ctx = this.octx;
     // 8 方向に丸めた、段々の矢印。
     const dir = Math.round(a / (Math.PI / 4));
     const dx = Math.round(Math.cos(dir * Math.PI / 4)), dy = Math.round(Math.sin(dir * Math.PI / 4));
@@ -5553,7 +5615,7 @@ export class Renderer {
   // ---- 天候 ----
 
   private drawWeather(g: Game): void {
-    const ctx = this.ctx;
+    const ctx = this.flat;
     const W = this.canvas.width, H = this.canvas.height;
     // 曇り・雨・嵐の空の暗さ。仕上げを使う時は、灯りのない所の明るさ（ambient）で暗くするので、ここでは重ねない。
     const dim = this.usingPost ? 0 : byWeather(this.wxw, WEATHER_DIM);
@@ -5572,16 +5634,16 @@ export class Renderer {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
-    // 雨・嵐・雪は、灯りの暗さと霧のかからない文字の層に描く（drawRain・drawSnow）。
+    // 雨・嵐・雪は、灯りの暗さと霧を重ねた後に描く（drawRain・drawSnow）。
   }
 
   /**
    * 雨と嵐の筋。場面の絵に描くと灯りの暗さと霧が重なり、夜や雨雲の下では地面と同じ暗さに沈んで、雨音だけが聞こえることになる。
-   * そのため文字の層（仕上げの後）に描き、暗い時も薄く見える明るさを残す。
+   * そのため仕上げの後に描き、暗い時も薄く見える明るさを残す。
    * 筋の数・太さ・長さ・速さは窓の高さに合わせる（カメラの寄せ具合と同じ尺度）。画面の画素で測ると、大きな窓や 1 倍の画面で雨がまばらに細くなる。
    */
-  private drawRain(g: Game, dt: number): void {
-    const ww = this.wxw, o = this.octx;
+  private drawRain(g: Game, dt: number, o: Paint): void {
+    const ww = this.wxw;
     const W = this.overlay.width, H = this.overlay.height;
     // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
     if (H <= 0 || W <= 0) return;
@@ -5614,11 +5676,10 @@ export class Renderer {
   }
 
   /**
-   * 降る雪。雨と同じ理由で文字の層に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
+   * 降る雪。雨と同じ理由で仕上げの後に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
    * 夜は白い粒が光って見えないよう、少し青く薄くする。
    */
-  private drawSnow(_g: Game, dt: number): void {
-    const o = this.octx;
+  private drawSnow(_g: Game, dt: number, o: Paint): void {
     const W = this.overlay.width, H = this.overlay.height;
     if (H <= 0 || W <= 0) return;
     const k = H / VIEW_REF_H;
@@ -5646,7 +5707,7 @@ export class Renderer {
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     if (dk <= 0.01) return;
-    const cam = this.cam, ctx = this.ctx;
+    const cam = this.cam, ctx = this.flat;
     const W = Math.ceil(this.canvas.width / 2), H = Math.ceil(this.canvas.height / 2);
     const sc = W / this.canvas.width;
     const lights = this.frameLights, wvs = this.lightWaver;
@@ -5706,7 +5767,7 @@ export class Renderer {
   }
 
   private drawVignette(): void {
-    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
+    const ctx = this.flat, W = this.canvas.width, H = this.canvas.height;
     const grd = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
     grd.addColorStop(0, 'rgba(0,0,0,0)');
     grd.addColorStop(1, 'rgba(0,0,0,0.55)');
@@ -5799,10 +5860,10 @@ function opaqueBounds(cv: Tile): { x0: number; y0: number; x1: number; y1: numbe
   if (hit) return hit;
   let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
   {
-    const d = cv.read().data;
+
     for (let y = 0; y < cv.height; y++)
       for (let x = 0; x < cv.width; x++)
-        if (d[(y * cv.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (cv.opaque(y * cv.width + x)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   const b = x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: cv.width - 1, y1: cv.height - 1 };
   boundsCache.set(cv, b);
@@ -5818,10 +5879,10 @@ function spriteTop(sp: Sprite): number {
   if (hit != null) return hit;
   let top = sp.ay;
   {
-    const { width: w, height: h } = sp.tile, d = sp.tile.read().data;
+    const { width: w, height: h } = sp.tile;
     for (let y = 0; y < h; y++) {
       let any = false;
-      for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 0) { any = true; break; }
+      for (let x = 0; x < w; x++) if (sp.tile.opaque(y * w + x)) { any = true; break; }
       if (any) { top = sp.ay - y; break; }
     }
   }
@@ -5848,7 +5909,7 @@ function arrowStuck(f: Fx): boolean {
 }
 
 /** 画素のマス（大きさ px）に揃えた線（滑らかにしない。矢など、ドットの細い物）。 */
-function pixelLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, px: number, col: string): void {
+function pixelLine(ctx: Paint, x0: number, y0: number, x1: number, y1: number, px: number, col: string): void {
   const ax = Math.round(x0 / px), ay = Math.round(y0 / px), bx = Math.round(x1 / px), by = Math.round(y1 / px);
   const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
   ctx.fillStyle = col;
@@ -5891,18 +5952,21 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
   if (!m) tintCache.set(sp, (m = new Map()));
   const hit = m.get(key);
   if (hit?.tile.touch()) return hit;
-  const img = sp.tile.read();
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (!d[i + 3]) continue;
-    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
-    d[i] = Math.min(255, d[i] * tint[0]);
-    d[i + 1] = Math.min(255, d[i + 1] * tint[1]);
-    d[i + 2] = Math.min(255, d[i + 2] * tint[2]);
-    if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
+  const tile = figures.allocate(sp.tile.width, sp.tile.height);
+  if (tile.gpu) tile.tinted(sp.tile, tint, glow);
+  else {
+    const img = sp.tile.read();
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      d[i] = Math.min(255, d[i] * tint[0]);
+      d[i + 1] = Math.min(255, d[i + 1] * tint[1]);
+      d[i + 2] = Math.min(255, d[i + 2] * tint[2]);
+      if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
+    }
+    tile.put(img);
   }
-  const tile = figures.allocate(img.width, img.height);
-  tile.put(img);
   const out: Sprite = { tile, ax: sp.ax, ay: sp.ay, body: sp.body };
   m.set(key, out);
   return out;
@@ -6145,4 +6209,9 @@ function wallUnder(g: Game, b: Building, x: number, y: number): Building {
     if (d < bd) { bd = d; best = o; }
   }
   return best;
+}
+
+function copyShadow(c: Paint, src: Target | HTMLCanvasElement, x: number, y: number, w: number, h: number): void {
+  if (c instanceof Scene && 'tex' in src) c.image(src.tex, x, y, w, h, x, y, w, h);
+  else if (!(c instanceof Scene) && !('tex' in src)) c.drawImage(src, x, y, w, h, x, y, w, h);
 }

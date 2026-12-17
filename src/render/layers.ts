@@ -1,5 +1,5 @@
 import { Tile } from './atlas';
-import { GLOW_ALPHA } from '../art/stack/kit';
+import { Scene, type Quads, figureShader } from './scene';
 // 仕上げに渡す絵は、場面を上下反転せずに送った時と同じく左上を (0,0) とする。
 import { program } from './gl';
 import type { Target } from './post';
@@ -130,7 +130,7 @@ export class Surfaces {
   private readonly prog;
   private readonly vao;
   private readonly height;
-  private readonly scratch;
+  private readonly batch: Scene;
   private readonly mask;
   private clipped?: CanvasRenderingContext2D;
   readonly clips: Path2D[] = [];
@@ -140,19 +140,22 @@ export class Surfaces {
   private normal!: Target;
   private mark: Target | null = null;
 
-  constructor(private gl: WebGL2RenderingContext) {
+  constructor(private gl: WebGL2RenderingContext, quads: Quads) {
+    this.batch = new Scene(quads);
     this.vao = gl.createVertexArray()!;
     this.prog = program(gl, IMAGE, `
       precision highp float;
       uniform sampler2D img;
       uniform float alpha;
       uniform int mark;
+      ${figureShader()}
       uniform vec4 part;
       uniform bool smoothEdge;
       uniform sampler2D mask;
       uniform vec2 maskOrigin;
       uniform bool masked;
       uniform bool hole;
+      uniform sampler2D cut;
       uniform float scale;
       uniform vec4 box;
       uniform vec2 shear;
@@ -168,7 +171,13 @@ export class Surfaces {
           color = vec4(a);
         } else color = vec4(1.);
         // 主人公の形に抜く時は、先に場面の画素に合わせてから面の向きの大きさに縮める。
-        if (hole) local = (floor(p / scale) + .5 - box.xy / scale) * part.zw * scale / box.zw;
+        if (hole) {
+          vec2 at = floor(p / scale);
+          float a = texelFetch(cut, ivec2(at - floor(box.xy / scale)), 0).a;
+          if (a == 0.) discard;
+          color *= a;
+          local = (at + .5 - box.xy / scale) * part.zw * scale / box.zw;
+        }
         vec4 v;
         if (smoothEdge) {
           vec2 uv = part.xy + clamp(local, vec2(.5), part.zw - .5);
@@ -179,12 +188,7 @@ export class Surfaces {
           v = texelFetch(img, ivec2(part.xy + clamp(pt, vec2(0.), part.zw - 1.)), 0);
         }
         if (mark > 0) {
-          float a = round(v.r * 255.);
-          bool eye = mark >= 3 && a == ${GLOW_ALPHA}.;
-          vec3 rgb = eye ? vec3(128,204,200) : mark == 4 ? vec3(128,204,215) :
-                     mark == 1 ? vec3(128,204,230) : vec3(128,214,230);
-          if (eye) a = 255.;
-          v = vec4(round(rgb * a / 255.), a) / 255.;
+          v = figure(v, mark);
         }
         color *= v * alpha;
       }`);
@@ -204,7 +208,6 @@ export class Surfaces {
         if (any(greaterThanEqual(p, size))) discard;
         color = texelFetch(img, ivec2(p.x, size.y - 1 - p.y), 0);
       }`);
-    this.scratch = this.texture();
     this.mask = this.texture();
   }
 
@@ -219,6 +222,7 @@ export class Surfaces {
   }
 
   start(out: Target, scale: number, red: number): void {
+    this.batch.begin(out, false);
     this.normal = out;
     this.mark = null;
     this.scale = scale;
@@ -250,10 +254,29 @@ export class Surfaces {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
 
-  /** 元絵はページから読む。Canvas から送るのは目印の下書きと、場面と共通の切り抜きだけ。 */
-  draw(src: Tile | Baked | HTMLCanvasElement, x: number, y: number, w: number, h: number,
-       mode: 'normal' | 'mark' | 'erase', mark: keyof typeof MARK = 'person', alpha = 1, hole?: HTMLCanvasElement): void {
+  flush(): void { this.batch.flush(); }
+
+  /** 元絵はページから読む。人物の印は色の絵の透明度から取る。 */
+  draw(src: Tile | Baked | Target, x: number, y: number, w: number, h: number,
+       mode: 'normal' | 'mark' | 'erase', mark: keyof typeof MARK = 'person', alpha = 1, hole?: Target): void {
     const gl = this.gl, p = this.prog, k = this.scale;
+    // 切り抜きのない面は場面と同じ四角でまとめる。別の層の消し込みは順番を妨げない。
+    if (mode === 'normal') {
+      if (!hole && !this.clips.length && !('fb' in src)) {
+        const c = this.batch;
+        if (this.lean) {
+          c.save();
+          c.setTransform(1, 0, -this.lean, 1, this.lean * this.base * k, 0);
+        }
+        c.globalAlpha = alpha;
+        const tile = src instanceof Tile;
+        c.image(src.normal.tex!, src.sx, src.sy, tile ? src.width : src.sw, tile ? src.height : src.sh,
+          x * k, y * k, w * k, h * k, 6 + (tile ? MARK[mark] : 0));
+        if (this.lean) c.restore();
+        return;
+      }
+      this.flush();
+    }
     const out = mode === 'normal' ? this.normal : this.mark!;
     begin(gl, out);
     if (mode === 'erase') gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
@@ -268,7 +291,12 @@ export class Surfaces {
     gl.uniform1i(gl.getUniformLocation(p, 'smoothEdge'), +(mode !== 'normal'));
     gl.uniform1i(gl.getUniformLocation(p, 'hole'), +!!hole);
     // 切り抜かない時は二番目の読み口を参照しない。前の処理が描き先のテクスチャを残していることがある。
-    const masked = !!hole || this.clips.length > 0;
+    gl.uniform1i(gl.getUniformLocation(p, 'cut'), hole ? 2 : 0);
+    if (hole) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, hole.tex);
+    }
+    const masked = this.clips.length > 0;
     gl.uniform1i(gl.getUniformLocation(p, 'mask'), +masked);
     gl.uniform1i(gl.getUniformLocation(p, 'masked'), +masked);
     if (masked) {
@@ -284,8 +312,7 @@ export class Surfaces {
       for (const path of this.clips) c.clip(path);
       c.transform(1, 0, -this.lean, 1, this.lean * this.base, 0);
       c.imageSmoothingEnabled = false;
-      if (hole) c.drawImage(hole, Math.floor(x), Math.floor(y));
-      else c.fillRect(x, y, w, h);
+      c.fillRect(x, y, w, h);
       c.restore();
       gl.activeTexture(gl.TEXTURE1);
       this.upload(this.mask, c.canvas, W, H);
@@ -293,8 +320,8 @@ export class Surfaces {
     }
     gl.activeTexture(gl.TEXTURE0);
     const part = gl.getUniformLocation(p, 'part');
-    if (src instanceof HTMLCanvasElement) {
-      this.upload(this.scratch, src, w, h);
+    if ('fb' in src) {
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
       gl.uniform4f(part, 0, 0, w, h);
     } else {
       gl.bindTexture(gl.TEXTURE_2D, src.normal.tex!);
