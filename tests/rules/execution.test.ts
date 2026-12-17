@@ -7,7 +7,7 @@ import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
 import { gateOut, onRing, guardPosts, patrolSpot, DITCH_OUT, POST_R, EX_STAKE, EX_PILLORY } from '../../src/world/execution';
 import { findPath } from '../../src/world/nav';
 import { REACH_R } from '../../src/game/miasma';
-import { spawnSpot } from '../../src/game/undead';
+import { spawnSpot, spawnTree } from '../../src/game/undead';
 import { roomFor } from '../../src/game/settlement';
 import { newGame, standSpot, teleport, run } from '../helpers/game';
 
@@ -167,5 +167,19 @@ describe('浄めた後', () => {
     const { g, s } = gallowsWorld(seed);
     s.purified = true;
     expect(roomFor(g, s.x + 100, s.y)).toBe(false);
+  });
+});
+
+describe('穢れの樹', () => {
+  test.each(SEEDS)('処刑場の丘の穢れの樹は、柵の内に根を張り、門と切れ目を塞がない（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const e = s.enclosure!;
+    const u = spawnTree(g, s)!;
+    expect(u).toBeTruthy();
+    expect(Math.hypot(u.x - s.x, u.y - s.y)).toBeLessThan(e.r - 20);
+    for (const a of [e.gate, e.breach]) {
+      const p = onRing(s, a, e.r);
+      expect(Math.hypot(u.x - p.x, u.y - p.y)).toBeGreaterThan(50);
+    }
   });
 });

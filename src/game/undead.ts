@@ -5,7 +5,7 @@ import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corps
 import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
-import { DITCH_OUT, gateOut, type Enclosure } from '../world/execution';
+import { DITCH_OUT, PLAZA_R, gateOut, type Enclosure } from '../world/execution';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter as cellCenter_, findPath as findPath_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
@@ -1193,10 +1193,13 @@ function hash01(a: number, b: number): number {
 }
 
 /** 場所に穢れの樹を立てる（祭壇から少し離れた、歩ける地面に）。 */
-export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; sourceX: number; sourceY: number }): Undead | null {
+export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; sourceX: number; sourceY: number; enclosure?: Enclosure }): Undead | null {
   const a0 = hash01(g.world.seed + 7, s.id) * Math.PI * 2;
+  const e = s.enclosure;
   for (let t = 0; t < 16; t++) {
-    const a = a0 + t * 0.7, d = s.r * (0.45 + (t % 3) * 0.12);
+    // 柵と堀に囲まれた丘は、柵の内の刑場の外れに根を張る（柵の外に立つと、番人のいない裏手の切れ目を塞いだ。設計書 §60）。
+    const a = a0 + t * 0.7, d = e ? PLAZA_R + 10 + (t % 3) * ((e.r - PLAZA_R - 40) / 2) : s.r * (0.45 + (t % 3) * 0.12);
+    if (e && (Math.abs(angleDiff(a, e.gate)) < 0.5 || Math.abs(angleDiff(a, e.breach)) < 0.5)) continue;
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.sourceX, s.sourceY) < 50) continue;
     const u = spawn(g, 'tree', x, y, s.id);
