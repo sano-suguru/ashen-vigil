@@ -129,7 +129,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 95;
+export const SAVE_VERSION = 96;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -1178,6 +1178,8 @@ export class Game {
       this.flowDirty = true;
       // 解けた川の上にいた者を岸へ。
       BodySys.unstick(this);
+      // 全部が凍ったら建て切れなかった付け柵をやめ、解けたら付け柵を取り払う（大工のいない集落も）。
+      for (const st of this.settlements) Village.tidyIceFences(this, st);
       if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
       else if (mode === 'icing') this.addLog('川が岸から凍り始めた。真ん中はまだ流れていて、渡れない。', 'info');
       else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '雨が続いて川が増した。浅瀬は渡れない。', 'info');

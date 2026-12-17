@@ -4,7 +4,7 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER } from './constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK } from './constants';
 import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -115,7 +115,7 @@ export interface Tier {
  * それより少ない村は囲わず、夜は聖堂に籠もる（設計書 §55）。
  */
 export function enclosing(g: Game, s: Settlement): boolean {
-  if (g.bOf(s).some((b) => isWall(b.type) && b.progress > 0)) return true;
+  if (g.bOf(s).some((b) => isWall(b.type) && !b.winter && b.progress > 0)) return true;
   return g.rOf(s).filter((r) => r.age >= 15).length >= GUARD_FROM;
 }
 
@@ -826,32 +826,66 @@ export function waterSegs(g: Game, s: Settlement): number[] {
   return (s.openSegs?.[lv] ?? []).filter((i) => { const p = g.ringPos(s, i, lv); return g.world.ground[g.world.cellOf(p.x, p.y)] === G_WATER; });
 }
 
-/** 水の上の区画のうち、付け柵がまだない所（建てている最中の物があれば、ないと数えない）。 */
-function iceGaps(g: Game, s: Settlement, own: Building[]): number[] {
-  const lv = ringLv(s), has = new Set(own.filter((b) => b.winter && wallLv(b, s) === lv).map((b) => b.ring));
-  return waterSegs(g, s).filter((i) => !has.has(i));
+/** 付け柵を建てる大工が、柵から輪の内へ歩ける所を探す遠さ。 */
+const ICE_WORK_REACH = 64;
+
+/** 柵の上 (x, y) の付け柵を建てる大工が立つ所：輪の内へ順に見て、今の川の様子で歩ける所（岸の氷か陸）。なければ null。 */
+export function iceWorkSpot(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
+  const dx = x - s.x, dy = y - s.y, l = Math.hypot(dx, dy) || 1;
+  for (let d = FENCE_WORK; d <= ICE_WORK_REACH; d += CELL) {
+    const px = x - (dx / l) * d, py = y - (dy / l) * d;
+    if (!g.world.cellBlocks(g.world.cellOf(px, py))) return { x: px, y: py };
+  }
+  return null;
 }
 
-/** 水が凍っている間（岸が凍り始めた時から）に、付け柵の立っていない水の側があるか（そこが破れ目になる）。 */
+/**
+ * 水の上の区画のうち、付け柵がまだない所（建てている最中の物があれば、ないと数えない）。
+ * 輪の内から歩いて立てる所のない区画（二つの流れの出会う所など、岸が凍らない所）は、付け柵を立てられないので数えない。
+ */
+function iceGaps(g: Game, s: Settlement, own: Building[]): number[] {
+  const lv = ringLv(s), has = new Set(own.filter((b) => b.winter && wallLv(b, s) === lv).map((b) => b.ring));
+  return waterSegs(g, s).filter((i) => { if (has.has(i)) return false; const p = g.ringPos(s, i, lv); return !!iceWorkSpot(g, s, p.x, p.y); });
+}
+
+/** 付け柵を立てたいか：岸が凍り始めていて、柵を立てた村で（柵のない村は聖堂に籠もる。§55）、立てていない水の側がある。 */
+function wantsIceFence(g: Game, s: Settlement, own: Building[]): boolean {
+  return g.world.riverMode === 'icing' && own.some((b) => isWall(b.type) && !b.winter && b.progress >= 1) && iceGaps(g, s, own).length > 0;
+}
+
+/** 付け柵を一つ計画する（wantsIceFence の時だけ呼ぶ）。 */
+function planIceFence(g: Game, s: Settlement, own: Building[]): Building {
+  const i = iceGaps(g, s, own)[0], lv = ringLv(s), p = g.ringPos(s, i, lv);
+  const b = g.addBuilding(s, 'palisade', p.x, p.y, p.rot, false, i);
+  b.ringLv = lv;
+  b.winter = true;
+  return b;
+}
+
+/**
+ * 水が全部凍っている間に、付け柵の立っていない水の側があるか（そこが破れ目になる）。岸だけが凍る間は、真ん中の流れが
+ * まだ渡れないので数えない。
+ */
 export function iceBreach(g: Game, s: Settlement): boolean {
-  const m = g.world.riverMode;
-  if (m !== 'icing' && m !== 'frozen') return false;
+  if (g.world.riverMode !== 'frozen') return false;
   const lv = ringLv(s), stood = new Set(g.bOf(s).filter((b) => b.winter && b.progress >= 1 && isStanding(b) && wallLv(b, s) === lv).map((b) => b.ring));
   return waterSegs(g, s).some((i) => !stood.has(i));
 }
 
 /**
- * 付け柵を片付ける：全部が凍った後は、建て切れなかった付け柵をやめる（その冬は破れ目のまま）。
- * 氷が解けたら、付け柵を取り払い、建っていた物の木材の半分を蔵に戻す（設計書 §55）。
+ * 付け柵を片付ける：全部が凍った後は、建て切れなかった付け柵をやめる（その冬は破れ目のまま。払った木材は使っていないので戻す）。
+ * 氷が解けたら、付け柵を取り払い、建っていた物の木材の半分を蔵に戻す（設計書 §55）。川の様子が変わった時と、大工が建てる物を選ぶ時に呼ぶ。
  */
-function tidyIceFences(g: Game, s: Settlement): void {
+export function tidyIceFences(g: Game, s: Settlement): void {
   const m = g.world.riverMode;
   if (m === 'icing') return;
   const thaw = m !== 'frozen';
   let gone = 0;
   for (const b of g.bOf(s)) {
     if (!b.winter || (!thaw && b.progress >= 1)) continue;
-    if (b.progress >= 1) s.stock.wood += Math.floor((BUILD_DEFS[b.type].cost.wood ?? 0) / 2);
+    const wood = BUILD_DEFS[b.type].cost.wood ?? 0;
+    if (b.progress >= 1) s.stock.wood += Math.floor(wood / 2);
+    else if (b.supplied) s.stock.wood += wood;
     g.removeBuilding(b);
     gone++;
   }
@@ -1033,7 +1067,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const wants: Wish[] = [];
   const want = (t: Wish['t'], why: string) => wants.push({ t, why });
   // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
-  if (g.world.riverMode === 'icing' && iceGaps(g, s, own).length) want('icefence', '凍り始めた川の側に付け柵を立てる');
+  if (wantsIceFence(g, s, own)) want('icefence', '凍り始めた川の側に付け柵を立てる');
   // 鍛冶場は、打つ鉄が蓄えにあれば建てる。騎士のいる集落は、騎士の武具を打つので鉄がなくても建てる（騎士が鉄を取りに行く）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
@@ -1107,14 +1141,16 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
   const doing = [...counts].map(([name, c]) => `${name}${c.n > 1 ? ` ×${c.n}` : ''}${c.stuck ? '（資材を待っている）' : ''}`);
   // 次に建てる物：大工は建てたい順に見て、資材のそろった最初の物に取りかかるので、そろった物を先に、待つ物を後に並べる。
   const ready: string[] = [], wait: string[] = [];
-  const seen = new Set<BuildingType>();
+  const seen = new Set<string>();
   const keyOf = failKey(g, s, own);
   for (const { t, why } of wishes(g, s, own).wants) {
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t === 'icefence' ? 'palisade' : t;
-    if (seen.has(type) || (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type))) continue;
+    // 付け柵は柵の輪とは別に数える（輪が閉じていても立てる）。
+    const seenKey = t === 'icefence' ? t : type;
+    if (seen.has(seenKey) || (t === 'smithyup' ? smithyBusy(g, s) : t !== 'icefence' && buildBlocker(g, s, type))) continue;
     // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
     if (g.planFailDay === g.clock.day && g.planFail.get(keyOf(t)) === g.clock.day) continue;
-    seen.add(type);
+    seen.add(seenKey);
     // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
     const forging = t === 'smithyup' && heroForging(g, s);
     const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
@@ -1176,6 +1212,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
+  // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
+  if (wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
   // すでに計画済みのもの（増築中の鍛冶場を含む）。
   const started = own.find((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))));
   if (started) return started;
@@ -1209,14 +1247,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       g.planFail.set(key, day);
       continue;
     }
-    if (t === 'icefence') {
-      if (!canAfford(g, s, 'palisade')) continue;
-      const i = iceGaps(g, s, own)[0], lv = ringLv(s), p = g.ringPos(s, i, lv);
-      const b = g.addBuilding(s, 'palisade', p.x, p.y, p.rot, false, i);
-      b.ringLv = lv;
-      b.winter = true;
-      return b;
-    }
+    // 付け柵は、建てかけの物より先に計画する（上）。ここへ来るのは木材が足りない時。
+    if (t === 'icefence') continue;
     if (t === 'housefire') {
       if (!canAfford(g, s, 'brazier')) continue;
       const spot = findSpot(g, s, 'brazier', true);
