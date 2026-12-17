@@ -14,6 +14,7 @@ import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { PIER_TOPS } from './pier';
 import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
+import { executionPiece, EXECUTION_VARIANTS } from './execution';
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
@@ -53,6 +54,7 @@ export type ModelName =
   | 'millwheel'
   | 'landing'
   | 'wreck'
+  | 'execution'
   | 'scrap'
   | 'arms'
   | 'tuft'
@@ -157,6 +159,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 0 は全体、1 は板とその下、2 からは板の上に出る杭（art/landmarks.ts の ferryPierPart）。
   landing: 2 + PIER_TOPS.length,
   wreck: 5,
+  execution: EXECUTION_VARIANTS,
   scrap: 2,
   arms: 2,
   tuft: 6,
@@ -271,6 +274,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'millwheel': return millWheel();
     case 'landing': return v ? ferryPierPart(ferryPier(), v) : ferryPier();
     case 'wreck': return wreck(v);
+    case 'execution': return executionPiece(v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
     case 'tuft': return tuft(v);

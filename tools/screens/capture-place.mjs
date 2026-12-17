@@ -1,6 +1,6 @@
 // 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・飢えの町の穢れの元・渡し場の町・冬の村・野原）を、同じ寄せと時刻で撮る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
-// 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原）
+// 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原・特別な場所）
 //        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
 //        npm run shots:place -- --rots 0,2,4,6      （カメラを回した向き（0〜7、45° ずつ）でも撮る。名前の末尾に _r2 のように付く。0 は付かない）
@@ -92,6 +92,15 @@ for (const seed of SEEDS) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
     }
+    // 特別な場所（設計書 §60）：引いて全体と、寄って縁から真ん中を。穢れた姿と、浄めた姿（形を読むため）で撮る。
+    // 主人公は場所の真ん中の目印から少し手前に置く（カメラは主人公を追うので、遠くに置くと場所が画面から外れる）。
+    for (const s of W.sites.filter((o) => o.kind === 'special')) {
+      const fy = s.y + Math.min(140, s.r * 0.5);
+      // 浄めた姿は、浄めた状態が後の場面に残るので、同じ場所の穢れた姿を撮り終えてから撮る。
+      out.push({ name: `special_${s.special}`, x: s.x, y: s.y + 20, winter: false, site: s.id, keep: true, frame: 0.05, at: { x: s.x, y: fy } });
+      out.push({ name: `special_${s.special}_near`, x: s.x, y: fy - 40, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: fy } });
+      out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
+    }
     // 季節の日数は世界ごとに違う（長い冬の世界など）ので、7 日目のように決め打ちせず、ゲームの暦（g.cal）から今の冬（冬でなければ次の冬）の半ばを求める。
     let wd = g.clock.day;
     while (seasonOf(g.cal, wd) !== 3) wd++;
@@ -118,7 +127,7 @@ for (const seed of SEEDS) {
         const { game: g, renderer: r } = window.__av;
         window.__decorLevel = lv === 'off' ? 'off' : undefined;
         // 町の跡は浄めた姿で撮る（穢れの暗さと番人で、置き方が読めなくならないように）。
-        if (sc.site != null) {
+        if (sc.site != null && !sc.keep) {
           const s = g.world.sites[sc.site];
           s.purified = true;
           if (g.siteState[sc.site]) g.siteState[sc.site].miasma = 0;

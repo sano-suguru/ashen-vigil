@@ -3,6 +3,7 @@ import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '.
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
 import type { MiasmaSource } from '../world/source';
+import type { Enclosure } from '../world/execution';
 
 export type Resource = 'food' | 'wood' | 'stone' | 'iron' | 'herb';
 export type Stock = Record<Resource, number>;
@@ -819,9 +820,11 @@ export interface Site {
   biome?: number;
   /** 廃村の穢れの元（設計書 §51）。あれば祭壇の代わりにこれが sourceX/sourceY に立つ。特別な場所と歴史の場所は目印が穢れの元（world/source.ts の markSource）、墓所はまだ祭壇。 */
   source?: MiasmaSource;
+  /** 処刑場の丘の柵と堀の形（設計書 §60。world/execution.ts）。 */
+  enclosure?: Enclosure;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'landing' | 'wreck' | 'camp';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'landing' | 'wreck' | 'camp' | 'execution';
 
 export interface Prop {
   kind: PropKind;

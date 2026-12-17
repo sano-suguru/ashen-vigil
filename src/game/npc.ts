@@ -32,6 +32,7 @@ const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 import { hasSourceThing as hasSourceThing_ } from '../world/source';
+import { patrolSpot } from '../world/execution';
 const hasSourceThing = hasSourceThing_;
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
@@ -645,14 +646,17 @@ export function update(g: Game, dt: number): void {
     if (n.patrol >= 0) {
       const st = g.world.sites[n.patrol];
       const late = night || g.clock.t > dl * 0.62;
-      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0);
+      // 柵と堀に囲まれた丘の番人は持ち場のまわりしか追わないので、待つ所（門の外）に来られる番人だけを数える。
+      const spot = st.enclosure ? patrolSpot(st) : null;
+      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0
+        && (!spot || !u.anchor || dist(u.anchor.x, u.anchor.y, spot.x, spot.y) < u.anchor.r));
       if (late || !sourceUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
         n.patrol = -1;
       } else {
-        // 祭壇には近づかず、場所の手前の縁まで行く。
+        // 祭壇には近づかず、場所の手前の縁まで行く。柵と堀に囲まれた丘は、番人の並ぶ門の外へ（設計書 §60）。
         const a = Math.atan2(s.y - st.y, s.x - st.x);
-        const tx = st.x + Math.cos(a) * leashRadius(st) * 0.55, ty = st.y + Math.sin(a) * leashRadius(st) * 0.55;
-        walk(g, n, tx, ty, dt, 20);
+        const at = st.enclosure ? patrolSpot(st) : { x: st.x + Math.cos(a) * leashRadius(st) * 0.55, y: st.y + Math.sin(a) * leashRadius(st) * 0.55 };
+        walk(g, n, at.x, at.y, dt, 20);
         continue;
       }
     }
