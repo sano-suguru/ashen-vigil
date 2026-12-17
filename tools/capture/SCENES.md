@@ -48,6 +48,20 @@ npm run -s capture -- compare --angles 8
 
 `gallows` は場所の主の出現に2秒、`horde` は群れが歩き始めるまで1秒、準備中にゲームを進めます。準備で日付をまたぐときは `time` を早めます。`enemies` を明示した場合、この待機を省きます。処刑場の主がまだいない状態から撮り始めるには `"enemies":{"count":0}` を指定します。石橋では、土地に合わせて配置する群れに指定した敵が加わります。
 
+### 門を破られる瞬間を撮る
+
+[breach.json](examples/breach.json) は、雪の夜に50体の死者が閉じた木門を襲う例です。撮影前に門に260の損傷を与え、耐久を20まで減らしてあります。敵の攻撃で壊れる時刻、村に入る時刻、主人公の生死はゲームの進行で決まります。主人公の体力と気力は補いません。
+
+```bash
+npm run -s capture -- find tools/capture/examples/breach.json --event gateBroken --then invasion --within 6
+npm run -s capture -- save breach-moment
+npm run -s capture -- compare --angles 8 --frame 0.14
+npm run -s capture -- restore breach-moment
+npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
+```
+
+`hurt` は被弾、`down` は主人公が倒れた時点、`death` は死亡が確定した時点です。住民の場合は `residentDown` と `residentDeath` を使います。倒れた後は助かることもあります。誰が誰を起こしたかは `rescue` の `actor` と `target` で確認できます。
+
 ## 世界と時刻
 
 |キー|指定の仕方|

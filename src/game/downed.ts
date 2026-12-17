@@ -114,6 +114,7 @@ export function fall(g: Game, r: Resident, by: string): void {
   r.hp = 0;
   r.cut = Math.min(100 * (1 - DOWN.minCap), (r.cut ?? 0) + 100 * DOWN.cut);
   r.down = { t: DOWN.bleed, by, lordSite: lordSiteAt(g, by, r.x, r.y), raise: 0, since: 0, pool: { x: r.x, y: r.y, t: 0, lie: r.heading }, cryT: g.rng.range(4, 8) };
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'residentDown', actor: r.id, kind: by, sid: r.sid, x: r.x, y: r.y });
   trailLast.delete(r); // 前に倒れた時の跡から筋をつながない
   r.task = null;
   r.attackT = 0;
@@ -138,6 +139,7 @@ export function bodyFall(g: Game, by: string): void {
   k.hp = 0;
   k.cut = Math.min(k.maxHp * (1 - DOWN.minCap), (k.cut ?? 0) + k.maxHp * DOWN.cut);
   k.down = { t: DOWN.heroBleed, by, lordSite: lordSiteAt(g, by, k.x, k.y), raise: 0, since: 0, pool: { x: k.x, y: k.y, t: 0, lie: k.facing }, callT: 0 };
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'down', actor: g.heroRid, kind: by, sid: Hero.heroOf(g)?.sid, x: k.x, y: k.y });
   trailLast.delete(k); // 前に倒れた時の跡から筋をつながない
   k.action = 'none';
   k.actionT = 0;

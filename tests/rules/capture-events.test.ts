@@ -211,13 +211,27 @@ describe('撮影中の暮らし', () => {
     ]);
   });
 
+  test('主人公が倒れてから救われるまで生存し、死亡とは別に記録される', () => {
+    const g = newGame(), [helper] = addAdults(g, g.home, 1);
+    const log = observe(g);
+    Downed.bodyFall(g, 'deadknight');
+    expect(g.body.dead).toBe(false);
+    expect(g.body.down).toBeDefined();
+    Downed.bodyRaise(g, helper);
+    expect(g.body.down).toBeUndefined();
+    expect(log).toMatchObject([
+      { type: 'down', actor: g.heroRid, kind: 'deadknight' },
+      { type: 'rescue', actor: helper.id, target: g.heroRid },
+    ]);
+  });
+
   test('倒れた住民を助け、亡くなった住民を葬り、主人公の一生が閉じて次の人が継ぐ', () => {
     const g = newGame(), h = g.home, dead = g.resident(g.heroRid)!;
     const [v, next] = addAdults(g, h, 2);
     const priest = g.makeResident(h.id, 'f', 40, 'priest', 'founder', h.x, h.y);
     const log = observe(g);
     Downed.fall(g, v, 'zombie');
-    expect(log).toHaveLength(0);
+    expect(log).toMatchObject([{ type: 'residentDown', actor: v.id, kind: 'zombie' }]);
     Downed.raise(g, v, next.id);
     Residents.die(g, v, '夜襲');
     const c = g.corpses.find((o) => o.rid === v.id)!;
@@ -225,6 +239,7 @@ describe('撮影中の暮らし', () => {
     Body.heroDies(g, '夜襲');
     Review.continueAs(g, dead, next);
     expect(log).toMatchObject([
+      { type: 'residentDown', actor: v.id },
       { type: 'rescue', actor: next.id, target: v.id },
       { type: 'residentDeath', actor: v.id },
       { type: 'funeral', actor: priest.id, target: v.id, kind: 'burial', abstract: false },

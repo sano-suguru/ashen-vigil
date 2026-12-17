@@ -4,7 +4,7 @@ export const CAPTURE_EVENTS = [
   'parry', 'hit', 'multiHit', 'combo3', 'kill', 'hurt', 'residentHit',
   'arrow', 'arrowHit', 'stone', 'stoneHit', 'spawn', 'invasion',
   'gateBroken', 'buildingBroken', 'built', 'stage', 'fall',
-  'death', 'residentDeath', 'rescue', 'funeral', 'successor', 'season',
+  'down', 'residentDown', 'death', 'residentDeath', 'rescue', 'funeral', 'successor', 'season',
 ] as const;
 
 export interface CaptureEvent {
