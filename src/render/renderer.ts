@@ -106,7 +106,8 @@ import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
 import { wildSeen, NIGHT_AT as WILD_NIGHT, DAY_AT as WILD_DAY } from '../game/wander';
 import { hordeEvening, hordeFires } from '../game/horde';
-import { iconCanvas } from '../ui/pixelart';
+import { Overlay } from './overlay';
+import { iconPixels } from '../ui/pixelart';
 import { wrapLines } from './wrap';
 import { bellFrame } from '../game/settlement';
 import { HEART_BEAT, PROWLING } from '../game/constants';
@@ -407,10 +408,9 @@ export class Renderer {
   private printT = 0;
   private printGameDt = 0;
   get canvas(): HTMLCanvasElement { return this.post.canvas; }
-  /** 画面の上の文字の canvas（入力もこれが受ける）。 */
-  readonly overlay: HTMLCanvasElement;
   private readonly ctx: Scene;
-  private readonly octx: CanvasRenderingContext2D;
+  readonly overlay: Overlay;
+  private badges = new WeakMap<ImageData, Tile>();
   /** 吹き出しの台詞を行に分けた物（台詞と細かさごと）。 */
   private bubbleCache = new Map<string, string[]>();
   readonly cam = new Camera();
@@ -602,24 +602,15 @@ export class Renderer {
   /** 負荷の記録（src/perf）が読む、このフレームの描画の区切り。記録しない時は null。 */
   private marks: FrameMarks | null = null;
 
-  /** overlay は画面に置かれた canvas。場面と仕上げの canvas は、その手前（下）に差し込む。 */
-  constructor(overlay: HTMLCanvasElement) {
-    this.overlay = overlay;
-    this.octx = overlay.getContext('2d')!;
-    this.post = Post.create();
+  constructor(canvas: HTMLCanvasElement) {
+    this.post = Post.create(canvas);
     this.ctx = this.post.scene;
-    this.canvas.className = 'view';
-    this.canvas.style.pointerEvents = 'none';
-    overlay.before(this.canvas);
+    this.overlay = new Overlay(this.ctx);
     this.resetPictures();
     this.resize();
     const pmode = profMode();
     if (pmode !== 'off') {
-      const prof = new FrameProf(pmode, () => {
-        this.octx.getImageData(0, 0, 1, 1);
-        this.post.sync();
-      });
-      this.prof = prof;
+      this.prof = new FrameProf(pmode, () => this.post.sync());
     }
     this.setPm();
   }
@@ -651,7 +642,13 @@ export class Renderer {
     return this.post.gpu;
   }
 
+  clearText(): void {
+    this.overlay.clear();
+    this.bubbleCache.clear();
+  }
+
   private resetPictures(): void {
+    this.clearText();
     resetBakes(this.post);
     clearFigures();
     dotEllipses.clear();
@@ -724,12 +721,12 @@ export class Renderer {
     // 「低」では高解像度の画面でも 1 倍で描く（描く量と、絵を GPU に渡す量が 4 分の 1 になる）。
     this.dpr = Math.min(this.fx === 'low' ? 1 : 2, window.devicePixelRatio || 1);
     const w = window.innerWidth, h = window.innerHeight;
-    for (const c of [this.overlay, this.canvas]) {
-      c.width = Math.round(w * this.dpr);
-      c.height = Math.round(h * this.dpr);
-      c.style.width = `${w}px`;
-      c.style.height = `${h}px`;
-    }
+    const c = this.canvas;
+    c.width = Math.round(w * this.dpr);
+    c.height = Math.round(h * this.dpr);
+    c.style.width = `${w}px`;
+    c.style.height = `${h}px`;
+    this.clearText();
     // 面の向きの絵（と光る物の絵）は、基準の窓を 2 倍で描いた時に半分の細かさ。
     // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
     // 「低」は軽さを優先して半分のまま。
@@ -993,21 +990,16 @@ export class Renderer {
       foeEye: dk,
     }, this.prof || this.marks ? pm : undefined);
 
-    // 画面の上の文字。
-    const o = this.octx;
-    o.setTransform(1, 0, 0, 1, 0, 0);
-    o.clearRect(0, 0, this.overlay.width, this.overlay.height);
     // 雨と雪、隠れた人物の輪郭は仕上げの後、文字の下に重ねる。
     const top = p.scene;
     top.begin(null, false);
     this.drawRain(g, dt, top);
     this.drawSnow(g, dt, top);
-    o.imageSmoothingEnabled = false;
     const ph = this.photo;
     if (!ph) this.endXray(top);
     top.flush();
     pm('物の裏の人物');
-    if (g.body.down && !g.body.dead) this.drawFading(g, ex.time);
+    if (g.body.down && !g.body.dead) this.drawFading(g);
     // 名札と棒（体力・構え・作業・荷）は、どれも deferred から描く。
     if (!ph) {
       for (const d of this.deferred) d();
@@ -1019,6 +1011,7 @@ export class Renderer {
     }
     this.drawFps(performance.now() - t0, realDt);
     this.drawProf();
+    top.flush();
     pm('文字の層');
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 フレームに 3ms まで）。
     if (this.camStill) bakeIdle(3);
@@ -1701,11 +1694,11 @@ export class Renderer {
       this.fpsN = 0;
     }
     if (!this.showFps) return;
-    const ctx = this.octx, u = this.up;
+    const ctx = this.overlay, u = this.up;
     ctx.font = this.pixelFont();
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
-    const x = this.overlay.width - 6 * u, y = this.overlay.height - 36 * u;
+    const x = this.canvas.width - 6 * u, y = this.canvas.height - 36 * u;
     ctx.fillStyle = '#050405';
     ctx.fillText(this.fpsText, x + u, y + u);
     ctx.fillStyle = '#e0c070';
@@ -1727,7 +1720,7 @@ export class Renderer {
   private drawProf(): void {
     const p = this.prof;
     if (!p) return;
-    const ctx = this.octx, u = this.dpr;
+    const ctx = this.overlay, u = this.dpr;
     const lines = p.text(this.profHead()).split('\n');
     // 上のバー（暦と蓄え）の下に出す。
     const lh = 14 * u, w = 340 * u, top = 40 * u;
@@ -1753,19 +1746,13 @@ export class Renderer {
    * 倒れ伏した主人公の画面（§45）：縁から闇が狭まり、血が流れるほど狭く暗くなる。鼓動に合わせてわずかに脈打つ。
    * 文字の層に描くので、名札・吹き出し（呼ぶ声・駆けつける住民の声）は闇の上に残る。
    */
-  private drawFading(g: Game, time: number): void {
-    const o = this.octx, w = this.overlay.width, h = this.overlay.height, d = g.body.down!;
+  private drawFading(g: Game): void {
+    const w = this.canvas.width, h = this.canvas.height, d = g.body.down!;
     const left = clamp(d.t / DOWN.heroBleed, 0, 1);
     const beat = 0.75 + (1 - left) * 0.9;
     const pulse = Math.pow(Math.max(0, Math.cos(((d.since % beat) / beat) * Math.PI * 2)), 6) * 0.06;
     const r0 = Math.min(w, h) * (0.12 + 0.3 * left + pulse), r1 = Math.hypot(w, h) * (0.32 + 0.25 * left);
-    const gr = o.createRadialGradient(w / 2, h / 2, r0, w / 2, h / 2, r1);
-    gr.addColorStop(0, 'rgba(8,2,2,0)');
-    gr.addColorStop(0.6, `rgba(18,3,3,${0.55 + 0.3 * (1 - left)})`);
-    gr.addColorStop(1, `rgba(6,1,1,${0.85 + 0.12 * (1 - left)})`);
-    o.fillStyle = gr;
-    o.fillRect(0, 0, w, h);
-    void time;
+    this.post.fade(r0, r1, 0.55 + 0.3 * (1 - left), 0.85 + 0.12 * (1 - left));
   }
 
   // ---- 地面に描くもの（血の跡・飛び道具の落ちる所の目印など） ----
@@ -3275,7 +3262,7 @@ export class Renderer {
 
   /** 世界の位置に、小さな名札を出す（文字の層）。 */
   private labelAt(x: number, y: number, z: number, text: string, color: string): void {
-    const ctx = this.octx;
+    const ctx = this.overlay;
     const s = this.cam.toScreen(x, y, z);
     ctx.font = this.pixelFont(true);
     ctx.textAlign = 'center';
@@ -4532,7 +4519,7 @@ export class Renderer {
       const s = this.cam.toScreen(x, y, top);
       const z = this.cam.zoom;
       this.deferred.push(() => {
-        const ctx = this.octx;
+        const ctx = this.overlay;
         ctx.fillStyle = '#09080a';
         ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
         ctx.fillStyle = n >= carryMax(g) ? '#c8a860' : '#8a8f96';
@@ -4726,7 +4713,7 @@ export class Renderer {
   }
 
   private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
-    const ctx = this.octx, h = Math.max(2, this.cam.zoom * 1.1);
+    const ctx = this.overlay, h = Math.max(2, this.cam.zoom * 1.1);
     // 明るい縁 → 暗い縁 → 中身。暗い壁・夜の地面の前でも棒の形が読めるように（§40）。
     ctx.fillStyle = 'rgba(232,220,196,0.55)';
     ctx.fillRect(x - w / 2 - 2, y - 2, w + 4, h + 4);
@@ -5223,7 +5210,7 @@ export class Renderer {
 
   /** 浮かぶ文字（文字の層）。 */
   private drawTextFx(g: Game): void {
-    const ctx = this.octx, cam = this.cam, z = cam.zoom;
+    const ctx = this.overlay, cam = this.cam, z = cam.zoom;
     ctx.font = this.pixelFont();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -5251,7 +5238,7 @@ export class Renderer {
 
   /** ドットの枠の箱。kind: 羊皮紙（吹き出し）か黒鉄（案内）。 */
   private pixelBox(x: number, y: number, w: number, h: number, kind: 'parch' | 'iron'): void {
-    const ctx = this.octx, u = this.up;
+    const ctx = this.overlay, u = this.up;
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
     const [outer, edge, fill] = kind === 'parch' ? ['#2a1f16', '#a88a5c', '#d2bf96'] : ['#09080a', '#6b6560', '#1e1d20'];
     ctx.fillStyle = outer;
@@ -5264,7 +5251,7 @@ export class Renderer {
   }
 
   private drawBubbles(g: Game, ex: RenderExtras): void {
-    const ctx = this.octx, cam = this.cam, u = this.up;
+    const ctx = this.overlay, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
     // 「F：話す」などの案内の表示（drawPrompt と同じ高さ）。吹き出しが重なれば、表示の上へ逃がす。
     const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
@@ -5315,7 +5302,7 @@ export class Renderer {
     const key = `${this.up}|${text}`;
     let lines = this.bubbleCache.get(key);
     if (!lines) {
-      const ctx = this.octx;
+      const ctx = this.overlay;
       const widths = new Map<string, number>();
       const widthOf = (ch: string) => {
         let v = widths.get(ch);
@@ -5331,7 +5318,7 @@ export class Renderer {
 
   private drawPrompt(ex: RenderExtras): void {
     if (!ex.prompt) return;
-    const ctx = this.octx, u = this.up;
+    const ctx = this.overlay, u = this.up;
     const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
     ctx.font = this.pixelFont();
     ctx.textAlign = 'left';
@@ -5366,7 +5353,7 @@ export class Renderer {
     const edge = this.edgeArrow(x, y, 10);
     if (!edge) return;
     const { px, py, dx, dy } = edge;
-    const ctx = this.octx, u = this.up;
+    const ctx = this.overlay, u = this.up;
     ctx.font = this.pixelFont();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -5382,7 +5369,7 @@ export class Renderer {
     const k = g.body;
     if (k.corpse == null && !Object.values(k.carrying).some((n) => n) && !g.residents.some((r) => r.trip?.follow)) return;
     const { marks, arrow } = destinations(g);
-    const u = this.up, W = this.overlay.width, H = this.overlay.height;
+    const u = this.up, W = this.canvas.width, H = this.canvas.height;
     const bob = Math.round(Math.sin(ex.time * 2.4) * 1.5) * u;
     for (const m of marks) {
       const s = this.cam.toScreen(m.x, m.y, m.z);
@@ -5397,8 +5384,8 @@ export class Renderer {
 
   /** 絵を並べた小さな表示（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
   private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
-    const ctx = this.octx, u = this.up, q = 2 * u;
-    const cvs = icons.map((i) => iconCanvas(i)).filter((c): c is HTMLCanvasElement => !!c);
+    const ctx = this.overlay, u = this.up, q = 2 * u;
+    const cvs = icons.map(iconPixels).filter((c): c is ImageData => !!c);
     if (!cvs.length) return;
     const iw = cvs.reduce((a, c) => a + c.width * q, 0) + (cvs.length - 1) * 3 * u;
     const ih = Math.max(...cvs.map((c) => c.height)) * q;
@@ -5417,7 +5404,13 @@ export class Renderer {
     this.pixelBox(bx, by, w, h, 'iron');
     let ox = bx + 5 * u;
     for (const c of cvs) {
-      ctx.drawImage(c, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
+      let tile = this.badges.get(c);
+      if (!tile?.touch()) {
+        tile = masks.allocate(c.width, c.height);
+        tile.put(c);
+        this.badges.set(c, tile);
+      }
+      tile.draw(this.ctx, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
       ox += c.width * q + 3 * u;
     }
   }
@@ -5431,7 +5424,7 @@ export class Renderer {
     const a = Math.atan2(s.y - cy, s.x - cx);
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
     const px = Math.round(cx + Math.cos(a) * t), py = Math.round(cy + Math.sin(a) * t);
-    const ctx = this.octx;
+    const ctx = this.overlay;
     // 8 方向に丸めた、段々の矢印。
     const dir = Math.round(a / (Math.PI / 4));
     const dx = Math.round(Math.cos(dir * Math.PI / 4)), dy = Math.round(Math.sin(dir * Math.PI / 4));
@@ -5454,7 +5447,7 @@ export class Renderer {
    */
   private drawRain(g: Game, dt: number, o: Scene): void {
     const ww = this.wxw;
-    const W = this.overlay.width, H = this.overlay.height;
+    const W = this.canvas.width, H = this.canvas.height;
     // 高さのない窓（埋め込みなど）では描かない（数を窓の比で決めるので、高さ 0 では数が限りなくなる）。
     if (H <= 0 || W <= 0) return;
     const k = H / VIEW_REF_H;
@@ -5490,7 +5483,7 @@ export class Renderer {
    * 夜は白い粒が光って見えないよう、少し青く薄くする。
    */
   private drawSnow(_g: Game, dt: number, o: Scene): void {
-    const W = this.overlay.width, H = this.overlay.height;
+    const W = this.canvas.width, H = this.canvas.height;
     if (H <= 0 || W <= 0) return;
     const k = H / VIEW_REF_H;
     const want = Math.round(SNOW_N * this.wxw.snow * (W / H) / VIEW_REF_ASPECT);

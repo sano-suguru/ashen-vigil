@@ -8,6 +8,13 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => {
+    window.contexts = new Map();
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      const ctx = get.call(this, kind, ...args);
+      if (ctx) window.contexts.set(this, kind);
+      return ctx;
+    };
     if (!localStorage.getItem('lychgate-fx')) localStorage.setItem('lychgate-fx', 'off');
   });
   const base = process.env.BASE_URL || 'http://localhost:5173';
@@ -16,14 +23,32 @@ try {
     const status = await page.evaluate(() => {
       const { renderer: r, ui } = window.__av;
       return [ui.fxLevel, r.fxLevel, r.scale, r.post.lowQuality, r.post.gl.getError(),
-        document.querySelectorAll('canvas.view').length, r.canvas.width, r.overlay.width];
+        document.querySelectorAll('canvas').length, r.canvas.width, window.contexts.get(r.canvas),
+        Array.from(window.contexts).filter(([c]) => c !== r.canvas).map(([c, kind]) => [kind, c.isConnected, c.width, c.height])];
     });
     const low = level === 'low', w = low ? 800 : 1600;
-    assert.deepEqual(status, [level, level, low ? 1 : 2, low, 0, 2, w, w]);
+    assert.deepEqual(status, [level, level, low ? 1 : 2, low, 0, 1, w, 'webgl2', [['2d', false, 160, 160]]]);
   };
   const ready = () => page.waitForFunction(() => window.__av?.game, null, { timeout: 90000 });
   await ready();
   await check('high');
+  // 画面の地図は UI の枠の内側に置く。写真では枠と一緒に消す。
+  const map = await page.evaluate(() => {
+    const { renderer: r, ui, game } = window.__av;
+    const { scene, gl } = r.post;
+    const box = ui.mini.getBoundingClientRect();
+    const center = (photo) => {
+      ui.photo = photo;
+      scene.begin(null);
+      ui.drawMinimap(game);
+      const pixel = new Uint8Array(4);
+      gl.readPixels((box.left + box.width / 2) * r.scale, r.canvas.height - 1 - (box.top + box.height / 2) * r.scale,
+        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return [...pixel];
+    };
+    return [center(true), center(false), gl.getError()];
+  });
+  assert.deepEqual(map, [[0, 0, 0, 0], [255, 255, 255, 255], 0]);
   await page.evaluate(() => window.__av.ui.settings(window.__av.game));
   const row = page.locator('.settings .opt').filter({ hasText: '画面エフェクト' });
   for (const level of ['low', 'high', 'low']) {
