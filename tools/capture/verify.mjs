@@ -7,12 +7,35 @@ import { ticks } from './plan.mjs';
 
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
+/** 出来事を指定した試写では、等間隔の抜粋がちょうど瞬間を飛ばしても必ず一覧に残す。 */
+export function sheetFrames(take) {
+  const frames = take.frames;
+  const index = !take.focus ? -1 : frames.findIndex(f => f.tick === take.focus.tick);
+  const selected = new Set();
+  if (frames.length > 8 && (['preview', 'render', 'frames'].includes(take.kind) || frames.length > 100)) {
+    for (let i = 0; i < 8; i++) selected.add(Math.round(i * (frames.length - 1) / 7));
+    if (index >= 0 && !selected.has(index)) {
+      const inside = [...selected].slice(1, -1);
+      selected.delete(inside.reduce((a, b) => Math.abs(a - index) < Math.abs(b - index) ? a : b));
+      selected.add(index);
+    }
+  }
+  return frames.map((f, i) => {
+    const c = take.candidates?.[i], scene = c?.recipe.scene ?? take.recipe.scene;
+    const moment = index === i ? take.focus.type : null;
+    const note = [moment, c?.place ?? scene.name, scene.light ?? scene.time, f.weather, `frame ${f.camera.frame.toFixed(3)}`]
+      .filter(v => v != null && /^[ -~]+$/.test(String(v))).join('   ');
+    return {
+      label: `${f.id ?? '#' + i}   ${f.time.toFixed(3)}s   ${f.camera.angle.toFixed(1)} deg`,
+      selected: !selected.size || selected.has(i), note, focus: !!moment,
+      center: [pixel(f.hero.screen.u, 96), pixel(f.hero.screen.v, 54)],
+    };
+  });
+}
+
 export function analyze(take, makeSheet) {
   const { width, height, fps } = take.output;
-  const frames = take.frames.map((f, i) => ({
-    label: `${f.id ?? '#' + i}   ${f.time.toFixed(3)}s   ${f.camera.angle.toFixed(1)} deg`,
-    center: [pixel(f.hero.screen.u, 96), pixel(f.hero.screen.v, 54)],
-  }));
+  const frames = sheetFrames(take);
   const files = take.files.filter(f => f.name !== 'sheet.png').map(f => mediaPath(take.dir, f.name));
   const sheet = makeSheet ? join(take.dir, 'sheet.png') : undefined;
   const result = spawnSync('python3', [join(import.meta.dirname, 'analyze.py')], {

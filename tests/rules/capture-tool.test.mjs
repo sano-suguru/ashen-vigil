@@ -4,9 +4,11 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { PixelPipe } from '../../tools/capture/pixels.mjs';
 import { cameraArgs, parse, validate } from '../../tools/capture/commands.mjs';
 import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
-import { evaluate, evaluateComparison } from '../../tools/capture/verify.mjs';
+import { evaluate, evaluateComparison, sheetFrames } from '../../tools/capture/verify.mjs';
 import { timings, recapture } from '../../tools/capture/api.mjs';
 import { hash, merge, sceneOf, scenes } from '../../tools/capture/files.mjs';
 
@@ -22,8 +24,39 @@ describe('撮影命令', () => {
     expect(parse(['batch', JSON.stringify([request])]).request.steps[0]).toEqual(request);
     expect(options('still', request, {})).toMatchObject({ width: 1920, height: 1080, format: 'png' });
     expect(options('preview', {}, {})).toMatchObject({ width: 640, height: 360, fps: 15, format: 'jpeg' });
-    expect(options('render', {}, {})).toMatchObject({ width: 1920, height: 1080, fps: 30, format: 'png' });
+    expect(options('render', {}, {})).toMatchObject({ width: 1920, height: 1080, fps: 30, format: 'rgba' });
+    expect(options('render', { hud: true }, {}).format).toBe('page');
+    expect(options('frames', {}, {}).format).toBe('png');
     expect(() => options('preview', { size: '647x360' }, {})).toThrow(/偶数/);
+  });
+
+  it('1枚ずつ同じページから受け取り、不足した画像を次のコマに使わない', async () => {
+    const pipe = new PixelPipe();
+    let serve, last;
+    pipe.plugin().configureServer({ middlewares: { use(f) { serve = f; } } });
+    const origin = 'http://127.0.0.1:8080';
+    function post(url, data, source = origin) {
+      return new Promise(resolve => {
+        const req = Object.assign(Readable.from([Buffer.from(data)]), {
+          url, method: 'POST', headers: { 'content-length': '4', origin: source },
+        });
+        serve(req, { writeHead: status => ({ end: () => resolve(status) }) }, () => resolve(404));
+      });
+    }
+    const read = data => pipe.read({
+      url: () => origin + '/tools/capture/frame.html',
+      async evaluate(_f, [tick, path]) {
+        last = path;
+        expect(await post(path, data, 'http://127.0.0.1:8081')).toBe(400);
+        expect(await post(path, data)).toBe(data.length === 4 ? 204 : 400);
+        expect(await post(path, data)).toBe(400);
+        return { tick };
+      },
+    }, 5, { width: 1, height: 1 });
+    await expect(read([1])).rejects.toThrow(/一部/);
+    const pixels = [0, 1, 2, 255];
+    expect(await read(pixels)).toEqual({ tick: 5, image: Buffer.from(pixels) });
+    expect(await post(last, pixels)).toBe(404);
   });
 
   it('不明な指定・矛盾・危険なパス・上限超過を拒む', () => {
@@ -46,6 +79,25 @@ describe('撮影命令', () => {
     expect(copy.enemies.kinds).toEqual(['zombie']);
     expect(src).toEqual(sceneOf('parry'));
     expect(scenes().map(s => s.name)).toEqual(expect.arrayContaining(['holy', 'clash', 'parry', 'winter-raid', 'grave']));
+  });
+
+  it('試した設定をそのまま読み込める。下見の昼の光は画像付きのときに指定する', () => {
+    for (const name of ['samples', 'scout']) {
+      const { request } = parse(['batch', `tools/capture/examples/${name}.json`]);
+      expect(request.steps.length).toBeGreaterThan(1);
+    }
+    expect(parse(['survey', '--light', 'noon', '--thumbnails']).request.light).toBe('noon');
+    expect(() => parse(['survey', '--light', 'dusk'])).toThrow(/thumbnails/);
+  });
+
+  it('8枚の抜粋には時間を丸めると外れる出来事も残し、光と天気と画角を読める', () => {
+    const frames = Array.from({ length: 45 }, (_, i) => ({
+      tick: 2 * i, time: i / 30, camera: { frame: 0.17, angle: 22.5 }, weather: 'snow', hero: { screen: { u: 0.5, v: 0.5 } },
+    }));
+    const rows = sheetFrames({ kind: 'preview', frames, recipe: { scene: { name: 'duel', light: 'dusk' } }, focus: { tick: 46, type: 'parry' } });
+    expect(rows.filter(r => r.selected)).toHaveLength(8);
+    expect(rows[0].selected && rows.at(-1).selected).toBe(true);
+    expect(rows[23]).toMatchObject({ selected: true, focus: true, note: expect.stringMatching(/parry.*dusk.*snow.*0\.170/) });
   });
 
   it('エラーでも標準出力は一つの JSON で、終了コードは 1', () => {
@@ -105,7 +157,7 @@ describe('撮影と探索の時刻', () => {
       plan: timings(0, scene, range, 15, true, focus) };
     const args = parse(['replay', 'p000000000000', '--as', 'render', '--angle', '55', '--fps', '60']).request;
     const result = recapture(take, args);
-    expect(result.output).toMatchObject({ width: 1920, height: 1080, fps: 60, format: 'png' });
+    expect(result.output).toMatchObject({ width: 1920, height: 1080, fps: 60, format: 'rgba' });
     expect(result.plan.stopTick).toBe(take.plan.stopTick);
     expect(result.plan.startTick).toBe(take.plan.startTick);
     expect(result.plan.samples).toContain(65);

@@ -196,7 +196,9 @@ export async function survey(rt, args) {
       places.push({ ...p, seed });
       const patch = { x: p.x, y: p.y, keys: [], dx: 0, dy: 0, lag: 0, anchor: [0.5, 0.5],
         angle: args.angle ?? 22.5, frame: args.frame ?? Math.max(0.04, Math.min(0.16, 16 / p.r)) };
-      candidates.push({ scene: variant, patch, place: p.id });
+      // 探した世界の時計と戦闘に影響しないように下見の画像だけ光を替える。
+      const view = args.light != null ? { ...variant, light: args.light } : variant;
+      candidates.push({ scene: view, patch, place: p.id });
     }
   }
   if (!args.thumbnails || !places.length) return { places };

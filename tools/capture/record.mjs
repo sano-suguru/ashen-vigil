@@ -8,10 +8,12 @@ import { analyze, evaluate, fileInfo } from './verify.mjs';
 import { cached, createTake, finishTake, hash, sourceVersion, writeJson } from './files.mjs';
 import { summarize } from './plan.mjs';
 
-function encoder(path, { format, fps }, preview) {
+function encoder(path, { width, height, format, fps }, preview) {
+  const input = format === 'rgba'
+    ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${width}x${height}`, '-framerate', String(fps), '-i', 'pipe:0', '-vf', 'vflip']
+    : ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', format === 'jpeg' ? 'mjpeg' : 'png', '-i', 'pipe:0'];
   const ff = spawn('ffmpeg', [
-    '-nostdin', '-v', 'error', '-xerror', '-f', 'image2pipe', '-framerate', String(fps),
-    '-c:v', format === 'jpeg' ? 'mjpeg' : 'png', '-i', 'pipe:0', '-an', '-c:v', 'libx264',
+    '-nostdin', '-v', 'error', '-xerror', ...input, '-an', '-c:v', 'libx264',
     '-threads', '3', '-preset', preview ? 'veryfast' : 'medium', '-crf', preview ? '22' : '15',
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
   ], { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -57,16 +59,21 @@ export function startTiming() {
 /** 文字を含むゲーム UI はページごと、通常は Canvas だけを読む。 */
 export async function readFrame(rt, tick, output, timing, cards) {
   const start = performance.now();
-  const frame = await rt.call('frame', tick, output.format);
+  const frame = output.format === 'rgba'
+    ? await rt.pixels.read(rt.page, tick, output)
+    : await rt.call('frame', tick, output.format);
+  rt.check();
   const end = performance.now();
   const { meta, image, ...times } = frame;
   for (const key of Object.keys(times)) timing[key] += times[key];
-  timing.transportMs += Math.max(0, end - start - times.advanceMs - times.prepareMs - times.drawMs - times.encodeMs);
+  timing.transportMs += Math.max(0, end - start - times.advanceMs - times.prepareMs - times.drawMs - times.encodeMs - (times.captureMs ?? 0));
   let data;
   if (output.format === 'page') {
     if (cards) await cards(tick);
     data = await rt.page.screenshot({ type: 'png', animations: 'disabled' });
     rt.check();
+  } else if (output.format === 'rgba') {
+    data = image;
   } else {
     if (!image) throw new Error('描画面から画像を取り出せませんでした。解像度を確認してください');
     data = Buffer.from(image, 'base64');

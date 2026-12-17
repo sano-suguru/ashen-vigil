@@ -62,7 +62,7 @@ npm run -s capture -- render --time 0 --end 3 --fps 30 --expect '{"events":["par
 |`still`|640×360 PNG。`--full` で 1920×1080。`--times 0,1,2`、`--stills 3 --duration 3`、`--every 0.5 --end 3` で複数枚。|
 |`compare`|640×360 PNG を最大64枚と ID 付き一覧。元画像名は `候補ID.png`。|
 |`preview`|640×360・15 fps。JPEG 品質0.92から H.264 の veryfast・CRF 22 に変換。|
-|`render`|1920×1080・30 fps。PNG から H.264 の medium・CRF 15 に変換。|
+|`render`|1920×1080・30 fps。WebGL2 の RGBA 画素を直接 H.264 の medium・CRF 15 に変換。HUD・継承画面・題字を含む場合はページの PNG を使います。|
 |`frames`|1920×1080・30 fps の PNG 連番。外部での編集用。|
 
 コマを指定するときの解像度は `--size 1280x720` のように幅と高さを偶数で指定します。`--fps 60` まで使えます。映画のような音・字幕は付かず、動画には無音の映像だけが入ります。`--fx low` でゲームの軽い画面効果を使えます。既定は high です。`--hud` は UI 込みです。継承画面と題字は専用の見せ方が使われます。画面の縦横比を替えると構図は変わります。

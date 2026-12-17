@@ -23,7 +23,7 @@ export function options(kind, args, scene) {
   if (fx !== 'high' && fx !== 'low') throw new Error('fx には high または low を指定してください');
   if (scene.preset === 'title' && args.hud) throw new Error('題字には HUD を表示できません');
   const hud = !!args.hud || scene.preset === 'choose';
-  const format = hud || ['choose', 'title'].includes(scene.preset) ? 'page' : kind === 'preview' ? 'jpeg' : 'png';
+  const format = hud || scene.preset === 'title' ? 'page' : kind === 'preview' ? 'jpeg' : kind === 'render' ? 'rgba' : 'png';
   return { width, height, fps, fx, hud, format };
 }
 

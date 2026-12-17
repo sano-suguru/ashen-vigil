@@ -20,7 +20,8 @@ def decode(path, width, height, fps, count):
         raise ValueError(f"映像形式・fps が違います。{stream['codec_name']} {stream['avg_frame_rate']}")
     if abs(float(stream['duration']) - count / fps) > 0.5 / fps:
         raise ValueError(f"長さが違います。{stream['duration']}秒（予定 {count / fps}秒）")
-    w, h = 384, round(384 * height / width)
+    scale = 384 / max(width, height)
+    w, h = max(1, round(width * scale)), max(1, round(height * scale))
     # メタデータのフレーム数を信用せず最後まで復号する。壊れたコマを黙って補わない。
     with subprocess.Popen([
         'ffmpeg', '-v', 'error', '-xerror', '-threads', '2', '-i', path, '-map', '0:v:0',
@@ -43,19 +44,25 @@ def pictures(paths, width, height):
 
 def sheet(tiles, path):
     cols = min(len(tiles), 4 if len(tiles) != 3 else 3)
-    w = max(im.width for _, im in tiles)
+    w = max(352, max(im.width for _, im in tiles))
     h = max(im.height for _, im in tiles)
-    pad, bar = 6, 26
+    pad, bar = 6, 44
     image = Image.new('RGB', ((w + pad) * cols + pad, (h + pad + bar) * math.ceil(len(tiles) / cols) + pad), '#11161c')
     draw = ImageDraw.Draw(image)
     try:
         font = ImageFont.truetype('DejaVuSans.ttf', 14)
     except OSError:
         font = ImageFont.load_default()
-    for i, (label, tile) in enumerate(tiles):
+    for i, (frame, tile) in enumerate(tiles):
         x, y = pad + (i % cols) * (w + pad), pad + (i // cols) * (h + bar + pad)
-        image.paste(tile, (x, y))
-        draw.text((x + 4, y + h + 4), label, font=font, fill='#f0dbac')
+        image.paste(tile, (x + (w - tile.width) // 2, y))
+        if frame['focus']:
+            draw.rectangle((x, y + h, x + w - 1, y + h + bar - 1), fill='#4c371e')
+        for row, key in enumerate(('label', 'note')):
+            text = frame[key][:80]
+            while len(text) > 1 and draw.textlength(text, font=font) > w - 8:
+                text = text[:-1]
+            draw.text((x + 4, y + h + 4 + row * 18), text, font=font, fill='#b9ceda' if row else '#f0dbac')
     image.save(path, compress_level=2)
 
 
@@ -67,13 +74,12 @@ def main(args):
     movie = len(paths) == 1 and paths[0].suffix == '.mp4'
     images = decode(paths[0], width, height, fps, count) if movie else pictures(paths, width, height)
     tiles, stats = [], []
-    indices = {round((count - 1) * i / 7) for i in range(8)} if movie or count > 100 else set(range(count))
     previous = None
     for i, im in enumerate(images):
         if i >= count:
             raise ValueError(f'予定の {count} コマより多く入っています')
-        if i in indices and args.get('sheet'):
-            tiles.append((frames[i]['label'], im))
+        if frames[i]['selected'] and args.get('sheet'):
+            tiles.append((frames[i], im))
         gray = im.convert('L').resize((96, 54), Image.Resampling.BOX)
         stat = ImageStat.Stat(gray)
         x, y = frames[i]['center']

@@ -81,6 +81,15 @@ try {
   const args = ['--event', 'parry', '--before', '0.25', '--end', '2', '--size', '384x216'];
   const master = await cli(['render', ...args, '--fps', '30']);
   const backup = readFileSync(master.output);
+  // WebGL の画素は下から上に並ぶ。動画の最初のフレームを通常の PNG と同じ向きで復号できること。
+  const reference = await cli(['still', '--time', String(master.times[0]), '--size', '384x216']);
+  const decode = async path => (await run('ffmpeg', ['-v', 'error', '-i', path, '-frames:v', '1',
+    '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer' })).stdout;
+  const frame = await decode(master.output), image = await decode(reference.output);
+  assert.equal(frame.length, 384 * 216 * 3);
+  assert.equal(image.length, frame.length);
+  const difference = frame.reduce((sum, v, i) => sum + Math.abs(v - image[i]), 0) / frame.length;
+  assert.ok(difference < 6, `PNG と本番映像の色・向きが異なります（平均差 ${difference}）`);
   const preview = await cli(['preview', ...args, '--fps', '15', '--angle', '22.5']);
   assert.equal(master.digest, end.endDigest);
   assert.equal(preview.digest, end.endDigest);

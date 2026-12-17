@@ -18,7 +18,7 @@ export const commands = {
   inspect: 'target visible limit', camera, pause: '', resume: 'seconds',
   step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
   find: `${scene} ${search}`, search: `${scene} ${search} variants tries seeds first`,
-  survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame`,
+  survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame light`,
   still: `${scene} ${camera} ${shot} ${output} fresh times every duration end stills fps`,
   compare: `${scene} ${camera} time event occurrence ${output} angles sizes lights weathers variants scenes`,
   preview: movie, render: movie, frames: movie, verify: 'id', analyze: 'id limit',
@@ -109,6 +109,9 @@ export function validate(request) {
   if (args.end != null && args.duration != null) throw new Error('end と duration はどちらか一つを指定してください');
   if (args.stills != null && args.every != null) throw new Error('stills と every はどちらか一つを指定してください');
   if (args.angles != null && args.angle != null) throw new Error('angles と angle はどちらか一つを指定してください');
+  if (cmd === 'survey' && !args.thumbnails && [args.light, args.angle, args.frame].some(v => v != null)) {
+    throw new Error('下見で光・角度・画角を指定するときは --thumbnails も指定してください');
+  }
   if (args.scenes && (args.angles || args.sizes || args.lights || args.weathers || args.variants || args.scene || args.set || args.seed != null)) {
     throw new Error('scenes で複数の場面を並べる時は場面や条件の組み合わせを外してください');
   }

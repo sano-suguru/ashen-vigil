@@ -5,10 +5,12 @@ import { availableParallelism } from 'node:os';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { root, sourceVersion } from './files.mjs';
+import { PixelPipe } from './pixels.mjs';
 
 const startSize = { width: 640, height: 360 };
 
 export class Runtime {
+  pixels = new PixelPipe();
   errors = [];
   timing = {};
   async open() {
@@ -16,6 +18,7 @@ export class Runtime {
     const t = performance.now();
     this.server = await createServer({
       root, logLevel: 'silent', clearScreen: false,
+      plugins: [this.pixels.plugin()],
       server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, cors: false },
     });
     await this.server.listen();

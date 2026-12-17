@@ -29,7 +29,7 @@ npm run -s capture -- render --event parry --before 0.5 --after 1 --speed 0.5
 
 ```bash
 npm run -s capture -- load --seed 12345
-npm run -s capture -- survey --kind bridge --material stone --limit 4 --thumbnails
+npm run -s capture -- survey --kind bridge --material stone --limit 4 --thumbnails --light noon
 npm run -s capture -- survey --kind village --min-buildings 8 --limit 5
 npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnails
 ```
@@ -49,6 +49,7 @@ npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnai
 - `places[]` の `seed`、`id`、`name`、`x,y`、広さの目安 `r`、地形 `biome`、野の穢れ `wild` を読みます。集落には `sid` と発展の段階 `stage`（1〜4、滅亡は0）、`stageName` が付きます。
 - `buildings` は完成して壊れていない建物数、`types` はその種類、`residents` は生きている住民数です。集落では所属で数え、それ以外は半径 `max(r,140)` 以内を数えます。`enemies` はどの場所でも同じ半径内の生きた敵数です。
 - `--thumbnails` では `places[].candidate` を `pick` に渡すと、その位置の固定カメラが復元されます。被写体の指定には同じ世界の `places[].id` を使います。群れの ID は移動する一体の `enemy:番号` です。場所を固定するには `x,y` を使います。
+- 最初の世界が暗い場合は `--thumbnails --light noon` で昼の光を当てて下見します。時計を進めず、候補ごとに描画の条件だけを記録します。省略した場合は現在の光で撮ります。
 - カメラを動かしても主人公の位置は変わりません。遠い村の住民を一人ずつ動かすには、場面の `place` で主人公も近くに置きます。
 
 ## カメラの指定

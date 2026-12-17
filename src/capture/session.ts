@@ -303,6 +303,19 @@ export class Session {
       jpegMs: performance.now() - compressed, pngBase64: png, jpegBase64: jpeg };
   }
 
+  /** WebGL の左下を原点とする RGBA。上下の反転は動画にする時に一度だけ行う。 */
+  pixels(tick: number) {
+    if (this.hud) throw new Error('HUD を含む画面はページごと撮影してください');
+    const frame = this.frame(tick, 'page');
+    const start = performance.now();
+    const gl = this.renderer.post.gl;
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw new Error('WebGL2 の画素を取得できません。撮影環境を再起動してください');
+    return { ...frame, pixels, captureMs: performance.now() - start };
+  }
+
   /** 描いたタスクの中で読み取る。WebGL の描画バッファは次のタスクまで残るとは限らない。 */
   frame(tick: number, format: 'png' | 'jpeg' | 'page') {
     const { advanceMs, steps } = this.seek(tick);
