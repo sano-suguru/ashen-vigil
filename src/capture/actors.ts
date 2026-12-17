@@ -72,7 +72,8 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
           if (!b || b.sid !== s.id || (b.progress >= 1 && b.hp >= b.maxHp)) {
             throw new Error(`build の対象には集落 ${s.id} の未完成か壊れた建物を指定してください。`);
           }
-          R.setTask(g, r, o.work, b.doorX, b.doorY, b.id);
+          const p = R.workSpot(g, b);
+          R.setTask(g, r, o.work, p.x, p.y, b.id);
         }
       }
     }

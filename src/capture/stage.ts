@@ -5,7 +5,6 @@ import type { BodyInput } from '../game/body';
 import * as Flow from '../game/flow';
 import * as Gate from '../game/gate';
 import * as Hero from '../game/hero';
-import * as Keepsakes from '../game/keepsakes';
 import * as Life from '../game/life';
 import { nextLightFrame } from '../game/light';
 import { STEP } from '../game/play-step';
@@ -137,12 +136,7 @@ function change(g: Game, state: StageState, request: Change) {
     }
     case 'repair':
       if (b.progress < 1) throw new Error(`建物 ${b.id} は建設中です。complete を使ってください。`);
-      b.hp = b.maxHp;
-      b.broken = false;
-      b.plug = undefined;
-      g.navDirty = true;
-      Keepsakes.patched(g, b);
-      Village.kindle(g, b);
+      Residents.finishRepair(g, b);
       break;
     case 'open': case 'close':
       if (!Gate.workingGate(b)) throw new Error(`建物 ${id} は開閉できる門ではありません。`);

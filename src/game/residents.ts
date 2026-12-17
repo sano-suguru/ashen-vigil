@@ -1492,7 +1492,7 @@ function pickAnimal(g: Game, r: Resident) {
 }
 
 /** 建物を建てる・直す時に立つ場所。 */
-function workSpot(g: Game, b: Building): { x: number; y: number } {
+export function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
     // 輪の内側から作業する（真ん中が深い水にかかる柵は、陸にかかる端の内から。World.fenceWorkSpot）。
     const s = g.settlement(b.sid)!;
@@ -1819,14 +1819,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (repairing) {
         b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * hit);
         if (b.hp >= b.maxHp) {
-          b.hp = b.maxHp;
-          if (b.broken) {
-            b.broken = false;
-            g.navDirty = true;
-            Keepsakes.patched(g, b);
-            Village.kindle(g, b);
-          }
-          if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
+          finishRepair(g, b);
           r.task = null;
         }
       } else {
@@ -2134,6 +2127,18 @@ export function tierUp(g: Game, b: Building): void {
   b.tier = b.upgrade.to;
   (b.tierDays ??= []).push(g.clock.day);
   b.upgrade = undefined;
+}
+
+/** 修理が済んだ。小さな傷を直しただけの柵には、建て直した跡を残さない。 */
+export function finishRepair(g: Game, b: Building): void {
+  b.hp = b.maxHp;
+  if (b.broken) {
+    b.broken = false;
+    g.navDirty = true;
+    Keepsakes.patched(g, b);
+    Village.kindle(g, b);
+  }
+  if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
 }
 
 /** 建物が建った。 */

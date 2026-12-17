@@ -15,6 +15,7 @@ import * as Watch from '../../src/game/watch';
 import { isGate } from '../../src/game/buildings';
 import { damageBuilding, tier } from '../../src/game/village';
 import { rimPoint } from '../../src/game/ring';
+import { N_BLOCK, N_FREE } from '../../src/world/world';
 
 const STEP = 1 / 60;
 
@@ -25,6 +26,31 @@ function observe(g: Game): CaptureEvent[] {
 }
 
 describe('撮影中の戦い', () => {
+  test('荷車を引く二体は、轅の先で左右に並んだ位置で一度だけ出現を記録する', () => {
+    const g = newGame(), log = observe(g);
+    g.undead.length = 0;
+    const cart = Undead.spawnCart(g, g.home, g.home, Math.PI / 3);
+    expect(g.undead.filter(u => u.hitch === cart.id)).toHaveLength(2);
+    expect(log).toMatchObject(g.undead.map(u => ({ type: 'spawn', actor: u.id, kind: u.kind, x: u.x, y: u.y })));
+    Undead.update(g, STEP);
+    expect(log.filter(e => e.type === 'spawn')).toHaveLength(3);
+  });
+
+  test.each(['bell', 'cart'])('%s の周囲に立てないとき、足もとに現れた位置で出現を記録する', kind => {
+    const g = newGame(), s = g.home, w = g.world;
+    const u = kind === 'bell' ? Undead.spawnBellAt(g, s, s.x, s.y, -1) : Undead.spawnCart(g, s, s);
+    g.undead = [u];
+    if (kind === 'bell') u.tollT = Undead.BELL.every;
+    else u.unloadT = Undead.CART.drop;
+    w.nav.fill(N_BLOCK);
+    w.nav[w.cellOf(u.x, u.y)] = N_FREE;
+    const log = observe(g);
+    Undead.update(g, STEP);
+    const born = g.undead.filter(z => z.kind === 'zombie');
+    expect(born).toHaveLength(kind === 'bell' ? Undead.BELL.call : 1);
+    expect(log).toMatchObject(born.map(z => ({ type: 'spawn', actor: z.id, x: u.x, y: u.y })));
+  });
+
   test('盾を構えただけでは弾きにならず、弾いた一撃だけを拾う', () => {
     const g = newGame(), k = g.body;
     k.offhand = 'shield';

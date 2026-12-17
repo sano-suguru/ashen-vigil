@@ -794,6 +794,17 @@ export function wraithsOf(g: Game, s: Settlement, power: number, day = g.clock.d
 }
 
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
+  const u = makeUndead(g, kind, x, y, siteId);
+  if (import.meta.env?.DEV) captureSpawn(g, u);
+  return u;
+}
+
+/** 荷車の引き手と、鐘や荷車から出る屍者は、立つ位置が決まってから出現を知らせる。 */
+function captureSpawn(g: Game, u: Undead): void {
+  g.onCapture?.({ type: 'spawn', x: u.x, y: u.y, kind: u.kind, actor: u.id });
+}
+
+function makeUndead(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
     id: g.id(), kind, x, y, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
@@ -802,7 +813,6 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
   };
   if (kind === 'worm') u.segs = Array.from({ length: WORM.segs - 1 }, (_, i) => ({ x: x + (i + 1) * WORM.gap, y }));
   g.undead.push(u);
-  if (import.meta.env?.DEV) g.onCapture?.({ type: 'spawn', x, y, kind, actor: u.id });
   return u;
 }
 
@@ -1385,13 +1395,14 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
   const n = Math.min(BELL.call, BELL.max - (u.called ?? 0));
   for (let i = 0; i < n; i++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
-    const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
+    const z = makeUndead(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
     if (!passable(g, z, z.x, z.y)) {
       // 外れたら鐘の脇へ。そこも水や壁なら、通れるマスに置いた鐘の足もとから這い出す（水の中で立ち往生させない）。
       z.x = u.x + 14; z.y = u.y + 6;
       if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
     }
     z.sid = u.sid;
+    if (import.meta.env?.DEV) captureSpawn(g, z);
     const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
     if (now != null && now >= 0) z.wave = now;
     riseFromGround(g, z, 0);
@@ -1419,11 +1430,11 @@ export function spawnCart(g: Game, st: { id: number; x: number; y: number }, sit
   u.cartA = heading ?? Math.atan2(st.y - site.y, st.x - site.x);
   faceTo(u, Math.cos(u.cartA), Math.sin(u.cartA));
   for (const side of [-1, 1]) {
-    const z = spawn(g, 'zombie', site.x, site.y, site.id ?? -1);
+    const z = makeUndead(g, 'zombie', site.x, site.y, site.id ?? -1);
     z.sid = st.id;
     z.hitch = u.id; z.hitchSide = side;
   }
-  harness(g, u);
+  harness(g, u, true);
   return u;
 }
 
@@ -1435,7 +1446,7 @@ function hitchedTo(g: Game, z: Undead): Undead | undefined {
 }
 
 /** 引き手を轅の先に並べる（荷車の進む向きの前、左右に一体ずつ）。 */
-function harness(g: Game, u: Undead): void {
+function harness(g: Game, u: Undead, first?: boolean): void {
   const a = u.cartA ?? 0, cx = Math.cos(a), cy = Math.sin(a);
   for (const z of g.undead) {
     if (z.hitch !== u.id || z.deadT > 0) continue;
@@ -1444,14 +1455,16 @@ function harness(g: Game, u: Undead): void {
     z.y = u.y + cy * CART.reach + cx * sd;
     if (!z.winding) { faceTo(z, cx, cy); z.moving = u.moving; }
     if (u.moving) z.anim += 1 / 60;
+    if (import.meta.env?.DEV && first) captureSpawn(g, z);
   }
 }
 
 /** 荷車から亡骸を一体降ろす（荷台の後ろの地面に。うごめいてから屍者として起き上がる）。 */
 function unloadOne(g: Game, u: Undead): Undead {
   const a = (u.cartA ?? 0) + Math.PI + g.rng.range(-0.6, 0.6);
-  const z = spawn(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
+  const z = makeUndead(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
+  if (import.meta.env?.DEV) captureSpawn(g, z);
   z.sid = u.sid;
   z.wave = u.wave; z.flank = u.flank; // 荷車から降ろされた亡骸も、荷車と同じ波・同じ隊
   z.rising = true;

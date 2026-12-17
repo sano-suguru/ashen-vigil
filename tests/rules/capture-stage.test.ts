@@ -8,6 +8,9 @@ import { isGate } from '../../src/game/buildings';
 import { passableNow } from '../../src/game/gate';
 import { heroAloft } from '../../src/game/watch';
 import { ringSegs } from '../../src/game/ring';
+import { standPoint } from '../../src/game/residents';
+import type { Building } from '../../src/game/types';
+import { plan } from '../../src/game/village';
 import { turn } from '../../src/game/werewolf';
 
 const files = import.meta.glob('../../tools/capture/scenes/*.json', { eager: true, import: 'default' });
@@ -168,6 +171,43 @@ describe('撮影用の場面', () => {
     expect(passableNow(g, b)).toBe(false);
   });
 
+  test('柵の修理で継ぎはぎが残るのは、破れた所と急ごしらえで塞いだ所だけ', () => {
+    const g = newGame(), s = g.settlement(1)!;
+    const [scratched, broken, plugged] = g.bOf(s).filter(b => b.type === 'palisade');
+    plugged.plug = true;
+    plugged.hp = 1;
+    new Timeline(g, {
+      name: '柵の修理', duration: 1, preset: 'siege', settlement: s.id, time: 'noon',
+      buildings: [
+        { id: scratched.id, op: 'damage', amount: 1 }, { id: scratched.id, op: 'repair' },
+        { id: broken.id, op: 'break' }, { id: broken.id, op: 'repair' }, { id: plugged.id, op: 'repair' },
+      ],
+    });
+    expect(scratched.hp).toBe(scratched.maxHp);
+    expect(scratched.patchedDay).toBeUndefined();
+    expect(broken.broken).toBe(false);
+    expect(plugged.plug).toBeUndefined();
+    for (const b of [broken, plugged]) expect(b.patchedDay).toBe(g.clock.day);
+  });
+
+  test('壊れていない篝火の修理では薪をくべず、通行の格子も作り直さない', () => {
+    const g = newGame(), s = g.settlement(1)!;
+    const fire = g.addBuilding(s, 'brazier', s.x, s.y, 0, true);
+    const t = new Timeline(g, {
+      name: '火の修理', duration: 1, preset: 'siege', settlement: s.id, time: 'night',
+      actions: [{ at: 0.1, building: { id: fire.id, op: 'repair' } }],
+    });
+    fire.unlit = true;
+    fire.hp--;
+    s.stock.wood = 100;
+    const version = g.world.navVersion;
+    beforeTick(g, t.state.stage, t.scene, 6);
+    expect(fire.hp).toBe(fire.maxHp);
+    expect(fire.unlit).toBe(true);
+    expect(s.stock.wood).toBe(100);
+    expect(g.world.navVersion).toBe(version);
+  });
+
   test('早送りは季節の変わり目を通り、指定した秒数の端数を次の更新に持ち越す', () => {
     const g = newGame();
     const t = new Timeline(g, {
@@ -303,6 +343,20 @@ describe('撮影時の配置と所属', () => {
     new Timeline(g, { name: '除去', duration: 1, clearEnemies: true });
     expect(r.beast).toBeUndefined();
     expect(r.inside).toBeNull();
+  });
+
+  test('撮影で指示した大工も、柵の真ん中が深い水なら陸にかかる端の内側から建てる', () => {
+    const g = newGame(2), s = g.home;
+    const walls: Building[] = [];
+    for (let b = plan(g, s, 'palisade'); b; b = plan(g, s, 'palisade')) walls.push(b);
+    const targets = [false, true].map(wet => walls.find(b => g.world.noFenceAt(b.x, b.y) === wet)!);
+    new Timeline(g, { name: '柵の普請', duration: 1,
+      residents: targets.map(b => ({ job: 'carpenter', work: 'build', targetId: b.id })) });
+    for (const b of targets) {
+      const p = g.world.fenceWorkSpot(s.x, s.y, b.x, b.y, b.rot)!;
+      const task = g.living.find(r => r.task?.kind === 'build' && r.task.targetId === b.id)?.task;
+      expect(task).toMatchObject(standPoint(g, p.x, p.y));
+    }
   });
 
   test('畑の仕事は畑の中で行い、冬と破損時には指示できない', () => {
