@@ -231,6 +231,26 @@ describe('水と崖の側の柵（設計書 §55）', () => {
     expect(wallSegs(s)).toBe(n - 3);
   });
 
+  test('囲い足す線の門の区画が深い水の上に乗るなら、その線では広げない（門のない側ができない）', () => {
+    const g = newGame();
+    const s = g.home;
+    buildRing(g, s);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    // 東の門の外の土地が深い水だとする（柵の下の地面を、東の門のまわりだけ深い水に見せる）。
+    const real = g.world.noFenceAt.bind(g.world);
+    g.world.noFenceAt = (x, y) => (Math.hypot(x - s.x, y - s.y) > ringR(s) + 40 && Math.abs(Math.atan2(y - s.y, x - s.x)) < 0.3) || real(x, y);
+    try {
+      s.cramped = true;
+      Village.growRing(g, s);
+      // 東では広げず、西の門の側へ広げる。
+      expect(s.ringGrow).toBe(1);
+      expect(rimR(s, 0, 1)).toBe(ringR(s));
+      expect(rimR(s, Math.PI, 1)).toBeGreaterThan(ringR(s) + 50);
+    } finally {
+      g.world.noFenceAt = real;
+    }
+  });
+
   test('柵の長さの全体が深い水の上の区画は柵を立てない所、陸の区画は立てる所', () => {
     const g = newGame();
     const w = g.world;

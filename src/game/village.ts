@@ -891,7 +891,8 @@ export function growRing(g: Game, s: Settlement): void {
     const next = s.ringRadii.length - 1;
     markOpenSegs(g, s, next);
     const keep = sharedSegs(s, lv, next);
-    let ok = true;
+    // 門の区画には柵を立てない所がない（門の立たない側ができない）。
+    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next));
     for (let i = 0; i < ringSegs(s, next) && ok; i++) {
       if (keep.has(i) || isOpenSeg(s, i, next)) continue; // 今の柵の立つ所は、もう確かめてある。深い水・崖の上には立てない
       const p = g.ringPos(s, i, next);
