@@ -2,10 +2,14 @@
 import { expect, test } from 'vitest';
 import { restore, snapshot } from '../../src/capture/checkpoint';
 import { CaptureDraw, sameGround } from '../../src/capture/draw';
+import { Camera } from '../../src/render/camera';
+import { Drift } from '../../src/render/drift';
 import { Ground } from '../../src/render/ground';
 import { SteadyFacing } from '../../src/render/facing';
 import { SnowPrints } from '../../src/render/prints';
-import type { FrameControl, Renderer } from '../../src/render/renderer';
+import { Renderer, type FrameControl } from '../../src/render/renderer';
+import type { Scene } from '../../src/render/scene';
+import type { World } from '../../src/world/world';
 import { newGame } from '../helpers/game';
 
 test('戻った時の地面は同じ写しからだけ再利用し、見える範囲は変更したコマで焼き終える', () => {
@@ -58,6 +62,52 @@ test('同じ歩行の途中の写しに何度戻っても、次の向きと雪�
     walk(next, 12);
     expect(snow.motion([next])).toEqual(result);
   }
+});
+
+test('夜の一枚目でも火の影にはその姿を使い、前の角度や立ち姿が次の一枚に残らない', () => {
+  const game = newGame(), actor = game.body;
+  // 日の影を描かない所までなら、WebGL なしで姿を決められる。
+  const r = Object.assign(Object.create(Renderer.prototype), {
+    control: {}, castBy: new WeakMap(), lookFrame: 0, sunState: () => ({ k: 0 }),
+  });
+  const night = (sprite?: string) => {
+    r.lookFrame++;
+    r.drawSunShadows(game, [{ figure: actor, draw(pass: string) {
+      expect(pass).toBe('shadow');
+      if (sprite) r.rememberCast(actor, sprite, true);
+    } }], 1);
+    return r.castOf(actor)?.sp;
+  };
+  expect(night('正面')).toBe('正面');
+  expect(night('背中')).toBe('背中');
+  expect(night()).toBeUndefined();
+  r.control = undefined;
+  expect(night('通常のプレイでは描く前に姿を作らない')).toBeUndefined();
+});
+
+test('流木は撮らないコマでも向きの境を越え、同時刻の試し撮りは向きの覚えを変えない', () => {
+  const world = { rivers: [{ pts: [{ x: 0, y: 0, w: 5 }, { x: 1, y: 0, w: 5 }] }] } as unknown as World;
+  const plain = new Drift(), fixed = new Drift(), start = plain.motion();
+  start.items.push({
+    ri: 0, t: 0, off: 0, branch: true, color: '', variant: 0, head: 0, spin: 0, vel: 0,
+    hold: 0, eddy: false, phase: 0, cool: 0, seed: 0, shown: -1, age: 2, gone: -1,
+  });
+  plain.resume(start, world);
+  fixed.resume(start, world);
+  const cam = new Camera(), step = Math.PI / 8;
+  const draw = (d: Drift, dir: number) => {
+    cam.angle = dir * step;
+    let shown = -1;
+    d.draw({} as Scene, world, cam, (_v, _x, _y, angle) => { shown = angle / step; }, d === fixed);
+    return shown;
+  };
+  expect(draw(plain, 0)).toBe(0);
+  expect(draw(plain, 0.8)).toBe(1);
+  expect(draw(plain, 0.55)).toBe(1); // 境を越えた後に少しだけ戻っても、前の向きを保つ
+  for (const dir of [0, 0.8, 0.55]) fixed.faceBranches(dir * step);
+  expect(draw(fixed, 0.55)).toBe(1);
+  expect(draw(fixed, 0)).toBe(0);
+  expect(draw(fixed, 0.55)).toBe(1);
 });
 
 test('撮影の更新と描画の乱数を分け、WebGL 失敗時にも揺れや拡大を持ち越さない', () => {

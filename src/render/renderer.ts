@@ -252,7 +252,9 @@ interface Drawable {
   key: number;
   draw: (pass?: FigurePass) => void;
   /** 昼に地面へ落とす影を描く（影の絵へ。建物・木・岩など）。 */
-  shadow?: (pose?: Drawable['draw']) => void;
+  shadow?: () => void;
+  /** 人や獣の影は、日の光と火の光で同じ姿から作る。 */
+  figure?: { x: number; y: number };
 }
 
 /**
@@ -781,6 +783,7 @@ export class Renderer {
         const view = this.cam.viewRect(120), snow = snowStep(g.cal, g.clock.day);
         if (snow) this.warmSpots(g, snow);
         this.advanceDrift(g, dt, view, seasonOf(g.cal, g.clock.day));
+        this.drift.faceBranches(this.cam.angle);
         this.trackBuilds(g, time);
         if (!this.scenery) this.updatePrints(g, snow);
         else this.prints.skip();
@@ -1039,7 +1042,7 @@ export class Renderer {
     pm('地面');
     // 川を流れてくる物：秋は落ち葉、増水の間は枝（設計書 §48「季節」）。
     if (!fixed) this.advanceDrift(g, dt, view, season);
-    this.drift.draw(ctx, g.world, cam, this.drawDrift);
+    this.drift.draw(ctx, g.world, cam, this.drawDrift, fixed);
     pm('流れてくる物');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
@@ -2359,6 +2362,12 @@ export class Renderer {
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
     this.frameCloudMask = false;
+    // 撮影は前に描いたコマの時刻や方向が異なるので、いまの姿を先に決める。
+    // 日が沈んでも、松明や篝火が足元に落とす影（shadow）にはこの姿が要る。
+    if (import.meta.env?.DEV && this.control) for (const d of list) if (d.figure) {
+      this.castBy.delete(d.figure);
+      d.draw('shadow');
+    }
     if (sun.k <= 0.02 || T.sh <= 0) return;
     const gpu = this.post;
     const W = this.canvas.width, H = this.canvas.height;
@@ -2366,8 +2375,10 @@ export class Renderer {
     const draws = this.shadowDraws, figs = this.figDraws;
     draws.cvs.length = draws.rect.length = draws.crect.length = 0;
     figs.cvs.length = figs.rect.length = 0;
-    // 一枚撮りや間引きでも日なたに人物の影を落とす。撮影時だけ、姿を決めるところまで先に呼ぶ。
-    for (const d of list) d.shadow?.(import.meta.env?.DEV && this.control ? d.draw : undefined);
+    for (const d of list) {
+      if (d.figure) this.castFigure(d.figure);
+      else d.shadow?.();
+    }
     // 崖の日の影（地面の塊ごとに焼いた形。cliffpaint.ts の cliffShade）。カメラが動くか塊を焼き直したら写し直す。
     const cliffView = this.cam.viewRect(40);
     draws.cliff = this.ground?.hasCliffShade(cliffView) ? `${this.cam.matrix().join(',')}:${this.ground.viewStamp(cliffView)}` : '';
@@ -2562,11 +2573,8 @@ export class Renderer {
     return !!this.game && this.game.world.soakAt(x, y) > 0.04;
   }
   /** 人物の日の影を落とす（描くのは drawSunShadows。物の影より濃く、木や建物の影と重なっても濃くならない）。 */
-  private castFigure(owner: object, x: number, y: number, pose?: Drawable['draw']): void {
-    if (import.meta.env?.DEV && pose) {
-      this.castBy.delete(owner);
-      pose('shadow');
-    }
+  private castFigure(owner: { x: number; y: number }): void {
+    const { x, y } = owner;
     const c = this.castOf(owner);
     if (!c || this.wading(x, y) || this.cam.buried(x, y, deckLift(this.bridgesShown, x, y)) > 1) return;
     const sun = this.frameSun;
@@ -3023,14 +3031,14 @@ export class Renderer {
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
       const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
       const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? onKey(on, pr.x, pr.y) + 1 : -Infinity) : keyOf(r.x, r.y);
-      list.push({ key, draw: (pass) => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex, pass); this.figTint = null; }, shadow: pr ? undefined : (pose) => this.castFigure(r, r.x, r.y, pose) });
+      list.push({ key, draw: (pass) => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex, pass); this.figTint = null; }, figure: pr ? undefined : r });
     }
 
     // NPC の騎士。
     for (const n of g.npcs) {
       if (lapsing || n.gone || n.inside === PROWLING || !inView(n.x, n.y)) continue; // 獣の姿で出ている騎士の体はどこにもいない
       if (n.dead && n.actionT > 6) continue;
-      list.push({ key: keyOf(n.x, n.y), draw: (pass) => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time, pass); this.figTint = null; }, shadow: (pose) => this.castFigure(n, n.x, n.y, pose) });
+      list.push({ key: keyOf(n.x, n.y), draw: (pass) => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time, pass); this.figTint = null; }, figure: n });
     }
 
     // アンデッド。
@@ -3041,7 +3049,7 @@ export class Renderer {
       const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
       // 敵の赤い輪郭は、主人公か見張りが気づいている間だけ（設計書 §10。notice.ts）。
       const tint = u.deadT > 0 || u.lurk || fa <= 0 || !Notice.known(g, u) ? null : XRAY_FOE;
-      list.push({ key: keyOf(u.x, u.y), draw: (pass) => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time, pass); this.figTint = null; this.figAlpha = 1; }, shadow: (pose) => this.castFigure(u, u.x, u.y, pose) });
+      list.push({ key: keyOf(u.x, u.y), draw: (pass) => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time, pass); this.figTint = null; this.figAlpha = 1; }, figure: u });
     }
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
@@ -3074,14 +3082,14 @@ export class Renderer {
           if (!pass) this.drawSprite(sp, a.x, a.y);
           this.rememberCast(a, sp, pose !== 'down');
         },
-        shadow: (pose) => this.castFigure(a, a.x, a.y, pose),
+        figure: a,
       });
     }
 
     // 主人公の体。
     const k = g.body;
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: kKey, draw: (pass) => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time, pass); this.figTint = null; this.figHero = false; }, shadow: (pose) => this.castFigure(k, k.x, k.y, pose) });
+      list.push({ key: kKey, draw: (pass) => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time, pass); this.figTint = null; this.figHero = false; }, figure: k });
       // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
       const pt = !lapsing ? plantedTorch(k) : null;
       if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {

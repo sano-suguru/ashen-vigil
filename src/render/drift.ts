@@ -91,6 +91,12 @@ export type DrawBranch = (variant: number, x: number, y: number, angle: number, 
 
 const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
+/** 16 方向の境目で絵が行き来しないよう、今の向きを少し過ぎるまで保つ。 */
+function branchStep(shown: number, angle: number): number {
+  if (shown >= 0 && Math.abs(wrap(angle - shown * STEP)) <= STEP * (0.5 + HYST)) return shown;
+  return ((Math.round(angle / STEP) % STEPS) + STEPS) % STEPS;
+}
+
 /** 画面の四角 b が、前の四角 a と半分も重ならないか（画面ごと切り替わった）。 */
 function jumped(a: readonly number[], b: readonly number[]): boolean {
   const ox = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
@@ -369,11 +375,13 @@ export class Drift {
     return { leaves, fall, lake };
   }
 
-  /**
-   * 地面の上に描く（地面の絵の後、人物より先）。枝は branch に頼んで模型で描き、葉は小さなドットで描く。
-   * 枝の向きは 16 の刻みの絵なので、境目の近くでは前の刻みのまま少し粘る（行き来して震えない）。
-   */
-  draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch): void {
+  /** 撮影では描かないコマでも枝の向きを追い、別の画角で試し撮りしても覚えた向きは変えない。 */
+  faceBranches(angle: number): void {
+    for (const it of this.items) if (it.branch && it.age > 0) it.shown = branchStep(it.shown, angle + it.head);
+  }
+
+  /** 地面の上に描く（地面の絵の後、人物より先）。枝は branch に頼んで模型で描き、葉は小さなドットで描く。 */
+  draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch, fixed = false): void {
     const z = cam.zoom, px = Math.max(1, Math.round(z)), at = this.at;
     for (const it of this.items) {
       if (Math.floor(it.t) >= world.rivers[it.ri].pts.length - 1) continue;
@@ -382,9 +390,9 @@ export class Drift {
       this.where(world, it, at);
       const a = cam.angle + it.head;
       if (it.branch) {
-        const want = Math.round(a / STEP);
-        if (it.shown < 0 || Math.abs(wrap(a - it.shown * STEP)) > STEP * (0.5 + HYST)) it.shown = ((want % STEPS) + STEPS) % STEPS;
-        branch(BRANCH_VARIANT0 + it.variant, at.x, at.y, it.shown * STEP, k);
+        const shown = branchStep(it.shown, a);
+        if (!(import.meta.env?.DEV && fixed)) it.shown = shown;
+        branch(BRANCH_VARIANT0 + it.variant, at.x, at.y, shown * STEP, k);
         // 岸に引っかかっている間は、せき止められた水が上流の側で白く泡立つ。
         if (it.hold > 0 && !it.eddy && it.vel < 2 && cam.buried(at.x, at.y) <= 0.5) {
           const s = cam.toScreen(at.x - at.fx * 5, at.y - at.fy * 5, 0);

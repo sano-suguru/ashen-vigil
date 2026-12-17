@@ -14,6 +14,7 @@ function changes(w: World): string {
 }
 
 export function sameGround(old: World, next: World): boolean {
+  if (old === next) return old.groundDirty.length === 0;
   if (old.groundDirty.length || old.seed !== next.seed || old.terrain !== next.terrain || old.water !== next.water || old.holy !== next.holy ||
       old.riverMode !== next.riverMode || old.ground.length !== next.ground.length) return false;
   for (let i = 0; i < old.ground.length; i++) if (old.ground[i] !== next.ground[i]) return false;
