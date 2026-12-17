@@ -1,5 +1,5 @@
 // 候補の並び順に依存しない場所 ID を発行し、カメラとシーンの設定で再利用する。
-import { BUILD_DEFS, isGate, isStanding } from '../game/buildings';
+import { BUILD_DEFS, isGate, isRemnant, isStanding } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
 import type { Site } from '../game/types';
@@ -17,7 +17,7 @@ export class MissingSubject extends Error {
 
 export const PLACE_KINDS = [
   'holy', 'village', 'bridge', 'ruin', 'graveyard', 'special', 'forest', 'hill', 'river', 'lake',
-  'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin',
+  'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin', 'remnant',
 ] as const;
 type Kind = typeof PLACE_KINDS[number];
 type Point = { x: number; y: number };
@@ -52,6 +52,7 @@ export interface Place extends Landmark {
   biome: string;
   wild: number;
   buildings: number;
+  remnants?: number;
   types: string[];
   residents: number;
   enemies: number;
@@ -147,8 +148,12 @@ function landmarks(g: Game, kind: Kind): Landmark[] {
   const w = g.world;
   switch (kind) {
     case 'holy': case 'village': return settlements(g, kind);
-    case 'graveplot': case 'gate': case 'cathedral':
-      return g.buildings.filter(b => kind === 'gate' ? isGate(b.type) : b.type === kind).map(b => ({
+    case 'graveplot': case 'gate': case 'cathedral': case 'remnant':
+      return g.buildings.filter(b => {
+        if (kind === 'gate') return isGate(b.type);
+        if (kind === 'remnant') return isRemnant(b.type);
+        return b.type === kind;
+      }).map(b => ({
         kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${BUILD_DEFS[b.type].name}`,
         x: b.x, y: b.y, sid: b.sid, r: Math.ceil(Math.hypot(b.w, b.d) / 2),
       }));
@@ -183,11 +188,14 @@ function landmarks(g: Game, kind: Kind): Landmark[] {
 function describe(g: Game, p: Landmark): Place {
   const near = (q: Point) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 <= Math.max(p.r, 140) ** 2;
   const village = p.stage != null;
-  const bs = g.buildings.filter(b => isStanding(b) && (village ? b.sid === p.sid : near(b)));
+  // 残骸も isStanding を満たすが、集落の規模や minBuildings の集計から除く。
+  const nearby = g.buildings.filter(b => isStanding(b) && (village ? b.sid === p.sid : near(b)));
+  const bs = nearby.filter(b => !isRemnant(b.type));
   const residents = g.residents.filter(r => r.alive && (village ? r.sid === p.sid : near(r))).length;
   const enemies = g.undead.filter(u => u.hp > 0 && u.deadT <= 0 && near(u)).length;
   return {
     ...p, biome: BIOME_NAMES[g.world.biomeAt(p.x, p.y)], wild: Math.round(wildAt(g, p.x, p.y) * 1000) / 1000,
+    remnants: nearby.length - bs.length || undefined,
     buildings: bs.length, types: [...new Set(bs.map(b => b.type))], residents, enemies,
   };
 }

@@ -3,7 +3,7 @@
 export const CAPTURE_EVENTS = [
   'parry', 'hit', 'multiHit', 'combo3', 'kill', 'hurt', 'residentHit',
   'arrow', 'arrowHit', 'stone', 'stoneHit', 'spawn', 'invasion',
-  'gateBroken', 'buildingBroken', 'built', 'stage', 'fall',
+  'gateBroken', 'buildingBroken', 'remnantCleared', 'built', 'stage', 'fall',
   'down', 'residentDown', 'death', 'residentDeath', 'rescue', 'funeral', 'successor', 'season',
 ] as const;
 

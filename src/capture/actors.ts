@@ -4,7 +4,7 @@ import type { UndeadKind } from '../art/kinds';
 import type { Resident, Settlement, Undead } from '../game/types';
 import { heroDies, type BodyInput } from '../game/body';
 import { PARRIABLE } from '../game/arms';
-import { isGate } from '../game/buildings';
+import { isGate, isRemnant } from '../game/buildings';
 import { ringLv, wallLv } from '../game/ring';
 import { seasonOf } from '../game/time';
 import { BOW_DRAW } from '../game/beat';
@@ -140,7 +140,9 @@ function spawn(g: Game, state: StageState, o: Spawn) {
     else if (o.target && o.target !== 'auto') {
       const resident = o.target.startsWith('resident:');
       const id = o.target === 'gate' ? currentGate(g, s, state.gate)?.id : Number(o.target.split(':')[1]);
-      if (id == null || !(resident ? g.resident(id)?.alive : g.building(id))) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
+      const building = resident || id == null ? undefined : g.building(id);
+      if (building && isRemnant(building.type)) throw new Error(`残骸 ${o.target} は攻撃できません。攻撃対象を変更してください。`);
+      if (id == null || !(resident ? g.resident(id)?.alive : building)) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
       u.targetKind = resident ? 'resident' : 'building';
       u.targetId = id;
     }

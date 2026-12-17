@@ -264,7 +264,9 @@ describe('撮影用シーン', () => {
   test('直前のシーンでの主人公の死亡に依存せず、弔い・選択画面・墓参りを個別に準備できる', () => {
     const f = new Timeline(newGame(), { ...scene('funeral'), grow: 0 });
     advance(f, 130);
-    expect(f.state.events.some(e => e.type === 'funeral' && !e.setup && e.kind === 'burial')).toBe(true);
+    const victim = f.state.events.find(e => e.setup && e.type === 'residentDeath')?.actor;
+    expect(victim).toBeDefined();
+    expect(f.state.events.some(e => e.type === 'funeral' && !e.setup && e.kind === 'burial' && e.target === victim)).toBe(true);
     const g = newGame(), old = g.heroRid;
     const grave = new Timeline(g, { ...scene('grave'), grow: 0 });
     expect(grave.state.events.some(e => e.type === 'successor' && e.setup)).toBe(true);

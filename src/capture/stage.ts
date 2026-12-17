@@ -1,6 +1,7 @@
 // 育成済みの世界を複数の撮影に再利用できるよう、シーンの初期化と再生中の入力を分ける。
 import type { Game } from '../game/game';
 import type { CaptureEvent } from '../game/capture-event';
+import { isRemnant } from '../game/buildings';
 import type { BodyInput } from '../game/body';
 import * as Flow from '../game/flow';
 import * as Gate from '../game/gate';
@@ -122,6 +123,7 @@ function change(g: Game, state: StageState, request: Change) {
   const b = build ? Village.plan(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
   if (!b) throw new MissingSubject(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
+  if (isRemnant(b.type)) throw new Error(`残骸 ${b.id} に建物の操作は使えません。ほかの建物を指定してください。`);
   switch (op) {
     case 'plan': break;
     case 'complete':

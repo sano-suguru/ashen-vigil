@@ -127,7 +127,7 @@ function heroInfo(g: Game) {
 function buildingInfo(cam: Camera, b: Building) {
   return {
     id: `building:${b.id}`, kind: b.type, sid: b.sid, x: round(b.x), y: round(b.y), hp: round(b.hp), maxHp: b.maxHp,
-    progress: round(b.progress), broken: b.broken, open: b.open, screen: project(cam, b),
+    progress: round(b.progress), broken: b.broken, open: b.open, left: b.left && { ...b.left }, screen: project(cam, b),
   };
 }
 

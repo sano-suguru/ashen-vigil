@@ -3842,5 +3842,7 @@ export function copyResidentMemory(g: Game, copy: import('../core/deep-clone').C
   }
   for (const n of g.npcs) copy(n, held);
   copy(g.body, held);
+  // 片付けを再試行するまでのクールダウンは住民ではなく残骸単位で管理する。
+  for (const b of g.buildings) if (clearGaveUp.has(b)) copy(b, clearGaveUp);
   copy(g.world, noSpot, noSpotVer);
 }
