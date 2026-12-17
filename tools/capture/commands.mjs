@@ -1,7 +1,7 @@
 // CLI・一括実行・Node API の項目名をそろえ、help から指定できる条件を列挙する。
 import { readFileSync } from 'node:fs';
 import { CAPTURE_EVENTS } from '../../src/game/capture-event.ts';
-import { checkedName, object, sceneOf } from './files.mjs';
+import { checkedName, historyKinds, object, sceneOf } from './files.mjs';
 import { range } from './plan.mjs';
 
 const scene = 'scene set seed';
@@ -14,6 +14,7 @@ const search = `${query} seconds maxMs peak cluster`;
 
 export const commands = {
   start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
+  history: 'scene kind limit offset',
   catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps crf ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
   inspect: 'target visible limit', camera, pause: '', resume: 'seconds',
   step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
@@ -50,11 +51,37 @@ export const help = {
   expect: ['heroVisible', 'alive', 'minEnemies', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
 };
 
+// 項目名と値の形式が分かるよう、batch や Node API にそのまま渡せる例を返す。
+const examples = {
+  load: { scene: 'winter-raid', set: { enemies: { count: 50 } } },
+  edit: { set: { weather: 'snow', season: 'winter' } },
+  validate: { scene: 'parry' },
+  history: { scene: 'parry', kind: 'render', limit: 5 },
+  inspect: { visible: true, limit: 5 },
+  camera: { target: 'hero', angle: 22.5, frame: 0.3, anchor: [0.35, 0.5] },
+  survey: { kind: 'bridge', material: 'stone', thumbnails: true, limit: 4 },
+  step: { frames: 1 }, seek: { time: 1.5 }, advance: { until: 'parry', seconds: 3 },
+  events: { event: 'parry' },
+  find: { scene: 'combo', event: 'combo3' },
+  search: { scene: 'parry', event: 'parry', then: 'hit', within: 1,
+    variants: [0, 0.1, 0.2].map(parryLead => ({ hero: { parryLead } })) },
+  compare: { scene: 'parry', event: 'parry', angles: 8, expect: { unobstructed: true } },
+  still: { scene: 'holy', time: 1.5, full: true },
+  preview: { scene: 'parry', event: 'parry', before: 0.5, after: 1, speed: 0.5 },
+  render: { scene: 'winter-raid', duration: 3, fps: 30 },
+  batch: { steps: [{ cmd: 'load', scene: 'parry' }, { cmd: 'find', event: 'parry' }, { cmd: 'still' }] },
+  benchmark: { scene: 'clash', repeat: 3, videos: true },
+};
+
 export function describe({ cmd, topic, scene }) {
   if (cmd === 'scenes') return { scene: sceneOf(scene) };
   if (!topic) return help;
   if (!Object.hasOwn(commands, topic)) throw new Error('命令名は help で確認してください');
-  return { cmd: topic, options: help.commands[topic], input: help.input, units: help.units, manual: 'tools/capture/REFERENCE.md' };
+  const example = examples[topic] ? { cmd: topic, ...examples[topic] } : undefined;
+  const manual = ['compare', 'camera', 'survey', 'inspect'].includes(topic) ? 'CAMERA'
+    : ['load', 'edit', 'validate'].includes(topic) ? 'SCENES' : 'REFERENCE';
+  return { cmd: topic, options: help.commands[topic], example, kinds: topic === 'history' ? historyKinds : undefined,
+    input: help.input, units: help.units, manual: 'tools/capture/' + manual + '.md' };
 }
 
 export function subset(args, keys) {
@@ -101,6 +128,10 @@ export function validate(request) {
   if (args.time !== undefined) range(args.time, 'time', 0, 600);
   if (args.event && args.time != null) throw new Error('time と event はどちらかだけを指定してください');
   if (!args.event && [args.before, args.after, args.occurrence, args.then].some(v => v != null)) throw new Error('event を一緒に指定してください');
+  if (cmd === 'history') {
+    if (args.scene != null) checkedName(args.scene);
+    if (args.kind != null && !historyKinds.includes(args.kind)) throw new Error('kind は ' + historyKinds.join(', ') + ' から指定してください');
+  }
   if (cmd === 'validate' && args.scene == null) throw new Error('validate に場面名か JSON ファイルを指定してください');
   if (cmd === 'edit' && !args.set && args.seed == null) throw new Error('edit に --set または --seed を指定してください');
   if (args.occurrence != null) range(args.occurrence, 'occurrence', 1, 10000, true);
@@ -156,8 +187,10 @@ function value(key, text) {
 
 export function parse(argv) {
   const once = argv.includes('--once');
-  const [cmd = 'help', ...tokens] = argv.filter(t => t !== '--once');
-  const args = { cmd: cmd === '--help' ? 'help' : cmd };
+  const [name = 'help', ...tokens] = argv.filter(t => t !== '--once');
+  const cmd = name === '--help' ? 'help' : name;
+  if (tokens.includes('--help')) return { once, request: validate({ cmd: 'help', topic: cmd }) };
+  const args = { cmd };
   const positional = { help: 'topic', batch: 'steps', recipe: 'id', save: 'name', restore: 'name', pick: 'id', replay: 'id', verify: 'id', analyze: 'id' }[cmd] ?? 'scene';
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];

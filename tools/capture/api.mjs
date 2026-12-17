@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { Runtime } from './runtime.mjs';
 import { cameraArgs, describe, subset, validate } from './commands.mjs';
-import { cacheInfo, hash, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
+import { cacheInfo, hash, history, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
 import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
 import { HZ, matchEvents, options, range, schedule, summarize, ticks } from './plan.mjs';
 import { record } from './record.mjs';
@@ -114,6 +114,7 @@ export async function metadata(args, signal) {
     case 'scenes': return args.scene ? describe(args) : { scenes: scenes() };
     case 'help': return describe(args);
     case 'recipe': return args.id ? exportRecipe(args.id) : undefined;
+    case 'history': return history(args);
     case 'sheet': return makeSheet(args.ids, signal);
     case 'verify': {
       const result = await verify(args.id, signal);

@@ -8,7 +8,7 @@
 - `reset` は同じ版のブラウザとゲームを開き直します。`stop` で Vite と Chromium も終了します。一度だけの作業は `--once` で起動から終了まで実行できます。
 - ループバックの Vite と専用のブラウザページを一つずつ開きます。操作命令は作業ツリーと出力先ごとの Unix ソケット（Windows は名前付きパイプ）で受け取ります。操作用の TCP ポートはありません。プレイヤーのプロファイル、入力、音、オートセーブを使いません。
 - 一つの環境で処理できる命令は同時に一つです。並行操作は失敗し、`status` で実行中の命令が分かります。一括実行では最初の失敗で止まります。完了した操作を取り消す機能はありません。
-- `help`、`help 命令名`、`scenes`、`scenes 場面名`、`sheet --ids …`、`verify ID`、`analyze ID`、`recipe 撮影ID` は起動前にも使えます。`catalog` でゲームから選択肢を取得します。`validate 場面名` は世界を作る前に指定の誤りを調べます。実際の世界に門や住民がいるかは `load` で分かります。
+- `help`、`help 命令名`、`scenes`、`scenes 場面名`、`history`、`sheet --ids …`、`verify ID`、`analyze ID`、`recipe 撮影ID` は起動前にも使えます。`catalog` でゲームから選択肢を取得します。`validate 場面名` は世界を作る前に指定の誤りを調べます。実際の世界に門や住民がいるかは `load` で分かります。
 - `load` は新しい場面の先頭に移ります。場面名を省くと下見用の世界になります。`edit --set '{"weather":"rain"}'` は現在の条件を一部変えて先頭に戻します。`--seed` を指定すると世界を替えられます。定義は [場面の書き方](SCENES.md) を参照してください。
 - `inspect` で世界・主人公・カメラ・時刻・画面内の人数を取得します。`--target enemy:番号` で一体、`--visible --limit 5` で画面内の一部を調べられます。`ready` は今のコマを描き終えていれば true です。進めただけのコマは false です。[下見とカメラ](CAMERA.md) に画面座標の見方と構図の操作があります。
 
@@ -84,6 +84,16 @@ npm run -s capture -- render --time 0 --end 3 --fps 30 --expect '{"events":["par
 - 検証に失敗した素材には `CHECK` が付きます。`verify 一覧ID` では一覧画像自体のサイズ・破損を検査します。各素材の合否は `candidates[].ok` で確認します。
 
 ## 出力の検査と管理
+
+保存名や撮影 ID は、環境を終了した後も `history` で探せます。場面名と `--kind` は省略できます。
+
+```bash
+npm run -s capture -- history --kind saved
+npm run -s capture -- history parry --kind render --limit 5
+npm run -s capture -- history --limit 10 --offset 10
+```
+
+新しい順に `entries` が並び、続きがあれば `more` が true です。`modifiedAt` は目録の更新日時、`time` は場面内の秒数です。`sourceChanged` は現在のゲーム・素材・撮影コードと差があるかを示します。`okAtCapture` と `bytes` は撮影時の記録です。ファイルの欠落や破損は `verify` で実際の素材を検査します。目録が読めない場合は `invalid` が付きます。場面名で絞り込むと場面名の分からない記録は省かれます。
 
 - 出力先は `tools/capture/out/種別/ID/` です。`manifest.json` にファイル名とハッシュ、条件、計測、出来事、警告があります。`analyze ID --limit 5` は記録から5枚以内を返します。`verify ID` は保存時のファイルと照合し、PNG を読み直し、動画は ffprobe と ffmpeg で形式・サイズ・fps・長さ・全コマの復号を確認します。
 - `--expect '{"heroVisible":true,"minEnemies":10,"unobstructed":true}'` のように期待条件を指定します。`heroVisible` は画面内への投影、`unobstructed` は木と建物の重なりの推定を加えます。`alive`、`minEnemies`、`maxOffset`（中央からの距離）、`minHeight`（主人公の高さ）は撮った全コマで調べられます。`events` は区間中に必要な出来事の配列、`deathAt` は死亡の場面秒で許容差は1 tick です。静止画では場面全体の `events` と `deathAt` は外れ、明示した条件は残ります。

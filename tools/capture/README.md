@@ -43,6 +43,8 @@ npm run -s capture -- preview parry --duration 3 --once
 
 結果は [out](out/) の `still`、`compare`、`preview`、`render` などの下で撮影ごとに分かれます。比較用の ID は一覧にだけ入ります。撮影素材や保存点は Git に入れず、残したい場面・撮影条件の JSON を別に管理します。
 
+前回の ID が分からない時は、起動前でも `capture history parry --kind render` で本番の履歴、`capture history --kind saved` で保存点の名前を調べられます。`capture compare --help` などで命令の項目と例を確認できます。
+
 ## 試した条件から始める
 
 ```bash

@@ -11,7 +11,7 @@ async function main({ request, once }) {
     case 'help': return { success: true, ...describe(request) };
     case 'scenes': return { success: true, ...(request.scene ? describe(request) : { scenes: scenes() }) };
   }
-  if (['analyze', 'verify', 'sheet'].includes(request.cmd) || (request.cmd === 'recipe' && request.id)) {
+  if (['analyze', 'verify', 'sheet', 'history'].includes(request.cmd) || (request.cmd === 'recipe' && request.id)) {
     const { metadata } = await import('./api.mjs');
     return { success: true, ...await metadata(request) };
   }

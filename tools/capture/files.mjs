@@ -202,3 +202,42 @@ export function prune({ ids, apply }) {
   }
   return { dryRun: !apply, warnings, previews: plans.map(({ id, bytes }) => ({ id, bytes })) };
 }
+
+// 撮影環境が停止中でも、残した素材と名前付き保存点をたどる。動画本体を開かず、必要な目録だけを読む。
+export const historyKinds = ['saved', ...Object.values(types)];
+export function history({ kind, scene, limit = 12, offset = 0 } = {}) {
+  const files = [];
+  for (const type of historyKinds) {
+    const dir = join(out, type), saved = type === 'saved';
+    if (kind && kind !== type || !existsSync(dir)) continue;
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      if (saved ? !f.isFile() || !f.name.endsWith('.json')
+        : !f.isDirectory() || !/^[a-z][0-9a-f]{12}$/.test(f.name) || types[f.name[0]] !== type) continue;
+      const file = saved ? join(dir, f.name) : join(dir, f.name, 'manifest.json');
+      const stat = statSync(file, { throwIfNoEntry: false });
+      if (stat?.isFile()) files.push({ type, file, at: stat.mtimeMs, key: basename(f.name, '.json') });
+    }
+  }
+  files.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
+  const entries = [], source = sourceVersion();
+  for (const { type, file, at, key } of files) {
+    const saved = type === 'saved';
+    const row = { kind: type, ...(saved ? { name: key } : { id: key }), modifiedAt: new Date(at).toISOString() };
+    try {
+      const m = saved ? json(file) : readTake(key);
+      if (saved && (m.version !== version || !m.recipe?.scene?.name)) throw new Error('保存点の版か条件が不明です');
+      const name = m.recipe?.scene?.name;
+      const others = m.candidates?.map(c => c.recipe?.scene?.name).filter(Boolean) ?? [];
+      if (scene && name !== scene && !others.includes(scene)) continue;
+      Object.assign(row, { scene: name ?? others[0], time: m.recipe?.time, sourceChanged: m.source !== source,
+        okAtCapture: m.validation?.ok, bytes: m.files?.reduce((sum, f) => sum + f.bytes, 0) });
+    } catch {
+      if (scene) continue;
+      row.invalid = true;
+    }
+    if (offset > 0) { offset--; continue; }
+    if (entries.length === limit) return { entries, more: true };
+    entries.push(row);
+  }
+  return { entries, more: false };
+}

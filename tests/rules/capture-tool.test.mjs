@@ -7,13 +7,25 @@ import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { PixelPipe } from '../../tools/capture/pixels.mjs';
 import { frameIndex } from '../../tools/capture/sheet.mjs';
-import { cameraArgs, parse, validate } from '../../tools/capture/commands.mjs';
+import { cameraArgs, describe as describeCommand, parse, validate } from '../../tools/capture/commands.mjs';
 import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
 import { evaluate, evaluateComparison, sheetFrames } from '../../tools/capture/verify.mjs';
 import { metadata, timings, recapture } from '../../tools/capture/api.mjs';
 import * as files from '../../tools/capture/files.mjs';
 
 const { hash, json, merge, sceneOf, scenes, writeJson } = files;
+
+it('命令の前後の --help でも撮影環境を動かさず、JSON で有効な命令例が読める', () => {
+  const topic = parse(['help', 'compare']);
+  expect(parse(['compare', '--help'])).toEqual(topic);
+  expect(parse(['--help', 'compare'])).toEqual(topic);
+  for (const name of Object.keys(describeCommand({ cmd: 'help' }).commands)) {
+    const { example } = describeCommand({ cmd: 'help', topic: name });
+    if (example) expect(validate(example).cmd).toBe(name);
+  }
+  expect(describeCommand(topic.request).example).toMatchObject({ angles: 8 });
+  expect(() => parse(['history', '--kind', 'typo'])).toThrow(/saved/);
+});
 
 const path = mkdtempSync(join(tmpdir(), 'lychgate-capture-test-'));
 afterAll(() => rmSync(path, { recursive: true, force: true }));
@@ -336,7 +348,7 @@ it('保存先を分離し、キャッシュ破損・変更時は再利用しな�
     import { writeFileSync, existsSync } from 'node:fs';
     import { join } from 'node:path';
     import assert from 'node:assert/strict';
-    import { cacheInfo, cached, createTake, finishTake, hash, idDir, prune, saveFile, mediaPath } from './tools/capture/files.mjs';
+    import { cacheInfo, cached, createTake, finishTake, hash, history, idDir, prune, saveFile, mediaPath } from './tools/capture/files.mjs';
     const make = kind => {
       const take = createTake(kind), data = Buffer.from('image');
       writeFileSync(join(take.dir, 'clip.mp4'), data);
@@ -352,6 +364,19 @@ it('保存先を分離し、キャッシュ破損・変更時は再利用しな�
     assert.equal(cached(p.key).id, p.id);
     assert.equal(cached(hash({ kind: 'preview', angle: 90 })), undefined);
     assert.equal(cacheInfo().count, 2);
+    const recipe = { scene: { name: 'duel', seed: 42 }, tick: 60, time: 1 };
+    writeFileSync(saveFile('夜の門'), JSON.stringify({ version: 1, recipe, source: 'old' }));
+    const saved = history({ kind: 'saved' }).entries;
+    assert.equal(saved.length, 1);
+    assert.deepEqual([saved[0].name, saved[0].scene, saved[0].time, saved[0].sourceChanged], ['夜の門', 'duel', 1, true]);
+    assert.equal(history({ scene: 'parry', kind: 'render' }).entries[0].id, r.id);
+    const a = history({ scene: 'parry', limit: 1 }), b = history({ scene: 'parry', limit: 1, offset: 1 });
+    assert.equal(a.more, true);
+    assert.equal(b.more, false);
+    assert.notEqual(a.entries[0].id, b.entries[0].id);
+    assert.equal(history({ scene: 'other' }).entries.length, 0);
+    writeFileSync(saveFile('broken'), '{');
+    assert.equal(history({ kind: 'saved' }).entries.find(e => e.name === 'broken').invalid, true);
     assert.throws(() => prune({ ids: [p.id, r.id], apply: true }));
     assert.equal(prune({ ids: [p.id] }).dryRun, true);
     assert.equal(existsSync(p.dir), true);
