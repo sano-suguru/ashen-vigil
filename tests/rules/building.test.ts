@@ -12,7 +12,7 @@ import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BLOCK, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings, STEP } from '../helpers/game';
+import { newGame, fieldSpot, place, fencedOf, noRaids, jumpToDusk, overlappingBuildings, STEP } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 import { KIND_HOUSES } from '../../src/game/character';
 
@@ -510,7 +510,7 @@ describe('篝火（§6・§36）', () => {
   test.each(['brazier', 'watchtower'] as const)('夜に建った火（%s）は、その時に薪をくべて灯る', (type) => {
     const g = newGame();
     noRaids(g);
-    toDusk(g);
+    jumpToDusk(g);
     const s = g.home;
     const p = Village.findSpot(g, s, type)!;
     const b = g.addBuilding(s, type, p.x, p.y, 0, false);
