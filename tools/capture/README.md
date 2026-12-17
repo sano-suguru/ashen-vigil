@@ -56,12 +56,15 @@ npm run -s capture -- preview winter-raid --duration 3 --size 480x270 --fps 10 -
 ```bash
 npm run -s capture -- batch tools/capture/examples/scout.json
 npm run -s capture -- batch tools/capture/examples/highlights.json
+npm run -s capture -- batch tools/capture/examples/details.json
 npm run -s capture -- batch tools/capture/examples/samples.json
 ```
 
 夜襲を依頼されたら、[門を破られる瞬間を撮る](SCENES.md#門を破られる瞬間を撮る) から始めます。何日も育てた村を終了後も使うときは [resumeVillage の手順](REFERENCE.md#保存再生撮り直し) を使います。
 
 [scout.json](examples/scout.json) では盾を出す時刻や敵を変えた4通りから、パリィの後に攻撃が当たる戦闘を探します。[highlights.json](examples/highlights.json) はパリィから三連撃まで、門の破壊、定点で春から冬の3本を試写します。それぞれの命令は1件だけでも使えます。気に入った動画の ID で `capture replay 撮影ID --as render` を実行すれば、探索をやり直さずに本番を書き出せます。
+
+[details.json](examples/details.json) では見張り台からの弓、弔い、石橋を渡る死者の群れを試写します。敵を自分で配置せず、日没後に現れた死者を撮る時は [出現から追う例](CAMERA.md#自然に現れた死者を追う) を使います。
 
 [samples.json](examples/samples.json) では夕暮れの聖都を1枚、同じパリィを2方向、冬の夜襲を1方向から本番サイズで撮ります。必要な命令をコピーして `preview` に替えると、構図を低解像度で先に確認できます。
 

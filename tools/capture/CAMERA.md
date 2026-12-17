@@ -135,6 +135,25 @@ console.log(JSON.stringify(camera.pose));
 JS
 ```
 
+### 自然に現れた死者を追う
+
+[follow-spawn.mjs](examples/follow-spawn.mjs) は3つのシードで夕暮れから32秒間を進め、1.5秒の間に最も多くの死者が現れた区間を探します。最初の1体が被写体です。出現場所が遠く離れていることがあるため、狙った1体の位置にカメラを置きます。出現から0.25秒で追従に移り、4方向と2種類の光を比べます。
+
+```bash
+npm run -s capture -- start
+node tools/capture/examples/follow-spawn.mjs
+```
+
+1. 結果の `sheet` を開き、壁や木に死者が隠れない候補を探します。番号は `candidates` の `id` に対応します。
+2. `npm run -s capture -- pick 候補ID` で選びます。
+3. `follow-spawn.mjs` の結果にある `preview` が、選んだ出現の前後を撮る命令です。配列に入れて `batch` に渡すか、CLI で同じ内容を指定します。`event.occurrence` が1なら次のように試写します。
+
+```bash
+npm run -s capture -- preview --event spawn --occurrence 1 --before 0.35 --after 3.25
+```
+
+時刻と敵の番号は探索結果から決まり、ゲームが進む速さと敵の行動は構図や光を替えても同じです。手元の撮影では、シード 12345 の18.15秒に出現した死者を、朝の光と112.5度の組み合わせで撮りました。
+
 ## 明るさと角度を比較する
 
 ```bash
