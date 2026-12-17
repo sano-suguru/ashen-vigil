@@ -43,6 +43,15 @@ npm run -s capture -- preview parry --duration 3 --once
 
 結果は [out](out/) の `still`、`compare`、`preview`、`render` などの下で撮影ごとに分かれます。比較用の ID は一覧にだけ入ります。撮影素材や保存点は Git に入れず、残したい場面・撮影条件の JSON を別に管理します。
 
+## 試した条件から始める
+
+```bash
+npm run -s capture -- batch tools/capture/examples/scout.json
+npm run -s capture -- batch tools/capture/examples/samples.json
+```
+
+[scout.json](examples/scout.json) では盾を出す時刻や敵を変えた4通りから、パリィの後に攻撃が当たる戦闘を探します。[samples.json](examples/samples.json) では夕暮れの聖都を1枚、同じパリィを2方向、冬の夜襲を1方向から本番サイズで撮ります。必要な命令をコピーして `preview` に替えると、構図を低解像度で先に確認できます。
+
 ## 必要になった時に読む手順
 
 - [場面の作り方と一覧](SCENES.md) で、冬の夜襲、弓、弔い、成長の早送りなどの設定を調べられます。

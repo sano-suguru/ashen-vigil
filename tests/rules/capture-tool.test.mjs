@@ -108,6 +108,22 @@ describe('撮影命令', () => {
 });
 
 describe('撮影と探索の時刻', () => {
+  it('同じ画質で撮り直す。試写から本番では本番の画質を選び直す', () => {
+    const scene = { name: 'duel', duration: 3 };
+    const plan = schedule({ start: 0, duration: 3, fps: 30 });
+    const output = options('render', parse(['render', '--crf', '19']).request, scene);
+    const first = { kind: 'render', output, recipe: { scene, time: 0 }, range: { duration: 3 }, plan };
+    expect(output.crf).toBe(19);
+    expect(recapture(first, { angle: 20 }).output.crf).toBe(19);
+    expect(recapture(first, { crf: 16 }).output.crf).toBe(16);
+    const preview = recapture(first, { as: 'preview' });
+    expect(preview.output.crf).toBe(22);
+    expect(recapture(preview, { as: 'render' }).output.crf).toBe(15);
+    expect(() => parse(['preview', '--crf', '80'])).toThrow(/crf/);
+    expect(() => parse(['frames', '--crf', '17'])).toThrow(/crf/);
+    expect(() => recapture(first, { as: 'frames', crf: 20 })).toThrow(/crf/);
+  });
+
   it('速度が変わっても 15・30・60 fps は同じ実時間に同じ時刻のコマを撮る', () => {
     const args = { start: 0.5, end: 3, speed: [{ time: 1, speed: 0.25 }, { time: 1.25, speed: 2 }] };
     const reference = schedule({ ...args, fps: 60 });

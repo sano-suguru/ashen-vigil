@@ -8,13 +8,13 @@ import { analyze, evaluate, fileInfo } from './verify.mjs';
 import { cached, createTake, finishTake, hash, sourceVersion, writeJson } from './files.mjs';
 import { summarize } from './plan.mjs';
 
-function encoder(path, { width, height, format, fps }, preview) {
+function encoder(path, { width, height, format, fps, crf }, preview) {
   const input = format === 'rgba'
     ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${width}x${height}`, '-framerate', String(fps), '-i', 'pipe:0', '-vf', 'vflip']
     : ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', format === 'jpeg' ? 'mjpeg' : 'png', '-i', 'pipe:0'];
   const ff = spawn('ffmpeg', [
     '-nostdin', '-v', 'error', '-xerror', ...input, '-an', '-c:v', 'libx264',
-    '-threads', '3', '-preset', preview ? 'veryfast' : 'medium', '-crf', preview ? '22' : '15',
+    '-threads', '3', '-preset', preview ? 'veryfast' : 'medium', '-crf', String(crf),
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
   ], { stdio: ['pipe', 'ignore', 'pipe'] });
   let error = '';

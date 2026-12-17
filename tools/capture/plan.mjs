@@ -24,7 +24,10 @@ export function options(kind, args, scene) {
   if (scene.preset === 'title' && args.hud) throw new Error('題字には HUD を表示できません');
   const hud = !!args.hud || scene.preset === 'choose';
   const format = hud || scene.preset === 'title' ? 'page' : kind === 'preview' ? 'jpeg' : kind === 'render' ? 'rgba' : 'png';
-  return { width, height, fps, fx, hud, format };
+  const movie = kind === 'render' || kind === 'preview';
+  if (!movie && args.crf != null) throw new Error('crf は preview または render の動画で指定してください');
+  const crf = movie ? range(args.crf ?? (kind === 'preview' ? 22 : 15), 'crf', 1, 51, true) : undefined;
+  return { width, height, fps, fx, hud, format, crf };
 }
 
 /** speed は倍率か、場面の time 秒から倍率を替える配列。積分して場面の時刻と動画の時刻を行き来する。 */

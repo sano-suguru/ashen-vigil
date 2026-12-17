@@ -71,7 +71,7 @@ export function recapture(take, args) {
   const { recipe, output: old, range, focus } = take;
   const change = kind !== take.kind;
   const output = options(kind, { hud: old.hud, fx: old.fx,
-    ...(!change && { fps: old.fps, size: args.full ? undefined : `${old.width}x${old.height}` }), ...args }, recipe.scene);
+    ...(!change && { fps: old.fps, crf: old.crf, size: args.full ? undefined : `${old.width}x${old.height}` }), ...args }, recipe.scene);
   let plan = take.plan;
   if (output.fps !== old.fps) {
     if (!range) throw new Error('元の撮影に速度の記録がありません。元の fps で撮り直してください');
@@ -88,7 +88,7 @@ function exportRecipe(id) {
   // 標準出力をそのままファイルに入れて、別のセッションや作業ツリーで batch に渡せる。
   return { steps: [
     { cmd: 'load', scene: take.recipe.scene },
-    { cmd: take.kind, camera: take.recipe.camera, size: `${width}x${height}`, fx, hud, fps,
+    { cmd: take.kind, camera: take.recipe.camera, size: `${width}x${height}`, fx, hud, fps, crf: take.output.crf,
       ...take.range, expect: take.expect },
   ] };
 }

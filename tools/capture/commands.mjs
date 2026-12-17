@@ -14,21 +14,21 @@ const search = `${query} seconds maxMs peak cluster`;
 
 export const commands = {
   start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
-  catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
+  catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps crf ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
   inspect: 'target visible limit', camera, pause: '', resume: 'seconds',
   step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
   find: `${scene} ${search}`, search: `${scene} ${search} variants tries seeds first`,
   survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame light`,
   still: `${scene} ${camera} ${shot} ${output} fresh times every duration end stills fps`,
   compare: `${scene} ${camera} time event occurrence ${output} angles sizes lights weathers variants scenes`,
-  preview: movie, render: movie, frames: movie, verify: 'id', analyze: 'id limit',
+  preview: `${movie} crf`, render: `${movie} crf`, frames: movie, verify: 'id', analyze: 'id limit',
   benchmark: `${scene} repeat videos production stress`,
 };
 
 const booleans = new Set('apply abstract setup first peak cluster clear visible thumbnails fresh full hud fit videos production'.split(' '));
 const lists = new Set('ids sizes lights weathers seeds times scenes'.split(' '));
 const numbers = new Set(('seed frames seconds time within minCount minKills limit maxMs tries minEnemies minBuildings offset ' +
-  'angle frame lag x y dx dy radius before after occurrence duration end every stills fps repeat stress').split(' '));
+  'angle frame lag x y dx dy radius before after occurrence duration end every stills fps crf repeat stress').split(' '));
 
 export const help = {
   commands: Object.fromEntries(Object.entries(commands).map(([k, fields]) => [k, fields.split(' ').filter(Boolean)])),
@@ -93,6 +93,7 @@ export function validate(request) {
       throw new Error(`${k} は 1〜100 件の配列で指定してください`);
     }
   }
+  if (args.crf !== undefined) range(args.crf, 'crf', 1, 51, true);
   if (args.offset !== undefined) range(args.offset, 'offset', 0, 100000, true);
   if (args.limit !== undefined) range(args.limit, 'limit', 1, 200, true);
   if (args.maxMs !== undefined) range(args.maxMs, 'maxMs', 1, 3600000, true);
