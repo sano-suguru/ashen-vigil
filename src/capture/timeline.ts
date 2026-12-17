@@ -1,5 +1,6 @@
 // 撮影の時刻は 1/60 秒の整数 tick。時計（昼夜）や Game.frame（止まり・死亡時に遅れる）とは別に持つ。
-import { advancePlay, playClock, STEP } from '../game/play-step';
+import { advancePlay, playClock } from '../game/play-step';
+import { HZ, STEP } from '../core/ticks';
 import type { Game } from '../game/game';
 import { advanceHud, type HudFrame } from '../ui/hud';
 import type { CaptureEvent } from '../game/capture-event';
@@ -17,7 +18,6 @@ interface Playback {
 
 export interface StillPoint { world: Checkpoint; state: Playback; scene: Scene }
 
-export const HZ = 1 / STEP;
 export const MAX_TICK = 600 * HZ;
 
 export function checkTick(tick: number): void {

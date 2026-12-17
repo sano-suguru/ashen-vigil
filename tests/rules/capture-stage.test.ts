@@ -137,6 +137,23 @@ describe('撮影用の場面', () => {
     ]);
   });
 
+  test('半コマを切り上げ、入力と増援を撮影予定と同じ時刻にそろえる', () => {
+    // 1.025 秒は 61.5 コマだが、小数のまま計算すると 61.49999999999999 になる。
+    const g = newGame();
+    const t = new Timeline(g, {
+      name: '時刻', duration: 2, time: 'morning', clearEnemies: true,
+      hero: { offhand: 'shield', invincible: true },
+      enemies: { count: 2, interval: 1.025, distance: 90 },
+      actions: [{ at: 1.025, swap: true }],
+    });
+    advance(t, 61);
+    expect(g.body.offhand).toBe('shield');
+    expect(t.state.events.some(e => e.type === 'spawn' && !e.setup)).toBe(false);
+    t.step();
+    expect(g.body.offhand).toBe('torch');
+    expect(t.state.events.find(e => e.type === 'spawn' && !e.setup)?.tick).toBe(62);
+  });
+
   test('住民を配置し、入力と出現を指定した時点だけに適用する。無敵でも明示した死亡を反映する', () => {
     const g = newGame(), before = g.living.length;
     const t = new Timeline(g, {
@@ -372,6 +389,14 @@ describe('撮影時の配置と所属', () => {
     expect(near.inside).toBeNull();
   });
 
+  test('聖都には村の見張りを追加せず、夜番を始める前に既存の住民の選び方を知らせる', () => {
+    const g = newGame(), s = Holy.holyOf(g)!;
+    const count = g.rOf(s).length;
+    expect(() => new Timeline(g, { ...scene('holy'), settlement: s.id, time: 'night',
+      residents: [{ job: 'watchman' }] })).toThrow(/聖都.*job.*id/);
+    expect(g.rOf(s)).toHaveLength(count);
+  });
+
   test('収穫を運んでいる住民は荷物を持ったまま別の仕事に移せない', () => {
     const g = newGame();
     const r = g.rOf(g.home).find(r => r.job === 'farmer' && r.id !== g.heroRid)!;
@@ -418,6 +443,27 @@ describe('撮影時の配置と所属', () => {
     expect(Math.abs(task.x - b.x)).toBeLessThanOrEqual(8);
     expect(() => farm(true, false)).toThrow(/冬/);
     expect(() => farm(false, true)).toThrow(/畑/);
+  });
+
+  test('育成済みの村を冬に移すと、畑への移動と作業をやめ、収穫済みの荷は運び続ける', () => {
+    const g = newGame(), s = g.home;
+    const b = g.bOf(s).find(b => b.type === 'farm') ?? g.addBuilding(s, 'farm', s.x + 70, s.y, 0, true);
+    placeResidents(g, s, [{ job: 'farmer', count: 3, work: 'farm', targetId: b.id }]);
+    const [walking, working, carrying] = g.living.slice(-3);
+    walking.state = 'walk';
+    walking.moving = true;
+    working.task!.phase = 1;
+    working.state = 'work';
+    carrying.task!.phase = 2;
+    carrying.carrying = { res: 'food', amt: 9 };
+    new Timeline(g, { name: '秋の村', duration: 1, season: 'autumn', time: 'noon' });
+    expect(working.task?.kind).toBe('farm');
+    const t = new Timeline(g, { name: '冬の村', duration: 1, weather: 'snow', time: 'noon' });
+    for (const r of [walking, working]) expect(r).toMatchObject({ task: null, state: 'idle', moving: false });
+    expect(carrying.task).toMatchObject({ kind: 'farm', phase: 2 });
+    expect(carrying.carrying).toEqual({ res: 'food', amt: 9 });
+    t.step();
+    expect(working.task?.kind).not.toBe('farm');
   });
 
   test('呼出元、保存、再開で場面の指定と操作列を共有しない', () => {

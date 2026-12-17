@@ -7,13 +7,13 @@ import * as Gate from '../game/gate';
 import * as Hero from '../game/hero';
 import * as Life from '../game/life';
 import { nextLightFrame } from '../game/light';
-import { STEP } from '../game/play-step';
+import { STEP, ticks } from '../core/ticks';
 import * as Residents from '../game/residents';
 import { dayLen, nightLen, seasonOf } from '../game/time';
 import * as Village from '../game/village';
 import * as Wx from '../game/weather';
 import * as Werewolf from '../game/werewolf';
-import { controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, wave } from './actors';
+import { controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, stopFarmWork, wave } from './actors';
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
@@ -84,6 +84,7 @@ export function lightTime(g: Game, when?: TimeOfDay): number {
 
 /** 日付や季節の変更は撮影の初期条件。経過した日々の暮らしも必要なら grow または lapse を使う。 */
 function conditions(g: Game, scene: Scene) {
+  const wasWinter = seasonOf(g.cal, g.clock.day) === 3;
   const season = scene.season ?? (scene.day == null && scene.weather === 'snow' ? 'winter' : undefined);
   if (scene.day != null) g.clock.day = scene.day;
   if (season) {
@@ -92,8 +93,8 @@ function conditions(g: Game, scene: Scene) {
     g.clock.day = first + g.cal.plan.slice(0, i).reduce((n, len) => n + len, 0) + Math.floor(g.cal.plan[i] / 2);
   }
   Wx.turnSeason(g);
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (scene.weather) {
-    const winter = seasonOf(g.cal, g.clock.day) === 3;
     if (winter ? ['rain', 'storm'].includes(scene.weather) : scene.weather === 'snow') {
       throw new Error('季節と天気が合いません。雪は冬だけ、雨と嵐は冬以外に指定できます。');
     }
@@ -101,6 +102,7 @@ function conditions(g: Game, scene: Scene) {
     g.wx.left = Math.max(g.wx.left, scene.duration + 5);
     g.lightning = 0;
   }
+  if (winter && !wasWinter) stopFarmWork(g);
   g.applyWeather();
   const t = lightTime(g, scene.time), dl = dayLen(g.cal, g.clock.day);
   if (t >= dl && !g.night) {
@@ -231,7 +233,7 @@ export function stage(g: Game, scene: Scene): StageState {
 export function beforeTick(g: Game, state: StageState, scene: Scene, tick: number): BodyInput | null {
   due(g, state, tick);
   let input: Action | undefined;
-  while (state.actions.length && Math.round(state.actions[0].at / STEP) <= tick) {
+  while (state.actions.length && ticks(state.actions[0].at) <= tick) {
     const a = state.actions.shift()!;
     if (a.building) { change(g, state, a.building); syncNav(g); nextLightFrame(g, true); }
     if (a.spawn) wave(g, state, a.spawn, tick);

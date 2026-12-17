@@ -326,6 +326,8 @@ export class UI {
         delete this.who.dataset.k;
         delete this.carry.dataset.k;
       }
+      // 通常は昼夜をそれぞれ24等分して使い回す。途中のどのコマから撮っても日の弧を同じ位置に描く。
+      this.hudKey = '';
     }
     // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。
     this.root.classList.toggle('over', !!g.lifeOver);

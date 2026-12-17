@@ -1,10 +1,11 @@
 // 通常プレイと撮影で、押した瞬間を扱う順序や、攻撃が当たった時の止まりをそろえる。
+import { STEP } from '../core/ticks';
 import type { Game } from './game';
 import { clampToWorld, type BodyInput } from './body';
 import { WORLD_W, WORLD_H } from './constants';
 import * as DeathMoment from './deathmoment';
 
-export const STEP = 1 / 60;
+export { STEP };
 
 export function playClock() {
   return { acc: 0, lastBlock: false, held: { attack: false, dodge: false, swap: false, blockTap: false } };

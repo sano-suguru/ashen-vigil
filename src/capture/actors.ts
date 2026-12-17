@@ -9,7 +9,7 @@ import { ringLv, wallLv } from '../game/ring';
 import { seasonOf } from '../game/time';
 import { BOW_DRAW } from '../game/beat';
 import { WORLD_H, WORLD_W } from '../game/constants';
-import { STEP } from '../game/play-step';
+import { STEP, ticks } from '../core/ticks';
 import * as Holy from '../game/holy';
 import * as R from '../game/residents';
 import * as U from '../game/undead';
@@ -33,6 +33,20 @@ export function standing(g: Game, x: number, y: number) {
   throw new Error(`(${Math.round(x)}, ${Math.round(y)}) の近くに立てる場所がありません。位置や間隔を変えてください。`);
 }
 
+function stopTask(g: Game, r: Resident) {
+  r.task = null;
+  r.path = [];
+  r.pathFor = '';
+  g.pathWaits.delete(r.id);
+  r.moving = false;
+  r.state = r.inside == null ? 'idle' : 'inside';
+}
+
+/** 育成中の畑仕事を冬へ持ち越さない。収穫後の運搬（Residents.runTask の phase 2）は続ける。 */
+export function stopFarmWork(g: Game) {
+  for (const r of g.living) if (r.task?.kind === 'farm' && r.task.phase < 2) stopTask(g, r);
+}
+
 export function moveResident(g: Game, r: Resident, x: number, y: number) {
   if (r.beast != null) throw new Error(`resident:${r.id} は人狼です。別の住民を選ぶか clearEnemies で人に戻してください。`);
   if (r.id === g.heroRid || r.job === 'knight' || !r.alive || r.down || r.trip || r.task?.kind === 'haul' || r.hidden) {
@@ -41,16 +55,15 @@ export function moveResident(g: Game, r: Resident, x: number, y: number) {
   Watch.dropResident(g, r);
   R.leave(g, r);
   Object.assign(r, standing(g, x, y));
-  r.task = null;
-  r.path = [];
-  r.pathFor = '';
-  r.moving = false;
-  r.state = 'idle';
+  stopTask(g, r);
   r.thinkT = 0;
 }
 
 export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[]) {
   if (!g.detailed.has(s.id)) throw new Error(`集落 ${s.id} に住民を置くには、主人公も集落の近くに配置してください。`);
+  if (s.holy && requests.some(o => o.job)) {
+    throw new Error('聖都の住民には区画と役目が必要なため、job で追加できません。近くの区画に住む人を id で指定してください。');
+  }
   for (const o of requests) {
     const n = o.count ?? 1;
     for (let i = 0; i < n; i++) {
@@ -142,7 +155,7 @@ export function wave(g: Game, state: StageState, o: Wave, tick: number, delay = 
   const n = o.count ?? kinds.length, cols = o.columns ?? 1;
   const a = o.angle == null ? g.body.facing : o.angle * DEG;
   const ax = Math.cos(a), ay = Math.sin(a);
-  const at = (i: number) => tick + Math.round((delay + (o.interval ?? 0) * i) / STEP);
+  const at = (i: number) => tick + ticks(delay + (o.interval ?? 0) * i);
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / cols);
     const shift = o.offsets?.[i % o.offsets.length];
