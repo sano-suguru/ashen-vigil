@@ -282,12 +282,13 @@ async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
   await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.arrowS = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
   // 場面の場所がこの世界にない時（別のシード）は、setup が理由を返す。その場面は撮らずに先へ進む。
+  // 前に撮った素材は先に消す（飛ばした場面に、別の世界の絵が残らないように）。
+  const dir = path.join(OUT, shot.name);
+  fs.rmSync(dir, { recursive: true, force: true });
   const skip = await p.evaluate(setup, arg ?? null);
   if (typeof skip === 'string') { console.log(`撮らなかった：${shot.name}（${skip}）`); return; }
   await p.evaluate(() => window.__T.preroll());
   const n = Math.round(shot.sec * FPS);
-  const dir = path.join(OUT, shot.name);
-  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const keep = PREVIEW ? new Set([0, Math.floor(n / 2), n - 1]) : null;
   for (let i = 0; i < n; i++) {
@@ -324,6 +325,7 @@ await shoot(p, S.holy, () => {
   g.undead.length = 0;
   g.weather = 'clear'; g.applyWeather?.();
   const cat = pl.pieces.find((q) => q.type === 'cathedral');
+  if (!cat) return '大聖堂がない';
   const main = Math.atan2(pl.plaza.y - cat.y, pl.plaza.x - cat.x);
   const ri = ((Math.round((Math.PI / 2 - main) / (Math.PI / 4)) % 8) + 9) % 8;
   g.body.x = pl.plaza.x; g.body.y = pl.plaza.y; // 主人公は広場に（都の住民を動かすため）
@@ -374,6 +376,7 @@ await shoot(p, S.funeral, async () => {
   ['farmer', 'gatherer', 'farmer'].forEach((j, i) => g.makeResident(h.id, i % 2 ? 'm' : 'f', 24 + i * 5, j, 'founder', h.x - 30 + i * 14, h.y + 60));
   R.assignHomes(g, h);
   const gp = F.graveplots(g, h)[0];
+  if (!gp) return '墓地がない';
   gp.graves = g.residents.filter((x) => !x.alive).map((x) => x.id).slice(0, 5);
   while (gp.graves.length < 5) {
     const v = g.makeResident(h.id, 'm', 40, 'farmer', 'founder', gp.x, gp.y); v.alive = false; v.deathDay = g.clock.day - 1; v.deathCause = '夜襲で屍者に襲われた'; v.rest = 'buried'; gp.graves.push(v.id);
@@ -401,6 +404,7 @@ await shoot(p, S.emerge, async () => {
   g.weather = 'clear'; g.applyWeather?.();
   g.undead.length = 0;
   const s = g.world.sites.find((x) => x.kind === 'graveyard' && x.name.startsWith(g.home.name)) ?? g.world.sites.find((x) => x.kind === 'graveyard');
+  if (!s) return '墓所がない';
   // 主人公は絵の外の近く（墓所のまわりを一人ずつ動かすため）。死者は主人公でなく、集落の方を向いて出る。
   g.body.x = s.x + 160; g.body.y = s.y + 160;
   T.hero = 'idle';
@@ -463,6 +467,7 @@ const siegeSetup = async (o) => {
   g.weather = 'clear'; g.applyWeather?.();
   g.undead.length = 0;
   const gate = g.home.gates[0];
+  if (!gate) return '門がない';
   // 家の集落の、今の輪の門を破る（輪の区画の番号は、ほかの集落やもとの小さな輪でも同じ番号を使う）。
   const Bd = await import('/src/game/buildings.ts'), R = await import('/src/game/ring.ts');
   const gb = g.bOf(g.home).find((b) => b.ring === gate.ring && Bd.isGate(b.type) && R.wallLv(b, g.home) === R.ringLv(g.home));
@@ -540,6 +545,7 @@ await shoot(p, S.archer, () => {
     }
     if (ok) break;
   }
+  if (!ok) return '登れる見張り台・石段がない';
   h.arrows = 60;
   T.arrowS = h;
   const e = Watch.heroAloft(g);
@@ -597,6 +603,7 @@ await shoot(p, S.grave, async () => {
   // 前の自分を墓に納める（墓地の一つ目の墓地に）。
   const h = g.home;
   const gp = F.graveplots(g, h)[0];
+  if (!gp) return '墓地がない';
   g.corpses = g.corpses.filter((c) => c.rid !== dead.id);
   dead.rest = 'buried';
   gp.graves ??= [];
