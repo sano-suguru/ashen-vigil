@@ -365,7 +365,7 @@ export function toggleGate(g: Game, b: Building): string {
   Gate.setOpen(g, b, open);
   b.heroOpen = open && g.night ? true : undefined; // 夜に開けた門は、離れれば見張りが閉める（§45）
   if (open) return !g.night ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
-  return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
+  return Gate.passableNow(g, b) ? '門を閉める。門をくぐっている者が抜けたら閉まる。' : '門を閉めた。';
 }
 
 /** 亡骸を下ろす：弔いの場なら、司祭に任せるか、自分で弔うか（「弔う」30。§26 E）。 */
@@ -512,12 +512,12 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
 function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
   const tierN = smithyTier(g, s);
   body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
-  if (tierN < 3 && !b.upgrade) body.push(`蓄えに足り、先に打つ物の鉄も残れば、住民が増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (tierN < 3 && !b.upgrade) body.push(`蓄えの鉄が足り、先に打つ武具の分も残れば、住民が増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
   if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
   if (s.forge) {
     const f = s.forge;
     const forWhom = f.npc != null ? `騎士${g.npc(f.npc)?.name ?? ''}の` : '';
-    body.push(`鍛冶屋が${forWhom}${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む${f.npc != null && s.id === g.homeSid ? '・頼めば後回しにして先に打つ' : ''}）`);
+    body.push(`鍛冶屋が${forWhom}${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む${f.npc != null && s.id === g.homeSid ? '・頼めばこれを後回しにして、こちらの物を先に打つ' : ''}）`);
   }
   const k = g.body;
   body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => gearName(g, sl)).join('・')}`);

@@ -314,7 +314,7 @@ function onDawn(g: Game, f: FlowState): void {
   const riteKey = s ? `${s.id}:${s.knightGoneDay ?? 0}` : '';
   if (!isKnight(r) && s && !s.fallen && oathRoom(g, s) && !swearerBlocker(g, r) && !(g.life.riteSeen ?? []).includes(riteKey)) {
     g.life.riteSeen = [...(g.life.riteSeen ?? []), riteKey];
-    f.stop = { kind: 'rite', text: `${s.name}の聖堂に、仕える騎士の空きがある。誓いを立てれば、騎士としてこの集落を守れる。` };
+    f.stop = { kind: 'rite', text: `${s.name}の聖堂が、仕える騎士を求めている。誓いを立てれば、騎士としてこの集落を守れる。` };
     return;
   }
   // 結婚の申し出。

@@ -96,7 +96,7 @@ export function onDawn(g: Game): void {
 /** 誓いを破った。 */
 export function breakOath(g: Game, r: Resident, s: Settlement): void {
   if (distrusted(g, r)) {
-    g.note(r, `誓いを守らず、${s.name}の聖堂は誓いを解いた。剣と鎧は聖堂に戻された。`);
+    g.note(r, `誓いを守らなかったため、${s.name}の聖堂に誓いを解かれた。剣と鎧は聖堂に戻された。`);
     g.addLog(`${r.name}は、ふたたび夜に${s.name}を空けた。聖堂は誓いを解き、剣と鎧を取り上げた。`, 'bad', true);
     g.banner = { text: '誓いは解かれた', sub: `守るべき夜に、${r.name}はいなかった。`, t: 0 };
     release(g, r, s);
@@ -106,7 +106,7 @@ export function breakOath(g: Game, r: Resident, s: Settlement): void {
   r.stigmaUntil = Math.max(r.stigmaUntil ?? -1, r.distrustUntil);
   g.note(r, `誓いを立てた身で夜に${s.name}を空け、その夜に被害が出た。皆の信頼を失った。`);
   g.addLog(`昨夜、${s.name}に被害が出た。誓いを立てた騎士${r.name}は、そこにいなかった。`, 'bad', true);
-  g.banner = { text: '誓いを破った', sub: `${s.name}の者たちは、もう${r.name}を頼らない。（${DISTRUST_DAYS}日のあいだ。その間にまた夜を空ければ、誓いは解かれる）`, t: 0 };
+  g.banner = { text: '誓いを破った', sub: `${s.name}の者たちは、もう${r.name}を頼らない。（${DISTRUST_DAYS}日のあいだ。その間にまた夜に集落を空ければ、誓いは解かれる）`, t: 0 };
 }
 
 /** 騎士の主人公の誓いを解く（自分で解く・聖堂に解かれる）。剣と鎧を返し、務めのない人に戻る。 */

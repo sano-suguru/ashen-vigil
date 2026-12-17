@@ -48,7 +48,7 @@ export function pathChoices(g: Game, r: Resident): PathChoice[] {
   const out: PathChoice[] = [];
   const fj = familyJob(g, r);
   if (fj) out.push({ path: 'inherit', label: `家の仕事を継ぐ（${JOB_NAMES[fj]}）`, note: '慣れた手と、家族のそば', job: fj });
-  out.push({ path: 'other', label: '別の務めを選ぶ', note: '集落で足りない務め、得意な技を生かす務め' });
+  out.push({ path: 'other', label: '別の務めを選ぶ', note: '集落で人手の足りない務め、得意な技を生かす務め' });
   out.push({ path: 'travel', label: '旅に出る（行商人として）', note: '世界を知るが、家族と集落を留守にする' });
   const abbey = g.settlements.find((s) => !s.fallen && !s.holy && s.kind === 'abbey');
   out.push({ path: 'abbey', label: abbey ? `修道院に入る（${abbey.name}）` : '修道の誓いを立てる', note: '祈りと弔いの道。結ばれることはない' });
