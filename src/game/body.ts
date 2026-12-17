@@ -803,13 +803,9 @@ function updateShots(g: Game, dt: number): void {
       // 主人公の手柄（倒した数・名のある屍の記録）と、戦いの技の伸び（剣で打った時と同じ）。
       // 飛んでいる間に射た者が倒れた・別の一生に移ったなら、手柄にしない。
       const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
-      const hp = import.meta.env?.DEV ? foe.hp : 0;
+      if (import.meta.env?.DEV && g.onCapture) g.captureImpact = { type: sh.stone ? 'stoneHit' : 'arrowHit', actor: sh.rid ?? undefined };
       if (mine) strikeByHero(g, true, false);
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
-      if (import.meta.env?.DEV) g.onCapture?.({
-        type: sh.stone ? 'stoneHit' : 'arrowHit', x: foe.x, y: foe.y,
-        actor: sh.rid ?? undefined, target: foe.id, kind: foe.kind, damage: hp - foe.hp,
-      });
       if (mine) { strikeByHero(g, false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
       // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。

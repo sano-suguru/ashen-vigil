@@ -108,6 +108,17 @@ describe('構図と時刻', () => {
     expect(() => applyCamera(g, cam, { target: id }, 0)).toThrow(/camera.target/);
   });
 
+  test('追っていた敵が消えても、同じ時刻の保存点に戻しただけで次のキーに寄らない', () => {
+    const g = scene(), cam = camera();
+    g.spawnUndead('zombie', g.body.x + 10, g.body.y, -1);
+    const spec = { target: 'enemies', angle: 0, lag: 0, keys: [{ time: 2, x: g.body.x + 110, y: g.body.y }] };
+    const from = applyCamera(g, cam, spec, 0);
+    g.undead.length = 0;
+    const midway = applyCamera(g, cam, spec, 1, from);
+    expect(midway.x).toBeCloseTo(from.x + 50);
+    expect(applyCamera(g, cam, spec, 1, midway)).toEqual(midway);
+  });
+
   test('世界の端では本体と同じ制限をかけ、焦点のずれを返す', () => {
     const g = scene(), cam = camera();
     const spec = { x: 0, y: 0, lag: 0.1 };

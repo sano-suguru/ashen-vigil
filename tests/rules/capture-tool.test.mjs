@@ -1,6 +1,6 @@
 // ブラウザを必要としない、撮影命令・時間・検査・保存の約束。
-import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,8 +9,10 @@ import { PixelPipe } from '../../tools/capture/pixels.mjs';
 import { cameraArgs, parse, validate } from '../../tools/capture/commands.mjs';
 import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
 import { evaluate, evaluateComparison, sheetFrames } from '../../tools/capture/verify.mjs';
-import { timings, recapture } from '../../tools/capture/api.mjs';
-import { hash, merge, sceneOf, scenes } from '../../tools/capture/files.mjs';
+import { metadata, timings, recapture } from '../../tools/capture/api.mjs';
+import * as files from '../../tools/capture/files.mjs';
+
+const { hash, json, merge, sceneOf, scenes, writeJson } = files;
 
 const path = mkdtempSync(join(tmpdir(), 'lychgate-capture-test-'));
 afterAll(() => rmSync(path, { recursive: true, force: true }));
@@ -94,7 +96,8 @@ describe('撮影命令', () => {
     const frames = Array.from({ length: 45 }, (_, i) => ({
       tick: 2 * i, time: i / 30, camera: { frame: 0.17, angle: 22.5 }, weather: 'snow', hero: { screen: { u: 0.5, v: 0.5 } },
     }));
-    const rows = sheetFrames({ kind: 'preview', frames, recipe: { scene: { name: 'duel', light: 'dusk' } }, focus: { tick: 46, type: 'parry' } });
+    const focus = { tick: 46, type: 'parry' };
+    const rows = sheetFrames({ kind: 'preview', frames, recipe: { scene: { name: 'duel', light: 'dusk' } }, focus, events: [focus] });
     expect(rows.filter(r => r.selected)).toHaveLength(8);
     expect(rows[0].selected && rows.at(-1).selected).toBe(true);
     expect(rows[23]).toMatchObject({ selected: true, focus: true, note: expect.stringMatching(/parry.*dusk.*snow.*0\.170/) });
@@ -104,6 +107,35 @@ describe('撮影命令', () => {
     const r = spawnSync(process.execPath, ['tools/capture/cli.mjs', 'find', '--event', 'misspelt'], { encoding: 'utf8' });
     expect(r.status).toBe(1);
     expect(JSON.parse(r.stdout)).toMatchObject({ success: false, error: expect.stringContaining('misspelt') });
+  });
+});
+
+describe('撮影条件の書き出し', () => {
+  async function steps(kind, scene, range, focus) {
+    const output = options(kind, {}, scene);
+    const plan = timings(0, scene, range, output.fps, kind !== 'still', focus);
+    const recipe = { scene, camera: {}, tick: plan.startTick, time: plan.startTick / 60 };
+    const read = vi.spyOn(files, 'readTake').mockReturnValue({ kind, output, plan, recipe, range, focus, expect: {} });
+    try { return (await metadata({ cmd: 'recipe', id: 'test' })).steps; }
+    finally { read.mockRestore(); }
+  }
+
+  it('場面の尺を越えて見つけた出来事も、撮影条件から再び探せる', async () => {
+    const scene = { name: 'late', duration: 0.2, actions: [{ at: 0.5, die: true }] };
+    const focus = { type: 'death', tick: 30, time: 0.5 };
+    const batch = await steps('preview', scene, { event: 'death', before: 0.2, after: 0.3 }, focus);
+    expect(batch).toEqual([
+      { cmd: 'load', scene },
+      { cmd: 'seek', time: 0.5 },
+      expect.objectContaining({ cmd: 'preview', event: 'death', crf: 22 }),
+    ]);
+    validate({ cmd: 'batch', steps: batch });
+  });
+
+  it.each(['still', 'frames'])('%s の条件を JSON に変換せず Node API の batch に渡せる', async kind => {
+    const batch = await steps(kind, { name: 'duel', duration: 1 }, { time: 0 });
+    expect(batch).toHaveLength(2);
+    validate({ cmd: 'batch', steps: batch });
   });
 });
 
@@ -215,6 +247,21 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...base, expect: { minEnemies: 3, minHeight: 0.5, maxOffset: 0.05 } }, [stat]).errors).toHaveLength(3);
   });
 
+  it('撮り直しで指定した弾きの時刻がずれたら、同じ区間に別の弾きがあっても成功や一覧の目印にしない', () => {
+    const focus = { type: 'parry', tick: 60 };
+    const frames = [60, 63].map((tick, index) => ({ ...frame, index, tick, time: tick / 60 }));
+    const take = { ...base, focus, frames, expect: { events: ['parry'] }, events: [{ ...focus, tick: 63 }] };
+    for (const other of [[], [{ ...focus, setup: true }], [{ ...focus, abstract: true }], [{ type: 'hit', tick: 60 }]]) {
+      const replay = { ...take, events: [...other, ...take.events] };
+      expect(evaluate(replay, [stat, stat]).ok).toBe(false);
+      expect(sheetFrames(replay).some(f => f.focus || f.note.includes('parry'))).toBe(false);
+    }
+    const exact = { ...take, events: [focus] };
+    expect(evaluate(exact, [stat, stat]).ok).toBe(true);
+    const skipped = [{ ...frame, tick: 59, time: 59 / 60 }, frames[1]];
+    expect(evaluate({ ...exact, frames: skipped }, [stat, stat]).ok).toBe(false);
+  });
+
   it('題字はフェード中の黒を許し、ロゴが出る時刻の黒・白を失敗にする', () => {
     const title = { ...base, recipe: { scene: { preset: 'title' } } };
     const black = { ...stat, mean: 4, min: 4, max: 4, contrast: 0 };
@@ -239,6 +286,29 @@ describe('画面と映像の検査', () => {
     expect(evaluateComparison({ ...base, kind: 'compare', frames, candidates }, frames.map(() => stat))).toMatchObject({ ok: true, approved: 1 });
     expect(candidates.map(c => c.validation.ok)).toEqual([true, false, false]);
   });
+});
+
+it('告知映像の撮影が起動前に止まっても、依頼した全場面の旧素材が編集に混ざらない', () => {
+  // ブラウザの起動だけ失敗させる。実際の索引には触れない。
+  const dir = join(path, 'trailer'), file = join(dir, 'out', 'sources.json');
+  mkdirSync(join(dir, 'out'), { recursive: true });
+  mkdirSync(join(path, 'capture'));
+  for (const name of ['capture.mjs', 'captions.mjs', 'edits.json']) copyFileSync(join('tools/trailer', name), join(dir, name));
+  copyFileSync('tools/capture/files.mjs', join(path, 'capture/files.mjs'));
+  writeFileSync(join(path, 'capture/api.mjs'), 'export class Studio { static open() { throw new Error("起動を中断") } }');
+  const interrupt = (...args) => {
+    const r = spawnSync(process.execPath, [join(dir, 'capture.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, SEED: '12345' } });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('起動を中断');
+  };
+  const old = { version: 1, seed: 12345, shots: { holy: 'a', gallows: 'b', clash: 'c' } };
+  interrupt('captions');
+  expect(existsSync(file)).toBe(false);
+  writeJson(file, old);
+  interrupt('--preview', 'clash');
+  expect(json(file)).toEqual(old);
+  interrupt('gallows', 'clash');
+  expect(json(file).shots).toEqual({ holy: 'a', gallows: null, clash: null });
 });
 
 it('保存先を分離し、キャッシュ破損・変更時は再利用しない。整理できる対象は指定した試写だけ', () => {

@@ -17,18 +17,20 @@ for (const name of picks) {
   if (!shots.has(name) && name !== 'captions') throw new Error(`edits.json に場面「${name}」がありません`);
 }
 const want = name => !picks.length || picks.includes(name);
+const planned = [...shots].filter(want);
 
 mkdirSync(out, { recursive: true });
 const file = join(out, 'sources.json');
-const old = existsSync(file) && json(file);
+const old = planned.length && existsSync(file) && json(file);
 const sources = old?.seed === seed ? old : { version: 1, seed, shots: {} };
+// 起動や途中の場面で止まっても、まだ撮っていない場面の旧素材を編集に混ぜない。字幕だけなら索引はそのまま。
+if (planned.length) {
+  for (const name of planned) sources.shots[name] = null;
+  writeJson(file, sources);
+}
 const studio = await Studio.open();
 try {
-  for (const name of shots) {
-    if (!want(name)) continue;
-    // 途中で止まったときに以前の素材を使わない。失敗しても撮影済みのファイルは消さない。
-    sources.shots[name] = null;
-    writeJson(file, sources);
+  for (const name of planned) {
     try {
       const scene = sceneOf(name);
       const result = await studio.run(preview

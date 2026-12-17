@@ -1,7 +1,7 @@
 // 実環境で複数回 CLI を起動する試験。プレイヤーのセーブと、他の作業の撮影履歴には触らない。
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -37,6 +37,13 @@ async function until(predicate) {
 
 try {
   const start = performance.now();
+  // 編集のためにディレクトリを移ると、相対指定した連番が見つからなくなる。
+  const editor = mkdtempSync(join(out, 'editor-'));
+  copyFileSync(join(root, 'tools/trailer/make.sh'), join(editor, 'make.sh'));
+  writeFileSync(join(editor, 'compose.py'),
+    'import os, sys\nprint(sys.argv[1], os.path.abspath(os.environ["CAPTURE_OUT"]))\n');
+  const pair = await run('bash', [join(editor, 'make.sh')], { cwd: out, env: { ...env, CAPTURE_OUT: 'test frames' } });
+  assert.deepEqual(pair.stdout.trim().split('\n'), ['steam', 'x'].map(k => k + ' ' + join(out, 'test frames')));
   assert.equal((await cli(['status'])).running, false);
   const first = await cli(['start']);
   assert.equal(first.healthy, true);
@@ -68,6 +75,14 @@ try {
   const unchanged = await cli(['recipe']);
   for (const key of ['scene', 'tick', 'camera']) assert.deepEqual(unchanged[key], beforeFailure[key]);
   assert.equal((await cli(['save', 'after-failure'])).digest, mid.digest);
+  await cli(['camera', '--target', 'enemies', '--angle', '10']);
+  const withEnemies = await cli(['recipe']);
+  await cli(['edit', '--set', '{"enemies":null}'], false);
+  for (const key of ['scene', 'tick', 'camera']) assert.deepEqual((await cli(['recipe']))[key], withEnemies[key]);
+  const search = await cli(['search', '--peak', '--seconds', '0']);
+  const chosenPeak = await cli(['pick', search.candidates[0].id]);
+  assert.deepEqual(chosenPeak.camera, withEnemies.camera);
+  await cli(['restore', 'duel']);
   const end = await cli(['find', '--event', 'parry', '--then', 'hit', '--seconds', '2']);
   assert.equal(end.found.tick, untilParry.tick);
   assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
@@ -101,7 +116,11 @@ try {
   assert.equal(preview.digest, end.endDigest);
   assert.equal(preview.counts.parry, 1);
   assert.deepEqual(json(master.manifest).events, json(preview.manifest).events);
+  assert.deepEqual((await cli(['inspect'])).size, [384, 216]);
+  assert.equal((await cli(['still'])).id, one.id);
+  assert.deepEqual((await cli(['inspect'])).size, [640, 360]);
   const reused = await cli(['preview', ...args, '--fps', '15', '--angle', '22.5']);
+  assert.deepEqual((await cli(['inspect'])).size, [384, 216]);
   assert.equal(reused.cacheHit, true);
   assert.equal(reused.id, preview.id);
   writeFileSync(preview.output, backup.subarray(0, 12));
@@ -146,6 +165,12 @@ try {
   assert.equal(restored.same, true);
   assert.equal(restored.digest, mid.digest);
   await cli(['stop']);
+  // reset はブラウザの再起動にも制限時間を適用する。
+  env.CAPTURE_TIMEOUT_MS = '30';
+  await cli(['start']);
+  assert.match((await cli(['reset'], false)).error, /制限時間/);
+  await until(s => !s.running);
+  env.CAPTURE_TIMEOUT_MS = '300000';
   const solo = await cli(['--once', 'load', 'parry']);
   assert.equal(solo.scene.name, 'parry');
   assert.equal((await cli(['status'])).running, false);

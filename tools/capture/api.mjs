@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Runtime } from './runtime.mjs';
 import { cameraArgs, describe, subset, validate } from './commands.mjs';
 import { cacheInfo, hash, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
-import { bookmark, checkEvent, compare, find, locate, search, survey, visit } from './explore.mjs';
+import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
 import { HZ, matchEvents, options, range, schedule, summarize, ticks } from './plan.mjs';
 import { record } from './record.mjs';
 import { verify } from './verify.mjs';
@@ -84,13 +84,14 @@ export function recapture(take, args) {
 function exportRecipe(id) {
   const take = readTake(id);
   if (!take.range || !take.plan) throw new Error('区間情報のある画像や動画の ID を指定してください');
-  const { width, height, fx, hud, fps } = take.output;
-  // 標準出力をそのままファイルに入れて、別のセッションや作業ツリーで batch に渡せる。
-  return { steps: [
-    { cmd: 'load', scene: take.recipe.scene },
-    { cmd: take.kind, camera: take.recipe.camera, size: `${width}x${height}`, fx, hud, fps, crf: take.output.crf,
-      ...take.range, expect: take.expect },
-  ] };
+  const { width, height, fx, hud, fps, crf } = take.output;
+  const { scene, camera } = take.recipe;
+  const steps = [{ cmd: 'load', scene }];
+  // advance や find で既定の尺を越えたときは、出来事を再び探せる時点まで履歴を作る。
+  if (take.focus?.tick > ticks(scene.duration)) steps.push({ cmd: 'seek', time: take.focus.tick / HZ });
+  steps.push({ cmd: take.kind, camera, size: `${width}x${height}`, fx, hud, fps,
+    ...(crf != null && { crf }), ...take.range, expect: take.expect });
+  return { steps };
 }
 
 async function restore(rt, saved, key) {
@@ -107,13 +108,13 @@ async function restore(rt, saved, key) {
     same: digest ? actual === digest : undefined, digest: actual, restoreMs: performance.now() - start };
 }
 
-export function metadata(args) {
+export async function metadata(args, signal) {
   switch (args.cmd) {
     case 'scenes': return args.scene ? describe(args) : { scenes: scenes() };
     case 'help': return describe(args);
     case 'recipe': return args.id ? exportRecipe(args.id) : undefined;
     case 'verify': {
-      const result = verify(args.id);
+      const result = await verify(args.id, signal);
       return { success: result.ok, ...result };
     }
     case 'analyze': {
@@ -151,7 +152,7 @@ export class Studio {
 
   async #execute(args) {
     const rt = this.runtime;
-    const local = metadata(args);
+    const local = await metadata(args, rt.signal);
     if (local) return local;
     const { cmd } = args;
     switch (cmd) {
@@ -219,7 +220,8 @@ export class Studio {
     }
     let load;
     const source = args.scene ?? args.scenes?.[0];
-    const auto = ['survey', 'benchmark'].includes(cmd) && !(await rt.call('info')).scene;
+    const auto = source == null && cmd !== 'edit' && (args.seed != null || args.set || ['survey', 'benchmark'].includes(cmd))
+      && !(await rt.call('info')).scene;
     if (source != null || args.seed != null || args.set || cmd === 'load' || auto) {
       const current = source == null && cmd !== 'load' && !auto && await rt.call('recipe');
       const base = source != null ? sceneOf(source) : current ? current.scene :
@@ -227,13 +229,7 @@ export class Studio {
       const scene = merge(base, args.set ?? {});
       if (args.seed != null) scene.seed = args.seed;
       const previousBase = current && await rt.call('baseCamera');
-      load = await rt.call('load', scene);
-      // 手動で変えた画角は基準の同じ場面だけで引き継ぎ、別の橋や尺に前の座標とキーを持ち込まない。
-      if (current && !Object.hasOwn(args.set ?? {}, 'camera') && current.scene.seed === scene.seed &&
-          hash(previousBase) === hash(load.camera) && hash(current.camera) !== hash(load.camera)) {
-        await rt.call('setCamera', current.camera, true);
-        load.camera = current.camera;
-      }
+      load = await loadVariant(rt, scene, args.set, current, previousBase);
       if (cmd === 'load' || cmd === 'edit') return load;
     }
     const recipe = await rt.call('recipe');

@@ -21,7 +21,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { captureHit, damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -2135,7 +2135,7 @@ export function tierUp(g: Game, b: Building): void {
 }
 
 /** 建物が建った。 */
-export function completed(g: Game, b: Building, r: Resident | null): void {
+export function completed(g: Game, b: Building, r: Resident | null, numeric?: boolean): void {
   g.navDirty = true;
   b.builtDay ??= g.clock.day;
   Village.kindle(g, b);
@@ -2150,8 +2150,10 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   }
   const rose = Village.noteStage(g, s);
   if (import.meta.env?.DEV) {
-    g.onCapture?.({ type: 'built', x: b.x, y: b.y, kind: b.type, actor: r?.id, target: b.id, sid: s.id, abstract: !r });
-    if (rose != null && before >= 0) g.onCapture?.({ type: 'stage', x: s.x, y: s.y, stage: rose + 1, sid: s.id, abstract: !r });
+    // 撮影で完成時刻を指定した場合も、数値で進む遠方の集落と同じく作業者がいない。
+    const abstract = numeric ?? !r;
+    g.onCapture?.({ type: 'built', x: b.x, y: b.y, kind: b.type, actor: r?.id, target: b.id, sid: s.id, abstract });
+    if (rose != null && before >= 0) g.onCapture?.({ type: 'stage', x: s.x, y: s.y, stage: rose + 1, sid: s.id, abstract });
   }
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
@@ -2336,9 +2338,8 @@ function swingOn(g: Game, r: Resident, foe: Game['undead'][number], dt: number, 
   r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
   r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
   if (reach && dist(r.x, r.y, foe.x, foe.y) < 32 + st.range) {
-    const hp = import.meta.env?.DEV ? foe.hp : 0;
+    if (import.meta.env?.DEV && g.onCapture) g.captureImpact = { type: 'residentHit', actor: r.id };
     strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
-    if (import.meta.env?.DEV) g.onCapture?.({ type: 'residentHit', actor: r.id, target: foe.id, kind: foe.kind, x: foe.x, y: foe.y, damage: hp - foe.hp });
     practice(g, r, 'fight', 1);
   }
 }
@@ -2398,6 +2399,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
   if (how.torch != null) dmg *= torchBlow(foe, how.torch);
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg, guardMul);
   else if (guardsFrom(foe, a + Math.PI)) {
+    if (import.meta.env?.DEV && g.captureImpact) captureHit(g, foe, 0);
     foe.guard -= dmg * guardMul * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = hit.broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（誰が崩しても同じ）
@@ -3408,9 +3410,11 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   if (body && s) s.knightGoneDay = g.clock.day;
   // 主人公の一生は、ここで閉じる（§26 C）。
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
-  else if (import.meta.env?.DEV) {
-    const at = numeric && s ? s : r;
-    g.onCapture?.({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract: numeric });
+  else if (import.meta.env?.DEV && g.onCapture) {
+    // 飢えや老衰は遠くの集落でも同じ die を通る。止まっている住民の最後の座標を撮影場所にしない。
+    const abstract = numeric || (!!s && !r.trip && (!g.detailed.has(s.id) || (r.role != null && !Holy.live(g, r))));
+    const at = abstract && s ? s : r;
+    g.onCapture({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract });
   }
   if (s) g.checkFall(s);
 }

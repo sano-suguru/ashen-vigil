@@ -89,10 +89,10 @@ export function saveImage(take, name, data) {
   take.files.push({ name, hash: hash(data), bytes: data.length });
 }
 
-export function inspectMedia(take) {
+export async function inspectMedia(take, signal) {
   const start = performance.now();
   const sheet = take.frames.length > 1;
-  const stats = analyze(take, sheet);
+  const stats = await analyze(take, sheet, signal);
   if (sheet) {
     take.sheet = 'sheet.png';
     take.files.push(fileInfo(take.dir, take.sheet));
@@ -108,7 +108,11 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
   const platform = video ? rt.moviePlatform() : rt.platform;
   const key = hash({ source: rt.version, platform, kind, recipe, plan, output, expect, range, focus });
   const existing = !fresh && cached(key);
-  if (existing) return summary(existing, true);
+  if (existing) {
+    // 続けて inspect や find --peak を使う時も撮り直した場合と同じ画角にする。
+    await rt.configure({ ...output, hud: false });
+    return summary(existing, true);
+  }
 
   const take = { ...createTake(kind), source: rt.version, platform, key, recipe, plan, output, expect, range, focus, replayOf, expectedDigest,
     files: [], frames: [], timing: startTiming() };
@@ -143,7 +147,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     timing.steps += end.steps;
     take.digest = await rt.call('digest');
     take.events = (await rt.call('events')).filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
-    take.validation = evaluate(take, inspectMedia(take));
+    take.validation = evaluate(take, await inspectMedia(take, rt.signal));
     if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');
     timing.totalMs = performance.now() - start;
     finishTake(take, key);

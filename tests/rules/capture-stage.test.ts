@@ -197,6 +197,42 @@ describe('撮影用の場面', () => {
 });
 
 describe('撮影時の配置と所属', () => {
+  test('荷車を集落と逆に向けると、最初のコマから引き手がその前に並ぶ', () => {
+    const g = newGame();
+    new Timeline(g, {
+      name: '荷車', duration: 1, clearEnemies: true,
+      enemies: { kinds: ['cart'], x: g.home.x + 100, y: g.home.y, facing: 0 },
+    });
+    const cart = g.undead.find(u => u.kind === 'cart')!;
+    expect(cart).toMatchObject({ cartA: 0, heading: 0 });
+    const pullers = g.undead.filter(u => u.hitch === cart.id);
+    expect(pullers).toHaveLength(2);
+    expect(pullers.every(u => u.x > cart.x && u.heading === 0)).toBe(true);
+  });
+
+  test('所属集落から離れていても、弔い鐘と護衛が指定した地点に現れる', () => {
+    const g = newGame(), gate = g.settlement(1)!.gates[0];
+    new Timeline(g, {
+      name: '遠方の鐘', duration: 1, place: { x: gate.x, y: gate.y }, clearEnemies: true,
+      enemies: { kinds: ['bell'], distance: 0 },
+    });
+    const { x, y } = g.body;
+    expect(g.undead.find(u => u.kind === 'bell')).toMatchObject({ x, y, sid: g.homeSid });
+    const guards = g.undead.filter(u => u.kind === 'zombie');
+    expect(guards).toHaveLength(3);
+    for (const u of guards) expect(u).toMatchObject({ sid: g.homeSid, anchor: { x, y } });
+  });
+
+  test('撮影中の操作で家が完成した時刻を、遠方の集落の数値処理と区別して探せる', () => {
+    const t = new Timeline(newGame(), {
+      name: '家の完成', duration: 1, preset: 'siege', settlement: 1,
+      actions: [{ at: 0.1, building: { build: 'house', op: 'complete' } }],
+    });
+    advance(t, 6);
+    const built = t.state.events.find(e => e.type === 'built' && !e.setup && !e.abstract);
+    expect(built).toMatchObject({ tick: 6, kind: 'house', sid: 1 });
+  });
+
   test('離れた集落の司祭も配置直後から弔いを続けて埋葬する', () => {
     const g = newGame(), s = g.settlement(1)!;
     expect(g.detailed.has(s.id)).toBe(false);

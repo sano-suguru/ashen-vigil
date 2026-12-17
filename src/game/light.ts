@@ -146,13 +146,17 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
-/** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
-export function lightSources(g: Game, rule = false): LightSource[] {
+/** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。撮影の画角は描画にだけ使う。 */
+export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: number; x1: number; y1: number }): LightSource[] {
   const L = g.lights;
+  // 同じ瞬間を別の角度から撮る。主人公のまわりの作り置きは読まず、書き換えない。
+  const view = import.meta.env?.DEV && !rule ? shot : undefined;
   const c = rule ? L.rule : L.view;
   const f = rule ? L.ruleFrame : L.frame;
-  if (c.frame === f) return c.out;
-  c.frame = f;
+  if (!view) {
+    if (c.frame === f) return c.out;
+    c.frame = f;
+  }
   const reach = rule ? RULE_REACH : VIEW_REACH;
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
@@ -166,7 +170,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
-  const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
+  const near = view
+    ? (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1
+    : (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
@@ -296,7 +302,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     const k = 1 - 0.25 * wet;
     for (const l of out) if (l.fire) { l.r *= k; l.power *= k; }
   }
-  c.out = out;
+  if (!view) c.out = out;
   return out;
 }
 

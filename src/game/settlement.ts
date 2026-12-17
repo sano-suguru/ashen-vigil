@@ -466,7 +466,7 @@ export function fall(g: Game, s: Settlement): void {
   if (s.fallen) return;
   s.fallen = true;
   s.fallenDay = g.clock.day;
-  if (import.meta.env?.DEV) g.onCapture?.({ type: 'fall', x: s.x, y: s.y, sid: s.id });
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'fall', x: s.x, y: s.y, sid: s.id, abstract: !g.detailed.has(s.id) });
   // 最後の記録（設計書 §19）：誰がいつ死んだか、最後に死んだのは誰か。
   const dead = g.residents.filter((r) => !r.alive && (r.sid === s.id || r.restSid === s.id)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
   const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text === `${s.name}が落ちる最後の夜に逃げ延びた。`)).map((r) => r.name);

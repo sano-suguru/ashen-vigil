@@ -51,8 +51,7 @@ async function execute(command) {
   }
   busy = command.cmd;
   clearTimeout(idle);
-  let timer;
-  try {
+  async function run() {
     if ((command.cmd === 'reset' || !studio?.runtime.healthy) && studio?.runtime.version !== sourceVersion()) throw new Error('ゲーム・アセット・撮影コードが変更されました。start で新しい版を起動して restore してください');
     if (command.cmd === 'reset') {
       await reset();
@@ -62,15 +61,19 @@ async function execute(command) {
       await reset();
       if (!command.scene && !['load', 'restore', 'pick', 'replay'].includes(command.cmd)) throw new Error('ブラウザを再起動しました。load か restore で場面を開いてください');
     }
+    const result = await studio.run(command);
+    last = await studio.run({ cmd: 'status' });
+    return result;
+  }
+  let timer;
+  try {
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => {
         void stop();
         reject(new Error('命令の制限時間を超えたため終了しました。start で再起動し、区間を短くしてください'));
       }, maxMs);
     });
-    const result = await Promise.race([studio.run(command), timeout]);
-    last = await studio.run({ cmd: 'status' });
-    return result;
+    return await Promise.race([run(), timeout]);
   } finally {
     clearTimeout(timer);
     busy = null;

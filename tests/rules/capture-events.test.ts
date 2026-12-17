@@ -92,6 +92,49 @@ describe('撮影中の戦い', () => {
     expect(log.filter((e) => e.type === 'arrowHit')).toMatchObject(connect ? [{ actor: g.heroRid, target: u.id }] : []);
   });
 
+  test.each([false, true])('主人公の射撃は同じ更新での撃破より先に命中を記録する（石 %s）', (stone) => {
+    const g = newGame(), k = g.body;
+    const u = g.spawnUndead('zombie', k.x + 40, k.y, -1);
+    u.hp = 1;
+    g.heroShots.push({ x: u.x, y: u.y, uid: u.id, rid: g.heroRid, t: STEP, dmg: 50, stone });
+    const log = observe(g);
+    Body.update(g, STEP, idle(g));
+    expect(log).toMatchObject([
+      { type: stone ? 'stoneHit' : 'arrowHit', target: u.id, actor: g.heroRid, damage: 1 },
+      { type: 'kill', target: u.id },
+    ]);
+  });
+
+  test('見張りの一突きも、同じ敵への命中・撃破の順で記録する', () => {
+    const g = newGame(), s = g.home;
+    noRaids(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const r = g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y);
+    Object.assign(r, Residents.postOf(g, s, r));
+    r.attackT = 1;
+    const u = g.spawnUndead('zombie', r.x + 1, r.y, -1);
+    u.hp = 1;
+    const log = observe(g);
+    Residents.update(g, STEP);
+    expect(log.filter(e => e.target === u.id)).toMatchObject([
+      { type: 'residentHit', target: u.id, actor: r.id, damage: 1 },
+      { type: 'kill', target: u.id },
+    ]);
+  });
+
+  test('盾で受けた矢の傷は 0 で、次の打撃を矢の命中に含めない', () => {
+    const g = newGame(), k = g.body;
+    const u = g.spawnUndead('skeleton', k.x + 40, k.y, -1);
+    u.heading = Math.PI;
+    u.guard = 100;
+    g.heroShots.push({ x: u.x, y: u.y, fx: k.x, fy: k.y, uid: u.id, rid: g.heroRid, t: STEP, dmg: 10, stone: false });
+    const log = observe(g);
+    Body.update(g, STEP, idle(g));
+    Undead.damageUndead(g, u, 1, 0, 0);
+    expect(log).toMatchObject([{ type: 'arrowHit', target: u.id, actor: g.heroRid, damage: 0 }]);
+  });
+
   test('夜の門の破壊と、敵が実際に柵の内へ踏み込んだ一歩を分ける', () => {
     const g = newGame(), s = fencedOf(g);
     noRaids(g);
@@ -127,6 +170,27 @@ describe('撮影中の戦い', () => {
 });
 
 describe('撮影中の暮らし', () => {
+  test('遠くの住民の餓死は、目の前の出来事と区別して集落の座標で記録する', () => {
+    const g = newGame();
+    const s = g.settlements.find(o => !o.holy && !o.fallen && !g.detailed.has(o.id) && g.rOf(o).length > 1)!;
+    const r = g.rOf(s).find(o => !o.trip)!;
+    r.satiety = 0;
+    r.hp = 0.01;
+    const log = observe(g);
+    Life.abstractTick(g, s, 1);
+    expect(log.find(e => e.type === 'residentDeath' && e.actor === r.id)).toMatchObject({
+      sid: s.id, x: s.x, y: s.y, abstract: true,
+    });
+  });
+
+  test('遠くの集落の陥落は、目の前の出来事と区別する', () => {
+    const g = newGame();
+    const s = g.settlements.find(o => !o.holy && !o.fallen && !g.detailed.has(o.id))!;
+    const log = observe(g);
+    Places.fall(g, s);
+    expect(log.find(e => e.type === 'fall' && e.sid === s.id)).toMatchObject({ abstract: true });
+  });
+
   test('建物ごとの完成と、集落ごとに一度の段階上昇・陥落とを分ける', () => {
     const g = newGame(), s = fencedOf(g);
     const gate = g.bOf(s).find((b) => isGate(b.type) && b.progress >= 1)!;

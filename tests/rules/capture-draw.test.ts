@@ -1,18 +1,98 @@
 // 撮影の一枚目で待つものと、再撮影へ持ち越すもの。画素は実際の WebGL の試写でも確かめる。
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { restore, snapshot } from '../../src/capture/checkpoint';
 import { CaptureDraw, sameGround } from '../../src/capture/draw';
+import { lightSources } from '../../src/game/light';
+import { dayLen } from '../../src/game/time';
 import { Camera } from '../../src/render/camera';
 import { Drift } from '../../src/render/drift';
 import { CHUNK, Ground } from '../../src/render/ground';
 import { GroundGL } from '../../src/render/groundgl';
-import type { Target } from '../../src/render/post';
+import { Post, type Target } from '../../src/render/post';
+import { resetBakes } from '../../src/render/stack';
 import { SteadyFacing } from '../../src/render/facing';
 import { SnowPrints } from '../../src/render/prints';
 import { Renderer, type FrameControl } from '../../src/render/renderer';
 import type { Scene } from '../../src/render/scene';
 import type { World } from '../../src/world/world';
+import { B_HIGH, B_SWAMP } from '../../src/world/terrain';
 import { newGame } from '../helpers/game';
+
+// 演出を更新・保存する所まで動かす。画面と文字の用意だけを省く。
+function withoutScreen() {
+  const canvas = { style: {} } as HTMLCanvasElement;
+  const post = vi.spyOn(Post, 'create').mockReturnValue({
+    canvas, scene: { batch: {}, flush() {} }, resize() {},
+  } as unknown as Post);
+  vi.stubGlobal('window', { innerWidth: 640, innerHeight: 360, devicePixelRatio: 1 });
+  try {
+    const r = new Renderer(canvas);
+    r['control'] = { random: () => 0.5, reuseGround: false };
+    return r;
+  } finally {
+    post.mockRestore();
+    vi.unstubAllGlobals();
+    resetBakes();
+  }
+}
+
+test('篝火が消え柵が倒れた直後の写しでも、同じ刻みに地面の雪が変わる', () => {
+  const g = newGame(), r = withoutScreen();
+  const b = { ...g.buildings[0], broken: false, progress: 1, variant: 0 };
+  g.buildings = [{ ...b, id: 1, type: 'brazier', unlit: false }, { ...b, id: 2, type: 'palisade' }];
+  const step = () => r['warmSpots'](g, 3);
+  step();
+  g.buildings[0].unlit = g.buildings[1].broken = true;
+  for (let i = 0; i < 8; i++) step();
+  const resume = r['saveMotion'](g);
+  const changes = () => Array.from({ length: 32 }, () => {
+    step();
+    return [r['warmList'].length, r['shadeList'].length];
+  });
+  const first = changes();
+  expect(first[0]).toEqual([1, 1]);
+  expect(first.at(-1)).toEqual([0, 0]);
+  for (let i = 0; i < 2; i++) {
+    // setWorld が撮影を再開する前に、現在の建物で雪の状態を作り直す。
+    r['warmQuick'] = r['warmKey'] = '';
+    step();
+    resume(g);
+    expect(changes()).toEqual(first);
+  }
+});
+
+test('夜に主人公から離れた広角の端にも灯りがあり、通常の灯りと死霊の判定には持ち込まない', () => {
+  const g = newGame(), r = withoutScreen();
+  const chapel = g.bOf(g.home).find(b => b.type === 'chapel')!;
+  g.clock.t = dayLen(g.cal, g.clock.day) + 50;
+  g.body.x = chapel.x + 4000;
+  const door = (l: { x: number; y: number }) => l.x === chapel.doorX && l.y === chapel.doorY - 6;
+  const view = lightSources(g), rule = lightSources(g, true);
+  expect(view.some(door)).toBe(false);
+  expect(rule.some(door)).toBe(false);
+  Object.assign(r.cam, { x: chapel.x + 1500, y: chapel.y, angle: 0, zoom: 0.18 });
+  expect(r['lightsOf'](g).some(door)).toBe(true);
+  r.cam.x = g.body.x;
+  expect(r['lightsOf'](g).some(door)).toBe(false);
+  r['control'] = undefined;
+  r.cam.x = chapel.x;
+  expect(r['lightsOf'](g)).toBe(view);
+  expect(lightSources(g, true)).toBe(rule);
+});
+
+test('撮影の初めからカメラの土地の霧になり、時刻を演出しても足跡は本来の経過で進む', () => {
+  const g = newGame(), r = withoutScreen();
+  r.cam.x = g.body.x + 2500;
+  g.world.biomeAt = x => x === g.body.x ? B_HIGH : B_SWAMP;
+  g.clock.t = dayLen(g.cal, g.clock.day) + 50;
+  r['advanceSky'](g, 0, 0, false, 12);
+  expect(r['atmo'].fog).toBeCloseTo(1.8);
+  r['advanceSky'](g, 1 / 60, 1 / 60, false, 13);
+  expect(r['printGameDt']).toBe(1);
+  r['control'] = undefined;
+  r['updateAtmo'](g, Infinity);
+  expect(r['atmo'].fog).toBeCloseTo(0.75);
+});
 
 test('戻った時の地面は同じ写しからだけ再利用し、見える範囲は変更したコマで焼き終える', () => {
   const game = newGame(), w = game.world, point = snapshot(game);

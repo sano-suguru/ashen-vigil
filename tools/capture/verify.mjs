@@ -1,5 +1,6 @@
 // カメラの投影と画像からの推定を分ける。警告の件数で迫力や美しさの順は決めない。
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileHash, mediaPath, readTake } from './files.mjs';
@@ -7,10 +8,16 @@ import { ticks } from './plan.mjs';
 
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
+// 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
+function focusIndex({ focus, events, frames }) {
+  if (!focus || !events.some(e => !e.setup && !e.abstract && e.type === focus.type && e.tick === focus.tick)) return -1;
+  return frames.findIndex(f => f.tick === focus.tick);
+}
+
 /** 出来事を指定した試写では、等間隔の抜粋がちょうど瞬間を飛ばしても必ず一覧に残す。 */
 export function sheetFrames(take) {
   const frames = take.frames;
-  const index = !take.focus ? -1 : frames.findIndex(f => f.tick === take.focus.tick);
+  const index = focusIndex(take);
   const selected = new Set();
   if (frames.length > 8 && (['preview', 'render', 'frames'].includes(take.kind) || frames.length > 100)) {
     for (let i = 0; i < 8; i++) selected.add(Math.round(i * (frames.length - 1) / 7));
@@ -33,17 +40,24 @@ export function sheetFrames(take) {
   });
 }
 
-export function analyze(take, makeSheet) {
+const run = promisify(execFile);
+
+export async function analyze(take, makeSheet, signal) {
   const { width, height, fps } = take.output;
   const frames = sheetFrames(take);
   const files = take.files.filter(f => f.name !== 'sheet.png').map(f => mediaPath(take.dir, f.name));
   const sheet = makeSheet ? join(take.dir, 'sheet.png') : undefined;
-  const result = spawnSync('python3', [join(import.meta.dirname, 'analyze.py')], {
-    input: JSON.stringify({ width, height, fps, frames, files, sheet }), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300000,
+  // 復号を待つ間も status に応答し、撮影環境を終了したら検査も止める。
+  const result = run('python3', [join(import.meta.dirname, 'analyze.py')], {
+    encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300000, signal,
   });
-  if (result.error) throw result.error;
-  if (result.status) throw new Error(result.stderr.trim() || '映像を検査できません。Python、Pillow、ffmpeg、ffprobe を確認してください');
-  return JSON.parse(result.stdout);
+  // 検査側が先に失敗した場合、書き込み口の切断よりも終了理由を報告する。
+  result.child.stdin.on('error', () => {});
+  result.child.stdin.end(JSON.stringify({ width, height, fps, frames, files, sheet }));
+  try { return JSON.parse((await result).stdout); }
+  catch (e) {
+    throw new Error(e.stderr?.trim() || `映像を検査できません。Python、Pillow、ffmpeg、ffprobe を確認してください。 ${e.message}`);
+  }
 }
 
 export function evaluate(take, stats) {
@@ -93,7 +107,11 @@ export function evaluate(take, stats) {
     }
   }
   const distinct = events.filter(e => !e.abstract && !e.setup);
+  if (take.focus && focusIndex(take) < 0) {
+    add(errors, `指定の tick ${take.focus.tick} に ${take.focus.type} が写っていません。find で時刻を調べ直してください`);
+  }
   for (const name of expect.events ?? []) {
+    if (name === take.focus?.type) continue;
     if (!distinct.some(e => e.type === name)) add(errors, `撮影区間に ${name} がありません。find で時刻を調べてください`);
   }
   if (expect.alive === true && distinct.some(e => e.type === 'death')) add(errors, '撮影区間で主人公が死亡しました');
@@ -120,14 +138,14 @@ export function evaluateComparison(take, stats) {
   return { ok: !!approved, approved, errors: approved ? [] : ['条件を満たす候補がありません'], warnings: [] };
 }
 
-export function verify(id) {
+export async function verify(id, signal) {
   const take = readTake(id);
   if (!take.files?.length || !take.frames?.length) throw new Error('静止画・比較画像・動画の ID を指定してください');
   for (const f of take.files) {
     const { hash, bytes } = fileInfo(take.dir, f.name);
     if (hash !== f.hash || bytes !== f.bytes) throw new Error(`${f.name} が保存時と異なります。--fresh で撮り直してください`);
   }
-  const stats = analyze(take, false);
+  const stats = await analyze(take, false, signal);
   const result = take.kind === 'compare' ? evaluateComparison(take, stats) : evaluate(take, stats);
   return { id, count: stats.length, ...result };
 }

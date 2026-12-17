@@ -16,6 +16,23 @@ export async function visit(rt, recipe) {
   return rt.call('seek', recipe.tick);
 }
 
+// 時刻や装備だけを変えた時には、調整済みのカメラで探索・撮影を続ける。
+// 別の世界や、尺の変更で基本のキーが変わった場面には前の座標を持ち込まない。
+export async function loadVariant(rt, scene, patch, previous, base) {
+  const loaded = await rt.call('load', scene);
+  if (!previous || Object.hasOwn(patch ?? {}, 'camera') ||
+      (previous.scene.seed ?? 12345) !== (scene.seed ?? 12345) ||
+      hash(base) !== hash(loaded.camera) || hash(previous.camera) === hash(loaded.camera)) return loaded;
+  try {
+    await rt.call('setCamera', previous.camera, true);
+    return { ...loaded, camera: previous.camera };
+  } catch (error) {
+    // 場面が作れても、前の追従先が消えることがある。編集前の時点を失わない。
+    await visit(rt, previous);
+    throw error;
+  }
+}
+
 export async function bookmark(rt, work) {
   const previous = await rt.call('save', '@return');
   try { return await work(); }
@@ -70,7 +87,8 @@ export async function find(rt, args) {
 }
 
 export async function search(rt, args) {
-  const { scene } = await rt.call('recipe');
+  const previous = await rt.call('recipe'), base = await rt.call('baseCamera');
+  const { scene } = previous;
   const take = { ...createTake('search'), source: rt.version, query: args, candidates: [] };
   const variants = args.variants ?? [{}], seeds = args.seeds ?? [scene.seed ?? 12345];
   const tries = range(args.tries ?? Math.min(variants.length * seeds.length, 100), 'tries', 1, 100, true);
@@ -83,7 +101,7 @@ export async function search(rt, args) {
       const variant = merge({ ...scene, seed }, patch);
       await rt.call('validate', variant);
       try {
-        await rt.call('load', variant);
+        await loadVariant(rt, variant, patch, previous, base);
         const result = await simulate(rt, args, deadline);
         take.candidates.push({ id, seed: variant.seed, patch, ...result });
         if (result.timedOut) { timedOut = true; break; }
@@ -165,7 +183,7 @@ export async function compare(rt, args, places) {
     finishTake(take);
     return { success: false, id: take.id, omitted: take.omitted, error: `どの候補にも ${args.event} がありません。search で条件を探してください` };
   }
-  const stats = inspectMedia(take);
+  const stats = await inspectMedia(take, rt.signal);
   for (const [i, c] of take.candidates.entries()) {
     const { heroVisible, visibleEnemies, camera } = take.frames[i];
     const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible alive minEnemies maxOffset minHeight unobstructed'), ...args.expect };

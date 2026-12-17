@@ -389,7 +389,7 @@ const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520,
 export interface FrameControl {
   random: () => number;
   reuseGround: boolean;
-  step?: (time: number, dt: number) => void;
+  step?: (time: number, dt: number, clockT?: number) => void;
   save?: () => (next: Game) => void;
 }
 
@@ -639,11 +639,14 @@ export class Renderer {
         fallAt: this.fallAt, fallSets: this.fallSets, fallPieces: this.fallPieces, builtAt: this.builtAt, lapseLook: this.lapseLook,
       });
       const sky = this.clouds.motion(), wind = structuredClone(this.wind), birds = structuredClone(this.birds);
+      // 建物が変わってから雪が変わるまでの間合いも戻す。並びと陰の形は作り直すまで不変で、世界を参照しない。
+      const snow = { warmKey: this.warmKey, warmQuick: this.warmQuick, warmTick: this.warmTick,
+        warmList: this.warmList, shadeList: this.shadeList };
       const actors = walkers(g), steps = this.prints.motion(actors), facing = this.facing.motion(actors);
       const river = this.drift.motion(), sites = new Set(this.sites.keys());
       const width = this.canvas.width, height = this.canvas.height;
       return (next) => {
-        Object.assign(this, structuredClone(state));
+        Object.assign(this, structuredClone(state), snow);
         Object.assign(this.clouds, sky);
         Object.assign(this.wind, wind);
         Object.assign(this.birds, structuredClone(birds));
@@ -719,7 +722,7 @@ export class Renderer {
       this.motes = []; this.rainDrops = []; this.snowFlakes = [];
       this.now = this.lastTime = this.peckT = this.printClock = this.printGameDt = 0;
       this.atmo = { fog: 1, dark: 0, green: 0, haze: 0 };
-      this.updateAtmo(g, Infinity); // 撮影開始時点でその土地の空気に合わせる
+      this.warmList = NO_WARM; this.shadeList = NO_SHADE; this.warmTick = 0;
       this.buildStamp = 0;
       this.lapseLook = false;
       this.ground = new Ground(g.world, this.post, control.reuseGround ? previous ?? undefined : undefined);
@@ -773,11 +776,11 @@ export class Renderer {
 
     if (import.meta.env?.DEV && control) {
       control.save = () => this.saveMotion(g);
-      control.step = (time, dt) => {
+      control.step = (time, dt, clockT) => {
         nextLightFrame(g);
         this.syncPads(g);
         this.lastTime = time - dt;
-        this.advanceSky(g, dt, time);
+        this.advanceSky(g, dt, time, false, clockT);
         const view = this.cam.viewRect(120), snow = snowStep(g.cal, g.clock.day);
         if (snow) this.warmSpots(g, snow);
         this.advanceDrift(g, dt, view, seasonOf(g.cal, g.clock.day));
@@ -897,7 +900,7 @@ export class Renderer {
     return this.dpr;
   }
 
-  private advanceSky(g: Game, dt: number, time: number, frozen = false): number {
+  private advanceSky(g: Game, dt: number, time: number, frozen = false, clockT = g.clock.t): number {
     const realDt = Math.min(0.05, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.now = time;
@@ -907,8 +910,9 @@ export class Renderer {
     if (!this.scenery && !frozen) {
       // 日をまたいだ時は、前の日の残りを足す。二日以上進んだ時は、測るまでもなく早送り。
       const pd = this.printDay, days = g.clock.day - pd;
-      this.printGameDt = days > 1 ? Infinity : g.clock.t - this.printT + (days === 1 ? dayLen(g.cal, pd) + nightLen(g.cal, pd) : 0);
-      this.printDay = g.clock.day; this.printT = g.clock.t;
+      // 撮影で光の時刻だけを変えても、足跡にはゲームで流れた時間を使う。
+      this.printGameDt = days > 1 ? Infinity : clockT - this.printT + (days === 1 ? dayLen(g.cal, pd) + nightLen(g.cal, pd) : 0);
+      this.printDay = g.clock.day; this.printT = clockT;
     }
     const wxw = (this.wxw = Wx.weights(g));
     let dk = darkness(g.cal, g.clock);
@@ -931,7 +935,8 @@ export class Renderer {
       if (dimDoor && !far && this.litHomes.size) this.frameLights = this.frameLights.map(l => l.homeId == null ? l : { ...l, r: l.r * (1 - 0.22 * dimDoor) });
     }
     if (!frozen) {
-      this.updateAtmo(g, realDt);
+      // 撮影の最初の画角は setWorld の後で決まる。最初の一枚からその土地の霧にする。
+      this.updateAtmo(g, import.meta.env?.DEV && this.control && time === 0 ? Infinity : realDt);
       this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
     }
     {
@@ -1155,9 +1160,9 @@ export class Renderer {
     cam.zoom = zoom0;
   }
 
-  /** 主人公のいる土地の空気を、ゆっくり移り変わらせる。 */
+  /** 主人公のいる土地（撮影では画面中央）の空気を、ゆっくり移り変わらせる。 */
   private updateAtmo(g: Game, dt: number): void {
-    const k = g.body;
+    const k = import.meta.env?.DEV && this.control ? this.cam : g.body;
     const b = g.world.biomeAt(k.x, k.y);
     const want = { fog: 1, dark: 0, green: 0, haze: 0 };
     if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
@@ -3285,7 +3290,8 @@ export class Renderer {
 
   /** 描く灯り。人を描かない早送りの景色では、人の持つ灯り（松明）を灯さない。 */
   private lightsOf(g: Game): LightSource[] {
-    const all = lightSources(g);
+    // 遠景でも、高い所の火や画面の外から届く光まで拾う。
+    const all = import.meta.env?.DEV && this.control ? lightSources(g, false, this.cam.viewRect(400)) : lightSources(g);
     if (g.flowing?.between || this.scenery) {
       return all.filter((l) => !l.person);
     }

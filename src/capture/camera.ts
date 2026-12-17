@@ -240,7 +240,8 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
     throw new Error(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。途中で出現する対象は、出現時刻にキーを置き、次のキーで target を指定します。`);
   }
   const lag = cameraLag(spec);
-  const k = lag && previous && time >= previous.time ? 1 - Math.exp(-(time - previous.time) / lag) : 1;
+  // 追従先を見失うと直前の位置が補間の始点になる。復元したコマで二度目の補間をしない。
+  const k = previous?.time === time ? 0 : lag && previous && time > previous.time ? 1 - Math.exp(-(time - previous.time) / lag) : 1;
   const between = (q: 'x' | 'y' | 'z' | 'u' | 'v' | 'gz' | 'frame') => lerp(start[q], end[q], t);
   const follow = (q: 'x' | 'y' | 'gz' | 'frame', d = 0) => {
     const to = between(q) + d;

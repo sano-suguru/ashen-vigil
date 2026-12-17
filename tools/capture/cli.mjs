@@ -13,7 +13,7 @@ async function main({ request, once }) {
   }
   if (['analyze', 'verify'].includes(request.cmd) || (request.cmd === 'recipe' && request.id)) {
     const { metadata } = await import('./api.mjs');
-    return { success: true, ...metadata(request) };
+    return { success: true, ...await metadata(request) };
   }
   if (once) {
     const { Studio } = await import('./api.mjs');

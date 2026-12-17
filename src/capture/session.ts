@@ -111,20 +111,24 @@ export class Session {
       this.install(timeline, timeline.state.stage.camera);
       return { ...this.recipe(), reuse, generationMs, growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
     } catch (error) {
-      // 配置に失敗した場合も調整中の場面を残す。経路探索や描画の作業領域も元の世界で作り直す。
-      this.timeline = this.origin = undefined;
-      if (previous) {
-        try {
-          this.origin = previous.origin;
-          this.install(Timeline.resume(previous.origin), previous.camera);
-          this.seek(previous.tick);
-        } catch (recovery) {
-          this.timeline = this.origin = undefined;
-          throw new Error(`${error}。前の場面を復元できませんでした。load で準備し直してください（${recovery}）`);
-        }
-      }
-      throw error;
+      return this.recover(error, previous);
     }
+  }
+
+  // 初期配置や途中の入力が不成立なら、途中まで変更したゲーム・経路・演出を次の命令に引き継がない。
+  private recover(error: unknown, previous?: { origin: StillPoint; tick: number; camera: CameraSpec }): never {
+    this.timeline = this.origin = undefined;
+    if (previous) {
+      try {
+        this.origin = previous.origin;
+        this.install(Timeline.resume(previous.origin), previous.camera);
+        this.travel(previous.tick, {});
+      } catch (recovery) {
+        this.timeline = this.origin = undefined;
+        throw new Error(`${error}。前の場面を復元できませんでした。load で準備し直してください（${recovery}）`);
+      }
+    }
+    throw error;
   }
 
   private install(timeline: Timeline, spec: CameraSpec, pose?: CameraState, effects?: Mark['effects']) {
@@ -136,7 +140,7 @@ export class Session {
     this.camera = spec;
     this.draw.reset(timeline.game, effects);
     this.view(pose);
-    if (!effects) this.draw.step(timeline.game, timeline.state.tick);
+    if (!effects) this.draw.step(timeline.game, timeline.state.tick, lightTime(timeline.game, timeline.state.stage.light));
   }
 
   private view(previous?: CameraState) {
@@ -168,6 +172,7 @@ export class Session {
     if (!mark) return null;
     this.pause();
     const start = performance.now();
+    this.playError = undefined;
     this.origin = mark.origin;
     this.install(Timeline.resume(mark.point), mark.spec, mark.pose, mark.effects);
     if (mark.picture !== this.picture) this.reframe(mark.spec);
@@ -201,7 +206,15 @@ export class Session {
 
   inspect(options: Parameters<typeof inspect>[2] = {}) {
     const { game, state, scene } = this.current;
-    return { ...inspect(game, this.renderer.cam, options, this.renderer, state.tick / HZ), scene: scene.name,
+    const info = inspect(game, this.renderer.cam, options, this.renderer, state.tick / HZ);
+    if (scene.preset === 'title') {
+      info.heroVisible = false;
+      info.visibleEnemies = info.visibleResidents = info.visibleBuildings = 0;
+      info.actors = info.actors && [];
+      info.buildings = info.buildings && [];
+      info.warnings = ['題字で画面が覆われます。背後のゲームの座標は投影の参考値です'];
+    }
+    return { ...info, scene: scene.name,
       tick: state.tick, time: state.tick / HZ, frame: game.frame, playing: this.playing != null, ready: this.ready,
       hud: this.hud, menu: this.ui.mode, pose: this.pose, size: [innerWidth, innerHeight], fx: this.renderer.fxLevel };
   }
@@ -221,6 +234,12 @@ export class Session {
   seek(tick: number, options: Travel = {}) {
     checkTick(tick);
     if (options.until && !CAPTURE_EVENTS.includes(options.until)) throw new Error('未知の出来事です。help で一覧を確認してください');
+    const previous = { origin: this.origin!, tick: this.current.state.tick, camera: this.camera };
+    try { return this.travel(tick, options); }
+    catch (error) { return this.recover(error, previous); }
+  }
+
+  private travel(tick: number, options: Travel) {
     const start = performance.now();
     if (this.current.state.tick > tick) {
       // 途中の写しを使えるのは、同じ開始状態から同じカメラで進んだ場合だけ。
@@ -230,18 +249,19 @@ export class Session {
       if (closest) this.install(Timeline.resume(closest.point), this.camera, closest.pose, closest.effects);
       else this.install(Timeline.resume(this.origin!), this.camera);
     }
-    const { state, game } = this.current;
+    const { state, game, scene } = this.current;
     const initial = state.tick;
-    let peak = options.peak ? { count: measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies, tick: initial } : undefined;
+    const enemies = () => scene.preset === 'title' ? 0 : measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies;
+    let peak = options.peak ? { count: enemies(), tick: initial } : undefined;
     let found, timedOut = false;
     while (state.tick < tick) {
       if (options.deadline && Date.now() >= options.deadline) { timedOut = true; break; }
       const n = state.events.length;
       this.current.step();
       this.view(this.pose);
-      this.draw.step(game, state.tick);
+      this.draw.step(game, state.tick, lightTime(game, state.stage.light));
       if (peak) {
-        const count = measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies;
+        const count = enemies();
         if (count > peak.count) peak = { count, tick: state.tick };
       }
       if (options.until && n < state.events.length) {
@@ -337,6 +357,10 @@ export class Session {
     const t = game.clock.t;
     const displayTime = lightTime(game, state.stage.light);
     const info = measure(game, renderer.cam, renderer, tick / HZ);
+    if (scene.preset === 'title') {
+      info.heroVisible = false;
+      info.visibleEnemies = 0;
+    }
     let result;
     try {
       game.clock.t = displayTime;

@@ -41,9 +41,14 @@ export class CaptureDraw {
     return this.control.save!();
   }
 
-  step(g: Game, tick: number): void {
+  step(g: Game, tick: number, displayTime = g.clock.t): void {
     this.rng.state = g.world.seed ^ Math.imul(tick + 1, 0x9e3779b1);
-    this.control.step!(tick * STEP, tick ? STEP : 0);
+    const clock = g.clock.t;
+    try {
+      // 雲や火の粉は描く時と同じ光で進める。足跡はゲームの経過時間を使う。
+      g.clock.t = displayTime;
+      this.control.step!(tick * STEP, tick ? STEP : 0, clock);
+    } finally { g.clock.t = clock; }
   }
 
   frame(g: Game, tick: number) {

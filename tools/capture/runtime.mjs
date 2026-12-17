@@ -10,6 +10,8 @@ import { PixelPipe } from './pixels.mjs';
 const startSize = { width: 640, height: 360 };
 
 export class Runtime {
+  #cancel = new AbortController();
+  get signal() { return this.#cancel.signal; }
   pixels = new PixelPipe();
   errors = [];
   timing = {};
@@ -97,6 +99,7 @@ export class Runtime {
   }
 
   async close() {
+    this.#cancel.abort();
     await this.browser?.close().catch(() => {});
     await this.server?.close();
   }

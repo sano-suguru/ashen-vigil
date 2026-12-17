@@ -1351,13 +1351,18 @@ export function spawnBell(g: Game, st: Settlement, site: { x: number; y: number;
     }
     if (best) { x = best.x; y = best.y; }
   }
-  const u = spawn(g, 'bell', x, y, site.id ?? -1);
+  return spawnBellAt(g, st, x, y, site.id ?? -1);
+}
+
+/** 位置を決めた後に、鐘と番の屍者をひと組で置く。 */
+export function spawnBellAt(g: Game, st: Settlement, x: number, y: number, siteId: number): Undead {
+  const u = spawn(g, 'bell', x, y, siteId);
   u.sid = st.id;
   u.tollT = 0; u.called = 0;
   g.addFx({ kind: 'dust', x, y, z: 6, life: 1.2 });
   for (let i = 0; i < BELL.guards; i++) {
     const ga = (i / BELL.guards) * Math.PI * 2;
-    const z = spawn(g, 'zombie', x + Math.cos(ga) * 22, y + Math.sin(ga) * 22, site.id ?? -1);
+    const z = spawn(g, 'zombie', x + Math.cos(ga) * 22, y + Math.sin(ga) * 22, siteId);
     z.sid = st.id;
     z.anchor = { x, y, r: BELL.guardR };
   }
@@ -1405,13 +1410,13 @@ export function cartRoll(g: Game, raid: { carts?: number }, site: { kind?: strin
   return true;
 }
 
-/** 荷車と、それを引く屍者二体を出す。荷車は集落の方を向く。 */
-export function spawnCart(g: Game, st: { id: number; x: number; y: number }, site: { x: number; y: number; id?: number }): Undead {
+/** 荷車と、それを引く屍者二体を出す。向きの指定がなければ集落の方を向く。 */
+export function spawnCart(g: Game, st: { id: number; x: number; y: number }, site: { x: number; y: number; id?: number }, heading?: number): Undead {
   const u = spawn(g, 'cart', site.x, site.y, site.id ?? -1);
   u.sid = st.id;
   u.load = CART.load;
   u.unloadT = 0;
-  u.cartA = Math.atan2(st.y - site.y, st.x - site.x);
+  u.cartA = heading ?? Math.atan2(st.y - site.y, st.x - site.x);
   faceTo(u, Math.cos(u.cartA), Math.sin(u.cartA));
   for (const side of [-1, 1]) {
     const z = spawn(g, 'zombie', site.x, site.y, site.id ?? -1);
@@ -2859,12 +2864,20 @@ export function parried(g: Game, u: Undead, x: number, y: number): void {
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
 }
 
+/** 撃破と同じコマでも先に命中を知らせる。盾で受けた矢・石や住民の一撃も、傷を 0 として記録する。 */
+export function captureHit(g: Game, u: Undead, dmg: number): void {
+  const impact = g.captureImpact;
+  if (!impact && !g.heroMelee) return;
+  g.captureImpact = undefined;
+  g.onCapture?.({
+    ...(impact ?? { type: 'hit' as const, actor: g.heroRid, step: (g.body.combo ?? 0) + 1 }),
+    target: u.id, kind: u.kind, x: u.x, y: u.y, damage: Math.min(dmg, u.hp),
+  });
+}
+
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
-  if (import.meta.env?.DEV && g.heroMelee) g.onCapture?.({
-    type: 'hit', actor: g.heroRid, target: u.id, kind: u.kind, x: u.x, y: u.y,
-    step: (g.body.combo ?? 0) + 1, damage: Math.min(dmg, u.hp),
-  });
+  if (import.meta.env?.DEV && g.onCapture) captureHit(g, u, dmg);
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。

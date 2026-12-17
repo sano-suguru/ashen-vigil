@@ -106,7 +106,7 @@ function spawn(g: Game, state: StageState, o: Spawn) {
   const p = standing(g, o.x, o.y);
   const first = g.undead.length;
   const group = o.kind === 'dog' ? U.spawnPack(g, s, { ...p, r: 20 }, o.packSize ?? 1)
-    : [o.kind === 'cart' ? U.spawnCart(g, s, p) : o.kind === 'bell' ? U.spawnBell(g, s, p)
+    : [o.kind === 'cart' ? U.spawnCart(g, s, p, o.heading) : o.kind === 'bell' ? U.spawnBellAt(g, s, p.x, p.y, -1)
       : g.spawnUndead(o.kind, p.x, p.y, -1)];
   for (const u of group) {
     u.sid = s.id;

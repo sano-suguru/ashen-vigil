@@ -233,6 +233,8 @@ export class Game {
   declare onCapture?: (event: import('./capture-event').CaptureEvent) => void;
   /** 撮影中、いまの連撃の初めから何段続けて敵に当たったか。途中の写しにだけ残す。 */
   declare captureComboHits?: number;
+  /** 矢・石と住民の一撃は、受けた側で盾や鎧を通った傷が決まるまで打ち手を覚える。 */
+  declare captureImpact?: { type: 'arrowHit' | 'stoneHit' | 'residentHit'; actor?: number };
   world: World;
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };

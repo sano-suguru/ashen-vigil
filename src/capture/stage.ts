@@ -126,7 +126,7 @@ function change(g: Game, state: StageState, request: Change) {
       if (b.progress < 1) {
         b.progress = 1;
         b.supplied = true;
-        Residents.completed(g, b, null);
+        Residents.completed(g, b, null, false);
       }
       break;
     case 'break': case 'damage': {
