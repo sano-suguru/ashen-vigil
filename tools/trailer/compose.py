@@ -74,6 +74,14 @@ def main(version):
         c['start'] = t0
         t0 += c['dur']
     total = t0
+    # 撮った素材が足りるか（--preview の 3 コマや、途中で止まった撮影のまま組むと、止まった絵が続く）。
+    for i, c in enumerate(clips):
+        nx = clips[i + 1] if i + 1 < len(clips) else None
+        tail = nx.get('tlen', 0) if nx and nx.get('trans') == 'dissolve' else 0
+        need = int(round((c['in'] + c['dur'] + tail) * FPS * c.get('speed', 1.0)))
+        have = len(list((OUT / 'frames' / c['shot']).glob('*.png')))
+        if have < need:
+            sys.exit(f"{c['shot']} の素材が足りない（{have} コマ、{need} コマ要る）。capture.mjs で撮り直す。")
     n = int(round(total * FPS))
     caps = {}
     for c in clips:

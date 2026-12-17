@@ -15,14 +15,16 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
 const ARGS = process.argv.slice(2);
 const PREVIEW = ARGS.includes('--preview');
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
-const want = (n) => !PICK.length || PICK.includes(n);
+// 前の場面の結果を使う場面は、その場面も一緒に撮る（続ける人を選ぶ・継ぐは、倒れる場面で閉じた一生から）。
+const NEEDS = { choose: ['death'], grave: ['death', 'choose'] };
+const want = (n) => !PICK.length || PICK.includes(n) || PICK.some((q) => (NEEDS[q] ?? []).includes(n));
 const FPS = 30;
 const SEED = Number(process.env.SEED || 12345);
 
 // 撮る場面と長さ（秒）。どこを使うかは edits.json。
 const SHOTS = [
   { name: 'emerge', sec: 4 },
-  { name: 'horde', sec: 4.5 },
+  { name: 'horde', sec: 5 },
   { name: 'holy', sec: 4 },
   { name: 'gallows', sec: 4 },
   { name: 'village', sec: 4.5 },
@@ -279,7 +281,9 @@ await p.evaluate(() => {
 async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
   await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.arrowS = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
-  await p.evaluate(setup, arg ?? null);
+  // 場面の場所がこの世界にない時（別のシード）は、setup が理由を返す。その場面は撮らずに先へ進む。
+  const skip = await p.evaluate(setup, arg ?? null);
+  if (typeof skip === 'string') { console.log(`撮らなかった：${shot.name}（${skip}）`); return; }
   await p.evaluate(() => window.__T.preroll());
   const n = Math.round(shot.sec * FPS);
   const dir = path.join(OUT, shot.name);
@@ -315,7 +319,8 @@ const S = Object.fromEntries(SHOTS.map((s) => [s.name, s]));
 // ---- 聖都（昼。聖域の白い台と大聖堂へ、広場の側からゆっくり寄る）
 await shoot(p, S.holy, () => {
   const { game: g } = window.__av, T = window.__T;
-  const pl = g.world.holy.plan;
+  const pl = g.world.holy?.plan;
+  if (!pl) return '聖都がない';
   g.undead.length = 0;
   g.weather = 'clear'; g.applyWeather?.();
   const cat = pl.pieces.find((q) => q.type === 'cathedral');
@@ -332,6 +337,7 @@ await shoot(p, S.holy, () => {
 await shoot(p, S.gallows, () => {
   const { game: g } = window.__av, T = window.__T;
   const s = g.world.sites.find((x) => x.special === 'gallows');
+  if (!s) return '処刑場の丘がない';
   g.undead.length = 0;
   // 場所の主が湧くまで、主人公を場所の中で少し待たせる。
   g.body.x = s.x + 10; g.body.y = s.y + 40;
@@ -421,8 +427,12 @@ await shoot(p, S.horde, async () => {
   const W = await import('/src/game/wander.ts');
   g.undead.length = 0;
   // いちばん濃い野にかかる石の橋。
-  let br = null, bw = 0;
+  let br = null, bw = -1;
   for (const b of g.world.bridges) if (b.kind === 'stone') { const w = W.wildAt(g, b.x, b.y); if (w > bw) { bw = w; br = b; } }
+  if (!br) return '石の橋がない';
+  // 夜にする（冒頭の墓所の場面を撮らない時も、夜の群れになるように）。
+  const dl = T.Ti.dayLen(g.cal, g.clock.day);
+  if (!g.night) while (g.clock.t < dl + 40) g.update(1 / 30, null);
   const src = W.sourceAt(g, br.x, br.y);
   const roster = src ? W.rosterAt(g, src, br.x, br.y) : { w: { zombie: 1 } };
   const ks = Object.keys(roster.w).sort((a, b) => roster.w[b] - roster.w[a]);
@@ -453,7 +463,9 @@ const siegeSetup = async (o) => {
   g.weather = 'clear'; g.applyWeather?.();
   g.undead.length = 0;
   const gate = g.home.gates[0];
-  const gb = g.buildings.find((b) => b.ring === gate.ring);
+  // 家の集落の、今の輪の門を破る（輪の区画の番号は、ほかの集落やもとの小さな輪でも同じ番号を使う）。
+  const Bd = await import('/src/game/buildings.ts'), R = await import('/src/game/ring.ts');
+  const gb = g.bOf(g.home).find((b) => b.ring === gate.ring && Bd.isGate(b.type) && R.wallLv(b, g.home) === R.ringLv(g.home));
   if (gb) { gb.hp = 0; gb.broken = true; g.navDirty = true; }
   const ox = -Math.cos(gate.angle), oy = -Math.sin(gate.angle); // 内向き
   const kx = gate.x + ox * o.inner, ky = gate.y + oy * o.inner;
@@ -550,7 +562,7 @@ await shoot(p, S.archer, () => {
 // ---- 見張り台から降ろす
 await p.evaluate(() => { const { game: g } = window.__av; window.__T.Watch.clearHero(g); g.undead.length = 0; });
 
-// ---- 倒れる（門の前の乱戦の中で、主人公が倒れ伏す。1 秒戦ってから倒れ、倒れた後は守らない）
+// ---- 倒れる（門の前の乱戦の中で、主人公が倒れ伏す。dieAt のコマまで戦ってから倒れ、倒れた後は守らない。score.py の DIE_AT と合わせる）
 await shoot(p, S.death, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skeleton', 'zombie', 'zombie', 'deadknight', 'zombie', 'skeleton', 'zombie', 'zombie'], f0: 0.22, f1: 0.26, rot: 7, offhand: 'shield', dieAt: 24 });
 
 // ---- 続ける人を選ぶ（ゲームの画面そのもの）
@@ -569,9 +581,11 @@ await shoot(p, S.grave, async () => {
   const F = await import('/src/game/funeral.ts');
   ui.closeModal?.();
   document.body.classList.remove('tr-ui');
-  const dead = g.resident(g.lifeOver?.rid);
+  const dead = g.lifeOver ? g.resident(g.lifeOver.rid) : undefined;
+  if (!dead) return '一生が閉じていない（倒れる場面を撮っていない）';
   const cs = Review.successors(g, dead).filter((c) => c.rid >= 0);
   const pick = cs.find((c) => c.kind === 'child') ?? cs.find((c) => c.kind === 'kin') ?? cs[0];
+  if (!pick) return '続ける人がいない';
   const o = g.resident(pick.rid);
   Review.continueAs(g, dead, o);
   T.alive = true;

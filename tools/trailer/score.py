@@ -173,7 +173,8 @@ def harp_line(t0, t1, notes, beat, gain=0.5, ins='harp', pan=0.25):
 
 # ---- 低い響き（D と A）：題字の前まで。主人公が倒れた所で途切れ、継ぐ所から戻る。
 DEATH = next((c for c in CLIPS if c['shot'] == 'death'), None)
-T_DIE = DEATH['start'] + max(0.0, 1.0 - DEATH['in']) if DEATH else None  # 撮影で 1 秒目に倒れる
+DIE_AT = 24 / 30  # 倒れる場面で主人公が倒れる秒（capture.mjs の death の dieAt コマ ÷ 30）
+T_DIE = DEATH['start'] + max(0.0, DIE_AT - DEATH['in']) if DEATH else None
 HEIR = next((c['start'] for c in CLIPS if c['cue'] == 'heir'), None)
 if T_DIE is not None:
     drone(0.0, T_DIE, [36.7, 55.0], 1.0)
