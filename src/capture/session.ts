@@ -1,0 +1,333 @@
+// 開発用の撮影ページ一つにつき一つ。世界と場面は別々に覚え、カメラを替えても世界のくじを引き直さない。
+import { Game } from '../game/game';
+import { CAPTURE_EVENTS, type CaptureEvent } from '../game/capture-event';
+import * as DeathMoment from '../game/deathmoment';
+import { Renderer, type FxLevel } from '../render/renderer';
+import { UI } from '../ui/ui';
+import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraState } from './camera';
+import { snapshot, restore, type Checkpoint } from './checkpoint';
+import { CaptureDraw } from './draw';
+import { inspect, measure } from './inspect';
+import { grow, lightTime, type Scene, validateScene } from './stage';
+import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
+import { Timeline, checkTick, HZ, type StillPoint } from './timeline';
+import { validateExpect } from './expect';
+
+interface Mark {
+  origin: StillPoint;
+  point: StillPoint;
+  spec: CameraSpec;
+  pose: CameraState;
+  aspect: number;
+  effects: ReturnType<CaptureDraw['save']>;
+}
+
+function keep<T>(map: Map<string, T>, key: string, value: T, capacity: number) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > capacity) map.delete(map.keys().next().value!);
+}
+
+interface Travel {
+  until?: CaptureEvent['type'];
+  peak?: boolean;
+  deadline?: number;
+}
+
+export class Session {
+  private readonly draw: CaptureDraw;
+  private readonly worlds = new Map<string, Checkpoint>();
+  private readonly marks = new Map<string, Mark>();
+  private origin?: StillPoint;
+  private timeline?: Timeline;
+  private camera!: CameraSpec;
+  private pose!: CameraState;
+  private playing?: number;
+  private playError?: Error;
+  private ready = false;
+  private hud = false;
+
+  constructor(private readonly renderer: Renderer, private readonly ui: UI) {
+    this.draw = new CaptureDraw(renderer);
+    this.ui.photo = this.renderer.photo = true;
+    this.renderer.showFps = false;
+  }
+
+  info() {
+    return { gpu: this.renderer.gpuName, hz: HZ, events: CAPTURE_EVENTS, places: PLACE_KINDS,
+      scene: this.timeline?.scene.name, tick: this.timeline?.state.tick, playing: this.playing != null,
+      worlds: [...this.worlds.keys()], marks: this.marks.size };
+  }
+
+  private get current(): Timeline {
+    if (!this.timeline) throw new Error('まだ場面がありません。load holy などで準備してください');
+    if (this.playError) { const error = this.playError; this.playError = undefined; throw error; }
+    return this.timeline;
+  }
+
+  validate(scene: unknown, expect?: unknown, camera?: unknown) {
+    validateScene(scene);
+    if (expect !== undefined) validateExpect(expect);
+    if (camera !== undefined) validateCamera(camera);
+  }
+
+  load(scene: Scene) {
+    this.pause();
+    validateScene(scene);
+    this.playError = undefined;
+    const seed = scene.seed ?? 12345, birth = scene.birth ?? 'knight', day = scene.grow ?? 0;
+    const key = (d: number) => [seed, birth, d].join('/');
+    const start = performance.now();
+    let generationMs = 0, growthMs = 0, setupMs = 0, restoreMs = 0, saveMs = 0;
+    const measured = (work: () => void) => { const t = performance.now(); work(); return performance.now() - t; };
+    const same = this.origin && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
+    const cached = this.worlds.get(key(day)) ?? this.worlds.get(key(0));
+    const reuse = same ? 'scene' : this.worlds.has(key(day)) ? 'world' : cached ? 'seed' : 'none';
+    let timeline!: Timeline;
+    try {
+      if (same) restoreMs = measured(() => { timeline = Timeline.resume(this.origin!); });
+      else {
+        let game!: Game;
+        if (cached) restoreMs = measured(() => { game = restore(cached); });
+        else {
+          generationMs = measured(() => { game = new Game(seed, undefined, { birth }); });
+          saveMs = measured(() => keep(this.worlds, key(0), snapshot(game), 3));
+        }
+        if (day && reuse !== 'world') {
+          growthMs = measured(() => grow(game, day));
+          saveMs += measured(() => keep(this.worlds, key(day), snapshot(game), 3));
+        }
+        setupMs = measured(() => { timeline = new Timeline(game, scene); });
+        saveMs += measured(() => { this.origin = timeline.save(); });
+      }
+      this.install(timeline, timeline.state.stage.camera);
+      return { ...this.recipe(), reuse, generationMs, growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
+    } catch (error) {
+      // 経路探索が途中で止まった場合にも前の場面の続きを使わない。
+      this.timeline = this.origin = undefined;
+      throw error;
+    }
+  }
+
+  private install(timeline: Timeline, spec: CameraSpec, pose?: CameraState, effects?: Mark['effects']) {
+    this.timeline = timeline;
+    // 継承の画面は通常プレイ中の Escape で閉じられない。場面の読み直しでは必ず閉じる。
+    this.ui.mode = 'none';
+    this.ui.closeModal();
+    this.ui.resetWorld();
+    this.camera = spec;
+    this.draw.reset(timeline.game, effects);
+    this.view(pose);
+    if (!effects) this.draw.step(timeline.game, timeline.state.tick);
+  }
+
+  private view(previous?: CameraState) {
+    const { game, state } = this.current;
+    this.ready = false;
+    this.renderer.cam.close = DeathMoment.now(game).close;
+    this.pose = applyCamera(game, this.renderer.cam, this.camera, state.tick / HZ, previous);
+  }
+
+  recipe() {
+    const { scene, state } = this.current;
+    return { scene, camera: this.camera, tick: state.tick, time: state.tick / HZ };
+  }
+
+  save(key: string) {
+    this.pause();
+    const start = performance.now();
+    const point = this.current.state.tick ? this.current.save() : this.origin!;
+    keep(this.marks, key, { origin: this.origin!, point, spec: this.camera, pose: this.pose, effects: this.draw.save(), aspect: innerWidth / innerHeight }, 4);
+    return { ...this.recipe(), saveMs: performance.now() - start };
+  }
+
+  restore(key: string) {
+    const mark = this.marks.get(key);
+    if (!mark) return null;
+    this.pause();
+    const start = performance.now();
+    this.origin = mark.origin;
+    this.install(Timeline.resume(mark.point), mark.spec, mark.pose, mark.effects);
+    if (mark.aspect !== innerWidth / innerHeight) this.reframe(mark.spec);
+    return { ...this.recipe(), restoreMs: performance.now() - start };
+  }
+
+  clear() {
+    this.worlds.clear();
+    this.marks.clear();
+  }
+
+  // 追従の遅れだけでなく、画面付近で進める煙や足跡も、それまでの画角に依存する。
+  // 変更したカメラを最初から適用し、同じ条件で撮り直せるようにする。
+  private reframe(spec: CameraSpec) {
+    const tick = this.current.state.tick;
+    this.install(tick ? Timeline.resume(this.origin!) : this.current, spec);
+    if (tick) this.seek(tick);
+  }
+
+  setCamera(patch: CameraSpec, replace = false, base?: CameraSpec) {
+    validateCamera(patch);
+    const before = this.camera, tick = this.current.state.tick;
+    const spec = replace ? patch : mergeCamera(base ?? before, patch);
+    validateCamera(spec);
+    if (JSON.stringify(spec) !== JSON.stringify(before)) {
+      try { this.reframe(spec); }
+      catch (error) { this.reframe(before); this.seek(tick); throw error; }
+    }
+    return { camera: this.camera, pose: this.pose };
+  }
+
+  inspect(options: Parameters<typeof inspect>[2] = {}) {
+    const { game, state, scene } = this.current;
+    return { ...inspect(game, this.renderer.cam, options, this.renderer, state.tick / HZ), scene: scene.name,
+      tick: state.tick, time: state.tick / HZ, frame: game.frame, playing: this.playing != null, ready: this.ready,
+      hud: this.hud, menu: this.ui.mode, pose: this.pose, size: [innerWidth, innerHeight], fx: this.renderer.fxLevel };
+  }
+
+  survey(options: SurveyOptions) {
+    return survey(this.current.game, options);
+  }
+
+  events() { return this.current.state.events; }
+
+  async digest() {
+    const data = new TextEncoder().encode(JSON.stringify(this.current.fingerprint()));
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  seek(tick: number, options: Travel = {}) {
+    checkTick(tick);
+    if (options.until && !CAPTURE_EVENTS.includes(options.until)) throw new Error('未知の出来事です。help で一覧を確認してください');
+    const start = performance.now();
+    if (this.current.state.tick > tick) {
+      // 途中の写しを使えるのは、同じ開始状態から同じカメラで進んだ場合だけ。
+      const closest = [...this.marks.values()].filter(m => m.origin === this.origin && m.point.state.tick <= tick
+        && m.aspect === innerWidth / innerHeight && JSON.stringify(m.spec) === JSON.stringify(this.camera))
+        .sort((a, b) => b.point.state.tick - a.point.state.tick)[0];
+      if (closest) this.install(Timeline.resume(closest.point), this.camera, closest.pose, closest.effects);
+      else this.install(Timeline.resume(this.origin!), this.camera);
+    }
+    const { state, game } = this.current;
+    const initial = state.tick;
+    let peak = options.peak ? { count: measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies, tick: initial } : undefined;
+    let found, timedOut = false;
+    while (state.tick < tick) {
+      if (options.deadline && Date.now() >= options.deadline) { timedOut = true; break; }
+      const n = state.events.length;
+      this.current.step();
+      this.view(this.pose);
+      this.draw.step(game, state.tick);
+      if (peak) {
+        const count = measure(game, this.renderer.cam, undefined, state.tick / HZ).visibleEnemies;
+        if (count > peak.count) peak = { count, tick: state.tick };
+      }
+      if (options.until && n < state.events.length) {
+        found = state.events.slice(n).find(e => e.type === options.until && !e.abstract);
+        if (found) break;
+      }
+    }
+    return { tick: state.tick, time: state.tick / HZ, steps: state.tick - initial, frame: game.frame,
+      found, peak, timedOut, advanceMs: performance.now() - start };
+  }
+
+  pause() {
+    if (this.playing != null) window.clearInterval(this.playing);
+    this.playing = undefined;
+    return this.info();
+  }
+
+  /** 常駐時の明示的な再生だけ実時間を読む。出力時は必ず整数のコマで指定する。 */
+  resume(seconds: number) {
+    this.pause();
+    const start = performance.now(), tick = this.current.state.tick;
+    const stop = tick + Math.round(seconds * HZ);
+    checkTick(stop);
+    this.playing = window.setInterval(() => {
+      try {
+        const next = Math.min(stop, tick + Math.floor((performance.now() - start) * HZ / 1000));
+        this.seek(next);
+        if (next >= stop) this.pause();
+      } catch (e) { this.pause(); this.playError = e as Error; }
+    }, 1000 / HZ);
+    return this.info();
+  }
+
+  configure(fx: FxLevel, hud: boolean) {
+    this.pause();
+    const cam = this.renderer.cam;
+    const aspect = cam.w / cam.h;
+    const resize = cam.w !== innerWidth || cam.h !== innerHeight;
+    if (resize) { this.renderer.resize(); this.ui.resize(); this.renderer.uiScale = this.ui.scale; }
+    if (this.renderer.fxLevel !== fx) this.renderer.setFx(fx);
+    this.hud = hud;
+    this.ui.photo = !hud;
+    this.renderer.photo = !hud || this.timeline?.scene.preset === 'choose';
+    if (resize && this.timeline) {
+      if (aspect === innerWidth / innerHeight) this.view(this.pose);
+      else this.reframe(this.camera);
+    }
+  }
+
+  hideUi() {
+    this.hud = false;
+    this.ui.photo = this.renderer.photo = true;
+    this.ui.mode = 'none';
+    this.ui.closeModal();
+  }
+
+  /** 通常は一度に行う読み戻しと圧縮を、計測時だけメモリ上の Canvas を挟んで分ける。 */
+  profile() {
+    const t = performance.now();
+    const { prepareMs, drawMs } = this.frame(this.current.state.tick, 'page');
+    const start = performance.now();
+    const source = this.renderer.canvas;
+    const copy = document.createElement('canvas');
+    copy.width = source.width;
+    copy.height = source.height;
+    const ctx = copy.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(source, 0, 0);
+    ctx.getImageData(0, 0, 1, 1);
+    const copied = performance.now();
+    const png = copy.toDataURL('image/png').length;
+    const compressed = performance.now();
+    const jpeg = copy.toDataURL('image/jpeg', 0.92).length;
+    return { prepareMs, drawMs, frameMs: start - t, readbackMs: copied - start, pngMs: compressed - copied,
+      jpegMs: performance.now() - compressed, pngBase64: png, jpegBase64: jpeg };
+  }
+
+  /** 描いたタスクの中で読み取る。WebGL の描画バッファは次のタスクまで残るとは限らない。 */
+  frame(tick: number, format: 'png' | 'jpeg' | 'page') {
+    const { advanceMs, steps } = this.seek(tick);
+    const { game, state, scene } = this.current;
+    const ui = this.ui, renderer = this.renderer;
+    const t = game.clock.t;
+    const displayTime = lightTime(game, state.stage.light);
+    const info = measure(game, renderer.cam, renderer, tick / HZ);
+    let result;
+    try {
+      game.clock.t = displayTime;
+      // 題字で全面を覆うコマは、下に隠れた世界を描かない。
+      result = scene.preset === 'title' && format === 'page'
+        ? { ready: true, prepareMs: 0, drawMs: 0, chunksBaked: 0, modelsBaked: 0, canvas: renderer.canvas }
+        : this.draw.frame(game, tick);
+    } finally { game.clock.t = t; }
+    if (this.hud) {
+      if (scene.preset === 'choose') {
+        if (ui.mode === 'none') ui.successorList(game, () => {}, () => {}, null);
+      } else {
+        ui.camAngle = renderer.cam.angle;
+        ui.update(game, 0);
+      }
+    }
+    this.ready = result.ready;
+    const start = performance.now();
+    const image = format === 'page' ? null : result.canvas.toDataURL('image/' + format, 0.92).split(',')[1];
+    const encodeMs = performance.now() - start;
+    return { image, steps, advanceMs, prepareMs: result.prepareMs, drawMs: result.drawMs, encodeMs,
+      chunksBaked: result.chunksBaked, modelsBaked: result.modelsBaked,
+      meta: { ...info, tick, time: tick / HZ, frame: game.frame, day: game.clock.day, clock: t, displayTime, weather: game.weather,
+        ready: this.ready, menu: ui.mode, hud: getComputedStyle(ui.root).visibility !== 'hidden',
+        lost: this.pose.lost, clamped: this.pose.clamped, loading: !!document.querySelector('#loading') } };
+  }
+}

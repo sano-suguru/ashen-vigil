@@ -237,7 +237,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   const start = aim(g, cam, a, lost, time) ?? (previous && { ...previous, z: 0, u: 0.5, v: 0.5 });
   const end = t ? aim(g, cam, b, lost, time) ?? start : start;
   if (!start || !end || (!previous && lost.length)) {
-    throw new Error(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。`);
+    throw new Error(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。途中で出現する対象は、出現時刻にキーを置き、次のキーで target を指定します。`);
   }
   const lag = cameraLag(spec);
   const k = lag && previous && time >= previous.time ? 1 - Math.exp(-(time - previous.time) / lag) : 1;
