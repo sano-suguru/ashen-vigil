@@ -8,10 +8,10 @@
   {
     "cmd": "preview", "scene": "funeral", "seed": 12345, "set": { "weather": "clear" },
     "camera": {
-      "angle": 155, "frame": 0.235,
-      "keys": [{ "time": 3, "angle": 171, "frame": 0.255 }]
+      "angle": 186, "frame": 0.266, "anchor": [0.586, 0.59],
+      "keys": [{ "time": 3, "angle": 170, "frame": 0.285 }]
     },
-    "expect": { "events": ["funeral"], "heroVisible": true }
+    "expect": { "events": ["funeral"], "heroVisible": true, "unobstructed": true }
   },
   {
     "cmd": "preview", "scene": "horde", "seed": 12345, "set": { "light": "morning" },
