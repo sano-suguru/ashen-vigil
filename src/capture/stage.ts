@@ -1,9 +1,7 @@
 // 撮影専用。育成済みの世界を出発点とし、シーンごとの下ごしらえと再生中の入力を分ける。
 import type { Game } from '../game/game';
 import type { CaptureEvent } from '../game/capture-event';
-import type { Settlement } from '../game/types';
-import { heroDies, type BodyInput } from '../game/body';
-import { isGate } from '../game/buildings';
+import type { BodyInput } from '../game/body';
 import * as Flow from '../game/flow';
 import * as Gate from '../game/gate';
 import * as Hero from '../game/hero';
@@ -12,11 +10,11 @@ import * as Life from '../game/life';
 import { nextLightFrame } from '../game/light';
 import { STEP } from '../game/play-step';
 import * as Residents from '../game/residents';
-import { ringLv, wallLv } from '../game/ring';
 import { dayLen, nightLen, seasonOf } from '../game/time';
 import * as Village from '../game/village';
 import * as Wx from '../game/weather';
-import { controls, DEG, due, placeResidents, type Spawn, standing, wave } from './actors';
+import * as Werewolf from '../game/werewolf';
+import { controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, wave } from './actors';
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
@@ -27,7 +25,7 @@ export interface StageState {
   camera: CameraSpec;
   light?: TimeOfDay;
   sid: number;
-  gateId?: number;
+  gate: number;
   mode: Mode;
   move: [number, number];
   rest: number;
@@ -62,7 +60,7 @@ export function grow(g: Game, days: number) {
     health(g, g.body.maxHp);
     g.sfx.length = g.music.length = 0;
     if (!growing) continue;
-    if (g.night) for (const u of g.undead) if (u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
+    if (g.night) for (const u of g.undead) if (u.kind !== 'werewolf' && u.deadT <= 0 && rnd() < 0.004) { u.hp = 0; u.deadT = 0.01; }
     if (g.home.stock.wood < 30) g.home.stock.wood += 1;
     if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
   }
@@ -115,16 +113,11 @@ function conditions(g: Game, scene: Scene) {
   Village.kindleIfDue(g);
 }
 
-function gateId(g: Game, s: Settlement, index: number) {
-  const gate = s.gates[index];
-  return gate && g.bOf(s).find(b => b.ring === gate.ring && isGate(b.type) && wallLv(b, s) === ringLv(s))?.id;
-}
-
 function change(g: Game, state: StageState, request: Change) {
   const { id, op, build, amount } = request;
   const s = g.settlement(state.sid)!;
   if (build && (s.holy || s.fallen)) throw new Error('聖都や廃村を除く集落を指定してください。');
-  const b = build ? Village.plan(g, s, build) : g.building(id === 'gate' ? state.gateId ?? null : id!);
+  const b = build ? Village.plan(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
   if (!b) throw new Error(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
   switch (op) {
@@ -178,21 +171,33 @@ export function stage(g: Game, scene: Scene): StageState {
   if (!s) throw new Error(`集落 ${scene.settlement} が見つかりません。survey で集落を確認してください。`);
   const h = scene.hero;
   const state: StageState = {
-    sid: s.id, light: scene.light, camera: {}, credit: 0, pending: [], rest: 0, tired: false,
+    sid: s.id, gate: scene.gate ?? 0, light: scene.light, camera: {}, credit: 0, pending: [], rest: 0, tired: false,
     mode: h?.mode ?? (h?.move ? 'walk' : 'idle'), move: h?.move ?? [1, 0],
     actions: [...scene.actions ?? []].sort((a, b) => a.at - b.at), infiniteStamina: h?.infiniteStamina,
   };
   conditions(g, scene);
-  if (scene.clearEnemies) g.undead.length = 0;
+  if (scene.clearEnemies) {
+    Werewolf.onLoad(g); // 獣だけを消して、対応する住民を消えたままにしない。
+    g.undead.length = 0;
+    g.flowDirty = true;
+  }
   Hero.unshelter(g);
-  state.gateId = gateId(g, s, scene.gate ?? 0);
+  const k = g.body;
+  const position = () => ({ x: (h?.x ?? k.x) + (h?.dx ?? 0), y: (h?.y ?? k.y) + (h?.dy ?? 0) });
+  // 先に主人公の位置を仮決めする。離れた集落でも門の破壊を夜番が知り、警鐘を鳴らせる。
+  let view: CameraSpec | undefined;
+  if (scene.preset === 'siege' || !scene.preset || scene.preset === 'open') {
+    view = preparePreset(g, scene, state);
+    Object.assign(k, position());
+    Life.updateDetail(g, false);
+  }
   for (const b of scene.buildings ?? []) change(g, state, b);
   syncNav(g);
-  state.camera = mergeCamera(preparePreset(g, scene, state), scene.camera);
+  state.camera = mergeCamera(view ?? preparePreset(g, scene, state), scene.camera);
   if (scene.preset === 'title' || scene.preset === 'choose' || scene.preset === 'lapse') return state;
-  const k = g.body;
   if (scene.preset !== 'archer') {
-    Object.assign(k, standing(g, (h?.x ?? k.x) + (h?.dx ?? 0), (h?.y ?? k.y) + (h?.dy ?? 0)));
+    const p = view ? k : position();
+    Object.assign(k, standing(g, p.x, p.y));
   }
   if (h?.facing != null) k.facing = h.facing * DEG;
   if (h?.offhand) k.offhand = h.offhand;
@@ -206,13 +211,19 @@ export function stage(g: Game, scene: Scene): StageState {
   if (hero) { hero.x = k.x; hero.y = k.y; }
   Life.updateDetail(g, false);
   const town = g.settlement(state.sid)!;
-  state.gateId = gateId(g, town, scene.gate ?? 0);
+  if (scene.preset === 'funeral' && !g.detailed.has(town.id)) {
+    throw new Error('弔いを行う集落の近くに主人公を置いてください。hero の座標を省くと墓地のそばに立ちます。');
+  }
   if (scene.residents?.length) placeResidents(g, town, scene.residents);
   if (scene.enemies) wave(g, state, scene.enemies, 0);
   syncNav(g);
   nextLightFrame(g, true);
   // 場所の主が現れるまで待つ。石橋では群れが歩き始めるまで待つ。
-  const warm = scene.preset === 'gallows' ? 120 : scene.preset === 'horde' ? 60 : 0;
+  // 敵を指定した場合は、先頭の個体だけが撮影前に行動しないよう待たない。
+  const warm = scene.enemies ? 0 : scene.preset === 'gallows' ? 120 : scene.preset === 'horde' ? 60 : 0;
+  if (warm && g.clock.t + warm * STEP >= dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day)) {
+    throw new Error(`${scene.preset} の準備中に日付が変わります。time を ${warm * STEP} 秒以上早めてください。`);
+  }
   for (let i = 0; i < warm; i++) {
     if (state.hp != null) g.body.hp = 1e4;
     g.update(STEP, null);
@@ -232,7 +243,7 @@ export function beforeTick(g: Game, state: StageState, scene: Scene, tick: numbe
     if (a.move) { state.move = a.move; state.mode = 'walk'; }
     if (a.mode) state.mode = a.mode;
     if (a.die && !g.lifeOver) {
-      heroDies(g, '夜襲で屍者に倒された');
+      forceDeath(g);
       g.lifeOverT = 0;
     }
     input = { ...input, ...a };

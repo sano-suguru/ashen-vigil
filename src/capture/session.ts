@@ -8,6 +8,7 @@ import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraS
 import { snapshot, restore, type Checkpoint } from './checkpoint';
 import { CaptureDraw } from './draw';
 import { inspect, measure } from './inspect';
+import { sceneChoices } from './scene';
 import { grow, lightTime, type Scene, validateScene } from './stage';
 import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
 import { Timeline, checkTick, HZ, type StillPoint } from './timeline';
@@ -57,6 +58,10 @@ export class Session {
     return { gpu: this.renderer.gpuName, hz: HZ, events: CAPTURE_EVENTS, places: PLACE_KINDS,
       scene: this.timeline?.scene.name, tick: this.timeline?.state.tick, playing: this.playing != null,
       worlds: [...this.worlds.keys()], marks: this.marks.size };
+  }
+
+  catalog() {
+    return { ...sceneChoices, events: CAPTURE_EVENTS, places: PLACE_KINDS };
   }
 
   private get current(): Timeline {

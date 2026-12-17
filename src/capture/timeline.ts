@@ -27,8 +27,10 @@ export function checkTick(tick: number): void {
 /** 判定を受け取るのはこの撮影だけ。準備中に起きたことを映像中の成功に数えない。 */
 export class Timeline {
   readonly state: Playback;
+  readonly scene: Scene;
 
-  constructor(readonly game: Game, readonly scene: Scene, saved?: Playback) {
+  constructor(readonly game: Game, scene: Scene, saved?: Playback) {
+    this.scene = structuredClone(scene);
     const events: Moment[] = saved?.events ?? [];
     game.onCapture = (event) => {
       if (events.length >= 50_000) throw new Error('出来事が 5 万件を超えました。探索区間を短くしてください');
@@ -37,12 +39,12 @@ export class Timeline {
       if (!this.state) moment.setup = true;
       events.push(moment);
     };
-    this.state = saved ?? { tick: 0, stage: stage(game, scene), clock: playClock(), events };
+    this.state = saved ?? { tick: 0, stage: stage(game, this.scene), clock: playClock(), events };
     game.sfx.length = game.music.length = 0;
   }
 
   save(): StillPoint {
-    return { world: snapshot(this.game), scene: this.scene, state: structuredClone(this.state) };
+    return { world: snapshot(this.game), scene: structuredClone(this.scene), state: structuredClone(this.state) };
   }
 
   static resume(point: StillPoint): Timeline {

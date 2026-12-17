@@ -16,6 +16,17 @@ export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 const MODES = ['idle', 'walk', 'fight', 'guard', 'counter', 'archer'] as const;
 const PLANS = ['house', 'storehouse', 'farm', 'palisade', 'stonewall', 'watchtower', 'brazier', 'smithy', 'graveplot'] as const satisfies readonly BuildingType[];
 const CHANGES = ['plan', 'complete', 'damage', 'break', 'repair', 'open', 'close', 'kindle'] as const;
+
+// CLI の一覧と設定の検証で同じ値を使う。gear は配列の添字が装備番号。
+export const sceneChoices = {
+  presets: PRESETS, times: TIMES, seasons: SEASONS, modes: MODES, buildings: PLANS, changes: CHANGES, births: START_BIRTHS,
+  weather: ['clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'] satisfies Weather[],
+  offhand: ['torch', 'shield'], work: ['farm', 'build', 'pray'],
+  jobs: Object.keys(JOB_NAMES).filter(k => k !== 'knight'),
+  enemies: Object.keys(USTATS).filter(k => !['crow', 'sourcelord', 'tree', 'werewolf'].includes(k)),
+  gear: Object.fromEntries(Object.entries(GEAR).map(([slot, items]) => [slot, items.map(item => item.name)])),
+} as const;
+
 type Point = { x: number; y: number };
 export type TimeOfDay = typeof TIMES[number] | number;
 export type Mode = typeof MODES[number];
@@ -27,7 +38,7 @@ interface Position {
   facing?: number;
 }
 interface Hero extends Position {
-  offhand?: 'torch' | 'shield';
+  offhand?: typeof sceneChoices.offhand[number];
   gear?: Partial<Gear>;
   hp?: number;
   invincible?: boolean;
@@ -47,6 +58,7 @@ export interface Wave {
   interval?: number;
   attackDelay?: number;
   rise?: boolean;
+  wave?: number;
   /** 最初の標的。その後は通常の敵の判断で狙い直す。 */
   target?: string;
 }
@@ -55,7 +67,7 @@ export interface ResidentSpec extends Position {
   job?: Exclude<Job, 'knight'>;
   count?: number;
   walkTo?: Pair;
-  work?: 'farm' | 'build' | 'pray';
+  work?: typeof sceneChoices.work[number];
   targetId?: number;
 }
 export interface Change {
@@ -142,19 +154,23 @@ const position = { ...xy, dx: number(-WORLD_W, WORLD_W), dy: number(-WORLD_H, WO
 const move = list(number(-1, 1), 2, 2);
 const slot = (k: keyof Gear) => number(0, GEAR[k].length - 1, true);
 const hero = fields<Hero>({
-  ...position, mode, move, offhand: oneOf(['torch', 'shield']), gear: fields<Gear>({ sword: slot('sword'), armor: slot('armor'), shield: slot('shield') }),
+  ...position, mode, move, offhand: oneOf(sceneChoices.offhand), gear: fields<Gear>({ sword: slot('sword'), armor: slot('armor'), shield: slot('shield') }),
   hp: number(1, 1e4), invincible: bool, infiniteStamina: bool, rest: number(0, 60), parryLead: number(0, 2),
 });
 const wave = fields<Wave>({
-  ...xy, kinds: list(oneOf(Object.keys(USTATS).filter(k => !['crow', 'sourcelord', 'tree', 'werewolf'].includes(k))), 300, 1), count: number(0, 300, true), angle, facing: angle,
+  ...xy, kinds: list(oneOf(sceneChoices.enemies), 300, 1), count: number(0, 300, true), angle, facing: angle,
   distance: number(-2000, 2000), step: number(0, 500), columns: number(1, 300, true), spread: number(0, 500),
-  interval: number(0, 600), attackDelay: number(0, 600), rise: bool, target: (v, key) => {
+  interval: number(0, 600), attackDelay: number(0, 600), rise: bool, wave: id, target: (v, key) => {
     if (typeof v !== 'string' || !/^(hero|gate|auto|(?:building|resident):\d+)$/.test(v)) fail(key, 'hero, gate, auto, building:ID, resident:ID のいずれか');
   },
+}, [], (w, key) => {
+  if (w.rise && w.kinds?.some(k => k === 'cart' || k === 'bell')) {
+    throw new Error(`${key}.rise は cart・bell には使えません。別の組に分けてください。`);
+  }
 });
 const resident = fields<ResidentSpec>({
-  ...position, id, job: oneOf(Object.keys(JOB_NAMES).filter(k => k !== 'knight')), count: number(1, 50, true),
-  walkTo: point, work: oneOf(['farm', 'build', 'pray']), targetId: id,
+  ...position, id, job: oneOf(sceneChoices.jobs), count: number(1, 50, true),
+  walkTo: point, work: oneOf(sceneChoices.work), targetId: id,
 }, [], (r, key) => {
   if ((r.id == null) === (r.job == null)) fail(key, 'id または job のどちらか一方');
   if (r.id != null && r.count != null) throw new Error(`${key} の id と count は併用できません。`);
@@ -180,7 +196,7 @@ const scene = fields<Scene>({
     else fields<Point>(xy, ['x', 'y'])(v, key);
   },
   settlement: id, gate: id, inner: number(-500, 500), day: number(1, 10000, true), season: oneOf(SEASONS),
-  time, light: time, weather: oneOf(['clear', 'cloudy', 'rain', 'storm', 'snow', 'fog']),
+  time, light: time, weather: oneOf(sceneChoices.weather),
   hero, clearEnemies: bool, enemies: wave, residents: list(resident, 64), buildings: list(change, 100), actions: list(action, 1000),
   daysPerSecond: number(0.001, 30), camera: v => validateCamera(v), expect: v => validateExpect(v),
 }, ['name', 'duration'], (s, key) => {

@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { newGame } from '../helpers/game';
-import { validateScene, type Scene } from '../../src/capture/stage';
+import { beforeTick, validateScene, type Scene } from '../../src/capture/stage';
 import { Timeline } from '../../src/capture/timeline';
+import { sceneChoices } from '../../src/capture/scene';
 import { seasonOf } from '../../src/game/time';
 import { isGate } from '../../src/game/buildings';
 import { passableNow } from '../../src/game/gate';
 import { heroAloft } from '../../src/game/watch';
+import { ringSegs } from '../../src/game/ring';
+import { turn } from '../../src/game/werewolf';
 
 const files = import.meta.glob('../../tools/capture/scenes/*.json', { eager: true, import: 'default' });
 function scene(name: string): Scene {
@@ -28,6 +31,8 @@ describe('撮影用の場面', () => {
       { weather: 'lightning' }, { season: 'winter', day: 1 }, { hero: { gear: { sword: 100 } } },
       { enemies: { kinds: ['undead'] } }, { enemies: { count: 501 } }, { actions: [{ mode: 'fight' }] },
       { enemies: { attackDelay: -1 } },
+      { enemies: { kinds: ['cart'], rise: true } }, { actions: [{ at: 0, spawn: { kinds: ['bell'], rise: true } }] },
+      { enemies: { wave: -1 } },
       { actions: [{ at: 1, spawn: { columns: 0 } }] }, { actions: [{ at: 1, attack: 1 }] },
       { residents: [{ id: 12, job: 'priest' }] }, { buildings: [{ id: 'gate', op: 'damage' }] },
     ]) expect(() => validateScene({ ...base, ...extra })).toThrow(/scene/);
@@ -35,6 +40,19 @@ describe('撮影用の場面', () => {
       { preset: 'siege', place: 'holy' }, { preset: 'lapse', hero: { hp: 5 } },
       { preset: 'archer', hero: { dx: 10 } }, { hero: { mode: 'archer' } },
     ]) expect(() => validateScene({ ...base, ...extra })).toThrow();
+  });
+
+  test('一覧には配置できる人物と敵だけを載せ、武具の名前と同じ順で番号を指定できる', () => {
+    expect(sceneChoices.jobs).not.toContain('knight');
+    expect(sceneChoices.enemies).not.toContain('werewolf');
+    const base = { name: '一覧', duration: 1 };
+    validateScene({ ...base, enemies: { kinds: sceneChoices.enemies, wave: 4 },
+      residents: sceneChoices.jobs.map(job => ({ job })) });
+    for (const [slot, items] of Object.entries(sceneChoices.gear)) {
+      const shot = (id: number) => validateScene({ ...base, hero: { gear: { [slot]: id } } });
+      shot(items.length - 1);
+      expect(() => shot(items.length)).toThrow(/gear/);
+    }
   });
 
   test('敵の振りかぶりを見て盾で弾いてから反撃する。途中からカメラを変えても同じ時刻に当たる', () => {
@@ -66,7 +84,7 @@ describe('撮影用の場面', () => {
     expect(g.world.riverMode).toBe('frozen');
     expect(g.detailed.has(s.id)).toBe(true);
     const gates = g.bOf(s).filter(b => isGate(b.type) && b.broken);
-    expect(gates.map(b => b.id)).toEqual([t.state.stage.gateId]);
+    expect(gates.map(b => b.ring)).toEqual([s.gates[t.state.stage.gate].ring]);
     expect(g.gateCells.has(gates[0].id)).toBe(false);
     expect(g.undead).toHaveLength(50);
     expect(g.undead.every(u => u.sid === s.id && u.siteId === -1)).toBe(true);
@@ -101,6 +119,7 @@ describe('撮影用の場面', () => {
     t.step();
     expect(g.lifeOver).toBeTruthy();
     expect(t.state.events.find(e => e.type === 'death')).toMatchObject({ tick: 48, time: 0.8 });
+    expect(g.body.hp).toBe(0);
   });
 
   test('弓は実際に登れる見張り台から射る', () => {
@@ -124,7 +143,7 @@ describe('撮影用の場面', () => {
       ],
     });
     expect(g.bOf(s).filter(b => b.type === 'house' && b.progress === 1)).toHaveLength(before + 1);
-    const b = g.building(t.state.stage.gateId!)!;
+    const b = g.bOf(s).find(b => isGate(b.type) && b.ring === s.gates[t.state.stage.gate].ring)!;
     expect(g.gateCells.has(b.id)).toBe(true);
     advance(t, 6);
     expect(b.broken).toBe(true);
@@ -161,5 +180,119 @@ describe('撮影用の場面', () => {
     expect(g.buildings.some(b => b.graves?.includes(old))).toBe(true);
     const chooser = new Timeline(newGame(), { ...scene('choose'), grow: 0 });
     expect(chooser.game.lifeOver?.rid).toBe(old);
+    expect(chooser.game.body.hp).toBe(0);
+  });
+});
+
+describe('撮影時の配置と所属', () => {
+  test('離れた集落の司祭も配置直後から弔いを続けて埋葬する', () => {
+    const g = newGame(), s = g.settlement(1)!;
+    expect(g.detailed.has(s.id)).toBe(false);
+    const t = new Timeline(g, { ...scene('funeral'), grow: 0, settlement: s.id,
+      buildings: g.bOf(s).some(b => b.type === 'graveplot' && b.progress === 1) ? [] : [{ build: 'graveplot', op: 'complete' }] });
+    expect(g.rOf(s).find(r => r.task?.kind === 'rite')?.task?.phase).toBe(1);
+    advance(t, 130);
+    expect(t.state.events.some(e => !e.setup && e.type === 'funeral' && e.sid === s.id)).toBe(true);
+    expect(() => new Timeline(newGame(), { ...scene('funeral'), grow: 0, hero: { x: s.x, y: s.y } })).toThrow(/弔い/);
+  });
+
+  test('遠方の門を壊して警鐘を鳴らす。波に属する敵を見つけると見張りが前線を作る', () => {
+    const g = newGame(), base = scene('winter-raid');
+    const t = new Timeline(g, { ...base, enemies: { ...base.enemies, wave: 4 } });
+    const sid = t.state.stage.sid;
+    expect(g.watchAlarm.has(sid)).toBe(true);
+    expect(g.undead.every(u => u.wave === 4)).toBe(true);
+    advance(t, 35);
+    expect(g.watchFront.get(sid)?.wave).toBe(4);
+  });
+
+  test('石門が完成したら木門に代わって敵の標的になり、次の操作で損傷する', () => {
+    const g = newGame(), s = g.settlement(1)!;
+    const wood = g.bOf(s).find(b => b.type === 'palisade_gate' && b.ring === s.gates[0].ring)!;
+    const stone = g.addBuilding(s, 'stonewall_gate', wood.x, wood.y, wood.rot, false, wood.ring);
+    const t = new Timeline(g, {
+      name: '石門', duration: 1, preset: 'siege', settlement: s.id, time: 'noon', clearEnemies: true,
+      actions: [{ at: 0.1, building: { id: stone.id, op: 'complete' }, spawn: { target: 'gate' } },
+        { at: 0.2, building: { id: 'gate', op: 'damage', amount: 10 } }],
+    });
+    advance(t, 5);
+    g.flowDirty = false;
+    beforeTick(g, t.state.stage, t.scene, 6);
+    expect(g.undead[0].targetId).toBe(stone.id);
+    expect(g.flowDirty).toBe(true);
+    advance(t, 12);
+    expect(stone.hp).toBe(stone.maxHp - 10);
+  });
+
+  test('準備の途中で建てた門を続けて壊せる', () => {
+    const g = newGame(), s = g.home;
+    expect(g.bOf(s).some(b => isGate(b.type))).toBe(false);
+    new Timeline(g, { name: '築城', duration: 1, buildings: [
+      ...Array.from({ length: ringSegs(s) }, () => ({ build: 'palisade', op: 'complete' } as const)),
+      { id: 'gate', op: 'break' },
+    ] });
+    expect(g.bOf(s).some(b => isGate(b.type) && b.broken)).toBe(true);
+  });
+
+  test('屍犬は同じ時刻に続けて現れる仲間とだけ群れる。地中から現れた屍者にも向きを指定できる', () => {
+    const g = newGame();
+    new Timeline(g, { name: '群れ', duration: 1, clearEnemies: true,
+      enemies: { kinds: ['zombie', 'dog', 'dog', 'dog'], rise: true, facing: 90 } });
+    expect(g.undead[0].heading).toBeCloseTo(Math.PI / 2);
+    const dogs = g.undead.filter(u => u.kind === 'dog');
+    expect(dogs).toHaveLength(3);
+    expect(dogs[0].pack).toBeDefined();
+    expect(dogs.every(u => u.pack === dogs[0].pack && u.packN === 3)).toBe(true);
+    expect(new Set(dogs.map(u => u.slot)).size).toBe(3);
+  });
+
+  test('人狼を取り除くと元の住民が戻る', () => {
+    const g = newGame();
+    const r = g.rOf(g.home).find(r => r.job === 'farmer' && r.id !== g.heroRid)!;
+    turn(g, r);
+    expect(r.beast).toBeDefined();
+    expect(() => new Timeline(g, { name: '移動', duration: 1, residents: [{ id: r.id }] })).toThrow(/人狼/);
+    new Timeline(g, { name: '除去', duration: 1, clearEnemies: true });
+    expect(r.beast).toBeUndefined();
+    expect(r.inside).toBeNull();
+  });
+
+  test('畑の仕事は畑の中で行い、冬と破損時には指示できない', () => {
+    const farm = (winter: boolean, broken: boolean) => {
+      const g = newGame(), s = g.home;
+      const b = g.bOf(s).find(b => b.type === 'farm') ?? g.addBuilding(s, 'farm', s.x + 70, s.y, 0, true);
+      b.broken = broken;
+      new Timeline(g, { name: '畑', duration: 1, season: winter ? 'winter' : 'spring',
+        residents: [{ job: 'farmer', work: 'farm', targetId: b.id }] });
+      return { b, task: g.living.at(-1)!.task! };
+    };
+    const { b, task } = farm(false, false);
+    expect(task.y).toBe(b.y);
+    expect(Math.abs(task.x - b.x)).toBeLessThanOrEqual(8);
+    expect(() => farm(true, false)).toThrow(/冬/);
+    expect(() => farm(false, true)).toThrow(/畑/);
+  });
+
+  test('呼出元、保存、再開で場面の指定と操作列を共有しない', () => {
+    const s: Scene = { name: '保存', duration: 1, hero: { hp: 70 }, actions: [{ at: 0.25, die: true }] };
+    const t = new Timeline(newGame(), s);
+    s.actions![0].die = false;
+    expect(t.state.stage.actions[0].die).toBe(true);
+    const point = t.save();
+    t.scene.hero!.hp = 60;
+    expect(point.scene.hero!.hp).toBe(70);
+    const resumed = Timeline.resume(point);
+    point.scene.hero!.hp = 50;
+    expect(resumed.scene.hero!.hp).toBe(70);
+  });
+
+  test('敵を指定した処刑場では待たずに始め、準備だけでは日付が変わらない', () => {
+    const g = newGame(), day = g.clock.day;
+    const t = new Timeline(g, { ...scene('gallows'), time: 599, enemies: { count: 2, attackDelay: 3, interval: 0.5 } });
+    expect(g.clock.day).toBe(day);
+    expect(g.clock.t).toBe(599);
+    expect(g.undead.at(-1)?.cooldown).toBe(3);
+    expect(t.state.stage.pending[0].tick).toBe(30);
+    expect(() => new Timeline(newGame(), { ...scene('gallows'), time: 599 })).toThrow(/日付/);
   });
 });

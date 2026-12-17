@@ -2,8 +2,11 @@
 import type { Game } from '../game/game';
 import type { UndeadKind } from '../art/kinds';
 import type { Resident, Settlement, Undead } from '../game/types';
-import type { BodyInput } from '../game/body';
+import { heroDies, type BodyInput } from '../game/body';
 import { PARRIABLE } from '../game/arms';
+import { isGate } from '../game/buildings';
+import { ringLv, wallLv } from '../game/ring';
+import { seasonOf } from '../game/time';
 import { BOW_DRAW } from '../game/beat';
 import { WORLD_H, WORLD_W } from '../game/constants';
 import { STEP } from '../game/play-step';
@@ -15,6 +18,11 @@ import type { StageState } from './stage';
 
 export const DEG = Math.PI / 180;
 
+export function forceDeath(g: Game) {
+  g.body.hp = 0;
+  heroDies(g, '夜襲で屍者に倒された');
+}
+
 export function standing(g: Game, x: number, y: number) {
   if (x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H) {
     const p = R.standPoint(g, x, y);
@@ -24,6 +32,7 @@ export function standing(g: Game, x: number, y: number) {
 }
 
 export function moveResident(g: Game, r: Resident, x: number, y: number) {
+  if (r.beast != null) throw new Error(`resident:${r.id} は人狼です。別の住民を選ぶか clearEnemies で人に戻してください。`);
   if (r.id === g.heroRid || r.job === 'knight' || !r.alive || r.down || r.trip || r.task?.kind === 'haul' || r.hidden) {
     throw new Error(`resident:${r.id} は移動できません。主人公・騎士・倒れた人・旅や運搬の途中の人以外を選んでください。`);
   }
@@ -53,14 +62,30 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
       if (o.work === 'pray') R.setTask(g, r, 'pray', r.x, r.y);
       if (o.work === 'farm' || o.work === 'build') {
         const b = g.building(o.targetId!);
-        if (!b || b.sid !== s.id || (o.work === 'farm' ? b.type !== 'farm' || b.progress < 1 : b.progress >= 1 && b.hp >= b.maxHp)) {
-          throw new Error(`${o.work} の対象には集落 ${s.id} の${o.work === 'farm' ? '完成した畑' : '未完成か壊れた建物'}を指定してください。`);
+        if (o.work === 'farm') {
+          if (seasonOf(g.cal, g.clock.day) === 3) throw new Error('冬は畑仕事を指示できません。season を変えてください。');
+          if (!b || b.sid !== s.id || b.type !== 'farm' || b.progress < 1 || b.broken) {
+            throw new Error(`farm の対象には集落 ${s.id} の完成した壊れていない畑を指定してください。`);
+          }
+          R.setTask(g, r, o.work, b.x + g.rng.range(-8, 8), b.y, b.id);
+        } else {
+          if (!b || b.sid !== s.id || (b.progress >= 1 && b.hp >= b.maxHp)) {
+            throw new Error(`build の対象には集落 ${s.id} の未完成か壊れた建物を指定してください。`);
+          }
+          R.setTask(g, r, o.work, b.doorX, b.doorY, b.id);
         }
-        R.setTask(g, r, o.work, b.doorX, b.doorY, b.id);
       }
     }
   }
   R.assignHomes(g, s);
+}
+
+// 柵の拡張や石門の完成で建物の ID は変わる。建て替え中は働いている門を優先する。
+export function currentGate(g: Game, s: Settlement, index: number) {
+  const gate = s.gates[index];
+  if (!gate) return;
+  const at = g.bOf(s).filter(b => b.ring === gate.ring && isGate(b.type) && wallLv(b, s) === ringLv(s));
+  return at.find(b => b.progress >= 1) ?? at[0];
 }
 
 export interface Spawn {
@@ -69,7 +94,9 @@ export interface Spawn {
   x: number;
   y: number;
   target?: string;
-  heading: number;
+  heading?: number;
+  wave?: number;
+  packSize?: number;
   attackDelay?: number;
   rise?: boolean;
 }
@@ -77,20 +104,28 @@ export interface Spawn {
 function spawn(g: Game, state: StageState, o: Spawn) {
   const s = g.settlement(state.sid)!;
   const p = standing(g, o.x, o.y);
-  const u = o.kind === 'cart' ? U.spawnCart(g, s, p) : o.kind === 'bell' ? U.spawnBell(g, s, p)
-    : g.spawnUndead(o.kind, p.x, p.y, -1);
-  u.sid = s.id;
-  u.heading = o.heading;
-  if (o.attackDelay != null) u.cooldown = o.attackDelay;
-  if (o.target === 'hero') u.targetKind = 'body';
-  else if (o.target && o.target !== 'auto') {
-    const resident = o.target.startsWith('resident:');
-    const id = o.target === 'gate' ? state.gateId : Number(o.target.split(':')[1]);
-    if (id == null || !(resident ? g.resident(id)?.alive : g.building(id))) throw new Error(`攻撃対象 ${o.target} が見つかりません。`);
-    u.targetKind = resident ? 'resident' : 'building';
-    u.targetId = id;
+  const first = g.undead.length;
+  const group = o.kind === 'dog' ? U.spawnPack(g, s, { ...p, r: 20 }, o.packSize ?? 1)
+    : [o.kind === 'cart' ? U.spawnCart(g, s, p) : o.kind === 'bell' ? U.spawnBell(g, s, p)
+      : g.spawnUndead(o.kind, p.x, p.y, -1)];
+  for (const u of group) {
+    u.sid = s.id;
+    if (o.rise) U.riseFromGround(g, u, 1.5);
+    if (o.heading != null) u.heading = o.heading;
+    if (o.attackDelay != null) u.cooldown = o.attackDelay;
+    if (o.target === 'hero') u.targetKind = 'body';
+    else if (o.target && o.target !== 'auto') {
+      const resident = o.target.startsWith('resident:');
+      const id = o.target === 'gate' ? currentGate(g, s, state.gate)?.id : Number(o.target.split(':')[1]);
+      if (id == null || !(resident ? g.resident(id)?.alive : g.building(id))) throw new Error(`攻撃対象 ${o.target} が見つかりません。`);
+      u.targetKind = resident ? 'resident' : 'building';
+      u.targetId = id;
+    }
   }
-  if (o.rise) U.riseFromGround(g, u, 1.5);
+  // 本来の夜襲と同じく荷車の引き手も数え、その場に留まる弔い鐘と護衛は数えない。
+  if (o.wave != null && o.kind !== 'bell') for (let i = first; i < g.undead.length; i++) g.undead[i].wave = o.wave;
+  g.flowDirty = true;
+  g.flowTimer = 0;
 }
 
 /** 一波の起点と向きは、命令を受けた時に固定する。撮り直す時に同じ列へ続きが来る。 */
@@ -99,16 +134,25 @@ export function wave(g: Game, state: StageState, o: Wave, tick: number, delay = 
   const n = o.count ?? kinds.length, cols = o.columns ?? 1;
   const a = o.angle == null ? g.body.facing : o.angle * DEG;
   const ax = Math.cos(a), ay = Math.sin(a);
+  const at = (i: number) => tick + Math.round((delay + (o.interval ?? 0) * i) / STEP);
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / cols);
     const along = (o.distance ?? (o.x == null ? 40 : 0)) + row * (o.step ?? 14);
     const side = (i % cols - (Math.min(cols, n - row * cols) - 1) / 2) * (o.spread ?? 14);
-    const pending = {
-      tick: tick + Math.round((delay + (o.interval ?? 0) * i) / STEP), kind: kinds[i % kinds.length],
+    const pending: Spawn = {
+      tick: at(i), kind: kinds[i % kinds.length], wave: o.wave,
       x: (o.x ?? g.body.x) + ax * along - ay * side,
       y: (o.y ?? g.body.y) + ay * along + ax * side,
-      heading: o.facing == null ? a + Math.PI : o.facing * DEG, target: o.target, rise: o.rise, attackDelay: o.attackDelay,
+      heading: o.facing != null ? o.facing * DEG : o.rise ? undefined : a + Math.PI,
+      target: o.target, rise: o.rise, attackDelay: o.attackDelay,
     };
+    if (pending.kind === 'dog') {
+      // 連続して同じコマに出る屍犬を、先頭の位置を中心にゲームの群れとして出す。
+      let size = 1;
+      while (size < 4 && i + size < n && kinds[(i + size) % kinds.length] === 'dog' && at(i + size) === pending.tick) size++;
+      pending.packSize = size;
+      i += size - 1;
+    }
     if (pending.tick <= tick) spawn(g, state, pending);
     else state.pending.push(pending);
   }

@@ -2,7 +2,6 @@
 import type { Game } from '../game/game';
 import type { UndeadKind } from '../art/kinds';
 import type { Settlement } from '../game/types';
-import { heroDies } from '../game/body';
 import { GRAVE_SLOTS } from '../game/buildings';
 import * as Flow from '../game/flow';
 import * as Funeral from '../game/funeral';
@@ -12,7 +11,7 @@ import * as Review from '../game/review';
 import { yieldMul } from '../game/skills';
 import * as Wander from '../game/wander';
 import * as Watch from '../game/watch';
-import { moveResident, standing, wave } from './actors';
+import { forceDeath, moveResident, standing, wave } from './actors';
 import type { CameraSpec } from './camera';
 import type { Scene } from './scene';
 import type { StageState } from './stage';
@@ -104,7 +103,7 @@ function archer(g: Game, scene: Scene, state: StageState): CameraSpec {
 function cemetery(g: Game, s: Settlement) {
   const gp = Funeral.freePlot(g, s);
   if (!gp) throw new Error(`${s.name} に空きのある墓地がありません。buildings で graveplot を追加してください。`);
-  const priest = g.rOf(s).find(r => r.job === 'priest' && r.id !== g.heroRid && !r.down && r.task?.kind !== 'haul')
+  const priest = g.rOf(s).find(r => r.job === 'priest' && r.id !== g.heroRid && !r.down && r.beast == null && !r.trip && !r.hidden && r.task?.kind !== 'haul')
     ?? g.makeResident(s.id, 'm', 50, 'priest', 'founder', gp.x, gp.y);
   // 既にある墓は残す。墓石の並びが分かるよう、空きが多ければ以前に弔われた故人を加える。
   const graves = gp.graves ??= [];
@@ -123,6 +122,10 @@ function cemetery(g: Game, s: Settlement) {
 }
 
 function funeral(g: Game, s: Settlement, time: number): CameraSpec {
+  // 住民を一人ずつ動かし始める際に仕事が解かれるため、弔いを頼む前に切り替える。
+  g.body.x = s.x;
+  g.body.y = s.y;
+  Life.updateDetail(g, false);
   const { gp, priest } = cemetery(g, s);
   const x = gp.x - 10, y = gp.y + gp.d / 2 + 10;
   const victim = g.makeResident(s.id, 'f', 38, 'farmer', 'founder', x, y);
@@ -152,7 +155,7 @@ function funeral(g: Game, s: Settlement, time: number): CameraSpec {
 /** 続ける人の画面とその後の墓参りは、どちらも単独で一生を閉じて用意する。 */
 function succession(g: Game, choose: boolean, time: number): CameraSpec {
   const home = g.home;
-  heroDies(g, '夜襲で屍者に倒された');
+  forceDeath(g);
   const dead = g.lifeOver && g.resident(g.lifeOver.rid);
   if (!dead) throw new Error('主人公の一生を閉じられませんでした。');
   if (choose) { g.lifeOverT = 3; return { target: 'home' }; }
