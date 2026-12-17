@@ -51,7 +51,8 @@ describe('平らな所を少し好む（§17）', () => {
     for (let y = 300; y < 6000 && near < 200; y += 37)
       for (let x = 300; x < 9000 && near < 200; x += 41) {
         if (cliffs.some((p) => Math.abs(p.x - x) < 200 && Math.abs(p.y - y) < 200)) continue;
-        const a = rampLift(w.terrain, levels, x, y), b = w.cliffs.lift(x, y);
+        // 盛り土の丘（処刑場の丘）は、集落の置き場を選んだ後に足すので、坂を測る時にはない。見た目の高さから引いて比べる。
+        const a = rampLift(w.terrain, levels, x, y), b = w.cliffs.lift(x, y) - w.cliffs.moundAt(x, y);
         if (a > 0.5 && a < CLIFF_RISE * levels.length - 0.5) near++;
         // 違うのは崖の張り出し（CLIFF_JUT）で等高線がずれる分だけ。
         expect(Math.abs(a - b), `(${x}, ${y})`).toBeLessThan(2);

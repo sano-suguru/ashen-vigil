@@ -2539,7 +2539,7 @@ export class Renderer {
       if (p.kind === 'landing') { this.pushPier(list, p.x, p.y, propRot(p, i), sc, keyOf); continue; }
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
-      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark') && name !== 'stump';
+      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'execution') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
       // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。

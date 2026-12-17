@@ -23,6 +23,7 @@ import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
 import * as Keepsakes from './keepsakes';
+import { PLAZA_R } from '../world/execution';
 
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
@@ -441,6 +442,9 @@ export function placeBones(g: Game): void {
     } else if (s.kind === 'graveyard') {
       const spots = g.world.props.filter((p) => p.kind === 'gravestone' && dist(p.x, p.y, s.x, s.y) < s.r).map((p) => ({ x: p.x, y: p.y, dir: 0, front: false, w: 1 }));
       put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, 4, s.town) : 4, s.town);
+    } else if (s.enclosure) {
+      // 処刑場の丘：刑を受けた者は弔われず、頂の絞首台のまわりに打ち捨てられた（設計書 §60 の中ほどの段階で、運び出せる骨）。
+      put(s.id, s.x, s.y, PLAZA_R + 30, 6, s.town);
     }
   }
   const b = g.world.history.battle;

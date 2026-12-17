@@ -58,7 +58,8 @@ export const SPECIALS: Record<Exclude<SpecialId, 'knightgrave' | 'origin'>, Spec
     after: '沈んだ鐘を引き上げると、底に修道士たちの名が刻まれていた。鐘はもう一度、生者のために鳴る。',
   },
   gallows: {
-    id: 'gallows', name: '処刑場の丘', biomes: [B_FARM], rarity: 'common', r: 130,
+    // 村ほどの大きさ：真ん中の丘を柵と堀が囲み、まわりに晒しの道と手前の野が要る（設計書 §60）。
+    id: 'gallows', name: '処刑場の丘', biomes: [B_FARM], rarity: 'common', r: 300,
     boss: { name: '首切り役人', hp: 1.15, dmg: 1.35, speed: 0.85, summon: 'zombie', summonN: 2, scale: 1.15, tint: [1.05, 0.7, 0.66] },
     reward: { kind: 'gear', relic: 'headsman' }, rewardText: '処刑人の大剣：重く振りは遅いが、一太刀が深い。',
     lore: '{town}の領主は、疫病を「罪の報い」と呼び、噛まれた者の首をこの丘で刎ねさせた。役人は最後の一人まで刎ね、最後に自分の番が来た。',
