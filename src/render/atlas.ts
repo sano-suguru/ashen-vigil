@@ -120,6 +120,7 @@ export class Tile {
     return true;
   }
 
+  /** 面を描く時、人物は色の透明度を印に使う。建物のように別のページは持たない。 */
   get normal(): TexturePage { return this.page.color.gpu!; }
   get gpu(): boolean { return !!this.page.color.gpu; }
 

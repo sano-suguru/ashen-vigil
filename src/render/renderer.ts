@@ -3658,7 +3658,7 @@ export class Renderer {
   // ---- 物の裏の人物（設計書 §10） ----
   // 人物を描くたびにその姿を覚え、その後に描いた背の高い物のうち人物の四角にかかる物も覚える。描く順は奥から手前なので、
   // 人物より後に描いた物が「人物より手前の物」。最後に一人ずつ、姿と手前の物の形が重なる所（隠れた所）を小さな下書きで作り、
-  // 文字の層に輪郭と薄い塗りで描く。
+  // 仕上げの後、文字の下に輪郭と薄い塗りで描く。
 
   private beginXray(): void {
     this.figs.length = 0;
@@ -3723,7 +3723,7 @@ export class Renderer {
     if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by, cut });
   }
 
-  /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
+  /** 隠れた所の輪郭は仕上げの後、文字の下に重ねる。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
   private endXray(o: Paint): void {
     const f = this.figs, oc = this.occs;
     if (!oc.length && !f.some((p) => p.bury != null)) return;
@@ -5634,12 +5634,12 @@ export class Renderer {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
-    // 雨・嵐・雪は、灯りの暗さと霧のかからない文字の層に描く（drawRain・drawSnow）。
+    // 雨・嵐・雪は、灯りの暗さと霧を重ねた後に描く（drawRain・drawSnow）。
   }
 
   /**
    * 雨と嵐の筋。場面の絵に描くと灯りの暗さと霧が重なり、夜や雨雲の下では地面と同じ暗さに沈んで、雨音だけが聞こえることになる。
-   * そのため文字の層（仕上げの後）に描き、暗い時も薄く見える明るさを残す。
+   * そのため仕上げの後に描き、暗い時も薄く見える明るさを残す。
    * 筋の数・太さ・長さ・速さは窓の高さに合わせる（カメラの寄せ具合と同じ尺度）。画面の画素で測ると、大きな窓や 1 倍の画面で雨がまばらに細くなる。
    */
   private drawRain(g: Game, dt: number, o: Paint): void {
@@ -5676,7 +5676,7 @@ export class Renderer {
   }
 
   /**
-   * 降る雪。雨と同じ理由で文字の層に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
+   * 降る雪。雨と同じ理由で仕上げの後に描き、数・大きさ・速さを窓の高さに合わせる（drawRain）。
    * 夜は白い粒が光って見えないよう、少し青く薄くする。
    */
   private drawSnow(_g: Game, dt: number, o: Paint): void {

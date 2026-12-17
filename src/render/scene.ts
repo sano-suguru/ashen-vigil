@@ -51,6 +51,8 @@ export function figureShader(): string {
   }`;
 }
 
+// 描き方は info.w で渡す。0 は元の絵、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
+// 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き。
 const fragment = () => `
   precision highp float;
   ${figureShader()}
