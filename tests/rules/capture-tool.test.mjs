@@ -362,6 +362,25 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...take, priorOccurrences: 1, events: [focus] }, [stat]).ok).toBe(true);
   });
 
+  it('撮り直しで見せ場が一致しないとき、相手の変化・時刻のずれ・出来事やコマの欠落を区別する', () => {
+    const focus = { type: 'parry', tick: 65, actor: 468, target: 1209 };
+    const still = { ...frame, tick: 65, time: 65 / 60 };
+    const take = { ...base, focus, frames: [still], priorOccurrences: 0 };
+    const swapped = { ...focus, target: 1216 };
+    const check = patch => evaluate({ ...take, events: [swapped], ...patch }, [stat]);
+    const target = check({});
+    expect(target).toMatchObject({ ok: false, focusMismatch: {
+      type: 'parry', tick: 65, occurrence: 1, reason: 'changed', changes: { target: [1209, 1216] },
+    } });
+    expect(target.errors.join()).toMatch(/target.*1209.*1216/);
+    expect(check({ events: [{ ...focus, tick: 66 }] }).focusMismatch.changes).toEqual({ tick: [65, 66] });
+    expect(check({ events: [{ ...focus, setup: true }] }).focusMismatch.reason).toBe('missing');
+    expect(check({ events: [focus], frames: [frame] }).focusMismatch.reason).toBe('skipped');
+    expect(check({ events: [focus] }).focusMismatch).toBeUndefined();
+    // 何番目かの記録がない旧形式では、同じ時刻の別の相手を先に見つけても照合を続ける。
+    expect(check({ priorOccurrences: undefined, events: [swapped, focus] }).ok).toBe(true);
+  });
+
   it('撮り直しで集落の段階が違う、または行動者や標的が増えた出来事にも印を付けない', () => {
     for (const [original, change] of [
       [{ type: 'stage', sid: 4, stage: 2 }, { stage: 3 }],

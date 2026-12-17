@@ -9,14 +9,35 @@ import { ticks } from './plan.mjs';
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
 // 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
-export function focusIndex({ focus, events, frames, range, priorOccurrences }) {
-  if (!focus) return -1;
+function matchFocus({ focus, events, frames, range, priorOccurrences }) {
+  if (!focus) return { index: -1 };
+  const { type, tick } = focus;
+  const occurrence = range?.occurrence ?? 1;
+  const fail = (reason, changes) => ({ index: -1, mismatch: { type, tick, occurrence, reason, changes } });
   // 住民による撃破には主人公の ID が付かない。行動者や標的の有無も区別する。
-  const same = e => e?.tick === focus.tick &&
-    ['actor', 'target', 'sid', 'kind', 'step', 'count', 'kills', 'stage'].every(k => focus[k] === e[k]);
-  const matches = events.filter(e => !e.setup && !e.abstract && e.type === focus.type);
-  if (priorOccurrences == null ? !matches.some(same) : !same(matches[(range?.occurrence ?? 1) - 1 - priorOccurrences])) return -1;
-  return frames.findIndex(f => f.tick === focus.tick);
+  const keys = ['tick', 'actor', 'target', 'sid', 'kind', 'step', 'count', 'kills', 'stage'];
+  const matches = events.filter(e => !e.setup && !e.abstract && e.type === type);
+  // 古い記録では何回目かを確かめられない。完全に一致する一件がなければ同じ時刻のものと比べる。
+  const actual = priorOccurrences == null
+    ? matches.find(e => keys.every(k => e[k] === focus[k])) ?? matches.find(e => e.tick === tick)
+    : matches[occurrence - 1 - priorOccurrences];
+  if (!actual) return fail('missing');
+  const changed = keys.filter(k => focus[k] !== actual[k]);
+  if (changed.length) return fail('changed', Object.fromEntries(changed.map(k => [k, [focus[k] ?? null, actual[k] ?? null]])));
+  const index = frames.findIndex(f => f.tick === tick);
+  return index < 0 ? fail('skipped') : { index };
+}
+
+export function focusIndex(take) {
+  return matchFocus(take).index;
+}
+
+function explainFocus({ type, tick, occurrence, reason, changes }) {
+  const label = `${occurrence} 回目の ${type}（指定 tick ${tick}）`;
+  if (reason === 'skipped') return `${label}のコマがありません。撮影区間と fps を確認してください`;
+  if (reason === 'missing') return `${label}が撮影区間にありません。find で時刻と回数を確認してください`;
+  const diff = Object.entries(changes).map(([k, [a, b]]) => `${k} ${a ?? 'なし'} → ${b ?? 'なし'}`);
+  return `${label}が元の記録と異なります（${diff.join('、')}）。find で確認し、選び直す時は recipe で条件を取り出し、指定した ID を確かめてから batch で実行してください`;
 }
 
 /** 出来事を指定した試写では、等間隔の抜粋がちょうど瞬間を飛ばしても必ず一覧に残す。 */
@@ -117,9 +138,8 @@ export function evaluate(take, stats) {
     }
   }
   const distinct = events.filter(e => !e.abstract && !e.setup);
-  if (take.focus && focusIndex(take) < 0) {
-    add(errors, `指定の tick ${take.focus.tick} に ${take.focus.type} が写っていません。find で時刻や何回目か、対象を調べ直してください`);
-  }
+  const { mismatch } = matchFocus(take);
+  if (mismatch) add(errors, explainFocus(mismatch));
   for (const name of expect.events ?? []) {
     if (name === take.focus?.type) continue;
     if (!distinct.some(e => e.type === name)) add(errors, `撮影区間に ${name} がありません。find で時刻を調べてください`);
@@ -128,7 +148,7 @@ export function evaluate(take, stats) {
   if (expect.deathAt != null && !distinct.some(e => e.type === 'death' && Math.abs(e.tick - ticks(expect.deathAt)) <= 1)) {
     add(errors, `${expect.deathAt} 秒に主人公が死亡していません`);
   }
-  return { ok: !errors.size, errors: [...errors.values()], warnings: [...warnings.values()] };
+  return { ok: !errors.size, errors: [...errors.values()], warnings: [...warnings.values()], ...(mismatch && { focusMismatch: mismatch }) };
 }
 
 export function fileInfo(dir, name) {
