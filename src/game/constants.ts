@@ -7,7 +7,7 @@ export const WORLD_H = 6144;
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
-/** 世界の面積の、参考の箱庭ゲームの広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす（設計書 §3）。 */
+/** 世界の面積の、基準の広さ（6144×3072。数の目安はこの広さで合わせてきた）に対する倍率。集落・場所・物の数を、広さに合わせて増やす（設計書 §3）。 */
 export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /** 柵の輪。 */

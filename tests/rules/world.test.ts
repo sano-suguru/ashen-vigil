@@ -16,7 +16,7 @@ import { valueNoise } from '../../src/core/rng';
 import { CELL, RING_R, AREA_K } from '../../src/game/constants';
 
 describe('世界のはじまり', () => {
-  test('地図は 12288×6144（参考の箱庭ゲームの一辺の倍。§3）', () => {
+  test('地図は 12288×6144（§3）', () => {
     expect(WORLD_W).toBe(12288);
     expect(WORLD_H).toBe(6144);
     expect(AREA_K).toBe(4);
