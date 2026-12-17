@@ -9,6 +9,12 @@ export interface Clock {
   day: number;
   /** 夜明けからの経過秒。 */
   t: number;
+  /** 撮影で光だけ変える間、動作が続くかを判定する元の時刻。 */
+  actionT?: number;
+}
+
+export function actionTime(c: Clock): number {
+  return import.meta.env?.DEV ? c.actionT ?? c.t : c.t;
 }
 
 /**

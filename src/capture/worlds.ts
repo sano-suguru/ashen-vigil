@@ -27,17 +27,21 @@ function readVillage(text: string, seed: number, day: number) {
   } catch { /* 読めない時は育て直す */ }
 }
 
-export function prepareWorld(cache: Map<string, Checkpoint>, scene: Scene, saved?: string) {
+// 配置が失敗した時は、同じ村で次に準備ができた回まで書き出す前の写しも残す。
+export interface PreparedWorld extends Checkpoint { pendingVillage?: string }
+
+export function prepareWorld(cache: Map<string, PreparedWorld>, scene: Scene, saved?: string) {
   const seed = scene.seed ?? 12345, birth = scene.birth ?? 'knight', day = scene.grow ?? 0;
   const key = worldKey(scene), base = worldKey(scene, 0);
   let worldMs = 0, newGameMs = 0, growthMs = 0, restoreMs = 0, saveMs = 0;
-  let game!: Game, villageData: string | undefined;
+  let game!: Game;
   function create(data?: SaveData) {
     let world!: World;
     worldMs += measured(() => { world = new World(seed); });
     newGameMs += measured(() => { game = new Game(seed, data, { birth }, world); });
   }
-  const remember = (id: string) => measured(() => keep(cache, id, snapshot(game), 3));
+  const remember = (id: string, pendingVillage?: string) =>
+    measured(() => keep(cache, id, { ...snapshot(game), pendingVillage }, 3));
   const loaded = scene.resumeVillage && saved ? readVillage(saved, seed, day) : undefined;
   const reuse = cache.has(key) ? 'world' : loaded ? 'village' : cache.has(base) ? 'seed' : 'none';
   if (reuse === 'world') {
@@ -53,13 +57,14 @@ export function prepareWorld(cache: Map<string, Checkpoint>, scene: Scene, saved
     }
     if (day) {
       growthMs = measured(() => grow(game, day));
+      let villageData: string | undefined;
       if (scene.resumeVillage) {
         // 通常の再開で位置や仕事が変わる。作った回も必ず同じ保存を読み、撮影の出発点をそろえる。
         saveMs += measured(() => { villageData = JSON.stringify(game.save()); });
         create(JSON.parse(villageData!));
       }
-      saveMs += remember(key);
+      saveMs += remember(key, villageData);
     }
   }
-  return { game, reuse, villageData, worldMs, newGameMs, growthMs, restoreMs, saveMs };
+  return { game, reuse, worldMs, newGameMs, growthMs, restoreMs, saveMs };
 }

@@ -1,11 +1,10 @@
 // 開発用の撮影ページ一つにつき一つ。世界と場面は別々に覚え、カメラを替えても世界のくじを引き直さない。
-import { keep, measured, prepareWorld, worldKey } from './worlds';
+import { keep, measured, prepareWorld, worldKey, type PreparedWorld } from './worlds';
 import { CAPTURE_EVENTS, type CaptureEvent } from '../game/capture-event';
 import * as DeathMoment from '../game/deathmoment';
 import { Renderer, type FxLevel } from '../render/renderer';
 import { UI } from '../ui/ui';
 import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraState } from './camera';
-import type { Checkpoint } from './checkpoint';
 import { CaptureDraw } from './draw';
 import { inspect, measure } from './inspect';
 import { sceneChoices } from './scene';
@@ -31,7 +30,7 @@ interface Travel {
 
 export class Session {
   private readonly draw: CaptureDraw;
-  private readonly worlds = new Map<string, Checkpoint>();
+  private readonly worlds = new Map<string, PreparedWorld>();
   private readonly marks = new Map<string, Mark>();
   private origin?: StillPoint;
   private timeline?: Timeline;
@@ -51,7 +50,7 @@ export class Session {
   info() {
     return { gpu: this.renderer.gpuName, hz: HZ, events: CAPTURE_EVENTS, places: PLACE_KINDS,
       scene: this.timeline?.scene.name, tick: this.timeline?.state.tick, playing: this.playing != null,
-      worlds: [...this.worlds.keys()], marks: this.marks.size };
+      playError: this.playError?.message, worlds: [...this.worlds.keys()], marks: this.marks.size };
   }
 
   catalog() {
@@ -70,11 +69,11 @@ export class Session {
     if (camera !== undefined) validateCamera(camera);
   }
 
-  // メモリにまだない村だけ、撮影プロセスにディスクの写しを探してもらう。
+  // メモリにない村や、まだ撮影プロセスに渡していない村だけ、ディスクの写しを扱う。
   villageKey(scene: Scene) {
     validateScene(scene);
-    const key = worldKey(scene);
-    if (scene.resumeVillage && !this.worlds.has(key)) return key;
+    const key = worldKey(scene), world = this.worlds.get(key);
+    if (scene.resumeVillage && (!world || world.pendingVillage)) return key;
   }
 
   load(scene: Scene, saved?: string) {
@@ -82,9 +81,10 @@ export class Session {
     validateScene(scene);
     this.playError = undefined;
     const start = performance.now();
-    const same = this.origin && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
-    let setupMs = 0, prep = { reuse: 'scene', worldMs: 0, newGameMs: 0, growthMs: 0, restoreMs: 0, saveMs: 0,
-      villageData: undefined as string | undefined };
+    const key = worldKey(scene);
+    const same = this.origin && (!scene.resumeVillage || this.worlds.has(key))
+      && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
+    let setupMs = 0, prep = { reuse: 'scene', worldMs: 0, newGameMs: 0, growthMs: 0, restoreMs: 0, saveMs: 0 };
     const previous = this.timeline && this.origin && {
       origin: this.origin, tick: this.timeline.state.tick, camera: this.camera,
     };
@@ -98,7 +98,9 @@ export class Session {
         prep.saveMs += measured(() => { this.origin = timeline.save(); });
       }
       this.install(timeline, timeline.state.stage.camera);
-      return { ...this.recipe(), ...prep, generationMs: prep.worldMs + prep.newGameMs, setupMs, totalMs: performance.now() - start };
+      const world = this.worlds.get(key), villageData = world?.pendingVillage;
+      if (world) delete world.pendingVillage;
+      return { ...this.recipe(), ...prep, villageData, generationMs: prep.worldMs + prep.newGameMs, setupMs, totalMs: performance.now() - start };
     } catch (error) {
       return this.recover(error, previous);
     }
@@ -360,14 +362,10 @@ export class Session {
       info.heroVisible = false;
       info.visibleEnemies = 0;
     }
-    let result;
-    try {
-      game.clock.t = displayTime;
-      // 題字で全面を覆うコマは、下に隠れた世界を描かない。
-      result = scene.preset === 'title' && format === 'page'
-        ? { ready: true, prepareMs: 0, drawMs: 0, chunksBaked: 0, modelsBaked: 0, canvas: renderer.canvas }
-        : this.draw.frame(game, tick);
-    } finally { game.clock.t = t; }
+    // 題字で全面を覆うコマは、下に隠れた世界を描かない。
+    const result = scene.preset === 'title' && format === 'page'
+      ? { ready: true, prepareMs: 0, drawMs: 0, chunksBaked: 0, modelsBaked: 0, canvas: renderer.canvas }
+      : this.draw.frame(game, tick, displayTime);
     if (this.hud) {
       if (scene.preset === 'choose') {
         if (ui.mode === 'none') ui.successorList(game, () => {}, () => {}, null);

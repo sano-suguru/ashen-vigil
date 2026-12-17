@@ -7,6 +7,15 @@ import type { FrameControl, Renderer } from '../render/renderer';
 import { bakeCount } from '../render/stack';
 import type { World } from '../world/world';
 
+// 空・窓・火の粉には撮影用の光を当てても、振りかぶりや手当てはゲームで始まった時刻から数える。
+function withLight<T>(g: Game, t: number, work: () => T): T {
+  const clock = g.clock;
+  if (t === clock.t) return work();
+  g.clock = { day: clock.day, t, actionT: clock.t };
+  try { return work(); }
+  finally { g.clock = clock; }
+}
+
 // 地面の絵（ground.ts の ChunkBake）が読む値。地形と水は checkpoint.ts が共有する不変のもの。
 // 土台は Ground.setPads が、雪の段・建物の陰・熱源は Ground.setSnow が変更を判定する。
 function changes(w: World): string {
@@ -44,14 +53,14 @@ export class CaptureDraw {
   step(g: Game, tick: number, displayTime = g.clock.t): void {
     this.rng.state = g.world.seed ^ Math.imul(tick + 1, 0x9e3779b1);
     const clock = g.clock.t;
-    try {
-      // 雲や火の粉は描く時と同じ光で進める。足跡はゲームの経過時間を使う。
-      g.clock.t = displayTime;
-      this.control.step!(tick * STEP, tick ? STEP : 0, clock);
-    } finally { g.clock.t = clock; }
+    withLight(g, displayTime, () => this.control.step!(tick * STEP, tick ? STEP : 0, clock));
   }
 
-  frame(g: Game, tick: number) {
+  frame(g: Game, tick: number, displayTime = g.clock.t) {
+    return withLight(g, displayTime, () => this.render(g, tick));
+  }
+
+  private render(g: Game, tick: number) {
     const r = this.renderer, { cam, canvas, post: { gl } } = r;
     if (!r.ground || this.world !== g.world) throw new Error('撮影前に場面を読み込んでください');
     if (gl.isContextLost() || !canvas.width || !canvas.height ||

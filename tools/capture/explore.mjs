@@ -10,7 +10,8 @@ const candidateId = (take, i) => take.id + '-' + String(i + 1).padStart(2, '0');
 
 export async function visit(rt, recipe) {
   const info = await rt.call('info');
-  const current = info.scene && await rt.call('recipe');
+  // 直前の再生で止まった原因が残っていると recipe が失敗する。復元では保存済みの条件から始める。
+  const current = info.scene && info.playError == null && await rt.call('recipe');
   if (!current || hash(current.scene) !== hash(recipe.scene)) await rt.call('load', recipe.scene);
   await rt.call('setCamera', recipe.camera, true);
   return rt.call('seek', recipe.tick);

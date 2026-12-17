@@ -78,12 +78,17 @@ export function dutyOf(g: Game, s: Settlement): number[] {
  * 今夜の夜番か、警鐘で起きて駆けつけている大人か（住民一人ずつ動かしている集落だけ。夜と夕暮れにだけ呼ぶ：
  * まだ選んでいなければ、その夜の夜番を選ぶ）。
  */
-export function onWatch(g: Game, r: Resident): boolean {
+export function onWatch(g: Game, r: Resident, assignedOnly?: boolean): boolean {
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
   const s = g.settlement(r.sid);
   if (!s) return false;
   // 起きた大人は、噛まれて感染しても深手でも、退くまで（nightWatch が聖堂へ向かわせるまで）は駆けつけた者として扱う。
   if (g.watchRoused.get(s.id)?.has(r.id)) return true;
+  // 画面に写った村だけ、ゲームの進みより先に夜番が決まらないようにする。
+  if (import.meta.env?.DEV && assignedOnly) {
+    const duty = g.watchDuty.get(s.id);
+    return duty?.day === g.clock.day && duty.rids.includes(r.id);
+  }
   return dutyOf(g, s).includes(r.id);
 }
 

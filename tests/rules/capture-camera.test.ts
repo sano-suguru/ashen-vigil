@@ -119,6 +119,43 @@ describe('構図と時刻', () => {
     expect(applyCamera(g, cam, spec, 1, midway)).toEqual(midway);
   });
 
+  test.each(['始点', '終点'])('移動の%sに指定した敵が消えても、最後にいた位置を使って同じ速さで移動を続ける', which => {
+    const g = scene(), cam = camera();
+    const u = g.spawnUndead('zombie', g.body.x + 10, g.body.y, -1);
+    const enemy = { target: `enemy:${u.id}` }, fixed = { x: g.body.x + 110, y: g.body.y };
+    const spec: CameraSpec = {
+      ...(which === '始点' ? enemy : fixed), lag: 0.1, anchor: [0.33, 0.4], angle: 0,
+      keys: [{ time: 2, ...(which === '終点' ? enemy : fixed), frame: 0.22, angle: 60 }],
+    };
+    const from = applyCamera(g, cam, spec, 0);
+    u.x += 20;
+    const midway = applyCamera(g, cam, spec, 1, from);
+    const rest = () => {
+      let at = structuredClone(midway);
+      return [61, 62, 90, 120].map(tick => {
+        at = applyCamera(g, cam, spec, tick / 60, at);
+        return [at.x, at.y, at.gz, at.frame, at.angle];
+      });
+    };
+    const stopped = rest();
+    g.undead.length = 0;
+    expect(rest()).toEqual(stopped);
+  });
+
+  test('追っていた建物が撤去されたら、ほかの対象があればそちらに寄り、なければ直前の構図を保つ', () => {
+    const g = scene(), cam = camera();
+    const b = g.addBuilding(g.home, 'house', g.body.x + 100, g.body.y, 0, true);
+    const target = `building:${b.id}`, pair = { target: [target, 'hero'] };
+    const alone = applyCamera(g, cam, { target }, 0);
+    const both = applyCamera(g, cam, pair, 0);
+    g.removeBuilding(b);
+    expect(applyCamera(g, cam, { target }, 1, alone)).toMatchObject({ x: alone.x, y: alone.y, lost: [target] });
+    const remaining = applyCamera(g, cam, pair, 1, both);
+    const hero = applyCamera(g, cam, { target: 'hero' }, 1);
+    expect(remaining).toMatchObject({ x: hero.x, y: hero.y, lost: [target] });
+    expect(() => applyCamera(g, cam, { target }, 0)).toThrow(/camera.target/);
+  });
+
   test('世界の端では本体と同じ制限をかけ、焦点のずれを返す', () => {
     const g = scene(), cam = camera();
     const spec = { x: 0, y: 0, lag: 0.1 };

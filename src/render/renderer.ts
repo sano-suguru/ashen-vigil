@@ -47,7 +47,7 @@ import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
-import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
+import { actionTime, darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
 import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
@@ -3406,9 +3406,10 @@ export class Renderer {
   private drawDebris(g: Game): void {
     if (!g.debris.length) return;
     const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(0);
+    const t = actionTime(g.clock);
     for (const d of g.debris) {
       if (!viewHas(view, d.x, d.y, 20)) continue;
-      const k = g.clock.day > d.day ? clamp((d.clear - g.clock.t) / 6, 0, 1) : 1;
+      const k = g.clock.day > d.day ? clamp((d.clear - t) / 6, 0, 1) : 1;
       if (k <= 0 || cam.buried(d.x, d.y) > 0.5) continue; // 手前の台に隠れた欠片は、台の上に描かない
       const s = cam.toScreen(d.x, d.y, 0);
       const n = d.bone ? 7 : 5;
@@ -4395,7 +4396,7 @@ export class Renderer {
       if (pass === 'heading') return;
       const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
       // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
-      const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
+      const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r, import.meta.env?.DEV && !!this.control)
         ? this.armedFigure(g, r, viewStep(st, this.cam.angle), af >= 0 ? 'attack' : hit ? 'hurt' : 'idle', frame, undefined, mark, ex.time)
         : personFigure(plainBody(r, mark), pose, { frame, step: viewStep(st, this.cam.angle), hold: climbing ? undefined : hold });
       if (e && onTop(e)) {
@@ -4419,7 +4420,8 @@ export class Renderer {
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
     // 武器を手に立つ者（戦う・見張り・夜の夜番）は、主人公と同じ姿で、反対の手に丸盾か松明を持つ（hands.ts。§44）。
-    const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack' || pose === 'hurt') && Hands.armed(g, r) ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
+    const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack' || pose === 'hurt') && Hands.armed(g, r, import.meta.env?.DEV && !!this.control)
+      ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
     const rsp = armedSp ?? personFigure(plainBody(r, mark), pose, { frame, step: viewStep(st, this.cam.angle), hold, aim });
     this.rememberCast(r, rsp, pose !== 'down' && pose !== 'fallen');
     if (pass) return;

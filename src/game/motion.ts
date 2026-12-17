@@ -4,6 +4,7 @@
 // 攻撃：溜め → 打つ（ここで当たる） → 振り抜く → 戻る。当たった後の姿は r.strikeT（当てて・放ってからの秒数）で決める。
 import { DOWN_BLEED } from './constants';
 import type { Game } from './game';
+import { actionTime as actionTime_ } from './time';
 import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
@@ -11,7 +12,7 @@ import { parrying } from './brawl';
 import { BEAT, WORK_RATE, PRAY_CYCLE, MELEE_WIND, BOW_DRAW, workFrame } from './beat';
 export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, MELEE_WIND, MELEE_HIT, BOW_DRAW, DROP_WIND, workFrame, beatHit, prayChime } from './beat';
 /** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
-const personAt = personAt_;
+const personAt = personAt_, actionTime = actionTime_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
@@ -130,7 +131,7 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
     return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
   }
   // 昼に鴉を射る狩人は弓（§28）。
-  if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + g.clock.t) return 'bow';
+  if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + actionTime(g.clock)) return 'bow';
   // 倒れた者のそばで傷を縛る（§45）：手当てと同じく、両手をかざす。
   if (g.rescuers.has(r.id)) return 'tend';
   const t = r.task;

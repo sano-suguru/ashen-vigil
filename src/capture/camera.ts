@@ -30,6 +30,7 @@ interface View {
 }
 export interface CameraKey extends View { time: number }
 export interface CameraSpec extends View { lag?: number; keys?: CameraKey[] }
+type Focus = { keyTime: number; x: number; y: number; gz: number; z: number; u: number; v: number; frame: number };
 export interface CameraState {
   time: number;
   x: number;
@@ -41,6 +42,9 @@ export interface CameraState {
   /** 追跡中に姿を消した対象。 */
   lost?: string[];
   clamped: boolean;
+  /** 移動中の両端のうち、追従先が消えた時に使う補間前の焦点だけを残す。 */
+  from?: Focus;
+  to?: Focus;
 }
 
 const DEG = Math.PI / 180, MIN_FRAME = 0.015;
@@ -168,6 +172,11 @@ function subjects(g: Game, v: View, lost: string[], time: number): Subject[] {
       const a = actor(g, id);
       if (a) list.push(actorPoint(g, a, time));
       else lost.push(id);
+    } else if (id.startsWith('building:')) {
+      // 木門が石門に建て替わると、元の建物は一覧から消える。
+      const b = g.building(Number(id.split(':')[1]));
+      if (b) list.push({ x: b.x, y: b.y, z: 0, half: 0 });
+      else lost.push(id);
     } else {
       list.push({ ...place(g, id), z: 0, half: 0 });
       if (v.fit && (id === 'home' || id === 'holy' || id.startsWith('village:'))) {
@@ -197,7 +206,7 @@ function span(spec: CameraSpec, time: number): [CameraKey, CameraKey, number] {
   return [a, a, 0];
 }
 
-function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number) {
+function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number): Focus | undefined {
   const points = subjects(g, key, lost, time);
   if (!points.length) return;
   let x = 0, y = 0, z = 0;
@@ -224,7 +233,7 @@ function aim(g: Game, cam: Camera, key: CameraKey, lost: string[], time: number)
     }
     cam.frame = Math.max(MIN_FRAME, cam.frame * k);
   }
-  return { x, y, z, u, v, gz, frame: cam.frame };
+  return { keyTime: key.time, x, y, z, u, v, gz, frame: cam.frame };
 }
 
 /** 1/60 秒の進行ごとに呼ぶ。描画の有無で追従の遅れは変わらない。撮影ページでは DPR=1。 */
@@ -234,13 +243,20 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   cam.angle = angle * DEG;
   cam.rotIndex = (Math.round((angle - CAM_BASE / DEG) / 45) % 8 + 8) % 8;
   const lost: string[] = [];
-  const start = aim(g, cam, a, lost, time) ?? (previous && { ...previous, z: 0, u: 0.5, v: 0.5 });
-  const end = t ? aim(g, cam, b, lost, time) ?? start : start;
-  if (!start || !end || (!previous && lost.length)) {
+  // 補間済みの位置を毎回始点に使うと、追従先が消えた瞬間に移動が加速する。
+  // キーをまたぐ時は前の終点が次の始点になる。
+  const focus = (key: CameraKey) => aim(g, cam, key, lost, time) ??
+    (previous?.from?.keyTime === key.time ? previous.from : previous?.to?.keyTime === key.time ? previous.to : undefined);
+  const start = focus(a) ?? (previous && {
+    keyTime: a.time, x: previous.x, y: previous.y, gz: previous.gz, frame: previous.frame, z: 0, u: 0.5, v: 0.5,
+  });
+  const to = t ? focus(b) : undefined;
+  if (!start || (!previous && lost.length)) {
     throw new Error(`camera.target に「${lost.join('、')}」が見つかりません。inspect で ID や radius を確認してください。途中で出現する対象は、出現時刻にキーを置き、次のキーで target を指定します。`);
   }
+  const end = to ?? start;
   const lag = cameraLag(spec);
-  // 追従先を見失うと直前の位置が補間の始点になる。復元したコマで二度目の補間をしない。
+  // 復元したコマで追従の遅れを二度進めない。
   const k = previous?.time === time ? 0 : lag && previous && time > previous.time ? 1 - Math.exp(-(time - previous.time) / lag) : 1;
   const between = (q: 'x' | 'y' | 'z' | 'u' | 'v' | 'gz' | 'frame') => lerp(start[q], end[q], t);
   const follow = (q: 'x' | 'y' | 'gz' | 'frame', d = 0) => {
@@ -258,6 +274,7 @@ export function applyCamera(g: Game, cam: Camera, spec: CameraSpec, time: number
   clampCam(cam);
   return {
     time, x: cam.x, y: cam.y, gz: cam.gz, angle, frame: cam.frame,
+    from: a !== b && a.target ? start : undefined, to: b.target ? to : undefined,
     target: a.x != null ? undefined : a.target ?? 'hero',
     lost: lost.length ? [...new Set(lost)] : undefined,
     clamped: cam.x !== x || cam.y !== y || (k === 0 && !!previous?.clamped),

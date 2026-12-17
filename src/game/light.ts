@@ -10,7 +10,7 @@ import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z, LAMP_CHAPEL, P
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
-import { darkness } from './time';
+import { actionTime, darkness } from './time';
 import { holdsTorch as holdsTorch_ } from './hands';
 // 人ごとに読むので、手元に写す（CLAUDE.md「テストを書く時」）。
 let holdsTorchL: typeof holdsTorch_ | undefined;
@@ -174,6 +174,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     ? (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1
     : (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
+  const now = g.clock.day * 1e4 + actionTime(g.clock);
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
@@ -191,7 +192,7 @@ export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: num
     }
     else if (b.type === 'chapel') {
       // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
-      const tend = g.clock.day * 1e4 + g.clock.t - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
+      const tend = now - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
       out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
       // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。内から灯る尖頭窓ごとに、窓のすぐ外の地面へ小さく落とす。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);

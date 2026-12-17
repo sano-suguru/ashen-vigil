@@ -86,6 +86,31 @@ test('実時間の再生で失敗した後も、明示的な復元では前の�
   expect(page.seek(7).tick).toBe(7);
 });
 
+test('再生が止まった理由を読め、メモリ上に写しがなくても保存した条件から撮り直せる', async () => {
+  const { page } = recording();
+  const runtime = { call: (name: keyof Session, ...args: unknown[]) => Reflect.apply(page[name], page, args) };
+  const { visit } = await vi.importActual<{
+    visit(rt: typeof runtime, recipe: ReturnType<Session['recipe']>): Promise<unknown>;
+  }>('../../tools/capture/explore.mjs');
+  let play!: () => void, now = 0;
+  vi.stubGlobal('window', { clearInterval() {}, setInterval(cb: () => void) { play = cb; return 1; } });
+  vi.stubGlobal('performance', { now: () => now });
+  page.load({ name: 'good', duration: 1 });
+  page.seek(7);
+  const saved = page.recipe();
+  page.load({ name: 'mistake', duration: 1, actions: [{ at: 0.1, building: { id: 99999999, op: 'break' } }] });
+  page.resume(1);
+  now = 150;
+  play();
+  const status = page.info();
+  expect(page.restore('safe')).toBeNull();
+  // ディスクからの restore、候補を選ぶ pick、撮り直す replay は、どれも visit から再開する。
+  await visit(runtime, saved);
+  expect(status).toMatchObject({ playing: false, playError: expect.stringMatching(/建物/) });
+  expect(page.recipe()).toEqual(saved);
+  expect(page.info()).toMatchObject({ playError: undefined });
+});
+
 test('育成後の普通の保存から始める時は、作った回と再起動して読む回が同じ結果になる', async () => {
   const scene = { name: 'grown', duration: 2, grow: 1, resumeVillage: true };
   const { page } = recording();
@@ -105,6 +130,23 @@ test('育成後の普通の保存から始める時は、作った回と再起�
   // 育てた時点からそのまま続ける指定とは区別する。
   expect(page.load({ ...scene, resumeVillage: false })).toMatchObject({ reuse: 'seed' });
   expect(page.load(scene)).toMatchObject({ reuse: 'world', growthMs: 0 });
+});
+
+test('配置に失敗しても育成済みの村を一度だけ返し、キャッシュを空にした後は同じ場面でも村を作り直す', () => {
+  const { page } = recording();
+  const scene = { name: 'grown', duration: 2, grow: 1, resumeVillage: true };
+  const key = page.villageKey(scene);
+  expect(key).toBeTypeOf('string');
+  expect(() => page.load({ ...scene, buildings: [{ id: 99999999, op: 'break' }] })).toThrow(/建物/);
+  // 撮影プロセスは villageKey が返った回だけ、村の写しを受け取ってディスクに残す。
+  expect(page.villageKey(scene)).toBe(key);
+  const corrected = page.load(scene);
+  expect(corrected).toMatchObject({ reuse: 'world', growthMs: 0, villageData: expect.any(String) });
+  expect(page.villageKey(scene)).toBeUndefined();
+  expect(page.load(scene).villageData).toBeUndefined();
+  page.clear();
+  expect(page.villageKey(scene)).toBe(key);
+  expect(page.load(scene)).toMatchObject({ reuse: 'none', villageData: expect.any(String) });
 });
 
 test('途中から半速で同じ区間を繰り返し、出来事を重ねずに最後のコマで止まる', async () => {
