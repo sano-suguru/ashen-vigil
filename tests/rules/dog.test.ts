@@ -5,12 +5,13 @@ import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, PACK } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
-import { newGame, run, noRaids, toDusk } from '../helpers/game';
+import { newGame, run, noRaids, jumpToDusk } from '../helpers/game';
 
 /** 夜の、集落から離れたひらけた所に主人公を立たせ、少し離れた所に群れを出す。 */
 function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'): ReturnType<typeof UndeadSys.spawnPack> {
   noRaids(g);
-  toDusk(g);
+  jumpToDusk(g);
+  expect(g.night).toBe(true);
   // 集落から離れた所の地面を自分で平らにする（木・岩・水をどける）。
   const x = g.home.x + 900, y = g.home.y, w = g.world;
   for (let dy = -120; dy <= 120; dy += 4) for (let dx = -120; dx <= 120; dx += 4) {

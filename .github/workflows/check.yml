@@ -1,5 +1,5 @@
 # PR ごとの確かめ。ジョブを並べて走らせる。
-#   check：型チェック（typecheck）と速いテスト（fast。規則の確かめと通しの流れ）が全部通ったかをまとめる。main の保護（ルールセット）がこれを必須にし、
+#   check：型チェックを含むステージング向けビルドと速いテスト（fast。規則の確かめと通しの流れ）が全部通ったかをまとめる。main の保護（ルールセット）がこれを必須にし、
 #          main より遅れた PR はマージできない。ほかの PR が入るたびに遅れた PR は check をやり直すので、速いテストは 4 台に分けて同時に走らせ、待ちを短くする。
 #   slow：多くのシードでの約束と長く流すテスト（tests/seeds・tests/long）。負荷の上限が GitHub の機械で揺れずに通るかを見ている間は、必須にしない。
 #         測った負荷と上限は、実行の要約（Summary）に表で出る（tests/helpers/cpu.ts の recordLoad）。文書だけの PR でも走るが、必須でないので止めはしない。
@@ -26,7 +26,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+      # deploy-staging.yml と同じ設定でビルドまで確かめる。公開はしない。
+      - run: npm run build
+        env:
+          VITE_REPORT: '1'
+          VITE_BUILD: ${{ github.sha }}
 
   fast:
     runs-on: ubuntu-latest

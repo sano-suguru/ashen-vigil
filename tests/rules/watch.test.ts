@@ -12,7 +12,7 @@ import * as Residents from '../../src/game/residents';
 import * as Motion from '../../src/game/motion';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
-import { addAdults, campOf, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
+import { addAdults, campOf, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 import * as UndeadSys from '../../src/game/undead';
 import { W_BOW } from '../../src/game/height';
 
@@ -1026,7 +1026,7 @@ describe('家の中で死霊に襲われたら（§36）', () => {
   test('家の中で死霊に啜られたら、同じ屋根の下の人と聖堂へ逃げ、叫びは近くの夜番と騎士にだけ届く', () => {
     const g = newGame();
     noRaids(g);
-    toDusk(g);
+    jumpToDusk(g);
     g.undead.length = 0;
     const { a, b, house } = sleepersInHouse(g);
     Residents.hurtResident(g, a, 1, 'wraith');
@@ -1045,7 +1045,7 @@ describe('家の中で死霊に襲われたら（§36）', () => {
   test('外に屍者がうろついていれば、家を出ずに叫ぶだけ', () => {
     const g = newGame();
     noRaids(g);
-    toDusk(g);
+    jumpToDusk(g);
     g.undead.length = 0;
     const { a, house } = sleepersInHouse(g);
     UndeadSys.spawn(g, 'zombie', house.doorX + 20, house.doorY + 20, -1);

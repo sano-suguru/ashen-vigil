@@ -8,7 +8,7 @@ import { homeWindowLight } from '../../src/render/windows';
 import { bakePixels, ANGLE_STEPS } from '../../src/render/stack';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { Rng } from '../../src/core/rng';
-import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
+import { newGame, run, toDay, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE, CATHEDRAL_LANCETS } from '../../src/game/constants';
 import { SPECIAL_IDS } from '../../src/world/specials';
@@ -21,8 +21,8 @@ describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
     const g = newGame();
     emptyWorld(g, true);
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     const x = g.home.x + 900, y = g.home.y;
     const w = g.spawnUndead('wraith', x, y, 0);
     g.body.x = x + 300; g.body.y = y;
@@ -45,8 +45,8 @@ describe('祈りと浄めの灯り', () => {
     const g = newGame();
     run(g, 0.1);
     const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     const ls = fresh(g);
     const main = ls.find((o) => o.x === ch.doorX && o.y === ch.doorY - 6)!;
     expect(main.color![0]).toBeGreaterThan(main.color![2]); // 金色（赤と緑が勝つ）
@@ -65,8 +65,8 @@ describe('祈りと浄めの灯り', () => {
   test('聖都の大聖堂は、夜に尖頭窓ごとに色ガラスが光る（灯る所は模型の色ガラスの上。死霊は弱らない）', () => {
     const g = newGame();
     emptyWorld(g, true);
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     const x = g.home.x + 900, y = g.home.y;
     const b = g.addBuilding(g.home, 'cathedral', x, y, 0, true);
     g.body.x = x; g.body.y = y + 400;
@@ -88,8 +88,8 @@ describe('祈りと浄めの灯り', () => {
   test('持ちこたえる聖都の小さな灯り（門・見張りの塔・祠・参道の像・町家）は、模型の灯の上に灯り、死霊は弱らない。灯らない物には灯らない', () => {
     const g = newGame();
     emptyWorld(g, true);
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     const x0 = g.home.x + 900, y0 = g.home.y;
     g.body.x = x0; g.body.y = y0 + 300;
     const types = [['citygate', 0, 2], ['walltower', 0, 1], ['walltower', 1, 1], ['wayshrine', 0, 1], ['saint', 0, 1], ['townhouse', 0, 1], ['townhouse', 5, 1]] as const;
@@ -157,7 +157,7 @@ describe('見張り台の火籠', () => {
     run(g, 15); // 朝の薄暗がり（火がまだ燃えている頃）を過ぎるまで
     t.unlit = false;
     expect(lit()).toBe(false);
-    toDusk(g);
+    jumpToDusk(g);
     t.unlit = false;
     expect(lit()).toBe(true);
     t.unlit = true;
