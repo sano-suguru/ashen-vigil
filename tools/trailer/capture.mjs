@@ -507,6 +507,9 @@ await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skel
 await shoot(p, S.archer, () => {
   const { game: g } = window.__av, T = window.__T;
   const Watch = T.Watch;
+  // 夜にする（夜襲の場面を撮らずに、この場面だけ撮り直す時も夜になるように）。
+  const dl = T.Ti.dayLen(g.cal, g.clock.day);
+  if (!g.night) while (g.clock.t < dl + 50) g.update(1 / 30, null);
   g.undead.length = 0;
   // 見張り台か石壁の石段に登らせ、登り切った所から始める。家の集落で登れなければ（村が育って輪が広がると、
   // 前からの台は輪の内に取り残されて登れない）、近い集落から順に探す。
