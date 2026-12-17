@@ -446,6 +446,13 @@ export function placeBones(g: Game): void {
   const b = g.world.history.battle;
   const near = g.world.sites.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
   if (near) put(near.id, b.x, b.y, b.r * 0.7, 10, b.town, true);
+  // 飢えの町の跡で力尽きた骸は、弔える骨にする（飢えの主が食べて肥える物で、先に弔えば主が弱まる。設計書 §51）。
+  // くじは振らない（後ろで作る物の並びを、飢えの町のある世界だけずらさないため）。
+  g.world.sceneItems.forEach((it, i) => {
+    const s = g.world.sites[it.site];
+    if (it.thing !== 'starved' || !s || s.purified) return;
+    g.remains.push({ id: g.id(), rid: -1, x: it.x, y: it.y, site: s.id, town: s.town, starved: { rot: it.rot, scene: i } });
+  });
 }
 
 /** 骨がどの場所の物か（近くの場所）。 */
@@ -458,7 +465,8 @@ export function siteOfPoint(g: Game, x: number, y: number): Site | undefined {
  * at（骨のある場所）を渡し、それがその町の跡や墓所なら、場所の名がもう町を名指しているので町を繰り返さない
  * （「シュタイン修道院跡の名もない骨」。場所の名と並べて書く所で使う）。
  */
-export function boneName(g: Game, r: Pick<Remains, 'rid' | 'town'>, at?: Site): string {
+export function boneName(g: Game, r: Pick<Remains, 'rid' | 'town' | 'starved'>, at?: Site): string {
+  if (r.starved) return '飢えて力尽きた者の骸';
   const res = g.resident(r.rid);
   if (res) return `${res.name}の骨`;
   const t = g.world.history.towns.find((o) => o.id === r.town);

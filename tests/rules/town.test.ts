@@ -450,7 +450,7 @@ describe('町の跡の名もない骨（§20）', () => {
       const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'source'));
       // 古戦場の骨は、いちばん近い場所（町の跡のこともある）の物になるので除く。
       const b = g.world.history.battle;
-      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1 && Math.hypot(o.x - b.x, o.y - b.y) > b.r * 0.7)) {
+      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1 && !o.starved && Math.hypot(o.x - b.x, o.y - b.y) > b.r * 0.7)) {
         expect(a.some((o) => Math.hypot(o.x - r.x, o.y - r.y) < 40)).toBe(true);
         n++;
       }

@@ -362,6 +362,8 @@ export interface Remains {
   site?: number;
   /** 名もない骨の、生まれた町（歴史の町 ID）。 */
   town?: number;
+  /** 飢えの町の跡で力尽きた骸（場面の飾りだった骸を弔えるようにした物）。描く向き（rot）と、元の場面の物の番号（scene）を持つ。 */
+  starved?: { rot: number; scene: number };
 }
 
 /** 焦げた地面・穢れの染み・草の戻る跡（設計書 §19）。 */

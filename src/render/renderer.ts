@@ -2575,7 +2575,11 @@ export class Renderer {
       const gi = g.world.cellOf(x, y);
       return g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL;
     };
+    // 飢えた骸は弔える骨に移したので（miasma.ts の placeBones）、骨の方で描く。鴉は、ついばむ骸が運ばれるといなくなる。
+    const starvedLeft = new Set<number>();
+    for (const r of g.remains) if (r.starved) starvedLeft.add(r.starved.scene);
     g.world.sceneItems.forEach((it, i) => {
+      if (it.thing === 'starved' || (it.on != null && !starvedLeft.has(it.on))) return;
       // 建物の場面の物（空の蔵・鐘の台・閉ざした家）は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、
       // 縁のどこかが集落に覆われたら隠す（塞ぐのをやめる world.ts と同じ決まり）。
       const shed = !!SOLID_SCENE_[it.thing];
@@ -2585,14 +2589,14 @@ export class Renderer {
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
       // 黒い水の溜まりは平たく広いので、真ん中だけでなく広がりのどこかに集落がかかっても隠す（村の土や家の床の上に溜まりが描かれる）。
       if (it.thing === 'blackwater' && somePoolCell(it.x, it.y, covered)) return;
-      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'starved' || it.thing === 'forsaken') {
+      if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
-        // 飢えた骸と鐘を鳴らし続けた者は、置いた向きのまま描く（重ならない向き・綱を握る向きを world.ts で選んでいる）。
-        const asLaid = it.thing === 'starved' || it.thing === 'forsaken';
+        // 鐘を鳴らし続けた者は、置いた向きのまま描く（綱を握る向きを world.ts で選んでいる）。
+        const asLaid = it.thing === 'forsaken';
         const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(asLaid ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
-        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'starved' ? starvedFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
         list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
         return;
       }
@@ -2675,8 +2679,12 @@ export class Renderer {
 
     // 骨（設計書 §19）。
     for (const r of g.remains) {
-      if (this.scenery || !inView(r.x, r.y)) continue;
-      list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle)), r.x, r.y) });
+      const sv = r.starved;
+      // 飢えた骸は場面の物だった時と同じく、早送りの景色でも描き、集落の土に覆われたら隠す。
+      if ((this.scenery && !sv) || !inView(r.x, r.y) || (sv && covered(r.x, r.y))) continue;
+      // 飢えた骸は、場面の物だった時と同じ姿（置いた向き・男女と子ども）で描く（重ならない向きを world.ts で選んでいる）。
+      const sp = sv ? starvedFigure(sv.scene % 2 ? 'm' : 'f', sv.scene % 3 === 0 ? 'child' : 'adult', viewStep(worldStep(sv.rot), cam.angle)) : bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle));
+      list.push({ key: keyOf(r.x, r.y) - (sv ? 0 : 2), draw: () => this.drawSprite(sp, r.x, r.y) });
     }
 
     // 亡骸（運ばれている物は運び手の肩に。主人公が手作業の間は足元に下ろしている）。

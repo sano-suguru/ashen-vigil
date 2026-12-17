@@ -2034,7 +2034,7 @@ export class World {
           const x = px - Math.sin(it.rot) * off * side, y = py + Math.cos(it.rot) * off * side;
           const near = (o: SceneItem) => { const [cx, cy, dx, dy] = axis(o); return segDist(x, y, cx, cy, dx, dy); };
           if (!free(x, y) || lain.some((o) => near(o) < STARVED_W / 2 + 1) || out.slice(from).some((o) => o.thing !== 'starved' && dist(o.x, o.y, x, y) < (SOLID_SCENE[o.thing] ? solidClear(o.thing) : 3))) continue;
-          out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site });
+          out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site, on: out.indexOf(it) });
         }
       }
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
