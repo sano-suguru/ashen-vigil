@@ -9,8 +9,8 @@ const camera = 'camera angle frame target anchor fit lag x y dx dy radius keys';
 const shot = 'time event before after occurrence';
 const output = 'size full fx hud expect';
 const movie = `${scene} ${camera} ${shot} ${output} duration end speed fps fresh`;
-const query = 'event then within minCount minKills abstract setup';
-const search = `${query} seconds maxMs peak cluster`;
+const query = 'event then within minCount minKills abstract setup near sid kind actor targetId';
+const search = `${query} seconds maxMs peak minEnemies cluster minEvents`;
 
 export const commands = {
   start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
@@ -28,7 +28,7 @@ export const commands = {
 
 const booleans = new Set('apply abstract setup first peak cluster clear visible thumbnails fresh full hud fit videos production'.split(' '));
 const lists = new Set('ids sizes lights weathers seeds times scenes'.split(' '));
-const numbers = new Set(('seed frames seconds time within minCount minKills limit maxMs tries minEnemies minBuildings offset ' +
+const numbers = new Set(('seed frames seconds time within minCount minKills limit maxMs tries minEnemies minBuildings offset sid actor targetId minEvents ' +
   'angle frame lag x y dx dy radius before after occurrence duration end every stills fps crf repeat stress').split(' '));
 
 export const help = {
@@ -147,7 +147,21 @@ export function validate(request) {
   if (args.scenes && (args.angles || args.sizes || args.lights || args.weathers || args.variants || args.scene || args.set || args.seed != null)) {
     throw new Error('scenes で複数の場面を並べる時は場面や条件の組み合わせを外してください');
   }
-  if (args.peak && (args.cluster || args.event || args.minKills || args.minCount)) throw new Error('peak は画面内の敵の数だけで選びます。出来事の指定は外してください');
+  for (const id of ['sid', 'actor', 'targetId']) if (args[id] !== undefined) range(args[id], id, 0, Number.MAX_SAFE_INTEGER, true);
+  if (args.near !== undefined && (!Array.isArray(args.near) || args.near.length !== 3 ||
+      !args.near.every(Number.isFinite) || args.near[2] <= 0)) throw new Error('near は [世界の x, y, 正の半径] で指定してください');
+  if (args.kind !== undefined && (typeof args.kind !== 'string' || !args.kind)) throw new Error('kind は名前で指定してください');
+  if (args.peak && (args.cluster || query.split(' ').some(k => Object.hasOwn(args, k)))) {
+    throw new Error('peak は画面内の敵の数だけで選びます。出来事の指定は外してください');
+  }
+  if (args.minEnemies !== undefined && cmd !== 'survey') {
+    if (!args.peak) throw new Error('画面内の敵を minEnemies で絞る時は peak を指定してください');
+    range(args.minEnemies, 'minEnemies', 0, 50000, true);
+  }
+  if (args.minEvents !== undefined) {
+    if (!args.cluster) throw new Error('minEvents は cluster と一緒に指定してください');
+    range(args.minEvents, 'minEvents', 1, 50000, true);
+  }
   if (['find', 'search'].includes(cmd) && !args.peak && !args.cluster && !args.event) throw new Error('event、peak、cluster のいずれかを指定してください');
   if (['save', 'restore'].includes(cmd) && !args.name) throw new Error(`${cmd} に保存名を指定してください`);
   if (['pick', 'analyze', 'verify', 'replay'].includes(cmd) && !args.id) throw new Error(`${cmd} に ID を指定してください`);

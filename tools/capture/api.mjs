@@ -204,7 +204,7 @@ export class Studio {
       const candidate = selected(args.id);
       const take = readTake(args.id.split('-')[0]);
       const result = await restore(rt, { ...candidate, source: candidate.source ?? take.source, version: take.version });
-      return { ...result, candidate: args.id, validation: candidate.validation };
+      return { ...result, candidate: args.id, found: candidate.found, validation: candidate.validation };
     }
     if (cmd === 'replay') {
       const take = readTake(args.id);

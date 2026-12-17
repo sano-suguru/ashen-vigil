@@ -95,17 +95,21 @@ export function schedule({ start, duration, end, fps, speed, every, stills }) {
   return { samples, startTick, stopTick, duration: count / fps, fps };
 }
 
-export function matchEvents(events, { event, then, within = 2, minKills = 0, minCount = 0, abstract = false, setup = false }) {
+export function matchEvents(events, { event, then, within = 2, minKills = 0, minCount = 0, abstract = false, setup = false,
+  near, sid, actor, targetId, kind }) {
   range(within, 'within', 0, MAX_TIME);
   range(minKills, 'minKills', 0, 10000, true);
   range(minCount, 'minCount', 0, 10000, true);
-  const list = events.filter(e => (abstract || !e.abstract) && (setup || !e.setup));
+  const list = events.filter(e => (abstract || !e.abstract) && (setup || !e.setup) &&
+    (!near || Math.hypot(e.x - near[0], e.y - near[1]) <= near[2]));
   // 後に続く出来事を末尾から一度だけたどる。同じ tick にあれば記録順で前後を区別する。
   const results = [];
   let next = Infinity;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     if ((!event || e.type === event) && (e.kills ?? 0) >= minKills && (e.count ?? 0) >= minCount &&
+        (sid == null || e.sid === sid) && (actor == null || e.actor === actor) &&
+        (targetId == null || e.target === targetId) && (!kind || e.kind === kind) &&
         (!then || next - e.tick <= within * HZ)) results.push(e);
     if (e.type === then) next = e.tick;
   }
@@ -122,13 +126,27 @@ export function summarize(events) {
 
 /** 画面内の敵の最多、連続した出来事、または時間内に起きた出来事の密度を探す。 */
 export function highlight(events, peak, query) {
-  if (peak) return { tick: peak.tick, time: peak.tick / HZ, count: peak.count, type: 'peak' };
+  if (peak) return peak.count < (query.minEnemies ?? 1) ? undefined
+    : { tick: peak.tick, time: peak.tick / HZ, count: peak.count, type: 'peak' };
   const matches = matchEvents(events, query);
-  if (!query.cluster) return matches[0];
-  let best, left = 0;
-  for (let i = 0; i < matches.length; i++) {
-    while (matches[i].tick - matches[left].tick > (query.within ?? 2) * HZ) left++;
-    if (!best || best.count < i + 1 - left) best = { ...matches[left], count: i + 1 - left };
+  if (!matches.length) return;
+  let first = matches[0], group;
+  if (query.cluster) {
+    let start = 0, count = 0, left = 0;
+    for (let i = 0; i < matches.length; i++) {
+      while (matches[i].tick - matches[left].tick > (query.within ?? 2) * HZ) left++;
+      if (count < i + 1 - left) { start = left; count = i + 1 - left; }
+    }
+    if (count < (query.minEvents ?? 1)) return;
+    first = matches[start];
+    const window = matches.slice(start, start + count);
+    const x = window.reduce((s, e) => s + e.x, 0) / count;
+    const y = window.reduce((s, e) => s + e.y, 0) / count;
+    const radius = window.reduce((r, e) => Math.max(r, Math.hypot(e.x - x, e.y - y)), 0);
+    group = { count, lastTick: window.at(-1).tick, center: [x, y], radius };
   }
-  return best;
+  // 撮影で使う番号は絞り込み前の全件の中で数える。同じ tick の出来事も区別する。
+  const occurrence = first.setup || first.abstract ? undefined :
+    events.slice(0, events.indexOf(first) + 1).filter(e => e.type === first.type && !e.setup && !e.abstract).length;
+  return { ...first, ...group, occurrence };
 }

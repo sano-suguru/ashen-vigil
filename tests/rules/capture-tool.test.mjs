@@ -245,6 +245,39 @@ describe('撮影と探索の時刻', () => {
     expect(() => recapture(take, { as: 'still' })).toThrow();
   });
 
+  it('集落・相手・場所で絞った見せ場にも、元の映像で使える発生順と範囲が付く', () => {
+    const raid = (tick, x, actor = 7) => ({ type: 'spawn', tick, x, y: 2, actor, sid: 4, kind: 'skeleton' });
+    const events = [raid(0, 11), raid(2, 11), raid(3, 700), raid(10, 200), raid(12, 12), raid(12, 11, 8), raid(14, 10)];
+    events[0].setup = events[1].abstract = true;
+    const args = parse(['search', '--cluster', '--event', 'spawn', '--near', '[10,2,10]',
+      '--within', '0.5', '--min-events', '3', '--sid', '4', '--kind', 'skeleton']).request;
+    const found = highlight(events, null, args);
+    expect(found).toMatchObject({ tick: 12, occurrence: 3, count: 3, center: [11, 2], radius: 1, lastTick: 14 });
+    expect(matchEvents(events, { event: 'spawn' })[found.occurrence - 1]).toBe(events[4]);
+    expect(highlight(events, null, { ...args, actor: 7 })).toBeUndefined();
+    expect(matchEvents(events, { ...args, sid: 2 })).toHaveLength(0);
+    expect(matchEvents(events, { ...args, kind: 'zombie' })).toHaveLength(0);
+    expect(highlight(events, null, { setup: true, event: 'spawn' }).occurrence).toBeUndefined();
+
+    const fight = [{ type: 'parry', tick: 7, actor: 1, target: 3, x: 0, y: 0 },
+      { type: 'hit', tick: 9, actor: 4, x: 500, y: 0 }, { type: 'hit', tick: 25, actor: 6, x: 0, y: 0 }];
+    const query = { event: 'parry', then: 'hit', near: [0, 0, 8], actor: 1, targetId: 3 };
+    expect(matchEvents(fight, { ...query, within: 0.25 })).toEqual([]);
+    expect(matchEvents(fight, query)).toEqual([fight[0]]);
+    expect(matchEvents(fight, { ...query, targetId: 2 })).toEqual([]);
+  });
+
+  it('画面に敵がいない時や要求した数に届かない時は候補にしない', () => {
+    expect(highlight([], { tick: 0, count: 0 }, {})).toBeUndefined();
+    expect(highlight([], { tick: 0, count: 9 }, { minEnemies: 10 })).toBeUndefined();
+    expect(highlight([], { tick: 0, count: 10 }, { minEnemies: 10 })).toMatchObject({ count: 10 });
+    for (const cmd of [
+      ['find', '--peak', '--near', '[0,0,1]'], ['find', '--event', 'spawn', '--min-events', '2'],
+      ['events', '--near', '[0,1]'], ['events', '--near', '[1,1,-1]'], ['find', '--cluster', '--min-events', '0'],
+      ['find', '--peak', '--min-enemies', '-1'], ['search', '--event', 'spawn', '--min-enemies', '3'],
+    ]) expect(() => parse(cmd)).toThrow();
+  });
+
   it('準備や遠方の出来事は明示指定がある時だけ。順番・集団・最大密度を扱う', () => {
     const events = [
       { type: 'hit', tick: 0, setup: true }, { type: 'hit', tick: 1, abstract: true },

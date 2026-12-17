@@ -19,7 +19,8 @@ npm run -s capture -- load parry
 npm run -s capture -- save before
 npm run -s capture -- search --event parry --then hit --within 1 --tries 3 --max-ms 30000 --variants '[{"hero":{"parryLead":0}},{"hero":{"parryLead":0.1}},{"hero":{"parryLead":0.2}}]'
 npm run -s capture -- find combo --event combo3
-npm run -s capture -- find winter-raid --peak --seconds 3
+npm run -s capture -- find winter-raid --peak --min-enemies 10 --seconds 3
+npm run -s capture -- find parry --event parry --near '[5540,3410,120]' --then hit --within 1
 npm run -s capture -- events --limit 8
 ```
 
@@ -32,7 +33,10 @@ npm run -s capture -- events --limit 8
 |`pick`|画像や探索の候補の時刻・条件が復元されます。検証で落ちた構図も調整のため選べます。`validation` を確認してください。|
 
 - `--event parry --then hit --within 1` はパリィの後、場面の1秒以内に主人公の攻撃が当たることを求めます。同じ tick のときは成立した順です。`--event multiHit --min-kills 2` や `--min-count 3` も使えます。別の敵に当たる場合もあるため、同じ相手かは記録の `actor` と `target` を照合します。
-- `find`、`search` に `--cluster --within 1` を指定すると、同じ1秒に最も多く成立した出来事の先頭が選ばれます。`--peak` は投影した敵の数が最も多い時刻を選びます。画面の手前にある木や建物で隠れた敵も含みます。
+- `events`、`find`、`search` に `--near '[x,y,半径]'` を指定すると、その円内だけで探せます。連続した出来事では両方に適用します。`--actor 468`、`--target-id 1209`、`--kind deadknight`、`--sid 4` は最初の出来事に記録された行動者・対象・種類・集落で絞ります。その項目がない出来事は該当しません。
+- `find` と `search` の `found.occurrence` は場面の開始からの同じ種類の発生順です。場所などで絞った時もそのまま `preview --event spawn --occurrence 3` のように指定できます。準備中と遠方の数値処理にはこの番号がありません。
+- `--cluster --within 1 --min-events 3` で、1秒以内に3件以上起きた中で最も多い区間の先頭が選ばれます。`found` に件数 `count`、最後の `lastTick`、位置の平均 `center`、そこから最も離れた距離 `radius` が付きます。遠い場所を同時に数えたら、下見の座標を使って `--near` で絞ります。`--min-count` は一振りで当たった数など、個々の出来事に対する条件です。
+- `--peak` は画面に投影した敵の数が最も多い時刻を選びます。既定の最小数は1体です。`--min-enemies 10` なら一度も10体に達しない時は失敗します。画面の手前にある木や建物で隠れた敵も含みます。
 - `--seconds` は先頭から調べる場面の秒数です。既定は場面の `duration`、上限は600秒です。`--tries` は先頭から試す組み合わせの上限で最大100です。`--first` は最初の一致で止めます。`--max-ms` は全試行の時間の目安で、既定は30秒です。世界生成・村の育成・1回の更新・復元の途中では中断されないため超える場合があります。
 - `tick` は場面の先頭から 1/60 秒単位、`frame` はゲームの更新番号、`time` は場面の秒です。位置、関係者、ダメージなどは出来事の種類に応じて返されます。`setup: true` は撮影準備中、`abstract: true` は遠方の集落の人数などで決まったことです。どちらも通常の検索・成功数・映像の期待条件には含まれません。調査には `events --setup --abstract` などを使います。
 - 命中・弾き・破壊・埋葬などはゲーム内で判定が成立した時に記録されます。`combo3` は同じ連撃の三段が当たった場合です。攻撃入力の回数、音や画面の発光では判定しません。新しい出来事は `src/game/capture-event.ts` に名前を足し、結果を確定する場所から開発時だけ `onCapture` に通知します。

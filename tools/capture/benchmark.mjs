@@ -79,7 +79,7 @@ export async function benchmark(rt, run, args, load) {
     await test('cached', () => run({ cmd: 'still' }));
     await test('three', () => run({ cmd: 'still', stills: 3, duration: seconds, fresh: true }));
     await test('compare', () => run({ cmd: 'compare', angles: 8, time: middle }));
-    const peak = await test('find', () => run({ cmd: 'find', peak: true, seconds }));
+    const peak = await test('find', () => run({ cmd: 'find', peak: true, minEnemies: 0, seconds }));
     await rt.call('seek', ticks(middle));
     await test('save', () => rt.call('save', '@benchmark'));
     await rt.call('seek', ticks(seconds));
