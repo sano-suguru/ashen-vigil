@@ -4,8 +4,12 @@ import type { Game } from '../../src/game/game';
 import type { Site } from '../../src/game/types';
 import { N_FREE } from '../../src/world/world';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { gateOut, onRing, DITCH_OUT } from '../../src/world/execution';
-import { newGame } from '../helpers/game';
+import { gateOut, onRing, guardPosts, DITCH_OUT } from '../../src/world/execution';
+import { findPath } from '../../src/world/nav';
+import { REACH_R } from '../../src/game/miasma';
+import { leashRadius } from '../../src/game/expedition';
+import { spawnSpot } from '../../src/game/undead';
+import { newGame, standSpot, teleport, run } from '../helpers/game';
 
 /** 処刑場の丘のある世界（シード 2・3。門と切れ目の向きが違う）。 */
 const SEEDS = [2, 3];
@@ -81,5 +85,53 @@ describe('処刑場の丘の柵と堀', () => {
     // 切れ目だけ開ける：切れ目の外から。
     const out = onRing(s, e.breach, e.r + DITCH_OUT + 20);
     expect(reach(g, out, [gate]).has(inner)).toBe(true);
+  });
+});
+
+describe('処刑場の丘へ人が出入りできる', () => {
+  test.each(SEEDS)('騎士の挑める遠さのどの向きからも、騎士の道の引き方で、穢れの元の前まで道が引ける（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const front = g.world.sourceFront(s);
+    // 集落は騎士の挑める遠さ（REACH_R）の内にある。門の側も、門から遠い裏手の側（柵を回り込む）も試す。
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+      const from = standSpot(g, s.x + Math.cos(a) * REACH_R * 0.8, s.y + Math.sin(a) * REACH_R * 0.8, 80);
+      if (!from) continue;
+      // 騎士が挑みに歩く時と同じ、調べるマスの上限（npc.ts の walk）。
+      expect(findPath(g.world, from.x, from.y, front.x, front.y, -1, 20000), `向き ${a.toFixed(2)}`).not.toBeNull();
+    }
+  });
+
+  test.each(SEEDS)('騎士が番人を減らしに行く場所の手前は、歩けるマス（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    for (const o of g.settlements.filter((t) => Math.hypot(t.x - s.x, t.y - s.y) < REACH_R)) {
+      const a = Math.atan2(o.y - s.y, o.x - s.x);
+      const p = onRing(s, a, leashRadius(s) * 0.55);
+      expect(g.world.nav[g.world.cellOf(p.x, p.y)], o.name).toBe(N_FREE);
+    }
+  });
+
+  test.each(SEEDS)('番人は門の外・門の内・刑場の持ち場に出る（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    g.undead.length = 0;
+    const o = gateOut(s);
+    teleport(g, o.x, o.y + 0);
+    run(g, 1);
+    const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord');
+    expect(guards.length).toBeGreaterThan(0);
+    const posts = guardPosts(s);
+    for (const u of guards) expect(Math.min(...posts.map((p) => Math.hypot(p.x - u.x, p.y - u.y))), u.kind).toBeLessThan(40);
+  });
+});
+
+describe('夜の群れ', () => {
+  test.each(SEEDS)('処刑場の丘から出る群れは、柵の外で湧く（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const e = s.enclosure!;
+    for (const st of g.settlements) {
+      for (let i = 0; i < 40; i++) {
+        const p = spawnSpot(g, st, s, false);
+        expect(Math.hypot(p.x - s.x, p.y - s.y)).toBeGreaterThan(e.r + DITCH_OUT);
+      }
+    }
   });
 });
