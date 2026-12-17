@@ -748,7 +748,8 @@ export class Renderer {
     this.snowFade = null;
     this.snowFadeMissing = 0;
     this.printDay = g.clock.day; this.printT = g.clock.t;
-    clearShadeMasks();
+    // 同じ地形の撮り直しでは、模型・姿・向きで引ける陰の形だけを残す。位置と火の有無は調べ直す。
+    if (!(import.meta.env?.DEV && control?.reuseGround)) clearShadeMasks();
     this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
     if (snow) this.warmSpots(g, snow);

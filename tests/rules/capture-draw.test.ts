@@ -10,7 +10,8 @@ import { Drift } from '../../src/render/drift';
 import { CHUNK, Ground } from '../../src/render/ground';
 import { GroundGL } from '../../src/render/groundgl';
 import { Post, type Target } from '../../src/render/post';
-import { resetBakes } from '../../src/render/stack';
+import { clearShadeMasks, resetBakes } from '../../src/render/stack';
+import { snowStep } from '../../src/render/snow';
 import { SteadyFacing } from '../../src/render/facing';
 import { SnowPrints } from '../../src/render/prints';
 import { Renderer, type FrameControl } from '../../src/render/renderer';
@@ -36,6 +37,34 @@ function withoutScreen() {
     resetBakes();
   }
 }
+
+test('冬の撮り直しは同じ地形の陰の形を使い、柵の位置・姿・有無を調べ直す', () => {
+  const g = newGame(), r = withoutScreen();
+  // Ground は画面なしで地面の雪まで準備する。
+  Object.assign(r, { post: undefined });
+  g.clock.day = Array.from({ length: 32 }, (_, i) => i + 1).find(day => snowStep(g.cal, day) > 0)!;
+  const b = { ...g.buildings[0], type: 'palisade' as const, progress: 1, broken: false, patched: false };
+  g.buildings = [b];
+  const reset = (reuseGround: boolean) => {
+    r.setWorld(g, { random: () => 0.5, reuseGround });
+    return r['shadeList'];
+  };
+  try {
+    const [original] = reset(false);
+    b.x += 8;
+    const [moved] = reset(true);
+    expect(moved.x).toBe(original.x + 8);
+    expect(moved.m).toBe(original.m);
+    b.patched = true;
+    expect(reset(true)[0].m).not.toBe(original.m);
+    b.broken = true;
+    expect(reset(true)).toHaveLength(0);
+    b.patched = b.broken = false;
+    expect(reset(false)[0].m).not.toBe(original.m);
+  } finally {
+    clearShadeMasks();
+  }
+});
 
 test('篝火が消え柵が倒れた直後の写しでも、同じ刻みに地面の雪が変わる', () => {
   const g = newGame(), r = withoutScreen();
