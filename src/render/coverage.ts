@@ -15,6 +15,7 @@ type Matrix = Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>;
 /** 絵の四角にかかる切り口の被覆率。画面の色も印も読み戻さない。 */
 export class Coverage {
   private pixels = new Uint8Array(0);
+  private corners = new Uint8Array(0);
   private row = new Float32Array(0);
   private w = 0;
   private h = 0;
@@ -23,6 +24,7 @@ export class Coverage {
     this.w = w;
     this.h = h;
     if (this.pixels.length < w * h) this.pixels = new Uint8Array(w * h);
+    if (this.corners.length < w) this.corners = new Uint8Array(w);
     if (this.row.length < w + 2) this.row = new Float32Array(w + 2);
     this.pixels.fill(255, 0, w * h);
   }
@@ -47,8 +49,9 @@ export class Coverage {
     }
 
     // 横は交点までの長さ、縦は一行を16等分して数える。奥の壁と狭間が重なる所も一度だけ塗る。
-    const samples = 16, active: Edge[] = [], { w, h, row, pixels } = this;
+    const samples = 16, active: Edge[] = [], { w, h, row, pixels, corners } = this;
     for (let y = 0; y < h; y++) {
+      corners.fill(0, 0, w);
       row.fill(0, 0, w + 2);
       for (let s = 0; s < samples; s++) {
         const py = y + (s + 0.5) / samples;
@@ -56,6 +59,12 @@ export class Coverage {
         for (const e of edges) {
           if ((py < e.y) === (py < e.end)) continue;
           e.at = e.x + (py - e.y) * e.slope;
+          // 斜辺と行の上下端の交点にいちばん近い角を挟む二画素。浅い斜面は隣の画素もかすめる。
+          if (e.slope && (s === 0 || s === samples - 1)) {
+            const x = Math.round(e.x + (y + (s ? 1 : 0) - e.y) * e.slope);
+            if (x >= 0 && x < w) corners[x] = 1;
+            if (x > 0 && x <= w) corners[x - 1] = 1;
+          }
           active.push(e);
         }
         active.sort((a, b) => a.at - b.at);
@@ -78,7 +87,13 @@ export class Coverage {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         total += row[x];
-        const a = Math.max(0, Math.min(255, Math.round(total * 256 / samples)));
+        // 以前の切り抜きと同じく、角だけをかすめる 8/255 以下の端数で地面や人物の印を汚さない。
+        const area = total * 256 / samples;
+        let a = Math.max(0, Math.min(255, Math.round(area)));
+        if (corners[x]) {
+          if (Math.floor(area) <= 8) a = 0;
+          else if (Math.floor(256 - area) <= 8) a = 255;
+        }
         pixels[i] = Math.round(pixels[i] * a / 255);
       }
     }

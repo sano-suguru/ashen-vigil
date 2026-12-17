@@ -110,6 +110,32 @@ try {
     check('主人公の形に抜いた所', nrm, 1, 1, [128, 204, 230, 255]);
     check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
     normal.dispose();
+
+    // 浅い斜面が画素の角をかすめる。上下の行にわずかな色が混ざると、地面や人物の判定が変わる。
+    const slope = new MaskPath();
+    slope.moveTo(0, 0);
+    slope.lineTo(5, 0);
+    slope.lineTo(5, 2.5);
+    slope.lineTo(0, 1.5);
+    surfaces.start(nrm, 1, 159);
+    surfaces.clips.push(slope);
+    surfaces.draw(eye, 0, 0, 5, 4, 'normal');
+    surfaces.clips.pop();
+    check('斜面のすぐ上の人物', nrm, 2, 1, [128, 204, 230, 255]);
+    check('斜面のすぐ下の地面', nrm, 2, 2, [159, 0, 255, 255]);
+    // ほぼ水平な辺では、交点の隣の画素も角だけをかすめる。
+    const shallow = new MaskPath();
+    shallow.moveTo(0, 0);
+    shallow.lineTo(20.92, 0);
+    shallow.lineTo(20.92, 3);
+    shallow.lineTo(0.92, 2);
+    shallow.lineTo(0, 2);
+    surfaces.start(nrm, 1, 159);
+    surfaces.clips.push(shallow);
+    surfaces.draw(eye, 0, 0, 5, 4, 'normal');
+    surfaces.clips.pop();
+    check('緩い斜面の下の地面', nrm, 1, 2, [159, 0, 255, 255]);
+
     // 同じページ内で合成し、左右を反転しても範囲外の色を拾わない。
     const strip = figures.allocate(2, 1), pair = figures.allocate(3, 1);
     const ink = strip.image();
