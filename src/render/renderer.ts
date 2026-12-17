@@ -4319,7 +4319,7 @@ export class Renderer {
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
     // 這い出す者：形の影は、地面より上に出た体と足元の土から落とす（rememberCast）。足元の丸い影は、立ち上がる間に濃くなる（土の中の者に丸い影はなく、立ちきった時に急に現れないように）。
     else if (emerging) this.shadow(u.x, u.y, u.kind === 'bloated' ? 6.5 : 5, 0.3 * clamp((rise - EMERGE_STAND) / (1 - EMERGE_STAND), 0, 1), u);
-    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'sourcelord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.form ? 18 : u.kind === 'sourcelord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5, u.lurk ? 0.3 * 0.28 : 0.3, u); // 潜む者は、体と同じだけ薄く（足元の影で居場所を見せない）
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);

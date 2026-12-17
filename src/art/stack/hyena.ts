@@ -35,7 +35,7 @@ export const HY_POSES: [HyPose, number][] = [['walk', 4], ['attack', 3], ['guard
 /** by は体の上下、tilt は腰の高さの差（+ で腰が上がる）、twist は腰の横へのずれ（鎖を振る）、head は頭の中心、snout は鼻面の向き、mouth は顎の開き。 */
 interface Rig { by: number; tilt: number; twist: number; feet: [V3, V3, V3, V3]; head: V3; snout: V3; mouth: number; tail: number }
 
-const FX = 2.8, FY = 8.6, HX = 2.6, HY = -9.4;
+const FX = 3.8, FY = 8.6, HX = 3.4, HY = -9.4;
 function rigOf(pose: HyPose, f: number): Rig {
   const st = (o: [number, number, number, number], up: [number, number, number, number] = [0, 0, 0, 0], sx = 0): [V3, V3, V3, V3] => [
     [-FX, FY + o[0], 1 + up[0]], [FX, FY + o[1], 1 + up[1]], [-HX + sx, HY + o[2], 1 + up[2]], [HX + sx, HY + o[3], 1 + up[3]],
@@ -72,8 +72,9 @@ export function hyena(pose: HyPose, f: number, fed = 0, r = 1): Model {
   let m = cache.get(key);
   if (!m) {
     if (pose === 'down') {
-      const lie: Rig = { by: 0, tilt: 0, twist: 0, feet: [[-FX - 1, FY + 3, 2], [FX, FY + 1.6, 2.6], [-HX - 1, HY - 3, 2], [HX, HY - 1.6, 2.6]], head: [0, 17.4, 12.4], snout: [0, 0.96, -0.28], mouth: 1, tail: 0 };
-      m = onSide(build(lie, fed, r), 14);
+      // 腹を地に着けて崩れ、四肢を横へ投げ出し、頭を地に伏せる（横倒しは前と後ろから見ると何の形か読めなかった）。
+      const lie: Rig = { by: -8.2, tilt: 0, twist: 0, feet: [[-FX - 5, FY + 3, 1], [FX + 5, FY + 2, 1], [-HX - 5, HY - 3, 1], [HX + 5, HY - 2, 1]], head: [1.2, 17.6, 12], snout: [0.2, 0.9, -0.4], mouth: 1, tail: 1 }; // 頭の高さは体と一緒に by だけ下がる
+      m = build(lie, fed, r);
     } else m = build(rigOf(pose, f), fed, r);
     cache.set(key, m);
   }
@@ -85,11 +86,12 @@ function build(g: Rig, fed: number, r: number): Model {
   const by = g.by;
   // 胴の上の線：肩（y 6 あたり）が高く、腰へ下がる。下の線：胸は深く、腹は骸で重く垂れ、腰で上がる。
   const topAt = (y: number) => 18.6 - Math.max(0, 5 - y) * 0.46 + Math.max(0, 1 - ((y - 5) / 4.5) ** 2) * 1.8 + (y < 0 ? g.tilt * (-y / 12) : 0) + by;
-  const gut = 1 + Math.min(4, fed) * 0.14;
-  const botAt = (y: number) => (y > 5 ? 9.6 + (y - 5) * 0.2 : y > -6 ? 9.6 - Math.sin(((y + 6) / 11) * Math.PI) * 2.2 * gut : 10.4 + (-6 - y) * 0.2) + by + (y < 0 ? g.tilt * (-y / 12) : 0);
-  const half = (y: number) => (y > 4 ? 4.4 : y > -6 ? 3.8 + (gut - 1) * 2 : 3.4);
+  // 食べた骸の数で、腹が重く垂れて横にも張る（四つで、垂れる深さが倍より深い）。
+  const gut = 1 + Math.min(4, fed) * 0.4;
+  const botAt = (y: number) => (y > 5 ? 9.6 + (y - 5) * 0.2 : y > -6 ? 9.6 - Math.sin(((y + 6) / 11) * Math.PI) * 2.4 * gut : 10.4 + (-6 - y) * 0.2) + by + (y < 0 ? g.tilt * (-y / 12) : 0);
+  const half = (y: number) => (y > 4 ? 5.6 : y > -6 ? 4.8 + (gut - 1) * 3.2 * Math.sin(((y + 6) / 10) * Math.PI) : 4.4);
   const sx = (y: number) => (y < 0 ? g.twist * (-y / 12) : 0); // 腰を横へよじる
-  m.fill(Part.Body, [-9, -13, 4 + by - 3], [9, 12, 22 + by], (x, y, z) => {
+  m.fill(Part.Body, [-10, -13, Math.max(0, 4 + by - 5)], [10, 12, 22 + by], (x, y, z) => {
     if (y > 11 || y < -12.4) return 0;
     const t = topAt(y), b = botAt(y), xx = x - sx(y);
     if (z > t || z < b) return 0;
@@ -100,6 +102,8 @@ function build(g: Rig, fed: number, r: number): Model {
     if (Math.abs(xx) > half(y) * 0.35 && z > b + (t - b) * 0.38 && Math.sin(y * 0.8 + 0.6) > (y < 0 ? 0.35 : 0.6)) return STRIPE;
     return FUR;
   });
+  // 盛り上がった肩の骨と筋（前と後ろから見ても、肩幅で重さが分かるように）。
+  for (const k of [-1, 1]) m.ell(Part.Body, [k * 4.2 + sx(5), 5.6, topAt(5.6) - 3.4], 2.2, 3.4, 3.0, FUR);
   // 背のたてがみ：首の付け根から腰まで、黒い毛が逆立つ（肩で高い）。
   for (let y = -8; y <= 9; y += 0.8) {
     const t = topAt(y), h = 1.4 + Math.max(0, 1 - ((y - 5) / 6) ** 2) * 2.6 + hsh(y, 3, 1, 71) * 0.9;
@@ -118,15 +122,15 @@ function build(g: Rig, fed: number, r: number): Model {
     const top = tops[i];
     if (i < 2) {
       const knee = add(lerp3(top, foot, 0.5), [0, 0.4, 0]);
-      m.cap(part, top, knee, 1.5, FUR);
-      m.cap(part, knee, foot, 1.05, (_x, _y, z) => (Math.sin(z * 1.6) > 0.6 ? STRIPE : FUR));
+      m.cap(part, top, knee, 2.2, FUR);
+      m.cap(part, knee, foot, 1.5, (_x, _y, z) => (Math.sin(z * 1.6) > 0.6 ? STRIPE : FUR));
     } else {
       const hock: V3 = [lerp3(top, foot, 0.5)[0], Math.min(top[1], foot[1]) - 2.0, (top[2] + foot[2]) * 0.42];
-      m.cap(part, top, hock, 1.8, (_x, y, z) => (Math.sin(z * 1.4 + y) > 0.55 ? STRIPE : FUR));
-      m.cap(part, hock, foot, 0.95, FUR);
+      m.cap(part, top, hock, 2.6, (_x, y, z) => (Math.sin(z * 1.4 + y) > 0.55 ? STRIPE : FUR));
+      m.cap(part, hock, foot, 1.4, FUR);
     }
-    m.box(part, foot[0] - 1.1, foot[1] - 0.8, foot[2] - 1, foot[0] + 1.1, foot[1] + 1.4, foot[2] + 0.3, FUR);
-    for (const k of [-0.6, 0, 0.6]) m.cap(part, [foot[0] + k, foot[1] + 1.2, foot[2] - 0.6], [foot[0] + k, foot[1] + 1.9, foot[2] - 0.9], 0.3, CLAW);
+    m.box(part, foot[0] - 1.6, foot[1] - 1.0, Math.max(0, foot[2] - 1), foot[0] + 1.6, foot[1] + 1.8, foot[2] + 0.5, FUR);
+    for (const k of [-0.9, 0, 0.9]) m.cap(part, [foot[0] + k, foot[1] + 1.6, Math.max(0.4, foot[2] - 0.6)], [foot[0] + k, foot[1] + 2.5, Math.max(0.3, foot[2] - 0.9)], 0.4, CLAW);
     // 右の後ろ脚の枷と、千切れて地に引きずる鎖（振ると横へ払う）。
     if (i === 2) {
       const ank: V3 = add(foot, [0, 0.2, 1.6]);
@@ -143,15 +147,15 @@ function build(g: Rig, fed: number, r: number): Model {
   });
   // 首：太く、肩から前上へ。喉は明るい。鉄の首輪と、千切れた引き綱の端。
   const sh: V3 = [0, 8.4, topAt(8) - 2.4], hc: V3 = add(g.head, [0, 0, by]);
-  m.cap(Part.Head, sh, add(hc, [0, -1.6, -0.6]), 2.9, (_x, _y, z, t) => (z < sh[2] + (hc[2] - sh[2]) * t - 1.4 ? BELLY : FUR));
+  m.cap(Part.Head, sh, add(hc, [0, -1.6, -0.6]), 3.6, (_x, _y, z, t) => (z < sh[2] + (hc[2] - sh[2]) * t - 1.4 ? BELLY : FUR));
   const col = lerp3(sh, hc, 0.62);
-  m.disk(Part.Head, col, [0, hc[1] - sh[1], hc[2] - sh[2]], 3.6, 1.6, (_x, _y, _z, rr) => (rr > 0.72 ? IRON : 0));
+  m.disk(Part.Head, col, [0, hc[1] - sh[1], hc[2] - sh[2]], 4.3, 1.6, (_x, _y, _z, rr) => (rr > 0.72 ? IRON : 0));
   let lp: V3 = add(col, [0, 0, -3.4]);
   for (let n = 0; n < 4; n++) { const q = add(lp, [0.3, 0.3, -1.4]); m.cap(Part.Head, lp, q, 0.6, n % 2 ? IRON : LINK, true); lp = q; } // 千切れた引き綱の鎖
   // 頭：幅のある額と、短く太い鼻面。厚い下顎。丸い耳（片方は千切れて欠けている）。白く濁って光る目。
   const sd = norm(g.snout);
-  m.ell(Part.Head, hc, 3.5, 3.5, 3.1, FUR);
-  m.ell(Part.Head, add(hc, [0, -0.6, 1.4]), 3.2, 2.6, 1.8, FUR); // 額から頭の後ろへ盛り上がる、太い顎の筋
+  m.ell(Part.Head, hc, 4.0, 3.6, 3.3, FUR);
+  m.ell(Part.Head, add(hc, [0, -0.6, 1.4]), 3.6, 2.6, 2.0, FUR); // 額から頭の後ろへ盛り上がる、太い顎の筋
   const tip = add(hc, scale(sd, 6.2));
   m.cap(Part.Head, add(hc, scale(sd, 1.8)), tip, 2.0, (_x, _y, z, t) => (t > 0.25 && z < hc[2] + (tip[2] - hc[2]) * t - 0.7 ? GUM : t > 0.55 ? MUZZLE : FUR));
   const down: V3 = norm(cross(sd, [1, 0, 0])).map((v) => -v) as V3;
@@ -162,10 +166,10 @@ function build(g: Rig, fed: number, r: number): Model {
     m.cap(Part.Head, add(add(tip, scale(sd, -1.0)), add([k * 0.9, 0, 0], scale(down, 2.0 + open))), add(add(tip, scale(sd, -1.0)), add([k * 0.9, 0, 0], scale(down, 0.9 + open))), 0.4, BONE, true); // 下の牙
   }
   m.feature(add(tip, scale(sd, 0.4)), sd, SLIT); // 鼻先
-  m.feature(add(hc, [-2.2, 2.3, 1.0]), [-0.6, 0.8, 0], EYE);
-  m.feature(add(hc, [2.2, 2.3, 1.0]), [0.6, 0.8, 0], EYE);
-  m.ell(Part.Head, add(hc, [-2.4, -0.8, 3.4]), 1.6, 0.7, 1.9, MANE); // 大きな丸い耳
-  m.ell(Part.Head, add(hc, [2.5, -0.8, 2.6]), 1.0, 0.6, 0.8, FLESH); // 千切れた耳の根
+  m.feature(add(hc, [-2.5, 2.4, 1.0]), [-0.6, 0.8, 0], EYE);
+  m.feature(add(hc, [2.5, 2.4, 1.0]), [0.6, 0.8, 0], EYE);
+  m.ell(Part.Head, add(hc, [-2.8, -0.8, 3.6]), 1.7, 0.7, 2.0, MANE); // 大きな丸い耳
+  m.ell(Part.Head, add(hc, [2.9, -0.8, 2.8]), 1.0, 0.6, 0.8, FLESH); // 千切れた耳の根
   // 毛のむら（同じ色が平たく塗られて見えないように）。
   for (let i = 0; i < m.mat.length; i++) {
     if (m.mat[i] !== FUR) continue;
@@ -173,25 +177,6 @@ function build(g: Rig, fed: number, r: number): Model {
     if (hsh(x * 0.7, y * 0.7, z * 0.7, 72) < 0.18) m.mat[i] = FUR_D;
   }
   return m;
-}
-
-/** 横倒し：右の脇腹（-x）を上へ、左を地に。zc は胴の中ほどの高さ。 */
-function onSide(src: Model, zc0: number): Model {
-  const out = new Model(src.r, src.mats, src.w / 2 / src.r, 18);
-  let xmax = -1;
-  for (let k = 0; k < src.h; k++) for (let j = 0; j < src.d; j++) for (let i = 0; i < src.w; i++) if (src.mat[src.idx(i, j, k)]) xmax = Math.max(xmax, i);
-  const zc = Math.round(zc0 * src.r);
-  for (let k = 0; k < src.h; k++)
-    for (let j = 0; j < src.d; j++)
-      for (let i = 0; i < src.w; i++) {
-        const at = src.idx(i, j, k);
-        if (!src.mat[at]) continue;
-        const ni = out.w / 2 + (k - zc), nk = xmax - i;
-        if (ni < 0 || ni >= out.w || nk < 0 || nk >= out.h) continue;
-        const to = out.idx(ni, j, nk);
-        out.mat[to] = src.mat[at]; out.thin[to] = src.thin[at]; out.part[to] = src.part[at];
-      }
-  return out;
 }
 
 function cross(a: V3, b: V3): V3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }

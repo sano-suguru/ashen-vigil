@@ -120,9 +120,9 @@ export const USTATS: Record<UndeadKind, UStat> = {
  * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合、fedSize は大きくなる割合。
  */
 export const FAMISHED = {
-  hp: 1.1, speed: 1.7, see: 260, orbit: 74, near: 44, far: 116, crouch: 0.55, leap: 0.46, leapSpeed: 210, bite: 19, land: 0.9, pounceCd: 1.4,
-  pin: 4, biteEvery: 0.8, biteMul: 0.35, kick: 34, kicked: 1.1, chain: 34, chainWind: 0.5, chainCd: 2.6, chainMul: 0.7,
-  eatAt: [0.66, 0.33], eat: 3.2, reach: 26, fedDmg: 0.15, fedSize: 0.06,
+  hp: 1.1, speed: 1.7, see: 280, orbit: 92, near: 54, far: 140, crouch: 0.55, leap: 0.5, leapSpeed: 240, bite: 24, land: 0.9, pounceCd: 1.4,
+  pin: 4, biteEvery: 0.8, biteMul: 0.35, kick: 34, kicked: 1.1, chain: 42, chainWind: 0.5, chainCd: 2.6, chainMul: 0.7,
+  eatAt: [0.66, 0.33], eat: 3.2, reach: 33, fedDmg: 0.15, fedSize: 0.06,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
@@ -2057,13 +2057,13 @@ function famishedBehaviour(g: Game, u: Undead, dt: number, speed: number): void 
     if (p.kick) {
       unpin(g, u);
       const a = Math.atan2(u.y - k.y, u.x - k.x);
-      moveUndead(g, u, Math.cos(a) * 28, Math.sin(a) * 28);
+      moveUndead(g, u, Math.cos(a) * 34, Math.sin(a) * 34);
       u.staggerT = FAMISHED.kicked;
       u.cooldown = FAMISHED.pounceCd;
       g.play('block', k.x, k.y, 1.2);
       return;
     }
-    u.x = k.x + Math.cos(u.heading + Math.PI) * 10; u.y = k.y + Math.sin(u.heading + Math.PI) * 10;
+    u.x = k.x + Math.cos(u.heading + Math.PI) * 13; u.y = k.y + Math.sin(u.heading + Math.PI) * 13;
     u.pin.t -= dt; u.pin.biteT -= dt;
     if (u.pin.biteT <= 0) {
       u.pin.biteT = FAMISHED.biteEvery;
