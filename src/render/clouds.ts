@@ -131,7 +131,7 @@ export class Clouds {
   /** ポストプロセスに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
 
-  /** 雲の動き。画面に合わせて作った影の地図は覚えない。 */
+  /** 雲の移動状態だけを保存し、画面に合わせて生成した影マップは再生成する。 */
   motion() {
     return { offX: this.offX, offY: this.offY, cov: this.cov, k: this.k, night: this.night,
       ang: this.ang, spd: this.spd, dayAng: this.dayAng, prevDayAng: this.prevDayAng,

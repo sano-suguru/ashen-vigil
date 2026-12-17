@@ -548,7 +548,7 @@ export function onDawn(g: Game): void {
   g.warned.clear();
 }
 
-/** 写しでも、前に残した跡から血の筋が続くようにする。 */
+/** 復元後も前の血痕から血の筋が続くようにする。 */
 export function copyTrailMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
   copy(g.body, trailLast);
   for (const r of g.residents) copy(r, trailLast);

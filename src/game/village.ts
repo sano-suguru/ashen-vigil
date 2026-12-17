@@ -1424,7 +1424,7 @@ export function collapseSound(g: Game, list: readonly Building[], volume = 1): v
   }
 }
 
-/** 目の前で破られた時と、夜明けに数字で決まった被害とを分けて知らせる。 */
+/** 個別シミュレーションによる破壊と、夜明けに抽象シミュレーションで決まった被害を区別する。 */
 export function captureBreak(g: Game, b: Building, abstract: boolean): void {
   g.onCapture?.({ type: isGate(b.type) ? 'gateBroken' : 'buildingBroken', x: b.x, y: b.y, target: b.id, kind: b.type, sid: b.sid, abstract });
 }

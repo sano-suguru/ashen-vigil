@@ -476,7 +476,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   if (s.fallen) return;
   s.fallen = true;
   s.fallenDay = g.clock.day;
-  // 近くの村でも、夜明けまでに出なかった群れの被害は数字で決まる。
+  // 近くの村でも、夜明けまでに出現しなかった群れの被害は抽象シミュレーションで決まる。
   if (import.meta.env?.DEV) g.onCapture?.({ type: 'fall', x: s.x, y: s.y, sid: s.id, abstract: captureAbstract || !g.detailed.has(s.id) });
   // 最後の記録（設計書 §19）：誰がいつ死んだか、最後に死んだのは誰か。
   const dead = g.residents.filter((r) => !r.alive && (r.sid === s.id || r.restSid === s.id)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));

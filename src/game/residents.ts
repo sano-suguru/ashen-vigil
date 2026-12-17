@@ -2219,7 +2219,7 @@ export function completed(g: Game, b: Building, r: Resident | null, numeric?: bo
   }
   const rose = Village.noteStage(g, s);
   if (import.meta.env?.DEV) {
-    // 撮影で完成時刻を指定した場合も、数値で進む遠方の集落と同じく作業者がいない。
+    // 撮影で完成時刻を指定した場合も、遠方の集落の抽象シミュレーションと同様に作業者がいない。
     const abstract = numeric ?? !r;
     g.onCapture?.({ type: 'built', x: b.x, y: b.y, kind: b.type, actor: r?.id, target: b.id, sid: s.id, abstract });
     if (rose != null && before >= 0) g.onCapture?.({ type: 'stage', x: s.x, y: s.y, stage: rose + 1, sid: s.id, abstract });
@@ -3409,7 +3409,7 @@ const SITE_NEAR = 60;
  * 襲撃の和らぎと、騎士の誓いの判定に効く）。numeric は、数字の決まり（数字の夜襲・死霊の分など）で死んだか（その集落で死んだものと
  * する。数字で進む集落の住民の位置は、一人ずつ動いていた頃のままなので測らない。数字の決まりは夜明けに決まるので、人を失った日は
  * 呼ぶ側が記録し、ここで効くのは死霊に奪われた数）。祭壇への挑戦は集落の遠近と斬り合いの有無が一致しないので、
- * 夜襲の決まりとは別に、撮影で数字の結果とするかを呼ぶ側から渡す。
+ * 夜襲の判定とは別に、撮影イベントを抽象シミュレーションとして記録するかを呼び出し元が指定する。
  */
 export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false, captureAbstract?: boolean): void {
   if (!r.alive) return;
@@ -3831,7 +3831,7 @@ function regrowTrees(g: Game): void {
 
 void angleDiff;
 
-/** 途中から再現する時、歩きかけの道や行動を諦めるまでの秒数を写しの住民にも持たせる。 */
+/** 復元した住民に移動中の経路やタスクを中断するまでの残り時間を引き継ぐ。 */
 export function copyResidentMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
   for (const r of g.residents) {
     copy(r, gaveUp, walkMem, nightCall, tending, noRunUntil, shotWalk, shotGaveUp, shotPrev, dayRefuge,
@@ -3842,7 +3842,7 @@ export function copyResidentMemory(g: Game, copy: import('../core/deep-clone').C
   }
   for (const n of g.npcs) copy(n, held);
   copy(g.body, held);
-  // 片付けを再試行するまでのクールダウンは住民ではなく残骸単位で管理する。
+  // 片付けを再試行するまでのクールダウンは残骸単位で管理する。
   for (const b of g.buildings) if (clearGaveUp.has(b)) copy(b, clearGaveUp);
   copy(g.world, noSpot, noSpotVer);
 }

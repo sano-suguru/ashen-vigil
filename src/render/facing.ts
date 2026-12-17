@@ -56,7 +56,7 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
 /** 描く物ごとに、描く向きを保持しておく（物が消えれば一緒に消える）。 */
 export class SteadyFacing {
   private states = new WeakMap<object, FaceState<number>>();
-  /** 覚えた向きを、人物が新しい写しに替わっても同じ順で引き継ぐ。 */
+  /** 復元した人物に同じ順で描画方向の履歴を対応付ける。 */
   motion(owners: object[]) {
     return structuredClone(owners.map(o => this.states.get(o)));
   }

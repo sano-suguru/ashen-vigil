@@ -877,7 +877,7 @@ function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): num
 
 export { N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE };
 
-/** 旅の経路探索の途中の値。地図全体で約 18 MiB ある作業場所のうち、この道で調べたマスだけを残す。 */
+/** 旅の経路探索の中間状態。マップ全体で約 18 MiB の作業バッファのうち、この探索で訪問したセルだけを保存する。 */
 export function pathJobState(job?: PathJob) {
   if (job !== jobOn || !jobBuf) return null;
   const { stamp, cur, g, came, heap } = jobBuf;
@@ -886,7 +886,7 @@ export function pathJobState(job?: PathJob) {
   return { heap, cells: Int32Array.from(cells), g: Float64Array.from(cells, k => g[k]), came: Int32Array.from(cells, k => came[k]) };
 }
 
-/** 共有する作業場所に、途中だった道と候補のヒープの写しを組にして戻す。 */
+/** 探索途中の経路と候補ヒープを一緒に共有作業バッファに復元する。 */
 export function resumePathJob(job: PathJob | undefined, state: ReturnType<typeof pathJobState>): void {
   if (!job || !state) { resetPathJobs(); return; }
   const b = jobBuf ??= newBuf();

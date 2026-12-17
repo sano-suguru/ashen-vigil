@@ -166,7 +166,7 @@ export class Birds {
     return s.st === 'gone' || !s.flock ? null : s;
   }
 
-  /** 時間を進めずに、今見えている群れを引く。 */
+  /** シミュレーションを進めず、現在の表示範囲にいる群れを取得する。 */
   shown(key: number): FlockState | null {
     const s = this.map.get(key);
     return s && s.st !== 'gone' ? s : null;

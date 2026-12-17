@@ -312,7 +312,7 @@ export class UI {
     // 枠の位置は、ほかの表示を書き換える前に読む。
     this.drawMinimap(g);
     if (import.meta.env?.DEV && fixed) {
-      // 撮影は途中から映し始めたり、同じコマを再描画したりする。表示していなかった間の状態も反映する。
+      // 撮影では途中から描画を開始したり、同じフレームを再描画したりする。非表示だった期間の状態も反映する。
       this.hudT = 0;
       this.ghostHp = fixed.ghostHp;
       this.toastEl.textContent = fixed.toast;
@@ -326,7 +326,7 @@ export class UI {
         delete this.who.dataset.k;
         delete this.carry.dataset.k;
       }
-      // 通常は昼夜をそれぞれ24等分して使い回す。途中のどのコマから撮っても日の弧を同じ位置に描く。
+      // 通常プレイでは昼夜をそれぞれ 24 等分してキャッシュする。撮影では開始フレームに依存せず日の弧を同じ位置に描く。
       this.hudKey = '';
     }
     // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。

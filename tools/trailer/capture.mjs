@@ -1,4 +1,4 @@
-// 告知映像で使う場面を撮る。連番の実体は共有の撮影履歴に残し、編集に渡す索引だけ差し替える。
+// 告知映像で使うシーンを撮る。連番の実体は共有の撮影履歴に残し、編集に渡すインデックスだけ差し替える。
 // node tools/trailer/capture.mjs [--preview] [holy clash ...]        字幕だけなら captions
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { once } from 'node:events';
@@ -18,17 +18,17 @@ const edits = Object.values(json(join(import.meta.dirname, 'edits.json')));
 const shots = new Set(edits.flatMap(edit => edit.clips.map(c => c.shot)));
 const picks = args.filter(arg => arg !== '--preview');
 for (const name of picks) {
-  if (!shots.has(name) && name !== 'captions') throw new Error(`edits.json に場面「${name}」がありません`);
+  if (!shots.has(name) && name !== 'captions') throw new Error(`edits.json にシーン「${name}」がありません`);
 }
 const want = name => !picks.length || picks.includes(name);
 const planned = [...shots].filter(want);
-// シードを替えると以前の場面を全部外す。場面の検証と同じ範囲を、索引に触る前に確かめる。
+// シードを替えると以前のシーンを全部外す。シーンの検証と同じ範囲を、インデックスに触る前に確かめる。
 if (planned.length && (!rawSeed || !Number.isInteger(seed) || seed < -2147483648 || seed > 4294967295)) {
   throw new Error('SEED は -2147483648〜4294967295 の整数で指定してください');
 }
 
-// 別プロセスが読み込んだ古い索引を最後に書き戻さないよう、本番・試写ごとに一つだけ開く。
-// 命令は受け付けない。Linux の抽象ソケットと Windows の名前付きパイプは強制終了でも残らない。
+// 別プロセスが読み込んだ古いインデックスを最後に書き戻さないよう、本番・プレビューごとに一つだけ開く。
+// プロセス間の排他制御にのみ使用し、コマンドは受け付けない。Linux の抽象ソケットと Windows の名前付きパイプは強制終了でも残らない。
 async function reserveIndex() {
   const name = 'lychgate-trailer-' + hash(out).slice(0, 20);
   const socket = process.platform === 'win32' ? '\\\\.\\pipe\\' + name :
@@ -47,7 +47,7 @@ mkdirSync(out, { recursive: true });
 const file = join(out, 'sources.json');
 const old = planned.length && existsSync(file) && json(file);
 const sources = old?.seed === seed ? old : { version: 1, seed, shots: {} };
-// 起動や途中の場面で止まっても、まだ撮っていない場面の旧素材を編集に混ぜない。
+// 起動や途中のシーンで止まっても、まだ撮っていないシーンの旧素材を編集に混ぜない。
 if (planned.length) {
   for (const name of planned) sources.shots[name] = null;
   writeJson(file, sources);

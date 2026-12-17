@@ -229,11 +229,11 @@ export interface LifeState {
 }
 
 export class Game {
-  /** 撮影中の通知先。開発時の撮影ページだけが設定し、ゲームの保存には入れない。 */
+  /** 開発用の撮影ページだけが登録するイベントハンドラ。セーブ対象外。 */
   declare onCapture?: (event: import('./capture-event').CaptureEvent) => void;
-  /** 撮影中、いまの連撃の初めから何段続けて敵に当たったか。途中の写しにだけ残す。 */
+  /** 連撃の先頭から連続で命中した段数。撮影用チェックポイントにのみ保存する。 */
   declare captureComboHits?: number;
-  /** 矢・石と住民の一撃は、受けた側で盾や鎧を通った傷が決まるまで打ち手を覚える。 */
+  /** 矢・石・住民の攻撃は、盾や鎧による軽減後のダメージが確定するまで攻撃者を保持する。 */
   declare captureImpact?: { type: 'arrowHit' | 'stoneHit' | 'residentHit'; actor?: number };
   world: World;
   rng: Rng;

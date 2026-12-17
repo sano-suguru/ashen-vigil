@@ -1,8 +1,8 @@
-// ゲームの固定更新と撮影の時刻を結ぶ。Node のコマ割りも同じ秒数を受け取る。
+// 固定刻みの更新と Node.js 側のフレーム選択で共通の時間単位を使う。
 export const HZ = 60;
 export const STEP = 1 / HZ;
 
-// 終了時刻と長さの換算などで、半コマが計算誤差により切り捨てられるのを防ぐ。
+// 終了時刻や尺を tick に換算するとき、浮動小数点誤差で 0.5 tick が切り捨てられるのを防ぐ。
 export function roundFrame(value: number): number {
   return Math.round(value + 1e-9);
 }

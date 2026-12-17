@@ -963,8 +963,8 @@ export class Ground {
 
   /** テストと計測では post を渡さず、チャンクの生成と入れ替えだけを進める。 */
   constructor(private world: World, private post?: Post, reuse?: Ground) {
-    // 同じ地形の写し（撮影の sameGround で照合済み）へ戻る時だけ、焼いた塊と網を移す。
-    // 雪、建物の土台が変わった箇所は setSnow, setPads が改めて調べる。画面の写しは使い回さない。
+    // 撮影側で sameGround により同じ地形と確認した場合だけ、ベイク済みのチャンクとメッシュを再利用する。
+    // 積雪・建物の土台の変更は setSnow と setPads で検出する。画面のキャッシュは破棄する。
     if (import.meta.env?.DEV && reuse && reuse.post === post && !reuse.swap && !reuse.job) {
       this.lift = reuse.lift;
       this.lift.rebind(world.cliffs);
@@ -976,7 +976,7 @@ export class Ground {
       this.frame = reuse.frame;
       this.netGen = reuse.netGen;
       this.snow = reuse.snow;
-      // 写しにあった変更は既に反映されている。
+      // チェックポイントの変更は反映済み。
       world.groundDirty.length = 0;
     } else {
       this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
@@ -1243,7 +1243,7 @@ export class Ground {
   private get(cx: number, cy: number, complete = false): Chunk {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
-    // 撮影の一枚目にも、変更のあった地面を写す。ふだんは古い絵を見せながら焼き直す。
+    // 撮影の最初のフレームから地形の変更を反映する。通常プレイでは再ベイク中も旧テクスチャを表示する。
     if (!e || (import.meta.env?.DEV && complete && e.stale)) {
       const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, !!this.swap);
       this.bakeRows(job, Infinity);
@@ -1376,7 +1376,7 @@ export class Ground {
       }
   }
 
-  /** 撮影では、次の場所を焼く前に空ける。広角の地面は後で水面や崖の影にも使うので、その範囲を残す。 */
+  /** 撮影では次の地点をベイクする前にキャッシュを解放する。水面・崖の影に必要な広角の範囲は保持する。 */
   private evict(view?: { cx0: number; cy0: number; cx1: number; cy1: number }): void {
     let keep = KEEP;
     if (import.meta.env?.DEV && view) {
@@ -1396,7 +1396,7 @@ export class Ground {
       this.release(chunk);
       this.chunks.delete(key);
       if (import.meta.env?.DEV && view) {
-        // 撮影場所は一コマで遠くに移る。地面を捨てた場所の網を通常の120コマ間残すと、何百枚も積み上がる。
+        // 撮影では遠方に即座に移動するため、地形を破棄した後も通常の 120 フレーム保持すると、メッシュが数百個残る。
         const cx = key % this.cols, cy = Math.floor(key / this.cols);
         this.gl?.discard(cx, cy);
         this.lift.drop(cx * CHUNK, cy * CHUNK, (cx + 1) * CHUNK - 1, (cy + 1) * CHUNK - 1);

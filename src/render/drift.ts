@@ -91,7 +91,7 @@ export type DrawBranch = (variant: number, x: number, y: number, angle: number, 
 
 const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
-/** 16 方向の境目で絵が行き来しないよう、今の向きを少し過ぎるまで保つ。 */
+/** 16 方向の境界にヒステリシスを設け、描画方向のちらつきを防ぐ。 */
 function branchStep(shown: number, angle: number): number {
   if (shown >= 0 && Math.abs(wrap(angle - shown * STEP)) <= STEP * (0.5 + HYST)) return shown;
   return ((Math.round(angle / STEP) % STEPS) + STEPS) % STEPS;
@@ -372,12 +372,12 @@ export class Drift {
     return { leaves, fall, lake };
   }
 
-  /** 撮影では描かないコマでも枝の向きを追い、別の画角で試し撮りしても覚えた向きは変えない。 */
+  /** 撮影では描画を省いた tick でも枝の向きを更新し、別の画角から再描画するときはその向きを維持する。 */
   faceBranches(angle: number): void {
     for (const it of this.items) if (it.branch && it.age > 0) it.shown = branchStep(it.shown, angle + it.head);
   }
 
-  /** 地面の上に描く（地面の絵の後、人物より先）。枝は branch に頼んで模型で描き、葉は小さなドットで描く。 */
+  /** 地面と人物の間に描画する。枝のモデルは branch で描画し、葉は小さなドットで描画する。 */
   draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch, fixed = false): void {
     const z = cam.zoom, px = Math.max(1, Math.round(z)), at = this.at;
     for (const it of this.items) {

@@ -1,4 +1,4 @@
-// 体力の白い部分、知らせ、出来事の記録を同じ速度で消す。時間は秒。
+// 体力バーの残像、通知、イベントログのフェードを同じ速度で進める。時間は秒。
 import type { Game } from '../game/game';
 import type { LogEntry } from '../game/types';
 
@@ -18,7 +18,7 @@ export interface HudFrame {
   toastT: number;
 }
 
-/** 描画しない間も通知を受け取り、途中から映す時に必要な分だけ覚える。 */
+/** 描画を省略しても通知を受け取り、途中から描画するのに必要な分だけ保持する。 */
 export function advanceHud(g: Game, dt: number, hud?: HudFrame): HudFrame {
   const hp = Math.max(0, g.body.hp / g.body.maxHp);
   hud ??= { ghostHp: hp, lines: [], logAge: 0, toast: '', toastT: 0 };

@@ -146,10 +146,10 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
-/** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。撮影の画角は描画にだけ使う。 */
+/** 光源リスト。rule では死霊の弱体化を判定するために広い範囲を検索する。撮影の画角は描画にのみ使う。 */
 export function lightSources(g: Game, rule = false, shot?: { x0: number; y0: number; x1: number; y1: number }): LightSource[] {
   const L = g.lights;
-  // 同じ瞬間を別の角度から撮る。主人公のまわりの作り置きは読まず、書き換えない。
+  // 別の画角で同じ瞬間を再描画するときは主人公周辺のキャッシュを読み書きしない。
   const view = import.meta.env?.DEV && !rule ? shot : undefined;
   const c = rule ? L.rule : L.view;
   const f = rule ? L.ruleFrame : L.frame;

@@ -119,7 +119,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 
 ## AI による場面の撮影（`tools/capture/`）
 
-同じ場面を繰り返し撮る時は [AI 向けの撮影手順](capture/README.md) を使う。開発用のブラウザで場所を下見し、戦闘の成立時刻を探して角度を比べる。静止画だけなら `npm run -s capture -- still holy --full --once` で撮れる。UI の表示や画面サイズを調べる既存の `shots:*` も使える。
+同じシーンを繰り返し撮る時は [AI 向けの撮影手順](capture/README.md) を使う。開発用のブラウザで場所を下見し、戦闘の成立時刻を探して角度を比べる。静止画だけなら `npm run -s capture -- still holy --full --once` で撮れる。UI の表示や画面サイズを調べる既存の `shots:*` も使える。
 
 ## 告知の予告編（`tools/trailer/`）
 

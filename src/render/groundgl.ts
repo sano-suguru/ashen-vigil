@@ -340,7 +340,7 @@ export class GroundGL {
   private readonly has = [0, 0, 0, 0, 0, 0, 0, 0];
   private blankTex: WebGLTexture | null = null;
 
-  /** 高さの絵がない平地に結ぶ。何も結ばないと、ブラウザが描くたびに警告を出す。 */
+  /** 高さテクスチャがない平地にバインドする。未設定だとブラウザが描画ごとに警告を出す。 */
   private blank(): WebGLTexture {
     if (this.blankTex) return this.blankTex;
     const gl = this.gl, t = gl.createTexture()!;
@@ -449,7 +449,7 @@ export class GroundGL {
       for (let i = 0; i < 8; i++) {
         const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
         gl.activeTexture(gl.TEXTURE2 + i);
-        // 隣に絵がないときは u_has が参照を止める。自分の絵を結んで形式をそろえると、
+        // 隣接チャンクのテクスチャがない場合は u_has で参照を抑止する。自チャンクのテクスチャをバインドして形式を統一すると、
         // llvmpipe が隣の有無の組み合わせごとにシェーダーを作り直さずに済む。
         gl.bindTexture(gl.TEXTURE_2D, (nc?.img ?? c.img).texture(gl));
         has[i] = nc?.img ? 1 : nc ? 0.5 : 0;
@@ -533,7 +533,7 @@ export class GroundGL {
       }
   }
 
-  /** 絵と一緒にその場所の網を捨てる。 */
+  /** テクスチャと一緒に同じチャンクのメッシュを解放する。 */
   discard(cx: number, cy: number): void {
     const key = cx + cy * 4096, m = this.meshes.get(key);
     if (m) { this.deleteMesh(m); this.meshes.delete(key); }

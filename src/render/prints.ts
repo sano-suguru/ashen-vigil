@@ -80,7 +80,7 @@ export class SnowPrints {
   private steps = new WeakMap<object, Step>();
   private frame = 0;
 
-  /** 歩幅の覚えを、人物が新しい写しに替わっても同じ順で引き継ぐ。 */
+  /** 復元した人物に同じ順で歩幅の履歴を対応付ける。 */
   motion(walkers: object[]) {
     return structuredClone({ prints: this.prints, frame: this.frame, steps: walkers.map(w => this.steps.get(w)) });
   }

@@ -250,7 +250,7 @@ const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; h
   sparrow: { back: '#6c4e34', body: '#a07a52', breast: '#d6d0c2', head: '#6a6a70' },
 };
 
-// 撮影では、描かない更新にも歩く向きを追い、描くコマは影に使う姿を先に決める。
+// 撮影では描画を省いた tick でも歩行方向を更新し、描画フレームでは先に影のポーズを決める。
 type FigurePass = 'heading' | 'shadow';
 
 interface Drawable {
@@ -258,7 +258,7 @@ interface Drawable {
   draw: (pass?: FigurePass) => void;
   /** 昼に地面へ落とす影を描く（影のテクスチャへ。建物・木・岩など）。 */
   shadow?: () => void;
-  /** 人や獣の影は、日の光と火の光で同じ姿から作る。 */
+  /** 人や獣には、日光と火の影に同じポーズを使用する。 */
   figure?: { x: number; y: number };
 }
 
@@ -389,7 +389,7 @@ const UNDEAD_FEET: Partial<Record<string, Feet>> = { zombie: 'drag', bloated: 'd
 // 背の高い建物と、持ち上げた台（World.terraces）の上の物は、根元が画面の外でも上が見えるので、広く見る（世界の長さ。モデルの高さと台の高さから）。
 const TALL_MARGIN: Partial<Record<Building['type'], number>> = { cathedral: 520, belltower: 340, colossus: 300, walltower: 260, citygate: 220, colonnade: 160, grandstair: 160, oratory: 220 };
 
-// 開発時の固定刻みの撮影だけが使う。進行と描画を別に呼べるようにする。
+// 開発用の固定刻み撮影で、更新と描画を個別に呼び出す。
 export interface FrameControl {
   random: () => number;
   reuseGround: boolean;
@@ -633,7 +633,7 @@ export class Renderer {
     }
     this.setPm();
 
-    /** 写しには演出を続けるための値だけを残す。WebGL、生成済みの絵、以前の世界への参照は残さない。 */
+    /** チェックポイントには演出に必要な値だけを保存し、WebGL リソース、生成済み画像、以前のワールドへの参照は除く。 */
     if (import.meta.env?.DEV) this.saveMotion = (g) => {
       const walkers = (w: Game) => [w.body, ...w.residents, ...w.npcs, ...w.undead, ...w.animals];
       const state = structuredClone({
@@ -717,8 +717,8 @@ export class Renderer {
     const previous = this.ground;
     if (import.meta.env?.DEV) this.control = control;
     if (import.meta.env?.DEV && control) {
-      // 同じ WebGL の上での撮り直し。模型・人物の絵は、世界に依らない鍵で覚えてある。
-      // 前の撮影で動いた粒や影、空気の移り変わり、人物の向きは持ち越さない。
+      // 同じ WebGL コンテキストでの再撮影では、ワールドに依存しないキーでモデルと人物のキャッシュを再利用する。
+      // 前の撮影のパーティクル、影、大気の遷移、人物の向きをリセットする。
       this.game = g;
       this.castBy = new WeakMap();
       for (const d of [this.shadowDraws, this.shadowDrawn, this.figDraws]) d.cvs.length = 0;
@@ -748,7 +748,7 @@ export class Renderer {
     this.snowFade = null;
     this.snowFadeMissing = 0;
     this.printDay = g.clock.day; this.printT = g.clock.t;
-    // 同じ地形の撮り直しでは、模型・姿・向きで引ける陰の形だけを残す。位置と火の有無は調べ直す。
+    // 同じ地形の再撮影ではモデル・ポーズ・向きで検索できる影の形状だけを保持する。位置と火の有無は再計算する。
     if (!(import.meta.env?.DEV && control?.reuseGround)) clearShadeMasks();
     this.shadeTick = 0;
     const snow = snowStep(g.cal, g.clock.day);
@@ -796,7 +796,7 @@ export class Renderer {
         if (!this.scenery && !g.flowing?.between) {
           this.collectBirds(g, view, null);
           // 歩く向きは、足の拍子と切り替えてからの時間で決まる（SteadyFacing）。
-          // 姿を決めるのと同じ道を通り、積み重ねの絵を作る手前で抜ける。
+          // 通常と同じコードでポーズを決定し、スプライトスタックを生成する前に return する。
           const ex = { time, tracked: null, prompt: null };
           for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && viewHas(view, r.x, r.y, 0)) this.drawResident(g, r, ex, 'heading');
           for (const n of g.npcs) if (!n.gone && !n.dead && n.inside !== PROWLING && viewHas(view, n.x, n.y, 0)) this.drawNpc(g, n, time, 'heading');
@@ -1036,7 +1036,7 @@ export class Renderer {
       this.snowFade = this.ground.snowFade;
       // 地面が替わり目をこのフレームで終えた（溶かし終えた・途中でまた替わった）時は、物も同じフレームで新しい段にする。
       setSnow(this.ground.snowObjects);
-      // 撮影時は雪の段が替わった一枚目から、建物も新しい段で最後まで焼く。
+      // 撮影時は積雪段階が切り替わった最初のフレームで、建物も新しい段階のベイクを完了する。
       if (fixed) restoreSnow({ snow, was: snow });
     }
 
@@ -1288,7 +1288,7 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物のレイヤーはシーンの前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
-   * 撮影では、人物をさえぎる模型の形を probe で調べる。窓用の近距離の枠より遠くの尖塔も、画面に描く範囲なら含める。
+   * 撮影では人物を遮るモデルの形状を probe で調べる。窓用の近距離の枠より遠くの尖塔も、画面に描く範囲なら含める。
    * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。trees で、手前の木に隠れるかも見る（森の中の灯り）。
    */
   paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false, trees = false,
@@ -2366,8 +2366,8 @@ export class Renderer {
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
     this.frameCloudMask = false;
-    // 撮影は前に描いたコマの時刻や方向が異なるので、いまの姿を先に決める。
-    // 日が沈んでも、松明や篝火が足元に落とす影（shadow）にはこの姿が要る。
+    // 撮影では直前の描画フレームの時刻や方向が異なるため、現在のポーズを先に決める。
+    // 日没後も松明や篝火の影にはこのポーズが必要。
     if (import.meta.env?.DEV && this.control) for (const d of list) if (d.figure) {
       this.castBy.delete(d.figure);
       d.draw('shadow');
@@ -3232,7 +3232,7 @@ export class Renderer {
       this.fallAt.set(b.id, time);
       this.fallSets.set(b.id, n);
       this.fallPieces.set(b.id, pieces);
-      if (import.meta.env?.DEV && this.control) continue; // 撮影時はその時刻の段だけを焼く
+      if (import.meta.env?.DEV && this.control) continue; // 撮影時は現在の積雪段階だけをベイクする
       // 切って立てる物は切れごとに焼く。
       if (pieces) for (let p = 0; p < n; p++) for (const r of FALL_STEPS) prefetchFall('wallpiece', pieceVariant(pieceBase(b.type)!, lk.variant, n, p), this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
       else for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);

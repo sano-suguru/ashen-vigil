@@ -668,7 +668,7 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   return false;
 }
 
-/** 夕暮れのくじで決まる死だけ、目の前で旅人が襲われる場面と分ける。 */
+/** 夕暮れの抽選による死亡を、個別にシミュレーションした旅人の死亡と区別する。 */
 function lostAtNight(g: Game, r: Resident, cause: string): void {
   Residents.die(g, r, cause, false, false, false, true);
 }
@@ -908,7 +908,7 @@ export function drifter(g: Game): Resident {
   return r;
 }
 
-/** 旅の途中から再現する時、道を確かめた版を引き継ぐ。 */
+/** 旅の途中から復元するときは経路検証時の歩行グリッドのバージョンを引き継ぐ。 */
 export function copyTripMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
   for (const r of g.residents) {
     copy(r, replannedAt);

@@ -1,17 +1,17 @@
-// テストの世界の作り置き・開発中の撮影で使う。ゲームの保存データの形式にはしない。
+// テスト用のワールドキャッシュと撮影用のチェックポイントで使う。通常のセーブ形式には影響しない。
 
-/** 本体の外で、ある物をキーに覚えている状態も、写した物の方に引き継ぐ。 */
+/** WeakMap・WeakSet のキーと値を複製し、コピー先のオブジェクトに対応付ける。 */
 export type CopyMemory = <K extends object>(key: K, ...tables: (WeakMap<K, unknown> | WeakSet<K>)[]) => void;
 
 interface CopyOptions {
-  /** 撮影中、元のゲームを参照する関数を写し用に作り直す。 */
+  /** 撮影用の複製では、元の Game を参照する関数をコピー先に再バインドする。 */
   bind?: (key: string) => unknown;
-  /** テストの作り置きで、参照が共有されている要素と、一つずつ浅く写せる配列を覚える。 */
+  /** テスト用キャッシュでは、共有参照と各要素をシャローコピーできる配列を記録する。 */
   shared?: Set<unknown>;
   flat?: ReadonlySet<unknown>;
 }
 
-/** クラスの形・型付き配列・Map・Set・互いの参照を保つ。 */
+/** プロトタイプ、型付き配列、Map、Set、相互参照を保持してディープコピーする。 */
 export function deepClone<T>(v: T, memo = new Map<unknown, unknown>(), options?: CopyOptions): T {
   if (v === null || typeof v !== 'object') return v;
   if (memo.has(v)) {

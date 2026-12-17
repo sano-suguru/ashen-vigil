@@ -2884,7 +2884,7 @@ export function parried(g: Game, u: Undead, x: number, y: number): void {
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
 }
 
-/** 撃破と同じコマでも先に命中を知らせる。盾で受けた矢・石や住民の一撃も、傷を 0 として記録する。 */
+/** 撃破と同じフレームでも命中イベントを先に発火する。盾で防いだ矢・石・住民の攻撃はダメージ 0 で記録する。 */
 export function captureHit(g: Game, u: Undead, dmg: number): void {
   const impact = g.captureImpact;
   if (!impact && !g.heroMelee) return;

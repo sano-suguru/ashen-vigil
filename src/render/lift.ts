@@ -261,7 +261,7 @@ export class LiftField {
     return r;
   }
 
-  /** 測り直せる高さと壁の覚えだけを手放す（土台を据え直さない）。 */
+  /** 高さと壁のキャッシュだけを無効化する。土台は更新しない。 */
   drop(x0: number, y0: number, x1: number, y1: number): void {
     for (let ty = Math.floor(y0 / TILE) - 1; ty <= Math.floor(y1 / TILE) + 1; ty++)
       for (let tx = Math.floor(x0 / TILE) - 1; tx <= Math.floor(x1 / TILE) + 1; tx++) { this.tiles.delete(tx + ty * this.cols); this.walls.delete(tx + ty * this.cols); this.tops.delete(tx + ty * this.cols); }

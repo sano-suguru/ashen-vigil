@@ -1,4 +1,4 @@
-// 通常プレイと撮影で、押した瞬間を扱う順序や、攻撃が当たった時の止まりをそろえる。
+// 通常プレイと撮影で、入力の処理順とヒットストップを共通化する。
 import { STEP } from '../core/ticks';
 import type { Game } from './game';
 import { clampToWorld, type BodyInput } from './body';
@@ -11,7 +11,7 @@ export function playClock() {
   return { acc: 0, lastBlock: false, held: { attack: false, dodge: false, swap: false, blockTap: false } };
 }
 
-/** 画面の経過秒を世界の更新に換える。入力の方向はカメラによらない世界座標で渡す。 */
+/** 実時間の経過秒数からゲームの更新回数を求める。入力の方向はカメラに依存しないワールド座標で渡す。 */
 export function advancePlay(game: Game, clock: ReturnType<typeof playClock>, dt: number, inp: BodyInput | null): void {
   const held = clock.held;
   if (game.hitStop > 0) {

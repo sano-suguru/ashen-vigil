@@ -1,5 +1,5 @@
-// 撮影中だけ Game.onCapture に送る。入力・構え・音ではなく、決まりが結果を確定した時点を拾う。
-// 何秒目の何コマかは、ヒットストップを含む時計を持つ撮影側が付ける。
+// ゲーム内の判定が確定した時点で、撮影中だけ Game.onCapture にイベントを送信する。
+// ヒットストップを含む経過秒数と tick は撮影側で付与する。
 export const CAPTURE_EVENTS = [
   'parry', 'hit', 'multiHit', 'combo3', 'kill', 'hurt', 'residentHit',
   'arrow', 'arrowHit', 'stone', 'stoneHit', 'spawn', 'invasion',
@@ -18,7 +18,7 @@ export interface CaptureEvent {
   sid?: number;
   /** 敵・建物・弔いの種類、季節の名前など。 */
   kind?: string;
-  /** 当たって減った体力。 */
+  /** 軽減後のダメージ。 */
   damage?: number;
   /** 連撃の何段目か（1 から）。count と kills は一振りで傷を負わせた数と倒した数。 */
   step?: number;
@@ -26,6 +26,6 @@ export interface CaptureEvent {
   kills?: number;
   /** 集落の段階（1 から）。 */
   stage?: number;
-  /** 遠くの集落など、人数や守りの数字で決まった結果。 */
+  /** 遠方の集落などでの抽象シミュレーションによる結果。 */
   abstract?: boolean;
 }
