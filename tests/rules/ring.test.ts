@@ -6,10 +6,10 @@ import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
-import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf } from '../../src/game/ring';
+import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf, wallSegs } from '../../src/game/ring';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
-import { newGame, fencedOf } from '../helpers/game';
+import { newGame, fencedOf, run, toDay, noRaids } from '../helpers/game';
 
 /** いま建てている輪（広げている最中ならその輪）の柵を、残らず建て終える。 */
 function buildRing(g: Game, s: Settlement): void {
@@ -215,6 +215,72 @@ describe('柵の輪', () => {
     expect(d).toBeLessThan(FIELD_R);
     const farm = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
     expect(isOutsideFarm(g, farm)).toBe(false);
+  });
+});
+
+describe('水と崖の側の柵（設計書 §55）', () => {
+  test('柵を立てない区画（深い水・崖の上）には柵を計画せず、輪が閉じたかと石壁の数はその区画を除いて見る', () => {
+    const g = newGame();
+    const s = g.home;
+    const n = ringSegs(s);
+    s.openSegs = [[3, 4, 5]];
+    buildRing(g, s);
+    expect(walls(g, s, 0).map((b) => b.ring)).not.toContain(4);
+    expect(walls(g, s, 0)).toHaveLength(n - 3);
+    expect(Village.ringComplete(g, s)).toBe(true);
+    expect(wallSegs(s)).toBe(n - 3);
+  });
+
+  test('囲い足す線の門の区画が深い水の上に乗るなら、その線では広げない（門のない側ができない）', () => {
+    const g = newGame();
+    const s = g.home;
+    buildRing(g, s);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    // 東の門の外の土地が深い水だとする（柵の下の地面を、東の門のまわりだけ深い水に見せる）。
+    const real = g.world.noFenceAt.bind(g.world);
+    g.world.noFenceAt = (x, y) => (Math.hypot(x - s.x, y - s.y) > ringR(s) + 40 && Math.abs(Math.atan2(y - s.y, x - s.x)) < 0.3) || real(x, y);
+    try {
+      s.cramped = true;
+      Village.growRing(g, s);
+      // 東では広げず、西の門の側へ広げる。
+      expect(s.ringGrow).toBe(1);
+      expect(rimR(s, 0, 1)).toBe(ringR(s));
+      expect(rimR(s, Math.PI, 1)).toBeGreaterThan(ringR(s) + 50);
+    } finally {
+      g.world.noFenceAt = real;
+    }
+  });
+
+  test('柵の長さの全体が深い水の上の区画は柵を立てない所、陸の区画は立てる所', () => {
+    const g = newGame();
+    const w = g.world;
+    // いちばん太い川の真ん中に、流れに沿って柵を置いてみる。
+    const r = w.rivers.reduce((a, b) => (Math.max(...b.pts.map((p) => p.w)) > Math.max(...a.pts.map((p) => p.w)) ? b : a));
+    const i = r.pts.reduce((k, p, j) => (p.w > r.pts[k].w ? j : k), 0), p = r.pts[i], q = r.pts[Math.min(i + 1, r.pts.length - 1)];
+    const along = Math.atan2(q.y - p.y, q.x - p.x);
+    expect(w.fenceSeg(p.x - Math.sin(along) * 200, p.y + Math.cos(along) * 200, p.x, p.y, along)).toBe('open');
+    const s = g.home, at = g.ringPos(s, 0, 0);
+    expect(w.fenceSeg(s.x, s.y, at.x, at.y, at.rot)).toBe('wall');
+  });
+
+  test('真ん中が深い水にかかる柵も、陸にかかる端の内から大工が建て、輪が閉じる', () => {
+    // シード 2 のプレイヤーの集落は、川べりに開き、始まりの輪の一区画の真ん中が深い水にかかる。
+    const g = newGame(2);
+    noRaids(g);
+    toDay(g);
+    const s = g.home;
+    let wet = -1;
+    for (let i = 0; i < ringSegs(s); i++) {
+      const p = g.ringPos(s, i, 0);
+      if (g.world.noFenceAt(p.x, p.y) && g.world.fenceSeg(s.x, s.y, p.x, p.y, p.rot) === 'wall') wet = i;
+    }
+    expect(wet).toBeGreaterThanOrEqual(0);
+    for (let b = Village.plan(g, s, 'palisade'); b; b = Village.plan(g, s, 'palisade')) if (b.ring !== wet) b.progress = 1;
+    s.stock.wood = 200;
+    s.stock.food = 200;
+    const wall = g.bOf(s).find((b) => isWall(b.type) && b.ring === wet)!;
+    expect(run(g, 300, { until: () => wall.progress >= 1 })).toBe(true);
+    expect(Village.ringComplete(g, s)).toBe(true);
   });
 });
 
