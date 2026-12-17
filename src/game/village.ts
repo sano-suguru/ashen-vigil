@@ -997,14 +997,15 @@ export function growRing(g: Game, s: Settlement): void {
 // 輪を広げ始めたら、新しい輪の線に縄を張る。線にかかる畑は、代わりの畑を先に外へ作り、
 // 次の刈り入れを済ませてから取り払う（冬に入ったら刈り入れを待たずに取り払う）。その区画の柵は畑が無くなってから立てる。
 
-/** 輪の区画 i（段 lv）の柵が畑 f にかかるか。柵は区画の幅より長く隣と重なるので、柵の長さと厚みで見る。 */
+/** 輪の区画 i（段 lv）の柵が畑 f（回して置いた落ちた町の跡も）にかかるか。柵は区画の幅より長く隣と重なるので、柵の長さと厚みで見る。 */
 function farmOnSeg(g: Game, s: Settlement, f: Building, i: number, lv: number): boolean {
   const p = g.ringPos(s, i, lv), def = BUILD_DEFS.palisade;
   const half = def.w / 2, pad = def.d / 2 + 4;
   const cx = Math.cos(p.rot), cy = Math.sin(p.rot);
+  const { hw, hd } = turnedHalf(f.w, f.d, f.rot);
   for (let k = -4; k <= 4; k++) {
     const x = p.x + cx * half * (k / 4), y = p.y + cy * half * (k / 4);
-    if (Math.abs(x - f.x) < f.w / 2 + pad && Math.abs(y - f.y) < f.d / 2 + pad) return true;
+    if (Math.abs(x - f.x) < hw + pad && Math.abs(y - f.y) < hd + pad) return true;
   }
   return false;
 }

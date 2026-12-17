@@ -2,7 +2,7 @@
 //   - 主人公の近く（DETAIL_NEAR）の集落は、住民一人ずつ歩いて暮らす（residents.ts）。
 //   - 遠く（DETAIL_FAR より遠い）の集落は、住民の位置を止め、仕事の量・食べる量・建てる早さ・夜襲の被害を数字で進める。
 //     住民の名前・家族・記録はそのまま残るので、近づけばまた一人ずつ動き出す。
-import { abstractClear } from './fallen';
+import { abstractClear, remnantsOf } from './fallen';
 import { capOf } from './downed';
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
@@ -213,7 +213,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     buildAbstract(g, s, b, dt * 0.5 * avgMul([carps[i]], 'build'));
   }
   // 建てる物のない大工と採集人が、落ちた町の跡を片付ける（§55）。
-  if (!Village.chooseConstruction(g, s)) abstractClear(g, s, carps.length + count('gatherer'), dt);
+  if (remnantsOf(g, s).length && !Village.chooseConstruction(g, s)) abstractClear(g, s, carps.length + count('gatherer'), dt);
   // 鍛冶屋が、主人公の頼んだ武具と NPC の騎士の武具を打つ。
   if (forging && count('blacksmith')) forgeWork(g, s, dt);
   // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
