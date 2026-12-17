@@ -117,12 +117,12 @@ export const USTATS: Record<UndeadKind, UStat> = {
  * orbit は獲物のまわりを回る間合い、near・far は飛びかかる間合い、crouch は身を沈める予兆、leap・leapSpeed は跳ぶ秒と速さ、bite は当たる間、
  * land は着地して動けない秒（打ち込める隙）、pounceCd は次に飛びかかるまで、pin は押し倒している長さの上限、biteEvery・biteMul は首を噛む間と一撃の倍率、
  * kick は蹴りとばすスタミナ、kicked は蹴られてよろめく秒、chain・chainWind・chainCd は鎖の届く間・予兆・次に振れるまで、chainMul は鎖の一撃の倍率、
- * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合、fedSize は大きくなる割合。
+ * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合（腹が垂れる姿は模型が持つ）。
  */
 export const FAMISHED = {
   hp: 1.1, speed: 1.7, see: 280, orbit: 92, near: 54, far: 140, crouch: 0.55, leap: 0.5, leapSpeed: 240, bite: 24, land: 0.9, pounceCd: 1.4,
   pin: 4, biteEvery: 0.8, biteMul: 0.35, kick: 34, kicked: 1.1, chain: 42, chainWind: 0.5, chainCd: 2.6, chainMul: 0.7,
-  eatAt: [0.66, 0.33], eat: 3.2, reach: 33, fedDmg: 0.15, fedSize: 0.06,
+  eatAt: [0.66, 0.33], eat: 3.2, reach: 33, fedDmg: 0.15,
 };
 
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };

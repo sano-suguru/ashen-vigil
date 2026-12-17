@@ -383,7 +383,7 @@ if (view === 'stack') {
   });
 } else if (view === 'famished') {
   // 飢えの獣（設計書 §51）：騎士・人狼と並べた大きさ（ゲームと同じ倍率）、姿ごとの 4 つの向き、骸を食べて腹が垂れた姿。
-  const z = 4, BIG = 1.8; // BIG は renderer.ts の FAMISHED_SCALE と同じ
+  const z = 4, BIG = 1; // 獣は模型ごと大きいので、ほかと同じ倍率で並べる
   size(1800, 1500);
   text('飢えの獣：大きさの比べ（騎士・人狼）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);
   const put = (sp, x, y, k = 1) => sp.tile.draw(ctx, x - sp.ax * z * k, y - sp.ay * z * k, sp.tile.width * z * k, sp.tile.height * z * k);
