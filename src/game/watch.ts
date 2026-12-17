@@ -41,7 +41,7 @@ export const POST_R = 95;
 
 /** 集落に、立ち上がった柵・石壁があるか（夜番を立てる柵があるか）。 */
 export function fenced(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isWall(b.type) && b.progress >= 1);
+  return g.bOf(s).some((b) => isWall(b.type) && !b.winter && b.progress >= 1);
 }
 
 /** 夜番に立てる人（15〜59 歳・感染していない・体力が半分以上・主人公でない。見張り・騎士・司祭・鐘つきは立たない）。 */

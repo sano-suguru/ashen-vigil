@@ -1,0 +1,35 @@
+{
+  "steam": {
+    "fadeIn": 0.6,
+    "clips": [
+      { "shot": "emerge", "in": 0.4, "dur": 3.0, "cue": "dread", "cap": 0, "capAt": 0.7, "capDur": 2.1 },
+      { "shot": "horde", "in": 0.5, "dur": 3.5, "cue": "dread", "trans": "dissolve", "tlen": 0.5, "cap": 1, "capAt": 0.5, "capDur": 2.6 },
+      { "shot": "holy", "in": 0.3, "dur": 3.0, "cue": "world", "trans": "dissolve", "tlen": 0.8 },
+      { "shot": "gallows", "in": 0.6, "dur": 2.5, "cue": "world", "trans": "dissolve", "tlen": 0.4 },
+      { "shot": "village", "in": 0.3, "dur": 3.5, "cue": "life", "trans": "dissolve", "tlen": 0.4, "cap": 2, "capAt": 0.4, "capDur": 2.9 },
+      { "shot": "funeral", "in": 0.3, "dur": 2.0, "cue": "life" },
+      { "shot": "siege", "in": 0.4, "dur": 2.5, "cue": "night", "trans": "black", "tlen": 0.3 },
+      { "shot": "clash", "in": 0.4, "dur": 2.5, "cue": "night" },
+      { "shot": "archer", "in": 0.4, "dur": 2.0, "cue": "night" },
+      { "shot": "death", "in": 0.4, "dur": 2.4, "cue": "death", "cap": 3, "capAt": 0.9, "capDur": 1.5 },
+      { "shot": "choose", "in": 0.2, "dur": 1.5, "cue": "heir", "trans": "black", "tlen": 0.4 },
+      { "shot": "grave", "in": 0.2, "dur": 3.5, "cue": "heir", "trans": "dissolve", "tlen": 0.4, "cap": 4, "capAt": 0.3, "capDur": 3.0 },
+      { "shot": "lapse", "in": 0.0, "dur": 6.0, "cue": "lapse", "trans": "dissolve", "tlen": 0.5 },
+      { "shot": "title", "in": 0.0, "dur": 4.5, "cue": "title", "trans": "black", "tlen": 0.3 }
+    ]
+  },
+  "x": {
+    "fadeIn": 0,
+    "clips": [
+      { "shot": "emerge", "in": 1.2, "dur": 1.5, "cue": "dread", "cap": 5, "capAt": 0.15, "capDur": 2.7 },
+      { "shot": "horde", "in": 1.0, "dur": 1.5, "cue": "dread", "trans": "dissolve", "tlen": 0.3 },
+      { "shot": "holy", "in": 1.0, "dur": 1.2, "cue": "world", "trans": "dissolve", "tlen": 0.3 },
+      { "shot": "clash", "in": 0.6, "dur": 1.6, "cue": "night", "trans": "black", "tlen": 0.2 },
+      { "shot": "archer", "in": 0.6, "dur": 1.0, "cue": "night" },
+      { "shot": "death", "in": 0.8, "dur": 1.2, "cue": "death", "cap": 3, "capAt": 0.3, "capDur": 2.5 },
+      { "shot": "grave", "in": 0.4, "dur": 1.5, "cue": "heir", "trans": "black", "tlen": 0.3 },
+      { "shot": "lapse", "in": 0.0, "dur": 2.5, "speed": 2, "cue": "lapse", "trans": "dissolve", "tlen": 0.3 },
+      { "shot": "title", "in": 0.6, "dur": 3.0, "cue": "title" }
+    ]
+  }
+}

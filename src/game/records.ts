@@ -159,7 +159,9 @@ export function arriveFromPast(g: Game): void {
   try {
     const raw = localStorage.getItem(RECORDS_KEY);
     if (raw) b = JSON.parse(raw) as Bequest;
-    localStorage.removeItem(RECORDS_KEY);
+    // 生まれの候補を待つ世界は、選ぶまで保存しない。その間に読み込み直しても受け取れるよう、消すのは最初の保存の時（Game.persist）。
+    if (g.life.lives.length) localStorage.removeItem(RECORDS_KEY);
+    else if (raw) g.bequestHeld = true;
   } catch { b = null; }
   if (!b) return;
   if (b.person && typeof validate(b.person) !== 'string') g.incoming.push(b.person);
@@ -250,7 +252,7 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });
         break;
       case 'altar':
-        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、見張りを率いて${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}のを見た。` : `騎士${d.by}様が、${Miasma.sourceTitle(site)}を${d.withHero ? 'もう一人と共に' : '一人で'}${Miasma.quell(site).did}のを見た。`) : `${!d.hero ? '誰か' : d.hero.knight ? 'どこかの騎士' : `${d.hero.name}という人`}が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。` });
+        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? (d.byWatch ? `見張りの${d.by}が、仲間を率いて${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}のを見た。` : `騎士${d.by}様が、${Miasma.sourceTitle(site)}を${d.withHero ? 'もう一人と共に' : '一人で'}${Miasma.quell(site).did}のを見た。`) : `${!d.hero ? '誰か' : d.hero.knight ? 'どこかの騎士' : `${d.hero.name}という人`}が${Miasma.sourceTitle(site)}を${Miasma.quell(site).did}と聞いた。` });
         break;
       case 'bones':
         if (site && d.by) out.push({ key: `bones:${site.id}`, text: `${site.name}で、${d.by}が名もない骨を弔っていた。あの骨にも、名前はあったはずだ。` });

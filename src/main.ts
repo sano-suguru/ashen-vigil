@@ -32,6 +32,7 @@ import * as Flow from './game/flow';
 import * as Memory from './game/memorylapse';
 import * as Past from './game/past';
 import * as Events from './game/events';
+import * as Milestones from './game/milestones';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
@@ -66,7 +67,8 @@ canvas.className = 'view';
 app.appendChild(canvas);
 
 const renderer = new Renderer(canvas);
-const ui = new UI(app);
+document.fonts.addEventListener('loadingdone', () => renderer.clearOverlay());
+const ui = new UI(app, (img, box) => renderer.overlay.minimap(img, box, renderer.scale));
 const input = new Input(canvas);
 const audio = new AudioEngine();
 
@@ -186,7 +188,8 @@ function pickSuccessor(c: Review.Successor): void {
     return;
   }
   if (c.kind === 'lottery') {
-    Birth.lotteryLife(game);
+    if (c.cand) Birth.beginAs(game, c.cand);
+    else Birth.lotteryLife(game);
     game.lifeOverT = 0;
     ui.birth(game, () => { lifeBanner(game); game.persist(); });
     return;
@@ -228,21 +231,20 @@ ui.onMusicVolume = (v) => {
 input.onGesture = () => audio.unlock();
 
 // 画面エフェクト（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
-ui.fxAvailable = !!renderer.post;
 // 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める（設計書 §10）。
 // 道具（Playwright のスクショ・測り）が動かす時は除く（「高」の見た目で撮る・比べるため）。
-if (renderer.post?.software && !navigator.webdriver) ui.fxLevel = 'low';
+if (renderer.post.software && !navigator.webdriver) ui.fxLevel = 'low';
 try {
   const fx = localStorage.getItem('lychgate-fx');
-  if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
+  if (fx === 'high' || fx === 'low') ui.fxLevel = fx;
   ui.showFps = localStorage.getItem('lychgate-fps') === '1';
   tipSettings.on = localStorage.getItem('lychgate-tips') !== '0';
 } catch { /* なし */ }
 if (/[?&]fps/.test(location.search)) ui.showFps = true;
-renderer.setFx(ui.fxAvailable ? (ui.fxLevel as 'high' | 'low' | 'off') : 'off');
+renderer.setFx(ui.fxLevel);
 renderer.showFps = ui.showFps;
 ui.onFx = (level) => {
-  renderer.setFx(level as 'high' | 'low' | 'off');
+  renderer.setFx(level);
   try { localStorage.setItem('lychgate-fx', level); } catch { /* なし */ }
 };
 ui.tipsOn = tipSettings.on;
@@ -259,7 +261,7 @@ let perf: PerfRecorder | null = null;
 function setReport(on: boolean): void {
   if (on && Report.available && !perf) {
     const rec = new PerfRecorder({
-      screen: () => ({ gpu: renderer.gpuName, fx: renderer.usingPost ? renderer.fxLevel : 'off', w: innerWidth, h: innerHeight, dpr: renderer.scale }),
+      screen: () => ({ gpu: renderer.gpuName, fx: renderer.fxLevel, w: innerWidth, h: innerHeight, dpr: renderer.scale }),
       now: () => performance.now(),
     });
     perf = rec;
@@ -290,13 +292,40 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
-/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶプレイヤーの最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+/** 新しい世界を作り、生まれの候補を待つ。初めて遊ぶプレイヤーの候補は、よくある生まれだけ（設計書 §26 A）。 */
 function newGame(seed: number, world?: World): Game {
   let first = true;
-  try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
-  return new Game(seed, undefined, { birth: 'lottery', first }, world);
+  try { first = localStorage.getItem(LIVED_KEY) !== '1'; } catch { /* なし */ }
+  // 候補を選ぶまでは保存しないので、世界のシードだけを残す。読み込み直しても同じ世界・同じ候補が出る（引き直しはない。§26 A）。
+  try { localStorage.setItem(PENDING_KEY, String(seed)); } catch { /* なし */ }
+  return new Game(seed, undefined, { birth: 'choose', first }, world);
+}
+
+/**
+ * 世界の一日目に、生まれの候補を選んでから生まれの場面へ（§26 A・B）。初めて遊んだ印と、選びかけの世界のシードは、
+ * 遊び始めて世界を初めて残した時に片付ける（それまでに読み込み直したら、同じ世界の同じ候補から、まだ初めてのまま選び直す）。
+ */
+function chooseFirstLife(onStart: () => void): void {
+  ui.chooseBirth(Birth.firstCandidates(game), (c) => {
+    Birth.beginAs(game, c);
+    ui.birth(game, () => {
+      onStart();
+      game.persist();
+      try { localStorage.setItem(LIVED_KEY, '1'); localStorage.removeItem(PENDING_KEY); } catch { /* なし */ }
+    });
+  });
 }
 const LIVED_KEY = 'lychgate-lived';
+/** 生まれの候補を選んでいる世界のシード（選ぶ前に読み込み直した時に、同じ世界で開き直す）。 */
+const PENDING_KEY = 'lychgate-pending-seed';
+
+/** 候補を選びかけの世界のシード（なければ undefined）。 */
+function pendingSeed(): number | undefined {
+  try {
+    const v = localStorage.getItem(PENDING_KEY);
+    return v != null && /^-?\d+$/.test(v) ? Number(v) : undefined;
+  } catch { return undefined; }
+}
 
 /** 一生の始まりの一言。 */
 function lifeBanner(g: Game): void {
@@ -413,7 +442,7 @@ async function boot(): Promise<void> {
   }
   const loaded = loadSave();
   const save = loaded.save;
-  const seed = save ? save.seed : newSeed();
+  const seed = save ? save.seed : pendingSeed() ?? newSeed();
   const built = await build(seed, !!save, (world) => (save ? new Game(seed, save, {}, world) : newGame(seed, world)));
   game = built.game;
   closeAt = built.closeAt;
@@ -425,7 +454,7 @@ async function boot(): Promise<void> {
     // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
     if (loaded.discarded) void Loading.closed.then(() => ui.toast('ゲームの更新で前のセーブデータが使えなくなったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
-    ui.howto(true, () => ui.birth(game, () => {
+    ui.howto(true, () => chooseFirstLife(() => {
       started = true;
       lifeBanner(game);
     }));
@@ -441,6 +470,8 @@ if (import.meta.env.DEV) {
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
+    /** 生まれの候補の画面（世界の一日目。撮影の道具が使う）。 */
+    choose() { chooseFirstLife(() => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
     /** 早送りの景色の状態（テストの道具が速さを測る）。 */
     get lapse() { return lapse; },
@@ -466,7 +497,7 @@ function newWorld(): void {
   ui.closeModal();
   started = false;
   ui.worldIntro = worldIntro(game);
-  ui.birth(game, () => {
+  chooseFirstLife(() => {
     started = true;
     lifeBanner(game);
     game.persist();
@@ -802,10 +833,10 @@ function frame(dt: number): void {
   game.music.length = 0;
   audio.updateMusic(musicState());
 
-  // 年齢の問いと、感染した家族を匿うか（§26 K）。
+  // 生まれの問いと、感染した家族を匿うか（§26 K）。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
-    const age = Events.pendingMilestone(game);
-    if (age != null) ui.milestone(game, age, () => input.clear());
+    const q = Milestones.pendingQuestion(game);
+    if (q) ui.birthQuestion(game, q, () => { input.clear(); game.persist(); });
     else if (Events.pendingProposal(game)) ui.proposalChoice(game, () => input.clear());
     else if (game.pendingHide.length) {
       const id = game.pendingHide.shift()!;

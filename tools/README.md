@@ -38,7 +38,7 @@
 - 一つのテストは、必要な状態を自分で作ってから試す（「何日か流せばこうなるはず」と世界の成り行きを待たない）。テストごとに新しい世界を作るので、ほかのテストに響かない。
 - 下ごしらえは `tests/helpers/game.ts` にある物を使う（世界を作る・時を進める・瞬間移動・祭壇を砕く・保存して読み込み直す など）。
 - 画面の代わりの最小限の土台（`document` と `localStorage`）は `tests/setup.ts`。`localStorage` はテストごとに空にする。
-- 同じシードの世界は一度だけ作り、二度目からは写しを渡す（`tests/world-cache.ts`。テストの道具の中だけで、ゲームの中身は変えない）。同じシード・同じ始め方（`new Game(seed, undefined, opts)`）の新しいゲームも同じように写す（一度目から写しを渡すので、どのテストも作りたてのゲームの写しを受け取る）。読み込み・世界を渡して作るゲーム・`localStorage` に何かある時（前の世界からの記録）は写さず作り直す。写しが作り直した物と同じことは `tests/seeds/world-cache.test.ts` で確かめている。そのため、ゲームの始まりで、シードと始め方と `localStorage` のほかの物（モジュールの値など）を読まない。写しでは、ゲームの始まりに呼ばれる関数（`setupNew` など）は呼ばれないので、それを `vi.spyOn` で見るテストは、`globalThis.__gameCacheForget(seed, opts)` で作り置きを消してから作る。
+- ワーカーごとに最近使った12個の世界を残し、同じシードなら写しを渡す（`tests/world-cache.ts`。テストの道具の中だけで、ゲームの中身は変えない）。同じシード・同じ始め方（`new Game(seed, undefined, opts)`）の新しいゲームも最近使った6個を残して写す（一度目から写しを渡すので、どのテストも作りたてのゲームの写しを受け取る）。読み込み・世界を渡して作るゲーム・`localStorage` に何かある時（前の世界からの記録）は写さず作り直す。写しが作り直した物と同じことは `tests/seeds/world-cache.test.ts` で確かめている。そのため、ゲームの始まりで、シードと始め方と `localStorage` のほかの物（モジュールの値など）を読まない。写しでは、ゲームの始まりに呼ばれる関数（`setupNew` など）は呼ばれないので、それを `vi.spyOn` で見るテストは、`globalThis.__gameCacheForget(seed, opts)` で作り置きを消してから作る。
 - 負荷に気をつける：Vitest は、ほかのファイルから読み込んだ値や関数（`GRID_W`・`clamp` など）を、使うたびに問い合わせる形に書き換える。何十万回も回る繰り返しの中で使うと、ゲームより何倍も遅くなり、テストが遅くなるうえ、負荷のテストが本当の負荷を映さなくなる。そうした所では、ファイルの頭や繰り返しに入る前に手元の値へ写しておく。`src/world/world.ts` から読み込む値（`N_FREE` など）は特に重い：テストでは世界の作り置きのために `tests/setup.ts` が world.ts を `vi.mock` で差し替えるので、読むたびに Proxy を通る（`src/game/game.ts` も同じく差し替えるので、src からは型のほかを読み込まない）。
 - 何万もの点や組を確かめる時は、繰り返しの中で `expect` を呼ばず、外れた物を `tests/helpers/misses.ts` の `Misses` に集めて、終わりに一度だけ確かめる。`expect` は一回に数マイクロ秒かかり、百万回呼ぶと数秒になる。`Misses` は初めの数件だけを覚えるので、大きく壊れた時にも何十万もの行を出さない。
 
@@ -78,6 +78,14 @@
 
 ## スクリーンショット（`shots:*`）
 
+`node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前の画素を読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面の絵・描き先の解放を確かめる。
+
+`node tools/screens/check-fx.mjs` は、古い設定での起動、描画に使う canvas の枚数、写真でのミニマップの非表示、設定画面で高と低を切り替えた時の画素比、再読み込み後の値を確かめる。
+
+`node tools/screens/check-overlay.mjs` は、文字の色・まとめ絵の再利用と解放・アイコンと地図の画素を確かめる。
+
+`node tools/screens/logo.mjs` で、起動と遊び方に使う題名の絵（`src/assets/logo.png`）を焼き直せる。
+
 先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm install` で入る）。ブラウザは別に要るので、手元で初めて撮る時と Playwright の版を上げた時は `npx playwright install chromium` で入れる（版とブラウザが合わないと起動できない）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
 ```bash
@@ -98,13 +106,17 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | `npm run shots:game` | 人に見せるためのゲーム画面 | `tools/screens/out/game/` |
 | `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・動きの一覧・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
 | `npm run shots:sizes` | 窓の大きさを変えた HUD・窓。引数で大きさ（`960x540`）・`--hud`・場面（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
-| `npm run shots:atmos` | 同じ場面を「画面エフェクト」の 3 段階（切・低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
+| `npm run shots:atmos` | 同じ場面を「画面エフェクト」の 2 段階（低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
 | `npm run shots:compare -- 1,2,3` | シードごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |
 | `npm run shots:place` | 置き場所の見比べ（設計書 §15 の置き場所の決まり）。町の跡（浄めた姿）・飢えの町の穢れの元（`famine`）・渡し場の町（`ferry`）・野原・冬の村を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・場面の名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
 | `npm run shots:turn -- house 1` | 一つの模型を 16 の向きで並べる。ゲームと同じ大きさで焼いて拡大し、灯る窓のある模型は夜に窓を灯した姿も並べる。窓や屋根を直した時に、隠れる向き・崩れる向きを一枚で見る。型を省くとすべての型、`--snow 3` で雪の段、`--k 4` で拡大の倍率 | `tools/screens/out/turn/` |
 
 - `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`。§45）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
 - `shots:atmos` の負荷は、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
+
+## 告知の予告編（`tools/trailer/`）
+
+ゲームの画面から 15 秒の告知の動画を作る。使い方は `tools/trailer/README.md`。
 
 ## 開発時だけ使えるもの
 
@@ -116,7 +128,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 - URL の `?prof` で、左上に 1 フレームの描画の内訳を重い順に出す（1 秒ごとの平均。`src/render/prof.ts`）。`window.__av.prof()` で同じ内容を文字で受け取れる。
   - `?prof`：区切りで待たずに測る。各段は主スレッドの時間（命令を出す時間）。GPU を待つ時間は、待たされた所（多くは「仕上げ：絵を渡す」）に出る。「フレームの間隔」と「描画」の差は、ゲームを進める・UI・ブラウザの合成の時間。
   - `?prof=0`・`?prof=off` は測らない。
-  - `?prof=sync`：区切りごとに 2D の絵と WebGL が描き終えるのを待ってから測るので、GPU の塗りも段ごとに分かれる。待つぶん全体は普段より遅い。
+  - `?prof=sync`：区切りごとに WebGL2 が描き終えるのを待ってから測るので、GPU の塗りも段ごとに分かれる。待つぶん全体は普段より遅い。
   - GPU のない環境（このリポジトリのクラウドの作業場所など）では、仕上げに絵を渡す所が中身によらず大きく出るので、実機で測る。
 
 ## クラウドの作業場所を整える（`cloud-setup.sh`）

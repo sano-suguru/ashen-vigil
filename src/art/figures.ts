@@ -1,9 +1,10 @@
+import { figures } from '../render/atlas';
 // 積み重ねの立体で描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 画素なので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
-import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { risenEmergeGrip } from './stack/resgear';
@@ -42,10 +43,10 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
 }
 
 // 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
-const FOE_ARC = 'rgba(216,176,160,0.62)';
-const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
+const FOE_ARC: TrailColor = [216, 176, 160, 158];
+const KNIGHT_ARC: TrailColor = [239, 233, 216, 150];
 /** 剣の三段目の薙ぎの軌跡：ほかの段より明るく濃く、見下ろしの距離でも重い一振りと分かるように。 */
-const HEAVY_ARC = 'rgba(250,246,234,0.82)';
+const HEAVY_ARC: TrailColor = [250, 246, 234, 209];
 const arcOf = (pose: string) => pose === 'attack3' ? HEAVY_ARC : KNIGHT_ARC;
 const HURT: [number, number] = [0xc84a38, 0.16];
 const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
@@ -61,6 +62,14 @@ const wrap = (f: number, n: number) => ((Math.trunc(f) % n) + n) % n;
 interface Layer { b: Baked; dx: number; dy: number }
 const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
+export function clearFigures(): void {
+  sprites.clear();
+  clearBakes();
+}
+
+function usable(sp: Sprite | undefined): sp is Sprite {
+  return !!sp && sp.tile.touch() && (!sp.body || sp.body.tile.touch());
+}
 /** このフレームにまだ新しく焼ける数。 */
 let budget = Infinity;
 
@@ -76,11 +85,11 @@ export function beginFrame(maxNew = 6): void {
 function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
   const key = `${base}|${step}`;
   const hit = sprites.get(key);
-  if (hit) { sprites.delete(key); sprites.set(key, hit); return hit; }
+  if (usable(hit)) { sprites.delete(key); sprites.set(key, hit); return hit; }
   if (budget <= 0) {
     for (let d = 1; d <= FIG_STEPS / 2; d++) for (const s of [step - d, step + d]) {
       const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
-      if (near) return near;
+      if (usable(near)) return near;
     }
   }
   budget--;
@@ -92,23 +101,20 @@ function figure(base: string, step: number, make: (a: number) => Layer[]): Sprit
 
 /** 何枚かの絵を、足元を揃えて 1 枚にまとめる（足元は最初の絵の原点）。 */
 function compose(layers: Layer[]): Sprite {
-  if (layers.length === 1) return { canvas: layers[0].b.canvas, ax: layers[0].b.ax, ay: layers[0].b.ay };
+  if (layers.length === 1) return { tile: layers[0].b.tile, ax: layers[0].b.ax, ay: layers[0].b.ay };
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const { b, dx, dy } of layers) {
     x0 = Math.min(x0, dx - b.ax); y0 = Math.min(y0, dy - b.ay);
-    x1 = Math.max(x1, dx - b.ax + b.canvas.width); y1 = Math.max(y1, dy - b.ay + b.canvas.height);
+    x1 = Math.max(x1, dx - b.ax + b.tile.width); y1 = Math.max(y1, dy - b.ay + b.tile.height);
   }
-  const cv = document.createElement('canvas');
-  cv.width = Math.ceil(x1 - x0); cv.height = Math.ceil(y1 - y0);
-  const ctx = cv.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  for (const { b, dx, dy } of layers) ctx.drawImage(b.canvas, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
+  const tile = figures.allocate(Math.ceil(x1 - x0), Math.ceil(y1 - y0));
+  tile.compose(layers.map(({ b, dx, dy }) => ({ tile: b.tile, x: Math.round(dx - b.ax - x0), y: Math.round(dy - b.ay - y0) })));
   const b = layers[0].b;
-  return { canvas: cv, ax: -x0, ay: -y0, body: { canvas: b.canvas, ax: b.ax, ay: b.ay } };
+  return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay } };
 }
 
 /** 立体ひとつ（と、軌跡・炎）の層。 */
-function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: string; flame?: V3 | null; phase?: number } = {}): Layer[] {
+function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number } = {}): Layer[] {
   const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
   if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
@@ -116,7 +122,7 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
 }
 
 // 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具。騎士が斧・つるはしを振る時も同じ）。
-const RES_ARC = 'rgba(232,224,204,0.5)';
+const RES_ARC: TrailColor = [232, 224, 204, 128];
 
 const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0, Math.min(2, g.armor))}`;
 
@@ -279,7 +285,7 @@ const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger
 /** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 
-interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: string }
+interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: TrailColor }
 const UNDEAD: Record<UndeadKind, UndeadDef> = {
   zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },

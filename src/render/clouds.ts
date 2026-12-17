@@ -40,8 +40,8 @@ function layer2(ox: number, oy: number): [number, number] {
 /** 雲が流れた量に対する、二枚の模様の流れの食い違い。 */
 const MIX_SPREAD = Math.hypot(LAYER2_ALONG - 1, LAYER2_ACROSS);
 /** 雲の影の絵と、画面への当て方。画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
-type MaskSlot = { cv: HTMLCanvasElement; img: ImageData | null; d32: Uint32Array | null };
-export type SunMask = { cv: HTMLCanvasElement; x0: number; y0: number; kx: number; ky: number; fade: number };
+type MaskSlot = { data: Uint8ClampedArray; d32: Uint32Array };
+export type SunMask = { data: Uint8ClampedArray; width: number; height: number; version: number; x0: number; y0: number; kx: number; ky: number; fade: number };
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
  * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。
@@ -229,12 +229,13 @@ export class Clouds {
       const cw = Math.ceil((W + 2 * M) * sc) + 1, ch = Math.ceil((H + 2 * M) * sc) + 1;
       const w = cw * MASK_FINE, h = ch * MASK_FINE;
       // 余白の有る無しで絵の大きさが変わるので、入れ物を分けておく（回し始めと止まった時に作り直さない）。
-      const slot = (turning ? (this.maskBare ??= { cv: document.createElement('canvas'), img: null, d32: null }) : (this.maskPadded ??= { cv: document.createElement('canvas'), img: null, d32: null }));
-      const cv = slot.cv;
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; slot.img = slot.d32 = null; }
-      const cx = cv.getContext('2d')!;
-      const img = (slot.img ??= cx.createImageData(w, h));
-      this.maskImg = img;
+      const key = turning ? 'maskBare' : 'maskPadded';
+      let slot = this[key];
+      if (!slot || slot.data.length !== w * h * 4) {
+        const data = new Uint8ClampedArray(w * h * 4);
+        slot = this[key] = { data, d32: new Uint32Array(data.buffer) };
+      }
+      this.maskImg = slot;
       const coarse = this.maskCoarse.length >= cw * ch ? this.maskCoarse : (this.maskCoarse = new Float32Array(cw * ch));
       const tex = texData(), lo = cut - CLOUD_SOFT, inv = 1 / (2 * CLOUD_SOFT);
       // 粗い点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
@@ -250,12 +251,11 @@ export class Clouds {
           coarse[y * cw + x] = t * t * (3 - 2 * t);
         }
       }
-      slot.d32 ??= new Uint32Array(img.data.buffer, img.data.byteOffset, w * h);
-      sharpen(coarse, cw, ch, img.data, slot.d32, w, h);
+      sharpen(coarse, cw, ch, slot.data, slot.d32, w, h);
       this.maskCW = cw; this.maskCH = ch;
-      cx.putImageData(img, 0, 0);
+      mk.width = w; mk.height = h; mk.version++;
       this.maskAt = { W, H, M, gx, gy, angle: cam.angle, zoom: z, cut, ex, ey, offX: this.offX, offY: this.offY };
-      mk.cv = cv; mk.x0 = gx; mk.y0 = gy; mk.kx = mk.ky = MASK_FINE / st;
+      mk.data = slot.data; mk.x0 = gx; mk.y0 = gy; mk.kx = mk.ky = MASK_FINE / st;
       this.maskBuilds++;
     }
     this.maskOn = true;
@@ -265,7 +265,7 @@ export class Clouds {
   coverAt(x: number, y: number): number {
     const img = this.maskImg, mk = this.mask;
     if (!img || !this.maskOn) return 0;
-    const iw = mk.cv.width, ih = mk.cv.height;
+    const iw = mk.width, ih = mk.height;
     const mx = Math.min(iw - 1, Math.max(0, Math.floor((x - mk.x0) * mk.kx)));
     const my = Math.min(ih - 1, Math.max(0, Math.floor((y - mk.y0) * mk.ky)));
     return (img.data[(my * iw + mx) * 4 + 3] / 255) * mk.fade;
@@ -274,7 +274,7 @@ export class Clouds {
   coversIn(x: number, y: number, w: number, h: number): boolean {
     const img = this.maskImg, mk = this.mask;
     if (!img || !this.maskOn) return false;
-    const iw = mk.cv.width, ih = mk.cv.height;
+    const iw = mk.width, ih = mk.height;
     const x0 = Math.max(0, Math.floor((x - mk.x0) * mk.kx) - 1), x1 = Math.min(iw - 1, Math.ceil((x + w - mk.x0) * mk.kx) + 1);
     const y0 = Math.max(0, Math.floor((y - mk.y0) * mk.ky) - 1), y1 = Math.min(ih - 1, Math.ceil((y + h - mk.y0) * mk.ky) + 1);
     // 細かい点を一つずつ見ると重いので、その点を引き伸ばした元の粗い点（ます目の四隅）を見る。四隅がどれも狭めた変わり目より下なら、
@@ -288,7 +288,7 @@ export class Clouds {
   /** 絵の入れ物。d32 は img の点を 32 ビットずつ書くための見方。 */
   private maskBare: MaskSlot | null = null;
   private maskPadded: MaskSlot | null = null;
-  private maskImg: ImageData | null = null;
+  private maskImg: MaskSlot | null = null;
   /** 粗い点の、やわらかく切った値（作り直すたびに書き換えて使い回す）。 */
   private maskCoarse = new Float32Array(0);
   private maskCW = 0;
@@ -296,7 +296,7 @@ export class Clouds {
   /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
   private maskAt: { W: number; H: number; M: number; gx: number; gy: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
   /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が絵を返したか。 */
-  private mask: SunMask = { cv: null as unknown as HTMLCanvasElement, x0: 0, y0: 0, kx: 1, ky: 1, fade: 0 };
+  private mask: SunMask = { data: new Uint8ClampedArray(0), width: 0, height: 0, version: 0, x0: 0, y0: 0, kx: 1, ky: 1, fade: 0 };
   private maskOn = false;
   /** 雲の影の絵を作った数（使い回しの試しが数える）。 */
   private maskBuilds = 0;

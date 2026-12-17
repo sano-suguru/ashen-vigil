@@ -1,9 +1,8 @@
 // 人生の節目と小さな出来事（設計書 §26 K）。
-//   - 年齢の問い（問う年齢は milestones.ts の MILESTONE_AGES）：時が流れていない時も、年を取ったら立ち止まって問う。
 //   - 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。
 //   - 感染した家族を匿うか：蓄えに薬草がない時、住民は感染者を「外の小屋へ移せ」と求める（どの集落でも）。
 //   - 「初めて」の出来事：主人公にも住民にも、記録に残る。
-//   - 小さな日常の出来事：本当にいる家族・場所から作る。何を大事にしてきたか（問いの答え）で出方が変わる。
+//   - 小さな日常の出来事：本当にいる家族・場所から作る。何を大事にしてきたか（生まれの問いの答え）で出方が変わる。
 import type { Game } from './game';
 import type { Resident, Settlement, ValueId } from './types';
 import type { Job } from '../art/kinds';
@@ -11,7 +10,7 @@ import { dist } from '../core/math';
 import { rimPoint } from './ring';
 import { dayLen } from './time';
 import { JOB_NAMES } from './lines';
-import { MILESTONE_AGES, mainValue } from './milestones';
+import { mainValue } from './milestones';
 import { practice, JOB_SKILL } from './skills';
 import { inRing, chapelOf, nearestSettlement } from './settlement';
 import { inPeril } from './watch';
@@ -23,16 +22,6 @@ import * as Jobs from './jobs';
 import * as Flow from './flow';
 import * as Watch from './watch';
 import { Rng } from '../core/rng';
-
-// ---- 年齢の問い ----
-
-/** まだ答えていない、迎えた年齢の問い（時が流れていない時）。 */
-export function pendingMilestone(g: Game): number | null {
-  const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.lifeOver) return null;
-  const a = MILESTONE_AGES.find((x) => r.age >= x && r.age < x + 1 && !(r.answers ?? []).some((y) => y.age === x));
-  return a ?? null;
-}
 
 // ---- 15 歳の分かれ道 ----
 
@@ -59,7 +48,7 @@ export function pathChoices(g: Game, r: Resident): PathChoice[] {
   const out: PathChoice[] = [];
   const fj = familyJob(g, r);
   if (fj) out.push({ path: 'inherit', label: `家の仕事を継ぐ（${JOB_NAMES[fj]}）`, note: '慣れた手と、家族のそば', job: fj });
-  out.push({ path: 'other', label: '別の務めを選ぶ', note: '集落で足りない務め、得意な技を生かす務め' });
+  out.push({ path: 'other', label: '別の務めを選ぶ', note: '集落で人手の足りない務め、得意な技を生かす務め' });
   out.push({ path: 'travel', label: '旅に出る（行商人として）', note: '世界を知るが、家族と集落を留守にする' });
   const abbey = g.settlements.find((s) => !s.fallen && !s.holy && s.kind === 'abbey');
   out.push({ path: 'abbey', label: abbey ? `修道院に入る（${abbey.name}）` : '修道の誓いを立てる', note: '祈りと弔いの道。結ばれることはない' });

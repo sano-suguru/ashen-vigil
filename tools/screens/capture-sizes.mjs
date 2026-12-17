@@ -111,6 +111,7 @@ const SETUP = {
   commoner: async (p) => {
     await p.goto(`${BASE}/?seed=777&birth=farmer`);
     await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+    await answerBirth(p);
     await p.waitForTimeout(600);
     await p.evaluate(() => {
       const g = window.__av.game;
@@ -207,3 +208,15 @@ for (const scene of SCENES) {
 console.log(report.join('\n'));
 console.log(errs.join('\n') || 'no errors');
 await b.close();
+
+/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いの窓が場面を覆わないように）。 */
+async function answerBirth(p) {
+  await p.evaluate(async () => {
+    const g = window.__av.game;
+    const M = await import('/src/game/milestones.ts');
+    const r = g.resident(g.body.rid);
+    if (!r) return;
+    if (!M.rememberedOldest(r)) M.answer(g, r, M.memoryQuestion(g, r), 0);
+    if (r.purpose == null) M.answer(g, r, M.purposeQuestion(g, r), 1);
+  });
+}

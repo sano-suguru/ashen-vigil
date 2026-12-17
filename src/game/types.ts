@@ -67,6 +67,8 @@ export interface Building {
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 冬の付け柵（水が凍る間だけ、柵を立てない水の側に立てる軽い柵。解けたら取り払う。設計書 §55）。 */
+  winter?: boolean;
   /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
   plug?: boolean;
   /** 踏み台：前にある柵（建物 ID）。柵が破れたり塞がれたりしている間は、上から柵越しに戦えない（§36）。 */
@@ -214,10 +216,16 @@ export interface Resident {
   birth?: BirthKind;
   /** 初めての出来事（もう記録した物）。 */
   firsts?: string[];
-  /** 何を大事にするか（節目の問いの答えで育つ）。 */
+  /** 何を大事にするか（生まれの問いの答えで決まる）。 */
   values?: Partial<Record<ValueId, number>>;
-  /** 節目の問いの答え（年齢と、選んだ言葉）。 */
+  /** 生まれの問いの答え（年齢と、選んだ言葉。§26 K）。 */
   answers?: { age: number; q: string; a: string }[];
+  /** 「いちばん古い記憶は？」の答えで伸びやすくなった技（§26 K）。 */
+  aptPlus?: SkillId;
+  /** 「何のために生きる？」の答え（答えたら決まる。§26 K）。 */
+  purpose?: ValueId;
+  /** 縁のある一人（住民 ID。「何のために生きる？」の答えで決まる。§26 K）。 */
+  bondId?: number;
   /** 周りから怖がられている（感染者の子。この日まで）。 */
   stigmaUntil?: number;
   /** 老いが来て、髪が一夜で白くなった日（設計書 §33 の 18）。この季節が最期の季節。 */
@@ -903,6 +911,8 @@ export interface Settlement {
    * 段が丸い輪なら undefined（どの区画も土台の半径）。ring.ts の ringCells。
    */
   ringShapes?: (number[] | undefined)[];
+  /** 段ごとの、柵を立てない区画（ふだん渡れない深さの水・崖の上。設計書 §55）。なければ空。village.ts の markOpenSegs。 */
+  openSegs?: (number[] | undefined)[];
   /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */

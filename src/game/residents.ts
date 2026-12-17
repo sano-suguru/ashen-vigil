@@ -22,7 +22,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM, FENCE_WORK } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -1494,10 +1494,15 @@ function pickAnimal(g: Game, r: Resident) {
 /** 建物を建てる・直す時に立つ場所。 */
 function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
-    // 輪の内側から作業する。
+    // 輪の内側から作業する（真ん中が深い水にかかる柵は、陸にかかる端の内から。World.fenceWorkSpot）。
     const s = g.settlement(b.sid)!;
     const dx = b.x - s.x, dy = b.y - s.y, l = Math.hypot(dx, dy) || 1;
-    return { x: b.x - (dx / l) * 16, y: b.y - (dy / l) * 16 };
+    // 付け柵は水の上に立つので、岸の氷か陸から建てる（Village.iceWorkSpot）。
+    const ice = b.winter ? Village.iceWorkSpot(g, s, b.x, b.y) : null;
+    if (ice) return ice;
+    const at = g.world.fenceWorkSpot(s.x, s.y, b.x, b.y, b.rot);
+    if (at) return at;
+    return { x: b.x - (dx / l) * FENCE_WORK, y: b.y - (dy / l) * FENCE_WORK };
   }
   return { x: b.doorX, y: b.doorY };
 }
@@ -2151,7 +2156,7 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const rose = Village.noteStage(g, s);
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
-  else if (rose == null && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.addChronicle(`${where}${name}の輪が閉じた。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+  else if (rose == null && !b.winter && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.addChronicle(`${where}${name}の輪が閉じた。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
   if (r) g.note(r, `${name}を建てた。`);
   if (b.type === 'house') assignHomes(g, s);
   if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }

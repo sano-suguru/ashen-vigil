@@ -228,12 +228,16 @@ describe('15 歳の人生は成人の節目から（§33 の 22）', () => {
     const g = newGame();
     const { hero, kid } = family(g);
     kid.age = 15;
+    kid.job = 'none';
     g.life.since = g.clock.day;
-    expect(Milestones.startsAtAdulthood(g, kid)).toBe(true);
+    expect(Milestones.startsAtAdulthood(kid)).toBe(true);
     const lines = Milestones.comingOfAge(g, kid);
     expect(lines[0]).toContain(`${g.home.name}の聖堂の前に`);
     expect(lines.join('')).toContain(`父の${hero.name}が`);
+    // 生まれの問いに答える前に日が変わっても、まだ務めを選んでいなければ成人の場面から（夜明け前に始まった人生）。
     g.life.since = g.clock.day - 1;
-    expect(Milestones.startsAtAdulthood(g, kid)).toBe(false);
+    expect(Milestones.startsAtAdulthood(kid)).toBe(true);
+    kid.job = 'farmer';
+    expect(Milestones.startsAtAdulthood(kid)).toBe(false);
   });
 });

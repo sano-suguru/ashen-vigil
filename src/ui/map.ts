@@ -155,16 +155,36 @@ function fogAt(fog: Float32Array, wx: number, wy: number): number {
   return Math.min(1, Math.max(0, (f - 0.04) / 0.56));
 }
 
-/** 描く先ごとに使い回す画素の入れ物（毎フレーム作らない）。 */
-const images = new WeakMap<HTMLCanvasElement, ImageData>();
+/** 不透明な地面の画素に、印と縁の暗さを重ねる。座標と大きさは整数。 */
+export class MapPixels {
+  readonly image: ImageData;
+  private color = 0;
+  globalAlpha = 1;
+
+  constructor(w: number, h: number) { this.image = new ImageData(w, h); }
+  set fillStyle(hex: string) { this.color = parseInt(hex.slice(1), 16); }
+
+  fillRect(x: number, y: number, w: number, h: number): void {
+    const { width, height, data } = this.image;
+    const a = this.globalAlpha, c = this.color;
+    for (let j = Math.max(y, 0); j < Math.min(y + h, height); j++) {
+      for (let i = Math.max(x, 0); i < Math.min(x + w, width); i++) {
+        const at = (j * width + i) * 4;
+        data[at] = (c >> 16) * a + data[at] * (1 - a);
+        data[at + 1] = (c >> 8 & 255) * a + data[at + 1] * (1 - a);
+        data[at + 2] = (c & 255) * a + data[at + 2] * (1 - a);
+      }
+    }
+  }
+}
 
 /** 世界の (x0, y0) を左上に、1 単位を k 画素で、w×h の中に描く。 */
 interface View { x0: number; y0: number; k: number; w: number; h: number }
 
 /** 地面を描く（ミニマップ）。踏んだ所ははっきり、その縁は暗くなりながら点描で霧へ溶け、その先は下地の色。 */
-function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View): void {
+function drawGround(ctx: MapPixels, g: Game, gd: Ground, v: View): void {
   const fog = fogField(g, gd);
-  const img = imageFor(ctx, v);
+  const img = ctx.image;
   const d = img.data, rgb = gd.rgb;
   for (let py = 0; py < v.h; py++) {
     const wy = v.y0 + (py + 0.5) / v.k;
@@ -183,7 +203,6 @@ function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View)
       d[o] = r; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
 }
 
 /**
@@ -191,10 +210,10 @@ function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View)
  * 霧はドットごとに決め、点描の模様もドットに貼りつける（ドットが欠けたり割れたりしないように）。
  * `ax0`・`ay0` は左上のドット（世界の外を指してもよい。外は下地の色）。
  */
-function drawAtlasGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View, ax0: number, ay0: number, n: number): void {
+function drawAtlasGround(ctx: MapPixels, g: Game, gd: Ground, v: View, ax0: number, ay0: number, n: number): void {
   const fog = fogField(g, gd);
   const atlas = prepareAtlas(g, gd);
-  const img = imageFor(ctx, v);
+  const img = ctx.image;
   const d = img.data;
   const cols = Math.ceil(v.w / n), rows = Math.ceil(v.h / n);
   for (let j = 0; j < rows; j++) {
@@ -221,7 +240,6 @@ function drawAtlasGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: 
       }
     }
   }
-  ctx.putImageData(img, 0, 0);
 }
 
 /**
@@ -237,14 +255,8 @@ export function prepareAtlas(g: Game, gd: Ground): Uint8ClampedArray {
   return gd.atlas;
 }
 
-function imageFor(ctx: CanvasRenderingContext2D, v: View): ImageData {
-  let img = images.get(ctx.canvas);
-  if (!img || img.width !== v.w || img.height !== v.h) images.set(ctx.canvas, (img = ctx.createImageData(v.w, v.h)));
-  return img;
-}
-
 /** 印を描く。local はミニマップ（近くの死者・技で見える物も描く）。 */
-function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: number | null, local: boolean): void {
+function drawMarks(ctx: MapPixels, g: Game, v: View, tracked: number | null, local: boolean): void {
   const u = local ? 1 : 1.5;
   const px = (x: number) => (x - v.x0) * v.k, py = (y: number) => (y - v.y0) * v.k;
   // 手帳の地図は地面がドット絵で賑やかなので、印に 1 画素の暗い縁をつける（印をすべて集め、縁を先に、色を後に描く）。
@@ -321,7 +333,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
 }
 
 /** 縁を下地の色へ段々に溶かす（四角い枠の端で世界が切れて見えないように）。 */
-function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number, fadeW = FADE_W): void {
+function fadeEdges(ctx: MapPixels, w: number, h: number, fadeW = FADE_W): void {
   const steps = fadeW / 3, band = 3;
   ctx.fillStyle = MAP_BG;
   for (let i = 0; i < steps; i++) {
@@ -336,9 +348,8 @@ function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number, fadeW = 
 }
 
 /** ミニマップ：主人公を真ん中に、まわりだけを描く。 */
-export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null, camAngle = 0): void {
-  const w = ctx.canvas.width, h = ctx.canvas.height;
-  ctx.imageSmoothingEnabled = false;
+export function drawMinimap(ctx: MapPixels, g: Game, ground: Ground, tracked: number | null, camAngle = 0): void {
+  const w = ctx.image.width, h = ctx.image.height;
   // 格子 1 つ = 1 画素に揃え、地面がにじまないようにする。
   const x0 = (Math.round(g.body.x / MINI_UNIT) - w / 2) * MINI_UNIT;
   const y0 = (Math.round(g.body.y / MINI_UNIT) - h / 2) * MINI_UNIT;
@@ -358,7 +369,7 @@ const screenUp = (a: number) => ({ x: -Math.sin(a), y: -Math.cos(a) });
  * 見ている向きの扇形（§42）：主人公から画面の上の向きへ、薄い光の扇（ドットで。遠いほど淡く）。
  * ミニマップは北が上のまま回さないので、カメラを回した時に、画面の上が地図のどちらかをこれで示す。
  */
-function viewFan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number): void {
+function viewFan(ctx: MapPixels, cx: number, cy: number, a: number): void {
   const u = screenUp(a), R = 22, half = (34 * Math.PI) / 180, cosH = Math.cos(half);
   ctx.fillStyle = '#f0e6c8';
   for (let y = -R; y <= R; y++)
@@ -373,7 +384,7 @@ function viewFan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: numbe
 }
 
 /** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物。§42）。 */
-function edgeStars(ctx: CanvasRenderingContext2D, g: Game, v: View): void {
+function edgeStars(ctx: MapPixels, g: Game, v: View): void {
   const stars = starMap(g);
   const cx = v.w / 2, cy = v.h / 2, m = 4;
   for (const s of g.world.sites) {
@@ -392,9 +403,8 @@ function edgeStars(ctx: CanvasRenderingContext2D, g: Game, v: View): void {
 }
 
 /** 手帳の地図：歩いた所と知っている物が収まる広さに合わせて描く。 */
-export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
-  const w = ctx.canvas.width, h = ctx.canvas.height;
-  ctx.imageSmoothingEnabled = false;
+export function drawFullMap(ctx: MapPixels, g: Game, ground: Ground, tracked: number | null): void {
+  const w = ctx.image.width, h = ctx.image.height;
   // 収める物の広さ：歩いた所と印（印だけの広さも別に数え、収まらない時に印を優先する）。
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   let mx0 = Infinity, my0 = Infinity, mx1 = -Infinity, my1 = -Infinity;

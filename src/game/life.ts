@@ -7,7 +7,7 @@ import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
-import { ringSegs } from './ring';
+import { wallSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
 import * as Village from './village';
@@ -263,13 +263,14 @@ export function guardValue(r: Resident | undefined, gear?: { sword: number; armo
 /** 集落の守りの強さ（数字の襲撃で使う）。 */
 export function defenseOf(g: Game, s: Settlement): number {
   const own = g.bOf(s);
-  const ring = Village.ringComplete(g, s);
+  // 水が凍っている間、付け柵の立っていない水の側は破れ目（輪が閉じていないのと同じ。設計書 §55）。
+  const ring = Village.ringComplete(g, s) && !Village.iceBreach(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
   const fires = litFires(g, s);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(s)) * 10 + towers * 1.1 + fires * 0.4;
+  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / wallSegs(s)) * 10 + towers * 1.1 + fires * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
@@ -515,7 +516,7 @@ function maybePioneer(g: Game, s: Settlement): void {
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
   g.nextFoundDay = day + 2 * living;
-  const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
+  const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地へ';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
   const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
