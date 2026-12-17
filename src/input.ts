@@ -17,7 +17,7 @@ export class Input {
   onKey: ((code: string) => boolean) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
-    // 押した所が canvas でなくても（メニューのボタンなど）音を解錠できるよう、窓で先に（capture で）受ける。
+    // 押した所が canvas でなくても（メニューのボタンなど）音を解錠できるよう、window で先に（capture で）受ける。
     // ブラウザが音を許す操作（mousedown・touchend）で呼ぶ。キーは下の keydown。
     for (const type of ['mousedown', 'touchend'] as const) window.addEventListener(type, () => this.onGesture?.(), true);
     window.addEventListener('keydown', (e) => {

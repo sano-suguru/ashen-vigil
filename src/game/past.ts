@@ -97,8 +97,8 @@ export function fellBy(g: Game, b: Building, day: number): boolean {
 /**
  * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
  * 取り払われた物（Game.gone）は、取り払われる前の年に描く。墓地と灰の碑は、その日までに葬られた人の数で描く。
- * いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
- * ただし落ちた後の年の集落は、壊れた姿のまま。どれも写しを返し、元の建物は変えない。
+ * いつ壊れ・傷んだかは記録していないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
+ * ただし落ちた後の年の集落は、壊れた姿のまま。どれもコピーを返し、元の建物は変えない。
  */
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
@@ -112,7 +112,7 @@ export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Bu
     const names = b.names?.length ? by(b.names) : b.names;
     // 落ちた後の年の集落は、いまの壊れた姿のまま（灯りも灯らない）。
     const worn = !fellBy(g, b, day) && (b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null);
-    // 鍛冶場の段と壁の継ぎはぎは、その年までに増えた分だけ（増えた日を覚えている）。
+    // 鍛冶場の段と壁の継ぎはぎは、その年までに増えた分だけ（増えた日を記録している）。
     const tier = pastTier(b, day), patched = !!b.patched && (b.patchedDay ?? -Infinity) <= day;
     if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade && tier === b.tier && patched === !!b.patched) { out.push(b); continue; }
     out.push(worn

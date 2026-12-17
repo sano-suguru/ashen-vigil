@@ -151,7 +151,7 @@ export interface Successor {
   rid: number;
   label: string;
   note: string;
-  /** 生まれを選ぶ誰か：選んだ候補（§26 A。選ばずに来たら、くじで一人）。 */
+  /** 生まれを選ぶ誰か：選んだ候補（§26 A。選ばずに来たら、ランダムに一人）。 */
   cand?: import('./candidates').Candidate;
 }
 
@@ -259,7 +259,7 @@ function mergeMemories(g: Game, o: Resident): void {
 export const DRIFTER_FOOD = 4;
 
 /**
- * 遠くから流れ着いた誰かとして続ける（§30）。生まれのくじは引かない。他人なので形見は受け継がない。
+ * 遠くから流れ着いた誰かとして続ける（§30）。生まれの乱数は引かない。他人なので形見は受け継がない。
  * 夜や夕方なら、次の朝まで時を進めてから着く（最初の夜にすぐ倒れないよう、一日分の明るさを渡す）。
  */
 export function continueAsDrifter(g: Game, dead: Resident): Resident {

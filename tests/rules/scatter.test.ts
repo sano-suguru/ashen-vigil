@@ -12,7 +12,7 @@ import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
 import { Misses } from '../helpers/misses';
 
-// 重いループで使う、world.ts から読み込んだ値（テストでは vi.mock の Proxy を通るので、ローカル変数にコピーする）。
+// 重いループで使う、world.ts から import した値（テストでは vi.mock の Proxy を通るので、ローカル変数にコピーする）。
 const G_ROAD_ = G_ROAD;
 
 /** 中心のまわり（r 以内）のマスの飾りをすべて集める。 */
@@ -142,7 +142,7 @@ describe('飾りの置き場所', () => {
     expect(has()).toBe(true);
   });
 
-  test('焦げ跡で草むらが消えるかは、地面の絵と同じ揺れた縁で決まる', () => {
+  test('焦げ跡で草むらが消えるかは、地面のテクスチャと同じ揺れた縁で決まる', () => {
     const g = newGame();
     // 焦げ跡の縁の揺れる帯（半径の 0.7〜1.3 倍）に草むらの多い所（水や森の多い所では草むらが少なく、縁の揺れを確かめられない）。
     const ring = (x: number, y: number) => around(g, x, y, 300).filter((d) => d.name === 'tuft' && Math.abs(Math.hypot(d.x - x, d.y - y) - 120) < 36).length;
@@ -211,7 +211,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('道の上と、祭壇・瓦礫・壺・場面のまわりには置かない', () => {
     const all = w.sites.flatMap((s) => around(W, s.x, s.y, s.r + 60));
-    // 飾りは百万を超える組を見るので、組ごとに expect を呼ばず、外れた組を集めて一度に確かめる（expect は一回が重い）。
+    // 飾りは百万を超える組を見るので、組ごとに expect を呼ばず、失敗した組を集めて一度に確かめる（expect は一回が重い）。
     const bad = new Misses();
     for (const d of [...big, ...all]) {
       const at = `${d.name} (${d.x | 0},${d.y | 0})`;

@@ -1,8 +1,8 @@
-// 入口。起動の画面（index.html の #loading）を受け持ち、題名の絵を描いてから、ゲームの本体（main.ts）を読む。
-// 本体は大きいので、別に読む（このファイルは題名の絵のほかに何も読み込まず、小さいまま先に届く）。
+// エントリーポイント。起動の画面（index.html の #loading）を受け持ち、タイトル画像を描いてから、ゲームの本体（main.ts）を import する。
+// 本体は大きいので、別に import する（このファイルはタイトル画像のほかに何も import せず、小さいまま先に読み込まれる）。
 // 世界を作る間は、本体が語りの一行と進み具合を送る。語りは拍（loading.css の --beat）ごとに一行ずつ現れ、
-// 前の行は薄くなって上へ送られる。この動きは透明度と位置の動きだけなので、画面の仕事が止まっている間も進む。
-// 終わる時は、題名と添え書きがその下の遊び方の画面の題名の所まで動いて重なり、ほかは薄れて消える。
+// 前の行は薄くなって上へ送られる。この動きは透明度と位置の動きだけなので、メインスレッドが止まっている間も進む。
+// 終わる時は、タイトルと添え書きがその下の遊び方の画面のタイトルの所まで動いて重なり、ほかは薄れて消える。
 import { makeLogo } from './ui/logo';
 
 const root = document.getElementById('loading');
@@ -13,10 +13,10 @@ if (logo && !logo.firstChild) logo.appendChild(makeLogo());
 
 let shown = 0;
 let first = true;
-/** 作れなかった（fail）。それからは、キーを止めない（読み込み直しのキーを効かせるため）。 */
+/** 作れなかった（fail）。それからは、キーを止めない（リロードのキーを効かせるため）。 */
 let failed = false;
 
-// 閉じ終えた時（root を外した時）に満ちる。閉じた後に見せたい知らせ（古い保存を捨てた等）は、これを待つ。
+// 閉じ終えた時（root を外した時）に resolve する。閉じた後に見せたい知らせ（古いセーブデータを捨てた等）は、これを待つ。
 let markClosed: () => void = () => undefined;
 export const closed = new Promise<void>((r) => { markClosed = r; });
 function close(): void {
@@ -24,8 +24,8 @@ function close(): void {
   markClosed();
 }
 
-// 起動の画面が残っている間は、キーとクリックを下の画面へ通さない（覆いの下で遊び方の画面を先へ進めないように）。
-// 下の画面（input.ts）より先に受けるため、捕まえる側（capture）で聞く。
+// 起動の画面が残っている間は、キーとクリックを下の画面へ通さない（オーバーレイの下で遊び方の画面を先へ進めないように）。
+// 下の画面（input.ts）より先に受けるため、capture フェーズで受ける。
 for (const type of ['keydown', 'mousedown', 'click', 'wheel'] as const) {
   window.addEventListener(type, (e) => {
     if (!root?.isConnected || failed) return;
@@ -92,7 +92,7 @@ function yieldNow(): Promise<void> {
   });
 }
 
-/** 起動の画面を閉じる時の行き先：遊び方の画面の題名の絵と添え書き（続きからの時はない）。 */
+/** 起動の画面を閉じる時の行き先：遊び方の画面のタイトル画像と添え書き（続きからの時はない）。 */
 export interface Landing { logo: HTMLElement | null; sub: HTMLElement | null }
 
 /** 起動の画面の物を、行き先の所まで動かす（位置と大きさをそろえる。終われば行き先の物を見せて、こちらは消す）。 */
@@ -104,7 +104,7 @@ function glide(from: HTMLElement, to: HTMLElement, scale: number): void {
 
 /**
  * 閉じる。`at`（performance.now の時刻）より前には閉じない（語りと地図の最後の拍を見せ切るため）。
- * 行き先があれば、題名と添え書きがそこへ動いて重なり、下地と地図と語りは薄れる。なければ全体が薄れる。
+ * 行き先があれば、タイトルと添え書きがそこへ動いて重なり、下地と地図と語りは薄れる。なければ全体が薄れる。
  */
 export function finish(at = 0, landing?: Landing): void {
   // もう消した時（開発時の ?seed=N の dismiss）は、何もしない。
@@ -128,7 +128,7 @@ export function finish(at = 0, landing?: Landing): void {
   setTimeout(go, Math.max(0, at - performance.now()));
 }
 
-/** 題名と添え書きを行き先へ動かして重ね、ほかは薄れさせる。 */
+/** タイトルと添え書きを行き先へ動かして重ね、ほかは薄れさせる。 */
 function land(mark: HTMLElement, sub: HTMLElement, toLogo: HTMLElement, toSub: HTMLElement): void {
   if (!root) return;
   const el = root;
@@ -153,12 +153,12 @@ function land(mark: HTMLElement, sub: HTMLElement, toLogo: HTMLElement, toSub: H
   }, 900);
 }
 
-/** すぐ消す（開発時の ?seed=N。撮影の道具が待たずに写せるように）。 */
+/** すぐ消す（開発時の ?seed=N。スクリーンショットのツールが待たずに撮れるように）。 */
 export function dismiss(): void {
   close();
 }
 
-// 本体を読む。読めなければ（回線が切れたなど）、そう伝える。
+// 本体を import する。import できなければ（回線が切れたなど）、そう伝える。
 import('./main').catch((e: unknown) => {
   fail();
   throw e;

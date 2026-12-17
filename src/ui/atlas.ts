@@ -87,7 +87,7 @@ export class Atlas {
     if (typed) {
       // 記号：木と山。マスのグリッドからずらして置き、重なりは下（手前）の記号が上に来るよう、上の行から描く。
       // 濃さは土地で決める（§15）：同じ土地に深く囲まれた所ほど密に、縁や川のそばは疎らに
-      // （道は数えない。起動の画面では道は後の層で現れるので、数えると道の層で木が並び替わって見える）。
+      // （道は数えない。起動の画面では道は後のレイヤーで現れるので、数えると道のレイヤーで木が並び替わって見える）。
       const depth = (cx: number, cy: number, b: number) => {
         let same = 0, open = false;
         for (let dy = -1; dy <= 1; dy++)
@@ -141,7 +141,7 @@ export class Atlas {
     }
   }
 
-  /** 橋と浅瀬の印（道の層で、道と一緒に描く）。橋は川に直角の短い板の線、浅瀬は川を横切る石の点。 */
+  /** 橋と浅瀬の印（道のレイヤーで、道と一緒に描く）。橋は川に直角の短い板の線、浅瀬は川を横切る石の点。 */
   private crossings(put: (x: number, y: number, c: RGB) => void): void {
     for (const b of this.world.bridges) {
       const c: RGB = b.kind === 'stone' ? STONE_BRIDGE : WOOD_BRIDGE;
@@ -177,7 +177,7 @@ export class Atlas {
     return s;
   }
 
-  /** 道の通るマス（地図のマスに、道の格子が一つでもあれば）。 */
+  /** 道の通るマス（地図のマスに、道のセルが一つでもあれば）。 */
   private roads(): Uint8Array {
     const a = new Uint8Array(FW * FH);
     const ground = this.world.ground;

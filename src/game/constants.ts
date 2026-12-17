@@ -12,7 +12,7 @@ export const AREA_K = (WORLD_W * WORLD_H) / (6144 * 3072);
 
 /** 柵の輪。 */
 /**
- * 建物（壁を含む）を描く倍率。人物のドット絵 1 画素 = 1 単位に対し、
+ * 建物（壁を含む）を描く倍率。人物のドット絵 1 ピクセル = 1 単位に対し、
  * ボクセル 1 個をこの大きさで描く。足場（当たり判定）も同じ倍率。
  */
 export const BUILDING_SCALE = 2.5;
@@ -43,7 +43,7 @@ export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 export const DAYS_PER_SEASON = 5;
 /** 世界の性格「長い冬」の冬の日数（§33 の 35）。 */
 export const LONG_WINTER_DAYS = 8;
-/** 老いが来る年齢の幅（その人ごとのくじ）。老いが来た季節が最期の季節になる（§33 の 15・18）。 */
+/** 老いが来る年齢の幅（その人ごとに乱数で決める）。老いが来た季節が最期の季節になる（§33 の 15・18）。 */
 export const OLD_AGE_MIN = 38;
 export const OLD_AGE_MAX = 42;
 
@@ -60,34 +60,34 @@ export const MAX_SETTLEMENTS = Math.round(8 * AREA_K);
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
-/** 保存の置き場所（中身の版は game.ts の SAVE_VERSION で見る）。 */
+/** 保存の置き場所（中身のバージョンは game.ts の SAVE_VERSION で見る）。 */
 export const SAVE_KEY = 'lychgate-save';
 export const RECORDS_KEY = 'lychgate-records';
 
-/** 住民の inside に入れる印：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
+/** 住民の inside に入れる特別な値：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
 export const PROWLING = -9;
 
 /**
- * 聖堂の模型（56×40 ボクセル）に掛ける灯の位置（模型の x・y。§32）。塔の扉の両脇、それから身廊の控え壁。
- * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * 聖堂のモデル（56×40 ボクセル）に掛ける灯の位置（モデルの x・y。§32）。塔の扉の両脇、それから身廊の控え壁。
+ * 描画（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
 /**
- * 聖堂の模型で、夜に内から灯る色ガラスの尖頭窓（模型の左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
- * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * 聖堂のモデルで、夜に内から灯る色ガラスの尖頭窓（モデルの左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
+ * 描画（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 /**
- * 聖都の町家の形（型ごとの階数・一階の間口・奥行き。模型のマス）と、上の階ごとの通りへのせり出し。
- * 模型（art/holycity.ts）と、夜に戸口の脇に灯る吊り灯の所（townhouseLamp。light.ts）が同じ形を使う。
+ * 聖都の町家の形（型ごとの階数・一階の間口・奥行き。モデルのマス）と、上の階ごとの通りへのせり出し。
+ * モデル（art/holycity.ts）と、夜に戸口の脇に灯る吊り灯の所（townhouseLamp。light.ts）が同じ形を使う。
  */
 export const TOWNHOUSE_FLOORS = [2, 2, 3, 2, 1, 2, 2, 3], TOWNHOUSE_FRONT = [15, 17, 13, 15, 17, 13, 15, 13], TOWNHOUSE_DEPTH = [20, 22, 20, 18, 22, 20, 22, 18];
 export const TOWNHOUSE_JET = 2;
-/** 町家の模型の大きさ（一階の間口・奥行き。模型のマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
+/** 町家のモデルの大きさ（一階の間口・奥行き。モデルのマス）。並べる時に使う。傾いた上の階は隣の敷地へはみ出してよい（軒が重なり合う）。 */
 export function townhouseSize(v: number): { w: number; d: number } {
   const i = v % TOWNHOUSE_FRONT.length;
   return { w: TOWNHOUSE_FRONT[i] + 2, d: TOWNHOUSE_DEPTH[i] + TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[i] - 1) + 4 };
 }
-/** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、模型の真ん中からのずれと高さ（模型のマス）。 */
+/** 町家の吊り灯（一階の表の壁の、戸口の左の柱の前。せり出した上の階の下）の、モデルの真ん中からのずれと高さ（モデルのマス）。 */
 export function townhouseLamp(shape: number): { x: number; y: number; z: number } {
   const fw = TOWNHOUSE_FRONT[shape], dep = TOWNHOUSE_DEPTH[shape], jet = TOWNHOUSE_JET * (TOWNHOUSE_FLOORS[shape] - 1);
   return { x: 1.5 - fw / 2, y: (dep - jet) / 2 + 0.5, z: 5.5 };
@@ -95,15 +95,15 @@ export function townhouseLamp(shape: number): { x: number; y: number; z: number 
 
 /**
  * 篝火の炎の根元の高さ（ワールドの単位。型ごと）。0 は村の低い石の台の鉄の鉢、1 は聖都の白い台座の青銅の大鉢
- * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の絵と夜の灯りが同じ高さを使う）。
+ * （art/models.ts の brazier と art/holycity.ts の holyFireBowl。炎の描画と夜の灯りが同じ高さを使う）。
  */
 export const BRAZIER_FIRE_Z = [11, 41] as const;
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
-/** 聖都の大聖堂の薔薇窓の真ん中（模型のマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
+/** 聖都の大聖堂の薔薇窓の真ん中（モデルのマス。正面の壁の外の面。art/holycity.ts の cathedral が描き、夜に light.ts が灯す）。 */
 export const CATHEDRAL_ROSE = { x: 37, y: 104, z: 43 } as const;
 /**
  * 聖都の聖域を持ち上げる高さ（ワールドの単位。ボクセル BUILDING_SCALE の倍数）。outer は地面から外の台まで、inner は外の台から大聖堂の台まで。
- * 台は world/holycity.ts が置き、縁の擁壁と大階段の絵（art/holycity.ts）は、この高さまで積む。
+ * 台は world/holycity.ts が置き、縁の擁壁と大階段のモデル（art/holycity.ts）は、この高さまで積む。
  */
 /** 聖都の大きさ（市壁の線の半径のおおよそ。線は揺れて、いちばん外でこの 1.085 倍。world/holycity.ts）。集落の柵の輪に当たる広さ。 */
 export const HOLY_R = 500;
@@ -112,23 +112,23 @@ export const HOLY_WALL = Math.ceil(HOLY_R * 1.085);
 /** 聖都のまわりの人の土地（畑と村）の、市壁からの幅。穢れた場所・古戦場を置かず、死者も出ない（聖都の清めがいちばん広く効く。§53）。 */
 export const HOLY_LAND = 700;
 export const HOLY_DECK = { outer: 30, inner: 25 } as const;
-/** 台へ上る大階段の型ごとの大きさ（模型のマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
+/** 台へ上る大階段の型ごとの大きさ（モデルのマス。袖壁を含む）。v=0 は地面から外の台へ、v=1 は外の台から大聖堂の台へ。 */
 export function grandStairSize(v: number): { w: number; d: number } {
   const T = Math.round((v ? HOLY_DECK.inner : HOLY_DECK.outer) / BUILDING_SCALE);
   return { w: (v ? 36 : 44) + 6, d: T * 2 + 4 };
 }
-/** 聖都の大聖堂の模型で、建物の体（基壇と大階段を除いた所）の置き場所（模型のマス。基壇の張り出しと高さ）。 */
+/** 聖都の大聖堂のモデルで、建物の体（基壇と大階段を除いた所）の置き場所（モデルのマス。基壇の張り出しと高さ）。 */
 export const CATHEDRAL_BODY = { x: 4, y: 4, z: 7 } as const;
 /**
  * 聖都の大聖堂で、夜に内から灯る色ガラスの尖頭窓（建物の体のマス。窓の左下の x・y・下の z、高さ、外向き。幅 2 の窓が壁に沿う）。
- * 側廊・身廊の高窓・袖廊の窓。絵（art/holycity.ts の cathedral）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * 側廊・身廊の高窓・袖廊の窓。描画（art/holycity.ts の cathedral）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CATHEDRAL_LANCETS: readonly (readonly [number, number, number, number, 'w' | 'e' | 's' | 'n'])[] = [
   ...[58, 66, 74, 82].flatMap((y) => [[13, y, 5, 9, 'w'], [53, y, 5, 9, 'e'], [23, y, 26, 12, 'w'], [43, y, 26, 12, 'e']] as const),
   ...[10, 17, 47, 54].flatMap((x) => [[x, 48, 6, 14, 's'], [x, 36, 6, 14, 'n']] as const),
 ];
 /**
- * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と
+ * 灯りの消えない礼拝堂のモデル（目印。モデルのマスで、x は東へ・y は南へ）の灯と窓の位置。描画（art/landmarks.ts の lampChapel）と
  * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、lampCap は灯から灯室の天井までの高さ、
  * rose は正面の丸窓の真ん中のマス（x・壁の y・高さ）、walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 3）、
  * windowZ は尖頭窓の下の高さ（高さ 6 で、その上に尖頭）、front は正面の壁の y。
@@ -147,7 +147,7 @@ export const LAMP_CHAPEL = {
 };
 /** 呪われた傷の鼓動の間（秒。設計書 §28）。音の鼓動と、描画の脈打ちを合わせる。 */
 export const HEART_BEAT = 0.55;
-/** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
+/** 聖堂の鐘の傾き（ラジアン）。聖堂のモデルの Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
 
 /** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */

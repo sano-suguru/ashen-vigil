@@ -318,7 +318,7 @@ describe('数字の夜襲の死霊（§36）', () => {
     expect(lit).toBeLessThan(dark);
   });
 
-  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を覚える）。最後の一人は死霊では奪わない', () => {
+  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を記録する）。最後の一人は死霊では奪わない', () => {
     const { g, s } = farVillage(false);
     const power = 400;
     for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');

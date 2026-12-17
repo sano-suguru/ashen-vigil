@@ -81,7 +81,7 @@ describe('雪の残り方', () => {
   });
 
   test('建物の陰は日と反対の側に落ち、陰の中は暖かい家のそばでも雪が残る', () => {
-    // 作り置きはモジュールに持つので、このテストの中だけで使う。
+    // キャッシュはモジュールに持つので、このテストの中だけで使う。
     clearShadeMasks();
     // 日と反対（東・北）へ、高さ 1 あたり 1 単位伸びる陰。
     const m = shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6);
@@ -94,9 +94,9 @@ describe('雪の残り方', () => {
     expect(shadeAt(shade, 40, -35)).toBeGreaterThan(0.5);
     expect(shadeAt(shade, -40, 60)).toBe(0);
     expect(shadeAt(shade, 500, 500)).toBe(0);
-    // 同じ形と向きなら、作り置きを返す（地面は形が同じかで焼き直しを決める）。
+    // 同じ形と向きなら、キャッシュを返す（地面は形が同じかで焼き直しを決める）。
     expect(shadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.6)).toBe(m);
-    // 作り置きがあるかは、作る前に分かる（冬の前に一つずつ作っておく。向きは刻みに丸めて同じ形とみる）。
+    // キャッシュがあるかは、作る前に分かる（冬の前に一つずつ作っておく。向きは刻みに丸めて同じ形とみる）。
     expect(hasShadeMask('house', 0, 0.001, BUILDING_SCALE, 0.8, -0.6)).toBe(true);
     expect(hasShadeMask('house', 0, 0, BUILDING_SCALE, 0.8, -0.61)).toBe(false);
     clearShadeMasks();
@@ -122,7 +122,7 @@ describe('地面を焼く', () => {
 
   test('冬は地面が雪の色になり、水のドットは冬でも雪にならない', () => {
     const g = newGame(), w = g.world;
-    // 水と草地がどちらもかかる塊を探す（水の塊が森の中にあると、雪の積もる草地がない）。
+    // 水と草地がどちらもかかるチャンクを探す（水のチャンクが森の中にあると、雪の積もる草地がない）。
     // 重いループなので、import した値をローカル変数にコピーする（AGENTS.md）。
     const per = CHUNK / CELL, seen = new Set<number>(), W = GRID_W, WATER = G_WATER, GRASS = G_GRASS, gr = w.ground;
     let cx = -1, cy = -1;
@@ -221,7 +221,7 @@ describe('地面を焼く', () => {
     }
   });
 
-  test('雪の深さか暖かい所が変わった時だけ、塊を焼き直す', () => {
+  test('雪の深さか暖かい所が変わった時だけ、チャンクを焼き直す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world);
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
     [...ground.warm(view)];
@@ -238,7 +238,7 @@ describe('地面を焼く', () => {
     expect(stale()).toBe(chunks.size);
   });
 
-  test('深さが同じで暖かい所だけが変わった時は、その所にかかる塊だけを焼き直す', () => {
+  test('深さが同じで暖かい所だけが変わった時は、その所にかかるチャンクだけを焼き直す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world);
     const view = { x0: k.x - 600, y0: k.y - 400, x1: k.x + 600, y1: k.y + 400 };
     [...ground.warm(view)];
@@ -248,7 +248,7 @@ describe('地面を焼く', () => {
     for (const e of chunks.chunks.values()) e.stale = false;
     ground.setSnow(2, [spot]);
     const stale = [...chunks.chunks.entries()].filter(([, e]) => e.stale).map(([key]) => key);
-    // 暖かい所の四角にかかる塊（一つから四つ）だけ。
+    // 暖かい所の四角にかかるチャンク（一つから四つ）だけ。
     expect(stale.length).toBeGreaterThanOrEqual(1);
     expect(stale.length).toBeLessThanOrEqual(4);
     expect(stale.length).toBeLessThan(chunks.chunks.size);
@@ -267,7 +267,7 @@ describe('雪の段の替わり目', () => {
   const M = [1, 0, 0, 1, 0, 0];
   /** 時刻を読むたびに 1ms 進む時計：焼き直しに使う時間が、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
-  /** 見えている塊の鍵。 */
+  /** 見えているチャンクのキー。 */
   const keysIn = (ground: Ground, v: { x0: number; y0: number; x1: number; y1: number }) => {
     const out: number[] = [];
     for (let cy = Math.floor(v.y0 / CHUNK); cy <= Math.floor(v.y1 / CHUNK); cy++)
@@ -282,13 +282,13 @@ describe('雪の段の替わり目', () => {
     return { ground, inner, view, keys: keysIn(ground, view) };
   };
 
-  test('初めて焼く地面は、その日の雪の絵をそのまま描く', () => {
+  test('初めて焼く地面は、その日の雪のテクスチャをそのまま描く', () => {
     const { ground, inner } = setup();
     expect(inner.swap).toBeNull();
     expect(ground.snowShown).toBe(1);
   });
 
-  test('見えている塊の新しい絵が揃うまで前の絵を描き、揃ったら全体を同時に溶かして替える', () => {
+  test('見えているチャンクの新しいテクスチャが揃うまで前のテクスチャを描き、揃ったら全体を同時に溶かして替える', () => {
     const { ground, inner, view, keys } = setup();
     const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
     ground.setSnow(3, []);
@@ -296,7 +296,7 @@ describe('雪の段の替わり目', () => {
     const clock = steppingClock();
     try {
       let frames = 0;
-      // 焼き直す間は、焼き終えた塊も前の絵のまま。
+      // 焼き直す間は、焼き終えたチャンクも前のテクスチャのまま。
       while (keys.some((key) => inner.chunks.get(key)!.stale) && frames < 5000) {
         ground.draw(M, view, 0);
         frames++;
@@ -305,14 +305,14 @@ describe('雪の段の替わり目', () => {
       }
       expect(frames).toBeGreaterThan(1);
       expect(keys.every((key) => inner.chunks.get(key)!.n)).toBe(true);
-      // 揃った次のフレームで溶かし始める。溶かす間も地面の絵は前の絵で、新しい絵を重ねる。
+      // 揃った次のフレームで溶かし始める。溶かす間も地面のテクスチャは前のテクスチャで、新しいテクスチャを重ねる。
       ground.draw(M, view, 100);
       expect(inner.swap!.fade).toBe(100);
       ground.draw(M, view, 100 + SNOW_FADE_MS / 2);
       expect(keys.every((key) => inner.chunks.get(key)!.c === old.get(key))).toBe(true);
       expect(ground.snowShown).toBe(1);
       const next = new Map(keys.map((key) => [key, inner.chunks.get(key)!.n]));
-      // 溶かし終えたら、どの塊も同じフレームで新しい絵に替わる。
+      // 溶かし終えたら、どのチャンクも同じフレームで新しいテクスチャに替わる。
       ground.draw(M, view, 100 + SNOW_FADE_MS);
       expect(inner.swap).toBeNull();
       expect(ground.snowShown).toBe(3);
@@ -322,10 +322,10 @@ describe('雪の段の替わり目', () => {
     }
   });
 
-  test('焼くべき塊がなくなったフレームで、延ばした焼く時間を戻す', () => {
+  test('焼くべきチャンクがなくなったフレームで、延ばした焼く時間を戻す', () => {
     const { ground, inner, view } = setup();
     const hurried = inner as unknown as { hurry: boolean };
-    // 見えている所と、そのまわりの輪の塊。
+    // 見えている所と、そのまわりの輪のチャンク。
     const ring: number[] = [];
     const cx0 = Math.floor(view.x0 / CHUNK) - 1, cx1 = Math.floor(view.x1 / CHUNK) + 1;
     const cy0 = Math.floor(view.y0 / CHUNK) - 1, cy1 = Math.floor(view.y1 / CHUNK) + 1;
@@ -333,7 +333,7 @@ describe('雪の段の替わり目', () => {
       for (let cx = Math.max(0, cx0); cx <= Math.min(ground.cols - 1, cx1); cx++) ring.push(cx + cy * ground.cols);
     const done = () => ring.every((key) => { const e = inner.chunks.get(key); return !!e && !e.stale; });
     ground.setSnow(3, []);
-    // 塊を焼き終えるたびに、そのフレームの時間を使い切る（最後の塊を焼き終えた所で時間が切れる）。
+    // チャンクを焼き終えるたびに、そのフレームの時間を使い切る（最後のチャンクを焼き終えた所で時間が切れる）。
     let t = 1000;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => t++);
     const baker = inner as unknown as { finishBake: (job: unknown) => unknown };
@@ -355,7 +355,7 @@ describe('雪の段の替わり目', () => {
     }
   });
 
-  test('溶かしている途中でまた替わったら、溶かしている先の絵まで替えてから次の段を待つ', () => {
+  test('溶かしている途中でまた替わったら、溶かしている先のテクスチャまで替えてから次の段を待つ', () => {
     const { ground, inner, view, keys } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -372,7 +372,7 @@ describe('雪の段の替わり目', () => {
     }
   });
 
-  test('新しい絵が揃う前にまた替わったら、前の絵のまま次の段の絵が揃うのを待つ', () => {
+  test('新しいテクスチャが揃う前にまた替わったら、前のテクスチャのまま次の段のテクスチャが揃うのを待つ', () => {
     const { ground, inner, view, keys } = setup();
     const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
     ground.setSnow(3, []);
@@ -392,7 +392,7 @@ describe('雪の段の替わり目', () => {
   });
 });
 
-describe('雪の段の替わり目（見えてくる塊・世界の変化・早送り）', () => {
+describe('雪の段の替わり目（見えてくるチャンク・世界の変化・早送り）', () => {
   type Pic = { c: unknown; n?: unknown; stale?: boolean };
   type Inner = { chunks: Map<number, Pic>; swap: { from: number; fade: number } | null; cols: number };
   const M = [1, 0, 0, 1, 0, 0];
@@ -405,7 +405,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     return { g, ground, inner, view };
   };
 
-  test('替わり目に初めて見えてきた塊は、前の段の絵で焼き、新しい絵が揃うのを一緒に待つ', () => {
+  test('替わり目に初めて見えてきたチャンクは、前の段のテクスチャで焼き、新しいテクスチャが揃うのを一緒に待つ', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -416,7 +416,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       ground.draw(M, wide, 0);
       const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
       expect(fresh.length).toBeGreaterThan(0);
-      // 前の段の絵なので、新しい段の絵を待つ。
+      // 前の段のテクスチャなので、新しい段のテクスチャを待つ。
       expect(fresh.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
       let frames = 0;
       while (inner.swap && frames < 20000) { ground.draw(M, wide, frames * 50); frames++; }
@@ -427,7 +427,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('替わり目を待つ間に地面が変わった塊は、前の段の絵もすぐ描き直す', () => {
+  test('替わり目を待つ間に地面が変わったチャンクは、前の段のテクスチャもすぐ描き直す', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
@@ -437,7 +437,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       g.world.groundDirty.push({ x0: k.x - 5, y0: k.y - 5, x1: k.x + 5, y1: k.y + 5 });
       let frames = 0;
       while (inner.chunks.get(key)!.c === old && frames < 5000) { ground.draw(M, view, 0); frames++; }
-      // 前の段の絵が描き直され、まだ替わり目を待っている。
+      // 前の段のテクスチャが描き直され、まだ替わり目を待っている。
       expect(inner.chunks.get(key)!.c).not.toBe(old);
       expect(inner.swap!.fade).toBeNaN();
       expect(ground.snowShown).toBe(1);
@@ -446,9 +446,9 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('替わり目に、まわりのまだない塊を、焼き直しを待つ塊より先に焼く', () => {
+  test('替わり目に、まわりのまだないチャンクを、焼き直しを待つチャンクより先に焼く', () => {
     const { g, ground, inner, view } = setup();
-    // まわりの輪まで焼いてから、輪の塊を一つ捨てる。
+    // まわりの輪まで焼いてから、輪のチャンクを一つ捨てる。
     const ring = { x0: view.x0 - CHUNK, y0: view.y0 - CHUNK, x1: view.x1 + CHUNK, y1: view.y1 + CHUNK };
     [...ground.warm(ring)];
     const k = g.body, cx = Math.floor(ring.x1 / CHUNK), cy = Math.floor(k.y / CHUNK), key = cx + cy * inner.cols;
@@ -458,7 +458,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     try {
       let frames = 0;
       while (!inner.chunks.has(key) && frames < 20000) { ground.draw(M, view, 0); frames++; }
-      // まだない塊を焼いた時、輪の焼き直しを待つ塊が残っている。
+      // まだないチャンクを焼いた時、輪の焼き直しを待つチャンクが残っている。
       const ringStale = [...inner.chunks.entries()].filter(([kk, e]) => e.stale && kk !== key).length;
       expect(ringStale).toBeGreaterThan(0);
     } finally {
@@ -466,7 +466,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かしている間に地面が変わった塊も、新しい段の絵へ替わる', () => {
+  test('溶かしている間に地面が変わったチャンクも、新しい段のテクスチャへ替わる', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const k = g.body, key = Math.floor(k.x / CHUNK) + Math.floor(k.y / CHUNK) * inner.cols;
@@ -493,7 +493,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かす間に見えてきた塊も、前の段の絵で焼いて一緒に溶かす', () => {
+  test('溶かす間に見えてきたチャンクも、前の段のテクスチャで焼いて一緒に溶かす', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -505,7 +505,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       ground.draw(M, wide, 10);
       const fresh = [...inner.chunks.keys()].filter((key) => !had.has(key));
       expect(fresh.length).toBeGreaterThan(0);
-      // 新しい段の雪でいきなり描かず、前の段の絵で新しい絵を待つ。
+      // 新しい段の雪でいきなり描かず、前の段のテクスチャで新しいテクスチャを待つ。
       expect(fresh.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
       frames = 0;
       while (inner.swap && frames < 20000) { ground.draw(M, wide, SNOW_FADE_MS); frames++; }
@@ -515,7 +515,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かし終えた時に、前の段の雪で焼きかけの塊は捨てる', () => {
+  test('溶かし終えた時に、前の段の雪で焼きかけのチャンクは捨てる', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -533,7 +533,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かす途中でまた替わったら、新しい絵のなかった塊は前の段の絵も焼き直す', () => {
+  test('溶かす途中でまた替わったら、新しいテクスチャのなかったチャンクは前の段のテクスチャも焼き直す', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -551,7 +551,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('溶かし終える時に見えている塊が焼き直しを待っていれば、焼けるまで終えない', () => {
+  test('溶かし終える時に見えているチャンクが焼き直しを待っていれば、焼けるまで終えない', () => {
     const { g, ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -571,7 +571,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('新しい絵が揃う前にまた替わったら、焼いてあった新しい絵は捨てる', () => {
+  test('新しいテクスチャが揃う前にまた替わったら、焼いてあった新しいテクスチャは捨てる', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -586,7 +586,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('覚えておける数より多くの塊が見えている時は、替わり目を待たない', () => {
+  test('キャッシュできる数より多くのチャンクが見えている時は、替わり目を待たない', () => {
     const { g, ground, inner } = setup();
     ground.setSnow(3, []);
     const k = g.body, wide = { x0: k.x - 6 * CHUNK, y0: k.y - 5 * CHUNK, x1: k.x + 6 * CHUNK, y1: k.y + 5 * CHUNK };
@@ -604,7 +604,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('物は替わり目の間は前の段で、新しい段の絵を地面と同じ濃さで重ねる', () => {
+  test('物は替わり目の間は前の段で、新しい段のテクスチャを地面と同じ濃さで重ねる', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     expect(ground.snowObjects).toBe(1);
@@ -625,7 +625,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('物の新しい段の絵が揃うまで溶かし始めず、揃わなくても長くは待たない', () => {
+  test('物の新しい段のテクスチャが揃うまで溶かし始めず、揃わなくても長くは待たない', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, []);
     const clock = steppingClock();
@@ -652,8 +652,8 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('物の新しい段の絵は、前の段の絵と別に焼いて覚え、崩れ落ちる途中の物には重ねない', () => {
-    // 焼いた絵の入れ物（ブラウザにしかない）を、この試しの間だけ用意する。
+  test('物の新しい段のテクスチャは、前の段のテクスチャと別に焼いてキャッシュし、崩れ落ちる途中の物には重ねない', () => {
+    // 焼いたテクスチャの入れ物（ブラウザにしかない）を、この試しの間だけ用意する。
     const G = globalThis as unknown as { ImageData?: unknown };
     const had = G.ImageData;
     const st = snowState();
@@ -668,10 +668,10 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
       expect(next).not.toBe(old);
       beginBakeFrame();
       expect(bakedFor('house', 0, 0, 0, 1, 1, 3)).toBe(next);
-      // いまの段と同じなら、いまの絵。
+      // いまの段と同じなら、いまのテクスチャ。
       expect(bakedFor('house', 0, 0, 0, 1, 1, 1)).toBe(old);
       expect(bakedFor('house', 0, 0, 1.6, 1, 1, 3)).toBe(false);
-      // 新しい段に替えると、前もって焼いた絵をそのまま使う。
+      // 新しい段に替えると、前もって焼いたテクスチャをそのまま使う。
       setObjectSnow(3);
       expect(getBaked('house', 0, 0, 0, 1, 1)).toBe(next);
     } finally {
@@ -681,7 +681,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
     }
   });
 
-  test('時が流れる間は、段が替わるたびに塊を焼けた順に替え、替わり目を待たない', () => {
+  test('時が流れる間は、段が替わるたびにチャンクを焼けた順に替え、替わり目を待たない', () => {
     const { ground, inner } = setup();
     ground.setSnow(3, []);
     expect(inner.swap).not.toBeNull();
@@ -695,7 +695,7 @@ describe('雪の段の替わり目（見えてくる塊・世界の変化・早�
 describe('雪の上の足跡', () => {
   type Inner = { prints: { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] }[] };
   const prints = (pr: SnowPrints) => (pr as unknown as Inner).prints;
-  /** 揺れのないくじ（歩幅・開き・向きを決まった値にする）。 */
+  /** 揺れのない乱数（歩幅・開き・向きを決まった値にする）。 */
   const even = () => 0.5;
   /** 一単位ずつ、pace（単位／秒）の速さで x の正の向きへ歩く。 */
   const walk = (pr: SnowPrints, w: Walker, to: number, snowAt: (x: number, y: number) => number = () => 1, pace = 30, jitter = even) => {
@@ -707,7 +707,7 @@ describe('雪の上の足跡', () => {
     const pr = new SnowPrints(), w = boot();
     walk(pr, w, 45);
     const ps = prints(pr);
-    expect(ps.length).toBe(6); // 初めのフレームで足を覚え、そこから 44 歩いて一歩 7 ずつ
+    expect(ps.length).toBe(6); // 初めのフレームで足を記録し、そこから 44 歩いて一歩 7 ずつ
     for (let i = 1; i < ps.length; i++) expect(Math.sign(ps[i].y)).toBe(-Math.sign(ps[i - 1].y));
   });
 

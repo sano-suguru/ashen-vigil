@@ -97,7 +97,7 @@ describe('段階の名前（§32）', () => {
   });
 });
 
-/** chance はいつも当たり、並べ替えはそのままのくじ（名前の決まりを確かめるため）。 */
+/** chance はいつも当たり、並べ替えはそのままの乱数（名前の決まりを確かめるため）。 */
 const always = { chance: () => true, shuffle: <T>(a: T[]) => a, pick: <T>(a: readonly T[]) => a[0] } as unknown as Rng;
 const never = { chance: () => false, shuffle: <T>(a: T[]) => a, pick: <T>(a: readonly T[]) => a[0] } as unknown as Rng;
 
@@ -139,7 +139,7 @@ describe('集落の名前の決まり（§32）', () => {
     const t = nearest(spot);
     const name = Places.makeName(g, always, x, y, 'farm', B_FARM);
     expect(name).toBe(`${t.name}外れ${KIND_SUFFIX.farm.find((x) => x.startsWith('の'))}`);
-    // くじに外れれば、和語の名前のまま。
+    // 乱数で外れれば、和語の名前のまま。
     expect(Places.makeName(g, never, x, y, 'farm', B_FARM)).not.toContain('外れ');
   });
 
@@ -330,13 +330,13 @@ describe('積もる物の手直し（レビューの指摘）', () => {
     const Keepsakes = await import('../../src/game/keepsakes');
     const g = newGame();
     const s = fencedOf(g);
-    // 昼に鳴らした：夕暮れの鐘としては覚えない。
+    // 昼に鳴らした：夕暮れの鐘としては記録しない。
     expect(Keepsakes.duskBell(g)).toBe(false);
     Keepsakes.rang(g, s);
     expect(s.duskBellDay).toBeUndefined();
     Keepsakes.bellNight(g, s);
     expect(s.bellNights).toBe(0);
-    // 夕暮れに鳴らした：覚えて、夜を越えれば数える。
+    // 夕暮れに鳴らした：記録して、夜を越えれば数える。
     jumpToDusk(g);
     Keepsakes.rang(g, s);
     expect(s.duskBellDay).toBe(g.clock.day);
@@ -344,7 +344,7 @@ describe('積もる物の手直し（レビューの指摘）', () => {
     expect(s.bellNights).toBe(1);
   });
 
-  test('聖堂の灯の夜の灯りは、絵の灯と同じく聖堂の上にある', async () => {
+  test('聖堂の灯の夜の灯りは、スプライトの灯と同じく聖堂の上にある', async () => {
     const { lightSources, nextLightFrame } = await import('../../src/game/light');
     const g = newGame();
     const s = g.home;

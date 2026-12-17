@@ -62,7 +62,7 @@ describe('門の開け閉め（§31）', () => {
     expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
   });
 
-  test('戸は時間をかけて動く：開ける途中・閉める途中の絵があり、閉め始めたらもう通れない', () => {
+  test('戸は時間をかけて動く：開ける途中・閉める途中のスプライトがあり、閉め始めたらもう通れない', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -85,7 +85,7 @@ describe('門の開け閉め（§31）', () => {
     expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
   });
 
-  test('開け閉めでは住民の道を引き直さない（歩けるマスの版は変わらない）', () => {
+  test('開け閉めでは住民の道を引き直さない（歩けるマスのバージョンは変わらない）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);

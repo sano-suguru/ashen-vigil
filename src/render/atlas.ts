@@ -1,7 +1,7 @@
 import { Scene } from './scene';
 import type { Post } from './post';
 
-// ゲームは GPU にだけ絵を置く。Renderer を作らない模型の撮影とテストだけ、色を Canvas に書く。
+// ゲームは GPU にだけ画像を置く。Renderer を作らないモデルのスクリーンショットとテストだけ、色を Canvas に書く。
 let device: Post | undefined;
 let frame = 0;
 
@@ -104,7 +104,7 @@ class Page {
   }
 }
 
-/** 同じページの同じ場所でも、詰め直したら別の絵。弱い参照の鍵にもこの切れを使う。 */
+/** 同じページの同じ場所でも、詰め直したら別の画像。弱参照のキーにもこのタイルを使う。 */
 export class Tile {
   private readonly generation;
   constructor(private page: Page, readonly sx: number, readonly sy: number, readonly width: number, readonly height: number) {
@@ -120,10 +120,10 @@ export class Tile {
     return true;
   }
 
-  /** 面を描く時、人物は色の透明度を印に使う。建物のように別のページは持たない。 */
+  /** 面を描く時、人物は色の透明度をフラグに使う。建物のように別のページは持たない。 */
   get normal(): TexturePage { return this.page.color.gpu!; }
 
-  /** 足元と頭の高さ、影、主人公の抜き型用。色は残さず、描かれた所だけを1画素1ビットで覚える。 */
+  /** 足元と頭の高さ、影、主人公のマスク用。色は残さず、描かれた所だけを1ピクセル1ビットで保持する。 */
   private bits?: Uint32Array;
   opaque(i: number): boolean { return !!(this.bits![i >> 5] & (1 << (i & 31))); }
 
@@ -143,7 +143,7 @@ export class Tile {
     this.page.color.put(this.sx, this.sy, img);
   }
 
-  /** 重ねる前の絵と同じページに入ることもある。別の描き先で合成し、最後に四角だけ写す。 */
+  /** 重ねる前の画像と同じページに入ることもある。別の描画先で合成し、最後に矩形だけコピーする。 */
   paint(fn: (ctx: Scene) => void): void {
     const { bake, gl } = device!;
     const tmp = device!.scratch('bake', this.width, this.height);
@@ -202,7 +202,7 @@ export class Atlas {
     for (const p of this.pages) {
       const at = p.shelf.fit(p.size, w, h);
       if (at) return new Tile(p, at.x, at.y, w, h);
-      // 影は前のフレームの姿を使う。取り出した切れを描き終えるまでは詰め直さない。
+      // 影は前のフレームの姿を使う。取り出したタイルを描き終えるまでは詰め直さない。
       if (p.touched < frame - 1 && (!old || p.touched < old.touched)) old = p;
     }
     const size = Math.max(this.size, w, h);

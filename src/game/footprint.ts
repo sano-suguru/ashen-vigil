@@ -1,21 +1,21 @@
-// 模型の上から見た形（足あと）。歩けるマスで物を塞ぐ形に使う（設計書 §31「絵とマス」）。
+// モデルの上から見た形（フットプリント）。歩けるマスで物を塞ぐ形に使う（設計書 §31「見た目とマス」）。
 // 膝より高い所（地面から 10 単位以上の高さに何かある柱）だけを形に入れ、低い土台・瓦礫・草は通れる。
 // ただし縁に囲まれた穴の底（FILL_INSIDE）は、低くても形に入れる。
-// 描画の側（src/art）を読み込まずに済むよう、模型から作った形を表（footprint-data.ts）にしまっておく。
-// 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を書き直せる。
+// 描画の側（src/art）を import せずに済むよう、モデルから作った形を表（footprint-data.ts）にしまっておく。
+// モデルを作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を再生成できる。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
 import { FOOTPRINT_DATA } from './footprint-data';
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
-/** この高さ（ワールドの単位）より上に何かある柱を、塞ぐ形に入れる。建物の体（模型の 4 段 × 2.5）と同じ。 */
+/** この高さ（ワールドの単位）より上に何かある柱を、塞ぐ形に入れる。建物の体（モデルの 4 段 × 2.5）と同じ。 */
 export const FOOT_MIN_H = 10;
 
 export interface Footprint {
-  /** 模型の幅・奥行き（模型のマス）。 */
+  /** モデルの幅・奥行き（モデルのマス）。 */
   w: number;
   d: number;
-  /** 模型のマス一つのワールドでの大きさ。 */
+  /** モデルのマス一つのワールドでの大きさ。 */
   s: number;
   /** w × d の、膝より高い柱か（行ごと、x が先）。 */
   bits: Uint8Array;
@@ -25,7 +25,7 @@ export interface Footprint {
 
 const cache = new Map<string, Footprint | null>();
 
-/** 表の文字列（base64 のビット列）を形に戻す。 */
+/** 表の文字列（base64 のビット列）を形にデコードする。 */
 function decode(w: number, d: number, s: number, b64: string): Footprint {
   const raw = atob(b64);
   const bits = new Uint8Array(w * d);
@@ -76,7 +76,7 @@ export function footprint(key: string): Footprint | null {
 
 let maxReach = -1;
 
-/** どの形の reach も超えない長さ（形を戻さずに、表の大きさから見積もる）。 */
+/** どの形の reach も超えない長さ（形をデコードせずに、表の大きさから見積もる）。 */
 export function maxFootReach(): number {
   if (maxReach < 0) {
     maxReach = 0;
@@ -86,8 +86,8 @@ export function maxFootReach(): number {
 }
 
 /**
- * 足あとの形を囲む四角（模型の真ん中から、向きに沿った横 u と前後 v の範囲。ワールドの単位）。
- * 人と同じ粒の小さな模型（壁が 2 単位ほど）は、マスの真ん中だけで見ると壁の行を飛ばすので、この四角で塞ぐ（world.ts の場面の建物）。
+ * フットプリントの形を囲む四角（モデルの真ん中から、向きに沿った横 u と前後 v の範囲。ワールドの単位）。
+ * 人と同じ解像度の小さなモデル（壁が 2 単位ほど）は、マスの真ん中だけで見ると壁の行を飛ばすので、この四角で塞ぐ（world.ts の場面の建物）。
  */
 export function footBox(f: Footprint): [number, number, number, number] {
   let x0 = f.w, x1 = -1, y0 = f.d, y1 = -1;
@@ -109,7 +109,7 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
   for (let gy = gy0; gy <= gy1; gy++)
     for (let gx = gx0; gx <= gx1; gx++) {
       const wx = gx * CELL + CELL / 2 - x, wy = gy * CELL + CELL / 2 - y;
-      // 模型は rot だけ回して描く（render/stack.ts）。マスの真ん中を模型の座標へ戻す。
+      // モデルは rot だけ回して描く（render/stack.ts）。マスの真ん中をモデルの座標へ戻す。
       const lx = Math.floor((wx * ca + wy * sa) / s + w / 2), ly = Math.floor((-wx * sa + wy * ca) / s + d / 2);
       if (lx < 0 || ly < 0 || lx >= w || ly >= d || !bits[lx + ly * w]) continue;
       each(gx + gy * GRID_W);
@@ -118,11 +118,11 @@ export function eachFootCell(f: Footprint, x: number, y: number, rot: number, ea
   return n;
 }
 
-/** 歩けるマスを塞ぐ場面の物の模型（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
+/** 歩けるマスを塞ぐ場面の物のモデル（relic の変わり種の番号：空の蔵・鐘の台・閉ざした家）。world.ts の SOLID_SCENE と合わせる。 */
 export const SCENE_SOLIDS = [17, 20, 21] as const;
 
 /**
- * 表に入れる形：[形の名前, 模型の名前, 型（いくつかなら重ねた形）, 模型のマス一つの大きさ]。
+ * 表に入れる形：[形の名前, モデルの名前, 型（いくつかなら重ねた形）, モデルのマス一つの大きさ]。
  * 建物は BUILDING_SCALE、地形の物は PROP_SCALE（constants.ts）で描くのと同じ大きさ。
  */
 export function footSources(): [string, string, number[], number][] {
@@ -134,7 +134,7 @@ export function footSources(): [string, string, number[], number][] {
     out.push([m, m, range(n), B]);
   for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['landing', 1, 2.5], ['camp', 1, 1], ['altar', 1, 2.5], ['execution', 8, 2.5]] as const)
     for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
-  // 人の背丈ほどある場面の物（空の蔵・鐘の台・閉ざした家。art/scatter.ts の RELIC の番号）。人と同じ粒（1 ボクセル＝1 単位）。
+  // 人の背丈ほどある場面の物（空の蔵・鐘の台・閉ざした家。art/scatter.ts の RELIC の番号）。人と同じ解像度（1 ボクセル＝1 単位）。
   for (const v of SCENE_SOLIDS) out.push([`relic:${v}`, 'relic', [v], 1]);
   return out;
 }

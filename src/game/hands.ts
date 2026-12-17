@@ -24,7 +24,7 @@ export const HANDS = { dark: 0.15, bright: 0.35, every: 0.5 } as const;
 
 const keyOf = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
 
-/** いま松明を持っているか（灯り・絵・弾くかの決めが読む）。 */
+/** いま松明を持っているか（灯り・描画・弾くかの決めが読む）。 */
 export function holdsTorch(g: Game, key: string): boolean {
   return g.hands.get(key)?.torch ?? false;
 }

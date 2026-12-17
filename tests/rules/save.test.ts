@@ -1,4 +1,4 @@
-// 保存と読み込み（設計書 §8・§19・§29）：仕組みごとの保存・落ちた跡・直した橋・保存の版（違う版は捨てる）。
+// 保存と読み込み（設計書 §8・§19・§29）：仕組みごとの保存・落ちた跡・直した橋・保存のバージョン（違うバージョンは捨てる）。
 import { describe, expect, test } from 'vitest';
 import { Game, loadSave, SAVE_VERSION } from '../../src/game/game';
 import { SAVE_KEY } from '../../src/game/constants';
@@ -12,7 +12,7 @@ import { newGame, reload, run, teleport, killAll, slayLord, adultOf, campOf } fr
 import { seedWith } from '../helpers/worlds';
 
 describe('保存と読み込み', () => {
-  test('乱数の状態が 0 になった瞬間に保存しても、続きのくじが変わらない', () => {
+  test('乱数の状態が 0 になった瞬間に保存しても、続きの乱数が変わらない', () => {
     const g = newGame();
     // mulberry32 が次の一回でちょうど 32 ビットを一周する所から始める。
     g.rng.state = (-0x6d2b79f5) >>> 0;
@@ -59,7 +59,7 @@ describe('保存と読み込み', () => {
     expect(g2.settlements[camp.id].fallen).toBe(true);
   });
 
-  test('野営地で屍騎士が起き上がった夜は、読み込み直しても覚えている（同じ夜にまた起き上がらない）', () => {
+  test('野営地で屍騎士が起き上がった夜は、読み込み直しても記録が残っている（同じ夜にまた起き上がらない）', () => {
     const g = newGame();
     g.campNight = g.clock.day;
     expect(reload(g).campNight).toBe(g.clock.day);
@@ -121,8 +121,8 @@ describe('保存と読み込み', () => {
   });
 });
 
-describe('保存の版（§29：開発中は古い保存との互換を持たない）', () => {
-  test('保存には、いまの版が書かれる', () => {
+describe('保存のバージョン（§29：開発中は古い保存との互換を持たない）', () => {
+  test('保存には、いまのバージョンが書かれる', () => {
     const g = newGame();
     expect(g.save().version).toBe(SAVE_VERSION);
     g.persist();
@@ -131,7 +131,7 @@ describe('保存の版（§29：開発中は古い保存との互換を持たな
     expect(got.save?.seed).toBe(g.world.seed);
   });
 
-  test('版が違う保存は読まずに捨て、「新しい世界から始める」ことを知らせる', () => {
+  test('バージョンが違う保存は読まずに捨て、「新しい世界から始める」ことを知らせる', () => {
     const g = newGame();
     const old = { ...g.save(), version: SAVE_VERSION - 1 };
     localStorage.setItem(SAVE_KEY, JSON.stringify(old));

@@ -120,7 +120,7 @@ export function hasPerch(g: Game, s: Settlement): boolean {
 
 /** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
 export function stepFoot(g: Game, b: Building): { x: number; y: number } {
-  // 戸口（模型の +y の側の縁の外。柵と同じ向きで置くので、集落の内側）。
+  // 戸口（モデルの +y の側の縁の外。柵と同じ向きで置くので、集落の内側）。
   return standAt(g, b.doorX, b.doorY);
 }
 
@@ -179,9 +179,9 @@ export const VOLLEY = { hold: 70, cover: 60 } as const;
 /** 梯子・石段を登り切る（降り切る）までの秒数。 */
 export const LADDER_TIME = 1.6;
 export const STAIR_TIME = 1.2;
-/** 見張り台の床・石壁の通路の高さ（模型のマス）。src/art/models.ts の WATCHTOWER_DECK と stonewall の通路に合わせる（ゲームの側は描画の側を読み込まないので、写しを持つ）。 */
+/** 見張り台の床・石壁の通路の高さ（モデルのマス）。src/art/models.ts の WATCHTOWER_DECK と stonewall の通路に合わせる（ゲームの側は描画の側を import しないので、コピーを持つ）。 */
 const TOWER_Z = 29, WALL_Z = 15;
-/** 踏み台の床の高さ（模型のマス。src/art/models.ts の FENCESTEP_DECK に合わせる）と、上り下りの秒。 */
+/** 踏み台の床の高さ（モデルのマス。src/art/models.ts の FENCESTEP_DECK に合わせる）と、上り下りの秒。 */
 const STEP_Z = 5;
 export const STEP_TIME = 0.5;
 /**
@@ -225,7 +225,7 @@ export function stairWall(b: Building): boolean {
 
 /** 石段は壁の内へ STAIR_OFF 寄り、壁の真ん中（上の端）から STAIR_LEN だけ下る。 */
 const STAIR_OFF = 4.5 * BUILDING_SCALE, STAIR_LEN = 17 * BUILDING_SCALE;
-/** 石段の内の横の面（壁の線から。石段の模型は幅 3 で、真ん中が STAIR_OFF）。 */
+/** 石段の内の横の面（壁の線から。石段のモデルは幅 3 で、真ん中が STAIR_OFF）。 */
 const STAIR_FACE = 6 * BUILDING_SCALE;
 /** 石段の横の面をよじ登る遅さ（同じ長さを歩くのの何倍か）。 */
 const SCRAMBLE = 2;
@@ -233,7 +233,7 @@ const SCRAMBLE = 2;
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
   const S = BUILDING_SCALE_;
   const ax = Math.cos(b.rot), ay = Math.sin(b.rot);
-  // 模型の +y の向き（輪の内側。柵・石壁は rot が「向き + 90°」で置かれる）。
+  // モデルの +y の向き（輪の内側。柵・石壁は rot が「向き + 90°」で置かれる）。
   const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
   const off = STAIR_OFF, len = STAIR_LEN;
   return {
@@ -349,7 +349,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
 
 /** 登り切って、高い所に立っているか。立っていればその高い所。射る時・襲われる時に使う。 */
 export function perchOf(g: Game, r: Resident): Perch | null {
-  // 立っているかは height.ts の問いと同じ（登り切って、降り始めていない）。
+  // 立っているかは height.ts の判定と同じ（登り切って、降り始めていない）。
   return residentLevel(g, r) === H_PERCH ? g.watchPerch.get(r.id)!.perch : null;
 }
 
@@ -375,7 +375,7 @@ function knots(p: Perch): [number, Pt][] {
 
 /**
  * 高い所に上がっている者の記録（g.watchPerch。住民の ID ごと。主人公も、主人公である住民の ID の所に入る）。
- * 高さ（地上・途中・上）はここから height.ts が答える。保存しない。
+ * 高さ（地上・途中・上）はここから height.ts が返す。保存しない。
  */
 export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean; hero?: true }
 
@@ -549,7 +549,7 @@ export function foeNear(g: Game, x: number, y: number): boolean {
   return false;
 }
 
-/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒、同じ所の叫びとみなす遠さ、集落ごとに覚える叫びの数。 */
+/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒、同じ所の叫びとみなす遠さ、集落ごとに記録する叫びの数。 */
 const CRY_R = 320, CRY_T = 10, CRY_SAME = 60, CRY_MAX = 4;
 
 /**
@@ -558,7 +558,7 @@ const CRY_R = 320, CRY_T = 10, CRY_SAME = 60, CRY_MAX = 4;
  */
 export function cry(g: Game, s: Settlement, x: number, y: number): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
-  // 同じ夜にいくつもの家が襲われることがあるので、叫んだ所をいくつか覚える（同じ所なら新しくする）。
+  // 同じ夜にいくつもの家が襲われることがあるので、叫んだ所をいくつか記録する（同じ所なら新しくする）。
   const list = g.watchCry.get(s.id) ?? [];
   const same = list.find((c) => dist(c.x, c.y, x, y) < CRY_SAME);
   if (same) { same.x = x; same.y = y; same.t = CRY_T; }
@@ -584,9 +584,9 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
   return best && !foeNear(g, post.x, post.y) ? best : null;
 }
 
-/** 叩かれている柵の覚え：柵の場所・建物・寄る所（柵の内側か、届く高い所の登り口）・残りの秒。 */
+/** 叩かれている柵の記録：柵の場所・建物・寄る所（柵の内側か、届く高い所の登り口）・残りの秒。 */
 export interface Struck { x: number; y: number; bid: number; at: { x: number; y: number }; t: number; perch: boolean; recheck: number }
-/** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに覚える数。同じ柵とみなす遠さ。持ち場から寄りに行く遠さ。 */
+/** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに記録する数。同じ柵とみなす遠さ。持ち場から寄りに行く遠さ。 */
 const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40, STRUCK_R = 230;
 
 /**
@@ -598,7 +598,7 @@ export function onStruck(g: Game, b: Building): void {
   if (isGate_(b.type)) return;
   const s = g.settlement(b.sid);
   if (!s || s.fallen || !g.detailed.has(s.id)) return;
-  // 叩かれた夜を柵に覚える（一晩に一度。大工が踏み台を据える所を選ぶ。§36）。
+  // 叩かれた夜を柵に記録する（一晩に一度。大工が踏み台を据える所を選ぶ。§36）。
   if (!g.watchStruckTonight.has(b.id)) { g.watchStruckTonight.add(b.id); b.struckNights = (b.struckNights ?? 0) + 1; }
   const list = g.watchStruck.get(s.id) ?? [];
   let old: Struck | null = null;
@@ -606,7 +606,7 @@ export function onStruck(g: Game, b: Building): void {
     if (c.bid === b.id || Math.hypot(c.x - b.x, c.y - b.y) < STRUCK_SAME) {
       // 寄る所の高い所が壊されていたら、寄る所を決め直す（叩かれ続ける間も、一秒に一度まで）。
       if (c.perch && c.recheck <= 0) { c.recheck = 1; if (!perchAt(g, s, c.at.x, c.at.y)) Object.assign(c, struckSpot(g, s, b)); }
-      // 覚えている柵が壊れたり取り払われたりしていれば、いま叩かれた柵に移す（破れたら警鐘が引き継ぐ）。
+      // 記録している柵が壊れたり取り払われたりしていれば、いま叩かれた柵に移す（破れたら警鐘が引き継ぐ）。
       const cb = g.building(c.bid);
       if (!cb || cb.broken) { c.bid = b.id; c.x = b.x; c.y = b.y; }
       c.t = STRUCK_T;
@@ -614,7 +614,7 @@ export function onStruck(g: Game, b: Building): void {
     }
     if (!old || c.t < old.t) old = c;
   }
-  // 覚えきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、寄る所を求めずに済ませる）。
+  // 記録しきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、寄る所を求めずに済ませる）。
   const full = list.length >= STRUCK_MAX;
   if (full && !(old && old.t < STRUCK_T - 1)) return;
   const e = { x: b.x, y: b.y, bid: b.id, t: STRUCK_T, recheck: 1, ...struckSpot(g, s, b) };
@@ -701,8 +701,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
-  // 叫んだ破れ目を覚え、同じ所かを位置で見分ける：柵・門は近ければ同じ所（隣り合う柵が順に破れても続きとみなし、続きも覚える）、
-  //   家・聖堂は建物そのもの。同じ種類（柵・門・家・聖堂）どうしで比べる。叫ばずに流した破れ目は覚えない（後でまた破られたら叫ぶ）。
+  // 叫んだ破れ目を記録し、同じ所かを位置で見分ける：柵・門は近ければ同じ所（隣り合う柵が順に破れても続きとみなし、続きも記録する）、
+  //   家・聖堂は建物そのもの。同じ種類（柵・門・家・聖堂）どうしで比べる。叫ばずに流した破れ目は記録しない（後でまた破られたら叫ぶ）。
   const told = a.told ?? [];
   const kind = cause ? kindOf(cause) : 'in';
   const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate' ? Math.hypot(t.x - x, t.y - y) < SAME_R : t.bid === cause.id));
@@ -741,7 +741,7 @@ const ALARM_HUSH = 6;
 /** 同じ破れ目とみなす遠さ（隣り合う柵が続けて破れても、同じ所として叫び直さない）。 */
 const SAME_R = 70;
 
-/** 覚えた破れ目（同じ所かを見分ける）。 */
+/** 記録した破れ目（同じ所かを見分ける）。 */
 export type Told = { x: number; y: number; kind: string; bid: number };
 
 /** 叫べる人（主人公・倒れ伏した・獣の姿・獣の夜の後の眠り・匿われている・感染した・追われた人は叫ばない）。 */
@@ -771,7 +771,7 @@ function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlar
   return true;
 }
 
-/** 破られた建物の種類（叫びのくじ袋を分ける）。 */
+/** 破られた建物の種類（叫びのシャッフルバッグを分ける）。 */
 function kindOf(b: Building): string {
   return isGate(b.type) ? 'gate' : isWall(b.type) ? 'wall' : b.type === 'chapel' ? 'chapel' : 'house';
 }
@@ -849,10 +849,10 @@ function dirOf(s: Settlement, x: number, y: number): string {
 }
 
 /**
- * くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界のシードと日と回数から作るくじで混ぜ、
- * 世界の成り行きのくじ（g.rng）は使わない（袋は保存しないので、読み込み直しても世界の流れが変わらないように）。
+ * シャッフルバッグから一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界のシードと日と回数から作る乱数でシャッフルし、
+ * 世界の成り行きの乱数（g.rng）は使わない（袋は保存しないので、読み込み直しても世界の流れが変わらないように）。
  */
-/** くじ袋から一言を引く（同じ言い方が続かないように。§15 の 4）。 */
+/** シャッフルバッグから一言を引く（同じ言い方が続かないように。§15 の 4）。 */
 export function drawLine(g: Game, key: string, list: string[]): string {
   return draw(g, key, list);
 }
@@ -875,7 +875,7 @@ const STARTLE = ['', '', '', 'くそっ、', 'まずい、'];
 
 /**
  * 警鐘を鳴らした人の叫び（§36）：何が起きたか（どこの柵・門か、誰の家か、入り込まれたか）と、言う人の務めで変える。
- * 顔見知りの集落なので、近くの目立つ建物（なければ方角）と家の主の名で言う。言い方はくじ袋で選び、同じ叫びばかりにしない。
+ * 顔見知りの集落なので、近くの目立つ建物（なければ方角）と家の主の名で言う。言い方はシャッフルバッグで選び、同じ叫びばかりにしない。
  */
 function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, b: Building | undefined, again: boolean): string {
   // 二つ目からの破れ目は「も」で言う（「南の柵もやられた！」）。
@@ -934,7 +934,7 @@ export function update(g: Game, dt: number): void {
     const left = list.filter((c) => (c.t -= 0.5) > 0);
     if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
   }
-  // 叩かれなくなった柵と、破られた柵（そこからは警鐘が引き継ぐ）は忘れる。
+  // 叩かれなくなった柵と、破られた柵（そこからは警鐘が引き継ぐ）は記録から消す。
   for (const [id, list] of g.watchStruck) {
     const left = list.filter((c) => { const b = g.building(c.bid); c.recheck -= 0.5; return (c.t -= 0.5) > 0 && !!b && !b.broken && g.detailed.has(id); });
     if (left.length) g.watchStruck.set(id, left); else g.watchStruck.delete(id);
@@ -1022,7 +1022,7 @@ function updateFront(g: Game, s: Settlement): void {
     return;
   }
   if (!f || f.done || left > 0) return;
-  // 押し返した：前線のそばの守り手が声を上げ、持ち場へ戻る（波の番号は覚えておき、残りの者で二度叫ばない）。
+  // 押し返した：前線のそばの守り手が声を上げ、持ち場へ戻る（波の番号は記録しておき、残りの者で二度叫ばない）。
   f.done = true;
   let n = 0;
   for (const r of g.rOf(s)) {
@@ -1065,7 +1065,7 @@ function flankCry(g: Game, s: Settlement, u: Undead): void {
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
   if (!f || f.done || g.sortieOut.has(r.id)) return null; // 打って出た者は前線に持ち場を持たない（§45）
-  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎フレーム建物を見直さない）。
+  // 前線ができてからは同じ所なので、夜番ごとに保持しておく（夜番ごとに毎フレーム建物を見直さない）。
   // 持ち場の並びの元（見張り台の数・破れ目）はフレームごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
   const now = g.clock.day * 1e5 + g.clock.t;
   if (f.shapeAt !== now) {
@@ -1118,13 +1118,13 @@ export function climbsAtFront(g: Game, s: Settlement, r: Resident): boolean {
   return !frontPost(g, s, r) || g.watchFront.get(s.id)?.climber === r.id;
 }
 
-/** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
+/** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を記録する。 */
 export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
   const f = g.watchFront.get(s.id);
   if (f) { f.posts?.clear(); f.climber = undefined; } // 破れ目・石段が変わったので、前線の持ち場を求め直す（§44）
-  // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
+  // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ記録から外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
   if (isWall(b.type)) g.watchBreach.set(s.id, { x: b.x, y: b.y });
@@ -1298,7 +1298,7 @@ export function heroPerchOf(g: Game): Perch | null {
 }
 
 /**
- * 主人公の松明が灯っているか（灯り・屍犬の火への怖れが使う。絵と同じ）。梯子と上では弓か石を持つので灯らない。
+ * 主人公の松明が灯っているか（灯り・屍犬の火への怖れが使う。描画と同じ）。梯子と上では弓か石を持つので灯らない。
  * 石段を歩いて上がる間は、騎士は松明を持ったまま、騎士でない主人公は住民の歩く姿（松明を持たない）。
  */
 export function heroTorchLit(g: Game): boolean {

@@ -5,7 +5,7 @@ import { Drift, EDGE, type Where } from '../../src/render/drift';
 import { riverLooks } from '../../src/render/shore';
 import { newGame } from '../helpers/game';
 
-/** テストから触る、流れている物の中身。 */
+/** テストから参照する、流れている物の中身。 */
 interface Item { ri: number; t: number; off: number; branch: boolean; head: number; vel: number; hold: number; eddy: boolean; cool: number; seed: number; age: number; gone: number }
 
 describe('川を流れてくる物', () => {

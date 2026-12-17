@@ -100,7 +100,7 @@ function segOf(a: number, n: number): number {
  */
 export interface Seg { a: number; r: number; rot: number; side: boolean }
 
-/** 段の線を、区画の形の配列ごとに一度だけ作って覚える（形は囲い足す時に配列ごと替わる）。丸い輪は半径ごとに覚える。 */
+/** 段の線を、区画の形の配列ごとに一度だけ作ってキャッシュする（形は囲い足す時に配列ごと替わる）。丸い輪は半径ごとにキャッシュする。 */
 const lineMemo = new WeakMap<number[], Seg[]>();
 const roundMemo = new Map<number, Seg[]>();
 

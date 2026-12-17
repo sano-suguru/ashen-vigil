@@ -1,5 +1,5 @@
 // 開発用（聖都の試作を見るため）：今の世界に聖都の殻を一つ置く。人も夜襲も動かさない、見た目だけの物。
-// 撮影の道具から `await import('/src/dev/holycity.ts')` で読み込んで使う。ゲームの中からは読み込まない。
+// スクリーンショットのツールから `await import('/src/dev/holycity.ts')` で import して使う。ゲームの中からは import しない。
 import type { Game } from '../game/game';
 import type { Settlement } from '../game/types';
 import { Rng } from '../core/rng';
@@ -41,7 +41,7 @@ function findSpotGap(g: Game, R: number, gap: number): { x: number; y: number } 
   return best;
 }
 
-/** 聖都の殻を置く。置いた所の骨組みを返す。 */
+/** 聖都の殻を置く。置いた所のレイアウトを返す。 */
 export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number }, seed = 7, state: CityState = 'holding'): (CityPlan & { sid: number; gap: number }) | null {
   const spot = at ?? findSpot(g, R);
   if (!spot) return null;
@@ -75,7 +75,7 @@ export function placeHolyCity(g: Game, R: number, at?: { x: number; y: number },
   w.terraces.push(...plan.decks);
   const s: Settlement = { ...g.home, id: g.settlements.length, name: '聖都', x: spot.x, y: spot.y, kind: 'abbey', gates: [], fallen: false, raid: null };
   g.settlements.push(s);
-  // 灯る物（町家・門・塔・祠）は、骨組みの決めた所だけ灯す。火の鉢は持ちこたえる都でも落ちた都でも、聖域の者が絶やさない。
+  // 灯る物（町家・門・塔・祠）は、レイアウトの決めた所だけ灯す。火の鉢は持ちこたえる都でも落ちた都でも、聖域の者が絶やさない。
   const LIT = new Set(['townhouse', 'citygate', 'walltower', 'wayshrine', 'saint']);
   for (const p of plan.pieces) {
     const b = g.addBuilding(s, p.type, p.x, p.y, p.rot, true, undefined, p.variant ?? 0);

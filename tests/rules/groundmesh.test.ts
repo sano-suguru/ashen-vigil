@@ -1,11 +1,11 @@
-// 地面の網（render/groundgl.ts）：平らな区画を扇の三角でまとめる。
+// 地面のメッシュ（render/groundgl.ts）：平らな区画を扇の三角でまとめる。
 import { expect, test } from 'vitest';
 import { fan, flatBlock } from '../../src/render/groundgl';
 import { CHUNK } from '../../src/render/chunk';
 
 const MN = CHUNK / 2 + 1, STRIDE = 8;
 
-test('平らな区画の扇は、区画をすき間も重なりもなく覆い、縁の点を一つも飛ばさない（隣の細かい網とつながる）', () => {
+test('平らな区画の扇は、区画をすき間も重なりもなく覆い、縁の点を一つも飛ばさない（隣の細かいメッシュとつながる）', () => {
   for (const [i0, j0, n] of [[0, 0, 16], [32, 48, 16], [0, 0, MN - 1]]) {
     const ix = new Uint32Array(n * 4 * 3);
     expect(fan(ix, 0, i0, j0, n)).toBe(n * 4 * 3);

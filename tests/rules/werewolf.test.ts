@@ -650,7 +650,7 @@ describe('人狼：治す・追い出す', () => {
     expect(g.home.stock.herb).toBeLessThan(3);
   });
 
-  test('治ったら、正体が知られた印も消える（また呪われても、知られていない所から始まる）', () => {
+  test('治ったら、正体が知られたフラグも消える（また呪われても、知られていない所から始まる）', () => {
     const g = newGame();
     const s0 = g.home;
     const r = adultOf(g, s0)!;

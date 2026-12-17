@@ -299,7 +299,7 @@ describe('水の見た目の値', () => {
 describe('水の流れの動き（§48）', () => {
   const w = newGame(7).world;
   const L = riverLooks(w);
-  // 川の点の、流れの絵の一画素（R・G を -1..1 の流れに戻す）。
+  // 川の点の、流れのテクスチャの 1 ピクセル（R・G を -1..1 の流れに戻す）。
   const texel = (x: number, y: number) => {
     const d = new Uint8ClampedArray(4);
     flowTexel(shoreAt(w, x, y, newShore()), d, 0);
@@ -319,7 +319,7 @@ describe('水の流れの動き（§48）', () => {
     expect(ss).toBeLessThan(0.25);
   });
 
-  test('湖は動かない（流れの絵では水の印だけ。模様のかすかさは仕上げが速さ 0 から決める）', () => {
+  test('湖は動かない（流れのテクスチャでは水の印だけ。模様のかすかさは仕上げが速さ 0 から決める）', () => {
     // 湖は窪みの等高線の形なので、中心が水とは限らない。湖の沖（岸から遠い所）を探す。
     let at = { x: 0, y: 0, e: 0 };
     for (const lk of w.lakes)
@@ -334,7 +334,7 @@ describe('水の流れの動き（§48）', () => {
     expect(t.k).toBe(1);
   });
 
-  test('凍った水は動かさない（流れの絵を焼かない）', () => {
+  test('凍った水は動かさない（流れのテクスチャを焼かない）', () => {
     const p = pts[Math.floor(pts.length / 2)].p, cx = Math.floor(p.x / 256), cy = Math.floor(p.y / 256);
     const bake = (g: Ground) => (g as unknown as { bakeChunk(w: unknown, cx: number, cy: number): { f: unknown } }).bakeChunk(w, cx, cy);
     expect(bake(new Ground(w)).f).not.toBeNull();

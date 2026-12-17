@@ -17,7 +17,7 @@ const npcPresent = npcPresent_;
 
 /**
  * 戸のマスを選ぶ半幅（門の真ん中から、門の向きに）。中心がこの内にあるマスだけが開け閉めされ、外は柵と同じく塞がる。
- * 木の門は二本の門柱の間（模型の x 6〜26、半幅 10）、石の門はアーチの内（模型の x 9〜22、半幅 7）を、
+ * 木の門は二本の門柱の間（モデルの x 6〜26、半幅 10）、石の門はアーチの内（モデルの x 9〜22、半幅 7）を、
  * マスの並びに関わらず細くなりすぎないよう少し広く取る（まっすぐな門で、木は 3 マスほど、石は 2 マス）。
  */
 export const DOOR_HALF: Record<GateType, number> = { palisade_gate: 11, stonewall_gate: 8 };
@@ -35,7 +35,7 @@ export const CALL_AJAR_TIME = 3;
  * open は両開きに開け放つ、ajar は片戸だけを少し開ける。音（audio.ts の gate_*）の長さと揃える。
  */
 export const SWING = { open: { open: 1.5, shut: 1.3 }, ajar: { open: 0.9, shut: 0.7 } };
-/** 少し開けた片戸の振れが、開け放った時の振れのどれだけか（絵の角度 0.62 と 1.45 から）。 */
+/** 少し開けた片戸の振れが、開け放った時の振れのどれだけか（モデルの角度 0.62 と 1.45 から）。 */
 const AJAR_OF_OPEN = 0.43;
 
 /** 門として開け閉めできる（建ち上がっていて、壊れていない）か。 */
@@ -43,11 +43,11 @@ export function workingGate(b: Building | undefined): b is Building {
   return !!b && isGate(b.type) && b.progress >= 1 && !b.broken;
 }
 
-/** 戸が動いている途中の絵の数（開け放つ・少し開ける、それぞれ）。 */
+/** 戸が動いている途中のフレームの数（開け放つ・少し開ける、それぞれ）。 */
 const SWING_FRAMES = GATE_FRAMES;
 
 /**
- * 門の絵の番号：0 閉じている・1 少し開いている（通す間）・2 開いている。
+ * 門のフレームの番号：0 閉じている・1 少し開いている（通す間）・2 開いている。
  * 3 から SWING_FRAMES 枚は開け放つ途中、その後の SWING_FRAMES 枚は片戸を少し開ける途中（戸の振れの小さい順）。
  */
 export function gateLook(g: Game, b: Building): number {
@@ -62,7 +62,7 @@ export function gateLook(g: Game, b: Building): number {
 /** 戸の動き（なければ閉じて止まっている）。 */
 function swingOf(g: Game, b: Building): { kind: 'open' | 'ajar'; t: number } {
   let sw = g.gateSwing.get(b.id);
-  // 覚えのない門は、通れるなら開き切っている。
+  // 記録のない門は、通れるなら開き切っている。
   if (!sw) { sw = { kind: b.open ? 'open' : 'ajar', t: g.gateNavOpen.get(b.id) ? 1 : 0 }; g.gateSwing.set(b.id, sw); }
   return sw;
 }
@@ -148,20 +148,20 @@ export function sync(g: Game, b: Building): void {
   if (sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
 }
 
-/** 歩けるマスを作り直す間：門のマスを覚える（village.ts の rebuildNav から）。 */
+/** 歩けるマスを作り直す間：門のマスを記録する（village.ts の rebuildNav から）。 */
 export function register(g: Game, b: Building, cells: number[]): void {
   if (b.open == null) b.open = !g.night;
   g.gateCells.set(b.id, cells);
 }
 
-/** 作り直す前に、覚えていた門のマスを忘れる（壊れた・取り払った門を残さない）。 */
+/** 作り直す前に、記録していた門のマスを消す（壊れた・取り払った門を残さない）。 */
 export function forgetCells(g: Game): void {
   g.gateCells.clear();
 }
 
 /**
  * 作り直した後：門のマスを今の開け閉めの状態で書く（後から隣の柵に上書きされたマスは柵のまま）。
- * もう門でなくなった物の覚えを消し、閉め待ちの門を合わせる。
+ * もう門でなくなった物の記録を消し、閉め待ちの門を合わせる。
  */
 export function afterRebuild(g: Game): void {
   const w = g.world;
@@ -169,13 +169,13 @@ export function afterRebuild(g: Game): void {
     const own = cells.filter((k) => w.navOwner[k] === id);
     g.gateCells.set(id, own);
     const b = g.building(id)!;
-    // 覚えのない門（読み込み直した・直した・建ち上がった）を閉じて書く時、門の中に誰かいれば開けて書き、
+    // 記録のない門（読み込み直した・直した・建ち上がった）を閉じて書く時、門の中に誰かいれば開けて書き、
     // 出てから閉める（下の sync が閉め待ちにする）。
     let open = g.gateNavOpen.get(id) ?? wantOpen(g, b);
     if (!open && !g.gateNavOpen.has(id) && occupied(g, own)) open = true;
     g.gateNavOpen.set(id, open);
     for (const k of own) w.nav[k] = open ? N_FREE : N_GATE;
-    // 覚えのない開いた門（読み込み直した）は、戸も開き切っている。
+    // 記録のない開いた門（読み込み直した）は、戸も開き切っている。
     if (open && !g.gateSwing.has(id)) g.gateSwing.set(id, { kind: b.open ? 'open' : 'ajar', t: 1 });
   }
   for (const id of [...g.gateNavOpen.keys()]) if (!g.gateCells.has(id)) g.gateNavOpen.delete(id);
@@ -222,7 +222,7 @@ export function called(g: Game, b: Building): boolean {
 /**
  * 閉じた門に突き当たった（住民・旅人・NPC の騎士。毎フレーム呼ぶ）。見張り（いなければ誰か）が閂を外し、少しだけ開けて通す。
  * 集落に生きている住民が一人もいなければ、開ける者はいない。
- * 何人が同時に突き当たっても待つ時間は同じ（このフレームに突き当たったことだけを覚え、待った時間は update が足す）。
+ * 何人が同時に突き当たっても待つ時間は同じ（このフレームに突き当たったことだけを記録し、待った時間は update が足す）。
  * sally（打って出る者の立つ所）が門の内側で、門のすぐ外に群れがいれば開けない。少し開けた間に群れがまとめて入り、守りの数で
  * 勝っている夜でも柵の内で人が斬られる。出たい者は柵の内で待ち、群れが入るか散るのを待つ。
  */
@@ -290,7 +290,7 @@ export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number
 
 /** 毎フレーム：突き当たられた門を開ける・少し開けた門を閉める・閉め待ちの門を閉める。 */
 export function update(g: Game, dt: number): void {
-  // 前のフレームに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待ちを忘れる。
+  // 前のフレームに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待った時間を消す。
   for (const id of [...g.gateKnock.keys()]) if (!g.gateKnocked.has(id)) g.gateKnock.delete(id);
   for (const id of g.gateKnocked) {
     const b = g.building(id);

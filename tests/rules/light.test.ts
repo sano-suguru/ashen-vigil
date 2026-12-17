@@ -62,7 +62,7 @@ describe('祈りと浄めの灯り', () => {
     expect(glass.some((o) => o.color![2] > o.color![0])).toBe(true);
   });
 
-  test('聖都の大聖堂は、夜に尖頭窓ごとに色ガラスが光る（灯る所は模型の色ガラスの上。死霊は弱らない）', () => {
+  test('聖都の大聖堂は、夜に尖頭窓ごとに色ガラスが光る（灯る所はモデルの色ガラスの上。死霊は弱らない）', () => {
     const g = newGame();
     emptyWorld(g, true);
     jumpToDusk(g);
@@ -85,7 +85,7 @@ describe('祈りと浄めの灯り', () => {
     }
   });
 
-  test('持ちこたえる聖都の小さな灯り（門・見張りの塔・祠・参道の像・町家）は、模型の灯の上に灯り、死霊は弱らない。灯らない物には灯らない', () => {
+  test('持ちこたえる聖都の小さな灯り（門・見張りの塔・祠・参道の像・町家）は、モデルの灯の上に灯り、死霊は弱らない。灯らない物には灯らない', () => {
     const g = newGame();
     emptyWorld(g, true);
     jumpToDusk(g);
@@ -96,7 +96,7 @@ describe('祈りと浄めの灯り', () => {
     // 辺りにもとからある灯り（場所の祭壇など）は数えない。
     const before = new Set(fresh(g).map((o) => `${o.x},${o.y}`));
     types.forEach(([type, v, n], i) => {
-      // 向きを変えて、模型の所から世界の所への写しも確かめる。
+      // 向きを変えて、モデルの所から世界の所への変換も確かめる。
       const b = g.addBuilding(g.home, type, x0 + (i % 4) * 160, y0 + Math.floor(i / 4) * 160, i * 0.7, true, undefined, v);
       const md = buildModel(type, v);
       const mine = () => fresh(g).filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < 70 && !o.hero && !before.has(`${o.x},${o.y}`));
@@ -122,7 +122,7 @@ describe('祈りと浄めの灯り', () => {
     const s = g.world.sites.find((o) => o.kind === 'ruin' && o.source)!;
     g.body.x = s.sourceX + 100; g.body.y = s.sourceY;
     expect(fresh(g).find((o) => o.x === s.sourceX && o.y === s.sourceY)).toBeUndefined();
-    // 遊んでいる間に落ちた集落の聖堂の跡は建物として描き、模型を明るく見せないので、丸い光を残す。
+    // 遊んでいる間に落ちた集落の聖堂の跡は建物として描き、モデルを明るく見せないので、丸い光を残す。
     const ch = g.world.addSite('ruin', '跡', altar.x, altar.y + 600, 0, new Rng(1), { x: altar.x, y: altar.y + 600, core: 'chapel', cause: 'horde' });
     g.siteState[ch.id] = { ...g.siteState[altar.id], miasma: 80, calming: false };
     g.body.x = ch.sourceX + 100; g.body.y = ch.sourceY;
@@ -164,7 +164,7 @@ describe('見張り台の火籠', () => {
     expect(lit()).toBe(false);
   });
 
-  test('火は台の床ではなく、角の柱の先の火籠から上がる（模型の一つ目の灯りと表が同じ）', () => {
+  test('火は台の床ではなく、角の柱の先の火籠から上がる（モデルの一つ目の灯りと表が同じ）', () => {
     const m = buildModel('watchtower', 0);
     expect([m.lights[0].x, m.lights[0].y, m.lights[0].z]).toEqual([...MODEL_DATA.watchtower.light!]);
     // 台の真ん中から外れ、胸壁より高い。
@@ -184,7 +184,7 @@ describe('見張り台の火籠', () => {
 });
 
 describe('鍛冶場の炉の灯り', () => {
-  test('どの段の模型も、炉の火（一つ目の灯り）と大きさが表と同じ（表は一つ目の型から作る）', () => {
+  test('どの段のモデルも、炉の火（一つ目の灯り）と大きさが表と同じ（表は一つ目の型から作る）', () => {
     for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
       const m = buildModel('smithy', v);
       expect([m.w, m.d], `${v}`).toEqual([...MODEL_DATA.smithy.size]);
@@ -220,7 +220,7 @@ describe('鍛冶場の炉の灯り', () => {
 });
 
 describe('灯りの消えない礼拝堂', () => {
-  test('灯塔の灯と窓は模型の灯とガラスの所で光り、死霊を弱らせるのは礼拝堂を包む灯り一つ', () => {
+  test('灯塔の灯と窓はモデルの灯とガラスの所で光り、死霊を弱らせるのは礼拝堂を包む灯り一つ', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'special')!;
     s.special = 'lamp';
@@ -235,7 +235,7 @@ describe('灯りの消えない礼拝堂', () => {
     const toModel = (o: { x: number; y: number; z: number }) => [Math.floor((o.x - s.x) / k + L.size[0] / 2), Math.floor((o.y - s.y) / k + L.size[1] / 2), Math.floor(o.z / k)];
     const isGlass = (v: number) => LAMP_GLASS.some((c) => Math.abs(((v >> 8) & 255) - ((c >> 8) & 255)) < 40 && ((v >> 16) & 255) > ((v & 255) + 40));
     const ls = near().filter((o) => o.night);
-    // 芯を光らせる灯塔の灯は、模型の灯の上にあり、身廊の屋根より高い。
+    // 芯を光らせる灯塔の灯は、モデルの灯の上にあり、身廊の屋根より高い。
     const cores = ls.filter((o) => o.core);
     expect(cores).toHaveLength(1);
     const [cx, cy, cz] = toModel(cores[0]);
@@ -305,9 +305,9 @@ describe('灯りの消えない礼拝堂の灯塔', () => {
   });
 });
 
-describe('灯りの一覧の作り置き', () => {
-  test('作り置きはゲームごと：ほかのゲームが進んでも、自分の一覧は作り直さない（一つで進めた時と同じ道筋になる）', () => {
-    // 以前は作り置きと作り直す刻みをモジュールが一つだけ持ち、二つのゲームを交互に進めると互いの一覧を捨て合っていた。
+describe('灯りの一覧のキャッシュ', () => {
+  test('キャッシュはゲームごと：ほかのゲームが進んでも、自分の一覧は作り直さない（一つで進めた時と同じ道筋になる）', () => {
+    // 以前はキャッシュと作り直す刻みをモジュールが一つだけ持ち、二つのゲームを交互に進めると互いの一覧を捨て合っていた。
     const a = newGame(), b = newGame();
     const mine = lightSources(a, true);
     nextLightFrame(b, true);
@@ -350,7 +350,7 @@ describe('人の住む家の窓の灯り（§10）', () => {
     }
   });
 
-  test('表の部屋の灯る窓は、どの家もどこかの向きから軒に隠れずに見え、灯るガラスの型は焼いた絵の下の行に並ぶ', () => {
+  test('表の部屋の灯る窓は、どの家もどこかの向きから軒に隠れずに見え、灯るガラスの型は焼いた画像の下の行に並ぶ', () => {
     // node には ImageData がないので、焼く間だけ形だけの物を置く。
     const G = globalThis as { ImageData?: unknown };
     const had = G.ImageData;
@@ -366,7 +366,7 @@ describe('人の住む家の窓の灯り（§10）', () => {
           const c32 = new Uint32Array(px.color.data.buffer);
           let below = px.H;
           for (const p of px.panes ?? []) {
-            // 絵の下に一行あけて、重ならずに並び、色の絵の中に収まる。
+            // 画像の下に一行あけて、重ならずに並び、色の画像の中に収まる。
             expect(p.row, `${v}`).toBeGreaterThan(below);
             below = p.row + p.h;
             expect(below, `${v}`).toBeLessThanOrEqual(px.color.height);

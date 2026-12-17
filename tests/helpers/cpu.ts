@@ -13,7 +13,7 @@ export function cpuMs(): number {
 
 /**
  * 測った負荷を、LOAD_REPORT の指すファイルに表の一行として足す。指していなければ（手元では）何もしない。
- * 通ったテストは値を出さないので、CI の機械で上限までどれだけ余裕があるかを、ここで見る（.github/workflows/check.yml が並べ替えて要約に出す）。
+ * 通ったテストは値を出さないので、CI のマシンで上限までどれだけ余裕があるかを、ここで見る（.github/workflows/check.yml が並べ替えて要約に出す）。
  */
 export function recordLoad(label: string, value: number, limit: number): void {
   const file = process.env.LOAD_REPORT;

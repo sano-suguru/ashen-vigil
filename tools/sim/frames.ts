@@ -7,7 +7,7 @@
 // 同じ流れを 2 回流し、2 回とも --ms を超えた歩だけを数える（このマシンの揺れで一度だけ重かった歩を外す）。
 // 歩ごとに、ゲームの各仕組みの時間（開発時の ?prof と同じ区切り。Game.timing）の重い順も出す。2 回のうち軽かった方の値。
 // 最後の「終わりの状態」は、生き残り・討った数・屍者と住民の位置・乱数から作った値で、前後を比べて成り行きが変わっていないかを見る。
-// 時間はマシンと、その時の揺れで変わるので、通る・通らないはない。前後を比べる時は同じマシンで続けて流す。
+// 時間はマシンと、その時の揺れで変わるので、合否は判定しない。前後を比べる時は同じマシンで続けて流す。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
 import type { BodyInput } from '../../src/game/body';
@@ -45,7 +45,7 @@ interface Heavy { ms: number; day: number; t: number; night: boolean; parts: [st
 /** 1 回流して、--ms を超えた歩（歩の番号ごと）と、全部の歩の時間と、終わりの状態を返す。 */
 function runOnce(): { heavy: Map<number, Heavy>; times: Float64Array; end: string } {
   const g = new Game(seed, undefined, gameOpts);
-  // Game.timing に受け手を差して、区切りごとの時間を取る（計測の仕組みはそのまま）。
+  // Game.timing にコールバックを差し込んで、区切りごとの時間を取る（計測の仕組みはそのまま）。
   let last = 0;
   const parts: [string, number][] = [];
   g.timing = {

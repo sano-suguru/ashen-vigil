@@ -1,6 +1,6 @@
-// 坂に立つ柵・石壁・柵の踏み台を、長さの向きに切って、切れごとにその所の地面に立てる（art/models.ts の cutPiece・模型の wallpiece）。
+// 坂に立つ柵・石壁・柵の踏み台を、長さの向きに切って、切れごとにその所の地面に立てる（art/models.ts の cutPiece・モデルの wallpiece）。
 // 石壁の内側の石段は地面でなく隣の壁の切れの高さに立て、石段と通路の上の者もその高さに描く（stairParts・onWallZ）。
-// 一枚の絵は足元の一点の高さに描くので、坂の上では高い側の端が手前の地面に沈み、一直線に切り落とされて見えた。
+// 一枚のスプライトは足元の一点の高さに描くので、坂の上では高い側の端が手前の地面に沈み、一直線に切り落とされて見えた。
 // 輪に沿って長く続く物なので、家のように土台にならすと、輪に沿って段と土手が続いてしまう。
 import { PIECE_BASES, PIECE_COUNTS, MODEL_W, pieceSpan, pieceRange, pieceVariant, type PieceBase, type ModelName } from '../art/models';
 import type { BuildingType } from '../game/types';
@@ -11,7 +11,7 @@ export const PIECE_RISE = 4;
 // 土台を選ぶループ（lift.ts の padsKey）から毎フレーム建物の数だけ呼ばれるので、import した値をローカル変数にコピーしておく。
 const BASES: ReadonlySet<string> = new Set(PIECE_BASES);
 
-/** 長さの向きに切って立てる物か。門は開け閉めの絵の柱と戸がずれるので切らず、土台にならす。 */
+/** 長さの向きに切って立てる物か。門は開け閉めのスプライトの柱と戸がずれるので切らず、土台にならす。 */
 export function pieceBase(t: BuildingType): PieceBase | null {
   return BASES.has(t) ? (t as PieceBase) : null;
 }
@@ -20,7 +20,7 @@ export function pieceBase(t: BuildingType): PieceBase | null {
 export type Pieces = { n: number; at: { x: number; y: number }[]; tight: { x: number; y: number }[] };
 
 /**
- * base を (x, y) に向き rot で立てる時の、模型の幅 w（ボクセル）の物を切る数と、切れの真ん中。lift は地面の見た目の高さ。
+ * base を (x, y) に向き rot で立てる時の、モデルの幅 w（ボクセル）の物を切る数と、切れの真ん中。lift は地面の見た目の高さ。
  * 物の端から端までの地面の高さの差から、どの切れの中でも差が PIECE_RISE に収まる数を選ぶ（平らな所では切らない。
  * 選べる数で収まらない急な坂では、いちばん細かく切る）。
  */
@@ -98,7 +98,7 @@ const STAIR_STEP = 2;
 /**
  * 杭と縄の一辺（真ん中 (x, y)・向き rot・長さ len）を、坂では短い辺に分ける数。どの短い辺の中でも地面の高さの差が PIECE_RISE に
  * 収まる、いちばん少ない数（短い辺の長さが ROPE_MIN を切るほどの急な坂では、そこで止める）。分けた辺は、それぞれの真ん中の地面に描く。
- * 縄の模型は辺の長さに合わせて組むので、柵と違って模型を切らずに、短い辺として組み直す。
+ * 縄のモデルは辺の長さに合わせて組むので、柵と違ってモデルを切らずに、短い辺として組み直す。
  */
 export function ropeSplit(lift: (x: number, y: number) => number, x: number, y: number, rot: number, len: number): number {
   const c = Math.cos(rot), s = Math.sin(rot), m = Math.max(1, Math.ceil(len / 2.5));

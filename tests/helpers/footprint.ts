@@ -1,5 +1,5 @@
-// 模型の上から見た形（足あと）の表を、模型から作る（src/game/footprint.ts）。
-// テスト（tests/rules/footprint.test.ts）が表と見比べ、道具（npm run gen:footprints）が表を書き直す。
+// モデルの上から見た形（足あと）の表を、モデルから作る（src/game/footprint.ts）。
+// テスト（tests/rules/footprint.test.ts）が表と見比べ、ツール（npm run gen:footprints）が表を書き直す。
 import { buildModel, MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { footSources, FOOT_MIN_H } from '../../src/game/footprint';
 import { BUILD_DEFS, BODY_MIN_Z, isWall } from '../../src/game/buildings';
@@ -7,7 +7,7 @@ import type { BuildingType } from '../../src/game/types';
 
 export type FootRow = [number, number, number, string];
 
-/** 模型（いくつかの型なら重ねた形）から、膝より高い柱のビット列を作る。型の大きさが揃わなければ null。 */
+/** モデル（いくつかの型なら重ねた形）から、膝より高い柱のビット列を作る。型の大きさが揃わなければ null。 */
 export function fromModel(model: string, variants: number[], s: number): FootRow | null {
   const ms = variants.map((v) => buildModel(model as ModelName, v));
   const w = ms[0].w, d = ms[0].d;
@@ -40,7 +40,7 @@ export interface ModelRow {
   light?: [number, number, number];
 }
 
-/** 模型の幅・奥行きと、高さ BODY_MIN_Z 段より上にある物の外枠（模型のマス。x1・y1 は含まない）。 */
+/** モデルの幅・奥行きと、高さ BODY_MIN_Z 段より上にある物の外枠（モデルのマス。x1・y1 は含まない）。 */
 function bodyBox(model: ModelName, v: number): [number, number, number, number, number, number] {
   const m = buildModel(model, v);
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
@@ -52,9 +52,9 @@ function bodyBox(model: ModelName, v: number): [number, number, number, number, 
 }
 
 /**
- * 建物の模型ごとの大きさ・体・灯りの表（src/game/buildings.ts・light.ts が読む）。
- * 大きさは一つ目の型の模型の幅と奥行き。体は家は型ごと（型ごとに模型の大きさも持つ）、ほかは型を通して重ねた外枠を一つ（柵・門と歩ける建物は持たない）。
- * 灯りは一つ目の型の一つ目の灯りの位置（模型のマスの座標）。
+ * 建物のモデルごとの大きさ・体・灯りの表（src/game/buildings.ts・light.ts が読む）。
+ * 大きさは一つ目の型のモデルの幅と奥行き。体は家は型ごと（型ごとにモデルの大きさも持つ）、ほかは型を通して重ねた外枠を一つ（柵・門と歩ける建物は持たない）。
+ * 灯りは一つ目の型の一つ目の灯りの位置（モデルのマスの座標）。
  */
 export function modelTable(): Record<string, ModelRow> {
   const out: Record<string, ModelRow> = {};

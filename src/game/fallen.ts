@@ -61,7 +61,7 @@ function place(g: Game, rng: Rng, s: Settlement, type: BuildingType, x: number, 
 
 /**
  * 落ちた町の跡を置く。集落を開く時に決まった所に建つ物・最初の畑・墓地を置いた後に呼ぶ（それらの置き場を塞がない）。
- * 置き場は集落の世界のくじと別のくじで決め、ほかの成り行きを変えない。
+ * 置き場は集落の世界の乱数と別の乱数で決め、ほかの成り行きを変えない。
  */
 export function layFallenTown(g: Game, s: Settlement): void {
   const rng = new Rng(g.world.seed ^ 0x6fa11e);

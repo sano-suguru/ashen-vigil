@@ -1,8 +1,8 @@
-// 負荷の記録（設計書 §43。開発者に送る記録の一つ）。重かったフレーム（HEAVY_MS 超え）の様子と、ふだんのフレームの時間の分布を手元に溜める。
-// 送るのは、描画の各段とゲームの各仕組みの時間・その時の状況（夜か・休む早送りか・直前にカメラを回したか…）・画面と GPU だけ。
+// 負荷の記録（設計書 §43。開発者に送る記録の一つ）。重かったフレーム（HEAVY_MS 超え）の様子と、ふだんのフレームの時間の分布をメモリに溜める。
+// 送るのは、描画の各段とゲームの各システムの時間・その時の状況（夜か・休む早送りか・直前にカメラを回したか…）・画面と GPU だけ。
 // 名前や遊んだ内容（人物・世界の中身）は送らない。
-// 毎フレーム走るので軽くする：重くないフレームは、分布の数を一つ足すだけ。重いフレームだけ、区切りの値を写す。
-// 画面（document・navigator）には触れない（node のテストでも動かせる）。送るのは src/report が、take() で取り出して。
+// 毎フレーム走るので軽くする：重くないフレームは、分布の数を一つ足すだけ。重いフレームだけ、区切りの値をコピーする。
+// ブラウザ API（document・navigator）にはアクセスしない（node のテストでも動かせる）。送るのは src/report が、take() で取り出して。
 
 import { FrameMarks } from '../render/prof';
 
@@ -10,7 +10,7 @@ import { FrameMarks } from '../render/prof';
 export const HEAVY_MS = 40;
 /** これより長い間は、タブを隠した・止めたなどで、負荷ではない。数えない（ms）。 */
 const IGNORE_MS = 5000;
-/** ふだんのフレームの時間の分布の区切り（ms。最後の区切りより長いものは、最後の箱）。 */
+/** ふだんのフレームの時間の分布の区切り（ms。最後の区切りより長いものは、最後のバケット）。 */
 export const BUCKETS = [12, 17, 20, 25, 33, 40, 50, 67, 100, 200] as const;
 /** 一度に送る重いフレームの数の上限（多い時は、間の長いほうを残す）。Worker の受け付ける数と同じにしておく。 */
 export const MAX_FRAMES = 40;
@@ -43,14 +43,14 @@ export interface HeavyFrame extends FrameCtx {
   game: [string, number][];
 }
 
-/** 一度に送る形（送る記録の perf の欄）。Worker（worker/index.ts の writePerf）と合わせる。 */
+/** 一度に送るデータの形式（送る記録の perf フィールド）。Worker（worker/index.ts の writePerf）と合わせる。 */
 export interface PerfPart {
   gpu: string;
   fx: string;
   w: number;
   h: number;
   dpr: number;
-  /** BUCKETS の箱ごとの、フレームの数。 */
+  /** BUCKETS のバケットごとの、フレームの数。 */
   hist: number[];
   frames: HeavyFrame[];
   /** 数の上限で捨てた重いフレームの数。 */
@@ -58,7 +58,7 @@ export interface PerfPart {
 }
 
 export interface PerfEnv {
-  /** 取り出す時の画面と GPU（取り出すたびに読む。途中で効果の段階や窓の大きさが変わる）。 */
+  /** 取り出す時の画面と GPU（取り出すたびに読む。途中でエフェクトの段階やウィンドウの大きさが変わる）。 */
   screen(): { gpu: string; fx: string; w: number; h: number; dpr: number };
   now(): number;
 }
@@ -81,7 +81,7 @@ export class PerfRecorder {
     this.t0 = env.now();
   }
 
-  /** フレームの初め（requestAnimationFrame の時刻）。前のフレームが重ければ、その中身を写す。 */
+  /** フレームの初め（requestAnimationFrame の時刻）。前のフレームが重ければ、その中身をコピーする。 */
   frameStart(now: number): void {
     const gap = now - this.prevStart;
     if (this.prevStart && this.prevCtx && gap > 0 && gap < IGNORE_MS) {

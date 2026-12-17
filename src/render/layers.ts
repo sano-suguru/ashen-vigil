@@ -1,7 +1,7 @@
 import { MaskPath, Coverage } from './coverage';
 import { Tile } from './atlas';
 import { Scene, type Quads, figureShader } from './scene';
-// 仕上げに渡す絵は、場面を上下反転せずに送った時と同じく左上を (0,0) とする。
+// 仕上げに渡すテクスチャは、シーンを上下反転せずに送った時と同じく左上を (0,0) とする。
 import { program } from './gl';
 import type { Target } from './post';
 import type { Baked } from './stack';
@@ -24,7 +24,7 @@ function clear(gl: WebGL2RenderingContext, out: Target, r = 0, b = 0, a = 0): vo
 const CORNER = 'vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);';
 
 // 火の粉・蛾・煙の照り返しなどの四角と、火の芯の丸いグラデーション。
-// 粒は順に上から重ね、最後の drawGlows の分だけ足す。
+// パーティクルは順に上から重ね、最後の drawGlows の分だけ足す。
 export class Emission {
   private readonly prog;
   private readonly vao;
@@ -54,7 +54,7 @@ export class Emission {
         vec2 p = gl_FragCoord.xy;
         vec4 v = c;
         if (e.a < 0.) {
-          // 四角が画素を覆う面積。煙のマスはあらかじめ画素に揃えてある。
+          // 四角がピクセルを覆う面積。煙のマスはあらかじめピクセルに揃えてある。
           vec2 cover = min(rect.zw, p + .5) - max(rect.xy, p - .5);
           v.a *= cover.x * cover.y;
         } else {
@@ -123,10 +123,10 @@ const IMAGE = `
     gl_Position = vec4(p / size * 2. - 1., 0., 1.);
   }`;
 
-// 人物の向きは一定。印を付けない土、這い出す死者の目、体にも印を付ける死者を区別する。
+// 人物の向きは一定。フラグを立てない土、這い出す死者の目、体にもフラグを立てる死者を区別する。
 const MARK = { person: 1, plain: 2, eyes: 3, dead: 4 };
 
-/** 面の向きと穢れの元の形。手前の物で形を抜くため、どちらも場面の順に描く。 */
+/** 面の向きと穢れの元の形。手前の物で形を抜くため、どちらもシーンの順に描く。 */
 export class Surfaces {
   private readonly prog;
   private readonly vao;
@@ -162,7 +162,7 @@ export class Surfaces {
       uniform vec2 shear;
       out vec4 color;
       void main() {
-        // 四角の頂点が画素の端に丸められても、絵の中の点は場面と同じ座標で選ぶ。
+        // 四角の頂点がピクセルの端に丸められても、テクスチャの中の点はシーンと同じ座標で選ぶ。
         vec2 p = gl_FragCoord.xy;
         p.x -= shear.x * p.y + shear.y;
         vec2 local = mark > 0 ? (p - box.xy) * part.zw / box.zw : ((p - box.xy) / box.zw) * part.zw;
@@ -171,7 +171,7 @@ export class Surfaces {
           if (a == 0.) discard;
           color = vec4(a);
         } else color = vec4(1.);
-        // 主人公の形に抜く時は、先に場面の画素に合わせてから面の向きの大きさに縮める。
+        // 主人公の形に抜く時は、先にシーンのピクセルに合わせてから面の向きの大きさに縮める。
         if (hole) {
           vec2 at = floor(p / scale);
           float a = texelFetch(cut, ivec2(at - floor(box.xy / scale)), 0).a;
@@ -184,7 +184,7 @@ export class Surfaces {
           vec2 uv = part.xy + clamp(local, vec2(.5), part.zw - .5);
           v = texture(img, uv / vec2(textureSize(img, 0)));
         } else {
-          // 境目では人物の絵の左上を選ぶ。ページ内の位置を足す前に丸め、隣の絵を拾わない。
+          // 境目では人物のスプライトの左上を選ぶ。ページ内の位置を足す前に丸め、隣のスプライトを拾わない。
           vec2 pt = mark > 0 || hole ? ceil(local) - 1. : floor(local);
           v = texelFetch(img, ivec2(part.xy + clamp(pt, vec2(0.), part.zw - 1.)), 0);
         }
@@ -249,11 +249,11 @@ export class Surfaces {
 
   flush(): void { this.batch.flush(); }
 
-  /** 元絵はページから読む。人物の印は色の絵の透明度から取る。 */
+  /** 元画像はページから読む。人物のフラグは色のテクスチャのアルファから取る。 */
   draw(src: Tile | Baked | Target, x: number, y: number, w: number, h: number,
        mode: 'normal' | 'mark' | 'erase', mark: keyof typeof MARK = 'person', alpha = 1, hole?: Target): void {
     const gl = this.gl, p = this.prog, k = this.scale;
-    // 切り抜きのない面は場面と同じ四角でまとめる。別の層の消し込みは順番を妨げない。
+    // 切り抜きのない面はシーンと同じ四角でまとめる。別のレイヤーの消し込みは順番を妨げない。
     if (mode === 'normal') {
       if (!hole && !this.clips.length && !('fb' in src)) {
         const c = this.batch;
@@ -283,7 +283,7 @@ export class Surfaces {
     gl.uniform1i(gl.getUniformLocation(p, 'mark'), src instanceof Tile ? MARK[mark] : 0);
     gl.uniform1i(gl.getUniformLocation(p, 'smoothEdge'), +(mode !== 'normal'));
     gl.uniform1i(gl.getUniformLocation(p, 'hole'), +!!hole);
-    // 切り抜かない時は二番目の読み口を参照しない。前の処理が描き先のテクスチャを残していることがある。
+    // 切り抜かない時は二番目のテクスチャユニットを参照しない。前の処理が描画先のテクスチャを残していることがある。
     gl.uniform1i(gl.getUniformLocation(p, 'cut'), hole ? 2 : 0);
     if (hole) {
       gl.activeTexture(gl.TEXTURE2);
@@ -299,7 +299,7 @@ export class Surfaces {
       this.maskData.begin(W, H);
       const m = { a: k, b: 0, c: 0, d: k, e: 0, f: 0 };
       for (const path of this.clips) this.maskData.clip(path, m, ox, oy);
-      // 切り口の内側でも、風で傾けた元絵の四角の外は塗らない。
+      // 切り口の内側でも、風で傾けた元画像の四角の外は塗らない。
       const box = new MaskPath();
       box.rect(x, y, w, h);
       this.maskData.clip(box, { ...m, c: -this.lean * k, e: this.lean * this.base * k }, ox, oy);

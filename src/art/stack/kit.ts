@@ -1,5 +1,5 @@
 import { figures, type Tile } from '../../render/atlas';
-// 人物を積み重ねで作るための共通の道具（屍者の試し zombie2.ts で決めたやり方を、どの人物にも使えるようにした物）。
+// 人物を積み重ねで作るための共通のヘルパー（屍者の試し zombie2.ts で決めたやり方を、どの人物にも使えるようにした物）。
 //
 // 立体：ワールドの単位で組む（1 単位＝r ボクセル）。x は東、y は南、z は上。正面は +y（角度 0 でこちらを向く）。
 //       こちらを向いた時、人物の右手は画面の左、つまり -x の側になる。
@@ -28,7 +28,7 @@ export interface Mat {
   r: Ramp;
   /** 光の当たり方によらない色（目・暗い穴）。 */
   flat?: number;
-  /** 光る（目など）。焼いた絵では透けぐあいを GLOW_ALPHA にして印を付け、描く側が死者の絵で夜に光らせる（設計書 §58）。 */
+  /** 光る（目など）。焼いた画像ではアルファを GLOW_ALPHA にしてフラグにし、描く側が死者の画像で夜に光らせる（設計書 §58）。 */
   glow?: boolean;
   /** 半ば透ける（市松の網目で描く。振りの軌跡など）。 */
   dither?: boolean;
@@ -58,7 +58,7 @@ export class Model {
 
   /**
    * lo..hi の範囲のボクセルの中心（ワールドの単位）で test を呼び、返った素材を置く。
-   * 0 は何もしない、-1 は消す。thin の物は、画素の中心で外れても掛かっていれば描く（指・刃など）。
+   * 0 は何もしない、-1 は消す。thin の物は、ピクセルの中心で外れても掛かっていれば描く（指・刃など）。
    */
   fill(part: Part, lo: V3, hi: V3, test: (x: number, y: number, z: number) => number, thin = false): void {
     const r = this.r, c = this.c;
@@ -108,9 +108,9 @@ export class Model {
     });
   }
   /**
-   * 目鼻：立体の表面にも塗り、点としても覚えておく（見えている向きなら必ず 1 画素置く）。
-   * 表面は n の向きから探す。paint を false にすると表面には塗らず、焼く時に置き直す 1 画素だけにする
-   * （塗ったボクセルは向きと隠れの判定を通らないので、後ろから見えたり、置き直す画素と並んで目が二つに割れたりする）。
+   * 目鼻：立体の表面にも塗り、点としても保持する（見えている向きなら必ず 1 ピクセル置く）。
+   * 表面は n の向きから探す。paint を false にすると表面には塗らず、焼く時に置き直す 1 ピクセルだけにする
+   * （塗ったボクセルは向きと隠れの判定を通らないので、後ろから見えたり、置き直すピクセルと並んで目が二つに割れたりする）。
    */
   feature(p: V3, n: V3, mat: number, paint = true): void {
     this.features.push({ p, n, mat });
@@ -199,7 +199,7 @@ export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t,
 
 export interface Baked { tile: Tile; ax: number; ay: number; ppu: number }
 const bcache = new Map<string, Baked>();
-/** 焼いた絵を覚えておく数（ゲームでは 16 方向 × 姿 × 人物の種類ぶん要る）。 */
+/** 焼いた画像をキャッシュする数（ゲームでは 16 方向 × 姿 × 人物の種類ぶん要る）。 */
 const MAX_BAKED = 3000;
 export function clearBakes(): void { bcache.clear(); }
 
@@ -243,7 +243,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
         lit[at] = rgba(def.r[i]);
       }
 
-  // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも覚えておく。
+  // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも記録する。
   const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
   const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
   for (let z = 0; z < m.h; z++) {
@@ -256,7 +256,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
           const at = m.idx(mx, my, z);
           return m.mat[at] ? at : -1;
         };
-        // 縦は SQ（0.5）でつぶれるので、1 画素の行に奥行きのボクセルが 2 列入る。2 点で拾い、手前の方を取る
+        // 縦は SQ（0.5）でつぶれるので、1 ピクセルの行に奥行きのボクセルが 2 列入る。2 点で拾い、手前の方を取る
         // （1 点だけだと、奥行き 1 ボクセルの薄い物（陣羽織など）が、角度によって丸ごと消える）。
         let at = look(0.5, 0.25);
         const at2 = look(0.5, 0.75);
@@ -272,7 +272,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     }
   }
 
-  // 目鼻の置き直し：見えている向きで、手前に隠す物がなければ 1 画素置く。
+  // 目鼻の置き直し：見えている向きで、手前に隠す物がなければ 1 ピクセル置く。
   for (const f of m.features) {
     const [x, y, z] = f.p;
     const X = Math.floor(ax + (x * c - y * s) * m.r), Y = Math.floor(ay + ((x * s + y * c) * SQ - z) * m.r);
@@ -285,7 +285,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     col[p] = def.glow ? glowMark(rgba(def.flat ?? def.r[3])) : rgba(def.flat ?? def.r[3]);
   }
 
-  // 内側の線：別の部位が手前にある境目の、奥側の画素を深い陰にする。
+  // 内側の線：別の部位が手前にある境目の、奥側のピクセルを深い陰にする。
   const out = col.slice();
   for (let Y = 1; Y < H - 1; Y++)
     for (let X = 1; X < W - 1; X++) {
@@ -365,7 +365,7 @@ export function thrustTrail(hand: V3, dir: V3, len: number): { p: V3; w: number 
 }
 
 /**
- * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu 画素。
+ * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu ピクセル。
  * 半ば透ける一色（ドット絵の ARC_FOE と同じ色）で、縁取りはしない。
  */
 export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color: TrailColor = [216, 176, 160, 158]): Baked {
@@ -379,7 +379,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
   const W = x1 - x0, H = y1 - y0;
   const tile = figures.allocate(W, H);
   const img = tile.image();
-  // 画素ごとに、線までの近さと、その場所の太さを比べる（ぼかさない）。
+  // ピクセルごとに、線までの近さと、その場所の太さを比べる（ぼかさない）。
   for (let Y = 0; Y < H; Y++)
     for (let X = 0; X < W; X++) {
       const px = X + x0 + 0.5, py = Y + y0 + 0.5;
@@ -398,7 +398,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
 }
 
 /**
- * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 画素の小さな絵で、根元が (ax, ay)。
+ * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 ピクセルの小さな画像で、根元が (ax, ay)。
  * 炎は立体にせず、画面の上に描く（揺らぎが 4 フレームで、向きによらない）。
  */
 export function flameSprite(phase: number): Baked {
@@ -430,7 +430,7 @@ export function flameSprite(phase: number): Baked {
   return b;
 }
 
-/** 立体の点が、角度 angle で焼いた絵のどこに来るか（原点からの画素。1 単位＝1）。 */
+/** 立体の点が、角度 angle で焼いた画像のどこに来るか（原点からのピクセル。1 単位＝1）。 */
 export function project(p: V3, angle: number): [number, number] {
   const c = Math.cos(angle), s = Math.sin(angle);
   return [p[0] * c - p[1] * s, (p[0] * s + p[1] * c) * SQ - p[2]];
@@ -441,8 +441,8 @@ function norm(v: number[]): V3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 /**
- * 光る画素の透けぐあい。見た目は不透明と変わらず、描く側（scene の figureShader）が光る画素を見分ける印になる。
- * 絵を重ねて一枚にする時（figures.ts の compose）も、下が透明なら値はそのまま残る。
+ * 光るピクセルのアルファ。見た目は不透明と変わらず、描く側（scene の figureShader）が光るピクセルを見分けるフラグになる。
+ * 画像を重ねて一枚にする時（figures.ts の compose）も、下が透明なら値はそのまま残る。
  */
 export const GLOW_ALPHA = 254;
 function glowMark(v: number): number {

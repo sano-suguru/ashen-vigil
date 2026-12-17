@@ -40,13 +40,13 @@ const ASH_REACH = 320, ASH_STEP = 16;
 const ASH_CARRY = 0.6;
 /** 灰の筋の、風を横切る向きの幅と、風に沿う向きの長さ（ワールドの単位）。筋は風に沿って長く伸びる。 */
 const LANE_ACROSS = 130, LANE_ALONG = 700;
-/** 荒野の広がりの地図の升（ワールドの単位）と、升ごとに数えるまわりの広さ（升の数、片側）。 */
+/** 荒野の広がりの地図のマス（ワールドの単位）と、マスごとに数えるまわりの広さ（マスの数、片側）。 */
 const WASTE_CELL = 16, WASTE_SPAN = 2;
-/** 割合の地図をならした幅（ワールドの単位。まわりの升と、なめらかに読む 1 升。どの向きから見ても届く遠さ）。 */
-const BLUR = Math.ceil((WASTE_SPAN + 1.5) * WASTE_CELL * Math.SQRT2); // 升の真ん中で数えた升の広がりの分も。四角くならしたので、斜めにはその √2 倍まで届く
+/** 割合の地図をならした幅（ワールドの単位。まわりのマスと、なめらかに読む 1 マス。どの向きから見ても届く遠さ）。 */
+const BLUR = Math.ceil((WASTE_SPAN + 1.5) * WASTE_CELL * Math.SQRT2); // マスの真ん中で数えたマスの広がりの分も。四角くならしたので、斜めにはその √2 倍まで届く
 
 /**
- * 荒野の広がりの地図：升ごとの、まわりの土地のうち荒野の割合（0..1）。世界ごとに一度だけ作る。
+ * 荒野の広がりの地図：マスごとの、まわりの土地のうち荒野の割合（0..1）。世界ごとに一度だけ作る。
  * 風上を点でたどると、細く斜めに伸びた荒野を当てたり外したりして、風下の灰がちらつく。割合の地図をなめらかに読めば、
  * 場所が少し動いても灰の濃さは少ししか変わらない。
  */
@@ -56,7 +56,7 @@ function wasteMap(w: World): WasteMap {
   let m = wasteMaps.get(w);
   if (m) return m;
   const cols = Math.ceil(WW / WASTE_CELL), rows = Math.ceil(WH / WASTE_CELL), a = new Float32Array(cols * rows);
-  // まず升ごとに荒野か、を数え（升の真ん中で見る）、次にまわりの升の割合にならす。
+  // まずマスごとに荒野か、を数え（マスの真ん中で見る）、次にまわりのマスの割合にならす。
   const own = new Uint8Array(cols * rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) own[i + j * cols] = w.biomeAt((i + 0.5) * WASTE_CELL, (j + 0.5) * WASTE_CELL) === B_ASH ? 1 : 0;
   const n = (2 * WASTE_SPAN + 1) ** 2;
@@ -84,7 +84,7 @@ function cellOf(m: WasteMap, i: number, j: number): number {
 
 /**
  * 灰の荒野の広がりの地図を、前もって作っておく（世界を切り替えた時に呼ぶ）。地図はその世界で初めて灰を描く時に作られるが、
- * 作るのは描くフレームの中では重い（升ごとに土地を読み、まわりの升を数える）。
+ * 作るのは描くフレームの中では重い（マスごとに土地を読み、まわりのマスを数える）。
  */
 export function prepareAirborne(w: World): void {
   wasteMap(w);

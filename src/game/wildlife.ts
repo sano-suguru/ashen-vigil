@@ -100,7 +100,7 @@ export function update(g: Game, dt: number): void {
   /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
   const ringOf = (x: number, y: number): number => {
     for (let i = 0; i < sx.length; i++) {
-      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
+      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ結果）。
       const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
       if (dist(x, y, sx[i], sy[i]) < R) return i;
@@ -136,7 +136,7 @@ export function update(g: Game, dt: number): void {
     }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
-    // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。
+    // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、インライン展開して書く）。
     let threatX = 0, threatY = 0, threat = false;
     if (!k.dead) {
       const r = a.kind === 'boar' ? 50 : 90, x = k.x, y = k.y;

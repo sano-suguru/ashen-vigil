@@ -3,7 +3,7 @@
 // （村の柵や崩れた家を置くと、そこが何の場所だったかが読めなくなる）。
 //
 // 柵の一切れ（0〜3）は、x が輪に沿う向き、y が輪の外へ向かう向き（y の小さい側が丘の内）。
-// 杭は y = STAKE_Y の列に立ち、その外に堀が通る。模型の真ん中は y = SEG_D / 2 なので、置く側は真ん中を輪から外へ
+// 杭は y = STAKE_Y の列に立ち、その外に堀が通る。モデルの真ん中は y = SEG_D / 2 なので、置く側は真ん中を輪から外へ
 // (SEG_D / 2 - STAKE_Y) マスずらす（world.ts）。
 import { VoxelModel, pick, MAT, withMat } from '../render/voxel';
 import { C, hh, jit, mix, timberC, woodC, ironC } from './models';
@@ -40,7 +40,7 @@ function head(m: VoxelModel, x: number, y: number, z: number): void {
 
 /**
  * 杭の列の土塁：堀を掘った土を内に盛った土手。膝より高く、歩けるマスの幅の倍ほど厚くする：細い杭だけでは、
- * 塞ぐマスが杭の間で途切れ、柵の間をすり抜けられた（歩けるマスは、マスの真ん中が模型の高い柱にかかるかで塞ぐ）。
+ * 塞ぐマスが杭の間で途切れ、柵の間をすり抜けられた（歩けるマスは、マスの真ん中がモデルの高い柱にかかるかで塞ぐ）。
  */
 function bank(m: VoxelModel, x0: number, x1: number): void {
   for (let x = x0; x <= x1; x++)

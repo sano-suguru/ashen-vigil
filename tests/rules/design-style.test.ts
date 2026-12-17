@@ -1,12 +1,12 @@
 // 設計書の書き方（AGENTS.md の「開発の方針」）のうち、機械で見分けられる物だけを見る。
-// 文の自然さやくどさは見分けられないので、ここでは見ない。外れが出にくい型に絞り、迷う型は足さない。
+// 文の自然さやくどさは見分けられないので、ここでは見ない。誤検出が出にくいパターンに絞り、迷うパターンは足さない。
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DOC = 'docs/DESIGN.md';
 
-/** コードの囲みの外の行と、その行番号。 */
+/** コードブロックの外の行と、その行番号。 */
 function proseLines(): { n: number; text: string }[] {
   const out: { n: number; text: string }[] = [];
   let inCode = false;

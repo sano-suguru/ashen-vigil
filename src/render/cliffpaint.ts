@@ -1,9 +1,9 @@
-// 崖を地面の絵に描き込む（設計書 §17）。崖の高い側は、描く時に地面ごと持ち上げる（world/cliffs.ts の lift、groundgl.ts）。
+// 崖を地面のテクスチャに描き込む（設計書 §17）。崖の高い側は、描く時に地面ごと持ち上げる（world/cliffs.ts の lift、groundgl.ts）。
 // 持ち上げると、等高線をはさむ細い帯（幅 CLIFF_WALL）が引き伸ばされて切り立った壁になる。壁の岩の模様は持ち上げて描く時に
 // 塗る（groundgl.ts）。ここでは、台の端を白っぽい縁に、帯を岩の色に寄せ（持ち上げずに描く時の壁）、低い側の足元を薄く暗くする。
 // 段差の形は world の CliffMap（地形の等高線から測る。塞ぐマスと同じ測り方）から取る。
-// 日の影は地面の色に焼かない：濃さは時刻・天気・雲で変わるので、影の形（cliffShade）だけを塊ごとの型に焼き、
-// ほかの物の影と同じ層に、同じ濃さで重ねる（renderer.ts の drawSunShadows）。太陽は世界に決まった向きなので、形は変わらない。
+// 日の影は地面の色に焼かない：濃さは時刻・天気・雲で変わるので、影の形（cliffShade）だけをチャンクごとのテクスチャに焼き、
+// ほかの物の影と同じレイヤーに、同じ濃さで重ねる（renderer.ts の drawSunShadows）。太陽は世界に決まった向きなので、形は変わらない。
 import type { Prop } from '../game/types';
 import type { CliffMap } from '../world/cliffs';
 import { hash2 as hash2__, valueNoise as valueNoise__ } from '../core/rng';
@@ -36,7 +36,7 @@ export function cliffProps(props: readonly Prop[]): readonly Prop[] {
   return all;
 }
 
-/** 塊にかかる崖の物（集落を開いて片付けた崖は描かない）。 */
+/** チャンクにかかる崖の物（集落を開いて片付けた崖は描かない）。 */
 export function cliffsNear(props: readonly Prop[], x0: number, y0: number, x1: number, y1: number): Prop[] {
   const out: Prop[] = [];
   for (const p of cliffProps(props)) {

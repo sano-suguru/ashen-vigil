@@ -1,4 +1,4 @@
-// 同じシードと操作で同じ結果になるか。起動時と同じく世界を段ごとに作り、テスト用の作り置きは通さない。
+// 同じシードと操作で同じ結果になるか。起動時と同じく世界を段ごとに作り、テスト用のキャッシュは通さない。
 import { expect, test, vi } from 'vitest';
 import { Game, type SaveData } from '../../src/game/game';
 import { World } from '../../src/world/world';

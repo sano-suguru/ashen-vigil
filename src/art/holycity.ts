@@ -1,4 +1,4 @@
-// 聖都の試作の模型（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
+// 聖都の試作のモデル（大聖堂・市壁・壁の塔・大門）。集落の聖堂・石壁より一回り大きく、高さで都の大きさを見せる。
 // 向きの決まりは models.ts と同じ（x 東、y 南、z 上。戸口は南面。壁は x 方向に伸びる）。
 import { VoxelModel, shade, pick, withMat, matOf, MAT } from '../render/voxel';
 import { CATHEDRAL_ROSE, CATHEDRAL_BODY, CATHEDRAL_LANCETS, HOLY_DECK, BUILDING_SCALE, TOWNHOUSE_FLOORS, TOWNHOUSE_FRONT, TOWNHOUSE_DEPTH, TOWNHOUSE_JET } from '../game/constants';
@@ -149,7 +149,7 @@ export function cathedral(): VoxelModel {
   const m = new VoxelModel(body.w + P * 2, body.d + P + steps, body.h + T);
   const S = 905;
   const fy1 = 99; // 正面の壁の外（cathedralBody と同じ）
-  // 基壇：建物の下の広さに少し足して、切石を積む。先に広さの印だけ付けてから積む（重なる所を何度も積み直さない）。
+  // 基壇：建物の下の広さに少し足して、切石を積む。先に広さのフラグだけ立ててから積む（重なる所を何度も積み直さない）。
   const plinth = new Uint8Array(m.w * m.d);
   for (let y = 0; y < body.d; y++)
     for (let x = 0; x < body.w; x++) {
@@ -190,7 +190,7 @@ export function cathedral(): VoxelModel {
   return m;
 }
 
-/** 基壇の張り出しと高さ（模型のマス）。薔薇窓の位置（CATHEDRAL_ROSE）はこれを足した所。 */
+/** 基壇の張り出しと高さ（モデルのマス）。薔薇窓の位置（CATHEDRAL_ROSE）はこれを足した所。 */
 const CATHEDRAL_PAD = CATHEDRAL_BODY.x, CATHEDRAL_PLINTH = CATHEDRAL_BODY.z;
 
 function cathedralBody(): VoxelModel {
@@ -640,7 +640,7 @@ export function cityGate(): VoxelModel {
     m.box(23, 20, 31, 24, 20, 32, st);
     for (let a = 0; a < Math.PI * 2; a += 0.25) m.put(Math.round(23.5 + Math.cos(a) * 2.5), 20, Math.round(32 + Math.sin(a) * 2.5), peeledGold(23, 20, 32, S + Math.round(a * 10)));
   }
-  // 門の脇の吊り灯（門番が夜通し絶やさない。灯りは左右対称に二つ：light.ts が一つ目の灯りを x で写す）。
+  // 門の脇の吊り灯（門番が夜通し絶やさない。灯りは左右対称に二つ：light.ts が一つ目の灯りを x で反転する）。
   for (const x of [15, 32]) { m.put(x, 21, 16, C.iron); m.put(x, 21, 17, C.glassDim); m.put(x, 21, 18, C.iron); }
   m.light(15, 21, 17, 60);
   // 旗（塔の頂から南へ垂らす）
@@ -675,11 +675,11 @@ export const TOWNHOUSE_SHAPES = 8;
 export const TOWNHOUSE_VARIANTS = TOWNHOUSE_SHAPES * 3;
 // 下の町（人の町）の家は低く（たいてい二階）、上の階が通りへせり出し、古びて左右へ傾く。神の都の白い台との差を高さで見せる。
 const TH_FLOORS = TOWNHOUSE_FLOORS, TH_FRONT = TOWNHOUSE_FRONT, TH_DEPTH = TOWNHOUSE_DEPTH;
-/** 壁の上の端での傾き（模型のマス。正は東へ）。一階建ては傾けない（屋根だけずれて見える）。 */
+/** 壁の上の端での傾き（モデルのマス。正は東へ）。一階建ては傾けない（屋根だけずれて見える）。 */
 const TH_LEAN = [2, -3, 3, -2, 0, 3, -3, 2];
-/** 傾きのぶん、模型の左右に足す空き。 */
+/** 傾きのぶん、モデルの左右に足す空き。 */
 const TH_LEAN_PAD = 3;
-/** 上の階ごとのせり出し（模型のマス）。 */
+/** 上の階ごとのせり出し（モデルのマス）。 */
 const TH_JET = TOWNHOUSE_JET;
 const TH_GF = 7, TH_FH = 7; // 一階の高さ、上の階の高さ
 
@@ -894,7 +894,7 @@ function townhouseWhole(v: number): VoxelModel {
       m.put(x, yFront + 1, 1, woodC(x, yFront + 1, 1)); // 台
     }
   }
-  // 上の階の窓（南は並べて、北と脇は少なく）。人の住む夜に灯る（灯るかは聖都の骨組みが家ごとに決める）。
+  // 上の階の窓（南は並べて、北と脇は少なく）。人の住む夜に灯る（灯るかは聖都のレイアウトが家ごとに決める）。
   const door = { face: 's' as const, top: 5 };
   for (let f = 1; f < floors; f++) {
     const z = gf + (f - 1) * FH + 2;
@@ -1033,7 +1033,7 @@ const peeledGold = (x: number, y: number, z: number, s: number) => (vn(x, y, z, 
 
 /**
  * 聖域の擁壁：持ち上げた台の縁を、地面から台の上まで白い石で積み、上に手すり壁を立てる。x 方向に 24。外の面は +y（台は -y の側）。
- * 地面から積むので、模型の真ん中を台の縁のすぐ外に置く。v=1 は押し寄せた群れに崩された区画（手すりが落ち、外へ瓦礫がこぼれる）。
+ * 地面から積むので、モデルの真ん中を台の縁のすぐ外に置く。v=1 は押し寄せた群れに崩された区画（手すりが落ち、外へ瓦礫がこぼれる）。
  */
 export function sanctumWall(v: number): VoxelModel {
   const T = DECK_OUT;
@@ -1324,7 +1324,7 @@ export function saint(v: number): VoxelModel {
   }
   // 足元の蝋燭の跡（溶けて流れた蝋）
   for (const [x, y] of [[3, 10], [8, 10], [10, 6]]) { m.put(x, y, 0, 0x8a8270); m.put(x, y, 1, v === 2 ? 0x5a554a : 0x9a9280); }
-  // 巡礼が上げた蝋燭の灯（打ち壊された像には上げない。夜に灯るかは聖都の骨組みが決める）。
+  // 巡礼が上げた蝋燭の灯（打ち壊された像には上げない。夜に灯るかは聖都のレイアウトが決める）。
   if (v !== 2) { m.put(5, 10, 0, 0x8a8270); m.put(5, 10, 1, 0x9a9280); for (const x of [3, 5, 8]) m.put(x, 10, 2, C.emberHot); }
   m.light(5, 10, 2, 24); // 真ん中の蝋燭の火（夜の灯りの所。light.ts）
   return m;

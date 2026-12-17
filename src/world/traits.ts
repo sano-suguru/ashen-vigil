@@ -1,6 +1,6 @@
 // 世界の性格（設計書 §16・§17）。世界ごとに一つ（3 割の確率で二つ）引く。
 import { DAYS_PER_SEASON, LONG_WINTER_DAYS } from '../game/constants';
-// 性格は地形づくりの最初に効かせ、土地の広さと数字の両方を変える（§15 の 1・5：原因から結果を作る）。
+// 性格は地形の生成の最初に効かせ、土地の広さと数字の両方を変える（§15 の 1・5：原因から結果を作る）。
 import type { Rng } from '../core/rng';
 
 export type TraitId = 'longwinter' | 'fog' | 'wraiths' | 'rich' | 'ashfall' | 'legion' | 'water' | 'quiet';
@@ -28,7 +28,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
 
 export const TRAIT_IDS = Object.keys(TRAITS) as TraitId[];
 
-/** 性格から決まる数字。地形づくりとシミュレーションが読む。 */
+/** 性格から決まる数字。地形の生成とシミュレーションが読む。 */
 export interface WorldMods {
   /** 土地の種類の割合の上乗せ（0 = ふつう）。 */
   highShare: number;

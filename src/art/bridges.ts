@@ -1,5 +1,5 @@
-// 橋の模型（設計書 §48「渡る所」）：丸太橋・欄干のある木の橋・石のアーチ橋。
-// 川幅に合わせて並べられるよう、たもと・橋桁の一区間・橋脚・欄干を部品にし、焼く絵の数を種類×部品に抑える。
+// 橋のモデル（設計書 §48「渡る所」）：丸太橋・欄干のある木の橋・石のアーチ橋。
+// 川幅に合わせて並べられるよう、たもと・橋桁の一区間・橋脚・欄干を部品にし、焼く画像の数を種類×部品に抑える。
 // 欄干を桁から分けるのは、手前の欄干が橋の上の人の足を隠し、奥の欄干が人の後ろに来るよう、別々に並べて描くため（render/bridges.ts）。
 // どの部品も x の向きに架かり、y が橋の幅、真ん中が置く点。歩く決まりは平面のままで、桁の高さは見た目だけ。
 import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
@@ -10,11 +10,11 @@ export type BridgePart = 'end' | 'span' | 'pier' | 'rail' | 'broken' | 'patch';
 export const BRIDGE_KINDS: readonly BridgeKind[] = ['log', 'wood', 'stone'];
 /** broken は落ちた所の手前の、崩れかけた桁（崩れた側が +x）。patch は落ちた所に渡した板（石の桁の高さ）。崩れた大橋が使う。 */
 export const BRIDGE_PARTS: readonly BridgePart[] = ['end', 'span', 'pier', 'rail', 'broken', 'patch'];
-/** 模型のマス一つのワールドでの大きさ（建物と同じ）。 */
+/** モデルのマス一つのワールドでの大きさ（建物と同じ）。 */
 export const BRIDGE_SCALE = 2.5;
-/** 橋桁の一区間の長さ・たもとの長さ・桁の幅（模型のマス）。欄干は桁の両端の列に立つ。 */
+/** 橋桁の一区間の長さ・たもとの長さ・桁の幅（モデルのマス）。欄干は桁の両端の列に立つ。 */
 export const SPAN_LEN = 8, END_LEN = 6, DECK_W = 9;
-/** 桁の上の面の高さ（模型のマス）。種類ごと。 */
+/** 桁の上の面の高さ（モデルのマス）。種類ごと。 */
 export const DECK_H: Record<BridgeKind, number> = { log: 2, wood: 3, stone: 4 };
 
 export function bridgeVariant(kind: BridgeKind, part: BridgePart): number {

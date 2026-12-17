@@ -1,4 +1,4 @@
-// npm run dev の後、文字のまとめ絵と HTML に渡す絵を実際のブラウザで検査する。
+// npm run dev の後、文字のアトラスと HTML に渡す画像を実際のブラウザで検査する。
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch();
@@ -68,7 +68,7 @@ try {
     const warm = Array.from({ length: 100 }, measure).reduce((a, b) => a + b) / 100;
     if (uploads !== count || gl.getError()) throw new Error('同じ行を描き直す度に転送している');
 
-    // 125% の画素比。半角を挟むと次の全角の左端は画素の途中になる。
+    // 125% のピクセル比。半角を挟むと次の全角の左端はピクセルの途中になる。
     const expectedText = document.createElement('canvas');
     expectedText.width = 256;
     expectedText.height = 144;
@@ -88,7 +88,7 @@ try {
       if (actual.some((v, i) => Math.abs(v - ref[i]) > 20)) throw new Error('半角の後で字がずれた');
     }
 
-    // 検査用にだけ読み戻し、透明な所も含め元の画素と照合する。地図はブロックの境をまたぐ。
+    // 検査用にだけ読み戻し、透明な所も含め元のピクセルと照合する。地図はブロックの境をまたぐ。
     const check = async (el, src) => {
       await el.decode();
       const c = document.createElement('canvas');
@@ -100,7 +100,7 @@ try {
           ctx.getImageData(0, 0, c.width, c.height).data.some((v, i) => v !== src.data[i]))
         throw new Error('HTML に渡した絵の画素が変化した');
     };
-    // 行き先の印。GPU に送る作業用の画素は残さず、同じ印ならまとめ絵から描く。
+    // 行き先の印。GPU に送る作業用のピクセルは残さず、同じ印ならアトラスから描く。
     if (iconPixels('wood') === iconPixels('wood')) throw new Error('アイコンの画素配列が残っている');
     const badge = () => {
       scene.begin(out);
@@ -122,7 +122,7 @@ try {
     const el = new Image();
     setMap(el, map);
     await check(el, map);
-    // 起動画面の地図の画素数は、CSS で拡大しても変えない。
+    // 起動画面の地図のピクセル数は、CSS で拡大しても変えない。
     const { LoadMap } = await import('/src/ui/loadmap.ts');
     const { AW, AH } = await import('/src/ui/atlas.ts');
     const host = document.createElement('div');

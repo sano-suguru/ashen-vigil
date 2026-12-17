@@ -1,25 +1,25 @@
-// 人に見せるためのゲーム画面のスクショを撮る（第1〜第6段階の場面）。
+// 人に見せるためのゲーム画面のスクショを撮る（第1〜第6段階のシーン）。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
-// 場面ごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
+// シーンごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 const OUT = path.join(import.meta.dirname, 'out', 'game');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
-// 使い方：npm run shots:game                 （すべての場面を、人に見せる 2 倍の細かさで）
-//        npm run shots:game -- 34 43         （名前が 34・43 で始まる場面だけ。名前の一部でもよい：-- review）
-//        npm run shots:game -- --light 41    （テスト用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
-// 選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。
+// 使い方：npm run shots:game                 （すべてのシーンを、人に見せる 2 倍の解像度で）
+//        npm run shots:game -- 34 43         （名前が 34・43 で始まるシーンだけ。名前の一部でもよい：-- review）
+//        npm run shots:game -- --light 41    （テスト用に 1 倍の解像度で軽く撮る。SHOTS_LIGHT=1 でも同じ）
+// 選んだシーンがない部分は丸ごと飛ばし、部分の中では最後に選んだシーンを撮ったら打ち切る。
 const ARGS = process.argv.slice(2);
 const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
 const SCALE = LIGHT ? 1 : 2;
-// 窓の大きさ（SHOTS_SIZE=1920x1080 で変えられる。見た目を等倍で比べる時に）。
+// ウィンドウサイズ（SHOTS_SIZE=1920x1080 で変えられる。見た目を等倍で比べる時に）。
 const [VW, VH] = (process.env.SHOTS_SIZE || '1600x900').split('x').map(Number);
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
-// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
+// 部分ごとのシーン（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
 const PARTS = {
   a: ['01_title', '34a_choose', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
@@ -30,7 +30,7 @@ const PARTS = {
 };
 const need = (part) => PARTS[part].some(want);
 const done = [];
-/** 選んだ場面なら撮る。この部分に、まだ撮る場面が残っていなければ true（呼んだ側で打ち切る）。 */
+/** 選んだシーンなら撮る。この部分に、まだ撮るシーンが残っていなければ true（呼んだ側で打ち切る）。 */
 async function shot(p, part, name) {
   if (want(name)) {
     await p.screenshot({ path: path.join(OUT, `${name}.png`) });
@@ -41,7 +41,7 @@ async function shot(p, part, name) {
 }
 
 /**
- * 開いている画面（話・手帳・選ぶ画面）を閉じる。何も開いていない時に Escape を押すと一時停止が開き、次の場面からの写真にかぶるので押さない
+ * 開いている画面（話・手帳・選ぶ画面）を閉じる。何も開いていない時に Escape を押すと一時停止が開き、次のシーンのスクリーンショットにかぶるので押さない
  * （F で話しかけても、相手が話しかけられない住民だと話が開かない）。
  */
 async function closeUi(p) {
@@ -49,8 +49,8 @@ async function closeUi(p) {
 }
 
 /**
- * 地面の焼き直しと雪の段の替わり目が終わるまで待つ（季節を替えた場面の後）。画面のない Chromium は 1 秒に数フレームしか描かず、
- * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間は遊びを止める（時刻が進み、屍者が湧かないように）。
+ * 地面の焼き直しと雪の段の替わり目が終わるまで待つ（季節を替えたシーンの後）。ヘッドレスの Chromium は 1 秒に数フレームしか描かず、
+ * 決めた時間だけ待つと、前の季節の地面（雪のない冬・雪の残る春）のまま写る。待つ間はゲームの更新を止める（時刻が進み、屍者が湧かないように）。
  * 止めたのがここなら、撮った後に呼ぶと戻す関数を返す。待ちきれなければ、そのまま撮るよう errs に書いて進む。
  */
 async function settleGround(p, name) {
@@ -90,7 +90,7 @@ async function partA(p) {
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
   await p.reload();
   await p.waitForSelector('.howto', { timeout: 30000 });
-  // 起動の画面が閉じるまでは、キーが下の画面へ届かず、写真にも覆いが写る。
+  // 起動の画面が閉じるまでは、キーイベントが下の画面に渡らず、スクリーンショットにも覆いが写る。
   await p.waitForSelector('#loading', { state: 'detached', timeout: 30000 });
   await p.waitForTimeout(800);
   if (await shot(p, 'a', '01_title')) return;
@@ -108,33 +108,33 @@ async function partA(p) {
   if (await shot(p, 'a', '35_childhood')) return;
 }
 
-/** 第1〜第5段階の場面（始まりの町で誓いを立てた騎士の世界）。 */
+/** 第1〜第5段階のシーン（始まりの町で誓いを立てた騎士の世界）。 */
 async function partB(p) {
-  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
+  // ここからの第5段階までのシーンは、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
-  // 場面で使う手立てをここで用意する。__thawDay（23・32 で使う）は雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない
+  // シーンで使うヘルパー関数をここで用意する。__thawDay（23・32 で使う）は雪のない日にする：冬なら次の春の一日目へ進め、冬でなければ日を変えない
   // （時計は戻さない。戻すと、日付の付いた記録が「先の日」になる）。
-  // 場面の手で選ぶ住民の決まりも置く：主人公は選ばない（主人公も住民の一人で、死なせると一生が終わり、後の場面が撮れない）。
+  // シーンで選ぶ住民の決まりも置く：主人公は選ばない（主人公も住民の一人で、死なせると一生が終わり、後のシーンが撮れない）。
   // 話しかける相手は、F が話しかけられる住民（外にいて、騎士でなく、見張り台に上っていない。interact.ts の findTarget）。
   // 当てはまる住民がいなければ、その集落に一人足す。
   await p.evaluate(() => {
-    window.__notHero = (g, x) => x.id !== g.body.rid && x.job !== 'knight'; // 騎士も選ばない（騎士の数が後の場面に写る）
+    window.__notHero = (g, x) => x.id !== g.body.rid && x.job !== 'knight'; // 騎士も選ばない（騎士の数が後のシーンに写る）
     window.__talkable = (g, x) => x.alive && x.inside == null && window.__notHero(g, x) && !g.watchPerch.has(x.id);
     window.__adult = (g, ok, sid = g.homeSid) => {
       const s = g.settlement(sid);
       return g.rOf(s).find((x) => x.alive && x.age >= 15 && x.job !== 'priest' && ok(x)) ?? g.makeResident(s.id, 'm', 32, 'farmer', 'founder', s.x + 20, s.y + 40);
     };
-    // 夜の場面（05 の夜襲など）で噛まれた主人公の感染を消す。撮るための感染ではなく、時計を進める場面（28 の冬）で死ぬ日を過ぎ、
-    // 一生が終わって後の場面が撮れなくなる。画面の下の「感染」も、後の場面に写らない。
-    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) { me.infectedDay = undefined; me.treatedDay = undefined; } }; // 感染の印だけを消す（治した記録は残さない）
+    // 夜のシーン（05 の夜襲など）で噛まれた主人公の感染を消す。撮るための感染ではなく、時計を進めるシーン（28 の冬）で死ぬ日を過ぎ、
+    // 一生が終わって後のシーンが撮れなくなる。画面の下の「感染」も、後のシーンに写らない。
+    window.__cureHero = (g) => { const me = g.resident(g.body.rid); if (me) { me.infectedDay = undefined; me.treatedDay = undefined; } }; // 感染のフラグだけを消す（治した記録は残さない）
     window.__thawDay = async (g) => {
       window.__cureHero(g);
       const { seasonOf, seasonDay } = await import('/src/game/time.ts');
       const d = g.clock.day;
       if (seasonOf(g.cal, d) !== 3) return false;
       g.clock.day = d - seasonDay(g.cal, d) + g.cal.plan[3];
-      // 撮るために感染させた住民（21）も消す。時計を大きく進めると、後の場面の夕暮れに感染で死ぬ。
+      // 撮るために感染させた住民（21）も消す。時計を大きく進めると、後のシーンの夕暮れに感染で死ぬ。
       for (const x of g.residents) if (x.alive && x.infectedDay != null) { x.infectedDay = undefined; x.treatedDay = undefined; }
       return true;
     };
@@ -435,7 +435,7 @@ async function partB(p) {
     while (g.clock.t < 110) g.update(1 / 30, null);
     g.weather = 'cloudy'; g.banner = null;
     const h = g.home;
-    // 撮影用に住民を足す（ここまでの場面で減っているため）。
+    // 撮影用に住民を足す（ここまでのシーンで減っているため）。
     const jobs = ['farmer', 'gatherer', 'carpenter', 'watchman', 'farmer', 'hunter'];
     if (!g.living.some((x) => x.job === 'priest')) jobs.unshift('priest');
     jobs.forEach((j, i) => { const x = g.makeResident(h.id, i % 2 ? 'm' : 'f', 22 + i * 4, j, 'founder', h.x - 40 + i * 14, h.y + 60); });
@@ -670,7 +670,7 @@ async function partB(p) {
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.sourceX) / 2; r.cam.y = (b0.y + s.sourceY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
-  // 28 の冬から次の春の一日目へ進めたので、雪が溶けた地面になるまで待つ（遊びは上で止めてある）。
+  // 28 の冬から次の春の一日目へ進めたので、雪が溶けた地面になるまで待つ（ゲームの更新は上で止めてある）。
   if (want('32_priest_cleansing') || want('33_altar_ruin')) await settleGround(p, '32_priest_cleansing');
   if (await shot(p, 'b', '32_priest_cleansing')) return;
   // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
@@ -692,7 +692,7 @@ async function partB(p) {
   if (await shot(p, 'b', '31_close_world')) return;
 }
 
-/** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
+/** 第6段階（§26）のシーン：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
 async function sixth(b, errs) {
   const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
@@ -770,7 +770,7 @@ async function sixth(b, errs) {
   await p.close();
 }
 
-/** 第6段階の手直し（§29）の場面：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
+/** 第6段階の手直し（§29）のシーン：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
 async function oath(b, errs) {
   const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('d: ' + e.message));
@@ -1040,7 +1040,7 @@ async function gates(b, errs) {
   await p.close();
 }
 
-/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いの窓が場面を覆わないように）。 */
+/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
 async function answerBirth(p) {
   await p.evaluate(async () => {
     const g = window.__av.game;

@@ -16,7 +16,7 @@ import { newGame, addAdults } from '../helpers/game';
 const YEAR = AGE_DAYS;
 
 describe('昔の集落の姿（これまでの早送り）', () => {
-  test('建ち上がった日を覚える（二度目の完成で上書きしない）', () => {
+  test('建ち上がった日を記録する（二度目の完成で上書きしない）', () => {
     const g = newGame();
     const b = g.addBuilding(g.home, 'house', g.home.x + 300, g.home.y + 300, 0, false);
     b.progress = 1;
@@ -86,7 +86,7 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(plot.graves.length).toBe(3);
   });
 
-  test('途中から出来上がった姿で置かれる墓地も、置かれた日を覚える（世界の始まりの物は覚えない）', () => {
+  test('途中から出来上がった姿で置かれる墓地も、置かれた日を記録する（世界の始まりの物は記録しない）', () => {
     const g = newGame();
     const plot = g.bOf(g.home).find((b) => b.type === 'graveplot');
     if (plot) { expect(plot.builtDay).toBeUndefined(); g.removeBuilding(plot); }
@@ -143,7 +143,7 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(Past.buildingsAt(g, plan2, 2 * YEAR + 1).find((o) => o.id === ob.id)!.broken).toBe(true);
   });
 
-  test('取り払った建物の写しは数に上限があり、古い物から捨てる（保存を膨らませない）', () => {
+  test('取り払った建物のコピーは数に上限があり、古い物から捨てる（保存を膨らませない）', () => {
     const g = newGame();
     g.clock.day = 3 * YEAR;
     const farm = g.bOf(g.home).find((b) => b.type === 'farm')!;
@@ -154,7 +154,7 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(g.gone.some((b) => b.id === 100000)).toBe(false);
   });
 
-  test('聖堂の灯と祈りの帯、鍛冶場の段、壁の継ぎはぎは、増えた日を覚えて、その年までの分だけ描く', () => {
+  test('聖堂の灯と祈りの帯、鍛冶場の段、壁の継ぎはぎは、増えた日を記録して、その年までの分だけ描く', () => {
     const g = newGame();
     const s = g.home;
     s.tally.cleansed = 0; // 灯が上限に届いていない所から

@@ -1,4 +1,4 @@
-// 置き場所の部品（設計書 §15「置き場所の決まり」）：場面の設計図・重みつきのくじ袋・密度の地図・群れの広がり・焦点のまわりを空ける。
+// 置き場所の部品（設計書 §15「置き場所の決まり」）：場面の設計図・重みつきのシャッフルバッグ・密度の地図・群れの広がり・焦点のまわりを空ける。
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { placeBlueprint, WeightedBag, density, growCluster, Clearing, near, type Anchor, type Blueprint } from '../../src/world/place';
@@ -27,7 +27,7 @@ describe('場面の設計図', () => {
     expect(out?.map((p) => p.item)).toEqual(['a']);
   });
 
-  test('置ける所が狭い部品は、試す回数（tries）を増やすと、くじの並びによらず置ける', () => {
+  test('置ける所が狭い部品は、試す回数（tries）を増やすと、乱数の並びによらず置ける', () => {
     // 置けるのは、まわりの丸のうち 1/20 ほどの狭い扇だけ。
     const narrow = (x: number, y: number) => Math.abs(Math.atan2(y, x) - 1) < 0.16;
     const bp = (tries?: number): Blueprint<'shed'> => ({ id: 's', rarity: 'common', anchors: ['door'], clear: 0, parts: [{ item: 'shed', rel: 'around', d: [10, 20], n: [1, 1], optional: true, tries }] });
@@ -41,7 +41,7 @@ describe('場面の設計図', () => {
   });
 });
 
-describe('重みつきのくじ袋', () => {
+describe('重みつきのシャッフルバッグ', () => {
   test('引いた札は、ほかを引き終わるまで出さない（重みが偏っていても）', () => {
     const bag = new WeightedBag<string>(new Rng(9));
     const items = ['よくある', 'たまに', 'まれ'];

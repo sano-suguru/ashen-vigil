@@ -162,7 +162,7 @@ class Field {
       const gi = Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W;
       if (w.baseNav[gi] !== N_FREE) return false;
       const g = w.ground[gi];
-      // 古い街道の筋の上にも置かない（藪や岩で筋が途切れて読めなくならないように。草の房と小石は地面の絵が足す）。
+      // 古い街道の筋の上にも置かない（藪や岩で筋が途切れて読めなくならないように。草の房と小石は地面のテクスチャが足す）。
       if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE || g === G_VILLAGE) return false;
       if (cls === 0 && !GRASSY.has(g)) return false;
       if (focus.has(x, y)) return false;
@@ -455,7 +455,7 @@ function byWall(world: World, gx: number, gy: number): boolean {
   return wall;
 }
 
-/** 焦げ跡の上で、まだ草が戻っていないか。縁は地面の絵（ground.ts）と同じく揺らす（焦げた地面の上に草が残ったり、草地で草が消えたりしないように）。 */
+/** 焦げ跡の上で、まだ草が戻っていないか。縁は地面のテクスチャ（ground.ts）と同じく揺らす（焦げた地面の上に草が残ったり、草地で草が消えたりしないように）。 */
 function scorched(world: World, x: number, y: number): boolean {
   for (const s of world.scorches) {
     const R = s.r * SCORCH_REACH_;

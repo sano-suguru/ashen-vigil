@@ -44,7 +44,7 @@ describe('野の穢れ（§53）', () => {
     expect(Wander.wildAt(g, at.x, at.y)).toBeLessThan(before);
   });
 
-  it('旅人の夜のくじは、濃い野ほど危ない', () => {
+  it('旅人の夜の乱数は、濃い野ほど危ない', () => {
     expect(Wander.nightRisk(0.9)).toBeGreaterThan(Wander.nightRisk(0.4));
     expect(Wander.nightRisk(0)).toBeLessThan(1);
   });

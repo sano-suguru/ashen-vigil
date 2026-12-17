@@ -1,4 +1,4 @@
-// 聖都の小物の模型（src/art/holycity.ts）：揺らぎを、でたらめに散らさず原因から付ける。
+// 聖都の小物のモデル（src/art/holycity.ts）：揺らぎを、でたらめに散らさず原因から付ける。
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../../src/art/models';
 

@@ -22,7 +22,7 @@ const open = (() => {
 const among = (buildings: Building[], scaffolding: (o: Building) => boolean = () => false, world: World = open): PileSurround => ({ world, buildings, scaffolding });
 const build = (type: BuildingType, dx: number, dy: number, rot = 0, variant?: number): Building => g.addBuilding(g.home, type, at.x + dx, at.y + dy, rot, false, undefined, variant);
 
-/** 山の置き場所を建物の手元の座標（模型の南が正面）に戻す。 */
+/** 山の置き場所を建物の手元の座標（モデルの南が正面）に戻す。 */
 const local = (b: Building, p: { x: number; y: number }) => {
   const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = p.x - b.x, dy = p.y - b.y;
   return { lx: dx * c + dy * s, ly: -dx * s + dy * c };
@@ -118,7 +118,7 @@ describe('資材の山を置く所', () => {
   });
 });
 
-describe('置いた山を覚えておく', () => {
+describe('置いた山を記録しておく', () => {
   const scaffolded = (o: Building) => o.type !== 'house' && o.type !== 'farm';
   const worldOf = (buildings: Building[]): PileWorld => ({ world: open, buildings, building: (id) => buildings.find((q) => q.id === id), scaffolded });
   const supplied = (b: Building, progress = 0.3) => { b.supplied = true; b.progress = progress; return b; };
@@ -154,7 +154,7 @@ describe('置いた山を覚えておく', () => {
     const b = supplied(build('storehouse', 0, 0));
     const first = new PileSpots().at(b, worldOf([b]));
     // 家の戸口の脇の山が、倉庫の山を置く所に来るように家を置く（家の体は掛からない）。
-    // 家の形はくじで決まり、形で戸口の位置が変わるので、二軒とも同じ形にする。
+    // 家の形は乱数で決まり、形で戸口の位置が変わるので、二軒とも同じ形にする。
     const h = build('house', 0, 0, 0, 0);
     const hp = pileSpot(h, false, among([h]));
     const house = supplied(build('house', first.x - hp.x, first.y - hp.y, 0, 0));

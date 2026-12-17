@@ -1,6 +1,6 @@
 // 敵に気づく（設計書 §10）。物の裏や闇の中の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
 // 気づく距離は、明るさ・天気・木の茂り・向き・敵の種類・動きで大きく変わり、その中にいる間、近いほど早く気づく確率が高まる。
-// 気づいたかは見え方だけに使い、ほかの決まりは読まない。くじは世界の乱数とは別に振る（sim の成り行きを変えない）。
+// 気づいたかは見え方だけに使い、ほかの決まりは読まない。乱数は世界の乱数とは別に引く（sim の成り行きを変えない）。
 import type { Game } from './game';
 import type { Undead } from './types';
 import type { UndeadKind } from '../art/kinds';
@@ -11,7 +11,7 @@ import * as Wx from './weather';
 // 亡者ごとに回る所で使うので、ローカル変数にコピーする（AGENTS.md）。
 const lightAt = lightAt_;
 
-/** くじを引く間（秒）。 */
+/** 乱数を引く間隔（秒）。 */
 const STEP = 0.25;
 /** 開けた昼に、主人公が前から来る並の敵に気づく距離。 */
 export const HERO_REACH = 120;
@@ -130,7 +130,7 @@ export function update(g: Game, dt: number): void {
     if (noticed || (left > 0 && keep)) seen.set(u.id, HOLD);
     else if (left > 0) seen.set(u.id, left - step);
   }
-  // 倒れた者・いなくなった者を忘れる。
+  // 倒れた者・いなくなった者を記録から消す。
   for (const id of seen.keys()) if (!live.has(id) || (seen.get(id) ?? 0) <= 0) seen.delete(id);
 }
 

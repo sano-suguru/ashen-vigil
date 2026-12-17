@@ -146,7 +146,7 @@ describe('旋律の変奏', () => {
           if (m !== null && !line.some((n) => n[0] === m)) expect(mode).toContain(m % 12);
         }
       }
-      // くじで何通りにも変わる。
+      // 乱数で何通りにも変わる。
       expect(seen.size).toBeGreaterThan(8);
     }
   });

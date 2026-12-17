@@ -157,7 +157,7 @@ test('地図全体を作り直す時の崖の帯のマスは、崖の物ごと�
   expect(n2, '片付けると崖が減る').toBeLessThan(n1);
 });
 
-test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描く網の縁をまっすぐにするのに使う）', () => {
+test('壁の向きと等高線からの距離で、壁の上と下の折れ目へ点を寄せられる（描くメッシュの縁をまっすぐにするのに使う）', () => {
   const g = newGame();
   const m = g.world.cliffs;
   const w: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 }, w2: CliffWall = { d: 0, a: 0, v: 0, nx: 0, ny: 0, hard: 0.5 };

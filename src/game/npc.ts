@@ -54,7 +54,7 @@ const SWING_REACH = REACH + 8;
 
 /**
  * 騎士が誓いを立てる。from を渡せば、その住民が誓って騎士になる（§26 I・§29）。渡さなければ、世界の始まる前から誓っていた騎士
- * （名前と身の上を持つ住民として作る。世界の成り行きを変えないよう、自分のくじで）。
+ * （名前と身の上を持つ住民として作る。世界の成り行きを変えないよう、自分の乱数で）。
  */
 export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): NpcKnight {
   const used = new Set([...g.npcs.map((n) => n.name), ...g.residents.filter((r) => r.alive).map((r) => r.name)]);
@@ -350,12 +350,12 @@ function move(g: Game, n: NpcKnight, dx: number, dy: number, dt: number): boolea
   return n.x !== ox || n.y !== oy;
 }
 
-/** 追っても近づけない敵を諦める（設計書 §31）：道が見つからない時はすぐ、近づけないまま CHASE_STUCK 秒たった時。 */
+/** 追っても近づけない敵を諦める（設計書 §31）：経路が見つからない時はすぐ、近づけないまま CHASE_STUCK 秒たった時。 */
 export const CHASE_STUCK = 6;
 /** 諦めた敵を、追う相手に選ばない秒数。 */
 export const CHASE_SKIP = 20;
 /**
- * 追う歩みの覚え（保存しない。読み込み直せば数え直す）：道が見つからなかったか・一番近づいた距離と一番短かった残りの道・
+ * 追う歩みの記録（保存しない。読み込み直せば数え直す）：経路が見つからなかったか・一番近づいた距離と一番短かった残りの経路・
  * 近づけずにいる秒数・追っている敵・諦めた敵と残りの秒数。
  */
 interface ChaseMem { noPath: boolean; best: number; bestLen: number; t: number; foe: number; skip: Map<number, number> }
@@ -380,10 +380,10 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
     n.pathFor = key;
     const p = findPath(g.world, n.x, n.y, x, y, -1, 20000);
     n.path = p ?? [];
-    // 立っているマスが歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
+    // 立っているマスが歩けない（建物に押し込まれた）時は経路が求められないだけなので、経路がないとは数えない（まっすぐ歩いて出る）。
     const cm = chaseOf(n);
     cm.noPath = !p && residentPassable(g.world, g.world.cellOf(n.x, n.y));
-    cm.bestLen = Infinity; // 引き直した道の長さから、進みを測り直す
+    cm.bestLen = Infinity; // 求め直した経路の長さから、進みを測り直す
 
   }
   let tx = x, ty = y;
@@ -396,7 +396,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   // 深手（体力 4 割未満）は歩みが重い（§40）。
   const step = Math.min(SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1) * dt, l);
   n.moving = move(g, n, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
-  // 閉じた門の前で止まっている時は、道を引き直さない（引き直しても同じ道になる）。
+  // 閉じた門の前で止まっている時は、経路を求め直さない（求め直しても同じ経路になる）。
   if (!n.moving && !Gate.gateAhead(g, n.x, n.y, dx, dy)) n.pathFor = '';
   n.facing = Math.atan2(dy, dx);
   n.anim += dt * 7;
@@ -574,8 +574,8 @@ export function update(g: Game, dt: number): void {
       if (d > REACH - 4 || walled) {
         if (cm.foe !== foe.id) { cm.foe = foe.id; cm.best = d; cm.bestLen = Infinity; cm.t = 0; cm.noPath = false; }
         walk(g, n, foe.x, foe.y, dt, walled ? 4 : REACH - 6);
-        // 近づけない敵（道がない・柵や建物に突き当たったまま近づけない）は諦めて、ほかの敵か持ち場へ向かう。
-        // 敵に近づくか、残りの道が短くなれば進んでいる（門へ回り込む間は敵から離れても、道は短くなる）。
+        // 近づけない敵（経路がない・柵や建物に突き当たったまま近づけない）は諦めて、ほかの敵か持ち場へ向かう。
+        // 敵に近づくか、残りの経路が短くなれば進んでいる（門へ回り込む間は敵から離れても、経路は短くなる）。
         // 門が開くのを待つ間（半秒と戸の動く間）は進まないが、CHASE_STUCK より短い。
         const len = n.path.length;
         if (d < cm.best - 2 || (len > 0 && len < cm.bestLen)) { cm.best = Math.min(cm.best, d); if (len > 0) cm.bestLen = Math.min(cm.bestLen, len); cm.t = 0; }
@@ -818,7 +818,7 @@ function takeIron(g: Game, site: number): number {
 /** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
 const IRON_CHECK = 8;
 const ironChecked = new WeakMap<NpcKnight, number>();
-/** 道の長さ（マスの真ん中を順にたどる。斜めの歩みも数える）。 */
+/** 経路の長さ（マスの真ん中を順にたどる。斜めの歩みも数える）。 */
 function pathLength(x: number, y: number, path: number[]): number {
   let d = 0;
   for (const k of path) { const c = cellCenter(k); d += Math.hypot(c.x - x, c.y - y); x = c.x; y = c.y; }
@@ -881,7 +881,7 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
     n.guardRid = undefined;
     return false;
   }
-  // 旅人の少し後ろ、横に並んで歩く。行き先は粗いマスに丸めて、旅人が少し動くたびに道を引き直さない。
+  // 旅人の少し後ろ、横に並んで歩く。行き先は粗いマスに丸めて、旅人が少し動くたびに経路を求め直さない。
   const a = Math.atan2(r!.y - s.y, r!.x - s.x);
   const tx = r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, ty = r!.y - Math.sin(a) * 14 - Math.cos(a) * 12;
   if (dist(n.x, n.y, tx, ty) > 18) walk(g, n, Math.round(tx / 40) * 40, Math.round(ty / 40) * 40, dt, 10);
@@ -920,7 +920,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const site = ironSite(g, s);
     if (site == null) return false;
     // 往復と掘る間が、日暮れの少し前までに収まる所だけ。騎士の立つ所から山までを、まっすぐの距離でまず見て、
-    // 収まりそうなら道の長さ（斜めの歩みも数える）で確かめる（川で回り道が要る所がある）。深手なら歩みが重い分も見る。
+    // 収まりそうなら経路の長さ（斜めの歩みも数える）で確かめる（川で回り道が要る所がある）。深手なら歩みが重い分も見る。
     const pi = g.world.piles.findIndex((p, j) => p.siteId === site && pileLeft(g, j) > 0);
     const pile = g.world.piles[pi];
     const speed = SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1);

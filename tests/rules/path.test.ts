@@ -294,7 +294,7 @@ describe('アンデッドの進路（フローフィールド）', () => {
     const half = 400;
     const f = new FlowField();
     f.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
-    // 比べる相手：同じ窓を、ヒープを使わずに、変わらなくなるまで何度もなめる。
+    // 比べる相手：同じウィンドウを、ヒープを使わずに、変わらなくなるまで何度もなめる。
     const { gx0, gy0, w: fw, h: fh } = f;
     const ref = new Float64Array(fw * fh).fill(1e9);
     ref[Math.floor(s.x / CELL) - gx0 + (Math.floor(s.y / CELL) - gy0) * fw] = 0;
@@ -322,7 +322,7 @@ describe('アンデッドの進路（フローフィールド）', () => {
     }
     expect(reached).toBeGreaterThan(1000);
     expect(bad).toBe(0);
-    // 門（越える手間 5）は柵（30）より安いので、門の外から真ん中への道のりは、柵の外からより短い。
+    // 門（越える手間 5）は柵（30）よりコストが低いので、門の外から真ん中への道のりは、柵の外からより短い。
     const sx = Math.floor(s.x / CELL), sy = Math.floor(s.y / CELL);
     const at = (gx: number, gy: number) => f.cost[gx - gx0 + (gy - gy0) * fw];
     expect(at(sx + 14, sy + 1)).toBeLessThan(at(sx - 14, sy));
@@ -432,8 +432,8 @@ describe('アンデッドの進路（フローフィールド）', () => {
     for (const k of gate) expect(f.costAt(w, (k % GRID_W) * CELL + CELL / 2, Math.floor(k / GRID_W) * CELL + CELL / 2)).toBeLessThan(1e9);
   });
 
-  test('負荷：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
-    // ほかのファイルの値を繰り返しの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
+  test('負荷：集落一つ分のウィンドウの計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
+    // ほかのファイルの値をループの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
     const { w, s, wallCost } = walled();
     const f = new FlowField();
     let best = Infinity;
@@ -516,7 +516,7 @@ describe('陸のつながり', () => {
     for (const i of west) expect(w.nav[w.cellOf(w.props[i].x, w.props[i].y)]).toBe(N_BLOCK);
   });
 
-  test('木を切る・育ちきるたびに陸の塊分けをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
+  test('木を切る・育ちきるたびに陸の連結成分のラベリングをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
     const g = newGame();
     const w = g.world;
     const { cx, cy, ring } = grove(g, 60);
@@ -524,8 +524,8 @@ describe('陸のつながり', () => {
     const pts: [number, number][] = [];
     for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
     const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
-    answers(); // 一度数えておく（ここからの変わりをマスで覚える）。
-    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。問いの間に、いくつかの変わりを溜める
+    answers(); // 一度数えておく（ここからの変わりをマス単位で記録する）。
+    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。クエリの間に、いくつかの変わりを溜める
     // （同じ木を切ってすぐ育てる・育ててすぐ切ることも含めて）。
     const flip = (i: number) => {
       const p = w.props[i];
@@ -536,7 +536,7 @@ describe('陸のつながり', () => {
       if (step % 3 === 1) { const i = ring[(step * 5) % ring.length]; flip(i); flip(i); }
       expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
       const patched = answers();
-      // マスを書かずに版だけ上げると、初めから数え直す。
+      // マスを書かずにバージョンだけ上げると、初めから数え直す。
       w.baseVersion++;
       expect(answers(), `${step} 回目`).toEqual(patched);
     }
@@ -603,13 +603,13 @@ describe('地図の部分的な直し', () => {
     // 村の土を塗る輪（描き直しを伴う）の外、片付ける輪の内に崖が来るよう、少し離して開く。
     w.openSettlement(c!.x + 300, c!.y);
     expect(c!.hidden).toBe(true);
-    // 崖は地面の絵なので、片付けた崖の所を、低い側へ落ちる日の影の先まで描き直す（描いた岩肌や影が残ると、通れるのに崖に見える）。
+    // 崖は地面のテクスチャなので、片付けた崖の所を、低い側へ落ちる日の影の先まで描き直す（描いた岩肌や影が残ると、通れるのに崖に見える）。
     const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
     expect(w.groundDirty.some((d) => d.x0 <= c!.x - R && d.x1 >= c!.x + R && d.y0 <= c!.y - R && d.y1 >= c!.y + R)).toBe(true);
     sameAsRebuild(g, '崖を片付けた後');
   });
 
-  /** 比べる相手：左上から順にマスを見て、まだ番号のない空いたマスから上下左右にたどって数えた陸の塊。 */
+  /** 比べる相手：左上から順にマスを見て、まだ番号のない空いたマスから上下左右にたどって数えた陸の連結成分。 */
   function countByWalking(w: Game['world']): { lab: Int32Array; sizes: number[] } {
     const n = GRID_W * GRID_H, lab = new Int32Array(n).fill(-1), sizes: number[] = [];
     const stack: number[] = [];
@@ -633,27 +633,27 @@ describe('地図の部分的な直し', () => {
     return { lab, sizes };
   }
 
-  test('陸の塊を初めから数えると、マスを一つずつたどった時と同じ塊・同じ番号・同じ大きさになる（川の様子を変えても）', () => {
+  test('陸の連結成分を初めから数えると、マスを一つずつたどった時と同じ連結成分・同じ番号・同じ大きさになる（川の様子を変えても）', () => {
     const g = newGame();
     const w = g.world;
     for (const mode of ['normal', 'frozen', 'flood', 'normal'] as const) {
       w.riverMode = mode;
-      w.rebuildBaseNav(); // マスを書かずに版だけ上がるので、初めから数え直す
+      w.rebuildBaseNav(); // マスを書かずにバージョンだけ上がるので、初めから数え直す
       const got = landParts(w), want = countByWalking(w);
       expect([...got.sizes], mode).toEqual(want.sizes);
       expect(got.lab, mode).toEqual(want.lab);
     }
   });
 
-  test('後から場所（落ちた集落の跡）を足しても、陸の塊分けは祭壇のまわりだけを直し、初めから数えた時と同じ塊になる', () => {
+  test('後から場所（落ちた集落の跡）を足しても、陸の連結成分のラベリングは祭壇のまわりだけを直し、初めから数えた時と同じ連結成分になる', () => {
     const g = newGame();
     const w = g.world;
     landParts(w);
     const s = g.settlements.find((o) => o.id !== g.homeSid) ?? g.home;
     w.addSite('ruin', '跡', s.x, s.y, 150, new Rng(1));
-    expect(w.landNoted).toBe(w.baseVersion); // 塞いだマスは覚えてある（数え直さずに直せる）
+    expect(w.landNoted).toBe(w.baseVersion); // 塞いだマスは記録してある（数え直さずに直せる）
     const got = landParts(w), want = countByWalking(w);
-    // 番号は違ってよい。同じマスどうしが同じ塊か、塊の大きさが同じかを比べる。
+    // 番号は違ってよい。同じマスどうしが同じ連結成分か、連結成分の大きさが同じかを比べる。
     const map = new Map<number, number>();
     let diff = 0;
     for (let k = 0; k < got.lab.length; k++) {
@@ -667,7 +667,7 @@ describe('地図の部分的な直し', () => {
     expect(new Set(map.values()).size).toBe(map.size);
   });
 
-  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けも数え直る）', () => {
+  test('川が凍ると、凍った水の上を歩いて渡れる（陸の連結成分のラベリングもやり直される）', () => {
     const g = newGame();
     const w = g.world;
     // 凍らせた地図を作り直して、凍れば通れる水のマス（物のかからない所）を選ぶ。

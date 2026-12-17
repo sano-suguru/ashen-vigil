@@ -92,7 +92,7 @@ describe('木は切り株から生えて育つ', () => {
     expect(w.baseNav[k]).not.toBe(0);
     expect(w.nav[k]).not.toBe(0);
     expect(g.flowDirty).toBe(true);
-    // 地図全体は作り直さない（塞いだマスは塊分けの覚えに書いてある）。
+    // 地図全体は作り直さない（塞いだマスは陸の連結成分のラベルに書いてある）。
     expect(w.baseVersion).toBeGreaterThan(base);
     expect(w.landNoted).toBe(w.baseVersion);
   });

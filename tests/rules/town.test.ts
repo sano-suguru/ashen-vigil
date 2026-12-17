@@ -1,4 +1,4 @@
-// 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
+// 町の跡のレイアウト（設計書 §15「置き場所の決まり」の 1）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
 import { describe, expect, test } from 'vitest';
 import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS, LANDING_CLEAR } from '../../src/world/world';
 import { segDistance } from '../../src/world/place';
@@ -21,8 +21,8 @@ const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.siteId] })));
 const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
 
-describe('町の跡の骨組み', () => {
-  test('どの町の跡にも骨組みがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印（§51）', () => {
+describe('町の跡のレイアウト', () => {
+  test('どの町の跡にもレイアウトがあり、聖堂の跡は奥の広場に、穢れの元は町の種類の目印（§51）', () => {
     expect(towns.length).toBeGreaterThanOrEqual(6);
     for (const { w, t, s } of towns) {
       expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
@@ -74,7 +74,7 @@ describe('町の跡の骨組み', () => {
 
   test('町の目印はその種類らしい所に立つ（修道院は聖堂の跡、市は通りの交わる広場、宿屋は入口の脇）', () => {
     for (const { w, t, s } of towns) {
-      // 骨組みの目印の所で探す（川べりの桟橋と取り違えない）。
+      // レイアウトの目印の所で探す（川べりの桟橋と取り違えない）。
       const m = w.props.find((p) => p.kind === 'townmark' && p.x === t.mark.x && p.y === t.mark.y)!;
       expect(TOWN_KINDS[m.variant]).toBe(t.kind);
       if (t.kind === 'abbey') {
@@ -104,7 +104,7 @@ describe('町の跡の骨組み', () => {
     }
   });
 
-  test('水車小屋は、川があれば水車のある面（模型の南）を川へ向ける', () => {
+  test('水車小屋は、川があれば水車のある面（モデルの南）を川へ向ける', () => {
     // 川があるとは、町の中心から TOWN_NEAR_RIVER の内で、中心から見て川に当たること（town.ts の millSpot が水を探す遠さと同じ）。
     // 川が町の円の中でも、少し外でも、水車は川へ向く。農地の水車の町は川がなくても選ばれ、その時は町の外れの低い所に立つ。
     const hasRiver = (w: World, s: (typeof towns)[number]['s']) => {
@@ -141,7 +141,7 @@ describe('町の跡の骨組み', () => {
       const { mark, chapel } = planTown(new Rng(7), 0, 'mill', cx, cy, R, entry, env);
       expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), '聖堂の跡の上には建たない').toBeGreaterThanOrEqual(70);
       expect(mark.x - cx, '川の側（東）の外れ').toBeGreaterThan(R * 0.5);
-      // 水車（模型の南、+y）が川（東、+x）へ向く。
+      // 水車（モデルの南、+y）が川（東、+x）へ向く。
       const dx = -Math.sin(mark.rot);
       expect(dx).toBeGreaterThan(0.9);
       expect(env.water(mark.x, mark.y), '水の上には建たない').toBeGreaterThan(26);
@@ -187,14 +187,14 @@ describe('町の跡の骨組み', () => {
   // 重いループで使う import した値はローカル変数にコピーする（AGENTS.md）。
   const eachFoot = eachFootCell, footOf = footprint, CELL_ = CELL, GRID_W_ = GRID_W, segDist = segDistance, ROAD = G_ROAD;
   const HR = HOUSE_R, plan = planTown, FERRY_MARK = `townmark:${TOWN_KINDS.indexOf('ferry')}`;
-  /** 町の模型（目印・桟橋）が塞ぐマス。 */
+  /** 町のモデル（目印・桟橋）が塞ぐマス。 */
   const footCells = (key: string, x: number, y: number, rot: number) => {
     const out = new Set<number>();
     eachFoot(footOf(key)!, x, y, rot, (c) => { out.add(c); });
     return out;
   };
   const cellAt = (x: number, y: number) => Math.floor(x / CELL_) + Math.floor(y / CELL_) * GRID_W_;
-  /** 桟橋の先（模型の南）の向き。 */
+  /** 桟橋の先（モデルの南）の向き。 */
   const pierDir = (rot: number) => ({ x: -Math.sin(rot), y: Math.cos(rot) });
 
   test('渡し場の町：穢れの元の目印は町の中の川の側に建ち、桟橋は川が町の円の外にあっても川の手前の岸に置かれ、町から道が下りる', () => {
@@ -215,7 +215,7 @@ describe('町の跡の骨組み', () => {
           expect(Math.hypot(mark.x - cx, mark.y - cy), `${tag}：目印は町の中`).toBeLessThanOrEqual(R);
           expect(env.water(mark.x, mark.y), `${tag}：目印は水の上に建たない`).toBeGreaterThanOrEqual(26);
           expect(Math.hypot(mark.x - chapel.x, mark.y - chapel.y), `${tag}：目印は聖堂の跡の上に建たない`).toBeGreaterThanOrEqual(70);
-          // 引き上げた渡し舟は、舟を繋いだ杭（模型の北）を川へ向ける。
+          // 引き上げた渡し舟は、舟を繋いだ杭（モデルの北）を川へ向ける。
           expect(Math.sin(mark.rot) * nx - Math.cos(mark.rot) * ny, `${tag}：舟の杭が川へ向く`).toBeGreaterThan(0.7);
           // 桟橋は川べり。
           expect(landing, `${tag}：桟橋がある`).not.toBeNull();
@@ -347,7 +347,7 @@ describe('町の跡の骨組み', () => {
     const owner = new Int32Array(whole.vox.length).fill(-1);
     for (let v = 1; v < n; v++) {
       const m = buildModel('landing', v), [x0, x1, y0, y1] = PIER_BOXES[v];
-      // 型の四角だけの小さな模型（全体の大きさで焼かない）。
+      // 型の四角だけの小さなモデル（全体の大きさで焼かない）。
       expect([m.w, m.d, m.h]).toEqual([x1 - x0, y1 - y0, H]);
       if (v > 1) expect((x1 - x0) * (y1 - y0), `杭の型 ${v} は小さい`).toBeLessThanOrEqual(3);
       let cells = 0;
@@ -433,7 +433,7 @@ describe('町の跡の骨組み', () => {
     }
   });
 
-  test('骨組みのアンカー（戸口・広場・祭壇）がある', () => {
+  test('レイアウトのアンカー（戸口・広場・祭壇）がある', () => {
     for (const { w, s } of towns) {
       const a = w.anchors.filter((o) => o.site === s.id);
       for (const k of ['door', 'square', 'source', 'chapel'] as const) expect(a.some((o) => o.kind === k)).toBe(true);

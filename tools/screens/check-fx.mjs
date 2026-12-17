@@ -1,4 +1,4 @@
-// npm run dev の後に実行。古い設定からの起動と、設定画面からの描き先の切り替えを検査する。
+// npm run dev の後に実行。古い設定からの起動と、設定画面からの描画先の切り替えを検査する。
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
@@ -32,7 +32,7 @@ try {
   const ready = () => page.waitForFunction(() => window.__av?.game, null, { timeout: 90000 });
   await ready();
   await check('high');
-  // 画面の地図は UI の枠の内側に置く。写真では枠と一緒に消す。
+  // 画面の地図は UI の枠の内側に置く。写真モードでは枠と一緒に消す。
   const map = await page.evaluate(() => {
     const { renderer: r, ui, game } = window.__av;
     const { scene, gl } = r.post;

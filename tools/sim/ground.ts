@@ -1,6 +1,6 @@
-// 地面の塊を世界じゅう焼き、塊ごとの画素の指紋と、焼くのにかかった時間を出す。地面の焼き方を軽くした時に、見た目が変わっていないかを前後で比べる。
-// 使い方：npm run sim:ground -- save <名前> [シード...]   … 指紋を tools/sim/out/ground/<名前>.json に書き出す
-//        npm run sim:ground -- compare <名前> [シード...] … いまの指紋を、書き出してある <名前> と比べ、違う塊を並べる
+// 地面のチャンクを世界じゅう焼き、チャンクごとのピクセルのハッシュと、焼くのにかかった時間を出す。地面の焼き方を軽くした時に、見た目が変わっていないかを前後で比べる。
+// 使い方：npm run sim:ground -- save <名前> [シード...]   … ハッシュを tools/sim/out/ground/<名前>.json に出力する
+//        npm run sim:ground -- compare <名前> [シード...] … いまのハッシュを、出力してある <名前> と比べ、違うチャンクを並べる
 // シードを省くと 1 2 3 12345 1987654321。最後のシードでは、穢れ・穢れの入らない所・焦げ跡を集落のそばに置き、凍った川と増水でも焼く。
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';

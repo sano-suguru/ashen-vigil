@@ -1,4 +1,4 @@
-// 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（道具と、人生の間の早送りの土台）と、結婚の申し出。
+// 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（ツールと、人生の間の早送りの土台）と、結婚の申し出。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -162,7 +162,7 @@ describe('流れる（§26 D）', () => {
     g.life.proposalDay = -99;
     // 申し出の相手が、待つ間に移り住んで出ていかないように。
     for (const o2 of g.settlements) { o2.nextMigrantDay = 1e9; o2.nextPioneerDay = 1e9; } // 開拓にも出ていかないように
-    // 申し出の来る日はくじで決まる（日ごとに決まる）。来る日の前の日まで暦を進め、その夜明けを待つ。
+    // 申し出の来る日は乱数で決まる（日ごとに決まる）。来る日の前の日まで暦を進め、その夜明けを待つ。
     const day0 = g.clock.day;
     let hit = day0 + 1;
     for (; hit < day0 + 5000; hit++) { g.clock.day = hit; if (Flow.proposal(g, r)) break; }

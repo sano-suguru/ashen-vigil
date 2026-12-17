@@ -12,7 +12,7 @@ import { getBaked, beginBakeFrame, setSnow, SQ } from '/src/render/stack.ts';
 import { CAM_BASE } from '/src/render/camera.ts';
 import { BUILDING_SCALE, PROP_SCALE } from '/src/game/constants.ts';
 import * as F from '/src/art/figures.ts';
-// 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
+// 人物はスプライトスタッキングのモデル（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
 const STEP = [0, 4, 12, 8];
 F.beginFrame(1e9);
 const knightSprite = (off, d, p, f, gear = { sword: 1, armor: 0 }) => F.knightFigure(off, STEP[d], p, f, gear);

@@ -121,7 +121,7 @@ describe('職業の体つき（§54）', () => {
     for (let i = 0; i < big.length; i++) expect(big[i].p[2] - plain[i].p[2]).toBeCloseTo(F.leg + F.torso);
   });
 
-  test('背の高い体つきでも、振り上げた剣の先が絵の箱で切れない', () => {
+  test('背の高い体つきでも、振り上げた剣の先がスプライトの枠で切れない', () => {
     const tall = as('watchman', 'm'), F = frameOf(tall), plain = as('knight', 'm');
     const tip = (l: typeof tall | typeof plain) => top(hero(l, 'shield', 'attack', 0, 1, 'sword'), Part.ItemR);
     expect(tip(tall) - tip(plain)).toBeGreaterThanOrEqual(Math.floor(F.leg + F.torso));

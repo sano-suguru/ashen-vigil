@@ -1,16 +1,16 @@
-// ステージングの入口。招待リンク（?key=合言葉）を開いた人にだけ、ゲームのページを見せる。
-// assets/ 以外はすべて鍵を確かめ、assets/ のファイルだけ Cloudflare がそのまま配る（wrangler.jsonc の run_worker_first）。
-// assets/ のファイル名には推測できない文字が付き、その名前は鍵を通ったあとのページにしか書かれていない。
+// ステージングのエントリーポイント。招待リンク（?key=合言葉）を開いた人にだけ、ゲームのページを見せる。
+// assets/ 以外はすべてキーを確かめ、assets/ のファイルだけ Cloudflare がそのまま配信する（wrangler.jsonc の run_worker_first）。
+// assets/ のファイル名には推測できない文字が付き、その名前はキーを通ったあとのページにしか書かれていない。
 // 合言葉は GitHub の Secrets（STAGING_KEY）に置き、公開の Actions が Worker の secret に入れる。リポジトリには書かない。変えれば全員を締め出せる。
 // 合言葉は 16 文字以上の英数字・-・_ だけ（例：openssl rand -hex 16）。URL にそのまま載せられ、総当たりで当てられない長さにするため。
 
-// 使う所だけの形（Workers の型名を使わない：テスト tests/rules/report.test.ts がブラウザの型のまま読み込むため）。
+// 使う所だけの型（Workers の型名を使わない：テスト tests/rules/report.test.ts がブラウザの型のまま import するため）。
 interface Env {
   STAGING_KEY?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** 開発者に送る記録の溜め場所（wrangler.jsonc の analytics_engine_datasets）。 */
   REPORT?: Dataset;
-  /** 記録を読む鍵（Account Analytics の読み取りだけ。公開の Actions が secret に入れる）と、そのアカウント（wrangler.jsonc の vars）。 */
+  /** 記録を読む API トークン（Account Analytics の読み取りだけ。公開の Actions が secret に入れる）と、そのアカウント（wrangler.jsonc の vars）。 */
   CLOUDFLARE_ANALYTICS_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
 }
@@ -40,14 +40,14 @@ export default {
     }
     if (given !== null) {
       if (!same(given, key)) {
-        // 古いリンクを開いても、もう鍵を覚えている人は締め出さない。
+        // 古いリンクを開いても、もう Cookie にキーを持っている人は締め出さない。
         if (remembered) {
           url.searchParams.delete('key');
           return new Response(null, { status: 302, headers: { Location: url.pathname + url.search, 'X-Robots-Tag': 'noindex' } });
         }
         return page(403, '招待リンクが古いか、間違っています。');
       }
-      // 鍵を Cookie に覚えさせ、アドレス欄から鍵を消した URL へ移す。
+      // キーを Cookie に保存し、アドレス欄からキーを消した URL へ移す。
       url.searchParams.delete('key');
       return new Response(null, {
         status: 302,
@@ -71,16 +71,16 @@ export default {
 };
 
 // ---- 開発者に送る記録（docs/DESIGN.md §43。送る側は src/report） ----
-// 一度の送りは { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：負荷の記録。src/perf）。
-// Analytics Engine の一点の形（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 は回の印、blob2 は組み立て。
+// 一回の送信は { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：負荷の記録。src/perf）。
+// Analytics Engine の 1 データポイントの形式（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 はセッションの ID、blob2 はビルド。
 //   perf.frame（重かったフレーム）
-//     blob2 組み立て  blob3 GPU  blob4 効果の段階  blob5 何をしている間か  blob6 描画でいちばん重い段  blob7 ゲームでいちばん重い仕組み
-//     blob8 描画の段（名前:ms,…）  blob9 ゲームの仕組み（同じ形）  blob10 night・day
-//     double 1 フレームの間（ms）  double2 こちらの処理  double3 描画の計  double4 ゲームの計  double5 描画でいちばん重い段  double6 ゲームでいちばん重い仕組み
+//     blob2 ビルド  blob3 GPU  blob4 エフェクトの段階  blob5 何をしている間か  blob6 描画でいちばん重い段  blob7 ゲームでいちばん重いシステム
+//     blob8 描画の段（名前:ms,…）  blob9 ゲームのシステム（同じ形）  blob10 night・day
+//     double 1 フレームの間（ms）  double2 こちらの処理  double3 描画の計  double4 ゲームの計  double5 描画でいちばん重い段  double6 ゲームでいちばん重いシステム
 //     double7 カメラを回してからの秒  double8 保存してからの秒  double9 カメラが動いたか  double10 ゲームの tick の数  double11 開いてからの秒
-//     double12・13 窓の幅と高さ  double14 画素の倍率  double15 夜か
-//   perf.hist（ふだんのフレームの時間の分布。1 回の送りに一点）  blob2〜4 は perf.frame と同じ
-//     double1〜11 箱ごとのフレームの数（src/perf/record.ts の BUCKETS）  double12〜14 は frame と同じ  double15 上限で捨てた重いフレームの数
+//     double12・13 ウィンドウの幅と高さ  double14 デバイスピクセル比  double15 夜か
+//   perf.hist（ふだんのフレームの時間の分布。1 回の送信に 1 データポイント）  blob2〜4 は perf.frame と同じ
+//     double1〜11 バケットごとのフレームの数（src/perf/record.ts の BUCKETS）  double12〜14 は frame と同じ  double15 上限で捨てた重いフレームの数
 
 const REPORT_PATH = '/__report';
 const DATASET = 'lychgate_report';
@@ -139,7 +139,7 @@ function text_(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, max) : '';
 }
 
-/** 段・仕組みの名前（区切りに使う , : と、制御文字を除く）。 */
+/** 段・システムの名前（区切りに使う , : と、制御文字を除く）。 */
 function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/[\u0000-\u001f,:]/g, '').slice(0, max) : '';
 }
@@ -160,7 +160,7 @@ function segs(v: unknown): [string, number][] {
 const segText = (s: [string, number][]) => s.map(([k, v]) => `${k}:${Math.round(v * 10) / 10}`).join(',');
 const sum = (s: [string, number][]) => s.reduce((a, [, v]) => a + v, 0);
 
-/** 集計（開発者が読む）。?days=7（1〜90）・?build=組み立て で絞れる。種類ごとの欄に分けて返す（いまは perf）。 */
+/** 集計（開発者が読む）。?days=7（1〜90）・?build=ビルド で絞れる。種類ごとのフィールドに分けて返す（いまは perf）。 */
 async function summary(url: URL, env: Env): Promise<Response> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN, account = env.CLOUDFLARE_ACCOUNT_ID;
   if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN を Worker の secret に入れる。deploy-staging.yml の頭。アカウントは wrangler.jsonc の vars）。記録は溜めている。' });
@@ -184,11 +184,11 @@ async function summary(url: URL, env: Env): Promise<Response> {
   const n = '_sample_interval';
   const buckets = Array.from({ length: BUCKETS }, (_, i) => `SUM(${n} * double${i + 1}) AS b${i}`).join(', ');
   const perf = {
-    // GPU・効果の段階ごとの、ふだんのフレームの時間の分布（b0 は 12ms 未満 … b10 は 200ms 以上。src/perf/record.ts の BUCKETS）。
+    // GPU・エフェクトの段階ごとの、ふだんのフレームの時間の分布（b0 は 12ms 未満 … b10 は 200ms 以上。src/perf/record.ts の BUCKETS）。
     byGpu: `SELECT blob3 AS gpu, blob4 AS fx, count(DISTINCT index1) AS sessions, ${buckets} FROM ${DATASET} WHERE ${where('perf.hist')} GROUP BY gpu, fx ORDER BY sessions DESC LIMIT 50`,
     // 重かったフレームを、描画でいちばん重かった段ごとに。
     byRender: `SELECT blob6 AS segment, SUM(${n}) AS frames, avg(double5) AS avgMs, max(double5) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
-    // 重かったフレームを、ゲームでいちばん重かった仕組みごとに。
+    // 重かったフレームを、ゲームでいちばん重かったシステムごとに。
     byGame: `SELECT blob7 AS segment, SUM(${n}) AS frames, avg(double6) AS avgMs, max(double6) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
     // 重かったフレームの状況。outside は、こちらの処理の外（ブラウザ・GPU・GC）にかかった時間の平均。
     byContext: `SELECT blob5 AS phase, blob10 AS dayNight, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY phase, dayNight ORDER BY frames DESC`,

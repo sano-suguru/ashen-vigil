@@ -95,7 +95,7 @@ export class Terrain {
       const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf が写しを作り、選ぶたびに写しを入れ替える）。
+    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf がコピーを作り、選ぶたびにコピーを入れ替える）。
     const q = (s: Float64Array, p: number) => {
       if (!s.length) return 1;
       return selectKth(s, Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length))));
@@ -180,7 +180,7 @@ export class Terrain {
   }
 
   /**
-   * 種類ごとの、行の頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
+   * 種類ごとの、行の先頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
    * 円の一行ぶんを引き算一つで数えるため。cb を塗り替えたら捨てる。
    */
   private rowCount: Uint16Array[] | null = null;
@@ -201,7 +201,7 @@ export class Terrain {
   /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
   biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
     // 円の中の点を TCELL おきに取ってマスを数える。一行の点は続いたマスに一つずつ落ちるので、行の端のマスだけ求めて数を引く。
-    // （x + dx の丸めが升の境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、くじで決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
+    // （x + dx の丸めがマスの境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、乱数で決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
     const rc = this.counts();
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let dy = -r; dy <= r; dy += TCELL) {

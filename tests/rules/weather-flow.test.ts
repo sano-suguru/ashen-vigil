@@ -170,7 +170,7 @@ describe('天気の移り変わり', () => {
 
 describe('面白さのための手', () => {
   test('偏りすぎを防ぐ：雨と嵐がいつまでも続かない', () => {
-    // 続く長さはくじなので、世界をいくつか見る（荒れた天気を選びにくくするだけで、長さに上限はない）。
+    // 続く長さは乱数で決まるので、世界をいくつか見る（荒れた天気を選びにくくするだけで、長さに上限はない）。
     // 一つの世界だけで 3 日の内を見ていたが、天気の決まりを変える前から 3 日を超える世界があった（3.3 日）。
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const g = weatherGame(seed);
@@ -518,7 +518,7 @@ describe('レビューで見つかった筋書き', () => {
       for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 0) { g.clock.day = d; break; }
       g.wx.season = 0; g.wx.fogs = 0;
       g.clock.t = dayLen(g.cal, g.clock.day) - 80; // 夜の天気を決める夕方
-      // 夜の予定の後ろに春一番を置き、霧が出たら、その春一番が予定から消えても印が戻る。
+      // 夜の予定の後ろに春一番を置き、霧が出たら、その春一番が予定から消えてもフラグが戻る。
       g.wx.left = 30; g.wx.plan = [{ w: 'clear', dur: 1e4, told: false }, { w: 'storm', dur: 200, told: false, mark: 'gale' }];
       g.wx.galeDue = false;
       Wx.planNight(g, false);
@@ -539,7 +539,7 @@ describe('レビューで見つかった筋書き', () => {
     expect(g.wx.mood).toBeGreaterThan(0);
   });
 
-  test('春一番を吹かせる印は、春が過ぎると持ち越さない', () => {
+  test('春一番を吹かせるフラグは、春が過ぎると持ち越さない', () => {
     const g = newGame();
     g.wx.galeDue = true;
     for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 1) { g.clock.day = d; break; }
@@ -685,20 +685,20 @@ describe('レビューで見つかった筋書き', () => {
     const toDawnAt = (sec: number, rs: number) => {
       g.weather = 'clear';
       g.clock.t = dayLen(g.cal, g.clock.day) + nightLen(g.cal, g.clock.day) - sec;
-      g.wx.left = 1e5; // 夜の予定を足さず、霧のくじが最初のくじになるように
+      g.wx.left = 1e5; // 夜の予定を足さず、霧の乱数が最初の乱数になるように
       g.wx.plan = [];
       g.wx.fogs = 0;
       g.wx.rs = rs;
       Wx.planNight(g, false);
     };
-    // 日暮れに決めれば霧の出るくじの状態を探す（霧のくじが当たる状態）。
+    // 日暮れに決めれば霧の出る乱数の状態を探す（霧の乱数が当たる状態）。
     let rs = 1;
     for (; rs < 1000; rs++) {
       toDawnAt(nightLen(g.cal, g.clock.day), rs);
       if (g.wx.plan.some((e) => e.w === 'fog')) break;
     }
     expect(rs).toBeLessThan(1000);
-    // 同じくじで明け方の近くに決めると、霧は置かず、今の晴れも断ち切らない。
+    // 同じ乱数で明け方の近くに決めると、霧は置かず、今の晴れも断ち切らない。
     toDawnAt(30, rs);
     expect(g.wx.left).toBe(1e5);
     expect(g.wx.plan).toEqual([]);
@@ -762,7 +762,7 @@ describe('レビューで見つかった筋書き', () => {
 
   test('天気を直接替えて捨てた春一番は、まだ吹かせる', () => {
     const g = newGame();
-    g.wx.galeDue = false; // 春一番を決めた時に印は使った
+    g.wx.galeDue = false; // 春一番を決めた時にフラグは使った
     g.wx.plan = [{ w: 'storm', dur: 300, told: true, mark: 'gale' }];
     g.weather = 'clear';
     expect(g.wx.galeDue).toBe(true);

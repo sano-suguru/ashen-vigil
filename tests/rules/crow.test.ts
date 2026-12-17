@@ -102,7 +102,7 @@ describe('屍喰い鴉', () => {
     const c = bareCorpse(g);
     // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
-    // 舞い降りてくる遠さはくじで決まるので、亡骸の上まで来た所から始める。
+    // 舞い降りてくる遠さはランダムに決まるので、亡骸の上まで来た所から始める。
     for (const u of flock) { u.cooldown = 0; u.x = c.x; u.y = c.y - 20; }
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;

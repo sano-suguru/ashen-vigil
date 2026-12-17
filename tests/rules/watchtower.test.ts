@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { buildModel, WATCHTOWER_PARAPET_TOP } from '../../src/art/models';
 import { MAT, matOf } from '../../src/render/voxel';
 
-describe('見張り台の模型', () => {
+describe('見張り台のモデル', () => {
   test('見張り台の床は板の印を持ち、火籠の下は煤けて、人の歩く真ん中より暗い', () => {
     const m = buildModel('watchtower', 0);
     // 床の高さは、上に何もない真ん中で求める（火籠の下は柱が立っている）。

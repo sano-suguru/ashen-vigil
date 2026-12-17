@@ -103,7 +103,7 @@ export interface PlayOpts {
   distance?: number;
 }
 
-/** 一回分の発音。作ったノードを覚えておき、鳴り終わったら切断する。 */
+/** 一回分の発音。作ったノードを保持しておき、鳴り終わったら切断する。 */
 interface Voice {
   input: GainNode;
   t: number; // 開始時刻（ctx 時間）
@@ -119,8 +119,8 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** 水の音の大きさ（岸に立った早瀬で）。同じ形の風の音（0.05〜0.1）と同じほどにする。 */
 const WATER_VOL = 0.06;
-// 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
-// 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
+// 雨の録音（設計書 §19）。ループの始まりと終わり（秒）・大きさ・削る低い帯域。
+// 大きさは合成の雨（高い帯域＋低いざわめき）と帯域ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
 // 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
 /** 天気ごとの風の強さの倍率。 */
 export const WIND_WEATHER: Partial<Record<Weather, number>> = { cloudy: 1.15, storm: 1.9, rain: 1.2, snow: 0.75 };
@@ -169,7 +169,7 @@ export class AudioEngine {
 
   // 環境音の常駐ノード
   private windGain: GainNode | null = null;
-  /** 水の音：ノイズ → バンドパス → ローパス → パン → ゲイン。早瀬ほど高く広い帯で、淀みは低いせせらぎ。 */
+  /** 水の音：ノイズ → バンドパス → ローパス → パン → ゲイン。早瀬ほど高く広い帯域で、淀みは低いせせらぎ。 */
   private waterGain: GainNode | null = null;
   private waterBand: BiquadFilterNode | null = null;
   private waterLow: BiquadFilterNode | null = null;
@@ -337,7 +337,7 @@ export class AudioEngine {
 
     const t = ctx.currentTime;
 
-    // 水：ノイズ → バンドパス → ローパス → パン → ゲイン（風と同じ形。帯の高さと広さは update で流れの速さから決める）
+    // 水：ノイズ → バンドパス → ローパス → パン → ゲイン（風と同じ形。帯域の高さと広さは update で流れの速さから決める）
     const water = this.loopNoise(this.noiseBuf);
     this.waterBand = ctx.createBiquadFilter();
     this.waterBand.type = 'bandpass';
@@ -375,8 +375,8 @@ export class AudioEngine {
     this.windGain.connect(this.ambBus);
     wind.start(t);
 
-    // 合成の雨：粒の音を重ねて作った雨の輪（makeRain）＋低いざわめき。録音（loadRain）が読めるまでと、読めなかった時に鳴らす。
-    // 白色ノイズを帯で切っただけだとシャーという雑音に聞こえたので、一粒ずつの音を重ねて「ぱらぱら」の肌理を出す。
+    // 合成の雨：粒の音を重ねて作った雨のループ（makeRain）＋低いざわめき。録音（loadRain）が読めるまでと、読めなかった時に鳴らす。
+    // 白色ノイズを帯域で切っただけだとシャーという雑音に聞こえたので、一粒ずつの音を重ねて「ぱらぱら」の肌理を出す。
     const rain = this.loopNoise(this.makeRain(6));
     const rainHp = ctx.createBiquadFilter();
     rainHp.type = 'highpass';
@@ -486,10 +486,10 @@ export class AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      // 前後 0.1 秒は輪の続きの余白（mp3 の詰め物を避ける。src/assets/ambience/LICENSE.md）。
+      // 前後 0.1 秒はループの続きの余白（mp3 の詰め物を避ける。src/assets/ambience/LICENSE.md）。
       src.loopStart = RAIN_LOOP[0];
       src.loopEnd = RAIN_LOOP[1];
-      // 足音や仕事の音と重なる一番低い帯は少し削る（設計書 §37「雨音の強さ」）。
+      // 足音や仕事の音と重なる一番低い帯域は少し削る（設計書 §37「雨音の強さ」）。
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = RAIN_REC_HP;
@@ -513,7 +513,7 @@ export class AudioEngine {
   }
 
   /**
-   * 雨の輪（ステレオ、seconds 秒で継ぎ目なく巡る）。
+   * 雨のループ（ステレオ、seconds 秒で継ぎ目なく巡る）。
    *   柔らかい桃色ノイズの床（遠くの雨の面）＋細かい粒（高く短い、たくさん）＋近くの粒（低め、ごくまばらで控えめ）。
    *   粒の強さは「小さいものほど多い」偏りにし、左右で別々に落とす。
    */
@@ -525,7 +525,7 @@ export class AudioEngine {
     const buf = ctx.createBuffer(2, len, sr);
     const tmp = new Float32Array(len + fade);
     for (let ch = 0; ch < 2; ch++) {
-      // 床：桃色ノイズ（Kellet の近似）。最後の fade 分を頭に重ねて継ぎ目を消す。
+      // 床：桃色ノイズ（Kellet の近似）。最後の fade 分を先頭に重ねて継ぎ目を消す。
       tmp.fill(0);
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
       for (let i = 0; i < tmp.length; i++) {
@@ -545,12 +545,12 @@ export class AudioEngine {
         const k = i / fade;
         d[i] = tmp[len + i] * (1 - k) + d[i] * k;
       }
-      // 粒：減衰する短い正弦。輪の終わりをはみ出した分は頭へ回す。
+      // 粒：減衰する短い正弦。ループの終わりをはみ出した分は先頭へ回す。
       const drop = (f0: number, tau: number, amp: number, rise: number): void => {
         const at = Math.floor(Math.random() * len);
         const n = Math.floor(tau * sr * 5);
         const atk = Math.max(1, Math.floor(sr * 0.0003));
-        // 一粒ごとに exp・sin を毎標本呼ぶと、鳴らし始め（クリックした時）に 0.5 秒ほど固まるので、
+        // 一粒ごとに exp・sin を毎サンプル呼ぶと、鳴らし始め（クリックした時）に 0.5 秒ほど固まるので、
         // 減衰は掛け算で、上ずらない粒の正弦は漸化式で進める。
         const dec = Math.exp(-1 / (tau * sr));
         const w0 = (2 * Math.PI * f0) / sr;
@@ -587,7 +587,7 @@ export class AudioEngine {
         drop(Math.exp(rand(Math.log(900), Math.log(3200))), rand(0.002, 0.005), 0.04 + 0.14 * u * u, rand(0, 0.08));
       }
     }
-    // 帯（600Hz〜8.5kHz）を通した後で、雨の録音と同じ釣り合いにそろえる：前の帯で切った白色ノイズより
+    // 帯域（600Hz〜8.5kHz）を通した後で、雨の録音と同じバランスにそろえる：前の帯域で切った白色ノイズより
     // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」を超えない）。
     let sum = 0;
     for (let ch = 0; ch < 2; ch++) {
@@ -1139,7 +1139,7 @@ export class AudioEngine {
       }
       case 'collapse_wood':
       case 'collapse_stone': {
-        // 建物が崩れ落ちる：低い地鳴りに、木なら梁が裂けて板がばらばら落ちる音、石なら石が転がり落ちる音を重ねる（絵の崩れと同じ一秒足らず）。
+        // 建物が崩れ落ちる：低い地鳴りに、木なら梁が裂けて板がばらばら落ちる音、石なら石が転がり落ちる音を重ねる（描画の崩れと同じ一秒足らず）。
         const stone = name === 'collapse_stone';
         const v = this.voice(bus, o, rv(0.3), lp);
         this.tone(v, { type: 'sine', f0: (stone ? 52 : 64) * r, f1: stone ? 24 : 30, dur: stone ? 1.0 : 0.9, gain: 0.75, attack: 0.02 });

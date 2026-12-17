@@ -104,7 +104,7 @@ function bellAbbey(): VoxelModel {
 }
 
 /**
- * 処刑場の丘：丘の頂に立つ絞首台と鴉。丘は地形の盛り土で描くので、模型に台座の土は持たない
+ * 処刑場の丘：丘の頂に立つ絞首台と鴉。丘は地形の盛り土で描くので、モデルに台座の土は持たない
  * （台座ごと焼くと、地面に置いた置物に見えた。設計書 §60）。首切り台・柵・門・晒し台などは別の物（art/execution.ts）。
  */
 function gallows(): VoxelModel {
@@ -599,7 +599,7 @@ function originWell(): VoxelModel {
 // 滅んだ町の目印（TOWN_KINDS の並び：mill, inn, smith, market, abbey, fort, quarry, charcoal, ferry, ＋墓所の納骨堂）
 // ---------------------------------------------------------------------------
 
-/** 水車の軸の位置（水車小屋の模型のボクセル）。水車は南（川の側）の壁ぎわに立つ。 */
+/** 水車の軸の位置（水車小屋のモデルのボクセル）。水車は南（川の側）の壁ぎわに立つ。 */
 export const MILL_WHEEL = { x: 20, y: 19, z: 9 } as const;
 /** 水車の半径（ワールドの単位）。棟の高さまで届く。 */
 const WHEEL_R = 21;
@@ -607,7 +607,7 @@ const WHEEL_R = 21;
 /**
  * 水車（水車小屋の部品）。建物の粗い粒で丸を描くとガタガタの塊になるので、人と同じ細かい粒（1 ボクセル＝1 単位）で作る。
  * 前と後ろの輪に、輻と羽根板を渡す。羽根は一枚折れて失せ、前の輪も一か所欠けている。水に晒されて灰色に褪せている。
- * 軸は模型の真ん中（x と y）、高さ MILL_WHEEL.z（建物の粒）にある。
+ * 軸はモデルの真ん中（x と y）、高さ MILL_WHEEL.z（建物の粒）にある。
  */
 export function millWheel(): VoxelModel {
   const W = WHEEL_R * 2 + 3, D = 12, cx = W / 2, cz = MILL_WHEEL.z * 2.5;
@@ -1111,7 +1111,7 @@ function stiltHouse(): VoxelModel {
         if (v && matOf(v) === MAT.thatch) tmp.put(x, y, z, ochre(v));
       }
   stiltReeds(tmp, r, s.bx0 - s.over, s.by0 - s.over, s.bx1 + s.over, s.by1 + s.over, s.seed, [[12, 14], [17, 18]], ochre);
-  // 素材は保って写す（落とすと葦と板の模様が描かれない）。
+  // 素材は保ってコピーする（落とすと葦と板の模様が描かれない）。
   for (let z = 0; z < tmp.h; z++)
     for (let y = 0; y < tmp.d; y++)
       for (let x = 0; x < tmp.w; x++) {
@@ -1223,8 +1223,8 @@ export function ferryPier(): VoxelModel {
 }
 
 /**
- * 桟橋（全体の模型 src。冬は雪を積もらせた物）から、分けて描く型 v（art/pier.ts の pierPartOf。1 は板とその下、2 からは杭）を切り出す。
- * 型の四角（PIER_BOXES）だけの小さな模型にする（全体の大きさのまま焼くと、杭一本ごとに桟橋全体の大きさの絵になる）。
+ * 桟橋（全体のモデル src。冬は雪を積もらせた物）から、分けて描く型 v（art/pier.ts の pierPartOf。1 は板とその下、2 からは杭）を切り出す。
+ * 型の四角（PIER_BOXES）だけの小さなモデルにする（全体の大きさのまま焼くと、杭一本ごとに桟橋全体の大きさの画像になる）。
  * 雪は切る前の全体に積もらせる（切ってから積もらせると、板より下だけ残した杭の切り口のてっぺんに雪が載る）。
  */
 export function ferryPierPart(src: VoxelModel, v: number): VoxelModel {

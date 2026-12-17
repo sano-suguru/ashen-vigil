@@ -309,7 +309,7 @@ export function holdLossChance(power: number, def: number): number {
 
 /**
  * 死霊一体が一晩に籠もった人を啜り殺す見込み（灯っている火のない集落で）。一人ずつ動かす集落と同じ数え方（sim:raid の死霊の死者）で
- * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠のくじの細部（屍車・群れなど）は
+ * 測った死者に合わせる。火（篝火・見張り台の火籠）が灯るほど、1 / (1 + 火の数) で減る。屍者の枠の乱数の細部（屍車・群れなど）は
  * wraithsOf では見ず、この割合に含めて合わせてある。
  */
 const WRAITH_KILL = 0.085;
@@ -337,7 +337,7 @@ export function wraithDeaths(g: Game, s: Settlement, wraiths: number): number {
  */
 function wraithNight(g: Game, s: Settlement, wraiths: number): number {
   const expect = wraithDeaths(g, s, wraiths);
-  if (expect <= 0) return 0; // 死霊の来ない夜は、くじも引かない（ほかの数字の夜のくじの並びを変えない）
+  if (expect <= 0) return 0; // 死霊の来ない夜は、乱数も引かない（ほかの数字の夜の乱数の並びを変えない）
   let deaths = Math.floor(expect + g.rng.next());
   if (deaths <= 0) return 0;
   // 守り手は外の持ち場に立つので、家の中で眠る人から。匿われた・柵の外の小屋の・獣の姿の・倒れ伏した人は、家で眠っていない。
@@ -358,7 +358,7 @@ function wraithNight(g: Game, s: Settlement, wraiths: number): number {
     Residents.die(g, r, '死霊に命を啜られた', false, true, true);
     n++;
   }
-  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の印が付かない。その夜の日付で覚える）。
+  // 人を失った集落は、しばらく襲撃が和らぐ（夜明けに決まるので、die の夜の記録が付かない。その夜の日付で記録する）。
   if (n) s.lossDay = g.clock.day - 1;
   return n;
 }
@@ -380,7 +380,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     // 主人公の集落の死は、一人ずつ記録に出る。
     if (taken && s.id !== g.homeSid) g.report(s, `${s.name}で、${taken}人が死霊に命を啜られた。`, 'bad', true);
   }
-  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは読み込みが巡るので、使う時に読む
+  power = Math.max(0, power - wraiths * USTATS_.wraith.cost); // 死霊は柵を叩かない。undead.ts とは循環 import なので、使う時に参照する
   const excess = power - def;
   const own = g.bOf(s);
   // 守り切った夜も、押されるほど前に立つ者が斃れることがある（一人ずつ動かす夜は、守りが勝っていても柵のどこかが破られ、そこで
@@ -411,7 +411,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     b.hp = 0;
     b.broken = true;
     b.plug = undefined;
-    if (isWall(b.type)) b.struckNights = (b.struckNights ?? 0) + 1; // 数字で進める夜も、破られた柵を覚える（踏み台を据える所。§36）
+    if (isWall(b.type)) b.struckNights = (b.struckNights ?? 0) + 1; // 数字で進める夜も、破られた柵を記録する（踏み台を据える所。§36）
     fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
@@ -457,7 +457,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
   const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
-  // 人を失ったのはその夜（夜明けに決まるので前の日。夜明けの日付で覚えると、騎士の誓いがその夜の被害と数えず、和らぎも一晩長くなる）。
+  // 人を失ったのはその夜（夜明けに決まるので前の日。夜明けの日付で記録すると、騎士の誓いがその夜の被害と数えず、和らぎも一晩長くなる）。
   if (victims.length) s.lossDay = g.clock.day - 1;
   for (const r of victims) {
     if (!r.alive) continue;

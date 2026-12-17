@@ -1,4 +1,4 @@
-// 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
+// 町の跡のレイアウト（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
 //   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
 // 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
@@ -43,7 +43,7 @@ export interface TownPlan {
   chapel: { x: number; y: number; door: number };
   /** 町の目印の置き場所と向き。 */
   mark: { x: number; y: number; rot: number };
-  /** 渡し場の桟橋（渡し場の町で、川べりに置けた時だけ。飾りで、穢れの元は mark）。置き場は水際で、陸の端は岸の上。向きは桟橋の先（模型の南）が水へ向く回転。 */
+  /** 渡し場の桟橋（渡し場の町で、川べりに置けた時だけ。飾りで、穢れの元は mark）。置き場は水際で、陸の端は岸の上。向きは桟橋の先（モデルの南）が水へ向く回転。 */
   landing: { x: number; y: number; rot: number } | null;
   /** 桟橋へ下りる道（一つか、聖堂の跡・目印を回る二つの区間。streets にも入っている）。町の円の外へも出るので、世界の道と同じく地面を塗り、木を避ける。 */
   lane: Seg[];
@@ -72,7 +72,7 @@ const CELL = CELL_, segDistance = segDistance_, NEAR_RIVER = TOWN_NEAR_RIVER;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;
 
-/** 水車小屋の回転：水車のある面（模型の南）を向き φ へ向ける。戸口は反対の北の面にある。 */
+/** 水車小屋の回転：水車のある面（モデルの南）を向き φ へ向ける。戸口は反対の北の面にある。 */
 const millRot = (phi: number): number => doorRot(phi);
 
 /**
@@ -105,7 +105,7 @@ function waterDir(x: number, y: number, env: TownEnv, reach: number, rays = 32, 
 }
 
 /**
- * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
+ * 町の跡のレイアウトを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
  */
 export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, cy: number, R: number, entry: number, env: TownEnv): TownPlan {
   const dir = (a: number, d: number, x = cx, y = cy) => ({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d });
@@ -337,7 +337,7 @@ function offStreet(m: MarkSpot, kind: TownKind, cx: number, cy: number, R: numbe
         if (hypot(x - chapel.x, y - chapel.y) < 70) continue;
         // 水車小屋は向きを保つ（通りに掛かるのは、置き場の候補がどこも残らなかった時だけ。millSpot）。
         if (kind === 'mill') return { x, y, rot: m.rot };
-        // 渡し舟は、寄せた所から近い川へ舟を繋いだ杭（模型の北）を向け直す（町の中心のまわりに回すので、もとの向きのままだと杭が川から外れた）。
+        // 渡し舟は、寄せた所から近い川へ舟を繋いだ杭（モデルの北）を向け直す（町の中心のまわりに回すので、もとの向きのままだと杭が川から外れた）。
         if (kind === 'ferry') {
           // 川の側の水だけ（町の向こう側の池へ向けると、杭が川と桟橋から外れる。millSpot と同じ）。
           const river = waterDir(cx, cy, env, NEAR_RIVER, 64, R * 0.3), w = waterDir(x, y, env, NEAR_RIVER);
@@ -423,7 +423,7 @@ const FERRY_GAPS = [90, 70];
 const FERRY_TRIES = 8;
 /** 岸とみなす、水までの遠さの幅（置き場の水までの遠さが MARK_R から、この幅の内）。桟橋がこの先の水へ張り出す。 */
 const BANK = 12;
-/** 桟橋の置き場（模型の真ん中。水際に置く）から、陸の端（舟を繋いだ杭）までの遠さ（art/pier.ts の桟橋の形から測った値。形を変えたら合わせる）。 */
+/** 桟橋の置き場（モデルの真ん中。水際に置く）から、陸の端（舟を繋いだ杭）までの遠さ（art/pier.ts の桟橋の形から測った値。形を変えたら合わせる）。 */
 export const PIER_LAND = 25;
 /** 桟橋の、置き場から水の上の先までの遠さと、芯から脇の杭までの幅（art/pier.ts の桟橋の形から測った値）。 */
 const PIER_WATER = 45, PIER_HALF_W = 14;
@@ -534,7 +534,7 @@ function ferryLane(
   landing: MarkSpot, mark: MarkSpot, chapel: TownPlan['chapel'], square: { x: number; y: number; r: number }, market: TownPlan['market'],
   streets: Seg[], env: TownEnv,
 ): Seg[] | null {
-  // 陸の側は、桟橋の先（模型の南。doorRot の逆）の反対。
+  // 陸の側は、桟橋の先（モデルの南。doorRot の逆）の反対。
   const land = landing.rot - Math.PI / 2, off = PIER_LAND + STREET_HALF + 4;
   const fx = landing.x + Math.cos(land) * off, fy = landing.y + Math.sin(land) * off;
   if (streets.some((s) => segDistance(fx, fy, s) < 24)) return [];
@@ -612,7 +612,7 @@ function markSpot(
       return millSpot(cx, cy, R, perp, chapel, streets, env, facing);
     case 'ferry': {
       // 渡し場の目印（岸に引き上げた渡し舟）も、町の中の川の側の外れ（水車小屋と同じ守り）。桟橋は川べりに別に置く（ferryLanding）。
-      // 舟を繋いだ杭と綱は模型の北（-y）にあるので、水車小屋（水車は南）の反対に回し、杭を川へ向ける。
+      // 舟を繋いだ杭と綱はモデルの北（-y）にあるので、水車小屋（水車は南）の反対に回し、杭を川へ向ける。
       const m = millSpot(cx, cy, R, perp, chapel, streets, env, facing);
       return { ...m, rot: m.rot + Math.PI };
     }

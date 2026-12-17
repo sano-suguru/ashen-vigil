@@ -294,7 +294,7 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
     for (const o of g.residents) if (o !== sick && o.homeId === other.id) o.homeId = -1;
     Funeral.infect(g, sick);
     sick.hidden = true;
-    /** 夜明けを n 回。each は毎晩の手当て、until が真になれば止めて true。 */
+    /** 夜明けを n 回。each は毎晩の処理、until が真になれば止めて true。 */
     const dawns = (n: number, each: () => void, until: () => boolean): boolean => {
       for (let d = 0; d < n; d++) {
         each();

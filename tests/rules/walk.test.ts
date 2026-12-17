@@ -67,7 +67,7 @@ function moat(g: Game, gx: number, gy: number, rad: number): void {
   w.navVersion++;
 }
 
-/** 格子の中心の座標。 */
+/** グリッドの中心の座標。 */
 const at = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
 
 /**
@@ -442,7 +442,7 @@ describe('人の歩き方（§31）', () => {
     r.x = from.x; r.y = from.y;
     const goal = at(gx + 3, gy);
     Residents.setTask(g, r, 'wander', goal.x, goal.y);
-    // 数歩進んで、短い道を覚えさせる。
+    // 数歩進んで、短い道をキャッシュさせる。
     const first = walkFor(g, r, goal.x, goal.y, 0.5);
     expect(first.end).toBe('walking');
     // 行き先の手前に長い壁が建つ（地面が変わる）。回り道は諦めるまでの時間より長くかかる。
@@ -581,7 +581,7 @@ describe('人の歩き方（§31）', () => {
   });
 });
 
-describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
+describe('木と岩をすり抜けない（§31「見た目とマス」）', () => {
   /** 木を一本立てて、歩けるマスを作り直す。物の番号を返す。 */
   function addTree(g: Game, x: number, y: number): number {
     g.world.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });
@@ -713,14 +713,14 @@ describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
     expect(r.task, 'すぐに諦める（12 秒歩き続けない）').not.toBe(task);
   });
 
-  test('建物に囲まれて立つ所のなかった木も、建物が無くなれば（地面の版が変わらなくても）また採りに行く', () => {
+  test('建物に囲まれて立つ所のなかった木も、建物が無くなれば（地面のバージョンが変わらなくても）また採りに行く', () => {
     const g = newGame();
     const r = someone(g);
     const w = g.world;
     const i = Residents.nearestProp(g, r, 'tree')!;
     expect(i).not.toBeNull();
     const p = w.props[i];
-    // 木のまわりの空いたマスを、建物で塞いだことにする（歩ける所の版だけが変わる）。
+    // 木のまわりの空いたマスを、建物で塞いだことにする（歩ける所のバージョンだけが変わる）。
     const k0 = w.cellOf(p.x, p.y), gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
     for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
       const k = gx0 + dx + (gy0 + dy) * GRID_W;

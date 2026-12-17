@@ -1,11 +1,11 @@
 // 告知の予告編の素材を撮る。ゲームのループを止め、1 コマずつ世界を進めてカメラを動かし、描かせて撮る。
-// 先に npm run dev を起動しておく。出力は tools/trailer/out/frames/<場面>/NNNN.png と、字幕の透過 PNG（out/captions/）。
-// 字幕は絵に焼かず、編集（compose.py）で重ねる。同じ素材から長さの違う版（Steam 用・X 用）を作るため。
-// 場面は編集で使う長さより少し長めに撮る（どこから使うかを編集で選べるように）。
-// 使い方：node tools/trailer/capture.mjs                 （すべての場面を撮る）
-//        node tools/trailer/capture.mjs --preview       （場面ごとに頭・中・尻の 3 コマだけ撮る。確かめ用）
-//        node tools/trailer/capture.mjs siege title     （場面の名前で絞る）
-// 世界はシードから決まるので、同じシードなら同じ絵になる（粒と揺れの Math.random を除く）。
+// 先に npm run dev を起動しておく。出力は tools/trailer/out/frames/<シーン>/NNNN.png と、字幕の透過 PNG（out/captions/）。
+// 字幕は映像に焼かず、編集（compose.py）で重ねる。同じ素材から長さの違うバージョン（Steam 用・X 用）を作るため。
+// シーンは編集で使う長さより少し長めに撮る（どこから使うかを編集で選べるように）。
+// 使い方：node tools/trailer/capture.mjs                 （すべてのシーンを撮る）
+//        node tools/trailer/capture.mjs --preview       （シーンごとに先頭・中・末尾の 3 コマだけ撮る。確かめ用）
+//        node tools/trailer/capture.mjs siege title     （シーンの名前で絞る）
+// 世界はシードから決まるので、同じシードなら同じ映像になる（パーティクルと揺れの Math.random を除く）。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,13 +15,13 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
 const ARGS = process.argv.slice(2);
 const PREVIEW = ARGS.includes('--preview');
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
-// 前の場面の結果を使う場面は、その場面も一緒に撮る（続ける人を選ぶ・継ぐは、倒れる場面で閉じた一生から）。
+// 前のシーンの結果を使うシーンは、そのシーンも一緒に撮る（続ける人を選ぶ・継ぐは、倒れるシーンで閉じた一生から）。
 const NEEDS = { choose: ['death'], grave: ['death', 'choose'] };
 const want = (n) => !PICK.length || PICK.includes(n) || PICK.some((q) => (NEEDS[q] ?? []).includes(n));
 const FPS = 30;
 const SEED = Number(process.env.SEED || 12345);
 
-// 撮る場面と長さ（秒）。どこを使うかは edits.json。
+// 撮るシーンと長さ（秒）。どこを使うかは edits.json。
 const SHOTS = [
   { name: 'emerge', sec: 4 },
   { name: 'horde', sec: 5 },
@@ -51,7 +51,7 @@ const CAPTIONS = [
 const b = await chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
 const errs = [];
 
-/** 新しい世界を開き、撮影の道具を置く。 */
+/** 新しい世界を開き、撮影用の関数を置く。 */
 async function openGame() {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => errs.push(e.message));
@@ -71,7 +71,7 @@ async function openGame() {
   return p;
 }
 
-// 道具：画面の HUD を隠し、字幕と題字の覆いを足し、1 コマ進めて描く関数を用意する。
+// ヘルパー：画面の HUD を隠し、字幕と題字の覆いを足し、1 コマ進めて描く関数を用意する。
 const TOOLS = async () => {
   window.__freeze = true;
   const Ti = await import('/src/game/time.ts');
@@ -114,8 +114,8 @@ const TOOLS = async () => {
   await document.fonts.load("42px 'Shinonome'");
 
   const g0 = () => window.__av.game;
-  // 主人公は撮影のため倒れない：世界を進める間はいつも体力を大きく持たせる（場面の下ごしらえで夜を待つ間も。
-  // そこで斬られると、一生が閉じたまま後の場面を撮ることになる）。倒れる場面だけ T.alive を下ろす。棒は写真モードで描かない。
+  // 主人公は撮影のため倒れない：世界を進める間はいつも体力を大きく持たせる（シーンのセットアップで夜を待つ間も。
+  // そこで斬られると、一生が閉じたまま後のシーンを撮ることになる）。倒れるシーンだけ T.alive を下ろす。棒は写真モードで描かない。
   const G = g0(), upd = G.update.bind(G);
   G.update = (dt, inp) => { const T = window.__T; if (T?.alive) G.body.hp = 1e4; upd(dt, inp); if (T?.alive) G.body.hp = G.body.maxHp; };
   const ease = (u) => u * u * (3 - 2 * u);
@@ -181,7 +181,7 @@ const TOOLS = async () => {
         if (T.hero === 'fight') { const k = g.body, key = `${k.action}/${k.combo}/${inp?.attack ? 'A' : ''}${inp?.block ? 'B' : ''}${inp?.mx ? 'M' : ''}`; T.stats.h = T.stats.h || {}; T.stats.h[key] = (T.stats.h[key] ?? 0) + 1; }
         g.update(1 / 60, inp);
         if (T.alive) { g.body.hp = g.body.maxHp; g.body.dead = false; g.body.stamina = g.body.maxStamina; }
-        // 狙った動きが出たかを数える（撮った後に書き出す。--preview では絵が 3 コマしか残らないため）。
+        // 狙った動きが出たかを数える（撮った後に出力する。--preview では画像が 3 コマしか残らないため）。
         const k = g.body, st = T.stats;
         if (k.action === 'attack' && k.combo === 2 && T.lastCombo !== 2) st.combo3++;
         if (k.parryT > 0 && !(T.lastParry > 0)) st.parry++;
@@ -234,7 +234,7 @@ const TOOLS = async () => {
       r.render(g, dt, { prompt: null, tracked: null, time });
       g.clock.t = saved;
     },
-    /** 撮る前に、カメラの道筋の絵を焼いておく（地面の塊と積み重ねの絵が、撮っている間に現れないように）。 */
+    /** 撮る前に、カメラの道筋の画像を焼いておく（地面のチャンクとスプライトスタッキングの画像が、撮っている間に現れないように）。 */
     async preroll() {
       for (let pass = 0; pass < 3; pass++)
         for (let i = 0; i <= 10; i++) { T.draw(i / 10, 0); await new Promise((r) => setTimeout(r, 30)); }
@@ -262,7 +262,7 @@ const p = await openGame();
 await p.evaluate(() => {
   const g = window.__av.game;
   g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
-  // 撮るたびに同じ村になるよう、間引きのくじもシードから引く（Math.random だと場面の成り行きが撮るたびに変わる）。
+  // 撮るたびに同じ村になるよう、間引きの乱数もシードから引く（Math.random だとシーンの成り行きが撮るたびに変わる）。
   let seed = 1;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   let guard = 0;
@@ -277,12 +277,12 @@ await p.evaluate(() => {
   g.weather = 'clear'; g.applyWeather?.(); g.banner = null;
 });
 
-/** 一つの場面を撮る。setup はページで場面を作り、カメラを決める。 */
+/** 一つのシーンを撮る。setup はページでシーンを作り、カメラを決める。 */
 async function shoot(p, shot, setup, arg) {
   if (!want(shot.name)) return;
   await p.evaluate(() => { const T = window.__T; T.stats = { combo3: 0, parry: 0, arrows: 0 }; T.restLen = null; T.arrowS = null; T.step = null; T.renderT = null; T.rest = 0; T.tired = false; T.drawT = 0; });
-  // 場面の場所がこの世界にない時（別のシード）は、setup が理由を返す。その場面は撮らずに先へ進む。
-  // 前に撮った素材は先に消す（飛ばした場面に、別の世界の絵が残らないように）。
+  // シーンの場所がこの世界にない時（別のシード）は、setup が理由を返す。そのシーンは撮らずに先へ進む。
+  // 前に撮った素材は先に消す（飛ばしたシーンに、別の世界の画像が残らないように）。
   const dir = path.join(OUT, shot.name);
   fs.rmSync(dir, { recursive: true, force: true });
   const skip = await p.evaluate(setup, arg ?? null);
@@ -405,7 +405,7 @@ await shoot(p, S.emerge, async () => {
   g.undead.length = 0;
   const s = g.world.sites.find((x) => x.kind === 'graveyard' && x.name.startsWith(g.home.name)) ?? g.world.sites.find((x) => x.kind === 'graveyard');
   if (!s) return '墓所がない';
-  // 主人公は絵の外の近く（墓所のまわりを一人ずつ動かすため）。死者は主人公でなく、集落の方を向いて出る。
+  // 主人公は画面の外の近く（墓所のまわりを一人ずつ動かすため）。死者は主人公でなく、集落の方を向いて出る。
   g.body.x = s.x + 160; g.body.y = s.y + 160;
   T.hero = 'idle';
   // 墓の列のあちこちから、間をずらして這い出す（数が増えていく）。
@@ -434,7 +434,7 @@ await shoot(p, S.horde, async () => {
   let br = null, bw = -1;
   for (const b of g.world.bridges) if (b.kind === 'stone') { const w = W.wildAt(g, b.x, b.y); if (w > bw) { bw = w; br = b; } }
   if (!br) return '石の橋がない';
-  // 夜にする（冒頭の墓所の場面を撮らない時も、夜の群れになるように）。
+  // 夜にする（冒頭の墓所のシーンを撮らない時も、夜の群れになるように）。
   const dl = T.Ti.dayLen(g.cal, g.clock.day);
   if (!g.night) while (g.clock.t < dl + 40) g.update(1 / 30, null);
   const src = W.sourceAt(g, br.x, br.y);
@@ -507,7 +507,7 @@ await shoot(p, S.clash, siegeSetup, { inner: 40, d0: 24, step: 10, kinds: ['skel
 await shoot(p, S.archer, () => {
   const { game: g } = window.__av, T = window.__T;
   const Watch = T.Watch;
-  // 夜にする（夜襲の場面を撮らずに、この場面だけ撮り直す時も夜になるように）。
+  // 夜にする（夜襲のシーンを撮らずに、このシーンだけ撮り直す時も夜になるように）。
   const dl = T.Ti.dayLen(g.cal, g.clock.day);
   if (!g.night) while (g.clock.t < dl + 50) g.update(1 / 30, null);
   g.undead.length = 0;
@@ -527,7 +527,7 @@ await shoot(p, S.archer, () => {
   for (const pass of ['tower', 'stair']) {
     for (const s of sites) {
       h = s;
-      // 前の場面（夜襲）で壊した建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
+      // 前のシーン（夜襲）で壊した建物を直し、建てかけの見張り台は建て終える（壊れた台・建てかけの台には登れない）。
       for (const b of g.bOf(s)) {
         if (b.broken) { b.broken = false; b.hp = b.maxHp; g.navDirty = true; }
         if (b.type === 'watchtower' && b.progress < 1) { b.progress = 1; g.navDirty = true; }
@@ -536,7 +536,7 @@ await shoot(p, S.archer, () => {
         : g.bOf(s).filter((b) => Watch.hasStair(b)).map((b) => Watch.stairOf(b).foot);
       if (!feet.length) continue;
       g.body.x = feet[0].x; g.body.y = feet[0].y;
-      for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩ける所の格子を、直した建物に合わせて作り直す
+      for (let i = 0; i < 2; i++) g.update(1 / 60, null); // 歩行グリッドを、直した建物に合わせて作り直す
       for (const f of feet) {
         for (let r = 0; r < 70 && !ok; r += 3) for (let a = 0; a < 24 && !ok; a++) {
           g.body.x = f.x + Math.cos(a / 24 * Math.PI * 2) * r; g.body.y = f.y + Math.sin(a / 24 * Math.PI * 2) * r;
@@ -626,7 +626,7 @@ await shoot(p, S.grave, async () => {
 // ---- 題字
 await shoot(p, S.title, () => { window.__T.cam = null; });
 
-// ---- 字幕を透過 PNG に書き出す（ゲームの画面を隠して、字幕だけを撮る）
+// ---- 字幕を透過 PNG に出力する（ゲームの画面を隠して、字幕だけを撮る）
 if (want('captions')) {
   const dir = path.join(import.meta.dirname, 'out', 'captions');
   fs.mkdirSync(dir, { recursive: true });

@@ -32,7 +32,7 @@ import { planHolyCity, type CityPlan } from './holycity';
 import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE } from './execution';
 import { cityLot, BUILD_DEFS } from '../game/buildings';
 const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
-const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
+const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム参照される（前の立てる所・目印の大きさ）
 // Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
 // 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
@@ -40,20 +40,20 @@ const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFo
 const HOLY_WALL = HOLY_WALL_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, CLIFF_CELL_REACH = CLIFF_CELL_REACH_, AREA_K = AREA_K_;
-// 崖の帯のマスを一つずつ確かめる繰り返しで使う（CliffMap の静的な関数も、読み込んだ値なので写す）。
+// 崖の帯のマスを一つずつ確かめるループで使う（CliffMap の静的な関数も、import した値なのでコピーする）。
 const cliffBlocks = CliffMap.blocks, cliffTall = CliffMap.tall, CLIFF_WALL = CLIFF_WALL_;
 // 集落の置き場を選ぶ時に、候補ごとに何百回も坂を測る。
 const rampLift = rampLift_, CLIFF_RISE = CLIFF_RISE_;
 /** 崖の帯のマスで、角も壁にかかるかを見る、真ん中の等高線からの距離（の見積もり）の上限。eachCliffCell。 */
 const CORNER_NEAR = 24;
-/** 崖の帯のマスを、まだ測っていない印（World.cliffMemo。等高線の番号は Int8Array に入れるので、等高線の数はこれより少なくなければならない。いまは二つ）。 */
+/** 崖の帯のマスを、まだ測っていないことを示す値（World.cliffMemo。等高線の番号は Int8Array に入れるので、等高線の数はこれより少なくなければならない。いまは二つ）。 */
 const CLIFF_UNMEASURED = 0x7f;
 /** 崖の帯から、ほかの物（木・岩・茂みなど）を離す距離。 */
 export const CLIFF_PROP_GAP = 8;
 /** 崖を置く丘のいちばん小さな広さ（等高線より高い粗いマスの数）と、崖の並びのいちばん短い長さ（崖の物の数）。keepCliffs。 */
 export const CLIFF_MIN_HILL = 150, CLIFF_MIN_CHAIN = 6;
 interface CliffCand { x: number; y: number; li: number; variant: number; cell: number; }
-/** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
+/** 歩く者が、描画の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
 const WADE = 1.5;
 /** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
 export const SHOAL_WALK = 0.5;
@@ -89,7 +89,7 @@ export function fieldNoise(x: number, y: number, seed: number): number {
   return fbm(x / FIELD_SCALE, y / FIELD_SCALE, seed + 33, 3);
 }
 const FIELD_SCALE = 260;
-/** fieldNoise と同じ値を、一行ずつ走る繰り返しで速く引く（at に x・y をそのまま渡す）。 */
+/** fieldNoise と同じ値を、一行ずつ走るループで速く引く（at に x・y をそのまま渡す）。 */
 export function fieldNoiseRow(seed: number): { at(x: number, y: number): number } {
   const f = new RowFbm(seed + 33, 3);
   return { at: (x, y) => f.at(x / FIELD_SCALE, y / FIELD_SCALE) };
@@ -110,13 +110,13 @@ function shoalWalk(mode: RiverMode): number {
 }
 /** 焦げた地面に草が戻りきるまでの日数。 */
 export const REGROW_DAYS = 8;
-/** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（塊の境で直線に切れないように）。 */
+/** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（チャンクの境で直線に切れないように）。 */
 export const SCORCH_REACH = 1.2;
-/** 焦げ跡の、この点での縁の半径（地面の絵と、草むらを隠すかの判断で同じ形にする）。 */
+/** 焦げ跡の、この点での縁の半径（地面のテクスチャと、草むらを隠すかの判断で同じ形にする）。 */
 export function scorchEdge(x: number, y: number, s: { r: number }, seed: number): number {
   return s.r * (2 - SCORCH_REACH + valueNoise(x / 9, y / 9, seed + 95) * (SCORCH_REACH - 1) * 2);
 }
-/** 焦げ跡の揺れた縁が、この四角（地面の塊など）にかかり得るか。 */
+/** 焦げ跡の揺れた縁が、この四角（地面のチャンクなど）にかかり得るか。 */
 export function scorchTouches(s: { x: number; y: number; r: number }, x0: number, y0: number, x1: number, y1: number): boolean {
   const R = s.r * SCORCH_REACH;
   return s.x + R > x0 && s.x - R < x1 && s.y + R > y0 && s.y - R < y1;
@@ -152,7 +152,7 @@ export function safeDepth(x: number, y: number, z: { x: number; y: number; r: nu
   return d - j * SAFE_OUT;
 }
 
-/** 穢れの広がりの縁が、半径の何倍まで外へ揺れるか。地面を焼く時や塊ごとに拾う時は、ここまでを見る。 */
+/** 穢れの広がりの縁が、半径の何倍まで外へ揺れるか。地面を焼く時やチャンクごとに拾う時は、ここまでを見る。 */
 export const BLIGHT_REACH = 1 + BL_OUT;
 
 /**
@@ -160,7 +160,7 @@ export const BLIGHT_REACH = 1 + BL_OUT;
  * 縁は大きなうねりから細かい段までノイズを重ねて揺らし、縁の外に飛び地のしみ、縁の内に抜けた所を作る。輪郭は千切れて見え、きれいな円にしない。
  * 地面の穢れた土（描画）と、穢れた地面の上か（blightAt：畑・枯れた木と草むら）の両方がこれを使い、大きな形がずれないようにする。
  * ただし描画は縁の前後 22 で穢れた土と草地を塊ごとにまぜるので、その幅の中では、穢れた土のしみの上の木が生きていたり、草の島の上の木が枯れていたりする（blightAt は depth > 0 で決める）。
- * 深さが lo 以下・hi 以上と決まった所で、残りのノイズを振らずに返す（重い繰り返しの中で使うため）。返す値はその時、lo 以下・hi 以上であることだけが確か。
+ * 深さが lo 以下・hi 以上と決まった所で、残りのノイズを振らずに返す（重いループの中で使うため）。返す値はその時、lo 以下・hi 以上であることだけが確か。
  */
 export function blightDepth(x: number, y: number, b: { x: number; y: number; r: number }, seed: number, lo: number, hi: number, n?: readonly RowNoise[]): number {
   const r = b.r, dx = x - b.x, dy = y - b.y;
@@ -182,7 +182,7 @@ export function blightDepth(x: number, y: number, b: { x: number; y: number; r: 
 }
 
 /**
- * 穢れの縁（blightDepth）と穢れの入らない所の縁（safeDepth）のノイズを、点を左から右へ順に引く繰り返しで速く引く道具（値は同じ）。
+ * 穢れの縁（blightDepth）と穢れの入らない所の縁（safeDepth）のノイズを、点を左から右へ順に引くループで速く引くヘルパー（値は同じ）。
  * 縁のノイズは穢れごと・場所ごとに変わらないので、一組を同じ帯のすべての穢れ・場所に使ってよい。
  */
 export const blightNoises = (seed: number): RowNoise[] => [191, 192, 193, 194, 195].map((k) => new RowNoise(seed + k));
@@ -194,14 +194,14 @@ export const PILES_PER_RUIN = 10;
 const HOLY_VILLAGES = 2;
 /** 聖都の門へ古い街道を引く、近い昔の町の数。 */
 const HOLY_ROADS = 4;
-/** 聖都の門の外の、道の端までの距離（大門の模型の外へ）。 */
+/** 聖都の門の外の、道の端までの距離（大門のモデルの外へ）。 */
 const HOLY_GATE_OUT = 60;
 /**
  * 最初からある集落の置き場。edge は生業に合う地形（水辺・崖）へ寄せた時の、その地形の側（edgeA はその向き、edgeR は探し始めた中心からの遠さ）。
  * 門は東西に開くので、その側は北か南にあり、門は岸・崖の線に沿う（設計書 §55）。
  */
 export interface WorldStart { x: number; y: number; biome: Biome; holy?: boolean; edge?: 'water' | 'cliff'; edgeA?: number; edgeR?: number }
-/** 生業に合う地形を探す、くじで決めた置き場からの遠さ。 */
+/** 生業に合う地形を探す、ランダムに決めた置き場からの遠さ。 */
 const EDGE_SEEK = 520;
 /** 水辺・崖の側の向きが、真北・真南からずれてよい幅（門は東西に開き、岸・崖の線に沿う。陸の側に開く）。 */
 const EDGE_TILT = (40 * Math.PI) / 180;
@@ -210,7 +210,7 @@ const EDGE_TILT = (40 * Math.PI) / 180;
  * 柵の輪は水にかかってよく、深い水の上の区画には柵を立てない（village.ts の markOpenSegs）。
  */
 const WATER_CORE = RING_RADII_[0] - 30;
-/** 置き場を選ぶ点で、生業に合う地形の縁に足す分（くじの幅ひとつ分より大きく、別の土地を選ぶ好みより小さく）。 */
+/** 置き場を選ぶ点で、生業に合う地形の縁に足す分（乱数の幅ひとつ分より大きく、別の土地を選ぶ好みより小さく）。 */
 const EDGE_BONUS = 2;
 /** 水辺・崖を測る向きの数。 */
 const EDGE_DIRS = 24;
@@ -218,7 +218,7 @@ const EDGE_DIRS = 24;
 const EDGE_GAP = 40, EDGE_FAR = RING_R_ + 120;
 /** 崖を背にした集落のそばに崖を置いてよい、崖の側の向きからのずれ（崖の側の傾き EDGE_TILT と合わせると囲い足しの区画にかかりうる。かかれば growRing がその側を取り下げる）。 */
 const EDGE_CLIFF_SPREAD = 0.7;
-/** 崖を置かない峠（通り道）を決める雑音の境。 */
+/** 崖を置かない峠（通り道）を決めるノイズの閾値。 */
 const CLIFF_PASS = 0.42;
 /** 柵一枚の長さの半分（集落の置き場を選ぶ時に候補ごとに何百回も読むので、初回の呼び出し時にローカル変数にコピーする。循環 import なのでファイルの先頭ではコピーしない）。 */
 let palisadeHalf = 0;
@@ -227,7 +227,7 @@ export interface HolyCity { x: number; y: number; name: string; plan: CityPlan }
 export const IRON_PER_PILE = 3;
 /** 町の土地を数える半径（町の跡・説明はすべてこの半径の答えを使う。§18）。 */
 const TOWN_LAND_R = 200;
-/** 渡し場の桟橋の当たりの広さ（模型の真ん中から、陸の端・水の上の先までほど）。 */
+/** 渡し場の桟橋の当たりの広さ（モデルの真ん中から、陸の端・水の上の先までほど）。 */
 const LANDING_R = 40;
 /** 渡し場の桟橋のまわりの、木と岩と崖と茂みを置かない開けた所の半径。 */
 export const LANDING_CLEAR = 70;
@@ -287,7 +287,7 @@ export interface Ford {
   i: number;
 }
 
-/** 向きを、焼いた絵の向き（16 方向）にそろえる。 */
+/** 向きを、焼いたスプライトの向き（16 方向）にそろえる。 */
 export function snapAngle(a: number): number {
   const st = Math.PI / 8;
   return Math.round(a / st) * st;
@@ -301,17 +301,17 @@ const GATE_DRY = 10;
 const SLOPE_CORE_DX = -15, SLOPE_CORE_DY = 15, SLOPE_CORE_R = 140;
 /** slopeCost で、輪の中の坂を真ん中の坂より軽く見る重み。 */
 const SLOPE_RING_W = 0.3;
-/** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通る値段。 */
+/** 道を輪から離す幅（柵の外を回る道が、角を落としても柵にかからない）と、輪の内を通るコスト。 */
 const RING_ROAD_GAP = 12, RING_ROAD_COST = 400;
 // 道筋を探す向き：8 方向に桂馬の 8 方向を足す（8 方向だけだと、道が縦・横・斜めの直線をつないだ形になる）。
 const ROAD_NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]] as const;
-// 道筋を探す時に向きごとに引く値（ずれ・長さ・桂馬の間のマスのずれ）。探す繰り返しの中で毎回計算しない。
+// 道筋を探す時に向きごとに引く値（ずれ・長さ・桂馬の間のマスのずれ）。探すループの中で毎回計算しない。
 const ROAD_DX = Int8Array.from(ROAD_NB, (o) => o[0]), ROAD_DY = Int8Array.from(ROAD_NB, (o) => o[1]);
 const ROAD_LEN = Float64Array.from(ROAD_NB, (o) => hypot(o[0], o[1]));
 const ROAD_MX = Int8Array.from(ROAD_NB, (o) => Math.round(o[0] / 2)), ROAD_MY = Int8Array.from(ROAD_NB, (o) => Math.round(o[1] / 2));
 
 /**
- * 点どうしを結ぶ組（i < j を i * 数 + j で）。どの点も近い二つと結び、離れた塊どうしは一番近い組で一つにつなぐ
+ * 点どうしを結ぶ組（i < j を i * 数 + j で）。どの点も近い二つと結び、離れた連結成分どうしは一番近い組で一つにつなぐ
  * （どの点からもたどってほかのどの点へも行ける）。点が三つまでなら、すべての組になる。
  */
 function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
@@ -322,7 +322,7 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
     const near = [...Array(n).keys()].filter((j) => j !== i).sort((a, b) => d(i, a) - d(i, b)).slice(0, 2);
     for (const j of near) links.add(key(i, j));
   }
-  // 塊を一つに（一番近い組から、塊をまたぐ組を足す）。
+  // 連結成分を一つに（一番近い組から、連結成分をまたぐ組を足す）。
   const root = [...Array(n).keys()];
   const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
   for (const k of links) root[find(k % n)] = find(Math.floor(k / n));
@@ -333,7 +333,7 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
   return links;
 }
 
-/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界づくりのごみの多くを占めた）。 */
+/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界の生成のガベージの多くを占めた）。 */
 class RoadHeap {
   private k = new Int32Array(1024);
   private p = new Float64Array(1024);
@@ -446,7 +446,7 @@ export class World {
   readonly piles: Pile[] = [];
   /** 調べられる壺・木箱（世界のシードから決まる。調べたかは Game.cacheOpen）。 */
   readonly caches: Cache[] = [];
-  /** 町の跡の骨組み（通り・広場・聖堂の跡・区画。設計書 §15 の置き場所の決まり）。シードから決まり、保存しない。 */
+  /** 町の跡のレイアウト（通り・広場・聖堂の跡・区画。設計書 §15 の置き場所の決まり）。シードから決まり、保存しない。 */
   readonly towns: TownPlan[] = [];
   /** 場面と小物を寄せるアンカー（戸口・広場・祭壇など）。シードから決まり、保存しない。 */
   readonly anchors: Anchor[] = [];
@@ -455,9 +455,9 @@ export class World {
   readonly scenes: PlacedScene[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: WorldStart[] = [];
-  /** 聖都（設計書 §34）。置き場は最初の集落の後に、骨組み（門の向き）は古い街道を引く前に決める。 */
+  /** 聖都（設計書 §34）。置き場は最初の集落の後に、レイアウト（門の向き）は古い街道を引く前に決める。 */
   readonly holy!: HolyCity;
-  /** 聖都の置き場（骨組みを作る前。ほかの物の置き場は、これから離す）。 */
+  /** 聖都の置き場（レイアウトを作る前。ほかの物の置き場は、これから離す）。 */
   private holyAt: { x: number; y: number } | null = null;
   private holyName = '';
   /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
@@ -485,9 +485,9 @@ export class World {
   readonly baseNav: Uint8Array;
   /** 建物を含めた通行状態。 */
   readonly nav: Uint8Array;
-  /** 格子ごとの建物 ID（-1 はなし）。 */
+  /** マスごとの建物 ID（-1 はなし）。 */
   readonly navOwner: Int32Array;
-  /** 格子ごとの、そのマスを塞いでいる物の番号（-1 はなし）。物を取り除いた時に、その物のマスだけを開け直すのに使う。 */
+  /** マスごとの、そのマスを塞いでいる物の番号（-1 はなし）。物を取り除いた時に、その物のマスだけを開け直すのに使う。 */
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
@@ -496,17 +496,17 @@ export class World {
   /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
   /**
-   * 陸の塊分け（nav.ts の landLabels）を数えた後に開いた・塞がったマス。塊分けはそのマスのまわりだけを直す（木一本で地図全体を数え直さない）。
-   * landNoted は、baseVersion がここまで上がった分の変わったマスは、すべてこの二つに書いてあるという印。
-   * マスを書かずに baseVersion だけを上げると（地図全体を作り直した時など）印と合わなくなり、塊分けは初めから数え直す。
+   * 陸の連結成分のラベル付け（nav.ts の landLabels）を数えた後に開いた・塞がったマス。ラベル付けはそのマスのまわりだけを直す（木一本で地図全体を数え直さない）。
+   * landNoted は、baseVersion がここまで上がった分の変わったマスは、すべてこの二つに書いてあることを示す値。
+   * マスを書かずに baseVersion だけを上げると（地図全体を作り直した時など）landNoted と合わなくなり、ラベル付けは初めから数え直す。
    */
   landOpened: number[] = [];
   landBlocked: number[] = [];
   landNoted = -1;
-  /** 地面の絵を焼き直す範囲（描画が拾う）。 */
+  /** 地面のテクスチャを焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
-  /** 古い街道（設計書 §52）。今の道の網（roads）には入れない。 */
+  /** 古い街道（設計書 §52）。今の道のネットワーク（roads）には入れない。 */
   readonly oldRoads: { x: number; y: number }[][] = [];
   /** 川の様子（Game が毎朝決める）。 */
   riverMode: RiverMode = 'normal';
@@ -523,7 +523,7 @@ export class World {
   /** 浄化で直した崩れた大橋のグリッド（再び穢れたら元に戻す）。 */
   private bridgeCells: number[] = [];
   /**
-   * 世界の端を除いた、水と浅瀬のマス（左上から順。川の様子を変えるたびに地図全体をなめないための作り置き）。
+   * 世界の端を除いた、水と浅瀬のマス（左上から順。川の様子を変えるたびに地図全体をなめないためのキャッシュ）。
    * 初めて要った時に作り、水のマスが変わったら（大橋を直す・崩す）捨てる。
    */
   private riverCells: Int32Array | null = null;
@@ -575,7 +575,7 @@ export class World {
     self.vx = home.x;
     self.vy = home.y;
     this.starts.push(home);
-    // 聖都はほかの集落より先に置く（そばに村が寄り、ほかの場所はまわりの人の土地を避ける）。ほかの生成に影響しないよう、別のくじで。
+    // 聖都はほかの集落より先に置く（そばに村が寄り、ほかの場所はまわりの人の土地を避ける）。ほかの生成に影響しないよう、別の乱数で。
     this.holyAt = this.pickHoly(new Rng(seed ^ 0x601e5));
     this.genStarts(rng);
     // 4. 始まる前の歴史と、そこから生まれた場所。
@@ -597,10 +597,10 @@ export class World {
     yield 'roads';
     this.planHoly(new Rng(seed ^ 0x601e6));
     this.roads = this.genRoads();
-    // 町の跡の骨組み（道が入ってくる向きから通りを引く）。ほかの生成に影響しないよう、別のくじで。
+    // 町の跡のレイアウト（道が入ってくる向きから通りを引く）。ほかの生成に影響しないよう、別の乱数で。
     this.planTowns(new Rng(seed ^ 0x40b3a1));
     // 渡し場へ下りる道は町の円の外の川べりへも出るので、世界の道と同じく地面を踏み固め、木や岩を生やさない。
-    // 道の網（this.roads）には入れない（集落どうしを結ぶ道ではない）。
+    // 道のネットワーク（this.roads）には入れない（集落どうしを結ぶ道ではない）。
     // 道は点を細かく並べる（物の置き場の道の近さは、点の近くの道だけを引くので、長い一区間の遠い所を見落とした）。
     const lanes = this.towns.flatMap((t) => t.lane.map((l) => {
       const n = Math.max(1, Math.ceil(hypot(l.bx - l.ax, l.by - l.ay) / 32));
@@ -610,12 +610,12 @@ export class World {
     yield 'things';
     this.genProps(rng, [...this.roads, ...lanes, ...this.oldRoads]);
     this.genPiles(new Rng(seed ^ 0x77e15a));
-    // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
+    // 壺と木箱。ほかの生成に影響しないよう、別の乱数で。
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
-    // 場面。ほかの生成に影響しないよう、別のくじで。
+    // 場面。ほかの生成に影響しないよう、別の乱数で。
     this.genScenes(new Rng(seed ^ 0x5ce4e5));
     this.townStreetCells.clear();
-    // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
+    // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別の乱数で。
     yield 'dead';
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
@@ -698,7 +698,7 @@ export class World {
     return this.water.at(x, y);
   }
 
-  /** 足元の水の深さ（絵の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
+  /** 足元の水の深さ（描画の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
   wadeDepth(x: number, y: number): number {
     if (this.water.dry[this.cellOf(x, y)]) return 0;
     const e = this.water.at(x, y);
@@ -716,7 +716,7 @@ export class World {
   }
 
   /**
-   * 足が水に浸かる深さ（0..1。陸・橋・凍った水の上は 0）。浅い所の奥ほど深く、歩く速さと足の沈む絵が読む。
+   * 足が水に浸かる深さ（0..1。陸・橋・凍った水の上は 0）。浅い所の奥ほど深く、歩く速さと足の沈む描画が読む。
    * 浅瀬は川を渡る所なので、真ん中でも膝の下ほど。
    */
   soakAt(x: number, y: number): number {
@@ -727,7 +727,7 @@ export class World {
     if (g === G_BRIDGE) return 0;
     const sw = Math.min(SHOAL_WALK, shoalWalk(this.riverMode)), sa = this.water.shoalAt(x, y);
     const s = g === G_FORD ? 0.5 : 1 - Math.max(0, sa - sw) / (1 - sw) * 0.5;
-    // 夏に干上がった州の上は濡れない（絵の州の縁の揺れの幅でなじませる：render/shore の dryBarColor）。
+    // 夏に干上がった州の上は濡れない（描画の州の縁の揺れの幅でなじませる：render/shore の dryBarColor）。
     const dry = this.riverMode === 'low' && g !== G_FORD ? Math.max(0, Math.min(1, (SHOAL_DRY + 0.06 - sa) / 0.12)) : 1;
     return Math.min(1, -e / 6) * s * dry;
   }
@@ -773,7 +773,7 @@ export class World {
 
   /**
    * (fx, fy) から (x, y) へ足を出せるか。歩けるマスは真ん中で水か陸かを決めるので、水際のマスの端は水の上にかかる。
-   * マスより細かく、絵の水際を少し越えた所で止める（水の中まで歩き込んで見えないように）。
+   * マスより細かく、描画の水際を少し越えた所で止める（水の中まで歩き込んで見えないように）。
    */
   canWade(fx: number, fy: number, x: number, y: number): boolean {
     // 入ってしまっている者（よそから押し込まれた・旅の道が水際の角を切った）は、今より深くならない向きへは動ける（止まって出られなくならない）。
@@ -782,7 +782,7 @@ export class World {
   }
 
   /**
-   * 水際で足を止められた時の、水際に沿った一歩（(dx, dy) を水際の線の向きへ写したもの。写した先も水に入りすぎるなら null）。
+   * 水際で足を止められた時の、水際に沿った一歩（(dx, dy) を水際の線の向きへ投影したもの。投影した先も水に入りすぎるなら null）。
    * 道は歩けるマスの真ん中をつなぐので、水際のマスを通る道は、横と縦に分けて動くと水の上へはみ出して止まることがある。
    */
   shoreSlide(x: number, y: number, dx: number, dy: number): { x: number; y: number } | null {
@@ -790,7 +790,7 @@ export class World {
     const gl = hypot(gx, gy);
     if (gl < 1e-6) return null;
     const tx = -gy / gl, ty = gx / gl, s = dx * tx + dy * ty;
-    // 写した一歩は少し陸の側へ寄せる（水際の線に沿うだけだと、曲がった水際では少しずつ水へ入る）。
+    // 投影した一歩は少し陸の側へ寄せる（水際の線に沿うだけだと、曲がった水際では少しずつ水へ入る）。
     const nx = x + tx * s + (gx / gl) * Math.abs(s) * 0.3, ny = y + ty * s + (gy / gl) * Math.abs(s) * 0.3;
     return Math.abs(s) > 1e-6 && this.canWade(x, y, nx, ny) ? { x: nx, y: ny } : null;
   }
@@ -907,7 +907,7 @@ export class World {
   }
 
   /**
-   * 聖都の骨組み。本門は、いちばん近い昔の町（いちばん大事な街道の来る向き）へ向ける。
+   * 聖都のレイアウト。本門は、いちばん近い昔の町（いちばん大事な街道の来る向き）へ向ける。
    * 聖域の台（見た目の高さだけ）を足す。
    */
   private planHoly(rng: Rng): void {
@@ -974,10 +974,10 @@ export class World {
         if (!edge && this.terrain.biomeAround(x, y, RING_R + 80) !== b) continue;
         if (edge && share < 0.6) continue;
         // 生業に合う地形の縁（川べり・水辺・崖を背に）を好む（設計書 §55）。森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる。
-        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。くじを引く前に除く（寄せない集落の置き場を変えない）。
+        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。乱数を引く前に除く（寄せない集落の置き場を変えない）。
         const e = this.edgeAt(x, y, b, 0), dry = this.settlementRoom(x, y);
         if (!e && !dry) continue;
-        // 水から離れていない（今までは除いていた）所の点は別のくじで引く（世界の生成のくじの進みを、寄せない世界で変えない）。
+        // 水から離れていない（今までは除いていた）所の点は別の乱数で引く（世界の生成の乱数の進みを、寄せない世界で変えない）。
         let s = (dry ? rng : nearRng).range(0, 1);
         const rd = this.waterEdge(x, y);
         if (rd < 1100) s += 1.5;
@@ -996,7 +996,7 @@ export class World {
         // 測るのが重いので、引く前でも今までの一番（濡れた所の一番も）に届かない所は測らない。
         if (s <= bs && s <= ws) continue;
         s -= this.slopeCost(x, y);
-        // 門の前はくじの後に見る（前に除くとくじの進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
+        // 門の前は乱数を引いた後に見る（前に除くと乱数の進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
         if (!e && !this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
         if (s > bs) { bs = s; best = { x, y, biome: b, ...e }; }
       }
@@ -1039,10 +1039,10 @@ export class World {
         if (gap < (toHoly ? 650 : 1050 * spread)) continue;
         const b = this.terrain.biomeAround(x, y, RING_R);
         // 生業に合う地形の縁か（設計書 §55。聖都の村は聖都の畑に寄せるので見ない）。好むのは土地を決めた後（下）。
-        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。くじを引く前に除く（寄せない集落の置き場を変えない）。
+        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。乱数を引く前に除く（寄せない集落の置き場を変えない）。
         const e = toHoly ? null : this.edgeAt(x, y, b, lv), dry = this.settlementRoom(x, y);
         if (!e && !dry) continue;
-        // 水から離れていない（今までは除いていた）所の点は別のくじで引く（世界の生成のくじの進みを、寄せない世界で変えない）。
+        // 水から離れていない（今までは除いていた）所の点は別の乱数で引く（世界の生成の乱数の進みを、寄せない世界で変えない）。
         let s = (dry ? rng : nearRng).range(0, 1);
         // 増えた分は、ほかの集落から遠い所ほど好む（世界の隅々に人の住む所がある）。聖都の村は、聖都の畑の続く農地を好む。
         if (toHoly) s += b === B_FARM ? 2 : 0;
@@ -1054,7 +1054,7 @@ export class World {
         cands.push({ x, y, biome: b, ...e, s });
         if (s > bs) { bs = s; best = { x, y, biome: b, ...e }; }
       }
-      // 土地が決まってから、その土地の中で平らな所を少し好む（坂の一段が、くじの幅ひとつ分）。生業に合う地形の縁も、ここで好む
+      // 土地が決まってから、その土地の中で平らな所を少し好む（坂の一段が、乱数の幅ひとつ分）。生業に合う地形の縁も、ここで好む
       // （森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる）。
       // 土地を選ぶ点に混ぜると、坂の多い高地が平らな土地に負け続け、高地の集落がなくなった（縁も、縁の多い土地へ寄った）。
       if (best) {
@@ -1097,8 +1097,8 @@ export class World {
   }
 
   /**
-   * くじで決めた置き場が縁でなければ、近くの縁へ寄せる（近くになければ置き場のまま、平地の丸い輪）。
-   * 寄せる先は別のくじで探し、ほかの生成のくじの進みを変えない。
+   * ランダムに決めた置き場が縁でなければ、近くの縁へ寄せる（近くになければ置き場のまま、平地の丸い輪）。
+   * 寄せる先は別の乱数で探し、ほかの生成の乱数の進みを変えない。
    */
   private fitEdge(st: WorldStart, lv: number, ok: (x: number, y: number) => boolean): WorldStart {
     const rng = new Rng(this.seed ^ 0xed9e5 ^ Math.imul(this.starts.length + 1, 0x9e3779b1));
@@ -1486,8 +1486,8 @@ export class World {
       if (!changed) return this.redrawWater();
       this.remark(opened);
       this.navVersion++;
-      // 川の様子が変わると、たいてい岸と岸がつながる・切れるので、陸の塊分けはまわりだけを直さず、初めから数え直させる
-      // （マスを書かずに版だけを上げる。直そうとして確かめる方が、数え直すより重い）。
+      // 川の様子が変わると、たいてい岸と岸がつながる・切れるので、陸の連結成分のラベル付けはまわりだけを直さず、初めから数え直させる
+      // （マスを書かずにバージョンだけを上げる。直そうとして確かめる方が、数え直すより重い）。
       this.baseVersion++;
     }
     return this.redrawWater();
@@ -1512,13 +1512,13 @@ export class World {
     return true;
   }
 
-  /** blightSpot の覚え（場所ごとの答え）と、覚えた時の穢れの広がり・穢れの入らない所。 */
+  /** blightSpot のキャッシュ（場所ごとの答え）と、キャッシュした時の穢れの広がり・穢れの入らない所。 */
   private blightMemo = new Map<number, Map<number, boolean>>();
   private blightMemoOf: [unknown, number, unknown, number] = [null, 0, null, 0];
 
   /**
-   * 動かない場所（畑など）が穢れた地面の上か。答えは blightAt と同じで、穢れの広がりが変わるまで場所ごとに覚える
-   * （畑の育ちは毎歩・畑ごとに問うが、広がりは朝と読み込みの時にしか作り直さない。Funeral.updateBlight）。
+   * 動かない場所（畑など）が穢れた地面の上か。答えは blightAt と同じで、穢れの広がりが変わるまで場所ごとにキャッシュする
+   * （畑の育ちは毎歩・畑ごとに判定するが、広がりは朝と読み込みの時にしか作り直さない。Funeral.updateBlight）。
    */
   blightSpot(x: number, y: number): boolean {
     const of = this.blightMemoOf, b = this.blights, z = this.blightSafe;
@@ -1624,7 +1624,7 @@ export class World {
       const fill = (s: string) => s.replace(/\{town\}/g, townLabel(tw)).replace(/\{knight\}/g, bk.name);
       const s = this.addGenSite('special', def.name, x, y, r, { special: id, town: tw.id });
       this.siteLore.set(s.id, { lore: fill(def.lore), after: fill(def.after), boss: def.boss.name });
-      // 処刑場の丘：柵と堀の形（門は言い伝えの町の方へ）。ほかの生成に影響しないよう、別のくじで。
+      // 処刑場の丘：柵と堀の形（門は言い伝えの町の方へ）。ほかの生成に影響しないよう、別の乱数で。
       if (id === 'gallows') s.enclosure = makeEnclosure(new Rng(this.seed ^ 0x9a11 ^ (s.id << 8)), x, y, tw);
       if (river) {
         // 崩れた大橋：流れに直角に架かる。祭壇は、始まりの集落の側の岸の上に。
@@ -1676,7 +1676,7 @@ export class World {
   private townOutskirtFree(s: Site, x: number, y: number, roads = true): boolean {
     if (dist(x, y, s.x, s.y) <= s.r) return true;
     if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) return false;
-    // 先に骨組みを作った町の桟橋と道（同じ川の二つの渡し場が、間の岸で重ならないように）。
+    // 先にレイアウトを作った町の桟橋と道（同じ川の二つの渡し場が、間の岸で重ならないように）。
     for (const t of this.towns) {
       if (t.landing && dist(x, y, t.landing.x, t.landing.y) < 120) return false;
       if (t.lane.some((l) => segDist(x, y, l.ax, l.ay, l.bx, l.by) < 40)) return false;
@@ -1694,7 +1694,7 @@ export class World {
   }
 
   /**
-   * 町の跡の骨組みを作る（設計書 §15 の置き場所の決まり 1）。本通りは、いちばん近い集落から入ってくる道の続きにし、
+   * 町の跡のレイアウトを作る（設計書 §15 の置き場所の決まり 1）。本通りは、いちばん近い集落から入ってくる道の続きにし、
    * 祭壇は奥の広場（聖堂の跡の前）に立てる。
    */
   private planTowns(rng: Rng): void {
@@ -1839,7 +1839,7 @@ export class World {
 
   /**
    * 場面を置く（設計書 §15 の置き場所の決まり 2）。町の跡は戸口と通りの脇、墓所は墓石の前、古戦場は野、道ばた、
-   * 水辺と浄めた祭壇のまわり（花）。どの場面かは場所の歴史と土地から、重みつきのくじ袋で選ぶ。
+   * 水辺と浄めた祭壇のまわり（花）。どの場面かは場所の歴史と土地から、重みつきのシャッフルバッグで選ぶ。
    */
   private genScenes(rng: Rng): void {
     const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
@@ -1888,14 +1888,14 @@ export class World {
       const free1 = (x: number, y: number) => okAt(x, y, streets) && !under.has(this.cellOf(x, y));
       // 建物（蔵・鐘の台・閉ざした家）は通りと広場に建てない（歩けなくなり、通りを塞ぐ。穢れの元の前の、主の立つ所も塞ぐ）。
       const freeSolid = (x: number, y: number) => ok(x, y) && !under.has(this.cellOf(x, y));
-      // 建物の場面の物（空の蔵・閉ざした家）は、戸口（模型の +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
+      // 建物の場面の物（空の蔵・閉ざした家）は、戸口（モデルの +y）を穢れの元へ向ける（骸は建物と穢れの元の間で力尽きている）。
       // 鐘の台だけは綱の垂れる側（+y）を外へ向ける（綱を握った骸は台の外に倒れ、穢れの元の側には横たわる場所がない）。
-      // 閉ざした家は、寝床の骸の絵と向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
+      // 閉ざした家は、寝床の骸のスプライトと向きを合わせるため、描く 16 の向きに揃える（揃えないと、骸が寝床から斜めにはみ出す）。
       const solidRot = (x: number, y: number, thing?: SceneThing) => {
         const r = Math.atan2(y - s.sourceY, x - s.sourceX) + (thing === 'bellframe' ? -Math.PI / 2 : Math.PI / 2);
         return thing === 'barredhut' ? Math.round(r / BODY_STEP) * BODY_STEP : r;
       };
-      // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで覚えて、後の物の間合いに使う
+      // 場面を置く途中の建物・骸・袋。placeBlueprint は ok が通した所に必ず置くので、ここで記録して、後の物の間合いに使う
       // （置いた後で除くと、骸が設計図の数より減る）。設計図を一つ試すたびに空にする。
       const scene: SceneMemo = { solids: [], lain: [], sacks: [], shrouds: [], pools: [] };
       const begin = () => { scene.solids.length = 0; scene.lain.length = 0; scene.sacks.length = 0; scene.shrouds.length = 0; scene.pools.length = 0; };
@@ -1925,11 +1925,11 @@ export class World {
           // 縁の点で先に弾き（たいていの候補はここで外れる）、通った所だけ内を隈なく見る。
           const r = solidRot(x, y, thing), clear = solidClear(thing);
           if (shedOutline(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py)) || shedArea(x, y, r, solid.r).some(([px, py]) => !freeSolid(px, py))) return false;
-          // 蔵は戸口の先（倒れた戸の先。模型の +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように。通りや広場に面するのはよい）。
+          // 蔵は戸口の先（倒れた戸の先。モデルの +y）も空ける（戸口が物や崖に塞がれた蔵に見えないように。通りや広場に面するのはよい）。
           if (thing === 'granary' && !free1(x - Math.sin(r) * GRANARY_DOOR, y + Math.cos(r) * GRANARY_DOOR)) return false;
           // 足もとより高い地面（崖の上の台）がそばにあれば建てない。カメラの向きによって、手前の高い地面に建物の下が隠れて欠ける。
           const base = this.cliffs.lift(x, y);
-          const R = solid.r + BURY_MARGIN; // 丸の内を、マスおきの升で隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
+          const R = solid.r + BURY_MARGIN; // 丸の内を、マスの間隔のグリッドで隈なく見る（放射に見ると、遠くで間が開いて細い崖を見落とす）
           for (let dy = -R; dy <= R; dy += CELL) for (let dx = -R; dx <= R; dx += CELL) if (dx * dx + dy * dy <= R * R && this.cliffs.lift(x + dx, y + dy) > base + 1) return false;
           if (scene.solids.some((o) => dist(o.x, o.y, x, y) < o.clear + clear)) return false;
           scene.solids.push({ x, y, clear, thing });
@@ -1973,7 +1973,7 @@ export class World {
       placeScenes(rng, bag, sides, { where: 'source', cause: s.source.cause }, 1, free, out, placed, false, begin);
       // 飢えの町の跡は、蔵と穢れの元の間で人が力尽きている形にする。蔵が場所を取って骸が置けず場面ごと置けなかったか、
       // 蔵より穢れの元の近くに骸がいなければ、置き直す（二度は蔵ありで、だめなら蔵なしで。骸と鴉だけでも跡は残す）。
-      // 初めに形の揃った町では、置き直しのくじは引き足さない。
+      // 初めに形の揃った町では、置き直しの乱数は引き足さない。
       if (s.source.cause === 'famine') {
         const cause = s.source.cause;
         refamine(out, from, placed, placedFrom, scene, s.sourceX, s.sourceY, (bare) => {
@@ -1984,7 +1984,7 @@ export class World {
       }
       // 跡の要（見捨てられた町の鐘の台。ほかの落ち方は場面のどれか）が置けなければ（坂の上で、そばに高い地面がある・市場町の通りや家の跡が
       // 穢れの元のまわりを埋めるなど）、八方へ、少しずつ遠くからも探し直す。見つからなければ初めの置き方に戻す。
-      // 要が置けた世界はくじを引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
+      // 要が置けた世界は乱数を引き足さないので変わらない。飢えの町は骸の並びを確かめて置き直す（上の refamine）ので、ここでは探さない。
       // FAR_NEAR より遠くは、その向きの場面の先（輪の上から空ける丸ほど先）が場所の内にある向きだけ（町の跡の外の野に跡を置かない）。
       const key = s.source.cause === 'abandoned' ? 'bellframe' : null;
       const hasKey = () => out.slice(from).some((it) => key === null || it.thing === key);
@@ -2025,8 +2025,8 @@ export class World {
       const lain = out.slice(from).filter((it) => it.thing === 'starved');
       layStarved(lain, scene);
       const axis = (it: SceneItem): Axis => bodyAxis(it.x, it.y, it.rot);
-      // 飢えた骸には鴉が群がる（骸ごとに一〜三羽、骸の体のすぐ外で、体の方を向いてついばむ）。体の上に置くと、骸の絵に隠れる。
-      // 数と場所は場所ごとの別のくじで振る（世界のくじから引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
+      // 飢えた骸には鴉が群がる（骸ごとに一〜三羽、骸の体のすぐ外で、体の方を向いてついばむ）。体の上に置くと、骸のスプライトに隠れる。
+      // 数と場所は場所ごとの別の乱数で振る（世界の乱数から引くと、後ろで作る物の並びが飢えの町のある世界だけずれる）。
       const crowRng = new Rng((this.seed * 7919 + s.id * 104729) >>> 0);
       for (const it of lain) {
         const n = crowRng.int(1, 3);
@@ -2205,7 +2205,7 @@ export class World {
 
   /**
    * 道（折れ線）。集落の門から近くの場所へ、また集落どうしを結ぶ（設計書 §48）。
-   * 道は坂と水を避けた安い道筋を通る：湖は回り込み、川は狭い所を渡り、先にある道には相乗りする（橋を分け合う）。
+   * 道は坂と水を避けたコストの低い道筋を通る：湖は回り込み、川は狭い所を渡り、先にある道には相乗りする（橋を分け合う）。
    * 渡る所には、流れに直角に橋を架け、道を橋の向きにそろえる。
    */
   private genRoads(): { x: number; y: number }[][] {
@@ -2273,7 +2273,7 @@ export class World {
   }
 
   /**
-   * 道で結ぶ集落の組（i < j を i * 数 + j で）。どの集落も近い二つと結び、離れた塊どうしは一番近い組で一つにつなぐ
+   * 道で結ぶ集落の組（i < j を i * 数 + j で）。どの集落も近い二つと結び、離れた連結成分どうしは一番近い組で一つにつなぐ
    * （どの集落からも道をたどってほかのどの集落へも行ける）。集落が三つまでなら、すべての組になる。
    * 世界の端から端へ何本も道を引かない（道ばかりの野になり、生成も重い）。
    */
@@ -2318,7 +2318,7 @@ export class World {
     }
   }
 
-  /** 道を引く値段（高さの粗いマスごと。湖と崩れた大橋のまわりの水は通れない＝無限）。 */
+  /** 道を引くコスト（高さの粗いマスごと。湖と崩れた大橋のまわりの水は通れない＝無限）。 */
   private roadCost(): Float32Array {
     const c = new Float32Array(TW * TH), h = this.terrain.h, bb = this.brokenBridge;
     for (let ty = 0; ty < TH; ty++)
@@ -2340,7 +2340,7 @@ export class World {
   }
 
   /**
-   * 集落の一番外の輪の内（輪を広げると柵と家が建つ所）を、道がほとんど通れない値段にする。道は門の線から出入りし、
+   * 集落の一番外の輪の内（輪を広げると柵と家が建つ所）を、道がほとんど通れないコストにする。道は門の線から出入りし、
    * 門の向きと違う行き先へは輪の外を回る。通れなくはしない（湖と輪に挟まれた行き先へも、道が切れずに引ける）。
    * 道筋を探し始める点は門の外 ROAD_OUT にあり、その点のマスは輪の内に入らない。
    */
@@ -2372,21 +2372,21 @@ export class World {
         if (this.inHoly((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, -RING_ROAD_GAP)) cost[tx + ty * TW] += RING_ROAD_COST;
   }
 
-  /** 高さの粗いマスの上で、(sx, sy) から (tx, ty) への安い道筋（A*）。見つからなければまっすぐ。 */
+  /** 高さの粗いマスの上で、(sx, sy) から (tx, ty) へのコストの低い道筋（A*）。見つからなければまっすぐ。 */
   private roadPath(cost: Float32Array, used: Uint8Array, sx: number, sy: number, tx: number, ty: number): { x: number; y: number }[] {
     const N = TW * TH;
     const at = (x: number, y: number) => clamp(Math.floor(x / TCELL), 0, TW - 1) + clamp(Math.floor(y / TCELL), 0, TH - 1) * TW;
     const s = at(sx, sy), t = at(tx, ty);
     // 道ごとに世界じゅうの大きさの配列を作り直さない（広い世界では道の数も増える）。seen[k] が今の道の番号なら g・from は今の道の値、
-    // その次の番号なら閉じたマス。それより小さければまだ触れていない（g は無限、from は -1）。
+    // その次の番号なら閉じたマス。それより小さければまだ訪問していない（g は無限、from は -1）。
     const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new RoadHeap() });
     const open = (buf.stamp += 2) - 1, shut = open + 1, g = buf.g, from = buf.from, seen = buf.seen;
     const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
     const heap = buf.heap;
     heap.clear();
     const tcx = t % TW, tcy = (t - tcx) / TW;
-    // 残りの見積もりは、平らな所の一マスの値段ほど。これより弱いと、できる道はほぼ同じまま探すマスが倍に増え、
-    // 強いと既にある道（安く通れる）に合流しにくくなる。
+    // 残りの見積もりは、平らな所の一マスのコストほど。これより弱いと、できる道はほぼ同じまま探すマスが倍に増え、
+    // 強いと既にある道（低いコストで通れる）に合流しにくくなる。
     const hfn = (k: number) => { const kx = k % TW, ky = (k - kx) / TW; const dx = kx - tcx, dy = ky - tcy; return Math.sqrt(dx * dx + dy * dy); };
     g[s] = 0; from[s] = -1; seen[s] = open; heap.push(s, hfn(s));
     while (heap.size) {
@@ -2400,7 +2400,7 @@ export class World {
         if (nx < 1 || ny < 1 || nx >= TW - 1 || ny >= TH - 1) continue;
         const k = nx + ny * TW;
         if (seen[k] === shut || cost[k] === Infinity) continue;
-        // 桂馬の向きは、間のマスの値段も数える（水や崖の角を飛び越えないように）。
+        // 桂馬の向きは、間のマスのコストも数える（水や崖の角を飛び越えないように）。
         let mid = cost[k];
         if (j >= 8) { const m = cx + ROAD_MX[j] + (cy + ROAD_MY[j]) * TW; mid = cost[m]; if (mid === Infinity) continue; }
         const step = ROAD_LEN[j] * (cost[c] + cost[k] + mid * (j >= 8 ? 1 : 0)) / (j >= 8 ? 3 : 2) * (used[k] ? 0.45 : 1);
@@ -2719,7 +2719,7 @@ export class World {
   }
 
   /**
-   * 聖都のまわりの、耕された畑の短冊か。短冊は都の真ん中から外へ伸び、輪ごと・角ごとにくじで開くかを決める。
+   * 聖都のまわりの、耕された畑の短冊か。短冊は都の真ん中から外へ伸び、輪ごと・角ごとにランダムに開くかを決める。
    * 開かれやすさは、壁に近いほど・道に近いほど高い（畑へ通う手間の少ない所から開く。§15）。
    */
   private holyTilled(x: number, y: number, d: number, wr: number, segs: Seg[], strips: Map<number, boolean>): boolean {
@@ -2730,7 +2730,7 @@ export class World {
     const a = Math.atan2(y - h.y, x - h.x), bin = a * mid / 40, strip = Math.floor(bin);
     // 短冊の間と、輪の間の畦（草の筋）。
     if (bin - strip < 0.14 || out - ring * 80 < 7) return false;
-    // 開くかは短冊ごとに一度だけ決める（短冊の真ん中で道の近さを測る。ますごとに道をなめると重い）。
+    // 開くかは短冊ごとに一度だけ決める（短冊の真ん中で道の近さを測る。マスごとに道をなめると重い）。
     const key = ring * 100003 + strip;
     const got = strips.get(key);
     if (got !== undefined) return got;
@@ -2739,7 +2739,7 @@ export class World {
     for (const sg of segs) road = Math.min(road, segDist(cx, cy, sg.ax, sg.ay, sg.bx, sg.by));
     const mo = (ring + 0.5) * 80;
     const near = Math.max(0, 1 - mo / (HOLY_LAND_ * 0.5)) * 0.55 + (road < 140 ? 0.3 * (1 - road / 140) : 0);
-    // 短冊ごとのくじ（隣の短冊と似ないよう、なめらかなノイズでなく番号の混ぜ合わせで）。
+    // 短冊ごとの乱数（隣の短冊と似ないよう、なめらかなノイズでなく番号の混ぜ合わせで）。
     let k = Math.imul(strip ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(ring + seed, 0xc2b2ae35);
     k ^= k >>> 13; k = Math.imul(k, 0x27d4eb2f); k ^= k >>> 15;
     const open = (k >>> 0) / 4294967296 < 0.18 + near;
@@ -2830,7 +2830,7 @@ export class World {
     // 物の重なりは、粗いマスで引く。
     const PB = 32, pbW = Math.ceil(WORLD_W / PB), pbH = Math.ceil(WORLD_H / PB);
     const propBins: number[][] = Array.from({ length: pbW * pbH }, () => []);
-    let maxR = 0; // 升に入れた物の r の一番大きい値（重なりを見る升の幅を決める）
+    let maxR = 0; // マスに入れた物の r の一番大きい値（重なりを見るマスの幅を決める）
     const addProp = (p: Prop) => {
       const bx = clamp(Math.floor(p.x / PB), 0, pbW - 1), by = clamp(Math.floor(p.y / PB), 0, pbH - 1);
       propBins[bx + by * pbW].push(this.props.length);
@@ -2839,7 +2839,7 @@ export class World {
     };
     const crowded = (x: number, y: number, m: number) => {
       const bx = Math.floor(x / PB), by = Math.floor(y / PB);
-      // 重なりうるのは、物の x・y が mm（m と r + 8 の大きい方）より近い升だけ。前後 2 升のうち、そこに掛かる升だけを見る。
+      // 重なりうるのは、物の x・y が mm（m と r + 8 の大きい方）より近いマスだけ。前後 2 マスのうち、そこに掛かるマスだけを見る。
       const reach = m > maxR + 8 ? m : maxR + 8;
       const dx0 = Math.max(-2, Math.floor((x - reach) / PB) - bx), dx1 = Math.min(2, Math.floor((x + reach) / PB) - bx);
       const dy0 = Math.max(-2, Math.floor((y - reach) / PB) - by), dy1 = Math.min(2, Math.floor((y + reach) / PB) - by);
@@ -2860,8 +2860,8 @@ export class World {
     const landings = this.towns.flatMap((t) => (t.landing ? [t.landing] : []));
     const nearLanding = (x: number, y: number) => landings.some((m) => Math.abs(x - m.x) < LANDING_CLEAR && dist(x, y, m.x, m.y) < LANDING_CLEAR);
     const tree = (x: number, y: number, variant: number) => { if (!nearLanding(x, y)) addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 }); };
-    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵とマス」）。
-    // くじは呼ぶ側で引き終えているので、場所の中身を置く間のくじの並びは変わらない（後で置く物は、すでにある物を避けて
+    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「見た目とマス」）。
+    // 乱数は呼ぶ側で引き終えているので、場所の中身を置く間の乱数列は変わらない（後で置く物は、すでにある物を避けて
     // 置くので、生やさなかった木のそばでは置き方が変わりうる）。
     const siteTree = (x: number, y: number, variant: number) => { if (!onRoad(x, y, 14)) tree(x, y, variant); };
     const ring = (s: Site, n: number, d0: number, d1: number, f: (x: number, y: number, i: number) => void) => {
@@ -2875,7 +2875,7 @@ export class World {
       const b = s.biome ?? B_FARM;
       if (s.kind === 'graveyard') this.graveContents(rng, s, b as Biome, addProp, siteTree);
       else if (s.kind === 'ruin') {
-        // 町の跡：骨組み（town.ts）のとおりに、目印・聖堂の跡・通りに沿った崩れた家を置く。
+        // 町の跡：レイアウト（town.ts）のとおりに、目印・聖堂の跡・通りに沿った崩れた家を置く。
         const tw = this.history.towns.find((t) => t.id === s.town);
         const plan = this.towns.find((t) => t.siteId === s.id);
         if (tw && plan) {
@@ -2908,7 +2908,7 @@ export class World {
         // 特別な場所・歴史の場所：中心に目印。
         const v = LANDMARKS.indexOf(s.special!);
         const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 43 : s.special === 'bridge' ? 0 : 30;
-        // 崩れた大橋の模型は、橋の向き（流れに直角）に回して置く（模型は x の向きに架かる）。
+        // 崩れた大橋のモデルは、橋の向き（流れに直角）に回して置く（モデルは x の向きに架かる）。
         const bb = s.special === 'bridge' ? this.brokenBridge : null;
         addProp({ kind: 'landmark', variant: v, x: s.x, y: s.y, r: big, amount: 0, ...(bb ? { rot: bb.ang } : {}) });
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
@@ -3085,7 +3085,7 @@ export class World {
    * 処刑場の丘の中身（設計書 §60）：輪に沿って杭の柵と堀を巡らせ、正面に門、裏手に崩れた切れ目を置く。
    * 晒した首は門の側ほど多い（門へ向かう者に見せるために晒した）。門を出た道の両脇には、首を晒した杭が外へ向かって疎らになりながら並ぶ。
    * 丘の頂の絞首台（目印）の前に首切り台、頂の縁に吊り籠、門の外の道の脇に晒し台。
-   * くじは呼ぶ側が別に用意する（ほかの生成に影響しないよう）。
+   * 乱数は呼ぶ側が別に用意する（ほかの生成に影響しないよう）。
    */
   private executionGround(s: Site, rng: Rng, addProp: (p: Prop) => void, clear: (x: number, y: number) => boolean): void {
     const e = s.enclosure!;
@@ -3237,7 +3237,7 @@ export class World {
     for (const i of gone) {
       const p = this.props[i];
       if (p.kind !== 'cliff') { this.openCells(i, opened); continue; }
-      // 崖は地面の絵なので、描き直す（低い側へ落ちる日の影の分も）。
+      // 崖は地面のテクスチャに描くので、描き直す（低い側へ落ちる日の影の分も）。
       const R = CLIFF_CELL_REACH + CLIFF_SHADE_REACH;
       this.groundDirty.push({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R });
       // 片付けた崖のそばでは、隣の崖も低くなって形が変わるので、届く所の崖のマスをすべて開けて塞ぎ直す。
@@ -3260,7 +3260,7 @@ export class World {
    */
   addSite(kind: SiteKind, name: string, x: number, y: number, r: number, rng: Rng, core?: { x: number; y: number; core: SourceCore; cause: FallCause }): Site {
     const s = this.makeSite(this.sites.length, kind, name, x, y, r);
-    const a = rng.range(0, Math.PI * 2); // 穢れの元があっても引く（跡のほかの物のくじをずらさない）
+    const a = rng.range(0, Math.PI * 2); // 穢れの元があっても引く（跡のほかの物の乱数をずらさない）
     if (core) {
       s.sourceX = core.x;
       s.sourceY = core.y;
@@ -3272,14 +3272,14 @@ export class World {
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
     // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じマスにする）。
-    // 塞いだマスを覚え、陸の塊分けはそのまわりだけを直す（集落が落ちた朝に、地図全体を数え直さない）。
+    // 塞いだマスを記録し、陸の連結成分のラベル付けはそのまわりだけを直す（集落が落ちた朝に、地図全体を数え直さない）。
     const blocked: number[] = [];
     this.blockAltar(s, blocked);
     this.noteLand(this.landBlocked, blocked);
     return s;
   }
 
-  // ---- 問い合わせ ----
+  // ---- クエリ ----
 
   /**
    * 穢れの元・祭壇の前の、立てる所（主が現れ、挑む者が立ち、調べる所）。祭壇は小さいのですぐ手前、
@@ -3287,8 +3287,8 @@ export class World {
    */
   sourceFront(s: Site): { x: number; y: number } {
     if (!hasSourceThing(s)) return { x: s.sourceX, y: s.sourceY + 14 };
-    // 毎フレーム（調べる・主が起きる）問われるので、歩ける所が変わるまで覚えておく。
-    // 門の開け閉めのように navVersion を上げずに変わるマスもあるので、覚えた所がまだ空いているかも見る。
+    // 毎フレーム（調べる・主が起きる）呼ばれるので、歩ける所が変わるまでキャッシュしておく。
+    // 門の開け閉めのように navVersion を上げずに変わるマスもあるので、キャッシュした所がまだ空いているかも見る。
     const c = this.fronts.get(s.id);
     if (c && c.nav === this.navVersion && (!c.free || this.nav[this.cellOf(c.at.x, c.at.y)] === N_FREE)) return c.at;
     const at = this.findSourceFront(s);
@@ -3298,7 +3298,7 @@ export class World {
   private fronts = new Map<number, { nav: number; at: { x: number; y: number }; free: boolean }>();
 
   /**
-   * 場所の真ん中に立つ目印が穢れの元の時、その模型の届く半径（目印の外の縁までのおおよその距離。外接する円なので、辺の中ほどでは縁より外）。
+   * 場所の真ん中に立つ目印が穢れの元の時、そのモデルの届く半径（目印の外の縁までのおおよその距離。外接する円なので、辺の中ほどでは縁より外）。
    * そうでなければ 0（祭壇・町の目印・聖堂の跡は小さく、穢れの元から測ってよい）。
    */
   markReach(s: Site): number {
@@ -3338,7 +3338,7 @@ export class World {
       for (const [dx, dy] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) if (this.nav[this.cellOf(x + dx, y + dy)] !== N_FREE) return false;
       return true;
     };
-    // 場所の目印（特別な場所・歴史の場所）は塀や縁で中を囲む物があり（修道院の壁・石切り場の穴）、囲まれた中は外から行けないので、模型の外から探す。
+    // 場所の目印（特別な場所・歴史の場所）は塀や縁で中を囲む物があり（修道院の壁・石切り場の穴）、囲まれた中は外から行けないので、モデルの外から探す。
     const reach = this.markReach(s);
     const d0s = reach > 0 ? reach + CELL / 2 : 16;
     for (let d = d0s; d < d0s + 104; d += CELL / 2)
@@ -3368,7 +3368,7 @@ export class World {
 
   /**
    * 物の真ん中による粗いマス（PROP_BIN 四方）ごとの、物の番号の索引（マスごとに番号の若い順）。物の数が変わったら作り直す
-   * （物は動かず、増えるだけ。物を動かす・取り除く仕組みを足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
+   * （物は動かず、増えるだけ。物を動かす・取り除く処理を足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
    * 近くの物を探すたびに、世界じゅうの物をなめないため。
    */
   private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array; maxR: number } | null = null;
@@ -3416,7 +3416,7 @@ export class World {
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
     this.baseVersion++;
-    // 地面から作り直すので、水のマスの作り置きも捨てる（地面の水が変わっていることがある）。
+    // 地面から作り直すので、水のマスのキャッシュも捨てる（地面の水が変わっていることがある）。
     this.riverCells = null;
     this.landOpened.length = 0;
     this.landBlocked.length = 0;
@@ -3474,8 +3474,8 @@ export class World {
   }
 
   /**
-   * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：模型の膝より高い壁・柱・脚の立つ所
-   * （ほかの物と同じ足あとの表。設計書 §31「絵とマス」）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
+   * 建物の場面の物（空の蔵・鐘の台・閉ざした家。場面の物で人の背丈ほどあるもの）が塞ぐマス：モデルの膝より高い壁・柱・脚の立つ所
+   * （ほかの物と同じフットプリントのテーブル。設計書 §31「見た目とマス」）。地に伏した物（倒れた戸など）は塞がない。人や死者が壁をすり抜けると、建物に見えなくなる。
    */
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
     const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
@@ -3496,7 +3496,7 @@ export class World {
    * 一度片付けば、後で集落が落ちて土が荒れ地に変わっても戻さない（燃えた集落の中に建ち直って見えてしまう）。
    */
   shedCovered(it: SceneItem): boolean {
-    // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。覚えるのは世界の側（markShedCleared）だけで、描く側は読むだけ。
+    // 縁の点だけでなく内も隈なく見る（不揃いな村の縁が、点の間から蔵に食い込むことがある）。記録するのは世界の側（markShedCleared）だけで、描く側は読むだけ。
     if (it.cleared) return true;
     const c = Math.cos(it.rot), sn = Math.sin(it.rot), R = SOLID_SCENE[it.thing]?.r ?? 0; // 描く側が毎フレーム呼ぶので、点の並びは作らずに刻む
     // 端の値も必ず見る（r が刻みの倍でないと、+ の側の縁の帯を見落とす）。
@@ -3508,7 +3508,7 @@ export class World {
     return false;
   }
 
-  /** 覆われた建物の場面の物を片付いたと覚える（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
+  /** 覆われた建物の場面の物を片付いたと記録する（後で土が荒れ地に変わっても戻さない）。覆われていれば true。 */
   private markShedCleared(it: SceneItem): boolean {
     if (!this.shedCovered(it)) return false;
     it.cleared = true;
@@ -3547,7 +3547,7 @@ export class World {
           mark(this.cellOf(x, y));
         }
     }
-    // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵とマス」）。
+    // 木のほかは、モデルの膝より高い所も塞ぐ（向きも描画と同じ。設計書 §31「見た目とマス」）。
     if (p.kind === 'cliff') { this.eachCliffCell(p, mark); return; }
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
@@ -3566,7 +3566,7 @@ export class World {
 
   /**
    * 物 i が新しく塞ぐようになった後に（若木が育ちきった時）、そのマスだけを塞ぐ。地図全体は作り直さない。
-   * 塞いだマスは landBlocked に足し、陸の塊分けはそのまわりだけを直す（nav.ts）。
+   * 塞いだマスは landBlocked に足し、陸の連結成分のラベル付けはそのまわりだけを直す（nav.ts）。
    */
   propSolidified(i: number): void {
     const added: number[] = [];
@@ -3577,8 +3577,8 @@ export class World {
   }
 
   /**
-   * baseVersion を上げ、開いた・塞がったマスを覚える。それまでの変わりがすべて書いてあった時だけ、印（landNoted）を進める。
-   * 溜まりすぎたら（塊分けを長く問われていない）、覚えを捨てて初めから数え直させる。
+   * baseVersion を上げ、開いた・塞がったマスを記録する。それまでの変わりがすべて書いてあった時だけ、landNoted を進める。
+   * 溜まりすぎたら（ラベル付けを長く参照されていない）、記録を捨てて初めから数え直させる。
    */
   private noteLand(list: number[], cells: Iterable<number>): void {
     const noted = this.landNoted === this.baseVersion;
@@ -3670,7 +3670,7 @@ export class World {
   }
 
   /**
-   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマスと、角が壁の中にかかるマス。地面の絵と同じ測り方なので、
+   * 崖の帯のマス：真ん中が、崖の物 p の等高線の通れない帯（CliffMap.blocks。壁とその上下の縁）に入るマスと、角が壁の中にかかるマス。地面のテクスチャと同じ測り方なので、
    * 描いた段差の縁の下だけが通れない。帯は二マスより厚く、斜めにすり抜けない。崖が低くなって消える先（崖の高さが小さい所）は塞がない。
    */
   eachCliffCell(p: Prop, each: (k: number) => void): void {
@@ -3803,11 +3803,11 @@ export function propRot(p: Prop, i: number): number {
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }
 
-/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（模型の +y。r の外）。建てる時に、そこが空いていることも見る。 */
+/** 空の蔵の真ん中から、倒れた戸の先までの遠さ（モデルの +y。r の外）。建てる時に、そこが空いていることも見る。 */
 export const GRANARY_DOOR = 18;
 /**
  * 人の背丈ほどある場面の物（建物）：r は軒・倒れた戸・綱・支えまで含めた半ばの幅（建てる所を選び、まわりを空ける広さ）、
- * foot は歩けるマスを塞ぐ形（模型から作った足あとの表。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
+ * foot は歩けるマスを塞ぐ形（モデルから作ったフットプリントのテーブル。膝より高い壁・柱・脚の立つ所。game/footprint.ts の SCENE_SOLIDS）。
  * 空の蔵の倒れた戸の先は r の外で、GRANARY_DOOR で見る。
  */
 export const SOLID_SCENE: Partial<Record<SceneThing, { r: number; foot: string }>> = {
@@ -3866,12 +3866,12 @@ const BURY_MARGIN = 32;
 export const ROPE_END = 7;
 /** 穢れの元の跡が置けない時に探し直す遠さ（輪の上から）。FAR_NEAR までは向きを選ばず、その先は場所の内に収まる向きだけ。 */
 const FAR_NEAR = 40, FAR_MAX = 80;
-/** 飢えた骸の体の半分の長さと、体の幅（腕まで。描く絵の大人の大きさ）。 */
+/** 飢えた骸の体の半分の長さと、体の幅（腕まで。描くスプライトの大人の大きさ）。 */
 export const STARVED_HALF = 11; const STARVED_W = 12;
 export const SHROUD_HALF = hypot(STARVED_HALF, STARVED_W / 2); // 布の亡骸は人の亡骸と同じ大きさで、描く向きは山の中で乱れるので、どの向きでも届く体の角（半ばの長さと幅）まで離す
-/** 骸どうしの間のゆとり（描く絵の縁の揺れの分）。 */
+/** 骸どうしの間のゆとり（描くスプライトの縁の揺れの分）。 */
 const BODY_MARGIN = 2;
-/** 骸を描く向きの刻み（人の絵は 16 の向き）。 */
+/** 骸を描く向きの刻み（人のスプライトは 16 の向き）。 */
 const BODY_STEP = (Math.PI * 2) / 16;
 /** 空けた麻袋の半ばの大きさ。 */
 const SACK_R = 6;
@@ -3902,7 +3902,7 @@ function famineShaped(items: readonly SceneItem[], ax: number, ay: number): bool
 /**
  * 飢えの町の跡（out の from から先。placed は placedFrom から先）の形が揃っていなければ、place で置き直す
  * （二度は蔵ありで、だめなら三度目は蔵なしで：place に bare を渡す。骸と鴉だけでも跡は残す）。
- * 初めに形の揃った町では、置き直しのくじは引き足さない。
+ * 初めに形の揃った町では、置き直しの乱数は引き足さない。
  */
 export function refamine(
   out: SceneItem[], from: number, placed: PlacedScene[], placedFrom: number, scene: SceneMemo, ax: number, ay: number, place: (bare: boolean) => void,

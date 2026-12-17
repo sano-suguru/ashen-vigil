@@ -135,7 +135,7 @@ describe('漁る・拾う・納める', () => {
     expect(Ex.dropText(g.drops[0])).toEqual({ what: '木材', amount: '5' });
   });
 
-  test('礼の物の混じった袋を一部だけ拾うと、礼でない分から先に取り、礼の分はくれた集落を覚えたまま持つ', () => {
+  test('礼の物の混じった袋を一部だけ拾うと、礼でない分から先に取り、礼の分はくれた集落を記録したまま持つ', () => {
     const g = newGame();
     g.body.carrying = { iron: 6 };
     g.body.gifts = [{ sid: 77, res: 'iron', n: 2 }];
