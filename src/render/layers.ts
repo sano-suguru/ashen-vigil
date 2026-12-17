@@ -267,9 +267,11 @@ export class Surfaces {
     gl.uniform1i(gl.getUniformLocation(p, 'mark'), src instanceof Tile ? MARK[mark] : 0);
     gl.uniform1i(gl.getUniformLocation(p, 'smoothEdge'), +(mode !== 'normal'));
     gl.uniform1i(gl.getUniformLocation(p, 'hole'), +!!hole);
-    gl.uniform1i(gl.getUniformLocation(p, 'mask'), 1);
-    gl.uniform1i(gl.getUniformLocation(p, 'masked'), +(!!hole || this.clips.length > 0));
-    if (hole || this.clips.length) {
+    // 切り抜かない時は二番目の読み口を参照しない。前の処理が描き先のテクスチャを残していることがある。
+    const masked = !!hole || this.clips.length > 0;
+    gl.uniform1i(gl.getUniformLocation(p, 'mask'), +masked);
+    gl.uniform1i(gl.getUniformLocation(p, 'masked'), +masked);
+    if (masked) {
       const c = this.clipped ??= document.createElement('canvas').getContext('2d')!;
       const shift = this.lean * (this.base - y);
       const ox = Math.floor((x + shift + Math.min(0, -this.lean * h)) * k), oy = Math.floor(y * k);

@@ -56,6 +56,9 @@ try {
     face.data.fill(255);
     face.data[3] = 254;
     eye.put(face);
+    // 前の処理が二番目の読み口で面の向きを読んだままでも、同じ描き先に書ける。
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, nrm.tex);
     surfaces.draw(eye, 0, 0, 2, 2, 'normal', 'dead');
     check('死者の光る目', nrm, 0, 0, [128, 204, 200, 255]);
     surfaces.draw(eye, 2, 0, 4, 4, 'normal', 'dead');
