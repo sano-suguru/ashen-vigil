@@ -1,8 +1,8 @@
+import { MaskPath, Coverage } from './coverage';
 import { GLOW_ALPHA } from '../art/stack/kit';
 import { program } from './gl';
 import type { Target } from './post';
 
-export type Paint = CanvasRenderingContext2D | Scene;
 type Color = readonly [number, number, number, number];
 const white: Color = [1, 1, 1, 1];
 const black: Color = [0, 0, 0, 1];
@@ -110,7 +110,7 @@ const fragment = () => `
       color = v * col;
       if (mode == 5) color.rgb = min(color.rgb, vec3(color.a));
     }
-    if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).a;
+    if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).r;
   }`;
 
 /** 場面と下書きが共有する頂点の並びとバッファ。描き先ごとに順番を保って送る。 */
@@ -127,7 +127,7 @@ export class Quads {
   private readonly mask;
   private readonly pageUnits;
   private readonly maskUnit;
-  private clipCtx?: CanvasRenderingContext2D;
+  private readonly maskData = new Coverage();
   calls = 0;
   instances = 0;
 
@@ -163,22 +163,11 @@ export class Quads {
 
   // 切り口の被覆率だけを、絵の大きさに切り詰めて渡す。場面の色は通さない。
   coverage(paths: Clip[], x: number, y: number, w: number, h: number): void {
-    const c = this.clipCtx ??= document.createElement('canvas').getContext('2d')!;
-    if (c.canvas.width < w) c.canvas.width = w;
-    if (c.canvas.height < h) c.canvas.height = h;
-    c.clearRect(0, 0, w, h);
-    c.save();
-    for (const { path, m } of paths) {
-      c.setTransform(m.a, m.b, m.c, m.d, m.e - x, m.f - y);
-      c.clip(path);
-    }
-    c.resetTransform();
-    c.fillRect(0, 0, w, h);
-    c.restore();
     const gl = this.gl;
+    this.maskData.begin(w, h);
+    for (const { path, m } of paths) this.maskData.clip(path, m, x, y);
     gl.activeTexture(gl.TEXTURE0 + PAGES);
-    gl.bindTexture(gl.TEXTURE_2D, this.mask);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, c.canvas);
+    this.maskData.upload(gl, this.mask);
     gl.useProgram(this.prog);
     gl.uniform2f(this.origin, x, y);
   }
@@ -220,7 +209,7 @@ export class Quads {
   }
 }
 
-type Clip = { path: Path2D; m: DOMMatrix };
+type Clip = { path: MaskPath; m: DOMMatrix };
 type State = {
   m: DOMMatrix; clips: number; alpha: number; blend: GlobalCompositeOperation;
   fill: string; stroke: string; line: number;
@@ -237,7 +226,7 @@ export class Scene {
   private stack: State[] = [];
   private clips: Clip[] = [];
   private m = new DOMMatrix();
-  private path = new Path2D();
+  private path = new MaskPath();
   private points: number[] = [];
   private oval?: number[];
   private rects: number[] = [];
@@ -246,7 +235,6 @@ export class Scene {
   globalAlpha = 1;
   strokeStyle = '#000000';
   lineWidth = 1;
-  imageSmoothingEnabled = false;
   readonly canvas = { width: 0, height: 0 };
 
   constructor(readonly batch: Quads) {}
@@ -318,9 +306,14 @@ export class Scene {
   }
 
   clip(): void;
-  clip(path: Path2D): void;
-  clip(path = this.path): void {
+  clip(path: MaskPath): void;
+  clip(path?: MaskPath): void {
     this.flush();
+    if (!path) {
+      path = this.path;
+      const r = this.rects;
+      for (let i = 0; i < r.length; i += 4) path.rect(r[i], r[i + 1], r[i + 2], r[i + 3]);
+    }
     this.clips.push({ path, m: this.m });
   }
 
@@ -374,13 +367,12 @@ export class Scene {
   }
 
   beginPath(): void {
-    this.path = new Path2D();
+    this.path = new MaskPath();
     this.points.length = this.rects.length = 0;
     this.oval = undefined;
   }
 
   rect(x: number, y: number, w: number, h: number): void {
-    this.path.rect(x, y, w, h);
     this.rects.push(x, y, w, h);
   }
 
@@ -398,11 +390,9 @@ export class Scene {
     this.path.lineTo(x, y);
   }
 
-  closePath(): void { this.path.closePath(); }
-
   fill(): void;
-  fill(path: Path2D): void;
-  fill(path?: Path2D): void {
+  fill(path: MaskPath): void;
+  fill(path?: MaskPath): void {
     if (path || this.points.length) {
       this.save();
       this.clip(path ?? this.path);

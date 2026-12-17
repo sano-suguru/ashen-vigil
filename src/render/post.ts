@@ -1,8 +1,7 @@
 import { Quads, Scene } from './scene';
-// 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
+// 仕上げ（後処理）。場面の描き先から直接読み、
 // 灯り・光のにじみ・箱庭のぼかし・霧・色調・周辺の暗さを一度にかける。
 // 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
-// WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
 
 export interface PostParams {
   /** 闇の濃さ 0..1。 */
@@ -23,8 +22,6 @@ export interface PostParams {
   veilA: number;
   /** 霧の模様を地面に貼り付けるための写し（fogMap）。 */
   fogMap: FogMap;
-  /** 地面を平らに 2D で描いているか（塊を CHUNK_OVER だけ引き伸ばして描く。WebGL の地面は引き伸ばさない）。 */
-  flatGround: boolean;
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /**
@@ -64,7 +61,7 @@ import { Surfaces, Emission } from './layers';
 import { program } from './gl';
 import { CLOUD_TEX, CLOUD_MIX, CLOUD_SOFT, CLOUD_SHARP, texData, type CloudParams } from './clouds';
 import { SQ } from './stack';
-import { CHUNK, CHUNK_OVER } from './chunk';
+import { CHUNK } from './chunk';
 import { ZCODE_R } from './groundgl';
 
 const MAX_TAINT = 6;
@@ -230,7 +227,7 @@ export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number
 /**
  * 水の模様（final の中）：波の筋を、地面のドット一つを単位とした点で出す。
  * 縮めた絵で求めて引き伸ばすと筋がぼけ、画素ごとに求めると一ドットより細い線になり、どちらも水の上だけドットの絵から外れる。
- * - 画面の画素から、そこに描かれた地面のドット（平らに 2D で描く地面は塊を CHUNK_OVER だけ引き伸ばすので、塊ごとにその分を戻す。dStr）を求め、ドットの真ん中で模様と流れの絵を引く
+ * - 画面の画素から、そこに描かれた地面のドットを求め、ドットの真ん中で模様と流れの絵を引く
  *   （流れの絵を画素ごとに引くと、一つのドットの中で流れの向きと水の印が変わり、筋の縁が細い曲線になる）。
  * - 筋は、ある・ないの二段（縁と芯）で、なだらかに明るさを変えない。速い流れほど筋のドットが多く、模様はドット一つずつ進む。
  * - 二つの模様の入れ替えは、地面に貼り付いた塊（FLOW_SWAP）ごとに見せる方を選ぶ（半透明に重ねると筋がぼけ、ドットごとに選ぶと筋が欠けてちらつく）。
@@ -242,11 +239,9 @@ const WATER = `
     float waterRipple(vec2 d, HP float lift){
       HP vec2 dl = d + vec2(0., lift);
       HP vec2 wp = vec2(dot(wM.xy, dl), dot(wM.zw, dl)) + wCam;
-      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
-      HP vec2 tx = floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr);
-      HP vec2 dt = ch * ${CHUNK.toFixed(1)} + tx;
+      HP vec2 dt = floor(wp);
       // ドットの真ん中が映る画面の位置で、流れの絵を引く。
-      HP vec2 e = (tx + 0.5) / dStr - (wp - ch * ${CHUNK.toFixed(1)});
+      HP vec2 e = .5 - fract(wp);
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
       vec4 fl = texture(flow, dc + 0.5);
       // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
@@ -281,20 +276,15 @@ const FS: Record<string, string> = {
   lamps: `precision highp float;
     in vec2 uv; out vec4 color;
     uniform highp sampler2D lights, sheen;
-    uniform float count, gain, dark;
+    uniform float count, gain;
     uniform vec3 amb;
     vec3 byteColor(vec3 c) { return floor(clamp(c, 0., 1.) * 255. + .5) / 255.; }
     void main() {
       vec3 lit = vec3(0.);
-      float shade = dark;
       for (int i = 0; i < int(count); i++) {
         vec3 p = texelFetch(lights, ivec2(0, i), 0).xyz;
         float t = length((gl_FragCoord.xy - p.xy) / vec2(1., .62)) / p.z;
         if (t >= 1.) continue;
-        if (dark > 0.) {
-          shade *= t < .45 ? .15 * t / .45 : mix(.15, 1., (t - .45) / .55);
-          continue;
-        }
         vec4 lamp = texelFetch(lights, ivec2(1, i), 0);
         vec3 c = lamp.rgb * lamp.a;
         vec3 a = byteColor(c * 1.15), b = byteColor(c * .7), d = byteColor(c * .2);
@@ -303,7 +293,6 @@ const FS: Record<string, string> = {
         vec3 v = t < .3 ? mix(a, b, t / .3) : t < .65 ? mix(b, d, (t - .3) / .35) : d * k;
         lit = byteColor(mix(lit, max(lit, v), k));
       }
-      if (dark > 0.) { color = vec4(vec3(4., 8., 26.) / 255. * shade, shade); return; }
       if (gain > 0.) {
         vec4 s = texture(sheen, uv);
         lit += gain * max(vec3(0.), s.rgb - lit * s.a);
@@ -399,15 +388,13 @@ ${NOISE}
     // 地面の点の格子が網目のように乗った）。
     // 持ち上げた地面は、画素ごとに描いた地面の点の高さ（面の向きの絵の地面の画素に書いてある：groundgl.ts の ZCODE_R）だけ写しを直す
     // （真ん中の高さの平らな地面とみなすと、台や坂の上で升が地面の点からずれ、坂を上り下りする間は網点が地面の上を滑った）。
-    uniform HP vec4 dM; uniform HP vec2 dCam, dLift; uniform float dotPx, vigPx; uniform HP float dStr; uniform HP vec2 outRes, nrmRes;
+    uniform HP vec4 dM; uniform HP vec2 dCam, dLift; uniform float dotPx, vigPx; uniform HP vec2 outRes, nrmRes;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
     // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
-    // 地面を平らに 2D で描く時は塊を引き伸ばすので、塊ごとにその分を戻す（dStr。WebGL の地面は引き伸ばさないので 1）。
     float worldDither(HP vec2 d){
       HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
-      HP vec2 ch = floor(wp / ${CHUNK.toFixed(1)});
-      return bayer4(mod(floor((wp - ch * ${CHUNK.toFixed(1)}) * dStr), 4.));
+      return bayer4(mod(floor(wp), 4.));
     }
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
@@ -597,17 +584,11 @@ export class Post {
   /** GPU の名前（負荷の記録に添える。src/perf）。 */
   readonly gpu: string;
 
-  /** WebGL が使えなければ null。 */
-  static create(): Post | null {
-    try {
-      const cv = document.createElement('canvas');
-      // 仕上げは不透明だが、先にここへ描く地面の影と水面には透過と深度が要る。
-      const gl = cv.getContext('webgl2', { antialias: false, alpha: true, depth: true, premultipliedAlpha: true });
-      if (!gl) return null;
-      return new Post(cv, gl);
-    } catch {
-      return null;
-    }
+  static create(): Post {
+    const cv = document.createElement('canvas');
+    const gl = cv.getContext('webgl2', { antialias: false, alpha: true, depth: true, premultipliedAlpha: true });
+    if (!gl) throw new Error('Lychgate の描画には WebGL2 が必要です。');
+    return new Post(cv, gl);
   }
 
   private constructor(cv: HTMLCanvasElement, gl: WebGL2RenderingContext) {
@@ -701,14 +682,14 @@ export class Post {
     for (const key of Object.keys(this.targets)) this.release(key);
   }
 
-  /** 灯りは位置と半径・色と強さだけを送り、画素ごとに描いた順で明るい方を取る。切では同じ描き先に闇を描く。 */
-  lightMap(out: Target, lamps: number[], amb: number[], sheen: WebGLTexture | null, gain: number, dark = 0): void {
+  /** 灯りは位置と半径・色と強さだけを送り、画素ごとに描いた順で明るい方を取る。 */
+  lightMap(out: Target, lamps: number[], amb: number[], sheen: WebGLTexture | null, gain: number): void {
     const gl = this.gl;
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
-    if (!lamps.length && !sheen && !dark) {
+    if (!lamps.length && !sheen) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb);
       gl.clearColor(amb[0], amb[1], amb[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -720,13 +701,7 @@ export class Post {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, count, 0, gl.RGBA, gl.FLOAT, new Float32Array(lamps));
     }
     this.pass('lamps', out, { lights: count ? this.lamps : this.noLight, sheen: sheen ?? this.noLight },
-      { count, amb, gain: sheen ? gain : 0, dark });
-    if (dark) {
-      // 「切」は場面が 2D。端で描いた範囲の外を拾わないよう、拡大まで済ませてから重ねる。
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-      gl.blitFramebuffer(0, 0, out.w, out.h, 0, this.canvas.height, this.canvas.width, 0, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    }
+      { count, amb, gain: sheen ? gain : 0 });
   }
 
   /** uni の値：数は float、2〜4 個の配列は vec2〜vec4、それより長い配列は vec3 の並び、{ vec4 } は vec4 の並び。 */
@@ -827,7 +802,7 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, grey: p.grey, mini: p.mini, dk: p.dk, fogK: p.fog,
       fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain, rim: p.rim, grainK: p.grainK, foeRim: p.foeRim, foeEye: p.foeEye,
       flowOn: flow ? 1 : 0, ...flowParams(p.time, p.fogMap), markOn: p.markShape ? 1 : 0,
-      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.w, nrm.h], dStr: p.flatGround ? CHUNK / (CHUNK + CHUNK_OVER) : 1,
+      ...dotParams(p.fogMap, cw / W), outRes: [cw, ch], nrmRes: [nrm.w, nrm.h],
     });
     if (low) {
       // canvas.view の pixelated と同じく、隣の色を混ぜずに引き伸ばす。

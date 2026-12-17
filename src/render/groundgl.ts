@@ -277,26 +277,54 @@ void main() {
   if (u_overlay == 2.) o += (1. - c.a) * vec4(128./255., 128./255., 0., 1.);
 }`;
 
-/** 塊の絵（焼いた canvas）と、その網。 */
+export type Pixels = { width: number; height: number; data: Uint8ClampedArray };
+
+/** 絵は塊と一緒に捨てる。雪を溶かす間も、同じ絵ならどの層で読んでも送り直さない。 */
+export class ChunkImage {
+  private tex?: WebGLTexture;
+  private pixels: Pixels | null;
+  constructor(pixels: Pixels) { this.pixels = pixels; }
+
+  get ready(): boolean { return !!this.tex; }
+
+  texture(gl: WebGL2RenderingContext): WebGLTexture {
+    if (this.tex) return this.tex;
+    if (!this.pixels) throw new Error('解放した地面の絵は使えません');
+    const { width, height, data } = this.pixels;
+    const tex = this.tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    this.pixels = null;
+    return tex;
+  }
+
+  dispose(gl: WebGL2RenderingContext): void {
+    if (this.tex) gl.deleteTexture(this.tex);
+    this.tex = undefined;
+    this.pixels = null;
+  }
+}
+
 export interface GlChunk {
   cx: number;
   cy: number;
   /** 塊を焼き直すたびに変わる番号（絵と網を作り直す）。 */
   gen: number;
-  img: HTMLCanvasElement | null;
+  img: ChunkImage | null;
 }
 
-type Tex = { tex: WebGLTexture; gen: number; src: HTMLCanvasElement; seen: number };
 /**
  * n：三角の頂点の番号の数（平らな所を大きな三角でまとめるので、塊ごとに違う）。
  * h：点ごとの高さの絵（傾きのある点のない塊は null）。hStale：高さが変わって、h を作り直す。
  */
 type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; hStale: boolean; gen: number; seen: number; n: number };
 
-/**
- * 何フレーム使わなければ、塊の絵と網を捨てるか。流れ・照り返しの絵は、カメラが動いた時などにしか描かないので、
- * 一フレーム使わないだけで捨てると、描くたびに GPU へ送り直すことになる。
- */
+/** 網を使わないまま、このフレーム数を過ぎたら捨てる。 */
 const KEEP_FRAMES = 120;
 
 export class GroundGL {
@@ -325,7 +353,6 @@ export class GroundGL {
   private readonly aG: number;
   private readonly aW: number;
   private readonly meshes = new Map<number, Mesh>();
-  private readonly texes = new Map<string, Tex>();
   /** sweep を呼んだ回数（フレームの番号）。 */
   private frame = 0;
 
@@ -338,7 +365,6 @@ export class GroundGL {
     gl.deleteProgram(this.prog);
     this.releaseView();
     gl.deleteTexture(this.blankTex);
-    for (const t of this.texes.values()) gl.deleteTexture(t.tex);
     for (const m of this.meshes.values()) this.deleteMesh(m);
   }
 
@@ -362,15 +388,15 @@ export class GroundGL {
 
   /**
    * 塊の絵（layer ごとに chunks[i].img）を、網に貼って w×h の大きさで描く。m はワールド→描く先の画素の行列、zk は高さ 1 を何画素に写すか。
-   * 水面は out に、上端がテクスチャの y=0 になる向きで描く。ほかの絵は canvas の左上 w×h に描く。
+   * 場面に写す地面だけ上下を返して保持する。水面・雪・崖の影は上端が y=0 になる向きで out に描く。
    * withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描き、次に地面を描くまで高さのテクスチャを保持する
    * （高さだけをもう一回描くと、坂の板を探す重い所を二度走らせることになる）。
    */
-  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out: WebGLFramebuffer | null = null, hold = false): void {
+  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out?: WebGLFramebuffer): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     gl.bindVertexArray(this.vao);
-    if (withZ || hold) {
+    if (!out) {
       const fb = this.zTarget();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, withZ ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
@@ -423,27 +449,26 @@ export class GroundGL {
       for (let i = 0; i < 8; i++) {
         const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
         gl.activeTexture(gl.TEXTURE2 + i);
-        gl.bindTexture(gl.TEXTURE_2D, nc?.img ? this.texture(`${layer}:${nk}`, nc.gen, nc.img) : this.blank());
+        gl.bindTexture(gl.TEXTURE_2D, nc?.img ? nc.img.texture(gl) : this.blank());
         has[i] = nc?.img ? 1 : nc ? 0.5 : 0;
       }
       gl.uniform4f(this.loc.u_has0, has[0], has[1], has[2], has[3]);
       gl.uniform4f(this.loc.u_has1, has[4], has[5], has[6], has[7]);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.texture(`${layer}:${key}`, c.gen, c.img));
+      gl.bindTexture(gl.TEXTURE_2D, c.img.texture(gl));
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
     }
-    if (withZ && !hold) this.blitColor();
   }
 
   /** 高さは残し、色だけを写す。場面の描き先は左上が原点なので、ここで上下を返す。 */
-  blitColor(out: WebGLFramebuffer | null = null): void {
+  blitColor(out: WebGLFramebuffer): void {
     const gl = this.gl, cv = this.canvas;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.zFb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, out);
-    gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, out ? cv.height : 0, cv.width, out ? 0 : cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, cv.height, cv.width, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -506,30 +531,9 @@ export class GroundGL {
       }
   }
 
-  /** 塊の layer の絵を、描く前に渡しておく。まだ渡していなかった（いま渡した）なら true。 */
-  prime(layer: string, c: GlChunk): boolean {
-    const t = this.texes.get(`${layer}:${c.cx + c.cy * 4096}`);
-    if (!c.img) return false;
-    // 渡してある絵は、溶かし始めるまで捨てられないよう、使った印を付ける（待つ間は n の層を描かないので）。
-    if (t && t.gen === c.gen && t.src === c.img) { t.seen = this.frame; return false; }
-    this.texture(`${layer}:${c.cx + c.cy * 4096}`, c.gen, c.img);
-    return true;
-  }
-
-  /** 塊 (cx, cy) の layer from の絵を、layer to の絵として使う（同じ絵を渡し直さない）。to にあった絵は捨てる。 */
-  retag(from: string, to: string, cx: number, cy: number): void {
-    const key = cx + cy * 4096, t = this.texes.get(`${from}:${key}`);
-    if (!t) return;
-    const old = this.texes.get(`${to}:${key}`);
-    if (old) this.gl.deleteTexture(old.tex);
-    this.texes.set(`${to}:${key}`, t);
-    this.texes.delete(`${from}:${key}`);
-  }
-
-  /** しばらく（KEEP_FRAMES）使わなかった塊の絵と網を捨てる（呼ぶ側が一フレームに一度）。 */
+  /** しばらく使わなかった網だけを捨てる。 */
   sweep(): void {
-    const gl = this.gl, old = this.frame - KEEP_FRAMES;
-    for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
+    const old = this.frame - KEEP_FRAMES;
     for (const [k, mm] of this.meshes) if (mm.seen < old) { this.deleteMesh(mm); this.meshes.delete(k); }
     this.frame++;
   }
@@ -619,26 +623,6 @@ export class GroundGL {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  private texture(key: string, gen: number, img: HTMLCanvasElement): WebGLTexture {
-    const gl = this.gl;
-    let t = this.texes.get(key);
-    if (t) t.seen = this.frame;
-    if (t && t.gen === gen && t.src === img) return t.tex;
-    if (!t) {
-      const tex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.texes.set(key, (t = { tex, gen, src: img, seen: this.frame }));
-    }
-    t.gen = gen; t.src = img;
-    gl.bindTexture(gl.TEXTURE_2D, t.tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    return t.tex;
-  }
 }
 
 /**

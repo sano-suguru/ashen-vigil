@@ -1,4 +1,4 @@
-import type { Paint } from './scene';
+import type { Scene } from './scene';
 // 川を流れてくる物（設計書 §48「季節」）：秋は岸の広葉樹から落ちた葉、増水の間は岸から流された枝。
 // 画面に映る川の近くだけ、数を限って毎フレーム動かす（地面の絵に焼き込むと動かせないため）。
 // 枝は岸の流木と同じボクセルの模型で描く（線で描くと、ドットの世界の中で一本だけ別の絵柄になる）。描くのは renderer に頼み、
@@ -356,7 +356,7 @@ export class Drift {
    * 地面の上に描く（地面の絵の後、人物より先）。枝は branch に頼んで模型で描き、葉は小さなドットで描く。
    * 枝の向きは 16 の刻みの絵なので、境目の近くでは前の刻みのまま少し粘る（行き来して震えない）。
    */
-  draw(ctx: Paint, world: World, cam: Camera, branch: DrawBranch): void {
+  draw(ctx: Scene, world: World, cam: Camera, branch: DrawBranch): void {
     const z = cam.zoom, px = Math.max(1, Math.round(z)), at = this.at;
     for (const it of this.items) {
       if (Math.floor(it.t) >= world.rivers[it.ri].pts.length - 1) continue;

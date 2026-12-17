@@ -1,4 +1,4 @@
-import type { Paint } from './scene';
+import type { Scene } from './scene';
 // 雪の上の足跡（設計書 §50）。歩いた者の足元に小さなくぼみを残し、すぐに薄れて消える。描くだけの物で、ゲームの状態にも保存にも持たない。
 // 雪のない所（地面の見える所・水・氷・橋）には残さない。どこに雪があるかは、地面を焼く時と同じ決まり（snow.ts）で見る。
 // 跡の形は歩く者で変える（人の靴・蹄・肉球・兎の跳ね跡・鳥の三本指・屍者の引きずった筋）。形は歩いた向きに沿わせ、
@@ -145,7 +145,7 @@ export class SnowPrints {
   skip(): void { this.frame++; }
 
   /** 描く（地面の上、人物より下）。足跡は地面のドットを単位にした点で描く。 */
-  draw(ctx: Paint, cam: Camera, now: number, view: { x0: number; y0: number; x1: number; y1: number }): void {
+  draw(ctx: Scene, cam: Camera, now: number, view: { x0: number; y0: number; x1: number; y1: number }): void {
     const ps = this.prints;
     if (!ps.length) return;
     // 地面は斜めから見下ろすので、ドットは縦が縮んで映る。足跡の点も地面のドットと同じ縦横の大きさにする

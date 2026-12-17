@@ -1,7 +1,7 @@
 import { Scene } from './scene';
 import type { Post } from './post';
 
-// 「切」と模型の撮影では Canvas、仕上げを使う場面では GPU にだけ絵を置く。
+// ゲームは GPU にだけ絵を置く。Renderer を作らない模型の撮影とテストだけ、色を Canvas に書く。
 let device: Post | undefined;
 let frame = 0;
 
@@ -32,7 +32,7 @@ export class TexturePage {
   dispose(): void { this.gl?.deleteTexture(this.tex!); }
 }
 
-type Brush = Scene | CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Brush = Scene | CanvasRenderingContext2D;
 
 export class ColorPage {
   readonly gpu?: TexturePage;
@@ -40,7 +40,7 @@ export class ColorPage {
 
   constructor(w: number, h: number) {
     if (device) this.gpu = new TexturePage(w, h);
-    else {
+    else if (!import.meta.env?.PROD) {
       const cv = document.createElement('canvas');
       cv.width = w;
       cv.height = h;
@@ -122,15 +122,10 @@ export class Tile {
 
   /** 面を描く時、人物は色の透明度を印に使う。建物のように別のページは持たない。 */
   get normal(): TexturePage { return this.page.color.gpu!; }
-  get gpu(): boolean { return !!this.page.color.gpu; }
 
   /** 足元と頭の高さ、影、主人公の抜き型用。色は残さず、描かれた所だけを1画素1ビットで覚える。 */
   private bits?: Uint32Array;
   opaque(i: number): boolean { return !!(this.bits![i >> 5] & (1 << (i & 31))); }
-
-  read(): ImageData {
-    return this.page.color.ctx!.getImageData(this.sx, this.sy, this.width, this.height);
-  }
 
   draw(ctx: Brush, x: number, y: number, w = this.width, h = this.height): void {
     this.page.color.draw(ctx, this.sx, this.sy, this.width, this.height, x, y, w, h);
@@ -149,33 +144,21 @@ export class Tile {
   }
 
   /** 重ねる前の絵と同じページに入ることもある。別の描き先で合成し、最後に四角だけ写す。 */
-  paint(fn: (ctx: Scene | CanvasRenderingContext2D) => void): void {
-    if (device) {
-      const c = device.bake, gl = device.gl;
-      const tmp = device.scratch('bake', this.width, this.height);
-      c.begin(tmp);
-      fn(c);
-      c.flush();
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tmp.fb);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.normal.tex!);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, this.sx, this.sy, 0, 0, this.width, this.height);
-      return;
-    }
-    const c = this.page.color.ctx!;
-    c.save();
-    c.translate(this.sx, this.sy);
-    c.beginPath();
-    c.rect(0, 0, this.width, this.height);
-    c.clip();
-    c.imageSmoothingEnabled = false;
-    fn(c);
-    c.restore();
+  paint(fn: (ctx: Scene) => void): void {
+    const { bake, gl } = device!;
+    const tmp = device!.scratch('bake', this.width, this.height);
+    bake.begin(tmp);
+    fn(bake);
+    bake.flush();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tmp.fb);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.normal.tex!);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, this.sx, this.sy, 0, 0, this.width, this.height);
   }
 
   compose(layers: { tile: Tile; x: number; y: number }[]): void {
     const bits = this.bits = new Uint32Array(Math.ceil(this.width * this.height / 32));
-    this.paint(c => {
+    const compose = (c: Brush) => {
       for (const { tile, x, y } of layers) {
         tile.draw(c, x, y);
         for (let j = Math.max(0, -y); j < Math.min(tile.height, this.height - y); j++)
@@ -184,13 +167,24 @@ export class Tile {
             if (tile.opaque(j * tile.width + i)) bits[k >> 5] |= 1 << (k & 31);
           }
       }
-    });
+    };
+    if (device) this.paint(compose);
+    else {
+      const c = this.page.color.ctx!;
+      c.save();
+      c.translate(this.sx, this.sy);
+      c.beginPath();
+      c.rect(0, 0, this.width, this.height);
+      c.clip();
+      c.imageSmoothingEnabled = false;
+      compose(c);
+      c.restore();
+    }
   }
 
   tinted(src: Tile, tint: [number, number, number], glow?: number[]): void {
     this.bits = src.bits;
     this.paint(c => {
-      if (!(c instanceof Scene)) throw new Error('色替えには WebGL2 が必要');
       c.image(src.normal.tex!, src.sx, src.sy, src.width, src.height, 0, 0, src.width, src.height, 5, [...tint, 1]);
       c.flush(glow);
     });

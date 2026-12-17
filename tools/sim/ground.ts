@@ -19,15 +19,6 @@ if (cmd === 'compare' && !existsSync(file)) {
   process.exit(1);
 }
 
-// 焼いた画素を受け取る（run.mjs の土台は putImageData を捨てるので、ここで差し替える）。
-let put: Uint8ClampedArray[] = [];
-const ctx2d = new Proxy({}, {
-  get: (_t, p) => p === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
-    : p === 'putImageData' ? (img: { data: Uint8ClampedArray }) => { put.push(img.data); } : () => {},
-  set: () => true,
-});
-(globalThis as unknown as { document: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) };
-
 const prints: Record<string, string> = {};
 let ms = 0, n = 0;
 for (const seed of seeds) {
@@ -42,17 +33,14 @@ for (const seed of seeds) {
       w.riverMode = mode;
     }
     const ground = new Ground(w);
-    const bake = (ground as unknown as { bakeChunk(w: unknown, cx: number, cy: number): unknown }).bakeChunk.bind(ground);
     for (let cy = 0; cy < ground.rows; cy++)
       for (let cx = 0; cx < ground.cols; cx++) {
-        put = [];
         const a = performance.now();
-        bake(w, cx, cy);
+        const { c, s, f, h: shade } = ground.bakeChunk(w, cx, cy);
         ms += performance.now() - a;
         n++;
-        if (!put.length) throw new Error('焼いた画素を受け取れなかった（bakeChunk が putImageData で書かなくなった？）');
         const h = createHash('sha1');
-        for (const d of put) h.update(d);
+        for (const img of [c, s, f, shade]) if (img) h.update(img.data);
         prints[`${seed}/${mode}/${cx},${cy}`] = h.digest('hex').slice(0, 16);
       }
   }
