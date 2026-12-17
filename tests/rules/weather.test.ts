@@ -9,7 +9,7 @@ import { G_WATER, G_FORD, G_BRIDGE, N_BLOCK, SHOAL_WALK, SHOAL_LOW, SHOAL_DRY } 
 import type { World, RiverMode } from '../../src/world/world';
 import { GRID_W, GRID_H, CELL } from '../../src/game/constants';
 import * as Village from '../../src/game/village';
-import { newGame, toDusk, run, STEP } from '../helpers/game';
+import { newGame, jumpToDusk, STEP } from '../helpers/game';
 
 /** 世界の端から離れた、川と浅瀬のグリッド。 */
 function riverCells(g: Game): { water: number; ford: number } {
@@ -71,8 +71,8 @@ describe('天候', () => {
 
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
     const g = newGame();
-    toDusk(g);
-    run(g, 120, { until: () => g.night }); // 篝火が燃えるのは夜だけ
+    jumpToDusk(g);
+    expect(g.night).toBe(true);
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
     g.weather = 'clear'; nextLightFrame(g);
     const lit0 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
