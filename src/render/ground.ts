@@ -960,9 +960,26 @@ export class Ground {
   private readyAt = NaN;
 
   /** テストと計測では post を渡さず、塊の生成と入れ替えだけを進める。 */
-  constructor(private world: World, private post?: Post) {
-    this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
-    this.gl = post ? new GroundGL(post.gl, this.lift) : null;
+  constructor(private world: World, private post?: Post, reuse?: Ground) {
+    // 同じ地形の写し（撮影の sameGround で照合済み）へ戻る時だけ、焼いた塊と網を移す。
+    // 雪、建物の土台が変わった箇所は setSnow, setPads が改めて調べる。画面の写しは使い回さない。
+    if (import.meta.env?.DEV && reuse && reuse.post === post && !reuse.swap && !reuse.job) {
+      this.lift = reuse.lift;
+      this.lift.rebind(world.cliffs);
+      this.gl = reuse.gl;
+      reuse.gl = null;
+      this.chunks = reuse.chunks;
+      reuse.chunks = new Map();
+      this.gens = reuse.gens;
+      this.frame = reuse.frame;
+      this.netGen = reuse.netGen;
+      this.snow = reuse.snow;
+      // 写しにあった変更は既に反映されている。
+      world.groundDirty.length = 0;
+    } else {
+      this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
+      this.gl = post ? new GroundGL(post.gl, this.lift) : null;
+    }
   }
 
   private release(e: Chunk, keepColor = false): void {
@@ -1221,10 +1238,11 @@ export class Ground {
   }
 
   /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
-  private get(cx: number, cy: number): Chunk {
+  private get(cx: number, cy: number, complete = false): Chunk {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
-    if (!e) {
+    // 撮影の一枚目にも、変更のあった地面を写す。ふだんは古い絵を見せながら焼き直す。
+    if (!e || (import.meta.env?.DEV && complete && e.stale)) {
       const job = this.job?.key === key ? this.job : this.startBake(this.world, cx, cy, !!this.swap);
       this.bakeRows(job, Infinity);
       e = this.finishBake(job);
@@ -1342,7 +1360,7 @@ export class Ground {
   }
 
   /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
-  *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
+  *warm(view: { x0: number; y0: number; x1: number; y1: number }, complete = false): Generator<{ done: number; total: number }> {
     this.takeDirty();
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
@@ -1350,7 +1368,7 @@ export class Ground {
     let done = 0;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
-        this.get(cx, cy);
+        this.get(cx, cy, complete);
         yield { done: ++done, total };
       }
   }
@@ -1388,7 +1406,7 @@ export class Ground {
   /** draw で並べる、見えている塊（cx0..cx1 の行ごとに、左から）。 */
   private drawList: Chunk[] = [];
 
-  draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now()): void {
+  draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now(), complete = false): void {
     this.frame++;
     this.liftFresh = false;
     this.takeDirty();
@@ -1405,7 +1423,7 @@ export class Ground {
     shown.length = 0;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
-        const e = this.get(cx, cy);
+        const e = this.get(cx, cy, complete);
         if (e.stale) stale.push(cx + cy * this.cols);
         shown.push(e);
       }
@@ -1443,7 +1461,9 @@ export class Ground {
       this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else if (ctx) this.drawStill(ctx, m, view);
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
-    this.bakeAhead(stale, cx0, cy0, cx1, cy1);
+    if (import.meta.env?.DEV && complete) {
+      if (!shown.length || stale.length || sw) throw new Error('撮影する範囲の地面が揃っていません');
+    } else this.bakeAhead(stale, cx0, cy0, cx1, cy1);
     this.evict();
     // 止まった画面では網を使わないので、使わなかった時間に数えない。
     if (!this.still.held) this.gl?.sweep();

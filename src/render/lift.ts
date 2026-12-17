@@ -97,8 +97,14 @@ export class LiftField {
   private readonly pads = new Map<number, Pad>();
   private readonly padTiles = new Map<number, Pad[]>();
 
-  constructor(private readonly map: CliffMap, readonly w: number, readonly h: number) {
+  constructor(private map: CliffMap, readonly w: number, readonly h: number) {
     this.cols = Math.ceil(w / TILE) + 1;
+  }
+
+  /** 同じ地形へ撮り直しで戻った時。次に崖を片付けた時の測り直しには、新しい世界の崖を使う。 */
+  rebind(map: CliffMap): void {
+    this.map = map;
+    for (const p of this.pads.values()) p.map = map;
   }
 
   /** (x, y) の地面の高さ（覚えた点の間は直線でつなぐ）。 */

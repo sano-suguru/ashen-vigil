@@ -80,6 +80,19 @@ export class SnowPrints {
   private steps = new WeakMap<object, Step>();
   private frame = 0;
 
+  /** 歩幅の覚えを、人物が新しい写しに替わっても同じ順で引き継ぐ。 */
+  motion(walkers: object[]) {
+    return structuredClone({ prints: this.prints, frame: this.frame, steps: walkers.map(w => this.steps.get(w)) });
+  }
+
+  resume(state: ReturnType<SnowPrints['motion']>, walkers: object[]): void {
+    const { prints, frame, steps } = structuredClone(state);
+    this.prints = prints;
+    this.frame = frame;
+    this.steps = new WeakMap();
+    steps.forEach((s, i) => { if (s && walkers[i]) this.steps.set(walkers[i], s); });
+  }
+
   /**
    * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は地面のドット（整数の座標）の雪の厚さ（0 なら雪がない）。
    * jitter は 0..1 のくじ（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。gameDt は前の描画からゲームが進んだ秒数（分からなければ省く）。
