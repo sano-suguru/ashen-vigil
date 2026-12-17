@@ -7,9 +7,11 @@
 import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, FENCE_WORK, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, FENCE_WORK as FENCE_WORK_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
 /** 重い繰り返しで読むので手元に写す（CLAUDE.md）。 */
 const HOLY_LAND_ = HOLY_LAND;
+/** 柵を建てに立つ遠さ（集落の置き場を選ぶ時に、候補ごとに何百回も読む）。 */
+const FENCE_WORK = FENCE_WORK_;
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
 import { gatesAt as ringGates, lineOf } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache, Settlement } from '../game/types';
@@ -213,7 +215,7 @@ const EDGE_BONUS = 2;
 const EDGE_DIRS = 24;
 /** 崖を探す、始まりの柵の輪からの遠さの始めと、水辺・崖を探す中心からの遠さの終わり。 */
 const EDGE_GAP = 40, EDGE_FAR = RING_R_ + 120;
-/** 崖を背にした集落のそばに崖を置いてよい、崖の側の向きからのずれ（門の側の囲い足しの区画にかからない幅）。 */
+/** 崖を背にした集落のそばに崖を置いてよい、崖の側の向きからのずれ（崖の側の傾き EDGE_TILT と合わせると囲い足しの区画にかかりうる。かかれば growRing がその側を取り下げる）。 */
 const EDGE_CLIFF_SPREAD = 0.7;
 /** 崖を置かない峠（通り道）を決める雑音の境。 */
 const CLIFF_PASS = 0.42;
