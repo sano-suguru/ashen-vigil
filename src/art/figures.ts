@@ -16,6 +16,7 @@ import { lord, ldTrail, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES, blEmergeGrip } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { dog, DG_POSES } from './stack/dog';
+import { hyena, HY_POSES } from './stack/hyena';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
@@ -399,6 +400,13 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
   const kind = down ? 'segdown' : i % 3 === 1 ? 'stain' : 'seg', f = down ? 0 : wrap(frame + i, frames(SEG_POSES, kind));
   const name = `seg:${kind}:${f}`;
   return figure(name, step, (a) => layers(name, wormSeg(kind, f), a));
+}
+
+/** 飢えの獣（主の系統。設計書 §51）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
+export function famishedFigure(step: number, pose: string, frame: number, fed: number): Sprite {
+  const f = wrap(frame, frames(HY_POSES, pose)), fd = Math.min(4, fed);
+  const name = `famished:${pose}:${f}:${fd}`;
+  return figure(name, step, (a) => layers(name, hyena(pose as never, f, fd), a));
 }
 
 /** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
