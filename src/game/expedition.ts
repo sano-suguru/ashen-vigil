@@ -908,7 +908,7 @@ function updateSites(g: Game): void {
       const f = g.world.sourceFront(s);
       // 飢えの獣は、穢れの元に近い骸のそばで食らっている。
       const meal = famished ? Miasma.bonesOf(g, s).filter((r) => r.starved).sort((a, b) => dist(a.x, a.y, f.x, f.y) - dist(b.x, b.y, f.x, f.y))[0] : undefined;
-      const at = meal ? { x: meal.x + 10, y: meal.y + 4 } : f;
+      const at = meal ? { x: meal.x, y: meal.y + FAMISHED.reach } : f; // 頭が骸に届く所
       const lord = spawnAt(g, 'sourcelord', at.x, at.y, s.id, pw) ?? spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
       if (lord && famished) {
         lord.form = 'famished';

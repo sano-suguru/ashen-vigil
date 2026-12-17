@@ -3936,8 +3936,9 @@ export class Renderer {
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      this.drawRim(sp, rm.x, rm.y, z, z, sc, 0.55 * (1 - gone), 'rgb(150,142,126)');
-      this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, sc);
+      const ssc = famishedSite(g) === s ? FAMISHED_SCALE : sc; // 獣の骸は、生きていた時と同じ大きさで
+      this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
+      this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
     if (vNear >= 0 || vEnd >= 0) list.push({ key: keyOf(qx, qy), draw: () => {
       if (vEnd >= 0) this.drawModel('lordpyre', vEnd, rm.x, rm.y, a, char, 1, 1, msc);
@@ -5665,7 +5666,7 @@ function spriteTop(sp: Sprite): number {
 }
 
 /** 飢えの獣の模型を描く倍率（主はほかの敵よりひときわ大きく見せる）。 */
-const FAMISHED_SCALE = 1.5;
+const FAMISHED_SCALE = 1.8;
 
 function bossLook(id: SpecialId): BossDef | null {
   if (id === 'knightgrave') return KNIGHTGRAVE_BOSS;
