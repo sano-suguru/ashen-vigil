@@ -119,11 +119,13 @@ describe('落ちた町の跡', () => {
     expect(buildingsAt(g, plan, g.clock.day - 100).some((b) => isRemnant(b.type))).toBe(false);
   });
 
-  test('昨夜倒れた人の名は重ならず、死に方は夜の襲撃として語られる', () => {
-    for (const seed of [12345, 2, 8, 11]) {
+  test('どの世界でも昨夜倒れた人は 2〜4 人で名は重ならず、死に方は夜の襲撃として語られる', () => {
+    for (const seed of [12345, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
       const g = newGame(seed);
       const dead = g.residents.filter((r) => !r.alive && r.deathCause === FALL_NIGHT_CAUSE);
       expect(new Set(dead.map((r) => r.name)).size).toBe(dead.length);
+      expect(dead.length, `シード ${seed}`).toBeGreaterThanOrEqual(2);
+      expect(dead.length, `シード ${seed}`).toBeLessThanOrEqual(4);
     }
     // 生まれの昔語り（birth.ts の pastCause）が夜の襲撃と読む言葉
     expect(/夜襲|襲撃|襲われ|斬|啜|裂|貫/.test(FALL_NIGHT_CAUSE)).toBe(true);

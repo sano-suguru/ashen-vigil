@@ -131,21 +131,29 @@ function layDead(g: Game, rng: Rng, s: Settlement, under: (x: number, y: number)
   let laid = 0;
   // 名は、生きている人とも、先に置いた亡骸とも重ねない（makeResident は生きている人の名だけを避ける）。
   const used = new Set(g.residents.filter((r) => r.alive).map((r) => r.name));
-  for (const b of spots) {
-    if (laid >= n) break;
-    const x = b.doorX + rng.range(-8, 8), y = b.doorY + rng.range(2, 8);
-    if (under(x, y) || standCell(g.world, x, y) < 0) continue;
-    const sex = rng.chance(0.5) ? 'm' : 'f';
-    const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((nm) => !used.has(nm));
-    const r = g.makeResident(s.id, sex, rng.int(16, 62), rng.pick(DEAD_JOBS), 'founder', x, y, pool.length ? rng.pick(pool) : undefined, rng);
-    used.add(r.name);
-    r.alive = false;
-    r.hp = 0;
-    r.deathDay = g.clock.day;
-    r.deathCause = FALL_NIGHT_CAUSE;
-    g.note(r, `${FALL_NIGHT_CAUSE}。享年${Math.floor(r.age)}。`);
-    g.corpses.push({ id: g.id(), rid: r.id, x, y, sid: s.id, riseDay: g.clock.day });
-    laid++;
+  // 跡ごとに戸口のまわりを何か所か試し、置けた跡を一巡してもまだ足りなければ、二人目を同じ跡のそばに置く（狭い世界でも二人を下回らない）。
+  for (let pass = 0; pass < 2 && laid < DEAD_MIN; pass++) {
+    for (const b of spots) {
+      if (laid >= (pass ? DEAD_MIN : n)) break;
+      let x = 0, y = 0, ok = false;
+      for (let t = 0; t < 8 && !ok; t++) {
+        x = b.doorX + rng.range(-8 - t * 4, 8 + t * 4);
+        y = b.doorY + rng.range(2, 8 + t * 4);
+        ok = !under(x, y) && standCell(g.world, x, y) >= 0 && !g.corpses.some((c) => Math.abs(c.x - x) < 8 && Math.abs(c.y - y) < 8);
+      }
+      if (!ok) continue;
+      const sex = rng.chance(0.5) ? 'm' : 'f';
+      const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((nm) => !used.has(nm));
+      const r = g.makeResident(s.id, sex, rng.int(16, 62), rng.pick(DEAD_JOBS), 'founder', x, y, pool.length ? rng.pick(pool) : undefined, rng);
+      used.add(r.name);
+      r.alive = false;
+      r.hp = 0;
+      r.deathDay = g.clock.day;
+      r.deathCause = FALL_NIGHT_CAUSE;
+      g.note(r, `${FALL_NIGHT_CAUSE}。享年${Math.floor(r.age)}。`);
+      g.corpses.push({ id: g.id(), rid: r.id, x, y, sid: s.id, riseDay: g.clock.day });
+      laid++;
+    }
   }
   g.residentsChanged();
 }
