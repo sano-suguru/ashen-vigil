@@ -19,6 +19,10 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'smithy': [34, 26, 2.5, '//8/APz//wDw////wf///3///////f////f////f////f//////9////9////9///w8A//8/APz//wDw//8DwP///wf///8//P//f/D//wPA//8PAP//PwD8//8A8P//O8D//w8A//8/AAAAAAAA'],
   'ashstele': [12, 8, 2.5, 'AAAAAAAP8AAPAAAA'],
   'wallstair': [16, 3, 2.5, '+P/4//j/'],
+  'burnthouse': [30, 24, 2.5, 'AAAAAAAAAAAAAADw//0/BAgACAECgEKDAJjQQ4Aj9BMwCPkFB0Lw4YAA8B0gAPABCAHwAUIAZIAQgIAgBAAACAEAAEIAAIAQAAAgBAAACP///wMAAAAAAAAA'],
+  'wreckcart': [28, 16, 2.5, 'AAAAAAAAAAAAAAAiIgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgIgIAAAAAAAAAAAAAAAAAAAAAAAA='],
+  'wallstub': [32, 8, 2.5, 'AAAAAAAAAAD/////////////////////AAAAAAAAAAA='],
+  'deadstock': [20, 12, 2.5, 'AAAAAAAAAABwAOA/AP8H8H8A/wfgPwBwAAAAAAAA'],
   'rock:0': [9, 8, 1.3, 'AAAAAAAAAAAA'],
   'rock:1': [12, 10, 1.3, 'AAAAAAAAAAAAAAAAAAAA'],
   'rock:2': [15, 13, 1.3, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
@@ -82,6 +86,10 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
  * light：一つ目の型の一つ目の灯り [x, y, z]。
  */
 export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {
+  burnthouse: { size: [30, 24], body: [[30, 24, 2, 3, 28, 22]] },
+  wreckcart: { size: [28, 16], body: [[28, 16, 5, 3, 18, 11]] },
+  wallstub: { size: [32, 8], body: [[32, 8, 0, 2, 32, 6]] },
+  deadstock: { size: [20, 12], body: [[20, 12, 4, 3, 15, 10]] },
   chapel: { size: [56, 40], body: [[56, 40, 0, 8, 55, 33]], light: [21.5, 31, 8.5] },
   house: { size: [30, 24], body: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]], light: [15, 21, 6.5] },
   storehouse: { size: [32, 24], body: [[32, 24, 2, 1, 31, 22]], light: [28.5, 10.5, 15.5] },

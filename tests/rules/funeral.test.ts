@@ -14,7 +14,7 @@ import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { SCORCH_REACH, RAGGED_OUT, G_RUIN, scorchEdge, scorchTouches, REGROW_DAYS } from '../../src/world/world';
 import { CHUNK } from '../../src/render/ground';
 import { CELL, GRID_W, RING_R } from '../../src/game/constants';
-import { newGame, run, teleport, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, fieldSpot, noRaids } from '../helpers/game';
+import { newGame, run, teleport, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, fieldSpot, noRaids, clearFallen } from '../helpers/game';
 
 /** 大人を足した自分の集落で、昼から始める。 */
 function village(): Game {
@@ -411,6 +411,7 @@ describe('弔いの音楽（§35）', () => {
 describe('数字で進める集落の弔い', () => {
   test('主人公はその場にいないので弔い手に数えない。時が流れる間は自分の集落で暮らしているので数える', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     toDay(g);
     const s = g.home, hero = Hero.heroOf(g)!;
