@@ -22,7 +22,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM } from './constants';
+import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM, FENCE_WORK } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -1494,10 +1494,12 @@ function pickAnimal(g: Game, r: Resident) {
 /** 建物を建てる・直す時に立つ場所。 */
 function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
-    // 輪の内側から作業する。
+    // 輪の内側から作業する（真ん中が深い水にかかる柵は、陸にかかる端の内から。World.fenceWorkSpot）。
     const s = g.settlement(b.sid)!;
+    const at = g.world.fenceWorkSpot(s.x, s.y, b.x, b.y, b.rot);
+    if (at) return at;
     const dx = b.x - s.x, dy = b.y - s.y, l = Math.hypot(dx, dy) || 1;
-    return { x: b.x - (dx / l) * 16, y: b.y - (dy / l) * 16 };
+    return { x: b.x - (dx / l) * FENCE_WORK, y: b.y - (dy / l) * FENCE_WORK };
   }
   return { x: b.doorX, y: b.doorY };
 }

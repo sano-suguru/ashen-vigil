@@ -7,12 +7,12 @@
 import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
-import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, FENCE_WORK, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
 /** 重い繰り返しで読むので手元に写す（CLAUDE.md）。 */
 const HOLY_LAND_ = HOLY_LAND;
 import { CliffMap, rampLift as rampLift_, CLIFF_RISE as CLIFF_RISE_, CLIFF_CELL_REACH as CLIFF_CELL_REACH_, CLIFF_SHADE_REACH, CLIFF_WALL as CLIFF_WALL_ } from './cliffs';
-import { gatesAt as ringGates } from '../game/ring';
-import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
+import { gatesAt as ringGates, lineOf } from '../game/ring';
+import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache, Settlement } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL as TCELL_, TW as TW_, TH as TH_, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
@@ -27,7 +27,7 @@ import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, ty
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
-import { cityLot } from '../game/buildings';
+import { cityLot, BUILD_DEFS } from '../game/buildings';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
@@ -193,6 +193,32 @@ const HOLY_VILLAGES = 2;
 const HOLY_ROADS = 4;
 /** 聖都の門の外の、道の端までの距離（大門の模型の外へ）。 */
 const HOLY_GATE_OUT = 60;
+/**
+ * 最初からある集落の置き場。edge は生業に合う地形（水辺・崖）へ寄せた時の、その地形の側（edgeA はその向き、edgeR は探し始めた中心からの遠さ）。
+ * 門は東西に開くので、その側は北か南にあり、門は岸・崖の線に沿う（設計書 §55）。
+ */
+export interface WorldStart { x: number; y: number; biome: Biome; holy?: boolean; edge?: 'water' | 'cliff'; edgeA?: number; edgeR?: number }
+/** 生業に合う地形を探す、くじで決めた置き場からの遠さ。 */
+const EDGE_SEEK = 520;
+/** 水辺・崖の側の向きが、真北・真南からずれてよい幅（門は東西に開き、岸・崖の線に沿う。陸の側に開く）。 */
+const EDGE_TILT = (40 * Math.PI) / 180;
+/**
+ * 水辺の集落で、真ん中から水まで空ける遠さ（集落を開く時に決まった所に建つ物の届く所より外）。
+ * 柵の輪は水にかかってよく、深い水の上の区画には柵を立てない（village.ts の markOpenSegs）。
+ */
+const WATER_CORE = RING_RADII_[0] - 30;
+/** 置き場を選ぶ点で、生業に合う地形の縁に足す分（くじの幅ひとつ分より大きく、別の土地を選ぶ好みより小さく）。 */
+const EDGE_BONUS = 2;
+/** 水辺・崖を測る向きの数。 */
+const EDGE_DIRS = 24;
+/** 崖を探す、始まりの柵の輪からの遠さの始めと、水辺・崖を探す中心からの遠さの終わり。 */
+const EDGE_GAP = 40, EDGE_FAR = RING_R_ + 120;
+/** 崖を背にした集落のそばに崖を置いてよい、崖の側の向きからのずれ（門の側の囲い足しの区画にかからない幅）。 */
+const EDGE_CLIFF_SPREAD = 0.7;
+/** 崖を置かない峠（通り道）を決める雑音の境。 */
+const CLIFF_PASS = 0.42;
+/** 柵一枚の長さの半分（集落の置き場を選ぶ時に候補ごとに何百回も読むので、初めて使う時に手元に写す。読み込み合いのため頭では読まない）。 */
+let palisadeHalf = 0;
 /** 聖都：一つの世界に一つ、古い街道の交わる所に持ちこたえている大きな古い町（設計書 §34）。 */
 export interface HolyCity { x: number; y: number; name: string; plan: CityPlan }
 export const IRON_PER_PILE = 3;
@@ -227,7 +253,6 @@ export const LANDMARKS: SpecialId[] = [...SPECIAL_IDS, 'knightgrave', 'origin'];
 /** 墓所の形（土地による）。 */
 export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
 
-/** 集落の門（東西に一つずつ）。 */
 /** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
 export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
   return ringGates(x, y, RING_RADII[lv]);
@@ -426,7 +451,7 @@ export class World {
   readonly sceneItems: SceneItem[] = [];
   readonly scenes: PlacedScene[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
-  readonly starts: { x: number; y: number; biome: Biome; holy?: boolean }[] = [];
+  readonly starts: WorldStart[] = [];
   /** 聖都（設計書 §34）。置き場は最初の集落の後に、骨組み（門の向き）は古い街道を引く前に決める。 */
   readonly holy!: HolyCity;
   /** 聖都の置き場（骨組みを作る前。ほかの物の置き場は、これから離す）。 */
@@ -616,6 +641,55 @@ export class World {
     this.water.build(this.rivers, this.lakes, hFlow, comp);
   }
 
+  /**
+   * 柵の一区画（集落の真ん中 (sx, sy)・区画の真ん中 (px, py)・柵の向き rot）の下の地面（設計書 §55）。
+   * 'open'：柵の長さの全体が深い水か崖の上（柵を立てない）。'cliff'：一部が崖にかかる（岩肌に柵が重なるので、その線にはしない）。
+   * 'reach'：輪の内から建てに立つ所がない（fenceWorkSpot）。'wall'：立てる（一部が深い水にかかっても、端が水に入るだけ）。
+   */
+  fenceSeg(sx: number, sy: number, px: number, py: number, rot: number): 'open' | 'cliff' | 'reach' | 'wall' {
+    const half = (palisadeHalf ||= BUILD_DEFS.palisade.w / 2), c = Math.cos(rot), sn = Math.sin(rot);
+    let all = true, cliff = false;
+    for (let k = -2; k <= 2; k++) {
+      const x = px + (c * half * k) / 2, y = py + (sn * half * k) / 2;
+      if (!this.noFenceAt(x, y)) all = false;
+      else if (this.cliffs?.onBand(x, y, 0)) cliff = true;
+    }
+    if (all) return 'open';
+    if (cliff) return 'cliff';
+    return this.fenceWorkSpot(sx, sy, px, py, rot) ? 'wall' : 'reach';
+  }
+
+  /**
+   * 柵の一区画を建てに立つ所：柵の長さに沿って真ん中から順に、柵の上が陸（深い水・崖でない）で、そこから輪の内へ FENCE_WORK 入った所も陸の点。
+   * 真ん中が深い水にかかる柵は、陸にかかる端の内から建てる。なければ null。
+   */
+  fenceWorkSpot(sx: number, sy: number, px: number, py: number, rot: number): { x: number; y: number } | null {
+    const half = (palisadeHalf ||= BUILD_DEFS.palisade.w / 2), c = Math.cos(rot), sn = Math.sin(rot);
+    for (const k of [0, -1, 1, -2, 2]) {
+      const x = px + (c * half * k) / 2, y = py + (sn * half * k) / 2;
+      const l = hypot(x - sx, y - sy) || 1, wx = x - ((x - sx) / l) * FENCE_WORK, wy = y - ((y - sy) / l) * FENCE_WORK;
+      if (!this.noFenceAt(x, y) && !this.noFenceAt(wx, wy)) return { x: wx, y: wy };
+    }
+    return null;
+  }
+
+  /** 中心 (x, y)・半径 r の丸い柵の輪が、どの区画も立てられるか立てない所か（崖にかかる・建てに立てない区画がない）。 */
+  ringFits(x: number, y: number, r: number): boolean {
+    for (const sg of lineOf({ x, y, ringRadii: [r], ringLv: 0 } as Settlement, 0)) {
+      const k = this.fenceSeg(x, y, x + Math.cos(sg.a) * sg.r, y + Math.sin(sg.a) * sg.r, sg.rot);
+      if (k === 'cliff' || k === 'reach') return false;
+    }
+    return true;
+  }
+
+  /** 柵を立てない所か：ふだん渡れない深さの水と、崖の帯の上（設計書 §55）。浅瀬には立てる。 */
+  noFenceAt(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H) return false;
+    const k = this.cellOf(x, y);
+    if (this.ground[k] === G_WATER && this.cellBlocks(k, 'normal')) return true;
+    return !!this.cliffs?.onBand(x, y, 0);
+  }
+
   /** 水の縁からの距離（水の中は負。川・湖とも）。 */
   waterEdge(x: number, y: number): number {
     return this.water.at(x, y);
@@ -729,14 +803,14 @@ export class World {
 
   /** 集落を置ける場所か（川から離れ、世界の端から離れ、古戦場でない）。 */
   /** 集落を開ける所か。集落は小さな輪から始まるので、その広さで見る（広げる時は柵の線が水や崖にかからないかを見る）。 */
-  settlementRoom(x: number, y: number): boolean {
+  settlementRoom(x: number, y: number, dry = RING_RADII[0] + 40): boolean {
     const r0 = RING_RADII[0];
     const m = r0 + 80;
     if (x < m || y < m || x > WORLD_W - m || y > WORLD_H - m) return false;
     if (this.terrain.biomeAround(x, y, r0) === B_BATTLE) return false;
     // 輪を広げきっても、柵が聖都の市壁に届かない所。
     if (this.nearHoly(x, y, RING_R + 60)) return false;
-    return this.waterEdge(x, y) > r0 + 40;
+    return this.waterEdge(x, y) > dry;
   }
 
   /**
@@ -873,7 +947,7 @@ export class World {
    * プレイヤーの集落：土地を先に引く（荒れた農地・深い森・高地の縁・沼の縁。出やすさ 3・3・2・2。§18）。
    * 中央寄りの、水から遠すぎない所。その土地に置けなければ次の土地、最後は農地。
    */
-  private pickHome(rng: Rng): { x: number; y: number; biome: Biome } {
+  private pickHome(rng: Rng): WorldStart {
     const lands: Biome[] = [];
     const bag: [Biome, number][] = [[B_FARM, 3], [B_FOREST, 3], [B_HIGH, 2], [B_SWAMP, 2]];
     while (bag.length) {
@@ -882,20 +956,26 @@ export class World {
       bag.splice(bag.findIndex((o) => o[0] === b), 1);
     }
     if (lands[lands.length - 1] !== B_FARM) lands.push(B_FARM);
+    const nearRng = new Rng(this.seed ^ 0x3a7e1);
     // 門の前が水に掛かる所は、どの土地にも置けなかった時だけ使う（世界の真ん中へ何も見ずに置くよりよい）。
-    let wet: { x: number; y: number; biome: Biome } | null = null, ws = -1e9;
+    let wet: WorldStart | null = null, ws = -1e9;
     for (const want of lands) {
-      let best: { x: number; y: number; biome: Biome } | null = null, bs = -1e9;
+      let best: WorldStart | null = null, bs = -1e9;
       const edge = want === B_HIGH || want === B_SWAMP;
       for (let t = 0; t < 700; t++) {
         const x = WORLD_W * 0.5 + rng.range(-1300, 1300), y = WORLD_H * 0.5 + rng.range(-600, 600);
-        if (!this.settlementRoom(x, y)) continue;
+        if (!this.settlementRoom(x, y, WATER_CORE)) continue;
         const { biome: b, share } = this.terrain.biomeShare(x, y, RING_R);
         if (b !== want) continue;
         // 農地と森はまとまった土地の中。高地と沼は「縁」：柵の内はその土地で、すぐ外にほかの土地がある。
         if (!edge && this.terrain.biomeAround(x, y, RING_R + 80) !== b) continue;
         if (edge && share < 0.6) continue;
-        let s = rng.range(0, 1);
+        // 生業に合う地形の縁（川べり・水辺・崖を背に）を好む（設計書 §55）。森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる。
+        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。くじを引く前に除く（寄せない集落の置き場を変えない）。
+        const e = this.edgeAt(x, y, b, 0), dry = this.settlementRoom(x, y);
+        if (!e && !dry) continue;
+        // 水から離れていない（今までは除いていた）所の点は別のくじで引く（世界の生成のくじの進みを、寄せない世界で変えない）。
+        let s = (dry ? rng : nearRng).range(0, 1);
         const rd = this.waterEdge(x, y);
         if (rd < 1100) s += 1.5;
         s -= dist(x, y, WORLD_W / 2, WORLD_H / 2) / 900;
@@ -908,17 +988,18 @@ export class World {
           const out = this.terrain.biomeAround(x, y, 640);
           if (out === B_FARM || out === B_FOREST) s += 1;
         }
+        if (e && b !== B_FOREST) s += EDGE_BONUS;
         // 平らな所を少し好む（坂の一段が、中心から 900 遠いのと同じくらい）。土地は先に引いたので、土地の出やすさは変わらない。
         // 測るのが重いので、引く前でも今までの一番（濡れた所の一番も）に届かない所は測らない。
         if (s <= bs && s <= ws) continue;
         s -= this.slopeCost(x, y);
         // 門の前はくじの後に見る（前に除くとくじの進みが変わり、ほかの世界まで変わる）。濡れた所も点で比べて最後の手に取っておく。
-        if (!this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
-        if (s > bs) { bs = s; best = { x, y, biome: b }; }
+        if (!e && !this.gateFrontDry(x, y)) { if (s > ws) { ws = s; wet = { x, y, biome: b }; } continue; }
+        if (s > bs) { bs = s; best = { x, y, biome: b, ...e }; }
       }
-      if (best) return best;
+      if (best) return best.edge || best.biome === B_FOREST ? best : this.fitEdge(best, 0, () => true);
     }
-    if (wet) return wet;
+    if (wet) return wet.biome === B_FOREST ? wet : this.fitEdge(wet, 0, () => true);
     const x = WORLD_W * 0.5, y = WORLD_H * 0.5;
     return { x, y, biome: this.terrain.biomeAround(x, y, RING_R) };
   }
@@ -929,11 +1010,13 @@ export class World {
     // 広い世界では面積に合わせて増やし、増えた分は世界の空いた所に散らす（プレイヤーの近くに固めない）。
     // 増やした分のうち二つは、聖都のまわりの人の土地に寄せる（聖都に寄りかかって暮らす小さな村。§34）。
     const spread = this.mods.startSpread;
-    const count = Math.round(2 * AREA_K), h = this.holyAt;
+    const count = Math.round(2 * AREA_K), h = this.holyAt, nearRng = new Rng(this.seed ^ 0x3a7e2);
     for (let n = 0; n < count; n++) {
-      let best: { x: number; y: number; biome: Biome } | null = null, bs = -1e9;
-      const cands: { x: number; y: number; biome: Biome; s: number }[] = [];
+      let best: WorldStart | null = null, bs = -1e9;
+      const cands: (WorldStart & { s: number })[] = [];
       const toHoly = !!h && count >= 2 + HOLY_VILLAGES && n >= 2 && n < 2 + HOLY_VILLAGES;
+      // 騎士のいる柵の村（setupWorld で、聖都の村を除いて代わる代わる）は二段目の輪から始まる。
+      const lv = !toHoly && (this.starts.length - 1) % 2 === 0 ? 1 : 0;
       for (let tries = 0; tries < 700; tries++) {
         let x: number, y: number;
         if (toHoly) {
@@ -945,37 +1028,142 @@ export class World {
         } else {
           x = rng.range(SITE_EDGE, WORLD_W - SITE_EDGE); y = rng.range(SITE_EDGE, WORLD_H - SITE_EDGE);
         }
-        if (!this.settlementRoom(x, y)) continue;
+        if (!this.settlementRoom(x, y, WATER_CORE)) continue;
         if (dist(x, y, this.vx, this.vy) < 1100) continue;
         // 聖都のまわりの人の土地は、聖都に寄せた村のほかには開かない。
         if (!toHoly && this.nearHoly(x, y, HOLY_LAND + RING_R)) continue;
         const gap = this.starts.reduce((m, o) => Math.min(m, dist(o.x, o.y, x, y)), Infinity);
         if (gap < (toHoly ? 650 : 1050 * spread)) continue;
         const b = this.terrain.biomeAround(x, y, RING_R);
-        let s = rng.range(0, 1);
+        // 生業に合う地形の縁か（設計書 §55。聖都の村は聖都の畑に寄せるので見ない）。好むのは土地を決めた後（下）。
+        // 水辺に寄せた集落のほかは、柵の輪が水から離れた所（settlementRoom の既定）。くじを引く前に除く（寄せない集落の置き場を変えない）。
+        const e = toHoly ? null : this.edgeAt(x, y, b, lv), dry = this.settlementRoom(x, y);
+        if (!e && !dry) continue;
+        // 水から離れていない（今までは除いていた）所の点は別のくじで引く（世界の生成のくじの進みを、寄せない世界で変えない）。
+        let s = (dry ? rng : nearRng).range(0, 1);
         // 増えた分は、ほかの集落から遠い所ほど好む（世界の隅々に人の住む所がある）。聖都の村は、聖都の畑の続く農地を好む。
         if (toHoly) s += b === B_FARM ? 2 : 0;
         else if (n >= 2) s += Math.min(gap, 3000) / 1000;
         if (!toHoly && !this.starts.some((o) => o.biome === b)) s += 3;
         if (b === B_BATTLE) s -= 10;
         // 門の前が水に掛かる所は、ほかに置ける所がない時だけ（集落の数を欠かさない）。
-        if (!this.gateFrontDry(x, y)) s -= 100;
-        cands.push({ x, y, biome: b, s });
-        if (s > bs) { bs = s; best = { x, y, biome: b }; }
+        if (!e && !this.gateFrontDry(x, y)) s -= 100;
+        cands.push({ x, y, biome: b, ...e, s });
+        if (s > bs) { bs = s; best = { x, y, biome: b, ...e }; }
       }
-      // 土地が決まってから、その土地の中で平らな所を少し好む（坂の一段が、くじの幅ひとつ分）。
-      // 土地を選ぶ点に混ぜると、坂の多い高地が平らな土地に負け続け、高地の集落がなくなった。
+      // 土地が決まってから、その土地の中で平らな所を少し好む（坂の一段が、くじの幅ひとつ分）。生業に合う地形の縁も、ここで好む
+      // （森は狩人の里が多いので寄せず、たまたま川べりなら木こりの村になる）。
+      // 土地を選ぶ点に混ぜると、坂の多い高地が平らな土地に負け続け、高地の集落がなくなった（縁も、縁の多い土地へ寄った）。
       if (best) {
-        const b = best.biome, floor = bs - 1;
+        const b = best.biome, floor = bs - 1, pull = b === B_FOREST ? 0 : EDGE_BONUS;
         let fs = -1e9;
         for (const c of cands) {
-          if (c.biome !== b || c.s < floor) continue;
-          const f = c.s - this.slopeCost(c.x, c.y);
-          if (f > fs) { fs = f; best = { x: c.x, y: c.y, biome: b }; }
+          if (c.biome !== b || c.s < floor - (c.edge ? pull : 0)) continue;
+          const f = c.s - this.slopeCost(c.x, c.y) + (c.edge ? pull : 0);
+          if (f > fs) { const { s: _, ...c0 } = c; fs = f; best = c0; }
         }
-        this.starts.push(toHoly ? { ...best, holy: true } : best);
+        if (toHoly) this.starts.push({ ...best, holy: true });
+        else if (best.edge || best.biome === B_FOREST) this.starts.push(best);
+        else {
+          this.starts.push(this.fitEdge(best, lv, (x, y) => dist(x, y, this.vx, this.vy) >= 1100 && !this.nearHoly(x, y, HOLY_LAND + RING_R)
+            && this.starts.every((o) => dist(o.x, o.y, x, y) >= 1050 * spread)));
+        }
       }
     }
+  }
+
+  // ---- 生業に合う地形（設計書 §55） ----
+
+  /**
+   * (x, y) が土地 b の生業に合う地形の縁なら、その地形と向き。農地・森は川べり（水辺）、沼は水辺、高地は崖を背に。
+   * lv は始まる時の柵の輪の段。水辺・崖の側は北か南で（門は東西に開き、岸・崖の線に沿う）、門の前は水から離れている。
+   */
+  private edgeAt(x: number, y: number, b: Biome, lv: number): Pick<WorldStart, 'edge' | 'edgeA' | 'edgeR'> | null {
+    const want = b === B_FARM || b === B_FOREST || b === B_SWAMP ? 'water' : b === B_HIGH ? 'cliff' : null;
+    if (!want) return null;
+    // 水辺は柵の輪が水にかかってよい（真ん中の建物の所だけ空ける）。崖は始まりの輪の外に（輪の内に段をまたがない）。
+    const r0 = want === 'water' ? WATER_CORE : RING_RADII[lv] + EDGE_GAP, we = this.waterEdge(x, y);
+    if (we < r0) return null;
+    // 森の村は寄せず、置き場も今までどおり水から離す（狩人の里が多い）。始まりの輪の外の少し先まで水が来る時だけ川べりと見て、木こりの村にする。
+    if (b === B_FOREST && (we <= RING_RADII[lv] + EDGE_GAP || we > RING_RADII[lv] + EDGE_GAP * 2)) return null;
+    const edgeA = want === 'water' ? this.waterSide(x, y, r0) : this.cliffSide(x, y, r0);
+    if (edgeA == null) return null;
+    if (want === 'water' && !this.ringFits(x, y, RING_RADII[lv])) return null;
+    if (Math.abs(Math.cos(edgeA)) > Math.sin(EDGE_TILT)) return null;
+    return this.gateFrontDry(x, y) ? { edge: want, edgeA, edgeR: r0 } : null;
+  }
+
+  /**
+   * くじで決めた置き場が縁でなければ、近くの縁へ寄せる（近くになければ置き場のまま、平地の丸い輪）。
+   * 寄せる先は別のくじで探し、ほかの生成のくじの進みを変えない。
+   */
+  private fitEdge(st: WorldStart, lv: number, ok: (x: number, y: number) => boolean): WorldStart {
+    const rng = new Rng(this.seed ^ 0xed9e5 ^ Math.imul(this.starts.length + 1, 0x9e3779b1));
+    let best: WorldStart = st, bs = -Infinity;
+    for (let t = 0; t < 260; t++) {
+      const a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.range(0, 1)) * EDGE_SEEK;
+      const x = st.x + Math.cos(a) * d, y = st.y + Math.sin(a) * d;
+      if (!this.settlementRoom(x, y, WATER_CORE) || this.terrain.biomeAround(x, y, RING_R) !== st.biome || !ok(x, y)) continue;
+      const e = this.edgeAt(x, y, st.biome, lv);
+      if (!e) continue;
+      // 動かす距離は短く、坂は少なく。
+      const sc = -d / 400 - this.slopeCost(x, y);
+      if (sc > bs) { bs = sc; best = { x, y, biome: st.biome, ...e }; }
+    }
+    return best;
+  }
+
+  /**
+   * 中心から r0〜EDGE_FAR の間に水のある側の向き（一方の側にまとまっていなければ null）。
+   * 水の向きが少なすぎる・多すぎる（三方が水で、陸の側に門を開けない）所も null。
+   */
+  private waterSide(x: number, y: number, r0: number): number | null {
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < EDGE_DIRS; i++) {
+      const a = (i / EDGE_DIRS) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      for (let r = r0; r <= EDGE_FAR; r += 20) {
+        if (this.waterEdge(x + c * r, y + s * r) >= 0) continue;
+        sx += c; sy += s; n++;
+        break;
+      }
+    }
+    return this.oneSide(sx, sy, n);
+  }
+
+  /**
+   * 中心から r0〜EDGE_FAR の間に、崖（等高線の段）がある側の向き。r0 の内は段をまたがない（平らな所に開き、崖は背に立つ）。
+   * 崖の物を置く決まり（高地の等高線・峠でない所・水から離れた所）を満たす所だけを崖と数える。
+   */
+  private cliffSide(x: number, y: number, r0: number): number | null {
+    const t = this.terrain, levels = t.cliffLevels;
+    const step = (h: number) => levels.reduce((k, L) => k + (h >= L ? 1 : 0), 0);
+    const k0 = step(t.hAt(x, y));
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < EDGE_DIRS; i++) {
+      const a = (i / EDGE_DIRS) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      // 始まりの輪の内（と外の少し）で段をまたぐ向きがあれば、ここは崖の上か下の平らな所ではない。
+      for (let r = 40; r < r0; r += 30) if (step(t.hAt(x + c * r, y + s * r)) !== k0) return null;
+      for (let r = r0; r <= EDGE_FAR; r += 20) {
+        const px = x + c * r, py = y + s * r;
+        if (step(t.hAt(px, py)) === k0) continue;
+        if (this.cliffCanStand(px, py)) { sx += c; sy += s; n++; }
+        break;
+      }
+    }
+    return this.oneSide(sx, sy, n);
+  }
+
+  /** 崖の物を置ける所か（高地で、峠でなく、水から離れている）。genProps の崖の候補と同じ決まり。 */
+  private cliffCanStand(x: number, y: number): boolean {
+    const tx = clamp(Math.floor(x / TCELL), 0, TW - 1), ty = clamp(Math.floor(y / TCELL), 0, TH - 1);
+    return this.terrain.cb[tx + ty * TW] === B_HIGH && valueNoise(x / 230, y / 230, this.seed + 77) >= CLIFF_PASS && this.waterEdge(x, y) >= 30;
+  }
+
+  /** 向きを足した (sx, sy) と数 n から、一方の側にまとまった向き（六分の一から半分の向きに収まらなければ・散らばっていれば null）。 */
+  private oneSide(sx: number, sy: number, n: number): number | null {
+    if (n < EDGE_DIRS / 6 || n > EDGE_DIRS / 2) return null;
+    if (hypot(sx, sy) / n < 0.6) return null;
+    return Math.atan2(sy, sx);
   }
 
   // ---- 場所の置き方 ----
@@ -2710,6 +2898,14 @@ export class World {
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
     // 高地の崖：二本の等高線に沿って、通り道を空けながら岩の壁を置く。
+    // 集落からは離すが、崖を背にした集落（edgeAt）の背の側だけは、始まりの柵の輪のすぐ外まで寄せる。
+    const nearStartCliff = (x: number, y: number) => this.starts.some((st) => {
+      const d = dist(x, y, st.x, st.y);
+      if (d >= RING_R + 240) return false;
+      if (st.edge !== 'cliff' || d < st.edgeR! - 10) return true;
+      const da = Math.atan2(y - st.y, x - st.x) - st.edgeA!;
+      return Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) > EDGE_CLIFF_SPREAD;
+    });
     const levels = this.terrain.cliffLevels;
     const cand: CliffCand[] = [];
     for (let ty = 1; ty < TH - 1; ty++)
@@ -2722,8 +2918,8 @@ export class World {
           const nb = [i - 1, i + 1, i - TW, i + TW].filter((j) => this.terrain.h[j] < L);
           if (!nb.length) continue;
           const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
-          if (valueNoise(x / 230, y / 230, this.seed + 77) < 0.42) continue; // 峠（通り道）
-          if (nearStart(x, y, 240) || nearSite(x, y, 120) || nearLanding(x, y) || onRoad(x, y, 34) || this.nearHoly(x, y, 240)) continue;
+          if (valueNoise(x / 230, y / 230, this.seed + 77) < CLIFF_PASS) continue; // 峠（通り道）
+          if (nearStartCliff(x, y) || nearSite(x, y, 120) || nearLanding(x, y) || onRoad(x, y, 34) || this.nearHoly(x, y, 240)) continue;
           if (this.waterEdge(x, y) < 30) continue;
           // 物は等高線の上に寄せ、どの等高線の崖かを持たせる（崖の形は等高線から取る。src/world/cliffs.ts）。
           const li = levels.indexOf(L);
