@@ -1,3 +1,5 @@
+import type { Emission } from './layers';
+
 /**
  * 煙を、画面の点の粗さに合わせたグリッドに描く。
  *
@@ -18,9 +20,7 @@ export class SmokeField {
   private touched = new Int32Array(0);
   private n = 0;
   private cv: HTMLCanvasElement | null = null;
-  private gcv: HTMLCanvasElement | null = null;
   private img: ImageData | null = null;
-  private gimg: ImageData | null = null;
 
   /** マスの大きさ q（画面の画素）と、世界の原点が写る画面の位置から、今のフレームのグリッドを用意する。 */
   begin(q: number, originX: number, originY: number, w: number, h: number): void {
@@ -35,7 +35,7 @@ export class SmokeField {
       this.rgb = new Float32Array(gw * gh * 3);
       this.glow = new Float32Array(gw * gh);
       this.touched = new Int32Array(gw * gh);
-      this.img = this.gimg = null;
+      this.img = null;
     }
     this.n = 0;
   }
@@ -67,20 +67,17 @@ export class SmokeField {
   }
 
   /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ。ない時は描かない）に描き、グリッドを空にする。 */
-  draw(ctx: CanvasRenderingContext2D, e: CanvasRenderingContext2D | null, esc: number): void {
+  draw(ctx: CanvasRenderingContext2D, e: Emission | null, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, gh = this.gh;
-    if (!this.cv) { this.cv = document.createElement('canvas'); this.gcv = document.createElement('canvas'); }
-    const cv = this.cv, gcv = this.gcv!;
+    const cv = this.cv ??= document.createElement('canvas');
     if (!this.img) {
-      cv.width = gcv.width = gw;
-      cv.height = gcv.height = gh;
+      cv.width = gw;
+      cv.height = gh;
       this.img = new ImageData(gw, gh);
-      this.gimg = new ImageData(gw, gh);
     }
-    const px = this.img.data, gp = this.gimg!.data;
+    const px = this.img.data;
     const dens = this.dens, rgb = this.rgb, gl = this.glow;
-    let anyGlow = false;
     for (let m = 0; m < this.n; m++) {
       const k = this.touched[m];
       const d = dens[k];
@@ -96,12 +93,11 @@ export class SmokeField {
         px[k * 4 + 3] = Math.min(1, lv) * 0.85 * 255;
       }
       const g = gl[k] / d;
-      if (g > 0.02 && lv > 0) {
-        anyGlow = true;
-        gp[k * 4] = 255;
-        gp[k * 4 + 1] = 120;
-        gp[k * 4 + 2] = 50;
-        gp[k * 4 + 3] = Math.min(1, lv) * g * 0.5 * 255;
+      if (e && g > 0.02 && lv > 0) {
+        const x = this.ox + i * this.q, y = this.oy + j * this.q;
+        const x0 = Math.round(x * esc), y0 = Math.round(y * esc);
+        e.rect(x0, y0, Math.round((x + this.q) * esc) - x0, Math.round((y + this.q) * esc) - y0,
+          [255, 120, 50], Math.min(1, lv) * g * 0.5);
       }
     }
     cv.getContext('2d')!.putImageData(this.img, 0, 0);
@@ -109,13 +105,6 @@ export class SmokeField {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(cv, this.ox, this.oy, gw * this.q, gh * this.q);
     ctx.imageSmoothingEnabled = smooth;
-    if (anyGlow && e) {
-      gcv.getContext('2d')!.putImageData(this.gimg!, 0, 0);
-      const es = e.imageSmoothingEnabled;
-      e.imageSmoothingEnabled = false;
-      e.drawImage(gcv, this.ox * esc, this.oy * esc, gw * this.q * esc, gh * this.q * esc);
-      e.imageSmoothingEnabled = es;
-    }
     // 次のフレームのために、触ったマスだけ空にする。
     for (let m = 0; m < this.n; m++) {
       const k = this.touched[m];
@@ -123,7 +112,6 @@ export class SmokeField {
       rgb[k * 3] = rgb[k * 3 + 1] = rgb[k * 3 + 2] = 0;
       gl[k] = 0;
       px[k * 4 + 3] = 0;
-      gp[k * 4 + 3] = 0;
     }
     this.n = 0;
   }

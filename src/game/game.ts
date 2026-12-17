@@ -5,10 +5,10 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
-import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
+import { SAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
-import { ringLv, ringR, segAngle } from './ring';
+import { ringLv, lineOf, reachR } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
@@ -105,8 +105,11 @@ export interface SfxEvent {
 
 /** 新しい世界の始め方（設計書 §26）。 */
 export interface GameOpts {
-  /** 主人公の生まれ。'lottery' でくじを引く。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。 */
-  birth?: BirthKind | 'lottery' | 'knight';
+  /**
+   * 主人公の生まれ。'choose' は生まれの候補を作り、主人公を置かずに待つ（遊ぶ時。プレイヤーが選んだら birth.beginAs）。
+   * 'lottery' は候補からくじで一人を選ぶ（画面のない道具）。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。
+   */
+  birth?: BirthKind | 'lottery' | 'choose' | 'knight';
   /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
   first?: boolean;
 }
@@ -126,7 +129,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 91;
+export const SAVE_VERSION = 94;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -349,6 +352,8 @@ export class Game {
   pendingHide: number[] = [];
   /** 集落ごとのアンデッドのフローフィールド。 */
   flows = new Map<number, FlowField>();
+  /** 集落へ向かう流れを使えない屍者が、人を追う間だけ使う道。 */
+  undeadPaths?: WeakMap<Undead, { goal: number; path: number[]; index: number; until: number }>;
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
@@ -587,7 +592,7 @@ export class Game {
   /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */
   sortieWent = new Map<number, { name: string; /** 先に立ったのが主人公なら、その時の主人公の住民 ID */ hero: number | null; day: number }>();
   /** 一番外に建っている柵の輪の半径（集落ごと。歩けるマスが変わるまで覚える。§45）。 */
-  fenceMemo = new Map<number, { nav: number; r: number }>();
+  fenceMemo = new Map<number, { nav: number; lv: number }>();
   /** 柵の外の仲間（射手が守って射る。集落ごとにフレームに一度集める。§45）。 */
   alliesMemo = new Map<number, { frame: number; list: { x: number; y: number }[] }>();
   /** 夜に開いている門から主人公が離れていた秒（ついて来る者を待って閉める。§45）。 */
@@ -623,6 +628,13 @@ export class Game {
     }
     for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
+    this.ready = true;
+    if (!save && opts.birth === 'lottery') {
+      // 画面のない道具：候補を待つ世界と同じ候補から、くじで一人を選ぶ（§26 A）。
+      const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
+      if (c) Birth.beginAs(this, c);
+      else Birth.beginWorld(this, 'farmer', !!opts.first);
+    }
   }
 
   id(): number {
@@ -641,7 +653,9 @@ export class Game {
       Birth.startKnight(this);
       return;
     }
-    Birth.beginWorld(this, birth, !!opts.first);
+    // くじ（'lottery'）も、候補を待つ世界と同じ所（作り終えた後）で候補を作って選ぶ（constructor の終わり）。
+    if (birth === 'choose' || birth === 'lottery') { Birth.prepareWorld(this, !!opts.first); return; }
+    Birth.beginWorld(this, birth === 'legacy' ? 'farmer' : birth, !!opts.first);
   }
 
   // ---- 集落・建物・住民の引き方 ----
@@ -699,6 +713,18 @@ export class Game {
     this.rDirty = true;
   }
 
+  /** 引き方の索引から住民を外す（試しに置いた生まれの候補を、置く前に戻す時。candidates.ts）。 */
+  /** 前の世界から託された記録を受け取ったが、まだ手放していない（主人公を選ぶ前。records.arriveFromPast）。 */
+  bequestHeld = false;
+
+  /** 作り終えたか（世界の一日目の朝を、生まれを選んだ後に始めるかを見る。birth.beginAs）。 */
+  ready = false;
+
+  forgetResident(id: number): void {
+    this.rIndex.delete(id);
+    this.rDirty = true;
+  }
+
   get night(): boolean {
     return isNight(this.cal, this.clock);
   }
@@ -717,9 +743,6 @@ export class Game {
     const home = this.world.history.towns.find((t) => t.home);
     if (home) Lore.reveal(this, `town:${home.id}`, true);
     this.addLog(`この世界は、${this.world.traits.map((t) => TRAITS[t].name).join('であり、')}。`, 'info', true);
-    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
-    if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
-    else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
     // 歩けるマス（nav）は、世界を作った直後はまだ木も岩も建物も入っていない。獣と一日目の朝の様子（設計書 §6）の
     // 立てる場所を、動く時と同じマスで見るため、置く前に作っておく。
     Village.rebuildNav(this);
@@ -734,8 +757,17 @@ export class Game {
       Village.rebuildNav(this);
       this.navDirty = false;
     }
-    Residents.openingScene(this);
     Records.arriveFromPast(this);
+    // 生まれの候補を待つ世界は、選んだ後に一日目の朝を始める（birth.beginAs。主人公の家族は選んだ時に置かれる）。
+    if (Hero.heroOf(this)) this.openFirstDay();
+  }
+
+  /** 世界の一日目の朝：主人公の集落の知らせと、住民の朝の様子（設計書 §6）。主人公を置いた後に一度だけ呼ぶ。 */
+  openFirstDay(): void {
+    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
+    if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
+    else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
+    Residents.openingScene(this);
   }
 
   makeResident(sid: number, sex: 'm' | 'f', age: number, job: Job, origin: Resident['origin'], x: number, y: number, name?: string, rng: Rng = this.rng): Resident {
@@ -847,8 +879,8 @@ export class Game {
 
   /** 柵の輪の区画 i の位置（lv は輪の段。既定はいまの輪）。 */
   ringPos(s: Settlement, i: number, lv = ringLv(s)): { x: number; y: number; rot: number } {
-    const a = segAngle(s, i, lv), r = ringR(s, lv);
-    return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, rot: a + Math.PI / 2 };
+    const sg = lineOf(s, lv)[i];
+    return { x: s.x + Math.cos(sg.a) * sg.r, y: s.y + Math.sin(sg.a) * sg.r, rot: sg.rot };
   }
 
   // ---- 記録 ----
@@ -1323,7 +1355,7 @@ export class Game {
     for (const st of this.settlements) {
       // 聖都の地面は世界を作る時に塗る。
       if (st.holy) continue;
-      this.world.openSettlement(st.x, st.y, ringR(st) + 30);
+      this.world.openSettlement(st.x, st.y, reachR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }
     this.world.groundDirty.length = 0;
@@ -1390,9 +1422,13 @@ export class Game {
   }
 
   persist(): void {
+    // 生まれの候補を待っている間（主人公がまだいない）は残さない。読み込むと、主人公のいない世界で遊び始めてしまう。
+    if (!this.life.lives.length) return;
     this.persists++;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));
+      // 前の世界から託された記録は、この世界を初めて残した時に手放す（records.arriveFromPast）。
+      if (this.bequestHeld) { localStorage.removeItem(RECORDS_KEY); this.bequestHeld = false; }
     } catch {
       /* 保存できない環境では何もしない */
     }

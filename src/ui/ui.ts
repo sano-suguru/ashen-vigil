@@ -26,6 +26,7 @@ import * as Miasma from '../game/miasma';
 import type { GearSlot } from '../game/types';
 import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
+import * as Cands from '../game/candidates';
 import * as Milestones from '../game/milestones';
 import * as Memory from '../game/memorylapse';
 import * as Review from '../game/review';
@@ -47,7 +48,7 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 /** 手帳の手引き（Tab で開く最後のページ）。 */
 const GUIDE: [string, string][] = [
   ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面上部の丸は、いまの季節の日。塗られた丸のうち、いちばん右が今日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
-  ['一生', 'あなたはこの世界に生きる一人。生まれも年も選べない。死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・生まれのくじを引く誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
+  ['一生', 'あなたはこの世界に生きる一人。何人かの候補から、誰として生まれるかを選ぶ。死ねば一生を振り返り、同じ世界の子・縁者・縁のある人・同じ集落の誰か・生まれを選ぶ誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
   ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。技が 30 と 60 に届くと、できることが増える（手帳の最初のページ）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
@@ -84,6 +85,8 @@ export interface DialogOption {
   adjust?: (d: number) => void;
   /** 選んでいる時だけ、一覧の下に一行出す説明。 */
   desc?: string;
+  /** カーソルが来た時に呼ぶ（生まれの候補の詳しい中身を出す）。 */
+  onFocus?: () => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -561,6 +564,7 @@ export class UI {
     this.cursor = i;
     this.opts.forEach((o, j) => o.el.classList.toggle('sel', j === i));
     if (this.optDesc) this.optDesc.textContent = this.opts[i]?.opt.desc ?? '';
+    this.opts[i]?.opt.onFocus?.();
     this.opts[i]?.el.scrollIntoView({ block: 'nearest' });
   }
 
@@ -757,6 +761,8 @@ export class UI {
       const mv = Milestones.mainValue(r);
       if (mv) line('大事なもの', Object.entries(r.values ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${Milestones.VALUE_NAMES[k as keyof typeof Milestones.VALUE_NAMES]}（${n}）`).join('・'));
       for (const a of (r.answers ?? []).filter((x) => x.q).sort((x, y) => x.age - y.age)) line(`${a.age}歳`, `${a.q}――${a.a}`);
+      const bond = g.resident(r.bondId ?? null);
+      if (bond) line('縁のある人', `${bond.name}（${bond.alive ? `${g.settlement(bond.sid)?.name ?? '旅の空'}の${personLabel(bond.age, bond.job, bond.sex, bond.role)}・${Math.floor(bond.age)}歳` : '故人'}）`);
       const peers = g.life.peers.filter((id) => id !== r.id).map((id) => g.resident(id)).filter((o): o is Resident => !!o);
       if (peers.length) {
         box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
@@ -1227,6 +1233,46 @@ export class UI {
 
   // ---- 生まれ（設計書 §26 A・B） ----
 
+  /**
+   * 生まれの候補を選ぶ（§26 A）。一覧で一人ずつ選び、選んでいる人の集落の様子・家族・務め・伸びやすい技を下に出す。
+   * 引き直しはない。back があれば「戻る」を並べる（続ける人の一覧から来た時）。
+   */
+  chooseBirth(cands: Cands.Candidate[], onPick: (c: Cands.Candidate) => void, back?: () => void): void {
+    this.mode = 'intro';
+    const p = this.openPanel('howto birth choose');
+    p.appendChild(el('h1', 'title', '生まれ'));
+    p.appendChild(el('div', 'subtitle small', '― 誰として生まれるか ―'));
+    const card = el('div', 'story parch cand');
+    const show = (c: Cands.Candidate | null) => {
+      card.innerHTML = '';
+      if (!c) { card.append(el('p', 'note', '候補を選ばずに、続ける人の一覧へ戻る。')); return; }
+      const d = c.card;
+      const rare = d.rarity === 'rare' ? '・まれな生まれ' : d.rarity === 'uncommon' ? '・たまにの生まれ' : '';
+      const row = (head: string, text: string) => {
+        const l = el('p', 'cand-row');
+        l.append(el('span', 'small cand-head', head), el('span', '', text));
+        card.append(l);
+      };
+      row('向き', `${Cands.LEAN_NAMES[c.lean]}`);
+      row('生まれ', `${d.birth}（始まりは${d.hard}）${rare}`);
+      row('務め', d.job);
+      row('集落', `${d.place}。${d.defense}${d.taint}。`);
+      row('家族', d.family.join('・') || '身寄りはない');
+      row('伸びやすい技', d.apt.join('・') || 'とくにない');
+      if (c.mark) card.append(el('p', 'note', 'はじめての人向け：昼の仕事から覚えられ、夜は柵と騎士に守られている。'));
+    };
+    const opts: DialogOption[] = cands.map((c) => ({
+      label: `${c.card.name}　${c.card.age}歳・${c.card.sex === 'm' ? '男' : '女'}`,
+      note: `　${c.card.birth}・${c.card.place}${c.mark ? '　〔はじめての人向け〕' : ''}`,
+      onFocus: () => show(c),
+      action: () => onPick(c),
+    }));
+    if (back) opts.push({ label: '戻る', note: '　（続ける人の一覧へ）', onFocus: () => show(null), action: back });
+    p.appendChild(this.optionList(opts, Math.max(0, cands.findIndex((c) => c.mark))));
+    p.appendChild(card);
+    p.appendChild(el('div', 'hint small', 'W/S：選択　F/Space：決定'));
+  }
+
   /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて、これまでの歩みを辿る。 */
   birth(g: Game, onStart: () => void): void {
     const r = Hero.heroOf(g);
@@ -1308,14 +1354,15 @@ export class UI {
     while (this.lapseLines.children.length > keep) this.lapseLines.firstChild!.remove();
   }
 
-  /** 5 歳の問い（§26 K）。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
+  /** いちばん古い記憶の問い（§26 K）。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
   memoryAsk(g: Game, onAnswered: () => void): void {
     const r = Hero.heroOf(g);
     if (!r) { onAnswered(); return; }
-    const q = Milestones.questionFor(g, r, 5);
+    const q = Milestones.memoryQuestion(g, r);
     // 速めるために押していた Space では答えない（main.ts）ので、案内も F/Enter に。
     this.ask('五つの年', [q.q], q.choices.map((c, i) => ({
       label: c.label,
+      note: c.skill ? `　（${Skills.SKILL_NAMES[c.skill]}が伸びやすい）` : '',
       action: () => {
         Milestones.answer(g, r, q, i);
         this.modal.innerHTML = '';
@@ -1350,7 +1397,7 @@ export class UI {
     const box = el('div', 'chron parch');
     const lines = Birth.memories(g, r);
     // 5 歳の問いに答えていない人だけ、5 歳の前で一度止める。
-    const asked = (r.answers ?? []).some((a) => a.age === 5);
+    const asked = Milestones.rememberedOldest(r);
     const upto = answered || asked ? lines : lines.filter((l) => l.age < 5);
     const typed: { el: HTMLElement; text: string }[] = [];
     for (const l of upto) {
@@ -1363,7 +1410,7 @@ export class UI {
     p.appendChild(box);
     const row = el('div', 'start-row');
     if (!answered && !asked && r.age >= 5) {
-      const q = Milestones.questionFor(g, r, 5);
+      const q = Milestones.memoryQuestion(g, r);
       p.appendChild(el('p', 'center', `五つの年。${q.q}`));
       row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
     } else {
@@ -1389,24 +1436,39 @@ export class UI {
     onStart();
   }
 
-  // ---- 節目の問いと分かれ道（設計書 §26 K） ----
+  // ---- 生まれの問いと分かれ道（設計書 §26 K） ----
 
-  /** 年齢の問い。15 歳なら、続けて分かれ道。 */
-  milestone(g: Game, age: number, onDone: () => void): void {
+  /**
+   * まだ答えていない生まれの問い。古い記憶はこれまでの早送りの中で聞くので、ここに来るのは早送りの無かった人だけ。
+   * 何のために生きるかは、今の年に着いた所で聞く。15 歳で始まった人生は、成人の日の場面で聞き、続けて分かれ道。
+   */
+  birthQuestion(g: Game, id: Milestones.QuestionId, onDone: () => void): void {
     const r = Hero.heroOf(g);
     if (!r) { onDone(); return; }
-    const q = Milestones.questionFor(g, r, age);
-    // 15 歳で始まった人生は、成人の節目の場面から始める（§33 の 22）。
-    const adult = age === 15 && Milestones.startsAtAdulthood(g, r);
-    this.ask(adult ? '成人の日' : `${age}歳`, adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
+    if (id === 'memory') {
+      const q = Milestones.memoryQuestion(g, r);
+      this.ask('いちばん古い記憶', [q.q], q.choices.map((c, i) => ({
+        label: c.label,
+        note: c.skill ? `　（${Skills.SKILL_NAMES[c.skill]}が伸びやすい）` : '',
+        action: () => { Milestones.answer(g, r, q, i); this.startLifeQuiet(); onDone(); },
+      })), 0);
+      return;
+    }
+    const q = Milestones.purposeQuestion(g, r);
+    const adult = Milestones.startsAtAdulthood(r);
+    const body = adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}、${Math.floor(r.age)}歳。`, q.q];
+    this.ask(adult ? '成人の日' : '今日を生きる前に', body, q.choices.map((c, i) => ({
       label: c.label,
+      note: `　（${Milestones.giftNote(g, r, c.gift!)}）`,
       action: () => {
-        Milestones.answer(g, r, q, i);
-        if (age === 15 && !Hero.sworn(g)) this.pathChoice(g, onDone);
+        const text = Milestones.answer(g, r, q, i);
+        if (text) this.toast(text);
+        if (adult && !Hero.sworn(g)) this.pathChoice(g, onDone);
         else { this.startLifeQuiet(); onDone(); }
       },
     })), 0);
   }
+
 
   /** 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。 */
   pathChoice(g: Game, onDone: () => void): void {
@@ -1541,7 +1603,11 @@ export class UI {
       p.appendChild(box);
     }
     p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
-    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => onPick(c) }));
+    // 生まれを選ぶ誰か：候補の画面を開く（戻ると、この一覧へ。§26 C）。
+    const open = (c: Review.Successor) => c.kind === 'lottery'
+      ? this.chooseBirth(Birth.laterCandidates(g), (cand) => onPick({ ...c, cand }), () => this.successorList(g, onPick, onFlow, after))
+      : onPick(c);
+    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => open(c) }));
     // すぐに続ける時は、振り返りに戻って時を流すこともできる。
     if (!after) opts.push({ label: '戻る', note: '　（振り返りへ）', action: () => this.lifeReview(g, onPick, onFlow) });
     opts.push(this.closeWorldOption(g, () => this.successorList(g, onPick, onFlow, after)));

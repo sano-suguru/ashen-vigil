@@ -2,6 +2,7 @@
 // 画面に写す決まりはカメラと同じ（平らな地面の行列に、高さの分だけ画面の上へずらす）。奥を向いた崖の壁は、手前の台に
 // 隠れて見えない（近さの絵で、カメラに近い面を残す）。焼いた塊の絵（地面・崖の日の影・照り返し・流れ）を同じ網に貼る。
 // 描いた絵は、呼んだ側が drawImage で写す。
+import { program } from './gl';
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
 import { PAD_HARD, type LiftField } from './lift';
@@ -32,14 +33,14 @@ const STRIDE = 8;
  */
 export const ZCODE_R = 159, ZCODE_MAX = 255 - ZCODE_R;
 
-const VS = `#version 300 es
-in vec3 a_p;
+const VS = `in vec3 a_p;
 in vec2 a_g;
 in vec3 a_wall;
 uniform vec3 u_r0;
 uniform vec3 u_r1;
 uniform float u_zk;
 uniform vec2 u_size;
+uniform float u_y;
 uniform vec2 u_org;
 out vec2 v_uv;
 out vec3 v_w;
@@ -55,7 +56,7 @@ void main() {
   v_uv = (a_p.xy - u_org) / ${CHUNK.toFixed(1)};
   // 近さ：平らな地面の上で画面の下ほど（カメラに近いほど）手前。持ち上がった所の近さもこれで決まる。
   float depth = clamp(-(sf - u_size.y * 0.5) / (u_size.y * 16.0), -1.0, 1.0);
-  gl_Position = vec4(sx / u_size.x * 2.0 - 1.0, 1.0 - sy / u_size.y * 2.0, depth, 1.0);
+  gl_Position = vec4(sx / u_size.x * 2.0 - 1.0, (1.0 - sy / u_size.y * 2.0) * u_y, depth, 1.0);
 }`;
 
 // 壁（高さが急に変わる所）は、焼いた地面の絵を引き伸ばすと柵のような縦縞になったので、ここで岩として塗る：
@@ -66,8 +67,7 @@ void main() {
 // 垂れ込んだ所は、引き伸ばした壁の絵でなく、すぐそばの平らな所の絵を写す。
 // 岩の層は、高さで一本の濃い線にすると壁を横切る黒い帯に見えたので、薄い層を何枚も重ね、層ごとに濃さを変え、所々で途切れさせ、
 // 丘ごとに少し傾ける。硬い岩ほど層がはっきり出る。
-const FS = `#version 300 es
-precision highp float;
+const FS = `precision highp float;
 in vec2 v_uv;
 in vec3 v_w;
 in vec2 v_g;
@@ -274,6 +274,7 @@ void main() {
     }
   }
   o = vec4(c.rgb * c.a, c.a);
+  if (u_overlay == 2.) o += (1. - c.a) * vec4(128./255., 128./255., 0., 1.);
 }`;
 
 /** 塊の絵（焼いた canvas）と、その網。 */
@@ -299,7 +300,7 @@ type Mesh = { buf: WebGLBuffer; idx: WebGLBuffer; h: WebGLTexture | null; hStale
 const KEEP_FRAMES = 120;
 
 export class GroundGL {
-  readonly canvas: HTMLCanvasElement;
+  readonly canvas: HTMLCanvasElement | OffscreenCanvas;
   private readonly gl: WebGL2RenderingContext;
   private readonly prog: WebGLProgram;
   /** 網を作る時の下書き（塊ごとに作り直すので使い回す）。 */
@@ -328,44 +329,34 @@ export class GroundGL {
   /** sweep を呼んだ回数（フレームの番号）。 */
   private frame = 0;
 
-  /** WebGL の文脈を失った（GPU の立て直しなど）。失った文脈では何も描けないので、呼ぶ側は平らな地面に戻す。 */
-  lost = false;
+  private readonly vao: WebGLVertexArrayObject;
 
-  /** 文脈を手放す（世界を替えて地面を作り直す時。ブラウザが一度に持てる文脈の数には限りがある）。 */
+  /** 世界を替える時は地面の分だけ手放す。仕上げと共有している描き場は次の世界でも使う。 */
   dispose(): void {
-    this.lost = true;
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = this.gl;
+    gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.prog);
+    gl.deleteFramebuffer(this.zFb);
+    gl.deleteRenderbuffer(this.zDepth);
+    this.zTex?.forEach(t => gl.deleteTexture(t));
+    gl.deleteTexture(this.blankTex);
+    for (const t of this.texes.values()) gl.deleteTexture(t.tex);
+    for (const m of this.meshes.values()) this.deleteMesh(m);
   }
 
-  static create(lift: LiftField): GroundGL | null {
-    try {
-      const cv = document.createElement('canvas');
-      const gl = cv.getContext('webgl2', { antialias: false, alpha: true, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
-      if (!gl) return null;
-      return new GroundGL(cv, gl, lift);
-    } catch {
-      return null;
-    }
+  private deleteMesh(m: Mesh): void {
+    this.gl.deleteBuffer(m.buf);
+    this.gl.deleteBuffer(m.idx);
+    this.gl.deleteTexture(m.h);
   }
 
-  private constructor(cv: HTMLCanvasElement, gl: WebGL2RenderingContext, private readonly lift: LiftField) {
-    this.canvas = cv;
+  constructor(gl: WebGL2RenderingContext, private readonly lift: LiftField) {
+    this.canvas = gl.canvas;
     this.gl = gl;
-    cv.addEventListener('webglcontextlost', () => { this.lost = true; });
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type)!;
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-      return s;
-    };
-    const p = gl.createProgram()!;
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
+    this.vao = gl.createVertexArray()!;
+    const p = program(gl, VS, FS);
     this.prog = p;
-    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
+    for (const k of ['u_r0', 'u_r1', 'u_zk', 'u_size', 'u_y', 'u_org', 'u_tex', 'u_wall', 'u_sun', 'u_h', 'u_n0', 'u_n1', 'u_n2', 'u_n3', 'u_n4', 'u_n5', 'u_n6', 'u_n7', 'u_has0', 'u_has1', 'u_overlay']) this.loc[k] = gl.getUniformLocation(p, k);
     this.aP = gl.getAttribLocation(p, 'a_p');
     this.aG = gl.getAttribLocation(p, 'a_g');
     this.aW = gl.getAttribLocation(p, 'a_wall');
@@ -373,26 +364,27 @@ export class GroundGL {
 
   /**
    * 塊の絵（layer ごとに chunks[i].img）を、網に貼って w×h の大きさで描く。m はワールド→描く先の画素の行列、zk は高さ 1 を何画素に写すか。
-   * 描いた絵は canvas の左上 w×h にある。withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描いておき、次に描くまで copyZ で canvas に写せる
+   * 水面は out に、上端がテクスチャの y=0 になる向きで描く。ほかの絵は canvas の左上 w×h に描く。
+   * withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描き、次に地面を描くまで高さのテクスチャを保持する
    * （高さだけをもう一回描くと、坂の板を探す重い所を二度走らせることになる）。
    */
-  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false): void {
+  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out: WebGLFramebuffer | null = null): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-    if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+    gl.bindVertexArray(this.vao);
     if (withZ) {
       const fb = this.zTarget();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    } else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.zArea = withZ ? [w, h] : null;
-    gl.viewport(0, cv.height - h, w, h);
+    } else gl.bindFramebuffer(gl.FRAMEBUFFER, out);
+    gl.viewport(0, out ? 0 : cv.height - h, w, h);
     // box（画面の画素の x0, y0, x1, y1）を渡されたら、その中だけを消して描く（写す側もその中しか読まない）。
     if (box) {
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(box[0], cv.height - box[3], box[2] - box[0], box[3] - box[1]);
     } else gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0, 0, 0, 0);
+    if (layer === 'f') gl.clearColor(128 / 255, 128 / 255, 0, 1);
+    else gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -402,11 +394,12 @@ export class GroundGL {
     gl.uniform3f(this.loc.u_r0, m[0], m[2], m[4]);
     gl.uniform3f(this.loc.u_r1, m[1], m[3], m[5]);
     gl.uniform1f(this.loc.u_zk, zk);
+    gl.uniform1f(this.loc.u_y, out ? -1 : 1);
     gl.uniform2f(this.loc.u_size, w, h);
     gl.uniform1i(this.loc.u_tex, 0);
     gl.uniform1i(this.loc.u_h, 1);
     for (let i = 0; i < 8; i++) gl.uniform1i(this.loc[`u_n${i}`], 2 + i);
-    gl.uniform1f(this.loc.u_overlay, layer === 'c' || layer === 'n' ? 0 : 1);
+    gl.uniform1f(this.loc.u_overlay, layer === 'f' ? 2 : layer === 'c' || layer === 'n' ? 0 : 1);
     const byKey = this.byKey;
     byKey.clear();
     for (const c of chunks) byKey.set(c.cx + c.cy * 4096, c);
@@ -442,28 +435,22 @@ export class GroundGL {
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
     }
-    if (withZ) this.blit(0);
+    if (withZ) this.blitColor();
   }
 
-  /** render の withZ で描いた地面の色（0）か高さの印（1）を、canvas の同じ所へ写す。 */
-  private blit(att: number): void {
+  /** 高さは GPU に残し、場面の色だけを canvas に写す。 */
+  private blitColor(): void {
     const gl = this.gl, cv = this.canvas;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.zFb);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0 + att);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  /**
-   * いちばん最後に withZ で描いた地面の点の高さの印を canvas の左上に写し、その大きさ（w, h）を返す。
-   * そのあとにほかの層を描いていれば（canvas を描き替えたので）、写さずに null。
-   */
-  copyZ(): readonly number[] | null {
-    if (!this.zArea) return null;
-    this.blit(1);
-    return this.zArea;
+  get heightTexture(): WebGLTexture | null {
+    return this.zTex?.[1] ?? null;
   }
 
   /** 高さの印も描く時の描き先（色・高さの印・近さ。canvas と同じ大きさ）。 */
@@ -471,9 +458,6 @@ export class GroundGL {
   private zTex: [WebGLTexture, WebGLTexture] | null = null;
   private zDepth: WebGLRenderbuffer | null = null;
   private zSize = [0, 0];
-  /** いちばん最後に描いた層を withZ で描いていれば、その大きさ。 */
-  private zArea: number[] | null = null;
-
   private zTarget(): WebGLFramebuffer {
     const gl = this.gl, cv = this.canvas;
     if (this.zFb && this.zSize[0] === cv.width && this.zSize[1] === cv.height) return this.zFb;
@@ -538,7 +522,7 @@ export class GroundGL {
   sweep(): void {
     const gl = this.gl, old = this.frame - KEEP_FRAMES;
     for (const [k, t] of this.texes) if (t.seen < old) { gl.deleteTexture(t.tex); this.texes.delete(k); }
-    for (const [k, mm] of this.meshes) if (mm.seen < old) { gl.deleteBuffer(mm.buf); gl.deleteBuffer(mm.idx); if (mm.h) gl.deleteTexture(mm.h); this.meshes.delete(k); }
+    for (const [k, mm] of this.meshes) if (mm.seen < old) { this.deleteMesh(mm); this.meshes.delete(k); }
     this.frame++;
   }
 

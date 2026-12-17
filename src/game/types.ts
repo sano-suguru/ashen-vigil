@@ -214,10 +214,16 @@ export interface Resident {
   birth?: BirthKind;
   /** 初めての出来事（もう記録した物）。 */
   firsts?: string[];
-  /** 何を大事にするか（節目の問いの答えで育つ）。 */
+  /** 何を大事にするか（生まれの問いの答えで決まる）。 */
   values?: Partial<Record<ValueId, number>>;
-  /** 節目の問いの答え（年齢と、選んだ言葉）。 */
+  /** 生まれの問いの答え（年齢と、選んだ言葉。§26 K）。 */
   answers?: { age: number; q: string; a: string }[];
+  /** 「いちばん古い記憶は？」の答えで伸びやすくなった技（§26 K）。 */
+  aptPlus?: SkillId;
+  /** 「何のために生きる？」の答え（答えたら決まる。§26 K）。 */
+  purpose?: ValueId;
+  /** 縁のある一人（住民 ID。「何のために生きる？」の答えで決まる。§26 K）。 */
+  bondId?: number;
   /** 周りから怖がられている（感染者の子。この日まで）。 */
   stigmaUntil?: number;
   /** 老いが来て、髪が一夜で白くなった日（設計書 §33 の 18）。この季節が最期の季節。 */
@@ -268,7 +274,7 @@ export interface Kit {
 }
 
 /** 技（設計書 §26 E）。 */
-export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 'rite' | 'fight' | 'carry' | 'talk';
+export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 'rite' | 'fight' | 'carry';
 /** 何を大事にするか（節目の問いの答え。§26 K）。 */
 export type ValueId = 'family' | 'faith' | 'duty' | 'wander';
 /** 生まれ（設計書 §26 A）。 */
@@ -896,8 +902,13 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** これまでに立てた柵の輪の半径（小さい順）。ringLv・ringGrow・壁の ringLv はその添え字。 */
+  /** これまでに立てた柵の輪の土台の半径。ringLv・ringGrow・壁の ringLv はその添え字。 */
   ringRadii: number[];
+  /**
+   * 段ごとの、土台の輪の区画ごとの半径（囲い足した区画だけ土台より大きい。設計書 §55）。
+   * 段が丸い輪なら undefined（どの区画も土台の半径）。ring.ts の ringCells。
+   */
+  ringShapes?: (number[] | undefined)[];
   /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */

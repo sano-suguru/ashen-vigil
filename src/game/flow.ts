@@ -9,7 +9,6 @@ import type { Resident, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { JOB_NAMES } from './lines';
 import { dayLen, nightLen, yearStart, calendarText, eraOf, AGE_DAYS } from './time';
-import { MILESTONE_AGES } from './milestones';
 import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, nearestSettlement } from './settlement';
 import { isKnight, oathRoom, swearerBlocker } from './oath';
@@ -24,13 +23,11 @@ import * as Residents from './residents';
 /** 流れる間の 1 フレームの長さ（秒）。遠くの集落を数字で進める間隔と同じ。 */
 const FLOW_DT = 5;
 
-export type StopKind = 'milestone' | 'birth' | 'proposal' | 'rite' | 'oldage' | 'infected';
+export type StopKind = 'birth' | 'proposal' | 'rite' | 'oldage' | 'infected';
 
 export interface Stop {
   kind: StopKind;
   text: string;
-  /** 年齢の問い（milestone）の年。 */
-  age?: number;
   /** 関わる住民（子・申し出た人）。 */
   rid?: number;
 }
@@ -310,9 +307,6 @@ function onDawn(g: Game, f: FlowState): void {
   if (f.stop) return;
   // 老いの最期：最期の日が来たら（residents.lastDays が決める）止めて、最期の一日を自分で迎える。
   if (g.life.lastDay === g.clock.day) { f.stop = { kind: 'oldage', text: `${r.name}の体は、もう長くはもたない。今日が最期の一日になるだろう。` }; return; }
-  // 年齢の問い。
-  const pending = MILESTONE_AGES.find((a) => r.age >= a && !(r.answers ?? []).some((x) => x.age === a) && a > f.snap.age - 0.01);
-  if (pending != null) { f.stop = { kind: 'milestone', age: pending, text: `${r.name}は${pending}歳になった。` }; return; }
   // 子の誕生。
   const baby = r.children.map((id) => g.resident(id)).find((c) => c && c.alive && (c.bornDay ?? -1e9) > f.startDay && !f.snap.family.has(c.id));
   if (baby) { f.stop = { kind: 'birth', rid: baby.id, text: `子が生まれた。名は${baby.name}。` }; return; }
@@ -499,7 +493,7 @@ export function endBetween(g: Game): InterludeResult | null {
 }
 
 export function stopTitle(k: StopKind): string {
-  return { milestone: '節目', birth: '子の誕生', proposal: '結婚の申し出', rite: '聖堂', oldage: '最期の日', infected: '感染' }[k];
+  return { birth: '子の誕生', proposal: '結婚の申し出', rite: '聖堂', oldage: '最期の日', infected: '感染' }[k];
 }
 
 /** 結ばれる（結婚の申し出を受けた・話して申し込んだ）。 */
@@ -525,23 +519,21 @@ export function canPropose(_g: Game, r: Resident, o: Resident): boolean {
   return true;
 }
 
-/** 申し込みを受けてもらえる見込み。「話す」が 30・60 に届くと一段ずつ上がる（技の段。skills.ts の SKILL_UNLOCKS）。怖がられている時・墓守は下がる。 */
+/** 申し込みを受けてもらえる見込み。怖がられている時・墓守は下がる。 */
 export function acceptChance(g: Game, r: Resident): number {
-  const talk = skill(r, 'talk');
-  let p = 0.4 + (talk >= 60 ? 0.3 : talk >= 30 ? 0.15 : 0);
+  let p = 0.55;
   if ((r.stigmaUntil ?? 0) > g.clock.day) p -= 0.2;
   if (r.job === 'gravekeeper') p -= 0.15;
   return p;
 }
 
-/** 申し込む。「話す」が高いほど受けてもらいやすい。怖がられている時・墓守は受けてもらいにくい。 */
+/** 申し込む。怖がられている時・墓守は受けてもらいにくい。 */
 export function propose(g: Game, r: Resident, o: Resident): string {
   const key = `ask${o.id}`;
   if ((r.deedsOf?.[key] ?? -99) > g.clock.day - 2) return `${o.name}は、まだ返事を考えている。`;
   if (!r.deedsOf) r.deedsOf = {};
   r.deedsOf[key] = g.clock.day;
   const p = acceptChance(g, r);
-  practice(g, r, 'talk', 30);
   const rng = new Rng((g.world.seed ^ (r.id * 9176 + o.id * 331)) + g.clock.day);
   if (!rng.chance(Math.max(0.05, p))) {
     g.note(r, `${o.name}に申し込んだが、断られた。`);
@@ -549,15 +541,6 @@ export function propose(g: Game, r: Resident, o: Resident): string {
   }
   marry(g, r, o);
   return `${o.name}と結ばれた。`;
-}
-
-/** 話した（一人に一日一度、「話す」が育つ）。 */
-export function talked(g: Game, r: Resident, o: Resident): void {
-  const key = `t${o.id}`;
-  if (r.deedsOf?.[key] === g.clock.day) return;
-  if (!r.deedsOf) r.deedsOf = {};
-  r.deedsOf[key] = g.clock.day;
-  practice(g, r, 'talk', 12);
 }
 
 /** 主人公の務めを変える。 */

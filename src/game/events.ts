@@ -1,17 +1,16 @@
 // 人生の節目と小さな出来事（設計書 §26 K）。
-//   - 年齢の問い（問う年齢は milestones.ts の MILESTONE_AGES）：時が流れていない時も、年を取ったら立ち止まって問う。
 //   - 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。
 //   - 感染した家族を匿うか：蓄えに薬草がない時、住民は感染者を「外の小屋へ移せ」と求める（どの集落でも）。
 //   - 「初めて」の出来事：主人公にも住民にも、記録に残る。
-//   - 小さな日常の出来事：本当にいる家族・場所から作る。何を大事にしてきたか（問いの答え）で出方が変わる。
+//   - 小さな日常の出来事：本当にいる家族・場所から作る。何を大事にしてきたか（生まれの問いの答え）で出方が変わる。
 import type { Game } from './game';
 import type { Resident, Settlement, ValueId } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { ringR } from './ring';
+import { rimPoint } from './ring';
 import { dayLen } from './time';
 import { JOB_NAMES } from './lines';
-import { MILESTONE_AGES, mainValue } from './milestones';
+import { mainValue } from './milestones';
 import { practice, JOB_SKILL } from './skills';
 import { inRing, chapelOf, nearestSettlement } from './settlement';
 import { inPeril } from './watch';
@@ -23,16 +22,6 @@ import * as Jobs from './jobs';
 import * as Flow from './flow';
 import * as Watch from './watch';
 import { Rng } from '../core/rng';
-
-// ---- 年齢の問い ----
-
-/** まだ答えていない、迎えた年齢の問い（時が流れていない時）。 */
-export function pendingMilestone(g: Game): number | null {
-  const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.lifeOver) return null;
-  const a = MILESTONE_AGES.find((x) => r.age >= x && r.age < x + 1 && !(r.answers ?? []).some((y) => y.age === x));
-  return a ?? null;
-}
 
 // ---- 15 歳の分かれ道 ----
 
@@ -209,7 +198,7 @@ export function onDawn(g: Game): void {
 export function shedOf(g: Game, s: Settlement): { x: number; y: number } {
   const ch = chapelOf(g, s);
   const a = ch ? Math.atan2(s.y - ch.y, s.x - ch.x) : Math.PI / 2;
-  return { x: s.x + Math.cos(a) * (ringR(s) + 30), y: s.y + Math.sin(a) * (ringR(s) + 30) };
+  return rimPoint(s, a, -30);
 }
 
 // ---- 初めての出来事 ----
@@ -311,7 +300,7 @@ export function moments(g: Game, r: Resident): Moment[] {
   const far = g.world.sites.find((o) => g.sighted.includes(o.id) && sourceUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
   if (far) out.push({ value: 'wander', text: `遠くに、${far.name}の影が見えた。いつか、あそこまで行けるだろうか。` });
   const other = s ? nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s) : undefined;
-  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。`, grow: ['talk', 15] });
+  if (other) out.push({ value: 'wander', text: `${other.name}から来た者が、向こうの暮らしの話をしていた。` });
   return out;
 }
 

@@ -34,8 +34,10 @@
     "sim:map": "node tools/sim/run.mjs --map",
     "sim:ground": "node tools/sim/run.mjs --ground",
     "sim:slope": "node tools/sim/run.mjs --slope",
+    "sim:assault": "node tools/sim/run.mjs --assault",
     "gen:footprints": "node tools/sim/run.mjs --footprints",
-    "bench:world": "node tools/sim/bench-world.mjs"
+    "bench:world": "node tools/sim/bench-world.mjs",
+    "mem:play": "node tools/mem/play.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261202.1",

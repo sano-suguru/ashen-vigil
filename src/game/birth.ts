@@ -1,8 +1,9 @@
-// 生まれのくじ（設計書 §26 A）。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。
-//   - 親・集落は、その世界にいる人と集落から選ぶ（いなければ、その集落の暮らしに加える。架空の物語だけで終わらせない）。
-//   - 年齢もくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
+// 生まれ（設計書 §26 A）。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。誰になるかは、候補（candidates.ts）からプレイヤーが選ぶ。
+//   - ここは、生まれの型（農夫の子・孤児など）の人を世界に置く所。親・集落は、その世界にいる人と集落から選ぶ
+//     （いなければ、その集落の暮らしに加える。架空の物語だけで終わらせない）。
+//   - 年齢はくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
 //   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
-//   - 死んだ後に「生まれのくじを引く誰か」を選ぶと、いまの世界のどこかの集落の、くじの年齢の誰かになる。
+//   - 死んだ後に「生まれを選ぶ誰か」を選ぶと、いまの世界のどこかの集落の誰かの候補が出る。
 import * as Miasma from './miasma';
 import type { Game, GameOpts } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
@@ -25,6 +26,9 @@ import { OLD_AGE_MIN } from './constants';
 import * as Events from './events';
 import * as Calendar from './calendar';
 import * as Oath from './oath';
+import * as Cands from './candidates';
+import * as Life from './life';
+import type { Candidate } from './candidates';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
@@ -261,15 +265,29 @@ function child(g: Game, s: Settlement | null, sex: 'm' | 'f', age: number, paren
   return r;
 }
 
-/** 生まれる集落を選ぶ（落ち着いた集落）。 */
-function settledPlace(g: Game, rng: Rng): Settlement {
+/** 生まれる集落を選ぶ（落ち着いた集落）。at があれば、その集落（候補を作る時に決めた所。candidates.ts）。 */
+function settledPlace(g: Game, rng: Rng, at?: number): Settlement {
+  const forced = g.settlement(at);
+  if (forced && !forced.fallen && !forced.holy) return forced;
   const live = g.settlements.filter((s) => !s.fallen && !s.holy && !isCamp(g, s));
   const pool = live.length ? live : g.settlements.filter((s) => !s.fallen && !s.holy);
   return pool[rng.int(0, pool.length - 1)];
 }
 
+/** 候補を作る時に決めた集落（落ちておらず聖都でなく、生まれの型の条件 ok に合う時だけ）。 */
+function plannedPlace(g: Game, sid: number | undefined, ok: (s: Settlement) => boolean): Settlement | undefined {
+  const s = g.settlement(sid);
+  return s && !s.fallen && !s.holy && ok(s) ? s : undefined;
+}
+
+/** 候補を作る時に決めた、生まれる集落と務め（candidates.ts）。生まれで決まる所（司祭の子・開拓者の子・捨て子）は、その条件に合う時だけ使う。 */
+export interface BirthAt {
+  sid?: number;
+  job?: Job;
+}
+
 /** 主人公を、その生まれで世界に置く。age は生まれてからの年（世界の一日目に 10、いまの世界で生まれる時は 0）。 */
-export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number, rng: Rng): Resident {
+export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number, rng: Rng, place: BirthAt = {}): Resident {
   const h = g.world.history;
   const sex: 'm' | 'f' = rng.chance(0.5) ? 'm' : 'f';
   let r: Resident;
@@ -280,7 +298,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   const homeTown = h.towns.find((t) => t.home);
   switch (kind) {
     case 'priest': {
-      const s = g.settlements.filter((o) => !o.fallen && !o.holy && priestOf(g, o))[0];
+      const s = plannedPlace(g, place.sid, (o) => !!priestOf(g, o)) ?? g.settlements.filter((o) => !o.fallen && !o.holy && priestOf(g, o))[0];
       const pr = priestOf(g, s)!;
       const p = at(s);
       // もう一人の親は、町が落ちた頃に亡くなっている。
@@ -291,7 +309,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'apprentice': {
-      const s = settledPlace(g, rng);
+      const s = settledPlace(g, rng, place.sid);
       const p = at(s);
       // 鍛冶屋に預けられた（親は亡くなった）。
       let smith = g.rOf(s).find((o) => o.job === 'blacksmith');
@@ -315,7 +333,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'pioneer': {
-      const s = g.settlements.find((o) => !o.fallen && isCamp(g, o))!;
+      const s = plannedPlace(g, place.sid, (o) => isCamp(g, o)) ?? g.settlements.find((o) => !o.fallen && !o.holy && isCamp(g, o))!;
       const job: Job = g.rOf(s).some((o) => o.job === 'farmer') ? 'farmer' : g.rOf(s).some((o) => o.job === 'hunter') ? 'hunter' : 'carpenter';
       const [a, b] = parentsIn(g, s, job, true, age);
       const p = at(s);
@@ -323,7 +341,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'orphan': {
-      const s = settledPlace(g, rng);
+      const s = settledPlace(g, rng, place.sid);
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[rng.int(0, 1)] ?? homeTown;
       const cause = town ? `${townLabel(town)}で、${causeShort(town.cause)}死んだ` : '疫病で死んだ';
       const yearsAgo = Math.max(0.5, age - 7), was = age - yearsAgo;
@@ -340,7 +358,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'infected': {
-      const s = settledPlace(g, rng);
+      const s = settledPlace(g, rng, place.sid);
       const [a, b] = parentsIn(g, s, rng.pick(['farmer', 'gatherer', 'hunter'] as Job[]), true, age);
       const p = at(s);
       r = child(g, s, sex, age, [a, b], p.x, p.y);
@@ -353,7 +371,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'foundling': {
-      const s = g.settlements.find((o) => !o.fallen && !o.holy && o.kind === 'abbey' && priestOf(g, o))!;
+      const s = plannedPlace(g, place.sid, (o) => o.kind === 'abbey' && !!priestOf(g, o)) ?? g.settlements.find((o) => !o.fallen && !o.holy && o.kind === 'abbey' && priestOf(g, o))!;
       const pr = priestOf(g, s)!;
       const p = at(s);
       r = child(g, s, sex, age, [null, null], p.x, p.y);
@@ -362,7 +380,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       break;
     }
     case 'scion': {
-      const s = settledPlace(g, rng);
+      const s = settledPlace(g, rng, place.sid);
       const [a, b] = parentsIn(g, s, rng.pick(['farmer', 'gatherer', 'carpenter', 'hunter'] as Job[]), true, age);
       const p = at(s);
       r = child(g, s, sex, age, [a, b], p.x, p.y);
@@ -376,7 +394,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     }
     default: {
       // 農夫・狩人・採集人・大工の子（両親がそろう）。
-      const s = settledPlace(g, rng);
+      const s = settledPlace(g, rng, place.sid);
       const [a, b] = parentsIn(g, s, PARENT_JOB[kind]!, true, age);
       const p = at(s);
       r = child(g, s, sex, age, [a, b], p.x, p.y);
@@ -387,7 +405,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   if (Residents.oldAgeOf(g, r).age <= age) r.oldAge = Math.floor(age) + 1;
   if (age >= 16) {
     // 大人として始まる：家の仕事をしてきた（15 歳ちょうどなら、成人の節目で分かれ道を選ぶ。§33 の 22）。
-    const j = Events.familyJob(g, r) ?? 'gatherer';
+    const j = place.job ?? Events.familyJob(g, r) ?? 'gatherer';
     r.job = j;
     r.look = { ...r.look, job: j };
     Skills.seedFromLife(r);
@@ -398,7 +416,6 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     const job = (g.resident(r.parents[0])?.alive ? g.resident(r.parents[0]) : g.resident(r.parents[1]))?.job;
     const main = kind === 'apprentice' ? 'smith' : kind === 'foundling' ? 'rite' : job ? Skills.JOB_SKILL[job] : undefined;
     if (main) Skills.seed(r, main, 0.15);
-    Skills.seed(r, 'talk', 0.05);
     if (kind === 'pioneer' || kind === 'orphan') Skills.seed(r, 'carry', 0.08);
   }
   const s = g.settlement(r.sid);
@@ -648,29 +665,44 @@ function byAge(r: Resident): void {
 
 // ---- 世界の一日目に生まれを置く ----
 
-/** 新しい世界の最初の一生（§26 A・B）。くじの年齢（最初の一生は 18〜25 歳）で一日目を迎える。 */
-export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean): Resident {
-  const rng = new Rng(g.world.seed ^ 0x51ed27a3);
-  const kind = (birth === 'lottery' ? draw(g, rng, first) : birth === 'legacy' ? 'farmer' : birth) as Exclude<BirthKind, 'legacy'>;
-  // この辺りで最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。
+/** 世界の一日目の支度：この辺りで最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。生まれの候補を作る前に置く。 */
+export function prepareWorld(g: Game, first: boolean): void {
   const home = g.settlements[0];
   if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
-  const r = realize(g, kind, drawAge(rng, first, kind), rng);
-  for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
-  byAge(r);
-  Hero.possess(g, r);
-  g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day, gentle: first || undefined };
-  pickPeers(g, r);
-  return r;
+  g.life = { lives: [], flowDay: -99, peers: [], since: g.clock.day, gentle: first || undefined };
 }
 
-/** 死んだ後に「生まれのくじを引く誰か」を選んだ：いまの世界のどこかの集落の、くじの年齢の誰かになる（§33 の 23）。 */
-export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resident {
-  const dead = g.resident(g.lifeOver?.rid ?? null);
-  const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
-  const kind = force ?? draw(g, rng, false);
-  const r = realize(g, kind, drawAge(rng, false, kind), rng);
-  for (const s of memories(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
+/** 新しい世界の最初の一生を、生まれの型を決めて始める（開発の ?birth= と道具の --birth=。候補の画面を通さない）。 */
+export function beginWorld(g: Game, kind: Exclude<BirthKind, 'legacy'>, first: boolean): Resident {
+  const rng = new Rng(g.world.seed ^ 0x51ed27a3);
+  prepareWorld(g, first);
+  return beginAt(g, realize(g, kind, drawAge(rng, first, kind), rng));
+}
+
+/** 候補の中から一人を、くじで選ぶ（画面のない所：テストと道具。遊ぶ時はプレイヤーが選ぶ）。 */
+export function pickByLot(cands: Candidate[], seed: number): Candidate | undefined {
+  return cands.length ? cands[new Rng(seed ^ 0x3c6ef372).int(0, cands.length - 1)] : undefined;
+}
+
+/** 世界の一日目の候補（§26 A）。prepareWorld の後に呼ぶ。 */
+export function firstCandidates(g: Game): Candidate[] {
+  return Cands.candidates(g, !!g.life.gentle, Cands.firstSeed(g));
+}
+
+/** 死んだ後に「生まれを選ぶ誰か」を選んだ時の候補（§33 の 23）。 */
+export function laterCandidates(g: Game): Candidate[] {
+  return Cands.candidates(g, false, Cands.laterSeed(g));
+}
+
+/** 選んだ候補として一生を始める。世界の一日目なら始まる前の歴史から、そうでなければ年代記から、これまでを記す（§33 の 31）。 */
+export function beginAs(g: Game, c: Candidate): Resident {
+  return beginAt(g, Cands.realizeCandidate(g, c));
+}
+
+/** 置いた人を主人公にして、一生を始める。 */
+function beginAt(g: Game, r: Resident): Resident {
+  const worldStart = !g.life.lives.length;
+  for (const s of worldStart ? childhood(g, r) : memories(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
   byAge(r);
   Hero.possess(g, r);
   g.lifeOver = null;
@@ -679,8 +711,22 @@ export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resi
   g.life.since = g.clock.day;
   g.life.lastDay = undefined;
   pickPeers(g, r);
-  g.addLog(`${g.settlement(r.sid)?.name ?? ''}の${r.name}として、一生が始まる。`, 'good', true);
+  if (!worldStart) g.addLog(`${g.settlement(r.sid)?.name ?? ''}の${r.name}として、一生が始まる。`, 'good', true);
+  // 世界の一日目に候補から選んだ（作り終えた世界に後から置いた）：一日目の朝を始め、主人公のそばの集落を細かく動かし直す。
+  else if (g.ready) { g.openFirstDay(); Life.updateDetail(g, true); }
   return r;
+}
+
+/** 死んだ後に「生まれを選ぶ誰か」を、画面を通さずに始める（テストと道具）。force は生まれの型を決める（候補を通さない）。 */
+export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resident {
+  if (!force) {
+    const c = pickByLot(laterCandidates(g), Cands.laterSeed(g));
+    if (c) return beginAs(g, c);
+  }
+  const dead = g.resident(g.lifeOver?.rid ?? null);
+  const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
+  const kind = force ?? draw(g, rng, false);
+  return beginAt(g, realize(g, kind, drawAge(rng, false, kind), rng));
 }
 
 /** 同じ季節に生まれた子を、ほかの集落から三人まで選ぶ（いなければ、その集落の夫婦の子として）（§26 K）。 */
@@ -731,8 +777,9 @@ export function startKnight(g: Game): Resident {
   const k = g.body;
   const r = g.makeResident(s.id, sex, 25, 'knight', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
   r.skills = { ...r.skills, fight: 25 };
-  // 誓う前のことは、年齢の問いとしてはもう過ぎた物として。
-  r.answers = [5, 15].map((x) => ({ age: x, q: '', a: '（覚えていない）' }));
+  // 開発とテストの始まりなので、生まれの問いは問わない（§26 K）。
+  r.answers = [{ age: 5, q: '', a: '' }];
+  r.purpose = 'duty';
   g.note(r, `${s.name}の焼け残った聖堂で誓いを立て、騎士となった。`);
   Residents.assignHomes(g, s);
   Hero.possess(g, r, false);

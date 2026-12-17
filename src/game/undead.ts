@@ -7,8 +7,9 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-import { cellCenter, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
+import { cellCenter as cellCenter_, findPath as findPath_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
 /** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+const cellCenter = cellCenter_, findPath = findPath_;
 const wallBetween = wallBetween_, outward = outward_, nearestSettlement = nearestSettlement_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
@@ -20,7 +21,9 @@ import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './b
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
-import { ringR } from './ring';
+import { rimR as rimR_, rimAt as rimAt_ } from './ring';
+/** 屍者ごとに毎フレーム呼ぶので手元に写す（CLAUDE.md）。 */
+const rimR = rimR_, rimAt = rimAt_;
 import { hurtBody, heroLightAt } from './body';
 import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
 import { torchOf } from './hands';
@@ -348,6 +351,30 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
     if (s && passable(g, u, s.x, s.y)) { u.x = s.x; u.y = s.y; moved = true; }
   }
   return moved;
+}
+
+/** 直進して詰まった時だけ短い道を引く。集落を襲う群れは範囲内ならフローフィールドに任せる。 */
+function detour(g: Game, u: Undead, tx: number, ty: number, step: number): { x: number; y: number } | null {
+  const st = u.sid >= 0 ? g.settlement(u.sid) : undefined;
+  if (st && !st.fallen && Math.abs(u.x - st.x) <= FLOW_HALF && Math.abs(u.y - st.y) <= FLOW_HALF) return null;
+  const w = g.world, goal = w.cellOf(tx, ty);
+  let route = g.undeadPaths?.get(u);
+  if (!route || route.goal !== goal || u.anim >= route.until) {
+    if (route) g.undeadPaths?.delete(u);
+    if (u.stuckT <= 0 || w.nav[w.cellOf(u.x, u.y)] !== N_FREE || wallBetween(w, u.x, u.y, tx, ty)) return null;
+    // 道がない時も結果を少し覚え、毎フレーム探し直さない。
+    const path = findPath(w, u.x, u.y, tx, ty, -1, 256) ?? [];
+    route = { goal, path, index: 0, until: u.anim + (path.length ? 2 : 0.5) };
+    (g.undeadPaths ??= new WeakMap()).set(u, route);
+  }
+  while (route.index < route.path.length) {
+    const k = route.path[route.index];
+    if (w.nav[k] !== N_FREE) return null;
+    const p = cellCenter(k);
+    if (Math.hypot(p.x - u.x, p.y - u.y) > Math.max(0.5, step)) return p;
+    route.index++;
+  }
+  return null;
 }
 
 /** 道を塞いでいる壁（なければ null）。 */
@@ -1311,7 +1338,7 @@ export function bellRoll(g: Game, raid: { bellRolled?: boolean }, sites: readonl
 /** 弔い鐘を、墓所と集落の間（柵から 250〜350 外）に置き、番の屍者を三体付ける。 */
 export function spawnBell(g: Game, st: Settlement, site: { x: number; y: number; id?: number }): Undead {
   const a = Math.atan2(site.y - st.y, site.x - st.x);
-  const want = Math.min(ringR(st) + g.rng.range(BELL.near, BELL.far), dist(st.x, st.y, site.x, site.y));
+  const want = Math.min(rimR(st, a) + g.rng.range(BELL.near, BELL.far), dist(st.x, st.y, site.x, site.y));
   let x = st.x + Math.cos(a) * want, y = st.y + Math.sin(a) * want;
   // 歩ける地面を探す（木・岩・水の上には立てない）。
   const w = g.world;
@@ -1433,7 +1460,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
   const pullers = g.undead.filter((z) => z.hitch === u.id && z.deadT <= 0 && z.burnT <= 0);
   if (!pullers.length) u.halted = true;
   const st = g.settlement(u.sid);
-  const at = st && !st.fallen ? dist(u.x, u.y, st.x, st.y) <= ringR(st) + CART.stop : false;
+  const at = st && !st.fallen ? dist(u.x, u.y, st.x, st.y) <= rimAt(st, u.x, u.y) + CART.stop : false;
   u.moving = false;
   // 柵の外に着いた・引き手が倒れて止まった・道を塞がれた：積んだ亡骸を一体ずつ降ろす。
   if ((u.load ?? 0) > 0 && (at || u.halted || u.stuckT > 1.5)) {
@@ -1842,9 +1869,9 @@ function wolfProwl(g: Game, u: Undead, dt: number, speed: number): void {
   const st = g.settlement(u.sid);
   const far = u.prowlX == null || dist(u.x, u.y, u.prowlX, u.prowlY ?? u.y) < 12 || u.stuckT > 1.5;
   if (far) {
-    const cx = st && !st.fallen ? st.x : u.x, cy = st && !st.fallen ? st.y : u.y, R = st && !st.fallen ? ringR(st) * 0.85 : 120;
+    const cx = st && !st.fallen ? st.x : u.x, cy = st && !st.fallen ? st.y : u.y;
     for (let i = 0; i < 8; i++) {
-      const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(20, R);
+      const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(20, st && !st.fallen ? rimR(st, a) * 0.85 : 120);
       const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
       if (passable(g, u, x, y)) { u.prowlX = x; u.prowlY = y; break; }
     }
@@ -2369,9 +2396,16 @@ export function update(g: Game, dt: number): void {
 
     // 移動。
     let mx = 0, my = 0, onFlow = false;
-    if (tx != null && ty != null && (u.kind === 'wraith' || dist(u.x, u.y, tx, ty) < 160) && u.stuckT < 1.2) {
-      mx = tx - u.x; my = ty - u.y;
-    } else {
+    let chasing = false;
+    if (tx != null && ty != null && (u.kind === 'wraith' || dist(u.x, u.y, tx, ty) < 160)) {
+      const via = u.kind !== 'wraith' && u.targetKind !== 'building' && (u.stuckT > 0 || g.undeadPaths?.has(u))
+        ? detour(g, u, tx, ty, speed * dt) : null;
+      if (via || u.stuckT < 1.2) {
+        mx = (via?.x ?? tx) - u.x; my = (via?.y ?? ty) - u.y;
+        chasing = true;
+      }
+    }
+    if (!chasing) {
       const st = g.settlement(u.sid);
       const flow = st && !st.fallen ? flowOf(g, st.id) : undefined;
       const nk = flow ? flow.next(g.world, u.x, u.y) : -1;

@@ -5,11 +5,11 @@ import type { Game } from './game';
 import type { Resident, SkillId, BirthKind } from './types';
 import type { Job } from '../art/kinds';
 
-export const SKILLS: SkillId[] = ['farm', 'gather', 'hunt', 'build', 'smith', 'heal', 'rite', 'fight', 'carry', 'talk'];
+export const SKILLS: SkillId[] = ['farm', 'gather', 'hunt', 'build', 'smith', 'heal', 'rite', 'fight', 'carry'];
 
 export const SKILL_NAMES: Record<SkillId, string> = {
   farm: '耕す', gather: '集める', hunt: '狩る', build: '建てる', smith: '鍛える',
-  heal: '治す', rite: '弔う', fight: '戦う', carry: '運ぶ', talk: '話す',
+  heal: '治す', rite: '弔う', fight: '戦う', carry: '運ぶ',
 };
 
 /** 30 と 60 でできるようになること（手帳と振り返りに出す）。 */
@@ -23,22 +23,21 @@ export const SKILL_UNLOCKS: Record<SkillId, [string, string]> = {
   rite: ['担いできた亡骸を自分で弔える', '祭壇のない地を清められる'],
   fight: ['骸骨兵の構えを崩しやすい', '振りが続けて出しやすい'],
   carry: ['運べる量が 12 に', '運べる量が 15 に・4 人を連れていける'],
-  talk: ['連れ合いの申し込みが通りやすい', '連れ合いの申し込みがさらに通りやすい'],
 };
 
 /** 職業ごとに伸びやすい技（1.5 倍）と伸びにくい技（0.6 倍）。 */
 const JOB_APT: Partial<Record<Job, { up: SkillId[]; down: SkillId[] }>> = {
   farmer: { up: ['farm', 'gather'], down: ['smith'] },
-  gatherer: { up: ['gather', 'carry'], down: ['talk'] },
+  gatherer: { up: ['gather', 'carry'], down: [] },
   hunter: { up: ['hunt', 'fight'], down: ['farm'] },
   carpenter: { up: ['build', 'gather'], down: ['hunt'] },
-  blacksmith: { up: ['smith', 'build'], down: ['talk'] },
+  blacksmith: { up: ['smith', 'build'], down: [] },
   priest: { up: ['rite', 'heal'], down: ['fight'] },
-  watchman: { up: ['fight', 'talk'], down: ['farm'] },
-  gravekeeper: { up: ['rite', 'gather'], down: ['talk'] },
+  watchman: { up: ['fight'], down: ['farm'] },
+  gravekeeper: { up: ['rite', 'gather'], down: [] },
   herbalist: { up: ['heal', 'gather'], down: ['fight'] },
-  peddler: { up: ['carry', 'talk'], down: ['farm'] },
-  bellringer: { up: ['talk', 'rite'], down: ['hunt'] },
+  peddler: { up: ['carry'], down: ['farm'] },
+  bellringer: { up: ['rite'], down: ['hunt'] },
   exorcist: { up: ['rite', 'fight'], down: ['farm'] },
   knight: { up: ['fight'], down: [] },
 };
@@ -52,8 +51,8 @@ const BIRTH_APT: Partial<Record<BirthKind, { up: SkillId[]; down: SkillId[] }>> 
   priest: { up: ['rite', 'heal'], down: [] },
   apprentice: { up: ['smith'], down: [] },
   pioneer: { up: ['gather', 'build'], down: [] },
-  orphan: { up: ['carry'], down: ['talk'] },
-  infected: { up: ['heal'], down: ['talk'] },
+  orphan: { up: ['carry'], down: [] },
+  infected: { up: ['heal'], down: [] },
   foundling: { up: ['rite', 'heal'], down: [] },
   scion: { up: ['fight'], down: [] },
 };
@@ -86,6 +85,8 @@ export function aptitude(r: Resident, id: SkillId): number {
   const b = r.birth ? BIRTH_APT[r.birth] : undefined;
   if (b?.up.includes(id)) m *= 1.5;
   else if (b?.down.includes(id)) m *= 0.6;
+  // いちばん古い記憶の答え（§26 K）。
+  if (r.aptPlus === id) m *= 1.5;
   return m;
 }
 
@@ -94,9 +95,7 @@ export function practice(g: Game, r: Resident, id: SkillId, sec: number): void {
   if (sec <= 0 || !r.alive) return;
   const v = skill(r, id);
   if (v >= 100) return;
-  // 周りから怖がられている間は、「話す」が育ちにくい（感染者の子・感染を匿った。§26 A・K）。
-  const shun = id === 'talk' && (r.stigmaUntil ?? -1) > g.clock.day ? 0.5 : 1;
-  const nv = grown(v, sec * aptitude(r, id) * shun);
+  const nv = grown(v, sec * aptitude(r, id));
   if (!r.skills) r.skills = {};
   r.skills[id] = nv;
   for (const [i, at] of [30, 60].entries()) {
@@ -152,7 +151,7 @@ export function seed(r: Resident, id: SkillId, years: number): void {
 /** 職業ごとの主な技。 */
 export const JOB_SKILL: Partial<Record<Job, SkillId>> = {
   farmer: 'farm', gatherer: 'gather', hunter: 'hunt', carpenter: 'build', blacksmith: 'smith',
-  priest: 'rite', watchman: 'fight', gravekeeper: 'rite', herbalist: 'heal', peddler: 'carry', bellringer: 'talk', exorcist: 'rite', knight: 'fight',
+  priest: 'rite', watchman: 'fight', gravekeeper: 'rite', herbalist: 'heal', peddler: 'carry', bellringer: 'rite', exorcist: 'rite', knight: 'fight',
 };
 
 /** 始まりの住民に、年齢と職業から技を持たせる。 */

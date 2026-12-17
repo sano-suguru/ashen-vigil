@@ -3,7 +3,6 @@
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
-import * as Hero from '../../src/game/hero';
 import * as Jobs from '../../src/game/jobs';
 import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
@@ -64,8 +63,6 @@ describe('道中を守る', () => {
   test('主人公の集落に来た流れ者も、住民が迎えるか決める（門の外で主人公を待たない）', () => {
     const g = newGame();
     toDay(g);
-    const hero = Hero.heroOf(g)!;
-    hero.skills = { ...hero.skills, talk: 100 };
     g.home.stock.food = 999;
     const w = Travel.spawnWanderer(g)!;
     const gate = g.home.gates[0];

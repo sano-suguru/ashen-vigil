@@ -4,7 +4,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
-import { ringR, nextRingR } from '../../src/game/ring';
+import { ringR } from '../../src/game/ring';
 import * as Watch from '../../src/game/watch';
 import * as Sortie from '../../src/game/sortie';
 import * as UndeadSys from '../../src/game/undead';
@@ -572,11 +572,11 @@ describe('輪を広げている間（§45）', () => {
     const wall = g.bOf(s).find((o) => o.type === 'palisade' && !o.broken)!;
     const lv0 = s.ringLv, keep = wall.ringLv;
     expect(lv0 + 1).toBeLessThan(3); // テストの村は、まだ外へ広げられる
-    s.ringRadii.push(nextRingR(s)!);
+    s.ringRadii.push(ringR(s) + 65); // 外に一回り大きな柵（ここでは丸い輪で試す）
     try {
       wall.ringLv = lv0 + 1;
       g.world.navVersion++;
-      const R = Sortie.fenceR(g, s);
+      const R = Sortie.fenceR(g, s, s.x + 1, s.y);
       expect(R).toBeGreaterThan(r0);
       const { pin } = horde(g, s, 0);
       run(g, 1, { each: pin });
