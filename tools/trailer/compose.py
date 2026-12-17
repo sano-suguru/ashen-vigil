@@ -1,9 +1,12 @@
-"""撮った素材（out/frames）を edits.json の通りに並べ、色を整え、字幕を重ね、音（score.py）と合わせて mp4 にする。
+"""撮った素材（out/sources.json）を edits.json の通りに並べ、色を整え、字幕を重ね、音（score.py）と合わせて mp4 にする。
 使い方：python3 tools/trailer/compose.py steam   → out/lychgate-trailer-steam.mp4
        python3 tools/trailer/compose.py x       → out/lychgate-trailer-x.mp4
 つなぎ方（trans）：なし＝切る、dissolve＝前の場面の続きと重ねて替える、black＝一度闇に落として替える。
 """
+import hashlib
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -36,17 +39,68 @@ LUTS = {k: (lut(v[0], v[1]), v[2]) if v else None for k, v in GRADE.items()}
 _cache = {}
 
 
+def sources(clips):
+    """新しい索引があれば、その中の検査済みの本番素材だけを使う。移行前の連番も単独で利用可。"""
+    path = OUT / 'sources.json'
+    data = json.loads(path.read_text()) if path.exists() else None
+    code = None
+    if data and data.get('version') != 1:
+        sys.exit('素材の索引の版が異なる。capture.mjs で撮り直す。')
+    for shot in dict.fromkeys(c['shot'] for c in clips):
+        if data is None:
+            files = sorted((OUT / 'frames' / shot).glob('*.png'))
+        else:
+            take = data['shots'].get(shot)
+            if not re.fullmatch('f[0-9a-f]{12}', take or ''):
+                sys.exit(f'{shot} の本番素材がない。capture.mjs で撮り直す。')
+            folder = Path(os.environ.get('CAPTURE_OUT') or HERE.parent / 'capture' / 'out') / 'frames' / take
+            m = json.loads((folder / 'manifest.json').read_text())
+            scene = m['recipe']['scene']
+            if (m['id'] != take or m['kind'] != 'frames' or scene['name'] != shot
+                    or scene.get('seed', 12345) != data['seed'] or not m['validation']['ok']
+                    or [m['output'][k] for k in ('width', 'height', 'fps')] != [W, H, FPS]):
+                sys.exit(f'{shot} の場面・シード・形式・検証結果が一致しない。')
+            code = code or m['source']
+            if code != m['source']:
+                sys.exit('撮影したゲームまたは撮影コードの版が混在している。capture.mjs で撮り直す。')
+            files = []
+            for item in m['files']:
+                name = item['name']
+                if name == 'sheet.png':
+                    continue
+                if name != f'{len(files):04d}.png':
+                    sys.exit(f'{shot} の連番に抜けがある。')
+                file = folder / name
+                if not file.exists() or hashlib.sha256(file.read_bytes()).hexdigest() != item['hash']:
+                    sys.exit(f'{shot}/{name} が撮影時と異なる。capture.mjs で撮り直す。')
+                files.append(file)
+        if any(f.name != f'{i:04d}.png' for i, f in enumerate(files)):
+            sys.exit(f'{shot} の連番に抜けがある。')
+        _cache[shot] = files
+    return data is not None
+
+
+# 旧撮影スクリプトの周辺減光。共有の撮影素材には入れず、告知映像を組む時だけ掛ける。
+_vignette = None
+
+
+def vignette():
+    y, x = np.ogrid[-1:1:H*1j, -1:1:W*1j]
+    d = np.hypot(x, y) / np.sqrt(2)
+    return (1 - 0.55 * np.clip((d - 0.55) / 0.45, 0, 1)).astype(np.float32)[..., None]
+
+
 def frame(shot, t, speed=1.0):
     """場面 shot の t 秒（撮った頭から）のコマ。範囲の外は端のコマ。"""
-    files = _cache.get(shot)
-    if files is None:
-        files = _cache[shot] = sorted((OUT / 'frames' / shot).glob('*.png'))
+    files = _cache[shot]
     i = int(round(t * FPS * speed))
     i = max(0, min(len(files) - 1, i))
     a = np.asarray(Image.open(files[i]).convert('RGB'), dtype=np.float32)
     # 早送りは前のコマと重ねて、昼と夜の明滅をやわらげる。
     if shot == 'lapse' and i > 0:
         a = a * 0.6 + np.asarray(Image.open(files[i - 1]).convert('RGB'), dtype=np.float32) * 0.4
+    if _vignette is not None and shot != 'title':
+        a *= _vignette
     return a
 
 
@@ -69,6 +123,8 @@ def clamp01(x):
 def main(version):
     ed = json.loads((HERE / 'edits.json').read_text())[version]
     clips = ed['clips']
+    global _vignette
+    _vignette = vignette() if sources(clips) else None
     t0 = 0.0
     for c in clips:
         c['start'] = t0
@@ -79,7 +135,7 @@ def main(version):
         nx = clips[i + 1] if i + 1 < len(clips) else None
         tail = nx.get('tlen', 0) if nx and nx.get('trans') == 'dissolve' else 0
         need = int(round((c['in'] + c['dur'] + tail) * FPS * c.get('speed', 1.0)))
-        have = len(list((OUT / 'frames' / c['shot']).glob('*.png')))
+        have = len(_cache[c['shot']])
         if have < need:
             sys.exit(f"{c['shot']} の素材が足りない（{have} コマ、{need} コマ要る）。capture.mjs で撮り直す。")
     n = int(round(total * FPS))
@@ -95,10 +151,11 @@ def main(version):
     wav = OUT / f'score-{version}.wav'
     subprocess.run([sys.executable, str(HERE / 'score.py'), version, str(wav)], check=True)
     dst = OUT / f'lychgate-trailer-{version}.mp4'
+    tmp = dst.with_suffix('.part.mp4')
     ff = subprocess.Popen([
         'ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
         '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p',
-        '-profile:v', 'high', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', str(dst)], stdin=subprocess.PIPE)
+        '-profile:v', 'high', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', str(tmp)], stdin=subprocess.PIPE)
     for k in range(n):
         t = k / FPS
         ci = max(i for i, c in enumerate(clips) if c['start'] <= t + 1e-6)
@@ -138,7 +195,9 @@ def main(version):
             img = img * clamp01((total - t) / 0.5)
         ff.stdin.write(np.clip(img, 0, 255).astype(np.uint8).tobytes())
     ff.stdin.close()
-    ff.wait()
+    if ff.wait():
+        sys.exit('動画を書き出せなかった。ffmpeg のエラーを確認する。')
+    tmp.replace(dst)
     print('wrote', dst.relative_to(HERE.parents[1]))
 
 
