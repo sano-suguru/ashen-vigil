@@ -646,7 +646,10 @@ export function update(g: Game, dt: number): void {
     if (n.patrol >= 0) {
       const st = g.world.sites[n.patrol];
       const late = night || g.clock.t > dl * 0.62;
-      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0);
+      // 柵と堀に囲まれた丘の番人は持ち場のまわりしか追わないので、待つ所（門の外）に来られる番人だけを数える。
+      const spot = st.enclosure ? patrolSpot(st) : null;
+      const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'sourcelord' && u.deadT <= 0 && u.burnT <= 0
+        && (!spot || !u.anchor || dist(u.anchor.x, u.anchor.y, spot.x, spot.y) < u.anchor.r));
       if (late || !sourceUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
         n.patrol = -1;
       } else {

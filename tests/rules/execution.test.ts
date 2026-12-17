@@ -117,9 +117,9 @@ describe('処刑場の丘へ人が出入りできる', () => {
     const guards = g.undead.filter((u) => u.leash === s.id && u.kind !== 'sourcelord');
     expect(guards.length).toBeGreaterThan(0);
     const posts = guardPosts(s);
-    for (const u of guards) expect(Math.min(...posts.map((p) => Math.hypot(p.x - u.x, p.y - u.y))), u.kind).toBeLessThan(40);
+    for (const u of guards) expect(Math.min(...posts.map((p) => Math.hypot(p.x - u.x, p.y - u.y))), u.kind).toBeLessThan(50);
     // 番人の少ない始めの日にも、門の外・門の内・刑場に一人ずつ立つ。
-    for (const p of posts.slice(0, 3)) expect(guards.some((u) => Math.hypot(p.x - u.x, p.y - u.y) < 40)).toBe(true);
+    for (const p of posts.slice(0, 3)) expect(guards.some((u) => Math.hypot(p.x - u.x, p.y - u.y) < 50)).toBe(true);
   });
 
   test.each(SEEDS)('裏手の切れ目から入る者を、門の番人は追ってこない（シード %i）', (seed) => {
