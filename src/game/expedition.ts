@@ -19,7 +19,9 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED } from './undead';
+import { Rng } from '../core/rng';
+import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
 import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
@@ -758,8 +760,23 @@ export function bossOf(s: Site): BossDef | null {
   return SPECIALS[s.special as keyof typeof SPECIALS]?.boss ?? null;
 }
 
+/**
+ * 飢えの獣のいる場所：飢えで落ちた町の跡のうち、世界に一つ（設計書 §51）。どれかはシードから決まり、世界のくじは振らない。
+ * 一度浄めた場所は、獣の骸はもう火に送られているので、再び穢れても獣は戻らない。
+ */
+export function famishedSite(g: Game): Site | undefined {
+  const all = g.world.sites.slice(0, g.world.genSiteCount).filter((s) => s.kind === 'ruin' && s.source?.cause === 'famine' && !s.purified);
+  if (!all.length) return undefined;
+  const s = all[new Rng((g.world.seed * 48271 + 977) >>> 0).int(0, all.length - 1)];
+  return g.siteState[s.id]?.everPurified ? undefined : s;
+}
+
 /** 祭壇の主の名前。 */
 export function lordName(g: Game, s: Site): string {
+  if (famishedSite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
   if (!s.special) return Miasma.hasSource(s) ? '穢れの主' : '祭壇の主';
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
@@ -848,8 +865,9 @@ function updateSites(g: Game): void {
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
-    // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
-    if (dSite < s.r + 110 && st.guardDay !== day) {
+    // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
+    const famished = famishedSite(g) === s;
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished) {
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -881,27 +899,45 @@ function updateSites(g: Game): void {
     const nearSource = (x: number, y: number) => front
       ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE
       : dist(x, y, s.sourceX, s.sourceY) < LORD_WAKE;
-    const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y));
+    // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
+    const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
+    const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y)) || seen;
     if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
       const f = g.world.sourceFront(s);
-      const lord = spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
+      // 飢えの獣は、穢れの元に近い骸のそばで食らっている。
+      const meal = famished ? Miasma.bonesOf(g, s).filter((r) => r.starved).sort((a, b) => dist(a.x, a.y, f.x, f.y) - dist(b.x, b.y, f.x, f.y))[0] : undefined;
+      const at = meal ? { x: meal.x + 10, y: meal.y + 4 } : f;
+      const lord = spawnAt(g, 'sourcelord', at.x, at.y, s.id, pw) ?? spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
+      if (lord && famished) {
+        lord.form = 'famished';
+        lord.maxHp = lord.hp = Math.round(lord.maxHp * FAMISHED.hp);
+        lord.spd = FAMISHED.speed;
+        lord.feeding = !nearSource(k.x, k.y);
+        lord.fedAt = FAMISHED.eatAt[0];
+        lord.power = (lord.power ?? 1) * (1 + FAMISHED.fedDmg) ** (st.fed ?? 0); // 前に食べた分の強さは残る
+        if (meal) lord.heading = Math.atan2(meal.y - lord.y, meal.x - lord.x);
+      }
       if (lord) {
-        if (boss) {
+        if (boss && !famished) {
           lord.boss = s.special;
           lord.maxHp = Math.round(lord.maxHp * (boss.hp / boss.dmg));
           lord.hp = lord.maxHp;
           lord.spd = boss.speed;
           if (boss.guard) lord.guard = lord.maxGuard = boss.guard;
         }
-        const name = lordName(g, s);
-        g.play('wraith_shriek', lord.x, lord.y, 1.2);
-        g.shake = Math.max(g.shake, 0.4);
-        g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: name, color: '#c8b0a0' });
+        if (!lord.feeding) announceLord(g, lord, s);
       }
     }
   }
+}
+
+/** 主が起きて、名前と叫びで知らせる。 */
+export function announceLord(g: Game, lord: Undead, s: Site): void {
+  g.play('wraith_shriek', lord.x, lord.y, 1.2);
+  g.shake = Math.max(g.shake, 0.4);
+  g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: lordName(g, s), color: '#c8b0a0' });
 }
 
 /**

@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_, awayFrom } from '../core/math';
 import { friendlyPassable, wallBetween, outward as outward_ } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
+import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried, FAMISHED } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel, lordDeathText, lordSiteNear } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -179,6 +179,21 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
+
+  // 飢えの獣に押し倒されている間は、歩けず振れない。回避を押せば、スタミナを大きく使って蹴りとばす（足りなければ押さえられたまま。設計書 §51）。
+  if (k.pinned) {
+    const by = k.pinned.by;
+    if (!g.undead.some((o) => o.id === by && o.deadT <= 0 && o.burnT <= 0)) k.pinned = undefined;
+    else {
+      k.blocking = false; k.parryT = 0; k.moving = false;
+      if (inp.dodge && !k.pinned.kick && k.stamina >= FAMISHED.kick) {
+        k.pinned.kick = true;
+        k.stamina -= FAMISHED.kick;
+        k.staminaDelay = DODGE.delay;
+      }
+      return;
+    }
+  }
 
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
