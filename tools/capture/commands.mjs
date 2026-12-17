@@ -16,7 +16,7 @@ export const commands = {
   start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
   history: 'scene kind limit offset',
   catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps crf ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
-  inspect: 'target visible limit', camera, pause: '', resume: 'seconds',
+  inspect: 'target visible limit', camera, pause: '', resume: 'seconds repeat speed',
   step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
   find: `${scene} ${search}`, search: `${scene} ${search} variants tries seeds first`,
   survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame light`,
@@ -60,6 +60,7 @@ const examples = {
   inspect: { visible: true, limit: 5 },
   camera: { target: 'hero', angle: 22.5, frame: 0.3, anchor: [0.35, 0.5] },
   survey: { kind: 'bridge', material: 'stone', thumbnails: true, limit: 4 },
+  resume: { seconds: 2, repeat: 3, speed: 0.5 },
   step: { frames: 1 }, seek: { time: 1.5 }, advance: { until: 'parry', seconds: 3 },
   events: { event: 'parry' },
   find: { scene: 'combo', event: 'combo3' },
@@ -125,6 +126,10 @@ export function validate(request) {
   if (args.limit !== undefined) range(args.limit, 'limit', 1, 200, true);
   if (args.maxMs !== undefined) range(args.maxMs, 'maxMs', 1, 3600000, true);
   if (args.seconds !== undefined) range(args.seconds, 'seconds', 0, 600);
+  if (cmd === 'resume') {
+    range(args.repeat ?? 1, 'repeat', 1, 100, true);
+    range(args.speed ?? 1, 'speed', 0.05, 60);
+  }
   if (args.time !== undefined) range(args.time, 'time', 0, 600);
   if (args.event && args.time != null) throw new Error('time と event はどちらかだけを指定してください');
   if (!args.event && [args.before, args.after, args.occurrence, args.then].some(v => v != null)) throw new Error('event を一緒に指定してください');

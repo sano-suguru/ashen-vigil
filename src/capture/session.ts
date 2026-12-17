@@ -269,16 +269,26 @@ export class Session {
   }
 
   /** 常駐時の明示的な再生だけ実時間を読む。出力時は必ず整数のコマで指定する。 */
-  resume(seconds: number) {
+  resume(seconds: number, repeat = 1, speed = 1) {
     this.pause();
-    const start = performance.now(), tick = this.current.state.tick;
+    if (!Number.isFinite(seconds) || seconds < 0) throw new Error('seconds は0以上の秒数です');
+    if (!Number.isInteger(repeat) || repeat < 1 || repeat > 100) throw new Error('repeat は 1〜100 回です');
+    if (!Number.isFinite(speed) || speed < 0.05 || speed > 60) throw new Error('speed は 0.05〜60 倍です');
+    const tick = this.current.state.tick;
     const stop = tick + Math.round(seconds * HZ);
+    let start = performance.now();
     checkTick(stop);
     this.playing = window.setInterval(() => {
       try {
-        const next = Math.min(stop, tick + Math.floor((performance.now() - start) * HZ / 1000));
+        const next = Math.min(stop, tick + Math.floor((performance.now() - start) * HZ * speed / 1000));
         this.seek(next);
-        if (next >= stop) this.pause();
+        if (next < stop) return;
+        if (--repeat === 0) this.pause();
+        else {
+          // 途中からの再生では、復元にかかった実時間を次の周の進行に入れない。
+          this.seek(tick);
+          start = performance.now();
+        }
       } catch (e) { this.pause(); this.playError = e as Error; }
     }, 1000 / HZ);
     return this.info();

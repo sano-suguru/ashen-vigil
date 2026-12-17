@@ -454,3 +454,10 @@ it('村の写しは版・ブラウザ・成長日を区別し、壊れた時は�
   expect(r.stderr).toBe('');
   expect(r.status).toBe(0);
 });
+
+it('区間の繰り返し再生では回数を制限し、速度は一定とする', () => {
+  expect(parse(['resume', '--seconds', '1', '--repeat', '3', '--speed', '0.5']).request)
+    .toMatchObject({ seconds: 1, repeat: 3, speed: 0.5 });
+  for (const repeat of [0, 2.1, 101]) expect(() => validate({ cmd: 'resume', repeat })).toThrow(/repeat/);
+  for (const speed of [0, 61, [{ time: 1, speed: 0.5 }]]) expect(() => validate({ cmd: 'resume', speed })).toThrow(/speed/);
+});

@@ -106,3 +106,29 @@ test('育成後の普通の保存から始める時は、作った回と再起�
   expect(page.load({ ...scene, resumeVillage: false })).toMatchObject({ reuse: 'seed' });
   expect(page.load(scene)).toMatchObject({ reuse: 'world', growthMs: 0 });
 });
+
+test('途中から半速で同じ区間を繰り返し、出来事を重ねずに最後のコマで止まる', async () => {
+  const { page } = recording();
+  let play!: () => void, now = 0;
+  vi.stubGlobal('window', { clearInterval() {}, setInterval(cb: () => void) { play = cb; return 1; } });
+  vi.stubGlobal('performance', { now: () => now });
+  page.load({ name: 'loop', duration: 2, actions: [{ at: 0.6, die: true }] });
+  page.seek(30);
+  page.resume(0.5, 2, 0.5);
+  now = 500;
+  play();
+  expect(page.info()).toMatchObject({ playing: true, tick: 45 });
+  const middle = await page.digest();
+  expect(page.events().some(e => e.type === 'death')).toBe(true);
+  now = 1000;
+  play();
+  expect(page.info()).toMatchObject({ playing: true, tick: 30 });
+  expect(page.events().some(e => e.type === 'death')).toBe(false);
+  now = 1500;
+  play();
+  expect(await page.digest()).toBe(middle);
+  now = 2000;
+  play();
+  expect(page.info()).toMatchObject({ playing: false, tick: 60 });
+  expect(page.events().filter(e => e.type === 'death')).toHaveLength(1);
+});
