@@ -7,6 +7,7 @@ import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
 import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reachR, sharedSegs, lineOf, wallSegs } from '../../src/game/ring';
+import { defenseOf } from '../../src/game/life';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
 import { newGame, fencedOf, run, toDay, noRaids } from '../helpers/game';
@@ -333,3 +334,133 @@ describe('囲い足した区画と畑（設計書 §55）', () => {
 
 });
 
+
+describe('冬の付け柵（設計書 §55）', () => {
+  // シード 12 の八つ目の集落（沼の高床の村）は、輪の二区画が湖の深い水の上で、柵を立てない。
+  const setup = () => {
+    const g = newGame(12);
+    noRaids(g);
+    toDay(g);
+    const s = g.settlements[7];
+    expect(Village.waterSegs(g, s)).toEqual([21, 22]);
+    s.stock.wood = 200;
+    s.stock.food = 200;
+    // 建てかけ・傷んだ物を片付けておく（大工は傷んだ物を先に直す）。
+    for (const b of g.bOf(s)) { b.progress = 1; b.hp = b.maxHp; b.broken = false; b.plug = undefined; }
+    return { g, s };
+  };
+  const ice = (g: Game, s: Settlement) => g.bOf(s).filter((b) => b.winter);
+  const finish = (g: Game, s: Settlement) => { for (let b = Village.chooseConstruction(g, s); b?.winter && b.progress < 1; b = Village.chooseConstruction(g, s)) b.progress = 1; };
+
+  test('岸が凍り始めると、水の側の付け柵を建てたい物の先頭に置いて掲示板にも出し、全部が凍った時に付け柵のない水の側を破れ目と数える', () => {
+    const { g, s } = setup();
+    expect(Village.wishes(g, s, g.bOf(s)).wants.some((w) => w.t === 'icefence')).toBe(false);
+    g.world.setRiverMode('icing');
+    expect(Village.wishes(g, s, g.bOf(s)).wants[0].t).toBe('icefence');
+    expect(Village.boardPlans(g, s).next[0]).toMatch(/^付け柵 ― /);
+    // 岸だけが凍る間は、真ん中の流れがまだ渡れないので破れ目ではない。
+    expect(Village.iceBreach(g, s)).toBe(false);
+    g.world.setRiverMode('frozen');
+    expect(Village.iceBreach(g, s)).toBe(true);
+    const def0 = defenseOf(g, s);
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    expect(ice(g, s).map((b) => b.ring).sort()).toEqual([21, 22]);
+    g.world.setRiverMode('frozen');
+    expect(Village.iceBreach(g, s)).toBe(false);
+    expect(defenseOf(g, s)).toBeGreaterThan(def0);
+    g.world.setRiverMode('normal');
+  });
+
+  test('資材を待つ建てかけの物があっても、付け柵を先に計画する。建ち上がっても柵の輪が閉じたとは記さない', () => {
+    const { g, s } = setup();
+    const wall = g.addBuilding(s, 'stonewall', s.x, s.y + 400, 0, false);
+    s.stock.stone = 0;
+    g.world.setRiverMode('icing');
+    expect(Village.chooseConstruction(g, s)?.winter).toBe(true);
+    g.removeBuilding(wall);
+    const n = g.chronicle.length;
+    expect(run(g, 300, { until: () => ice(g, s).length === 2 && ice(g, s).every((o) => o.progress >= 1) })).toBe(true);
+    expect(g.chronicle.slice(n).some((c) => c.text.includes('輪が閉じた'))).toBe(false);
+    g.world.setRiverMode('normal');
+  });
+
+  test('建てかけの付け柵をほかの建てかけより先に続け、木材が一つ分なら払えるまで次の付け柵を計画しない', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    const house = g.addBuilding(s, 'house', s.x, s.y + 400, 0, false);
+    house.supplied = true;
+    s.stock.wood = 4;
+    const first = Village.chooseConstruction(g, s)!;
+    expect(first.winter).toBe(true);
+    // まだ払っていない付け柵があるうちは、二つ目を計画せず、その付け柵へ戻る。
+    expect(Village.chooseConstruction(g, s)).toBe(first);
+    expect(ice(g, s)).toHaveLength(1);
+    first.supplied = true;
+    s.stock.wood = 0;
+    // 払った付け柵は、払った家より先に続ける。
+    expect(Village.chooseConstruction(g, s)).toBe(first);
+    g.removeBuilding(house);
+    g.world.setRiverMode('normal');
+  });
+
+  test('解けて取り払った付け柵は、昔の景色の記録に残さない', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    const n = g.gone.length;
+    g.world.setRiverMode('normal');
+    Village.tidyIceFences(g, s);
+    expect(ice(g, s)).toEqual([]);
+    expect(g.gone.length).toBe(n);
+  });
+
+    test('凍っている間に囲い足しが閉じても、立っている付け柵は新しい輪の付け柵として数える', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    g.world.setRiverMode('frozen');
+    for (const f of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(f);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeDefined();
+    for (let b = Village.plan(g, s, 'palisade'); b; b = Village.plan(g, s, 'palisade')) b.progress = 1;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeUndefined();
+    expect(ice(g, s)).toHaveLength(2);
+    expect(Village.iceBreach(g, s)).toBe(false);
+    g.world.setRiverMode('normal');
+  });
+
+    test('柵を立てていない村は、付け柵を立てない', () => {
+    const { g, s } = setup();
+    for (const b of g.bOf(s).filter((b) => isWall(b.type))) g.removeBuilding(b);
+    g.world.setRiverMode('icing');
+    expect(Village.wishes(g, s, g.bOf(s)).wants.some((w) => w.t === 'icefence')).toBe(false);
+    g.world.setRiverMode('normal');
+  });
+
+  test('全部が凍るまでに建て切れなかった付け柵はやめて払った木材を戻し、解けたら（大工がいなくても）付け柵を取り払って木材の半分を戻す', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    const done = Village.chooseConstruction(g, s)!;
+    done.progress = 1;
+    const half = Village.chooseConstruction(g, s)!;
+    half.supplied = true;
+    s.stock.wood -= 4;
+    expect(ice(g, s)).toHaveLength(2);
+    let wood = s.stock.wood;
+    g.world.setRiverMode('frozen');
+    Village.chooseConstruction(g, s);
+    expect(ice(g, s)).toEqual([done]);
+    expect(s.stock.wood).toBe(wood + 4);
+    for (const r of g.rOf(s).filter((r) => r.job === 'carpenter')) r.job = 'farmer';
+    wood = s.stock.wood;
+    // 春の雪解けの日（川の様子を季節から決め直す）。
+    g.clock.day = g.cal.yearLen * Math.ceil(g.clock.day / g.cal.yearLen) + 1;
+    g.applyWeather();
+    expect(ice(g, s)).toEqual([]);
+    expect(s.stock.wood).toBe(wood + 2);
+    g.world.setRiverMode('normal');
+  });
+});

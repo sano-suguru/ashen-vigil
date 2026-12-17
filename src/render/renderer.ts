@@ -368,7 +368,7 @@ function shadeArgs(b: Building, dx: number, dy: number): Parameters<typeof shade
 /** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）は絵と同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
 function shadeVariant(b: Building): number {
   if (b.type === 'smithy') return Math.min(2, Math.max(0, (b.tier ?? 1) - 1));
-  if (b.type === 'palisade' || b.type === 'stonewall') return b.plug ? 2 : b.patched ? 1 : 0;
+  if (b.type === 'palisade' || b.type === 'stonewall') return b.plug ? 2 : b.winter ? 3 : b.patched ? 1 : 0;
   if (b.type === 'chapel' || isGate(b.type)) return 0;
   return b.variant;
 }
@@ -5743,7 +5743,8 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §41）。
   if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) + 20 * bellFrame(g, b.sid);
   // 急ごしらえで塞いだ破れ目は、荷車・薪・戸板の山の姿（2）。傷みは山の姿で見せるので、傷んだ姿は重ねない。
-  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.plug ? 2 : b.patched ? 1 : 0;
+  // 冬の付け柵は軽い柵の姿（3。§55）。
+  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.plug ? 2 : b.winter ? 3 : b.patched ? 1 : 0;
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
   const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
