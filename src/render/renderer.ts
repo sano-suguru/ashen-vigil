@@ -410,7 +410,7 @@ export class Renderer {
   get canvas(): HTMLCanvasElement { return this.post.canvas; }
   private readonly ctx: Scene;
   readonly overlay: Overlay;
-  private badges = new WeakMap<ImageData, Tile>();
+  private badges = new Map<MarkIcon, Tile>();
   /** 吹き出しの台詞を行に分けた物（台詞と細かさごと）。 */
   private bubbleCache = new Map<string, string[]>();
   readonly cam = new Camera();
@@ -649,6 +649,7 @@ export class Renderer {
 
   private resetPictures(): void {
     this.clearText();
+    this.badges.clear();
     resetBakes(this.post);
     clearFigures();
     dotEllipses.clear();
@@ -5385,10 +5386,21 @@ export class Renderer {
   /** 絵を並べた小さな表示（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
   private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
     const ctx = this.overlay, u = this.up, q = 2 * u;
-    const cvs = icons.map(iconPixels).filter((c): c is ImageData => !!c);
-    if (!cvs.length) return;
-    const iw = cvs.reduce((a, c) => a + c.width * q, 0) + (cvs.length - 1) * 3 * u;
-    const ih = Math.max(...cvs.map((c) => c.height)) * q;
+    const tiles: Tile[] = [];
+    for (const name of icons) {
+      let tile = this.badges.get(name);
+      if (!tile?.touch()) {
+        const img = iconPixels(name);
+        if (!img) continue;
+        tile = masks.allocate(img.width, img.height);
+        tile.put(img);
+        this.badges.set(name, tile);
+      }
+      tiles.push(tile);
+    }
+    if (!tiles.length) return;
+    const iw = tiles.reduce((a, c) => a + c.width * q, 0) + (tiles.length - 1) * 3 * u;
+    const ih = Math.max(...tiles.map((c) => c.height)) * q;
     const w = iw + 10 * u, h = ih + 10 * u;
     const cx = Math.round(x), bx = Math.round(x - w / 2), by = Math.round(y - h);
     if (tail) {
@@ -5403,15 +5415,9 @@ export class Renderer {
     }
     this.pixelBox(bx, by, w, h, 'iron');
     let ox = bx + 5 * u;
-    for (const c of cvs) {
-      let tile = this.badges.get(c);
-      if (!tile?.touch()) {
-        tile = masks.allocate(c.width, c.height);
-        tile.put(c);
-        this.badges.set(c, tile);
-      }
-      tile.draw(this.ctx, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
-      ox += c.width * q + 3 * u;
+    for (const tile of tiles) {
+      tile.draw(this.ctx, ox, by + 5 * u + Math.round((ih - tile.height * q) / 2), tile.width * q, tile.height * q);
+      ox += tile.width * q + 3 * u;
     }
   }
 

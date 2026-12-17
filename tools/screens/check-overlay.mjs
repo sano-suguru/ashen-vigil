@@ -100,6 +100,20 @@ try {
           ctx.getImageData(0, 0, c.width, c.height).data.some((v, i) => v !== src.data[i]))
         throw new Error('HTML に渡した絵の画素が変化した');
     };
+    // 行き先の印。GPU に送る作業用の画素は残さず、同じ印ならまとめ絵から描く。
+    if (iconPixels('wood') === iconPixels('wood')) throw new Error('アイコンの画素配列が残っている');
+    const badge = () => {
+      scene.begin(out);
+      r.markBadge(['wood', 'food'], 128, 120, true);
+      return pixels();
+    };
+    const first = badge(), sent = uploads;
+    if (!first.some(v => v) || badge().some((v, i) => v !== first[i]) || uploads !== sent)
+      throw new Error('行き先の印を再利用できない');
+    r.resetPictures();
+    if (badge().some((v, i) => v !== first[i]) || uploads !== sent + 2)
+      throw new Error('世界を替えた後の印の描き直しに失敗');
+
     const img = new Image();
     img.src = iconURL('cursor');
     await check(img, iconPixels('cursor'));

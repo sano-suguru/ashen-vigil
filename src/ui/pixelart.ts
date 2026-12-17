@@ -328,12 +328,8 @@ const ICONS: Record<string, string[]> = {
   ],
 };
 
-const icons = new Map<string, ImageData>();
-
-/** アイコンを 1 画素 = 1 単位の画素配列 で返す（画面の上の層に描く行き先の印で使う。§31）。 */
+/** アイコンを 1 画素 = 1 単位の画素配列で返す（画面の上の層に描く行き先の印で使う。§31）。 */
 export function iconPixels(name: string): ImageData | null {
-  const c = icons.get(name);
-  if (c) return c;
   const rows = ICONS[name];
   if (!rows) return null;
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
@@ -344,7 +340,6 @@ export function iconPixels(name: string): ImageData | null {
       if (col) px(ctx, x, y, col);
     }
   });
-  icons.set(name, ctx);
   return ctx;
 }
 
