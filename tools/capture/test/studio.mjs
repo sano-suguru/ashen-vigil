@@ -144,6 +144,8 @@ try {
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);
   const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
   assert.equal(many.candidates.length, 3);
+  assert.ok(many.timing.cameraMs > 0 && many.timing.cameraMs <= many.timing.totalMs);
+  assert.equal(json(many.manifest).timing.cameraMs, many.timing.cameraMs);
   assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));
   const chosen = many.candidates.find(c => c.ok);
   assert.equal((await cli(['pick', chosen.id])).same, true);

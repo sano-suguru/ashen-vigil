@@ -174,7 +174,10 @@ async function shootCandidates(rt, args, list, take) {
         take.omitted.push({ index: i, scene: scene.name, reason: `${args.event} が指定の回数だけ発生しませんでした` });
         continue;
       }
-      await rt.call('setCamera', patch, false, base);
+      // 煙や追従をその向きで進め直す時間は、次の frame からは見えない。
+      const start = performance.now();
+      try { await rt.call('setCamera', patch, false, base); }
+      finally { take.timing.cameraMs += performance.now() - start; }
       frame = await readFrame(rt, tick, output, take.timing);
     } catch (error) {
       if (place) throw error;
@@ -200,7 +203,7 @@ export async function compare(rt, args, places) {
   }
   const output = options('compare', args, recipe?.scene ?? list[0].scene);
   const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
-    frames: [], files: [], candidates: [], omitted: [], timing: startTiming(), expect: args.expect ?? {} };
+    frames: [], files: [], candidates: [], omitted: [], timing: { ...startTiming(), cameraMs: 0 }, expect: args.expect ?? {} };
   // 場面を列挙した時は、最初に準備できた場面を比較後の戻り先にする。
   if (args.scenes) for (const [i, { scene }] of list.entries()) {
     try {
