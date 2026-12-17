@@ -946,8 +946,6 @@ export function growRing(g: Game, s: Settlement): void {
       if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
-      // 付け柵は、解けた時に取り払う（凍っている間に囲い足しが閉じても、冬の守りを外さない）。
-      if (b.winter) continue;
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
@@ -1222,8 +1220,10 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
   // 建てかけの付け柵を続け、払えていない付け柵があるうちは次を計画しない（木材一つ分で二つ計画すると、払えない方が大工を止める）。
   if (g.world.riverMode === 'icing') {
+    // 計画した後に立つ所がなくなった付け柵（岸の所に建物が建った）へは、大工を向けない。
+    const reach = (b: Building) => !!iceWorkSpot(g, s, b.x, b.y);
     const unpaid = own.find((b) => b.winter && b.progress < 1 && !b.supplied);
-    const going = own.find((b) => b.winter && b.progress < 1 && b.supplied) ?? (unpaid && canAfford(g, s, 'palisade') ? unpaid : undefined);
+    const going = own.find((b) => b.winter && b.progress < 1 && b.supplied && reach(b)) ?? (unpaid && reach(unpaid) && canAfford(g, s, 'palisade') ? unpaid : undefined);
     if (going) return going;
     if (!unpaid && wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
   }
