@@ -7,6 +7,7 @@ import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
+import { layFallenTown } from './fallen';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
@@ -339,6 +340,8 @@ export function setupWorld(g: Game): void {
     Funeral.ensureGraveplot(g, s);
     s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
   }
+  // プレイヤーの集落のまわりに、昨夜落ちた町の跡を置く（墓地と最初の畑の置き場を塞がないよう、その後で）。
+  layFallenTown(g, s0);
   holyStart(g);
   g.navDirty = true;
 }

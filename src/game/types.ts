@@ -9,6 +9,7 @@ export type Stock = Record<Resource, number>;
 
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
+  | 'burnthouse' | 'wreckcart' | 'wallstub' | 'deadstock'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
   | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
   | 'cathedral' | 'citywall' | 'walltower' | 'citygate' | 'townhouse' | 'markethall' | 'fountain' | 'stall'
@@ -67,6 +68,8 @@ export interface Building {
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 落ちた町の跡に残る、片付けると出る木と石（設計書 §55）。 */
+  left?: Partial<Stock>;
   /** 冬の付け柵（水が凍る間だけ、柵を立てない水の側に立てる軽い柵。解けたら取り払う。設計書 §55）。 */
   winter?: boolean;
   /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
@@ -434,7 +437,7 @@ export interface Trip {
   camp?: boolean;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch' | 'market';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch' | 'market' | 'clear';
 
 export interface Task {
   kind: TaskKind;
@@ -691,7 +694,7 @@ export type GearSlot = keyof Gear;
 
 export interface Channel {
   /** 第6段階で、住民の仕事（§26 E）を足した：耕す・刈る・伐る・割る・捌く・建てる・打つ・手当て・弔う・清める・見守る・鐘。 */
-  kind: 'salvage' | 'pyre' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
+  kind: 'salvage' | 'clear' | 'pyre' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
   /** 打つ物（forge）。 */
   slot?: GearSlot;
   level?: number;

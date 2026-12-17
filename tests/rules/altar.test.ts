@@ -14,7 +14,7 @@ import * as Lore from '../../src/game/lore';
 import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
-import { newGame, run, teleport, guard, fighter, walk, cleanse, slayLord, reload, finishCleanse, toDay, guardsOf, nearestRuin, sourceApproach } from '../helpers/game';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, slayLord, reload, finishCleanse, toDay, guardsOf, nearestRuin, sourceApproach, clearFallen } from '../helpers/game';
 import { seedWith } from '../helpers/worlds';
 
 /** 崩れた大橋のあるシード（どのシードに架かるかは世界の並びで変わるので、探す）。 */
@@ -235,6 +235,7 @@ describe('主の骸を火に送る', () => {
 describe('浄化した後', () => {
   test('住民が浄化した場所へ回収に行き、その場所の資材が減り、畑が作られる', () => {
     const g = newGame();
+    clearFallen(g);
     const site = nearestRuin(g);
     // 畑を置く余地を作る（場所のまわりの木と岩を、切り株も残さずに除く。廃墟はそのまま）。この場所は湖のそばで、木を除かないと畑の入る所がない。
     for (const p of g.world.props) if ((p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - site.x, p.y - site.y) < site.r * 1.6) { p.hidden = true; p.r = 0; }

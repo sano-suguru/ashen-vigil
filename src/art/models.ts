@@ -8,6 +8,7 @@ import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
+import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_STUB_VARIANTS, CARCASS_VARIANTS } from './fallen';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildPile, BUILD_PILE_VARIANTS } from './buildpile';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
@@ -16,6 +17,10 @@ import { herb, landmark, townmark, millWheel, ferryPier, ferryPierPart, wreck, s
 import { cathedral, cityWall, wallTower, cityGate, townhouse, marketHall, fountain, stall, sanctumWall, oratory, belltower, saint, ossuary, cryptGate, tomb, barricade as cityBarricade, gibbet, TOMB_VARIANTS, grandStair, colossus, colonnade, wayShrine, pyre, holyFireBowl, TOWNHOUSE_VARIANTS } from './holycity';
 
 export type ModelName =
+  | 'burnthouse'
+  | 'wreckcart'
+  | 'wallstub'
+  | 'deadstock'
   | 'chapel'
   | 'house'
   | 'storehouse'
@@ -119,6 +124,10 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   storehouse: 1,
   well: 1,
   farm: 5,
+  burnthouse: BURNT_HOUSE_VARIANTS,
+  wreckcart: 1,
+  wallstub: WALL_STUB_VARIANTS,
+  deadstock: CARCASS_VARIANTS,
   palisade: 4,
   palisade_gate: 3 + GATE_FRAMES * 2,
   stonewall: 3,
@@ -204,6 +213,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
     case 'chapel': return chapel(v);
+    case 'burnthouse': return burntHouse(v);
+    case 'wreckcart': return burntCart();
+    case 'wallstub': return wallStub(v);
+    case 'deadstock': return carcass(v);
     case 'cathedral': return cathedral();
     case 'citywall': return cityWall(v);
     case 'walltower': return wallTower(v);
