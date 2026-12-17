@@ -1492,13 +1492,22 @@ function pickAnimal(g: Game, r: Resident) {
 }
 
 /** 建物を建てる・直す時に立つ場所。 */
+/** 付け柵を建てる大工が、柵から輪の内へ歩ける所を探す遠さ。 */
+const ICE_WORK_REACH = 64;
+
 function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
     // 輪の内側から作業する（真ん中が深い水にかかる柵は、陸にかかる端の内から。World.fenceWorkSpot）。
     const s = g.settlement(b.sid)!;
+    const dx = b.x - s.x, dy = b.y - s.y, l = Math.hypot(dx, dy) || 1;
+    // 付け柵は水の上に立つので、輪の内へ順に見て、今の川の様子で歩ける所（岸の氷か陸）から建てる。
+    if (b.winter)
+      for (let d = FENCE_WORK; d <= ICE_WORK_REACH; d += CELL) {
+        const x = b.x - (dx / l) * d, y = b.y - (dy / l) * d;
+        if (!g.world.cellBlocks(g.world.cellOf(x, y))) return { x, y };
+      }
     const at = g.world.fenceWorkSpot(s.x, s.y, b.x, b.y, b.rot);
     if (at) return at;
-    const dx = b.x - s.x, dy = b.y - s.y, l = Math.hypot(dx, dy) || 1;
     return { x: b.x - (dx / l) * FENCE_WORK, y: b.y - (dy / l) * FENCE_WORK };
   }
   return { x: b.doorX, y: b.doorY };

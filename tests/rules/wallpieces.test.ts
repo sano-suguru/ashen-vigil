@@ -1,6 +1,6 @@
 // 坂に立つ柵・石壁・踏み台を、長さの向きに切って切れごとに地面に立てる（render/pieces.ts・art/models.ts の cutPiece）。
 import { describe, expect, test } from 'vitest';
-import { buildModel, pieceSpan, pieceRange, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS } from '../../src/art/models';
+import { buildModel, pieceSpan, pieceRange, pieceVariant, MODEL_VARIANTS, PIECE_BASES, PIECE_COUNTS, PIECE_LOOKS } from '../../src/art/models';
 import { pieceBase, wallPieces, ropeSplit, ropeSpans, stairParts, onWallZ, pieceAt, PIECE_RISE, ROPE_MIN } from '../../src/render/pieces';
 import { stairOf } from '../../src/game/watch';
 import type { Building } from '../../src/game/types';
@@ -54,7 +54,7 @@ describe('切れの模型', () => {
   test('切れの番号はどれも、元の模型の中の一切れになる', () => {
     const seen = new Set<number>();
     for (const base of PIECE_BASES)
-      for (let v = 0; v < 3; v++)
+      for (let v = 0; v < PIECE_LOOKS; v++)
         for (const n of [2, 3, 4, 8])
           for (let p = 0; p < n; p++) for (const tight of [false, true]) seen.add(pieceVariant(base, v, n, p, tight));
     expect(seen.size).toBe(MODEL_VARIANTS.wallpiece);

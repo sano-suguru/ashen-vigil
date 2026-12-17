@@ -817,6 +817,47 @@ function segGround(g: Game, s: Settlement, i: number, lv: number): ReturnType<Ga
   return g.world.fenceSeg(s.x, s.y, p.x, p.y, p.rot);
 }
 
+/** 付け柵の呼び名（建物の種類は柵のままで、冬の間だけ立つ物）。 */
+export const ICE_FENCE_NAME = '付け柵';
+
+/** 柵を立てない区画のうち、水の上の区画（冬に凍って渡れるようになる側。崖の側は除く）。今の輪の段の。 */
+export function waterSegs(g: Game, s: Settlement): number[] {
+  const lv = ringLv(s);
+  return (s.openSegs?.[lv] ?? []).filter((i) => { const p = g.ringPos(s, i, lv); return g.world.ground[g.world.cellOf(p.x, p.y)] === G_WATER; });
+}
+
+/** 水の上の区画のうち、付け柵がまだない所（建てている最中の物があれば、ないと数えない）。 */
+function iceGaps(g: Game, s: Settlement, own: Building[]): number[] {
+  const lv = ringLv(s), has = new Set(own.filter((b) => b.winter && wallLv(b, s) === lv).map((b) => b.ring));
+  return waterSegs(g, s).filter((i) => !has.has(i));
+}
+
+/** 水が凍っている間（岸が凍り始めた時から）に、付け柵の立っていない水の側があるか（そこが破れ目になる）。 */
+export function iceBreach(g: Game, s: Settlement): boolean {
+  const m = g.world.riverMode;
+  if (m !== 'icing' && m !== 'frozen') return false;
+  const lv = ringLv(s), stood = new Set(g.bOf(s).filter((b) => b.winter && b.progress >= 1 && isStanding(b) && wallLv(b, s) === lv).map((b) => b.ring));
+  return waterSegs(g, s).some((i) => !stood.has(i));
+}
+
+/**
+ * 付け柵を片付ける：全部が凍った後は、建て切れなかった付け柵をやめる（その冬は破れ目のまま）。
+ * 氷が解けたら、付け柵を取り払い、建っていた物の木材の半分を蔵に戻す（設計書 §55）。
+ */
+function tidyIceFences(g: Game, s: Settlement): void {
+  const m = g.world.riverMode;
+  if (m === 'icing') return;
+  const thaw = m !== 'frozen';
+  let gone = 0;
+  for (const b of g.bOf(s)) {
+    if (!b.winter || (!thaw && b.progress >= 1)) continue;
+    if (b.progress >= 1) s.stock.wood += Math.floor((BUILD_DEFS[b.type].cost.wood ?? 0) / 2);
+    g.removeBuilding(b);
+    gone++;
+  }
+  if (gone) g.navDirty = true;
+}
+
 /** 囲い足す区画の奥行き（家一軒が、隣との間と戸口の前の空きを入れて建つ奥行き）。 */
 const ANNEX_DEPTH = 95;
 /** 一度に囲い足す土台の区画の数（家二、三軒が並ぶ幅）。 */
@@ -975,7 +1016,7 @@ export function afterHarvest(g: Game, b: Building): void {
   if (b.evict) clearFarm(g, b, '刈り入れを済ませた畑を取り払い、新しい柵を通す。');
 }
 
-export type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step'; why: string };
+export type Wish = { t: BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step' | 'icefence'; why: string };
 
 /** 住民が次に建てたい物と、その理由（建てたい順）。chooseConstruction が建て、掲示板が理由を出す（§5）。 */
 export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]; fences: Building[] } {
@@ -991,6 +1032,8 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const ring = ringComplete(g, s);
   const wants: Wish[] = [];
   const want = (t: Wish['t'], why: string) => wants.push({ t, why });
+  // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
+  if (g.world.riverMode === 'icing' && iceGaps(g, s, own).length) want('icefence', '凍り始めた川の側に付け柵を立てる');
   // 鍛冶場は、打つ鉄が蓄えにあれば建てる。騎士のいる集落は、騎士の武具を打つので鉄がなくても建てる（騎士が鉄を取りに行く）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
@@ -1055,7 +1098,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
   const counts = new Map<string, { n: number; stuck: boolean }>();
   for (const b of own) {
     if (b.progress >= 1 && !b.upgrade) continue;
-    const name = b.upgrade ? planName(g, s, 'smithy') : BUILD_DEFS[b.type].name;
+    const name = b.upgrade ? planName(g, s, 'smithy') : b.winter ? ICE_FENCE_NAME : BUILD_DEFS[b.type].name;
     const c = counts.get(name) ?? { n: 0, stuck: false };
     c.n++;
     if (!b.upgrade && !b.supplied && !canAfford(g, s, b.type)) c.stuck = true;
@@ -1067,7 +1110,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
   const seen = new Set<BuildingType>();
   const keyOf = failKey(g, s, own);
   for (const { t, why } of wishes(g, s, own).wants) {
-    const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t;
+    const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t === 'icefence' ? 'palisade' : t;
     if (seen.has(type) || (t === 'smithyup' ? smithyBusy(g, s) : buildBlocker(g, s, type))) continue;
     // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
     if (g.planFailDay === g.clock.day && g.planFail.get(keyOf(t)) === g.clock.day) continue;
@@ -1076,8 +1119,9 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     const forging = t === 'smithyup' && heroForging(g, s);
     const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
     const reserved = t === 'smithyup' && !forging && canAfford(g, s, 'smithy');
-    if (can) ready.push(`${planName(g, s, type)} ― ${why}`);
-    else wait.push(`${planName(g, s, type)} ― ${why}${forging ? '（炉が空くのを待っている）' : reserved ? '（先に打つ武具の鉄を残している）' : '（資材を待っている）'}`);
+    const name = t === 'icefence' ? ICE_FENCE_NAME : planName(g, s, type);
+    if (can) ready.push(`${name} ― ${why}`);
+    else wait.push(`${name} ― ${why}${forging ? '（炉が空くのを待っている）' : reserved ? '（先に打つ武具の鉄を残している）' : '（資材を待っている）'}`);
   }
   const next = [...ready, ...wait].slice(0, 3);
   // 資材を待っている計画があると、大工はそれが済むまで新しい物に手を付けない（chooseConstruction の waiting）。
@@ -1123,6 +1167,7 @@ const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy'
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 聖都の建物は骨組みのとおりで、建て足さない。
   if (s.holy) return null;
+  tidyIceFences(g, s);
   growRing(g, s);
   tidySteps(g, s);
   const own = g.bOf(s);
@@ -1163,6 +1208,14 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       }
       g.planFail.set(key, day);
       continue;
+    }
+    if (t === 'icefence') {
+      if (!canAfford(g, s, 'palisade')) continue;
+      const i = iceGaps(g, s, own)[0], lv = ringLv(s), p = g.ringPos(s, i, lv);
+      const b = g.addBuilding(s, 'palisade', p.x, p.y, p.rot, false, i);
+      b.ringLv = lv;
+      b.winter = true;
+      return b;
     }
     if (t === 'housefire') {
       if (!canAfford(g, s, 'brazier')) continue;

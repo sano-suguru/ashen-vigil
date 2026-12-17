@@ -263,7 +263,8 @@ export function guardValue(r: Resident | undefined, gear?: { sword: number; armo
 /** 集落の守りの強さ（数字の襲撃で使う）。 */
 export function defenseOf(g: Game, s: Settlement): number {
   const own = g.bOf(s);
-  const ring = Village.ringComplete(g, s);
+  // 水が凍っている間、付け柵の立っていない水の側は破れ目（輪が閉じていないのと同じ。設計書 §55）。
+  const ring = Village.ringComplete(g, s) && !Village.iceBreach(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
   // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
