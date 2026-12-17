@@ -385,7 +385,37 @@ describe('冬の付け柵（設計書 §55）', () => {
     g.world.setRiverMode('normal');
   });
 
-  test('柵を立てていない村は、付け柵を立てない', () => {
+  test('建てかけの付け柵をほかの建てかけより先に続け、木材が一つ分なら払えるまで次の付け柵を計画しない', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    const house = g.addBuilding(s, 'house', s.x, s.y + 400, 0, false);
+    house.supplied = true;
+    s.stock.wood = 4;
+    const first = Village.chooseConstruction(g, s)!;
+    expect(first.winter).toBe(true);
+    // まだ払っていない付け柵があるうちは、二つ目を計画せず、その付け柵へ戻る。
+    expect(Village.chooseConstruction(g, s)).toBe(first);
+    expect(ice(g, s)).toHaveLength(1);
+    first.supplied = true;
+    s.stock.wood = 0;
+    // 払った付け柵は、払った家より先に続ける。
+    expect(Village.chooseConstruction(g, s)).toBe(first);
+    g.removeBuilding(house);
+    g.world.setRiverMode('normal');
+  });
+
+  test('解けて取り払った付け柵は、昔の景色の記録に残さない', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    const n = g.gone.length;
+    g.world.setRiverMode('normal');
+    Village.tidyIceFences(g, s);
+    expect(ice(g, s)).toEqual([]);
+    expect(g.gone.length).toBe(n);
+  });
+
+    test('柵を立てていない村は、付け柵を立てない', () => {
     const { g, s } = setup();
     for (const b of g.bOf(s).filter((b) => isWall(b.type))) g.removeBuilding(b);
     g.world.setRiverMode('icing');

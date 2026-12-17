@@ -4,9 +4,11 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK } from './constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
 import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
-import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
+import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_FREE as N_FREE_, G_WATER as G_WATER_, G_FORD, G_BRIDGE } from '../world/world';
+/** 付け柵の大工の立つ所と、水の上の区画を、建てる物を選ぶたびに探すので手元に写す（AGENTS.md）。 */
+const FENCE_WORK = FENCE_WORK_, N_FREE = N_FREE_, G_WATER = G_WATER_;
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
 import * as Gate from './gate';
@@ -291,7 +293,8 @@ const STEP_CAP = [1, 2, 3];
 function stepFences(s: Settlement, own: Building[]): Building[] {
   const list: Building[] = [];
   for (const b of own) {
-    if (b.type !== 'palisade' || !(b.struckNights ?? 0) || b.progress < 1 || b.broken || b.plug || wallLv(b, s) !== ringLv(s)) continue;
+    // 付け柵（凍った水の上。春に取り払う）には据えない。
+    if (b.type !== 'palisade' || b.winter || !(b.struckNights ?? 0) || b.progress < 1 || b.broken || b.plug || wallLv(b, s) !== ringLv(s)) continue;
     if (own.some((o) => o.type === 'fencestep' && o.fence === b.id)) continue;
     list.push(b);
   }
@@ -834,7 +837,9 @@ export function iceWorkSpot(g: Game, s: Settlement, x: number, y: number): { x: 
   const dx = x - s.x, dy = y - s.y, l = Math.hypot(dx, dy) || 1;
   for (let d = FENCE_WORK; d <= ICE_WORK_REACH; d += CELL) {
     const px = x - (dx / l) * d, py = y - (dy / l) * d;
-    if (!g.world.cellBlocks(g.world.cellOf(px, py))) return { x: px, y: py };
+    const k = g.world.cellOf(px, py);
+    // 岸の氷か陸で、建物・柵の立っていない所。
+    if (!g.world.cellBlocks(k) && g.world.nav[k] === N_FREE) return { x: px, y: py };
   }
   return null;
 }
@@ -938,7 +943,8 @@ export function growRing(g: Game, s: Settlement): void {
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     for (const b of g.bOf(s)) {
-      if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
+      // 付け柵は、解けた時に取り払う（凍っている間に囲い足しが閉じても、冬の守りを外さない）。
+      if (!isWall(b.type) || b.winter || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
       const c = BUILD_DEFS[b.type].cost;
@@ -1213,7 +1219,13 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
   // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
-  if (wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
+  // 建てかけの付け柵を続け、払えていない付け柵があるうちは次を計画しない（木材一つ分で二つ計画すると、払えない方が大工を止める）。
+  if (g.world.riverMode === 'icing') {
+    const unpaid = own.find((b) => b.winter && b.progress < 1 && !b.supplied);
+    const going = own.find((b) => b.winter && b.progress < 1 && b.supplied) ?? (unpaid && canAfford(g, s, 'palisade') ? unpaid : undefined);
+    if (going) return going;
+    if (!unpaid && wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
+  }
   // すでに計画済みのもの（増築中の鍛冶場を含む）。
   const started = own.find((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))));
   if (started) return started;

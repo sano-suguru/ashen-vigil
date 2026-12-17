@@ -855,7 +855,8 @@ export class Game {
   removeBuilding(b: Building): void {
     this.buildings = this.buildings.filter((o) => o !== b);
     // 世界の一日目より後に、建ち上がっていた物を取り払った時だけ、昔の景色のために残す。
-    if (b.progress >= 1 && this.clock.day > 1) {
+    // 冬の付け柵は毎年の春に取り払う物なので残さない（昔の景色の記録を、毎年の付け柵で押し出さない）。
+    if (b.progress >= 1 && this.clock.day > 1 && !b.winter) {
       const day = this.clock.day;
       this.gone = this.gone.filter((o) => o.goneDay! > day - GONE_KEEP_YEARS * AGE_DAYS);
       this.gone.push({ ...b, occupants: [], goneDay: day });
