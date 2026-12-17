@@ -8,6 +8,7 @@ import { gateOut, onRing, guardPosts, patrolSpot, DITCH_OUT, POST_R, EX_STAKE, E
 import { findPath } from '../../src/world/nav';
 import { REACH_R } from '../../src/game/miasma';
 import { spawnSpot } from '../../src/game/undead';
+import { roomFor } from '../../src/game/settlement';
 import { newGame, standSpot, teleport, run } from '../helpers/game';
 
 /** 処刑場の丘のある世界（シード 2・3。門と切れ目の向きが違う）。 */
@@ -158,5 +159,13 @@ describe('柵の外に立てる物', () => {
     const out = g.world.props.filter((p) => p.kind === 'execution' && (p.variant === EX_STAKE || p.variant === EX_PILLORY) && Math.hypot(p.x - s.x, p.y - s.y) < s.r + 200);
     expect(out.length).toBeGreaterThan(0);
     for (const p of out) expect(g.world.waterEdge(p.x, p.y)).toBeGreaterThan(14);
+  });
+});
+
+describe('浄めた後', () => {
+  test.each(SEEDS)('浄めた処刑場の丘の上には、新しい集落を開かない（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    s.purified = true;
+    expect(roomFor(g, s.x + 100, s.y)).toBe(false);
   });
 });

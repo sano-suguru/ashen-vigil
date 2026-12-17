@@ -556,7 +556,8 @@ export function roomFor(g: Game, x: number, y: number): boolean {
   // 聖都のまわりの人の土地には、新しい集落を開かない（寄りかかって暮らす村は、世界の始まりに寄せた二つだけ。§34）。
   if (g.world.nearHoly(x, y, HOLY_LAND)) return false;
   for (const st of g.world.sites) {
-    if (st.purified) continue;
+    // 処刑場の丘は、浄めた後も柵と堀と盛り土の丘が残るので、その上には集落を開かない（設計書 §60）。
+    if (st.purified && !st.enclosure) continue;
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
     if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }
