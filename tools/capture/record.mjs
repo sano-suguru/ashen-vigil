@@ -8,7 +8,7 @@ import { analyze, evaluate, fileInfo } from './verify.mjs';
 import { cached, createTake, finishTake, hash, sourceVersion, writeJson } from './files.mjs';
 import { summarize } from './plan.mjs';
 
-function encoder(path, { width, height, format, fps, crf }, preview) {
+function encoder(path, { width, height, format, fps, crf }, preview, signal) {
   const input = format === 'rgba'
     ? ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${width}x${height}`, '-framerate', String(fps), '-i', 'pipe:0', '-vf', 'vflip']
     : ['-f', 'image2pipe', '-framerate', String(fps), '-c:v', format === 'jpeg' ? 'mjpeg' : 'png', '-i', 'pipe:0'];
@@ -16,7 +16,7 @@ function encoder(path, { width, height, format, fps, crf }, preview) {
     '-nostdin', '-v', 'error', '-xerror', ...input, '-an', '-c:v', 'libx264',
     '-threads', '3', '-preset', preview ? 'veryfast' : 'medium', '-crf', String(crf),
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
-  ], { stdio: ['pipe', 'ignore', 'pipe'] });
+  ], { stdio: ['pipe', 'ignore', 'pipe'], signal, killSignal: 'SIGKILL' });
   let error = '';
   ff.stderr.setEncoding('utf8').on('data', chunk => { error = (error + chunk).slice(-4000); });
   const done = once(ff, 'close').catch(e => { error = e.message; return [-1]; });
@@ -117,7 +117,7 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
   const take = { ...createTake(kind), source: rt.version, platform, key, recipe, plan, output, expect, range, focus, replayOf, expectedDigest,
     files: [], frames: [], timing: startTiming() };
   const { dir, timing } = take;
-  const movie = video ? encoder(join(dir, 'clip.mp4'), output, kind === 'preview') : null;
+  const movie = video ? encoder(join(dir, 'clip.mp4'), output, kind === 'preview', rt.signal) : null;
   let overlay, closed = false;
   try {
     await rt.configure(output);
@@ -146,7 +146,10 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     timing.advanceMs += end.advanceMs;
     timing.steps += end.steps;
     take.digest = await rt.call('digest');
-    take.events = (await rt.call('events')).filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
+    const events = await rt.call('events');
+    // 区間より前に成立した分も数え、同じ時刻の二体への命中などを版が変わっても取り違えない。
+    if (focus) take.priorOccurrences = events.filter(e => !e.abstract && !e.setup && e.type === focus.type && e.tick < plan.startTick).length;
+    take.events = events.filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
     take.validation = evaluate(take, await inspectMedia(take, rt.signal));
     if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');
     timing.totalMs = performance.now() - start;

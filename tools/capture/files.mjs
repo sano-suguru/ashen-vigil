@@ -1,6 +1,6 @@
 // 再生条件と素材を分ける。同じ条件の再撮影も新しいディレクトリに入れ、成功してから索引に載せる。
 import { createHash, randomBytes } from 'node:crypto';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 
 export const root = resolve(import.meta.dirname, '../..');
@@ -17,11 +17,11 @@ export function object(value, label) {
 
 // 配列は要素を差し替える。null は元の設定を外す指定（day と season の切り替えなど）。
 export function merge(base, patch) {
-  const result = { ...base };
+  const result = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
   for (const [key, v] of Object.entries(object(patch, '変更内容'))) {
     if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error(`変更できない項目です。 ${key}`);
     if (v === null) delete result[key];
-    else if (typeof v === 'object' && !Array.isArray(v)) result[key] = merge(result[key] ?? {}, v);
+    else if (typeof v === 'object' && !Array.isArray(v)) result[key] = merge(result[key], v);
     else result[key] = v;
   }
   return result;
@@ -72,8 +72,8 @@ export function json(path) {
 }
 
 export function writeJson(path, data) {
-  const temp = path + '.' + randomBytes(5).toString('hex') + '.tmp';
-  writeFileSync(temp, JSON.stringify(data, null, 2) + '\n');
+  const temp = join(dirname(path), '.' + randomBytes(10).toString('hex') + '.tmp');
+  writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
   renameSync(temp, path);
 }
 
@@ -98,6 +98,7 @@ export function scenes() {
 
 export function saveFile(name) {
   const file = checkedName(name) + '.json';
+  if (Buffer.byteLength(file) > 255) throw new Error('保存名は UTF-8 で250バイト以内にしてください（.json を含めて255バイトまで）。');
   const dir = join(out, 'saved');
   mkdirSync(dir, { recursive: true });
   return join(dir, file);

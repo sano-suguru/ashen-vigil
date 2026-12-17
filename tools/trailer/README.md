@@ -19,6 +19,7 @@ bash tools/trailer/make.sh
 - 本番では `out/sources.json` に場面ごとの撮影 ID が記録されます。連番の実体は `tools/capture/out/frames/撮影ID/` の下です。冒頭は `0000.png` で、`manifest.json` に出来事と撮影条件があります。保存先を `CAPTURE_OUT` で変える時は、撮影と編集の双方で同じ場所を指定します。相対パスなら、同じディレクトリから実行します。
 - `node tools/trailer/capture.mjs clash archer` のように絞れます。世界のシードは `SEED` で指定できます。変更したときは全場面を撮ります。シードが異なる素材は混ざりません。
 - 以前の素材は消えません。失敗した場面の索引は空になるため、撮り直してから組みます。以前の `out/frames/場面名` だけがある環境でも、新しい索引がなければその連番を読めます。
+- 字幕は撮影ごとに `out/captions/set-…/` に保存されます。`out/captions.json` がなければ移行前の字幕が使われます。撮影が中断したら `node tools/trailer/capture.mjs captions` で一式を撮り直してください。
 - `bash tools/trailer/make.sh x` で一方の版だけ作れます。完成ファイルは `tools/trailer/out/lychgate-trailer-{steam,x}.mp4` です。
 
 ## 変更する場所

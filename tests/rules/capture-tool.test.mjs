@@ -96,6 +96,14 @@ describe('撮影命令', () => {
     expect(scenes().map(s => s.name)).toEqual(expect.arrayContaining(['holy', 'clash', 'parry', 'winter-raid', 'grave']));
   });
 
+  it('場所を門から世界座標に替えた後も、片方の座標だけを変更できる', () => {
+    const src = sceneOf('parry');
+    const moved = merge(src, { place: { x: 5500, y: 3400 } });
+    expect(moved.place).toEqual({ x: 5500, y: 3400 });
+    expect(merge(moved, { place: { y: 3410 } }).place).toEqual({ x: 5500, y: 3410 });
+    expect(src.place).toBe('gate');
+  });
+
   it('試した設定をそのまま読み込める。下見の昼の光は画像付きのときに指定する', () => {
     for (const name of ['samples', 'scout']) {
       const { request } = parse(['batch', `tools/capture/examples/${name}.json`]);
@@ -326,6 +334,19 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...exact, frames: skipped }, [stat, stat]).ok).toBe(false);
   });
 
+  it('同じ時刻に同じ種類の出来事があっても、相手や指定した順が異なる場合は採用しない', () => {
+    const focus = { type: 'hit', tick: 60, target: 22, actor: 8, step: 2 };
+    const other = { ...focus, target: 21 };
+    const take = { ...base, focus, frames: [{ ...frame, index: 0, tick: 60, time: 1 }],
+      range: { event: 'hit', occurrence: 2 }, priorOccurrences: 0 };
+    for (const events of [[other], [focus, other], [other, { ...focus, actor: 4 }], [other, { ...focus, step: 1 }]]) {
+      expect(evaluate({ ...take, events }, [stat]).ok).toBe(false);
+      expect(sheetFrames({ ...take, events })[0].focus).toBe(false);
+    }
+    expect(evaluate({ ...take, events: [other, focus] }, [stat]).ok).toBe(true);
+    expect(evaluate({ ...take, priorOccurrences: 1, events: [focus] }, [stat]).ok).toBe(true);
+  });
+
   it('題字はフェード中の黒を許し、ロゴが出る時刻の黒・白を失敗にする', () => {
     const title = { ...base, recipe: { scene: { preset: 'title' } } };
     const black = { ...stat, mean: 4, min: 4, max: 4, contrast: 0 };
@@ -352,14 +373,20 @@ describe('画面と映像の検査', () => {
   });
 });
 
+function trailerWith(api) {
+  const root = mkdtempSync(join(path, 'studio-')), dir = join(root, 'trailer');
+  mkdirSync(join(dir, 'out'), { recursive: true });
+  mkdirSync(join(root, 'capture'));
+  for (const name of ['capture.mjs', 'captions.mjs', 'edits.json']) copyFileSync(join('tools/trailer', name), join(dir, name));
+  copyFileSync('tools/capture/files.mjs', join(root, 'capture/files.mjs'));
+  writeFileSync(join(root, 'capture/api.mjs'), api);
+  return dir;
+}
+
 it('告知映像の撮影が起動前に止まっても、依頼した全場面の旧素材が編集に混ざらない', () => {
   // ブラウザの起動だけ失敗させる。実際の索引には触れない。
-  const dir = join(path, 'trailer'), file = join(dir, 'out', 'sources.json');
-  mkdirSync(join(dir, 'out'), { recursive: true });
-  mkdirSync(join(path, 'capture'));
-  for (const name of ['capture.mjs', 'captions.mjs', 'edits.json']) copyFileSync(join('tools/trailer', name), join(dir, name));
-  copyFileSync('tools/capture/files.mjs', join(path, 'capture/files.mjs'));
-  writeFileSync(join(path, 'capture/api.mjs'), 'export class Studio { static open() { throw new Error("起動を中断") } }');
+  const dir = trailerWith('export class Studio { static open() { throw new Error("起動を中断") } }');
+  const file = join(dir, 'out', 'sources.json');
   const interrupt = (...args) => {
     const r = spawnSync(process.execPath, [join(dir, 'capture.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, SEED: '12345' } });
     expect(r.status).toBe(1);
@@ -368,11 +395,74 @@ it('告知映像の撮影が起動前に止まっても、依頼した全場面�
   const old = { version: 1, seed: 12345, shots: { holy: 'a', gallows: 'b', clash: 'c' } };
   interrupt('captions');
   expect(existsSync(file)).toBe(false);
+  expect(json(join(dir, 'out', 'captions.json')).dir).toBeNull();
   writeJson(file, old);
   interrupt('--preview', 'clash');
   expect(json(file)).toEqual(old);
   interrupt('gallows', 'clash');
   expect(json(file).shots).toEqual({ holy: 'a', gallows: null, clash: null });
+});
+
+it('誤った SEED で本番の索引を失わない。0 はシードとして使える', () => {
+  const dir = trailerWith('export class Studio { static open() { throw new Error("起動を中断") } }');
+  const file = join(dir, 'out', 'sources.json');
+  const old = { version: 1, seed: 0, shots: { holy: 'a', clash: 'b' } };
+  writeJson(file, old);
+  const capture = seed => spawnSync(process.execPath, [join(dir, 'capture.mjs'), 'clash'],
+    { encoding: 'utf8', env: { ...process.env, SEED: seed } });
+  for (const seed of ['abc', '4294967296', ' ']) {
+    expect(capture(seed).stderr).toContain('SEED');
+    expect(json(file)).toEqual(old);
+  }
+  expect(capture('0').stderr).toContain('起動を中断');
+  expect(json(file)).toEqual({ version: 1, seed: 0, shots: { holy: 'a', clash: null } });
+});
+
+it('字幕は一式が揃ってから編集に渡す。途中で止まっても移行前の字幕と混ざらない', () => {
+  const dir = trailerWith(`
+    import { writeFileSync } from 'node:fs';
+    const page = {
+      setViewportSize() {}, addStyleTag() { return { evaluate() {} }; }, evaluate() {},
+      screenshot({ path }) {
+        writeFileSync(path, '"新"');
+        if (process.env.INTERRUPT === '1') throw new Error('一枚目で中断');
+      },
+    };
+    export class Studio { static open() { return { runtime: { page, check() {} }, close() {} }; } }
+  `);
+  const out = join(dir, 'out'), index = join(out, 'captions.json'), legacy = join(out, 'captions', '0.png');
+  mkdirSync(join(out, 'captions'));
+  writeJson(legacy, '旧');
+  const capture = (interrupt, ...args) => spawnSync(process.execPath, [join(dir, 'capture.mjs'), 'captions', ...args],
+    { encoding: 'utf8', env: { ...process.env, INTERRUPT: interrupt ? '1' : '0' } });
+  expect(capture(true).stderr).toContain('一枚目で中断');
+  expect(json(legacy)).toBe('旧');
+  expect(json(index).dir).toBeNull();
+  expect(capture(false).status).toBe(0);
+  const published = json(index);
+  expect(json(join(out, 'captions', published.dir, '1.png'))).toBe('新');
+  expect(capture(true, '--preview').status).toBe(1);
+  expect(json(index)).toEqual(published);
+  expect(json(legacy)).toBe('旧');
+});
+
+it('日本語80文字の保存名も使え、拡張子まで含めて255バイトを超える保存名は断る', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { checkedName, history, json, saveFile, writeJson } from './tools/capture/files.mjs';
+    const scene = '𠮷'.repeat(63);
+    assert.equal(checkedName(scene), scene);
+    const data = { version: 1, recipe: { scene: { name: scene } } };
+    for (const name of ['夜'.repeat(80), '𠮷'.repeat(62) + 'ab']) {
+      const file = saveFile(name);
+      writeJson(file, data);
+      assert.deepEqual(json(file), data);
+    }
+    assert.throws(() => saveFile(scene), /255/);
+    assert.equal(history({ kind: 'saved', scene }).entries.length, 2);
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'long-names') } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
 });
 
 it('保存先を分離し、キャッシュ破損・変更時は再利用しない。整理できる対象は指定した試写だけ', () => {
@@ -426,6 +516,37 @@ it('保存先を分離し、キャッシュ破損・変更時は再利用しな�
   expect(r.status).toBe(0);
   expect(existsSync(join(path, 'render'))).toBe(true);
   expect(hash({ b: 1, a: 2 })).toBe(hash({ a: 2, b: 1 }));
+});
+
+it.skipIf(process.platform === 'win32')('符号化が応答しない時は撮影環境の終了で子プロセスも終了する', () => {
+  const dir = mkdtempSync(join(path, 'encoder-'));
+  // 映像の入力を消費しない代役。古い実装が待ち続ける場合も2秒で終わらせる。
+  writeFileSync(join(dir, 'ffmpeg'), [
+    '#!/usr/bin/env node',
+    "const fs = require('node:fs'), at = process.env.CAPTURE_OUT;",
+    "fs.writeFileSync(at + '/started', '');",
+    "setTimeout(() => fs.writeFileSync(at + '/leaked', ''), 2000);",
+  ].join('\n'), { mode: 0o700 });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { existsSync } from 'node:fs';
+    import { setTimeout as wait } from 'node:timers/promises';
+    import { record } from './tools/capture/record.mjs';
+    const cancel = new AbortController();
+    const rt = {
+      signal: cancel.signal, moviePlatform: () => ({}), check() {},
+      pixels: { read: () => ({ meta: { tick: 0 }, image: Buffer.alloc(4 * 1024 * 1024) }) },
+      async configure() {
+        while (!existsSync(process.env.CAPTURE_OUT + '/started')) await wait(10);
+        setTimeout(() => cancel.abort(), 50);
+      },
+    };
+    await record(rt, { kind: 'render', plan: { samples: [0] }, output: { format: 'rgba' } })
+      .then(() => process.exitCode = 1, () => {});
+  `], { encoding: 'utf8', timeout: 15000, env: { ...process.env, PATH: dir + ':' + process.env.PATH, CAPTURE_OUT: dir } });
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(0);
+  expect(existsSync(join(dir, 'started'))).toBe(true);
+  expect(existsSync(join(dir, 'leaked'))).toBe(false);
 });
 
 it('村の写しは版・ブラウザ・成長日を区別し、壊れた時は使わず、件数に上限がある', () => {

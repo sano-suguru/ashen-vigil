@@ -9,7 +9,7 @@ const idleMs = Number(process.env.CAPTURE_IDLE_MS || 3600000);
 const server = createServer(handle);
 
 function details(stale = false) {
-  return { success: true, running: true, pid: process.pid, busy, stale, healthy: !!studio?.runtime.healthy, ...last };
+  return { success: true, running: true, pid: process.pid, timeoutMs: maxMs, idleMs, busy, stale, healthy: !!studio?.runtime.healthy, ...last };
 }
 
 async function stop() {
@@ -93,6 +93,8 @@ async function handle(req, res) {
     }
     const command = JSON.parse(Buffer.concat(data).toString());
     if (!command?.cmd) throw new Error('cmd を指定してください');
+    res.setHeader('x-capture-timeout-ms', maxMs);
+    res.flushHeaders();
     res.end(JSON.stringify(await execute(validate(command))));
   } catch (e) {
     res.end(JSON.stringify({ success: false, error: e.message }));

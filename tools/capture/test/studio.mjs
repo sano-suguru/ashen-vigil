@@ -47,6 +47,7 @@ try {
   assert.equal((await cli(['status'])).running, false);
   const first = await cli(['start']);
   assert.equal(first.healthy, true);
+  assert.equal(first.timeoutMs, +env.CAPTURE_TIMEOUT_MS);
   assert.equal((await cli(['start'])).pid, first.pid);
 
   assert.ok((await cli(['catalog'])).enemies.includes('zombie'));

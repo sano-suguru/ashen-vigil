@@ -63,3 +63,4 @@ npm run -s capture -- batch tools/capture/examples/samples.json
 - [命令と再現の範囲](REFERENCE.md) に、Node API、探索、時間、検査、キャッシュ、復旧、計測の手順があります。`capture help` と `capture help compare` は起動前にも使えます。`capture catalog` で今のゲームで使える敵・職業・装備・出来事を調べられます。
 - [計測と実写結果](RESULTS.md) に、比較条件と確認した制約があります。
 - [予告編](../trailer/README.md) に既存の連番、字幕、音、編集の手順があります。
+- [撮影機能を直すときの手引き](MAINTAINING.md) に、担当するファイルと、ゲームを拡張した後に確認する項目があります。

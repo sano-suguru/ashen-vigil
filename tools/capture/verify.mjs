@@ -9,8 +9,12 @@ import { ticks } from './plan.mjs';
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
 // 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
-export function focusIndex({ focus, events, frames }) {
-  if (!focus || !events.some(e => !e.setup && !e.abstract && e.type === focus.type && e.tick === focus.tick)) return -1;
+export function focusIndex({ focus, events, frames, range, priorOccurrences }) {
+  if (!focus) return -1;
+  const same = e => e?.tick === focus.tick &&
+    ['actor', 'target', 'sid', 'kind', 'step', 'count', 'kills'].every(k => focus[k] == null || focus[k] === e[k]);
+  const matches = events.filter(e => !e.setup && !e.abstract && e.type === focus.type);
+  if (priorOccurrences == null ? !matches.some(same) : !same(matches[(range?.occurrence ?? 1) - 1 - priorOccurrences])) return -1;
   return frames.findIndex(f => f.tick === focus.tick);
 }
 
@@ -113,7 +117,7 @@ export function evaluate(take, stats) {
   }
   const distinct = events.filter(e => !e.abstract && !e.setup);
   if (take.focus && focusIndex(take) < 0) {
-    add(errors, `指定の tick ${take.focus.tick} に ${take.focus.type} が写っていません。find で時刻を調べ直してください`);
+    add(errors, `指定の tick ${take.focus.tick} に ${take.focus.type} が写っていません。find で時刻や何回目か、対象を調べ直してください`);
   }
   for (const name of expect.events ?? []) {
     if (name === take.focus?.type) continue;

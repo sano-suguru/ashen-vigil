@@ -39,6 +39,17 @@ LUTS = {k: (lut(v[0], v[1]), v[2]) if v else None for k, v in GRADE.items()}
 _cache = {}
 
 
+def caption_dir():
+    folder = OUT / 'captions'
+    path = OUT / 'captions.json'
+    if not path.exists():
+        return folder  # 移行前の字幕
+    data = json.loads(path.read_text())
+    if data.get('version') != 1 or not re.fullmatch(r'set-[a-zA-Z0-9]+', data.get('dir') or ''):
+        sys.exit('字幕がそろっていない。capture.mjs captions で撮り直す。')
+    return folder / data['dir']
+
+
 def sources(clips):
     """新しい索引があれば、その中の検査済みの本番素材だけを使う。移行前の連番も単独で利用可。"""
     path = OUT / 'sources.json'
@@ -130,6 +141,7 @@ def clamp01(x):
 def main(version):
     ed = json.loads((HERE / 'edits.json').read_text())[version]
     clips = ed['clips']
+    captions = caption_dir() if any('cap' in c for c in clips) else None
     global _vignette
     _vignette = vignette() if sources(clips) else None
     t0 = 0.0
@@ -149,7 +161,7 @@ def main(version):
     caps = {}
     for c in clips:
         if 'cap' in c and c['cap'] not in caps:
-            caps[c['cap']] = np.asarray(Image.open(OUT / 'captions' / f"{c['cap']}.png").convert('RGBA'), dtype=np.float32) / 255
+            caps[c['cap']] = np.asarray(Image.open(captions / f"{c['cap']}.png").convert('RGBA'), dtype=np.float32) / 255
     # 字幕の下の暗い帯（雪の白の上でも読めるように）。
     yy = np.arange(H, dtype=np.float32)
     band = np.clip((yy - (H - 330)) / 330, 0, 1) ** 1.2 * 0.78
