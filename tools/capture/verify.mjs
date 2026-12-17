@@ -97,7 +97,7 @@ export function evaluate(take, stats) {
     if (f.heroVisible && stat.heroContrast < 8) warn('主人公の付近の明暗差が小さく、背景と重なって見える可能性があります');
     if (f.heroVisible && screen.occlusion === 'possible') {
       const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
-      (expect.unobstructed ? error : warn)('主人公の手前に建物か木がある可能性があります' + detail);
+      (expect.unobstructed ? error : warn)('主人公の手前に建物か木、柵などがある可能性があります' + detail);
     }
     if (expect.unobstructed && !f.heroVisible) error('主人公が画面外にいます');
     if (expect.heroVisible != null && expect.heroVisible !== f.heroVisible) error('主人公の投影位置が期待と違います。target や frame を確認してください');

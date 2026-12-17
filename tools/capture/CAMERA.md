@@ -47,10 +47,21 @@ npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnai
 - 種類を省略すると各種類から順に候補が返されます。村は建物の多い順、橋と街道は野の穢れが濃い順、群れは敵の多い順です。
 - `--limit` はシードごとの件数で1〜200、既定は20、画像付きは8です。`--offset` で先頭から指定件数を飛ばせます。`--seeds` は20個まで、比較画像は全シード合計64枚までです。別シードや複数シードでは場面の開始時点が調べられます。
 - `places[]` の `seed`、`id`、`name`、`x,y`、広さの目安 `r`、地形 `biome`、野の穢れ `wild` を読みます。集落には `sid` と発展の段階 `stage`（1〜4、滅亡は0）、`stageName` が付きます。
+- `survey --kind special` で処刑場の丘（`special: "gallows"`）が見つかると、正面の門と裏手の切れ目の ID と座標が `entrances.gate` と `entrances.breach` に入ります。`site:番号` で中央、`site:番号:gate` や `site:番号:breach` で入口を狙います。別のシードに移ったら ID を調べ直します。
 - `buildings` は完成して壊れていない建物数、`types` はその種類、`residents` は生きている住民数です。集落では所属で数え、それ以外は半径 `max(r,140)` 以内を数えます。`enemies` はどの場所でも同じ半径内の生きた敵数です。
 - `--thumbnails` では `places[].candidate` を `pick` に渡すと、その位置の固定カメラが復元されます。被写体の指定には同じ世界の `places[].id` を使います。群れの ID は移動する一体の `enemy:番号` です。場所を固定するには `x,y` を使います。
 - 最初の世界が暗い場合は `--thumbnails --light noon` で昼の光を当てて下見します。時計を進めず、候補ごとに描画の条件だけを記録します。省略した場合は現在の光で撮ります。
 - カメラを動かしても主人公の位置は変わりません。遠い村の住民を一人ずつ動かすには、場面の `place` で主人公も近くに置きます。
+
+### 丘の中央、正門、裏手を同じ時点で比べる
+
+シード2で見つかった `site:39` を4方向から見ます。場面に付いた移動キーを `--keys '[]'` で外すと、各地点を中心に固定できます。
+
+```bash
+npm run -s capture -- load gallows --seed 2
+npm run -s capture -- survey --kind special --limit 200
+npm run -s capture -- compare --time 0 --angles '[22.5,112.5,202.5,292.5]' --keys '[]' --variants '[{"camera":{"target":"site:39","frame":0.054}},{"camera":{"target":"site:39:gate","frame":0.133}},{"camera":{"target":"site:39:breach","frame":0.133}}]'
+```
 
 ## カメラの指定
 
@@ -180,5 +191,5 @@ npm run -s capture -- compare --time 1.2 --frame 0.135 --angle 200 --variants '[
 - `inspect --visible --limit 6` で `actors` と `buildings` をそれぞれ最大6件取得します。既定は12件、上限は200件です。主人公は `hero` に分かれます。`inspect --target building:1` のように単体を指定すれば、画面外でも `subject` で確認できます。集団名や配列はカメラ専用です。
 - `screen.x,y` は画素、`u,v` は左上からの割合です。`inFrame` は中心点、`height` は身長の目安、`edge` は体を含めた余白の目安です。負なら見切れるおそれがあります。
 - `heroVisible` と `visibleEnemies` は投影した中心点が画面内かを基に判定されます。屋内の主人公、潜伏中や倒れた敵などは除かれます。生死は `hero.alive` で確認します。建物や人物に重なっていても、投影された敵は数えられます。
-- `hero.screen.occlusion` は、地形で胴が隠れる場合は `terrain`、建物か木が重なる可能性があれば `possible`、それ以外は `unknown` です。`blocker.id` が遮る物、`blocker.samples` が頭・胴・脚の3点のうち同じ模型に重なる点数です。積雪・損傷・枝の揺れ・人物を透かす演出まで含めた画素の判定はできません。
+- `hero.screen.occlusion` は、地形で胴が隠れる場合は `terrain`、建物、木、廃墟、丘の柵などと重なる可能性があれば `possible`、それ以外は `unknown` です。`blocker.id` が遮る物、`blocker.samples` が頭・胴・脚の3点のうち同じ模型に重なる点数です。木や柵などは被写体から縦横に120ずつの範囲にかかるマスだけを調べます。積雪・損傷・枝の揺れ・人物を透かす演出まで含めた画素の判定はできません。
 - `--expect '{"unobstructed":true}'` では主人公が画面外か、遮りが推定された場合に候補が不合格になります。試写では、投影上は主人公も敵も画面内にいた247.5度の構図で、聖堂の塔が両者に重なりました。`unknown` の候補も画像を見て最終判断します。

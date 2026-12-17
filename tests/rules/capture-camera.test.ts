@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
+import { EX_FENCE, onRing } from '../../src/world/execution';
 import { Renderer } from '../../src/render/renderer';
 import { applyCamera, cameraLag, mergeCamera, validateCamera, type CameraSpec, type CameraState } from '../../src/capture/camera';
 import { inspect, measure } from '../../src/capture/inspect';
@@ -185,6 +186,45 @@ describe('撮影場所と人物の下見', () => {
     expect(() => survey(g, { limit: -1 })).toThrow(/survey.limit/);
     expect(() => survey(g, { ...{ angle: 5 }, limit: 1 })).toThrow(/survey.angle/);
     expect(() => place(g, 'bridge:999999')).toThrow(/survey/);
+  });
+
+  test('下見で見つけた丘の正門と裏手の切れ目は、同じ ID で寄って撮れる', () => {
+    const g = newGame(2), cam = camera();
+    const places = survey(g, { kind: 'special', limit: 200 });
+    const hill = places.find(p => p.special === 'gallows')!;
+    const s = g.world.sites.find(site => site.special === 'gallows')!;
+    const e = s.enclosure!;
+    for (const part of ['gate', 'breach'] as const) {
+      const id = `${hill.id}:${part}`;
+      const pos = onRing(s, e[part], e.r);
+      expect(hill.entrances?.[part]).toEqual({ id, ...pos });
+      expect(place(g, id)).toEqual(pos);
+      validateCamera({ target: id });
+      expect(applyCamera(g, cam, { target: id }, 0)).toMatchObject(pos);
+      expect(inspect(g, cam, { target: id }).subject).toMatchObject({ id, ...pos });
+    }
+    expect(() => place(g, `${places.find(p => !p.entrances)!.id}:gate`)).toThrow(/survey/);
+    expect(() => validateCamera({ target: 'village:1:breach' })).toThrow(/target/);
+  });
+
+  test('丘の杭が手前で主人公に重なったときだけ、遮りの候補に入る', () => {
+    const g = newGame(2), cam = new Camera();
+    cam.w = 640; cam.h = 360;
+    const renderer = Object.assign(Object.create(Renderer.prototype), { cam });
+    const i = g.world.props.findIndex(p => p.kind === 'execution' && p.variant === EX_FENCE);
+    const stake = g.world.props[i];
+    // 杭の列の中央に正対し、周りの物は調べない。
+    g.world.eachPropNear = (_x, _y, _x1, _y1, visit) => visit(i);
+    stake.rot = 0;
+    g.body.x = stake.x + 1; g.body.y = stake.y - 18; g.body.inside = null;
+    function blocker(angle: number) {
+      applyCamera(g, cam, { target: 'hero', frame: 0.24, angle }, 0);
+      return inspect(g, cam, {}, renderer).hero.screen.blocker;
+    }
+    expect(blocker(0)).toMatchObject({ kind: 'execution', id: `execution:${i}` });
+    expect(blocker(180)).toBeUndefined();
+    stake.hidden = true;
+    expect(blocker(0)).toBeUndefined();
   });
 
   test('一覧には異なる種類が並ぶ。見付けた ID を単独で指定できる', () => {

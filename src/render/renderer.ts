@@ -138,6 +138,10 @@ const PROP_MARGIN = 40;
 function propMargin(kind: string): number {
   return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : kind === 'landing' ? 60 : PROP_MARGIN;
 }
+/** 主人公を隠すと透かして描く物。撮影中も同じ種類を調べる。 */
+function canHideHero(kind: Prop['kind']) {
+  return kind === 'tree' || kind === 'ruin' || kind === 'landmark' || kind === 'townmark' || kind === 'execution';
+}
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -1316,6 +1320,12 @@ export class Renderer {
     const season = seasonOf(g.cal, g.clock.day);
     g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
       const t = g.world.props[i];
+      if (import.meta.env?.DEV && probe && t.kind !== 'tree') {
+        if (!hidden && !t.hidden && canHideHero(t.kind) && cam.flatY(t.x, t.y) > base) {
+          hidden = probe(`${t.kind}:${i}`, t.kind, t.variant, t, propRot(t, i), PROP_SCALE[t.kind]);
+        }
+        return;
+      }
       if (hidden || t.kind !== 'tree' || t.hidden || cam.flatY(t.x, t.y) <= base) return;
       const v = treeLook(g, t, season);
       if (v < 0) return; // 切り株は低く、灯りを隠さない
@@ -2714,7 +2724,7 @@ export class Renderer {
       if (p.kind === 'landing') { this.pushPier(list, p.x, p.y, propRot(p, i), sc, keyOf); continue; }
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の形に抜いて見せる。
-      const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'execution') && name !== 'stump';
+      const occ = canHideHero(p.kind) && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
       // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。

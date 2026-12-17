@@ -157,7 +157,7 @@ export function inspect(g: Game, cam: Camera, options: InspectOptions = {}, rend
   if (target === 'hero' && !m.heroVisible) warnings.push('主人公を画面内で確認できません。位置・生死・屋内・地形の遮りを確認してください。');
   if (m.heroVisible) {
     if (hero.screen.edge < 0.025) warnings.push('主人公の体が画面の端に近く、見切れるおそれがあります。');
-    if (hero.screen.occlusion === 'possible') warnings.push('主人公が木か建物に隠れている可能性があります。画像を確認してください。');
+    if (hero.screen.occlusion === 'possible') warnings.push('主人公が木か建物、柵などに隠れている可能性があります。画像を確認してください。');
   }
   const residents: Actor[] = [];
   if (!g.flowing?.between) {

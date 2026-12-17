@@ -2,10 +2,12 @@
 import { BUILD_DEFS, isGate, isStanding } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
+import type { Site } from '../game/types';
 import { miasma } from '../game/miasma';
 import { reachR } from '../game/ring';
 import { tier } from '../game/village';
 import { wildAt } from '../game/wander';
+import { onRing } from '../world/execution';
 import { BIOME_NAMES, B_FOREST, B_HIGH } from '../world/terrain';
 
 // 指定自体は正しくても、その世界や時点に被写体がいなければ比較の候補から外せる。
@@ -37,6 +39,7 @@ interface Landmark extends Point {
   angle?: number;
   miasma?: number;
   special?: string;
+  entrances?: ReturnType<typeof entrances>;
   home?: boolean;
   /** 所属する集落の ID。 */
   sid?: number;
@@ -61,19 +64,33 @@ function cell(index: number): Point {
 }
 
 function middle<T>(xs: T[]) { return xs[Math.floor(xs.length / 2)]; }
-export const PLACE_ID = /^(?:home|gate|holy|(?:village|site|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
+export const PLACE_ID = /^(?:home|gate|holy|site:\d+(?::(?:gate|breach))?|(?:village|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
+
+/** 生成した柵の向きから、杭の列を通り抜ける所を引く。門の外に立つ番人の位置とは異なる。 */
+function entrances(s: Site) {
+  const e = s.enclosure;
+  if (!e) return;
+  const point = (key: 'gate' | 'breach') => ({
+    id: `site:${s.id}:${key}`, ...onRing(s, e[key], e.r),
+  });
+  return { gate: point('gate'), breach: point('breach') };
+}
 
 /** 集落や建物の参照を返さず、場面の準備で座標を動かしても元の場所は動かないようにする。 */
 export function place(g: Game, id: string): Point {
   const w = g.world;
-  const [kind, index] = id.split(':'), i = Number(index);
+  const [kind, index, part] = id.split(':'), i = Number(index);
   let p: Point | undefined;
   if (PLACE_ID.test(id)) switch (kind) {
     case 'home': p = g.home; break;
     case 'gate': p = g.home.gates[0]; break;
     case 'holy': p = w.holy; break;
     case 'village': p = g.settlement(i); break;
-    case 'site': p = w.sites[i]; break;
+    case 'site': {
+      const s = w.sites[i];
+      if (s) p = part === 'gate' || part === 'breach' ? entrances(s)?.[part] : s;
+      break;
+    }
     case 'building': p = g.building(i); break;
     case 'bridge': p = w.bridges[i]; break;
     case 'river': p = middle(w.rivers[i]?.pts ?? []); break;
@@ -155,7 +172,8 @@ function landmarks(g: Game, kind: Kind): Landmark[] {
     case 'forest': case 'hill': case 'wild': return terrain(g, kind);
     default: {
       const sites = w.sites.filter(s => s.kind === kind).map(s => ({
-        kind, id: `site:${s.id}`, name: s.name, special: s.special, x: s.x, y: s.y, r: s.r, miasma: miasma(g, s),
+        kind, id: `site:${s.id}`, name: s.name, special: s.special, x: s.x, y: s.y, r: s.r,
+        miasma: miasma(g, s), entrances: entrances(s),
       }));
       return kind === 'ruin' ? [...settlements(g, kind), ...sites] : sites;
     }

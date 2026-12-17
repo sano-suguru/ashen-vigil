@@ -104,7 +104,7 @@ npm run -s capture -- history --limit 10 --offset 10
 新しい順に `entries` が並び、続きがあれば `more` が true です。`modifiedAt` は目録の更新日時、`time` は場面内の秒数です。`sourceChanged` は現在のゲーム・素材・撮影コードと差があるかを示します。比較画像は、一覧を作った時の版と、絞り込んだ候補の元画像の版の両方を調べます。`okAtCapture` と `bytes` は撮影時の記録です。ファイルの欠落や破損は `verify` で実際の素材を検査します。目録が読めない場合は `invalid` が付きます。場面名で絞り込むと場面名の分からない記録は省かれます。
 
 - 出力先は `tools/capture/out/種別/ID/` です。`manifest.json` にファイル名とハッシュ、条件、計測、出来事、警告があります。`analyze ID --limit 5` は記録から5枚以内を返します。`verify ID` は保存時のファイルと照合し、PNG を読み直し、動画は ffprobe と ffmpeg で形式・サイズ・fps・長さ・全コマの復号を確認します。
-- `--expect '{"heroVisible":true,"minEnemies":10,"unobstructed":true}'` のように期待条件を指定します。`heroVisible` は画面内への投影、`unobstructed` は木と建物の重なりの推定を加えます。`alive`、`minEnemies`、`maxOffset`（中央からの距離）、`minHeight`（主人公の高さ）は撮った全コマで調べられます。`events` は区間中に必要な出来事の配列、`deathAt` は死亡の場面秒で許容差は1 tick です。静止画では場面全体の `events` と `deathAt` は外れ、明示した条件は残ります。
+- `--expect '{"heroVisible":true,"minEnemies":10,"unobstructed":true}'` のように期待条件を指定します。`heroVisible` は画面内への投影、`unobstructed` は木・建物・柵などとの重なりの推定を加えます。`alive`、`minEnemies`、`maxOffset`（中央からの距離）、`minHeight`（主人公の高さ）は撮った全コマで調べられます。`events` は区間中に必要な出来事の配列、`deathAt` は死亡の場面秒で許容差は1 tick です。静止画では場面全体の `events` と `deathAt` は外れ、明示した条件は残ります。
 - 描画前に地面と模型が準備され、ブラウザの例外、WebGL の異常、描画面の不一致、ローディング・メニュー・HUD の状態も調べられます。画素の明るさと前のコマとの差、主人公周辺のコントラスト、カメラの移動量も目安になります。意図した静止には `allowStatic: true` を使います。絵の一部の欠落、全ての重なり、敵の顔の向き、迫力や見やすさは、比較画像や動画で確かめてください。
 - 同じゲーム・素材・撮影コード・ブラウザ・描画環境・条件・出力には、ファイルのハッシュが一致する検証済みの素材が使われます。場面 JSON は展開した内容で比較します。字幕と音楽の編集は別です。`--fresh` で静止画・動画を撮り直せます。`replay` は毎回撮り直します。
 - `cache --limit 20` で索引や育成済みの村の件数と合計バイト数、メモリ上の世界を確認します。`cache --clear` は索引と育成済みの村、メモリの写しを外します。撮影済み素材と保存条件は残ります。`prune --ids p...` で対象の試写と容量を確認し、`--apply` を付けると列挙した試写だけが削除されます。本番素材・未登録ファイルのあるディレクトリは対象にできません。
