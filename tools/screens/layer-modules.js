@@ -3,3 +3,4 @@ export { Post } from '../../src/render/post';
 export { figures, resetAtlases, TexturePage } from '../../src/render/atlas';
 export { resetBakes, getBaked, setSnow } from '../../src/render/stack';
 export { flameSprite } from '../../src/art/stack/kit';
+export { Renderer } from '../../src/render/renderer';

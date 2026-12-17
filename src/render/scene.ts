@@ -19,6 +19,9 @@ function rgba(s: string): Color {
 
 // 位置、元絵の四角、色、変形の二軸、平行移動とページ番号・描き方。
 const STRIDE = 20, LIMIT = 2048, PAGES = 8;
+// 使わない読み口は 0 番と同じ絵に向ける。描き先を読み口に残さず、空の絵を毎回 8 枚指定せずに済む。
+const units = Array.from({ length: PAGES + 1 }, (_, count) =>
+  Int32Array.from({ length: PAGES }, (_, i) => i < count ? i : 0));
 const VS = `
   layout(location=0) in vec4 box;
   layout(location=1) in vec4 part;
@@ -84,7 +87,8 @@ const fragment = () => `
       color = vec4(col.rgb, 1.) * (col.a * a);
     } else {
       vec2 local = d * src.zw / rect.zw;
-      if (mode == 6) local = d / rect.zw * src.zw;
+      // 輪郭も先に比を求める。掛けてから割ると、境目の整数をわずかに超えて隣の透明な点を拾う。
+      if (mode == 6 || mode == 11) local = d / rect.zw * src.zw;
       int page = int(info.z);
       vec2 pt = clamp(mode == 6 ? floor(local) : ceil(local) - 1., vec2(0.), src.zw - 1.);
       vec4 v = pixel(page, ivec2(src.xy + pt));
@@ -102,6 +106,7 @@ const fragment = () => `
         return;
       }
       color = v * col;
+      if (mode == 5) color.rgb = min(color.rgb, vec3(color.a));
     }
     if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).a;
   }`;
@@ -118,6 +123,8 @@ export class Quads {
   private readonly origin;
   private readonly glow;
   private readonly mask;
+  private readonly pageUnits;
+  private readonly maskUnit;
   private clipCtx?: CanvasRenderingContext2D;
   calls = 0;
   instances = 0;
@@ -137,8 +144,8 @@ export class Quads {
     gl.bindVertexArray(null);
     gl.useProgram(this.prog);
     const loc = (name: string) => gl.getUniformLocation(this.prog, name);
-    gl.uniform1iv(loc('pages'), Int32Array.from({ length: PAGES }, (_, i) => i));
-    gl.uniform1i(loc('mask'), PAGES);
+    this.pageUnits = loc('pages');
+    this.maskUnit = loc('mask');
     this.masked = loc('masked');
     this.origin = loc('maskOrigin');
     this.size = loc('size');
@@ -195,10 +202,12 @@ export class Quads {
     gl.uniform1f(this.flip, out ? 1 : -1);
     gl.uniform1i(this.masked, +clipped);
     gl.uniform3f(this.glow, glow ? glow[0] / 255 : -1, glow ? glow[1] / 255 : 0, glow ? glow[2] / 255 : 0);
-    // 使わない読み口にも描き先の絵を残さない。
-    for (let i = PAGES; i >= 0; i--) {
+    gl.uniform1iv(this.pageUnits, units[pages.length]);
+    // 切り口は直前の coverage が PAGES 番に置いている。
+    gl.uniform1i(this.maskUnit, clipped ? PAGES : 0);
+    for (let i = Math.max(pages.length - 1, 0); i >= 0; i--) {
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, i === PAGES && clipped ? this.mask : pages[i] ?? this.blank);
+      gl.bindTexture(gl.TEXTURE_2D, pages[i] ?? this.blank);
     }
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
@@ -222,6 +231,7 @@ export class Scene {
   private pages: WebGLTexture[] = [];
   private blend: GlobalCompositeOperation = 'source-over';
   private out: Target | null = null;
+  private empty = false;
   private stack: State[] = [];
   private clips: Clip[] = [];
   private m = new DOMMatrix();
@@ -243,6 +253,7 @@ export class Scene {
     this.flush();
     const gl = this.batch.gl;
     this.out = out;
+    this.empty = clear;
     this.canvas.width = out?.w ?? gl.drawingBufferWidth;
     this.canvas.height = out?.h ?? gl.drawingBufferHeight;
     this.m = new DOMMatrix();
@@ -256,6 +267,13 @@ export class Scene {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
+  }
+
+  /** 場面に下地がない時だけ、最初の地面をそのまま写せる。 */
+  takeEmptyTarget(): Target | null {
+    if (!this.empty) return null;
+    this.empty = false;
+    return this.out;
   }
 
   flush(glow?: number[]): void {
@@ -314,6 +332,7 @@ export class Scene {
   private quad(tex: WebGLTexture | null, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number, mode: number, color: Color): void {
     const m = this.m;
     if (!w || !h || !this.globalAlpha || !color[3] || m.a * m.d === m.b * m.c) return;
+    this.empty = false;
     if (this.count === LIMIT) this.flush();
     let id = tex ? this.pages.indexOf(tex) : 0;
     if (tex && id < 0) {

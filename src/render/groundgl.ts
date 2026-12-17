@@ -336,9 +336,7 @@ export class GroundGL {
     const gl = this.gl;
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.prog);
-    gl.deleteFramebuffer(this.zFb);
-    gl.deleteRenderbuffer(this.zDepth);
-    this.zTex?.forEach(t => gl.deleteTexture(t));
+    this.releaseView();
     gl.deleteTexture(this.blankTex);
     for (const t of this.texes.values()) gl.deleteTexture(t.tex);
     for (const m of this.meshes.values()) this.deleteMesh(m);
@@ -438,14 +436,14 @@ export class GroundGL {
     if (withZ && !hold) this.blitColor();
   }
 
-  /** 高さは GPU に残し、場面の色だけを canvas に写す。 */
-  private blitColor(): void {
+  /** 高さは残し、色だけを写す。場面の描き先は左上が原点なので、ここで上下を返す。 */
+  blitColor(out: WebGLFramebuffer | null = null): void {
     const gl = this.gl, cv = this.canvas;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.zFb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, out);
+    gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, out ? cv.height : 0, cv.width, out ? 0 : cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -460,6 +458,14 @@ export class GroundGL {
   private zTex: [WebGLTexture, WebGLTexture] | null = null;
   private zDepth: WebGLRenderbuffer | null = null;
   private zSize = [0, 0];
+  releaseView(): void {
+    const gl = this.gl;
+    gl.deleteFramebuffer(this.zFb);
+    gl.deleteRenderbuffer(this.zDepth);
+    this.zTex?.forEach(t => gl.deleteTexture(t));
+    this.zFb = this.zDepth = this.zTex = null;
+  }
+
   private zTarget(): WebGLFramebuffer {
     const gl = this.gl, cv = this.canvas;
     if (this.zFb && this.zSize[0] === cv.width && this.zSize[1] === cv.height) return this.zFb;

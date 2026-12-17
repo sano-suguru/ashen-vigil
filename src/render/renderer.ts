@@ -669,7 +669,6 @@ export class Renderer {
     this.sctx = this.ctx = usePost ? this.post!.scene : this.flat;
     if (was !== usePost) {
       this.resetPictures();
-      this.ground?.resetStill();
       this.shadowCv = this.shadowCtx = this.shadowWork = null;
       this.holeCv = null;
       this.xcv = null;
@@ -780,6 +779,7 @@ export class Renderer {
     // 面の向きの絵（と光る物の絵）は、基準の窓を 2 倍で描いた時に半分の細かさ。
     // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
     // 「低」は軽さを優先して半分のまま。
+    this.ground?.resetStill();
     this.viewK = this.canvas.height / (VIEW_REF_H * 2);
     this.nrmK = this.fx === 'low' ? 0.5 : clamp(0.5 / Math.max(this.viewK, 1e-6), 0.5, 1);
     this.layerW = Math.ceil(this.canvas.width * this.nrmK);
@@ -3870,11 +3870,12 @@ export class Renderer {
       alpha = 1;
     }
     let c: Paint;
-    const tmp = this.usingPost ? this.post!.scratch('hole', W, H) : null;
-    if (tmp) {
-      // 直前の切り抜きを場面に写し終えてから下書きを使い回す。
+    let tmp: Target | undefined;
+    if (this.usingPost) {
+      // scratch が下書きを広げると前の絵を解放する。先に場面に写し終えておく。
       if (out instanceof Scene) out.flush();
       this.post!.scene.flush();
+      tmp = this.post!.scratch('hole', W, H);
       c = this.post!.work;
       c.begin(tmp);
     } else {

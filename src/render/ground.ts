@@ -1008,7 +1008,7 @@ export class Ground {
         ctx.image(tmp.tex, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
         ctx.globalAlpha = 1;
         ctx.flush();
-      } else ctx.image(gl.colorTexture, 0, 0, W, H, 0, H, W, -H);
+      } else this.copyGround(ctx);
       return true;
     }
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ);
@@ -1018,6 +1018,16 @@ export class Ground {
     ctx.drawImage(gl.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
     return true;
+  }
+
+  private copyGround(ctx: Scene): void {
+    const dst = ctx.takeEmptyTarget();
+    if (dst) this.gl!.blitColor(dst.fb);
+    else {
+      // 世界の端が見える時は、先に塗った背景が透明な所に残るように重ねる。
+      const { width: w, height: h } = ctx.canvas;
+      ctx.image(this.gl!.colorTexture, 0, 0, w, h, 0, h, w, -h);
+    }
   }
 
   /**
@@ -1033,7 +1043,7 @@ export class Ground {
     const same = key === st.key;
     st.key = key;
     if (ctx instanceof Scene) {
-      if (same && this.cached) { st.held = true; ctx.image(this.gl!.colorTexture, 0, 0, W, H, 0, H, W, -H); }
+      if (same && this.cached) { st.held = true; this.copyGround(ctx); }
       else {
         this.cached = this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift);
         st.held = false;
@@ -1063,6 +1073,7 @@ export class Ground {
   }
 
   resetStill(): void {
+    this.gl?.releaseView();
     this.still = { cv: null, key: '', held: false };
     this.cached = false;
   }

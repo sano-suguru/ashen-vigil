@@ -8,7 +8,7 @@ try {
   await page.route('**/layers.html', route => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }));
   await page.goto((process.env.BASE_URL || 'http://localhost:5173') + '/layers.html');
   await page.evaluate(async () => {
-    const { Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
+    const { Renderer, Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
     const post = Post.create();
     if (!post) throw new Error('WebGL2 の仕上げを作れない');
     const { gl, surfaces, emission } = post;
@@ -133,6 +133,38 @@ try {
     scene.flush();
     check('ページを替えた時の順番', out, 8, 0, [64, 0, 128, 192]);
     for (const p of pages) p.dispose();
+    // 寄せ具合0.11の住民。出力の51.5は元絵の26とちょうど重なるので、左の25を選ぶ。
+    const outline = figures.allocate(49, 1);
+    const line = outline.image();
+    line.data.set([220, 206, 170, 255], 25 * 4);
+    outline.put(line);
+    const silhouette = post.target('xray', 98, 1);
+    scene.begin(silhouette);
+    scene.fillRect(0, 0, 98, 1);
+    scene.globalCompositeOperation = 'source-in';
+    outline.draw(scene, 0.02, 0, 97.02, 1);
+    scene.flush();
+    check('隠れた住民の輪郭', silhouette, 51, 0, [220, 206, 170, 255]);
+    check('輪郭の外', silhouette, 52, 0, [0, 0, 0, 0]);
+
+    // 前の抜き型を場面に写す前に、次の大きな抜き型でテクスチャを作り直さない。
+    const mock = { usingPost: true, post, heroParts: [] };
+    const wall = { color: strip.page.color, sx: strip.sx, sy: strip.sy, sw: 1, sh: 1 };
+    scene.begin(out);
+    for (const [x, w] of [[0, 2], [4, 65]]) {
+      Renderer.prototype.drawHoled.call(mock, wall, x, 0, w, 2, 1, 0, 0, scene, false);
+    }
+    scene.flush();
+    check('下書きを広げる前の建物', out, 0, 0, [255, 0, 0, 255]);
+    check('下書きを広げた後の建物', out, 4, 0, [255, 0, 0, 255]);
+
+    // 祭壇の主の色を明るくしても、透明度を掛けた色は透明度を超えない。
+    const bright = figures.allocate(2, 1);
+    bright.tinted(strip, [1.2, 1.15, 1]);
+    scene.begin(out);
+    bright.draw(scene, 0, 0);
+    scene.flush();
+    check('半透明の色替え', out, 1, 0, [0, 128, 0, 128]);
 
     for (let i = 0; i < 4; i++) {
       const { tile } = flameSprite(i);
