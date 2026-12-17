@@ -281,7 +281,7 @@ export function collapseText(h: History): string {
     case 'swift': return `${h.span === 1 ? 'わずか一年' : `${n}年`}のうちに、${kanjiNum(ruins)}つの町が次々と落ちた。立て直す暇はなかった。`;
     case 'slow': return `それから${n}年、町は一つ、また一つと、飢えと恐れに削られるように消えていった。`;
     case 'waves': return `一度は収まったかに見えた。だが静かな年の後、死者は前より多く戻り、${n}年目までに${kanjiNum(ruins)}つの町が落ちた。`;
-    case 'road': return `死者は街道をたどるように、隣の町へ、また隣の町へと広がり、${n}年のうちに、聖都のほかの街道の町はすべて灰になった。`;
+    case 'road': return `死者は街道をたどるように、隣の町へ、また隣の町へと広がり、${n}年のうちに、聖都を除いて、街道の町はすべて灰になった。`;
   }
 }
 

@@ -122,7 +122,7 @@ describe('誓いを立てる（§29）', () => {
       Npc.create(g, s, w);
     }
     atChapel(g);
-    expect(Work.swearBlocker(g, s)).toContain('空きがない');
+    expect(Work.swearBlocker(g, s)).toContain('騎士が足りている');
     // 大人が増えれば、空きができる。
     while (adults() < 24) g.makeResident(s.id, 'm', 30, 'gatherer', 'founder', s.x, s.y);
     g.residentsChanged();

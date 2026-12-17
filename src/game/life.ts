@@ -515,7 +515,7 @@ function maybePioneer(g: Game, s: Settlement): void {
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
   g.nextFoundDay = day + 2 * living;
-  const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
+  const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地へ';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
   const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
