@@ -2,6 +2,7 @@
 import { expect, test, vi } from 'vitest';
 import { restore, snapshot } from '../../src/capture/checkpoint';
 import { CaptureDraw, sameGround } from '../../src/capture/draw';
+import { GRID_H, GRID_W } from '../../src/game/constants';
 import { lightSources } from '../../src/game/light';
 import { dayLen } from '../../src/game/time';
 import { Camera } from '../../src/render/camera';
@@ -214,6 +215,31 @@ test('夜の一枚目でも火の影にはその姿を使い、前の角度や�
   expect(night()).toBeUndefined();
   r.control = undefined;
   expect(night('通常のプレイでは描く前に姿を作らない')).toBeUndefined();
+});
+
+test('岸の木を伐った日の写しに戻っても、翌日までは通し撮りと同じ葉が流れる', () => {
+  // 川を画面外に置いてその日の葉の量を決め、伐採後に初めて川を映す。
+  const pts = [1000, 1008, 1016].map(x => ({ x, y: 1000, w: 5, v: 1 }));
+  const tree = { x: 1000, y: 1020, kind: 'tree', variant: 1, amount: 1 };
+  const world = {
+    rivers: [{ pts }], lakes: [], water: { lake: new Int16Array(GRID_W * GRID_H).fill(-1), edge: [] },
+    terrain: { biome: [] }, props: [tree],
+  } as unknown as World;
+  world.eachPropNear = (_x, _y, _x1, _y1, visit) => visit(0);
+  const away = { x0: 0, y0: 0, x1: 400, y1: 400 }, river = { x0: 800, y0: 800, x1: 1200, y1: 1200 };
+  const live = new Drift(() => 0.01), replay = new Drift(() => 0.01);
+  live.update(world, 0, away, true, false, 1);
+  tree.kind = 'stump';
+  tree.amount = 0;
+  const point = live.motion();
+  live.update(world, 1 / 60, river, true, false, 1);
+  expect(live.count).toBe(1);
+  replay.resume(point, world);
+  replay.update(world, 1 / 60, river, true, false, 1);
+  expect(replay.motion().items).toEqual(live.motion().items);
+  replay.resume(point, world);
+  replay.update(world, 1 / 60, river, true, false, 2);
+  expect(replay.count).toBe(0);
 });
 
 test('流木は撮らないコマでも向きの境を越え、同時刻の試し撮りは向きの覚えを変えない', () => {

@@ -44,7 +44,9 @@ function stopTask(g: Game, r: Resident) {
 
 /** 育成中の畑仕事を冬へ持ち越さない。収穫後の運搬（Residents.runTask の phase 2）は続ける。 */
 export function stopFarmWork(g: Game) {
-  for (const r of g.living) if (r.task?.kind === 'farm' && r.task.phase < 2) stopTask(g, r);
+  for (const s of g.settlements) {
+    for (const r of g.rOf(s)) if (r.task?.kind === 'farm' && r.task.phase < 2) stopTask(g, r);
+  }
 }
 
 export function moveResident(g: Game, r: Resident, x: number, y: number) {

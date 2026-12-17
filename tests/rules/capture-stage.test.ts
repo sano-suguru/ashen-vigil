@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { newGame } from '../helpers/game';
+import { newGame, teleport } from '../helpers/game';
 import { placeResidents } from '../../src/capture/actors';
 import { beforeTick, validateScene, type Scene } from '../../src/capture/stage';
 import { Timeline } from '../../src/capture/timeline';
@@ -445,11 +445,12 @@ describe('撮影時の配置と所属', () => {
     expect(() => farm(false, true)).toThrow(/畑/);
   });
 
-  test('育成済みの村を冬に移すと、畑への移動と作業をやめ、収穫済みの荷は運び続ける', () => {
-    const g = newGame(), s = g.home;
-    const b = g.bOf(s).find(b => b.type === 'farm') ?? g.addBuilding(s, 'farm', s.x + 70, s.y, 0, true);
+  test.each(['主人公の村', '別の村'])('%sを冬に移すと、畑への移動と作業をやめ、収穫済みの荷は運び続ける', village => {
+    const g = newGame(), s = village === '主人公の村' ? g.home : g.settlement(1)!;
+    if (s !== g.home) teleport(g, s.x, s.y);
+    const b = g.bOf(s).find(b => b.type === 'farm' && b.progress === 1 && !b.broken) ?? g.addBuilding(s, 'farm', s.x + 70, s.y, 0, true);
     placeResidents(g, s, [{ job: 'farmer', count: 3, work: 'farm', targetId: b.id }]);
-    const [walking, working, carrying] = g.living.slice(-3);
+    const [walking, working, carrying] = g.rOf(s).slice(-3);
     walking.state = 'walk';
     walking.moving = true;
     working.task!.phase = 1;

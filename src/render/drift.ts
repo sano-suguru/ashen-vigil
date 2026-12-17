@@ -106,19 +106,16 @@ function jumped(a: readonly number[], b: readonly number[]): boolean {
 export class Drift {
   constructor(private readonly random = Math.random) {}
 
-  /** 流れている物と、最後に数えた画面。世界の写しや岸の木の分布は残さない。 */
+  /** 岸の木が伐られても日が替わるまで葉の量は変わらないので、数えた時の分布も残す。 */
   motion() {
-    return structuredClone({ items: this.items, inner: this.inner, ring: this.ring, loadDay: this.loadDay,
+    return structuredClone({ items: this.items, inner: this.inner, ring: this.ring, load: this.load, loadDay: this.loadDay,
       visLeaf: this.visLeaf, visN: this.visN, visT: this.visT, screen: this.screen, before: this.before,
       now: this.now, waking: this.waking });
   }
 
   resume(state: ReturnType<Drift['motion']>, world: World): void {
     Object.assign(this, structuredClone(state));
-    if (state.loadDay >= 0) {
-      this.loadWorld = world;
-      this.load = this.build(world);
-    }
+    this.loadWorld = state.loadDay >= 0 ? world : null;
   }
 
   private items: Item[] = [];
