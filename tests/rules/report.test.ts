@@ -173,11 +173,11 @@ describe('ステージングの受け口', () => {
     expect(points).toHaveLength(0);
   });
 
-  it('集計のエンドポイントは、読むキーがまだない間はそう答える', async () => {
+  it('集計のエンドポイントは、読む API トークンがまだない間はそう答える', async () => {
     const { e } = env();
     const res = await worker.fetch(new Request(`https://x.test/__report?key=${KEY}`), e as never);
     expect(res.status).toBe(503);
-    expect(((await res.json()) as { error: string }).error).toContain('まだ鍵がない');
+    expect(((await res.json()) as { error: string }).error).toContain('まだ API トークンがない');
     expect((await worker.fetch(new Request('https://x.test/__report'), e as never)).status).toBe(403);
   });
 });

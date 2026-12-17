@@ -194,7 +194,7 @@ test('カメラは目当てに近づき切ると、目当てに合って止ま�
   expect(n).toBeLessThan(150);
 });
 
-test('崖の日の影を投影する四角（liftedBox）は、影のある地面を持ち上げて投影した所をすべて囲む（どの向きでも）', () => {
+test('崖の日の影を描く画面の四角（liftedBox）は、影のある地面を持ち上げて投影した所をすべて囲む（どの向きでも）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
   const cam = new Camera();

@@ -491,7 +491,7 @@ export class World {
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
-  /** 門が開いた・閉じたたびに増える（アンデッドのフローフィールドを計算し直すため。住民の道は引き直さない）。 */
+  /** 門が開いた・閉じたたびに増える（アンデッドのフローフィールドを計算し直すため。住民の経路は求め直さない）。 */
   gateVersion = 0;
   /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
@@ -3480,7 +3480,7 @@ export class World {
   private eachShedCell(it: SceneItem, fn: (k: number) => void): void {
     const solid = SOLID_SCENE[it.thing], f = solid && footprint(solid.foot);
     if (!f) return;
-    // 足あとを囲む四角を、中も含めて塞ぐ。壁は 2 単位ほどの厚みなので、マスの真ん中だけで見ると壁の行を飛ばして通り抜けられ、
+    // フットプリントを囲む四角を、中も含めて塞ぐ。壁は 2 単位ほどの厚みなので、マスの真ん中だけで見ると壁の行を飛ばして通り抜けられ、
     // 壁に囲まれた中だけを開けると、入れない所に死者が湧く。端の値も必ず見て、マスの四分の一で刻む。
     const [u0, u1, v0, v1] = footBox(f), c = Math.cos(it.rot), sn = Math.sin(it.rot), seen = new Set<number>();
     const steps = (lo: number, hi: number) => { const o: number[] = []; for (let t = lo; t < hi; t += CELL / 4) o.push(t); o.push(hi); return o; };

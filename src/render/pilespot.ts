@@ -6,7 +6,7 @@ import { CELL as CELL_ } from '../game/constants';
 import type { Building } from '../game/types';
 import { G_ROAD as G_ROAD_, type World } from '../world/world';
 
-// 置き場所の確かめは毎フレーム全部の建物を回るので、import した値をローカル変数にコピーする（Vitest では参照のたびにプロパティ参照に変換されて遅い）。
+// 置き場所の確かめは毎フレーム全部の建物を回るので、import した値をローカル変数にコピーする（Vitest では import した値がプロパティ参照に変換されて遅い）。
 const SCAFFOLD_REACH = SCAFFOLD_REACH_, PILE_DEPTH = PILE_DEPTH_, PILE_LENGTH = PILE_LENGTH_, bodyRect = bodyRect_, isWall = isWall_, CELL = CELL_, G_ROAD = G_ROAD_;
 
 /** 山とほかの物の間に空ける長さ。 */

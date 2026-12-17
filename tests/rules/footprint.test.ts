@@ -175,7 +175,7 @@ describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目
       return out;
     };
     const shared = [...trunk(a)].filter((k) => trunk(b).has(k));
-    expect(shared.length, '幹の升目が重なっている').toBeGreaterThan(0);
+    expect(shared.length, '幹のマスが重なっている').toBeGreaterThan(0);
     w.props[b].amount = 0;
     w.clearProp(b);
     for (const k of trunk(a)) {

@@ -45,7 +45,7 @@ async function overlaps(p) {
     // ウィンドウが開いていれば、ウィンドウ（.panel）が画面に収まっているか。
     for (const e of document.querySelectorAll('.modal.open .panel')) {
       const r = e.getBoundingClientRect();
-      if (r.left < 0 || r.top < 0 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`窓（${e.className}）が画面の外へ出ている`);
+      if (r.left < 0 || r.top < 0 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`ウィンドウ（${e.className}）が画面の外へ出ている`);
     }
     return out;
   });

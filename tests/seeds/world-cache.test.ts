@@ -9,7 +9,7 @@ import { newGame, run, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
-test.each([12345, 1, 2])('シード %i：写しは作り直した世界と同じ中身と形を持つ', (seed) => {
+test.each([12345, 1, 2])('シード %i：コピーは作り直した世界と同じ中身と形を持つ', (seed) => {
   new WorldMod.World(seed); // キャッシュを作る
   const copy = new WorldMod.World(seed);
   const fresh = new RealWorld(seed);
@@ -48,14 +48,14 @@ function fromCache(make: () => Game): Game {
   const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
   try {
     const g = make();
-    expect(setup, '作り置きの写し').not.toHaveBeenCalled();
+    expect(setup, 'キャッシュのコピー').not.toHaveBeenCalled();
     return g;
   } finally {
     setup.mockRestore();
   }
 }
 
-test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('シード %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
+test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('シード %i %o：コピーしたゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
   new Game(seed, undefined, opts); // キャッシュを作る
   const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
@@ -106,7 +106,7 @@ test('localStorage に前の世界からの記録がある時は、コピーせ�
     expect(setup, '記録がある時は作り直す').toHaveBeenCalledTimes(1);
     // セットアップ（newGame）を通しても同じ。
     newGame(12345);
-    expect(setup, '下ごしらえを通しても作り直す').toHaveBeenCalledTimes(2);
+    expect(setup, 'セットアップを通しても作り直す').toHaveBeenCalledTimes(2);
   } finally {
     setup.mockRestore();
   }

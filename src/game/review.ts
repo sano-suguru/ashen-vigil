@@ -216,7 +216,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
     g.note(o, text);
     dead.kit = undefined;
   }
-  // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
+  // これまで（§33 の 31）を記録に残す。生まれを選ぶ誰か（lottery）と同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);

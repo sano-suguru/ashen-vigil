@@ -1405,7 +1405,7 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちる絵の数と同じ。renderer の BURST_MAX）。 */
+/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちるエフェクトの数と同じ。renderer の BURST_MAX）。 */
 const COLLAPSE_MAX = 8;
 
 /**

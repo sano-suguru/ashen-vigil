@@ -24,14 +24,14 @@ try {
     // 地面は初回だけ送る。雪の重ね描きで同じチャンクを再利用し、捨てたら GPU のテクスチャも解放する。
     const chunk = new ChunkImage({ width: 1, height: 1, data: new Uint8ClampedArray([12, 34, 56, 255]) });
     const groundTex = chunk.texture(gl);
-    if (chunk.texture(gl) !== groundTex || chunk.pixels !== null) throw new Error('地面の再転送か画素の二重保持');
+    if (chunk.texture(gl) !== groundTex || chunk.pixels !== null) throw new Error('地面の再転送かピクセルの二重保持');
     const sample = post.target('sample', 1, 1);
     post.scene.begin(sample);
     post.scene.image(groundTex, 0, 0, 1, 1, 0, 0, 1, 1);
     post.scene.flush();
     check('地面の色', sample, 0, 0, [12, 34, 56, 255]);
     chunk.dispose(gl);
-    if (gl.isTexture(groundTex)) throw new Error('地面の絵が残っている');
+    if (gl.isTexture(groundTex)) throw new Error('地面のテクスチャが残っている');
 
     // 同じ灯りを二つ重ねても芯は明るくならない。違う色は成分ごとに明るい方を取る。
     const light = post.target('light', 9, 7);
@@ -157,7 +157,7 @@ try {
     check('半透明の縁', out, 0, 1, [0, 128, 0, 128]);
     check('合成の順番', out, 2, 1, [255, 0, 0, 255]);
     check('反転した先頭', out, 5, 0, [255, 0, 0, 255]);
-    check('反転した絵の外', out, 6, 0, [0, 0, 0, 0]);
+    check('反転したテクスチャの外', out, 6, 0, [0, 0, 0, 0]);
     check('次のまとまり', out, 1, 2, [0, 0, 255, 255]);
 
     // テクスチャユニットに収まらない数のページを使い、境目にも半透明の画像を重ねる。
@@ -237,9 +237,9 @@ try {
     setSnow(3);
     const house = getBaked('house', 1, 0);
     const tex = eye.normal.tex;
-    if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('まとめ絵がない');
+    if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('アトラスがない');
     resetBakes(post);
-    if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のまとめ絵が残っている');
+    if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のアトラスが残っている');
 
     const emis = post.target('emis', 9, 7);
     emission.rect(1, 1, 1, 1, [200, 0, 0], 1);
@@ -253,7 +253,7 @@ try {
     post.resize();
     if (gl.isTexture(emis.tex) || gl.isFramebuffer(light.fb)) throw new Error('変更前の描き先が残っている');
   });
-  console.log('仕上げ前の画素と描き先の解放を確認しました。');
+  console.log('ポストプロセス前のピクセルと描画先の解放を確認しました。');
 } finally {
   await browser.close();
 }

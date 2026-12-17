@@ -83,17 +83,17 @@ export function footprintSource(): string {
     if (v.light) parts.push(`light: [${v.light.join(', ')}]`);
     return `  ${k}: { ${parts.join(', ')} },`;
   });
-  return `// 模型から作った表（footprint.ts・buildings.ts・light.ts が読む）。描画の側（src/art）を読み込まずに済むよう、ここにしまう。
-// 手で書かず、模型を作り直したら npm run gen:footprints で作り直す（tests/rules/footprint.test.ts が食い違いを知らせる）。
+  return `// モデルから作ったフットプリントのテーブル（footprint.ts・buildings.ts・light.ts が import する）。描画の側（src/art）を import せずに済むよう、ここに置く。
+// 手で書かず、モデルを作り直したら npm run gen:footprints で再生成する（tests/rules/footprint.test.ts が不一致を検出する）。
 
-/** 模型の上から見た形：[模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）] */
+/** モデルの上から見た形：[モデルの幅, 奥行き, モデルのマスの大きさ, 膝より高い柱のビット列（base64）] */
 export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, string]> = {
 ${rows.join('\n')}
 };
 
 /**
- * 建物の模型ごとの表（模型のマス）。size：一つ目の型の幅と奥行き。
- * body：[その型の模型の幅, 奥行き, x0, y0, x1, y1]。模型の高さ 4 段より上の外枠（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
+ * 建物のモデルごとのテーブル（モデルのマス）。size：一つ目の型の幅と奥行き。
+ * body：[その型のモデルの幅, 奥行き, x0, y0, x1, y1]。モデルの高さ 4 段より上のバウンディングボックス（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
  * light：一つ目の型の一つ目の灯り [x, y, z]。
  */
 export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {

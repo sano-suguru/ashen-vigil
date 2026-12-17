@@ -306,7 +306,7 @@ describe('陥落と跡（§14・§19）', () => {
     const s = fencedOf(g);
     const def = defenseOf(g, s);
     expect(def).toBeGreaterThan(0);
-    // 乱数は「見込みが 0 より大きければ当たる」とする（見込みの形だけを見る）。
+    // chance は「見込みが 0 より大きければ true」とする（見込みの形だけを見る）。
     const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => p > 0);
     try {
       const alive = () => g.rOf(s).length;

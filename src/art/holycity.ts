@@ -640,7 +640,7 @@ export function cityGate(): VoxelModel {
     m.box(23, 20, 31, 24, 20, 32, st);
     for (let a = 0; a < Math.PI * 2; a += 0.25) m.put(Math.round(23.5 + Math.cos(a) * 2.5), 20, Math.round(32 + Math.sin(a) * 2.5), peeledGold(23, 20, 32, S + Math.round(a * 10)));
   }
-  // 門の脇の吊り灯（門番が夜通し絶やさない。灯りは左右対称に二つ：light.ts が一つ目の灯りを x で反転する）。
+  // 門の脇の吊り灯（門番が夜通し絶やさない。灯りは左右対称に二つ：light.ts が一つ目の灯りを x で反転した位置に二つ目を置く）。
   for (const x of [15, 32]) { m.put(x, 21, 16, C.iron); m.put(x, 21, 17, C.glassDim); m.put(x, 21, 18, C.iron); }
   m.light(15, 21, 17, 60);
   // 旗（塔の頂から南へ垂らす）

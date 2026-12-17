@@ -82,10 +82,10 @@ function exploded(m, angle, step, gap, k) {
   return cv;
 }
 
-// ゲームと同じ大きさ（建物は BUILDING_SCALE、物は PROP_SCALE）で焼き、見た目の大きさは前と同じ（1 ボクセル 3 画素 × k）にそろえて描く。
+// ゲームと同じ大きさ（建物は BUILDING_SCALE、物は PROP_SCALE）で焼き、見た目の大きさは前と同じ（1 ボクセル 3 ピクセル × k）にそろえて描く。
 function drawBaked(name, v, angle, x, y, k, ruin = 0, cut = 1) {
   const sc = PROP_SCALE[name] ?? (name === 'scrap' || name === 'arms' || name === 'rubble' ? 1.4 : BUILDING_SCALE);
-  beginBakeFrame(); // 一つ描くごとを 1 コマとして数える（まとめ絵が上限を越えて増え続けないように）
+  beginBakeFrame(); // 一つ描くごとを 1 コマとして数える（アトラスが上限を越えて増え続けないように）
   const b = getBaked(name, v, angle, ruin, cut, sc);
   const kk = (k * 3) / sc;
   b.color.draw(ctx, b.sx, b.sy, b.sw, b.sh, x - b.ax * kk, y - b.ay * kk, b.sw * kk, b.sh * kk);
@@ -391,7 +391,7 @@ if (view === 'stack') {
     const g = new Game(seed);
     const w = g.world;
     const x0 = 24 + (i % 2) * 790, y0 = 70 + Math.floor(i / 2) * (mh + 20);
-    // 地面は格子の色で（地面の絵は近くしか焼かないので、地図は格子から描く）。
+    // 地面はグリッドの色で（地面のテクスチャは近くしか焼かないので、地図はグリッドから描く）。
     const px = CELL * k;
     for (let gy = 0; gy < GRID_H; gy += 2) for (let gx = 0; gx < GRID_W; gx += 2) {
       ctx.fillStyle = COL[w.ground[gx + gy * GRID_W]] ?? COL[0];
@@ -411,15 +411,15 @@ if (view === 'stack') {
     text(`seed ${seed}`, x0 + 6, y0 + 4, INK);
   });
 } else if (view === 'turn') {
-  // 一つの模型を 16 の向きで並べる（capture-turn.mjs）。ゲームと同じ大きさで焼き、k 倍に拡大する。
-  // 灯る窓のある模型は、夜に暗くして窓を灯した姿も並べる（夜の光の当たり方そのものではない）。
+  // 一つのモデルを 16 の向きで並べる（capture-turn.mjs）。ゲームと同じ大きさで焼き、k 倍に拡大する。
+  // 灯る窓のあるモデルは、夜に暗くして窓を灯した姿も並べる（夜の光の当たり方そのものではない）。
   const q = new URLSearchParams(location.search);
   const name = q.get('model') ?? 'house';
   const vs = !q.get('v') || q.get('v') === 'all' ? [...Array(MODEL_VARIANTS[name] ?? 1).keys()] : q.get('v').split(',').map(Number);
   const k = Number(q.get('k') ?? 3), snow = Number(q.get('snow') ?? 0);
   setSnow(snow);
   const sc = PROP_SCALE[name] ?? BUILDING_SCALE;
-  // 一つのフレームで焼く（フレームを進めると、先に焼いた絵のまとめ絵が描く前に空けられる）。
+  // 一つのフレームで焼く（フレームを進めると、先に焼いた画像のアトラスが描く前に空けられる）。
   beginBakeFrame();
   const rows = vs.map((v) => {
     const bs = [...Array(16).keys()].map((i) => getBaked(name, v, (i / 16) * Math.PI * 2, 0, 1, sc));
@@ -459,7 +459,7 @@ if (view === 'stack') {
   const x0 = flow.gx0, x1 = flow.gx0 + flow.w, y0 = flow.gy0, y1 = flow.gy0 + flow.h;
   const s = 2.2;
   size(Math.max(1500, Math.ceil((x1 - x0) * s) + 48), Math.ceil((y1 - y0) * s) + 90);
-  text(`アンデッドの経路（流れ場）　集落の周り ${flow.w}×${flow.h} 升だけを計算（世界は ${GRID_W}×${GRID_H} 升）`, 24, 18, GOLD, 1.4);
+  text(`アンデッドの経路（流れ場）　集落の周り ${flow.w}×${flow.h} マスだけを計算（世界は ${GRID_W}×${GRID_H} マス）`, 24, 18, GOLD, 1.4);
   const cost = (gx, gy) => flow.cost[(gx - x0) + (gy - y0) * flow.w];
   let max = 0; for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) { const v = cost(gx, gy); if (v < 1e8) max = Math.max(max, v); }
   for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {

@@ -334,7 +334,7 @@ export function residentPassable(world: World, k: number): boolean {
 }
 
 // 道のりは倍精度（Float64）で持つ。以前は単精度（Float32）で、丸めで値がわずかに上がると、同じマスを
-// 「もっと近い道が見つかった」と何度も入れ直し、遠い経路探索が上限まで回って失敗していた。
+// 「もっと近い経路が見つかった」と何度も入れ直し、遠い経路探索が上限まで回って失敗していた。
 /** A* の途中の値（マスごとの道のり・来たマス・調べたかのスタンプ）と候補のヒープ。 */
 interface SearchBuf {
   heap: Heap;
@@ -448,26 +448,26 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
 }
 
 /**
- * 何フレームかに分けて進める A*（遠い旅の道。一本で数十万マスをなめることがあり、1 フレームで引き終えると重い）。
+ * 何フレームかに分けて進める A*（遠い旅の経路。一本で数十万マスをなめることがあり、1 フレームで探し終えると重い）。
  * step で、調べるマスの数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
- * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
- * 引く間に地面が変わったら、何回かまでは初めから引き直す（古い地面の道にしない）。
+ * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから探し直す（結果は同じ）。
+ * 探す間に地面が変わったら、何回かまでは初めから探し直す（古い地面の経路にしない）。
  */
 export class PathJob {
   readonly start: number;
   goal = -1;
   readonly allowOwner: number;
   readonly maxNodes: number;
-  /** 調べたマスの数（初めから引き直すと 0 に戻る）。 */
+  /** 調べたマスの数（初めから探し直すと 0 に戻る）。 */
   nodes = 0;
   /** 直前の step で調べたマスの数（すぐに答えが出た経路探索は 0）。 */
   spent = 0;
   /** 途中の値を作った時の地面のバージョン。 */
   private ver = -1;
-  /** 地面が変わって初めから引き直した数。 */
+  /** 地面が変わって初めから探し直した数。 */
   private redo = 0;
   done = false;
-  /** 引き終えた道（始点を含まない）。道がなければ null。 */
+  /** 見つけた経路（始点を含まない）。経路がなければ null。 */
   result: number[] | null = null;
   constructor(readonly world: World, sx: number, sy: number, private readonly tx: number, private readonly ty: number, allowOwner = -1, maxNodes = 30000) {
     this.start = world.cellOf(sx, sy);
@@ -481,7 +481,7 @@ export class PathJob {
     if (this.goal < 0) this.finish(null);
     else if (this.start === this.goal) this.finish([]);
     else {
-      // 別の陸の連結成分なら、道はない（地図全体をなめる前に分かる）。
+      // 別の陸の連結成分なら、経路はない（地図全体をなめる前に分かる）。
       const lab = landLabels(this.world);
       if (lab[this.start] >= 0 && lab[this.goal] >= 0 && lab[this.start] !== lab[this.goal]) this.finish(null);
     }
@@ -491,14 +491,14 @@ export class PathJob {
     this.result = r;
     if (jobOn === this) jobOn = null;
   }
-  /** マスを budget まで調べて進める。引き終えたら true（答えは result）。 */
+  /** マスを budget まで調べて進める。探し終えたら true（結果は result）。 */
   step(budget: number): boolean {
     this.spent = 0;
     if (this.done) return true;
-    // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指すマスから決め直して、初めから引き直す。
-    // 木が切られるたびにバージョンは上がるので、引き直すのは REDO_MAX 回まで。それを越えたら古い地面のまま引き終える
-    // （歩き出してから塞がっていれば、歩く側が引き直す）。
-    // 途中の値をほかの経路探索に取られていれば、どのみち初めから引くので、引き直しの数には数えない。
+    // 探す間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指すマスから決め直して、初めから探し直す。
+    // 木が切られるたびにバージョンは上がるので、探し直すのは REDO_MAX 回まで。それを越えたら古い地面のまま探し終える
+    // （歩き出してから塞がっていれば、歩く側が探し直す）。
+    // 途中の値をほかの経路探索に取られていれば、どのみち初めから探すので、探し直しの数には数えない。
     const changed = this.ver >= 0 && this.ver !== this.world.navVersion && (jobOn !== this || this.redo < REDO_MAX);
     if (changed) {
       if (jobOn === this) this.redo++;
@@ -520,7 +520,7 @@ export class PathJob {
     return this.done;
   }
 }
-/** 地面が変わって経路探索を初めから引き直す回数の上限。 */
+/** 地面が変わって経路探索を初めからやり直す回数の上限。 */
 const REDO_MAX = 2;
 
 /** 何フレームかに分ける経路探索の途中の値を、どの経路探索のものでもなくする（新しいゲームを始める時。前のゲームの経路探索を続けない）。 */
@@ -541,16 +541,16 @@ function begin(buf: SearchBuf, start: number, goal: number): void {
   buf.heap.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
 }
 
-/** expand の答え。done なら path が答え（道がなければ null）、まだなら nodes がそこまでに調べたマスの数。 */
+/** expand の答え。done なら path が答え（経路がなければ null）、まだなら nodes がそこまでに調べたマスの数。 */
 const expanded: { done: boolean; path: number[] | null; nodes: number } = { done: false, path: null, nodes: 0 };
 
 /**
- * 候補を広げる。調べたマスが nodes から数えて maxNodes を越えたら道なし、この呼び出しで budget マスを調べたら、そこで止める
+ * 候補を広げる。調べたマスが nodes から数えて maxNodes を越えたら経路なし、この呼び出しで budget マスを調べたら、そこで止める
  * （止めても候補のヒープと途中の値はそのままなので、続きから同じ順で調べる）。
  */
 function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number): typeof expanded {
-  // 通れるとみなすのは、空いたマス・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物のマス。
-  // ループの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万マスをなめるので）。
+  // 通れるとみなすのは、空いたマス・閉じた門（着けば見張りが開けて通すので、経路は開け閉めに関わらない）・目的の建物のマス。
+  // ループの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の経路は数十万マスをなめるので）。
   const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
   const st = buf.stamp, gs = buf.g, cm = buf.came, cs = buf.cur, open = buf.heap;
   const gx1 = goal % W, gy1 = (goal / W) | 0;
@@ -566,7 +566,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
     const g0 = gs[cur];
     {
       const dx = Math.abs(cx - gx1), dy = Math.abs(cy - gy1);
-      // もっと近い道で入れ直された古い候補は飛ばす（そのマスの周りは、近い方でもう調べてある）。
+      // もっと近い経路で入れ直された古い候補は飛ばす（そのマスの周りは、近い方でもう調べてある）。
       if (open.topPri > g0 + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001 + 1e-6) continue;
     }
     if (cur === goal) {
@@ -621,7 +621,7 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   const goal = standCell(world, tx, ty, allowOwner);
   if (goal < 0) return null;
   if (start === goal) return [];
-  // 別の陸の連結成分なら、道はない（地図全体をなめる前に分かる）。
+  // 別の陸の連結成分なら、経路はない（地図全体をなめる前に分かる）。
   {
     const lab = landLabels(world);
     if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;

@@ -700,7 +700,7 @@ export function dryBarColor(s: Shore, shoal: number, x: number, y: number, h: nu
 }
 
 /**
- * 水の模様の流れる速さ（0..1。仕上げで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
+ * 水の模様の流れる速さ（0..1。ポストプロセスで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
  */
 export function flowSpeed(o: Shore): number {
   if (o.lake) return 0;
@@ -709,8 +709,8 @@ export function flowSpeed(o: Shore): number {
 
 /**
  * 流れのテクスチャの一ピクセル（ground.ts の FLOW_STEP 分の 1 のテクスチャ）を d[j..j+3] に書く。
- * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は水か（255 が水、0 は水でない所）。仕上げ（post.ts の final）が読む。
- * B を水のフラグだけにするのは、テクスチャを引き伸ばしてぼけた水際を、仕上げが一つの値で切り落とせるように（湖の弱さを B に入れると、ぼけた川の縁と見分けられない）。
+ * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は水か（255 が水、0 は水でない所）。ポストプロセス（post.ts の final）が読む。
+ * B を水のフラグだけにするのは、テクスチャを引き伸ばしてぼけた水際を、ポストプロセスが一つの値で切り落とせるように（湖の弱さを B に入れると、ぼけた川の縁と見分けられない）。
  */
 export function flowTexel(o: Shore, d: Uint8ClampedArray, j: number): void {
   const sp = flowSpeed(o);

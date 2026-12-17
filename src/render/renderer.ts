@@ -7,7 +7,7 @@ import { resetBakes } from './stack';
 // 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、灯り、天候。
 // 3 つのレイヤーに分けて描く。
 //   1. シーン（scene）：地面・建物・人物・天候を WebGL2 で描く。
-//   2. 仕上げ（post.ts）：同じ WebGL2 で灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調をかける。
+//   2. ポストプロセス（post.ts）：同じ WebGL2 で灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調をかける。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop, LordRemains } from '../game/types';
@@ -130,7 +130,7 @@ const HERO_VEIL = 0.45;
 /** 抜いた形のまわりで、外へ行くほど弱く抜く幅（姿のピクセル）と、そのいちばん内側で抜く濃さ。 */
 const HERO_FADE_PX = 6;
 const HERO_FADE = 0.6;
-/** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
+/** 法線で照らす灯りの数の上限（ポストプロセスに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
 /** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
 const PROP_MARGIN = 40;
@@ -254,7 +254,7 @@ interface Drawable {
 }
 
 /**
- * 画面のピクセルで大きさを決める描き物（雨と雪・人物の縁の光・画面の粒・面の向きのテクスチャ）の尺度を決めたウィンドウ（Mac の 1512×860。CSS ピクセル）。
+ * 画面のピクセルで大きさを決める描き物（雨と雪・人物の縁の光・画面の粒・法線マップ）の尺度を決めたウィンドウ（Mac の 1512×860。CSS ピクセル）。
  * カメラはウィンドウの高さで寄せるので、これらも画面のピクセルの高さに比べて決めると、ウィンドウの大きさや画面の細かさによらず人物や景色との割合が揃う。
  * 雨と雪の尺度 k（画面のピクセルの高さ ÷ VIEW_REF_H）は、このウィンドウを 2 倍で描くと 2 になる。
  */
@@ -416,7 +416,7 @@ export class Renderer {
   readonly cam = new Camera();
   ground: Ground | null = null;
   private drift = new Drift();
-  /** 流れてくる枝を、岸の流木と同じモデルで描く（地面に散らした飾りと同じく、面の向きのテクスチャは描かない）。 */
+  /** 流れてくる枝を、岸の流木と同じモデルで描く（地面に散らした飾りと同じく、法線マップは描かない）。 */
   private readonly drawDrift: DrawBranch = (variant, x, y, angle, alpha) => this.drawModel('driftwood', variant, x, y, angle, 0, 1, alpha, 1, false, true);
   /** 降る雪（drawSnow）。size は一片ごとの大きさの割合（0..1）。 */
   private snowFlakes: { x: number; y: number; size: number; life: number }[] = [];
@@ -452,27 +452,27 @@ export class Renderer {
   private fx: FxLevel = 'high';
   private layerW = 1;
   private layerH = 1;
-  /** 面の向きのテクスチャの細かさ（シーンのテクスチャに対する倍率。resize で決める）。 */
+  /** 法線マップの細かさ（シーンのテクスチャに対する倍率。resize で決める）。 */
   private nrmK = 0.5;
   /** 基準のウィンドウを 2 倍で描いた時を 1 とした、画面のピクセルの高さ（VIEW_REF_H。resize で決める）。 */
   private viewK = 1;
-  /** シーンと一緒に面の向きも描くか（オフスクリーンや、別のフラグを重ねる所では止める）。 */
+  /** シーンと一緒に法線も描くか（オフスクリーンや、別のフラグを重ねる所では止める）。 */
   private normalsOn = false;
   /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
   private bridgesShown: readonly LiftBridge[] = [];
   private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
-  /** いま描いているスプライトが、闇の中で縁と目の見える死者か（drawUndead の間だけ立つ。仕上げの post.ts が面の向きのテクスチャのフラグで見分ける）。 */
+  /** いま描いているスプライトが、闇の中で縁と目の見える死者か（drawUndead の間だけ立つ。ポストプロセスの post.ts が法線マップのフラグで見分ける）。 */
   private figFoe = false;
   private emergeCasts = new WeakMap<Tile, Map<string, Sprite>>();
   private tileIds = new WeakMap<Tile, number>();
   private nextTileId = 0;
-  /** この 1 フレームの、面の向きで照らす灯り（画面のピクセルで：位置 x・y、高さ、半径、強さ）。 */
+  /** この 1 フレームの、法線で照らす灯り（画面のピクセルで：位置 x・y、高さ、半径、強さ）。 */
   private shadeLights: number[] = [];
   /** この 1 フレームの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
   private frameAmb: [number, number, number] = [0.5, 0.5, 0.5];
   /**
-   * 穢れの元の目印の形（設計書 §59。面の向きのテクスチャと同じ細かさ・同じ順に描く）。後から手前に描いた物の形で抜く。
-   * 仕上げが、形の上の穢れの霧を薄くする（post.ts の markShape）。
+   * 穢れの元の目印の形（設計書 §59。法線マップと同じ細かさ・同じ順に描く）。後から手前に描いた物の形で抜く。
+   * ポストプロセスが、形の上の穢れの霧を薄くする（post.ts の markShape）。
    */
   private markShape: WebGLTexture | null = null;
   /** このフレームに描いた目印の画面の四角（x0・y0・x1・y1 の並び）。手前の物で抜くかを、これに重なるかで決める。 */
@@ -728,7 +728,7 @@ export class Renderer {
     c.style.width = `${w}px`;
     c.style.height = `${h}px`;
     this.clearOverlay();
-    // 面の向きのテクスチャ（と光る物のテクスチャ）は、基準のウィンドウを 2 倍で描いた時に半分の細かさ。
+    // 法線マップ（と光る物のテクスチャ）は、基準のウィンドウを 2 倍で描いた時に半分の細かさ。
     // 画面のピクセルの数が少ないウィンドウ（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（シーンのテクスチャより細かくはしない）。
     // 「低」は軽さを優先して半分のまま。
     this.ground?.resetStill();
@@ -785,7 +785,7 @@ export class Renderer {
   }
 
   render(g: Game, dt: number, ex: RenderExtras): void {
-    beginFrame(); // 積み重ねの画像を新しく焼くのは、1 フレームにいくつまで
+    beginFrame(); // スプライトスタッキングの画像を新しく焼くのは、1 フレームにいくつまで
     beginBakeFrame(); // このフレームに使ったアトラスは、空けない
     // 冬は、地面とどの物にも雪を積もらせて焼く（§33 の 32・§50）。深さは冬の進みで変わる。
     const snow = snowStep(g.cal, g.clock.day);
@@ -875,7 +875,7 @@ export class Renderer {
       ctx.fillStyle = '#0c0d0f';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
-    // 面の向きのテクスチャ：地面は上向き。物と人物は描くたびに上から重ねる。
+    // 法線マップ：地面は上向き。物と人物は描くたびに上から重ねる。
     this.normalsOn = true;
     p.surfaces.start(p.target('nrm', this.layerW, this.layerH), this.nrmK, ZCODE_R);
     this.beginMarks(g, ex.time);
@@ -982,7 +982,7 @@ export class Renderer {
       veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
       cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
       flow,
-      // 縁の光は基準のウィンドウの 2 倍で 3 ピクセル（人物に対して同じ太さ）。面の向きのテクスチャの 1 ピクセルより近くは見ない（同じピクセルを見て縁にならない）。
+      // 縁の光は基準のウィンドウの 2 倍で 3 ピクセル（人物に対して同じ太さ）。法線マップの 1 ピクセルより近くは見ない（同じピクセルを見て縁にならない）。
       rim: Math.max(3 * this.viewK, 1 / this.nrmK),
       // 粒の大きさは画面の 1 ピクセルのまま。基準よりピクセルの粗い画面では、粗くなった分だけ薄くする。
       grainK: Math.min(1, this.viewK),
@@ -991,7 +991,7 @@ export class Renderer {
       foeEye: dk,
     }, this.prof || this.marks ? pm : undefined);
 
-    // 雨と雪、隠れた人物の輪郭は仕上げの後、文字の下に重ねる。
+    // 雨と雪、隠れた人物の輪郭はポストプロセスの後、文字の下に重ねる。
     const top = p.scene;
     top.begin(null, false);
     this.drawRain(g, dt, top);
@@ -1063,7 +1063,7 @@ export class Renderer {
   }
 
   /**
-   * 水の流れのテクスチャ（設計書 §48「流れの動き」）：焼いた地面の流れのテクスチャを、画面に合わせて描画する。仕上げがこれで水の模様を下流へ動かす。
+   * 水の流れのテクスチャ（設計書 §48「流れの動き」）：焼いた地面の流れのテクスチャを、画面に合わせて描画する。ポストプロセスがこれで水の模様を下流へ動かす。
    * 重さの出やすい「低」（GPU のない環境では、ここに落とす）と、画面に水のない時は作らない。カメラと焼いた地面が前と同じなら描画し直さない。
    */
   private buildFlowMap(): WebGLTexture | null {
@@ -1105,7 +1105,7 @@ export class Renderer {
       const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
-      // 面の向きで照らす灯り（画面のピクセルで。地面の位置と、地面からの高さ）。
+      // 法線で照らす灯り（画面のピクセルで。地面の位置と、地面からの高さ）。
       const big = r / sc;
       shade.push({ v: [s.x, s.y, (l.z + 4) * cam.zoom, big, k * (col[0] + col[1] + col[2])], w: k * big });
       lit.push(cx, cy, r, 0, ...col, k);
@@ -1615,7 +1615,7 @@ export class Renderer {
         if (!low) e.halo(ex, ey, hr, [255, gch - 30, 50], 0.35 * a, [255, 120, 40]);
         e.rect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc, [255, gch, 70], a);
       } else if (m.kind === 'mend') {
-        // 手当ての金の粒：火の粉と同じく光る物のレイヤーへアルファ付きで描く（仕上げで足される）。火の粉より穏やかに灯り、ゆっくり消える。
+        // 手当ての金の粒：火の粉と同じく光る物のレイヤーへアルファ付きで描く（ポストプロセスで足される）。火の粉より穏やかに灯り、ゆっくり消える。
         const ef = Math.min(1, m.life / 0.35, (m.max - m.life) / (m.max * 0.5));
         const a = ef * (0.75 + 0.25 * Math.sin(time * 6 + m.max * 20));
         const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.4;
@@ -1920,7 +1920,7 @@ export class Renderer {
       // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44）。
       const n = f.big ? 10 : 6, reach = f.big ? 1.6 : 1;
       if (f.big) {
-        // 溜まりは楕円でなく、ピクセルのマスで、打った向きへ寄った幾つかの房の形に塗る（なめらかな楕円はピクセルアートから浮く）。
+        // 溜まりは楕円でなく、ピクセルのマスで、打った向きへ寄った幾つかの房の形に塗る（なめらかな楕円はドット絵から浮く）。
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
         const px = Math.max(1, Math.round(z)), cx = s.x + ux * 3 * z, cy = s.y + uy * 2 * z;
         // 房は三つ：真ん中・打った向きの先・後ろへ少しずれた所（半径 4.5・3・2.5。縦は 0.55 倍につぶす）。
@@ -1948,7 +1948,7 @@ export class Renderer {
 
   /**
    * 血の跡（§45）：倒れた所は血だまり、這った跡は細い筋と手の跡、引きずった跡は体の幅の途切れがちな太い筋。
-   * すべてピクセルのマスに塗り（なめらかな線や楕円は、まわりのピクセルアートから浮く）、一つのマスは一度だけ塗る（重なった所だけ濃くならないように）。
+   * すべてピクセルのマスに塗り（なめらかな線や楕円は、まわりのドット絵から浮く）、一つのマスは一度だけ塗る（重なった所だけ濃くならないように）。
    * 血だまりの形と滴の散り方は場所から決まり、這い出した向きへ尾を引く。足元の血だまりは、一つ所に留まった秒で広がる。
    */
   private drawTrails(g: Game): void {
@@ -2324,7 +2324,7 @@ export class Renderer {
 
   /**
    * 火で落ちた廃村の、燻る所（家の跡と目印の内の低い所）。目印はいつも燻り、家の跡は穢れの元に近いほど燻りやすい（§15。町じゅうから
-   * 煙が上ると、いま燃えている火事に見える）。燻る家かは物の番号のランダムに決め、カメラや時で入れ替わらない。
+   * 煙が上ると、いま燃えている火事に見える）。燻る家かは物の番号から乱数で決め、カメラや時で入れ替わらない。
    */
   private burntVents(world: Game['world']): BurntVent[] {
     const props = world.props;
@@ -2565,7 +2565,7 @@ export class Renderer {
         for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
-      // 水の中の大きな物（大岩・倒れ込んだ木）は面の向きも描く。描かないと下の水面の向きで照らされ、水の色に白く透ける。
+      // 水の中の大きな物（大岩・倒れ込んだ木）は法線も描く。描かないと下の水面の向きで照らされ、水の色に白く透ける。
       const flat = d.name !== 'boulder' && d.name !== 'snag' && d.name !== 'wetrock';
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
@@ -3275,7 +3275,7 @@ export class Renderer {
   }
 
   /** see が真なら、主人公にかかる所を主人公の形に抜いて描く（人物の手前にあって人物を隠す物）。 */
-  /** flat：面の向きのテクスチャを描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
+  /** flat：法線マップを描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 ピクセルごとに横へずらすピクセル（wind.ts）。 */
   /**
    * 水車小屋の水車（細かい粒の別の部品。art/landmarks.ts の millWheel）。小屋のモデルの軸の位置へ、小屋と同じ向きで立てる。
@@ -3360,7 +3360,7 @@ export class Renderer {
     if (this.occluding) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y, edge);
     if (edge) this.clipAbove(edge);
     if (lean !== 0) {
-      // 根元の高さ（s.y）はそのままに、上ほど横へずらす（シーンと面の向きのテクスチャの両方を同じだけ）。
+      // 根元の高さ（s.y）はそのままに、上ほど横へずらす（シーンと法線マップの両方を同じだけ）。
       ctx.save();
       ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
       const nOn = this.normalsOn;
@@ -3394,7 +3394,7 @@ export class Renderer {
     const holed = see && this.cutHero && this.coversHero(dx, dy, dw, dh, lean, by);
     if (this.markK > 0 && this.normalsOn) this.drawMark(b, dx, dy, dw, dh, holed, lean, by);
     if (holed) {
-      // 面の向きも同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
+      // 法線も同じ形を抜く（抜いた所から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn) {
         this.drawHoled(b, dx, dy, dw, dh, alpha, lean, by, 'normal', true);
         // drawNormal を通らないので、目印より手前の物として、ここで目印の形から抜く。
@@ -3424,7 +3424,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  /** 面の向きのテクスチャに、物の形を同じ所へ描く（シーンに描く時だけ。上に重なった物の向きで上書きされる）。
+  /** 法線マップに、物の形を同じ所へ描く（シーンに描く時だけ。上に重なった物の向きで上書きされる）。
    * 向きはアルファで混ぜない。混ぜると下の向きとの間の、どちらでもない向きになり、人物のフラグ（post.ts の isFigure）も外れて、
    * 避けている間の主人公（0.7）に日と月の光がかかり縁の光が消える。半分より濃ければ物の向き、薄ければ下の向きのまま。 */
   private drawNormal(src: Baked | Tile, dx: number, dy: number, dw: number, dh: number, alpha = 1, mark: 'person' | 'dead' | 'plain' | 'eyes' = 'person'): void {
@@ -3513,7 +3513,7 @@ export class Renderer {
   // ---- 物の裏の人物（設計書 §10） ----
   // 人物を描くたびにその姿を記録し、その後に描いた背の高い物のうち人物の四角にかかる物も記録する。描く順は奥から手前なので、
   // 人物より後に描いた物が「人物より手前の物」。最後に一人ずつ、姿と手前の物の形が重なる所（隠れた所）を小さなオフスクリーンで作り、
-  // 仕上げの後、文字の下に輪郭と薄い塗りで描く。
+  // ポストプロセスの後、文字の下に輪郭と薄い塗りで描く。
 
   private beginXray(): void {
     this.figs.length = 0;
@@ -3578,7 +3578,7 @@ export class Renderer {
     if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by, cut });
   }
 
-  /** 隠れた所の輪郭は仕上げの後、文字の下に重ねる。隠す物のかかった人物だけを一人ずつ：オフスクリーンに手前の物の形を描き、その形の所だけ輪郭の画像を残して写す。 */
+  /** 隠れた所の輪郭はポストプロセスの後、文字の下に重ねる。隠す物のかかった人物だけを一人ずつ：オフスクリーンに手前の物の形を描き、その形の所だけ輪郭の画像を残してシーンに描画する。 */
   private endXray(o: Scene): void {
     const f = this.figs, oc = this.occs;
     if (!oc.length && !f.some((p) => p.bury != null)) return;
@@ -3649,7 +3649,7 @@ export class Renderer {
    * 主人公の姿のマスク（姿ごとに一度だけ作る。どちらも姿のまわりに HERO_FADE_PX + 2 ピクセルの余白を付ける）。
    * fade（色のテクスチャに使う）：姿を 1 ピクセル広げた所は 1 - HERO_VEIL、その外は HERO_FADE から外へ行くほど弱く抜く。
    * 抜いた所のすぐ外で物が元の濃さに戻ると、主人公を物の上に貼ったように見えるので、まわりをなじませる。
-   * solid（面の向きのテクスチャに使う。混ぜないテクスチャなので濃さを持たない）：姿を 1 ピクセル広げた所をすっかり抜く。
+   * solid（法線マップに使う。混ぜないテクスチャなので濃さを持たない）：姿を 1 ピクセル広げた所をすっかり抜く。
    */
   private heroCut(src: Tile): { fade: Tile; solid: Tile } {
     let c = this.heroCuts.get(src);
@@ -3705,7 +3705,7 @@ export class Renderer {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
-    // 面の向きのテクスチャ（clear）は混ぜない（drawNormal と同じ）：薄い物は描かず、濃い物はアルファなしで描く。
+    // 法線マップ（clear）は混ぜない（drawNormal と同じ）：薄い物は描かず、濃い物はアルファなしで描く。
     if (clear) {
       if (alpha < 0.5) return;
       alpha = 1;
@@ -3727,7 +3727,7 @@ export class Renderer {
     }
     c.globalCompositeOperation = 'destination-out';
     // 主人公は傾けずに描いてあるので、物を傾ける前の座標へ戻して抜く（シーンでは out の傾きで、主人公の所へ来る）。
-    // 色のテクスチャは、主人公の上に物の模様を残して主人公を半ば透かす（すっかり抜くと、主人公を物の手前に貼ったように見える）。面の向きのテクスチャは混ぜないので、すっかり抜く。
+    // 色のテクスチャは、主人公の上に物の模様を残して主人公を半ば透かす（すっかり抜くと、主人公を物の手前に貼ったように見える）。法線マップは混ぜないので、すっかり抜く。
     c.setTransform(1, 0, lean, 1, -lean * by - ox, -oy);
     const M = HERO_FADE_PX + 2;
     for (const p of this.heroParts) {
@@ -3844,7 +3844,7 @@ export class Renderer {
     if (rise < ROPE_STRIP) return [{ key: at(0).y, clip: null, first: true }];
     const n = Math.max(2, Math.ceil(r.len / ROPE_STRIP));
     const byX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
-    // 境は偶数のピクセルに揃える（面の向きのテクスチャは半分の大きさなので）。ピクセルの途中で切ると、隣り合う帯がどちらも薄く描き、継ぎ目が透ける。
+    // 境は偶数のピクセルに揃える（法線マップは半分の大きさなので）。ピクセルの途中で切ると、隣り合う帯がどちらも薄く描き、継ぎ目が透ける。
     const cut: number[] = [];
     for (let k = 1; k < n; k++) { const p = at(-h + (k * r.len) / n, byX ? 0 : ROPE_TIE); cut.push(2 * Math.round((byX ? p.x : p.y) / 2)); }
     // 切る値が小さい方から並ぶように（辺の始めが画面の右か下にあれば逆になる）。
@@ -3860,7 +3860,7 @@ export class Renderer {
     return out;
   }
 
-  /** 画面の四角 clip（x0, y0, x1, y1）の中だけに描く（色のテクスチャと面の向きのテクスチャの両方）。null なら切らない。 */
+  /** 画面の四角 clip（x0, y0, x1, y1）の中だけに描く（色のテクスチャと法線マップの両方）。null なら切らない。 */
   private drawClipped(clip: number[] | null, draw: () => void): void {
     if (!clip) { draw(); return; }
     const path = new MaskPath();
@@ -4049,7 +4049,7 @@ export class Renderer {
     path.rect(0, 0, ctx.canvas.width, Math.round(ground.y));
     ctx.save(); ctx.clip(path);
     // 透かし（物陰の輪郭）には入れない：入れると、まだ土の中の下半身が物陰に隠れた体として輪郭で浮かぶ。
-    // 面の向きのテクスチャは、人物のフラグでない色で自分で描く：フラグのままだと、灯りの側を向いた切り口が仕上げの「人物の縁の光」で一本の明るい線になる。
+    // 法線マップは、人物のフラグでない色で自分で描く：フラグのままだと、灯りの側を向いた切り口がポストプロセスの「人物の縁の光」で一本の明るい線になる。
     const tint = this.figTint, was = this.normalsOn;
     this.figTint = null; this.normalsOn = false;
     this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
@@ -4088,7 +4088,7 @@ export class Renderer {
     return id;
   }
 
-  /** 這い出す者の足元の土：人物でなく地面の一部なので、透かしの輪郭にも、仕上げの人物の縁の光にも入れない（縁の光が付くと、体と接する土の上端が一本の明るい線になる）。 */
+  /** 這い出す者の足元の土：人物でなく地面の一部なので、透かしの輪郭にも、ポストプロセスの人物の縁の光にも入れない（縁の光が付くと、体と接する土の上端が一本の明るい線になる）。 */
   private drawSoil(sp: Sprite, x: number, y: number, scale: number): void {
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y)), k = this.cam.zoom * scale;
     const tint = this.figTint, was = this.normalsOn;
@@ -4098,7 +4098,7 @@ export class Renderer {
     if (was) this.drawNormal(sp.tile, Math.round(s.x - sp.ax * k), Math.round(s.y - sp.ay * k), sp.tile.width * k, sp.tile.height * k, 1, 'plain');
   }
 
-  /** 画面の折れ線 edge（buryEdge）より上だけに描く（シーンと面の向きのテクスチャの両方）。unclip で戻す。 */
+  /** 画面の折れ線 edge（buryEdge）より上だけに描く（シーンと法線マップの両方）。unclip で戻す。 */
   private clipAbove(edge: number[]): void {
     const path = edgeRegion(edge, -1e5, 0, 0), ctx = this.ctx;
     ctx.save(); ctx.clip(path);
@@ -4180,7 +4180,7 @@ export class Renderer {
       this.heroParts.push({ src: b.tile, dx: dx + (sp.ax - b.ax) * k, dy: dy + (sp.ay - b.ay) * k, dw: b.tile.width * k, dh: b.tile.height * k, clip: this.aloftClip });
     }
     if (typeof flash === 'number' && flash > 0.84) {
-      // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
+      // 打たれた最初の 0.03 秒ほど（1〜2 フレーム）：形のまま淡い白で覆う（ポストプロセスの光のにじみで膨らまないよう、真っ白にはしない）。
       // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44）。
       ctx.globalAlpha = alpha * 0.6;
       rimOf(sp.tile, 'rgb(226,218,200)').draw(ctx, dx, dy, sp.tile.width * k, sp.tile.height * k);
@@ -4494,7 +4494,7 @@ export class Renderer {
       const u = (k.actionT - BODY.attackHit - 0.1) / HEAVY_TRAIL_FADE;
       const tr = u < 1 ? heavyTrail(body, step) : null;
       if (tr) {
-        // 軌跡だけのスプライトなので、主人公の形に抜かず、物陰の輪郭も水面の輪も描かない。面の向きは、打つフレームの軌跡（体のスプライトの一部）と同じく描く。
+        // 軌跡だけのスプライトなので、主人公の形に抜かず、物陰の輪郭も水面の輪も描かない。法線は、打つフレームの軌跡（体のスプライトの一部）と同じく描く。
         // 水の中では体と同じだけ沈める（打つフレームの軌跡は体と一緒に沈むので、残像だけ浮いて見えないように）。
         const tint = this.figTint, hero = this.figHero;
         this.figTint = null; this.figHero = false; this.wadeRings = false;
@@ -5448,7 +5448,7 @@ export class Renderer {
 
   /**
    * 雨と嵐の筋。シーンのテクスチャに描くと灯りの暗さと霧が重なり、夜や雨雲の下では地面と同じ暗さに沈んで、雨音だけが聞こえることになる。
-   * そのため仕上げの後に描き、暗い時も薄く見える明るさを残す。
+   * そのためポストプロセスの後に描き、暗い時も薄く見える明るさを残す。
    * 筋の数・太さ・長さ・速さはウィンドウの高さに合わせる（カメラの寄せ具合と同じ尺度）。画面のピクセルで測ると、大きなウィンドウや 1 倍の画面で雨がまばらに細くなる。
    */
   private drawRain(g: Game, dt: number, o: Scene): void {
@@ -5485,7 +5485,7 @@ export class Renderer {
   }
 
   /**
-   * 降る雪。雨と同じ理由で仕上げの後に描き、数・大きさ・速さをウィンドウの高さに合わせる（drawRain）。
+   * 降る雪。雨と同じ理由でポストプロセスの後に描き、数・大きさ・速さをウィンドウの高さに合わせる（drawRain）。
    * 夜は白い粒が光って見えないよう、少し青く薄くする。
    */
   private drawSnow(_g: Game, dt: number, o: Scene): void {
@@ -5540,7 +5540,7 @@ const MAX_DOT_ELLIPSES = 256;
 const DOT_ELLIPSE_ARC = Math.PI / 16;
 /**
  * 半径 rx・ry（画面の向きで、寄せ具合 1 のピクセル）を、画面の上で ang だけ傾けた楕円の、1 単位＝1 ピクセルの画像（濃さは重ねる側で決める）。
- * 傾けてもピクセルは画面の縦横に並べたまま塗る（画像を回すとピクセルが斜めになる）。幅と高さは偶数にして、中心がピクセルの境目に来るようにする（人物の絵のピクセルと並びがそろう）。
+ * 傾けてもピクセルは画面の縦横に並べたまま塗る（画像を回すとピクセルが斜めになる）。幅と高さは偶数にして、中心がピクセルの境目に来るようにする（人物のスプライトのピクセルと並びがそろう）。
  */
 function dotEllipse(rx: number, ry: number, ang: number): Tile {
   rx = Math.max(0.5, Math.round(rx * 2) / 2); ry = Math.max(0.5, Math.round(ry * 2) / 2);

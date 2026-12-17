@@ -505,7 +505,7 @@ interface FlowInput {
 }
 const flowInputs = new WeakMap<FlowField, FlowInput>();
 
-/** 柵・門を越える手間（体力が多いほど手間）。 */
+/** 柵・門を越えるコスト（体力が多いほど高い）。 */
 function wallCostOf(g: Game, owner: number): number {
   const b = g.building(owner);
   return b ? 4 + b.hp / 12 : 10;
@@ -529,8 +529,8 @@ export function computeFlow(g: Game, s: Settlement, now = true): void {
   const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
   if (!targets.length) targets.push({ x: s.x, y: s.y });
   const wallCost = (owner: number) => wallCostOf(g, owner);
-  // 通行のグリッド・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
-  // 手間が上がった時（直した柵）は一から。
+  // 通行のグリッド・目標が前と同じなら、一から計算し直さず、柵・門のコストが下がった所（夜の間に削られた柵）から先だけを直す。
+  // コストが上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
   const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;

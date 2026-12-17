@@ -130,7 +130,7 @@ export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
 export const SAVE_VERSION = 98;
-/** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
+/** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
 export interface SaveData {
@@ -390,7 +390,7 @@ export class Game {
   /**
    * 高い所（見張り台・石壁の上）に上がっている者と、その持ち場（住民の ID ごと。主人公も、主人公である住民の ID の所に入る。
    * 主人公の記録には弓の引き具合などが添えてある。watch.ts の heroAloft）。up は登っている途中か降りている途中か（描く向きに使う）。
-   * 高さ（地上・途中・上）はここから height.ts が答える。保存しない（§36）。
+   * 高さ（地上・途中・上）はここから height.ts が返す。保存しない（§36）。
    */
   watchPerch = new Map<number, import('./watch').Aloft>();
   /**
@@ -434,21 +434,21 @@ export class Game {
    */
   dawnStage = 0;
   /**
-   * 引きかけの旅の道（travel.ts。遠い道は何フレームかに分けて引く）。持ち主の旅人と、引き始めた時の行き先。
-   * 保存しない（読み込んだら、待っている旅人の道を初めから引き直す）。
+   * 求めかけの旅の経路（travel.ts。遠い経路は何フレームかに分けて求める）。持ち主の旅人と、求め始めた時の行き先。
+   * 保存しない（読み込んだら、待っている旅人の経路を初めから求め直す）。
    */
   tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
   /** このフレームに住民の経路探索が調べてよい残りのマスの数（residents.ts の PATH_BUDGET）。フレームの外（確かめなど）では限らない。 */
   pathBudget = Infinity;
-  /** 直前の Residents.walkTo が経路探索で調べたマスの数（道を引かなかったら 0）。保存しない。 */
+  /** 直前の Residents.walkTo が経路探索で調べたマスの数（経路を求めなかったら 0）。保存しない。 */
   walkNodes = 0;
-  /** 直前の Residents.walkTo が経路探索をして、道が見つからなかったか（上限で打ち切った時も。道を引かなかったら false）。保存しない。 */
+  /** 直前の Residents.walkTo が経路探索をして、経路が見つからなかったか（上限で打ち切った時も。経路を求めなかったら false）。保存しない。 */
   walkNoPath = false;
-  /** 経路探索の量を使い切ったフレームに、住民が道を待ち始めたフレーム（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
+  /** 経路探索の量を使い切ったフレームに、住民が経路を待ち始めたフレーム（住民ごと。経路を求めたら・夜明けに消す）。保存しない。 */
   pathWaits = new Map<number, number>();
   /** 進めたフレームの数（1 フレームに一度だけ数えるため）。保存しない。 */
   frame = 0;
-  /** 経路探索の量がなくても、待ちすぎた住民が道を引いたフレーム（1 フレームに一人まで）。保存しない。 */
+  /** 経路探索の量がなくても、待ちすぎた住民が経路を求めたフレーム（1 フレームに一人まで）。保存しない。 */
   pathForced = -1;
   /** persist した回数（保存しない。負荷の記録が、直前に保存したかを見る）。 */
   persists = 0;
@@ -608,7 +608,7 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じシードの世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
-    resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
+    resetPathJobs(); // 前のゲームの求めかけの旅の経路を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
@@ -1455,8 +1455,8 @@ function decodeBits(s: string, out: Uint8Array): void {
 }
 
 /**
- * 保存を読む。バージョンが違う保存は読まずに捨てる（§29：開発中は古い保存との互換を持たない）。
- * discarded が真なら、捨てた保存があった（「新しい世界から始める」と一言出す）。
+ * セーブデータをロードする。バージョンが違うセーブデータは読まずに捨てる（§29：開発中は古いセーブデータとの互換性を持たない）。
+ * discarded が真なら、捨てたセーブデータがあった（「新しい世界から始める」と一言出す）。
  */
 export function loadSave(): { save: SaveData | null; discarded: boolean } {
   try {

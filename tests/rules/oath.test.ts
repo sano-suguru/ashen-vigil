@@ -695,7 +695,7 @@ describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
   test.each([
     [0.5 - 1 / 2 ** 32, true],
     [0.5, false],
-  ] as const)('祭壇の主に負けた騎士が斃れるのは、くじが半分未満の時だけ（%f）', (draw, dies) => {
+  ] as const)('祭壇の主に負けた騎士が斃れるのは、乱数が半分未満の時だけ（%f）', (draw, dies) => {
     const g = newGame();
     const s = fencedOf(g), n = knightOf(g, s)!;
     const r = Npc.residentOf(g, n)!;

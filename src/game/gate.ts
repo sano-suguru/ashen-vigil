@@ -110,7 +110,7 @@ function write(g: Game, b: Building, open: boolean): void {
   if (!cells) return;
   const nav = g.world.nav;
   for (const k of cells) nav[k] = open ? N_FREE : N_GATE;
-  // 住民の道は門の開け閉めに関わらず引ける（閉じた門は突き当たれば開けてもらえる）ので、道は引き直させない。
+  // 住民の経路は門の開け閉めに関わらず求められる（閉じた門は突き当たれば開けてもらえる）ので、経路は求め直させない。
   // アンデッドのフローフィールドだけ計算し直す。
   g.world.gateVersion++;
   g.flowDirty = true;
@@ -258,7 +258,7 @@ function hold(g: Game, id: number): void {
   if (t != null) g.gateAjar.set(id, Math.max(t, AJAR_TIME * 0.5));
 }
 
-/** 少し先（dx, dy の向き）が閉じた門か。閉じた門の前で足止めされている者は、道を引き直さない。 */
+/** 少し先（dx, dy の向き）が閉じた門か。閉じた門の前で足止めされている者は、経路を求め直さない。 */
 export function gateAhead(g: Game, x: number, y: number, dx: number, dy: number): boolean {
   const l = Math.hypot(dx, dy);
   if (l < 1e-6) return false;

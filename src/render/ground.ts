@@ -44,7 +44,7 @@ const SNOW_SHADE: RGB = [150, 160, 180];
 const WINTER_DULL = 0.45, WINTER_DARK = 0.9;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
-/** 流れのテクスチャ（shore.ts の flowTexel）の細かさ：地面の何ドットに1 ピクセルか。仕上げ（post.ts）がこれを画面に合わせたテクスチャで受け取り、水の模様を下流へ動かす。 */
+/** 流れのテクスチャ（shore.ts の flowTexel）の細かさ：地面の何ドットに1 ピクセルか。ポストプロセス（post.ts）がこれを画面に合わせたテクスチャで受け取り、水の模様を下流へ動かす。 */
 export const FLOW_STEP = 4;
 /** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
@@ -999,7 +999,7 @@ export class Ground {
   /** 持ち上げたメッシュに貼って、ctx の大きさいっぱいに描画する。m はワールド→ctx のピクセルの行列。 */
   /** box（x0, y0, x1, y1）を渡すと、その中だけを描画する（外は描いた物がないと分かっている時）。 */
   /** alpha を渡すと、描画した画像をその濃さで重ねる。 */
-  /** withZ なら、地面の点の高さのコードも描いておく（面の向きのテクスチャに使う）。 */
+  /** withZ なら、地面の点の高さのコードも描いておく（法線マップに使う）。 */
   private glDraw(ctx: Scene, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
     const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
@@ -1056,7 +1056,7 @@ export class Ground {
   }
   private cached = false;
 
-  /** 地面のテクスチャと一緒に、地面の点の高さのコードを描くか（仕上げが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
+  /** 地面のテクスチャと一緒に、地面の点の高さのコードを描くか（ポストプロセスが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
   wantLift = false;
   private liftFresh = false;
 
@@ -1308,7 +1308,7 @@ export class Ground {
     }
   }
 
-  /** 仕上げの照り返しと流れは、焼いてあるチャンクをそれぞれの解像度で直接描く。 */
+  /** ポストプロセスの照り返しと流れは、焼いてあるチャンクをそれぞれの解像度で直接描く。 */
   water(layer: 's' | 'f', out: Target, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
     const chunks = this.glChunks(view, e => e[layer]);
     if (!chunks.some(c => c.img)) return false;

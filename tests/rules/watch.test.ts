@@ -366,7 +366,7 @@ describe('高い所から（§36）', () => {
     jumpToDusk(g);
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     setDuty(g, s, [r]);
-    // 持ち場を石段の下にする（石段から遠い持ち場を消し、破られた所としてこの壁を覚えさせる）。
+    // 持ち場を石段の下にする（石段から遠い持ち場を消し、破られた所としてこの壁を記録させる）。
     for (const t of g.bOf(s).filter((o) => o.type === 'watchtower')) t.broken = true;
     g.watchBreach.set(s.id, { x: b.x, y: b.y });
     const post = Watch.postOf(g, s, r);
@@ -1099,7 +1099,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
   });
 
-  test('見張りは持ち場（門の内側）から遠い柵へは寄らない。門が叩かれても覚えない（門を空けない）', () => {
+  test('見張りは持ち場（門の内側）から遠い柵へは寄らない。門が叩かれても記録されない（門を空けない）', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -1141,7 +1141,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
   });
 
-  test('夜に叩かれた柵は見張りが寄る先になり、昼に叩かれても覚えない', () => {
+  test('夜に叩かれた柵は見張りが寄る先になり、昼に叩かれても記録されない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -1298,7 +1298,7 @@ describe('着けない持ち場（§36）', () => {
     const k = openCell(w, q.x, q.y);
     expect(k).toBeGreaterThanOrEqual(0);
     const c = cellCenter(k);
-    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだマスを選ばない').toBe(false);
   });
 
   test('警鐘の破れ目が閉じ込められた隙間なら、駆けつける所はそばの入れる所（歩く姿のまま止まらない）', () => {

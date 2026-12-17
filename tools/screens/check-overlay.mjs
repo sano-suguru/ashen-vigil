@@ -37,7 +37,7 @@ try {
     draw();
     const expected = pixels();
     const same = () => {
-      if (pixels().some((v, i) => expected[i] !== v)) throw new Error('まとめ絵の再利用で字が変化した');
+      if (pixels().some((v, i) => expected[i] !== v)) throw new Error('アトラスの再利用で字が変化した');
     };
     draw();
     same();
@@ -53,7 +53,7 @@ try {
     same();
     const old = text.pages.map(p => p.texture);
     r.resize();
-    if (old.some(t => gl.isTexture(t))) throw new Error('古い文字の絵が残っている');
+    if (old.some(t => gl.isTexture(t))) throw new Error('古い文字のテクスチャが残っている');
 
     text.font = '14px Shinonome';
     const line = '今夜は火を絶やさないように。';
@@ -98,10 +98,10 @@ try {
       ctx.drawImage(el, 0, 0);
       if (c.width !== src.width || c.height !== src.height ||
           ctx.getImageData(0, 0, c.width, c.height).data.some((v, i) => v !== src.data[i]))
-        throw new Error('HTML に渡した絵の画素が変化した');
+        throw new Error('HTML に渡した画像のピクセルが変化した');
     };
     // 行き先の印。GPU に送る作業用のピクセルは残さず、同じ印ならアトラスから描く。
-    if (iconPixels('wood') === iconPixels('wood')) throw new Error('アイコンの画素配列が残っている');
+    if (iconPixels('wood') === iconPixels('wood')) throw new Error('アイコンのピクセル配列が残っている');
     const badge = () => {
       scene.begin(out);
       r.markBadge(['wood', 'food'], 128, 120, true);

@@ -509,14 +509,14 @@ describe('陸のつながり', () => {
     for (const i of west) { w.props[i].amount = 0; w.clearProp(i); }
     expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
     for (const i of west) { w.props[i].amount = 3; w.propSolidified(i); }
-    expect(w.landNoted, '塞いだ升目はすべて書いてある（地図全体は数え直さない）').toBe(w.baseVersion);
+    expect(w.landNoted, '塞いだマスはすべて書いてある（地図全体は数え直さない）').toBe(w.baseVersion);
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
     // 建物を含めた通行（nav）も、育ちきった木のマスは塞がる。
     for (const i of west) expect(w.nav[w.cellOf(w.props[i].x, w.props[i].y)]).toBe(N_BLOCK);
   });
 
-  test('木を切る・育ちきるたびに陸の連結成分のラベリングをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
+  test('木を切る・育ちきるたびに陸の連結成分のラベル付けをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
     const g = newGame();
     const w = g.world;
     const { cx, cy, ring } = grove(g, 60);
@@ -534,7 +534,7 @@ describe('陸のつながり', () => {
     for (let step = 0; step < 15; step++) {
       for (let m = 0; m < 1 + (step % 4); m++) flip(ring[(step * 7 + m * 3) % ring.length]);
       if (step % 3 === 1) { const i = ring[(step * 5) % ring.length]; flip(i); flip(i); }
-      expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
+      expect(w.landNoted, '変わったマスはすべて書いてある').toBe(w.baseVersion);
       const patched = answers();
       // マスを書かずにバージョンだけ上げると、初めから数え直す。
       w.baseVersion++;
@@ -645,7 +645,7 @@ describe('地図の部分的な直し', () => {
     }
   });
 
-  test('後から場所（落ちた集落の跡）を足しても、陸の連結成分のラベリングは祭壇のまわりだけを直し、初めから数えた時と同じ連結成分になる', () => {
+  test('後から場所（落ちた集落の跡）を足しても、陸の連結成分のラベル付けは祭壇のまわりだけを直し、初めから数えた時と同じ連結成分になる', () => {
     const g = newGame();
     const w = g.world;
     landParts(w);
@@ -667,7 +667,7 @@ describe('地図の部分的な直し', () => {
     expect(new Set(map.values()).size).toBe(map.size);
   });
 
-  test('川が凍ると、凍った水の上を歩いて渡れる（陸の連結成分のラベリングもやり直される）', () => {
+  test('川が凍ると、凍った水の上を歩いて渡れる（陸の連結成分のラベル付けもやり直される）', () => {
     const g = newGame();
     const w = g.world;
     // 凍らせた地図を作り直して、凍れば通れる水のマス（物のかからない所）を選ぶ。

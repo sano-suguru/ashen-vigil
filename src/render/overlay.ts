@@ -1,4 +1,4 @@
-// 仕上げの後の文字と図形。文字は色を持たず、同じ一字を本文にも影にも使う。
+// ポストプロセスの後の文字と図形。文字は色を持たず、同じ一字を本文にも影にも使う。
 import { Shelf, TexturePage } from './atlas';
 import type { Scene } from './scene';
 
@@ -43,7 +43,7 @@ export class Overlay {
     this.mini = undefined;
   }
 
-  /** UI の枠の内側に、仕上げやぼかしの掛からないミニマップを重ねる。 */
+  /** UI の枠の内側に、ポストプロセスやぼかしの掛からないミニマップを重ねる。 */
   minimap(img: ImageData, box: DOMRect, scale: number): void {
     const { width: w, height: h } = img;
     const mini = this.mini ??= new TexturePage(w, h);

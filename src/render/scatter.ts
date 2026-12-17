@@ -2,7 +2,7 @@
 // 置き場所は世界のシードと座標だけで決まり、一様には散らさない：
 //   原因の層（水辺・木の根元・壁ぎわ・崖や岩の足元・戦いと死のあった所）から密度を作り、大きなうねりで濃い所と何もない所を分け、
 //   シード点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
-// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
+// チャンク（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
 import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD, N_FREE, N_BUILDING, N_WALL, N_GATE, SOLID_SCENE as SOLID_SCENE__, solidClear as solidClear__, POOL_HALF as POOL_HALF__ } from '../world/world';

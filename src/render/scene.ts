@@ -39,7 +39,7 @@ const VS = `
     gl_Position = vec4(((mat2(basis) * p + param.xy) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
   }`;
 
-// 面の向きと人物のフラグは、切り抜きの有無で色が変わらないよう同じ式で作る。
+// 法線と人物のフラグは、切り抜きの有無で色が変わらないよう同じ式で作る。
 export function figureShader(): string {
   return `vec4 figure(vec4 v, int mark) {
     float a = round(v.a * 255.);
@@ -77,7 +77,7 @@ const fragment = () => `
     if (flip < 0.) q.y = size.y - q.y;
     vec2 d = inverse(mat2(axes)) * (q - info.xy) - rect.xy;
     int mode = int(info.w);
-    // 面の向きは傾きだけを戻す。境界の計算順を切り抜きのある場合と揃える。
+    // 法線は傾きだけを戻す。境界の計算順を切り抜きのある場合と揃える。
     if (mode >= 6 && mode <= 10) d = vec2(q.x - (axes.z * q.y + info.x), q.y) - rect.xy;
     if (mode == 1 || mode == 2) {
       vec2 edge = clamp(min(d, rect.zw - d) + .5, 0., 1.);
@@ -95,12 +95,12 @@ const fragment = () => `
       vec2 pt = clamp(mode == 6 ? floor(local) : ceil(local) - 1., vec2(0.), src.zw - 1.);
       vec4 v = pixel(page, ivec2(src.xy + pt));
       if (mode == 11) {
-        // 輪郭を残す時、下書きの端に残る半端な画素も透明にする。
+        // 輪郭を残す時、オフスクリーンの端に残る半端なピクセルも透明にする。
         if (any(lessThan(d, vec2(0.))) || any(greaterThanEqual(d, rect.zw))) v = vec4(0.);
       } else if (mode == 12) v = vec4(v.r); // 文字の濃さ（R8）
       else if (mode > 6) v = figure(v, mode - 6);
       if (mode == 3) {
-        // 雲の影だけ補間する。0 番の読み口に単独で渡す。
+        // 雲の影だけ補間する。0 番のテクスチャユニットに単独で渡す。
         v = texture(pages[0], (src.xy + local) / vec2(textureSize(pages[0], 0)));
       } else if (mode == 4) {
         v = vec4(v.a);

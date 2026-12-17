@@ -45,18 +45,18 @@ for (const seed of seeds) {
       }
   }
 }
-console.log(`塊 ${n} 個を ${Math.round(ms)}ms で焼いた（1 個 ${(ms / n).toFixed(1)}ms）`);
+console.log(`チャンク ${n} 個を ${Math.round(ms)}ms で焼いた（1 個 ${(ms / n).toFixed(1)}ms）`);
 
 if (cmd === 'save') {
   mkdirSync('tools/sim/out/ground', { recursive: true });
   writeFileSync(file, JSON.stringify(prints));
-  console.log(`指紋を ${file} に書き出した`);
+  console.log(`ハッシュを ${file} に出力した`);
 } else {
   const was = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
   const both = Object.keys(prints).filter((k) => k in was);
   const diff = both.filter((k) => was[k] !== prints[k]);
   const onlyNow = Object.keys(prints).length - both.length, onlyWas = Object.keys(was).length - both.length;
-  if (!both.length) console.log(`${name} と重なる塊がない（シードが違う？）`);
-  else console.log(diff.length ? `違う塊 ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : `重なる塊 ${both.length} 個の画素はすべて同じ`);
-  if (onlyNow || onlyWas) console.log(`片方にしかない塊：今だけ ${onlyNow} 個・${name} だけ ${onlyWas} 個（シードが違う？）`);
+  if (!both.length) console.log(`${name} と重なるチャンクがない（シードが違う？）`);
+  else console.log(diff.length ? `違うチャンク ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : `重なるチャンク ${both.length} 個のピクセルはすべて同じ`);
+  if (onlyNow || onlyWas) console.log(`片方にしかないチャンク：今だけ ${onlyNow} 個・${name} だけ ${onlyWas} 個（シードが違う？）`);
 }

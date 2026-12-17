@@ -112,7 +112,7 @@ function runOnce(): { heavy: Map<number, Heavy>; times: Float64Array; end: strin
 const a = runOnce();
 const b = runOnce();
 console.log(`シード ${seed}・${days} 日・${mode}・1 歩 1/${hz} 秒（2 回流して、2 回とも ${limit}ms を超えた歩）`);
-if (a.end !== b.end) console.log(`※ 2 回の終わりの状態が違う（前に流した覚えが残った）。歩の番号が揃わないので、数は当てにならない。\n  1 回目 ${a.end}\n  2 回目 ${b.end}`);
+if (a.end !== b.end) console.log(`※ 2 回の終わりの状態が違う（前に流した記録が残った）。歩の番号が揃わないので、数は当てにならない。\n  1 回目 ${a.end}\n  2 回目 ${b.end}`);
 const both: Heavy[] = [];
 const steps: number[] = [];
 for (const [k, x] of a.heavy) {

@@ -60,7 +60,7 @@ export const MAX_SETTLEMENTS = Math.round(8 * AREA_K);
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
-/** 保存の置き場所（中身のバージョンは game.ts の SAVE_VERSION で見る）。 */
+/** セーブデータの localStorage キー（中身のバージョンは game.ts の SAVE_VERSION で見る）。 */
 export const SAVE_KEY = 'lychgate-save';
 export const RECORDS_KEY = 'lychgate-records';
 
@@ -69,12 +69,12 @@ export const PROWLING = -9;
 
 /**
  * 聖堂のモデル（56×40 ボクセル）に掛ける灯の位置（モデルの x・y。§32）。塔の扉の両脇、それから身廊の控え壁。
- * 描画（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * モデル（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
 /**
  * 聖堂のモデルで、夜に内から灯る色ガラスの尖頭窓（モデルの左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
- * 描画（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * モデル（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 /**
  * 聖都の町家の形（型ごとの階数・一階の間口・奥行き。モデルのマス）と、上の階ごとの通りへのせり出し。
@@ -121,14 +121,14 @@ export function grandStairSize(v: number): { w: number; d: number } {
 export const CATHEDRAL_BODY = { x: 4, y: 4, z: 7 } as const;
 /**
  * 聖都の大聖堂で、夜に内から灯る色ガラスの尖頭窓（建物の体のマス。窓の左下の x・y・下の z、高さ、外向き。幅 2 の窓が壁に沿う）。
- * 側廊・身廊の高窓・袖廊の窓。描画（art/holycity.ts の cathedral）と夜の灯り（game/light.ts）が同じ並びを使う。
+ * 側廊・身廊の高窓・袖廊の窓。モデル（art/holycity.ts の cathedral）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CATHEDRAL_LANCETS: readonly (readonly [number, number, number, number, 'w' | 'e' | 's' | 'n'])[] = [
   ...[58, 66, 74, 82].flatMap((y) => [[13, y, 5, 9, 'w'], [53, y, 5, 9, 'e'], [23, y, 26, 12, 'w'], [43, y, 26, 12, 'e']] as const),
   ...[10, 17, 47, 54].flatMap((x) => [[x, 48, 6, 14, 's'], [x, 36, 6, 14, 'n']] as const),
 ];
 /**
- * 灯りの消えない礼拝堂のモデル（目印。モデルのマスで、x は東へ・y は南へ）の灯と窓の位置。描画（art/landmarks.ts の lampChapel）と
+ * 灯りの消えない礼拝堂のモデル（目印。モデルのマスで、x は東へ・y は南へ）の灯と窓の位置。モデル（art/landmarks.ts の lampChapel）と
  * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、lampCap は灯から灯室の天井までの高さ、
  * rose は正面の丸窓の真ん中のマス（x・壁の y・高さ）、walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 3）、
  * windowZ は尖頭窓の下の高さ（高さ 6 で、その上に尖頭）、front は正面の壁の y。

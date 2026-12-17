@@ -163,7 +163,7 @@ const sum = (s: [string, number][]) => s.reduce((a, [, v]) => a + v, 0);
 /** 集計（開発者が読む）。?days=7（1〜90）・?build=ビルド で絞れる。種類ごとのフィールドに分けて返す（いまは perf）。 */
 async function summary(url: URL, env: Env): Promise<Response> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN, account = env.CLOUDFLARE_ACCOUNT_ID;
-  if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN を Worker の secret に入れる。deploy-staging.yml の頭。アカウントは wrangler.jsonc の vars）。記録は溜めている。' });
+  if (!token || !account) return json(503, { error: 'まだ API トークンがない（CLOUDFLARE_ANALYTICS_TOKEN を Worker の secret に入れる。deploy-staging.yml の先頭を参照。アカウントは wrangler.jsonc の vars）。記録は溜めている。' });
   const sql = async (q: string): Promise<unknown> => {
     let res: Response;
     try {

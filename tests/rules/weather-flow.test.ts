@@ -691,7 +691,7 @@ describe('レビューで見つかった筋書き', () => {
       g.wx.rs = rs;
       Wx.planNight(g, false);
     };
-    // 日暮れに決めれば霧の出る乱数の状態を探す（霧の乱数が当たる状態）。
+    // 日暮れに決めれば霧の出る乱数の状態を探す（霧が出ると決まる乱数の状態）。
     let rs = 1;
     for (; rs < 1000; rs++) {
       toDawnAt(nightLen(g.cal, g.clock.day), rs);

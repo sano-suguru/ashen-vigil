@@ -1,5 +1,5 @@
 import { Quads, Scene } from './scene';
-// 仕上げ（後処理）。シーンの描画先から直接読み、
+// ポストプロセス。シーンの描画先から直接読み、
 // 灯り・光のにじみ・箱庭のぼかし・霧・色調・周辺の暗さを一度にかける。
 // 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
 
@@ -11,7 +11,7 @@ export interface PostParams {
   mini: number;
   /** 灯りのない所の明るさ（灯りの地図と同じく半分にした値）。灯りの地図からこれを引いた分を、灯りの光とみなす。 */
   amb: [number, number, number];
-  /** 面の向きで照らす灯り。1 つにつき 5 つの数（画面のピクセルで x・y、高さ、半径、強さ）。最大 MAX_LIGHTS。 */
+  /** 法線で照らす灯り。1 つにつき 5 つの数（画面のピクセルで x・y、高さ、半径、強さ）。最大 MAX_LIGHTS。 */
   lights: number[];
   /** 霧の濃さの倍率。 */
   fog: number;
@@ -25,7 +25,7 @@ export interface PostParams {
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /**
-   * 穢れの元の目印の形（renderer の drawMark。面の向きのテクスチャと同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
+   * 穢れの元の目印の形（renderer の drawMark。法線マップと同じ細かさ）。手前の物に隠れた所は抜いてある。形の上は暗さを底上げし、穢れの霧を薄くする。
    * null なら画面に目印がない。
    */
   markShape: WebGLTexture | null;
@@ -34,7 +34,7 @@ export interface PostParams {
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
   moon: number;
-  /** 太陽へ向かう向き（画面の右・手前・上）と、面の向きで明暗をつける強さ（昼ほど強い。0 ならかけない）。 */
+  /** 太陽へ向かう向き（画面の右・手前・上）と、法線で明暗をつける強さ（昼ほど強い。0 ならかけない）。 */
   sun: [number, number, number];
   sunK: number;
   /** 昼の色調の強さ 0..1（昼ほど強く、夜は 0）。寒暖を分け、明暗を締める。 */
@@ -75,7 +75,7 @@ const MARK_LIT = [0.4, 0.47, 0.34];
 const MARK_PULSE = 0.25;
 /** 周辺の暗さの網点のマス（画面のピクセル）。地面の点のふだんの大きさに近くする。 */
 const VIG_PX = 4;
-/** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
+/** 法線で照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
 const MAX_LIGHTS = 16;
 
 // uv は画面の上を 0 とする向き（canvas の画像を上下を返さずに渡すので、画像の 1 行目が上）。途中のテクスチャもこの向きで持ち、
@@ -103,7 +103,7 @@ const VEIL = `
 
 /**
  * 雲の影の中の、日と空の光の残り（暗く、少し青く）。cs は影の濃さ。
- * cloud は雲の模様の値から影の濃さへ：変わり目を狭める（仕上げで縁だけを網点にするため。縮めたテクスチャも同じ形にして、ぼかしとにじみの影をそろえる）。
+ * cloud は雲の模様の値から影の濃さへ：変わり目を狭める（ポストプロセスで縁だけを網点にするため。縮めたテクスチャも同じ形にして、ぼかしとにじみの影をそろえる）。
  */
 const SHADE = `
     vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }
@@ -136,7 +136,7 @@ const NOISE = `
       float c = 1. + 1.5 * fract(dot(p, vec2(0.7, 1.3)));
       return fract(b * c * (b + c));
     }
-    // 升の番号は周期で巻き戻してから h に渡す（h の引数は mediump。16 ビットでは 2048 を超える整数を表せず、隣の升が同じくじになる）。
+    // マスの番号は周期で巻き戻してから h に渡す（h の引数は mediump。16 ビットでは 2048 を超える整数を表せず、隣のマスが同じ乱数になる）。
     float n(HP vec2 p){ HP vec2 i = mod(floor(p), ${NOISE_P}.); vec2 f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
     float fbm(vec2 s, HP vec4 o01, HP vec4 o23){
@@ -235,16 +235,16 @@ export function flowParams(time: number, fm: FogMap): { wM: number[]; wI: number
  */
 const WATER = `
     uniform sampler2D flow; uniform float flowOn; uniform vec4 wM, wI; uniform HP vec2 wCam; uniform vec3 fT; uniform HP float lakeOff;
-    // lift は、この画素に描いた地面の点の高さの分の画面のずれ（網点と同じ。持ち上げた水面でもドットに揃える）。
+    // lift は、このピクセルに描いた地面の点の高さの分の画面のずれ（網点と同じ。持ち上げた水面でもドットに揃える）。
     float waterRipple(vec2 d, HP float lift){
       HP vec2 dl = d + vec2(0., lift);
       HP vec2 wp = vec2(dot(wM.xy, dl), dot(wM.zw, dl)) + wCam;
       HP vec2 dt = floor(wp);
-      // ドットの真ん中が映る画面の位置で、流れの絵を引く。
+      // ドットの真ん中が映る画面の位置で、流れのテクスチャをサンプリングする。
       HP vec2 e = .5 - fract(wp);
       vec2 dc = d + vec2(dot(wI.xy, e), dot(wI.zw, e));
       vec4 fl = texture(flow, dc + 0.5);
-      // 水の印（B）は絵を引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
+      // 水のフラグ（B）はテクスチャを引き伸ばして水際でぼけているので、水の内だけを残す（岸の陸に筋の点を出さない）。
       if (fl.b < 0.85) return 1.;
       vec2 v = (fl.rg - 0.50196) * 2.00787;
       float sp = length(v);
@@ -298,7 +298,7 @@ const FS: Record<string, string> = {
         vec4 lamp = texelFetch(lights, ivec2(1, i), 0);
         vec3 c = lamp.rgb * lamp.a;
         vec3 a = byteColor(c * 1.15), b = byteColor(c * .7), d = byteColor(c * .2);
-        // 外縁は透明な黒へ補間。lighten は透けぐあいの分だけ明るい方へ寄せる。
+        // 外縁は透明な黒へ補間。lighten はアルファの分だけ明るい方へ寄せる。
         float k = min(1., (1. - t) / .35);
         vec3 v = t < .3 ? mix(a, b, t / .3) : t < .65 ? mix(b, d, (t - .3) / .35) : d * k;
         lit = byteColor(mix(lit, max(lit, v), k));
@@ -309,8 +309,8 @@ const FS: Record<string, string> = {
       }
       color = vec4(lit + amb, 1.);
     }`,
-  // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めたテクスチャで求め、仕上げでは一度読むだけにする
-  // （画面のピクセルごとにノイズを重ねると、仕上げでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなく仕上げで求める（WATER）。
+  // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めたテクスチャで求め、ポストプロセスでは一度読むだけにする
+  // （画面のピクセルごとにノイズを重ねると、ポストプロセスでいちばん重い所になる）。水の模様はドットに揃えるので、ここではなくポストプロセスで求める（WATER）。
   sky: `${HIGH}precision mediump float; in vec2 uv; out vec4 color; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
     void main(){
       vec2 sv = uv;
@@ -327,7 +327,7 @@ const FS: Record<string, string> = {
       color = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 0.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めたテクスチャを作る時に使う（4 点の平均）。
-  // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
+  // 雲の影は、ポストプロセスと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
   lit: `precision mediump float; in vec2 uv; out vec4 color; uniform sampler2D scene, light, emis, sky; uniform float flash, cK, emisOn; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
     vec3 lt(vec2 u){
       vec3 L = texture(light, u).rgb, a = min(L, amb);
@@ -345,7 +345,7 @@ const FS: Record<string, string> = {
     uniform vec3 la[${MAX_LIGHTS}];
     uniform vec3 lb[${MAX_LIGHTS}];
     void main(){
-      // 距離は画面の高さを 1 とした尺度で測る（画素のままだと 2 乗が mediump の範囲を超える GPU がある）。
+      // 距離は画面の高さを 1 とした尺度で測る（ピクセルのままだと 2 乗が mediump の範囲を超える GPU がある）。
       float u = 1. / res.y;
       vec2 px = uv * res * u;
       vec3 D = vec3(0.);
@@ -380,7 +380,7 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; in vec2 uv; out vec4 color;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    // 光る物の絵と灯りの向きの絵を読むか（空の絵・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
+    // 光る物のテクスチャと灯りの向きのテクスチャを読むか（空のテクスチャ・照らす灯りがない時は読まない。読んでも 0 と「向きなし」なので同じ。三項の式では両方を読む GPU があるので if で分ける）。
     uniform float emisOn, ldOn;
     uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, grey, cK, taintN, rim, grainK, foeRim, foeEye;
     uniform HP vec4 tF01, tF23;
@@ -393,15 +393,15 @@ const FS: Record<string, string> = {
 ${NOISE}
     // なめらかなむら（雲の影・光のにじみ・周辺の暗さ）は、数段の濃さに分け、段の間を地面の点ごとの網点（4×4 の Bayer）で混ぜる
     // （なめらかなグラデーションが、ドットで描いた地面や物の上で作った絵のように見えた）。網点は地面の点に張り付ける（dM・dCam。
-    // 水の模様と同じ写し）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
-    // 画面の上の決まった大きさの升（vigPx 画素）で区切る（寄り引きで升の大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
+    // 水の模様と同じ変換）。画面に張り付けると、カメラが動くたびに網点が地面の上を滑る。周辺の暗さは画面に決まった物なので、
+    // 画面の上の決まった大きさのマス（vigPx ピクセル）で区切る（寄り引きでマスの大きさが跳ねないように）。霧と穢れの霧は形のない空気なので網点にしない（網点にすると、建物や人の上にまで
     // 地面の点の格子が網目のように乗った）。
-    // 持ち上げた地面は、画素ごとに描いた地面の点の高さ（面の向きの絵の地面の画素に書いてある：groundgl.ts の ZCODE_R）だけ写しを直す
-    // （真ん中の高さの平らな地面とみなすと、台や坂の上で升が地面の点からずれ、坂を上り下りする間は網点が地面の上を滑った）。
+    // 持ち上げた地面は、ピクセルごとに描いた地面の点の高さ（法線マップの地面のピクセルに書いてある：groundgl.ts の ZCODE_R）だけ変換を直す
+    // （真ん中の高さの平らな地面とみなすと、台や坂の上でマスが地面の点からずれ、坂を上り下りする間は網点が地面の上を滑った）。
     uniform HP vec4 dM; uniform HP vec2 dCam, dLift; uniform float dotPx, vigPx; uniform HP vec2 outRes, nrmRes;
     float bayer2(vec2 a){ return fract(a.x * 0.5 + a.y * a.y * 0.75); }
     float bayer4(vec2 a){ return bayer2(floor(a * 0.5)) * 0.25 + bayer2(a); }
-    // d は画面の真ん中からのずれ。画素の位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
+    // d は画面の真ん中からのずれ。ピクセルの位置から HP で作る（mediump の uv から作ると、画面の端で点の 3 割ほどずれた）。
     float worldDither(HP vec2 d){
       HP vec2 wp = vec2(dot(dM.xy, d), dot(dM.zw, d)) + dCam;
       return bayer4(mod(floor(wp), 4.));
@@ -409,45 +409,45 @@ ${NOISE}
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 ${WATER}
-    // 人物のピクセルか：法線のテクスチャで、人物だけに塗る向き（scene.ts の figureShader。スプライトスタッキングの画像では出ない値）。
-    // 網点をかける地面の画素か：面の向きの絵の、地面の高さの印（B が 255、R が ZCODE_R 以上。物の面の向きは長さ 1 なので、B が 255 なら R はほぼ 128）。
-    // 印は画素ごとに違う値なので、なめらかに引かずに画素の真ん中で引いた値（z）で見る。
+    // 人物のピクセルか：法線マップで、人物だけに塗る向き（scene.ts の figureShader。スプライトスタッキングの画像では出ない値）。
+    // 網点をかける地面のピクセルか：法線マップの、地面の高さのコード（B が 255、R が ZCODE_R 以上。物の法線は長さ 1 なので、B が 255 なら R はほぼ 128）。
+    // コードはピクセルごとに違う値なので、補間せずにピクセルの真ん中でサンプリングした値（z）で見る。
     bool isGround(vec4 z){ return z.b > ${(254.5 / 255).toFixed(5)} && z.r > ${((ZCODE_R - 0.5) / 255).toFixed(5)}; }
     vec3 upright(vec4 z){ return isGround(z) ? vec3(0.5, 0.5, 1.) : z.rgb; }
     HP float liftOf(vec4 z){ return floor(z.r * 255. + 0.5) - ${ZCODE_R.toFixed(1)} + floor(z.g * 255. + 0.5) / 256.; }
-    // 死者の画素（体と光る画素）も人物の画素に入る（scene.ts の figureShader。上向きだけを人物の目印から下げた値）。
-    // 上向きは、光る画素の印から人物の目印までを切れ目なく受ける（四つの画素を混ぜた N では、目と体・死者と住民の境で間の値になる）。
+    // 死者のピクセル（体と光るピクセル）も人物のピクセルに入る（scene.ts の figureShader。上向きだけを人物のフラグから下げた値）。
+    // 上向きは、光るピクセルのフラグから人物のフラグまでを切れ目なく受ける（四つのピクセルを混ぜた N では、目と体・死者と住民の境で間の値になる）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && n.z > ${(200 / 255 * 2 - 1 - 0.03).toFixed(4)} && n.z < 0.83; }
-    // 死者の印：0 はほか、1 は死者の体、2 は死者の光る画素（scene.ts の figureShader）。混ぜずに画素の真ん中で引いた値で見る。
+    // 死者のフラグ：0 はほか、1 は死者の体、2 は死者の光るピクセル（scene.ts の figureShader）。混ぜずにピクセルの真ん中でサンプリングした値で見る。
     float foeCode(vec4 z){ return abs(z.r * 255. - 128.) < 3. && abs(z.g * 255. - 204.) < 3. ? (abs(z.b * 255. - 215.) < 3. ? 1. : abs(z.b * 255. - 200.) < 3. ? 2. : 0.) : 0.; }
     void main(){
       vec2 sv = uv;
       vec2 px = sv * res;
-      // 空と霧の模様（縮めた絵で先に求めてある：sky）。
+      // 空と霧の模様（縮めたテクスチャで先に求めてある：sky）。
       vec4 sk = texture(sky, uv);
-      // 面の向きは、まわりの四つの画素の真ん中で引いて自分で混ぜる。地面の画素は高さの印なので、混ぜる前に上向きに置き換える
-      // （なめらかに引くと、物の縁で印が物の面の向きと混ざり、横に大きく傾いた向きになって、縁が日や月に照らされた）。
-      // 画面の上を 0 とする画素の位置（uv と同じ向き。描く絵の大きさ outRes で割る。低画質では場面の半分）。
+      // 法線は、まわりの四つのピクセルの真ん中でサンプリングして自分で混ぜる。地面のピクセルは高さのコードなので、混ぜる前に上向きに置き換える
+      // （補間してサンプリングすると、物の縁でコードが物の法線と混ざり、横に大きく傾いた向きになって、縁が日や月に照らされた）。
+      // 画面の上を 0 とするピクセルの位置（uv と同じ向き。描画先の大きさ outRes で割る。低画質ではシーンの半分）。
       HP vec2 fq = vec2(gl_FragCoord.x / outRes.x, 1. - gl_FragCoord.y / outRes.y);
       HP vec2 nt = fq * nrmRes - 0.5, n0 = floor(nt);
       vec2 nf = nt - n0;
       vec4 z00 = texture(nrm, (n0 + 0.5) / nrmRes), z10 = texture(nrm, (n0 + vec2(1.5, 0.5)) / nrmRes);
       vec4 z01 = texture(nrm, (n0 + vec2(0.5, 1.5)) / nrmRes), z11 = texture(nrm, (n0 + 1.5) / nrmRes);
       vec3 N = mix(mix(upright(z00), upright(z10), nf.x), mix(upright(z01), upright(z11), nf.x), nf.y) * 2. - 1.;
-      // この画素がある面の向きの絵の画素（四つのうちいちばん近いもの）。
+      // このピクセルがある法線マップのピクセル（四つのうちいちばん近いもの）。
       vec4 zc = nf.y < 0.5 ? (nf.x < 0.5 ? z00 : z10) : (nf.x < 0.5 ? z01 : z11);
-      // 網点は地面の画素にだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 画素より小さい時もかけない
-      // （画素ごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
+      // 網点は地面のピクセルにだけかける（建物や人・屋根の上では地面の点の格子が網目のように乗る）。地面の点が 2 ピクセルより小さい時もかけない
+      // （ピクセルごとに点を飛ばしてモアレになる）。かけない所は、雲の影は網点なしの縁、光のにじみはなめらかなまま。
       bool dg = isGround(zc) && dotPx >= 2.;
-      // 描く絵の大きさ（outRes。低画質では場面の半分）で割る。高さ L の地面の点は、平らに写した所より (L − gz) だけ上に写っている。
+      // 描画先の大きさ（outRes。低画質ではシーンの半分）で割る。高さ L の地面の点は、平らに投影した所より (L − gz) だけ上に投影されている。
       float dth = dg ? worldDither(fq - 0.5 + vec2(0., (liftOf(zc) - dLift.x) * dLift.y)) : 0.5;
       // 雲の影は一つの濃さにし、縁だけを網点にする（濃さの変わり目が広く、数段に分けても遠目にはグラデーションに見えた）。
-      // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空の絵の画素が階段になって這う）。
+      // 網点をかけない所は、狭いなめらかな縁のまま（一つの濃さで切ると、縮めた空のテクスチャのピクセルが階段になって這う）。
       float cs = (dg ? banded(cloud(sk.r), 1., dth) : cloud(sk.r)) * cK;
-      // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
+      // 法線で照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture(light, uv).rgb;
-      // 灯りの向き（縮めた絵で先に求めてある：ldir）。
+      // 灯りの向き（縮めたテクスチャで先に求めてある：ldir）。
       vec4 ld = vec4(0.);
       if (ldOn > 0.) ld = texture(ldir, uv);
       vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
@@ -461,20 +461,20 @@ ${WATER}
         vec3 M = vec3(-0.85, 0., 0.52);
         lit += vec3(0.16, 0.21, 0.42) * max(dot(N, M) - M.z * N.z, 0.) * moon;
       }
-      // 昼の光：日に向いた面は明るく、背を向けた面は暗く空の青みに（地面と同じ向きの所は変えない）。人物は絵に光が描いてあるのでかけない。
-      // 雲の影の中は日が遮られるので、面の向きの明暗も弱まる。
+      // 昼の光：日に向いた面は明るく、背を向けた面は暗く空の青みに（地面と同じ向きの所は変えない）。人物はスプライトに光が描いてあるのでかけない。
+      // 雲の影の中は日が遮られるので、法線による明暗も弱まる。
       if (sunK > 0. && !isFigure(N)) {
         float ds = dot(N, sun) - sun.z * N.z;
         float sk2 = sunK * max(0., 1. - cs * 2.);
         lit *= 1. + sk2 * ds * (ds > 0. ? 1. : 0.6);
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
-      // 穢れの元の目印（設計書 §59）：夜や穢れの暗さに沈めず、模型の色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
-      // 面の向きの明暗は昼の光で付いた分を残し、暗い所だけを底上げする。底は病んだ灰緑に少し寄せ、穢れの元の鼓動（色の所に書いてある）でゆっくり揺らす。
+      // 穢れの元の目印（設計書 §59）：夜や穢れの暗さに沈めず、モデルの色のまま明るく見せる（光らせるのでなく、暗さを取り除く）。
+      // 法線による明暗は昼の光で付いた分を残し、暗い所だけを底上げする。底は病んだ灰緑に少し寄せ、穢れの元の鼓動（色の所に書いてある）でゆっくり揺らす。
       float mka = 0., mkp = 1.;
       if (markOn > 0.) { vec4 mt = texture(markShape, uv); mka = mt.a; mkp = mt.a > 0.004 ? mt.r / mt.a : 1.; }
       if (mka > 0.) lit = mix(lit, max(lit, vec3(${MARK_LIT.map((v) => v.toFixed(3)).join(', ')}) * (${(1 - MARK_PULSE).toFixed(3)} + ${MARK_PULSE.toFixed(3)} * mkp)), mka);
-      // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
+      // 人物の縁の光：人物のピクセルで、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
         if (ld.a > 0.01 && length(D.xy) > 0.0001) {
@@ -483,24 +483,24 @@ ${WATER}
         }
         if (!isFigure(texture(nrm, uv - step * rim).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
-      // 水の模様は地面の画素にだけかける（水の上の人物・岩・橋の側面は揺らさない）。
+      // 水の模様は地面のピクセルにだけかける（水の上の人物・岩・橋の側面は揺らさない）。
       vec3 sc0 = texture(scene, uv).rgb;
       if (flowOn > 0. && N.z > 0.98) sc0 *= waterRipple(sv - 0.5, isGround(zc) ? (liftOf(zc) - dLift.x) * dLift.y : 0.);
       vec3 c = veiled(sc0, uv) * (lit * 2.0 + flash);
       if (emisOn > 0.) c += texture(emis, uv).rgb;
-      // 闇の中の死者：光る画素（目）は絵の色のまま足し、体は月の側（左上）の縁にだけ淡い光を足す。どちらも灯りの強さに掛けない
-      // （掛けると、灯りの外の暗い絵の上ではほとんど見えない）。面の向きの絵の印は描く順に重なるので、手前の建物や木に隠れた所には出ない。
+      // 闇の中の死者：光るピクセル（目）はスプライトの色のまま足し、体は月の側（左上）の縁にだけ淡い光を足す。どちらも灯りの強さに掛けない
+      // （掛けると、灯りの外の暗い画面の上ではほとんど見えない）。法線マップのフラグは描く順に重なるので、手前の建物や木に隠れた所には出ない。
       if (foeRim + foeEye > 0.) {
         float fc = foeCode(zc);
         if (fc > 1.5) c += sc0 * foeEye * 2.2;
         if (fc > 0.5 && foeRim > 0. && !isFigure(texture(nrm, uv - (1. / res) * rim).rgb * 2. - 1.)) c += vec3(0.16, 0.21, 0.34) * foeRim;
       }
-      // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
+      // 箱庭のぼかし：画面の奥（上）ほど、ぼかしたテクスチャへ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
       // 光のにじみも、数段に分けて網点で混ぜる（ぼかした光がそのまま乗ると、柔らかい輝きが作った絵のように見えた）。
       vec3 bl = texture(bloom, uv).rgb * (0.5 + 0.6 * dk);
-      // 明るさだけを段にして色は保つ。ぼかした絵の 8 ビットの裾（光の輪のずっと外）は網点にしない（まばらな点の格子が建物や人の上に出た）。
+      // 明るさだけを段にして色は保つ。ぼかしたテクスチャの 8 ビットの裾（光の輪のずっと外）は網点にしない（まばらな点の格子が建物や人の上に出た）。
       float bv = max(bl.r, max(bl.g, bl.b));
       float bt = max(bv - 0.015, 0.);
       if (bv > 0.001) c += bl * ((dg ? banded(bt, 0.03, dth) : bt) / bv);
@@ -551,13 +551,13 @@ ${WATER}
       if (grey > 0.) c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(1.02, 0.99, 0.94), grey);
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
-      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
+      // ピクセルの位置は 2048 を超えると 16 ビットでは整数を表せないので HP で持つ（下の粒と同じ）。
       HP vec2 vq = floor(gl_FragCoord.xy / vigPx);
-      // 網点は地面の画素だけ（雲の影と同じ）。ほかはなめらかなまま。
+      // 網点は地面のピクセルだけ（雲の影と同じ）。ほかはなめらかなまま。
       float vg = dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * (0.9 + grey * 0.4);
       c *= 1. - (dg ? banded(vg, 0.06, bayer4(mod(vq, 4.))) : vg);
-      // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
-      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
+      // 粒はピクセルごとの格子の値（NOISE_P ピクセルごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はフレームごとのずれ）。
+      // ピクセルの位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
       HP vec2 fc = floor(gl_FragCoord.xy);
       vec2 cell = mod(fc, ${NOISE_P}.), blk = mod(floor(fc / ${NOISE_P}.), ${NOISE_P}.);
       c += (h(cell + mod(blk * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018 * grainK;
@@ -587,7 +587,7 @@ export class Post {
   readonly surfaces: Surfaces;
   readonly emission: Emission;
   private targets: Record<string, Target> = {};
-  /** 軽くする（にじみを、より粗いテクスチャから作り、仕上げの最後の一回を縦横半分で描いて引き伸ばす）。 */
+  /** 軽くする（にじみを、より粗いテクスチャから作り、ポストプロセスの最後の一回を縦横半分で描いて引き伸ばす）。 */
   lowQuality = false;
   /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面エフェクトの初めの段階を決めるのに使う。 */
   readonly software: boolean;
@@ -738,7 +738,7 @@ export class Post {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** 倒れた時の闇。仕上げの後に画面全体へ重ね、文字はこの後に描く。 */
+  /** 倒れた時の闇。ポストプロセスの後に画面全体へ重ね、文字はこの後に描く。 */
   fade(inner: number, outer: number, middleAlpha: number, edgeAlpha: number): void {
     const gl = this.gl;
     gl.disable(gl.SCISSOR_TEST);
@@ -756,7 +756,7 @@ export class Post {
     // 「低」では、ピクセルごとに走る最後の一回を縦横半分で描き、画面に置く時に引き伸ばす（GPU のない環境では、ここがいちばん重い）。
     const cw = this.lowQuality ? Math.ceil(W / 2) : W, ch = this.lowQuality ? Math.ceil(H / 2) : H;
     gl.disable(gl.BLEND);
-    // 地面の最後の描画範囲や深度、頂点の並びを仕上げに持ち越さない。
+    // 地面の最後の描画範囲や深度、頂点の並びをポストプロセスに持ち越さない。
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);

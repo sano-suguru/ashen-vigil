@@ -22,7 +22,7 @@ const open = (() => {
 const among = (buildings: Building[], scaffolding: (o: Building) => boolean = () => false, world: World = open): PileSurround => ({ world, buildings, scaffolding });
 const build = (type: BuildingType, dx: number, dy: number, rot = 0, variant?: number): Building => g.addBuilding(g.home, type, at.x + dx, at.y + dy, rot, false, undefined, variant);
 
-/** 山の置き場所を建物の手元の座標（モデルの南が正面）に戻す。 */
+/** 山の置き場所を建物のローカル座標（モデルの南が正面）に戻す。 */
 const local = (b: Building, p: { x: number; y: number }) => {
   const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = p.x - b.x, dy = p.y - b.y;
   return { lx: dx * c + dy * s, ly: -dx * s + dy * c };

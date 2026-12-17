@@ -231,7 +231,7 @@ describe('騎士（§47）', () => {
 });
 
 describe('パリィ（§44・§47）', () => {
-  test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。乱数の重みは原因から決まり、いつも弾くことはない', () => {
+  test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。乱数で選ぶ重みは原因から決まり、いつも弾くことはない', () => {
     expect(parryChance(90, 0.3, false)).toBeGreaterThan(parryChance(20, 0.3, false));
     expect(parryChance(60, 0.4, false)).toBeGreaterThan(parryChance(60, 0.05, false));
     expect(parryChance(60, 0.3, true)).toBeLessThan(parryChance(60, 0.3, false));

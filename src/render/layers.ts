@@ -1,7 +1,7 @@
 import { MaskPath, Coverage } from './coverage';
 import { Tile } from './atlas';
 import { Scene, type Quads, figureShader } from './scene';
-// 仕上げに渡すテクスチャは、シーンを上下反転せずに送った時と同じく左上を (0,0) とする。
+// ポストプロセスに渡すテクスチャは、シーンを上下反転せずに送った時と同じく左上を (0,0) とする。
 import { program } from './gl';
 import type { Target } from './post';
 import type { Baked } from './stack';
@@ -126,7 +126,7 @@ const IMAGE = `
 // 人物の向きは一定。フラグを立てない土、這い出す死者の目、体にもフラグを立てる死者を区別する。
 const MARK = { person: 1, plain: 2, eyes: 3, dead: 4 };
 
-/** 面の向きと穢れの元の形。手前の物で形を抜くため、どちらもシーンの順に描く。 */
+/** 法線と穢れの元の形。手前の物で形を抜くため、どちらもシーンの順に描く。 */
 export class Surfaces {
   private readonly prog;
   private readonly vao;
@@ -171,7 +171,7 @@ export class Surfaces {
           if (a == 0.) discard;
           color = vec4(a);
         } else color = vec4(1.);
-        // 主人公の形に抜く時は、先にシーンのピクセルに合わせてから面の向きの大きさに縮める。
+        // 主人公の形に抜く時は、先にシーンのピクセルに合わせてから法線マップの大きさに縮める。
         if (hole) {
           vec2 at = floor(p / scale);
           float a = texelFetch(cut, ivec2(at - floor(box.xy / scale)), 0).a;

@@ -61,7 +61,7 @@ try {
   await ready();
   await check('low');
   assert.deepEqual(errors, []);
-  console.log('旧設定での起動、高・低の切り替え、再読み込み後の設定と画素比を確認しました。');
+  console.log('旧設定での起動、高・低の切り替え、再読み込み後の設定とピクセル比を確認しました。');
 } finally {
   await browser.close();
 }

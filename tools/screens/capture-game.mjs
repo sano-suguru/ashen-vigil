@@ -700,7 +700,7 @@ async function sixth(b, errs) {
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await answerBirth(p);
   await p.waitForTimeout(600);
-  // 36. 騎士でない主人公（くじの年齢の大人）の昼の集落
+  // 36. 騎士でない主人公（ランダムに決めた年齢の大人）の昼の集落
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     while (g.clock.t < 120) g.update(1 / 30, null);

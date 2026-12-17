@@ -952,7 +952,7 @@ describe('人狼：遠くの集落と噂', () => {
     expect(twice).toBeGreaterThan(once);
     s.wolfLost = 99;
     expect(Werewolf.farSlayChance(s, 13), '上限がある').toBe(WOLF.farSlayMax);
-    // 獣の出ない夜が続いた後は、構えが解ける（確率を尋ねるだけでは覚えを変えない）。
+    // 獣の出ない夜が続いた後は、構えが解ける（確率を求めるだけでは wolfLost を変えない）。
     expect(Werewolf.farSlayChance(s, 11 + WOLF.alertNights + 1)).toBe(base);
     expect(s.wolfLost).toBe(99);
     // 構えが解けた後に奪われたら、一人目から数え直す。

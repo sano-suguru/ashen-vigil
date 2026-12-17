@@ -116,7 +116,7 @@ function parchFill(): string {
   return pixelURL(ctx);
 }
 
-// ---- アイコン（文字の絵） ----
+// ---- アイコン（文字で書いたドット絵） ----
 
 const PAL: Record<string, string> = {
   k: '#120f0e', // 縁

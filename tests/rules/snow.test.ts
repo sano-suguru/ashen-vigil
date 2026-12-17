@@ -653,7 +653,7 @@ describe('雪の段の替わり目（見えてくるチャンク・世界の変�
   });
 
   test('物の新しい段のテクスチャは、前の段のテクスチャと別に焼いてキャッシュし、崩れ落ちる途中の物には重ねない', () => {
-    // 焼いたテクスチャの入れ物（ブラウザにしかない）を、この試しの間だけ用意する。
+    // 焼いたテクスチャの入れ物（ブラウザにしかない）を、このテストの間だけ用意する。
     const G = globalThis as unknown as { ImageData?: unknown };
     const had = G.ImageData;
     const st = snowState();

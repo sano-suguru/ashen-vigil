@@ -38,8 +38,8 @@ export interface Baked {
    */
   color: ColorPage;
   /**
-   * 面の向きの画像（色と同じ並びで、同じ所に入れる）。ピクセルごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
-   * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
+   * 法線マップ（色と同じ並びで、同じ所に入れる）。ピクセルごとに法線を色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
+   * ポストプロセスで、灯りに向いた面だけを照らすのに使う（post.ts）。
    */
   normal: TexturePage;
   sx: number;
@@ -554,7 +554,7 @@ export function bakeIdle(budgetMs: number): void {
   shadows(budgetMs);
 }
 
-/** 焼いたピクセル（色と面の向き）。アトラスか一枚の画像に書き込む前の形。 */
+/** 焼いたピクセル（色と法線）。アトラスか一枚の画像に書き込む前の形。 */
 export interface BakedPixels {
   /** 灯るガラスのマスク（灯るピクセルを囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
   panes?: { group: number; row: number; w: number; h: number; ox: number; oy: number }[];
@@ -1431,7 +1431,7 @@ const ROOF_SIDE = 0.9;
 let PF = 1;
 /** 模様の一つの中心（ワールドの単位）。NaN なら中心で色をそろえない。 */
 let PCU = NaN, PCV = NaN;
-/** 上を向いた縁か（面の向きを上へ傾ける）。 */
+/** 上を向いた縁か（法線を上へ傾ける）。 */
 let PUP = false;
 
 /**
@@ -1580,13 +1580,13 @@ function roofPat(U: number, z: number, k: number, face: boolean, mat: number): v
   PCV = NaN;
 }
 
-/** 面の向き（画面の右・手前・上、-1..1）を、面の向きの画像の 1 ピクセル（RGBA）にする。 */
+/** 法線（画面の右・手前・上、-1..1）を、法線マップの 1 ピクセル（RGBA）にする。 */
 export function packNormal(x: number, y: number, z: number): number {
   const q = (v: number) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
   return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
 }
 
-/** 上を向いた面（わずかに手前へ傾けた値。仕上げが網点をかける地面は、面の向きの画像に別に書く高さのコードで見分ける：groundgl.ts の ZCODE_R）。 */
+/** 上を向いた面（わずかに手前へ傾けた値。ポストプロセスが網点をかける地面は、法線マップに別に書く高さのコードで見分ける：groundgl.ts の ZCODE_R）。 */
 const N_UP = packNormal(0, 0.04, 1);
 
 /**
@@ -1612,7 +1612,7 @@ function sidePack(nx: number, ny: number, c: number, s: number, up: number): num
   return packNormal(sx / l, sy / l, up / l);
 }
 
-/** 素材のフラグのないピクセルのフラグ（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
+/** 素材の番号のないピクセルに入れる値（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
 const FINE = 255;
 
 /** 焼く前の、向きによらないボクセルごとのキャッシュ（1 バイト）。下の 4 ビットが隣の空き方（(nx + 1) * 3 + (ny + 1)）。 */

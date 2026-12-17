@@ -1,4 +1,4 @@
-/** 地面と仕上げで共用する GLSL ES 3.00 のプログラムを作る。 */
+/** 地面とポストプロセスで共用する GLSL ES 3.00 のプログラムを作る。 */
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const p = gl.createProgram()!;
   try {

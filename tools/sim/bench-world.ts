@@ -10,7 +10,7 @@ import * as Flow from '../../src/game/flow';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 
 const t = () => performance.now();
-// 型付き配列（世界のグリッド）は heapUsed に入らないので arrayBuffers も足す。--expose-gc でGC してから測る。
+// 型付き配列（世界のグリッド）は heapUsed に入らないので arrayBuffers も足す。--expose-gc で GC してから測る。
 const gc = (globalThis as { gc?: () => void }).gc;
 const mem = () => { gc?.(); const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
 const mem0 = mem();

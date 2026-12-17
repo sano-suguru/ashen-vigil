@@ -1,5 +1,5 @@
 // 天気の移り変わり（設計書 §49）。天気は種類ごとに続く長さを持ち、次の天気は今の天気から決まる。
-// 気象を写すのではなく、それらしく見えて面白い流れにする。
+// 現実の気象を再現するのではなく、それらしく見えて面白い流れにする。
 import type { Game } from './game';
 import type { Weather } from './types';
 import { dayLen, nightLen, seasonOf, seasonDay, seasonDays } from './time';

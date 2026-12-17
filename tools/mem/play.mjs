@@ -125,7 +125,7 @@ if (!dev) {
   await page.waitForTimeout(15000);
   await clickThrough();
 }
-console.log(dev ? '開発サーバー（シード 12345・騎士）' : '公開版の作り（シードは毎回違う）');
+console.log(dev ? '開発サーバー（シード 12345・騎士）' : '本番ビルド（シードは毎回違う）');
 if (process.env.MEM_WHERE) await where();
 // 歩き始める前の画面を残す（公開版で、始まりの画面を抜けられたかを確かめる）。
 if (process.env.MEM_SHOT) await page.screenshot({ path: process.env.MEM_SHOT });

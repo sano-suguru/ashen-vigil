@@ -1139,7 +1139,7 @@ export class AudioEngine {
       }
       case 'collapse_wood':
       case 'collapse_stone': {
-        // 建物が崩れ落ちる：低い地鳴りに、木なら梁が裂けて板がばらばら落ちる音、石なら石が転がり落ちる音を重ねる（描画の崩れと同じ一秒足らず）。
+        // 建物が崩れ落ちる：低い地鳴りに、木なら梁が裂けて板がばらばら落ちる音、石なら石が転がり落ちる音を重ねる（崩れ落ちるアニメーションと同じ一秒足らず）。
         const stone = name === 'collapse_stone';
         const v = this.voice(bus, o, rv(0.3), lp);
         this.tone(v, { type: 'sine', f0: (stone ? 52 : 64) * r, f1: stone ? 24 : 30, dur: stone ? 1.0 : 0.9, gain: 0.75, attack: 0.02 });

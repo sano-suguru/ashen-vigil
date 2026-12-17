@@ -67,7 +67,7 @@ function moat(g: Game, gx: number, gy: number, rad: number): void {
   w.navVersion++;
 }
 
-/** グリッドの中心の座標。 */
+/** マスの中心の座標。 */
 const at = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
 
 /**
@@ -596,7 +596,7 @@ describe('木と岩をすり抜けない（§31「見た目とマス」）', () 
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
     for (let y = -48; y <= 48; y += 6) addTree(g, c.x, c.y + y);
-    expect(residentPassable(g.world, g.world.cellOf(c.x, c.y)), '幹の升目は住民も通れない').toBe(false);
+    expect(residentPassable(g.world, g.world.cellOf(c.x, c.y)), '幹のマスは住民も通れない').toBe(false);
     const r = someone(g);
     const from = at(gx - 4, gy);
     r.x = from.x; r.y = from.y;
@@ -651,7 +651,7 @@ describe('木と岩をすり抜けない（§31「見た目とマス」）', () 
     g.animals.push(an);
     expect(residentPassable(w, w.cellOf(an.x, an.y))).toBe(false);
     const k = standCell(w, an.x, an.y);
-    expect(Math.abs(cellCenter(k).y - an.y), '立つ升目から 6 より遠い').toBeGreaterThan(6);
+    expect(Math.abs(cellCenter(k).y - an.y), '立つマスから 6 より遠い').toBeGreaterThan(6);
     const r = someone(g);
     const from = at(gx + 1, gy - 6);
     r.x = from.x; r.y = from.y;
