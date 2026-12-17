@@ -99,6 +99,41 @@ try {
     check('主人公の形に抜いた所', nrm, 1, 1, [128, 204, 230, 255]);
     check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
     normal.dispose();
+    // 同じページ内で合成し、左右を反転しても範囲外の色を拾わない。
+    const strip = figures.allocate(2, 1), pair = figures.allocate(3, 1);
+    const ink = strip.image();
+    ink.data.set([255, 0, 0, 255, 0, 255, 0, 128]);
+    strip.put(ink);
+    pair.compose([{ tile: strip, x: 0, y: 0 }, { tile: strip, x: 1, y: 0 }]);
+    const scene = post.scene;
+    scene.begin(post.target('scene', 9, 7));
+    scene.save();
+    scene.transform(-1, 0, 0, 1, 6, 0);
+    pair.draw(scene, 0, 0, 6, 2);
+    scene.restore();
+    const calls = scene.batch.calls;
+    scene.fillStyle = '#0000ff';
+    for (let i = 0; i < 2048; i++) scene.fillRect(1, 2, 1, 1);
+    scene.flush();
+    const out = post.target('scene', 9, 7);
+    if (scene.batch.calls - calls !== 2) throw new Error('一度に送る四角の数が違う');
+    check('半透明の縁', out, 0, 1, [0, 128, 0, 128]);
+    check('合成の順番', out, 2, 1, [255, 0, 0, 255]);
+    check('反転した先頭', out, 5, 0, [255, 0, 0, 255]);
+    check('反転した絵の外', out, 6, 0, [0, 0, 0, 0]);
+    check('次のまとまり', out, 1, 2, [0, 0, 255, 255]);
+
+    // 読み口に収まらない数のページを使い、境目にも半透明の絵を重ねる。
+    const pages = Array.from({ length: 9 }, () => new TexturePage(1, 1));
+    scene.begin(out);
+    for (const [i, p] of pages.entries()) {
+      p.put(0, 0, 1, 1, new Uint8ClampedArray([i === 8 ? 0 : 255, 0, i === 8 ? 255 : 0, 128]));
+      scene.image(p.tex, 0, 0, 1, 1, i, 0, 2, 1);
+    }
+    scene.flush();
+    check('ページを替えた時の順番', out, 8, 0, [64, 0, 128, 192]);
+    for (const p of pages) p.dispose();
+
     for (let i = 0; i < 4; i++) {
       const { tile } = flameSprite(i);
       post.work.begin(nrm);
