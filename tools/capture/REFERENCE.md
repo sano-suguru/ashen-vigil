@@ -1,0 +1,126 @@
+# 撮影命令と再現できる範囲
+
+最初は [11の手順](README.md) に沿ってください。以下の `capture` はリポジトリ直下から実行する `npm run -s capture --` の略です。例ではシェルに別名を登録する必要がありません。
+
+## 起動と命令
+
+- `start` は起動済みなら同じプロセスを使います。`status` で `pid`、`running`、`healthy`、実行中の命令 `busy`、ゲームの版 `source`、変更の有無 `stale`、ブラウザと描画環境を確認できます。変更後の `start` で新しい版が起動されます。他の命令を実行中は失敗するため、終了を待ってから起動します。
+- `reset` は同じ版のブラウザとゲームを開き直します。`stop` で Vite と Chromium も終了します。一度だけの作業は `--once` で起動から終了まで実行できます。
+- ループバックの Vite と専用のブラウザページを一つずつ開きます。操作命令は作業ツリーと出力先ごとの Unix ソケット（Windows は名前付きパイプ）で受け取ります。操作用の TCP ポートはありません。プレイヤーのプロファイル、入力、音、オートセーブを使いません。
+- 一つの環境で処理できる命令は同時に一つです。並行操作は失敗し、`status` で実行中の命令が分かります。一括実行では最初の失敗で止まります。完了した操作を取り消す機能はありません。
+- `help`、`help 命令名`、`scenes`、`scenes 場面名`、`verify ID`、`analyze ID`、`recipe 撮影ID` は起動前にも使えます。`catalog` でゲームから選択肢を取得します。`validate 場面名` は世界を作る前に指定の誤りを調べます。実際の世界に門や住民がいるかは `load` で分かります。
+- `load` は新しい場面の先頭に移ります。場面名を省くと下見用の世界になります。`edit --set '{"weather":"rain"}'` は現在の条件を一部変えて先頭に戻します。`--seed` を指定すると世界を替えられます。定義は [場面の書き方](SCENES.md) を参照してください。
+- `inspect` で世界・主人公・カメラ・時刻・画面内の人数を取得します。`--target enemy:番号` で一体、`--visible --limit 5` で画面内の一部を調べられます。`ready` は今のコマを描き終えていれば true です。進めただけのコマは false です。[下見とカメラ](CAMERA.md) に画面座標の見方と構図の操作があります。
+
+## 見せ場を探す
+
+```bash
+npm run -s capture -- load parry
+npm run -s capture -- save before
+npm run -s capture -- search --event parry --then hit --within 1 --tries 3 --max-ms 30000 --variants '[{"hero":{"parryLead":0}},{"hero":{"parryLead":0.1}},{"hero":{"parryLead":0.2}}]'
+npm run -s capture -- find combo --event combo3
+npm run -s capture -- find winter-raid --peak --seconds 3
+npm run -s capture -- events --limit 8
+```
+
+| 命令 | 結果 |
+|---|---|
+|`events`|現在の場面の先頭から現在までに成立した出来事を調べます。`count` は絞り込んだ総数、`events` は先頭から既定20件です。|
+|`find`|場面の先頭から描画なしで実行し、最初の一致に移ります。`endDigest` は探索区間の末尾、`digest` は移動先の状態です。一致しなければ探索の終点で止まり、終了コードは 1 です。|
+|`search`|`--seeds 12345,42` と `--variants` の組み合わせを順に試します。変更内容は `--set` と同じです。配置に失敗した候補には理由が付きます。探索全体が終わると基準の場面に戻ります。`selectable: true` の候補 ID を `pick` に渡して採用します。|
+|`compare`|現在の時点、`--time` または `--event` の時点で撮ります。採用後も撮り直せるように候補ごとの場面・入力・カメラが残ります。`--scenes holy,village,grave` で複数の場面も並べられます。出来事が起きない候補は画像に入らず、元の順の番号（0から）と理由が `omitted` に残ります。|
+|`pick`|画像や探索の候補の時刻・条件が復元されます。検証で落ちた構図も調整のため選べます。`validation` を確認してください。|
+
+- `--event parry --then hit --within 1` はパリィの後、場面の1秒以内に主人公の攻撃が当たることを求めます。同じ tick のときは成立した順です。`--event multiHit --min-kills 2` や `--min-count 3` も使えます。別の敵に当たる場合もあるため、同じ相手かは記録の `actor` と `target` を照合します。
+- `find`、`search` に `--cluster --within 1` を指定すると、同じ1秒に最も多く成立した出来事の先頭が選ばれます。`--peak` は投影した敵の数が最も多い時刻を選びます。画面の手前にある木や建物で隠れた敵も含みます。
+- `--seconds` は先頭から調べる場面の秒数です。既定は場面の `duration`、上限は600秒です。`--tries` は先頭から試す組み合わせの上限で最大100です。`--first` は最初の一致で止めます。`--max-ms` は全試行の時間の目安で、既定は30秒です。世界生成・村の育成・1回の更新・復元の途中では中断されないため超える場合があります。
+- `tick` は場面の先頭から 1/60 秒単位、`frame` はゲームの更新番号、`time` は場面の秒です。位置、関係者、ダメージなどは出来事の種類に応じて返されます。`setup: true` は撮影準備中、`abstract: true` は遠方の集落の人数などで決まったことです。どちらも通常の検索・成功数・映像の期待条件には含まれません。調査には `events --setup --abstract` などを使います。
+- 命中・弾き・破壊・埋葬などはゲーム内で判定が成立した時に記録されます。`combo3` は同じ連撃の三段が当たった場合です。攻撃入力の回数、音や画面の発光では判定しません。新しい出来事は `src/game/capture-event.ts` に名前を足し、結果を確定する場所から開発時だけ `onCapture` に通知します。
+
+## 時刻と書き出し
+
+```bash
+npm run -s capture -- restore before
+npm run -s capture -- step --frames 10
+npm run -s capture -- advance --until parry --seconds 2
+npm run -s capture -- still --times 0,0.5,1,1.25,1.5
+npm run -s capture -- still --event parry
+npm run -s capture -- preview --event parry --before 0.5 --after 1 --speed '[{"time":0.9,"speed":0.35},{"time":1.3,"speed":1}]'
+npm run -s capture -- render --time 0 --end 3 --fps 30 --expect '{"events":["parry","hit"],"alive":true}'
+```
+
+- `load` 直後は停止しています。`step` の既定は1コマ、`advance --seconds` の既定は1秒です。`--until` は次に指定の出来事が起きるまで進めます。上限は `--seconds`、省略時は10秒です。`seek --time 0.5` は場面の先頭から0.5秒に移ります。戻るときは開始点か同じカメラの保存点から再現されます。
+- `resume --seconds 3` は実時間に合わせて進めます。既定は60秒です。`pause` で止めます。撮影・移動・保存などの操作で停止します。狙った時刻には `seek` か `--time` を使います。
+- 通常のシーンでは、進行・入力・カメラの追従・演出の時刻は場面の 60 Hz を使います。ゲーム本体の `advancePlay` がヒットストップ中の入力や、主人公の死亡直後の遅れを扱います。ゲーム内の暦と時計はその結果です。`lapse` はゲームの早送り処理が進めた日数になります。描く時だけの光 `light` と実際の時計は別々に記録されます。
+- 場面を指定した撮影は先頭から、場面を省くと現在位置からです。`--time` と `--end` は場面の秒、`--duration` は動画の秒です。終了を省くと通常は場面の `duration` までです。コマ数は出力秒×fps を丸め、開始を含み、終了を含みません。最後に終点まで進めて再現性を比較します。検証する出来事は先頭から実際に写した最後の時刻までです。
+- `--speed 0.5` は半速です。配列を使うと、場面の `time` 秒以降の倍率を順に変えられます。最初の指定までは等速です。速度を積分して各出力コマを最も近い tick に割り当てます。同じ tick は一度だけ描きます。`--event` では指定した瞬間を必ず1コマ残します。
+- `--event parry --occurrence 2` は2回目のパリィを探します。記録にない場合は場面の `duration` まで進めます。動画の既定は1秒前から2秒後までです。`--before` と `--after` は場面の秒、時刻0より前は切り詰められます。静止画の既定はその瞬間だけです。今回の設定に該当する出来事がなければ失敗します。
+- 何度でも同じ区間を撮れます。撮影や比較を終えると、元の時刻とカメラが戻ります。場面名を付けた場合はその場面が開いたままです。`replay` の場合は撮り直した元の区間の開始位置に戻ります。
+
+| 命令 | 既定の形式 |
+|---|---|
+|`still`|640×360 PNG。`--full` で 1920×1080。`--times 0,1,2`、`--stills 3 --duration 3`、`--every 0.5 --end 3` で複数枚。|
+|`compare`|640×360 PNG を最大64枚と ID 付き一覧。元画像名は `候補ID.png`。|
+|`preview`|640×360・15 fps。JPEG 品質0.92から H.264 の veryfast・CRF 22 に変換。|
+|`render`|1920×1080・30 fps。PNG から H.264 の medium・CRF 15 に変換。|
+|`frames`|1920×1080・30 fps の PNG 連番。外部での編集用。|
+
+コマを指定するときの解像度は `--size 1280x720` のように幅と高さを偶数で指定します。`--fps 60` まで使えます。映画のような音・字幕は付かず、動画には無音の映像だけが入ります。`--fx low` でゲームの軽い画面効果を使えます。既定は high です。`--hud` は UI 込みです。継承画面と題字は専用の見せ方が使われます。画面の縦横比を替えると構図は変わります。
+
+## 保存、再生、撮り直し
+
+- `save duel` で、メモリ上の写しと `out/saved/duel.json` が作られます。同じ名前は更新されます。名前は80文字以内の文字・数字・ハイフン・下線です。`restore duel` は `mode: memory` か `mode: replay`、版の変化 `sourceChanged`、状態の一致 `same` を返します。
+- 同じページには世界を最大3件、途中の写しを内部用も含めて最大4件だけ持ちます。地形など生成後に変わらない部分は共有します。進行中の行動、飛翔物、乱数、探索の作業状態と人物の判断、演出は必要なものだけ復元します。プレイヤーのセーブでは飛翔物や戦闘中の止まりが失われるため、通常のセーブは経由しません。
+- 写しが外れた場合や再起動後は、シード・場面・入力・カメラ・tick から再実行します。再起動後の初回は世界の生成と育成が必要です。異なる版のメモリ状態は取り込みません。設定を読めない場合は `validate` で該当する項目を直します。
+- `recipe` は現在の条件です。`recipe 撮影ID > shot.json` で持ち出すときは、実行した場面・カメラ・出力・検証条件を含む `steps` が保存されます。`batch shot.json` で再実行でき、編集や Git での管理に使えます。出来事を指定した撮影では、その版での出来事が改めて探されます。
+- `replay 撮影ID` は元のコマの時刻を使って新しく撮ります。`--as preview`、`--as render`、`--as frames` で動画の出力を変え、別の fps でも元の区間・速度・出来事の瞬間を保ちます。静止画には `--full` を使います。角度や画角の指定も加えられます。同じ版で終点の戦闘状態が異なれば検証が失敗します。版が変われば `sourceChanged` と `same` で判断します。
+- `same` はゲームの状態を比較した結果です。出来事、主人公・敵・住民の位置や行動、乱数、建物、飛翔物などをまとめた `digest` を使います。全内部変数や画素の一致を表しません。カメラは `frames[].camera`、画面は元画像で別に確認します。角度に応じて煙や小鳥など画面近くの演出が変わります。端末・GPU・フォント・圧縮の違いをまたぐ画素の一致は保証しません。
+
+## 出力の検査と管理
+
+- 出力先は `tools/capture/out/種別/ID/` です。`manifest.json` にファイル名とハッシュ、条件、計測、出来事、警告があります。`analyze ID --limit 5` は記録から5枚以内を返します。`verify ID` は保存時のファイルと照合し、PNG を読み直し、動画は ffprobe と ffmpeg で形式・サイズ・fps・長さ・全コマの復号を確認します。
+- `--expect '{"heroVisible":true,"minEnemies":10,"unobstructed":true}'` のように期待条件を指定します。`heroVisible` は画面内への投影、`unobstructed` は木と建物の重なりの推定を加えます。`alive`、`minEnemies`、`maxOffset`（中央からの距離）、`minHeight`（主人公の高さ）は撮った全コマで調べられます。`events` は区間中に必要な出来事の配列、`deathAt` は死亡の場面秒で許容差は1 tick です。静止画では場面全体の `events` と `deathAt` は外れ、明示した条件は残ります。
+- 描画前に地面と模型が準備され、ブラウザの例外、WebGL の異常、描画面の不一致、ローディング・メニュー・HUD の状態も調べられます。画素の明るさと前のコマとの差、主人公周辺のコントラスト、カメラの移動量も目安になります。意図した静止には `allowStatic: true` を使います。絵の一部の欠落、全ての重なり、敵の顔の向き、迫力や見やすさは、比較画像や動画で確かめてください。
+- 同じゲーム・素材・撮影コード・ブラウザ・描画環境・条件・出力には、ファイルのハッシュが一致する検証済みの素材が使われます。場面 JSON は展開した内容で比較します。字幕と音楽の編集は別です。`--fresh` で静止画・動画を撮り直せます。`replay` は毎回撮り直します。
+- `cache --limit 20` で索引の件数と合計バイト数、メモリ上の世界を確認します。`cache --clear` は索引とメモリの写しを外します。撮影済み素材と保存条件は残ります。`prune --ids p...` で対象の試写と容量を確認し、`--apply` を付けると列挙した試写だけが削除されます。本番素材・未登録ファイルのあるディレクトリは対象にできません。
+
+## スクリプトから使う
+
+```js
+import { Studio } from './tools/capture/api.mjs';
+
+const studio = await Studio.open();
+try {
+  const result = await studio.run({cmd: 'batch', steps: [
+    {cmd: 'load', scene: 'parry'},
+    {cmd: 'find', event: 'parry', then: 'hit'},
+    {cmd: 'compare', angles: 8, expect: {unobstructed: true}},
+  ]});
+  if (!result.success) throw new Error(JSON.stringify(result.results[result.failed]));
+  console.log(result.results.at(-1).sheet);
+} finally {
+  await studio.close();
+}
+```
+
+`Studio.open()` では自分のブラウザが起動します。既存の常駐環境には `import { send } from './tools/capture/client.mjs'` と `await send({cmd:'inspect'})` を使えます。Node API の入力ミスは例外、条件不成立は `success: false` です。CLI と一括実行では例外も JSON に入ります。一括実行は配列の JSON ファイル、`recipe` の出力、標準入力の `batch -` を受け取り、上限は100命令です。常駐環境への入力は 1 MiB 以内です。
+
+## 計測と復旧
+
+```bash
+npm run -s capture -- benchmark clash --repeat 3 --videos --production --once
+npm run -s capture -- benchmark clash --repeat 1 --stress 100 --once
+npm test -- capture
+npm run test:capture
+```
+
+`benchmark` は起動・準備・初回描画を分けます。同じ場面の読み直し、カメラ、状態、1枚、3枚、8方向、最多の時刻、保存復元、読出し・圧縮の内訳は各回と中央値で残ります。`--videos` で3秒の試写と別角度、`--production` で本番も測ります。通常は撮影済み素材を使わず、`cached` の行だけ索引の照合時間を測ります。`--stress` で途中から繰り返し復元し、描画・PNG の種類数・ゲームの一致・GC 後のメモリを記録します。`test:capture` には Chromium と動画の依存関係が必要です。試験専用の出力先を使います。
+
+| 状況 | 対処 |
+|---|---|
+|コードを変えた、ブラウザが異常終了した|`status` で確認し、`start` して `restore` で再開します。撮影に失敗した場合は `failed.json` や `out/session.log` を確認します。|
+|描画できない・重い|`CAPTURE_GL=mesa`、`native`、`swiftshader` のいずれかを起動時に指定できます。自動は Linux の画面・GPU なしなら Mesa、ほかは native を試し、起動できなければ SwiftShader を試します。環境変数を変えたら `stop` 後に起動します。|
+|追従対象がない|`inspect --visible` で ID を確認します。途中で現れる敵は [キーで切り替えます](CAMERA.md)。|
+|一致する場面がない|`events --setup --abstract` で準備中・遠方の出来事と区別し、`search` の入力・場所・時間を変えます。|
+|処理が終わらない|常駐環境では既定で1命令30分、無操作1時間で終了します。必要な時だけ起動前に `CAPTURE_TIMEOUT_MS`、`CAPTURE_IDLE_MS` をミリ秒で指定します。長い場面は区間ごとに分けます。|
+|別の作業と重なる|`CAPTURE_OUT` を別々の絶対パスにして起動します。環境ごとにメモリと CPU を使うため、通常は同じ環境に `batch` で送ります。|

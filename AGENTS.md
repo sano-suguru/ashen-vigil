@@ -60,6 +60,7 @@
 | 建物・地形の模型 | `npm test -- footprint` で模型と表の一致を確かめる。意図した変更で差が出たら `npm run gen:footprints` で `src/game/footprint-data.ts` を再生成し、再テストする。表は手で直さない。 |
 | 設計書 | `npm test -- design-refs` で参照先を、`npm test -- design-style` で書き方を確かめる。 |
 
+- 動画・静止画の依頼では [AI 向けの撮影手順](tools/capture/README.md) から始める。撮影条件を保存し、検査結果と実際の絵・動きを両方確かめる。
 - 撮影用の Chromium が未導入のときや Playwright の更新後は `npx playwright install chromium` を実行する。場面の選び方や `BASE_URL` の指定は [撮影手順](tools/README.md#スクリーンショットshots) を参照する。
 - コード変更がまとまったら、push や PR の前に一度だけ `npm run test:all` を実行する。型チェックと通常のテストに加え、多くのシードでの確認（`tests/seeds/`）と長時間・負荷のテスト（`tests/long/`）も走る。文書だけの変更では全テストは不要。リンターはない。
 
