@@ -15,8 +15,9 @@ import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
 import { CELL, RING_RADII } from '../../src/game/constants';
-import { bodyBox, isWall } from '../../src/game/buildings';
+import { bodyBox, isWall, isRemnant } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
+import { FALL_NIGHT_CAUSE } from '../../src/game/fallen';
 import { dayLen, nightLen } from '../../src/game/time';
 
 /** テストで使うシード。 */
@@ -261,6 +262,16 @@ export function emptyWorld(g: Game, keepHero = false): void {
   for (const s of g.settlements) killAll(g, s);
   for (const r of g.residents) if (r.alive && r.trip) Residents.die(g, r, '確かめのため');
   g.npcs = [];
+}
+
+/**
+ * 落ちた町の跡（§55）を取り払う：片付ける跡と、昨夜倒れた町の人の亡骸。
+ * 一日目の弔いや住民の仕事を見るテストで、跡の片付けと町の死者の弔いが割り込まないように。
+ */
+export function clearFallen(g: Game): void {
+  for (const b of g.buildings.filter((o) => isRemnant(o.type))) g.removeBuilding(b);
+  const dead = new Set(g.residents.filter((r) => !r.alive && r.deathCause === FALL_NIGHT_CAUSE).map((r) => r.id));
+  g.corpses = g.corpses.filter((c) => !dead.has(c.rid));
 }
 
 /** (cx, cy) から半径 r の円の上で、人が立てる所を探す。 */

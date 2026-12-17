@@ -15,7 +15,8 @@ import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
 import { FIELD_R } from './constants';
-import { isStanding } from './buildings';
+import { BUILD_DEFS, isStanding, isRemnant } from './buildings';
+import { clearStep, clearYields } from './fallen';
 import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
@@ -544,6 +545,35 @@ function finishSalvage(g: Game, i: number): void {
   if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§41）
 }
 
+// ---- 落ちた町の跡（設計書 §55） ----
+
+/** 跡を一度片付けるのにかかる秒。 */
+export const CLEAR_TIME = 3.2;
+
+export function startClear(g: Game, b: Building): string | null {
+  if (!isRemnant(b.type) || !g.building(b.id)) return null;
+  if (clearYields(b) && load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
+  g.body.channel = { kind: 'clear', id: b.id, t: 0, total: CLEAR_TIME };
+  return null;
+}
+
+function finishClear(g: Game, id: number): void {
+  const b = g.building(id);
+  if (!b || !isRemnant(b.type)) return;
+  const name = BUILD_DEFS[b.type].name;
+  const yields = clearYields(b);
+  const room = carryMax(g) - load(g);
+  if (yields && room <= 0) return;
+  const got = clearStep(g, b, yields ? room : 0);
+  if (!got) { g.play('pick_up', b.x, b.y, 0.5); g.toasts.push(`${name}を片付けた。`); return; }
+  g.body.carrying[got.res] = (g.body.carrying[got.res] ?? 0) + got.amt;
+  g.play('pick_up', b.x, b.y);
+  g.addFx({ kind: 'text', x: b.x, y: b.y, z: 20, life: 1.4, text: `${RES_NAMES[got.res]} +${got.amt}` });
+  const done = !g.building(id);
+  g.toasts.push(`${name}${done ? 'を片付けた' : 'を片付けている'}。（運んでいる物 ${carryText(g)}）`);
+}
+
 // ---- 壺と木箱（設計書 §10） ----
 
 /** 壺・木箱が見えているか（あとから建った集落の柵の中に呑まれたものは、片付けられて無い）。 */
@@ -648,6 +678,7 @@ function finishChannel(g: Game): void {
   const c = g.body.channel!;
   g.body.channel = null;
   if (c.kind === 'salvage') finishSalvage(g, c.id);
+  else if (c.kind === 'clear') finishClear(g, c.id);
   else if (c.kind === 'herb') finishHerb(g, c.id);
   else if (Work.finish(g, c)) {
     /* 住民の仕事（§26 E） */
@@ -665,7 +696,7 @@ function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: numb
   switch (c.kind) {
     case 'chop': case 'mine': case 'herb': { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
     case 'salvage': return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
-    case 'build': case 'tend': return g.building(c.id) ?? null;
+    case 'build': case 'tend': case 'clear': return g.building(c.id) ?? null;
     // 刈り入れは、実った穂がもうなければ（住民が先に刈った）手を止める。
     case 'harvest': { const b = g.building(c.id); return b && (b.growth ?? 0) >= 1 ? b : null; }
     case 'forge': { const s = g.settlement(c.id); const b = s && smithy(g, s); return b && isStanding(b) ? b : null; }
@@ -709,6 +740,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
     switch (c.kind) {
       case 'chop': g.play('chop', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 9, life: 0.55, color: 'wood', angle: back }); break;
       case 'mine': case 'salvage': g.play('mine', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: c.kind === 'mine' ? 4 : 3, life: 0.55, color: 'stone', angle: back }); break;
+      case 'clear': g.play('mine', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 3, life: 0.55, color: (at as Building).type === 'wallstub' ? 'stone' : 'wood', angle: back }); break;
       case 'build': g.play('hammer', at.x, at.y, 0.45); break;
       case 'forge': {
         const b = at as Building;

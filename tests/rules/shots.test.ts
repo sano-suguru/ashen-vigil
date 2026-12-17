@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game, Fx } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, STEP, teleport, toDay, noRaids, standSpot } from '../helpers/game';
+import { newGame, STEP, teleport, toDay, noRaids, standSpot, clearFallen } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 import * as Motion from '../../src/game/motion';
 import { W_BOW, W_HUNT } from '../../src/game/height';
@@ -17,6 +17,7 @@ function deer(g: Game, x: number, y: number, hp = 40): Animal {
 describe('住民の矢・石', () => {
   test('狩人の矢は、放った時ではなく着いた時に獲物を傷つける（倒れる・驚いて逃げるも着いてから）', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     toDay(g);
     const s = g.home;

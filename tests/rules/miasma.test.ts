@@ -9,7 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { lordName } from '../../src/game/expedition';
-import { newGame, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -157,6 +157,7 @@ describe('誰が浄化するか', () => {
 
   test('主の骸が残った場所へ清めに出向いた司祭は、骸を火に送る（§51）', () => {
     const g = newGame();
+    clearFallen(g);
     const home = g.home;
     const site = g.world.sites
       .filter((o) => M.sourceUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)

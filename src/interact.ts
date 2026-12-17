@@ -4,9 +4,10 @@ import type { Game } from './game/game';
 import type { Building, Resident, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, costText, isStanding, isWall, bodyDist } from './game/buildings';
+import { BUILD_DEFS, costText, isStanding, isWall, bodyDist, isRemnant } from './game/buildings';
 import { boardPlans } from './game/village';
-import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
+import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
+import { clearYields } from './game/fallen';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -297,6 +298,8 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
   if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
+  // 落ちた町の跡は片付ける（§55）。何も出ない跡は、手がふさがっていても片付けられる。
+  if (isRemnant(t.b.type)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を片付ける` + (clearYields(t.b) ? block() : '') };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
@@ -341,6 +344,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     if (t.r.trip) return talkTraveler(g, ui, t.r);
     return talkResident(g, ui, t.r);
   }
+  if (isRemnant(t.b.type)) { const why = startClear(g, t.b); if (why) ui.toast(why); return; }
   return inspectBuilding(g, ui, t.b, hooks);
 }
 

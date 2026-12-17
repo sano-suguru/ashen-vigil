@@ -10,7 +10,7 @@ import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import { herbalistCure, priestHeal } from '../../src/game/body';
 import { RING_R } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot, standSpot } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot, standSpot, clearFallen } from '../helpers/game';
 
 /** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
 function village(g: Game): Settlement {
@@ -79,6 +79,7 @@ describe('司祭の手当て（§40）', () => {
 
   test('感染した騎士の主人公を、昼の司祭は診に行こうとして足踏みしない（主人公は話しかけて診てもらう）', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     const s = g.home;
     teleport(g, s.x, s.y + 60);

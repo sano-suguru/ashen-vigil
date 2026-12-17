@@ -20,10 +20,16 @@ export interface BuildDef {
   walkable?: boolean;
   /** 住める人数。 */
   capacity?: number;
+  /** 落ちた町の跡（設計書 §55）：片付けると出る木と石。片付ける手間は work。 */
+  salvage?: Partial<Stock>;
   desc: string;
 }
 
 const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
+  burnthouse: { name: '焼け落ちた家', model: 'burnthouse', maxHp: 9999, cost: {}, work: 40, salvage: { wood: 6, stone: 6 }, desc: '昨夜の火で焼け落ちた家。片付ければ、焼け残った木と石が拾える。' },
+  wreckcart: { name: '焼けた荷車', model: 'wreckcart', maxHp: 9999, cost: {}, work: 15, salvage: { wood: 3 }, desc: '逃げる途中で倒れ、火が移った荷車。' },
+  wallstub: { name: '町の壁の残り', model: 'wallstub', maxHp: 9999, cost: {}, work: 45, salvage: { stone: 8 }, desc: '町が持ちこたえていた頃の石壁の一片。崩せば石が取れる。' },
+  deadstock: { name: '死んだ家畜', model: 'deadstock', maxHp: 9999, cost: {}, work: 10, salvage: {}, desc: '逃げ遅れた牛や羊。放っておけば鴉が集まる。' },
   chapel: { name: '聖堂', model: 'chapel', maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が誓いを立てる場所。司祭が傷を癒し、亡骸を弔う。' },
   house: { name: '家', model: 'house', maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
   storehouse: { name: '倉庫', model: 'storehouse', maxHp: 260, cost: { wood: 18, stone: 8 }, work: 55, desc: '資材と食料を蓄える。石壁を築くには倉庫が要る。' },
@@ -147,6 +153,11 @@ export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
 
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
+}
+
+/** 落ちた町の跡か（片付けると消え、木と石が出る。設計書 §55）。 */
+export function isRemnant(t: BuildingType): boolean {
+  return t === 'burnthouse' || t === 'wreckcart' || t === 'wallstub' || t === 'deadstock';
 }
 export type GateType = 'palisade_gate' | 'stonewall_gate';
 export function isGate(t: BuildingType): t is GateType {

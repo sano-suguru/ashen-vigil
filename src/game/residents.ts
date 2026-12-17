@@ -14,7 +14,8 @@ const footprint = footprint_, isGate = isGate_, isWall = isWall_, wallLv = wallL
 import * as Gate from './gate';
 import * as Holy from './holy';
 import * as Brawl from './brawl';
-import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
+import { BUILD_DEFS, isStanding, isRemnant, isWall as isWall_, isGate as isGate_ } from './buildings';
+import { clearStep, CLEAR_TAKE } from './fallen';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf, inRing as inRing_ } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
@@ -1176,6 +1177,8 @@ function pickDayTask(g: Game, r: Resident): void {
         return;
       }
       if (corpseTask(g, r, false)) return;
+      // 建てる物も弔う亡骸もなければ、落ちた町の跡を片付ける（§55）。
+      if (clearTask(g, r)) return;
       if (gatherTask(g, r)) return;
       break;
     }
@@ -1312,6 +1315,8 @@ function pickFarm(g: Game, r: Resident): Building | undefined {
 }
 
 function gatherTask(g: Game, r: Resident): boolean {
+  // 落ちた町の跡が残っていれば、遠くの木や岩より先に片付けて、焼け残りの木と石を拾う（設計書 §55）。
+  if (clearTask(g, r)) return true;
   // 浄化した場所に資材が残っていれば、ときどきそちらへ回収に行く（採集人ほど行きやすい）。
   if (g.rng.chance(r.job === 'gatherer' ? 0.45 : 0.3) && salvageTask(g, r)) return true;
   const home = sOf(g, r)!;
@@ -1358,6 +1363,33 @@ export function gatherSpot(g: Game, i: number): { x: number; y: number } | null 
     if (dist(c.x, c.y, p.x, p.y) <= reach) return c;
   }
   return null;
+}
+
+/** 一つの跡を同時に片付ける人数の上限。 */
+const CLEAR_HANDS = 2;
+/** 道が引けずに諦めた跡（その時まで選ばない。手が届かない跡を選び続けて、ほかの採集に回らなくならないように）。 */
+const clearGaveUp = new WeakMap<Building, number>();
+/** 諦めた跡を、もう一度選ぶまでの秒。 */
+const CLEAR_RETRY = 240;
+
+/** 集落の、落ちた町の跡を片付けに行く（近い物から。立つ所のない跡には行かない）。 */
+function clearTask(g: Game, r: Resident): boolean {
+  const home = sOf(g, r)!;
+  // 夕方近くには始めない（運び終える前に日が暮れる）。
+  if (g.clock.t > dayLen(g.cal, g.clock.day) * 0.6) return false;
+  const taken = new Map<number, number>();
+  for (const o of g.rOf(home)) if (o !== r && o.task?.kind === 'clear' && o.task.phase !== 2) taken.set(o.task.targetId, (taken.get(o.task.targetId) ?? 0) + 1);
+  let best: Building | null = null, bd = Infinity;
+  for (const b of g.bOf(home)) {
+    if (!isRemnant(b.type) || (taken.get(b.id) ?? 0) >= CLEAR_HANDS || (clearGaveUp.get(b) ?? -Infinity) > nowOf(g)) continue;
+    const d = dist(b.doorX, b.doorY, r.x, r.y);
+    if (d < bd && standCell(g.world, b.doorX, b.doorY) >= 0) { bd = d; best = b; }
+  }
+  if (!best) return false;
+  const k = standCell(g.world, best.doorX, best.doorY);
+  const at = k === g.world.cellOf(best.doorX, best.doorY) ? { x: best.doorX, y: best.doorY } : cellCenter(k);
+  setTask(g, r, 'clear', at.x, at.y, best.id);
+  return true;
 }
 
 /** 浄化した場所から資材を回収する（木と石。鉄は主人公と NPC の騎士だけが持ち帰る）。 */
@@ -1791,6 +1823,33 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
         pickUp(g, r, { res: stone ? 'stone' : 'wood', amt });
+        t.phase = 2;
+        const store = storeFor(g, r);
+        if (store) { t.x = store.doorX; t.y = store.doorY; t.targetId = store.id; } else r.task = null;
+      }
+      return;
+    }
+    case 'clear': {
+      if (t.phase === 2) { carryHome(g, r, dt); return; }
+      const b = g.building(t.targetId);
+      if (!b || !isRemnant(b.type)) { r.task = null; return; }
+      if (t.phase === 0) {
+        if (walkTo(g, r, t.x, t.y, dt, 8)) { beginWork(r, t); faceToward(r, b.x, b.y); }
+        else if ((r.pathFail ?? 0) > 2) { clearGaveUp.set(b, nowOf(g) + CLEAR_RETRY); r.task = null; }
+        return;
+      }
+      r.state = 'work';
+      r.moving = false;
+      const hit = strike(r, dt, 3);
+      t.t += dt;
+      if (hit) {
+        g.play('mine', r.x, r.y, 0.4);
+        g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: b.type === 'wallstub' ? 'stone' : 'wood', angle: r.heading + Math.PI });
+      }
+      if (struckDone(t, 6, hit, 3)) {
+        const got = clearStep(g, b, CLEAR_TAKE);
+        if (!got) { r.task = null; return; }
+        pickUp(g, r, got);
         t.phase = 2;
         const store = storeFor(g, r);
         if (store) { t.x = store.doorX; t.y = store.doorY; t.targetId = store.id; } else r.task = null;
