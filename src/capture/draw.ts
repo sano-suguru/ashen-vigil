@@ -23,7 +23,6 @@ export function sameGround(old: World, next: World): boolean {
 
 export class CaptureDraw {
   private world?: World;
-  private overlay?: HTMLCanvasElement;
   private readonly rng = new Rng(1);
   private readonly control: FrameControl = { random: () => this.rng.next(), reuseGround: false };
 
@@ -64,19 +63,7 @@ export class CaptureDraw {
       r.render(g, 0, { time: tick * STEP, prompt: null, tracked: null });
       const error = gl.getError();
       if (error !== gl.NO_ERROR || gl.isContextLost()) throw new Error(`WebGL2 描画エラー 0x${error.toString(16)}。撮影環境を再起動してください`);
-      let image = canvas;
-      // 写真モードでも倒れている間の暗転は文字層に描かれる。ふだんは転写せず WebGL から直接取る。
-      if (!r.photo || (g.body.down && !g.body.dead)) {
-        image = this.overlay ??= document.createElement('canvas');
-        if (image.width !== canvas.width || image.height !== canvas.height) {
-          image.width = canvas.width;
-          image.height = canvas.height;
-        }
-        const ctx = image.getContext('2d')!;
-        ctx.drawImage(canvas, 0, 0);
-        ctx.drawImage(r.overlay, 0, 0);
-      }
-      return { ready: true, canvas: image, prepareMs: prepared - start, drawMs: performance.now() - prepared,
+      return { ready: true, canvas, prepareMs: prepared - start, drawMs: performance.now() - prepared,
         chunksBaked: r.ground.baked - chunks, modelsBaked: bakeCount - models };
     } finally {
       // 揺れを引く丸めや、エラーでの中断が次のカメラに残らないようにする。

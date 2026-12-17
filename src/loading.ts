@@ -112,9 +112,9 @@ export function finish(at = 0, landing?: Landing): void {
   const go = () => {
     progress(1);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const mark = logo?.querySelector<HTMLElement>('canvas') ?? null;
+    const mark = logo?.querySelector<HTMLElement>('img') ?? null;
     const sub = root.querySelector<HTMLElement>('.loading-sub');
-    const toLogo = landing?.logo?.querySelector<HTMLElement>('canvas') ?? landing?.logo ?? null;
+    const toLogo = landing?.logo?.querySelector<HTMLElement>('img') ?? landing?.logo ?? null;
     const toSub = landing?.sub ?? null;
     if (still || !mark || !sub || !toLogo || !toSub) {
       root.classList.add('gone');

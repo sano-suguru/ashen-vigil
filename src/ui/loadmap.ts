@@ -7,8 +7,9 @@
 // §42 に合わせ、世界全体は見せない：地図は世界全体を描くが、見せるのは窓（世界の 3 分の 2 四方）の中だけで、
 // 窓の縁は点描の霧で下地へ溶かす。窓ははじめ世界の真ん中にあり、最後に主人公が始まる所へ寄る。窓は世界の外へは出ないので、
 // 世界の端は霧に隠れたまま見えない。場所は 32 単位の粗いマスでしか描かず、細かな場所は覚えられない。
+import { setMap } from './png';
 import type { World } from '../world/world';
-import { Atlas, PX, D, FW, FH, type RGB } from './atlas';
+import { Atlas, PX, D, FW, FH, AW, AH, type RGB } from './atlas';
 
 /** 見せる窓のマスの数。 */
 const MW = 128, MH = 64;
@@ -30,7 +31,7 @@ export const LAYERS: readonly MapLayer[] = ['land', 'rivers', 'biomes', 'settle'
 export class LoadMap {
   /** 窓の下で動く地図の板（地図の層と灯を載せる）。 */
   private pan: HTMLElement;
-  private lamp: HTMLCanvasElement;
+  private lamp: HTMLImageElement;
   /** 土地の描き方（src/ui/atlas.ts）。最初の層を描く時に作る。 */
   private atlas: Atlas | null = null;
 
@@ -38,21 +39,19 @@ export class LoadMap {
     this.pan = document.createElement('div');
     this.pan.className = 'loading-map-pan';
     host.appendChild(this.pan);
-    this.lamp = this.canvas('loading-map-lamp');
+    this.lamp = this.image('loading-map-lamp');
     this.look((FW - MW) / 2, (FH - MH) / 2);
     host.appendChild(this.fog());
   }
 
   /** 窓の縁の霧（楕円の縁へ向かって、4×4 の点描で下地の色に溶ける。真ん中の 8 割ははっきり）。 */
-  private fog(): HTMLCanvasElement {
+  private fog(): HTMLImageElement {
     const W = MW * D, H = MH * D;
-    const c = document.createElement('canvas');
+    const c = document.createElement('img');
     c.width = W;
     c.height = H;
     c.className = 'loading-map-fog';
-    const ctx = c.getContext('2d');
-    if (!ctx) return c;
-    const img = ctx.createImageData(W, H), d = img.data;
+    const img = new ImageData(W, H), d = img.data;
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const dx = (x + 0.5 - W / 2) / (W / 2), dy = (y + 0.5 - H / 2) / (H / 2);
@@ -61,7 +60,7 @@ export class LoadMap {
         const i = (x + y * W) * 4;
         d[i] = BG[0]; d[i + 1] = BG[1]; d[i + 2] = BG[2]; d[i + 3] = 255;
       }
-    ctx.putImageData(img, 0, 0);
+    setMap(c, img);
     return c;
   }
 
@@ -71,10 +70,10 @@ export class LoadMap {
     this.pan.style.setProperty('--my', String(Math.round(Math.max(0, Math.min(FH - MH, my)))));
   }
 
-  private canvas(cls: string): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = FW * D;
-    c.height = FH * D;
+  private image(cls: string): HTMLImageElement {
+    const c = document.createElement('img');
+    c.width = AW;
+    c.height = AH;
     c.className = cls;
     // 灯はいつも一番上に置き、地図の層はその下へ積む。
     if (this.lamp) this.pan.insertBefore(c, this.lamp);
@@ -86,14 +85,12 @@ export class LoadMap {
   layer(world: World, which: MapLayer, delay: number): void {
     const k = LAYERS.indexOf(which);
     if (!this.atlas) this.atlas = new Atlas(world);
-    const c = this.canvas('loading-map-base');
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    const img = ctx.createImageData(c.width, c.height);
+    const c = this.image('loading-map-base');
+    const img = new ImageData(AW, AH);
     this.atlas.paint(img, k >= 1, k >= 2, k >= 5);
     if (k >= 4) this.paintRuins(img, world);
     if (k >= 3) for (const s of world.starts) glow(img, Math.floor(s.x / PX) * D + 1, Math.floor(s.y / PX) * D + 1, 1);
-    ctx.putImageData(img, 0, 0);
+    setMap(c, img);
     c.style.animationDelay = `${Math.round(delay)}ms`;
   }
 
@@ -101,12 +98,9 @@ export class LoadMap {
   sink(x: number, y: number, delay: number): void {
     const px = Math.floor(x / PX), py = Math.floor(y / PX);
     this.look(px - MW / 2, py - MH / 2);
-    const ctx = this.lamp.getContext('2d');
-    if (ctx) {
-      const img = ctx.createImageData(this.lamp.width, this.lamp.height);
-      glow(img, px * D + 1, py * D + 1, 1);
-      ctx.putImageData(img, 0, 0);
-    }
+    const img = new ImageData(AW, AH);
+    glow(img, px * D + 1, py * D + 1, 1);
+    setMap(this.lamp, img);
     this.host.style.setProperty('--sink-delay', `${Math.round(delay)}ms`);
     this.host.classList.add('sunk');
   }

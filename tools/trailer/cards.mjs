@@ -19,7 +19,7 @@ export async function cards(page, scene) {
       <style>
         #tr-title { position: fixed; inset: 0; z-index: 60; background: #050405; display: grid; place-items: center; overflow: hidden; }
         #tr-title > div { zoom: ${zoom}; width: 1920px; height: 1080px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        #tr-title .logo, #tr-title .logo canvas { width: 1200px !important; height: 320px !important; margin: 0 !important; image-rendering: pixelated; display: block; }
+        #tr-title .logo, #tr-title .logo img { width: 1200px !important; height: 320px !important; margin: 0 !important; image-rendering: pixelated; display: block; }
         #tr-title .sub { font: 28px/1 'Shinonome', monospace; color: #b9a982; letter-spacing: 6px; margin-top: 18px; }
         #tr-title .embers { position: absolute; inset: 0; }
       </style>
@@ -28,7 +28,7 @@ export async function cards(page, scene) {
     document.body.append(title);
   });
   const close = () => page.evaluate(() => document.getElementById('tr-title')?.remove());
-  try { await page.waitForSelector('#tr-title .logo canvas', { timeout: 5000 }); }
+  try { await page.locator('#tr-title .logo img').evaluate(img => img.decode(), undefined, { timeout: 5000 }); }
   catch (error) { await close(); throw error; }
   return {
     show: tick => page.evaluate(t => {
