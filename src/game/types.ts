@@ -922,6 +922,8 @@ export interface Settlement {
   ringGrow?: number;
   /** 建てたい物の置き場所が見つからなかった（輪を広げるきっかけ）。 */
   cramped?: boolean;
+  /** 数字で進める間に貯めた、落ちた町の跡を片付ける働き（秒。fallen.ts）。 */
+  clearWork?: number;
   foundedDay: number;
   fallen: boolean;
   fallenDay?: number;

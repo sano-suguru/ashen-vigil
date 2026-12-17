@@ -8,8 +8,9 @@ import type { Job } from '../art/kinds';
 import { standCell } from '../world/nav';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
-import { FIELD_R } from './constants';
-import { BUILD_DEFS, bodyRect, lotOf, turnedHalf, isRemnant } from './buildings';
+import { FIELD_R, CELL } from './constants';
+import { BUILD_DEFS, bodyBox, lotOf, turnedHalf, isRemnant } from './buildings';
+import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import { ringR } from './ring';
 import { blockedGround } from './village';
 import { G_ROAD, G_BRIDGE, G_FORD, CACHE_LEAN } from '../world/world';
@@ -30,10 +31,12 @@ function fits(g: Game, s: Settlement, type: BuildingType, x: number, y: number, 
   const r = dist(x, y, s.x, s.y);
   if (r - Math.max(hw, hd) < ringR(s) + RING_GAP || r + Math.max(hw, hd) > FIELD_R) return false;
   if (blockedGround(g, x, y, hw * 2, hd * 2)) return false;
-  for (const [dx, dy] of [[0, 0], [-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]]) {
-    const gr = g.world.groundAt(x + dx, y + dy);
-    if (gr === G_ROAD || gr === G_BRIDGE || gr === G_FORD) return false;
-  }
+  // 道は敷地のどこを通っていても塞ぐので、敷地じゅうをマスの間隔で見る（四隅と真ん中の間を斜めに抜ける道を見落とさない）。
+  for (let dy = -hd; dy <= hd; dy += CELL)
+    for (let dx = -hw; dx <= hw; dx += CELL) {
+      const gr = g.world.groundAt(x + dx, y + dy);
+      if (gr === G_ROAD || gr === G_BRIDGE || gr === G_FORD) return false;
+    }
   for (const b of g.buildings) {
     if (Math.abs(b.x - x) > 160 || Math.abs(b.y - y) > 160) continue;
     const o = turnedHalf(b.w, b.d, b.rot);
@@ -49,6 +52,8 @@ function place(g: Game, rng: Rng, s: Settlement, type: BuildingType, x: number, 
     if (!fits(g, s, type, px, py, rot)) continue;
     const b = g.addBuilding(s, type, px, py, rot, true, undefined, variant ?? 0);
     b.left = { ...BUILD_DEFS[type].salvage };
+    // 昨夜できた物なので、これまでの早送りの昔の年には描かない（past.ts は建った日から見せる）。
+    b.builtDay = g.clock.day;
     return b;
   }
   return null;
@@ -93,7 +98,10 @@ export function layFallenTown(g: Game, s: Settlement): void {
     if (place(g, rng, s, 'burnthouse', p.x, p.y, 0, 18, rng.int(0, 2))) houses++;
   }
   // 焼けた家の脇と倒れた荷車のそばに、持ち出せずに散らばった家財（壺と木箱。§10）。蓄えを抱えたまま破られた町なので、中身が残りやすい。
-  const under = (x: number, y: number) => g.buildings.some((b) => { const r = bodyRect(b); return x > r.x0 - 6 && x < r.x1 + 6 && y > r.y0 - 6 && y < r.y1 + 6; });
+  // 建物の体の下と、柵の輪のそば（夜に守り手と篝火が立つ所）には置かない。
+  const ringIn = ringR(s) + RING_GAP * 2;
+  const under = (x: number, y: number) => dist(x, y, s.x, s.y) < ringIn
+    || g.buildings.some((b) => { const r = bodyBox(b); return x > r.x0 - 6 && x < r.x1 + 6 && y > r.y0 - 6 && y < r.y1 + 6; });
   for (const b of remnantsOf(g, s)) {
     if (b.type !== 'burnthouse' && b.type !== 'wreckcart') continue;
     if (!rng.chance(0.6)) continue;
@@ -111,7 +119,7 @@ export function layFallenTown(g: Game, s: Settlement): void {
 const DEAD_MIN = 2, DEAD_MAX = 4;
 const DEAD_JOBS: Job[] = ['farmer', 'farmer', 'carpenter', 'hunter', 'gatherer'];
 /** 町の落ちた夜に倒れた人の死に方（記録に残る）。 */
-export const FALL_NIGHT_CAUSE = '町が落ちた夜、屍者の群れに殺された';
+export const FALL_NIGHT_CAUSE = '町が落ちた夜、屍者の群れに襲われた';
 
 /**
  * 昨夜倒れた町の人を、名と記録を持つ亡骸として置く。焼けた家の戸口と倒れた荷車のそば、破れ目から聖堂へ逃げる途中に倒れている。
@@ -121,11 +129,16 @@ function layDead(g: Game, rng: Rng, s: Settlement, under: (x: number, y: number)
   const spots = rng.shuffle(remnantsOf(g, s).filter((b) => b.type === 'burnthouse' || b.type === 'wreckcart'));
   const n = rng.int(DEAD_MIN, DEAD_MAX);
   let laid = 0;
+  // 名は、生きている人とも、先に置いた亡骸とも重ねない（makeResident は生きている人の名だけを避ける）。
+  const used = new Set(g.residents.filter((r) => r.alive).map((r) => r.name));
   for (const b of spots) {
     if (laid >= n) break;
     const x = b.doorX + rng.range(-8, 8), y = b.doorY + rng.range(2, 8);
     if (under(x, y) || standCell(g.world, x, y) < 0) continue;
-    const r = g.makeResident(s.id, rng.chance(0.5) ? 'm' : 'f', rng.int(16, 62), rng.pick(DEAD_JOBS), 'founder', x, y, undefined, rng);
+    const sex = rng.chance(0.5) ? 'm' : 'f';
+    const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((nm) => !used.has(nm));
+    const r = g.makeResident(s.id, sex, rng.int(16, 62), rng.pick(DEAD_JOBS), 'founder', x, y, pool.length ? rng.pick(pool) : undefined, rng);
+    used.add(r.name);
     r.alive = false;
     r.hp = 0;
     r.deathDay = g.clock.day;
@@ -161,4 +174,29 @@ export function clearStep(g: Game, b: Building, room: number): { res: Resource; 
 /** 片付けて何か出る物が残っているか（何も出ない跡は、手ぶらでも片付けられる）。 */
 export function clearYields(b: Building): boolean {
   return (b.left?.wood ?? 0) > 0 || (b.left?.stone ?? 0) > 0;
+}
+
+/** 跡を一度に取り払い、残りの木と石を集落の蓄えに入れる（数字で進める片付けの仕上げと、新しい柵の線にかかった時）。 */
+export function clearAll(g: Game, s: Settlement, b: Building): void {
+  s.stock.wood += b.left?.wood ?? 0;
+  s.stock.stone += b.left?.stone ?? 0;
+  g.removeBuilding(b);
+}
+
+/** 数字で進める集落で、手の空いた一人が跡を一つ片付けるのにかかる秒（一人ずつ動く時に、一つを片付けて運び終えるまでの見当）。 */
+const CLEAR_WORK = 200;
+
+/**
+ * 数字で進める集落の片付け（life.ts）。手の空いた大工と採集人の働きを貯め、貯まるごとに近い跡から一つ取り払って木と石を蓄えに入れる。
+ * 主人公が離れた間や時が流れる間にも、跡が燃えたまま残り続けない。
+ */
+export function abstractClear(g: Game, s: Settlement, hands: number, dt: number): void {
+  if (hands <= 0) return;
+  const rs = remnantsOf(g, s);
+  if (!rs.length) { s.clearWork = undefined; return; }
+  s.clearWork = (s.clearWork ?? 0) + hands * dt;
+  if (s.clearWork < CLEAR_WORK) return;
+  s.clearWork -= CLEAR_WORK;
+  rs.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y));
+  clearAll(g, s, rs[0]);
 }

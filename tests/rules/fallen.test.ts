@@ -8,6 +8,9 @@ import { ringR } from '../../src/game/ring';
 import { FIELD_R } from '../../src/game/constants';
 import type { Building } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
+import * as Life from '../../src/game/life';
+import * as Village from '../../src/game/village';
+import { pastPlan, buildingsAt } from '../../src/game/past';
 import { newGame, reload, run, teleport, toDay, workOff, overlappingBuildings } from '../helpers/game';
 
 /** 跡の戸口に主人公を立たせる。 */
@@ -106,4 +109,35 @@ describe('落ちた町の跡', () => {
     expect(h.world.caches.length).toBe(caches);
     expect(h.cacheOpen.length).toBe(caches);
   });
+
+  test('跡は体の形どおりに道を塞ぎ（真ん中の一マスだけでなく）、これまでの早送りの昔の年には描かれない', () => {
+    const g = newGame(), s0 = g.settlements[0];
+    Village.rebuildNav(g);
+    const house = remnantsOf(g, s0).find((o) => o.type === 'burnthouse')!;
+    expect(g.world.navOwner.filter((id) => id === house.id).length).toBeGreaterThan(4);
+    const plan = pastPlan(g);
+    expect(buildingsAt(g, plan, g.clock.day - 100).some((b) => isRemnant(b.type))).toBe(false);
+  });
+
+  test('昨夜倒れた人の名は重ならず、死に方は夜の襲撃として語られる', () => {
+    for (const seed of [12345, 2, 8, 11]) {
+      const g = newGame(seed);
+      const dead = g.residents.filter((r) => !r.alive && r.deathCause === FALL_NIGHT_CAUSE);
+      expect(new Set(dead.map((r) => r.name)).size).toBe(dead.length);
+    }
+    // 生まれの昔語り（birth.ts の pastCause）が夜の襲撃と読む言葉
+    expect(/夜襲|襲撃|襲われ|斬|啜|裂|貫/.test(FALL_NIGHT_CAUSE)).toBe(true);
+  });
+
+  test('数字で進める間も、手の空いた者が跡を片付け、焼け残りが蓄えに入る', () => {
+    const g = newGame(), s0 = g.settlements[0];
+    teleport(g, s0.x + 5000, s0.y);
+    toDay(g);
+    const n = remnantsOf(g, s0).length;
+    const before = s0.stock.wood + s0.stock.stone;
+    for (let i = 0; i < 200 && remnantsOf(g, s0).length === n; i++) Life.abstractTick(g, s0, 10);
+    expect(remnantsOf(g, s0).length).toBe(n - 1);
+    expect(s0.stock.wood + s0.stock.stone).toBeGreaterThan(before);
+  });
 });
+

@@ -1367,6 +1367,10 @@ export function gatherSpot(g: Game, i: number): { x: number; y: number } | null 
 
 /** 一つの跡を同時に片付ける人数の上限。 */
 const CLEAR_HANDS = 2;
+/** 道が引けずに諦めた跡（その時まで選ばない。手が届かない跡を選び続けて、ほかの採集に回らなくならないように）。 */
+const clearGaveUp = new WeakMap<Building, number>();
+/** 諦めた跡を、もう一度選ぶまでの秒。 */
+const CLEAR_RETRY = 240;
 
 /** 集落の、落ちた町の跡を片付けに行く（近い物から。立つ所のない跡には行かない）。 */
 function clearTask(g: Game, r: Resident): boolean {
@@ -1377,7 +1381,7 @@ function clearTask(g: Game, r: Resident): boolean {
   for (const o of g.rOf(home)) if (o !== r && o.task?.kind === 'clear' && o.task.phase !== 2) taken.set(o.task.targetId, (taken.get(o.task.targetId) ?? 0) + 1);
   let best: Building | null = null, bd = Infinity;
   for (const b of g.bOf(home)) {
-    if (!isRemnant(b.type) || (taken.get(b.id) ?? 0) >= CLEAR_HANDS) continue;
+    if (!isRemnant(b.type) || (taken.get(b.id) ?? 0) >= CLEAR_HANDS || (clearGaveUp.get(b) ?? -Infinity) > nowOf(g)) continue;
     const d = dist(b.doorX, b.doorY, r.x, r.y);
     if (d < bd && standCell(g.world, b.doorX, b.doorY) >= 0) { bd = d; best = b; }
   }
@@ -1831,7 +1835,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!b || !isRemnant(b.type)) { r.task = null; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, t.x, t.y, dt, 8)) { beginWork(r, t); faceToward(r, b.x, b.y); }
-        else if ((r.pathFail ?? 0) > 2) r.task = null;
+        else if ((r.pathFail ?? 0) > 2) { clearGaveUp.set(b, nowOf(g) + CLEAR_RETRY); r.task = null; }
         return;
       }
       r.state = 'work';
