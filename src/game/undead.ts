@@ -1852,7 +1852,12 @@ function chooseWolfPrey(g: Game, u: Undead): void {
   u.targetId = id;
 }
 
-/** 人狼を一歩進める。木戸の柵（石壁でない柵）に阻まれたら、身を沈めてから跳び越える。 */
+/** 人狼が跳び越える物：木戸の柵（石壁でない柵）と、家ごとの垣（§55）。石壁は越えない。 */
+export function wolfHops(b: Building): boolean {
+  return b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'hedge';
+}
+
+/** 人狼を一歩進める。跳び越える物（wolfHops）に阻まれたら、身を沈めてから跳び越える。 */
 function wolfStep(g: Game, u: Undead, tx: number, ty: number, sp: number, dt: number): void {
   const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
   if (l < 0.5) { u.moving = false; return; }
@@ -1864,7 +1869,7 @@ function wolfStep(g: Game, u: Undead, tx: number, ty: number, sp: number, dt: nu
   if (moved && passable(g, u, u.x + ux * 6, u.y + uy * 6)) { u.stuckT = Math.max(0, u.stuckT - dt); return; }
   u.stuckT += dt;
   const wall = blockingWall(g, u.x + ux * 8, u.y + uy * 8);
-  if (wall && (wall.type === 'palisade' || wall.type === 'palisade_gate')) {
+  if (wall && wolfHops(wall)) {
     u.hopWarn = BEAST.hopWarn;
     u.dashX = ux; u.dashY = uy;
     u.stuckT = 0;

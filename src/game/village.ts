@@ -1,8 +1,9 @@
 // 村：歩行グリッドの再構築、建設計画、畑の生育、村の段階。
 import type { Game } from './game';
 import * as Watch from './watch';
+import * as Hedge from './hedge';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant } from './buildings';
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
@@ -26,7 +27,7 @@ import type { Stock, Site, Settlement } from './types';
 // Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
 // 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isLine = isLine_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -37,7 +38,7 @@ interface BuildingCells { key: string; cells: number[]; door: number[]; stair: n
 const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
-  const wall = isWall(b.type);
+  const wall = isLine(b.type);
   const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? stairWall(b) : bodyFootKey(b)}`;
   const had = cellsOf.get(b);
   if (had && had.key === key) return had;
@@ -91,7 +92,7 @@ export function rebuildNav(g: Game): void {
     if (b.progress < 1) continue;
     const def = BUILD_DEFS[b.type];
     if (def.walkable) continue;
-    if (isWall(b.type)) {
+    if (isLine(b.type)) {
       if (b.broken) continue;
       const c = buildingCells(b);
       for (const k of c.cells) { nav[k] = N_WALL; owner[k] = b.id; }
@@ -1103,6 +1104,8 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
   const housefires = own.filter((b) => b.type === 'brazier' && b.amongHouses).length;
   if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) want('housefire', '死霊に人を奪われ、家々の間に灯りを足す');
+  // 柵で囲わない村は、家の菜園の側に垣をめぐらす（屍者は越えられず、長い槍だけが越えて届く。設計書 §55）。
+  if (Hedge.hedging(g, s) && Hedge.hedgeless(own).length) want('hedge', '家の菜園の側に垣をめぐらす');
   if (!store && alive >= 5) want('storehouse', '蓄えを置く倉庫がない');
   if ((npcSmith || s.stock.iron > 0) && store && alive >= 6 && !smithyOf(g, s)) want('smithy', '鉄を打つ鍛冶場がない');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石切りの里は石壁を急ぐ。
@@ -1167,7 +1170,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     seen.add(seenKey);
     // 資材がそろったかは、大工が実際に取りかかる時と同じ決め方で見る（chooseConstruction）。
     const forging = t === 'smithyup' && heroForging(g, s);
-    const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : canAfford(g, s, type);
+    const can = t === 'smithyup' ? upgradeReady(g, s) : t === 'step' ? stepAffordable(s, own) : t === 'hedge' ? hedgeAffordable(s, own) : canAfford(g, s, type);
     const reserved = t === 'smithyup' && !forging && canAfford(g, s, 'smithy');
     const name = t === 'icefence' ? ICE_FENCE_NAME : planName(g, s, type);
     if (can) ready.push(`${name} ― ${why}`);
@@ -1188,6 +1191,11 @@ function smithyBusy(g: Game, s: Settlement): boolean {
 /** 主人公が自分の集落の炉で打っている（その間は増築しない。打っている物の鉄を使わない）。 */
 function heroForging(g: Game, s: Settlement): boolean {
   return s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id;
+}
+
+/** 垣の木材があるか（夜の火の薪を残す）。 */
+function hedgeAffordable(s: Settlement, own: Building[]): boolean {
+  return s.stock.wood >= (BUILD_DEFS.hedge.cost.wood ?? 0) + fireCount(own) * FIRE_FUEL * 2;
 }
 
 /** 踏み台の木材があるか（夜の火の薪を残す）。 */
@@ -1220,6 +1228,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   tidyIceFences(g, s);
   growRing(g, s);
   tidySteps(g, s);
+  Hedge.tidyHedges(g, s);
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
@@ -1264,6 +1273,15 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       if (!fences.length || !stepAffordable(s, own)) continue;
       for (const f of fences) {
         const b = planStep(g, s, f);
+        if (b) return b;
+      }
+      g.planFail.set(key, day);
+      continue;
+    }
+    if (t === 'hedge') {
+      if (!hedgeAffordable(s, own)) continue;
+      for (const h of Hedge.hedgeless(own)) {
+        const b = Hedge.planHedge(g, s, h, own);
         if (b) return b;
       }
       g.planFail.set(key, day);
@@ -1437,10 +1455,10 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     const s = g.settlement(b.sid);
     if (s && g.night) s.harmDay = g.clock.day;
     g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
-    g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
+    g.play(isLine(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
     collapseSound(g, [b]);
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
-    if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
+    if (!isLine(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     // 夜に破られたら、警鐘を鳴らす（設計書 §36）。
     Watch.onBroken(g, b, plugged);

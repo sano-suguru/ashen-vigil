@@ -33,6 +33,7 @@ export type ModelName =
   | 'stonewall_gate'
   | 'wallstair'
   | 'fencestep'
+  | 'hedge'
   | 'watchtower'
   | 'brazier'
   | 'noticeboard'
@@ -104,13 +105,13 @@ export type ModelName =
  * 高い側が手前の地面に沈んで切り落とされる。切れごとにその所の地面に立てれば、どのカメラの向きでも沈まない。
  * 石段は地面ではなく、隣の石壁の切れの高さに立てる（render/pieces.ts の stairParts）。
  */
-export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep', 'wallstair'] as const;
+export const PIECE_BASES = ['palisade', 'stonewall', 'fencestep', 'wallstair', 'hedge'] as const;
 export type PieceBase = (typeof PIECE_BASES)[number];
 /**
  * 切る数（1 は切らない）。切れ目が地面に立つ所（杭・脚・踏み段）を縦に割らない数だけにする：割ると、半分ずつ違う高さに立つ。
  * 柵の杭は 2 列ごと、踏み台の脚と踏み段は 3 等分の内に収まる。石壁は坂で段々に積んだ形になる。
  */
-export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3], wallstair: [1, 2, 4] };
+export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3], wallstair: [1, 2, 4], hedge: [1, 2, 4] };
 
 /** 切る物の姿の数の上限（柵は、ふつう・継ぎはぎ・塞いだ山・冬の付け柵の四つ）。 */
 export const PIECE_LOOKS = 4;
@@ -118,6 +119,9 @@ export const PIECE_LOOKS = 4;
 /** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
 const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
   .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
+
+/** 垣のモデルの長さ（ボクセル）とバリエーションの数。 */
+const HEDGE_W = 22, HEDGE_LOOKS = 3;
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -136,6 +140,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   stonewall_gate: 3 + GATE_FRAMES * 2,
   wallstair: 1,
   fencestep: 1,
+  hedge: HEDGE_LOOKS,
   watchtower: 1,
   brazier: 2,
   noticeboard: 1,
@@ -243,7 +248,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
     case 'lordpyre': return lordPyre(v);
-    case 'house': return v >= 4 ? houseExtra(v) : house(v);
+    case 'house': return kitchenGarden(v >= 4 ? houseExtra(v) : house(v), v);
     case 'storehouse': return storehouse();
     case 'well': return well();
     case 'farm': return farm(v);
@@ -253,6 +258,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'stonewall_gate': return stonewallGate(v);
     case 'wallstair': return wallStair();
     case 'fencestep': return fencestep();
+    case 'hedge': return hedge(v);
     case 'watchtower': return watchtower();
     case 'brazier': return v === 1 ? holyFireBowl() : brazier();
     case 'noticeboard': return noticeboard();
@@ -345,7 +351,7 @@ export function pieceRange(base: PieceBase, n: number, p: number, tight = false)
 }
 const ranges = new Map<string, [number, number]>();
 /** 切る物のモデルの幅（ボクセル）。 */
-export const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24, wallstair: 16 };
+export const MODEL_W: Record<PieceBase, number> = { palisade: 32, stonewall: 32, fencestep: 24, wallstair: 16, hedge: HEDGE_W };
 
 /** 元のモデル src（base の型）を n 等分した p 番目の切れ（pieceRange の範囲）。 */
 export function cutPiece(src: VoxelModel, base: PieceBase, n: number, p: number, tight = false): VoxelModel {
@@ -2344,6 +2350,51 @@ function fencestep(): VoxelModel {
   // 内側の踏み段（二段）。
   m.box(8, 5, 0, 15, 5, 1, (x, y, zz) => boards(x, zz, S + 1, x, y, C.woodGrey));
   m.box(8, 5, 2, 15, 5, 3, (x, y, zz) => boards(x, zz, S + 2, x, y, C.wood));
+  return m;
+}
+
+/**
+ * 家ごとの垣（設計書 §55）：杭を打ち、しなる枝を横に編んだ腰ほどの高さの垣。柵（人の背ほど）より低く、上から長い槍が越える。
+ * バリエーション v は編み方と杭の間隔の違い（家ごとに決まる）。
+ */
+function hedge(v: number): VoxelModel {
+  const m = new VoxelModel(HEDGE_W, 3, 9);
+  const S = 811 + v * 37;
+  const top = 5;
+  // 杭：両端と、間に四、五ボクセルおき。少しずつ高さを違え、先は尖らせない（切りっぱなし）。
+  const posts: number[] = [0.5];
+  for (let x = 4 + v; x < HEDGE_W - 3; x += 4 + ((v + posts.length) % 2)) posts.push(x + 0.5);
+  posts.push(HEDGE_W - 1.5);
+  posts.forEach((px, i) => m.cyl(px, 1.5, 0, top + 1 + Math.floor(hh(i, v, 0, S) * 2), 0.75, (x, y, z) => jit(mix(pick(C.wood, x, y, z), pick(C.bark, x, y, z), 0.55), x, y, z, 0.08, S + i)));
+  // 編んだ枝：段ごとに杭の表と裏を縫うので、杭の間ごとに手前・奥へ膨らむ。枝の色は皮の灰色と、新しい枝の明るい色が混じる。
+  for (let z = 1; z <= top; z++)
+    for (let x = 0; x < HEDGE_W; x++) {
+      if (m.get(x, 1, z)) continue;
+      const span = posts.findIndex((p) => p > x);
+      const bulge = (span + z + v) % 2 === 0 ? 0 : 2;
+      // 枝は皮を剥かない榛や柳の色（丸太の柵より明るい灰茶）。所々に、編み足した新しい枝の明るい色が混じる。
+      const fresh = hh(x >> 2, z, v, S + 3) < 0.25;
+      const c = jit(fresh ? mix(C.woodGrey[2], 0xa89870, 0.55) : mix(pick(C.woodGrey, x, 1, z), 0x8a7f66, 0.35), x, 1, z, 0.07, S);
+      m.put(x, 1, z, c);
+      if (z % 2 === 1 && x % 5 !== (v + z) % 5) m.put(x, bulge, z, shade(c, 0.85));
+    }
+  return m;
+}
+
+/**
+ * 家の裏（戸口の反対の北の側）の、軒の下の小さな菜園（設計書 §55：家ごとの垣は菜園の側にめぐらす）。膝より低い畝なので、建物の当たり判定には入らない。
+ * バリエーションごとに空いたボクセルだけに置き、ほかの小物は上書きしない。
+ */
+function kitchenGarden(m: VoxelModel, v: number): VoxelModel {
+  const S = 907 + v * 13;
+  const x0 = 5, x1 = m.w - 6;
+  for (let y = 0; y <= 2; y++)
+    for (let x = x0; x <= x1; x++) {
+      if (m.get(x, y, 0) || m.get(x, y, 1)) continue;
+      // 畝は東西に通し、真ん中の行に作物の芽を、端に低い杭を立てる。
+      m.put(x, y, 0, y === 1 ? jit(C.soil[1], x, y, 0, 0.1, S) : pick(C.soil, x, y, S));
+      if (y === 1 && (x + v) % 3 === 0 && hh(x, y, 0, S) < 0.8) m.put(x, y, 1, jit(hh(x, 1, 1, S) < 0.5 ? 0x3f4a2e : 0x4f5a34, x, y, 1, 0.08, S));
+    }
   return m;
 }
 

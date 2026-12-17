@@ -40,6 +40,7 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, desc: '柵を石で築き直す。倉庫があり、柵が途切れずに集落を囲んでいることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
   fencestep: { name: '踏み台', model: 'fencestep', maxHp: 120, cost: { wood: 6 }, work: 15, walkable: true, desc: '柵の内側に据える低い台。上に立てば、柵に取りついた敵を柵越しに突ける。' },
+  hedge: { name: '垣', model: 'hedge', maxHp: 70, cost: { wood: 3 }, work: 10, desc: '柵のない村の家の菜園の側にめぐらす、腰ほどの高さの垣。屍者は越えられず、長い槍だけが越えて届く。' },
   watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, desc: '高い所に灯りをともす。近くの見張りが遠くまで見渡せる。' },
   brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '集落の様子と、次に建てる物とその理由が貼り出されている。' },
@@ -153,6 +154,11 @@ export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
 
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
+}
+
+/** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣。設計書 §55）。垣は村の囲いではないので isWall に入れない。 */
+export function isLine(t: BuildingType): boolean {
+  return isWall(t) || t === 'hedge';
 }
 
 /** 落ちた町の跡か（片付けると消え、木と石が出る。設計書 §55）。 */
