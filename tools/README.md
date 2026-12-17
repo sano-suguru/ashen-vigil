@@ -74,7 +74,11 @@
 
 `node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前の画素を読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面の絵・描き先の解放を確かめる。
 
-`node tools/screens/check-fx.mjs` は、古い設定での起動、設定画面で高と低を切り替えた時の画素比、再読み込み後の値を確かめる。
+`node tools/screens/check-fx.mjs` は、古い設定での起動、描画に使う canvas の枚数、写真でのミニマップの非表示、設定画面で高と低を切り替えた時の画素比、再読み込み後の値を確かめる。
+
+`node tools/screens/check-overlay.mjs` は、文字の色・まとめ絵の再利用と解放・アイコンと地図の画素を確かめる。
+
+`node tools/screens/logo.mjs` で、起動と遊び方に使う題名の絵（`src/assets/logo.png`）を焼き直せる。
 
 先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm install` で入る）。ブラウザは別に要るので、手元で初めて撮る時と Playwright の版を上げた時は `npx playwright install chromium` で入れる（版とブラウザが合わないと起動できない）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
@@ -118,7 +122,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 - URL の `?prof` で、左上に 1 フレームの描画の内訳を重い順に出す（1 秒ごとの平均。`src/render/prof.ts`）。`window.__av.prof()` で同じ内容を文字で受け取れる。
   - `?prof`：区切りで待たずに測る。各段は主スレッドの時間（命令を出す時間）。GPU を待つ時間は、待たされた所（多くは「仕上げ：絵を渡す」）に出る。「フレームの間隔」と「描画」の差は、ゲームを進める・UI・ブラウザの合成の時間。
   - `?prof=0`・`?prof=off` は測らない。
-  - `?prof=sync`：区切りごとに 2D の絵と WebGL が描き終えるのを待ってから測るので、GPU の塗りも段ごとに分かれる。待つぶん全体は普段より遅い。
+  - `?prof=sync`：区切りごとに WebGL2 が描き終えるのを待ってから測るので、GPU の塗りも段ごとに分かれる。待つぶん全体は普段より遅い。
   - GPU のない環境（このリポジトリのクラウドの作業場所など）では、仕上げに絵を渡す所が中身によらず大きく出るので、実機で測る。
 
 ## クラウドの作業場所を整える（`cloud-setup.sh`）

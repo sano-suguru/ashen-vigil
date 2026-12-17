@@ -52,7 +52,7 @@ export function figureShader(): string {
 }
 
 // 描き方は info.w で渡す。0 は元の絵、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
-// 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き。
+// 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き、12 は文字。
 const fragment = () => `
   precision highp float;
   ${figureShader()}
@@ -97,7 +97,8 @@ const fragment = () => `
       if (mode == 11) {
         // 輪郭を残す時、下書きの端に残る半端な画素も透明にする。
         if (any(lessThan(d, vec2(0.))) || any(greaterThanEqual(d, rect.zw))) v = vec4(0.);
-      } else if (mode > 6) v = figure(v, mode - 6);
+      } else if (mode == 12) v = vec4(v.r); // 文字の濃さ（R8）
+      else if (mode > 6) v = figure(v, mode - 6);
       if (mode == 3) {
         // 雲の影だけ補間する。0 番の読み口に単独で渡す。
         v = texture(pages[0], (src.xy + local) / vec2(textureSize(pages[0], 0)));
@@ -322,6 +323,10 @@ export class Scene {
     if (mode === 3) this.flush();
     this.quad(tex, sx, sy, sw, sh, x, y, w, h, mode, color);
     if (mode === 3) this.flush();
+  }
+
+  glyph(tex: WebGLTexture, sx: number, sy: number, w: number, h: number, x: number, y: number): void {
+    this.quad(tex, sx, sy, w, h, x, y, w, h, 12, this.ink);
   }
 
   private quad(tex: WebGLTexture | null, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number, mode: number, color: Color): void {

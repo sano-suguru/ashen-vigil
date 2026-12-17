@@ -1,18 +1,18 @@
 // UI のドット絵（枠・地紋・アイコン）。すべてコードで描き、data URL にして CSS から使う。
 // 1 画素 = UI の 1 単位。画面では整数倍（--s）に拡大し、ぼかさない。
 
-type RGB = string;
+import { pixelURL } from './png';
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')!];
-}
-
-function px(ctx: CanvasRenderingContext2D, x: number, y: number, col: RGB): void {
-  ctx.fillStyle = col;
-  ctx.fillRect(x, y, 1, 1);
+function px(img: ImageData, x: number, y: number, col: string, scale = 1): void {
+  const n = parseInt(col.slice(1), 16);
+  for (let j = 0; j < scale; j++)
+    for (let i = 0; i < scale; i++) {
+      const at = ((y * scale + j) * img.width + x * scale + i) * 4;
+      img.data[at] = n >> 16;
+      img.data[at + 1] = n >> 8 & 255;
+      img.data[at + 2] = n & 255;
+      img.data[at + 3] = 255;
+    }
 }
 
 function hash(x: number, y: number, s: number): number {
@@ -32,7 +32,7 @@ export interface FrameArt {
 /** 黒鉄の枠。四隅に鋲。 */
 function ironFrame(): FrameArt {
   const S = 16, E = 6;
-  const [c, ctx] = canvas(S, S);
+  const ctx = new ImageData(S, S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const d = Math.min(x, y, S - 1 - x, S - 1 - y);
@@ -52,13 +52,13 @@ function ironFrame(): FrameArt {
     px(ctx, x, y + 1, '#9c8040');
     px(ctx, x + 1, y + 1, '#5c4a24');
   }
-  return { url: c.toDataURL(), slice: E };
+  return { url: pixelURL(ctx), slice: E };
 }
 
 /** 羊皮紙の縁（焦げた茶の線）。 */
 function parchFrame(): FrameArt {
   const S = 12, E = 4;
-  const [c, ctx] = canvas(S, S);
+  const ctx = new ImageData(S, S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const d = Math.min(x, y, S - 1 - x, S - 1 - y);
@@ -69,13 +69,13 @@ function parchFrame(): FrameArt {
       else if (d === 2) px(ctx, x, y, '#a88a5c');
       else if (d === 3) px(ctx, x, y, '#c4ab7e');
     }
-  return { url: c.toDataURL(), slice: E };
+  return { url: pixelURL(ctx), slice: E };
 }
 
 /** 細い鉄の枠（棒グラフ・小窓）。 */
 function thinFrame(): FrameArt {
   const S = 8, E = 3;
-  const [c, ctx] = canvas(S, S);
+  const ctx = new ImageData(S, S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const d = Math.min(x, y, S - 1 - x, S - 1 - y);
@@ -86,25 +86,25 @@ function thinFrame(): FrameArt {
       else if (d === 1) px(ctx, x, y, tl ? '#5a5450' : '#2c292b');
       else if (d === 2) px(ctx, x, y, '#09080a');
     }
-  return { url: c.toDataURL(), slice: E };
+  return { url: pixelURL(ctx), slice: E };
 }
 
 // ---- 地紋（くり返す） ----
 
 function ironFill(): string {
   const S = 16;
-  const [c, ctx] = canvas(S, S);
+  const ctx = new ImageData(S, S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const h = hash(x, y, 7);
       px(ctx, x, y, h < 0.08 ? '#232125' : h > 0.94 ? '#1a191c' : '#1e1d20');
     }
-  return c.toDataURL();
+  return pixelURL(ctx);
 }
 
 function parchFill(): string {
   const S = 64;
-  const [c, ctx] = canvas(S, S);
+  const ctx = new ImageData(S, S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const h = hash(x, y, 3);
@@ -113,12 +113,12 @@ function parchFill(): string {
       else if (h > 0.975) col = '#dac8a2';
       px(ctx, x, y, col);
     }
-  return c.toDataURL();
+  return pixelURL(ctx);
 }
 
 // ---- アイコン（文字の絵） ----
 
-const PAL: Record<string, RGB> = {
+const PAL: Record<string, string> = {
   k: '#120f0e', // 縁
   w: '#e8dcc0', // 白
   y: '#d8b060', // 金
@@ -328,28 +328,24 @@ const ICONS: Record<string, string[]> = {
   ],
 };
 
-const iconCanvases = new Map<string, HTMLCanvasElement>();
-
-/** アイコンを 1 画素 = 1 単位の canvas で返す（画面の上の層に描く行き先の印で使う。§31）。 */
-export function iconCanvas(name: string): HTMLCanvasElement | null {
-  let c = iconCanvases.get(name);
-  if (c) return c;
+/** アイコンを 1 画素 = 1 単位の画素配列で返す（画面の上の層に描く行き先の印で使う。§31）。 */
+export function iconPixels(name: string): ImageData | null {
   const rows = ICONS[name];
   if (!rows) return null;
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
-  const [cv, ctx] = canvas(w, h);
+  const ctx = new ImageData(w, h);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       const col = row[x] === '.' ? null : PAL[row[x]] ?? (row[x] === 'K' ? '#3a3a44' : null);
       if (col) px(ctx, x, y, col);
     }
   });
-  iconCanvases.set(name, cv);
-  return cv;
+  return ctx;
 }
 
 export function iconURL(name: keyof typeof ICONS | string): string {
-  return iconCanvas(name)?.toDataURL() ?? '';
+  const img = iconPixels(name);
+  return img ? pixelURL(img) : '';
 }
 
 export function iconSize(name: string): [number, number] {
@@ -359,10 +355,10 @@ export function iconSize(name: string): [number, number] {
 
 /** 照準（マウスカーソル）。 */
 function crosshair(): string {
-  const [c, ctx] = canvas(11, 11);
-  for (const [x, y] of [[5, 0], [5, 1], [5, 2], [5, 8], [5, 9], [5, 10], [0, 5], [1, 5], [2, 5], [8, 5], [9, 5], [10, 5]]) px(ctx, x, y, '#e8dcc0');
-  px(ctx, 5, 5, '#c8a860');
-  return c.toDataURL();
+  const ctx = new ImageData(22, 22);
+  for (const [x, y] of [[5, 0], [5, 1], [5, 2], [5, 8], [5, 9], [5, 10], [0, 5], [1, 5], [2, 5], [8, 5], [9, 5], [10, 5]]) px(ctx, x, y, '#e8dcc0', 2);
+  px(ctx, 5, 5, '#c8a860', 2);
+  return pixelURL(ctx);
 }
 
 /** 枠と地紋を CSS 変数に流し込む。起動時に一度呼ぶ。 */
@@ -376,16 +372,7 @@ export function installPixelArt(): void {
   root.setProperty('--fill-parch', `url(${parchFill()})`);
   root.setProperty('--icon-cursor', `url(${iconURL('cursor')})`);
   // カーソルは 2 倍で出す（ブラウザのカーソルは拡大されないため、自前で大きく描く）。
-  const big = document.createElement('canvas');
-  big.width = big.height = 22;
-  const bctx = big.getContext('2d')!;
-  bctx.imageSmoothingEnabled = false;
-  const img = new Image();
-  img.onload = () => {
-    bctx.drawImage(img, 0, 0, 22, 22);
-    root.setProperty('--crosshair', `url(${big.toDataURL()}) 11 11, crosshair`);
-  };
-  img.src = crosshair();
+  root.setProperty('--crosshair', `url(${crosshair()}) 11 11, crosshair`);
 }
 
 /** 画面の大きさから UI の拡大率（整数）を決める。 */

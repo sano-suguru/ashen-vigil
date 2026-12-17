@@ -96,7 +96,7 @@ const TOOLS = async () => {
       background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
     .tr-title { position: fixed; inset: 0; z-index: 60; background: #050405; display: none; flex-direction: column; align-items: center; justify-content: center; }
     .tr-title .logo { width: 1200px !important; height: 320px !important; margin: 0 !important; }
-    .tr-title .logo canvas { width: 1200px !important; height: 320px !important; image-rendering: pixelated; display: block; }
+    .tr-title .logo img { width: 1200px !important; height: 320px !important; image-rendering: pixelated; display: block; }
     .tr-title .sub { font: 28px/1 'Shinonome', monospace; color: #b9a982; letter-spacing: 6px; margin-top: 18px; }
     .tr-title .embers { position: absolute; inset: 0; }
   `;
