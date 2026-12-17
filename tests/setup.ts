@@ -20,22 +20,32 @@ const ctx2d = new Proxy({}, {
 
 beforeEach(() => store.clear());
 
-// 同じシードの世界は一度だけ作り、二度目からは写しを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
+// 同じシードの世界が残っていれば写しを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
 vi.mock('../src/world/world', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/world/world')>();
   const { deepClone } = await import('./world-cache');
   const Real = mod.World;
-  const made = new Map<string, InstanceType<typeof Real>>();
+  // ファイルごとに差し替えが作り直されても、同じワーカーでは直近の世界を使えるようにする。
+  // シードを順に試す時も、古い世界を際限なく抱え込まない。
+  const WORLD_KEEP = 12;
+  const box = globalThis as unknown as { __worldCache?: Map<number, InstanceType<typeof Real>> };
+  const made = (box.__worldCache ??= new Map<number, InstanceType<typeof Real>>());
   class World extends Real {
     // 派生クラスの constructor が物を返すと、それが new の結果になる（super は呼ばない）。
     // @ts-expect-error super を呼ばずに写しを返す
     constructor(seed: number, stepwise = false) {
       // 段ごとに作る世界（起動の画面）は、写しを渡さず、作る前の物を返す（build() を回して作るため）。
       if (stepwise) return new Real(seed, true);
-      const key = `${seed}`;
-      let w = made.get(key);
-      if (!w) { w = new Real(seed); made.set(key, deepClone(w)); return w; }
-      return deepClone(w);
+      const cached = made.get(seed);
+      if (cached) {
+        made.delete(seed);
+        made.set(seed, cached);
+        return deepClone(cached);
+      }
+      if (made.size >= WORLD_KEEP) made.delete(made.keys().next().value!);
+      const w = new Real(seed);
+      made.set(seed, deepClone(w));
+      return w;
     }
   }
   return { ...mod, World, RealWorld: Real };
@@ -49,20 +59,21 @@ vi.mock('../src/world/world', async (importOriginal) => {
 // 始まりがそれで変わるので写さない。元の Game は RealGame として残す。
 vi.mock('../src/game/game', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/game/game')>();
-  const { deepClone } = await import('./world-cache');
+  const { copier } = await import('./world-cache');
   const Real = mod.Game;
   type G = InstanceType<typeof Real>;
+  type Copy = () => G;
   // setup.ts はファイルごとに読み直される（この差し替えも作り直される）ので、作り置きは globalThis に置いて、ファイルをまたいで使う。
   // null は作り置きにしない鍵（作る間に localStorage へ書いた）。写しは世界ごと持つので重く、持つのは最近使った GAME_KEEP 個まで。
   const GAME_KEEP = 6;
-  const box = globalThis as unknown as { __gameCache?: Map<string, G | null>; __gameCacheForget?: (seed: number, opts?: object) => void };
-  const made = (box.__gameCache ??= new Map<string, G | null>());
+  const box = globalThis as unknown as { __gameCache?: Map<string, Copy | null>; __gameCacheForget?: (seed: number, opts?: object) => void };
+  const made = (box.__gameCache ??= new Map<string, Copy | null>());
   // 鍵はシードと始め方（書いた順に左右されないよう、名前の順に並べる）。
   const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(Object.entries(opts).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
   box.__gameCacheForget = (seed, opts = {}) => { made.delete(keyOf(seed, opts)); };
-  const hold = (key: string, g: G) => {
+  const hold = (key: string, copy: Copy) => {
     made.delete(key);
-    made.set(key, g); // Map は入れた順に並ぶので、頭がいちばん前に使った物
+    made.set(key, copy); // Map は入れた順に並ぶので、頭がいちばん前に使った物
     let held = 0;
     for (const v of made.values()) if (v) held++;
     for (const [k, v] of made) {
@@ -74,14 +85,15 @@ vi.mock('../src/game/game', async (importOriginal) => {
   function Game(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World): G {
     if (save || world || localStorage.length) return new Real(seed, save, opts, world);
     const key = keyOf(seed, opts);
-    const g = made.get(key);
-    if (g) { hold(key, g); return deepClone(g); }
+    const cached = made.get(key);
+    if (cached) { hold(key, cached); return cached(); }
     const fresh = new Real(seed, undefined, opts);
     // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにせず毎回作り直す。
     // （store ではなく localStorage を見る。この差し替えはファイルごとに作り直され、前のファイルで読み込んだ所は古い store を持つ）
-    if (g === null || localStorage.length) { made.set(key, null); return fresh; }
-    hold(key, fresh);
-    return deepClone(fresh);
+    if (cached === null || localStorage.length) { made.set(key, null); return fresh; }
+    const copy = copier(fresh);
+    hold(key, copy);
+    return copy();
   }
   Game.prototype = Real.prototype;
   Object.setPrototypeOf(Game, Real);
