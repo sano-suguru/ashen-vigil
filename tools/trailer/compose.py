@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from PIL import Image
@@ -157,7 +158,6 @@ def main(version):
         have = len(_cache[c['shot']])
         if have < need:
             sys.exit(f"{c['shot']} の素材が足りない（{have} コマ、{need} コマ要る）。capture.mjs で撮り直す。")
-    n = int(round(total * FPS))
     caps = {}
     for c in clips:
         if 'cap' in c and c['cap'] not in caps:
@@ -167,15 +167,30 @@ def main(version):
     band = np.clip((yy - (H - 330)) / 330, 0, 1) ** 1.2 * 0.78
     band = band[:, None, None]
 
-    wav = OUT / f'score-{version}.wav'
-    subprocess.run([sys.executable, str(HERE / 'score.py'), version, str(wav)], check=True)
+    score = OUT / f'score-{version}.wav'
     dst = OUT / f'lychgate-trailer-{version}.mp4'
-    tmp = dst.with_suffix('.part.mp4')
-    ff = subprocess.Popen([
-        'ffmpeg', '-v', 'error', '-xerror', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-        '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p',
-        '-profile:v', 'high', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', str(tmp)], stdin=subprocess.PIPE)
-    for k in range(n):
+    # 同じ版の編集中に別の編集を始めても、開いたままの音や動画には書き込ませない。
+    with TemporaryDirectory(dir=OUT, prefix='edit-') as work:
+        wav = Path(work) / score.name
+        tmp = Path(work) / dst.name
+        subprocess.run([sys.executable, str(HERE / 'score.py'), version, str(wav)], check=True, stdout=subprocess.DEVNULL)
+        with subprocess.Popen([
+            'ffmpeg', '-v', 'error', '-xerror', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+            '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p',
+            '-profile:v', 'high', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', str(tmp)], stdin=subprocess.PIPE) as ff:
+            for data in video_frames(ed, total, caps, band):
+                ff.stdin.write(data)
+        if ff.returncode:
+            sys.exit('動画を書き出せなかった。ffmpeg のエラーを確認する。')
+        wav.replace(score)
+        tmp.replace(dst)
+    print('wrote', score)
+    print('wrote', dst.relative_to(HERE.parents[1]))
+
+
+def video_frames(ed, total, caps, band):
+    clips = ed['clips']
+    for k in range(round(total * FPS)):
         t = k / FPS
         ci = max(i for i, c in enumerate(clips) if c['start'] <= t + 1e-6)
         c = clips[ci]
@@ -212,12 +227,7 @@ def main(version):
                 img = img * (1 - al) + cap[..., :3] * 255 * al
         if total - t < 0.5:
             img = img * clamp01((total - t) / 0.5)
-        ff.stdin.write(np.clip(img, 0, 255).astype(np.uint8).tobytes())
-    ff.stdin.close()
-    if ff.wait():
-        sys.exit('動画を書き出せなかった。ffmpeg のエラーを確認する。')
-    tmp.replace(dst)
-    print('wrote', dst.relative_to(HERE.parents[1]))
+        yield np.clip(img, 0, 255).astype(np.uint8).tobytes()
 
 
 if __name__ == '__main__':

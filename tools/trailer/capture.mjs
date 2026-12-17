@@ -1,9 +1,12 @@
 // 告知映像で使う場面を撮る。連番の実体は共有の撮影履歴に残し、編集に渡す索引だけ差し替える。
 // node tools/trailer/capture.mjs [--preview] [holy clash ...]        字幕だけなら captions
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { Studio } from '../capture/api.mjs';
-import { json, sceneOf, writeJson } from '../capture/files.mjs';
+import { hash, json, sceneOf, writeJson } from '../capture/files.mjs';
 import { captions } from './captions.mjs';
 
 const args = process.argv.slice(2);
@@ -24,6 +27,22 @@ if (planned.length && (!rawSeed || !Number.isInteger(seed) || seed < -2147483648
   throw new Error('SEED は -2147483648〜4294967295 の整数で指定してください');
 }
 
+// 別プロセスが読み込んだ古い索引を最後に書き戻さないよう、本番・試写ごとに一つだけ開く。
+// 命令は受け付けない。Linux の抽象ソケットと Windows の名前付きパイプは強制終了でも残らない。
+async function reserveIndex() {
+  const name = 'lychgate-trailer-' + hash(out).slice(0, 20);
+  const socket = process.platform === 'win32' ? '\\\\.\\pipe\\' + name :
+    process.platform === 'linux' ? '\0' + name : join(tmpdir(), name + '.sock');
+  const lock = createServer(client => client.destroy());
+  try { await once(lock.listen(socket), 'listening'); }
+  catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    throw new Error('同じ出力先で撮影中です。終了を待ってからもう一度実行してください');
+  }
+  return lock;
+}
+
+await using lock = await reserveIndex();
 mkdirSync(out, { recursive: true });
 const file = join(out, 'sources.json');
 const old = planned.length && existsSync(file) && json(file);
