@@ -1,7 +1,7 @@
 import type { Scene } from './scene';
 import type { Post } from './post';
-// 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
-// 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
+// 地面。地形を 1 単位 1 ピクセルで焼き、256 四方のチャンクに分けて描く。
+// 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠いチャンクは捨てる。
 import {
   World, REGROW_DAYS as REGROW_DAYS__, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, scorchTouches,
   G_GRASS as G_GRASS__, G_ROAD as G_ROAD__, G_FOREST as G_FOREST__, G_WATER as G_WATER__, G_GRAVE as G_GRAVE__, G_RUIN as G_RUIN__, G_VILLAGE as G_VILLAGE__,
@@ -27,7 +27,7 @@ import type { Prop } from '../game/types';
 import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
-// 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+// チャンクを焼く重いループで使うので、import した値をローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;
@@ -44,17 +44,17 @@ const SNOW_SHADE: RGB = [150, 160, 180];
 const WINTER_DULL = 0.45, WINTER_DARK = 0.9;
 /** 水面が照り返す月の光の色。 */
 const SHEEN: RGB = [150, 170, 215];
-/** 流れの絵（shore.ts の flowTexel）の細かさ：地面の何ドットに一画素か。仕上げ（post.ts）がこれを画面に合わせた絵で受け取り、水の模様を下流へ動かす。 */
+/** 流れのテクスチャ（shore.ts の flowTexel）の細かさ：地面の何ドットに1 ピクセルか。ポストプロセス（post.ts）がこれを画面に合わせたテクスチャで受け取り、水の模様を下流へ動かす。 */
 export const FLOW_STEP = 4;
 /** 橋の床は少し持ち上げて描く（カメラの向きで、ずれる向きが変わる）ので、橋のマスの南北のこの広さの水も、床の下として動かさない。 */
 const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
-/** 焼いた塊：地面の絵と、夜の水面の照り返しの絵（水のない塊では null）。 */
-/** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のない塊では null）。 */
-/** n：雪の段が替わる間に焼いた、新しい段の地面の絵（替え終えるまでは c の前の絵を描く。Ground.setSnow）。 */
-/** redo：雪の段が替わる間に地面が変わった（c も前の段の雪で焼き直してから、新しい段の絵を焼く）。 */
-/** side：雪の段が替わる間に、照り返し・流れ・崖の影だけを替えた回数（網は替えないので gen は変えない。Ground.viewStamp）。 */
+/** 焼いたチャンク：地面のテクスチャと、夜の水面の照り返しのテクスチャ（水のないチャンクでは null）。 */
+/** hb：崖の日の影のある所を囲むワールドの四角（x0, y0, x1, y1。影のないチャンクでは null）。 */
+/** n：雪の段が替わる間に焼いた、新しい段の地面のテクスチャ（替え終えるまでは c の前のテクスチャを描く。Ground.setSnow）。 */
+/** redo：雪の段が替わる間に地面が変わった（c も前の段の雪で焼き直してから、新しい段のテクスチャを焼く）。 */
+/** side：雪の段が替わる間に、照り返し・流れ・崖の影だけを替えた回数（メッシュは替えないので gen は変えない。Ground.viewStamp）。 */
 type Chunk = { c: ChunkImage; n?: ChunkImage; redo?: boolean; s: ChunkImage | null; f: ChunkImage | null; h: ChunkImage | null; hb: number[] | null; used: number; stale?: boolean; gen: number; side?: number };
-/** 焼きかけの塊：焼く値と、次に焼く行。old は雪の段の替わり目の、前の段の雪で焼いている。 */
+/** 焼きかけのチャンク：焼く値と、次に焼く行。old は雪の段の替わり目の、前の段の雪で焼いている。 */
 type Bake = { key: number; cx: number; cy: number; k: ChunkBake; img: Pixels; py: number; old: boolean };
 
 function pixels(width: number, height: number): Pixels {
@@ -99,22 +99,22 @@ const TUFTS = [
 const TUFT_F = [1, 1.18, 1.36];
 
 /**
- * 格子に一つずつ置く小さな物の、いまの格子の行の、格子ごとのくじ（塊の横幅ぶん）。
- * くじは要る時に初めて引き（NaN はまだ引いていない）、格子の行が変わったら引き直す。
+ * 格子に一つずつ置く小さな物の、いまの格子の行の、格子ごとの乱数（チャンクの横幅ぶん）。
+ * 乱数は要る時に初めて引き（NaN はまだ引いていない）、格子の行が変わったら引き直す。
  */
 class CellRow {
   readonly i0: number;
-  /** 塊の横幅にかかる格子の数。 */
+  /** チャンクの横幅にかかる格子の数。 */
   readonly n: number;
   private j = NaN;
-  /** 格子ごとのくじの欄（欄の数 × 格子の数。欄 v の格子 k は [v * n + k]）。 */
+  /** 格子ごとの乱数の欄（欄の数 × 格子の数。欄 v の格子 k は [v * n + k]）。 */
   readonly v: Float64Array;
   constructor(size: number, x0: number, slots: number) {
     this.i0 = Math.floor(x0 / size);
     this.n = Math.floor((x0 + CHUNK - 1) / size) - this.i0 + 1;
     this.v = new Float64Array(this.n * slots);
   }
-  /** 格子の行 j に移る（変わった時だけ、くじを捨てる）。 */
+  /** 格子の行 j に移る（変わった時だけ、乱数を捨てる）。 */
   at(j: number): void {
     if (j !== this.j) { this.j = j; this.v.fill(NaN); }
   }
@@ -123,14 +123,14 @@ class CellRow {
 /**
  * 地面の 1 ドットにかける明るさの倍率（1 なら何もない）。
  * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
- * 格子ごとのくじは、同じ格子の行を走る間は引き直さない（塊を焼く間、ドットを上の行から順に走りながら使う）。
+ * 格子ごとの乱数は、同じ格子の行を走る間は引き直さない（チャンクを焼く間、ドットを上の行から順に走りながら使う）。
  */
 export class MicroShape {
   /** 草の房：置くか・畑の跡の濃さの倍率・置く位置 x・y。 */
   private readonly tuft: CellRow;
   /** 小石：置くか・置く位置 x・y。 */
   private readonly pebble: CellRow;
-  /** 塊の列ごとの、草の房と小石の格子の番号（いまの格子の行の欄の中の位置）。 */
+  /** チャンクの列ごとの、草の房と小石の格子の番号（いまの格子の行の欄の中の位置）。 */
   private readonly tuftK: Int32Array;
   private readonly pebbleK: Int32Array;
   private tj = 0;
@@ -152,7 +152,7 @@ export class MicroShape {
     this.pj = Math.floor(y / 9); this.pebble.at(this.pj);
   }
 
-  /** いまの行の、塊の列 px のドット。 */
+  /** いまの行の、チャンクの列 px のドット。 */
   at(g: number, px: number, y: number): number {
     const seed = this.seed, x = this.x0 + px;
     let td = TUFT_DENSITY[g];
@@ -205,7 +205,7 @@ function crack(n: RowNoise, x: number, y: number): boolean {
   return Math.abs(n.at(x / 5, y / 5) - 0.5) < 0.026;
 }
 
-/** 灰の吹きだまり：格子ごとに一つ、横に長い短い筋（1 明るい・-1 その下の影・0 なし）。格子ごとのくじは、同じ格子の行を走る間は引き直さない。 */
+/** 灰の吹きだまり：格子ごとに一つ、横に長い短い筋（1 明るい・-1 その下の影・0 なし）。格子ごとの乱数は、同じ格子の行を走る間は引き直さない。 */
 class AshDrift {
   /** 置くか（置かない格子は 0、置く格子は筋の長さ）・置く位置 x・y。 */
   private readonly cells: CellRow;
@@ -236,7 +236,7 @@ class AshDrift {
 }
 
 /**
- * 畑の区画の分け方。土地を大きな塊（SB 四方）に分け、塊ごとに区画の列を横に並べるか縦に並べるかを決める。
+ * 畑の区画の分け方。土地を大きなブロック（SB 四方）に分け、ブロックごとに区画の列を横に並べるか縦に並べるかを決める。
  * 列の幅は ROW、列の中の区画の長さは列ごとに PLOT_MIN〜PLOT_MIN+PLOT_SPAN で、列ごとにずらす
  * （同じ大きさの区画が碁盤の目に並ぶと、境の線が一直線に通って整いすぎて見えるため。境は T 字にぶつかる）。
  */
@@ -249,15 +249,15 @@ const LOW_STEP = 4, LOW_N = CHUNK / LOW_STEP + 1;
 interface FieldLow {
   ox: number; oy: number; k: number; soil: number;
   pi: number; pj: number; c: number; s: number; period: number;
-  /** いまの大きな塊（si, sj）の主な向きと、列を並べる軸。 */
+  /** いまの大きなブロック（si, sj）の主な向きと、列を並べる軸。 */
   si: number; sj: number; base: number; vert: boolean;
-  /** いまの列（塊と列の番号 rk）の区画の長さとずれ。 */
+  /** いまの列（ブロックと列の番号 rk）の区画の長さとずれ。 */
   rk: number; len: number; shift: number;
   /** 畦の幅のむらと、起伏の曲がりのノイズ。 */
   balk: RowNoise; bend: RowNoise;
 }
 /**
- * 塊の畑の跡のゆっくり変わる値を、LOW_STEP おきの粗い表に計算する（1 ドットごとに引くと、畑の多い塊を焼くのが倍ほど重くなるため）。
+ * チャンクの畑の跡のゆっくり変わる値を、LOW_STEP おきの粗い表に計算する（1 ドットごとに引くと、畑の多いチャンクを焼くのが倍ほど重くなるため）。
  * 表の並びは [ox, oy, k, soil] の繰り返し。k は崩れ具合（大きなむら・すっかり均された斑・畑の縁で薄れる量）、soil は土の見える所の濃さ。
  */
 function fieldLowTable(x0: number, y0: number, seed: number): Float32Array {
@@ -275,7 +275,7 @@ function fieldLowTable(x0: number, y0: number, seed: number): Float32Array {
     }
   return t;
 }
-/** 粗い表から、塊の中の (px, py) の値をなめらかに引く。 */
+/** 粗い表から、チャンクの中の (px, py) の値をなめらかに引く。 */
 function fieldLowAt(t: Float32Array, px: number, py: number, out: FieldLow): FieldLow {
   const fx = px / LOW_STEP, fy = py / LOW_STEP;
   const i = Math.min(LOW_N - 2, Math.floor(fx)), j = Math.min(LOW_N - 2, Math.floor(fy));
@@ -289,7 +289,7 @@ function fieldLowAt(t: Float32Array, px: number, py: number, out: FieldLow): Fie
   return out;
 }
 /**
- * 畑の跡の塊の向きの、90° の倍数からのずれ（度）の下限（そこから 17° の幅）。
+ * 畑の跡のブロックの向きの、90° の倍数からのずれ（度）の下限（そこから 17° の幅）。
  * 画面で 45° の倍数から 14〜31° ずれる世界の向きは、軸の近くと斜めの近くの二通りある。区画の格子は世界の軸に沿うので、軸の近くを選ぶ。
  */
 const FURROW_OFF = (() => {
@@ -301,8 +301,8 @@ const BALK = 2;
 /**
  * 大崩れの前に耕され、十年あまり捨てられた畑の跡の起伏：畝の背なら正、溝なら負（-1..1）、畦なら BALK 以上。
  * 細い畝はもう崩れて草に覆われ、残っているのは幅の広いゆるい起伏だけ。それも崩れ方にむらがあり、畑の縁ほど消えている。
- * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画は畝の線に沿って細長く伸びる。
- * 塊の主な向きは、世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずれる所に置き、区画ごとに ±3° 傾ける（合わせて 11〜34°）。
+ * 大きなブロックごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画は畝の線に沿って細長く伸びる。
+ * ブロックの主な向きは、世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずれる所に置き、区画ごとに ±3° 傾ける（合わせて 11〜34°）。
  * カメラは 45° ずつ回るので、どの向きから見ても起伏が画面の真横・真縦・斜めに並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
@@ -310,8 +310,8 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   const wx = x + lo.ox, wy = y + lo.oy;
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
-  // 塊の主な向き（世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
-  // 塊・列・区画ごとに決まる値は、変わった時だけ計算し直す。
+  // ブロックの主な向き（世界の軸の近くで、カメラの止まる向きから見て 45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
+  // ブロック・列・区画ごとに決まる値は、変わった時だけ計算し直す。
   if (si !== lo.si || sj !== lo.sj) {
     lo.si = si; lo.sj = sj; lo.rk = NaN;
     lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 90 + FURROW_OFF + hash2(si, sj, seed + 152) * 17;
@@ -324,7 +324,7 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   const row = Math.floor(bb / ROW);
   const rk = row * 2 + (vert ? 1 : 0);
   if (rk !== lo.rk) {
-    // 区画の長さは中ほどが多く、ごく短い・ごく長いのは少ない（二つのくじの平均）。
+    // 区画の長さは中ほどが多く、ごく短い・ごく長いのは少ない（二つの乱数の平均）。
     lo.rk = rk;
     lo.len = PLOT_MIN + (hash2(rk, si * 31 + sj, seed + 145) + hash2(rk, si * 31 + sj, seed + 147)) * 0.5 * PLOT_SPAN;
     lo.shift = hash2(rk, si * 31 + sj, seed + 146) * lo.len;
@@ -332,13 +332,13 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   const len = lo.len, shift = lo.shift;
   const col = Math.floor((a + shift) / len), start = col * len - shift;
   const edge = Math.min(sbEdge, a - start, start + len - a, bb - row * ROW, (row + 1) * ROW - bb);
-  // 区画を見分ける番号（大きな塊・並べる向き・列・列の中の位置）。
+  // 区画を見分ける番号（大きなブロック・並べる向き・列・列の中の位置）。
   const pi = ((col * 2 + (vert ? 1 : 0)) << 5) + (si & 31), pj = (row << 5) + (sj & 31);
   // 畦の幅もところどころで変わる（草と土が寄って、太い所と途切れかけた所がある）。
   // 畦も、畝と同じく畑の縁と均された所では消える（縁がグリッドの線で終わらないように）。
   if (edge < 4.5 && lo.k > 0.08 && edge < 1.5 + lo.balk.at(x / 9, y / 9) * 3) return BALK + Math.min(1, lo.k * 2.5);
   if (pi !== lo.pi || pj !== lo.pj) {
-    // 区画の向きは塊の主な向き。三割ほどは直角に耕してあり、どれも少しずつ傾きが違う（±3°）。
+    // 区画の向きはブロックの主な向き。三割ほどは直角に耕してあり、どれも少しずつ傾きが違う（±3°）。
     const ang = (base + (hash2(pi, pj, seed + 148) < 0.3 ? 90 : 0) + (hash2(pi, pj, seed + 149) - 0.5) * 6) * (Math.PI / 180);
     lo.pi = pi; lo.pj = pj; lo.c = Math.cos(ang); lo.s = Math.sin(ang);
     // 起伏の幅は 14〜20 で、中ほどが多い。
@@ -384,31 +384,31 @@ const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat(
 
 /** 耕された畑の畝の向きを揃える角度の区切り。 */
 const TILL_STEP = Math.PI / 36;
-/** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
+/** キャッシュするチャンクの数（256 四方 × 4 バイト = 1 チャンク 256KB）。 */
 const KEEP = 96;
 /** 撮影では現在の画角に限って広く持てる。16:9 で最も引いた時（frame 0.015）の対角を含む。 */
 const MAX_VIEW = 600;
 /**
- * 1 フレームに、先の塊を前もって焼くのと、焼き直しを待つ塊（夜明けの穢れの広がりの変化など）を焼き直すのに使う時間（ms）。
- * 塊を一つ焼くのは 1 フレームの持ち時間を超えるので、焼きかけの塊を一つ持ち、行ごとに何フレームかに分けて焼く。
- * 焼き直しを待つ間は前の絵を描いておく。見えているのに焼けていない塊だけは、この時間を超えてもその場で焼く。
+ * 1 フレームに、先のチャンクを前もって焼くのと、焼き直しを待つチャンク（夜明けの穢れの広がりの変化など）を焼き直すのに使う時間（ms）。
+ * チャンクを一つ焼くのは 1 フレームの持ち時間を超えるので、焼きかけのチャンクを一つ持ち、行ごとに何フレームかに分けて焼く。
+ * 焼き直しを待つ間は前のテクスチャを描いておく。見えているのに焼けていないチャンクだけは、この時間を超えてもその場で焼く。
  */
 const BAKE_MS = 3;
 /**
- * 焼くべき塊（見えている焼き直しを待つ塊と、まわりの輪のまだない塊）が多くなったら、1 フレームに焼く時間を延ばし、焼くべき塊がなくなるまで延ばしたままにする。
- * 引く・回すと輪が一度に空き、夜明けには見えている塊がいくつも焼き直しを待つ。BAKE_MS のままだと輪が追いつかずにその場で焼き切ったり、前の絵と新しい絵の塊が長く並んだりする。
- * 多いとみるのは、輪の縦と横の塊の数を足した数から。歩いて塊の境を斜めに越えても、空くのは輪の一列と一行（それより一つ少ない）なので、歩いている間は延ばさない。
- * 延ばした時の時間（ms）は、塊を丸ごと一つ焼くより短くし、延ばしても、その場で焼き切った時ほどには止まらないようにする。
+ * 焼くべきチャンク（見えている焼き直しを待つチャンクと、まわりの輪のまだないチャンク）が多くなったら、1 フレームに焼く時間を延ばし、焼くべきチャンクがなくなるまで延ばしたままにする。
+ * 引く・回すと輪が一度に空き、夜明けには見えているチャンクがいくつも焼き直しを待つ。BAKE_MS のままだと輪が追いつかずにその場で焼き切ったり、前のテクスチャと新しいテクスチャのチャンクが長く並んだりする。
+ * 多いとみるのは、輪の縦と横のチャンクの数を足した数から。歩いてチャンクの境を斜めに越えても、空くのは輪の一列と一行（それより一つ少ない）なので、歩いている間は延ばさない。
+ * 延ばした時の時間（ms）は、チャンクを丸ごと一つ焼くより短くし、延ばしても、その場で焼き切った時ほどには止まらないようにする。
  */
 const BAKE_HURRY_MS = 8;
 /**
- * 雪の段が替わった時、前の段の絵から新しい段の絵へ溶かして替える長さ（ms。設計書 §50「段の替わり目」）。
+ * 雪の段が替わった時、前の段のテクスチャから新しい段のテクスチャへ溶かして替える長さ（ms。設計書 §50「段の替わり目」）。
  * 夜明けの光が変わる間に、画面全体で同時に溶けて替わるように、明るさの移りより短くしない。
  */
 export const SNOW_FADE_MS = 2500;
-/** 雪の段の替わり目を待つ間に、新しい地面の絵を WebGL へ渡す、1 フレームの塊の数。 */
+/** 雪の段の替わり目を待つ間に、新しい地面のテクスチャを WebGL へ渡す、1 フレームのチャンクの数。 */
 const PRIME_PER_FRAME = 2;
-/** 地面の新しい絵が揃ってから、物の新しい段の絵が揃うのを待つ長さの上限（ms）。 */
+/** 地面の新しいテクスチャが揃ってから、物の新しい段の画像が揃うのを待つ長さの上限（ms）。 */
 const SNOW_OBJECTS_WAIT_MS = 1500;
 
 type Blight = World['blights'][number] & { reach: number };
@@ -419,7 +419,7 @@ type Scorch = World['scorches'][number];
 export type GroundSnow = { step: number; warm: readonly Warm[]; shade: readonly Shade[] };
 
 /**
- * 地面の 1 ドットの、草の房と小石の明るさの倍率（MicroShape.at と同じ値。格子のくじを覚えずに一つだけ引く）。
+ * 地面の 1 ドットの、草の房と小石の明るさの倍率（MicroShape.at と同じ値。格子の乱数をキャッシュせずに一つだけ引く）。
  * 足跡が、薄い雪から顔を出す房と小石の上に乗らないように、焼く時の外で引く。
  */
 export function microAt(seed: number, g: number, x: number, y: number): number {
@@ -469,7 +469,7 @@ export function bakedGroundAt(world: World, x: number, y: number): number {
   return g0 === G_RUIN && world.terrain.biome[gx + gy * GRID_W] === B_ASH ? G_WASTE : g0;
 }
 
-/** 一つの塊を焼く間の値と、一行を焼く処理。 */
+/** 一つのチャンクを焼く間の値と、一行を焼く処理。 */
 class ChunkBake {
   readonly seed: number;
   readonly X0: number;
@@ -483,23 +483,23 @@ class ChunkBake {
   readonly flood: boolean;
   /** 冬の初め：岸の縁だけ凍っている（world.iceDepth）。 */
   readonly icing: boolean;
-  /** 夏の渇水：歩いて入れる浅さが下がった分（絵の浅い水の色を、歩ける所にそろえる）。 */
+  /** 夏の渇水：歩いて入れる浅さが下がった分（テクスチャの浅い水の色を、歩ける所にそろえる）。 */
   readonly lowWalk: number;
   /** 直前に見たマスと、その氷の深さ（iceDepth はまわりのマスを見るので、同じマスの点で数え直さない）。 */
   private iceK = -1;
   private iceD = 0;
   readonly wedge: World['water']['edge'];
   readonly shoreTmp: Shore = newShore();
-  /** 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。 */
+  /** 畑の跡のゆっくり変わる値の表は、チャンクの中で初めて畑の跡のドットを描く時に作る。 */
   low: Float32Array | null = null;
-  /** 月の照り返しの絵（半分の細かさ。灯りの地図は粗いので）。水のかかる塊でだけ作る。 */
+  /** 月の照り返しのテクスチャ（半分の細かさ。灯りの地図は粗いので）。水のかかるチャンクでだけ作る。 */
   sheen: Pixels | null = null;
-  /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のない塊では null。 */
+  /** 崖の日の影の形（影の濃さを不透明さに。cliffpaint.ts の cliffShade）。影のないチャンクでは null。 */
   shadeImg: Pixels | null = null;
-  /** 流れの絵（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかる塊でだけ作る。 */
+  /** 流れのテクスチャ（FLOW_STEP 分の 1 の細かさ）。凍っていない水のかかるチャンクでだけ作る。 */
   flow: Pixels | null = null;
   readonly lo: FieldLow;
-  // ドットを順に走りながら引くノイズと格子ごとの模様（同じ升・格子のくじを引き直さない）。
+  // ドットを順に走りながら引くノイズと格子ごとの模様（同じマス・格子の乱数を引き直さない）。
   readonly nCol: BandNoise; readonly nBig: BandNoise; readonly nSpot: BandNoise;
   readonly nHeap: RowNoise; readonly nPud: RowNoise; readonly nCrack: RowNoise; readonly nCrackUp: RowNoise;
   readonly nGap: RowNoise; readonly nBand: RowNoise; readonly nFringe: RowNoise; readonly nRot: RowNoise;
@@ -512,9 +512,9 @@ class ChunkBake {
   readonly jit = new Float64Array(CHUNK);
   /** この行にかかる穢れ・穢れの入らない所・焦げ跡（ドットごとに縦の距離を見ずに済むよう、行ごとに拾い直す）。 */
   readonly rowBlights: Blight[] = []; readonly rowSafe: Safe[] = []; readonly rowScorches: Scorch[] = [];
-  /** 地面に描く崖の段差（cliffpaint.ts）：塊にかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
+  /** 地面に描く崖の段差（cliffpaint.ts）：チャンクにかかる崖の物と、その行にかかる物。形は cliffMap で測る。 */
   readonly cliffs: Prop[]; readonly rowCliffs: Prop[] = []; readonly cliffMap: CliffMap; readonly rgb = [0, 0, 0];
-  /** 雪の深さ（0..1。0 なら冬ではない）と、この塊・この行にかかる暖かい所。 */
+  /** 雪の深さ（0..1。0 なら冬ではない）と、このチャンク・この行にかかる暖かい所。 */
   readonly snow: number;
   readonly warm: Warm[];
   readonly rowWarm: Warm[] = [];
@@ -524,7 +524,7 @@ class ChunkBake {
 
   constructor(readonly world: World, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
     const seed = (this.seed = world.seed);
-    // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。この塊にかかる物だけを見る。
+    // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
     // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、そのすぐ外に枯れかけた草の帯が出るので、そこまでを拾う。
@@ -533,7 +533,7 @@ class ChunkBake {
       .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + BAND_MAX }));
     // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
     this.safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
-    // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
+    // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
     this.burnt = burntTowns(world).filter((s) => hit({ x: s.x, y: s.y, r: s.r * BURNT_OUT }));
     this.frozen = world.riverMode === 'frozen'; this.flood = world.riverMode === 'flood'; this.icing = world.riverMode === 'icing';
@@ -555,7 +555,7 @@ class ChunkBake {
     this.nDrift = new RowNoise(seed + DRIFT_SEED); this.nDriftFine = new RowNoise(seed + DRIFT_FINE_SEED);
   }
 
-  /** 塊の py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
+  /** チャンクの py 行目を焼く。上の行から順に（0 から）呼ぶ（奇数の行は、上の行で引いた境目のぎざぎざを使う）。 */
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, blights, safe, scorches, frozen, flood, wedge, shoreTmp, lo, ground, biome, jit, rowBlights, rowSafe, rowScorches } = this;
     const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, nGap, nBand, nFringe, nRot, nClump, nBlCrack, nBlight, nSafe, micro, ash } = this;
@@ -598,7 +598,7 @@ class ChunkBake {
       const g = g0 === G_RUIN && biome[gx + gy * GRID_W] === B_ASH ? G_WASTE : g0;
       const pal = PAL_RGB[g], pn = pal.length / 3;
       // 色の濃淡は小さな斑（数ドット）で。大きなうねりは弱く残すだけ（画面いっぱいの模様に見えないように）。
-      // 色は土地の色のどれか一つにし、色の間は点ごとにくじの閾値で混ぜる（規則正しい網点だと、坂の板の並びとぶつかって格子の縞が出た）。色の間をなめらかに混ぜると、ドットの絵の上に
+      // 色は土地の色のどれか一つにし、色の間は点ごとに乱数の閾値で混ぜる（規則正しい網点だと、坂の板の並びとぶつかって格子の縞が出た）。色の間をなめらかに混ぜると、ドットの絵の上に
       // 柔らかい斑が浮いて作った絵のように見え、色の段でくっきり切ると迷彩の斑に見えた。明るさの斑も数段に分けて網点で混ぜる。
       const th = hash2(x, y, seed + 71);
       const cn = colRow[px], ci = cn * (pn - 1), c0 = Math.floor(ci), ct = ci - c0;
@@ -674,7 +674,7 @@ class ChunkBake {
         else if (n < 0.22 && h > 0.6) { r = r * 0.6 + 43; gg = gg * 0.6 + 42; b = b * 0.6 + 40; }
         break;
       }
-      // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
+      // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋はモデルで描く）。
       const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
       const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
       if (inWater || wedge[wk] < SHORE) {
@@ -751,8 +751,8 @@ class ChunkBake {
       }
       const wet = g === G_WATER || g === G_FORD;
       // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
-      // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
-      // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
+      // 穢れのかからないチャンク・水・橋の下（水。橋はモデルで描く）では、ノイズを振らずに済ませる。
+      // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れのかかるチャンクの中でも、届かない点ではノイズを振らない）。
       let sd = NaN;
       // 穢れた土には雪を積もらせない（危ない所が雪の下に隠れないように）。焦げ跡は、焦げの残るうちは積もらず、草が戻るにつれて
       // 雪がかぶる（scorchMelt。焦げが消えたのに、丸く雪のない所だけが残らないように）。
@@ -907,19 +907,19 @@ export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
   private chunks = new Map<number, Chunk>();
-  /** 何フレームかに分けて焼いている塊（先の塊か、焼き直しを待つ塊）。 */
+  /** 何フレームかに分けて焼いているチャンク（先のチャンクか、焼き直しを待つチャンク）。 */
   private job: Bake | null = null;
   private frame = 0;
-  /** 焼くべき塊が多くなってから、まだなくなっていない（BAKE_HURRY_MS）。 */
+  /** 焼くべきチャンクが多くなってから、まだなくなっていない（BAKE_HURRY_MS）。 */
   private hurry = false;
-  /** これまでに焼いた塊の数（テスト用）。 */
+  /** これまでに焼いたチャンクの数（テスト用）。 */
   baked = 0;
   /** 世界ごとの地面の番号（世界を入れ替えると、焼いた数が同じでも別の地面）。 */
   private readonly id = ++groundIds;
   /**
-   * view にかかる塊の地面の印。同じなら、view の中を写した絵は同じ（画面の位置で覚えた絵を使い回す時に比べる）。
-   * 写す絵は view にかかる塊（と網の高さ）だけで決まるので、view の外の塊を焼いても変わらない（歩くと先の塊を焼き続けるので、
-   * 焼いた数で比べると、止まった画面でも写し直していた）。
+   * view にかかるチャンクの地面を識別する値。同じなら、view の中を描画した画像は同じ（画面の位置でキャッシュした画像を使い回す時に比べる）。
+   * 描画する画像は view にかかるチャンク（とメッシュの高さ）だけで決まるので、view の外のチャンクを焼いても変わらない（歩くと先のチャンクを焼き続けるので、
+   * 焼いた数で比べると、止まった画面でも描画し直していた）。
    */
   viewStamp(view: { x0: number; y0: number; x1: number; y1: number }): string {
     let key = `${this.id}:${this.netGen}`;
@@ -932,36 +932,36 @@ export class Ground {
       }
     return key;
   }
-  /** 地面の絵（layer 'c'）を写した、場面の大きさの絵と、その時の見る所と塊（同じなら WebGL で描き直さずに写す）。 */
+  /** 地面のテクスチャ（layer 'c'）を描画した、シーンの大きさの画像と、その時の見る所とチャンク（同じなら WebGL で描き直さずにコピーする）。 */
   private still = { key: '', held: false };
-  /** 塊を焼くたびに増やす番号（WebGL に渡した絵と網を作り直す）。 */
+  /** チャンクを焼くたびに増やす番号（WebGL に渡したテクスチャとメッシュを作り直す）。 */
   private gens = 0;
   /** 地面の見た目の高さ（崖の高い側が持ち上がる）。 */
   readonly lift: LiftField;
   private gl: GroundGL | null;
-  /** このフレームに描く塊（WebGL に渡す）。 */
+  /** このフレームに描くチャンク（WebGL に渡す）。 */
   private glList: (GlChunk & { e: Chunk })[] = [];
-  /** 描き直す範囲を受け取った回数（その範囲の網を作り直させるので、覚えた絵はもう使えない。drawStill の鍵）。 */
+  /** 描き直す範囲を受け取った回数（その範囲のメッシュを作り直させるので、キャッシュした画像はもう使えない。drawStill のキー）。 */
   private netGen = 0;
-  /** 地面の見た目の高さが変わった回数（崖を片付けた・土台を据え直した）。高さから決めた物の覚えを捨てる合図。 */
+  /** 地面の見た目の高さが変わった回数（崖を片付けた・土台を据え直した）。高さから決めた物のキャッシュを捨てる合図。 */
   get liftGen(): number {
     return this.netGen;
   }
   /** いま焼く雪（setSnow で変える）。 */
   private snow: GroundSnow = { step: 0, warm: [], shade: [] };
   /**
-   * 雪の段が替わった後の、前の段の絵から新しい段の絵への替わり目（なければ null）。from は前の絵の段、old はその雪。
-   * fade は溶かし始めた時刻（見えている塊の新しい絵が揃うまでは NaN で、前の絵を描いておく）。
+   * 雪の段が替わった後の、前の段のテクスチャから新しい段のテクスチャへの替わり目（なければ null）。from は前のテクスチャの段、old はその雪。
+   * fade は溶かし始めた時刻（見えているチャンクの新しいテクスチャが揃うまでは NaN で、前のテクスチャを描いておく）。
    */
   private swap: { from: number; old: GroundSnow; fade: number } | null = null;
-  /** 替わり目を終えて新しい絵を描き始めた回数（塊の番号は変えずに絵を入れ替えるので、覚えた地面の絵の鍵に入れる）。 */
+  /** 替わり目を終えて新しいテクスチャを描き始めた回数（チャンクの番号は変えずにテクスチャを入れ替えるので、キャッシュした地面の画像のキーに入れる）。 */
   private swaps = 0;
-  /** 替わり目に、物に重ねる新しい段の絵の濃さ（draw で決める）。 */
+  /** 替わり目に、物に重ねる新しい段の画像の濃さ（draw で決める）。 */
   private fadeA = 0;
-  /** 替わり目に、見えている塊の新しい絵が揃った時刻（物の絵を待ち始めた時刻。NaN はまだ）。 */
+  /** 替わり目に、見えているチャンクの新しいテクスチャが揃った時刻（物の画像を待ち始めた時刻。NaN はまだ）。 */
   private readyAt = NaN;
 
-  /** テストと計測では post を渡さず、塊の生成と入れ替えだけを進める。 */
+  /** テストと計測では post を渡さず、チャンクの生成と入れ替えだけを進める。 */
   constructor(private world: World, private post?: Post, reuse?: Ground) {
     // 同じ地形の写し（撮影の sameGround で照合済み）へ戻る時だけ、焼いた塊と網を移す。
     // 雪、建物の土台が変わった箇所は setSnow, setPads が改めて調べる。画面の写しは使い回さない。
@@ -1001,7 +1001,7 @@ export class Ground {
     this.gl = null;
   }
 
-  /** 見える範囲の焼いてある塊を、layer の絵で並べる（焼いていない塊は飛ばす）。 */
+  /** 見える範囲の焼いてあるチャンクを、layer のテクスチャで並べる（焼いていないチャンクは飛ばす）。 */
   private glChunks(view: { x0: number; y0: number; x1: number; y1: number }, pick: (e: Chunk) => ChunkImage | null): (GlChunk & { e: Chunk })[] {
     const out = this.glList;
     out.length = 0;
@@ -1015,10 +1015,10 @@ export class Ground {
     return out;
   }
 
-  /** 持ち上げた網に貼って、ctx の大きさいっぱいに写す。m はワールド→ctx の画素の行列。 */
-  /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
-  /** alpha を渡すと、写した絵をその濃さで重ねる。 */
-  /** withZ なら、地面の点の高さの印も描いておく（面の向きの絵に使う）。 */
+  /** 持ち上げたメッシュに貼って、ctx の大きさいっぱいに描画する。m はワールド→ctx のピクセルの行列。 */
+  /** box（x0, y0, x1, y1）を渡すと、その中だけを描画する（外は描いた物がないと分かっている時）。 */
+  /** alpha を渡すと、描画した画像をその濃さで重ねる。 */
+  /** withZ なら、地面の点の高さのコードも描いておく（法線マップに使う）。 */
   private glDraw(ctx: Scene, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
     const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
@@ -1029,7 +1029,7 @@ export class Ground {
       if (x1 <= x0 || y1 <= y0) return true;
     }
     if (withZ) this.liftFresh = true;
-    // 地面は高さと同じ向きで持つ。雪の重ね描きと崖の影は一時的な描き先を使い回す。
+    // 地面は高さと同じ向きで持つ。雪の重ね描きと崖の影は一時的な描画先を使い回す。
     const base = layer === 'c';
     const tmp = base ? null : this.post!.target('groundWork', W, H);
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ, tmp?.fb);
@@ -1053,12 +1053,12 @@ export class Ground {
   }
 
   /**
-   * 地面の絵（layer 'c'）を写す。見る所・大きさ・塊（焼き直した番号）が前のフレームと同じなら、覚えた絵を写すだけにする。
+   * 地面のテクスチャ（layer 'c'）を描画する。見る所・大きさ・チャンク（焼き直した番号）が前のフレームと同じなら、キャッシュした画像をコピーするだけにする。
    */
   private drawStill(ctx: Scene, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
-    // 網の高さは塊を焼き直す前に変わる（takeDirty）ので、その数も鍵に入れる（入れないと、止まった画面では古い高さの覚えた絵を写し続ける）。
-    // 高さの印を描くかも入れる（覚えた時に描いていなければ、覚えた高さの印はない）。
+    // メッシュの高さはチャンクを焼き直す前に変わる（takeDirty）ので、その数もキーに入れる（入れないと、止まった画面では古い高さのキャッシュした画像をコピーし続ける）。
+    // 高さのコードを描くかも入れる（キャッシュした時に描いていなければ、キャッシュした高さのコードはない）。
     let key = `${W}x${H}:${this.netGen}:${this.swaps}:${this.wantLift}:${m.join(',')}`;
     for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
     const same = key === st.key;
@@ -1075,29 +1075,29 @@ export class Ground {
   }
   private cached = false;
 
-  /** 地面の絵と一緒に、地面の点の高さの印を描くか（仕上げが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
+  /** 地面のテクスチャと一緒に、地面の点の高さのコードを描くか（ポストプロセスが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
   wantLift = false;
   private liftFresh = false;
 
-  /** 止まった画面では色と同じく前の高さを使う。雪の重ね描きや水面はこの描き先を変えない。 */
+  /** 止まった画面では色と同じく前の高さを使う。雪の重ね描きや水面はこの描画先を変えない。 */
   get heightTexture(): WebGLTexture | null {
     return this.wantLift && (this.liftFresh || this.still.held) ? this.gl?.heightTexture ?? null : null;
   }
 
   /**
-   * 地面の雪を決める。深さの段が変わったら、どの塊も焼き直しを待つ。段は一日に一度しか変わらないので、焼き直しは夜明けごとに一度で済む。
-   * 段の替わり目は、焼いた塊から順に替えると塊の境目がまっすぐな線で見えるので、見えている塊の新しい絵が揃うまで前の絵を描き、
+   * 地面の雪を決める。深さの段が変わったら、どのチャンクも焼き直しを待つ。段は一日に一度しか変わらないので、焼き直しは夜明けごとに一度で済む。
+   * 段の替わり目は、焼いたチャンクから順に替えるとチャンクの境目がまっすぐな線で見えるので、見えているチャンクの新しいテクスチャが揃うまで前のテクスチャを描き、
    * 揃ったら画面全体を同時に溶かして替える（SNOW_FADE_MS）。
-   * instant（時が流れる間）は、段が見えている塊を焼き直すより速く替わるので、替わり目を待たず、焼けた塊から替える。
+   * instant（時が流れる間）は、段が見えているチャンクを焼き直すより速く替わるので、替わり目を待たず、焼けたチャンクから替える。
    */
   setSnow(step: number, warm: readonly Warm[], shade: readonly Shade[] = [], instant = false): void {
     const was = this.snow;
     if (was.step === step && (step === 0 || (sameWarm(was.warm, warm) && sameShade(was.shade, shade)))) return;
     this.snow = { step, warm: warm.slice(), shade: shade.slice() };
     if (was.step !== step) {
-      // 溶かしている途中でまた替わったら、溶かしている先の絵まで替え終えてから、次の段を待つ。
-      // 新しい絵が揃うのを待つ間なら、前の絵のまま待ち続ける（焼いた新しい絵は古くなったので、焼き直して置き換える）。
-      // 溶かしている途中で終えた時、新しい絵のなかった塊は、二つ前の段の絵のまま残るので、前の段（いま溶かしていた先）の雪で焼き直す。
+      // 溶かしている途中でまた替わったら、溶かしている先のテクスチャまで替え終えてから、次の段を待つ。
+      // 新しいテクスチャが揃うのを待つ間なら、前のテクスチャのまま待ち続ける（焼いた新しいテクスチャは古くなったので、焼き直して置き換える）。
+      // 溶かしている途中で終えた時、新しいテクスチャのなかったチャンクは、二つ前の段のテクスチャのまま残るので、前の段（いま溶かしていた先）の雪で焼き直す。
       let behind: Chunk[] = [];
       if (this.swap && (instant || this.swap.fade === this.swap.fade)) {
         if (!instant) behind = [...this.chunks.values()].filter((e) => !e.n);
@@ -1113,7 +1113,7 @@ export class Ground {
       this.job = null;
       return;
     }
-    // 深さが同じで暖かい所か陰だけが変わった時（家に人が住んだ・空いた、建物が建った・崩れた）は、増えた所と消えた所にかかる塊だけを焼き直す。
+    // 深さが同じで暖かい所か陰だけが変わった時（家に人が住んだ・空いた、建物が建った・崩れた）は、増えた所と消えた所にかかるチャンクだけを焼き直す。
     const changed = <T>(a: readonly T[], b: readonly T[], key: (v: T) => string) => {
       const ka = new Set(a.map(key)), kb = new Set(b.map(key));
       return [...a.filter((v) => !kb.has(key(v))), ...b.filter((v) => !ka.has(key(v)))];
@@ -1144,7 +1144,7 @@ export class Ground {
   }
 
   /**
-   * 物（屋根・柵など）に積もらせる雪の段：替わり目の間は前の段（新しい段の絵は snowFade で重ねる）。
+   * 物（屋根・柵など）に積もらせる雪の段：替わり目の間は前の段（新しい段の画像は snowFade で重ねる）。
    * 物も地面と一緒に溶かして替え、地面と物の雪を食い違わせない。
    */
   get snowObjects(): number {
@@ -1152,32 +1152,32 @@ export class Ground {
   }
 
   /**
-   * 替わり目の間の、物に重ねる新しい段（to）と、その濃さ（a。新しい絵が揃うのを待つ間は 0 で、重ねずに焼いておくだけ）。替わり目でなければ null。
+   * 替わり目の間の、物に重ねる新しい段（to）と、その濃さ（a。新しい画像が揃うのを待つ間は 0 で、重ねずに焼いておくだけ）。替わり目でなければ null。
    */
   get snowFade(): { to: number; a: number } | null {
     return this.swap ? { to: this.snow.step, a: this.fadeA } : null;
   }
 
   /**
-   * 物の新しい段の絵がまだ焼けていない（renderer が前のフレームに数えて渡す）。地面の絵が揃っても、これが揃うまで溶かし始めない。
-   * 物の絵を焼く置き場が足りずに揃わない時に止まらないよう、地面が揃ってから SNOW_OBJECTS_WAIT_MS までしか待たない。
+   * 物の新しい段の画像がまだ焼けていない（renderer が前のフレームに数えて渡す）。地面のテクスチャが揃っても、これが揃うまで溶かし始めない。
+   * 物の画像を焼く置き場が足りずに揃わない時に止まらないよう、地面が揃ってから SNOW_OBJECTS_WAIT_MS までしか待たない。
    */
   objectsPending = false;
 
-  /** 雪の段の替わり目に、見えている塊の新しい絵が揃うのを待っている（まだ溶かし始めていない）。 */
+  /** 雪の段の替わり目に、見えているチャンクの新しいテクスチャが揃うのを待っている（まだ溶かし始めていない）。 */
   private get holding(): boolean {
     return !!this.swap && this.swap.fade !== this.swap.fade;
   }
 
   /**
-   * 替わり目を終える：新しい段の絵を焼いた塊は、その絵に替える（まだの塊は、焼けた時にそのまま替わる）。
-   * keep が false なら、焼いた新しい絵は捨てる（もう古い段の絵）。
+   * 替わり目を終える：新しい段のテクスチャを焼いたチャンクは、そのテクスチャに替える（まだのチャンクは、焼けた時にそのまま替わる）。
+   * keep が false なら、焼いた新しいテクスチャは捨てる（もう古い段のテクスチャ）。
    */
   private endSwap(keep = true): void {
     for (const [key, e] of this.chunks) {
       e.redo = false;
-      // いま描いていない塊で新しい段の絵がまだないものは捨てる（前の段の絵のまま、見えてきた所で一つだけ替わらないように）。
-      // 雪のほかの訳で焼き直しを待っていた塊も捨てるが、どのみち焼き直す塊で、輪の内ならまだない塊として前もって焼く。
+      // いま描いていないチャンクで新しい段のテクスチャがまだないものは捨てる（前の段のテクスチャのまま、見えてきた所で一つだけ替わらないように）。
+      // 雪のほかの訳で焼き直しを待っていたチャンクも捨てるが、どのみち焼き直すチャンクで、輪の内ならまだないチャンクとして前もって焼く。
       if (keep && !e.n && e.stale && e.used !== this.frame) { this.release(e); this.chunks.delete(key); continue; }
       if (!e.n) continue;
       if (!keep) {
@@ -1185,7 +1185,7 @@ export class Ground {
         e.n = undefined;
         continue;
       }
-      // 溶かす間に WebGL へ渡した新しい絵を、そのまま地面の絵として使う（夜明けの一フレームに、見えている塊を全部渡し直さない）。
+      // 溶かす間に WebGL へ渡した新しいテクスチャを、そのまま地面のテクスチャとして使う（夜明けの一フレームに、見えているチャンクを全部渡し直さない）。
       if (this.post) e.c.dispose(this.post.gl);
       e.c = e.n;
       e.n = undefined;
@@ -1194,7 +1194,7 @@ export class Ground {
     this.swaps++;
     this.readyAt = NaN;
     this.fadeA = 0;
-    // 前の段の雪で焼きかけの塊は、焼き上がると前の段の絵のまま残るので捨てる（替わり目の外では、輪の焼き直し待ちは焼かない）。
+    // 前の段の雪で焼きかけのチャンクは、焼き上がると前の段のテクスチャのまま残るので捨てる（替わり目の外では、輪の焼き直し待ちは焼かない）。
     if (this.job?.old) this.job = null;
   }
 
@@ -1205,7 +1205,7 @@ export class Ground {
     this.netGen++;
     for (const r of d) {
       this.stale(r);
-      // 網は、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、塊の絵は崖の所だけ）。
+      // メッシュは、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、チャンクのテクスチャは崖の所だけ）。
       const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
     }
@@ -1213,8 +1213,8 @@ export class Ground {
   }
 
   /**
-   * 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。変わるのは高さだけなので、網だけを作り直す
-   * （塊の絵は高さを使わないので焼き直さない）。
+   * 坂に建てた物の土台を、物の一覧に合わせる（render/lift.ts の setPads）。変わるのは高さだけなので、メッシュだけを作り直す
+   * （チャンクのテクスチャは高さを使わないので焼き直さない）。
    */
   setPads(spots: readonly PadSpot[]): void {
     const changed = this.lift.setPads(spots);
@@ -1225,21 +1225,21 @@ export class Ground {
     }
   }
 
-  /** 範囲にかかる塊の絵を焼き直す。 */
+  /** 範囲にかかるチャンクのテクスチャを焼き直す。 */
   private stale(r: { x0: number; y0: number; x1: number; y1: number }): void {
     const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
         const e = this.chunks.get(cx + cy * this.cols);
-        // 溶かし始めた後は、前の段の絵を焼き直さず、新しい段の絵だけを焼く（溶かし終える時に替わる）。
+        // 溶かし始めた後は、前の段のテクスチャを焼き直さず、新しい段のテクスチャだけを焼く（溶かし終える時に替わる）。
         if (e) { e.stale = true; if (this.holding) e.redo = true; }
-        // 焼きかけの塊は、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
+        // 焼きかけのチャンクは、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
         if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
       }
   }
 
-  /** 塊を返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
+  /** チャンクを返す。まだ焼けていなければ、その場で焼き切る（焼きかけなら残りの行を焼く）。 */
   private get(cx: number, cy: number, complete = false): Chunk {
     const key = cx + cy * this.cols;
     let e = this.chunks.get(key);
@@ -1253,27 +1253,27 @@ export class Ground {
     return e;
   }
 
-  /** 焼きかけの塊を、end（performance.now の時刻）まで焼き進める（少なくとも一行）。焼き終えたら true。 */
+  /** 焼きかけのチャンクを、end（performance.now の時刻）まで焼き進める（少なくとも一行）。焼き終えたら true。 */
   private bakeRows(job: Bake, end: number): boolean {
     do job.k.row(job.py++);
     while (job.py < CHUNK && (job.py & 7 || performance.now() < end));
     return job.py >= CHUNK;
   }
 
-  /** 焼き終えた塊を絵にして覚える（焼き直しなら、前の絵と入れ替える）。 */
+  /** 焼き終えたチャンクをテクスチャにしてキャッシュする（焼き直しなら、前のテクスチャと入れ替える）。 */
   private finishBake(job: Bake): Chunk {
     if (this.job === job) this.job = null;
     const { c, s, f, h, hb } = this.paint(job);
     const out = { c: new ChunkImage(c), s: s && new ChunkImage(s), f: f && new ChunkImage(f), h: h && new ChunkImage(h), hb };
     let e = this.chunks.get(job.key);
     if (e) this.release(e, !job.old && !!this.swap);
-    // 雪の段の替わり目に、初めて焼く塊と地面が変わった塊は、前の段の雪で焼いて前の絵とし、まだ新しい段の絵を待つ。
-    // 新しい段の雪で焼くと、前の絵の塊と並んだ所に塊の境目がまっすぐな線で出る。
+    // 雪の段の替わり目に、初めて焼くチャンクと地面が変わったチャンクは、前の段の雪で焼いて前のテクスチャとし、まだ新しい段のテクスチャを待つ。
+    // 新しい段の雪で焼くと、前のテクスチャのチャンクと並んだ所にチャンクの境目がまっすぐな線で出る。
     if (job.old) {
       if (e) { Object.assign(e, out); e.n = undefined; e.redo = false; e.stale = true; e.gen = ++this.gens; }
       else this.chunks.set(job.key, (e = { ...out, used: this.frame, gen: ++this.gens, stale: true }));
     }
-    // 雪の段の替わり目には、前の絵を残し、新しい地面の絵は替え終えるまで脇に置く（網は絵によらないので、番号は変えない）。
+    // 雪の段の替わり目には、前のテクスチャを残し、新しい地面のテクスチャは替え終えるまで脇に置く（メッシュはテクスチャによらないので、番号は変えない）。
     // 水面と流れと崖の影は雪で変わらないので、すぐ替える。
     else if (e && this.swap) { const { c, ...rest } = out; Object.assign(e, rest); e.n = c; e.stale = false; e.side = (e.side ?? 0) + 1; }
     else if (e) { Object.assign(e, out); e.n = undefined; e.stale = false; e.gen = ++this.gens; }
@@ -1283,10 +1283,10 @@ export class Ground {
   }
 
   /**
-   * 時間の残るうちに、焼きかけの塊を焼き進める。焼きかけがなければ、見えている焼き直しを待つ塊（stale）、なければ見えている所のまわりのまだない塊を選ぶ。
-   * 雪の段の替わり目には、まわりの焼き直しを待つ塊も、まだない塊の後に焼く（歩いて見えてきた塊が、溶かしている間に前の絵のまま並ばないように）。
-   * まだない塊を先にするのは、見えてきた時にその場で焼き切ると止まるため。
-   * 焼くべき塊が多くなったら、なくなるまで使う時間を延ばす（BAKE_HURRY_MS）。
+   * 時間の残るうちに、焼きかけのチャンクを焼き進める。焼きかけがなければ、見えている焼き直しを待つチャンク（stale）、なければ見えている所のまわりのまだないチャンクを選ぶ。
+   * 雪の段の替わり目には、まわりの焼き直しを待つチャンクも、まだないチャンクの後に焼く（歩いて見えてきたチャンクが、溶かしている間に前のテクスチャのまま並ばないように）。
+   * まだないチャンクを先にするのは、見えてきた時にその場で焼き切ると止まるため。
+   * 焼くべきチャンクが多くなったら、なくなるまで使う時間を延ばす（BAKE_HURRY_MS）。
    */
   private bakeAhead(stale: number[], cx0: number, cy0: number, cx1: number, cy1: number): void {
     const rx0 = Math.max(0, cx0 - 1), rx1 = Math.min(this.cols - 1, cx1 + 1);
@@ -1300,14 +1300,14 @@ export class Ground {
         if (!e) missing++;
         else if (this.swap && e.stale && (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1)) ring.push(key);
       }
-    // 輪まで覚えておけない広さでは、捨てては焼き直すのが止まず、焼くべき塊がなくならないので延ばさない。
+    // 輪までキャッシュしておけない広さでは、捨てては焼き直すのが止まず、焼くべきチャンクがなくならないので延ばさない。
     const rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1;
     if (rw * rh > KEEP) this.hurry = false;
     // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
     else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
     const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     for (;;) {
-      // 次の塊は時間が残っているかを見る前に探す。最後の塊を焼き終えた所で時間が切れても、焼くべき塊がなくなったと分かり、延ばした時間を戻せる。
+      // 次のチャンクは時間が残っているかを見る前に探す。最後のチャンクを焼き終えた所で時間が切れても、焼くべきチャンクがなくなったと分かり、延ばした時間を戻せる。
       let key = -1;
       if (!this.job) {
         key = stale.find((k) => this.chunks.get(k)?.stale) ?? -1;
@@ -1328,7 +1328,7 @@ export class Ground {
     }
   }
 
-  /** 仕上げの照り返しと流れは、焼いてある塊をそれぞれの解像度で直接描く。 */
+  /** ポストプロセスの照り返しと流れは、焼いてあるチャンクをそれぞれの解像度で直接描く。 */
   water(layer: 's' | 'f', out: Target, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): boolean {
     const chunks = this.glChunks(view, e => e[layer]);
     if (!chunks.some(c => c.img)) return false;
@@ -1336,7 +1336,7 @@ export class Ground {
     return true;
   }
 
-  /** 見える所に、崖の日の影を焼いた塊があるか。 */
+  /** 見える所に、崖の日の影を焼いたチャンクがあるか。 */
   hasCliffShade(view: { x0: number; y0: number; x1: number; y1: number }): boolean {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
@@ -1345,11 +1345,11 @@ export class Ground {
   }
 
   /**
-   * 崖の日の影の形を、影の絵（renderer.ts の drawSunShadows）へ写す。描くのは焼いてある塊だけ。m はワールド→画面の行列。
-   * 写した塊の画面の四角（x, y, w, h）を rect に足す。
+   * 崖の日の影の形を、影のテクスチャ（renderer.ts の drawSunShadows）へ描画する。描くのは焼いてあるチャンクだけ。m はワールド→画面の行列。
+   * 描画したチャンクの画面の四角（x, y, w, h）を rect に足す。
    */
   drawCliffShade(ctx: Scene, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
-    // 影のある所を持ち上げて写る画面の四角だけを写す（影の絵の、影のある四角を狭く保つ。広いと雲の影を引く所も広くなる）。
+    // 影のある所を持ち上げて投影される画面の四角だけを描画する（影のテクスチャの、影のある四角を狭く保つ。広いと雲の影を引く所も広くなる）。
     const chunks = this.glChunks(view, (e) => e.h), n0 = rect.length;
     for (const c of chunks) if (c.img && c.e.hb) liftedBox(c.e.hb, m, this.lift, rect);
     if (rect.length === n0) return;
@@ -1361,7 +1361,7 @@ export class Ground {
     this.glDraw(ctx, 'h', chunks, m, [x0, y0, x1, y1]);
   }
 
-  /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
+  /** 起動の画面で、見える範囲のチャンクを前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }, complete = false): Generator<{ done: number; total: number }> {
     this.takeDirty();
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
@@ -1404,14 +1404,14 @@ export class Ground {
     }
   }
 
-  /** 一つの塊を、その場ですべて焼く（テストと道具が使う）。 */
+  /** 一つのチャンクを、その場ですべて焼く（テストとツールが使う）。 */
   bakeChunk(world: World, cx: number, cy: number) {
     const job = this.startBake(world, cx, cy);
     this.bakeRows(job, Infinity);
     return this.paint(job);
   }
 
-  /** 塊を焼き始める（行ごとに分けて焼く：一つの関数の中の大きな繰り返しのままだと、塊を焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
+  /** チャンクを焼き始める（行ごとに分けて焼く：一つの関数の中の大きなループのままだと、チャンクを焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
   private startBake(world: World, cx: number, cy: number, old = false): Bake {
     const img = pixels(CHUNK, CHUNK);
     return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow), img, py: 0, old };
@@ -1422,9 +1422,9 @@ export class Ground {
     return { c: img, s: k.sheen, f: k.flow, h: k.shadeImg, hb };
   }
 
-  /** bakeAhead で集める、まわりの輪の焼き直しを待つ塊（雪の段の替わり目だけ）。 */
+  /** bakeAhead で集める、まわりの輪の焼き直しを待つチャンク（雪の段の替わり目だけ）。 */
   private ringList: number[] = [];
-  /** draw で並べる、見えている塊（cx0..cx1 の行ごとに、左から）。 */
+  /** draw で並べる、見えているチャンク（cx0..cx1 の行ごとに、左から）。 */
   private drawList: Chunk[] = [];
 
   draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now(), complete = false): void {
@@ -1436,8 +1436,8 @@ export class Ground {
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const ctx = this.post?.scene;
     if (import.meta.env?.DEV && complete) this.evict({ cx0, cy0, cx1, cy1 });
-    // 覚えておける数より多くの塊が見えていると、焼いた塊を捨てては焼き直すので、新しい絵が揃わない。替わり目を待たずに焼けた所から替える。
-    // 見えてきた塊を前の段の雪で焼いてしまう前に（下の get より先に）終える。
+    // キャッシュできる数より多くのチャンクが見えていると、焼いたチャンクを捨てては焼き直すので、新しいテクスチャが揃わない。替わり目を待たずに焼けた所から替える。
+    // 見えてきたチャンクを前の段の雪で焼いてしまう前に（下の get より先に）終える。
     if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) {
       this.endSwap(this.swap.fade === this.swap.fade);
     }
@@ -1449,24 +1449,24 @@ export class Ground {
         if (e.stale) stale.push(cx + cy * this.cols);
         shown.push(e);
       }
-    // 雪の段の替わり目：見えている塊の新しい絵が揃ったら溶かし始め、溶かし終えたら新しい絵に替える。
+    // 雪の段の替わり目：見えているチャンクの新しいテクスチャが揃ったら溶かし始め、溶かし終えたら新しいテクスチャに替える。
     let fade = 0;
     const sw = this.swap;
     if (sw) {
       if (sw.fade !== sw.fade && !stale.length) {
         if (this.readyAt !== this.readyAt) this.readyAt = now;
-        // 物の新しい段の絵も揃ってから、地面と物を一緒に溶かし始める。
+        // 物の新しい段の画像も揃ってから、地面と物を一緒に溶かし始める。
         if (!this.objectsPending || now - this.readyAt >= SNOW_OBJECTS_WAIT_MS) sw.fade = now;
       } else if (sw.fade !== sw.fade) this.readyAt = NaN;
       if (sw.fade === sw.fade) {
         fade = Math.max(0, (now - sw.fade) / SNOW_FADE_MS);
-        // 見えている塊がまだ焼き直しを待っていれば、焼けるまで終えない（終えると、その塊だけ前の段の絵で残る）。
+        // 見えているチャンクがまだ焼き直しを待っていれば、焼けるまで終えない（終えると、そのチャンクだけ前の段のテクスチャで残る）。
         if (fade >= 1 && !stale.length) { this.endSwap(); fade = 0; }
         else fade = Math.min(1, Math.max(fade, 1e-3));
       }
     }
     this.fadeA = fade;
-    // 待つ間に、焼けた新しい絵を少しずつ WebGL へ渡しておく（溶かし始めのフレームに、見えている塊の分をまとめて渡さない）。
+    // 待つ間に、焼けた新しいテクスチャを少しずつ WebGL へ渡しておく（溶かし始めのフレームに、見えているチャンクの分をまとめて渡さない）。
     if (this.post && this.holding) {
       let sent = 0;
       for (const { n } of shown) {
@@ -1476,28 +1476,28 @@ export class Ground {
       }
     }
     if (ctx && fade) {
-      // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
+      // 溶かす間は、毎フレーム前のテクスチャの上に新しいテクスチャを重ねる（キャッシュした地面の画像は使えない）。
       this.still.key = ''; this.still.held = false;
       this.glDraw(ctx, 'c', this.glChunks(view, (e) => e.c), m, undefined, 1, this.wantLift);
-      // 新しい絵のない塊も前の絵で描く（飛ばすと、持ち上げた地面の奥の崖や地面が、その塊越しに透けて重なる）。
+      // 新しいテクスチャのないチャンクも前のテクスチャで描く（飛ばすと、持ち上げた地面の奥の崖や地面が、そのチャンク越しに透けて重なる）。
       this.glDraw(ctx, 'n', this.glChunks(view, (e) => e.n ?? e.c), m, undefined, fade);
     } else if (ctx) this.drawStill(ctx, m, view);
-    // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
+    // 見えているチャンクの焼き直しと、少し先のチャンク（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     if (import.meta.env?.DEV && complete) {
       if (!shown.length || stale.length || sw) throw new Error('撮影する範囲の地面が揃っていません');
     } else {
       this.bakeAhead(stale, cx0, cy0, cx1, cy1);
       this.evict();
     }
-    // 止まった画面では網を使わないので、使わなかった時間に数えない。
+    // 止まった画面ではメッシュを使わないので、使わなかった時間に数えない。
     if (!this.still.held) this.gl?.sweep();
   }
 }
 
-/** 崖の日の影の四角を広げる幅（ワールドの単位）。持ち上げる網の点の間隔（2）と、絵を引き伸ばす時のにじみより広く。 */
+/** 崖の日の影の四角を広げる幅（ワールドの単位）。持ち上げるメッシュの点の間隔（2）と、テクスチャを引き伸ばす時のにじみより広く。 */
 const LIFT_PAD = 4;
 
-/** 影の濃さ（不透明さ）の絵で、影のある画素を囲むワールドの四角（x0, y0, x1, y1）。ox, oy は塊の左上。 */
+/** 影の濃さ（不透明さ）のテクスチャで、影のあるピクセルを囲むワールドの四角（x0, y0, x1, y1）。ox, oy はチャンクの左上。 */
 export function shadeBox(d: Uint8ClampedArray, ox: number, oy: number): number[] | null {
   let x0 = CHUNK, y0 = CHUNK, x1 = -1, y1 = -1;
   for (let py = 0; py < CHUNK; py++)
@@ -1512,8 +1512,8 @@ export function shadeBox(d: Uint8ClampedArray, ox: number, oy: number): number[]
 }
 
 /**
- * ワールドの四角 hb の地面を持ち上げて写した時に、画面で覆う四角（x, y, w, h）を out に足す。m はワールド→画面の行列（真ん中の高さ gz を含む）。
- * 高さ L の地面は、平らに写した所より L だけ上に写る（L は 0 から四角の中の上限まで）。網の点の間隔と絵の画素のにじみの分だけ広げる。
+ * ワールドの四角 hb の地面を持ち上げて投影した時に、画面で覆う四角（x, y, w, h）を out に足す。m はワールド→画面の行列（真ん中の高さ gz を含む）。
+ * 高さ L の地面は、平らに投影した所より L だけ上に投影される（L は 0 から四角の中の上限まで）。メッシュの点の間隔とテクスチャのピクセルのにじみの分だけ広げる。
  */
 export function liftedBox(hb: number[], m: readonly number[], lift: LiftField, out: number[]): void {
   const P = LIFT_PAD;

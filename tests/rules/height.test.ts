@@ -1,5 +1,5 @@
 // 高さと届く範囲（設計書 §36「高さと届く範囲」。src/game/height.ts）。
-// 届く・届かないは一つの表で決まり、狙いを選ぶ時も当てる時も、主人公も住民も同じ問いを使う。
+// 届く・届かないは一つの表で決まり、狙いを選ぶ時も当てる時も、主人公も住民も同じ判定を使う。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement, Undead } from '../../src/game/types';

@@ -5,7 +5,7 @@ import { fallingRuin, FALL_BAKE } from '../../src/render/stack';
 describe('崩れ落ちる建物', () => {
   const total = 0.8;
   test('破られてすぐに沈み始め、0.2 秒で背丈の 4 分の 1 より深く沈む（立ったまま通られて見えない）', () => {
-    expect(fallingRuin(0, total)).toBeLessThan(1.05); // 途中の絵を焼く数フレームは、傷んだ姿のまま
+    expect(fallingRuin(0, total)).toBeLessThan(1.05); // 途中の画像を焼く数フレームは、傷んだ姿のまま
     expect(FALL_BAKE).toBeLessThan(0.1);
     expect(fallingRuin(0.2, total)).toBeGreaterThan(1.25);
   });

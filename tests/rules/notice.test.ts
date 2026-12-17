@@ -1,5 +1,5 @@
 // 敵に気づく（設計書 §10）：物の裏や闇の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
-// 気づく距離は明るさ・天気・木の茂り・向き・敵の種類・動きで変わり、その中でもくじで早い遅いが出る。
+// 気づく距離は明るさ・天気・木の茂り・向き・敵の種類・動きで変わり、その中でも乱数で早い遅いが出る。
 import { describe, expect, test } from 'vitest';
 import * as Downed from '../../src/game/downed';
 import type { Game } from '../../src/game/game';
@@ -85,11 +85,11 @@ describe('敵に気づく', () => {
     expect(Notice.known(g, u)).toBe(false);
   });
 
-  test('気づく距離は毎回同じではない（くじで早い遅いが出る）', () => {
+  test('気づく距離は毎回同じではない（乱数で早い遅いが出る）', () => {
     const dists: number[] = [];
     for (let i = 0; i < 12; i++) {
       const { g } = field(false);
-      for (let k = 0; k < i * 3; k++) g.noticeRng.next(); // くじの並びをずらす
+      for (let k = 0; k < i * 3; k++) g.noticeRng.next(); // 乱数の並びをずらす
       const u = foe(g, 'zombie', 0, 130);
       while (!Notice.known(g, u) && Math.hypot(u.x - g.body.x, u.y - g.body.y) > 5) {
         u.x -= 2; // 毎秒 8 の歩み
@@ -180,7 +180,7 @@ describe('敵に気づく', () => {
     expect(Notice.known(g, u)).toBe(true);
   });
 
-  test('気づきのくじは世界の乱数を動かさない', () => {
+  test('気づきの乱数は世界の乱数を動かさない', () => {
     const { g } = field(false);
     foe(g, 'zombie', 0, 80);
     foe(g, 'skeleton', 1, 60);

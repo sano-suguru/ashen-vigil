@@ -182,7 +182,7 @@ describe('寿命：白髪と最期の季節（§33 の 15・18）', () => {
   });
 });
 
-describe('生まれのくじの年齢（§33 の 21）', () => {
+describe('生まれのランダムに決める年齢（§33 の 21）', () => {
   test('最初の一生は 18〜25 歳。ふだんは 15〜40 歳で、若い方が出やすい。親がそばにいて成り立つ生まれは 15〜19 歳', () => {
     const rng = new Rng(7);
     const first = Array.from({ length: 300 }, () => Birth.drawAge(rng, true, 'farmer'));
@@ -318,7 +318,7 @@ describe('数字の夜襲の死霊（§36）', () => {
     expect(lit).toBeLessThan(dark);
   });
 
-  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を覚える）。最後の一人は死霊では奪わない', () => {
+  test('死霊に人を奪われた夜は、次の夜襲が和らぐ（人を失った日を記録する）。最後の一人は死霊では奪わない', () => {
     const { g, s } = farVillage(false);
     const power = 400;
     for (let i = 0; i < 30 && wraithDead(g) === 0; i++) Life.resolveRaid(g, s, Math.min(power, Life.defenseOf(g, s) - 1), 'normal');

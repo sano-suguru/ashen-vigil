@@ -24,7 +24,7 @@ export interface DeathMoment {
 
 const NONE: DeathMoment = { scale: 1, close: 0, grey: 0 };
 
-/** 死んでからの秒 t の見せ方。振り返りが開いた後も、その時の絵のまま止める。 */
+/** 死んでからの秒 t の見せ方。振り返りが開いた後も、その時の画面のまま止める。 */
 export function at(t: number): DeathMoment {
   return {
     // 倒れた瞬間にぐっと遅くし、少しずつ戻すが、普段の速さまでは戻さない（悲しみの重さを残す）。

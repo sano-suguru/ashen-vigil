@@ -226,7 +226,7 @@ export function lightPyre(g: Game, s: Site, by: string | null = null, byRid?: nu
   if (by) { rm.by = by; rm.byRid = byRid; }
   g.play('torch_swap', rm.x, rm.y, 1);
   g.addFx({ kind: 'dust', x: rm.x, y: rm.y, z: 4, life: 0.8 });
-  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（絵は renderer.ts の drawFleeingCrow）。
+  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（描画は renderer.ts の drawFleeingCrow）。
   const crow = g.world.sceneItems.find((it) => it.thing === 'crow' && it.site === s.id);
   if (crow) { g.play('crow_caw', crow.x, crow.y, 0.9); g.play('wings', crow.x, crow.y, 0.9); }
 }

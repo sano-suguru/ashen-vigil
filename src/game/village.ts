@@ -8,9 +8,9 @@ import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footpr
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
 import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_FREE as N_FREE_, G_WATER as G_WATER_, G_FORD, G_BRIDGE } from '../world/world';
-/** 付け柵の大工の立つ所と、水の上の区画を、建てる物を選ぶたびに探すので手元に写す（AGENTS.md）。 */
+/** 付け柵の大工の立つ所と、水の上の区画を、建てる物を選ぶたびに探すのでローカル変数にコピーする（AGENTS.md）。 */
 const FENCE_WORK = FENCE_WORK_, N_FREE = N_FREE_, G_WATER = G_WATER_;
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
@@ -23,14 +23,14 @@ import { scorch, ensureGraveplot } from './funeral';
 import { sourceUp } from './miasma';
 import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
-// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
+// 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_, DOOR_OUT = DOOR_OUT_, rimAt = rimAt_;
 const stairWall = Watch.stairWall;
 
 /**
- * 建物が塞ぐマス（建物ごとに覚える。位置・向き・形が同じならマスも同じなので、作り直すたびに計算し直さない）。
+ * 建物が塞ぐマス（建物ごとにキャッシュする。位置・向き・形が同じならマスも同じなので、作り直すたびに計算し直さない）。
  * cells は塞ぐマス、door は門の戸のマス、stair は石段のマス。
  */
 interface BuildingCells { key: string; cells: number[]; door: number[]; stair: number[] }
@@ -66,7 +66,7 @@ function buildingCells(b: Building): BuildingCells {
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }
   } else {
-    // 体（壁と軒）：模型の膝より高い所の上に真ん中があるマスを、向きに合わせて塞ぐ（footprint.ts）。
+    // 体（壁と軒）：モデルの膝より高い所の上に真ん中があるマスを、向きに合わせて塞ぐ（footprint.ts）。
     // 敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
     const foot = footprint(bodyFootKey(b));
     if (!foot || eachFootCell(foot, b.x, b.y, b.rot, (k) => { out.cells.push(k); }) === 0) {
@@ -242,8 +242,8 @@ export function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: num
 
 /**
  * overlapsAny で見る建物の枠（中心と、回した物は回した敷地を囲む幅・奥行き）を、x・y・幅・奥行きの順に並べて返す。
- * 置き場所を探す格子は候補が数千あり、候補ごとに回した建物の三角関数を引くと重いので、格子の前に一度だけ数える。
- * 数え方は overlapsAny と同じ式にする（式を変えると丸めが変わり、境目の候補の答えが変わる）。
+ * 置き場所を探す格子は候補が数千あり、候補ごとに回した建物の三角関数を引くと重いので、格子の前に一度だけ計算する。
+ * 計算の仕方は overlapsAny と同じ式にする（式を変えると丸めが変わり、境目の候補の結果が変わる）。
  */
 function footBoxes(list: readonly Building[]): Float64Array {
   const out = new Float64Array(list.length * 4);
@@ -257,7 +257,7 @@ function footBoxes(list: readonly Building[]): Float64Array {
   return out.subarray(0, n);
 }
 
-/** footBoxes で数えた枠について、overlapsAny と同じ答えを返す。 */
+/** footBoxes で計算した枠について、overlapsAny と同じ結果を返す。 */
 function overlapsBox(box: Float64Array, x: number, y: number, w: number, d: number, margin: number): boolean {
   for (let i = 0; i < box.length; i += 4)
     if (Math.abs(box[i] - x) < (box[i + 2] + w) / 2 + margin && Math.abs(box[i + 1] - y) < (box[i + 3] + d) / 2 + margin) return true;
@@ -367,7 +367,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => { if (b.sid === s.id || isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - vx) < land + hw + reachW / 2 + margin && Math.abs(b.y - vy) < land + hd + reachD / 2 + margin; });
   const boxes = footBoxes([...own, ...others]);
-  // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）を、候補ごとに数え直さないよう格子の前に並べておく。
+  // 家々の間の篝火が避ける戸口（x・y）と建物の裏（x・y・回した敷地を囲む枠の半幅・半奥行き）を、候補ごとに計算し直さないよう格子の前に並べておく。
   const doors: number[] = [], backs: number[] = [];
   if (among) for (const b of own) {
     if (b.doorX != null) doors.push(b.doorX, b.doorY);
@@ -378,7 +378,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const ch = chapelOf(g, s) ?? null;
   // 柵を立てない数人の村は、篝火を柵の際でなく、夜に皆が籠もって守る聖堂の戸口の両脇に焚く（戸口の前の道は塞がない）。
   const chapelFire = type === 'brazier' && !among && !enclosing(g, s);
-  // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に数えておく。
+  // 見張り台の足もとは回した敷地と梯子の下（戸口。体の南の縁から DOOR_OUT 外。Game.addBuilding）で見るので、どの向きでも収まる大きさで先に計算しておく。
   const ladder = tower ? Math.max(0, bodyRect({ type, x: 0, y: 0, w: def.w, d: def.d, variant: 0 }).y1 + DOOR_OUT - def.d / 2) : 0;
   const groundW = tower ? Math.hypot(def.w, def.d + ladder * 2) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
@@ -511,7 +511,7 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 
 /**
  * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d に、敷地の南の縁（d / 2）から ladder だけ延ばした帯を足したもの）の下に水や物があるか。
- * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
+ * 囲む四角（ground）で空いていればそれを結果とし、塞がっていれば回した足場そのものの点を調べ直す。
  * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
  * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
  */
@@ -533,10 +533,10 @@ function blockedTurned(g: Game, x: number, y: number, w: number, d: number, ladd
 }
 
 /**
- * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
+ * blockedGround と同じ結果を、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
  * 調べる点（GROUND_STEP おき・奥の縁も）はマス（CELL）より細かいので、調べるマスは「手前の縁のマスから奥の縁のマスまで」の四角になる。
- * そこで、塞がったマスの数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
- * 範囲の外にはみ出す問いは blockedGround に任せる。間隔がマスより粗ければ、マスを飛ばすので、すべて blockedGround に任せる。
+ * そこで、塞がったマスの数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で求める。
+ * 範囲の外にはみ出すクエリは blockedGround に任せる。間隔がマスより粗ければ、マスを飛ばすので、すべて blockedGround に任せる。
  */
 export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: number): (x: number, y: number, w: number, d: number) => boolean {
   if (GROUND_STEP >= CELL) return (x, y, w, d) => blockedGround(g, x, y, w, d);
@@ -726,7 +726,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
   const own = g.buildings.filter((b) => { if (isWall(b.type)) return false; const { hw, hd } = turnedHalf(b.w, b.d, b.rot); return Math.abs(b.x - s.x) < reach + hw + def.w / 2 + 10 && Math.abs(b.y - s.y) < reach + hd + (def.d + 12) / 2 + 10; });
-  // 安いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
+  // 軽いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -756,7 +756,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
   return null;
 }
 
-/** (x, y) に建てる見張り台の向き。梯子（模型の南面）を集落の真ん中へ向ける（§36）。 */
+/** (x, y) に建てる見張り台の向き。梯子（モデルの南面）を集落の真ん中へ向ける（§36）。 */
 export function towerRot(s: Settlement, x: number, y: number): number {
   return Math.atan2(y - s.y, x - s.x) + Math.PI / 2;
 }
@@ -786,7 +786,7 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
 }
 
 /**
- * 家の型を先にくじで選び、その型の敷地で置き場所を探す。入らなければ、集落の性格に合うほかの型を順に試す
+ * 家の型を先にランダムに選び、その型の敷地で置き場所を探す。入らなければ、集落の性格に合うほかの型を順に試す
  * （小さい型なら入るのに建てずにいると、輪を広げる合図が早く出てしまう）。
  */
 export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; variant: number } | null {
@@ -806,7 +806,7 @@ export function housingCapacity(g: Game, s: Settlement): number {
 }
 
 /**
- * 段 lv の柵の線で、柵を立てない区画を覚える（設計書 §55）：区画の柵の長さの全体が、ふだん渡れない深さの水か崖の上に乗る所。
+ * 段 lv の柵の線で、柵を立てない区画を記録する（設計書 §55）：区画の柵の長さの全体が、ふだん渡れない深さの水か崖の上に乗る所。
  * 一部だけ深い水にかかる区画には柵を立てる（浅瀬にも立て、守りの弱い所として残る）。段の線を決めた時に一度だけ測る（水も崖も動かない）。
  */
 export function markOpenSegs(g: Game, s: Settlement, lv: number): void {
@@ -1015,7 +1015,7 @@ function farmOnLine(g: Game, s: Settlement, i: number, lv: number): boolean {
   return g.bOf(s).some((b) => b.type === 'farm' && farmOnSeg(g, s, b, i, lv));
 }
 
-/** 広げている輪の線にかかる畑に印を付ける。まだ耕していない（建てかけの）畑はすぐ片づける。 */
+/** 広げている輪の線にかかる畑にフラグを付ける。まだ耕していない（建てかけの）畑はすぐ片づける。 */
 function markLineFarms(g: Game, s: Settlement): void {
   const lv = s.ringGrow;
   if (lv == null) return;
@@ -1048,7 +1048,7 @@ function markLineFarms(g: Game, s: Settlement): void {
   if (marked) g.report(s, `${where}新しい柵の線にかかる畑に縄を張った。刈り入れを済ませてから取り払う。`, 'info');
 }
 
-/** 印の付いた畑を取り払い、資材の半分を蓄えに戻す。 */
+/** フラグの付いた畑を取り払い、資材の半分を蓄えに戻す。 */
 export function clearFarm(g: Game, b: Building, text: string): void {
   const s = g.settlement(b.sid);
   if (s) {
@@ -1123,7 +1123,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   return { wants, fences };
 }
 
-/** 置き場所が見つからなかった物を覚える鍵（g.planFail）。自分の集落の建物と柵の輪が変わると鍵も変わり、同じ日でも探し直す。 */
+/** 置き場所が見つからなかった物を記録するキー（g.planFail）。自分の集落の建物と柵の輪が変わるとキーも変わり、同じ日でも探し直す。 */
 export function failKey(g: Game, s: Settlement, own: Building[]): (t: Wish['t']) => string {
   // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
   let lastId = -1, done = 0;
@@ -1215,7 +1215,7 @@ const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy'
 
 /** 大工が次に手を付ける仕事を決める。修理 → 建設中 → 建てたい物（wishes）。 */
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
-  // 聖都の建物は骨組みのとおりで、建て足さない。
+  // 聖都の建物はレイアウトのとおりで、建て足さない。
   if (s.holy) return null;
   tidyIceFences(g, s);
   growRing(g, s);
@@ -1244,7 +1244,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (waiting) return waiting;
   const { wants, fences } = wishes(g, s, own);
   const day = g.clock.day;
-  // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
+  // 記録はその日の分だけ（日が変わったら捨てる。キーがバージョンで変わるので、残すと際限なく増える）。
   if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
   const keyOf = failKey(g, s, own);
   for (const { t } of wants) {
@@ -1375,7 +1375,7 @@ export function onDusk(g: Game): void {
     const fires = g.bOf(s).filter((b) => burnsFuel(b) && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }
-  nextLightFrame(g, true); // 灯らなくなった火を、すぐ灯りの一覧に映す
+  nextLightFrame(g, true); // 灯らなくなった火を、すぐ灯りの一覧に反映する
 }
 
 /** 火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
@@ -1405,7 +1405,7 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちる絵の数と同じ。renderer の BURST_MAX）。 */
+/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちるエフェクトの数と同じ。renderer の BURST_MAX）。 */
 const COLLAPSE_MAX = 8;
 
 /**
@@ -1457,7 +1457,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   return false;
 }
 
-/** 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（読み込みが巡るので、初めて呼ぶ時に写す。CLAUDE.md）。 */
+/** 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、ローカル変数にコピーする（循環 import なので、初回の呼び出し時にコピーする。AGENTS.md）。 */
 let onStruck_: typeof Watch.onStruck | undefined;
 
 /** 立っている建物のうち、標的になりうるもの。 */

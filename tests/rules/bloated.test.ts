@@ -44,7 +44,7 @@ describe('膨れ屍', () => {
     expect(g.gas).toHaveLength(0);
   });
 
-  test('瘴気の縁にいる住民には、靄が広がって届いてから、病のくじを引く', () => {
+  test('瘴気の縁にいる住民には、靄が広がって届いてから、感染するかを乱数で決める', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);

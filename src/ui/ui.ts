@@ -42,7 +42,7 @@ import * as Kin from '../game/kin';
 import * as Oath from '../game/oath';
 import { makeLogo } from './logo';
 
-/** UI の幅（UI の画素）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
+/** UI の幅（UI のピクセル）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
 const NARROW_UI_W = 1240;
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
@@ -172,7 +172,7 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
-  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。窓から窓へ移った時は 0）。 */
+  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。ウィンドウからウィンドウへ移った時は 0）。 */
   private optsAt = 0;
   private static readonly OPEN_GUARD_MS = 250;
   /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
@@ -287,7 +287,7 @@ export class UI {
   resize(): void {
     this.scale = uiScale();
     document.documentElement.style.setProperty('--s', String(this.scale));
-    // UI の幅（窓の幅 ÷ 拡大率）が狭い時は、記録と告知を下の欄にぶつからない並びにする（style.css の .narrow）。
+    // UI の幅（ウィンドウの幅 ÷ 拡大率）が狭い時は、記録と告知を下の欄にぶつからない並びにする（style.css の .narrow）。
     document.documentElement.classList.toggle('narrow', window.innerWidth / this.scale < NARROW_UI_W);
     this.fitTop();
   }
@@ -513,7 +513,7 @@ export class UI {
     this.showMap(this.miniPixels.image, box);
   }
 
-  // ---- 窓 ----
+  // ---- ウィンドウ ----
 
   closeModal(): void {
     if (this.mode === 'intro' || this.mode === 'closing') return;
@@ -544,7 +544,7 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
-    this.optsAt = 0; // 対話の外の窓では待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
+    this.optsAt = 0; // 対話の外のウィンドウでは待たない（前の対話の時刻を持ち越さない）。dialog() が並べた後に立て直す
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -626,7 +626,7 @@ export class UI {
 
   /**
    * 遊んでいる最中から対話を開いた直後か。その間の決定は受けない（身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
-   * 窓から窓へ移った時は、前の窓で選んだ続きの押し方なので止めない。
+   * ウィンドウからウィンドウへ移った時は、前のウィンドウで選んだ続きの押し方なので止めない。
    */
   private justOpened(): boolean {
     return this.optsAt > 0 && performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
@@ -1029,7 +1029,7 @@ export class UI {
     if (fam.children.length === 1) fam.appendChild(el('div', 'nb-none', '身寄りはない。'));
     d.appendChild(fam);
     d.appendChild(el('h4', '', '人物の記録'));
-    // 世界の外へ持ち出せる形で書き出す・読み込む（設計書 §19。第9段階の下準備）。
+    // 世界の外へ持ち出せる形式でエクスポート・インポートする（設計書 §19。第9段階の下準備）。
     const io = el('div', 'rec-io');
     const ex = el('div', 'track-btn', 'ファイルに保存');
     ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録をファイルに保存した。`); };
@@ -1328,7 +1328,7 @@ export class UI {
     this.toMemories(g, onStart);
   }
 
-  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストの道具など）は羊皮紙のページで。 */
+  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストのツールなど）は羊皮紙のページで。 */
   private toMemories(g: Game, onStart: () => void): void {
     if (!this.onMemories) { this.childhoodScreen(g, onStart); return; }
     this.modal.innerHTML = '';
@@ -1361,7 +1361,7 @@ export class UI {
     this.updateTyping(dt);
   }
 
-  /** 思い出の行を重ねる（行の頭は「七つの年」）。 */
+  /** 思い出の行を重ねる（行の先頭は「七つの年」）。 */
   memoryLines(lines: Birth.StoryLine[]): void {
     for (const l of lines) {
       const line = el('div', 'lapse-line');
@@ -1545,7 +1545,7 @@ export class UI {
     const over = g.lifeOver;
     const r = over ? g.resident(over.rid) : undefined;
     if (!r) return;
-    // 人生と人生の間の時をもう流し終えていれば（読み込み直した時）、続ける人を選ぶ所から（§33 の 20）。
+    // 人生と人生の間の時をもう流し終えていれば（ロードし直した時）、続ける人を選ぶ所から（§33 の 20）。
     if (g.life.interlude?.done) { this.successorList(g, onPick, onFlow, g.life.interlude.done); return; }
     this.mode = 'intro';
     const p = this.openPanel('notebook review');
@@ -1596,7 +1596,7 @@ export class UI {
       label: 'この世界を閉じる',
       note: '　（人物の記録を一人選んで、新しい世界へ）',
       action: () => {
-        // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ閉じられない窓にする（戻るのは「やめる」で）。
+        // 一生の終わりの間、main は 'dialog' のウィンドウを閉じて振り返りを開き直すので、振り返りと同じ閉じられないウィンドウにする（戻るのは「やめる」で）。
         this.ask('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
           { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
           { label: 'やめる', action: back },
@@ -1709,7 +1709,7 @@ export class UI {
   }
 }
 
-/** 思い出の行の頭（「七つの年」「十二の年」）。 */
+/** 思い出の行の先頭（「七つの年」「十二の年」）。 */
 function ageYear(a: number): string {
   if (a < 1) return '生まれた年';
   return a < 10 ? `${kanjiNum(a)}つの年` : `${kanjiNum(a)}の年`;

@@ -6,7 +6,7 @@ import { CLIFF_LIFT_MAX, type CliffMap, type CliffWall } from '../../src/world/c
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
-// 敷地を探す繰り返しで使うので、手元に写す。
+// 敷地を探すループで使うので、ローカル変数にコピーする。
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 家ほどの大きさの敷地。 */
@@ -53,7 +53,7 @@ function cameraOn(lift: LiftField): Camera {
 }
 
 /**
- * 敷地の点のうち、どれかの向きのカメラで、手前の地面に隠れる点の数。物は敷地の真ん中の地面の高さに据えた一枚の絵なので、
+ * 敷地の点のうち、どれかの向きのカメラで、手前の地面に隠れる点の数。物は敷地の真ん中の地面の高さに据えた一枚のスプライトなので、
  * 敷地の点は、真ん中の高さにある点として測る（その点の地面がそれより高ければ、物はそこで地面に沈んでいる）。
  */
 function buriedCount(cam: Camera, lift: LiftField, spots: PadSpot[]): number {
@@ -131,8 +131,8 @@ describe('坂に建てた物の土台', () => {
     expect(jump).toBeLessThan(0.6);
   });
 
-  test('石積みの覚えは、網の隣り合う頂点の間で石積みの幅を横切らない（土台の上に石積みの線が出ない）', () => {
-    // 壁のない所の覚えは、CliffMap.lift の既定（d = -48, a = 0, v = 48, hard = 0.5）。
+  test('石積みの値は、メッシュの隣り合う頂点の間で石積みの幅を横切らない（土台の上に石積みの線が出ない）', () => {
+    // 壁のない所の値は、CliffMap.lift の既定（d = -48, a = 0, v = 48, hard = 0.5）。
     const slope = {
       lift: (_x: number, y: number, w?: { d: number; a: number; v: number; hard: number }) => {
         if (w) { w.d = -48; w.a = 0; w.v = 48; w.hard = 0.5; }
@@ -146,7 +146,7 @@ describe('坂に建てた物の土台', () => {
     for (let y = 360; y <= 580; y += 2) for (let x = 400; x <= 600; x += 2)
       for (const [dx, dy] of [[2, 0], [0, 2]]) {
         lift.wallGrid(x, y, a); lift.wallGrid(x + dx, y + dy, b);
-        // 網の三角の中で補われる値で、v が 0 になる所に石積みが塗られるか（groundgl.ts：立ち具合 0.15 以上、硬さ PAD_HARD - 0.5 より上）。
+        // メッシュの三角の中で補われる値で、v が 0 になる所に石積みが塗られるか（groundgl.ts：立ち具合 0.15 以上、硬さ PAD_HARD - 0.5 より上）。
         // 石積みの縁の頂点どうし（v の差が石積みの幅ほど）は本当の石積みなので、遠く跳ぶ v の間だけを見る。
         if (Math.abs(a.v) < 3 || Math.abs(b.v) < 3 || Math.sign(a.v) === Math.sign(b.v) || Math.abs(a.v - b.v) < 20) continue;
         const t = a.v / (a.v - b.v), at = a.a + (b.a - a.a) * t, ht = a.hard + (b.hard - a.hard) * t;
@@ -359,7 +359,7 @@ describe('坂に建てた物の土台', () => {
     expect(ids).toEqual([house.id, -2, -6]);
   });
 
-  test('予定地が建て始めれば、土台を据える物の印が変わる（柵・石壁の建て始めでは変わらない）', () => {
+  test('予定地が建て始めれば、土台を据える物のキーが変わる（柵・石壁の建て始めでは変わらない）', () => {
     const house = g.buildings.find((b) => b.type === 'house' && b.progress >= 1)!;
     const plan = { ...house, id: 9001, progress: 0 }, wall = { ...house, id: 9002, type: 'palisade' as const, progress: 0 };
     const list = [house, plan, wall], k0 = padsKey(list);

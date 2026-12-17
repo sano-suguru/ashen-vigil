@@ -1,8 +1,8 @@
 import type { Scene } from './scene';
 // 川を流れてくる物（設計書 §48「季節」）：秋は岸の広葉樹から落ちた葉、増水の間は岸から流された枝。
-// 画面に映る川の近くだけ、数を限って毎フレーム動かす（地面の絵に焼き込むと動かせないため）。
-// 枝は岸の流木と同じボクセルの模型で描く（線で描くと、ドットの世界の中で一本だけ別の絵柄になる）。描くのは renderer に頼み、
-// ここは位置と向きだけを持つ（node のテストで走らせるため、絵を焼く所に触れない）。
+// 画面に映る川の近くだけ、数を限って毎フレーム動かす（地面のテクスチャに焼き込むと動かせないため）。
+// 枝は岸の流木と同じボクセルモデルで描く（線で描くと、ドットの世界の中で一本だけ別の絵柄になる）。描くのは renderer に頼み、
+// ここは位置と向きだけを持つ（Node のテストで実行するため、画像を焼く処理を参照しない）。
 //
 // 流れ方は場所から決める（§15）：瀬と狭い所で速く、曲がりの内で遅く、曲がりの外へ寄せられる。
 // 曲がりの内と合流の角の淀みに入ると、しばらく回りながら留まる。岸に触れると引っかかり、流れに押されて向きを変えてから離れる。
@@ -13,7 +13,7 @@ import type { Camera } from './camera';
 import { riverLooks } from './shore';
 import { FLOW_PX as FLOW_PX_ } from './post';
 import { CELL, GRID_W, GRID_H } from '../game/constants';
-// 毎フレーム物ごとに使うので、読み込んだ値を手元に写す。
+// 毎フレーム物ごとに使うので、import した値をローカル変数にコピーする。
 const FLOW_PX = FLOW_PX_;
 
 /** 一度に流す葉と枝の数の上限。 */
@@ -38,10 +38,10 @@ const TAU_BRANCH = 1.4, TAU_LEAF = 0.5;
 const OUTWARD = 0.35;
 /** 岸と淀みに捕まる一秒あたりの割合（遅い所ほど捕まる）。 */
 const CATCH_BANK = 0.5, CATCH_EDDY = 0.35;
-/** 角度の刻み（stack.ts の ANGLE_STEPS）と、刻みを変えるまでの余り（境目で絵が行き来しない）。 */
+/** 角度の刻み（stack.ts の ANGLE_STEPS）と、刻みを変えるまでの余り（境目でスプライトが行き来しない）。 */
 const STEPS = 16, STEP = (Math.PI * 2) / STEPS, HYST = 0.15;
 const LEAF_COLORS = ['#d07a2c', '#e2a436', '#b84a24', '#9a6a30', '#d8b048'];
-/** 流れる枝の模型：driftwood の 3〜5（art/scatter.ts。0〜2 は岸に打ち上がった流木）。 */
+/** 流れる枝のモデル：driftwood の 3〜5（art/scatter.ts。0〜2 は岸に打ち上がった流木）。 */
 const BRANCH_VARIANT0 = 3, BRANCH_VARIANTS = 3;
 
 interface Item {
@@ -86,7 +86,7 @@ interface Load {
 /** 位置と向きの受け渡し（毎フレーム物を作らない）。 */
 export interface Where { x: number; y: number; /** 流れの向き（ラジアン）。 */ dir: number; /** 流れの向きの単位ベクトル。 */ fx: number; fy: number }
 
-/** 描く側（renderer）が枝の模型を描く関数。angle は画面に焼く向き（カメラの角を足した値）。 */
+/** 描く側（renderer）が枝のモデルを描く関数。angle は画面に焼く向き（カメラの角を足した値）。 */
 export type DrawBranch = (variant: number, x: number, y: number, angle: number, alpha: number) => void;
 
 const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
@@ -149,7 +149,7 @@ export class Drift {
     // 世界が変わったら、前の世界の川の番号で流れていた物は捨てる。
     if (this.loadWorld !== world) { items.length = 0; this.inner.length = 0; this.ring.length = 0; this.screen[2] = this.screen[0] - 1; this.waking = false; this.loadDay = -1; }
     if (!leaves && !branches && !items.length) {
-      // 流れていない間に覚えていた画面は忘れる。次に流れ始めた時は画面の外から流れ込ませる（目の前の水面に一度に湧かせない）。
+      // 流れていない間に保持していた画面は破棄する。次に流れ始めた時は画面の外から流れ込ませる（目の前の水面に一度に湧かせない）。
       if (this.screen[2] >= this.screen[0]) { this.screen[2] = this.screen[0] - 1; this.waking = true; }
       return;
     }
@@ -282,7 +282,7 @@ export class Drift {
     bef[0] = scr[0]; bef[1] = scr[1]; bef[2] = scr[2]; bef[3] = scr[3];
     scr[0] = sx0; scr[1] = sy0; scr[2] = sx1; scr[3] = sy1;
     // 前の画面と半分も重ならなければ、画面ごと切り替わった（遠くへ移った・読み込んだ・大きく引いた）。
-    // 流れていない間を挟んで流れ始めた時は、前の画面を忘れているが、切り替わったとは見ない。
+    // 流れていない間を挟んで流れ始めた時は、前の画面を破棄しているが、切り替わったとは見ない。
     const cut = !this.waking && (bef[2] < bef[0] || jumped(bef, scr));
     this.waking = false;
     world.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {

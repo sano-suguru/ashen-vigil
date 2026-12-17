@@ -380,7 +380,7 @@ describe('聖堂に籠もった主人公（§40）', () => {
     g.body.hp = g.body.maxHp * 0.3;
     const before = g.body.hp;
     expect(run(g, 10, { keepKnight: false, until: () => g.body.hp >= before + g.body.maxHp * 0.3 })).toBe(true);
-    // 住民の記録は、次のフレームで体から写される。
+    // 住民の記録は、次のフレームで体からコピーされる。
     run(g, 0.1, { keepKnight: false });
     expect(r.hp).toBeGreaterThan(55);
     expect(g.bandaged.get(r.id)).toBe(g.clock.day);

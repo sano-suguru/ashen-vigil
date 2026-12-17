@@ -1,7 +1,7 @@
 // 穢れの元（設計書 §51）：穢れの元は場所が持つ物、穢し方は落ち方。名は死に方の言葉＋物の名。
 import { describe, expect, test } from 'vitest';
 import { footprint, footBox, SCENE_SOLIDS } from '../../src/game/footprint';
-import '../../src/art/models'; // scatter は models から読み込まれる形で読む（単独で読むと、互いに読み合う順で値がまだない）
+import '../../src/art/models'; // scatter は models から import される形で import する（単独で import すると、循環 import の順で値がまだない）
 import { RELIC } from '../../src/art/scatter';
 import { World, shedOutline, shedArea, SOLID_SCENE, POOL_HALF as POOL_HALF__, poolSpread, somePoolCell, ROPE_END, STARVED_HALF, SHROUD_HALF as SHROUD_HALF__, G_ROAD as G_ROAD__, G_WATER as G_WATER__, G_FORD as G_FORD__, G_BRIDGE as G_BRIDGE__, G_VILLAGE, N_BUILDING, N_WALL, N_BLOCK, GRANARY_DOOR, refamine, layStarved, type SceneMemo } from '../../src/world/world';
 import type { PlacedScene, SceneItem, SceneThing } from '../../src/world/scenes';
@@ -16,7 +16,7 @@ import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 import { CELL as CELL__ } from '../../src/game/constants';
 import { onTownStreet as onTownStreet_ } from '../../src/world/town';
-// 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+// ループの中で読むので、ローカル変数にコピーする（AGENTS.md）。
 const onTownStreet = onTownStreet_;
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
@@ -88,7 +88,7 @@ describe('穢れの元', () => {
       expect(findTarget(g)?.kind, `${s.name}（北の縁から調べる）`).toBe('altar');
       g.undead = g.undead.filter((u) => u.leash !== s.id);
     }
-    // 縁は模型の形で見る：外接する円の内でも、模型から離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
+    // 縁はモデルの形で見る：外接する円の内でも、モデルから離れた所（細長い目印の短い辺の側など）を通り過ぎても起きない。
     for (const s of marks) {
       const i = w.markIndex(s), R = w.markReach(s);
       if (i < 0) continue;
@@ -200,7 +200,7 @@ describe('穢れの元', () => {
         const [granary] = granaries;
         if (!granary) continue;
         built++;
-        // 戸口（模型の +y）は穢れの元の方を向く。
+        // 戸口（モデルの +y）は穢れの元の方を向く。
         const door = { x: -Math.sin(granary.rot), y: Math.cos(granary.rot) }, to = { x: s.sourceX - granary.x, y: s.sourceY - granary.y };
         expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(0.99);
         // 蔵より穢れの元の近くに倒れている骸がある（蔵と穢れの元の間で力尽きた）。
@@ -217,7 +217,7 @@ describe('穢れの元', () => {
     for (const w of famineWorlds()) {
       const items = w.sceneItems.filter((it) => it.scene === 'famineStore');
       const bodies = items.filter((it) => it.thing === 'starved');
-      // 体どうしは、描く絵の縁の揺れの分のゆとりを足して離れる。向きは描く 16 の向きのどれか。
+      // 体どうしは、描くスプライトの縁の揺れの分のゆとりを足して離れる。向きは描く 16 の向きのどれか。
       for (const a of bodies) for (const b of bodies) if (a !== b && a.site === b.site) expect(axisGap(bodyAxis(a), bodyAxis(b)), w.sites[a.site].name).toBeGreaterThanOrEqual(13.9);
       for (const a of bodies) expect(Math.abs(Math.round(a.rot / (Math.PI / 8)) * (Math.PI / 8) - a.rot)).toBeLessThan(1e-9);
       // 空けた麻袋は骸の上にない。
@@ -242,7 +242,7 @@ describe('穢れの元', () => {
     expect(crows).toBeGreaterThan(0);
   });
 
-  test('見捨てられた廃村は、穢れの元の脇に鐘の台が綱を外へ垂らして立ち、綱の先に鳴らし続けた者が倒れ、まわりに戸を閉ざした家が残る（骸の向きは撮って確かめる）', () => {
+  test('見捨てられた廃村は、穢れの元の脇に鐘の台が綱を外へ垂らして立ち、綱の先に鳴らし続けた者が倒れ、まわりに戸を閉ざした家が残る（骸の向きはスクリーンショットで確かめる）', () => {
     let bells = 0, huts = 0;
     for (const w of forsakenWorlds())
       for (const s of w.sites.filter((o) => o.source?.cause === 'abandoned')) {
@@ -250,7 +250,7 @@ describe('穢れの元', () => {
         expect(near('bellframe').length, s.name).toBeLessThanOrEqual(1);
         for (const b of near('bellframe')) {
           bells++;
-          // 綱の垂れる側（模型の +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
+          // 綱の垂れる側（モデルの +y）は穢れの元と逆を向き、鳴らし続けた者はその先に倒れている。
           const out = { x: -Math.sin(b.rot), y: Math.cos(b.rot) }, to = { x: s.sourceX - b.x, y: s.sourceY - b.y };
           expect((out.x * to.x + out.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeLessThan(-0.99);
           // 頭は綱の端（台の前）にあり、体はそこから外へ横たわる（足もとがふさがれば、描く向きの二刻みまで振る）。
@@ -263,7 +263,7 @@ describe('穢れの元', () => {
         }
         for (const h of near('barredhut')) {
           huts++;
-          // 閉ざした戸（模型の +y）は穢れの元の方を向く（寝床の骸と合わせて描く 16 の向きに揃えるので、ずれは刻みの半ばまで）。
+          // 閉ざした戸（モデルの +y）は穢れの元の方を向く（寝床の骸と合わせて描く 16 の向きに揃えるので、ずれは刻みの半ばまで）。
           const door = { x: -Math.sin(h.rot), y: Math.cos(h.rot) }, to = { x: s.sourceX - h.x, y: s.sourceY - h.y };
           expect((door.x * to.x + door.y * to.y) / Math.hypot(to.x, to.y), s.name).toBeGreaterThan(Math.cos(Math.PI / 16) - 1e-9);
           expect(Math.abs(Math.round(h.rot / (Math.PI / 8)) * (Math.PI / 8) - h.rot)).toBeLessThan(1e-9);
@@ -281,7 +281,7 @@ describe('穢れの元', () => {
         const solid = SOLID_SCENE[it.thing];
         if (!solid) continue;
         n++;
-        // 模型から作った足あとを囲む四角の内は、壁の上も中も、どこを 2 単位おきに踏んでも塞がっている（壁が薄くても飛ばさない）。
+        // モデルから作った足あとを囲む四角の内は、壁の上も中も、どこを 2 単位おきに踏んでも塞がっている（壁が薄くても飛ばさない）。
         const [u0, u1, v0, v1] = footBox(footprint(solid.foot)!);
         for (let u = u0; u <= u1; u += 2)
           for (let v = v0; v <= v1; v += 2)
@@ -292,7 +292,7 @@ describe('穢れの元', () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  test('建物の場面の物の塞ぐ形は、その物の模型から作った足あと（模型の番号と食い違わない）', () => {
+  test('建物の場面の物の塞ぐ形は、その物のモデルから作った足あと（モデルの番号と食い違わない）', () => {
     for (const [thing, solid] of Object.entries(SOLID_SCENE)) {
       expect(solid!.foot, thing).toBe(`relic:${RELIC[thing as keyof typeof RELIC]}`);
       // 足あとの表に入れる一覧（SCENE_SOLIDS）にもある（ないと表が作られず、何も塞がない）。
@@ -315,8 +315,8 @@ describe('穢れの元', () => {
     for (const w of famineWorlds())
       for (const it of w.sceneItems.filter((o) => o.thing === 'granary')) {
         n++;
-        const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // 模型の +y（戸口の側）へ v
-        // 蔵の真ん中と奥は塞ぐ（壁と屋根の下。塞ぐマスの形そのものは、模型の足あとと突き合わせるテストで見る）。
+        const at = (v: number) => w.cellOf(it.x - Math.sin(it.rot) * v, it.y + Math.cos(it.rot) * v); // モデルの +y（戸口の側）へ v
+        // 蔵の真ん中と奥は塞ぐ（壁と屋根の下。塞ぐマスの形そのものは、モデルの足あとと突き合わせるテストで見る）。
         for (const v of [-5, 0]) expect(w.baseNav[at(v)], `${w.sites[it.site].name} (${v})`).toBe(N_BLOCK);
         expect(w.baseNav[at(GRANARY_DOOR)], w.sites[it.site].name).not.toBe(N_BLOCK); // 倒れた戸の先（戸の上は軒と同じマスにかかることがある）
         const f = w.sourceFront(w.sites[it.site]);
@@ -424,7 +424,7 @@ describe('穢れの元', () => {
 
   test('跡の建物（蔵・鐘の台・閉ざした家）は、町の跡の通りと広場には建たない（歩けなくなり、通りを塞ぐ）', () => {
     let n = 0;
-    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // 繰り返しの中で使うので手元に写す（CLAUDE.md）
+    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // ループの中で使うのでローカル変数にコピーする（AGENTS.md）
     for (const w of [...worlds, ...famineWorlds(), ...forsakenWorlds()]) {
       for (const it of w.sceneItems) {
         const solid = solidOf[it.thing];
@@ -494,8 +494,8 @@ describe('穢れの元', () => {
       return { out: [other, granary, a, b, sack], placed: [otherPlaced, here], scene, other, otherPlaced, a, b, sack };
     }
     /**
-     * 置き直しの一度。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。置ける時は placeScenes と同じく場面の覚え書きを空けてから置き、
-     * 置けない時は空けない（placeScenes は、設計図がほかの場面との間合いで外れると begin を呼ばず、前の回の覚え書きが残る）。
+     * 置き直しの一度。蔵を建てれば骸はその奥に、蔵なしで置ければ骸だけを置く。置ける時は placeScenes と同じく場面のメモを空けてから置き、
+     * 置けない時は空けない（placeScenes は、設計図がほかの場面との間合いで外れると begin を呼ばず、前の回のメモが残る）。
      */
     function retry(t: ReturnType<typeof firstTry>, bare: boolean, bareWorks: boolean): void {
       if (bare && !bareWorks) return; // 蔵なしでは場面が置けない
@@ -507,17 +507,17 @@ describe('穢れの元', () => {
       t.placed.push(here);
     }
 
-    test('どの置き直しも形にならなければ、初めの置き方から蔵を除いて戻し、骸は覚え書きの向きで横たわる', () => {
+    test('どの置き直しも形にならなければ、初めの置き方から蔵を除いて戻し、骸はメモの向きで横たわる', () => {
       const t = firstTry(), tries: boolean[] = [];
       refamine(t.out, 1, t.placed, 1, t.scene, 0, 0, (bare) => { tries.push(bare); retry(t, bare, false); });
       expect(tries, '二度は蔵ありで、三度目は蔵なしで').toEqual([false, false, true]);
       expect(t.out).toEqual([t.other, t.a, t.b, t.sack]);
       expect(t.placed).toEqual([t.otherPlaced, here]);
-      // 蔵なしの回は置けず、覚え書きには蔵ありの二度目の回の物が残っていたが、戻すと初めの置き方の物だけになる。
+      // 蔵なしの回は置けず、メモには蔵ありの二度目の回の物が残っていたが、戻すと初めの置き方の物だけになる。
       expect(t.scene.solids.some((o) => o.thing === 'granary'), '覚え書きにも蔵は残らない').toBe(false);
       expect(t.scene.lain.map((o) => o.rot)).toEqual([1.1, 2.2]);
       expect(t.scene.sacks).toEqual([{ x: 40, y: 20 }]);
-      // 戻した骸の向きは、置き直しの覚え書きではなく、初めの置き方の覚え書きから読める。
+      // 戻した骸の向きは、置き直しのメモではなく、初めの置き方のメモから読める。
       layStarved(t.out.slice(1).filter((it) => it.thing === 'starved'), t.scene);
       expect([t.a.rot, t.b.rot]).toEqual([1.1, 2.2]);
     });

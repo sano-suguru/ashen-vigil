@@ -1,7 +1,7 @@
 // 水際の歩き方（設計書 §48）。歩けるマスは真ん中で水か陸かを決めるので、水際のマスの端は水にかかる。
-// 深い水では、歩く者はマスより細かく、絵の水際を少し越えた所で止まる（world.canWade）。
+// 深い水では、歩く者はマスより細かく、見た目の水際を少し越えた所で止まる（world.canWade）。
 // 水が運んだ土のたまる浅い所（川の曲がりの内・湖のなだらかな岸・川が湖へ流れ込む口）は歩いて入れ、
-// 浸かると足が重く、絵は浸かった深さだけ沈む（world.soakAt）。浅瀬・橋・凍った川の上は渡れる。増水の時は浅い所も入れない。
+// 浸かると足が重く、スプライトは浸かった深さだけ沈む（world.soakAt）。浅瀬・橋・凍った川の上は渡れる。増水の時は浅い所も入れない。
 import { describe, expect, test } from 'vitest';
 import { newGame, run, teleport, walk, noRaids, toDay } from '../helpers/game';
 import { G_WATER, SHOAL_WALK } from '../../src/world/world';
@@ -21,7 +21,7 @@ function shoalSpot(w: ReturnType<typeof newGame>['world'], lake: boolean): { x: 
 }
 
 describe('水際', () => {
-  test('主人公は深い川へ向かってまっすぐ歩いても、絵の水際を少し越えた所で止まる', () => {
+  test('主人公は深い川へ向かってまっすぐ歩いても、見た目の水際を少し越えた所で止まる', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -65,7 +65,7 @@ describe('水際', () => {
 });
 
 describe('浅い所（設計書 §48）', () => {
-  test('湖と川の浅い所は歩いて入れて、浸かると足が重く、絵が沈む。増水の時は入れない', () => {
+  test('湖と川の浅い所は歩いて入れて、浸かると足が重く、スプライトが沈む。増水の時は入れない', () => {
     const g = newGame();
     const w = g.world;
     w.setRiverMode('normal');

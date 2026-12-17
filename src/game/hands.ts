@@ -6,7 +6,7 @@ import type { Resident } from './types';
 import { actionTime as actionTime_, dayLen as dayLen_ } from './time';
 import { lightAt } from './light';
 import { onWatch as onWatch_, poseOf as poseOf_ } from './watch';
-// 住民ごとに毎フレーム呼ぶので、手元に写す（CLAUDE.md「テストを書く時」。読み込み合う順に左右されないよう、初めて使う時に写す）。
+// 住民ごとに毎フレーム呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」。import の順に左右されないよう、初回の呼び出し時にコピーする）。
 let watchL: { onWatch: typeof onWatch_; poseOf: typeof poseOf_ } | undefined;
 const onWatch: typeof onWatch_ = (g, r, assignedOnly) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).onWatch(g, r, assignedOnly);
 const actionTime = actionTime_, dayLen = dayLen_;
@@ -26,7 +26,7 @@ export const HANDS = { dark: 0.15, bright: 0.35, every: 0.5 } as const;
 
 const keyOf = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
 
-/** いま松明を持っているか（灯り・絵・弾くかの決めが読む）。 */
+/** いま松明を持っているか（灯り・描画・弾くかの決めが読む）。 */
 export function holdsTorch(g: Game, key: string): boolean {
   return g.hands.get(key)?.torch ?? false;
 }

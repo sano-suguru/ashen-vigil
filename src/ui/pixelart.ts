@@ -1,5 +1,5 @@
 // UI のドット絵（枠・地紋・アイコン）。すべてコードで描き、data URL にして CSS から使う。
-// 1 画素 = UI の 1 単位。画面では整数倍（--s）に拡大し、ぼかさない。
+// 1 ピクセル = UI の 1 単位。画面では整数倍（--s）に拡大し、ぼかさない。
 
 import { pixelURL } from './png';
 
@@ -72,7 +72,7 @@ function parchFrame(): FrameArt {
   return { url: pixelURL(ctx), slice: E };
 }
 
-/** 細い鉄の枠（棒グラフ・小窓）。 */
+/** 細い鉄の枠（棒グラフ・小さいウィンドウ）。 */
 function thinFrame(): FrameArt {
   const S = 8, E = 3;
   const ctx = new ImageData(S, S);
@@ -116,7 +116,7 @@ function parchFill(): string {
   return pixelURL(ctx);
 }
 
-// ---- アイコン（文字の絵） ----
+// ---- アイコン（文字で書いたドット絵） ----
 
 const PAL: Record<string, string> = {
   k: '#120f0e', // 縁
@@ -328,7 +328,7 @@ const ICONS: Record<string, string[]> = {
   ],
 };
 
-/** アイコンを 1 画素 = 1 単位の画素配列で返す（画面の上の層に描く行き先の印で使う。§31）。 */
+/** アイコンを 1 ピクセル = 1 単位のピクセル配列で返す（画面の上のレイヤーに描く行き先の印で使う。§31）。 */
 export function iconPixels(name: string): ImageData | null {
   const rows = ICONS[name];
   if (!rows) return null;

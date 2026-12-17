@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../../src/art/models';
 
-describe('畑の模型', () => {
+describe('畑のモデル', () => {
   // 畑の中は x 2..37・y 2..29。畝は z 1 の土、作物は z 2 から上。
   const ridge = (m: ReturnType<typeof buildModel>, x: number, y: number): boolean => m.get(x, y, 1) !== 0;
 

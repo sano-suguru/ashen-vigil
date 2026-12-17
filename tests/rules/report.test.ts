@@ -1,5 +1,5 @@
 // 開発者に送る記録（設計書 §43）。
-// 負荷の記録：重かったフレームだけ中身を写し、ふだんのフレームは分布の数だけ数える。
+// 負荷の記録：重かったフレームだけ中身をコピーし、ふだんのフレームは分布の数だけ数える。
 // ステージングの Worker が、招待を通った人の記録だけを受けて溜める。
 import { describe, expect, it } from 'vitest';
 import { BUCKETS, HEAVY_MS, MAX_FRAMES, PerfRecorder, bucketOf, type FrameCtx, type PerfPart } from '../../src/perf/record';
@@ -32,7 +32,7 @@ function recorder() {
 }
 
 describe('負荷の記録', () => {
-  it('重いフレームだけ中身を写し、ふだんのフレームは分布に数える', () => {
+  it('重いフレームだけ中身をコピーし、ふだんのフレームは分布に数える', () => {
     const { sent, frame, flush } = recorder();
     let t = 1000;
     for (let i = 0; i < 10; i++) { frame(t, 5); t += 16.6; }
@@ -173,11 +173,11 @@ describe('ステージングの受け口', () => {
     expect(points).toHaveLength(0);
   });
 
-  it('集計の口は、読む鍵がまだない間はそう答える', async () => {
+  it('集計のエンドポイントは、読む API トークンがまだない間はそう答える', async () => {
     const { e } = env();
     const res = await worker.fetch(new Request(`https://x.test/__report?key=${KEY}`), e as never);
     expect(res.status).toBe(503);
-    expect(((await res.json()) as { error: string }).error).toContain('まだ鍵がない');
+    expect(((await res.json()) as { error: string }).error).toContain('まだ API トークンがない');
     expect((await worker.fetch(new Request('https://x.test/__report'), e as never)).status).toBe(403);
   });
 });

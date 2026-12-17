@@ -1,5 +1,5 @@
 // 描く向きを落ち着かせる。
-// 描く向き（積み重ねの立体の 16 方向）は、動きの角度から毎フレーム決まる。向きの境目のあたりを歩くと、ときどき 1 フレームだけ
+// 描く向き（スプライトスタッキングのモデルの 16 方向）は、動きの角度から毎フレーム決まる。向きの境目のあたりを歩くと、ときどき 1 フレームだけ
 // 隣の向きへ跳ね、向きが細かく行き来する。
 // 規則（骸骨兵の盾など）は向きの角度（u.heading。間合いの中では狙う者の方）をそのまま使い、ここでは「描く向き」だけを遅らせる。
 // 流れに沿って歩く屍者の u.heading は、ゲームの側（undead.ts の easeFace）で隣のマスどうしのジグザグをならしてある。
@@ -53,7 +53,7 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
   return st;
 }
 
-/** 描く物ごとに、描く向きを覚えておく（物が消えれば一緒に消える）。 */
+/** 描く物ごとに、描く向きを保持しておく（物が消えれば一緒に消える）。 */
 export class SteadyFacing {
   private states = new WeakMap<object, FaceState<number>>();
   /** 覚えた向きを、人物が新しい写しに替わっても同じ順で引き継ぐ。 */
@@ -65,7 +65,7 @@ export class SteadyFacing {
     structuredClone(state).forEach((s, i) => { if (s && owners[i]) this.states.set(owners[i], s); });
   }
 
-  /** 積み重ねの立体の 16 方向（ワールドの角度の番号 0..15）。 */
+  /** スプライトスタッキングのモデルの 16 方向（ワールドの角度の番号 0..15）。 */
   step(owner: object, want: number, walking: boolean, frame: number, now: number): number {
     const st = steadyDir(this.states.get(owner), want, walking, frame, now);
     this.states.set(owner, st);

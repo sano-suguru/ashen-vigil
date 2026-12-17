@@ -318,7 +318,7 @@ describe('仲間が主人公を見ている（§45）', () => {
     expect(zs.every((z) => wallBetween(g.world, g.body.x, g.body.y, z.x, z.y))).toBe(true);
     g.warnT = 0;
     Downed.update(g, 0.01);
-    // 叫べば、その屍者を覚えて次の叫びまで間を置く。どちらも起きていない（叫ぶのが住民でも騎士の体でも同じ）。
+    // 叫べば、その屍者を記録して次の叫びまで間を置く。どちらも起きていない（叫ぶのが住民でも騎士の体でも同じ）。
     expect(zs.some((z) => g.warned.has(z.id))).toBe(false);
     expect(g.warnT).toBe(0);
     expect(g.heroBeset).toBeNull();

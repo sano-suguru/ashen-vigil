@@ -12,7 +12,7 @@ import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
 import { REGROW_DAYS as REGROW_DAYS_, SCORCH_REACH as SCORCH_REACH_, RAGGED_OUT as RAGGED_OUT_, BLIGHT_REACH as BLIGHT_REACH_, SAFE_OUT as SAFE_OUT_ } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const REGROW_DAYS = REGROW_DAYS_, SCORCH_REACH = SCORCH_REACH_, RAGGED_OUT = RAGGED_OUT_, BLIGHT_REACH = BLIGHT_REACH_, SAFE_OUT = SAFE_OUT_;
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
@@ -164,7 +164,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
-    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の絵に立つ（設計書 §41）。
+    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の描画に立つ（設計書 §41）。
     for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
     g.addFx({ kind: 'dust', x: gp.x, y: gp.y + 2, z: 1, life: 1.2 });
     g.play('hoe', gp.x, gp.y, 0.5);
@@ -210,7 +210,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
 
 // ---- 主人公が担ぐ ----
 
-/** 亡骸の carrier に入れる、主人公が運んでいる印（住民 ID の代わり）。 */
+/** 亡骸の carrier に入れる、主人公が運んでいることを示す特別な値（住民 ID の代わり）。 */
 export const BODY_CARRIER = -2;
 
 /** 亡骸を担ぐ。担げなければ理由を返す。 */
@@ -445,7 +445,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
   const near = w.scorches.find((o) => !o.regrow && !regrow && dist(o.x, o.y, x, y) < Math.max(o.r, r) * 0.6);
   if (near) { near.age = 0; near.r = Math.max(near.r, r); }
   else w.scorches.push({ x, y, r, age: 0, regrow: regrow || undefined });
-  // 古い焦げ跡を捨てる時は、その跡も焼き直す（地面の絵に残らないように）。
+  // 古い焦げ跡を捨てる時は、その跡も焼き直す（地面のテクスチャに残らないように）。
   if (w.scorches.length > 120) { const old = w.scorches.shift()!; w.dirty(old.x, old.y, old.r * SCORCH_REACH); }
   // 縁は半径の SCORCH_REACH 倍まで揺れるので、そこまで焼き直す。
   w.dirty(x, y, (near ? near.r : r) * SCORCH_REACH);

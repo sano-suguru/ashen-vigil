@@ -1,4 +1,4 @@
-// 崖の形（設計書 §17）。通れないマス（world.ts）・地面の絵の段差と日の影（render/cliffpaint.ts）が、この一つの測り方を使う。
+// 崖の形（設計書 §17）。通れないマス（world.ts）・地面のテクスチャの段差と日の影（render/cliffpaint.ts）が、この一つの測り方を使う。
 // 形は地形の等高線から取る：崖の物を区切りごとの直線の帯にすると、等高線の曲がる所で帯が折れ、継ぎ目で四角の角が飛び出した。
 // 崖の物は、どこに崖があるか（峠・道や集落のそばを空ける・集落を開いて片付ける）だけを決める。物の並びが途切れる所では、
 // 崖は低くなって消える（四角いまま途切れると、地面に箱が置かれたように見えた）。
@@ -6,7 +6,7 @@ import { CELL as CELL_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants'
 import type { Prop } from '../game/types';
 import { fbm as fbm_ } from '../core/rng';
 import type { Terrain } from './terrain';
-// 重い繰り返しで使うので、読み込んだ値は手元に写す（tools/README.md「負荷に気をつける」）。
+// 重いループで使うので、import した値はローカル変数にコピーする（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, HT = CLIFF_HALF_W_, fbm = fbm_;
 
 /** 壁が岩の硬さで張り出す・下がるいちばん大きい幅（下の shape）。 */
@@ -276,7 +276,7 @@ export class CliffMap {
       const ramp = 0.5 - v / (2 * CLIFF_RAMP);
       const f = Math.max(0, this.cover(rx, ry, i)), a = f * f;
       out += a * cliff + (1 - a) * CLIFF_RISE * ramp;
-      // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描く網の上で直線に近く、縁がまっすぐ引ける）。
+      // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描くメッシュの上で直線に近く、縁がまっすぐ引ける）。
       const d = CLIFF_WALL / 2 - Math.abs(v);
       if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; wall.hard = this.sHard; }
     }

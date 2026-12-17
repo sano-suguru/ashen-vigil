@@ -3,13 +3,13 @@ import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
 import { BUILDING_SCALE, townhouseSize, grandStairSize } from './constants';
 import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
-// テスト（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
+// Vitest で当たり判定のたびに import した値のプロパティ参照が走らないよう、ローカル変数にコピーする（AGENTS.md）。
 const MODEL_DATA = MODEL_DATA_;
 
 export interface BuildDef {
   name: string;
   model: ModelName;
-  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。模型から作った表（footprint-data.ts）の大きさで決める。家は型ごとに違う（lotOf）。 */
+  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。モデルから作った表（footprint-data.ts）の大きさで決める。家は型ごとに違う（lotOf）。 */
   w: number;
   d: number;
   maxHp: number;
@@ -70,9 +70,9 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 
-// 敷地の大きさは、模型の大きさ（模型のマス）をワールドの単位へ写して決める。手で書かない（模型とずれないように）。
+// 敷地の大きさは、モデルの大きさ（モデルのマス）をワールドの単位へ変換して決める。手で書かない（モデルとずれないように）。
 export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def]) => {
-  // 表にまだない模型（新しく足した建物）は 0 にしておく。表を作り直す道具がこのファイルを読めるように（表のテストが落ちて知らせる）。
+  // 表にまだないモデル（新しく足した建物）は 0 にしておく。表を再生成するツールがこのファイルを import できるように（表のテストが落ちて知らせる）。
   const [w, d] = MODEL_DATA[def.model]?.size ?? [0, 0];
   return [t, { ...def, w: Math.round(w * BUILDING_SCALE), d: Math.round(d * BUILDING_SCALE) }];
 })) as Record<BuildingType, BuildDef>;
@@ -81,7 +81,7 @@ export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def])
 export const DOOR_OUT = 6;
 
 /**
- * 型 variant の建物の敷地（ワールドの単位）。家は型ごとに模型の大きさが違うので、その型の模型に合わせる
+ * 型 variant の建物の敷地（ワールドの単位）。家は型ごとにモデルの大きさが違うので、その型のモデルに合わせる
  * （一つ目の型の大きさで取ると、大きい型が隣に寄りすぎ、戸口が体にめり込む）。ほかは BUILD_DEFS の w・d。
  */
 export function lotOf(type: BuildingType, variant = 0): { w: number; d: number } {
@@ -91,7 +91,7 @@ export function lotOf(type: BuildingType, variant = 0): { w: number; d: number }
   return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
 }
 
-/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、模型の大きさから。ほかは lotOf）。 */
+/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、モデルの大きさから。ほかは lotOf）。 */
 export function cityLot(type: BuildingType, variant = 0): { w: number; d: number } {
   if (type !== 'townhouse' && type !== 'grandstair') return lotOf(type, variant);
   const z = type === 'townhouse' ? townhouseSize(variant) : grandStairSize(variant);
@@ -99,9 +99,9 @@ export function cityLot(type: BuildingType, variant = 0): { w: number; d: number
 }
 
 /**
- * 建物の体（当たり）は、模型の高さ BODY_MIN_Z 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
+ * 建物の体（当たり）は、モデルの高さ BODY_MIN_Z 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
  * 樽・薪・長椅子・家庭菜園などの膝より低い小物は含まない。敷地（w・d。建てる時の間隔）とは別。
- * 外枠は模型から作った表（footprint-data.ts の MODEL_DATA の body）にある。家は型ごと、ほかは型を通した外枠を一つ。
+ * 外枠はモデルから作った表（footprint-data.ts の MODEL_DATA の body）にある。家は型ごと、ほかは型を通した外枠を一つ。
  */
 /** 歩けるマスで塞ぐ体の形の名前（footprint.ts）：家は型ごと、ほかは型を通して重ねた一つ。 */
 export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
@@ -109,7 +109,7 @@ export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
   return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
 }
 
-/** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
+/** 体の高さの境目（モデルのマス）。これより低い物には当たらない。 */
 export const BODY_MIN_Z = 4;
 
 /** 建物の体の外枠（ワールド座標、x1・y1 は含まない）。向き rot に回す前の枠（回して置く建物を囲む枠は bodyBox）。柵・石壁・門と、歩いて通れる建物には使わない。 */

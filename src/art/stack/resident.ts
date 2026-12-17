@@ -112,7 +112,7 @@ function rigOf0(l: Look, pose: ResPose, f: number, quirk = true): Rig {
   return quirk && !l.risen && (pose === 'idle' || pose === 'walk') ? posture(l, r) : r; // 持ち替えた物を持っていても、同じ職業なら同じ姿勢
 }
 
-/** 姿の骨組み（職業の姿勢の癖を付ける前）。 */
+/** 姿のリグ（職業の姿勢の癖を付ける前）。 */
 function rigPose(l: Look, pose: ResPose, f: number): Rig {
   if (pose === 'climb') return rigClimb(l, f);
   if (pose === 'hurt') return recoil(l, rigPose(l, 'idle', 0));
@@ -541,7 +541,7 @@ const CHAR_MATS: Mat[] = [
   { r: ramp(0xc8642a), flat: 0xc8642a, glow: true },
 ];
 
-/** 姿の骨組み（倒れは寝かせる前の立ち姿・倒れ伏しは這う姿）。体つきを重ねる前（fitRig の前）。 */
+/** 姿のリグ（倒れは寝かせる前の立ち姿・倒れ伏しは這う姿）。体つきを重ねる前（fitRig の前）。 */
 export function rigFor(l: Look, pose: ResPose, f: number): Rig {
   return pose === 'down' ? downRig(l) : pose === 'fallen' ? fallenRig(l, f) : rigOf(l, pose, f);
 }
@@ -671,17 +671,17 @@ export interface Ctx {
   hc: V3;
 }
 
-/** 働く姿の骨組み（騎士の働く姿が、住民の働く姿を写して使う。knight.ts の rigWork）。 */
+/** 働く姿のリグ（騎士の働く姿が、住民の働く姿をリターゲットして使う。knight.ts の rigWork）。 */
 export function workRig(l: Look, f: number): Rig { return rigOf(l, 'work', f); }
 
-/** 住民の体を、決めた姿で組む（主人公など、ほかの絵が使う）。 */
+/** 住民の体を、決めた姿で組む（主人公など、ほかのスプライトが使う）。 */
 export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g, r); }
 
 /**
- * 姿の骨組みは、体つき（§54 の職業の体）を重ねる前の体の寸法で作ってある。体つきで肩が上下した分だけ、手と手に付いた物を肩と一緒に動かす
+ * 姿のリグは、体つき（§54 の職業の体）を重ねる前の体の寸法で作ってある。体つきで肩が上下した分だけ、手と手に付いた物を肩と一緒に動かす
  * （肩幅の差は、腕の向きで吸わせる）。地面や台へ届く姿（low）は、手を動かさずに膝を曲げ伸ばしして肩を元の高さへ戻す（道具が浮かず、沈まない）。
  * 背の低い体は、しゃがんでいる分までしか腰を上げられないので、振り上げた姿では手が下がる（打つ姿はしゃがむので、道具は届く）。
- * 描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通した骨組みを使う。
+ * 描く体（build）と、手の物の先から求める物（振りの軌跡・松明の炎）は、どれもこれを通したリグを使う。
  */
 const KNEE_SLACK = 0.2;
 export function fitRig(l: Look, g: Rig): Rig {
@@ -732,7 +732,7 @@ function build(l: Look, g0: Rig, r: number): Model {
   for (const [i, side] of [[0, -1], [1, 1]] as const) {
     const part = i === 0 ? Part.LegR : Part.LegL;
     if (kid) {
-      // 子どもの細い脚（ドット絵は 1 画素）。回しても点線にならないよう太さは 2 ボクセル（半径 0.85）に保ち、
+      // 子どもの細い脚（ドット絵は 1 ピクセル）。回しても点線にならないよう太さは 2 ボクセル（半径 0.85）に保ち、
       // 細さは左右の脚の間を詰めて出す。腿とすねの長さを保って膝を前へ出す（深くしゃがんでも脚が縮まない）。
       const top: V3 = [side * 0.8, 0, hip];
       const foot: V3 = [side * 0.9, g.stride[i], 0.85 + g.lift[i]];
@@ -800,7 +800,7 @@ function build(l: Look, g0: Rig, r: number): Model {
       return SH; // ふだんは服の色（鎧を着た主人公は鎧の色）
     });
   } else if (kid) {
-    // 子どもの上着：細い胴（ドット絵の胴幅 4 画素）で、くびれも裾の広がりもない。帯のすぐ下で終わり、裾の縁は暗い。
+    // 子どもの上着：細い胴（ドット絵の胴幅 4 ピクセル）で、くびれも裾の広がりもない。帯のすぐ下で終わり、裾の縁は暗い。
     // 腹は少し丸く前へ（子どもの体つき）。首の前は丸く開け、首の付け根の肌を見せる（あごの下が髭のような影にならないように）。
     m.fill(Part.Body, ...B([-4, -4, hip - 2], [4, 4, sho + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
@@ -923,7 +923,7 @@ function build(l: Look, g0: Rig, r: number): Model {
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.2]), 0.85, SKIN);
   // 襟ぐりからのぞく首の付け根（胴着の内側の暗い穴を見せない）。
   if (fem) m.ell(Part.Head, T([0, 0.75, sho - 0.2]), 1.35, 1.0, 0.8, SKIN);
-  // 目は描かない（この大きさでは目の 1 画素がかえって顔を硬くする。顔は肌の色と帽子・頭巾の影で見せる）。
+  // 目は描かない（この大きさでは目の 1 ピクセルがかえって顔を硬くする。顔は肌の色と帽子・頭巾の影で見せる）。
   if (herb) {
     // 髪はまとめ髪。頭の後ろの髷は三角巾に包まれ、三角巾の下の縁からは、こめかみと襟足の髪がのぞく。
     m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (x, y, z) => {
@@ -1058,7 +1058,7 @@ function build(l: Look, g0: Rig, r: number): Model {
  * 子どもの頭：首はなく、肩に乗る（ドット絵：頭の下の段が肩の段に重なる）。大きさは大人とほぼ同じ（背丈の約 3 分の 1）。
  * 短い髪：頭の上と後ろ、耳の上の横を覆い、前は額に前髪が下りる（ドット絵の正面は上の 2 段が髪）。
  * 帽子がないので、髪は頭より一回り外へ盛って形を作る（地肌と同じ大きさだと、見下ろしで頭が肌の玉に見える）。毛先は少し不揃い。
- * 目は描かない。小さな鼻のふくらみだけ（横から見た向きが分かるように。ドット絵の横顔も鼻の 1 画素が出る）。
+ * 目は描かない。小さな鼻のふくらみだけ（横から見た向きが分かるように。ドット絵の横顔も鼻の 1 ピクセルが出る）。
  */
 function boyHead(m: Model, g: Rig, T: (p: V3) => V3, sho: number): void {
   const neck = T([0, 0.25, sho - 0.4]);

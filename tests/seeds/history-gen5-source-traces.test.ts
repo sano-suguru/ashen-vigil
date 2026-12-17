@@ -5,7 +5,7 @@ import * as WorldMod from '../../src/world/world';
 const N = 40;
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
-// 世界は最後まで作る。各検査が読む部分だけを別々に残し、使い終えた地形などは作り置きに残さない。
+// 世界は最後まで作る。各検査が読む部分だけを別々に残し、使い終えた地形などはキャッシュに残さない。
 const histories: WorldMod.World['history']['knights'][] = [];
 const ruins: Pick<WorldMod.World, 'sites' | 'sceneItems'>[] = [];
 beforeAll(() => {

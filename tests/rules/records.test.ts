@@ -1,4 +1,4 @@
-// 人物の記録と言葉（設計書 §8・§17・§19）：書き出し・書き換えを見分ける・別の世界で迎える・世界の終わりの引き継ぎ・
+// 人物の記録と言葉（設計書 §8・§17・§19）：エクスポート・書き換えを見分ける・別の世界で迎える・世界の終わりの引き継ぎ・
 // 言い伝え・流れ者の身の上。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -10,7 +10,7 @@ import { spawnWanderer } from '../../src/game/travel';
 import { newGame, SEED } from '../helpers/game';
 
 describe('人物の記録', () => {
-  test('書き出せて（数 KB に収まる）、書き換えた記録は読み込めない', () => {
+  test('エクスポートできて（数 KB に収まる）、書き換えた記録は読み込めない', () => {
     const g = newGame();
     const who = g.rOf(g.home).find((r) => r.age >= 15)!;
     g.note(who, 'ある集落が落ちたと聞き、泣いた。');

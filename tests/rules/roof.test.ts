@@ -5,7 +5,7 @@ import { rafterHold, rafters, shingleCourses } from '../../src/render/stack';
 import { BUILDING_SCALE, CATHEDRAL_BODY } from '../../src/game/constants';
 
 describe('斜面に削って焼く板屋根', () => {
-  // 板屋根を斜面に削って焼く模型（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
+  // 板屋根を斜面に削って焼くモデル（南北の棟の家と、東西の棟の倉庫・こけら葺きの鍛冶場（段 1、火の落ちた 4））。
   const fine: [ModelName, number][] = [...[...Array(7).keys()].map((v): [ModelName, number] => ['house', v]), ['storehouse', 0], ['smithy', 1], ['smithy', 4]];
   // 粉挽きの町の水車小屋（町の印の 0）も削る屋根だが、北の屋根が崩れ落ちていて、崩れた縁は板が一層しか残らないので、ここには入れない。
 
@@ -54,7 +54,7 @@ describe('斜面に削って焼く板屋根', () => {
       expect(Array.from(shingleCourses(mill, BUILDING_SCALE)[side].pitch.slice(0, 8))).not.toEqual(Array.from(shingleCourses(house, BUILDING_SCALE)[side].pitch.slice(0, 8)));
   });
 
-  test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どの画素もちょうど一つの段に入る', () => {
+  test('板の段は、棟の段のほかは段ごとに重なりの幅が違い、どのピクセルもちょうど一つの段に入る', () => {
     const r = buildModel('house', 1).shingleRoof!;
     const sides = shingleCourses(r, BUILDING_SCALE);
     for (const cs of sides) {
@@ -74,7 +74,7 @@ describe('斜面に削って焼く板屋根', () => {
     const r = buildModel('house', 1).shingleRoof!;
     expect(r.rafters).toBe(true);
     const hold = rafterHold(r, BUILDING_SCALE);
-    // 支える割合は 0〜1（1 を超えると平らな斜面より上に出て、模型の外を描く。0 を下回ると殻を突き抜けて屋根裏がのぞく）。
+    // 支える割合は 0〜1（1 を超えると平らな斜面より上に出て、モデルの外を描く。0 を下回ると殻を突き抜けて屋根裏がのぞく）。
     for (const h of hold) {
       expect(h).toBeGreaterThanOrEqual(0);
       expect(h).toBeLessThanOrEqual(1);
@@ -232,7 +232,7 @@ describe('聖堂の屋根', () => {
     for (const l of ring) expect(Math.abs(l - mean)).toBeLessThan(20);
   });
 
-  test('尖塔の頂の金の十字に横木がある（模型の高さの中に収まる）', () => {
+  test('尖塔の頂の金の十字に横木がある（モデルの高さの中に収まる）', () => {
     let bar = 0;
     // 十字は尖塔の頂（z 60）より上。
     for (let z = 61; z < m.h; z++) if (m.get(45, 20, z) && m.get(47, 20, z)) bar++;
@@ -287,7 +287,7 @@ describe('井戸', () => {
 
 describe('大聖堂の屋根', () => {
   const m = buildModel('cathedral', 0);
-  // 模型の中の本体の置き場所（基壇の張り出しと高さ）。身廊の屋根は本体の x 22..44・y 22..92、棟は x 33。
+  // モデルの中の本体の置き場所（基壇の張り出しと高さ）。身廊の屋根は本体の x 22..44・y 22..92、棟は x 33。
   const P = CATHEDRAL_BODY.x;
   const slateTop = (x: number, y: number): number => {
     for (let z = m.h - 1; z > CATHEDRAL_BODY.z; z--) {

@@ -26,9 +26,9 @@ import { BOW_DRAW, DROP_WIND } from './beat';
 import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
-// 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
+// 重いループ（狙い・着いた矢）で使う物はローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, lightAt = lightAt_;
-/** 敵の高さに届くか（height.ts）。一振り・一矢ごとに敵の数だけ呼ぶので手元に写す。 */
+/** 敵の高さに届くか（height.ts）。一振り・一矢ごとに敵の数だけ呼ぶのでローカル変数にコピーする。 */
 const hits = Height.hits, W_HERO = Height.W_HERO, W_BOW = Height.W_BOW;
 
 export interface BodyInput {
@@ -76,7 +76,7 @@ export const CARRY_WALK = 0.7;
 
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
-// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
+// 敵ごとのループの中で使うので、ローカル変数にコピーする（AGENTS.md）。
 const STAND_HOLD = STAND_.hold;
 const outward = outward_;
 const PARRIABLE = PARRIABLE_;
@@ -161,10 +161,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
-  // 振りが当たった後の戻りの間は、覚えた構えを減らさない（当たりの止まりの間・戻りの間に押した構えは、振り終えた時に弾ける）。
+  // 振りが当たった後の戻りの間は、保持した構えを減らさない（当たりの止まりの間・戻りの間に押した構えは、振り終えた時に弾ける）。
   if (k.parryBuf && !(k.action === 'attack' && k.actionT >= BODY.attackHit)) k.parryBuf = Math.max(0, k.parryBuf - dt);
-  // 構えを押した瞬間は少しの間覚えておき、盾を構えられるようになった時に弾ける間を開く（振っている途中・当たりの止まりの間に押しても弾ける）。
-  //   続けて弾けない間に押したものは覚えない（連打で弾けないように）。
+  // 構えを押した瞬間は少しの間保持し、盾を構えられるようになった時に弾ける間を開く（振っている途中・当たりの止まりの間に押しても弾ける）。
+  //   続けて弾けない間に押したものは保持しない（連打で弾けないように）。
   if (pressed && !k.parryCd) k.parryBuf = PARRY.buffer;
   // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
   if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; k.parryBuf = 0; }
@@ -220,7 +220,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
       // 振っている間に次を押せば、振り終えた所で次の段へつなぐ。
-      if (inp.attack) { k.comboQ = true; k.parryBuf = 0; } // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）。後から押した方が勝つ（覚えた構えは捨てる）
+      if (inp.attack) { k.comboQ = true; k.parryBuf = 0; } // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）。後から押した方が勝つ（保持した構えは捨てる）
       if (k.actionT >= BODY.attackEnd) { k.action = 'none'; k.comboGapT = COMBO_GAP; }
     } else if (k.action === 'dodge') {
       const f = 1 - k.actionT / BODY.dodgeTime;
@@ -234,7 +234,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44）。構え直しを連打しても続けては弾けない。
-  // 弾けるのは構えを押した瞬間（少し早く押した分は覚えておく）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
+  // 弾けるのは構えを押した瞬間（少し早く押した分は保持する）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
   //   押してすぐ離しても、弾ける間は弾く（構えた瞬間の盾で受ける）。
   const canGuard = k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
   k.blocking = inp.block && canGuard;
@@ -248,7 +248,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 攻撃。武器ごとの連撃（§44）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
-  // 構えを押している・押したのを覚えている・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
+  // 構えを押している・押したのを保持している・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
   const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;

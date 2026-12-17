@@ -1,6 +1,6 @@
-// 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測って覚える。
-// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、塊を焼き直す時に覚えた所を捨てる（forget）。
-// 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads が覚えた所を捨てる（地面の網だけを作り直す）。
+// 地面の見た目の高さ（world/cliffs.ts の CliffMap.lift）を、描くたびに測り直さないよう、粗いマスごとに測ってキャッシュする。
+// 描くだけに使う（歩く・当たるは平らなまま）。崖を片付けると高さが変わるので、チャンクを焼き直す時にキャッシュした所を捨てる（forget）。
+// 坂に物を建てた・取り払った時（土台。下）も高さが変わるので、setPads がキャッシュした所を捨てる（地面のメッシュだけを作り直す）。
 import { CLIFF_WALL as CLIFF_WALL_, type CliffMap, type CliffWall } from '../world/cliffs';
 import { valueNoise as valueNoise_ } from '../core/rng';
 import { pieceBase as pieceBase_ } from './pieces';
@@ -8,11 +8,11 @@ import { isGate as isGate_ } from '../game/buildings';
 import type { Building } from '../game/types';
 import type { Terrace } from '../world/world';
 
-/** 覚える一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
+/** キャッシュする一枚の広さ（ワールドの単位）と、その中で測る間隔。崖の壁（幅 6）が段々に見えないよう、細かく測る。 */
 const TILE = 64, STEP = 2, N = TILE / STEP + 1;
-/** 壁の覚え一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
+/** キャッシュする壁の一点あたりの数の個数（CliffWall の d, a, v, nx, ny, hard）。 */
 const WS = 6;
-// 地面の網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+// 地面のメッシュを作るループで使うので、ローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, pieceBase = pieceBase_, isGate = isGate_;
 /**
  * 坂に建てた物の土台（畑なら段畑）。物の下とまわりの PAD_MARGIN（戸口まで）を、その中のいちばん高い所の高さにならし、低い側へ下ろす。
@@ -20,7 +20,7 @@ const valueNoise = valueNoise_, CLIFF_WALL = CLIFF_WALL_, pieceBase = pieceBase_
  * （高い所と低い所の真ん中に合わせて高い側を削ると、削った側がカメラの手前に来た時、その縁で物の手前が隠れた）。
  * 下ろす所は、段の高い所ほど石積み、低い所ほど草の土手にする（高い段は土では支えられない）。土手と石積みの替わり目は場所ごとになだらかに揺らす。
  * 畑と墓地は、長く耕すうちに土がずれてできる段（リンチェット）なので、よほど高い段のほかは土手にする（PAD_STONE_FIELD）。
- * 石積みは幅 PAD_BANK の切り立った壁で、崖の壁と同じ網の作りで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD〜PAD_HARD + 1 を、土台の印にする）ため、
+ * 石積みは幅 PAD_BANK の切り立った壁で、崖の壁と同じメッシュで塗る（groundgl.ts。崖の岩の硬さ 0〜1 の外の PAD_HARD〜PAD_HARD + 1 を、土台を示す値にする）ため、
  * 幅は崖の壁の厚み（CLIFF_WALL）に合わせる。土手はそれより PAD_EARTH 倍まで広いなだらかな坂にする。
  * 定規で引いた四角に見えないよう、角を PAD_ROUND で丸め、縁を PAD_WOBBLE だけ場所ごとになだらかに出入りさせる。PAD_STEP より低い段は石を積まない。
  */
@@ -39,7 +39,7 @@ export const PAD_HARD = 2;
 
 /**
  * 台（World.terraces）の縁に地面から立つ物。土台を据えない：据えると台より低い土台になり、台の縁をその高さへ押さえて削る（padLift）。
- * 擁壁と大階段は地面から台の上まで積んだ絵で、台の縁の石積みを隠す。
+ * 擁壁と大階段は地面から台の上まで積んだモデルで、台の縁の石積みを隠す。
  */
 const AT_DECK_EDGE = new Set<Building['type']>(['sanctumwall', 'grandstair', 'colossus']);
 
@@ -49,7 +49,7 @@ export function padded(b: Building): boolean {
 }
 
 /**
- * 土台を据える物の印（かき混ぜた番号の和と、数）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
+ * 土台を据える物のキー（かき混ぜた番号の和と、数）。建物は足す・除く・建て始める（進み具合が 0 から上がる）ほかには、
  * 位置も大きさも変わらないので、これが変わらなければ padSpots の答えも変わらない（renderer.ts が毎フレーム見る）。
  */
 export function padsKey(list: readonly Building[]): number {
@@ -88,9 +88,9 @@ interface Pad { map: CliffMap; deck: boolean; raise: number; on: Pad | null; tal
 
 export class LiftField {
   private readonly tiles = new Map<number, Float32Array>();
-  /** 壁（CliffWall の d, a, v, nx, ny, hard を並べる）。描く網を作る時だけ使うので、別に覚える。 */
+  /** 壁（CliffWall の d, a, v, nx, ny, hard を並べる）。描くメッシュを作る時だけ使うので、別に保持する。 */
   private readonly walls = new Map<number, Float32Array>();
-  /** 一枚ごとの、覚えた点のいちばん高い所（at は点の間を直線でつなぐので、一枚の中の at はこれを超えない）。 */
+  /** 一枚ごとの、キャッシュした点のいちばん高い所（at は点の間を直線でつなぐので、一枚の中の at はこれを超えない）。 */
   private readonly tops = new Map<number, number>();
   private readonly cols: number;
   /** 土台（物の番号ごと）と、一枚ごとにかかる土台。 */
@@ -107,7 +107,7 @@ export class LiftField {
     for (const p of this.pads.values()) p.map = map;
   }
 
-  /** (x, y) の地面の高さ（覚えた点の間は直線でつなぐ）。 */
+  /** (x, y) の地面の高さ（キャッシュした点の間は直線でつなぐ）。 */
   at(x: number, y: number): number {
     if (x < 0) x = 0; else if (x > this.w) x = this.w;
     if (y < 0) y = 0; else if (y > this.h) y = this.h;
@@ -137,7 +137,7 @@ export class LiftField {
     return top;
   }
 
-  /** 測る間隔の点の上の高さ（x, y は STEP の倍数）。塊の網の頂点に使う。 */
+  /** 測る間隔の点の上の高さ（x, y は STEP の倍数）。チャンクのメッシュの頂点に使う。 */
   atGrid(x: number, y: number): number {
     if (x < 0) x = 0; else if (x > this.w) x = this.w;
     if (y < 0) y = 0; else if (y > this.h) y = this.h;
@@ -171,7 +171,7 @@ export class LiftField {
     return out;
   }
 
-  /** 覚えずに測る（網の点を壁の折れ目へ寄せた所の高さ）。 */
+  /** キャッシュせずに測る（メッシュの点を壁の折れ目へ寄せた所の高さ）。 */
   exact(x: number, y: number, wall?: CliffWall): number {
     const base = this.map.lift(x, y, wall);
     const list = this.padTiles.get(this.keyOf(x, y));
@@ -209,7 +209,7 @@ export class LiftField {
       p.on = on; p.level = NaN;
       if (!out.includes(p)) out.push(p);
     }
-    // ほかの土台のならす高さは崖だけで測るので、覚えた高さを捨てるだけで、測り直さない。
+    // ほかの土台のならす高さは崖だけで測るので、キャッシュした高さを捨てるだけで、測り直さない。
     for (const r of out) this.drop(r.x0, r.y0, r.x1, r.y1);
     return out.map((r) => ({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }));
   }
@@ -248,7 +248,7 @@ export class LiftField {
   }
 
   /**
-   * 範囲にかかる覚えた所と、範囲にかかる土台のならす高さを捨てる（崖を片付けた時）。
+   * 範囲にかかるキャッシュした所と、範囲にかかる土台のならす高さを捨てる（崖を片付けた時）。
    * 測り直す土台が範囲の外までかかっていれば、その所も捨て、高さの変わりうる範囲（範囲と土台を囲む四角）を返す。
    */
   forget(x0: number, y0: number, x1: number, y1: number): { x0: number; y0: number; x1: number; y1: number } {
@@ -491,7 +491,7 @@ function rampLen(step: number): number {
 
 const PN = { x: 0, y: 0 }, CAP: Cap = { q: null, h: 0, e: 0 };
 /**
- * 土台の石積みを、崖の壁と同じ形の覚え（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
+ * 土台の石積みを、崖の壁と同じ形式のキャッシュ（CliffWall）に入れる。崖の壁より石積みの内側に近ければ、石積みにする。
  * 土台が重なる所は、高さを決めた（いちばん高い）土台の石積みだけを塗り、低い物の裏で押さえた所は擁壁の石積みに塗る。
  * v は崖と同じく高い側が負。硬さには、PAD_HARD に石積みらしさを足して入れる（groundgl.ts が土手と石積みを塗り分ける）。
  */
@@ -518,7 +518,7 @@ function padWall(list: readonly Pad[], x: number, y: number, base: number, w: Cl
     if (step <= 0 || p.off) continue;
     const { m, W } = bankAt(p, x, y, step);
     if (e >= W + half) continue;
-    // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖の覚えの既定 v = CLIFF_RAMP のままだと、
+    // 土台の上の奥と、石を積まない低い段も、立ち具合 0 で v を入れておく（崖のキャッシュの既定 v = CLIFF_RAMP のままだと、
     // 石積みのそばの頂点との間で v が石積みの幅を横切って補われ、土台の上に石積みの線が出る）。
     const inner = e <= -PAD_BANK;
     const v = inner ? -2 * PAD_BANK : (e / W) * PAD_BANK - half, d = half - Math.abs(v);

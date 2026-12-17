@@ -1,4 +1,4 @@
-// 一つの模型を 16 の向きで並べて撮る（devshots.html の turn）。窓や屋根を直した時に、隠れる向き・崩れる向きがないかを一枚で見る。
+// 一つのモデルを 16 の向きで並べて撮る（devshots.html の turn）。窓や屋根を直した時に、隠れる向き・崩れる向きがないかを一枚で見る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/turn/。
 //   npm run shots:turn                       # 家のすべての型
 //   npm run shots:turn -- house 1            # 家の型 1 だけ（0,5 のように幾つでも）
@@ -17,7 +17,7 @@ const [model = 'house', v = 'all'] = args;
 const q = new URLSearchParams({ view: 'turn', model, v, ...(snow ? { snow } : {}), ...(k ? { k } : {}) });
 const b = await chromium.launch();
 const errs = [];
-// 拡大は絵の中で済ませているので、等倍で撮る。
+// 拡大は画像の中で済ませているので、等倍で撮る。
 const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
 p.on('pageerror', (e) => errs.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });

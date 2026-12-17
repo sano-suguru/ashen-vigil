@@ -431,7 +431,7 @@ describe('レビューで見つかった食い違い', () => {
     expect(m && f).toBeTruthy();
     for (const o of g.rOf(s)) if (o !== m && o !== f && o.spouseId == null) o.vow = true; // ほかの独り身は数えない
     f!.age = m!.age;
-    // 夜明けごとのくじなので、聖都の夜明けを何度も回す。
+    // 夜明けごとに乱数で決まるので、聖都の夜明けを何度も回す。
     for (let d = 0; d < 400 && m!.spouseId == null; d++) Holy.onDawn(g);
     expect(m!.spouseId).toBe(f!.id);
   });

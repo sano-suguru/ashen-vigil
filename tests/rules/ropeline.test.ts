@@ -1,10 +1,10 @@
-// 新しい柵の線にかかる畑の杭と縄の模型（設計書 §6。src/art/ropeline.ts）。
+// 新しい柵の線にかかる畑の杭と縄のモデル（設計書 §6。src/art/ropeline.ts）。
 import { describe, expect, it } from 'vitest';
 import { ropeLine, ropeLineVariant, ROPE_TIE } from '../../src/art/ropeline';
 import type { VoxelModel } from '../../src/render/voxel';
 import { Misses } from '../helpers/misses';
 
-describe('杭と縄の模型', () => {
+describe('杭と縄のモデル', () => {
   it('角の杭は辺の揃わなさのシードによらず同じ所・同じ高さに立ち、縄の端は次の辺の角の杭の結ぶ高さに着く', () => {
     const len = 112, PAD = 3, cy = 4;
     // 始めの角の杭の柱（2 × 2）と、その頭の高さ。

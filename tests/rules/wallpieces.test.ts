@@ -7,9 +7,9 @@ import type { Building } from '../../src/game/types';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { model as stackModel } from '../../src/render/stack';
 
-describe('切れの模型', () => {
-  test('切れを並べ直すと元の模型になり、継ぎ目ごとに一列だけ重なる（柵・石段と、透けて描く切れは重ねない）', () => {
-    // 切れごとに焼いた絵は画素の揃い方が違うので、重ねないと継ぎ目に隙間が透ける。
+describe('切れのモデル', () => {
+  test('切れを並べ直すと元のモデルになり、継ぎ目ごとに一列だけ重なる（柵・石段と、半透明で描く切れは重ねない）', () => {
+    // 切れごとに焼いた画像はピクセルの揃い方が違うので、重ねないと継ぎ目に隙間が透ける。
     for (const base of PIECE_BASES)
       for (const tight of [false, true])
         for (let v = 0; v < MODEL_VARIANTS[base]; v++) {
@@ -20,7 +20,7 @@ describe('切れの模型', () => {
             const m = buildModel('wallpiece', pieceVariant(base, v, n, p, tight)), [a, b] = pieceRange(base, n, p, tight);
             expect(a).toBe(p === 0 ? 0 : x0 - lap);
             expect([m.w, m.d, m.h]).toEqual([b - a, whole.d, whole.h]);
-            expect(m.ox).toBe(a); // 傷みの欠け方と模様を、元の模型のその所と揃える
+            expect(m.ox).toBe(a); // 傷みの欠け方と模様を、元のモデルのその所と揃える
             for (let z = 0; z < m.h; z++) for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++)
               expect(m.vox[m.idx(x, y, z)]).toBe(whole.vox[whole.idx(x + a, y, z)]);
             // 重ねた列は、等分した所から外へ一列だけ。
@@ -51,7 +51,7 @@ describe('切れの模型', () => {
       }
   });
 
-  test('切れの番号はどれも、元の模型の中の一切れになる', () => {
+  test('切れの番号はどれも、元のモデルの中の一切れになる', () => {
     const seen = new Set<number>();
     for (const base of PIECE_BASES)
       for (let v = 0; v < PIECE_LOOKS; v++)
@@ -62,7 +62,7 @@ describe('切れの模型', () => {
     expect(Math.max(...seen)).toBe(MODEL_VARIANTS.wallpiece - 1);
   });
 
-  test('雪は元の模型に積もらせてから切る（吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）', () => {
+  test('雪は元のモデルに積もらせてから切る（吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）', () => {
     for (const n of [2, 8]) {
       const whole = stackModel('stonewall', 1, 3);
       for (let p = 0; p < n; p++) {

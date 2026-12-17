@@ -1,5 +1,5 @@
-// 空を流れる雲の影（設計書 §24「空」）。雲そのものは描かず、地面に落ちる影だけを仕上げ（post.ts）でかける。
-// 模様は繰り返す小さな絵（二つの層）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
+// 空を流れる雲の影（設計書 §24「空」）。雲そのものは描かず、地面に落ちる影だけをポストプロセス（post.ts）でかける。
+// 模様は繰り返す小さなテクスチャ（二つのレイヤー）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
 // 雲の量は日ごとに変わる：晴れの日は雲ひとつない日もあり、そうでなければ少ない日が多く、多い日はまれ。
 // 春と夏の晴れは、日が高くなるにつれ雲が湧き、昼過ぎに最も多くなる。
 import type { Game } from '../game/game';
@@ -9,24 +9,24 @@ import { seasonOf, dayLen } from '../game/time';
 import { SQ } from './stack';
 import * as Wx from '../game/weather';
 
-/** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
+/** 模様のテクスチャの一辺（ピクセル）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
 export const CLOUD_TEX = 128;
 const SPAN = 1500, SPAN2 = SPAN * 0.61;
-/** 二枚の模様を重ねる割合（一枚目の分。二枚目は残り）。仕上げのシェーダーも同じ値を使う。 */
+/** 二枚の模様を重ねる割合（一枚目の分。二枚目は残り）。ポストプロセスのシェーダーも同じ値を使う。 */
 export const CLOUD_MIX = 0.68;
 /**
- * 影の縁の形。重ねた模様を切り目 ± CLOUD_SOFT でやわらかく切り（縮めた絵に入れる値）、引き伸ばして読んでから、
- * 変わり目を CLOUD_SHARP 倍に狭める（仕上げで縁だけを網点にするため）。仕上げのシェーダーと日の影の絵（sunMask）が同じ値を使う。
+ * 影の縁の形。重ねた模様を切り目 ± CLOUD_SOFT でやわらかく切り（縮めたテクスチャに入れる値）、引き伸ばして読んでから、
+ * 変わり目を CLOUD_SHARP 倍に狭める（ポストプロセスで縁だけを網点にするため）。ポストプロセスのシェーダーと日の影の画像（sunMask）が同じ値を使う。
  */
 export const CLOUD_SOFT = 0.05, CLOUD_SHARP = 4;
-/** 雲の影の絵（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
+/** 雲の影の画像（sunMask）を、画面のまわりにこの割合だけ広く作る（カメラが動いても、この分までは作り直さずにずらして使う）。 */
 const MASK_PAD = 0.1;
 /**
- * 雲の影の絵は、模様を粗い点で引き、その MASK_FINE 倍の細かさの点へ引き伸ばしてから縁を狭める（仕上げと同じ順）。
+ * 雲の影の画像は、模様を粗い点で引き、その MASK_FINE 倍の細かさの点へ引き伸ばしてから縁を狭める（ポストプロセスと同じ順）。
  * 狭めた縁は粗い点より細いので、粗い点のまま狭めると、引き伸ばした時に縁がぼやけてずれる。
  */
 const MASK_FINE = 4; // 偶数（細かい点の真ん中が粗い点の間にそろうように。sharpen）
-/** 透けぐあいだけを 255 にした黒い点を 32 ビットで書いた値（透けぐあいの位置は機械の並び順による）。 */
+/** アルファだけを 255 にした黒いピクセルを 32 ビットで書いた値（アルファの位置はバイトオーダーによる）。 */
 const ON = new Uint32Array(new Uint8Array([0, 0, 0, 255]).buffer)[0];
 /** やわらかく切った値がこれ以下なら、縁を狭めると 0、これ以上なら 1 になる。 */
 const SHARP_LO = 0.5 - 0.5 / CLOUD_SHARP, SHARP_HI = 0.5 + 0.5 / CLOUD_SHARP;
@@ -39,7 +39,7 @@ function layer2(ox: number, oy: number): [number, number] {
 }
 /** 雲が流れた量に対する、二枚の模様の流れの食い違い。 */
 const MIX_SPREAD = Math.hypot(LAYER2_ALONG - 1, LAYER2_ACROSS);
-/** 雲の影の絵と、画面への当て方。画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
+/** 雲の影の画像と、画面へのマッピング。画面の (x, y) は、画像の ((x − x0)·kx, (y − y0)·ky)。濃さは fade を掛ける。 */
 type MaskSlot = { data: Uint8ClampedArray; d32: Uint32Array };
 export type SunMask = { data: Uint8ClampedArray; width: number; height: number; version: number; x0: number; y0: number; kx: number; ky: number; fade: number };
 
@@ -84,7 +84,7 @@ export function windAngle(seed: number, day: number): number {
 }
 
 export interface CloudParams {
-  /** 画面（0..1、上が 0）から模様の絵の座標への写し（一枚目・二枚目）。 */
+  /** 画面（0..1、上が 0）から模様のテクスチャの座標への変換（一枚目・二枚目）。 */
   u: [number, number, number];
   v: [number, number, number];
   u2: [number, number, number];
@@ -128,7 +128,7 @@ export class Clouds {
   /** 前の step が、時が流れる間などで止まっていたか。 */
   private held = false;
   private started = false;
-  /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
+  /** ポストプロセスに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
 
   /** 雲の動き。画面に合わせて作った影の地図は覚えない。 */
@@ -186,20 +186,20 @@ export class Clouds {
   private drift(dt: number): void {
     // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
     this.shown = this.k * this.night * Math.min(1, this.cov / 0.1);
-    // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
+    // 模様は繰り返すので、変換を作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
     this.offX -= Math.cos(this.ang) * this.spd * dt;
     this.offY -= Math.sin(this.ang) * this.spd * dt;
   }
 
   /**
-   * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を縮めた絵の透けぐあいで返す（雲がなければ null）。
-   * 雲が日を遮る所では、物の影も消える。仕上げのシェーダーと同じ模様を、同じ写しと同じ縁の形（CLOUD_SOFT・CLOUD_SHARP）で CPU で求め、
+   * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を縮めた画像のアルファで返す（雲がなければ null）。
+   * 雲が日を遮る所では、物の影も消える。ポストプロセスのシェーダーと同じ模様を、同じ変換と同じ縁の形（CLOUD_SOFT・CLOUD_SHARP）で CPU で求め、
    * 地面の雲の影と同じ所・同じ幅で薄める。
-   * 画面の (x, y) は、絵の ((x − x0)·kx, (y − y0)·ky) の所。濃さには fade を掛けて使う（絵には入れない）。
+   * 画面の (x, y) は、画像の ((x − x0)·kx, (y − y0)·ky) の所。濃さには fade を掛けて使う（画像には入れない）。
    *
    * 毎フレーム作り直すと重いので、画面より MASK_PAD だけ広く作り、カメラと雲が動いた分は x0・y0 をずらして使い回す。
    * カメラが動いても二枚の模様は同じだけずれるが、雲が流れると二枚目は少し別の向きへ流れるので、二枚の重みで均した分だけずらし、
-   * 残る食い違いが粗い点の 5 分の 1 を超えないうちに作り直す（縁を狭めたので、食い違いが濃さの違いとして大きく出る。縦は SQ だけ縮んで写るが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時（縁を狭めた分だけ、雲の量はわずかに変わっても）と、ずらしが余白を超えた時も作り直す。
+   * 残る食い違いが粗い点の 5 分の 1 を超えないうちに作り直す（縁を狭めたので、食い違いが濃さの違いとして大きく出る。縦は SQ だけ縮んで投影されるが、横と同じに見積もる）。向き・寄せ・画面の大きさ・雲の量が変わった時（縁を狭めた分だけ、雲の量はわずかに変わっても）と、ずらしが余白を超えた時も作り直す。
    */
   sunMask(cam: Camera, W: number, H: number): SunMask | null {
     if (this.shown <= 0.002) { this.maskOn = false; return null; }
@@ -208,7 +208,7 @@ export class Clouds {
     const [o2x, o2y] = layer2(this.offX, this.offY);
     const ex = cam.x + mix * this.offX + (1 - mix) * o2x, ey = cam.y + mix * this.offY + (1 - mix) * o2y;
     const cut = coverCut(this.cov);
-    // 雲は画面より大きな形なので、細かさは画面の大きさ（と画素の細かさ）によらず、長い辺 160 点ほどで足りる。
+    // 雲は画面より大きな形なので、細かさは画面の大きさ（とピクセルの細かさ）によらず、長い辺 160 点ほどで足りる。
     const sc = Math.min(1 / 8, 160 / Math.max(W, H));
     const mk = this.mask;
     mk.fade = Math.min(1, this.shown / 0.3);
@@ -228,14 +228,14 @@ export class Clouds {
       // 回している・寄せている間は毎フレーム作り直すので、余白を付けない（付けると作る点が 1.6 倍ほどになる）。
       const M = turning ? 0 : Math.ceil(Math.max(W, H) * MASK_PAD);
       const p = this.params(cam, W, H);
-      // 粗い点は、模様に貼り付けた格子に置く（1 点 st 画素。均した位置の写る所 ax・ay が格子の上に来る）。作り直しても同じ所を引くので、
-      // 使い回した絵と作り直した絵は、二枚の模様の食い違いの分しか変わらない（格子が毎回ずれると、狭めた縁が作り直しのたびに揺れる）。
+      // 粗い点は、模様に貼り付けた格子に置く（1 点 st ピクセル。均した位置が投影される所 ax・ay が格子の上に来る）。作り直しても同じ所を引くので、
+      // 使い回した画像と作り直した画像は、二枚の模様の食い違いの分しか変わらない（格子が毎回ずれると、狭めた縁が作り直しのたびに揺れる）。
       const st = 1 / sc, ax = -(ex * c - ey * s) * z, ay = -(ex * s + ey * c) * z * SQ;
       const gx = -M - mod(-M - ax, st), gy = -M - mod(-M - ay, st);
-      // 模様を引くのは重いので、粗い点 cw×ch で、やわらかく切った値（仕上げの縮めた空の絵と同じ値）を求める。格子がずれる分、1 点多く取る。
+      // 模様を引くのは重いので、粗い点 cw×ch で、やわらかく切った値（ポストプロセスの縮めた空のテクスチャと同じ値）を求める。格子がずれる分、1 点多く取る。
       const cw = Math.ceil((W + 2 * M) * sc) + 1, ch = Math.ceil((H + 2 * M) * sc) + 1;
       const w = cw * MASK_FINE, h = ch * MASK_FINE;
-      // 余白の有る無しで絵の大きさが変わるので、入れ物を分けておく（回し始めと止まった時に作り直さない）。
+      // 余白の有る無しで画像の大きさが変わるので、バッファを分けておく（回し始めと止まった時に作り直さない）。
       const key = turning ? 'maskBare' : 'maskPadded';
       let slot = this[key];
       if (!slot || slot.data.length !== w * h * 4) {
@@ -245,7 +245,7 @@ export class Clouds {
       this.maskImg = slot;
       const coarse = this.maskCoarse.length >= cw * ch ? this.maskCoarse : (this.maskCoarse = new Float32Array(cw * ch));
       const tex = texData(), lo = cut - CLOUD_SOFT, inv = 1 / (2 * CLOUD_SOFT);
-      // 粗い点 (x, y) の真ん中が写る、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
+      // 粗い点 (x, y) の真ん中が投影される、画面の上の割合（0..1 が画面。余白の分だけ外へはみ出す）。
       const ux = st / W, uy = st / H, bx = gx / W, by = gy / H;
       for (let y = 0; y < ch; y++) {
         const sy = by + (y + 0.5) * uy;
@@ -292,7 +292,7 @@ export class Clouds {
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) if (src[cy * cw + cx] > SHARP_LO) return true;
     return false;
   }
-  /** 絵の入れ物。d32 は img の点を 32 ビットずつ書くための見方。 */
+  /** 画像のバッファ。d32 は img のピクセルを 32 ビットずつ書くためのビュー。 */
   private maskBare: MaskSlot | null = null;
   private maskPadded: MaskSlot | null = null;
   private maskImg: MaskSlot | null = null;
@@ -300,15 +300,15 @@ export class Clouds {
   private maskCoarse = new Float32Array(0);
   private maskCW = 0;
   private maskCH = 0;
-  /** 最後に作った絵の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（画素）。 */
+  /** 最後に作った画像の、作った時の様子（使い回せるかを見る）。M は画面のまわりに付けた余白（ピクセル）。 */
   private maskAt: { W: number; H: number; M: number; gx: number; gy: number; angle: number; zoom: number; cut: number; ex: number; ey: number; offX: number; offY: number } | null = null;
-  /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が絵を返したか。 */
+  /** sunMask が返す物（毎フレーム中身を書き換えて使い回す）。maskOn は最後の sunMask が画像を返したか。 */
   private mask: SunMask = { data: new Uint8ClampedArray(0), width: 0, height: 0, version: 0, x0: 0, y0: 0, kx: 1, ky: 1, fade: 0 };
   private maskOn = false;
-  /** 雲の影の絵を作った数（使い回しの試しが数える）。 */
+  /** 雲の影の画像を作った数（使い回しのテストが数える）。 */
   private maskBuilds = 0;
 
-  /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
+  /** いまのカメラ（zoom は画面のピクセルあたり）で、ポストプロセスに渡す変換を作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {
     const c = Math.cos(cam.angle), s = Math.sin(cam.angle), z = cam.zoom;
     const ax = W / z, ay = H / (z * SQ);
@@ -326,12 +326,12 @@ export class Clouds {
 }
 
 let texCache: Uint8Array | null = null;
-/** 模様の絵（一度だけ作る）。仕上げのテクスチャと CPU の雲の影の両方がこれを使い、ずれないようにする。 */
+/** 模様の画像（一度だけ作る）。ポストプロセスのテクスチャと CPU の雲の影の両方がこれを使い、ずれないようにする。 */
 export function texData(): Uint8Array {
   return (texCache ??= cloudTexture());
 }
 
-/** 模様の絵の一つの色（ch）を、繰り返しで、なめらかに読む（WebGL の LINEAR・REPEAT と同じ）。0..1。 */
+/** 模様の画像の一つのチャンネル（ch）を、繰り返しで、なめらかに読む（WebGL の LINEAR・REPEAT と同じ）。0..1。 */
 function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
   const N = CLOUD_TEX;
   const x = u * N - 0.5, y = v * N - 0.5;
@@ -344,8 +344,8 @@ function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
 }
 
 /**
- * やわらかく切った粗い点 src（sw×sh）を、細かい点 dst（RGBA。dw×dh、粗い点の MASK_FINE 倍）の透けぐあいへ、
- * なめらかに引き伸ばしてから変わり目を CLOUD_SHARP 倍に狭めて書く（仕上げで縮めた空の絵を読んでから狭めるのと同じ）。
+ * やわらかく切った粗い点 src（sw×sh）を、細かい点 dst（RGBA。dw×dh、粗い点の MASK_FINE 倍）のアルファへ、
+ * なめらかに引き伸ばしてから変わり目を CLOUD_SHARP 倍に狭めて書く（ポストプロセスで縮めた空のテクスチャを読んでから狭めるのと同じ）。
  * 粗い点の四隅がどれも狭めた変わり目の外にあるます目（雲の影のほとんど）は、引き伸ばさずに続けて塗る。
  */
 function sharpen(src: Float32Array, sw: number, sh: number, dst: Uint8ClampedArray, d32: Uint32Array, dw: number, dh: number): void {
@@ -422,7 +422,7 @@ function hash01(seed: number, day: number, salt: number): number {
 }
 
 /**
- * 模様の絵：つなぎ目なく繰り返す、なめらかなノイズを重ねた雲の形。R が一枚目、G が二枚目。
+ * 模様の画像：つなぎ目なく繰り返す、なめらかなノイズを重ねた雲の形。R が一枚目、G が二枚目。
  * 値は大きさの順位に置き直して 0..1 に均す（重ねた後の切り目は coverCut で求める）。シードは決まっている（どの世界でも同じ模様で、流れ方が違う）。
  */
 export function cloudTexture(): Uint8Array {

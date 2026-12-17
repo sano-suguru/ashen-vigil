@@ -4,13 +4,13 @@
 // 面の全体ではなく区切りごとに組み、区切りごとに高さが違う（輪郭を箱にしない）。地面から斜めに支える丸太を添え、はしごで登る。
 // 大きな建物には、石を吊り上げる滑車を立てる。組むのはカメラから見える二面だけ（どの二面かは描画側が選ぶ）。
 // 家は足場を組まず、はしごだけを立てかける。
-// 1 ボクセル = ワールドの 1 単位（人物のドット 1 つ）。足元の基準点は模型の中心で、建物の体（壁）の中心に置く。
+// 1 ボクセル = ワールドの 1 単位（人物のドット 1 つ）。足元の基準点はモデルの中心で、建物の体（壁）の中心に置く。
 
 import { VoxelModel, hash3, pick, shade } from '../render/voxel';
 
 /** 柱の列が壁から離れる長さ。 */
 const OUT = 4;
-/** 模型の外周の余白（腕木の先・はしごと支えの根元・滑車の腕が出る分）。 */
+/** モデルの外周の余白（腕木の先・はしごと支えの根元・滑車の腕が出る分）。 */
 const PAD = OUT + 18;
 /** 足場が壁から外へ張り出す長さ（支えの丸太とはしごの根元・滑車の籠まで）。描画側は、脇に積む物をこの外に置く。 */
 export const SCAFFOLD_REACH = PAD;
@@ -46,7 +46,7 @@ export interface ScaffoldSpec {
   seed: number;
 }
 
-/** 模型の種類の番号に詰める（stack.ts は名前と番号で模型を持つ）。 */
+/** モデルの種類の番号に詰める（stack.ts は名前と番号でモデルを持つ）。 */
 export function scaffoldVariant(s: ScaffoldSpec): number {
   const c = (n: number, max: number) => Math.max(1, Math.min(max, Math.ceil(n)));
   let v = c(s.hw, 127);
@@ -85,7 +85,7 @@ export function scaffold(variant: number): VoxelModel {
     { nx: -1, ny: 0, tx: 0, ty: -1, off: s.hw, half: s.hd },
   ];
   type Face = (typeof faces)[number];
-  /** 面 f の、沿って a・外へ o の所の模型の座標。 */
+  /** 面 f の、沿って a・外へ o の所のモデルの座標。 */
   const P = (f: Face, a: number, o: number): [number, number] => [cx + f.nx * (f.off + o) + f.tx * a, cy + f.ny * (f.off + o) + f.ty * a];
   const put = (f: Face, a: number, o: number, z: number, col: number) => { const [x, y] = P(f, a, o); m.put(x, y, z, col); };
   /** 面 f の二点を結ぶ細い棒（1 ボクセル）。 */

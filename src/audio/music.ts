@@ -1,13 +1,13 @@
 // 音楽（設計書 §35）。ほとんど鳴らない音楽：時刻だけで性格を変え、一節鳴らしたら長く黙る。
 // 旋律の楽器（ハープ・テナーリコーダー・チェロ・ヴィオラ・ルネサンスオルガン）だけ CC0 の短い録音を使い（src/assets/music/LICENSE.md）、
-// 夕暮れの低いドローンは発振器で作る。夜の重いうねりは世界の層なので audio.ts の環境音の側にある。
-// 節回しのくじは音の側なので Math.random でよい（CLAUDE.md）。
+// 夕暮れの低いドローンは発振器で作る。夜の重いうねりは世界のレイヤーなので audio.ts の環境音の側にある。
+// 節回しの乱数は音の側なので Math.random でよい（AGENTS.md）。
 
 const SAMPLE_URLS = import.meta.glob('../assets/music/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 /** 鳴らす楽器。録音の組（強さ・奏法の違い）は note() が選ぶ。pizz はチェロのピチカート。 */
 type Ins = 'harp' | 'recorder' | 'cello' | 'pizz' | 'viola' | 'organ';
-/** 録音の組（ファイル名の頭）。harpF は強く弾いたハープ、recorderV はビブラートを付けて伸ばしたリコーダー。 */
+/** 録音の組（ファイル名の先頭）。harpF は強く弾いたハープ、recorderV はビブラートを付けて伸ばしたリコーダー。 */
 const SETS = ['harp', 'harpF', 'recorder', 'recorderV', 'cello', 'celloP', 'viola', 'organ'] as const;
 type SetName = (typeof SETS)[number];
 export type Note = [number | null, number]; // [MIDI の音（null は休み）, 拍]
@@ -144,7 +144,7 @@ function stepIn(m: number, dir: 1 | -1, mode: number[]): number {
 }
 
 /**
- * 行の変奏（同じ行でも鳴らすたびに少し違う）。くじで 0〜2 個を選ぶ：
+ * 行の変奏（同じ行でも鳴らすたびに少し違う）。ランダムに 0〜2 個を選ぶ：
  * 付点（1・1 を 1.5・0.5 に）・長い音の終わりの回り音・三度の跳躍を経過音で埋める・最後の音を長く伸ばす。
  * 拍の合計は最後を伸ばした時だけ変わる。最後の音（行の終わりの音）の高さは変えない。旋法の外の音は足さない。
  */
@@ -202,9 +202,9 @@ export interface MusicState {
 export class Music {
   private readonly bus: GainNode; // 鳴らすかどうかのフェード
   private readonly vol: GainNode; // 音楽の音量（設定）
-  private readonly wet: GainNode; // 残響へ送る口。音量の後ろに置き、消した音が残響だけ鳴り続けないようにする
+  private readonly wet: GainNode; // 残響へのセンド。音量の後ろに置き、消した音が残響だけ鳴り続けないようにする
   private readonly duskDrone: GainNode;
-  /** 今鳴っている節の層。主人公の死では、鳴っている節をここで断ち切る。 */
+  /** 今鳴っている節のレイヤー。主人公の死では、鳴っている節をここで断ち切る。 */
   private layer: GainNode;
   /** 人生の出来事の、鳴らすのを待っている知らせ（前の一節が終わるまで待つ。死だけは待たない）。 */
   private pending: Array<'lament' | 'heir'> = [];
@@ -274,14 +274,14 @@ export class Music {
     void this.load();
   }
 
-  /** 旋律の三つの楽器（はじめに読む組）を読み終えた時に解ける。読めなかった時も解ける。 */
+  /** 旋律の三つの楽器（はじめに読む組）を読み終えた時に resolve する。読めなかった時も resolve する。 */
   private firstDone!: () => void;
   readonly firstLoaded = new Promise<void>((r) => { this.firstDone = r; });
 
   private newLayer(): GainNode {
     const l = this.ctx.createGain();
     l.connect(this.bus);
-    // 残響は節の層の後ろから送る（断ち切った節が残響だけ鳴り続けないように）。
+    // 残響は節のレイヤーの後ろから送る（断ち切った節が残響だけ鳴り続けないように）。
     const w = this.ctx.createGain();
     w.gain.value = 0.42;
     l.connect(w);
@@ -289,7 +289,7 @@ export class Music {
     return l;
   }
 
-  /** 鳴っている節を短く消して、新しい層に替える。 */
+  /** 鳴っている節を短く消して、新しいレイヤーに替える。 */
   private cutLayer(tau = 0.12): void {
     const old = this.layer, t = this.ctx.currentTime;
     old.gain.setTargetAtTime(0, t, tau);
@@ -632,7 +632,7 @@ export class Music {
   /**
    * 録音の一番近い音を、再生の速さで高さを合わせて鳴らす。録音の組は楽器と強さ・長さで選ぶ：
    * ハープは強い節（strong）を強く弾いた録音に、リコーダーは長い音をビブラートを付けた録音にする。
-   * 同じ音を弾き直した録音があればくじで選び、高さもごくわずかに揺らす（同じ音が同じに聞こえないように）。
+   * 同じ音を弾き直した録音があればランダムに選び、高さもごくわずかに揺らす（同じ音が同じに聞こえないように）。
    * 組が読めていなければ、同じ楽器の別の組で鳴らす（大きさは P の倍率の違いで少しずれる）。
    */
   private note(ins: Ins, t: number, m: number, dur: number, vel: number, pan: number, strong = vel >= 0.6): void {

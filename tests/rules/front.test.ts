@@ -51,7 +51,7 @@ describe('屍者と波（§44）', () => {
     const g = newGame();
     const s = g.home;
     jumpToDusk(g);
-    // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（シードのくじで小さな夜や、湧く場所のない夜にならないように）。
+    // 夜襲の乱数に任せず、十分な強さの夜襲をこちらで置く（シードの乱数で小さな夜や、湧く場所のない夜にならないように）。
     g.undead.length = 0;
     s.raid = { budget: 24, spawned: 0, size: 'normal' };
     run(g, 12); // 一つ目の波は夕暮れから少し後
@@ -98,7 +98,7 @@ describe('屍者と波（§44）', () => {
     const all = UndeadSys.raidSites(g, s);
     const ang = (o: { x: number; y: number }) => Math.atan2(o.y - s.y, o.x - s.x);
     const apart = (a: (typeof all)[number], b: (typeof all)[number]) => Math.abs(Math.atan2(Math.sin(ang(a) - ang(b)), Math.cos(ang(a) - ang(b)))) >= UndeadSys.WAVE.apart;
-    // 本隊 A と別働隊 B を覚えた夜に、A が浄化されて本隊が B に選び直された形を作る。
+    // 本隊 A と別働隊 B を記録した夜に、A が浄化されて本隊が B に選び直された形を作る。
     const B = all.find((b) => all.some((a) => a !== b && apart(a, b)))!;
     const A = all.find((a) => a !== B && apart(a, B))!;
     try {

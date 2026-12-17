@@ -21,7 +21,7 @@ import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
 import { sourceTell, markSource as markSource_, litByShape as litByShape_ } from './world/source';
-const markSource = markSource_, litByShape = litByShape_; // 調べる物を探す繰り返しで呼ぶので、手元に写す
+const markSource = markSource_, litByShape = litByShape_; // 調べる物を探すループで呼ぶので、ローカル変数にコピーする
 import { settlementAt } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
@@ -206,10 +206,10 @@ function findTargetInner(g: Game): Target | null {
     const p = g.world.props[i];
     if ((p.kind !== 'landmark' && p.kind !== 'townmark') || p.hidden || Math.abs(p.x - k.x) > 140 || Math.abs(p.y - k.y) > 140) continue;
     const s = g.world.sites.find((o) => dist(o.x, o.y, p.x, p.y) < o.r);
-    // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁は模型の形で見る。
+    // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁はモデルの形で見る。
     const big = !!s && p.kind === 'landmark' && g.world.markIndex(s) === i;
     if (dist(k.x, k.y, p.x, p.y) > p.r + 22 && !(big && g.world.nearProp(i, k.x, k.y, 22))) continue;
-    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§59）。
+    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つのウィンドウで読む（§59）。
     if (s && markSource(s) && p.kind === 'landmark') return { kind: 'altar', s };
     if (s) return { kind: 'place', s, x: p.x, y: p.y };
   }
@@ -287,7 +287,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
   if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` };
   if (t.kind === 'altar') {
-    // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じ窓で読むので）。崩れた大橋は、案内を目印の上に出す。
+    // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じウィンドウで読むので）。崩れた大橋は、案内を目印の上に出す。
     const mk = markSource(t.s);
     return { x: mk ? t.s.x : t.s.sourceX, y: mk ? t.s.y : t.s.sourceY, z: mk ? 40 : 30, text: mk ? `F：${t.s.name}を調べる` : t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.sourceUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   }

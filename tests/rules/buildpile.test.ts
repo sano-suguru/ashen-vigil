@@ -1,4 +1,4 @@
-// 建てている建物の脇の、資材の山の模型（設計書 §33 普請の見た目。src/art/buildpile.ts）。
+// 建てている建物の脇の、資材の山のモデル（設計書 §33 普請の見た目。src/art/buildpile.ts）。
 import { describe, expect, it } from 'vitest';
 import { buildPile, buildPileVariant, BUILD_PILE_VARIANTS, PILE_LOGS, PILE_STONES, PILE_SEEDS } from '../../src/art/buildpile';
 import type { VoxelModel } from '../../src/render/voxel';
@@ -8,14 +8,14 @@ const filled = (m: VoxelModel) => {
   for (let i = 0; i < m.vox.length; i++) if (m.vox[i]) s.add(i);
   return s;
 };
-/** 丸太の側（模型の西）と石の側（東）の、埋まったボクセルの数。 */
+/** 丸太の側（モデルの西）と石の側（東）の、埋まったボクセルの数。 */
 const sides = (m: VoxelModel) => {
   let logs = 0, stones = 0;
   for (let z = 0; z < m.h; z++) for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) if (m.get(x, y, z)) (x < 18 ? logs++ : stones++);
   return { logs, stones };
 };
 
-describe('資材の山の模型', () => {
+describe('資材の山のモデル', () => {
   it('番号は丸太・石・シードのどの組でも重ならず、範囲に収まる', () => {
     const seen = new Set<number>();
     for (let l = 0; l <= PILE_LOGS; l++) for (let s = 0; s <= PILE_STONES; s++) for (let k = 0; k < PILE_SEEDS; k++) seen.add(buildPileVariant(l, s, k));

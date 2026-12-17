@@ -38,7 +38,7 @@ const BY_JOB = 0.55;
 
 /**
  * 家を新しく興す人の家の名。仕事か土地から選び、同じ集落に暮らす人の家の名とはなるべく重ねない。
- * 世界の成り行き（g.rng）を変えないよう、その人の ID から作るくじで決める。
+ * 世界の成り行き（g.rng）を変えないよう、その人の ID から作る乱数で決める。
  */
 export function newHouse(g: Game, r: Resident): string {
   const rng = new Rng((g.world.seed ^ Math.imul(r.id + 1, 0x9e3779b1)) >>> 0);

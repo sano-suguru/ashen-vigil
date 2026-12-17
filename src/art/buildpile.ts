@@ -1,8 +1,8 @@
 // 建てている建物の戸口の脇に積む、運び込んだ資材の山のボクセルモデル（設計書 §33 普請の見た目）：丸太の山と、切った石の山。
-// 画面に四角を塗って描くと、光も影も厚みもなく、地面に札を貼ったように見えた。足場と同じく模型にして、建物と同じ向きに回し、影を落とす。
-// 建て進むほど使って減るので、丸太と石の数ごとに模型を作る。使うのは上に積んだ物から（下から積んだ順の、後ろの物から消える）。
+// 画面に四角を塗って描くと、光も影も厚みもなく、地面に札を貼ったように見えた。足場と同じくモデルにして、建物と同じ向きに回し、影を落とす。
+// 建て進むほど使って減るので、丸太と石の数ごとにモデルを作る。使うのは上に積んだ物から（下から積んだ順の、後ろの物から消える）。
 // 丸太は一人が同じ林から切って運ぶので、太さはほぼ揃い、長さと端の揃い方だけ一本ずつ少し違う。石は切り出した塊で、大きさが少しずつ違う。
-// 1 ボクセル = ワールドの 1 単位。丸太は x の向きに寝かせ、石の山は丸太の東に置く。足元の基準点は模型の中心。
+// 1 ボクセル = ワールドの 1 単位。丸太は x の向きに寝かせ、石の山は丸太の東に置く。足元の基準点はモデルの中心。
 
 import { VoxelModel, hash3, pick, shade } from '../render/voxel';
 import { C, jit, mix } from './models';
@@ -11,7 +11,7 @@ import { C, jit, mix } from './models';
 export const PILE_LOGS = 5, PILE_STONES = 4, PILE_SEEDS = 8;
 export const BUILD_PILE_VARIANTS = (PILE_LOGS + 1) * (PILE_STONES + 1) * PILE_SEEDS;
 
-/** 模型の種類の番号に詰める。 */
+/** モデルの種類の番号に詰める。 */
 export function buildPileVariant(logs: number, stones: number, seed: number): number {
   const l = Math.max(0, Math.min(PILE_LOGS, logs)), s = Math.max(0, Math.min(PILE_STONES, stones));
   return (l * (PILE_STONES + 1) + s) * PILE_SEEDS + (seed & (PILE_SEEDS - 1));
@@ -23,7 +23,7 @@ const BARK = [0x5a4632, 0x52402e, 0x634d37, 0x4b3b2b];
 const END = 0x857050, END_RING = 0x6f5b40, END_CORE = 0x5e4b34;
 
 const W = 28, D = 12, H = 9;
-/** 山の長さと奥行き（模型の x と y の長さ）。描画側が、山を足場や隣の建物から離すのに使う。 */
+/** 山の長さと奥行き（モデルの x と y の長さ）。描画側が、山を足場や隣の建物から離すのに使う。 */
 export const PILE_LENGTH = W, PILE_DEPTH = D;
 /** 丸太の半径と、下の段の丸太の y（真ん中・奥・手前の順に積む）。 */
 const R = 1.5;

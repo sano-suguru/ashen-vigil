@@ -508,7 +508,7 @@ function granary(): VoxelModel {
   for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) m.box(x, y, floor, x, y, eave, frame);
   // 壁：中は空のまま。戸口（+y の壁の真ん中）は抜け、中の奥の壁と床は影で暗い。
   const dx0 = 12, dx1 = 17, dtop = floor + 8;
-  // 前後の壁は二つの厚み（一つだと、1 単位を 1 画素で焼く時に、前後に縮めた行から落ちて壁が消える）。
+  // 前後の壁は二つの厚み（一つだと、1 単位を 1 ピクセルで焼く時に、前後に縮めた行から落ちて壁が消える）。
   for (let z = floor + 1; z < eave; z++) {
     for (let x = x0 + 1; x < x1; x++) {
       m.put(x, y0, z, board(x, y0, z)); m.put(x, y0 + 1, z, board(x, y0 + 1, z));
@@ -569,7 +569,7 @@ function bellFrame(): VoxelModel {
       }
   }
   // 綱：鐘の内から真っすぐ地へ垂れ、端は前へ這って擦り切れる。
-  // 綱は二つの太さ（一つだと、1 単位を 1 画素で焼く時に落ちて見えなくなる）。
+  // 綱は二つの太さ（一つだと、1 単位を 1 ピクセルで焼く時に落ちて見えなくなる）。
   for (let z = 0; z <= 16; z++) for (const [x, y] of [[cx, cy], [cx - 1, cy], [cx, cy - 1], [cx - 1, cy - 1]]) m.put(x, y, z, jit(C.rope, x, y, z, 0.08));
   for (let y = cy; y <= cy + 7; y++) for (const x of [cx - 1, cx]) m.put(x + ((y >> 1) % 2), y, 0, jit(C.rope, x, y, 0, 0.1));
   return m;
@@ -590,8 +590,8 @@ function barredHut(): VoxelModel {
   const x0 = 2, x1 = 35, y0 = 3, y1 = 36, dx0 = 16, dx1 = 21, wall = HUT_WALL_Z;
   // 土の床。
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.put(x, y, 0, jit(pick(C.soil, x, y, s + 3), x, y, 0, 0.08));
-  // 膝より高い石壁（上の縁は不揃い。膝より高い物は通れない：設計書 §31「絵とマス」）。戸口だけ抜く。
-  // 壁は二つの厚みにする（一つだと、1 単位を 1 画素で焼く時に、縮めた行から落ちて壁が消える）。
+  // 膝より高い石壁（上の縁は不揃い。膝より高い物は通れない：設計書 §31「見た目とマス」）。戸口だけ抜く。
+  // 壁は二つの厚みにする（一つだと、1 単位を 1 ピクセルで焼く時に、縮めた行から落ちて壁が消える）。
   for (let x = x0; x <= x1; x++)
     for (const [y, yi] of [[y0, y0 + 1], [y1, y1 - 1]]) {
       const top = wall + Math.floor(hh(x >> 1, y, 0, s) * 2.5);
@@ -612,7 +612,7 @@ function barredHut(): VoxelModel {
   // 内から渡した閂と、押し当てた長持。
   m.box(dx0 - 2, y1 - 2, 5, dx1 + 2, y1 - 2, 5, dark);
   m.box(dx0 - 1, y1 - 6, 1, dx1 + 1, y1 - 3, 4, (x, y, z) => (z === 4 || x === dx0 - 1 || x === dx1 + 1 ? dark(x, y, z) : plank(x, y, z)));
-  // 寝床（木の枠に藁）。家の真ん中に置く（描く側が骸の絵を家の内の形で切って重ねるので、壁ぎわだと骸が壁に隠れる）。
+  // 寝床（木の枠に藁）。家の真ん中に置く（描く側が骸の画像を家の内の形で切って重ねるので、壁ぎわだと骸が壁に隠れる）。
   m.box(6, 17, 1, 32, 23, 2, dark);
   m.box(7, 18, 3, 31, 22, 3, (x, y, z) => jit(pick(C.thatch, x, y, s + 4), x, y, z, 0.08));
   // 隅の冷えた炉。
@@ -625,7 +625,7 @@ function barredHut(): VoxelModel {
 }
 /** 閉ざした家の壁のいちばん低い高さ（膝より高く）。描く側は、寝床の骸をこの高さの家の内の形で切る。 */
 export const HUT_WALL_Z = 11;
-/** 閉ざした家の内（壁の内側）の半ばの広さ（模型の真ん中から、横と前後）。 */
+/** 閉ざした家の内（壁の内側）の半ばの広さ（モデルの真ん中から、横と前後）。 */
 export const HUT_IN_U = 15, HUT_IN_V = 15;
 
 /** 燻る灰の床：灰色の灰に炭のかけらが混じり、ところどころ残り火が赤く覗く。縁は焦げた土。 */

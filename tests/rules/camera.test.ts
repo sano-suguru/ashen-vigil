@@ -29,7 +29,7 @@ describe('寄せ具合', () => {
     expect(knightOnScreen(cam) / 900).toBeCloseTo(0.12, 5);
   });
 
-  test('窓の大きさが変わっても、騎士の見える割合は変わらない', () => {
+  test('ウィンドウの大きさが変わっても、騎士の見える割合は変わらない', () => {
     for (const h of [540, 900, 1300]) {
       const cam = new Camera();
       cam.fit(h);
@@ -48,7 +48,7 @@ describe('寄せ具合', () => {
     expect(knightOnScreen(cam) / 900).toBeCloseTo(FRAME_MAX, 5);
   });
 
-  test('寄せ・引きした割合は、窓の大きさを変えても保たれる', () => {
+  test('寄せ・引きした割合は、ウィンドウの大きさを変えても保たれる', () => {
     const cam = new Camera();
     cam.fit(900);
     cam.zoomBy(-2, 900);
@@ -150,7 +150,7 @@ test('足元より高い所（橋の床の上など）から測ると、台に�
   expect(n).toBeGreaterThan(20);
 });
 
-test('画面に写る地面の点は、どれも見えている範囲（viewRect）の中にある（持ち上がった地面・低い地面・どの向きでも）', () => {
+test('画面に映る地面の点は、どれも見えている範囲（viewRect）の中にある（持ち上がった地面・低い地面・どの向きでも）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
   const cam = new Camera();
@@ -159,7 +159,7 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   cam.ground = (x, y) => lift.at(x, y);
   cam.liftMax = CLIFF_LIFT_MAX;
   let n = 0, high = 0;
-  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  // 点ごとに expect を呼ばず、失敗した点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
   const bad = new Misses();
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   for (let k = 0; k < 24; k++) {
@@ -168,7 +168,7 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
       cam.angle = angle;
       cam.x = o.x; cam.y = o.y; cam.gz = lift.at(o.x, o.y);
       const v = cam.viewRect(0);
-      // 地面の点を広く取り、画面に写るものだけ確かめる。
+      // 地面の点を広く取り、画面に映るものだけ確かめる。
       for (let dy = -700; dy <= 700; dy += 9)
         for (let dx = -700; dx <= 700; dx += 9) {
           const x = o.x + dx, y = o.y + dy, s = cam.toScreen(x, y);
@@ -184,7 +184,7 @@ test('画面に写る地面の点は、どれも見えている範囲（viewRect
   expect(high).toBeGreaterThan(1000);
 });
 
-test('カメラは目当てに近づき切ると、目当てに合って止まる（止まった画面で、画面の位置で覚えた絵を描き直さない）', () => {
+test('カメラは目当てに近づき切ると、目当てに合って止まる（止まった画面で、画面の位置でキャッシュした画像を描き直さない）', () => {
   const cam = new Camera();
   cam.x = 100; cam.y = 200;
   let n = 0;
@@ -194,7 +194,7 @@ test('カメラは目当てに近づき切ると、目当てに合って止ま�
   expect(n).toBeLessThan(150);
 });
 
-test('崖の日の影を写す四角（liftedBox）は、影のある地面を持ち上げて写した所をすべて囲む（どの向きでも）', () => {
+test('崖の日の影を描く画面の四角（liftedBox）は、影のある地面を持ち上げて投影した所をすべて囲む（どの向きでも）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
   const cam = new Camera();
@@ -204,11 +204,11 @@ test('崖の日の影を写す四角（liftedBox）は、影のある地面を�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, high = 0;
-  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  // 点ごとに expect を呼ばず、失敗した点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
   const bad = new Misses();
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
-    // 崖のある塊の、影があるとみなす四角（塊の中の一部）。
+    // 崖のあるチャンクの、影があるとみなす四角（チャンクの中の一部）。
     const cx = Math.floor(o.x / CHUNK), cy = Math.floor(o.y / CHUNK);
     const d = new Uint8ClampedArray(CHUNK * CHUNK * 4);
     const ax = 40 + k * 5, ay = 30 + k * 7, bx = ax + 120, by = ay + 90;
@@ -259,7 +259,7 @@ test('カメラを一度に跳ばすと、見ている地面の高さも跳ん�
   expect(Math.abs(after.y - before.y)).toBeLessThan(0.01);
 });
 
-test('画面の点から地面の点へ戻すと、そこに写っている地面の点になる（崖の壁の面・台の上・どの向きでも）', () => {
+test('画面の点から地面の点へ戻すと、そこに映っている地面の点になる（崖の壁の面・台の上・どの向きでも）', () => {
   const g = newGame();
   const lift = new LiftField(g.world.cliffs, WORLD_W, WORLD_H);
   const cam = new Camera();
@@ -270,7 +270,7 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
   cam.liftMax = CLIFF_LIFT_MAX;
   const cliffs = g.world.props.filter((p) => p.kind === 'cliff' && !p.hidden && p.x > 500 && p.y > 500 && p.x < WORLD_W - 500 && p.y < WORLD_H - 500);
   let n = 0, wall = 0;
-  // 点ごとに expect を呼ばず、外れた点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
+  // 点ごとに expect を呼ばず、失敗した点を集めて一度に確かめる（何十万の点を見るので、expect の一回ごとの重さが効く）。
   const bad = new Misses();
   for (let k = 0; k < 12; k++) {
     const o = cliffs[Math.floor((k * cliffs.length) / 12)];
@@ -280,11 +280,11 @@ test('画面の点から地面の点へ戻すと、そこに写っている地�
       for (let dy = -60; dy <= 60; dy += 1.5)
         for (let dx = -60; dx <= 60; dx += 1.5) {
           const x = o.x + dx, y = o.y + dy;
-          if (cam.buried(x, y) > 0.2) continue; // 手前の地面に隠れた点は写っていない
+          if (cam.buried(x, y) > 0.2) continue; // 手前の地面に隠れた点は映っていない
           const s = cam.toScreen(x, y), p = cam.toWorld(s.x, s.y);
           n++;
           if (Math.abs(lift.at(x + 1, y) - lift.at(x - 1, y)) + Math.abs(lift.at(x, y + 1) - lift.at(x, y - 1)) > 4) wall++;
-          // 写る位置が同じ点（壁の面では、画面の 1 画素に写る地面の幅は狭い）。
+          // 映る位置が同じ点（壁の面では、画面の 1 ピクセルに映る地面の幅は狭い）。
           const b = cam.toScreen(p.x, p.y);
           const off = Math.hypot(b.x - s.x, b.y - s.y);
           if (!(off < 1.5)) bad.add(`(${x}, ${y}) 向き ${angle.toFixed(3)}：${off}`);
@@ -307,7 +307,7 @@ test('既定の向きのカメラから見た太陽の向きは、カメラの�
 });
 
 describe('見えている範囲', () => {
-  test('画面に写る地面の点はどの向きでも inView に入り、斜めの時に囲む四角の隅は入らない', () => {
+  test('画面に映る地面の点はどの向きでも inView に入り、斜めの時に囲む四角の隅は入らない', () => {
     const cam = new Camera();
     cam.w = 1600; cam.h = 900; cam.fit(900); cam.x = 3000; cam.y = 1500;
     for (const angle of restAndTurning([0, 1, 2, 5])) {
@@ -342,7 +342,7 @@ describe('見えている範囲', () => {
   });
 });
 
-test('回転・寄せ・足元の高さを変えても地面と人物と文字が同じ画素に来る', () => {
+test('回転・寄せ・足元の高さを変えても地面と人物と文字が同じピクセルに来る', () => {
   const cam = new Camera();
   cam.ground = (x, y) => (x + y) % 11;
   for (const angle of restAndTurning([0, 1, 3, 5, 7])) {

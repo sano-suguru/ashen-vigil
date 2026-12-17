@@ -111,7 +111,7 @@ describe('開拓と移り住み（§14）', () => {
     for (const s of g.settlements) s.nextPioneerDay = s === donor ? 0 : 1e9;
     g.nextFoundDay = 0;
     const n0 = g.settlements.length;
-    // 出るかどうかは夜明けごとのくじなので、出られる日を毎朝に戻して何度か待つ。
+    // 出るかどうかは夜明けごとに乱数で決まるので、出られる日を毎朝に戻して何度か待つ。
     for (let d = 0; d < 12 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); d++) { fill(g, donor, 9); donor.nextPioneerDay = 0; toDawn(g); }
     const pioneers = g.residents.filter((r) => r.alive && r.trip?.kind === 'pioneer');
     expect(pioneers.length).toBeGreaterThanOrEqual(2);
@@ -222,7 +222,7 @@ describe('開拓と移り住み（§14）', () => {
     const from = fenced(g);
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
     // 夜を越す間（夜明けの処理の中も）に何人か欠けても、移り住むかを決める時に混み合ったまま（14 人以上）にする
-    // （そうでないと、移り住むかがくじになる）。
+    // （そうでないと、移り住むかが乱数で決まる）。
     fill(g, from, 20);
     toDawn(g);
     const m = g.residents.find((r) => r.alive && r.trip?.kind === 'migrant');
@@ -255,7 +255,7 @@ describe('開拓と移り住み（§14）', () => {
     const after = g.rng.state;
     expect(found).not.toBeNull();
     const first = found!;
-    // 同じくじで、いちばんよい所だけ門の前が濡れている：ほかの所を選び、くじの進みは変わらない。
+    // 同じ乱数で、いちばんよい所だけ門の前が濡れている：ほかの所を選び、乱数の進みは変わらない。
     g.rng.state = st;
     const wet = vi.spyOn(g.world, 'gateFrontDry').mockImplementation((x, y) => x !== first.x || y !== first.y);
     const next = Places.pickFoundingSpot(g, from);
@@ -306,7 +306,7 @@ describe('陥落と跡（§14・§19）', () => {
     const s = fencedOf(g);
     const def = defenseOf(g, s);
     expect(def).toBeGreaterThan(0);
-    // くじは「見込みが 0 より大きければ当たる」とする（見込みの形だけを見る）。
+    // chance は「見込みが 0 より大きければ true」とする（見込みの形だけを見る）。
     const spy = vi.spyOn(g.rng, 'chance').mockImplementation((p: number) => p > 0);
     try {
       const alive = () => g.rOf(s).length;
@@ -396,7 +396,7 @@ describe('陥落と跡（§14・§19）', () => {
 });
 
 describe('世界は終わらない（§30）', () => {
-  test('すべての集落が落ちても世界は続く：最後の集落が落ちた日を覚え、知らせを出す', () => {
+  test('すべての集落が落ちても世界は続く：最後の集落が落ちた日を記録し、知らせを出す', () => {
     const g = newGame(12346);
     // 主人公の死の知らせは上書きしないので、ここでは主人公の死を待たずに確かめる。
     knockDown(g);

@@ -10,14 +10,14 @@ import * as Flow from '../../src/game/flow';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 
 const t = () => performance.now();
-// 型付き配列（世界の升）は heapUsed に入らないので arrayBuffers も足す。--expose-gc で掃除してから測る。
+// 型付き配列（世界のグリッド）は heapUsed に入らないので arrayBuffers も足す。--expose-gc で GC してから測る。
 const gc = (globalThis as { gc?: () => void }).gc;
 const mem = () => { gc?.(); const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
 const mem0 = mem();
 let a = t();
 const g = new Game(12345);
 const genMs = t() - a;
-// 地面：主人公のまわりの一画面分（およそ 1400×900）を焼く時間と、塊の数。
+// 地面：主人公のまわりの一画面分（およそ 1400×900）を焼く時間と、チャンクの数。
 a = t();
 const ground = new Ground(g.world);
 const k = g.body;
@@ -37,7 +37,7 @@ a = t();
 for (let i = 0; i < 600 * 30; i++) g.update(1 / 30, null);
 const dayMs = t() - a;
 const memMB = (mem() - mem0) / 1048576;
-// 野の濃さの升を作り直す時間（場所の穢れが変わるたび・夜と昼の境ごと）。
+// 野の濃さのグリッドを作り直す時間（場所の穢れが変わるたび・夜と昼の境ごと）。
 a = t();
 for (let i = 0; i < 5; i++) { Wander.invalidate(g); Wander.wildAt(g, 0, 0); }
 const wildMs = (t() - a) / 5;
@@ -62,7 +62,7 @@ for (let i = 0; i < 60 * 90 && g3.night; i++) {
 if (spikes.length) console.error(spikes.join('\n'));
 steps.sort((p, q) => p - q);
 const wildFrame = { median: +steps[steps.length >> 1].toFixed(2), p99: +steps[Math.floor(steps.length * 0.99)].toFixed(2), max: +steps[steps.length - 1].toFixed(1), undead: g3.undead.length };
-// 保存の大きさ。
+// セーブデータの大きさ。
 const saveKB = JSON.stringify(g.save()).length / 1024;
 // 時が流れる間の 1 日の重さ（すべての集落を数字で進める）。1 日立っているだけの主人公は死んでいることがあるので、作り直した世界で流す。
 // 途中で止まる（節目・申し込み）ことがあるので、進んだ日数で割る。

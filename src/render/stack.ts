@@ -1,22 +1,22 @@
 import type { Post } from './post';
 import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
-// スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
-// 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
+// スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
+// 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { ferryPierPart } from '../art/landmarks';
 import { SNOW_STEPS, type ShadeMask } from './snow';
-// 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
+// 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
-// 焼き込みの細かさ：焼いた絵の 1 画素が、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
-// 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale 画素で焼く。
+// 焼き込みの細かさ：焼いた画像の 1 ピクセルが、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
+// 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale ピクセルで焼く。
 // こうして、建物・木・人物のドットの太さを画面の上でそろえる（設計書 §10）。
 export const ANGLE_STEPS = 16;
 
-/** 灯るガラスの型の一枚（灯る画素を囲む四角）。src の (sx, sy) から w × h の所を、絵の左上から (ox, oy) ずらして重ねる。 */
+/** 灯るガラスのマスクの一枚（灯るピクセルを囲む四角）。src の (sx, sy) から w × h の所を、画像の左上から (ox, oy) ずらして重ねる。 */
 export interface PaneMask {
   /** 夜明けまで灯る窓は 0、夜半までの窓は 1。 */
   group: number;
@@ -30,23 +30,23 @@ export interface PaneMask {
 }
 
 export interface Baked {
-  /** 灯るガラスの型（灯る窓のある家だけ）。まとめ絵では、絵の真下に並べて同じまとめ絵に入れ、一緒に空ける。 */
+  /** 灯るガラスのマスク（灯る窓のある家だけ）。アトラスでは、画像の真下に並べて同じアトラスに入れ、一緒に空ける。 */
   panes?: PaneMask[];
   /**
-   * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
+   * スプライトの入っている画像。ふつうは、たくさんのスプライトを敷き詰めた大きな 1 枚（アトラス）で、このスプライトはその中の (sx, sy) から sw × sh の所。
    * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
    */
   color: ColorPage;
   /**
-   * 面の向きの絵（色と同じ並びで、同じ所に入れる）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
-   * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
+   * 法線マップ（色と同じ並びで、同じ所に入れる）。ピクセルごとに法線を色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
+   * ポストプロセスで、灯りに向いた面だけを照らすのに使う（post.ts）。
    */
   normal: TexturePage;
   sx: number;
   sy: number;
   sw: number;
   sh: number;
-  /** 地面の中心が来る画素位置（絵の左上から）。 */
+  /** 地面の中心が来るピクセル位置（画像の左上から）。 */
   ax: number;
   ay: number;
   /** モデルの高さ（単位）。 */
@@ -54,39 +54,39 @@ export interface Baked {
 }
 
 const models = new Map<string, VoxelModel>();
-/** 足場の模型（最近使った順。焼き直す時にまた組めばよいので、多くは持たない）。 */
+/** 足場のモデル（最近使った順。焼き直す時にまた組めばよいので、多くは持たない）。 */
 const scaffoldModels = new Map<string, VoxelModel>();
 const MAX_SCAFFOLD_MODELS = 12;
-/** 焼いた絵（鍵 → 絵と、入っているまとめ絵）。 */
+/** 焼いた画像（キー → 画像と、入っているアトラス）。 */
 const baked = new Map<string, { b: Baked; page: Page }>();
-/** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
+/** 崩れ落ちる途中の画像は一秒ほどしか使わないので、アトラスに入れず、別の小さな置き場に一枚ずつ持つ（長く使う画像を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
-/** 崩れ落ちる途中の絵の置き場の数。坂の柵・石壁は切れごとに焼くので数は多いが、一枚ずつは小さい（render/pieces.ts）。 */
+/** 崩れ落ちる途中の画像の置き場の数。坂の柵・石壁は切れごとに焼くので数は多いが、一枚ずつは小さい（render/pieces.ts）。 */
 export const MAX_FALL = 96;
-/** まとめ絵より大きな絵（今の模型にはない）は、一枚ずつ別に持つ。 */
+/** アトラスより大きな画像（今のモデルにはない）は、一枚ずつ別に持つ。 */
 const bigBaked = new Map<string, Baked>();
 const MAX_BIG = 64;
 
-// まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
+// アトラス：焼いた画像を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は画像を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
-// 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、まとめ絵を丸ごと空ける。
+// 画像は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、アトラスを丸ごと空ける。
 // - 描くために要る時は、このフレームにも前のフレームにも描いていない中で、最後に使った（描いた・先に焼いた）のがいちばん前のものを空ける
-//   （見えている物の絵を捨てて焼き直さない。このフレームに描いた絵は、人物の透かしでフレームの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
+//   （見えている物の画像を捨てて焼き直さない。このフレームに描いた画像は、人物の透かしでフレームの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
 // - 先に焼く時は、しばらく誰も使っていないものしか空けない（空けて焼いた分をまた先に焼いて空ける、の繰り返しにしない）。
 //   空けられなければ、空きができるまで先に焼くのをやめる。
 // - 上限を越えた分は、しばらく描いていないものから、フレームの始めに捨てる（見えている物を捨てて焼き直すのを、毎フレーム繰り返さない）。
 const PAGE = 1024;
 // 見えている物（ふつう 1〜2 枚）と、カメラを回した時に通る隣の向きを先に焼く分。
 const MAX_PAGES = 6;
-/** 上限を越えても、これより多くは持たない（越えたら、見えている物の絵でも捨てる）。 */
+/** 上限を越えても、これより多くは持たない（越えたら、見えている物の画像でも捨てる）。 */
 const HARD_PAGES = MAX_PAGES * 2;
 /** 「しばらく」のフレーム数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
 const STALE = 300;
-/** 先に焼く絵の置き場があると見る、まとめ絵の下に残った空きの高さ（いちばん背の高い絵が入る。焼く前には絵の大きさが分からないので）。 */
+/** 先に焼く画像の置き場があると見る、アトラスの下に残った空きの高さ（いちばん背の高い画像が入る。焼く前には画像の大きさが分からないので）。 */
 const ROOM_ROW = 256;
 /** 先に焼く場所がない時に、次に試すまでのフレーム数。 */
 const AHEAD_RETRY = 60;
-/** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
+/** 画像と画像の間の空き（隣の画像の縁を拾わないように。焼いた画像自体にも透明な縁がある）。 */
 const GAP = 1;
 interface Page {
   color: ColorPage;
@@ -103,7 +103,7 @@ const pages: Page[] = [];
 let frameNo = 0;
 /** 先に焼いている間か（描くための取り出しではない）。 */
 let ahead = false;
-/** 先に焼く場所がなく、このフレームまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
+/** 先に焼く場所がなく、このフレームまでやめている（アトラスが空くか増えれば、すぐ再開する）。 */
 let aheadBlockedUntil = 0;
 export function resetBakes(post?: Post): void {
   resetAtlases(post);
@@ -123,7 +123,7 @@ export function resetBakes(post?: Post): void {
   aheadBlockedUntil = 0;
 }
 
-// 個別の絵も、このフレームの場面と輪郭がすべて描き終わるまで捨てない。
+// 個別の画像も、このフレームのシーンと輪郭がすべて描き終わるまで捨てない。
 const retired: Baked[] = [];
 function release(p: Page | Baked): void {
   p.normal.dispose();
@@ -157,7 +157,7 @@ export function beginBakeFrame(): void {
   }
 }
 
-/** まとめ絵の中の絵を、すべて捨てる。 */
+/** アトラスの中の画像を、すべて捨てる。 */
 function emptyPage(p: Page): void {
   for (const k of p.keys) baked.delete(k);
   p.keys.length = 0;
@@ -171,21 +171,21 @@ function newPage(): Page {
   return { color: new ColorPage(PAGE, PAGE), normal: new TexturePage(PAGE, PAGE), shelf: new Shelf(), keys: [], drawn: -1, touched: frameNo };
 }
 
-/** 先に焼く絵の置き場がありそうか（まとめ絵を増やせる・しばらく使っていないものがある・どれかに空きが残っている）。 */
+/** 先に焼く画像の置き場がありそうか（アトラスを増やせる・しばらく使っていないものがある・どれかに空きが残っている）。 */
 function roomAhead(): boolean {
   if (pages.length < MAX_PAGES) return true;
   for (const p of pages) if (p.touched < frameNo - STALE || p.shelf.y + p.shelf.rowH + GAP < PAGE - ROOM_ROW) return true;
   return false;
 }
 
-/** 先に焼くのを、しばらくやめる。まとめ絵が古くなれば空けられるようになるので、しばらくしたらまた試す。
+/** 先に焼くのを、しばらくやめる。アトラスが古くなれば空けられるようになるので、しばらくしたらまた試す。
  * それまでに積まれていた物は、その時にはもう要らない向きや姿のことが多いので捨てる。 */
 function blockAhead(): void {
   aheadBlockedUntil = frameNo + AHEAD_RETRY;
   pending.clear();
 }
 
-/** W × H（まとめ絵に収まる大きさ）の空きを、まとめ絵の中に取る。先に焼く時に空きが作れなければ null。 */
+/** W × H（アトラスに収まる大きさ）の空きを、アトラスの中に取る。先に焼く時に空きが作れなければ null。 */
 function allocate(W: number, H: number): { page: Page; x: number; y: number } | null {
   const fit = (p: Page): { page: Page; x: number; y: number } | null => {
     const at = p.shelf.fit(PAGE, W, H);
@@ -198,7 +198,7 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
   let victim: Page | null = null;
   if (pages.length >= MAX_PAGES) {
     for (const p of pages) {
-      // 描く時も、前のフレームに描いた物（いまも見えている物）の入ったまとめ絵は空けない（空けると、そのフレームのうちに見えている物を焼き直し続ける）。
+      // 描く時も、前のフレームに描いた物（いまも見えている物）の入ったアトラスは空けない（空けると、そのフレームのうちに見えている物を焼き直し続ける）。
       const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo - 1;
       if (ok && (!victim || p.touched < victim.touched)) victim = p;
     }
@@ -215,10 +215,10 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
   return fit(victim);
 }
 
-/** 先に焼く物の待ち行列（鍵 → 焼き方）。影は別の行列（まとめ絵が空かずに物を先に焼けない間も、影は作る）。 */
+/** 先に焼く物の待ち行列（キー → 焼き方）。影は別の行列（アトラスが空かずに物を先に焼けない間も、影は作る）。 */
 const pending = new Map<string, () => void>(), shadowPending = new Map<string, () => void>();
 const MAX_PENDING = 600;
-/** これまでに焼いた数（テストの道具が、回した直後に焼いた数を数えるのに使う）。 */
+/** これまでに焼いた数（テストのツールが、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
 
 /**
@@ -226,18 +226,18 @@ export let bakeCount = 0;
  * 地面が薄い雪の時は物の上も薄い。renderer が毎フレーム決める。
  */
 let snow = 0;
-/** 一つ前の雪の段（段が変わった後、新しい段の絵が焼けるまでは前の段の絵を描く。焼くのは一フレーム SNOW_SWAP_MS まで）。 */
+/** 一つ前の雪の段（段が変わった後、新しい段の画像が焼けるまでは前の段の画像を描く。焼くのは一フレーム SNOW_SWAP_MS まで）。 */
 let snowWas = 0;
-/** 雪の段が変わった後、前の段の絵があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
+/** 雪の段が変わった後、前の段の画像があるのに新しい段を焼くのに、一フレームで使ってよい時間（ms）と、このフレームで使った時間。 */
 const SNOW_SWAP_MS = 3;
 let swapMs = 0, swapBaking = false;
-/** このフレームに、雪の段の替わり目に重ねる絵を焼くのに使った時間（bakedFor）。 */
+/** このフレームに、雪の段の替わり目に重ねる画像を焼くのに使った時間（bakedFor）。 */
 let overlayMs = 0;
 export function setSnow(step: number): void {
   if (step === snow) return;
   snowWas = snow;
   snow = step;
-  // 今の段と前の段のほかの、雪の模型は捨てる（冬のうちに段が上下して、同じ模型を幾つも持たないように）。
+  // 今の段と前の段のほかの、雪のモデルは捨てる（冬のうちに段が上下して、同じモデルを幾つも持たないように）。
   for (const key of models.keys()) {
     const m = /:s(\d+)$/.exec(key);
     if (m && +m[1] !== snow && +m[1] !== snowWas) models.delete(key);
@@ -245,16 +245,16 @@ export function setSnow(step: number): void {
 }
 
 /**
- * 雪の段 sn の絵（いまの段の絵と同じ鍵の、雪だけ違う絵）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
+ * 雪の段 sn の画像（いまの段の画像と同じキーの、雪だけ違う画像）。焼いてあれば返し、なければ一フレーム SNOW_SWAP_MS まで焼いて、間に合わなければ null。
  * 重ねない物（崩れ落ちる途中）は false。
- * 地面の雪の段の替わり目に、前の段の絵の上へ新しい段の絵を重ねて溶かす時と、溶かし始める前に新しい段の絵を焼いておく時に使う（renderer.ts の drawModel）。
- * 焼く時間は、いまの段の絵を焼き直す分（SNOW_SWAP_MS）と別に数える（重ねる絵を焼いて、いまの段の絵が二つ前の段の絵のまま残らないように）。
- * 雪は色だけで形を変えないので、二つの絵は同じ所に重なる。
+ * 地面の雪の段の替わり目に、前の段の画像の上へ新しい段の画像を重ねて溶かす時と、溶かし始める前に新しい段の画像を焼いておく時に使う（renderer.ts の drawModel）。
+ * 焼く時間は、いまの段の画像を焼き直す分（SNOW_SWAP_MS）と別に数える（重ねる画像を焼いて、いまの段の画像が二つ前の段の画像のまま残らないように）。
+ * 雪は色だけで形を変えないので、二つの画像は同じ所に重なる。
  */
 export function bakedFor(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sn: number): Baked | null | false {
   if (sn === snow || name === 'drop') return getBaked(name, variant, angle, ruin, cut, scale);
-  // 崩れ落ちる途中の絵は短い間しか描かないので、重ねない（false）。足場は模型を最近使った幾つかしか持たず、
-  // 二つの段の模型を交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
+  // 崩れ落ちる途中の画像は短い間しか描かないので、重ねない（false）。足場はモデルを最近使った幾つかしか持たず、
+  // 二つの段のモデルを交互に組み直すことになるので、重ねない（替わり目を終えた時に替わる）。
   if (ruinCode(ruin) > 4 || name === 'scaffold') return false;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale, sn);
   const e = baked.get(key);
@@ -262,7 +262,7 @@ export function bakedFor(name: ModelName, variant: number, angle: number, ruin: 
   const big = bigBaked.get(key);
   if (big) { bigBaked.delete(key); bigBaked.set(key, big); return big; }
   if (overlayMs >= SNOW_SWAP_MS) return null;
-  // いまの段を一時 sn にして焼く（焼く時の鍵と模型が sn になる）。前の段の絵を探す分かれ道には入らない。
+  // いまの段を一時 sn にして焼く（焼く時のキーとモデルが sn になる）。前の段の画像を探す分かれ道には入らない。
   const t0 = performance.now(), keep = snow;
   snow = sn;
   swapBaking = true;
@@ -275,7 +275,7 @@ export function bakedFor(name: ModelName, variant: number, angle: number, ruin: 
   }
 }
 
-/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに覚えて終わりに restoreSnow で戻す）。 */
+/** いまの雪の段と一つ前の段（雪の段を変えるテストが、始めに記録して終わりに restoreSnow で戻す）。 */
 export function snowState(): { snow: number; was: number } {
   return { snow, was: snowWas };
 }
@@ -284,12 +284,12 @@ export function restoreSnow(st: { snow: number; was: number }): void {
   snowWas = st.was;
 }
 
-/** 模型。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
+/** モデル。snowy は雪の深さの段（false は雪なし。影の形や煙突の位置のように、雪で変わらない所を見る時）。 */
 export function model(name: ModelName, variant: number, snowy: number | false = snow): VoxelModel {
-  // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じ模型を使う。
+  // 落とし物には雪を積もらせない（落ちて間もなく、雪で中身の色が消えると何が落ちているか分からない）。冬も同じモデルを使う。
   const sn = name === 'drop' ? 0 : snowy || 0;
   const key = `${name}:${variant}${sn ? ':s' + sn : ''}`;
-  // 足場は建物ごと・段ごと・向きごとに組む大きな模型なので、決まった模型と分けて、最近使った幾つかだけを持つ。
+  // 足場は建物ごと・段ごと・向きごとに組む大きなモデルなので、決まったモデルと分けて、最近使った幾つかだけを持つ。
   const store = name === 'scaffold' ? scaffoldModels : models;
   let m = store.get(key);
   if (m) {
@@ -297,7 +297,7 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
     return m;
   }
   if (name === 'wallpiece') {
-    // 切れは、雪を積もらせた元の模型から切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
+    // 切れは、雪を積もらせた元のモデルから切る（雪の吹き溜まりが切れ目で途切れず、切る数が変わっても同じ所に積もる）。
     const pc = pieceOf(variant);
     m = cutPiece(model(pc.base, pc.v, snowy), pc.base, pc.n, pc.p, pc.tight);
   } else if (name === 'landing' && variant > 0) {
@@ -326,7 +326,7 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   return lookupOrBake(name, variant, angle, ruin, cut, scale)!;
 }
 
-/** 先に焼いている間（ahead）に、まとめ絵に置き場がなければ、焼いた分を捨てて null を返す。描く時は null にならない。 */
+/** 先に焼いている間（ahead）に、アトラスに置き場がなければ、焼いた分を捨てて null を返す。描く時は null にならない。 */
 function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): Baked | null {
   const ai = angleIndex(angle);
   const rq = ruinCode(ruin);
@@ -344,9 +344,9 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.set(key, f);
     return f;
   }
-  // 雪の段が変わった後は、見えている物がみな焼き直しになる。前の段の絵がある物は、一フレームに SNOW_SWAP_MS まで焼き、
-  // 越えた分は前の段の絵を描いて次のフレームへ回す（一度に焼いて画面が止まらないように。時間で打ち切らないので、いつかは焼き終わる）。
-  // 崩れ落ちる途中の絵は短い間しか描かないので、そのまま焼く。
+  // 雪の段が変わった後は、見えている物がみな焼き直しになる。前の段の画像がある物は、一フレームに SNOW_SWAP_MS まで焼き、
+  // 越えた分は前の段の画像を描いて次のフレームへ回す（一度に焼いて画面が止まらないように。時間で打ち切らないので、いつかは焼き終わる）。
+  // 崩れ落ちる途中の画像は短い間しか描かないので、そのまま焼く。
   if (!ahead && !swapBaking && snowWas !== snow && rq <= 4) {
     const oldKey = bakedKey(name, variant, ai, ruin, cut, scale, snowWas);
     const old = baked.get(oldKey), big = old ? undefined : bigBaked.get(oldKey);
@@ -374,7 +374,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   if (rq > 4 || px.W > PAGE || px.H + paneRoom(px) > PAGE) {
     bakeCount++;
-    // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
+    // アトラスに入れない画像（崩れ落ちる途中の画像と、アトラスより大きな画像）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
     store.set(key, one);
     if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) {
@@ -388,7 +388,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   if (!at) return null;
   bakeCount++;
   const { page, x, y } = at;
-  // 灯るガラスの型は色の絵の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
+  // 灯るガラスのマスクは色の画像の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
   page.color.put(x, y, px.color);
   page.normal.put(x, y, px.W, px.H, px.normal.data);
   page.keys.push(key);
@@ -414,7 +414,7 @@ function touch(p: Page): void {
   if (!ahead) p.drawn = frameNo;
 }
 
-/** 焼いた画素を、一枚ずつの画像にする（まとめ絵に入れない絵）。 */
+/** 焼いたピクセルを、一枚ずつの画像にする（アトラスに入れない画像）。 */
 function standalone(px: BakedPixels): Baked {
   const color = new ColorPage(px.color.width, px.color.height);
   color.put(0, 0, px.color);
@@ -424,7 +424,7 @@ function standalone(px: BakedPixels): Baked {
   return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
-/** 色の絵の下に並べた、灯るガラスの型の行の高さ。 */
+/** 色の画像の下に並べた、灯るガラスのマスクの行の高さ。 */
 function paneRoom(px: BakedPixels): number {
   return px.color.height - px.H;
 }
@@ -441,7 +441,7 @@ function ruinCode(ruin: number): number {
   }
   return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
 }
-/** 崩れ落ち始めてから、途中の段の絵を焼き上げるまで待つ秒（数フレーム。焼けていない段を描く所で焼くと、引っかかる）。 */
+/** 崩れ落ち始めてから、途中の段の画像を焼き上げるまで待つ秒（数フレーム。焼けていない段を描く所で焼くと、引っかかる）。 */
 export const FALL_BAKE = 0.06;
 /**
  * 崩れ落ちる途中の傷みの値（1 を超える値）。sec は崩れ始めてからの秒、total は崩れ落ちるのにかかる秒。
@@ -470,15 +470,15 @@ function ruinOfCode(code: number): number {
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sn = snow): string {
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${sn && name !== 'drop' ? ':s' + sn : ''}`; // 落とし物は冬も同じ模型（model）
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${sn && name !== 'drop' ? ':s' + sn : ''}`; // 落とし物は冬も同じモデル（model）
 }
 
 /**
- * 先に焼いておく物として覚える（カメラを回した直後に、焼くのが重なって引っかからないように）。
+ * 先に焼いておく物として登録する（カメラを回した直後に、焼くのが重なって引っかからないように）。
  * 実際に焼くのは bakeIdle で、時間の余った時に少しずつ。
  */
 export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
-  // 崩れ落ちる途中の絵は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
+  // 崩れ落ちる途中の画像は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
   // 先に焼くのをやめている間は積まない（積んでも、再開する頃には要らない物が多い）。
   if (ruinCode(ruin) > 4 || frameNo < aheadBlockedUntil) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
@@ -486,16 +486,16 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
   const snowy = snow;
   pending.set(key, () => {
     if (baked.has(key) || bigBaked.has(key)) return;
-    // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
+    // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う画像を同じキーで持たないように）。
     if (snowy === snow) lookupOrBake(name, variant, angle, ruin, cut, scale);
   });
 }
 
-/** 崩れ落ちる途中の絵の待ち行列（崩れ始めてから使うまでの短い間に焼く。浅い段から先に。期限を過ぎた物は焼かない）。 */
+/** 崩れ落ちる途中の画像の待ち行列（崩れ始めてから使うまでの短い間に焼く。浅い段から先に。期限を過ぎた物は焼かない）。 */
 const fallPending: { key: string; code: number; until: number; fn: () => void }[] = [];
 
 /**
- * 崩れ落ちる途中の絵を、崩れ始めた時に頼む。カメラが動いていても毎フレーム fallIdle で焼く（ふつうの先焼きの行列に並べると、
+ * 崩れ落ちる途中の画像を、崩れ始めた時に頼む。カメラが動いていても毎フレーム fallIdle で焼く（ふつうの先焼きの行列に並べると、
  * 隣の向きの物の後ろで待たされたり、溢れて捨てられたりして、結局描く所で焼くことになった）。
  */
 export function prefetchFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, untilMs: number): void {
@@ -518,7 +518,7 @@ export function bakedFall(name: ModelName, variant: number, angle: number, ruin:
   return r;
 }
 
-/** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎フレーム）。 */
+/** 崩れ落ちる途中の画像を、budgetMs ミリ秒まで焼く（毎フレーム）。 */
 export function fallIdle(budgetMs: number): void {
   const t0 = performance.now();
   while (fallPending.length && performance.now() - t0 < budgetMs) {
@@ -529,7 +529,7 @@ export function fallIdle(budgetMs: number): void {
   }
 }
 
-/** 描く傷みの値（崩れ落ちる途中は、焼いて持つ段の値に直す）。影や付きものを、建物の絵と同じ段で描くのに使う。 */
+/** 描く傷みの値（崩れ落ちる途中は、焼いて持つ段の値に直す）。影や付きものを、建物の画像と同じ段で描くのに使う。 */
 export function shownRuin(ruin: number): number {
   return ruin > 1 ? ruinOfCode(ruinCode(ruin)) : ruin;
 }
@@ -554,9 +554,9 @@ export function bakeIdle(budgetMs: number): void {
   shadows(budgetMs);
 }
 
-/** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
+/** 焼いたピクセル（色と法線）。アトラスか一枚の画像に書き込む前の形。 */
 export interface BakedPixels {
-  /** 灯るガラスの型（灯る画素を囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
+  /** 灯るガラスのマスク（灯るピクセルを囲む四角に切ったもの）。color の下の行（row から h 行）に入れてある。 */
   panes?: { group: number; row: number; w: number; h: number; ox: number; oy: number }[];
   color: ImageData;
   normal: ImageData;
@@ -567,12 +567,12 @@ export interface BakedPixels {
   h: number;
 }
 
-/** まとめ絵にも作り置きにも入れずに焼いた画素（テストが、焼いた絵そのものを確かめるため）。 */
+/** アトラスにもキャッシュにも入れずに焼いたピクセル（テストが、焼いた画像そのものを確かめるため）。 */
 export function bakePixels(m: VoxelModel, angle: number, res: number): BakedPixels {
   return bake(m, angle, 0, 1, res);
 }
 
-/** res：1 ボクセルを何画素で焼くか（ボクセルの大きさ＝ワールドの単位数）。 */
+/** res：1 ボクセルを何ピクセルで焼くか（ボクセルの大きさ＝ワールドの単位数）。 */
 function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: number): BakedPixels {
   const c = Math.cos(angle), s = Math.sin(angle);
   const hw = m.w / 2, hd = m.d / 2;
@@ -584,20 +584,20 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   }
   const topZ = Math.max(1, Math.ceil(m.h * cut));
   const W = Math.ceil(maxx - minx) + 4;
-  const lift = (z: number) => Math.round(z * res); // 層 z の底を持ち上げる画素
+  const lift = (z: number) => Math.round(z * res); // 層 z の底を持ち上げるピクセル
   const H = Math.ceil(maxy - miny + lift(topZ)) + 4;
   const ax = -minx + 2, ay = -miny + lift(topZ) + 2;
   const keepH = keptHeight(m, ruin);
-  // 崩れ落ちる途中は模型が下へずれているので、焦げの模様も元の層で決める（建物と一緒に沈む）。
+  // 崩れ落ちる途中はモデルが下へずれているので、焦げの模様も元の層で決める（建物と一緒に沈む）。
   const drop = fallDrop(m, ruin, keepH);
-  // 層の色（上面と側面）。ブラウザの描画を通さず、自前で 1 枚の画素列に組み立てる。
+  // 層の色（上面と側面）。ブラウザの描画を通さず、自前で 1 枚のピクセル列に組み立てる。
   // （層ごとの小さな canvas を書き換えて drawImage で重ねる方式は、環境によって
-  //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
+  //   書き換え前の古い画像が重ねられ、上の層が同じ画像の繰り返しになることがあった。）
   const td = new Uint32Array(m.w * m.d), sd = new Uint32Array(m.w * m.d);
   const sn = new Uint32Array(m.w * m.d), tn = new Uint32Array(m.w * m.d);
   // 側面のうち、上へ傾けた向き（石の上の縁。火の光を拾う）。
   const su = new Uint32Array(m.w * m.d);
-  // 上にボクセルが積まれているか（厚みが 1 画素の層では、上が塞がった所は側面の色で描く）。
+  // 上にボクセルが積まれているか（厚みが 1 ピクセルの層では、上が塞がった所は側面の色で描く）。
   const cov = new Uint8Array(m.w * m.d);
   // 素材（matOf）と、壁の伸びる向き（1：y に沿う＝東西に開いた面。模様の横の座標に ly を使う）。
   const mt = new Uint8Array(m.w * m.d), along = new Uint8Array(m.w * m.d);
@@ -606,15 +606,15 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
 
   const present = presence(m, ruin, topZ, keepH);
 
-  // 層の画像（m.w × m.d）を、回して縦につぶし、off 画素だけ持ち上げて置く。最も近い画素を取る。
+  // 層の画像（m.w × m.d）を、回して縦につぶし、off ピクセルだけ持ち上げて置く。最も近いピクセルを取る。
   // 画面 (X, Y) から層の座標へ：変換 [a c; b d] の逆。
   const a = c * res, b = s * res * SQ, cc = -s * res, d = c * res * SQ;
   const det = a * d - cc * b;
   const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
   const ia = d / det, ib = -cc / det, ic = -b / det, id = a / det;
   const o32 = new Uint32Array(od.buffer);
-  // 1 層ぶんの対応（書く画素の位置と、層の中の位置）。層の厚み（lift の差、res が端数なら層ごとに 1 画素違う）は、これを縦にずらして書く。
-  // ボクセルの中の細かさ：1 ボクセルを 2 画素以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
+  // 1 層ぶんの対応（書くピクセルの位置と、層の中の位置）。層の厚み（lift の差、res が端数なら層ごとに 1 ピクセル違う）は、これを縦にずらして書く。
+  // ボクセルの中の細かさ：1 ボクセルを 2 ピクセル以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
   const detail = res >= 2;
   const roof = m.shingleRoof;
   const courses = roof && res >= 2 ? shingleCourses(roof, res) : null;
@@ -631,13 +631,13 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   // 層の中の位置（ボクセル単位の小数）。ボクセルより細かい模様に使う。
   const mapLx = new Float32Array(W * H), mapLy = new Float32Array(W * H);
-  // 素材の模様をあとで描くための、画素ごとの覚え（素材・面の印・模様の座標・ボクセル・中心の色の明るさ・上へ傾けた向き）。
+  // 素材の模様をあとで描くための、ピクセルごとの記録（素材・面のフラグ・模様の座標・ボクセル・中心の色の明るさ・上へ傾けた向き）。
   const dMat = new Uint8Array(detail ? W * H : 0), dFlag = new Uint8Array(detail ? W * H : 0);
   const dU = new Int32Array(detail ? W * H : 0), dV = new Int32Array(detail ? W * H : 0), dVox = new Int32Array(detail ? W * H : 0);
   const dShade = new Float32Array(detail ? W * H : 0), dUp = new Uint32Array(detail ? W * H : 0);
-  // 層ごとの写し方は、層 0 の写し方を lift(z) 画素だけ上へずらしたものになる（lift は整数なので、層の座標の値も同じ）。
-  // 層 0 の写し方（模型の範囲の画素と、その層の座標）を一度だけ作り、層ごとにはずらして埋まった所だけ拾う。
-  // 下の端では切らない（ずらすと絵の中へ上がってくる行がある）。上の端は層ごとに切る。
+  // 層ごとの投影は、層 0 の投影を lift(z) ピクセルだけ上へずらしたものになる（lift は整数なので、層の座標の値も同じ）。
+  // 層 0 の投影（モデルの範囲のピクセルと、その層の座標）を一度だけ作り、層ごとにはずらして埋まった所だけ拾う。
+  // 下の端では切らない（ずらすと画像の中へ上がってくる行がある）。上の端は層ごとに切る。
   let baseN = 0;
   let baseO: Int32Array, baseSi: Int32Array, baseLx: Float32Array, baseLy: Float32Array;
   {
@@ -690,7 +690,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   };
 
   // 隣のボクセル（モデルの外は空）。
-  // 切れの切り口の向こうは、元の模型の隣を見る（元の模型の雑音は ox だけずらして同じなので、同じ傷み方の隣になる）。
+  // 切れの切り口の向こうは、元のモデルの隣を見る（元のモデルの雑音は ox だけずらして同じなので、同じ傷み方の隣になる）。
   const src = m.src, srcPresent = src ? presence(src, ruin, topZ, keepH) : null;
   const near = (x: number, y: number, z: number): number => {
     if (y < 0 || y >= m.d) return 0;
@@ -716,11 +716,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const cellCol = (x: number, y: number, z: number, mat: number): number => {
     if (y < 0 || z < 0 || y >= m.d || z >= m.h) return -1;
     if (x < 0 || x >= m.w) {
-      // 切れの切り口をまたぐ石・板は、元の模型の隣の切れのボクセルの色で塗る（切り口の両側で一つの石の色が割れない）。
+      // 切れの切り口をまたぐ石・板は、元のモデルの隣の切れのボクセルの色で塗る（切り口の両側で一つの石の色が割れない）。
       const sx = x + m.ox, v = srcPresent && sx >= 0 && sx < src!.w ? srcPresent(sx, y, z) : 0;
       return v && matOf(v) === mat ? colOf(v, x, y, z) : -1;
     }
-    // 色と素材を別に覚える（違う素材で先に問われても、その所の本当の素材で問われた時に色を返せるように）。
+    // 色と素材を別に記録する（違う素材で先に参照されても、その所の本当の素材で参照された時に色を返せるように）。
     if (!colMemo) { colMemo = new Int32Array(m.w * m.d * m.h).fill(-2); matMemo = new Uint8Array(m.w * m.d * m.h); }
     const key = m.idx(x, y, z);
     let c = colMemo[key];
@@ -732,7 +732,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
     return c >= 0 && matMemo![key] === mat ? c : -1;
   };
-  // 傷んでいない模型は、向きによらない隣の空き方などを模型ごとに一度だけ作って使う（16 の向きで同じ）。
+  // 傷んでいないモデルは、向きによらない隣の空き方などをモデルごとに一度だけ作って使う（16 の向きで同じ）。
   const prep = !m.src && ruin === 0 && keepH === m.h ? layerPrep(m, topZ, present) : null;
   const normT = prep ? [0.25, 1, 1.2].map((up) => {
     const t = new Uint32Array(9);
@@ -792,7 +792,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
             if (horiz && !vert) along[i] |= 4;
           }
         }
-        // 画素列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
+        // ピクセル列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
         td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
         sd[i] = rgba(shade(col, (roofy ? ROOF_SIDE : 0.66) * ground));
         sn[i] = sideNormal(x, y, z, c, s, near, roofy ? 1 : 0.25);
@@ -807,7 +807,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     const thick = Math.max(1, lift(z + 1) - lift(z));
     for (let k = 0; k < thick; k++) {
       const top = k === thick - 1, src = top ? td : sd, shift = k * W;
-      // 厚みが 1 画素の層（1 ボクセルを 2 画素未満で焼くモデルでは多い）は上面の行しかないので、
+      // 厚みが 1 ピクセルの層（1 ボクセルを 2 ピクセル未満で焼くモデルでは多い）は上面の行しかないので、
       // 上が塞がった所（壁の途中）は側面の色と向きで描き、側面の陰がなくならないようにする。
       const thin = thick === 1;
       if (!detail) {
@@ -839,7 +839,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           // ほぼ真横から見る面は板の段を分けられないので、切り口と同じく無地にする。
           const side = dA < 0 ? -1 : 1, sideIdx = side > 0 ? 1 : 0;
           const span = SQ + side * rayA * roof.slope;
-          // 垂木が支えても平らな斜面より上には出ないので、そこより上の画素はここで捨てる。
+          // 垂木が支えても平らな斜面より上には出ないので、そこより上のピクセルはここで捨てる。
           if (plane - lz + (hold ? sag * res : 0) < 0) continue;
           let depth = plane - lz;
           let travel = span < 0.25 ? 0 : depth / span;
@@ -863,7 +863,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           let course = cs.of[Math.min(last, Math.floor(boardY))];
           const v = Math.floor(boardY) - cs.top[course];
           let plank = Math.floor((alongRoof + (course & 1) * SHINGLE_W / 2) / SHINGLE_W);
-          // 上の段の板が一画素長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
+          // 上の段の板が一ピクセル長く垂れている所は、その板の下端になる（段の境が板ごとに揃わない）。
           // 雨を受けて反る軒寄りの段と、傷んだ所ほど多い。ずり下がった板の所は、もう段がずれているので足さない。
           let hang = false;
           if (course > 0 && v === 0 && !slipped) {
@@ -901,8 +901,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         }
         n32[o] = top ? tn[si] : sn[si];
         if (mat === MAT.pane || mat === MAT.sash) {
-          // 隣り合うガラスの境と中央の段に、幅1画素の桟を通す。
-          // 境が画素の間に来ても、両側で同じ列を選ぶ。
+          // 隣り合うガラスの境と中央の段に、幅1ピクセルの桟を通す。
+          // 境がピクセルの間に来ても、両側で同じ列を選ぶ。
           const u = Math.floor(lx * res), v = Math.floor(ly * res);
           const bar = (mat === MAT.sash && k === (thick >> 1)) ||
             (vx + 1 < m.w && mt[si + 1] === mat && u === Math.floor((vx + 1) * res)) ||
@@ -916,7 +916,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           continue;
         }
         if (!mat) {
-          // 細かい陰も、上の層に塗りつぶされずに残った画素だけ、あとで掛ける（高い模型では同じ画素を何層も塗り直す）。
+          // 細かい陰も、上の層に塗りつぶされずに残ったピクセルだけ、あとで掛ける（高いモデルでは同じピクセルを何層も塗り直す）。
           const fu = lx - vx, fv = ly - vy;
           const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
           o32[o] = src[si];
@@ -927,7 +927,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           dVox[o] = vx | (vy << 10) | (z << 20);
           continue;
         }
-        // 素材の模様は、上の層に塗りつぶされずに残った画素だけ、あとでまとめて描く（下の繰り返し）。ここでは要る値を覚えておく。
+        // 素材の模様は、上の層に塗りつぶされずに残ったピクセルだけ、あとでまとめて描く（下のループ）。ここでは要る値を記録しておく。
         const face = top && !cov[si];
         const ay = (along[si] & 1) === 1;
         o32[o] = src[si];
@@ -948,10 +948,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     }
   }
   // 最後まで見えているガラスだけを拾い、窓の桟や手前の壁には灯りを重ねない。
-  // 灯るガラスの型。組ごとに画素と、それを囲む四角を集める。
+  // 灯るガラスのマスク。組ごとにピクセルと、それを囲む四角を集める。
   const paneData: (Uint32Array | undefined)[] | undefined = m.litPanes ? [] : undefined;
   const paneBox = [[W, H, -1, -1], [W, H, -1, -1]];
-  // 素材の模様（座標はワールドの単位＝焼いた絵の画素で、モデルに結びつける）。
+  // 素材の模様（座標はワールドの単位＝焼いた画像のピクセルで、モデルに結びつける）。
   for (let o = 0; detail && o < W * H; o++) {
     const mat = dMat[o];
     if (!mat) continue;
@@ -982,12 +982,12 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     let base = o32[o];
     if (PCU === PCU) {
       // 一つの石・板・瓦の中は、その中心のボクセルの色で塗る（ボクセルのマスでなく、模様の形で色が変わる）。
-      // 模様の横の座標は、x に沿う時は元の模型の x（切れの ox を足してある）なので、切れの中の x に戻す。
+      // 模様の横の座標は、x に沿う時は元のモデルの x（切れの ox を足してある）なので、切れの中の x に戻す。
       const cu = Math.floor(PCU / res);
       let tx = vx, ty = vy, tz = z;
       if (face) {
         tx = cu - m.ox;
-        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はその画素のボクセルのまま、横だけ板の中心の列の色にそろえる。
+        // 板は面の上で一方へ長いので、長さの向き（PCV なし）はそのピクセルのボクセルのまま、横だけ板の中心の列の色にそろえる。
         // 屋根の素材の面は段ごとに高さが違い、隣の列の色を取ると段の縁で色がにじむので、そろえない。
         if (PCV === PCV) ty = Math.floor(-PCV / res);
         else if (mat !== MAT.board) tx = vx;
@@ -1004,7 +1004,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  // 灯るガラスの型は、色の絵の下に一行あけて並べる（まとめ絵へ色と一度に書き、一緒に空ける）。
+  // 灯るガラスのマスクは、色の画像の下に一行あけて並べる（アトラスへ色と一度に書き、一緒に空ける）。
   const panes: NonNullable<BakedPixels['panes']> = [];
   let rows = H;
   paneData?.forEach((px, group) => {
@@ -1027,27 +1027,27 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
 }
 
 /**
- * 昼の影の絵。ボクセルの柱ごとに、日と反対の向きへ倒した形を、焼いた絵と同じ細かさ（1 画素 ＝ ワールドの 1 単位）で地面に描く。
+ * 昼の影の画像。ボクセルの柱ごとに、日と反対の向きへ倒した形を、焼いた画像と同じ細かさ（1 ピクセル ＝ ワールドの 1 単位）で地面に描く。
  * 物の本当の足元と高さから作るので、斜めに長い壁や柵でも影が根元から離れず、見えている屋根や壁の上の面を高さに数えて伸びすぎることもない。
- * 画素のマスは焼いた絵のマスにそろえる（影の縁と物の縁が、絵の画素の途中でずれない）。
- * 縁の 1 画素は、根元に近い所と遠い所に分けて覚え、遠い所や曇りの日に縁をやわらげる（canvas に渡す濃さ）。
+ * ピクセルのマスは焼いた画像のマスにそろえる（影の縁と物の縁が、画像のピクセルの途中でずれない）。
+ * 縁の 1 ピクセルは、根元に近い所と遠い所に分けて記録し、遠い所や曇りの日に縁をやわらげる（canvas に渡す濃さ）。
  */
 export interface Shadow {
-  /** 縁の濃さ（根元に近い所 nearA・遠い所 farA。1 で中と同じ）で塗った影の絵。濃さが前と同じなら塗り直さない。 */
+  /** 縁の濃さ（根元に近い所 nearA・遠い所 farA。1 で中と同じ）で塗った影の画像。濃さが前と同じなら塗り直さない。 */
   tile(nearA: number, farA: number): Tile;
-  /** 地面の中心が来る画素位置。 */
+  /** 地面の中心が来るピクセル位置。 */
   ax: number;
   ay: number;
 }
 
 const shadows = new Map<string, Shadow>();
-// 見えている物と、その隣の向きの分（まとめ絵に入る物の絵の数ほど）。少ないと、見えている物の影を追い出して作り直し続ける。
+// 見えている物と、その隣の向きの分（アトラスに入る物の画像の数ほど）。少ないと、見えている物の影を追い出して作り直し続ける。
 const MAX_SHADOWS = 1600;
 /** 先に作る影が、待ち行列に入れてよい数。 */
 const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
-/** 縁のうち、根元からこの画素数より遠い所を「遠い縁」とする。 */
+/** 縁のうち、根元からこのピクセル数より遠い所を「遠い縁」とする。 */
 const RIM_FAR = 10;
-/** 影の画素の種類：なし・中・根元に近い縁・遠い縁。 */
+/** 影のピクセルの種類：なし・中・根元に近い縁・遠い縁。 */
 const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
 
 const shadeMasks = new Map<string, ShadeMask>();
@@ -1069,7 +1069,7 @@ export function hasShadeMask(name: ModelName, variant: number, rotIn: number, sc
 }
 
 /**
- * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。模型の柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
+ * 建物が冬の地面に落とす陰の形（雪の残る所。§50）。モデルの柱ごとに、上の端の高さの分だけ日と反対へ (dx, dy)（高さ 1 あたりの伸び）掃く。
  * 雪の残り方は一日の日の当たり方で決まるので、時刻で動く影ではなく、昼の影と同じ向きと長さで決めておく。
  */
 export function shadeMask(name: ModelName, variant: number, rotIn: number, scale: number, dx: number, dy: number): ShadeMask {
@@ -1134,7 +1134,7 @@ export function shadeMask(name: ModelName, variant: number, rotIn: number, scale
 }
 
 /**
- * 影の絵を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表す鍵で、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素）。
+ * 影の画像を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表すキーで、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面のピクセル）。
  */
 export function getShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): Shadow {
   const ai = angleIndex(angle);
@@ -1154,11 +1154,11 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
   return sh;
 }
 
-/** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
+/** 影のキー：物の画像のキーに、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、キーに入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
   return bakedKey(name, variant, ai, ruin, cut, scale, 0) + sunSuffix(sunIdx, ux, uy);
 }
-/** 影の鍵の、日の部分。描く物ごとに数を文字にすると重いので、日の向きの刻みごとに覚えておく（日の伸びが変われば作り直す）。 */
+/** 影のキーの、日の部分。描く物ごとに数を文字にすると重いので、日の向きの刻みごとにキャッシュしておく（日の伸びが変われば作り直す）。 */
 const sunSuffixes = new Map<number, { ux: number; uy: number; s: string }>();
 function sunSuffix(sunIdx: number, ux: number, uy: number): string {
   const i = (sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS;
@@ -1167,7 +1167,7 @@ function sunSuffix(sunIdx: number, ux: number, uy: number): string {
   return e.s;
 }
 
-/** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
+/** 影の画像を先に作っておく物として登録する（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
 export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
   if (ruinCode(ruin) > 4) return;
   const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
@@ -1209,7 +1209,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
       }
     }
   if (!polys.length) { minx = maxx = miny = maxy = 0; }
-  // 焼いた絵の中心の画素位置（bake と同じ求め方）の端数にそろえ、影の画素を絵の画素と同じマスに置く。
+  // 焼いた画像の中心のピクセル位置（bake と同じ求め方）の端数にそろえ、影のピクセルを画像のピクセルと同じマスに置く。
   let bminx = Infinity, bminy = Infinity;
   for (const [x, y] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
     bminx = Math.min(bminx, (x * c - y * s) * res);
@@ -1218,7 +1218,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
   const fx = -bminx - Math.floor(-bminx), fy = -bminy - Math.floor(-bminy);
   const ax = Math.ceil(-minx + 2 - fx) + fx, ay = Math.ceil(-miny + 2 - fy) + fy;
   const W = Math.ceil(ax + maxx) + 2, H = Math.ceil(ay + maxy) + 2;
-  // 凸の多角形を、画素の中心が中に入る所だけ塗る（canvas に塗って読み戻すより速い）。
+  // 凸の多角形を、ピクセルの中心が中に入る所だけ塗る（canvas に塗って読み戻すより速い）。
   const fill = (list: number[][]): Uint8Array => {
     const out = new Uint8Array(W * H);
     for (const p of list) {
@@ -1244,7 +1244,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
     return out;
   };
   const mask = fill(polys), base = fill(bases);
-  // 根元からの近さ（影の中を 8 方向にたどった画素数）。
+  // 根元からの近さ（影の中を 8 方向にたどったピクセル数）。
   const dist = new Int32Array(W * H).fill(1 << 30);
   const queue = new Int32Array(W * H);
   let qh = 0, qt = 0;
@@ -1261,7 +1261,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
         queue[qt++] = j;
       }
   }
-  // 画素ごとの種類（中・根元に近い縁・遠い縁）。
+  // ピクセルごとの種類（中・根元に近い縁・遠い縁）。
   const at = (x: number, y: number): number => (x >= 0 && y >= 0 && x < W && y < H ? mask[x + y * W] : 0);
   const kind = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
@@ -1270,7 +1270,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
     const rim = !at(px + 1, py) || !at(px - 1, py) || !at(px, py + 1) || !at(px, py - 1);
     kind[i] = !rim ? S_CORE : dist[i] <= RIM_FAR ? S_NEAR : S_FAR;
   }
-  // 塗った絵は一枚だけ持ち、縁の濃さが変わった時（天気が変わった時など）だけ塗り直す。
+  // 塗った画像は一枚だけ持ち、縁の濃さが変わった時（天気が変わった時など）だけ塗り直す。
   let cv: Tile | null = null, painted = '';
   return {
     tile(nearA, farA) {
@@ -1313,7 +1313,7 @@ function hull(p: number[]): number[] {
 }
 
 /**
- * ボクセルの中の 1 画素の明るさの倍率（建物など、1 ボクセルを 2 画素以上で焼くモデルだけ）。
+ * ボクセルの中の 1 ピクセルの明るさの倍率（建物など、1 ボクセルを 2 ピクセル以上で焼くモデルだけ）。
  * 模様はモデルの座標に結びつけるので、カメラを回しても同じ所に同じ模様が出る。
  * - 細かいマスごとのわずかなむら（石の肌・木目）。
  * - ボクセルの境目の一部を暗い目地にする（石積み・板の継ぎ目）。全部に入れると縞になるので、ボクセルごとにまばらに。
@@ -1354,13 +1354,13 @@ function shingleShade(u: number, v: number, course: number, plank: number, side:
   return f;
 }
 
-/** 板屋根の板の幅（画素）。 */
+/** 板屋根の板の幅（ピクセル）。 */
 const SHINGLE_W = 6;
 
 /**
- * 板屋根の段（棟の両側の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一画素ほど違う。
+ * 板屋根の段（棟の両側の斜面ごと）。手で割った板を目で揃えて葺くので、段ごとに重なりの幅が一ピクセルほど違う。
  * 雨を受けて傷み、葺き直した軒寄りの段ほど揃わない。棟の段だけは揃える。
- * of：棟から軒へ測った画素ごとの段、top：段の始まり、pitch：段の高さ。
+ * of：棟から軒へ測ったピクセルごとの段、top：段の始まり、pitch：段の高さ。
  */
 export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): { of: Int16Array; top: Int16Array; pitch: Int8Array }[] {
   const len = Math.ceil((roof.halfWidth + 1) * res) + 8;
@@ -1381,8 +1381,8 @@ export function shingleCourses(roof: NonNullable<VoxelModel['shingleRoof']>, res
 
 /**
  * 棟の線の揺れ。棟のたわみ（sag）を、手で据えた垂木の所では支えて浅くする。垂木の間隔が揃わないので、棟の線が垂木ごとに波打つ。
- * 支えるだけで、今のたわみより深くは下げない（画素を抜かないのと同じく、下げると屋根の殻の下の屋根裏や壁がのぞく）。
- * 棟に沿う画素ごとに、たわみを支える割合（0〜1）を返す。
+ * 支えるだけで、今のたわみより深くは下げない（ピクセルを抜かないのと同じく、下げると屋根の殻の下の屋根裏や壁がのぞく）。
+ * 棟に沿うピクセルごとに、たわみを支える割合（0〜1）を返す。
  */
 export function rafterHold(roof: NonNullable<VoxelModel['shingleRoof']>, res: number): Float32Array {
   const len = Math.ceil((roof.hi - roof.lo) * res);
@@ -1426,12 +1426,12 @@ function roofMat(mat: number): boolean {
 /** 屋根の段の側面の明るさ（壁の側面は 0.66）。 */
 const ROOF_SIDE = 0.9;
 
-// 素材の模様の答え（画素ごとに呼ぶので、物を作らずに返す）。
+// 素材の模様の答え（ピクセルごとに呼ぶので、物を作らずに返す）。
 /** 明るさの倍率。 */
 let PF = 1;
 /** 模様の一つの中心（ワールドの単位）。NaN なら中心で色をそろえない。 */
 let PCU = NaN, PCV = NaN;
-/** 上を向いた縁か（面の向きを上へ傾ける）。 */
+/** 上を向いた縁か（法線を上へ傾ける）。 */
 let PUP = false;
 
 /**
@@ -1470,7 +1470,7 @@ function smallStonePat(u: number, v: number): void {
   // 欠けと継ぎ直した石は、泥はねや物の当たる足元に寄せる（§15）。上を向いた面（v が負）は足元に数えない。
   const low = v > 0 ? Math.max(0, 1 - v / 24) : 0;
   // 積む段ごとに目地をずらし、幅の広い石の一部だけ小石二つで継ぐ。
-  // 12画素を高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。
+  // 12ピクセルを高さ 5・3・4 の三段に積み、横に長い目地を揃えすぎない。
   const group = Math.floor(v / 12), h = v - group * 12;
   const row = group * 3 + (h < 5 ? 0 : h < 8 ? 1 : 2);
   const shift = (row & 1) * 4;
@@ -1580,13 +1580,13 @@ function roofPat(U: number, z: number, k: number, face: boolean, mat: number): v
   PCV = NaN;
 }
 
-/** 面の向き（画面の右・手前・上、-1..1）を、面の向きの絵の 1 画素（RGBA）にする。 */
+/** 法線（画面の右・手前・上、-1..1）を、法線マップの 1 ピクセル（RGBA）にする。 */
 export function packNormal(x: number, y: number, z: number): number {
   const q = (v: number) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
   return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
 }
 
-/** 上を向いた面（わずかに手前へ傾けた値。仕上げが網点をかける地面は、面の向きの絵に別に書く高さの印で見分ける：groundgl.ts の ZCODE_R）。 */
+/** 上を向いた面（わずかに手前へ傾けた値。ポストプロセスが網点をかける地面は、法線マップに別に書く高さのコードで見分ける：groundgl.ts の ZCODE_R）。 */
 const N_UP = packNormal(0, 0.04, 1);
 
 /**
@@ -1612,18 +1612,18 @@ function sidePack(nx: number, ny: number, c: number, s: number, up: number): num
   return packNormal(sx / l, sy / l, up / l);
 }
 
-/** 素材の印のない画素の印（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
+/** 素材の番号のないピクセルに入れる値（dMat）。細かい陰をあとで掛ける。素材の値（MAT）と重ならない。 */
 const FINE = 255;
 
-/** 焼く前の、向きによらないボクセルごとの覚え（1 バイト）。下の 4 ビットが隣の空き方（(nx + 1) * 3 + (ny + 1)）。 */
+/** 焼く前の、向きによらないボクセルごとのキャッシュ（1 バイト）。下の 4 ビットが隣の空き方（(nx + 1) * 3 + (ny + 1)）。 */
 const PREP_COV = 16, PREP_ON = 128;
 interface LayerPrep { f: Uint8Array; any: Uint8Array }
 const preps = new WeakMap<VoxelModel, Map<number, LayerPrep>>();
 
 /**
- * 傷んでいない模型の、向きによらない覚え：置かれているか、上が塞がっているか、隣の空き方、材の向き（along の 1 と 4 を 5・6 ビットに）。
- * 焼く時に向きごとに隣を何度も読み直していたのを、模型ごとに一度だけにする。topZ（建てかけの高さ）ごとに持つ。
- * 模型は一度焼いたら作り変えない前提（model() は雪まで積もらせてから作り置く）。焼いた後に vox を書き換えると、この覚えが古いまま使われる。
+ * 傷んでいないモデルの、向きによらないキャッシュ：置かれているか、上が塞がっているか、隣の空き方、材の向き（along の 1 と 4 を 5・6 ビットに）。
+ * 焼く時に向きごとに隣を何度も読み直していたのを、モデルごとに一度だけにする。topZ（建てかけの高さ）ごとに持つ。
+ * モデルは一度焼いたら作り変えない前提（model() は雪まで積もらせてからキャッシュする）。焼いた後に vox を書き換えると、このキャッシュが古いまま使われる。
  */
 function layerPrep(m: VoxelModel, topZ: number, present: (x: number, y: number, z: number) => number): LayerPrep {
   let byTop = preps.get(m);
@@ -1631,7 +1631,7 @@ function layerPrep(m: VoxelModel, topZ: number, present: (x: number, y: number, 
   const hit = byTop.get(topZ);
   if (hit) return hit;
   const w = m.w, d = m.d, f = new Uint8Array(w * d * m.h), any = new Uint8Array(m.h);
-  // 模型の外は空（焼く時の near と同じ）。
+  // モデルの外は空（焼く時の near と同じ）。
   const at = (x: number, y: number, z: number): number => (x < 0 || y < 0 || x >= w || y >= d ? 0 : present(x, y, z));
   for (let z = 0; z < topZ && z < m.h; z++)
     for (let y = 0; y < d; y++)
@@ -1675,7 +1675,7 @@ function keptHeight(m: VoxelModel, ruin: number): number {
 const RUBBLE_H = 0.28;
 
 /**
- * 崩れ落ちる途中に、模型を下へずらす層の数。屋根ごと沈み始め（上を切り落とすと屋根が一度に消えて見えた）、
+ * 崩れ落ちる途中に、モデルを下へずらす層の数。屋根ごと沈み始め（上を切り落とすと屋根が一度に消えて見えた）、
  * 沈むほどずらしを減らして、最後は瓦礫と同じ、元の下の層だけが残る姿に近づける。
  */
 function fallDrop(m: VoxelModel, ruin: number, keepH: number): number {
@@ -1689,13 +1689,13 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
   const drop = fallDrop(m, ruin, keepH);
   const ox = m.ox;
   if (ruin <= 0) {
-    // 傷んでいない（焦げただけの）模型は欠けないので、層の上限を見て読むだけにする（焼く時にいちばん多く呼ばれる）。
+    // 傷んでいない（焦げただけの）モデルは欠けないので、層の上限を見て読むだけにする（焼く時にいちばん多く呼ばれる）。
     const vox = m.vox, w = m.w, wd = m.w * m.d, lim = Math.min(keepH, topZ - drop);
     return (x, y, z) => (z >= lim ? 0 : vox[x + y * w + (z + drop) * wd] ?? 0);
   }
   return (x, y, z) => {
     if (z >= keepH) return 0;
-    const zs = z + drop; // 元の模型の層
+    const zs = z + drop; // 元のモデルの層
     if (zs >= topZ) return 0;
     const v = m.vox[m.idx(x, y, zs)];
     if (!v) return 0;
@@ -1718,13 +1718,13 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
   };
 }
 
-/** 画素列の 32 ビット RGBA の明るさを f 倍にする（A はそのまま）。 */
+/** ピクセル列の 32 ビット RGBA の明るさを f 倍にする（A はそのまま）。 */
 function mulRgba(c: number, f: number): number {
   const r = Math.min(255, (c & 255) * f) | 0, g = Math.min(255, ((c >>> 8) & 255) * f) | 0, b = Math.min(255, ((c >>> 16) & 255) * f) | 0;
   return ((c & 0xff000000) | (b << 16) | (g << 8) | r) >>> 0;
 }
 
-/** 0xRRGGBB を、画素列（リトルエンディアン）に書く 32 ビットの RGBA へ。 */
+/** 0xRRGGBB を、ピクセル列（リトルエンディアン）に書く 32 ビットの RGBA へ。 */
 function rgba(c: number): number {
   return ((255 << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
 }

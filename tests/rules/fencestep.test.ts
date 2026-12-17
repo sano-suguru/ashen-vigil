@@ -63,7 +63,7 @@ function out(s: Settlement, b: { x: number; y: number }, d: number): { x: number
 }
 
 describe('踏み台を据える（§36）', () => {
-  test('夜に叩かれた柵は、叩かれた夜の数を覚える（一晩に一度）', () => {
+  test('夜に叩かれた柵は、叩かれた夜の数を記録する（一晩に一度）', () => {
     const g = newGame();
     const s = village(g);
     const f = openFence(g, s);
@@ -88,7 +88,7 @@ describe('踏み台を据える（§36）', () => {
     expect(st.fence).toBe(f.id);
     expect(st.rot).toBe(f.rot);
     expect(Math.hypot(st.x - s.x, st.y - s.y)).toBeLessThan(Math.hypot(f.x - s.x, f.y - s.y));
-    // 踏み台の上も、柵のすぐ内側も、歩ける升目のまま（寄る所・塞ぐ所・継ぎはぎの立つ所が崩れない）。
+    // 踏み台の上も、柵のすぐ内側も、歩けるマスのまま（寄る所・塞ぐ所・継ぎはぎの立つ所が崩れない）。
     expect(standCell(g.world, st.x, st.y)).toBe(g.world.cellOf(st.x, st.y));
     // 同じ柵に二つ目は据えない。
     expect(chooseConstruction(g, s)?.type).not.toBe('fencestep');

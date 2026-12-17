@@ -1,7 +1,7 @@
 // カメラ：見下ろしの位置・向き（45° 刻み）・寄せ具合。ワールドと画面の座標を行き来する。
 import { clamp, lerp } from '../core/math';
 import { SQ as SQ_ } from './stack';
-// 台に隠れる所をたどる繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+// 台に隠れる所をたどるループで使うので、ローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const SQ = SQ_;
 
 /** 隠れる高さを測る時に、カメラの方へたどる刻み（ワールドの単位）。 */
@@ -19,9 +19,9 @@ const FRAME_WHEEL = 0.0075;
  */
 export const FRAME_PERCH = 0.075;
 const LIFT_RATE = 2.5;
-/** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 画素ほど。 */
+/** カメラが目当てに合わせる残り（ワールドの単位）。いちばん寄せても画面の 0.02 ピクセルほど。 */
 const SETTLE = 0.002;
-/** 画面の点に写る地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
+/** 画面の点に投影される地面を探す時の、高さの刻み（ワールドの単位）。崖の壁（幅 6）の高さの変わりより細かく。 */
 const TO_WORLD_STEP = 2;
 
 /** カメラが止まる向きの、世界の軸からのずれ（ラジアン）。止まる向きはこれに 45° の倍数を足した所。 */
@@ -35,7 +35,7 @@ export class Camera {
   /** 向きの基準のずれ（ラジアン）。rotIndex 0 の時に見る向き。 */
   readonly base = CAM_BASE;
   angle = this.base;
-  /** 1 単位を何 CSS 画素で描くか。frame と窓の高さから fit で決める。 */
+  /** 1 単位を何 CSS ピクセルで描くか。frame とウィンドウの高さから fit で決める。 */
   zoom = 2.6;
   /** 騎士の背丈が画面の高さに占める割合（設計書 §10）。ホイールで FRAME_MIN〜FRAME_MAX。 */
   frame = FRAME_STD;
@@ -47,17 +47,17 @@ export class Camera {
   close = 0;
   /**
    * 地面の見た目の高さ（崖の高い側が持ち上がる。world/cliffs.ts の lift）。null なら地面は平ら。
-   * 画面に写す点は、どれもその場所の地面の高さだけ持ち上げる。
+   * 画面に投影する点は、どれもその場所の地面の高さだけ持ち上げる。
    */
   ground: ((x: number, y: number) => number) | null = null;
   /** 地面の見た目の高さの上限。 */
   liftMax = 0;
   /** 矩形 (x0, y0)〜(x1, y1) の中の地面の見た目の高さの上限（ground を超えない値）。null なら liftMax を使う。 */
   groundMax: ((x0: number, y0: number, x1: number, y1: number) => number) | null = null;
-  /** 画面の真ん中に写す地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
+  /** 画面の真ん中に投影する地面の高さ（追う相手の足元の高さへ、位置と同じ速さで寄せる）。 */
   gz = 0;
 
-  /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
+  /** ウィンドウの高さ（CSS ピクセル）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
   fit(viewH: number): void {
     const f = this.frame + (Math.min(this.frame, FRAME_PERCH) - this.frame) * this.lift;
     this.zoom = (f * (1 + this.close) * viewH) / KNIGHT_TALL;
@@ -109,7 +109,7 @@ export class Camera {
 
   update(dt: number, tx: number, ty: number): void {
     const k = 1 - Math.exp(-dt * 8);
-    // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置で覚えた絵を、止まっていても毎フレーム描き直す）。
+    // 近づき切ったら合わせる（目に見えない差で動き続けると、画面の位置でキャッシュした画像を、止まっていても毎フレーム描き直す）。
     this.x = settle(this.x, tx, k);
     this.y = settle(this.y, ty, k);
     if (this.ground) this.gz = settle(this.gz, this.ground(tx, ty), k);
@@ -121,9 +121,9 @@ export class Camera {
     if (Math.abs(d) < 0.002) this.angle = target;
   }
 
-  /** ワールド→画面。z は足元の地面からの高さ（地面の見た目の高さを足して写す）。 */
+  /** ワールド→画面。z は足元の地面からの高さ（地面の見た目の高さを足して投影する）。 */
   toScreen(x: number, y: number, z = 0): { x: number; y: number } {
-    // 地面と同じ行列で足元を求める。画素に丸める前の位置は印や文字でも使う。
+    // 地面と同じ行列で足元を求める。ピクセルに丸める前の位置は印や文字でも使う。
     const m = this.projection();
     return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] - (z + this.groundAt(x, y)) * this.zoom };
   }
@@ -174,7 +174,7 @@ export class Camera {
     return any ? out : null;
   }
 
-  /** 高さ z0 の点から、カメラの方の地面がその点より上に写る分（ワールドの単位）。粗くたどってから、いちばん高い所の前後を細かく見る。 */
+  /** 高さ z0 の点から、カメラの方の地面がその点より上に投影される分（ワールドの単位）。粗くたどってから、いちばん高い所の前後を細かく見る。 */
   private hiddenAt(x: number, y: number, z0: number): number {
     const lift = this.ground!;
     let room = this.liftMax - z0;
@@ -208,14 +208,14 @@ export class Camera {
     return this.h / 2 + ((x - this.x) * s + (y - this.y) * c) * this.zoom * SQ;
   }
 
-  /** 画面→ワールド（地面の上の点。地面の見た目の高さに合わせて、画面の点に写る地面の点を探す）。 */
+  /** 画面→ワールド（地面の上の点。地面の見た目の高さに合わせて、画面の点に投影される地面の点を探す）。 */
   toWorld(sx: number, sy: number): { x: number; y: number } {
     let p = this.flatWorld(sx, sy);
     const lift = this.ground;
     if (!lift) return p;
-    // 高さ L の地面がこの画面の点に写るなら、その地面の点は平らに写した点から L の分だけ手前にある（at(L)）。
-    // 地面の高さがちょうど L になる所が写る点で、いくつもあれば、いちばん手前（L の大きい方）が見えている。
-    // 崖の壁では高さが急に変わるので、点を直していく繰り返しは台と足元の間を行き来して落ち着かない。上から順に探し、挟んで詰める。
+    // 高さ L の地面がこの画面の点に投影されるなら、その地面の点は平らに投影した点から L の分だけ手前にある（at(L)）。
+    // 地面の高さがちょうど L になる所が投影される点で、いくつもあれば、いちばん手前（L の大きい方）が見えている。
+    // 崖の壁では高さが急に変わるので、点を直していく反復は台と足元の間を行き来して落ち着かない。上から順に探し、挟んで詰める。
     const at = (L: number) => this.flatWorld(sx, sy + (L - this.gz) * this.zoom);
     const f = (L: number) => { const q = at(L); return lift(q.x, q.y) - L; };
     let hi = this.liftMax;
@@ -263,7 +263,7 @@ export class Camera {
 
   /**
    * 見えている範囲（まわりに margin を足す）。地面の見た目の高さ L の所は、平らな地面の位置より (L − gz) だけ
-   * 画面の上に写るので、高い地面は画面の下の外からも写り込み、真ん中より低い地面は画面の上の外からも写り込む。
+   * 画面の上に投影されるので、高い地面は画面の下の外からも映り込み、真ん中より低い地面は画面の上の外からも映り込む。
    * その分は画面の下と上へだけ広げる（四方に広げると、画面の外の物まで描くことになる）。
    * x0〜y1 は、それを囲む世界の軸に沿った四角（格子を選ぶ時に使う）。カメラが斜めだと画面の外の隅を多く含むので、
    * 一つずつ確かめる物は inView で、回した画面そのもので選ぶ。

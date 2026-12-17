@@ -84,7 +84,7 @@ describe('墓地と亡骸', () => {
     other.stock.wood = 30;
     // 騎士が祭壇に挑んで斃れると、その亡骸の弔いが先になるので、この間は挑ませない。
     for (const n of g.npcs.filter((o) => o.sid === other.id)) { n.assaultDay = g.clock.day + 1000; n.assault = undefined; }
-    // 司祭がいないまま、火葬の薪も切らさない（大工が建てるのに薪を使い、くじしだいで火葬に足りなくなるため）。
+    // 司祭がいないまま、火葬の薪も切らさない（大工が建てるのに薪を使い、乱数しだいで火葬に足りなくなるため）。
     const noPriest = () => {
       for (const p of g.rOf(other).filter((r) => r.job === 'priest')) p.job = 'gatherer';
       other.stock.wood = Math.max(other.stock.wood, 30);
@@ -331,15 +331,15 @@ describe('焦げ跡', () => {
     expect(covers()).toBe(true);
   });
 
-  test('地面の塊を焼く時、隣の塊にはみ出した揺れた縁まで拾う（塊の境で直線に切れない）', () => {
+  test('地面のチャンクを焼く時、隣のチャンクにはみ出した揺れた縁まで拾う（チャンクの境で直線に切れない）', () => {
     const g = newGame();
-    // 塊の境（x = 256k）が、中心から半径の 1.08 倍の所に来るように置く。
+    // チャンクの境（x = 256k）が、中心から半径の 1.08 倍の所に来るように置く。
     // 縁の揺れは場所で決まるので、縁がその境の側へふくらむ高さを探す。
     const r = 100, k = 14, x = CHUNK * k - r * 1.08;
     let found = false;
     for (let j = 0; j < 40 && !found; j++) {
       const y = g.home.y + j * 53, sc = { x, y, r };
-      // 隣の塊の中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
+      // 隣のチャンクの中にも、焦げる点がある（拾わなければ、ここが境で直線に切れていた）。
       let inside = 0;
       for (let py = y - r; py <= y + r; py += 2) {
         const px = CHUNK * k + 1;

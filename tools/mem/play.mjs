@@ -1,12 +1,12 @@
-// 長く遊んだ時のブラウザのメモリの増え方を測る（設計の検討用。通る・通らないはない）。
+// 長く遊んだ時のブラウザのメモリの増え方を測る（設計の検討用。合否は判定しない）。
 // 主人公を大きな四角に歩かせ続け、決めた間隔ごとに、タブ（renderer）・描画（gpu-process）のメモリ、JavaScript のヒープ、
 // ゲームが作ったキャンバスの量を 1 行ずつ出す。
 // 使い方：先に npm run dev（または npm run build して npm run preview）を起動しておく。
 //   npm run mem:play                                  開発サーバー（http://localhost:5173）で 10 分
-//   BASE_URL=http://localhost:4173 npm run mem:play   公開版の作り（vite preview）で
+//   BASE_URL=http://localhost:4173 npm run mem:play   本番ビルド（vite preview）で
 //   npm run mem:play -- 20 60                          20 分、60 秒ごとに
 // 開発サーバーでは ?seed=12345&birth=knight で始め、公開版では始まりの画面を押して進める（公開版はシードを選べないので、世界は毎回違う）。
-// 画面なしの Chromium は GPU を使わずに描くので、描画の側の数字は実際の PC と違う。増え方（止まるか、増え続けるか）を見る道具として使う。
+// ヘッドレスの Chromium は GPU を使わずに描くので、描画の側の数字は実際の PC と違う。増え方（止まるか、増え続けるか）を見るツールとして使う。
 import { chromium } from 'playwright';
 import { execSync } from 'node:child_process';
 
@@ -17,20 +17,20 @@ const [MIN = 10, EVERY = 30] = process.argv.slice(2).map(Number);
 const server = await chromium.launchServer({ args: ['--enable-precise-memory-info'] });
 const root = server.process().pid;
 const browser = await chromium.connect(server.wsEndpoint());
-// MEM_DPR=2 で高解像度の画面（Retina など）を真似る。ゲームは画素比 2 まで細かく描くので、画面の大きさの絵が 4 倍になる。
+// MEM_DPR=2 で高解像度の画面（Retina など）をエミュレートする。ゲームはピクセル比 2 まで細かく描くので、画面サイズの画像が 4 倍になる。
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: Number(process.env.MEM_DPR) || 1 });
-// ゲームが作ったキャンバスを覚える（消えた物は数えない）。MEM_WHERE=1 なら、作ったコードの場所も覚える（呼び出しの跡を取るので重くなる）。
+// ゲームが作ったキャンバスを記録する（消えた物は数えない）。MEM_WHERE=1 なら、作ったコードの場所も記録する（スタックトレースを取るので重くなる）。
 await page.addInitScript((where) => {
   const list = [];
   window.__memCanvases = list;
-  // 呼び出しの跡から、この覚える仕掛けの外で最初の場所（開発サーバーなら src のファイルと行）を取る。
+  // スタックトレースから、この記録処理の外で最初の場所（開発サーバーなら src のファイルと行）を取る。
   const site = () => {
     if (!where) return '';
     const lines = (new Error().stack ?? '').split('\n').slice(3);
     const l = lines.find((x) => x.includes('/src/')) ?? lines[0] ?? '';
     return l.replace(/^\s*at\s+/, '').replace(/https?:\/\/[^/]+\//, '').replace(/\?[^:)]*/, '');
   };
-  // 消えたキャンバスの覚えは、覚えが倍に増えるたびに外す（作り置きの入れ替えで作られ続けるので、外さないと道具の覚えがページのメモリを押し上げ続ける）。
+  // 消えたキャンバスの記録は、記録が倍に増えるたびに外す（キャッシュの入れ替えで作られ続けるので、外さないとツールの記録がページのメモリを押し上げ続ける）。
   let prune = 1024;
   const remember = (e) => {
     list.push({ ref: new WeakRef(e), site: site() });
@@ -54,7 +54,7 @@ await page.addInitScript((where) => {
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('Performance.enable');
 
-/** この道具が立てたブラウザの子プロセスの、種類ごとのメモリ（MB）。 */
+/** このツールが立てたブラウザの子プロセスの、種類ごとのメモリ（MB）。 */
 function rss() {
   const rows = execSync('ps -e -o pid=,ppid=,rss=,args=').toString().trim().split('\n').map((l) => {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l);
@@ -125,12 +125,12 @@ if (!dev) {
   await page.waitForTimeout(15000);
   await clickThrough();
 }
-console.log(dev ? '開発サーバー（シード 12345・騎士）' : '公開版の作り（シードは毎回違う）');
+console.log(dev ? '開発サーバー（シード 12345・騎士）' : '本番ビルド（シードは毎回違う）');
 if (process.env.MEM_WHERE) await where();
 // 歩き始める前の画面を残す（公開版で、始まりの画面を抜けられたかを確かめる）。
 if (process.env.MEM_SHOT) await page.screenshot({ path: process.env.MEM_SHOT });
 
-// 大きな四角を、回るたびに広げて歩く（同じ所ばかりだと、作り置きの絵が増える様子が見えない）。
+// 大きな四角を、回るたびに広げて歩く（同じ所ばかりだと、キャッシュの画像が増える様子が見えない）。
 const t0 = Date.now();
 await sample(t0);
 let next = t0 + EVERY * 1000, leg = 0;

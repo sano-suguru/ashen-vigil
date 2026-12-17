@@ -1,6 +1,6 @@
 // 坂（崖のない等高線。見た目の高さは CliffMap.lift）に開いた集落と、坂に建った物を数える。
 // 使い方：npm run sim:slope -- [年数] [シード...]（省略時は 6 年・シード 1〜8）
-//   集落ごとの「輪の中の高さの差」と、年を流した後の建物の足元の高さの差を、種類ごとに数える。通る・通らないはない。
+//   集落ごとの「輪の中の高さの差」と、年を流した後の建物の足元の高さの差を、種類ごとに数える。合否は判定しない。
 import { Game } from '../../src/game/game';
 import * as Flow from '../../src/game/flow';
 import { RING_RADII } from '../../src/game/constants';

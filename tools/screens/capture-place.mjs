@@ -1,7 +1,7 @@
-// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・飢えの町の穢れの元・渡し場の町・冬の村・野原）を、同じ寄せと時刻で撮る。
-// 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
+// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じシーン（町の跡・飢えの町の穢れの元・渡し場の町・冬の村・野原）を、同じ寄せと時刻で撮る。
+// 先に npm run dev を起動しておく。出力は tools/screens/out/place/。ウィンドウは 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
 // 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、飢えの町の穢れの元・冬の村・野原・特別な場所）
-//        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
+//        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・シーンの名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
 //        npm run shots:place -- --rots 0,2,4,6      （カメラを回した向き（0〜7、45° ずつ）でも撮る。名前の末尾に _r2 のように付く。0 は付かない）
 import { chromium } from 'playwright';
@@ -87,7 +87,7 @@ for (const seed of SEEDS) {
     if (old) out.push({ name: 'oldroad', ...old, winter: false, frame: 0.09 });
     const cliff = W.props.filter((p) => p.kind === 'cliff' && away(p.x, p.y)).sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))[0];
     if (cliff) out.push({ name: 'highland', x: cliff.x, y: cliff.y + 40, winter: false });
-    // 場面の寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。
+    // シーンの寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。
     for (const id of ['fallenKnight', 'fled', 'lastStand', 'cart', 'offering', 'flowers']) {
       const sc = (g.world.scenes ?? []).find((o) => o.id === id);
       if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
@@ -96,7 +96,7 @@ for (const seed of SEEDS) {
     // 主人公は場所の真ん中の目印から少し手前に置く（カメラは主人公を追うので、遠くに置くと場所が画面から外れる）。
     for (const s of W.sites.filter((o) => o.kind === 'special')) {
       const fy = s.y + Math.min(140, s.r * 0.5);
-      // 浄めた姿は、浄めた状態が後の場面に残るので、同じ場所の穢れた姿を撮り終えてから撮る。
+      // 浄めた姿は、浄めた状態が後のシーンに残るので、同じ場所の穢れた姿を撮り終えてから撮る。
       out.push({ name: `special_${s.special}`, x: s.x, y: s.y + 20, winter: false, site: s.id, keep: true, frame: 0.05, at: { x: s.x, y: fy } });
       out.push({ name: `special_${s.special}_near`, x: s.x, y: fy - 40, winter: false, site: s.id, keep: true, frame: 0.12, at: { x: s.x, y: fy } });
       out.push({ name: `special_${s.special}_clean`, x: s.x, y: s.y + 20, winter: false, site: s.id, frame: 0.05, at: { x: s.x, y: fy } });
@@ -138,7 +138,7 @@ for (const seed of SEEDS) {
           g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
         }
         g.undead.length = 0;
-        // 冬は、その世界の暦の冬の半ば（雪がいちばん深い頃）の雪の日（sc.day。場面を集める時に求める）。冬の場面は最後に撮る。
+        // 冬は、その世界の暦の冬の半ば（雪がいちばん深い頃）の雪の日（sc.day。シーンを集める時に求める）。冬のシーンは最後に撮る。
         if (sc.winter) g.clock.day = sc.day;
         g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
         g.banner = null;
@@ -147,13 +147,13 @@ for (const seed of SEEDS) {
         r.cam.x = sc.x; r.cam.y = sc.y - 10;
         g.update(1 / 30, null);
         g.undead.length = 0;
-        // 撮るまで遊びを止める（地面の焼き直しを待つ間に時刻が進み、屍者が湧き、知らせが出ないように。描くのは続ける）。
+        // 撮るまでゲームの更新を止める（地面の焼き直しを待つ間に時刻が進み、屍者が湧き、知らせが出ないように。描くのは続ける）。
         g.update = () => {};
       }, { sc, lv, rot, FRAME });
       await p.waitForTimeout(900);
-      // 見えている地面の塊が焼き直し待ちのうちは撮らない。焼き直しは 1 フレームに少しずつで、画面のない Chromium は 1 秒に数フレームしか
-      // 描かないので、決めた時間だけ待つと、前に焼いた塊（浄める前の穢れの暗さ）と焼き直した塊が並んで、塊の縁で切れた暗い形が写った。
-      // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段の絵へ溶かし終えるまで）も待つ。
+      // 見えている地面のチャンクが焼き直し待ちのうちは撮らない。焼き直しは 1 フレームに少しずつで、ヘッドレスの Chromium は 1 秒に数フレームしか
+      // 描かないので、決めた時間だけ待つと、前に焼いたチャンク（浄める前の穢れの暗さ）と焼き直したチャンクが並んで、チャンクの縁で切れた暗い形が写った。
+      // 焼き直す範囲がまだ地面に渡っていない間（groundDirty）と、雪の段の替わり目（新しい段のテクスチャへ溶かし終えるまで）も待つ。
       // 待ちきれなければ、そのまま撮って知らせる。
       // 待ち始めてから二フレームは描かれるのを待つ（まだ描いていないと、雪の替わり目も焼き直しも始まっておらず、すぐ済んだと見てしまう）。
       const f0 = await p.evaluate(() => window.__av.renderer.ground?.frame ?? 0);
@@ -163,8 +163,8 @@ for (const seed of SEEDS) {
       }, f0, { timeout: 180000, polling: 500 }).then(() => true, () => false);
       if (!ready) { errs.push(`${name}：地面の焼き直しを待ちきれずに撮った`); console.log(errs.at(-1)); }
       await p.screenshot({ path: path.join(OUT, `${name}.png`) });
-      await p.evaluate(() => { delete window.__av.game.update; }); // 止めた遊びを戻す（Game の update に戻る）
-      // 場面の寄りは、場面の画面の上の位置を書き残す（切り出して並べるため）。
+      await p.evaluate(() => { delete window.__av.game.update; }); // 止めたゲームの更新を戻す（Game の update に戻る）
+      // シーンの寄りは、シーンの画面の上の位置を書き残す（切り出して並べるため）。
       if (sc.name.startsWith('scene_')) {
         const at = await p.evaluate(({ x, y }) => { const r = window.__av.renderer; const q = r.cam.toScreen(x, y); const k = innerWidth / r.canvas.width; return { x: q.x * k, y: q.y * k }; }, { x: sc.x, y: sc.y });
         fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(at));

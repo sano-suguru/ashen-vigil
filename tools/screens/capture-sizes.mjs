@@ -1,10 +1,10 @@
-// 窓の大きさを変えて HUD と窓（対話・手帳・メニュー）を撮る。狭い窓で HUD が崩れないかを見比べる。
+// ウィンドウサイズを変えて HUD とウィンドウ（対話・手帳・メニュー）を撮る。狭いウィンドウで HUD が崩れないかを見比べる。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/sizes/。
 // 使い方：npm run shots:sizes                 （決めた大きさすべて）
 //        npm run shots:sizes -- 960x540 1100x650 （大きさを選ぶ）
-//        npm run shots:sizes -- --hud           （HUD だけ。窓は撮らない）
-//        npm run shots:sizes -- day night commoner （場面を選ぶ。省けばすべて）
-// 場面：day＝誓った騎士の昼（HUD と窓）・night＝誓った騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
+//        npm run shots:sizes -- --hud           （HUD だけ。ウィンドウは撮らない）
+//        npm run shots:sizes -- day night commoner （シーンを選ぶ。省けばすべて）
+// シーン：day＝誓った騎士の昼（HUD とウィンドウ）・night＝誓った騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
 // 見比べやすいよう、記録を 4 行・告知・運んでいる物を出した、HUD が一番混んだ状態で撮る。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -42,10 +42,10 @@ async function overlaps(p) {
         if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) out.push(`${a}と${b}が重なる`);
       }
     }
-    // 窓が開いていれば、窓（.panel）が画面に収まっているか。
+    // ウィンドウが開いていれば、ウィンドウ（.panel）が画面に収まっているか。
     for (const e of document.querySelectorAll('.modal.open .panel')) {
       const r = e.getBoundingClientRect();
-      if (r.left < 0 || r.top < 0 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`窓（${e.className}）が画面の外へ出ている`);
+      if (r.left < 0 || r.top < 0 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`ウィンドウ（${e.className}）が画面の外へ出ている`);
     }
     return out;
   });
@@ -209,7 +209,7 @@ console.log(report.join('\n'));
 console.log(errs.join('\n') || 'no errors');
 await b.close();
 
-/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いの窓が場面を覆わないように）。 */
+/** ?birth= で始めた主人公の、生まれの問い（§26 K）に先に答えておく（問いのウィンドウがシーンを覆わないように）。 */
 async function answerBirth(p) {
   await p.evaluate(async () => {
     const g = window.__av.game;

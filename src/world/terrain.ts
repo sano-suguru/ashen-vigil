@@ -5,9 +5,9 @@ import { hypot as hypot_ } from '../core/math';
 import { RowNoise, RowFbm, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
-// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
+// 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
@@ -95,7 +95,7 @@ export class Terrain {
       const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf が写しを作り、選ぶたびに写しを入れ替える）。
+    // 並べた時に下から p の所の値。全部は並べず、その順位の値だけを選ぶ（copyOf がコピーを作り、選ぶたびにコピーを入れ替える）。
     const q = (s: Float64Array, p: number) => {
       if (!s.length) return 1;
       return selectKth(s, Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length))));
@@ -180,7 +180,7 @@ export class Terrain {
   }
 
   /**
-   * 種類ごとの、行の頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
+   * 種類ごとの、行の先頭からの数（rowCount[b][ty * (TW + 1) + tx] は、行 ty の tx より前のマスに b がいくつあるか）。
    * 円の一行ぶんを引き算一つで数えるため。cb を塗り替えたら捨てる。
    */
   private rowCount: Uint16Array[] | null = null;
@@ -201,7 +201,7 @@ export class Terrain {
   /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
   biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
     // 円の中の点を TCELL おきに取ってマスを数える。一行の点は続いたマスに一つずつ落ちるので、行の端のマスだけ求めて数を引く。
-    // （x + dx の丸めが升の境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、くじで決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
+    // （x + dx の丸めがマスの境目にちょうど乗る時だけ、点ごとに数えた時と一つ違いうるが、乱数で決まる中心では起きない程度。r は呼ぶ側の整数の半径）。
     const rc = this.counts();
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let dy = -r; dy <= r; dy += TCELL) {

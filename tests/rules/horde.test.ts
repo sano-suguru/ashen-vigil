@@ -207,7 +207,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     expect(g.log.slice(before).some((e) => e.text.includes('群れ') || e.text.includes('ざわめ'))).toBe(false);
   });
 
-  /** 見張りの台詞の兆し（静かな夜・騒がしい夜で、地の文でない方）が出るまで、くじを進めて夕方を迎える。 */
+  /** 見張りの台詞の兆し（静かな夜・騒がしい夜で、地の文でない方）が出るまで、乱数を進めて夕方を迎える。 */
   function omenEvening(near: boolean): { g: Game; w: ReturnType<typeof addAdults>[number]; before: number } {
     for (let i = 0; i < 300; i++) {
       const g = newGame();

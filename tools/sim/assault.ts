@@ -1,4 +1,4 @@
-// 穢れた場所を、主人公が自動で攻めた時の数字を出す（場所の作りを、人が遊ばずに確かめるための道具。通る・通らないはない）。
+// 穢れた場所を、主人公が自動で攻めた時の数字を出す（場所のレイアウトを、人が遊ばずに確かめるためのツール。合否は判定しない）。
 // 場所の外（いちばん近い集落の側、縁から少し外）に主人公を置き、昼の始めから、祭壇の主の前まで歩かせる。
 // 途中で近くの敵と戦い、主も討つ。主を討つ・倒れる・日が暮れる・時間切れ・動けなくなる、のどれかで終える。
 // 使い方は tools/README.md を参照。
@@ -33,7 +33,7 @@ const entry = flag('entry');
 const LIMIT = Number(flag('limit') ?? 300);
 /**
  * 既定では、主人公の体力を毎歩もとに戻し、受けた傷だけを数える（自動の操作は人より下手なので、
- * 傷が積もって倒れるかで場所の作りを見ると、操作の下手さを測ることになる）。一撃で体力を超える傷を受けた時だけは倒れる
+ * 傷が積もって倒れるかで場所のレイアウトを見ると、操作の下手さを測ることになる）。一撃で体力を超える傷を受けた時だけは倒れる
  * （倒れた姿から起こすと、敵の狙いが外れたままになり、ゲームにない戦いを測ることになる）。--mortal で傷が積もっても倒れるようにする。
  */
 const mortal = flags.includes('--mortal');
@@ -92,7 +92,7 @@ function attack(g: Game, s: Site, seed: number): Run {
   base.route = Math.round(route);
   const run = { ...base, outcome: '時間切れ' as Outcome };
   const fought = new Set<number>();
-  // その場所の敵（番人と呼ばれた配下）を覚え、消えた・倒れた物を討たれた数にする。g.stats.killed は世界じゅうの討ち取りを数えるので使わない。
+  // その場所の敵（番人と呼ばれた配下）を記録し、消えた・倒れた物を討たれた数にする。g.stats.killed は世界じゅうの討ち取りを数えるので使わない。
   const seen = new Set<number>(), gone = new Set<number>();
   let i = 0, t = 0, hp = k.hp, stuckT = 0, stucks = 0, lastX = k.x, lastY = k.y;
   let chase: number[] | null = null, chaseAt = -1, chaseId = -1, ci = 0;
@@ -111,7 +111,7 @@ function attack(g: Game, s: Site, seed: number): Run {
     let best: Undead | null = null, bd = 130;
     for (const u of g0.undead) {
       // 剣の届かない敵（吊られた屍・潜む茨・高く飛ぶ鴉）と、少し前に道の引けなかった敵（水の向こうなど）は相手にしない（寄れず斬れず、その場で止まり続ける）。
-      // 陸の塊（sameLand）では見分けない：浅瀬に踏み込んだ主は別の陸と見なされ、寄れるのに相手にしなくなった。
+      // 陸の連結成分（sameLand）では見分けない：浅瀬に踏み込んだ主は別の陸と見なされ、寄れるのに相手にしなくなった。
       if (u.deadT > 0 || u.burnT > 0 || u.kind === 'tree' || !hits(W_HERO, u) || t - (unreachable.get(u.id) ?? -Infinity) < 3) continue;
       const d = Math.hypot(u.x - k.x, u.y - k.y);
       if (d < bd) { bd = d; best = u; }

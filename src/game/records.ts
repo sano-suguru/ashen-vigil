@@ -1,7 +1,7 @@
 // 人物の記録（設計書 §8・§19）と、遊んでいる間に起きたことから作る身の上・住民の言葉（§15 の 5）。
 //   - 世界を閉じる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る（§30）。
 //   - 生き残りがいなければ、亡くなった人の一人が新しい世界の「古い記録」に言い伝えとして残る。
-//   - 記録は世界の外へ持ち出せる形（小さな JSON）。書き出し・読み込みができる。第9段階でそのままサーバーへ送る。
+//   - 記録は世界の外へ持ち出せる形式（小さな JSON）。エクスポート・インポートができる。第9段階でそのままサーバーへ送る。
 import * as Miasma from './miasma';
 import type { Game } from './game';
 import type { Resident, PersonRecord, Settlement, Deed, DeedHero } from './types';
@@ -20,9 +20,9 @@ interface Bequest {
   legend?: PersonRecord;
 }
 
-// ---- 記録の形 ----
+// ---- 記録の形式 ----
 
-/** 中身のチェック（書き換えや壊れを見分けるための、簡単な指紋）。 */
+/** 中身のチェック（書き換えや壊れを見分けるための、簡単なハッシュ）。 */
 export function checksum(r: Omit<PersonRecord, 'check'>): string {
   const body = JSON.stringify([r.format, r.v, r.name, r.house, r.sex, r.age, r.job, r.look, r.world, r.events, r.death ?? null]);
   let h = 2166136261;
@@ -85,7 +85,7 @@ export function validate(raw: unknown): PersonRecord | string {
   return r as PersonRecord;
 }
 
-/** 書き出す文字列（数 KB に収まる）。 */
+/** エクスポートする文字列（数 KB に収まる）。 */
 export function serialize(rec: PersonRecord): string {
   return JSON.stringify(rec, null, 1);
 }
@@ -206,7 +206,7 @@ function wrapN(v: number, n: number): number {
 
 // ---- 遊んでいる間に起きたことから作る、流れ者の身の上（§15 の 5・§19） ----
 
-/** 年代記の事実から身の上を一つ作る（くじ袋：同じ出来事を続けて使わない）。なければ null。 */
+/** 年代記の事実から身の上を一つ作る（シャッフルバッグ：同じ出来事を続けて使わない）。なければ null。 */
 export function eventStory(g: Game): string | null {
   const facts = storyFacts(g).filter((f) => !g.lineBag.includes(f.key));
   if (!facts.length) return null;
@@ -351,7 +351,7 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
 /** 感染した人のつぶやき。 */
 export const SICK_LINES = ['傷が黒ずんできた。熱い……', '司祭様は、薬草さえあればって。', '夢の中で、誰かが土の下から呼ぶんだ。', '噛まれた所が、自分のものじゃないみたいだ。'];
 
-/** 同じ言葉が続かないように選ぶ（くじ袋。§15 の 4）。 */
+/** 同じ言葉が続かないように選ぶ（シャッフルバッグ。§15 の 4）。 */
 export function pickFresh(g: Game, lines: string[]): string | null {
   const fresh = lines.filter((l) => !g.lineBag.includes(l));
   if (!fresh.length) return null;

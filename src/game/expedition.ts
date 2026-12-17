@@ -19,13 +19,13 @@ import { BUILD_DEFS, isStanding, isRemnant } from './buildings';
 import { clearStep, clearYields } from './fallen';
 import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
 import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
-/** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+/** 手作業の拍子（重いループで import した値を直接使わないよう、ローカル変数にコピーする）。 */
 const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_, prayChime = prayChime_;
 import { skill, practice } from './skills';
 import * as Work from './work';
@@ -34,10 +34,10 @@ import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
-/** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
+/** 毎フレーム騎士ごとに使うのでローカル変数にコピーする（AGENTS.md）。 */
 const npcAfoot = npcAfoot_;
-// 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
-// miasma.ts とは読み込みが巡るので、sourceUp は初めて呼ぶ時に写す。
+// 毎フレーム場所の数だけ回る所（updateSites）で使うので、ローカル変数にコピーする（AGENTS.md）。
+// miasma.ts とは循環 import なので、sourceUp は初回の呼び出し時にコピーする。
 const dist = dist_;
 let sourceUp_: typeof Miasma.sourceUp | undefined;
 
@@ -59,7 +59,7 @@ export const PYRE_LIGHT_TIME = 3;
 export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
-/** 場所の目印の縁（模型が塞ぐマス）から、主が起きる所までの幅。 */
+/** 場所の目印の縁（モデルが塞ぐマス）から、主が起きる所までの幅。 */
 const MARK_WAKE = 40;
 
 export interface GearDef {
@@ -356,7 +356,7 @@ export function dropText(d: Drop): { what: string; amount: string } {
 
 /**
  * 倒れた時：運んでいた物を、その場に一つの袋にまとめて落とす（物ごとに袋を分けると、同じ所に重なって何が落ちているか見分けられない）。
- * 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
+ * 礼にもらった分は、くれた集落を記録したまま落とす（拾い直しても、くれた集落には納め直せない）。
  */
 export function dropCarried(g: Game): void {
   const k = g.body;
@@ -389,7 +389,7 @@ export function pickDrop(g: Game, id: number): string {
     room -= t;
     if (have - t > 0) d.load[res] = have - t; else delete d.load[res];
     g.body.carrying[res] = (g.body.carrying[res] ?? 0) + t;
-    // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を覚えたまま持つ）。
+    // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を記録したまま持つ）。
     const giftN = (d.gifts ?? []).reduce((a, e) => a + (e.res === res ? e.n : 0), 0);
     let fromGift = Math.max(0, t - (have - giftN));
     for (const e of d.gifts ?? []) {
@@ -446,7 +446,7 @@ export function deliverText(g: Game, sid: number): string {
   return parts.join('・') || 'なし';
 }
 
-/** 礼の覚えを、手に残っている量に合わせる（使った・手放した分を古い方から消す）。keep の集落の分は最後に消す。 */
+/** 礼の記録を、手に残っている量に合わせる（使った・手放した分を古い方から消す）。keep の集落の分は最後に消す。 */
 export function trimGifts(g: Game, keep = -1): void {
   const k = g.body;
   if (!k.gifts) return;
@@ -479,7 +479,7 @@ export function deliver(g: Game, s: Settlement): string {
     total += n;
     parts.push(`${RES_NAMES[res]} +${n}`);
   }
-  // 手放した分の礼の覚えを消す（この集落にもらった分は手に残る）。
+  // 手放した分の礼の記録を消す（この集落にもらった分は手に残る）。
   trimGifts(g, s.id);
   if (!parts.length) return load(g) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
   const hr = heroOfGame(g);
@@ -915,7 +915,7 @@ function updateSites(g: Game): void {
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
     // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れない。目印のどの側から近づいても、
     // 縁に寄れば起きる（調べるのも、どの側の縁からでもできる）。前の立てる所（主が現れる所）に近づいても起きる。
-    // 縁は外接する円でなく模型の形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
+    // 縁は外接する円でなくモデルの形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
     const mReach = g.world.markReach(s), front = mReach > 0 ? g.world.sourceFront(s) : null, mi = g.world.markIndex(s);
     const nearSource = (x: number, y: number) => front
       ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE

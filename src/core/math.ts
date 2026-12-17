@@ -1,8 +1,8 @@
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 /**
- * Math.hypot(x, y) と同じ値（最後の桁まで）。V8 の Math.hypot は呼ぶたびに引数の配列を作るので、世界づくりのような
- * 何百万回も測る所ではごみが重くなる。二つの値なら、大きい方で割ると片方は 1 になり、V8 の和の補正は何もしないので、
+ * Math.hypot(x, y) と同じ値（最後の桁まで）。V8 の Math.hypot は呼ぶたびに引数の配列を作るので、世界の生成のような
+ * 何百万回も測る所では GC の負荷が重くなる。二つの値なら、大きい方で割ると片方は 1 になり、V8 の和の補正は何もしないので、
  * 大きい方 × √(1 + (小さい方 ÷ 大きい方)²) と同じになる。四則と Math.sqrt だけで求めるので、どのブラウザでも同じ値になる
  * （ほかのブラウザの Math.hypot とは最後の桁が食い違いうるので、そこでは前と世界が少し変わりうる）。
  */

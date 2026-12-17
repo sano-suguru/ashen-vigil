@@ -20,7 +20,7 @@ export function wrapLines(text: string, maxW: number, widthOf: (ch: string) => n
   const ws = chars.map(widthOf);
   const total = ws.reduce((a, b) => a + b, 0);
   if (total <= maxW) return [text];
-  // 句読点の後ろで区切った塊。閉じ括弧が続けば塊に含める。
+  // 句読点の後ろで区切ったチャンク。閉じ括弧が続けばチャンクに含める。
   const chunks: { s: number; e: number; w: number }[] = [];
   let s = 0, w = 0;
   for (let i = 0; i < chars.length; i++) {
@@ -29,7 +29,7 @@ export function wrapLines(text: string, maxW: number, widthOf: (ch: string) => n
     const end = i === chars.length - 1 || (stop && !NO_HEAD.has(chars[i + 1]));
     if (end) { chunks.push({ s, e: i + 1, w }); s = i + 1; w = 0; }
   }
-  // 塊を詰める。収まらない塊は、それだけを均等に切る。
+  // チャンクを詰める。収まらないチャンクは、それだけを均等に切る。
   const lines: string[] = [];
   let cur = '', curW = 0;
   const flush = () => { if (cur) lines.push(cur); cur = ''; curW = 0; };
@@ -39,7 +39,7 @@ export function wrapLines(text: string, maxW: number, widthOf: (ch: string) => n
     flush();
     if (c.w <= maxW) { cur = str; curW = c.w; continue; }
     const parts = splitEven(chars.slice(c.s, c.e), ws.slice(c.s, c.e), c.w, maxW);
-    // 最後の切れ端は、次の塊と一緒になれるよう、詰めかけの行として残す。
+    // 最後の切れ端は、次のチャンクと一緒になれるよう、詰めかけの行として残す。
     for (let k = 0; k < parts.length - 1; k++) lines.push(parts[k].s);
     cur = parts[parts.length - 1].s; curW = parts[parts.length - 1].w;
   }

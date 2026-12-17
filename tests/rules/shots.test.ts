@@ -184,7 +184,7 @@ describe('住民の矢・石', () => {
     g.undead = g.undead.filter((o) => o !== z);
   });
 
-  test('飛ぶ間に一度届かない所へ上がり、着く前に戻った鴉には、矢がその高さで当たる（地面に落ちる絵にしない）', () => {
+  test('飛ぶ間に一度届かない所へ上がり、着く前に戻った鴉には、矢がその高さで当たる（地面に落ちるスプライトにしない）', () => {
     const g = newGame();
     const x = g.body.x + 40, y = g.body.y;
     const crow = g.spawnUndead('crow', x, y, -1);

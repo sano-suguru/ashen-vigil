@@ -3,7 +3,7 @@
 // 使い方：npm run sim:world -- [シード] [日数] [fight|idle|roam|away]
 //   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
 //   idle：主人公は自分の集落の中に立っているだけ。
-//   roam：主人公は何日かごとに別の集落へ瞬間移動する（LODが何度も起きる）。
+//   roam：主人公は何日かごとに別の集落へ瞬間移動する（LOD の切り替えが何度も起きる）。
 //   away：主人公は世界の隅に立ち、すべての集落を数字で進める。
 import { Game } from '../../src/game/game';
 import { gameOpts } from './opts';
