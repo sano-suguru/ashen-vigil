@@ -8,9 +8,8 @@ try {
   await page.route('**/layers.html', route => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }));
   await page.goto((process.env.BASE_URL || 'http://localhost:5173') + '/layers.html');
   await page.evaluate(async () => {
-    const { Renderer, Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
+    const { ChunkImage, MaskPath, Renderer, Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
     const post = Post.create();
-    if (!post) throw new Error('WebGL2 の仕上げを作れない');
     const { gl, surfaces, emission } = post;
     const check = (name, out, x, y, expected) => {
       surfaces.flush();
@@ -21,6 +20,18 @@ try {
       if (error || pixel.some((v, i) => Math.abs(v - expected[i]) > 1))
         throw new Error(`${name}：期待 ${expected}、実際 ${pixel}、WebGL エラー ${error}`);
     };
+
+    // 地面は初回だけ送る。雪の重ね描きで同じ塊を再利用し、捨てたら GPU の絵も解放する。
+    const chunk = new ChunkImage({ width: 1, height: 1, data: new Uint8ClampedArray([12, 34, 56, 255]) });
+    const groundTex = chunk.texture(gl);
+    if (chunk.texture(gl) !== groundTex || chunk.pixels !== null) throw new Error('地面の再転送か画素の二重保持');
+    const sample = post.target('sample', 1, 1);
+    post.scene.begin(sample);
+    post.scene.image(groundTex, 0, 0, 1, 1, 0, 0, 1, 1);
+    post.scene.flush();
+    check('地面の色', sample, 0, 0, [12, 34, 56, 255]);
+    chunk.dispose(gl);
+    if (gl.isTexture(groundTex)) throw new Error('地面の絵が残っている');
 
     // 同じ灯りを二つ重ねても芯は明るくならない。違う色は成分ごとに明るい方を取る。
     const light = post.target('light', 9, 7);
@@ -83,7 +94,7 @@ try {
     check('隠れない目印', mark, 2, 2, [64, 102, 100, 128]);
 
     // 崖の切り抜きと、手前の建物から抜いた主人公の印。
-    const path = new Path2D();
+    const path = new MaskPath();
     path.rect(0, 0, 2, 4);
     surfaces.start(nrm, 1, 159);
     surfaces.clips.push(path);
@@ -133,6 +144,28 @@ try {
     scene.flush();
     check('ページを替えた時の順番', out, 8, 0, [64, 0, 128, 192]);
     for (const p of pages) p.dispose();
+    // 同じ向きに重なる切り口は穴にならない。別の切り口を重ねた時は共通の所だけを残す。
+    const gate = new MaskPath();
+    gate.rect(0, 0, 3, 5);
+    gate.rect(2, 1, 3, 3);
+    const cover = new MaskPath();
+    cover.moveTo(1, 0);
+    cover.lineTo(5, 0);
+    cover.lineTo(1, 4);
+    scene.begin(out);
+    scene.save();
+    scene.clip(gate);
+    scene.clip(cover);
+    scene.fillStyle = '#ffffff';
+    scene.fillRect(0, 0, 8, 6);
+    scene.restore();
+    scene.flush();
+    check('重なった切り口', out, 2, 1, [255, 255, 255, 255]);
+    check('斜めの縁', out, 3, 1, [128, 128, 128, 128]);
+    check('門の外', out, 4, 0, [0, 0, 0, 0]);
+    check('斜めの縁の外', out, 2, 3, [0, 0, 0, 0]);
+    if (gl.getParameter(gl.UNPACK_ALIGNMENT) !== 4) throw new Error('切り抜きの転送設定が残っている');
+
     // 寄せ具合0.11の住民。出力の51.5は元絵の26とちょうど重なるので、左の25を選ぶ。
     const outline = figures.allocate(49, 1);
     const line = outline.image();
@@ -148,7 +181,7 @@ try {
     check('輪郭の外', silhouette, 52, 0, [0, 0, 0, 0]);
 
     // 前の抜き型を場面に写す前に、次の大きな抜き型でテクスチャを作り直さない。
-    const mock = { usingPost: true, post, heroParts: [] };
+    const mock = { post, heroParts: [] };
     const wall = { color: strip.page.color, sx: strip.sx, sy: strip.sy, sw: 1, sh: 1 };
     scene.begin(out);
     for (const [x, w] of [[0, 2], [4, 65]]) {

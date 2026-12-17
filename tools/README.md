@@ -72,7 +72,9 @@
 
 ## スクリーンショット（`shots:*`）
 
-`node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前の画素を読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、描き先の解放を確かめる。
+`node tools/screens/check-layers.mjs` は、開発サーバーの WebGL2 で仕上げ前の画素を読み、灯りの重なり・人物と地面の印・目印の隠れ方・光る物の重ね順と、切り抜きの重なりや地面の絵・描き先の解放を確かめる。
+
+`node tools/screens/check-fx.mjs` は、古い設定での起動、設定画面で高と低を切り替えた時の画素比、再読み込み後の値を確かめる。
 
 先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm install` で入る）。ブラウザは別に要るので、手元で初めて撮る時と Playwright の版を上げた時は `npx playwright install chromium` で入れる（版とブラウザが合わないと起動できない）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
@@ -94,7 +96,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | `npm run shots:game` | 人に見せるためのゲーム画面 | `tools/screens/out/game/` |
 | `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・動きの一覧・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
 | `npm run shots:sizes` | 窓の大きさを変えた HUD・窓。引数で大きさ（`960x540`）・`--hud`・場面（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
-| `npm run shots:atmos` | 同じ場面を「画面エフェクト」の 3 段階（切・低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
+| `npm run shots:atmos` | 同じ場面を「画面エフェクト」の 2 段階（低・高）で並べたものと、負荷の目安。Pillow が要る | `tools/atmos/out/` |
 | `npm run shots:compare -- 1,2,3` | シードごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |
 | `npm run shots:place` | 置き場所の見比べ（設計書 §15 の置き場所の決まり）。町の跡（浄めた姿）・飢えの町の穢れの元（`famine`）・渡し場の町（`ferry`）・野原・冬の村を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・場面の名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
 | `npm run shots:turn -- house 1` | 一つの模型を 16 の向きで並べる。ゲームと同じ大きさで焼いて拡大し、灯る窓のある模型は夜に窓を灯した姿も並べる。窓や屋根を直した時に、隠れる向き・崩れる向きを一枚で見る。型を省くとすべての型、`--snow 3` で雪の段、`--k 4` で拡大の倍率 | `tools/screens/out/turn/` |

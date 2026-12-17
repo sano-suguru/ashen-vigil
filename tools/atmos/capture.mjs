@@ -1,5 +1,4 @@
-// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）を比べる：同じ場面を「エフェクト：切／低／高」で撮り、並べた画像を作る。
-// 「切」は第1段階と同じ描き方（場面に闇を重ねるだけ）。設定の「画面エフェクト」と同じ切り替え。
+// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）を比べる：同じ場面を「エフェクト：低／高」で撮り、並べた画像を作る。
 // 先に npm run dev を起動しておく。出力は tools/atmos/out/。並べる処理は compose.py（Pillow）。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -8,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 const OUT = path.join(import.meta.dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
-const MODES = ['off', 'low', 'high'];
+const MODES = ['low', 'high'];
 
 const b = await chromium.launch({ args: ['--use-gl=angle', '--enable-gpu-rasterization', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
@@ -88,7 +87,7 @@ await scene('4_raid', () => {
   r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = r.cam.aim();
 });
 
-// 負荷の目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
+// 負荷の目安：各段階で 240 フレームのフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
 await thaw();
 const perf = {};
 for (const m of MODES) {
@@ -100,11 +99,7 @@ for (const m of MODES) {
     requestAnimationFrame(step);
   }));
 }
-const gpu = await p.evaluate(() => {
-  const c = document.createElement('canvas').getContext('webgl');
-  const e = c && c.getExtension('WEBGL_debug_renderer_info');
-  return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown';
-});
+const gpu = await p.evaluate(() => window.__av.renderer.gpuName);
 fs.writeFileSync(path.join(OUT, 'perf.json'), JSON.stringify({ gpu, perf }, null, 2));
 console.log('GPU:', gpu);
 console.log(JSON.stringify(perf, null, 2));
