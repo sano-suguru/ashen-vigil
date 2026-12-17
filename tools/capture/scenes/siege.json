@@ -10,6 +10,7 @@
   "clearEnemies": true,
   "buildings": [{"id": "gate", "op": "break"}],
   "hero": {"offhand": "torch", "mode": "fight", "invincible": true, "infiniteStamina": true},
-  "enemies": {"kinds": ["zombie", "zombie", "skeleton", "zombie", "wraith", "zombie", "bloated", "skeleton", "zombie", "zombie", "banner", "zombie"], "distance": 36, "step": 23, "columns": 3, "spread": 19},
+  "enemies": {"kinds": ["zombie", "zombie", "skeleton", "zombie", "wraith", "zombie", "bloated", "skeleton", "zombie", "zombie", "banner", "zombie"], "distance": 36, "step": 13,
+    "offsets": [[0,36], [0,12], [0,-12], [0,-36], [0,24], [0,0], [0,-24]]},
   "camera": {"target": "battle", "radius": 90, "dy": 6, "frame": 0.115, "lag": 0.13, "keys": [{"time": 4, "frame": 0.135}]}
 }

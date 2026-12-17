@@ -55,6 +55,8 @@ export interface Wave {
   /** x, y は配置の基準。angle の向きに distance、その先へ列ごとに step、列内で横に spread ずつずらす。 */
   x?: number; y?: number; angle?: number; facing?: number;
   distance?: number; step?: number; columns?: number; spread?: number;
+  /** 各人を基準の位置から [前後, 左右] だけずらす。短い配列は繰り返す。 */
+  offsets?: Pair[];
   interval?: number;
   attackDelay?: number;
   rise?: boolean;
@@ -160,6 +162,7 @@ const hero = fields<Hero>({
 const wave = fields<Wave>({
   ...xy, kinds: list(oneOf(sceneChoices.enemies), 300, 1), count: number(0, 300, true), angle, facing: angle,
   distance: number(-2000, 2000), step: number(0, 500), columns: number(1, 300, true), spread: number(0, 500),
+  offsets: list(list(number(-2000, 2000), 2, 2), 300, 1),
   interval: number(0, 600), attackDelay: number(0, 600), rise: bool, wave: id, target: (v, key) => {
     if (typeof v !== 'string' || !/^(hero|gate|auto|(?:building|resident):\d+)$/.test(v)) fail(key, 'hero, gate, auto, building:ID, resident:ID のいずれか');
   },

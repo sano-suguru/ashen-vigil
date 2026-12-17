@@ -32,7 +32,7 @@ describe('撮影用の場面', () => {
       { enemies: { kinds: ['undead'] } }, { enemies: { count: 501 } }, { actions: [{ mode: 'fight' }] },
       { enemies: { attackDelay: -1 } },
       { enemies: { kinds: ['cart'], rise: true } }, { actions: [{ at: 0, spawn: { kinds: ['bell'], rise: true } }] },
-      { enemies: { wave: -1 } },
+      { enemies: { wave: -1 } }, { enemies: { offsets: [] } }, { enemies: { offsets: [[1]] } },
       { actions: [{ at: 1, spawn: { columns: 0 } }] }, { actions: [{ at: 1, attack: 1 }] },
       { residents: [{ id: 12, job: 'priest' }] }, { buildings: [{ id: 'gate', op: 'damage' }] },
     ]) expect(() => validateScene({ ...base, ...extra })).toThrow(/scene/);
@@ -96,6 +96,18 @@ describe('撮影用の場面', () => {
     advance(t, 190);
     expect(t.state.events.filter(e => e.type === 'parry' || e.type === 'combo3').map(e => e.type)).toEqual(['parry', 'combo3']);
     expect(t.state.events.some(e => e.type === 'kill')).toBe(true);
+  });
+
+  test('隊列に前後と左右のずれを加える。繰り返す並びを出現時刻や向きに依存せず使える', () => {
+    const g = newGame();
+    const t = new Timeline(g, {
+      name: '斜めの隊列', duration: 2, clearEnemies: true,
+      enemies: { x: 5000, y: 3000, angle: 90, distance: 12, count: 5, columns: 2, step: 20, spread: 10,
+        offsets: [[1, 3], [4, -1], [0, 5]], interval: 0.25 },
+    });
+    expect(t.state.stage.pending.map(p => [p.tick, p.x, p.y])).toEqual([
+      [15, 4996, 3016], [30, 5000, 3032], [45, 4992, 3033], [60, 5001, 3056],
+    ]);
   });
 
   test('住民を配置し、入力と出現を指定した時点だけに適用する。無敵でも明示した死亡を反映する', () => {

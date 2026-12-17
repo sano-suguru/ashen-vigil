@@ -10,7 +10,8 @@
   "clearEnemies": true,
   "buildings": [{"id": "gate", "op": "break"}],
   "hero": {"offhand": "shield", "mode": "fight", "invincible": true, "infiniteStamina": true},
-  "enemies": {"kinds": ["skeleton", "zombie", "zombie", "deadknight", "zombie", "skeleton", "zombie", "zombie"], "distance": 24, "step": 15, "columns": 2, "spread": 15},
+  "enemies": {"kinds": ["skeleton", "zombie", "zombie", "deadknight", "zombie", "skeleton", "zombie", "zombie"], "distance": 24, "step": 10,
+    "offsets": [[0,36], [0,12], [0,-12], [0,-36], [0,24], [0,0], [0,-24]]},
   "actions": [{"at": 0.8, "die": true}],
   "camera": {"target": "battle", "radius": 70, "dy": 6, "angle": 337.5, "frame": 0.22, "lag": 0.13, "keys": [{"time": 3.5, "frame": 0.26}]}
 }

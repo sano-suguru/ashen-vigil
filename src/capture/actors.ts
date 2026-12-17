@@ -137,8 +137,9 @@ export function wave(g: Game, state: StageState, o: Wave, tick: number, delay = 
   const at = (i: number) => tick + Math.round((delay + (o.interval ?? 0) * i) / STEP);
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / cols);
-    const along = (o.distance ?? (o.x == null ? 40 : 0)) + row * (o.step ?? 14);
-    const side = (i % cols - (Math.min(cols, n - row * cols) - 1) / 2) * (o.spread ?? 14);
+    const shift = o.offsets?.[i % o.offsets.length];
+    const along = (o.distance ?? (o.x == null ? 40 : 0)) + row * (o.step ?? 14) + (shift?.[0] ?? 0);
+    const side = (i % cols - (Math.min(cols, n - row * cols) - 1) / 2) * (o.spread ?? 14) + (shift?.[1] ?? 0);
     const pending: Spawn = {
       tick: at(i), kind: kinds[i % kinds.length], wave: o.wave,
       x: (o.x ?? g.body.x) + ax * along - ay * side,
