@@ -179,7 +179,7 @@ describe('獣', () => {
       g.update(STEP, null);
       if (r.task?.kind === 'hunt') expect(r.task.targetId).not.toBe(an.id);
     }
-    // その日のうちだけ覚え、夜明けに忘れる。
+    // その日のうちだけ記録し、夜明けに消す。
     jumpToDawn(g);
     expect(r.huntGaveUp).toBeUndefined();
   });

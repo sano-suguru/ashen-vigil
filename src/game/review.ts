@@ -151,7 +151,7 @@ export interface Successor {
   rid: number;
   label: string;
   note: string;
-  /** 生まれを選ぶ誰か：選んだ候補（§26 A。選ばずに来たら、くじで一人）。 */
+  /** 生まれを選ぶ誰か：選んだ候補（§26 A。選ばずに来たら、ランダムに一人）。 */
   cand?: import('./candidates').Candidate;
 }
 
@@ -216,7 +216,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
     g.note(o, text);
     dead.kit = undefined;
   }
-  // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
+  // これまで（§33 の 31）を記録に残す。生まれを選ぶ誰か（lottery）と同じく、手帳と次の振り返りに出る。
   mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
@@ -259,7 +259,7 @@ function mergeMemories(g: Game, o: Resident): void {
 export const DRIFTER_FOOD = 4;
 
 /**
- * 遠くから流れ着いた誰かとして続ける（§30）。生まれのくじは引かない。他人なので形見は受け継がない。
+ * 遠くから流れ着いた誰かとして続ける（§30）。生まれの乱数は引かない。他人なので形見は受け継がない。
  * 夜や夕方なら、次の朝まで時を進めてから着く（最初の夜にすぐ倒れないよう、一日分の明るさを渡す）。
  */
 export function continueAsDrifter(g: Game, dead: Resident): Resident {

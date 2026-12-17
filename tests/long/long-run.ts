@@ -11,7 +11,7 @@
 //     ※ 以前は旅の人の長い経路探索一回に 0.5 秒ほどかかり、超えていた（経路探索の丸めの不具合。tests/rules/path.test.ts）。
 //     ※ 自分の集落にいる時の重いフレーム（100〜200 ms）は、ほぼすべてアンデッドの進路の計算だった。テストの中でだけ
 //       ほかのファイルの値を読むのが遅く、ゲームの 10 倍ほどかかっていた（ゲームでは 10〜16 ms。src/world/nav.ts）。
-//   世界を作る                                              5 秒（1.9 秒。CI の機械ではこれより遅く出るので、ほかより近い所に置いている）
+//   世界を作る                                              5 秒（1.9 秒。CI のマシンではこれより遅く出るので、ほかより近い所に置いている）
 //   30 日後の保存データの大きさ                              1 MB（470〜540 KB）
 //   30 日後の保存を読み込む                                  2 秒（0.3 秒）
 import { beforeAll, describe, expect, test } from 'vitest';
@@ -22,12 +22,12 @@ import { MAX_SETTLEMENTS, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { STEP, guard, reload, overlappingBuildings } from '../helpers/game';
 import { cpuMs, recordLoad } from '../helpers/cpu';
 
-// 世界を作る時間は、一辺を倍にした広さ（設計書 §3）で、テストの中（読み込みを問い合わせる形に書き換えられて遅い）でもこれに収まる所に置く。
+// 世界を作る時間は、一辺を倍にした広さ（設計書 §3）で、テストの中（import がプロパティ参照に変換されて遅い）でもこれに収まる所に置く。
 export const LIMIT = { chooseMs: 20, dayMs: 4000, tickMs: 500, genMs: 5000, saveBytes: 1 << 20, loadMs: 2000 };
 const now = cpuMs;
-/** 測る前に温める日数。 */
+/** 測る前のウォームアップの日数。 */
 const WARM_DAYS = 1;
-/** 作り置きを通さない、本物の世界の作り方（tests/setup.ts）。 */
+/** キャッシュを通さない、本物の世界の作り方（tests/setup.ts）。 */
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
 /** 世界の数が壊れていないかを見て、おかしな所を並べる。 */
@@ -70,8 +70,8 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     if (mode === 'home') { g.body.x = g.home.x; g.body.y = g.home.y + 30; guard(g); } else { g.body.x = 150; g.body.y = 150; g.body.hp = g.body.maxHp; }
   };
   beforeAll(() => {
-    // 測る前に、別の世界を少し流して温めておく。走り始めの JIT（コードを速い形に作り直す一度きりの手間）は世界の重さではなく、
-    // 数えると 1 日目だけ重く出る。1 日目を外すのではなく温めておくので、1 日目にだけある仕事（建て始めの並びなど）は今までどおり数える。
+    // 測る前に、別の世界を少し流してウォームアップしておく。走り始めの JIT（コードを速い形に作り直す一度きりの手間）は世界の重さではなく、
+    // 数えると 1 日目だけ重く出る。1 日目を外すのではなくウォームアップしておくので、1 日目にだけある仕事（建て始めの並びなど）は今までどおり数える。
     const pre = new Game(seed + 1000);
     while (pre.clock.day <= WARM_DAYS) { place(pre); pre.update(STEP, null); }
     const g = new Game(seed);
@@ -161,7 +161,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
   });
 }
 
-/** 負荷：世界を作るのにかかる時間（作り置きを通さずに作る）。 */
+/** 負荷：世界を作るのにかかる時間（キャッシュを通さずに作る）。 */
 export function worldGenTest(seeds: number[]): void {
   test(`負荷：世界を作るのは ${LIMIT.genMs / 1000} 秒以内`, () => {
     let max = 0;

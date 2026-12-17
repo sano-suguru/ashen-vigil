@@ -235,7 +235,7 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const { s, n } = village(g);
     Npc.residentOf(g, n)!.skills!.fight = 100;
     n.gear = { sword: 2, armor: 2, shield: 1 };
-    s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で覚える）
+    s.lossDay = g.clock.day - 1; // 前の晩（人を失った日は、その夜の日付で記録する）
     n.assaultDay = -99;
     // ほかの集落の騎士の挑みは数えない（広い世界では騎士のいる集落がいくつもある）。
     const rid = Npc.residentOf(g, n)!.id;

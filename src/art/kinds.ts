@@ -1,12 +1,12 @@
 import type { Tile } from '../render/atlas';
-// 人物の種類と見た目の型（積み重ねの立体と、ゲームの規則が共に使う）。
+// 人物の種類と見た目の型（スプライトスタッキングのモデルと、ゲームの規則が共に使う）。
 export type Dir = 0 | 1 | 2 | 3;
-/** 門の戸が動いている途中の絵の数（開け放つ・少し開ける、それぞれ。art/models.ts の門と game/gate.ts の gateLook）。 */
+/** 門の戸が動いている途中のフレームの数（開け放つ・少し開ける、それぞれ。art/models.ts の門と game/gate.ts の gateLook）。 */
 export const GATE_FRAMES = 6;
-/** 描く絵：画像と、足元（地面の中心）が来る画素位置。 */
+/** 描くスプライト：画像と、足元（地面の中心）が来るピクセル位置。 */
 export interface Sprite {
   tile: Tile; ax: number; ay: number;
-  /** 体だけの絵（振りの軌跡・松明の炎を重ねる前。足元は同じ）。重ねた物がない時はない。影は体だけから落とす。 */
+  /** 体だけの画像（振りの軌跡・松明の炎を重ねる前。足元は同じ）。重ねた物がない時はない。影は体だけから落とす。 */
   body?: { tile: Tile; ax: number; ay: number };
 }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
@@ -18,7 +18,7 @@ export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'sourcelord' | 'dead
 export const EMERGE_KINDS: ReadonlySet<UndeadKind> = new Set<UndeadKind>(['zombie', 'skeleton', 'bloated']);
 /**
  * 這い出す姿 0〜5 が終わる割合（這い出した割合 0〜1 のうち）。0 片手が土を突き破る・1 土の縁をつかむ・2 頭と肩・3 腰まで・
- * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。絵（姿の流れ）とゲーム（土くれの跳ねる頃）が同じ区切りを見る。
+ * 4 片膝で脚を引き抜く・5 前かがみに立ち上がる。描画（姿の流れ）とゲーム（土くれの跳ねる頃）が同じ区切りを見る。
  */
 export const EMERGE_ENDS: readonly number[] = [0.18, 0.3, 0.5, 0.68, 0.86, 1];
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */

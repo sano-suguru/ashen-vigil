@@ -19,7 +19,7 @@ function buildSmithy(g: Game, s: Settlement, tier = 1): void {
 }
 
 describe('鍛冶場の増築', () => {
-  test('増築が済むと段が上がり、上がった日を覚える（これまでの早送りで、その年の段で描く）', () => {
+  test('増築が済むと段が上がり、上がった日を記録する（これまでの早送りで、その年の段で描く）', () => {
     const g = newGame();
     buildSmithy(g, g.home);
     const sm = g.bOf(g.home).find((b) => b.type === 'smithy')!;

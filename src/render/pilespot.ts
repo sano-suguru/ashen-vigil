@@ -6,7 +6,7 @@ import { CELL as CELL_ } from '../game/constants';
 import type { Building } from '../game/types';
 import { G_ROAD as G_ROAD_, type World } from '../world/world';
 
-// 置き場所の確かめは毎フレーム全部の建物を回るので、読み込んだ値を手元に写す（テストでは読むたびに問い合わせになり重い）。
+// 置き場所の確かめは毎フレーム全部の建物を回るので、import した値をローカル変数にコピーする（Vitest では import した値がプロパティ参照に変換されて遅い）。
 const SCAFFOLD_REACH = SCAFFOLD_REACH_, PILE_DEPTH = PILE_DEPTH_, PILE_LENGTH = PILE_LENGTH_, bodyRect = bodyRect_, isWall = isWall_, CELL = CELL_, G_ROAD = G_ROAD_;
 
 /** 山とほかの物の間に空ける長さ。 */
@@ -40,7 +40,7 @@ export interface PileWorld {
 const piled = (o: Building) => o.supplied && o.progress < 1 && !isWall(o.type);
 
 /**
- * 建物ごとの資材の山の置き場所を覚えておく（描画側が一つ持つ）。
+ * 建物ごとの資材の山の置き場所を保持しておく（描画側が一つ持つ）。
  * 一度置いた山は、建て終えるまで動かさない。誰も運んでいないのに山が別の所へ跳ぶと、不具合に見えるため。
  * 後から隣が足場を組み始めて足場の端が山にかぶっても、普請場が混んでいるように読めるので、そのままにする。
  * 動かすのは、山の上に建物の体が建った時と、建てる前の縄が張られた時だけ（屋根の上に丸太が出る・縄の内や縄の上に山が残る）。戸口の脇に戻した山も同じ。
@@ -61,7 +61,7 @@ export class PileSpots {
     return this.place(b, w);
   }
 
-  /** 山を新しく置いて覚える。 */
+  /** 山を新しく置いて記録する。 */
   private place(b: Building, w: PileWorld): Spot {
     if (this.kept.size > 64)
       for (const id of this.kept.keys()) { const o = w.building(id); if (!o || !piled(o)) this.kept.delete(id); }
@@ -80,7 +80,7 @@ export class PileSpots {
 }
 
 /**
- * 資材の山を置く所。山は建物の向きに回して描くので、建物の手元の座標（模型の南が正面）で決めて回す。
+ * 資材の山を置く所。山は建物の向きに回して描くので、建物の手元の座標（モデルの南が正面）で決めて回す。
  *
  * 足場のない建物（家ははしごだけ）は、戸口（建物の向きに回した正面の外）の少し先の脇に置く。
  *

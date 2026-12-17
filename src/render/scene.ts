@@ -7,7 +7,7 @@ type Color = readonly [number, number, number, number];
 const white: Color = [1, 1, 1, 1];
 const black: Color = [0, 0, 0, 1];
 
-// 場面で使う色は #rrggbb、rgb、rgba。粒ごとに変わる濃さを辞書にためない。
+// シーンで使う色は #rrggbb、rgb、rgba。パーティクルごとに変わる濃さを辞書にためない。
 function rgba(s: string): Color {
   if (s[0] === '#') {
     const n = parseInt(s.slice(1), 16);
@@ -17,9 +17,9 @@ function rgba(s: string): Color {
   return [r / 255, g / 255, b / 255, Math.min(1, Math.max(0, a))];
 }
 
-// 位置、元絵の四角、色、変形の二軸、平行移動とページ番号・描き方。
+// 位置、元画像の四角、色、変形の二軸、平行移動とページ番号・描き方。
 const STRIDE = 20, LIMIT = 2048, PAGES = 8;
-// 使わない読み口は 0 番と同じ絵に向ける。描き先を読み口に残さず、空の絵を毎回 8 枚指定せずに済む。
+// 使わないテクスチャユニットは 0 番と同じテクスチャに向ける。描画先をテクスチャユニットに残さず、空のテクスチャを毎回 8 枚指定せずに済む。
 const units = Array.from({ length: PAGES + 1 }, (_, count) =>
   Int32Array.from({ length: PAGES }, (_, i) => i < count ? i : 0));
 const VS = `
@@ -39,7 +39,7 @@ const VS = `
     gl_Position = vec4(((mat2(basis) * p + param.xy) * 2. / size - 1.) * vec2(1., flip), 0., 1.);
   }`;
 
-// 面の向きと人物の印は、切り抜きの有無で色が変わらないよう同じ式で作る。
+// 法線と人物のフラグは、切り抜きの有無で色が変わらないよう同じ式で作る。
 export function figureShader(): string {
   return `vec4 figure(vec4 v, int mark) {
     float a = round(v.a * 255.);
@@ -51,7 +51,7 @@ export function figureShader(): string {
   }`;
 }
 
-// 描き方は info.w で渡す。0 は元の絵、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
+// 描き方は info.w で渡す。0 は元画像、1 と 2 は四角と楕円、3 は雲、4 は影、5 は色替え。
 // 6 は建物の面、7〜10 は人物の面（6 に layers の MARK を加える）、11 は輪郭の切り抜き、12 は文字。
 const fragment = () => `
   precision highp float;
@@ -77,7 +77,7 @@ const fragment = () => `
     if (flip < 0.) q.y = size.y - q.y;
     vec2 d = inverse(mat2(axes)) * (q - info.xy) - rect.xy;
     int mode = int(info.w);
-    // 面の向きは傾きだけを戻す。境界の計算順を切り抜きのある場合と揃える。
+    // 法線は傾きだけを戻す。境界の計算順を切り抜きのある場合と揃える。
     if (mode >= 6 && mode <= 10) d = vec2(q.x - (axes.z * q.y + info.x), q.y) - rect.xy;
     if (mode == 1 || mode == 2) {
       vec2 edge = clamp(min(d, rect.zw - d) + .5, 0., 1.);
@@ -95,12 +95,12 @@ const fragment = () => `
       vec2 pt = clamp(mode == 6 ? floor(local) : ceil(local) - 1., vec2(0.), src.zw - 1.);
       vec4 v = pixel(page, ivec2(src.xy + pt));
       if (mode == 11) {
-        // 輪郭を残す時、下書きの端に残る半端な画素も透明にする。
+        // 輪郭を残す時、オフスクリーンの端に残る半端なピクセルも透明にする。
         if (any(lessThan(d, vec2(0.))) || any(greaterThanEqual(d, rect.zw))) v = vec4(0.);
       } else if (mode == 12) v = vec4(v.r); // 文字の濃さ（R8）
       else if (mode > 6) v = figure(v, mode - 6);
       if (mode == 3) {
-        // 雲の影だけ補間する。0 番の読み口に単独で渡す。
+        // 雲の影だけ補間する。0 番のテクスチャユニットに単独で渡す。
         v = texture(pages[0], (src.xy + local) / vec2(textureSize(pages[0], 0)));
       } else if (mode == 4) {
         v = vec4(v.a);
@@ -114,7 +114,7 @@ const fragment = () => `
     if (masked) color *= texelFetch(mask, ivec2(q - maskOrigin), 0).r;
   }`;
 
-/** 場面と下書きが共有する頂点の並びとバッファ。描き先ごとに順番を保って送る。 */
+/** シーンとオフスクリーンが共有する頂点の並びとバッファ。描画先ごとに順番を保って送る。 */
 export class Quads {
   private readonly prog;
   private readonly vao;
@@ -162,7 +162,7 @@ export class Quads {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
   }
 
-  // 切り口の被覆率だけを、絵の大きさに切り詰めて渡す。場面の色は通さない。
+  // 切り口の被覆率だけを、画像の大きさに切り詰めて渡す。シーンの色は通さない。
   coverage(paths: Clip[], x: number, y: number, w: number, h: number): void {
     const gl = this.gl;
     this.maskData.begin(w, h);
@@ -216,7 +216,7 @@ type State = {
   fill: string; stroke: string; line: number;
 };
 
-/** 場面の描画順のまま四角を詰める。別の層が途中で GL を使っても、送る時に描き先と読み口を決め直す。 */
+/** シーンの描画順のまま四角を詰める。別のレイヤーが途中で GL を使っても、送る時に描画先とテクスチャユニットを決め直す。 */
 export class Scene {
   private data = new Float32Array(STRIDE * 64);
   private count = 0;
@@ -260,7 +260,7 @@ export class Scene {
     }
   }
 
-  /** 場面に下地がない時だけ、最初の地面をそのまま写せる。 */
+  /** シーンに下地がない時だけ、最初の地面をそのままコピーできる。 */
   takeEmptyTarget(): Target | null {
     if (!this.empty) return null;
     this.empty = false;
@@ -402,7 +402,7 @@ export class Scene {
       this.save();
       this.clip(path ?? this.path);
       if (path) {
-        // 指定のパスを塗るのは輪郭の下書きだけ。
+        // 指定のパスを塗るのは輪郭のオフスクリーンだけ。
         this.fillRect(0, 0, this.canvas.width, this.canvas.height);
       } else {
         let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;

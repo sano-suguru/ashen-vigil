@@ -1,4 +1,4 @@
-// 予告編の下見：世界の場所・集落・聖都・濃い野を書き出す。先に npm run dev。node tools/trailer/survey.mjs
+// 予告編の下見：世界の場所・集落・聖都・濃い野を出力する。先に npm run dev。node tools/trailer/survey.mjs
 import { chromium } from 'playwright';
 const SEED = Number(process.env.SEED || 12345);
 const b = await chromium.launch();

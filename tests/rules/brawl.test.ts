@@ -1,5 +1,5 @@
 // 人の側の戦い方（設計書 §47）：狙う敵を選ぶ・予兆を見て弾くか跳び退くか盾で受ける・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
-// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。くじを振るのは予兆ごとの応じ方だけ（§44）。
+// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。乱数を振るのは予兆ごとの応じ方だけ（§44）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
@@ -101,7 +101,7 @@ describe('予兆を見て応じる（§47）', () => {
 
   /**
    * 夜番の一人を持ち場で骸骨兵一体と向き合わせ、sec 秒の間に打たれた回数を返す（夜番は倒れないよう体力を保つ）。
-   * 弾く・跳ぶはくじなので、trial ごとにくじの並びをずらして何度か試す。
+   * 弾く・跳ぶは乱数で決まるので、trial ごとに乱数の並びをずらして何度か試す。
    */
   function blows(skill: number, sec: number, trial: number): number {
     const g = newGame();
@@ -208,7 +208,7 @@ describe('騎士（§47）', () => {
     const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
-    // この振りかぶりは弾かずに跳ぶと決めておく（どう応じるかはくじ。弾く方は「パリィ」のテストで見る）。
+    // この振りかぶりは弾かずに跳ぶと決めておく（どう応じるかは乱数で決まる。弾く方は「パリィ」のテストで見る）。
     g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false, dodge: true, end: Residents.nowOf(g) + 9 }] });
     const hp = n.hp;
     // 斬らせず（斬れば屍者が怯んで振りかぶりが止む）、下がるかだけを見る。
@@ -231,7 +231,7 @@ describe('騎士（§47）', () => {
 });
 
 describe('パリィ（§44・§47）', () => {
-  test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。くじの重みは原因から決まり、いつも弾くことはない', () => {
+  test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。乱数で選ぶ重みは原因から決まり、いつも弾くことはない', () => {
     expect(parryChance(90, 0.3, false)).toBeGreaterThan(parryChance(20, 0.3, false));
     expect(parryChance(60, 0.4, false)).toBeGreaterThan(parryChance(60, 0.05, false));
     expect(parryChance(60, 0.3, true)).toBeLessThan(parryChance(60, 0.3, false));
@@ -272,10 +272,10 @@ describe('パリィ（§44・§47）', () => {
         const before = rolls;
         const pa = Brawl.willParry(g, m, a, 90, false);
         const pb = Brawl.willParry(g, m, b, 90, false);
-        // 交互に何度聞かれても、決めは変わらず、くじは増えない。
+        // 交互に何度聞かれても、決めは変わらず、乱数は増えない。
         for (let k = 0; k < 10; k++) { expect(Brawl.willParry(g, m, a, 90, false)).toBe(pa || pb); expect(Brawl.willParry(g, m, b, 90, false)).toBe(pa || pb); }
         expect(rolls - before).toBeLessThanOrEqual(4); // 振りかぶりごとに、弾くかと跳ぶかの二つまで
-        // a を弾こうと構えていれば、b の振りかぶりにも構えたまま（くじは振らない）。
+        // a を弾こうと構えていれば、b の振りかぶりにも構えたまま（乱数は振らない）。
         if (pa) expect(rolls - before).toBe(1);
       }
     } finally { delete (g.rng as { chance?: unknown }).chance; }
@@ -501,8 +501,8 @@ describe('道の見つからない敵（§46）', () => {
   }
 
   /**
-   * (x, y) のマスのまわり（2 マス離れた一回り）を建物のマスで囲む（柵と家に挟まれた袋と同じ）。陸の塊は建物と柵を見ずに数える（baseNav）ので、
-   * 本物の袋と同じく陸の塊では袋と分からず、経路探索は上限まで探す。戻す関数を返す。
+   * (x, y) のマスのまわり（2 マス離れた一回り）を建物のマスで囲む（柵と家に挟まれた袋と同じ）。陸の連結成分は建物と柵を見ずに数える（baseNav）ので、
+   * 本物の袋と同じく陸の連結成分では袋と分からず、経路探索は上限まで探す。戻す関数を返す。
    */
   function boxIn(g: Game, x: number, y: number): () => void {
     const w = g.world, c = w.cellOf(x, y), cx = c % GRID_W, cy = (c / GRID_W) | 0;

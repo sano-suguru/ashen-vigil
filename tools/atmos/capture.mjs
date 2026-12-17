@@ -1,4 +1,4 @@
-// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）を比べる：同じ場面を「エフェクト：低／高」で撮り、並べた画像を作る。
+// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）を比べる：同じシーンを「エフェクト：低／高」で撮り、並べた画像を作る。
 // 先に npm run dev を起動しておく。出力は tools/atmos/out/。並べる処理は compose.py（Pillow）。
 import { chromium } from 'playwright';
 import fs from 'node:fs';

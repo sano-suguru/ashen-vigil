@@ -12,7 +12,7 @@ export class MaskPath {
 interface Edge { x: number; y: number; end: number; slope: number; turn: number; at: number }
 type Matrix = Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>;
 
-/** 絵の四角にかかる切り口の被覆率。画面の色も印も読み戻さない。 */
+/** 画像の矩形にかかる切り口の被覆率。画面の色もフラグも読み戻さない。 */
 export class Coverage {
   private pixels = new Uint8Array(0);
   private corners = new Uint8Array(0);
@@ -32,7 +32,7 @@ export class Coverage {
   clip(path: MaskPath, m: Matrix, ox: number, oy: number): void {
     const edges: Edge[] = [];
     for (const loop of path.loops) {
-      // 以前の切り口に合わせ、斜辺のある輪郭の高さは 1/4 画素に揃える。
+      // 以前の切り口に合わせ、斜辺のある輪郭の高さは 1/4 ピクセルに揃える。
       const rect = loop.length === 8 && !m.b && !m.c &&
         loop[0] === loop[6] && loop[2] === loop[4] && loop[1] === loop[3] && loop[5] === loop[7];
       let x = 0, y = 0;
@@ -59,7 +59,7 @@ export class Coverage {
         for (const e of edges) {
           if ((py < e.y) === (py < e.end)) continue;
           e.at = e.x + (py - e.y) * e.slope;
-          // 斜辺と行の上下端の交点にいちばん近い角を挟む二画素。浅い斜面は隣の画素もかすめる。
+          // 斜辺と行の上下端の交点にいちばん近い角を挟む2 ピクセル。浅い斜面は隣のピクセルもかすめる。
           if (e.slope && (s === 0 || s === samples - 1)) {
             const x = Math.round(e.x + (y + (s ? 1 : 0) - e.y) * e.slope);
             if (x >= 0 && x < w) corners[x] = 1;
@@ -87,7 +87,7 @@ export class Coverage {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         total += row[x];
-        // 以前の切り抜きと同じく、角だけをかすめる 8/255 以下の端数で地面や人物の印を汚さない。
+        // 以前の切り抜きと同じく、角だけをかすめる 8/255 以下の端数で地面や人物のフラグを汚さない。
         const area = total * 256 / samples;
         let a = Math.max(0, Math.min(255, Math.round(area)));
         if (corners[x]) {

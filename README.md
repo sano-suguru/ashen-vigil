@@ -14,8 +14,8 @@ npm run dev
 ## どこを読むか
 
 - 仕様：[docs/DESIGN.md](docs/DESIGN.md)
-- テストと開発用の道具：[tools/README.md](tools/README.md)
-- 作業の決まりと仕組みの大きな形：[AGENTS.md](AGENTS.md)
+- テストと開発用のツール：[tools/README.md](tools/README.md)
+- 作業の決まりとアーキテクチャ：[AGENTS.md](AGENTS.md)
 - `main` に入るとステージング（Cloudflare Workers の `lychgate-staging`）に公開される。招待リンクを開いた人だけが入れる：[worker/index.ts](worker/index.ts)
 
 ## Claude Code と Codex で開発する

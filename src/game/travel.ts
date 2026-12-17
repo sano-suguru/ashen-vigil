@@ -47,21 +47,21 @@ export function followers(g: Game): Resident[] {
 /** 川を渡れずに足止めされた旅人が、行き先を変えるまで待つ日数。 */
 export const WAIT_DAYS = 3;
 
-/** 旅の道を探すマスの上限（地図のほぼ全体）。 */
+/** 旅の経路を探すマスの上限（地図のほぼ全体）。 */
 const PATH_MAX = Math.round(400000 * AREA_K);
-/** 旅の経路探索で、1 フレームに調べるマスの数。遠い道は何フレームかに分けて引く。 */
+/** 旅の経路探索で、1 フレームに調べるマスの数。遠い経路は何フレームかに分けて求める。 */
 const PLAN_NODES = 2000;
-/** 道を待つ旅人が多い時に、1 フレームの量を何人分まで増やすか。 */
+/** 経路を待つ旅人が多い時に、1 フレームの量を何人分まで増やすか。 */
 const PLAN_SHARE_MAX = 4;
 
 /**
- * 旅の道を引くのを、旅人の 1 フレーム（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
- * 一度に発つと、その 1 フレームが重くなる。印のある人は、並びの順に一人ずつ、1 フレームに PLAN_NODES マスずつ道を探してもらい、
- * 引き終えるまではその場で待つ。道が見つからなければ空の道（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。
+ * 旅の経路を求めるのを、旅人の 1 フレーム（update）まで待たせるマーカー（r.pathFor）。遠い経路は一本で数 ms かかり、夜明けに何人もが
+ * 一度に発つと、その 1 フレームが重くなる。マーカーのある人は、並びの順に一人ずつ、1 フレームに PLAN_NODES マスずつ経路を探してもらい、
+ * 求め終えるまではその場で待つ。経路が見つからなければ空の経路（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。
  */
 const PLAN = 'trip?';
 
-/** 旅の道を、旅人の 1 フレームで引かせる（旅に出る時・行き先を変えた時・道が塞がった時）。 */
+/** 旅の経路を、旅人の 1 フレームで求めさせる（旅に出る時・行き先を変えた時・経路が塞がった時）。 */
 function planLater(r: Resident): void {
   r.path = [];
   r.pathFor = PLAN;
@@ -300,7 +300,7 @@ export function follow(g: Game, r: Resident, on: boolean): string {
   return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。${to ? `行き先は${to.name}だ。` : ''}（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
-/** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */
+/** 流れ者の生まれた町を、シャッフルバッグから引く（同じ町の生き残りばかりにしない）。 */
 function drawTown(g: Game): Town | undefined {
   const towns = g.world.history.towns.filter((t) => !t.home);
   if (!towns.length) return undefined;
@@ -311,7 +311,7 @@ function drawTown(g: Game): Town | undefined {
 
 /** 流れ者の一人を作る：務めと身の上（設計書 §17・§19）。 */
 function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: number, story?: string): Resident {
-  // 身の上は、始まる前の歴史のどの町から来たかで決める（くじ袋。設計書 §17）。
+  // 身の上は、始まる前の歴史のどの町から来たかで決める（シャッフルバッグ。設計書 §17）。
   const town = drawTown(g);
   const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
   const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
@@ -357,7 +357,7 @@ export function spawnWanderer(g: Game): Resident | null {
   return null;
 }
 
-/** 旅人ごとに、道を引き直した時の地面の版（保存しない）。同じ地面のうちは何度も引き直さない。 */
+/** 旅人ごとに、経路を求め直した時の地面のバージョン（保存しない）。同じ地面のうちは何度も求め直さない。 */
 const replannedAt = new WeakMap<Resident, number>();
 
 /** 経路の上を進む（経路は通れるマスをつなぐので、当たり判定なしでたどる）。着いたら true。 */
@@ -384,15 +384,15 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     const here = w.cellOf(r.x, r.y);
     const ahead = w.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
     if (w.nav[ahead] === N_GATE && here !== ahead) break;
-    // 道を引いた後に建った建物や柵には入らない（設計書 §31）。地面が変わってから初めてなら道を引き直す。
-    // 引き直しても塞がっていれば（道が見つからず、まっすぐ歩いている時など）、x か y の通れる方だけ進んで壁に沿い、
+    // 経路を求めた後に建った建物や柵には入らない（設計書 §31）。地面が変わってから初めてなら経路を求め直す。
+    // 求め直しても塞がっていれば（経路が見つからず、まっすぐ歩いている時など）、x か y の通れる方だけ進んで壁に沿い、
     // どちらも塞がっていれば止まる。足元が塞がっている（建物に押し込まれた）時は、出られるように歩かせる。
     const next = w.cellOf(r.x + dx * step, r.y + dy * step);
     const open = (k: number) => residentPassable(w, k) || w.nav[k] === N_GATE;
     if (next !== here && residentPassable(w, here) && !open(next)) {
       if (replannedAt.get(r) !== w.navVersion) {
         replannedAt.set(r, w.navVersion);
-        // 渡れない川の岸へ向かう途中なら、行き先（川向こう）ではなく岸までの短い道をその場で引き直す。
+        // 渡れない川の岸へ向かう途中なら、行き先（川向こう）ではなく岸までの短い経路をその場で求め直す。
         if (t.stuck != null && r.path.length) {
           const bank = cellCenter(r.path[r.path.length - 1]);
           r.path = findPath(w, r.x, r.y, bank.x, bank.y) ?? [];
@@ -410,7 +410,7 @@ function advance(g: Game, r: Resident, dt: number): boolean {
       moved = true;
       continue;
     }
-    // 道はマスの真ん中をつなぐので、水際では角を切って水の上を通ることがある。水際に沿って回る（回れなければそのまま進む）。
+    // 経路はマスの真ん中をつなぐので、水際では角を切って水の上を通ることがある。水際に沿って回る（回れなければそのまま進む）。
     if (!w.canWade(r.x, r.y, r.x + dx * step, r.y + dy * step)) {
       const s = w.shoreSlide(r.x, r.y, dx * step, dy * step);
       // 沿った先が塞がっている（岸の木・建物）なら沿わない（ほかの歩く者の水際の沿い方と同じ）。
@@ -451,11 +451,11 @@ function escortedArrive(g: Game, r: Resident, s: Settlement): void {
 
 // ---- 川を渡れない時（足止め） ----
 
-/** 旅ごとに、どの地形の版で行き先までのつながりを確かめたか（保存しない。読み込んだ旅は最初のフレームで確かめ直す）。 */
+/** 旅ごとに、どの地形のバージョンで行き先までのつながりを確かめたか（保存しない。読み込んだ旅は最初のフレームで確かめ直す）。 */
 const checkedAt = new WeakMap<Trip, number>();
 
 /**
- * 行き先へ歩いて行けるか確かめる（地形の版が変わった時と、旅の始めだけ）。
+ * 行き先へ歩いて行けるか確かめる（地形のバージョンが変わった時と、旅の始めだけ）。
  * 行けなければ岸で待ち、WAIT_DAYS 日待っても渡れなければ行き先を変える。歩いてよければ true。
  */
 function roadOpen(g: Game, r: Resident): boolean {
@@ -524,10 +524,10 @@ function giveUp(g: Game, r: Resident): void {
 
 export function update(g: Game, dt: number): void {
   const k = g.body;
-  // 夜が明けた 1 フレーム（時刻が1 フレームぶんより前）は、夜明けの仕事で重いので、道は次のフレームから引く。
+  // 夜が明けた 1 フレーム（時刻が1 フレームぶんより前）は、夜明けの仕事で重いので、経路は次のフレームから求める。
   // 1 フレームの量は、フレームの長さに比べる（時を流す間の長いフレームでも、待つ時間が延びないように）。
   const plan = planState;
-  // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い経路探索の後ろで何秒も待たせない）。
+  // 経路を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い経路探索の後ろで何秒も待たせない）。
   let waiting = 0;
   for (const r of g.residents) {
     const t = r.trip;
@@ -535,7 +535,7 @@ export function update(g: Game, dt: number): void {
   }
   plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
   plan.held = false;
-  // 引きかけの道の持ち主が、もう道を待っていなければ（死んだ・聖堂に入った・連れられて歩く）、先に放す。
+  // 求めかけの経路の持ち主が、もう経路を待っていなければ（死んだ・聖堂に入った・連れられて歩く）、先に放す。
   const owner = g.tripPlan ? g.resident(g.tripPlan.rid) : undefined;
   if (g.tripPlan && (!owner || !owner.alive || !owner.trip || owner.pathFor !== PLAN || owner.trip.shelter != null || owner.trip.follow)) g.tripPlan = null;
   for (const r of g.residents) {
@@ -544,7 +544,7 @@ export function update(g: Game, dt: number): void {
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     r.hurtT = Math.max(0, r.hurtT - dt);
     if (t.shelter != null) { r.state = 'inside'; continue; }
-    // 主人公について歩く人は、旅の道が要らない。
+    // 主人公について歩く人は、旅の経路が要らない。
     if (r.pathFor === PLAN && t.follow) { r.path = []; r.pathFor = 'trip'; }
     // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
     if (t.ruin != null) {
@@ -562,7 +562,7 @@ export function update(g: Game, dt: number): void {
     }
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
     // 逃げ始めたら、主人公から離れても聖堂まで逃げ切る。近さの境目で決め直すと、境目の上で逃げる（主人公から離れる）と
-    // 旅を続ける（近づく）を繰り返し、またぐたびに旅の道を引き直して、その日じゅう重くなっていた。
+    // 旅を続ける（近づく）を繰り返し、またぐたびに旅の経路を求め直して、その日じゅう重くなっていた。
     if (g.night && (t.flee || dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR)) {
       // 人狼と疑って追い出した集落は、夜も聖堂に入れない。
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && !o.holy && canReach(g, r.x, r.y, o) && !r.banishedFrom?.includes(o.id));
@@ -613,7 +613,7 @@ export function update(g: Game, dt: number): void {
       } else { r.moving = false; r.state = 'idle'; }
       continue;
     }
-    // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への道を持っている：旅の道を引き直させる。
+    // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への経路を持っている：旅の経路を求め直させる。
     if (r.pathFor !== 'trip' && r.pathFor !== PLAN) planLater(r);
     if (!ready(g, r, plan)) continue;
     if (!roadOpen(g, r)) {
@@ -622,7 +622,7 @@ export function update(g: Game, dt: number): void {
       else { r.moving = false; r.state = 'idle'; }
       continue;
     }
-    // 川を渡れるようになった・浅瀬が塞がった：道を引き直す間は待つ（道のないまま、まっすぐ歩かない）。
+    // 川を渡れるようになった・浅瀬が塞がった：経路を求め直す間は待つ（経路のないまま、まっすぐ歩かない）。
     if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
     r.state = 'walk';
     if (advance(g, r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
@@ -631,14 +631,14 @@ export function update(g: Game, dt: number): void {
 }
 
 /**
- * 1 フレームの旅の経路探索の量の残りと、引きかけの道の持ち主がこのフレームに道を待つ所まで来たか
- * （聖堂に入ったなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
+ * 1 フレームの旅の経路探索の量の残りと、求めかけの経路の持ち主がこのフレームに経路を待つ所まで来たか
+ * （聖堂に入ったなどで来なければ、ほかの人に譲る）。update の間だけ使うオブジェクト。
  */
 const planState = { budget: 0, held: false };
 
 /**
- * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、1 フレームに残りの量ずつ探す。
- * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げるなどは、道を待つ間も先に済ませる）。
+ * 経路を待っている旅人：求めかけの経路があればその人、なければ並びの順の最初の人の経路を、1 フレームに残りの量ずつ探す。
+ * 求め終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げるなどは、経路を待つ間も先に済ませる）。
  */
 function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   if (r.pathFor !== PLAN) return true;
@@ -646,14 +646,14 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   let p = g.tripPlan;
   if (p && p.rid === r.id) plan.held = true;
   if (plan.budget > 0 && (!p || p.rid === r.id)) {
-    // 待つ間に行き先が変わった・大きく動かされたら、引き直す（数マスのずれなら、道の初めのマスへ歩けばよい）。
+    // 待つ間に行き先が変わった・大きく動かされたら、求め直す（数マスのずれなら、経路の初めのマスへ歩けばよい）。
     if (p) {
       const c = cellCenter(p.job.start);
       if (p.tx !== t.tx || p.ty !== t.ty || dist(c.x, c.y, r.x, r.y) > CELL * 3) p = null;
     }
     if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
     p.job.step(plan.budget);
-    // 調べた分だけ量を減らす（すぐに答えが出た経路探索なら、次の人も同じフレームで引ける）。
+    // 調べた分だけ量を減らす（すぐに結果が出た経路探索なら、次の人も同じフレームで求められる）。
     plan.budget -= p.job.spent;
     plan.held = true;
     if (p.job.done) {
@@ -699,7 +699,7 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 前の世界・書き出した記録から来る人を、主人公の集落の門へ向かう流れ者として生む（設計書 §19）。 */
+/** 前の世界・エクスポートした記録から来る人を、主人公の集落の門へ向かう流れ者として生む（設計書 §19）。 */
 export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
   const to = g.home && !g.home.fallen ? g.home : g.settlements.find((s) => !s.fallen && !s.holy);
   // 生き残りの集落がなければ、廃村へ向かう流れ者として来る（4 人の上限には数えない。§30）。

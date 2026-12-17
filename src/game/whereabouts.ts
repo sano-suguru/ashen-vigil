@@ -1,12 +1,12 @@
-// 人がいま、どこにいるか。住民の記録・主人公の体・NPC の騎士の体の、どれが本当の居場所かをここだけで答える。
-// 主人公は体（g.body）が動き、記録には hero.ts が写すだけ。NPC の騎士は体（g.npcs）が動き、記録の位置は誓った時のまま動かない。
+// 人がいま、どこにいるか。住民の記録・主人公の体・NPC の騎士の体の、どれが本当の居場所かをここだけで判定する。
+// 主人公は体（g.body）が動き、記録には hero.ts がコピーするだけ。NPC の騎士は体（g.npcs）が動き、記録の位置は誓った時のまま動かない。
 // 住民の居場所を見る規則は、記録（r.x・r.y・r.inside）を直に読まず、ここを通す（騎士かどうかで規則を変えない）。
 import type { Game } from './game';
 import type { NpcKnight, Resident } from './types';
 import { bodyLevel as bodyLevel_, residentLevel as residentLevel_, npcLevel as npcLevel_, H_GONE as H_GONE_, type Level } from './height';
 import { PROWLING as PROWLING_ } from './constants';
 
-/** 住民ごとに毎フレーム呼ばれるので、読み込んだ関数と値を手元に写す。 */
+/** 住民ごとに毎フレーム呼ばれるので、import した関数と値をローカル変数にコピーする。 */
 const bodyLevel = bodyLevel_, residentLevel = residentLevel_, npcLevel = npcLevel_, H_GONE = H_GONE_, PROWLING = PROWLING_;
 
 /** 居場所：立っている所と、入っている建物（入っていなければ null か無し。獣の姿で外にいれば PROWLING）。体か記録そのものを返すので、書き換えない。 */

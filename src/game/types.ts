@@ -43,7 +43,7 @@ export interface Building {
   broken: boolean;
   /** 門が開いているか（門のみ。夜明けに開き、日暮れに閉まる。主人公も開け閉めできる。§31）。 */
   open?: boolean;
-  /** 夜に主人公が開けた門（離れれば見張りが閉める。夜明けに忘れる。§45）。保存する（読み込み直しても閉める）。 */
+  /** 夜に主人公が開けた門（離れれば見張りが閉める。夜明けに消す。§45）。保存する（読み込み直しても閉める）。 */
   heroOpen?: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
@@ -89,7 +89,7 @@ export interface Building {
   clawedDay?: number;
   /** 建ち上がった日（世界が始まってから建った物だけ。これまでの早送りで、昔の集落の姿を見せる。past.ts）。 */
   builtDay?: number;
-  /** 取り払われた日（Game.gone に残した、昔の景色のための写しだけ）。 */
+  /** 取り払われた日（Game.gone に残した、昔の景色のためのコピーだけ）。 */
   goneDay?: number;
 }
 
@@ -145,7 +145,7 @@ export interface Resident {
   look: ResidentLook;
   x: number;
   y: number;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
+  /** 動きの向き（ワールドの角度）。スプライトスタッキングのモデルを 16 方向で描く向き。 */
   heading: number;
   moving: boolean;
   anim: number;
@@ -191,10 +191,10 @@ export interface Resident {
   sayT: number;
   thinkT: number;
   lastAte: number;
-  /** 経路の一時記憶。 */
+  /** 経路のキャッシュ。 */
   pathFor?: string;
   pathFail?: number;
-  /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。夜明けに忘れる。residents.ts の HUNT_PATH）。 */
+  /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。夜明けに消す。residents.ts の HUNT_PATH）。 */
   huntGaveUp?: number[];
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;
@@ -234,7 +234,7 @@ export interface Resident {
   stigmaUntil?: number;
   /** 老いが来て、髪が一夜で白くなった日（設計書 §33 の 18）。この季節が最期の季節。 */
   greyDay?: number;
-  /** 老いが来る年（くじの年より上に置き直した時だけ。生まれのくじで、もう老いの頃を越えた年を引いた主人公）。 */
+  /** 老いが来る年（乱数で決めた年より上に置き直した時だけ。生まれの乱数で、もう老いの頃を越えた年を引いた主人公）。 */
   oldAge?: number;
   /** 最期の日（老いが来た季節のうちのどこか）。この日の夕暮れに息を引き取る。 */
   endDay?: number;
@@ -379,7 +379,7 @@ export interface Scorch {
   regrow?: boolean;
 }
 
-/** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第9段階でサーバーへ送る形。 */
+/** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第9段階でサーバーへ送る形式。 */
 export interface PersonRecord {
   format: 'lychgate/person';
   v: 2;
@@ -575,7 +575,7 @@ export interface Undead {
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
   rid?: number;
-  /** 集落の騎士が起き上がった屍騎士の、亡骸と共にあった剣と鎧の段（絵だけ。強さは変えない）。 */
+  /** 集落の騎士が起き上がった屍騎士の、亡骸と共にあった剣と鎧の段（描画だけ。強さは変えない）。 */
   gear?: { sword: number; armor: number };
   /** 土地ごとの変わり種。 */
   variant?: UndeadVariant;
@@ -602,7 +602,7 @@ export interface Animal {
   kind: AnimalKind;
   x: number;
   y: number;
-  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。 */
+  /** 動きの向き（ワールドの角度）。スプライトスタッキングのモデルを 16 方向で描く向き。 */
   heading: number;
   hp: number;
   vx: number;
@@ -641,7 +641,7 @@ export interface Body {
   /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§44）。 */
   parryT?: number;
   parryCd?: number;
-  /** 構えを押した瞬間を覚えておく残り秒（振っている途中・当たりの止まりの間に押しても、構えられるようになった時に弾ける）。 */
+  /** 構えを押した瞬間を保持しておく残り秒（振っている途中・当たりの止まりの間に押しても、構えられるようになった時に弾ける）。 */
   parryBuf?: number;
   /** 前のフレームに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
   blockIn?: boolean;
@@ -931,7 +931,7 @@ export interface Settlement {
   fallen: boolean;
   fallenDay?: number;
   /**
-   * 聖都（設計書 §34）。建物は骨組みのとおりで、柵の輪・門（gates）を持たず、広げも建て足しもしない。
+   * 聖都（設計書 §34）。建物はレイアウトのとおりで、柵の輪・門（gates）を持たず、広げも建て足しもしない。
    * 夜襲も大群も来ず、落ちない（いまの段階）。
    */
   holy?: boolean;
@@ -1057,7 +1057,7 @@ export interface NpcKnight {
   patrol: number;
   /** 最後に番人を減らしに出かけた日。 */
   patrolDay: number;
-  /** 最後に経路を引いた先。 */
+  /** 最後に経路を求めた先。 */
   pathFor: string;
   path: number[];
   healedDay: number;

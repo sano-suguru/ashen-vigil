@@ -42,7 +42,7 @@ const KNIGHT: Table<'knight'> = {
   idle: kn('idle'), walk: kn('walk'), attack: kn('attack'), attack2: kn('attack2'), attack3: kn('attack3'),
   block: kn('block'), dodge: kn('dodge'), hurt: kn('hurt'), down: kn('down'),
   fallen: kn('down'), // 抜け：騎士にはもがく姿がなく、仰向けに倒れた姿で代える
-  work: (b, a) => knightWorkFigure(knWork(a.hold), a.step, a.frame, b.gear), // 住民の働く姿を騎士の体に写す
+  work: (b, a) => knightWorkFigure(knWork(a.hold), a.step, a.frame, b.gear), // 住民の働く姿を騎士の体にリターゲットする
   climb: kn('climb'),
   stairs: kn('walk'), // 抜け：段を上る素手の姿がなく、剣と盾で歩く姿で代える
   bowIdle: kn('bowIdle'), aim: kn('aim'), bowHurt: kn('bowHurt'),
@@ -103,7 +103,7 @@ export function heroAloftPose(s: { ladder: boolean; climbing: boolean; shooting:
   return s.stone ? 'stoneIdle' : 'bowIdle';
 }
 
-/** 剣の三段目の薙ぎの残像（§44。軌跡だけの絵）。三段目を振る体でなければ null。 */
+/** 剣の三段目の薙ぎの残像（§44。軌跡だけのスプライト）。三段目を振る体でなければ null。 */
 export function heavyTrail(b: Body, step: number): Sprite | null {
   if (b.kind === 'knight') return knightHeavyTrail(step, b.gear);
   if (b.kind === 'armed') return heroHeavyTrail(b.look, b.off, b.weapon, step, b.armor);

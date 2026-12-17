@@ -20,16 +20,16 @@ import { H_GROUND as H_GROUND_, bodyLevel as bodyLevel_ } from './height';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
 
-// 毎フレーム使うので手元に写す（CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, angleDiff = angleDiff_, rimAt = rimAt_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
 const workingGate = Gate.workingGate, openable = Gate.openable, setOpen = Gate.setOpen;
-// watch.ts とは読み込み合い（watch → npc → residents → この file）で、読み込んだ時にはまだ値がないので、初めて使う時に写す。
+// watch.ts とは循環 import（watch → npc → residents → このファイル）で、import した時点ではまだ値がないので、初回の呼び出し時にコピーする。
 let frontSee = 0;
 const seeR = (): number => frontSee || (frontSee = Watch.FRONT.see);
 let onWatchL: typeof Watch.onWatch | undefined;
 const onWatch: typeof Watch.onWatch = (g, r) => (onWatchL ??= Watch.onWatch)(g, r);
 
-/** 先頭に立つ者が主人公であることを示す印。 */
+/** 先頭に立つ者が主人公であることを示す値。 */
 export const HERO = -2;
 
 /**
@@ -59,7 +59,7 @@ function leaderAt(g: Game, s: Settlement, id: number, knight?: NpcKnight): { x: 
 
 /**
  * 一番外に建っている柵・石壁の輪の段。輪を広げている間は、今の輪より外に新しい柵が建っているので、
- * 柵の外へ出たか・柵の前の地面かは、一番外の柵で測る（二つの柵の間はまだ柵の内）。歩けるマスが変わるまで覚えておく。
+ * 柵の外へ出たか・柵の前の地面かは、一番外の柵で測る（二つの柵の間はまだ柵の内）。歩けるマスが変わるまでキャッシュしておく。
  */
 export function fenceLv(g: Game, s: Settlement): number {
   const m = g.fenceMemo.get(s.id);
@@ -97,8 +97,8 @@ export function update(g: Game, dt: number): void {
   if (g.sortieWent.size) for (const id of g.sortieWent.keys()) {
     if (g.sortieOut.has(id)) continue;
     const r = g.resident(id), s = r && g.settlement(r.sid);
-    // 集落が数字で進むようになったら、居場所が分からなくなるので忘れる（後で別の死に方をした時に、打って出て斃れたと書かない）。
-    //   昼は、柵の外に倒れたままの者だけを覚える（起こされた・歩いている者は、もう打って出た者ではない）。
+    // 集落が数字で進むようになったら、居場所が分からなくなるので記録から消す（後で別の死に方をした時に、打って出て斃れたと書かない）。
+    //   昼は、柵の外に倒れたままの者だけを記録する（起こされた・歩いている者は、もう打って出た者ではない）。
     if (!r?.alive || !s || !g.detailed.has(s.id) || (!g.night && !r.down) || dist(r.x, r.y, s.x, s.y) < fenceR(g, s, r.x, r.y)) g.sortieWent.delete(id);
   }
   if (!g.night) { if (g.sorties.size) clear(g); return; }
@@ -134,13 +134,13 @@ export function update(g: Game, dt: number): void {
 /** 先頭に立てる者の、輪の内と外の移り変わりを見る。内から群れの来る側の外へ出たら打って出る。 */
 function seeLeave(g: Game, s: Settlement, id: number, a: number | null, knight?: NpcKnight): void {
   const at = leaderAt(g, s, id, knight);
-  const key = s.id * 1e9 + id + 2; // 集落と先頭ごと（主人公は HERO = -2）。毎フレーム作るので文字にしない
+  const key = s.id * 1e9 + id + 2; // 集落と先頭ごと（主人公は HERO = -2）。毎フレーム作るので文字列にしない
   if (!at) { g.sortieSide.delete(key); return; }
   // 初めて見た時は、柵のどちら側にいるかで決める（夕暮れに門の中に立っていた・柵のそばで読み込み直した者も、出れば出たとみなす）。
   const was = g.sortieSide.get(key) ?? dist(at.x, at.y, s.x, s.y) > fenceR(g, s, at.x, at.y);
   const now = outside(g, s, at) ? true : inside(g, s, at) ? false : was;
   if (was === false && now) {
-    // 外にいると覚える。打って出るのは、出たその時に打って出られる時だけ（§45）：前線のない時・ほかの一団が出ている時・
+    // 外にいると記録する。打って出るのは、出たその時に打って出られる時だけ（§45）：前線のない時・ほかの一団が出ている時・
     //   群れがもう柵に着いている（柵・門が叩かれている・警鐘が鳴っている）時に出た者は、その後も外にいる間は打って出たとみなさない
     //   （一度内へ戻れば、また出られる）。群れの来る側でない所から出た者も同じ（回り込んでも打って出たとはみなさない）。
     g.sortieSide.set(key, true);
@@ -158,7 +158,7 @@ const JOIN = ['行くぞ！', '俺も行く！', '背中は任せろ！', '置�
 const STAY_FEW = ['俺は柵を守る！', '誰かが柵に残らないと！', 'ここは任せろ、柵は俺が守る！', '柵が空になる、俺は残る！'];
 const STAY_HURT = ['この傷じゃ足手まといだ…', '悪い、もう走れない…', '柵の内で踏ん張る！'];
 const STAY_WEAK = ['俺には無理だ…！', '外は…外は無理だ！', 'すまない、ここで待つ！'];
-/** 残る守り手も足り、傷も技も足りるのに、くじで行かなかった者（ためらう）。 */
+/** 残る守り手も足り、傷も技も足りるのに、乱数で行かなかった者（ためらう）。 */
 const STAY_BALK = ['…俺は、ここで待つ。', 'すまない、足がすくむ…', '柵の内で迎え撃つ！'];
 
 /** 先頭に立つ者の名（記録と家族の言葉に使う）。 */
@@ -287,7 +287,7 @@ export function followSpot(g: Game, s: Settlement, r: Resident): { x: number; y:
  * 出て来ない者は長くは待たない。
  */
 function closeGates(g: Game, dt: number): void {
-  // 門のマスを覚えている門だけを見る（毎フレーム、世界じゅうの建物をなめない）。
+  // 門のマスを記録している門だけを見る（毎フレーム、世界じゅうの建物をなめない）。
   for (const id of g.gateCells.keys()) {
     const b = g.building(id);
     // 閉めるのは、夜に主人公が開けた門だけ（住民のいない集落の日暮れに開けたままの門などは閉めない）。
@@ -310,7 +310,7 @@ function coming(g: Game, b: Building): boolean {
   if (!so || !s) return false;
   for (const id of so.members) {
     const r = g.resident(id);
-    // 柵を越えた者は出終えた。倒れた者・歩けずに立ち止まった者（道がない・詰まった）は出て来ないので待たない。
+    // 柵を越えた者は出終えた。倒れた者・歩けずに立ち止まった者（経路がない・詰まった）は出て来ないので待たない。
     //   柵の内で戦っている者は、片付けば出て来るので待つ（待つのは gateWait まで）。
     if (r?.alive && !r.down && (r.moving || r.state === 'fight') && dist(r.x, r.y, s.x, s.y) <= fenceR(g, s, r.x, r.y)) return true;
   }
@@ -380,7 +380,7 @@ function clear(g: Game): void {
   g.gateLeft.clear();
 }
 
-/** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。柵の外に倒れたままの者だけは、起こされるか死ぬまで覚えておく。 */
+/** 夜明け：打って出た一団を解き、その夜の記録を消す。柵の外に倒れたままの者だけは、起こされるか死ぬまで記録しておく。 */
 export function onDawn(g: Game): void {
   clear(g);
   for (const id of g.gateCells.keys()) { const b = g.building(id); if (b?.heroOpen) b.heroOpen = undefined; } // 夜明けには、どのみち開く

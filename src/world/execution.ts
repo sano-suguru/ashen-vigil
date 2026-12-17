@@ -1,4 +1,4 @@
-// 処刑場の丘の作り（設計書 §60）：場所の真ん中の丘を、見物人を入れない杭の柵と堀が囲み、
+// 処刑場の丘の配置（設計書 §60）：場所の真ん中の丘を、見物人を入れない杭の柵と堀が囲み、
 // 入れるのは、罪人を引き入れた正面の門と、裏手の崩れた柵の切れ目だけ。
 // 形は場所ごとにここで決め（Site.enclosure）、世界の生成（world.ts）・番人の持ち場（expedition.ts）・群れの湧く所（undead.ts）が読む。
 import type { Rng } from '../core/rng';
@@ -13,11 +13,11 @@ export interface Enclosure {
 }
 
 /**
- * 模型（art/execution.ts）の大きさと種類。置く側（world.ts）も読むので、描画の側を読み込まずに済むよう、ここに置く。
+ * モデル（art/execution.ts）の大きさと種類。置く側（world.ts）も読むので、描画の側を import せずに済むよう、ここに置く。
  * 柵の一切れは、x が輪に沿う向き、y が輪の外へ向かう向き。杭は y = STAKE_Y の列に立ち、その外に堀が通る。
  */
 export const SEG_W = 16, SEG_D = 14, STAKE_Y = 4;
-/** 模型の一マスのワールドの大きさ（game/constants.ts の PROP_SCALE の execution）。 */
+/** モデルの一マスのワールドの大きさ（game/constants.ts の PROP_SCALE の execution）。 */
 export const EX_SCALE = 2.5;
 /** 柵の一切れの種類：杭の柵・首を晒した杭のある柵・門・崩れた切れ目。 */
 export const EX_FENCE = 0, EX_HEADS = 1, EX_GATE = 2, EX_BREACH = 3;
@@ -31,7 +31,7 @@ export const ENCLOSURE_R = 130;
 export const DITCH_OUT = 22;
 /**
  * 丘：頂の平らな所の半径・裾の半径・高さ（見た目だけ。歩く・当たるは平らなまま。world/cliffs.ts の lift）。
- * 柵と堀は頂の平らな所に収める：一切れの模型は一枚の絵なので、坂にかかると外の縁が地面から浮いて黒い隙間が見えた。
+ * 柵と堀は頂の平らな所に収める：一切れのモデルは一枚の画像なので、坂にかかると外の縁が地面から浮いて黒い隙間が見えた。
  */
 export const MOUND_TOP = 165, MOUND_FOOT = 285, MOUND_H = 48;
 /** 絞首台のまわりの刑場（真ん中から）。主の縄張りの手前の番人と、打ち捨てられた骨はここに。 */

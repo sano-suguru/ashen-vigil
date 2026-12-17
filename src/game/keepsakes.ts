@@ -18,7 +18,7 @@ export const LAMP_MAX = 4;
 export const RIBBON_AT = [1, 3, 6];
 
 /**
- * 守って倒れた騎士を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。
+ * 守って倒れた騎士を記録する：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。
  * at を渡せば（数字で決まる夜襲。夜明けに決まるので、もう夜ではない）、時刻と場所は見ずに、その場所で倒れたとする。
  */
 export function knightFell(g: Game, r: Resident, at?: string): void {
@@ -52,7 +52,7 @@ export function duskBell(g: Game): boolean {
   return g.night || g.clock.t >= dayLen(g.cal, g.clock.day) - (hordeDay(g) ? HORDE_WARN : 75);
 }
 
-/** 鐘が鳴った：夕暮れの鐘なら、その日を覚える。 */
+/** 鐘が鳴った：夕暮れの鐘なら、その日を記録する。 */
 export function rang(g: Game, s: Settlement): void {
   if (duskBell(g)) s.duskBellDay = g.clock.day;
 }
@@ -61,12 +61,12 @@ export function rang(g: Game, s: Settlement): void {
 export function bellNight(g: Game, s: Settlement): void {
   if (s.duskBellDay != null && s.duskBellDay >= g.clock.day - 1) {
     s.bellNights++;
-    // 帯が一段増えた日を覚える（これまでの早送りで、その年までの帯だけ結ぶ）。
+    // 帯が一段増えた日を記録する（これまでの早送りで、その年までの帯だけ結ぶ）。
     if (RIBBON_AT.includes(s.bellNights)) (s.ribbonDays ??= []).push(g.clock.day);
   }
 }
 
-/** 近くの祭壇が鎮まった：数えて、灯の数が増えたなら（上限まで）増えた日を覚える。 */
+/** 近くの祭壇が鎮まった：数えて、灯の数が増えたなら（上限まで）増えた日を記録する。 */
 export function cleansedNear(g: Game, s: Settlement | undefined): void {
   if (!s || s.fallen) return;
   tally(s, 'cleansed');
@@ -92,7 +92,7 @@ export function lampCount(s: Settlement | undefined, day?: number): number {
   return Math.max(0, Math.min(LAMP_MAX, tallyOf(s, 'cleansed')) - laterThan(s.lampDays, day));
 }
 
-/** 聖堂の絵の姿：祈りの帯の段と灯の数を一つの番号にする（models.ts の chapel が読み解く）。day はこれまでの早送りで描く日。 */
+/** 聖堂のモデルの姿：祈りの帯の段と灯の数を一つの番号にする（models.ts の chapel が読み解く）。day はこれまでの早送りで描く日。 */
 export function chapelLook(s: Settlement | undefined, day?: number): number {
   if (!s) return 0;
   return lampCount(s, day) * 4 + ribbonLevel(s, day);

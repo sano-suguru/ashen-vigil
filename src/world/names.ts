@@ -1,4 +1,4 @@
-// 名前の材料（設計書 §17）。どれもくじ袋として使い、同じ物が続かないようにする（§15 の 4）。
+// 名前の材料（設計書 §17）。どれもシャッフルバッグとして使い、同じ物が続かないようにする（§15 の 4）。
 import type { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 
@@ -91,7 +91,7 @@ export function settlementName(rng: Rng, biome: Biome, kind: SettlementKind, use
   return `${p}${KIND_SUFFIX[kind][0]}${used.size}`;
 }
 
-/** くじ袋：引いた札を戻さず、引き終わるまで同じ物を出さない。 */
+/** シャッフルバッグ：引いた札を戻さず、引き終わるまで同じ物を出さない。 */
 export class Bag<T> {
   private left: T[] = [];
   constructor(private items: readonly T[], private rng: Rng) {}

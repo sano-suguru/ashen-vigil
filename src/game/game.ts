@@ -6,7 +6,7 @@ import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
-// 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（Vitest では、import した値を使うたびにプロパティ参照に変換されて遅い。AGENTS.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, lineOf, reachR } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
@@ -107,7 +107,7 @@ export interface SfxEvent {
 export interface GameOpts {
   /**
    * 主人公の生まれ。'choose' は生まれの候補を作り、主人公を置かずに待つ（遊ぶ時。プレイヤーが選んだら birth.beginAs）。
-   * 'lottery' は候補からくじで一人を選ぶ（画面のない道具）。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。
+   * 'lottery' は候補からランダムに一人を選ぶ（画面のないツール）。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発とテストの既定。§29）。
    */
   birth?: BirthKind | 'lottery' | 'choose' | 'knight';
   /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
@@ -128,9 +128,9 @@ const RIVER_STAGE = 3;
 /** 冬のうち、川が岸の縁だけ凍っている初めの日の割合（設計書 §48「季節」）。 */
 export const ICING_SHARE = 0.4;
 
-/** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
+/** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
 export const SAVE_VERSION = 98;
-/** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
+/** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
 export interface SaveData {
@@ -202,7 +202,7 @@ export interface SaveData {
 export interface LifeState {
   /** この世界で生きた主人公（住民 ID。古い順）。 */
   lives: number[];
-  /** 最後に時を流した日（流す仕組みはテストと道具だけが使う）。 */
+  /** 最後に時を流した日（流す仕組みはテストとツールだけが使う）。 */
   flowDay: number;
   /** 同じ季節の子（住民 ID）。 */
   peers: number[];
@@ -242,7 +242,7 @@ export class Game {
   residents: Resident[] = [];
   npcs: NpcKnight[] = [];
   undead: Undead[] = [];
-  /** 野の濃さの升（§53。場所の穢れから作り直せるので保存しない）と、さまよう死者を這い出させる間合い。 */
+  /** 野の濃さのマス（§53。場所の穢れから作り直せるので保存しない）と、さまよう死者を這い出させる間合い。 */
   wild: { key: number; grid: Float32Array } | null = null;
   wanderT = 0;
   /** 今夜（今日）、野の区切りごとに這い出させた数（§53。昼夜で数え直す。保存しない：読み込み直すと、その夜の分は数え直しになる）。 */
@@ -253,7 +253,7 @@ export class Game {
   chronicle: LogEntry[] = [];
   /** 天気の移り変わり（§49。weather.ts）。 */
   wx: Wx.WxState = Wx.fresh();
-  /** 今の天気。書き換えると、移る途中を飛ばしてすぐその天気にする（テストと道具のため）。 */
+  /** 今の天気。書き換えると、移る途中を飛ばしてすぐその天気にする（テストとツールのため）。 */
   get weather(): Weather {
     return this.wx.now;
   }
@@ -261,8 +261,8 @@ export class Game {
     this.wx.now = this.wx.from = w;
     this.wx.mix = 1;
     // 決めてあった先の天気は前の天気から決めたので捨てる（兆しの空が残らないように）。決め直しはしない
-    // （思い出の場面が毎フレーム書き換えるので、くじを引き直さない）。夕方に決めた夜の天気（明け方の霧も）も
-    // 捨てるので、その夜は兆しも霧もない天気になる（道具とテストのためだけの近道）。捨てた春一番は、まだ吹かせる。
+    // （思い出の場面が毎フレーム書き換えるので、乱数を引き直さない）。夕方に決めた夜の天気（明け方の霧も）も
+    // 捨てるので、その夜は兆しも霧もない天気になる（ツールとテストのためだけの近道）。捨てた春一番は、まだ吹かせる。
     if (this.wx.plan.some((e) => e.mark === 'gale')) this.wx.galeDue = true;
     this.wx.plan = [];
   }
@@ -287,7 +287,7 @@ export class Game {
   loreSeen: string[] = [];
   /** 見えた目印（場所 ID）。 */
   sighted: number[] = [];
-  /** 流れ者の生まれた町のくじ袋。 */
+  /** 流れ者の生まれた町のシャッフルバッグ。 */
   townBag: number[] = [];
   /** 弔われていない亡骸（設計書 §19）。 */
   corpses: Corpse[] = [];
@@ -299,7 +299,7 @@ export class Game {
   extraLore: LoreRecord[] = [];
   /** 行方知れずの騎士を弔った。 */
   missingRest = false;
-  /** 前の世界・書き出した記録から来る人物（数日のうちに門に来る）。 */
+  /** 前の世界・エクスポートした記録から来る人物（数日のうちに門に来る）。 */
   incoming: PersonRecord[] = [];
   /** 「この世界の記録」に載った、陥落した集落。 */
   fallSeen: number[] = [];
@@ -322,9 +322,9 @@ export class Game {
   // ---- 保存しない一時的な状態 ----
   /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
   planFail = new Map<string, number>();
-  /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
+  /** planFail を保持している日（日が変わったら planFail を空にする）。 */
   planFailDay = -1;
-  // 仕組みの刻みと覚え。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
+  // 各システムの刻みと保持する値。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
   /** 遠くの集落を数字で進める刻みの溜まり（life.ts。保存して、読み込み直しても同じ時に進める）。 */
   abstractT = 0;
   /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts。夜の間に保存しても、夕暮れから数える）。 */
@@ -357,7 +357,7 @@ export class Game {
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
-  /** 門のマス（門の建物 ID ごと。歩けるマスを作り直すたびに覚え直す。gate.ts）。 */
+  /** 門のマス（門の建物 ID ごと。歩けるマスを作り直すたびに記録し直す。gate.ts）。 */
   gateCells = new Map<number, number[]>();
   /** 歩けるマスの上で、門が開いているか（門の建物 ID ごと）。 */
   gateNavOpen = new Map<number, boolean>();
@@ -390,12 +390,12 @@ export class Game {
   /**
    * 高い所（見張り台・石壁の上）に上がっている者と、その持ち場（住民の ID ごと。主人公も、主人公である住民の ID の所に入る。
    * 主人公の記録には弓の引き具合などが添えてある。watch.ts の heroAloft）。up は登っている途中か降りている途中か（描く向きに使う）。
-   * 高さ（地上・途中・上）はここから height.ts が答える。保存しない（§36）。
+   * 高さ（地上・途中・上）はここから height.ts が返す。保存しない（§36）。
    */
   watchPerch = new Map<number, import('./watch').Aloft>();
   /**
    * 敵に気づいているか（設計書 §10。notice.ts。保存しない）：亡者の ID から、見失ったあと赤が残る秒。
-   * noticeT はくじを引く間の経過、noticeRng は気づきのくじ（世界の乱数とは別。見え方だけに使うので、成り行きを変えない）。
+   * noticeT は乱数を引く間の経過、noticeRng は気づきの乱数（世界の乱数とは別。見え方だけに使うので、成り行きを変えない）。
    * startleT はすぐそばで初めて気づいてはっとしている残り、startleGap は次にはっとできるまで、startleA は身を引く向き。
    */
   foeSeen = new Map<number, number>();
@@ -417,13 +417,13 @@ export class Game {
   shotsIn = { frame: -1, dmg: new Map<number, number>() };
   /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
-   * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
+   * この警鐘で記録した破れ目（同じ所の叫び直しを見分ける）。
    */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /**
-   * 負荷の記録（src/perf）が、各仕組みにかかった時間を測る区切り（保存しない）。
+   * 負荷の記録（src/perf）が、各システムにかかった時間を測る区切り（保存しない）。
    * 画面のない sim・テストでは null のままで、測らない。
    */
   timing: { begin(): void; mark(name: string): void } | null = null;
@@ -434,25 +434,25 @@ export class Game {
    */
   dawnStage = 0;
   /**
-   * 引きかけの旅の道（travel.ts。遠い道は何フレームかに分けて引く）。持ち主の旅人と、引き始めた時の行き先。
-   * 保存しない（読み込んだら、待っている旅人の道を初めから引き直す）。
+   * 求めかけの旅の経路（travel.ts。遠い経路は何フレームかに分けて求める）。持ち主の旅人と、求め始めた時の行き先。
+   * 保存しない（読み込んだら、待っている旅人の経路を初めから求め直す）。
    */
   tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
   /** このフレームに住民の経路探索が調べてよい残りのマスの数（residents.ts の PATH_BUDGET）。フレームの外（確かめなど）では限らない。 */
   pathBudget = Infinity;
-  /** 直前の Residents.walkTo が経路探索で調べたマスの数（道を引かなかったら 0）。保存しない。 */
+  /** 直前の Residents.walkTo が経路探索で調べたマスの数（経路を求めなかったら 0）。保存しない。 */
   walkNodes = 0;
-  /** 直前の Residents.walkTo が経路探索をして、道が見つからなかったか（上限で打ち切った時も。道を引かなかったら false）。保存しない。 */
+  /** 直前の Residents.walkTo が経路探索をして、経路が見つからなかったか（上限で打ち切った時も。経路を求めなかったら false）。保存しない。 */
   walkNoPath = false;
-  /** 経路探索の量を使い切ったフレームに、住民が道を待ち始めたフレーム（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
+  /** 経路探索の量を使い切ったフレームに、住民が経路を待ち始めたフレーム（住民ごと。経路を求めたら・夜明けに消す）。保存しない。 */
   pathWaits = new Map<number, number>();
   /** 進めたフレームの数（1 フレームに一度だけ数えるため）。保存しない。 */
   frame = 0;
-  /** 経路探索の量がなくても、待ちすぎた住民が道を引いたフレーム（1 フレームに一人まで）。保存しない。 */
+  /** 経路探索の量がなくても、待ちすぎた住民が経路を求めたフレーム（1 フレームに一人まで）。保存しない。 */
   pathForced = -1;
   /** persist した回数（保存しない。負荷の記録が、直前に保存したかを見る）。 */
   persists = 0;
-  /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
+  /** 灯りの一覧を作り直してからの秒と、灯りの一覧のキャッシュ（light.ts。保存しない）。 */
   lightT = 0;
   lights = makeLightCache();
   /** 探った所を最後に塗った時の、主人公のマス（updateExplored。保存しない）。 */
@@ -478,7 +478,7 @@ export class Game {
   watchApSkip = new Map<number, Map<number, number>>();
   /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
-  /** 歩いて着けなかった持ち場と、着けずに止まった所・その時の地面の版（住民ごと・その夜だけ。そこで立つ。夜明けに空にする。保存しない。residents.ts）。 */
+  /** 歩いて着けなかった持ち場と、着けずに止まった所・その時の地面のバージョン（住民ごと・その夜だけ。そこで立つ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPostHold = new Map<number, { x: number; y: number; sx: number; sy: number; day: number; nav: number }>();
   /** 夜（夜番明けの朝）に家（籠もる所）へ歩いて着けないと分かった住民と、その日・夜か（その間は止まった所で待つ。夜明けに空にする。保存しない。residents.ts）。 */
   homeHold = new Map<number, { day: number; night: boolean }>();
@@ -507,7 +507,7 @@ export class Game {
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
-  /** 聖都の区画（骨組みから作る。保存しない。holywards.ts）と、住民を一人ずつ動かしている区画（holy.ts。保存しない）。 */
+  /** 聖都の区画（レイアウトから作る。保存しない。holywards.ts）と、住民を一人ずつ動かしている区画（holy.ts。保存しない）。 */
   holyWards: Wards | null = null;
   holyLive = new Set<number>();
   detailT = 0;
@@ -570,10 +570,10 @@ export class Game {
   resting: false | 'dusk' | 'dawn' = false;
   /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
   lineBag: string[] = [];
-  /** 警鐘の叫びのくじ袋（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
+  /** 警鐘の叫びのシャッフルバッグ（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
   alarmBag = new Map<string, number[]>();
   /**
-   * 取り払われた建物の写し（建て替えで外した柵、輪を広げて外した柵、片づけた畑、住み直した跡など）。これまでの早送りで、
+   * 取り払われた建物のコピー（建て替えで外した柵、輪を広げて外した柵、片づけた畑、住み直した跡など）。これまでの早送りで、
    * 取り払われる前の年の景色に描く（past.ts）。主人公の一生より昔の物は捨てる。
    */
   gone: Building[] = [];
@@ -591,13 +591,13 @@ export class Game {
   sortieRallied = new Set<number>();
   /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */
   sortieWent = new Map<number, { name: string; /** 先に立ったのが主人公なら、その時の主人公の住民 ID */ hero: number | null; day: number }>();
-  /** 一番外に建っている柵の輪の半径（集落ごと。歩けるマスが変わるまで覚える。§45）。 */
+  /** 一番外に建っている柵の輪の半径（集落ごと。歩けるマスが変わるまで保持する。§45）。 */
   fenceMemo = new Map<number, { nav: number; lv: number }>();
   /** 柵の外の仲間（射手が守って射る。集落ごとにフレームに一度集める。§45）。 */
   alliesMemo = new Map<number, { frame: number; list: { x: number; y: number }[] }>();
   /** 夜に開いている門から主人公が離れていた秒（ついて来る者を待って閉める。§45）。 */
   gateLeft = new Map<number, number>();
-  /** 集落ごとに、別働隊の方角を叫んだ波（§44。夜明けに忘れる）。 */
+  /** 集落ごとに、別働隊の方角を叫んだ波（§44。夜明けに消す）。 */
   watchFlankCried = new Map<number, Set<number>>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
@@ -608,7 +608,7 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じシードの世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
-    resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
+    resetPathJobs(); // 前のゲームの求めかけの旅の経路を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
@@ -630,7 +630,7 @@ export class Game {
     Life.updateDetail(this, true);
     this.ready = true;
     if (!save && opts.birth === 'lottery') {
-      // 画面のない道具：候補を待つ世界と同じ候補から、くじで一人を選ぶ（§26 A）。
+      // 画面のないツール：候補を待つ世界と同じ候補から、ランダムに一人を選ぶ（§26 A）。
       const c = Birth.pickByLot(Birth.firstCandidates(this), this.world.seed);
       if (c) Birth.beginAs(this, c);
       else Birth.beginWorld(this, 'farmer', !!opts.first);
@@ -653,7 +653,7 @@ export class Game {
       Birth.startKnight(this);
       return;
     }
-    // くじ（'lottery'）も、候補を待つ世界と同じ所（作り終えた後）で候補を作って選ぶ（constructor の終わり）。
+    // ランダム（'lottery'）も、候補を待つ世界と同じ所（作り終えた後）で候補を作って選ぶ（constructor の終わり）。
     if (birth === 'choose' || birth === 'lottery') { Birth.prepareWorld(this, !!opts.first); return; }
     Birth.beginWorld(this, birth === 'legacy' ? 'farmer' : birth, !!opts.first);
   }
@@ -807,7 +807,7 @@ export class Game {
     return r;
   }
 
-  /** 集落の性格に合う家の型をくじで選ぶ（置き場所を探す前に決め、その型の敷地で探す）。 */
+  /** 集落の性格に合う家の型をランダムに選ぶ（置き場所を探す前に決め、その型の敷地で探す）。 */
   houseVariant(s: Settlement): number {
     return this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]);
   }
@@ -827,7 +827,7 @@ export class Game {
       b.doorX = x;
       b.doorY = y;
     } else {
-      // 戸口は模型の南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
+      // 戸口はモデルの南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
       // 見張り台は梯子の下、柵の踏み台は村の内側になる（南の柵の踏み台を、柵の外から建てさせない）。
       const r = def.walkable ? d / 2 + DOOR_OUT : bodyRect(b).y1 + DOOR_OUT - y;
       b.doorX = x - Math.sin(rot) * r;
@@ -946,7 +946,7 @@ export class Game {
 
   /**
    * 打たれた体から血が散る（§44）。x・y・z は体を描く所と血の出る高さ、surface は血の落ちる面の高さ（Watch.heroBleed・bleedOf）。
-   * 向き（angle。awayFrom で求める）が分かればその先へ飛び、幾粒かは地面に落ちて少し残る（foot。なければ x・y）。台の上に落ちた血は、地面には残さない。
+   * 向き（angle。awayFrom で求める）が分かればその先へ飛び、パーティクルのいくつかは地面に落ちて少し残る（foot。なければ x・y）。台の上に落ちた血は、地面には残さない。
    */
   addBlood(x: number, y: number, z: number, life: number, angle?: number, surface = 0, foot?: { x: number; y: number }, perch?: { bid: number; z: number; body: number }): void {
     this.addFx({ kind: 'blood', x, y, z, fall: z - surface, life, angle, perch });
@@ -1174,7 +1174,7 @@ export class Game {
     const was = this.world.riverMode;
     if (this.world.setRiverMode(mode)) {
       // 歩行グリッドは setRiverMode が水のマスだけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
-      // 建物・柵・門のマス（持ち主のあるマス）は、作り直しても同じ印になるので触れない。持ち主の印が古い時（壊れた柵など）は、
+      // 建物・柵・門のマス（持ち主のあるマス）は、作り直しても同じ値になるので書き換えない。持ち主の値が古い時（壊れた柵など）は、
       // 壊した側が navDirty を立てていて、どのみち作り直す。
       this.flowDirty = true;
       // 解けた川の上にいた者を岸へ。
@@ -1193,7 +1193,7 @@ export class Game {
     const k = this.body;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
     // 主人公が同じマスにいる間は、塗る所も同じ（塗るのは 1 だけなので、塗り直さなくてよい）。
-    // マスは x と y を別に覚える（一つの番号にまとめると、グリッドの外にはみ出たマスが中のマスと同じ番号になる）。
+    // マスは x と y を別に記録する（一つの番号にまとめると、グリッドの外にはみ出たマスが中のマスと同じ番号になる）。
     if (cx === this.exploredX && cy === this.exploredY) return;
     this.exploredX = cx;
     this.exploredY = cy;
@@ -1215,7 +1215,7 @@ export class Game {
 
   /**
    * 住民が全員死んだ集落は陥落する。すべての集落が落ちても世界は終わらない（§30）。
-   * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
+   * 最後の集落が落ちた日を記録し、大きな知らせを出して、そのまま続ける。
    */
   checkFall(s?: Settlement): void {
     // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34・§56）。
@@ -1455,8 +1455,8 @@ function decodeBits(s: string, out: Uint8Array): void {
 }
 
 /**
- * 保存を読む。版が違う保存は読まずに捨てる（§29：開発中は古い保存との互換を持たない）。
- * discarded が真なら、捨てた保存があった（「新しい世界から始める」と一言出す）。
+ * セーブデータをロードする。バージョンが違うセーブデータは読まずに捨てる（§29：開発中は古いセーブデータとの互換性を持たない）。
+ * discarded が真なら、捨てたセーブデータがあった（「新しい世界から始める」と一言出す）。
  */
 export function loadSave(): { save: SaveData | null; discarded: boolean } {
   try {

@@ -437,7 +437,7 @@ describe('主人公の仕事（§26 E）', () => {
   test('「運ぶ」で運べる量と連れていける人数が増える', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;
-    r.skills = { ...r.skills, carry: 0 }; // 生まれた時の技の振れ（世界のくじ）によらず、育つ前から見る
+    r.skills = { ...r.skills, carry: 0 }; // 生まれた時の技の振れ（世界の乱数）によらず、育つ前から見る
     expect(Ex.carryMax(g)).toBe(10);
     r.skills = { ...r.skills, carry: 31 };
     expect(Ex.carryMax(g)).toBe(12);

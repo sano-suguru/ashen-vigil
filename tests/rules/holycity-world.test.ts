@@ -11,7 +11,7 @@ const holyOf = (g: Game) => g.settlements.find((s) => s.holy)!;
 const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('世界の中の聖都', () => {
-  test('どの世界にも一つあり、骨組みのとおりに建物が建ち、地面は白い敷石と石畳', () => {
+  test('どの世界にも一つあり、レイアウトのとおりに建物が建ち、地面は白い敷石と石畳', () => {
     for (const seed of [1, 42]) {
       const g = newGame(seed);
       const hs = g.settlements.filter((s) => s.holy);
@@ -62,7 +62,7 @@ describe('世界の中の聖都', () => {
   test('聖都のまわりの人の土地に、死者は出ない（聖都の清めがいちばん広く効く）', () => {
     const g = newGame(42), h = holyOf(g);
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
-      const r = HOLY_WALL + HOLY_LAND - 130; // 濃さの升は 128 ごとに混ぜて読むので、升一つ分だけ内側で見る
+      const r = HOLY_WALL + HOLY_LAND - 130; // 濃さのマスは 128 ごとに混ぜて読むので、マス一つ分だけ内側で見る
       expect(Wander.wildAt(g, h.x + Math.cos(a) * r, h.y + Math.sin(a) * r)).toBe(0);
     }
   });

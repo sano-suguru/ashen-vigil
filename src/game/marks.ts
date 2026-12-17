@@ -17,7 +17,7 @@ export type MarkIcon = keyof Stock | 'corpse' | 'people';
 export interface Mark {
   x: number;
   y: number;
-  /** 絵を浮かべる高さ（建物の上）。 */
+  /** アイコンを浮かべる高さ（建物の上）。 */
   z: number;
   icons: MarkIcon[];
   sid: number;
@@ -31,7 +31,7 @@ export interface Destinations {
 }
 
 
-/** 印を浮かべる高さ（建物の絵の上）。 */
+/** 印を浮かべる高さ（建物のモデルの上）。 */
 const Z: Partial<Record<Building['type'], number>> = { chapel: 74, storehouse: 50, graveplot: 22, ashstele: 34 };
 const GATE_Z = 44;
 
@@ -95,7 +95,7 @@ export function destinations(g: Game): Destinations {
   const k = g.body;
   const marks: Mark[] = [];
   if (k.dead) return { marks, arrow: null };
-  /** 同じ場所の印は一つにまとめ、絵を並べる。 */
+  /** 同じ場所の印は一つにまとめ、アイコンを並べる。 */
   const add = (m: Mark): Mark => {
     const same = marks.find((o) => o.x === m.x && o.y === m.y);
     if (!same) { marks.push(m); return m; }

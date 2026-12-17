@@ -1,5 +1,5 @@
 // 天気の移り変わり（設計書 §49）。天気は種類ごとに続く長さを持ち、次の天気は今の天気から決まる。
-// 気象を写すのではなく、それらしく見えて面白い流れにする。
+// 現実の気象を再現するのではなく、それらしく見えて面白い流れにする。
 import type { Game } from './game';
 import type { Weather } from './types';
 import { dayLen, nightLen, seasonOf, seasonDay, seasonDays } from './time';
@@ -17,7 +17,7 @@ export interface Spell {
 export interface WxState {
   /**
    * 天気の乱数の状態。天気は世界のシードから決まる自分の乱数で振り、Game.rng を使わない
-   * （天気のくじの数が、ほかの仕組みの偶然をずらさないように）。
+   * （天気で引く乱数の数が、ほかの仕組みの偶然をずらさないように）。
    */
   rs: number;
   /** 今の天気（Game.weather はこれを読み書きする）。 */
@@ -106,7 +106,7 @@ const FOG_P = [0.3, 0.12, 0.3, 0.1];
 /** 霧の数の上限（季節ごと）。季節が霧ばかりにならないように。 */
 const FOG_MAX = 2;
 
-/** 天気のくじ。状態は WxState.rs に持ち、ここには残さない。 */
+/** 天気の乱数。状態は WxState.rs に持ち、ここには残さない。 */
 const scratch = new Rng(1);
 function rnd(g: Game): number {
   scratch.state = g.wx.rs;

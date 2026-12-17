@@ -1,4 +1,4 @@
-// 建物の体（当たり）：模型の壁と軒だけを塞ぎ、敷地の余白や膝より低い小物は通れる。
+// 建物の体（当たり）：モデルの壁と軒だけを塞ぎ、敷地の余白や膝より低い小物は通れる。
 // 歩く人は壁の際まで寄れ、触る・叩く距離も壁から測る。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -64,7 +64,7 @@ describe('置き場所探し', () => {
     reads = 0;
     choose();
     expect(reads, '自分の集落の建物が変われば探し直す').toBeGreaterThan(0);
-    // 日が変われば探し直し、前の日の覚えは捨てる。
+    // 日が変われば探し直し、前の日のキャッシュは捨てる。
     reads = 0;
     choose();
     expect(reads).toBe(0);
@@ -76,14 +76,14 @@ describe('置き場所探し', () => {
 });
 
 describe('建物の体', () => {
-  test('敷地は模型の大きさから決まる（見張り台・篝火も模型どおり）', () => {
+  test('敷地はモデルの大きさから決まる（見張り台・篝火もモデルどおり）', () => {
     for (const [type, def] of Object.entries(BUILD_DEFS)) {
       const size = MODEL_DATA[def.model].size;
       expect([def.w, def.d], type).toEqual([Math.round(size[0] * BUILDING_SCALE), Math.round(size[1] * BUILDING_SCALE)]);
     }
   });
 
-  test('家の敷地は、その型の模型の大きさ（型を先に選んで、その大きさで置き場所を探す）', () => {
+  test('家の敷地は、その型のモデルの大きさ（型を先に選んで、その大きさで置き場所を探す）', () => {
     const rows = MODEL_DATA.house.body!;
     for (let v = 0; v < MODEL_VARIANTS.house; v++)
       expect(lotOf('house', v), `型 ${v}`).toEqual({ w: Math.round(rows[v][0] * BUILDING_SCALE), d: Math.round(rows[v][1] * BUILDING_SCALE) });
@@ -97,7 +97,7 @@ describe('建物の体', () => {
     for (const b of hs) expect({ w: b.w, d: b.d }, `型 ${b.variant}`).toEqual(lotOf('house', b.variant));
   });
 
-  test('家は、くじで引いた型が入らなくても、集落に合うほかの型が入るなら建てる', () => {
+  test('家は、ランダムに引いた型が入らなくても、集落に合うほかの型が入るなら建てる', () => {
     const g = newGame();
     noRaids(g);
     const s = g.home;
@@ -108,7 +108,7 @@ describe('建物の体', () => {
     const kinds = [...new Set(KIND_HOUSES[s.kind])];
     const big = kinds.reduce((a, v) => (area(v) > area(a) ? v : a)), small = kinds.reduce((a, v) => (area(v) < area(a) ? v : a));
     expect(area(big)).toBeGreaterThan(area(small));
-    // くじはいつも一番大きい型を引く。その型が入らなくなるまで建てる。
+    // 乱数はいつも一番大きい型を引く。その型が入らなくなるまで建てる。
     g.houseVariant = () => big;
     for (let at = Village.findSpot(g, s, 'house', false, lotOf('house', big)); at; at = Village.findSpot(g, s, 'house', false, lotOf('house', big)))
       g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, big);
@@ -135,7 +135,7 @@ describe('建物の体', () => {
       }
   });
 
-  test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にあるマスだけを、向きに合わせて塞ぐ', () => {
+  test('家・聖堂・見張り台は、真ん中がモデルの膝より高い所の上にあるマスだけを、向きに合わせて塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const cases: [BuildingType, number, number][] = [];
@@ -164,7 +164,7 @@ describe('建物の体', () => {
     }
   });
 
-  test('聖堂の後陣の脇の隅（外枠の内だが、絵は空いている所）は通れる', () => {
+  test('聖堂の後陣の脇の隅（外枠の内だが、モデルは空いている所）は通れる', () => {
     const g = newGame();
     const b = buildIn(g, 'chapel');
     const r = bodyRect(b);
@@ -243,7 +243,7 @@ describe('建物の体', () => {
 });
 
 describe('置き場所探しの足もと', () => {
-  test('速く答える足もとのチェック（groundCheck）は、一つずつ調べるチェック（blockedGround）と同じ答えを出す（世界の端・はみ出す問いも）', () => {
+  test('速く答える足もとのチェック（groundCheck）は、一つずつ調べるチェック（blockedGround）と同じ答えを出す（世界の端・はみ出すクエリも）', () => {
     const g = newGame();
     const s = g.home;
     let seed = 7;
@@ -258,7 +258,7 @@ describe('置き場所探しの足もと', () => {
       const check = Village.groundCheck(g, b.x0, b.y0, b.x1, b.y1);
       for (let i = 0; i < 4000; i++) {
         const bw = 4 + rnd() * 90, bd = 4 + rnd() * 70;
-        // 範囲より少し外まで問う（はみ出す問いは一つずつ調べる方に任せる）。
+        // 範囲より少し外までクエリする（はみ出すクエリは一つずつ調べる方に任せる）。
         const x = b.x0 - 40 + rnd() * (b.x1 - b.x0 + 80), y = b.y0 - 40 + rnd() * (b.y1 - b.y0 + 80);
         const want = Village.blockedGround(g, x, y, bw, bd);
         expect(check(x, y, bw, bd), `(${x}, ${y}) ${bw}×${bd}`).toBe(want);
@@ -306,7 +306,7 @@ describe('置き場所探しの足もと', () => {
     }
     const rot = Village.towerRot(s, p.x, p.y);
     expect(Math.abs(Math.sin(2 * rot))).toBeGreaterThan(0.8);
-    /** 点が、(bx, by) に向き r で建つ見張り台の体の下か。ladder を渡すと、梯子側（模型の南）へその幅だけ延ばした所まで。 */
+    /** 点が、(bx, by) に向き r で建つ見張り台の体の下か。ladder を渡すと、梯子側（モデルの南）へその幅だけ延ばした所まで。 */
     const under = (bx: number, by: number, r: number, x: number, y: number, ladder = 0) => {
       const ox = x - bx, oy = y - by, lx = Math.cos(r) * ox + Math.sin(r) * oy, ly = -Math.sin(r) * ox + Math.cos(r) * oy;
       return Math.abs(lx) <= def.w / 2 && ly >= -def.d / 2 && ly <= def.d / 2 + ladder;

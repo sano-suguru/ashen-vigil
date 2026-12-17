@@ -79,7 +79,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     const res = Flow.endBetween(g)!;
     expect(res.lines).toContain(`娘の${kid.name}は11歳になった。${s.name}で暮らしている。`);
     expect(res.lines).toContain(`息子の${mover.name}は、${other.name}へ移った。`);
-    // 名前はくじなので、亡くなった親と同じ名のこともある。息子としての消息がないことを見る。
+    // 名前は乱数で決まるので、亡くなった親と同じ名のこともある。息子としての消息がないことを見る。
     expect(res.lines.some((l) => l.includes(`息子の${away.name}`))).toBe(false);
     expect(res.lines).toContain(`息子の${lost.name}が死んだ。`);
   });

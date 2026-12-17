@@ -1,6 +1,6 @@
-// テストの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
+// テストの共通のセットアップ。世界を作る・時を進める・主人公を動かす・状態を用意する。
 // 主人公の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
-// 画面なしの道具（tools/sim）からも使える。
+// 画面なしのツール（tools/sim）からも使える。
 import { Game, type SaveData } from '../../src/game/game';
 import type { BodyInput } from '../../src/game/body';
 import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
@@ -40,7 +40,7 @@ export interface RunOpts {
   input?: () => BodyInput | null;
   /** 真になったら止める。 */
   until?: () => boolean;
-  /** 毎フレーム、進める前に行う手当て。 */
+  /** 毎フレーム、進める前に行う処理。 */
   each?: () => void;
   /** 主人公の体力を毎フレーム満たす（倒れないように）。既定は true。 */
   keepKnight?: boolean;
@@ -329,7 +329,7 @@ export function finishCleanse(g: Game, s: Site): void {
   for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
 }
 
-/** 祭壇の主を起こして討ち、骸を火に送り、清めで浄化まで仕上げる（主人公の剣の強さは試しの道具が肩代わりする）。 */
+/** 祭壇の主を起こして討ち、骸を火に送り、清めで浄化まで仕上げる（主人公の剣の強さはテストのヘルパーが肩代わりする）。 */
 export function cleanse(g: Game, s: Site): { name: string; boss: string | undefined } {
   while (g.night) run(g, 5);
   g.siteState[s.id].guardDay = g.clock.day;
@@ -377,7 +377,7 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
 
 /** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
-  // 聖都の建物は骨組みが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
+  // 聖都の建物はレイアウトが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
   const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken && !g.settlement(b.sid)?.holy);
   const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
@@ -390,7 +390,7 @@ export function overlappingBuildings(g: Game): string[] {
   return out;
 }
 
-// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+// ループの中で読むのでローカル変数にコピーする（world.ts から読む値は vi.mock の Proxy を通って重い）。
 const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**

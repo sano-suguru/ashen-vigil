@@ -63,8 +63,8 @@ test('穢れの霧の縁を回す向き（rot）は、画面の向きを地面�
   }
 });
 
-test('水の模様は地面のドットに揃う：画面のどの画素からも、そこに描かれた塊のドットの番号が出る（カメラを動かしても回しても寄っても）', () => {
-  // 巻き戻す周期は、塊の区切りとノイズの周期の両方の倍数（巻き戻してもドットの升目も模様も変わらない）。
+test('水の模様は地面のドットに揃う：画面のどのピクセルからも、そこに描かれたチャンクのドットの番号が出る（カメラを動かしても回しても寄っても）', () => {
+  // 巻き戻す周期は、チャンクの区切りとノイズの周期の両方の倍数（巻き戻してもドットのグリッドも模様も変わらない）。
   expect(FLOW_WRAP % CHUNK).toBe(0);
   expect(FLOW_WRAP % (NOISE_P * FLOW_SPAN)).toBe(0);
   for (const l of [...LAKE_RIPPLE, FLOW_SWAP]) expect(FLOW_WRAP % (NOISE_P * l)).toBe(0);
@@ -82,7 +82,7 @@ test('水の模様は地面のドットに揃う：画面のどの画素から�
       const wrap = (v: number) => ((v % FLOW_WRAP) + FLOW_WRAP) % FLOW_WRAP;
       expect(dt[0]).toBe(wrap(cx * CHUNK + i));
       expect(dt[1]).toBe(wrap(cy * CHUNK + j));
-      // 同じドットの中のずれた画素からも、流れの絵はドットの真ん中で引く（シェーダーの e と dc と同じ式）。
+      // 同じドットの中のずれたピクセルからも、流れのテクスチャはドットの真ん中で引く（シェーダーの e と dc と同じ式）。
       const q = cam.toScreen(cx * CHUNK + (i + 0.8), cy * CHUNK + (j + 0.25));
       const ex = q.x / W - 0.5, ey = q.y / H - 0.5;
       const qp = [wM[0] * ex + wM[1] * ey + wCam[0], wM[2] * ex + wM[3] * ey + wCam[1]];
@@ -93,7 +93,7 @@ test('水の模様は地面のドットに揃う：画面のどの画素から�
   }
 });
 
-test('網点は持ち上げた地面の点に張り付く：台の上でも、真ん中の地面の高さ（gz）が変わっても、画素からそこに描いた地面の点が出る', () => {
+test('網点は持ち上げた地面の点に張り付く：台の上でも、真ん中の地面の高さ（gz）が変わっても、ピクセルからそこに描いた地面の点が出る', () => {
   const W = 1600, H = 900;
   for (const [x, y, angle, zoom, gz] of [[1260.3, 650.7, 0, 3.6, 0], [5100.2, 2300.9, Math.PI / 4, 3.6, 31.5], [1180, 720, Math.PI * 1.3, 2.2, 70.25], [3333.3, 1500.5, 0.4, 7.2, 12]]) {
     for (const L of [0, 17.75, 48, 95.5]) {
@@ -102,10 +102,10 @@ test('網点は持ち上げた地面の点に張り付く：台の上でも、�
       const { dM, dCam, dLift } = dotParams(fogMap(cam, W, H), 1);
       for (const [wx, wy] of [[x + 3.25, y - 7.5], [x - 40.5, y + 22.25], [x + 0.5, y + 0.5]]) {
         const p = cam.toScreen(wx, wy);
-        // シェーダーの worldDither に渡す d と同じ式（高さ L の地面は (L − gz) だけ上に写るので、その分を戻す）。
+        // シェーダーの worldDither に渡す d と同じ式（高さ L の地面は (L − gz) だけ上に映るので、その分を戻す）。
         const dx = p.x / W - 0.5, dy = p.y / H - 0.5 + (L - dLift[0]) * dLift[1];
         const wp = [dM[0] * dx + dM[1] * dy + dCam[0], dM[2] * dx + dM[3] * dy + dCam[1]];
-        // 塊の大きさで巻き戻した差（升の位置は塊ごとに決まるので、塊の倍数のずれは同じ所）。
+        // チャンクの大きさで巻き戻した差（マスの位置はチャンクごとに決まるので、チャンクの倍数のずれは同じ所）。
         const off = (a: number, b: number) => { const d = (a - b) / CHUNK; return (d - Math.round(d)) * CHUNK; };
         expect(off(wp[0], wx)).toBeCloseTo(0, 6);
         expect(off(wp[1], wy)).toBeCloseTo(0, 6);

@@ -163,7 +163,7 @@ describe('盾で受ける（§44）', () => {
 
   test('気づいた一撃を盾で受けると、スタミナが減り、傷は少しだけ通る。噛まれても感染しない', () => {
     const { g, r, z, strike } = guardFacing(false);
-    (g.rng as { chance?: unknown }).chance = () => true; // 噛まれれば必ず感染するくじにしても
+    (g.rng as { chance?: unknown }).chance = () => true; // 噛まれれば必ず感染する乱数にしても
     try { strike(); } finally { delete (g.rng as { chance?: unknown }).chance; }
     expect(z.winding).toBe(false);
     const full = UndeadSys.USTATS.zombie.dmg * 100 / bodyOf(r.job, r.age).hp;

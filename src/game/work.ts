@@ -59,7 +59,7 @@ export function farmBlocker(g: Game, b: Building): string | null {
 export function startFarm(g: Game, b: Building): string | null {
   const why = farmBlocker(g, b);
   if (why) return why;
-  // 住民と同じく、畝に沿って畑の真ん中の側を向く（畝は畑の模型の横の向き）。
+  // 住民と同じく、畝に沿って畑の真ん中の側を向く（畝は畑のモデルの横の向き）。
   const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
   const side = (b.x - g.body.x) * ca + (b.y - g.body.y) * sa >= 0 ? 1 : -1;
   g.body.facing = Math.atan2(sa * side, ca * side);

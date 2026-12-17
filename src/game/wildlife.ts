@@ -5,14 +5,14 @@ import type { AnimalKind } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
 import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, G_FOREST as G_FOREST_, N_FREE as N_FREE_ } from '../world/world';
 import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/terrain';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
 import { landR as landR_ } from './ring';
 import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 import { detailFocus } from './life';
 import { standCell as standCell_, cellCenter as cellCenter_ } from '../world/nav';
-// 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
+// 毎フレーム獣の数だけ回る所で使うので、ローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, landR = landR_, standCell = standCell_, cellCenter = cellCenter_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
@@ -100,7 +100,7 @@ export function update(g: Game, dt: number): void {
   /** (x, y) が入っている輪の番号。どの輪にも入っていなければ -1。 */
   const ringOf = (x: number, y: number): number => {
     for (let i = 0; i < sx.length; i++) {
-      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
+      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ結果）。
       const R = sr[i];
       if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
       if (dist(x, y, sx[i], sy[i]) < R) return i;
@@ -136,7 +136,7 @@ export function update(g: Game, dt: number): void {
     }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
-    // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。
+    // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、インライン展開して書く）。
     let threatX = 0, threatY = 0, threat = false;
     if (!k.dead) {
       const r = a.kind === 'boar' ? 50 : 90, x = k.x, y = k.y;

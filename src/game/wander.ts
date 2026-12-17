@@ -2,7 +2,7 @@
 //   - 野の濃さは場所の穢れ（§20）から計算し、別の数としては持たない。場所から遠いほど薄く、生きている集落のまわりは清めで薄い。
 //   - 濃い野では、夜に地の下の名もない死者が這い出し、持ち場のまわりをさまよって、入ってきた人を追う。集落は襲わない。
 //   - 夜明けにはほとんど土に沈み、とりわけ濃い野では昼も鈍く残る。倒しても穢れは下がらない。
-//   - 姿を出すのは主人公の近くだけ（目の前では湧かせない）。遠くの旅人が夜に死ぬくじも、この濃さに合わせる（travel.ts）。
+//   - 姿を出すのは主人公の近くだけ（目の前では湧かせない）。遠くの旅人が夜に死ぬ確率も、この濃さに合わせる（travel.ts）。
 import type { Game } from './game';
 import type { Undead, Site } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
@@ -13,14 +13,14 @@ import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, HOLY_WALL,
 import { miasma } from './miasma';
 import { spawn, variantFor, applyVariant, riseFromGround } from './undead';
 import { sitePower } from './expedition';
-// 毎フレーム回る所で使うので手元に写す（CLAUDE.md）。
+// 毎フレーム回る所で使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, N_FREE = N_FREE_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 場所の穢れが野へ染み出す遠さ（場所の縁から）。 */
 export const REACH = 1500;
 /** 集落の清めが届く幅（柵の輪の外へ）。 */
 export const CLEANSE = 600;
-/** 濃さを持つ升の大きさ。 */
+/** 濃さを持つセルの大きさ。 */
 const CELL = 128;
 const GW = Math.ceil(WORLD_W / CELL), GH = Math.ceil(WORLD_H / CELL);
 
@@ -44,11 +44,11 @@ export const DAY_SPEED = 0.55;
 
 // ---- 野の濃さ ----
 
-/** 濃さの升を作り直す（場所の穢れと集落の生き死には昼夜の切り替わりでしか大きく変わらないので、その時だけ）。 */
+/** 濃さのグリッドを作り直す（場所の穢れと集落の生き死には昼夜の切り替わりでしか大きく変わらないので、その時だけ）。 */
 function rebuild(g: Game): Float32Array {
-  // 場所ごと・集落ごとに、届く範囲の升だけを見る（世界が広く場所が多いほど、升ごとにすべての場所をなめるのは重い）。
+  // 場所ごと・集落ごとに、届く範囲のセルだけを見る（世界が広く場所が多いほど、セルごとにすべての場所をなめるのは重い）。
   // clear は「どの場所の穢れも届いていない」割合。いくつもの場所の穢れは重なると濃くなるが、1 を超えない。
-  // 前の作り方（升ごとに倍精度で掛け合わせる）と同じ値になるよう、途中は Float64Array に持つ。
+  // 前の実装（セルごとに倍精度で掛け合わせる）と同じ値になるよう、途中は Float64Array に持つ。
   const clear = new Float64Array(GW * GH).fill(1);
   const box = (x: number, y: number, r: number, each: (k: number, cx: number, cy: number) => void) => {
     const i0 = Math.max(0, Math.floor((x - r) / CELL)), i1 = Math.min(GW - 1, Math.floor((x + r) / CELL));
@@ -84,7 +84,7 @@ function grid(g: Game): Float32Array {
   return g.wild.grid;
 }
 
-/** (x, y) の野の濃さ（0〜1）。升の間は線形につなぐ。 */
+/** (x, y) の野の濃さ（0〜1）。セルの間は線形補間する。 */
 export function wildAt(g: Game, x: number, y: number): number {
   return sample(grid(g), x, y);
 }
@@ -96,14 +96,14 @@ function sample(a: Float32Array, x: number, y: number): number {
 }
 
 /**
- * 描画から読む (x, y) の野の濃さ。升を作らない（描画は Game を読むだけ。CLAUDE.md）。升は毎フレーム update が作っておく。
- * 升がまだない時（作る前の一枚）は 0。
+ * 描画から読む (x, y) の野の濃さ。グリッドを作らない（描画は Game を読むだけ。AGENTS.md）。グリッドは毎フレーム update が作っておく。
+ * グリッドがまだない時（作る前のフレーム）は 0。
  */
 export function wildSeen(g: Game, x: number, y: number): number {
   return g.wild ? sample(g.wild.grid, x, y) : 0;
 }
 
-/** 濃さの升を捨てる（場所の穢れや集落が変わった時。次に読む時に作り直す）。 */
+/** 濃さのグリッドを捨てる（場所の穢れや集落が変わった時。次に読む時に作り直す）。 */
 export function invalidate(g: Game): void {
   g.wild = null;
 }
@@ -125,7 +125,7 @@ function countNear(g: Game): number {
 /** 一秒ごとに、主人公のまわりの濃い野へ這い出させる。遠くのさまよう死者は消す。 */
 export function update(g: Game, dt: number): void {
   const k = g.body;
-  grid(g); // 描画が読む升を、ここで新しくしておく（wildSeen）
+  grid(g); // 描画が読むグリッドを、ここで新しくしておく（wildSeen）
   // 遠ざかった者は消す（主人公の近くにだけ姿を出す）。
   if (g.undead.some((u) => u.wander && (Math.abs(u.x - k.x) > DROP_AT || Math.abs(u.y - k.y) > DROP_AT)))
     g.undead = g.undead.filter((u) => !u.wander || (Math.abs(u.x - k.x) <= DROP_AT && Math.abs(u.y - k.y) <= DROP_AT));
@@ -203,7 +203,7 @@ function rise(g: Game, kind: UndeadKind, x: number, y: number, power: number, hx
 
 // ---- 顔ぶれ（§53：出どころの場所の死に方と土地から） ----
 
-/** 向きを出どころの側に寄せる割合、強敵が出る濃さとくじ。 */
+/** 向きを出どころの側に寄せる割合、強敵が出る濃さと確率。 */
 const TOWARD = 0.7, ELITE_AT = 0.7, ELITE_CHANCE = 0.04;
 /** 野の一区切りの大きさ（区切りごとに多く出る種類を一つ決める）。 */
 const REGION = 640;
@@ -290,7 +290,7 @@ export function sinksAtDawn(g: Game, u: Undead): boolean {
   return wildAt(g, u.x, u.y) < DAY_AT;
 }
 
-/** 遠くの旅人が夜に襲われるくじの倍率（§53。野の濃さから。旅人がふだん歩く野でおよそ 1）。 */
+/** 遠くの旅人が夜に襲われる確率の倍率（§53。野の濃さから。旅人がふだん歩く野でおよそ 1）。 */
 export function nightRisk(w: number): number {
   return 0.3 + 2 * w;
 }

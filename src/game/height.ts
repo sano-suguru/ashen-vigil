@@ -1,8 +1,8 @@
 // 高さと届く範囲（設計書 §36「高さと届く範囲」）。
-// ゲームに高さの軸はなく、歩く・当たる・道は平面のまま。高さは場所ではなく状態で持ち、ここで一つの問いに答える。
-// 届くかもここの表だけで決める。狙いを選ぶ時も当てる時も、主人公も住民も、同じ問いを使う。
+// ゲームに高さの軸はなく、歩く・当たる・道は平面のまま。高さは場所ではなく状態で持ち、ここの一つの判定にまとめる。
+// 届くかもここの表だけで決める。狙いを選ぶ時も当てる時も、主人公も住民も、同じ判定を使う。
 // 状態は持たない（読むのは Game にある g.watchPerch と、体・住民・屍者の値だけ）。
-// 屍者が一体ずつ毎フレーム呼ぶので、物を作らず、数字だけで答える。
+// 屍者が一体ずつ毎フレーム呼ぶので、オブジェクトを作らず、数字だけで答える。
 import type { Game } from './game';
 import type { Resident, Undead, NpcKnight } from './types';
 import { PROWLING as PROWLING_ } from './constants';
@@ -62,7 +62,7 @@ export function bodyLevel(g: Game): Level {
   const k = g.body;
   if (k.dead || k.inside != null) return H_GONE;
   const e = g.watchPerch.size === 0 ? undefined : g.watchPerch.get(g.heroRid);
-  return e?.hero ? upLevel(e) : H_GROUND; // 主人公の記録の印があるものだけ（watch.ts の heroAloft と同じ）
+  return e?.hero ? upLevel(e) : H_GROUND; // 主人公の記録のフラグがあるものだけ（watch.ts の heroAloft と同じ）
 }
 
 /** NPC の騎士の高さ（登らないので、いるかいないかだけ）。 */

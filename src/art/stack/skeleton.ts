@@ -27,7 +27,7 @@ MATS[LEATHER] = { r: ramp(0x6a4a2f) };
 export type SkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
 export const SK_POSES: [SkPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
-/** 姿の骨組み。手の位置と剣の向き・盾の向きで決める（右手は -x の側）。 */
+/** 姿のリグ。手の位置と剣の向き・盾の向きで決める（右手は -x の側）。 */
 interface Rig {
   stride: [number, number]; // 右足・左足の前後（+ が前）
   lift: [number, number];
@@ -383,7 +383,7 @@ export function boneHeap(r = 1): Model {
   const key = `boneheap:${r}`;
   let m = cache.get(key);
   if (m) return m;
-  // 骨の色だけを、雨と日に晒されて白く褪せた骨にする（起き上がる骸骨兵より白い）。ほかの素材は骸骨兵と同じ並び（作る時に写す）。
+  // 骨の色だけを、雨と日に晒されて白く褪せた骨にする（起き上がる骸骨兵より白い）。ほかの素材は骸骨兵と同じ並び（作る時にコピーする）。
   const mats = MATS.slice();
   mats[BONE] = { r: ramp(0xcfccc0, 0.3, 0.4) };
   mats[BONE_OLD] = { r: ramp(0xb2aea0, 0.26, 0.38) };
@@ -409,8 +409,8 @@ export function boneHeap(r = 1): Model {
     m.cap(Part.Extra, [x - 2.6, y, z], [x + 2.6, y, z], 0.55, BONE_OLD, true);
     for (const rx of [-1.6, 0, 1.6]) for (const sd of [-1, 1]) m.cap(Part.Extra, [x + rx, y, z + 0.3], [x + rx - 0.4, y + sd * 2, z + 1.2], 0.4, BONE, true);
   }
-  // 頭蓋：面に散らし、眼窩を外（山の中心から離れる向き）へ向ける。この画面の細かさでは本当の大きさの頭蓋は 3〜4 画素で、
-  // 眼窩が一画素になり読めないので、本当より大きく作る（ドット絵の誇張。頭蓋が人の骨だと分かる決め手）。
+  // 頭蓋：面に散らし、眼窩を外（山の中心から離れる向き）へ向ける。この画面の細かさでは本当の大きさの頭蓋は 3〜4 ピクセルで、
+  // 眼窩が 1 ピクセルになり読めないので、本当より大きく作る（ドット絵の誇張。頭蓋が人の骨だと分かる決め手）。
   // 数を絞り、互いに離す（いくつも並べると頭蓋どうしがくっついて、白い塊に見える）：手前の左右の裾と、山の上の奥。
   const SKULLS: [number, number, number][] = [[-6.5, 4.5, 0.6], [6, 5.5, -0.5], [0.5, -2.5, 0.2]];
   for (const [x, y, sw0] of SKULLS) {

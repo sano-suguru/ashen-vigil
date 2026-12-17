@@ -1,4 +1,4 @@
-// 世界の中の、音の出どころを選ぶ（音の側。ゲームの状態を読むだけで、くじは Math.random でよい。CLAUDE.md）。
+// 世界の中の、音の出どころを選ぶ（音の側。ゲームの状態を読むだけで、乱数は Math.random でよい。AGENTS.md）。
 import type { Undead } from '../game/types';
 
 /** 夜のうめき声の出どころ：左右（-1..1）と、主人公からの遠さ。 */
@@ -116,7 +116,7 @@ interface WaterWorld {
 /**
  * 主人公のまわりの水の音。向きごとに外へたどって最初に当たった水を、近いほど・流れが速いほど・川が太いほど大きく数える
  * （水が見込む広さと近さで決まる：岸に立てば半分の向きが水になる）。早瀬は大きく、淀みと湖は静か、凍った水は鳴らない（冬の初めの岸の氷は越えて、その先の流れを聞く）。増水の間は大きく荒い。
- * panOf は世界の位置を画面の左右（-1..1）に直す。speedOf は川の点の流れの速さ（0..1。白波の絵と同じ値：render/shore の riverLooks）。音を見た目の早瀬にそろえる。
+ * panOf は世界の位置を画面の左右（-1..1）に直す。speedOf は川の点の流れの速さ（0..1。白波の描画と同じ値：render/shore の riverLooks）。音を見た目の早瀬にそろえる。
  */
 export function waterSound(w: WaterWorld, x: number, y: number, panOf: (x: number, y: number) => number, speedOf: (river: number, i: number) => number): WaterSound {
   if (w.riverMode === 'frozen') return { loud: 0, rush: 0, pan: 0 };

@@ -650,7 +650,7 @@ describe('人狼：治す・追い出す', () => {
     expect(g.home.stock.herb).toBeLessThan(3);
   });
 
-  test('治ったら、正体が知られた印も消える（また呪われても、知られていない所から始まる）', () => {
+  test('治ったら、正体が知られたフラグも消える（また呪われても、知られていない所から始まる）', () => {
     const g = newGame();
     const s0 = g.home;
     const r = adultOf(g, s0)!;
@@ -952,7 +952,7 @@ describe('人狼：遠くの集落と噂', () => {
     expect(twice).toBeGreaterThan(once);
     s.wolfLost = 99;
     expect(Werewolf.farSlayChance(s, 13), '上限がある').toBe(WOLF.farSlayMax);
-    // 獣の出ない夜が続いた後は、構えが解ける（確率を尋ねるだけでは覚えを変えない）。
+    // 獣の出ない夜が続いた後は、構えが解ける（確率を求めるだけでは wolfLost を変えない）。
     expect(Werewolf.farSlayChance(s, 11 + WOLF.alertNights + 1)).toBe(base);
     expect(s.wolfLost).toBe(99);
     // 構えが解けた後に奪われたら、一人目から数え直す。

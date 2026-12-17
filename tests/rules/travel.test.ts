@@ -214,7 +214,7 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     const g = newGame();
     const b = campOf(g);
     moat(g, b);
-    // 行き先がくじで堀の中の集落になると生まれないので、生まれるまで引き直す。
+    // 行き先が乱数で堀の中の集落になると生まれないので、生まれるまで引き直す。
     let w = Travel.spawnWanderer(g);
     for (let i = 0; i < 20 && !w; i++) w = Travel.spawnWanderer(g);
     if (!w) throw new Error('流れ者が生まれない');
@@ -399,7 +399,7 @@ describe('旅に出る', () => {
     toDay(g);
     const [a] = twoTravellers(g);
     expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
-    // 聖堂へ逃げかけた時の、住民の歩みの道（行き先と地面の版の印）。
+    // 聖堂へ逃げかけた時の、住民の歩みの道（行き先と地面のバージョンのキー）。
     a.pathFor = `${Math.round(a.x)},${Math.round(a.y - 50)},${g.world.navVersion}`;
     a.path = [];
     g.update(STEP, null);

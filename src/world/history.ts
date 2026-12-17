@@ -193,7 +193,7 @@ function townById(h: History, id: number): Town | undefined {
   return h.towns.find((t) => t.id === id);
 }
 
-/** 古い記録の一覧（開いたかどうかは Game が覚える）。 */
+/** 古い記録の一覧（開いたかどうかは Game が記録する）。 */
 export function loreRecords(h: History): LoreRecord[] {
   const out: LoreRecord[] = [];
   const order = h.towns.slice().sort((a, b) => a.order - b.order);

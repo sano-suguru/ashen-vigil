@@ -5,7 +5,7 @@
 # 開発者に送る記録（docs/DESIGN.md §43）を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
 #   作り方：Cloudflare の管理画面の「API トークン」→「カスタムトークンを作成」で、権限を Account / Account Analytics / Read の一つだけにする
 #   （読み取りだけ。CLOUDFLARE_API_TOKEN とは別のトークンにする）。アカウントは wrangler.jsonc の account_id と同じものに絞る。
-#   公開のたびに Worker の secret へ入れる（アカウントは wrangler.jsonc の vars で Worker に渡る）。ない間も記録は溜まり、集計の口（/__report）は「まだ鍵がない」と答える。
+#   公開のたびに Worker の secret へ入れる（アカウントは wrangler.jsonc の vars で Worker に渡る）。ない間も記録は溜まり、集計のエンドポイント（/__report）は「まだ鍵がない」と答える。
 #   記録の溜め場所（Analytics Engine のデータセット lychgate_report）は wrangler.jsonc にある。アカウントで Analytics Engine を有効にしておく
 #   （有効でないと wrangler deploy が code: 10089 で失敗する）。
 name: Deploy staging
@@ -59,7 +59,7 @@ jobs:
         env:
           VITE_REPORT: '1'
           VITE_BUILD: ${{ github.sha }}
-      # wrangler は package.json の版を使う（手元・クラウド・ここで同じ版）。
+      # wrangler は package.json のバージョンを使う（手元・クラウド・ここで同じバージョン）。
       - if: steps.secrets.outputs.ready == 'true'
         run: npx wrangler deploy
         env:
@@ -75,7 +75,7 @@ jobs:
             exit 0
           fi
           printf '%s' "$STAGING_KEY" | npx wrangler secret put STAGING_KEY
-      # 記録を読む鍵（読み取りだけ）を Worker の secret に入れる。集計の口が Analytics Engine の SQL API を呼ぶのに使う。
+      # 記録を読むトークン（読み取りだけ）を Worker の secret に入れる。集計のエンドポイントが Analytics Engine の SQL API を呼ぶのに使う。
       - if: steps.secrets.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

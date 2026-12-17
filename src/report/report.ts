@@ -1,16 +1,16 @@
-// 開発者に送る記録（設計書 §43）。記録の種類（いまは負荷の記録 src/perf だけ）を手元に溜め、まとめて送る。
-// 送るのは、ステージング向けに組み立てた時（VITE_REPORT=1。.github/workflows/deploy-staging.yml）だけ。
-// 開発サーバー・テスト・手元の組み立てでは、設定が入っていても何も送らない。
-// 1 分に 1 回と、ページを閉じる・隠す時に navigator.sendBeacon でまとめて送る。画面のある所（main.ts）からだけ読む。
-// 記録の種類を足す時は、Source を一つ足し、Worker（worker/index.ts の receive）に読む所を足す。
+// 開発者に送る記録（設計書 §43）。記録の種類（いまは負荷の記録 src/perf だけ）をメモリに溜め、まとめて送る。
+// 送るのは、ステージング向けにビルドした時（VITE_REPORT=1。.github/workflows/deploy-staging.yml）だけ。
+// 開発サーバー・テスト・手元のビルドでは、設定が入っていても何も送らない。
+// 1 分に 1 回と、ページを閉じる・隠す時に navigator.sendBeacon でまとめて送る。画面のある所（main.ts）からだけ import する。
+// 記録の種類を足す時は、Source を一つ足し、Worker（worker/index.ts の receive）に読む処理を足す。
 // 説明の一行（設定の画面。ui.ts）は、送っている中身と食い違わないよう一緒に直す。
 
-/** Worker の受け口（worker/index.ts の REPORT_PATH と同じ）。 */
+/** Worker のエンドポイント（worker/index.ts の REPORT_PATH と同じ）。 */
 const ENDPOINT = '/__report';
 const SETTING = 'lychgate-report';
 const EVERY_MS = 60_000;
 
-/** この組み立てが記録を送るか。 */
+/** このビルドが記録を送るか。 */
 export const available = import.meta.env.VITE_REPORT === '1';
 
 /** 記録の種類ごとの、溜めた分を取り出して空にする関数。送る物がなければ null。 */
@@ -31,10 +31,10 @@ export function saveSetting(on: boolean): void {
 
 let current: { flush: () => void; timer: number; off: () => void } | null = null;
 
-/** 送り始める。sources は種類の名前ごとの取り出し口（Worker の読む名前と同じにする）。 */
+/** 送り始める。sources は種類の名前ごとの取り出す関数（Worker の読む名前と同じにする）。 */
 export function start(sources: Record<string, Source>): void {
   if (!available || current) return;
-  // 開くたびに新しく決める、この回の印（人とは結びつかない）。
+  // 開くたびに新しく決める、このセッションの ID（人とは結びつかない）。
   const sid = Math.random().toString(36).slice(2, 10);
   const build = String(import.meta.env.VITE_BUILD ?? '').slice(0, 12);
   const flush = () => {

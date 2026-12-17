@@ -1,22 +1,22 @@
-// 起動の画面の「育つ地図」（設計書 §9）。世界を作る段ごとに、出来上がった物を地図の層として一枚ずつ重ねる：
+// 起動の画面の「育つ地図」（設計書 §9）。世界を作る段ごとに、出来上がった物を地図のレイヤーとして一枚ずつ重ねる：
 // 高さ → 川 → 土地の種類（木々・高地の陰・沼の水・灰）→ 最初の集落の灯 → 滅んだ町の跡 → 道。最後は灰に沈み、主人公が始まる所の灯だけが残る。
 //
-// 見せ方は、作る速さから切り離す：層は出来た時に描くが、現れるのは決まった拍（BEAT）ごと。拍の動きは透明度と位置の動きだけで書くので、
-// 世界を作ったり最初のフレームを描いたりして画面の仕事が止まっている間も、ブラウザが進めてくれる。
+// 見せ方は、作る速さから切り離す：レイヤーは出来た時に描くが、現れるのは決まった拍（BEAT）ごと。拍の動きは不透明度と位置の動きだけで書くので、
+// 世界を作ったり最初のフレームを描いたりしてメインスレッドが止まっている間も、ブラウザが進める。
 //
-// §42 に合わせ、世界全体は見せない：地図は世界全体を描くが、見せるのは窓（世界の 3 分の 2 四方）の中だけで、
-// 窓の縁は点描の霧で下地へ溶かす。窓ははじめ世界の真ん中にあり、最後に主人公が始まる所へ寄る。窓は世界の外へは出ないので、
+// §42 に合わせ、世界全体は見せない：地図は世界全体を描くが、見せるのはビューポート（世界の 3 分の 2 四方）の中だけで、
+// ビューポートの縁は点描の霧で下地へ溶かす。ビューポートははじめ世界の真ん中にあり、最後に主人公が始まる所へ寄る。ビューポートは世界の外へは出ないので、
 // 世界の端は霧に隠れたまま見えない。場所は 32 単位の粗いマスでしか描かず、細かな場所は覚えられない。
 import { setMap } from './png';
 import type { World } from '../world/world';
 import { Atlas, PX, D, FW, FH, AW, AH, type RGB } from './atlas';
 
-/** 見せる窓のマスの数。 */
+/** 見せるビューポートのマスの数。 */
 const MW = 128, MH = 64;
 /** 点描の閾値（ミニマップの霧の縁と同じ 4×4。src/ui/map.ts）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
-/** 拍の長さ（ms）。層と語りは、この間を空けて一つずつ現れる。 */
+/** 拍の長さ（ms）。レイヤーと語りは、この間を空けて一つずつ現れる。 */
 export const BEAT = 230;
 
 const RUIN: RGB = [160, 84, 58];
@@ -24,15 +24,15 @@ const LIGHT: RGB = [244, 206, 128];
 /** 起動の画面の下地（#0c0d0f）。 */
 const BG: RGB = [12, 13, 15];
 
-/** 地図の層（拍の順）。 */
+/** 地図のレイヤー（拍の順）。 */
 export type MapLayer = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads';
 export const LAYERS: readonly MapLayer[] = ['land', 'rivers', 'biomes', 'settle', 'history', 'roads'];
 
 export class LoadMap {
-  /** 窓の下で動く地図の板（地図の層と灯を載せる）。 */
+  /** ビューポートの下で動く地図の要素（地図のレイヤーと灯を載せる）。 */
   private pan: HTMLElement;
   private lamp: HTMLImageElement;
-  /** 土地の描き方（src/ui/atlas.ts）。最初の層を描く時に作る。 */
+  /** 土地の描き方（src/ui/atlas.ts）。最初のレイヤーを描く時に作る。 */
   private atlas: Atlas | null = null;
 
   constructor(private host: HTMLElement) {
@@ -44,7 +44,7 @@ export class LoadMap {
     host.appendChild(this.fog());
   }
 
-  /** 窓の縁の霧（楕円の縁へ向かって、4×4 の点描で下地の色に溶ける。真ん中の 8 割ははっきり）。 */
+  /** ビューポートの縁の霧（楕円の縁へ向かって、4×4 の点描で下地の色に溶ける。真ん中の 8 割ははっきり）。 */
   private fog(): HTMLImageElement {
     const W = MW * D, H = MH * D;
     const c = document.createElement('img');
@@ -64,7 +64,7 @@ export class LoadMap {
     return c;
   }
 
-  /** 窓の左上を、地図のこのマスに合わせる（動きは loading.css）。 */
+  /** ビューポートの左上を、地図のこのマスに合わせる（動きは loading.css）。 */
   private look(mx: number, my: number): void {
     this.pan.style.setProperty('--mx', String(Math.round(Math.max(0, Math.min(FW - MW, mx)))));
     this.pan.style.setProperty('--my', String(Math.round(Math.max(0, Math.min(FH - MH, my)))));
@@ -75,13 +75,13 @@ export class LoadMap {
     c.width = AW;
     c.height = AH;
     c.className = cls;
-    // 灯はいつも一番上に置き、地図の層はその下へ積む。
+    // 灯はいつも一番上に置き、地図のレイヤーはその下へ積む。
     if (this.lamp) this.pan.insertBefore(c, this.lamp);
     else this.pan.appendChild(c);
     return c;
   }
 
-  /** 層を描き、`delay` ms 後に現れさせる。層は、それまでの物をすべて描き直した一枚として前の層の上に重ねる。 */
+  /** レイヤーを描き、`delay` ms 後に現れさせる。レイヤーは、それまでの物をすべて描き直した一枚として前のレイヤーの上に重ねる。 */
   layer(world: World, which: MapLayer, delay: number): void {
     const k = LAYERS.indexOf(which);
     if (!this.atlas) this.atlas = new Atlas(world);
@@ -94,7 +94,7 @@ export class LoadMap {
     c.style.animationDelay = `${Math.round(delay)}ms`;
   }
 
-  /** `delay` ms 後に灰に沈む：窓が主人公の始まる所（x, y）へ寄り、地図は薄れて、そこの灯だけが残る（動きは loading.css）。 */
+  /** `delay` ms 後に灰に沈む：ビューポートが主人公の始まる所（x, y）へ寄り、地図は薄れて、そこの灯だけが残る（動きは loading.css）。 */
   sink(x: number, y: number, delay: number): void {
     const px = Math.floor(x / PX), py = Math.floor(y / PX);
     this.look(px - MW / 2, py - MH / 2);
@@ -127,7 +127,7 @@ function glow(img: ImageData, x: number, y: number, k: number): void {
   const W = img.width, H = img.height, d = img.data;
   const blend = (px: number, py: number, a: number) => {
     if (px < 0 || py < 0 || px >= W || py >= H) return;
-    // 透けない色の上へ重ねる（ImageData は透明度を掛けていない色なので、重ねた後の透明度で割り戻す）。
+    // 不透明な色の上へ重ねる（ImageData はアルファを乗算していない色なので、重ねた後のアルファで割り戻す）。
     const i = (px + py * W) * 4, aa = a * k, ba = d[i + 3] / 255, oa = aa + ba * (1 - aa);
     if (oa <= 0) return;
     for (let c = 0; c < 3; c++) d[i + c] = Math.round((LIGHT[c] * aa + d[i + c] * ba * (1 - aa)) / oa);

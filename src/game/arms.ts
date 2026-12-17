@@ -1,5 +1,5 @@
 // 手にする武器と、武器ごとの連撃・パリィ（設計書 §44）。主人公（body.ts）と、人の側（住民・騎士。residents.ts・npc.ts・brawl.ts）で同じ表を使う。
-// ほかの仕組みを読み込まない（どこからでも読めるように）。
+// ほかのモジュールを import しない（どこからでも import できるように）。
 
 export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
 

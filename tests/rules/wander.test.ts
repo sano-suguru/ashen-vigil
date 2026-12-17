@@ -44,7 +44,7 @@ describe('野の穢れ（§53）', () => {
     expect(Wander.wildAt(g, at.x, at.y)).toBeLessThan(before);
   });
 
-  it('旅人の夜のくじは、濃い野ほど危ない', () => {
+  it('遠くの旅人が夜に襲われる確率の倍率は、濃い野ほど大きい', () => {
     expect(Wander.nightRisk(0.9)).toBeGreaterThan(Wander.nightRisk(0.4));
     expect(Wander.nightRisk(0)).toBeLessThan(1);
   });
@@ -120,7 +120,7 @@ describe('さまよう死者（§53）', () => {
     const g = newGame();
     // 群れの大きさは湧いた所の濃さで決まるので、足元だけでなく、湧く輪（SPAWN_MIN〜SPAWN_MAX）の湧ける所（NIGHT_AT 以上）も濃い所に立つ。
     let p = { x: 0, y: 0 }, best = -1;
-    // 重い探しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    // 重い探しなので、import した値をローカル変数にコピーする（AGENTS.md）。
     const wildAt = Wander.wildAt, AT = Wander.NIGHT_AT, R = [Wander.SPAWN_MIN, Wander.SPAWN_MAX];
     const d = dist, FREE = N_FREE, W = WORLD_W, H = WORLD_H;
     for (let y = 1200; y < H - 1200; y += 160)
