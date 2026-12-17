@@ -3,12 +3,28 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Weather } from '../../src/game/types';
 import * as Wx from '../../src/game/weather';
-import { dayLen, nightLen, seasonOf } from '../../src/game/time';
+import { World } from '../../src/world/world';
+import { DAYS_PER_SEASON } from '../../src/game/constants';
+import { dayLen, nightLen, seasonOf, makeCalendar } from '../../src/game/time';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { newGame, toDusk, run } from '../helpers/game';
 
 /** 天気が移った一つ。at はその日の夜明けからの秒。 */
 interface Change { day: number; at: number; night: boolean; from: Weather; to: Weather; told: boolean }
+
+/**
+ * 天気だけを何通りも流す時は、世界の性格（霧・冬の長さ）が決まった所で生成を止める。
+ * 時計は一日目のまま。紀年は天気に関わらない。地形や暮らしも進める時は newGame を使う。
+ */
+function weatherGame(seed: number): Game {
+  const g = newGame();
+  const w = new World(seed, true);
+  for (const stage of w.build()) if (stage === 'rivers') break;
+  g.world = w;
+  g.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w.mods.winterDays], g.cal.eraBase);
+  Wx.init(g);
+  return g;
+}
 
 /** 時計と天気だけを一歩進める（世界の暮らしは動かさない）。 */
 function tick(g: Game, step: number): void {
@@ -157,7 +173,7 @@ describe('面白さのための手', () => {
     // 続く長さはくじなので、世界をいくつか見る（荒れた天気を選びにくくするだけで、長さに上限はない）。
     // 一つの世界だけで 3 日の内を見ていたが、天気の決まりを変える前から 3 日を超える世界があった（3.3 日）。
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const g = newGame(seed);
+      const g = weatherGame(seed);
       let rough = 0, most = 0;
       const end = g.clock.day + 200;
       while (g.clock.day < end) {
@@ -173,7 +189,7 @@ describe('面白さのための手', () => {
   test('偏りすぎを防ぐ：季節らしい天気は、たいていその季節のうちに一度は出る', () => {
     let ok = 0, all = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
-      const g = newGame(seed);
+      const g = weatherGame(seed);
       const seen = new Map<string, Set<Weather>>();
       const end = g.clock.day + g.cal.yearLen * 3;
       while (g.clock.day < end) {
@@ -191,7 +207,7 @@ describe('面白さのための手', () => {
     const roughShare = (mood: number, deaths: number | null) => {
       let r = 0, n = 0;
       for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-        const g = newGame(seed);
+        const g = weatherGame(seed);
         spin(g, 2 + (seed % 3)); // 夏の前の、春の終わり
         g.wx.mood = mood;
         if (deaths != null) Wx.onDawn(g, deaths);
@@ -379,7 +395,7 @@ describe('面白さのための手', () => {
   test('節目：春一番は、吹く年の春の初めに、曇りや晴れからいきなり来る長い嵐', () => {
     let gales = 0;
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const g = newGame(seed);
+      const g = weatherGame(seed);
       g.log.length = 0;
       spin(g, g.cal.yearLen * 2);
       gales += g.log.filter((l) => l.text.startsWith('春一番')).length;
@@ -497,7 +513,7 @@ describe('レビューで見つかった筋書き', () => {
   test('明け方の霧を立てても、予定の後ろにあった春一番は、その年のうちに吹かせる', () => {
     let saw = 0;
     for (let seed = 1; seed <= 40 && saw < 3; seed++) {
-      const g = newGame(seed);
+      const g = weatherGame(seed);
       for (let d = 1; d < 200; d++) if (seasonOf(g.cal, d) === 0) { g.clock.day = d; break; }
       g.wx.season = 0; g.wx.fogs = 0;
       g.clock.t = dayLen(g.cal, g.clock.day) - 80; // 夜の天気を決める夕方

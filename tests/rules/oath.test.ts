@@ -1,6 +1,6 @@
 // 誓い（設計書 §29）：騎士は聖堂で誓いを立てた戦士。不死ではなく、得る物と手放す物がある。
 // 誓う・解く・立て直す・誓える身と人数・誓いを破る・剣と鎧の行方・掲示板と迎え入れ・守りの計算・NPC の騎士の暮らし。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Hero from '../../src/game/hero';
@@ -16,7 +16,7 @@ import * as Sortie from '../../src/game/sortie';
 import * as Watch from '../../src/game/watch';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
-import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
+import { SEED, newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
 
 /** 騎士でない 25 歳の主人公（自分の集落の騎士はいない）。 */
 function commoner(): Game {
@@ -673,18 +673,41 @@ describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
   });
 
   test('祭壇の主に負けた騎士は、半ばは斃れ、残りは深手で戻る（もう聖堂では目覚めない）', () => {
+    // 地形は敗北のくじに関わらない。同じ村の写しで、くじのシードだけを変える。
     let died = 0, back = 0;
-    for (let i = 0; i < 12; i++) {
-      const g = new Game(12345 + i);
-      const s = fencedOf(g);
-      const n = knightOf(g, s);
-      if (!n) continue;
-      const st = g.world.sites[0];
-      Npc.lostAssault(g, n, s, st);
+    for (let seed = SEED; seed < SEED + 12; seed++) {
+      const g = newGame();
+      const s = fencedOf(g), n = knightOf(g, s)!;
+      g.rng.state = seed;
+      Npc.lostAssault(g, n, s, g.world.sites[0]);
       if (n.gone) died++;
-      else { back++; expect(n.hp).toBeLessThan(n.maxHp * 0.5); expect(n.dead).toBe(false); }
+      else {
+        back++;
+        expect(n.hp).toBe(Math.round(n.maxHp * 0.2));
+        expect(n.dead).toBe(false);
+      }
     }
     expect(died).toBeGreaterThan(0);
     expect(back).toBeGreaterThan(0);
+  });
+
+  test.each([
+    [0.5 - 1 / 2 ** 32, true],
+    [0.5, false],
+  ] as const)('祭壇の主に負けた騎士が斃れるのは、くじが半分未満の時だけ（%f）', (draw, dies) => {
+    const g = newGame();
+    const s = fencedOf(g), n = knightOf(g, s)!;
+    const r = Npc.residentOf(g, n)!;
+    // Rng.chance はそのまま通し、最初の一振りだけ境目の直前と境目にする。
+    const next = vi.spyOn(g.rng, 'next').mockReturnValueOnce(draw);
+    try {
+      Npc.lostAssault(g, n, s, g.world.sites[0]);
+      expect(!!n.gone).toBe(dies);
+      expect(n.dead).toBe(dies);
+      expect(r.alive).toBe(!dies);
+      if (!dies) expect(n.hp).toBe(Math.round(n.maxHp * 0.2));
+    } finally {
+      next.mockRestore();
+    }
   });
 });
