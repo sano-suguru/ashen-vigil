@@ -642,13 +642,13 @@ export class Renderer {
     return this.post.gpu;
   }
 
-  clearText(): void {
+  clearOverlay(): void {
     this.overlay.clear();
     this.bubbleCache.clear();
   }
 
   private resetPictures(): void {
-    this.clearText();
+    this.clearOverlay();
     this.badges.clear();
     resetBakes(this.post);
     clearFigures();
@@ -727,7 +727,7 @@ export class Renderer {
     c.height = Math.round(h * this.dpr);
     c.style.width = `${w}px`;
     c.style.height = `${h}px`;
-    this.clearText();
+    this.clearOverlay();
     // 面の向きの絵（と光る物の絵）は、基準の窓を 2 倍で描いた時に半分の細かさ。
     // 画面の画素の数が少ない窓（1 倍の画面など）では、人物に対する細かさが基準と揃うまで細かくする（場面の絵より細かくはしない）。
     // 「低」は軽さを優先して半分のまま。

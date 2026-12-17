@@ -43,7 +43,7 @@ export class Overlay {
     this.mini = undefined;
   }
 
-  /** UI の枠の内側に、仕上げやぼかしの掛からない等倍のミニマップを重ねる。 */
+  /** UI の枠の内側に、仕上げやぼかしの掛からないミニマップを重ねる。 */
   minimap(img: ImageData, box: DOMRect, scale: number): void {
     const { width: w, height: h } = img;
     const mini = this.mini ??= new TexturePage(w, h);

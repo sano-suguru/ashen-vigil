@@ -67,7 +67,7 @@ canvas.className = 'view';
 app.appendChild(canvas);
 
 const renderer = new Renderer(canvas);
-document.fonts.addEventListener('loadingdone', () => renderer.clearText());
+document.fonts.addEventListener('loadingdone', () => renderer.clearOverlay());
 const ui = new UI(app, (img, box) => renderer.overlay.minimap(img, box, renderer.scale));
 const input = new Input(canvas);
 const audio = new AudioEngine();
