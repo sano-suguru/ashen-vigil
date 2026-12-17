@@ -1,3 +1,4 @@
+import type { FxLevel } from '../render/renderer';
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
 import { carryMax, load } from '../game/expedition';
@@ -201,12 +202,11 @@ export class UI {
   onNewWorld: (() => void) | null = null;
   onVolume: ((v: number) => void) | null = null;
   onMusicVolume: ((v: number) => void) | null = null;
-  onFx: ((level: string) => void) | null = null;
+  onFx: ((level: FxLevel) => void) | null = null;
   onFps: ((on: boolean) => void) | null = null;
   onTips: ((on: boolean) => void) | null = null;
   onReport: ((on: boolean) => void) | null = null;
-  fxLevel = 'high';
-  fxAvailable = true;
+  fxLevel: FxLevel = 'high';
   showFps = false;
   tipsOn = true;
   /** 開発者に記録を送るか（設計書 §43）。 */
@@ -1117,8 +1117,6 @@ export class UI {
         },
       };
     };
-    const fxNames: Record<string, string> = { high: '高', low: '低（軽くする）', off: '切' };
-    const order = ['high', 'low', 'off'];
     // 決定で値を切り替える行。開き直さずに、その場で値の表示だけを書き換える。
     const toggle = (label: string, show: () => string, flip: () => void, desc?: string): DialogOption => {
       const v = el('span', '', show());
@@ -1127,12 +1125,10 @@ export class UI {
     const opts: DialogOption[] = [
       volOpt('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); }),
       volOpt('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); }, 'いちばん小さくすると切る'),
-      this.fxAvailable
-        ? toggle('画面エフェクト', () => fxNames[this.fxLevel], () => {
-          this.fxLevel = order[(order.indexOf(this.fxLevel) + 1) % order.length];
-          this.onFx?.(this.fxLevel);
-        }, '光・にじみ・箱庭のぼかし・霧')
-        : { label: '画面エフェクト', value: '切（この環境では使えない）', disabled: true, action: () => {} },
+      toggle('画面エフェクト', () => this.fxLevel === 'high' ? '高' : '低（軽くする）', () => {
+        this.fxLevel = this.fxLevel === 'high' ? 'low' : 'high';
+        this.onFx?.(this.fxLevel);
+      }, '光・にじみ・箱庭のぼかし・霧'),
       toggle('fps の表示', () => (this.showFps ? '表示する' : '表示しない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
       toggle('住民の助言', () => (this.tipsOn ? '表示する' : '表示しない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
       // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。

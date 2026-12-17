@@ -97,15 +97,13 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.at(-1)).toEqual({ done: steps.length, total: steps.length });
     const baked = ground.baked;
-    const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
-    ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+    ground.draw([1, 0, 0, 1, 0, 0], view);
     // 先の塊を決めた時間だけ前もって焼く（BAKE_MS）ほかは、焼かない。
     expect(ground.baked - baked).toBeLessThanOrEqual(1);
   });
 });
 
 describe('地面の塊を何フレームかに分けて焼く', () => {
-  const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
   type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
   /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
@@ -117,11 +115,11 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     const clock = steppingClock();
     try {
       const n = ground.count;
-      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(inner.job).not.toBeNull();
       expect(ground.count).toBe(n);
       let frames = 1;
-      while (ground.count === n && frames < 1000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      while (ground.count === n && frames < 1000) { ground.draw([1, 0, 0, 1, 0, 0], view); frames++; }
       expect(ground.count).toBe(n + 1);
       expect(frames).toBeGreaterThan(4);
     } finally {
@@ -139,15 +137,15 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       // 広く見て、範囲の外の塊を焼く。
       const wide = { x0: view.x0 - 600, y0: view.y0 - 400, x1: view.x1 + 600, y1: view.y1 + 400 };
       const n = ground.baked;
-      for (let i = 0; i < 1000 && ground.baked === n; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], wide);
+      for (let i = 0; i < 1000 && ground.baked === n; i++) ground.draw([1, 0, 0, 1, 0, 0], wide);
       expect(ground.baked).toBeGreaterThan(n);
       expect(ground.viewStamp(view)).toBe(stamp);
       // 範囲の中の地面が変わると、網を作り直すのですぐ変わり、塊を焼き直し終えるとまた変わる。
       g.world.groundDirty.push({ x0: k.x - 1, y0: k.y - 1, x1: k.x + 1, y1: k.y + 1 });
-      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      ground.draw([1, 0, 0, 1, 0, 0], view);
       const dirty = ground.viewStamp(view);
       expect(dirty).not.toBe(stamp);
-      for (let i = 0; i < 1000 && ground.viewStamp(view) === dirty; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      for (let i = 0; i < 1000 && ground.viewStamp(view) === dirty; i++) ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(ground.viewStamp(view)).not.toBe(dirty);
     } finally {
       clock.mockRestore();
@@ -163,19 +161,19 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     const clock = steppingClock();
     try {
       g.world.groundDirty.push({ x0: view.x0, y0: view.y0, x1: view.x1, y1: view.y1 });
-      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      ground.draw([1, 0, 0, 1, 0, 0], view);
       // 1 フレームでは焼き直し終えず、まだ前の絵のまま。
       expect(keys.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
-      for (let i = 0; i < 6; i++) ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      for (let i = 0; i < 6; i++) ground.draw([1, 0, 0, 1, 0, 0], view);
       const job = inner.job!, py = job.py;
       expect(py).toBeGreaterThan(32);
       // 焼きかけの塊がまた変わったら、焼きかけを捨てて初めから焼く。
       g.world.groundDirty.push({ x0: job.cx * 256 + 10, y0: job.cy * 256 + 10, x1: job.cx * 256 + 20, y1: job.cy * 256 + 20 });
-      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(inner.job).not.toBe(job);
       expect(inner.job!.py).toBeLessThan(py);
       let frames = 0;
-      while (keys.some((key) => inner.chunks.get(key)!.stale) && frames < 5000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      while (keys.some((key) => inner.chunks.get(key)!.stale) && frames < 5000) { ground.draw([1, 0, 0, 1, 0, 0], view); frames++; }
       expect(keys.every((key) => !inner.chunks.get(key)!.stale && inner.chunks.get(key)!.c !== old.get(key))).toBe(true);
     } finally {
       clock.mockRestore();
@@ -191,7 +189,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       const clock = steppingClock();
       try {
         const baked = ground.baked;
-        ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+        ground.draw([1, 0, 0, 1, 0, 0], view);
         expect(ground.baked).toBe(baked);
         return (ground as unknown as Inner).job!.py;
       } finally {
@@ -226,19 +224,19 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       const one = () => {
         g.world.groundDirty.push({ x0: cx * 256 + 100, y0: cy * 256 + 100, x1: cx * 256 + 110, y1: cy * 256 + 110 });
         let frames = 0;
-        do { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; } while (inner.chunks.get(center)!.stale && frames < 1000);
+        do { ground.draw([1, 0, 0, 1, 0, 0], view); frames++; } while (inner.chunks.get(center)!.stale && frames < 1000);
         return frames;
       };
       const few = one();
       // 見えている塊をすべて焼き直させる。残りが一つになってからも、一つだけの時より速く焼く。
       g.world.groundDirty.push({ ...view });
-      ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+      ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(staleKeys().length).toBeGreaterThan(10);
       let frames = 0;
-      while (staleKeys().length > 1 && frames < 5000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); frames++; }
+      while (staleKeys().length > 1 && frames < 5000) { ground.draw([1, 0, 0, 1, 0, 0], view); frames++; }
       expect(staleKeys().length).toBe(1);
       let last = 0;
-      while (staleKeys().length && last < 1000) { ground.draw(noop, [1, 0, 0, 1, 0, 0], view); last++; }
+      while (staleKeys().length && last < 1000) { ground.draw([1, 0, 0, 1, 0, 0], view); last++; }
       expect(last).toBeLessThan(few / 2);
       // なくなったら元の時間に戻る。
       expect(one()).toBe(few);
@@ -261,7 +259,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
         for (let i = 0; i < 1500; i++) {
           x += 0.8; y += 0.5;
           const job = inner.job, py = job?.py ?? 0;
-          ground.draw(noop, [1, 0, 0, 1, 0, 0], view());
+          ground.draw([1, 0, 0, 1, 0, 0], view());
           if (job && inner.job === job) rows.push(inner.job.py - py);
         }
         // 境を何度も越え、そのたびに先の塊を焼いている。
@@ -282,7 +280,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
       const rows: number[] = [];
       for (let i = 0; i < 400; i++) {
         const job = inner.job, py = job?.py ?? 0;
-        ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+        ground.draw([1, 0, 0, 1, 0, 0], view);
         if (job && inner.job === job) rows.push(inner.job.py - py);
       }
       const late = rows.slice(-50);
@@ -298,9 +296,8 @@ describe('負荷対策（§14）', () => {
   test('地面は見えている所だけを焼く', () => {
     const g = newGame();
     const ground = new Ground(g.world);
-    const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
     const k = g.body;
-    ground.draw(noop, [1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
+    ground.draw([1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
     expect(ground.count).toBeLessThanOrEqual(40);
   });
 

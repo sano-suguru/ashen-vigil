@@ -1,3 +1,4 @@
+import { MaskPath, Coverage } from './coverage';
 import { Tile } from './atlas';
 import { Scene, type Quads, figureShader } from './scene';
 // 仕上げに渡す絵は、場面を上下反転せずに送った時と同じく左上を (0,0) とする。
@@ -132,8 +133,8 @@ export class Surfaces {
   private readonly height;
   private readonly batch: Scene;
   private readonly mask;
-  private clipped?: CanvasRenderingContext2D;
-  readonly clips: Path2D[] = [];
+  private readonly maskData = new Coverage();
+  readonly clips: MaskPath[] = [];
   lean = 0;
   base = 0;
   private scale = 1;
@@ -166,7 +167,7 @@ export class Surfaces {
         p.x -= shear.x * p.y + shear.y;
         vec2 local = mark > 0 ? (p - box.xy) * part.zw / box.zw : ((p - box.xy) / box.zw) * part.zw;
         if (masked) {
-          float a = texelFetch(mask, ivec2(gl_FragCoord.xy - maskOrigin), 0).a;
+          float a = texelFetch(mask, ivec2(gl_FragCoord.xy - maskOrigin), 0).r;
           if (a == 0.) discard;
           color = vec4(a);
         } else color = vec4(1.);
@@ -246,14 +247,6 @@ export class Surfaces {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private upload(tex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number): void {
-    const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  }
-
   flush(): void { this.batch.flush(); }
 
   /** 元絵はページから読む。人物の印は色の絵の透明度から取る。 */
@@ -300,22 +293,18 @@ export class Surfaces {
     gl.uniform1i(gl.getUniformLocation(p, 'mask'), +masked);
     gl.uniform1i(gl.getUniformLocation(p, 'masked'), +masked);
     if (masked) {
-      const c = this.clipped ??= document.createElement('canvas').getContext('2d')!;
       const shift = this.lean * (this.base - y);
       const ox = Math.floor((x + shift + Math.min(0, -this.lean * h)) * k), oy = Math.floor(y * k);
       const W = Math.ceil((x + shift + Math.max(0, -this.lean * h) + w) * k) - ox, H = Math.ceil((y + h) * k) - oy;
-      if (c.canvas.width < W) c.canvas.width = W;
-      if (c.canvas.height < H) c.canvas.height = H;
-      c.clearRect(0, 0, W, H);
-      c.save();
-      c.setTransform(k, 0, 0, k, -ox, -oy);
-      for (const path of this.clips) c.clip(path);
-      c.transform(1, 0, -this.lean, 1, this.lean * this.base, 0);
-      c.imageSmoothingEnabled = false;
-      c.fillRect(x, y, w, h);
-      c.restore();
+      this.maskData.begin(W, H);
+      const m = { a: k, b: 0, c: 0, d: k, e: 0, f: 0 };
+      for (const path of this.clips) this.maskData.clip(path, m, ox, oy);
+      // 切り口の内側でも、風で傾けた元絵の四角の外は塗らない。
+      const box = new MaskPath();
+      box.rect(x, y, w, h);
+      this.maskData.clip(box, { ...m, c: -this.lean * k, e: this.lean * this.base * k }, ox, oy);
       gl.activeTexture(gl.TEXTURE1);
-      this.upload(this.mask, c.canvas, W, H);
+      this.maskData.upload(gl, this.mask);
       gl.uniform2f(gl.getUniformLocation(p, 'maskOrigin'), ox, oy);
     }
     gl.activeTexture(gl.TEXTURE0);

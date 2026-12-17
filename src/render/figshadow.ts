@@ -1,4 +1,3 @@
-import { Scene } from './scene';
 import { shades, type Tile } from './atlas';
 // 人物・アンデッド・動物が地面に落とす影の絵。人物は積み重ねの立体を角度ごとに焼いた絵（Sprite）で描くので、
 // 影も焼いた絵の形から作る：人物を光に向き合う一枚の板とみなし、地面に倒す。絵の縦の位置は足元からの高さで、
@@ -22,9 +21,6 @@ let cache = new WeakMap<Tile, Map<string, FigShadow>>();
 const order = new Map<FigShadow, { m: Map<string, FigShadow>; key: string }>();
 /** 姿ごとの、絵のある範囲（x0, y0, x1, y1）。空白まで倒すと、影の絵と重ねる四角が何倍にも広がる。 */
 const bounds = new WeakMap<Tile, [number, number, number, number]>();
-/** 姿を黒く塗る下書き（一枚を使い回す。姿ごとに持つと、姿の数だけ絵が増える）。 */
-let scratch: HTMLCanvasElement | null = null;
-
 export function clearFigureShadows(): void {
   order.clear();
   cache = new WeakMap();
@@ -78,31 +74,11 @@ export function figureShadow(fig: Sprite, ux: number, uy: number): FigShadow {
   }
   const ax = Math.ceil(-minx), ay = Math.ceil(-miny);
   const tile = shades.allocate(Math.max(1, Math.ceil(ax + maxx)), Math.max(1, Math.ceil(ay + maxy)));
-  if (tile.gpu) {
-    tile.paint(x => {
-      if (!(x instanceof Scene)) return;
-      x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
-      const t = sp.tile;
-      x.image(t.normal.tex!, t.sx, t.sy, t.width, t.height, 0, 0, t.width, t.height, 4, [0, 0, 0, 1]);
-    });
-  } else {
-    // 姿を黒く塗る（透けた所は透けたまま）。
-    const sc = (scratch ??= document.createElement('canvas'));
-    if (sc.width < sp.tile.width || sc.height < sp.tile.height) { sc.width = Math.max(sc.width, sp.tile.width); sc.height = Math.max(sc.height, sp.tile.height); }
-    const s2 = sc.getContext('2d')!;
-    s2.globalCompositeOperation = 'source-over';
-    s2.clearRect(0, 0, sp.tile.width, sp.tile.height);
-    sp.tile.draw(s2, 0, 0);
-    s2.globalCompositeOperation = 'source-in';
-    s2.fillStyle = '#000';
-    s2.fillRect(0, 0, sp.tile.width, sp.tile.height);
-    s2.globalCompositeOperation = 'source-over';
-    tile.paint(x => {
-      if (x instanceof Scene) return;
-      x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
-      x.drawImage(sc, 0, 0, sp.tile.width, sp.tile.height, 0, 0, sp.tile.width, sp.tile.height);
-    });
-  }
+  tile.paint(x => {
+    x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
+    const t = sp.tile;
+    x.image(t.normal.tex!, t.sx, t.sy, t.width, t.height, 0, 0, t.width, t.height, 4, [0, 0, 0, 1]);
+  });
   const out = { tile, ax, ay };
   m.set(key, out);
   order.set(out, { m, key });

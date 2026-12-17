@@ -21,8 +21,7 @@ const genMs = t() - a;
 a = t();
 const ground = new Ground(g.world);
 const k = g.body;
-const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
-ground.draw(noop, [1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
+ground.draw([1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
 const groundMs = t() - a;
 const groundChunks = ground.count;
 // 進路：集落一つの周りのフローフィールド。
