@@ -139,5 +139,18 @@ describe('落ちた町の跡', () => {
     expect(remnantsOf(g, s0).length).toBe(n - 1);
     expect(s0.stock.wood + s0.stock.stone).toBeGreaterThan(before);
   });
+
+  test('数字で進める間、跡が残るうちは採集に出る者が採集の代わりに片付ける（二重に稼がない）', () => {
+    const g = newGame(), s0 = g.settlements[0];
+    teleport(g, s0.x + 5000, s0.y);
+    toDay(g);
+    const hands = g.rOf(s0).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    for (const r of hands) r.job = 'gatherer';
+    s0.clearWork = 0;
+    const { wood, stone } = s0.stock;
+    Life.abstractTick(g, s0, 5);
+    expect(s0.clearWork).toBeGreaterThan(0);
+    expect(s0.stock.wood + s0.stock.stone).toBe(wood + stone);
+  });
 });
 
