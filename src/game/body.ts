@@ -335,7 +335,7 @@ function swingHit(g: Game): void {
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。腰ほどの垣は、長い槍だけが越えて届く（§55）。
-    if (wallBetween(g.world, k.x, k.y, at.x, at.y) && !(spear && Hedge.spearOver(g, k.x, k.y, at.x, at.y))) continue;
+    if (wallBetween(g.world, k.x, k.y, at.x, at.y) && !(spear && Hedge.hedgesOnly(g, k.x, k.y, at.x, at.y))) continue;
     hitAny = true;
     g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;

@@ -6,19 +6,24 @@ import type { Game } from './game';
 import type { Building, Settlement } from './types';
 import { BUILD_DEFS, bodyRect, isStanding, isWall } from './buildings';
 import { enclosing, overlapsAny, blockedGround } from './village';
-import { G_ROAD as G_ROAD_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
+import { G_ROAD as G_ROAD_, G_BRIDGE as G_BRIDGE_, G_FORD as G_FORD_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 import { CELL } from './constants';
 
 // world.ts から import した値は、テストでは Proxy を通るのでローカル変数にコピーする（AGENTS.md）。
-const G_ROAD = G_ROAD_, N_WALL = N_WALL_, N_GATE = N_GATE_;
+const G_ROAD = G_ROAD_, G_BRIDGE = G_BRIDGE_, G_FORD = G_FORD_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 
 /**
  * 家の体（軒を含む）の北の縁から、垣の線までの離れ。菜園の畝の外に、人が一人立って垣越しに突ける幅を残す
  * （狭いと、垣の内に立つ所がなく、槍が垣を越える意味がなくなる）。
  */
 export const HEDGE_GAP = 20;
-/** 垣と、ほかの建物の敷地との間（戸口の前と、建物の間の道を塞がない）。 */
-const HEDGE_CLEAR = 8;
+/** 垣の敷地と、ほかの建物の敷地との間（戸口の前と、建物の間の道を塞がない）。垣が塞ぐ広がり（HEDGE_REACH）より広くする。 */
+const HEDGE_CLEAR = 12;
+/**
+ * 垣が歩行グリッドで塞ぐ広がり：線の両端から延ばす分と、線から横への幅（village.ts の buildingCells は、柵と同じく
+ * 線の長さに 2 を足した線分から 5.7 の内のセルを塞ぐ）。置く所を調べる時は、模型の大きさでなくこの広がりで見る。
+ */
+const HEDGE_REACH = 2 + CELL, HEDGE_SIDE = CELL;
 
 /** 家 h にめぐらせた垣（建てかけも）。 */
 export function hedgeOf(g: Game, h: Building): Building | undefined {
@@ -48,9 +53,15 @@ export function hedgeless(own: Building[]): Building[] {
 export function planHedge(g: Game, s: Settlement, h: Building, own: Building[]): Building | null {
   const def = BUILD_DEFS.hedge;
   const { x, y } = hedgeSpot(h);
+  // ほかの敷地とは、塞ぐ広がりより広い間（HEDGE_CLEAR）を空ける。
   if (overlapsAny(g, s, x, y, def.w, def.d, HEDGE_CLEAR, own.filter((b) => b !== h))) return null;
-  if (blockedGround(g, x, y, def.w, def.d)) return null;
-  for (let t = -def.w / 2; t <= def.w / 2; t += CELL / 2) if (g.world.groundAt(x + t, y) === G_ROAD) return null;
+  const w = def.w + HEDGE_REACH * 2, d = HEDGE_SIDE * 2;
+  if (blockedGround(g, x, y, w, d)) return null;
+  for (let t = -w / 2; t <= w / 2; t += CELL / 2)
+    for (let e = -d / 2; e <= d / 2; e += CELL / 2) {
+      const gr = g.world.groundAt(x + t, y + e);
+      if (gr === G_ROAD || gr === G_BRIDGE || gr === G_FORD) return null;
+    }
   // バリエーション（編み方）は家ごとに決まる。
   const b = g.addBuilding(s, 'hedge', x, y, 0, false, undefined, h.id % 3);
   b.house = h.id;
@@ -80,10 +91,11 @@ export function tidyHedges(g: Game, s: Settlement): void {
 }
 
 /**
- * (x0, y0) から (x1, y1) への攻撃が、立っている垣だけを越えるか（柵・石壁・閉じた門をはさまない）。長い槍は垣を越えて届く。
+ * (x0, y0) と (x1, y1) の間を塞ぐのが、立っている垣だけか（柵・石壁・閉じた門をはさまない）。長い槍は垣を越えて届き、
+ * 腰ほどの垣は見通せて両端から回り込めるので、倒れた者を起こしに行く相手にもなる。
  * nav.ts の wallBetween と同じ間隔で線分上のセルを調べる。
  */
-export function spearOver(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+export function hedgesOnly(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
   const w = g.world, k0 = w.cellOf(x0, y0), k1 = w.cellOf(x1, y1);
   if (k0 === k1) return false;
   const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (CELL / 3));

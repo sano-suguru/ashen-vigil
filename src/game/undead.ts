@@ -18,7 +18,7 @@ const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, re
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
 const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
 import { passableNow as passableNow_ } from './gate';
-import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
+import { isStanding, isLine, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、ローカル変数にコピーする（AGENTS.md：重いループで import した値を直接使わない）。
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
@@ -1160,7 +1160,7 @@ function beetleBehaviour(g: Game, u: Undead, dt: number): void {
   }
   // 這って向かう：建物へまっすぐ（遠ければ集落へ）。
   const st = g.settlement(u.sid);
-  const tx = b ? (isWall(b.type) ? b.x : b.doorX) : st?.x ?? u.x, ty = b ? (isWall(b.type) ? b.y : b.doorY) : st?.y ?? u.y;
+  const tx = b ? (isLine(b.type) ? b.x : b.doorX) : st?.x ?? u.x, ty = b ? (isLine(b.type) ? b.y : b.doorY) : st?.y ?? u.y;
   const mx = tx - u.x, my = ty - u.y, l = Math.hypot(mx, my);
   if (l < 0.5) { u.moving = false; return; }
   const sp = USTATS.beetle.speed * g.world.walkMul(u.x, u.y);
@@ -2384,8 +2384,8 @@ export function update(g: Game, dt: number): void {
         const d = buildingDist(u.x, u.y, b);
         inRange = d < 12;
         if (!inRange) {
-          tx = isWall(b.type) ? b.x : b.doorX;
-          ty = isWall(b.type) ? b.y : b.doorY;
+          tx = isLine(b.type) ? b.x : b.doorX;
+          ty = isLine(b.type) ? b.y : b.doorY;
         }
       } else u.targetKind = 'none';
     }
@@ -2478,7 +2478,7 @@ function updateCamp(g: Game): void {
 
 /** 建物の縁までの距離。 */
 function buildingDist(x: number, y: number, b: Building): number {
-  if (isWall(b.type)) {
+  if (isLine(b.type)) {
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot), h = b.w / 2;
     return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
   }
@@ -2507,7 +2507,8 @@ function nearestTargetBuilding(g: Game, u: Undead): Building | null {
   let best: Building | null = null, bd = 40;
   const st = g.settlement(u.sid);
   for (const b of st ? g.bOf(st) : g.buildings) {
-    if (!isStanding(b) || isWall(b.type) || BUILD_DEFS[b.type].walkable || b.maxHp >= 9000) continue;
+    // 柵・石壁・垣は、目指す建物ではなく、行く手を塞いだ時に叩く物（blockingWall）。
+    if (!isStanding(b) || isLine(b.type) || BUILD_DEFS[b.type].walkable || b.maxHp >= 9000) continue;
     const d = dist(u.x, u.y, b.doorX, b.doorY);
     if (d < bd) { bd = d; best = b; }
   }

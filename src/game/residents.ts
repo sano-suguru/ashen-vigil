@@ -2380,15 +2380,15 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   return true;
 }
 
-let spearOver: typeof Hedge.spearOver | undefined;
+let hedgesOnly: typeof Hedge.hedgesOnly | undefined;
 /**
  * 槍を持つ住民 r が、垣だけを越えて敵 u に届くか（d の内。§55：腰ほどの垣は長い槍だけが越える）。柵・石壁・閉じた門を挟む敵には届かない。
  * wallBetween が真の敵にだけ呼ぶので、重いループの中でもまれにしか呼ばれない。
  */
 function overHedge(g: Game, r: Resident, u: { x: number; y: number }, d: number): boolean {
   if (armsOf(r.job, r.age).kind !== 'spear' || dist(r.x, r.y, u.x, u.y) > d) return false;
-  spearOver ??= Hedge.spearOver; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
-  return spearOver(g, r.x, r.y, u.x, u.y);
+  hedgesOnly ??= Hedge.hedgesOnly; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
+  return hedgesOnly(g, r.x, r.y, u.x, u.y);
 }
 
 /**

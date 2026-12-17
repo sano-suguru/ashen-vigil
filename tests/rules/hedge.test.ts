@@ -11,7 +11,9 @@ import * as Undead from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
 import { canStand } from '../../src/game/residents';
 import { findPath, wallBetween } from '../../src/world/nav';
-import { N_WALL } from '../../src/world/world';
+import { G_ROAD, N_WALL } from '../../src/world/world';
+import { rescueOf } from '../../src/game/downed';
+import * as Body from '../../src/game/body';
 import { campOf, fieldSpot, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay } from '../helpers/game';
 
 /** 柵のない村に、垣を一つ計画させて建て上げる。 */
@@ -156,6 +158,15 @@ describe('垣を立てる・片づける（§55）', () => {
     expect(chooseConstruction(g, s)).toBe(b);
   });
 
+  test('垣の端に道が掛かる所には立てない（垣が塞ぐマスは、垣の線より少し長い）', () => {
+    const g = newGame();
+    const { s, h, b } = hedged(g);
+    const x = b.x, y = b.y;
+    g.removeBuilding(b);
+    g.world.ground[g.world.cellOf(x + b.w / 2 + 5, y)] = G_ROAD;
+    expect(Hedge.planHedge(g, s, h, g.bOf(s))).toBeNull();
+  });
+
   test('保存して読み込んでも、垣とめぐらせた家が残る', () => {
     const g = newGame();
     const { h, b } = hedged(g);
@@ -188,7 +199,7 @@ describe('垣越しの攻め（§55）', () => {
     g.addBuilding(s, 'palisade', g.body.x + 14, g.body.y, Math.PI / 2, true);
     g.navDirty = true;
     run(g, 0.05);
-    expect(Hedge.spearOver(g, g.body.x, g.body.y, g.body.x + 30, g.body.y)).toBe(false);
+    expect(Hedge.hedgesOnly(g, g.body.x, g.body.y, g.body.x + 30, g.body.y)).toBe(false);
     expect(strikes(g, 30)).toBe(false);
   });
 
@@ -206,6 +217,21 @@ describe('垣越しの攻め（§55）', () => {
     expect(hurt, '爪は垣を越えない').toBe(false);
     expect(line.some((b) => b.hp < b.maxHp), '垣を叩いた').toBe(true);
     expect(wallBetween(g.world, k.x, k.y, u.x, u.y)).toBe(true);
+  });
+
+  test('倒れた者の起こしに、垣の向こうからでも回り込んで行く（垣は見通せて、両端が開いている）', () => {
+    const g = heroAt('farmer');
+    const k = g.body;
+    hedgeLine(g, k.x, k.y - 14, 0);
+    const s = campOf(g);
+    const r = g.makeResident(s.id, 'm', 30, 'farmer', 'founder', k.x, k.y - 34);
+    r.hp = 100;
+    g.residentsChanged();
+    k.invulnT = 0; k.hp = 1;
+    Body.hurtBody(g, 50, k.x + 5, k.y, 1, 'zombie');
+    expect(k.down).toBeTruthy();
+    expect(wallBetween(g.world, r.x, r.y, k.x, k.y)).toBe(true);
+    expect(rescueOf(g, r)?.who).toBeNull();
   });
 
   test('人狼は垣を跳び越え、死霊は垣を抜ける（垣が効かない相手）', () => {
