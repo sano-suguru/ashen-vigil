@@ -99,7 +99,7 @@ async function restore(rt, saved, key) {
   await rt.call('validate', recipe.scene, undefined, recipe.camera);
   const start = performance.now();
   const local = key && source === rt.version && await rt.call('restore', key);
-  const reused = local && hash(local) === hash(recipe);
+  const reused = local && hash(subset(local, 'scene camera tick time')) === hash(recipe);
   if (!reused) await visit(rt, recipe);
   const actual = await rt.call('digest');
   if (source === rt.version && digest && actual !== digest) throw new Error('復元した戦闘の状態が保存時と異なります。reset 後に条件から再生してください');
