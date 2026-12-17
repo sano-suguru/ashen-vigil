@@ -233,6 +233,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.sayT = 0;
   if (r.sid >= 0) g.homeSid = r.sid;
   g.residentsChanged();
+  if (import.meta.env?.DEV && g.lifeOver) g.onCapture?.({ type: 'successor', actor: r.id, target: g.lifeOver.rid, x: k.x, y: k.y, sid: r.sid });
 }
 
 /** 身体の大きさを、年齢と務めに合わせ直す（年を取った・務めが変わった・誓った）。 */
@@ -352,6 +353,7 @@ export function ended(g: Game, r: Resident, cause: string): void {
   dropCarried(g);
   if (k.corpse != null) lowerCorpse(g);
   g.lifeOver = { rid: r.id, day: g.clock.day, cause };
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'death', actor: r.id, kind: cause, x: k.x, y: k.y, sid: r.sid });
   g.music.push('death');
   g.banner = { text: `${r.name}は死んだ`, sub: `${cause}。享年${Math.floor(r.age)}。`, t: 0 };
   g.play('knight_down', k.x, k.y);

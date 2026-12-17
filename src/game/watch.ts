@@ -900,13 +900,39 @@ function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, 
   return `${draw(g, 'p', STARTLE)}${head}${tail ? ' ' + tail : ''}`;
 }
 
+function intruder(u: Undead): boolean {
+  return !(u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang);
+}
+
+function insideAlarm(s: Settlement, u: Undead): boolean {
+  return insideRim(s, u.x, u.y, -12);
+}
+
+/**
+ * 撮影中だけ、警鐘と同じ境を外から内へ越えた一歩を拾う。門が破れた時点で警鐘が鳴っていても、
+ * 一人ずつ動いている敵が実際に入り込んだ時刻が分かる。初めから中にいる者は数えない。
+ */
+export function watchEntries(g: Game): () => void {
+  const groups: { s: Settlement; outside: Undead[] }[] = [];
+  for (const id of g.detailed) {
+    const s = g.settlement(id);
+    if (!s || s.fallen || !fenced(g, s)) continue;
+    groups.push({ s, outside: g.undead.filter((u) => intruder(u) && !insideAlarm(s, u)) });
+  }
+  return () => {
+    for (const { s, outside } of groups) for (const u of outside) {
+      if (!s.fallen && intruder(u) && insideAlarm(s, u)) g.onCapture?.({ type: 'invasion', actor: u.id, x: u.x, y: u.y, sid: s.id, kind: u.kind });
+    }
+  };
+}
+
 /** 柵の内側の、敵のいる所（いなければ null）。死霊は壁を抜けるので数えない。 */
 function insider(g: Game, s: Settlement): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
+    if (!intruder(u)) continue;
     const d = dist(u.x, u.y, s.x, s.y);
-    if (d < bd && insideRim(s, u.x, u.y, -12)) { bd = d; best = { x: u.x, y: u.y }; }
+    if (d < bd && insideAlarm(s, u)) { bd = d; best = { x: u.x, y: u.y }; }
   }
   return best;
 }

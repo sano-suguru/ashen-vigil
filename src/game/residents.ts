@@ -2149,6 +2149,10 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
     for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b && isWall(o.type) && wallLv(o, s) === wallLv(b, s))) g.removeBuilding(o);
   }
   const rose = Village.noteStage(g, s);
+  if (import.meta.env?.DEV) {
+    g.onCapture?.({ type: 'built', x: b.x, y: b.y, kind: b.type, actor: r?.id, target: b.id, sid: s.id, abstract: !r });
+    if (rose != null && before >= 0) g.onCapture?.({ type: 'stage', x: s.x, y: s.y, stage: rose + 1, sid: s.id, abstract: !r });
+  }
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
   else if (rose == null && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.addChronicle(`${where}${name}の輪が閉じた。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
@@ -2332,7 +2336,9 @@ function swingOn(g: Game, r: Resident, foe: Game['undead'][number], dt: number, 
   r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
   r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
   if (reach && dist(r.x, r.y, foe.x, foe.y) < 32 + st.range) {
+    const hp = import.meta.env?.DEV ? foe.hp : 0;
     strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
+    if (import.meta.env?.DEV) g.onCapture?.({ type: 'residentHit', actor: r.id, target: foe.id, kind: foe.kind, x: foe.x, y: foe.y, damage: hp - foe.hp });
     practice(g, r, 'fight', 1);
   }
 }
@@ -3402,6 +3408,10 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   if (body && s) s.knightGoneDay = g.clock.day;
   // 主人公の一生は、ここで閉じる（§26 C）。
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
+  else if (import.meta.env?.DEV) {
+    const at = numeric && s ? s : r;
+    g.onCapture?.({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract: numeric });
+  }
   if (s) g.checkFall(s);
 }
 

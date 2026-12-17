@@ -1,0 +1,190 @@
+// 撮影の出来事は、操作を試みた時と結果の決まった時を分ける。
+import { describe, expect, test } from 'vitest';
+import { addAdults, fencedOf, idle, jumpToDusk, newGame, noRaids, run, teleport } from '../helpers/game';
+import type { Game } from '../../src/game/game';
+import type { CaptureEvent } from '../../src/game/capture-event';
+import * as Body from '../../src/game/body';
+import * as Downed from '../../src/game/downed';
+import * as Funeral from '../../src/game/funeral';
+import * as Life from '../../src/game/life';
+import * as Residents from '../../src/game/residents';
+import * as Review from '../../src/game/review';
+import * as Places from '../../src/game/settlement';
+import * as Undead from '../../src/game/undead';
+import * as Watch from '../../src/game/watch';
+import { isGate } from '../../src/game/buildings';
+import { damageBuilding, tier } from '../../src/game/village';
+import { rimPoint } from '../../src/game/ring';
+
+const STEP = 1 / 60;
+
+function observe(g: Game): CaptureEvent[] {
+  const events: CaptureEvent[] = [];
+  g.onCapture = (event) => events.push(event);
+  return events;
+}
+
+describe('撮影中の戦い', () => {
+  test('盾を構えただけでは弾きにならず、弾いた一撃だけを拾う', () => {
+    const g = newGame(), k = g.body;
+    k.offhand = 'shield';
+    const u = g.spawnUndead('skeleton', k.x + 12, k.y, -1);
+    const log = observe(g);
+    Body.update(g, STEP, { ...idle(g), block: true, aimX: u.x, aimY: u.y });
+    expect(k.parryT).toBeGreaterThan(0);
+    expect(log).toHaveLength(0);
+    Body.hurtBody(g, 10, u.x, u.y, 1, u.kind);
+    expect(log).toMatchObject([{ type: 'parry', actor: g.heroRid, target: u.id, kind: u.kind }]);
+    Body.hurtBody(g, 10, u.x, u.y, 1, u.kind);
+    expect(log.map((e) => e.type)).toEqual(['parry', 'hurt']);
+  });
+
+  test.each([
+    { result: '一段目だけ空振り', miss: 1, steps: [2, 3] },
+    { result: '三段目だけ空振り', miss: 3, steps: [1, 2] },
+    { result: '三段目を盾で防がれた', guard: true, steps: [1, 2] },
+    { result: 'すべて命中', steps: [1, 2, 3] },
+  ])('剣の三連撃はすべての段で傷が通った時だけ（$result）', ({ miss, guard, steps }) => {
+    const g = newGame(), k = g.body;
+    g.undead.length = 0;
+    const foes = [-2, 2].map((dy) => g.spawnUndead('skeleton', k.x + 14, k.y + dy, -1));
+    const log = observe(g);
+    for (let i = 0; i < 240; i++) {
+      k.stamina = k.maxStamina;
+      for (const u of foes) {
+        u.x = k.x + ((k.combo ?? 0) + 1 === miss ? 100 : 14);
+        u.heading = Math.PI;
+        u.guard = k.combo === 2 && guard ? 1000 : 0;
+        u.hp = k.combo === 2 ? 1 : 500;
+      }
+      Body.update(g, STEP, { ...idle(g), attack: true, aimX: k.x + 30, aimY: k.y });
+      if (k.combo === 2 && k.hitDone) break;
+    }
+    expect(k.combo).toBe(2);
+    expect(k.hitDone).toBe(true);
+    expect(log.filter((e) => e.type === 'hit').map((e) => e.step)).toEqual(steps.flatMap((step) => [step, step]));
+    expect(log.filter((e) => e.type === 'multiHit').map((e) => e.step)).toEqual(steps);
+    expect(log.filter((e) => e.type === 'combo3')).toMatchObject(steps.length === 3 ? [{ count: 2, kills: 2 }] : []);
+    expect(log.filter((e) => e.type === 'kill').map((e) => e.target)).toEqual(steps.includes(3) ? foes.map((u) => u.id) : []);
+    expect('captureComboHits' in g.save()).toBe(false);
+  });
+
+  test.each([false, true])('矢を引いただけでは射ていない。着いて当たった矢だけを数える（命中 %s）', (connect) => {
+    const g = newGame(), s = fencedOf(g);
+    noRaids(g);
+    teleport(g, s.x, s.y);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    g.body.x = tower.doorX; g.body.y = tower.doorY;
+    expect(Watch.heroClimb(g)).toBe(true);
+    run(g, Watch.LADDER_TIME + 0.2);
+    const p = Watch.heroPerchOf(g)!;
+    s.arrows = 5;
+    g.undead.length = 0;
+    const log = observe(g);
+    const u = g.spawnUndead('zombie', p.x + 50, p.y, -1);
+    const shot = { ...idle(g), aimX: u.x, aimY: u.y };
+    for (let i = 0; i < 120; i++) Body.update(g, STEP, { ...shot, attack: true, draw: true });
+    expect(log.map((e) => e.type)).toEqual(['spawn']);
+    Body.update(g, STEP, shot);
+    expect(log.map((e) => e.type)).toEqual(['spawn', 'arrow']);
+    if (!connect) u.x += 100;
+    for (let i = 0; i < 60; i++) Body.update(g, STEP, shot);
+    expect(log.filter((e) => e.type === 'arrowHit')).toMatchObject(connect ? [{ actor: g.heroRid, target: u.id }] : []);
+  });
+
+  test('夜の門の破壊と、敵が実際に柵の内へ踏み込んだ一歩を分ける', () => {
+    const g = newGame(), s = fencedOf(g);
+    noRaids(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    const gate = g.bOf(s).find((b) => isGate(b.type) && !b.broken && b.progress >= 1)!;
+    const log = observe(g);
+    expect(damageBuilding(g, gate, gate.maxHp)).toBe(true);
+    expect(damageBuilding(g, gate, gate.maxHp)).toBe(false);
+    expect(log).toMatchObject([{ type: 'gateBroken', target: gate.id, sid: s.id, abstract: false }]);
+    g.update(STEP, null);
+    g.undead.length = 0;
+    const angle = Math.atan2(gate.y - s.y, gate.x - s.x);
+    const at = rimPoint(s, angle, 11.99);
+    const u = g.spawnUndead('zombie', at.x, at.y, -1);
+    u.kbX = -Math.cos(angle) * 10; u.kbY = -Math.sin(angle) * 10;
+    u.staggerT = 1;
+    Undead.update(g, STEP);
+    Undead.update(g, STEP);
+    expect(log.filter((e) => e.type === 'invasion')).toMatchObject([{ actor: u.id, sid: s.id }]);
+  });
+
+  test('数字の夜襲で破られた門は、目の前で壊れた門と区別する', () => {
+    const g = newGame(), s = fencedOf(g);
+    const gate = g.bOf(s).find((b) => isGate(b.type) && !b.broken && b.progress >= 1)!;
+    const log = observe(g);
+    Life.resolveRaid(g, s, 10000, 'horde', 0);
+    expect(gate.broken).toBe(true);
+    expect(log.find((e) => e.target === gate.id)).toMatchObject({ type: 'gateBroken', sid: s.id, abstract: true });
+    expect(log.some((e) => e.type === 'buildingBroken' && e.abstract)).toBe(true);
+    expect(log.some((e) => e.type === 'invasion')).toBe(false);
+  });
+});
+
+describe('撮影中の暮らし', () => {
+  test('建物ごとの完成と、集落ごとに一度の段階上昇・陥落とを分ける', () => {
+    const g = newGame(), s = fencedOf(g);
+    const gate = g.bOf(s).find((b) => isGate(b.type) && b.progress >= 1)!;
+    s.stages = [{ day: g.clock.day, i: 0 }];
+    const log = observe(g);
+    Residents.completed(g, gate, null);
+    const b = g.addBuilding(s, 'brazier', s.x + 40, s.y + 40, 0, true);
+    const builder = g.rOf(s)[0];
+    Residents.completed(g, b, builder);
+    const stage = tier(g, s).index + 1;
+    Places.fall(g, s);
+    Places.fall(g, s);
+    expect(log).toMatchObject([
+      { type: 'built', target: gate.id, abstract: true },
+      { type: 'stage', sid: s.id, stage, abstract: true },
+      { type: 'built', actor: builder.id, target: b.id, abstract: false },
+      { type: 'fall', sid: s.id },
+    ]);
+  });
+
+  test('倒れた住民を助け、亡くなった住民を葬り、主人公の一生が閉じて次の人が継ぐ', () => {
+    const g = newGame(), h = g.home, dead = g.resident(g.heroRid)!;
+    const [v, next] = addAdults(g, h, 2);
+    const priest = g.makeResident(h.id, 'f', 40, 'priest', 'founder', h.x, h.y);
+    const log = observe(g);
+    Downed.fall(g, v, 'zombie');
+    expect(log).toHaveLength(0);
+    Downed.raise(g, v, next.id);
+    Residents.die(g, v, '夜襲');
+    const c = g.corpses.find((o) => o.rid === v.id)!;
+    expect(Funeral.finishRite(g, h, c, priest)).toBe(true);
+    Body.heroDies(g, '夜襲');
+    Review.continueAs(g, dead, next);
+    expect(log).toMatchObject([
+      { type: 'rescue', actor: next.id, target: v.id },
+      { type: 'residentDeath', actor: v.id },
+      { type: 'funeral', actor: priest.id, target: v.id, kind: 'burial', abstract: false },
+      { type: 'death', actor: dead.id },
+      { type: 'successor', actor: next.id, target: dead.id },
+    ]);
+  });
+
+  test('季節の変わり目に一度だけ知らせ、通知の有無で保存や乱数は変わらない', () => {
+    const action = (g: Game) => {
+      g.clock.day = g.cal.plan[0];
+      g.passNight();
+      run(g, 0.2);
+      return JSON.stringify(g.save());
+    };
+    const plain = newGame(), observed = newGame();
+    const log = observe(observed);
+    expect(action(observed)).toBe(action(plain));
+    expect(log.filter((e) => e.type === 'season')).toMatchObject([{ kind: '夏' }]);
+    expect('onCapture' in plain).toBe(false);
+    expect('onCapture' in observed.save()).toBe(false);
+    observed.onCapture = undefined;
+    const n = log.length;
+    observed.spawnUndead('skeleton', 0, 0, -1);
+    expect(log).toHaveLength(n);
+  });
+});

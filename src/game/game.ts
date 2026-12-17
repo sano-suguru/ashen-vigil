@@ -229,6 +229,10 @@ export interface LifeState {
 }
 
 export class Game {
+  /** 撮影中の通知先。開発時の撮影ページだけが設定し、ゲームの保存には入れない。 */
+  declare onCapture?: (event: import('./capture-event').CaptureEvent) => void;
+  /** 撮影中、いまの連撃の初めから何段続けて敵に当たったか。途中の写しにだけ残す。 */
+  declare captureComboHits?: number;
   world: World;
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };
@@ -1140,6 +1144,7 @@ export class Game {
       if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
       const s = seasonOf(this.cal, this.clock.day);
       const name = ['春', '夏', '秋', '冬'][s];
+      if (import.meta.env?.DEV) this.onCapture?.({ type: 'season', kind: name, x: this.body.x, y: this.body.y });
       const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
       this.addLog(`${yearStart(this.cal, this.clock.day) ? `${eraText(eraOf(this.cal, this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
       // 老いが来る人と、最期の季節（§33 の 18）。

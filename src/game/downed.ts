@@ -170,6 +170,7 @@ export function raise(g: Game, r: Resident, by: number, herb = false): void {
   r.hp = Math.min(capOf(r), 100 * (herb ? DOWN.herbHp : DOWN.raiseHp));
   r.hurtT = 0;
   const who = by === HERO ? Hero.heroOf(g) : g.resident(by);
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'rescue', actor: who?.id, target: r.id, x: r.x, y: r.y });
   if (who) {
     g.note(r, `夜の戦いで倒れ、${who.name}に助け起こされた。`);
     g.note(who, `倒れた${r.name}を助け起こした。`);
@@ -195,6 +196,7 @@ export function bodyRaise(g: Game, by: Resident): void {
     g.note(by, `倒れた${hr.name}を助け起こした。`);
   }
   g.addLog(`${by.name}に助け起こされた。`, 'info', true);
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'rescue', actor: by.id, target: g.heroRid, x: k.x, y: k.y });
   by.sayText = Watch.drawLine(g, 'raiseHero', ['立てるか！', 'しっかりしろ！', 'まだ死ぬな！', '掴まれ、起こすぞ！', '目を開けろ！']) || '立てるか！';
   by.sayT = 3;
   g.play('heal', k.x, k.y, 0.8);

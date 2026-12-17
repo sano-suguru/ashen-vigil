@@ -420,6 +420,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     lines.push('聖堂が崩された');
     s.harmDay = g.clock.day - 1;
   }
+  if (import.meta.env?.DEV && g.onCapture) for (const b of fell) Village.captureBreak(g, b, true);
   Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。

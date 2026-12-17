@@ -33,7 +33,7 @@ import * as Hero from './hero';
 
 import { hurtResident, chipResident, evacuate } from './residents';
 import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
-import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
+import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_, watchEntries } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
@@ -802,6 +802,7 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
   };
   if (kind === 'worm') u.segs = Array.from({ length: WORM.segs - 1 }, (_, i) => ({ x: x + (i + 1) * WORM.gap, y }));
   g.undead.push(u);
+  if (import.meta.env?.DEV) g.onCapture?.({ type: 'spawn', x, y, kind, actor: u.id });
   return u;
 }
 
@@ -2207,6 +2208,7 @@ export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
   updateCrows(g, dt);
+  const entries = import.meta.env?.DEV && g.onCapture && g.night ? watchEntries(g) : null;
   const k = g.body;
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
@@ -2441,6 +2443,7 @@ export function update(g: Game, dt: number): void {
     } else u.moving = false;
   }
   separate(g);
+  if (import.meta.env?.DEV) entries?.();
   for (const u of g.undead) if (u.segs && u.deadT <= 0) follow(u);
   updateCamp(g);
   // 倒れた死体を片付ける。
@@ -2858,6 +2861,10 @@ export function parried(g: Game, u: Undead, x: number, y: number): void {
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
+  if (import.meta.env?.DEV && g.heroMelee) g.onCapture?.({
+    type: 'hit', actor: g.heroRid, target: u.id, kind: u.kind, x: u.x, y: u.y,
+    step: (g.body.combo ?? 0) + 1, damage: Math.min(dmg, u.hp),
+  });
   u.hp -= dmg;
   u.hurtT = 0.2;
   // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
@@ -3143,6 +3150,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   if (byHand) {
     g.stats.killed++;
+    if (import.meta.env?.DEV) g.onCapture?.({ type: 'kill', actor: byHero ? g.heroRid : undefined, target: u.id, x: u.x, y: u.y, kind: u.kind });
     if (byHero) Hero.mark(g, 'kills');
     if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell' && u.kind !== 'tree') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }

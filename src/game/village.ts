@@ -1293,6 +1293,11 @@ export function collapseSound(g: Game, list: readonly Building[], volume = 1): v
   }
 }
 
+/** 目の前で破られた時と、夜明けに数字で決まった被害とを分けて知らせる。 */
+export function captureBreak(g: Game, b: Building, abstract: boolean): void {
+  g.onCapture?.({ type: isGate(b.type) ? 'gateBroken' : 'buildingBroken', x: b.x, y: b.y, target: b.id, kind: b.type, sid: b.sid, abstract });
+}
+
 /** 建物に損害を与える。壊れたら true。 */
 export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.broken || b.maxHp >= 9000 || b.progress < 1) return false;
@@ -1300,6 +1305,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.hp <= 0) {
     const plugged = !!b.plug;
     b.broken = true;
+    if (import.meta.env?.DEV) captureBreak(g, b, false);
     b.plug = undefined;
     g.navDirty = true;
     const name = BUILD_DEFS[b.type].name;
