@@ -158,8 +158,16 @@ try {
   assert.equal((await cli(['restore', 'duel'])).same, true);
   await cli(['stop']);
   assert.equal((await cli(['status'])).running, false);
+  const sheet = await cli(['sheet', '--ids', [one.id, master.id + '@2', master.id, chosen.id, master.id + '@2'].join(',')]);
+  assert.deepEqual(sheet.candidates.map(x => x.index), [0, 2, json(master.manifest).frames.findIndex(f => f.tick === untilParry.tick),
+    many.candidates.indexOf(chosen), 2]);
+  assert.equal((await cli(['verify', sheet.id])).count, 5);
+  assert.equal((await cli(['status'])).running, false);
   const restarted = await cli(['start']);
   assert.notEqual(restarted.pid, first.pid);
+  const fromSheet = await cli(['pick', sheet.candidates[2].id]);
+  assert.equal(fromSheet.tick, untilParry.tick);
+  assert.equal(fromSheet.digest, mid.digest);
   const restored = await cli(['restore', 'duel']);
   assert.equal(restored.mode, 'replay');
   assert.equal(restored.same, true);

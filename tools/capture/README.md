@@ -4,7 +4,7 @@
 
 ## 初回の準備
 
-Node.js 26 以上、Python 3 と Pillow、動画には ffmpeg（libx264）と ffprobe が必要です。ブラウザの起動に必要な共有ライブラリも用意します。
+Node.js 26 以上、Python 3.10 以上と Pillow 9.1 以上、動画には ffmpeg（libx264）と ffprobe が必要です。ブラウザの起動に必要な共有ライブラリも用意します。
 
 ```bash
 npm ci

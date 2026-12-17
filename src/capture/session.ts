@@ -1,5 +1,6 @@
 // 開発用の撮影ページ一つにつき一つ。世界と場面は別々に覚え、カメラを替えても世界のくじを引き直さない。
 import { Game } from '../game/game';
+import { World } from '../world/world';
 import { CAPTURE_EVENTS, type CaptureEvent } from '../game/capture-event';
 import * as DeathMoment from '../game/deathmoment';
 import { Renderer, type FxLevel } from '../render/renderer';
@@ -83,7 +84,7 @@ export class Session {
     const seed = scene.seed ?? 12345, birth = scene.birth ?? 'knight', day = scene.grow ?? 0;
     const key = (d: number) => [seed, birth, d].join('/');
     const start = performance.now();
-    let generationMs = 0, growthMs = 0, setupMs = 0, restoreMs = 0, saveMs = 0;
+    let worldMs = 0, newGameMs = 0, growthMs = 0, setupMs = 0, restoreMs = 0, saveMs = 0;
     const measured = (work: () => void) => { const t = performance.now(); work(); return performance.now() - t; };
     const same = this.origin && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
     const cached = this.worlds.get(key(day)) ?? this.worlds.get(key(0));
@@ -98,7 +99,9 @@ export class Session {
         let game!: Game;
         if (cached) restoreMs = measured(() => { game = restore(cached); });
         else {
-          generationMs = measured(() => { game = new Game(seed, undefined, { birth }); });
+          let world!: World;
+          worldMs = measured(() => { world = new World(seed); });
+          newGameMs = measured(() => { game = new Game(seed, undefined, { birth }, world); });
           saveMs = measured(() => keep(this.worlds, key(0), snapshot(game), 3));
         }
         if (day && reuse !== 'world') {
@@ -109,7 +112,8 @@ export class Session {
         saveMs += measured(() => { this.origin = timeline.save(); });
       }
       this.install(timeline, timeline.state.stage.camera);
-      return { ...this.recipe(), reuse, generationMs, growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
+      return { ...this.recipe(), reuse, generationMs: worldMs + newGameMs, worldMs, newGameMs,
+        growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
     } catch (error) {
       return this.recover(error, previous);
     }

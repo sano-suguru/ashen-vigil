@@ -73,7 +73,9 @@ test('実時間の再生で失敗した後も、明示的な復元では前の�
   let play!: () => void, now = 0;
   vi.stubGlobal('window', { clearInterval() {}, setInterval(cb: () => void) { play = cb; return 1; } });
   vi.stubGlobal('performance', { now: () => now });
-  page.load({ name: 'good', duration: 1 });
+  const start = page.load({ name: 'good', duration: 1 });
+  expect(start.generationMs).toBe(start.worldMs + start.newGameMs);
+  expect(page.load(start.scene)).toMatchObject({ reuse: 'scene', worldMs: 0, newGameMs: 0, growthMs: 0 });
   page.save('safe');
   page.load({ name: 'mistake', duration: 1, actions: [{ at: 0.1, building: { id: 99999999, op: 'break' } }] });
   page.resume(1);

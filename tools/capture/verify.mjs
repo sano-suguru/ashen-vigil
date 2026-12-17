@@ -9,7 +9,7 @@ import { ticks } from './plan.mjs';
 function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(value * size))); }
 
 // 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
-function focusIndex({ focus, events, frames }) {
+export function focusIndex({ focus, events, frames }) {
   if (!focus || !events.some(e => !e.setup && !e.abstract && e.type === focus.type && e.tick === focus.tick)) return -1;
   return frames.findIndex(f => f.tick === focus.tick);
 }
@@ -30,7 +30,8 @@ export function sheetFrames(take) {
   return frames.map((f, i) => {
     const c = take.candidates?.[i], scene = c?.recipe.scene ?? take.recipe.scene;
     const moment = index === i ? take.focus.type : null;
-    const note = [moment, c?.place ?? scene.name, scene.light ?? scene.time, f.weather, `frame ${f.camera.frame.toFixed(3)}`]
+    const place = c?.place ?? scene.name;
+    const note = [moment, place === moment ? null : place, scene.light ?? scene.time, f.weather, `frame ${f.camera.frame.toFixed(3)}`]
       .filter(v => v != null && /^[ -~]+$/.test(String(v))).join('   ');
     return {
       label: `${f.id ?? '#' + i}   ${f.time.toFixed(3)}s   ${f.camera.angle.toFixed(1)} deg`,
@@ -47,13 +48,17 @@ export async function analyze(take, makeSheet, signal) {
   const frames = sheetFrames(take);
   const files = take.files.filter(f => f.name !== 'sheet.png').map(f => mediaPath(take.dir, f.name));
   const sheet = makeSheet ? join(take.dir, 'sheet.png') : undefined;
+  return runAnalysis({ width, height, fps, frames, files, sheet }, signal);
+}
+
+export async function runAnalysis(input, signal) {
   // 復号を待つ間も status に応答し、撮影環境を終了したら検査も止める。
   const result = run('python3', [join(import.meta.dirname, 'analyze.py')], {
     encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300000, signal,
   });
   // 検査側が先に失敗した場合、書き込み口の切断よりも終了理由を報告する。
   result.child.stdin.on('error', () => {});
-  result.child.stdin.end(JSON.stringify({ width, height, fps, frames, files, sheet }));
+  result.child.stdin.end(JSON.stringify(input));
   try { return JSON.parse((await result).stdout); }
   catch (e) {
     throw new Error(e.stderr?.trim() || `映像を検査できません。Python、Pillow、ffmpeg、ffprobe を確認してください。 ${e.message}`);
@@ -140,10 +145,14 @@ export function evaluateComparison(take, stats) {
 
 export async function verify(id, signal) {
   const take = readTake(id);
-  if (!take.files?.length || !take.frames?.length) throw new Error('静止画・比較画像・動画の ID を指定してください');
+  if (!take.files?.length || !take.frames?.length && take.kind !== 'sheet') throw new Error('静止画・比較画像・動画の ID を指定してください');
   for (const f of take.files) {
     const { hash, bytes } = fileInfo(take.dir, f.name);
     if (hash !== f.hash || bytes !== f.bytes) throw new Error(`${f.name} が保存時と異なります。--fresh で撮り直してください`);
+  }
+  if (take.kind === 'sheet') {
+    await runAnalysis({ checkSheet: join(take.dir, 'sheet.png'), ...take.output }, signal);
+    return { id, count: take.candidates.length, ok: true };
   }
   const stats = await analyze(take, false, signal);
   const result = take.kind === 'compare' ? evaluateComparison(take, stats) : evaluate(take, stats);

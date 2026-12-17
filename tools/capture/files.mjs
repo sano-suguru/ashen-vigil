@@ -7,7 +7,7 @@ export const root = resolve(import.meta.dirname, '../..');
 // 試験・別の作業者は保存先を分けられる。制御用ソケットも保存先ごとに分かれる。
 export const out = process.env.CAPTURE_OUT ? resolve(process.env.CAPTURE_OUT) : join(import.meta.dirname, 'out');
 const scenesDir = join(import.meta.dirname, 'scenes');
-const types = { c: 'compare', i: 'still', p: 'preview', r: 'render', s: 'search', f: 'frames', b: 'benchmark' };
+const types = { c: 'compare', i: 'still', p: 'preview', r: 'render', s: 'search', f: 'frames', b: 'benchmark', g: 'sheet' };
 const version = 1;
 
 export function object(value, label) {
@@ -104,7 +104,7 @@ export function saveFile(name) {
 }
 
 export function idDir(id) {
-  if (typeof id !== 'string' || !/^[ciprsfb][0-9a-f]{12}$/.test(id)) throw new Error('撮影結果の ID を指定してください');
+  if (typeof id !== 'string' || !/^[ciprsfbg][0-9a-f]{12}$/.test(id)) throw new Error('撮影結果の ID を指定してください');
   return join(out, types[id[0]], id);
 }
 

@@ -51,7 +51,9 @@ export class Runtime {
     const t = performance.now();
     this.browser = await chromium.launch({ args, env });
     this.timing.browserMs = performance.now() - t;
+    const opening = performance.now();
     const p = await this.browser.newPage({ viewport: startSize, deviceScaleFactor: 1 });
+    this.timing.pageMs = performance.now() - opening;
     this.page = p;
     const report = message => { if (this.errors.length < 20) this.errors.push(message); };
     p.on('pageerror', e => report(e.message));

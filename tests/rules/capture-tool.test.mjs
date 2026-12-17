@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { PixelPipe } from '../../tools/capture/pixels.mjs';
+import { frameIndex } from '../../tools/capture/sheet.mjs';
 import { cameraArgs, parse, validate } from '../../tools/capture/commands.mjs';
 import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
 import { evaluate, evaluateComparison, sheetFrames } from '../../tools/capture/verify.mjs';
@@ -101,6 +102,24 @@ describe('撮影命令', () => {
     expect(rows.filter(r => r.selected)).toHaveLength(8);
     expect(rows[0].selected && rows.at(-1).selected).toBe(true);
     expect(rows[23]).toMatchObject({ selected: true, focus: true, note: expect.stringMatching(/parry.*dusk.*snow.*0\.170/) });
+    const named = sheetFrames({ kind: 'preview', frames, recipe: { scene: { name: 'parry' } }, focus, events: [focus] });
+    expect(named[23].note.match(/parry/g)).toHaveLength(1);
+  });
+
+  it('素材の一覧で実際の出来事の時刻とコマ番号、比較の候補番号を区別する', () => {
+    const id = 'r1234567890ab', candidate = 'c1234567890ab-02';
+    const keys = [id + '@0', id, candidate];
+    expect(parse(['sheet', '--ids', keys.join(',')]).request.ids).toEqual(keys);
+    for (const key of [id + '@-1', id + '-02', id + '@1.9', 'c1234567890ab', 'file.mp4']) {
+      expect(() => parse(['sheet', '--ids', key])).toThrow(/sheet/);
+    }
+    const focus = { type: 'hit', tick: 15 };
+    const shot = { id, kind: 'render', frames: [11, 13, 15].map(tick => ({ tick })), focus, events: [focus] };
+    expect(frameIndex(shot, id)).toBe(2);
+    expect(frameIndex({ ...shot, events: [] }, id)).toBe(1);
+    expect(frameIndex(shot, id + '@0')).toBe(0);
+    expect(() => frameIndex(shot, id + '@3')).toThrow(/コマ/);
+    expect(frameIndex({ kind: 'compare', candidates: [{}, { id: candidate }] }, candidate)).toBe(1);
   });
 
   it('エラーでも標準出力は一つの JSON で、終了コードは 1', () => {

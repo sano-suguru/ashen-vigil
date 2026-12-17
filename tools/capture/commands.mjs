@@ -21,7 +21,7 @@ export const commands = {
   survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame light`,
   still: `${scene} ${camera} ${shot} ${output} fresh times every duration end stills fps`,
   compare: `${scene} ${camera} time event occurrence ${output} angles sizes lights weathers variants scenes`,
-  preview: `${movie} crf`, render: `${movie} crf`, frames: movie, verify: 'id', analyze: 'id limit',
+  preview: `${movie} crf`, render: `${movie} crf`, frames: movie, sheet: 'ids', verify: 'id', analyze: 'id limit',
   benchmark: `${scene} repeat videos production stress`,
 };
 
@@ -120,6 +120,10 @@ export function validate(request) {
   if (['find', 'search'].includes(cmd) && !args.peak && !args.cluster && !args.event) throw new Error('event、peak、cluster のいずれかを指定してください');
   if (['save', 'restore'].includes(cmd) && !args.name) throw new Error(`${cmd} に保存名を指定してください`);
   if (['pick', 'analyze', 'verify', 'replay'].includes(cmd) && !args.id) throw new Error(`${cmd} に ID を指定してください`);
+  if (cmd === 'sheet' && (!args.ids || args.ids.length > 64 ||
+      !args.ids.every(id => typeof id === 'string' && /^(?:[iprf][a-f0-9]{12}(?:@\d+)?|c[a-f0-9]{12}-\d{2})$/.test(id)))) {
+    throw new Error('sheet --ids で撮影 ID（コマ指定は @0 から）か比較候補 ID を1〜64件指定してください');
+  }
   if (cmd === 'batch') {
     if (!args.steps) throw new Error('batch には命令の配列を指定してください');
     for (const step of args.steps) {

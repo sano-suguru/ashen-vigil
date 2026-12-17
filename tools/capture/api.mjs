@@ -7,6 +7,7 @@ import { bookmark, checkEvent, compare, find, loadVariant, locate, search, surve
 import { HZ, matchEvents, options, range, schedule, summarize, ticks } from './plan.mjs';
 import { record } from './record.mjs';
 import { verify } from './verify.mjs';
+import { makeSheet } from './sheet.mjs';
 
 export function timings(start, scene, args, fps, movie, found) {
   if (args.times) {
@@ -113,6 +114,7 @@ export async function metadata(args, signal) {
     case 'scenes': return args.scene ? describe(args) : { scenes: scenes() };
     case 'help': return describe(args);
     case 'recipe': return args.id ? exportRecipe(args.id) : undefined;
+    case 'sheet': return makeSheet(args.ids, signal);
     case 'verify': {
       const result = await verify(args.id, signal);
       return { success: result.ok, ...result };
@@ -200,7 +202,7 @@ export class Studio {
     if (cmd === 'pick') {
       const candidate = selected(args.id);
       const take = readTake(args.id.split('-')[0]);
-      const result = await restore(rt, { ...candidate, source: take.source, version: take.version });
+      const result = await restore(rt, { ...candidate, source: candidate.source ?? take.source, version: take.version });
       return { ...result, candidate: args.id, validation: candidate.validation };
     }
     if (cmd === 'replay') {

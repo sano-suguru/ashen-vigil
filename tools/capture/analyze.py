@@ -9,7 +9,7 @@ import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 
 
-def decode(path, width, height, fps, count):
+def decode(path, width, height, fps, count, indices=None):
     probe = subprocess.check_output([
         'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', path,
     ])
@@ -22,10 +22,12 @@ def decode(path, width, height, fps, count):
         raise ValueError(f"長さが違います。{stream['duration']}秒（予定 {count / fps}秒）")
     scale = 384 / max(width, height)
     w, h = max(1, round(width * scale)), max(1, round(height * scale))
-    # メタデータのフレーム数を信用せず最後まで復号する。壊れたコマを黙って補わない。
+    # 検査時はメタデータのフレーム数を信用せず最後まで復号する。抜粋だけなら原画のコマ番号で絞る。
+    select = '' if not indices else "select='" + '+'.join(f'eq(n,{i})' for i in indices) + "',"
+    limit = [] if not indices else ['-frames:v', str(len(indices))]
     with subprocess.Popen([
         'ffmpeg', '-v', 'error', '-xerror', '-threads', '2', '-i', path, '-map', '0:v:0',
-        '-vf', f'scale={w}:{h}:flags=area', '-fps_mode', 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
+        '-vf', f'{select}scale={w}:{h}:flags=area', *limit, '-fps_mode', 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
     ], stdout=subprocess.PIPE) as proc:
         while data := proc.stdout.read(w * h * 3):
             yield Image.frombytes('RGB', (w, h), data)
@@ -64,9 +66,39 @@ def sheet(tiles, path):
                 text = text[:-1]
             draw.text((x + 4, y + h + 4 + row * 18), text, font=font, fill='#b9ceda' if row else '#f0dbac')
     image.save(path, compress_level=2)
+    return dict(width=image.width, height=image.height)
+
+
+def extract(items):
+    # 同じ動画から何枚選んでも一度だけ開く。並び順と、同じコマの重複は指定通りに戻す。
+    groups = {}
+    for item in items:
+        groups.setdefault(item['path'], []).append(item)
+    for name, entries in groups.items():
+        path, info = Path(name), entries[0]
+        width, height, fps = (info['output'][k] for k in ('width', 'height', 'fps'))
+        if path.suffix == '.mp4':
+            indices = sorted(set(e['index'] for e in entries))
+            images = decode(path, width, height, fps, info['count'], indices)
+            frames = dict(zip(indices, images, strict=True))
+            for e in entries:
+                e['image'] = frames[e['index']]
+        else:
+            image, = pictures([path], width, height)
+            for e in entries:
+                e['image'] = image
+    return [(item['frame'], item['image']) for item in items]
 
 
 def main(args):
+    if 'extract' in args:
+        return sheet(extract(args['extract']), args['sheet'])
+    if 'checkSheet' in args:
+        with Image.open(args['checkSheet']) as im:
+            if im.size != (args['width'], args['height']) or im.format != 'PNG':
+                raise ValueError('比較画像の形式または解像度が違います')
+            im.load()
+        return True
     width, height, fps = (args[k] for k in ('width', 'height', 'fps'))
     paths = [Path(p) for p in args['files']]
     frames = args['frames']
