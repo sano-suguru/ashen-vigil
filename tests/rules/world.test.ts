@@ -65,7 +65,15 @@ describe('世界のはじまり', () => {
     expect(roadsThroughVillages(new World(1))).toEqual([]);
   });
 
-  test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の呼び名（種類つき）を受け継ぐ', () => {
+  test('森の集落は、川べりに置かれていれば木こりの村になる（設計書 §55）', () => {
+    // シード 7 の三つ目の集落は、川べりの森。
+    const g = newGame(7);
+    const st = g.world.starts[2];
+    expect([st.biome, st.edge]).toEqual([B_FOREST, 'water']);
+    expect(g.settlements.find((s) => s.x === st.x && s.y === st.y)!.kind).toBe('woodcut');
+  });
+
+    test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の呼び名（種類つき）を受け継ぐ', () => {
     const g = newGame();
     expect(g.settlements.every((s) => !!s.kind)).toBe(true);
     expect(new Set(g.settlements.map((s) => s.name)).size).toBe(g.settlements.length);

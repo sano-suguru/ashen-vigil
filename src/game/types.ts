@@ -909,6 +909,8 @@ export interface Settlement {
    * 段が丸い輪なら undefined（どの区画も土台の半径）。ring.ts の ringCells。
    */
   ringShapes?: (number[] | undefined)[];
+  /** 段ごとの、柵を立てない区画（ふだん渡れない深さの水・崖の上。設計書 §55）。なければ空。village.ts の markOpenSegs。 */
+  openSegs?: (number[] | undefined)[];
   /** いまの柵の輪の段（ringRadii の添え字）。 */
   ringLv: number;
   /** 外へ広げている最中の輪の段。 */

@@ -165,6 +165,16 @@ export function ringSegs(s: Settlement, lv = ringLv(s)): number {
   return lineOf(s, lv).length;
 }
 
+/** 段 lv の区画 i に柵を立てないか（ふだん渡れない深さの水・崖の上。設計書 §55）。輪が閉じたかは、ここを除いて見る。 */
+export function isOpenSeg(s: Settlement, i: number, lv = ringLv(s)): boolean {
+  return !!s.openSegs?.[lv]?.includes(i);
+}
+
+/** 段 lv の、柵を立てる区画の数。 */
+export function wallSegs(s: Settlement, lv = ringLv(s)): number {
+  return ringSegs(s, lv) - (s.openSegs?.[lv]?.length ?? 0);
+}
+
 /** 区画 i の真ん中の向き。 */
 export function segAngle(s: Settlement, i: number, lv = ringLv(s)): number {
   return lineOf(s, lv)[i].a;
