@@ -1,3 +1,5 @@
+import { Tile } from './atlas';
+import { GLOW_ALPHA } from '../art/stack/kit';
 // 仕上げに渡す絵は、場面を上下反転せずに送った時と同じく左上を (0,0) とする。
 import { program } from './gl';
 import type { Target } from './post';
@@ -120,10 +122,8 @@ const IMAGE = `
     gl_Position = vec4(p / size * 2. - 1., 0., 1.);
   }`;
 
-interface Cached {
-  tex: WebGLTexture;
-  frame: number;
-}
+// 人物の向きは一定。印を付けない土、這い出す死者の目、体にも印を付ける死者を区別する。
+const MARK = { person: 1, plain: 2, eyes: 3, dead: 4 };
 
 /** 面の向きと穢れの元の形。手前の物で形を抜くため、どちらも場面の順に描く。 */
 export class Surfaces {
@@ -131,8 +131,7 @@ export class Surfaces {
   private readonly vao;
   private readonly height;
   private readonly scratch;
-  private readonly cache = new Map<Baked | HTMLCanvasElement, Cached>();
-  private frame = 0;
+  private readonly mask;
   private clipped?: CanvasRenderingContext2D;
   readonly clips: Path2D[] = [];
   lean = 0;
@@ -147,7 +146,14 @@ export class Surfaces {
       precision highp float;
       uniform sampler2D img;
       uniform float alpha;
-      uniform bool figure;
+      uniform int mark;
+      uniform vec4 part;
+      uniform bool smoothEdge;
+      uniform sampler2D mask;
+      uniform vec2 maskOrigin;
+      uniform bool masked;
+      uniform bool hole;
+      uniform float scale;
       uniform vec4 box;
       uniform vec2 shear;
       out vec4 color;
@@ -155,12 +161,32 @@ export class Surfaces {
         // 四角の頂点が画素の端に丸められても、絵の中の点は場面と同じ座標で選ぶ。
         vec2 p = gl_FragCoord.xy;
         p.x -= shear.x * p.y + shear.y;
-        if (figure) {
-          // 人物一枚の原点は (0,0)。境目で一つ右や下の点を取ると、光る目が体の印に替わる。
-          ivec2 size = textureSize(img, 0);
-          ivec2 pt = ivec2(ceil((p - box.xy) * vec2(size) / box.zw)) - 1;
-          color = texelFetch(img, clamp(pt, ivec2(0), size - 1), 0);
-        } else color = texture(img, (p - box.xy) / box.zw) * alpha;
+        vec2 local = mark > 0 ? (p - box.xy) * part.zw / box.zw : ((p - box.xy) / box.zw) * part.zw;
+        if (masked) {
+          float a = texelFetch(mask, ivec2(gl_FragCoord.xy - maskOrigin), 0).a;
+          if (a == 0.) discard;
+          color = vec4(a);
+        } else color = vec4(1.);
+        // 主人公の形に抜く時は、先に場面の画素に合わせてから面の向きの大きさに縮める。
+        if (hole) local = (floor(p / scale) + .5 - box.xy / scale) * part.zw * scale / box.zw;
+        vec4 v;
+        if (smoothEdge) {
+          vec2 uv = part.xy + clamp(local, vec2(.5), part.zw - .5);
+          v = texture(img, uv / vec2(textureSize(img, 0)));
+        } else {
+          // 境目では人物の絵の左上を選ぶ。ページ内の位置を足す前に丸め、隣の絵を拾わない。
+          vec2 pt = mark > 0 || hole ? ceil(local) - 1. : floor(local);
+          v = texelFetch(img, ivec2(part.xy + clamp(pt, vec2(0.), part.zw - 1.)), 0);
+        }
+        if (mark > 0) {
+          float a = round(v.r * 255.);
+          bool eye = mark >= 3 && a == ${GLOW_ALPHA}.;
+          vec3 rgb = eye ? vec3(128,204,200) : mark == 4 ? vec3(128,204,215) :
+                     mark == 1 ? vec3(128,204,230) : vec3(128,214,230);
+          if (eye) a = 255.;
+          v = vec4(round(rgb * a / 255.), a) / 255.;
+        }
+        color *= v * alpha;
       }`);
     this.height = program(gl, `
       void main() {
@@ -179,6 +205,7 @@ export class Surfaces {
         color = texelFetch(img, ivec2(p.x, size.y - 1 - p.y), 0);
       }`);
     this.scratch = this.texture();
+    this.mask = this.texture();
   }
 
   private texture(): WebGLTexture {
@@ -186,24 +213,15 @@ export class Surfaces {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     return t;
-  }
-
-  reset(): void {
-    for (const v of this.cache.values()) this.gl.deleteTexture(v.tex);
-    this.cache.clear();
   }
 
   start(out: Target, scale: number, red: number): void {
     this.normal = out;
     this.mark = null;
     this.scale = scale;
-    this.frame++;
-    // 人物の姿とまとめ絵の切れは短い間だけ使い回す。ページを詰め直すと Baked も替わる。
-    for (const [key, v] of this.cache) if (v.frame < this.frame - 30) {
-      this.gl.deleteTexture(v.tex);
-      this.cache.delete(key);
-    }
     clear(this.gl, out, red / 255, 1, 1);
   }
 
@@ -224,70 +242,66 @@ export class Surfaces {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private quad(out: Target, tex: WebGLTexture, x: number, y: number, w: number, h: number, a: number, erase: boolean, figure: boolean): void {
+  private upload(tex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  /** 元絵はページから読む。Canvas から送るのは目印の下書きと、場面と共通の切り抜きだけ。 */
+  draw(src: Tile | Baked | HTMLCanvasElement, x: number, y: number, w: number, h: number,
+       mode: 'normal' | 'mark' | 'erase', mark: keyof typeof MARK = 'person', alpha = 1, hole?: HTMLCanvasElement): void {
     const gl = this.gl, p = this.prog, k = this.scale;
+    const out = mode === 'normal' ? this.normal : this.mark!;
     begin(gl, out);
-    if (erase) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    if (mode === 'erase') gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
     gl.useProgram(p);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform2f(gl.getUniformLocation(p, 'size'), out.w, out.h);
     gl.uniform2f(gl.getUniformLocation(p, 'shear'), -this.lean, this.lean * this.base * k);
     gl.uniform4f(gl.getUniformLocation(p, 'box'), x * k, y * k, w * k, h * k);
-    gl.uniform1f(gl.getUniformLocation(p, 'alpha'), a);
-    gl.uniform1i(gl.getUniformLocation(p, 'figure'), +figure);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-
-  /** まとめ絵からの切れか人物一枚。抜き型を当てた下書きは同じ canvas が書き替わるので覚えない。 */
-  draw(src: HTMLCanvasElement, x: number, y: number, w: number, h: number, mode: 'normal' | 'mark' | 'erase', part?: Baked, temporary = false, alpha = 1): void {
-    const out = mode === 'normal' ? this.normal : this.mark!;
-    const gl = this.gl, k = this.scale;
-    let sx = part?.sx ?? 0, sy = part?.sy ?? 0;
-    let sw = part?.sw ?? (temporary ? w : src.width), sh = part?.sh ?? (temporary ? h : src.height);
-    // 崖や胸壁などの Path2D は場面と共通。切る時だけ、一枚分の絵に切り抜きを施す。
-    const lean = this.lean;
-    if (this.clips.length) {
+    gl.uniform1f(gl.getUniformLocation(p, 'alpha'), alpha);
+    gl.uniform1f(gl.getUniformLocation(p, 'scale'), k);
+    gl.uniform1i(gl.getUniformLocation(p, 'mark'), src instanceof Tile ? MARK[mark] : 0);
+    gl.uniform1i(gl.getUniformLocation(p, 'smoothEdge'), +(mode !== 'normal'));
+    gl.uniform1i(gl.getUniformLocation(p, 'hole'), +!!hole);
+    gl.uniform1i(gl.getUniformLocation(p, 'mask'), 1);
+    gl.uniform1i(gl.getUniformLocation(p, 'masked'), +(!!hole || this.clips.length > 0));
+    if (hole || this.clips.length) {
       const c = this.clipped ??= document.createElement('canvas').getContext('2d')!;
-      const shift = lean * (this.base - y);
-      const ox = Math.floor((x + shift + Math.min(0, -lean * h)) * k), oy = Math.floor(y * k);
-      const W = Math.ceil((x + shift + Math.max(0, -lean * h) + w) * k) - ox, H = Math.ceil((y + h) * k) - oy;
+      const shift = this.lean * (this.base - y);
+      const ox = Math.floor((x + shift + Math.min(0, -this.lean * h)) * k), oy = Math.floor(y * k);
+      const W = Math.ceil((x + shift + Math.max(0, -this.lean * h) + w) * k) - ox, H = Math.ceil((y + h) * k) - oy;
       if (c.canvas.width < W) c.canvas.width = W;
       if (c.canvas.height < H) c.canvas.height = H;
       c.clearRect(0, 0, W, H);
       c.save();
       c.setTransform(k, 0, 0, k, -ox, -oy);
       for (const path of this.clips) c.clip(path);
-      c.transform(1, 0, -lean, 1, lean * this.base, 0);
-      c.imageSmoothingEnabled = mode !== 'normal';
-      c.drawImage(src, sx, sy, sw, sh, x, y, w, h);
+      c.transform(1, 0, -this.lean, 1, this.lean * this.base, 0);
+      c.imageSmoothingEnabled = false;
+      if (hole) c.drawImage(hole, Math.floor(x), Math.floor(y));
+      else c.fillRect(x, y, w, h);
       c.restore();
-      src = c.canvas;
-      sx = sy = this.lean = 0;
-      sw = W; sh = H;
-      x = ox / k; y = oy / k; w = W / k; h = H / k;
-      temporary = true;
+      gl.activeTexture(gl.TEXTURE1);
+      this.upload(this.mask, c.canvas, W, H);
+      gl.uniform2f(gl.getUniformLocation(p, 'maskOrigin'), ox, oy);
     }
-    const key = part ?? src, old = temporary ? null : this.cache.get(key);
     gl.activeTexture(gl.TEXTURE0);
-    const tex = old?.tex ?? (temporary ? this.scratch : this.texture());
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    if (old) old.frame = this.frame;
-    else {
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, sx);
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, sy);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, sw, sh, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      if (!temporary) this.cache.set(key, { tex, frame: this.frame });
+    const part = gl.getUniformLocation(p, 'part');
+    if (src instanceof HTMLCanvasElement) {
+      this.upload(this.scratch, src, w, h);
+      gl.uniform4f(part, 0, 0, w, h);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, src.normal.tex!);
+      if (src instanceof Tile) gl.uniform4f(part, src.sx, src.sy, src.width, src.height);
+      else gl.uniform4f(part, src.sx, src.sy, src.sw, src.sh);
     }
     const filter = mode === 'normal' ? gl.NEAREST : gl.LINEAR;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    this.quad(out, tex, x, y, w, h, alpha, mode === 'erase', mode === 'normal' && !part && !temporary);
-    this.lean = lean;
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

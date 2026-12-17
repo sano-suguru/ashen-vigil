@@ -45,34 +45,68 @@ try {
       check('地面の高さ', nrm, x, y, [159 + x * 8, y * 16, 255, 255]);
     gl.deleteTexture(height);
 
-    const src = document.createElement('canvas');
-    src.width = src.height = 4;
-    const c = src.getContext('2d');
-    c.fillStyle = 'rgb(128,204,200)';
-    c.fillRect(1, 2, 1, 1);
-    // 縮めた死者の光る目を、元の絵と同じ点に残す。
+    const { figures, resetAtlases, NormalPage } = await import('/src/render/atlas.ts');
+    const { resetBakes, getBaked, setSnow } = await import('/src/render/stack.ts');
+    resetAtlases(gl);
+    // ページの途中に入れた死者。半分に縮めても左上の光る目を拾う。
     surfaces.start(nrm, 0.5, 159);
-    const eye = document.createElement('canvas');
-    eye.width = eye.height = 2;
-    const face = eye.getContext('2d');
-    face.fillStyle = 'rgb(128,204,215)';
-    face.fillRect(0, 0, 2, 2);
-    face.fillStyle = 'rgb(128,204,200)';
-    face.fillRect(0, 0, 1, 1);
-    surfaces.draw(eye, 0, 0, 2, 2, 'normal');
+    figures.allocate(5, 3);
+    const eye = figures.allocate(2, 2);
+    const face = eye.image();
+    face.data.fill(255);
+    face.data[3] = 254;
+    eye.put(face);
+    surfaces.draw(eye, 0, 0, 2, 2, 'normal', 'dead');
     check('死者の光る目', nrm, 0, 0, [128, 204, 200, 255]);
+    surfaces.draw(eye, 2, 0, 4, 4, 'normal', 'dead');
+    check('死者の体', nrm, 2, 0, [128, 204, 215, 255]);
+    surfaces.draw(eye, 6, 0, 4, 4, 'normal', 'eyes');
+    check('這い出す体', nrm, 4, 0, [128, 214, 230, 255]);
+    check('這い出す目', nrm, 3, 0, [128, 204, 200, 255]);
+    surfaces.draw(eye, 10, 0, 4, 4, 'normal');
+    check('住民', nrm, 6, 0, [128, 204, 230, 255]);
 
-    const part = { sx: 1, sy: 2, sw: 1, sh: 1 };
+    const normal = new NormalPage(4, 4);
+    normal.put(1, 2, 2, 1, new Uint8ClampedArray([128,204,200,255, 255,0,0,255]));
+    const part = { normal, sx: 1, sy: 2, sw: 1, sh: 1 };
     surfaces.start(nrm, 0.5, 159);
-    surfaces.draw(src, 2, 4, 4, 4, 'normal', part);
+    surfaces.draw(part, 2, 4, 4, 4, 'normal');
     check('人物の印', nrm, 1, 2, [128, 204, 200, 255]);
     check('地面', nrm, 1, 4, [159, 0, 255, 255]);
     surfaces.markTarget(mark);
-    surfaces.draw(src, 2, 4, 4, 4, 'mark', part, false, 0.5);
+    surfaces.draw(part, 2, 4, 4, 4, 'mark', undefined, 0.5);
     check('薄れた目印', mark, 1, 2, [64, 102, 100, 128]);
-    surfaces.draw(src, 2, 4, 2, 4, 'erase', part);
+    surfaces.draw(part, 2, 4, 2, 4, 'erase');
     check('手前の物', mark, 1, 2, [0, 0, 0, 0]);
     check('隠れない目印', mark, 2, 2, [64, 102, 100, 128]);
+
+    // 崖の切り抜きと、手前の建物から抜いた主人公の印。
+    const path = new Path2D();
+    path.rect(0, 0, 2, 4);
+    surfaces.start(nrm, 1, 159);
+    surfaces.clips.push(path);
+    surfaces.draw(eye, 0, 0, 4, 4, 'normal');
+    surfaces.clips.pop();
+    check('崖の前', nrm, 1, 1, [128, 204, 230, 255]);
+    check('崖の裏', nrm, 2, 1, [159, 0, 255, 255]);
+    const hole = document.createElement('canvas');
+    hole.width = hole.height = 4;
+    hole.getContext('2d').fillRect(2, 0, 2, 4);
+    surfaces.draw(part, 0, 0, 4, 4, 'normal', undefined, 1, hole);
+    check('主人公の形に抜いた所', nrm, 1, 1, [128, 204, 230, 255]);
+    check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
+    normal.dispose();
+    const { flameSprite } = await import('/src/art/stack/kit.ts');
+    for (let i = 0; i < 4; i++) {
+      const { tile } = flameSprite(i);
+      if (tile.read().data[(9 * 9 + 4) * 4 + 3] !== 41) throw new Error('松明の根元の光が違う');
+    }
+    setSnow(3);
+    const house = getBaked('house', 1, 0);
+    const tex = eye.normal.tex;
+    if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('まとめ絵がない');
+    resetBakes(gl);
+    if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のまとめ絵が残っている');
 
     const emis = post.target('emis', 9, 7);
     emission.rect(1, 1, 1, 1, [200, 0, 0], 1);

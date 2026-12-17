@@ -1,3 +1,4 @@
+import { figures, type Tile } from '../../render/atlas';
 // 人物を積み重ねで作るための共通の道具（屍者の試し zombie2.ts で決めたやり方を、どの人物にも使えるようにした物）。
 //
 // 立体：ワールドの単位で組む（1 単位＝r ボクセル）。x は東、y は南、z は上。正面は +y（角度 0 でこちらを向く）。
@@ -195,17 +196,18 @@ export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t,
 // 焼き込み
 // ---------------------------------------------------------------------------------------------
 
-export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu: number }
+export interface Baked { tile: Tile; ax: number; ay: number; ppu: number }
 const bcache = new Map<string, Baked>();
 /** 焼いた絵を覚えておく数（ゲームでは 16 方向 × 姿 × 人物の種類ぶん要る）。 */
 const MAX_BAKED = 3000;
+export function clearBakes(): void { bcache.clear(); }
 
 /** 立体を角度 angle で焼く。key は立体を見分ける名前（同じ名前・角度ならキャッシュを返す）。 */
 /** tint の 3 つ目を true にすると、ドット絵の tint と同じく縁取りは寄せない（騎士の怯みなど前に作った物は寄せたまま）。 */
 export function bake(key: string, m: Model, angle: number, tint?: [number, number] | [number, number, boolean]): Baked {
   const ck = `${key}:${angle.toFixed(4)}:${tint ? tint.join(',') : ''}`;
   const hit = bcache.get(ck);
-  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
+  if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const c = Math.cos(angle), s = Math.sin(angle);
   const hw = m.w / 2, hd = m.d / 2;
   const R = Math.hypot(hw, hd);
@@ -318,13 +320,11 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
       col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }
   }
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d')!;
-  const img = ctx.createImageData(W, H);
+  const tile = figures.allocate(W, H);
+  const img = tile.image();
   img.data.set(new Uint8ClampedArray(col.buffer));
-  ctx.putImageData(img, 0, 0);
-  const b = { canvas: cv, ax, ay, ppu: m.r };
+  tile.put(img);
+  const b = { tile, ax, ay, ppu: m.r };
   bcache.set(ck, b);
   if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!); // いちばん長く使っていない物を捨てる
   return b;
@@ -370,16 +370,16 @@ export function thrustTrail(hand: V3, dir: V3, len: number): { p: V3; w: number 
 export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color = 'rgba(216,176,160,0.62)'): Baked {
   const ck = `trail:${key}:${angle.toFixed(4)}:${ppu}`;
   const hit = bcache.get(ck);
-  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
+  if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const c = Math.cos(angle), s = Math.sin(angle);
   const sp = pts.map(({ p, w }) => ({ x: (p[0] * c - p[1] * s) * ppu, y: ((p[0] * s + p[1] * c) * SQ - p[2]) * ppu, w: w * ppu }));
   const pad = 4, x0 = Math.floor(Math.min(...sp.map((q) => q.x - q.w))) - pad, y0 = Math.floor(Math.min(...sp.map((q) => q.y - q.w))) - pad;
   const x1 = Math.ceil(Math.max(...sp.map((q) => q.x + q.w))) + pad, y1 = Math.ceil(Math.max(...sp.map((q) => q.y + q.w))) + pad;
   const W = x1 - x0, H = y1 - y0;
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = color;
+  const tile = figures.allocate(W, H);
+  const img = tile.image();
+  const [r, g, b, a] = color.slice(5, -1).split(',').map(Number);
+  const rgba = [r, g, b, Math.round(a * 255)];
   // 画素ごとに、線までの近さと、その場所の太さを比べる（ぼかさない）。
   for (let Y = 0; Y < H; Y++)
     for (let X = 0; X < W; X++) {
@@ -388,10 +388,11 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
         const a = sp[i], b = sp[i + 1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2));
         const w = (a.w + (b.w - a.w) * t) / 2;
-        if ((px - a.x - dx * t) ** 2 + (py - a.y - dy * t) ** 2 <= w * w) { ctx.fillRect(X, Y, 1, 1); break; }
+        if ((px - a.x - dx * t) ** 2 + (py - a.y - dy * t) ** 2 <= w * w) { img.data.set(rgba, (Y * W + X) * 4); break; }
       }
     }
-  const out = { canvas: cv, ax: -x0, ay: -y0, ppu };
+  tile.put(img);
+  const out = { tile, ax: -x0, ay: -y0, ppu };
   bcache.set(ck, out);
   if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!);
   return out;
@@ -404,26 +405,27 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
 export function flameSprite(phase: number): Baked {
   const p = ((phase % 4) + 4) % 4, ck = `flame:${p}`;
   const hit = bcache.get(ck);
-  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
+  if (hit?.tile.touch()) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const W = 9, H = 10, ox = 3, oy = 8;
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d')!;
-  const FL = ['#fff3c0', '#f7c65a', '#e2802e', '#a8421c'];
-  ctx.fillStyle = 'rgba(247,198,90,0.16)';
-  for (let y = -4; y <= 2; y++) for (let x = -2; x <= 4; x++) if ((x - 1) ** 2 + (y + 1) ** 2 <= 9) ctx.fillRect(ox + x, oy + y, 1, 1);
+  const tile = figures.allocate(W, H);
+  const img = tile.image();
+  const dot = (x: number, y: number, rgb: number, a = 255) => {
+    // 根元の淡い光は一番下の行より下にもかかる。
+    if (y < H) img.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, a], (y * W + x) * 4);
+  };
+  const FL = [0xfff3c0, 0xf7c65a, 0xe2802e, 0xa8421c];
+  for (let y = -4; y <= 2; y++) for (let x = -2; x <= 4; x++) if ((x - 1) ** 2 + (y + 1) ** 2 <= 9) dot(ox + x, oy + y, FL[1], 41);
   const hgt = [4, 5, 4, 6][p], sw = [0, 1, 0, -1][p];
   for (let j = 0; j < hgt; j++) {
     const t = j / hgt, off = Math.round(sw * t), wd = j < hgt - 2 ? 1 : 0;
     for (let i = -wd; i <= wd + 1; i++) {
       if (wd === 0 && i > 0) continue;
-      ctx.fillStyle = t < 0.3 ? (i === 0 || i === 1 ? FL[0] : FL[1]) : t < 0.7 ? FL[1] : FL[2];
-      ctx.fillRect(ox + i + off, oy - j, 1, 1);
+      dot(ox + i + off, oy - j, t < 0.3 ? (i === 0 || i === 1 ? FL[0] : FL[1]) : t < 0.7 ? FL[1] : FL[2]);
     }
   }
-  ctx.fillStyle = FL[3];
-  ctx.fillRect(ox + sw, oy - hgt, 1, 1);
-  const b = { canvas: cv, ax: ox, ay: oy, ppu: 1 };
+  dot(ox + sw, oy - hgt, FL[3]);
+  tile.put(img);
+  const b = { tile, ax: ox, ay: oy, ppu: 1 };
   bcache.set(ck, b);
   if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!);
   return b;
