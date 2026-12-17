@@ -10,7 +10,7 @@ import { ringLv, ringR, ringSegs, wallLv, rimPoint, rimR, rimAt, insideRim, reac
 import { defenseOf } from '../../src/game/life';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
-import { newGame, fencedOf, run, toDay, noRaids } from '../helpers/game';
+import { newGame, fencedOf, run, toDay, noRaids, clearFallen } from '../helpers/game';
 
 /** いま建てている輪（広げている最中ならその輪）の柵を、残らず建て終える。 */
 function buildRing(g: Game, s: Settlement): void {
@@ -139,9 +139,28 @@ describe('柵の輪', () => {
     }
   });
 
+  test('新しい柵の線にかかる落ちた町の跡は、残りの木と石を蓄えに入れて取り払う（§55）', () => {
+    const g = newGame();
+    clearFallen(g);
+    const s = g.home;
+    buildRing(g, s);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    const p = nextLinePos(g, s, 0);
+    const ruin = g.addBuilding(s, 'burnthouse', p.x, p.y, 0, true);
+    ruin.left = { wood: 4, stone: 5 };
+    s.cramped = true;
+    const { wood, stone } = s.stock;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBe(1);
+    expect(g.building(ruin.id)).toBeUndefined();
+    expect(s.stock.wood).toBe(wood + 4);
+    expect(s.stock.stone).toBe(stone + 5);
+  });
+
   test('新しい柵の線にかかる畑は、刈り入れを済ませてから取り払い、その後で柵が立つ', () => {
     const g = newGame();
     const s = g.home;
+    clearFallen(g);
     buildRing(g, s);
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 新しい輪（段1）の線に、実りかけの畑（線のすぐ外に寄って、隅だけがかかる）と、まだ耕していない畑を置く。

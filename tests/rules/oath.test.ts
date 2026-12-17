@@ -16,7 +16,7 @@ import * as Sortie from '../../src/game/sortie';
 import * as Watch from '../../src/game/watch';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
-import { SEED, newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
+import { SEED, newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport, clearFallen } from '../helpers/game';
 
 /** 騎士でない 25 歳の主人公（自分の集落の騎士はいない）。 */
 function commoner(): Game {
@@ -325,6 +325,7 @@ describe('誓いを破る（§29）', () => {
 
   test('離れた夜に誓った集落で人が死んでも、夜の敵に殺されたのでなければ（感染・老い・飢え）誓いを破ったことにならない', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     const r = Hero.heroOf(g)!;
     const s = g.home;

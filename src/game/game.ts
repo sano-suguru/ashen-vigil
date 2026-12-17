@@ -18,7 +18,7 @@ import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, 
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
 import type { Weapon } from './height';
-import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf } from './buildings';
+import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf, isRemnant } from './buildings';
 import type { SfxName } from '../audio/audio';
 import type { Wards } from './holywards';
 import * as Holy from './holy';
@@ -129,7 +129,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 97;
+export const SAVE_VERSION = 98;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -861,8 +861,8 @@ export class Game {
   removeBuilding(b: Building): void {
     this.buildings = this.buildings.filter((o) => o !== b);
     // 世界の一日目より後に、建ち上がっていた物を取り払った時だけ、昔の景色のために残す。
-    // 冬の付け柵は毎年の春に取り払う物なので残さない（昔の景色の記録を、毎年の付け柵で押し出さない）。
-    if (b.progress >= 1 && this.clock.day > 1 && !b.winter) {
+    // 冬の付け柵は毎年の春に取り払う物なので残さない（昔の景色の記録を、毎年の付け柵で押し出さない）。落ちた町の跡も、昔の集落の物ではないので残さない。
+    if (b.progress >= 1 && this.clock.day > 1 && !b.winter && !isRemnant(b.type)) {
       const day = this.clock.day;
       this.gone = this.gone.filter((o) => o.goneDay! > day - GONE_KEEP_YEARS * AGE_DAYS);
       this.gone.push({ ...b, occupants: [], goneDay: day });

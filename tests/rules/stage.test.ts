@@ -18,7 +18,7 @@ import { KIND_NAMES, KIND_SUFFIX, STAGE_NAMES, PEAK_NAMES, stageName, type Settl
 import { B_FARM } from '../../src/world/terrain';
 import { RING_R } from '../../src/game/constants';
 import { sameLand } from '../../src/world/nav';
-import { newGame, campOf, fencedOf, addAdults, adultOf, run, teleport, toDay, nearestRuin, jumpToDusk } from '../helpers/game';
+import { newGame, campOf, fencedOf, addAdults, adultOf, run, teleport, toDay, nearestRuin, jumpToDusk, clearFallen } from '../helpers/game';
 
 const KINDS = Object.keys(KIND_NAMES) as SettlementKind[];
 
@@ -165,6 +165,7 @@ describe('頂を決める記録（§32）', () => {
 
   test('埋葬すると、その集落の埋葬の数が増える', () => {
     const g = village();
+    clearFallen(g);
     g.home.stock.wood = 40;
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '屍者に襲われた');

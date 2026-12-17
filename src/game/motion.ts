@@ -32,7 +32,7 @@ export function heroWork(c: { kind: string; t: number } | null | undefined, job:
   const beat = (rate: number) => workFrame(c.t * rate);
   switch (c.kind) {
     case 'chop': return { hold: 'axe', frame: beat(WORK_RATE) };
-    case 'mine': case 'salvage': return { hold: 'pick', frame: beat(WORK_RATE) };
+    case 'mine': case 'salvage': case 'clear': return { hold: 'pick', frame: beat(WORK_RATE) };
     case 'build': return { hold: 'hammer', frame: beat(WORK_RATE) };
     case 'forge': return { hold: 'smith', frame: beat(WORK_RATE) };
     case 'tend': return { hold: 'hoe', frame: beat(2.5) };
@@ -141,7 +141,7 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
     // 薬草は、薬師なら鎌で刈り、ほかの者は素手でしゃがんで摘む（鍬・槌・弓で摘まない）。
     return k === 'tree' ? 'axe' : k === 'herb' && r.job !== 'herbalist' ? 'pluck' : undefined;
   }
-  if (t.kind === 'mine' || t.kind === 'salvage') return 'pick';
+  if (t.kind === 'mine' || t.kind === 'salvage' || t.kind === 'clear') return 'pick';
   if (t.kind === 'build') return 'hammer';
   // 手当て：相手のそばで、両手をかざす（§40）。
   if (t.kind === 'heal' && t.phase === 1) return 'tend';

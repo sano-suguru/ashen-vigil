@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant } from './buildings';
+import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER, FENCE_WORK as FENCE_WORK_ } from './constants';
 import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
@@ -996,14 +997,15 @@ export function growRing(g: Game, s: Settlement): void {
 // 輪を広げ始めたら、新しい輪の線に縄を張る。線にかかる畑は、代わりの畑を先に外へ作り、
 // 次の刈り入れを済ませてから取り払う（冬に入ったら刈り入れを待たずに取り払う）。その区画の柵は畑が無くなってから立てる。
 
-/** 輪の区画 i（段 lv）の柵が畑 f にかかるか。柵は区画の幅より長く隣と重なるので、柵の長さと厚みで見る。 */
+/** 輪の区画 i（段 lv）の柵が畑 f（回して置いた落ちた町の跡も）にかかるか。柵は区画の幅より長く隣と重なるので、柵の長さと厚みで見る。 */
 function farmOnSeg(g: Game, s: Settlement, f: Building, i: number, lv: number): boolean {
   const p = g.ringPos(s, i, lv), def = BUILD_DEFS.palisade;
   const half = def.w / 2, pad = def.d / 2 + 4;
   const cx = Math.cos(p.rot), cy = Math.sin(p.rot);
+  const { hw, hd } = turnedHalf(f.w, f.d, f.rot);
   for (let k = -4; k <= 4; k++) {
     const x = p.x + cx * half * (k / 4), y = p.y + cy * half * (k / 4);
-    if (Math.abs(x - f.x) < f.w / 2 + pad && Math.abs(y - f.y) < f.d / 2 + pad) return true;
+    if (Math.abs(x - f.x) < hw + pad && Math.abs(y - f.y) < hd + pad) return true;
   }
   return false;
 }
@@ -1019,6 +1021,13 @@ function markLineFarms(g: Game, s: Settlement): void {
   if (lv == null) return;
   const where = s.id === g.homeSid ? '' : `${s.name}で`;
   let marked = 0;
+  // 新しい柵の線にかかる落ちた町の跡は、焼け残りを蔵へ移して取り払う（§55。片付け切っていなくても柵を通す）。
+  for (const b of g.bOf(s)) {
+    if (!isRemnant(b.type)) continue;
+    let on = false;
+    for (let i = 0; i < ringSegs(s, lv) && !on; i++) on = farmOnSeg(g, s, b, i, lv);
+    if (on) clearAll(g, s, b);
+  }
   for (const b of g.bOf(s)) {
     if (b.type !== 'farm') continue;
     // 荒らされて実らない畑は、刈り入れを待たずに片づける。

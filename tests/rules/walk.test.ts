@@ -13,7 +13,7 @@ import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { dayLen } from '../../src/game/time';
-import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP } from '../helpers/game';
+import { newGame, teleport, toDay, jumpToDusk, run, noRaids, standSpot, fieldSpot, STEP, clearFallen } from '../helpers/game';
 
 const GIVE_UP = Residents.GIVE_UP_SEC;
 
@@ -322,6 +322,7 @@ describe('人の歩き方（§31）', () => {
   test('清めに出た司祭は、骨のそばの立つ所に着いたら弔う（骨から 10 より離れて着いても、歩く姿のまま止まらない）', () => {
     // 以前は骨との距離（10）で着いたかを見ていて、立つ所（骨の 6 下）の手前 8 で止まると、歩く姿のまま止まり続けた。
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
@@ -339,6 +340,7 @@ describe('人の歩き方（§31）', () => {
 
   test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
@@ -355,6 +357,7 @@ describe('人の歩き方（§31）', () => {
 
   test('清めに出た司祭は、囲いの中の骨へ近づけずに諦めても、その骨だけを外して清めを続ける', () => {
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
@@ -368,6 +371,7 @@ describe('人の歩き方（§31）', () => {
 
   test('清めに出た司祭は、骨のすぐ下が柵でも、ほかの側に立って弔う（骨の下の立つ所が柵の向こうにずれても、その骨を外さない）', () => {
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
@@ -384,6 +388,7 @@ describe('人の歩き方（§31）', () => {
 
   test('清めに出た司祭は、柵越しにすぐそばの骨も外さず、柵を回り込んで骨の側から弔う', () => {
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
@@ -399,6 +404,7 @@ describe('人の歩き方（§31）', () => {
 
   test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
     const g = newGame();
+    clearFallen(g);
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);

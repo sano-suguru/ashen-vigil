@@ -10,7 +10,7 @@ import { ringR } from '../../src/game/ring';
 import { isGate, bodyRect } from '../../src/game/buildings';
 import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
-import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
+import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults, clearFallen } from '../helpers/game';
 
 /** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印のテストだけのため。時を進めると戻る）。 */
 function fenced(g: Game): Settlement {
@@ -276,6 +276,7 @@ describe('連れている人の届け先', () => {
 describe('初めて資源を拾った時の助言', () => {
   test('野で拾った物を運んでいれば、近くの住民が一度だけ納め方を教える', () => {
     const g = newGame();
+    clearFallen(g);
     toDay(g);
     g.tipsSeen = ['dusk', 'corpse', 'bite', 'wound', 'ruin', 'altar', 'town', 'work'];
     g.body.carrying = { wood: 2 };
