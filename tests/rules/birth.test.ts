@@ -1,5 +1,5 @@
 // 生まれのくじ（設計書 §26 A）：どの生まれも世界の中の本当の人と集落の上に置かれ、乗り移った主人公として遊べる。
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { Rng } from '../../src/core/rng';
 import * as Birth from '../../src/game/birth';
@@ -279,17 +279,36 @@ describe('生まれの候補（§26 A）', () => {
     }
   });
 
-  test('たまに・まれな生まれは、一つの画面に一人まで。二度目からは時々混ざる', () => {
-    let odd = 0;
-    for (let seed = 1; seed <= 12; seed++) {
+  describe('二度目からの候補', () => {
+    // 二つの検査で重なるシード 1〜6 は一度だけ引く。ゲームや候補の代わりに、画面ごとの数だけを残す。
+    function count(seed: number) {
       const cs = Birth.firstCandidates(waiting(seed));
-      const n = cs.filter((c) => c.card.rarity !== 'common').length;
-      expect(n).toBeLessThanOrEqual(1);
-      expect(cs.some((c) => c.mark)).toBe(false);
-      odd += n;
+      return {
+        people: cs.length,
+        names: new Set(cs.map((c) => c.card.name)).size,
+        odd: cs.filter((c) => c.card.rarity !== 'common').length,
+        marked: cs.some((c) => c.mark),
+      } as const;
     }
-    expect(odd).toBeGreaterThan(0);
-    expect(odd).toBeLessThan(12);
+
+    let firstSix: readonly ReturnType<typeof count>[];
+    beforeAll(() => { firstSix = Array.from({ length: 6 }, (_, i) => count(i + 1)); });
+
+    test('たまに・まれな生まれは、一つの画面に一人まで。二度目からは時々混ざる', () => {
+      let odd = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const screen = firstSix[seed - 1] ?? count(seed);
+        expect(screen.odd, `シード ${seed}`).toBeLessThanOrEqual(1);
+        expect(screen.marked, `シード ${seed}`).toBe(false);
+        odd += screen.odd;
+      }
+      expect(odd).toBeGreaterThan(0);
+      expect(odd).toBeLessThan(12);
+    });
+
+    test('候補どうしで名前が重ならない', () => {
+      for (const [i, screen] of firstSix.entries()) expect(screen.names, `シード ${i + 1}`).toBe(screen.people);
+    });
   });
 
   test('長く続いた世界（記録の一覧が上限まで埋まった）でも、候補を作ると世界は元のまま', () => {
@@ -306,13 +325,6 @@ describe('生まれの候補（§26 A）', () => {
     const n = g.persists;
     g.persist();
     expect(g.persists).toBe(n);
-  });
-
-  test('候補どうしで名前が重ならない', () => {
-    for (let seed = 1; seed <= 6; seed++) {
-      const cs = Birth.firstCandidates(waiting(seed));
-      expect(new Set(cs.map((c) => c.card.name)).size).toBe(cs.length);
-    }
   });
 
   test('死んだ後の「生まれを選ぶ誰か」の候補は、読み込み直しても同じ。選ぶと一生が続く', () => {

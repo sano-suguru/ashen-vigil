@@ -105,6 +105,9 @@ export type PieceBase = (typeof PIECE_BASES)[number];
  */
 export const PIECE_COUNTS: Record<PieceBase, readonly number[]> = { palisade: [1, 2, 4, 8], stonewall: [1, 2, 4, 8], fencestep: [1, 3], wallstair: [1, 2, 4] };
 
+/** 切る物の姿の数の上限（柵は、ふつう・継ぎはぎ・塞いだ山・冬の付け柵の四つ）。 */
+export const PIECE_LOOKS = 4;
+
 /** 切れの番号の表（切る数 n と、何番目の切れ p）。 */
 const PIECE_CODES: readonly (readonly [number, number])[] = [...new Set(Object.values(PIECE_COUNTS).flat())].filter((n) => n > 1).sort((a, b) => a - b)
   .flatMap((n) => Array.from({ length: n }, (_, p) => [n, p] as const));
@@ -116,7 +119,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   storehouse: 1,
   well: 1,
   farm: 5,
-  palisade: 3,
+  palisade: 4,
   palisade_gate: 3 + GATE_FRAMES * 2,
   stonewall: 3,
   stonewall_gate: 3 + GATE_FRAMES * 2,
@@ -169,7 +172,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   snag: 3,
   boulder: 3,
   // 柵・石壁・踏み台を長さの向きに切った一切れ（pieceVariant）。
-  wallpiece: PIECE_BASES.length * 3 * PIECE_CODES.length * 2,
+  wallpiece: PIECE_BASES.length * PIECE_LOOKS * PIECE_CODES.length * 2,
   cathedral: 1,
   citywall: 6,
   walltower: 2,
@@ -288,14 +291,14 @@ export function pieceSpan(w: number, n: number, p: number): [number, number] {
 export function pieceVariant(base: PieceBase, v: number, n: number, p: number, tight = false): number {
   const k = PIECE_CODES.findIndex(([a, b]) => a === n && b === p);
   if (k < 0) throw new Error(`切る数 ${n} の ${p} 番目の切れはない`);
-  return ((PIECE_BASES.indexOf(base) * 3 + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
+  return ((PIECE_BASES.indexOf(base) * PIECE_LOOKS + v) * PIECE_CODES.length + k) * 2 + (tight ? 1 : 0);
 }
 
 /** wallpiece の番号から、元の物・型・切る数・何番目の切れ・継ぎ目を重ねないか。 */
 export function pieceOf(code: number): { base: PieceBase; v: number; n: number; p: number; tight: boolean } {
   const all = MODEL_VARIANTS.wallpiece, c = ((Math.trunc(code) % all) + all) % all, k = c >> 1;
   const bv = Math.floor(k / PIECE_CODES.length), [n, p] = PIECE_CODES[k % PIECE_CODES.length];
-  return { base: PIECE_BASES[Math.floor(bv / 3)], v: bv % 3, n, p, tight: (c & 1) === 1 };
+  return { base: PIECE_BASES[Math.floor(bv / PIECE_LOOKS)], v: bv % PIECE_LOOKS, n, p, tight: (c & 1) === 1 };
 }
 
 /**
@@ -1953,8 +1956,12 @@ function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number,
   }
 }
 
-/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。v = 2 は破れ目を急ごしらえで塞いだ山（§36）。 */
+/**
+ * 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。v = 2 は破れ目を急ごしらえで塞いだ山（§36）。
+ * v = 3 は冬の付け柵（§55）：凍った水に打ち込んだ細い杭に、横木を二段縄で縛り、筋交いを渡しただけの軽い柵。
+ */
 function palisade(v = 0): VoxelModel {
+  if (v === 3) return iceFence();
   const m = new VoxelModel(32, 4, 15);
   const S = 501;
   for (let i = 0; i < 16; i++) {
@@ -1989,6 +1996,35 @@ function palisade(v = 0): VoxelModel {
       m.cyl(cx, 1.5, t - 1, t - 1, 0.7, (x, y, z) => jit(0xb09a7a, x, y, z, 0.05));
     }
     for (let x = 11; x <= 20; x++) { m.put(x, 0, 6, 0xb8a47a); m.put(x, 0, 10, 0xb8a47a); }
+  }
+  return m;
+}
+
+/** 冬の付け柵（柵の v = 3）。丸太の柵より低く隙間が多く、冬の間だけの物と見て分かる。 */
+function iceFence(): VoxelModel {
+  const m = new VoxelModel(32, 4, 15);
+  const S = 521;
+  // 細い杭：間を空けて、少しずつ傾きと高さを違える。根元は氷に埋まって白っぽい。
+  const posts = [1, 6.5, 12, 17.5, 23, 28.5, 31];
+  posts.forEach((px, i) => {
+    const top = 9 + Math.floor(hh(i, 0, S) * 3);
+    m.cyl(Math.min(31, px), 2, 0, top, 0.8, (x, y, z) => {
+      const c = jit(mix(pick(C.wood, x, y, z), pick(C.bark, x, y, z), 0.5), x, y, z, 0.08, S + i);
+      return z < 1 ? mix(c, 0xb8c4c8, 0.5) : c;
+    });
+  });
+  // 横木：二段。細い枝を縄で縛った物なので、少したわむ。
+  for (const z0 of [3, 7]) {
+    for (let x = 0; x < 32; x++) {
+      const sag = Math.round(Math.sin((x / 5.5) * Math.PI) * 0.4);
+      m.put(x, 2, z0 - Math.abs(sag), woodC(x, 2, z0, C.timber));
+    }
+    for (const px of posts) m.put(Math.min(31, Math.round(px)), 1, z0 + 1, shade(C.rope, 0.75));
+  }
+  // 筋交い：杭の間に一本おきに斜めの枝。
+  for (let i = 0; i + 1 < posts.length; i += 2) {
+    const a = posts[i], b = Math.min(31, posts[i + 1]);
+    for (let t = 0; t <= 1; t += 0.1) m.put(Math.round(a + (b - a) * t), 2, Math.round(2 + 6 * t), woodC(a, 2, 2, C.timber));
   }
   return m;
 }
