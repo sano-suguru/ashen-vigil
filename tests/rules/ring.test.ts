@@ -415,6 +415,23 @@ describe('冬の付け柵（設計書 §55）', () => {
     expect(g.gone.length).toBe(n);
   });
 
+    test('凍っている間に囲い足しが閉じても、立っている付け柵は新しい輪の付け柵として数える', () => {
+    const { g, s } = setup();
+    g.world.setRiverMode('icing');
+    finish(g, s);
+    g.world.setRiverMode('frozen');
+    for (const f of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(f);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeDefined();
+    for (let b = Village.plan(g, s, 'palisade'); b; b = Village.plan(g, s, 'palisade')) b.progress = 1;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBeUndefined();
+    expect(ice(g, s)).toHaveLength(2);
+    expect(Village.iceBreach(g, s)).toBe(false);
+    g.world.setRiverMode('normal');
+  });
+
     test('柵を立てていない村は、付け柵を立てない', () => {
     const { g, s } = setup();
     for (const b of g.bOf(s).filter((b) => isWall(b.type))) g.removeBuilding(b);

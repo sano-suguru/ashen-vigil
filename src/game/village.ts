@@ -943,10 +943,11 @@ export function growRing(g: Game, s: Settlement): void {
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     for (const b of g.bOf(s)) {
-      // 付け柵は、解けた時に取り払う（凍っている間に囲い足しが閉じても、冬の守りを外さない）。
-      if (!isWall(b.type) || b.winter || b.ring == null || wallLv(b, s) !== lv) continue;
+      if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
+      // 付け柵は、解けた時に取り払う（凍っている間に囲い足しが閉じても、冬の守りを外さない）。
+      if (b.winter) continue;
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
