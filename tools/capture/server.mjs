@@ -27,7 +27,14 @@ function expire() {
 
 async function reset() {
   await studio?.close();
-  studio = await Studio.open();
+  if (closing) throw new Error('撮影環境は終了中です');
+  const opened = await Studio.open();
+  // 起動の途中で停止が届いた場合も、あとから開いたブラウザと Vite を残さない。
+  if (closing) {
+    await opened.close();
+    throw new Error('起動中に撮影環境が終了しました');
+  }
+  studio = opened;
   last = await studio.run({ cmd: 'status' });
 }
 
@@ -98,10 +105,10 @@ try {
   await reset();
   busy = null;
   expire();
-  if (process.send) process.send(details());
+  if (process.connected) process.send(details());
   else console.error(JSON.stringify(details()));
 } catch (e) {
-  process.send?.({ success: false, error: e.message });
+  if (process.connected) process.send({ success: false, error: e.message });
   console.error(e);
   await stop();
   process.exitCode = 1;

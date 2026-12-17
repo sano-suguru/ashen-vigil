@@ -29,7 +29,7 @@ export function checkEvent(rt, name) {
   if (name != null && !rt.capabilities.events.includes(name)) throw new Error(`未知の出来事「${name}」です。 ${rt.capabilities.events.join(', ')}`);
 }
 
-export async function locate(rt, args) {
+export async function locate(rt, args, optional = false) {
   checkEvent(rt, args.event);
   const at = range(args.occurrence ?? 1, 'occurrence', 1, 10000, true);
   const match = async () => matchEvents(await rt.call('events'), args)[at - 1];
@@ -39,7 +39,7 @@ export async function locate(rt, args) {
     if (tick < ticks(scene.duration)) await rt.call('seek', ticks(scene.duration));
     found = await match();
   }
-  if (!found) throw new Error(`${args.event} が ${at} 回見つかりません。search で配置か入力を変えてください`);
+  if (!found && !optional) throw new Error(`${args.event} が ${at} 回見つかりません。search で配置か入力を変えてください`);
   return found;
 }
 
@@ -127,30 +127,43 @@ function compareList(recipe, args) {
 export async function compare(rt, args, places) {
   const start = performance.now();
   const recipe = await rt.call('recipe');
-  let tick = args.event ? (await locate(rt, args)).tick : args.time == null ? recipe.tick : ticks(args.time);
+  let tick = args.time == null ? recipe.tick : ticks(args.time);
   const list = places ?? compareList(recipe, args);
   range(list.length, '比較枚数', 1, 64, true);
   const output = options('compare', args, recipe.scene);
   const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
-    frames: [], files: [], candidates: [], timing: startTiming(), expect: args.expect ?? {} };
+    frames: [], files: [], candidates: [], omitted: [], timing: startTiming(), expect: args.expect ?? {} };
   await rt.configure(output);
-  let current = recipe.scene, base = recipe.camera;
+  let current = recipe.scene, base = recipe.camera, eventChecked = false;
   for (const [i, { scene, patch, place, keepCamera }] of list.entries()) {
     if (scene.preset === 'choose' || scene.preset === 'title') throw new Error('題字・継承画面は still で撮ってください');
     await rt.call('validate', scene, args.expect, patch);
     if (hash(scene) !== hash(current)) {
       const loaded = await rt.call('load', scene);
       base = keepCamera || hash(scene) === hash(recipe.scene) ? recipe.camera : loaded.camera;
-      if (args.event) tick = (await locate(rt, args)).tick;
+      eventChecked = false;
       current = scene;
+    }
+    if (args.event && !eventChecked) {
+      tick = (await locate(rt, args, true))?.tick;
+      eventChecked = true;
+      if (tick !== undefined) await rt.call('seek', 0);
+    }
+    if (tick === undefined) {
+      take.omitted.push({ index: i, scene: scene.name, reason: `${args.event} が指定の回数だけ発生しませんでした` });
+      continue;
     }
     await rt.call('setCamera', patch, false, base);
     const { data, meta } = await readFrame(rt, tick, output, take.timing);
-    const id = candidateId(take, i);
+    const id = candidateId(take, take.candidates.length);
     saveImage(take, id + '.png', data);
     take.frames.push({ ...meta, id });
     const events = (await rt.call('events')).filter(e => e.tick === tick);
     take.candidates.push({ id, place, recipe: await rt.call('recipe'), digest: await rt.call('digest'), events });
+  }
+  if (!take.frames.length) {
+    finishTake(take);
+    return { success: false, id: take.id, omitted: take.omitted, error: `どの候補にも ${args.event} がありません。search で条件を探してください` };
   }
   const stats = inspectMedia(take);
   for (const [i, c] of take.candidates.entries()) {
@@ -162,8 +175,8 @@ export async function compare(rt, args, places) {
   take.validation = evaluateComparison(take, stats);
   take.timing.totalMs = performance.now() - start;
   finishTake(take);
-  return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === tick) ? tick / HZ : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
-    manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved,
+  return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === take.frames[0].tick) ? take.frames[0].time : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
+    manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved, omitted: take.omitted,
     candidates: take.candidates.map(({ id, angle, place, height, brightness, visibleEnemies, heroVisible, validation, recipe: r }) =>
       ({ id, angle, place, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, light: r.scene.light, weather: r.scene.weather,
         ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };

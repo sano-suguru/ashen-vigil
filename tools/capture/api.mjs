@@ -226,8 +226,11 @@ export class Studio {
         cmd === 'benchmark' ? sceneOf('clash') : { name: 'world', duration: 5 };
       const scene = merge(base, args.set ?? {});
       if (args.seed != null) scene.seed = args.seed;
+      const previousBase = current && await rt.call('baseCamera');
       load = await rt.call('load', scene);
-      if (current && !Object.hasOwn(args.set ?? {}, 'camera') && hash(current.scene.camera ?? {}) !== hash(current.camera)) {
+      // 手動で変えた画角は基準の同じ場面だけで引き継ぎ、別の橋や尺に前の座標とキーを持ち込まない。
+      if (current && !Object.hasOwn(args.set ?? {}, 'camera') && current.scene.seed === scene.seed &&
+          hash(previousBase) === hash(load.camera) && hash(current.camera) !== hash(load.camera)) {
         await rt.call('setCamera', current.camera, true);
         load.camera = current.camera;
       }

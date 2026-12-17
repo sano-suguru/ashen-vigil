@@ -46,28 +46,34 @@ export async function status() {
 }
 
 export async function start() {
+  prepare();
+  const old = process.platform !== 'win32' && lstatSync(socket, { throwIfNoEntry: false });
   const state = await status();
   if (state.running) {
-    if (state.busy || (!state.stale && state.healthy)) return state;
+    if (state.busy) throw new Error(`${state.busy} を実行中です。status で終了を確認してください`);
+    if (!state.stale && state.healthy) return state;
     const stopped = await send({ cmd: 'stop' });
     if (!stopped.success) return stopped;
   }
-  if (state.staleSocket && process.platform !== 'win32' && lstatSync(socket).isSocket()) unlinkSync(socket);
+  if (state.staleSocket && old?.isSocket?.() && old.ino === lstatSync(socket, { throwIfNoEntry: false })?.ino) {
+    unlinkSync(socket);
+  }
   mkdirSync(out, { recursive: true });
   const log = join(out, 'session.log');
   const fd = openSync(log, 'a');
   try {
     return await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url))], {
-        cwd: root, detached: true, stdio: ['ignore', fd, fd, 'ipc'],
+        cwd: root, env: { ...process.env, CAPTURE_OUT: out }, detached: true, stdio: ['ignore', fd, fd, 'ipc'],
       });
       const timeout = setTimeout(() => {
         child.kill();
+        if (child.connected) child.disconnect();
         reject(new Error(`撮影環境の起動が終わりません。 ${log}`));
       }, 150000);
       child.once('message', result => {
         clearTimeout(timeout);
-        child.disconnect();
+        if (child.connected) child.disconnect();
         child.unref();
         resolve(result);
       });

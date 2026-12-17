@@ -19,7 +19,7 @@ interface Mark {
   point: StillPoint;
   spec: CameraSpec;
   pose: CameraState;
-  aspect: number;
+  picture: string;
   effects: ReturnType<CaptureDraw['save']>;
 }
 
@@ -133,6 +133,10 @@ export class Session {
     this.pose = applyCamera(game, this.renderer.cam, this.camera, state.tick / HZ, previous);
   }
 
+  baseCamera() { return this.current.state.stage.camera; }
+
+  private get picture() { return [innerWidth, innerHeight, this.renderer.fxLevel].join('/'); }
+
   recipe() {
     const { scene, state } = this.current;
     return { scene, camera: this.camera, tick: state.tick, time: state.tick / HZ };
@@ -142,7 +146,7 @@ export class Session {
     this.pause();
     const start = performance.now();
     const point = this.current.state.tick ? this.current.save() : this.origin!;
-    keep(this.marks, key, { origin: this.origin!, point, spec: this.camera, pose: this.pose, effects: this.draw.save(), aspect: innerWidth / innerHeight }, 4);
+    keep(this.marks, key, { origin: this.origin!, point, spec: this.camera, pose: this.pose, effects: this.draw.save(), picture: this.picture }, 4);
     return { ...this.recipe(), saveMs: performance.now() - start };
   }
 
@@ -153,7 +157,7 @@ export class Session {
     const start = performance.now();
     this.origin = mark.origin;
     this.install(Timeline.resume(mark.point), mark.spec, mark.pose, mark.effects);
-    if (mark.aspect !== innerWidth / innerHeight) this.reframe(mark.spec);
+    if (mark.picture !== this.picture) this.reframe(mark.spec);
     return { ...this.recipe(), restoreMs: performance.now() - start };
   }
 
@@ -208,7 +212,7 @@ export class Session {
     if (this.current.state.tick > tick) {
       // 途中の写しを使えるのは、同じ開始状態から同じカメラで進んだ場合だけ。
       const closest = [...this.marks.values()].filter(m => m.origin === this.origin && m.point.state.tick <= tick
-        && m.aspect === innerWidth / innerHeight && JSON.stringify(m.spec) === JSON.stringify(this.camera))
+        && m.picture === this.picture && JSON.stringify(m.spec) === JSON.stringify(this.camera))
         .sort((a, b) => b.point.state.tick - a.point.state.tick)[0];
       if (closest) this.install(Timeline.resume(closest.point), this.camera, closest.pose, closest.effects);
       else this.install(Timeline.resume(this.origin!), this.camera);
@@ -261,17 +265,15 @@ export class Session {
   configure(fx: FxLevel, hud: boolean) {
     this.pause();
     const cam = this.renderer.cam;
-    const aspect = cam.w / cam.h;
+    const changeFx = this.renderer.fxLevel !== fx;
     const resize = cam.w !== innerWidth || cam.h !== innerHeight;
     if (resize) { this.renderer.resize(); this.ui.resize(); this.renderer.uiScale = this.ui.scale; }
-    if (this.renderer.fxLevel !== fx) this.renderer.setFx(fx);
+    if (changeFx) this.renderer.setFx(fx);
     this.hud = hud;
     this.ui.photo = !hud;
     this.renderer.photo = !hud || this.timeline?.scene.preset === 'choose';
-    if (resize && this.timeline) {
-      if (aspect === innerWidth / innerHeight) this.view(this.pose);
-      else this.reframe(this.camera);
-    }
+    // 雨・雪や火の粉は解像度とエフェクト品質で数が変わる。同じ条件に以前の粒子を持ち込まない。
+    if ((resize || changeFx) && this.timeline) this.reframe(this.camera);
   }
 
   hideUi() {

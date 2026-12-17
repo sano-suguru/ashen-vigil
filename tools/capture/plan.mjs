@@ -74,19 +74,22 @@ export function schedule({ start, duration, end, fps, speed, every, stills }) {
   const count = Math.max(1, Math.round(duration * fps));
   const stop = rate.toSource(base + duration);
   range(stop, '終了時刻', start, MAX_TIME + 1e-8);
-  const frame = i => ticks(rate.toSource(base + i / fps));
+  const startTick = ticks(start), stopTick = ticks(stop);
+  // スロー時は四捨五入で次のカットの先頭まで写さない。
+  const sample = video => Math.min(ticks(rate.toSource(base + video)), Math.max(startTick, stopTick - 1));
+  const frame = i => sample(i / fps);
   let samples;
   if (every !== undefined) {
     range(every, 'every', 1 / HZ, MAX_TIME);
     const n = Math.ceil(duration / every - 1e-9);
     range(n, '比較枚数', 1, 100, true);
-    samples = Array.from({ length: n }, (_, i) => ticks(rate.toSource(base + i * every)));
+    samples = Array.from({ length: n }, (_, i) => sample(i * every));
   } else if (stills !== undefined) {
     range(stills, 'stills', 1, 100, true);
     samples = Array.from({ length: stills }, (_, i) => frame(Math.round((count - 1) * i / Math.max(1, stills - 1))));
   } else samples = Array.from({ length: count }, (_, i) => frame(i));
   // 表示区間は半開区間。最後のコマの後も終点まで進め、fps によらず同じ状態で比較できるようにする。
-  return { samples, startTick: ticks(start), stopTick: ticks(stop), duration: count / fps, fps };
+  return { samples, startTick, stopTick, duration: count / fps, fps };
 }
 
 export function matchEvents(events, { event, then, within = 2, minKills = 0, minCount = 0, abstract = false, setup = false }) {

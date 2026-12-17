@@ -90,15 +90,22 @@ def vignette():
     return (1 - 0.55 * np.clip((d - 0.55) / 0.45, 0, 1)).astype(np.float32)[..., None]
 
 
+def pixels(path):
+    with Image.open(path) as image:
+        if image.format != 'PNG' or image.size != (W, H):
+            raise ValueError(f'{path} は {W}×{H} の PNG でない。場面を撮り直す。')
+        return np.asarray(image.convert('RGB'), dtype=np.float32)
+
+
 def frame(shot, t, speed=1.0):
     """場面 shot の t 秒（撮った頭から）のコマ。範囲の外は端のコマ。"""
     files = _cache[shot]
     i = int(round(t * FPS * speed))
     i = max(0, min(len(files) - 1, i))
-    a = np.asarray(Image.open(files[i]).convert('RGB'), dtype=np.float32)
+    a = pixels(files[i])
     # 早送りは前のコマと重ねて、昼と夜の明滅をやわらげる。
     if shot == 'lapse' and i > 0:
-        a = a * 0.6 + np.asarray(Image.open(files[i - 1]).convert('RGB'), dtype=np.float32) * 0.4
+        a = a * 0.6 + pixels(files[i - 1]) * 0.4
     if _vignette is not None and shot != 'title':
         a *= _vignette
     return a
@@ -153,7 +160,7 @@ def main(version):
     dst = OUT / f'lychgate-trailer-{version}.mp4'
     tmp = dst.with_suffix('.part.mp4')
     ff = subprocess.Popen([
-        'ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+        'ffmpeg', '-v', 'error', '-xerror', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
         '-i', str(wav), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p',
         '-profile:v', 'high', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', str(tmp)], stdin=subprocess.PIPE)
     for k in range(n):

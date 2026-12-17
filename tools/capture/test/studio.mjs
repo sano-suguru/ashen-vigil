@@ -47,6 +47,7 @@ try {
   await cli(['validate', 'parry', '--set', '{"enemies":{"kinds":["typo"]}}'], false);
   const pending = cli(['load', 'parry']);
   await until(s => s.busy === 'load');
+  assert.match((await cli(['start'], false)).error, /実行中/);
   assert.match((await cli(['seek', '--time', '0'], false)).error, /実行中/);
   assert.equal((await pending).reuse, 'none');
   assert.equal((await cli(['status'])).pid, first.pid);
@@ -66,6 +67,9 @@ try {
   assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
 
   const one = await cli(['still', '--fresh']);
+  const mixed = await cli(['compare', '--event', 'parry', '--variants', '[{"clearEnemies":true,"enemies":null},{}]']);
+  assert.equal(mixed.omitted.length, 1);
+  assert.equal(mixed.candidates[0].id, mixed.id + '-01');
   const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
   assert.equal(many.candidates.length, 3);
   assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));
@@ -99,6 +103,13 @@ try {
   const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
     { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
   assert.deepEqual(step.results[3].found, step.results[5].found);
+  await cli(['load', 'holy']);
+  assert.equal((await cli(['edit', '--set', '{"duration":8}'])).camera.keys[0].time, 8);
+  await cli(['load', 'parry']);
+  await cli(['still', '--fx', 'low', '--fresh']);
+  await cli(['seek', '--time', String(mid.time)]);
+  const high = await cli(['still', '--fx', 'high', '--fresh']);
+  assert.deepEqual(readFileSync(high.output), readFileSync(one.output), '前に撮った画面効果で同じ静止画が変わる');
   const same = await cli(['still', 'parry', '--time', String(mid.time), '--fresh']);
   assert.equal(same.digest, one.digest);
   assert.deepEqual(readFileSync(same.output), readFileSync(one.output), '順序・解像度を替えても同じ場面で同じ静止画になる');

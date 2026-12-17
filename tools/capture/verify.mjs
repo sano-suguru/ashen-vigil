@@ -40,7 +40,8 @@ export function evaluate(take, stats) {
     const warn = reason => add(warnings, reason, i);
     if (!stat || !f.ready || f.loading) { error('描画が完了していません'); continue; }
     if (f.hud !== output.hud || (!choice && f.menu !== 'none') || (choice && f.menu === 'none')) error('HUD またはメニューが指定と異なります');
-    if (!card && (stat.max < 6 || stat.min > 250 || stat.contrast < 0.35)) error('全面がほぼ単色です。光と描画状態を確認してください');
+    const fading = card && f.time < 0.75;
+    if (stat.min > 250 || !fading && (stat.max < 6 || stat.contrast < 0.35)) error('全面がほぼ単色です。光と描画状態を確認してください');
     if (stat.mean < 19 && !card) warn('暗い画面です。松明・時刻・light を確認してください');
     if (stat.mean > 230) warn('明るい画面です。雪や光を確認してください');
     if (f.lost?.length) warn('追従先が画面から消えました。inspect で ID を確認してください');

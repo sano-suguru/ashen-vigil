@@ -189,13 +189,16 @@ export function prune({ ids, apply }) {
     }
     return { id, dir, files, key: take.key, bytes: files.reduce((n, f) => n + statSync(f).size, 0) };
   });
+  const warnings = [];
   if (apply) for (const { id, dir, files, key } of plans) {
     for (const file of files) unlinkSync(file);
     rmdirSync(dir);
     if (/^[0-9a-f]{64}$/.test(key)) {
       const entry = join(cache, key + '.json');
-      if (existsSync(entry) && json(entry).id === id) unlinkSync(entry);
+      // 破損した索引からは参照先を確認できない。別の試写の索引を消さず、残りの処理を続ける。
+      try { if (existsSync(entry) && json(entry).id === id) unlinkSync(entry); }
+      catch { warnings.push(`${id} の索引を確認できません。cache --clear で索引だけ外せます`); }
     }
   }
-  return { dryRun: !apply, previews: plans.map(({ id, bytes }) => ({ id, bytes })) };
+  return { dryRun: !apply, warnings, previews: plans.map(({ id, bytes }) => ({ id, bytes })) };
 }

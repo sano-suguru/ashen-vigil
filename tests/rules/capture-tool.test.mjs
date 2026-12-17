@@ -70,6 +70,14 @@ describe('撮影と探索の時刻', () => {
     expect(() => schedule({ start: 0, fps: 60, speed: 6, duration: 110 })).toThrow();
   });
 
+  it('遅い演出で次の区間の先頭を取り込まない', () => {
+    for (const fps of [15, 30, 60]) {
+      const plan = schedule({ start: 0, duration: 1, fps, speed: 0.25 });
+      expect(plan.stopTick).toBe(15);
+      expect(plan.samples.at(-1)).toBe(14);
+    }
+  });
+
   it('三枚の試写は動画の始め、中央、末尾。間隔と絶対時刻は別に指定できる', () => {
     const scene = { duration: 3 };
     expect(timings(0, scene, { stills: 3 }, 15, false).samples).toEqual([0, 88, 176]);
@@ -139,6 +147,14 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...base, expect: { minEnemies: 3, minHeight: 0.5, maxOffset: 0.05 } }, [stat]).errors).toHaveLength(3);
   });
 
+  it('題字はフェード中の黒を許し、ロゴが出る時刻の黒・白を失敗にする', () => {
+    const title = { ...base, recipe: { scene: { preset: 'title' } } };
+    const black = { ...stat, mean: 4, min: 4, max: 4, contrast: 0 };
+    expect(evaluate(title, [black]).ok).toBe(true);
+    expect(evaluate({ ...title, frames: [{ ...frame, time: 1 }] }, [black]).ok).toBe(false);
+    expect(evaluate(title, [{ ...black, mean: 255, min: 255, max: 255 }]).ok).toBe(false);
+  });
+
   it('静止と早すぎる回転を区別し、意図した静止は許可できる', () => {
     const frames = Array.from({ length: 16 }, (_, i) => ({ ...frame, tick: 4 * i, camera: { ...frame.camera, angle: i * 30 } }));
     const stats = frames.map(() => ({ ...stat, diff: 0 }));
@@ -184,10 +200,11 @@ it('保存先を分離し、キャッシュ破損・変更時は再利用しな�
     assert.equal(existsSync(p.dir), true);
     writeFileSync(join(p.dir, 'clip.mp4'), 'corrupt');
     assert.equal(cached(p.key), undefined);
+    writeFileSync(join(process.env.CAPTURE_OUT, 'cache', p.key + '.json'), '{');
     prune({ ids: [p.id], apply: true });
     assert.equal(existsSync(p.dir), false);
     assert.equal(cached(r.key).id, r.id);
-    assert.equal(cacheInfo({ clear: true }).removed, 1);
+    assert.equal(cacheInfo({ clear: true }).removed, 2);
     assert.equal(existsSync(join(r.dir, 'clip.mp4')), true);
   `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: path } });
   expect(r.stderr).toBe('');
