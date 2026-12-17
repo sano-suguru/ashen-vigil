@@ -102,6 +102,10 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 - `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。倒れ伏した姿と亡骸の見比べ（`view=fallen`。§45）もある。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
 - `shots:atmos` の負荷は、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
 
+## 告知の予告編（`tools/trailer/`）
+
+ゲームの画面から 15 秒の告知の動画を作る。使い方は `tools/trailer/README.md`。
+
 ## 開発時だけ使えるもの
 
 `npm run dev` のときだけ使える（公開版には含まれない）。スクショの道具もこれを使っている。

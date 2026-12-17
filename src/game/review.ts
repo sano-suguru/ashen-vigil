@@ -78,7 +78,7 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   if (m('escort') >= 3) out.push({ id: 'escort', text: `${m('escort')}人を別の集落へ導いた` });
   if (m('forged')) out.push({ id: 'forged', text: '自分の手で武具を打った' });
   if (m('peers')) out.push({ id: 'peers', text: '同じ季節に生まれた者と、旅の途中で出会った' });
-  if (r.greyDay != null && r.deathCause?.includes('老衰')) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳で天寿を全うした` });
+  if (r.greyDay != null && r.deathCause?.includes('老衰')) out.push({ id: 'old', text: `${Math.floor(r.age)}歳で天寿を全うした` });
   if (r.age < 15) out.push({ id: 'young', text: '大人になる前に、一生を終えた' });
   const { kids, grand } = descendants(g, r);
   if (kids.length + grand.length >= 6) out.push({ id: 'clan', text: `子と孫、あわせて${kids.length + grand.length}人に囲まれた` });

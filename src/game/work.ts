@@ -439,7 +439,7 @@ export function swearBlocker(g: Game, s: Settlement): string | null {
   if (s.fallen || !chapelStanding(g, s)) return '聖堂が壊れている';
   const why = Oath.swearerBlocker(g, r);
   if (why) return why;
-  if (Oath.swornCount(g, s) >= Oath.oathCap(g, s)) return `この聖堂には、もう騎士の空きがない（${Oath.oathCap(g, s)}人まで）`;
+  if (Oath.swornCount(g, s) >= Oath.oathCap(g, s)) return `この聖堂には、もう騎士が足りている（${Oath.oathCap(g, s)}人まで）`;
   if (g.night) return '誓いは昼にしか立てられない';
   return null;
 }

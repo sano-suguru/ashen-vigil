@@ -507,7 +507,7 @@ function farNight(g: Game, r: Resident, night: number): void {
   }
   if (r.exposedDay == null && rng.chance(WOLF.farExpose)) {
     r.exposedDay = g.clock.day;
-    g.addChronicle(`${s.name}の${r.name}が、夜明けに柵の外で泥と血にまみれて眠っているのを見つかった。`, 'bad');
+    g.addChronicle(`${s.name}の${r.name}が、夜明けに柵の外で泥と血にまみれて眠っているのが見つかった。`, 'bad');
   }
 }
 
