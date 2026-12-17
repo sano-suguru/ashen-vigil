@@ -1,6 +1,7 @@
 // 撮影の時刻は 1/60 秒の整数 tick。時計（昼夜）や Game.frame（止まり・死亡時に遅れる）とは別に持つ。
 import { advancePlay, playClock, STEP } from '../game/play-step';
 import type { Game } from '../game/game';
+import { advanceHud, type HudFrame } from '../ui/hud';
 import type { CaptureEvent } from '../game/capture-event';
 import { snapshot, restore, type Checkpoint } from './checkpoint';
 import { afterTick, beforeTick, lapseTick, stage, type Scene, type StageState } from './stage';
@@ -11,6 +12,7 @@ interface Playback {
   clock: ReturnType<typeof playClock>;
   stage: StageState;
   events: Moment[];
+  hud: HudFrame;
 }
 
 export interface StillPoint { world: Checkpoint; state: Playback; scene: Scene }
@@ -39,7 +41,8 @@ export class Timeline {
       if (!this.state) moment.setup = true;
       events.push(moment);
     };
-    this.state = saved ?? { tick: 0, stage: stage(game, this.scene), clock: playClock(), events };
+    this.state = saved ?? { tick: 0, stage: stage(game, this.scene), clock: playClock(), events, hud: advanceHud(game, 0) };
+    game.toasts.length = game.newLog.length = 0;
     game.sfx.length = game.music.length = 0;
   }
 
@@ -63,6 +66,8 @@ export class Timeline {
       afterTick(g, s.stage, s.events, eventIndex);
       g.lifeOverT = g.lifeOver ? g.lifeOverT + STEP : 0;
     }
+    advanceHud(g, STEP, s.hud);
+    g.toasts.length = g.newLog.length = 0;
     // 撮影用のページには AudioEngine がいない。通常のフレームの終わりと同じように空にする。
     g.sfx.length = g.music.length = 0;
   }

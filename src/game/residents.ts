@@ -3346,9 +3346,10 @@ const SITE_NEAR = 60;
  * r が死ぬ。foe は、夜の敵（屍者・死霊・獣など）に殺されたか（集落が夜襲で人を失ったと数える。感染・老い・飢えで夜に死んでも数えない：
  * 襲撃の和らぎと、騎士の誓いの判定に効く）。numeric は、数字の決まり（数字の夜襲・死霊の分など）で死んだか（その集落で死んだものと
  * する。数字で進む集落の住民の位置は、一人ずつ動いていた頃のままなので測らない。数字の決まりは夜明けに決まるので、人を失った日は
- * 呼ぶ側が覚え、ここで効くのは死霊に奪われた数）。
+ * 呼ぶ側が覚え、ここで効くのは死霊に奪われた数）。祭壇への挑戦は集落の遠近と斬り合いの有無が一致しないので、
+ * 夜襲の決まりとは別に、撮影で数字の結果とするかを呼ぶ側から渡す。
  */
-export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false): void {
+export function die(g: Game, r: Resident, cause: string, infected = false, foe = false, numeric = false, captureAbstract?: boolean): void {
   if (!r.alive) return;
   // 一人ずつ動かす夜に獣に人を奪われた集落も、主人公が離れた後の夜（数字の夜）に獣を待ち構える。倒れ伏したまま息絶えた人も数える。
   if (!numeric && cause.startsWith('獣に裂かれた')) { const st = sOf(g, r); if (st) Werewolf.noteWolfLoss(st, g.clock.day); }
@@ -3419,7 +3420,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
   else if (import.meta.env?.DEV && g.onCapture) {
     // 飢えや老衰は遠くの集落でも同じ die を通る。止まっている住民の最後の座標を撮影場所にしない。
-    const abstract = numeric || (!!s && !r.trip && (!g.detailed.has(s.id) || (r.role != null && !Holy.live(g, r))));
+    const abstract = captureAbstract ?? (numeric || (!!s && !r.trip && (!g.detailed.has(s.id) || (r.role != null && !Holy.live(g, r)))));
     const at = abstract && s ? s : r;
     g.onCapture({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract });
   }

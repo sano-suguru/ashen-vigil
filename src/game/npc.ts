@@ -101,13 +101,13 @@ export function residentOf(g: Game, n: NpcKnight): Resident | undefined {
 }
 
 /** 騎士が死ぬ（体が倒れ、住民の一生も終わる。亡骸は倒れた所に）。foe は、夜の敵に討たれたか（集落が夜に人を失ったと数える）。 */
-export function fall(g: Game, n: NpcKnight, cause: string, text?: string, foe = false): void {
+export function fall(g: Game, n: NpcKnight, cause: string, text?: string, foe = false, captureAbstract?: boolean): void {
   if (n.gone) return;
   const s = g.settlement(n.sid);
   if (text) g.report(s, text, 'death', true);
   g.markYear(4, `騎士${n.name}が倒れた`);
   const r = residentOf(g, n);
-  if (r && r.alive) Residents.die(g, r, cause, false, foe);
+  if (r && r.alive) Residents.die(g, r, cause, false, foe, false, captureAbstract);
   n.gone = n.dead = true;
   n.action = 'down';
   n.duel = undefined;
@@ -135,7 +135,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie', from?
   if (n.hp <= 0) {
     g.play('knight_down', n.x, n.y, 0.8);
     const s = g.settlement(n.sid);
-    fall(g, n, by === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, n.x, n.y)) : DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true);
+    fall(g, n, by === 'sourcelord' ? lordDeathText(g, lordSiteNear(g, n.x, n.y)) : DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`, true, false);
   }
 }
 
@@ -221,6 +221,11 @@ function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
   return Miasma.npcPower(g, s, n.gear, n);
 }
 
+/** 見張りの挑戦と騎士への同行は、どちらも数字で決まる。 */
+function watchFell(g: Game, w: Resident, cause: string): void {
+  Residents.die(g, w, cause, false, false, false, true);
+}
+
 /** 祭壇の主との戦いを数字で決める。勝てば主を討ち、骸をその場で火に送る。負ければ半ば（LOSS_DEATH）は斃れ、残りは深手を負って戻る（§29）。 */
 function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
   n.assault = undefined;
@@ -229,7 +234,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   // 連れていった見張りは、負ければ 4 人に 1 人、勝っても 20 人に 1 人が戻らない。
   for (const w of escort) {
     practice(g, w, 'fight', 120);
-    if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `騎士${n.name}と${st.name}の主に挑み、斃れた`);
+    if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `騎士${n.name}と${st.name}の主に挑み、斃れた`);
   }
   const r = residentOf(g, n);
   if (r) practice(g, r, 'fight', 200);
@@ -245,7 +250,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
 export function lostAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
   const lord = lordName(g, st);
   if (g.rng.chance(LOSS_DEATH)) {
-    fall(g, n, `${st.name}の${lord}に挑み、斃れた`, `${s.name}の騎士${n.name}は、${st.name}の${lord}に挑み、斃れた。`);
+    fall(g, n, `${st.name}の${lord}に挑み、斃れた`, `${s.name}の騎士${n.name}は、${st.name}の${lord}に挑み、斃れた。`, false, true);
   } else {
     g.report(s, `${s.name}の騎士${n.name}は、${st.name}の${lord}に敗れ、深手を負って戻った。`, 'bad', true);
     n.hp = Math.round(n.maxHp * 0.2);
@@ -282,14 +287,14 @@ export function watchAssault(g: Game): void {
     const win = Miasma.assaultWins(g, power, st);
     for (const w of others) {
       practice(g, w, 'fight', 120);
-      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の主に挑み、斃れた`);
+      if (g.rng.chance(win ? 0.05 : 0.25)) watchFell(g, w, `見張りの${lead.name}と${st.name}の主に挑み、斃れた`);
     }
     practice(g, lead, 'fight', 200);
     if (win) {
       Miasma.lordFellAndSent(g, st, lead.name, lead.id, true);
       g.note(lead, `見張りを率いて、${Miasma.sourceTitle(st)}を${Miasma.quell(st).did}。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
-      Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
+      watchFell(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
     } else {
       g.report(s, `${s.name}の見張り${lead.name}は、${st.name}の${lord}に敗れ、深手を負って戻った。`, 'bad', true);
       lead.hp = 30;

@@ -76,6 +76,12 @@ export class Session {
     if (scene.resumeVillage && (!world || world.pendingVillage)) return key;
   }
 
+  // 書き込みに失敗した時だけ写しを預かり直し、次の load で同じ村を渡す。
+  retryVillage(key: string, data: string) {
+    const world = this.worlds.get(key);
+    if (world) world.pendingVillage = data;
+  }
+
   load(scene: Scene, saved?: string) {
     this.pause();
     validateScene(scene);
@@ -371,7 +377,7 @@ export class Session {
         if (ui.mode === 'none') ui.successorList(game, () => {}, () => {}, null);
       } else {
         ui.camAngle = renderer.cam.angle;
-        ui.update(game, 0);
+        ui.update(game, 0, state.hud);
       }
     }
     this.ready = result.ready;
@@ -382,6 +388,7 @@ export class Session {
       chunksBaked: result.chunksBaked, modelsBaked: result.modelsBaked,
       meta: { ...info, tick, time: tick / HZ, frame: game.frame, day: game.clock.day, clock: t, displayTime, weather: game.weather,
         ready: this.ready, menu: ui.mode, hud: getComputedStyle(ui.root).visibility !== 'hidden',
+        hudText: this.hud && scene.preset !== 'choose' ? ui.root.querySelector('.hud-top')?.textContent : undefined,
         lost: this.pose.lost, clamped: this.pose.clamped, loading: !!document.querySelector('#loading') } };
   }
 }

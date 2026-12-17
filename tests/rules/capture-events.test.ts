@@ -1,12 +1,13 @@
 // 撮影の出来事は、操作を試みた時と結果の決まった時を分ける。
 import { describe, expect, test } from 'vitest';
-import { addAdults, fencedOf, idle, jumpToDusk, newGame, noRaids, run, teleport } from '../helpers/game';
+import { addAdults, campOf, fencedOf, idle, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 import type { Game } from '../../src/game/game';
 import type { CaptureEvent } from '../../src/game/capture-event';
 import * as Body from '../../src/game/body';
 import * as Downed from '../../src/game/downed';
 import * as Funeral from '../../src/game/funeral';
 import * as Life from '../../src/game/life';
+import * as Npc from '../../src/game/npc';
 import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
 import * as Places from '../../src/game/settlement';
@@ -196,6 +197,48 @@ describe('撮影中の戦い', () => {
 });
 
 describe('撮影中の暮らし', () => {
+  test.each([true, false])('祭壇での騎士の死は、集落の遠さより実際に斬り合ったかで区別する（斬り合い %s）', (duel) => {
+    const g = newGame(), s = fencedOf(g), n = knightOf(g, s)!;
+    Npc.residentOf(g, n)!.skills!.fight = 100;
+    n.gear = { sword: 3, armor: 3, shield: 2 };
+    const st = Npc.knightTarget(g, n, s)!;
+    n.x = st.sourceX; n.y = st.sourceY;
+    const log = observe(g);
+    if (duel) {
+      g.detailed.delete(s.id);
+      g.body.x = n.x + 20; g.body.y = n.y;
+      n.duel = st.id;
+      Npc.hurtNpc(g, n, 9999, 'sourcelord');
+    } else {
+      g.detailed.add(s.id);
+      g.rng.chance = () => true;
+      Npc.lostAssault(g, n, s, st);
+    }
+    const at = duel ? n : s;
+    expect(log.find(e => e.type === 'residentDeath' && e.actor === n.rid)).toMatchObject({
+      sid: s.id, x: at.x, y: at.y, abstract: !duel,
+    });
+  });
+
+  test('近くの集落の見張りが数字で祭壇に挑んだ時も、村に立つ本人の位置を記録しない', () => {
+    const g = newGame(), s = campOf(g);
+    g.detailed.add(s.id);
+    g.body.x = s.x; g.body.y = s.y;
+    addAdults(g, s, 8);
+    for (let i = 0; i < 2; i++) g.makeResident(s.id, 'm', 30, 'watchman', 'founder', s.x, s.y + 40);
+    g.residentsChanged();
+    for (const w of g.rOf(s).filter(r => r.job === 'watchman')) {
+      w.skills = { ...w.skills, fight: 100 }; w.hp = 100;
+    }
+    const escort = Npc.watchPlan(g, s)!.others[0];
+    const log = observe(g);
+    g.rng.chance = p => p <= 0.25; // 見張りが出立して敗れ、同行者が倒れる。
+    Npc.watchAssault(g);
+    expect(log.find(e => e.type === 'residentDeath' && e.actor === escort.id)).toMatchObject({
+      sid: s.id, x: s.x, y: s.y, abstract: true,
+    });
+  });
+
   test('遠くの住民の餓死は、目の前の出来事と区別して集落の座標で記録する', () => {
     const g = newGame();
     const s = g.settlements.find(o => !o.holy && !o.fallen && !g.detailed.has(o.id) && g.rOf(o).length > 1)!;

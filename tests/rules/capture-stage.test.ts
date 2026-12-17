@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { newGame } from '../helpers/game';
+import { placeResidents } from '../../src/capture/actors';
 import { beforeTick, validateScene, type Scene } from '../../src/capture/stage';
 import { Timeline } from '../../src/capture/timeline';
 import { sceneChoices } from '../../src/capture/scene';
 import { seasonOf } from '../../src/game/time';
 import { isGate } from '../../src/game/buildings';
 import { passableNow } from '../../src/game/gate';
+import * as Holy from '../../src/game/holy';
 import { heroAloft } from '../../src/game/watch';
 import { ringSegs } from '../../src/game/ring';
 import { standPoint } from '../../src/game/residents';
@@ -24,6 +26,28 @@ function advance(t: Timeline, tick: number) {
 }
 
 describe('撮影用の場面', () => {
+  test('HUD の通知と体力の残像を描画なしで進め、保存したコマから同じ速さで消す', () => {
+    const t = new Timeline(newGame(), { name: '通知', duration: 5, clearEnemies: true });
+    const g = t.game;
+    g.body.hp = g.body.maxHp / 2;
+    g.toasts.push('最初', 'あと');
+    for (let i = 1; i <= 6; i++) g.newLog.push({ day: 1, time: '朝', text: String(i), kind: 'info' });
+    t.step();
+    expect(g.toasts).toHaveLength(0);
+    expect(g.newLog).toHaveLength(0);
+    expect(t.state.hud.lines.map(e => e.text)).toEqual(['3', '4', '5', '6']);
+    expect(t.state.hud.toast).toBe('あと');
+    const saved = t.save();
+    advance(t, 60);
+    expect(t.state.hud.ghostHp).toBeCloseTo(0.6);
+    const again = Timeline.resume(saved);
+    advance(again, 60);
+    expect(again.state.hud).toEqual(t.state.hud);
+    advance(again, 240);
+    expect(again.state.hud.toastT).toBe(0);
+    expect(again.state.hud.ghostHp).toBeCloseTo(0.5);
+  });
+
   test('保存した条件は場面名だけで見つかり、未知のキーや不正な入力を読み飛ばさない', () => {
     for (const name of ['parry', 'combo', 'winter-raid', 'emerge', 'horde', 'holy', 'gallows', 'village', 'funeral',
       'siege', 'clash', 'archer', 'death', 'choose', 'grave', 'lapse', 'title']) expect(scene(name).name).toBe(name);
@@ -332,6 +356,27 @@ describe('撮影時の配置と所属', () => {
     expect(dogs[0].pack).toBeDefined();
     expect(dogs.every(u => u.pack === dogs[0].pack && u.packN === 3)).toBe(true);
     expect(new Set(dogs.map(u => u.slot)).size).toBe(3);
+  });
+
+  test('聖都で歩かせる人は動いている区画から選び、遠い区画の人は家から出さない', () => {
+    const g = newGame(), s = Holy.holyOf(g)!;
+    new Timeline(g, { ...scene('holy'), settlement: s.id });
+    const residents = g.rOf(s).filter(r => r.role != null && r.job !== 'knight');
+    const near = residents.find(r => Holy.live(g, r))!;
+    const far = residents.find(r => !Holy.live(g, r))!;
+    const walk = (id: number) => placeResidents(g, s, [{ id, walkTo: [g.body.x + 30, g.body.y] }]);
+    expect(() => walk(far.id)).toThrow(/区画/);
+    expect(far.inside).not.toBeNull();
+    walk(near.id);
+    expect(near.task?.kind).toBe('wander');
+    expect(near.inside).toBeNull();
+  });
+
+  test('収穫を運んでいる住民は荷物を持ったまま別の仕事に移せない', () => {
+    const g = newGame();
+    const r = g.rOf(g.home).find(r => r.job === 'farmer' && r.id !== g.heroRid)!;
+    r.carrying = { res: 'food', amt: 5 };
+    expect(() => placeResidents(g, g.home, [{ id: r.id, work: 'pray' }])).toThrow(/運搬/);
   });
 
   test('人狼を取り除くと元の住民が戻る', () => {

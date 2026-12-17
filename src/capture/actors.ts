@@ -10,6 +10,7 @@ import { seasonOf } from '../game/time';
 import { BOW_DRAW } from '../game/beat';
 import { WORLD_H, WORLD_W } from '../game/constants';
 import { STEP } from '../game/play-step';
+import * as Holy from '../game/holy';
 import * as R from '../game/residents';
 import * as U from '../game/undead';
 import * as Watch from '../game/watch';
@@ -57,6 +58,11 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
       const y = (o.y ?? g.body.y) + (o.dy ?? 0);
       const r = o.job ? g.makeResident(s.id, i % 2 ? 'm' : 'f', 25 + i % 14, o.job, 'founder', x, y) : g.resident(o.id!);
       if (!r || r.sid !== s.id) throw new MissingSubject(`集落 ${s.id} に resident:${o.id} がいません。`);
+      // 聖都で住民が動くかどうかは、現在地を変えても、その人の家のある区画で決まる。
+      if (r.role != null && !Holy.live(g, r)) {
+        throw new Error(`resident:${r.id} の住む区画は今は動いていません。主人公をその区画に近づけるか、近くに住む人を選んでください。`);
+      }
+      if (r.carrying) throw new Error(`resident:${r.id} は荷物を運搬中です。別の住民を選んでください。`);
       moveResident(g, r, x, y);
       if (o.facing != null) r.heading = o.facing * DEG;
       if (o.walkTo) R.setTask(g, r, 'wander', ...o.walkTo);
