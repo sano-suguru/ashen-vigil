@@ -20,7 +20,8 @@ import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
-import { buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
+import { setMap } from './png';
+import { MapPixels, buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
@@ -152,7 +153,9 @@ export class UI {
   private carry: HTMLElement;
   private who: HTMLElement;
   private logBox: HTMLElement;
-  private mini: HTMLCanvasElement;
+  private mini: HTMLElement;
+  // style.css の .map-area と同じ大きさ。高さは自分の集落の柵の輪が収まるまで取る。
+  private miniPixels = new MapPixels(180, 106);
   private miniBase: Ground | null = null;
   /** カメラの向き（ラジアン。main.ts が毎フレーム渡す）。ミニマップに画面の上の向きを出すのに使う。 */
   camAngle = 0;
@@ -219,7 +222,7 @@ export class UI {
   musicVolume = 0.7;
   scale = 2;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private showMap: (img: ImageData, box: DOMRect) => void) {
     installPixelArt();
     this.root = el('div', 'ui');
     parent.appendChild(this.root);
@@ -256,11 +259,7 @@ export class UI {
     this.root.appendChild(this.logBox);
 
     const miniWrap = el('div', 'minimap iron');
-    this.mini = el('canvas');
-    // 表示の大きさ（style.css の .minimap canvas）と同じ画素数にして、拡大率の整数倍で描く（1 画素の印が抜けたり太ったりしないように）。
-    // 幅は上の欄が一段に収まる 180 のまま、高さだけ自分の集落の柵の輪が収まるまで取る。
-    this.mini.width = 180;
-    this.mini.height = 106;
+    this.mini = el('div', 'map-area');
     miniWrap.appendChild(this.mini);
     this.root.appendChild(miniWrap);
 
@@ -309,6 +308,8 @@ export class UI {
   // ---- 毎フレーム ----
 
   update(g: Game, dt: number): void {
+    // 枠の位置は、ほかの表示を書き換える前に読む。
+    this.drawMinimap(g);
     // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。
     this.root.classList.toggle('over', !!g.lifeOver);
     this.hudT -= dt;
@@ -403,7 +404,6 @@ export class UI {
     const restText = g.body.inside === PROWLING ? '……' : this.mode === 'none' ? '休んでいる……　F：起きる' : '休んでいる……';
     if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
-    this.drawMinimap(g);
   }
 
   /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公（§30）が外にいれば、なし。 */
@@ -489,7 +489,10 @@ export class UI {
       if (later) later(make, { timeout: 3000 });
       else setTimeout(make, 1000);
     }
-    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked, this.camAngle);
+    const box = this.mini.getBoundingClientRect();
+    if (!box.width || getComputedStyle(this.mini).visibility === 'hidden') return;
+    drawMinimap(this.miniPixels, g, this.miniBase, this.tracked, this.camAngle);
+    this.showMap(this.miniPixels.image, box);
   }
 
   // ---- 窓 ----
@@ -881,11 +884,13 @@ export class UI {
     this.notebookPage = 'map';
     const p = this.openPanel('notebook');
     p.appendChild(el('h2', '', '住民手帳　― 地図'));
-    const c = el('canvas', 'nb-map');
+    const c = el('img', 'nb-map');
     c.width = 560;
     c.height = 280;
     if (!this.miniBase) this.miniBase = buildGround(g);
-    drawFullMap(c.getContext('2d')!, g, this.miniBase, this.tracked);
+    const map = new MapPixels(c.width, c.height);
+    drawFullMap(map, g, this.miniBase, this.tracked);
+    setMap(c, map.image);
     p.appendChild(c);
     p.appendChild(el('div', 'small', '歩いた所だけが描かれている。遠くまで歩くほど、地図は広がっていく。'));
     p.appendChild(this.optionList([{ label: '古い記録のページへ', action: () => this.lore(g) }, { label: '住民のページへ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));

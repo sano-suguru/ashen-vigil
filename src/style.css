@@ -169,9 +169,9 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .log-line.death .lx { color: var(--blood); }
 
 /* ---- ミニマップ ---- */
-.minimap { position: absolute; top: calc(var(--s) * 4px); right: calc(var(--s) * 4px); }
+.minimap { background: none; position: absolute; top: calc(var(--s) * 4px); right: calc(var(--s) * 4px); }
 .panel .nb-map { display: block; width: calc(var(--s) * 560px); height: calc(var(--s) * 280px); margin: 0 auto calc(var(--s) * 4px); image-rendering: pixelated; }
-.minimap canvas { display: block; width: calc(var(--s) * 180px); height: calc(var(--s) * 106px); image-rendering: pixelated; }
+.minimap .map-area { display: block; width: calc(var(--s) * 180px); height: calc(var(--s) * 106px); image-rendering: pixelated; }
 
 /* ---- 演出 ---- */
 .banner {
@@ -262,7 +262,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .title { text-align: center; font-size: calc(var(--fs) * 2) !important; line-height: calc(var(--lh) * 2); color: #eadcbc !important;
   letter-spacing: calc(var(--s) * 8px); text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #050405; }
 .logo { display: flex; justify-content: center; min-height: calc(var(--s) * 64px); }
-.logo canvas { image-rendering: pixelated; }
+.logo img { image-rendering: pixelated; }
 .subtitle { text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
 .story { padding: calc(var(--s) * 3px) calc(var(--s) * 5px); }
 .story p { margin: 0 0 calc(var(--s) * 3px); }

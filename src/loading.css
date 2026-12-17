@@ -56,7 +56,7 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 .loading-logo { width: calc(var(--lu) * 240); height: calc(var(--lu) * 64); }
 .loading-logo .logo { display: block; width: 100%; height: 100%; min-height: 0; }
 /* 絵は UI の拡大率で大きさを決めて描かれるので、ここでは起動の画面の拡大率に合わせ直す。 */
-.loading-logo canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; animation: loading-in 0.8s ease-out both; }
+.loading-logo img { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; animation: loading-in 0.8s ease-out both; }
 .loading-sub { color: #8a8478; margin-top: calc(var(--lu) * 4); white-space: nowrap; }
 
 /*
@@ -68,7 +68,7 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
   width: calc(var(--lu) * 384); max-width: 100%; aspect-ratio: 2 / 1;
   margin-top: calc(var(--lu) * 12);
 }
-.loading-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.loading-map img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .loading-map-pan {
   position: absolute; left: 0; top: 0; width: 150%; height: 150%;
   transform: translate(calc(var(--mx, 32) / 192 * -100%), calc(var(--my, 16) / 96 * -100%));
@@ -130,13 +130,13 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 /* 閉じる：下地が透けて下の画面が見え、題名と添え書きは遊び方の画面の題名の所へ動いて重なる（src/loading.ts の finish）。 */
 .loading.leaving { background-color: transparent; transition: background-color 0.7s ease-in; pointer-events: none; }
 .loading.leaving .loading-map, .loading.leaving .loading-lines, .loading.leaving .loading-bar { opacity: 0; transition: opacity 0.35s ease-in; }
-.loading.leaving .loading-logo canvas, .loading.leaving .loading-sub { transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+.loading.leaving .loading-logo img, .loading.leaving .loading-sub { transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
 
 @keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading, .loading-fill, .loading-map-pan, .loading-map canvas { transition: none !important; }
-  .loading-line, .loading-logo canvas, .loading:not(.going) .loading-bar, .loading-map canvas { animation: none !important; }
+  .loading, .loading-fill, .loading-map-pan, .loading-map img { transition: none !important; }
+  .loading-line, .loading-logo img, .loading:not(.going) .loading-bar, .loading-map img { animation: none !important; }
   .loading-line.flow, .loading-line.leave { display: none; }
   .loading-line.flow:last-of-type { display: block; }
 }

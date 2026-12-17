@@ -273,6 +273,16 @@ export function fogOffsets(time: number, camX: number, camY: number): { oG01: nu
 }
 
 const FS: Record<string, string> = {
+  fade: `precision highp float;
+    in vec2 uv; out vec4 color;
+    uniform vec2 res;
+    uniform vec4 radii;
+    void main() {
+      float t = clamp((length((uv - .5) * res) - radii.x) / (radii.y - radii.x), 0., 1.);
+      vec4 a = vec4(8., 2., 2., 0.), b = vec4(18., 3., 3., radii.z), c = vec4(6., 1., 1., radii.w);
+      vec4 v = t < .6 ? mix(a, b, t / .6) : mix(b, c, (t - .6) / .4);
+      color = vec4(v.rgb * v.a / 255., v.a);
+    }`,
   lamps: `precision highp float;
     in vec2 uv; out vec4 color;
     uniform highp sampler2D lights, sheen;
@@ -584,8 +594,7 @@ export class Post {
   /** GPU の名前（負荷の記録に添える。src/perf）。 */
   readonly gpu: string;
 
-  static create(): Post {
-    const cv = document.createElement('canvas');
+  static create(cv = document.createElement('canvas')): Post {
     const gl = cv.getContext('webgl2', { antialias: false, alpha: true, depth: true, premultipliedAlpha: true });
     if (!gl) throw new Error('Lychgate の描画には WebGL2 が必要です。');
     return new Post(cv, gl);
@@ -727,6 +736,18 @@ export class Post {
       else gl.uniform3fv(l, v);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /** 倒れた時の闇。仕上げの後に画面全体へ重ね、文字はこの後に描く。 */
+  fade(inner: number, outer: number, middleAlpha: number, edgeAlpha: number): void {
+    const gl = this.gl;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.vao);
+    this.pass('fade', null, {}, { res: [this.canvas.width, this.canvas.height], radii: [inner, outer, middleAlpha, edgeAlpha] });
+    gl.disable(gl.BLEND);
   }
 
   render(p: PostParams, mark?: (name: string) => void): void {
