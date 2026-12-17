@@ -98,7 +98,10 @@ export class Runtime {
       try {
         if (cache.write(villageData)) result.villageStored = true;
         else result.villageWarning = '村の写しが8 MiBを超えたためメモリだけで使います';
-      } catch (error) { result.villageWarning = '村の写しを残せません。' + error.message; }
+      } catch (error) {
+        await this.#invoke('retryVillage', [key, villageData]);
+        result.villageWarning = '村の写しを残せません。' + error.message;
+      }
     }
     return result;
   }
@@ -109,7 +112,7 @@ export class Runtime {
       // Playwright は例外に付けた属性を転送しない。被写体がない場合だけを区別する。
       try { return window.__av.capture[name](...args); }
       catch (error) {
-        if (error?.missingSubject && (name === 'load' || name === 'setCamera')) return { missingSubject: error.message };
+        if (error?.missingSubject && ['load', 'setCamera', 'seek', 'frame'].includes(name)) return { missingSubject: error.message };
         throw error;
       }
     }, [name, args]);

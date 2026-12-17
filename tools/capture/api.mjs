@@ -223,7 +223,7 @@ export class Studio {
       return { ...result, sourceChanged, same: result.digest === take.digest };
     }
     let load;
-    const source = args.scene ?? args.scenes?.[0];
+    const source = args.scene;
     const auto = source == null && cmd !== 'edit' && (args.seed != null || args.set || ['survey', 'benchmark'].includes(cmd))
       && !(await rt.call('info')).scene;
     if (source != null || args.seed != null || args.set || cmd === 'load' || auto) {
@@ -236,6 +236,7 @@ export class Studio {
       load = await loadVariant(rt, scene, args.set, current, previousBase);
       if (cmd === 'load' || cmd === 'edit') return load;
     }
+    if (cmd === 'compare') return compare(rt, args);
     const recipe = await rt.call('recipe');
     if (cmd === 'camera') return rt.call('setCamera', cameraArgs(args));
     if (cmd === 'seek') return rt.call('seek', ticks(range(args.time, 'time', 0, 600)));
@@ -249,7 +250,6 @@ export class Studio {
     if (cmd === 'survey' && !args.seeds && !args.thumbnails) return survey(rt, args);
     if (cmd === 'search') return bookmark(rt, () => search(rt, args));
     if (cmd === 'survey') return bookmark(rt, () => survey(rt, args));
-    if (cmd === 'compare') return bookmark(rt, () => compare(rt, args));
     if (['still', 'preview', 'render', 'frames'].includes(cmd)) {
       const patch = cameraArgs(args);
       const moved = Object.keys(patch).length > 0;

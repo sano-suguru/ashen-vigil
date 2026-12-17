@@ -185,8 +185,10 @@ export function prune({ ids, apply }) {
     }
     const take = readTake(id);
     const files = [...take.files.map(f => mediaPath(dir, f.name)), join(dir, 'manifest.json')];
-    if (files.length !== readdirSync(dir).length || files.some(f => !lstatSync(f).isFile())) {
-      throw new Error(`${id} に未登録のファイルか欠落があります。出力先を確認してください`);
+    const names = new Set(files.map(f => basename(f)));
+    const entries = readdirSync(dir, { withFileTypes: true });
+    if (names.size !== files.length || entries.length !== names.size || entries.some(f => !f.isFile() || !names.has(f.name))) {
+      throw new Error(`${id} にファイル名の重複・未登録・欠落があります。出力先を確認してください`);
     }
     return { id, dir, files, key: take.key, bytes: files.reduce((n, f) => n + statSync(f).size, 0) };
   });
@@ -227,10 +229,18 @@ export function history({ kind, scene, limit = 12, offset = 0 } = {}) {
     try {
       const m = saved ? json(file) : readTake(key);
       if (saved && (m.version !== version || !m.recipe?.scene?.name)) throw new Error('保存点の版か条件が不明です');
-      const name = m.recipe?.scene?.name;
-      const others = m.candidates?.map(c => c.recipe?.scene?.name).filter(Boolean) ?? [];
-      if (scene && name !== scene && !others.includes(scene)) continue;
-      Object.assign(row, { scene: name ?? others[0], time: m.recipe?.time, sourceChanged: m.source !== source,
+      // 比較の recipe は試す前の場面。実際に残った候補だけを調べ、同じ瞬間の別角度はまとめる。
+      const moments = [];
+      for (const recipe of m.candidates?.map(c => c.recipe) ?? [m.recipe]) {
+        const name = recipe?.scene?.name;
+        if (!name || (scene && name !== scene)) continue;
+        if (!moments.some(v => v.scene === name && v.time === recipe.time)) moments.push({ scene: name, time: recipe.time });
+      }
+      if (scene && !moments.length) continue;
+      if (moments.length > 1) row.moments = moments;
+      if (moments.length && moments.every(v => v.scene === moments[0].scene)) row.scene = moments[0].scene;
+      if (moments.length && moments.every(v => v.time === moments[0].time)) row.time = moments[0].time;
+      Object.assign(row, { sourceChanged: m.source !== source,
         okAtCapture: m.validation?.ok, bytes: m.files?.reduce((sum, f) => sum + f.bytes, 0) });
     } catch {
       if (scene) continue;

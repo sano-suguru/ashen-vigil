@@ -143,20 +143,19 @@ function compareList(recipe, args) {
   return requests;
 }
 
-export async function compare(rt, args, places) {
-  const start = performance.now();
-  const recipe = await rt.call('recipe');
+function missing(rt, error, scene, index) {
+  if (!error.missingSubject || !rt.healthy) throw error;
+  return { index, scene: scene.name, reason: error.message };
+}
+
+async function shootCandidates(rt, args, list, take) {
+  const { recipe, output } = take;
   let tick = args.time == null ? recipe.tick : ticks(args.time);
-  const list = places ?? compareList(recipe, args);
-  range(list.length, '比較枚数', 1, 64, true);
-  const output = options('compare', args, recipe.scene);
-  const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
-    frames: [], files: [], candidates: [], omitted: [], timing: startTiming(), expect: args.expect ?? {} };
   await rt.configure(output);
   let current = recipe.scene, base = recipe.camera, eventChecked = false;
-  for (const [i, { scene, patch, place, keepCamera }] of list.entries()) {
-    if (scene.preset === 'choose' || scene.preset === 'title') throw new Error('題字・継承画面は still で撮ってください');
-    await rt.call('validate', scene, args.expect, patch);
+  for (let i = take.omitted.length; i < list.length; i++) {
+    const { scene, patch, place, keepCamera } = list[i];
+    let frame;
     try {
       if (hash(scene) !== hash(current)) {
         const loaded = await rt.call('load', scene);
@@ -174,17 +173,44 @@ export async function compare(rt, args, places) {
         continue;
       }
       await rt.call('setCamera', patch, false, base);
+      frame = await readFrame(rt, tick, output, take.timing);
     } catch (error) {
-      if (place || !error.missingSubject || !rt.healthy) throw error;
-      take.omitted.push({ index: i, scene: scene.name, reason: error.message });
+      if (place) throw error;
+      take.omitted.push(missing(rt, error, scene, i));
       continue;
     }
-    const { data, meta } = await readFrame(rt, tick, output, take.timing);
     const id = candidateId(take, take.candidates.length);
-    saveImage(take, id + '.png', data);
-    take.frames.push({ ...meta, id });
+    saveImage(take, id + '.png', frame.data);
+    take.frames.push({ ...frame.meta, id });
     const events = (await rt.call('events')).filter(e => e.tick === tick);
     take.candidates.push({ id, index: i, place, recipe: await rt.call('recipe'), digest: await rt.call('digest'), events });
+  }
+}
+
+export async function compare(rt, args, places) {
+  const start = performance.now();
+  const recipe = args.scenes ? undefined : await rt.call('recipe');
+  const list = places ?? compareList(recipe, args);
+  range(list.length, '比較枚数', 1, 64, true);
+  for (const { scene, patch } of list) {
+    if (scene.preset === 'choose' || scene.preset === 'title') throw new Error('題字・継承画面は still で撮ってください');
+    await rt.call('validate', scene, args.expect, patch);
+  }
+  const output = options('compare', args, recipe?.scene ?? list[0].scene);
+  const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
+    frames: [], files: [], candidates: [], omitted: [], timing: startTiming(), expect: args.expect ?? {} };
+  // 場面を列挙した時は、最初に準備できた場面を比較後の戻り先にする。
+  if (args.scenes) for (const [i, { scene }] of list.entries()) {
+    try {
+      take.recipe = subset(await rt.call('load', scene), 'scene camera tick time');
+      break;
+    } catch (error) { take.omitted.push(missing(rt, error, scene, i)); }
+  }
+  if (take.recipe) {
+    const shoot = () => shootCandidates(rt, args, list, take);
+    // 下見は survey がシードを替える前の場面を保存済み。
+    if (places) await shoot();
+    else await bookmark(rt, shoot);
   }
   if (!take.frames.length) {
     finishTake(take);

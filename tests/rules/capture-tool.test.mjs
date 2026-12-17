@@ -105,7 +105,7 @@ describe('撮影命令', () => {
   });
 
   it('試した設定をそのまま読み込める。下見の昼の光は画像付きのときに指定する', () => {
-    for (const name of ['samples', 'scout']) {
+    for (const name of ['samples', 'scout', 'highlights']) {
       const { request } = parse(['batch', `tools/capture/examples/${name}.json`]);
       expect(request.steps.length).toBeGreaterThan(1);
     }
@@ -347,6 +347,20 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...take, priorOccurrences: 1, events: [focus] }, [stat]).ok).toBe(true);
   });
 
+  it('撮り直しで集落の段階が違う、または行動者や標的が増えた出来事にも印を付けない', () => {
+    for (const [original, change] of [
+      [{ type: 'stage', sid: 4, stage: 2 }, { stage: 3 }],
+      [{ type: 'kill', target: 22 }, { actor: 8 }],
+      [{ type: 'arrow', actor: 8 }, { target: 22 }],
+    ]) {
+      const focus = { ...original, tick: frame.tick };
+      const take = { ...base, focus, priorOccurrences: 0, events: [{ ...focus, ...change }] };
+      expect(evaluate(take, [stat]).ok).toBe(false);
+      expect(sheetFrames(take)[0].focus).toBe(false);
+      expect(evaluate({ ...take, events: [focus] }, [stat]).ok).toBe(true);
+    }
+  });
+
   it('題字はフェード中の黒を許し、ロゴが出る時刻の黒・白を失敗にする', () => {
     const title = { ...base, recipe: { scene: { preset: 'title' } } };
     const black = { ...stat, mean: 4, min: 4, max: 4, contrast: 0 };
@@ -382,6 +396,38 @@ function trailerWith(api) {
   writeFileSync(join(root, 'capture/api.mjs'), api);
   return dir;
 }
+
+it('告知映像の撮影中に別の撮影を重ねても本番の索引が書き戻されない。試写は独立して動く', () => {
+  // 一件目が索引を読んだ直後に二件目も起動し、実行順を固定する。
+  const dir = trailerWith(`
+    import { spawnSync } from 'node:child_process';
+    import { writeFileSync } from 'node:fs';
+    export class Studio {
+      static open() {
+        if (!process.env.NESTED_CAPTURE) {
+          const start = (...args) => spawnSync(process.execPath, [process.argv[1], ...args, 'clash'],
+            { encoding: 'utf8', env: { ...process.env, NESTED_CAPTURE: '1' } });
+          const other = start(), preview = start('--preview');
+          writeFileSync('other.json', JSON.stringify([other.status, other.stderr, preview.status]));
+        }
+        return new Studio();
+      }
+      run({ scene }) { return { success: true, id: 'new-' + scene.name }; }
+      close() {}
+    }
+  `);
+  const scenes = join(dir, '../capture/scenes');
+  mkdirSync(scenes);
+  for (const name of ['holy', 'clash']) writeJson(join(scenes, name + '.json'), { name });
+  const out = join(dir, 'out'), index = join(out, 'sources.json');
+  writeJson(index, { version: 1, seed: 12345, shots: { holy: 'a', clash: 'b' } });
+  const first = spawnSync(process.execPath, ['capture.mjs', 'holy'],
+    { cwd: dir, encoding: 'utf8', env: { ...process.env, SEED: '12345', NESTED_CAPTURE: '' } });
+  expect(first.status, first.stderr).toBe(0);
+  expect(json(join(dir, 'other.json'))).toEqual([1, expect.stringContaining('撮影中'), 0]);
+  expect(json(index).shots).toEqual({ holy: 'new-holy', clash: 'b' });
+  expect(json(join(out, 'preview/sources.json')).shots).toEqual({ clash: 'new-clash' });
+});
 
 it('告知映像の撮影が起動前に止まっても、依頼した全場面の旧素材が編集に混ざらない', () => {
   // ブラウザの起動だけ失敗させる。実際の索引には触れない。
@@ -461,6 +507,66 @@ it('日本語80文字の保存名も使え、拡張子まで含めて255バイ�
     assert.throws(() => saveFile(scene), /255/);
     assert.equal(history({ kind: 'saved', scene }).entries.length, 2);
   `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'long-names') } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+});
+
+it('比較の履歴には実際に撮った場面と時刻が残り、除外した場面では見つからない', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { createTake, finishTake, history } from './tools/capture/files.mjs';
+    const recipe = (name, time) => ({ scene: { name }, time });
+    const take = { ...createTake('compare'), recipe: recipe('holy', 0), omitted: [{ index: 0, scene: 'holy' }],
+      candidates: [{ recipe: recipe('parry', 1) }] };
+    const rows = scene => history({ kind: 'compare', scene }).entries;
+    finishTake(take);
+    assert.deepEqual(rows('holy'), []);
+    const [one] = rows('parry');
+    assert.deepEqual([one.scene, one.time], ['parry', 1]);
+    take.candidates.push({ recipe: recipe('bow', 2) }, { recipe: recipe('parry', 1) });
+    finishTake(take);
+    const all = rows();
+    assert.equal(all.length, 1);
+    assert.equal(all[0].scene, undefined);
+    assert.equal(all[0].time, undefined);
+    assert.deepEqual(all[0].moments, [{ scene: 'parry', time: 1 }, { scene: 'bow', time: 2 }]);
+    const [bow] = rows('bow');
+    assert.deepEqual([bow.scene, bow.time], ['bow', 2]);
+    take.candidates.push({ recipe: recipe('parry', 1.5) });
+    finishTake(take);
+    const [parry] = rows('parry');
+    assert.equal(parry.scene, 'parry');
+    assert.equal(parry.time, undefined);
+    assert.deepEqual(parry.moments, [{ scene: 'parry', time: 1 }, { scene: 'parry', time: 1.5 }]);
+    take.candidates = [];
+    finishTake(take);
+    assert.deepEqual(rows('holy'), []);
+    assert.equal(rows()[0].scene, undefined);
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'history') } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+});
+
+it('試写の目録でファイル名が重複していたら、指定したどの試写も削除しない', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { existsSync, writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { createTake, finishTake, prune } from './tools/capture/files.mjs';
+    const first = createTake('preview'), broken = createTake('preview');
+    for (const take of [first, broken]) {
+      take.files = [{ name: 'clip.mp4' }, { name: 'sheet.png' }];
+      for (const { name } of take.files) writeFileSync(join(take.dir, name), 'data');
+      if (take === broken) take.files[1].name = 'clip.mp4';
+      finishTake(take);
+    }
+    const ids = [first.id, broken.id];
+    assert.throws(() => prune({ ids, apply: true }));
+    for (const take of [first, broken]) {
+      for (const file of ['clip.mp4', 'sheet.png', 'manifest.json']) assert.ok(existsSync(join(take.dir, file)));
+    }
+    assert.throws(() => prune({ ids }));
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: join(path, 'prune') } });
   expect(r.stderr).toBe('');
   expect(r.status).toBe(0);
 });

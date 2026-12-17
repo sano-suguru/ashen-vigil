@@ -11,8 +11,9 @@ function pixel(value, size) { return Math.max(0, Math.min(size - 1, Math.round(v
 // 版が替わると、同じ入力でも出来事がずれることがある。指定した時刻に成立し、かつ写した場合だけ印を付ける。
 export function focusIndex({ focus, events, frames, range, priorOccurrences }) {
   if (!focus) return -1;
+  // 住民による撃破には主人公の ID が付かない。行動者や標的の有無も区別する。
   const same = e => e?.tick === focus.tick &&
-    ['actor', 'target', 'sid', 'kind', 'step', 'count', 'kills'].every(k => focus[k] == null || focus[k] === e[k]);
+    ['actor', 'target', 'sid', 'kind', 'step', 'count', 'kills', 'stage'].every(k => focus[k] === e[k]);
   const matches = events.filter(e => !e.setup && !e.abstract && e.type === focus.type);
   if (priorOccurrences == null ? !matches.some(same) : !same(matches[(range?.occurrence ?? 1) - 1 - priorOccurrences])) return -1;
   return frames.findIndex(f => f.tick === focus.tick);

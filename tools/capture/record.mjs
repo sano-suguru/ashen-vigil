@@ -45,7 +45,8 @@ export function summary(take, cacheHit = false) {
     success: validation.ok, id, scene: recipe.scene.name, kind, cacheHit, count: frames.length, size: [width, height],
     fps: movie ? fps : undefined, duration: movie ? frames.length / fps : undefined,
     times: samples.map(f => f.time), visibleEnemies: samples.map(f => f.visibleEnemies), heroVisible: samples.map(f => f.heroVisible),
-    counts: summarize(take.events), digest: take.digest, validation, output: join(dir, take.files[0].name),
+    counts: summarize(take.events), afterLastFrame: take.tailEvents && summarize(take.tailEvents),
+    digest: take.digest, validation, output: join(dir, take.files[0].name),
     sheet: take.sheet ? join(dir, take.sheet) : undefined, manifest: join(dir, 'manifest.json'),
     timing: cacheHit ? undefined : take.timing,
   };
@@ -150,6 +151,9 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
     // 区間より前に成立した分も数え、同じ時刻の二体への命中などを版が変わっても取り違えない。
     if (focus) take.priorOccurrences = events.filter(e => !e.abstract && !e.setup && e.type === focus.type && e.tick < plan.startTick).length;
     take.events = events.filter(e => e.tick >= plan.startTick && e.tick <= plan.samples.at(-1));
+    // 出力 fps で最後の標本時刻が変わる。区間内でも最後のコマより後の出来事は検証に含めない。
+    const tail = events.filter(e => e.tick > plan.samples.at(-1) && e.tick < plan.stopTick);
+    if (tail.length) take.tailEvents = tail;
     take.validation = evaluate(take, await inspectMedia(take, rt.signal));
     if (rt.version !== sourceVersion()) throw new Error('撮影中にコードが変わりました。start で新しい版を起動してください');
     timing.totalMs = performance.now() - start;

@@ -103,6 +103,35 @@ try {
   assert.match(empty.error, /camera.target/);
   assert.equal(empty.omitted.length, 1);
   assert.match((await cli(['compare', '--variants', '[{"bad":1},{}]'], false)).error, /bad/);
+  // 初期配置に成功しても、途中で変更する建物がない場合がある。探索中も撮影中もその候補だけを外す。
+  const later = { actions: [{ at: 0.5, building: { id: 99999999, op: 'break' } }] };
+  for (const when of [['--time', '1'], ['--event', 'parry']]) {
+    const result = await cli(['compare', ...when, '--variants', JSON.stringify([later, {}])]);
+    assert.deepEqual(result.omitted.map(c => c.index), [0]);
+    assert.match(result.omitted[0].reason, /建物/);
+    assert.deepEqual(result.candidates.map(c => c.index), [1]);
+    assert.equal((await cli(['recipe'])).tick, untilParry.tick);
+  }
+  // 先頭の場面が開けない時は、最初に開けた場面を残す。全滅した場合は直前の戦闘を維持する。
+  const missing = { name: 'missing', duration: 2, settlement: 99999999 };
+  const none = await cli(['compare', '--scenes', JSON.stringify([missing])], false);
+  assert.deepEqual(none.omitted.map(c => c.index), [0]);
+  assert.equal((await cli(['recipe'])).tick, untilParry.tick);
+  const typo = await cli(['compare', '--scenes', JSON.stringify([missing, { ...missing, typo: 1 }, 'parry'])], false);
+  assert.match(typo.error, /typo/);
+  const listed = await cli(['compare', '--scenes', JSON.stringify([missing, 'parry']), '--event', 'parry']);
+  assert.deepEqual(listed.omitted.map(c => c.index), [0]);
+  assert.match(listed.omitted[0].reason, /集落/);
+  assert.equal(listed.candidates[0].index, 1);
+  assert.equal(listed.candidates[0].id, listed.id + '-01');
+  assert.equal((await cli(['recipe'])).tick, 0);
+  assert.equal((await cli(['pick', listed.candidates[0].id])).digest, mid.digest);
+  // 同じ一枚目でも、場面を替えれば日付や天候も替わる。比較後は元の時点から続けられる。
+  const hud = await cli(['compare', '--hud', '--time', '0', '--variants', '[{"weather":"clear"},{"weather":"snow"}]']);
+  const titles = json(hud.manifest).frames.map(f => f.hudText);
+  assert.match(titles[0], /晴れ/);
+  assert.match(titles[1], /雪/);
+  assert.equal((await cli(['recipe'])).tick, untilParry.tick);
   const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
   assert.equal(many.candidates.length, 3);
   assert.ok(json(many.manifest).candidates.every(c => c.digest === mid.digest));
@@ -146,6 +175,17 @@ try {
   const failed = await cli(['still', '--expect', '{"minEnemies":10000}'], false);
   assert.match(failed.validation.errors.join(), /敵/);
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);
+  // 終点までの戦闘は同じ。10fps の最後のコマ（60）にはまだ写らないパリィ（65）。
+  const tail = await cli(['preview', '--time', '0.9', '--end', '1.1', '--fps', '10', '--size', '384x216',
+    '--expect', '{"events":["parry"]}'], false);
+  assert.equal(tail.counts.parry, undefined);
+  assert.equal(tail.afterLastFrame.parry, 1);
+  assert.equal(json(tail.manifest).tailEvents.find(e => e.type === 'parry').tick, untilParry.tick);
+  const smooth = await cli(['replay', tail.id, '--fps', '60']);
+  assert.ok(smooth.same);
+  assert.equal(smooth.counts.parry, 1);
+  assert.equal(smooth.afterLastFrame, undefined);
+  assert.equal((await cli(['recipe'])).tick, 54);
   const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
     { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
   assert.deepEqual(step.results[3].found, step.results[5].found);
@@ -169,9 +209,19 @@ try {
   assert.equal((await cli(['status'])).scene, undefined);
   assert.equal((await cli(['restore', 'duel'])).same, true);
   const village = ['load', 'village', '--set', '{"grow":1,"resumeVillage":true}'];
+  // 保存先を作れない間は警告し、直ったら同じ場面の村を育て直さずに保存する。
+  const blocked = join(out, 'villages');
+  writeFileSync(blocked, '', { flag: 'wx' });
+  const failedWrite = await cli(village);
+  assert.match(failedWrite.villageWarning, /村の写しを残せません/);
+  assert.ok(!('villageData' in failedWrite));
+  rmSync(blocked);
   const made = await cli(village);
+  assert.equal(made.reuse, 'scene');
+  assert.equal(made.growthMs, 0);
   assert.equal(made.villageStored, true);
   assert.ok(!('villageData' in made));
+  assert.equal((await cli(village)).villageStored, undefined);
   const morning = await cli(['save', 'morning']);
   assert.equal((await cli(['cache'])).villages.count, 1);
   await cli(['stop']);
