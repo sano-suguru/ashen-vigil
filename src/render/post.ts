@@ -399,16 +399,16 @@ ${NOISE}
     /** v を step 刻みの段に分け、段の間を網点の閾値 t で混ぜる。 */
     float banded(float v, float step, float t){ return floor(v / step + t) * step; }
 ${WATER}
-    // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
+    // 人物の画素か：面の向きの絵で、人物だけに塗る向き（scene.ts の figureShader。積み重ねの絵では出ない値）。
     // 網点をかける地面の画素か：面の向きの絵の、地面の高さの印（B が 255、R が ZCODE_R 以上。物の面の向きは長さ 1 なので、B が 255 なら R はほぼ 128）。
     // 印は画素ごとに違う値なので、なめらかに引かずに画素の真ん中で引いた値（z）で見る。
     bool isGround(vec4 z){ return z.b > ${(254.5 / 255).toFixed(5)} && z.r > ${((ZCODE_R - 0.5) / 255).toFixed(5)}; }
     vec3 upright(vec4 z){ return isGround(z) ? vec3(0.5, 0.5, 1.) : z.rgb; }
     HP float liftOf(vec4 z){ return floor(z.r * 255. + 0.5) - ${ZCODE_R.toFixed(1)} + floor(z.g * 255. + 0.5) / 256.; }
-    // 死者の画素（体と光る画素）も人物の画素に入る（renderer.ts の undeadNormal。上向きだけを人物の目印から下げた値）。
+    // 死者の画素（体と光る画素）も人物の画素に入る（scene.ts の figureShader。上向きだけを人物の目印から下げた値）。
     // 上向きは、光る画素の印から人物の目印までを切れ目なく受ける（四つの画素を混ぜた N では、目と体・死者と住民の境で間の値になる）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && n.z > ${(200 / 255 * 2 - 1 - 0.03).toFixed(4)} && n.z < 0.83; }
-    // 死者の印：0 はほか、1 は死者の体、2 は死者の光る画素（renderer.ts の undeadNormal）。混ぜずに画素の真ん中で引いた値で見る。
+    // 死者の印：0 はほか、1 は死者の体、2 は死者の光る画素（scene.ts の figureShader）。混ぜずに画素の真ん中で引いた値で見る。
     float foeCode(vec4 z){ return abs(z.r * 255. - 128.) < 3. && abs(z.g * 255. - 204.) < 3. ? (abs(z.b * 255. - 215.) < 3. ? 1. : abs(z.b * 255. - 200.) < 3. ? 2. : 0.) : 0.; }
     void main(){
       vec2 sv = uv;

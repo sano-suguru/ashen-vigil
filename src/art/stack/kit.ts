@@ -441,7 +441,7 @@ function norm(v: number[]): V3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 /**
- * 光る画素の透けぐあい。見た目は不透明と変わらず、描く側（renderer の undeadNormal）が光る画素を見分ける印になる。
+ * 光る画素の透けぐあい。見た目は不透明と変わらず、描く側（scene の figureShader）が光る画素を見分ける印になる。
  * 絵を重ねて一枚にする時（figures.ts の compose）も、下が透明なら値はそのまま残る。
  */
 export const GLOW_ALPHA = 254;

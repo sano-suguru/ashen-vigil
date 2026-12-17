@@ -190,14 +190,14 @@ const SHEEN_FROM = 0.25;
 const SHEEN_GAIN = 0.9;
 /** 天気ごとの照り返しの強さ（月の見え方）。雨と嵐は水面が叩かれて砕けるのでほとんど光らない。 */
 const SHEEN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.4, fog: 0.3, snow: 0.5, rain: 0.2, storm: 0.1 };
-/** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
+/** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。灯りのない所の明るさにかける。 */
 const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
 /** 天気ごとの、霧の濃さの倍率・月の光の強さ（雨・嵐・雪の夜はない）・日の光の強さ。 */
 const FOG_WEATHER: Record<Weather, number> = { clear: 0.9, cloudy: 1.1, rain: 1.35, storm: 1.35, snow: 1.2, fog: 2.4 };
 const MOON_WEATHER: Partial<Record<Weather, number>> = { clear: 1, cloudy: 0.35, fog: 0.3 };
 const SUN_WEATHER: Record<Weather, number> = { clear: 1, cloudy: 0.5, fog: 0.3, snow: 0.4, rain: 0.2, storm: 0.2 };
 /**
- * 仕上げを使う時に、WEATHER_DIM のうち灯りのない所の明るさ（ambient）へかける割合。
+ * WEATHER_DIM のうち灯りのない所の明るさ（ambient）へかける割合。
  * 暗い膜は暗くするだけでなく膜の色の分だけ暗い所を持ち上げていたので、膜と同じ明るさになるのはこのくらい（膜をやめた時に撮って比べた）。
  */
 const AMB_DIM_K = 0.3;
@@ -456,7 +456,7 @@ export class Renderer {
   private nrmK = 0.5;
   /** 基準の窓を 2 倍で描いた時を 1 とした、画面の画素の高さ（VIEW_REF_H。resize で決める）。 */
   private viewK = 1;
-  /** この 1 フレームで面の向きの絵も描くか（仕上げを使う時だけ）。 */
+  /** 場面と一緒に面の向きも描くか（下書きや、別の印を重ねる所では止める）。 */
   private normalsOn = false;
   /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
   private bridgesShown: readonly LiftBridge[] = [];
@@ -1046,7 +1046,7 @@ export class Renderer {
     for (const key of ['fog', 'dark', 'green', 'haze'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
   }
 
-  // ---- 灯り・光る物・漂う粒（仕上げを使う時） ----
+  // ---- 灯り・光る物・漂う粒 ----
 
   /** 夜明け前後・夜・天候による、灯りのない所の明るさと色。 */
   private ambient(g: Game, dk: number): [number, number, number] {
@@ -1062,7 +1062,7 @@ export class Renderer {
     if (w.rain) c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk) * w.rain);
     if (w.storm) c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk) * w.storm);
     if (w.fog) c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk) * w.fog);
-    // 曇り・雨・嵐の空の暗さ。仕上げを使わない時は drawWeather が同じ濃さの暗い膜を重ねる（二重にかけない）。
+    // 曇り・雨・嵐の空の暗さ。
     const dim = byWeather(w, WEATHER_DIM);
     if (dim) c = c.map((v) => v * (1 - dim * AMB_DIM_K)) as [number, number, number];
     return c;
