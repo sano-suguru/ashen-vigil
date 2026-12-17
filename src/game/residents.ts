@@ -5,9 +5,9 @@ import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff, awayFrom } from '../core/math';
 import { HUNT_PICK } from './wildlife';
 import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
-/** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+/** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。 */
 const wallBetween = wallBetween_, residentPassable = residentPassable_, outward = outward_;
-// 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
+// 重いループ（木選び・夜明けの若木のテスト）で使う物は、ローカル変数にコピーしておく（AGENTS.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
 const footprint = footprint_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
@@ -23,11 +23,11 @@ import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, RAID_RANGE, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN, GUARD_FROM, FENCE_WORK } from './constants';
-/** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
+/** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重いループで使うのでローカル変数にコピーする）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
 const STAND = STAND_;
-// 守り手ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
+// 守り手ごとに毎フレーム呼ぶので、ローカル変数にコピーする（brawl.ts は undead.ts を import するので、使う時にコピーする）。
 let aimScoreL: typeof Brawl.aimScore | undefined, approachL: typeof Brawl.approach | undefined;
 const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
 const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
@@ -47,11 +47,11 @@ function rallied(g: Game, at: { x: number; y: number }): boolean {
   const near = (x: number, y: number): boolean => Math.abs(x - at.x) < STAND.r && Math.hypot(x - at.x, y - at.y) < STAND.r;
   return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
-/** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
+/** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶのでローカル変数にコピーする。 */
 const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, W_HUNT = W_HUNT_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
-// 毎フレーム住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
+// 毎フレーム住民ごとに使うので、ローカル変数にコピーする（AGENTS.md：Vitest で import した値の参照が遅くならないように）。
 const FIELD_R = FIELD_R_;
-// undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
+// undead.ts とは循環 import で、import した時点ではまだ値がないので、初回の呼び出し時にローカル変数にコピーする。
 let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_ | undefined, crowR = 0;
 const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad, skip) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad, skip);
 const lowCrows: typeof lowCrows_ = (g, c) => (lowCrowsL ??= lowCrows_)(g, c);
@@ -60,30 +60,30 @@ const hasFlock: typeof hasFlock_ = (g, c) => (hasFlockL ??= hasFlock_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
-// 前線の持ち場（watch.ts）。夜番ごとに毎フレーム呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+// 前線の持ち場（watch.ts）。夜番ごとに毎フレーム呼ぶのでローカル変数にコピーする（循環 import なので、初回の呼び出し時にコピーする）。
 let frontPostL: typeof Watch.frontPost | undefined, alarmOfL: typeof Watch.alarmOf | undefined, wPostOfL: typeof Watch.postOf | undefined;
 const frontPost: typeof Watch.frontPost = (g, s, r) => (frontPostL ??= Watch.frontPost)(g, s, r);
 const alarmOf: typeof Watch.alarmOf = (g, s) => (alarmOfL ??= Watch.alarmOf)(g, s);
 const watchPostOf: typeof Watch.postOf = (g, s, r) => (wPostOfL ??= Watch.postOf)(g, s, r);
-// 倒れた者を起こしに行く（downed.ts）・高い所にいるか（watch.ts）。住民ごとに毎フレーム呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+// 倒れた者を起こしに行く（downed.ts）・高い所にいるか（watch.ts）。住民ごとに毎フレーム呼ぶのでローカル変数にコピーする（循環 import なので、初回の呼び出し時にコピーする）。
 let rescueOfL: typeof Downed.rescueOf | undefined, tendL: typeof Downed.tend | undefined, claimL: typeof Downed.claim | undefined, aloftFn: typeof Watch.aloft | undefined;
 const rescueOf: typeof Downed.rescueOf = (g, r) => (rescueOfL ??= Downed.rescueOf)(g, r);
 const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g, r, w, dt);
 const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
 const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
-// 打って出た者の立つ所（sortie.ts。読み込み合いのため、初めて使う時に写す）。
+// 打って出た者の立つ所（sortie.ts。循環 import なので、初回の呼び出し時にコピーする）。
 let fenceLvL: typeof Sortie.fenceLv | undefined;
 const fenceLv: typeof Sortie.fenceLv = (g, s) => (fenceLvL ??= Sortie.fenceLv)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
-// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎フレーム呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
+// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎フレーム呼ぶのでローカル変数にコピーする。循環 import なので、初回の呼び出し時にコピーする）。
 let standAtL: typeof Watch.standAt | undefined;
 const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.standAt)(g, x, y);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
 import { ringLv, wallLv as wallLv_, rimAt as rimAt_, reachR as reachR_, rimPoint, insideRim } from './ring';
-// 守り手ごとに毎フレーム使うので手元に写す（CLAUDE.md）。
+// 守り手ごとに毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const rimAt = rimAt_, reachR = reachR_;
 import * as Village from './village';
 import { lightAt } from './light';
@@ -95,7 +95,7 @@ import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
 import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT as HIT_, GUARD_BITE as GUARD_BITE_, type ComboStep } from './arms';
-// 守り手ごとに毎フレーム使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 守り手ごとに毎フレーム使うので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 const HIT = HIT_, GUARD_BITE = GUARD_BITE_, COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** その住民のスタミナの上限（主人公と同じ体。§44）。 */
 const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
@@ -117,9 +117,9 @@ import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 import * as Wx from './weather';
-/** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+/** 木を切る・石を割る間の拍子の進み（重いループで import した値を直接使わないよう、ローカル変数にコピーする）。 */
 const WORK_RATE = WORK_RATE_, BEAT = BEAT_, beatHit = beatHit_, struckSpan = struckSpan_, prayChime = prayChime_;
-/** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、ローカル変数にコピーする。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 
 /** 仕事の場に着いて手を動かし始める。拍子を振り上げる所から回す（着いた途端に打ったり、振り上げたまま仕上がったりしない）。 */
@@ -2358,7 +2358,7 @@ let overFence: typeof Watch.overFence | undefined;
  */
 function stepFight(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
   let foe = null as Game['undead'][number] | null, fd = 1e9;
-  overFence ??= Watch.overFence; // 屍者ごとに毎フレーム呼ぶので手元に写す（読み込みが巡るので、初めて呼ぶ時に。CLAUDE.md）
+  overFence ??= Watch.overFence; // 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（循環 import なので、初回の呼び出し時にコピーする。AGENTS.md）
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u) || !overFence(g, p, u)) continue;
     const d = dist(u.x, u.y, p.x, p.y);
@@ -2610,7 +2610,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   return true;
 }
 
-/** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎フレーム使うので手元に写す）。 */
+/** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎フレーム使うのでローカル変数にコピーする）。 */
 let VOLLEY_HOLD = 0, VOLLEY_COVER = 0;
 /** 柵の外の人とみなす、柵からの遠さ（柵の上や門の中に立つ守り手を外の人に数えない。sortie.ts の SORTIE.out と同じ）。 */
 const OUT_MARGIN = 14;
@@ -2960,7 +2960,7 @@ function onWall(b: Building, x: number, y: number): boolean {
     return Math.abs(dx * ca + dy * sa) < hw && Math.abs(-dx * sa + dy * ca) < hd;
   };
   if (box(b.x, b.y, b.w / 2 + 6, b.d / 2 + 6)) return true;
-  // 毎フレーム人ごとに呼ぶので、読み込んだ関数を手元に写してから使う（CLAUDE.md。読み込みが巡るので、初めて呼ぶ時に写す）。
+  // 毎フレーム人ごとに呼ぶので、import した関数をローカル変数にコピーしてから使う（AGENTS.md。循環 import なので、初回の呼び出し時にコピーする）。
   stairWall_ ??= Watch.stairWall; stairOf_ ??= Watch.stairOf;
   if (!stairWall_(b)) return false;
   const st = stairOf_(b).mid;

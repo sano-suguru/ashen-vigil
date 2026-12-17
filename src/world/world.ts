@@ -8,7 +8,7 @@ import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '.
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, AREA_K as AREA_K_, FENCE_WORK as FENCE_WORK_, HOLY_R, HOLY_WALL as HOLY_WALL_, HOLY_LAND } from '../game/constants';
-/** 重い繰り返しで読むので手元に写す（CLAUDE.md）。 */
+/** 重いループで読むのでローカル変数にコピーする（AGENTS.md）。 */
 const HOLY_LAND_ = HOLY_LAND;
 /** 柵を建てに立つ遠さ（集落の置き場を選ぶ時に、候補ごとに何百回も読む）。 */
 const FENCE_WORK = FENCE_WORK_;
@@ -22,7 +22,7 @@ import { townLabel, townKindFor, TOWN_NEAR_RIVER, causeFor, type FallCause, lore
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, onTownStreet as onTownStreet_, type TownPlan } from './town';
 import { segDistance, growCluster, type Seg, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
-// 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
+// 世界を作る重いループで使うので、ローカル変数にコピーする（AGENTS.md）。
 const density = density_, near = near_;
 const onTownStreet = onTownStreet_;
 import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, type Lake, type Outlet } from './water';
@@ -31,10 +31,10 @@ import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing
 import { planHolyCity, type CityPlan } from './holycity';
 import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE } from './execution';
 import { cityLot, BUILD_DEFS } from '../game/buildings';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
-// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
+// 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_, footBox = footBox_;
 // 聖都の市壁の外の半径は、物や場面の候補ごとに見る（nearHoly）。
 const HOLY_WALL = HOLY_WALL_;
@@ -220,7 +220,7 @@ const EDGE_GAP = 40, EDGE_FAR = RING_R_ + 120;
 const EDGE_CLIFF_SPREAD = 0.7;
 /** 崖を置かない峠（通り道）を決める雑音の境。 */
 const CLIFF_PASS = 0.42;
-/** 柵一枚の長さの半分（集落の置き場を選ぶ時に候補ごとに何百回も読むので、初めて使う時に手元に写す。読み込み合いのため頭では読まない）。 */
+/** 柵一枚の長さの半分（集落の置き場を選ぶ時に候補ごとに何百回も読むので、初回の呼び出し時にローカル変数にコピーする。循環 import なのでファイルの先頭ではコピーしない）。 */
 let palisadeHalf = 0;
 /** 聖都：一つの世界に一つ、古い街道の交わる所に持ちこたえている大きな古い町（設計書 §34）。 */
 export interface HolyCity { x: number; y: number; name: string; plan: CityPlan }

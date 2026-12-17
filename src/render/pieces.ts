@@ -8,7 +8,7 @@ import type { BuildingType } from '../game/types';
 /** 一切れの中で許す地面の高さの差（ワールドの単位）。これより大きく違う所は、もっと細かく切る。手前の地面に沈む分の上限になる。 */
 export const PIECE_RISE = 4;
 
-// 土台を選ぶ繰り返し（lift.ts の padsKey）から毎フレーム建物の数だけ呼ばれるので、読み込んだ値を手元に写しておく。
+// 土台を選ぶループ（lift.ts の padsKey）から毎フレーム建物の数だけ呼ばれるので、import した値をローカル変数にコピーしておく。
 const BASES: ReadonlySet<string> = new Set(PIECE_BASES);
 
 /** 長さの向きに切って立てる物か。門は開け閉めの絵の柱と戸がずれるので切らず、土台にならす。 */

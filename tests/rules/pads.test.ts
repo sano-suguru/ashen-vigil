@@ -6,7 +6,7 @@ import { CLIFF_LIFT_MAX, type CliffMap, type CliffWall } from '../../src/world/c
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
-// 敷地を探す繰り返しで使うので、手元に写す。
+// 敷地を探すループで使うので、ローカル変数にコピーする。
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 家ほどの大きさの敷地。 */

@@ -7,11 +7,11 @@ import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
 import { makeGates, gatesAt, ringSegs, insideRim as insideRim_, reachR } from './ring';
-/** 集落を探すたびに呼ぶので手元に写す（CLAUDE.md）。 */
+/** 集落を探すたびに呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const insideRim = insideRim_;
 import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';

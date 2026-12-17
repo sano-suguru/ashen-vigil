@@ -10,7 +10,7 @@ import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
 import { BEAT, WORK_RATE, PRAY_CYCLE, MELEE_WIND, BOW_DRAW, workFrame } from './beat';
 export { BEAT, WORK_RATE, CHANNEL_RATE, PRAY_CYCLE, MELEE_WIND, MELEE_HIT, BOW_DRAW, DROP_WIND, workFrame, beatHit, prayChime } from './beat';
-/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const personAt = personAt_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */

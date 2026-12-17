@@ -25,7 +25,7 @@ import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody, npcPresent as npcPresent_ } from './whereabouts';
 import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, GUARD_BITE, type ComboStep } from './arms';
-// 騎士ごとに毎フレーム使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 騎士ごとに毎フレーム使うので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
@@ -34,14 +34,14 @@ import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 import { hasSourceThing as hasSourceThing_ } from '../world/source';
 import { patrolSpot } from '../world/execution';
 const hasSourceThing = hasSourceThing_;
-/** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
+/** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶのでローカル変数にコピーする。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
 const BEAT = BEAT_, WORK_RATE = WORK_RATE_, beatHit = beatHit_, workFrame = workFrame_;
-/** いまの刻み（residents.ts。騎士ごと・フレームごとに呼ぶので手元に写す。読み込みの輪の途中で写さないよう、初めて使う時に）。 */
+/** いまの刻み（residents.ts。騎士ごと・フレームごとに呼ぶのでローカル変数にコピーする。循環 import の途中でコピーしないよう、初回の呼び出し時にコピーする）。 */
 let nowOfL: typeof Residents.nowOf | undefined;
 const nowOf = (g: Game): number => (nowOfL ??= Residents.nowOf)(g);
-// 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
+// 騎士ごと・敵ごとに毎フレーム呼ぶので、ローカル変数にコピーする（brawl.ts は undead.ts を import するので、使う時にコピーする。AGENTS.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
 

@@ -13,7 +13,7 @@ import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 import { B_FOREST, B_HIGH } from '../world/terrain';
 import { markSource } from '../world/source';
-// 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
+// 描くたびに通る判断で使うので、import した値はローカル変数にコピーしておく（Vitest では import した値を使うたびにプロパティ参照に変換されて遅くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__, SOLID_SCENE_ = SOLID_SCENE__, solidClear_ = solidClear__, POOL_HALF_ = POOL_HALF__;
 const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
 

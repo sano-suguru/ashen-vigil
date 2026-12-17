@@ -13,7 +13,7 @@ import { RING_R as RING_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, HOLY_WALL,
 import { miasma } from './miasma';
 import { spawn, variantFor, applyVariant, riseFromGround } from './undead';
 import { sitePower } from './expedition';
-// 毎フレーム回る所で使うので手元に写す（CLAUDE.md）。
+// 毎フレーム回る所で使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, N_FREE = N_FREE_, RING_R = RING_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /** 場所の穢れが野へ染み出す遠さ（場所の縁から）。 */
@@ -96,7 +96,7 @@ function sample(a: Float32Array, x: number, y: number): number {
 }
 
 /**
- * 描画から読む (x, y) の野の濃さ。升を作らない（描画は Game を読むだけ。CLAUDE.md）。升は毎フレーム update が作っておく。
+ * 描画から読む (x, y) の野の濃さ。升を作らない（描画は Game を読むだけ。AGENTS.md）。升は毎フレーム update が作っておく。
  * 升がまだない時（作る前の一枚）は 0。
  */
 export function wildSeen(g: Game, x: number, y: number): number {

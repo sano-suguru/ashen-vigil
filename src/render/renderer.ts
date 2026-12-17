@@ -55,7 +55,7 @@ import { fellBy as fellBy_ } from '../game/past';
 
 /** 水車小屋（町の目印）の番号。 */
 const MILL_VARIANT = TOWN_KINDS.indexOf('mill');
-const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
+const fellBy = fellBy_; // 建物ごとのループで呼ぶので、ローカル変数にコピーする
 import { Post, fogMap } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
@@ -328,7 +328,7 @@ function treeLook(g: Game, p: Prop, season: number): number {
   return treeVariant(p.variant, season);
 }
 
-// 足跡の雪を点ごとに見る繰り返しで使うので、world.ts の値は手元に写す（CLAUDE.md）。
+// 足跡の雪を点ごとに見るループで使うので、world.ts の値はローカル変数にコピーする（AGENTS.md）。
 const scorchEdge = scorchEdge__, SCORCH_REACH = SCORCH_REACH__, SOLID_SCENE_ = SOLID_SCENE__, somePoolCell = somePoolCell__;
 const NO_WARM: readonly Warm[] = [];
 const NO_SHADE: readonly Shade[] = [];

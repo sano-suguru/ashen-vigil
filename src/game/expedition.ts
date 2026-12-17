@@ -18,13 +18,13 @@ import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
 import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
-/** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+/** 手作業の拍子（重いループで import した値を直接使わないよう、ローカル変数にコピーする）。 */
 const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_, prayChime = prayChime_;
 import { skill, practice } from './skills';
 import * as Work from './work';
@@ -33,10 +33,10 @@ import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
-/** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
+/** 毎フレーム騎士ごとに使うのでローカル変数にコピーする（AGENTS.md）。 */
 const npcAfoot = npcAfoot_;
-// 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
-// miasma.ts とは読み込みが巡るので、sourceUp は初めて呼ぶ時に写す。
+// 毎フレーム場所の数だけ回る所（updateSites）で使うので、ローカル変数にコピーする（AGENTS.md）。
+// miasma.ts とは循環 import なので、sourceUp は初回の呼び出し時にコピーする。
 const dist = dist_;
 let sourceUp_: typeof Miasma.sourceUp | undefined;
 

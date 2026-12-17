@@ -27,7 +27,7 @@ function freeCell(g: Game, gx: number, gy: number): number {
 
 /** a から b まで、住民が通れるマスだけを縦横斜めにたどって着けるか。 */
 function walkable(w: Game['world'], a: number, b: number): boolean {
-  // 重い繰り返しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+  // 重いループなので、import した値をローカル変数にコピーする（AGENTS.md）。
   const W = GRID_W, passable = residentPassable;
   const seen = new Uint8Array(W * GRID_H), todo = [a], D8 = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1];
   seen[a] = 1;

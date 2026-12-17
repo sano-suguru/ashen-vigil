@@ -5,14 +5,14 @@ import type { AnimalKind } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
 import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, G_FOREST as G_FOREST_, N_FREE as N_FREE_ } from '../world/world';
 import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/terrain';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
 import { landR as landR_ } from './ring';
 import { WORLD_W, WORLD_H, DETAIL_FAR, AREA_K } from './constants';
 import { detailFocus } from './life';
 import { standCell as standCell_, cellCenter as cellCenter_ } from '../world/nav';
-// 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
+// 毎フレーム獣の数だけ回る所で使うので、ローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, landR = landR_, standCell = standCell_, cellCenter = cellCenter_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };

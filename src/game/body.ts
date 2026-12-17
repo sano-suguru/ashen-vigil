@@ -26,9 +26,9 @@ import { BOW_DRAW, DROP_WIND } from './beat';
 import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
-// 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
+// 重いループ（狙い・着いた矢）で使う物はローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, lightAt = lightAt_;
-/** 敵の高さに届くか（height.ts）。一振り・一矢ごとに敵の数だけ呼ぶので手元に写す。 */
+/** 敵の高さに届くか（height.ts）。一振り・一矢ごとに敵の数だけ呼ぶのでローカル変数にコピーする。 */
 const hits = Height.hits, W_HERO = Height.W_HERO, W_BOW = Height.W_BOW;
 
 export interface BodyInput {
@@ -76,7 +76,7 @@ export const CARRY_WALK = 0.7;
 
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
-// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
+// 敵ごとのループの中で使うので、ローカル変数にコピーする（AGENTS.md）。
 const STAND_HOLD = STAND_.hold;
 const outward = outward_;
 const PARRIABLE = PARRIABLE_;

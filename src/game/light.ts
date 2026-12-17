@@ -12,17 +12,17 @@ import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
 import { holdsTorch as holdsTorch_ } from './hands';
-// 人ごとに読むので、手元に写す（CLAUDE.md「テストを書く時」）。
+// 人ごとに読むので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 let holdsTorchL: typeof holdsTorch_ | undefined;
 const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 
-const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
+const fellBy = fellBy_; // 建物ごとのループで呼ぶので、ローカル変数にコピーする
 import { forging, hasBlacksmith } from './expedition';
 import { fellBy as fellBy_ } from './past';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 import * as Wx from './weather';
 const npcAfoot = npcAfoot_;
-const litByShape = litByShape_; // 場所ごとの繰り返しで呼ぶので、手元に写す
+const litByShape = litByShape_; // 場所ごとのループで呼ぶので、ローカル変数にコピーする
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -167,7 +167,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
-  const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
+  const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに import した関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }

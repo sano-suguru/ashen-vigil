@@ -6,7 +6,7 @@ import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, RECORDS_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
-// 毎フレーム使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（Vitest では、import した値を使うたびにプロパティ参照に変換されて遅い。AGENTS.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, lineOf, reachR } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonDay, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';

@@ -5,7 +5,7 @@ import { coverCut, daySky, windAngle, texData, CLOUD_MIX, CLOUD_TEX, CLOUD_SOFT,
 import { Camera } from '../../src/render/camera';
 import { newGame } from '../helpers/game';
 
-// 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
+// 重いループの中で import した値を読まないよう、ローカル変数にコピーする（AGENTS.md）。
 const MIX = CLOUD_MIX, TEXN = CLOUD_TEX, SOFT = CLOUD_SOFT, SHARP = CLOUD_SHARP;
 
 describe('雲の影', () => {

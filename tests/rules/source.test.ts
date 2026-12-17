@@ -16,7 +16,7 @@ import { newGame } from '../helpers/game';
 import { worldsWithCause, seedWith } from '../helpers/worlds';
 import { CELL as CELL__ } from '../../src/game/constants';
 import { onTownStreet as onTownStreet_ } from '../../src/world/town';
-// 繰り返しの中で読むので、手元に写す（CLAUDE.md）。
+// ループの中で読むので、ローカル変数にコピーする（AGENTS.md）。
 const onTownStreet = onTownStreet_;
 const POOL_HALF = POOL_HALF__, SHROUD_HALF = SHROUD_HALF__, G_ROAD = G_ROAD__, G_WATER = G_WATER__, G_FORD = G_FORD__, G_BRIDGE = G_BRIDGE__, CELL = CELL__;
 import { burntAt } from '../../src/render/burnt';
@@ -424,7 +424,7 @@ describe('穢れの元', () => {
 
   test('跡の建物（蔵・鐘の台・閉ざした家）は、町の跡の通りと広場には建たない（歩けなくなり、通りを塞ぐ）', () => {
     let n = 0;
-    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // 繰り返しの中で使うので手元に写す（CLAUDE.md）
+    const solidOf = SOLID_SCENE, outline = shedOutline, area = shedArea; // ループの中で使うのでローカル変数にコピーする（AGENTS.md）
     for (const w of [...worlds, ...famineWorlds(), ...forsakenWorlds()]) {
       for (const it of w.sceneItems) {
         const solid = solidOf[it.thing];

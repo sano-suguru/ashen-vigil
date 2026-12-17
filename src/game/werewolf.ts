@@ -28,7 +28,7 @@ import * as Watch from './watch';
 import { returnGear } from './oath';
 import { forgeIron } from './expedition';
 import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
-/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
 
 export const WOLF = {

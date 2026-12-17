@@ -10,7 +10,7 @@ import { WeightedBag } from '../../src/world/place';
 import { CELL as CELL_, GRID_W as GRID_W_ } from '../../src/game/constants';
 import { worldsWithCause } from '../helpers/worlds';
 
-// 場面の物と物を突き合わせる重い繰り返しで使うので、手元に写す（CLAUDE.md）。
+// 場面の物と物を突き合わせる重いループで使うので、ローカル変数にコピーする（AGENTS.md）。
 const G_ROAD = G_ROAD_, CELL = CELL_, GRID_W = GRID_W_, onTownStreet = onTownStreet_;
 const worlds = [12345, 7, 99].map((sd) => new World(sd));
 const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);

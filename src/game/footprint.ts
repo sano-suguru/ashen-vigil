@@ -5,7 +5,7 @@
 // 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を書き直せる。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
 import { FOOTPRINT_DATA } from './footprint-data';
-// テスト（Vitest）で繰り返しの中の読み込んだ値が遅くならないよう、手元に写す（CLAUDE.md）。
+// Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 /** この高さ（ワールドの単位）より上に何かある柱を、塞ぐ形に入れる。建物の体（模型の 4 段 × 2.5）と同じ。 */

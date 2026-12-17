@@ -3,7 +3,7 @@ import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
 import { BUILDING_SCALE, townhouseSize, grandStairSize } from './constants';
 import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
-// テスト（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
+// Vitest で当たり判定のたびに import した値のプロパティ参照が走らないよう、ローカル変数にコピーする（AGENTS.md）。
 const MODEL_DATA = MODEL_DATA_;
 
 export interface BuildDef {

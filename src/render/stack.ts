@@ -6,7 +6,7 @@ import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as M
 import { buildModel, snowCover, pieceOf, cutPiece, type ModelName } from '../art/models';
 import { ferryPierPart } from '../art/landmarks';
 import { SNOW_STEPS, type ShadeMask } from './snow';
-// 焼く処理の重い繰り返しで使うので、読み込んだ値は手元に写す（テストでは読み込んだ値を使うたびに問い合わせになり、何倍も遅くなる）。
+// 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */

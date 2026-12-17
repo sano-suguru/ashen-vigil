@@ -5,8 +5,8 @@ import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
 import { TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
-// テストは読み込んだ値を使うたびに問い合わせる形に書き換えるので、繰り返しの中で使う物は手元に写す（tools/README.md）。
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換するので、ループの中で使う物はローカル変数にコピーする（tools/README.md）。
 const fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, TCELL = TCELL_, TW = TW_, TH = TH_;
 

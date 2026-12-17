@@ -6,24 +6,24 @@ import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
 import { DITCH_OUT, PLAZA_R, gateOut, type Enclosure } from '../world/execution';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter as cellCenter_, findPath as findPath_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
-/** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+/** 毎フレーム一体ずつ呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。 */
 const cellCenter = cellCenter_, findPath = findPath_;
 const wallBetween = wallBetween_, outward = outward_, nearestSettlement = nearestSettlement_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
-// 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
+// 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶのでローカル変数にコピーする。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
 const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
-// 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
+// 屍者が歩くたびに壁を確かめる blockingWall で使うので、ローカル変数にコピーする（AGENTS.md：重いループで import した値を直接使わない）。
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { rimR as rimR_, rimAt as rimAt_ } from './ring';
-/** 屍者ごとに毎フレーム呼ぶので手元に写す（CLAUDE.md）。 */
+/** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimR = rimR_, rimAt = rimAt_;
 import { hurtBody, heroLightAt } from './body';
 import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
@@ -57,8 +57,8 @@ import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
 import * as Wx from './weather';
 import * as Wander from './wander';
 import { hasSourceThing as hasSourceThing_ } from '../world/source';
-const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、手元に写す
-/** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
+const hasSourceThing = hasSourceThing_; // 主ごとに毎フレーム呼ぶので、ローカル変数にコピーする
+/** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const whereIs = whereIs_, levelOf = levelOf_;
 
 interface UStat {
@@ -1531,7 +1531,7 @@ export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1):
   const R = CROW.r + pad;
   for (const c of g.corpses) {
     if (c.id === skip) continue;
-    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎フレーム住民ごとに呼ぶので、読み込んだ関数を使わない
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎フレーム住民ごとに呼ぶので、import した関数を使わない
     if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
   }
   return null;

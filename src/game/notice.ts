@@ -8,7 +8,7 @@ import { darkness } from './time';
 import { lightAt as lightAt_ } from './light';
 import { bodyAloft, onTop } from './height';
 import * as Wx from './weather';
-// 亡者ごとに回る所で使うので、手元に写す（CLAUDE.md）。
+// 亡者ごとに回る所で使うので、ローカル変数にコピーする（AGENTS.md）。
 const lightAt = lightAt_;
 
 /** くじを引く間（秒）。 */

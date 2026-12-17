@@ -1,7 +1,7 @@
 // 音楽（設計書 §35）。ほとんど鳴らない音楽：時刻だけで性格を変え、一節鳴らしたら長く黙る。
 // 旋律の楽器（ハープ・テナーリコーダー・チェロ・ヴィオラ・ルネサンスオルガン）だけ CC0 の短い録音を使い（src/assets/music/LICENSE.md）、
 // 夕暮れの低いドローンは発振器で作る。夜の重いうねりは世界の層なので audio.ts の環境音の側にある。
-// 節回しのくじは音の側なので Math.random でよい（CLAUDE.md）。
+// 節回しのくじは音の側なので Math.random でよい（AGENTS.md）。
 
 const SAMPLE_URLS = import.meta.glob('../assets/music/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 

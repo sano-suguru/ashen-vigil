@@ -9,7 +9,7 @@ import type { River } from '../world/water';
 import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
 import { hash2 as hash2_, valueNoise as valueNoise_ } from '../core/rng';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
-// 地面の塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す。
+// 地面の塊を焼く重いループで使うので、import した値をローカル変数にコピーする。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, hash2 = hash2_, valueNoise = valueNoise_;
 const B_SWAMP = B_SWAMP_, B_FOREST = B_FOREST_, B_HIGH = B_HIGH_, B_ASH = B_ASH_, B_BATTLE = B_BATTLE_;
 const SHOAL_DRY = SHOAL_DRY_;

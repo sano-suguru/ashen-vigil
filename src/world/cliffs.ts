@@ -6,7 +6,7 @@ import { CELL as CELL_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants'
 import type { Prop } from '../game/types';
 import { fbm as fbm_ } from '../core/rng';
 import type { Terrain } from './terrain';
-// 重い繰り返しで使うので、読み込んだ値は手元に写す（tools/README.md「負荷に気をつける」）。
+// 重いループで使うので、import した値はローカル変数にコピーする（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, HT = CLIFF_HALF_W_, fbm = fbm_;
 
 /** 壁が岩の硬さで張り出す・下がるいちばん大きい幅（下の shape）。 */

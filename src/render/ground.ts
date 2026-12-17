@@ -27,7 +27,7 @@ import type { Prop } from '../game/types';
 import { snowDepth as snowDepth__, scorchMelt as scorchMelt__, SNOW_DOT_SEED as SNOW_DOT_SEED__, DRIFT_SEED, DRIFT_FINE_SEED, DRIFT_X as DRIFT_X__, DRIFT_Y as DRIFT_Y__, DRIFT_FINE as DRIFT_FINE__, SNOW_STEPS, type Warm, type Shade } from './snow';
 
 export { CHUNK };
-// 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+// 塊を焼く重いループで使うので、import した値をローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__, iceColor = iceColor__, dryBarColor = dryBarColor__, moonSheen = moonSheen__, flowTexel = flowTexel__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const G_GRASS = G_GRASS__, G_ROAD = G_ROAD__, G_FOREST = G_FOREST__, G_WATER = G_WATER__, G_GRAVE = G_GRAVE__, G_RUIN = G_RUIN__, G_VILLAGE = G_VILLAGE__;

@@ -2,11 +2,11 @@
 import { hypot as hypot_ } from '../core/math';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import { World, N_FREE as N_FREE_, N_BLOCK as N_BLOCK_, N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from './world';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, N_BLOCK = N_BLOCK_, N_BUILDING = N_BUILDING_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換し、ループの中で何倍も遅くなるので、
+// 何も import しないファイル（constants・math・rng）の値と関数はローカル変数にコピーして使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 /**
@@ -122,7 +122,7 @@ function runRoot(i: number): number {
 function countLand(world: World): void {
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
-  // 読み込んだ値は手元に写す（全マスを回る繰り返しのため。CLAUDE.md）。
+  // import した値はローカル変数にコピーする（全マスを回るループのため。AGENTS.md）。
   const base = world.baseNav, FREE = N_FREE, W = GRID_W, H = GRID_H;
   // 続きの始まりと終わりは、マスの番号で持つ。
   const rs = runStart, re = runEnd, parent = runParent;
@@ -832,8 +832,8 @@ export class FlowField {
 function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): number {
   const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts, wallCells = buf.wallCells;
   const nav = world.nav, owners = world.navOwner;
-  // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
-  // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
+  // ほかのファイルの値は、ループに入る前にローカル変数にコピーする。Vitest は import した値を
+  // 参照のたびにモジュールオブジェクトのプロパティ参照に変換するので、何十万回も参照するとそれだけで 10 倍ほど遅くなる。
   const GW = GRID_W, NB = N_BLOCK, NBU = N_BUILDING, NW = N_WALL, NG = N_GATE;
   while (open.size) {
     if (budget <= 0) return 0;

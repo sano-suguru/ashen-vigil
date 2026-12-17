@@ -7,7 +7,7 @@ import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
-/** 屍者ごとに毎フレーム呼ぶので手元に写す（CLAUDE.md）。 */
+/** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
@@ -16,14 +16,14 @@ import { N_FREE as N_FREE_ } from '../world/world';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
 import { outdoorsOf as outdoorsOf_ } from './whereabouts';
-/** 人の居場所（whereabouts.ts）。住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const outdoorsOf = outdoorsOf_;
 // 描画側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
 
-// 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
+// 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、ローカル変数にコピーする（AGENTS.md）。
 const isGate_ = isGate;
-// 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
+// 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、ローカル変数にコピーする（AGENTS.md）。
 const CELL = CELL_, GRID_W = GRID_W_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
@@ -577,7 +577,7 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
   if (!list) return null;
   let best: { x: number; y: number } | null = null, bd = CRY_R;
   for (const c of list) {
-    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎フレーム呼ぶので、読み込んだ関数を使わない
+    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎フレーム呼ぶので、import した関数を使わない
     if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
   }
   // 叫びが届いた時だけ、持ち場のそばの敵を確かめる。

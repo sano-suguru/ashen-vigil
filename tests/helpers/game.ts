@@ -379,7 +379,7 @@ export function overlappingBuildings(g: Game): string[] {
   return out;
 }
 
-// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+// ループの中で読むのでローカル変数にコピーする（world.ts から読む値は vi.mock の Proxy を通って重い）。
 const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**

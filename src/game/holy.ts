@@ -16,7 +16,7 @@ import * as Residents from './residents';
 import * as Kin from './kin';
 import { ROLE_NAMES } from './lines';
 
-// 住民ごとの繰り返し（区画の LOD）で読むので手元に写す（CLAUDE.md）。
+// 住民ごとのループ（区画の LOD）で読むのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, wardAt = wardAt_;
 
 export type HolyRole =

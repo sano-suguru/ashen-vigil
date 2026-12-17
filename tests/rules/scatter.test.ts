@@ -12,7 +12,7 @@ import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
 import { Misses } from '../helpers/misses';
 
-// 重い繰り返しで使う、world.ts から読み込んだ値（テストでは vi.mock の Proxy を通るので、手元に写す）。
+// 重いループで使う、world.ts から読み込んだ値（テストでは vi.mock の Proxy を通るので、ローカル変数にコピーする）。
 const G_ROAD_ = G_ROAD;
 
 /** 中心のまわり（r 以内）のマスの飾りをすべて集める。 */

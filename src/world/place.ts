@@ -9,7 +9,7 @@
 // どれも乱数は呼び手から受け取り（またはシードと座標から引き）、同じシードなら同じ結果になる。
 import { hypot as hypot_ } from '../core/math';
 import { Rng, valueNoise as valueNoise_ } from '../core/rng';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 const valueNoise = valueNoise_;
 

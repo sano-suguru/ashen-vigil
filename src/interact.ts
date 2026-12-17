@@ -20,7 +20,7 @@ import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
 import { sourceTell, markSource as markSource_, litByShape as litByShape_ } from './world/source';
-const markSource = markSource_, litByShape = litByShape_; // 調べる物を探す繰り返しで呼ぶので、手元に写す
+const markSource = markSource_, litByShape = litByShape_; // 調べる物を探すループで呼ぶので、ローカル変数にコピーする
 import { settlementAt } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';

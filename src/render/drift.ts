@@ -13,7 +13,7 @@ import type { Camera } from './camera';
 import { riverLooks } from './shore';
 import { FLOW_PX as FLOW_PX_ } from './post';
 import { CELL, GRID_W, GRID_H } from '../game/constants';
-// 毎フレーム物ごとに使うので、読み込んだ値を手元に写す。
+// 毎フレーム物ごとに使うので、import した値をローカル変数にコピーする。
 const FLOW_PX = FLOW_PX_;
 
 /** 一度に流す葉と枝の数の上限。 */

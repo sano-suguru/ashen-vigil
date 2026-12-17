@@ -20,10 +20,10 @@ import { H_GROUND as H_GROUND_, bodyLevel as bodyLevel_ } from './height';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
 
-// 毎フレーム使うので手元に写す（CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, angleDiff = angleDiff_, rimAt = rimAt_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
 const workingGate = Gate.workingGate, openable = Gate.openable, setOpen = Gate.setOpen;
-// watch.ts とは読み込み合い（watch → npc → residents → この file）で、読み込んだ時にはまだ値がないので、初めて使う時に写す。
+// watch.ts とは循環 import（watch → npc → residents → このファイル）で、import した時点ではまだ値がないので、初回の呼び出し時にコピーする。
 let frontSee = 0;
 const seeR = (): number => frontSee || (frontSee = Watch.FRONT.see);
 let onWatchL: typeof Watch.onWatch | undefined;

@@ -6,7 +6,7 @@ import { G_ROAD, G_GRASS, G_FOREST, G_WATER, G_FIELD, G_SWAMP } from '../../src/
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
-// 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
+// 重いループの中で import した値を読まないよう、ローカル変数にコピーする（AGENTS.md）。
 const ROAD = G_ROAD, GRASS = G_GRASS, FOREST = G_FOREST, WATER = G_WATER, FIELD = G_FIELD, SWAMP = G_SWAMP, ASH = B_ASH;
 const WW = WORLD_W, WH = WORLD_H;
 const ashAt = ashAt_, dustAt = dustAt_;

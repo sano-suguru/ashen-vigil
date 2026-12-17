@@ -7,7 +7,7 @@
 import { G_FIELD as G_FIELD_, G_GRASS as G_GRASS_, G_FOREST as G_FOREST_, G_VILLAGE as G_VILLAGE_, G_GRAVE as G_GRAVE_, G_RUIN as G_RUIN_, G_SWAMP as G_SWAMP_ } from '../world/world';
 import { B_ASH as B_ASH_, B_BATTLE as B_BATTLE_, B_HIGH as B_HIGH_, B_SWAMP as B_SWAMP_ } from '../world/terrain';
 import type { Weather } from '../game/types';
-// マスごとに何度も読むので、手元に写す（CLAUDE.md）。
+// マスごとに何度も読むので、ローカル変数にコピーする（AGENTS.md）。
 const G_FIELD = G_FIELD_, G_GRASS = G_GRASS_, G_FOREST = G_FOREST_, G_VILLAGE = G_VILLAGE_, G_GRAVE = G_GRAVE_, G_RUIN = G_RUIN_, G_SWAMP = G_SWAMP_;
 const B_ASH = B_ASH_, B_BATTLE = B_BATTLE_, B_HIGH = B_HIGH_, B_SWAMP = B_SWAMP_;
 

@@ -14,7 +14,7 @@ let holdsTorchL: typeof holdsTorch_ | undefined;
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
-// 守り手ごと・敵ごとに毎フレーム呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 守り手ごと・敵ごとに毎フレーム呼ぶので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 const wallBetween = wallBetween_, residentPassable = residentPassable_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);

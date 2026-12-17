@@ -5,7 +5,7 @@ import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
 export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack' | 'bellframe' | 'barredhut' | 'forsaken';

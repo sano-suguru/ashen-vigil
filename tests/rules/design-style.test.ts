@@ -1,4 +1,4 @@
-// 設計書の書き方（AGENTS.md の「決め方」）のうち、機械で見分けられる物だけを見る。
+// 設計書の書き方（AGENTS.md の「開発の方針」）のうち、機械で見分けられる物だけを見る。
 // 文の自然さやくどさは見分けられないので、ここでは見ない。外れが出にくい型に絞り、迷う型は足さない。
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';

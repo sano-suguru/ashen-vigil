@@ -5,7 +5,7 @@ import { G_ROAD, G_FIELD, G_WASTE, G_VILLAGE, G_BATTLE, G_RUIN, G_ROCK, G_GRASS,
 import { B_ASH as B_ASH_ } from '../world/terrain';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../game/constants';
 
-// 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
+// 重いループの中で import した値を読まないよう、ローカル変数にコピーする（AGENTS.md）。
 const valueNoise = valueNoise_, B_ASH = B_ASH_, WW = WORLD_W_, WH = WORLD_H_;
 
 /** 土地の種類ごとの、乾いた土の見えぐあい。道と耕した畑がいちばん舞い、草地は少し、森・水・沼・橋の上は舞わない。 */

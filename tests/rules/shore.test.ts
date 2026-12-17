@@ -5,7 +5,7 @@ import { Ground } from '../../src/render/ground';
 import { CELL as CELL_, GRID_W as GRID_W_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 import { World } from '../../src/world/world';
-// マスをすべて見る繰り返しで使うので、読み込んだ値を手元に写す。
+// マスをすべて見るループで使うので、import した値をローカル変数にコピーする。
 const CELL = CELL_, GRID_W = GRID_W_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 /**

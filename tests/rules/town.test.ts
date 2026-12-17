@@ -8,7 +8,7 @@ import { model as stackModel } from '../../src/render/stack';
 import { HOUSE_R, doorRot, planTown, type TownEnv } from '../../src/world/town';
 import { TOWN_NEAR_RIVER } from '../../src/world/history';
 
-// 町ごとに何百回も見る繰り返しで使う（読み込んだ値は手元に写す）。
+// 町ごとに何百回も見るループで使う（import した値はローカル変数にコピーする）。
 const NEAR = TOWN_NEAR_RIVER;
 /** 渡し場の桟橋のまわりの開けた所の広さ。 */
 const LANDING = LANDING_CLEAR;
@@ -184,7 +184,7 @@ describe('町の跡の骨組み', () => {
       }
   });
 
-  // 重い繰り返しで使う読み込んだ値は手元に写す（CLAUDE.md）。
+  // 重いループで使う import した値はローカル変数にコピーする（AGENTS.md）。
   const eachFoot = eachFootCell, footOf = footprint, CELL_ = CELL, GRID_W_ = GRID_W, segDist = segDistance, ROAD = G_ROAD;
   const HR = HOUSE_R, plan = planTown, FERRY_MARK = `townmark:${TOWN_KINDS.indexOf('ferry')}`;
   /** 町の模型（目印・桟橋）が塞ぐマス。 */

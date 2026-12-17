@@ -7,7 +7,7 @@ import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
 import { PAD_HARD, type LiftField } from './lift';
 
-// 網を作る繰り返しで使うので、手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+// 網を作るループで使うので、ローカル変数にコピーする（Vitest が import した値をプロパティ参照に変換して遅くならないように）。
 const PAD_SOFT = PAD_HARD - 0.5;
 import { SUN_DIR } from './sun';
 

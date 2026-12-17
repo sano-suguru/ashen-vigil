@@ -9,7 +9,7 @@ import { Rng } from '../core/rng';
 import type { BuildingType } from '../game/types';
 import { type Seg, segDistance } from './place';
 import { HOLY_DECK } from '../game/constants';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 export interface CityPiece {
   type: BuildingType;

@@ -7,7 +7,7 @@ import { TCELL, TW, TH } from '../../src/world/terrain';
 import type { Prop } from '../../src/game/types';
 import { Misses } from '../helpers/misses';
 
-// 百万に近い点を見る繰り返しで使う、読み込んだ値（手元に写す）。
+// 百万に近い点を見るループで使う、import した値（ローカル変数にコピーする）。
 const CELL_ = CELL, CLIFF_WALL_ = CLIFF_WALL, inWall = CliffMap.inWall, N_FREE_ = N_FREE, GRID_W_ = GRID_W, GRID_H_ = GRID_H, CLIFF_RISE_ = CLIFF_RISE;
 import { newGame, SEED } from '../helpers/game';
 

@@ -22,7 +22,7 @@ import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts'
 import * as Wx from './weather';
 import { lordDeathText, lordSiteNear } from './expedition';
 
-// 毎フレーム使うので手元に写す（CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
 

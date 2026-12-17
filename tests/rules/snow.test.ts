@@ -15,7 +15,7 @@ import { GRID_W, CELL } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 import { Misses } from '../helpers/misses';
 
-// 十万を超える点を見る繰り返しで使う、読み込んだ関数（手元に写す）。
+// 十万を超える点を見るループで使う、import した関数（ローカル変数にコピーする）。
 const microAt_ = microAt;
 
 describe('雪の深さは冬の進みで変わる', () => {
@@ -123,7 +123,7 @@ describe('地面を焼く', () => {
   test('冬は地面が雪の色になり、水のドットは冬でも雪にならない', () => {
     const g = newGame(), w = g.world;
     // 水と草地がどちらもかかる塊を探す（水の塊が森の中にあると、雪の積もる草地がない）。
-    // 重い繰り返しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    // 重いループなので、import した値をローカル変数にコピーする（AGENTS.md）。
     const per = CHUNK / CELL, seen = new Set<number>(), W = GRID_W, WATER = G_WATER, GRASS = G_GRASS, gr = w.ground;
     let cx = -1, cy = -1;
     for (let k = 0; k < gr.length && cx < 0; k++) {

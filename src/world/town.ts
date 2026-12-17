@@ -7,7 +7,7 @@ import { Rng } from '../core/rng';
 import { TOWN_NEAR_RIVER, type TownKind } from './history';
 import { CELL as CELL_ } from '../game/constants';
 import { type Anchor, type Seg, segDistance as segDistance_ } from './place';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 /** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
 export const HOUSE_R = 30;
@@ -67,7 +67,7 @@ export interface TownEnv {
 }
 
 const TAU = Math.PI * 2;
-// 水車小屋の置き場と、水車を向ける水を探す繰り返しで使う（読み込んだ値は、テストでは使うたびに問い合わせる形になり重いので、手元に写す）。
+// 水車小屋の置き場と、水車を向ける水を探すループで使う（import した値は、Vitest では使うたびにプロパティ参照に変換されて遅いので、ローカル変数にコピーする）。
 const CELL = CELL_, segDistance = segDistance_, NEAR_RIVER = TOWN_NEAR_RIVER;
 /** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
 export const doorRot = (phi: number): number => phi - Math.PI / 2;

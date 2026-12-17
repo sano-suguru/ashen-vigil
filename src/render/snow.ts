@@ -7,7 +7,7 @@ import {
 } from '../world/world';
 import { valueNoise } from '../core/rng';
 import { seasonOf, seasonDay, type WorldCalendar } from '../game/time';
-// 焼く時の重い繰り返しから呼ぶので、world.ts の値は手元に写す（CLAUDE.md）。
+// 焼く時の重いループから呼ぶので、world.ts の値はローカル変数にコピーする（AGENTS.md）。
 const REGROW_DAYS = REGROW_DAYS__;
 
 /** 雪の深さの段の数（地面と物の絵は段が変わった時だけ焼き直す）。 */
