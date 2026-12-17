@@ -26,6 +26,10 @@ export const CLIFF_HALF_W = 9;
 export const RING_R = 330;
 /** 柵の輪の段ごとの半径。小さく始まり、手狭になると外へ広げる（設計書 §6）。 */
 export const RING_RADII = [200, 265, 330];
+/** 柵を建てる大工が、柵から輪の内へ入って立つ遠さ。 */
+export const FENCE_WORK = 16;
+/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅（設計書 §55）。 */
+export const ANNEX_OVER = 30;
 /** 最も広い輪の区画の数。 */
 export const RING_SEGMENTS = 32;
 /** 畑と墓地は、柵の外のこの広さまで（集落の田畑。ここまでは夜に荒らされない）。 */

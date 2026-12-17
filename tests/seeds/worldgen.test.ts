@@ -6,7 +6,7 @@ import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../.
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
 import { edgeCoords, waterLimit } from '../../src/world/water';
-import { RING_R, AREA_K, WORLD_W, WORLD_H } from '../../src/game/constants';
+import { RING_R, RING_RADII, AREA_K, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { wetGateFronts, roadsShortOfGate, roadsThroughVillages } from '../helpers/game';
 import type { Site } from '../../src/game/types';
 
@@ -293,7 +293,35 @@ describe.each(SEEDS)('シード %i', (sd) => {
   });
 });
 
+describe.each(SEEDS)('シード %i：生業に合う地形（設計書 §55）', (sd) => {
+  test('水辺・崖に寄せた集落は、その側が北か南（門は東西で岸・崖に沿う）で、真ん中は乾き、崖は輪の外の背の側に立つ', () => {
+    const w = world(sd);
+    for (const st of w.starts.filter((o) => o.edge)) {
+      const where = `${st.edge} ${st.x | 0},${st.y | 0}`;
+      expect(Math.abs(Math.cos(st.edgeA!)), where).toBeLessThanOrEqual(Math.sin((40 * Math.PI) / 180) + 1e-9);
+      // 集落を開く時に決まった所に建つ物の届く所には、水が来ない。
+      expect(w.waterEdge(st.x, st.y), where).toBeGreaterThanOrEqual(RING_RADII[0] - 30);
+      if (st.edge !== 'cliff') continue;
+      const cliffs = w.props.filter((p) => p.kind === 'cliff' && Math.hypot(p.x - st.x, p.y - st.y) < RING_R + 240);
+      // 崖は始まりの柵の輪の外にだけ立つ。
+      for (const c of cliffs) expect(Math.hypot(c.x - st.x, c.y - st.y), where).toBeGreaterThan(st.edgeR! - 10 - 1e-6);
+    }
+    expect(wetGateFronts(w)).toEqual([]);
+  });
+});
+
 describe('並べた世界', () => {
+  test('畑の村と高床の村の多くは水辺に、石切りの里のいくつかは崖を背に置かれる（設計書 §55）', () => {
+    let wet = 0, wetAll = 0, cliff = 0;
+    for (const sd of SEEDS) for (const st of world(sd).starts) {
+      if (st.holy) continue;
+      if (st.biome === B_FARM || st.biome === B_SWAMP) { wetAll++; if (st.edge === 'water') wet++; }
+      if (st.edge === 'cliff') cliff++;
+    }
+    expect(wet / wetAll).toBeGreaterThan(0.6);
+    expect(cliff).toBeGreaterThan(0);
+  });
+
   test('性格はいろいろ出る', () => {
     const count = new Map<TraitId, number>();
     for (const sd of SEEDS) for (const t of world(sd).traits) count.set(t, (count.get(t) ?? 0) + 1);

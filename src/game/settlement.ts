@@ -6,7 +6,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
-import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
+import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
@@ -251,6 +251,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   };
   g.settlements.push(s);
   g.world.openSettlement(x, y);
+  Village.markOpenSegs(g, s, 0);
   return s;
 }
 
@@ -286,13 +287,18 @@ function fledFrom(g: Game, s: Settlement): string {
   return t ? townLabel(t) : '村';
 }
 
+/** 始まりの集落の性格：森の村は、川べりに置かれたら木こりの村（設計書 §55）。 */
+function startKind(st: WorldStart, k: SettlementKind): SettlementKind {
+  return k === 'hunter' && st.edge === 'water' ? 'woodcut' : k;
+}
+
 /** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14。広い世界では面積に合わせて増える）。 */
 export function setupWorld(g: Game): void {
   const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
   const [st0, ...others] = g.world.starts;
   // プレイヤーの集落（第2段階と同じ始まり）。
   const homeTown = g.world.history.towns.find((t) => t.home);
-  const s0 = createSettlement(g, null, st0.x, st0.y, 1, null, rng, homeKindFor(g.world.terrain.biomeAround(st0.x, st0.y, RING_R), homeTown?.kind));
+  const s0 = createSettlement(g, null, st0.x, st0.y, 1, null, rng, startKind(st0, homeKindFor(g.world.terrain.biomeAround(st0.x, st0.y, RING_R), homeTown?.kind)));
   const { x: vx, y: vy } = s0;
   const chapel = g.addBuilding(s0, 'chapel', vx, vy - 45, 0, true);
   chapel.hp = Math.round(chapel.maxHp * 0.55);
@@ -358,8 +364,8 @@ function holyStart(g: Game): void {
 }
 
 /** 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。 */
-function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
-  const s = createSettlement(g, null, st.x, st.y, -9, null, rng);
+function walledStart(g: Game, st: WorldStart, rng: Rng): void {
+  const s = createSettlement(g, null, st.x, st.y, -9, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
   s.raidsSurvived = 10;
   g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
   g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
@@ -367,6 +373,7 @@ function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
   // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
   s.ringRadii.push(RING_RADII[1]);
   s.ringLv = 1;
+  Village.markOpenSegs(g, s, 1);
   s.gates = makeGates(s);
   g.world.paintVillage(s.x, s.y, reachR(s) + 30);
   for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
@@ -383,8 +390,8 @@ function walledStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
 }
 
 /** 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。 */
-function hutStart(g: Game, st: { x: number; y: number }, rng: Rng): void {
-  const s = createSettlement(g, null, st.x, st.y, 1, null, rng);
+function hutStart(g: Game, st: WorldStart, rng: Rng): void {
+  const s = createSettlement(g, null, st.x, st.y, 1, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
   const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.45);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);

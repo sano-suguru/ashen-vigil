@@ -4,9 +4,9 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
-import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, GUARD_FROM, ANNEX_OVER } from './constants';
+import { ringLv, ringR, ringSegs, wallSegs, isOpenSeg, segAngle, ringTier, ringCells, cellOf, lineOf, sharedSegs, wallLv as wallLv_, isGateSeg, makeGates, onRing, reachR, rimAt as rimAt_, TOWER_INSET as TOWER_INSET_ } from './ring';
+import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, G_WATER, G_FORD, G_BRIDGE } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
 import * as Gate from './gate';
@@ -124,6 +124,8 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   const n = ringSegs(s, lv);
   const done = new Uint8Array(n);
   let left = n;
+  for (const i of s.openSegs?.[lv] ?? []) if (!done[i]) { done[i] = 1; left--; }
+  if (left === 0) return true;
   const at = wallIndex(s, lv);
   for (const b of g.bOf(s)) {
     const i = at(b);
@@ -175,7 +177,7 @@ function tierIndex(g: Game, s: Settlement): number {
   const houses = bs.filter((b) => b.type === 'house' && b.progress >= 1).length;
   const towers = bs.filter((b) => b.type === 'watchtower' && b.progress >= 1).length;
   const stone = stoneCount(g, s);
-  const segs = ringSegs(s);
+  const segs = wallSegs(s);
   if (stone >= segs && houses >= 8 && towers >= 3) return 3;
   if (stone >= segs / 2 && towers >= 2) return 2;
   if (ringComplete(g, s)) return 1;
@@ -586,6 +588,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   const n = ringSegs(st, lv);
   // 埋まった区画（柵なら何かある、石壁なら石壁がある）。
   const filled = new Uint8Array(n);
+  for (const i of st.openSegs?.[lv] ?? []) filled[i] = 1;
   const at = wallIndex(st, lv);
   for (const b of g.bOf(st)) {
     const i = at(b);
@@ -798,10 +801,24 @@ export function housingCapacity(g: Game, s: Settlement): number {
   return cap;
 }
 
+/**
+ * 段 lv の柵の線で、柵を立てない区画を覚える（設計書 §55）：区画の柵の長さの全体が、ふだん渡れない深さの水か崖の上に乗る所。
+ * 一部だけ深い水にかかる区画には柵を立てる（浅瀬にも立て、守りの弱い所として残る）。段の線を決めた時に一度だけ測る（水も崖も動かない）。
+ */
+export function markOpenSegs(g: Game, s: Settlement, lv: number): void {
+  const open: number[] = [];
+  for (let i = 0; i < ringSegs(s, lv); i++) if (segGround(g, s, i, lv) === 'open') open.push(i);
+  (s.openSegs ??= [])[lv] = open.length ? open : undefined;
+}
+
+/** 区画 i（段 lv）の柵の下の地面（World.fenceSeg）。 */
+function segGround(g: Game, s: Settlement, i: number, lv: number): ReturnType<Game['world']['fenceSeg']> {
+  const p = g.ringPos(s, i, lv);
+  return g.world.fenceSeg(s.x, s.y, p.x, p.y, p.rot);
+}
+
 /** 囲い足す区画の奥行き（家一軒が、隣との間と戸口の前の空きを入れて建つ奥行き）。 */
 const ANNEX_DEPTH = 95;
-/** 囲い足した区画が、集落の土地（RING_R）の縁を越えてよい幅。 */
-const ANNEX_OVER = 30;
 /** 一度に囲い足す土台の区画の数（家二、三軒が並ぶ幅）。 */
 const ANNEX_CELLS = 5;
 
@@ -864,23 +881,30 @@ export function growRing(g: Game, s: Settlement): void {
   }
   if (!s.cramped || !ringComplete(g, s)) return;
   s.cramped = false;
-  // 門の外の側から試し、柵の線が水や崖・世界の端にかかるなら、もう一つの門の側を試す。どちらもだめなら広げない。
+  // 門の外の側から試し、柵を立てる区画が崖・世界の端・道の渡る所にかかるなら、もう一つの門の側を試す。どちらもだめなら広げない。
+  // 全体が深い水・崖の上に乗る区画には柵を立てない（markOpenSegs）。
   for (const gate of s.gates) {
     const shape = annexShape(s, gate);
     if (!shape) continue;
     s.ringRadii.push(ringR(s));
     (s.ringShapes ??= [])[s.ringRadii.length - 1] = shape;
     const next = s.ringRadii.length - 1;
+    markOpenSegs(g, s, next);
     const keep = sharedSegs(s, lv, next);
-    let ok = true;
+    // 門の区画には柵を立てない所がない（門の立たない側ができない）。
+    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next));
     for (let i = 0; i < ringSegs(s, next) && ok; i++) {
-      if (keep.has(i)) continue; // 今の柵の立つ所は、もう確かめてある
+      if (keep.has(i) || isOpenSeg(s, i, next)) continue; // 今の柵の立つ所は、もう確かめてある。深い水・崖の上には立てない
       const p = g.ringPos(s, i, next);
       const edge = p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20;
       const k = edge ? -1 : g.world.cellOf(p.x, p.y);
-      if (edge || g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) ok = false;
+      // 水の上にも立てる（浅瀬は守りの弱い所として残り、深い水へは柵の端を入れて線を閉じる）。渡し場の浅瀬と橋は道なので塞がない。
+      const gr = edge ? -1 : g.world.ground[k];
+      if (edge || gr === G_FORD || gr === G_BRIDGE || (gr !== G_WATER && g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) ok = false;
+      // 一部が崖にかかる柵（岩肌に重なる）・建てに立つ所のない柵（真ん中も陸の端の内も深い水）は立てられない。
+      else { const at = segGround(g, s, i, next); if (at === 'cliff' || at === 'reach') ok = false; }
     }
-    if (!ok) { s.ringRadii.pop(); s.ringShapes.length = s.ringRadii.length; continue; }
+    if (!ok) { s.ringRadii.pop(); s.ringShapes.length = s.ringRadii.length; s.openSegs!.length = Math.min(s.openSegs!.length, s.ringRadii.length); continue; }
     s.ringGrow = next;
     g.addChronicle(`${where}柵の内が手狭になった。門の外に区画を囲い足し始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
     markLineFarms(g, s);
