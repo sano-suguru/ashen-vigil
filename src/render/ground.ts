@@ -386,6 +386,8 @@ const PAL_RGB = byGround(PAL, PAL[G_GRASS]).map((p) => Float64Array.from(p.flat(
 const TILL_STEP = Math.PI / 36;
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
 const KEEP = 96;
+/** 撮影では現在の画角に限って広く持てる。16:9 で最も引いた時（frame 0.015）の対角を含む。 */
+const MAX_VIEW = 600;
 /**
  * 1 フレームに、先の塊を前もって焼くのと、焼き直しを待つ塊（夜明けの穢れの広がりの変化など）を焼き直すのに使う時間（ms）。
  * 塊を一つ焼くのは 1 フレームの持ち時間を超えるので、焼きかけの塊を一つ持ち、行ごとに何フレームかに分けて焼く。
@@ -1365,6 +1367,7 @@ export class Ground {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const total = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+    if (import.meta.env?.DEV && complete) this.evict({ cx0, cy0, cx1, cy1 });
     let done = 0;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
@@ -1373,13 +1376,31 @@ export class Ground {
       }
   }
 
-  /** 使っていない塊を捨てる。 */
-  private evict(): void {
-    if (this.chunks.size <= KEEP) return;
-    const list = [...this.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
-    for (let i = 0; i < list.length - KEEP; i++) {
-      this.release(list[i][1]);
-      this.chunks.delete(list[i][0]);
+  /** 撮影では、次の場所を焼く前に空ける。広角の地面は後で水面や崖の影にも使うので、その範囲を残す。 */
+  private evict(view?: { cx0: number; cy0: number; cx1: number; cy1: number }): void {
+    let keep = KEEP;
+    if (import.meta.env?.DEV && view) {
+      const count = (view.cx1 - view.cx0 + 1) * (view.cy1 - view.cy0 + 1);
+      if (count > MAX_VIEW) throw new Error('撮影範囲が広すぎます。frame を大きくするか、横長の画面を狭めてください');
+      keep = Math.max(0, KEEP - count);
+    }
+    if (this.chunks.size <= keep) return;
+    let list = [...this.chunks.entries()];
+    if (import.meta.env?.DEV && view) list = list.filter(([key]) => {
+      const x = key % this.cols, y = Math.floor(key / this.cols);
+      return x < view.cx0 || x > view.cx1 || y < view.cy0 || y > view.cy1;
+    });
+    list.sort((a, b) => a[1].used - b[1].used);
+    for (let i = 0; i < list.length - keep; i++) {
+      const [key, chunk] = list[i];
+      this.release(chunk);
+      this.chunks.delete(key);
+      if (import.meta.env?.DEV && view) {
+        // 撮影場所は一コマで遠くに移る。地面を捨てた場所の網を通常の120コマ間残すと、何百枚も積み上がる。
+        const cx = key % this.cols, cy = Math.floor(key / this.cols);
+        this.gl?.discard(cx, cy);
+        this.lift.drop(cx * CHUNK, cy * CHUNK, (cx + 1) * CHUNK - 1, (cy + 1) * CHUNK - 1);
+      }
     }
   }
 
@@ -1414,6 +1435,7 @@ export class Ground {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const ctx = this.post?.scene;
+    if (import.meta.env?.DEV && complete) this.evict({ cx0, cy0, cx1, cy1 });
     // 覚えておける数より多くの塊が見えていると、焼いた塊を捨てては焼き直すので、新しい絵が揃わない。替わり目を待たずに焼けた所から替える。
     // 見えてきた塊を前の段の雪で焼いてしまう前に（下の get より先に）終える。
     if (this.swap && (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > KEEP) {
@@ -1463,8 +1485,10 @@ export class Ground {
     // 見えている塊の焼き直しと、少し先の塊（歩いて見えてきた時に引っかからないように）を、決めた時間だけ焼き進める。
     if (import.meta.env?.DEV && complete) {
       if (!shown.length || stale.length || sw) throw new Error('撮影する範囲の地面が揃っていません');
-    } else this.bakeAhead(stale, cx0, cy0, cx1, cy1);
-    this.evict();
+    } else {
+      this.bakeAhead(stale, cx0, cy0, cx1, cy1);
+      this.evict();
+    }
     // 止まった画面では網を使わないので、使わなかった時間に数えない。
     if (!this.still.held) this.gl?.sweep();
   }

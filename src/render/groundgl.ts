@@ -340,7 +340,7 @@ export class GroundGL {
   private readonly has = [0, 0, 0, 0, 0, 0, 0, 0];
   private blankTex: WebGLTexture | null = null;
 
-  /** 何もない 1×1 の絵（渡す絵のない単位に結ぶ。何も結ばない単位があると、ブラウザが描くたびに警告を出す）。 */
+  /** 高さの絵がない平地に結ぶ。何も結ばないと、ブラウザが描くたびに警告を出す。 */
   private blank(): WebGLTexture {
     if (this.blankTex) return this.blankTex;
     const gl = this.gl, t = gl.createTexture()!;
@@ -449,7 +449,9 @@ export class GroundGL {
       for (let i = 0; i < 8; i++) {
         const k = i < 4 ? i : i + 1, dx = (k % 3) - 1, dy = Math.floor(k / 3) - 1, nk = key + dx + dy * 4096, nc = byKey.get(nk);
         gl.activeTexture(gl.TEXTURE2 + i);
-        gl.bindTexture(gl.TEXTURE_2D, nc?.img ? nc.img.texture(gl) : this.blank());
+        // 隣に絵がないときは u_has が参照を止める。自分の絵を結んで形式をそろえると、
+        // llvmpipe が隣の有無の組み合わせごとにシェーダーを作り直さずに済む。
+        gl.bindTexture(gl.TEXTURE_2D, (nc?.img ?? c.img).texture(gl));
         has[i] = nc?.img ? 1 : nc ? 0.5 : 0;
       }
       gl.uniform4f(this.loc.u_has0, has[0], has[1], has[2], has[3]);
@@ -529,6 +531,12 @@ export class GroundGL {
         const mm = this.meshes.get(cx + cy * 4096);
         if (mm) { mm.gen = NaN; mm.hStale = true; }
       }
+  }
+
+  /** 絵と一緒にその場所の網を捨てる。 */
+  discard(cx: number, cy: number): void {
+    const key = cx + cy * 4096, m = this.meshes.get(key);
+    if (m) { this.deleteMesh(m); this.meshes.delete(key); }
   }
 
   /** しばらく使わなかった網だけを捨てる。 */

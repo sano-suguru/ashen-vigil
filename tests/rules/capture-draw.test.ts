@@ -4,7 +4,9 @@ import { restore, snapshot } from '../../src/capture/checkpoint';
 import { CaptureDraw, sameGround } from '../../src/capture/draw';
 import { Camera } from '../../src/render/camera';
 import { Drift } from '../../src/render/drift';
-import { Ground } from '../../src/render/ground';
+import { CHUNK, Ground } from '../../src/render/ground';
+import { GroundGL } from '../../src/render/groundgl';
+import type { Target } from '../../src/render/post';
 import { SteadyFacing } from '../../src/render/facing';
 import { SnowPrints } from '../../src/render/prints';
 import { Renderer, type FrameControl } from '../../src/render/renderer';
@@ -41,6 +43,55 @@ test('戻った時の地面は同じ写しからだけ再利用し、見える�
   next.blightSafe.pop();
   next.props.find(p => p.kind === 'cliff')!.hidden = true;
   expect(sameGround(w, next)).toBe(false);
+});
+
+test('広角でも水面まで全ての塊を残し、同じ画角では焼き直さず、離れたら網も手放す', () => {
+  const ground = new Ground({ groundDirty: [] } as unknown as World);
+  const cam = Object.assign(new Camera(), { w: 640, h: 360, x: 6144, y: 3072, frame: 0.04, angle: Math.PI / 4 });
+  cam.fit(cam.h);
+  const view = cam.viewRect(120), m = cam.matrix();
+  // 絵を焼く計算と WebGL への転送だけ省き、実際の画角、塊の生成、入れ替え、水面の列挙を使う。
+  const meshes = new Map<number, { seen: number }>();
+  let painted = 0, released = 0;
+  const gl = Object.assign(Object.create(GroundGL.prototype), {
+    meshes, frame: 0, deleteMesh() { released++; },
+    render(_layer: string, chunks: { cx: number; cy: number }[]) {
+      painted = chunks.length;
+      for (const c of chunks) meshes.set(c.cx + c.cy * 4096, { seen: this.frame });
+    },
+  });
+  const img = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  Object.assign(ground, {
+    gl,
+    startBake(_w: World, cx: number, cy: number) { return { key: cx + cy * ground.cols, cx, cy, img, k: { sheen: img } }; },
+    bakeRows() { return true; },
+  });
+  const warmed = [...ground.warm(view, true)].length;
+  expect(warmed).toBeGreaterThan(96);
+  for (let i = 0; i < 2; i++) {
+    ground.draw(m, view, i, true);
+    ground.water('s', {} as Target, m, view);
+    expect(painted).toBe(warmed);
+    expect(ground.baked).toBe(warmed);
+  }
+  const small = { x0: 10, y0: 10, x1: CHUNK - 1, y1: CHUNK - 1 };
+  ground.draw(m, small, 2, true);
+  expect(ground.count).toBeLessThanOrEqual(96);
+  expect(released).toBe(warmed - ground.count + 1);
+  expect(meshes.size).toBe(ground.count - 1); // 新しい場所の水面はまだ描いていない
+
+  // 一番引いた16:9は入り、さらに横に広い時は画像を確保する前に止める。
+  cam.frame = 0.015;
+  cam.fit(cam.h);
+  const widest = [...ground.warm(cam.viewRect(120), true)].length;
+  expect(widest).toBeGreaterThan(warmed);
+  expect(ground.count).toBe(widest);
+  cam.w = 4096;
+  const before = ground.baked;
+  expect(() => [...ground.warm(cam.viewRect(120), true)]).toThrow(/frame/);
+  expect(() => ground.draw(m, cam.viewRect(120), 3, true)).toThrow(/frame/);
+  expect(ground.baked).toBe(before);
+  expect(ground.count).toBe(widest);
 });
 
 test('同じ歩行の途中の写しに何度戻っても、次の向きと雪の足跡を引き継ぐ', () => {
