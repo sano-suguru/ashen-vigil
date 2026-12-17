@@ -103,10 +103,12 @@ function bellAbbey(): VoxelModel {
   return m;
 }
 
-/** 処刑場の丘：盛り土の上の絞首台と首切り台、鴉。 */
+/**
+ * 処刑場の丘：丘の頂に立つ絞首台と鴉。丘は地形の盛り土で描くので、模型に台座の土は持たない
+ * （台座ごと焼くと、地面に置いた置物に見えた。設計書 §60）。首切り台・柵・門・晒し台などは別の物（art/execution.ts）。
+ */
 function gallows(): VoxelModel {
   const m = new VoxelModel(46, 32, 44);
-  m.ell(23, 16, 0, 22, 15, 5, (x, y, z) => jit(z > 3 ? pick(C.soil, x, y, z) : pick(C.moss, x, y, z), x, y, z, 0.08));
   // 板の台
   m.box(8, 8, 5, 36, 22, 6, (x, y, z) => woodC(x, y, z, C.woodGrey));
   for (const [x, y] of [[8, 8], [36, 8], [8, 22], [36, 22]]) m.box(x, y, 0, x, y, 5, timberC);
@@ -117,15 +119,10 @@ function gallows(): VoxelModel {
   m.beam([13, 15, 30], [18, 15, 36], 0.6, timberC);
   m.beam([32, 15, 30], [27, 15, 36], 0.6, timberC);
   for (const x of [17, 23, 29]) hanged(m, x, 16, 36, 6);
-  // 首切り台と斧
-  m.box(18, 24, 5, 23, 27, 8, (x, y, z) => woodC(x, y, z));
-  m.box(19, 24, 9, 22, 26, 9, C.stain);
-  m.beam([22, 26, 9], [27, 28, 13], 0.5, C.wood[2]);
-  m.box(26, 27, 12, 28, 29, 14, C.iron);
   // 鴉
   for (const x of [11, 15, 26, 34]) crow(m, x, 15, 39);
-  crow(m, 6, 20, 5);
-  crow(m, 39, 12, 5);
+  crow(m, 6, 20, 0);
+  crow(m, 39, 12, 0);
   return m;
 }
 

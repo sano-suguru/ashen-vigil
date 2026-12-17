@@ -103,6 +103,11 @@ export class CliffMap {
   li = -1;
   private readonly bins = new Map<number, number[]>();
   private readonly cols: number;
+  /**
+   * 盛り土の丘（処刑場の丘。設計書 §60）：頂 top の内は高さ h の平ら、裾 foot まで滑らかに下りる。崖ではないので塞がず、見た目だけ足す。
+   * 崖は高地の大きな縁にだけ置く（小さな丘を崖で囲むと、飾りの縁取りに見えた）ので、丘は坂だけで作る。
+   */
+  mounds: readonly Mound[] = [];
 
   constructor(readonly terrain: Terrain, readonly levels: readonly number[], readonly props: readonly Prop[], worldW: number) {
     this.cols = Math.ceil(worldW / BIN);
@@ -275,8 +280,30 @@ export class CliffMap {
       const d = CLIFF_WALL / 2 - Math.abs(v);
       if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; wall.hard = this.sHard; }
     }
+    return out + this.moundAt(x, y);
+  }
+
+  /** 盛り土の丘の高さ（丘の外は 0）。 */
+  moundAt(x: number, y: number): number {
+    let out = 0;
+    for (const m of this.mounds) {
+      const dx = x - m.x, dy = y - m.y;
+      if (dx > m.foot || dx < -m.foot || dy > m.foot || dy < -m.foot) continue;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= m.foot) continue;
+      out += m.h * smooth((m.foot - d) / (m.foot - m.top));
+    }
     return out;
   }
+}
+
+/** 盛り土の丘（CliffMap.mounds）。 */
+export interface Mound {
+  x: number;
+  y: number;
+  top: number;
+  foot: number;
+  h: number;
 }
 
 /**

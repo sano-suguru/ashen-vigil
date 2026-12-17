@@ -1,0 +1,85 @@
+// 処刑場の丘（設計書 §60）：柵と堀が丘を囲み、入れるのは正面の門と裏手の崩れた切れ目だけ。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Site } from '../../src/game/types';
+import { N_FREE } from '../../src/world/world';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { gateOut, onRing, DITCH_OUT } from '../../src/world/execution';
+import { newGame } from '../helpers/game';
+
+/** 処刑場の丘のある世界（シード 2・3。門と切れ目の向きが違う）。 */
+const SEEDS = [2, 3];
+function gallowsWorld(seed: number): { g: Game; s: Site } {
+  const g = newGame(seed);
+  const s = g.world.sites.find((o) => o.special === 'gallows');
+  if (!s?.enclosure) throw new Error(`シード ${seed} に処刑場の丘がない`);
+  return { g, s };
+}
+
+/** 歩けるマスを、from から広げる（shut の近くのマスは塞いだとみなす）。たどり着いたマスの集まりを返す。 */
+function reach(g: Game, from: { x: number; y: number }, shut: { x: number; y: number }[] = [], within = Infinity, c?: { x: number; y: number }): Set<number> {
+  const w = g.world, seen = new Set<number>(), q: number[] = [];
+  const start = w.cellOf(from.x, from.y);
+  const open = (k: number) => {
+    if (w.nav[k] !== N_FREE) return false;
+    const x = (k % GRID_W) * CELL + CELL / 2, y = Math.floor(k / GRID_W) * CELL + CELL / 2;
+    if (c && Math.hypot(x - c.x, y - c.y) > within) return false;
+    return !shut.some((p) => Math.hypot(x - p.x, y - p.y) < 40);
+  };
+  if (!open(start)) throw new Error('始めのマスが歩けない');
+  seen.add(start); q.push(start);
+  while (q.length) {
+    const k = q.pop()!, gx = k % GRID_W, gy = Math.floor(k / GRID_W);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = gx + dx, ny = gy + dy;
+      if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
+      const j = nx + ny * GRID_W;
+      if (!seen.has(j) && open(j)) { seen.add(j); q.push(j); }
+    }
+  }
+  return seen;
+}
+
+/** 丘の内の、門と切れ目から離れた歩けるマス（柵の輪の少し内）。 */
+function innerSpot(g: Game, s: Site): { x: number; y: number } {
+  const e = s.enclosure!;
+  for (let a = 0; a < Math.PI * 2; a += 0.1) {
+    const p = onRing(s, a, e.r - 50);
+    if (g.world.nav[g.world.cellOf(p.x, p.y)] !== N_FREE) continue;
+    if (Math.hypot(p.x - onRing(s, e.gate, e.r).x, p.y - onRing(s, e.gate, e.r).y) < 90) continue;
+    if (Math.hypot(p.x - onRing(s, e.breach, e.r).x, p.y - onRing(s, e.breach, e.r).y) < 90) continue;
+    return p;
+  }
+  throw new Error('丘の内に歩けるマスがない');
+}
+
+/** マスの集まりに、真ん中から r より遠いマスがあるか。 */
+function reachesOut(set: Set<number>, s: Site, r: number): boolean {
+  for (const k of set) {
+    const x = (k % GRID_W) * CELL + CELL / 2, y = Math.floor(k / GRID_W) * CELL + CELL / 2;
+    if (Math.hypot(x - s.x, y - s.y) > r) return true;
+  }
+  return false;
+}
+
+describe('処刑場の丘の柵と堀', () => {
+  test.each(SEEDS)('門と切れ目を塞ぐと、丘の内から外へ歩いて出られない（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const e = s.enclosure!;
+    const gate = onRing(s, e.gate, e.r), breach = onRing(s, e.breach, e.r);
+    const inside = reach(g, innerSpot(g, s), [gate, breach], e.r + DITCH_OUT + 40, s);
+    expect(reachesOut(inside, s, e.r + DITCH_OUT)).toBe(false);
+  });
+
+  test.each(SEEDS)('門からも、切れ目からも、ほかの入口を塞いだまま丘の内へ入れる（シード %i）', (seed) => {
+    const { g, s } = gallowsWorld(seed);
+    const e = s.enclosure!;
+    const gate = onRing(s, e.gate, e.r), breach = onRing(s, e.breach, e.r);
+    const p = innerSpot(g, s), inner = g.world.cellOf(p.x, p.y);
+    // 門だけ開ける：門の外から。
+    expect(reach(g, gateOut(s), [breach]).has(inner)).toBe(true);
+    // 切れ目だけ開ける：切れ目の外から。
+    const out = onRing(s, e.breach, e.r + DITCH_OUT + 20);
+    expect(reach(g, out, [gate]).has(inner)).toBe(true);
+  });
+});

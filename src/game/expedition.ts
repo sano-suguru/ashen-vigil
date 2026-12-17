@@ -9,6 +9,7 @@ import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
+import { guardPosts } from '../world/execution';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
@@ -862,9 +863,12 @@ function updateSites(g: Game): void {
       for (let i = 0; i < n; i++) {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
+        // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（設計書 §60 の段階。裏手の切れ目には置かない）。
+        const post = s.enclosure ? guardPosts(s)[i % guardPosts(s).length] : null;
         for (let t = 0; t < 10; t++) {
-          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
-          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
+          const a = g.rng.range(0, Math.PI * 2), d = post ? g.rng.range(0, 14) : g.rng.range(s.r * 0.2, s.r * 0.7);
+          const cx = post ? post.x : s.x, cy = post ? post.y : s.y;
+          const u = spawnAt(g, kind, cx + Math.cos(a) * d, cy + Math.sin(a) * d, s.id);
           if (u) {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }

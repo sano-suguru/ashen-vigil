@@ -29,6 +29,7 @@ import { chooseOutlet, genWater, WaterField, flowDir as flowDir_, type River, ty
 import { placeScenes, SCENES, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 import { makeSource, markSource as markSource_, hasSourceThing as hasSourceThing_, type SourceCore } from './source';
 import { planHolyCity, type CityPlan } from './holycity';
+import { makeEnclosure, gateOut, gateIn, onRing, angleGap, DITCH_OUT, MOUND_TOP, MOUND_FOOT, MOUND_H, SEG_W, SEG_D, STAKE_Y, EX_SCALE, EX_FENCE, EX_HEADS, EX_GATE, EX_BREACH, EX_BLOCK, EX_PILLORY, EX_GIBBET, EX_STAKE } from './execution';
 import { cityLot, BUILD_DEFS } from '../game/buildings';
 const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
 const markSource = markSource_, hasSourceThing = hasSourceThing_; // 場所ごとに毎フレーム問われる（前の立てる所・目印の大きさ）
@@ -1623,6 +1624,8 @@ export class World {
       const fill = (s: string) => s.replace(/\{town\}/g, townLabel(tw)).replace(/\{knight\}/g, bk.name);
       const s = this.addGenSite('special', def.name, x, y, r, { special: id, town: tw.id });
       this.siteLore.set(s.id, { lore: fill(def.lore), after: fill(def.after), boss: def.boss.name });
+      // 処刑場の丘：柵と堀の形（門は言い伝えの町の方へ）。ほかの生成に影響しないよう、別のくじで。
+      if (id === 'gallows') s.enclosure = makeEnclosure(new Rng(this.seed ^ 0x9a11 ^ (s.id << 8)), x, y, tw);
       if (river) {
         // 崩れた大橋：流れに直角に架かる。祭壇は、始まりの集落の側の岸の上に。
         const near = this.riverNear(x, y)!;
@@ -2254,6 +2257,12 @@ export class World {
         if (dist(st.x, st.y, s.x, s.y) > 1300) continue;
         // 崩れた大橋は川の真ん中なので、岸の祭壇へ引く（真ん中へ引くと、渡れない水の手前で道が切れて橋が架かる）。
         const at = s.special === 'bridge' && this.brokenBridge ? { x: s.sourceX, y: s.sourceY } : s;
+        // 柵と堀に囲まれた丘は、門の外へ引き、門から真ん中へ延ばす（柵を越えて真ん中へ引かない。設計書 §60）。
+        if (s.enclosure) {
+          const o = gateOut(s), n = gateIn(s);
+          road(nearestGate(st.x, st.y, o.x, o.y), o.x, o.y, false, [n, { x: s.x, y: s.y }]);
+          continue;
+        }
         road(nearestGate(st.x, st.y, at.x, at.y), at.x, at.y, false);
       }
     });
@@ -2343,6 +2352,16 @@ export class World {
       for (let ty = y0; ty <= y1; ty++)
         for (let tx = x0; tx <= x1; tx++)
           if (dist((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, st.x, st.y) < R) cost[tx + ty * TW] += RING_ROAD_COST;
+    }
+    // 処刑場の丘の柵と堀の内も。道は門の外の点へ引く（設計書 §60）。
+    for (const s of this.sites) {
+      if (!s.enclosure) continue;
+      const R = s.enclosure.r + DITCH_OUT + 8;
+      const x0 = clamp(Math.floor((s.x - R) / TCELL), 0, TW - 1), x1 = clamp(Math.floor((s.x + R) / TCELL), 0, TW - 1);
+      const y0 = clamp(Math.floor((s.y - R) / TCELL), 0, TH - 1), y1 = clamp(Math.floor((s.y + R) / TCELL), 0, TH - 1);
+      for (let ty = y0; ty <= y1; ty++)
+        for (let tx = x0; tx <= x1; tx++)
+          if (dist((tx + 0.5) * TCELL, (ty + 0.5) * TCELL, s.x, s.y) < R) cost[tx + ty * TW] += RING_ROAD_COST;
     }
     // 聖都の市壁の内も。道は門から入る（門の外の点から引く）。
     const h = this.holy;
@@ -2895,6 +2914,7 @@ export class World {
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
         else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => siteTree(x, y, rng.int(5, 6)));
         else if (s.special === 'knightgrave') ring(s, 8, 0.4, 0.8, (x, y) => { if (dist(x, y, s.sourceX, s.sourceY) > 26 && dist(x, y, s.x, s.y) > 26) addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 }); });
+        else if (s.enclosure) this.executionGround(s, new Rng(this.seed ^ 0x9a12 ^ (s.id << 8)), addProp);
         else if (s.special !== 'bridge') ring(s, 5, 0.6, 1.2, (x, y) => siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
       }
     }
@@ -2940,6 +2960,7 @@ export class World {
       }
     for (const c of this.keepCliffs(cand)) addProp({ kind: 'cliff', variant: c.variant, x: c.x, y: c.y, r: 9, amount: 0, level: c.li });
     this.cliffs = new CliffMap(this.terrain, levels, this.props, WORLD_W);
+    this.cliffs.mounds = this.sites.filter((s) => s.enclosure).map((s) => ({ x: s.x, y: s.y, top: MOUND_TOP, foot: MOUND_FOOT, h: MOUND_H }));
     // 森の中の水辺の開け（設計書 §48・§15）：曲がりの内側の州は増水のたびに洗われて木が根づかず、
     //   ほかにも獣が水を飲みに降りる所が、大きなむらで所々に開く。開けていない所は森が水際まで来る。
     const waterOpen = (x: number, y: number): boolean => {
@@ -3057,6 +3078,59 @@ export class World {
         addProp({ kind: 'herb', variant: rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 2 });
         herbs++;
       }
+    }
+  }
+
+  /**
+   * 処刑場の丘の中身（設計書 §60）：輪に沿って杭の柵と堀を巡らせ、正面に門、裏手に崩れた切れ目を置く。
+   * 晒した首は門の側ほど多い（門へ向かう者に見せるために晒した）。門を出た道の両脇には、首を晒した杭が外へ向かって疎らになりながら並ぶ。
+   * 丘の頂の絞首台（目印）の前に首切り台、頂の縁に吊り籠、門の外の道の脇に晒し台。
+   * くじは呼ぶ側が別に用意する（ほかの生成に影響しないよう）。
+   */
+  private executionGround(s: Site, rng: Rng, addProp: (p: Prop) => void): void {
+    const e = s.enclosure!;
+    const segLen = SEG_W * EX_SCALE;
+    // 一切れの幅より少し狭い間隔で並べ、輪の曲がりで杭の列に隙間を空けない。
+    const n = Math.ceil((Math.PI * 2 * e.r) / (segLen * 0.85));
+    const step = (Math.PI * 2) / n;
+    const kb = (((Math.round(angleGap(e.breach, e.gate) / step)) % n) + n) % n || Math.floor(n / 2);
+    e.breach = e.gate + kb * step;
+    const out = (SEG_D / 2 - STAKE_Y) * EX_SCALE;
+    for (let k = 0; k < n; k++) {
+      const a = e.gate + k * step;
+      const near = Math.abs(angleGap(a, e.gate));
+      const variant = k === 0 ? EX_GATE : k === kb ? EX_BREACH : rng.chance(0.06 + 0.6 * Math.exp(-((near / 0.9) ** 2))) ? EX_HEADS : EX_FENCE;
+      const c = onRing(s, a, e.r + out);
+      addProp({ kind: 'execution', variant, x: c.x, y: c.y, r: segLen / 2, amount: 0, rot: a - Math.PI / 2 });
+    }
+    const put = (variant: number, at: { x: number; y: number }, rot: number, r: number) => addProp({ kind: 'execution', variant, x: at.x, y: at.y, r, amount: 0, rot });
+    // 首切り台は絞首台の前（門の側）。吊り籠は頂の縁の、門から見て左右。晒し台は門の外の道の脇。
+    put(EX_BLOCK, onRing(s, e.gate, 74), e.gate, 8);
+    put(EX_GIBBET, onRing(s, e.gate + 2.1, 96), e.gate + 2.1, 8);
+    put(EX_GIBBET, onRing(s, e.gate - 2.3, 92), e.gate - 2.3, 8);
+    put(EX_PILLORY, onRing(s, e.gate + 0.42, e.r + DITCH_OUT + 26), e.gate + Math.PI / 2, 8);
+    // 晒しの道：門を出た道をたどり、両脇に首の杭を立てる。門から離れるほど疎らにする（§15）。
+    const o = gateOut(s);
+    const road = this.roads.find((r) => r.some((p) => dist(p.x, p.y, o.x, o.y) < 4));
+    const pts: { x: number; y: number }[] = [];
+    if (road) {
+      const i0 = road.findIndex((p) => dist(p.x, p.y, o.x, o.y) < 4);
+      // 道は集落から門へ向かうので、門より前の点をさかのぼる。
+      for (let i = i0; i >= 0 && dist(road[i].x, road[i].y, o.x, o.y) < 200; i--) pts.push(road[i]);
+    }
+    if (pts.length < 2) for (let d = 0; d <= 200; d += 20) pts.push(onRing(s, e.gate, e.r + DITCH_OUT + 14 + d));
+    let along = 0, next = 30, side = 1;
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1], q = pts[i], L = dist(p.x, p.y, q.x, q.y);
+      if (L < 1e-6) continue;
+      while (along + L >= next) {
+        const t = (next - along) / L, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t;
+        const nx = -(q.y - p.y) / L, ny = (q.x - p.x) / L;
+        if (rng.chance(Math.max(0.1, 0.95 - next / 230))) put(EX_STAKE, { x: x + nx * 16 * side, y: y + ny * 16 * side }, rng.range(0, Math.PI * 2), 3);
+        side = -side;
+        next += 24 + rng.range(-4, 6);
+      }
+      along += L;
     }
   }
 
@@ -3720,7 +3794,7 @@ function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
  * 廃墟と墓石は少しだけ、ほかは物の番号から散らした向き。
  */
 export function propRot(p: Prop, i: number): number {
-  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'landing' || (p.kind === 'ruin' && p.rot != null);
+  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'landing' || p.kind === 'execution' || (p.kind === 'ruin' && p.rot != null);
   const rot = (i * 2.399) % (Math.PI * 2);
   return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }

@@ -5,6 +5,7 @@ import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corps
 import { EMERGE_KINDS, EMERGE_ENDS, type UndeadKind, type UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
+import { DITCH_OUT, gateOut, type Enclosure } from '../world/execution';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter as cellCenter_, findPath as findPath_, wallBetween as wallBetween_, outward as outward_ } from '../world/nav';
@@ -865,10 +866,13 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
 /** 場所 s の中で湧く所。集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
-function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number }, anywhere: boolean): { x: number; y: number } {
-  const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
+function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number; enclosure?: Enclosure }, anywhere: boolean): { x: number; y: number } {
+  // 柵と堀に囲まれた丘は、柵の外で湧く（内で湧くと、群れが門を探して丘の内に溜まる。設計書 §60）。
+  const e = s.enclosure, d0 = e ? e.r + DITCH_OUT + 20 : 0, d1 = e ? Math.max(d0 + 20, s.r * 0.8) : s.r * WAVE.spread;
+  const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(d0, d1);
   const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-  return anywhere || g.world.nav[g.world.cellOf(x, y)] === N_FREE ? { x, y } : { x: s.x, y: s.y };
+  if (anywhere || g.world.nav[g.world.cellOf(x, y)] === N_FREE) return { x, y };
+  return e ? gateOut(s) : { x: s.x, y: s.y };
 }
 
 /** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
