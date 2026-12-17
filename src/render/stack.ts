@@ -1,3 +1,4 @@
+import { NormalPage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
@@ -39,7 +40,7 @@ export interface Baked {
    * 面の向きの絵（canvas と同じ並びで、同じ所に入れる）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
    * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
    */
-  normal: HTMLCanvasElement;
+  normal: NormalPage;
   sx: number;
   sy: number;
   sw: number;
@@ -88,13 +89,9 @@ const AHEAD_RETRY = 60;
 const GAP = 1;
 interface Page {
   canvas: HTMLCanvasElement;
-  normal: HTMLCanvasElement;
+  normal: NormalPage;
   ctx: CanvasRenderingContext2D;
-  nctx: CanvasRenderingContext2D;
-  /** 棚詰め：いまの段の左上と、段の高さ。 */
-  x: number;
-  y: number;
-  rowH: number;
+  shelf: Shelf;
   keys: string[];
   /** 最後に描くのに取り出したフレーム（-1 はまだ描いていない）。 */
   drawn: number;
@@ -108,7 +105,25 @@ let frameNo = 0;
 let ahead = false;
 /** 先に焼く場所がなく、このフレームまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
 let aheadBlockedUntil = 0;
+export function resetBakes(gl?: WebGL2RenderingContext): void {
+  resetAtlases(gl);
+  for (const p of pages) p.normal.dispose();
+  pages.length = 0;
+  baked.clear();
+  for (const store of [fallBaked, bigBaked]) {
+    for (const b of store.values()) b.normal.dispose();
+    store.clear();
+  }
+  shadows.clear();
+  fallShadows.clear();
+  pending.clear();
+  shadowPending.clear();
+  fallPending.length = 0;
+  aheadBlockedUntil = 0;
+}
+
 export function beginBakeFrame(): void {
+  nextAtlasFrame();
   frameNo++;
   swapMs = 0;
   overlayMs = 0;
@@ -124,6 +139,7 @@ export function beginBakeFrame(): void {
     }
     if (!old) break;
     emptyPage(old);
+    old.normal.dispose();
     pages.splice(pages.indexOf(old), 1);
   }
 }
@@ -133,22 +149,21 @@ function emptyPage(p: Page): void {
   for (const k of p.keys) baked.delete(k);
   p.keys.length = 0;
   p.ctx.clearRect(0, 0, PAGE, PAGE);
-  p.nctx.clearRect(0, 0, PAGE, PAGE);
-  p.x = p.y = p.rowH = 0;
+  p.shelf = new Shelf();
   aheadBlockedUntil = 0;
 }
 
 function newPage(): Page {
-  const canvas = document.createElement('canvas'), normal = document.createElement('canvas');
-  canvas.width = canvas.height = normal.width = normal.height = PAGE;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = PAGE;
   aheadBlockedUntil = 0;
-  return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], drawn: -1, touched: frameNo };
+  return { canvas, normal: new NormalPage(PAGE, PAGE), ctx: canvas.getContext('2d')!, shelf: new Shelf(), keys: [], drawn: -1, touched: frameNo };
 }
 
 /** 先に焼く絵の置き場がありそうか（まとめ絵を増やせる・しばらく使っていないものがある・どれかに空きが残っている）。 */
 function roomAhead(): boolean {
   if (pages.length < MAX_PAGES) return true;
-  for (const p of pages) if (p.touched < frameNo - STALE || p.y + p.rowH + GAP < PAGE - ROOM_ROW) return true;
+  for (const p of pages) if (p.touched < frameNo - STALE || p.shelf.y + p.shelf.rowH + GAP < PAGE - ROOM_ROW) return true;
   return false;
 }
 
@@ -162,17 +177,8 @@ function blockAhead(): void {
 /** W × H（まとめ絵に収まる大きさ）の空きを、まとめ絵の中に取る。先に焼く時に空きが作れなければ null。 */
 function allocate(W: number, H: number): { page: Page; x: number; y: number } | null {
   const fit = (p: Page): { page: Page; x: number; y: number } | null => {
-    let { x, y, rowH } = p;
-    if (x + W > PAGE) {
-      x = 0;
-      y += rowH + GAP;
-      rowH = 0;
-    }
-    if (y + H > PAGE) return null;
-    p.x = x + W + GAP;
-    p.y = y;
-    p.rowH = Math.max(rowH, H);
-    return { page: p, x, y };
+    const at = p.shelf.fit(PAGE, W, H);
+    return at && { page: p, ...at };
   };
   for (const p of pages) {
     const at = fit(p);
@@ -360,7 +366,11 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
     store.set(key, one);
-    if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) store.delete(store.keys().next().value!);
+    if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) {
+      const [old, b] = store.entries().next().value!;
+      b.normal.dispose();
+      store.delete(old);
+    }
     return one;
   }
   const at = allocate(px.W, px.H + paneRoom(px));
@@ -369,7 +379,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   const { page, x, y } = at;
   // 灯るガラスの型は色の絵の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
   page.ctx.putImageData(px.color, x, y);
-  page.nctx.putImageData(px.normal, x, y);
+  page.normal.put(x, y, px.W, px.H, px.normal.data);
   page.keys.push(key);
   touch(page);
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.canvas, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
@@ -404,7 +414,9 @@ function standalone(px: BakedPixels): Baked {
   };
   const canvas = mk(px.color);
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: canvas, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
-  return { canvas, normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  const normal = new NormalPage(px.W, px.H);
+  normal.put(0, 0, px.W, px.H, px.normal.data);
+  return { canvas, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
 /** 色の絵の下に並べた、灯るガラスの型の行の高さ。 */
@@ -1017,7 +1029,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
  */
 export interface Shadow {
   /** 縁の濃さ（根元に近い所 nearA・遠い所 farA。1 で中と同じ）で塗った影の絵。濃さが前と同じなら塗り直さない。 */
-  canvas(nearA: number, farA: number): HTMLCanvasElement;
+  tile(nearA: number, farA: number): Tile;
   /** 地面の中心が来る画素位置。 */
   ax: number;
   ay: number;
@@ -1254,18 +1266,17 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
     kind[i] = !rim ? S_CORE : dist[i] <= RIM_FAR ? S_NEAR : S_FAR;
   }
   // 塗った絵は一枚だけ持ち、縁の濃さが変わった時（天気が変わった時など）だけ塗り直す。
-  let cv: HTMLCanvasElement | null = null, painted = '';
+  let cv: Tile | null = null, painted = '';
   return {
-    canvas(nearA, farA) {
+    tile(nearA, farA) {
       const qn = Math.round(Math.max(0, Math.min(1, nearA)) * 255), qf = Math.round(Math.max(0, Math.min(1, farA)) * 255);
       const pk = `${qn}:${qf}`;
-      if (cv && painted === pk) return cv;
-      if (!cv) { cv = document.createElement('canvas'); cv.width = W; cv.height = H; }
-      const x = cv.getContext('2d')!;
-      const img = x.createImageData(W, H), o = new Uint32Array(img.data.buffer);
+      if (cv?.touch() && painted === pk) return cv;
+      cv = shades.allocate(W, H);
+      const img = cv.image(), o = new Uint32Array(img.data.buffer);
       const alpha = [0, 255, qn, qf];
       for (let i = 0; i < W * H; i++) if (kind[i] !== S_NONE) o[i] = (alpha[kind[i]] << 24) >>> 0;
-      x.putImageData(img, 0, 0);
+      cv.put(img);
       painted = pk;
       return cv;
     },
