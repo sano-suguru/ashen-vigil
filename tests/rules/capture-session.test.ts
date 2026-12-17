@@ -85,3 +85,24 @@ test('実時間の再生で失敗した後も、明示的な復元では前の�
   expect(page.restore('safe')?.scene.name).toBe('good');
   expect(page.seek(7).tick).toBe(7);
 });
+
+test('育成後の普通の保存から始める時は、作った回と再起動して読む回が同じ結果になる', async () => {
+  const scene = { name: 'grown', duration: 2, grow: 1, resumeVillage: true };
+  const { page } = recording();
+  expect(() => page.load({ ...scene, grow: 0 })).toThrow(/grow/);
+  const first = page.load(scene);
+  expect(first.villageData).toBeTypeOf('string');
+  expect(first.reuse).toBe('none');
+  page.seek(60);
+  const digest = await page.digest();
+  const again = recording().page;
+  const second = again.load(scene, first.villageData);
+  expect(second).toMatchObject({ reuse: 'village', growthMs: 0 });
+  expect(second.villageData).toBeUndefined();
+  again.seek(60);
+  expect(await again.digest()).toBe(digest);
+  expect(again.load({ ...scene, time: 'noon' })).toMatchObject({ reuse: 'world', worldMs: 0, growthMs: 0 });
+  // 育てた時点からそのまま続ける指定とは区別する。
+  expect(page.load({ ...scene, resumeVillage: false })).toMatchObject({ reuse: 'seed' });
+  expect(page.load(scene)).toMatchObject({ reuse: 'world', growthMs: 0 });
+});

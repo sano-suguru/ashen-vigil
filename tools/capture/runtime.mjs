@@ -5,6 +5,7 @@ import { availableParallelism } from 'node:os';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { root, sourceVersion } from './files.mjs';
+import { villageCache } from './villages.mjs';
 import { PixelPipe } from './pixels.mjs';
 
 const startSize = { width: 640, height: 360 };
@@ -88,6 +89,21 @@ export class Runtime {
   }
 
   async call(name, ...args) {
+    if (name !== 'load' || !args[0]?.resumeVillage) return this.#invoke(name, args);
+    const key = await this.#invoke('villageKey', args);
+    if (!key) return this.#invoke(name, args);
+    const cache = villageCache(key, this.version, this.platform);
+    const { villageData, ...result } = await this.#invoke('load', [args[0], cache.read()]);
+    if (villageData) {
+      try {
+        if (cache.write(villageData)) result.villageStored = true;
+        else result.villageWarning = '村の写しが8 MiBを超えたためメモリだけで使います';
+      } catch (error) { result.villageWarning = '村の写しを残せません。' + error.message; }
+    }
+    return result;
+  }
+
+  async #invoke(name, args) {
     this.check();
     const result = await this.page.evaluate(([name, args]) => window.__av.capture[name](...args), [name, args]);
     this.check();

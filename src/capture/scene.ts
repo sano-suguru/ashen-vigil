@@ -95,6 +95,7 @@ export interface Scene {
   seed?: number;
   birth?: StartBirth;
   grow?: number;
+  resumeVillage?: boolean;
   preset?: typeof PRESETS[number];
   place?: string | Point;
   settlement?: number;
@@ -193,7 +194,7 @@ const action = fields<Action>({
 });
 const scene = fields<Scene>({
   name: (v, key) => { if (typeof v !== 'string' || !/^[\p{L}\p{N}_-]{1,80}$/u.test(v)) fail(key, '80 文字以内の文字・数字・_・-'); },
-  duration: number(1 / 60, 600), seed: number(-2147483648, 4294967295, true), birth: oneOf(START_BIRTHS), grow: number(0, 30, true),
+  duration: number(1 / 60, 600), seed: number(-2147483648, 4294967295, true), birth: oneOf(START_BIRTHS), grow: number(0, 30, true), resumeVillage: bool,
   preset: oneOf(PRESETS), place: (v, key) => {
     if (typeof v === 'string') { if (!PLACE_ID.test(v)) fail(key, 'survey の ID'); }
     else fields<Point>(xy, ['x', 'y'])(v, key);
@@ -203,6 +204,7 @@ const scene = fields<Scene>({
   hero, clearEnemies: bool, enemies: wave, residents: list(resident, 64), buildings: list(change, 100), actions: list(action, 1000),
   daysPerSecond: number(0.001, 30), camera: v => validateCamera(v), expect: v => validateExpect(v),
 }, ['name', 'duration'], (s, key) => {
+  if (s.resumeVillage && !s.grow) fail(key + '.grow', 'resumeVillage を使う時は育成する日を 1〜30 で指定');
   if (s.day && s.season) fail(key, 'day または season のどちらか一方');
   if (s.daysPerSecond && s.preset !== 'lapse') fail(key + '.preset', 'daysPerSecond を使う時は lapse');
   if (s.inner != null && s.preset !== 'siege') fail(key + '.preset', 'inner を使う時は siege');

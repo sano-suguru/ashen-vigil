@@ -427,3 +427,30 @@ it('保存先を分離し、キャッシュ破損・変更時は再利用しな�
   expect(existsSync(join(path, 'render'))).toBe(true);
   expect(hash({ b: 1, a: 2 })).toBe(hash({ a: 2, b: 1 }));
 });
+
+it('村の写しは版・ブラウザ・成長日を区別し、壊れた時は使わず、件数に上限がある', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { writeFileSync, readdirSync } from 'node:fs';
+    import { join } from 'node:path';
+    import assert from 'node:assert/strict';
+    import { villageCache, villages } from './tools/capture/villages.mjs';
+    const entry = (day = 2, version = 'a', chromium = 'v1') => villageCache('123/knight/' + day, version, { chromium });
+    const save = '{"seed":123}';
+    assert.equal(entry().write(save), true);
+    assert.equal(entry().read(), save);
+    for (const other of [entry(3), entry(2, 'b'), entry(2, 'a', 'v2')]) assert.equal(other.read(), undefined);
+    const dir = join(process.env.CAPTURE_OUT, 'villages');
+    const file = join(dir, readdirSync(dir)[0]);
+    for (const bad of ['{', '{"data":"wrong"}']) {
+      writeFileSync(file, bad);
+      assert.equal(entry().read(), undefined);
+    }
+    for (let i = 3; i < 14; i++) entry(i).write(save);
+    assert.equal(villages().count, villages().capacity);
+    assert.equal(entry(13).read(), save);
+    assert.equal(villages(true).removed, villages().capacity);
+    assert.equal(villages().bytes, 0);
+  `], { encoding: 'utf8', env: { ...process.env, CAPTURE_OUT: path } });
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+});

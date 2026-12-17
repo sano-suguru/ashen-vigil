@@ -69,6 +69,7 @@ npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
 |`name`、`duration`|文字・数字・`_`・`-` を使い80文字以内で命名します。場面の長さは1/60秒から600秒までです。|
 |`seed`、`birth`|既定値は `12345`、`knight` です。生まれは `lottery` のほか `farmer`、`hunter`、`gatherer`、`carpenter`、`priest`、`apprentice`、`pioneer`、`orphan`、`infected`、`foundling`、`scion` を選べます。|
 |`grow`|既定は0です。1〜30で目標の日を指定すると、その日の午前まで世界が進みます。撮影の準備中だけ主人公の体力を補い、村に木・石・食料を足し、夜の敵を決まった乱数で間引きます。住民が変身した人狼は除きます。|
+|`resumeVillage`|既定は false です。日をまたいで同じ村を撮るとき、`grow` と一緒に true にすると、育成直後の朝のセーブを読み込んだ時点が出発点になります。初回と再開時の違いは[保存の手順](REFERENCE.md#保存再生撮り直し)で確認してください。|
 |`day` または `season`|日付は1から始まります。季節は `spring`、`summer`、`autumn`、`winter` です。季節指定では今の年のその季節の中日に移ります。川の増水・凍結などに反映されます。村の発展や人物の加齢を伴う経過は `grow` か `lapse` で撮ります。|
 |`time`|ゲームの時計を `dawn`、`morning`、`noon`、`dusk`、`night` または夜明けからの秒数（0以上600未満）に合わせます。日没は春・秋360秒、夏420秒、冬240秒です。夜に移るときはゲームの日没処理を通します。|
 |`light`|描画中だけ時計を置き換えます。指定方法は `time` と同じです。夜の戦闘の明るさを変えるときに使います。|

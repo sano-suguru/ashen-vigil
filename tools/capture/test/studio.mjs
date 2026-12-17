@@ -156,6 +156,12 @@ try {
   await cli(['reset']);
   assert.equal((await cli(['status'])).scene, undefined);
   assert.equal((await cli(['restore', 'duel'])).same, true);
+  const village = ['load', 'village', '--set', '{"grow":1,"resumeVillage":true}'];
+  const made = await cli(village);
+  assert.equal(made.villageStored, true);
+  assert.ok(!('villageData' in made));
+  const morning = await cli(['save', 'morning']);
+  assert.equal((await cli(['cache'])).villages.count, 1);
   await cli(['stop']);
   assert.equal((await cli(['status'])).running, false);
   const sheet = await cli(['sheet', '--ids', [one.id, master.id + '@2', master.id, chosen.id, master.id + '@2'].join(',')]);
@@ -165,6 +171,11 @@ try {
   assert.equal((await cli(['status'])).running, false);
   const restarted = await cli(['start']);
   assert.notEqual(restarted.pid, first.pid);
+  const reusedVillage = await cli(village);
+  assert.equal(reusedVillage.reuse, 'village');
+  assert.equal(reusedVillage.growthMs, 0);
+  assert.equal((await cli(['save', 'morning-again'])).digest, morning.digest);
+  assert.equal((await cli(['cache', '--clear'])).villages.removed, 1);
   const fromSheet = await cli(['pick', sheet.candidates[2].id]);
   assert.equal(fromSheet.tick, untilParry.tick);
   assert.equal(fromSheet.digest, mid.digest);

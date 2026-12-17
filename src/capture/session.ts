@@ -1,16 +1,15 @@
 // 開発用の撮影ページ一つにつき一つ。世界と場面は別々に覚え、カメラを替えても世界のくじを引き直さない。
-import { Game } from '../game/game';
-import { World } from '../world/world';
+import { keep, measured, prepareWorld, worldKey } from './worlds';
 import { CAPTURE_EVENTS, type CaptureEvent } from '../game/capture-event';
 import * as DeathMoment from '../game/deathmoment';
 import { Renderer, type FxLevel } from '../render/renderer';
 import { UI } from '../ui/ui';
 import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraState } from './camera';
-import { snapshot, restore, type Checkpoint } from './checkpoint';
+import type { Checkpoint } from './checkpoint';
 import { CaptureDraw } from './draw';
 import { inspect, measure } from './inspect';
 import { sceneChoices } from './scene';
-import { grow, lightTime, type Scene, validateScene } from './stage';
+import { lightTime, type Scene, validateScene } from './stage';
 import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
 import { Timeline, checkTick, HZ, type StillPoint } from './timeline';
 import { validateExpect } from './expect';
@@ -22,12 +21,6 @@ interface Mark {
   pose: CameraState;
   picture: string;
   effects: ReturnType<CaptureDraw['save']>;
-}
-
-function keep<T>(map: Map<string, T>, key: string, value: T, capacity: number) {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > capacity) map.delete(map.keys().next().value!);
 }
 
 interface Travel {
@@ -77,43 +70,35 @@ export class Session {
     if (camera !== undefined) validateCamera(camera);
   }
 
-  load(scene: Scene) {
+  // メモリにまだない村だけ、撮影プロセスにディスクの写しを探してもらう。
+  villageKey(scene: Scene) {
+    validateScene(scene);
+    const key = worldKey(scene);
+    if (scene.resumeVillage && !this.worlds.has(key)) return key;
+  }
+
+  load(scene: Scene, saved?: string) {
     this.pause();
     validateScene(scene);
     this.playError = undefined;
-    const seed = scene.seed ?? 12345, birth = scene.birth ?? 'knight', day = scene.grow ?? 0;
-    const key = (d: number) => [seed, birth, d].join('/');
     const start = performance.now();
-    let worldMs = 0, newGameMs = 0, growthMs = 0, setupMs = 0, restoreMs = 0, saveMs = 0;
-    const measured = (work: () => void) => { const t = performance.now(); work(); return performance.now() - t; };
     const same = this.origin && JSON.stringify(this.origin.scene) === JSON.stringify(scene);
-    const cached = this.worlds.get(key(day)) ?? this.worlds.get(key(0));
-    const reuse = same ? 'scene' : this.worlds.has(key(day)) ? 'world' : cached ? 'seed' : 'none';
+    let setupMs = 0, prep = { reuse: 'scene', worldMs: 0, newGameMs: 0, growthMs: 0, restoreMs: 0, saveMs: 0,
+      villageData: undefined as string | undefined };
     const previous = this.timeline && this.origin && {
       origin: this.origin, tick: this.timeline.state.tick, camera: this.camera,
     };
     let timeline!: Timeline;
     try {
-      if (same) restoreMs = measured(() => { timeline = Timeline.resume(this.origin!); });
+      if (same) prep.restoreMs = measured(() => { timeline = Timeline.resume(this.origin!); });
       else {
-        let game!: Game;
-        if (cached) restoreMs = measured(() => { game = restore(cached); });
-        else {
-          let world!: World;
-          worldMs = measured(() => { world = new World(seed); });
-          newGameMs = measured(() => { game = new Game(seed, undefined, { birth }, world); });
-          saveMs = measured(() => keep(this.worlds, key(0), snapshot(game), 3));
-        }
-        if (day && reuse !== 'world') {
-          growthMs = measured(() => grow(game, day));
-          saveMs += measured(() => keep(this.worlds, key(day), snapshot(game), 3));
-        }
+        const { game, ...timing } = prepareWorld(this.worlds, scene, saved);
+        prep = timing;
         setupMs = measured(() => { timeline = new Timeline(game, scene); });
-        saveMs += measured(() => { this.origin = timeline.save(); });
+        prep.saveMs += measured(() => { this.origin = timeline.save(); });
       }
       this.install(timeline, timeline.state.stage.camera);
-      return { ...this.recipe(), reuse, generationMs: worldMs + newGameMs, worldMs, newGameMs,
-        growthMs, setupMs, restoreMs, saveMs, totalMs: performance.now() - start };
+      return { ...this.recipe(), ...prep, generationMs: prep.worldMs + prep.newGameMs, setupMs, totalMs: performance.now() - start };
     } catch (error) {
       return this.recover(error, previous);
     }

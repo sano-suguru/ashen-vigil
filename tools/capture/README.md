@@ -52,6 +52,8 @@ npm run -s capture -- batch tools/capture/examples/scout.json
 npm run -s capture -- batch tools/capture/examples/samples.json
 ```
 
+夜襲を依頼されたら、[門を破られる瞬間を撮る](SCENES.md#門を破られる瞬間を撮る) から始めます。何日も育てた村を終了後も使うときは [resumeVillage の手順](REFERENCE.md#保存再生撮り直し) を使います。
+
 [scout.json](examples/scout.json) では盾を出す時刻や敵を変えた4通りから、パリィの後に攻撃が当たる戦闘を探します。[samples.json](examples/samples.json) では夕暮れの聖都を1枚、同じパリィを2方向、冬の夜襲を1方向から本番サイズで撮ります。必要な命令をコピーして `preview` に替えると、構図を低解像度で先に確認できます。
 
 ## 必要になった時に読む手順

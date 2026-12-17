@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 import { Runtime } from './runtime.mjs';
 import { cameraArgs, describe, subset, validate } from './commands.mjs';
+import { villages } from './villages.mjs';
 import { cacheInfo, hash, history, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
 import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
 import { HZ, matchEvents, options, range, schedule, summarize, ticks } from './plan.mjs';
@@ -180,7 +181,7 @@ export class Studio {
       case 'prune': return prune(args);
       case 'cache':
         if (args.clear) await rt.call('clear');
-        return { ...cacheInfo(args), memory: await rt.call('info') };
+        return { ...cacheInfo(args), villages: villages(args.clear), memory: await rt.call('info') };
       case 'inspect': return rt.call('inspect', subset(args, 'target visible limit'));
       case 'pause': return rt.call('pause');
       case 'resume': return rt.call('resume', args.seconds ?? 60);
