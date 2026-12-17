@@ -108,9 +108,7 @@ function compose(layers: Layer[]): Sprite {
     x1 = Math.max(x1, dx - b.ax + b.tile.width); y1 = Math.max(y1, dy - b.ay + b.tile.height);
   }
   const tile = figures.allocate(Math.ceil(x1 - x0), Math.ceil(y1 - y0));
-  tile.paint(ctx => {
-    for (const { b, dx, dy } of layers) b.tile.draw(ctx, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
-  });
+  tile.compose(layers.map(({ b, dx, dy }) => ({ tile: b.tile, x: Math.round(dx - b.ax - x0), y: Math.round(dy - b.ay - y0) })));
   const b = layers[0].b;
   return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay } };
 }

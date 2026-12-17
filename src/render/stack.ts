@@ -1,4 +1,5 @@
-import { NormalPage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
+import type { Post } from './post';
+import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
@@ -19,7 +20,7 @@ export const ANGLE_STEPS = 16;
 export interface PaneMask {
   /** 夜明けまで灯る窓は 0、夜半までの窓は 1。 */
   group: number;
-  src: HTMLCanvasElement;
+  src: ColorPage;
   sx: number;
   sy: number;
   w: number;
@@ -35,12 +36,12 @@ export interface Baked {
    * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
    * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
    */
-  canvas: HTMLCanvasElement;
+  color: ColorPage;
   /**
-   * 面の向きの絵（canvas と同じ並びで、同じ所に入れる）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
+   * 面の向きの絵（色と同じ並びで、同じ所に入れる）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
    * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
    */
-  normal: NormalPage;
+  normal: TexturePage;
   sx: number;
   sy: number;
   sw: number;
@@ -88,9 +89,8 @@ const AHEAD_RETRY = 60;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
 const GAP = 1;
 interface Page {
-  canvas: HTMLCanvasElement;
-  normal: NormalPage;
-  ctx: CanvasRenderingContext2D;
+  color: ColorPage;
+  normal: TexturePage;
   shelf: Shelf;
   keys: string[];
   /** 最後に描くのに取り出したフレーム（-1 はまだ描いていない）。 */
@@ -105,13 +105,14 @@ let frameNo = 0;
 let ahead = false;
 /** 先に焼く場所がなく、このフレームまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
 let aheadBlockedUntil = 0;
-export function resetBakes(gl?: WebGL2RenderingContext): void {
-  resetAtlases(gl);
-  for (const p of pages) p.normal.dispose();
+export function resetBakes(post?: Post): void {
+  resetAtlases(post);
+  for (const p of pages) release(p);
+  releaseRetired();
   pages.length = 0;
   baked.clear();
   for (const store of [fallBaked, bigBaked]) {
-    for (const b of store.values()) b.normal.dispose();
+    for (const b of store.values()) release(b);
     store.clear();
   }
   shadows.clear();
@@ -122,7 +123,19 @@ export function resetBakes(gl?: WebGL2RenderingContext): void {
   aheadBlockedUntil = 0;
 }
 
+// 個別の絵も、このフレームの場面と輪郭がすべて描き終わるまで捨てない。
+const retired: Baked[] = [];
+function release(p: Page | Baked): void {
+  p.normal.dispose();
+  p.color.dispose();
+}
+function releaseRetired(): void {
+  for (const p of retired) release(p);
+  retired.length = 0;
+}
+
 export function beginBakeFrame(): void {
+  releaseRetired();
   nextAtlasFrame();
   frameNo++;
   swapMs = 0;
@@ -139,7 +152,7 @@ export function beginBakeFrame(): void {
     }
     if (!old) break;
     emptyPage(old);
-    old.normal.dispose();
+    release(old);
     pages.splice(pages.indexOf(old), 1);
   }
 }
@@ -148,16 +161,14 @@ export function beginBakeFrame(): void {
 function emptyPage(p: Page): void {
   for (const k of p.keys) baked.delete(k);
   p.keys.length = 0;
-  p.ctx.clearRect(0, 0, PAGE, PAGE);
+  p.color.ctx?.clearRect(0, 0, PAGE, PAGE);
   p.shelf = new Shelf();
   aheadBlockedUntil = 0;
 }
 
 function newPage(): Page {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = PAGE;
   aheadBlockedUntil = 0;
-  return { canvas, normal: new NormalPage(PAGE, PAGE), ctx: canvas.getContext('2d')!, shelf: new Shelf(), keys: [], drawn: -1, touched: frameNo };
+  return { color: new ColorPage(PAGE, PAGE), normal: new TexturePage(PAGE, PAGE), shelf: new Shelf(), keys: [], drawn: -1, touched: frameNo };
 }
 
 /** 先に焼く絵の置き場がありそうか（まとめ絵を増やせる・しばらく使っていないものがある・どれかに空きが残っている）。 */
@@ -368,7 +379,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.set(key, one);
     if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) {
       const [old, b] = store.entries().next().value!;
-      b.normal.dispose();
+      retired.push(b);
       store.delete(old);
     }
     return one;
@@ -378,12 +389,12 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   bakeCount++;
   const { page, x, y } = at;
   // 灯るガラスの型は色の絵の下の行に入っているので、色と一緒に一度で書く（GPU へ送る回数を増やさない）。
-  page.ctx.putImageData(px.color, x, y);
+  page.color.put(x, y, px.color);
   page.normal.put(x, y, px.W, px.H, px.normal.data);
   page.keys.push(key);
   touch(page);
-  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.canvas, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
-  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.color, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
+  const b: Baked = { color: page.color, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -405,18 +416,12 @@ function touch(p: Page): void {
 
 /** 焼いた画素を、一枚ずつの画像にする（まとめ絵に入れない絵）。 */
 function standalone(px: BakedPixels): Baked {
-  const mk = (img: ImageData): HTMLCanvasElement => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    c.getContext('2d')!.putImageData(img, 0, 0);
-    return c;
-  };
-  const canvas = mk(px.color);
-  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: canvas, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
-  const normal = new NormalPage(px.W, px.H);
+  const color = new ColorPage(px.color.width, px.color.height);
+  color.put(0, 0, px.color);
+  const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: color, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
+  const normal = new TexturePage(px.W, px.H);
   normal.put(0, 0, px.W, px.H, px.normal.data);
-  return { canvas, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
 /** 色の絵の下に並べた、灯るガラスの型の行の高さ。 */

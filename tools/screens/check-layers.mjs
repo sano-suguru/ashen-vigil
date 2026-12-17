@@ -8,11 +8,12 @@ try {
   await page.route('**/layers.html', route => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }));
   await page.goto((process.env.BASE_URL || 'http://localhost:5173') + '/layers.html');
   await page.evaluate(async () => {
-    const { Post } = await import('/src/render/post.ts');
+    const { Post, figures, resetAtlases, TexturePage, resetBakes, getBaked, setSnow, flameSprite } = await import('/tools/screens/layer-modules.js');
     const post = Post.create();
     if (!post) throw new Error('WebGL2 の仕上げを作れない');
     const { gl, surfaces, emission } = post;
     const check = (name, out, x, y, expected) => {
+      surfaces.flush();
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb);
       const pixel = new Uint8Array(4);
       gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -45,9 +46,7 @@ try {
       check('地面の高さ', nrm, x, y, [159 + x * 8, y * 16, 255, 255]);
     gl.deleteTexture(height);
 
-    const { figures, resetAtlases, NormalPage } = await import('/src/render/atlas.ts');
-    const { resetBakes, getBaked, setSnow } = await import('/src/render/stack.ts');
-    resetAtlases(gl);
+    resetAtlases(post);
     // ページの途中に入れた死者。半分に縮めても左上の光る目を拾う。
     surfaces.start(nrm, 0.5, 159);
     figures.allocate(5, 3);
@@ -69,7 +68,7 @@ try {
     surfaces.draw(eye, 10, 0, 4, 4, 'normal');
     check('住民', nrm, 6, 0, [128, 204, 230, 255]);
 
-    const normal = new NormalPage(4, 4);
+    const normal = new TexturePage(4, 4);
     normal.put(1, 2, 2, 1, new Uint8ClampedArray([128,204,200,255, 255,0,0,255]));
     const part = { normal, sx: 1, sy: 2, sw: 1, sh: 1 };
     surfaces.start(nrm, 0.5, 159);
@@ -92,23 +91,28 @@ try {
     surfaces.clips.pop();
     check('崖の前', nrm, 1, 1, [128, 204, 230, 255]);
     check('崖の裏', nrm, 2, 1, [159, 0, 255, 255]);
-    const hole = document.createElement('canvas');
-    hole.width = hole.height = 4;
-    hole.getContext('2d').fillRect(2, 0, 2, 4);
+    const hole = post.target('hole', 4, 4);
+    post.work.begin(hole);
+    post.work.fillRect(2, 0, 2, 4);
+    post.work.flush();
     surfaces.draw(part, 0, 0, 4, 4, 'normal', undefined, 1, hole);
     check('主人公の形に抜いた所', nrm, 1, 1, [128, 204, 230, 255]);
     check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
     normal.dispose();
-    const { flameSprite } = await import('/src/art/stack/kit.ts');
     for (let i = 0; i < 4; i++) {
       const { tile } = flameSprite(i);
-      if (tile.read().data[(9 * 9 + 4) * 4 + 3] !== 41) throw new Error('松明の根元の光が違う');
+      post.work.begin(nrm);
+      tile.draw(post.work, 0, -9);
+      post.work.flush();
+      const a = new Uint8Array(4);
+      gl.readPixels(4, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, a);
+      if (a[3] !== 41) throw new Error('松明の根元の光が違う');
     }
     setSnow(3);
     const house = getBaked('house', 1, 0);
     const tex = eye.normal.tex;
     if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('まとめ絵がない');
-    resetBakes(gl);
+    resetBakes(post);
     if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のまとめ絵が残っている');
 
     const emis = post.target('emis', 9, 7);

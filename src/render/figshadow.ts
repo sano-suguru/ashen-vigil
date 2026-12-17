@@ -1,3 +1,4 @@
+import { Scene } from './scene';
 import { shades, type Tile } from './atlas';
 // 人物・アンデッド・動物が地面に落とす影の絵。人物は積み重ねの立体を角度ごとに焼いた絵（Sprite）で描くので、
 // 影も焼いた絵の形から作る：人物を光に向き合う一枚の板とみなし、地面に倒す。絵の縦の位置は足元からの高さで、
@@ -33,11 +34,11 @@ function boundsOf(src: Tile): [number, number, number, number] {
   let b = bounds.get(src);
   if (b) return b;
   const { width: w, height: h } = src;
-  const d = src.read().data;
+
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
-      if (d[(y * w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
+      if (src.opaque(y * w + x)) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
   b = x1 > x0 ? [x0, y0, x1, y1] : [0, 0, 0, 0];
   bounds.set(src, b);
   return b;
@@ -77,21 +78,31 @@ export function figureShadow(fig: Sprite, ux: number, uy: number): FigShadow {
   }
   const ax = Math.ceil(-minx), ay = Math.ceil(-miny);
   const tile = shades.allocate(Math.max(1, Math.ceil(ax + maxx)), Math.max(1, Math.ceil(ay + maxy)));
-  // 姿を黒く塗る（透けた所は透けたまま）。
-  const sc = (scratch ??= document.createElement('canvas'));
-  if (sc.width < sp.tile.width || sc.height < sp.tile.height) { sc.width = Math.max(sc.width, sp.tile.width); sc.height = Math.max(sc.height, sp.tile.height); }
-  const s2 = sc.getContext('2d')!;
-  s2.globalCompositeOperation = 'source-over';
-  s2.clearRect(0, 0, sp.tile.width, sp.tile.height);
-  sp.tile.draw(s2, 0, 0);
-  s2.globalCompositeOperation = 'source-in';
-  s2.fillStyle = '#000';
-  s2.fillRect(0, 0, sp.tile.width, sp.tile.height);
-  s2.globalCompositeOperation = 'source-over';
-  tile.paint(x => {
-    x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
-    x.drawImage(sc, 0, 0, sp.tile.width, sp.tile.height, 0, 0, sp.tile.width, sp.tile.height);
-  });
+  if (tile.gpu) {
+    tile.paint(x => {
+      if (!(x instanceof Scene)) return;
+      x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
+      const t = sp.tile;
+      x.image(t.normal.tex!, t.sx, t.sy, t.width, t.height, 0, 0, t.width, t.height, 4, [0, 0, 0, 1]);
+    });
+  } else {
+    // 姿を黒く塗る（透けた所は透けたまま）。
+    const sc = (scratch ??= document.createElement('canvas'));
+    if (sc.width < sp.tile.width || sc.height < sp.tile.height) { sc.width = Math.max(sc.width, sp.tile.width); sc.height = Math.max(sc.height, sp.tile.height); }
+    const s2 = sc.getContext('2d')!;
+    s2.globalCompositeOperation = 'source-over';
+    s2.clearRect(0, 0, sp.tile.width, sp.tile.height);
+    sp.tile.draw(s2, 0, 0);
+    s2.globalCompositeOperation = 'source-in';
+    s2.fillStyle = '#000';
+    s2.fillRect(0, 0, sp.tile.width, sp.tile.height);
+    s2.globalCompositeOperation = 'source-over';
+    tile.paint(x => {
+      if (x instanceof Scene) return;
+      x.transform(px0, py0, -sx, -sy, ax - px0 * sp.ax + sx * sp.ay, ay - py0 * sp.ax + sy * sp.ay);
+      x.drawImage(sc, 0, 0, sp.tile.width, sp.tile.height, 0, 0, sp.tile.width, sp.tile.height);
+    });
+  }
   const out = { tile, ax, ay };
   m.set(key, out);
   order.set(out, { m, key });

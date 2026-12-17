@@ -1,3 +1,4 @@
+import { Scene, type Paint } from './scene';
 import type { Emission } from './layers';
 
 /**
@@ -67,13 +68,10 @@ export class SmokeField {
   }
 
   /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ。ない時は描かない）に描き、グリッドを空にする。 */
-  draw(ctx: CanvasRenderingContext2D, e: Emission | null, esc: number): void {
+  draw(ctx: Paint, e: Emission | null, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, gh = this.gh;
-    const cv = this.cv ??= document.createElement('canvas');
     if (!this.img) {
-      cv.width = gw;
-      cv.height = gh;
       this.img = new ImageData(gw, gh);
     }
     const px = this.img.data;
@@ -100,11 +98,21 @@ export class SmokeField {
           [255, 120, 50], Math.min(1, lv) * g * 0.5);
       }
     }
-    cv.getContext('2d')!.putImageData(this.img, 0, 0);
-    const smooth = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(cv, this.ox, this.oy, gw * this.q, gh * this.q);
-    ctx.imageSmoothingEnabled = smooth;
+    if (ctx instanceof Scene) {
+      for (let m = 0; m < this.n; m++) {
+        const k = this.touched[m], t = k * 4;
+        if (px[t + 3]) ctx.dot(Math.round(this.ox) + k % gw * this.q, Math.round(this.oy) + Math.floor(k / gw) * this.q,
+          this.q, px[t], px[t + 1], px[t + 2], px[t + 3]);
+      }
+    } else {
+      const cv = this.cv ??= document.createElement('canvas');
+      if (cv.width !== gw || cv.height !== gh) { cv.width = gw; cv.height = gh; }
+      cv.getContext('2d')!.putImageData(this.img, 0, 0);
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(cv, this.ox, this.oy, gw * this.q, gh * this.q);
+      ctx.imageSmoothingEnabled = smooth;
+    }
     // 次のフレームのために、触ったマスだけ空にする。
     for (let m = 0; m < this.n; m++) {
       const k = this.touched[m];

@@ -1,18 +1,22 @@
-// 場面の色と影は drawImage が読む間だけ Canvas に置く。面の向きと人物の印は同じ位置に GPU だけで持つ。
-// ゲームは描き場を一つ共有する。模型の一覧やテストでは色だけを作る。
-let device: WebGL2RenderingContext | undefined;
+import { Scene } from './scene';
+import type { Post } from './post';
+
+// 「切」と模型の撮影では Canvas、仕上げを使う場面では GPU にだけ絵を置く。
+let device: Post | undefined;
 let frame = 0;
 
-export class NormalPage {
+export class TexturePage {
   readonly tex;
-  private readonly gl = device;
-  constructor(width: number, height: number, private alphaOnly = false) {
+  private readonly gl = device?.gl;
+  constructor(width: number, height: number) {
     const gl = this.gl;
     if (!gl) return;
     this.tex = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, alphaOnly ? gl.R8 : gl.RGBA8, width, height);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
   put(x: number, y: number, w: number, h: number, data: Uint8ClampedArray): void {
@@ -20,20 +24,44 @@ export class NormalPage {
     if (!gl) return;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex!);
-    if (this.alphaOnly) {
-      const a = new Uint8Array(w * h);
-      for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RED, gl.UNSIGNED_BYTE, a);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    } else {
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
 
   dispose(): void { this.gl?.deleteTexture(this.tex!); }
+}
+
+type Brush = Scene | CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+export class ColorPage {
+  readonly gpu?: TexturePage;
+  readonly ctx?: CanvasRenderingContext2D;
+
+  constructor(w: number, h: number) {
+    if (device) this.gpu = new TexturePage(w, h);
+    else {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      this.ctx = cv.getContext('2d')!;
+    }
+  }
+
+  put(x: number, y: number, img: ImageData): void {
+    if (this.gpu) this.gpu.put(x, y, img.width, img.height, img.data);
+    else this.ctx!.putImageData(img, x, y);
+  }
+
+  draw(c: Brush, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number): void {
+    if (c instanceof Scene) c.image(this.gpu!.tex!, sx, sy, sw, sh, x, y, w, h);
+    else c.drawImage(this.ctx!.canvas, sx, sy, sw, sh, x, y, w, h);
+  }
+
+  dispose(): void {
+    this.gpu?.dispose();
+    if (this.ctx) this.ctx.canvas.width = 0;
+  }
 }
 
 export class Shelf {
@@ -57,26 +85,22 @@ export class Shelf {
 }
 
 class Page {
-  readonly ctx;
-  readonly normal?: NormalPage;
+  readonly color;
   shelf = new Shelf();
   generation = 0;
   touched = frame;
   used = 0;
   count = 0;
 
-  constructor(readonly size: number, figure: boolean) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    this.ctx = canvas.getContext('2d')!;
-    if (figure && device) this.normal = new NormalPage(size, size, true);
+  constructor(readonly size: number, readonly figure: boolean) {
+    this.color = new ColorPage(size, size);
   }
 
   empty(): void {
     this.generation++;
     this.used = this.count = 0;
     this.shelf = new Shelf();
-    this.ctx.clearRect(0, 0, this.size, this.size);
+    this.color.ctx?.clearRect(0, 0, this.size, this.size);
   }
 }
 
@@ -96,28 +120,48 @@ export class Tile {
     return true;
   }
 
-  get normal(): NormalPage { return this.page.normal!; }
+  get normal(): TexturePage { return this.page.color.gpu!; }
+  get gpu(): boolean { return !!this.page.color.gpu; }
+
+  /** 足元と頭の高さ、影、主人公の抜き型用。色は残さず、描かれた所だけを1画素1ビットで覚える。 */
+  private bits?: Uint32Array;
+  opaque(i: number): boolean { return !!(this.bits![i >> 5] & (1 << (i & 31))); }
 
   read(): ImageData {
-    return this.page.ctx.getImageData(this.sx, this.sy, this.width, this.height);
+    return this.page.color.ctx!.getImageData(this.sx, this.sy, this.width, this.height);
   }
 
-  draw(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, x: number, y: number, w = this.width, h = this.height): void {
-    ctx.drawImage(this.page.ctx.canvas, this.sx, this.sy, this.width, this.height, x, y, w, h);
+  draw(ctx: Brush, x: number, y: number, w = this.width, h = this.height): void {
+    this.page.color.draw(ctx, this.sx, this.sy, this.width, this.height, x, y, w, h);
   }
 
   image(): ImageData {
-    return this.page.ctx.createImageData(this.width, this.height);
+    return this.page.color.ctx?.createImageData(this.width, this.height) ?? new ImageData(this.width, this.height);
   }
 
   put(img: ImageData): void {
-    this.page.ctx.putImageData(img, this.sx, this.sy);
-    this.page.normal?.put(this.sx, this.sy, this.width, this.height, img.data);
+    if (this.page.figure) {
+      const bits = this.bits = new Uint32Array(Math.ceil(this.width * this.height / 32));
+      for (let i = 0; i < this.width * this.height; i++) if (img.data[i * 4 + 3]) bits[i >> 5] |= 1 << (i & 31);
+    }
+    this.page.color.put(this.sx, this.sy, img);
   }
 
-  /** 合成や変形が要る絵だけ。隣にはみ出さず、変形や切り抜きを次の絵に残さない。 */
-  paint(fn: (ctx: CanvasRenderingContext2D) => void): void {
-    const c = this.page.ctx;
+  /** 重ねる前の絵と同じページに入ることもある。別の描き先で合成し、最後に四角だけ写す。 */
+  paint(fn: (ctx: Scene | CanvasRenderingContext2D) => void): void {
+    if (device) {
+      const c = device.bake, gl = device.gl;
+      const tmp = device.scratch('bake', this.width, this.height);
+      c.begin(tmp);
+      fn(c);
+      c.flush();
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tmp.fb);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.normal.tex!);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, this.sx, this.sy, 0, 0, this.width, this.height);
+      return;
+    }
+    const c = this.page.color.ctx!;
     c.save();
     c.translate(this.sx, this.sy);
     c.beginPath();
@@ -126,7 +170,29 @@ export class Tile {
     c.imageSmoothingEnabled = false;
     fn(c);
     c.restore();
-    if (this.page.normal) this.page.normal.put(this.sx, this.sy, this.width, this.height, this.read().data);
+  }
+
+  compose(layers: { tile: Tile; x: number; y: number }[]): void {
+    const bits = this.bits = new Uint32Array(Math.ceil(this.width * this.height / 32));
+    this.paint(c => {
+      for (const { tile, x, y } of layers) {
+        tile.draw(c, x, y);
+        for (let j = Math.max(0, -y); j < Math.min(tile.height, this.height - y); j++)
+          for (let i = Math.max(0, -x); i < Math.min(tile.width, this.width - x); i++) {
+            const k = (j + y) * this.width + i + x;
+            if (tile.opaque(j * tile.width + i)) bits[k >> 5] |= 1 << (k & 31);
+          }
+      }
+    });
+  }
+
+  tinted(src: Tile, tint: [number, number, number], glow?: number[]): void {
+    this.bits = src.bits;
+    this.paint(c => {
+      if (!(c instanceof Scene)) throw new Error('色替えには WebGL2 が必要');
+      c.image(src.normal.tex!, src.sx, src.sy, src.width, src.height, 0, 0, src.width, src.height, 5, [...tint, 1]);
+      c.flush(glow);
+    });
   }
 }
 
@@ -162,8 +228,7 @@ export class Atlas {
 
   private drop(p: Page): void {
     p.generation++;
-    p.normal?.dispose();
-    p.ctx.canvas.width = 0;
+    p.color.dispose();
     this.pages.splice(this.pages.indexOf(p), 1);
   }
 
@@ -198,7 +263,7 @@ export function nextAtlasFrame(): void {
   for (const a of [figures, shades, masks]) a.trim();
 }
 
-export function resetAtlases(gl?: WebGL2RenderingContext): void {
+export function resetAtlases(post?: Post): void {
   for (const a of [figures, shades, masks]) a.clear();
-  device = gl;
+  device = post;
 }

@@ -1,3 +1,5 @@
+import { Scene, type Paint } from './scene';
+import type { Post } from './post';
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
 import {
@@ -954,7 +956,7 @@ export class Ground {
   /** 替わり目に、見えている塊の新しい絵が揃った時刻（物の絵を待ち始めた時刻。NaN はまだ）。 */
   private readyAt = NaN;
 
-  constructor(private world: World, gl?: WebGL2RenderingContext) {
+  constructor(private world: World, gl?: WebGL2RenderingContext, private post?: Post) {
     this.lift = new LiftField(world.cliffs, WORLD_W__, WORLD_H__);
     this.gl = gl ? new GroundGL(gl, this.lift) : null;
   }
@@ -986,7 +988,7 @@ export class Ground {
   /** box（x0, y0, x1, y1）を渡すと、その中だけを写す（外は描いた物がないと分かっている時）。 */
   /** alpha を渡すと、写した絵をその濃さで重ねる。 */
   /** withZ なら、地面の点の高さの印も描いておく（面の向きの絵に使う）。 */
-  private glDraw(ctx: CanvasRenderingContext2D, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
+  private glDraw(ctx: Paint, layer: string, chunks: readonly GlChunk[], m: readonly number[], box?: number[], alpha = 1, withZ = false): boolean {
     const gl = this.gl!, W = ctx.canvas.width, H = ctx.canvas.height;
     if (!chunks.some((c) => c.img)) return false;
     let x0 = 0, y0 = 0, x1 = W, y1 = H;
@@ -996,6 +998,19 @@ export class Ground {
       if (x1 <= x0 || y1 <= y0) return true;
     }
     if (withZ) this.liftFresh = true;
+    if (ctx instanceof Scene) {
+      // 地面は高さと同じ向きで持つ。雪の重ね描きと崖の影は一時的な描き先を使い回す。
+      const base = layer === 'c';
+      const tmp = base ? null : this.post!.target('groundWork', W, H);
+      gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ, tmp?.fb, base);
+      if (tmp) {
+        ctx.globalAlpha = alpha;
+        ctx.image(tmp.tex, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+        ctx.globalAlpha = 1;
+        ctx.flush();
+      } else ctx.image(gl.colorTexture, 0, 0, W, H, 0, H, W, -H);
+      return true;
+    }
     gl.render(layer, chunks, m, Math.hypot(m[0], m[2]), W, H, box && [x0, y0, x1, y1], withZ);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1009,7 +1024,7 @@ export class Ground {
    * 地面の絵（layer 'c'）を写す。見る所・大きさ・塊（焼き直した番号）が前のフレームと同じなら、覚えた絵を写すだけにする。
    * 動いている間は覚えない（覚える写しの分だけ重くなる）。二フレーム続けて同じだった時に、一度だけ覚える。
    */
-  private drawStill(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
+  private drawStill(ctx: Paint, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     const chunks = this.glChunks(view, (e) => e.c), W = ctx.canvas.width, H = ctx.canvas.height, st = this.still;
     // 網の高さは塊を焼き直す前に変わる（takeDirty）ので、その数も鍵に入れる（入れないと、止まった画面では古い高さの覚えた絵を写し続ける）。
     // 高さの印を描くかも入れる（覚えた時に描いていなければ、覚えた高さの印はない）。
@@ -1017,6 +1032,14 @@ export class Ground {
     for (const c of chunks) if (c.img) key += `:${c.cx},${c.cy},${c.gen}`;
     const same = key === st.key;
     st.key = key;
+    if (ctx instanceof Scene) {
+      if (same && this.cached) { st.held = true; ctx.image(this.gl!.colorTexture, 0, 0, W, H, 0, H, W, -H); }
+      else {
+        this.cached = this.glDraw(ctx, 'c', chunks, m, undefined, 1, this.wantLift);
+        st.held = false;
+      }
+      return;
+    }
     if (same && st.held) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1038,6 +1061,12 @@ export class Ground {
     ctx.drawImage(cv, 0, 0);
     ctx.restore();
   }
+
+  resetStill(): void {
+    this.still = { cv: null, key: '', held: false };
+    this.cached = false;
+  }
+  private cached = false;
 
   /** 地面の絵と一緒に、地面の点の高さの印を描くか（仕上げが網点をかける時だけ。呼ぶ側が draw の前に決める）。 */
   wantLift = false;
@@ -1301,7 +1330,7 @@ export class Ground {
    * 崖の日の影の形を、影の絵（renderer.ts の drawSunShadows）へ写す。描くのは焼いてある塊だけ。m はワールド→画面の行列。
    * 写した塊の画面の四角（x, y, w, h）を rect に足す。
    */
-  drawCliffShade(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
+  drawCliffShade(ctx: Paint, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, rect: number[]): void {
     if (this.gl) {
       // 影のある所を持ち上げて写る画面の四角だけを写す（影の絵の、影のある四角を狭く保つ。広いと雲の影を引く所も広くなる）。
       const chunks = this.glChunks(view, (e) => e.h), n0 = rect.length;
@@ -1318,6 +1347,7 @@ export class Ground {
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const S = CHUNK + CHUNK_OVER;
+    if (ctx instanceof Scene) return;
     for (let cy = cy0; cy <= cy1; cy++)
       for (let cx = cx0; cx <= cx1; cx++) {
         const h = this.chunks.get(cx + cy * this.cols)?.h;
@@ -1443,7 +1473,7 @@ export class Ground {
   /**
    * 描く。toScreen はワールド→画面の 2x3 行列 [a,b,c,d,e,f]（setTransform と同じ並び）。now は雪の段の替わり目を溶かす時計（ms）。
    */
-  draw(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now()): void {
+  draw(ctx: Paint, m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now()): void {
     this.frame++;
     this.liftFresh = false;
     this.takeDirty();
@@ -1490,7 +1520,10 @@ export class Ground {
         if (e.n && this.gl!.prime('n', { cx: cx0 + (i % w), cy: cy0 + Math.floor(i / w), gen: e.gen, img: e.n })) sent++;
       }
     }
-    if (!gl) this.draw2d(ctx, m, shown, cx0, cy0, cx1, fade);
+    if (!gl) {
+      if (ctx instanceof Scene) throw new Error('地面の描き先がない');
+      this.draw2d(ctx, m, shown, cx0, cy0, cx1, fade);
+    }
     else if (fade) {
       // 溶かす間は、毎フレーム前の絵の上に新しい絵を重ねる（覚えた地面の絵は使えない）。
       this.still.key = ''; this.still.held = false;

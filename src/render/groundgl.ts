@@ -1,7 +1,7 @@
 // 地面の塊を、見た目の高さ（lift.ts）に持ち上げた網に貼って描く（WebGL）。崖の高い側は持ち上がり、壁は等高線の上に立つ。
 // 画面に写す決まりはカメラと同じ（平らな地面の行列に、高さの分だけ画面の上へずらす）。奥を向いた崖の壁は、手前の台に
 // 隠れて見えない（近さの絵で、カメラに近い面を残す）。焼いた塊の絵（地面・崖の日の影・照り返し・流れ）を同じ網に貼る。
-// 描いた絵は、呼んだ側が drawImage で写す。
+// 場面の色と高さは同じ描き先に残し、向きの層と場面から読む。
 import { program } from './gl';
 import { CHUNK } from './chunk';
 import { CLIFF_WALL, type CliffWall } from '../world/cliffs';
@@ -368,20 +368,20 @@ export class GroundGL {
    * withZ なら、同じ一回で地面の点の高さの印（ZCODE_R）も描き、次に地面を描くまで高さのテクスチャを保持する
    * （高さだけをもう一回描くと、坂の板を探す重い所を二度走らせることになる）。
    */
-  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out: WebGLFramebuffer | null = null): void {
+  render(layer: string, chunks: readonly GlChunk[], m: readonly number[], zk: number, w: number, h: number, box?: readonly number[], withZ = false, out: WebGLFramebuffer | null = null, hold = false): void {
     const gl = this.gl, cv = this.canvas;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
     gl.bindVertexArray(this.vao);
-    if (withZ) {
+    if (withZ || hold) {
       const fb = this.zTarget();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, withZ ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
     } else gl.bindFramebuffer(gl.FRAMEBUFFER, out);
     gl.viewport(0, out ? 0 : cv.height - h, w, h);
     // box（画面の画素の x0, y0, x1, y1）を渡されたら、その中だけを消して描く（写す側もその中しか読まない）。
     if (box) {
       gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(box[0], cv.height - box[3], box[2] - box[0], box[3] - box[1]);
+      gl.scissor(box[0], out ? box[1] : cv.height - box[3], box[2] - box[0], box[3] - box[1]);
     } else gl.disable(gl.SCISSOR_TEST);
     if (layer === 'f') gl.clearColor(128 / 255, 128 / 255, 0, 1);
     else gl.clearColor(0, 0, 0, 0);
@@ -435,7 +435,7 @@ export class GroundGL {
       gl.uniform2f(this.loc.u_org, c.cx * CHUNK, c.cy * CHUNK);
       gl.drawElements(gl.TRIANGLES, mm.n, gl.UNSIGNED_INT, 0);
     }
-    if (withZ) this.blitColor();
+    if (withZ && !hold) this.blitColor();
   }
 
   /** 高さは GPU に残し、場面の色だけを canvas に写す。 */
@@ -448,6 +448,8 @@ export class GroundGL {
     gl.blitFramebuffer(0, 0, cv.width, cv.height, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
+
+  get colorTexture(): WebGLTexture { return this.zTex![0]; }
 
   get heightTexture(): WebGLTexture | null {
     return this.zTex?.[1] ?? null;

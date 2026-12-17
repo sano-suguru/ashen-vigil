@@ -88,7 +88,7 @@ function drawBaked(name, v, angle, x, y, k, ruin = 0, cut = 1) {
   beginBakeFrame(); // 一つ描くごとを 1 コマとして数える（まとめ絵が上限を越えて増え続けないように）
   const b = getBaked(name, v, angle, ruin, cut, sc);
   const kk = (k * 3) / sc;
-  ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, x - b.ax * kk, y - b.ay * kk, b.sw * kk, b.sh * kk);
+  b.color.draw(ctx, b.sx, b.sy, b.sw, b.sh, x - b.ax * kk, y - b.ay * kk, b.sw * kk, b.sh * kk);
 }
 
 if (view === 'stack') {
@@ -439,9 +439,9 @@ if (view === 'stack') {
         const b = r.bs[i], x = 12 + (i % 8) * cw, top = y + Math.floor(i / 8) * ch;
         const dy = top + ch - 26 - b.sh * k;
         ctx.filter = night ? 'brightness(0.4) saturate(0.7)' : 'none';
-        ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, x, dy, b.sw * k, b.sh * k);
+        b.color.draw(ctx, b.sx, b.sy, b.sw, b.sh, x, dy, b.sw * k, b.sh * k);
         ctx.filter = 'none';
-        if (night) for (const p of b.panes ?? []) ctx.drawImage(p.src, p.sx, p.sy, p.w, p.h, x + p.ox * k, dy + p.oy * k, p.w * k, p.h * k);
+        if (night) for (const p of b.panes ?? []) p.src.draw(ctx, p.sx, p.sy, p.w, p.h, x + p.ox * k, dy + p.oy * k, p.w * k, p.h * k);
         text(`${i}`, x, top + ch - 20, DIM);
         if (i === 15) y += ch * 2;
       }

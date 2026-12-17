@@ -1,3 +1,4 @@
+import { Quads, Scene } from './scene';
 // 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
 // 灯り・光のにじみ・箱庭のぼかし・霧・色調・周辺の暗さを一度にかける。
 // 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
@@ -581,7 +582,10 @@ export class Post {
   private readonly vao: WebGLVertexArrayObject;
   private progs: Record<string, WebGLProgram> = {};
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
-  private scene: WebGLTexture;
+  readonly scene: Scene;
+  readonly bake: Scene;
+  readonly work: Scene;
+  readonly shade: Scene;
   private lamps: WebGLTexture;
   readonly surfaces: Surfaces;
   readonly emission: Emission;
@@ -620,9 +624,13 @@ export class Post {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     // WebGL2 では同時に 16 枚以上読めるので、水の流れと目印を含む 10 枚を常に渡せる。
     for (const [k, src] of Object.entries(FS)) this.progs[k] = program(gl, VS, src);
-    this.surfaces = new Surfaces(gl);
+    const batch = new Quads(gl);
+    this.surfaces = new Surfaces(gl, batch);
     this.emission = new Emission(gl);
-    this.scene = this.newTex();
+    this.scene = new Scene(batch);
+    this.bake = new Scene(batch);
+    this.work = new Scene(batch);
+    this.shade = new Scene(batch);
     this.lamps = this.newTex();
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -655,6 +663,12 @@ export class Post {
     return t;
   }
 
+  /** 下書きは使うたびに作り直さず、足りない時だけ広げる。 */
+  scratch(name: string, w: number, h: number): Target {
+    const old = this.targets[name];
+    return this.target(name, Math.max(old?.w ?? 0, Math.ceil(w / 32) * 32), Math.max(old?.h ?? 0, Math.ceil(h / 32) * 32));
+  }
+
   target(name: string, w: number, h: number): Target {
     const old = this.targets[name];
     if (old && old.w === w && old.h === h) return old;
@@ -666,7 +680,7 @@ export class Post {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     const t: Target = { fb, tex, w, h };
-    if (name === 'sheen' || name === 'flow') {
+    if (name === 'sheen' || name === 'flow' || name === 'groundWork') {
       t.depth = gl.createRenderbuffer()!;
       gl.bindRenderbuffer(gl.RENDERBUFFER, t.depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
@@ -740,9 +754,9 @@ export class Post {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  render(scene: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void): void {
+  render(p: PostParams, mark?: (name: string) => void): void {
     const { light, emis, nrm } = this.targets;
-    const gl = this.gl, W = scene.width, H = scene.height;
+    const gl = this.gl, W = this.canvas.width, H = this.canvas.height;
     // 「低」では、画素ごとに走る最後の一回を縦横半分で描き、画面に置く時に引き伸ばす（GPU のない環境では、ここがいちばん重い）。
     const cw = this.lowQuality ? Math.ceil(W / 2) : W, ch = this.lowQuality ? Math.ceil(H / 2) : H;
     gl.disable(gl.BLEND);
@@ -752,12 +766,6 @@ export class Post {
     gl.bindVertexArray(this.vao);
     // 地面と共用する canvas は場面と同じ大きさに保つ。「低」のたびに縮めると次の地面でまた広げることになる。
     const low = this.lowQuality ? this.target('low', cw, ch) : null;
-    // 場面だけが 2D。ほかの層と同じく、左上を原点にして透けぐあいを掛けた色で読む。
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.bindTexture(gl.TEXTURE_2D, this.scene);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
@@ -770,7 +778,7 @@ export class Post {
     this.pass('sky', sky, { cloud: this.cloudTex }, {
       cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
-    const inputs = { scene: this.scene, light: light.tex, emis: emis.tex, sky: sky.tex };
+    const inputs = { scene: this.targets.scene.tex, light: light.tex, emis: emis.tex, sky: sky.tex };
     const emisOn = p.emisOn ? 1 : 0;
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
