@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run --project fast",
-    "test:slow": "vitest run --project slow",
+    "test:slow": "vitest run --project slow --project load",
     "test:all": "npm run typecheck && vitest run",
     "sim": "node tools/sim/run.mjs",
     "shots:dev": "node tools/screens/capture-dev.mjs",
