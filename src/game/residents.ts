@@ -3756,3 +3756,17 @@ function regrowTrees(g: Game): void {
 }
 
 void angleDiff;
+
+/** 途中から再現する時、歩きかけの道や行動を諦めるまでの秒数を写しの住民にも持たせる。 */
+export function copyResidentMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const r of g.residents) {
+    copy(r, gaveUp, walkMem, nightCall, tending, noRunUntil, shotWalk, shotGaveUp, shotPrev, dayRefuge,
+      crowWait, crowBlocked, healGaveUp, held, patching, patchSkip);
+    if (r.task) copy(r.task, chaseT);
+    const prev = shotPrev.get(r);
+    if (prev) copy(prev.task, chaseT);
+  }
+  for (const n of g.npcs) copy(n, held);
+  copy(g.body, held);
+  copy(g.world, noSpot, noSpotVer);
+}

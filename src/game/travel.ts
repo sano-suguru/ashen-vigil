@@ -902,3 +902,11 @@ export function drifter(g: Game): Resident {
   g.residentsChanged();
   return r;
 }
+
+/** 旅の途中から再現する時、道を確かめた版を引き継ぐ。 */
+export function copyTripMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const r of g.residents) {
+    copy(r, replannedAt);
+    if (r.trip) copy(r.trip, checkedAt);
+  }
+}

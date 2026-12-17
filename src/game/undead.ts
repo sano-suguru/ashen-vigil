@@ -3162,3 +3162,10 @@ export function threatNear(g: Game, x: number, y: number): number {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0) t += Math.max(0, 1 - dist(x, y, u.x, u.y) / 260);
   return Math.min(1, t / 4);
 }
+
+/** 前の計算の入力を引き継ぐ。引き継がないと、柵が削れた時に一から計算し直す分だけ屍者の道が変わる。 */
+export function copyFlowMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const f of g.flows.values()) copy(f, flowInputs);
+}
+
+export { wallCostOf };

@@ -967,3 +967,8 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
   }
   return true;
 }
+
+/** 追いかけている敵・探し直す時刻を写しの騎士にも持たせる。 */
+export function copyKnightMemory(g: Game, copy: import('../core/deep-clone').CopyMemory): void {
+  for (const n of g.npcs) copy(n, chaseMem, ironChecked, guardChecked);
+}
