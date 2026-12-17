@@ -11,6 +11,7 @@ import * as Npc from '../../src/game/npc';
 import * as Residents from '../../src/game/residents';
 import * as Review from '../../src/game/review';
 import * as Places from '../../src/game/settlement';
+import * as Travel from '../../src/game/travel';
 import * as Undead from '../../src/game/undead';
 import * as Watch from '../../src/game/watch';
 import { isGate } from '../../src/game/buildings';
@@ -197,6 +198,47 @@ describe('撮影中の戦い', () => {
 });
 
 describe('撮影中の暮らし', () => {
+  test('遠くの旅人が夕暮れのくじで死んだ時と、そばの旅人が実際に襲われた時を分ける', () => {
+    const g = newGame(), s = g.home;
+    const far = g.makeResident(-1, 'm', 25, 'gatherer', 'wanderer', 20, 20);
+    const near = g.makeResident(-1, 'f', 25, 'gatherer', 'wanderer', g.body.x + 10, g.body.y);
+    for (const r of [far, near]) Travel.startTrip(g, r, 'wanderer', s, s.x, s.y);
+    const log = observe(g);
+    g.rng.chance = () => true;
+    Travel.onDusk(g);
+    expect(far.alive).toBe(false);
+    expect(near.alive).toBe(true);
+    Residents.hurtResident(g, near, 9999, 'zombie');
+    expect(log.filter(e => e.type === 'residentDeath')).toMatchObject([
+      { actor: far.id, abstract: true },
+      { actor: near.id, abstract: false, x: near.x, y: near.y },
+    ]);
+  });
+
+  test('廃村で待つ旅人の夜越しも、夕暮れにくじで決まる', () => {
+    const g = newGame(), s = campOf(g);
+    Places.fall(g, s);
+    const r = g.makeResident(-1, 'm', 25, 'gatherer', 'wanderer', s.x, s.y);
+    Travel.startTrip(g, r, 'wanderer', undefined, s.x, s.y);
+    Object.assign(r.trip!, { ruin: s.id, camp: true });
+    const log = observe(g);
+    g.rng.chance = () => true;
+    Travel.onDusk(g);
+    expect(log.find(e => e.type === 'residentDeath' && e.actor === r.id)).toMatchObject({ abstract: true });
+  });
+
+  test.each([true, false])('近くの集落でも、出なかった群れの分で落ちたなら数字の陥落（最後の人が逃げた %s）', flee => {
+    const g = newGame(), s = fencedOf(g);
+    g.detailed.add(s.id);
+    const last = g.rOf(s).find(r => r.age >= 15 && r.job !== 'knight')!;
+    for (const r of g.rOf(s)) if (r !== last) Residents.die(g, r, '飢え');
+    const log = observe(g);
+    g.rng.int = (a, b) => flee ? b : a;
+    Life.resolveRaid(g, s, 10000, 'horde', 0);
+    expect(last.alive).toBe(flee);
+    expect(log.find(e => e.type === 'fall' && e.sid === s.id)).toMatchObject({ abstract: true });
+  });
+
   test.each([true, false])('祭壇での騎士の死は、集落の遠さより実際に斬り合ったかで区別する（斬り合い %s）', (duel) => {
     const g = newGame(), s = fencedOf(g), n = knightOf(g, s)!;
     Npc.residentOf(g, n)!.skills!.fight = 100;
@@ -270,13 +312,14 @@ describe('撮影中の暮らし', () => {
     const builder = g.rOf(s)[0];
     Residents.completed(g, b, builder);
     const stage = tier(g, s).index + 1;
+    g.detailed.add(s.id);
     Places.fall(g, s);
     Places.fall(g, s);
     expect(log).toMatchObject([
       { type: 'built', target: gate.id, abstract: true },
       { type: 'stage', sid: s.id, stage, abstract: true },
       { type: 'built', actor: builder.id, target: b.id, abstract: false },
-      { type: 'fall', sid: s.id },
+      { type: 'fall', sid: s.id, abstract: false },
     ]);
   });
 

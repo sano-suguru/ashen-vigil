@@ -3427,7 +3427,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false, foe =
     const at = abstract && s ? s : r;
     g.onCapture({ type: 'residentDeath', actor: r.id, kind: cause, x: at.x, y: at.y, sid: r.sid, abstract });
   }
-  if (s) g.checkFall(s);
+  if (s) g.checkFall(s, captureAbstract ?? numeric);
 }
 
 // ---- 夕方・夜明け・季節 ----

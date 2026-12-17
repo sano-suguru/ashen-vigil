@@ -1224,9 +1224,9 @@ export class Game {
    * 住民が全員死んだ集落は陥落する。すべての集落が落ちても世界は終わらない（§30）。
    * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
    */
-  checkFall(s?: Settlement): void {
+  checkFall(s?: Settlement, captureAbstract?: boolean): void {
     // 聖都は落ちない（いまの段階）。主人公が身を寄せられる所でもまだないので、すべて落ちたかには数えない（§34・§56）。
-    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s);
+    if (s && !s.fallen && !s.holy && this.rOf(s).length === 0) Places.fall(this, s, captureAbstract);
     if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen || o.holy) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
       this.emptySince = this.clock.day;
