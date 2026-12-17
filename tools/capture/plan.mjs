@@ -103,6 +103,7 @@ export function matchEvents(events, { event, then, within = 2, minKills = 0, min
   const list = events.filter(e => (abstract || !e.abstract) && (setup || !e.setup) &&
     (!near || Math.hypot(e.x - near[0], e.y - near[1]) <= near[2]));
   // 後に続く出来事を末尾から一度だけたどる。同じ tick にあれば記録順で前後を区別する。
+  // 2.05 秒に 60 を掛けると 123 をわずかに下回るため、間隔を秒に直して上限と比べる。
   const results = [];
   let next = Infinity;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -110,7 +111,7 @@ export function matchEvents(events, { event, then, within = 2, minKills = 0, min
     if ((!event || e.type === event) && (e.kills ?? 0) >= minKills && (e.count ?? 0) >= minCount &&
         (sid == null || e.sid === sid) && (actor == null || e.actor === actor) &&
         (targetId == null || e.target === targetId) && (!kind || e.kind === kind) &&
-        (!then || next - e.tick <= within * HZ)) results.push(e);
+        (!then || (next - e.tick) / HZ <= within)) results.push(e);
     if (e.type === then) next = e.tick;
   }
   return results.reverse();
@@ -134,7 +135,7 @@ export function highlight(events, peak, query) {
   if (query.cluster) {
     let start = 0, count = 0, left = 0;
     for (let i = 0; i < matches.length; i++) {
-      while (matches[i].tick - matches[left].tick > (query.within ?? 2) * HZ) left++;
+      while ((matches[i].tick - matches[left].tick) / HZ > (query.within ?? 2)) left++;
       if (count < i + 1 - left) { start = left; count = i + 1 - left; }
     }
     if (count < (query.minEvents ?? 1)) return;

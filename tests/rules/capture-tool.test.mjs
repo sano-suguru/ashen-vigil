@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { PixelPipe } from '../../tools/capture/pixels.mjs';
+import { benchmark } from '../../tools/capture/benchmark.mjs';
 import { frameIndex } from '../../tools/capture/sheet.mjs';
 import { cameraArgs, describe as describeCommand, parse, validate } from '../../tools/capture/commands.mjs';
 import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
@@ -290,6 +291,19 @@ describe('撮影と探索の時刻', () => {
     expect(matchEvents(fight, { ...query, targetId: 2 })).toEqual([]);
   });
 
+  it.each([
+    [2.05, 122, true],
+    [2.05, 123, true],
+    [2.05, 124, false],
+    [2.049999999999, 123, false],
+    [2.050000000001, 123, true],
+  ])('連続と密度の探索で上限 %s 秒と %i 刻みの間隔を比べる', (within, gap, included) => {
+    const events = [1, 1 + gap].map(tick => ({ type: 'spawn', tick, x: 0, y: 0 }));
+    const pair = matchEvents(events, { event: 'spawn', then: 'spawn', within });
+    const group = highlight(events, null, { event: 'spawn', cluster: true, minEvents: 2, within });
+    expect([pair[0]?.tick, group?.tick]).toEqual(included ? [1, 1] : [undefined, undefined]);
+  });
+
   it('画面に敵がいない時や要求した数に届かない時は候補にしない', () => {
     expect(highlight([], { tick: 0, count: 0 }, {})).toBeUndefined();
     expect(highlight([], { tick: 0, count: 9 }, { minEnemies: 10 })).toBeUndefined();
@@ -314,6 +328,24 @@ describe('撮影と探索の時刻', () => {
     expect(highlight(events, null, { cluster: true, within: 0.1 })).toMatchObject({ tick: 58, count: 3 });
     expect(highlight([], { tick: 30, count: 50 }, {})).toMatchObject({ time: 0.5, count: 50 });
   });
+});
+
+it('Mesa のスレッド数を自動で決めた時も、実際に起動した値を計測記録に残す', async () => {
+  const dir = mkdtempSync(join(path, 'benchmark-'));
+  const create = vi.spyOn(files, 'createTake').mockReturnValue({ id: 'b000000000000', dir });
+  vi.stubEnv('LP_NUM_THREADS', undefined);
+  try {
+    const runtime = {
+      platform: { gl: 'mesa', lpThreads: '3' },
+      configure() {},
+      call(name) { if (name === 'recipe') return { scene: { name: 'duel', duration: 3 }, camera: {} }; },
+    };
+    const result = await benchmark(runtime, () => ({}), { repeat: 1 });
+    expect(json(result.manifest).platform.lpThreads).toBe('3');
+  } finally {
+    vi.unstubAllEnvs();
+    create.mockRestore();
+  }
 });
 
 const stat = { mean: 80, max: 190, min: 15, contrast: 30, heroContrast: 22, diff: 12 };

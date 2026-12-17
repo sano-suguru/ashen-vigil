@@ -49,7 +49,7 @@ export async function benchmark(rt, run, args, load) {
   const middle = Math.floor(seconds * 15 / 2) / 15;
   const take = { ...createTake('benchmark'), source: rt.version, recipe, args, boot: rt.timing, load, trials: [],
     platform: { ...rt.platform, os: process.platform, node: process.version, cpu: cpus()[0]?.model,
-      cores: availableParallelism(), ram: totalmem(), lpThreads: process.env.LP_NUM_THREADS } };
+      cores: availableParallelism(), ram: totalmem() } };
   const output = options('still', {}, scene);
   await rt.configure(output);
   await rt.call('seek', 0);
