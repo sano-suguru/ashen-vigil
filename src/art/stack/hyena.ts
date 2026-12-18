@@ -30,7 +30,7 @@ MATS[EYE] = { r: R(0xe8f2d4, 0xe8f2d4, 0xe8f2d4, 0xe8f2d4), flat: 0xe8f2d4, glow
 MATS[SLIT] = { r: R(0x0e0a08, 0x0e0a08, 0x0e0a08, 0x0e0a08), flat: 0x0e0a08 };
 MATS[IRON] = { r: rp(0x6a6460, 0.34, 0.34) }; // 錆びた鉄の首輪・枷・鎖（暗い毛と地面の上で見えるよう、明るめ）
 MATS[LINK] = { r: rp(0x8a7a66, 0.34, 0.34) }; // 鎖の明るい節
-MATS[CLAW] = { r: rp(0x2a2320, 0.2, 0.3) };
+MATS[CLAW] = { r: rp(0x9a8c74, 0.3, 0.34) }; // 曲がった爪（骨のような色。暗い爪だと足先が黒い塊になり、蹄に見えた）
 MATS[MUZZLE] = { r: rp(0x2a1c16, 0.18, 0.3) }; // 黒ずんだ鼻面
 
 export type HyPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'chain' | 'down';
@@ -44,7 +44,7 @@ function rigOf(pose: HyPose, f: number): Rig {
   const st = (o: [number, number, number, number], up: [number, number, number, number] = [0, 0, 0, 0], sx = 0): [V3, V3, V3, V3] => [
     [-FX, FY + o[0], 1 + up[0]], [FX, FY + o[1], 1 + up[1]], [-HX + sx, HY + o[2], 1 + up[2]], [HX + sx, HY + o[3], 1 + up[3]],
   ];
-  const head: V3 = [0, 14.8, 17.2], snout: V3 = [0, 0.8, -0.6];
+  const head: V3 = [0, 14.8, 17.6], snout: V3 = [0, 0.9, -0.38];
   switch (pose) {
     case 'walk': {
       const k = (i: number) => (f + [0, 2, 1, 3][i]) % 4, sw = (i: number) => [-3, 0, 3, 0][k(i)], up = (i: number) => (k(i) === 1 ? 1.6 : 0);
@@ -131,7 +131,8 @@ function build(g: Rig, fed: number, r: number): Model {
     const part = [Part.LegR, Part.LegL, Part.ItemR, Part.ItemL][i];
     const top = tops[i];
     // 脚：下ほど暗く（脛から下は黒ずむ）、膝の上にまばらな縞。
-    const legStripe = (_x: number, _y: number, z: number) => (z < 5 ? FUR_D : Math.sin(z * 1.3 + i) > 0.8 ? STRIPE : FUR);
+    // 脛は下ほど少しずつ暗くする（境目で急に色を変えると、蹄の付いた脚に見えた）。
+    const legStripe = (x: number, y: number, z: number) => (z < 3 || (z < 7 && hsh(x * 2, y * 2, z * 2, 74) < (7 - z) / 4) ? FUR_D : Math.sin(z * 1.3 + i) > 0.8 ? STRIPE : FUR);
     if (i < 2) {
       const elbow: V3 = add(lerp3(top, foot, 0.42), [top[0] < 0 ? -0.6 : 0.6, -1.0, 0]);
       m.cap(part, top, elbow, 2.6, FUR);
@@ -141,9 +142,16 @@ function build(g: Rig, fed: number, r: number): Model {
       m.cap(part, top, hock, 1.8, legStripe);
       m.cap(part, hock, foot, 1.05, FUR);
     }
+    // 足：丸い足の甲から四本の指が前へ広がり、長く曲がった爪が地を掴む（角ばった塊に短い爪だと、蹄に見えた）。
     const pw = i < 2 ? 1.9 : 1.5;
-    m.box(part, foot[0] - pw, foot[1] - 1.0, Math.max(0, foot[2] - 1), foot[0] + pw, foot[1] + 2.0, foot[2] + 0.6, FUR);
-    for (const k of [-1, 0, 1]) m.cap(part, [foot[0] + k * pw * 0.55, foot[1] + 1.8, Math.max(0.4, foot[2] - 0.6)], [foot[0] + k * pw * 0.6, foot[1] + 3.0, Math.max(0.3, foot[2] - 1)], 0.42, CLAW);
+    m.ell(part, [foot[0], foot[1] + 0.3, Math.max(1.0, foot[2])], pw, 1.7, 1.1, FUR);
+    for (const k of [-1.5, -0.5, 0.5, 1.5]) {
+      const toe: V3 = [foot[0] + k * pw * 0.42, foot[1] + 1.6 - Math.abs(k) * 0.35, Math.max(0.7, foot[2] - 0.3)];
+      m.ell(part, toe, 0.6, 0.85, 0.65, FUR);
+      const c0: V3 = add(toe, [0, 0.6, 0.2]), c1: V3 = add(toe, [k * 0.15, 1.6, 0.2]), c2: V3 = add(toe, [k * 0.2, 2.5, -0.6]);
+      m.cap(part, c0, c1, 0.36, CLAW, true);
+      m.cap(part, c1, [c2[0], c2[1], Math.max(0.2, c2[2])], 0.28, CLAW, true);
+    }
     // 右の後ろ脚の枷と、千切れて地に引きずる鎖（振ると横へ払う）。
     if (i === 2) {
       const ank: V3 = add(foot, [0, 0.2, 1.8]);
@@ -170,29 +178,38 @@ function build(g: Rig, fed: number, r: number): Model {
   const sd = norm(g.snout);
   m.ell(Part.Head, hc, 3.7, 4.2, 3.6, FUR);
   m.cap(Part.Head, add(hc, [0, -2.4, 2.0]), add(hc, [0, 1.4, 2.4]), 0.8, MANE); // 頭の上の稜
-  const tip = add(hc, scale(sd, 6.2));
+  const tip = add(hc, scale(sd, 6.8));
   const down: V3 = norm(cross(sd, [1, 0, 0])).map((v) => -v) as V3;
-  m.cap(Part.Head, add(hc, scale(sd, 1.6)), tip, 2.5, (_x, _y, _z, t) => (t > 0.45 ? MUZZLE : FUR)); // 太く短い上顎
-  const open = 1.6 + g.mouth * 2.0; // 口はいつも裂けて開き、上下の牙と歯茎が見える
-  const jaw0 = add(add(hc, scale(sd, 1.6)), scale(down, 2.2)), jaw1 = add(add(tip, scale(sd, -0.4)), scale(down, 1.6 + open));
-  m.cap(Part.Head, jaw0, jaw1, 2.0, FUR_D); // 厚い下顎
-  m.cap(Part.Head, add(add(hc, scale(sd, 2.4)), scale(down, 1.6)), add(add(tip, scale(sd, -1.2)), scale(down, 1.0 + open * 0.5)), 0.9, GUM); // 裂けた口の奥
-  // 牙は唇の外側の縁に並べ、口の外へ突き出させる（肉の内に置くと、太い鼻面に埋もれて見えなかった）。
-  // 大きな犬歯だけを並べる（細かい歯まで並べると、白い塊になって鼻面が白く見えた）。
-  for (const n of [0, 1]) {
-    const a = add(add(tip, scale(sd, -0.5 - n * 2.4)), scale(down, 1.5));
-    for (const k of [-1, 1]) {
-      const w = 2.1;
-      m.cap(Part.Head, add(a, [k * w, 0, 0]), add(add(a, [k * w, 0, 0]), scale(down, n === 0 ? 2.3 : 1.4)), n === 0 ? 0.55 : 0.4, TOOTH, true); // 上の牙
-      const b0 = add(add(a, [k * (w - 0.4), 0, 0]), scale(down, open + 0.8));
-      m.cap(Part.Head, b0, add(b0, scale(down, n === 0 ? -1.6 : -1.0)), n === 0 ? 0.5 : 0.38, TOOTH, true); // 下の牙
+  // 上顎：付け根は太く、先へ細くなる（先まで同じ太さの筒だと、平たい鼻先の猪に見えた）。先に黒い鼻。
+  const muzR = (t: number) => 2.6 - t * 1.6;
+  for (let n = 0; n < 5; n++) {
+    const t0 = n / 5, t1 = (n + 1) / 5;
+    m.cap(Part.Head, add(hc, scale(sd, 1.4 + t0 * 5.4)), add(hc, scale(sd, 1.4 + t1 * 5.4)), muzR(t1), t0 > 0.5 ? MUZZLE : FUR);
+  }
+  m.ell(Part.Head, add(tip, [0, 0, 0.3]), 0.8, 0.6, 0.6, SLIT); // 黒い鼻
+  const open = 1.4 + g.mouth * 2.0; // 口はいつも裂けて開き、歯茎と牙が見える
+  // 下顎：上顎より短く、先へ細くなる。
+  const jaw = (t: number): V3 => add(add(hc, scale(sd, 1.4 + t * 4.2)), scale(down, 2.0 + t * (open - 0.4)));
+  for (let n = 0; n < 4; n++) m.cap(Part.Head, jaw(n / 4), jaw((n + 1) / 4), 1.9 - ((n + 1) / 4) * 0.9, FUR_D);
+  m.cap(Part.Head, add(add(hc, scale(sd, 2.2)), scale(down, 1.4)), add(add(tip, scale(sd, -1.4)), scale(down, 0.8 + open * 0.5)), 0.8, GUM); // 裂けた口の奥の歯茎
+  // 牙：上の犬歯は鼻先の近くから下へ長く垂れ、下顎の外を越える。下の犬歯は短く上へ（長く上へ突き出すと、猪の牙に見えた）。
+  // 奥には小さな歯がまばらに並ぶ（細かく密に並べると、白い塊になった）。
+  for (const k of [-1, 1]) {
+    const a = add(add(tip, scale(sd, -1.2)), scale(down, 0.9));
+    const w = muzR(0.8) * 0.7;
+    m.cap(Part.Head, add(a, [k * w, 0, 0]), add(add(a, [k * w, 0, 0]), scale(down, 2.2)), 0.42, TOOTH, true); // 上の犬歯（鼻面の下に寄せ、前から見て横へ張り出す牙にしない）
+    const b0 = add(jaw(0.85), [k * (w - 0.5), 0, 0]);
+    m.cap(Part.Head, b0, add(b0, scale(down, -1.0)), 0.42, TOOTH, true); // 下の犬歯
+    for (const t of [0.35, 0.6]) {
+      const q = add(add(hc, scale(sd, 1.4 + t * 4.8)), scale(down, muzR(t) * 0.75));
+      m.cap(Part.Head, add(q, [k * muzR(t) * 0.7, 0, 0]), add(add(q, [k * muzR(t) * 0.7, 0, 0]), scale(down, 0.9)), 0.3, TOOTH, true); // 奥の歯
     }
   }
-  m.feature(add(tip, scale(sd, 0.4)), sd, SLIT); // 鼻先
   m.cap(Part.Head, add(hc, [-2.6, 1.6, 2.0]), add(hc, [2.6, 1.6, 2.0]), 0.8, MANE); // 目の上に張り出した暗い眉の骨
   // 白く濁って光る目（一画素だと暗い所で見失うので、小さな玉にする）。
   for (const k of [-1, 1]) m.ell(Part.Head, add(hc, [k * 2.9, 2.7, 1.2]), 0.6, 0.6, 0.5, EYE);
-  m.cap(Part.Head, add(hc, [-1.8, -1.6, 2.2]), add(hc, [-2.8, -4.2, 4.6]), 0.8, MANE); // 尖って後ろへ寝た耳
+  m.cap(Part.Head, add(hc, [-1.9, -1.2, 2.4]), add(hc, [-2.6, -2.8, 6.0]), 0.9, MANE); // 尖って立ち、少し後ろへ反った耳（頭の輪郭で、猪や熊と見分ける）
+  m.cap(Part.Head, add(hc, [-2.6, -2.8, 6.0]), add(hc, [-2.8, -3.4, 6.8]), 0.5, MANE);
   m.cap(Part.Head, add(hc, [1.8, -1.6, 2.2]), add(hc, [2.4, -2.6, 3.2]), 0.7, FLESH); // 千切れた耳の根
   // 毛のむら（同じ色が平たく塗られて見えないように）。
   for (let i = 0; i < m.mat.length; i++) {
