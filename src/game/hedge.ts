@@ -53,8 +53,12 @@ export function hedgeless(own: Building[]): Building[] {
 export function planHedge(g: Game, s: Settlement, h: Building, own: Building[]): Building | null {
   const def = BUILD_DEFS.hedge;
   const { x, y } = hedgeSpot(h);
-  // ほかの敷地とは、塞ぐ広がりより広い間（HEDGE_CLEAR）を空ける。
-  if (overlapsAny(g, s, x, y, def.w, def.d, HEDGE_CLEAR, own.filter((b) => b !== h))) return null;
+  // ほかの敷地（ほかの集落の畑なども）とは、間（HEDGE_CLEAR）を空ける。家との間（人が立って垣越しに突く所）も、物や水で塞がっていない所だけ。
+  const near = (b: Building) => b !== h && Math.abs(b.x - x) < def.w + 120 && Math.abs(b.y - y) < 120;
+  const list = own.filter(near).concat(g.buildings.filter((b) => b.sid !== s.id && near(b)));
+  if (overlapsAny(g, s, x, y, def.w, def.d, HEDGE_CLEAR, list)) return null;
+  const gapY = (y + bodyRect(h).y0) / 2, gapD = HEDGE_GAP - def.d;
+  if (overlapsAny(g, s, x, gapY, def.w, gapD, 0, list) || blockedGround(g, x, gapY, def.w, gapD)) return null;
   const w = def.w, d = HEDGE_SIDE * 2;
   if (blockedGround(g, x, y, w, d)) return null;
   for (let t = -w / 2; t <= w / 2; t += CELL / 2)

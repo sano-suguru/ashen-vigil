@@ -172,6 +172,26 @@ describe('垣を立てる・片づける（§55）', () => {
     expect(Hedge.planHedge(g, s, h, g.bOf(s))).toBeNull();
   });
 
+  test('家との間（垣の内）が物で塞がっている家には、垣を立てない', () => {
+    const g = newGame();
+    const { s, h, b } = hedged(g);
+    g.removeBuilding(b);
+    g.world.baseNav[g.world.cellOf(b.x, bodyRect(h).y0 - 4)] = 1; // 家の壁ぎわの岩や木
+    expect(Hedge.planHedge(g, s, h, g.bOf(s))).toBeNull();
+  });
+
+  test('垣の上に立っていた屍者は、垣の外（家と反対の側）へ降ろす', () => {
+    const g = newGame();
+    const { s, b } = hedged(g);
+    s.y = b.y - 300; // 村の真ん中が垣の北にあっても、垣の内は家の側
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const u = g.spawnUndead('zombie', b.x, b.y, -1);
+    u.hp = 1e5;
+    run(g, 0.3, { each: () => { u.hp = 1e5; } });
+    expect(u.y, '家と反対の側').toBeLessThan(b.y);
+  });
+
   test('保存して読み込んでも、垣とめぐらせた家が残る', () => {
     const g = newGame();
     const { h, b } = hedged(g);

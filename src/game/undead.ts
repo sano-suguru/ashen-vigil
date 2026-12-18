@@ -280,14 +280,16 @@ function footOnWall(g: Game, u: Undead): boolean {
   return v === N_WALL || v === N_GATE;
 }
 
-/** (x, y) の柵・石壁を建てた集落（持ち主の分からない壁なら、いちばん近い集落）。外は、この真ん中から遠い側。 */
-function wallHome(g: Game, x: number, y: number): Settlement | undefined {
+/** (x, y) の柵・石壁を建てた集落の真ん中（垣はめぐらせた家。持ち主の分からない壁なら、いちばん近い集落）。外は、ここから遠い側。 */
+function wallHome(g: Game, x: number, y: number): { x: number; y: number } | undefined {
   const b = g.building(g.world.navOwner[g.world.cellOf(x, y)]);
+  // 家ごとの垣の内は、村の真ん中の側ではなく、めぐらせた家の側（§55）。
+  if (b?.type === 'hedge') { const h = g.building(b.house ?? null); if (h) return h; }
   return g.settlement(b?.sid) ?? nearestSettlement(g, x, y, (o) => !o.fallen);
 }
 
 /**
- * 柵・石壁・閉じた門の上に立つ屍者を降ろすマス：壁を建てた集落の真ん中から、立っているマスより遠い空いたマスのうち、
+ * 柵・石壁・閉じた門・垣の上に立つ屍者を降ろすマス：壁を建てた集落の真ん中（垣はめぐらせた家）から、立っているマスより遠い空いたマスのうち、
  * いちばん近い物（なければ -1）。歩かせて降ろすと、階段状に並ぶ柵のマスの角から内へ渡ってしまうので、マスで外を選んで置き直す。
  */
 function offWallCell(g: Game, u: Undead): number {
