@@ -1682,6 +1682,7 @@ export class Renderer {
       }
     }
     this.motes.length = n;
+    this.splatGas(g, time, smokeK);
     this.smoke.draw(ctx, e, esc);
   }
 
@@ -1948,12 +1949,59 @@ export class Renderer {
   }
 
   /**
+   * 膨れ屍の瘴気の靄（§28）：地面すれすれを這う、病んだ黄緑の厚い靄。ほかの煙と同じグリッドに足し込む（smoke.ts）ので、点の粗さでまとまる。
+   * 塊ごとに、広がりの中をゆっくり這い回り、膨らんだり縮んだりする（一つ所で止まった丸が並ぶと、地面の染みと同じく板に見える）。
+   * 広がりの縁は地面の染み（drawPalls）で示すので、靄は縁の少し内側までにする。
+   */
+  private splatGas(g: Game, time: number, smokeK: number): void {
+    const cam = this.cam, z = cam.zoom, dk = this.frameDk;
+    const e = this.post.emission, esc = this.layerW / this.canvas.width;
+    for (const f of g.fx) {
+      if (f.kind !== 'gas') continue;
+      const p = f.t / f.life, rx = GAS.r * gasSpread(p) * 0.8 * z, ry = rx * 0.55;
+      // 立ちのぼってすぐが濃く、終わりに向けて薄れる。
+      const k = Math.min(1, p * 8) * (1 - p * p);
+      if (k <= 0) continue;
+      const s = cam.toScreen(f.x, f.y, 2);
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const ha = fxHash(f, 140 + i), hr = fxHash(f, 160 + i), hs = fxHash(f, 180 + i);
+        // 塊ごとに違う速さで、広がりの中を回るように這う。
+        const a = ha * Math.PI * 2 + time * (0.15 + hs * 0.2) * (i % 2 ? 1 : -1);
+        const r = 0.15 + Math.sqrt(hr) * 0.65;
+        const breathe = 1 + Math.sin(time * (0.8 + hs) + i * 1.7) * 0.18;
+        const x = s.x + Math.cos(a) * rx * r, y = s.y + Math.sin(a) * ry * r;
+        const rad = (0.38 + hs * 0.22) * rx * breathe;
+        // 真ん中の塊は濃く黄ばみ、外の塊は薄く緑がかる。
+        const c = smokeK * (1.05 - r * 0.2);
+        const d = (0.9 - r * 0.45) * k;
+        this.smoke.splat(x - rad * 0.4, y, rad * 0.8, d, 140 * c, 152 * c, 90 * c);
+        this.smoke.splat(x + rad * 0.4, y, rad * 0.8, d, 124 * c, 142 * c, 84 * c);
+        // 夜は靄そのものも淡く光らせる（灯りの計算で沈み、縁の光だけが浮いて見える）。
+        if (dk > 0.05) e.halo(x * esc, y * esc, rad * esc, [150, 196, 90], 0.16 * d * dk, [0, 0, 0], 0.06 * d * dk);
+      }
+      // 立ちのぼる筋：塊から離れて上り、ほどけて消える。地面に張りついた靄だけだと、厚みのない染みに見える。
+      const g0 = cam.toScreen(f.x, f.y, 0);
+      for (let i = 0; i < 6; i++) {
+        const ha = fxHash(f, 200 + i), hr = fxHash(f, 220 + i), hs = fxHash(f, 240 + i);
+        const q = (time * (0.12 + hs * 0.1) + ha) % 1;
+        const a = ha * Math.PI * 2, r = Math.sqrt(hr) * 0.7;
+        const x = g0.x + Math.cos(a) * rx * r + Math.sin(time * 0.7 + i) * 3 * z;
+        const y = g0.y + Math.sin(a) * ry * r - q * 22 * z;
+        const c = smokeK * 1.05;
+        this.smoke.splat(x, y, (6 + q * 10) * z, 0.55 * k * Math.sin(q * Math.PI), 140 * c, 154 * c, 96 * c);
+      }
+    }
+  }
+
+  /**
    * 灰被りの撒いた灰と膨れ屍の瘴気が、地面を覆う所（§19・§28）。ピクセルのマスで、縁がまだらな染みとして塗る
    * （なめらかな楕円を重ねると、縁のくっきりした丸い板に見え、まわりのドット絵から浮く）。人物や木より下に描くので、立つ物の上には掛からない。
    * 薄れる時は、全体を一様に薄くせず、まだらに欠けながら消える。舞う灰と瘴気の泡は、上に重ねて描く（drawPallMotes）。
    */
   private drawPalls(g: Game, time: number): void {
-    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom, dk = this.frameDk;
+    const e = this.post.emission, esc = this.layerW / this.canvas.width;
     // まわりの地面の粒と同じ 1 ドットのマスで塗る（2 ドットにすると、モザイクを掛けたように粗く見える）。
     const px = Math.max(1, Math.round(z)), cs = px / z;
     const h = (a: number, b: number, c: number) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -1968,6 +2016,8 @@ export class Renderer {
       if (f.kind !== 'ash' && f.kind !== 'gas') continue;
       if (cam.buried(f.x, f.y) > 0.5) continue; // 手前の台に隠れた地面は、台の上に描かない
       const gas = f.kind === 'gas', p = f.t / f.life;
+      // 瘴気の染みは、感染する広がりの目印なので、本当に瘴気が残っている時だけ描く（膨れ屍が生まれる時の噴き出しは靄だけ）。
+      if (gas && !g.gas.some((c) => c.x === f.x && c.y === f.y)) continue;
       // 広がりは前と同じ：灰はすぐに広がり、瘴気は病の届く半径と同じだけ。
       const rx = (gas ? GAS.r * gasSpread(p) * 0.9 : (14 + Math.min(1, p * 4) * 46) * 0.8) * z, ry = rx * 0.55;
       const s = cam.toScreen(f.x, f.y, 0), cx = Math.round(s.x), cy = Math.round(s.y);
@@ -1978,9 +2028,11 @@ export class Renderer {
       // 薄れ始めたら、まだらに欠けていく（後半ほど多くのマスが消える）。
       const cut = Math.max(0, (p - 0.45) / 0.55);
       const tone = gas
-        ? [[70, 86, 52], [96, 114, 66], [122, 138, 82]]
+        ? [[92, 110, 56], [122, 140, 70], [156, 170, 88]]
         : [[74, 70, 66], [108, 102, 94], [142, 136, 126]];
-      const amax = gas ? 0.42 : 0.62;
+      const amax = gas ? 0.55 : 0.62;
+      // 夜の瘴気は淡く光らせる。暗い地面に沈むと、どこまで危ないかが読めない（死者と穢れの光なので、死霊は弱らない）。
+      const glow = gas ? 0.22 * fade * Math.max(0.25, dk) : 0;
       const nx = Math.ceil(rx / px) + 2, ny = Math.ceil(ry / px) + 2;
       for (let gy = -ny; gy <= ny; gy++) for (let gx = -nx; gx <= nx; gx++) {
         const ex = (gx * px) / rx, ey = (gy * px) / ry, d = Math.sqrt(ex * ex + ey * ey);
@@ -1998,6 +2050,11 @@ export class Renderer {
         const c = tone[ti];
         ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(2)})`;
         ctx.fillRect(cx + gx * px, cy + gy * px, px, px);
+        // 縁の近くだけを光らせ、広がりの境が分かるようにする（中まで光らせると、光る水たまりに見える）。
+        if (glow > 0) {
+          const x0 = Math.round((cx + gx * px) * esc), y0 = Math.round((cy + gy * px) * esc);
+          e.rect(x0, y0, Math.max(1, Math.round(px * esc)), Math.max(1, Math.round(px * esc)), [150, 200, 80], glow * (d > edge - 0.25 ? 1 : 0.15));
+        }
       }
     }
   }
