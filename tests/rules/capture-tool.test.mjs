@@ -1,22 +1,41 @@
-// ブラウザを必要としない、撮影命令・時間・検査・保存の約束。
+// ブラウザを使わず、コマンド・時間制御・検証・保存をテストする。
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
+import { newGame } from '../helpers/game';
+import { Timeline } from '../../src/capture/timeline';
 import { PixelPipe } from '../../tools/capture/pixels.mjs';
 import { benchmark } from '../../tools/capture/benchmark.mjs';
 import { frameIndex } from '../../tools/capture/sheet.mjs';
 import { cameraArgs, describe as describeCommand, parse, validate } from '../../tools/capture/commands.mjs';
-import { highlight, matchEvents, options, schedule, summarize } from '../../tools/capture/plan.mjs';
+import { highlight, matchEvents, options, schedule, summarize, ticks } from '../../tools/capture/plan.mjs';
 import { evaluate, evaluateComparison, sheetFrames } from '../../tools/capture/verify.mjs';
 import { metadata, timings, recapture } from '../../tools/capture/api.mjs';
 import * as files from '../../tools/capture/files.mjs';
 
 const { hash, json, merge, sceneOf, scenes, writeJson } = files;
 
-it('命令の前後の --help でも撮影環境を動かさず、JSON で有効な命令例が読める', () => {
+it('門を突破するサンプルでは、撮影区間に門の破壊、侵入、主人公の死亡が順に入る', () => {
+  const batch = json(join(files.root, 'tools/capture/examples/highlights.json'));
+  const shot = batch.find(step => step.event === 'gateBroken');
+  const scene = sceneOf(shot.scene);
+  const timeline = new Timeline(newGame(scene.seed), scene);
+  const end = ticks(scene.duration);
+  while (timeline.state.tick < end) timeline.step();
+  const events = timeline.state.events.filter(e => !e.setup && !e.abstract);
+  const focus = events.find(e => e.type === shot.event);
+  expect(focus).toBeDefined();
+  const { samples } = timings(0, scene, shot, options(shot.cmd, shot, scene).fps, true, focus);
+  const recorded = events.filter(e => samples[0] <= e.tick && e.tick <= samples.at(-1)).map(e => e.type);
+  expect(recorded).toEqual(expect.arrayContaining(shot.expect.events));
+  expect(recorded.indexOf('invasion')).toBeGreaterThan(recorded.indexOf('gateBroken'));
+  expect(recorded.indexOf('down')).toBeGreaterThan(recorded.indexOf('invasion'));
+});
+
+it('コマンドの前後に --help を付けると撮影環境を起動せずに有効なコマンド例を JSON で読める', () => {
   const topic = parse(['help', 'compare']);
   expect(parse(['compare', '--help'])).toEqual(topic);
   expect(parse(['--help', 'compare'])).toEqual(topic);
@@ -31,7 +50,7 @@ it('命令の前後の --help でも撮影環境を動かさず、JSON で有効
 const path = mkdtempSync(join(tmpdir(), 'lychgate-capture-test-'));
 afterAll(() => rmSync(path, { recursive: true, force: true }));
 
-describe('撮影命令', () => {
+describe('撮影コマンド', () => {
   it('CLI と一括実行の設定が同じ。単発、負の値、複数の時刻、JSON を読める', () => {
     const { once, request } = parse(['still', 'parry', '--once', '--angle', '-22.5', '--times', '0,1,2', '--camera', '{"target":"hero"}', '--full']);
     expect(once).toBe(true);
@@ -46,7 +65,7 @@ describe('撮影命令', () => {
     expect(() => options('preview', { size: '647x360' }, {})).toThrow(/偶数/);
   });
 
-  it('1枚ずつ同じページから受け取り、不足した画像を次のコマに使わない', async () => {
+  it('1枚ずつ同じページから受け取り、不足した画像を次のフレームに使わない', async () => {
     const pipe = new PixelPipe();
     let serve, last;
     pipe.plugin().configureServer({ middlewares: { use(f) { serve = f; } } });
@@ -87,7 +106,7 @@ describe('撮影命令', () => {
     expect(() => merge({}, JSON.parse('{"__proto__":{"hello":true}}'))).toThrow();
   });
 
-  it('複製の変更が元の場面に漏れない。配列は差し替え、null は削除', () => {
+  it('複製の変更が元のシーンに漏れない。配列は差し替え、null は削除', () => {
     const src = sceneOf('parry');
     const copy = merge(src, { time: null, hero: { offhand: 'torch' }, enemies: { kinds: ['zombie'] } });
     expect(copy.time).toBeUndefined();
@@ -114,7 +133,7 @@ describe('撮影命令', () => {
     expect(() => parse(['survey', '--light', 'dusk'])).toThrow(/thumbnails/);
   });
 
-  it('8枚の抜粋には時間を丸めると外れる出来事も残し、光と天気と画角を読める', () => {
+  it('8枚の抜粋には時間を丸めると外れるイベントも残し、光と天気と画角を読める', () => {
     const frames = Array.from({ length: 45 }, (_, i) => ({
       tick: 2 * i, time: i / 30, camera: { frame: 0.17, angle: 22.5 }, weather: 'snow', hero: { screen: { u: 0.5, v: 0.5 } },
     }));
@@ -127,7 +146,7 @@ describe('撮影命令', () => {
     expect(named[23].note.match(/parry/g)).toHaveLength(1);
   });
 
-  it('素材の一覧で実際の出来事の時刻とコマ番号、比較の候補番号を区別する', () => {
+  it('素材の一覧で実際のイベントの時刻とフレーム番号、比較の候補番号を区別する', () => {
     const id = 'r1234567890ab', candidate = 'c1234567890ab-02';
     const keys = [id + '@0', id, candidate];
     expect(parse(['sheet', '--ids', keys.join(',')]).request.ids).toEqual(keys);
@@ -160,7 +179,7 @@ describe('撮影条件の書き出し', () => {
     finally { read.mockRestore(); }
   }
 
-  it('場面の尺を越えて見つけた出来事も、撮影条件から再び探せる', async () => {
+  it('シーンの尺を越えて見つけたイベントも、撮影条件から再び探せる', async () => {
     const scene = { name: 'late', duration: 0.2, actions: [{ at: 0.5, die: true }] };
     const focus = { type: 'death', tick: 30, time: 0.5 };
     const batch = await steps('preview', scene, { event: 'death', before: 0.2, after: 0.3 }, focus);
@@ -196,7 +215,7 @@ describe('撮影と探索の時刻', () => {
     expect(() => recapture(first, { as: 'frames', crf: 20 })).toThrow(/crf/);
   });
 
-  it('速度が変わっても 15・30・60 fps は同じ実時間に同じ時刻のコマを撮る', () => {
+  it('速度が変わっても 15・30・60 fps は同じ実時間に同じ時刻のフレームを撮る', () => {
     const args = { start: 0.5, end: 3, speed: [{ time: 1, speed: 0.25 }, { time: 1.25, speed: 2 }] };
     const reference = schedule({ ...args, fps: 60 });
     for (const fps of [15, 30]) {
@@ -210,7 +229,7 @@ describe('撮影と探索の時刻', () => {
     expect(() => schedule({ start: 0, fps: 60, speed: 6, duration: 110 })).toThrow();
   });
 
-  it('端数が半コマになる区間でも、終了時刻と長さのどちらで指定しても同じコマを撮る', () => {
+  it('端数が半フレームになる区間でも、終了時刻と長さのどちらで指定しても同じフレームを撮る', () => {
     const args = { start: 0.75, fps: 15 };
     const plan = schedule({ ...args, end: 0.85 });
     expect(plan).toEqual(schedule({ ...args, duration: 0.1 }));
@@ -218,7 +237,7 @@ describe('撮影と探索の時刻', () => {
     expect(schedule({ ...args, end: 0.84999 }).samples).toEqual([45]);
   });
 
-  it('終点が場面の刻みのちょうど中間でも、終了時刻と長さで進める先がずれない', () => {
+  it('終点が tick の中間でも、終了時刻を指定した場合と長さを指定した場合で最終 tick が一致する', () => {
     const args = { start: 0.02, fps: 15 };
     const plan = schedule({ ...args, end: 0.225 });
     expect(plan).toEqual(schedule({ ...args, duration: 0.205 }));
@@ -242,7 +261,7 @@ describe('撮影と探索の時刻', () => {
     expect(() => timings(0, scene, { stills: 0 }, 15, false)).toThrow();
   });
 
-  it('出来事の瞬間は低 fps でも外さない。直前に同じ時刻を複数回写しても逆行しない', () => {
+  it('イベントの瞬間は低 fps でも外さない。直前に同じ時刻を複数回写しても逆行しない', () => {
     const scene = { duration: 4 }, event = { tick: 65, time: 65 / 60 };
     const plan = timings(0, scene, { before: 0.4, after: 1.1, speed: 0.4 }, 15, true, event);
     expect(plan.samples).toContain(65);
@@ -252,7 +271,7 @@ describe('撮影と探索の時刻', () => {
     expect(mixed.samples.every((t, i) => !i || t >= mixed.samples[i - 1])).toBe(true);
   });
 
-  it('試写で選んだ出来事と速度は撮り直しの解像度や fps に依存しない', () => {
+  it('試写で選んだイベントと速度は撮り直しの解像度や fps に依存しない', () => {
     const scene = { name: 'parry', duration: 4 };
     const focus = { tick: 65, time: 65 / 60, type: 'parry' };
     const range = { event: 'parry', before: 0.4, after: 1, speed: [{ time: 1, speed: 0.4 }, { time: 1.36, speed: 1 }] };
@@ -315,7 +334,7 @@ describe('撮影と探索の時刻', () => {
     ]) expect(() => parse(cmd)).toThrow();
   });
 
-  it('準備や遠方の出来事は明示指定がある時だけ。順番・集団・最大密度を扱う', () => {
+  it('準備や遠方のイベントは明示指定がある時だけ。順番・集団・最大密度を扱う', () => {
     const events = [
       { type: 'hit', tick: 0, setup: true }, { type: 'hit', tick: 1, abstract: true },
       { type: 'hit', tick: 58 }, { type: 'parry', tick: 60 }, { type: 'hit', tick: 60, kills: 2, count: 3 },
@@ -354,7 +373,7 @@ const frame = { ready: true, hud: false, menu: 'none', heroVisible: true, visibl
 const base = { kind: 'render', recipe: { scene: {}, tick: 0 }, frames: [frame], events: [], expect: {}, output: { height: 360, fps: 15, hud: false } };
 
 describe('画面と映像の検査', () => {
-  it('未完成・メニュー・黒白・コマ違い・出来事違いを成功扱いしない', () => {
+  it('読み込み中、メニュー、黒や白の画面、フレームの欠落やイベントの不一致を検出する', () => {
     expect(evaluate(base, [stat]).ok).toBe(true);
     for (const patch of [{ loading: true }, { ready: false }, { menu: 'pause' }, { hud: true }]) {
       expect(evaluate({ ...base, frames: [{ ...frame, ...patch }] }, [stat]).ok).toBe(false);
@@ -381,7 +400,7 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...exact, frames: skipped }, [stat, stat]).ok).toBe(false);
   });
 
-  it('同じ時刻に同じ種類の出来事があっても、相手や指定した順が異なる場合は採用しない', () => {
+  it('同じ時刻に同じ種類のイベントがあっても、相手や指定した順が異なる場合は採用しない', () => {
     const focus = { type: 'hit', tick: 60, target: 22, actor: 8, step: 2 };
     const other = { ...focus, target: 21 };
     const take = { ...base, focus, frames: [{ ...frame, index: 0, tick: 60, time: 1 }],
@@ -394,7 +413,7 @@ describe('画面と映像の検査', () => {
     expect(evaluate({ ...take, priorOccurrences: 1, events: [focus] }, [stat]).ok).toBe(true);
   });
 
-  it('撮り直しで見せ場が一致しないとき、相手の変化・時刻のずれ・出来事やコマの欠落を区別する', () => {
+  it('撮り直しで見せ場が一致しないとき、相手の変化・時刻のずれ・イベントやフレームの欠落を区別する', () => {
     const focus = { type: 'parry', tick: 65, actor: 468, target: 1209 };
     const still = { ...frame, tick: 65, time: 65 / 60 };
     const take = { ...base, focus, frames: [still], priorOccurrences: 0 };
@@ -413,7 +432,7 @@ describe('画面と映像の検査', () => {
     expect(check({ priorOccurrences: undefined, events: [swapped, focus] }).ok).toBe(true);
   });
 
-  it('撮り直しで集落の段階が違う、または行動者や標的が増えた出来事にも印を付けない', () => {
+  it('撮り直しで集落の段階が違う、または行動者や標的が増えたイベントにも印を付けない', () => {
     for (const [original, change] of [
       [{ type: 'stage', sid: 4, stage: 2 }, { stage: 3 }],
       [{ type: 'kill', target: 22 }, { actor: 8 }],
@@ -495,7 +514,7 @@ it('告知映像の撮影中に別の撮影を重ねても本番の索引が書�
   expect(json(join(out, 'preview/sources.json')).shots).toEqual({ clash: 'new-clash' });
 });
 
-it('告知映像の撮影が起動前に止まっても、依頼した全場面の旧素材が編集に混ざらない', () => {
+it('告知映像の撮影が起動前に止まっても、依頼した全シーンの旧素材が編集に混ざらない', () => {
   // ブラウザの起動だけ失敗させる。実際の索引には触れない。
   const dir = trailerWith('export class Studio { static open() { throw new Error("起動を中断") } }');
   const file = join(dir, 'out', 'sources.json');
@@ -577,7 +596,7 @@ it('日本語80文字の保存名も使え、拡張子まで含めて255バイ�
   expect(r.status).toBe(0);
 });
 
-it('比較の履歴には実際に撮った場面と時刻が残り、除外した場面では見つからない', () => {
+it('比較の履歴には実際に撮ったシーンと時刻が残り、除外したシーンでは見つからない', () => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import { createTake, finishTake, history } from './tools/capture/files.mjs';
