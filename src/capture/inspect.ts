@@ -24,7 +24,7 @@ type Point = { x: number; y: number; z?: number; half?: number };
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const angle = (r: number) => round(r * 180 / Math.PI);
 
-function project(cam: Camera, p: Point) {
+export function project(cam: Camera, p: Point) {
   const q = cam.toScreen(p.x, p.y, p.z ?? 0);
   const u = q.x / cam.w, v = q.y / cam.h, h = (p.half ?? 0) * cam.zoom;
   // edge は身長を考慮した画面端までの余白の推定値で、inFrame は中心点だけで判定する。

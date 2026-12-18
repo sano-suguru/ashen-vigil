@@ -91,6 +91,12 @@ export async function runAnalysis(input, signal) {
   }
 }
 
+export function requireLocation(type, ...checks) {
+  if ((!type || type === 'season') && checks.some(e => e?.eventInFrame != null)) {
+    throw new Error('expect.eventInFrame には発生地点のあるイベントを --event で指定してください。例 --event arrowHit');
+  }
+}
+
 export function evaluate(take, stats) {
   const { expect, output, frames, events } = take;
   const errors = new Map(), warnings = new Map();
@@ -146,8 +152,24 @@ export function evaluate(take, stats) {
     }
   }
   const distinct = events.filter(e => !e.abstract && !e.setup);
-  const { mismatch } = matchFocus(take);
+  const { index, mismatch } = matchFocus(take);
   if (mismatch) add(errors, explainFocus(mismatch));
+  const view = take.eventView;
+  // 比較画像は候補ごとに1枚ずつ検証する。動画では先頭と末尾で主人公が映っていても、指定した瞬間を調べる。
+  const at = take.focus ? index : 0;
+  if (!view || frames[at]?.tick !== view.tick || take.focus && view.type !== take.focus.type
+      || !distinct.some(e => e.type === view.type && e.tick === view.tick)) {
+    if (expect.eventInFrame != null) add(errors, '指定イベントの発生地点を確認できません。--event と撮影区間を確認してください');
+  } else {
+    if (expect.eventInFrame != null && view.inFrame !== expect.eventInFrame) {
+      add(errors, `${view.type} の発生地点が指定した範囲にありません。eventView の u, v とカメラの向きを確認してください`, at);
+    } else if (expect.eventInFrame == null && !view.inFrame) {
+      add(warnings, `${view.type} の発生地点が画面外です。eventView の x, y をカメラの中心に指定できます`, at);
+    }
+    if (expect.heroVisible == null && view.heroInvolved && !frames[at].heroVisible) {
+      add(warnings, `${view.type} に関わる主人公が映っていません。主人公を映すには --target hero --keys '[]' を試してください`, at);
+    }
+  }
   for (const name of expect.events ?? []) {
     if (name === take.focus?.type) continue;
     if (!distinct.some(e => e.type === name)) add(errors, `撮影区間に ${name} がありません。find で時刻を調べてください`);
@@ -170,7 +192,7 @@ export function evaluateComparison(take, stats) {
   for (const [i, c] of take.candidates.entries()) {
     const frame = take.frames[i];
     if (c.id !== frame.id || c.recipe.tick !== frame.tick) throw new Error('候補 ID と撮影時刻が一致しません');
-    c.validation = evaluate({ ...take, recipe: c.recipe, expect: c.expect, frames: [frame], events: c.events }, [stats[i]]);
+    c.validation = evaluate({ ...take, recipe: c.recipe, expect: c.expect, eventView: c.eventView, frames: [frame], events: c.events }, [stats[i]]);
   }
   const approved = take.candidates.filter(c => c.validation.ok).length;
   return { ok: !!approved, approved, errors: approved ? [] : ['条件を満たす候補がありません'], warnings: [] };

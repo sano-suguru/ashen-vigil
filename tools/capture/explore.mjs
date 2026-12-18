@@ -4,7 +4,7 @@ import { cameraArgs, subset } from './commands.mjs';
 import { createTake, finishTake, hash, merge, object, sceneOf } from './files.mjs';
 import { HZ, highlight, matchEvents, options, range, summarize, ticks } from './plan.mjs';
 import { inspectMedia, readFrame, saveImage, startTiming } from './record.mjs';
-import { evaluateComparison } from './verify.mjs';
+import { evaluateComparison, requireLocation } from './verify.mjs';
 
 const candidateId = (take, i) => take.id + '-' + String(i + 1).padStart(2, '0');
 
@@ -210,7 +210,8 @@ async function shootCandidates(rt, args, list, take) {
     saveImage(take, id + '.png', frame.data);
     take.frames.push({ ...frame.meta, id });
     const events = (await rt.call('events')).filter(e => e.tick === tick);
-    take.candidates.push({ id, index: i, place, recipe: await rt.call('recipe'), digest: await rt.call('digest'), events });
+    const eventView = args.event && await rt.call('eventView', args.event, args.occurrence ?? 1);
+    take.candidates.push({ id, index: i, place, recipe: await rt.call('recipe'), digest: await rt.call('digest'), events, eventView });
   }
 }
 
@@ -222,6 +223,7 @@ export async function compare(rt, args, places) {
   for (const { scene, patch } of list) {
     if (scene.preset === 'choose' || scene.preset === 'title') throw new Error('題字・継承画面は still で撮ってください');
     await rt.call('validate', scene, args.expect, patch);
+    requireLocation(args.event, args.expect, places ? undefined : scene.expect);
   }
   const output = options('compare', args, recipe?.scene ?? list[0].scene);
   const take = { ...createTake('compare'), recipe, output, source: rt.version, platform: rt.platform, events: [],
@@ -253,7 +255,7 @@ export async function compare(rt, args, places) {
   const stats = await inspectMedia(take, rt.signal);
   for (const [i, c] of take.candidates.entries()) {
     const { heroVisible, visibleEnemies, camera, enemyOverlap } = take.frames[i];
-    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
+    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible eventInFrame alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
     if (args.event) expect.events = [...new Set([...(expect.events ?? []), args.event])];
     Object.assign(c, { expect, heroVisible, visibleEnemies, enemyOverlap, angle: camera.angle, height: camera.frame, brightness: stats[i].mean });
   }
@@ -262,8 +264,8 @@ export async function compare(rt, args, places) {
   finishTake(take);
   return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === take.frames[0].tick) ? take.frames[0].time : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
     manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved, omitted: take.omitted,
-    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, validation, recipe: r }, i) =>
-      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, covered: take.frames[i].hero.screen.covered, light: r.scene.light, weather: r.scene.weather,
+    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, eventView, validation, recipe: r }, i) =>
+      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, eventView, covered: take.frames[i].hero.screen.covered, light: r.scene.light, weather: r.scene.weather,
         ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };
 }
 

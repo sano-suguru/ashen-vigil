@@ -189,6 +189,11 @@ try {
   assert.equal(master.digest, end.endDigest);
   assert.equal(preview.digest, end.endDigest);
   assert.equal(preview.counts.parry, 1);
+  for (const result of [master, preview]) {
+    assert.equal(result.eventView.tick, untilParry.tick);
+    assert.equal(result.eventView.inFrame, true);
+    assert.equal(result.eventView.heroInvolved, true);
+  }
   assert.deepEqual(json(master.manifest).events, json(preview.manifest).events);
   assert.deepEqual((await cli(['inspect'])).size, [384, 216]);
   assert.equal((await cli(['still'])).id, one.id);
@@ -245,10 +250,16 @@ try {
   const second = await cli(['still', JSON.stringify(twice), '--event', 'spawn', '--occurrence', '2', '--before', '0.02',
     '--stills', '1', '--size', '384x216']);
   assert.equal(second.counts.spawn, 1);
+  assert.equal(second.eventView.tick, json(second.manifest).focus.tick);
   assert.equal(json(second.manifest).priorOccurrences, 1);
   const step = await cli(['batch', JSON.stringify([{ cmd: 'load', scene: 'archer' }, { cmd: 'advance', until: 'arrow' },
     { cmd: 'save', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }, { cmd: 'restore', name: 'arrow' }, { cmd: 'advance', until: 'arrowHit' }])]);
   assert.deepEqual(step.results[3].found, step.results[5].found);
+  const shots = await cli(['compare', '--event', 'arrowHit', '--target', 'hero', '--keys', '[]',
+    '--frame', '0.24', '--anchor', '[0.41,0.32]', '--angles', '67.5,202.5', '--expect', '{"eventInFrame":true}']);
+  assert.deepEqual(shots.candidates.map(c => c.ok), [true, false]);
+  assert.deepEqual(shots.candidates.map(c => c.eventView.x), Array(2).fill(step.results[3].found.x));
+  assert.equal((await cli(['verify', shots.id])).approved, 1);
   await cli(['load', 'holy']);
   // 雲の影が落ちる聖都では、2枚目以降に最初の角度の影を流用すると単独撮影と画素が変わる。
   const clouds = await cli(['compare', '--angles', '22.5,67.5', '--time', '1']);

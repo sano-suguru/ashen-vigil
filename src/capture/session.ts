@@ -6,7 +6,7 @@ import { Renderer, type FxLevel } from '../render/renderer';
 import { UI } from '../ui/ui';
 import { applyCamera, mergeCamera, validateCamera, type CameraSpec, type CameraState } from './camera';
 import { CaptureDraw } from './draw';
-import { inspect, measure } from './inspect';
+import { inspect, measure, project } from './inspect';
 import { sceneChoices } from './scene';
 import { lightTime, type Scene, validateScene } from './stage';
 import { PLACE_KINDS, survey, type SurveyOptions } from './survey';
@@ -272,6 +272,18 @@ export class Session {
   }
 
   events() { return this.current.state.events; }
+
+  /** 撮り直しでは座標が変わる場合もある。指定コマの現在のカメラで、今回の発生地点を投影する。 */
+  eventView(type: CaptureEvent['type'], occurrence = 1) {
+    if (type === 'season') return; // 季節は世界全体で変わる。
+    const { game, state } = this.current;
+    const event = state.events.filter(e => !e.setup && !e.abstract && e.type === type)[occurrence - 1];
+    if (!event || event.tick !== state.tick) return;
+    const { x, y, tick } = event;
+    const { u, v, inFrame } = project(this.renderer.cam, { x, y });
+    const heroInvolved = event.actor === game.heroRid || event.target === game.heroRid;
+    return { type, tick, x, y, u, v, inFrame, heroInvolved };
+  }
 
   async digest() {
     const data = new TextEncoder().encode(JSON.stringify(this.current.fingerprint()));

@@ -7,7 +7,7 @@ import { cacheInfo, hash, history, json, merge, prune, readTake, saveFile, scene
 import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
 import { HZ, matchEvents, options, range, schedule, ticks } from './plan.mjs';
 import { record, takeStats } from './record.mjs';
-import { verify } from './verify.mjs';
+import { requireLocation, verify } from './verify.mjs';
 import { makeSheet } from './sheet.mjs';
 
 export function timings(start, scene, args, fps, movie, found) {
@@ -44,6 +44,7 @@ async function shoot(rt, args, output) {
   const original = await rt.call('recipe');
   const kind = args.cmd;
   output ??= options(kind, args, original.scene);
+  requireLocation(args.event, original.scene.expect, args.expect);
   const found = args.event ? await locate(rt, args) : undefined;
   const movie = kind !== 'still';
   const plan = timings(args.time ?? original.time, original.scene, args, output.fps, movie, found);
@@ -223,6 +224,7 @@ export class Studio {
     if (cmd === 'replay') {
       const take = readTake(args.id);
       const job = recapture(take, args);
+      requireLocation(job.focus?.type, job.expect);
       await rt.call('validate', job.recipe.scene, job.expect, job.recipe.camera);
       await visit(rt, job.recipe);
       const cards = ['choose', 'title'].includes(job.recipe.scene.preset) ? (await import('../trailer/cards.mjs')).cards : undefined;

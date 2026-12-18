@@ -385,6 +385,35 @@ const frame = { ready: true, hud: false, menu: 'none', heroVisible: true, visibl
 const base = { kind: 'render', recipe: { scene: {}, tick: 0 }, frames: [frame], events: [], expect: {}, output: { height: 360, fps: 15, hud: false } };
 
 describe('画面と映像の検査', () => {
+  it('射手を映すかと矢の命中地点を映すかを分けて検証し、条件を指定しないときは警告する', () => {
+    const focus = { type: 'arrowHit', tick: 60, actor: 9, target: 12 };
+    const eventView = { type: focus.type, tick: 60, heroInvolved: true, inFrame: true };
+    const shot = { ...base, focus, eventView, frames: [frame, { ...frame, tick: 60, time: 1, index: 1, heroVisible: false }, { ...frame, tick: 61, time: 61 / 60, index: 2 }], events: [focus] };
+    const check = (change = {}) => evaluate({ ...shot, ...change }, [stat, stat, stat]);
+    expect(check()).toMatchObject({ ok: true, warnings: [expect.stringMatching(/1 コマ目.*arrowHit.*主人公/)] });
+    expect(check({ eventView: { ...eventView, heroInvolved: false } }).warnings).toEqual([]);
+    expect(check({ expect: { heroVisible: true } }).ok).toBe(false);
+    const outside = { ...eventView, inFrame: false };
+    expect(check({ eventView: outside }).warnings.join()).toMatch(/命中|発生地点/);
+    expect(check({ expect: { eventInFrame: true } }).ok).toBe(true);
+    expect(check({ expect: { eventInFrame: false } }).ok).toBe(false);
+    for (const view of [undefined, { ...eventView, tick: 55 }, outside]) {
+      expect(check({ eventView: view, expect: { eventInFrame: true } }).ok).toBe(false);
+    }
+    expect(takeStats(shot).eventView).toEqual(eventView);
+    expect(() => validateExpect({ eventInFrame: true })).not.toThrow();
+    expect(() => validateExpect({ eventInFrame: 'true' })).toThrow(/eventInFrame/);
+  });
+
+  it('比較画像ではイベントの位置を候補ごとのカメラで検証する', () => {
+    const take = { ...base, frames: ['a', 'b'].map(id => ({ ...frame, id })), candidates: ['a', 'b'].map(id => ({
+      id, recipe: base.recipe, expect: { eventInFrame: true }, events: [{ type: 'hit', tick: 0 }],
+      eventView: { type: 'hit', tick: 0, inFrame: id === 'a' },
+    })) };
+    expect(evaluateComparison(take, [stat, stat])).toMatchObject({ ok: true, approved: 1 });
+    expect(take.candidates[1].validation.errors.join()).toMatch(/hit.*発生地点/);
+  });
+
   it('読み込み中、メニュー、黒や白の画面、フレームの欠落やイベントの不一致を検出する', () => {
     expect(evaluate(base, [stat]).ok).toBe(true);
     for (const patch of [{ loading: true }, { ready: false }, { menu: 'pause' }, { hud: true }]) {

@@ -43,7 +43,7 @@ export function takeStats(take) {
     if (enemyOverlap > (overlapPeak?.count ?? 0)) overlapPeak = { index, tick, count: enemyOverlap };
   }
   return {
-    counts: summarize(take.events), overlapPeak,
+    counts: summarize(take.events), overlapPeak, eventView: take.eventView,
     beforeFirstFrame: take.leadEvents && summarize(take.leadEvents),
     afterLastFrame: take.tailEvents && summarize(take.tailEvents),
   };
@@ -142,6 +142,9 @@ export async function record(rt, { kind, recipe, plan, output, expect, fresh, ca
       const next = tick === previous?.meta.tick ? previous : await readFrame(rt, tick, output, timing, overlay?.show);
       previous = next;
       take.frames.push({ ...next.meta, index: i });
+      if (focus?.tick === tick && tick !== plan.samples[i - 1]) {
+        take.eventView = await rt.call('eventView', focus.type, range?.occurrence ?? 1);
+      }
       if (movie) {
         const t = performance.now();
         await movie.feed(next.data);

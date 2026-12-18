@@ -148,6 +148,7 @@ npm run -s capture -- history --limit 10 --offset 10
 
 - 出力先は `tools/capture/out/種別/ID/` です。`manifest.json` にファイル名とハッシュ、条件、計測結果、イベント、警告が記録されます。`analyze ID --limit 5` で最大5フレーム分の記録を取得します。`verify ID` で保存時のファイルと照合し、PNG の読み込みを検証します。動画では ffprobe と ffmpeg で形式・サイズ・fps・長さ・全フレームのデコードが検証されます。
 - `--expect '{"heroVisible":true,"minEnemies":10,"unobstructed":true}'` のように期待条件を指定します。`heroVisible` は画面内への投影、`unobstructed` は木・建物・柵などによる遮蔽の推定も含む条件です。`true` で頭・胴・脚の3点を、`"upper"` で頭・胴の2点を調べます。`alive`、`minEnemies`、`maxOffset`（中央からの距離）、`minHeight`（主人公の高さ）は全フレームで検証されます。`events` は区間中に必要なイベントの配列、`deathAt` はシーン内の死亡時刻（秒）で許容差は1 tick です。静止画では `events` と `deathAt` は撮影時に明示した場合だけ検証されます。
+- `--event` を指定すると、発生フレームにおける地点の投影が `eventView` に返ります。位置を検証するには [射手と命中地点を一緒に映す](CAMERA.md#射手と命中地点を一緒に映す) を参照してください。位置を持たない `season` と、区間全体の `expect.events` だけを指定した場合は対象外です。
 - `maxEnemyOverlap` で主人公の手前に重なる敵の推定数に上限を設けられます。撮影後の結果と `analyze` は、重なりがあった場合に `overlapPeak` で最多の敵の数と最初にその数になったフレームの番号・時刻（`count`・`index`・`tick`）を返します。`sheet --ids 撮影ID@index` でそのフレームを確認できます。[判定の範囲と精度](CAMERA.md#投影位置と遮蔽を確認する)も参照してください。
 - 描画前に地面とモデルが準備され、ブラウザの例外、WebGL エラー、描画面の不一致、読み込み中の画面・メニュー・HUD の状態も検証されます。ピクセルの明るさと前フレームとの差、主人公周辺のコントラスト、カメラの移動量も判断材料になります。意図した静止には `allowStatic: true` を使います。部分的な描画漏れ、被写体の重なり、敵の顔の向き、迫力や見やすさは比較画像や動画でも確認します。
 

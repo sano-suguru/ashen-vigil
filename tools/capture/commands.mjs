@@ -47,9 +47,10 @@ export const help = {
   files: ['tools/capture/README.md', 'tools/capture/SCENES.md', 'tools/capture/CAMERA.md', 'tools/capture/REFERENCE.md'],
   input: '単発実行には --once を付けます。シーン名の代わりに JSON ファイルのパスも使えます。--set にシーンの変更点、--camera にカメラ設定、--expect に検証条件を JSON オブジェクトで指定します。',
   units: 'angle は度、frame は立った騎士の背丈が画面の高さに占める割合です。time はシーン開始からの秒数、before と after はイベント前後のシーン内の秒数、duration は出力動画の秒数です。',
+  eventInFrame: '発生地点のある --event を指定し、true ならその地点が画面内にあるかを検証します。結果の座標は eventView に入ります。',
   unobstructed: 'true で頭・胴・脚、"upper" で頭・胴に建物や木が重なる構図を除外します。判定は推定です。',
   targets: ['hero', 'battle', 'enemies', 'enemy:ID', 'resident:ID', 'npc:ID', 'building:ID', 'home', 'gate', 'holy', 'survey の ID'],
-  expect: ['heroVisible', 'alive', 'minEnemies', 'maxEnemyOverlap', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
+  expect: ['heroVisible', 'eventInFrame', 'alive', 'minEnemies', 'maxEnemyOverlap', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
 };
 
 // help では cmd を加えて、batch や Node.js API にそのまま渡せる例を返す。

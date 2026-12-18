@@ -2,6 +2,7 @@ import { CAPTURE_EVENTS } from '../game/capture-event';
 
 export interface Expect {
   heroVisible?: boolean;
+  eventInFrame?: boolean;
   alive?: boolean;
   minEnemies?: number;
   maxEnemyOverlap?: number;
@@ -18,7 +19,7 @@ export function validateExpect(value: unknown): asserts value is Expect {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expect はオブジェクトで指定してください');
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
-      case 'heroVisible': case 'alive': case 'allowStatic':
+      case 'heroVisible': case 'eventInFrame': case 'alive': case 'allowStatic':
         if (typeof v !== 'boolean') throw new Error(`expect.${key} は true または false で指定してください`);
         break;
       case 'unobstructed':

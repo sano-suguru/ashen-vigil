@@ -38,6 +38,18 @@ node tools/capture/examples/compare-events.mjs parry hit combo3
 - `columns` で `ok` が真の列では、各時点で主人公と敵が画面内に入り、主人公が遮られていないと推定されました。`warningRows` は暗さなどの警告が出た行番号です。構図を選び、`capture pick 候補ID` の候補 ID にその列の `pick` を使うと、1行目の時点に移動します。他の行には画像内の ID を使います。
 - イベントは1〜8件です。各種類の最初の発生時刻が使われます。`hit hit` なら1回目と2回目の命中です。同じ攻撃が2体に当たると同じ時刻が並びます。発生順や相手を絞り込む場合は、先に [見せ場を探す](REFERENCE.md#見せ場を探す) で条件を確認します。
 
+### 射手と命中地点を一緒に映す
+
+```bash
+npm run -s capture -- load archer
+npm run -s capture -- compare --event arrowHit --target hero --keys '[]' --frame 0.24 --anchor '[0.41,0.32]' --angles 8 --expect '{"eventInFrame":true,"heroVisible":true}'
+npm run -s capture -- preview --event arrowHit --before 0.85 --after 1.4 --target hero --keys '[]' --angle 67.5 --frame 0.235 --anchor '[0.35,0.3]' --speed '[{"time":0.515,"speed":0.2},{"time":1,"speed":1}]' --expect '{"eventInFrame":true,"heroVisible":true,"events":["arrow","arrowHit"]}'
+```
+
+- `--event` で選んだ瞬間の `eventView` に、ワールド座標 `x,y`、画面の左上を基準にした幅・高さの比率 `u,v`、画面内かどうかを示す `inFrame` が返ります。比較画像では `candidates[].eventView` を見ます。`u,v` は丸めた値なので、判定には丸める前の座標を使った `inFrame` を使います。
+- `eventInFrame` は指定コマでの発生地点の投影だけを検証します。地面の高さは反映されます。飛翔中の矢の高さや樹木による遮蔽は分かりません。`heroVisible` は全フレームで検証します。射手と着弾位置の両方を見せたい場合は両方を true にします。
+- `--occurrence 2` で2回目を選べます。範囲を絞るときは射撃から命中までが収まるように `--before` を調整します。出力時の警告には、発生地点が画面外の場合や、関係する主人公を確認できない場合にそのフレームが表示されます。
+
 ## 場所の下見
 
 ```bash
