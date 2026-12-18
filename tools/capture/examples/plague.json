@@ -1,0 +1,22 @@
+{
+  "name": "plague",
+  "seed": 12345,
+  "place": "plague",
+  "time": "noon",
+  "weather": "clear",
+  "duration": 6,
+  "hero": {"dx": -128, "dy": 0, "facing": 0, "offhand": "torch"},
+  "camera": {
+    "target": ["battle", "plague"],
+    "radius": 255,
+    "frame": 0.178,
+    "angle": 112.5,
+    "anchor": [0.55, 0.5],
+    "lag": 0.08,
+    "fit": true
+  },
+  "actions": [
+    {"at": 0.25, "move": [1, 0]},
+    {"at": 1.43, "mode": "idle"}
+  ]
+}

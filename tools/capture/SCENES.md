@@ -91,6 +91,33 @@ npm run -s capture -- preview --event hit --before 0.3 --after 1.1 --speed 0.5
 
 `hero.weapon` が `spear` か、命中した時点で垣の `subject.hp` が最大値のままかを確認します。武器の種類は交代先の年齢・職業・装備で決まります。見張りでも剣を持つと剣が優先されます。
 
+## 町の跡で主が起きる瞬間を撮る
+
+[飢えの獣](examples/famished.json)を撮るには、主人公に松明を持たせ、南から穢れの元に近づけます。主の配置と、主人公に気づく時刻はゲームの処理で決まります。
+
+```bash
+npm run -s capture -- load tools/capture/examples/famished.json
+npm run -s capture -- survey --kind famished --thumbnails
+npm run -s capture -- find --event lordAwake --kind famished
+npm run -s capture -- events --event spawn --kind sourcelord
+```
+
+シード12345の例では、獣は最初の更新で現れ、1.40秒に骸から顔を上げました。獣の番号は `found.actor`、時刻は `found.time` で確認します。次の例の番号と時刻は結果に合わせて変更してください。
+
+```bash
+npm run -s capture -- compare --time 1.44 --angles 8 --expect '{"heroVisible":true,"clearSubject":"enemy:1234","minSubjectMargin":0.012,"unobstructed":"upper"}'
+npm run -s capture -- preview --event lordAwake --before 0.73 --after 2.63 --expect '{"heroVisible":true,"eventInFrame":true,"events":["lordAwake"]}'
+```
+
+[疫病の塊](examples/plague.json)では西から近づきます。こちらは亡骸の山から主が起きるまで `enemy:番号` が存在しないため、出現前も映す動画では `clearSubject` を外します。
+
+```bash
+npm run -s capture -- find tools/capture/examples/plague.json --event lordAwake --kind plague
+npm run -s capture -- preview --event lordAwake --before 0.73 --after 2.63 --expect '{"heroVisible":true,"eventInFrame":true,"events":["lordAwake"]}'
+```
+
+主が起きなければ `inspect --target hero` で進路を確認し、`hero.dx,dy` や `actions` の移動方向を変えます。シードによっては、同じ方向から進むと壁に阻まれます。
+
 ## 戦闘で倒れてから死亡するまでを追う
 
 50体の夜襲では、倒れた主人公が敵の群れに隠れることがあります。[last-duel.json](examples/last-duel.json) では初期体力を5にして屍騎士1体と戦います。死亡時刻は指定せず、敵の攻撃で倒れた後に死亡したかを調べます。

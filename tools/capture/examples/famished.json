@@ -1,0 +1,22 @@
+{
+  "name": "famished",
+  "seed": 12345,
+  "place": "famished",
+  "time": "noon",
+  "weather": "clear",
+  "duration": 6,
+  "hero": {"dx": 0, "dy": 254, "facing": -90, "offhand": "torch"},
+  "camera": {
+    "target": ["battle", "famished"],
+    "radius": 255,
+    "frame": 0.185,
+    "angle": 247.5,
+    "anchor": [0.55, 0.5],
+    "lag": 0.08,
+    "fit": true
+  },
+  "actions": [
+    {"at": 0.25, "move": [0, -1]},
+    {"at": 1.85, "mode": "idle"}
+  ]
+}
