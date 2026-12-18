@@ -4,8 +4,10 @@ import { EX_FENCE, onRing } from '../../src/world/execution';
 import { Renderer } from '../../src/render/renderer';
 import { applyCamera, cameraLag, mergeCamera, validateCamera, type CameraSpec, type CameraState } from '../../src/capture/camera';
 import { inspect, measure } from '../../src/capture/inspect';
-import { place, survey } from '../../src/capture/survey';
-import { newGame } from '../helpers/game';
+import { PLACE_KINDS, place, survey } from '../../src/capture/survey';
+import { BUILD_DEFS } from '../../src/game/buildings';
+import { hedgeSpot } from '../../src/game/hedge';
+import { campOf, newGame } from '../helpers/game';
 
 function camera(height = 360) {
   const cam = new Camera();
@@ -186,6 +188,42 @@ describe('撮影場所と人物の下見', () => {
     expect(() => survey(g, { limit: -1 })).toThrow(/survey.limit/);
     expect(() => survey(g, { ...{ angle: 5 }, limit: 1 })).toThrow(/survey.angle/);
     expect(() => place(g, 'bridge:999999')).toThrow(/survey/);
+  });
+
+  test('建物の種類を指定して垣を探し、対応する家と一緒に撮れる', () => {
+    const g = scene(), cam = camera(), s = campOf(g);
+    const house = g.bOf(s).find(b => b.type === 'house')!;
+    const { x, y } = hedgeSpot(house);
+    const hedge = g.addBuilding(s, 'hedge', x, y, 0, true);
+    hedge.house = house.id;
+    const id = `building:${hedge.id}`, houseId = `building:${house.id}`;
+    expect(survey(g, { kind: 'hedge', limit: 200 })).toContainEqual(expect.objectContaining({
+      kind: 'hedge', id, sid: s.id, houseId: house.id, x, y,
+    }));
+    expect(survey(g, { kind: 'house', limit: 200 }).some(p => p.id === houseId)).toBe(true);
+    applyCamera(g, cam, { target: [id, houseId], fit: true }, 0);
+    expect(inspect(g, cam, { target: id }).subject).toMatchObject({ kind: 'hedge', houseId: house.id, screen: { inFrame: true } });
+    expect(inspect(g, cam, { target: houseId }).subject).toMatchObject({ kind: 'house', screen: { inFrame: true } });
+  });
+
+  test('下見の種類を省略すると建物ごとの候補は増えず、門は材質を問わずまとめて探せる', () => {
+    const g = scene();
+    expect(PLACE_KINDS).toEqual(expect.arrayContaining(Object.keys(BUILD_DEFS)));
+    expect(new Set(PLACE_KINDS).size).toBe(PLACE_KINDS.length);
+    g.addBuilding(g.home, 'graveplot', 6000, 3000, 0, true);
+    const wood = g.addBuilding(g.home, 'palisade_gate', 6000, 3100, 0, true);
+    const stone = g.addBuilding(g.home, 'stonewall_gate', 6000, 3200, 0, true);
+    const defaults = survey(g, { limit: 40 }).map(p => p.kind);
+    expect(defaults).toEqual(expect.arrayContaining(['graveplot', 'cathedral', 'gate', 'remnant']));
+    expect(defaults).not.toContain('house');
+    expect(defaults).not.toContain('stonewall_gate');
+    const gates = survey(g, { kind: 'gate', limit: 200 }).map(p => p.id);
+    expect(gates).toEqual(expect.arrayContaining([`building:${wood.id}`, `building:${stone.id}`]));
+    const stoneGates = survey(g, { kind: 'stonewall_gate', limit: 200 }).map(p => p.id);
+    expect(stoneGates).toContain(`building:${stone.id}`);
+    expect(stoneGates).not.toContain(`building:${wood.id}`);
+    expect(() => survey(g, { kind: 'constructor' })).toThrow(/survey.kind/);
+    expect(() => survey(g, { kind: 'house', material: 'wood' })).toThrow(/survey.material/);
   });
 
   test('下見で見つけた丘の正門と裏手の切れ目は、同じ ID で寄って撮れる', () => {

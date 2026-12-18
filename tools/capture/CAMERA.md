@@ -44,6 +44,10 @@ node tools/capture/examples/compare-events.mjs parry hit combo3
 npm run -s capture -- load --seed 12345
 npm run -s capture -- survey --kind bridge --material stone --limit 4 --thumbnails --light noon
 npm run -s capture -- survey --kind village --min-buildings 8 --limit 5
+npm run -s capture -- survey --kind house --limit 3 --thumbnails --light noon
+npm run -s capture -- load hedge
+npm run -s capture -- survey --kind hedge --limit 4
+npm run -s capture -- inspect --target building:1227
 npm run -s capture -- survey --kind remnant --limit 4 --thumbnails
 npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnails
 ```
@@ -52,14 +56,16 @@ npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnai
 
 | `--kind` | 探す場所 |
 |---|---|
-| `holy`、`cathedral`、`village`、`gate` | 聖都、大聖堂、聖都を除く集落、建物としての門 |
+| `holy`、`cathedral`、`village`、`gate` | 聖都、大聖堂、聖都を除く集落、柵と石壁の門 |
+| `house`、`hedge`、`stonewall_gate`、`citygate` など | 家、垣、石壁の門、聖都の門など、指定した種類の建物 |
 | `remnant` | 最初の集落に残った焼け跡、荷車など。片付け前に `building:番号` で指定 |
 | `bridge`、`river`、`lake`、`road` | 橋、川、湖、古い街道。橋は `--material stone`、`wood`、`log` で絞れます。 |
 | `ruin`、`graveyard`、`graveplot`、`knightgrave` | 廃村や滅んだ集落、墓所、集落の墓地、騎士の墓 |
 | `forest`、`hill`、`wild` | 木の多い森、高地、穢れの濃い野。グリッド単位で検索され、近接する候補はまとめられます。 |
 | `special`、`origin`、`horde` | 特別な場所、穢れの源、現在の敵が密集している場所 |
 
-- 種類を省略すると、種類ごとに候補が返されます。村は建物の多い順、橋と街道は野の穢れが濃い順、群れは敵の多い順です。
+- `capture catalog` の `places` で、建物を含む全種類を確認できます。種類を省略すると、建物からは大聖堂・集落の墓地・柵と石壁の門・残骸だけが候補に入ります。村は建物の多い順、橋と街道は野の穢れが濃い順、群れは敵の多い順です。
+- 建設中や壊れた建物も候補に入ります。`inspect --target building:番号` で `subject.progress` と `subject.broken` を確認します。垣があれば、`survey --kind hedge` の `places[].houseId` と `inspect` の `subject.houseId` で対応する家の番号が分かります。`building:家の番号` をカメラの被写体に使えます。
 - `--limit` はシードごとの件数で1〜200です。デフォルトは20、サムネイル付きでは8です。`--offset` で先頭から指定件数をスキップできます。`--seeds` は20個まで、比較画像は全シード合計64枚までです。別のシードや複数のシードを指定したときはシーンの開始時点が検索対象です。
 - `places[]` で `seed`、`id`、`name`、座標 `x,y`、広さの目安 `r`、地形 `biome`、野の穢れ `wild` を確認します。集落には `sid`、発展段階 `stage`（1〜4、滅亡は0）、`stageName` も含まれます。
 - 残骸は建物数（`--min-buildings`）から除き、1件以上なら `remnants` に件数を表示します。`inspect --target building:番号` の `left` で回収可能な資材を確認できます。残骸は修理・敵の攻撃対象に指定できません。

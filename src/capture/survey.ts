@@ -2,7 +2,7 @@
 import { BUILD_DEFS, isGate, isRemnant, isStanding } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
-import type { Site } from '../game/types';
+import type { BuildingType, Site } from '../game/types';
 import { miasma } from '../game/miasma';
 import { reachR } from '../game/ring';
 import { tier } from '../game/village';
@@ -15,10 +15,13 @@ export class MissingSubject extends Error {
   readonly missingSubject = true;
 }
 
-export const PLACE_KINDS = [
+// 種類を省略した下見では、家や柵などを個別に列挙せず、集落や地形を優先する。
+const DEFAULT_KINDS = [
   'holy', 'village', 'bridge', 'ruin', 'graveyard', 'special', 'forest', 'hill', 'river', 'lake',
   'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin', 'remnant',
 ] as const;
+const buildingKinds = Object.keys(BUILD_DEFS) as BuildingType[];
+export const PLACE_KINDS = [...new Set([...DEFAULT_KINDS, ...buildingKinds])];
 type Kind = typeof PLACE_KINDS[number];
 type Point = { x: number; y: number };
 export interface SurveyOptions {
@@ -43,6 +46,8 @@ interface Landmark extends Point {
   home?: boolean;
   /** 場所が属する集落の ID を格納する。 */
   sid?: number;
+  /** 垣をめぐらせた家の建物 ID。 */
+  houseId?: number;
   /** 集落の発展段階を 1〜4 で表す。廃村は 0 とする。 */
   stage?: number;
   stageName?: string;
@@ -146,17 +151,18 @@ function settlements(g: Game, kind: 'village' | 'holy' | 'ruin'): Landmark[] {
 
 function landmarks(g: Game, kind: Kind): Landmark[] {
   const w = g.world;
+  if (kind === 'gate' || kind === 'remnant' || Object.hasOwn(BUILD_DEFS, kind)) {
+    return g.buildings.filter(b => {
+      if (kind === 'gate') return isGate(b.type);
+      if (kind === 'remnant') return isRemnant(b.type);
+      return b.type === kind;
+    }).map(b => ({
+      kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${BUILD_DEFS[b.type].name}`,
+      x: b.x, y: b.y, sid: b.sid, houseId: b.house, r: Math.ceil(Math.hypot(b.w, b.d) / 2),
+    }));
+  }
   switch (kind) {
     case 'holy': case 'village': return settlements(g, kind);
-    case 'graveplot': case 'gate': case 'cathedral': case 'remnant':
-      return g.buildings.filter(b => {
-        if (kind === 'gate') return isGate(b.type);
-        if (kind === 'remnant') return isRemnant(b.type);
-        return b.type === kind;
-      }).map(b => ({
-        kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${BUILD_DEFS[b.type].name}`,
-        x: b.x, y: b.y, sid: b.sid, r: Math.ceil(Math.hypot(b.w, b.d) / 2),
-      }));
     case 'bridge':
       return w.bridges.map((b, i) => ({
         kind, id: `bridge:${i}`, name: { log: '丸木橋', wood: '木橋', stone: '石橋' }[b.kind], material: b.kind,
@@ -207,7 +213,8 @@ export function survey(g: Game, options: SurveyOptions = {}): Place[] {
     if (!['kind', 'material', 'minEnemies', 'minBuildings', 'limit', 'offset'].includes(k)) throw new Error(`survey.${k} は使えません。`);
   }
   const { kind, material, minEnemies = 0, minBuildings = 0, limit = 12, offset = 0 } = options;
-  if (kind !== undefined && !PLACE_KINDS.some(k => kind === k)) throw new Error(`survey.kind は ${PLACE_KINDS.join(' / ')} から選んでください。`);
+  const kinds = kind === undefined ? DEFAULT_KINDS : PLACE_KINDS.filter(k => k === kind);
+  if (!kinds.length) throw new Error(`survey.kind は ${PLACE_KINDS.join(' / ')} から選んでください。`);
   if (material !== undefined && (!['stone', 'wood', 'log'].includes(material) || (kind && kind !== 'bridge'))) {
     throw new Error('survey.material は橋の種類（stone / wood / log）を指定します。');
   }
@@ -218,7 +225,7 @@ export function survey(g: Game, options: SurveyOptions = {}): Place[] {
   }
   const prior = g.wild;
   try {
-    const groups = PLACE_KINDS.filter(k => (!kind || kind === k) && (!material || k === 'bridge')).map(k => {
+    const groups = kinds.filter(k => !material || k === 'bridge').map(k => {
       const list = landmarks(g, k).filter(p => !material || p.material === material).map(p => describe(g, p))
         .filter(p => p.enemies >= minEnemies && p.buildings >= minBuildings);
       if (k === 'village') list.sort((a, b) => b.buildings - a.buildings);
