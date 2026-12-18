@@ -587,6 +587,8 @@ export interface Undead {
    * told は名乗った（起きた知らせを出した）。
    */
   patrol?: number;
+  /** 通りを巡りはじめた時の体力（これより減ったら、打たれたと見て起きる）。 */
+  patrolHp?: number;
   hoofT?: number;
   trailD?: number;
   struck?: boolean;

@@ -5,6 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import { RIDER } from '../../src/game/undead';
+import * as Brawl from '../../src/game/brawl';
 import { newGame, run, teleport, toDay, idle, guardsOf } from '../helpers/game';
 
 /** 騎手の町の縁へ行き、巡りはじめた騎手を返す。 */
@@ -64,9 +65,10 @@ describe('火を放った騎手', () => {
 
   test('跡の火の上に立つと焼かれ続ける（盾でも防げない）。火はしばらくで消える', () => {
     const g = newGame();
-    const { u } = approach(g);
+    const { s, u } = approach(g);
     face(g, u, 200);
     g.undead = g.undead.filter((o) => o !== u);
+    g.siteState[s.id].lordDownDay = g.clock.day; // 騎手を起こし直さない
     g.flames.push({ x: g.body.x, y: g.body.y, t: 0, life: RIDER.flameLife });
     const hp = g.body.hp;
     run(g, RIDER.burnEvery * 2.5, { keepKnight: false, input: () => ({ ...idle(g), block: true }) });
@@ -111,6 +113,61 @@ describe('火を放った騎手', () => {
     run(g, RIDER.stomp + 0.3, { keepKnight: false, input: () => idle(g), until: () => g.body.hp < hp });
     expect(g.body.hp).toBeLessThan(hp);
     expect(u.dashT ?? 0).toBe(0);
+  });
+
+  test('打たれた後に獲物を見失うと、また通りを巡る（巡ると起きるを行き来しない）', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    face(g, u, 120);
+    u.hp = u.maxHp * 0.6;
+    g.body.x = s.x; g.body.y = s.y + s.r + 300; // 町の外へ逃げた
+    const at = { x: u.x, y: u.y };
+    const sounds: string[] = [];
+    run(g, 3, { keepKnight: true, input: () => idle(g), each: () => { for (const e of g.sfx) sounds.push(e.name); } });
+    expect(u.patrol).toBeDefined();
+    expect(sounds).toContain('hoof');
+    expect(Math.hypot(u.x - at.x, u.y - at.y)).toBeGreaterThan(40);
+  });
+
+  test('跡の火に焼かれると、火から離れる向きへのけぞる（決まった向きへ押されない）', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    face(g, u, 200);
+    g.undead = g.undead.filter((o) => o !== u);
+    g.siteState[s.id].lordDownDay = g.clock.day; // 騎手を起こし直さない
+    g.flames.push({ x: g.body.x - 4, y: g.body.y, t: 0, life: RIDER.flameLife }); // 火は西
+    const x0 = g.body.x;
+    run(g, RIDER.burnEvery * 1.5, { input: () => idle(g) });
+    expect(g.body.x).toBeGreaterThan(x0); // 東へ
+  });
+
+  test('倒れ伏した主人公は、跡の火では焼かれない（起こされるのを待てる）', () => {
+    const g = newGame();
+    const { s, u } = approach(g);
+    face(g, u, 200);
+    g.undead = g.undead.filter((o) => o !== u);
+    g.siteState[s.id].lordDownDay = g.clock.day; // 騎手を起こし直さない
+    g.body.hp = 0;
+    run(g, 0.05, { keepKnight: false, input: () => idle(g) });
+    g.body.x += 1;
+    g.flames.push({ x: g.body.x, y: g.body.y, t: 0, life: RIDER.flameLife });
+    run(g, RIDER.burnEvery * 3, { keepKnight: false, input: () => idle(g) });
+    expect(g.body.dead).toBeFalsy();
+  });
+
+  test('NPC の騎士と住民は、騎手の嘶きと突進を予兆として読み、横へ避ける。踏みつけは盾で受ける', () => {
+    const g = newGame();
+    const { u } = approach(g);
+    face(g, u, 90);
+    u.rearT = RIDER.rear * 0.5;
+    const t = Brawl.tellOf(u)!;
+    expect(t).not.toBeNull();
+    expect(t.side).toBe(true);
+    expect(t.parry).toBe(false);
+    u.rearT = 0; u.stompT = RIDER.stomp * 0.5;
+    const st = Brawl.tellOf(u)!;
+    expect(st.side).toBe(false);
+    expect(st.block).toBe(true);
   });
 
   test('ほかの大火の町の跡を浄めても、騎手の場所は移らない', () => {

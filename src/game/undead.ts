@@ -2224,10 +2224,13 @@ export function updateFlames(g: Game, dt: number): void {
   for (const f of g.flames) f.t += dt;
   g.flames = g.flames.filter((f) => f.t < f.life);
   const k = g.body;
-  if (g.flameHurtT > 0 || !preyBody(g, GROUND)) return;
-  if (!g.flames.some((f) => Math.abs(f.x - k.x) < RIDER.flameR && dist(f.x, f.y, k.x, k.y) < RIDER.flameR)) return;
+  // 倒れ伏した主人公は焼かない（火の中に倒れても、起こされるのを待てる。§45）。
+  if (g.flameHurtT > 0 || k.down || !preyBody(g, GROUND)) return;
+  const f = g.flames.find((f) => Math.abs(f.x - k.x) < RIDER.flameR && dist(f.x, f.y, k.x, k.y) < RIDER.flameR);
+  if (!f) return;
   g.flameHurtT = RIDER.burnEvery;
-  hurtBody(g, RIDER.burn, k.x, k.y, 1, 'sourcelord', true, false);
+  // 焼いた火の所から打たれたことにする（のけぞりと血は火から離れる向き。主人公の所を渡すと、向きが決まらず西へ押される）。
+  hurtBody(g, RIDER.burn, f.x, f.y, 1, 'sourcelord', true, false);
   g.addFx({ kind: 'burn', x: k.x, y: k.y, z: 10, life: 0.5 });
 }
 
@@ -2238,6 +2241,7 @@ function riderStrike(g: Game, u: Undead): boolean {
   if (preyBody(g, GROUND) && k.invulnT <= 0 && dist(u.x, u.y, k.x, k.y) < RIDER.hit && reaches(g, u, k.x, k.y)) {
     const guarded = (k.blocking || (k.parryT ?? 0) > 0) && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
     hurtBody(g, dmg, u.x, u.y, 1, u.kind, false, false); // 突進は弾けない（重すぎる一撃。§44）
+    if (k.down || k.dead) return true; // 倒れ伏した者は飛ばさない（倒れた所に血だまりが残る。§45）
     const far = guarded ? RIDER.knock : RIDER.push;
     for (let d = 4; d <= far; d += 4) if (!moveFriendly(g, k, dx * 4, dy * 4)) break;
     if (guarded) { k.blocking = false; k.action = 'hurt'; k.actionT = 0; g.shake = Math.max(g.shake, 0.4); }
@@ -2258,8 +2262,9 @@ function riderStrike(g: Game, u: Undead): boolean {
 }
 
 /** 騎手が起きる：通りを巡るのをやめ、嘶いて名乗る（一度だけ）。 */
-function riderWake(g: Game, u: Undead): void {
+function riderWake(g: Game, u: Undead, t?: { kind: 'body' | 'npc'; id: number }): void {
   u.patrol = undefined;
+  if (t) { u.targetKind = t.kind; u.targetId = t.id; } // 見つけた者を狙う（狙いを選び直す間合いの外で見つけても、追いはじめる）
   if (u.told) return;
   u.told = true;
   const s = g.world.sites[u.leash!];
@@ -2284,7 +2289,10 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     // 町の外の者は見つけても追わない（追えずに巡り直すだけになる）。
     const inTown = (x: number, y: number) => !s || dist(x, y, s.x, s.y) < s.r + 40;
     const seen = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); return inTown(x, y) && (d < RIDER.close || (d < RIDER.see && clearLine(g, u.x, u.y, x, y))); };
-    if (u.hp < u.maxHp || (preyBody(g, GROUND) && seen(k.x, k.y)) || g.npcs.some((n) => n.duel === u.leash && !n.dead && seen(n.x, n.y))) { riderWake(g, u); return; }
+    if (u.hp < (u.patrolHp ?? u.maxHp)) { riderWake(g, u); return; }
+    if (preyBody(g, GROUND) && seen(k.x, k.y)) { riderWake(g, u, { kind: 'body', id: 0 }); return; }
+    const n = g.npcs.find((n) => n.duel === u.leash && !n.dead && seen(n.x, n.y));
+    if (n) { riderWake(g, u, { kind: 'npc', id: n.id }); return; }
     if (!path.length) return;
     const p = path[u.patrol % path.length], d = dist(u.x, u.y, p.x, p.y);
     if (d < 10) { u.patrol = (u.patrol + 1) % path.length; return; }
@@ -2341,7 +2349,7 @@ function riderBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     return;
   }
   // 獲物がいなければ、また通りを巡る（遠くへ逃げた者は追わない）。
-  if (guardBehaviour(g, u, dt, speed)) { if (s) u.patrol = nearestStop(riderPatrol(g, s), u.x, u.y); return; }
+  if (guardBehaviour(g, u, dt, speed)) { if (s) { u.patrol = nearestStop(riderPatrol(g, s), u.x, u.y); u.patrolHp = u.hp; } return; }
   const t = famishedPrey(g, u);
   if (!t) return;
   const d = dist(u.x, u.y, t.x, t.y);

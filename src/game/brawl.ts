@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Settlement, Undead } from './types';
 import { angleDiff } from '../core/math';
 import { wallBetween as wallBetween_, residentPassable as residentPassable_ } from '../world/nav';
-import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_, PACK as PACK_, BEAST as BEAST_, CHARGE as CHARGE_, HANG as HANG_, TREE as TREE_ } from './undead';
+import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_, PACK as PACK_, BEAST as BEAST_, CHARGE as CHARGE_, HANG as HANG_, TREE as TREE_, RIDER as RIDER_ } from './undead';
 import { PARRY, PARRIABLE, DODGE, parryChance, dodgeChance, canDodge, type Dodge, type Tiring } from './arms';
 import { lightAt as lightAt_ } from './light';
 import { holdsTorch as holdsTorch_ } from './hands';
@@ -20,8 +20,8 @@ let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | und
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);
 const lightAt: typeof lightAt_ = (g, x, y) => (lightAtL ??= lightAt_)(g, x, y);
 const ustats = (): typeof USTATS_ => (ustatsL ??= USTATS_);
-let tellL: { PACK: typeof PACK_; BEAST: typeof BEAST_; CHARGE: typeof CHARGE_; HANG: typeof HANG_; TREE: typeof TREE_ } | undefined;
-const tellK = () => (tellL ??= { PACK: PACK_, BEAST: BEAST_, CHARGE: CHARGE_, HANG: HANG_, TREE: TREE_ });
+let tellL: { PACK: typeof PACK_; BEAST: typeof BEAST_; CHARGE: typeof CHARGE_; HANG: typeof HANG_; TREE: typeof TREE_; RIDER: typeof RIDER_ } | undefined;
+const tellK = () => (tellL ??= { PACK: PACK_, BEAST: BEAST_, CHARGE: CHARGE_, HANG: HANG_, TREE: TREE_, RIDER: RIDER_ });
 let bodyLevelL: typeof bodyLevel_ | undefined;
 const bodyLevel: typeof bodyLevel_ = (g) => (bodyLevelL ??= bodyLevel_)(g);
 
@@ -110,6 +110,16 @@ export function tellOf(u: Undead): Tell | null {
     const c = u.kind === 'dog' ? K.PACK : K.BEAST;
     const elapsed = (u.crouchT ?? 0) > 0 ? c.crouch - u.crouchT! : c.crouch + c.leap - u.leapT!;
     return { elapsed, total: c.crouch + c.leap, after: 0.2, reach: c.lunge + 20, parry: u.kind === 'dog', block: true, side: false, x: u.x, y: u.y };
+  }
+  // 火を放った騎手（§51）：嘶いて前足を上げ、駆け抜けるまでが屍馬と同じくまっすぐ来る一撃。前足の踏みつけは盾で受けられる。
+  if (u.form === 'rider') {
+    const R = K.RIDER;
+    if ((u.rearT ?? 0) > 0 || (u.dashT ?? 0) > 0) {
+      const elapsed = (u.rearT ?? 0) > 0 ? R.rear - u.rearT! : R.rear + R.dash - u.dashT!;
+      return { elapsed, total: R.rear + R.dash, after: 0.2, reach: R.dashSpeed * R.dash, parry: false, block: true, side: true, x: u.x, y: u.y };
+    }
+    if ((u.stompT ?? 0) > 0) return { elapsed: R.stomp - u.stompT!, total: R.stomp, after: 0.1, reach: R.stompR + 10, parry: false, block: true, side: false, x: u.x, y: u.y };
+    return null;
   }
   if (u.kind === 'horse' && ((u.rearT ?? 0) > 0 || (u.dashT ?? 0) > 0)) {
     const elapsed = (u.rearT ?? 0) > 0 ? K.CHARGE.rear - u.rearT! : K.CHARGE.rear + K.CHARGE.time - u.dashT!;
