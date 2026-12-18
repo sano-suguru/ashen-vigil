@@ -166,22 +166,33 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   // 主人公は自分の体で動くので、数字の働き手に数えない（遠くにいる間も、務めの分だけ稼いでしまう）。時が流れる間は、自分の集落で
   //   暮らしている（家に籠もって死なないだけ。§33 の 7）ので、務めの分だけ働く。数えないと、主人公のほかに働ける大人のいない家は、
   //   早送りが明けると飢えている。
-  const adults = g.rOf(s).filter((r) => r.age >= 15 && (r.id !== g.heroRid || g.flowing != null));
-  const count = (j: string) => adults.filter((r) => r.job === j).length;
+  // 技の平均や大工の仕事は、元の住民の順で計算する。
+  const farmers: Resident[] = [], hunters: Resident[] = [], carps: Resident[] = [];
+  let gatherers = 0, smiths = 0, healer = false;
+  for (const r of g.rOf(s)) {
+    if (r.age < 15 || (r.id === g.heroRid && !g.flowing)) continue;
+    switch (r.job) {
+      case 'farmer': farmers.push(r); break;
+      case 'hunter': hunters.push(r); break;
+      case 'carpenter': carps.push(r); break;
+      case 'gatherer': gatherers++; break;
+      case 'blacksmith': smiths++; break;
+      case 'priest': case 'herbalist': healer = true; break;
+    }
+  }
   const own = g.bOf(s);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   // 畑。
   const farms = own.filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
-  const farmers = count('farmer');
-  if (farms.length && farmers) {
+  if (farms.length && farmers.length) {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        const amt = (seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        const amt = (seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(farmers, 'farm');
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
-      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * FARM_TEND * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * FARM_TEND * Math.min(1, farmers.length / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
@@ -189,10 +200,9 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   // 鍛冶場が壊れている間は打てない（一人ずつ動く時と同じ）。
   const sm = s.forge ? smithy(g, s) : undefined;
   const forging = !!sm && isStanding(sm);
-  let gatherers = count('gatherer') + (winter ? farmers : 0) + (forging ? 0 : count('blacksmith'));
-  const hunters = count('hunter');
-  s.stock.food += hunters * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
-  if (!farms.length) gatherers += farmers;
+  gatherers += (winter ? farmers.length : 0) + (forging ? 0 : smiths);
+  s.stock.food += hunters.length * HUNT_FOOD * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(hunters, 'hunt');
+  if (!farms.length) gatherers += farmers.length;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   // 落ちた町の跡が残る間は、採集に出る者は採集の代わりに跡を片付ける（一人ずつ動く時も、採集より先に片付ける。§55）。
   const short = stoneShort(g, s);
@@ -209,7 +219,6 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     }
   }
   // 大工（資材を運ぶ・歩く手間の分だけ、一人ずつ動く時より遅い）。
-  const carps = adults.filter((r) => r.job === 'carpenter');
   let idleCarps = 0;
   for (let i = 0; i < carps.length; i++) {
     const b = Village.chooseConstruction(g, s);
@@ -219,10 +228,10 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   // 建てる物のない大工も、跡を片付ける。
   abstractClear(g, s, idleCarps + clearing, dt);
   // 鍛冶屋が、主人公の頼んだ武具と NPC の騎士の武具を打つ。
-  if (forging && count('blacksmith')) forgeWork(g, s, dt);
+  if (forging && smiths) forgeWork(g, s, dt);
   // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
   Jobs.abstractHerbalist(g, s, dt);
-  if (count('priest') || count('herbalist')) {
+  if (healer) {
     const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= Jobs.herbCost(g, s) || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
     // 傷のいちばん深い一人（騎士は体の体力の割合で比べる。§39）を診る。
