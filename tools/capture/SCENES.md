@@ -145,7 +145,7 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 - `offhand` は `torch` か `shield` です。`gear` は `{"sword":1,"shield":1,"armor":2}` のように武具の段階を指定します。剣と鎧は0〜2、盾は0〜1です。武器は生まれや武具に応じてゲーム側で決まります。
 - `hp` は1から本人の最大体力までです。`invincible` では各更新の前後で体力が維持され、`infiniteStamina` ではスタミナが補充されます。被弾判定やのけぞりは発生します。
 - `mode` は `idle`、`walk`、`guard`、`counter`、`fight`、`archer` から選びます。移動方向は `move:[1,0]` のように指定します。`guard` は構え続け、`counter` はパリィ成功直後に `fight` に切り替わります。盾を装備してください。`fight` は近い敵を追い、三連撃を狙って攻撃します。弓を引くには `preset: "archer"` で高い所に上がります。
-- `parryLead` は敵の攻撃が当たる何秒前に盾を構えるか、`rest` は三段目の後に何秒休むかです。デフォルトはそれぞれ0.1秒と0.45秒です。成否はゲーム内の判定で決まるので、`find` で結果を調べます。
+- `parryLead` は近くの敵の攻撃まで残り何秒以内に盾を構えるかを指定します。デフォルトは0.1秒です。`fight` と `counter` で0を指定すると自動では盾を構えません。`rest` は三段目の後に休む秒数で、デフォルトは0.45秒です。パリィの成否はゲーム内の判定で決まるので、`find` で結果を調べます。
 
 ### 敵 `enemies`
 
