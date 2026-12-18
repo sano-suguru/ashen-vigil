@@ -1110,7 +1110,7 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   // 岸が凍り始めたら、水の側に付け柵を立てる。全部が凍るまでに立て切らなければ、その冬は破れ目が残るので、建てたい物の先頭に（設計書 §55）。
   if (wantsIceFence(g, s, own)) want('icefence', '凍り始めた川の側に付け柵を立てる');
   // 鍛冶場は、打つ鉄が蓄えにあれば建てる。騎士のいる集落は、騎士の武具を打つので鉄がなくても建てる（騎士が鉄を取りに行く）。
-  const npcSmith = knightGears(g, s).length > 0;
+  const smithy = smithyOf(g, s);
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   // 畑の数は食べる量を賄えるだけ：取れ高の低い土地では、その分だけ広げる（人の数だけで決めると、痩せた土地の村が飢え続ける）。
   const farmNeed = Math.ceil(alive / (3 * Math.min(1, workMul(g, s, 'farm'))));
@@ -1121,10 +1121,11 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   const fences = ring ? stepFences(s, own) : [];
   if (fences.length && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringTier(s)]) want('step', '叩かれた柵の内側から突けるように');
   // 柵は、夜に見張りと夜番を立てて守れる人数になってから立て始める。一度立て始めた柵は、人が減っても立て続ける。
-  if (enclosing(g, s) && nextRingIndex(g, s, false, 'first') != null) want('palisade', own.some((b) => isWall(b.type)) ? '柵の輪を閉じる・広げる' : '村を柵で囲う');
+  // 閉じた輪に空きはない。広げている時だけ、次の輪に空きがあるか調べる。
+  if ((!ring || s.ringGrow != null) && enclosing(g, s) && nextRingIndex(g, s, false, 'first') != null) want('palisade', own.some((b) => isWall(b.type)) ? '柵の輪を閉じる・広げる' : '村を柵で囲う');
   if (farms < farmNeed) want('farm', '食べる分の畑が足りない');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
-  if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) want('sitefarm', '浄めた土地に畑を広げる');
+  if (s.stock.wood >= 14 && g.world.sites.some((o) => o.purified)) want('sitefarm', '浄めた土地に畑を広げる');
   if (houses < alive + 2 && s.stock.food > alive * 3) want('house', '食料に余裕があり、子を迎える家を建てる');
   if (braziers < 2) want('brazier', '夜の灯りが足りない');
   // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
@@ -1132,18 +1133,21 @@ export function wishes(g: Game, s: Settlement, own: Building[]): { wants: Wish[]
   // 柵で囲わない村は、家の菜園の側に垣をめぐらす（屍者は越えられず、長い槍だけが越えて届く。設計書 §55）。
   if (Hedge.hedging(g, s) && Hedge.hedgeless(own).length) want('hedge', '家の菜園の側に垣をめぐらす');
   if (!store && alive >= 5) want('storehouse', '蓄えを置く倉庫がない');
-  if ((npcSmith || s.stock.iron > 0) && store && alive >= 6 && !smithyOf(g, s)) want('smithy', '鉄を打つ鍛冶場がない');
+  if (!smithy && store && alive >= 6 && (s.stock.iron > 0 || knightGears(g, s).length)) want('smithy', '鉄を打つ鍛冶場がない');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石切りの里は石壁を急ぐ。
-  if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) want('smithy', '鉄を打つ鍛冶場がない');
-  if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true, 'first') != null) want('stonewall', '柵を石で築き直す');
+  if (s.kind === 'ironcamp' && alive >= 4 && !smithy) want('smithy', '鉄を打つ鍛冶場がない');
+  // 石壁が建てかけなら石の輪は未完成でも、その区画はもう建て替えの候補にならない。
+  const stone = ring && ringComplete(g, s, true);
+  const replace = ring && !stone && (store || s.kind === 'stonefort') && nextRingIndex(g, s, true, 'first') != null;
+  if (s.kind === 'stonefort' && replace) want('stonewall', '柵を石で築き直す');
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
   const lvNow = ringTier(s);
   if (ring && towers < Math.min(2, lvNow + 1)) want('watchtower', '高い所から見張る');
   if (houses < alive + 2) want('house', '空き家を用意しておく');
   if (braziers < [2, 3, 5][lvNow] && ring) want('brazier', '柵の際の灯りを足す');
-  if (store && ring && nextRingIndex(g, s, true, 'first') != null) want('stonewall', '柵を石で築き直す');
-  if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');
-  if (smithyOf(g, s)) want('smithyup', '蓄えの鉄で、鍛冶場を増築する');
+  if (store && replace) want('stonewall', '柵を石で築き直す');
+  if (stone && towers < [1, 3, 4][lvNow]) want('watchtower', '石壁の見張りを増やす');
+  if (smithy) want('smithyup', '蓄えの鉄で、鍛冶場を増築する');
   // 墓地が埋まりかけたら広げる（設計書 §19）。
   if (plots && graves >= plots * 6 - 1 && plots < 4) wants.splice(Math.min(2, wants.length), 0, { t: 'graveplot', why: '墓地が埋まりかけている' });
   return { wants, fences };
@@ -1188,7 +1192,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
     const type: BuildingType = t === 'sitefarm' ? 'farm' : t === 'smithyup' ? 'smithy' : t === 'housefire' ? 'brazier' : t === 'step' ? 'fencestep' : t === 'icefence' ? 'palisade' : t;
     // 付け柵は柵の輪とは別に数える（輪が閉じていても立てる）。
     const seenKey = t === 'icefence' ? t : type;
-    if (seen.has(seenKey) || (t === 'smithyup' ? smithyBusy(g, s) : t !== 'icefence' && buildBlocker(g, s, type))) continue;
+    if (seen.has(seenKey) || (t === 'smithyup' ? smithyBusy(smithyOf(g, s)) : t !== 'icefence' && buildBlocker(g, s, type))) continue;
     // 今日は置き場所が見つからなかった物は出さない（大工も今日は探さない）。
     if (g.planFailDay === g.clock.day && g.planFail.get(keyOf(t)) === g.clock.day) continue;
     seen.add(seenKey);
@@ -1207,8 +1211,7 @@ export function boardPlans(g: Game, s: Settlement): { doing: string[]; next: str
 }
 
 /** 鍛冶場を増築できない（ない・建てている・壊れている・三段目）。 */
-function smithyBusy(g: Game, s: Settlement): boolean {
-  const sm = smithyOf(g, s);
+function smithyBusy(sm: Building | undefined): boolean {
   return !sm || sm.progress < 1 || sm.broken || !!sm.upgrade || (sm.tier ?? 1) >= 3;
 }
 
@@ -1231,10 +1234,10 @@ function stepAffordable(s: Settlement, own: Building[]): boolean {
  * いま鍛冶場を一段増築するか：蓄えの石と鉄が足りる時（足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
  * 鉄は、先に打つ物の分を残す：自分の集落では主人公が今の段で次に頼める物（どれを頼んでも払えるだけ）、騎士のいる集落では騎士が今の段で次に打つ物。
  */
-function upgradeReady(g: Game, s: Settlement): boolean {
-  if (smithyBusy(g, s)) return false;
+function upgradeReady(g: Game, s: Settlement, sm = smithyOf(g, s)): boolean {
+  if (!sm || smithyBusy(sm)) return false;
   if (heroForging(g, s)) return false;
-  const tier = smithyOf(g, s)!.tier ?? 1;
+  const tier = sm.tier ?? 1;
   const cost = SMITHY_UPGRADE[tier + 1];
   if (!cost) return false;
   // 主人公の分は、次にどれを頼んでも払えるだけ残す（運んで納めた鉄を、頼む前に増築で使わない）。
@@ -1254,11 +1257,16 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   tidySteps(g, s);
   Hedge.tidyHedges(g, s);
   const own = g.bOf(s);
-  // 壊れた・傷んだ建物の修理。
-  const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000 && !(b.broken && b.type === 'wallstub'))
-    .sort((a, b) => repairUrgency(b) - repairUrgency(a));
-  if (damaged.length) return damaged[0];
+  // 修理、資材のそろった建てかけ（増築を含む）、資材待ちを一度に探す。同じ優先度なら先に建てた物から。
+  let repair: Building | undefined, started: Building | undefined, waiting: Building | undefined;
+  for (const b of own) {
+    if (b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000 && !(b.broken && b.type === 'wallstub')) {
+      if (!repair || repairUrgency(b) > repairUrgency(repair)) repair = b;
+    }
+    if (b.progress < 1 && !waiting) waiting = b;
+    if (!started && (b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))))) started = b;
+  }
+  if (repair) return repair;
   // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
   // 建てかけの付け柵を続け、払えていない付け柵があるうちは次を計画しない（木材一つ分で二つ計画すると、払えない方が大工を止める）。
   if (g.world.riverMode === 'icing') {
@@ -1269,10 +1277,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (going) return going;
     if (!unpaid && wantsIceFence(g, s, own) && canAfford(g, s, 'palisade')) return planIceFence(g, s, own);
   }
-  // すでに計画済みのもの（増築中の鍛冶場を含む）。
-  const started = own.find((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))));
   if (started) return started;
-  const waiting = own.find((b) => b.progress < 1);
   if (g.night) return null;
   if (waiting) return waiting;
   const { wants, fences } = wishes(g, s, own);
@@ -1322,7 +1327,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     }
     if (t === 'smithyup') {
       const sm = smithyOf(g, s);
-      const cost = sm && upgradeReady(g, s) ? SMITHY_UPGRADE[(sm.tier ?? 1) + 1] : undefined;
+      const cost = sm && upgradeReady(g, s, sm) ? SMITHY_UPGRADE[(sm.tier ?? 1) + 1] : undefined;
       if (!sm || !cost) continue;
       const to = (sm.tier ?? 1) + 1;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
