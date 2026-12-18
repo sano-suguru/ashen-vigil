@@ -107,6 +107,20 @@ describe('木は切り株から生えて育つ', () => {
     expect(p.grow).toBe(0.5);
   });
 
+  test('物の順に残量と生え直した木の情報を保存し、切り株は生え直した木に含めない', () => {
+    const g = newGame();
+    const props = g.world.props;
+    const first = props.findIndex((p) => p.kind === 'tree');
+    const stump = props.findIndex((p, i) => i > first && p.kind === 'tree');
+    const last = props.findIndex((p, i) => i > stump && p.kind === 'tree');
+    Object.assign(props[last], { amount: 0, grow: 0.5, variant: 2, hidden: true });
+    Object.assign(props[stump], { kind: 'stump', amount: 0, grow: 1 });
+    Object.assign(props[first], { amount: 0, grow: 0, variant: 1, hidden: false });
+    const saved = g.save();
+    expect(saved.props).toEqual(props.map((p) => p.amount));
+    expect(saved.regrown).toEqual([[first, 0, 1, 0], [last, 0.5, 2, 1]]);
+  });
+
   test('生え直した木は、保存して読み込んでも同じ育ちと姿', () => {
     const g = newGame();
     const i = farTree(g);

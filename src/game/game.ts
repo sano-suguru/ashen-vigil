@@ -1288,16 +1288,23 @@ export class Game {
   save(): SaveData {
     // 高い所の上の主人公は、登り口に下ろして残す（住民と同じ）。
     const hp = Watch.heroAloft(this);
+    // 残量を拾う時に、生え直した木の育ちと姿も物の番号順に残す。
+    // 建物や柵の輪に覆われて片付けた若木（growth.ts が hidden を立てる）は、片付けたままにする。
+    const props = new Array<number>(this.world.props.length);
+    const regrown: SaveData['regrown'] = [];
+    for (let i = 0; i < props.length; i++) {
+      const p = this.world.props[i];
+      props[i] = p.amount;
+      if (p.kind === 'tree' && p.grow != null) regrown.push([i, p.grow, p.variant, p.hidden ? 1 : 0]);
+    }
     return {
       version: SAVE_VERSION,
       seed: this.world.seed,
       clock: { ...this.clock },
       rng: this.rng.state,
       nextId: this.nextId,
-      props: this.world.props.map((p) => p.amount),
-      // 生え直した木（育ちと姿。切り株から生えたので、世界を作り直した時の姿とは違う）。
-      // 建物や柵の輪に覆われて片付けた若木（growth.ts が hidden を立てる）は、片付けたまま残す。
-      regrown: this.world.props.flatMap((p, i) => (p.kind === 'tree' && p.grow != null ? [[i, p.grow, p.variant, p.hidden ? 1 : 0] as [number, number, number, number]] : [])),
+      props,
+      regrown,
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
