@@ -931,6 +931,9 @@ export class Game {
     this.shake = Math.max(this.shake, amount);
   }
 
+  /** 疫病の塊の山が最後に呻いた、呻く間の番号（同じ間に二度呻かない。セーブしない）。 */
+  heapGroan = -1;
+
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if (this.flowing) return;
     // 休む間は世界の音を黙らせ、夕方の鐘だけ鳴らす。休む間にも開ける Esc のメニューと Tab の手帳の音は、画面の側が世界を通さずに鳴らす（main.ts の uiSound）。

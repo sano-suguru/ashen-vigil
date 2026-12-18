@@ -25,7 +25,7 @@ import { damageBuilding, standingOccupied } from './village';
 import { rimR as rimR_, rimAt as rimAt_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimR = rimR_, rimAt = rimAt_;
-import { hurtBody, heroLightAt } from './body';
+import { hurtBody, heroLightAt, moveFriendly } from './body';
 import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
 import { torchOf } from './hands';
 import { GEAR } from './expedition';
@@ -38,7 +38,7 @@ import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
-import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
+import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms, announceLord, LORD_WAKE } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR, GRID_W, GRID_H } from './constants';
 import { hurtNpc, chipNpc } from './npc';
@@ -113,6 +113,30 @@ export const USTATS: Record<UndeadKind, UStat> = {
 /** 人狼の獣の姿（設計書 §28）。hopWarn は柵を跳ぶ前に身を沈める秒、hop は跳ぶ秒、hopLen は跳ぶ長さ、crouch・leap・leapSpeed・lunge・bite は飛びかかり、
  * back は一撃の後に下がる秒、retreat は退く体力の割合、regen は闇の中で 1 秒に癒える量、healed は戻ってくる癒え方、dark・far は退いて癒える闇の暗さと、人からの遠さ、
  * hunt は獲物を探す広さ、crowd は獲物のそばの人を数える広さ（一人でいる者を好む）。 */
+/**
+ * 飢えの獣（主の系統。設計書 §51）。hp・speed は黒鉄の騎士に掛ける倍率、see は起きる前に食らう姿を見せる穢れの元からの間、
+ * orbit は獲物のまわりを回る間合い、near・far は飛びかかる間合い、crouch は身を沈める予兆、leap・leapSpeed は跳ぶ秒と速さ、bite は当たる間、
+ * land は着地して動けない秒（打ち込める隙）、pounceCd は次に飛びかかるまで、pin は押し倒している長さの上限、biteEvery・biteMul は首を噛む間と一撃の倍率、
+ * pinAt は押し倒した者から体の中ほどまでの間、kick は蹴りとばすスタミナ、kicked は蹴られてよろめく秒、chain・chainWind・chainCd は鎖の届く間・予兆・次に振れるまで、chainMul は鎖の一撃の倍率、
+ * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合（腹が垂れる姿はモデルが持つ）。
+ */
+export const FAMISHED = {
+  hp: 1.1, speed: 1.7, see: 280, orbit: 92, near: 54, far: 140, crouch: 0.55, leap: 0.5, leapSpeed: 240, bite: 24, land: 0.9, pounceCd: 1.4,
+  pin: 4, pinAt: 30, biteEvery: 0.8, biteMul: 0.35, kick: 34, kicked: 1.1, chain: 42, chainWind: 0.5, chainCd: 2.6, chainMul: 0.7,
+  eatAt: [0.66, 0.33], eat: 3.2, reach: 33, fedDmg: 0.15,
+};
+
+/**
+ * 疫病の塊（主の系統。設計書 §51）。hp・speed は黒鉄の騎士に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
+ * pull は掴んで引き寄せる間、slamNear・slamFar はのしかかる間合い、slamWind は落ちる影の予兆、slamR はのしかかって潰す輪、slamMul は一撃の倍率、
+ * land はのしかかった後に崩れて起き上がるまでの秒（打ち込める隙）、slamCd は次にのしかかるまで、infect は受けても打たれても感染する確率、
+ * spawnFirst・spawnEvery・spawnMax は膨れ屍を生むまでの秒と、一度に連れる数、gasCd は斬られて瘴気が漏れてから次に漏れるまで、torch は松明の一撃の倍率。
+ */
+export const PLAGUE = {
+  hp: 1.35, speed: 0.6, grab: 44, grabWind: 0.75, grabMul: 0.7, pull: 16, slamNear: 46, slamFar: 120, slamWind: 1.0, slamR: 34, slamMul: 1.2, land: 1.5, slamCd: 3.5,
+  infect: 0.25, spawnFirst: 6, spawnEvery: 9, spawnMax: 3, gasCd: 2.5, torch: 1.5,
+};
+
 export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
 
 /** 死者の荷車（設計書 §28）。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
@@ -2006,6 +2030,275 @@ function wolfBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   wolfStep(g, u, t.x, t.y, speed, dt);
 }
 
+/** 飢えの獣の獲物の位置と、打つ手立て（主人公・NPC の騎士・住民）。 */
+function famishedPrey(g: Game, u: Undead): { x: number; y: number; body: boolean; strike: (dmg: number, blockMul: number) => void } | null {
+  if (u.targetKind === 'body' && preyBody(g, GROUND)) return { x: g.body.x, y: g.body.y, body: true, strike: (d, m) => hurtBody(g, d, u.x, u.y, m, u.kind) };
+  if (u.targetKind === 'npc') {
+    const n = g.npc(u.targetId);
+    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, body: false, strike: (d, m) => strikeNpc(g, u, n, d, m) };
+  }
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (r && r.alive && r.inside == null && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, body: false, strike: (d, m) => strikeResident(g, u, r, d, m) };
+  }
+  return null;
+}
+
+/** 飢えの獣の一撃（食べた骸の数で重くなる）。 */
+function famishedDmg(u: Undead): number {
+  return USTATS.sourcelord.dmg * (u.power ?? 1);
+}
+
+/** 押し倒していた主人公を放す。 */
+function unpin(g: Game, u: Undead): void {
+  u.pin = undefined;
+  if (g.body.pinned?.by === u.id) g.body.pinned = undefined;
+}
+
+/**
+ * 飢えの獣（設計書 §51）：起きる前は骸を食らう。起きると獲物のまわりを回りながら間合いを取り、身を沈めてから飛びかかる。
+ * 盾で受けた主人公は押し倒されて首を噛まれ続け、回避で蹴りとばすまで起き上がれない。寄りすぎた者は枷の鎖で足元から払う（盾では受けられない）。
+ * 深手を負うたびに退いて近くの骸を食べ、食べている間は背が空き、食べ終えると一撃が重くなる。
+ */
+function famishedBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  const k = g.body;
+  const s = g.world.sites[u.leash!];
+  const st = s ? g.siteState[s.id] : undefined;
+  u.anim += dt;
+  u.moving = false;
+  if (u.chainCd) u.chainCd = Math.max(0, u.chainCd - dt);
+  // 起きる前：穢れの元の前で骸を食らっている。近づかれるか、打たれると起きる。
+  if (u.feeding) {
+    if (u.hp < u.maxHp || (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < LORD_WAKE + 30) || g.npcs.some((n) => n.duel === u.leash && dist(n.x, n.y, u.x, u.y) < LORD_WAKE + 30)) {
+      u.feeding = false;
+      if (s) announceLord(g, u, s);
+    }
+    return;
+  }
+  // 押し倒している：獲物の上に乗り、首を噛み続ける。蹴りとばされるか、長く押さえたら放す。
+  if (u.pin) {
+    const p = k.pinned;
+    if (!p || p.by !== u.id || k.dead || k.down) { unpin(g, u); u.landT = FAMISHED.land; return; }
+    if (p.kick) {
+      unpin(g, u);
+      const a = Math.atan2(u.y - k.y, u.x - k.x);
+      moveUndead(g, u, Math.cos(a) * 34, Math.sin(a) * 34);
+      u.staggerT = FAMISHED.kicked;
+      u.cooldown = FAMISHED.pounceCd;
+      g.play('block', k.x, k.y, 1.2);
+      return;
+    }
+    u.x = k.x + Math.cos(u.heading + Math.PI) * FAMISHED.pinAt; u.y = k.y + Math.sin(u.heading + Math.PI) * FAMISHED.pinAt; // 倒れた者が前足の間、頭の真下に来る
+    u.pin.t -= dt; u.pin.biteT -= dt;
+    if (u.pin.biteT <= 0) {
+      u.pin.biteT = FAMISHED.biteEvery;
+      hurtBody(g, famishedDmg(u) * FAMISHED.biteMul, u.x, u.y, 1, u.kind, true, false);
+      if (k.pinned) { k.action = 'none'; k.actionT = 0; } // 噛まれても倒れたまま（打たれてのけぞる姿にしない）
+    }
+    if (u.pin.t <= 0) { unpin(g, u); u.landT = FAMISHED.land; u.cooldown = FAMISHED.pounceCd; }
+    return;
+  }
+  // 跳んでいる：まっすぐ跳び、当たれば押し倒すか裂く。
+  if ((u.leapT ?? 0) > 0) {
+    u.leapT! -= dt;
+    moveUndead(g, u, (u.dashX ?? 0) * FAMISHED.leapSpeed * dt, (u.dashY ?? 0) * FAMISHED.leapSpeed * dt);
+    u.moving = true;
+    const t = famishedPrey(g, u);
+    if (t && dist(u.x, u.y, t.x, t.y) < FAMISHED.bite && reaches(g, u, t.x, t.y)) {
+      u.leapT = 0;
+      u.landT = FAMISHED.land;
+      u.cooldown = FAMISHED.pounceCd;
+      g.play('claw', u.x, u.y, 1.1);
+      // 盾で受けた（構えた瞬間の弾きも）主人公は、重さに押し倒される。押し倒す一撃は弾けない（§44 の重すぎる一撃）。
+      const guarded = t.body && k.invulnT <= 0 && (k.blocking || (k.parryT ?? 0) > 0) && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
+      if (guarded) {
+        k.pinned = { by: u.id };
+        k.blocking = false; k.parryT = 0; k.action = 'none'; k.actionT = 0;
+        u.pin = { kind: 'body', t: FAMISHED.pin, biteT: FAMISHED.biteEvery * 0.6 };
+        u.landT = 0;
+        g.shake = Math.max(g.shake, 0.5);
+        g.play('door_break', k.x, k.y, 0.6);
+      } else t.strike(famishedDmg(u), 2.2);
+    }
+    if (u.leapT! <= 0) { u.leapT = 0; if (!u.pin) u.landT = Math.max(u.landT ?? 0, FAMISHED.land); }
+    return;
+  }
+  // 着地して動けない（打ち込める隙）。
+  if ((u.landT ?? 0) > 0) { u.landT! -= dt; return; }
+  // 身を沈めている（飛びかかる予兆）。
+  if ((u.crouchT ?? 0) > 0) {
+    u.crouchT! -= dt;
+    if (u.crouchT! <= 0) { u.crouchT = 0; u.leapT = FAMISHED.leap; g.play('dodge', u.x, u.y, 0.9); }
+    return;
+  }
+  // 鎖を振る：身をよじる予兆の後、まわりの足元をまとめて払う。低いので盾では受けられない。
+  if ((u.chainT ?? 0) > 0) {
+    u.chainT! -= dt;
+    if (u.chainT! <= 0) {
+      u.chainT = 0;
+      u.chainCd = FAMISHED.chainCd;
+      g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 3, life: 0.3, angle: u.heading });
+      g.play('swing', u.x, u.y, 0.8);
+      const dmg = famishedDmg(u) * FAMISHED.chainMul, R = FAMISHED.chain + 6;
+      if (preyBody(g, GROUND) && dist(u.x, u.y, k.x, k.y) < R && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, true, false);
+      for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < R && reaches(g, u, n.x, n.y)) strikeNpc(g, u, n, dmg, 2);
+      for (const r of g.residents) if (r.alive && r.inside == null && preyResident(g, GROUND, r) && dist(u.x, u.y, r.x, r.y) < R && reaches(g, u, r.x, r.y)) strikeResident(g, u, r, dmg, 2);
+    }
+    return;
+  }
+  // 食べる：深手を負うたびに、近くの骸へ退いて食らう。食べ終えた骸は消え（弔われたのではない）、一撃が重くなる。
+  // 持ち場へ戻って癒えきったら、また深手のたびに食べる。
+  if (u.hp >= u.maxHp) u.fedAt = FAMISHED.eatAt[0];
+  const fedAt = u.fedAt ?? 0;
+  if (!u.eat && s && fedAt > 0 && u.hp < u.maxHp * fedAt) {
+    const meal = g.remains.filter((r) => r.starved && r.site === s.id).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y))[0];
+    u.fedAt = FAMISHED.eatAt.find((v) => v < fedAt && u.hp >= u.maxHp * v) ?? 0;
+    if (meal) u.eat = { id: meal.id, t: FAMISHED.eat };
+  }
+  if (u.eat) {
+    const meal = g.remains.find((r) => r.id === u.eat!.id);
+    if (!meal) { u.eat = undefined; return; } // 先に運ばれた
+    // 頭が骸に届く所（体の中ほどから頭の先まで）で止まる。
+    const d = dist(u.x, u.y, meal.x, meal.y);
+    if (d > FAMISHED.reach + 4) {
+      faceTo(u, meal.x - u.x, meal.y - u.y);
+      u.moving = moveUndead(g, u, ((meal.x - u.x) / d) * speed * 1.3 * dt, ((meal.y - u.y) / d) * speed * 1.3 * dt);
+      if (u.moving) return; // 塞がれて近づけなければ、届く所から食らう
+    }
+    faceTo(u, meal.x - u.x, meal.y - u.y);
+    u.eat.t -= dt;
+    if (u.eat.t <= 0) {
+      g.remains = g.remains.filter((r) => r !== meal);
+      u.eat = undefined;
+      if (st) st.fed = (st.fed ?? 0) + 1;
+      u.power = (u.power ?? 1) * (1 + FAMISHED.fedDmg);
+      g.play('undead_groan', u.x, u.y, 1.2);
+    }
+    return;
+  }
+  // 獲物がいなければ、持ち場へ戻る（戻ると傷が癒える。食べた分の強さは残る）。
+  if (guardBehaviour(g, u, dt, speed)) return;
+  const t = famishedPrey(g, u);
+  if (!t) return;
+  const d = dist(u.x, u.y, t.x, t.y);
+  faceTo(u, t.x - u.x, t.y - u.y);
+  if (d < FAMISHED.chain && !u.chainCd) { u.chainT = FAMISHED.chainWind; return; }
+  if (u.cooldown <= 0 && d > FAMISHED.near && d < FAMISHED.far && clearLine(g, u.x, u.y, t.x, t.y)) {
+    u.dashX = (t.x - u.x) / d; u.dashY = (t.y - u.y) / d;
+    u.crouchT = FAMISHED.crouch;
+    return;
+  }
+  // 間合いの外を回る（向きは時々変える）。
+  if (!u.prowl || g.rng.chance(dt * 0.25)) u.prowl = g.rng.chance(0.5) ? 1 : -1;
+  const a = Math.atan2(u.y - t.y, u.x - t.x) + u.prowl * 0.7;
+  const gx = t.x + Math.cos(a) * FAMISHED.orbit, gy = t.y + Math.sin(a) * FAMISHED.orbit;
+  const gd = dist(u.x, u.y, gx, gy) || 1;
+  if (gd > 3) { u.moving = moveUndead(g, u, ((gx - u.x) / gd) * speed * dt, ((gy - u.y) / gd) * speed * dt); }
+}
+
+/** 疫病の塊に打たれた主人公・住民は、盾で受けても感染しうる（病んだ亡骸に触れる。設計書 §51）。 */
+function plagueTouch(g: Game, r: Resident | null | undefined, take = 1): void {
+  if (r && r.alive && r.infectedDay == null && g.rng.chance(PLAGUE.infect * take)) Funeral.infect(g, r);
+}
+
+/** 疫病の塊の一撃を、主人公・NPC の騎士・住民のうち届く者に。arc は正面からの角度の幅（なければまわりすべて）。 */
+function plagueStrike(g: Game, u: Undead, R: number, dmg: number, unblockable: boolean, arc?: number): { body: boolean; blocked: boolean } {
+  const k = g.body;
+  const inside = (x: number, y: number) => dist(u.x, u.y, x, y) < R && (arc == null || Math.abs(angleDiff(u.heading, Math.atan2(y - u.y, x - u.x))) < arc) && reaches(g, u, x, y);
+  let body = false, blocked = false;
+  if (preyBody(g, GROUND) && inside(k.x, k.y)) {
+    body = true;
+    blocked = !unblockable && k.blocking && Math.abs(angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x))) < 1.25;
+    hurtBody(g, dmg, u.x, u.y, 1.6, u.kind, unblockable, false);
+    const hero = Hero.heroOf(g);
+    plagueTouch(g, hero, blocked ? 0.6 : 1);
+  }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && inside(n.x, n.y)) strikeNpc(g, u, n, dmg, 1.6);
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || !preyResident(g, GROUND, r) || !inside(r.x, r.y)) continue;
+    strikeResident(g, u, r, dmg, 1.6);
+    plagueTouch(g, r);
+  }
+  return { body, blocked };
+}
+
+/**
+ * 疫病の塊（設計書 §51）：運び積まれた亡骸が溶け合った塊。のろのろと寄り、近い者には膨らんでから腹の腕を伸ばして掴み、引き寄せる。
+ * 離れた者には、落ちる影を見せてから跳んでのしかかり、輪の中をまとめて潰す（盾では受けられない）。のしかかった後は崩れて隙ができる。
+ * 戦う間、膨れ屍を生む。打たれても受けても感染しうるので、避けるのが基本。剣で斬ると瘴気が漏れ、松明で焼けば漏れない（damageUndead）。
+ */
+function plagueBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  const k = g.body;
+  u.anim += dt;
+  u.moving = false;
+  if (u.gasCd) u.gasCd = Math.max(0, u.gasCd - dt);
+  if (u.armT) u.armT = Math.max(0, u.armT - dt);
+  const dmg = USTATS.sourcelord.dmg * (u.power ?? 1);
+  // のしかかる：影の予兆の後、その所へ落ちて輪の中を潰す。
+  if ((u.slamT ?? 0) > 0) {
+    u.slamT! -= dt;
+    if (u.slamT! <= 0) {
+      u.slamT = 0;
+      const tx = u.slamX ?? u.x, ty = u.slamY ?? u.y;
+      if (g.world.nav[g.world.cellOf(tx, ty)] === N_FREE && !wallBetween(g.world, u.x, u.y, tx, ty)) { u.x = tx; u.y = ty; }
+      plagueStrike(g, u, PLAGUE.slamR, dmg * PLAGUE.slamMul, true);
+      g.shake = Math.max(g.shake, 0.6);
+      g.play('door_break', u.x, u.y, 0.9);
+      g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.8 });
+      u.landT = PLAGUE.land;
+      u.cooldown = PLAGUE.slamCd;
+    }
+    return;
+  }
+  // のしかかった後は崩れて、起き上がるまで動けない（打ち込める隙）。
+  if ((u.landT ?? 0) > 0) { u.landT! -= dt; return; }
+  // 腹の腕を伸ばす：膨らむ予兆の後、正面の者を掴んで引き寄せる。盾で受けると引き寄せられないが、病は移りうる。
+  if ((u.grabT ?? 0) > 0) {
+    u.grabT! -= dt;
+    if (u.grabT! <= 0) {
+      u.grabT = 0;
+      u.armT = 0.45;
+      g.play('claw', u.x, u.y, 1);
+      const hit = plagueStrike(g, u, PLAGUE.grab + 8, dmg * PLAGUE.grabMul, false, 0.9);
+      if (hit.body && !hit.blocked && !k.dead && !k.down) {
+        const d = dist(u.x, u.y, k.x, k.y) || 1, pull = Math.min(PLAGUE.pull, Math.max(0, d - 16));
+        moveFriendly(g, k, ((u.x - k.x) / d) * pull, ((u.y - k.y) / d) * pull);
+      }
+      u.cooldown = Math.max(u.cooldown, 1.0);
+    }
+    return;
+  }
+  const t = famishedPrey(g, u);
+  // 戦う間、膨れ屍を生む（場所に繋がれた膨れ屍は、連れる数まで）。
+  if (t && u.leash != null) {
+    u.spawnT = (u.spawnT ?? PLAGUE.spawnFirst) - dt;
+    if (u.spawnT <= 0) {
+      u.spawnT = PLAGUE.spawnEvery;
+      const n = g.undead.filter((o) => o.kind === 'bloated' && o.leash === u.leash && o.deadT <= 0 && o.burnT <= 0).length;
+      if (n < PLAGUE.spawnMax) {
+        const a = g.rng.range(0, Math.PI * 2), x = u.x + Math.cos(a) * 26, y = u.y + Math.sin(a) * 18;
+        if (g.world.nav[g.world.cellOf(x, y)] === N_FREE) {
+          const b = g.spawnUndead('bloated', x, y, u.leash);
+          b.leash = u.leash;
+          g.addFx({ kind: 'gas', x, y, z: 4, life: 1.2 });
+          g.play('undead_groan', x, y, 1);
+        }
+      }
+    }
+  }
+  if (guardBehaviour(g, u, dt, speed)) return;
+  if (!t) return;
+  const d = dist(u.x, u.y, t.x, t.y);
+  faceTo(u, t.x - u.x, t.y - u.y);
+  if (d < PLAGUE.grab && u.cooldown <= 0) { u.grabT = PLAGUE.grabWind; return; }
+  if (d > PLAGUE.slamNear && d < PLAGUE.slamFar && u.cooldown <= 0 && clearLine(g, u.x, u.y, t.x, t.y)) {
+    u.slamT = PLAGUE.slamWind; u.slamX = t.x; u.slamY = t.y;
+    return;
+  }
+  // のろのろと寄る。
+  if (d > PLAGUE.grab * 0.7) u.moving = moveUndead(g, u, ((t.x - u.x) / d) * speed * dt, ((t.y - u.y) / d) * speed * dt);
+}
+
 /** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
 export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
   if (kind !== 'zombie' || age < 6 || (raid.horses ?? 0) >= 3) return kind;
@@ -2264,6 +2557,8 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'bell') { u.staggerT = 0; bellBehaviour(g, u, dt); continue; }
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
+    // よろめいた獣は押し倒していた者を放す（よろめく間は famishedBehaviour が呼ばれず、主人公が起き上がれなくなる）。
+    if (u.staggerT > 0 && u.pin) unpin(g, u);
     if (u.staggerT > 0) {
       if (u.emerge) {
         // 這い出しは、打たれてよろめいても止まらず戻らずに進む（よろめきで止まる・戻ると、土の中へ沈み直して見える）。
@@ -2350,6 +2645,8 @@ export function update(g: Game, dt: number): void {
     // 標的を選ぶ。
     u.anim += dt;
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
+    if (u.form === 'famished') { famishedBehaviour(g, u, dt, speed); continue; }
+    if (u.form === 'plague') { plagueBehaviour(g, u, dt, speed); continue; }
     if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
       if (u.kind === 'sourcelord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
@@ -2900,6 +3197,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
+  // 疫病の塊：火のない刃で斬ると、瘴気が漏れる（松明で焼けば漏れない。設計書 §51）。
+  if (u.form === 'plague' && !g.strikeFire && !(u.gasCd ?? 0) && u.hp > 0) { u.gasCd = PLAGUE.gasCd; burst(g, u.x, u.y); }
   // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
   if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
@@ -2933,6 +3232,7 @@ export function torchBlow(u: Undead, torch: boolean): number {
     if (u.kind === 'wraith') m = 1.6;
     else if (u.kind === 'cart') m = CART.torch;
     else if (u.kind === 'tree') { m = TREE.torch; u.fireT = TREE.burn; }
+    else if (u.form === 'plague') m = PLAGUE.torch; // 疫病の塊は火でよく焼ける
   }
   if (u.variant === 'frost') m *= torch ? 1.6 : 0.8;
   return m;
