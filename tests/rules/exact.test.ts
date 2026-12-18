@@ -6,7 +6,7 @@ import { hypot } from '../../src/core/math';
 import { Rng } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
 import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
-import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
+import { edt2d, edt2dBox, smoothRiver, WaterField } from '../../src/world/water';
 import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
@@ -126,5 +126,38 @@ test('川と道筋の探索では優先度が同じ子なら左を選び、親�
       expect(heap.pop()).toBe(i);
       expect(heap.topPri).toBe([0, 1, 1, tail][i]);
     }
+  }
+});
+
+test('川の角を落とすたびに別の配列を作る場合と、等間隔に取り直した点と距離が一致する', () => {
+  const rng = new Rng(23);
+  const points = [{ x: 10, y: -60 }, { x: 10, y: -60 }, { x: 46, y: -60 }];
+  for (let i = 0; i < 60; i++) points.push({ x: rng.range(0, 240), y: rng.range(0, 240) });
+  for (const n of [1, 2, 3, 4, points.length]) for (const rounds of [2, 3] as const) {
+    const line = points.slice(0, n);
+    let p = line;
+    for (let t = 0; t < rounds && p.length >= 3; t++) {
+      const q = [p[0]];
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+        q.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+      }
+      p = [...q, p[p.length - 1]];
+    }
+    const expected = [{ ...p[0], s: 0 }];
+    let length = 0, next = 12;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], d = Math.hypot(b.x - a.x, b.y - a.y);
+      while (d > 0 && length + d >= next) {
+        const t = (next - length) / d;
+        expected.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: next });
+        next += 12;
+      }
+      length += d;
+    }
+    const end = p[p.length - 1], last = expected[expected.length - 1];
+    if (Math.hypot(end.x - last.x, end.y - last.y) > 12 * 0.3) expected.push({ ...end, s: length });
+    expect(smoothRiver(line, rounds)).toEqual(expected);
   }
 });
