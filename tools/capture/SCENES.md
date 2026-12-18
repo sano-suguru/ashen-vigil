@@ -149,7 +149,8 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 
 - `{"id":7,"dx":30,"dy":10}` で既存の住民を移動させるか、`{"job":"farmer","count":2,"dx":-40,"work":"pray"}` で同じ集落に住民を追加します。基準点は主人公です。移動対象は指定した集落の住民から選びます。騎士、倒れた人、旅や運搬中の人、人狼に変身中の人は選べません。聖都では区画と役目が必要なため、`job` での追加はできません。主人公の近くで活動中の区画に住む人を `id` で選びます。
 - `walkTo:[x,y]` で目的地に向かわせます。`work` は `pray`、`farm`、`build` から選びます。畑仕事と建設では建物 ID を `targetId` で指定します。畑仕事には冬以外の季節に、壊れていない完成済みの畑を指定します。村の育成後に冬に切り替えると、畑への移動と作業は中断され、収穫済みの荷の運搬は続きます。生活や敵の接近で次の行動が変わります。
-- `{"build":"house","op":"plan"}` で用地を選んで建て始め、`{"build":"house","op":"complete"}` で完成した家を置きます。対象は `house`、`storehouse`、`farm`、`palisade`、`stonewall`、`watchtower`、`brazier`、`smithy`、`graveplot` です。
+- `{"build":"house","op":"plan"}` で用地を選んで建て始め、`{"build":"house","op":"complete"}` で完成した家を置きます。対象は `house`、`storehouse`、`farm`、`hedge`、`palisade`、`stonewall`、`watchtower`、`brazier`、`smithy`、`graveplot` です。
+- 柵で囲わない小さな村を `settlement` で選び、`{"build":"hedge","op":"complete"}` で垣を立てます。完成済みの家が建設順に調べられ、北側の菜園に空きがある最初の家に垣が立ちます。計画だけなら `op` を `plan` にし、完成・破壊・修理には垣の建物 ID を指定します。村に柵や石壁を立てると垣は取り払われます。
 - 既存の建物は `{"id":"gate","op":"damage","amount":10}` のように指定します。`id` は建物 ID か `gate` です。操作や敵の標的に使う `gate` では、選んだ位置の門が毎回検索されます。建て替え中は完成済みの木門、石門の完成後は石門が選ばれます。操作には `complete`、`damage`、`break`、`repair`、門の `open` と `close`、篝火や見張り台の `kindle` があります。門の開閉にはゲーム内の時間がかかります。
 
 ### シーン途中の操作 `actions`

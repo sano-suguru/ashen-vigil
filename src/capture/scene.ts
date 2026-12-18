@@ -14,7 +14,7 @@ export const PRESETS = ['open', 'holy', 'gallows', 'funeral', 'emerge', 'horde',
 const TIMES = ['dawn', 'morning', 'noon', 'dusk', 'night'] as const;
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 const MODES = ['idle', 'walk', 'fight', 'guard', 'counter', 'archer'] as const;
-const PLANS = ['house', 'storehouse', 'farm', 'palisade', 'stonewall', 'watchtower', 'brazier', 'smithy', 'graveplot'] as const satisfies readonly BuildingType[];
+const PLANS = ['house', 'storehouse', 'farm', 'hedge', 'palisade', 'stonewall', 'watchtower', 'brazier', 'smithy', 'graveplot'] as const satisfies readonly BuildingType[];
 const CHANGES = ['plan', 'complete', 'damage', 'break', 'repair', 'open', 'close', 'kindle'] as const;
 
 // CLI の一覧と設定の検証で選択肢を共有する。gear は配列のインデックスを装備番号に使う。

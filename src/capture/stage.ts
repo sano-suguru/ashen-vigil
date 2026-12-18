@@ -1,16 +1,18 @@
 // 育成済みの世界を複数の撮影に再利用できるよう、シーンの初期化と再生中の入力を分ける。
 import type { Game } from '../game/game';
 import type { CaptureEvent } from '../game/capture-event';
-import { isRemnant } from '../game/buildings';
+import { isRemnant, isWall } from '../game/buildings';
 import type { BodyInput } from '../game/body';
 import * as Flow from '../game/flow';
 import * as Gate from '../game/gate';
+import * as Hedge from '../game/hedge';
 import * as Hero from '../game/hero';
 import * as Life from '../game/life';
 import { nextLightFrame } from '../game/light';
 import { STEP, ticks } from '../core/ticks';
 import * as Residents from '../game/residents';
 import { dayLen, nightLen, seasonOf } from '../game/time';
+import type { Settlement } from '../game/types';
 import * as Village from '../game/village';
 import * as Wx from '../game/weather';
 import * as Werewolf from '../game/werewolf';
@@ -116,11 +118,25 @@ function conditions(g: Game, scene: Scene) {
   Village.kindleIfDue(g);
 }
 
+function planBuilding(g: Game, s: Settlement, build: NonNullable<Change['build']>) {
+  if (build !== 'hedge') {
+    if (s.holy || s.fallen) throw new Error('聖都や廃村を除く集落を指定してください。');
+    return Village.plan(g, s, build);
+  }
+  // 垣は大工と同じ順で家を選ぶ。一般の敷地に置くと家に結びつかず、次に大工が片づけてしまう。
+  if (!Hedge.hedging(g, s)) throw new MissingSubject(`${s.name} に垣は立てられません。柵で囲わない小さな村を settlement で指定してください。`);
+  const own = g.bOf(s);
+  for (const house of Hedge.hedgeless(own)) {
+    const b = Hedge.planHedge(g, s, house, own);
+    if (b) return b;
+  }
+  throw new MissingSubject(`${s.name} に垣を立てられる家がありません。完成した家の北側に空きがある村を選んでください。`);
+}
+
 function change(g: Game, state: StageState, request: Change) {
   const { id, op, build, amount } = request;
   const s = g.settlement(state.sid)!;
-  if (build && (s.holy || s.fallen)) throw new Error('聖都や廃村を除く集落を指定してください。');
-  const b = build ? Village.plan(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
+  const b = build ? planBuilding(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
   if (!b) throw new MissingSubject(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
   if (isRemnant(b.type)) throw new Error(`残骸 ${b.id} に建物の操作は使えません。ほかの建物を指定してください。`);
@@ -131,6 +147,7 @@ function change(g: Game, state: StageState, request: Change) {
         b.progress = 1;
         b.supplied = true;
         Residents.completed(g, b, null, false);
+        if (isWall(b.type)) Hedge.tidyHedges(g, g.settlement(b.sid)!);
       }
       break;
     case 'break': case 'damage': {
