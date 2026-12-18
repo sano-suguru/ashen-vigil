@@ -6,7 +6,8 @@
 //   頭の後ろから背の中ほどまで、黒いたてがみが高く逆立つ。赤茶の地に黒い縞、背には一本の黒い筋。尾は短く細い。
 //   見世物だった印：首に鉄の首輪（引き綱の鎖の千切れた端）、右の後ろ脚に枷と、地に引きずる千切れた鎖。
 //   アンデッドの印：白く濁って光る目、腰の上で皮が破れて突き出た背骨、脇腹の裂け目から突き出た肋、むき出しの歯茎。
-//   腹は骸を喰うほど重く垂れて横に張る。
+//   食べる前は、腹が背の方へ巻き上がるほど痩せ、肋が浮き、腰骨と背骨が突き出た飢えた体。口は耳の下まで裂ける。
+//   骸を喰うたびに、痩せた体のまま腹だけが膨れて垂れる。
 // 姿：歩き 4・攻撃 3（身を沈める → 跳ぶ → 噛みつく）・構え（頭を下げて骸を食らう）・よろめき 2・鎖 2（腰をよじる → 振り抜く）・倒れ（伏せて崩れる）。
 import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
@@ -91,11 +92,12 @@ function build(g: Rig, fed: number, r: number): Model {
   // 胴の上の線：肩（y 6）が高く盛り上がり、腰（y -10）へまっすぐ落ちる。下の線：胸は深く、腹は巻き上がり、食べると垂れる。
   const back = (y: number) => (y < 0 ? g.tilt * (-y / 12) : 0);
   const topAt = (y: number) => (y > 6 ? 23 - (y - 6) * 0.9 : 23 - (6 - y) * 0.55) + Math.max(0, 1 - ((y - 5) / 3.5) ** 2) * 1.4 + back(y) + by;
+  // 飢えた体：胸は深いが、腹は背の方へ巻き上がるほど痩せ、腰は細い。骸を食べるたびに、痩せた体のまま腹だけが膨れて垂れる。
   const gut = Math.min(4, fed);
-  const sag = (y: number) => (y > -5 && y < 4 ? Math.sin(((y + 5) / 9) * Math.PI) * (0.4 + gut * 0.85) : 0);
-  const botAt = (y: number) => (y > 4 ? 11 : y > -5 ? 11.4 + (4 - y) * 0.12 - sag(y) : 12.5 - (-5 - y) * 0.3) + back(y) + by;
-  // 幅：肩が広く、腰へ細くなる（前と後ろで幅が大きく違う）。腹は食べると横に張る。
-  const half = (y: number) => (y > 2 ? 5.0 : y > -5 ? 3.3 + ((y + 5) / 7) * 1.7 : 3.3 - (-5 - y) * 0.06) + (y > -5 && y < 4 ? sag(y) * 0.55 : 0);
+  const sag = (y: number) => (y > -6 && y < 4 ? Math.sin(((y + 6) / 10) * Math.PI) * gut * 1.7 : 0);
+  const botAt = (y: number) => (y > 4 ? 11 : y > -5 ? 11 + (4 - y) * 0.48 - sag(y) : 15.3 - (-5 - y) * 0.3 - sag(y)) + back(y) + by;
+  // 幅：肩が広く、腹から腰へ細くくびれる（前と後ろで幅が大きく違う）。腹は食べると横に張る。
+  const half = (y: number) => (y > 2 ? 5.0 : y > -5 ? 2.8 + ((y + 5) / 7) * 2.2 : 2.9) + sag(y) * 0.6;
   const sx = (y: number) => (y < 0 ? g.twist * (-y / 12) : 0); // 腰を横へよじる
   m.fill(Part.Body, [-9, -13, Math.max(0, 6 + by - 6)], [9, 12, 27 + by], (x, y, z) => {
     if (y > 10.4 || y < -12) return 0;
@@ -105,6 +107,8 @@ function build(g: Rig, fed: number, r: number): Model {
     if ((xx / half(y)) ** 2 + ez + ey > 1.08) return 0;
     if (Math.abs(xx) < 0.8 && z > t - 1.6) return MANE; // 背の一本の黒い筋
     if (z < b + (t - b) * 0.3 && Math.abs(xx) < half(y) * 0.75) return BELLY;
+    // 浮いた肋：胸の後ろから腹の前まで、皮の上に肋が一本ずつ浮き、間は暗く落ちくぼむ。
+    if (y > -2 && y < 4.6 && Math.abs(xx) > half(y) * 0.5 && z > b + 0.8 && z < t - 2.4) return Math.sin(y * 2.4) > 0.25 ? BELLY : STRIPE;
     // 黒い縞：肩の後ろから腰まで、背から斜め後ろ下へ流れる帯。
     if (y < 4 && Math.abs(xx) > half(y) * 0.3 && Math.sin((y + (z - b) * 0.45) * 0.95) > 0.45) return STRIPE;
     return FUR;
@@ -116,6 +120,8 @@ function build(g: Rig, fed: number, r: number): Model {
     const t = y > 8 ? topAt(8) + (y - 8) * 0.6 : topAt(y), h = 1.6 + Math.max(0, 1 - ((y - 5.5) / 5.5) ** 2) * 4.2 + hsh(y, 3, 1, 71) * 1.2;
     for (const k of [-0.8, 0, 0.8]) m.cap(Part.Body, [sx(y) + k, y, t - 0.8], [sx(y) + k * 1.6 + (hsh(y, 5, k, 73) - 0.5) * 0.8, y - 1.2, t + h * (k ? 0.7 : 1)], 0.55, MANE); // 幅のある房にして、前と後ろからも見える
   }
+  // 痩せて皮の下から突き出た腰骨と、肩の骨の峰。
+  for (const k of [-1, 1]) m.ell(Part.Body, [k * 2.4 + sx(-8), -8, topAt(-8) - 1.0], 1.1, 1.3, 1.0, BELLY);
   // 腰の上で皮が破れ、背骨の節が突き出る。脇腹の裂け目からは肋が突き出る（縦に長い骨。丸い点にすると目に見えた）。
   m.cap(Part.Body, [0, -3.6, topAt(-3.6) - 0.4], [0, -8.6, topAt(-8.6) - 0.4], 1.0, FLESH);
   for (let y = -4.2; y >= -8.4; y -= 1.4) m.ell(Part.Body, [0, y, topAt(y) + 0.5], 0.7, 0.5, 0.8, BONE);
@@ -187,11 +193,19 @@ function build(g: Rig, fed: number, r: number): Model {
     m.cap(Part.Head, add(hc, scale(sd, 1.4 + t0 * 5.4)), add(hc, scale(sd, 1.4 + t1 * 5.4)), muzR(t1), t0 > 0.5 ? MUZZLE : FUR);
   }
   m.ell(Part.Head, add(tip, [0, 0, 0.3]), 0.8, 0.6, 0.6, SLIT); // 黒い鼻
-  const open = 1.4 + g.mouth * 2.0; // 口はいつも裂けて開き、歯茎と牙が見える
-  // 下顎：上顎より短く、先へ細くなる。
-  const jaw = (t: number): V3 => add(add(hc, scale(sd, 1.4 + t * 4.2)), scale(down, 2.0 + t * (open - 0.4)));
-  for (let n = 0; n < 4; n++) m.cap(Part.Head, jaw(n / 4), jaw((n + 1) / 4), 1.9 - ((n + 1) / 4) * 0.9, FUR_D);
-  m.cap(Part.Head, add(add(hc, scale(sd, 2.2)), scale(down, 1.4)), add(add(tip, scale(sd, -1.4)), scale(down, 0.8 + open * 0.5)), 0.8, GUM); // 裂けた口の奥の歯茎
+  const open = 2.0 + g.mouth * 2.2; // 口はいつも大きく裂けて開き、歯茎と牙が見える
+  // 口は耳の下まで裂ける：口の角は目より後ろ、耳の付け根の下にある。下顎はそこから生え、先へ細くなる。
+  const corner = add(add(hc, scale(sd, -1.2)), scale(down, 1.4));
+  const jaw = (t: number): V3 => add(add(hc, scale(sd, -1.0 + t * 6.6)), scale(down, 1.9 + t * (open - 0.2)));
+  for (let n = 0; n < 5; n++) m.cap(Part.Head, jaw(n / 5), jaw((n + 1) / 5), 1.8 - ((n + 1) / 5) * 0.9, FUR_D);
+  // 裂け目に沿って、上下の歯茎がむき出しになる（唇が引きつれて、口の角まで赤い）。頭の側面の表面に描く（内に置くと頭の肉に隠れた）。
+  const lipEnd = add(add(tip, scale(sd, -1.0)), scale(down, 1.0));
+  for (const k of [-1, 1]) {
+    m.cap(Part.Head, add(corner, [k * 3.1, 0, 0]), add(lipEnd, [k * 1.3, 0, 0]), 0.6, GUM, true); // 上の歯茎
+    m.cap(Part.Head, add(corner, [k * 3.0, 0, 0]), add(corner, [k * 2.6, 0.4, -0.9]), 0.55, SLIT, true); // 口の角の暗い切れ込み
+  }
+  m.cap(Part.Head, corner, lipEnd, 0.75, GUM);
+  m.cap(Part.Head, jaw(0.02), jaw(0.85), 0.7, GUM);
   // 牙：上の犬歯は鼻先の近くから下へ長く垂れ、下顎の外を越える。下の犬歯は短く上へ（長く上へ突き出すと、猪の牙に見えた）。
   // 奥には小さな歯がまばらに並ぶ（細かく密に並べると、白い塊になった）。
   for (const k of [-1, 1]) {
@@ -200,9 +214,13 @@ function build(g: Rig, fed: number, r: number): Model {
     m.cap(Part.Head, add(a, [k * w, 0, 0]), add(add(a, [k * w, 0, 0]), scale(down, 2.2)), 0.42, TOOTH, true); // 上の犬歯（鼻面の下に寄せ、前から見て横へ張り出す牙にしない）
     const b0 = add(jaw(0.85), [k * (w - 0.5), 0, 0]);
     m.cap(Part.Head, b0, add(b0, scale(down, -1.0)), 0.42, TOOTH, true); // 下の犬歯
-    for (const t of [0.35, 0.6]) {
-      const q = add(add(hc, scale(sd, 1.4 + t * 4.8)), scale(down, muzR(t) * 0.75));
-      m.cap(Part.Head, add(q, [k * muzR(t) * 0.7, 0, 0]), add(add(q, [k * muzR(t) * 0.7, 0, 0]), scale(down, 0.9)), 0.3, TOOTH, true); // 奥の歯
+    // 口の角まで、上下にまばらな歯が並ぶ（裂けた口の長さが歯の並びで分かる）。
+    for (const t of [0.15, 0.4, 0.62]) {
+      const q = lerp3(corner, add(tip, scale(sd, -1.2)), t);
+      const wx = 3.0 - t * 1.6; // 頭の側面の表面に沿う
+      m.cap(Part.Head, add(q, [k * wx, 0, 0]), add(add(q, [k * wx, 0, 0]), scale(down, 1.0)), 0.32, TOOTH, true); // 上の歯
+      const qb = add(jaw(t * 0.9 + 0.05), [k * (1.7 - t * 0.6), 0, 0]);
+      m.cap(Part.Head, qb, add(qb, scale(down, -0.8)), 0.28, TOOTH, true); // 下の歯
     }
   }
   m.cap(Part.Head, add(hc, [-2.6, 1.6, 2.0]), add(hc, [2.6, 1.6, 2.0]), 0.8, MANE); // 目の上に張り出した暗い眉の骨
