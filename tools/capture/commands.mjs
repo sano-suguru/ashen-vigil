@@ -16,7 +16,7 @@ export const commands = {
   start: '', status: '', stop: '', reset: '', help: 'topic', scenes: 'scene', batch: 'steps', recipe: 'id',
   history: 'scene kind limit offset',
   catalog: '', validate: 'scene seed set camera expect', load: scene, edit: 'seed set', save: 'name', restore: 'name', pick: 'id', replay: `id as fps crf ${camera} ${output}`, cache: 'clear limit offset', prune: 'ids apply',
-  inspect: 'target visible limit', camera, pause: '', resume: 'seconds repeat speed',
+  inspect: 'target visible job limit', camera, pause: '', resume: 'seconds repeat speed',
   step: 'frames', advance: 'seconds until', seek: 'time', events: `${query} limit`,
   find: `${scene} ${search}`, search: `${scene} ${search} variants tries seeds first`,
   survey: `${scene} kind material minEnemies minBuildings limit offset seeds thumbnails angle frame light`,
@@ -47,6 +47,7 @@ export const help = {
   files: ['tools/capture/README.md', 'tools/capture/SCENES.md', 'tools/capture/CAMERA.md', 'tools/capture/REFERENCE.md'],
   input: '単発実行には --once を付けます。シーン名の代わりに JSON ファイルのパスも使えます。--set にシーンの変更点、--camera にカメラ設定、--expect に検証条件を JSON オブジェクトで指定します。',
   units: 'angle は度、frame は立った騎士の背丈が画面の高さに占める割合です。time はシーン開始からの秒数、before と after はイベント前後のシーン内の秒数、duration は出力動画の秒数です。',
+  unobstructed: 'true で頭・胴・脚、"upper" で頭・胴に建物や木が重なる構図を除外します。判定は推定です。',
   targets: ['hero', 'battle', 'enemies', 'enemy:ID', 'resident:ID', 'npc:ID', 'building:ID', 'home', 'gate', 'holy', 'survey の ID'],
   expect: ['heroVisible', 'alive', 'minEnemies', 'maxEnemyOverlap', 'events', 'deathAt', 'maxOffset', 'minHeight', 'allowStatic', 'unobstructed'],
 };

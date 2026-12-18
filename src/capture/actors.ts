@@ -49,6 +49,13 @@ export function stopFarmWork(g: Game) {
   }
 }
 
+/** 既存の住民を主人公にする場合だけ使う。役目で生活圏が決まる聖都や旅の途中の人は除く。 */
+export function canCast(g: Game, r: Resident): boolean {
+  const s = g.settlement(r.sid);
+  return !!s && !s.fallen && !s.holy && r.id !== g.heroRid && r.job !== 'knight' && r.age >= 15
+    && r.alive && r.hp > 0 && !r.hidden && !r.down && r.beast == null && !r.trip && !r.carrying && r.task?.kind !== 'haul';
+}
+
 export function moveResident(g: Game, r: Resident, x: number, y: number) {
   if (r.beast != null) throw new Error(`resident:${r.id} は人狼です。別の住民を選ぶか clearEnemies で人に戻してください。`);
   if (r.id === g.heroRid || r.job === 'knight' || !r.alive || r.down || r.trip || r.task?.kind === 'haul' || r.hidden) {

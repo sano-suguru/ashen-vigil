@@ -75,6 +75,22 @@ npm run -s capture -- compare --time 0.58 --angles 8 --expect '{"unobstructed":"
 npm run -s capture -- preview --event buildingBroken --before 0.7 --after 1.1 --expect '{"events":["buildingBroken","hit"]}'
 ```
 
+### 槍を持つ見張りを主人公にする
+
+[槍で垣越しに突く例](examples/spear.json) では、最初の世界で見張りの候補を調べ、`hero.residentId` に56を指定しました。主人公役は住民56に交代し、前の騎士は NPC になります。複数のシードや育成後の村を使うときは、同じ `seed`、`birth`、`grow` で配置前の世界を読み込み、`cast[].id` を選び直します。人物の交代で建物や敵の ID も変わることがあります。
+
+```bash
+npm run -s capture -- load --seed 12345
+npm run -s capture -- inspect --job watchman --limit 4
+npm run -s capture -- load tools/capture/examples/spear.json
+npm run -s capture -- inspect --target hero
+npm run -s capture -- find --event hit --seconds 1.5
+npm run -s capture -- inspect --target building:1228
+npm run -s capture -- preview --event hit --before 0.3 --after 1.1 --speed 0.5
+```
+
+`hero.weapon` が `spear` か、命中した時点で垣の `subject.hp` が最大値のままかを確認します。武器の種類は交代先の年齢・職業・装備で決まります。見張りでも剣を持つと剣が優先されます。
+
 ## 戦闘で倒れてから死亡するまでを追う
 
 50体の夜襲では、倒れた主人公が敵の群れに隠れることがあります。[last-duel.json](examples/last-duel.json) では初期体力を5にして屍騎士1体と戦います。死亡時刻は指定せず、敵の攻撃で倒れた後に死亡したかを調べます。
@@ -125,6 +141,7 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 ### 主人公 `hero`
 
 - `x,y` は絶対位置、`dx,dy` は基準点からのオフセット、`facing` は向きです。ワールド座標の +X が0度、+Y が90度です。
+- `residentId` は `inspect --job 職業` で探した既存の住民の ID です。プリセットを省くか、`open` または `siege` を使います。聖都と滅んだ集落を除き、成人の住民から選びます。主人公や騎士、倒れた人、旅や運搬の途中の人、変身中の人狼は選べません。
 - `offhand` は `torch` か `shield` です。`gear` は `{"sword":1,"shield":1,"armor":2}` のように武具の段階を指定します。剣と鎧は0〜2、盾は0〜1です。武器は生まれや武具に応じてゲーム側で決まります。
 - `hp` は1から本人の最大体力までです。`invincible` では各更新の前後で体力が維持され、`infiniteStamina` ではスタミナが補充されます。被弾判定やのけぞりは発生します。
 - `mode` は `idle`、`walk`、`guard`、`counter`、`fight`、`archer` から選びます。移動方向は `move:[1,0]` のように指定します。`guard` は構え続け、`counter` はパリィ成功直後に `fight` に切り替わります。盾を装備してください。`fight` は近い敵を追い、三連撃を狙って攻撃します。弓を引くには `preset: "archer"` で高い所に上がります。

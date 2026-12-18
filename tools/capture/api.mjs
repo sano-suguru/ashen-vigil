@@ -182,7 +182,7 @@ export class Studio {
       case 'cache':
         if (args.clear) await rt.call('clear');
         return { ...cacheInfo(args), villages: villages(args.clear), memory: await rt.call('info') };
-      case 'inspect': return rt.call('inspect', subset(args, 'target visible limit'));
+      case 'inspect': return rt.call('inspect', subset(args, 'target visible job limit'));
       case 'pause': return rt.call('pause');
       case 'resume': return rt.call('resume', args.seconds ?? 60, args.repeat, args.speed);
       case 'events': {

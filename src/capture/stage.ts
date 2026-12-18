@@ -16,7 +16,7 @@ import type { Settlement } from '../game/types';
 import * as Village from '../game/village';
 import * as Wx from '../game/weather';
 import * as Werewolf from '../game/werewolf';
-import { controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, stopFarmWork, wave } from './actors';
+import { canCast, controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, stopFarmWork, wave } from './actors';
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
@@ -183,6 +183,14 @@ function syncNav(g: Game) {
 }
 
 export function stage(g: Game, scene: Scene): StageState {
+  const id = scene.hero?.residentId;
+  if (id != null) {
+    const r = g.resident(id);
+    if (!r || !canCast(g, r)) throw new MissingSubject(`resident:${id} は主人公に選べません。撮影準備前の世界で inspect --job watchman などを使い、候補を確認してください。`);
+    Hero.unshelter(g);
+    Hero.possess(g, r);
+    g.pathWaits.delete(id);
+  }
   const s = g.settlement(scene.settlement ?? g.homeSid);
   if (!s) throw new MissingSubject(`集落 ${scene.settlement} が見つかりません。survey で集落を確認してください。`);
   const h = scene.hero;

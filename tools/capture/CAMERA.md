@@ -219,6 +219,7 @@ npm run -s capture -- compare --time 1.2 --frame 0.135 --angle 200 --variants '[
 ## 投影位置と遮蔽を確認する
 
 - `inspect` の `world` でシード・日・時刻・季節・天気を、`tick` と `time` でシーンの更新番号と経過秒数を確認します。最上位の `frame` はゲームの更新番号、`camera.frame` は画角です。`pose` は焦点と追従対象を含みます。世界の端でカメラ位置が制限されると `clamped` が true になります。
+- `inspect --job watchman --limit 4` の `cast` は、画面外も含めて現在の世界から選べる見張りの候補です。職業は `catalog` の `jobs`、交代の手順は [見張りの例](SCENES.md#槍を持つ見張りを主人公にする) を参照してください。
 - `inspect --visible --limit 6` で `actors` と `buildings` をそれぞれ最大6件取得します。デフォルトは12件、上限は200件です。主人公は `hero` に別途出力されます。`inspect --target building:1` のように単体を指定すると、画面外の対象も `subject` で確認できます。集団名や配列はカメラ専用です。
 - `screen.x,y` はピクセル座標、`u,v` は左上を基準にした画面幅・高さに対する比率です。`inFrame` は中心点が画面内にあるかを示します。`height` は画面上の身長、`edge` は体を含めた余白の推定値です。余白が負なら見切れるおそれがあります。
 - `heroVisible` と `visibleEnemies` は投影した中心点が画面内かどうかを基に判定されます。屋内の主人公、潜伏中や倒れた敵などは除外されます。生死は `hero.alive` で確認します。敵が建物や人物に重なっていても、画面内に投影されれば集計されます。

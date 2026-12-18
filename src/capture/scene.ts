@@ -38,6 +38,7 @@ interface Position {
   facing?: number;
 }
 interface Hero extends Position {
+  residentId?: number;
   offhand?: typeof sceneChoices.offhand[number];
   gear?: Partial<Gear>;
   hp?: number;
@@ -157,7 +158,7 @@ const position = { ...xy, dx: number(-WORLD_W, WORLD_W), dy: number(-WORLD_H, WO
 const move = list(number(-1, 1), 2, 2);
 const slot = (k: keyof Gear) => number(0, GEAR[k].length - 1, true);
 const hero = fields<Hero>({
-  ...position, mode, move, offhand: oneOf(sceneChoices.offhand), gear: fields<Gear>({ sword: slot('sword'), armor: slot('armor'), shield: slot('shield') }),
+  ...position, residentId: id, mode, move, offhand: oneOf(sceneChoices.offhand), gear: fields<Gear>({ sword: slot('sword'), armor: slot('armor'), shield: slot('shield') }),
   hp: number(1, 1e4), invincible: bool, infiniteStamina: bool, rest: number(0, 60), parryLead: number(0, 2),
 });
 const wave = fields<Wave>({
@@ -211,6 +212,9 @@ const scene = fields<Scene>({
   if (s.place && s.preset && s.preset !== 'open') throw new Error('place で主人公を配置するには preset に open を指定してください。');
   if (['choose', 'title', 'lapse'].includes(s.preset ?? '') && (s.actions?.length || s.hero || s.enemies || s.residents?.length)) {
     throw new Error(`${s.preset} では actions, hero, enemies, residents は使えません。`);
+  }
+  if (s.hero?.residentId != null && s.preset && !['open', 'siege'].includes(s.preset)) {
+    throw new Error('hero.residentId で住民を選ぶときは preset を省くか、open または siege を指定してください。');
   }
   if (s.preset === 'archer' && (s.hero?.x != null || s.hero?.dx != null || s.hero?.dy != null)) {
     throw new Error('archer は足場のある場所を選ぶため hero に座標を指定できません。settlement で集落を選んでください。');

@@ -12,9 +12,11 @@ import type { Camera } from '../render/camera';
 import type { Renderer } from '../render/renderer';
 import { angleIndex, ANGLE_STEPS, model, SQ } from '../render/stack';
 import { actor, actorPoint, type Actor } from './camera';
+import { canCast } from './actors';
+import { sceneChoices } from './scene';
 import { place, PLACE_ID } from './survey';
 
-export interface InspectOptions { target?: string; visible?: boolean; limit?: number }
+export interface InspectOptions { target?: string; visible?: boolean; job?: string; limit?: number }
 type Occluders = Pick<Renderer, 'paneHidden'>;
 const PARTS = ['head', 'torso', 'legs'] as const;
 type Blocker = { id: string; kind: ModelName; samples: number };
@@ -162,9 +164,10 @@ function subject(g: Game, cam: Camera, id: string, time: number, renderer?: Occl
 export function inspect(g: Game, cam: Camera, options: InspectOptions = {}, renderer?: Occluders, time = g.clock.t) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('inspect はオブジェクトで指定してください。');
   for (const k of Object.keys(options)) {
-    if (!['target', 'visible', 'limit'].includes(k)) throw new Error(`inspect.${k} は使えません。`);
+    if (!['target', 'visible', 'job', 'limit'].includes(k)) throw new Error(`inspect.${k} は使えません。`);
   }
-  const { target, visible, limit = 12 } = options;
+  const { target, visible, job, limit = 12 } = options;
+  if (job !== undefined && !sceneChoices.jobs.includes(job)) throw new Error(`inspect.job は ${sceneChoices.jobs.join(' / ')} から選んでください。`);
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error('inspect.limit は 1〜200 の整数で指定してください。');
   if (visible !== undefined && typeof visible !== 'boolean') throw new Error('inspect.visible は true か false で指定してください。');
   if (target !== undefined && (typeof target !== 'string' || !target)) throw new Error('inspect.target は ID で指定してください。');
@@ -195,6 +198,8 @@ export function inspect(g: Game, cam: Camera, options: InspectOptions = {}, rend
     },
     subject: target && target !== 'hero' ? subject(g, cam, target, time, renderer) : undefined,
     actors: visible ? [...enemies, ...residents].slice(0, limit).map(a => person(g, cam, a, time, renderer)) : undefined,
+    cast: job ? g.residents.filter(r => r.job === job && canCast(g, r)).slice(0, limit)
+      .map(r => ({ id: r.id, sid: r.sid, job: r.job, name: r.name, age: Math.floor(r.age), x: round(r.x), y: round(r.y) })) : undefined,
     buildings: visible ? buildings.slice(0, limit).map(b => buildingInfo(cam, b)) : undefined,
   };
 }
