@@ -4,6 +4,7 @@
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
+import { Heap } from '../core/heap';
 import { Rng, RowNoise, RowFbm, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_, footBox as footBox_ } from '../game/footprint';
@@ -333,49 +334,6 @@ function nearLinks(st: readonly { x: number; y: number }[]): Set<number> {
   return links;
 }
 
-/** 道の道筋の最小ヒープ。道ごとに作り直さず、配列を使い回す（道を引くたびに伸びる配列を作り直すと、世界の生成のガベージの多くを占めた）。 */
-class RoadHeap {
-  private k = new Int32Array(1024);
-  private p = new Float64Array(1024);
-  size = 0;
-  clear(): void { this.size = 0; }
-  push(key: number, pri: number): void {
-    if (this.size === this.k.length) {
-      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
-      k.set(this.k); p.set(this.p);
-      this.k = k; this.p = p;
-    }
-    const k = this.k, p = this.p;
-    let i = this.size++;
-    while (i > 0) {
-      const j = (i - 1) >> 1;
-      if (p[j] <= pri) break;
-      k[i] = k[j]; p[i] = p[j];
-      i = j;
-    }
-    k[i] = key; p[i] = pri;
-  }
-  pop(): number {
-    const k = this.k, p = this.p;
-    const n = --this.size;
-    const top = k[0], lk = k[n], lp = p[n];
-    if (n > 0) {
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1, r = l + 1;
-        let m = -1, mp = lp;
-        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
-        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
-        if (m < 0) break;
-        k[i] = k[m]; p[i] = p[m];
-        i = m;
-      }
-      k[i] = lk; p[i] = lp;
-    }
-    return top;
-  }
-}
-
 /** マスの階段の道筋を、角を落として等間隔に取り直す（両端はそのまま）。 */
 function smoothPath(pts: { x: number; y: number }[], iters: number): { x: number; y: number }[] {
   let p = pts;
@@ -475,7 +433,7 @@ export class World {
   /** 崩れた大橋の、浄化すると渡れる所（真ん中・橋の向き・半分の長さ）。 */
   brokenBridge: { x: number; y: number; ang: number; half: number; siteId: number } | null = null;
   /** 道筋を探す作業の配列（道を引く間だけ持つ。roadPath）。 */
-  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: RoadHeap } | null = null;
+  private roadBuf: { g: Float32Array; from: Int32Array; seen: Uint32Array; stamp: number; heap: Heap } | null = null;
   /** 生成した時点の物・場所・瓦礫の数（それより後ろは集落の陥落などで増えた物）。 */
   readonly genPropCount!: number;
   readonly genSiteCount!: number;
@@ -2393,7 +2351,7 @@ export class World {
     const s = at(sx, sy), t = at(tx, ty);
     // 道ごとに世界じゅうの大きさの配列を作り直さない（広い世界では道の数も増える）。seen[k] が今の道の番号なら g・from は今の道の値、
     // その次の番号なら閉じたマス。それより小さければまだ訪問していない（g は無限、from は -1）。
-    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new RoadHeap() });
+    const buf = (this.roadBuf ??= { g: new Float32Array(N), from: new Int32Array(N), seen: new Uint32Array(N), stamp: 0, heap: new Heap() });
     const open = (buf.stamp += 2) - 1, shut = open + 1, g = buf.g, from = buf.from, seen = buf.seen;
     const gOf = (k: number) => (seen[k] >= open ? g[k] : Infinity);
     const heap = buf.heap;

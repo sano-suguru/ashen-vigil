@@ -1,6 +1,7 @@
 // 水の流れ（設計書 §48）：水の抜ける辺 → 低い所を満たす流れ → 集まる水の量 → 川と湖 → 水辺までの距離の表。
 // 川は高さの粗いマス（terrain.ts の TCELL）の上で、水の抜ける辺から高い所へ向かって低い順に満たしていき（priority-flood）、
 // 各マスの水が流れ込む先を決める。その流れに沿って雨を集め、集まった量の多いマスを川にする。抜け道のない窪みは湖になる。
+import { Heap } from '../core/heap';
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
@@ -100,49 +101,6 @@ export function pointAt(edge: Outlet['edge'], a: number, d: number): { x: number
     case 1: return { x: WORLD_W - d, y: a };
     case 2: return { x: a, y: WORLD_H - d };
     default: return { x: d, y: a };
-  }
-}
-
-/** 最小ヒープ（優先度の低い順）。 */
-class Heap {
-  private k = new Int32Array(4096);
-  private p = new Float64Array(4096);
-  size = 0;
-  push(key: number, pri: number): void {
-    if (this.size === this.k.length) {
-      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
-      k.set(this.k); p.set(this.p);
-      this.k = k; this.p = p;
-    }
-    const k = this.k, p = this.p;
-    let i = this.size++;
-    while (i > 0) {
-      const j = (i - 1) >> 1;
-      if (p[j] <= pri) break;
-      k[i] = k[j]; p[i] = p[j];
-      i = j;
-    }
-    k[i] = key; p[i] = pri;
-  }
-  pop(): number {
-    const k = this.k, p = this.p;
-    const top = k[0];
-    const n = --this.size;
-    if (n > 0) {
-      const lk = k[n], lp = p[n];
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1, r = l + 1;
-        let m = -1, mp = lp;
-        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
-        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
-        if (m < 0) break;
-        k[i] = k[m]; p[i] = p[m];
-        i = m;
-      }
-      k[i] = lk; p[i] = lp;
-    }
-    return top;
   }
 }
 
