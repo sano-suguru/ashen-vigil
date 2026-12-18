@@ -54,8 +54,8 @@ function blocked(cam: Camera, screen: Point, half: number, kind: ModelName, vari
   return hit(-half * 0.7) + hit(0) + hit(half * 0.7);
 }
 
-function actorScreen(g: Game, cam: Camera, a: Actor, time: number, renderer?: Occluders) {
-  const p = actorPoint(g, a, time), s = project(cam, p);
+function actorScreen(g: Game, cam: Camera, p: ReturnType<typeof actorPoint>, renderer?: Occluders) {
+  const s = project(cam, p);
   let occlusion = 'unknown';
   let blocker: Blocker | undefined;
   if (s.inFrame) {
@@ -82,21 +82,31 @@ function inFrame(cam: Camera, p: Point) {
 /** 探索と検証では住民や建物の一覧を省き、主人公の投影位置と画面内の敵の数を取得する。 */
 export function measure(g: Game, cam: Camera, renderer?: Occluders, time = g.clock.t) {
   const k = g.body;
-  const screen = actorScreen(g, cam, k, time, renderer);
+  const center = actorPoint(g, k, time);
+  const screen = actorScreen(g, cam, center, renderer);
   const present = !k.dead || k.action === 'down' || (g.lifeOver && g.corpses.some(c => c.rid === k.rid));
   const heroVisible = !!present && !g.flowing?.between && k.inside == null && screen.inFrame && screen.occlusion !== 'terrain';
-  let visibleEnemies = 0;
+  const front = cam.screenDirToWorld(0, 1);
+  let visibleEnemies = 0, enemyOverlap = 0;
   if (!g.flowing?.between) {
-    for (const u of g.undead) if (potentialEnemy(u) && inFrame(cam, actorPoint(g, u, time))) visibleEnemies++;
+    for (const u of g.undead) {
+      if (!potentialEnemy(u)) continue;
+      const p = actorPoint(g, u, time), q = cam.toScreen(p.x, p.y, p.z);
+      if (q.x < 0 || q.x >= cam.w || q.y < 0 || q.y >= cam.h) continue;
+      visibleEnemies++;
+      // 主人公の中心に手前の敵の胴体が重なるかを推定する。姿勢や武器の形は考慮しない。
+      if (heroVisible && (p.x - center.x) * front.x + (p.y - center.y) * front.y > 0 &&
+          Math.abs(q.x - screen.x) <= 6 * cam.zoom && Math.abs(q.y - screen.y) <= p.half * 0.85 * cam.zoom) enemyOverlap++;
+    }
   }
   return {
-    heroVisible, visibleEnemies, hero: { alive: !g.body.dead && !g.lifeOver, screen },
+    heroVisible, visibleEnemies, enemyOverlap, hero: { alive: !g.body.dead && !g.lifeOver, screen },
     camera: { x: round(cam.x), y: round(cam.y), angle: angle(cam.angle), frame: cam.frame, zoom: round(cam.zoom) },
   };
 }
 
 function person(g: Game, cam: Camera, a: Actor, time: number, renderer?: Occluders) {
-  const p = { x: round(a.x), y: round(a.y), hp: round(a.hp), screen: actorScreen(g, cam, a, time, renderer) };
+  const p = { x: round(a.x), y: round(a.y), hp: round(a.hp), screen: actorScreen(g, cam, actorPoint(g, a, time), renderer) };
   if ('kind' in a) return {
     ...p, id: `enemy:${a.id}`, kind: a.kind, alive: a.hp > 0 && a.deadT <= 0, facing: angle(a.heading),
     action: a.deadT > 0 ? 'dead' : a.rising ? 'rising' : a.staggerT > 0 ? 'stagger' : a.winding ? 'attack' : a.moving ? 'walk' : 'idle',
@@ -156,6 +166,7 @@ export function inspect(g: Game, cam: Camera, options: InspectOptions = {}, rend
   const warnings: string[] = [];
   if (target === 'hero' && !m.heroVisible) warnings.push('主人公を画面内で確認できません。位置・生死・屋内・地形の遮りを確認してください。');
   if (m.heroVisible) {
+    if (m.enemyOverlap) warnings.push(`手前の敵${m.enemyOverlap}体が主人公の中心に重なっている可能性があります。`);
     if (hero.screen.edge < 0.025) warnings.push('主人公の体が画面の端に近く、見切れるおそれがあります。');
     if (hero.screen.occlusion === 'possible') warnings.push('主人公が木か建物、柵などに隠れている可能性があります。画像を確認してください。');
   }

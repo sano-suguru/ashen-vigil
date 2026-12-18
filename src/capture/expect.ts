@@ -4,6 +4,7 @@ export interface Expect {
   heroVisible?: boolean;
   alive?: boolean;
   minEnemies?: number;
+  maxEnemyOverlap?: number;
   events?: string[];
   deathAt?: number;
   maxOffset?: number;
@@ -20,8 +21,8 @@ export function validateExpect(value: unknown): asserts value is Expect {
       case 'heroVisible': case 'alive': case 'allowStatic': case 'unobstructed':
         if (typeof v !== 'boolean') throw new Error(`expect.${key} は true または false で指定してください`);
         break;
-      case 'minEnemies': case 'deathAt': case 'minHeight': case 'maxOffset':
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (key === 'minEnemies' && !Number.isInteger(v))
+      case 'minEnemies': case 'maxEnemyOverlap': case 'deathAt': case 'minHeight': case 'maxOffset':
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || ((key === 'minEnemies' || key === 'maxEnemyOverlap') && !Number.isInteger(v))
             || ((key === 'maxOffset' || key === 'minHeight') && v > 1)) {
           throw new Error(`expect.${key} の範囲を確認してください（人数は 0 以上の整数、時刻は秒、位置と高さは 0〜1）`);
         }

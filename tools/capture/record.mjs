@@ -36,10 +36,14 @@ function encoder(path, { width, height, format, fps, crf }, preview, signal) {
   };
 }
 
-// analyze と撮影直後のレポートで、先頭フレームより前と最終フレームより後のイベントを別々に集計する。
-export function eventCounts(take) {
+// analyze でフレームを間引く前に集計する。重なる敵が最も多いフレームは sheet --ids ID@index で確認できる。
+export function takeStats(take) {
+  let overlapPeak;
+  for (const { index, tick, enemyOverlap } of take.frames) {
+    if (enemyOverlap > (overlapPeak?.count ?? 0)) overlapPeak = { index, tick, count: enemyOverlap };
+  }
   return {
-    counts: summarize(take.events),
+    counts: summarize(take.events), overlapPeak,
     beforeFirstFrame: take.leadEvents && summarize(take.leadEvents),
     afterLastFrame: take.tailEvents && summarize(take.tailEvents),
   };
@@ -54,7 +58,7 @@ export function summary(take, cacheHit = false) {
     success: validation.ok, id, scene: recipe.scene.name, kind, cacheHit, count: frames.length, size: [width, height],
     fps: movie ? fps : undefined, duration: movie ? frames.length / fps : undefined,
     times: samples.map(f => f.time), visibleEnemies: samples.map(f => f.visibleEnemies), heroVisible: samples.map(f => f.heroVisible),
-    ...eventCounts(take), digest: take.digest, validation, output: join(dir, take.files[0].name),
+    ...takeStats(take), digest: take.digest, validation, output: join(dir, take.files[0].name),
     sheet: take.sheet ? join(dir, take.sheet) : undefined, manifest: join(dir, 'manifest.json'),
     timing: cacheHit ? undefined : take.timing,
   };

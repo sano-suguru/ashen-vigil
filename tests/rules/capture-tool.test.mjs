@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { newGame } from '../helpers/game';
+import { validateExpect } from '../../src/capture/expect';
+import { takeStats } from '../../tools/capture/record.mjs';
 import { Timeline } from '../../src/capture/timeline';
 import { PixelPipe } from '../../tools/capture/pixels.mjs';
 import { benchmark } from '../../tools/capture/benchmark.mjs';
@@ -471,6 +473,25 @@ describe('画面と映像の検査', () => {
     expect(result.errors.join()).toMatch(/静止/);
     expect(result.warnings.join()).toMatch(/カメラ/);
     expect(evaluate({ ...base, frames, expect: { allowStatic: true } }, stats).ok).toBe(true);
+  });
+
+  it('手前の敵が主人公と重なるフレームは警告し、上限を指定した場合だけ除外する', () => {
+    validateExpect({ maxEnemyOverlap: 0 });
+    for (const n of [-1, 0.5, true, '3']) expect(() => validateExpect({ maxEnemyOverlap: n })).toThrow(/maxEnemyOverlap/);
+    const shot = { ...base, frames: [{ ...frame, enemyOverlap: 2 }] };
+    expect(evaluate(shot, [stat]).ok).toBe(true);
+    expect(evaluate(shot, [stat]).warnings.join()).toMatch(/手前の敵/);
+    expect(evaluate({ ...shot, expect: { maxEnemyOverlap: 1 } }, [stat]).ok).toBe(false);
+    expect(evaluate({ ...shot, expect: { maxEnemyOverlap: 2 } }, [stat]).ok).toBe(true);
+    expect(evaluate({ ...base, expect: { maxEnemyOverlap: 0 } }, [stat]).ok).toBe(false);
+    const hidden = { ...frame, heroVisible: false, enemyOverlap: 0 };
+    expect(evaluate({ ...base, frames: [hidden], expect: { maxEnemyOverlap: 0 } }, [stat]).ok).toBe(false);
+  });
+
+  it('途中のフレームが省略されても、重なりが最大の最初のフレームを確認できる', () => {
+    const frames = [0, 2, 3, 3, 0].map((enemyOverlap, index) => ({ ...frame, index, tick: 12 + index * 4, enemyOverlap }));
+    expect(takeStats({ ...base, frames }).overlapPeak).toEqual({ index: 2, tick: 20, count: 3 });
+    expect(takeStats({ ...base, frames: [frame, frames[0]] }).overlapPeak).toBeUndefined();
   });
 
   it('候補ごとに遮蔽と画面外を判定する。一枚でも採用できれば全体は成功', () => {

@@ -62,9 +62,9 @@ test('全面を覆う題字の背後の人物・建物は画面内に数えな�
   vi.stubGlobal('getComputedStyle', () => ({ visibility: 'hidden' }));
   vi.stubGlobal('document', { querySelector: () => null });
   page.load({ name: 'title', duration: 1, preset: 'title', camera: { target: 'hero' } });
-  expect(page.inspect({ visible: true })).toMatchObject({ heroVisible: false, visibleEnemies: 0,
+  expect(page.inspect({ visible: true })).toMatchObject({ heroVisible: false, visibleEnemies: 0, enemyOverlap: 0,
     visibleResidents: 0, visibleBuildings: 0, actors: [], buildings: [] });
-  expect(page.frame(30, 'page').meta).toMatchObject({ heroVisible: false, visibleEnemies: 0 });
+  expect(page.frame(30, 'page').meta).toMatchObject({ heroVisible: false, visibleEnemies: 0, enemyOverlap: 0 });
   expect(page.seek(42, { peak: true }).peak?.count).toBe(0);
 });
 

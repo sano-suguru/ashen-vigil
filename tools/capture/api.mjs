@@ -6,7 +6,7 @@ import { villages } from './villages.mjs';
 import { cacheInfo, hash, history, json, merge, prune, readTake, saveFile, sceneOf, scenes, selected, sourceVersion, writeJson } from './files.mjs';
 import { bookmark, checkEvent, compare, find, loadVariant, locate, search, survey, visit } from './explore.mjs';
 import { HZ, matchEvents, options, range, schedule, ticks } from './plan.mjs';
-import { eventCounts, record } from './record.mjs';
+import { record, takeStats } from './record.mjs';
 import { verify } from './verify.mjs';
 import { makeSheet } from './sheet.mjs';
 
@@ -125,7 +125,7 @@ export async function metadata(args, signal) {
       const take = readTake(args.id);
       if (!take.frames?.length) throw new Error('画像または動画の ID を指定してください');
       const sample = take.frames.filter((_, i) => i % Math.max(1, Math.ceil(take.frames.length / (args.limit ?? 4))) === 0);
-      return { id: take.id, recipe: take.recipe, output: take.output, ...eventCounts(take), frames: sample,
+      return { id: take.id, recipe: take.recipe, output: take.output, ...takeStats(take), frames: sample,
         validation: take.validation, manifest: join(take.dir, 'manifest.json') };
     }
   }

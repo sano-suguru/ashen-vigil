@@ -230,18 +230,18 @@ export async function compare(rt, args, places) {
   }
   const stats = await inspectMedia(take, rt.signal);
   for (const [i, c] of take.candidates.entries()) {
-    const { heroVisible, visibleEnemies, camera } = take.frames[i];
-    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible alive minEnemies maxOffset minHeight unobstructed'), ...args.expect };
+    const { heroVisible, visibleEnemies, camera, enemyOverlap } = take.frames[i];
+    const expect = { ...subset(c.place ? {} : c.recipe.scene.expect ?? {}, 'heroVisible alive minEnemies maxEnemyOverlap maxOffset minHeight unobstructed'), ...args.expect };
     if (args.event) expect.events = [...new Set([...(expect.events ?? []), args.event])];
-    Object.assign(c, { expect, heroVisible, visibleEnemies, angle: camera.angle, height: camera.frame, brightness: stats[i].mean });
+    Object.assign(c, { expect, heroVisible, visibleEnemies, enemyOverlap, angle: camera.angle, height: camera.frame, brightness: stats[i].mean });
   }
   take.validation = evaluateComparison(take, stats);
   take.timing.totalMs = performance.now() - start;
   finishTake(take);
   return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === take.frames[0].tick) ? take.frames[0].time : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
     manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved, omitted: take.omitted,
-    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, validation, recipe: r }) =>
-      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, light: r.scene.light, weather: r.scene.weather,
+    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, validation, recipe: r }) =>
+      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, light: r.scene.light, weather: r.scene.weather,
         ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };
 }
 

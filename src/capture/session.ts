@@ -208,7 +208,7 @@ export class Session {
     const info = inspect(game, this.renderer.cam, options, this.renderer, state.tick / HZ);
     if (scene.preset === 'title') {
       info.heroVisible = false;
-      info.visibleEnemies = info.visibleResidents = info.visibleBuildings = 0;
+      info.enemyOverlap = info.visibleEnemies = info.visibleResidents = info.visibleBuildings = 0;
       info.actors = info.actors && [];
       info.buildings = info.buildings && [];
       info.warnings = ['題字で画面が覆われます。背後のゲームの座標は投影の参考値です'];
@@ -376,7 +376,7 @@ export class Session {
     const info = measure(game, renderer.cam, renderer, tick / HZ);
     if (scene.preset === 'title') {
       info.heroVisible = false;
-      info.visibleEnemies = 0;
+      info.enemyOverlap = info.visibleEnemies = 0;
     }
     // タイトルが画面全体を覆うフレームでは背景の描画を省く。
     const result = scene.preset === 'title' && format === 'page'

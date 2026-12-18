@@ -238,6 +238,25 @@ describe('撮影場所と人物の下見', () => {
     }
   });
 
+  test('主人公に重なる手前の敵を推定する。奥の敵は数えず、カメラの向きで判定を変える', () => {
+    const g = scene(), cam = camera();
+    cam.ground = () => 0;
+    const { x, y } = g.body;
+    g.spawnUndead('zombie', x, y + 11, -1);
+    g.spawnUndead('skeleton', x, y - 11, -1);
+    g.spawnUndead('zombie', x, y + 8, -1).hp = 0;
+    for (const height of [360, 1080]) {
+      cam.h = height;
+      cam.w = height * 16 / 9;
+      applyCamera(g, cam, { target: 'hero', angle: 0 }, 0);
+      const front = inspect(g, cam, { target: 'hero' });
+      expect(front).toMatchObject({ heroVisible: true, visibleEnemies: 2, enemyOverlap: 1 });
+      expect(front.warnings.join()).toMatch(/手前の敵/);
+      applyCamera(g, cam, { target: 'hero', angle: 90 }, 0);
+      expect(measure(g, cam).enemyOverlap).toBe(0);
+    }
+  });
+
   test('画面の外・倒した敵・家の中の主人公を数えない。詳細の件数は制限できる', () => {
     const g = scene(), cam = camera();
     const u = g.spawnUndead('skeleton', g.body.x + 20, g.body.y, -1);

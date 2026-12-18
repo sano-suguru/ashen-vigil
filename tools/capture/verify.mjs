@@ -120,6 +120,11 @@ export function evaluate(take, stats) {
       const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
       (expect.unobstructed ? error : warn)('主人公の手前に建物か木、柵などがある可能性があります' + detail);
     }
+    if (f.heroVisible && f.enemyOverlap > 0) warn('手前の敵が主人公の中心に重なっている可能性があります。画像を確認してください');
+    if (expect.maxEnemyOverlap != null) {
+      if (!f.heroVisible || f.enemyOverlap == null) error('主人公と敵の重なりを調べられません。主人公が画面に入る構図で撮り直してください');
+      else if (f.enemyOverlap > expect.maxEnemyOverlap) error(`主人公に重なる手前の敵が推定${expect.maxEnemyOverlap}体を超えます。角度を変えてください`);
+    }
     if (expect.unobstructed && !f.heroVisible) error('主人公が画面外にいます');
     if (expect.heroVisible != null && expect.heroVisible !== f.heroVisible) error('主人公の投影位置が期待と違います。target や frame を確認してください');
     if (expect.alive != null && f.hero.alive !== expect.alive) error('主人公の生死が期待と違います');
