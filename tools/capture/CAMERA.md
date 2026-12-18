@@ -60,6 +60,7 @@ npm run -s capture -- load --seed 12345
 npm run -s capture -- survey --kind bridge --material stone --limit 4 --thumbnails --light noon
 npm run -s capture -- survey --kind village --min-buildings 8 --limit 5
 npm run -s capture -- survey --kind house --limit 3 --thumbnails --light noon
+npm run -s capture -- survey --kind chapel --limit 12 --thumbnails --light noon
 npm run -s capture -- survey --kind remnant --limit 4 --thumbnails --light noon
 npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnails --light noon
 npm run -s capture -- load hedge
@@ -81,6 +82,7 @@ npm run -s capture -- inspect --target built:yard
 | `special`、`origin`、`horde` | 特別な場所、穢れの源、現在の敵が密集している場所 |
 
 - `capture catalog` の `places` で、建物を含む全種類を確認できます。種類を省略すると、建物からは大聖堂・集落の墓地・柵と石壁の門・残骸だけが候補に入ります。村は建物の多い順、橋と街道は野の穢れが濃い順、群れは敵の多い順です。
+- `survey --kind chapel` と `inspect --target building:番号` の `name`、`tier`、`model` で祈りの場（1・`shrine`）、木の礼拝堂（2・`woodchapel`）、石の聖堂（3・`chapel`）を見分けます。建て替え中は `inspect` の `subject.upgrade` に次の格と進捗が表示されます。村の発展段階は `survey --kind village` の `stage` です。
 - 建設中や壊れた建物も候補に入ります。`inspect --target building:番号` で `subject.progress` と `subject.broken` を確認します。垣があれば、`survey --kind hedge` の `places[].houseId` と `inspect` の `subject.houseId` で対応する家の番号が分かります。`building:家の番号` をカメラの被写体に使えます。
 - `--limit` はシードごとの件数で1〜200です。デフォルトは20、サムネイル付きでは8です。`--offset` で先頭から指定件数をスキップできます。`--seeds` は20個まで、比較画像は全シード合計64枚までです。別のシードや複数のシードを指定したときはシーンの開始時点が検索対象です。
 - `places[]` で `seed`、`id`、`name`、座標 `x,y`、広さの目安 `r`、地形 `biome`、野の穢れ `wild` を確認します。集落には `sid`、発展段階 `stage`（1〜4、滅亡は0）、`stageName` も含まれます。

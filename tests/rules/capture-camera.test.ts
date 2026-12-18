@@ -7,7 +7,8 @@ import { inspect, measure, subjectView } from '../../src/capture/inspect';
 import { PLACE_KINDS, place, survey } from '../../src/capture/survey';
 import { BUILD_DEFS } from '../../src/game/buildings';
 import { hedgeSpot } from '../../src/game/hedge';
-import { campOf, newGame } from '../helpers/game';
+import { chapelOf } from '../../src/game/settlement';
+import { campOf, fencedOf, newGame } from '../helpers/game';
 
 function camera(height = 360) {
   const cam = new Camera();
@@ -188,6 +189,21 @@ describe('撮影場所と人物の下見', () => {
     expect(() => survey(g, { limit: -1 })).toThrow(/survey.limit/);
     expect(() => survey(g, { ...{ angle: 5 }, limit: 1 })).toThrow(/survey.angle/);
     expect(() => place(g, 'bridge:999999')).toThrow(/survey/);
+  });
+
+  test('同じ種類の聖堂でも村ごとの格と描画モデルが下見と被写体の情報に表示される', () => {
+    const g = scene(), cam = camera();
+    const places = survey(g, { kind: 'chapel', limit: 200 });
+    for (const [village, tier, name, model] of [
+      [campOf(g), 1, '祈りの場', 'shrine'],
+      [fencedOf(g), 2, '木の礼拝堂', 'woodchapel'],
+      [g.home, 3, '聖堂', 'chapel'],
+    ] as const) {
+      const id = `building:${chapelOf(g, village)!.id}`;
+      const data = { id, kind: 'chapel', tier, model };
+      expect(places).toContainEqual(expect.objectContaining({ ...data, name: `${village.name}の${name}` }));
+      expect(inspect(g, cam, { target: id }).subject).toMatchObject({ ...data, name });
+    }
   });
 
   test('建物の種類を指定して垣を探し、対応する家と一緒に撮れる', () => {

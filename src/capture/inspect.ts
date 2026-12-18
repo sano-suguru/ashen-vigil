@@ -1,6 +1,7 @@
 // 中心点が画面内に投影されても、姿勢や手前の物体、暗さで被写体が見えない場合がある。
 import { EMERGE_ENDS } from '../art/kinds';
 import type { ModelName } from '../art/models';
+import { nameOf } from '../game/buildings';
 import { PROWLING } from '../game/constants';
 import type { Game } from '../game/game';
 import { heroOf, weaponOf } from '../game/hero';
@@ -14,7 +15,7 @@ import { angleIndex, ANGLE_STEPS, model, SQ } from '../render/stack';
 import { actor, actorPoint, type Actor } from './camera';
 import { canCast } from './actors';
 import { sceneChoices } from './scene';
-import { BUILT, place, PLACE_ID, sceneBuilding } from './survey';
+import { BUILT, buildingAppearance, place, PLACE_ID, sceneBuilding } from './survey';
 
 export interface InspectOptions { target?: string; visible?: boolean; job?: string; limit?: number }
 type Occluders = Pick<Renderer, 'paneHidden'>;
@@ -179,6 +180,7 @@ function heroInfo(g: Game) {
 function buildingInfo(cam: Camera, b: Building) {
   return {
     id: `building:${b.id}`, kind: b.type, sid: b.sid, houseId: b.house, x: round(b.x), y: round(b.y), hp: round(b.hp), maxHp: b.maxHp,
+    name: nameOf(b), ...buildingAppearance(b), upgrade: b.upgrade && { ...b.upgrade },
     progress: round(b.progress), broken: b.broken, open: b.open, left: b.left && { ...b.left }, screen: project(cam, b),
   };
 }

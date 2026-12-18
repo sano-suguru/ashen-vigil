@@ -1,9 +1,9 @@
 // 候補の並び順に依存しない場所 ID を発行し、カメラとシーンの設定で再利用する。
-import { BUILD_DEFS, isGate, isRemnant, isStanding } from '../game/buildings';
+import { BUILD_DEFS, chapelTier, isGate, isRemnant, isStanding, modelOf, nameOf } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
 import { famishedSite, plagueSite, lordName } from '../game/expedition';
-import type { BuildingType, Site } from '../game/types';
+import type { Building, BuildingType, Site } from '../game/types';
 import { miasma } from '../game/miasma';
 import { reachR } from '../game/ring';
 import { tier } from '../game/village';
@@ -54,6 +54,8 @@ interface Landmark extends Point {
   /** 集落の発展段階を 1〜4 で表す。廃村は 0 とする。 */
   stage?: number;
   stageName?: string;
+  model?: ReturnType<typeof modelOf>;
+  tier?: number;
   trees?: number;
 }
 export interface Place extends Landmark {
@@ -166,6 +168,12 @@ function settlements(g: Game, kind: 'village' | 'holy' | 'ruin'): Landmark[] {
   });
 }
 
+/** 建物の種類が同じでも、聖堂の格で名前と描画モデルが変わる。 */
+export function buildingAppearance(b: Building) {
+  const tier = b.type === 'chapel' ? chapelTier(b) : b.type === 'smithy' ? b.tier ?? 1 : undefined;
+  return { model: modelOf(b), tier };
+}
+
 function landmarks(g: Game, kind: Kind): Landmark[] {
   const w = g.world;
   if (kind === 'gate' || kind === 'remnant' || Object.hasOwn(BUILD_DEFS, kind)) {
@@ -174,7 +182,7 @@ function landmarks(g: Game, kind: Kind): Landmark[] {
       if (kind === 'remnant') return isRemnant(b.type);
       return b.type === kind;
     }).map(b => ({
-      kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${BUILD_DEFS[b.type].name}`,
+      kind, id: `building:${b.id}`, name: `${g.settlement(b.sid)?.name ?? ''}の${nameOf(b)}`, ...buildingAppearance(b),
       x: b.x, y: b.y, sid: b.sid, houseId: b.house, r: Math.ceil(Math.hypot(b.w, b.d) / 2),
     }));
   }
