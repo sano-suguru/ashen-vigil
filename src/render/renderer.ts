@@ -4414,9 +4414,9 @@ export class Renderer {
       }
     }
     if (plague && !dead && (u.slamT ?? 0) > 0 && u.slamX != null && u.slamY != null) {
-      // のしかかる予兆：落ちる所に、黒い影が濃く広がっていく。
+      // のしかかる予兆：落ちる所に、暗い赤の広がりが満ちていく（黒い影は夜の暗い地面に溶けて見えなかった。主のなぎ払いの予兆と同じ色）。
       const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), c = this.cam.toScreen(u.slamX, u.slamY), zz = this.cam.zoom;
-      this.ctx.fillStyle = `rgba(20,12,16,${0.2 + 0.4 * p})`;
+      this.ctx.fillStyle = `rgba(150,40,30,${0.14 + 0.3 * p})`;
       this.ctx.beginPath();
       this.ctx.ellipse(c.x, c.y, PLAGUE.slamR * (0.4 + 0.6 * p) * zz, PLAGUE.slamR * (0.4 + 0.6 * p) * 0.5 * zz);
       this.ctx.fill();
