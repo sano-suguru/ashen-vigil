@@ -58,8 +58,10 @@ function bodyBox(model: ModelName, v: number): [number, number, number, number, 
  */
 export function modelTable(): Record<string, ModelRow> {
   const out: Record<string, ModelRow> = {};
-  for (const [type, def] of Object.entries(BUILD_DEFS)) {
-    const name = def.model;
+  // 聖堂の格ごとのモデル（祈りの場・木の礼拝堂）は、聖堂と同じ建物の型で描き分ける（buildings.ts の modelOf）。
+  const sources: [string, ModelName][] = [...Object.entries(BUILD_DEFS).map(([t, d]) => [t, d.model] as [string, ModelName]), ['chapel', 'shrine'], ['chapel', 'woodchapel']];
+  for (const [type, name] of sources) {
+    const def = BUILD_DEFS[type as BuildingType];
     if (out[name]) continue;
     const m = buildModel(name, 0);
     const row: ModelRow = { size: [m.w, m.d] };

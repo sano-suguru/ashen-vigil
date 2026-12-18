@@ -7,11 +7,11 @@ import type { Game } from './game';
 import type { Building, Settlement, Corpse, GearSlot, Resident, Site } from './types';
 import { dist } from '../core/math';
 import { seasonOf } from './time';
-import { BUILD_DEFS, isStanding } from './buildings';
+import { BUILD_DEFS, isStanding, isHall, nameOf } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
 import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge, smithy } from './expedition';
-import { chapelOf, chapelStanding, settlementAt, ringBell } from './settlement';
+import { chapelOf, chapelStanding, hallOf, settlementAt, ringBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -201,7 +201,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (b.progress >= 1) {
       Residents.completed(g, b, r);
       Hero.mark(g, 'built');
-      first(g, r, 'build', `初めて、自分の手で${BUILD_DEFS[b.type].name}を建てた。`);
+      first(g, r, 'build', `初めて、自分の手で${nameOf(b)}を建てた。`);
     }
   } else {
     const c = repairCost(b), res = repairRes(b);
@@ -409,6 +409,7 @@ export function bellBlocker(g: Game, s: Settlement): string | null {
   if (!r) return '';
   if (r.job !== 'bellringer') return '鐘つきでなければ鳴らさない';
   if (s.belledDay === g.clock.day) return '今日はもう鳴らした';
+  if (!hallOf(g, s)) return chapelOf(g, s) && !isHall(chapelOf(g, s)!) ? '祈りの場には鐘がない' : '鐘楼が壊れている';
   return null;
 }
 
@@ -437,6 +438,8 @@ export function swearBlocker(g: Game, s: Settlement): string | null {
   const r = hero(g);
   if (!r) return '';
   if (Oath.isKnight(r) && r.sid === s.id) return 'すでにこの聖堂に誓っている';
+  const ch = chapelOf(g, s);
+  if (ch && !isHall(ch)) return '祈りの場では誓いを立てられない（木の礼拝堂が建ってから）';
   if (s.fallen || !chapelStanding(g, s)) return '聖堂が壊れている';
   const why = Oath.swearerBlocker(g, r);
   if (why) return why;

@@ -288,6 +288,14 @@ export function fieldSpot(g: Game, s: Settlement, r = 520): { x: number; y: numb
   return standSpot(g, s.x, s.y, r, (x, y) => !Places.settlementAt(g, x, y, 60)) ?? { x: s.x + r, y: s.y };
 }
 
+/**
+ * 歩けるマスを手で書く。元の通行（baseNav）にも書いておき、どこかの集落で建物が建って歩けるマスが作り直されても消えないようにする。
+ */
+export function setNav(g: Game, k: number, v: number): void {
+  g.world.nav[k] = v;
+  g.world.baseNav[k] = v;
+}
+
 /** 自分の集落から一番近い廃村。 */
 export function nearestRuin(g: Game, from: { x: number; y: number } = g.home): Site {
   return g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];

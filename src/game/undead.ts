@@ -18,7 +18,7 @@ const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, re
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
 const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
 import { passableNow as passableNow_ } from './gate';
-import { isStanding, isLine, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
+import { isStanding, isLine, isGate as isGate_, BUILD_DEFS, bodyDist, isHall } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、ローカル変数にコピーする（AGENTS.md：重いループで import した値を直接使わない）。
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
@@ -3023,7 +3023,7 @@ function resolveAttack(g: Game, u: Undead): void {
       if (!b) return;
       if (u.kind === 'wraith') {
         // 壁越しに、中の住民の命を啜る。蝋燭の灯る聖堂の中の人へは、灯りの中と同じく弱まる。
-        const inDim = b.type === 'chapel' ? Math.min(dim, wraithDim(WRAITH_LIGHT.chapel)) : dim;
+        const inDim = isHall(b) ? Math.min(dim, wraithDim(WRAITH_LIGHT.chapel)) : dim;
         hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1) * inDim, u.kind);
         g.play('wraith_shriek', u.x, u.y, 0.6);
       } else hitBuilding(g, u, b);

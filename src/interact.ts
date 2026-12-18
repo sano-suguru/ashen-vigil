@@ -4,7 +4,7 @@ import type { Game } from './game/game';
 import type { Building, Resident, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, costText, isStanding, isLine, bodyDist, isRemnant } from './game/buildings';
+import { BUILD_DEFS, costText, isStanding, isLine, bodyDist, isRemnant, isHall, isStore, nameOf, descOf } from './game/buildings';
 import { boardPlans } from './game/village';
 import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
 import { clearYields } from './game/fallen';
@@ -299,10 +299,10 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   }
   if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
   // 落ちた町の跡は片付ける（§55）。何も出ない跡は、手がふさがっていても片付けられる。
-  if (isRemnant(t.b.type)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を片付ける` + (clearYields(t.b) ? block() : '') };
+  if (isRemnant(t.b.type)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}を片付ける` + (clearYields(t.b) ? block() : '') };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
-  if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
-  return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
+  if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}に納める` };
+  return { x: t.b.x, y: t.b.y, z: 20, text: `F：${nameOf(t.b)}を調べる` };
 }
 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
@@ -690,8 +690,8 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
     return;
   }
-  const body: string[] = [def.desc];
-  if (!bound) body.unshift(`${s.name}の${def.name}。`);
+  const body: string[] = [descOf(b)];
+  if (!bound) body.unshift(`${s.name}の${nameOf(b)}。`);
   if (b.progress < 1) body.push(`建設中（${Math.floor(b.progress * 100)}%）`);
   else if (b.maxHp < 9000) {
     const pct = Math.round((b.hp / b.maxHp) * 100);
@@ -714,14 +714,14 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   if (b.occupants.length) {
     const names = b.occupants.map((id) => g.resident(id)).filter((r): r is Resident => !!r).map((r) => `${r.name}（${personLabel(r.age, r.job, r.sex, r.role)}）`);
     body.push(`中にいる者：${names.join('、')}`);
-  } else if (b.type === 'house' || b.type === 'chapel' || b.type === 'storehouse') body.push('中には誰もいない。');
+  } else if (b.type === 'house' || isHall(b) || b.type === 'storehouse') body.push('中には誰もいない。');
   if (b.type === 'house') {
     const dwellers = g.rOf(s).filter((r) => r.homeId === b.id).map((r) => r.name);
     body.push(`住んでいる者：${dwellers.length ? dwellers.join('、') : 'なし'}`);
   }
   const usable = isStanding(b);
   if (b.type === 'smithy' && usable) opts.push(...smithyOptions(g, ui, s, b, body));
-  if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
+  if (isStore(b) && usable) {
     const own = bound ? s : null;
     const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
     // 運ぶ・届ける（設計書 §14）。表示が「納める」なので、一番上に置く（§31）。
@@ -765,7 +765,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
       opts.push({ label: '鐘を鳴らす', disabled: !!why, note: why ? `　― ${why}` : '（皆が早く籠もる。だが鐘の音は死者も寄せる）', action: () => { const w = Work.startBell(g, s); if (w) ui.toast(w); close(ui, g); } });
     }
   }
-  if ((b.type === 'chapel' || b.type === 'house') && usable) {
+  if ((isHall(b) || b.type === 'house') && usable) {
     const commoner = !Hero.sworn(g);
     if (g.night && commoner) {
       // 騎士でなければ、夜は家に籠もって朝を待てる（騎士は夜は籠もらず守りに立つ誓い。§29）。
@@ -780,7 +780,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     }
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, opts);
+  ui.dialog(bound ? nameOf(b) : `${s.name}の${nameOf(b)}`, body, opts);
 }
 
 /** 誓いの前に、得る物と手放す物を確かめる（§22 の表：騎士になる。§29）。 */

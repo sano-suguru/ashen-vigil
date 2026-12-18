@@ -34,7 +34,7 @@ import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { PIER_TOPS, PIER_W, PIER_D, PIER_BOXES } from '../art/pier';
 import { G_VILLAGE, G_WATER, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
-import { BUILD_DEFS, isWall, isLine, isGate, isStanding, bodyRect } from '../game/buildings';
+import { BUILD_DEFS, isWall, isLine, isGate, isStanding, bodyRect, modelOf, chapelTier, SHRINE, STONE_CHAPEL } from '../game/buildings';
 import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
@@ -363,7 +363,7 @@ function castsShade(b: Building): boolean {
 }
 /** 建物の陰の形を頼む時の引数（雪の季節に使う形と、冬の前に作っておく形が同じになるよう、ここだけで決める）。 */
 function shadeArgs(b: Building, dx: number, dy: number): Parameters<typeof shadeMask> {
-  return [BUILD_DEFS[b.type].model, shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy];
+  return [modelOf(b), shadeVariant(b), b.rot, BUILDING_SCALE, dx, dy];
 }
 /** 陰の形を取る姿：形を変える姿（鍛冶場の段・柵と壁の継ぎはぎと塞いだ山）はスプライトと同じに選び、灯や門の開け閉めのような形の変わらない姿は一つにまとめる。 */
 function shadeVariant(b: Building): number {
@@ -1157,7 +1157,7 @@ export class Renderer {
       if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
       if (cam.flatY(b.x, b.y) <= base) continue;
-      const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
+      const top = this.modelTop(modelOf(b), b.variant);
       const c = Math.cos(b.rot), sn = Math.sin(b.rot), W = b.w / 2, D = b.d / 2;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [lx, ly] of [[-W, -D], [W, -D], [W, D], [-W, D]]) for (const z of [0, top]) {
@@ -3169,7 +3169,8 @@ export class Renderer {
     let near = 0;
     for (let i = 1; i < 4; i++) if (mids[i] > mids[near]) near = i;
     const corner = mids[(near + 1) % 4] >= mids[(near + 3) % 4] ? near : (near + 3) % 4;
-    const full = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
+    // 建て替えの間は、建て替えた後の姿の高さまで足場を組む（木の礼拝堂のまわりに石を積む。§55）。
+    const full = this.modelTop(modelOf(b.upgrade ? { type: b.type, tier: b.upgrade.to } : b), b.variant);
     const done = b.upgrade ? 1 : Math.max(0, Math.min(1, b.progress));
     const top = Math.min(full + SCAFFOLD_ABOVE, Math.ceil((full * done + SCAFFOLD_ABOVE) / SCAFFOLD_LEVEL) * SCAFFOLD_LEVEL + 2);
     // 家ははしごだけで、いちばん手前の面に立てかける。はしごの丈は建ち上がった壁に合わせる（何もない所に立てかけない）。
@@ -3773,7 +3774,7 @@ export class Renderer {
   private buildingExtras(g: Game, b: Building, time: number): void {
     const { model, variant, ruin, cut } = this.lookOf(g, b);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのフレームが引っかかる）。
-    if (b.type === 'chapel' && this.camStill && !this.snowFade && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
+    if ((model === 'chapel' || model === 'woodchapel') && this.camStill && !this.snowFade && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       // 見張り台の火は、台の角に立てた柱の先の火籠から上がる（台の床からではない）。灯りの点は籠の上の縁なので、炎の根元を少し下げて籠に沈める。
@@ -5792,7 +5793,6 @@ const pileScaffolded = (b: Building) => SCAFFOLDED.has(b.type) && b.type !== 'ho
 
 /** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
 function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {
-  const def = BUILD_DEFS[b.type];
   let variant = b.variant;
   if (b.type === 'farm') {
     const winter = seasonOf(g.cal, g.clock.day) === 3;
@@ -5811,7 +5811,11 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
   // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §41）。
-  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) + 20 * bellFrame(g, b.sid);
+  // 聖堂は格ごとのモデル（§55）：積もる物は石の聖堂だけ、鐘は木の礼拝堂から、祈りの場は一つの姿。
+  if (b.type === 'chapel') {
+    const t = chapelTier(b);
+    variant = t === SHRINE ? 0 : (t === STONE_CHAPEL ? Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) : 0) + 20 * bellFrame(g, b.sid);
+  }
   // 急ごしらえで塞いだ破れ目は、荷車・薪・戸板の山の姿（2）。傷みは山の姿で見せるので、傷んだ姿は重ねない。
   // 冬の付け柵は軽い柵の姿（3。§55）。
   if (b.type === 'palisade' || b.type === 'stonewall') variant = b.plug ? 2 : b.winter ? 3 : b.patched ? 1 : 0;
@@ -5819,7 +5823,7 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
   const alpha = b.progress >= 1 ? 1 : 0.85;
-  return { model: def.model as ModelName, variant, ruin, cut, alpha };
+  return { model: modelOf(b), variant, ruin, cut, alpha };
 }
 
 /** カメラの向きの刻み idx の時、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面のピクセル。縦は SQ でつぶれる）。 */

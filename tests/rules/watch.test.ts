@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
-import { isGate, isWall } from '../../src/game/buildings';
+import { isGate, isWall, setChapelTier, WOOD_CHAPEL } from '../../src/game/buildings';
 import { ringLv, ringR, TOWER_INSET } from '../../src/game/ring';
 import { cellCenter, findPath, openCell, residentPassable, standCell, wallBetween } from '../../src/world/nav';
 import { chapelOf } from '../../src/game/settlement';
@@ -1426,6 +1426,7 @@ describe('柵のない村の夜（§55）', () => {
     const g = newGame();
     noRaids(g);
     const s = campOf(g);
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL); // 籠もれるのは木の礼拝堂から
     expect(g.bOf(s).some((b) => isWall(b.type) && b.progress > 0), '柵のない村').toBe(false);
     teleport(g, s.x, s.y + 60);
     run(g, 1);
@@ -1453,6 +1454,7 @@ describe('柵のない村の夜（§55）', () => {
   test('柵のない村の見張りは、柵の線でなく聖堂の戸口の前に立つ', () => {
     const g = newGame();
     const s = campOf(g);
+    setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL);
     const r = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
     r.job = 'watchman';
     const ch = chapelOf(g, s)!;

@@ -1,7 +1,7 @@
 // 屍者の歩み：足元のマスが塞がっても（水が上がる・物が建つ）、閉じ込められずに歩き出す。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk } from '../helpers/game';
+import { newGame, run, noRaids, toDay, fencedOf, teleport, jumpToDusk, setNav } from '../helpers/game';
 import { isWall, isGate } from '../../src/game/buildings';
 import { cellCenter } from '../../src/world/nav';
 import { N_BLOCK, N_FREE, N_WALL } from '../../src/world/world';
@@ -28,7 +28,7 @@ describe('屍者の歩み', () => {
     const p = field(g);
     const c = g.world.cellOf(p.x - 48, p.y);
     const { x, y } = cellCenter(c);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     teleport(g, x, y - (kind === 'sourcelord' ? 3 : 2) * CELL);
     const z = g.spawnUndead(kind, x, y + 2 * CELL, -1);
     z.anchor = { x, y, r: 100 };
@@ -53,7 +53,7 @@ describe('屍者の歩み', () => {
     const z = g.spawnUndead('zombie', p.x, p.y, -1);
     z.sid = g.home.id;
     const c = g.world.cellOf(z.x, z.y);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     const d0 = Math.hypot(z.x - g.home.x, z.y - g.home.y);
     run(g, 4, { each: () => { z.burnT = 0; } });
     expect(g.world.nav[g.world.cellOf(z.x, z.y)]).toBe(N_FREE);
@@ -69,7 +69,7 @@ describe('屍者の歩み', () => {
     z.sid = g.home.id; // 集落は西
     // 屍者の足元から西へ 7 マス、上下 3 マスを塞ぐ（屍者は東の縁から 2 マス内）。いちばん近い歩けるマスは東。
     const c = g.world.cellOf(z.x, z.y);
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -7; dx <= 1; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     let out: { x: number } | null = null;
     run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
     expect(out, '歩けるマスへ出た').toBeTruthy();
@@ -86,8 +86,8 @@ describe('屍者の歩み', () => {
     // 屍者のまわり（西へ 1・東へ 3 マス、上下 3 マス）を塞ぎ、西の 2 マス目に柵を立てる。歩けるマスは柵の向こう（西 3 マス目）が近く、こちら側は東 4 マス目。
     const c = g.world.cellOf(z.x, z.y);
     for (let dy = -3; dy <= 3; dy++) {
-      for (let dx = -1; dx <= 3; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
-      g.world.nav[c + dy * GRID_W - 2] = N_WALL;
+      for (let dx = -1; dx <= 3; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
+      setNav(g, c + dy * GRID_W - 2, N_WALL);
     }
     let out: { x: number } | null = null;
     run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
@@ -104,7 +104,7 @@ describe('屍者の歩み', () => {
     z.sid = g.home.id;
     // 屍者のまわり 8 マスを塞ぐ（いちばん近い立てるマスを探す輪より広い）。
     const c = g.world.cellOf(z.x, z.y);
-    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+    for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     run(g, 4, { each: () => { z.burnT = 0; } });
     expect(Math.hypot(z.x - p.x, z.y - p.y)).toBeLessThan(1);
   });
@@ -118,7 +118,7 @@ describe('屍者の歩み', () => {
     z.sid = g.home.id; // 集落は西
     // 足元の縦一列を柵にする（直した柵の上に立っている）。厚い壁でも降りられるよう、東の隣の列も柵にする。
     const c = g.world.cellOf(z.x, z.y);
-    for (let dy = -4; dy <= 4; dy++) { g.world.nav[c + dy * GRID_W] = N_WALL; g.world.nav[c + dy * GRID_W + 1] = N_WALL; }
+    for (let dy = -4; dy <= 4; dy++) { setNav(g, c + dy * GRID_W, N_WALL); setNav(g, c + dy * GRID_W + 1, N_WALL); }
     let out: { x: number } | null = null;
     run(g, 4, { each: () => { z.burnT = 0; if (!out && g.world.nav[g.world.cellOf(z.x, z.y)] === N_FREE) out = { x: z.x }; } });
     expect(out, '柵から降りた').toBeTruthy();
@@ -165,8 +165,8 @@ describe('屍者の歩み', () => {
     // 足元の縦一列を柵にし、その外（東）の 3 列を塞ぐ。
     const c = g.world.cellOf(z.x, z.y);
     for (let dy = -6; dy <= 6; dy++) {
-      g.world.nav[c + dy * GRID_W] = N_WALL;
-      for (let dx = 1; dx <= 3; dx++) g.world.nav[c + dy * GRID_W + dx] = N_BLOCK;
+      setNav(g, c + dy * GRID_W, N_WALL);
+      for (let dx = 1; dx <= 3; dx++) setNav(g, c + dy * GRID_W + dx, N_BLOCK);
     }
     let west = Infinity;
     run(g, 4, { each: () => { z.burnT = 0; west = Math.min(west, z.x); } });
@@ -190,7 +190,7 @@ describe('屍者の歩み', () => {
     // すぐ外（真ん中から遠い隣のマス）の空いたマスを塞ぐ（木や岩）。
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const n = k + dx + dy * GRID_W, q = cellCenter(n);
-      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > d0) g.world.nav[n] = N_BLOCK;
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > d0) setNav(g, n, N_BLOCK);
     }
     const z = g.spawnUndead('zombie', c.x, c.y, -1);
     z.sid = s.id;
@@ -217,7 +217,7 @@ describe('屍者の歩み', () => {
     // まわり 6 マスの、柵の外（真ん中から遠い）の空いたマスをすべて塞ぐ。内は空けたまま。
     for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
       const n = k + dx + dy * GRID_W, q = cellCenter(n);
-      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > bd + CELL) g.world.nav[n] = N_BLOCK;
+      if (g.world.nav[n] === N_FREE && Math.hypot(q.x - s.x, q.y - s.y) > bd + CELL) setNav(g, n, N_BLOCK);
     }
     const z = g.spawnUndead('zombie', c.x, c.y, -1);
     z.sid = s.id;

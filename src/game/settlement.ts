@@ -5,7 +5,7 @@ import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
-import { isStanding, isWall, isLine, bodyRect } from './buildings';
+import { isStanding, isWall, isLine, bodyRect, isHall, chapelTier, setChapelTier, SHRINE, WOOD_CHAPEL, STONE_CHAPEL } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
 import { layFallenTown } from './fallen';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
@@ -65,8 +65,8 @@ function wholeBell(g: Game, s: Settlement | undefined, ring: Ring): void {
 /** 鐘楼の鐘を揺らし始める（主人公の近くの集落だけ）。揺らせたか（後に回したのも含む）。 */
 export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boolean {
   if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return false;
-  const b = chapelOf(g, s);
-  if (!b || b.broken || b.progress < 1) return false;
+  // 祈りの場には鐘がない（§55）。
+  if (!hallOf(g, s)) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
   if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) {
@@ -131,11 +131,15 @@ export function chapelOf(g: Game, s: Settlement | undefined): Building | undefin
   return g.bOf(s).find((b) => b.type === 'chapel');
 }
 
-/** 集落の聖堂が立っているか。落ちた集落の聖堂は崩れたものとみなす。 */
-export function chapelStanding(g: Game, s: Settlement | undefined): boolean {
-  if (!s || s.fallen) return false;
+/** 籠もれる聖堂（木の礼拝堂から。§55）が立っていれば、それ。祈りの場と、壊れた聖堂は返さない。 */
+export function hallOf(g: Game, s: Settlement | undefined): Building | undefined {
   const ch = chapelOf(g, s);
-  return !!ch && isStanding(ch);
+  return ch && isHall(ch) && isStanding(ch) ? ch : undefined;
+}
+
+/** 集落に、籠もれて鐘を吊る聖堂（木の礼拝堂から）が立っているか。落ちた集落の聖堂は崩れたものとみなす。 */
+export function chapelStanding(g: Game, s: Settlement | undefined): boolean {
+  return !!s && !s.fallen && !!hallOf(g, s);
 }
 
 /** 柵の輪の内側（margin だけ広げて）にあるか。 */
@@ -366,11 +370,19 @@ function holyStart(g: Game): void {
   Holy.populate(g, s);
 }
 
+/** 祈りの場の村の最初の小屋と荷車（§55）。荷車は祈りの場の脇、倉庫か礼拝堂が建つまでの食料の置き場。 */
+function firstCamp(g: Game, s: Settlement): void {
+  done(Village.plan(g, s, 'house'));
+  const spot = Village.findSpot(g, s, 'handcart') ?? { x: s.x + 60, y: s.y - 30 };
+  g.addBuilding(s, 'handcart', spot.x, spot.y, 0, true);
+}
+
 /** 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。 */
 function walledStart(g: Game, st: WorldStart, rng: Rng): void {
   const s = createSettlement(g, null, st.x, st.y, -9, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
   s.raidsSurvived = 10;
-  g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
+  // 幾つもの夜を越えた柵の村も、聖堂はまだ木の礼拝堂（石を貯めて建て替える前。§55）。
+  setChapelTier(g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true), WOOD_CHAPEL);
   g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
   // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
@@ -395,10 +407,10 @@ function walledStart(g: Game, st: WorldStart, rng: Rng): void {
 /** 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。 */
 function hutStart(g: Game, st: WorldStart, rng: Rng): void {
   const s = createSettlement(g, null, st.x, st.y, 1, null, rng, startKind(st, kindFor(g.world.terrain.biomeAround(st.x, st.y, RING_R), null)));
-  const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
-  ch.hp = Math.round(ch.maxHp * 0.45);
+  // 前の夜に逃れてきた人々は、祈りの場と小屋一軒と荷車から始める（§55）。
+  setChapelTier(g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true), SHRINE);
   g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
-  done(Village.plan(g, s, 'house'));
+  firstCamp(g, s);
   done(Village.plan(g, s, 'farm'));
   s.stock = { food: 14, wood: 12, stone: 4, iron: 0, herb: 0 };
   people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
@@ -415,6 +427,10 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   // どの跡の建物も片付ける（一つ目の跡だけを片付けると、後で落ちた集落の掲示板などが重なって残った）。
   const olds = g.settlements.filter((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
   const old = olds.reduce<Settlement | undefined>((a, o) => (!a || (o.fallenDay ?? 0) > (a.fallenDay ?? 0) ? o : a), undefined);
+  // 石の聖堂は落ちた夜を越えて残り、直して使う。木の礼拝堂と祈りの場は焼けて残らない（§55）。
+  // 世界ができる前に落ちた廃村には、どれも石の聖堂の跡が残る。
+  const oldChapel = old && g.bOf(old).find((b) => b.type === 'chapel');
+  const stoneLeft = old ? !!oldChapel && chapelTier(oldChapel) === STONE_CHAPEL : siteId != null;
   if (old) {
     x = old.x;
     y = old.y;
@@ -437,6 +453,12 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
+  // 空いた土地や木の聖堂の跡に開く村は、祈りの場と、運んできた木材で建てた小屋一軒と、食料を積んだ荷車から始める（§55）。
+  if (!stoneLeft) {
+    setChapelTier(ch, SHRINE);
+    ch.hp = ch.maxHp;
+    firstCamp(g, s);
+  }
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
   // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くフレームで一つずつ（Village.update）。
   s.startPlans = ['graveplot', 'farm'];
