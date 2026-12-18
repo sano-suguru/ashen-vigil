@@ -2355,15 +2355,16 @@ function fencestep(): VoxelModel {
 
 /**
  * 家ごとの垣（設計書 §55）：杭を打ち、しなる枝を横に編んだ腰ほどの高さの垣。柵（人の背ほど）より低く、上から長い槍が越える。
- * バリエーション v は編み方と杭の間隔の違い（家ごとに決まる）。
+ * バリエーション v は編み方と杭の高さの違い（家ごとに決まる）。
  */
 function hedge(v: number): VoxelModel {
   const m = new VoxelModel(HEDGE_W, 3, 9);
   const S = 811 + v * 37;
   const top = 5;
   // 杭：両端と、間に四、五ボクセルおき。少しずつ高さを違え、先は尖らせない（切りっぱなし）。
+  //   杭の列はどのバリエーションでも同じにする（坂で切る時の継ぎ目は v = 0 で決めるので、列がずれると杭が二つに割れる。pieceRange）。
   const posts: number[] = [0.5];
-  for (let x = 4 + v; x < HEDGE_W - 3; x += 4 + ((v + posts.length) % 2)) posts.push(x + 0.5);
+  for (let x = 4; x < HEDGE_W - 3; x += 4 + (posts.length % 2)) posts.push(x + 0.5);
   posts.push(HEDGE_W - 1.5);
   posts.forEach((px, i) => m.cyl(px, 1.5, 0, top + 1 + Math.floor(hh(i, v, 0, S) * 2), 0.75, (x, y, z) => jit(mix(pick(C.wood, x, y, z), pick(C.bark, x, y, z), 0.55), x, y, z, 0.08, S + i)));
   // 編んだ枝：段ごとに杭の表と裏を縫うので、杭の間ごとに手前・奥へ膨らむ。枝の色は皮の灰色と、新しい枝の明るい色が混じる。
