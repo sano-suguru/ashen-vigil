@@ -709,6 +709,26 @@ describe('雪の段の替わり目（見えてくるチャンク・世界の変�
     }
   });
 
+  test('時が流れる間は、待つ間に見えている所の地面が変わり続けても、新しいテクスチャが揃って替わる', () => {
+    const { g, ground, inner, view } = setup();
+    const k = g.body;
+    ground.setSnow(3, [], [], true);
+    const clock = steppingClock();
+    try {
+      let frames = 0;
+      while (inner.swap && frames < 20000) {
+        // 早送りで建物が建つように、数フレームごとに見えている所のどこかが変わる。
+        if (frames % 8 === 0) { const x = k.x + ((frames / 8) % 5 - 2) * 120; g.world.groundDirty.push({ x0: x, y0: k.y, x1: x + 10, y1: k.y + 10 }); }
+        ground.draw(M, view, frames * 16);
+        frames++;
+      }
+      expect(inner.swap).toBeNull();
+      expect(ground.snowShown).toBe(3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('時が流れる間に、新しいテクスチャが揃う前にまた段が替わったら、待っている段に替え終えてから今の段へ進む', () => {
     const { ground, inner, view } = setup();
     ground.setSnow(3, [], [], true);

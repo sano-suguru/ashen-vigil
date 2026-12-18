@@ -953,9 +953,9 @@ export class Ground {
   /**
    * 雪の段が替わった後の、前の段のテクスチャから新しい段のテクスチャへの替わり目（なければ null）。from は前のテクスチャの段、old はその雪。
    * fade は溶かし始めた時刻（見えているチャンクの新しいテクスチャが揃うまでは NaN で、前のテクスチャを描いておく）。
-   * ms は溶かす長さ、wait は物の画像を待つ長さの上限（時が流れる間は短い）。
+   * quick は時が流れる間に始めた替わり目、ms は溶かす長さ、wait は物の画像を待つ長さの上限（quick なら短い）。
    */
-  private swap: { from: number; old: GroundSnow; fade: number; ms: number; wait: number } | null = null;
+  private swap: { from: number; old: GroundSnow; fade: number; quick: boolean; ms: number; wait: number } | null = null;
   /** 替わり目を終えて新しいテクスチャを描き始めた回数（チャンクの番号は変えずにテクスチャを入れ替えるので、キャッシュした地面の画像のキーに入れる）。 */
   private swaps = 0;
   /** 替わり目に、物に重ねる新しい段の画像の濃さ（draw で決める）。 */
@@ -1091,7 +1091,7 @@ export class Ground {
         behind = [...this.chunks.values()].filter((e) => !e.n);
         this.endSwap();
       }
-      if (this.chunks.size) this.swap ??= { from: was.step, old: was, fade: NaN, ms: quick ? SNOW_FADE_QUICK_MS : SNOW_FADE_MS, wait: quick ? SNOW_OBJECTS_WAIT_QUICK_MS : SNOW_OBJECTS_WAIT_MS };
+      if (this.chunks.size) this.swap ??= { from: was.step, old: was, fade: NaN, quick, ms: quick ? SNOW_FADE_QUICK_MS : SNOW_FADE_MS, wait: quick ? SNOW_OBJECTS_WAIT_QUICK_MS : SNOW_OBJECTS_WAIT_MS };
       for (const e of this.chunks.values()) {
         e.stale = true;
         if (this.post) e.n?.dispose(this.post.gl);
@@ -1221,7 +1221,8 @@ export class Ground {
       for (let cx = cx0; cx <= cx1; cx++) {
         const e = this.chunks.get(cx + cy * this.cols);
         // 溶かし始めた後は、前の段のテクスチャを焼き直さず、新しい段のテクスチャだけを焼く（溶かし終える時に替わる）。
-        if (e) { e.stale = true; if (this.holding) e.redo = true; }
+        // 時が流れる間は待つ間も同じにする：世界はすぐに変わり続けるので、前の段と新しい段の二つを焼き直していると、いつまでも揃わない。
+        if (e) { e.stale = true; if (this.holding && !this.swap!.quick) e.redo = true; }
         // 焼きかけのチャンクは、焼き始めた時の世界の様子で焼いているので、初めから焼き直す。
         if (this.job && this.job.cx === cx && this.job.cy === cy) this.job = null;
       }
