@@ -8,7 +8,7 @@ import { snowStep, snowDepth, driftAt, warmthAt, shadeAt, scorchMelt, SNOW_STEPS
 import { shadeMask, hasShadeMask, clearShadeMasks, bakedFor, getBaked, beginBakeFrame, setSnow as setObjectSnow, snowState, restoreSnow } from '../../src/render/stack';
 import { BUILDING_SCALE } from '../../src/game/constants';
 import { SnowPrints, RUSH_SEC, type Walker, type Feet } from '../../src/render/prints';
-import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS } from '../../src/render/ground';
+import { Ground, bakedGroundAt, MicroShape, microAt, SNOW_FADE_MS, SNOW_FADE_QUICK_MS } from '../../src/render/ground';
 import { CHUNK } from '../../src/render/chunk';
 import { G_GRASS, G_FOREST, G_ROAD, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FIELD, G_ROCK, G_WASTE, REGROW_DAYS } from '../../src/world/world';
 import { GRID_W, CELL } from '../../src/game/constants';
@@ -681,14 +681,62 @@ describe('雪の段の替わり目（見えてくるチャンク・世界の変�
     }
   });
 
-  test('時が流れる間は、段が替わるたびにチャンクを焼けた順に替え、替わり目を待たない', () => {
-    const { ground, inner } = setup();
-    ground.setSnow(3, []);
+  test('時が流れる間も、見えているチャンクの新しいテクスチャが揃うまで前のテクスチャを描き、揃ったら同時に替える', () => {
+    const { ground, inner, view } = setup();
+    const keys = [...inner.chunks.keys()].filter((key) => {
+      const cx = key % inner.cols, cy = Math.floor(key / inner.cols);
+      return cx >= Math.floor(view.x0 / CHUNK) && cx <= Math.floor(view.x1 / CHUNK) && cy >= Math.floor(view.y0 / CHUNK) && cy <= Math.floor(view.y1 / CHUNK);
+    });
+    const old = new Map(keys.map((key) => [key, inner.chunks.get(key)!.c]));
+    ground.setSnow(3, [], [], true);
     expect(inner.swap).not.toBeNull();
-    ground.setSnow(4, [], [], true);
-    expect(inner.swap).toBeNull();
-    expect(ground.snowShown).toBe(4);
-    expect([...inner.chunks.values()].every((e) => e.stale && !e.n)).toBe(true);
+    const clock = steppingClock();
+    try {
+      let frames = 0, now = 0;
+      // 焼けたチャンクから替えると、替わったチャンクと替わっていないチャンクの境目がまっすぐな線で見える。
+      while (inner.swap && frames < 20000) {
+        ground.draw(M, view, now);
+        frames++;
+        now += 16;
+        const same = keys.filter((key) => inner.chunks.get(key)!.c === old.get(key)).length;
+        expect(same === 0 || same === keys.length).toBe(true);
+      }
+      expect(inner.swap).toBeNull();
+      expect(ground.snowShown).toBe(3);
+      expect(keys.every((key) => inner.chunks.get(key)!.c !== old.get(key))).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('時が流れる間に、新しいテクスチャが揃う前にまた段が替わったら、待っている段に替え終えてから今の段へ進む', () => {
+    const { ground, inner, view } = setup();
+    ground.setSnow(3, [], [], true);
+    const clock = steppingClock();
+    try {
+      let frames = 0, now = 0;
+      while (![...inner.chunks.values()].some((e) => e.n) && frames < 5000) { ground.draw(M, view, now); frames++; }
+      // 焼いた新しいテクスチャを捨てると、段が替わり続ける間はいつまでも揃わない。
+      ground.setSnow(4, [], [], true);
+      expect(inner.swap!.from).toBe(1);
+      expect(ground.snowFade!.to).toBe(3);
+      expect([...inner.chunks.values()].some((e) => e.n)).toBe(true);
+      // 呼ぶ側は毎フレーム今の段を渡す。
+      while (inner.swap && frames < 20000) { ground.setSnow(4, [], [], true); ground.draw(M, view, now); frames++; now += 16; }
+      expect(ground.snowShown).toBe(3);
+      ground.setSnow(4, [], [], true);
+      expect(inner.swap!.from).toBe(3);
+      expect(ground.snowFade!.to).toBe(4);
+      // 溶かす長さは、ふだんより短い。
+      while (inner.swap!.fade !== inner.swap!.fade && frames < 20000) { ground.draw(M, view, now); frames++; }
+      const t0 = inner.swap!.fade;
+      ground.draw(M, view, t0 + SNOW_FADE_QUICK_MS);
+      expect(inner.swap).toBeNull();
+      expect(ground.snowShown).toBe(4);
+      expect(SNOW_FADE_QUICK_MS).toBeLessThan(SNOW_FADE_MS);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 

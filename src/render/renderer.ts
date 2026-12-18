@@ -884,7 +884,7 @@ export class Renderer {
     if (this.ground) {
       if (snow) this.warmSpots(g, snow);
       else if (this.camStill) this.prepareShade(g);
-      // 時が流れる間は、段が見えている地面を焼き直すより速く替わるので、溶かして替えずに焼けた所から替える。
+      // 時が流れる間は、見えている地面を焼き直すより速く段が替わることがあるので、間の段を飛ばし、短く溶かして替える。
       this.ground.setSnow(snow, snow ? this.warmList : NO_WARM, snow ? this.shadeList : NO_SHADE, !!g.flowing?.between || this.scenery);
       // 前のフレームに、物の新しい雪の段の画像が焼けていなかったか（揃うまで、地面も物も溶かし始めない）。
       // 前のフレームが替わり目の外なら、まだ物を数えていないので、揃っていないとみる。
