@@ -2,7 +2,7 @@
 // 置き場所は世界のシードと座標だけで決まり、一様には散らさない：
 //   原因の層（水辺・木の根元・壁ぎわ・崖や岩の足元・戦いと死のあった所）から密度を作り、大きなうねりで濃い所と何もない所を分け、
 //   シード点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
-// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
+// チャンク（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
 import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_OLDROAD, N_FREE, N_BUILDING, N_WALL, N_GATE, SOLID_SCENE as SOLID_SCENE__, solidClear as solidClear__, POOL_HALF as POOL_HALF__ } from '../world/world';
@@ -13,7 +13,7 @@ import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 import { B_FOREST, B_HIGH } from '../world/terrain';
 import { markSource } from '../world/source';
-// 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
+// 描くたびに通る判断で使うので、import した値はローカル変数にコピーしておく（Vitest では import した値を使うたびにプロパティ参照に変換されて遅くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__, SOLID_SCENE_ = SOLID_SCENE__, solidClear_ = solidClear__, POOL_HALF_ = POOL_HALF__;
 const near_ = near, hash2 = hash2__, valueNoise = valueNoise__;
 
@@ -162,7 +162,7 @@ class Field {
       const gi = Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W;
       if (w.baseNav[gi] !== N_FREE) return false;
       const g = w.ground[gi];
-      // 古い街道の筋の上にも置かない（藪や岩で筋が途切れて読めなくならないように。草の房と小石は地面の絵が足す）。
+      // 古い街道の筋の上にも置かない（藪や岩で筋が途切れて読めなくならないように。草の房と小石は地面のテクスチャが足す）。
       if (g === G_ROAD || g === G_OLDROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE || g === G_VILLAGE) return false;
       if (cls === 0 && !GRASSY.has(g)) return false;
       if (focus.has(x, y)) return false;
@@ -455,7 +455,7 @@ function byWall(world: World, gx: number, gy: number): boolean {
   return wall;
 }
 
-/** 焦げ跡の上で、まだ草が戻っていないか。縁は地面の絵（ground.ts）と同じく揺らす（焦げた地面の上に草が残ったり、草地で草が消えたりしないように）。 */
+/** 焦げ跡の上で、まだ草が戻っていないか。縁は地面のテクスチャ（ground.ts）と同じく揺らす（焦げた地面の上に草が残ったり、草地で草が消えたりしないように）。 */
 function scorched(world: World, x: number, y: number): boolean {
   for (const s of world.scorches) {
     const R = s.r * SCORCH_REACH_;

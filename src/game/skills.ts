@@ -63,7 +63,7 @@ export const GAIN_RATE = 0.11;
 export const YEAR_PRACTICE = 1400;
 
 /**
- * v から、練習 p 秒（倍率を掛けた後）で育った後の技。dv/dp = A(1 − v/100)^3 を解いた形なので、
+ * v から、練習 p 秒（倍率を掛けた後）で育った後の技。dv/dp = A(1 − v/100)^3 を解いた式なので、
  * 一度に長く進めても（時が流れる時）細かく刻んだ時と同じになる。
  */
 export function grown(v: number, p: number): number {

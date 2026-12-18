@@ -1,7 +1,7 @@
-// 模型から作った表（footprint.ts・buildings.ts・light.ts が読む）。描画の側（src/art）を読み込まずに済むよう、ここにしまう。
-// 手で書かず、模型を作り直したら npm run gen:footprints で作り直す（tests/rules/footprint.test.ts が食い違いを知らせる）。
+// モデルから作ったフットプリントのテーブル（footprint.ts・buildings.ts・light.ts が import する）。描画の側（src/art）を import せずに済むよう、ここに置く。
+// 手で書かず、モデルを作り直したら npm run gen:footprints で再生成する（tests/rules/footprint.test.ts が不一致を検出する）。
 
-/** 模型の上から見た形：[模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）] */
+/** モデルの上から見た形：[モデルの幅, 奥行き, モデルのマスの大きさ, 膝より高い柱のビット列（base64）] */
 export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, string]> = {
   'house:0': [30, 24, 2.5, 'AAAAAAAAAAAAAADw//8//P//D////8P////w//8//P//D////8P////w//8//P//H////8f////x//9//P//H////8P////w//8//P//D////wMAAAAAAAAA'],
   'house:1': [28, 26, 2.5, 'AAAAAAAAAAAAAID//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/AAAAAAAAAA=='],
@@ -19,6 +19,10 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'smithy': [34, 26, 2.5, '//8/APz//wDw////wf///3///////f////f////f////f//////9////9////9///w8A//8/APz//wDw//8DwP///wf///8//P//f/D//wPA//8PAP//PwD8//8A8P//O8D//w8A//8/AAAAAAAA'],
   'ashstele': [12, 8, 2.5, 'AAAAAAAP8AAPAAAA'],
   'wallstair': [16, 3, 2.5, '+P/4//j/'],
+  'burnthouse': [30, 24, 2.5, 'AAAAAAAAAAAAAADw//0/BAgACAECgEKDAJjQQ4Aj9BMwCPkFB0Lw4YAA8B0gAPABCAHwAUIAZIAQgIAgBAAACAEAAEIAAIAQAAAgBAAACP///wMAAAAAAAAA'],
+  'wreckcart': [28, 16, 2.5, 'AAAAAAAAAAAAAAAiIgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgIgIAAAAAAAAAAAAAAAAAAAAAAAA='],
+  'wallstub': [32, 8, 2.5, 'AAAAAAAAAAD/////////////////////AAAAAAAAAAA='],
+  'deadstock': [20, 12, 2.5, 'AAAAAAAAAABwAOA/AP8H8H8A/wfgPwBwAAAAAAAA'],
   'rock:0': [9, 8, 1.3, 'AAAAAAAAAAAA'],
   'rock:1': [12, 10, 1.3, 'AAAAAAAAAAAAAAAAAAAA'],
   'rock:2': [15, 13, 1.3, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
@@ -37,7 +41,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'ruin:4': [30, 26, 2.5, 'AAAAAAAAAAAAAAABAAAABAAABIgUbQDMhhMAbm8Q4MdFI5AhCYDZfxMA8zAFgPy6AKiRFACWQAYAVzYHkFE1AODTaQDOABwAgXEGIMhCAQAAAEAAAAAAAAAAAAAAAAAAAAA='],
   'ruin:5': [30, 30, 2.5, 'AAAAAAAAAAAAAAAA4B8AAAwMAIABBgAgAAEABIAAAAEgAEAACAAQAAIABIAAAAEgAEAACAAQAAIARIAAAAMgAEADCAAQAwIAhIMAAIEnAEDACQAQcAIABIAAAAEgAEAACAAQAAIA/P8AAAAAAAAAAAA='],
   'landmark:0': [44, 40, 2.5, 'AAAAIAAAAAAAgAAAEAAAAAAAAAIEAAAAAAACAAAAACAAAAAAAAAAAQAAAADw//9/AgQBAAgEABAAAMAAAAEAAAQAEAgAQAAAAQAABAAQAADA/wABAAD8fxAgAMD/DwECAP7/EAAAwP8PAQAA/P8QAADA/w8BAAD8/xAAAED/DwEAAIT/EAAAQMAPARAABPyQAABAAABBAAAEABAAAEAAEAEAAAQAECAAQAAAAQIABAAQAABAABABAAEEAPB/338AAEAAAAAAAAAAAAAAAAAAIAQAAABAAAAAAACAAA=='],
-  'landmark:1': [46, 32, 2.5, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAD///8fAMD///8HAPD///8BAPz//38AAP///58BwP///wcA8P///wEA/P//fwAA////HwDA////BwDw////AQD8//9/AMD///8fAMD///8HAPD///8BAAD+/wMAAAD+PwAAAAA/AAAAAMAPAAAAAPB/AAAAAAAcAAAAAAAHAAAAAAAAAAAAAAAAAA=='],
+  'landmark:1': [46, 32, 2.5, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8fAMD///8HAPD///8BAPz//38AAP///x8AwP///wcA8P///wEA/P//fwAA////HwDA////BwDw////AQD8//9/AAD///8fAMD///8HAPD///8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=='],
   'landmark:2': [24, 24, 2.5, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwADA4ADA+ADA4ADAAAAAA'],
   'landmark:3': [72, 44, 2.5, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAwGAwGgwEAAOBwOBwOhwMAAOBwOBwOhwMAAOBwOBwOhwMAAPB4PB6PxwMAAPB4PB6PxwMAAPBYLBaLxQMAALBYLBaLxQIAALBYLBaLxQIAADAYDAaDwQABADAYDAaDweAPADAYDAaDwfAfADAYDAaDwfg/ADAYDAaDwfg/ADAYDAaDwfx/ADgcDofD4fx/ADgcDvf///9/AP////////9/wP//////////AP////////9/ADgcDvf///9/ADgcDofD4fx/ADAYDAaDwfx/ADAYDAaDwfg/ADAYDAaDwfg/ADAYDAaDwfAfADAYDAaDweAPADAYDAaDwQABALBYLBaLxQIAALBYLBaLxQIAAPBYLBaLxQMAAPB4PB6PxwMAAPB4PB6PxwMAAOBwOBwOhwMAAOB4OBwOhwMAAOBwOBwOhwMAAGAwGAwGgwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
   'landmark:4': [40, 36, 2.5, 'AAAAAAAAAAAAAABgAAAAAPwHAAAA/gMAAAD/BwAAAP8HAAAA/ycAAPD/fwAA8P9/AADg/z8AAOD/PwAA4P8/AADg/z/AB+D/P8AH+P//wQfg/z/AB+D/P8AH4P8/AADg/z8AAOD/PwAA8P9/AADg/z8AAOD/PwAA4P8/AADg/z8AAOD/PwAAAPwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
@@ -63,17 +67,29 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'landing:0': [11, 36, 2.5, 'AAAAAAAAAAAAAAAHBABBAAAAAACAIAAAAAAAQBAAAAAAACAAAAAAAAAQBAAAAAAACAI='],
   'camp:0': [30, 24, 1, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAA'],
   'altar:0': [16, 12, 2.5, 'gADGYfw/+B/4H/gf+B/4H/gf+B8CQAAA'],
+  'execution:0': [16, 14, 2.5, 'AAAAAPrb////////7v0AAAAAAAAAAAAAAAAAAA=='],
+  'execution:1': [16, 14, 2.5, 'AAAAAPrb////////7v0AAAAAAAAAAAAAAAAAAA=='],
+  'execution:2': [16, 14, 2.5, 'AAAAAALAB+AH4AfgBuAAAAAAAAAAAAAAAAAAAA=='],
+  'execution:3': [16, 14, 2.5, 'AAAAAALAB+AH4AfgBuAAAAAAAAAAAAAAAAAAAA=='],
+  'execution:4': [12, 10, 2.5, 'AAAAAAAP8AAf8ANgAAAA'],
+  'execution:5': [12, 6, 2.5, 'AIAS/ud/AAAA'],
+  'execution:6': [12, 8, 2.5, 'AAB8QOV//gd8AAAA'],
+  'execution:7': [4, 4, 2.5, 'YAA='],
   'relic:17': [30, 30, 1, 'AAAAAAAAAOD////5//9//v//n////+f////5//9//v//n////+f////5//9//v//nx/+/+f////5//9//v//n////+f////56f9/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='],
   'relic:20': [28, 18, 1, 'AAAAAAAAAAAAAAAAAADw//8A//8P8P//AP//D/j//4H//x/w//8A//8P8P//AP//DwAAAAAAAAAAAAAAAAAA'],
   'relic:21': [38, 40, 1, 'AAAAAAAAAAAAAAAAAADw////P/z///8PAwAAAMMAAADAMAAAADAMAAAADAMAAADDAAAAwDAAAAAwDAAAAAwDAAAAwwAAAMAwAAAAMAwAAAAMAwAAAMMAAADAMAAAADAMAAAADAMAAADDAAAAwDAAAAAwDAAAAAwDAAAAwwAAAMAwAAAAMAwAAAAMAwAAAMMAAADAMAAAADAMAAAADAMAAADDAAAAwPD///8//P///w8AAAAAAAAAAAAAAAAAAA=='],
 };
 
 /**
- * 建物の模型ごとの表（模型のマス）。size：一つ目の型の幅と奥行き。
- * body：[その型の模型の幅, 奥行き, x0, y0, x1, y1]。模型の高さ 4 段より上の外枠（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
+ * 建物のモデルごとのテーブル（モデルのマス）。size：一つ目の型の幅と奥行き。
+ * body：[その型のモデルの幅, 奥行き, x0, y0, x1, y1]。モデルの高さ 4 段より上のバウンディングボックス（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
  * light：一つ目の型の一つ目の灯り [x, y, z]。
  */
 export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {
+  burnthouse: { size: [30, 24], body: [[30, 24, 2, 3, 28, 22]] },
+  wreckcart: { size: [28, 16], body: [[28, 16, 5, 3, 18, 11]] },
+  wallstub: { size: [32, 8], body: [[32, 8, 0, 2, 32, 6]] },
+  deadstock: { size: [20, 12], body: [[20, 12, 4, 3, 15, 10]] },
   chapel: { size: [56, 40], body: [[56, 40, 0, 8, 55, 33]], light: [21.5, 31, 8.5] },
   house: { size: [30, 24], body: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]], light: [15, 21, 6.5] },
   storehouse: { size: [32, 24], body: [[32, 24, 2, 1, 31, 22]], light: [28.5, 10.5, 15.5] },
@@ -84,6 +100,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   stonewall: { size: [32, 6] },
   stonewall_gate: { size: [32, 8] },
   fencestep: { size: [24, 6] },
+  hedge: { size: [22, 3], body: [[22, 3, 0, 0, 22, 3]] },
   watchtower: { size: [16, 16], body: [[16, 16, 1, 1, 15, 16]], light: [2.5, 2.5, 37] },
   brazier: { size: [9, 9], body: [[9, 9, 0, 0, 9, 9]], light: [4.5, 4.5, 6] },
   noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },

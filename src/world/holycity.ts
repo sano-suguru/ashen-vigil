@@ -1,4 +1,4 @@
-// 聖都の骨組み（世界の生成と、開発用の置き場 src/dev/holycity.ts が使う）。
+// 聖都のレイアウト（世界の生成と、開発用の置き場 src/dev/holycity.ts が使う）。
 // 二つの姿を持つ（設計書 §13 の聖都）：持ちこたえている都（大きな襲撃を押し返し、破れ目を塞いで今も人が住む）と、落ちた都。
 // どちらも同じ襲撃の跡（破れ目の向き・焼けた区画・死者の野）から決め、落ちた都はその上に落ちた日の跡を重ねる。
 // 大きい物から順に決める：市壁の輪（地形に沿って少し歪む）→ 門（街道の来る向き）→ 破られた壁 → 聖域（大聖堂と墓所）→
@@ -9,7 +9,7 @@ import { Rng } from '../core/rng';
 import type { BuildingType } from '../game/types';
 import { type Seg, segDistance } from './place';
 import { HOLY_DECK } from '../game/constants';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 export interface CityPiece {
   type: BuildingType;
@@ -58,7 +58,7 @@ export interface CityEnv {
 }
 
 const TAU = Math.PI * 2;
-/** 市壁の一区画の長さ（模型 32 × 建物の倍率 2.5）。少し重ねて継ぎ目を見せない。 */
+/** 市壁の一区画の長さ（モデル 32 × 建物の倍率 2.5）。少し重ねて継ぎ目を見せない。 */
 const SEG_LEN = 78;
 const STREET_HALF = 14;
 /** 本門から大聖堂への参道（広く、両脇に像が並ぶ）。 */
@@ -67,7 +67,7 @@ const LANE_HALF = 10;
 /** 町家の形の数（art/holycity.ts の TOWNHOUSE_SHAPES と同じ。焼け・崩れはその上に重ねる）。 */
 const TOWNHOUSE_SHAPES = 8;
 
-/** 向き φ へ戸口（模型の南面）を向ける回転。 */
+/** 向き φ へ戸口（モデルの南面）を向ける回転。 */
 const doorRot = (phi: number): number => phi - Math.PI / 2;
 
 interface Box { x: number; y: number; rot: number; hw: number; hd: number }
@@ -97,7 +97,7 @@ function corners(b: Box): { x: number; y: number }[] {
 }
 
 /**
- * 聖都の骨組みを作る。main は本門の向き（いちばん大事な街道が来る向き）。
+ * 聖都のレイアウトを作る。main は本門の向き（いちばん大事な街道が来る向き）。
  */
 export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: number, env: CityEnv, state: CityState = 'holding'): CityPlan {
   const fallen = state === 'fallen';
@@ -122,7 +122,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
     const a = wall[i - 1], b = wall[i % N], t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
     let rot = Math.atan2(b.y - a.y, b.x - a.x);
-    // 模型の外の面（+y）を都の外へ向ける。
+    // モデルの外の面（+y）を都の外へ向ける。
     if (-Math.sin(rot) * (x - cx) + Math.cos(rot) * (y - cy) < 0) rot += Math.PI;
     return { x, y, rot };
   };
@@ -537,7 +537,7 @@ export function planHolyCity(rng: Rng, cx: number, cy: number, R: number, main: 
   {
     const spotClear = (b: Box, gap: number) =>
       corners(b).every((c) => env.ok(c.x, c.y) && !onStreet(c.x, c.y, 2) && inside(c.x, c.y, 24) && !deadField(c.x, c.y, 0)) && !boxes.some((o) => overlap(o, b, gap));
-    /** p の近くで、通りの脇の空いた所に置く。戸口（模型の南）を通りへ向ける。 */
+    /** p の近くで、通りの脇の空いた所に置く。戸口（モデルの南）を通りへ向ける。 */
     const nearStreet = (type: BuildingType, p: { x: number; y: number }, variant: number): { x: number; y: number; door: number } | null => {
       const { w, d } = env.lot(type, variant);
       for (let k = 0; k < 40; k++) {

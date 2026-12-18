@@ -1,5 +1,5 @@
-// テストの道具のテスト：世界の作り置き（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
-// 写しが元とまったく同じ中身・同じ形（クラス）で、写しを書き換えても作り置きに響かなければ、
+// テストツールのテスト：世界のキャッシュ（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
+// コピーが元とまったく同じ中身・同じクラスで、コピーを書き換えてもキャッシュに響かなければ、
 // 世界の関数は中身だけを見て動くので、遊びの結果も作り直した時と同じになる。
 import { expect, test, vi } from 'vitest';
 import * as WorldMod from '../../src/world/world';
@@ -9,8 +9,8 @@ import { newGame, run, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
-test.each([12345, 1, 2])('シード %i：写しは作り直した世界と同じ中身と形を持つ', (seed) => {
-  new WorldMod.World(seed); // 作り置きを作る
+test.each([12345, 1, 2])('シード %i：コピーは作り直した世界と同じ中身と形を持つ', (seed) => {
+  new WorldMod.World(seed); // キャッシュを作る
   const copy = new WorldMod.World(seed);
   const fresh = new RealWorld(seed);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
@@ -18,7 +18,7 @@ test.each([12345, 1, 2])('シード %i：写しは作り直した世界と同じ
   expect(copy).toStrictEqual(fresh);
 });
 
-test('写しを書き換えても、作り置きと次の写しには響かない', () => {
+test('コピーを書き換えても、キャッシュと次のコピーには響かない', () => {
   const a = new WorldMod.World(12345);
   a.sites[0].purified = true;
   a.nav[0] = 99;
@@ -33,37 +33,37 @@ test('写しを書き換えても、作り置きと次の写しには響かな�
   expect(b.history.towns[0].name).not.toBe('書き換え');
 });
 
-test('写しの世界で始めたゲームは、作り直した世界で始めたゲームと同じ状態で始まる', () => {
-  // 一つ目は世界を作り直し（作り置きに入れ）、二つ目は写しを受け取る。
+test('コピーの世界で始めたゲームは、作り直した世界で始めたゲームと同じ状態で始まる', () => {
+  // 一つ目は世界を作り直し（キャッシュに入れ）、二つ目はコピーを受け取る。
   const first = JSON.stringify(new Game(777).save());
   const second = JSON.stringify(new Game(777).save());
   expect(second).toBe(first);
 });
 
-// ゲームの作り置き（tests/setup.ts）：同じシード・同じ始め方の新しいゲームは、写しを渡す。
+// ゲームのキャッシュ（tests/setup.ts）：同じシード・同じ始め方の新しいゲームは、コピーを渡す。
 const RealGame = (GameMod as unknown as { RealGame: typeof Game }).RealGame;
 
-/** 作り置きの写しを受け取ったことを確かめて返す（ゲームの始まりを置く手間 setupNew が呼ばれない）。 */
+/** キャッシュのコピーを受け取ったことを確かめて返す（ゲームの始まりを置く手間 setupNew が呼ばれない）。 */
 function fromCache(make: () => Game): Game {
   const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
   try {
     const g = make();
-    expect(setup, '作り置きの写し').not.toHaveBeenCalled();
+    expect(setup, 'キャッシュのコピー').not.toHaveBeenCalled();
     return g;
   } finally {
     setup.mockRestore();
   }
 }
 
-test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('シード %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
-  new Game(seed, undefined, opts); // 作り置きを作る
+test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('シード %i %o：コピーしたゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
+  new Game(seed, undefined, opts); // キャッシュを作る
   const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
   expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
-  // 進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。写しは、モジュールが物ごとに覚える
-  // 作り置き（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
-  // 一つずつ最後まで進める（交互に進めると、モジュールがフレームごとに覚える物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
+  // 進めても、同じ（住民の動き・偶然の引き方まで、コピーが元と同じに振る舞う）。コピーは、モジュールがオブジェクトごとに持つ
+  // キャッシュ（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
+  // 一つずつ最後まで進める（交互に進めると、モジュールがフレームごとに保持する物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
   const story = (g: Game): string[] => {
     const out: string[] = [];
     run(g, 20, { keepKnight: false });
@@ -81,7 +81,7 @@ test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hun
   expect(a[2], '夜明け').toBe(b[2]);
 });
 
-test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
+test('ゲームのコピーを書き換えても、キャッシュと次のコピーには響かない', () => {
   new Game(12345);
   const a = fromCache(() => new Game(12345));
   a.residents[0].name = '書き換え';
@@ -94,7 +94,7 @@ test('ゲームの写しを書き換えても、作り置きと次の写しに�
   expect(b.world.sites[0].purified).toBe(purified);
 });
 
-test('localStorage に前の世界からの記録がある時は、写さずに作り直す（記録を受け取る）', () => {
+test('localStorage に前の世界からの記録がある時は、コピーせずに作り直す（記録を受け取る）', () => {
   new Game(12345);
   // 作り直したかは、ゲームの始まりを置く手間（setupNew）が呼ばれたかで見る。
   const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
@@ -104,22 +104,22 @@ test('localStorage に前の世界からの記録がある時は、写さずに�
     localStorage.setItem('x-test', '1');
     new Game(12345);
     expect(setup, '記録がある時は作り直す').toHaveBeenCalledTimes(1);
-    // 下ごしらえ（newGame）を通しても同じ。
+    // セットアップ（newGame）を通しても同じ。
     newGame(12345);
-    expect(setup, '下ごしらえを通しても作り直す').toHaveBeenCalledTimes(2);
+    expect(setup, 'セットアップを通しても作り直す').toHaveBeenCalledTimes(2);
   } finally {
     setup.mockRestore();
   }
 });
 
-test('作る間に localStorage へ書いたゲームは、作り置きにしない（写しでは書かれないため）', () => {
+test('作る間に localStorage へ書いたゲームは、キャッシュにしない（コピーでは書かれないため）', () => {
   const proto = RealGame.prototype as unknown as { setupNew(opts: object): void };
   const orig = proto.setupNew;
   const setup = vi.spyOn(proto, 'setupNew').mockImplementation(function (this: unknown, opts: object) {
     localStorage.setItem('x-written', '1');
     return orig.call(this, opts);
   });
-  // 作り置きはファイルをまたいで残るので、この鍵の作り置きを前後で消す（ほかのファイルに響かせない）。
+  // キャッシュはファイルをまたいで残るので、このキーのキャッシュを前後で消す（ほかのファイルに響かせない）。
   const forget = (globalThis as unknown as { __gameCacheForget: (seed: number) => void }).__gameCacheForget;
   forget(4242);
   try {

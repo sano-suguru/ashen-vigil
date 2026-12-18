@@ -3,13 +3,13 @@ import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
 import { BUILDING_SCALE, townhouseSize, grandStairSize } from './constants';
 import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
-// テスト（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
+// Vitest で当たり判定のたびに import した値のプロパティ参照が走らないよう、ローカル変数にコピーする（AGENTS.md）。
 const MODEL_DATA = MODEL_DATA_;
 
 export interface BuildDef {
   name: string;
   model: ModelName;
-  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。模型から作った表（footprint-data.ts）の大きさで決める。家は型ごとに違う（lotOf）。 */
+  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。モデルから作った表（footprint-data.ts）の大きさで決める。家は型ごとに違う（lotOf）。 */
   w: number;
   d: number;
   maxHp: number;
@@ -20,10 +20,16 @@ export interface BuildDef {
   walkable?: boolean;
   /** 住める人数。 */
   capacity?: number;
+  /** 落ちた町の跡（設計書 §55）：片付けると出る木と石。片付ける手間は work。 */
+  salvage?: Partial<Stock>;
   desc: string;
 }
 
 const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
+  burnthouse: { name: '焼け落ちた家', model: 'burnthouse', maxHp: 9999, cost: {}, work: 40, salvage: { wood: 6, stone: 6 }, desc: '昨夜の火で焼け落ちた家。片付ければ、焼け残った木と石が拾える。' },
+  wreckcart: { name: '焼けた荷車', model: 'wreckcart', maxHp: 9999, cost: {}, work: 15, salvage: { wood: 3 }, desc: '逃げる途中で倒れ、火が移った荷車。' },
+  wallstub: { name: '町の壁の残り', model: 'wallstub', maxHp: 9999, cost: {}, work: 45, salvage: { stone: 8 }, desc: '町が持ちこたえていた頃の石壁の一片。崩せば石が取れる。' },
+  deadstock: { name: '死んだ家畜', model: 'deadstock', maxHp: 9999, cost: {}, work: 10, salvage: {}, desc: '逃げ遅れた牛や羊。放っておけば鴉が集まる。' },
   chapel: { name: '聖堂', model: 'chapel', maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が誓いを立てる場所。司祭が傷を癒し、亡骸を弔う。' },
   house: { name: '家', model: 'house', maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
   storehouse: { name: '倉庫', model: 'storehouse', maxHp: 260, cost: { wood: 18, stone: 8 }, work: 55, desc: '資材と食料を蓄える。石壁を築くには倉庫が要る。' },
@@ -34,6 +40,7 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, desc: '柵を石で築き直す。倉庫があり、柵が途切れずに集落を囲んでいることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
   fencestep: { name: '踏み台', model: 'fencestep', maxHp: 120, cost: { wood: 6 }, work: 15, walkable: true, desc: '柵の内側に据える低い台。上に立てば、柵に取りついた敵を柵越しに突ける。' },
+  hedge: { name: '垣', model: 'hedge', maxHp: 70, cost: { wood: 3 }, work: 10, desc: '柵のない村の家の菜園の側にめぐらす、腰ほどの高さの垣。屍者は越えられず、長い槍だけが越えて届く。' },
   watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, desc: '高い所に灯りをともす。近くの見張りが遠くまで見渡せる。' },
   brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '集落の様子と、次に建てる物とその理由が貼り出されている。' },
@@ -64,9 +71,9 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   ashstele: { name: '灰の碑', model: 'ashstele', maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 
-// 敷地の大きさは、模型の大きさ（模型のマス）をワールドの単位へ写して決める。手で書かない（模型とずれないように）。
+// 敷地の大きさは、モデルの大きさ（モデルのマス）をワールドの単位へ変換して決める。手で書かない（モデルとずれないように）。
 export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def]) => {
-  // 表にまだない模型（新しく足した建物）は 0 にしておく。表を作り直す道具がこのファイルを読めるように（表のテストが落ちて知らせる）。
+  // 表にまだないモデル（新しく足した建物）は 0 にしておく。表を再生成するツールがこのファイルを import できるように（表のテストが落ちて知らせる）。
   const [w, d] = MODEL_DATA[def.model]?.size ?? [0, 0];
   return [t, { ...def, w: Math.round(w * BUILDING_SCALE), d: Math.round(d * BUILDING_SCALE) }];
 })) as Record<BuildingType, BuildDef>;
@@ -75,7 +82,7 @@ export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def])
 export const DOOR_OUT = 6;
 
 /**
- * 型 variant の建物の敷地（ワールドの単位）。家は型ごとに模型の大きさが違うので、その型の模型に合わせる
+ * 型 variant の建物の敷地（ワールドの単位）。家は型ごとにモデルの大きさが違うので、その型のモデルに合わせる
  * （一つ目の型の大きさで取ると、大きい型が隣に寄りすぎ、戸口が体にめり込む）。ほかは BUILD_DEFS の w・d。
  */
 export function lotOf(type: BuildingType, variant = 0): { w: number; d: number } {
@@ -85,7 +92,7 @@ export function lotOf(type: BuildingType, variant = 0): { w: number; d: number }
   return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
 }
 
-/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、模型の大きさから。ほかは lotOf）。 */
+/** 聖都の建物の敷地（町家と大階段は型ごとに大きさが違うので、モデルの大きさから。ほかは lotOf）。 */
 export function cityLot(type: BuildingType, variant = 0): { w: number; d: number } {
   if (type !== 'townhouse' && type !== 'grandstair') return lotOf(type, variant);
   const z = type === 'townhouse' ? townhouseSize(variant) : grandStairSize(variant);
@@ -93,9 +100,9 @@ export function cityLot(type: BuildingType, variant = 0): { w: number; d: number
 }
 
 /**
- * 建物の体（当たり）は、模型の高さ BODY_MIN_Z 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
+ * 建物の体（当たり）は、モデルの高さ BODY_MIN_Z 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
  * 樽・薪・長椅子・家庭菜園などの膝より低い小物は含まない。敷地（w・d。建てる時の間隔）とは別。
- * 外枠は模型から作った表（footprint-data.ts の MODEL_DATA の body）にある。家は型ごと、ほかは型を通した外枠を一つ。
+ * 外枠はモデルから作った表（footprint-data.ts の MODEL_DATA の body）にある。家は型ごと、ほかは型を通した外枠を一つ。
  */
 /** 歩けるマスで塞ぐ体の形の名前（footprint.ts）：家は型ごと、ほかは型を通して重ねた一つ。 */
 export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
@@ -103,7 +110,7 @@ export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
   return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
 }
 
-/** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
+/** 体の高さの境目（モデルのマス）。これより低い物には当たらない。 */
 export const BODY_MIN_Z = 4;
 
 /** 建物の体の外枠（ワールド座標、x1・y1 は含まない）。向き rot に回す前の枠（回して置く建物を囲む枠は bodyBox）。柵・石壁・門と、歩いて通れる建物には使わない。 */
@@ -147,6 +154,16 @@ export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
 
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
+}
+
+/** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣。設計書 §55）。垣は村の囲いではないので isWall に入れない。 */
+export function isLine(t: BuildingType): boolean {
+  return isWall(t) || t === 'hedge';
+}
+
+/** 落ちた町の跡か（片付けると消え、木と石が出る。設計書 §55）。 */
+export function isRemnant(t: BuildingType): boolean {
+  return t === 'burnthouse' || t === 'wreckcart' || t === 'wallstub' || t === 'deadstock';
 }
 export type GateType = 'palisade_gate' | 'stonewall_gate';
 export function isGate(t: BuildingType): t is GateType {

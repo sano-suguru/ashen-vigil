@@ -1,5 +1,5 @@
 // 枠とアイコン、起動画面と手帳の地図を HTML / CSS に渡す。描画用の canvas は作らない。
-// PNG（RGBA8、各行のフィルターなし、DEFLATE の非圧縮ブロック）。ゲーム中の毎フレームの絵には使わない。
+// PNG（RGBA8、各行のフィルターなし、DEFLATE の非圧縮ブロック）。ゲーム中の毎フレームの画像には使わない。
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
   return n;

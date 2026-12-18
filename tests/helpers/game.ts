@@ -1,6 +1,6 @@
-// テストの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
+// テストの共通のセットアップ。世界を作る・時を進める・主人公を動かす・状態を用意する。
 // 主人公の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
-// 画面なしの道具（tools/sim）からも使える。
+// 画面なしのツール（tools/sim）からも使える。
 import { Game, type SaveData } from '../../src/game/game';
 import type { BodyInput } from '../../src/game/body';
 import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
@@ -15,8 +15,9 @@ import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER, makeGates as makeGates_, ROAD_IN as ROAD_IN_, ROAD_OUT as ROAD_OUT_, type World } from '../../src/world/world';
 import { CELL, RING_RADII } from '../../src/game/constants';
-import { bodyBox, isWall } from '../../src/game/buildings';
+import { bodyBox, isWall, isRemnant } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
+import { FALL_NIGHT_CAUSE } from '../../src/game/fallen';
 import { dayLen, nightLen } from '../../src/game/time';
 
 /** テストで使うシード。 */
@@ -39,7 +40,7 @@ export interface RunOpts {
   input?: () => BodyInput | null;
   /** 真になったら止める。 */
   until?: () => boolean;
-  /** 毎フレーム、進める前に行う手当て。 */
+  /** 毎フレーム、進める前に行う処理。 */
   each?: () => void;
   /** 主人公の体力を毎フレーム満たす（倒れないように）。既定は true。 */
   keepKnight?: boolean;
@@ -263,6 +264,16 @@ export function emptyWorld(g: Game, keepHero = false): void {
   g.npcs = [];
 }
 
+/**
+ * 落ちた町の跡（§55）を取り払う：片付ける跡と、昨夜倒れた町の人の亡骸。
+ * 一日目の弔いや住民の仕事を見るテストで、跡の片付けと町の死者の弔いが割り込まないように。
+ */
+export function clearFallen(g: Game): void {
+  for (const b of g.buildings.filter((o) => isRemnant(o.type))) g.removeBuilding(b);
+  const dead = new Set(g.residents.filter((r) => !r.alive && r.deathCause === FALL_NIGHT_CAUSE).map((r) => r.id));
+  g.corpses = g.corpses.filter((c) => !dead.has(c.rid));
+}
+
 /** (cx, cy) から半径 r の円の上で、人が立てる所を探す。 */
 export function standSpot(g: Game, cx: number, cy: number, r: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } | null {
   for (let a = 0; a < 6.3; a += 0.1) {
@@ -318,7 +329,7 @@ export function finishCleanse(g: Game, s: Site): void {
   for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
 }
 
-/** 祭壇の主を起こして討ち、骸を火に送り、清めで浄化まで仕上げる（主人公の剣の強さは試しの道具が肩代わりする）。 */
+/** 祭壇の主を起こして討ち、骸を火に送り、清めで浄化まで仕上げる（主人公の剣の強さはテストのヘルパーが肩代わりする）。 */
 export function cleanse(g: Game, s: Site): { name: string; boss: string | undefined } {
   while (g.night) run(g, 5);
   g.siteState[s.id].guardDay = g.clock.day;
@@ -366,7 +377,7 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
 
 /** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。回して置いた建物は回した体を囲む枠で見る。重なりは縦横とも 2 より深い物。 */
 export function overlappingBuildings(g: Game): string[] {
-  // 聖都の建物は骨組みが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
+  // 聖都の建物はレイアウトが回した長方形で重ならないように並べる（軸にそろえた外枠では重なって見える。holycity.test）。
   const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken && !g.settlement(b.sid)?.holy);
   const rs = bs.map((b) => bodyBox(b));
   const out: string[] = [];
@@ -379,7 +390,7 @@ export function overlappingBuildings(g: Game): string[] {
   return out;
 }
 
-// 繰り返しの中で読むので手元に写す（world.ts から読む値は vi.mock の Proxy を通って重い）。
+// ループの中で読むのでローカル変数にコピーする（world.ts から読む値は vi.mock の Proxy を通って重い）。
 const makeGates = makeGates_, ROAD_IN = ROAD_IN_, ROAD_OUT = ROAD_OUT_;
 
 /**

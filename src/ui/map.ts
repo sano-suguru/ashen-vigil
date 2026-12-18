@@ -16,18 +16,18 @@ import { Atlas, PX as A_PX, D as A_D, AW, AH, shadeOf, level } from './atlas';
 /** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
 export const MAP_BG = '#1d1a16';
 const BG = [29, 26, 22];
-/** ミニマップの 1 画素が表す広さ（地面の格子 1 つ）。180×106 で、画面のおよそ 2.6 倍の広さが見える。 */
+/** ミニマップの 1 ピクセルが表す広さ（地面のマス 1 つ）。180×106 で、画面のおよそ 2.6 倍の広さが見える。 */
 export const MINI_UNIT = CELL;
 /** 手帳の地図を、ドット絵の地図の何倍で描くか（大きい順に、収まる物を選ぶ。2 倍で横およそ 3000 の広さ）。 */
 const MAP_ZOOMS = [2, 1];
-/** 縁を下地の色へ溶かす帯の幅（画素。3 の倍数）。 */
+/** 縁を下地の色へ溶かす帯の幅（ピクセル。3 の倍数）。 */
 const FADE_W = 18;
 /** ミニマップの溶かす帯は細くする。高さ 106 で、自分の集落の真ん中に立った時に柵の輪（RING_R）が帯の内に収まるように。 */
 const MINI_FADE_W = 12;
 /** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
-/** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。水の上でない所は、起動の画面の地図と同じ三段の明るさで陰をつける。 */
+/** 地面の色（マス 1 つにつき RGB）。世界ごとに一度だけ作る。水の上でない所は、起動の画面の地図と同じ三段の明るさで陰をつける。 */
 export interface Ground {
   rgb: Uint8Array; fog: Float32Array; fogKey: number; heroCell: number;
   /** 手帳の地図に使う、世界全体のドット絵（AW×AH の RGBA）。手帳の地図を初めて開いた時に作る。 */
@@ -38,7 +38,7 @@ export interface Ground {
 
 export function buildGround(g: Game): Ground {
   const rgb = new Uint8Array(GRID_W * GRID_H * 3);
-  // 高さは格子ごとに一度だけ測る。坂の向きは、起動の画面の地図と同じく北西へ 32 単位（格子 4 つ）の所と比べる。
+  // 高さはマスごとに一度だけ測る。坂の向きは、起動の画面の地図と同じく北西へ 32 単位（マス 4 つ）の所と比べる。
   const terrain = g.world.terrain, step = A_PX / CELL;
   const h = new Float32Array(GRID_W * GRID_H);
   for (let gy = 0; gy < GRID_H; gy++)
@@ -155,7 +155,7 @@ function fogAt(fog: Float32Array, wx: number, wy: number): number {
   return Math.min(1, Math.max(0, (f - 0.04) / 0.56));
 }
 
-/** 不透明な地面の画素に、印と縁の暗さを重ねる。座標と大きさは整数。 */
+/** 不透明な地面のピクセルに、印と縁の暗さを重ねる。座標と大きさは整数。 */
 export class MapPixels {
   readonly image: ImageData;
   private color = 0;
@@ -178,7 +178,7 @@ export class MapPixels {
   }
 }
 
-/** 世界の (x0, y0) を左上に、1 単位を k 画素で、w×h の中に描く。 */
+/** 世界の (x0, y0) を左上に、1 単位を k ピクセルで、w×h の中に描く。 */
 interface View { x0: number; y0: number; k: number; w: number; h: number }
 
 /** 地面を描く（ミニマップ）。踏んだ所ははっきり、その縁は暗くなりながら点描で霧へ溶け、その先は下地の色。 */
@@ -206,7 +206,7 @@ function drawGround(ctx: MapPixels, g: Game, gd: Ground, v: View): void {
 }
 
 /**
- * 地面を描く（手帳の地図）。起動の画面と同じドット絵の地図を、ドット 1 つを n×n 画素にして描く。
+ * 地面を描く（手帳の地図）。起動の画面と同じドット絵の地図を、ドット 1 つを n×n ピクセルにして描く。
  * 霧はドットごとに決め、点描の模様もドットに貼りつける（ドットが欠けたり割れたりしないように）。
  * `ax0`・`ay0` は左上のドット（世界の外を指してもよい。外は下地の色）。
  */
@@ -259,7 +259,7 @@ export function prepareAtlas(g: Game, gd: Ground): Uint8ClampedArray {
 function drawMarks(ctx: MapPixels, g: Game, v: View, tracked: number | null, local: boolean): void {
   const u = local ? 1 : 1.5;
   const px = (x: number) => (x - v.x0) * v.k, py = (y: number) => (y - v.y0) * v.k;
-  // 手帳の地図は地面がドット絵で賑やかなので、印に 1 画素の暗い縁をつける（印をすべて集め、縁を先に、色を後に描く）。
+  // 手帳の地図は地面がドット絵で賑やかなので、印に 1 ピクセルの暗い縁をつける（印をすべて集め、縁を先に、色を後に描く）。
   const rects: [number, number, number, string][] = [];
   const rect = (X: number, Y: number, z: number, col: string) => {
     if (X < -z || Y < -z || X > v.w || Y > v.h) return;
@@ -290,7 +290,7 @@ function drawMarks(ctx: MapPixels, g: Game, v: View, tracked: number | null, loc
     const fallen = st.fallen && (st.seen?.fallen ?? false);
     const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
     const r = (st.holy ? HOLY_WALL : RING_R) * v.k;
-    // 手帳の地図の輪は、点を 2 画素にして明るくする（木の点に紛れないように）。
+    // 手帳の地図の輪は、点を 2 ピクセルにして明るくする（木の点に紛れないように）。
     const n = local ? (r > 12 ? 32 : 16) : Math.max(16, Math.round((r * Math.PI * 2) / 9));
     const z = local ? 1 : 2, ringCol = !local && st.id === g.homeSid && !fallen ? '#f0d890' : col;
     for (let i = 0; i < n; i++) {
@@ -350,7 +350,7 @@ function fadeEdges(ctx: MapPixels, w: number, h: number, fadeW = FADE_W): void {
 /** ミニマップ：主人公を真ん中に、まわりだけを描く。 */
 export function drawMinimap(ctx: MapPixels, g: Game, ground: Ground, tracked: number | null, camAngle = 0): void {
   const w = ctx.image.width, h = ctx.image.height;
-  // 格子 1 つ = 1 画素に揃え、地面がにじまないようにする。
+  // マス 1 つ = 1 ピクセルに揃え、地面がにじまないようにする。
   const x0 = (Math.round(g.body.x / MINI_UNIT) - w / 2) * MINI_UNIT;
   const y0 = (Math.round(g.body.y / MINI_UNIT) - h / 2) * MINI_UNIT;
   const v: View = { x0, y0, k: 1 / MINI_UNIT, w, h };

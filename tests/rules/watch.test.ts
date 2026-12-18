@@ -366,7 +366,7 @@ describe('高い所から（§36）', () => {
     jumpToDusk(g);
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     setDuty(g, s, [r]);
-    // 持ち場を石段の下にする（石段から遠い持ち場を消し、破られた所としてこの壁を覚えさせる）。
+    // 持ち場を石段の下にする（石段から遠い持ち場を消し、破られた所としてこの壁を記録させる）。
     for (const t of g.bOf(s).filter((o) => o.type === 'watchtower')) t.broken = true;
     g.watchBreach.set(s.id, { x: b.x, y: b.y });
     const post = Watch.postOf(g, s, r);
@@ -745,7 +745,7 @@ describe('警鐘（§36）', () => {
     }
     // 方角（北・南東など）か、近くの目印（〇〇のそば・〇〇の方）で、「柵」か「門」を言う。
     for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば|の方)の(柵|門|石壁|石の門)/);
-    // 言い方はくじ袋で選ぶので、同じ叫びばかりにはならない。
+    // 言い方はシャッフルバッグで選ぶので、同じ叫びばかりにはならない。
     expect(new Set(said).size).toBeGreaterThanOrEqual(4);
     // 家なら、その家に住む人の名。
     const house = g.bOf(s).find((o) => o.type === 'house' && g.rOf(s).some((r) => r.homeId === o.id && r.age >= 15))!;
@@ -1058,7 +1058,7 @@ describe('家の中で死霊に襲われたら（§36）', () => {
 });
 
 describe('叩かれている柵へ寄る（§36）', () => {
-  /** 柵を一枚ずつ叩いてみて、寄る所が条件に合う最初の柵（叩いた覚えは毎回消す）。 */
+  /** 柵を一枚ずつ叩いてみて、寄る所が条件に合う最初の柵（叩いた記録は毎回消す）。 */
   function struckWhere(g: Game, s: Settlement, ok: (at: { x: number; y: number }, b: Building) => boolean): { b: Building; at: { x: number; y: number } } {
     for (const b of g.bOf(s)) {
       if (!isWall(b.type) || isGate(b.type) || b.progress < 1 || b.broken) continue;
@@ -1099,7 +1099,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
   });
 
-  test('見張りは持ち場（門の内側）から遠い柵へは寄らない。門が叩かれても覚えない（門を空けない）', () => {
+  test('見張りは持ち場（門の内側）から遠い柵へは寄らない。門が叩かれても記録されない（門を空けない）', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -1141,7 +1141,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
   });
 
-  test('夜に叩かれた柵は見張りが寄る先になり、昼に叩かれても覚えない', () => {
+  test('夜に叩かれた柵は見張りが寄る先になり、昼に叩かれても記録されない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -1232,7 +1232,7 @@ describe('破れ目ふさぎ（§36）', () => {
     expect(Watch.stairWall(w)).toBe(true);
   });
 
-  test('塞いだ山がまた破られれば、塞いだ印は消える。昼に直し切れば、建て直した壁（継ぎはぎ）になる', () => {
+  test('塞いだ山がまた破られれば、塞いだフラグは消える。昼に直し切れば、建て直した壁（継ぎはぎ）になる', () => {
     const g = newGame();
     const s = village(g);
     const { b } = breach(g, s);
@@ -1298,7 +1298,7 @@ describe('着けない持ち場（§36）', () => {
     const k = openCell(w, q.x, q.y);
     expect(k).toBeGreaterThanOrEqual(0);
     const c = cellCenter(k);
-    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだマスを選ばない').toBe(false);
   });
 
   test('警鐘の破れ目が閉じ込められた隙間なら、駆けつける所はそばの入れる所（歩く姿のまま止まらない）', () => {

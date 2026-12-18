@@ -1,4 +1,4 @@
-// 水と岸の地面の色（設計書 §48）。地面の塊を焼く時（ground.ts）に、水と岸の近くの点だけで呼ぶ。
+// 水と岸の地面の色（設計書 §48）。地面のチャンクを焼く時（ground.ts）に、水と岸の近くの点だけで呼ぶ。
 // 形は原因から決める（§15）：深い所ほど暗く、川の曲がりの内側は流れが緩んで砂や礫が溜まり（流れが速ければ礫）、外側は削れて暗い土の崖になる。
 // 速さは傾きと川幅の狭まりと、曲がりの間の瀬（曲がりの頂は淵）から。速い所は流れの向きに伸びた波立ちと白波、
 // 遅い所は曲がりの内と合流の角に澱み（泡と落ち葉が溜まる）。水の色は流れてきた土地の色を帯び（沼の水は茶色い）、
@@ -9,7 +9,7 @@ import type { River } from '../world/water';
 import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
 import { hash2 as hash2_, valueNoise as valueNoise_ } from '../core/rng';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
-// 地面の塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す。
+// 地面のチャンクを焼く重いループで使うので、import した値をローカル変数にコピーする。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, hash2 = hash2_, valueNoise = valueNoise_;
 const B_SWAMP = B_SWAMP_, B_FOREST = B_FOREST_, B_HIGH = B_HIGH_, B_ASH = B_ASH_, B_BATTLE = B_BATTLE_;
 const SHOAL_DRY = SHOAL_DRY_;
@@ -52,12 +52,12 @@ export interface Shore {
   lk: number;
 }
 
-/** 繰り返しの中で使い回す Shore を作る。 */
+/** ループの中で使い回す Shore を作る。 */
 export function newShore(): Shore {
   return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0, flood: false, silt: 0, mouth: 0, mAcross: 0, lk: 0 };
 }
 
-/** 色の受け渡し（塊を焼く繰り返しの中で物を作らないように）。 */
+/** 色の受け渡し（チャンクを焼くループの中で物を作らないように）。 */
 export const OUT: [number, number, number] = [0, 0, 0];
 
 const bends = new WeakMap<River, Float32Array>();
@@ -320,7 +320,7 @@ function mouthAt(mouths: readonly Mouth[], x: number, y: number, o: Shore, seed:
   o.mAcross = wsum > 0 ? asum / wsum : 0;
 }
 
-/** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面の塊を焼く間は同じ世界が続く）。 */
+/** 点ごとに呼ぶ所で、直前の世界の見た目の値を引き直さずに使う（地面のチャンクを焼く間は同じ世界が続く）。 */
 let lastRivers: readonly River[] | null = null, lastLooks: Looks | null = null;
 function looksOf(world: World): Looks {
   if (world.rivers !== lastRivers) { lastLooks = riverLooks(world); lastRivers = world.rivers; }
@@ -700,7 +700,7 @@ export function dryBarColor(s: Shore, shoal: number, x: number, y: number, h: nu
 }
 
 /**
- * 水の模様の流れる速さ（0..1。仕上げで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
+ * 水の模様の流れる速さ（0..1。ポストプロセスで模様を下流へ動かす速さ）。湖と澱みはほとんど動かず、早瀬ほど速く、増水の間は速まる。
  */
 export function flowSpeed(o: Shore): number {
   if (o.lake) return 0;
@@ -708,9 +708,9 @@ export function flowSpeed(o: Shore): number {
 }
 
 /**
- * 流れの絵の一画素（ground.ts の FLOW_STEP 分の 1 の絵）を d[j..j+3] に書く。
- * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は水か（255 が水、0 は水でない所）。仕上げ（post.ts の final）が読む。
- * B を水の印だけにするのは、絵を引き伸ばしてぼけた水際を、仕上げが一つの値で切り落とせるように（湖の弱さを B に入れると、ぼけた川の縁と見分けられない）。
+ * 流れのテクスチャの一ピクセル（ground.ts の FLOW_STEP 分の 1 のテクスチャ）を d[j..j+3] に書く。
+ * R・G は流れの向きに速さを掛けたもの（128 が止まった水）、B は水か（255 が水、0 は水でない所）。ポストプロセス（post.ts の final）が読む。
+ * B を水のフラグだけにするのは、テクスチャを引き伸ばしてぼけた水際を、ポストプロセスが一つの値で切り落とせるように（湖の弱さを B に入れると、ぼけた川の縁と見分けられない）。
  */
 export function flowTexel(o: Shore, d: Uint8ClampedArray, j: number): void {
   const sp = flowSpeed(o);

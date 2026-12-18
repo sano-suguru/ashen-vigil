@@ -1,5 +1,5 @@
-// 模型の上から見た形（足あと）の表が、いまの模型と合っているか（設計書 §31「絵とマス」）。
-// 模型を作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
+// モデルの上から見た形（足あと）の表が、いまのモデルと合っているか（設計書 §31「見た目とマス」）。
+// モデルを作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
 import { hasSourceThing } from '../../src/world/source';
 import { describe, expect, test } from 'vitest';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
@@ -37,15 +37,15 @@ function overTall(key: string, x: number, y: number, rot: number, k: number): bo
   return lx >= 0 && ly >= 0 && lx < f.w && ly < f.d && f.bits[lx + ly * f.w] === 1;
 }
 
-describe('模型の上から見た形', () => {
-  test('表は模型から作った形と同じ（食い違ったら npm run gen:footprints）', () => {
+describe('モデルの上から見た形', () => {
+  test('表はモデルから作った形と同じ（食い違ったら npm run gen:footprints）', () => {
     const want = footprintTable();
     expect(Object.keys(FOOTPRINT_DATA).sort()).toEqual(Object.keys(want).sort());
     for (const [k, v] of Object.entries(want)) {
       expect(v, `${k} の型は同じ大きさ`).not.toBeNull();
       expect([...FOOTPRINT_DATA[k]], k).toEqual(v);
     }
-    // 建物の模型の大きさ・体・灯り（敷地・当たり・灯りの位置に使う）も、模型から作った物と同じ。
+    // 建物のモデルの大きさ・体・灯り（敷地・当たり・灯りの位置に使う）も、モデルから作った物と同じ。
     expect(JSON.parse(JSON.stringify(MODEL_DATA))).toEqual(modelTable());
   });
 
@@ -68,7 +68,7 @@ describe('模型の上から見た形', () => {
   });
 });
 
-describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス」）', () => {
+describe('地形の物と祭壇は、モデルの形で塞ぐ（§31「見た目とマス」）', () => {
   test('廃墟・目印・町の印・渡し場の桟橋・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
@@ -175,7 +175,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
       return out;
     };
     const shared = [...trunk(a)].filter((k) => trunk(b).has(k));
-    expect(shared.length, '幹の升目が重なっている').toBeGreaterThan(0);
+    expect(shared.length, '幹のマスが重なっている').toBeGreaterThan(0);
     w.props[b].amount = 0;
     w.clearProp(b);
     for (const k of trunk(a)) {
@@ -230,7 +230,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス
     for (const s of sources) {
       const f = w.sourceFront(s);
       expect(friendlyPassable(w.nav[w.cellOf(f.x, f.y)])).toBe(true);
-      // 町の目印・聖堂の跡はすぐ前に立てる。場所の目印は大きく中を囲む物もあるので、模型の外に立つ（調べられることは source.test.ts）。
+      // 町の目印・聖堂の跡はすぐ前に立てる。場所の目印は大きく中を囲む物もあるので、モデルの外に立つ（調べられることは source.test.ts）。
       if (s.source) expect(Math.hypot(f.x - s.sourceX, f.y - s.sourceY)).toBeLessThan(80);
     }
   });

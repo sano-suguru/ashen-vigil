@@ -10,7 +10,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
-import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot, fencedOf, teleport } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot, fencedOf, teleport, clearFallen } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
 
 /** 集落から離れた野に、弔われていない亡骸を置く（主人公は少し離れた所に）。 */
@@ -62,6 +62,7 @@ describe('屍喰い鴉', () => {
 
   test('一つの集落のまわりに群れは三つまで', () => {
     const g = newGame();
+    clearFallen(g); // 昨夜倒れた町の人の亡骸にも群れが降りる
     noRaids(g);
     toDay(g);
     const cs = [0, 1, 2, 3].map((i) => bareCorpse(g, 900, -300 + i * 200));
@@ -101,7 +102,7 @@ describe('屍喰い鴉', () => {
     const c = bareCorpse(g);
     // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
-    // 舞い降りてくる遠さはくじで決まるので、亡骸の上まで来た所から始める。
+    // 舞い降りてくる遠さはランダムに決まるので、亡骸の上まで来た所から始める。
     for (const u of flock) { u.cooldown = 0; u.x = c.x; u.y = c.y - 20; }
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;

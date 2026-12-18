@@ -41,7 +41,7 @@ function at(s: Settlement, a: number, d: number) {
   return { x: s.x + Math.cos(a) * (ringR(s) + d), y: s.y + Math.sin(a) * (ringR(s) + d) };
 }
 
-/** 前線ができた村で、主人公を内から群れの来る側の外へ出す。決めるくじは、行く方へ倒す（ついて行く形を確かめる）。 */
+/** 前線ができた村で、主人公を内から群れの来る側の外へ出す。決める乱数は、行く方へ倒す（ついて行く形を確かめる）。 */
 function goOut(g: Game, s: Settlement, a: number, pin: () => void, join = true) {
   run(g, 1, { each: pin });
   expect(g.watchFront.get(s.id)).toBeDefined();
@@ -365,7 +365,7 @@ describe('夜明けと先頭（§45）', () => {
     expect(r.record.some((n) => n.text.includes('打って出て、柵の外で斃れた'))).toBe(true);
   });
 
-  test('柵の外に残った者の覚えは、集落が数字で進むようになったら忘れる', () => {
+  test('柵の外に残った者の記録は、集落が数字で進むようになったら消える', () => {
     const g = newGame();
     const s = night(g);
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
@@ -490,7 +490,7 @@ describe('先頭と出た時（§45）', () => {
     for (const r of g.rOf(s)) fit(r);
     const { pin } = horde(g, s, 0);
     run(g, 1, { each: pin });
-    g.sortieSide.clear(); // 柵のそばで読み込み直したのと同じ（まだ覚えがない）
+    g.sortieSide.clear(); // 柵のそばで読み込み直したのと同じ（まだ記録がない）
     const gateway = at(s, 0, 0), out = at(s, 0, 40);
     g.body.x = gateway.x; g.body.y = gateway.y;
     Sortie.update(g, 0.05);
@@ -602,7 +602,7 @@ describe('主人公の開けた門だけを閉める（§45）', () => {
     const b = g.building(b0.id)!;
     expect(b.heroOpen).toBe(true);
     expect(g.night).toBe(true);
-    run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の 1 フレーム目に、門のマスを覚え直す
+    run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の 1 フレーム目に、門のマスを記録し直す
     expect(b.open).toBe(false);
   });
 

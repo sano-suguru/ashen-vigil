@@ -16,7 +16,7 @@ import * as Sortie from '../../src/game/sortie';
 import * as Watch from '../../src/game/watch';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
-import { SEED, newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
+import { SEED, newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport, clearFallen } from '../helpers/game';
 
 /** 騎士でない 25 歳の主人公（自分の集落の騎士はいない）。 */
 function commoner(): Game {
@@ -316,7 +316,7 @@ describe('誓いを破る（§29）', () => {
         expect(g.rOf(s).length, '人を失った').toBeLessThan(dead0);
         expect(s.lossDay, '失ったのはその夜').toBe(g.clock.day - 1);
       } else {
-        // 柵が破れたのも、その夜の被害として覚える（人を失わなくても誓いを破る）。
+        // 柵が破れたのも、その夜の被害として記録する（人を失わなくても誓いを破る）。
         expect(s.harmDay, '破られたのはその夜').toBe(g.clock.day - 1);
       }
       expect(Oath.distrusted(g, r)).toBe(true);
@@ -325,6 +325,7 @@ describe('誓いを破る（§29）', () => {
 
   test('離れた夜に誓った集落で人が死んでも、夜の敵に殺されたのでなければ（感染・老い・飢え）誓いを破ったことにならない', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     const r = Hero.heroOf(g)!;
     const s = g.home;
@@ -339,7 +340,7 @@ describe('誓いを破る（§29）', () => {
     const prey = g.rOf(s).find((o) => o.id !== g.heroRid && o.job !== 'knight')!;
     jumpToDawn(g);
     expect(Oath.distrusted(g, r)).toBe(false);
-    // 夜の敵に殺されれば、人を失った夜として覚える。
+    // 夜の敵に殺されれば、人を失った夜として記録する。
     jumpToDusk(g);
     run(g, 1);
     Residents.die(g, prey, '屍者に襲われた', false, true);
@@ -673,7 +674,7 @@ describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
   });
 
   test('祭壇の主に負けた騎士は、半ばは斃れ、残りは深手で戻る（もう聖堂では目覚めない）', () => {
-    // 地形は敗北のくじに関わらない。同じ村の写しで、くじのシードだけを変える。
+    // 地形は敗北の乱数に関わらない。同じ村のコピーで、乱数のシードだけを変える。
     let died = 0, back = 0;
     for (let seed = SEED; seed < SEED + 12; seed++) {
       const g = newGame();
@@ -694,7 +695,7 @@ describe('NPC の騎士の暮らし（§29：消えた特別扱い）', () => {
   test.each([
     [0.5 - 1 / 2 ** 32, true],
     [0.5, false],
-  ] as const)('祭壇の主に負けた騎士が斃れるのは、くじが半分未満の時だけ（%f）', (draw, dies) => {
+  ] as const)('祭壇の主に負けた騎士が斃れるのは、乱数が半分未満の時だけ（%f）', (draw, dies) => {
     const g = newGame();
     const s = fencedOf(g), n = knightOf(g, s)!;
     const r = Npc.residentOf(g, n)!;

@@ -71,7 +71,7 @@ export function hasSourceThing(s: { kind: SiteKind; source?: MiasmaSource }): bo
 }
 
 /**
- * 穢れの元が模型（場所の目印・町の目印）で、描く側で模型を明るく見せる物か（設計書 §59）。丸い光は置かない。
+ * 穢れの元がモデル（場所の目印・町の目印）で、描く側でモデルを明るく見せる物か（設計書 §59）。丸い光は置かない。
  * 遊んでいる間に落ちた集落の聖堂の跡は建物として描くので、祭壇と同じ丸い光を残す（崩れた大橋の岸辺も）。
  */
 export function litByShape(s: { kind: SiteKind; source?: MiasmaSource; x: number; y: number; sourceX: number; sourceY: number }): boolean {

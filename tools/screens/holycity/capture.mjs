@@ -47,7 +47,7 @@ async function closeUp(name, type, k = 0, frame = 0.14) {
     const list = pl.pieces.filter((q) => q.type === type);
     const q = list[Math.min(k, list.length - 1)];
     if (!q) return;
-    // 戸口（模型の南）の側から見る。
+    // 戸口（モデルの南）の側から見る。
     const door = q.rot + Math.PI / 2;
     const ri = ((Math.round((Math.PI / 2 - door) / (Math.PI / 4)) % 8) + 8) % 8;
     g.body.x = q.x + Math.cos(door) * 40; g.body.y = q.y + Math.sin(door) * 40; g.body.facing = door + Math.PI;

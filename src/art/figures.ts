@@ -1,9 +1,9 @@
 import { figures } from '../render/atlas';
-// 積み重ねの立体で描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
-// ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 画素なので、ドット絵と同じ拡大率で描ける。
+// スプライトスタッキングのモデルで描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
+// ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-// 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
+// 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いたスプライトで代わりに描く。
 import { bake, clearBakes, bakeTrail, type TrailColor, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, boneHeap, SK_POSES, skEmergeGrip } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, hurtPose, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
@@ -31,7 +31,7 @@ import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
 import { EMERGE_ENDS, type Sprite, type ResidentLook, type UndeadKind, type UndeadVariant, type AnimalKind } from './kinds';
 
-/** 描く向きの数（積み重ねの立体）。 */
+/** 描く向きの数（スプライトスタッキングのモデル）。 */
 export const FIG_STEPS = ANGLE_STEPS;
 const STEP = (Math.PI * 2) / FIG_STEPS;
 
@@ -75,14 +75,14 @@ function usable(sp: Sprite | undefined): sp is Sprite {
 /** このフレームにまだ新しく焼ける数。 */
 let budget = Infinity;
 
-/** 描く前に呼ぶ。1 フレームに新しく焼く数の上限を決める（焼いた絵はとっておくので、すぐに全部そろう）。 */
+/** 描く前に呼ぶ。1 フレームに新しく焼く数の上限を決める（焼いたスプライトはキャッシュするので、すぐに全部そろう）。 */
 export function beginFrame(maxNew = 6): void {
   budget = maxNew;
 }
 
 /**
- * 絵を返す。base は姿まで決めた名前、step は角度の番号。なければ make で層を作って 1 枚にまとめる。
- * 焼く数の上限を越えたフレームでは、同じ姿の近い角度の絵（あれば）で代わりに描く。
+ * スプライトを返す。base は姿まで決めた名前、step は角度の番号。なければ make でレイヤーを作って 1 枚にまとめる。
+ * 焼く数の上限を越えたフレームでは、同じ姿の近い角度のスプライト（あれば）で代わりに描く。
  */
 function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
   const key = `${base}|${step}`;
@@ -101,7 +101,7 @@ function figure(base: string, step: number, make: (a: number) => Layer[]): Sprit
   return sp;
 }
 
-/** 何枚かの絵を、足元を揃えて 1 枚にまとめる（足元は最初の絵の原点）。 */
+/** 何枚かのスプライトを、足元を揃えて 1 枚にまとめる（足元は最初のスプライトの原点）。 */
 function compose(layers: Layer[]): Sprite {
   if (layers.length === 1) return { tile: layers[0].b.tile, ax: layers[0].b.ax, ay: layers[0].b.ay };
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -115,7 +115,7 @@ function compose(layers: Layer[]): Sprite {
   return { tile, ax: -x0, ay: -y0, body: { tile: b.tile, ax: b.ax, ay: b.ay } };
 }
 
-/** 立体ひとつ（と、軌跡・炎）の層。 */
+/** 立体ひとつ（と、軌跡・炎）のレイヤー。 */
 function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: TrailColor; flame?: V3 | null; phase?: number } = {}): Layer[] {
   const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
@@ -143,7 +143,7 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
 }
 
 /**
- * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけの絵。振り終えた後の姿に重ね、薄れさせて描く（描く側が透けぐあいを決める）。
+ * 三段目の薙ぎの残像（§44）：打つフレームの軌跡だけのスプライト。振り終えた後の姿に重ね、薄れさせて描く（描く側が不透明度を決める）。
  */
 export function knightHeavyTrail(step: number, gear: KnGear): Sprite | null {
   const tr = knTrail('attack3', 1, gear);
@@ -332,7 +332,7 @@ const EMERGE_GRIP: Partial<Record<UndeadKind, (f: number) => number>> = {
 const emergeTops = new Map<UndeadKind, number>();
 
 /**
- * 這い出した割合 p（0〜1）での姿の番号と、絵を沈める深さ（モデルの単位。描く側は土の線より下を描かない）。
+ * 這い出した割合 p（0〜1）での姿の番号と、画像を沈める深さ（モデルの単位。描く側は土の線より下を描かない）。
  * 1〜3 の姿は両手の高さまで沈め、手が土の縁に着いて見えるようにする。体は一気に引き上げては止まってもがき、少しずつ出る。
  */
 export function emergeAt(kind: UndeadKind, p: number): { frame: number; sink: number } {

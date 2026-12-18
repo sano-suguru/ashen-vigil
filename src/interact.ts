@@ -4,9 +4,10 @@ import type { Game } from './game/game';
 import type { Building, Resident, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, costText, isStanding, isWall, bodyDist } from './game/buildings';
+import { BUILD_DEFS, costText, isStanding, isLine, bodyDist, isRemnant } from './game/buildings';
 import { boardPlans } from './game/village';
-import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
+import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
+import { clearYields } from './game/fallen';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -20,7 +21,7 @@ import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
 import { sourceTell, markSource as markSource_, litByShape as litByShape_ } from './world/source';
-const markSource = markSource_, litByShape = litByShape_; // 調べる物を探す繰り返しで呼ぶので、手元に写す
+const markSource = markSource_, litByShape = litByShape_; // 調べる物を探すループで呼ぶので、ローカル変数にコピーする
 import { settlementAt } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
@@ -75,7 +76,7 @@ export interface InteractHooks {
 const PYRE_CLEAR = 60;
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
-  if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
+  if (isLine(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
   return bodyDist(b, k.x, k.y);
 }
 
@@ -205,10 +206,10 @@ function findTargetInner(g: Game): Target | null {
     const p = g.world.props[i];
     if ((p.kind !== 'landmark' && p.kind !== 'townmark') || p.hidden || Math.abs(p.x - k.x) > 140 || Math.abs(p.y - k.y) > 140) continue;
     const s = g.world.sites.find((o) => dist(o.x, o.y, p.x, p.y) < o.r);
-    // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁は模型の形で見る。
+    // 大きな目印は、どの側の縁からも調べられる（主はどの側の縁に寄っても起きるので、鎮めるのもどの側からでも）。縁はモデルの形で見る。
     const big = !!s && p.kind === 'landmark' && g.world.markIndex(s) === i;
     if (dist(k.x, k.y, p.x, p.y) > p.r + 22 && !(big && g.world.nearProp(i, k.x, k.y, 22))) continue;
-    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つの窓で読む（§59）。
+    // 目印が穢れの元の場所（特別な場所・歴史の場所）は、言い伝えも穢れの元を調べる一つのウィンドウで読む（§59）。
     if (s && markSource(s) && p.kind === 'landmark') return { kind: 'altar', s };
     if (s) return { kind: 'place', s, x: p.x, y: p.y };
   }
@@ -286,7 +287,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
   if (t.kind === 'lordbody') return { x: t.x, y: t.y, z: 18, text: `F：${lordName(g, t.s)}の骸を火に送る` };
   if (t.kind === 'altar') {
-    // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じ窓で読むので）。崩れた大橋は、案内を目印の上に出す。
+    // 目印が穢れの元の場所は、目印の名（「処刑場の丘」）で調べる（言い伝えも同じウィンドウで読むので）。崩れた大橋は、案内を目印の上に出す。
     const mk = markSource(t.s);
     return { x: mk ? t.s.x : t.s.sourceX, y: mk ? t.s.y : t.s.sourceY, z: mk ? 40 : 30, text: mk ? `F：${t.s.name}を調べる` : t.s.source ? `F：${t.s.source.name}を調べる` : Miasma.sourceUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   }
@@ -297,6 +298,8 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
   if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
+  // 落ちた町の跡は片付ける（§55）。何も出ない跡は、手がふさがっていても片付けられる。
+  if (isRemnant(t.b.type)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を片付ける` + (clearYields(t.b) ? block() : '') };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
@@ -341,6 +344,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     if (t.r.trip) return talkTraveler(g, ui, t.r);
     return talkResident(g, ui, t.r);
   }
+  if (isRemnant(t.b.type)) { const why = startClear(g, t.b); if (why) ui.toast(why); return; }
   return inspectBuilding(g, ui, t.b, hooks);
 }
 

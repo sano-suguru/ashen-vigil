@@ -1,4 +1,4 @@
-// 崖の形（設計書 §17）。通れないマス（world.ts）・地面の絵の段差と日の影（render/cliffpaint.ts）が、この一つの測り方を使う。
+// 崖の形（設計書 §17）。通れないマス（world.ts）・地面のテクスチャの段差と日の影（render/cliffpaint.ts）が、この一つの測り方を使う。
 // 形は地形の等高線から取る：崖の物を区切りごとの直線の帯にすると、等高線の曲がる所で帯が折れ、継ぎ目で四角の角が飛び出した。
 // 崖の物は、どこに崖があるか（峠・道や集落のそばを空ける・集落を開いて片付ける）だけを決める。物の並びが途切れる所では、
 // 崖は低くなって消える（四角いまま途切れると、地面に箱が置かれたように見えた）。
@@ -6,7 +6,7 @@ import { CELL as CELL_, CLIFF_HALF_W as CLIFF_HALF_W_ } from '../game/constants'
 import type { Prop } from '../game/types';
 import { fbm as fbm_ } from '../core/rng';
 import type { Terrain } from './terrain';
-// 重い繰り返しで使うので、読み込んだ値は手元に写す（tools/README.md「負荷に気をつける」）。
+// 重いループで使うので、import した値はローカル変数にコピーする（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, HT = CLIFF_HALF_W_, fbm = fbm_;
 
 /** 壁が岩の硬さで張り出す・下がるいちばん大きい幅（下の shape）。 */
@@ -103,6 +103,11 @@ export class CliffMap {
   li = -1;
   private readonly bins = new Map<number, number[]>();
   private readonly cols: number;
+  /**
+   * 盛り土の丘（処刑場の丘。設計書 §60）：頂 top の内は高さ h の平ら、裾 foot まで滑らかに下りる。崖ではないので塞がず、見た目だけ足す。
+   * 崖は高地の大きな縁にだけ置く（小さな丘を崖で囲むと、飾りの縁取りに見えた）ので、丘は坂だけで作る。
+   */
+  mounds: readonly Mound[] = [];
 
   constructor(readonly terrain: Terrain, readonly levels: readonly number[], readonly props: readonly Prop[], worldW: number) {
     this.cols = Math.ceil(worldW / BIN);
@@ -271,12 +276,34 @@ export class CliffMap {
       const ramp = 0.5 - v / (2 * CLIFF_RAMP);
       const f = Math.max(0, this.cover(rx, ry, i)), a = f * f;
       out += a * cliff + (1 - a) * CLIFF_RISE * ramp;
-      // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描く網の上で直線に近く、縁がまっすぐ引ける）。
+      // 壁の内側からの近さ（壁の中が正。等高線からの距離なので、描くメッシュの上で直線に近く、縁がまっすぐ引ける）。
       const d = CLIFF_WALL / 2 - Math.abs(v);
       if (wall && a > 0.02 && d > wall.d) { wall.d = d; wall.a = a; wall.v = v; wall.nx = gx / g; wall.ny = gy / g; wall.hard = this.sHard; }
     }
+    return out + this.moundAt(x, y);
+  }
+
+  /** 盛り土の丘の高さ（丘の外は 0）。 */
+  moundAt(x: number, y: number): number {
+    let out = 0;
+    for (const m of this.mounds) {
+      const dx = x - m.x, dy = y - m.y;
+      if (dx > m.foot || dx < -m.foot || dy > m.foot || dy < -m.foot) continue;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= m.foot) continue;
+      out += m.h * smooth((m.foot - d) / (m.foot - m.top));
+    }
     return out;
   }
+}
+
+/** 盛り土の丘（CliffMap.mounds）。 */
+export interface Mound {
+  x: number;
+  y: number;
+  top: number;
+  foot: number;
+  h: number;
 }
 
 /**

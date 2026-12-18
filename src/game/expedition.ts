@@ -9,15 +9,17 @@ import type { Game } from './game';
 import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body, Drop } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
+import { guardPosts, POST_R } from '../world/execution';
 import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
 import { FIELD_R } from './constants';
-import { isStanding } from './buildings';
+import { BUILD_DEFS, isStanding, isRemnant } from './buildings';
+import { clearStep, clearYields } from './fallen';
 import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE } from './undead';
 import { Rng } from '../core/rng';
@@ -25,7 +27,7 @@ import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
 import * as Funeral from './funeral';
 import { BEAT as BEAT_, CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_, prayChime as prayChime_ } from './beat';
-/** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+/** 手作業の拍子（重いループで import した値を直接使わないよう、ローカル変数にコピーする）。 */
 const BEAT = BEAT_, CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_, prayChime = prayChime_;
 import { skill, practice } from './skills';
 import * as Work from './work';
@@ -34,10 +36,10 @@ import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
-/** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
+/** 毎フレーム騎士ごとに使うのでローカル変数にコピーする（AGENTS.md）。 */
 const npcAfoot = npcAfoot_;
-// 毎フレーム場所の数だけ回る所（updateSites）で使うので、手元に写す（CLAUDE.md）。
-// miasma.ts とは読み込みが巡るので、sourceUp は初めて呼ぶ時に写す。
+// 毎フレーム場所の数だけ回る所（updateSites）で使うので、ローカル変数にコピーする（AGENTS.md）。
+// miasma.ts とは循環 import なので、sourceUp は初回の呼び出し時にコピーする。
 const dist = dist_;
 let sourceUp_: typeof Miasma.sourceUp | undefined;
 
@@ -59,7 +61,7 @@ export const PYRE_LIGHT_TIME = 3;
 export const SALVAGE_TIME = 2.8;
 /** 祭壇の主が起き上がる、祭壇からの距離。 */
 export const LORD_WAKE = 80;
-/** 場所の目印の縁（模型が塞ぐマス）から、主が起きる所までの幅。 */
+/** 場所の目印の縁（モデルが塞ぐマス）から、主が起きる所までの幅。 */
 const MARK_WAKE = 40;
 
 export interface GearDef {
@@ -356,7 +358,7 @@ export function dropText(d: Drop): { what: string; amount: string } {
 
 /**
  * 倒れた時：運んでいた物を、その場に一つの袋にまとめて落とす（物ごとに袋を分けると、同じ所に重なって何が落ちているか見分けられない）。
- * 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
+ * 礼にもらった分は、くれた集落を記録したまま落とす（拾い直しても、くれた集落には納め直せない）。
  */
 export function dropCarried(g: Game): void {
   const k = g.body;
@@ -389,7 +391,7 @@ export function pickDrop(g: Game, id: number): string {
     room -= t;
     if (have - t > 0) d.load[res] = have - t; else delete d.load[res];
     g.body.carrying[res] = (g.body.carrying[res] ?? 0) + t;
-    // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を覚えたまま持つ）。
+    // 礼の分は袋に残しておき、礼でない分から先に拾う（拾った礼の分は、くれた集落を記録したまま持つ）。
     const giftN = (d.gifts ?? []).reduce((a, e) => a + (e.res === res ? e.n : 0), 0);
     let fromGift = Math.max(0, t - (have - giftN));
     for (const e of d.gifts ?? []) {
@@ -446,7 +448,7 @@ export function deliverText(g: Game, sid: number): string {
   return parts.join('・') || 'なし';
 }
 
-/** 礼の覚えを、手に残っている量に合わせる（使った・手放した分を古い方から消す）。keep の集落の分は最後に消す。 */
+/** 礼の記録を、手に残っている量に合わせる（使った・手放した分を古い方から消す）。keep の集落の分は最後に消す。 */
 export function trimGifts(g: Game, keep = -1): void {
   const k = g.body;
   if (!k.gifts) return;
@@ -479,7 +481,7 @@ export function deliver(g: Game, s: Settlement): string {
     total += n;
     parts.push(`${RES_NAMES[res]} +${n}`);
   }
-  // 手放した分の礼の覚えを消す（この集落にもらった分は手に残る）。
+  // 手放した分の礼の記録を消す（この集落にもらった分は手に残る）。
   trimGifts(g, s.id);
   if (!parts.length) return load(g) ? `${s.name}から礼にもらった物は、納め直せない。` : '納める物を持っていない。';
   const hr = heroOfGame(g);
@@ -543,6 +545,35 @@ function finishSalvage(g: Game, i: number): void {
   g.toasts.push(`${p.kind === 'scrap' ? '錆びた残骸から' : p.kind === 'arms' ? '武具の残骸から' : '瓦礫から'}鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
   const site = g.world.sites[p.siteId];
   if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§41）
+}
+
+// ---- 落ちた町の跡（設計書 §55） ----
+
+/** 跡を一度片付けるのにかかる秒。 */
+export const CLEAR_TIME = 3.2;
+
+export function startClear(g: Game, b: Building): string | null {
+  if (!isRemnant(b.type) || !g.building(b.id)) return null;
+  if (clearYields(b) && load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
+  g.body.channel = { kind: 'clear', id: b.id, t: 0, total: CLEAR_TIME };
+  return null;
+}
+
+function finishClear(g: Game, id: number): void {
+  const b = g.building(id);
+  if (!b || !isRemnant(b.type)) return;
+  const name = BUILD_DEFS[b.type].name;
+  const yields = clearYields(b);
+  const room = carryMax(g) - load(g);
+  if (yields && room <= 0) return;
+  const got = clearStep(g, b, yields ? room : 0);
+  if (!got) { g.play('pick_up', b.x, b.y, 0.5); g.toasts.push(`${name}を片付けた。`); return; }
+  g.body.carrying[got.res] = (g.body.carrying[got.res] ?? 0) + got.amt;
+  g.play('pick_up', b.x, b.y);
+  g.addFx({ kind: 'text', x: b.x, y: b.y, z: 20, life: 1.4, text: `${RES_NAMES[got.res]} +${got.amt}` });
+  const done = !g.building(id);
+  g.toasts.push(`${name}${done ? 'を片付けた' : 'を片付けている'}。（運んでいる物 ${carryText(g)}）`);
 }
 
 // ---- 壺と木箱（設計書 §10） ----
@@ -649,6 +680,7 @@ function finishChannel(g: Game): void {
   const c = g.body.channel!;
   g.body.channel = null;
   if (c.kind === 'salvage') finishSalvage(g, c.id);
+  else if (c.kind === 'clear') finishClear(g, c.id);
   else if (c.kind === 'herb') finishHerb(g, c.id);
   else if (Work.finish(g, c)) {
     /* 住民の仕事（§26 E） */
@@ -666,7 +698,7 @@ function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: numb
   switch (c.kind) {
     case 'chop': case 'mine': case 'herb': { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
     case 'salvage': return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
-    case 'build': case 'tend': return g.building(c.id) ?? null;
+    case 'build': case 'tend': case 'clear': return g.building(c.id) ?? null;
     // 刈り入れは、実った穂がもうなければ（住民が先に刈った）手を止める。
     case 'harvest': { const b = g.building(c.id); return b && (b.growth ?? 0) >= 1 ? b : null; }
     case 'forge': { const s = g.settlement(c.id); const b = s && smithy(g, s); return b && isStanding(b) ? b : null; }
@@ -710,6 +742,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
     switch (c.kind) {
       case 'chop': g.play('chop', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 9, life: 0.55, color: 'wood', angle: back }); break;
       case 'mine': case 'salvage': g.play('mine', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: c.kind === 'mine' ? 4 : 3, life: 0.55, color: 'stone', angle: back }); break;
+      case 'clear': g.play('mine', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 3, life: 0.55, color: (at as Building).type === 'wallstub' ? 'stone' : 'wood', angle: back }); break;
       case 'build': g.play('hammer', at.x, at.y, 0.45); break;
       case 'forge': {
         const b = at as Building;
@@ -903,12 +936,18 @@ function updateSites(g: Game): void {
       for (let i = 0; i < n; i++) {
         const r = g.rng.next();
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
+        // 柵と堀に囲まれた丘は、番人を門の外・門の内・頂の手前の持ち場に順に置く（設計書 §60 の段階。裏手の切れ目には置かない）。
+        const post = s.enclosure ? guardPosts(s)[i % guardPosts(s).length] : null;
         for (let t = 0; t < 10; t++) {
-          const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
-          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
+          // 持ち場の際に物がある時（首切り台・絞首台・水）は、少し離れた所まで探す。
+          const a = g.rng.range(0, Math.PI * 2), d = post ? g.rng.range(0, t < 5 ? 14 : 44) : g.rng.range(s.r * 0.2, s.r * 0.7);
+          const cx = post ? post.x : s.x, cy = post ? post.y : s.y;
+          const u = spawnAt(g, kind, cx + Math.cos(a) * d, cy + Math.sin(a) * d, s.id);
           if (u) {
             // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
             if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
+            // 持ち場の番人は、持ち場のまわりだけを追い、追い終えたら持ち場へ戻る。
+            if (post) u.anchor = { x: post.x, y: post.y, r: POST_R };
             break;
           }
         }
@@ -917,7 +956,7 @@ function updateSites(g: Game): void {
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
     // 場所の目印は大きく（巨人の肋骨は半径が LORD_WAKE を超える）、その真ん中からは測れない。目印のどの側から近づいても、
     // 縁に寄れば起きる（調べるのも、どの側の縁からでもできる）。前の立てる所（主が現れる所）に近づいても起きる。
-    // 縁は外接する円でなく模型の形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
+    // 縁は外接する円でなくモデルの形で見る（細長い目印の短い辺の側では、外接する円は形よりずっと外にある）。
     const mReach = g.world.markReach(s), front = mReach > 0 ? g.world.sourceFront(s) : null, mi = g.world.markIndex(s);
     const nearSource = (x: number, y: number) => front
       ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE

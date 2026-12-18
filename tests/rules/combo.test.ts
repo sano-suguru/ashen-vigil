@@ -318,7 +318,7 @@ describe('パリィ（§44）', () => {
     expect(k.parryT ?? 0).toBe(0);
     g.update(STEP, still(g, { block: true }));
     expect(k.parryT ?? 0).toBe(0);
-    for (let t = 0; t < 0.3; t += STEP) g.update(STEP, still(g, { block: true })); // 押し直した分も覚えない
+    for (let t = 0; t < 0.3; t += STEP) g.update(STEP, still(g, { block: true })); // 押し直した分も保持しない
     expect(k.parryT ?? 0).toBe(0);
   });
 

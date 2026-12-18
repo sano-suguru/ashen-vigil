@@ -67,7 +67,7 @@ const NO_DOTS: number[] = [];
 /** 足跡：置いた所と時刻・形・向き・引きずった筋の長さと、描く点（地面のドットの x, y, 濃さ, 不透明さの倍率を並べたもの。雪のある点だけ）。 */
 type Print = { x: number; y: number; t: number; feet: Feet; ux: number; uy: number; len: number; dots: number[] };
 /**
- * 歩く者ごとの覚え：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ・
+ * 歩く者ごとの記録：最後に足を置いた所・次の足の左右・前のフレームの位置と時刻・ならした速さ・
  * 見え始めた（または遠くへ移った）所と、そこから筋が二歩ぶん届くまで離れていないか・最後に見えた更新の番号。
  */
 type Step = { x: number; y: number; side: number; lx: number; ly: number; t: number; pace: number; ox: number; oy: number; fresh: boolean; seen: number };
@@ -82,7 +82,7 @@ export class SnowPrints {
 
   /**
    * 今フレームの歩く者から足跡を足し、古い足跡を捨てる。snowAt は地面のドット（整数の座標）の雪の厚さ（0 なら雪がない）。
-   * jitter は 0..1 のくじ（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。gameDt は前の描画からゲームが進んだ秒数（分からなければ省く）。
+   * jitter は 0..1 の乱数（歩幅と開きと向きの小さな揺れ。描くだけの揺れなので、ゲームの Rng は使わない）。gameDt は前の描画からゲームが進んだ秒数（分からなければ省く）。
    */
   update(now: number, walkers: Iterable<Walker>, snowAt: (dotX: number, dotY: number) => number, jitter: () => number = Math.random, gameDt = 0): void {
     // 早送りの間は、その前に残した足跡も消す（歩いた者はとうに離れていて、誰もいない所に跡だけが残って見える）。
@@ -95,7 +95,7 @@ export class SnowPrints {
     for (const w of walkers) {
       const s = this.steps.get(w.key);
       // 前の更新で見えていなかった者（起き上がった・門から出た・画面に入った）は、ここで初めて現れたとみる
-      // （見えない間の覚えのままだと、まだ歩いていない所から足跡がつながる）。
+      // （見えない間の記録のままだと、まだ歩いていない所から足跡がつながる）。
       if (!s || s.seen !== frame - 1) { this.steps.set(w.key, { x: w.x, y: w.y, side: 1, lx: w.x, ly: w.y, t: now, pace: 0, ox: w.x, oy: w.y, fresh: true, seen: frame }); continue; }
       s.seen = frame;
       const moved = Math.hypot(w.x - s.lx, w.y - s.ly), dt = now - s.t;
@@ -153,7 +153,7 @@ export class SnowPrints {
     const o = cam.toScreen(0, 0, 0), ex = cam.toScreen(1, 0, 0), ey = cam.toScreen(0, 1, 0);
     const pw = Math.max(1, Math.round(Math.max(Math.abs(ex.x - o.x), Math.abs(ey.x - o.x))));
     const ph = Math.max(1, Math.round(Math.max(Math.abs(ex.y - o.y), Math.abs(ey.y - o.y))));
-    // 点は世界の地面のドット（1 単位）に合わせて置く（画面の升目に合わせると、カメラを少し動かした時に地面の上を這って見える）。
+    // 点は世界の地面のドット（1 単位）に合わせて置く（画面のピクセルに合わせると、カメラを少し動かした時に地面の上を這って見える）。
     const dot = (wx: number, wy: number, tone: number, a: number) => {
       const s = cam.toScreen(wx + 0.5, wy + 0.5, 0);
       const [rgb, k] = TONE[tone];
@@ -173,7 +173,7 @@ export class SnowPrints {
 
 /**
  * 一つの足跡の点を、雪のある点だけ並べる（x, y, 濃さ, 不透明さの倍率）。点は地面のドットに丸め、雪の有無もそのドットで見る
- * （跡の中心だけで見ると、形の端や筋の尾が氷や橋、地面の見える所にはみ出す）。置く時に一度だけ見て覚え、描く時は見ない。
+ * （跡の中心だけで見ると、形の端や筋の尾が氷や橋、地面の見える所にはみ出す）。置く時に一度だけ見て記録し、描く時は見ない。
  */
 function shapeDots(x: number, y: number, feet: Feet, ux: number, uy: number, len: number, snowAt: (x: number, y: number) => number): number[] {
   const out: number[] = [], seen: number[] = [];

@@ -1,4 +1,4 @@
-// 仕上げの後の文字と図形。文字は色を持たず、同じ一字を本文にも影にも使う。
+// ポストプロセスの後の文字と図形。文字は色を持たず、同じ一字を本文にも影にも使う。
 import { Shelf, TexturePage } from './atlas';
 import type { Scene } from './scene';
 
@@ -24,7 +24,7 @@ export class Overlay {
   constructor(private scene: Scene) {
     this.gl = scene.batch.gl;
     const c = document.createElement('canvas');
-    // 最大の文字は14ドット×UI倍率4×画素比2。左右と上下に字のはみ出し分を取る。
+    // 最大の文字は14ドット×UI倍率4×ピクセル比2。左右と上下に字のはみ出し分を取る。
     c.width = c.height = 160;
     this.pen = c.getContext('2d', { willReadFrequently: true })!;
   }
@@ -43,7 +43,7 @@ export class Overlay {
     this.mini = undefined;
   }
 
-  /** UI の枠の内側に、仕上げやぼかしの掛からないミニマップを重ねる。 */
+  /** UI の枠の内側に、ポストプロセスやぼかしの掛からないミニマップを重ねる。 */
   minimap(img: ImageData, box: DOMRect, scale: number): void {
     const { width: w, height: h } = img;
     const mini = this.mini ??= new TexturePage(w, h);
@@ -97,7 +97,7 @@ export class Overlay {
     if (this.textAlign !== 'left') x -= this.pen.measureText(text).width * (this.textAlign === 'center' ? 0.5 : 1);
     const prefix = this.pen.font + '/' + this.pen.textBaseline + '/';
     for (const ch of text) {
-      // 画素比が端数の時や半角の後は、同じ字でも横位置の端数で縁の濃さが変わる。
+      // ピクセル比が端数の時や半角の後は、同じ字でも横位置の端数で縁の濃さが変わる。
       const q = Math.round(x * 4), ix = Math.floor(q / 4), phase = q - ix * 4;
       const key = prefix + phase + ch;
       const page = this.pages.find(p => p.glyphs.has(key));

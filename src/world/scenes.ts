@@ -1,11 +1,11 @@
 // 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
-// どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
-// 場面の物はどれも飾り（調べられず、保存もしない）。シードから毎回同じに決まる。ただし飢えた骸は、ゲームを始める時に弔える骨に移す（miasma.ts の placeBones）。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
+// どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのシャッフルバッグで同じ場面を続けない。
+// 場面の物はどれも飾り（調べられず、セーブもしない）。シードから毎回同じに決まる。ただし飢えた骸は、ゲームを始める時に弔える骨に移す（miasma.ts の placeBones）。当たらないが、人の背丈ほどある空の蔵だけは歩けるマスを塞ぐ（world.ts）。
 import { hypot as hypot_ } from '../core/math';
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
 
 /** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
 export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones' | 'shrouded' | 'blackwater' | 'boneheap' | 'breach' | 'charred' | 'ashbed' | 'charbeam' | 'starved' | 'granary' | 'emptysack' | 'bellframe' | 'barredhut' | 'forsaken';
@@ -21,7 +21,7 @@ export interface SceneCtx {
 
 export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers' | 'plagueHeap' | 'shroudedDoor' | 'hordeBreach' | 'fireAsh' | 'famineStore' | 'forsakenBell';
 
-/** 空の蔵の置き場を試す回数（建つ所は狭いので、くじの外れで建たないことのないよう多く試す）。 */
+/** 空の蔵の置き場を試す回数（建つ所は狭いので、引いた乱数が悪くて建たないことのないよう多く試す）。 */
 const GRANARY_TRIES = 60;
 
 export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
@@ -180,7 +180,7 @@ export interface PlacedScene {
 }
 
 /**
- * アンカーの群れに、場面を n 個まで置く。場面は重みつきのくじ袋から、その場所に合う物（fit × よくある・たまに・まれ）を引く。
+ * アンカーの群れに、場面を n 個まで置く。場面は重みつきのシャッフルバッグから、その場所に合う物（fit × よくある・たまに・まれ）を引く。
  * 一つのアンカーには一つの場面だけ。ok(x, y) が false の所には物を置かない。
  */
 export function placeScenes(
@@ -198,7 +198,7 @@ export function placeScenes(
     const a = free.splice(ai, 1)[0];
     // ほかの場面の空ける範囲には重ねない。
     if (placed.some((p) => hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
-    begin?.(); // 設計図を一つ試す前に（ok が試しの途中で覚える物を空にする）
+    begin?.(); // 設計図を一つ試す前に（ok が試しの途中で記録する物を空にする）
     const items = placeBlueprint(bp as Blueprint<SceneThing, never>, a, rng, ok);
     if (!items?.length) continue; // 何も置けなかった設計図は置いたと数えない（どの部分も省ける設計図が、空のまま場所を取らないように）
     for (const it of items) out.push({ thing: it.item, x: it.x, y: it.y, rot: it.rot, scene: bp.id, site: a.site, ...(purified ? { purified: true } : {}) });

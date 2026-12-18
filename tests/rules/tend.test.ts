@@ -10,7 +10,7 @@ import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import { herbalistCure, priestHeal } from '../../src/game/body';
 import { RING_R } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot, standSpot } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot, standSpot, clearFallen } from '../helpers/game';
 
 /** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
 function village(g: Game): Settlement {
@@ -79,6 +79,7 @@ describe('司祭の手当て（§40）', () => {
 
   test('感染した騎士の主人公を、昼の司祭は診に行こうとして足踏みしない（主人公は話しかけて診てもらう）', () => {
     const g = newGame();
+    clearFallen(g);
     noRaids(g);
     const s = g.home;
     teleport(g, s.x, s.y + 60);
@@ -379,7 +380,7 @@ describe('聖堂に籠もった主人公（§40）', () => {
     g.body.hp = g.body.maxHp * 0.3;
     const before = g.body.hp;
     expect(run(g, 10, { keepKnight: false, until: () => g.body.hp >= before + g.body.maxHp * 0.3 })).toBe(true);
-    // 住民の記録は、次のフレームで体から写される。
+    // 住民の記録は、次のフレームで体からコピーされる。
     run(g, 0.1, { keepKnight: false });
     expect(r.hp).toBeGreaterThan(55);
     expect(g.bandaged.get(r.id)).toBe(g.clock.day);

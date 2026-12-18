@@ -181,7 +181,7 @@ describe('行商人の主人公', () => {
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(g.body.carrying.iron);
   });
 
-  test('礼の物は、ほかの集落には納められる。納めたら覚えは消える', () => {
+  test('礼の物は、ほかの集落には納められる。納めたら記録は消える', () => {
     const { g, vs } = peddlerHero();
     g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
@@ -218,7 +218,7 @@ describe('行商人の主人公', () => {
     expect(canDeliverAt(g, store)).toBe(false);
   });
 
-  test('礼の物が手から減れば（薬草を煎じたなど）、その分の覚えも減る', () => {
+  test('礼の物が手から減れば（薬草を煎じたなど）、その分の記録も減る', () => {
     const { g, vs } = peddlerHero();
     g.body.carrying = { herb: 3 };
     g.body.gifts = [{ sid: vs.id, res: 'herb', n: 3 }];
@@ -240,7 +240,7 @@ describe('鐘つき', () => {
     g.clock.t = dayLen(g.cal, g.clock.day) - 74;
     run(g, 2);
     expect(s.belledDay).toBe(g.clock.day);
-    // 襲撃の強さ（同じくじで比べる）。
+    // 襲撃の強さ（同じ乱数で比べる）。
     const st = g.rng.state;
     const loud = rollRaid(g, s).budget;
     g.rng.state = st;

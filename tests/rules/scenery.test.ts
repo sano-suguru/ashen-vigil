@@ -89,7 +89,7 @@ describe('倒した屍者の跡（§41）', () => {
     expect(u.deadT).toBeGreaterThan(0);
   });
 
-  test('跡を残しても、ゲームのくじは進まない（同じシードなら同じ成り行き）', () => {
+  test('跡を残しても、ゲームの乱数は進まない（同じシードなら同じ成り行き）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);

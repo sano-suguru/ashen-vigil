@@ -127,7 +127,7 @@ describe('生まれ（§26 A）', () => {
     expect(any.get('scion') ?? 0).toBeGreaterThan(0);
   });
 
-  test('始まりに選べる生まれは、くじの生まれのすべてと既定の騎士とくじ。知らない生まれは選べない（開発の ?birth= と道具の --birth=）', () => {
+  test('始まりに選べる生まれは、くじの生まれのすべてと既定の騎士とくじ。知らない生まれは選べない（開発の ?birth= とツールの --birth=）', () => {
     expect([...Birth.START_BIRTHS].sort()).toEqual([...KINDS, 'knight', 'lottery'].sort());
     for (const k of Birth.START_BIRTHS) expect(Birth.isStartBirth(k)).toBe(true);
     for (const k of ['bound', 'legacy', '', 'Farmer']) expect(Birth.isStartBirth(k)).toBe(false);
@@ -343,7 +343,7 @@ describe('生まれの候補（§26 A）', () => {
     expect(r.name).toBe(a[0].card.name);
   });
 
-  test('くじで始める世界（画面のない道具）は、候補の一人として生まれる', () => {
+  test('くじで始める世界（画面のないツール）は、候補の一人として生まれる', () => {
     const g = born('lottery');
     const r = Hero.heroOf(g)!;
     expect(r).toBeDefined();

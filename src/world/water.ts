@@ -5,8 +5,8 @@ import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { clamp as clamp_, hypot as hypot_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, AREA_K } from '../game/constants';
 import { TCELL as TCELL_, TW as TW_, TH as TH_ } from './terrain';
-const hypot = hypot_; // 読み込んだ関数は Vitest で問い合わせになるので、手元に写す
-// テストは読み込んだ値を使うたびに問い合わせる形に書き換えるので、繰り返しの中で使う物は手元に写す（tools/README.md）。
+const hypot = hypot_; // Vitest では import した関数の呼び出しが遅くなるので、ローカル変数にコピーする
+// Vitest は import した値を使うたびにモジュールオブジェクトのプロパティ参照に変換するので、ループの中で使う物はローカル変数にコピーする（tools/README.md）。
 const fbm = fbm_, valueNoise = valueNoise_, clamp = clamp_;
 const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, TCELL = TCELL_, TW = TW_, TH = TH_;
 
@@ -34,7 +34,7 @@ export interface River {
 }
 
 /**
- * 湖：窪みの塊（高さの粗いマス）のうち、水面 level より低い所。岸は高さの等高線なので、窪みの形のまま。
+ * 湖：窪みの連結成分（高さの粗いマス）のうち、水面 level より低い所。岸は高さの等高線なので、窪みの形のまま。
  * x, y は真ん中、r は同じ広さの丸の半径（おおよその大きさ）。
  */
 export interface Lake {
@@ -42,7 +42,7 @@ export interface Lake {
   y: number;
   r: number;
   level: number;
-  /** 窪みの塊の番号（genWater の comp の値）。 */
+  /** 窪みの連結成分の番号（genWater の comp の値）。 */
   comp: number;
   seed: number;
 }
@@ -428,7 +428,7 @@ function lakeInlets(acc: Float32Array, rec: Int32Array, h: Float32Array, comp: I
     entries.sort((p, q) => acc[q] - acc[p]);
     // 探す時に、窪みの中で来たマス（from）と水面の下か（wet）を引く表。表は湖ごとに一度だけ作り、探すたびに印（stamp）を変えて使い回す。
     let from: Int32Array | null = null, seen: Int32Array | null = null, wet: Uint8Array | null = null, stamp = 0;
-    // 境を探す間、同じ入り口から何度も作るので、作った筋を覚えておく（筋は境によらない。使う側は書き換えない）。
+    // 境を探す間、同じ入り口から何度も作るので、作った筋をキャッシュしておく（筋は境によらない。使う側は書き換えない）。
     const made = new Map<number, number[] | null>();
     const make = (k: number): number[] | null => {
       let m = made.get(k);
@@ -538,7 +538,7 @@ class PtHash {
   /** (x, y) から r の内にありうる点の値を、f に一つずつ渡す。f が true を返したらそこで止めて true。 */
   some(x: number, y: number, r: number, f: (v: number) => boolean): boolean {
     const B = PtHash.B, x0 = Math.floor((x - r) / B), x1 = Math.floor((x + r) / B), y0 = Math.floor((y - r) / B), y1 = Math.floor((y + r) / B);
-    // add と同じく、世界の外の点は端の升に入っているので、探す範囲も端の升へ寄せる。
+    // add と同じく、世界の外の点は端のマスに入っているので、探す範囲も端のマスへ寄せる。
     for (let by = Math.max(0, y0), byEnd = Math.max(0, y1); by <= byEnd; by++)
       for (let bx = clamp(x0, 0, this.nx - 1), bxEnd = clamp(x1, 0, this.nx - 1); bx <= bxEnd; bx++) {
         const a = this.cells.get(bx + by * this.nx);
@@ -588,7 +588,7 @@ const STEP = 12;
 /**
  * 湖の岸の線を決める高さを測る位置（WARPED に入れる）。高さのむらだけでは、高さが一つの向きに同じように傾く所で等高線がまっすぐ続き、
  * マスの並びのまま直線の岸になる（川の流れ込む口で、川の水と湖の水の境がまっすぐ切れて見える）。測る位置もむらでずらし、傾きによらず岸を曲げる。
- * 窪みの塊も同じ位置で見る（塊だけずらさずに見ると、塊の粗いマスの辺で岸が切れる）。
+ * 窪みの連結成分も同じ位置で見る（連結成分だけずらさずに見ると、連結成分の粗いマスの辺で岸が切れる）。
  */
 const WARP = TCELL * 1.5;
 const WARPED = [0, 0];
@@ -644,7 +644,7 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
   const wRaw = cells.map((c) => widthOf(acc[c], accMax));
   const base = resample(chaikin(raw, 3), STEP);
   const L = base[base.length - 1].s || 1, nb = base.length;
-  // 幅：マスの幅を、長さの割合で写して前後でならす。
+  // 幅：マスの幅を、長さの割合で対応させて前後でならす。
   const wAt = (s: number) => {
     const f = clamp((s / L) * (wRaw.length - 1), 0, wRaw.length - 1);
     let sum = 0, c = 0;
@@ -841,7 +841,7 @@ export class WaterField {
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
     const lakeId = new Int32Array(GRID_W * GRID_H).fill(-1);
     lakes.forEach((l, li) => {
-      // 探す範囲は窪みの塊の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
+      // 探す範囲は窪みの連結成分の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
       let tx0 = TW, ty0 = TH, tx1 = -1, ty1 = -1;
       for (let k = 0; k < TW * TH; k++) {
         if (comp[k] !== l.comp) continue;
@@ -849,7 +849,7 @@ export class WaterField {
         if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
       }
       if (tx1 < 0) return;
-      // 高さと窪みの塊は、むらでずらした位置で見る（lakeWarp）。ずれる分だけ探す範囲も広げる。
+      // 高さと窪みの連結成分は、むらでずらした位置で見る（lakeWarp）。ずれる分だけ探す範囲も広げる。
       const gx0 = Math.max(0, Math.floor((tx0 * TCELL - WARP) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL + WARP) / CELL));
       const gy0 = Math.max(0, Math.floor((ty0 * TCELL - WARP) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL + WARP) / CELL));
       for (let gy = gy0; gy <= gy1; gy++)

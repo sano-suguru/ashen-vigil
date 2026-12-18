@@ -1,4 +1,4 @@
-// 穢れた場所を、主人公が自動で攻めた時の数字を出す（場所の作りを、人が遊ばずに確かめるための道具。通る・通らないはない）。
+// 穢れた場所を、主人公が自動で攻めた時の数字を出す（場所のレイアウトを、人が遊ばずに確かめるためのツール。合否は判定しない）。
 // 場所の外（いちばん近い集落の側、縁から少し外）に主人公を置き、昼の始めから、祭壇の主の前まで歩かせる。
 // 途中で近くの敵と戦い、主も討つ。主を討つ・倒れる・日が暮れる・時間切れ・動けなくなる、のどれかで終える。
 // 使い方は tools/README.md を参照。
@@ -10,6 +10,7 @@ import { findPath, cellCenter, sameLand } from '../../src/world/nav';
 import { N_FREE } from '../../src/world/world';
 import { hits, W_HERO } from '../../src/game/height';
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
+import { onRing, DITCH_OUT } from '../../src/world/execution';
 import { lordOf, GEAR } from '../../src/game/expedition';
 import { sourceUp } from '../../src/game/miasma';
 import { dayLen } from '../../src/game/time';
@@ -23,11 +24,16 @@ const which = flag('sites') ?? 'special';
 /** 武具の段（鍛冶場で打った段）。剣・鎧・盾をそろえる。付けなければ、生まれで始まる時の武具のまま。 */
 const gearArg = flag('gear');
 const gear = gearArg == null ? null : Number(gearArg);
+/**
+ * 柵と堀に囲まれた丘（処刑場の丘。設計書 §60）で、どの入口から入るか：gate（正面の門）・breach（裏手の切れ目）。
+ * 付けなければ、いちばん近い道を通る（どちらから入るかは、置いた所しだい）。
+ */
+const entry = flag('entry');
 /** 一つの場所にかける時間の上限（ゲームの秒）。 */
 const LIMIT = Number(flag('limit') ?? 300);
 /**
  * 既定では、主人公の体力を毎歩もとに戻し、受けた傷だけを数える（自動の操作は人より下手なので、
- * 傷が積もって倒れるかで場所の作りを見ると、操作の下手さを測ることになる）。一撃で体力を超える傷を受けた時だけは倒れる
+ * 傷が積もって倒れるかで場所のレイアウトを見ると、操作の下手さを測ることになる）。一撃で体力を超える傷を受けた時だけは倒れる
  * （倒れた姿から起こすと、敵の狙いが外れたままになり、ゲームにない戦いを測ることになる）。--mortal で傷が積もっても倒れるようにする。
  */
 const mortal = flags.includes('--mortal');
@@ -73,15 +79,20 @@ function attack(g: Game, s: Site, seed: number): Run {
   if (!start) return base;
   k.x = start.x; k.y = start.y;
   base.straight = Math.round(Math.hypot(front.x - k.x, front.y - k.y));
-  let path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000);
+  // 入口を選んだ時は、まずその入口の外へ歩き、着いてから祭壇の前へ向かう。
+  const e = s.enclosure;
+  let via: { x: number; y: number } | null = e && entry ? onRing(s, entry === 'breach' ? e.breach : e.gate, e.r + DITCH_OUT + 20) : null;
+  const goal = () => via ?? front;
+  let path = findPath(w, k.x, k.y, goal().x, goal().y, -1, 2_000_000);
   if (!path) return base;
   // 道の長さは、マスの真ん中をつないだ長さ（斜めの一歩はまっすぐの一歩より長い）。
   let route = 0, px = k.x, py = k.y;
   for (const c of path) { const p = cellCenter(c); route += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
+  if (via) for (const c of findPath(w, via.x, via.y, front.x, front.y, -1, 2_000_000) ?? []) { const p = cellCenter(c); route += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
   base.route = Math.round(route);
   const run = { ...base, outcome: '時間切れ' as Outcome };
   const fought = new Set<number>();
-  // その場所の敵（番人と呼ばれた配下）を覚え、消えた・倒れた物を討たれた数にする。g.stats.killed は世界じゅうの討ち取りを数えるので使わない。
+  // その場所の敵（番人と呼ばれた配下）を記録し、消えた・倒れた物を討たれた数にする。g.stats.killed は世界じゅうの討ち取りを数えるので使わない。
   const seen = new Set<number>(), gone = new Set<number>();
   let i = 0, t = 0, hp = k.hp, stuckT = 0, stucks = 0, lastX = k.x, lastY = k.y;
   let chase: number[] | null = null, chaseAt = -1, chaseId = -1, ci = 0;
@@ -100,7 +111,7 @@ function attack(g: Game, s: Site, seed: number): Run {
     let best: Undead | null = null, bd = 130;
     for (const u of g0.undead) {
       // 剣の届かない敵（吊られた屍・潜む茨・高く飛ぶ鴉）と、少し前に道の引けなかった敵（水の向こうなど）は相手にしない（寄れず斬れず、その場で止まり続ける）。
-      // 陸の塊（sameLand）では見分けない：浅瀬に踏み込んだ主は別の陸と見なされ、寄れるのに相手にしなくなった。
+      // 陸の連結成分（sameLand）では見分けない：浅瀬に踏み込んだ主は別の陸と見なされ、寄れるのに相手にしなくなった。
       if (u.deadT > 0 || u.burnT > 0 || u.kind === 'tree' || !hits(W_HERO, u) || t - (unreachable.get(u.id) ?? -Infinity) < 3) continue;
       const d = Math.hypot(u.x - k.x, u.y - k.y);
       if (d < bd) { bd = d; best = u; }
@@ -132,14 +143,16 @@ function attack(g: Game, s: Site, seed: number): Run {
     // 戦った後で道から離れていれば、引き直す。
     if (path && i < path.length) {
       const c = cellCenter(path[i]);
-      if (Math.hypot(c.x - k.x, c.y - k.y) > 80) { path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000); i = 0; }
+      if (Math.hypot(c.x - k.x, c.y - k.y) > 80) { path = findPath(w, k.x, k.y, goal().x, goal().y, -1, 2_000_000); i = 0; }
     }
     while (path && i < path.length) {
       const c = cellCenter(path[i]);
       if (Math.hypot(c.x - k.x, c.y - k.y) > 10) break;
       i++;
     }
-    const c = path && i < path.length ? cellCenter(path[i]) : front;
+    // 入口の外に着いたら、祭壇の前へ道を引き直す。
+    if (via && Math.hypot(via.x - k.x, via.y - k.y) < 24) { via = null; path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000); i = 0; }
+    const c = path && i < path.length ? cellCenter(path[i]) : goal();
     const dx = c.x - k.x, dy = c.y - k.y, d = Math.hypot(dx, dy);
     return { mx: d > 6 ? dx / d : 0, my: d > 6 ? dy / d : 0, aimX: c.x, aimY: c.y, attack: false, block: false, dodge: false, swap: false };
   };
@@ -174,7 +187,7 @@ function attack(g: Game, s: Site, seed: number): Run {
       if (moved >= 8 || foeNear()) stucks = 0; // 続けて止まった時だけ数える
       else {
         if (++stucks >= 4) { run.outcome = '動けない'; break; }
-        path = findPath(w, k.x, k.y, front.x, front.y, -1, 2_000_000); i = 0;
+        path = findPath(w, k.x, k.y, goal().x, goal().y, -1, 2_000_000); i = 0;
       }
       stuckT = 0; lastX = k.x; lastY = k.y;
     }
@@ -199,6 +212,7 @@ for (const seed of seeds) {
 }
 
 const sec = (v: number | null) => (v == null ? '-' : v.toFixed(0));
+if (entry) console.log(`柵と堀に囲まれた丘は ${entry === 'breach' ? '裏手の切れ目' : '正面の門'} から入る`);
 console.log(mortal ? '主人公は傷が積もると倒れる（--mortal）' : '主人公の体力は毎歩もとに戻し、受けた傷だけ数える（一撃で体力を超えた時だけ倒れる）');
 console.log(`シード  場所（種類・半径）  まっすぐ/道  結果  縁・初戦・主・終わり(秒)  戦った/討たれた  ${mortal ? '傷/最低体力' : '傷/最大の一撃'}`);
 for (const r of runs) {

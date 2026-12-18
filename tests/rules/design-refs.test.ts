@@ -1,4 +1,4 @@
-// 設計書への参照（AGENTS.md の「決め方」）：コードやテストや文書が指す設計書の節・項目・名前が、docs/DESIGN.md に今もあるか。
+// 設計書への参照（AGENTS.md の「開発の方針」）：コードやテストやドキュメントが指す設計書の節・項目・名前が、docs/DESIGN.md に今もあるか。
 // 節を消したり名前を変えたりして、指し先のない参照が残らないようにする。指し先の中身が今も合っているかまでは見ない。
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';

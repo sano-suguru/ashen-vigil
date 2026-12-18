@@ -6,12 +6,12 @@ import { G_ROAD, G_GRASS, G_FOREST, G_WATER, G_FIELD, G_SWAMP } from '../../src/
 import { WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
-// 重い繰り返しの中で読み込んだ値を読まないよう、手元に写す（CLAUDE.md）。
+// 重いループの中で import した値を読まないよう、ローカル変数にコピーする（AGENTS.md）。
 const ROAD = G_ROAD, GRASS = G_GRASS, FOREST = G_FOREST, WATER = G_WATER, FIELD = G_FIELD, SWAMP = G_SWAMP, ASH = B_ASH;
 const WW = WORLD_W, WH = WORLD_H;
 const ashAt = ashAt_, dustAt = dustAt_;
 
-/** 世界を決まった間隔で歩いた点（くじは引かない）。 */
+/** 世界を決まった間隔で歩いた点（乱数は引かない）。 */
 function grid(step: number): [number, number][] {
   const out: [number, number][] = [];
   for (let y = step / 2; y < WH; y += step) for (let x = step / 2; x < WW; x += step) out.push([x, y]);
@@ -53,7 +53,7 @@ describe('灰', () => {
     const w = newGame().world;
     let inside = 0, insideN = 0, far = 0, farN = 0, farAlways = 0;
     // 荒野が風上へ運ぶ遠さ（320 と、ならした幅）より十分遠くまで、まわりに荒野がない点を「遠い」とする。
-    // 8 の升ごとに荒野かを数え、縦横 R 升の四角の中に荒野があるかを、行と列の二度に分けて広げる。
+    // 8 のマスごとに荒野かを数え、縦横 R マスの四角の中に荒野があるかを、行と列の二度に分けて広げる。
     const C = 8, R = 70, cols = Math.ceil(WW / C), rows = Math.ceil(WH / C);
     const ash = new Uint8Array(cols * rows), row = new Uint8Array(cols * rows), near = new Uint8Array(cols * rows);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ash[i + j * cols] = w.biomeAt((i + 0.5) * C, (j + 0.5) * C) === ASH ? 1 : 0;

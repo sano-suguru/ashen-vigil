@@ -1,7 +1,7 @@
 // 生まれ（設計書 §26 A）。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。誰になるかは、候補（candidates.ts）からプレイヤーが選ぶ。
 //   - ここは、生まれの型（農夫の子・孤児など）の人を世界に置く所。親・集落は、その世界にいる人と集落から選ぶ
 //     （いなければ、その集落の暮らしに加える。架空の物語だけで終わらせない）。
-//   - 年齢はくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
+//   - 年齢はランダムに決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
 //   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
 //   - 死んだ後に「生まれを選ぶ誰か」を選ぶと、いまの世界のどこかの集落の誰かの候補が出る。
 import * as Miasma from './miasma';
@@ -55,7 +55,7 @@ export const BIRTHS: Record<Exclude<BirthKind, 'legacy'>, BirthDef> = {
   scion: { name: '名のある騎士の末裔', rarity: 'rare', hard: 'ふつう', desc: '歴史に名を残した騎士の血を引く。' },
 };
 
-/** 始まりに選べる生まれ（開発の ?birth= と道具の --birth=）：くじの生まれのどれか・既定の騎士・くじ。 */
+/** 始まりに選べる生まれ（開発の ?birth= とツールの --birth=）：乱数で引く生まれのどれか・既定の騎士・ランダム（lottery）。 */
 export type StartBirth = Exclude<NonNullable<GameOpts['birth']>, 'legacy'>;
 export const START_BIRTHS: readonly StartBirth[] = [...(Object.keys(BIRTHS) as (keyof typeof BIRTHS)[]), 'knight', 'lottery'];
 
@@ -73,7 +73,7 @@ function weightOf(k: Exclude<BirthKind, 'legacy'>): number {
 const YOUNG: BirthKind[] = ['priest', 'pioneer', 'infected', 'foundling'];
 
 /**
- * くじの年齢（設計書 §33 の 21）。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
+ * ランダムに決める年齢（設計書 §33 の 21）。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
  * 最初の一生（初めて遊ぶプレイヤー）は 18〜25 歳。親がそばにいて成り立つ生まれは 15〜19 歳。
  */
 export function drawAge(rng: Rng, first: boolean, kind: BirthKind): number {
@@ -102,7 +102,7 @@ export function available(g: Game, k: Exclude<BirthKind, 'legacy'>): boolean {
   return true;
 }
 
-/** くじを引く。 */
+/** 生まれを乱数で引く。 */
 export function draw(g: Game, rng: Rng, first: boolean): Exclude<BirthKind, 'legacy'> {
   const kinds = (Object.keys(BIRTHS) as Exclude<BirthKind, 'legacy'>[]).filter((k) => (first ? GENTLE.includes(k) : true) && available(g, k));
   let total = 0;
@@ -425,7 +425,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
 }
 
 /**
- * 大人で生まれた人生の家族（§33 の 25：家族は自分で作るより先に、生まれのくじで与えられる）。
+ * 大人で生まれた人生の家族（§33 の 25：家族は自分で作るより先に、生まれとともにランダムに与えられる）。
  * 年の近い連れ合いと、年に応じた子。連れ合いを先に亡くしていることもある。
  */
 function family(g: Game, r: Resident, rng: Rng): void {
@@ -672,14 +672,14 @@ export function prepareWorld(g: Game, first: boolean): void {
   g.life = { lives: [], flowDay: -99, peers: [], since: g.clock.day, gentle: first || undefined };
 }
 
-/** 新しい世界の最初の一生を、生まれの型を決めて始める（開発の ?birth= と道具の --birth=。候補の画面を通さない）。 */
+/** 新しい世界の最初の一生を、生まれの型を決めて始める（開発の ?birth= とツールの --birth=。候補の画面を通さない）。 */
 export function beginWorld(g: Game, kind: Exclude<BirthKind, 'legacy'>, first: boolean): Resident {
   const rng = new Rng(g.world.seed ^ 0x51ed27a3);
   prepareWorld(g, first);
   return beginAt(g, realize(g, kind, drawAge(rng, first, kind), rng));
 }
 
-/** 候補の中から一人を、くじで選ぶ（画面のない所：テストと道具。遊ぶ時はプレイヤーが選ぶ）。 */
+/** 候補の中から一人を、ランダムに選ぶ（画面のない所：テストとツール。遊ぶ時はプレイヤーが選ぶ）。 */
 export function pickByLot(cands: Candidate[], seed: number): Candidate | undefined {
   return cands.length ? cands[new Rng(seed ^ 0x3c6ef372).int(0, cands.length - 1)] : undefined;
 }
@@ -717,7 +717,7 @@ function beginAt(g: Game, r: Resident): Resident {
   return r;
 }
 
-/** 死んだ後に「生まれを選ぶ誰か」を、画面を通さずに始める（テストと道具）。force は生まれの型を決める（候補を通さない）。 */
+/** 死んだ後に「生まれを選ぶ誰か」を、画面を通さずに始める（テストとツール）。force は生まれの型を決める（候補を通さない）。 */
 export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resident {
   if (!force) {
     const c = pickByLot(laterCandidates(g), Cands.laterSeed(g));
@@ -766,7 +766,7 @@ export function birthName(k: BirthKind | undefined): string {
 
 /**
  * 開発とテストの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
- * 生まれのくじには無い（遊ぶ時は、いつもくじで生まれる）。世界の成り行き（g.rng）を変えないよう、自分のくじで決める。
+ * 乱数で引く生まれには無い（遊ぶ時は、いつも乱数で生まれを引く）。世界の成り行き（g.rng）を変えないよう、自分の乱数で決める。
  */
 export function startKnight(g: Game): Resident {
   const s = g.settlements[0];

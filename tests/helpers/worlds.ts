@@ -1,5 +1,5 @@
 // 世界を探す：ある落ち方の廃村を持つ世界を、シードを順に作って探す（どのシードに出るかは生成しだいなので、決め打ちしない）。
-// 世界の作り置きは tests/setup.ts が持ち、new World は写しを渡すので、ここでは持たない（テストが書き換えても、ほかのファイルへ漏れない）。
+// 世界のキャッシュは tests/setup.ts が持ち、new World はコピーを渡すので、ここでは持たない（テストが書き換えても、ほかのファイルへ漏れない）。
 import { World } from '../../src/world/world';
 import type { FallCause } from '../../src/world/history';
 

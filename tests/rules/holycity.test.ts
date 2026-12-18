@@ -1,4 +1,4 @@
-// 聖都の骨組み（src/world/holycity.ts）：持ちこたえている都と落ちた都の違い。
+// 聖都のレイアウト（src/world/holycity.ts）：持ちこたえている都と落ちた都の違い。
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { planHolyCity, type CityState } from '../../src/world/holycity';

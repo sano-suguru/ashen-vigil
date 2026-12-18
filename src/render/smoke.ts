@@ -4,9 +4,9 @@ import type { Emission } from './layers';
 /**
  * 煙を、画面の点の粗さに合わせたグリッドに描く。
  *
- * 煙の粒を一つずつ円で描くと、縁の滑らかな丸が数珠つなぎに見え、点で描いた周りから浮く。
- * そこで、粒の濃さをグリッドのマスに足し込んでから、マス一つを一つの点として描く。
- * 重なった粒は一つの塊に溶け、縁は濃さの段と市松のまぜで粗く崩れる。
+ * 煙のパーティクルを一つずつ円で描くと、縁の滑らかな丸が数珠つなぎに見え、点で描いた周りから浮く。
+ * そこで、パーティクルの濃さをグリッドのマスに足し込んでから、マス一つを一つの点として描く。
+ * 重なったパーティクルは一つの塊に溶け、縁は濃さの段と市松のまぜで粗く崩れる。
  * グリッドは世界の原点に合わせるので、カメラが動いても点が泳がない。
  */
 export class SmokeField {
@@ -22,7 +22,7 @@ export class SmokeField {
   private n = 0;
   private readonly color = new Uint8ClampedArray(4);
 
-  /** マスの大きさ q（画面の画素）と、世界の原点が写る画面の位置から、今のフレームのグリッドを用意する。 */
+  /** マスの大きさ q（画面のピクセル）と、世界の原点が投影される画面の位置から、今のフレームのグリッドを用意する。 */
   begin(q: number, originX: number, originY: number, w: number, h: number): void {
     this.q = q;
     this.ox = ((originX % q) + q) % q - q;
@@ -39,7 +39,7 @@ export class SmokeField {
     this.n = 0;
   }
 
-  /** 画面の (sx, sy) を中心に、半径 rad の粒を足す。glow は下から照らされる火の色の強さ（0〜1）。 */
+  /** 画面の (sx, sy) を中心に、半径 rad のパーティクルを足す。glow は下から照らされる火の色の強さ（0〜1）。 */
   splat(sx: number, sy: number, rad: number, d: number, r: number, g: number, b: number, glow = 0): void {
     if (d <= 0 || rad <= 0) return;
     const q = this.q, gw = this.gw, gh = this.gh;
@@ -65,7 +65,7 @@ export class SmokeField {
     }
   }
 
-  /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ）に描き、グリッドを空にする。 */
+  /** 足し込んだ煙をシーン（ctx）に、火の照り返しを光る物のレイヤー（e。シーンの esc 倍の大きさ）に描き、グリッドを空にする。 */
   draw(ctx: Scene, e: Emission, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, px = this.color;

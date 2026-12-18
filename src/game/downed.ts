@@ -10,6 +10,7 @@ import type { Game } from './game';
 import type { Down, Resident, Undead } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
+import * as Hedge from './hedge';
 import { dayLen } from './time';
 import { DOWN_BLEED, DOWN_HERO_BLEED } from './constants';
 import * as Watch from './watch';
@@ -22,7 +23,7 @@ import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts'
 import * as Wx from './weather';
 import { lordDeathText, lordSiteNear } from './expedition';
 
-// 毎フレーム使うので手元に写す（CLAUDE.md）。
+// 毎フレーム使うのでローカル変数にコピーする（AGENTS.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
 
@@ -39,7 +40,7 @@ export const DOWN = {
   bleed: DOWN_BLEED, heroBleed: DOWN_HERO_BLEED, raise: 3.5, raiseHp: 0.25, herbHp: 0.45, cut: 0.2, minCap: 0.3,
   guardR: 60, foeR: 55, seeR: 160, callR: 320, callT: 6, crawl: 9, drag: 0.45, gap: 5, stain: 1.5, tether: 12,
 } as const;
-/** 主人公であることを示す、起こしに来ている者の印。 */
+/** 起こしに来ている者に入れる、主人公であることを示す特別な値。 */
 export const HERO = -2;
 
 /** 住民の最大体力（倒れて減った分を引く）。 */
@@ -83,7 +84,7 @@ function leavePool(g: Game, d: Down, flow?: number): void {
 export function poolSize(t: number): number {
   return Math.min(1.6, 0.4 + t / 40);
 }
-/** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。lie は今の体の向き（溜まり直す時に覚え、這う間に形が回らないように）。 */
+/** 倒れている者の足元に血が溜まる。溜まっていた所から離れたら、しばらく留まっていた所なら血だまりを残し、今いる所で溜まり直す。lie は今の体の向き（溜まり直す時に記録し、這う間に形が回らないように）。 */
 function bleed(g: Game, d: Down, x: number, y: number, lie: number, dt: number): void {
   if (dist(d.pool.x, d.pool.y, x, y) >= DOWN.gap) {
     if (d.pool.t >= DOWN.stain) leavePool(g, d, Math.atan2(y - d.pool.y, x - d.pool.x));
@@ -428,6 +429,14 @@ export function gripUpdate(g: Game, dt: number, mx: number, my: number, act: boo
 
 // ---- 住民が起こしに行く（residents.ts から） ----
 
+let hedgesOnly: typeof Hedge.hedgesOnly | undefined;
+/** 住民 r から倒れた者 (x, y) が、柵・石壁・閉じた門に隔てられているか。腰ほどの垣は見通せて両端から回り込めるので、隔てない（§55）。 */
+function walledOff(g: Game, r: { x: number; y: number }, x: number, y: number): boolean {
+  if (!wallBetween(g.world, r.x, r.y, x, y)) return false;
+  hedgesOnly ??= Hedge.hedgesOnly; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
+  return !hedgesOnly(g, r.x, r.y, x, y);
+}
+
 /** 住民が起こしに行く倒れた者（住民か主人公）。いなければ null。 */
 export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Resident | null } | null {
   if (r.age < 15 || r.down || r.inside != null || r.hp < 40 || r.exiled != null || r.task?.kind === 'flee' || g.watchPerch.has(r.id)) return null;
@@ -438,7 +447,7 @@ export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Res
   if (k.down && !k.dead && k.inside == null) {
     const R = k.down.callT > 0 ? DOWN.callR : DOWN.seeR;
     const d = dist(r.x, r.y, k.x, k.y);
-    if (d < R && (k.down.who == null || k.down.who === r.id) && !foeAt(g, k.x, k.y) && !wallBetween(g.world, r.x, r.y, k.x, k.y)) { best = { x: k.x, y: k.y, who: null }; bd = d * 0.5; } // 主人公は少し優先
+    if (d < R && (k.down.who == null || k.down.who === r.id) && !foeAt(g, k.x, k.y) && !walledOff(g, r, k.x, k.y)) { best = { x: k.x, y: k.y, who: null }; bd = d * 0.5; } // 主人公は少し優先
   }
   for (const o of g.residents) {
     const d0 = o.down;
@@ -446,7 +455,7 @@ export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Res
     if (Math.abs(o.x - r.x) > DOWN.seeR || Math.abs(o.y - r.y) > DOWN.seeR) continue;
     if (d0.who != null && d0.who !== r.id) continue;
     const d = dist(r.x, r.y, o.x, o.y);
-    if (d >= DOWN.seeR || d >= bd || foeAt(g, o.x, o.y) || wallBetween(g.world, r.x, r.y, o.x, o.y)) continue;
+    if (d >= DOWN.seeR || d >= bd || foeAt(g, o.x, o.y) || walledOff(g, r, o.x, o.y)) continue;
     bd = d; best = { x: o.x, y: o.y, who: o };
   }
   return best;
@@ -487,7 +496,7 @@ function warnHero(g: Game, dt: number): void {
     if (Math.abs(u.x - k.x) > WARN_R || Math.abs(u.y - k.y) > WARN_R || g.warned.has(u.id)) continue;
     const d = dist(u.x, u.y, k.x, k.y);
     const a = angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x));
-    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。覚えにも入れず、破って入って来たら叫ぶ。
+    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。記録にも入れず、破って入って来たら叫ぶ。
     //   柵を跳び越える人狼は叫ぶ（§28）。
     if (d < fd && Math.abs(a) > 1.2 && (overWall(u) || !wallBetween(g.world, k.x, k.y, u.x, u.y))) { fd = d; foe = u; rel = a; }
   }
@@ -537,7 +546,7 @@ function beset(g: Game): void {
   if (close >= 3 || (close >= 1 && k.hp < bodyCap(g) * 0.35) || (busy && near >= 1)) g.heroBeset = { x: k.x, y: k.y };
 }
 
-/** 夜明け：倒れて減った最大体力が戻る。「後ろだ！」の覚えを空にする。 */
+/** 夜明け：倒れて減った最大体力が戻る。「後ろだ！」の記録を空にする。 */
 export function onDawn(g: Game): void {
   for (const r of g.residents) if (r.cut) r.cut = 0;
   g.body.cut = 0;

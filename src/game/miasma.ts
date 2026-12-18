@@ -23,6 +23,7 @@ import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
 import * as Keepsakes from './keepsakes';
+import { PLAZA_R } from '../world/execution';
 
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
@@ -225,7 +226,7 @@ export function lightPyre(g: Game, s: Site, by: string | null = null, byRid?: nu
   if (by) { rm.by = by; rm.byRid = byRid; }
   g.play('torch_swap', rm.x, rm.y, 1);
   g.addFx({ kind: 'dust', x: rm.x, y: rm.y, z: 4, life: 0.8 });
-  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（絵は renderer.ts の drawFleeingCrow）。
+  // その場所の死の跡に群がっていた鴉は、火が付くと鳴いて一斉に飛び去る（描画は renderer.ts の drawFleeingCrow）。
   const crow = g.world.sceneItems.find((it) => it.thing === 'crow' && it.site === s.id);
   if (crow) { g.play('crow_caw', crow.x, crow.y, 0.9); g.play('wings', crow.x, crow.y, 0.9); }
 }
@@ -441,6 +442,9 @@ export function placeBones(g: Game): void {
     } else if (s.kind === 'graveyard') {
       const spots = g.world.props.filter((p) => p.kind === 'gravestone' && dist(p.x, p.y, s.x, s.y) < s.r).map((p) => ({ x: p.x, y: p.y, dir: 0, front: false, w: 1 }));
       put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, 4, s.town) : 4, s.town);
+    } else if (s.enclosure) {
+      // 処刑場の丘：刑を受けた者は弔われず、頂の絞首台のまわりに打ち捨てられた（設計書 §60 の中ほどの段階で、運び出せる骨）。
+      put(s.id, s.x, s.y, PLAZA_R + 30, 6, s.town);
     }
   }
   const b = g.world.history.battle;

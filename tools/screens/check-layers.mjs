@@ -1,4 +1,4 @@
-// npm run dev の後に node tools/screens/check-layers.mjs。ゲームを進めずに、仕上げ前の画素を検査する。
+// npm run dev の後に node tools/screens/check-layers.mjs。ゲームを進めずに、仕上げ前のピクセルを検査する。
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch();
@@ -21,17 +21,17 @@ try {
         throw new Error(`${name}：期待 ${expected}、実際 ${pixel}、WebGL エラー ${error}`);
     };
 
-    // 地面は初回だけ送る。雪の重ね描きで同じ塊を再利用し、捨てたら GPU の絵も解放する。
+    // 地面は初回だけ送る。雪の重ね描きで同じチャンクを再利用し、捨てたら GPU のテクスチャも解放する。
     const chunk = new ChunkImage({ width: 1, height: 1, data: new Uint8ClampedArray([12, 34, 56, 255]) });
     const groundTex = chunk.texture(gl);
-    if (chunk.texture(gl) !== groundTex || chunk.pixels !== null) throw new Error('地面の再転送か画素の二重保持');
+    if (chunk.texture(gl) !== groundTex || chunk.pixels !== null) throw new Error('地面の再転送かピクセルの二重保持');
     const sample = post.target('sample', 1, 1);
     post.scene.begin(sample);
     post.scene.image(groundTex, 0, 0, 1, 1, 0, 0, 1, 1);
     post.scene.flush();
     check('地面の色', sample, 0, 0, [12, 34, 56, 255]);
     chunk.dispose(gl);
-    if (gl.isTexture(groundTex)) throw new Error('地面の絵が残っている');
+    if (gl.isTexture(groundTex)) throw new Error('地面のテクスチャが残っている');
 
     // 同じ灯りを二つ重ねても芯は明るくならない。違う色は成分ごとに明るい方を取る。
     const light = post.target('light', 9, 7);
@@ -42,8 +42,8 @@ try {
     check('灯りの外', light, 0, 0, [26, 26, 26, 255]);
 
     const nrm = post.target('nrm', 9, 7), mark = post.target('mark', 9, 7);
-    // 高さは地面の描き先では下から、仕上げの絵では上から数える。
-    // 半分に縮める時、元の 2×2 の左上を使う（点の粗さで縮めた場面と揃える）。
+    // 高さは地面の描画先では下から、仕上げの画像では上から数える。
+    // 半分に縮める時、元の 2×2 の左上を使う（点の粗さで縮めたシーンと揃える）。
     const height = gl.createTexture(), pixels = new Uint8Array(18 * 14 * 4);
     for (let y = 0; y < 14; y++) for (let x = 0; x < 18; x++)
       pixels.set([159 + x * 4, (13 - y) * 8, 255, 255], (y * 18 + x) * 4);
@@ -66,7 +66,7 @@ try {
     face.data.fill(255);
     face.data[3] = 254;
     eye.put(face);
-    // 前の処理が二番目の読み口で面の向きを読んだままでも、同じ描き先に書ける。
+    // 前の処理が二番目のテクスチャユニットで面の向きを読んだままでも、同じ描画先に書ける。
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, nrm.tex);
     surfaces.draw(eye, 0, 0, 2, 2, 'normal', 'dead');
@@ -111,7 +111,7 @@ try {
     check('手前の建物', nrm, 2, 1, [128, 204, 200, 255]);
     normal.dispose();
 
-    // 浅い斜面が画素の角をかすめる。上下の行にわずかな色が混ざると、地面や人物の判定が変わる。
+    // 浅い斜面がピクセルの角をかすめる。上下の行にわずかな色が混ざると、地面や人物の判定が変わる。
     const slope = new MaskPath();
     slope.moveTo(0, 0);
     slope.lineTo(5, 0);
@@ -123,7 +123,7 @@ try {
     surfaces.clips.pop();
     check('斜面のすぐ上の人物', nrm, 2, 1, [128, 204, 230, 255]);
     check('斜面のすぐ下の地面', nrm, 2, 2, [159, 0, 255, 255]);
-    // ほぼ水平な辺では、交点の隣の画素も角だけをかすめる。
+    // ほぼ水平な辺では、交点の隣のピクセルも角だけをかすめる。
     const shallow = new MaskPath();
     shallow.moveTo(0, 0);
     shallow.lineTo(20.92, 0);
@@ -157,10 +157,10 @@ try {
     check('半透明の縁', out, 0, 1, [0, 128, 0, 128]);
     check('合成の順番', out, 2, 1, [255, 0, 0, 255]);
     check('反転した先頭', out, 5, 0, [255, 0, 0, 255]);
-    check('反転した絵の外', out, 6, 0, [0, 0, 0, 0]);
+    check('反転したテクスチャの外', out, 6, 0, [0, 0, 0, 0]);
     check('次のまとまり', out, 1, 2, [0, 0, 255, 255]);
 
-    // 読み口に収まらない数のページを使い、境目にも半透明の絵を重ねる。
+    // テクスチャユニットに収まらない数のページを使い、境目にも半透明の画像を重ねる。
     const pages = Array.from({ length: 9 }, () => new TexturePage(1, 1));
     scene.begin(out);
     for (const [i, p] of pages.entries()) {
@@ -192,7 +192,7 @@ try {
     check('斜めの縁の外', out, 2, 3, [0, 0, 0, 0]);
     if (gl.getParameter(gl.UNPACK_ALIGNMENT) !== 4) throw new Error('切り抜きの転送設定が残っている');
 
-    // 寄せ具合0.11の住民。出力の51.5は元絵の26とちょうど重なるので、左の25を選ぶ。
+    // 寄せ具合0.11の住民。出力の51.5は元画像の26とちょうど重なるので、左の25を選ぶ。
     const outline = figures.allocate(49, 1);
     const line = outline.image();
     line.data.set([220, 206, 170, 255], 25 * 4);
@@ -206,7 +206,7 @@ try {
     check('隠れた住民の輪郭', silhouette, 51, 0, [220, 206, 170, 255]);
     check('輪郭の外', silhouette, 52, 0, [0, 0, 0, 0]);
 
-    // 前の抜き型を場面に写す前に、次の大きな抜き型でテクスチャを作り直さない。
+    // 前のマスクをシーンに適用する前に、次の大きなマスクでテクスチャを作り直さない。
     const mock = { post, heroParts: [] };
     const wall = { color: strip.page.color, sx: strip.sx, sy: strip.sy, sw: 1, sh: 1 };
     scene.begin(out);
@@ -217,7 +217,7 @@ try {
     check('下書きを広げる前の建物', out, 0, 0, [255, 0, 0, 255]);
     check('下書きを広げた後の建物', out, 4, 0, [255, 0, 0, 255]);
 
-    // 祭壇の主の色を明るくしても、透明度を掛けた色は透明度を超えない。
+    // 祭壇の主の色を明るくしても、アルファを乗算した色はアルファを超えない。
     const bright = figures.allocate(2, 1);
     bright.tinted(strip, [1.2, 1.15, 1]);
     scene.begin(out);
@@ -237,9 +237,9 @@ try {
     setSnow(3);
     const house = getBaked('house', 1, 0);
     const tex = eye.normal.tex;
-    if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('まとめ絵がない');
+    if (!gl.isTexture(tex) || !gl.isTexture(house.normal.tex)) throw new Error('アトラスがない');
     resetBakes(post);
-    if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のまとめ絵が残っている');
+    if (gl.isTexture(tex) || gl.isTexture(house.normal.tex) || eye.touch()) throw new Error('前の世界のアトラスが残っている');
 
     const emis = post.target('emis', 9, 7);
     emission.rect(1, 1, 1, 1, [200, 0, 0], 1);
@@ -253,7 +253,7 @@ try {
     post.resize();
     if (gl.isTexture(emis.tex) || gl.isFramebuffer(light.fb)) throw new Error('変更前の描き先が残っている');
   });
-  console.log('仕上げ前の画素と描き先の解放を確認しました。');
+  console.log('ポストプロセス前のピクセルと描画先の解放を確認しました。');
 } finally {
   await browser.close();
 }

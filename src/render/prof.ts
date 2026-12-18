@@ -1,6 +1,6 @@
-// 開発時だけの、1 フレームの描画の内訳（?prof）。負荷を直す前に、実機で何に時間がかかっているかを見るための道具。
+// 開発時だけの、1 フレームの描画の内訳（?prof）。負荷を直す前に、実機で何に時間がかかっているかを見るためのツール。
 // ?prof       区切りで待たずに測る。各段の主スレッドの時間（命令を出す時間）と、フレームの間隔。
-//             GPU が描き終えるのを待つ時間は、待たされた所（多くは仕上げへの受け渡し）に出る。
+//             GPU が描き終えるのを待つ時間は、待たされた所（多くはポストプロセスへの受け渡し）に出る。
 // ?prof=0・?prof=off は測らない。
 // ?prof=sync  区切りごとに、WebGL2 が描き終えるのを待ってから測る。GPU の塗りも各段に分けて出る。
 //             待つ分だけ全体は普段より遅くなる。
@@ -28,7 +28,7 @@ export class FrameProf {
   private last = 0;
   private start = 0;
   private prevStart = 0;
-  /** 直近の窓の平均（ms）。重い順。 */
+  /** 直近の区間の平均（ms）。重い順。 */
   rows: [string, number][] = [];
   renderMs = 0;
   /** フレームの始まりから次の始まりまで（ms）。 */
@@ -71,7 +71,7 @@ export class FrameProf {
     }
   }
 
-  /** 書き写せる形の文字。 */
+  /** コピーできる形式の文字列。 */
   text(head: string): string {
     const lines = [head, `描画 ${this.renderMs.toFixed(2)}ms　フレーム間隔 ${this.intervalMs.toFixed(1)}ms（${this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : 0} fps）`];
     for (const [k, v] of this.rows) lines.push(`${v.toFixed(2).padStart(6)}ms  ${k}`);

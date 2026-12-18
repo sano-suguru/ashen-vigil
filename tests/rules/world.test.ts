@@ -96,7 +96,7 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
     expect(step.baseNav).toEqual(whole.baseNav);
   });
 
-  test('見える地面を前もって焼くと、最初のフレームで新しく焼く塊はない', () => {
+  test('見える地面を前もって焼くと、最初のフレームで新しく焼くチャンクはない', () => {
     const g = newGame();
     const ground = new Ground(g.world);
     const k = g.body;
@@ -106,17 +106,17 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
     expect(steps.at(-1)).toEqual({ done: steps.length, total: steps.length });
     const baked = ground.baked;
     ground.draw([1, 0, 0, 1, 0, 0], view);
-    // 先の塊を決めた時間だけ前もって焼く（BAKE_MS）ほかは、焼かない。
+    // 先のチャンクを決めた時間だけ前もって焼く（BAKE_MS）ほかは、焼かない。
     expect(ground.baked - baked).toBeLessThanOrEqual(1);
   });
 });
 
-describe('地面の塊を何フレームかに分けて焼く', () => {
+describe('地面のチャンクを何フレームかに分けて焼く', () => {
   type Inner = { job: { cx: number; cy: number; py: number } | null; chunks: Map<number, { stale?: boolean; c: unknown }> };
   /** 時刻を読むたびに 1ms 進む時計：先読みと焼き直しに使う時間は、実時間によらず 1 フレームに数行ぶんになる。 */
   const steppingClock = () => { let t = 1000; return vi.spyOn(performance, 'now').mockImplementation(() => t++); };
 
-  test('先の塊は何フレームかけて焼き、焼き終えるまで覚えない', () => {
+  test('先のチャンクは何フレームかけて焼き、焼き終えるまでキャッシュしない', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
     const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
     [...ground.warm(view)];
@@ -135,20 +135,20 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
-  test('写しの印は、写す範囲の外の塊を焼いても変わらず、範囲の中の塊を焼き直すと変わる', () => {
+  test('ビューのスタンプは、ビューの範囲の外のチャンクを焼いても変わらず、範囲の中のチャンクを焼き直すと変わる', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world);
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
     [...ground.warm(view)];
     const stamp = ground.viewStamp(view);
     const clock = steppingClock();
     try {
-      // 広く見て、範囲の外の塊を焼く。
+      // 広く見て、範囲の外のチャンクを焼く。
       const wide = { x0: view.x0 - 600, y0: view.y0 - 400, x1: view.x1 + 600, y1: view.y1 + 400 };
       const n = ground.baked;
       for (let i = 0; i < 1000 && ground.baked === n; i++) ground.draw([1, 0, 0, 1, 0, 0], wide);
       expect(ground.baked).toBeGreaterThan(n);
       expect(ground.viewStamp(view)).toBe(stamp);
-      // 範囲の中の地面が変わると、網を作り直すのですぐ変わり、塊を焼き直し終えるとまた変わる。
+      // 範囲の中の地面が変わると、メッシュを作り直すのですぐ変わり、チャンクを焼き直し終えるとまた変わる。
       g.world.groundDirty.push({ x0: k.x - 1, y0: k.y - 1, x1: k.x + 1, y1: k.y + 1 });
       ground.draw([1, 0, 0, 1, 0, 0], view);
       const dirty = ground.viewStamp(view);
@@ -160,7 +160,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
-  test('見えている塊の焼き直しは、前の絵を描きながら少しずつ焼き、焼きかけの所が変われば初めから焼き直す', () => {
+  test('見えているチャンクの焼き直しは、前のテクスチャを描きながら少しずつ焼き、焼きかけの所が変われば初めから焼き直す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
     [...ground.warm(view)];
@@ -170,12 +170,12 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     try {
       g.world.groundDirty.push({ x0: view.x0, y0: view.y0, x1: view.x1, y1: view.y1 });
       ground.draw([1, 0, 0, 1, 0, 0], view);
-      // 1 フレームでは焼き直し終えず、まだ前の絵のまま。
+      // 1 フレームでは焼き直し終えず、まだ前のテクスチャのまま。
       expect(keys.every((key) => inner.chunks.get(key)!.stale)).toBe(true);
       for (let i = 0; i < 6; i++) ground.draw([1, 0, 0, 1, 0, 0], view);
       const job = inner.job!, py = job.py;
       expect(py).toBeGreaterThan(32);
-      // 焼きかけの塊がまた変わったら、焼きかけを捨てて初めから焼く。
+      // 焼きかけのチャンクがまた変わったら、焼きかけを捨てて初めから焼く。
       g.world.groundDirty.push({ x0: job.cx * 256 + 10, y0: job.cy * 256 + 10, x1: job.cx * 256 + 20, y1: job.cy * 256 + 20 });
       ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(inner.job).not.toBe(job);
@@ -188,11 +188,11 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
-  test('焼くべき塊が多い時だけ 1 フレームに焼く行を増やし、それでも塊を丸ごと一つは焼かない', () => {
+  test('焼くべきチャンクが多い時だけ 1 フレームに焼く行を増やし、それでもチャンクを丸ごと一つは焼かない', () => {
     const g = newGame(), k = g.body;
     const view = { x0: k.x - 300, y0: k.y - 200, x1: k.x + 300, y1: k.y + 200 };
     const cx = Math.floor(k.x / 256), cy = Math.floor(k.y / 256);
-    /** 一フレーム描いて、焼きかけの塊を何行焼いたか（そのフレームに焼き始めた塊）。 */
+    /** 一フレーム描いて、焼きかけのチャンクを何行焼いたか（そのフレームに焼き始めたチャンク）。 */
     const rowsOfOneFrame = (ground: Ground) => {
       const clock = steppingClock();
       try {
@@ -204,12 +204,12 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
         clock.mockRestore();
       }
     };
-    // 少ない：まわりの輪まで焼いてあり、見えている塊の一つだけが焼き直しを待つ。
+    // 少ない：まわりの輪まで焼いてあり、見えているチャンクの一つだけが焼き直しを待つ。
     const few = new Ground(g.world);
     [...few.warm({ x0: view.x0 - 256, y0: view.y0 - 256, x1: view.x1 + 256, y1: view.y1 + 256 })];
     g.world.groundDirty.push({ x0: cx * 256 + 100, y0: cy * 256 + 100, x1: cx * 256 + 110, y1: cy * 256 + 110 });
     const rowsFew = rowsOfOneFrame(few);
-    // 多い：見えている塊がすべて焼き直しを待ち、まわりの輪はまだない（夜明けに引いて見ていた時のような）。
+    // 多い：見えているチャンクがすべて焼き直しを待ち、まわりの輪はまだない（夜明けに引いて見ていた時のような）。
     const many = new Ground(g.world);
     [...many.warm(view)];
     g.world.groundDirty.push({ ...view });
@@ -219,7 +219,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     expect(rowsMany).toBeLessThan(256);
   });
 
-  test('多くなって延ばした時間は、焼くべき塊がなくなるまで延ばしたままにし、なくなれば元に戻す', () => {
+  test('多くなって延ばした時間は、焼くべきチャンクがなくなるまで延ばしたままにし、なくなれば元に戻す', () => {
     const g = newGame(), k = g.body, ground = new Ground(g.world), inner = ground as unknown as Inner;
     const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
     // まわりの輪まで焼いておく。
@@ -228,7 +228,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     const staleKeys = () => [...inner.chunks.entries()].filter(([, e]) => e.stale).map(([key]) => key);
     const clock = steppingClock();
     try {
-      /** 真ん中の塊一つだけを焼き直させ、焼き終えるまでのフレーム数。 */
+      /** 真ん中のチャンク一つだけを焼き直させ、焼き終えるまでのフレーム数。 */
       const one = () => {
         g.world.groundDirty.push({ x0: cx * 256 + 100, y0: cy * 256 + 100, x1: cx * 256 + 110, y1: cy * 256 + 110 });
         let frames = 0;
@@ -236,7 +236,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
         return frames;
       };
       const few = one();
-      // 見えている塊をすべて焼き直させる。残りが一つになってからも、一つだけの時より速く焼く。
+      // 見えているチャンクをすべて焼き直させる。残りが一つになってからも、一つだけの時より速く焼く。
       g.world.groundDirty.push({ ...view });
       ground.draw([1, 0, 0, 1, 0, 0], view);
       expect(staleKeys().length).toBeGreaterThan(10);
@@ -253,7 +253,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
-  test('歩いて塊の境を越えても、焼く時間は延ばさない', () => {
+  test('歩いてチャンクの境を越えても、焼く時間は延ばさない', () => {
     const g = newGame(), k = g.body;
     // 標準の寄せと、いちばん引いて 45° 回した時の広さ。
     for (const [hw, hh] of [[342, 370], [565, 565]]) {
@@ -270,7 +270,7 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
           ground.draw([1, 0, 0, 1, 0, 0], view());
           if (job && inner.job === job) rows.push(inner.job.py - py);
         }
-        // 境を何度も越え、そのたびに先の塊を焼いている。
+        // 境を何度も越え、そのたびに先のチャンクを焼いている。
         expect(ground.baked - baked).toBeGreaterThan(5);
         expect(Math.max(...rows)).toBeLessThanOrEqual(16);
       } finally {
@@ -279,9 +279,9 @@ describe('地面の塊を何フレームかに分けて焼く', () => {
     }
   });
 
-  test('見えている塊と輪が覚えておける数より多い時は、焼く時間を延ばさない（捨てては焼き直すのが止まないので）', () => {
+  test('見えているチャンクと輪がキャッシュできる数より多い時は、焼く時間を延ばさない（捨てては焼き直すのが止まないので）', () => {
     const g = newGame(), ground = new Ground(g.world), inner = ground as unknown as Inner;
-    // 輪まで含めると 12×11 塊になる広さ（5120×1080 の窓をいちばん引いて 45° 回すと、輪は 100 塊になる）。
+    // 輪まで含めると 12×11 チャンクになる広さ（5120×1080 のウィンドウをいちばん引いて 45° 回すと、輪は 100 チャンクになる）。
     const view = { x0: 1000, y0: 300, x1: 3300, y1: 2300 };
     const clock = steppingClock();
     try {
@@ -326,8 +326,8 @@ describe('負荷対策（§14）', () => {
 
 describe('崩れた大橋の置き場所（§48）', () => {
   test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
-    // くじで大橋が選ばれるかは世界の形で変わるので、大橋を直に置かせる。太さの上位30か所を、どれも始まりの集落の上
-    // （置けない所）にして、その後ろに本当の候補を並べる。作り置きの世界は汚さないよう、世界は新しく作る。
+    // 乱数で大橋が選ばれるかは世界の形で変わるので、大橋を直に置かせる。太さの上位30か所を、どれも始まりの集落の上
+    // （置けない所）にして、その後ろに本当の候補を並べる。キャッシュの世界は汚さないよう、世界は新しく作る。
     type Spot = { x: number; y: number; s: number };
     type Inner = {
       bigRiverSpots(): Spot[];

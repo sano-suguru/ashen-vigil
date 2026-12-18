@@ -10,7 +10,7 @@ import { ringR } from '../../src/game/ring';
 import { isGate, bodyRect } from '../../src/game/buildings';
 import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
-import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
+import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults, clearFallen } from '../helpers/game';
 
 /** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印のテストだけのため。時を進めると戻る）。 */
 function fenced(g: Game): Settlement {
@@ -37,7 +37,7 @@ describe('資源の届け先', () => {
     expect(Marks.destinations(g)).toEqual({ marks: [], arrow: null });
   });
 
-  test('鉄を運んでいれば、自分の集落の門に鉄の絵が出て、矢印もそこへ向く', () => {
+  test('鉄を運んでいれば、自分の集落の門に鉄のアイコンが出て、矢印もそこへ向く', () => {
     const g = newGame();
     const home = fenced(g);
     outside(g, home);
@@ -102,7 +102,7 @@ describe('資源の届け先', () => {
     for (const m of stores) expect(m.icons).toEqual(['food']);
   });
 
-  test('ほかの集落は、訪れて知るまでは印が出ず、知れば聖堂・倉庫に運んでいる物すべての絵が出る', () => {
+  test('ほかの集落は、訪れて知るまでは印が出ず、知れば聖堂・倉庫に運んでいる物すべてのアイコンが出る', () => {
     const g = newGame();
     const vs = fencedOf(g);
     inField(g);
@@ -189,7 +189,7 @@ describe('亡骸の届け先', () => {
     return c;
   }
 
-  test('担いでいれば墓地の入り口に亡骸の絵が出て、矢印はその人の集落へ向く', () => {
+  test('担いでいれば墓地の入り口に亡骸のアイコンが出て、矢印はその人の集落へ向く', () => {
     const g = newGame();
     toDay(g);
     shouldered(g);
@@ -222,7 +222,7 @@ describe('亡骸の届け先', () => {
 });
 
 describe('連れている人の届け先', () => {
-  test('移り住む人を連れていれば、行き先の集落の門に人の絵が出て、矢印もそこへ向く', () => {
+  test('移り住む人を連れていれば、行き先の集落の門に人のアイコンが出て、矢印もそこへ向く', () => {
     const g = newGame();
     const vs = fencedOf(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
@@ -236,7 +236,7 @@ describe('連れている人の届け先', () => {
     expect(arrow).toBe(marks[0]);
   });
 
-  test('連れている人と資源の門が同じなら、一つの印に絵が並び、矢印は連れている人を先にする', () => {
+  test('連れている人と資源の門が同じなら、一つの印にアイコンが並び、矢印は連れている人を先にする', () => {
     const g = newGame();
     inField(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
@@ -251,7 +251,7 @@ describe('連れている人の届け先', () => {
     expect(arrow).toBe(gate[0]);
   });
 
-  test('開拓者を連れていれば、新しい集落を開く地点に人の絵が出る', () => {
+  test('開拓者を連れていれば、新しい集落を開く地点に人のアイコンが出る', () => {
     const g = newGame();
     inField(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
@@ -276,6 +276,7 @@ describe('連れている人の届け先', () => {
 describe('初めて資源を拾った時の助言', () => {
   test('野で拾った物を運んでいれば、近くの住民が一度だけ納め方を教える', () => {
     const g = newGame();
+    clearFallen(g);
     toDay(g);
     g.tipsSeen = ['dusk', 'corpse', 'bite', 'wound', 'ruin', 'altar', 'town', 'work'];
     g.body.carrying = { wood: 2 };

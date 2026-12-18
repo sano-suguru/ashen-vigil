@@ -73,7 +73,7 @@ describe('掲示板の予定', () => {
     const s = g.home;
     const before = Village.boardPlans(g, s).next;
     expect(before.length).toBeGreaterThan(0);
-    // 大工が探して見つからなかったことにする（chooseConstruction と同じ鍵）。
+    // 大工が探して見つからなかったことにする（chooseConstruction と同じキー）。
     const first = Village.wishes(g, s, g.bOf(s)).wants.find((w) => before[0].includes(w.why))!;
     g.planFailDay = g.clock.day;
     g.planFail.set(Village.failKey(g, s, g.bOf(s))(first.t), g.clock.day);

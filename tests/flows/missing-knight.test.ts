@@ -12,7 +12,7 @@ import { damageUndead } from '../../src/game/undead';
 import { run, teleport, toDay, jumpToDusk, jumpToDawn, slayLord } from '../helpers/game';
 
 /**
- * 行方知れずの騎士の結末が end のシード。世界の作りが変わると入れ替わるので決め打ちにせず、前に見つけたシード（hint）を先に試し、
+ * 行方知れずの騎士の結末が end のシード。世界の生成が変わると入れ替わるので決め打ちにせず、前に見つけたシード（hint）を先に試し、
  * 合わなければシード 1〜40 から探す（出どころの結末は大きなシードまで出ないことがあり、毎回探すと世界を何十回も作ることになる）。
  */
 function seedWith(end: 'risen' | 'origin', hint: number): number {

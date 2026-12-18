@@ -8,12 +8,13 @@ import { N_FREE } from '../../src/world/world';
 import type { Game } from '../../src/game/game';
 
 /** 濃さが at 以上で、場所の番人の持ち場から離れた、歩ける所。 */
-function wildSpot(g: Game, at: number, below = 2, gap = 300): { x: number; y: number } {
+function wildSpot(g: Game, at: number, below = 2, gap = 300, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
   for (let y = 300; y < WORLD_H - 300; y += 40)
     for (let x = 300; x < WORLD_W - 300; x += 40) {
       const w = Wander.wildAt(g, x, y);
       if (w < at || w >= below || g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
       if (g.world.sites.some((s) => dist(s.x, s.y, x, y) < s.r + gap)) continue;
+      if (!ok(x, y)) continue;
       return { x, y };
     }
   throw new Error('濃い野が見つからない');
@@ -43,7 +44,7 @@ describe('野の穢れ（§53）', () => {
     expect(Wander.wildAt(g, at.x, at.y)).toBeLessThan(before);
   });
 
-  it('旅人の夜のくじは、濃い野ほど危ない', () => {
+  it('遠くの旅人が夜に襲われる確率の倍率は、濃い野ほど大きい', () => {
     expect(Wander.nightRisk(0.9)).toBeGreaterThan(Wander.nightRisk(0.4));
     expect(Wander.nightRisk(0)).toBeLessThan(1);
   });
@@ -119,7 +120,7 @@ describe('さまよう死者（§53）', () => {
     const g = newGame();
     // 群れの大きさは湧いた所の濃さで決まるので、足元だけでなく、湧く輪（SPAWN_MIN〜SPAWN_MAX）の湧ける所（NIGHT_AT 以上）も濃い所に立つ。
     let p = { x: 0, y: 0 }, best = -1;
-    // 重い探しなので、読み込んだ値を手元に写す（CLAUDE.md）。
+    // 重い探しなので、import した値をローカル変数にコピーする（AGENTS.md）。
     const wildAt = Wander.wildAt, AT = Wander.NIGHT_AT, R = [Wander.SPAWN_MIN, Wander.SPAWN_MAX];
     const d = dist, FREE = N_FREE, W = WORLD_W, H = WORLD_H;
     for (let y = 1200; y < H - 1200; y += 160)
@@ -262,7 +263,19 @@ describe('さまよう死者の顔ぶれ（§53）', () => {
 
   it('いちばん強く染み出している場所が出どころになり、這い出す向きはその側に寄る', () => {
     const g = newGame();
-    const p = wildSpot(g, 0.8);
+    // 這い出す所は場所の中と縁（inSite）を避けるので、出どころの向きにほかの場所が湧く遠さの内にあると、その向きの分だけ数が欠ける。
+    // 出どころの側（向きの寄りの幅）に、ほかの場所がない濃い野で試す（向きの寄りだけを見る）。
+    const lone = (x: number, y: number) => {
+      const src = Wander.sourceAt(g, x, y);
+      if (!src) return false;
+      const a = Math.atan2(src.y - y, src.x - x);
+      return g.world.sites.every((s) => {
+        if (s === src || dist(s.x, s.y, x, y) > Wander.SPAWN_MAX + s.r + 80) return true;
+        const d = Math.abs(((Math.atan2(s.y - y, s.x - x) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        return d > 1.6 || dist(s.x, s.y, x, y) < Wander.SPAWN_MIN - s.r - 80;
+      });
+    };
+    const p = wildSpot(g, 0.8, 2, 300, lone);
     teleport(g, p.x, p.y);
     const src = Wander.sourceAt(g, p.x, p.y)!;
     expect(src).toBeTruthy();

@@ -28,7 +28,7 @@ import * as Watch from './watch';
 import { returnGear } from './oath';
 import { forgeIron } from './expedition';
 import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
-/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、ローカル変数にコピーする。 */
 const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
 
 export const WOLF = {
@@ -422,7 +422,7 @@ export function banish(g: Game, r: Resident): string {
 function leaveOath(g: Game, r: Resident, s: Settlement): void {
   const n = knightBody(g, r);
   if (n) {
-    // 居場所と傷は体から写す（騎士の記録は誓った時のまま動かない）。
+    // 居場所と傷は体からコピーする（騎士の記録は誓った時のまま動かない）。
     r.x = n.x; r.y = n.y;
     r.hp = Math.max(1, (n.hp / Math.max(1, n.maxHp)) * 100);
     if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, load: { iron: n.haul.got } });
@@ -494,7 +494,7 @@ function farNight(g: Game, r: Resident, night: number): void {
     s.wolfDay = night;
     noteWolfLoss(s, night);
     Residents.die(g, v, '夜、獣に裂かれた', false, true, true);
-    s.lossDay = night; // 夜明けに決まるので、その夜の日付で覚える（騎士の誓い・襲撃の和らぎ）
+    s.lossDay = night; // 夜明けに決まるので、その夜の日付で記録する（騎士の誓い・襲撃の和らぎ）
   } else if (others.length && rng.chance(WOLF.farCurse)) curse(g, others[rng.int(0, others.length - 1)]);
   // 見張りや騎士が、獣の姿のまま討つことがある（討たれれば、人の亡骸が残り、誰だったかが知られる）。
   const guards = g.rOf(s).some((o) => (o.job === 'watchman' || o.job === 'knight') && o.age >= 15 && o !== r);

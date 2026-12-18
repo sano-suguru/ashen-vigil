@@ -5,13 +5,14 @@ import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
-import { isStanding, isWall, isGate, bodyRect } from './buildings';
+import { isStanding, isWall, isLine, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
-// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+import { layFallenTown } from './fallen';
+// world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
 const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
 import { makeGates, gatesAt, ringSegs, insideRim as insideRim_, reachR } from './ring';
-/** 集落を探すたびに呼ぶので手元に写す（CLAUDE.md）。 */
+/** 集落を探すたびに呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const insideRim = insideRim_;
 import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
@@ -112,7 +113,7 @@ export function stepBells(g: Game, dt: number): void {
   }
 }
 
-/** 今の鐘の傾きの段（聖堂の模型の Math.floor(v / 20)。0 が真っすぐ。constants の CHAPEL_BELL_TILT）。 */
+/** 今の鐘の傾きの段（聖堂のモデルの Math.floor(v / 20)。0 が真っすぐ。constants の CHAPEL_BELL_TILT）。 */
 export function bellFrame(g: Game, sid: number): number {
   const b = g.bells.get(sid);
   if (!b) return 0;
@@ -166,7 +167,7 @@ export function watchCount(g: Game, s: Settlement): number {
   return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
 }
 
-/** 主人公がいる集落の様子を覚える（集落の一覧に出す）。 */
+/** 主人公がいる集落の様子を記録する（集落の一覧に出す）。 */
 export function updateSeen(g: Game): void {
   const k = g.body;
   for (const s of g.settlements) {
@@ -339,13 +340,15 @@ export function setupWorld(g: Game): void {
     Funeral.ensureGraveplot(g, s);
     s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
   }
+  // プレイヤーの集落のまわりに、昨夜落ちた町の跡を置く（墓地と最初の畑の置き場を塞がないよう、その後で）。
+  layFallenTown(g, s0);
   holyStart(g);
   g.navDirty = true;
 }
 
 /**
- * 聖都（設計書 §34）：世界の骨組み（world.holy）のとおりに建物を置き、住民を置く（§56）。地面は世界を作る時に塗ってある。
- * 灯る物（町家・門・塔・祠）は骨組みの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
+ * 聖都（設計書 §34）：世界のレイアウト（world.holy）のとおりに建物を置き、住民を置く（§56）。地面は世界を作る時に塗ってある。
+ * 灯る物（町家・門・塔・祠）はレイアウトの決めた所だけ灯す。火の鉢は聖域の者が絶やさない。
  */
 function holyStart(g: Game): void {
   const h = g.world.holy;
@@ -510,7 +513,7 @@ export function fall(g: Game, s: Settlement): void {
   const before = g.world.piles.length;
   // 瓦礫は崩れた家の脇（壁ぎわ）に寄せる（設計書 §15 の置き場所の決まり 1）。
   const spots: { x: number; y: number }[] = [];
-  for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isWall(o.type) && !isGate(o.type)))) {
+  for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isLine(o.type)))) {
     const r = bodyRect(b), side = rng.chance(0.5) ? 1 : -1;
     spots.push({ x: side > 0 ? r.x1 + 14 : r.x0 - 14, y: (r.y0 + r.y1) / 2 + rng.range(-6, 6) });
   }
@@ -521,7 +524,7 @@ export function fall(g: Game, s: Settlement): void {
   const { food, wood } = s.stock;
   const lean = { pot: food >= wood ? 0.65 : 0.4, food: Math.min(0.8, food / 30), wood: Math.min(0.8, wood / 40), amt: [1, food + wood > 40 ? 3 : 2] as const };
   for (const b of g.bOf(s)) {
-    if (!b.broken || isWall(b.type) || isGate(b.type) || !rng.chance(0.6)) continue;
+    if (!b.broken || isLine(b.type) || !rng.chance(0.6)) continue;
     const a = rng.range(0, Math.PI * 2), d = rng.range(22, 34);
     const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
@@ -547,7 +550,7 @@ const FOUND_SLOPE = 300;
 
 /** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
 export function roomFor(g: Game, x: number, y: number): boolean {
-  // 軽い遠さのチェックを先に、土地をなめるチェック（settlementRoom）は後に（開拓の行き先探しは夜明けのフレームに何十か所も問う）。
+  // 軽い遠さのチェックを先に、土地をなめるチェック（settlementRoom）は後に（開拓の行き先探しは夜明けのフレームに何十か所も調べる）。
   for (const s of g.settlements) {
     const d = dist(x, y, s.x, s.y);
     if (!s.fallen && d < 760) return false;
@@ -556,7 +559,8 @@ export function roomFor(g: Game, x: number, y: number): boolean {
   // 聖都のまわりの人の土地には、新しい集落を開かない（寄りかかって暮らす村は、世界の始まりに寄せた二つだけ。§34）。
   if (g.world.nearHoly(x, y, HOLY_LAND)) return false;
   for (const st of g.world.sites) {
-    if (st.purified) continue;
+    // 処刑場の丘は、浄めた後も柵と堀と盛り土の丘が残るので、その上には集落を開かない（設計書 §60）。
+    if (st.purified && !st.enclosure) continue;
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
     if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }

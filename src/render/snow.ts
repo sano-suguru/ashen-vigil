@@ -7,10 +7,10 @@ import {
 } from '../world/world';
 import { valueNoise } from '../core/rng';
 import { seasonOf, seasonDay, type WorldCalendar } from '../game/time';
-// 焼く時の重い繰り返しから呼ぶので、world.ts の値は手元に写す（CLAUDE.md）。
+// 焼く時の重いループから呼ぶので、world.ts の値はローカル変数にコピーする（AGENTS.md）。
 const REGROW_DAYS = REGROW_DAYS__;
 
-/** 雪の深さの段の数（地面と物の絵は段が変わった時だけ焼き直す）。 */
+/** 雪の深さの段の数（地面のテクスチャと物の画像は段が変わった時だけ焼き直す）。 */
 export const SNOW_STEPS = 4;
 
 /** 冬のうち、積もっていく日と、溶けていく日の割合（長い冬の世界でも同じ割合で進む）。 */
@@ -42,7 +42,7 @@ HOLD[G_ROCK] = 0.45; HOLD[G_SWAMP] = 0.38; HOLD[G_WASTE] = 0.25;
 /** 陰の中で、暖かさが雪を溶かさずに済む割合と、陰が足す雪の厚さ。 */
 const SHADE_KEEP = 0.8, SHADE_GAIN = 0.3;
 
-/** 薄い所で、ドットごとに雪か地面かを選ぶくじの種（焼く側と足跡が同じくじを引く）。 */
+/** 薄い所で、ドットごとに雪か地面かを選ぶ乱数の種（焼く側と足跡が同じ乱数を引く）。 */
 export const SNOW_DOT_SEED = 313;
 
 /** 吹き溜まりのむらのノイズの種と大きさ（焼く側は同じ値の RowNoise で引く）。 */
@@ -78,7 +78,7 @@ export function warmthAt(warm: readonly Warm[], x: number, y: number): number {
 }
 
 /**
- * 建物が地面に落とす陰の形（建物の中心からの、1 単位ごとの升目。値は 0..255 で、255 がすっかり陰。縁はぼかしてある）。
+ * 建物が地面に落とす陰の形（建物の中心からの、1 単位ごとのマス。値は 0..255 で、255 がすっかり陰。縁はぼかしてある）。
  * 日の向きは世界に決まっているので、建物の形と向きごとに一度作れば変わらない（stack.ts の shadeMask）。
  */
 export type ShadeMask = { key: string; x0: number; y0: number; w: number; h: number; k: Uint8Array };
@@ -99,7 +99,7 @@ export function shadeAt(shade: readonly Shade[], x: number, y: number): number {
 /**
  * 雪の厚さ（0..1。0 は地面が見える）。level は雪の深さの段を 0..1 にした値、drift は吹き溜まりのむら、warm は暖かさ、shade は建物の陰。
  * 陰の中は日に溶かされないので厚く残り、暖かい家の陰の側でも雪が残る（日なたの側だけ地面が出る）。
- * 薄い所は、雪の点と地面の点がまだらに混ざって描かれる（焼く側が、この値とドットごとのくじで選ぶ）。
+ * 薄い所は、雪の点と地面の点がまだらに混ざって描かれる（焼く側が、この値とドットごとの乱数で選ぶ）。
  */
 export function snowDepth(g: number, level: number, drift: number, warm: number, shade = 0): number {
   const hold = HOLD[g];

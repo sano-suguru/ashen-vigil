@@ -58,8 +58,8 @@ export function valueNoise(x: number, y: number, seed: number): number {
 }
 
 /**
- * valueNoise と同じ値を返す値ノイズ。同じ升を続けて引く時は四隅のくじを引き直さず、右隣の升へ移る時は二隅だけ引く。
- * 画素を左から右へ走る繰り返しで、画素より大きな升のノイズを引く時に使う（どんな順に引いても値は valueNoise と同じ）。
+ * valueNoise と同じ値を返す値ノイズ。同じマスを続けて引く時は四隅の乱数を引き直さず、右隣のマスへ移る時は二隅だけ引く。
+ * ピクセルを左から右へ走るループで、ピクセルより大きなマスのノイズを引く時に使う（どんな順に引いても値は valueNoise と同じ）。
  */
 export class RowNoise {
   private xi = NaN;
@@ -91,8 +91,8 @@ export class RowNoise {
 
 /**
  * 横 n ドット（x0 から）の帯の、一行ぶんの valueNoise(x / scale, y / scale, seed) をまとめて引く（値は valueNoise と同じ）。
- * 列ごとの升の番号と升の中の位置は始めに一度だけ求め、四隅のくじは升の行が変わった時だけ引き直す。
- * 地面の塊のように、同じ帯を上から一行ずつ、どのドットでも引くノイズに使う。
+ * 列ごとのマスの番号とマスの中の位置は始めに一度だけ求め、四隅の乱数はマスの行が変わった時だけ引き直す。
+ * 地面のチャンクのように、同じ帯を上から一行ずつ、どのドットでも引くノイズに使う。
  */
 export class BandNoise {
   /** いまの行の値。row() が書き直す。 */
@@ -100,7 +100,7 @@ export class BandNoise {
   private readonly colXi: Int32Array;
   private readonly colU: Float64Array;
   private readonly xi0: number;
-  /** いまの升の行の、上の隅と下の隅のくじ（左の升から順に）。 */
+  /** いまのマスの行の、上の隅と下の隅の乱数（左のマスから順に）。 */
   private readonly top: Float64Array;
   private readonly bot: Float64Array;
   private yi = NaN;
@@ -150,7 +150,7 @@ export function fbm(x: number, y: number, seed: number, octaves = 4): number {
 }
 
 /**
- * fbm と同じ値を返す。音の高さ（オクターブ）ごとに RowNoise を持つので、画素を左から右へ走る繰り返しで速く引ける
+ * fbm と同じ値を返す。オクターブごとに RowNoise を持つので、ピクセルを左から右へ走るループで速く引ける
  * （どんな順に引いても値は fbm と同じ）。
  */
 export class RowFbm {

@@ -1,8 +1,8 @@
-// テスト用の作り置き。最初の写しと二度目以降で、参照のつながりと独立性が変わらないことを確かめる。
+// テスト用のキャッシュ。最初のコピーと二度目以降で、参照のつながりと独立性が変わらないことを確かめる。
 import { expect, test } from 'vitest';
 import { copier } from '../world-cache';
 
-test('点を並べた配列は、要素も配列も写しごとに書き換えられる', () => {
+test('点を並べた配列は、要素も配列もコピーごとに書き換えられる', () => {
   const path = [{ x: 1, y: 2 }, { x: 3, y: 4 }];
   const copy = copier({ path, road: path });
   for (let i = 0; i < 3; i++) {
@@ -14,7 +14,7 @@ test('点を並べた配列は、要素も配列も写しごとに書き換え�
   }
 });
 
-test('複数の場所から同じ物を指すときは、写しの中でも同じ物を指す', () => {
+test('複数の場所から同じ物を指すときは、コピーの中でも同じ物を指す', () => {
   const a = { x: 1 }, b = { x: 2 }, c = { x: 3 };
   const copy = copier({ path: [a], pair: [b, b], points: [c], labels: new Map([[a, new Set([c])]]) });
   for (let i = 0; i < 3; i++) {
@@ -27,7 +27,7 @@ test('複数の場所から同じ物を指すときは、写しの中でも同�
   }
 });
 
-test('入れ子・クラス・空いた要素を持つ配列も形を保って写す', () => {
+test('入れ子・クラス・空いた要素を持つ配列も構造を保ってコピーする', () => {
   class Point { x = 1; }
   const sparse = new Array<Point>(2);
   sparse[1] = new Point();

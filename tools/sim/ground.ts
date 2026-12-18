@@ -1,6 +1,6 @@
-// 地面の塊を世界じゅう焼き、塊ごとの画素の指紋と、焼くのにかかった時間を出す。地面の焼き方を軽くした時に、見た目が変わっていないかを前後で比べる。
-// 使い方：npm run sim:ground -- save <名前> [シード...]   … 指紋を tools/sim/out/ground/<名前>.json に書き出す
-//        npm run sim:ground -- compare <名前> [シード...] … いまの指紋を、書き出してある <名前> と比べ、違う塊を並べる
+// 地面のチャンクを世界じゅう焼き、チャンクごとのピクセルのハッシュと、焼くのにかかった時間を出す。地面の焼き方を軽くした時に、見た目が変わっていないかを前後で比べる。
+// 使い方：npm run sim:ground -- save <名前> [シード...]   … ハッシュを tools/sim/out/ground/<名前>.json に出力する
+//        npm run sim:ground -- compare <名前> [シード...] … いまのハッシュを、出力してある <名前> と比べ、違うチャンクを並べる
 // シードを省くと 1 2 3 12345 1987654321。最後のシードでは、穢れ・穢れの入らない所・焦げ跡を集落のそばに置き、凍った川と増水でも焼く。
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -45,18 +45,18 @@ for (const seed of seeds) {
       }
   }
 }
-console.log(`塊 ${n} 個を ${Math.round(ms)}ms で焼いた（1 個 ${(ms / n).toFixed(1)}ms）`);
+console.log(`チャンク ${n} 個を ${Math.round(ms)}ms で焼いた（1 個 ${(ms / n).toFixed(1)}ms）`);
 
 if (cmd === 'save') {
   mkdirSync('tools/sim/out/ground', { recursive: true });
   writeFileSync(file, JSON.stringify(prints));
-  console.log(`指紋を ${file} に書き出した`);
+  console.log(`ハッシュを ${file} に出力した`);
 } else {
   const was = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
   const both = Object.keys(prints).filter((k) => k in was);
   const diff = both.filter((k) => was[k] !== prints[k]);
   const onlyNow = Object.keys(prints).length - both.length, onlyWas = Object.keys(was).length - both.length;
-  if (!both.length) console.log(`${name} と重なる塊がない（シードが違う？）`);
-  else console.log(diff.length ? `違う塊 ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : `重なる塊 ${both.length} 個の画素はすべて同じ`);
-  if (onlyNow || onlyWas) console.log(`片方にしかない塊：今だけ ${onlyNow} 個・${name} だけ ${onlyWas} 個（シードが違う？）`);
+  if (!both.length) console.log(`${name} と重なるチャンクがない（シードが違う？）`);
+  else console.log(diff.length ? `違うチャンク ${diff.length} 個：${diff.slice(0, 20).join(' ')}${diff.length > 20 ? ' …' : ''}` : `重なるチャンク ${both.length} 個のピクセルはすべて同じ`);
+  if (onlyNow || onlyWas) console.log(`片方にしかないチャンク：今だけ ${onlyNow} 個・${name} だけ ${onlyWas} 個（シードが違う？）`);
 }

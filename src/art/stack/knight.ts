@@ -233,7 +233,7 @@ function bladeLen(gear: KnGear): number {
 }
 
 /**
- * 手作業の姿（住民と同じ 4 フレーム・同じ拍子）：住民の大人の男の働く姿（resident.ts の workRig）を、騎士の体の大きさへ写す。
+ * 手作業の姿（住民と同じ 4 フレーム・同じ拍子）：住民の大人の男の働く姿（resident.ts の workRig）を、騎士の体の大きさへリターゲットする。
  * 手の位置は、肩からの隔たりを腕の長さの比で伸ばす（騎士は背が高く腕が長い）。しゃがみは体の沈みに、前への倒れとひねりはそのまま。
  */
 export function rigWork(hold: KnWork, f: number): Rig {
@@ -242,8 +242,8 @@ export function rigWork(hold: KnWork, f: number): Rig {
   // 住民の肩（resident.ts の build：腰 11・肩の付け根 18.4）と、騎士の肩（腰 12・肩の付け根 21.2）。
   const resSh = (side: number) => yawRot([side * 3.9, 0, 18.4 - rr.crouch], [0, 0, 11 - rr.crouch], lean, tw);
   const knSh = (side: number) => yawRot([side * 3.9, 0, 21.2 - bob], [0, 0, 12 - bob], lean, tw);
-  // 右手（柄の頭の側）を右肩から写し、両手で握る道具の左手は柄に沿って同じ比で下げる（左肩から写すと、肩幅の差だけ柄から外れる）。
-  // ほかの物（片手で振る槌・鍬・小刀、手を合わせる・かざす、綱を握る）は、左手も左肩から写す。
+  // 右手（柄の頭の側）を右肩を基準にリターゲットし、両手で握る道具の左手は柄に沿って同じ比で下げる（左肩を基準にリターゲットすると、肩幅の差だけ柄から外れる）。
+  // ほかの物（片手で振る槌・鍬・小刀、手を合わせる・かざす、綱を握る）は、左手も左肩を基準にリターゲットする。
   // 手に付いた物（薬草・穂の束・綱）は、握る手からの隔たりを同じ比で伸ばす。
   const map = (h: V3, side: number): V3 => add(knSh(side), scale(sub(h, resSh(side)), ARM_K));
   const handR = map(rr.handR, -1);
@@ -681,7 +681,7 @@ export function deadKnight(pose: DkPose, f: number, r = 1, gear?: KnGear): Model
   m.features.push(...src.features);
   if (kp !== 'down') {
     m.cap(Part.Extra, [0, -1.3, helmB + 5.5], [0.4, -1.9, helmB + 4.2], 0.6, PLUME); // 一房だけ垂れた残り
-    // 目の光は焼く時の 1 画素だけ（兜に塗ると、向きの判定を通らず、斜め後ろから兜の後ろに光って見えた）。
+    // 目の光は焼く時の 1 ピクセルだけ（兜に塗ると、向きの判定を通らず、斜め後ろから兜の後ろに光って見えた）。
     for (const x of [-1.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], DK_EYE, false);
   }
   if (kp === 'down') { const d = laid(m, 14); cache.set(key, d); return d; }

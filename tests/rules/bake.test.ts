@@ -5,15 +5,15 @@ import { BUILDING_SCALE } from '../../src/game/constants';
 import type { VoxelModel } from '../../src/render/voxel';
 
 describe('焼く処理の速い道', () => {
-  // 傷んでいない模型は、向きによらない覚え（隣の空き方など）を作って使う速い道で焼く。
-  // 切れ（src を持つ模型）は元の道で焼くので、src に自分を持たせた写しで元の道を通し、同じ絵になるかを比べる。
+  // 傷んでいないモデルは、向きによらないキャッシュ（隣の空き方など）を作って使う速いコードパスで焼く。
+  // 切れ（src を持つモデル）は元のコードパスで焼くので、src に自分を持たせたコピーで元のコードパスを通し、同じ画像になるかを比べる。
   const generic = (m: VoxelModel): VoxelModel => {
     const c = Object.assign(Object.create(Object.getPrototypeOf(m)), m) as VoxelModel;
     c.src = m;
     return c;
   };
   test('速い道と元の道で、焼いた色と面の向きが同じ', () => {
-    // node には ImageData がないので、焼く間だけ形だけの物を置く（light.test.ts と同じ）。
+    // node には ImageData がないので、焼く間だけスタブを置く（light.test.ts と同じ）。
     const G = globalThis as { ImageData?: unknown };
     const had = G.ImageData;
     G.ImageData ??= class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} };

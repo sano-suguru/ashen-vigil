@@ -1,6 +1,6 @@
-// 聖都の区画（設計書 §56）：通りで切った街区。骨組み（world.holy.plan）から決まり、保存しない。
-// 市壁の内をます目に切り、通りの上のますを境にして、つながったますを一つの街区にまとめる。小さすぎる街区は隣へ寄せ、
-// 通りの上のますはいちばん近い街区に入れる（壁の内のどの点も、どれか一つの区画に入る）。
+// 聖都の区画（設計書 §56）：通りで切った街区。レイアウト（world.holy.plan）から決まり、保存しない。
+// 市壁の内をグリッドに切り、通りの上のマスを境にして、つながったマスを一つの街区にまとめる。小さすぎる街区は隣へ寄せ、
+// 通りの上のマスはいちばん近い街区に入れる（壁の内のどの点も、どれか一つの区画に入る）。
 import type { CityPlan } from '../world/holycity';
 import { segDistance } from '../world/place';
 
@@ -9,7 +9,7 @@ export type WardKind = 'sanctum' | 'market' | 'gate' | 'craft';
 export interface Ward {
   id: number;
   kind: WardKind;
-  /** 街区の真ん中（ますの重心）。 */
+  /** 街区の真ん中（マスの重心）。 */
   x: number;
   y: number;
   /** 隣り合う区画（通りを挟んで向かい合う区画も入る）。 */
@@ -18,20 +18,20 @@ export interface Ward {
 
 export interface Wards {
   list: Ward[];
-  /** ます目の左上と、ますの大きさ・数。 */
+  /** グリッドの左上と、マスの大きさ・数。 */
   ox: number;
   oy: number;
   cell: number;
   w: number;
   h: number;
-  /** ますごとの区画（壁の外は -1）。 */
+  /** マスごとの区画（壁の外は -1）。 */
   grid: Int16Array;
 }
 
 const CELL = 16;
-/** これより小さい街区（ますの数）は隣へ寄せる。小さな区画が多いと、歩くたびに切り替わる。 */
+/** これより小さい街区（マスの数）は隣へ寄せる。小さな区画が多いと、歩くたびに切り替わる。 */
 const MIN_CELLS = 90;
-/** 街区の大きさの目安（ますの数）。都の通りは環と門へ向かう筋だけなので、それより大きな街区は、都の真ん中からの向きで等分する。 */
+/** 街区の大きさの目安（マスの数）。都の通りは環と門へ向かう筋だけなので、それより大きな街区は、都の真ん中からの向きで等分する。 */
 const TARGET_CELLS = 380;
 const STREET_HALF = 14, AVENUE_HALF = 26;
 
@@ -61,7 +61,7 @@ export function buildWards(plan: CityPlan): Wards {
   }
   // 聖域は一つの区画（台の上は通りで切らない）。台の四角は大聖堂の軸に沿うが、ここでは台の縁までの円で足りる。
   const inSanctum = (i: number) => { const c = center(i); return Math.hypot(c.x - P.x, c.y - P.y) < P.r; };
-  // つながったますを一つの街区にする。
+  // つながったマスを一つの街区にする。
   const comp = new Int32Array(w * h).fill(-1);
   const sizes: number[] = [];
   const nb = (i: number) => {
@@ -87,7 +87,7 @@ export function buildWards(plan: CityPlan): Wards {
   const sanctumStart = [...ground.keys()].find((i) => ground[i] >= 0 && inSanctum(i));
   if (sanctumStart != null) flood(sanctumStart, (j) => ground[j] >= 0 && inSanctum(j));
   for (let i = 0; i < w * h; i++) if (ground[i] === 0 && comp[i] < 0) flood(i, (j) => ground[j] === 0 && comp[j] < 0);
-  // 通りのますを、いちばん近い街区に入れる（幅優先で外へ広げる）。
+  // 通りのマスを、いちばん近い街区に入れる（幅優先で外へ広げる）。
   const grow = () => {
     let q = [...comp.keys()].filter((i) => comp[i] >= 0);
     while (q.length) {
@@ -108,7 +108,7 @@ export function buildWards(plan: CityPlan): Wards {
         if (comp[i] !== small[0]) continue;
         for (const j of nb(i)) if (comp[j] >= 0 && comp[j] !== small[0] && comp[j] !== 0) touch.set(comp[j], (touch.get(comp[j]) ?? 0) + 1);
       }
-      // 聖域にしか接していなければ、聖域に入れる（壁の内のどのますも、どれかの区画に入るように）。
+      // 聖域にしか接していなければ、聖域に入れる（壁の内のどのマスも、どれかの区画に入るように）。
       const to = [...touch].sort((a, b) => b[1] - a[1])[0] ?? [0];
       for (let i = 0; i < w * h; i++) if (comp[i] === small[0]) comp[i] = to[0];
     }

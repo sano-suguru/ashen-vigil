@@ -12,23 +12,23 @@ import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
 import { holdsTorch as holdsTorch_ } from './hands';
-// 人ごとに読むので、手元に写す（CLAUDE.md「テストを書く時」）。
+// 人ごとに読むので、ローカル変数にコピーする（AGENTS.md「テストを書く時」）。
 let holdsTorchL: typeof holdsTorch_ | undefined;
 const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 
-const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
+const fellBy = fellBy_; // 建物ごとのループで呼ぶので、ローカル変数にコピーする
 import { forging, hasBlacksmith } from './expedition';
 import { fellBy as fellBy_ } from './past';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 import * as Wx from './weather';
 const npcAfoot = npcAfoot_;
-const litByShape = litByShape_; // 場所ごとの繰り返しで呼ぶので、手元に写す
+const litByShape = litByShape_; // 場所ごとのループで呼ぶので、ローカル変数にコピーする
 
-/** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
+/** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。モデルの一つ目の灯り（炉の火）を、モデルから作った表からコピーする。 */
 const SMITHY = MODEL_DATA.smithy;
 export const SMITHY_FORGE_X = (SMITHY.light![0] - SMITHY.size[0] / 2) * BUILDING_SCALE;
 export const SMITHY_FORGE_Y = (SMITHY.light![1] - SMITHY.size[1] / 2) * BUILDING_SCALE;
-/** 見張り台の火籠の、建物の真ん中からのずれと高さ（世界の長さ）。模型の一つ目の灯りから写す。 */
+/** 見張り台の火籠の、建物の真ん中からのずれと高さ（世界の長さ）。モデルの一つ目の灯りからコピーする。 */
 const TOWER = MODEL_DATA.watchtower;
 export const TOWER_FIRE_X = (TOWER.light![0] - TOWER.size[0] / 2) * BUILDING_SCALE;
 export const TOWER_FIRE_Y = (TOWER.light![1] - TOWER.size[1] / 2) * BUILDING_SCALE;
@@ -39,20 +39,20 @@ export function towerFire(b: { x: number; y: number; rot: number }): { x: number
   const c = Math.cos(b.rot), sn = Math.sin(b.rot);
   return { x: b.x + c * TOWER_FIRE_X - sn * TOWER_FIRE_Y, y: b.y + sn * TOWER_FIRE_X + c * TOWER_FIRE_Y };
 }
-/** 模型の一つ目の灯り（模型のマス。mirror なら x を左右に写した所）を、建物の向きに回した世界の位置。 */
+/** モデルの一つ目の灯り（モデルのマス。mirror なら x を左右に反転した所）を、建物の向きに回した世界の位置。 */
 function modelLight(b: { x: number; y: number; rot: number }, md: { size: readonly [number, number]; light?: readonly [number, number, number] }, mirror = false): { x: number; y: number; z: number } {
   const [lx, ly, lz] = md.light!, mx = mirror ? md.size[0] - 1 - lx : lx;
   return atModel(b, { x: mx + 0.5 - md.size[0] / 2, y: ly + 0.5 - md.size[1] / 2, z: lz + 0.5 });
 }
-/** 模型の真ん中からのずれ（模型のマス）を、建物の向きに回した世界の位置。 */
+/** モデルの真ん中からのずれ（モデルのマス）を、建物の向きに回した世界の位置。 */
 function atModel(b: { x: number; y: number; rot: number }, o: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
   const px = o.x * BUILDING_SCALE, py = o.y * BUILDING_SCALE, c = Math.cos(b.rot), sn = Math.sin(b.rot);
   return { x: b.x + c * px - sn * py, y: b.y + sn * px + c * py, z: o.z * BUILDING_SCALE };
 }
 const CITYGATE = MODEL_DATA.citygate, WALLTOWER = MODEL_DATA.walltower, WAYSHRINE = MODEL_DATA.wayshrine, SAINT = MODEL_DATA.saint;
-/** 聖堂の模型の大きさ（模型のマス）。 */
+/** 聖堂のモデルの大きさ（モデルのマス）。 */
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
-/** 聖都の大聖堂の模型の大きさ（模型のマス）。 */
+/** 聖都の大聖堂のモデルの大きさ（モデルのマス）。 */
 const CATHEDRAL_MODEL = { w: MODEL_DATA.cathedral.size[0], d: MODEL_DATA.cathedral.size[1] };
 /** 大聖堂の尖頭窓の壁に沿う向き（ax・ay）と外向き（ox・oy）。art/models.ts の FACE と同じ。 */
 const LANCET_FACE = { s: { ax: 1, ay: 0, ox: 0, oy: 1 }, n: { ax: 1, ay: 0, ox: 0, oy: -1 }, e: { ax: 0, ay: 1, ox: 1, oy: 0 }, w: { ax: 0, ay: 1, ox: -1, oy: 0 } } as const;
@@ -104,8 +104,8 @@ const PRAYER: [number, number, number] = [1, 0.8, 0.42];
 const CLEANSED: [number, number, number] = [0.66, 0.82, 1];
 
 /**
- * 灯りの一覧の作り置き（描画用と、決まり用の広い物。どのフレームの物か）。ゲームごとに持つ（g.lights）。
- * モジュールに置くと、二つのゲームを交互に進めた時に互いの作り置きを捨て合い、一つで進めた時と道筋が変わる。
+ * 灯りの一覧のキャッシュ（描画用と、決まり用の広い物。どのフレームの物か）。ゲームごとに持つ（g.lights）。
+ * モジュールに置くと、二つのゲームを交互に進めた時に互いのキャッシュを捨て合い、一つで進めた時と道筋が変わる。
  */
 export interface LightCache {
   /** 描画のフレーム（描くたびに進む）と、決まり用の一覧を作り直すフレーム（ゲームの進みでだけ進める。描画のフレームでは作り直さない）。 */
@@ -159,7 +159,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const k = g.body;
   // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ。§36）。
   const kp = heroPose(g);
-  // 梯子と上では弓か石を持ち、松明は持たない（絵と同じ。石段を歩いて上がる間は松明を持ったまま）。
+  // 梯子と上では弓か石を持ち、松明は持たない（描画と同じ。石段を歩いて上がる間は松明を持ったまま）。
   const torch = heroTorchLit(g);
   // 道具を振る作業の間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
   const pt = kp ? null : plantedTorch(k);
@@ -167,7 +167,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
-  const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
+  const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに import した関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: BRAZIER_FIRE_Z[b.variant === 1 ? 1 : 0] + 1, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
@@ -176,10 +176,10 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
       const s = g.settlement(b.sid);
       if (!s) continue;
-      // これまでの早送りでは、その年に鍛冶屋がいたかは覚えていないので、落ちる前の集落の炉には火があったことにする（打つ火は見せない）。
+      // これまでの早送りでは、その年に鍛冶屋がいたかは記録していないので、落ちる前の集落の炉には火があったことにする（打つ火は見せない）。
       const lit = !scenery && forging(g, s);
       if (!lit && !(scenery ? !fellBy(g, b, scenery.day) : hasBlacksmith(g, s))) continue;
-      // 炉は模型の北東の庭（src/art/models.ts の smithy）。建物の向きに回す。
+      // 炉はモデルの北東の庭（src/art/models.ts の smithy）。建物の向きに回す。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
     }
@@ -196,7 +196,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
         const x = b.x + c * px - sn * py, y = b.y + sn * px + c * py;
         out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: tend ? 34 : 26, flicker: tend ? 0.7 : 0.2, warm: 0, power: 0, color: hue ? [0.3, 0.42, 0.95] : [0.85, 0.28, 0.24], night: true, pane: { x, y, z: 8.5 * BUILDING_SCALE, nx, ny } });
       }
-      // 鎮まった祭壇の数だけ掛けた灯（§32）。絵の灯と同じ所（模型の位置を、建物の中心からの向きと大きさに直す）。
+      // 鎮まった祭壇の数だけ掛けた灯（§32）。描画の灯と同じ所（モデルの位置を、建物の中心からの向きと大きさに直す）。
       const lamps = lampCount(g.settlement(b.sid), scenery?.day);
       for (const [mx, my] of CHAPEL_LAMPS.slice(0, lamps)) {
         const ox = (mx + 0.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, oy = (my + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
@@ -229,7 +229,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
         });
       }
     }
-    // 持ちこたえている聖都の小さな灯り（どれも見た目だけで、死霊は弱らない）。灯るかは聖都の骨組みが、誰がそこにいるかで決めた（unlit）。
+    // 持ちこたえている聖都の小さな灯り（どれも見た目だけで、死霊は弱らない）。灯るかは聖都のレイアウトが、誰がそこにいるかで決めた（unlit）。
     // 門の脇の吊り灯（門番）・見張りの立つ塔の吊り灯・近所の者が上げる祠の蝋燭・巡礼が参道の像に上げる蝋燭・人の住む町家の吊り灯と窓。
     else if (b.type === 'citygate') { if (dark && !b.unlit) for (const mr of [false, true]) { const p = modelLight(b, CITYGATE, mr); out.push({ ...p, r: 70, flicker: 0.5, warm: 1, power: 0, core: 6 }); } }
     else if (b.type === 'walltower') { if (dark && !b.unlit) { const p = modelLight(b, WALLTOWER); out.push({ ...p, r: 60, flicker: 0.5, warm: 1, power: 0, core: 6 }); } }
@@ -275,14 +275,14 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       if (k > 0 && near(a.x, a.y)) out.push({ x: a.x, y: a.y, z: 4, r: 30 + 30 * k, flicker: 0.7, warm: 1, power: 0, color: [0.9 * k, 0.32 * k, 0.1 * k], fire: true });
     }
     if (!near(s.sourceX, s.sourceY)) continue;
-    // 模型の穢れの元（町の目印・場所の目印）には丸い光を置かず、描く側で模型そのものを明るく見せる（設計書 §59）。
+    // モデルの穢れの元（町の目印・場所の目印）には丸い光を置かず、描く側でモデルそのものを明るく見せる（設計書 §59）。
     const glow = sourceGlow(g, s);
     if (glow > 0) { if (!litByShape(s)) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 80 * (0.3 + 0.7 * glow), flicker: 0.5, warm: 0, power: 0, color: [0.55 * glow, 0.75 * glow, 0.35 * glow], pulse: true }); }
     else if (s.purified) out.push({ x: s.sourceX, y: s.sourceY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
-  // 狼煙の高さは、目印の模型（landmarks.ts の beaconFort）の灯り（52 段 × 目印の大きさ 2.5）に合わせる。煙の出る所（renderer.ts の ventOf）も同じ所。
-  // 燻る館の灯りは、模型（burntManor）の床に散らした燠火の真ん中（54×46 の模型の (25, 29) 辺り × 2.5）に置く。
+  // 狼煙の高さは、目印のモデル（landmarks.ts の beaconFort）の灯り（52 段 × 目印の大きさ 2.5）に合わせる。煙の出る所（renderer.ts の ventOf）も同じ所。
+  // 燻る館の灯りは、モデル（burntManor）の床に散らした燠火の真ん中（54×46 のモデルの (25, 29) 辺り × 2.5）に置く。
   for (const s of g.world.sites) {
     if (!s.special || !near(s.x, s.y)) continue;
     if (s.special === 'lamp') lampChapelLights(s, out, g.night);
@@ -313,7 +313,7 @@ export function lightAt(g: Game, x: number, y: number, fixed = false): number {
 }
 
 /**
- * 灯りの消えない礼拝堂の灯（目印の模型 LAMP_CHAPEL の灯と窓の位置を、目印の大きさで世界に写す。目印は回さない）。
+ * 灯りの消えない礼拝堂の灯（目印のモデル LAMP_CHAPEL の灯と窓の位置を、目印の大きさでワールド座標に変換する。目印は回さない）。
  * 死霊を弱らせるのは礼拝堂を包む大きな灯り一つで、灯塔の灯と窓は見た目だけ。灯塔の灯は高いので、森の上から遠くまで見える。
  */
 function lampChapelLights(s: { x: number; y: number }, out: LightSource[], night: boolean): void {
