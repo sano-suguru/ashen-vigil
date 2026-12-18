@@ -65,6 +65,7 @@ npm run -s capture -- batch tools/capture/examples/samples.json
 夜襲の撮影は [門を破られる瞬間を撮る](SCENES.md#門を破られる瞬間を撮る) から始めます。育成済みの村を次のセッションでも使うには [resumeVillage の手順](REFERENCE.md#保存再生撮り直し) を参照してください。
 
 - [scout.json](examples/scout.json) では盾を出す時刻や敵を変えた4通りから、パリィの後に攻撃が当たる戦闘を探します。
+- [パリィと反撃で同じ角度を比較する](CAMERA.md#パリィと反撃で同じ角度を比較する) と、盾で弾いた時点から三撃目までの構図を縦に見比べられます。
 - [highlights.json](examples/highlights.json) ではパリィから三連撃まで、門の破壊、春から冬までの定点タイムラプスの3本を試写します。各コマンドは1件ずつ実行できます。採用した動画の ID で `capture replay 撮影ID --as render` を実行すると、再探索を省いて本番を書き出せます。
 - [details.json](examples/details.json) では見張り台からの弓、弔い、石橋を渡る死者の群れを試写します。敵を配置せずに日没後の死者を撮るときは [出現から追う例](CAMERA.md#自然に現れた死者を追う) を使います。
 - [samples.json](examples/samples.json) では夕暮れの聖都を1枚、同じパリィを2方向、冬の夜襲を1方向から本番サイズで撮ります。動画用のコマンドをコピーして `preview` に替えると、構図を低解像度で先に確認できます。

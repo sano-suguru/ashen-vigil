@@ -25,6 +25,19 @@ npm run -s capture -- render --event parry --before 0.5 --after 1 --speed 0.5
 
 `pick` で候補のシーン・時刻・カメラが復元されます。後日 `restore parry-near` で再開し、`camera --angle 22.5 --frame 0.31` で同じ戦闘を別の構図で撮れます。`recipe` で現在の設定を確認します。シーン定義として保存するときは、出力の `scene` 内のカメラ設定を最上位の `camera` で上書きします。
 
+### パリィと反撃で同じ角度を比較する
+
+1枚で両者が見えても、反撃の時点では敵が重なることがあります。[compare-events.mjs](examples/compare-events.mjs) を使うと、シーンの複数の時点を1枚で比較できます。最初に `capture start` で起動します。
+
+```bash
+npm run -s capture -- load parry --set '{"enemies":{"kinds":["deadknight","zombie"],"step":28}}'
+node tools/capture/examples/compare-events.mjs parry hit combo3
+```
+
+- `sheet` の列は8方向、行は指定したイベントの順です。同じ列を縦に見て、盾の閃光と剣の軌道を確認します。`rows` の各要素に、シーン内の時刻と元の比較 ID が入ります。
+- `columns` で `ok` が真の列では、各時点で主人公と敵が画面内に入り、主人公が遮られていないと推定されました。`warningRows` は暗さなどの警告が出た行番号です。構図を選び、`capture pick 候補ID` の候補 ID にその列の `pick` を使うと、1行目の時点に移動します。他の行には画像内の ID を使います。
+- イベントは1〜8件です。各種類の最初の発生時刻が使われます。`hit hit` なら1回目と2回目の命中です。同じ攻撃が2体に当たると同じ時刻が並びます。発生順や相手を絞り込む場合は、先に [見せ場を探す](REFERENCE.md#見せ場を探す) で条件を確認します。
+
 ## 場所の下見
 
 ```bash

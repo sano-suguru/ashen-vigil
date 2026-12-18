@@ -99,6 +99,21 @@ try {
   assert.equal((await cli(['restore', 'duel'])).mode, 'memory');
 
   const one = await cli(['still', '--fresh']);
+  // 反撃まで同じ角度で見える列を比較画像から選び、パリィの瞬間を再現する。
+  const sequence = await run(process.execPath, ['tools/capture/examples/compare-events.mjs', 'parry', 'hit'],
+    { cwd: root, env, timeout: 340000 });
+  const grid = JSON.parse(sequence.stdout);
+  assert.deepEqual(grid.rows.map(r => r.event), ['parry', 'hit']);
+  assert.equal(grid.rows[0].time, untilParry.found.time);
+  assert.ok(grid.rows[1].time > grid.rows[0].time);
+  assert.equal(grid.columns.length, 8);
+  assert.ok(grid.columns.every(c => c.ok === !!c.pick));
+  assert.equal((await cli(['verify', grid.id])).count, 16);
+  const view = grid.columns.find(c => c.ok);
+  const pickedView = await cli(['pick', view.pick]);
+  assert.equal(pickedView.camera.angle, view.angle);
+  assert.equal(pickedView.digest, mid.digest);
+  await cli(['restore', 'duel']);
   // 門がない村やその場にいない人物が混じっても、撮れる構図の比較は続ける。
   const absent = { camera: { target: 'enemy:99999999' } };
   const mixed = await cli(['compare', '--event', 'parry', '--variants', JSON.stringify([
