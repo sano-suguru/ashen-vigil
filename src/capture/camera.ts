@@ -11,7 +11,7 @@ import { brokenBridgeOf, deckLift } from '../render/bridges';
 import { CAM_BASE, FRAME_STD, type Camera } from '../render/camera';
 import { clampCam } from '../render/renderer';
 import { SQ } from '../render/stack';
-import { MissingSubject, place, PLACE_ID } from './survey';
+import { BUILT, MissingSubject, place, PLACE_ID, sceneBuilding } from './survey';
 
 interface View {
   target?: string | string[];
@@ -61,8 +61,8 @@ function validateView(v: unknown, path: string, key: boolean): asserts v is View
     if (k === 'keys' && !key) continue;
     if (k === 'target') {
       const targets = Array.isArray(value) ? value : [value];
-      if (!targets.length || targets.length > 256 || !targets.every(t => typeof t === 'string' && (ACTOR.test(t) || PLACE_ID.test(t)))) {
-        throw new Error(`${name} は hero, battle, enemies, enemy:番号, resident:番号, npc:番号, survey の ID またはその配列です。`);
+      if (!targets.length || targets.length > 256 || !targets.every(t => typeof t === 'string' && (ACTOR.test(t) || PLACE_ID.test(t) || BUILT.test(t)))) {
+        throw new Error(`${name} は hero, battle, enemies, enemy:番号, resident:番号, npc:番号, built:名前, survey の ID またはその配列です。`);
       }
     } else if (k === 'anchor') {
       if (!Array.isArray(value) || value.length !== 2 || !value.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
@@ -172,9 +172,9 @@ function subjects(g: Game, v: View, lost: string[], time: number): Subject[] {
       const a = actor(g, id);
       if (a) list.push(actorPoint(g, a, time));
       else lost.push(id);
-    } else if (id.startsWith('building:')) {
+    } else if (id.startsWith('building:') || BUILT.test(id)) {
       // 木門が石門に建て替わると、元の建物は一覧から消える。
-      const b = g.building(Number(id.split(':')[1]));
+      const b = sceneBuilding(g, id);
       if (b) list.push({ x: b.x, y: b.y, z: 0, half: 0 });
       else lost.push(id);
     } else {

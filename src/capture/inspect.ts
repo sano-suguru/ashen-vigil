@@ -14,7 +14,7 @@ import { angleIndex, ANGLE_STEPS, model, SQ } from '../render/stack';
 import { actor, actorPoint, type Actor } from './camera';
 import { canCast } from './actors';
 import { sceneChoices } from './scene';
-import { place, PLACE_ID } from './survey';
+import { BUILT, place, PLACE_ID, sceneBuilding } from './survey';
 
 export interface InspectOptions { target?: string; visible?: boolean; job?: string; limit?: number }
 type Occluders = Pick<Renderer, 'paneHidden'>;
@@ -183,9 +183,11 @@ function buildingInfo(cam: Camera, b: Building) {
 }
 
 function subject(g: Game, cam: Camera, id: string, time: number, renderer?: Occluders) {
-  if (PLACE_ID.test(id)) {
+  if (BUILT.test(id) || /^building:\d+$/.test(id)) {
+    const b = sceneBuilding(g, id);
+    if (b) return buildingInfo(cam, b);
+  } else if (PLACE_ID.test(id)) {
     const p = place(g, id);
-    if (id.startsWith('building:')) return buildingInfo(cam, g.building(Number(id.split(':')[1]))!);
     return { id, ...p, screen: project(cam, p) };
   }
   const a = actor(g, id);

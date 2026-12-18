@@ -8,7 +8,7 @@ import type { BuildingType, Gear, Weather } from '../game/types';
 import { USTATS } from '../game/undead';
 import { validateCamera, type CameraSpec } from './camera';
 import { validateExpect, type Expect } from './expect';
-import { PLACE_ID } from './survey';
+import { BUILT, PLACE_ID } from './survey';
 
 export const PRESETS = ['open', 'holy', 'gallows', 'funeral', 'emerge', 'horde', 'siege', 'archer', 'choose', 'grave', 'lapse', 'title'] as const;
 const TIMES = ['dawn', 'morning', 'noon', 'dusk', 'night'] as const;
@@ -65,16 +65,18 @@ export interface Wave {
   /** 初期の攻撃対象を指定する。出現後は通常の敵 AI が対象を選び直す。 */
   target?: string;
 }
+type BuildingRef = number | `built:${string}`;
 export interface ResidentSpec extends Position {
   id?: number;
   job?: Exclude<Job, 'knight'>;
   count?: number;
   walkTo?: Pair;
   work?: typeof sceneChoices.work[number];
-  targetId?: number;
+  targetId?: BuildingRef;
 }
 export interface Change {
-  id?: number | 'gate';
+  id?: BuildingRef | 'gate';
+  as?: string;
   build?: typeof PLANS[number];
   op: typeof CHANGES[number];
   amount?: number;
@@ -149,6 +151,10 @@ const time: Check = (v, key) => {
   if (!(v >= 0 && v < day)) fail(key, `0 以上 ${day} 未満の秒数`);
 };
 const mode = oneOf(MODES), angle = number(-3600, 3600), id = number(0, 1e9, true);
+const buildingRef: Check = (v, key) => {
+  if (typeof v === 'number') return id(v, key);
+  if (typeof v !== 'string' || !BUILT.test(v)) fail(key, '建物の ID または built:名前');
+};
 const xy = { x: number(0, WORLD_W - 1), y: number(0, WORLD_H - 1) };
 const point: Check = (v, key) => {
   if (!Array.isArray(v) || v.length !== 2) fail(key, '[x, y]');
@@ -166,7 +172,9 @@ const wave = fields<Wave>({
   distance: number(-2000, 2000), step: number(0, 500), columns: number(1, 300, true), spread: number(0, 500),
   offsets: list(list(number(-2000, 2000), 2, 2), 300, 1),
   interval: number(0, 600), attackDelay: number(0, 600), rise: bool, wave: id, target: (v, key) => {
-    if (typeof v !== 'string' || !/^(hero|gate|auto|(?:building|resident):\d+)$/.test(v)) fail(key, 'hero, gate, auto, building:ID, resident:ID のいずれか');
+    if (typeof v !== 'string' || (!BUILT.test(v) && !/^(hero|gate|auto|(?:building|resident):\d+)$/.test(v))) {
+      fail(key, 'hero, gate, auto, building:ID, built:名前, resident:ID のいずれか');
+    }
   },
 }, [], (w, key) => {
   if (w.rise && w.kinds?.some(k => k === 'cart' || k === 'bell')) {
@@ -175,14 +183,21 @@ const wave = fields<Wave>({
 });
 const resident = fields<ResidentSpec>({
   ...position, id, job: oneOf(sceneChoices.jobs), count: number(1, 50, true),
-  walkTo: point, work: oneOf(sceneChoices.work), targetId: id,
+  walkTo: point, work: oneOf(sceneChoices.work), targetId: buildingRef,
 }, [], (r, key) => {
   if ((r.id == null) === (r.job == null)) fail(key, 'id または job のどちらか一方');
   if (r.id != null && r.count != null) throw new Error(`${key} の id と count は併用できません。`);
   if (r.walkTo && r.work) fail(key, 'walkTo または work のどちらか一方');
   if ((r.work === 'farm' || r.work === 'build') !== (r.targetId != null)) throw new Error(`${key}.targetId は farm と build の時だけ必要です。`);
 });
-const change = fields<Change>({ id: (v, key) => { if (v !== 'gate') id(v, key); }, op: oneOf(CHANGES), build: oneOf(PLANS), amount: number(0.01, 1e6) }, ['op'], (b, key) => {
+const change = fields<Change>({
+  id: (v, key) => { if (v !== 'gate') buildingRef(v, key); },
+  as: (v, key) => {
+    if (typeof v !== 'string' || !BUILT.test('built:' + v)) fail(key, '40 文字以内の文字・数字・_・-');
+  },
+  op: oneOf(CHANGES), build: oneOf(PLANS), amount: number(0.01, 1e6),
+}, ['op'], (b, key) => {
+  if (b.as && !b.build) fail(key + '.as', 'build で建てる建物の名前');
   if ((b.id == null) === (b.build == null)) fail(key, 'id または build のどちらか一方');
   if (b.build && b.op !== 'plan' && b.op !== 'complete') fail(key + '.op', 'plan または complete');
   if (!b.build && b.op === 'plan') fail(key, '建てる建物の build');
@@ -193,6 +208,34 @@ const action = fields<Action>({
 }, ['at'], (a, key) => {
   if (Object.keys(a).length < 2) fail(key, 'at と一緒に実行する操作');
 });
+// 建物の操作は配列順、続く actions は時刻順。同じ時刻は記述順に実行する。
+function validateBuildings(scene: Scene) {
+  const names = new Set<string>();
+  function check(ref?: number | string) {
+    if (typeof ref === 'string' && BUILT.test(ref) && !names.has(ref)) {
+      throw new Error(`${ref} は未定義です。参照する前に build と as で名前を付けてください。`);
+    }
+  }
+  function register(b: Change) {
+    check(b.id);
+    if (!b.as) return;
+    const ref = 'built:' + b.as;
+    if (names.has(ref)) throw new Error(`建物の名前 ${ref} が重複しています。別の as を指定してください。`);
+    names.add(ref);
+  }
+  for (const b of scene.buildings ?? []) register(b);
+  for (const r of scene.residents ?? []) check(r.targetId);
+  check(scene.enemies?.target);
+  for (const a of [...scene.actions ?? []].sort((a, b) => a.at - b.at)) {
+    if (a.building) register(a.building);
+    check(a.spawn?.target);
+  }
+  if (scene.camera) for (const { target } of [scene.camera, ...scene.camera.keys ?? []]) {
+    if (Array.isArray(target)) target.forEach(check);
+    else check(target);
+  }
+}
+
 const scene = fields<Scene>({
   name: (v, key) => { if (typeof v !== 'string' || !/^[\p{L}\p{N}_-]{1,80}$/u.test(v)) fail(key, '80 文字以内の文字・数字・_・-'); },
   duration: number(1 / 60, 600), seed: number(-2147483648, 4294967295, true), birth: oneOf(START_BIRTHS), grow: number(0, 30, true), resumeVillage: bool,
@@ -222,6 +265,7 @@ const scene = fields<Scene>({
   if (s.preset !== 'archer' && (s.hero?.mode === 'archer' || s.actions?.some(a => a.mode === 'archer'))) {
     throw new Error('弓を引くには preset に archer を指定してください。');
   }
+  validateBuildings(s);
   const total = (w?: Wave) => w ? w.count ?? w.kinds?.length ?? 1 : 0;
   if (total(s.enemies) + (s.actions ?? []).reduce((n, a) => n + total(a.spawn), 0) > 500) fail(key, '敵の合計を 500 体以下にした条件');
 });

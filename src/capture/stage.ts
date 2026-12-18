@@ -20,7 +20,7 @@ import { canCast, controls, currentGate, DEG, forceDeath, due, placeResidents, t
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
-import { MissingSubject } from './survey';
+import { MissingSubject, sceneBuilding } from './survey';
 export { validateScene, type Scene } from './scene';
 
 /** 復元前の Game への参照が残らないように、オブジェクトは復元後に ID で再取得する。 */
@@ -136,10 +136,11 @@ function planBuilding(g: Game, s: Settlement, build: NonNullable<Change['build']
 function change(g: Game, state: StageState, request: Change) {
   const { id, op, build, amount } = request;
   const s = g.settlement(state.sid)!;
-  const b = build ? planBuilding(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : g.building(id!);
+  const b = build ? planBuilding(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : sceneBuilding(g, id!);
   if (!b) throw new MissingSubject(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
   if (isRemnant(b.type)) throw new Error(`残骸 ${b.id} に建物の操作は使えません。ほかの建物を指定してください。`);
+  if (request.as) (g.captureBuildings ??= new Map()).set('built:' + request.as, b.id);
   switch (op) {
     case 'plan': break;
     case 'complete':

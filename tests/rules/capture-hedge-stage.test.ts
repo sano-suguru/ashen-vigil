@@ -32,6 +32,25 @@ describe('撮影中の家ごとの垣', () => {
     expect(g.world.navOwner[cell]).not.toBe(b.id);
   });
 
+  test('大工が作業する建設途中の垣を、保存した名前で参照して完成させる', () => {
+    const g = newGame(), s = campOf(g);
+    const scene: Scene = {
+      name: '菜園', duration: 1, settlement: s.id, place: { x: s.x, y: s.y },
+      buildings: [{ build: 'hedge', as: '菜園', op: 'plan' }],
+      residents: [{ job: 'carpenter', work: 'build', targetId: 'built:菜園' }],
+      actions: [{ at: 0, building: { id: 'built:菜園', op: 'complete' } }],
+    };
+    validateScene(scene);
+    const t = new Timeline(g, scene);
+    const b = g.bOf(s).find(b => b.type === 'hedge')!;
+    expect(b.progress).toBe(0);
+    expect(g.rOf(s).some(r => r.task?.kind === 'build' && r.task.targetId === b.id)).toBe(true);
+    const again = Timeline.resume(t.save());
+    again.step();
+    expect(again.game.building(b.id)?.progress).toBe(1);
+    expect(b.progress).toBe(0);
+  });
+
   test('計画した垣を ID で完成・破壊・修理すると、その都度歩行グリッドが更新される', () => {
     const g = newGame(), s = campOf(g);
     const house = g.bOf(s).find(b => b.type === 'house')!;

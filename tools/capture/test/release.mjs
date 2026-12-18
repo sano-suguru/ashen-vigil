@@ -11,6 +11,6 @@ for (const chunk of chunks) {
   for (const [name, part] of Object.entries(chunk.modules)) {
     if (part.renderedLength > 0) assert.doesNotMatch(name.replaceAll('\\', '/'), /\/(src\/capture\/|tools\/capture\/|deep-clone\.ts|game\/capture-event\.ts)/);
   }
-  assert.doesNotMatch(chunk.code, /\b(__av|onCapture|captureImpact|copyResidentMemory|copyFlowMemory|resumePathJob|pathJobState|newCameraMotion|saveMotion|prepareCameras)\b/);
+  assert.doesNotMatch(chunk.code, /\b(__av|onCapture|captureImpact|captureBuildings|captureComboHits|lordAwake|copyResidentMemory|copyFlowMemory|resumePathJob|pathJobState|newCameraMotion|saveMotion|prepareCameras)\b/);
 }
 console.log(JSON.stringify({ success: true, chunks: chunks.length }));

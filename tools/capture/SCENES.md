@@ -67,7 +67,7 @@ npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
 
 ## 家の垣越しに屍者を迎え撃つ
 
-[hedge.json](scenes/hedge.json) は集落2で家63に垣を立て、撮影前に残り耐久を1にします。ゲーム内時刻は昼、照明は夕暮れです。最初の攻撃で壊れるか、0.8秒で振った剣が当たるかを確認します。シードや建物の配置が変わったら、[下見](CAMERA.md#場所の下見)で垣の ID と座標を調べ直し、攻撃対象と立ち位置も更新してください。
+[hedge.json](scenes/hedge.json) は集落2で家63に垣を立て、撮影前に残り耐久を1にします。ゲーム内時刻は昼、照明は夕暮れです。最初の攻撃で壊れるか、0.8秒で振った剣が当たるかを確認します。撮影時に建てた垣には `as` で `yard` と名付けました。建物の ID が変わっても、ダメージの指定、屍者の攻撃対象、カメラの焦点に `built:yard` を使えます。家の位置が変わった場合は、[下見](CAMERA.md#場所の下見)で座標を確認して立ち位置を更新します。
 
 ```bash
 npm run -s capture -- find hedge --event buildingBroken --then hit --within 1
@@ -85,7 +85,7 @@ npm run -s capture -- inspect --job watchman --limit 4
 npm run -s capture -- load tools/capture/examples/spear.json
 npm run -s capture -- inspect --target hero
 npm run -s capture -- find --event hit --seconds 1.5
-npm run -s capture -- inspect --target building:1228
+npm run -s capture -- inspect --target built:yard
 npm run -s capture -- preview --event hit --before 0.3 --after 1.1 --speed 0.5
 ```
 
@@ -179,6 +179,7 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 - `walkTo:[x,y]` で目的地に向かわせます。`work` は `pray`、`farm`、`build` から選びます。畑仕事と建設では建物 ID を `targetId` で指定します。畑仕事には冬以外の季節に、壊れていない完成済みの畑を指定します。村の育成後に冬に切り替えると、畑への移動と作業は中断され、収穫済みの荷の運搬は続きます。生活や敵の接近で次の行動が変わります。
 - `{"build":"house","op":"plan"}` で用地を選んで建て始め、`{"build":"house","op":"complete"}` で完成した家を置きます。対象は `house`、`storehouse`、`farm`、`hedge`、`palisade`、`stonewall`、`watchtower`、`brazier`、`smithy`、`graveplot` です。
 - 柵で囲わない小さな村を `settlement` で選び、`{"build":"hedge","op":"complete"}` で垣を立てます。完成済みの家が建設順に調べられ、北側の菜園に空きがある最初の家に垣が立ちます。計画だけなら `op` を `plan` にし、完成・破壊・修理には垣の建物 ID を指定します。村に柵や石壁を立てると垣は取り払われます。
+- `{"build":"hedge","as":"yard","op":"complete"}` で建てた垣を `built:yard` として参照できます。`as` には40文字以内の文字・数字・`_`・`-` を使い、シーン内で一意にします。建てた後は `{"id":"built:yard","op":"repair"}` のように操作できます。住民の作業の `targetId`、敵やカメラの `target`、`inspect --target` にも使えます。撤去後に同じ種類の建物が立っても、参照先は切り替わりません。
 - 既存の建物は `{"id":"gate","op":"damage","amount":10}` のように指定します。`id` は建物 ID か `gate` です。操作や敵の標的に使う `gate` では、選んだ位置の門が毎回検索されます。建て替え中は完成済みの木門、石門の完成後は石門が選ばれます。操作には `complete`、`damage`、`break`、`repair`、門の `open` と `close`、篝火や見張り台の `kindle` があります。門の開閉にはゲーム内の時間がかかります。
 
 ### シーン途中の操作 `actions`
@@ -198,7 +199,7 @@ npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --ex
 
 ## 構図と検証
 
-`camera` の焦点は `target` または `x,y` で指定します。`target` には `hero`、`battle`、`enemies`、`enemy:番号`、`resident:番号`、`npc:番号`、`building:番号`、`survey` の ID、またはそれらの配列を使えます。`battle` は主人公と近くの敵、`enemies` は群れに追従します。検索半径は `radius`、追従の遅延は秒単位の `lag` です。`frame` は画面の高さに対する騎士の背丈の割合、`angle` は度、`anchor` は左上から画面幅と高さに対する比率で指定します。`fit: true` では全員が収まるようにズームアウトされます。
+`camera` の焦点は `target` または `x,y` で指定します。`target` には `hero`、`battle`、`enemies`、`enemy:番号`、`resident:番号`、`npc:番号`、`building:番号`、`built:名前`、`survey` の ID、またはそれらの配列を使えます。`battle` は主人公と近くの敵、`enemies` は群れに追従します。検索半径は `radius`、追従の遅延は秒単位の `lag` です。`frame` は画面の高さに対する騎士の背丈の割合、`angle` は度、`anchor` は左上から画面幅と高さに対する比率で指定します。`fit: true` では全員が収まるようにズームアウトされます。
 
 ```json
 {

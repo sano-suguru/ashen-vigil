@@ -233,6 +233,8 @@ export class Game {
   declare onCapture?: (event: import('./capture-event').CaptureEvent) => void;
   /** 連撃の先頭から連続で命中した段数。撮影用チェックポイントにのみ保存する。 */
   declare captureComboHits?: number;
+  /** 撮影中に建てた建物のシーン内の名前と、その世界での ID。 */
+  declare captureBuildings?: Map<string, number>;
   /** 矢・石・住民の攻撃は、盾や鎧による軽減後のダメージが確定するまで攻撃者を保持する。 */
   declare captureImpact?: { type: 'arrowHit' | 'stoneHit' | 'residentHit'; actor?: number };
   world: World;

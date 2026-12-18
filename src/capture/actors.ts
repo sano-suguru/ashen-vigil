@@ -15,7 +15,7 @@ import * as R from '../game/residents';
 import * as U from '../game/undead';
 import * as Watch from '../game/watch';
 import type { Action, ResidentSpec, Scene, Wave } from './scene';
-import { MissingSubject } from './survey';
+import { MissingSubject, sceneBuilding } from './survey';
 import type { StageState } from './stage';
 
 export const DEG = Math.PI / 180;
@@ -90,7 +90,7 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
       if (o.walkTo) R.setTask(g, r, 'wander', ...o.walkTo);
       if (o.work === 'pray') R.setTask(g, r, 'pray', r.x, r.y);
       if (o.work === 'farm' || o.work === 'build') {
-        const b = g.building(o.targetId!);
+        const b = sceneBuilding(g, o.targetId!);
         if (o.work === 'farm') {
           if (seasonOf(g.cal, g.clock.day) === 3) throw new Error('冬は畑仕事を指示できません。season を変えてください。');
           if (!b || b.sid !== s.id || b.type !== 'farm' || b.progress < 1 || b.broken) {
@@ -146,10 +146,10 @@ function spawn(g: Game, state: StageState, o: Spawn) {
     if (o.target === 'hero') u.targetKind = 'body';
     else if (o.target && o.target !== 'auto') {
       const resident = o.target.startsWith('resident:');
-      const id = o.target === 'gate' ? currentGate(g, s, state.gate)?.id : Number(o.target.split(':')[1]);
-      const building = resident || id == null ? undefined : g.building(id);
+      const building = resident ? undefined : o.target === 'gate' ? currentGate(g, s, state.gate) : sceneBuilding(g, o.target);
+      const id = resident ? Number(o.target.split(':')[1]) : building?.id;
       if (building && isRemnant(building.type)) throw new Error(`残骸 ${o.target} は攻撃できません。攻撃対象を変更してください。`);
-      if (id == null || !(resident ? g.resident(id)?.alive : building)) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
+      if (id == null || (resident && !g.resident(id)?.alive)) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
       u.targetKind = resident ? 'resident' : 'building';
       u.targetId = id;
     }

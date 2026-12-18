@@ -85,6 +85,15 @@ function entrances(s: Site) {
   return { gate: point('gate'), breach: point('breach') };
 }
 
+/** 世界の更新で ID の採番が変わっても、シーンで建てた建物を同じ名前で参照する。 */
+export const BUILT = /^built:[\p{L}\p{N}_-]{1,40}$/u;
+
+export function sceneBuilding(g: Game, ref: number | string) {
+  if (typeof ref === 'number') return g.building(ref);
+  const id = ref.startsWith('building:') ? Number(ref.slice(9)) : g.captureBuildings?.get(ref);
+  return id == null ? undefined : g.building(id);
+}
+
 /** シーンの準備で座標を調整しても元の集落や建物が移動しないよう、座標のコピーを返す。 */
 export function place(g: Game, id: string): Point {
   const w = g.world;

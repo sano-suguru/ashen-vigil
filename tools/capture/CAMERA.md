@@ -61,7 +61,7 @@ npm run -s capture -- survey --kind remnant --limit 4 --thumbnails --light noon
 npm run -s capture -- survey --kind forest --seeds 12345,42 --limit 3 --thumbnails --light noon
 npm run -s capture -- load hedge
 npm run -s capture -- survey --kind hedge --limit 4
-npm run -s capture -- inspect --target building:1227
+npm run -s capture -- inspect --target built:yard
 ```
 
 `load` でシーン名を省くと下見用の世界が準備されます。特定の戦闘を調べるときは、そのシーンで `survey --kind horde --min-enemies 10` を実行します。下見では遠景も選べるように、シーン固有の主人公や敵の検証条件は除外されます。
