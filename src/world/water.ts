@@ -839,7 +839,7 @@ export class WaterField {
       }
     });
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
-    const lakeId = new Int32Array(GRID_W * GRID_H).fill(-1);
+    const lakeId = this.lake;
     lakes.forEach((l, li) => {
       // 探す範囲は窪みの連結成分の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
       let tx0 = TW, ty0 = TH, tx1 = -1, ty1 = -1;
@@ -863,8 +863,10 @@ export class WaterField {
           if (hSample(h, wx, wy) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) lakeId[gx + gy * GRID_W] = li;
         }
     });
+    // 湖の外から測る距離の配列は、最後に川と湖の両方から測る時にも使う。
+    const f = new Float64Array(GRID_W * GRID_H);
     if (lakes.length) {
-      const fo = new Float64Array(GRID_W * GRID_H), fi = new Float64Array(GRID_W * GRID_H);
+      const fo = f, fi = new Float64Array(GRID_W * GRID_H);
       for (let k = 0; k < fo.length; k++) { const inL = lakeId[k] >= 0; fo[k] = inL ? 0 : 1e9; fi[k] = inL ? 1e9 : 0; }
       // 距離は、湖を囲む四角を少し広げた中だけで求める。四角の外は、どの湖からも BAND より遠い（使わない）。
       // 湖の中から一番近い湖でないマスも、四角の一つ外の輪に必ずある物より遠くはない（輪へ寄せると近くなる）ので、四角の中で決まる。
@@ -879,7 +881,6 @@ export class WaterField {
       if (bx1 >= bx0) { edt2dBox(fo, GRID_W, bx0, by0, bx1, by1); edt2dBox(fi, GRID_W, bx0, by0, bx1, by1); }
       for (let k = 0; k < fo.length; k++) {
         const d = lakeId[k] >= 0 ? -(Math.sqrt(fi[k]) - 0.5) * CELL : (Math.sqrt(fo[k]) - 0.5) * CELL;
-        this.lake[k] = lakeId[k];
         if (d < BAND) this.lakeEdge[k] = d;
         if (d >= BAND || d >= edge[k]) continue;
         edge[k] = d;
@@ -900,7 +901,7 @@ export class WaterField {
       }
     }
     // 遠い所：水のマスからの距離（ユークリッド距離変換）。
-    const big = 1e9, f = new Float64Array(GRID_W * GRID_H);
+    const big = 1e9;
     for (let k = 0; k < f.length; k++) f[k] = edge[k] <= 0 ? 0 : big;
     edt2d(f, GRID_W, GRID_H);
     for (let k = 0; k < f.length; k++) {
@@ -914,14 +915,15 @@ export class WaterField {
 
   private buildDry(): void {
     const edge = this.edge, dry = this.dry;
-    for (let gy = 0; gy < GRID_H; gy++)
-      for (let gx = 0; gx < GRID_W; gx++) {
-        let ok = 1;
-        for (let y = Math.max(0, gy - 1); ok && y <= Math.min(GRID_H - 1, gy + 1); y++)
-          for (let x = Math.max(0, gx - 1); x <= Math.min(GRID_W - 1, gx + 1); x++)
-            if (!(edge[x + y * GRID_W] >= 0 && edge[x + y * GRID_W] < Infinity)) { ok = 0; break; }
-        dry[gx + gy * GRID_W] = ok;
-      }
+    // 水のマスの方が少ないので、そこから隣のマスにも印を付ける。
+    dry.fill(1);
+    for (let k = 0; k < edge.length; k++) {
+      if (edge[k] >= 0 && edge[k] < Infinity) continue;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+      for (let y = Math.max(0, gy - 1); y <= Math.min(GRID_H - 1, gy + 1); y++)
+        for (let x = Math.max(0, gx - 1); x <= Math.min(GRID_W - 1, gx + 1); x++)
+          dry[x + y * GRID_W] = 0;
+    }
   }
 
   /**
@@ -929,7 +931,7 @@ export class WaterField {
    * 川の曲がりの内側は流れが遅く州ができる（外側は削られて深いまま。早瀬には州ができない）。
    * 湖は窪みの底が水面に近い所（なだらかな岸ほど広く、急な岸にはない）と、川が流れ込む口。
    */
-  private buildShoal(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, lakeId: Int32Array): void {
+  private buildShoal(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, lakeId: Int16Array): void {
     const edge = this.edge, near = this.near, sh = this.shoal;
     sh.fill(0);
     // 湖：底が水面からこの高さより浅い所（高さの差。岸の出入りと同じむらで、浅い所の縁も崩す）。
@@ -1038,46 +1040,48 @@ export class WaterField {
 
 /** f の四角（両端を含む）の中だけで距離変換する。四角の外は変えない。 */
 export function edt2dBox(f: Float64Array, W: number, x0: number, y0: number, x1: number, y1: number): void {
-  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sub = new Float64Array(bw * bh);
-  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) sub[x + y * bw] = f[x0 + x + (y0 + y) * W];
-  edt2d(sub, bw, bh);
-  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) f[x0 + x + (y0 + y) * W] = sub[x + y * bw];
-}
-
-/** 二乗距離の変換（Felzenszwalb）。f は 0（水）か大きな値で、二乗距離（マスの単位）に置き換わる。 */
-export function edt2d(f: Float64Array, W: number, H: number): void {
-  const n = Math.max(W, H);
-  const buf = new Float64Array(n), out = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const pass = (len: number) => {
+  const width = x1 - x0 + 1, height = y1 - y0 + 1;
+  // 入力は 0 と大きな値の二値。縦の最近点は上下から一度ずつ走査すれば決まる。
+  // 行の順に読むと、四角を連続した配列へコピーせずに済む。
+  const last = new Int32Array(width).fill(-1);
+  for (let y = 0; y < height; y++) {
+    const row = (y0 + y) * W + x0;
+    for (let x = 0; x < width; x++) {
+      if (f[row + x] === 0) last[x] = y;
+      else if (last[x] >= 0) f[row + x] = Math.min(f[row + x], (y - last[x]) ** 2);
+    }
+  }
+  last.fill(height);
+  const v = new Int32Array(width), z = new Float64Array(width + 1), buf = new Float64Array(width);
+  for (let y = height - 1; y >= 0; y--) {
+    const row = (y0 + y) * W + x0;
+    let same = true;
+    for (let x = 0; x < width; x++) {
+      let d = f[row + x];
+      if (d === 0) last[x] = y;
+      else if (last[x] < height) d = Math.min(d, (last[x] - y) ** 2);
+      buf[x] = d;
+      if (d !== buf[0]) same = false;
+    }
+    // 横は高さの異なる放物線の下側の包絡線を求める（Felzenszwalb）。
+    if (same) { f.fill(buf[0], row, row + width); continue; }
     let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
-    for (let q = 1; q < len; q++) {
+    for (let q = 1; q < width; q++) {
       let s = ((buf[q] + q * q) - (buf[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
       while (s <= z[k]) { k--; s = ((buf[q] + q * q) - (buf[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
       k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
     }
     k = 0;
-    for (let q = 0; q < len; q++) {
+    for (let q = 0; q < width; q++) {
       while (z[k + 1] < q) k++;
-      out[q] = (q - v[k]) * (q - v[k]) + buf[v[k]];
+      f[row + q] = (q - v[k]) * (q - v[k]) + buf[v[k]];
     }
-  };
-  // 一列が同じ値ばかりなら、変換しても値は変わらない（どのマスも自分の値が一番近い）。水から遠い列の多くがこれで、飛ばす。
-  for (let x = 0; x < W; x++) {
-    const f0 = f[x];
-    let same = true;
-    for (let y = 0; y < H; y++) { const c = f[x + y * W]; buf[y] = c; if (c !== f0) same = false; }
-    if (same) continue;
-    pass(H);
-    for (let y = 0; y < H; y++) f[x + y * W] = out[y];
   }
-  for (let y = 0; y < H; y++) {
-    const f0 = f[y * W];
-    let same = true;
-    for (let x = 0; x < W; x++) { const c = f[x + y * W]; buf[x] = c; if (c !== f0) same = false; }
-    if (same) continue;
-    pass(W);
-    for (let x = 0; x < W; x++) f[x + y * W] = out[x];
-  }
+}
+
+/** f は 0（水）か一律の大きな値で、二乗距離（マスの単位）に置き換わる。 */
+export function edt2d(f: Float64Array, W: number, H: number): void {
+  edt2dBox(f, W, 0, 0, W - 1, H - 1);
 }
 
 /** 川の点 i での流れの向き（単位ベクトル。下流へ）。 */
