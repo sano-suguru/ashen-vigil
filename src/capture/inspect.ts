@@ -128,11 +128,28 @@ export function measure(g: Game, cam: Camera, renderer?: Occluders, time = g.clo
   };
 }
 
+function enemyAction(a: Undead) {
+  if (a.deadT > 0) return 'dead';
+  if (a.rising) return 'rising';
+  if (a.staggerT > 0) return 'stagger';
+  if (a.form) {
+    if (a.feeding || (a.eat && !a.moving)) return 'feed';
+    if (a.pin) return 'pin';
+    if (a.chainT) return 'chain';
+    if (a.leapT) return 'leap';
+    if (a.crouchT) return 'crouch';
+    if (a.slamT) return 'slam';
+    if (a.grabT || a.armT) return 'grab';
+    if (a.landT) return 'land';
+  }
+  return a.winding ? 'attack' : a.moving ? 'walk' : 'idle';
+}
+
 function person(g: Game, cam: Camera, a: Actor, time: number, renderer?: Occluders) {
   const p = { x: round(a.x), y: round(a.y), hp: round(a.hp), screen: actorScreen(g, cam, actorPoint(g, a, time), renderer) };
   if ('kind' in a) return {
-    ...p, id: `enemy:${a.id}`, kind: a.kind, alive: a.hp > 0 && a.deadT <= 0, facing: angle(a.heading),
-    action: a.deadT > 0 ? 'dead' : a.rising ? 'rising' : a.staggerT > 0 ? 'stagger' : a.winding ? 'attack' : a.moving ? 'walk' : 'idle',
+    ...p, id: `enemy:${a.id}`, kind: a.kind, form: a.form, alive: a.hp > 0 && a.deadT <= 0, facing: angle(a.heading),
+    action: enemyAction(a),
     target: a.targetKind === 'none' ? null : a.targetKind === 'body' ? 'hero' : `${a.targetKind}:${a.targetId}`,
   };
   if ('job' in a) return {
@@ -152,6 +169,7 @@ function heroInfo(g: Game) {
     id: 'hero', rid: g.heroRid, kind: r?.job, name: r?.name, x: round(a.x), y: round(a.y), facing: angle(a.facing),
     hp: round(a.hp), maxHp: a.maxHp, stamina: round(a.stamina), action: a.action, moving: a.moving, blocking: a.blocking,
     step: a.action === 'attack' ? (a.combo ?? 0) + 1 : undefined, inside: a.inside, down: !!a.down,
+    pinnedBy: a.pinned && `enemy:${a.pinned.by}`,
     weapon: perch?.ammo ?? weaponOf(g).kind, offhand: a.offhand, gear: { ...a.gear },
     target: perch?.aim != null ? `enemy:${perch.aim}` : undefined,
   };

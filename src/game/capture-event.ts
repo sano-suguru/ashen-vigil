@@ -2,7 +2,7 @@
 // ヒットストップを含む経過秒数と tick は撮影側で付与する。
 export const CAPTURE_EVENTS = [
   'parry', 'hit', 'multiHit', 'combo3', 'kill', 'hurt', 'residentHit',
-  'arrow', 'arrowHit', 'stone', 'stoneHit', 'spawn', 'invasion',
+  'arrow', 'arrowHit', 'stone', 'stoneHit', 'spawn', 'lordAwake', 'invasion',
   'gateBroken', 'buildingBroken', 'remnantCleared', 'built', 'stage', 'fall',
   'down', 'residentDown', 'death', 'residentDeath', 'rescue', 'funeral', 'successor', 'season',
 ] as const;

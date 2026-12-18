@@ -79,7 +79,13 @@ export class Timeline {
     return {
       tick: s.tick, frame: g.frame, day: g.clock.day, t: g.clock.t, rng: g.rng.state, noticeRng: g.noticeRng.state,
       hero: [g.heroRid, k.x, k.y, k.facing, k.action, k.actionT, k.combo, k.hp, k.stamina, k.dead],
-      enemies: g.undead.map(u => [u.id, u.kind, u.x, u.y, u.heading, u.hp, u.targetKind, u.targetId, u.attackT, u.staggerT]),
+      pinned: k.pinned,
+      enemies: g.undead.map(u => {
+        const state = [u.id, u.kind, u.x, u.y, u.heading, u.hp, u.targetKind, u.targetId, u.attackT, u.staggerT];
+        // 穢れの主の専用攻撃は通常の攻撃タイマーを使わない。
+        return u.form ? [...state, u.form, u.crouchT, u.leapT, u.pin, u.chainT, u.eat, u.feeding,
+          u.slamT, u.slamX, u.slamY, u.landT, u.grabT, u.armT, u.spawnT] : state;
+      }),
       residents: g.residents.map(r => [r.id, r.x, r.y, r.hp, r.alive, r.state, r.task?.kind, r.task?.targetId]),
       knights: g.npcs.map(n => [n.id, n.x, n.y, n.facing, n.hp, n.action, n.actionT]),
       hitStop: g.hitStop, effects: g.fx.map(f => [f.kind, f.x, f.y, f.z, f.t, f.life]),

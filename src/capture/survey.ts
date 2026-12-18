@@ -2,6 +2,7 @@
 import { BUILD_DEFS, isGate, isRemnant, isStanding } from '../game/buildings';
 import { WORLD_W, WORLD_H } from '../game/constants';
 import type { Game } from '../game/game';
+import { famishedSite, plagueSite, lordName } from '../game/expedition';
 import type { BuildingType, Site } from '../game/types';
 import { miasma } from '../game/miasma';
 import { reachR } from '../game/ring';
@@ -20,8 +21,10 @@ const DEFAULT_KINDS = [
   'holy', 'village', 'bridge', 'ruin', 'graveyard', 'special', 'forest', 'hill', 'river', 'lake',
   'graveplot', 'cathedral', 'gate', 'horde', 'wild', 'road', 'knightgrave', 'origin', 'remnant',
 ] as const;
+const lords = { famished: famishedSite, plague: plagueSite };
+const lordKinds = Object.keys(lords) as (keyof typeof lords)[];
 const buildingKinds = Object.keys(BUILD_DEFS) as BuildingType[];
-export const PLACE_KINDS = [...new Set([...DEFAULT_KINDS, ...buildingKinds])];
+export const PLACE_KINDS = [...new Set([...DEFAULT_KINDS, ...lordKinds, ...buildingKinds])];
 type Kind = typeof PLACE_KINDS[number];
 type Point = { x: number; y: number };
 export interface SurveyOptions {
@@ -70,7 +73,7 @@ function cell(index: number): Point {
 }
 
 function middle<T>(xs: T[]) { return xs[Math.floor(xs.length / 2)]; }
-export const PLACE_ID = /^(?:home|gate|holy|site:\d+(?::(?:gate|breach))?|(?:village|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
+export const PLACE_ID = /^(?:home|gate|holy|famished|plague|site:\d+(?::(?:gate|breach))?|(?:village|building|bridge|river|lake|road|forest|hill|wild):\d+)$/;
 
 /** 生成時の柵の向きから門と破れ目の座標を求める。門の外に立つ番人の座標とは異なる。 */
 function entrances(s: Site) {
@@ -91,6 +94,11 @@ export function place(g: Game, id: string): Point {
     case 'home': p = g.home; break;
     case 'gate': p = g.home.gates[0]; break;
     case 'holy': p = w.holy; break;
+    case 'famished': case 'plague': {
+      const s = lords[kind](g);
+      if (s) p = { x: s.sourceX, y: s.sourceY };
+      break;
+    }
     case 'village': p = g.settlement(i); break;
     case 'site': {
       const s = w.sites[i];
@@ -163,6 +171,11 @@ function landmarks(g: Game, kind: Kind): Landmark[] {
   }
   switch (kind) {
     case 'holy': case 'village': return settlements(g, kind);
+    // 町の中心から離れた穢れの元で戦う。出現前から実際の戦場を下見できるようにする。
+    case 'famished': case 'plague': {
+      const s = lords[kind](g);
+      return s ? [{ kind, id: kind, name: lordName(g, s), x: s.sourceX, y: s.sourceY, r: s.r, miasma: miasma(g, s) }] : [];
+    }
     case 'bridge':
       return w.bridges.map((b, i) => ({
         kind, id: `bridge:${i}`, name: { log: '丸木橋', wood: '木橋', stone: '石橋' }[b.kind], material: b.kind,
