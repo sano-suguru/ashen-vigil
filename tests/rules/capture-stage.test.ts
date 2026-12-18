@@ -9,7 +9,6 @@ import { isGate } from '../../src/game/buildings';
 import { passableNow } from '../../src/game/gate';
 import * as Holy from '../../src/game/holy';
 import { heroAloft } from '../../src/game/watch';
-import { ringSegs } from '../../src/game/ring';
 import { standPoint } from '../../src/game/residents';
 import type { Building } from '../../src/game/types';
 import { plan } from '../../src/game/village';
@@ -358,11 +357,31 @@ describe('撮影時の配置と所属', () => {
   test('準備の途中で建てた門を続けて壊せる', () => {
     const g = newGame(), s = g.home;
     expect(g.bOf(s).some(b => isGate(b.type))).toBe(false);
-    new Timeline(g, { name: '築城', duration: 1, buildings: [
-      ...Array.from({ length: ringSegs(s) }, () => ({ build: 'palisade', op: 'complete' } as const)),
+    const index = s.gates.length - 1;
+    const scene: Scene = { name: '築城', gate: index, duration: 1, buildings: [
+      { build: 'palisade', op: 'complete', untilGate: true, as: 'entrance' },
       { id: 'gate', op: 'break' },
+    ] };
+    const t = new Timeline(g, scene);
+    const gate = g.building(g.captureBuildings!.get('built:entrance')!)!;
+    expect(gate).toMatchObject({ type: 'palisade_gate', ring: s.gates[index].ring, broken: true });
+    expect(Timeline.resume(t.save()).fingerprint()).toEqual(t.fingerprint());
+  });
+
+  test('門まで建てる指定では、既に立っている門を使い、ほかの区画を埋めない', () => {
+    const g = newGame(), s = g.settlement(1)!;
+    const gate = g.bOf(s).find(b => isGate(b.type) && b.ring === s.gates[0].ring)!;
+    const total = g.bOf(s).length;
+    const build = { build: 'palisade', op: 'complete', untilGate: true } as const;
+    new Timeline(g, { name: '既存の門', settlement: s.id, duration: 1, buildings: [
+      { ...build, as: 'east' }, { id: 'built:east', op: 'damage', amount: 10 },
     ] });
-    expect(g.bOf(s).some(b => isGate(b.type) && b.broken)).toBe(true);
+    expect(g.bOf(s)).toHaveLength(total);
+    expect(gate.hp).toBe(gate.maxHp - 10);
+    for (const wrong of [{ op: 'plan' }, { build: 'house' }]) {
+      expect(() => validateScene({ name: '誤り', duration: 1, buildings: [{ ...build, ...wrong }] })).toThrow(/untilGate/);
+    }
+    expect(() => new Timeline(g, { name: '範囲外', duration: 1, gate: 999, buildings: [build] })).toThrow(/gate/);
   });
 
   test('屍犬は同じ時刻に続けて現れる仲間とだけ群れる。地中から現れた屍者にも向きを指定できる', () => {

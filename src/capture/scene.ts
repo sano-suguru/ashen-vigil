@@ -78,6 +78,7 @@ export interface Change {
   id?: BuildingRef | 'gate';
   as?: string;
   build?: typeof PLANS[number];
+  untilGate?: boolean;
   op: typeof CHANGES[number];
   amount?: number;
 }
@@ -195,8 +196,9 @@ const change = fields<Change>({
   as: (v, key) => {
     if (typeof v !== 'string' || !BUILT.test('built:' + v)) fail(key, '40 文字以内の文字・数字・_・-');
   },
-  op: oneOf(CHANGES), build: oneOf(PLANS), amount: number(0.01, 1e6),
+  op: oneOf(CHANGES), build: oneOf(PLANS), untilGate: bool, amount: number(0.01, 1e6),
 }, ['op'], (b, key) => {
+  if (b.untilGate && (b.build !== 'palisade' || b.op !== 'complete')) fail(key + '.untilGate', 'build: palisade と op: complete');
   if (b.as && !b.build) fail(key + '.as', 'build で建てる建物の名前');
   if ((b.id == null) === (b.build == null)) fail(key, 'id または build のどちらか一方');
   if (b.build && b.op !== 'plan' && b.op !== 'complete') fail(key + '.op', 'plan または complete');
