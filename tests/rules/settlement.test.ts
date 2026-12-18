@@ -435,3 +435,23 @@ describe('集落の性格（§17）', () => {
   });
 });
 
+
+test('畑の索引は建物の追加・撤去と昔の景色への切り替えに追従し、建物の順と参照を保つ', () => {
+  const g = newGame();
+  const check = () => {
+    const all = g.buildings.filter((b) => b.type === 'farm');
+    const farms = g.farms();
+    expect(farms.length).toBe(all.length);
+    all.forEach((b, i) => expect(farms[i]).toBe(b));
+  };
+  check();
+  const b = g.addBuilding(g.home, 'farm', g.home.x, g.home.y, 0, false);
+  check();
+  b.broken = true;
+  const now = g.swapBuildings([b]);
+  check();
+  g.swapBuildings(now);
+  check();
+  g.removeBuilding(b);
+  check();
+});

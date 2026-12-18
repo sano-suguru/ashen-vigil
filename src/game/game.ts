@@ -604,6 +604,7 @@ export class Game {
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
   private rBySid = new Map<number, Resident[]>();
+  private farmBuildings: Building[] = [];
   private bDirty = true;
   private rDirty = true;
 
@@ -680,17 +681,30 @@ export class Game {
     return this.rOf(this.home);
   }
 
-  /** 集落の建物。 */
-  bOf(s: Settlement): Building[] {
+  // 建物の追加・削除・読み込み・昔の景色への差し替えで、集落別の一覧と畑を一緒に更新する。
+  private indexBuildings(): void {
     if (this.bDirty) {
       this.bBySid.clear();
+      this.farmBuildings = [];
       for (const b of this.buildings) {
+        if (b.type === 'farm') this.farmBuildings.push(b);
         let l = this.bBySid.get(b.sid);
         if (!l) this.bBySid.set(b.sid, (l = []));
         l.push(b);
       }
       this.bDirty = false;
     }
+  }
+
+  /** 全集落の畑。建てかけや壊れた物も、建物の並び順で返す。 */
+  farms(): readonly Building[] {
+    this.indexBuildings();
+    return this.farmBuildings;
+  }
+
+  /** 集落の建物。 */
+  bOf(s: Settlement): Building[] {
+    this.indexBuildings();
     return this.bBySid.get(s.id) ?? [];
   }
 
