@@ -128,7 +128,7 @@ npm run -s capture -- compare --event death --angles 8
 npm run -s capture -- preview --event death --before 2.8 --after 1.2
 ```
 
-## 住民が焼け跡を片付ける瞬間を撮る
+## 住民が残骸を片付ける瞬間を撮る
 
 最初の集落に採集人を2人追加し、ゲームの住民 AI に片付けを任せます。描画せずに最大180秒進めて、最初に撤去された残骸を探します。
 
@@ -139,10 +139,10 @@ npm run -s capture -- find --event remnantCleared --seconds 180 --max-ms 180000
 
 `--seconds` はゲームを進める秒数、`--max-ms` は探索に使う実時間の上限です。時間切れ（`timedOut: true`）なら、`endTick` でどこまで進んだかを確認し、実時間の上限を延ばして再試行します。`endTick: 10800` で時間切れにならず、撤去が0件なら、180秒間に該当するイベントがありませんでした。住民の人数や職業を変えて試します。
 
-`found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。この例では約60秒後に焼け跡が消えます。シードやゲームのバージョンを変えたら、座標を検索結果に合わせてください。
+`found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。セーブ形式101では28.15秒後に `deadstock`（死んだ家畜）が片付きます。シードやゲームのバージョンを変えると最初に見つかる残骸も変わるので、座標は検索結果に合わせてください。
 
 ```bash
-npm run -s capture -- camera --x 5603.9 --y 3340.67 --frame 0.205 --angle 22.5
+npm run -s capture -- camera --x 5614.53 --y 3299.57 --frame 0.23 --angle 112.5
 npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --expect '{"events":["remnantCleared"]}'
 ```
 
