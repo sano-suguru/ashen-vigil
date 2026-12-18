@@ -2,11 +2,12 @@
 // hypot は Math.hypot と、selectKth は並べた配列と、biomeShare は円の中の点を一つずつ数えた数と、edt2dBox は世界全体の距離変換と比べる。
 import { describe, expect, test } from 'vitest';
 import { Heap } from '../../src/core/heap';
-import { hypot } from '../../src/core/math';
+import { hypot, segDist } from '../../src/core/math';
 import { Rng } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
-import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { CELL, GRID_W, GRID_H, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { edt2d, edt2dBox, smoothRiver, WaterField } from '../../src/world/water';
+import { propRoadTest } from '../../src/world/world';
 import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
@@ -159,5 +160,30 @@ test('川の角を落とすたびに別の配列を作る場合と、等間隔�
     const end = p[p.length - 1], last = expected[expected.length - 1];
     if (Math.hypot(end.x - last.x, end.y - last.y) > 12 * 0.3) expected.push({ ...end, s: length });
     expect(smoothRiver(line, rounds)).toEqual(expected);
+  }
+});
+
+test('物と道との近さは、始点が周囲のマスにある区間を一つずつ調べた時と一致する', () => {
+  // マスの境を通る道、同じ点が続く道、端からはみ出す道、隣のマスより遠くまで延びる区間。
+  const roads = [
+    [{ x: 127, y: 128 }, { x: 128, y: 128 }, { x: 128, y: 128 }, { x: 152, y: 110 }],
+    [{ x: 10, y: 512 }, { x: 460, y: 512 }],
+    [{ x: -6, y: 9 }, { x: 4, y: 14 }],
+    [{ x: WORLD_W + 1, y: WORLD_H }, { x: WORLD_W - 12, y: WORLD_H - 20 }],
+  ];
+  const onRoad = propRoadTest(roads);
+  const bin = (v: number, size: number) => Math.min(Math.ceil(size / 128) - 1, Math.max(0, Math.floor(v / 128)));
+  for (const x of [-6, 0, 64, 94, 112, 127, 128, 152, 255.9, 256, 400, WORLD_W]) {
+    for (const y of [-1, 0, 94, 110, 127, 128, 144, 161.9, 162, 512, WORLD_H + 1]) {
+      for (const m of [9, 12, 14, 16, 34] as const) {
+        const near = roads.some((road) => road.some((a, i) => {
+          const b = road[i + 1];
+          return b && Math.abs(bin(a.x, WORLD_W) - Math.floor(x / 128)) <= 1 &&
+            Math.abs(bin(a.y, WORLD_H) - Math.floor(y / 128)) <= 1 &&
+            segDist(x, y, a.x, a.y, b.x, b.y) < m;
+        }));
+        expect(onRoad(x, y, m), [x, y, m].join(',')).toBe(near);
+      }
+    }
   }
 });
