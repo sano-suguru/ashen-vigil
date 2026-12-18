@@ -74,7 +74,7 @@ export async function analyze(take, makeSheet, signal) {
   const frames = sheetFrames(take);
   const files = take.files.filter(f => f.name !== 'sheet.png').map(f => mediaPath(take.dir, f.name));
   const sheet = makeSheet ? join(take.dir, 'sheet.png') : undefined;
-  return runAnalysis({ width, height, fps, frames, files, sheet }, signal);
+  return runAnalysis({ width, height, fps, frames, files, sheet, columns: take.sheetColumns }, signal);
 }
 
 export async function runAnalysis(input, signal) {

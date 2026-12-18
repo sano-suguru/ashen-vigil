@@ -137,12 +137,17 @@ try {
   assert.equal((await cli(['recipe'])).tick, 0);
   assert.equal((await cli(['pick', listed.candidates[0].id])).digest, mid.digest);
   // 各シーンの最初のフレームにその日付や天候が反映され、比較後は元の時点から再開できる。
-  const hud = await cli(['compare', '--hud', '--time', '0', '--variants', '[{"weather":"clear"},{"weather":"snow"}]']);
+  const angles = '22.5,112.5,337.5';
+  const hud = await cli(['compare', '--hud', '--time', '0', '--angles', angles, '--variants', '[{"weather":"clear"},{"weather":"snow"}]']);
   const titles = json(hud.manifest).frames.map(f => f.hudText);
-  assert.match(titles[0], /晴れ/);
-  assert.match(titles[1], /雪/);
+  assert.equal(titles.length, 6);
+  titles.forEach((title, i) => assert.match(title, i < 3 ? /晴れ/ : /雪/));
   assert.equal((await cli(['recipe'])).tick, untilParry.tick);
-  const many = await cli(['compare', '--angles', '22.5,112.5,337.5', '--expect', '{"unobstructed":true}']);
+  const many = await cli(['compare', '--angles', angles, '--expect', '{"unobstructed":true}']);
+  // 同じ3方向を2種類の天候で撮った比較画像でも、天候の境界をまたがずに1行3枚で並べる。
+  const pngWidth = path => readFileSync(path).readUInt32BE(16);
+  assert.equal(json(hud.manifest).sheetColumns, 3);
+  assert.equal(pngWidth(hud.sheet), pngWidth(many.sheet));
   assert.equal(many.candidates.length, 3);
   assert.ok(many.timing.cameraMs > 0 && many.timing.cameraMs <= many.timing.totalMs);
   assert.equal(json(many.manifest).timing.cameraMs, many.timing.cameraMs);

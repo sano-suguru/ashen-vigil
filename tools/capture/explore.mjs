@@ -221,6 +221,12 @@ export async function compare(rt, args, places) {
     finishTake(take);
     return { success: false, id: take.id, omitted: take.omitted, error: `撮影できる候補がありません。${take.omitted[0].reason}` };
   }
+  if (!places && !args.scenes && !take.omitted.length) {
+    // compareList の最内周から、値を複数指定した最初の項目を横に並べる。
+    const group = [args.angles, args.sizes, args.weathers, args.lights]
+      .map(v => Array.isArray(v) ? v.length : v).find(n => n > 1);
+    if (group === 2 || group === 3) take.sheetColumns = group;
+  }
   const stats = await inspectMedia(take, rt.signal);
   for (const [i, c] of take.candidates.entries()) {
     const { heroVisible, visibleEnemies, camera } = take.frames[i];

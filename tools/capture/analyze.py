@@ -44,8 +44,8 @@ def pictures(paths, width, height):
             yield im.convert('RGB')
 
 
-def sheet(tiles, path):
-    cols = min(len(tiles), 4 if len(tiles) != 3 else 3)
+def sheet(tiles, path, columns=4):
+    cols = min(len(tiles), columns)
     w = max(352, max(im.width for _, im in tiles))
     h = max(im.height for _, im in tiles)
     pad, bar = 6, 44
@@ -126,7 +126,7 @@ def main(args):
     if len(stats) != count:
         raise ValueError(f'{len(stats)} コマしかありません（予定 {count} コマ）')
     if tiles:
-        sheet(tiles, args['sheet'])
+        sheet(tiles, args['sheet'], args.get('columns', 4))
     return stats
 
 
