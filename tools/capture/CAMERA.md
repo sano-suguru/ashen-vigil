@@ -8,7 +8,7 @@
 npm run -s capture -- load parry
 npm run -s capture -- find --event parry --then hit
 npm run -s capture -- inspect --visible --limit 4
-npm run -s capture -- compare --angles 8 --expect '{"unobstructed":true,"minEnemies":1}'
+npm run -s capture -- compare --angles 8 --expect '{"unobstructed":true,"minEnemies":1,"maxEnemyOverlap":0}'
 ```
 
 `find` でパリィの瞬間に移動します。`compare` の結果の `sheet` を開き、画像の ID と `candidates` の `ok`、`warnings`、`errors` を照合します。1枚以上が条件を満たせば比較全体は成功です。人物の重なりと盾の向きも画像で確認して、候補を選びます。
@@ -123,11 +123,11 @@ npm run -s capture -- seek --time 1.5
 npm run -s capture -- events --event spawn
 ```
 
-例えば1秒で現れる敵の `actor` が1216なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
+例えば1秒で現れる敵の `actor` が1227なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
 
 ```bash
-npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1216"}]'
-npm run -s capture -- inspect --target enemy:1216
+npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1227"}]'
+npm run -s capture -- inspect --target enemy:1227
 npm run -s capture -- still --times 0.9,1,1.25,1.5
 ```
 
@@ -174,7 +174,10 @@ npm run -s capture -- preview --event spawn --occurrence 1 --before 0.35 --after
 npm run -s capture -- load holy
 npm run -s capture -- compare --angles '[22.5,112.5]' --lights morning,noon,dusk,night
 npm run -s capture -- compare --weathers clear,fog,rain --time 1
+npm run -s capture -- compare --angle 22.5 --time 1.5 --weathers clear,rain,snow --lights morning,dusk
 ```
+
+最後の例では、晴れ・雨・雪を横に並べ、上の行に朝、下の行に夕方の聖都が写ります。比較画像の各候補には、撮影 ID と時刻、角度、天候などが付きます。
 
 `--angles 8` は22.5度から等間隔の8方向です。角度を個別に選ぶときは配列で指定します。`--sizes` は `frame` の候補です。条件を組み合わせると全組み合わせが撮影されます。`--lights` では描画用の時刻だけが変更されます。天候・季節・ゲーム内時刻を変えると戦闘結果も変わり得ます。冬の雪は `--set '{"season":"winter"}' --weathers clear,snow` で比べます。
 
@@ -194,5 +197,6 @@ npm run -s capture -- compare --time 1.2 --frame 0.135 --angle 200 --variants '[
 - `inspect --visible --limit 6` で `actors` と `buildings` をそれぞれ最大6件取得します。デフォルトは12件、上限は200件です。主人公は `hero` に別途出力されます。`inspect --target building:1` のように単体を指定すると、画面外の対象も `subject` で確認できます。集団名や配列はカメラ専用です。
 - `screen.x,y` はピクセル座標、`u,v` は左上を基準にした画面幅・高さに対する比率です。`inFrame` は中心点が画面内にあるかを示します。`height` は画面上の身長、`edge` は体を含めた余白の推定値です。余白が負なら見切れるおそれがあります。
 - `heroVisible` と `visibleEnemies` は投影した中心点が画面内かどうかを基に判定されます。屋内の主人公、潜伏中や倒れた敵などは除外されます。生死は `hero.alive` で確認します。敵が建物や人物に重なっていても、画面内に投影されれば集計されます。
+- `enemyOverlap` は主人公の手前に重なる敵の推定数です。画面内の敵の胴体と主人公の中心の位置、奥行きから求めます。姿勢、武器、透過は考慮しません。主人公が画面外でも値は0なので、`heroVisible` と併せて確認します。`--expect '{"maxEnemyOverlap":0}'` を指定すると重なりが推定された構図と、主人公が画面外の構図を除外できます。
 - `hero.screen.occlusion` は、地形で胴が隠れる場合は `terrain`、建物、木、廃墟、丘の柵などと重なる可能性があれば `possible`、それ以外は `unknown` です。`blocker.id` は遮蔽物の ID、`blocker.samples` は頭・胴・脚の3点のうち同じモデルと重なる点の数です。木や柵などは被写体から縦横に120ずつの範囲にかかるグリッドだけが検索対象です。積雪・損傷・枝の揺れ・人物を透かす演出を含めたピクセル単位の判定はできません。
 - `--expect '{"unobstructed":true}'` を指定すると、主人公が画面外か遮蔽が推定された候補は不合格になります。試写では、投影上は主人公も敵も画面内にいた247.5度の構図で、聖堂の塔が両者に重なりました。`unknown` の候補も画像を見て最終判断します。

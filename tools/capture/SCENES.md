@@ -64,6 +64,32 @@ npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
 
 `hurt` は被弾、`down` は主人公が倒れた時点、`death` は死亡が確定した時点のイベントです。住民の場合は `residentDown` と `residentDeath` を使います。倒れた後は助かることもあります。誰が誰を起こしたかは `rescue` の `actor` と `target` で確認できます。
 
+## 戦闘で倒れてから死亡するまでを追う
+
+50体の夜襲では、倒れた主人公が敵の群れに隠れることがあります。[last-duel.json](examples/last-duel.json) では初期体力を5にして屍騎士1体と戦います。死亡時刻は指定せず、敵の攻撃で倒れた後に死亡したかを調べます。
+
+```bash
+npm run -s capture -- find tools/capture/examples/last-duel.json --event down --then death --within 4
+npm run -s capture -- compare --event death --angles 8
+npm run -s capture -- preview --event death --before 2.8 --after 1.2
+```
+
+## 住民が焼け跡を片付ける瞬間を撮る
+
+最初の集落に採集人を2人追加し、ゲームの住民 AI に片付けを任せます。描画せずに最大180秒進めて、最初に撤去された残骸を探します。
+
+```bash
+npm run -s capture -- load --seed 12345 --set '{"name":"rebuilding","time":24,"weather":"clear","duration":180,"clearEnemies":true,"residents":[{"job":"gatherer","count":2,"dx":16}]}'
+npm run -s capture -- find --event remnantCleared --seconds 180
+```
+
+`found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。この例では約60秒後に焼け跡が消えます。シードやゲームのバージョンを変えたら、座標を検索結果に合わせてください。
+
+```bash
+npm run -s capture -- camera --x 5603.9 --y 3340.67 --frame 0.205 --angle 22.5
+npm run -s capture -- preview --event remnantCleared --before 2.2 --after 1 --expect '{"events":["remnantCleared"]}'
+```
+
 ## 世界と時刻
 
 |キー|設定方法|
@@ -160,4 +186,4 @@ npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
 
 `keys` の `time` はシーン開始からの秒数です。前のキーフレームの設定を引き継ぎ、次の構図まで滑らかに補間されます。開始時の設定を上書きすると、その項目は元のキーフレーム全体でも固定されます。
 
-`expect` の `heroVisible`、`alive`、`minEnemies`、`minHeight`、`maxOffset` は撮影する各フレームで検証されます。画面内への投影だけでは木や建物による遮蔽を断定できないので、比較画像でも確認します。`events:["parry","hit"]` や `deathAt:0.8` は撮影区間全体に対する条件です。撮影準備中のイベントは含まれません。意図的に静止させる映像には `allowStatic:true` を指定します。
+`expect` の `heroVisible`、`alive`、`minEnemies`、`minHeight`、`maxOffset` は撮影する各フレームで検証されます。`maxEnemyOverlap` に0以上の整数を指定すると、主人公が画面内にいて、手前に重なる敵の推定数がその値以下かも検証されます。画面内への投影だけでは木や建物による遮蔽を断定できないので、比較画像でも確認します。`events:["parry","hit"]` や `deathAt:0.8` は撮影区間全体に対する条件です。撮影準備中のイベントは含まれません。意図的に静止させる映像には `allowStatic:true` を指定します。
