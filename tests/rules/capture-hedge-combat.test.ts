@@ -1,28 +1,13 @@
 import { expect, test } from 'vitest';
 import { Timeline } from '../../src/capture/timeline';
-import type { Game } from '../../src/game/game';
-import { hedgeless, planHedge } from '../../src/game/hedge';
-import { campOf, newGame } from '../helpers/game';
-
-function planAtHouse(g: Game) {
-  const s = campOf(g), own = g.bOf(s);
-  for (const h of hedgeless(own)) {
-    const b = planHedge(g, s, h, own);
-    if (b) return b;
-  }
-  throw new Error('垣を立てられる家がない');
-}
+import { validateScene } from '../../src/capture/scene';
+import { newGame } from '../helpers/game';
+import config from '../../tools/capture/scenes/hedge.json';
 
 test('屍者が垣を叩く構えから撮り直しても、垣が破れ、騎士が斬り返す時刻と相手が一致する', () => {
-  const g = newGame();
-  const { id, sid, house, x, y, maxHp } = planAtHouse(g);
-  const t = new Timeline(g, {
-    name: '垣の攻防', duration: 1.5, settlement: sid, time: 'noon', clearEnemies: true,
-    buildings: [{ id, op: 'complete' }, { id, op: 'damage', amount: maxHp - 1 }],
-    hero: { x, y: y + 10, facing: -90 },
-    enemies: { x, y: y - 10, facing: 90, target: `building:${id}`, attackDelay: 0 },
-    actions: [{ at: 0.8, aim: [x, y - 10], attack: true }],
-  });
+  validateScene(config);
+  const g = newGame(config.seed), t = new Timeline(g, config);
+  const { id, sid, house, x, y } = g.buildings.find(b => b.type === 'hedge' && b.sid === config.settlement)!;
   while (t.state.tick < 20) t.step();
   const z = g.undead[0];
   expect(z).toMatchObject({ winding: true, targetKind: 'building', targetId: id });
