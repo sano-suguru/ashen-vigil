@@ -160,11 +160,11 @@ npm run -s capture -- seek --time 1.5
 npm run -s capture -- events --event spawn
 ```
 
-例えば1秒で現れる敵の `actor` が1239なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
+例えば1秒で現れる敵の `actor` が1244なら、次のように指定します。番号は実際の結果に合わせます。1秒までは主人公を追い、そこから0.5秒かけて敵に寄ります。
 
 ```bash
-npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1239"}]'
-npm run -s capture -- inspect --target enemy:1239
+npm run -s capture -- camera --target hero --lag 0 --keys '[{"time":1},{"time":1.5,"target":"enemy:1244"}]'
+npm run -s capture -- inspect --target enemy:1244
 npm run -s capture -- still --times 0.9,1,1.25,1.5
 ```
 
@@ -203,7 +203,7 @@ node tools/capture/examples/follow-spawn.mjs
 npm run -s capture -- preview --event spawn --occurrence 1 --before 0.35 --after 3.25
 ```
 
-時刻と敵の ID は探索結果から決まります。構図や光を替えてもゲームの進行速度と敵の行動は変わりません。セーブ形式101では、シード12345の10.02秒に3体が離れた場所で起き上がり始めました。1体目を追うと、22.5度では手前の木に隠れ、292.5度では伏せた姿から歩き出すまで全身が見えます。朝と夕方の2通りとも22.5度に `CHECK` が付きました。
+時刻と敵の ID は探索結果から決まります。構図や光を替えてもゲームの進行速度と敵の行動は変わりません。セーブ形式101と102では、シード12345の10.02秒に3体が離れた場所で起き上がり始めました。1体目を追うと、22.5度では手前の木に脚が隠れると推定され、292.5度では伏せた姿から立ち上がるまで全身が見えます。朝と夕方の2通りとも22.5度に `CHECK` が付きました。
 
 ## 明るさと角度を比較する
 

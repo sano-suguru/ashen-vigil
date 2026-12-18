@@ -66,6 +66,13 @@ npm run -s capture -- find --event death --max-ms 120000
 
 最後の `find` では、門の試写が終わった後も含めて、シーンの18秒間で死亡が確定する時刻を探します。区間内に見つからなければ、`find --event death --seconds 28` のように探索時間を延ばせます。先に `down` と `rescue` も確認すると、味方に助け起こされた場合と区別できます。
 
+死亡が見つかったら、次の例でその瞬間を16方向から比較します。門を追うキーフレームを `--keys '[]'` で解除し、主人公の手前に敵が重ならない角度を探します。試写では90度を選びました。死亡した瞬間は松明が消え、主人公付近の明暗差が小さいという警告が出ました。門の輪郭や村の明かりが残っているか、映像で確認します。
+
+```bash
+npm run -s capture -- compare --event death --angles 16 --target hero --frame 0.243 --anchor '[0.5,0.56]' --keys '[]' --lag 0 --size 480x270 --columns 4 --expect '{"unobstructed":"upper","maxEnemyOverlap":0,"heroVisible":true}'
+npm run -s capture -- preview --event death --before 1.3 --after 1 --target hero --frame 0.29 --angle 90 --anchor '[0.5,0.5]' --lag 0.12 --keys '[]' --expect '{"events":["death"],"maxEnemyOverlap":0}'
+```
+
 `hurt` は被弾、`down` は主人公が倒れた時点、`death` は死亡が確定した時点のイベントです。住民の場合は `residentDown` と `residentDeath` を使います。倒れた後は助かることもあります。誰が誰を起こしたかは `rescue` の `actor` と `target` で確認できます。
 
 ## 家の垣越しに屍者を迎え撃つ
@@ -108,7 +115,7 @@ npm run -s capture -- events --event spawn --kind sourcelord
 シード12345の例では、獣は最初の更新で現れ、1.40秒に骸から顔を上げました。獣の番号は `found.actor`、時刻は `found.time` で確認します。次の例の番号と時刻は結果に合わせて変更してください。
 
 ```bash
-npm run -s capture -- compare --time 1.44 --angles 8 --expect '{"heroVisible":true,"clearSubject":"enemy:1239","minSubjectMargin":0.012,"unobstructed":"upper"}'
+npm run -s capture -- compare --time 1.44 --angles 8 --expect '{"heroVisible":true,"clearSubject":"enemy:1244","minSubjectMargin":0.012,"unobstructed":"upper"}'
 npm run -s capture -- preview --event lordAwake --before 0.73 --after 2.63 --expect '{"heroVisible":true,"eventInFrame":true,"events":["lordAwake"]}'
 ```
 
@@ -142,7 +149,7 @@ npm run -s capture -- find --event remnantCleared --seconds 180 --max-ms 180000
 
 `--seconds` はゲームを進める秒数、`--max-ms` は探索に使う実時間の上限です。時間切れ（`timedOut: true`）なら、`endTick` でどこまで進んだかを確認し、実時間の上限を延ばして再試行します。`endTick: 10800` で時間切れにならず、撤去が0件なら、180秒間に該当するイベントがありませんでした。住民の人数や職業を変えて試します。
 
-`found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。セーブ形式101では28.15秒後に `deadstock`（死んだ家畜）が片付きます。シードやゲームのバージョンを変えると最初に見つかる残骸も変わるので、座標は検索結果に合わせてください。
+`found.kind` で撤去された物を確認し、`found.x` と `found.y` にカメラを固定します。セーブ形式101と102では28.15秒後に `deadstock`（死んだ家畜）が片付きます。シードやゲームのバージョンを変えると最初に見つかる残骸も変わるので、座標は検索結果に合わせてください。
 
 ```bash
 npm run -s capture -- camera --x 5614.53 --y 3299.57 --frame 0.23 --angle 112.5
