@@ -42,13 +42,13 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { figureShadow, clearFigureShadows } from './figshadow';
 import { MILL_WHEEL } from '../art/landmarks';
-import { famishedFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
+import { famishedFigure, plagueFigure, knightCorpseFigure, knightFallenFigure, shroudFigure, boneHeapFigure, charredFigure, starvedFigure, forsakenFigure, abedFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, emergeAt, emergeMound, moundFigure, EMERGE_STAND } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, lordOf } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -88,7 +88,7 @@ import * as Brawl from '../game/brawl';
 import * as Hands from '../game/hands';
 import { armsOf, DODGE, type Dodge } from '../game/arms';
 import { holdsTorch } from '../game/hands';
-import { bellSwinging, emergeProgress, BEAST, FAMISHED, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
+import { bellSwinging, emergeProgress, BEAST, FAMISHED, PLAGUE, GAS, gasSpread, threatNear, undeadAlpha, USTATS } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { CLIFF_LIFT_MAX } from '../world/cliffs';
 import { clamp, lerp } from '../core/math';
@@ -2578,6 +2578,11 @@ export class Renderer {
     // 飢えた骸は弔える骨に移したので（miasma.ts の placeBones）、骨の方で描く。鴉は、ついばむ骸が運ばれるといなくなる。
     const starvedLeft = new Set<number>();
     for (const r of g.remains) if (r.starved) starvedLeft.add(r.starved.scene);
+    // 疫病の塊の場所の、穢れの元の前の亡骸の山：塊が起きている間と討たれた後は、山が塊になったので描かない。
+    // 起きる前は、近づくと山が息をするように上下する（気づける印。設計書 §51）。
+    const ps = plagueSite(g), pst = ps ? g.siteState[ps.id] : undefined;
+    const heapGone = !!ps && (!!lordOf(g, ps.id) || !!pst?.remains || !!pst?.calming || ps.purified);
+    const heapBreath = !!ps && !heapGone && Math.hypot(g.body.x - ps.sourceX, g.body.y - ps.sourceY) < 320;
     g.world.sceneItems.forEach((it, i) => {
       if (it.thing === 'starved' || (it.on != null && !starvedLeft.has(it.on))) return;
       // 建物の場面の物（空の蔵・鐘の台・閉ざした家）は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、
@@ -2589,6 +2594,7 @@ export class Renderer {
       if (shed ? g.world.shedCovered(it) : covered(it.x, it.y)) return;
       // 黒い水の溜まりは平たく広いので、真ん中だけでなく広がりのどこかに集落がかかっても隠す（村の土や家の床の上に溜まりが描かれる）。
       if (it.thing === 'blackwater' && somePoolCell(it.x, it.y, covered)) return;
+      if (it.thing === 'shrouded' && ps && it.site === ps.id && heapGone) return;
       if (it.thing === 'shrouded' || it.thing === 'boneheap' || it.thing === 'charred' || it.thing === 'forsaken') {
         // 亡骸と骨の山は人の亡骸と同じ大きさで描く（小物の模型にすると、人と並べて縮んで見える）。布の亡骸は三人に一人が子ども。
         // 骨の山はどこから見ても同じ形なので、頭蓋がこちらを見る正面（0）でいつも描く。亡骸は積んだ物ほど向きが乱れる。
@@ -2597,7 +2603,8 @@ export class Renderer {
         const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(asLaid ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
         const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
-        list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, it.z ?? 0) });
+        const breath = heapBreath && it.thing === 'shrouded' && it.site === ps!.id ? (Math.sin(this.now * 1.7 + i * 0.9) * 0.5 + 0.5) * 1.6 : 0;
+        list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, (it.z ?? 0) + breath) });
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
@@ -3930,13 +3937,14 @@ export class Renderer {
     list.push({ key: keyOf(rm.x, rm.y), draw: () => {
       if (!lifted) this.shadow(rm.x, rm.y + 1, 9 * sc, 0.22);
       // 飢えの獣の骸は、獣の倒れた姿（設計書 §51）。
-      let sp: Sprite = famishedSite(g) === s ? famishedFigure(viewStep(worldStep(rm.rot), cam.angle), 'down', 0, g.siteState[s.id]?.fed ?? 0) : undeadFigure('sourcelord', viewStep(worldStep(rm.rot), cam.angle), 'down', 0);
+      const rs = viewStep(worldStep(rm.rot), cam.angle);
+      let sp: Sprite = famishedSite(g) === s ? famishedFigure(rs, 'down', 0, g.siteState[s.id]?.fed ?? 0) : plagueSite(g) === s ? plagueFigure(rs, 'down', 0) : undeadFigure('sourcelord', rs, 'down', 0);
       if (look) sp = tintSprite(sp, rm.boss!, look.tint, look.glow);
       const gone = rm.pyre != null ? clamp((rm.pyre - PYRE_TIME * 0.45) / (PYRE_TIME * 0.4), 0, 1) : 0;
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s ? 1 : sc; // 獣の骸は模型ごと大きい（引き伸ばすと画素がほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s ? 1 : sc; // 獣と塊の骸は模型ごと大きい（引き伸ばすと画素がほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4378,8 +4386,20 @@ export class Renderer {
       else { pose = 'walk'; frame = Math.floor(time * ((u.scatterT ?? 0) > 0 || u.leaveT != null ? 14 : 10) + u.id); }
     }
     // 飢えの獣（設計書 §51）：身を沈める・跳ぶ・噛む・頭を下げて食らう・着地の隙・腰をよじって鎖を振る。
-    const famished = !!u.form;
+    const famished = u.form === 'famished', plague = u.form === 'plague';
     let fpose: string = pose;
+    if (plague) {
+      // 疫病の塊：膨らむ（腕の予兆）・腹の腕を伸ばす・伸び上がる（のしかかる予兆）・のしかかって崩れた姿。
+      fpose = pose === 'down' ? 'down' : 'walk';
+      if (!dead) {
+        if ((u.grabT ?? 0) > 0) { fpose = 'attack'; frame = 0; }
+        else if ((u.armT ?? 0) > 0) { fpose = 'attack'; frame = 1; }
+        else if ((u.slamT ?? 0) > 0) { fpose = 'attack'; frame = 2; }
+        else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
+        else if (u.staggerT > 0) { fpose = 'stagger'; frame = 1; }
+        else frame = Math.floor(u.anim * 3);
+      }
+    }
     if (famished) {
       fpose = pose === 'down' ? 'down' : u.staggerT > 0 ? 'stagger' : 'walk';
       if (!dead && u.staggerT <= 0) {
@@ -4392,6 +4412,14 @@ export class Renderer {
         else if ((u.landT ?? 0) > 0) { fpose = 'stagger'; frame = 0; }
         else if (!u.moving) frame = 0;
       }
+    }
+    if (plague && !dead && (u.slamT ?? 0) > 0 && u.slamX != null && u.slamY != null) {
+      // のしかかる予兆：落ちる所に、黒い影が濃く広がっていく。
+      const p = clamp(1 - (u.slamT ?? 0) / PLAGUE.slamWind, 0, 1), c = this.cam.toScreen(u.slamX, u.slamY), zz = this.cam.zoom;
+      this.ctx.fillStyle = `rgba(20,12,16,${0.2 + 0.4 * p})`;
+      this.ctx.beginPath();
+      this.ctx.ellipse(c.x, c.y, PLAGUE.slamR * (0.4 + 0.6 * p) * zz, PLAGUE.slamR * (0.4 + 0.6 * p) * 0.5 * zz);
+      this.ctx.fill();
     }
     if (famished && !dead && (u.chainT ?? 0) > 0) {
       // 鎖を振る予兆：足元に、届く輪が満ちていく。
@@ -4429,7 +4457,7 @@ export class Renderer {
     const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
     // 騎士が起き上がった屍騎士は、剣と鎧を着けたままなので、住民の姿でなく屍騎士の姿。
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
-    let sp: Sprite = famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
+    let sp: Sprite = plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     const scale = famished ? 1 : boss?.scale ?? 1; // 飢えの獣は模型ごと大きく作る（引き伸ばすと画素がほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。

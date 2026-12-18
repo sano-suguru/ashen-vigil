@@ -2218,6 +2218,7 @@ function plagueBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
   u.anim += dt;
   u.moving = false;
   if (u.gasCd) u.gasCd = Math.max(0, u.gasCd - dt);
+  if (u.armT) u.armT = Math.max(0, u.armT - dt);
   const dmg = USTATS.sourcelord.dmg * (u.power ?? 1);
   // のしかかる：影の予兆の後、その所へ落ちて輪の中を潰す。
   if ((u.slamT ?? 0) > 0) {
@@ -2242,6 +2243,7 @@ function plagueBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     u.grabT! -= dt;
     if (u.grabT! <= 0) {
       u.grabT = 0;
+      u.armT = 0.45;
       g.play('claw', u.x, u.y, 1);
       const hit = plagueStrike(g, u, PLAGUE.grab + 8, dmg * PLAGUE.grabMul, false, 0.9);
       if (hit.body && !hit.blocked && !k.dead && !k.down) {

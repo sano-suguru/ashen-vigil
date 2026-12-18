@@ -592,6 +592,8 @@ export interface Undead {
    * spawnT は次に膨れ屍を生むまで、gasCd は斬られて瘴気が漏れてから次に漏れるまで。
    */
   grabT?: number;
+  /** 疫病の塊が腹の腕を伸ばしきった姿を見せる残り。 */
+  armT?: number;
   slamT?: number;
   slamX?: number;
   slamY?: number;
