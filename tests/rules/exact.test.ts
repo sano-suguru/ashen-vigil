@@ -65,6 +65,20 @@ describe('円の中の土地の種類', () => {
 });
 
 describe('四角の中だけの距離変換', () => {
+  test('縦横の端・同距離・水のない列を含め、全ての水のマスから測った最短の二乗距離と一致する', () => {
+    const rng = new Rng(41);
+    for (const [w, h] of [[1, 1], [1, 9], [13, 1], [12, 7]]) {
+      for (const rate of [0, 0.1, 0.5, 1]) {
+        const f = Float64Array.from({ length: w * h }, () => rng.chance(rate) ? 0 : 1e9);
+        const water = Array.from(f.keys()).filter((i) => !f[i]);
+        const expected = f.map((d, i) => Math.min(d, ...water.map((j) =>
+          (i % w - j % w) ** 2 + (Math.floor(i / w) - Math.floor(j / w)) ** 2)));
+        edt2d(f, w, h);
+        expect(f).toEqual(expected);
+      }
+    }
+  });
+
   test('四角の外に 0 がなく、四角の中の値が外の値より遠くない時、世界全体で変換した四角の中の値と同じ', () => {
     const W = 120, H = 80, x0 = 20, y0 = 10, x1 = 90, y1 = 60;
     const rng = new Rng(9);
