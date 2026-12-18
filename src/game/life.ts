@@ -2,7 +2,7 @@
 //   - 主人公の近く（DETAIL_NEAR）の集落は、住民一人ずつ歩いて暮らす（residents.ts）。
 //   - 遠く（DETAIL_FAR より遠い）の集落は、住民の位置を止め、仕事の量・食べる量・建てる早さ・夜襲の被害を数字で進める。
 //     住民の名前・家族・記録はそのまま残るので、近づけばまた一人ずつ動き出す。
-import { abstractClear, remnantsOf } from './fallen';
+import { abstractClear, remnantsOf, clearable, stoneShort } from './fallen';
 import { capOf } from './downed';
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
@@ -195,7 +195,8 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   // 落ちた町の跡が残る間は、採集に出る者は採集の代わりに跡を片付ける（一人ずつ動く時も、採集より先に片付ける。§55）。
-  const clearing = remnantsOf(g, s).length ? gatherers : 0;
+  const short = stoneShort(g, s);
+  const clearing = remnantsOf(g, s).some((b) => clearable(g, s, b, short)) ? gatherers : 0;
   for (let i = 0; i < gatherers - clearing; i++) {
     // 沼のそばの集落は薬草も摘む。
     if (s.stock.herb < 8 && i === 0 && (s.biome === B_SWAMP || s.kind === 'stilt')) s.stock.herb += 0.004 * dt * workMul(g, s, 'herb');

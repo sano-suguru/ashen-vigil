@@ -1,17 +1,19 @@
 // 落ちた町から始める（設計書 §55「落ちた町から始める時」）：跡の置き場・昨夜倒れた人の亡骸・片付け・保存。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
-import { remnantsOf, FALL_NIGHT_CAUSE } from '../../src/game/fallen';
+import { remnantsOf, FALL_NIGHT_CAUSE, layWall, clearable, stoneShort, onDawn as fallenDawn } from '../../src/game/fallen';
+import * as Residents from '../../src/game/residents';
+import { lightAt, behindWall, nextLightFrame } from '../../src/game/light';
 import { BUILD_DEFS, isRemnant } from '../../src/game/buildings';
 import { findTarget, promptText } from '../../src/interact';
-import { ringR } from '../../src/game/ring';
-import { FIELD_R } from '../../src/game/constants';
-import type { Building } from '../../src/game/types';
+import { ringR, ringLv, rimR, wallLv, isGateSeg } from '../../src/game/ring';
+import { FIELD_R, RING_RADII } from '../../src/game/constants';
+import type { Building, Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import * as Life from '../../src/game/life';
 import * as Village from '../../src/game/village';
 import { pastPlan, buildingsAt } from '../../src/game/past';
-import { newGame, reload, run, teleport, toDay, workOff, overlappingBuildings } from '../helpers/game';
+import { newGame, reload, run, teleport, toDay, workOff, overlappingBuildings, jumpToDusk } from '../helpers/game';
 
 /** 跡の戸口に主人公を立たせる。 */
 function standAt(g: Game, b: Building): void {
@@ -20,12 +22,18 @@ function standAt(g: Game, b: Building): void {
 }
 
 describe('落ちた町の跡', () => {
-  test('始まりの集落の柵の輪の外、田畑の内にだけ、焼けた家・壁の残り・荷車・家畜が置かれ、ほかの建物に重ならない', () => {
+  test('始まりの集落の柵の輪の外、田畑の内にだけ、焼けた家・荷車・家畜が置かれ、壁の残りは最初の輪の線の上に立ち、ほかの建物に重ならない', () => {
     const g = newGame(), s0 = g.settlements[0];
     const rs = remnantsOf(g, s0);
     expect(rs.filter((b) => b.type === 'burnthouse').length).toBeGreaterThanOrEqual(3);
-    expect(rs.some((b) => b.type === 'wallstub')).toBe(true);
-    for (const b of rs) {
+    const ws = rs.filter((b) => b.type === 'wallstub');
+    expect(ws.length).toBeGreaterThan(0);
+    for (const b of ws) {
+      expect(b.ring).not.toBeNull();
+      expect(wallLv(b, s0)).toBe(0);
+      expect(Math.hypot(b.x - s0.x, b.y - s0.y)).toBeCloseTo(RING_RADII[0], 0);
+    }
+    for (const b of rs.filter((o) => o.type !== 'wallstub')) {
       const d = Math.hypot(b.x - s0.x, b.y - s0.y);
       expect(d).toBeGreaterThan(ringR(s0));
       expect(d).toBeLessThan(FIELD_R);
@@ -156,3 +164,101 @@ describe('落ちた町の跡', () => {
   });
 });
 
+/** 輪を残らず建て終える（柵を立てる区画がなくなるまで）。 */
+function buildRing(g: Game, s: Settlement): void {
+  for (let b = Village.plan(g, s, 'palisade'); b; b = Village.plan(g, s, 'palisade')) b.progress = 1;
+}
+const stubs = (g: Game, s: Settlement) => g.bOf(s).filter((b) => b.type === 'wallstub');
+
+describe('古い壁に寄り添う村（設計書 §55）', () => {
+  test('壁の残りの区画には柵を立てず、輪が閉じたかに壁を数える。屍者は壁を越えられない', () => {
+    const g = newGame(), s = g.home;
+    const ws = stubs(g, s);
+    buildRing(g, s);
+    const fence = g.bOf(s).filter((b) => (b.type === 'palisade' || b.type === 'palisade_gate') && b.ring != null);
+    for (const w of ws) expect(fence.map((b) => b.ring)).not.toContain(w.ring);
+    expect(Village.ringComplete(g, s)).toBe(true);
+    // 石壁に建て替える区画にも数えない（もう石の線）。
+    expect(Village.ringComplete(g, s, true)).toBe(false);
+    Village.rebuildNav(g);
+    expect(g.world.navOwner.some((id) => id === ws[0].id)).toBe(true);
+  });
+
+  test('破れ目が門の向きなら、破れ目に門が立つ', () => {
+    const g = newGame(), s = g.home;
+    for (const b of stubs(g, s)) g.removeBuilding(b);
+    layWall(g, s, s.gates[0].angle + 0.2);
+    const ws = stubs(g, s);
+    expect(ws.length).toBeGreaterThan(0);
+    for (const w of ws) expect(isGateSeg(s, w.ring!, 0)).toBe(false);
+    expect(ws.some((w) => Math.abs(w.ring! - s.gates[0].ring) === 1)).toBe(true);
+  });
+
+  test('手狭になって囲い足す時は、壁の側の線を動かさず、もう一つの門の側へ囲い足す', () => {
+    const g = newGame(), s = g.home;
+    for (const b of stubs(g, s)) g.removeBuilding(b);
+    layWall(g, s, s.gates[0].angle);
+    const ws = stubs(g, s);
+    buildRing(g, s);
+    for (const b of g.bOf(s).filter((o) => o.type === 'farm')) g.removeBuilding(b);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBe(1);
+    expect(rimR(s, s.gates[0].angle, 1)).toBe(ringR(s));
+    expect(rimR(s, s.gates[1].angle, 1)).toBeGreaterThan(ringR(s));
+    buildRing(g, s);
+    Village.growRing(g, s);
+    expect(ringLv(s)).toBe(1);
+    for (const w of ws) { expect(g.building(w.id)).toBeDefined(); expect(wallLv(w, s)).toBe(1); }
+    expect(Village.ringComplete(g, s)).toBe(true);
+  });
+
+  test('住民は、資材を待つ建てかけの物に石が足りない時だけ壁を崩す', () => {
+    const g = newGame(), s = g.home;
+    const w = stubs(g, s)[0];
+    s.stock.stone = 0;
+    for (const b of g.bOf(s).filter((o) => o.progress < 1)) g.removeBuilding(b);
+    expect(stoneShort(g, s)).toBe(false);
+    expect(clearable(g, s, w)).toBe(false);
+    expect(clearable(g, s, remnantsOf(g, s).find((b) => b.type === 'burnthouse')!)).toBe(true);
+    expect(Village.plan(g, s, 'storehouse')).not.toBeNull();
+    expect(stoneShort(g, s)).toBe(true);
+    expect(clearable(g, s, w)).toBe(true);
+  });
+
+  test('傷んだ壁は石で直し、崩れ切った壁は直さず夜明けに取り払われ、その区画に柵が立つ', () => {
+    const g = newGame(), s = g.home;
+    const w = stubs(g, s)[0];
+    w.hp = w.maxHp / 2;
+    s.stock.stone = 10; s.stock.wood = 0;
+    const cost = Village.repairCost(w);
+    expect(Residents.payFor(g, s, w, null)).toBe(true);
+    expect(s.stock.stone).toBe(10 - cost);
+    expect(Village.damageBuilding(g, w, w.maxHp)).toBe(true);
+    expect(w.broken).toBe(true);
+    Village.rebuildNav(g);
+    expect(g.world.navOwner.some((id) => id === w.id)).toBe(false);
+    expect(Village.chooseConstruction(g, s)).not.toBe(w);
+    fallenDawn(g);
+    expect(g.building(w.id)).toBeUndefined();
+    buildRing(g, s);
+    expect(g.bOf(s).some((b) => b.type === 'palisade' && b.ring === w.ring && wallLv(b, s) === 0)).toBe(true);
+  });
+
+  test('壁の向こうへは篝火の明かりが届かず、見通せない（柵は遮らない）', () => {
+    const g = newGame(), s = g.home;
+    const w = stubs(g, s)[0];
+    teleport(g, w.x, w.y);
+    jumpToDusk(g);
+    // 壁の真ん中から村の内へ寄った所に篝火を置き、壁を挟んだ外の明るさを見る。
+    const ox = (w.x - s.x) / Math.hypot(w.x - s.x, w.y - s.y), oy = (w.y - s.y) / Math.hypot(w.x - s.x, w.y - s.y);
+    g.addBuilding(s, 'brazier', w.x - ox * 30, w.y - oy * 30, 0, true);
+    const out = { x: w.x + ox * 30, y: w.y + oy * 30 };
+    nextLightFrame(g, true);
+    expect(behindWall(g, w.x - ox * 30, w.y - oy * 30, out.x, out.y)).toBe(true);
+    expect(lightAt(g, out.x, out.y, true)).toBe(0);
+    w.broken = true;
+    nextLightFrame(g, true);
+    expect(lightAt(g, out.x, out.y, true)).toBeGreaterThan(0);
+  });
+});

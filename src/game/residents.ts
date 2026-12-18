@@ -15,8 +15,8 @@ import * as Gate from './gate';
 import * as Holy from './holy';
 import * as Brawl from './brawl';
 import { BUILD_DEFS, isStanding, isRemnant, isWall as isWall_, isGate as isGate_ } from './buildings';
-import { clearStep, CLEAR_TAKE } from './fallen';
-import { chooseConstruction, repairCost } from './village';
+import { clearStep, clearable, stoneShort, CLEAR_TAKE } from './fallen';
+import { chooseConstruction, repairCost, repairRes } from './village';
 import { chapelOf, inRing as inRing_ } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
@@ -1381,8 +1381,9 @@ function clearTask(g: Game, r: Resident): boolean {
   const taken = new Map<number, number>();
   for (const o of g.rOf(home)) if (o !== r && o.task?.kind === 'clear' && o.task.phase !== 2) taken.set(o.task.targetId, (taken.get(o.task.targetId) ?? 0) + 1);
   let best: Building | null = null, bd = Infinity;
+  const short = stoneShort(g, home);
   for (const b of g.bOf(home)) {
-    if (!isRemnant(b.type) || (taken.get(b.id) ?? 0) >= CLEAR_HANDS || (clearGaveUp.get(b) ?? -Infinity) > nowOf(g)) continue;
+    if (!clearable(g, home, b, short) || (taken.get(b.id) ?? 0) >= CLEAR_HANDS || (clearGaveUp.get(b) ?? -Infinity) > nowOf(g)) continue;
     const d = dist(b.doorX, b.doorY, r.x, r.y);
     if (d < bd && standCell(g.world, b.doorX, b.doorY) >= 0) { bd = d; best = b; }
   }
@@ -1863,7 +1864,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (b.upgrade && b.progress >= 1 && !b.broken) { runUpgrade(g, r, b, dt); return; }
       const repairing = b.progress >= 1;
       // 直しの木材は、着いてから払う（着けずに諦めて選び直すたびに払わないように。§31）。
-      const short = repairing && t.phase === 0 ? !t.paid && (b.broken || b.hp < b.maxHp) && home.stock.wood < repairCost(b) : !payFor(g, home, b, t);
+      const short = repairing && t.phase === 0 ? !t.paid && (b.broken || b.hp < b.maxHp) && home.stock[repairRes(b)] < repairCost(b) : !payFor(g, home, b, t);
       if (short) { r.task = null; idleFor(g, r); return; }
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
@@ -2092,9 +2093,9 @@ export function payFor(_g: Game, s: Settlement, b: Building, t: { paid?: boolean
   if (t?.paid) return true;
   if (b.progress >= 1) {
     if (b.broken || b.hp < b.maxHp) {
-      const c = repairCost(b);
-      if (s.stock.wood < c) return false;
-      s.stock.wood -= c;
+      const c = repairCost(b), res = repairRes(b);
+      if (s.stock[res] < c) return false;
+      s.stock[res] -= c;
     }
   } else if (!b.supplied) {
     const cost = BUILD_DEFS[b.type].cost;

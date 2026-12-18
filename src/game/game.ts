@@ -26,6 +26,7 @@ import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import * as Village from './village';
+import * as Fallen from './fallen';
 import * as Residents from './residents';
 import * as Growth from './growth';
 import * as BodySys from './body';
@@ -129,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 99;
+export const SAVE_VERSION = 100;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -1125,6 +1126,7 @@ export class Game {
     Npc.haulIron(this);
     tm?.mark('夜明け：騎士');
     Village.onDawn(this);
+    Fallen.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
     Sortie.onDawn(this);

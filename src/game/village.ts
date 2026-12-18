@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import * as Hedge from './hedge';
-import type { Building, BuildingType } from './types';
+import type { Building, BuildingType, Resource } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isLine as isLine_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_, DOOR_OUT as DOOR_OUT_, bodyRect, isRemnant } from './buildings';
 import { clearAll } from './fallen';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
@@ -139,7 +139,7 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
   for (const b of g.bOf(s)) {
     const i = at(b);
     if (i == null || i >= n || done[i] || b.progress < 1) continue;
-    if (stone && b.type !== 'stonewall' && b.type !== 'stonewall_gate') continue;
+    if (stone && !stoneLine(b.type)) continue;
     done[i] = 1;
     if (--left === 0) return true;
   }
@@ -153,11 +153,16 @@ export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(
 function wallIndex(s: Settlement, lv: number): (b: Building) => number | null {
   const shared = lv === s.ringGrow ? reverse(sharedSegs(s, ringLv(s), lv)) : null;
   return (b) => {
-    if (b.ring == null || !isWall(b.type)) return null;
+    if (b.ring == null || !(isWall(b.type) || (b.type === 'wallstub' && !b.broken))) return null;
     const blv = wallLv(b, s);
     if (blv === lv) return b.ring;
     return shared && blv === ringLv(s) ? shared.get(b.ring) ?? null : null;
   };
+}
+
+/** 石の線か（石壁と、町の壁の残り。石壁に建て替えない）。 */
+function stoneLine(t: BuildingType): boolean {
+  return t === 'stonewall' || t === 'stonewall_gate' || t === 'wallstub';
 }
 
 /** 対応を逆向きに（from の番号 → to の番号）。 */
@@ -603,7 +608,7 @@ function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   for (const b of g.bOf(st)) {
     const i = at(b);
     if (i == null || i >= n) continue;
-    if (!stone || b.type === 'stonewall' || b.type === 'stonewall_gate') filled[i] = 1;
+    if (!stone || stoneLine(b.type)) filled[i] = 1;
   }
   const open: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -950,9 +955,10 @@ export function growRing(g: Game, s: Settlement): void {
     const keep = reverse(sharedSegs(s, lv, next));
     const annex = lineOf(s, next).filter((_, i) => ![...keep.values()].includes(i));
     for (const b of g.bOf(s)) {
-      if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
+      if (!(isWall(b.type) || b.type === 'wallstub') || b.ring == null || wallLv(b, s) !== lv) continue;
       const to = keep.get(b.ring);
       if (to != null) { b.ringLv = next; b.ring = to; continue; }
+      if (b.type === 'wallstub') { clearAll(g, s, b); continue; }
       const c = BUILD_DEFS[b.type].cost;
       if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
       g.removeBuilding(b);
@@ -978,8 +984,10 @@ export function growRing(g: Game, s: Settlement): void {
     const next = s.ringRadii.length - 1;
     markOpenSegs(g, s, next);
     const keep = sharedSegs(s, lv, next);
-    // 門の区画には柵を立てない所がない（門の立たない側ができない）。
-    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next));
+    // 門の区画には柵を立てない所がない（門の立たない側ができない）。町の壁の残りの区画は動かさない（壁を背にしたまま。§55）。
+    const kept = new Set(keep.values());
+    let ok = !s.openSegs![next]?.some((i) => isGateSeg(s, i, next))
+      && !g.bOf(s).some((b) => b.type === 'wallstub' && !b.broken && b.ring != null && wallLv(b, s) === lv && !kept.has(b.ring));
     for (let i = 0; i < ringSegs(s, next) && ok; i++) {
       if (keep.has(i) || isOpenSeg(s, i, next)) continue; // 今の柵の立つ所は、もう確かめてある。深い水・崖の上には立てない
       const p = g.ringPos(s, i, next);
@@ -1029,7 +1037,7 @@ function markLineFarms(g: Game, s: Settlement): void {
   let marked = 0;
   // 新しい柵の線にかかる落ちた町の跡は、焼け残りを蔵へ移して取り払う（§55。片付け切っていなくても柵を通す）。
   for (const b of g.bOf(s)) {
-    if (!isRemnant(b.type)) continue;
+    if (!isRemnant(b.type) || (b.type === 'wallstub' && b.ring != null)) continue; // 輪の線の上の町の壁は、線の一部
     let on = false;
     for (let i = 0; i < ringSegs(s, lv) && !on; i++) on = farmOnSeg(g, s, b, i, lv);
     if (on) clearAll(g, s, b);
@@ -1237,7 +1245,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
+    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000 && !(b.broken && b.type === 'wallstub'))
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
   // 付け柵は、岸だけが凍る数日のうちに立て切らないと間に合わないので、建てかけ・資材待ちの物より先に（設計書 §55）。
@@ -1325,14 +1333,19 @@ function repairUrgency(b: Building): number {
   let u = 1 - b.hp / b.maxHp;
   if (b.broken) u += 1;
   if (b.type === 'chapel') u += 1.5;
-  if (isWall(b.type)) u += 0.5;
+  if (isWall(b.type) || b.type === 'wallstub') u += 0.5;
   return u;
 }
 
-/** 修理に要る木材。 */
+/** 修理に払う資材（町の壁の残りは石で直す。ほかは木材）。 */
+export function repairRes(b: Building): Resource {
+  return b.type === 'wallstub' ? 'stone' : 'wood';
+}
+
+/** 修理に要る資材の数（repairRes）。 */
 export function repairCost(b: Building): number {
   const def = BUILD_DEFS[b.type];
-  const full = (def.cost.wood ?? 0) + (def.cost.stone ?? 0);
+  const full = (def.cost.wood ?? 0) + (def.cost.stone ?? 0) + (def.salvage?.stone ?? 0);
   return Math.max(1, Math.ceil(full * (1 - b.hp / b.maxHp) * 0.5));
 }
 
@@ -1470,7 +1483,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     return true;
   }
   // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。
-  if (g.night && isWall(b.type)) (onStruck_ ??= Watch.onStruck)(g, b);
+  if (g.night && (isWall(b.type) || b.type === 'wallstub')) (onStruck_ ??= Watch.onStruck)(g, b);
   return false;
 }
 

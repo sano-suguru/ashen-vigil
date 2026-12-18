@@ -28,7 +28,7 @@ export interface BuildDef {
 const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   burnthouse: { name: '焼け落ちた家', model: 'burnthouse', maxHp: 9999, cost: {}, work: 40, salvage: { wood: 6, stone: 6 }, desc: '昨夜の火で焼け落ちた家。片付ければ、焼け残った木と石が拾える。' },
   wreckcart: { name: '焼けた荷車', model: 'wreckcart', maxHp: 9999, cost: {}, work: 15, salvage: { wood: 3 }, desc: '逃げる途中で倒れ、火が移った荷車。' },
-  wallstub: { name: '町の壁の残り', model: 'wallstub', maxHp: 9999, cost: {}, work: 45, salvage: { stone: 8 }, desc: '町が持ちこたえていた頃の石壁の一片。崩せば石が取れる。' },
+  wallstub: { name: '町の壁の残り', model: 'wallstub', maxHp: 520, cost: {}, work: 45, salvage: { stone: 8 }, desc: '町が持ちこたえていた頃の石壁の一片。背にすれば柵が要らない。崩せば石が取れるが、二度と積めない。' },
   deadstock: { name: '死んだ家畜', model: 'deadstock', maxHp: 9999, cost: {}, work: 10, salvage: {}, desc: '逃げ遅れた牛や羊。放っておけば鴉が集まる。' },
   chapel: { name: '聖堂', model: 'chapel', maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が誓いを立てる場所。司祭が傷を癒し、亡骸を弔う。' },
   house: { name: '家', model: 'house', maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
@@ -158,7 +158,7 @@ export function isWall(t: BuildingType): boolean {
 
 /** 歩行グリッドで線分として塞ぐ建物か（柵・石壁・門と、家ごとの垣。設計書 §55）。垣は村の囲いではないので isWall に入れない。 */
 export function isLine(t: BuildingType): boolean {
-  return isWall(t) || t === 'hedge';
+  return isWall(t) || t === 'hedge' || t === 'wallstub';
 }
 
 /** 落ちた町の跡か（片付けると消え、木と石が出る。設計書 §55）。 */

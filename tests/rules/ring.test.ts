@@ -49,6 +49,7 @@ function nextLinePos(g: Game, s: Settlement, j: number): { x: number; y: number;
 describe('柵の輪', () => {
   test('プレイヤーの集落は最も小さい輪から始まり、柵はその輪の上に立つ', () => {
     const g = newGame();
+    clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
     const s = g.home;
     expect(ringLv(s)).toBe(0);
     buildRing(g, s);
@@ -62,6 +63,7 @@ describe('柵の輪', () => {
 
   test('輪が閉じていて手狭なら、門の外に区画を囲い足し、閉じたら内に入った古い柵だけを取り払って資材の半分が戻る（設計書 §55）', () => {
     const g = newGame();
+    clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
     const s = g.home;
     buildRing(g, s);
     // 新しい柵の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下のテストで）。
@@ -205,6 +207,7 @@ describe('柵の輪', () => {
 
   test('冬に入ったら、柵の線にかかる畑は刈り入れを待たずに取り払う。荒らされた畑はすぐ片づける', () => {
     const g = newGame();
+    clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
     const s = g.home;
     buildRing(g, s);
     const p = nextLinePos(g, s, 0), q = nextLinePos(g, s, 3);
@@ -241,6 +244,7 @@ describe('柵の輪', () => {
 describe('水と崖の側の柵（設計書 §55）', () => {
   test('柵を立てない区画（深い水・崖の上）には柵を計画せず、輪が閉じたかと石壁の数はその区画を除いて見る', () => {
     const g = newGame();
+    clearFallen(g); // 町の壁の残りは柵の線の一部になる（fallen.test.ts）
     const s = g.home;
     const n = ringSegs(s);
     s.openSegs = [[3, 4, 5]];
