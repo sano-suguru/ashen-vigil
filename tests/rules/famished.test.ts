@@ -125,7 +125,7 @@ describe('飢えの獣', () => {
     expect(M.miasma(g, s)).toBe(m);
     expect(g.siteState[s.id].fed).toBe(1);
     expect(u.power).toBeCloseTo(power * (1 + FAMISHED.fedDmg));
-    // 保存して読み直し、次に起きた獣も食べた分だけ強い。
+    // セーブして読み込み直し、次に起きた獣も食べた分だけ強い。
     const g2 = reload(g);
     g2.undead = [];
     g2.siteState[s.id].lordDownDay = -1;

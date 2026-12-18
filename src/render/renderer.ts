@@ -3947,7 +3947,7 @@ export class Renderer {
       const z = lifted ? PYRE_BED_Z * sc : 0;
       if (gone >= 1) return;
       // 骸は暗い地面に沈むので、淡い灰の縁取りで形を見せる（狙いの金の縁とは色を分ける）。
-      const ssc = famishedSite(g) === s || plagueSite(g) === s ? 1 : sc; // 獣と塊の骸は模型ごと大きい（引き伸ばすと画素がほかより粗くなる）
+      const ssc = famishedSite(g) === s || plagueSite(g) === s ? 1 : sc; // 獣と塊の骸はモデルごと大きい（引き伸ばすとピクセルがほかより粗くなる）
       this.drawRim(sp, rm.x, rm.y, z, z, ssc, 0.55 * (1 - gone), 'rgb(150,142,126)');
       this.drawSprite(sp, rm.x, rm.y, z, 1 - gone, false, ssc);
     } });
@@ -4462,7 +4462,7 @@ export class Renderer {
     const fed = famished && u.leash != null ? this.game?.siteState[u.leash]?.fed ?? 0 : 0;
     let sp: Sprite = plague ? plagueFigure(st, fpose, frame) : famished ? famishedFigure(st, fpose, frame, fed) : rr && u.kind !== 'deadknight' ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant, u.gear);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
-    const scale = famished ? 1 : boss?.scale ?? 1; // 飢えの獣は模型ごと大きく作る（引き伸ばすと画素がほかより粗くなる）
+    const scale = famished ? 1 : boss?.scale ?? 1; // 飢えの獣はモデルごと大きく作る（引き伸ばすとピクセルがほかより粗くなる）
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。

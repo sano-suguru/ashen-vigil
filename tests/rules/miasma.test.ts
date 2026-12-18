@@ -74,7 +74,7 @@ describe('はじめの穢れ', () => {
       const it = g.world.sceneItems[r.starved!.scene];
       expect([r.x, r.y, r.starved!.rot, r.site]).toEqual([it.x, it.y, it.rot, it.site]);
     }
-    // 保存しても残り、弔うと消えてその場所の穢れが下がる。
+    // セーブしても残り、弔うと消えてその場所の穢れが下がる。
     const g2 = reload(g);
     const r = g2.remains.find((o) => o.starved)!;
     expect(M.boneName(g2, r)).toBe('飢えて力尽きた者の骸');

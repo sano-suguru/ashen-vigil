@@ -316,7 +316,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     const [tc, t] = tint, tr = (tc >> 16) & 255, tg = (tc >> 8) & 255, tb = tc & 255, keep = tint[2] === true;
     for (let i = 0; i < col.length; i++) {
       const v = col[i];
-      if (!v || (keep && v === ol) || v >>> 24 === GLOW_ALPHA) continue; // 光る画素（目・火）は寄せない（暗い色に寄せると光が鈍る）
+      if (!v || (keep && v === ol) || v >>> 24 === GLOW_ALPHA) continue; // 光るピクセル（目・火）は寄せない（暗い色に寄せると光が鈍る）
       const r = v & 255, g2 = (v >> 8) & 255, b2 = (v >> 16) & 255;
       col[i] = ((v & 0xff000000) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }

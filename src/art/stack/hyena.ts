@@ -238,7 +238,7 @@ function build(g: Rig, fed: number, r: number): Model {
     }
   }
   m.cap(Part.Head, add(hc, [-2.6, 1.6, 2.0]), add(hc, [2.6, 1.6, 2.0]), 0.8, MANE); // 目の上に張り出した暗い眉の骨
-  // 白く濁って光る目（一画素だと暗い所で見失うので、小さな玉にする）。
+  // 白く濁って光る目（1 ピクセルだと暗い所で見失うので、小さな玉にする）。
   for (const k of [-1, 1]) m.ell(Part.Head, add(hc, [k * 2.9, 2.7, 1.2]), 0.6, 0.6, 0.5, EYE);
   m.cap(Part.Head, add(hc, [-1.9, -1.2, 2.4]), add(hc, [-2.6, -2.8, 6.0]), 0.9, MANE); // 尖って立ち、少し後ろへ反った耳（頭の輪郭で、猪や熊と見分ける）
   m.cap(Part.Head, add(hc, [-2.6, -2.8, 6.0]), add(hc, [-2.8, -3.4, 6.8]), 0.5, MANE);

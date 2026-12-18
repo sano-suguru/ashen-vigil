@@ -930,7 +930,7 @@ export class Game {
     this.shake = Math.max(this.shake, amount);
   }
 
-  /** 疫病の塊の山が最後に呻いた、呻く間の番号（同じ間に二度呻かない。保存しない）。 */
+  /** 疫病の塊の山が最後に呻いた、呻く間の番号（同じ間に二度呻かない。セーブしない）。 */
   heapGroan = -1;
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {

@@ -118,7 +118,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
  * orbit は獲物のまわりを回る間合い、near・far は飛びかかる間合い、crouch は身を沈める予兆、leap・leapSpeed は跳ぶ秒と速さ、bite は当たる間、
  * land は着地して動けない秒（打ち込める隙）、pounceCd は次に飛びかかるまで、pin は押し倒している長さの上限、biteEvery・biteMul は首を噛む間と一撃の倍率、
  * pinAt は押し倒した者から体の中ほどまでの間、kick は蹴りとばすスタミナ、kicked は蹴られてよろめく秒、chain・chainWind・chainCd は鎖の届く間・予兆・次に振れるまで、chainMul は鎖の一撃の倍率、
- * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合（腹が垂れる姿は模型が持つ）。
+ * eatAt は退いて食べる体力の割合、eat は食べる秒、reach は食べる時に骸から体の中ほどまでの間（頭が骸に届く）、fedDmg は一つ食べるごとに一撃が重くなる割合（腹が垂れる姿はモデルが持つ）。
  */
 export const FAMISHED = {
   hp: 1.1, speed: 1.7, see: 280, orbit: 92, near: 54, far: 140, crouch: 0.55, leap: 0.5, leapSpeed: 240, bite: 24, land: 0.9, pounceCd: 1.4,
@@ -129,7 +129,7 @@ export const FAMISHED = {
 /**
  * 疫病の塊（主の系統。設計書 §51）。hp・speed は黒鉄の騎士に掛ける倍率。grab は腹から伸ばす腕の届く間、grabWind は膨らむ予兆、grabMul は一撃の倍率、
  * pull は掴んで引き寄せる間、slamNear・slamFar はのしかかる間合い、slamWind は落ちる影の予兆、slamR はのしかかって潰す輪、slamMul は一撃の倍率、
- * land はのしかかった後に崩れて起き上がるまでの秒（打ち込める隙）、slamCd は次にのしかかるまで、infect は受けても打たれても感染するくじ、
+ * land はのしかかった後に崩れて起き上がるまでの秒（打ち込める隙）、slamCd は次にのしかかるまで、infect は受けても打たれても感染する確率、
  * spawnFirst・spawnEvery・spawnMax は膨れ屍を生むまでの秒と、一度に連れる数、gasCd は斬られて瘴気が漏れてから次に漏れるまで、torch は松明の一撃の倍率。
  */
 export const PLAGUE = {

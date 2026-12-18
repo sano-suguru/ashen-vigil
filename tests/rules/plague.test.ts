@@ -24,7 +24,7 @@ function face(g: Game, u: Undead, d: number): void {
   g.undead = g.undead.filter((o) => o === u || o.leash !== u.leash);
 }
 
-/** くじの確率を一時的に変えて試す（モジュールの値なので、終わりに戻す）。 */
+/** 確率を一時的に変えて試す（モジュールの値なので、終わりに戻す）。 */
 function withInfect<T>(v: number, f: () => T): T {
   const was = PLAGUE.infect;
   PLAGUE.infect = v;

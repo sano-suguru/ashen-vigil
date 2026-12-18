@@ -379,7 +379,7 @@ export function shroud(l: Look, r = 1, eyes = false): Model {
     let si = 0, sj = 0, n = 0, top = 0;
     for (let k = 0; k < c.h; k++) for (let j = 0; j < c.d; j++) for (let i = 0; i < c.w; i++) if (c.part[c.idx(i, j, k)] === Part.Head && c.mat[c.idx(i, j, k)]) { si += i; sj += j; n++; top = Math.max(top, k); }
     if (n) {
-      // 目は一つ 2×2 の大きさにする（1 画素だと、夜の画面で見えなかった）。
+      // 目は一つ 2×2 の大きさにする（1 ピクセルだと、夜の画面で見えなかった）。
       const ci = Math.round(si / n), cj = Math.round(sj / n), gap = Math.max(2, Math.round(2 * r));
       for (const di of [-gap, gap - 1]) {
         for (const [ei, ej] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {

@@ -404,8 +404,8 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
 }
 
 /**
- * 飢えの獣の模型の細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、絵を引き伸ばすと画素がほかの人物より粗くなるので、
- * 模型を細かく作って、画素の大きさはほかと揃えたまま大きくする。
+ * 飢えの獣のモデルの細かさ（ほかの敵の 2.25 倍）。主はほかの敵よりひときわ大きく見せるが、スプライトを引き伸ばすとピクセルがほかの人物より粗くなるので、
+ * モデルを細かく作って、ピクセルの大きさはほかと揃えたまま大きくする。
  */
 const FAMISHED_RES = 2.25;
 /** 飢えの獣（主の系統。設計書 §51）。fed は食べた骸の数（腹が重く垂れる。数段で止める）。 */
@@ -415,7 +415,7 @@ export function famishedFigure(step: number, pose: string, frame: number, fed: n
   return figure(name, step, (a) => layers(name, hyena(pose as never, f, fd, FAMISHED_RES), a));
 }
 
-/** 疫病の塊（主の系統。設計書 §51）。飢えの獣と同じく、引き伸ばさずに模型ごと大きく作る。 */
+/** 疫病の塊（主の系統。設計書 §51）。飢えの獣と同じく、引き伸ばさずにモデルごと大きく作る。 */
 export function plagueFigure(step: number, pose: string, frame: number): Sprite {
   const f = wrap(frame, frames(BLOB_POSES, pose));
   const name = `plague:${pose}:${f}`;

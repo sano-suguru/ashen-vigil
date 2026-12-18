@@ -451,7 +451,7 @@ export function placeBones(g: Game): void {
   const near = g.world.sites.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
   if (near) put(near.id, b.x, b.y, b.r * 0.7, 10, b.town, true);
   // 飢えの町の跡で力尽きた骸は、弔える骨にする（飢えの主が食べて肥える物で、先に弔えば主が弱まる。設計書 §51）。
-  // くじは振らない（後ろで作る物の並びを、飢えの町のある世界だけずらさないため）。
+  // 乱数は使わない（後ろで作る物の並びを、飢えの町のある世界だけずらさないため）。
   g.world.sceneItems.forEach((it, i) => {
     const s = g.world.sites[it.site];
     if (it.thing !== 'starved' || !s || s.purified) return;
