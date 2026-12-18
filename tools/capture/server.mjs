@@ -79,7 +79,7 @@ async function execute(command) {
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => {
         void stop();
-        reject(new Error('命令の制限時間を超えたため終了しました。start で再起動し、区間を短くしてください'));
+        reject(new Error('コマンドの制限時間を超えたため終了しました。start で再起動し、区間を短くしてください'));
       }, maxMs);
     });
     return await Promise.race([run(), timeout]);

@@ -71,7 +71,7 @@ def sources(clips):
             if (m['id'] != take or m['kind'] != 'frames' or scene['name'] != shot
                     or scene.get('seed', 12345) != data['seed'] or not m['validation']['ok']
                     or [m['output'][k] for k in ('width', 'height', 'fps')] != [W, H, FPS]):
-                sys.exit(f'{shot} の場面・シード・形式・検証結果が一致しない。')
+                sys.exit(f'{shot} のシーン・シード・形式・検証結果が一致しません。')
             code = code or m['source']
             if code != m['source']:
                 sys.exit('撮影したゲームまたは撮影コードの版が混在している。capture.mjs で撮り直す。')
@@ -105,7 +105,7 @@ def vignette():
 def pixels(path):
     with Image.open(path) as image:
         if image.format != 'PNG' or image.size != (W, H):
-            raise ValueError(f'{path} は {W}×{H} の PNG でない。場面を撮り直す。')
+            raise ValueError(f'{path} は {W}×{H} の PNG ではありません。シーンを撮り直してください。')
         return np.asarray(image.convert('RGB'), dtype=np.float32)
 
 

@@ -35,7 +35,7 @@ export class Timeline {
     this.scene = structuredClone(scene);
     const events: Moment[] = saved?.events ?? [];
     game.onCapture = (event) => {
-      if (events.length >= 50_000) throw new Error('出来事が 5 万件を超えました。探索区間を短くしてください');
+      if (events.length >= 50_000) throw new Error('イベントが 5 万件を超えました。探索区間を短くしてください');
       const tick = this.state?.tick ?? 0;
       const moment: Moment = { ...event, tick, time: tick / HZ, frame: game.frame, day: game.clock.day };
       if (!this.state) moment.setup = true;

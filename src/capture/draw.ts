@@ -62,7 +62,7 @@ export class CaptureDraw {
 
   private render(g: Game, tick: number) {
     const r = this.renderer, { cam, canvas, post: { gl } } = r;
-    if (!r.ground || this.world !== g.world) throw new Error('撮影前に場面を読み込んでください');
+    if (!r.ground || this.world !== g.world) throw new Error('撮影前にシーンを読み込んでください');
     if (gl.isContextLost() || !canvas.width || !canvas.height ||
         gl.drawingBufferWidth !== canvas.width || gl.drawingBufferHeight !== canvas.height) {
       throw new Error('WebGL2 の描画面を確保できません。解像度を下げるか撮影環境を再起動してください');

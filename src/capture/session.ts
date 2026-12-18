@@ -61,7 +61,7 @@ export class Session {
   }
 
   private get current(): Timeline {
-    if (!this.timeline) throw new Error('まだ場面がありません。load holy などで準備してください');
+    if (!this.timeline) throw new Error('シーンが読み込まれていません。load holy などで準備してください');
     if (this.playError) { const error = this.playError; this.playError = undefined; throw error; }
     return this.timeline;
   }
@@ -125,7 +125,7 @@ export class Session {
         this.travel(previous.tick, {});
       } catch (recovery) {
         this.timeline = this.origin = undefined;
-        throw new Error(`${error}。前の場面を復元できませんでした。load で準備し直してください（${recovery}）`);
+        throw new Error(`${error}。前のシーンを復元できませんでした。load で準備し直してください（${recovery}）`);
       }
     }
     throw error;
@@ -281,7 +281,7 @@ export class Session {
 
   seek(tick: number, options: Travel = {}) {
     checkTick(tick);
-    if (options.until && !CAPTURE_EVENTS.includes(options.until)) throw new Error('未知の出来事です。help で一覧を確認してください');
+    if (options.until && !CAPTURE_EVENTS.includes(options.until)) throw new Error('未対応のイベントです。help で一覧を確認してください');
     const previous = { origin: this.origin!, tick: this.current.state.tick, camera: this.camera };
     try { return this.travel(tick, options); }
     catch (error) { return this.recover(error, previous); }

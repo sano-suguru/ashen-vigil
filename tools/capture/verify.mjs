@@ -100,7 +100,7 @@ export function evaluate(take, stats) {
   let frozen = 0;
   if (take.plan && (take.plan.samples.length !== frames.length ||
       frames.some((f, i) => f.index !== i || f.tick !== take.plan.samples[i]))) add(errors, '撮影予定と記録のコマ・時刻が異なります');
-  if (take.expectedDigest && take.digest !== take.expectedDigest) add(errors, '再生結果が元の戦闘と異なります。出来事と撮影条件を確認してください');
+  if (take.expectedDigest && take.digest !== take.expectedDigest) add(errors, '再生結果が元の戦闘と異なります。イベントと撮影条件を確認してください');
   if (!frames.length || frames.length !== stats.length) add(errors, '予定のコマが不足しています');
   for (const [i, f] of frames.entries()) {
     const stat = stats[i], screen = f.hero.screen;

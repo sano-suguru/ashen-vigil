@@ -17,7 +17,7 @@ test('撮影用スナップショットでは地形を共有し、伐採状態�
   localStorage.setItem(SAVE_KEY, 'プレイヤーの保存');
   const u = g.spawnUndead('zombie', g.body.x + 40, g.body.y, -1);
   g.undeadPaths = new WeakMap([[u, { goal: 5, index: 0, path: [6, 5], until: 1 }]]);
-  g.onCapture = () => { throw new Error('前の場面の通知先です'); };
+  g.onCapture = () => { throw new Error('前のシーンの通知先です'); };
   g.timing = { begin() {}, mark() {} };
   const r = g.living[0], b = g.bOf(g.home)[0];
   holdFor(g, r, 10, 20);

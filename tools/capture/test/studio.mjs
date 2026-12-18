@@ -250,7 +250,7 @@ try {
   assert.deepEqual(readFileSync(high.output), readFileSync(one.output), '前に撮った画面効果で同じ静止画が変わる');
   const same = await cli(['still', 'parry', '--time', String(mid.time), '--fresh']);
   assert.equal(same.digest, one.digest);
-  assert.deepEqual(readFileSync(same.output), readFileSync(one.output), '順序・解像度を替えても同じ場面で同じ静止画になる');
+  assert.deepEqual(readFileSync(same.output), readFileSync(one.output), '順序・解像度を替えても同じシーンで同じ静止画になる');
   const again = await cli(['replay', master.id, '--as', 'preview', '--angle', '22.5', '--size', '384x216']);
   assert.equal(again.same, true);
   assert.equal(again.fps, 15);
