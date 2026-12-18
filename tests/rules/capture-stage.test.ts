@@ -6,7 +6,7 @@ import { Timeline } from '../../src/capture/timeline';
 import { sceneChoices } from '../../src/capture/scene';
 import { seasonOf } from '../../src/game/time';
 import { isGate } from '../../src/game/buildings';
-import { passableNow } from '../../src/game/gate';
+import { passableNow, setOpen } from '../../src/game/gate';
 import * as Holy from '../../src/game/holy';
 import { heroAloft } from '../../src/game/watch';
 import { standPoint } from '../../src/game/residents';
@@ -352,6 +352,20 @@ describe('撮影時の配置と所属', () => {
     expect(g.flowDirty).toBe(true);
     advance(t, 12);
     expect(stone.hp).toBe(stone.maxHp - 10);
+  });
+
+  test('リプレイで門の開閉と聖堂の建て替えの進み具合を区別する', () => {
+    const g = newGame(), t = new Timeline(g, { name: '建て替え中の村', duration: 1 });
+    const gate = g.buildings.find(b => isGate(b.type) && !b.broken && b.progress >= 1)!;
+    const chapel = g.buildings.find(b => b.type === 'chapel' && b.tier === 2)!;
+    const initial = t.fingerprint();
+    setOpen(g, gate, !gate.open);
+    expect(t.fingerprint()).not.toEqual(initial);
+    chapel.upgrade = { to: 3, progress: 0.25, supplied: true };
+    const saved = t.save(), before = t.fingerprint();
+    chapel.upgrade.progress += 0.1;
+    expect(t.fingerprint()).not.toEqual(before);
+    expect(Timeline.resume(saved).fingerprint()).toEqual(before);
   });
 
   test('準備の途中で建てた門を続けて壊せる', () => {

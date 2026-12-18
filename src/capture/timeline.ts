@@ -91,7 +91,10 @@ export class Timeline {
       hitStop: g.hitStop, effects: g.fx.map(f => [f.kind, f.x, f.y, f.z, f.t, f.life]),
       heroShots: g.heroShots.map(a => [a.uid, a.rid, a.x, a.y, a.t, a.dmg, a.stone]),
       shots: g.shots.map(a => [a.uid, a.rid, a.t, a.hit, a.dmg]),
-      buildings: g.buildings.map(b => [b.id, b.type, b.hp, b.progress, b.broken, b.left?.wood, b.left?.stone]),
+      buildings: g.buildings.map(b => [
+        b.id, b.type, b.x, b.y, b.hp, b.progress, b.broken, b.open, b.tier,
+        b.upgrade?.to, b.upgrade?.progress, b.upgrade?.supplied, b.left?.wood, b.left?.stone,
+      ]),
       clearWork: g.settlements.map(s => [s.id, s.clearWork]),
       corpses: g.corpses.map(c => [c.id, c.rid, c.sid, c.x, c.y, c.carrier, c.staged, c.work, c.riseDay]),
       events: s.events,
