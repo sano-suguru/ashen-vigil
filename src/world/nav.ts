@@ -46,12 +46,11 @@ class Heap {
     if (n > 0) {
       const lk = k[n], lp = p[n];
       let i = 0;
-      for (;;) {
+      while (i * 2 + 1 < n) {
         const l = i * 2 + 1, r = l + 1;
-        let m = -1, mp = lp;
-        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
-        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
-        if (m < 0) break;
+        // 同点では左の子を選び、親と同じなら動かさない（同じ長さの経路の選択に影響する）。
+        const m = r < n && p[r] < p[l] ? r : l;
+        if (p[m] >= lp) break;
         k[i] = k[m]; p[i] = p[m];
         i = m;
       }
@@ -586,6 +585,9 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
       const nx = cx + DX[d], ny = cy + DY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const nk = nx + ny * W;
+      // 短くならない経路なら、斜めの両脇も含めて通行の判定を省ける。
+      const g = g0 + DC[d];
+      if (st[nk] === cs && g >= gs[nk]) continue;
       let v = nav[nk];
       if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[nk] === allowOwner)) continue;
       // 斜めは角を切らない。
@@ -596,8 +598,6 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
         v = nav[b];
         if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[b] === allowOwner)) continue;
       }
-      const g = g0 + DC[d];
-      if (st[nk] === cs && g >= gs[nk]) continue;
       st[nk] = cs;
       gs[nk] = g;
       cm[nk] = cur;

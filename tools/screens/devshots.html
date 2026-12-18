@@ -381,6 +381,49 @@ if (view === 'stack') {
     text(`${p}${f}`, 40 + i * 175, 340, DIM);
     for (let d = 0; d < 4; d++) put(undeadSprite('werewolf', d, p, f), 90 + i * 175, 540 + d * 220);
   });
+} else if (view === 'famished') {
+  // 飢えの獣（設計書 §51）：騎士・人狼と並べた大きさ（ゲームと同じ倍率）、姿ごとの 4 つの向き、骸を食べて腹が垂れた姿。
+  const z = 4, BIG = 1; // 獣はモデルごと大きいので、ほかと同じ倍率で並べる
+  size(1800, 1500);
+  text('飢えの獣：大きさの比べ（騎士・人狼）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k = 1) => sp.tile.draw(ctx, x - sp.ax * z * k, y - sp.ay * z * k, sp.tile.width * z * k, sp.tile.height * z * k);
+  const beast = (d, p, f, fed = 0) => F.famishedFigure(STEP[d], p, f, fed);
+  put(knightSprite('shield', 0, 'idle', 0), 100, 330);
+  put(undeadSprite('werewolf', 2, 'walk', 0), 230, 330);
+  put(beast(2, 'walk', 0), 560, 330, BIG);
+  put(beast(2, 'walk', 0, 4), 1000, 330, BIG);
+  put(beast(0, 'walk', 0), 1400, 330, BIG);
+  text('騎士・人狼・獣（右向き）・骸を四つ食べた獣・獣（前）', 24, 360);
+  const poses = [['walk', 1], ['attack', 0], ['attack', 1], ['attack', 2], ['guard', 0], ['chain', 0], ['chain', 1], ['stagger', 0], ['down', 0]];
+  const zz = 1.9, putS = (sp, x, y) => sp.tile.draw(ctx, x - sp.ax * zz * BIG, y - sp.ay * zz * BIG, sp.tile.width * zz * BIG, sp.tile.height * zz * BIG);
+  poses.forEach(([p, f], i) => {
+    text(`${p}${f}`, 30 + i * 195, 400, DIM);
+    for (let d = 0; d < 4; d++) putS(beast(d, p, f), 100 + i * 195, 540 + d * 240);
+  });
+} else if (view === 'famished-look') {
+  // 飢えの獣の見た目を詰める時の大写し：騎士と並べた四つの向きと斜め、横から見た姿ごとの形。
+  size(1800, 1200);
+  text('飢えの獣：向き（前・斜め前・横・斜め後ろ・後ろ）と、横から見た姿', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const beast = (step, p, f, fed = 0) => F.famishedFigure(step, p, f, fed);
+  const k1 = 3.4;
+  put(knightSprite('shield', 0, 'idle', 0), 90, 520, k1);
+  [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(beast(st, 'walk', 0), 330 + i * 300, 520, k1); text(n, 300 + i * 300, 545, DIM); });
+  const poses = [['attack', 0, '身を沈める'], ['attack', 1, '跳ぶ'], ['attack', 2, '噛む'], ['guard', 0, '食らう'], ['chain', 1, '鎖'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(beast(4, p, f), 150 + i * 280, 1080, 2.4); text(n, 110 + i * 280, 1105, DIM); });
+} else if (view === 'plague-look') {
+  // 疫病の塊の見た目を詰める時の大写し：騎士・飢えの獣と並べた大きさと向き、横から見た姿ごとの形。
+  size(1800, 1200);
+  text('疫病の塊：向き（前・斜め前・横・斜め後ろ・後ろ）と、姿', 24, 18, GOLD, 2);
+  const put = (sp, x, y, k) => sp.tile.draw(ctx, x - sp.ax * k, y - sp.ay * k, sp.tile.width * k, sp.tile.height * k);
+  const k1 = 3.4;
+  put(knightSprite('shield', 0, 'idle', 0), 90, 520, k1);
+  [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.plagueFigure(st, 'walk', 0), 330 + i * 300, 520, k1); text(n, 300 + i * 300, 545, DIM); });
+  // 起きる前の山の、目の光る包み（向き 0・4・8・12）。
+  [0, 4, 8, 12].forEach((st, i) => put(F.shroudFigure('m', 'adult', st, true), 1180 + i * 150, 760, 3));
+  text('山の包み（目が光る）', 1180, 785, DIM);
+  const poses = [['walk', 2, '這う'], ['attack', 0, '膨らむ'], ['attack', 1, '腕を伸ばす'], ['attack', 2, '伸び上がる'], ['stagger', 0, 'のしかかった後'], ['down', 0, '倒れ']];
+  poses.forEach(([p, f, n], i) => { put(F.plagueFigure(2, p, f), 150 + i * 280, 1080, 2.4); text(n, 110 + i * 280, 1105, DIM); });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

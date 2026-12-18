@@ -9,7 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { lordName } from '../../src/game/expedition';
-import { newGame, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
+import { newGame, reload, run, teleport, toDay, toDawn, slayLord, fencedOf, knightOf, clearFallen } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -62,6 +62,26 @@ describe('はじめの穢れ', () => {
     const g = newGame();
     expect(g.remains.filter((r) => r.rid === -1).length).toBeGreaterThanOrEqual(30);
     for (const o of g.world.sites.filter((s) => s.kind === 'ruin')) expect(M.bonesOf(g, o).length, o.name).toBeGreaterThanOrEqual(4);
+  });
+
+  test('飢えの町の跡で力尽きた骸は、同じ所と向きで弔える骨になり、弔うと穢れが下がる（§51）', () => {
+    const g = newGame();
+    const items = g.world.sceneItems.map((it, i) => ({ it, i })).filter(({ it }) => it.thing === 'starved' && !g.world.sites[it.site].purified);
+    expect(items.length).toBeGreaterThan(0); // このシードには飢えの町がある
+    const starved = g.remains.filter((r) => r.starved);
+    expect(starved.map((r) => r.starved!.scene)).toEqual(items.map(({ i }) => i));
+    for (const r of starved) {
+      const it = g.world.sceneItems[r.starved!.scene];
+      expect([r.x, r.y, r.starved!.rot, r.site]).toEqual([it.x, it.y, it.rot, it.site]);
+    }
+    // セーブしても残り、弔うと消えてその場所の穢れが下がる。
+    const g2 = reload(g);
+    const r = g2.remains.find((o) => o.starved)!;
+    expect(M.boneName(g2, r)).toBe('飢えて力尽きた者の骸');
+    const site = g2.world.sites[r.site!], before = M.miasma(g2, site);
+    M.buryBoneHere(g2, r, null);
+    expect(g2.remains.includes(r)).toBe(false);
+    expect(M.miasma(g2, site)).toBeLessThan(before);
   });
 });
 

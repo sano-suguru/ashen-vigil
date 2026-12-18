@@ -34,15 +34,20 @@ const stairWall = Watch.stairWall;
  * 建物が塞ぐマス（建物ごとにキャッシュする。位置・向き・形が同じならマスも同じなので、作り直すたびに計算し直さない）。
  * cells は塞ぐマス、door は門の戸のマス、stair は石段のマス。
  */
-interface BuildingCells { key: string; cells: number[]; door: number[]; stair: number[] }
+interface BuildingCells {
+  type: BuildingType; x: number; y: number; rot: number; w: number;
+  shape: string | boolean;
+  cells: number[]; door: number[]; stair: number[];
+}
 const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
   const wall = isLine(b.type);
-  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? stairWall(b) : bodyFootKey(b)}`;
+  // 再構築のたびに全ての建物の座標を文字列に変換せず、形と位置を直接比べる。
+  const shape = wall ? stairWall(b) : bodyFootKey(b);
   const had = cellsOf.get(b);
-  if (had && had.key === key) return had;
-  const out: BuildingCells = { key, cells: [], door: [], stair: [] };
+  if (had && had.type === b.type && had.x === b.x && had.y === b.y && had.rot === b.rot && had.w === b.w && had.shape === shape) return had;
+  const out: BuildingCells = { type: b.type, x: b.x, y: b.y, rot: b.rot, w: b.w, shape, cells: [], door: [], stair: [] };
   if (wall) {
     const gate = isGate(b.type);
     // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。

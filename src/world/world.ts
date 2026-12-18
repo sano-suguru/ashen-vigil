@@ -1853,6 +1853,17 @@ export class World {
       });
       return out;
     };
+    // 場面の候補を何度も試す間、資材の山・壺・木箱の位置は変わらない。近い列の物だけ距離を測る。
+    const columnWidth = 64, pileGap = 14, cacheGap = 10, maxGap = Math.max(pileGap, cacheGap);
+    const columns = new Map<number, { x: number; y: number; gap: number }[]>();
+    const add = (x: number, y: number, gap: number) => {
+      const col = Math.floor(x / columnWidth);
+      let items = columns.get(col);
+      if (!items) columns.set(col, (items = []));
+      items.push({ x, y, gap });
+    };
+    for (const p of this.piles) add(p.x, p.y, pileGap);
+    for (const c of this.caches) add(c.x, c.y, cacheGap);
     // 場面の空ける丸の外まで広がる場面の物（建物・黒い水の溜まり・綱を握った骸）。後で置く場面の物も、物の半ばの長さまで離して、これらにかけない。
     const sheds: { x: number; y: number; clear: number }[] = [];
     // street：町の跡の通りと広場（道の色に塗ったマス）にも置く（穢れの元の跡。町が落ちた時、人は通りと広場で力尽きた）。
@@ -1871,8 +1882,11 @@ export class World {
         const d = dist(x, y, p.x, p.y);
         if (p.kind === 'ruin' ? d < 20 : p.r > 0 && d < p.r + 3) return false;
       }
-      if (this.piles.some((p) => Math.abs(p.x - x) < 14 && dist(p.x, p.y, x, y) < 14)) return false;
-      if (this.caches.some((c) => Math.abs(c.x - x) < 10 && dist(c.x, c.y, x, y) < 10)) return false;
+      for (let col = Math.floor((x - maxGap) / columnWidth); col <= Math.floor((x + maxGap) / columnWidth); col++) {
+        const items = columns.get(col);
+        if (!items) continue;
+        for (const p of items) if (Math.abs(p.x - x) < p.gap && dist(p.x, p.y, x, y) < p.gap) return false;
+      }
       if (this.sites.some((s) => Math.abs(s.sourceX - x) < 12 && dist(s.sourceX, s.sourceY, x, y) < 12)) return false;
       return true;
     };
@@ -2037,7 +2051,7 @@ export class World {
           const x = px - Math.sin(it.rot) * off * side, y = py + Math.cos(it.rot) * off * side;
           const near = (o: SceneItem) => { const [cx, cy, dx, dy] = axis(o); return segDist(x, y, cx, cy, dx, dy); };
           if (!free(x, y) || lain.some((o) => near(o) < STARVED_W / 2 + 1) || out.slice(from).some((o) => o.thing !== 'starved' && dist(o.x, o.y, x, y) < (SOLID_SCENE[o.thing] ? solidClear(o.thing) : 3))) continue;
-          out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site });
+          out.push({ thing: 'crow', x, y, rot: Math.atan2(py - y, px - x), scene: it.scene, site: it.site, on: out.indexOf(it) });
         }
       }
       // 後で置く戸口と通りの場面も、建物を空けて置く（場面の空ける丸は穢れの元のまわりだけで、蔵まで届かない）。地面の小物は描く側が空ける。
@@ -2792,11 +2806,11 @@ export class World {
   private genProps(rng: Rng, roads: { x: number; y: number }[][]): void {
     // 道の近さは、粗いマスに道の点を入れて引く。
     const RB = 128, rbW = Math.ceil(WORLD_W / RB), rbH = Math.ceil(WORLD_H / RB);
-    const roadBins: number[][][] = Array.from({ length: rbW * rbH }, () => []);
-    roads.forEach((road, ri) => road.forEach((p, i) => {
+    const roadBins: { a: { x: number; y: number }; b: { x: number; y: number } }[][] = Array.from({ length: rbW * rbH }, () => []);
+    roads.forEach((road) => road.forEach((p, i) => {
       if (i >= road.length - 1) return;
       const bx = clamp(Math.floor(p.x / RB), 0, rbW - 1), by = clamp(Math.floor(p.y / RB), 0, rbH - 1);
-      roadBins[bx + by * rbW].push([ri, i]);
+      roadBins[bx + by * rbW].push({ a: p, b: road[i + 1] });
     }));
     const onRoad = (x: number, y: number, m: number) => {
       const bx = Math.floor(x / RB), by = Math.floor(y / RB);
@@ -2804,8 +2818,7 @@ export class World {
         for (let dx = -1; dx <= 1; dx++) {
           const cx = bx + dx, cy = by + dy;
           if (cx < 0 || cy < 0 || cx >= rbW || cy >= rbH) continue;
-          for (const [ri, i] of roadBins[cx + cy * rbW]) {
-            const a = roads[ri][i], b = roads[ri][i + 1];
+          for (const { a, b } of roadBins[cx + cy * rbW]) {
             // 区間を囲む四角から m より 1 以上離れていれば、近い点の誤差を見込んでも m より遠い（segDist を求めずに済ます）。
             if (x < (a.x < b.x ? a.x : b.x) - m - 1 || x > (a.x > b.x ? a.x : b.x) + m + 1 || y < (a.y < b.y ? a.y : b.y) - m - 1 || y > (a.y > b.y ? a.y : b.y) + m + 1) continue;
             if (segDist(x, y, a.x, a.y, b.x, b.y) < m) return true;
@@ -2813,7 +2826,7 @@ export class World {
         }
       return false;
     };
-    const nearStart = (x: number, y: number, m: number) => this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + m);
+    const nearStart = (x: number, y: number, m: number) => this.starts.some((s) => Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
     const okBase = (x: number, y: number, clear: number) => {
       if (x < 10 || y < 10 || x > WORLD_W - 10 || y > WORLD_H - 10) return false;
       const g = this.groundAt(x, y);
