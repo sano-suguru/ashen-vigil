@@ -7,7 +7,7 @@ import { inRing } from '../../src/game/settlement';
 import { landR } from '../../src/game/ring';
 import * as Wildlife from '../../src/game/wildlife';
 import { N_BLOCK, N_FREE } from '../../src/world/world';
-import { CELL, GRID_W, RING_R } from '../../src/game/constants';
+import { CELL, DETAIL_FAR, GRID_W, RING_R } from '../../src/game/constants';
 
 /** 主人公から縦か横に遠い、歩いている獣を一頭。 */
 function farAnimal(g: Game): Animal {
@@ -113,6 +113,32 @@ describe('獣', () => {
     // 住民の仕事が先に変わらないよう、獣だけを進める。
     for (let i = 0; i < 4; i++) Wildlife.update(g, STEP);
     expect(a.x === x0 && a.y === y0).toBe(false);
+  });
+
+  test('一歩で動かす範囲を越える時も、追われて遠くまで逃げた時も、集落の輪に入らない', () => {
+    const g = newGame();
+    const p = openGround(g);
+    const a = farAnimal(g);
+    g.animals = [a];
+    g.undead = [];
+    a.x = p.x; a.y = p.y; a.vx = 22;
+    const s = g.home;
+    // 今の位置は動かす範囲の端。東へ一歩進むと、その範囲の外にある輪の中に入る。
+    s.x = a.x + landR(s) + 20 + 0.1;
+    s.y = a.y;
+    g.body.x = a.x - (DETAIL_FAR + Wildlife.HUNT_PICK + 300);
+    g.body.y = a.y;
+    Wildlife.update(g, STEP);
+    expect(a.x).toBe(p.x);
+    expect(a.vx).toBe(-22);
+    // 主人公が離れても、狩人が追っている獲物は同じ輪で引き返す。
+    g.body.x -= 500;
+    a.vx = 22;
+    const hunter = g.residents.find((r) => r.alive)!;
+    hunter.task = { kind: 'hunt', phase: 0, t: 0, targetId: a.id, x: a.x, y: a.y };
+    Wildlife.update(g, STEP);
+    expect(a.x).toBe(p.x);
+    expect(a.vx).toBe(-22);
   });
 
   test('遠くで倒れた獲物も、放っておけば朽ちる', () => {
