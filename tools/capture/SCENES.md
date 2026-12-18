@@ -61,7 +61,10 @@ npm run -s capture -- save breach-moment
 npm run -s capture -- compare --angles 8 --frame 0.14
 npm run -s capture -- restore breach-moment
 npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
+npm run -s capture -- find --event death --max-ms 120000
 ```
+
+最後の `find` では、門の試写が終わった後も含めて、シーンの18秒間で死亡が確定する時刻を探します。区間内に見つからなければ、`find --event death --seconds 28` のように探索時間を延ばせます。先に `down` と `rescue` も確認すると、味方に助け起こされた場合と区別できます。
 
 `hurt` は被弾、`down` は主人公が倒れた時点、`death` は死亡が確定した時点のイベントです。住民の場合は `residentDown` と `residentDeath` を使います。倒れた後は助かることもあります。誰が誰を起こしたかは `rescue` の `actor` と `target` で確認できます。
 
