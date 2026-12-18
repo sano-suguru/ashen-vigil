@@ -5,7 +5,7 @@ import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE, FIELD_R, HOLY_LAND } from './constants';
-import { isStanding, isWall, isGate, bodyRect } from './buildings';
+import { isStanding, isWall, isLine, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_, type WorldStart } from '../world/world';
 import { layFallenTown } from './fallen';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
@@ -515,7 +515,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   const before = g.world.piles.length;
   // 瓦礫は崩れた家の脇（壁ぎわ）に寄せる（設計書 §15 の置き場所の決まり 1）。
   const spots: { x: number; y: number }[] = [];
-  for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isWall(o.type) && !isGate(o.type)))) {
+  for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isLine(o.type)))) {
     const r = bodyRect(b), side = rng.chance(0.5) ? 1 : -1;
     spots.push({ x: side > 0 ? r.x1 + 14 : r.x0 - 14, y: (r.y0 + r.y1) / 2 + rng.range(-6, 6) });
   }
@@ -526,7 +526,7 @@ export function fall(g: Game, s: Settlement, captureAbstract?: boolean): void {
   const { food, wood } = s.stock;
   const lean = { pot: food >= wood ? 0.65 : 0.4, food: Math.min(0.8, food / 30), wood: Math.min(0.8, wood / 40), amt: [1, food + wood > 40 ? 3 : 2] as const };
   for (const b of g.bOf(s)) {
-    if (!b.broken || isWall(b.type) || isGate(b.type) || !rng.chance(0.6)) continue;
+    if (!b.broken || isLine(b.type) || !rng.chance(0.6)) continue;
     const a = rng.range(0, Math.PI * 2), d = rng.range(22, 34);
     const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);

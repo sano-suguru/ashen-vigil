@@ -10,6 +10,7 @@ import type { Game } from './game';
 import type { Down, Resident, Undead } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
+import * as Hedge from './hedge';
 import { dayLen } from './time';
 import { DOWN_BLEED, DOWN_HERO_BLEED } from './constants';
 import * as Watch from './watch';
@@ -432,6 +433,14 @@ export function gripUpdate(g: Game, dt: number, mx: number, my: number, act: boo
 
 // ---- 住民が起こしに行く（residents.ts から） ----
 
+let hedgesOnly: typeof Hedge.hedgesOnly | undefined;
+/** 住民 r から倒れた者 (x, y) が、柵・石壁・閉じた門に隔てられているか。腰ほどの垣は見通せて両端から回り込めるので、隔てない（§55）。 */
+function walledOff(g: Game, r: { x: number; y: number }, x: number, y: number): boolean {
+  if (!wallBetween(g.world, r.x, r.y, x, y)) return false;
+  hedgesOnly ??= Hedge.hedgesOnly; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
+  return !hedgesOnly(g, r.x, r.y, x, y);
+}
+
 /** 住民が起こしに行く倒れた者（住民か主人公）。いなければ null。 */
 export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Resident | null } | null {
   if (r.age < 15 || r.down || r.inside != null || r.hp < 40 || r.exiled != null || r.task?.kind === 'flee' || g.watchPerch.has(r.id)) return null;
@@ -442,7 +451,7 @@ export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Res
   if (k.down && !k.dead && k.inside == null) {
     const R = k.down.callT > 0 ? DOWN.callR : DOWN.seeR;
     const d = dist(r.x, r.y, k.x, k.y);
-    if (d < R && (k.down.who == null || k.down.who === r.id) && !foeAt(g, k.x, k.y) && !wallBetween(g.world, r.x, r.y, k.x, k.y)) { best = { x: k.x, y: k.y, who: null }; bd = d * 0.5; } // 主人公は少し優先
+    if (d < R && (k.down.who == null || k.down.who === r.id) && !foeAt(g, k.x, k.y) && !walledOff(g, r, k.x, k.y)) { best = { x: k.x, y: k.y, who: null }; bd = d * 0.5; } // 主人公は少し優先
   }
   for (const o of g.residents) {
     const d0 = o.down;
@@ -450,7 +459,7 @@ export function rescueOf(g: Game, r: Resident): { x: number; y: number; who: Res
     if (Math.abs(o.x - r.x) > DOWN.seeR || Math.abs(o.y - r.y) > DOWN.seeR) continue;
     if (d0.who != null && d0.who !== r.id) continue;
     const d = dist(r.x, r.y, o.x, o.y);
-    if (d >= DOWN.seeR || d >= bd || foeAt(g, o.x, o.y) || wallBetween(g.world, r.x, r.y, o.x, o.y)) continue;
+    if (d >= DOWN.seeR || d >= bd || foeAt(g, o.x, o.y) || walledOff(g, r, o.x, o.y)) continue;
     bd = d; best = { x: o.x, y: o.y, who: o };
   }
   return best;

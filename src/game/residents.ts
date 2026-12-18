@@ -107,6 +107,7 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Hedge from './hedge';
 import * as Downed from './downed';
 import * as Sortie from './sortie';
 import { capOf } from './downed';
@@ -2342,7 +2343,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
-    if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
+    if (wallBetween(g.world, r.x, r.y, u.x, u.y) && !overHedge(g, r, u, SPEAR_FAR)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     // 少し前に寄る経路が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙い、狙っている間は狙い続ける（袋から出てきて
     //   すぐ襲ってくる敵に応じる。間合いの内では歩かずに突くので経路は探さない。間合いの境で目移りしないように）（§46）。
@@ -2363,7 +2364,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     else { r.attackT = 0; return false; }
   }
   r.state = 'fight';
-  if (r.attackT > 0) { swingOn(g, r, foe, dt, dmg, me, sk, now, !wallBetween(g.world, r.x, r.y, foe.x, foe.y)); return true; }
+  if (r.attackT > 0) { swingOn(g, r, foe, dt, dmg, me, sk, now, !wallBetween(g.world, r.x, r.y, foe.x, foe.y) || overHedge(g, r, foe, Infinity)); return true; }
   // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
   const ap = approach(foe, me, sk, matesNear(g, home, foe, me), SPEAR_FAR - 4);
   // 寄る先へ経路が見つからなかった敵は、少しの間、寄る先を使わずに敵へまっすぐ寄る（寄る先が家の裏などに出ただけで、敵はあきらめない。§46）。
@@ -2388,6 +2389,17 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
   return true;
+}
+
+let hedgesOnly: typeof Hedge.hedgesOnly | undefined;
+/**
+ * 槍を持つ住民 r が、垣だけを越えて敵 u に届くか（d の内。§55：腰ほどの垣は長い槍だけが越える）。柵・石壁・閉じた門を挟む敵には届かない。
+ * wallBetween が真の敵にだけ呼ぶので、重いループの中でもまれにしか呼ばれない。
+ */
+function overHedge(g: Game, r: Resident, u: { x: number; y: number }, d: number): boolean {
+  if (armsOf(r.job, r.age).kind !== 'spear' || dist(r.x, r.y, u.x, u.y) > d) return false;
+  hedgesOnly ??= Hedge.hedgesOnly; // import が循環するので、初めて呼ぶ時にローカル変数にコピーする（AGENTS.md）
+  return hedgesOnly(g, r.x, r.y, u.x, u.y);
 }
 
 /**

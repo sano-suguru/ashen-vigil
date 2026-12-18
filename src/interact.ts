@@ -4,7 +4,7 @@ import type { Game } from './game/game';
 import type { Building, Resident, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, costText, isStanding, isWall, bodyDist, isRemnant } from './game/buildings';
+import { BUILD_DEFS, costText, isStanding, isLine, bodyDist, isRemnant } from './game/buildings';
 import { boardPlans } from './game/village';
 import { GEAR, SLOT_NAMES, canLightPyre, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startPyre, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, carryBlock, dropText, startHerb, lordName, forgeIron, gearName, cacheShown, openCache, startClear } from './game/expedition';
 import { clearYields } from './game/fallen';
@@ -76,7 +76,7 @@ export interface InteractHooks {
 const PYRE_CLEAR = 60;
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
-  if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
+  if (isLine(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
   return bodyDist(b, k.x, k.y);
 }
 

@@ -15,6 +15,7 @@ import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
 import * as Watch from './watch';
+import * as Hedge from './hedge';
 import { lightAt as lightAt_ } from './light';
 import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Residents from './residents';
@@ -335,8 +336,8 @@ function swingHit(g: Game): void {
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
-    // 柵・石壁・閉じた門の向こうには当たらない（§31）。
-    if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
+    // 柵・石壁・閉じた門の向こうには当たらない（§31）。腰ほどの垣は、長い槍だけが越えて届く（§55）。
+    if (wallBetween(g.world, k.x, k.y, at.x, at.y) && !(spear && Hedge.hedgesOnly(g, k.x, k.y, at.x, at.y))) continue;
     hitAny = true;
     g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;

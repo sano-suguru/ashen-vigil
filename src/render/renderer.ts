@@ -34,7 +34,7 @@ import { burntAt, burntTowns, emberPoints, BURNT_OUT } from './burnt';
 import { PIER_TOPS, PIER_W, PIER_D, PIER_BOXES } from '../art/pier';
 import { G_VILLAGE, G_WATER, N_BUILDING, N_WALL, N_FREE, TOWN_KINDS, propRot, SOLID_SCENE as SOLID_SCENE__, somePoolCell as somePoolCell__, scorchEdge as scorchEdge__, blightDepth, safeDepth, SCORCH_REACH as SCORCH_REACH__ } from '../world/world';
 import { RELIC, DROP_KINDS, HUT_WALL_Z, HUT_IN_U, HUT_IN_V } from '../art/scatter';
-import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
+import { BUILD_DEFS, isWall, isLine, isGate, isStanding, bodyRect } from '../game/buildings';
 import { wallLv } from '../game/ring';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
@@ -3296,7 +3296,7 @@ export class Renderer {
 
   /** 建物の足元に土煙のパーティクルを撒く。 */
   private burst(b: Building, lapse: boolean, fall: boolean): void {
-    const wall = isWall(b.type), flat = b.type === 'farm' || b.type === 'graveplot';
+    const wall = isLine(b.type), flat = b.type === 'farm' || b.type === 'graveplot';
     // 薄いパーティクルをたくさん重ねて、ひと続きの靄にする（濃いパーティクルを少し撒くと、建物を囲む玉の列に見えた）。
     // 柵や壁が崩れた時は、区画が小さくても多めに、屍者の頭より高く噴き上げる（破られたことが、群がる屍者に隠れないように）。
     const n = (wall ? (fall ? 17 : 5) : flat ? 12 : 34) * (lapse ? 1.4 : 1) * (fall ? 1.3 : 1);
