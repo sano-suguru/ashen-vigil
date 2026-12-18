@@ -3807,6 +3807,8 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
 /** 建物（建てかけ・畑・壊れた物も）の上か、生きている集落の柵の輪の内（広げている輪も）か。木はそこに生えず、若木もそこでは育たない。 */
 export function regrowCovered(g: Game, x: number, y: number, r: number): boolean {
   for (const b of g.buildings) {
+    // 対角線の半分は長辺以下。遠くの建物では、若木ごとに対角線を求めずに済む。
+    if (Math.abs(b.x - x) >= Math.max(b.w, b.d) + r) continue;
     const m = Math.hypot(b.w, b.d) / 2 + r;
     if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
   }
