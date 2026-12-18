@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { hypot } from '../../src/core/math';
 import { Rng } from '../../src/core/rng';
 import { selectKth, TCELL, TW, TH } from '../../src/world/terrain';
-import { edt2d, edt2dBox } from '../../src/world/water';
+import { CELL, GRID_W, GRID_H } from '../../src/game/constants';
+import { edt2d, edt2dBox, WaterField } from '../../src/world/water';
 import { newGame } from '../helpers/game';
 
 describe('二つの値の hypot', () => {
@@ -90,4 +91,26 @@ describe('四角の中だけの距離変換', () => {
     edt2dBox(box, W, x0, y0, x1, y1);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(box[x + y * W]).toBe(whole[x + y * W]);
   });
+});
+
+test('離れた湖も岸が近い湖も、世界全体で求めた岸からの距離と一致する', () => {
+  // 左端の二つは岸の余白が重なる。右下の湖は世界の角にかかる。
+  const comp = new Int32Array(TW * TH).fill(-1);
+  const lakes = [[0, 10], [9, 10], [TW - 7, TH - 7]].map(([tx, ty], i) => {
+    for (let y = ty; y < ty + 7; y++) comp.fill(i, y * TW + tx, y * TW + tx + 7);
+    return { x: (tx + 3.5) * TCELL, y: (ty + 3.5) * TCELL, r: 50, level: 1, comp: i, seed: i };
+  });
+  const water = new WaterField();
+  water.build([], lakes, new Float32Array(comp.length), comp);
+  for (let i = 0; i < lakes.length; i++) expect(water.lake.includes(i)).toBe(true);
+  const outside = Float64Array.from(water.lake, (i) => i >= 0 ? 0 : 1e9);
+  const inside = Float64Array.from(water.lake, (i) => i < 0 ? 0 : 1e9);
+  edt2d(outside, GRID_W, GRID_H);
+  edt2d(inside, GRID_W, GRID_H);
+  const cell = CELL;
+  for (let k = 0; k < water.lake.length; k++) {
+    const d = water.lake[k] >= 0 ? -(Math.sqrt(inside[k]) - 0.5) * cell : (Math.sqrt(outside[k]) - 0.5) * cell;
+    const expected = Math.fround(Math.min(64, d));
+    if (water.lakeEdge[k] !== expected) expect(water.lakeEdge[k], String(k)).toBe(expected);
+  }
 });
