@@ -16,6 +16,7 @@ import { place, PLACE_ID } from './survey';
 
 export interface InspectOptions { target?: string; visible?: boolean; limit?: number }
 type Occluders = Pick<Renderer, 'paneHidden'>;
+const PARTS = ['head', 'torso', 'legs'] as const;
 type Blocker = { id: string; kind: ModelName; samples: number };
 type Point = { x: number; y: number; z?: number; half?: number };
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -34,7 +35,7 @@ function project(cam: Camera, p: Point) {
 
 /**
  * 建物の外接矩形で遮蔽を判定すると、尖塔の脇や門の隙間でも誤検出する。
- * ベイク時の向きと縮尺で頭・胴・脚の画面座標をモデルに逆投影し、ボクセルと交差する点の数を返す。
+ * ベイク時の向きと縮尺で頭・胴・脚の画面座標をモデルに逆投影し、ボクセルと交差する部位を返す。
  * 透過処理・損傷・雪・枝の揺れは考慮しないため、実際に隠れた画素の割合は分からない。
  */
 function blocked(cam: Camera, screen: Point, half: number, kind: ModelName, variant: number, at: Point, rot: number, scale: number) {
@@ -51,22 +52,28 @@ function blocked(cam: Camera, screen: Point, half: number, kind: ModelName, vari
     }
     return 0;
   };
-  return hit(-half * 0.7) + hit(0) + hit(half * 0.7);
+  return PARTS.filter((_, i) => hit((i - 1) * half * 0.7));
 }
 
 function actorScreen(g: Game, cam: Camera, p: ReturnType<typeof actorPoint>, renderer?: Occluders) {
   const s = project(cam, p);
   let occlusion = 'unknown';
   let blocker: Blocker | undefined;
+  const covered = new Set<typeof PARTS[number]>();
   if (s.inFrame) {
     if (cam.buried(p.x, p.y) >= p.z) occlusion = 'terrain';
-    else if (renderer?.paneHidden(g, { ...p, nx: 0, ny: 0 }, true, true, (id, kind, variant, at, rot, scale) => {
-      const samples = blocked(cam, s, p.half, kind, variant, at, rot, scale);
-      if (samples) blocker = { id, kind, samples };
-      return samples > 0;
-    })) occlusion = 'possible';
+    else if (renderer) {
+      const hidden = renderer.paneHidden(g, { ...p, nx: 0, ny: 0 }, true, true, (id, kind, variant, at, rot, scale) => {
+        const hits = blocked(cam, s, p.half, kind, variant, at, rot, scale);
+        for (const part of hits) covered.add(part);
+        if (hits.length > (blocker?.samples ?? 0)) blocker = { id, kind, samples: hits.length };
+        // 垣の後に別の建物がある場合も、3点すべてが重なるまで調べる。
+        return covered.size === PARTS.length;
+      });
+      if (hidden || covered.size) occlusion = 'possible';
+    }
   }
-  return { ...s, occlusion, blocker };
+  return { ...s, occlusion, blocker, covered: covered.size ? PARTS.filter(part => covered.has(part)) : undefined };
 }
 
 function potentialEnemy(u: Undead) {

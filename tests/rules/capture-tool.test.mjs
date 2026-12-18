@@ -494,6 +494,21 @@ describe('画面と映像の検査', () => {
     expect(takeStats({ ...base, frames: [frame, frames[0]] }).overlapPeak).toBeUndefined();
   });
 
+  it('上半身を見せる構図では脚だけの遮蔽を許す。部位が記録されていない場合は不合格にする', () => {
+    validateExpect({ unobstructed: 'upper' });
+    for (const v of ['legs', 'true', 1, []]) expect(() => validateExpect({ unobstructed: v })).toThrow(/unobstructed/);
+    const check = (covered, unobstructed = 'upper', heroVisible = true) => {
+      const screen = { ...frame.hero.screen, occlusion: 'possible', covered };
+      const shot = { ...frame, heroVisible, hero: { ...frame.hero, screen } };
+      return evaluate({ ...base, expect: { unobstructed }, frames: [shot] }, [stat]);
+    };
+    expect(check(['legs']).ok).toBe(true);
+    expect(check(['legs']).warnings.join()).toContain('脚');
+    expect(check(['legs'], true).ok).toBe(false);
+    expect(check(['legs'], 'upper', false).ok).toBe(false);
+    for (const hits of [undefined, [], ['head'], ['torso'], ['legs', 'head']]) expect(check(hits).ok).toBe(false);
+  });
+
   it('候補ごとに遮蔽と画面外を判定する。一枚でも採用できれば全体は成功', () => {
     const frames = [frame, { ...frame, heroVisible: false }, { ...frame, hero: { ...frame.hero, screen: { ...frame.hero.screen, occlusion: 'possible' } } }]
       .map((f, i) => ({ ...f, id: String(i) }));

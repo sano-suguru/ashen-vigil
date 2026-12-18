@@ -262,8 +262,8 @@ export async function compare(rt, args, places) {
   finishTake(take);
   return { success: take.validation.ok, id: take.id, time: take.frames.every(f => f.tick === take.frames[0].tick) ? take.frames[0].time : undefined, sheet: join(take.dir, take.sheet ?? take.files[0].name),
     manifest: join(take.dir, 'manifest.json'), timing: take.timing, approved: take.validation.approved, omitted: take.omitted,
-    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, validation, recipe: r }) =>
-      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, light: r.scene.light, weather: r.scene.weather,
+    candidates: take.candidates.map(({ id, index, angle, place, height, brightness, visibleEnemies, heroVisible, enemyOverlap, validation, recipe: r }, i) =>
+      ({ id, index, angle, place, settlement: r.scene.settlement, gate: r.scene.gate, time: r.time, frame: height, brightness, visibleEnemies, heroVisible, enemyOverlap, covered: take.frames[i].hero.screen.covered, light: r.scene.light, weather: r.scene.weather,
         ok: validation.ok, warnings: validation.warnings, errors: validation.errors })) };
 }
 

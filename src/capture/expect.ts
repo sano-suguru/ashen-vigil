@@ -10,7 +10,7 @@ export interface Expect {
   maxOffset?: number;
   minHeight?: number;
   allowStatic?: boolean;
-  unobstructed?: boolean;
+  unobstructed?: boolean | 'upper';
 }
 
 /** 投影位置・生存・敵の数は各出力フレームで、イベントは撮影区間全体で検証する。 */
@@ -18,8 +18,11 @@ export function validateExpect(value: unknown): asserts value is Expect {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('expect はオブジェクトで指定してください');
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
-      case 'heroVisible': case 'alive': case 'allowStatic': case 'unobstructed':
+      case 'heroVisible': case 'alive': case 'allowStatic':
         if (typeof v !== 'boolean') throw new Error(`expect.${key} は true または false で指定してください`);
+        break;
+      case 'unobstructed':
+        if (typeof v !== 'boolean' && v !== 'upper') throw new Error('expect.unobstructed は true、false または "upper" で指定してください');
         break;
       case 'minEnemies': case 'maxEnemyOverlap': case 'deathAt': case 'minHeight': case 'maxOffset':
         if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || ((key === 'minEnemies' || key === 'maxEnemyOverlap') && !Number.isInteger(v))

@@ -2,6 +2,10 @@ import { expect, test } from 'vitest';
 import { Timeline } from '../../src/capture/timeline';
 import { validateScene } from '../../src/capture/scene';
 import { newGame } from '../helpers/game';
+import { Camera } from '../../src/render/camera';
+import { Renderer } from '../../src/render/renderer';
+import { applyCamera } from '../../src/capture/camera';
+import { measure } from '../../src/capture/inspect';
 import config from '../../tools/capture/scenes/hedge.json';
 
 test('屍者が垣を叩く構えから撮り直しても、垣が破れ、騎士が斬り返す時刻と相手が一致する', () => {
@@ -26,4 +30,22 @@ test('屍者が垣を叩く構えから撮り直しても、垣が破れ、騎�
   expect(again.game.world.navOwner[g.world.cellOf(x, y)]).toBe(id);
   while (again.state.tick < t.state.tick) again.step();
   expect(again.fingerprint()).toEqual(t.fingerprint());
+});
+
+test('垣と重なる脚と、さらに別の建物に重なる頭や胴を区別できる', () => {
+  validateScene(config);
+  const g = newGame(config.seed);
+  new Timeline(g, config);
+  const cam = new Camera();
+  cam.w = 640; cam.h = 360;
+  applyCamera(g, cam, { target: 'hero', angle: 112.5, frame: 0.32 }, 0);
+  const renderer: Renderer = Object.assign(Object.create(Renderer.prototype), { cam });
+  const screen = () => measure(g, cam, renderer).hero.screen;
+  expect(screen()).toMatchObject({ occlusion: 'possible', covered: ['legs'] });
+  const paneHidden: Renderer['paneHidden'] = (game, p, chapel, trees, probe) => {
+    // 垣で一部だけ遮られた後も、手前にあるほかの建物を調べる。
+    if (renderer.paneHidden(game, p, chapel, trees, probe)) return true;
+    return probe!('building:0', 'house', 0, p, 0, 2);
+  };
+  expect(measure(g, cam, { paneHidden }).hero.screen).toMatchObject({ covered: ['head', 'torso', 'legs'] });
 });

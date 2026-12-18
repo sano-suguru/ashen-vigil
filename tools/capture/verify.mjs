@@ -118,7 +118,10 @@ export function evaluate(take, stats) {
     if (f.heroVisible && stat.heroContrast < 8) warn('主人公の付近の明暗差が小さく、背景と重なって見える可能性があります');
     if (f.heroVisible && screen.occlusion === 'possible') {
       const detail = screen.blocker ? `（${screen.blocker.id}、${screen.blocker.samples}/3点）` : '';
-      (expect.unobstructed ? error : warn)('主人公の手前に建物か木、柵などがある可能性があります' + detail);
+      const legsOnly = screen.covered?.length === 1 && screen.covered[0] === 'legs';
+      const reject = expect.unobstructed && !(expect.unobstructed === 'upper' && legsOnly);
+      const area = legsOnly ? '脚' : '体';
+      (reject ? error : warn)(`主人公の${area}が建物か木、柵などに隠れる可能性があります` + detail);
     }
     if (f.heroVisible && f.enemyOverlap > 0) warn('手前の敵が主人公の中心に重なっている可能性があります。画像を確認してください');
     if (expect.maxEnemyOverlap != null) {

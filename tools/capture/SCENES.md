@@ -38,6 +38,7 @@ npm run -s capture -- compare --angles 8
 |[combo](scenes/combo.json)|屍騎士の背後から屍者も近づきます。パリィに続いて三段とも当たったか `combo3` で確認します。|
 |[winter-raid](scenes/winter-raid.json)|雪の夜に別の集落の門を壊し、50体を並べます。`settlement`、`gate`、`inner`、`enemies.columns` で場所と隊列を変えます。|
 |[siege](scenes/siege.json)、[clash](scenes/clash.json)、[death](scenes/death.json)|育成済みの村の門で迎え撃ちます。`death` だけは既存の予告編の音に合わせて `actions` で死亡時刻を指定します。|
+|[hedge](scenes/hedge.json)|垣の内側で待ち、屍者が垣を破った直後に斬り返します。|
 |[archer](scenes/archer.json)|登れる見張り台を探し、なければ石段を探します。矢を補給して登り切ったところから撮影します。`settlement` で集落を絞れます。|
 |[holy](scenes/holy.json)、[gallows](scenes/gallows.json)|聖都では大聖堂に寄ります。処刑場では主人公を丘に配置して場所の主の出現を待ちます。|
 |[emerge](scenes/emerge.json)、[horde](scenes/horde.json)|墓所では死者が順に起き上がります。石橋は野の穢れの濃さで選び、その土地の群れを対岸に向かわせます。どちらもゲーム内時刻は夜で、照明は夕暮れです。|
@@ -63,6 +64,16 @@ npm run -s capture -- preview --event gateBroken --before 0.7 --after 3.5
 ```
 
 `hurt` は被弾、`down` は主人公が倒れた時点、`death` は死亡が確定した時点のイベントです。住民の場合は `residentDown` と `residentDeath` を使います。倒れた後は助かることもあります。誰が誰を起こしたかは `rescue` の `actor` と `target` で確認できます。
+
+## 家の垣越しに屍者を迎え撃つ
+
+[hedge.json](scenes/hedge.json) は集落2で家63に垣を立て、撮影前に残り耐久を1にします。ゲーム内時刻は昼、照明は夕暮れです。最初の攻撃で壊れるか、0.8秒で振った剣が当たるかを確認します。シードや建物の配置が変わったら、[下見](CAMERA.md#場所の下見)で垣の ID と座標を調べ直し、攻撃対象と立ち位置も更新してください。
+
+```bash
+npm run -s capture -- find hedge --event buildingBroken --then hit --within 1
+npm run -s capture -- compare --time 0.58 --angles 8 --expect '{"unobstructed":"upper","minEnemies":1,"maxEnemyOverlap":0}'
+npm run -s capture -- preview --event buildingBroken --before 0.7 --after 1.1 --expect '{"events":["buildingBroken","hit"]}'
+```
 
 ## 戦闘で倒れてから死亡するまでを追う
 
