@@ -157,6 +157,8 @@ export const WATCH_RETREAT = 60;
  * 働き手が残らず、柵を建てても守れないので、村を囲わずに夜は聖堂に籠もる。
  */
 export const GUARD_FROM = 5;
+/** 祈りの場の村が木の礼拝堂を建てる大人の数（柵で囲う GUARD_FROM より少ない。§55）。 */
+export const CHAPEL_FROM = 4;
 /**
  * 主人公がそばで戦っていると、夜の守り手が踏みとどまる（§44）。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
  * retreat は夜番・起きた大人の退く体力、watch は見張りの退く体力（ふだんは WATCH_RETREAT と 30）。

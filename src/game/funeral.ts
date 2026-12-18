@@ -9,7 +9,7 @@ import { USTATS } from './undead';
 import type { Game } from './game';
 import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
-import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
+import { BUILD_DEFS, GRAVE_SLOTS, isStanding, isHall } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
 import { REGROW_DAYS as REGROW_DAYS_, SCORCH_REACH as SCORCH_REACH_, RAGGED_OUT as RAGGED_OUT_, BLIGHT_REACH as BLIGHT_REACH_, SAFE_OUT as SAFE_OUT_ } from '../world/world';
 // world.ts から import した値もローカル変数にコピーする（テストでは world.ts が vi.mock で差し替えられ、参照のたびに Proxy を通るため。AGENTS.md）。
@@ -414,8 +414,8 @@ export function updateBlight(g: Game, _step = false): void {
   const w = g.world;
   const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
-  // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
-  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
+  // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける。灯のない祈りの場の村には入る。§55）。
+  const safe = g.settlements.filter((s) => !s.fallen && (s.holy || g.bOf(s).some(isHall))).map((s) => ({ x: s.x, y: s.y, r: landR(s) + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
     // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。
     const key = (z: { x: number; y: number; r: number }) => `${z.x},${z.y},${z.r}`;

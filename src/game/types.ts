@@ -9,7 +9,7 @@ export type Resource = 'food' | 'wood' | 'stone' | 'iron' | 'herb';
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
-  | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
+  | 'chapel' | 'handcart' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'burnthouse' | 'wreckcart' | 'wallstub' | 'deadstock'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
   | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep' | 'hedge'

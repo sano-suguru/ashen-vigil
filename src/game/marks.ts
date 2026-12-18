@@ -6,7 +6,7 @@
 // 画面端の矢印は一つだけ、一番行くべき所に向ける（亡骸 → 連れている人 → 資源の順）。
 import type { Game } from './game';
 import type { Building, Settlement, Stock } from './types';
-import { isStanding, isGate } from './buildings';
+import { isStanding, isGate, isStore } from './buildings';
 import { graveplots, freePlot, ashStele, corpseOf } from './funeral';
 import { followers } from './travel';
 import { dist } from '../core/math';
@@ -32,7 +32,7 @@ export interface Destinations {
 
 
 /** 印を浮かべる高さ（建物のモデルの上）。 */
-const Z: Partial<Record<Building['type'], number>> = { chapel: 74, storehouse: 50, graveplot: 22, ashstele: 34 };
+const Z: Partial<Record<Building['type'], number>> = { chapel: 74, storehouse: 50, handcart: 20, graveplot: 22, ashstele: 34 };
 const GATE_Z = 44;
 
 /** 印を出してよい集落：落ちておらず、主人公の集落か、見たことのある集落。 */
@@ -72,7 +72,7 @@ export function carriedRes(g: Game): (keyof Stock)[] {
 
 /** 運んできた物を、この倉庫・聖堂で納められるか（自分の集落では食料がある時だけ。ほかは柵で納まる。礼にもらった物はくれた集落には納めない）。 */
 export function canDeliverAt(g: Game, b: Building): boolean {
-  if ((b.type !== 'chapel' && b.type !== 'storehouse') || !isStanding(b)) return false;
+  if (!isStore(b) || !isStanding(b)) return false;
   const res = deliverableRes(g, b.sid);
   if (!res.length) return false;
   return b.sid !== g.homeSid || res.includes('food');

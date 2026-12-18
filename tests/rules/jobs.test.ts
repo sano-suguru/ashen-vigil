@@ -1,6 +1,9 @@
 // 第6段階で足した職業（設計書 §26 G）：墓守・薬師・行商人・鐘つき・祓い手。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
+import { setChapelTier, WOOD_CHAPEL } from '../../src/game/buildings';
+import { chapelOf } from '../../src/game/settlement';
 import * as Jobs from '../../src/game/jobs';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
@@ -436,10 +439,11 @@ describe('務めの割り当て', () => {
   test('蓄えが細り、畑に対して農夫が足りなければ、夜明けに採集人を一人農夫に回す（採集人は一人残す）', () => {
     const g = newGame();
     const s = campOf(g);
+    holdBlight(g, s);
     const adults = () => g.rOf(s).filter((r) => r.age >= 15 && r.id !== g.heroRid);
     while (adults().length < 6) addAdults(g, s, 1);
     // 畑を四面にして、農夫一人・採集人三人。
-    while (g.bOf(s).filter((b) => b.type === 'farm').length < 4) g.addBuilding(s, 'farm', s.x + 300 + g.bOf(s).length * 60, s.y + 260, 0, true);
+    while (g.bOf(s).filter((b) => b.type === 'farm').length < 4) { const at = Village.findSpot(g, s, 'farm')!; g.addBuilding(s, 'farm', at.x, at.y, 0, true); }
     adults().forEach((r, i) => { r.job = (['priest', 'carpenter', 'farmer', 'gatherer', 'gatherer', 'gatherer'] as Job[])[i] ?? 'gatherer'; });
     const farmers = () => adults().filter((r) => r.job === 'farmer').length;
     s.stock.food = 999;
@@ -497,6 +501,12 @@ describe('務めの割り当て', () => {
   });
 });
 
+/** 祈りの場の村には穢れが入る（§55）。畑の実りを確かめるため、木の礼拝堂にして穢れを退ける。 */
+function holdBlight(g: Game, s: Settlement): void {
+  setChapelTier(chapelOf(g, s)!, WOOD_CHAPEL);
+  Funeral.updateBlight(g);
+}
+
 describe('畑の数', () => {
   /** 置き場所の要る物を、選ばれなくなるまで建てたことにして、畑の数を返す。 */
   function farmsBuilt(ash: boolean): { farms: number; alive: number } {
@@ -506,7 +516,12 @@ describe('畑の数', () => {
     while (g.rOf(s).length < 9) addAdults(g, s, 1);
     if (ash) s.biome = B_ASH;
     s.stock.wood = s.stock.stone = s.stock.food = 9999;
-    for (let n = 0; n < 200; n++) { const b = Village.chooseConstruction(g, s); if (!b) break; b.progress = 1; b.hp = b.maxHp; }
+    for (let n = 0; n < 200; n++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b.upgrade) { Residents.tierUp(g, b); continue; } // 聖堂の建て替え（§55）は済んだことにする
+      b.progress = 1; b.hp = b.maxHp;
+    }
     return { farms: g.bOf(s).filter((b) => b.type === 'farm').length, alive: g.rOf(s).length };
   }
 

@@ -18,7 +18,7 @@ import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, 
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
 import type { Weapon } from './height';
-import { BUILD_DEFS, DOOR_OUT, isWall, bodyRect, lotOf, isRemnant } from './buildings';
+import { BUILD_DEFS, lotOf, isRemnant, isStore, placeDoor } from './buildings';
 import type { SfxName } from '../audio/audio';
 import type { Wards } from './holywards';
 import * as Holy from './holy';
@@ -130,7 +130,7 @@ const RIVER_STAGE = 3;
 export const ICING_SHARE = 0.4;
 
 /** セーブデータのバージョン（§29：セーブデータの形式を変えたら一つ上げる。バージョンが違うセーブデータは読まずに捨てる）。 */
-export const SAVE_VERSION = 101;
+export const SAVE_VERSION = 102;
 /** 取り払われた建物のコピーを残す年数（主人公の一生より長く）と、数の上限（セーブデータを膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -835,19 +835,10 @@ export class Game {
     const b: Building = {
       id: this.id(), sid: s.id, type, x, y, rot, w, d, variant: v,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
-      ring, occupants: [], doorX: x, doorY: y + d / 2 + DOOR_OUT,
+      ring, occupants: [], doorX: x, doorY: y,
     };
     if (type === 'farm') b.growth = 0;
-    if (isWall(type)) {
-      b.doorX = x;
-      b.doorY = y;
-    } else {
-      // 戸口はモデルの南面の外（歩けない建物は体の壁と軒の縁の外）を、向き rot に回した側。
-      // 見張り台は梯子の下、柵の踏み台は村の内側になる（南の柵の踏み台を、柵の外から建てさせない）。
-      const r = def.walkable ? d / 2 + DOOR_OUT : bodyRect(b).y1 + DOOR_OUT - y;
-      b.doorX = x - Math.sin(rot) * r;
-      b.doorY = y + Math.cos(rot) * r;
-    }
+    placeDoor(b);
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
@@ -1276,7 +1267,7 @@ export class Game {
   nearestStore(s: Settlement, x: number, y: number): Building | undefined {
     let best: Building | undefined, bd = 1e9;
     for (const b of this.bOf(s)) {
-      if ((b.type !== 'storehouse' && b.type !== 'chapel') || b.progress < 1 || b.broken) continue;
+      if (!isStore(b) || b.progress < 1 || b.broken) continue;
       const d = dist(x, y, b.doorX, b.doorY);
       if (d < bd) { bd = d; best = b; }
     }

@@ -5,11 +5,11 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
-import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
+import { isStanding as isStanding_, isWall, isGate, nameOf } from './buildings';
 import { ringSegs, ringTier, wallLv, onRing as onRing_, rimPoint, rimR, reachR, rimAt as rimAt_, insideRim as insideRim_ } from './ring';
 /** 屍者ごとに毎フレーム呼ぶのでローカル変数にコピーする（AGENTS.md）。 */
 const rimAt = rimAt_, insideRim = insideRim_;
-import { chapelOf } from './settlement';
+import { hallOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE, CELL as CELL_, GRID_W as GRID_W_ } from './constants';
 import { N_FREE as N_FREE_ } from '../world/world';
@@ -34,6 +34,8 @@ export const POSTS = [2, 3, 4];
 export const ALARM_QUIET = 10;
 /** 警鐘の時、聖堂へ移る子ども・老人の家の広さ（破れ目から）。 */
 export const ALARM_SHELTER_R = 140;
+/** 鐘のない祈りの場の村で、破られた家の叫び声で大人が起きる遠さ（§55）。 */
+const SHOUT_R = 160;
 /** 柵のない村で、聖堂の戸口から守り手が集まる所までの距離（戸口の前の道に立つ）。 */
 export const DOOR_GUARD = 18;
 /** 夜番が持ち場から戦いに出る広さ（見張りと同じ）。 */
@@ -696,8 +698,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
   // 柵のない村は、破れ目へではなく聖堂の戸口の前へ集まって守り、ほかの者は皆で聖堂に籠もる。
   //   叫びは破れた所を言うので、破れた所（x, y）はそのまま使い、駆けつける所だけを戸口の前にする。
-  const ch0 = fenced(g, s) ? undefined : chapelOf(g, s);
-  const rally = ch0 && isStanding(ch0) ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
+  const ch0 = fenced(g, s) ? undefined : hallOf(g, s);
+  const rally = ch0 ? { x: ch0.doorX, y: ch0.doorY + DOOR_GUARD } : { x, y };
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x: rally.x, y: rally.y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
@@ -712,15 +714,17 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   //   叫んだすぐ後（少しの間）の破れ目と、同じ所の破れ目では叫ばない（駆けつける所だけ移る）。
   else if (!cur || (cause && (a.hush ?? 0) <= 0)) { if (shout(g, s, a, x, y, cause)) remember(); }
   if (cur) return;
-  const ch = chapelOf(g, s);
-  g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
+  // 鐘は木の礼拝堂から。祈りの場の村には鐘がなく、破られた家の叫び声が届く近くの家の大人だけが起きる（§55）。
+  const ch = hallOf(g, s);
+  if (ch) g.play('bell_alarm', ch.x, ch.y, 0.9);
+  const heard = (r: Resident) => { const at = (r.inside != null && g.building(r.inside)) || r; return !!ch || dist(at.x, at.y, x, y) <= SHOUT_R; };
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
   //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
-  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && !g.watchSpent.has(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && !g.watchSpent.has(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel') && heard(r)).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   //   柵のない村では、起きて戸口を守る大人のほかは、どの家の人も聖堂へ移る（家では一軒ずつ崩されて、籠もった家族ごと殺される）。
-  if (ch && isStanding(ch)) {
+  if (ch) {
     const roused = g.watchRoused.get(s.id);
     for (const b of g.bOf(s)) {
       if (b === ch || b.type !== 'house' || !b.occupants.length) continue;
@@ -808,7 +812,7 @@ function landmarkOf(g: Game, s: Settlement, x: number, y: number): { name: strin
     const b0 = best;
     const twins = g.bOf(s).filter((o) => o !== b0 && o.type === b0.type && isStanding(o));
     const dir0 = dirOf(s, best.x, best.y);
-    const name = BUILD_DEFS[best.type].name;
+    const name = nameOf(best);
     if (!twins.length) return { name, d: bd };
     // 集落の真ん中に近い目印には方角が付けられない（でたらめな方角になる）ので、目印にしない。
     const central = Math.hypot(best.x - s.x, best.y - s.y) < CENTER_R;
@@ -836,7 +840,7 @@ function placeText(g: Game, s: Settlement, x: number, y: number, b: Building): s
     const at = placeOf(g, s, x, y);
     return !isGate(b.type) && at.near ? `${at.near}の${n}` : `${at.dir}の${n}`;
   }
-  if (b.type === 'chapel') return '聖堂';
+  if (b.type === 'chapel') return nameOf(b);
   const owner = g.rOf(s).find((r) => r.homeId === b.id && r.age >= 15);
   return owner ? `${owner.name}の家` : '家';
 }

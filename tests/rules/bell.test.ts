@@ -6,7 +6,7 @@ import type { Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, BELL, EMERGE_SECONDS } from '../../src/game/undead';
 import { ringR } from '../../src/game/ring';
-import { newGame, run, noRaids, toDay } from '../helpers/game';
+import { newGame, run, noRaids, toDay, setNav } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
@@ -62,7 +62,7 @@ describe('弔い鐘', () => {
     const g = newGame();
     const b = bellOut(g), w = g.world, own = w.cellOf(b.x, b.y);
     // 鐘の足もとのマスのほかを、まわりぐるりと塞ぐ。
-    for (let dy = -48; dy <= 48; dy += 4) for (let dx = -48; dx <= 48; dx += 4) { const k = w.cellOf(b.x + dx, b.y + dy); if (k !== own) w.nav[k] = N_BLOCK; }
+    for (let dy = -48; dy <= 48; dy += 4) for (let dx = -48; dx <= 48; dx += 4) { const k = w.cellOf(b.x + dx, b.y + dy); if (k !== own) setNav(g, k, N_BLOCK); }
     run(g, BELL.every + 0.5, { each: keepNight(g) });
     const zs = called(g, b);
     expect(zs.length).toBe(BELL.call);

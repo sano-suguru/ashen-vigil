@@ -1,4 +1,6 @@
 // 掲示板：何を建てるかは住民が決め、掲示板にはその予定と理由が出る（設計書 §5）。
+import { chapelOf } from '../../src/game/settlement';
+import { setChapelTier, STONE_CHAPEL } from '../../src/game/buildings';
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Settlement } from '../../src/game/types';
@@ -44,6 +46,7 @@ describe('掲示板の予定', () => {
     n.gear = { sword: 0, armor: 0, shield: 0 };
     buildSmithy(g, s);
     for (const b of g.bOf(s)) if (b.progress < 1) g.removeBuilding(b);
+    setChapelTier(chapelOf(g, s)!, STONE_CHAPEL); // 石を聖堂の建て替えに回さない
     s.stock.stone = 999;
     s.stock.iron = 10; // 増築の鉄だけ
     const line = () => Village.boardPlans(g, s).next.find((l) => l.startsWith('鍛冶場の増築'));
