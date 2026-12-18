@@ -116,7 +116,7 @@ export async function metadata(args, signal) {
     case 'help': return describe(args);
     case 'recipe': return args.id ? exportRecipe(args.id) : undefined;
     case 'history': return history(args);
-    case 'sheet': return makeSheet(args.ids, signal);
+    case 'sheet': return makeSheet(args, signal);
     case 'verify': {
       const result = await verify(args.id, signal);
       return { success: result.ok, ...result };

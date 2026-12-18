@@ -92,7 +92,7 @@ def extract(items):
 
 def main(args):
     if 'extract' in args:
-        return sheet(extract(args['extract']), args['sheet'])
+        return sheet(extract(args['extract']), args['sheet'], args.get('columns', 4))
     if 'checkSheet' in args:
         with Image.open(args['checkSheet']) as im:
             if im.size != (args['width'], args['height']) or im.format != 'PNG':

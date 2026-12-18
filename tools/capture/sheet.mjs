@@ -19,8 +19,8 @@ export function frameIndex(take, key) {
   return focus < 0 ? Math.floor(take.frames.length / 2) : focus;
 }
 
-export async function makeSheet(ids, signal) {
-  const take = { ...createTake('sheet'), source: sourceVersion(), candidates: [] };
+export async function makeSheet({ ids, columns }, signal) {
+  const take = { ...createTake('sheet'), source: sourceVersion(), sheetColumns: columns, candidates: [] };
   const sources = new Map(), seen = new Set(), extract = [];
   for (const [i, key] of ids.entries()) {
     const original = key.split(/[@-]/)[0];
@@ -49,7 +49,7 @@ export async function makeSheet(ids, signal) {
       frame: { ...label, label: label.label.replace(/^\S+/, id), note: (validation.ok ? '' : 'CHECK   ') + label.note } });
   }
   const output = join(take.dir, 'sheet.png');
-  take.output = await runAnalysis({ extract, sheet: output }, signal);
+  take.output = await runAnalysis({ extract, sheet: output, columns }, signal);
   take.files = [fileInfo(take.dir, 'sheet.png')];
   finishTake(take);
   return { id: take.id, output, sheet: output, manifest: join(take.dir, 'manifest.json'),

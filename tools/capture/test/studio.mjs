@@ -285,9 +285,11 @@ try {
   assert.equal((await cli(['cache'])).villages.count, 1);
   await cli(['stop']);
   assert.equal((await cli(['status'])).running, false);
-  const sheet = await cli(['sheet', '--ids', [one.id, master.id + '@2', master.id, chosen.id, master.id + '@2'].join(',')]);
+  const sheet = await cli(['sheet', '--columns', '2', '--ids', [one.id, master.id + '@2', master.id, chosen.id, master.id + '@2'].join(',')]);
   assert.deepEqual(sheet.candidates.map(x => x.index), [0, 2, json(master.manifest).frames.findIndex(f => f.tick === untilParry.tick),
     many.candidates.indexOf(chosen), 2]);
+  assert.equal(json(sheet.manifest).sheetColumns, 2);
+  assert.ok(pngWidth(sheet.sheet) < pngWidth(many.sheet));
   assert.equal((await cli(['verify', sheet.id])).count, 5);
   assert.equal((await cli(['status'])).running, false);
   env.CAPTURE_IDLE_MS = '3000';

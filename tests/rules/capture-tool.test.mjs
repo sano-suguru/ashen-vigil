@@ -155,7 +155,11 @@ describe('撮影コマンド', () => {
   it('素材の一覧で実際のイベントの時刻とフレーム番号、比較の候補番号を区別する', () => {
     const id = 'r1234567890ab', candidate = 'c1234567890ab-02';
     const keys = [id + '@0', id, candidate];
-    expect(parse(['sheet', '--ids', keys.join(',')]).request.ids).toEqual(keys);
+    expect(parse(['sheet', '--ids', keys.join(','), '--columns', '3']).request).toMatchObject({ ids: keys, columns: 3 });
+    expect(parse(['compare', '--angles', '8', '--columns', '2']).request.columns).toBe(2);
+    for (const value of ['0', '9', '1.5', 'abc']) {
+      expect(() => parse(['sheet', '--ids', id, '--columns', value])).toThrow(/columns/);
+    }
     for (const key of [id + '@-1', id + '-02', id + '@1.9', 'c1234567890ab', 'file.mp4']) {
       expect(() => parse(['sheet', '--ids', key])).toThrow(/sheet/);
     }
