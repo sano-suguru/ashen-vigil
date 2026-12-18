@@ -12,7 +12,7 @@ export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'burnthouse' | 'wreckcart' | 'wallstub' | 'deadstock'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep'
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep' | 'hedge'
   | 'cathedral' | 'citywall' | 'walltower' | 'citygate' | 'townhouse' | 'markethall' | 'fountain' | 'stall'
   | 'sanctumwall' | 'oratory' | 'belltower' | 'saint' | 'ossuary' | 'cryptgate' | 'tomb' | 'barricade' | 'gibbet' | 'grandstair' | 'colossus' | 'colonnade' | 'wayshrine' | 'pyre';
 
@@ -77,6 +77,8 @@ export interface Building {
   plug?: boolean;
   /** 踏み台：前にある柵（建物 ID）。柵が破れたり塞がれたりしている間は、上から柵越しに戦えない（§36）。 */
   fence?: number;
+  /** 垣：めぐらせた家（建物 ID）。家が無くなれば片づける（§55）。 */
+  house?: number;
   /** 柵：外から叩かれた・破られた夜の数（大工が踏み台を作る所を選ぶ。§36）。 */
   struckNights?: number;
   /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
