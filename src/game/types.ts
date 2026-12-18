@@ -573,7 +573,7 @@ export interface Undead {
    * 主の系統（設計書 §51）。famished は飢えの町の見世物の獣：回りながら間合いを取り、飛びかかって押し倒し、枷の鎖で払い、
    * 深手を負うと退いて骸を食べる。ないものは黒鉄の騎士（系統ができるまでのつなぎ）。
    */
-  form?: 'famished';
+  form?: 'famished' | 'plague';
   /**
    * 飢えの獣の動き。prowl は獲物のまわりを回る向き（±1）、landT は飛びかかりの後に着地して動けない残り、
    * chainT は鎖を振る予兆の残り（0 で振る）、chainCd は次に鎖を振れるまで、pin は押し倒している的、eat は食べている骸の ID と残り秒、
@@ -587,6 +587,16 @@ export interface Undead {
   eat?: { id: number; t: number };
   feeding?: boolean;
   fedAt?: number;
+  /**
+   * 疫病の塊の動き。grabT は腹から腕を伸ばす予兆の残り（膨らむ）、slamT はのしかかる予兆の残り（落ちる影）、slamX・slamY はのしかかる所、
+   * spawnT は次に膨れ屍を生むまで、gasCd は斬られて瘴気が漏れてから次に漏れるまで。
+   */
+  grabT?: number;
+  slamT?: number;
+  slamX?: number;
+  slamY?: number;
+  spawnT?: number;
+  gasCd?: number;
   /** 速さの倍率。 */
   spd?: number;
   /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */

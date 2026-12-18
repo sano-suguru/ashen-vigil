@@ -19,7 +19,7 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree, FAMISHED, PLAGUE } from './undead';
 import { Rng } from '../core/rng';
 import { townLabel } from '../world/history';
 import * as Miasma from './miasma';
@@ -771,11 +771,25 @@ export function famishedSite(g: Game): Site | undefined {
   return g.siteState[s.id]?.everPurified ? undefined : s;
 }
 
+/**
+ * 疫病の塊のいる場所：疫病で落ちた町の跡のうち、世界に一つ（設計書 §51）。飢えの獣と同じく、シードから決まり、浄めた後は戻らない。
+ */
+export function plagueSite(g: Game): Site | undefined {
+  const all = g.world.sites.slice(0, g.world.genSiteCount).filter((s) => s.kind === 'ruin' && s.source?.cause === 'plague' && !s.purified);
+  if (!all.length) return undefined;
+  const s = all[new Rng((g.world.seed * 69621 + 383) >>> 0).int(0, all.length - 1)];
+  return g.siteState[s.id]?.everPurified ? undefined : s;
+}
+
 /** 祭壇の主の名前。 */
 export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
     const t = g.world.history.towns.find((o) => o.id === s.town);
     return t ? `${townLabel(t)}の獣` : '飢えの獣';
+  }
+  if (plagueSite(g) === s) {
+    const t = g.world.history.towns.find((o) => o.id === s.town);
+    return t ? `${townLabel(t)}に積まれた者たち` : '積まれた者たち';
   }
   if (!s.special) return Miasma.hasSource(s) ? '穢れの主' : '祭壇の主';
   return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
@@ -866,8 +880,8 @@ function updateSites(g: Game): void {
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。飢えの獣は一騎打ちなので番人を出さない（設計書 §51）。
-    const famished = famishedSite(g) === s;
-    if (dSite < s.r + 110 && st.guardDay !== day && !famished) {
+    const famished = famishedSite(g) === s, plague = plagueSite(g) === s;
+    if (dSite < s.r + 110 && st.guardDay !== day && !famished && !plague) { // 疫病の塊は自分で膨れ屍を生むので、番人を出さない
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'sourcelord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
       // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
@@ -919,8 +933,14 @@ function updateSites(g: Game): void {
         lord.power = (lord.power ?? 1) * (1 + FAMISHED.fedDmg) ** (st.fed ?? 0); // 前に食べた分の強さは残る
         if (meal) lord.heading = Math.atan2(meal.y - lord.y, meal.x - lord.x);
       }
+      if (lord && plague) {
+        lord.form = 'plague';
+        lord.maxHp = lord.hp = Math.round(lord.maxHp * PLAGUE.hp);
+        lord.spd = PLAGUE.speed;
+        lord.spawnT = PLAGUE.spawnFirst;
+      }
       if (lord) {
-        if (boss && !famished) {
+        if (boss && !famished && !plague) {
           lord.boss = s.special;
           lord.maxHp = Math.round(lord.maxHp * (boss.hp / boss.dmg));
           lord.hp = lord.maxHp;
