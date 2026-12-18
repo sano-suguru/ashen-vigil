@@ -47,7 +47,9 @@ function buildingCells(b: Building): BuildingCells {
     const gate = isGate(b.type);
     // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
     const door = isGate(b.type) ? Gate.DOOR_HALF[b.type] : 0;
-    const half = b.w / 2 + 2;
+    // 柵は隣の区画と継ぎ目なくつながるよう線を少し延ばす。垣は逆に縮め、塞ぐセルを垣の敷地の内に収める
+    //   （敷地の外まで塞ぐと、隣に建った建物と合わせて垣の両端が閉じ、家との間に入れなくなる。§55）。
+    const half = b.type === 'hedge' ? b.w / 2 - HEDGE_END : b.w / 2 + 2;
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
     const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;
     const minx = Math.floor((Math.min(ax, bx) - 8) / CELL), maxx = Math.ceil((Math.max(ax, bx) + 8) / CELL);
@@ -80,6 +82,9 @@ function buildingCells(b: Building): BuildingCells {
   cellsOf.set(b, out);
   return out;
 }
+
+/** 垣の線の端を、敷地の端から縮める長さ（線から 5.7 の内のセルを塞ぐので、それより長く）。 */
+const HEDGE_END = 6;
 
 /** 歩行グリッドを地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {

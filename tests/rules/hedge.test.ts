@@ -158,12 +158,17 @@ describe('垣を立てる・片づける（§55）', () => {
     expect(chooseConstruction(g, s)).toBe(b);
   });
 
-  test('垣の端に道が掛かる所には立てない（垣が塞ぐマスは、垣の線より少し長い）', () => {
+  test('垣の塞ぐマスは垣の敷地の内に収まり、そこに道が掛かる所には立てない', () => {
     const g = newGame();
     const { s, h, b } = hedged(g);
     const x = b.x, y = b.y;
+    // 敷地の端のすぐ外は歩ける（隣に建物が建っても、垣の両端が閉じない）。線のすぐ脇は塞ぐ。
+    for (const side of [-1, 1]) {
+      const k = g.world.cellOf(x + side * (b.w / 2 + 4), y);
+      expect(g.world.navOwner[k], '敷地の端のマスは垣が塞がない').not.toBe(b.id);
+    }
     g.removeBuilding(b);
-    g.world.ground[g.world.cellOf(x + b.w / 2 + 5, y)] = G_ROAD;
+    g.world.ground[g.world.cellOf(x + 10, y + 6)] = G_ROAD;
     expect(Hedge.planHedge(g, s, h, g.bOf(s))).toBeNull();
   });
 

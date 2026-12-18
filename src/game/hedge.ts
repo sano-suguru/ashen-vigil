@@ -17,13 +17,13 @@ const G_ROAD = G_ROAD_, G_BRIDGE = G_BRIDGE_, G_FORD = G_FORD_, N_WALL = N_WALL_
  * （狭いと、垣の内に立つ所がなく、槍が垣を越える意味がなくなる）。
  */
 export const HEDGE_GAP = 20;
-/** 垣の敷地と、ほかの建物の敷地との間（戸口の前と、建物の間の道を塞がない）。垣が塞ぐ広がり（HEDGE_REACH）より広くする。 */
+/** 垣の敷地と、ほかの建物の敷地との間（戸口の前と、建物の間の道を塞がない）。 */
 const HEDGE_CLEAR = 12;
 /**
- * 垣が歩行グリッドで塞ぐ広がり：線の両端から延ばす分と、線から横への幅（village.ts の buildingCells は、柵と同じく
- * 線の長さに 2 を足した線分から 5.7 の内のセルを塞ぐ）。置く所を調べる時は、模型の大きさでなくこの広がりで見る。
+ * 垣が歩行グリッドで塞ぐ、線から横への幅（village.ts の buildingCells は線から 5.7 の内のセルを塞ぐ。長さの向きは敷地の内に収める）。
+ * 道に掛からないかは、敷地でなくこの幅で見る。
  */
-const HEDGE_REACH = 2 + CELL, HEDGE_SIDE = CELL;
+const HEDGE_SIDE = CELL;
 
 /** 家 h にめぐらせた垣（建てかけも）。 */
 export function hedgeOf(g: Game, h: Building): Building | undefined {
@@ -55,7 +55,7 @@ export function planHedge(g: Game, s: Settlement, h: Building, own: Building[]):
   const { x, y } = hedgeSpot(h);
   // ほかの敷地とは、塞ぐ広がりより広い間（HEDGE_CLEAR）を空ける。
   if (overlapsAny(g, s, x, y, def.w, def.d, HEDGE_CLEAR, own.filter((b) => b !== h))) return null;
-  const w = def.w + HEDGE_REACH * 2, d = HEDGE_SIDE * 2;
+  const w = def.w, d = HEDGE_SIDE * 2;
   if (blockedGround(g, x, y, w, d)) return null;
   for (let t = -w / 2; t <= w / 2; t += CELL / 2)
     for (let e = -d / 2; e <= d / 2; e += CELL / 2) {
