@@ -1,7 +1,7 @@
 // 育成済みの世界を複数の撮影に再利用できるよう、シーンの初期化と再生中の入力を分ける。
 import type { Game } from '../game/game';
 import type { CaptureEvent } from '../game/capture-event';
-import { isRemnant, isWall } from '../game/buildings';
+import { isWall } from '../game/buildings';
 import type { BodyInput } from '../game/body';
 import * as Flow from '../game/flow';
 import * as Gate from '../game/gate';
@@ -16,7 +16,7 @@ import type { Settlement } from '../game/types';
 import * as Village from '../game/village';
 import * as Wx from '../game/weather';
 import * as Werewolf from '../game/werewolf';
-import { canCast, controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, stopFarmWork, wave } from './actors';
+import { canCast, checkRemnant, controls, currentGate, DEG, forceDeath, due, placeResidents, type Spawn, standing, stopFarmWork, wave } from './actors';
 import { mergeCamera, type CameraSpec } from './camera';
 import { preparePreset } from './presets';
 import { SEASONS, type Action, type Change, type Mode, type Scene, type TimeOfDay } from './scene';
@@ -139,7 +139,7 @@ function change(g: Game, state: StageState, request: Change) {
   const b = build ? planBuilding(g, s, build) : id === 'gate' ? currentGate(g, s, state.gate) : sceneBuilding(g, id!);
   if (!b) throw new MissingSubject(build ? `${s.name} に ${build} を建てられません。別の場所か建物を選んでください。`
     : `建物 ${id} が見つかりません。門が未建設なら grow:5 または別の settlement を試してください。`);
-  if (isRemnant(b.type)) throw new Error(`残骸 ${b.id} に建物の操作は使えません。ほかの建物を指定してください。`);
+  checkRemnant(b);
   if (request.as) (g.captureBuildings ??= new Map()).set('built:' + request.as, b.id);
   switch (op) {
     case 'plan': break;

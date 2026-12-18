@@ -885,7 +885,8 @@ export class Game {
       this.gone.push({ ...b, occupants: [], goneDay: day });
       if (this.gone.length > GONE_MAX) this.gone.splice(0, this.gone.length - GONE_MAX);
     }
-    if (import.meta.env?.DEV && this.onCapture && isRemnant(b.type) && this.bIndex.get(b.id) === b) {
+    // 崩れた町の壁が夜明けに消える時は、既に破壊を記録している。残骸の撤去には数えない。
+    if (import.meta.env?.DEV && this.onCapture && isRemnant(b.type) && !b.broken && this.bIndex.get(b.id) === b) {
       this.onCapture({ type: 'remnantCleared', target: b.id, sid: b.sid, kind: b.type, x: b.x, y: b.y, abstract: !this.detailed.has(b.sid) });
     }
     this.bIndex.delete(b.id);

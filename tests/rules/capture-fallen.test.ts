@@ -4,7 +4,8 @@ import { inspect } from '../../src/capture/inspect';
 import { place, survey } from '../../src/capture/survey';
 import { Timeline } from '../../src/capture/timeline';
 import { isRemnant, isStanding } from '../../src/game/buildings';
-import { clearStep, remnantsOf } from '../../src/game/fallen';
+import { behindWall } from '../../src/game/light';
+import { clearStep, onDawn, remnantsOf } from '../../src/game/fallen';
 import * as R from '../../src/game/residents';
 import { Camera } from '../../src/render/camera';
 import { newGame } from '../helpers/game';
@@ -54,8 +55,8 @@ test('焼け跡と荷車は撮影対象になるが、集落の建物数・種�
   expect(inspect(g, new Camera(), { target: id }).subject).toMatchObject({ kind: b.type, left: b.left });
 });
 
-test('残骸への修復と攻撃をエラーにする', () => {
-  const g = newGame(), id = remnantsOf(g, g.settlements[0])[0].id;
+test('焼け跡への修復と攻撃をエラーにする', () => {
+  const g = newGame(), id = remnantsOf(g, g.settlements[0]).find(b => b.type === 'burnthouse')!.id;
   const base = { name: '焼け跡', duration: 1 };
   expect(() => new Timeline(g, { ...base, buildings: [{ id, op: 'repair' }] })).toThrow(/残骸/);
   expect(() => new Timeline(g, { ...base, enemies: { count: 1, target: `building:${id}` } })).toThrow(/残骸/);
@@ -87,4 +88,39 @@ test('最後の資材を回収した時点で残骸の撤去を一度記録す�
   clearStep(g, b, 1);
   expect(removals()).toMatchObject([{ target: b.id, sid: s.id, kind: b.type, x: b.x, y: b.y }]);
   expect(g.building(b.id)).toBeUndefined();
+});
+
+test('町の壁は壊れるまで修理と攻撃ができる。崩れたら灯りを遮らず、夜明けの消滅を住民の片付けとは数えない', () => {
+  const g = newGame();
+  const wall = remnantsOf(g, g.settlements[0]).find(b => b.type === 'wallstub')!;
+  const { id, x, y, rot } = wall;
+  const dx = Math.sin(rot) * 4, dy = -Math.cos(rot) * 4;
+  const shade = () => behindWall(g, x - dx, y - dy, x + dx, y + dy);
+  const base = { name: '町の壁', duration: 1, clearEnemies: true };
+  expect(survey(g, { kind: 'wallstub' }).some(p => p.id === `building:${id}`)).toBe(true);
+  const t = new Timeline(g, {
+    ...base, buildings: [{ id, op: 'damage', amount: 30 }],
+    enemies: { count: 1, target: `building:${id}` },
+    actions: [{ at: 1 / 60, building: { id, op: 'repair' } }, { at: 2 / 60, building: { id, op: 'break' } }],
+  });
+  expect(g.undead[0]).toMatchObject({ targetKind: 'building', targetId: id });
+  expect(wall.hp).toBe(wall.maxHp - 30);
+  expect(shade()).toBe(true);
+  const replay = Timeline.resume(t.save());
+  t.step();
+  expect(wall.hp).toBe(wall.maxHp);
+  t.step();
+  expect(shade()).toBe(false);
+  expect(t.state.events.filter(e => e.type === 'buildingBroken')).toMatchObject([{ target: id, kind: 'wallstub', tick: 2 }]);
+  replay.step();
+  replay.step();
+  expect(replay.fingerprint()).toEqual(t.fingerprint());
+  expect(() => new Timeline(restore(snapshot(g)), { ...base, buildings: [{ id, op: 'repair' }] })).toThrow(/崩れ/);
+  expect(() => new Timeline(restore(snapshot(g)), { ...base, enemies: { count: 1, target: `building:${id}` } })).toThrow(/崩れ/);
+  expect(() => new Timeline(restore(snapshot(g)), {
+    ...base, residents: [{ job: 'carpenter', work: 'build', targetId: id }],
+  })).toThrow(/崩れ/);
+  onDawn(g);
+  expect(g.building(id)).toBeUndefined();
+  expect(t.state.events.some(e => e.type === 'remnantCleared' && e.target === id)).toBe(false);
 });

@@ -1,7 +1,7 @@
 // 主人公の構え・連撃・弓には通常プレイと同じ入力を使い、成否の判定と敵の行動はゲーム本体に任せる。
 import type { Game } from '../game/game';
 import type { UndeadKind } from '../art/kinds';
-import type { Resident, Settlement, Undead } from '../game/types';
+import type { Building, Resident, Settlement, Undead } from '../game/types';
 import { heroDies, type BodyInput } from '../game/body';
 import { PARRIABLE } from '../game/arms';
 import { isGate, isRemnant } from '../game/buildings';
@@ -19,6 +19,13 @@ import { MissingSubject, sceneBuilding } from './survey';
 import type { StageState } from './stage';
 
 export const DEG = Math.PI / 180;
+
+/** 町の壁の残りは、石が取れる残骸であると同時に、崩れるまでは破壊も修理もできる防壁（§55）。 */
+export function checkRemnant(b: Building) {
+  if (!isRemnant(b.type)) return;
+  if (b.type !== 'wallstub') throw new Error(`残骸 ${b.id} は修理・攻撃できません。ほかの建物を指定してください。`);
+  if (b.broken) throw new Error(`町の壁 ${b.id} は崩れています。立っている壁を指定してください。`);
+}
 
 export function forceDeath(g: Game) {
   g.body.hp = 0;
@@ -101,6 +108,7 @@ export function placeResidents(g: Game, s: Settlement, requests: ResidentSpec[])
           if (!b || b.sid !== s.id || (b.progress >= 1 && b.hp >= b.maxHp)) {
             throw new Error(`build の対象には集落 ${s.id} の未完成か壊れた建物を指定してください。`);
           }
+          checkRemnant(b);
           const p = R.workSpot(g, b);
           R.setTask(g, r, o.work, p.x, p.y, b.id);
         }
@@ -148,7 +156,7 @@ function spawn(g: Game, state: StageState, o: Spawn) {
       const resident = o.target.startsWith('resident:');
       const building = resident ? undefined : o.target === 'gate' ? currentGate(g, s, state.gate) : sceneBuilding(g, o.target);
       const id = resident ? Number(o.target.split(':')[1]) : building?.id;
-      if (building && isRemnant(building.type)) throw new Error(`残骸 ${o.target} は攻撃できません。攻撃対象を変更してください。`);
+      if (building) checkRemnant(building);
       if (id == null || (resident && !g.resident(id)?.alive)) throw new MissingSubject(`攻撃対象 ${o.target} が見つかりません。`);
       u.targetKind = resident ? 'resident' : 'building';
       u.targetId = id;
