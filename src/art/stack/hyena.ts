@@ -56,7 +56,7 @@ function rigOf(pose: HyPose, f: number): Rig {
       // 身を沈める：前を低く、後ろ脚を引き寄せて溜める。跳ぶ：前脚を前へ、後ろ脚を後ろへ伸ばし、顎を開く。噛む：頭を下げて顎を開く。
       if (f === 0) return { by: -4.6, tilt: -0.4, twist: 0, feet: st([3.4, 3.4, 4, 4]), head: [0, 16.8, 11.4], snout: [0, 1, -0.05], mouth: 0.3, tail: -1 }; // 体ごと低く、頭を前へ水平に突き出す
       if (f === 1) return { by: 3.2, tilt: -1.4, twist: 0, feet: st([6, 6, -6, -5], [5, 4.4, 3, 3.4]), head: [0, 18.4, 20.4], snout: [0, 0.96, -0.28], mouth: 1, tail: 0 };
-      return { by: -1.6, tilt: 1.2, twist: 0, feet: st([2.6, 1.4, 0.6, -0.6]), head: [0, 16.6, 11.2], snout: [0, 0.6, -0.8], mouth: 1, tail: 0 };
+      return { by: -2.2, tilt: 1.6, twist: 0, feet: st([2.6, 1.4, 0.6, -0.6]), head: [0, 17.4, 8.4], snout: [0, 0.45, -0.9], mouth: 1, tail: 0 }; // 頭を地まで下げて、押し倒した者の首に噛みつく
     case 'guard': { // 前脚を開いて踏ん張り、腰を高く残したまま、頭を地まで下げて骸を食らう
       const feet = st([1.6, 0.8, 0, 0]);
       feet[0][0] -= 1.6; feet[1][0] += 1.6;
