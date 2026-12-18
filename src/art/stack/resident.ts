@@ -347,8 +347,8 @@ export function corpse(l: Look, r = 1): Model {
  * 布に包んで縄で縛った亡骸（疫病の穢れの元のまわりの死の跡。設計書 §51）：亡骸の形を一回り太らせて手足の隙間を埋め、
  * 全体を布にし、体の長さに沿って三か所を縄で縛る。人の大きさは亡骸と同じなので、まわりの人と並べても縮まない。
  */
-export function shroud(l: Look, r = 1): Model {
-  const key = `shroud:${l.sex}${l.age}:${r}`;
+export function shroud(l: Look, r = 1, eyes = false): Model {
+  const key = `shroud:${l.sex}${l.age}:${r}:${eyes ? 1 : 0}`;
   let m = cache.get(key);
   if (m) return m;
   const c = corpse({ ...l, hold: undefined }, r);
@@ -374,6 +374,23 @@ export function shroud(l: Look, r = 1): Model {
         // 縄は二列で締め、布は体を横切る皺で明暗を分け、大きめの斑の染みを置く（細かく散らすとノイズに見える）。
         m.mat[at] = bands.some((b) => j === b || j === b + 1) ? SH_ROPE : hsh(i * 0.3, j * 0.3, k * 0.5, 91) < 0.26 ? SH_STAIN : (j + (i >> 2)) % 4 === 0 ? SH_FOLD : SH_CLOTH;
       }
+  // 疫病の塊になる山の包み：頭の所の布が裂け、白く濁った目が二つ光る（夜、灯りの外でも山に何かがいると気づける印。設計書 §51）。
+  if (eyes) {
+    let si = 0, sj = 0, n = 0, top = 0;
+    for (let k = 0; k < c.h; k++) for (let j = 0; j < c.d; j++) for (let i = 0; i < c.w; i++) if (c.part[c.idx(i, j, k)] === Part.Head && c.mat[c.idx(i, j, k)]) { si += i; sj += j; n++; top = Math.max(top, k); }
+    if (n) {
+      // 目は一つ 2×2 の大きさにする（1 画素だと、夜の画面で見えなかった）。
+      const ci = Math.round(si / n), cj = Math.round(sj / n), gap = Math.max(2, Math.round(2 * r));
+      for (const di of [-gap, gap - 1]) {
+        for (const [ei, ej] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          for (let k = m.h - 1; k >= 0; k--) {
+            const at = m.idx(ci + di + ei, cj + ej, k);
+            if (m.mat[at]) { m.mat[at] = SH_EYE; break; }
+          }
+        }
+      }
+    }
+  }
   cache.set(key, m);
   return m;
 }
@@ -381,13 +398,14 @@ export function shroud(l: Look, r = 1): Model {
  * 包んだ布の色：暗い灰の布に、明るい麻縄の縛り目と、黒ずんだ染み。死者の群れの骨の山（白く晒した骨）と明るさで分かれるよう、
  * 布は暗くし、縛った縄を明るく浮かせて「縄で縛った包み」と読ませる（布と骨がどちらも淡いと、穢れの元の光で同じ黄色い塊になる）。
  */
-const SH_CLOTH = 1, SH_FOLD = 2, SH_STAIN = 3, SH_ROPE = 4;
+const SH_CLOTH = 1, SH_FOLD = 2, SH_STAIN = 3, SH_ROPE = 4, SH_EYE = 5;
 const SHROUD_MATS: Mat[] = [
   { r: ramp(0) },
   { r: ramp(0x4a4842, 0.16, 0.34) },
   { r: ramp(0x393833, 0.14, 0.34) },
   { r: ramp(0x241f18, 0.12, 0.3) },
   { r: ramp(0xa08c5e, 0.2, 0.3) },
+  { r: ramp(0xe8f2d4), flat: 0xe8f2d4, glow: true }, // 布の裂け目から光る、白く濁った目
 ];
 
 /**

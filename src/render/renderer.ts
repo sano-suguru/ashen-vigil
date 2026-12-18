@@ -48,7 +48,7 @@ import { poolSize, DOWN, type Trail } from '../game/downed';
 import { sourceUp, sourceGlow, pyreFire, smolder, miasma, blightRadius, ALTAR_AT, RISE_ADD, PYRE_TIME } from '../game/miasma';
 import { hasSourceThing, litByShape, markSource } from '../world/source';
 import { darkness, dayArc, seasonOf, dayLen, nightLen } from '../game/time';
-import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, lordOf } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt, PYRE_LIGHT_TIME, famishedSite, plagueSite, lordOf, HEAP_NOTICE } from '../game/expedition';
 import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z, BRAZIER_FIRE_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
@@ -2582,7 +2582,7 @@ export class Renderer {
     // 起きる前は、近づくと山が息をするように上下する（気づける印。設計書 §51）。
     const ps = plagueSite(g), pst = ps ? g.siteState[ps.id] : undefined;
     const heapGone = !!ps && (!!lordOf(g, ps.id) || !!pst?.remains || !!pst?.calming || ps.purified);
-    const heapBreath = !!ps && !heapGone && Math.hypot(g.body.x - ps.sourceX, g.body.y - ps.sourceY) < 320;
+    const heapBreath = !!ps && !heapGone && Math.hypot(g.body.x - ps.sourceX, g.body.y - ps.sourceY) < HEAP_NOTICE;
     g.world.sceneItems.forEach((it, i) => {
       if (it.thing === 'starved' || (it.on != null && !starvedLeft.has(it.on))) return;
       // 建物の場面の物（空の蔵・鐘の台・閉ざした家）は家の跡ほどの大きさなので、ほかの背の高い物と同じだけ外から描き始め、
@@ -2602,9 +2602,12 @@ export class Renderer {
         const asLaid = it.thing === 'forsaken';
         const step = it.thing === 'boneheap' ? 0 : viewStep(worldStep(asLaid ? it.rot : it.rot + (it.z ? i * 2.4 : i * 0.7)), cam.angle);
         const sex = i % 2 ? 'm' : 'f', age = i % 3 === 0 ? 'child' : 'adult';
-        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step);
+        // 疫病の塊になる山は、包みの二つに一つの頭の所で、白く濁った目が光る（夜でも気づける印。設計書 §51）。
+        const eyes = it.thing === 'shrouded' && !!ps && it.site === ps.id && i % 2 === 0;
+        const sp = it.thing === 'boneheap' ? boneHeapFigure(step) : it.thing === 'charred' ? charredFigure(sex, age, step) : it.thing === 'forsaken' ? forsakenFigure(sex, 'adult', step) : shroudFigure(sex, age, step, eyes);
         const breath = heapBreath && it.thing === 'shrouded' && it.site === ps!.id ? (Math.sin(this.now * 1.7 + i * 0.9) * 0.5 + 0.5) * 1.6 : 0;
-        list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => this.drawSprite(sp, it.x, it.y, (it.z ?? 0) + breath) });
+        // 目の光る包みは、敵と同じく闇の中でも目が浮かぶように描く（飾りとして描くと、夜の暗さで目も沈んだ）。
+        list.push({ key: keyOf(it.x, it.y) + (it.z ?? 0) * 0.01, draw: () => { this.figFoe = eyes; this.drawSprite(sp, it.x, it.y, (it.z ?? 0) + breath); this.figFoe = false; } });
         return;
       }
       const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';

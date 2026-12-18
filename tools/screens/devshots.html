@@ -419,6 +419,9 @@ if (view === 'stack') {
   const k1 = 3.4;
   put(knightSprite('shield', 0, 'idle', 0), 90, 520, k1);
   [[0, '前'], [2, '斜め前'], [4, '横'], [6, '斜め後ろ'], [8, '後ろ']].forEach(([st, n], i) => { put(F.plagueFigure(st, 'walk', 0), 330 + i * 300, 520, k1); text(n, 300 + i * 300, 545, DIM); });
+  // 起きる前の山の、目の光る包み（向き 0・4・8・12）。
+  [0, 4, 8, 12].forEach((st, i) => put(F.shroudFigure('m', 'adult', st, true), 1180 + i * 150, 760, 3));
+  text('山の包み（目が光る）', 1180, 785, DIM);
   const poses = [['walk', 2, '這う'], ['attack', 0, '膨らむ'], ['attack', 1, '腕を伸ばす'], ['attack', 2, '伸び上がる'], ['stagger', 0, 'のしかかった後'], ['down', 0, '倒れ']];
   poses.forEach(([p, f, n], i) => { put(F.plagueFigure(2, p, f), 150 + i * 280, 1080, 2.4); text(n, 110 + i * 280, 1105, DIM); });
 } else if (view === 'map') {

@@ -47,6 +47,20 @@ describe('疫病の塊', () => {
     expect(guardsOf(g, s)).toEqual([]);
   });
 
+  test('起きる前の山は、近づく者に決まった間で呻く（夜でも気づける印）', () => {
+    const g = newGame();
+    toDay(g);
+    const s = Ex.plagueSite(g)!, h = Ex.plagueHeap(g, s)!;
+    const groans: number[] = [];
+    const play = g.play.bind(g);
+    g.play = (name, x, y, v, d) => { if (name === 'undead_groan' && x === h.x) groans.push(g.clock.t); play(name, x, y, v, d); };
+    teleport(g, h.x, h.y + Ex.HEAP_NOTICE - 40);
+    run(g, Ex.HEAP_GROAN * 2.2);
+    expect(Ex.lordOf(g, s.id)).toBeUndefined(); // まだ起きていない
+    expect(groans.length).toBeGreaterThanOrEqual(2);
+    expect(groans.length).toBeLessThanOrEqual(3);
+  });
+
   test('近い者は、膨らむ予兆の後に腹の腕で掴まれて引き寄せられる', () => {
     const g = newGame();
     const { u } = wake(g);

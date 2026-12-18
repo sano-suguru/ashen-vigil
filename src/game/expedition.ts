@@ -781,6 +781,15 @@ export function plagueSite(g: Game): Site | undefined {
   return g.siteState[s.id]?.everPurified ? undefined : s;
 }
 
+/** 疫病の塊になる亡骸の山の真ん中（穢れの元の前に運び積まれた包みの場面。なければ undefined）。塊はここに起き上がる。 */
+export function plagueHeap(g: Game, s: Site): { x: number; y: number } | undefined {
+  const heap = g.world.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === s.id);
+  if (!heap.length) return undefined;
+  return { x: heap.reduce((a, it) => a + it.x, 0) / heap.length, y: heap.reduce((a, it) => a + it.y, 0) / heap.length };
+}
+/** 疫病の塊の山が呻き声で気づかせる間（山からの距離）と、呻く間（秒）。 */
+export const HEAP_NOTICE = 320, HEAP_GROAN = 4.5;
+
 /** 祭壇の主の名前。 */
 export function lordName(g: Game, s: Site): string {
   if (famishedSite(g) === s) {
@@ -913,6 +922,12 @@ function updateSites(g: Game): void {
     const nearSource = (x: number, y: number) => front
       ? (dist(x, y, s.x, s.y) < mReach + MARK_WAKE && g.world.nearProp(mi, x, y, MARK_WAKE)) || dist(x, y, front.x, front.y) < LORD_WAKE
       : dist(x, y, s.sourceX, s.sourceY) < LORD_WAKE;
+    // 疫病の塊の山は、起きる前、近づく者に低く呻く（夜、灯りの外でも気づける印。設計書 §51）。山の方から、決まった間で聞こえる。
+    if (plague && !k.dead && !lordOf(g, s.id) && st.lordDownDay !== day) {
+      const h = plagueHeap(g, s), d = h ? dist(k.x, k.y, h.x, h.y) : 1e9;
+      const n = Math.floor(g.clock.t / HEAP_GROAN);
+      if (h && d < HEAP_NOTICE && n !== g.heapGroan) { g.heapGroan = n; g.play('undead_groan', h.x, h.y, 0.5 + 0.6 * (1 - d / HEAP_NOTICE)); }
+    }
     // 飢えの獣は、起きる前から穢れの元の前で骸を食らっていて、遠くから見える（気づける印。設計書 §51）。
     const seen = famished && dist(k.x, k.y, s.sourceX, s.sourceY) < FAMISHED.see;
     const wake = (!k.dead && nearSource(k.x, k.y)) || !!duels?.some((n) => n.duel === s.id && nearSource(n.x, n.y)) || seen;
@@ -923,9 +938,7 @@ function updateSites(g: Game): void {
       // 飢えの獣は、穢れの元に近い骸のそばで食らっている。
       const meal = famished ? Miasma.bonesOf(g, s).filter((r) => r.starved).sort((a, b) => dist(a.x, a.y, f.x, f.y) - dist(b.x, b.y, f.x, f.y))[0] : undefined;
       // 疫病の塊は、穢れの元の前の亡骸の山があった所（山の真ん中）に起き上がる（穢れの元のすぐ前だと、大きな体が穢れの元に隠れた）。
-      const heap = plague ? g.world.sceneItems.filter((it) => it.thing === 'shrouded' && it.site === s.id) : [];
-      const heapAt = heap.length ? { x: heap.reduce((a, it) => a + it.x, 0) / heap.length, y: heap.reduce((a, it) => a + it.y, 0) / heap.length } : null;
-      const at = meal ? { x: meal.x, y: meal.y + FAMISHED.reach } : heapAt ?? f; // 獣は頭が骸に届く所
+      const at = meal ? { x: meal.x, y: meal.y + FAMISHED.reach } : (plague ? plagueHeap(g, s) : null) ?? f; // 獣は頭が骸に届く所
       const lord = spawnAt(g, 'sourcelord', at.x, at.y, s.id, pw) ?? spawnAt(g, 'sourcelord', f.x, f.y, s.id, pw) ?? spawnAt(g, 'sourcelord', s.sourceX, s.sourceY, s.id, pw);
       if (lord && famished) {
         lord.form = 'famished';

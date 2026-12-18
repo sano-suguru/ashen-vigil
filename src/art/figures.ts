@@ -238,10 +238,10 @@ export function corpseFigure(look: ResidentLook, step: number, sick = false): Sp
 }
 
 /** 布に包んだ亡骸（疫病の穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
-export function shroudFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number): Sprite {
+export function shroudFigure(sex: 'm' | 'f', age: 'child' | 'adult' | 'elder', step: number, eyes = false): Sprite {
   const l: Look = { sex, age, job: 'none', hair: 0, skin: 0, cloth: 0 };
-  const name = `shroud:${sex}${age}`;
-  return figure(name, step, (a) => layers(name, shroud(l), a, { tint: SHROUD_TINT }));
+  const name = `shroud:${sex}${age}${eyes ? ':eyes' : ''}`;
+  return figure(name, step, (a) => layers(name, shroud(l, 1, eyes), a, { tint: SHROUD_TINT }));
 }
 
 /** 焼けた骸（大火の穢れの元のまわり。§51）。体つきだけが見た目に出る。 */
