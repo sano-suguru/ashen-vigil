@@ -4,14 +4,14 @@
 // 見せ方は、作る速さから切り離す：レイヤーは出来た時に描くが、現れるのは決まった拍（BEAT）ごと。拍の動きは不透明度と位置の動きだけで書くので、
 // 世界を作ったり最初のフレームを描いたりしてメインスレッドが止まっている間も、ブラウザが進める。
 //
-// §42 に合わせ、世界全体は見せない：地図は世界全体を描くが、見せるのはビューポート（世界の 3 分の 2 四方）の中だけで、
+// §42 に合わせ、世界全体は見せない：地図は世界全体を描くが、見せるのはビューポート（128×64 マス）の中だけで、
 // ビューポートの縁は点描の霧で下地へ溶かす。ビューポートははじめ世界の真ん中にあり、最後に主人公が始まる所へ寄る。ビューポートは世界の外へは出ないので、
 // 世界の端は霧に隠れたまま見えない。場所は 32 単位の粗いマスでしか描かず、細かな場所は覚えられない。
 import { setMap } from './png';
 import type { World } from '../world/world';
 import { Atlas, PX, D, FW, FH, AW, AH, type RGB } from './atlas';
 
-/** 見せるビューポートのマスの数。 */
+/** 見せるビューポートのマスの数（loading.css の .loading-map-pan と同じ数）。 */
 const MW = 128, MH = 64;
 /** 点描の閾値（ミニマップの霧の縁と同じ 4×4。src/ui/map.ts）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -38,6 +38,8 @@ export class LoadMap {
   constructor(private host: HTMLElement) {
     this.pan = document.createElement('div');
     this.pan.className = 'loading-map-pan';
+    this.pan.style.setProperty('--fw', String(FW));
+    this.pan.style.setProperty('--fh', String(FH));
     host.appendChild(this.pan);
     this.lamp = this.image('loading-map-lamp');
     this.look((FW - MW) / 2, (FH - MH) / 2);
